@@ -42,6 +42,8 @@ fn fill(rack: &Rack, panel: &mut PanelState) {
             scheme: d.scheme,
             running: d.state.is_playing(),
             muted: d.state.is_muted(),
+            key_locked: false,
+            auto_locked: false,
         })
         .collect();
     panel.strip.selected = rack.selected();

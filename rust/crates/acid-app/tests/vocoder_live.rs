@@ -78,6 +78,8 @@ fn three_track_vocoder_panel() -> (PanelState, Arc<SharedState>) {
             scheme: acid_app::device::Scheme::Black,
             running: false,
             muted: false,
+            key_locked: false,
+            auto_locked: false,
         })
         .collect();
     (panel, shared)
@@ -397,6 +399,8 @@ fn the_mod_door_tip_names_what_it_opens_and_what_is_loaded() {
             scheme: acid_app::device::Scheme::Black,
             running: false,
             muted: false,
+            key_locked: false,
+            auto_locked: false,
         })
         .collect();
     shared.slots[0].set_knob(0, source_position(ModSource::Device));

@@ -13,7 +13,7 @@ use acid_app::ui::{self, PanelState, dispatch, layout, switches};
 use common::{
     click, design_screen, hover, painted_rects, painted_text, painted_text_rects, run_frame, screen,
 };
-use eframe::egui::{Context, Event, Modifiers, Pos2};
+use eframe::egui::{Context, Event, Modifiers, Pos2, Rect};
 
 /// A press, three moved frames and a release — the harness has no drag of its own, and a relative drag needs the frames
 /// between the two ends to accumulate.
@@ -446,6 +446,109 @@ fn the_solo_key_asks_to_toggle_that_strip_and_explains_itself() {
 }
 
 #[test]
+fn the_lock_keys_toggle_that_strips_locks_and_are_learnable() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    let strip = &ui::mixer_panel::strip_rects(strips_area(), 1)[0];
+    assert!(
+        strip.solo.bottom() <= strip.key_lock.top(),
+        "the lock row sits beneath SOLO and MUTE"
+    );
+    assert!(
+        strip.key_lock.right() <= strip.auto_lock.left(),
+        "the two lock keys sit side by side"
+    );
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        strip.key_lock.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(
+        panel.device_request,
+        Some(acid_app::device::Request::ToggleKeyboardLock(0)),
+        "KEY LOCK asks the rack to lock this strip's device"
+    );
+    panel.device_request = None;
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        strip.auto_lock.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(
+        panel.device_request,
+        Some(acid_app::device::Request::ToggleAutomationLock(0)),
+        "AUTO LOCK asks the rack to lock this strip's device"
+    );
+    panel.device_request = None;
+
+    let device = panel.performance.focus_device();
+    panel.performance.set_keyboard_lock(Some(device));
+    panel.performance.set_automation_lock(Some(device));
+    let output = run_frame(&ctx, design_screen(), &mut panel, &shared, Vec::new());
+    let accent = ui::theme::BLACK.led_accent;
+    let stroke_at = |target: Rect| {
+        common::painted_strokes(&output)
+            .into_iter()
+            .find(|(rect, _)| {
+                (rect.left() - target.left()).abs() < 1.0
+                    && (rect.top() - target.top()).abs() < 1.0
+                    && (rect.width() - target.width()).abs() < 1.0
+                    && (rect.height() - target.height()).abs() < 1.0
+            })
+            .map(|(_, stroke)| stroke.color)
+    };
+    assert_eq!(stroke_at(strip.key_lock), Some(accent));
+    assert_eq!(stroke_at(strip.auto_lock), Some(accent));
+
+    panel.learn = ui::learn::Step::Choosing;
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        strip.key_lock.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(
+        panel.device_request, None,
+        "picking does not toggle the lock"
+    );
+    assert_eq!(
+        panel.learn,
+        ui::learn::Step::Listening(PerformanceTarget::KeyboardLock {
+            device: DeviceScope::Device(device),
+        })
+    );
+    panel.learn = ui::learn::Step::Choosing;
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        strip.auto_lock.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(panel.device_request, None);
+    assert_eq!(
+        panel.learn,
+        ui::learn::Step::Listening(PerformanceTarget::AutomationLock {
+            device: DeviceScope::Device(device),
+        })
+    );
+}
+
+#[test]
 fn the_send_knobs_write_their_atomics_and_pre_post_is_one_switch() {
     let ctx = Context::default();
     let shared = SharedState::new();
@@ -566,6 +669,8 @@ fn the_reverb_band_names_the_selected_strip_and_its_keys_flip_their_atomics() {
         scheme: acid_app::device::Scheme::Black,
         running: false,
         muted: false,
+        key_locked: false,
+        auto_locked: false,
     }];
     let words = painted_text(&run_frame(
         &ctx,
@@ -694,6 +799,8 @@ fn every_control_on_a_strip_explains_itself() {
         ("POST", strip.post.center(), "MIX PRE/POST"),
         ("MUTE", strip.mute.center(), "MIX MUTE"),
         ("SOLO", strip.solo.center(), "MIX SOLO"),
+        ("KEY LOCK", strip.key_lock.center(), "MIX KEY LOCK"),
+        ("AUTO LOCK", strip.auto_lock.center(), "MIX AUTO LOCK"),
     ] {
         let tip = tip_at(&ctx, &mut panel, &shared, at);
         assert!(
@@ -1956,6 +2063,8 @@ fn the_heading_says_when_a_slot_is_inserted() {
         scheme: acid_app::device::Scheme::Black,
         running: false,
         muted: false,
+        key_locked: false,
+        auto_locked: false,
     }];
     let sent = painted_text(&run_frame(
         &ctx,
@@ -2522,6 +2631,8 @@ fn three_track_panel(kind: EffectKind) -> (PanelState, Arc<SharedState>) {
             scheme: acid_app::device::Scheme::Black,
             running: false,
             muted: false,
+            key_locked: false,
+            auto_locked: false,
             kind: acid_app::device::DeviceKind::Acid,
         })
         .collect();
@@ -2961,6 +3072,8 @@ fn the_picker_lists_midi_kinds_on_pitched_tracks_only() {
         scheme: acid_app::device::Scheme::Black,
         running: false,
         muted: false,
+        key_locked: false,
+        auto_locked: false,
     }];
     let words = painted_text(&run_frame(
         &ctx,

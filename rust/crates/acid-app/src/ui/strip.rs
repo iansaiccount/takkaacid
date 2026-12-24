@@ -1,12 +1,12 @@
-//! The strip: one cell per device above the top strip — its name, its play lamp, its SOLO and MUTE keys, and a border
-//! on the one the panel is showing — plus the `+` that adds another.
+//! The strip: one cell per device above the top strip — its name, its play lamp, its KEY LOCK, AUTO LOCK, SOLO and MUTE
+//! keys, and a border on the one the panel is showing — plus the `+` that adds another.
 //!
 //! The strip paints and asks; it never changes the rack. `main` fills `PanelState::strip` from the rack every frame and
 //! drains `PanelState::device_request` after the frame, so the panel cannot index a device `main` has already removed.
 
 use eframe::egui::{self, Align2, Pos2, Rect, Sense};
 
-use super::{PanelState, layout, learn, panel, text, theme, tips, transport};
+use super::{PanelState, layout, learn, locks, panel, text, theme, tips, transport};
 use crate::device::{DeviceKind, Request};
 
 /// One device, as the strip shows it.
@@ -24,6 +24,10 @@ pub struct StripCell {
     /// That device's transport, not the rack's: one lamp per machine.
     pub running: bool,
     pub muted: bool,
+    /// Whether this device is the rack's keyboard-lock target, mirrored from the performance state.
+    pub key_locked: bool,
+    /// Whether this device is the rack's automation-lock target, mirrored from the performance state.
+    pub auto_locked: bool,
 }
 
 /// What the panel knows about the rack without owning it. `main` fills it every frame; the strip reads it and asks.
@@ -49,11 +53,13 @@ pub struct StripDrag {
 /// A cell's padding, as a fraction of its height, so the strip's geometry is the same at every scale.
 const PAD: f32 = 0.16;
 
-/// Whether `at` is on one of the cell's own keys: `SOLO`, `MUTE`, or the caret on the selected cell.
-/// These keys are click-only and are registered after the cell, so a click on one is theirs — but egui hands a *drag* to any widget
-/// under the pointer that has a drag sense, so the cell has to ask this before it picks a machine up.
+/// Whether `at` is on one of the cell's own keys: `KEY LOCK`, `AUTO LOCK`, `SOLO`, `MUTE`, or the caret on the selected
+/// cell. These keys are click-only and are registered after the cell, so a click on one is theirs — but egui hands a
+/// *drag* to any widget under the pointer that has a drag sense, so the cell has to ask this before it picks a machine up.
 fn on_a_key(cell: Rect, selected: bool, at: Pos2) -> bool {
-    solo_rect(cell).contains(at)
+    key_lock_rect(cell).contains(at)
+        || auto_lock_rect(cell).contains(at)
+        || solo_rect(cell).contains(at)
         || mute_rect(cell).contains(at)
         || (selected && caret_rect(cell).contains(at))
 }
@@ -80,15 +86,40 @@ pub fn drop_marker(cells: &[Rect], from: usize, over: usize, s: f32) -> Option<[
     ])
 }
 
-/// The play lamp: between the name and the SOLO key, vertically centred. A circle, because the face may not use a font
+/// The play lamp: between the name and the lock keys, vertically centred. A circle, because the face may not use a font
 /// glyph for "this one is running".
 pub fn lamp_rect(cell: Rect) -> Rect {
     let pad = cell.height() * PAD;
     let radius = cell.height() * PAD;
-    let right = solo_rect(cell).left() - pad;
+    let right = key_lock_rect(cell).left() - pad;
     Rect::from_center_size(
         Pos2::new(right - radius, cell.center().y),
         egui::vec2(radius * 2.0, radius * 2.0),
+    )
+}
+
+/// The KEY LOCK key: left of AUTO LOCK. The two lock keys are half the width of `S`/`M` — icons, not captions — so the
+/// two of them together take no more of the cell than one lettered key does.
+pub fn key_lock_rect(cell: Rect) -> Rect {
+    let pad = cell.height() * PAD;
+    let gap = pad * 0.5;
+    let auto = auto_lock_rect(cell);
+    let width = auto.width();
+    Rect::from_min_max(
+        Pos2::new(auto.left() - gap - width, auto.top()),
+        Pos2::new(auto.left() - gap, auto.bottom()),
+    )
+}
+
+/// The AUTO LOCK key: just left of SOLO, half SOLO's width so the pair of icon keys sits beside the `S`/`M` pair.
+pub fn auto_lock_rect(cell: Rect) -> Rect {
+    let pad = cell.height() * PAD;
+    let gap = pad * 0.5;
+    let solo = solo_rect(cell);
+    let width = solo.width() * 0.5;
+    Rect::from_min_max(
+        Pos2::new(solo.left() - gap - width, solo.top()),
+        Pos2::new(solo.left() - gap, solo.bottom()),
     )
 }
 
@@ -166,8 +197,20 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, s: f32, p: &
         let solo_target = crate::midi::performance::PerformanceTarget::Solo {
             device: crate::midi::performance::DeviceScope::Device(cell.number),
         };
+        let key_lock_target = crate::midi::performance::PerformanceTarget::KeyboardLock {
+            device: crate::midi::performance::DeviceScope::Device(cell.number),
+        };
+        let auto_lock_target = crate::midi::performance::PerformanceTarget::AutomationLock {
+            device: crate::midi::performance::DeviceScope::Device(cell.number),
+        };
         if let Some(outline) = learn::outline(state.learn, &state.performance, focus_target) {
             panel::learn_highlight(ui.painter(), cell_rect, s, p, outline);
+        }
+        if let Some(outline) = learn::outline(state.learn, &state.performance, key_lock_target) {
+            panel::learn_highlight(ui.painter(), key_lock_rect(cell_rect), s, p, outline);
+        }
+        if let Some(outline) = learn::outline(state.learn, &state.performance, auto_lock_target) {
+            panel::learn_highlight(ui.painter(), auto_lock_rect(cell_rect), s, p, outline);
         }
         if let Some(outline) = learn::outline(state.learn, &state.performance, mute_target) {
             panel::learn_highlight(ui.painter(), mute_rect(cell_rect), s, p, outline);
@@ -214,6 +257,22 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, s: f32, p: &
                 lamp.center(),
                 lamp.width() * 0.5,
                 if cell.running { p.led_on } else { p.led_off },
+            );
+            locks::paint_lock_key(
+                painter,
+                key_lock_rect(cell_rect),
+                locks::LockIcon::Keyboard,
+                cell.key_locked,
+                s,
+                p,
+            );
+            locks::paint_lock_key(
+                painter,
+                auto_lock_rect(cell_rect),
+                locks::LockIcon::Automation,
+                cell.auto_locked,
+                s,
+                p,
             );
         }
 
@@ -338,6 +397,44 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, s: f32, p: &
                 // The index it was drawn for, not the selected one: muting the device on the panel when another was clicked
                 // is the bug this carries the index to avoid.
                 state.device_request = Some(Request::SetMute(index, !cell.muted));
+            }
+        }
+
+        let key_lock = ui.interact(
+            key_lock_rect(cell_rect),
+            ui.scope_id().with(format!("device-key-lock-{index}")),
+            Sense::click(),
+        );
+        learn::hover(
+            &key_lock,
+            state,
+            tips::Control::DeviceKeyLock,
+            key_lock_target,
+        );
+        if key_lock.clicked() {
+            if learning {
+                learn::pick(state, &performance, key_lock_target);
+            } else {
+                state.device_request = Some(Request::ToggleKeyboardLock(index));
+            }
+        }
+
+        let auto_lock = ui.interact(
+            auto_lock_rect(cell_rect),
+            ui.scope_id().with(format!("device-auto-lock-{index}")),
+            Sense::click(),
+        );
+        learn::hover(
+            &auto_lock,
+            state,
+            tips::Control::DeviceAutoLock,
+            auto_lock_target,
+        );
+        if auto_lock.clicked() {
+            if learning {
+                learn::pick(state, &performance, auto_lock_target);
+            } else {
+                state.device_request = Some(Request::ToggleAutomationLock(index));
             }
         }
         if selected {
@@ -510,10 +607,62 @@ mod tests {
         );
     }
 
-    /// A press on `SOLO`, `MUTE` or the caret is that key's, and a press anywhere else in the cell is the machine's.
+    /// The two lock keys sit left of SOLO, clear of the lamp and the name, and inside the cell at every scale and
+    /// device count.
+    #[test]
+    fn the_lock_keys_sit_left_of_solo_and_clear_the_lamp_and_name() {
+        for scale in [0.65, 1.0, 1.6] {
+            let window = Rect::from_min_size(Pos2::ZERO, crate::ui::theme::DESIGN_SIZE * scale);
+            let strip_area = layout::layout(window).strip;
+            for count in 1..=MAX_DEVICES {
+                for cell in layout::strip_cells(strip_area, count) {
+                    let lamp = lamp_rect(cell);
+                    let key = key_lock_rect(cell);
+                    let auto = auto_lock_rect(cell);
+                    let solo = solo_rect(cell);
+                    let mute = mute_rect(cell);
+                    let name = name_rect(cell);
+                    assert!(
+                        cell.contains_rect(key) && cell.contains_rect(auto),
+                        "a lock key escapes its cell at {scale}x, {count} devices"
+                    );
+                    assert!(key.width() > 0.0 && key.height() > 0.0);
+                    assert!(auto.width() > 0.0 && auto.height() > 0.0);
+                    assert!(
+                        lamp.right() <= key.left(),
+                        "the lamp clears the lock keys at {scale}x, {count} devices"
+                    );
+                    assert!(
+                        key.right() <= auto.left(),
+                        "the lock keys do not overlap each other at {scale}x, {count} devices"
+                    );
+                    assert!(
+                        auto.right() <= solo.left(),
+                        "the lock keys sit left of SOLO at {scale}x, {count} devices"
+                    );
+                    assert!(solo.right() <= mute.left());
+                    for other in [lamp, solo, mute, name] {
+                        assert!(
+                            !key.intersects(other) && !auto.intersects(other),
+                            "a lock key overlaps {other:?} at {scale}x, {count} devices"
+                        );
+                    }
+                    assert!(
+                        name.width() > 0.0,
+                        "a cell still has room for its name at {scale}x, {count} devices"
+                    );
+                }
+            }
+        }
+    }
+
+    /// A press on `SOLO`, `MUTE`, either lock key or the caret is that key's, and a press anywhere else in the cell is
+    /// the machine's.
     #[test]
     fn the_cells_own_keys_hold_their_own_presses() {
         let cell = layout::strip_cells(area(), 2)[1];
+        assert!(on_a_key(cell, false, key_lock_rect(cell).center()));
+        assert!(on_a_key(cell, false, auto_lock_rect(cell).center()));
         assert!(on_a_key(cell, false, solo_rect(cell).center()));
         assert!(on_a_key(cell, false, mute_rect(cell).center()));
         assert!(!on_a_key(cell, false, caret_rect(cell).center()));

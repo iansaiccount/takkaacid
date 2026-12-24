@@ -63,6 +63,8 @@ fn mixer_panel(shared: &Arc<SharedState>, neighbour: &Arc<SharedState>) -> Panel
             scheme: acid_app::device::Scheme::Black,
             running: false,
             muted: false,
+            key_locked: false,
+            auto_locked: false,
         },
         acid_app::ui::strip::StripCell {
             name: "ACID 2".to_string(),
@@ -71,6 +73,8 @@ fn mixer_panel(shared: &Arc<SharedState>, neighbour: &Arc<SharedState>) -> Panel
             scheme: acid_app::device::Scheme::Black,
             running: false,
             muted: false,
+            key_locked: false,
+            auto_locked: false,
         },
     ];
     panel.strip.selected = 0;

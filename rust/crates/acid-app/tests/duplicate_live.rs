@@ -43,6 +43,8 @@ fn panel_with_card(index: usize, kind: DeviceKind) -> PanelState {
             scheme: Scheme::Black,
             running: false,
             muted: false,
+            key_locked: false,
+            auto_locked: false,
         })
         .collect();
     panel.device_card.open = Some(index);

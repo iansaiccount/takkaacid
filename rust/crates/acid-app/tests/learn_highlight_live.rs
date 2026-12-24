@@ -127,6 +127,8 @@ fn mapped_strip_controls_wear_the_mapped_outline_while_unmapped_ones_stay_pick()
         scheme: acid_app::device::Scheme::Black,
         running: false,
         muted: false,
+        key_locked: false,
+        auto_locked: false,
     }];
     panel.performance.install(PerformanceMap {
         template: None,
@@ -169,6 +171,55 @@ fn mapped_strip_controls_wear_the_mapped_outline_while_unmapped_ones_stay_pick()
     assert!(
         mapped_strokes(&output) >= 3,
         "the strip's mapped controls held no mapped outline"
+    );
+}
+
+#[test]
+fn the_lock_keys_wear_the_mapped_cue_when_bound_and_the_pick_cue_otherwise() {
+    let shared = SharedState::new();
+    let mut panel = PanelState::default();
+    panel.strip.cells = vec![acid_app::ui::strip::StripCell {
+        name: "ACID 1".to_string(),
+        kind: acid_app::device::DeviceKind::Acid,
+        number: 1,
+        scheme: acid_app::device::Scheme::Black,
+        running: false,
+        muted: false,
+        key_locked: false,
+        auto_locked: false,
+    }];
+    panel.performance.install(PerformanceMap {
+        template: None,
+        port_match: None,
+        note_focus: false,
+        bindings: vec![Binding {
+            input: MidiInput::Cc {
+                channel: None,
+                cc: 1,
+            },
+            target: PerformanceTarget::KeyboardLock {
+                device: DeviceScope::Device(1),
+            },
+            source: None,
+        }],
+    });
+    run(&mut panel, &shared, click(learn_centre()));
+    let output = run(&mut panel, &shared, vec![vec![]]);
+    let cells = acid_app::ui::layout::strip_cells(acid_app::ui::layout::layout(screen()).strip, 1);
+    let key = acid_app::ui::strip::key_lock_rect(cells[0]);
+    let auto = acid_app::ui::strip::auto_lock_rect(cells[0]);
+    let stroke_at = |target: Rect, colour: eframe::egui::Color32| {
+        common::painted_strokes(&output)
+            .into_iter()
+            .any(|(rect, stroke)| stroke.color == colour && rect.contains(target.center()))
+    };
+    assert!(
+        stroke_at(key, theme::BLACK.learn_mapped),
+        "a bound keyboard lock wears the mapped outline"
+    );
+    assert!(
+        stroke_at(auto, theme::BLACK.learn_target),
+        "an unbound automation lock wears the pick outline"
     );
 }
 

@@ -1639,6 +1639,8 @@ fn a_cancelled_card_roll_or_device_change_writes_no_partial_chord() {
             scheme: Scheme::Black,
             running: false,
             muted: false,
+            key_locked: false,
+            auto_locked: false,
         });
         shared.set_pattern(Arc::new(Pattern::empty()));
         open_roll(&ctx, &mut panel, &shared);
@@ -1905,6 +1907,8 @@ fn a_device_switch_keeps_each_devices_len_choice() {
         scheme: Scheme::Black,
         running: false,
         muted: false,
+        key_locked: false,
+        auto_locked: false,
     });
     shared.set_pattern(Arc::new(Pattern::empty()));
     open_roll(&ctx, &mut panel, &shared);
@@ -2230,6 +2234,8 @@ fn closing_the_roll_clears_its_undo_history() {
         scheme: Scheme::Black,
         running: false,
         muted: false,
+        key_locked: false,
+        auto_locked: false,
     });
     panel.strip.selected = 1;
     let _ = paint(&ctx, &mut panel, &shared);

@@ -1824,6 +1824,8 @@ impl TakkaApp {
             .iter()
             .map(|device| (device.number, device.state.kit().name.clone()))
             .collect();
+        let keyboard_lock = self.rack.performance().keyboard_lock();
+        let automation_lock = self.rack.performance().automation_lock();
         self.panel.strip.cells = self
             .rack
             .devices()
@@ -1839,6 +1841,8 @@ impl TakkaApp {
                 scheme: device.scheme,
                 running: device.state.is_playing(),
                 muted: device.state.is_muted(),
+                key_locked: keyboard_lock == Some(device.number),
+                auto_locked: automation_lock == Some(device.number),
             })
             .collect();
         self.panel.strip.selected = self.rack.selected();
@@ -2508,6 +2512,8 @@ impl TakkaApp {
             }
             // The index the key was drawn for, not the one on the panel: `SetMute` carries its own.
             device::Request::ToggleSolo(index) => self.rack.toggle_solo(index),
+            device::Request::ToggleKeyboardLock(index) => self.rack.toggle_keyboard_lock(index),
+            device::Request::ToggleAutomationLock(index) => self.rack.toggle_automation_lock(index),
             device::Request::SetMute(index, muted) => {
                 if let Some(device) = self.rack.devices().get(index) {
                     device.state.set_mute(muted);
@@ -4139,6 +4145,8 @@ mod tests {
                         scheme: acid_app::device::Scheme::Black,
                         running: false,
                         muted: false,
+                        key_locked: false,
+                        auto_locked: false,
                     },
                     acid_app::ui::strip::StripCell {
                         name: "DRUMS 2".into(),
@@ -4147,6 +4155,8 @@ mod tests {
                         scheme: acid_app::device::Scheme::Black,
                         running: false,
                         muted: false,
+                        key_locked: false,
+                        auto_locked: false,
                     },
                 ],
                 selected: 0,

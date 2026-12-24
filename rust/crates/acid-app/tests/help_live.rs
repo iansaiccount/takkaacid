@@ -41,6 +41,9 @@ fn the_help_card_names_the_devices_and_that_they_are_saved() {
         "MUTE",
         "four devices",
         "saved with the song",
+        "the strip: click picks; S SOLO, M MUTE, KEY LOCK, AUTO LOCK",
+        "four devices, + adds one; every one is saved with the song",
+        "a strip: fader, PAN, sends, PRE/POST, S/M, KEY LOCK, AUTO LOCK",
     ] {
         assert!(
             said.contains(wanted),

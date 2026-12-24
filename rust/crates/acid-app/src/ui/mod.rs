@@ -20,6 +20,7 @@ pub mod kits;
 pub mod knob;
 pub mod layout;
 pub mod learn;
+pub mod locks;
 pub mod mapping_card;
 pub mod mixer_panel;
 pub mod modal;

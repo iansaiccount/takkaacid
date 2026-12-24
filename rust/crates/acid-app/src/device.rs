@@ -597,6 +597,11 @@ pub enum Request {
     SetMute(usize, bool),
     /// Toggle solo for this device — the index the key was drawn for, never the selected one.
     ToggleSolo(usize),
+    /// Toggle the rack's keyboard lock for this device: set it when it names another device or none, clear it when it
+    /// already names this one.
+    ToggleKeyboardLock(usize),
+    /// Toggle the rack's automation lock for this device, with the same set/move/clear rule as the keyboard lock.
+    ToggleAutomationLock(usize),
     /// Open this device's card. A request rather than panel state for the same reason the settings card's lists are: what
     /// a card shows is a reading of the machine, and `main` is the only thing allowed to take that reading.
     Open(usize),
@@ -1405,6 +1410,34 @@ impl Rack {
         self.sync_solo();
     }
 
+    /// Toggle the rack's keyboard lock on the device at `index`; one target at a time, and a second click clears it.
+    pub fn toggle_keyboard_lock(&mut self, index: usize) {
+        let Some(device) = self.devices.get(index) else {
+            return;
+        };
+        let number = device.number;
+        let next = if self.performance.keyboard_lock() == Some(number) {
+            None
+        } else {
+            Some(number)
+        };
+        self.performance.set_keyboard_lock(next);
+    }
+
+    /// Toggle the rack's automation lock on the device at `index`, like [`Self::toggle_keyboard_lock`].
+    pub fn toggle_automation_lock(&mut self, index: usize) {
+        let Some(device) = self.devices.get(index) else {
+            return;
+        };
+        let number = device.number;
+        let next = if self.performance.automation_lock() == Some(number) {
+            None
+        } else {
+            Some(number)
+        };
+        self.performance.set_automation_lock(next);
+    }
+
     /// Fan the rack's solo state out to every device's mixer gate.
     pub fn sync_solo(&self) {
         let solo = self.global.soloed();
@@ -1561,6 +1594,35 @@ impl Rack {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn toggling_a_lock_key_moves_the_lock_and_a_second_click_clears_it() {
+        let mut rack = Rack::from_saved(&crate::persist::SavedState::default());
+        rack.add(DeviceKind::Acid).unwrap();
+        let first = rack.devices()[0].number;
+        let second = rack.devices()[1].number;
+
+        rack.toggle_keyboard_lock(0);
+        assert_eq!(rack.performance().keyboard_lock(), Some(first));
+        rack.toggle_keyboard_lock(1);
+        assert_eq!(
+            rack.performance().keyboard_lock(),
+            Some(second),
+            "clicking another cell's key moves the lock there"
+        );
+        rack.toggle_keyboard_lock(1);
+        assert_eq!(rack.performance().keyboard_lock(), None);
+
+        rack.toggle_automation_lock(1);
+        assert_eq!(rack.performance().automation_lock(), Some(second));
+        rack.toggle_automation_lock(0);
+        assert_eq!(rack.performance().automation_lock(), Some(first));
+        rack.toggle_automation_lock(0);
+        assert_eq!(rack.performance().automation_lock(), None);
+
+        rack.toggle_keyboard_lock(99);
+        assert_eq!(rack.performance().keyboard_lock(), None);
+    }
 
     #[test]
     fn place_on_device_resolves_arm_scopes_and_leaves_transport_targets_alone() {

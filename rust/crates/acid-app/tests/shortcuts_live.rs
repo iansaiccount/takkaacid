@@ -219,6 +219,8 @@ fn shift_o_is_roll_only_and_opening_roll_closes_mix() {
         scheme: Scheme::Black,
         running: false,
         muted: false,
+        key_locked: false,
+        auto_locked: false,
     }];
     panel.mixer = true;
     panel.roll_undo = vec![*shared.pattern()];
@@ -433,6 +435,8 @@ fn holding_shift_reveals_each_shortcuts_letter_and_release_returns_the_legend() 
         scheme: Scheme::Black,
         running: false,
         muted: false,
+        key_locked: false,
+        auto_locked: false,
     }];
     let l = layout::layout(design_screen());
     let s = layout::scale(design_screen());
@@ -599,6 +603,8 @@ fn holding_ctrl_reveals_ctrl_shortcut_letters_and_release_returns_the_legend() {
         scheme: Scheme::Black,
         running: false,
         muted: false,
+        key_locked: false,
+        auto_locked: false,
     }];
     let l = layout::layout(design_screen());
     let palette = theme::palette(Scheme::Black);

@@ -53,6 +53,8 @@ pub fn face(kind: DeviceKind) -> (PanelState, Arc<SharedState>) {
         scheme: Scheme::Black,
         running: false,
         muted: false,
+        key_locked: false,
+        auto_locked: false,
     }];
     panel.strip.selected = 0;
     panel.selected = 0;

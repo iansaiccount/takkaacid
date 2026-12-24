@@ -159,6 +159,8 @@ fn a_sticky_session_survives_device_and_face_switch_and_card_closing() {
                     scheme: Scheme::Black,
                     running: false,
                     muted: false,
+                    key_locked: false,
+                    auto_locked: false,
                 },
                 StripCell {
                     name: "ACID 2".into(),
@@ -167,6 +169,8 @@ fn a_sticky_session_survives_device_and_face_switch_and_card_closing() {
                     scheme: Scheme::Black,
                     running: false,
                     muted: false,
+                    key_locked: false,
+                    auto_locked: false,
                 },
             ],
             selected: 0,

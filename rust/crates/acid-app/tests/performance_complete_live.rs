@@ -66,6 +66,8 @@ fn face_panel(kind: DeviceKind, number: usize) -> PanelState {
         scheme: Scheme::Black,
         running: false,
         muted: false,
+        key_locked: false,
+        auto_locked: false,
     }];
     panel.strip.selected = 0;
     panel
@@ -480,6 +482,8 @@ fn two_device_mixer() -> PanelState {
             scheme: Scheme::Black,
             running: false,
             muted: false,
+            key_locked: false,
+            auto_locked: false,
         },
         StripCell {
             name: "ACID 2".into(),
@@ -488,6 +492,8 @@ fn two_device_mixer() -> PanelState {
             scheme: Scheme::Black,
             running: false,
             muted: false,
+            key_locked: false,
+            auto_locked: false,
         },
     ];
     panel.performance.set_focus_device(1);
@@ -651,6 +657,8 @@ fn top_strip_switches_and_transport_teach_their_explicit_targets() {
                     scheme: Scheme::Black,
                     running: false,
                     muted: false,
+                    key_locked: false,
+                    auto_locked: false,
                 },
                 StripCell {
                     name: "ACID 2".into(),
@@ -659,6 +667,8 @@ fn top_strip_switches_and_transport_teach_their_explicit_targets() {
                     scheme: Scheme::Black,
                     running: false,
                     muted: false,
+                    key_locked: false,
+                    auto_locked: false,
                 },
             ],
             selected: 0,

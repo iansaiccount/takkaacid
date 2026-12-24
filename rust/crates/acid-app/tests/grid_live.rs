@@ -74,6 +74,8 @@ fn panel_showing() -> PanelState {
         scheme: Scheme::Black,
         running: false,
         muted: false,
+        key_locked: false,
+        auto_locked: false,
         kind: acid_app::device::DeviceKind::Acid,
     }];
     panel.strip.selected = 0;

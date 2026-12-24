@@ -25,7 +25,7 @@ use acid_core::vocoder::ModSource;
 use super::layout::{self, MixerAreas};
 use super::theme::{self, Palette};
 use super::tips;
-use super::{EffectPageKey, PanelState, SlotTarget, boxed, learn, panel, text};
+use super::{EffectPageKey, PanelState, SlotTarget, boxed, learn, locks, panel, text};
 
 /// One strip's furniture. Every rect is inside the strip it belongs to, so the painter and a click cannot disagree.
 pub struct StripRects {
@@ -50,6 +50,10 @@ pub struct StripRects {
     pub solo: Rect,
     /// The `MUTE` key.
     pub mute: Rect,
+    /// The keyboard-lock key beneath `SOLO`.
+    pub key_lock: Rect,
+    /// The automation-lock key beneath `MUTE`.
+    pub auto_lock: Rect,
     /// The name the strip prints.
     pub name: Rect,
 }
@@ -58,9 +62,9 @@ pub struct StripRects {
 ///
 /// The master is not in this list: it is `layout::master_cell`, at the wall, and it has no pan, sends or mute of its own.
 ///
-/// The column reads top to bottom as the signal does: name, fader and meter, `PAN`, the two sends, the tap they are taken at, and
-/// the mute at the foot. The sends and the `PRE`/`POST` pair split the strip into the same two halves, so `VERB` sits over `PRE`
-/// and `GLB` over `POST` — the top half is one send with its tap, the bottom half the other.
+/// The column reads top to bottom as the signal does: name, fader and meter, `PAN`, the two sends, the tap they are taken at,
+/// and `SOLO`/`MUTE` with the two lock keys at the foot. The sends and the `PRE`/`POST` pair split the strip into the same two
+/// halves, so `VERB` sits over `PRE` and `GLB` over `POST` — the top half is one send with its tap, the bottom half the other.
 pub fn strip_rects(area: Rect, count: usize) -> Vec<StripRects> {
     layout::mixer_strip_cells(area, count)
         .into_iter()
@@ -78,23 +82,25 @@ pub fn strip_rects(area: Rect, count: usize) -> Vec<StripRects> {
             let left = inset;
             let right = strip.width() / unit - inset;
             let name = row(6.0, 22.0, left, right);
-            let fader = row(30.0, 140.0, left, left + 26.0);
-            let meter = row(30.0, 140.0, left + 36.0, left + 52.0);
-            let pan = row(144.0, 180.0, left, right);
+            let fader = row(26.0, 120.0, left, left + 26.0);
+            let meter = row(26.0, 120.0, left + 36.0, left + 52.0);
+            let pan = row(124.0, 160.0, left, right);
             // The send row is four cells where it was two. The row keeps its 34 px, and the knob's diameter follows the
             // cell's *height*, which has not changed — so the sends are the size they were and only narrower.
             let cell = (right - left - (SENDS - 1) as f32 * theme::GAP) / SENDS as f32;
             let send = |index: usize| {
                 let cell_left = left + index as f32 * (cell + theme::GAP);
-                row(184.0, 218.0, cell_left, cell_left + cell)
+                row(164.0, 198.0, cell_left, cell_left + cell)
             };
             // One switch drawn twice, so the two keys are the same size: a pair that reads as a pair is two equal halves of the row,
             // not one key the width of a send cell beside another three times its width.
             let half = (right - left - theme::GAP) / 2.0;
-            let pre = row(222.0, 238.0, left, left + half);
-            let post = row(222.0, 238.0, left + half + theme::GAP, right);
-            let solo = row(242.0, 258.0, left, left + half);
-            let mute = row(242.0, 258.0, left + half + theme::GAP, right);
+            let pre = row(202.0, 218.0, left, left + half);
+            let post = row(202.0, 218.0, left + half + theme::GAP, right);
+            let solo = row(222.0, 238.0, left, left + half);
+            let mute = row(222.0, 238.0, left + half + theme::GAP, right);
+            let key_lock = row(242.0, 258.0, left, left + half);
+            let auto_lock = row(242.0, 258.0, left + half + theme::GAP, right);
             StripRects {
                 strip,
                 fader,
@@ -108,6 +114,8 @@ pub fn strip_rects(area: Rect, count: usize) -> Vec<StripRects> {
                 post,
                 solo,
                 mute,
+                key_lock,
+                auto_lock,
                 name,
             }
         })
@@ -2134,6 +2142,51 @@ fn draw_strip(
         tips::Control::MixMute,
         crate::midi::performance::PerformanceTarget::Mute { device },
     );
+
+    let key_lock_target = crate::midi::performance::PerformanceTarget::KeyboardLock { device };
+    let key_locked = state.performance.keyboard_lock() == Some(device_number);
+    let key_lock = ui.interact(
+        rects.key_lock,
+        ui.scope_id().with(("mix-key-lock", index)),
+        Sense::click(),
+    );
+    locks::paint_lock_key(
+        &painter,
+        rects.key_lock,
+        locks::LockIcon::Keyboard,
+        key_locked,
+        scale,
+        &palette,
+    );
+    if key_lock.clicked() && !learning {
+        state.device_request = Some(crate::device::Request::ToggleKeyboardLock(index));
+    }
+    learn::hover(&key_lock, state, tips::Control::MixKeyLock, key_lock_target);
+
+    let auto_lock_target = crate::midi::performance::PerformanceTarget::AutomationLock { device };
+    let auto_locked = state.performance.automation_lock() == Some(device_number);
+    let auto_lock = ui.interact(
+        rects.auto_lock,
+        ui.scope_id().with(("mix-auto-lock", index)),
+        Sense::click(),
+    );
+    locks::paint_lock_key(
+        &painter,
+        rects.auto_lock,
+        locks::LockIcon::Automation,
+        auto_locked,
+        scale,
+        &palette,
+    );
+    if auto_lock.clicked() && !learning {
+        state.device_request = Some(crate::device::Request::ToggleAutomationLock(index));
+    }
+    learn::hover(
+        &auto_lock,
+        state,
+        tips::Control::MixAutoLock,
+        auto_lock_target,
+    );
     {
         let picks = [
             (
@@ -2181,6 +2234,16 @@ fn draw_strip(
                 format!("learn-mix-mute-{index}"),
                 rects.mute,
                 crate::midi::performance::PerformanceTarget::Mute { device },
+            ),
+            (
+                format!("learn-mix-key-lock-{index}"),
+                rects.key_lock,
+                key_lock_target,
+            ),
+            (
+                format!("learn-mix-auto-lock-{index}"),
+                rects.auto_lock,
+                auto_lock_target,
             ),
         ];
         for (id, rect, target) in picks {
@@ -2561,6 +2624,79 @@ fn draw_master(
 mod tests {
     use super::*;
     use std::sync::Arc;
+
+    /// Every row fits inside the 262 px strip, the lock keys sit beneath SOLO/MUTE with the old 4 px gap, and the
+    /// effects band stays below the strips.
+    #[test]
+    fn the_lock_keys_sit_under_solo_and_every_row_stays_inside_the_strip() {
+        for scale in [0.65, 1.0, 1.6] {
+            let window = Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * scale);
+            let areas = layout::mixer_areas(layout::layout(window).knobs.area);
+            assert!(
+                areas.band.top() > areas.strips.bottom(),
+                "the effects band stays below the strips at {scale}x"
+            );
+            for count in 1..=crate::device::MAX_DEVICES {
+                for r in strip_rects(areas.strips, count) {
+                    let unit = r.strip.height() / layout::MIXER_STRIP_HEIGHT;
+                    let near = |a: f32, b: f32| (a - b).abs() < 0.05;
+                    for (name, rect) in [
+                        ("name", r.name),
+                        ("fader", r.fader),
+                        ("meter", r.meter),
+                        ("pan", r.pan),
+                        ("TRK1", r.verb),
+                        ("GLB1", r.verb_global),
+                        ("TRK2", r.delay),
+                        ("GLB2", r.delay_global),
+                        ("PRE", r.pre),
+                        ("POST", r.post),
+                        ("SOLO", r.solo),
+                        ("MUTE", r.mute),
+                        ("KEY LOCK", r.key_lock),
+                        ("AUTO LOCK", r.auto_lock),
+                    ] {
+                        assert!(
+                            r.strip.contains_rect(rect),
+                            "{name} escapes its strip at {scale}x, {count} devices: {rect:?}"
+                        );
+                    }
+                    // The design table's rows, in order, with their gaps.
+                    let rows = [
+                        (r.fader, 26.0, 120.0),
+                        (r.pan, 124.0, 160.0),
+                        (r.verb, 164.0, 198.0),
+                        (r.pre, 202.0, 218.0),
+                        (r.solo, 222.0, 238.0),
+                        (r.key_lock, 242.0, 258.0),
+                    ];
+                    for (rect, top, bottom) in rows {
+                        assert!(
+                            near(rect.top() - r.strip.top(), top * unit)
+                                && near(rect.bottom() - r.strip.top(), bottom * unit),
+                            "row {top}..{bottom} moved at {scale}x, {count} devices: {rect:?}"
+                        );
+                    }
+                    let ordered = [r.name, r.fader, r.pan, r.verb, r.pre, r.solo, r.key_lock];
+                    for pair in ordered.windows(2) {
+                        assert!(
+                            pair[0].bottom() <= pair[1].top(),
+                            "rows overlap at {scale}x, {count} devices: {:?} {:?}",
+                            pair[0],
+                            pair[1]
+                        );
+                    }
+                    assert!(r.fader.right() <= r.meter.left());
+                    assert!(r.verb.right() <= r.verb_global.left());
+                    assert!(r.verb_global.right() <= r.delay.left());
+                    assert!(r.delay.right() <= r.delay_global.left());
+                    assert!(r.pre.right() <= r.post.left());
+                    assert!(r.solo.right() <= r.mute.left());
+                    assert!(r.key_lock.right() <= r.auto_lock.left());
+                }
+            }
+        }
+    }
 
     #[test]
     fn pan_and_eq_value_text_use_their_own_ranges() {
