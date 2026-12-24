@@ -763,3 +763,33 @@ The player, testing the merged branch, found four things. Decided 2026-12-24.
   wrong is narrower spare keys on the delay/vocoder/compressor rows (font-fit already shrinks labels). Gates: `cargo test
   --workspace` passed, `cargo clippy --workspace --all-targets -- -D warnings` passed, `cargo fmt --check` passed. The guide and
   screenshots are Task F4's.
+
+- **Task F4 — the book, the screenshots, and the gates (2026-12-24).** `docs/guide/src/33-the-vocoder.md`: `SOURCE` is now a
+  2-way key cycling `DEVICE ↔ SAMPLE` (printing the current source), with `SELF` picked from the sidechain card's device list
+  and an unkeyed `DEVICE` listening to the carrier's own sound; "The modulators" folds `SELF` into the `DEVICE` section, the
+  `MOD` door description follows (DEVICE opens the card with `SELF` first, dark until a source has something behind it), and
+  the pre-mute key is documented (both taps before the source track's mute, `POST` after the fader / `PRE` before it, so a
+  muted source still modulates and a faded-down source still modulates on `PRE`). The launch line is `SOURCE` = `DEVICE` with
+  no track picked, the bands section reads the key-for-DEVICE/own-input-for-SELF split, and "Learning and saving" says the
+  `SOURCE` key drives knob 0 (`KNOB 1..4`). `docs/guide/src/25-the-effects.md`: compressor gains `MAKEUP` on page 2 in the
+  knob table and a paragraph on the `1/2` page view, the "no makeup knob" claim is gone, the `PUMP` comparison is reworded,
+  and two new pictures (`compressor-face.png` page 1 with the `1/2` key, `compressor-face-page2.png` with `MAKEUP` alone)
+  sit by the compressor section; the table rows for `COMPRESSOR` (`THRESH`/`RATIO`/`RELEASE` · `MAKEUP`; `FAST`/`SLOW`,
+  `SC`, `1/2`) and `VOCODER` (`MIX`/`SHIFT`/`RELEASE`; `SOURCE`, `MOD`) follow, the sidechain tap table now says "before its
+  mute" at both taps with the old "mute takes the key away either way" sentence replaced, and the `VOCODER` section is
+  rewritten for the 2-way source. `24-the-mixer.md` and `20-reference.md`: the two-page kinds and the one-exception wording
+  include the compressor, the picker's `ten audio kinds` include `VOCODER`, the band caption list mentions the compressor's
+  `1/2` key, the sidechain note says both taps are before the source's mute, and `PUMP`/`VOCODER` are named as having no
+  routing toggle. `docs/guide/check.sh`: the page-33 loop pins the 2-way cycle (`DEVICE ↔ SAMPLE`), unkeyed `DEVICE` = `SELF`,
+  the `SOURCE` launch, the pre-mute statement and the muted-source wording; a new page-25 loop pins `MAKEUP`'s page-2 table
+  row and paragraph, the pre-mute key and `before its mute`; the old `no makeup knob` pin is removed and `gone` guards added
+  for `no makeup knob`, `lack of a makeup knob`, `after its mute`, `SELF → SAMPLE → DEVICE`, `SELF/SAMPLE/DEVICE`, `3-way`,
+  `three modulators` and `dark and inert`. Screenshots retaken on a fresh `Xvfb :230 -screen 0 2000x1400x24`
+  (`DISPLAY=:230 xdotool getdisplaygeometry` said `2000 1400`, `getwindowgeometry` then `1960x1340`, 2× software GL) with
+  fresh empty data directories `/tmp/takka-guide-vocoder-f4`, `/tmp/takka-guide-comp-f4` and `/tmp/takka-guide-sc-f4`:
+  `vocoder-face.png` (SOURCE reading `DEVICE`, `MOD` dark), `compressor-face.png` and `compressor-face-page2.png` (new),
+  `sidechain-card.png` (compressor row with its `1/2` key) and `effect-picker.png` (13 kinds including `VOCODER` — stale
+  since the vocoder landed); `img/README.md` gained the round-2 session note, two new rows and updated recipes. The debug app
+  and `Xvfb :230` were killed (`pgrep -a takka-acid` shows only the human's `target/release/takka-acid`; `pgrep -a Xvfb` is
+  empty), and the throwaway `examples/print_rects.rs` was deleted. Gates: `cargo test --workspace` passed, `cargo clippy
+  --workspace --all-targets -- -D warnings` passed, `cargo fmt --check` passed, `./docs/guide/check.sh` printed `guide: ok`.

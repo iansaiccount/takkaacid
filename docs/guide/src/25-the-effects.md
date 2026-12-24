@@ -7,9 +7,9 @@ strip's **`EQ`**. Each column has two rows — the **selected track's**, over th
 are visible at once, and nothing is hidden except an `AMP`'s second page.
 
 A slot is a **place**, not an effect: it holds one of thirteen kinds, and you choose which. That is what keeps the band the same size
-whatever you pick — every kind is three knobs and an `ON`, and at most two keys, the one exception being `AMP`, which is six knobs
-over two pages reached by its `1/2` key (a page view, not a setting) — so choosing a different effect redraws the captions rather
-than moving the console.
+whatever you pick — every kind is three knobs and an `ON`, and at most two keys, with a `1/2` page key on the two kinds that
+show more than three controls over two pages (`AMP`'s six, and the compressor's `MAKEUP` on page 2; a page view, not a
+setting) — so choosing a different effect redraws the captions rather than moving the console.
 
 The band is the console's, so this page assumes the strips above it ([`24-the-mixer`](24-the-mixer.md)): a track row is the strip
 the strip band lights, and a global row is the rack's own instance.
@@ -49,13 +49,13 @@ Hovering a heading explains the door and names the kind that row holds; hovering
 | `SHAPER` | a wave-shaper: parallel dirt under the dry when sent, the channel itself when inserted | `DRIVE`, `TONE`, `BIAS` | — |
 | `PHASER` | four swept notches: the chorus's swooshing counterpart | `RATE`, `DEPTH`, `FDBK` | — |
 | `CRUSH` | a defect by design: fewer bits and a slower sample rate | `BITS`, `RATE`, `TONE` | — |
-| `COMPRESSOR` | a level controller that can listen to another track | `THRESH`, `RATIO`, `RELEASE` | `FAST`/`SLOW`, `SC` |
+| `COMPRESSOR` | a level controller that can listen to another track | `THRESH`, `RATIO`, `RELEASE` · `MAKEUP` over two pages | `FAST`/`SLOW`, `SC`, `1/2` |
 | `PUMP` | a beat-synced compressor with a virtual metronome kick inside | `INTENSITY`, `OFFSET`, `MAKEUP` | — |
 | `MIDI DELAY` | a tempo-synced echo of the notes themselves | `TIME`, `FDBK`, `GATE` | — |
 | `CHORD` | one note becomes a chord | `TYPE`, `SPREAD`, `STRUM` | `UP`/`DOWN` |
 | `ARPEGGIATOR` | held notes become a repeating figure | `RATE`, `GATE`, `OCTAVES` | `UP`/`DOWN`, `HOLD` |
 | `AMP` | a guitar amp: drive → tone → cab, the first composite effect | `GAIN`, `BASS`, `MID` · `TREBLE`, `PRESENCE`, `MASTER` over two pages | `1/2` |
-| `VOCODER` | sixteen bands shaping a carrier with a modulator: the synth that talks | `SOURCE`, `MIX`, `SHIFT` | `MOD` |
+| `VOCODER` | sixteen bands shaping a carrier with a modulator: the synth that talks | `MIX`, `SHIFT`, `RELEASE` | `SOURCE`, `MOD` |
 
 Every kind is **wet**: there is no dry signal inside the effect to blend it against, so the mix is made outside it. Where that
 happens is the slot's **routing** — `SEND`, beside the channel, or `INSERT`, in it — and [`SEND` and `INSERT`](#send-and-insert)
@@ -180,17 +180,26 @@ The hold is what turns a quantiser's noise into aliasing, and it is the one the 
 A level controller, and the one kind whose detector can listen somewhere else: it turns the slot down when **another track** is loud,
 which is what makes a bass duck under a kick without anyone riding a fader.
 
+![The compressor on page 1: THRESH, RATIO and RELEASE, with the 1/2 page key beside SLOW and SC](img/compressor-face.png)
+
+![The compressor on page 2: MAKEUP alone, with the 1/2 key lit](img/compressor-face-page2.png)
+
 | Knob | What it does |
 |---|---|
 | `THRESH` | where it starts: 0 dB at the left, which nothing reaches, down to -48 dB at the right, which everything does |
 | `RATIO` | how far it leans once it is over: 1:1 is nothing at all, 20:1 is nearly a limiter |
 | `RELEASE` | how long it takes to let go, from 30 ms — a grip — to a second, a slow breath |
+| `MAKEUP` | the output gain after the curve, alone on page 2: unity at the left, +24 dB at the right |
 | `FAST` | the attack: `FAST` catches a transient in 5 ms, `SLOW` in 35 and lets the front of a note through |
 | `SC` | which track the detector hears. `SELF` (the key dark) is the slot's own sound; lit is another track |
+| `1/2` | which page of knobs is up: page 1 is `THRESH` `RATIO` `RELEASE`, page 2 is `MAKEUP` |
 | `ON` | whether it works at all |
 
-There is **no makeup knob**, and that is deliberate: in `SEND` the slot's knob is how much of the compressed sound you want back, and
-in `INSERT` it is the wet/dry mix, so the level is already in your hand. The slot's own placement is the makeup.
+`MAKEUP` sits on a **second page**, reached by the `1/2` key under the heading: page 1 is the three compression knobs and
+page 2 is `MAKEUP` alone. Like the amp's page key it is a view, not a saved setting, and `FAST`, `SC` and `ON` stay in
+place on both pages. At the left it is unity, so a fresh compressor adds nothing; turned up it brings the compressed signal
+back up without moving the fader. In `SEND` the slot's send knob is how much of the compressed sound you want back, and in
+`INSERT` it is the wet/dry mix, so `MAKEUP` is there when you want it rather than the only way to make up the level.
 
 The contrast is a ratio and not a colour: a `RATIO` of 1:1 and a `THRESH` at the left are both "not working", so the knobs read as
 numbers rather than as a taste.
@@ -215,12 +224,12 @@ the idiom the strip's own send pair uses — and the lit half is what the slot l
 
 | The pair | The detector hears |
 |---|---|
-| `POST` lit, the default | the key track **after its fader** and after its mute, before its pan: the fader is the key's level, so pulling it down lets the duck go |
-| `PRE` lit | the key track **before its fader** and after its mute, before its pan: the pump stays with the source's fader down |
+| `POST` lit, the default | the key track **after its fader** and before its mute, before its pan: the fader is the key's level, so pulling it down lets the duck go |
+| `PRE` lit | the key track **before its fader** and before its mute, before its pan: the pump stays with the source's fader down |
 
 A click writes the tap and **leaves the card open**, because a tap is a mode rather than the answer a row gives. `PRE` is how a kick keeps
-ducking the bass while the kick itself sits low in the mix. The **mute** takes the key away either way — `PRE` has never meant before the
-mute on this console, and a silent strip is nothing in a detector.
+ducking the bass while the kick itself sits low in the mix. **The key is taken before the mute**, at both taps: a muted source still modulates
+— a modulation source does not have to be heard, and muting the key track changes neither tap.
 
 The strip's own `PRE`/`POST` pair is the **sends'** (below, [the four sends](#the-four-sends)); the key's tap is this card's, and the two
 never move each other — a strip sending `PRE` can still be keyed `POST`, and the other way round.
@@ -266,8 +275,8 @@ The duck is a kick-keyed sidechain shape, not a symmetrical wobble: just after t
 (about 7.5 ms at 120 BPM), then releases across the rest of the beat back to unity by the next beat. At the launch positions
 (`INTENSITY` 65%, `OFFSET` 0, `MAKEUP` unity) that is the classic house and techno pump.
 
-Unlike the compressor's deliberate lack of a makeup knob, `PUMP` carries `MAKEUP` because its three knobs are the whole control:
-there is no `SC` key and no manual threshold. One beat is a quarter note at the rack's tempo; every pump instance on the console,
+Unlike the compressor's `MAKEUP` on a second page, `PUMP` carries `MAKEUP` as its third knob because its three knobs are the whole
+control: there is no `SC` key and no manual threshold. One beat is a quarter note at the rack's tempo; every pump instance on the console,
 track or rack, shares the same phase, and a transport start resets that phase to the downbeat so the duck lands on the beat rather
 than wherever the clock happened to be. `ON` off is a bypass, like every other kind.
 
@@ -275,7 +284,8 @@ than wherever the clock happened to be. `ON` off is a bypass, like every other k
 
 A guitar amp — **drive → tone → cab** — and the first **composite** effect: three stages chained where every other kind is one.
 `GAIN` drives a soft clip, the three-band tone shapes it, and a speaker emulation colours it back. It is also the first two-page
-kind: six knobs over two pages, three at a time, reached by the `1/2` key under the heading.
+kind (the compressor's page-2 `MAKEUP` is the other): six knobs over two pages, three at a time, reached by the `1/2` key
+under the heading.
 
 ![The amp on page 1: GAIN, BASS and MID, with the 1/2 page key under the heading](img/amp-face.png)
 
@@ -297,11 +307,12 @@ and it returns to page 1 when the kind changes. `AMP` is an audio effect, so it 
 
 ### `VOCODER`
 
-Sixteen log-spaced bands, 80 Hz to 8 kHz, shape a carrier — the device the slot sits on — by a modulator: its own sound
-(`SELF`, the default), a looped sample (`SAMPLE`), or another track's key (`DEVICE`). It is an **insert** effect like
-`PUMP`, because a vocoded signal is the carrier and not a copy beside it. `SOURCE` picks the modulator, `MIX` blends the
-dry carrier back in, `SHIFT` moves the analysis bands up or down, and the `MOD` door opens the file dialog for `SAMPLE`
-and the sidechain card for `DEVICE` while `SELF` leaves it dark. The page is [`33-the-vocoder`](33-the-vocoder.md).
+Sixteen log-spaced bands, 80 Hz to 8 kHz, shape a carrier — the device the slot sits on — by a modulator: another track's
+key (`DEVICE`, whose `SELF` row listens to the carrier's own sound and is the default) or a looped sample (`SAMPLE`). It is
+an **insert** effect like `PUMP`, because a vocoded signal is the carrier and not a copy beside it. `SOURCE` cycles the
+modulator between `DEVICE` and `SAMPLE`, `MIX` blends the dry carrier back in, `SHIFT` moves the analysis bands up or
+down, `RELEASE` sets the envelope follower's smoothing, and the `MOD` door opens the file dialog for `SAMPLE` and the
+sidechain card for `DEVICE`. The page is [`33-the-vocoder`](33-the-vocoder.md).
 
 ## MIDI effects
 

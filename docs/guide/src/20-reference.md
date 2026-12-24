@@ -336,9 +336,10 @@ right wall prints **`MASTER`** over its meter and its fader. The band is two eff
 
 **The band's rows.** Each slot column prints `TRACK <KIND>` over `GLOBAL <KIND>`, with the selected strip's name under the track
 row's heading, and an inserted slot's says so: `ACID 1 (INSERT)`. A track row whose kind can both send and insert carries a routing
-toggle under its `ON` key (which sits up and smaller to make room), reading `SEND` or lit `INSERT`; `GLOBAL` rows, MIDI kinds and
-`PUMP` have no toggle. Whatever kind a slot holds prints its captions — three, or six over two pages for `AMP` — and its `ON` / `OFF` key — the delay adds **`FREE`** /
-**`SYNC`** and **`PING`**, the compressor adds **`FAST`** / **`SLOW`** and **`SC`** — and the `EQ` column prints **`TRACK EQ`** and
+toggle under its `ON` key (which sits up and smaller to make room), reading `SEND` or lit `INSERT`; `GLOBAL` rows, MIDI kinds,
+`PUMP` and `VOCODER` have no toggle. Whatever kind a slot holds prints its captions — three, or more over two pages reached by a `1/2`
+key (`AMP`'s six, the compressor's `MAKEUP`) — and its `ON` / `OFF` key — the delay adds **`FREE`** /
+**`SYNC`** and **`PING`**, the compressor adds **`FAST`** / **`SLOW`**, **`SC`** and a **`1/2`** key — and the `EQ` column prints **`TRACK EQ`** and
 **`GLOBAL EQ`** with **`LOW`**, **`MID`**, **`HIGH`** and **`ON`** / **`OFF`**. Hovering a heading says what the picker behind it opens
 and names the kind that row holds; hovering `SC` says which track keys the slot; every control explains itself on hover
 ([`24-the-mixer`](24-the-mixer.md), [`25-the-effects`](25-the-effects.md)).
@@ -346,9 +347,9 @@ A MIDI row instead prints its own captions and switches: `TIME` `FDBK` `GATE` fo
 `UP`/`DOWN` for `CHORD`, and `RATE` `GATE` `OCTAVES` with `UP`/`DOWN` and `HOLD` for `ARPEGGIATOR`, with no routing or
 routing toggle or sidechain key.
 
-**The effect picker.** `TRACK EFFECT 1` or `GLOBAL EFFECT 2` over one row per offered kind — the nine audio kinds
-`REVERB`, `DELAY`, `CHORUS`, `SHAPER`, `PHASER`, `CRUSH`, `COMPRESSOR`, `PUMP`, `AMP`, plus `MIDI DELAY`, `CHORD`, `ARPEGGIATOR` on a pitched
-track only; a `GLOBAL` row and a `DRUMS` track offer the nine audio kinds only — with the slot's current kind lit (and marked
+**The effect picker.** `TRACK EFFECT 1` or `GLOBAL EFFECT 2` over one row per offered kind — the ten audio kinds
+`REVERB`, `DELAY`, `CHORUS`, `SHAPER`, `PHASER`, `CRUSH`, `COMPRESSOR`, `PUMP`, `AMP`, `VOCODER`, plus `MIDI DELAY`, `CHORD`, `ARPEGGIATOR` on a pitched
+track only; a `GLOBAL` row and a `DRUMS` track offer the ten audio kinds only — with the slot's current kind lit (and marked
 `(INS)` when it is inserted) — and `CLOSE`. The card carries only the kinds and `CLOSE`; routing is the toggle under the track
 row's `ON` key. A row's hint names the kind and what its knobs do.
 
@@ -356,7 +357,7 @@ row's `ON` key. A row's hint names the kind and what its knobs do.
 track by name, the strip the band is showing left out — with the slot's current source lit, then the tap pair **`PRE`** / **`POST`** beside
 `CLOSE`. A row's hint says what a track would make the slot listen to; picking one writes it and **closes** the card. The pair's hint says
 what the tap does; a click writes it and **leaves the card open**, with `POST` lit for the key taken after the source's fader and `PRE` for
-before it.
+before it, both before the source's mute.
 
 **The clipboard's notices**, in the same corridor as the name: `copied A1`, `pasted A1 into A2`, `the clipboard has no pattern`.
 

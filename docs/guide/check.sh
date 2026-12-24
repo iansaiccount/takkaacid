@@ -165,7 +165,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'A routing change does not' 'two slots only ever send' \
             'the same knob is its **wet/dry mix**' 'its routing' \
             'COMPRESSOR' 'THRESH' 'RATIO' 'RELEASE' 'FAST' 'SLOW' 'SC' 'SIDECHAIN' 'SELF' \
-            'no makeup knob' 'A key is a track, not a position' 'Keyed from ACID 2.' 'falls back to `SELF`' \
+            'A key is a track, not a position' 'Keyed from ACID 2.' 'falls back to `SELF`' \
             '`GLOBAL` slot can be keyed too' 'the thirteen kinds one by one' \
             'PUMP' 'INTENSITY' 'OFFSET' 'MAKEUP' 'a **channel effect**' \
             'GAIN' 'BASS' 'TREBLE' 'PRESENCE' 'six knobs over two pages' \
@@ -359,21 +359,43 @@ done
 gone 'a CC0 TX81Z bank exists' "the guide claims a CC0 TX81Z bank exists"
 gone 'bundles a community TX81Z bank' "the guide says a community TX81Z bank ships"
 # Page 33 is the vocoder: the kind's caption, its three dial captions (`MIX`, `SHIFT`, `RELEASE`), the `SOURCE`
-# key, the `MOD` door and the three modulator sources are the facts the kind is, and the looped whole-file sample and
-# the band bank are the behaviour the round settled. Each must stay printed on that page.
+# key, the `MOD` door and the two modulator sources (`DEVICE`, `SAMPLE`; `SELF` is `DEVICE` with no track picked, from
+# the device list) are the facts the kind is, and the looped whole-file sample and the band bank are the behaviour the
+# round settled. Each must stay printed on that page.
 for vocoder in '`VOCODER`' '`SOURCE`' '`MIX`' '`SHIFT`' '`RELEASE`' '`MOD`' '`SELF`' '`SAMPLE`' '`DEVICE`' \
                '`Choose a vocoder modulator`' '**The whole sample loops**' '16 log-spaced bands' '80 Hz to 8 kHz'; do
   grep -qF -- "$vocoder" src/33-the-vocoder.md || { echo "page 33 lost the vocoder fact: $vocoder"; exit 1; }
 done
 # The face revision made `SOURCE` a cycling key and gave the freed dial to `RELEASE`, the envelope follower's
-# smoothing time (log-spaced ~5-200 ms). The page must say so, and the old dial wording may not come back.
-for rev in '`SOURCE` key' '`SOURCE` is a **key**, not a dial' 'a press cycles `SELF → SAMPLE → DEVICE → SELF`' \
+# smoothing time (log-spaced ~5-200 ms). The page must say so, and the old dial wording may not come back. Round 2 made
+# the key 2-way (`DEVICE ↔ SAMPLE`) with `SELF` from the device list, and took the key before the source's mute.
+for rev in '`SOURCE` key' '`SOURCE` is a **key**, not a dial' 'a press cycles `DEVICE ↔ SAMPLE`' \
+           '`DEVICE` with no track picked is `SELF`' '`SOURCE` = `DEVICE` with no track picked' \
+           'at both taps, so a muted source still modulates' \
            '`RELEASE` | the envelope follower' 'log-spaced from about `5` ms at the left to `200` ms at the right' \
            'log-spaced `5`–`200` ms'; do
   grep -qF -- "$rev" src/33-the-vocoder.md || { echo "page 33 lost the vocoder revision fact: $rev"; exit 1; }
 done
+grep -qF -- "**The key is taken before the source track's mute**" src/33-the-vocoder.md || {
+  echo "page 33 lost the pre-mute key statement"; exit 1;
+}
 gone '`SOURCE` is a **detent**' "the guide calls SOURCE a detent dial again"
 gone 'Three knobs, one door' "the guide counts SOURCE among the three vocoder knobs"
+gone 'SELF → SAMPLE → DEVICE' "the guide cycles SOURCE through the retired 3-way SELF/SAMPLE/DEVICE"
+gone 'SELF/SAMPLE/DEVICE' "the guide describes SOURCE as a three-way source"
+gone '3-way' "the guide describes SOURCE as a three-way source"
+gone 'three modulators' "the guide counts three vocoder modulators again"
+gone 'dark and inert' "the guide says SELF leaves the MOD door dark and inert"
+# The compressor gained a page-2 `MAKEUP` and the key is now taken before its source's mute; the old no-makeup claim and
+# the after-mute tap wording may not come back.
+for comp in '`MAKEUP` | the output gain after the curve' '`MAKEUP` sits on a **second page**' \
+            'page 2 is `MAKEUP` alone' '**The key is taken before the mute**' \
+            'before its mute' 'a muted source still modulates'; do
+  grep -qF -- "$comp" src/25-the-effects.md || { echo "page 25 lost the compressor/key fact: $comp"; exit 1; }
+done
+gone 'no makeup knob' "the guide says the compressor has no makeup knob"
+gone 'lack of a makeup knob' "the guide says the compressor lacks a makeup knob"
+gone 'after its mute' "the guide takes the key after the source's mute"
 # The vocoder is a thirteenth kind and its DEVICE source is a second reader of the compressor's key; neither the old
 # count nor the "only the compressor" claim may come back.
 gone_re 'twelve kinds' "the guide counts the effect kinds short again"
