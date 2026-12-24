@@ -89,7 +89,7 @@ on that machine.
 | click the pencil on a patch of yours | make it the playing patch and open its edit card, `EDIT <NAME>`; a factory patch is part of the app and has no pencil |
 | click `RENAME` | swap the title for the name field; Enter or clicking elsewhere in the card folds the name into the draft, Escape cancels the field, a taken name lands beside as `(2)` |
 | click a row in `ZONES` | select that zone for the editor and write the same `ZONE` value the face reads; the wheel scrolls the list |
-| click `+ ADD A ZONE` | pick a recording in the system's file chooser to add to the patch playing as a zone of the draft — a WAV, an MP3, a FLAC, an OGG or an M4A; the WAV is staged in the folder until `SAVE` |
+| click `+ ADD A ZONE` | open the sample browser (`CHOOSE A SAMPLE`) to pick a recording to add to the patch playing as a zone of the draft — a WAV, an MP3, a FLAC, an OGG or an M4A; the WAV is staged in the folder until `SAVE` |
 | click `DELETE ZONE` twice | remove the selected zone from the patch document; its WAV stays in the folder |
 | click `DELETE PATCH` twice | delete the patch's folder at once and take it off the device that was playing it; it does not wait for `SAVE` |
 | click `RANGE` low/high `-` / `+` | move that edge one key; `low` moves the previous zone's shared boundary, `high` this zone's |

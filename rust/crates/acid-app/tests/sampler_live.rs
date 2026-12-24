@@ -2499,18 +2499,110 @@ fn the_edit_card_lists_a_zero_zone_patch_and_accepts_a_zone() {
             .any(|line| line == "SNAP" || line == "LOOP" || line == "RESET"),
         "the trim keys are absent with no zone to edit: {text:?}"
     );
-    click(&ctx, &mut panel, &shared, layout.add_zone.center());
-    assert_eq!(
-        panel.device_request.take(),
-        Some(Request::AddZoneToPatch),
-        "ADD A ZONE asks for the file door"
-    );
-    assert!(panel.sampler_edit.is_some(), "the edit card stays up");
     click(&ctx, &mut panel, &shared, layout.delete_zone.center());
     assert_eq!(
         panel.device_request, None,
         "DELETE ZONE does nothing with no zone to remove"
     );
+    click(&ctx, &mut panel, &shared, layout.add_zone.center());
+    assert!(
+        panel.sample_browser.open,
+        "ADD A ZONE opens the sample browser"
+    );
+    assert!(
+        panel.sample_browser.dir.is_dir(),
+        "the browser starts on an existing folder: {:?}",
+        panel.sample_browser.dir
+    );
+    assert_eq!(
+        panel.sample_door,
+        Some(SampleDoor::DraftZone),
+        "the door remembers which draft zone opened it"
+    );
+    assert_eq!(
+        panel.device_request, None,
+        "the browser is the door; the face asks main for no dialog"
+    );
+    assert!(
+        panel.sampler_edit.is_none(),
+        "the browser replaces the edit card without cancelling the draft"
+    );
+}
+
+/// A file chosen in the browser `+ ADD A ZONE` opened stages a zone into the open draft through the existing staging body.
+#[test]
+fn a_chosen_file_stages_a_zone_into_the_open_draft_from_the_browser() {
+    const RATE: f32 = 48_000.0;
+    let root = tempfile::tempdir().unwrap();
+    let patches = root.path().join("patches");
+    let samples = root.path().join("samples");
+    std::fs::create_dir(&samples).unwrap();
+    let tone_samples: Vec<f32> = (0..(RATE * 0.6) as usize)
+        .map(|i| 0.5 * (std::f32::consts::TAU * 220.0 * i as f32 / RATE).sin())
+        .collect();
+    std::fs::write(samples.join("piano.wav"), wav::encode(&tone_samples, RATE)).unwrap();
+    std::fs::write(samples.join("extra.wav"), wav::encode(&tone_samples, RATE)).unwrap();
+    let imported =
+        patch_library::import_sample(&samples.join("piano.wav"), &patches, RATE, Tone::LAUNCH)
+            .expect("an import for the draft");
+    assert_eq!(imported.name, "PIANO");
+    let (mut draft, _) = patch_library::open_draft(&patches, "PIANO", RATE).expect("a draft opens");
+
+    let (mut panel, shared) = a_edit_panel("PIANO", vec![a_tone_zone(220.0, 0, 127, 1.0)]);
+    let ctx = Context::default();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    let edit = edit_layout();
+    click(&ctx, &mut panel, &shared, edit.add_zone.center());
+    assert!(panel.sample_browser.open, "ADD A ZONE opens the browser");
+
+    // Point the door's browser at the fixture folder, then pick and LOAD the file the way a player would.
+    panel.sample_browser.dir = samples.clone();
+    panel.sample_browser.refresh = true;
+    sample_browser::service(&mut panel, Some(RATE));
+    let l = layout(screen());
+    let browser = sample_browser::rows(l.panel, scale(screen()), &samples);
+    let index = panel
+        .sample_browser
+        .entries
+        .iter()
+        .position(|entry| entry.name == "extra.wav")
+        .expect("the fixture is listed");
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        browser.entries[index].center(),
+        Modifiers::NONE,
+    );
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        browser.load.center(),
+        Modifiers::NONE,
+    );
+    let path = panel
+        .sample_browser
+        .loaded
+        .take()
+        .expect("LOAD hands the chosen path back");
+    assert_eq!(path, samples.join("extra.wav"));
+    let door = panel.sample_door.take();
+    assert_eq!(
+        door,
+        Some(SampleDoor::DraftZone),
+        "the draft-zone door stays recorded, got {door:?}"
+    );
+
+    // The body `main` runs on that path: stage it into the open draft as a new zone.
+    let added = patch_library::draft_stage_zone(&mut draft, &path, RATE)
+        .expect("the chosen file stages a zone");
+    assert_eq!(added.patch.zones.len(), 2);
+    assert_eq!(draft.document.zones.len(), 2);
+    assert_eq!(draft.staged, vec!["extra.wav".to_string()]);
+    assert!(draft.dirty);
 }
 
 #[test]

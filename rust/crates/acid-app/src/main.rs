@@ -2267,9 +2267,10 @@ impl TakkaApp {
         self.patch_draft = Some(slot);
     }
 
-    /// Stage a file into the open draft's folder: the card's `ADD A ZONE` under the draft model. No document is
-    /// written; the compiled draft is published and the card marked dirty.
-    fn stage_draft_zone(&mut self) {
+    /// Stage a file into the open draft's folder: the card's `ADD A ZONE` under the draft model, using the path the
+    /// sample browser's `LOAD` handed back. No document is written; the compiled draft is published and the card marked
+    /// dirty.
+    fn stage_draft_zone_from(&mut self, path: std::path::PathBuf) {
         let Some(rate) = self.kit_rate else {
             self.notice("the stream is not open yet".to_string());
             return;
@@ -2283,14 +2284,6 @@ impl TakkaApp {
             self.notice("no patch draft is open".to_string());
             return;
         }
-        let (filter, extensions) = acid_app::decoder::Container::dialog_filter();
-        let Some(path) = rfd::FileDialog::new()
-            .add_filter(filter, &extensions)
-            .set_title("Bring a sample in")
-            .pick_file()
-        else {
-            return;
-        };
         let Some(mut slot) = self.patch_draft.take() else {
             return;
         };
@@ -2405,6 +2398,7 @@ impl TakkaApp {
         match door {
             panel_ui::SampleDoor::Vocoder(target) => self.land_vocoder_sample(target, path),
             panel_ui::SampleDoor::SamplerImport => self.import_sample_from(path),
+            panel_ui::SampleDoor::DraftZone => self.stage_draft_zone_from(path),
         }
     }
 
@@ -2565,9 +2559,8 @@ impl TakkaApp {
             // A pick is a sound: its six launch positions land now, and its samples land with them when the rate is known.
             // A **user** patch's positions live in its document, so the one lookup answers a factory name and a folder alike
             // — and `adopt_patch` seeds the tone *and* publishes, which leaves the frame after it nothing to resolve.
-            // An import is a dialog and then a file operation, and the delete is a folder: both are `main`'s, because a
-            // dialog blocks and the patch folder belongs to `persist`.
-            device::Request::AddZoneToPatch => self.stage_draft_zone(),
+            // An import is a file operation and the delete is a folder: both are `main`'s, because the patch folder
+            // belongs to `persist`.
             device::Request::EditPatch(name) => {
                 self.open_patch_draft(&name);
             }

@@ -653,9 +653,6 @@ pub enum Request {
     /// the cell the drag started on may name a slot that has moved by the time the hand lets go.
     MoveDevice { number: usize, to: usize },
 
-    /// Add a file to the patch the selected device is playing — the card's `ADD A ZONE`. `main` still refuses a factory
-    /// name, because a factory patch is code and the face's rule is a courtesy, not a guard.
-    AddZoneToPatch,
     /// Delete a patch the player brought in, by name.
     DeletePatch(String),
     /// Trim one zone of the playing patch: the start, end and sustain loop the card moved. `main` writes the document and

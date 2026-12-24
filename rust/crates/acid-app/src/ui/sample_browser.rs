@@ -159,7 +159,13 @@ pub fn service(state: &mut PanelState, rate: Option<f32>) {
     }
     if std::mem::take(&mut state.sample_browser.refresh) {
         let dir = state.sample_browser.dir.clone();
-        state.sample_browser.entries = list_entries(&dir);
+        match list_entries(&dir) {
+            Ok(entries) => state.sample_browser.entries = entries,
+            Err(error) => {
+                state.sample_browser.entries.clear();
+                state.notify(format!("could not read {}: {error}", dir.display()));
+            }
+        }
         state.sample_browser.selected = None;
         state.sample_browser.scroll = 0;
     }
@@ -189,10 +195,8 @@ pub fn service(state: &mut PanelState, rate: Option<f32>) {
 
 /// Read one directory into rows: folders first, then the files whose extension is in the decoder's
 /// [`Container::ALL`](crate::decoder::Container::ALL), each group sorted by name.
-fn list_entries(dir: &Path) -> Vec<Entry> {
-    let Ok(items) = std::fs::read_dir(dir) else {
-        return Vec::new();
-    };
+fn list_entries(dir: &Path) -> Result<Vec<Entry>, std::io::Error> {
+    let items = std::fs::read_dir(dir)?;
     let mut folders = Vec::new();
     let mut files = Vec::new();
     for item in items.filter_map(Result::ok) {
@@ -217,7 +221,7 @@ fn list_entries(dir: &Path) -> Vec<Entry> {
     folders.sort_by(|a, b| name_order(&a.name, &b.name));
     files.sort_by(|a, b| name_order(&a.name, &b.name));
     folders.extend(files);
-    folders
+    Ok(folders)
 }
 
 /// Folders and files sort by name, case-insensitively, with the original spelling breaking a tie so the order is total.

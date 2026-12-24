@@ -146,3 +146,28 @@ same audition on hover.
   modal the vocoder`, `img/sample-browser.png`, and `gone` guards for the retired `a file dialog`, `the file dialog`,
   `choose a file`, `pick a file` and `Choose a vocoder modulator` wording. Gates: `cargo test --workspace` (all test binaries
   ok), `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`, `./docs/guide/check.sh` — all green.
+- **Post-review tidy-up (2026-12-24).** Two loose ends left by the branch review are closed. **A `read_dir` failure is a
+  notice:** `sample_browser::list_entries` now returns `Result<Vec<Entry>, std::io::Error>` and `sample_browser::service`
+  clears the listing and calls `state.notify("could not read <dir>: <error>")` on `Err` — a folder deleted mid-browse is
+  a player-caused failure, so rule 8 forbids the old silent empty list. Test:
+  `a_missing_directory_notifies_and_shows_no_rows` in `tests/sample_browser_live.rs` opens the browser on a missing folder,
+  services it, and asserts the empty listing, an open modal, and a notice naming the folder. **`+ ADD A ZONE` opens the
+  shared browser, not `rfd`:** `SampleDoor` gains a unit `DraftZone` variant (the draft lives in `main`'s `patch_draft`),
+  `ui::open_sampler_draft_zone` sets it and opens the browser on `sampler_browser_dir()` (the import door's start), and
+  `EditAnswer::AddZone` calls that helper instead of setting `device_request`. Ruling: the helper calls
+  `state.close_edit_card()` before `open_sample_browser`, because `sample_browser::open`'s `put_cards_away` runs
+  `dismiss_cards` and answers an open edit card with `Request::CancelPatch` — doing it first keeps the draft alive while
+  still putting every card away and leaving the browser topmost. `main::stage_draft_zone` lost its `rfd` picker: its
+  remaining body is `stage_draft_zone_from(path: PathBuf)`, called from `apply_sample_door`'s `DraftZone` arm with the
+  browser's `loaded` path; the draft/publish/`draft_stage_zone` notice logic is unchanged. `device::Request::AddZoneToPatch`
+  and its `main` arm are removed (the face was the only caller), and `decoder::Container::dialog_filter` with its
+  `the_dialog_offers_every_container` test is removed too — the retired `rfd` add-zone dialog was its only production
+  caller, and the container label-is-extension-in-capitals relation moves into
+  `the_filter_and_the_sentence_name_every_container`. Tests: `the_edit_card_lists_a_zero_zone_patch_and_accepts_a_zone`
+  now asserts `ADD A ZONE` opens the browser on an existing folder with `SampleDoor::DraftZone`, no `device_request`, and
+  the edit card replaced; `a_chosen_file_stages_a_zone_into_the_open_draft_from_the_browser` drives the modal through
+  selecting a fixture WAV and `LOAD`, asserts the `DraftZone` door and handed-back path, then runs
+  `patch_library::draft_stage_zone` on that path into an open draft and checks the second zone and staged WAV (the same
+  body `main` runs). Guide corrected: `26-the-sampler.md` and `20-reference.md` now say `+ ADD A ZONE` opens the sample
+  browser (`CHOOSE A SAMPLE`) rather than the system file chooser. Gates: `cargo test --workspace`,
+  `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`, and `./docs/guide/check.sh` all green.

@@ -268,7 +268,7 @@ The edit card is the one place a patch of yours changes:
 - `ZONES` lists the patch's zones in document order — each row shows its number, its effective key range, its root and its
   level — in a wheel-scrollable window; clicking a row selects that zone for the controls below and writes the same `ZONE`
   value the face's seventh cell reads, so the selector and the card cannot name different zones.
-- `+ ADD A ZONE` opens the system's file chooser (`Bring a sample in`) for another recording, adding it as a new zone in
+- `+ ADD A ZONE` opens the sample browser (`CHOOSE A SAMPLE`) for another recording, adding it as a new zone in
   the draft and re-laying the map from the roots; its WAV is staged in the folder until `SAVE`, and `CANCEL` removes only
   that staged file.
   `DELETE ZONE` takes two clicks and removes the selected zone from the draft only: the WAV stays in the folder, because

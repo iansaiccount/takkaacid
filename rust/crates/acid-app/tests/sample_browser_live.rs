@@ -136,6 +136,34 @@ fn the_browser_lists_folders_and_audio_files_previews_a_file_and_cancel_clears_i
 }
 
 #[test]
+fn a_missing_directory_notifies_and_shows_no_rows() {
+    let root = tempfile::tempdir().unwrap();
+    let gone = root.path().join("gone");
+    let mut panel = PanelState::default();
+    panel.open_sample_browser(gone.clone());
+    sample_browser::service(&mut panel, Some(RATE));
+    assert!(
+        panel.sample_browser.entries.is_empty(),
+        "a failed read leaves no rows"
+    );
+    let notice = panel
+        .notice_now(std::time::Instant::now())
+        .unwrap_or_default();
+    assert!(
+        notice.contains("could not read"),
+        "the failed read is a notice: {notice:?}"
+    );
+    assert!(
+        notice.contains(&gone.display().to_string()),
+        "the notice names the directory: {notice:?}"
+    );
+    assert!(
+        panel.sample_browser.open,
+        "the browser stays open on the empty listing"
+    );
+}
+
+#[test]
 fn a_folder_row_walks_in_and_the_parent_row_walks_back_out() {
     let dir = library();
     let sub = dir.path().join("sub");
