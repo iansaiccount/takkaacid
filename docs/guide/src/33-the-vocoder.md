@@ -29,7 +29,7 @@ Five dials over two pages, the `SOURCE` key, the `MOD` door, the `1/2` page key 
 | `RES` | on page 2, the band-pass sharpness: wide bands at the left let a single note leak through every band, sharper narrows each band so a lone note is shaped instead, and the top of the travel rings |
 | `ATTACK` | on page 2, the envelope follower's attack: how fast it rises to a modulator's note, a fast catch at the left and a slow swell at the right |
 | `1/2` | which page of dials is up: page 1 is `MIX` `SHIFT` `RELEASE`, page 2 is `RES` `ATTACK` |
-| `MOD` | the current source's door: `SAMPLE` opens a file dialog, `DEVICE` opens the sidechain card where `SELF` is the first row; the door is dark until the source has something behind it |
+| `MOD` | the current source's door: `SAMPLE` opens the sample browser, `DEVICE` opens the sidechain card where `SELF` is the first row; the door is dark until the source has something behind it |
 | `ON` | whether the vocoder runs at all; off is a bypass, not silence |
 
 `SOURCE` is a **key**, not a dial: it sits beside the `MOD` door, and a press cycles `DEVICE ↔ SAMPLE`. A fresh vocoder
@@ -68,10 +68,21 @@ on `PRE`.
 
 ### `SAMPLE`
 
-`SOURCE=SAMPLE` makes `MOD` open a file dialog (`Choose a vocoder modulator`) for a file this build's decoder reads — a
-WAV, an MP3, a FLAC, an OGG or an M4A. The chosen file is decoded, folded to mono — the modulator is analysed mono, as the
-sampler folds its files and the compressor's key is a mono slice — and resampled to the engine's rate. It is copied into
-the vocoder's sample store in the data directory beside a taken name, never overwriting, and the slot plays that copy.
+`SOURCE=SAMPLE` makes `MOD` open the **sample browser**, the modal headed `CHOOSE A SAMPLE`, starting on the vocoder's own
+sample store when there is one and the data directory otherwise. It lists the folders and the audio files this build's
+decoder reads — a WAV, an MP3, a FLAC, an OGG or an M4A — folders first with a trailing `/`, then files, each sorted by
+name. A click on a folder (or on `..` for the folder above) walks the listing there; a click on a file selects it and
+**loops it through the output** so you hear it while you browse. The footer names the selected row (`SELECTED: <name>`,
+or `NO FILE SELECTED` when none is) and holds `LOAD` and `CANCEL`: `LOAD` is lit only for a selected file, and it closes
+the browser, clears the preview and takes that file; `CANCEL`, `Escape` or a click outside closes the browser and loads
+nothing. A file that will not preview says `could not preview <name>: …` on the status line and plays nothing. The
+sampler's own import opens the same browser ([`26-the-sampler`](26-the-sampler.md)).
+
+![The sample browser: CHOOSE A SAMPLE, the directory, the `..` row, a folder and two files with one selected, SELECTED: voice.wav, LOAD and CANCEL](img/sample-browser.png)
+
+The loaded file is decoded, folded to mono — the modulator is analysed mono, as the sampler folds its files and the
+compressor's key is a mono slice — and resampled to the engine's rate. It is copied into the vocoder's sample store in
+the data directory beside a taken name, never overwriting, and the slot plays that copy.
 
 **The whole sample loops**, from its first sample to its last and back to the top, always on while the slot is on; a new
 file starts it from the top. There is no transport sync and no freeze.

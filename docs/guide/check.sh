@@ -208,7 +208,8 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'has this row, in the same place' \
             'Your own samples' 'NEW PATCH FROM A SAMPLE' 'ADD A ZONE' 'DELETE' \
             'The file can be a WAV, an MP3, a FLAC, an OGG or an M4A' 'a patch is a folder of WAVs' \
-            'choose a file to add to the patch playing' \
+            'Hovering a patch row auditions it' 'loops that patch' \
+            'the same modal the vocoder' 'could not preview <name>' \
             'halfway between them in pitch' 'keeps the silence rather than substituting a sound' \
             'A file longer than ten seconds is cut at ten' 'measured an octave low' \
             'IMPORTED PIANO - 1 ZONES, ROOTED A3, LOOPED' \
@@ -329,6 +330,11 @@ gone 'starts with no ports ticked' "the guide says a new device starts silent"
 gone 'Template bindings still follow the selected machine' "the guide gates template bindings on the selected machine"
 gone 'a `FOCUSED` mapping obeys the selected machine' "the guide gates FOCUSED maps on the selected machine"
 gone 'quitting asks to save or discard' "the guide leaves Cancel out of the quit prompt"
+gone 'pick a file' "the guide sells a sample door as a file picker"
+gone 'a file dialog' "the guide says a sample door opens a file dialog"
+gone 'the file dialog' "the guide says the sample door opens the file dialog"
+gone 'Choose a vocoder modulator' "the guide names the retired vocoder file dialog"
+gone 'choose a file' "the guide tells the player to choose a file from a sample door"
 for page in src/14-midi.md src/13-settings.md src/20-reference.md ../../README.md; do
   grep -qF '29-performance-templates' "$page" || { echo "$page does not link the templates page"; exit 1; }
 done
@@ -363,8 +369,11 @@ gone 'bundles a community TX81Z bank' "the guide says a community TX81Z bank shi
 # the device list) are the facts the kind is, and the looped whole-file sample and the band bank are the behaviour the
 # round settled. Each must stay printed on that page.
 for vocoder in '`VOCODER`' '`SOURCE`' '`MIX`' '`SHIFT`' '`RELEASE`' '`RES`' '`ATTACK`' '`1/2`' '`MOD`' '`SELF`' '`SAMPLE`' '`DEVICE`' \
-               '`Choose a vocoder modulator`' '**The whole sample loops**' '16 log-spaced bands' '80 Hz to 8 kHz' \
-               'img/vocoder-face-page2.png'; do
+               '**The whole sample loops**' '16 log-spaced bands' '80 Hz to 8 kHz' \
+               'img/vocoder-face-page2.png' 'img/sample-browser.png' \
+               'the **sample browser**' 'CHOOSE A SAMPLE' 'loops it through the output' \
+               'SELECTED: <name>' 'NO FILE SELECTED' 'could not preview <name>' \
+               'opens the same browser'; do
   grep -qF -- "$vocoder" src/33-the-vocoder.md || { echo "page 33 lost the vocoder fact: $vocoder"; exit 1; }
 done
 # The face revision made `SOURCE` a cycling key and gave the freed dial to `RELEASE`, the envelope follower's

@@ -119,7 +119,7 @@ A slot's `ON` off stops it as its kind's own rule says — at once for a room, o
 or whose tail has died, costs nothing at all.
 
 **One key is a door.** A compressor's `SC` key opens the sidechain card, which picks the track its detector listens to, and a
-vocoder's `MOD` key opens a file dialog for `SAMPLE` or the same card for `DEVICE` ([`33-the-vocoder`](33-the-vocoder.md));
+vocoder's `MOD` key opens the sample browser for `SAMPLE` or the same card for `DEVICE` ([`33-the-vocoder`](33-the-vocoder.md));
 every other key on the band is a switch. The card, and what a key means, is [`25-the-effects`](25-the-effects.md)'s `SC` section.
 A tail outlives an unrelated change: adding or removing another machine never cuts a ringing room. When the machine a track
 reverb belongs to **is** removed, its tail fades out over 50 ms and is gone — a removed machine is already silent, and a

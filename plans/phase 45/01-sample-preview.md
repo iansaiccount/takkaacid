@@ -115,3 +115,23 @@ same audition on hover.
   (hover publishes the patch's sample, leaving the row and CLOSE clear it); `vocoder_live.rs`'s two assertions move to
   `SampleDoor::Vocoder`. Gates: `cargo test --workspace` (155 test binaries ok), `cargo clippy --workspace
   --all-targets -- -D warnings`, `cargo fmt --check` all green.
+- **Task S5 — done.** The book describes the sample browser and the hover audition, and all four gates are green. Pages
+  updated: `33-the-vocoder.md` (`MOD`'s `SAMPLE` door opens the **sample browser**, not a file dialog: `CHOOSE A SAMPLE`,
+  folders (`name/`) then files, `..`, the folded preview of the selected file, `SELECTED: <name>` / `NO FILE SELECTED`,
+  lit `LOAD` and `CANCEL`, `could not preview <name>: …`, and the sampler's import opens the same browser + the
+  `sample-browser.png` picture); `26-the-sampler.md` (hovering a patch row auditions it, `NEW PATCH FROM A SAMPLE` opens
+  the shared browser, and `+ ADD A ZONE` is corrected to the system's file chooser since it still runs `rfd`); 
+  `27-the-poly-sampler.md` (the shared patch card's browser and hover audition); `24-the-mixer.md` and
+  `25-the-effects.md` (the `MOD` door's wording); `20-reference.md` (`NEW PATCH FROM A SAMPLE` and `+ ADD A ZONE` rows,
+  the sample browser in the `escape` order and a sample-browser reference paragraph). `sample-browser.png` was captured
+  from the real debug app on a fresh `Xvfb :250` (`getdisplaygeometry` `2000 1400`, `getwindowgeometry` `1960x1340`,
+  `WINIT_X11_SCALE_FACTOR=2` software GL, fresh `TAKKA_ACID_DATA_DIR=/tmp/takka-guide-s5` with `vocoder/loop.wav`,
+  `vocoder/voice.wav` and `vocoder/stems/pad.wav`) via `MIX` 1828,1126 → `TRACK` slot 1 heading 130,840 → picker
+  `VOCODER` 980,1186 → `MOD` 130,874 → `voice.wav` 980,262, pointer parked at 1990,1390, `import -window` uncropped; the
+  `img/README.md` session note and image-table row record it, and the throwaway `examples/print_rects.rs` was deleted. The
+  debug app and `Xvfb :250` were killed and `pgrep` confirmed none of the session's processes remained. `docs/guide/check.sh`
+  pins `CHOOSE A SAMPLE`, `the **sample browser**`, `loops it through the output`, `SELECTED: <name>`, `NO FILE SELECTED`,
+  `could not preview <name>`, `opens the same browser`, `Hovering a patch row auditions it`, `loops that patch`, `the same
+  modal the vocoder`, `img/sample-browser.png`, and `gone` guards for the retired `a file dialog`, `the file dialog`,
+  `choose a file`, `pick a file` and `Choose a vocoder modulator` wording. Gates: `cargo test --workspace` (all test binaries
+  ok), `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`, `./docs/guide/check.sh` — all green.

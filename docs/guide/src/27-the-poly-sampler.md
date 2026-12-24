@@ -8,7 +8,8 @@ patches and controls as [`26-the-sampler`](26-the-sampler.md), with the starter 
 than into steps, so there is something to hear and edit at once.
 
 Everything about the sound is the sampler's: the six tone dials, the one row of three effect boxes beneath them (`ADSR` first, then `LFO1` and `LFO2`; the `ADSR` box has `ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`), the digital `ZONE` selector, the LFO boxes with their stacked shape and destination keys, `RATE`, `DEPTH` and `RETRIG` dials and their destination keys' routes (seven on LFO 2; `LFO 2` on LFO 1 only, moving LFO 2's rate from LFO 1), the patch box and edit
-card, the performance row, the mixer strip, the effects and the device card all work identically. What differs is the
+card (including the sample browser behind `NEW PATCH FROM A SAMPLE` and the hover audition on its rows),
+the performance row, the mixer strip, the effects and the device card all work identically. What differs is the
 pattern: a `POLYSAMPLER` plays **notes** with a start, a duration in whole grid cells, a pitch, a velocity and an accent, and
 its middle band shows a mini preview of those notes instead of the step row. The `ROLL` key switches the middle bands to the
 full roll; click the mini preview and it opens the roll too. `ROLL` and `MIX` are alternative faces over the same bands:

@@ -31,7 +31,9 @@ effect's heading opens its picker ([`25-the-effects`](25-the-effects.md) is that
 `PREV` and `NEXT` turn pages and the `PAGE n / m` readout says where you are, while the wheel still scrolls a row at a time.
 Your own patches are the section below.
 
-A click on a row chooses that patch. Choosing one does two things — it maps the keyboard onto the new patch's zones, **and** it hands
+**Hovering a patch row auditions it**: resting the pointer on one of your patches or one of the sixteen loops that patch's
+first sounding zone through the output, so you hear it before choosing it. Moving off the row, or closing the card, silences
+the audition. A click on a row chooses that patch. Choosing one does two things — it maps the keyboard onto the new patch's zones, **and** it hands
 the six tone dials the positions the patch launches with, because a patch is a sound and not only a set of recordings. It leaves
 `VOLUME`, both LFOs and the four amp-envelope dials where you put them: those are the machine's, not the patch's.
 
@@ -201,6 +203,15 @@ import becomes a patch named after the file, and an import onto one of yours add
 multisample, so a piano you recorded at three octaves plays in tune across the keyboard instead of stretching one file.
 A factory patch cannot take a zone: the sixteen are part of the app.
 
+`NEW PATCH FROM A SAMPLE` opens the **sample browser** (`CHOOSE A SAMPLE`) — the same modal the vocoder's `SAMPLE` door
+opens ([`33-the-vocoder`](33-the-vocoder.md)). It starts on your patches folder when there is one and the data directory
+otherwise, and lists the folders and the WAV, MP3, FLAC, OGG and M4A files of that directory, folders first with a
+trailing `/` and then files, each sorted by name. A click on a folder, or on `..` for the folder above, walks the listing
+there; a click on a file selects it and **loops it through the output** so you hear it before you pick it. The footer reads
+`SELECTED: <name>` or `NO FILE SELECTED` beside `LOAD` and `CANCEL`: `LOAD` is lit only for a selected file and imports
+that file, while `CANCEL`, `Escape` or a click outside imports nothing; either clears the preview. A file that will not
+preview says `could not preview <name>: …` on the status line and plays nothing.
+
 **The file can be a WAV, an MP3, a FLAC, an OGG or an M4A.** OGG carries Vorbis audio and M4A carries AAC. A compressed one is decoded once at import and written into the patch's folder
 as a WAV, so a patch is a folder of WAVs whatever you handed it — and the machine itself has never seen the compressed file at
 all. An MP3's own encoder delay never reaches it either: the attack trim that cuts the room before the sound takes that with
@@ -257,8 +268,9 @@ The edit card is the one place a patch of yours changes:
 - `ZONES` lists the patch's zones in document order — each row shows its number, its effective key range, its root and its
   level — in a wheel-scrollable window; clicking a row selects that zone for the controls below and writes the same `ZONE`
   value the face's seventh cell reads, so the selector and the card cannot name different zones.
-- `+ ADD A ZONE` opens the same file door as an import, adding another recording as a new zone in the draft and re-laying
-  the map from the roots; its WAV is staged in the folder until `SAVE`, and `CANCEL` removes only that staged file.
+- `+ ADD A ZONE` opens the system's file chooser (`Bring a sample in`) for another recording, adding it as a new zone in
+  the draft and re-laying the map from the roots; its WAV is staged in the folder until `SAVE`, and `CANCEL` removes only
+  that staged file.
   `DELETE ZONE` takes two clicks and removes the selected zone from the draft only: the WAV stays in the folder, because
   another zone may share it (and re-adding that file later lands beside it as `name-2.wav`). A patch may drop to zero zones
   — it is silent, and `+ ADD A ZONE` is still there.

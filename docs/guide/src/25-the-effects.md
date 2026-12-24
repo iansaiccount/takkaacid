@@ -312,7 +312,7 @@ Sixteen log-spaced bands, 80 Hz to 8 kHz, shape a carrier — the device the slo
 key (`DEVICE`, whose `SELF` row listens to the carrier's own sound and is the default) or a looped sample (`SAMPLE`). It is
 an **insert** effect like `PUMP`, because a vocoded signal is the carrier and not a copy beside it. `SOURCE` cycles the
 modulator between `DEVICE` and `SAMPLE`, `MIX` blends the dry carrier back in, `SHIFT` moves the analysis bands up or
-down, `RELEASE` sets the envelope follower's release, and the `MOD` door opens the file dialog for `SAMPLE` and the
+down, `RELEASE` sets the envelope follower's release, and the `MOD` door opens the sample browser for `SAMPLE` and the
 sidechain card for `DEVICE`. `RES` (the band-pass sharpness) and `ATTACK` (the follower's rise) sit on **page 2**,
 reached by the `1/2` key beside `SOURCE` and `MOD`. The page is [`33-the-vocoder`](33-the-vocoder.md).
 
