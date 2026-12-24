@@ -103,10 +103,10 @@ impl SlotTarget {
 
 /// Route a click on a vocoder's `MOD` door to what the slot's `SOURCE` opens.
 ///
-/// `SAMPLE` asks `main` for the file picker: the dialog lives in `main`, which owns the audio device's rate and the decoder,
-/// and it writes the decoded sample onto [`SlotTarget`]'s slot. `DEVICE` opens the compressor's own sidechain card, so the
-/// vocoder's key and a compressor's key are the same `slot.sidechain()` byte and the same `a_live_source` repair; its `SELF`
-/// row is the vocoder listening to its own sound.
+/// `SAMPLE` opens the sample browser on the vocoder's own store, remembering [`SlotTarget`] so the file `LOAD` hands
+/// back lands on the slot the door names; `main` owns the decode and the store. `DEVICE` opens the compressor's own
+/// sidechain card, so the vocoder's key and a compressor's key are the same `slot.sidechain()` byte and the same
+/// `a_live_source` repair; its `SELF` row is the vocoder listening to its own sound.
 pub fn open_vocoder_mod(
     state: &mut PanelState,
     target: SlotTarget,
@@ -116,12 +116,29 @@ pub fn open_vocoder_mod(
         acid_core::vocoder::ModSource::Sample => {
             state.put_cards_away();
             state.vocoder_sample_request = Some(target);
+            state.open_sample_browser(vocoder_browser_dir());
         }
         acid_core::vocoder::ModSource::Device => {
             state.put_cards_away();
             state.sidechain_picker = Some(target);
         }
     }
+}
+
+/// Where the vocoder's `SAMPLE` door starts the browser: its own `<data>/vocoder` store when there is one, else the data
+/// directory, else the user's home — so the first browse opens somewhere that exists.
+fn vocoder_browser_dir() -> std::path::PathBuf {
+    let data = crate::persist::data_dir();
+    let store = crate::persist::vocoder_samples_dir(&data);
+    if store.is_dir() {
+        return store;
+    }
+    if data.is_dir() {
+        return data;
+    }
+    std::env::var_os("HOME")
+        .map(std::path::PathBuf::from)
+        .unwrap_or(data)
 }
 
 /// Which effect slot instance the mixer pages: the selected strip's slot, named by its **device number** so two machines'
@@ -330,8 +347,9 @@ pub struct PanelState {
     /// The sidechain card: which track a compressor's detector listens to. The row's `SC` key opens it, a row answers it and it closes
     /// itself — like the effect picker, nothing on it is a reading of the machine.
     pub sidechain_picker: Option<SlotTarget>,
-    /// The vocoder's `MOD` door when `SOURCE` is `SAMPLE`: which slot wants a file. Set by [`open_vocoder_mod`] and drained
-    /// by `main`, which opens the dialog, decodes through `persist::load_vocoder_sample` and calls `slot.set_sample`.
+    /// The vocoder's `MOD` door when `SOURCE` is `SAMPLE`: which slot wants a file. Set by [`open_vocoder_mod`] beside
+    /// the sample browser and drained by `main` once the browser closes, which decodes the `LOAD` path through
+    /// `persist::load_vocoder_sample` and calls `slot.set_sample` (or drops it when the browse was cancelled).
     pub vocoder_sample_request: Option<SlotTarget>,
     /// The sample browser: the directory it lists, the entries `main` read there, the selected row, and the file `LOAD`
     /// handed back. The card paints; `sample_browser::service` is the disk half `main` calls each frame.

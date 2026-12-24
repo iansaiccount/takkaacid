@@ -2437,27 +2437,26 @@ impl TakkaApp {
         }
     }
 
-    /// The vocoder's `MOD` door when `SOURCE` is `SAMPLE`: open the `rfd` sample dialog, decode through
+    /// The vocoder's `MOD` door when `SOURCE` is `SAMPLE`: the door opened the sample browser, so once the browser has
+    /// closed take the file `LOAD` handed back (none when the player cancelled) and decode it through
     /// `persist::load_vocoder_sample` at the engine's rate, store the file in the vocoder sample store and publish the
     /// looped modulator, with its stored name, on the slot the door names.
     ///
-    /// The dialog blocks and lives here for the reason every dialog does; the decode and the store are `persist`'s plain
-    /// path functions. A cancelled dialog writes nothing, and a file that will not decode is a `notice` — the slot keeps the
+    /// The browser owns its directory and its preview; the decode and the store are `persist`'s plain path functions. A
+    /// cancelled or dismissed browser writes nothing, and a file that will not decode is a `notice` — the slot keeps the
     /// sample it had.
     fn apply_vocoder_sample_request(&mut self) {
+        if self.panel.sample_browser.open {
+            return;
+        }
         let Some(target) = self.panel.vocoder_sample_request.take() else {
+            return;
+        };
+        let Some(path) = self.panel.sample_browser.loaded.take() else {
             return;
         };
         let Some(rate) = self.sample_rate() else {
             self.notice("the stream is not open yet".to_string());
-            return;
-        };
-        let (filter, extensions) = acid_app::decoder::Container::dialog_filter();
-        let Some(path) = rfd::FileDialog::new()
-            .add_filter(filter, &extensions)
-            .set_title("Choose a vocoder modulator")
-            .pick_file()
-        else {
             return;
         };
         let file = path

@@ -42,9 +42,8 @@ same audition on hover.
   `None`); `tests/no_alloc.rs` still green; a render test that a published preview loops into the output and clears on `None`.
 - [ ] **Task S2 — the sample browser modal.** `ui::sample_browser` (list/navigate/preview/load/cancel), decoded through
   `decoder::decode_any`; a live test that it lists the decoder's extensions and publishes the selected file as the preview.
-- [ ] **Task S3 — the vocoder's door.** `SOURCE=SAMPLE`'s `MOD` opens the browser; `LOAD` decodes/stores/sets the sample (the
-  old `apply_vocoder_sample_request` body, now fed a `PathBuf` from the browser).
-- [ ] **Task S4 — the sampler's import + patch-library audition.** The import opens the browser and `LOAD` runs the existing
+- [x] **Task S3 — the vocoder's door.** `SOURCE=SAMPLE`'s `MOD` opens the browser; `LOAD` decodes/stores/sets the sample (the
+  old `apply_vocoder_sample_request` body, now fed a `PathBuf` from the browser).- [ ] **Task S4 — the sampler's import + patch-library audition.** The import opens the browser and `LOAD` runs the existing
   import; the patch library rows publish their sample as the preview on hover.
 - [ ] **Task S5 — the book and gates.** Page updates (`33-the-vocoder.md`, the sampler page), a screenshot, `check.sh` pins;
   all four gates green.
@@ -81,3 +80,18 @@ same audition on hover.
   a file then servicing publishes a non-empty preview; `CANCEL` closes and clears it; a folder row walks in and `..`
   walks back; `LOAD` hands back the path, closes and clears the preview. Gates: `cargo test --workspace`, `cargo clippy
   --workspace --all-targets -- -D warnings`, `cargo fmt --check` all green.
+- **Task S3 — done.** `ui::open_vocoder_mod`'s `Sample` arm now sets `vocoder_sample_request` (the `SlotTarget` the
+  existing field already held) and opens the sample browser through `state.open_sample_browser(vocoder_browser_dir())`,
+  where a private `vocoder_browser_dir()` picks the first folder that exists: `<data>/vocoder`, else the data directory,
+  else `$HOME`. `main`'s `apply_vocoder_sample_request` no longer touches `rfd`: while `sample_browser.open` it leaves the
+  request alone; once the browser has closed it takes the request and `sample_browser.loaded.take()`, returns on `None`
+  (a cancelled or dismissed browse — the browser's `close` already cleared the preview), and otherwise runs the old
+  decode/store/set body unchanged (`persist::load_vocoder_sample` at the engine rate -> `persist::store_vocoder_sample`
+  -> `slot.set_sample` + `slot.set_sample_name`, same `notice` sentences for a missing stream, a failed decode and a
+  failed store). `LOAD` itself clears the preview through `sample_browser::close`, so both leaving paths are silent.
+  `vocoder_live.rs`: `the_mod_door_opens_the_sample_browser_for_sample` replaces the old file-picker test (browser open,
+  starting dir exists, `SlotTarget` recorded); `a_loaded_sample_lands_on_the_slot_the_door_names` now drives the modal
+  from the MOD click through selecting the fixture and pressing `LOAD`, asserts the preview is cleared and the path
+  handed back, and then runs the decode/store/set body on that path and checks the slot's sample and stored name. Gates:
+  `cargo test --workspace` (155 test binaries ok), `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt
+  --check` all green.

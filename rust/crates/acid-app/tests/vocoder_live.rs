@@ -1,5 +1,5 @@
 //! The vocoder's face, driven through real egui frames: its `SOURCE` key, its two pages of dials, its `MOD` door and the
-//! file-picker request.
+//! sample browser that door opens.
 //!
 //! Everything is measured at the design size, where the mixer's band rows are their design pixels, and every position comes
 //! from `ui::mixer_panel::band_rects` — the same geometry the face paints with.
@@ -16,6 +16,7 @@ use acid_app::persist;
 use acid_app::state::SharedState;
 use acid_app::ui::layout;
 use acid_app::ui::mixer_panel::{self, Column};
+use acid_app::ui::sample_browser;
 use acid_app::ui::{self, PanelState, SlotTarget};
 use acid_core::pattern::{Pattern, Step};
 use acid_core::pitch::Pitch;
@@ -322,12 +323,12 @@ fn the_source_key_cycles_through_its_sources_and_wraps() {
 }
 
 #[test]
-fn the_mod_door_opens_the_file_picker_for_sample() {
+fn the_mod_door_opens_the_sample_browser_for_sample() {
     let ctx = Context::default();
     let (mut panel, shared) = vocoder_panel();
     let door = vocoder_cells().extras[1].center();
 
-    // SAMPLE asks `main` for the file picker on this slot.
+    // SAMPLE opens the sample browser on this slot, naming it so `LOAD` lands there.
     shared.slots[0].set_knob(0, source_position(ModSource::Sample));
     click_in(
         &ctx,
@@ -336,6 +337,15 @@ fn the_mod_door_opens_the_file_picker_for_sample() {
         &shared,
         door,
         Modifiers::NONE,
+    );
+    assert!(
+        panel.sample_browser.open,
+        "the MOD door opens the sample browser"
+    );
+    assert!(
+        panel.sample_browser.dir.is_dir(),
+        "the browser starts on an existing folder: {:?}",
+        panel.sample_browser.dir
     );
     assert_eq!(
         panel.vocoder_sample_request,
@@ -418,22 +428,69 @@ fn a_loaded_sample_lands_on_the_slot_the_door_names() {
         vocoder_cells().extras[1].center(),
         Modifiers::NONE,
     );
+    assert!(panel.sample_browser.open, "the MOD door opens the browser");
+    // Point the browser the door opened at the fixture folder, then pick and LOAD the file the way a player would.
+    panel.sample_browser.dir = dir.path().to_path_buf();
+    panel.sample_browser.refresh = true;
+    sample_browser::service(&mut panel, Some(48_000.0));
+    let screen = design_screen();
+    let l = layout::layout(screen);
+    let rows = sample_browser::rows(l.panel, layout::scale(screen), dir.path());
+    let index = panel
+        .sample_browser
+        .entries
+        .iter()
+        .position(|entry| entry.name == "vowel.wav")
+        .expect("the fixture is listed");
+    click_in(
+        &ctx,
+        screen,
+        &mut panel,
+        &shared,
+        rows.entries[index].center(),
+        Modifiers::NONE,
+    );
+    sample_browser::service(&mut panel, Some(48_000.0));
+    assert!(
+        panel.global.preview().is_some(),
+        "selecting the file previews it"
+    );
+    click_in(
+        &ctx,
+        screen,
+        &mut panel,
+        &shared,
+        rows.load.center(),
+        Modifiers::NONE,
+    );
+    let path = panel
+        .sample_browser
+        .loaded
+        .take()
+        .expect("LOAD hands the chosen path back");
+    assert_eq!(path, dir.path().join("vowel.wav"));
+    assert!(panel.global.preview().is_none(), "LOAD clears the preview");
     let target = panel
         .vocoder_sample_request
         .take()
-        .expect("the MOD door asked for the picker");
+        .expect("the door remembers the slot it named");
+    // The body `main` runs on that path: decode at the engine rate, store it beside the document, name and set the slot.
     let sample = acid_app::persist::load_vocoder_sample(&path, 48_000.0)
         .expect("the WAV decodes at the engine rate");
-    target
+    let stored = acid_app::persist::store_vocoder_sample(&path, "vowel", dir.path())
+        .expect("the file stores in the vocoder store");
+    let slot = target
         .slot(&panel)
-        .expect("the slot the door was clicked on is still there")
-        .set_sample(Some(sample.clone()));
+        .expect("the slot the door was clicked on is still there");
+    slot.set_sample(Some(sample.clone()));
+    slot.set_sample_name(Some(std::sync::Arc::from(stored.as_str())));
 
     let loaded = shared.slots[0]
         .sample()
         .expect("the slot holds the looped modulator");
     assert_eq!(loaded, sample);
     assert!(!loaded.is_empty(), "the decoded sample has frames");
+    assert_eq!(shared.slots[0].sample_name().as_deref(), Some("vowel"));
 }
 
 #[test]
