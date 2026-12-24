@@ -205,6 +205,18 @@ pub struct EffectPage {
     pub page: usize,
 }
 
+/// One computer-keyboard key the panel is holding down: the device its press was delivered to and the note it sounded,
+/// or `None` when the press was a step edit. Kept so a release, a lock/selection change or a lost focus lets go of the
+/// device that was actually pressed rather than whichever device is the target now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HeldKey {
+    pub key: egui::Key,
+    /// Stable number of the device this press was delivered to.
+    pub device: usize,
+    /// The MIDI note pressed for an audition; `None` when the press wrote a step or rest instead.
+    pub note: Option<u8>,
+}
+
 /// Everything the panel needs in order to draw itself.
 ///
 /// Phase 07 replaces the interior with reads from `SharedState`; the fields and the `draw_panel` signature
@@ -314,6 +326,9 @@ pub struct PanelState {
     /// The keys that have written a step and not been released yet. A press for a key that is already here is a repeat
     /// however egui labelled it, so it writes nothing; the release is what walks the border on.
     pub placed: Vec<egui::Key>,
+    /// The computer keyboard's keys currently down, each with the device it was played on. Transient and rack-wide, not
+    /// part of a device's [`PanelEdit`]: a lock or selection change must still know which device to release.
+    pub held_keys: Vec<HeldKey>,
     /// Whether hovering a knob or a button explains it. On unless the player turns it off with the TOOLTIPS switch in
     /// the settings card.
     pub tooltips: bool,
@@ -531,6 +546,7 @@ impl Default for PanelState {
             lfo_retrig_knob: [0.0; acid_core::sampler::LFOS],
             lfo_retrig_dragging: None,
             placed: Vec::new(),
+            held_keys: Vec::new(),
             tooltips: true,
             autosave: false,
             eco: false,
@@ -2013,12 +2029,138 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     }
 }
 
+/// The keyboard-locked target when it names a device other than the selected one that the strip mirror holds: its
+/// shared state, kind and stable number. `None` means the selected device is the keyboard's target.
+fn keyboard_target(
+    state: &PanelState,
+) -> Option<(Arc<SharedState>, crate::device::DeviceKind, usize)> {
+    let selected = state.face_device_number();
+    let locked = state.performance.keyboard_lock()?;
+    if locked == selected {
+        return None;
+    }
+    let index = state
+        .strip
+        .cells
+        .iter()
+        .position(|cell| cell.number == locked)?;
+    let cell = &state.strip.cells[index];
+    let shared = state.states.get(index)?;
+    Some((Arc::clone(shared), cell.kind, cell.number))
+}
+
+/// The shared state of the device with stable number `number` in the rack mirror; the selected device falls back to the
+/// `shared` the panel was handed, which is what a single-device panel carries.
+fn shared_for_number<'a>(
+    state: &'a PanelState,
+    shared: &'a SharedState,
+    number: usize,
+) -> Option<&'a SharedState> {
+    if number == state.face_device_number() {
+        return Some(shared);
+    }
+    let index = state
+        .strip
+        .cells
+        .iter()
+        .position(|cell| cell.number == number)?;
+    state.states.get(index).map(Arc::as_ref)
+}
+
+/// Close a held note on the state that owns it and record its release there.
+fn release_held_note(shared: &SharedState, midi: u8) {
+    shared.notes.release(midi);
+    shared.record_events.push(crate::notes::RecordEvent {
+        note: midi,
+        velocity: 0,
+        on: false,
+        tick: shared.record_tick(),
+    });
+}
+
+/// Drop a key from the `placed` list of the device it was pressed on, without walking any border. The selected device's
+/// list is in `state.placed`; another device's lives in its `edit_slots` entry after a selection change.
+fn forget_placed_key(state: &mut PanelState, held: HeldKey) {
+    if held.device == state.face_device_number() {
+        keys::release(&mut state.placed, held.key);
+    } else if let Some(slot) = state.edit_slots.get_mut(&held.device) {
+        keys::release(&mut slot.placed, held.key);
+    }
+}
+
+/// Let go of a held key on the device it was pressed on without walking a border: a lock or selection change, a lost
+/// focus or a release the window never sent.
+fn let_go_held_key(state: &mut PanelState, shared: &SharedState, held: HeldKey) {
+    match held.note {
+        Some(midi) => {
+            if let Some(device) = shared_for_number(state, shared, held.device) {
+                release_held_note(device, midi);
+            }
+            forget_placed_key(state, held);
+        }
+        None => forget_placed_key(state, held),
+    }
+}
+
+/// The border walk a released edit key earns on the face it wrote to: the roll writes its chord on the last release,
+/// the 303/sampler step mode walks one step.
+fn walk_after_release(state: &mut PanelState, kind: crate::device::DeviceKind, key: egui::Key) {
+    if !keys::release(&mut state.placed, key) {
+        return;
+    }
+    match kind {
+        crate::device::DeviceKind::PolySampler
+        | crate::device::DeviceKind::Fm
+        | crate::device::DeviceKind::Juno
+        | crate::device::DeviceKind::Tx81z => {
+            if state.roll && !state.mixer && !state.a_card_is_up() {
+                roll::step_release(state, roll::StepSource::Key(key));
+            }
+        }
+        crate::device::DeviceKind::Acid | crate::device::DeviceKind::Sampler => {
+            if state.step_mode && !state.a_card_is_up() {
+                let count = state.pattern.len();
+                selection::walk(state, count);
+            }
+        }
+        crate::device::DeviceKind::Drums => {}
+    }
+}
+
+/// Let go of every held key whose device is no longer `target_number`, before the keyboard's target moves on.
+fn settle_held_keys(state: &mut PanelState, shared: &SharedState, target_number: usize) {
+    let mut index = 0;
+    while index < state.held_keys.len() {
+        if state.held_keys[index].device == target_number {
+            index += 1;
+            continue;
+        }
+        let held = state.held_keys.remove(index);
+        let_go_held_key(state, shared, held);
+    }
+}
+
+/// Let go of a key still held on a device that is no longer the keyboard's target, for a face that answers none of the
+/// keys itself: a lock or selection change onto a drum machine must still release the old device.
+fn release_computer_keys(shared: &SharedState, state: &mut PanelState) {
+    let target_number = match keyboard_target(state) {
+        Some((_, _, number)) => number,
+        None => state.face_device_number(),
+    };
+    settle_held_keys(state, shared, target_number);
+}
+
 /// The computer keyboard writes the same note set a MIDI keyboard writes, so both play through one machine.
+///
+/// The keyboard lock moves the target off the selected device: the locked device then hears letter keys, Z/X, notes and
+/// record events, while the selected face is left untouched — no step write, roll entry or rest edit. Keys currently
+/// down are released on the device they were pressed on before the target moves, so a lock or selection change never
+/// wedges a note or hands a held key to the wrong device.
 ///
 /// A held key holds a note there, and the note set is the one truth about what is sounding. What this panel may release,
 /// though, is only what it pressed: a controller's notes live in the same set and outlive a frame of the panel, which is what
-/// makes a held chord possible at all. So a key with no release behind it is let go from [`PanelState::placed`] — the keys
-/// this panel pressed — and never by emptying the set.
+/// makes a held chord possible at all. So a key with no release behind it is let go from [`PanelState::held_keys`] —
+/// the keys this panel pressed, and each device they went to — and never by emptying the set.
 ///
 /// With shift held, or in step mode, a key is an *edit*: the note goes into the selected step instead of the voice.
 ///
@@ -2032,8 +2174,13 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
         return;
     }
     use std::sync::atomic::Ordering;
-    let octave = shared.octave.load(Ordering::Relaxed);
-    let kind = state.showing_kind();
+    let locked = keyboard_target(state);
+    let (target_arc, kind, target_number, on_panel) = match locked {
+        Some((arc, kind, number)) => (Some(arc), kind, number, false),
+        None => (None, state.showing_kind(), state.face_device_number(), true),
+    };
+    let target: &SharedState = target_arc.as_deref().unwrap_or(shared);
+    let octave = target.octave.load(Ordering::Relaxed);
     let learning = learn::active(state.learn);
     let step_editing = match kind {
         crate::device::DeviceKind::PolySampler
@@ -2043,10 +2190,15 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
         crate::device::DeviceKind::Acid | crate::device::DeviceKind::Sampler => true,
         crate::device::DeviceKind::Drums => false,
     };
+    // Let go of anything held on a device that is no longer the keyboard's target before this frame reads a new press.
+    settle_held_keys(state, shared, target_number);
     ui.input(|input| {
         // A window that lost the focus will never deliver the releases for what was held, so forget them rather than
         // leave a key wedged down forever, and drop any pending roll chord without writing it.
         if !input.focused {
+            while let Some(held) = state.held_keys.pop() {
+                let_go_held_key(state, shared, held);
+            }
             state.placed.clear();
             roll::cancel_step_entry(state);
         }
@@ -2054,22 +2206,24 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
             match action {
                 keys::KeyAction::Press { key, shift } => {
                     // A card over the face is modal, the same rule the step editor's arrows and `Enter` keep: behind a card a
-                    // note key is an audition, not a step write. The key is still remembered (`fresh`) so it walks nothing.
-                    let editing = (state.step_mode || shift)
+                    // note key is an audition, not a step write. With another device locked the keys only audition, on
+                    // that device, and the selected face's step editor is not touched at all.
+                    let editing = on_panel
+                        && (state.step_mode || shift)
                         && !state.a_card_is_up()
                         && step_editing
                         && !learning;
-                    // Only a key that *writes a step* is remembered. Every other key (arrows, Z/X, anything else) must be
-                    // left alone: its press is replied to elsewhere, and its release would otherwise walk the border —
-                    // pressing left walked back one step and the release immediately walked forward again.
-                    let writes = keys::pitch_for(key).is_some() || key == eframe::egui::Key::Backspace;
-                    // A key already down is a repeat, whatever egui calls it: it writes nothing and walks nothing.
-                    let fresh = writes && keys::first_press(&mut state.placed, key);
                     if let Some(pitch) = keys::pitch_for(key)
                         && !learning
                     {
                         if editing {
-                            if fresh {
+                            // A key already down is a repeat, whatever egui calls it: it writes nothing and walks nothing.
+                            if keys::first_press(&mut state.placed, key) {
+                                state.held_keys.push(HeldKey {
+                                    key,
+                                    device: target_number,
+                                    note: None,
+                                });
                                 // The octave is the keyboard's, and `transpose` canonicalises it into the panel's
                                 // range by moving whole octaves — the pitch class always survives, which is what a
                                 // round trip through a MIDI number used to lose at the ends of the octave range.
@@ -2098,7 +2252,7 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
                                     | crate::device::DeviceKind::Drums => {
                                         selection::place_note(
                                             state,
-                                            shared,
+                                            target,
                                             step_pitch,
                                             step_octave,
                                             None,
@@ -2107,71 +2261,82 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
                                 }
                             }
                         } else {
-                            shared.notes.press(keys::key_midi(pitch, octave));
-                            shared.record_events.push(crate::notes::RecordEvent {
-                                note: keys::key_midi(pitch, octave),
-                                velocity: acid_core::pattern::DEFAULT_VELOCITY,
-                                on: true,
-                                tick: shared.record_tick(),
-                            });
-                            shared.midi_accent.store(false, Ordering::Relaxed);
+                            // An audition on the selected face keeps its `placed` entry (that list is the key-repeat
+                            // guard too); a locked device off the panel leaves the selected face's list alone.
+                            let fresh = if on_panel {
+                                keys::first_press(&mut state.placed, key)
+                            } else {
+                                !state.held_keys.iter().any(|held| held.key == key)
+                            };
+                            if fresh {
+                                let midi = keys::key_midi(pitch, octave);
+                                state.held_keys.push(HeldKey {
+                                    key,
+                                    device: target_number,
+                                    note: Some(midi),
+                                });
+                                target.notes.press(midi);
+                                target.record_events.push(crate::notes::RecordEvent {
+                                    note: midi,
+                                    velocity: acid_core::pattern::DEFAULT_VELOCITY,
+                                    on: true,
+                                    tick: target.record_tick(),
+                                });
+                                target.midi_accent.store(false, Ordering::Relaxed);
+                            }
                         }
                     }
                     // Backspace empties the selected step to a rest while editing: the keyboard's counterpart to
                     // clicking a step with the modifier that clears it. Plain Backspace is not ours.
-                    if editing && !learning && key == eframe::egui::Key::Backspace && fresh {
+                    if editing
+                        && !learning
+                        && key == eframe::egui::Key::Backspace
+                        && keys::first_press(&mut state.placed, key)
+                    {
+                        state.held_keys.push(HeldKey {
+                            key,
+                            device: target_number,
+                            note: None,
+                        });
                         match kind {
                             crate::device::DeviceKind::PolySampler
                             | crate::device::DeviceKind::Fm
                             | crate::device::DeviceKind::Juno
                             | crate::device::DeviceKind::Tx81z => {
-                                roll::apply_key(roll::KeyAction::Delete, state, shared);
+                                roll::apply_key(roll::KeyAction::Delete, state, target);
                             }
                             crate::device::DeviceKind::Acid
                             | crate::device::DeviceKind::Sampler
                             | crate::device::DeviceKind::Drums => {
-                                selection::rest_step(state, shared);
+                                selection::rest_step(state, target);
                             }
                         }
                     }
                     if let Some(delta) = keys::octave_key(key) {
                         let next = (octave + i32::from(delta)).clamp(-2, 2);
-                        shared.octave.store(next, Ordering::Relaxed);
+                        target.octave.store(next, Ordering::Relaxed);
                     }
                 }
                 keys::KeyAction::Release { key } => {
-                    // A key that was playing lets its note go wherever the release lands, whether or not this frame is the
-                    // one that walks the border. A key that was writing a step played nothing, and a stray release frees
-                    // nothing.
-                    if let Some(pitch) = keys::pitch_for(key) {
-                        shared.notes.release(keys::key_midi(pitch, octave));
-                        shared.record_events.push(crate::notes::RecordEvent {
-                            note: keys::key_midi(pitch, octave),
-                            velocity: 0,
-                            on: false,
-                            tick: shared.record_tick(),
-                        });
-                    }
-                    // Only a key this panel wrote with is ours: an auditioned note is not an edit, and a release with no
-                    // press behind it (a lost frame, a stuck key) moves nothing.
-                    if keys::release(&mut state.placed, key) {
-                        match kind {
-                            crate::device::DeviceKind::PolySampler
-                            | crate::device::DeviceKind::Fm
-                            | crate::device::DeviceKind::Juno
-                            | crate::device::DeviceKind::Tx81z => {
-                                if state.roll && !state.mixer && !state.a_card_is_up() {
-                                    roll::step_release(state, roll::StepSource::Key(key));
-                                }
+                    // Only a key this panel is holding is ours: a release with no press behind it (a lost frame, a
+                    // stuck key) moves nothing and touches no device.
+                    let Some(index) = state.held_keys.iter().position(|held| held.key == key) else {
+                        continue;
+                    };
+                    let held = state.held_keys.remove(index);
+                    match held.note {
+                        Some(midi) => {
+                            if let Some(device) = shared_for_number(state, shared, held.device) {
+                                release_held_note(device, midi);
                             }
-                            crate::device::DeviceKind::Acid
-                            | crate::device::DeviceKind::Sampler => {
-                                if state.step_mode && !state.a_card_is_up() {
-                                    let count = state.pattern.len();
-                                    selection::walk(state, count);
-                                }
+                            forget_placed_key(state, held);
+                        }
+                        None => {
+                            if held.device == target_number && on_panel {
+                                walk_after_release(state, kind, key);
+                            } else {
+                                forget_placed_key(state, held);
                             }
-                            crate::device::DeviceKind::Drums => {}
                         }
                     }
                 }
@@ -2183,24 +2348,27 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
             // this must not do: empty the whole note set, which ended a MIDI controller's held chord on the frame after it
             // began, and forget a key that is still down, whose release event is what walks the border in step mode.
             let mut index = 0;
-            while index < state.placed.len() {
-                let key = state.placed[index];
+            while index < state.held_keys.len() {
+                let key = state.held_keys[index].key;
                 if input.key_down(key) {
                     index += 1;
                     continue;
                 }
-                state.placed.remove(index);
-                if let Some(pitch) = keys::pitch_for(key) {
-                    shared.notes.release(keys::key_midi(pitch, octave));
-                    shared.record_events.push(crate::notes::RecordEvent {
-                        note: keys::key_midi(pitch, octave),
-                        velocity: 0,
-                        on: false,
-                        tick: shared.record_tick(),
-                    });
-                }
-                if kind.has_roll() && state.roll && !state.mixer && !state.a_card_is_up() {
-                    roll::step_release(state, roll::StepSource::Key(key));
+                let held = state.held_keys.remove(index);
+                match held.note {
+                    Some(_) => let_go_held_key(state, shared, held),
+                    None => {
+                        if kind.has_roll()
+                            && state.roll
+                            && !state.mixer
+                            && !state.a_card_is_up()
+                        {
+                            forget_placed_key(state, held);
+                            roll::step_release(state, roll::StepSource::Key(key));
+                        } else {
+                            forget_placed_key(state, held);
+                        }
+                    }
                 }
             }
         }
