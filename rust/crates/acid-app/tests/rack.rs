@@ -31,7 +31,7 @@ fn a_new_device_is_numbered_named_and_has_something_to_play() {
     );
     // Its own engine state, not a shared one: muting it cannot mute its neighbour.
     assert!(!device.state.is_muted());
-    assert_eq!(MAX_DEVICES, 4);
+    assert_eq!(MAX_DEVICES, 8);
     // Every kind the picker offers round-trips through the word a file stores — a relation, not a second copy of the
     // catalogue: a kind added to `ALL` is checked here without this test being edited.
     for kind in DeviceKind::ALL {
@@ -140,12 +140,16 @@ fn the_last_device_cannot_go_and_the_cap_holds() {
     assert_eq!(rack.remove(0), Err(RemoveError::LastDevice));
     assert_eq!(rack.remove(9), Err(RemoveError::OutOfRange));
 
-    for _ in 1..4 {
-        rack.add(DeviceKind::Acid).expect("up to four");
+    for _ in 1..MAX_DEVICES {
+        rack.add(DeviceKind::Acid).expect("up to eight");
     }
-    assert_eq!(rack.devices().len(), 4);
+    assert_eq!(rack.devices().len(), MAX_DEVICES);
     assert_eq!(rack.add(DeviceKind::Acid), Err(AddError::AtCapacity));
-    assert_eq!(rack.devices().len(), 4, "a refusal changes nothing");
+    assert_eq!(
+        rack.devices().len(),
+        MAX_DEVICES,
+        "a refusal changes nothing"
+    );
 }
 
 #[test]
@@ -871,13 +875,15 @@ fn a_duplicate_of_a_duplicate_is_named_by_the_one_name_rule() {
 #[test]
 fn a_full_rack_refuses_a_copy_and_a_stale_index_changes_nothing() {
     let mut rack = Rack::from_saved(&three_devices());
-    rack.duplicate(0).expect("the fourth seat");
+    while rack.devices().len() < MAX_DEVICES {
+        rack.duplicate(0).expect("room up to eight");
+    }
     let before = persist::rack_to_saved(&rack).devices;
     assert_eq!(rack.devices().len(), MAX_DEVICES);
     assert_eq!(
         rack.duplicate(0),
         Err(AddError::AtCapacity),
-        "four machines is the limit, as it is for a new one"
+        "eight machines is the limit, as it is for a new one"
     );
     assert_eq!(
         persist::rack_to_saved(&rack).devices,

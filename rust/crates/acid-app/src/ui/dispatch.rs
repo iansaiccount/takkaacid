@@ -106,13 +106,22 @@ fn is_panel_key_at(
 
 /// The keys `Ctrl` and a digit use, in device order.
 ///
-/// `MAX_DEVICES` long, so a rack that grows past four fails to compile here instead of leaving `Ctrl+5` silently dead and
-/// the strip drawing a fifth cell nothing can select.
-const DEVICE_DIGITS: [Key; MAX_DEVICES] = [Key::Num1, Key::Num2, Key::Num3, Key::Num4];
+/// `MAX_DEVICES` long, so a rack that grows past eight fails to compile here instead of leaving `Ctrl+9` silently dead and
+/// the strip drawing a cell nothing can select.
+const DEVICE_DIGITS: [Key; MAX_DEVICES] = [
+    Key::Num1,
+    Key::Num2,
+    Key::Num3,
+    Key::Num4,
+    Key::Num5,
+    Key::Num6,
+    Key::Num7,
+    Key::Num8,
+];
 
 /// The device `Ctrl` and a digit names: the cell's index, and nothing else is a device key.
 ///
-/// `Ctrl` is the modifier because `1..4` on their own must stay available to the instrument: a step shortcut that lands on
+/// `Ctrl` is the modifier because `1..8` on their own must stay available to the instrument: a step shortcut that lands on
 /// a digit later should not have to argue with this.
 pub fn device_key(key: Key) -> Option<usize> {
     DEVICE_DIGITS.iter().position(|digit| *digit == key)
@@ -122,7 +131,7 @@ pub fn device_key(key: Key) -> Option<usize> {
 ///
 /// The modifiers come from the *event*, not from the frame's input state. The event carries the modifier that was down at
 /// the moment of the press, so a key pressed in the same frame its modifier went down is still that key with that modifier;
-/// filtering on `input.modifiers` dropped a ctrl+digit that arrived inside one frame, which made `Ctrl+1..4` dead for
+/// filtering on `input.modifiers` dropped a ctrl+digit that arrived inside one frame, which made `Ctrl+1..8` dead for
 /// anything faster than a hand (`ui::keys` documents the same rule for the audition keys). A headless run found it.
 pub fn presses(events: &[Event], kind: DeviceKind, roll: bool) -> Vec<KeyPress> {
     events
@@ -1179,7 +1188,9 @@ mod tests {
             device_key(DEVICE_DIGITS[MAX_DEVICES - 1]),
             Some(MAX_DEVICES - 1)
         );
-        assert_eq!(device_key(Key::Num5), None, "not every key is a device");
+        assert_eq!(device_key(Key::Num5), Some(4), "a fifth device has a key");
+        assert_eq!(device_key(Key::Num8), Some(7), "and an eighth");
+        assert_eq!(device_key(Key::Num9), None, "not every key is a device");
         assert_eq!(device_key(Key::ArrowUp), None);
     }
 
@@ -1200,7 +1211,7 @@ mod tests {
             false
         ));
         assert!(
-            !is_panel_key(Key::Num5, DeviceKind::Acid, false, false, true),
+            !is_panel_key(Key::Num9, DeviceKind::Acid, false, false, true),
             "a digit past the last device is not the panel's"
         );
     }

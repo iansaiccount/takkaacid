@@ -98,13 +98,10 @@ fn the_strip_cell_says_it_drags_as_well_as_clicks() {
         key_locked: false,
         auto_locked: false,
     }];
-    let Some(cell) = acid_app::ui::layout::strip_cells(l.strip, 1)
-        .first()
-        .copied()
-    else {
+    let Some(cell) = acid_app::ui::layout::strip_cells(l.strip).first().copied() else {
         panic!("the strip has a cell for one device");
     };
-    let at = cell.center();
+    let at = acid_app::ui::strip::name_rect(cell).center();
 
     let seen = hover(&ctx, &mut panel, &shared, screen(), at);
 
@@ -114,6 +111,10 @@ fn the_strip_cell_says_it_drags_as_well_as_clicks() {
         .unwrap_or_else(|| panic!("the strip cell showed no help; painted: {seen:?}"));
     assert!(help.contains("Click"), "the click is not named: {help:?}");
     assert!(help.contains("Drag"), "the drag is not named: {help:?}");
+    assert!(
+        help.contains("1..8"),
+        "the strip cell names the eight-device shortcut: {help:?}"
+    );
 }
 
 #[test]

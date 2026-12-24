@@ -1,4 +1,4 @@
-//! The `MIX` face: four channel strips and a master, and the effects band under them.
+//! The `MIX` face: `MAX_DEVICES` channel strips and a master, and the effects band under them.
 //!
 //! The strips are the same devices the knob row shows, seen from the bus end: each one is a fader (the machine's own `VOLUME`),
 //! a pan, four sends, `PRE`/`POST`, a mute and a meter. The master column holds the output meter and the master fader — it
@@ -277,7 +277,7 @@ pub fn draw(
     draw_band(ui, state, areas.band, scale, palette);
     // The lines round the blocks, last so nothing a block draws covers its neighbour's edge. The strips are one well painted in one
     // fill, so without these the four channels read as one field and the eight band cells as three. A strip the rack does not have yet
-    // is drawn as its own box too: the console is four channels wide whether or not they are filled, and an empty box says where the
+    // is drawn as its own box too: the console is `MAX_DEVICES` channels wide whether or not they are filled, and an empty box says where the
     // next machine goes.
     let painter = ui.painter();
     for cell in layout::mixer_strip_cells(areas.strips, crate::device::MAX_DEVICES) {

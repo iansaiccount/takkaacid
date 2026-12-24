@@ -846,7 +846,9 @@ impl SavedDevice {
 /// document opens with no vocoder sample, which is the silent modulator the `SELF` default already plays.
 /// **44** appended the `KeyboardLock` and `AutomationLock` performance targets (`SavedTarget::KeyboardLock`,
 /// `SavedTarget::AutomationLock`); a version-43 document has no lock bindings, so it opens with both locks unset.
-pub const SAVE_VERSION: u32 = 44;
+/// **45** widened the rack from four devices to eight; a version-44 document still opens, and the bump makes a build
+/// pinned at 44 refuse a file carrying devices 5–8 instead of silently truncating them.
+pub const SAVE_VERSION: u32 = 45;
 
 /// Version 37 changed the default filter: in older files an empty `PORTS` list meant "a device just added", which
 /// now hears every port. Turn those old empty lists into `Ports::All`; a version 37 empty list stays explicit silence.
@@ -3131,7 +3133,7 @@ fn sanitize_devices(state: &mut SavedState, old_kinds: bool, version: u32) {
     if state.devices.is_empty() {
         state.devices.push(SavedDevice::from_mirror(state));
     }
-    // The strip shows four cells, so the first four are the ones that can be played; a fifth is a file that grew.
+    // The strip shows eight slots, so the first eight are the ones that can be played; a ninth is a file that grew.
     state.devices.truncate(MAX_DEVICES);
     for device in &mut state.devices {
         // A caption this build does not know becomes the default one: a hand-edited word must not cost the player their song.

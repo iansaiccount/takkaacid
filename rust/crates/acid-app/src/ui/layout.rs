@@ -28,8 +28,10 @@ pub const PERFORM_RIGHT: usize = super::perform::Perform::RIGHT.len();
 /// How wide a left-cluster performance cell is, as a multiple of the row's height: enough for a knob and its caption,
 /// tight enough that the cluster reads as one group.
 const PERFORM_CELL_WIDTH: f32 = 1.35;
-/// Design height of a performance row (the shared cluster and the empty upper row).
-const GROUP_HEIGHT: f32 = 62.0;
+/// Design height of the shared performance row, the bottom row of the band on every face.
+pub const PERFORM_ROW_HEIGHT: f32 = 62.0;
+/// Design height of the performance band: a 30 px upper row, the 6 px gap and the 62 px shared row.
+pub const PERFORM_BAND_HEIGHT: f32 = 98.0;
 /// Design height of a rectangular key: the same as the transport row's bottom keys.
 pub const BUTTON_HEIGHT: f32 = 44.0;
 /// Design width of the patch select button in the shared performance row's open middle.
@@ -69,21 +71,20 @@ pub struct PanelLayout {
     pub transport: Rect,
 }
 
-/// The six bands in **design pixels**, top to bottom: 46..102, 114..290, 302..432, 444..524, 536..590, 600..644 on a 670-tall panel.
+/// The six bands in **design pixels**, top to bottom: 78..134, 146..322, 334..432, 444..524, 536..590, 600..644 on a 670-tall panel.
 ///
-/// Phase 15 doubled the performance band (62 → 130) so the shared performance row can sit on its **bottom** row on every face, with a
-/// second row above it that is empty on every face — kept for a later round. The height came from the knob band
-/// (216 → 176, which now holds the 78 px tone faces shared with the selector) and from the step and switch bands (104 → 80, 58 → 54),
-/// so the face's total did not move: the six bands and their gaps still run from 46 to 644.
+/// The strip band above them grew from 30 to 62 design px for the two-row device strip, and the performance band shrank
+/// from 130 to 98 so the shared row keeps its 62 px at the bottom and the empty upper row becomes 30 px. The knob band
+/// stays 176, and the steps, switches and transport bands are unchanged: the six bands and their gaps still end at 644.
 ///
 /// Pixels, not fractions, because this is the source: [`BANDS`] is these over the panel's height, and the heights a face outside this
 /// module scales from ([`KNOB_BAND_HEIGHT`], [`STEP_BAND_HEIGHT`]) are differences of these pairs. A hand-kept second copy of one of
 /// them goes stale silently — the mixer had one, and the drum face's dial band was a *fraction* of the knob band's height, so shortening
 /// the band shortened its dials by 18 %.
 const BANDS_PX: [(f32, f32); 6] = [
-    (46.0, 102.0),
-    (114.0, 290.0),
-    (302.0, 432.0),
+    (78.0, 134.0),
+    (146.0, 322.0),
+    (334.0, 432.0),
     (444.0, 524.0),
     (536.0, 590.0),
     (600.0, 644.0),
@@ -111,12 +112,19 @@ pub const STEP_BAND_HEIGHT: f32 = BANDS_PX[3].1 - BANDS_PX[3].0;
 /// The switch band's design height, for the tests that build a band of their own to lay a key in.
 pub const SWITCH_BAND_HEIGHT: f32 = BANDS_PX[4].1 - BANDS_PX[4].0;
 
-/// The strip band, as fractions of the panel height: the 30 px above the top strip. Its own constant rather than a seventh
-/// `BANDS` entry — `BANDS` is the six bands `paint_panel` walks, and a seventh would change what "every band" means to
-/// every test that loops over it.
-const STRIP_BAND: (f32, f32) = (16.0 / 670.0, 46.0 / 670.0);
+/// The strip band, as fractions of the panel height: the 62 px above the top strip, two 30 px rows and the 2 px gap
+/// between them. Its own constant rather than a seventh `BANDS` entry — `BANDS` is the six bands `paint_panel` walks, and a
+/// seventh would change what "every band" means to every test that loops over it.
+const STRIP_BAND: (f32, f32) = (16.0 / 670.0, 78.0 / 670.0);
 
-/// The width of the `+` key at the strip's right wall, in design pixels: a square the height of the band.
+/// Design height of the strip band: the unit the two-row slot grid scales from.
+pub const STRIP_BAND_HEIGHT: f32 = 62.0;
+/// The strip's slot rows: two rows of `MAX_DEVICES / STRIP_ROWS` cells, filled row-major.
+pub const STRIP_ROWS: usize = 2;
+/// The vertical gap between the strip's two rows, in design pixels.
+pub const STRIP_ROW_GAP: f32 = 2.0;
+
+/// The width of the `+` key at the strip's right wall, in design pixels: a square the height of a row.
 pub const STRIP_ADD_WIDTH: f32 = 30.0;
 
 /// Side inset as a fraction of the panel width (16 of 980).
@@ -240,12 +248,39 @@ fn band_of(panel: &Rect, (top, bottom): (f32, f32)) -> Rect {
     )
 }
 
-/// One cell per device, `theme::GAP` apart, in the room the add key leaves. The count is the rack's, which the layout
-/// cannot know, so this is a helper the strip calls rather than part of `layout`.
-pub fn strip_cells(area: Rect, count: usize) -> Vec<Rect> {
-    let right = (area.right() - STRIP_ADD_WIDTH - theme::GAP).max(area.left());
-    let room = Rect::from_min_max(area.min, Pos2::new(right, area.bottom()));
-    knob_cells(room, count)
+/// The strip's slot grid: `MAX_DEVICES` equal cells in two rows, filled row-major (slots 0–3 top, 4–7 bottom), with the
+/// room the `+` key leaves on the right.
+///
+/// The grid is always eight slots wide whether the rack holds one device or eight: an empty slot is painted as an
+/// `EMPTY SLOT` cell that opens the picker, so the layout asks no count of its caller. The unit is the band's own design
+/// height, so the row gap, column gaps and the `+` key's width all scale with the strip.
+pub fn strip_cells(area: Rect) -> Vec<Rect> {
+    let unit = area.height() / STRIP_BAND_HEIGHT;
+    let gap = theme::GAP * unit;
+    let add_width = STRIP_ADD_WIDTH * unit;
+    let right = (area.right() - add_width - gap).max(area.left());
+    let row_gap = STRIP_ROW_GAP * unit;
+    let row_height = ((area.height() - row_gap) / STRIP_ROWS as f32).max(0.0);
+    let columns = crate::device::MAX_DEVICES.div_ceil(STRIP_ROWS);
+    let cell_width = ((right - area.left()) - gap * (columns as f32 - 1.0)) / columns as f32;
+    let stride = cell_width + gap;
+    (0..crate::device::MAX_DEVICES)
+        .map(|index| {
+            let column = index % columns;
+            let row = index / columns;
+            let left = area.left() + column as f32 * stride;
+            let top = area.top() + row as f32 * (row_height + row_gap);
+            let cell_right = if column + 1 == columns {
+                right
+            } else {
+                left + cell_width
+            };
+            Rect::from_min_max(
+                Pos2::new(left, top),
+                Pos2::new(cell_right, (top + row_height).min(area.bottom())),
+            )
+        })
+        .collect()
 }
 
 /// The five middle bands the roll and the console both take over: from the top of the knob band to the bottom of the
@@ -331,10 +366,11 @@ pub fn master_cell(area: Rect) -> Rect {
     Rect::from_min_max(Pos2::new(area.right() - column, area.top()), area.max)
 }
 
-/// The `+` key at the strip's right wall.
+/// The `+` key at the strip's right wall: full height and `STRIP_ADD_WIDTH` design pixels wide, scaled with the band.
 pub fn strip_add_rect(area: Rect) -> Rect {
+    let unit = area.height() / STRIP_BAND_HEIGHT;
     Rect::from_min_max(
-        Pos2::new(area.right() - STRIP_ADD_WIDTH, area.top()),
+        Pos2::new(area.right() - STRIP_ADD_WIDTH * unit, area.top()),
         Pos2::new(area.right(), area.bottom()),
     )
 }
@@ -369,7 +405,7 @@ pub fn patch_cell(perform: Rect) -> Rect {
     let cells = perform_cells(perform);
     let left_end = cells[PERFORM_LEFT - 1].right();
     let right_start = cells[PERFORM_LEFT].left();
-    let unit = (perform.height() / GROUP_HEIGHT).max(0.0);
+    let unit = (perform.height() / PERFORM_ROW_HEIGHT).max(0.0);
     let width = (PATCH_WIDTH * unit).min((right_start - left_end).max(0.0));
     let height = (BUTTON_HEIGHT * unit).min(perform.height());
     Rect::from_center_size(
@@ -392,7 +428,7 @@ pub fn control_rect_in(cell: Rect, design_band_height: f32) -> Rect {
 /// The drawable/hit rect of a rectangular control inside a group or performance cell (44 of 62 design pixels).
 /// Dial cells pass the full cell to [`super::knob::small_face`]; keys and outlines use this rect.
 pub fn control_rect(cell: Rect) -> Rect {
-    control_rect_in(cell, GROUP_HEIGHT)
+    control_rect_in(cell, PERFORM_ROW_HEIGHT)
 }
 
 /// The performance band's two rows: the shared row on the **bottom**, and the row above it.
@@ -405,15 +441,26 @@ pub struct PerformRows {
     pub shared: Rect,
 }
 
-/// Split the performance band into its two rows: 62, `theme::GAP`, 62, snapped to the band's own top and bottom so float rounding
-/// cannot leave a row a fraction of a pixel outside it.
+/// Split the performance band into its two rows: the shared row keeps its 62 design px at the bottom and the upper row
+/// takes the rest of the 98 px band above the gap.
+///
+/// Both vertical measurements are design pixels scaled by the band's own unit (`area.height() / PERFORM_BAND_HEIGHT`),
+/// not raw window pixels, so the split holds at 0.65×, 1.0× and 1.6×. The shared row snaps to the band's own bottom so
+/// float rounding cannot leave it a fraction of a pixel outside it.
 pub fn perform_rows(area: Rect) -> PerformRows {
-    let height = ((area.height() - theme::GAP) / 2.0).max(0.0);
+    let unit = (area.height() / PERFORM_BAND_HEIGHT).max(0.0);
+    let gap = theme::GAP * unit;
+    let shared_height = (PERFORM_ROW_HEIGHT * unit).min(area.height());
+    let shared_top = (area.bottom() - shared_height).max(area.top());
+    let top_bottom = (shared_top - gap).max(area.top());
     PerformRows {
-        top: Rect::from_min_max(area.min, Pos2::new(area.right(), area.top() + height)),
+        top: Rect::from_min_max(
+            area.min,
+            Pos2::new(area.right(), top_bottom.min(area.bottom())),
+        ),
         shared: Rect::from_min_max(
-            Pos2::new(area.left(), area.top() + height + theme::GAP),
-            area.max,
+            Pos2::new(area.left(), shared_top),
+            Pos2::new(area.right(), area.bottom()),
         ),
     }
 }
@@ -424,7 +471,7 @@ pub fn perform_rows(area: Rect) -> PerformRows {
 /// Cells are full row height so the small face can centre its 42 px dial and 10 px caption;
 /// keys draw in [`control_rect`]'s 44 px middle.
 pub fn perform_cells(area: Rect) -> Vec<Rect> {
-    let unit = (area.height() / GROUP_HEIGHT).max(0.0);
+    let unit = (area.height() / PERFORM_ROW_HEIGHT).max(0.0);
     let gap = theme::GAP * unit;
     let roomy = area.height() * PERFORM_CELL_WIDTH;
     let squeeze = (area.width() - gap * (PERFORM_COUNT as f32 + 2.0)) / PERFORM_COUNT as f32;
@@ -699,17 +746,17 @@ mod strip_tests {
         let l = layout(window);
         assert!(l.strip.top() < l.top.top(), "the strip is the first band");
         assert!(
-            (l.strip.height() - 30.0).abs() < 1.0,
-            "the strip is 30 design px: {}",
+            (l.strip.height() - 62.0).abs() < 1.0,
+            "the strip is 62 design px: {}",
             l.strip.height()
         );
-        // The strip cost the panel 30 px, not the face, and the six bands are the heights phase 15 gave them: the performance
-        // band doubled so the shared performance row can sit on its bottom row with a second row above it, funded by the knob band
-        // and by the step and switch bands. The face still ends where it ended.
+        // The strip grew to two 30 px rows, paid for by the performance band's empty upper row: the shared row keeps its
+        // 62 px at the bottom and the upper row is 30 px with the 6 px gap. Knobs, steps, switches and transport are as
+        // phase 15 left them, and the face still ends where it ended.
         for (band, height) in [
             (l.top, 56.0),
             (l.knobs.area, 176.0),
-            (l.perform_top, 62.0),
+            (l.perform_top, 30.0),
             (l.perform.area, 62.0),
             (l.steps, 80.0),
             (l.switches, 54.0),
@@ -733,23 +780,81 @@ mod strip_tests {
     }
 
     #[test]
-    fn the_strip_has_one_cell_per_device_and_one_add_key() {
-        let window = Rect::from_min_size(Pos2::ZERO, egui::vec2(980.0, 670.0));
-        let l = layout(window);
-        let cells = strip_cells(l.strip, 3);
-        assert_eq!(cells.len(), 3);
-        assert!(
-            cells[2].right() < strip_add_rect(l.strip).left(),
-            "the add key is past the last cell"
-        );
-        assert!(
-            cells
-                .windows(2)
-                .all(|pair| pair[0].right() < pair[1].left()),
-            "cells do not overlap"
-        );
-        // Nothing to show means no cells, not a panic: the first frame of a session has no devices in the mirror yet.
-        assert!(strip_cells(l.strip, 0).is_empty());
+    fn the_strip_is_eight_slots_in_two_rows_and_one_add_key() {
+        for scale in [0.65, 1.0, 1.6] {
+            let window = Rect::from_min_size(Pos2::ZERO, egui::vec2(980.0, 670.0) * scale);
+            let l = layout(window);
+            let cells = strip_cells(l.strip);
+            assert_eq!(cells.len(), crate::device::MAX_DEVICES);
+            let columns = crate::device::MAX_DEVICES.div_ceil(STRIP_ROWS);
+            let add = strip_add_rect(l.strip);
+            assert!(cells.iter().all(|cell| l.strip.contains_rect(*cell)));
+            for (index, cell) in cells.iter().enumerate() {
+                let column = index % columns;
+                let row = index / columns;
+                assert_eq!(column, index % columns);
+                assert!(
+                    (cell.width() - cells[0].width()).abs() < 0.01,
+                    "uneven cells at {scale}x"
+                );
+                assert!(
+                    (cell.height() - cells[0].height()).abs() < 0.01,
+                    "uneven rows at {scale}x"
+                );
+                if column > 0 {
+                    assert!(
+                        cells[index - 1].right() < cell.left(),
+                        "cells in a row do not overlap at {scale}x"
+                    );
+                }
+                if row > 0 {
+                    assert!(
+                        cell.top() > cells[column].bottom(),
+                        "the second row sits below the first at {scale}x"
+                    );
+                }
+                assert!(
+                    cell.right() <= add.left(),
+                    "the add key is past every cell at {scale}x"
+                );
+            }
+            assert!(
+                cells[columns].top() > cells[0].bottom(),
+                "slot {columns} starts the bottom row at {scale}x"
+            );
+            assert!(
+                (add.height() - l.strip.height()).abs() < 0.01,
+                "the add key is the band's full height"
+            );
+            assert!(
+                (add.width() - STRIP_ADD_WIDTH * l.strip.height() / STRIP_BAND_HEIGHT).abs() < 0.01,
+                "the add key scales with the band at {scale}x"
+            );
+        }
+    }
+
+    #[test]
+    fn the_performance_band_keeps_its_shared_row_at_62_design_px() {
+        for scale in [0.65, 1.0, 1.6] {
+            let window = Rect::from_min_size(Pos2::ZERO, egui::vec2(980.0, 670.0) * scale);
+            let l = layout(window);
+            let rows = perform_rows(l.perform_top.union(l.perform.area));
+            assert!(
+                (rows.shared.height() - PERFORM_ROW_HEIGHT * scale).abs() < 0.05,
+                "shared row at {scale}x: {}",
+                rows.shared.height()
+            );
+            assert!(
+                (rows.top.height() - 30.0 * scale).abs() < 0.05,
+                "top row at {scale}x: {}",
+                rows.top.height()
+            );
+            assert!(
+                (rows.shared.top() - rows.top.bottom() - theme::GAP * scale).abs() < 0.05,
+                "rows one gap apart at {scale}x"
+            );
+            assert!((rows.shared.bottom() - l.perform.area.bottom()).abs() < 0.01);
+        }
     }
 }
 

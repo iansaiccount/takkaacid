@@ -23,10 +23,10 @@ use crate::arrangement::Arrangement;
 use crate::song::SongRuntime;
 /// The most devices a rack may hold.
 ///
-/// A strip of four cells fills the panel's width, and four acid lines is already a lot of voice. A hard cap rather than a
-/// growing list: the strip has to show every device at once, and a rack that outgrows its own strip is a layout problem this
-/// round does not want. `+` greys out at the cap instead of failing silently.
-pub const MAX_DEVICES: usize = 4;
+/// The strip is two rows of four cells, so eight machines are always shown at once. A hard cap rather than a growing list:
+/// the strip has to show every device at once, and a rack that outgrows its own strip is a layout problem this round does
+/// not want. `+` greys out at the cap instead of failing silently.
+pub const MAX_DEVICES: usize = 8;
 
 /// What a device is, in the catalogue the picker reads.
 ///
@@ -176,7 +176,7 @@ impl DeviceKind {
     }
 }
 
-/// Which theme a device paints its face in — its own, so four machines are told apart at a glance, not the rack's.
+/// Which theme a device paints its face in — its own, so eight machines are told apart at a glance, not the rack's.
 ///
 /// A catalogue: `match`es over it are written out in full, so a theme added or removed fails to compile wherever a decision
 /// is owed. The colours are `ui::theme`'s (`theme::palette`), derived from the five-colour palettes on

@@ -81,6 +81,131 @@ fn the_add_key_opens_the_picker() {
     );
 }
 
+/// Every slot the rack does not fill is painted as an `EMPTY SLOT` cell that opens the picker (unless a learn is
+/// choosing), and answers the pointer with the add key's own help.
+#[test]
+fn an_empty_slot_is_painted_and_opens_the_picker() {
+    let state = SharedState::new();
+    let mut panel = panel_of(&[("ACID 1", true, false)]);
+    let ctx = Context::default();
+    let cells = strip_cells(layout(screen()).strip);
+    let output = run(&ctx, &mut panel, &state, vec![]);
+    assert!(
+        painted_text(&output)
+            .iter()
+            .any(|line| line == "EMPTY SLOT"),
+        "the unfilled shell paints its caption"
+    );
+
+    let tip = hover(&ctx, &mut panel, &state, screen(), cells[1].center())
+        .into_iter()
+        .rfind(|text| text.contains('\n'))
+        .unwrap_or_default();
+    assert!(
+        tip.starts_with("ADD DEVICE") && tip.contains("up to eight"),
+        "an empty slot wears the add key's help: {tip:?}"
+    );
+
+    click(&ctx, &mut panel, &state, cells[1].center());
+    assert_eq!(
+        panel.device_request,
+        Some(Request::OpenPicker),
+        "an empty slot opens the add-device picker"
+    );
+
+    // A learn is choosing a target: clicking the empty slot must not open the picker over it.
+    panel.device_request = None;
+    panel.learn = acid_app::ui::learn::Step::Choosing;
+    click(&ctx, &mut panel, &state, cells[1].center());
+    assert_eq!(panel.device_request, None);
+}
+
+/// A drag lifted from the bottom row lands on a top-row slot by number, and an empty slot is never a drop target: the
+/// drag is looked up among the filled cells only, so a release over an empty slot never asks for an out-of-range move.
+#[test]
+fn a_drag_crosses_rows_and_empty_slots_are_not_drop_targets() {
+    let state = SharedState::new();
+    let mut panel = panel_of(&[
+        ("FIRST", false, false),
+        ("SECOND", false, false),
+        ("THIRD", false, false),
+        ("FOURTH", false, false),
+        ("FIFTH", false, false),
+    ]);
+    let ctx = Context::default();
+    let cells = strip_cells(layout(screen()).strip);
+    run(&ctx, &mut panel, &state, vec![]);
+
+    // The fifth device is the first slot of the bottom row; the second slot is on the top row.
+    drag(
+        &ctx,
+        &mut panel,
+        &state,
+        name_rect(cells[4]).center(),
+        name_rect(cells[1]).center(),
+    );
+    assert_eq!(
+        panel.device_request,
+        Some(Request::MoveDevice { number: 5, to: 1 }),
+        "a drag across the two rows moves the machine by number"
+    );
+
+    // Drag the second device (top row) over the first empty bottom-row slot and release there: the empty slot is not a
+    // target, and the drag never left the filled cells, so nothing is asked.
+    panel.device_request = None;
+    let empty = cells[6];
+    drag(
+        &ctx,
+        &mut panel,
+        &state,
+        name_rect(cells[1]).center(),
+        empty.center(),
+    );
+    assert_eq!(
+        panel.device_request, None,
+        "a release on an empty slot asks for no move"
+    );
+    assert_eq!(panel.strip_drag, None);
+
+    // Crossing a filled cell first and then an empty one keeps the last filled cell as the landing slot.
+    panel.device_request = None;
+    drop(run(
+        &ctx,
+        &mut panel,
+        &state,
+        vec![Event::PointerMoved(name_rect(cells[4]).center())],
+    ));
+    drop(run(
+        &ctx,
+        &mut panel,
+        &state,
+        vec![press(name_rect(cells[4]).center(), Modifiers::default())],
+    ));
+    drop(run(
+        &ctx,
+        &mut panel,
+        &state,
+        vec![Event::PointerMoved(name_rect(cells[2]).center())],
+    ));
+    drop(run(
+        &ctx,
+        &mut panel,
+        &state,
+        vec![Event::PointerMoved(empty.center())],
+    ));
+    assert_eq!(
+        panel.strip_drag,
+        Some(StripDrag { number: 5, over: 2 }),
+        "the empty slot does not take the drag's `over`"
+    );
+    drop(run(&ctx, &mut panel, &state, vec![release(empty.center())]));
+    assert_eq!(
+        panel.device_request,
+        Some(Request::MoveDevice { number: 5, to: 2 }),
+        "the last filled cell stays the landing slot"
+    );
+}
+
 #[test]
 fn clicking_the_second_cell_selects_the_second_device() {
     let state = SharedState::new();
@@ -88,8 +213,8 @@ fn clicking_the_second_cell_selects_the_second_device() {
     let ctx = Context::default();
     run(&ctx, &mut panel, &state, vec![]);
 
-    let cells = strip_cells(layout(screen()).strip, 2);
-    click(&ctx, &mut panel, &state, cells[1].center());
+    let cells = strip_cells(layout(screen()).strip);
+    click(&ctx, &mut panel, &state, name_rect(cells[1]).center());
     assert_eq!(panel.device_request, Some(Request::Select(1)));
 }
 
@@ -101,7 +226,7 @@ fn the_mute_key_carries_the_cell_it_was_drawn_for() {
     let ctx = Context::default();
     run(&ctx, &mut panel, &state, vec![]);
 
-    let cells = strip_cells(layout(screen()).strip, 2);
+    let cells = strip_cells(layout(screen()).strip);
     click(&ctx, &mut panel, &state, mute_rect(cells[1]).center());
     assert_eq!(
         panel.device_request,
@@ -117,7 +242,7 @@ fn the_solo_key_carries_the_cell_it_was_drawn_for_and_is_learnable() {
     panel.strip.selected = 0;
     let ctx = Context::default();
     run(&ctx, &mut panel, &state, vec![]);
-    let cells = strip_cells(layout(screen()).strip, 2);
+    let cells = strip_cells(layout(screen()).strip);
 
     click(&ctx, &mut panel, &state, solo_rect(cells[1]).center());
     assert_eq!(
@@ -150,7 +275,7 @@ fn the_lock_keys_ask_to_toggle_that_cells_lock_and_are_learnable() {
     panel.strip.selected = 0;
     let ctx = Context::default();
     run(&ctx, &mut panel, &state, vec![]);
-    let cells = strip_cells(layout(screen()).strip, 2);
+    let cells = strip_cells(layout(screen()).strip);
 
     click(&ctx, &mut panel, &state, key_lock_rect(cells[1]).center());
     assert_eq!(
@@ -196,7 +321,7 @@ fn the_lock_keys_light_in_the_accent_colour_when_that_cell_is_locked() {
     let state = SharedState::new();
     let mut panel = panel_of(&[("ACID 1", true, false), ("BASS", true, false)]);
     let ctx = Context::default();
-    let cells = strip_cells(layout(screen()).strip, 2);
+    let cells = strip_cells(layout(screen()).strip);
     let accent = acid_app::ui::theme::palette(panel.strip.cells[0].scheme).led_accent;
     let stroke_at = |output: &FullOutput, target: Rect| {
         painted_strokes(output)
@@ -237,7 +362,7 @@ fn a_drag_that_starts_on_a_lock_key_moves_nothing() {
     let mut panel = panel_of(&[("FIRST", false, false), ("SECOND", false, false)]);
     let ctx = Context::default();
     run(&ctx, &mut panel, &state, vec![]);
-    let cells = strip_cells(layout(screen()).strip, 2);
+    let cells = strip_cells(layout(screen()).strip);
 
     for start in [
         key_lock_rect(cells[1]).center(),
@@ -258,7 +383,7 @@ fn the_solo_key_lights_when_that_cell_is_soloed() {
     let state = SharedState::new();
     let mut panel = panel_of(&[("ACID 1", true, false), ("BASS", true, false)]);
     let ctx = Context::default();
-    let cells = strip_cells(layout(screen()).strip, 2);
+    let cells = strip_cells(layout(screen()).strip);
     let key_rect = solo_rect(cells[0]);
     let fill_of = |output: &FullOutput| {
         let (filled, _) = painted(output);
@@ -411,13 +536,14 @@ fn the_selected_cell_wears_the_accent_and_the_running_one_lights_its_lamp() {
     let ctx = Context::default();
     let output = run(&ctx, &mut panel, &state, vec![]);
 
-    let cells = strip_cells(layout(screen()).strip, 2);
+    let cells = strip_cells(layout(screen()).strip);
     let (filled, stroked) = painted(&output);
 
     // The border is stroked inside the cell, so it is a rect within a pixel of the cell's own bounds.
     let outlined = |cell: Rect| {
         stroked.iter().any(|rect| {
             (rect.left() - cell.left()).abs() < 2.0
+                && (rect.top() - cell.top()).abs() < 2.0
                 && (rect.width() - cell.width()).abs() < 2.0
                 && (rect.height() - cell.height()).abs() < 2.0
         })
@@ -537,7 +663,7 @@ fn the_strip_cell_wears_its_own_devices_colours() {
     let ctx = Context::default();
     let output = run(&ctx, &mut panel, &state, vec![]);
 
-    let cells = layout::strip_cells(layout::layout(screen()).strip, 2);
+    let cells = layout::strip_cells(layout::layout(screen()).strip);
     let (filled, _) = painted(&output);
     let cell_fill = |cell: Rect| {
         filled
@@ -571,14 +697,14 @@ fn dragging_a_cell_to_the_front_asks_to_move_that_device() {
     ]);
     let ctx = Context::default();
     run(&ctx, &mut panel, &state, vec![]);
-    let cells = strip_cells(layout(screen()).strip, 3);
+    let cells = strip_cells(layout(screen()).strip);
 
     drag(
         &ctx,
         &mut panel,
         &state,
-        cells[2].center(),
-        cells[0].center(),
+        name_rect(cells[2]).center(),
+        name_rect(cells[0]).center(),
     );
     assert_eq!(
         panel.device_request,
@@ -599,7 +725,7 @@ fn the_drag_holds_the_devices_number_and_the_cell_it_is_over() {
     ]);
     let ctx = Context::default();
     run(&ctx, &mut panel, &state, vec![]);
-    let cells = strip_cells(layout(screen()).strip, 3);
+    let cells = strip_cells(layout(screen()).strip);
     let button = |pos: Pos2, pressed: bool| Event::PointerButton {
         pos,
         button: PointerButton::Primary,
@@ -611,19 +737,19 @@ fn the_drag_holds_the_devices_number_and_the_cell_it_is_over() {
         &ctx,
         &mut panel,
         &state,
-        vec![Event::PointerMoved(cells[1].center())],
+        vec![Event::PointerMoved(name_rect(cells[1]).center())],
     );
     run(
         &ctx,
         &mut panel,
         &state,
-        vec![button(cells[1].center(), true)],
+        vec![button(name_rect(cells[1]).center(), true)],
     );
     run(
         &ctx,
         &mut panel,
         &state,
-        vec![Event::PointerMoved(cells[0].center())],
+        vec![Event::PointerMoved(name_rect(cells[0]).center())],
     );
 
     assert_eq!(
@@ -644,9 +770,9 @@ fn a_press_that_does_not_move_is_a_click_and_a_drag_that_lands_where_it_started_
     let mut panel = panel_of(&[("FIRST", false, false), ("SECOND", false, false)]);
     let ctx = Context::default();
     run(&ctx, &mut panel, &state, vec![]);
-    let cells = strip_cells(layout(screen()).strip, 2);
+    let cells = strip_cells(layout(screen()).strip);
 
-    click(&ctx, &mut panel, &state, cells[1].center());
+    click(&ctx, &mut panel, &state, name_rect(cells[1]).center());
     assert_eq!(panel.device_request, Some(Request::Select(1)));
     assert_eq!(panel.strip_drag, None, "a click is not a drag");
 
@@ -663,31 +789,31 @@ fn a_press_that_does_not_move_is_a_click_and_a_drag_that_lands_where_it_started_
         &ctx,
         &mut panel,
         &state,
-        vec![Event::PointerMoved(cells[1].center())],
+        vec![Event::PointerMoved(name_rect(cells[1]).center())],
     );
     run(
         &ctx,
         &mut panel,
         &state,
-        vec![button(cells[1].center(), true)],
+        vec![button(name_rect(cells[1]).center(), true)],
     );
     run(
         &ctx,
         &mut panel,
         &state,
-        vec![Event::PointerMoved(cells[0].center())],
+        vec![Event::PointerMoved(name_rect(cells[0]).center())],
     );
     run(
         &ctx,
         &mut panel,
         &state,
-        vec![Event::PointerMoved(cells[1].center())],
+        vec![Event::PointerMoved(name_rect(cells[1]).center())],
     );
     run(
         &ctx,
         &mut panel,
         &state,
-        vec![button(cells[1].center(), false)],
+        vec![button(name_rect(cells[1]).center(), false)],
     );
     assert_eq!(
         panel.device_request, None,
@@ -703,7 +829,7 @@ fn a_drag_that_starts_on_the_mute_key_or_the_caret_moves_nothing() {
     let mut panel = panel_of(&[("FIRST", false, false), ("SECOND", false, false)]);
     let ctx = Context::default();
     run(&ctx, &mut panel, &state, vec![]);
-    let cells = strip_cells(layout(screen()).strip, 2);
+    let cells = strip_cells(layout(screen()).strip);
 
     for start in [mute_rect(cells[1]).center(), caret_rect(cells[0]).center()] {
         panel.device_request = None;
@@ -735,7 +861,7 @@ fn a_drag_paints_a_marker_where_the_machine_would_land() {
 
     let ctx = Context::default();
     let output = run(&ctx, &mut panel, &state, vec![]);
-    let cells = strip_cells(layout(screen()).strip, 3);
+    let cells = strip_cells(layout(screen()).strip);
     let s = scale(screen());
     let want = drop_marker(&cells, 1, 0, s).expect("a marker toward the front");
     let landing = theme::palette(panel.strip.cells[0].scheme).led_accent;
@@ -763,14 +889,14 @@ fn a_drag_behind_an_open_card_moves_nothing() {
     let ctx = Context::default();
     run(&ctx, &mut panel, &state, vec![]);
     assert!(panel.a_card_is_up(), "the device card is up");
-    let cells = strip_cells(layout(screen()).strip, 2);
+    let cells = strip_cells(layout(screen()).strip);
 
     drag(
         &ctx,
         &mut panel,
         &state,
-        cells[1].center(),
-        cells[0].center(),
+        name_rect(cells[1]).center(),
+        name_rect(cells[0]).center(),
     );
     assert_eq!(
         panel.device_request, None,
@@ -803,7 +929,7 @@ fn a_cells_keys_explain_themselves_after_the_pointer_crossed_the_cell() {
     let ctx = Context::default();
     let shared = SharedState::new();
     let mut panel = panel_of(&[("FIRST", true, false), ("SECOND", false, false)]);
-    let cells = strip_cells(layout(screen()).strip, panel.strip.cells.len());
+    let cells = strip_cells(layout(screen()).strip);
     let across = name_rect(cells[0]).center();
 
     let mute = tip_after_crossing(
@@ -873,7 +999,7 @@ fn a_cells_name_explains_the_cell() {
     let ctx = Context::default();
     let shared = SharedState::new();
     let mut panel = panel_of(&[("FIRST", true, false), ("SECOND", false, false)]);
-    let cells = strip_cells(layout(screen()).strip, panel.strip.cells.len());
+    let cells = strip_cells(layout(screen()).strip);
     let tip = hover(
         &ctx,
         &mut panel,

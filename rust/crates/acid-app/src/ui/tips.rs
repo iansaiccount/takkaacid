@@ -93,7 +93,7 @@ catalogue! {
     Step => Tip { title: "STEP", what: "Key down writes the selected step, key up walks to the next one. On the roll a held chord waits for the last release, then writes once and walks once.", shortcut: Some("shift+P: toggle step mode") },
     Roll => Tip { title: "ROLL", what: "Opens the piano roll: click an empty cell to add a note, drag a note to move it, drag its right edge to resize it, double-click to delete it, Shift+click to accent it, and the wheel scrolls the pitches.", shortcut: Some("shift+O: toggle the piano roll") },
     RollLength => Tip { title: "LEN", what: "How many grid cells the next step-entered chord lasts in the roll. Click the arrows to step through the lengths the bar allows; notes added with the mouse stay length one.", shortcut: None },
-    Mix => Tip { title: "MIX", what: "Swaps the knobs, the performance row and the step keys for the console: four strips and a master.", shortcut: Some("shift+M or Shift+Tab: toggle the mixer") },
+    Mix => Tip { title: "MIX", what: "Swaps the knobs, the performance row and the step keys for the console: eight strips and a master.", shortcut: Some("shift+M or Shift+Tab: toggle the mixer") },
     Volume => Tip { title: "VOLUME", what: "The machine's own output level, before the strip fader and the master ceiling. Drag or wheel to set it.", shortcut: None },
     MixFader => Tip { title: "MIX FADER", what: "The machine's own VOLUME, seen from the console: drag up for louder, down for quieter.", shortcut: None },
     MixMute => Tip { title: "MIX MUTE", what: "Silences this strip. A muted strip stops feeding its slots; the tail already in the room keeps ringing.", shortcut: None },
@@ -162,7 +162,7 @@ catalogue! {
     /// The AUTOSAVE switch in the settings card: whether the session saves itself.
     Autosave => Tip { title: "AUTOSAVE", what: "Whether the session writes itself as you work. Off by default: the SAVE key and the lamp are how you know where you stand.", shortcut: None },
     /// A device's cell in the strip: put that device on the panel, or drag it to another slot.
-    DeviceCell => Tip { title: "DEVICE", what: "Click: that device on the panel, with its knobs, its pattern and the step you were editing. Drag: move it to another slot in the rack.", shortcut: Some("ctrl + 1..4: the same, from the keyboard") },
+    DeviceCell => Tip { title: "DEVICE", what: "Click: that device on the panel, with its knobs, its pattern and the step you were editing. Drag: move it to another slot in the rack.", shortcut: Some("ctrl + 1..8: the same, from the keyboard") },
     /// That cell's MUTE key.
     DeviceMute => Tip { title: "MUTE", what: "Silences that device without stopping it, so unmuting rejoins on the beat.", shortcut: None },
     /// That cell's SOLO key.
@@ -172,7 +172,7 @@ catalogue! {
     /// That cell's automation-lock key.
     DeviceAutoLock => Tip { title: "AUTO LOCK", what: "Focused controller mappings drive only that device, whatever cell is selected; explicit DEV n bindings and rack or global targets stay on their own. Click again to clear it, or another cell's key to move it.", shortcut: None },
     /// The strip's `+`: another device in the rack.
-    DeviceAdd => Tip { title: "ADD DEVICE", what: "Another machine in the rack, up to four. Every machine, and its name, is saved with the song.", shortcut: None },
+    DeviceAdd => Tip { title: "ADD DEVICE", what: "Another machine in the rack, up to eight. Every machine, and its name, is saved with the song.", shortcut: None },
     /// The caret on the selected cell: the way into that device's card. The cell says which device is on the panel, and the
     /// caret says how to open it, which are two questions.
     DeviceCaret => Tip { title: "DEVICE CARD", what: "The device you are looking at: its name, what it hears, and the way to remove it.", shortcut: Some("F3: the same, from the keyboard") },
@@ -237,14 +237,14 @@ catalogue! {
     DeviceRemove => Tip { title: "REMOVE", what: "Takes the machine out of the rack. Asks once more before it goes.", shortcut: None },
     /// The kit browser's `IMPORT`, and the picker's one key per kind.
     KitsImport => Tip { title: "IMPORT KIT", what: "Copies a kit folder from your own disk into the library and loads it.", shortcut: None },
-    PickerKind => Tip { title: "DEVICE KIND", what: "One kind per row: adds a machine of that kind to the rack, up to four.", shortcut: None },
+    PickerKind => Tip { title: "DEVICE KIND", what: "One kind per row: adds a machine of that kind to the rack, up to eight.", shortcut: None },
     EffectKind => Tip { title: "EFFECT KIND", what: "One row per effect. Picking a row makes this slot that effect and the slot keeps its three knob positions; the effect it was holding is cut, tail and all.", shortcut: None },
     /// The picker's routing key: where a slot's sound goes. A track row's card has one; the rack's has none, because the rack's
     /// two slots are fed at the master and have no channel to sit in.
     Routing => Tip { title: "ROUTING", what: "Where this slot sits. SEND runs it beside the channel: the knob is how much of the strip goes into a fully wet effect, returned at the master. INSERT puts it in the channel after the EQ and before the mute, so the fader rides it and the knob becomes its wet/dry mix. The rack's two slots only ever send.", shortcut: None },
     /// The device card's `DUPLICATE`: a second machine of the one the card is about, placed last under a name the rack makes
     /// distinct.
-    DeviceDuplicate => Tip { title: "DUPLICATE", what: "A second machine of this one: the same bank, patch, kit, colour and routing, placed last under a name the rack makes distinct. Four machines is the limit. The rack's performance map is shared, not copied.", shortcut: None },
+    DeviceDuplicate => Tip { title: "DUPLICATE", what: "A second machine of this one: the same bank, patch, kit, colour and routing, placed last under a name the rack makes distinct. Eight machines is the limit. The rack's performance map is shared, not copied.", shortcut: None },
     /// The sampler's own controls: its digital `ZONE` selector, the door to its patch card, and the row of two LFOs. The six tone
     /// dials beside them borrow the 303's entries, because they are the same knobs on the same atomics.
     SamplerZone => Tip { title: "ZONE", what: "Which sample of the patch a key outside its map plays. Click the well or its arrows, then the up and down keys walk the patch's zones, wrapping at the ends; they shape nothing.", shortcut: None },
@@ -908,10 +908,30 @@ mod tests {
         );
         assert_eq!(
             cell.shortcut,
-            Some("ctrl + 1..4: the same, from the keyboard"),
-            "ctrl + 1..4 and the click are the same job; the drag has no key"
+            Some("ctrl + 1..8: the same, from the keyboard"),
+            "ctrl + 1..8 and the click are the same job; the drag has no key"
         );
     }
+
+    #[test]
+    fn the_rack_tips_name_eight_machines() {
+        assert!(
+            Control::DeviceAdd.tip().what.contains("up to eight"),
+            "the add tip names the capacity"
+        );
+        assert!(
+            Control::PickerKind.tip().what.contains("up to eight"),
+            "the picker row names the capacity"
+        );
+        assert!(
+            Control::DeviceDuplicate
+                .tip()
+                .what
+                .contains("Eight machines is the limit."),
+            "the duplicate tip names the cap"
+        );
+    }
+
     /// The RENAME tip follows the draft model: Enter/clicking away folds the name into the draft, and SAVE is what
     /// moves the folder and document together.
     #[test]

@@ -184,9 +184,11 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, s: f32, p: &
     let font = theme::legend(11.0 * s);
     let learning = learn::active(state.learn);
     let performance = std::sync::Arc::clone(&state.performance);
-    let cells = layout::strip_cells(area, state.strip.cells.len());
+    let cells = layout::strip_cells(area);
+    let filled = &cells[..state.strip.cells.len().min(cells.len())];
     for (index, cell_rect) in cells.iter().copied().enumerate() {
         let Some(cell) = state.strip.cells.get(index).cloned() else {
+            paint_empty(ui, state, cell_rect, index, s, p);
             continue;
         };
         let selected = index == state.strip.selected;
@@ -300,18 +302,20 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, s: f32, p: &
             // was over, and a release on the machine's own slot asks nothing at all.
             let at = ui.input(|input| input.pointer.interact_pos());
             if let Some(drag) = state.strip_drag.take() {
+                // An empty slot is not a drop target: `over` is looked up among the filled cells only, so a release over
+                // an empty slot keeps the last filled cell the drag was over (or the machine's own slot, asking nothing).
                 let over = at
-                    .and_then(|at| cells.iter().position(|rect| rect.contains(at)))
+                    .and_then(|at| filled.iter().position(|rect| rect.contains(at)))
                     .unwrap_or(drag.over);
                 let from = state
                     .strip
                     .cells
                     .iter()
                     .position(|cell| cell.number == drag.number);
-                if from != Some(over) {
+                if !filled.is_empty() && from != Some(over) {
                     state.device_request = Some(Request::MoveDevice {
                         number: drag.number,
-                        to: over,
+                        to: over.min(filled.len() - 1),
                     });
                 }
             }
@@ -331,7 +335,7 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, s: f32, p: &
                 let at = ui
                     .input(|input| input.pointer.interact_pos())
                     .unwrap_or(press);
-                let over = cells
+                let over = filled
                     .iter()
                     .position(|rect| rect.contains(at))
                     .unwrap_or(index);
@@ -347,7 +351,7 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, s: f32, p: &
             } else {
                 let over = ui
                     .input(|input| input.pointer.interact_pos())
-                    .and_then(|at| cells.iter().position(|rect| rect.contains(at)));
+                    .and_then(|at| filled.iter().position(|rect| rect.contains(at)));
                 if let (Some(over), Some(drag)) = (over, state.strip_drag.as_mut()) {
                     drag.over = over;
                 }
@@ -470,7 +474,9 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, s: f32, p: &
             .iter()
             .position(|cell| cell.number == drag.number)
     });
-    if let (Some(drag), Some(from)) = (drag, from) {
+    if let (Some(drag), Some(from)) = (drag, from)
+        && let Some(landing_cell) = state.strip.cells.get(drag.over)
+    {
         let lifted = theme::palette(state.strip.cells[from].scheme);
         ui.painter().rect_stroke(
             cells[from],
@@ -478,8 +484,8 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, s: f32, p: &
             egui::Stroke::new(2.0 * s, lifted.led_accent),
             egui::StrokeKind::Inside,
         );
-        if let Some([top, bottom]) = drop_marker(&cells, from, drag.over, s) {
-            let landing = theme::palette(state.strip.cells[drag.over].scheme);
+        if let Some([top, bottom]) = drop_marker(filled, from, drag.over, s) {
+            let landing = theme::palette(landing_cell.scheme);
             ui.painter().line_segment(
                 [top, bottom],
                 egui::Stroke::new(2.0 * s, landing.led_accent),
@@ -488,6 +494,44 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, s: f32, p: &
     }
 
     paint_add(ui, state, area, s, p);
+}
+
+/// An empty slot in the strip: a recessed cell with a dim `EMPTY SLOT` caption, no keys, lamp or caret. It opens the
+/// add-device picker on a click (unless a learn is choosing) and answers the pointer with the add key's own help.
+fn paint_empty(
+    ui: &mut egui::Ui,
+    state: &mut PanelState,
+    cell: Rect,
+    index: usize,
+    s: f32,
+    p: &theme::Palette,
+) {
+    let painter = ui.painter();
+    painter.rect_filled(cell, 3.0 * s, p.well);
+    painter.rect_stroke(
+        cell,
+        3.0 * s,
+        p.silkscreen_stroke(s),
+        egui::StrokeKind::Inside,
+    );
+    let font = theme::legend(11.0 * s);
+    let caption = text::fit(painter, "EMPTY SLOT", font.clone(), cell.width() - 8.0 * s);
+    painter.text(
+        cell.center(),
+        Align2::CENTER_CENTER,
+        caption,
+        font,
+        p.silkscreen_dim,
+    );
+    let response = ui.interact(
+        cell,
+        ui.scope_id().with(format!("device-empty-{index}")),
+        Sense::click(),
+    );
+    tips::hover(&response, state.help(), tips::Control::DeviceAdd);
+    if response.clicked() && !learn::active(state.learn) {
+        state.device_request = Some(Request::OpenPicker);
+    }
 }
 
 /// The `+` at the strip's right wall: two strokes, greyed at the cap. It stays clickable when the rack is full — the
@@ -534,7 +578,44 @@ mod tests {
     use crate::device::MAX_DEVICES;
 
     fn area() -> Rect {
-        Rect::from_min_size(Pos2::new(16.0, 8.0), egui::vec2(948.0, 30.0))
+        Rect::from_min_size(Pos2::new(16.0, 0.0), egui::vec2(948.0, 62.0))
+    }
+
+    /// The strip is eight slots in two rows of four, inside the band at every scale; the keys stay clear of the name and
+    /// the lamp in every cell, filled or not.
+    #[test]
+    fn the_strip_has_eight_slots_in_two_rows_at_every_scale() {
+        for scale in [0.65, 1.0, 1.6] {
+            let window = Rect::from_min_size(Pos2::ZERO, crate::ui::theme::DESIGN_SIZE * scale);
+            let strip_area = layout::layout(window).strip;
+            let cells = layout::strip_cells(strip_area);
+            assert_eq!(cells.len(), MAX_DEVICES);
+            let columns = MAX_DEVICES.div_ceil(layout::STRIP_ROWS);
+            for (index, cell) in cells.iter().enumerate() {
+                assert!(
+                    strip_area.contains_rect(*cell),
+                    "slot {index} escapes at {scale}x"
+                );
+                let column = index % columns;
+                let row = index / columns;
+                assert_eq!(row, index / columns);
+                assert!(
+                    (cell.width() - cells[0].width()).abs() < 0.01,
+                    "slots keep one width at {scale}x"
+                );
+                if column > 0 {
+                    assert!(cells[index - 1].right() < cell.left());
+                }
+                if row > 0 {
+                    assert!(cell.top() > cells[column].bottom());
+                }
+            }
+            assert!(
+                cells[columns].top() > cells[0].bottom(),
+                "the second row starts under the first"
+            );
+            assert!(cells[MAX_DEVICES - 1].bottom() <= strip_area.bottom());
+        }
     }
 
     #[test]
@@ -542,14 +623,12 @@ mod tests {
         for scale in [0.65, 1.0, 1.6] {
             let window = Rect::from_min_size(Pos2::ZERO, crate::ui::theme::DESIGN_SIZE * scale);
             let strip_area = layout::layout(window).strip;
-            for count in 1..=MAX_DEVICES {
-                let cells = layout::strip_cells(strip_area, count);
-                assert_eq!(cells.len(), count);
+            for cell in layout::strip_cells(strip_area) {
                 // The keys sit at the cell's right edge, so a wide name eats the name, never the keys or the lamp.
-                let lamp = lamp_rect(cells[0]);
-                let solo = solo_rect(cells[0]);
-                let mute = mute_rect(cells[0]);
-                assert!(lamp.right() <= cells[0].right());
+                let lamp = lamp_rect(cell);
+                let solo = solo_rect(cell);
+                let mute = mute_rect(cell);
+                assert!(lamp.right() <= cell.right());
                 assert!(
                     solo.left() >= lamp.right(),
                     "the lamp and SOLO do not overlap at {scale}x"
@@ -559,15 +638,15 @@ mod tests {
                     "SOLO and MUTE do not overlap at {scale}x"
                 );
                 assert!(
-                    name_rect(cells[0]).right() <= lamp.left(),
+                    name_rect(cell).right() <= lamp.left(),
                     "a name can never be drawn over the lamp at {scale}x"
                 );
                 assert!(
-                    name_rect(cells[0]).width() > 0.0,
+                    name_rect(cell).width() > 0.0,
                     "a cell needs a name at {scale}x"
                 );
-                assert!(cells[0].contains_rect(solo));
-                assert!(cells[0].contains_rect(mute));
+                assert!(cell.contains_rect(solo));
+                assert!(cell.contains_rect(mute));
             }
         }
     }
@@ -575,19 +654,20 @@ mod tests {
     /// The marker is the slot the machine would land in, and nothing at all when the drag would change nothing.
     #[test]
     fn a_drop_marker_names_the_edge_the_machine_would_land_on() {
-        let cells = layout::strip_cells(area(), 3);
+        let slots = layout::strip_cells(area());
+        let cells = &slots[..3];
 
         assert!(
-            drop_marker(&cells, 1, 1, 1.0).is_none(),
+            drop_marker(cells, 1, 1, 1.0).is_none(),
             "a drag that changes nothing has no marker"
         );
         assert!(
-            drop_marker(&cells, 0, 3, 1.0).is_none(),
+            drop_marker(cells, 0, 3, 1.0).is_none(),
             "and neither has one past the strip"
         );
-        assert!(drop_marker(&cells, 3, 0, 1.0).is_none());
+        assert!(drop_marker(cells, 3, 0, 1.0).is_none());
 
-        let forward = drop_marker(&cells, 2, 0, 1.0).expect("toward the front");
+        let forward = drop_marker(cells, 2, 0, 1.0).expect("toward the front");
         assert_eq!(
             forward[0].x,
             cells[0].left(),
@@ -599,7 +679,7 @@ mod tests {
         );
         assert!(forward[1].y > cells[0].bottom());
 
-        let back = drop_marker(&cells, 0, 2, 1.0).expect("toward the back");
+        let back = drop_marker(cells, 0, 2, 1.0).expect("toward the back");
         assert_eq!(
             back[0].x,
             cells[2].right(),
@@ -607,51 +687,48 @@ mod tests {
         );
     }
 
-    /// The two lock keys sit left of SOLO, clear of the lamp and the name, and inside the cell at every scale and
-    /// device count.
+    /// The two lock keys sit left of SOLO, clear of the lamp and the name, and inside every slot cell at every scale.
     #[test]
     fn the_lock_keys_sit_left_of_solo_and_clear_the_lamp_and_name() {
         for scale in [0.65, 1.0, 1.6] {
             let window = Rect::from_min_size(Pos2::ZERO, crate::ui::theme::DESIGN_SIZE * scale);
             let strip_area = layout::layout(window).strip;
-            for count in 1..=MAX_DEVICES {
-                for cell in layout::strip_cells(strip_area, count) {
-                    let lamp = lamp_rect(cell);
-                    let key = key_lock_rect(cell);
-                    let auto = auto_lock_rect(cell);
-                    let solo = solo_rect(cell);
-                    let mute = mute_rect(cell);
-                    let name = name_rect(cell);
+            for cell in layout::strip_cells(strip_area) {
+                let lamp = lamp_rect(cell);
+                let key = key_lock_rect(cell);
+                let auto = auto_lock_rect(cell);
+                let solo = solo_rect(cell);
+                let mute = mute_rect(cell);
+                let name = name_rect(cell);
+                assert!(
+                    cell.contains_rect(key) && cell.contains_rect(auto),
+                    "a lock key escapes its cell at {scale}x"
+                );
+                assert!(key.width() > 0.0 && key.height() > 0.0);
+                assert!(auto.width() > 0.0 && auto.height() > 0.0);
+                assert!(
+                    lamp.right() <= key.left(),
+                    "the lamp clears the lock keys at {scale}x"
+                );
+                assert!(
+                    key.right() <= auto.left(),
+                    "the lock keys do not overlap each other at {scale}x"
+                );
+                assert!(
+                    auto.right() <= solo.left(),
+                    "the lock keys sit left of SOLO at {scale}x"
+                );
+                assert!(solo.right() <= mute.left());
+                for other in [lamp, solo, mute, name] {
                     assert!(
-                        cell.contains_rect(key) && cell.contains_rect(auto),
-                        "a lock key escapes its cell at {scale}x, {count} devices"
-                    );
-                    assert!(key.width() > 0.0 && key.height() > 0.0);
-                    assert!(auto.width() > 0.0 && auto.height() > 0.0);
-                    assert!(
-                        lamp.right() <= key.left(),
-                        "the lamp clears the lock keys at {scale}x, {count} devices"
-                    );
-                    assert!(
-                        key.right() <= auto.left(),
-                        "the lock keys do not overlap each other at {scale}x, {count} devices"
-                    );
-                    assert!(
-                        auto.right() <= solo.left(),
-                        "the lock keys sit left of SOLO at {scale}x, {count} devices"
-                    );
-                    assert!(solo.right() <= mute.left());
-                    for other in [lamp, solo, mute, name] {
-                        assert!(
-                            !key.intersects(other) && !auto.intersects(other),
-                            "a lock key overlaps {other:?} at {scale}x, {count} devices"
-                        );
-                    }
-                    assert!(
-                        name.width() > 0.0,
-                        "a cell still has room for its name at {scale}x, {count} devices"
+                        !key.intersects(other) && !auto.intersects(other),
+                        "a lock key overlaps {other:?} at {scale}x"
                     );
                 }
+                assert!(
+                    name.width() > 0.0,
+                    "a cell still has room for its name at {scale}x"
+                );
             }
         }
     }
@@ -660,7 +737,7 @@ mod tests {
     /// the machine's.
     #[test]
     fn the_cells_own_keys_hold_their_own_presses() {
-        let cell = layout::strip_cells(area(), 2)[1];
+        let cell = layout::strip_cells(area())[1];
         assert!(on_a_key(cell, false, key_lock_rect(cell).center()));
         assert!(on_a_key(cell, false, auto_lock_rect(cell).center()));
         assert!(on_a_key(cell, false, solo_rect(cell).center()));
@@ -668,6 +745,6 @@ mod tests {
         assert!(!on_a_key(cell, false, caret_rect(cell).center()));
         assert!(on_a_key(cell, true, caret_rect(cell).center()));
         assert!(!on_a_key(cell, true, cell.left_center()));
-        assert!(!on_a_key(cell, true, cell.center()));
+        assert!(!on_a_key(cell, true, name_rect(cell).center()));
     }
 }

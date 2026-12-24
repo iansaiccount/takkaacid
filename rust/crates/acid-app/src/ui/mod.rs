@@ -395,7 +395,7 @@ pub struct PanelState {
     /// The cards ignore it — they are furniture, and stay black whatever the face does. Every surface laid over the panel is a
     /// card and is furniture too.
     pub scheme: crate::device::Scheme,
-    /// Set by the strip and by `Ctrl+1..4`, drained by `main` after the frame. The panel cannot reach the rack, so asking
+    /// Set by the strip and by `Ctrl+1..8`, drained by `main` after the frame. The panel cannot reach the rack, so asking
     /// is the only way it can select a device, mute one or add one.
     pub device_request: Option<crate::device::Request>,
     /// The device card: which device it is about and what `main` last read into it. One card at a time with help, songs
