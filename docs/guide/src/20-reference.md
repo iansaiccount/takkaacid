@@ -338,8 +338,8 @@ right wall prints **`MASTER`** over its meter and its fader. The band is two eff
 row's heading, and an inserted slot's says so: `ACID 1 (INSERT)`. A track row whose kind can both send and insert carries a routing
 toggle under its `ON` key (which sits up and smaller to make room), reading `SEND` or lit `INSERT`; `GLOBAL` rows, MIDI kinds,
 `PUMP` and `VOCODER` have no toggle. Whatever kind a slot holds prints its captions — three, or more over two pages reached by a `1/2`
-key (`AMP`'s six, the compressor's `MAKEUP`) — and its `ON` / `OFF` key — the delay adds **`FREE`** /
-**`SYNC`** and **`PING`**, the compressor adds **`FAST`** / **`SLOW`**, **`SC`** and a **`1/2`** key — and the `EQ` column prints **`TRACK EQ`** and
+key (`AMP`'s six, the compressor's `MAKEUP`, the vocoder's `RES` and `ATTACK`) — and its `ON` / `OFF` key — the delay adds **`FREE`** /
+**`SYNC`** and **`PING`**, the compressor adds **`FAST`** / **`SLOW`**, **`SC`** and a **`1/2`** key, the vocoder adds **`SOURCE`**, **`MOD`** and a **`1/2`** key — and the `EQ` column prints **`TRACK EQ`** and
 **`GLOBAL EQ`** with **`LOW`**, **`MID`**, **`HIGH`** and **`ON`** / **`OFF`**. Hovering a heading says what the picker behind it opens
 and names the kind that row holds; hovering `SC` says which track keys the slot; every control explains itself on hover
 ([`24-the-mixer`](24-the-mixer.md), [`25-the-effects`](25-the-effects.md)).

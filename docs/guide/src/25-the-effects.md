@@ -7,9 +7,10 @@ strip's **`EQ`**. Each column has two rows — the **selected track's**, over th
 are visible at once, and nothing is hidden except a two-page kind's second page.
 
 A slot is a **place**, not an effect: it holds one of thirteen kinds, and you choose which. That is what keeps the band the same size
-whatever you pick — every kind is three knobs and an `ON`, and at most two keys, with a `1/2` page key on the two kinds that
-show more than three controls over two pages (`AMP`'s six, and the compressor's `MAKEUP` on page 2; a page view, not a
-setting) — so choosing a different effect redraws the captions rather than moving the console.
+whatever you pick — every kind is three knobs at a time and an `ON`, and at most three keys, with a `1/2` page key on the
+three kinds that show more than three controls over two pages (`AMP`'s six, the compressor's `MAKEUP` on page 2, and the
+vocoder's `RES` and `ATTACK`; a page view, not a setting) — so choosing a different effect redraws the captions rather than
+moving the console.
 
 The band is the console's, so this page assumes the strips above it ([`24-the-mixer`](24-the-mixer.md)): a track row is the strip
 the strip band lights, and a global row is the rack's own instance.
@@ -55,7 +56,7 @@ Hovering a heading explains the door and names the kind that row holds; hovering
 | `CHORD` | one note becomes a chord | `TYPE`, `SPREAD`, `STRUM` | `UP`/`DOWN` |
 | `ARPEGGIATOR` | held notes become a repeating figure | `RATE`, `GATE`, `OCTAVES` | `UP`/`DOWN`, `HOLD` |
 | `AMP` | a guitar amp: drive → tone → cab, the first composite effect | `GAIN`, `BASS`, `MID` · `TREBLE`, `PRESENCE`, `MASTER` over two pages | `1/2` |
-| `VOCODER` | sixteen bands shaping a carrier with a modulator: the synth that talks | `MIX`, `SHIFT`, `RELEASE` | `SOURCE`, `MOD` |
+| `VOCODER` | sixteen bands shaping a carrier with a modulator: the synth that talks | `MIX`, `SHIFT`, `RELEASE` · `RES`, `ATTACK` over two pages | `SOURCE`, `MOD`, `1/2` |
 
 Every kind is **wet**: there is no dry signal inside the effect to blend it against, so the mix is made outside it. Where that
 happens is the slot's **routing** — `SEND`, beside the channel, or `INSERT`, in it — and [`SEND` and `INSERT`](#send-and-insert)
@@ -284,7 +285,7 @@ than wherever the clock happened to be. `ON` off is a bypass, like every other k
 
 A guitar amp — **drive → tone → cab** — and the first **composite** effect: three stages chained where every other kind is one.
 `GAIN` drives a soft clip, the three-band tone shapes it, and a speaker emulation colours it back. It is also the first two-page
-kind (the compressor's page-2 `MAKEUP` is the other): six knobs over two pages, three at a time, reached by the `1/2` key
+kind (the compressor's page-2 `MAKEUP` and the vocoder's `RES` and `ATTACK` are the other two): six knobs over two pages, three at a time, reached by the `1/2` key
 under the heading.
 
 ![The amp on page 1: GAIN, BASS and MID, with the 1/2 page key under the heading](img/amp-face.png)
@@ -311,8 +312,9 @@ Sixteen log-spaced bands, 80 Hz to 8 kHz, shape a carrier — the device the slo
 key (`DEVICE`, whose `SELF` row listens to the carrier's own sound and is the default) or a looped sample (`SAMPLE`). It is
 an **insert** effect like `PUMP`, because a vocoded signal is the carrier and not a copy beside it. `SOURCE` cycles the
 modulator between `DEVICE` and `SAMPLE`, `MIX` blends the dry carrier back in, `SHIFT` moves the analysis bands up or
-down, `RELEASE` sets the envelope follower's smoothing, and the `MOD` door opens the file dialog for `SAMPLE` and the
-sidechain card for `DEVICE`. The page is [`33-the-vocoder`](33-the-vocoder.md).
+down, `RELEASE` sets the envelope follower's release, and the `MOD` door opens the file dialog for `SAMPLE` and the
+sidechain card for `DEVICE`. `RES` (the band-pass sharpness) and `ATTACK` (the follower's rise) sit on **page 2**,
+reached by the `1/2` key beside `SOURCE` and `MOD`. The page is [`33-the-vocoder`](33-the-vocoder.md).
 
 ## MIDI effects
 

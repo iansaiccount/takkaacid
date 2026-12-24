@@ -1,6 +1,6 @@
 # The vocoder
 
-![The vocoder on a track slot: the SOURCE key reading DEVICE beside the MOD door, and the three dials MIX, SHIFT and RELEASE](img/vocoder-face.png)
+![The vocoder on page 1 of a track slot: the SOURCE key reading DEVICE beside the MOD door, the dials MIX, SHIFT and RELEASE, and the 1/2 page key](img/vocoder-face.png)
 
 `VOCODER` is the thirteenth kind a slot can hold: an effect that shapes a **carrier** — the sound of the device the slot sits
 on — with a second signal, its **modulator**. Both signals pass through the same bank of sixteen band-pass filters, the
@@ -14,22 +14,33 @@ it is for every inserted slot ([`25-the-effects`](25-the-effects.md)); `MIX` is 
 inside it. A `GLOBAL` slot has no channel to insert into, so a rack vocoder is a send return whose send knob is the level
 it comes back at.
 
+![The vocoder on page 2: RES and ATTACK in the dial cells, with the 1/2 page key lit](img/vocoder-face-page2.png)
+
 ## The face
 
-Three knobs, two keys and `ON`:
+Five dials over two pages, the `SOURCE` key, the `MOD` door, the `1/2` page key and `ON`:
 
 | Control | What it does |
 |---|---|
 | `SOURCE` key | which modulator the vocoder listens to: `DEVICE` or `SAMPLE`; each press cycles between them and the key prints the current source in its own word. `DEVICE` with no track picked is `SELF`, picked from the sidechain card's device list |
 | `MIX` | the blend inside the vocoder: `0%` is the dry carrier through, `100%` the vocoded carrier alone, `75%` at launch |
 | `SHIFT` | moves the analysis bands up or down by up to an octave, centred at no shift |
-| `RELEASE` | the envelope follower's smoothing time, log-spaced from about `5` ms at the left to `200` ms at the right: left tracks tightly so consonants articulate, right smooths into legato |
+| `RELEASE` | the envelope follower's release time, log-spaced from about `5` ms at the left to `200` ms at the right: left tracks tightly so consonants articulate, right smooths into legato |
+| `RES` | on page 2, the band-pass sharpness: wide bands at the left let a single note leak through every band, sharper narrows each band so a lone note is shaped instead, and the top of the travel rings |
+| `ATTACK` | on page 2, the envelope follower's attack: how fast it rises to a modulator's note, a fast catch at the left and a slow swell at the right |
+| `1/2` | which page of dials is up: page 1 is `MIX` `SHIFT` `RELEASE`, page 2 is `RES` `ATTACK` |
 | `MOD` | the current source's door: `SAMPLE` opens a file dialog, `DEVICE` opens the sidechain card where `SELF` is the first row; the door is dark until the source has something behind it |
 | `ON` | whether the vocoder runs at all; off is a bypass, not silence |
 
 `SOURCE` is a **key**, not a dial: it sits beside the `MOD` door, and a press cycles `DEVICE ↔ SAMPLE`. A fresh vocoder
 launches at `SOURCE` = `DEVICE` with no track picked — `SELF`, the vocoder listening to its own sound — `MIX` 75%, `SHIFT`
-centred and `RELEASE` at about 22 ms, so it is a vocoder with nothing to load and no track to choose.
+centred, `RELEASE` at about 22 ms, `RES` at the default sharpness (a band Q of 4) and `ATTACK` at about 22 ms, so it is a
+vocoder with nothing to load and no track to choose.
+
+`RES` and `ATTACK` sit on a **second page**, reached by the `1/2` key beside `SOURCE` and `MOD`: page 1 is `MIX` `SHIFT`
+`RELEASE` and page 2 is `RES` `ATTACK` with the third cell blank. Like the amp's and the compressor's page key it is a
+**view, not a setting**: `SOURCE`, `MOD` and `ON` keep their places on both pages, the page is never saved or learnable,
+and it returns to page 1 when the kind changes.
 
 `SHIFT` retunes only the **analysis** bank — the modulator's sixteen bands — and not the carrier's synthesis bank, so a
 modulator's formants sit higher or lower on the carrier.
@@ -77,8 +88,11 @@ gone opens with a silent modulator and a notice naming it.
 The bank is **16 log-spaced bands**, from 80 Hz to 8 kHz — a code constant, not a knob. Each band is a second-order
 band-pass, and the modulator's band feeds a one-pole envelope follower. `SOURCE` picks which slice is analysed: the key
 slice for `DEVICE` — the carrier's own input when no track is keyed, which is `SELF` — or the looped sample for `SAMPLE`.
-`RELEASE` sets that follower's smoothing time — the same log-spaced `5`–`200` ms for every band — so a left dial follows
-the modulator tightly and a right dial lets each band's level trail into the next.
+`ATTACK` sets how fast each follower rises to a modulator's note and `RELEASE` sets how fast it falls — the same
+log-spaced `5`–`200` ms for every band — so a fast attack catches a consonant and a right `RELEASE` lets each band's
+level trail into the next. `RES` sets the band-pass sharpness across the whole bank: a log-spaced band Q from 2 at the
+left to 12 at the right, 4 at launch, wide enough at the bottom that a lone note lights several bands and narrow enough at
+the top that a band rings; the banks re-tune in place, keeping their state, so a turn bends rather than clicks.
 
 Each band's envelope is compensated for its filter's noise bandwidth, and the set is normalised so the strongest band
 passes at unity. That is the rule that keeps the carrier from being swallowed: the vocoded sum holds the carrier's own
@@ -91,11 +105,11 @@ own dry sound at unity.
 
 ## Learning and saving
 
-The `SOURCE` key drives the slot's first knob, so it and the three dials are learnable through the slot's existing
-effect-knob targets — `KNOB 1`, `KNOB 2`, `KNOB 3` and `KNOB 4` on a `TRACK FX` or `GLOBAL FX` row (`SOURCE`, `MIX`,
-`SHIFT` and `RELEASE`). The shipped templates map the first three knob slots (`SOURCE`, `MIX` and `SHIFT`), so `RELEASE`
-is teachable by hand rather than in the default template; no new template row is needed. `MOD` is a door, not a learnable
-control, like `SC`.
+The `SOURCE` key drives the slot's first knob, so it and the five dials are learnable through the slot's existing
+effect-knob targets — `KNOB 1` through `KNOB 6` on a `TRACK FX` or `GLOBAL FX` row (`SOURCE`, `MIX`, `SHIFT`, `RELEASE`,
+`RES` and `ATTACK`). The shipped templates map the first three knob slots (`SOURCE`, `MIX` and `SHIFT`), so `RELEASE`,
+`RES` and `ATTACK` are teachable by hand rather than in the default template; no new template row is needed. `MOD` is a
+door, not a learnable control, like `SC`, and the `1/2` page key is a view.
 
 Save version 43 records each slot's vocoder sample name beside its other fields; a version-42 document opens with no
 sample on any slot.

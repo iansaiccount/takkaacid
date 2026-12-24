@@ -362,8 +362,9 @@ gone 'bundles a community TX81Z bank' "the guide says a community TX81Z bank shi
 # key, the `MOD` door and the two modulator sources (`DEVICE`, `SAMPLE`; `SELF` is `DEVICE` with no track picked, from
 # the device list) are the facts the kind is, and the looped whole-file sample and the band bank are the behaviour the
 # round settled. Each must stay printed on that page.
-for vocoder in '`VOCODER`' '`SOURCE`' '`MIX`' '`SHIFT`' '`RELEASE`' '`MOD`' '`SELF`' '`SAMPLE`' '`DEVICE`' \
-               '`Choose a vocoder modulator`' '**The whole sample loops**' '16 log-spaced bands' '80 Hz to 8 kHz'; do
+for vocoder in '`VOCODER`' '`SOURCE`' '`MIX`' '`SHIFT`' '`RELEASE`' '`RES`' '`ATTACK`' '`1/2`' '`MOD`' '`SELF`' '`SAMPLE`' '`DEVICE`' \
+               '`Choose a vocoder modulator`' '**The whole sample loops**' '16 log-spaced bands' '80 Hz to 8 kHz' \
+               'img/vocoder-face-page2.png'; do
   grep -qF -- "$vocoder" src/33-the-vocoder.md || { echo "page 33 lost the vocoder fact: $vocoder"; exit 1; }
 done
 # The face revision made `SOURCE` a cycling key and gave the freed dial to `RELEASE`, the envelope follower's
@@ -373,7 +374,17 @@ for rev in '`SOURCE` key' '`SOURCE` is a **key**, not a dial' 'a press cycles `D
            '`DEVICE` with no track picked is `SELF`' '`SOURCE` = `DEVICE` with no track picked' \
            'at both taps, so a muted source still modulates' \
            '`RELEASE` | the envelope follower' 'log-spaced from about `5` ms at the left to `200` ms at the right' \
-           'log-spaced `5`–`200` ms'; do
+           'log-spaced `5`–`200` ms' \
+           'Five dials over two pages' \
+           '`RES` | on page 2, the band-pass sharpness' \
+           '`ATTACK` | on page 2, the envelope follower' \
+           '`1/2` | which page of dials is up: page 1 is `MIX` `SHIFT` `RELEASE`, page 2 is `RES` `ATTACK`' \
+           '`RES` and `ATTACK` sit on a **second page**, reached by the `1/2` key beside `SOURCE` and `MOD`' \
+           '**view, not a setting**' \
+           '`RES` sets the band-pass sharpness across the whole bank' \
+           'log-spaced band Q from 2 at the' \
+           'the banks re-tune in place, keeping their state' \
+           '`KNOB 1` through `KNOB 6`'; do
   grep -qF -- "$rev" src/33-the-vocoder.md || { echo "page 33 lost the vocoder revision fact: $rev"; exit 1; }
 done
 grep -qF -- "**The key is taken before the source track's mute**" src/33-the-vocoder.md || {
@@ -386,6 +397,11 @@ gone 'SELF/SAMPLE/DEVICE' "the guide describes SOURCE as a three-way source"
 gone '3-way' "the guide describes SOURCE as a three-way source"
 gone 'three modulators' "the guide counts three vocoder modulators again"
 gone 'dark and inert' "the guide says SELF leaves the MOD door dark and inert"
+gone 'Three knobs, two keys and' "the guide counts the vocoder's dials and keys from before its second page"
+gone 'it and the three dials are learnable' "the guide counts three vocoder dials again"
+gone 'the two kinds that show more than three controls' "the guide counts the two-page kinds short of the three"
+gone 'the two kinds that add a second page' "the guide counts the two-page kinds short of the three"
+gone 'page-2 `MAKEUP` is the other' "the guide names only the compressor as the amp's fellow two-page kind"
 # The compressor gained a page-2 `MAKEUP` and the key is now taken before its source's mute; the old no-makeup claim and
 # the after-mute tap wording may not come back.
 for comp in '`MAKEUP` | the output gain after the curve' '`MAKEUP` sits on a **second page**' \

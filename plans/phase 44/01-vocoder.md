@@ -905,3 +905,29 @@ The player confirmed the vocoder works and asked for a second page to make it mo
   hides the page-1 captions and keeps `DEVICE`/`MOD`/`OFF`, the dials write `knob(4)`/`knob(5)`, the first four knobs and the
   rack row stay put, the blank cell writes nothing); all 15 existing tests stay green. Gates: `cargo test --workspace`
   passed, `cargo clippy --workspace --all-targets -- -D warnings` passed, `cargo fmt --check` passed.
+
+- **Task P3 — the book and the gates (2026-12-24).** `docs/guide/src/33-the-vocoder.md`: the face section is now five dials over
+  two pages — the table gains `RES` (page 2, the band-pass sharpness: wide bands at the left leak a note through every band,
+  sharper shapes a lone note, the top of the travel rings) and `ATTACK` (page 2, the envelope follower's attack, a fast catch at
+  the left to a slow swell at the right) and the `1/2` row (page 1 `MIX` `SHIFT` `RELEASE`, page 2 `RES` `ATTACK` with the third
+  cell blank); the old "Three knobs, two keys" intro became "Five dials over two pages, the `SOURCE` key, the `MOD` door, the
+  `1/2` page key and `ON`". A paragraph says the page is a **view, not a setting** (`SOURCE`/`MOD`/`ON` keep their places, it is
+  never saved or learnable, and it returns to page 1 when the kind changes), the launch line now names the default `RES` Q of 4
+  and a 22 ms `ATTACK`, "Sixteen bands" says `ATTACK` sets the rise and `RELEASE` the fall and `RES` the log-spaced band Q 2–12
+  (banks re-tune in place keeping their state), and "Learning and saving" says `KNOB 1` through `KNOB 6` for the five dials and
+  the `SOURCE` key with only the first three in the shipped templates. A new picture, `docs/guide/src/img/vocoder-face-page2.png`
+  (page 2: `RES` `ATTACK`, `1/2` lit), sits under the intro with the retaken `vocoder-face.png` (page 1 with the plain `1/2`
+  key). The now-false "two-page kinds" claims in the other guide pages were corrected with it: `25-the-effects.md`'s "at most
+  three keys" and three two-page kinds, its `VOCODER` table row (`RES`, `ATTACK` over two pages; `SOURCE`, `MOD`, `1/2`) and
+  its `VOCODER` section, the `AMP` section's "the other two", `24-the-mixer.md`'s "three kinds that add a second page", and
+  `20-reference.md`'s page-key caption list and vocoder key line. `docs/guide/check.sh`: the page-33 loop gained `RES`, `ATTACK`,
+  `1/2` and the page-2 image reference; the revision loop pins the two page-2 rows, the `1/2` row, the `**second page**` sentence
+  and `**view, not a setting**`, the `RES` Q paragraph and `KNOB 1` through `KNOB 6`; `gone` guards keep "Three knobs, two
+  keys", "it and the three dials are learnable", "the two kinds that show more than three controls", "the two kinds that add a
+  second page" and "page-2 `MAKEUP` is the other" out. `docs/guide/src/img/README.md` records the round-3 session
+  (`Xvfb :240`, `getdisplaygeometry` `2000 1400`, `getwindowgeometry` `1960x1340`, fresh
+  `TAKKA_ACID_DATA_DIR=/tmp/takka-guide-vocoder-p3`, `MIX` 1828,1126, `TRACK` slot 1 heading 130,840, picker `VOCODER` 980,1186,
+  `SOURCE` key 65,874 once, `1/2` key 195,874), updates the `vocoder-face.png` row and adds the `vocoder-face-page2.png` row; the
+  debug app and `Xvfb :240` were killed and `pgrep` confirmed only the human's release instance remained. Gates:
+  `cargo test --workspace` passed, `cargo clippy --workspace --all-targets -- -D warnings` passed, `cargo fmt --check` passed,
+  `./docs/guide/check.sh` printed `guide: ok`.

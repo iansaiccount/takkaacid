@@ -99,9 +99,9 @@ the machine goes quiet, leave the strip unmuted and pull its **fader** down: wit
 
 ## The slots
 
-The band's first two columns are **effect slots**, each with the same three knobs, an `ON` and at most two keys, whatever it
-holds — with a `1/2` page key on the two kinds that add a second page: `AMP` is six knobs over two pages, and `COMPRESSOR`
-puts `MAKEUP` alone on page 2. That is the point of the round: a slot is a place, and what sits in
+The band's first two columns are **effect slots**, each with the same three knob cells, an `ON` and at most three keys,
+whatever it holds — with a `1/2` page key on the three kinds that add a second page: `AMP` is six knobs over two pages,
+`COMPRESSOR` puts `MAKEUP` alone on page 2, and `VOCODER` puts `RES` and `ATTACK` there. That is the point of the round: a slot is a place, and what sits in
 it is chosen from a list of thirteen — `REVERB`, `DELAY`, `CHORUS`, `SHAPER`, `PHASER`, `CRUSH`, `COMPRESSOR`, `PUMP`, `MIDI DELAY`,
 `CHORD`, `ARPEGGIATOR`, `AMP`, `VOCODER` — in that order through the picker.
 
