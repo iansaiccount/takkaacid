@@ -646,6 +646,7 @@ impl eframe::App for TakkaApp {
         self.drain_settings();
         self.service_kits();
         self.service_sample_browser();
+        self.service_sampler_audition();
         self.poll_midi();
         self.keep_the_session(ctx);
         self.fill_mirrors();
@@ -669,7 +670,7 @@ impl eframe::App for TakkaApp {
         }
         self.apply_device_request();
         self.apply_kits_request();
-        self.apply_vocoder_sample_request();
+        self.apply_sample_door();
         if let Some(name) = self.panel.picker.output_choice.take() {
             self.rig.request_device(Some(name));
         }
@@ -1501,63 +1502,6 @@ impl TakkaApp {
     }
 
     /// The kits: decoded at the rate the device plays, re-decoded when that rate changes, and filled for a machine that has none.
-    /// The `rfd` dialog for a WAV, and then the import. `into` is the patch a file is added to; `None` starts a new one.
-    ///
-    /// The dialog blocks and belongs here; the work is `patch_library`'s, a plain path function a test can call without a
-    /// display. A file lands **and becomes what the machine plays** — the name goes into `want_patch`, which
-    /// `fill_if_silent` resolves on the next frame that knows the rate.
-    fn import_a_wav(&mut self, into: Option<&str>) {
-        let Some(rate) = self.sample_rate() else {
-            self.notice("the stream is not open yet".to_string());
-            return;
-        };
-        if let Some(name) = into
-            && acid_app::sampler_patches::ships(name)
-        {
-            self.notice(format!("{name} is not a patch you can add to"));
-            return;
-        }
-        // The dialog's filter is the decoder's own catalogue, so it cannot offer a format this build cannot read.
-        let (filter, extensions) = acid_app::decoder::Container::dialog_filter();
-        let Some(path) = rfd::FileDialog::new()
-            .add_filter(filter, &extensions)
-            .set_title("Bring a sample in")
-            .pick_file()
-        else {
-            return;
-        };
-        let dir = persist::patches_dir();
-        let done = match into {
-            None => acid_app::patch_library::import_sample(
-                &path,
-                &dir,
-                rate,
-                acid_core::sampler::Tone::LAUNCH,
-            ),
-            Some(name) => acid_app::patch_library::add_zone(&path, &dir, name, rate),
-        };
-        match done {
-            Ok(done) => {
-                let words = acid_app::patch_library::import_notice(&done, into.is_some());
-                // The patch the import hands back is the one to play, from this frame: `ADD A ZONE` keeps the name, and the
-                // frame that resolves names would see the name it already has.
-                acid_app::sampler_patches::land_import(&self.rack.device().state, &done);
-                self.panel.dirty = true;
-                self.panel.sampler_refresh = true;
-                self.notice(words);
-            }
-            // The file's own name, in the kit browser's voice: the reason alone ("is not a WAV, MP3, FLAC, OGG or M4A file this build
-            // sentence with no subject, and a player who dropped two files needs to know which one was refused.
-            Err(error) => {
-                let file = path
-                    .file_name()
-                    .map(|name| name.to_string_lossy().into_owned())
-                    .unwrap_or_else(|| path.display().to_string());
-                self.notice(format!("could not import {file}: {error}"))
-            }
-        }
-    }
-
     /// Remove one of the player's patches, and take it off any device that was playing it.
     ///
     /// A device left holding the name would keep the sound until its next pick while its document named a folder that is
@@ -1584,6 +1528,14 @@ impl TakkaApp {
     fn service_sample_browser(&mut self) {
         let rate = self.sample_rate();
         panel_ui::sample_browser::service(&mut self.panel, rate);
+    }
+
+    /// The sampler patch library's audition: resolve the hovered row's patch through the one lookup playback uses and
+    /// publish its sample as the preview. The card paints and names the row; the lookup and the publish are
+    /// `sampler_panel::service_audition`'s path function.
+    fn service_sampler_audition(&mut self) {
+        let rate = self.sample_rate();
+        panel_ui::sampler_panel::service_audition(&mut self.panel, rate, &persist::patches_dir());
     }
 
     fn service_kits(&mut self) {
@@ -2437,24 +2389,32 @@ impl TakkaApp {
         }
     }
 
-    /// The vocoder's `MOD` door when `SOURCE` is `SAMPLE`: the door opened the sample browser, so once the browser has
-    /// closed take the file `LOAD` handed back (none when the player cancelled) and decode it through
-    /// `persist::load_vocoder_sample` at the engine's rate, store the file in the vocoder sample store and publish the
-    /// looped modulator, with its stored name, on the slot the door names.
-    ///
-    /// The browser owns its directory and its preview; the decode and the store are `persist`'s plain path functions. A
-    /// cancelled or dismissed browser writes nothing, and a file that will not decode is a `notice` — the slot keeps the
-    /// sample it had.
-    fn apply_vocoder_sample_request(&mut self) {
+    /// Answer whichever sample door opened the browser: once the browser has closed take the file `LOAD` handed back
+    /// (none when the player cancelled) and run that door's body on it. A cancelled or dismissed browser writes nothing,
+    /// and taking the door with the path means one door can never answer for the other.
+    fn apply_sample_door(&mut self) {
         if self.panel.sample_browser.open {
             return;
         }
-        let Some(target) = self.panel.vocoder_sample_request.take() else {
+        let Some(door) = self.panel.sample_door.take() else {
             return;
         };
         let Some(path) = self.panel.sample_browser.loaded.take() else {
             return;
         };
+        match door {
+            panel_ui::SampleDoor::Vocoder(target) => self.land_vocoder_sample(target, path),
+            panel_ui::SampleDoor::SamplerImport { into } => self.import_sample_from(path, into),
+        }
+    }
+
+    /// The vocoder's `MOD` door when `SOURCE` is `SAMPLE`: decode the file `LOAD` handed back through
+    /// `persist::load_vocoder_sample` at the engine's rate, store it in the vocoder sample store and publish the looped
+    /// modulator, with its stored name, on the slot the door names.
+    ///
+    /// The decode and the store are `persist`'s plain path functions. A file that will not decode is a `notice` — the
+    /// slot keeps the sample it had.
+    fn land_vocoder_sample(&mut self, target: panel_ui::SlotTarget, path: std::path::PathBuf) {
         let Some(rate) = self.sample_rate() else {
             self.notice("the stream is not open yet".to_string());
             return;
@@ -2490,6 +2450,49 @@ impl TakkaApp {
         slot.set_sample_name(Some(std::sync::Arc::from(stored.as_str())));
         self.panel.dirty = true;
         self.notice(format!("vocoder sample: {stored}"));
+    }
+
+    /// The sampler's import: bring the chosen file in as a new patch (or a zone of `into`), and make the patch the
+    /// machine plays from this frame.
+    ///
+    /// `patch_library` owns the work, a plain path function a test can call without a display. A file lands **and becomes
+    /// what the machine plays** — the name goes into `want_patch`, which `fill_if_silent` resolves on the next frame
+    /// that knows the rate.
+    fn import_sample_from(&mut self, path: std::path::PathBuf, into: Option<String>) {
+        let Some(rate) = self.sample_rate() else {
+            self.notice("the stream is not open yet".to_string());
+            return;
+        };
+        let dir = persist::patches_dir();
+        let done = match into.as_deref() {
+            None => acid_app::patch_library::import_sample(
+                &path,
+                &dir,
+                rate,
+                acid_core::sampler::Tone::LAUNCH,
+            ),
+            Some(name) => acid_app::patch_library::add_zone(&path, &dir, name, rate),
+        };
+        match done {
+            Ok(done) => {
+                let words = acid_app::patch_library::import_notice(&done, into.is_some());
+                // The patch the import hands back is the one to play, from this frame: `ADD A ZONE` keeps the name, and the
+                // frame that resolves names would see the name it already has.
+                acid_app::sampler_patches::land_import(&self.rack.device().state, &done);
+                self.panel.dirty = true;
+                self.panel.sampler_refresh = true;
+                self.notice(words);
+            }
+            // The file's own name, in the kit browser's voice: the reason alone ("is not a WAV, MP3, FLAC, OGG or M4A file this build
+            // sentence with no subject, and a player who dropped two files needs to know which one was refused.
+            Err(error) => {
+                let file = path
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| path.display().to_string());
+                self.notice(format!("could not import {file}: {error}"))
+            }
+        }
     }
 
     fn apply_device_request(&mut self) {
@@ -2568,10 +2571,6 @@ impl TakkaApp {
             // — and `adopt_patch` seeds the tone *and* publishes, which leaves the frame after it nothing to resolve.
             // An import is a dialog and then a file operation, and the delete is a folder: both are `main`'s, because a
             // dialog blocks and the patch folder belongs to `persist`.
-            device::Request::NewPatchFromWav => {
-                self.cancel_patch_draft();
-                self.import_a_wav(None);
-            }
             device::Request::AddZoneToPatch => self.stage_draft_zone(),
             device::Request::EditPatch(name) => {
                 self.open_patch_draft(&name);

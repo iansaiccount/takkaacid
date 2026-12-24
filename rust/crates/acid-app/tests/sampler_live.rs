@@ -7,16 +7,20 @@
 use std::sync::Arc;
 
 use acid_app::device::{DeviceKind, Request, Scheme};
+use acid_app::patch_library;
+use acid_app::sampler_patches;
 use acid_app::state::{AudioStatus, SharedState};
-use acid_app::ui::PanelState;
 use acid_app::ui::layout::{layout, scale};
 use acid_app::ui::perform::{self, Perform};
+use acid_app::ui::sample_browser;
 use acid_app::ui::sampler_panel::{self, LfoControl, dials};
 use acid_app::ui::strip::StripCell;
+use acid_app::ui::{PanelState, SampleDoor};
+use acid_app::wav;
 use acid_core::lfo::{Dest, Setting, Shape};
 use acid_core::pattern::{Pattern, Step};
 use acid_core::pitch::Pitch;
-use acid_core::sampler::{Loop, Region};
+use acid_core::sampler::{Loop, Region, Tone};
 use eframe::egui::{Context, Event, Key, Modifiers, Pos2, vec2};
 
 mod common;
@@ -926,9 +930,10 @@ fn the_card_lists_your_patches_above_the_factory_ones() {
     );
 }
 
-/// The import door is a row, and clicking it asks `main` for a dialog — nothing is imported by the face.
+/// The import door is a row, and clicking it opens the shared sample browser with the sampler's door recorded — nothing
+/// is imported by the face.
 #[test]
-fn the_new_patch_row_asks_for_a_dialog() {
+fn the_new_patch_row_opens_the_sample_browser() {
     let shared = SharedState::for_kind(DeviceKind::Sampler);
     let shared = Arc::new(shared);
     let mut panel = a_card_with(&shared, &[]);
@@ -937,7 +942,184 @@ fn the_new_patch_row_asks_for_a_dialog() {
     let s = scale(screen());
     let rows = sampler_panel::card_rows(sampler_panel::card_rect(layout(screen()).panel, s), s);
     click(&ctx, &mut panel, &shared, rows.rows[0].center());
-    assert_eq!(panel.device_request, Some(Request::NewPatchFromWav));
+    assert!(
+        panel.sample_browser.open,
+        "the import row opens the sample browser"
+    );
+    assert!(
+        panel.sample_browser.dir.is_dir(),
+        "the browser starts on an existing folder: {:?}",
+        panel.sample_browser.dir
+    );
+    assert_eq!(
+        panel.sample_door,
+        Some(SampleDoor::SamplerImport { into: None }),
+        "the door remembers which import opened it"
+    );
+    assert_eq!(
+        panel.device_request, None,
+        "the browser is the door; the face asks main for no dialog"
+    );
+}
+
+/// A file chosen in the browser the import row opened lands as a patch through the existing import body.
+#[test]
+fn a_chosen_file_imports_a_new_patch_from_the_browser() {
+    const RATE: f32 = 48_000.0;
+    let source_dir = tempfile::tempdir().unwrap();
+    let patches = tempfile::tempdir().unwrap();
+    let samples: Vec<f32> = (0..(RATE * 0.6) as usize)
+        .map(|i| 0.5 * (std::f32::consts::TAU * 220.0 * i as f32 / RATE).sin())
+        .collect();
+    std::fs::write(
+        source_dir.path().join("tone.wav"),
+        wav::encode(&samples, RATE),
+    )
+    .unwrap();
+
+    let shared = Arc::new(SharedState::for_kind(DeviceKind::Sampler));
+    let mut panel = a_card_with(&shared, &[]);
+    let ctx = Context::default();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    let s = scale(screen());
+    let rows = sampler_panel::card_rows(sampler_panel::card_rect(layout(screen()).panel, s), s);
+    click(&ctx, &mut panel, &shared, rows.rows[0].center());
+    assert!(
+        panel.sample_browser.open,
+        "the import row opens the browser"
+    );
+
+    // Point the door's browser at the fixture folder, then pick and LOAD the file the way a player would.
+    panel.sample_browser.dir = source_dir.path().to_path_buf();
+    panel.sample_browser.refresh = true;
+    sample_browser::service(&mut panel, Some(RATE));
+    let l = layout(screen());
+    let browser = sample_browser::rows(l.panel, scale(screen()), source_dir.path());
+    let index = panel
+        .sample_browser
+        .entries
+        .iter()
+        .position(|entry| entry.name == "tone.wav")
+        .expect("the fixture is listed");
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        browser.entries[index].center(),
+        Modifiers::NONE,
+    );
+    sample_browser::service(&mut panel, Some(RATE));
+    assert!(
+        panel.global.preview().is_some(),
+        "selecting the file previews it"
+    );
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        browser.load.center(),
+        Modifiers::NONE,
+    );
+    let path = panel
+        .sample_browser
+        .loaded
+        .take()
+        .expect("LOAD hands the chosen path back");
+    assert_eq!(path, source_dir.path().join("tone.wav"));
+    assert!(panel.global.preview().is_none(), "LOAD clears the preview");
+    let into = match panel.sample_door.take() {
+        Some(SampleDoor::SamplerImport { into }) => into,
+        other => panic!("the import door stays recorded, got {other:?}"),
+    };
+    assert!(into.is_none(), "a new patch, not a zone added to one");
+
+    // The body `main` runs on that path: import the file as a new patch and land it on the machine.
+    let done = patch_library::import_sample(&path, patches.path(), RATE, Tone::LAUNCH)
+        .expect("the chosen file imports");
+    sampler_patches::land_import(&shared, &done);
+    assert_eq!(done.name, "TONE");
+    assert_eq!(
+        patch_library::list_patches(patches.path()),
+        vec!["TONE".to_string()]
+    );
+    assert_eq!(shared.patch().expect("the new patch landed").name, "TONE");
+    assert!(!done.patch.zones[0].sample.is_empty());
+}
+
+/// Hovering a patch row in the library publishes that patch's sample as the preview through the one lookup playback
+/// uses; leaving the row and closing the card clear it.
+#[test]
+fn hovering_a_patch_row_auditions_its_sample() {
+    const RATE: f32 = 48_000.0;
+    let root = tempfile::tempdir().unwrap();
+    let patches = root.path().join("patches");
+    let source = root.path().join("tone.wav");
+    let samples: Vec<f32> = (0..(RATE * 0.6) as usize)
+        .map(|i| 0.5 * (std::f32::consts::TAU * 220.0 * i as f32 / RATE).sin())
+        .collect();
+    std::fs::write(&source, wav::encode(&samples, RATE)).unwrap();
+    let imported = patch_library::import_sample(&source, &patches, RATE, Tone::LAUNCH)
+        .expect("an import for the library");
+    let name = imported.name;
+
+    let shared = Arc::new(SharedState::for_kind(DeviceKind::Sampler));
+    let mut panel = a_card_with(&shared, &[&name]);
+    let ctx = Context::default();
+    let s = scale(screen());
+    let rows = sampler_panel::card_rows(sampler_panel::card_rect(layout(screen()).panel, s), s);
+    run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![Event::PointerMoved(rows.rows[0].center())],
+    );
+    assert_eq!(
+        panel.sampler_hover.as_deref(),
+        Some(name.as_str()),
+        "the row under the pointer is asked for"
+    );
+    sampler_panel::service_audition(&mut panel, Some(RATE), &patches);
+    let preview = panel
+        .global
+        .preview()
+        .expect("the hovered patch publishes a preview");
+    assert!(!preview.is_empty(), "the preview is the patch's sample");
+    assert_eq!(
+        preview, imported.patch.zones[0].sample,
+        "the audition is the sample the patch plays"
+    );
+
+    // Leaving the row clears it.
+    run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![Event::PointerMoved(Pos2::new(1.0, 1.0))],
+    );
+    assert_eq!(panel.sampler_hover, None);
+    sampler_panel::service_audition(&mut panel, Some(RATE), &patches);
+    assert!(
+        panel.global.preview().is_none(),
+        "leaving the row clears the preview"
+    );
+
+    // And closing the card clears an audition that was still sounding.
+    run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![Event::PointerMoved(rows.rows[0].center())],
+    );
+    sampler_panel::service_audition(&mut panel, Some(RATE), &patches);
+    assert!(panel.global.preview().is_some());
+    click(&ctx, &mut panel, &shared, rows.close.center());
+    assert!(!panel.sampler_card, "CLOSE puts the card away");
+    assert!(panel.global.preview().is_none(), "and stops the audition");
 }
 
 /// The door takes more than a WAV now, and the row says so: a word the player reads must not promise a format the door

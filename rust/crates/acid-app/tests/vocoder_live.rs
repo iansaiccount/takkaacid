@@ -17,7 +17,7 @@ use acid_app::state::SharedState;
 use acid_app::ui::layout;
 use acid_app::ui::mixer_panel::{self, Column};
 use acid_app::ui::sample_browser;
-use acid_app::ui::{self, PanelState, SlotTarget};
+use acid_app::ui::{self, PanelState, SampleDoor, SlotTarget};
 use acid_core::pattern::{Pattern, Step};
 use acid_core::pitch::Pitch;
 use acid_core::vocoder::ModSource;
@@ -348,11 +348,11 @@ fn the_mod_door_opens_the_sample_browser_for_sample() {
         panel.sample_browser.dir
     );
     assert_eq!(
-        panel.vocoder_sample_request,
-        Some(SlotTarget {
+        panel.sample_door,
+        Some(SampleDoor::Vocoder(SlotTarget {
             slot: 0,
             global: false
-        })
+        }))
     );
 }
 
@@ -470,10 +470,10 @@ fn a_loaded_sample_lands_on_the_slot_the_door_names() {
         .expect("LOAD hands the chosen path back");
     assert_eq!(path, dir.path().join("vowel.wav"));
     assert!(panel.global.preview().is_none(), "LOAD clears the preview");
-    let target = panel
-        .vocoder_sample_request
-        .take()
-        .expect("the door remembers the slot it named");
+    let target = match panel.sample_door.take() {
+        Some(SampleDoor::Vocoder(target)) => target,
+        other => panic!("the door remembers the slot it named, got {other:?}"),
+    };
     // The body `main` runs on that path: decode at the engine rate, store it beside the document, name and set the slot.
     let sample = acid_app::persist::load_vocoder_sample(&path, 48_000.0)
         .expect("the WAV decodes at the engine rate");

@@ -13,6 +13,9 @@
 //! so it takes the open middle of the shared performance row, between the left and right clusters; the shared controls
 //! themselves stay in the same place on every face.
 
+use std::path::Path;
+use std::sync::Arc;
+
 use eframe::egui::{Rect, Ui};
 
 use acid_core::sampler::{Loop, Region};
@@ -1209,6 +1212,7 @@ pub fn patch_card(
     let first = state.sampler_card_scroll;
 
     let mut answer = None;
+    let mut hovered_row: Option<String> = None;
     for (slot, rect) in rows.rows.iter().enumerate() {
         let Some(row) = list.get(first + slot) else {
             break;
@@ -1232,6 +1236,13 @@ pub fn patch_card(
         };
         let key = transport::card_button(ui, &id, *rect, &label, lit);
         tips::hover_with(&key, state.tooltips, tips::Control::SamplerPatch, None);
+        if ui.rect_contains_pointer(*rect) {
+            match row {
+                Row::Factory(name) => hovered_row = Some((*name).to_string()),
+                Row::Yours(name) => hovered_row = Some(name.clone()),
+                Row::NewFromWav => {}
+            }
+        }
         let mut pencil_clicked = false;
         if let Row::Yours(name) = row {
             let pencil = pencil_rect(*rect, s);
@@ -1279,14 +1290,48 @@ pub fn patch_card(
     }
     let close = transport::card_button(ui, "sampler-patch-close", rows.close, "CLOSE", false);
     tips::hover(&close, state.tooltips, tips::Control::CardClose);
+    state.sampler_hover = hovered_row;
     if close.clicked() || shield.clicked() {
-        state.sampler_card = false;
+        state.close_sampler_card();
         return None;
     }
     if answer.is_some() {
-        state.sampler_card = false;
+        state.close_sampler_card();
     }
     answer
+}
+
+/// The patch library's audition, the disk half `main` runs once a frame: resolve the hovered row's patch at the
+/// engine's rate through [`patch_library::resolve`] — the same lookup playback uses, so the audition is the `Arc` the
+/// patch would play — and publish its first sounding zone's sample as the preview. Leaving the row or closing the card
+/// clears it; the same patch is not republished every frame.
+pub fn service_audition(state: &mut PanelState, rate: Option<f32>, dir: &Path) {
+    let wanted = if state.sampler_card {
+        state.sampler_hover.clone()
+    } else {
+        None
+    };
+    if wanted == state.sampler_audition {
+        return;
+    }
+    state.sampler_audition = wanted.clone();
+    let Some(name) = wanted else {
+        state.global.set_preview(None);
+        return;
+    };
+    let Some(rate) = rate else {
+        state.global.set_preview(None);
+        return;
+    };
+    let mut problems = Vec::new();
+    let sample = patch_library::resolve(&name, rate, dir, &mut problems).and_then(|patch| {
+        patch
+            .zones
+            .iter()
+            .find(|zone| !zone.sample.is_empty())
+            .map(|zone| Arc::clone(&zone.sample))
+    });
+    state.global.set_preview(sample);
 }
 
 /// The nearest rising zero crossing to `position` within one period of `period`, or `None` when the wave has none.

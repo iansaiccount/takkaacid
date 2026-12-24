@@ -95,3 +95,23 @@ same audition on hover.
   handed back, and then runs the decode/store/set body on that path and checks the slot's sample and stored name. Gates:
   `cargo test --workspace` (155 test binaries ok), `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt
   --check` all green.
+- **Task S4 — done.** The sampler's `NEW PATCH FROM A SAMPLE` row now opens the shared sample browser instead of `rfd`,
+  and the patch library auditions a hovered patch through the preview path. Ruling on the doors: `PanelState`'s
+  `vocoder_sample_request` became one `sample_door: Option<SampleDoor>` (`Vocoder(SlotTarget)` or
+  `SamplerImport { into: Option<String> }`), so the two doors cannot cross-wire or leave a stale target behind; the row
+  opens the browser through `ui::open_sampler_import` (the mirror of `open_vocoder_mod`, starting on `patches_dir`, then
+  `data_dir`, then `$HOME`), which also retires `device::Request::NewPatchFromWav` — the face no longer asks `main` for
+  a file dialog. `main`'s `apply_sample_door` runs after `draw_panel` once the browser closes and matches the door: the
+  vocoder arm is the old decode/store/set body (`land_vocoder_sample`), the sampler arm is the old import body
+  (`import_sample_from`: `patch_library::import_sample` or `add_zone`, `import_notice`, `land_import`, the same notices)
+  fed the browser's `loaded` path; a cancelled browse takes the door and leaves nothing imported. Audition: `patch_card`
+  records the row under the pointer in `PanelState::sampler_hover`; `sampler_panel::service_audition` (called from
+  `main::logic`, beside `service_sample_browser`) resolves that name through `patch_library::resolve` at the engine rate
+  — the same lookup playback uses — and publishes its first non-empty zone's `Arc<[f32]>` via `global.set_preview`, only
+  when the hovered name changes; leaving the row, closing the card (`close_sampler_card`) or closing the device card
+  clears it. Tests: `sampler_live.rs` gains `the_new_patch_row_opens_the_sample_browser` (replaces the old request
+  test), `a_chosen_file_imports_a_new_patch_from_the_browser` (drives the modal through selecting a WAV and `LOAD`, then
+  runs the import body and checks the patch list and landed patch), and `hovering_a_patch_row_auditions_its_sample`
+  (hover publishes the patch's sample, leaving the row and CLOSE clear it); `vocoder_live.rs`'s two assertions move to
+  `SampleDoor::Vocoder`. Gates: `cargo test --workspace` (155 test binaries ok), `cargo clippy --workspace
+  --all-targets -- -D warnings`, `cargo fmt --check` all green.

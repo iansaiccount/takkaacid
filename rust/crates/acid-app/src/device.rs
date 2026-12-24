@@ -653,8 +653,6 @@ pub enum Request {
     /// the cell the drag started on may name a slot that has moved by the time the hand lets go.
     MoveDevice { number: usize, to: usize },
 
-    /// Bring a sample in as a **new** patch of the player's own — the card's `NEW PATCH FROM A SAMPLE`.
-    NewPatchFromWav,
     /// Add a file to the patch the selected device is playing — the card's `ADD A ZONE`. `main` still refuses a factory
     /// name, because a factory patch is code and the face's rule is a courtesy, not a guard.
     AddZoneToPatch,
