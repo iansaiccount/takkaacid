@@ -2428,7 +2428,7 @@ impl TakkaApp {
         }
     }
 
-    /// The vocoder's `MOD` door when `SOURCE` is `SAMPLE`: open the `rfd` WAV dialog, decode through
+    /// The vocoder's `MOD` door when `SOURCE` is `SAMPLE`: open the `rfd` sample dialog, decode through
     /// `persist::load_vocoder_sample` at the engine's rate, store the file in the vocoder sample store and publish the
     /// looped modulator, with its stored name, on the slot the door names.
     ///

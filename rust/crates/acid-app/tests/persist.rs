@@ -5452,8 +5452,19 @@ fn a_vocoder_sample_decodes_at_the_engine_rate() {
     std::fs::write(&bad, b"not a wav").unwrap();
     assert!(
         acid_app::persist::load_vocoder_sample(&bad, RATE).is_err(),
-        "a file that is not a WAV is refused in the decoder's vocabulary"
+        "a file in no container this build reads is refused"
     );
+}
+
+#[test]
+fn a_vocoder_sample_loads_an_mp3() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join("tone.mp3");
+    let sample =
+        acid_app::persist::load_vocoder_sample(&path, RATE).expect("an mp3 this build reads");
+    assert!(!sample.is_empty(), "a tone, not silence");
+    assert!(sample.iter().any(|value| value.abs() > 0.1));
 }
 
 #[test]

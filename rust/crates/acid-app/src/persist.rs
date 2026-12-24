@@ -4056,18 +4056,17 @@ pub fn load_kit(dir: &Path, name: &str, rate: f32) -> Result<LoadedKit, KitError
     read_kit(&kit_folder(dir, &name), &name, rate)
 }
 
-/// Decode one vocoder modulator WAV at the engine's `sample_rate`: the decoder folds it to mono and resamples it, and
-/// nothing here measures a pitch or cuts a zone — the stage-1 sample loops the whole file.
+/// Decode one vocoder modulator at the engine's `sample_rate`, whatever container it came in — the `decoder` door the
+/// sampler's import uses, so a WAV, MP3, FLAC, OGG or M4A all answer the same mono `Arc<[f32]>`. Nothing here measures a
+/// pitch or cuts a zone — the stage-1 sample loops the whole file.
 ///
 /// A file that cannot be read is refused in the decoder's own vocabulary, so the face has one sentence for a bad sample.
 pub fn load_vocoder_sample(
     path: &Path,
     sample_rate: f32,
-) -> Result<Arc<[f32]>, crate::wav::WavError> {
-    let bytes = std::fs::read(path).map_err(|_| crate::wav::WavError::Unsupported {
-        what: "unreadable file",
-    })?;
-    crate::wav::decode(&bytes, sample_rate)
+) -> Result<Arc<[f32]>, crate::decoder::DecodeError> {
+    let bytes = std::fs::read(path).map_err(|_| crate::decoder::DecodeError::Unknown)?;
+    crate::decoder::decode_any(&bytes, sample_rate)
 }
 
 /// The folder under the data directory where the vocoder's modulator samples live, one file each — the `fm`, `juno` and
@@ -4111,8 +4110,9 @@ impl std::error::Error for VocoderSampleError {}
 /// Copy `source` into the vocoder sample store under `name`, and answer the name it landed under. A taken name lands beside
 /// it; nothing is overwritten (the `import_*` rule).
 ///
-/// The bytes are copied verbatim: the source has already decoded as a WAV through [`load_vocoder_sample`], and keeping its
-/// own rate lets the load resample it to whatever rate the running device plays at.
+/// The bytes are copied verbatim, in whatever container the source came in: [`load_vocoder_sample`] has already decoded
+/// them (so the file is readable), and the load sniffs the bytes again rather than trusting the `.wav` name it is stored
+/// under. Keeping the source's own bytes lets the load resample to whatever rate the running device plays at.
 pub fn store_vocoder_sample(
     source: &Path,
     name: &str,

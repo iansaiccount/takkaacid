@@ -805,3 +805,11 @@ The player, testing the merged branch, found four things. Decided 2026-12-24.
   `DEVICE`+unkeyed self-modulation proof, and the makeup DSP/UI tests all exist. One report-only nit — `25-the-effects.md`'s
   intro still said "nothing is hidden except an `AMP`'s second page" while the same page names two two-page kinds — fixed by the
   executor ("a two-page kind's second page").
+
+- **Bug fix (2026-12-24): the vocoder's sample loader was WAV-only.** The file picker offered all five containers (`Container::
+  dialog_filter`), but `persist::load_vocoder_sample` decoded with `wav::decode` — so an MP3 (or FLAC/OGG/M4A) failed to decode,
+  the `notice` cleared, the slot kept `sample = None`, and `SOURCE=SAMPLE` at `MIX=1` was exact silence. The player hit this with
+  a `.mp3` loop. Fixed by routing `load_vocoder_sample` through `decoder::decode_any` (the sampler's import door, sniff-based, all
+  five containers, cutting at `MAX_SAMPLES` rather than refusing) and returning `decoder::DecodeError`; the store still copies the
+  source bytes verbatim and the load re-sniffs them, so a stored MP3 round-trips. `main.rs`'s dialog doc and the stale "not a WAV"
+  test message were updated, and `a_vocoder_sample_loads_an_mp3` pins an MP3 fixture. Gates green; committed.
