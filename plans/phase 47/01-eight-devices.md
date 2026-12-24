@@ -247,17 +247,17 @@ pan, sends or keys, so the lower part of its column is empty face.
   kit-bearing device with a known kit name, else `None`.
 - Strip cell-name and mixer strip-name hovers call `tips::hover_with(..., Control::DeviceCell, detail)`.
 
-- [ ] **Step 1:** Update/ add failing tests: inline `drum_panel` grid/dial geometry; `drum_live.rs` replace the `KIT Init` /
+- [x] **Step 1:** Update/ add failing tests: inline `drum_panel` grid/dial geometry; `drum_live.rs` replace the `KIT Init` /
   `KIT {name}` painted-text assertions with a grid-floor + dial-diameter check and a "no `KIT ` caption painted on the
   face" check; add strip/mixer hover tests that a drum device's tooltip contains `Kit: <name>` and an acid device's does
   not, and that the device card's `KIT` row still shows it.
-- [ ] **Step 2:** Run `cargo test -p acid-app --test drum_live --test devices_live --test mixer_live` and the inline
+- [x] **Step 2:** Run `cargo test -p acid-app --test drum_live --test devices_live --test mixer_live` and the inline
   `drum_panel` tests; expect FAIL on the old caption/grid geometry.
-- [ ] **Step 3:** Implement `DIAL_BAND`, remove the caption, add `device_detail` and the two `hover_with` calls; update
+- [x] **Step 3:** Implement `DIAL_BAND`, remove the caption, add `device_detail` and the two `hover_with` calls; update
   the live helpers/expectations.
-- [ ] **Step 4:** Run `cargo test -p acid-app --test drum_live --test devices_live --test mixer_live` plus
+- [x] **Step 4:** Run `cargo test -p acid-app --test drum_live --test devices_live --test mixer_live` plus
   `cargo test -p acid-app --lib`; expect PASS, then the whole workspace gate.
-- [ ] **Step 5:** Commit.
+- [x] **Step 5:** Commit.
 
 ### Task 4 — The book, its pins, and the pictures
 
@@ -326,4 +326,16 @@ pan, sends or keys, so the lower part of its column is empty face.
   at the steps. Focused tests and the full gates (`cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D
   warnings`, `cargo fmt --check`) PASS. No drum-face caption, template, guide, docs or screenshot edits (Tasks 3–4 own
   those).
-- **Tasks 3–4 — not started.**
+- **Task 3 — done (2026-12-24, commit `7c1f300`).** Drum face caption removed: `DIAL_BAND = 0.46`, `CAPTION` and both
+  caption `painter.text` calls deleted, `dial_cells` draws in the full `dial_area` (design dial diameter ~63 px, grid
+  ~297 px, grid cell > 8 px at 0.65×). Added `PanelState::device_detail(index) -> Option<String>` (`Kit: <name>` for a
+  kit-bearing device with a `kit_names` entry, else `None`). Strip cell-name hover uses `learn::hover_with(..., DeviceCell,
+  focus_target, detail)` (recorded ruling: this ends at `tips::hover_with` while preserving the learn-mapped detail that
+  `learn::hover` already showed); mixer `draw_strip` name hover uses `tips::hover_with(..., DeviceCell, detail)`. Tests:
+  inline `drum_panel` grid/dial geometry + full-band test; `drum_live` no `KIT ` caption on the face (fresh `Init` and a
+  factory kit), grid-height/dial-floor check, selected voice labelled once on its row, and the card's `KIT` row still
+  naming the kit; `devices_live` and `mixer_live` drum hover contains `Kit: 808` while an acid device adds no kit line
+  (and a drum device with no kit-name entry adds no line). Focused tests (`drum_live`, `devices_live`, `mixer_live`,
+  `--lib`) and full gates (`cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`,
+  `cargo fmt --check`) PASS. Guide, docs and screenshots untouched (Task 4 owns them).
+- **Task 4 — not started.**
