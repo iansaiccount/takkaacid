@@ -4,7 +4,7 @@
 
 Under the channel strips is the **effects band**, and it is three columns wide. The first two are **slots**; the third is the
 strip's **`EQ`**. Each column has two rows — the **selected track's**, over the **rack's** — so four slot instances and both EQs
-are visible at once, and nothing is hidden except an `AMP`'s second page.
+are visible at once, and nothing is hidden except a two-page kind's second page.
 
 A slot is a **place**, not an effect: it holds one of thirteen kinds, and you choose which. That is what keeps the band the same size
 whatever you pick — every kind is three knobs and an `ON`, and at most two keys, with a `1/2` page key on the two kinds that

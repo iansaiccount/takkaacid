@@ -793,3 +793,15 @@ The player, testing the merged branch, found four things. Decided 2026-12-24.
   and `Xvfb :230` were killed (`pgrep -a takka-acid` shows only the human's `target/release/takka-acid`; `pgrep -a Xvfb` is
   empty), and the throwaway `examples/print_rects.rs` was deleted. Gates: `cargo test --workspace` passed, `cargo clippy
   --workspace --all-targets -- -D warnings` passed, `cargo fmt --check` passed, `./docs/guide/check.sh` printed `guide: ok`.
+
+- **Round 2 review (2026-12-24).** A read-only reviewer (`deepseek-v4-pro:high`) read the round-2 branch tip against "## Round 2"
+  and AGENTS.md (no `git` in its environment, so it read `HEAD`). Verdict: **OK with notes** — Q1 (does it do what round 2 said,
+  and only that): yes — `ModSource { Device, Sample }` with the empty/short-key → carrier fallback, the pre-mute key taps (dry and
+  send taps still carry the mute), the 2-way `SOURCE` key, the compressor `MAKEUP` at `knobs[3]`, no `SAVE_VERSION` bump, no new
+  learn target, no renamed `egui::Id`. Q2 (conventions): no break — no `_` arms, `ModSource::index` is `ALL.iter().position(..)`,
+  the shared `[Rect; 3]` spare-key layout leaves the third slot unpainted for delay/vocoder, `MAKEUP` defaults to unity, no
+  alloc/lock on the audio path, guide/`check.sh` agree with the panel. Q3 (untested): nothing unrecorded — muted-source keying is
+  pinned at the tap seam (`the_key_carries_its_source_before_the_mute`, `the_key_carries_a_muted_source_at_both_taps`), the
+  `DEVICE`+unkeyed self-modulation proof, and the makeup DSP/UI tests all exist. One report-only nit — `25-the-effects.md`'s
+  intro still said "nothing is hidden except an `AMP`'s second page" while the same page names two two-page kinds — fixed by the
+  executor ("a two-page kind's second page").
