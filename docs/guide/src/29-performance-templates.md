@@ -26,7 +26,9 @@ controller layer with `[x]`. Click an inactive template to add it; click an acti
   from a port matching that layer's name, so two controllers cannot drive each other's inputs even when they use the same
   CC numbers. `GENERIC 8K/8P` has no port match and answers every open port. A mapping that names an unselected device
   explicitly obeys that machine's `PORTS` and `CHANNEL`; a `FOCUSED` mapping, a mapping naming the selected device, and
-  `LEARN` aimed at the selected machine act without those filters. Rack/global targets have no machine filter. **To let one
+  `LEARN` aimed at the selected machine act without those filters. An `AUTO LOCK` redirects `FOCUSED` device-scoped mappings
+  to the locked device while explicit `DEV n` mappings and rack/global targets stay on their own. Rack/global targets have no
+  machine filter. **To let one
   machine answer two controllers** — APC40 faders for the mixer and Xboard knobs for the device — leave its `PORTS` at
   `ALL PORTS` (or tick both ports) and leave `CHANNEL` at `CH ANY`.
   If two active layers name port matches that both match one port — for example `APC40` and `APC40 mkII` on an MkII —
@@ -36,7 +38,8 @@ controller layer with `[x]`. Click an inactive template to add it; click an acti
   device card does not tick the controller's port or channel. Its `ROLE` still decides whether it plays notes at all.
   Template knobs and learned mappings on the selected machine work the same way, regardless of its `PORTS`/`CHANNEL`;
   mappings on an unselected machine still obey its filters. When it is **off**, notes follow each device's own `PORTS`
-  and `CHANNEL` filters, exactly as before. Applying a template
+  and `CHANNEL` filters, exactly as before. A `KEY LOCK` on a device overrides both `NOTE FOCUS` and its own `PORTS` and
+  `CHANNEL` filters: notes from every open port play that device, and a `CTRL ONLY` machine still ignores them. Applying a template
   sets that layer's default (`E-MU Xboard25`, `Akai MPK mini` and `GENERIC 8K/8P` are on; the mixer surfaces are off), and
   you can switch the card's `NOTE FOCUS` for all layers at any time.
 - **Overriding with `LEARN`.** Press `LEARN` (or `Shift+L`), pick a control on the face, the mixer or a row in the
@@ -50,13 +53,16 @@ controller layer with `[x]`. Click an inactive template to add it; click an acti
   that port match and template so the new binding works. New binds keep the channel they arrived on, so the APC40's
   eight faders can share CC 7 on different channels. The mapping browser's `RE-LEARN INPUT`, `CHANGE TARGET` and `DELETE`
   use the same rules; `DELETE` makes that layer `CUSTOM` and keeps `PORT MATCH`.
-- **Focus and scope.** Template and card controls use the focused layer: device targets act on the selected strip and
-  effect targets on the focused band row (`TRACK FX 1`, `TRACK FX 2`, `GLOBAL FX 1`, `GLOBAL FX 2`, `TRACK EQ`,
-  `GLOBAL EQ`), which the card shows as `FOCUS: DEVICE <name> / EFFECT <label>`. Face and mixer picks learn explicit
-  device and scope targets — `DEV n <name>`, `TRACK FX 1`, `GLOBAL EQ` and so on — that act on that machine without
-  selection, obeying its `PORTS` and `CHANNEL` only while it is unselected. The mapping browser shows `FOCUSED` for a target scoped to the selected machine and
-  `DEV n <name>` for an explicit device, on whichever layer holds it. Clicking a mixer band heading or control still
-  focuses that row, and the focused row wears a ring.
+- **Focus and scope.** Template and card controls use the focused layer: device-scoped focused targets act on the
+  selected strip, or on the device named by the `AUTO LOCK` when one is set, and effect targets on the focused band row
+  (`TRACK FX 1`, `TRACK FX 2`, `GLOBAL FX 1`, `GLOBAL FX 2`, `TRACK EQ`, `GLOBAL EQ`), which the card shows as
+  `FOCUS: DEVICE <name> / EFFECT <label>`. Face and mixer picks learn explicit device and scope targets — `DEV n <name>`,
+  `TRACK FX 1`, `GLOBAL EQ` and so on — that act on that machine without selection, obeying its `PORTS` and `CHANNEL`
+  only while it is unselected. The mapping browser shows `FOCUSED` for a target scoped to the selected machine and
+  `DEV n <name>` for an explicit device, on whichever layer holds it. `DEVICE 1..4` and `DEVICE PREV/NEXT` selection
+  actions still move the selected cell, and a focused `KEY LOCK` or `AUTO LOCK` target toggles the selected device's lock
+  even while an automation lock is active. Clicking a mixer band heading or control still focuses that row, and the
+  focused row wears a ring.
 - **Clearing.** `CLEAR` removes every binding, clears the template name and port match, and turns note focus off. The
   session is marked unsaved when a template is applied or cleared.
 
@@ -69,7 +75,8 @@ selector snaps into one of the eight pattern zones and waits for the bar like ev
 
 **Mixer strip.** `PAN`, `SEND 1` / `SEND 2` (the strip's own effect sends), `GLOBAL SEND 1` / `GLOBAL SEND 2` (the rack's
 shared slots), `SEND PRE` (toggle between pre-fader and post-fader sends), `SOLO` (toggle the strip's solo) and `MUTE` (toggle
-the strip) act on the focused machine's strip. A track cued by position in a template (`TrackAt`) is resolved to the device number sitting in that rack
+the strip) act on the focused machine's strip; `KEY LOCK` and `AUTO LOCK` toggle the keyboard or automation lock for the
+target's device. No shipped template maps either lock: learn them with `LEARN`. A track cued by position in a template (`TrackAt`) is resolved to the device number sitting in that rack
 slot when the template is applied, and that number is what the saved map keeps.
 
 **Effect or EQ.** `KNOB 1..6`, `SWITCH 1..2` and `ON` act on an explicit `TRACK FX 1/2` or `GLOBAL FX 1/2` row when
@@ -123,7 +130,7 @@ accept the port they arrive on.
    note.
 4. For a keyboard template, keep `NOTE FOCUS ON` if its keys should play the selected machine without ticking its port on
    every other machine; template knobs and learned mappings act on the selected machine regardless of its
-   `PORTS`/`CHANNEL`.
+   `PORTS`/`CHANNEL` (unless a `KEY LOCK` or `AUTO LOCK` names another device).
 5. Check the input: the `MAPPINGS` card lists the expected `CC n`/`NOTE n` beside each target. Turn a knob or move a
    fader — a dial takes **pickup**, so it only moves after crossing the current value; the first movement may just engage
    it. If the card shows one input and the hardware sends another, reprogram the controller (below) or use `LEARN`.

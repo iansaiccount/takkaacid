@@ -42,6 +42,8 @@ Three tables and the files: every gesture, the factory controller map, and the w
 | click the routing toggle under a track slot's `ON` key | move that slot between the channel and beside it; it reads `SEND` (the default) or lit `INSERT`, and nothing is cut |
 | click `MUTE` | silence the strip without stopping it |
 | click `SOLO` | hear this strip and silence the others; a soloed strip plays even when muted by hand, and clicking `SOLO` again restores every manual mute |
+| click the keyboard lock key | pin notes from every open port and the computer keyboard to this strip, overriding `NOTE FOCUS` and its `PORTS`/`CHANNEL` filters (not `CTRL ONLY`); click the lit key to clear, another strip's to move the lock |
+| click the automation lock key | send `FOCUSED` device-scoped mappings to this strip while explicit `DEV n` mappings and rack/global targets stay; click the lit key to clear, another strip's to move the lock |
 | drag the master fader | the whole rack's output level |
 | click an `ON` key | switch that effect on or off; a reverb clears its tail, a delay fades it out |
 | click the compressor's `FAST` / `SLOW` key | the attack: a transient caught in 5 ms, or let through for 35 |
@@ -55,17 +57,18 @@ Three tables and the files: every gesture, the factory controller map, and the w
 | click `PING` | throw the repeats across the image |
 | drag `LOW`, `MID`, `HIGH` | the EQ's three bands, flat at the centre and 15 dB either side |
 
-Every mixer strip control, including `SOLO`, and every effect band control can be taught to the performance map
-([`14-midi`](14-midi.md), [`29-performance-templates`](29-performance-templates.md)): the strip fader, `PAN`, the four sends,
-`PRE`/`POST`, `SOLO`, `MUTE`,
+Every mixer strip control, including `SOLO`, `KEY LOCK` and `AUTO LOCK`, and every effect band control can be taught to the
+performance map ([`14-midi`](14-midi.md), [`29-performance-templates`](29-performance-templates.md)): the strip fader, `PAN`,
+the four sends, `PRE`/`POST`, `SOLO`, `MUTE`, `KEY LOCK` and `AUTO LOCK`,
 and the focused band's six knobs, two switches and `ON`, each either for the focused row or an explicit device/band
 (`DEV n <name>`, `TRACK FX 1`, `GLOBAL EQ` and so on). The face's tone dials, `SWING`, `PATTERN`, octave, transpose and
 `REVERSE`, the sampler's and polysampler's `ZONE`, the FM machine's `ALGO`, all three machines' LFOs and their amp-envelope
 dials, and the selected drum voice's dials, filter, hit and mute can all be taught too. The timeline's drawn lane arm icons,
 the deck's `RECORD`, `BACK` and `FWD` keys, and the `PERFORMANCE` rows for `RECORD`, `ARM NOTE`, `ARM AUTO`, `BAR BACK` and
 `BAR FORWARD` can be taught too.
-A face pick names its current machine; a focused target follows the selected strip while an explicit `DEV n` target stays
-on that machine.
+A face pick names its current machine; a `FOCUSED` device-scoped target follows the automation lock's machine when one is
+set, else the selected strip, while an explicit `DEV n` target stays on that machine. Both locks can be taught with
+`LEARN`, and neither is saved with the session or a rack file.
 **On a strip cell**
 
 | Gesture | What it does |
@@ -73,6 +76,8 @@ on that machine.
 | click | put that device on the panel |
 | click `S` | solo that device: hear it and silence the others, without changing their manual mutes; click again to clear |
 | click `M` | mute that device |
+| click `KEY LOCK` | pin notes from every open port and the computer keyboard to that device, overriding `NOTE FOCUS` and its `PORTS`/`CHANNEL` filters (not `CTRL ONLY`); click the lit key to clear, another cell's to move the lock |
+| click `AUTO LOCK` | send `FOCUSED` device-scoped mappings to that device while explicit `DEV n` mappings and rack/global targets stay on their own; click the lit key to clear, another cell's to move the lock |
 | drag | move the machine to another slot; the panel follows it |
 
 **On a sampler**
@@ -189,8 +194,8 @@ effect tails and sets the transport to stopped immediately; nothing needs dismis
 bottom row; `OCT -` [octave well] `OCT +` `CLEAR` `SHUFFLE` in the performance row's left cluster, with `RANDOM`, density and
 scale at its right; `SAVE` `BANKS` `STEP` `COPY` `PASTE` `ROLL` `MIX` in the switch row
 (`BANK` and `PATTERN` are engraved and do nothing yet; `ROLL` appears on a `POLYSAMPLER` and an `FM` machine). The timeline's `SNAP`, `TOUCH`/`LATCH`, `LANE` and `ENV` keys open its automation lane editor and clip-envelope view.
-**The strip above the panel:** a click on a cell selects that device, its `S` solos it, its `M` mutes it, dragging a cell moves it in the rack,
-and `+` at the right end adds one.
+**The strip above the panel:** a click on a cell selects that device, its `S` solos it, its `M` mutes it, its `KEY LOCK` and
+`AUTO LOCK` icon keys pin notes and focused mappings to it, dragging a cell moves it in the rack, and `+` at the right end adds one.
 
 ## The factory controller map
 
@@ -217,8 +222,8 @@ has to be reached before it takes over.
 
 ## The words the panel prints
 
-**The strip** above the top strip holds a cell per device: its name, a lamp while it runs, its `S` solo, its `M` mute, and `+`
-at the right end.
+**The strip** above the top strip holds a cell per device: its name, a lamp while it runs, its `S` solo, its `M` mute, the
+`KEY LOCK` and `AUTO LOCK` icon keys, and `+` at the right end.
 
 **The top strip** holds the volume knob and the wordmark, the settings gear and the help dot, the song name — amber while unsaved,
 plain silk once written, the whole name and its state in its tooltip — the tape deck (`BACK`, `PLAY`, `PAUSE`, `STOP`, `FWD`,
@@ -331,7 +336,8 @@ factory banks are CC0 1.0 Universal data credited to Yamaha Black Boxes.
 
 **The mixer**, which `MIX` or `Shift+Tab` swaps the knobs and the step keys for: a column per machine, then the master, then the effects
 band. A strip prints its machine's **name**, its **fader** and its **meter**, **`PAN`**, the four send knobs **`TRK1`**,
-**`GLB1`**, **`TRK2`** and **`GLB2`**, the tap pair **`PRE`** / **`POST`**, **`MUTE ON`** / **`MUTE OFF`**, and **`SOLO ON`** / **`SOLO OFF`**. The column at the
+**`GLB1`**, **`TRK2`** and **`GLB2`**, the tap pair **`PRE`** / **`POST`**, **`MUTE ON`** / **`MUTE OFF`**, and **`SOLO ON`** / **`SOLO OFF`**,
+with the two lock keys beneath them whose tips read `KEY LOCK` and `AUTO LOCK`. The column at the
 right wall prints **`MASTER`** over its meter and its fader. The band is two effect slots and the EQ: a row's heading reads
 **`TRACK`** or **`GLOBAL`** and then the kind the slot holds, and a click on it opens the picker
 ([`25-the-effects`](25-the-effects.md)).

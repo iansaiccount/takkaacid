@@ -15,13 +15,20 @@ use. `Z` and `X` move the octave down and up, between two octaves down and two u
 
 A held key keeps the note sounding; the gate closes when every mapped key is up. There is one voice **per acid device**, so
 a computer key and a MIDI keyboard play the same oscillator on the device the panel is showing, and the last one pressed
-wins. A key released while a MIDI note is sounding ends that note too — one voice, one gate, no exceptions.
+wins. A `KEY LOCK` on a device moves the computer keyboard's target there: the letters and `Z`/`X` play and change the octave
+on the locked device, while the machine on the panel is untouched. A key released while a MIDI note is sounding ends that
+note too — one voice, one gate, no exceptions.
 On a drum device the letters play nothing — its voices belong to the grid — except `h`, which strikes the selected voice;
 `l` / `b` / `p` choose a side of that voice's filter, and `up` / `down` walk the grid's selection instead
 ([`22-the-drum-machine`](22-the-drum-machine.md)).
 
 What you hear when you play a key is the same pitch that key would write into a step, so auditioning and editing can never
 disagree about which note is which.
+
+With another machine on the panel, the locked device is not the one you are editing, so the computer keyboard only auditions
+there: `shift` and `STEP` write nothing into the selected machine's step or roll. A key held when the lock or selection
+moves is released on the device it was pressed on before it can sound on the other
+([`18-a-rack-of-devices`](18-a-rack-of-devices.md)).
 
 ## Shift shortcuts
 
@@ -58,7 +65,8 @@ pastable is greyed out and unclickable, and reveals no `V`. Holding both modifie
 ## As an editor
 
 Hold **`shift`**, or turn **`STEP`** on, and the same letters stop playing and start writing. The note goes into the
-selected step instead of the voice.
+selected step instead of the voice. With a `KEY LOCK` on a device other than the one on the panel, `shift` and `STEP` write
+nothing: the keys only audition there.
 
 - With `shift` down the selection stays put: good for correcting one step.
 - With `STEP` on, a key **down** writes and the key **up** walks the selection on by one: good for typing a phrase left to
@@ -101,7 +109,8 @@ notes the machine would have to drop.
 Four machines in one window does not change that. A device is still one voice, played by one gate — a drum machine's sixteen
 voices are the grid's, and a letter key pressed with it on the panel sounds nothing this phase, except `h`, which strikes the
 selected voice, and `l` / `b` / `p` pick its filter's side; only the arrows walk its voices. What the rack gives you is four
-of them side by side, each with its own line and its own inputs ([`18-a-rack-of-devices`](18-a-rack-of-devices.md)).
+of them side by side, each with its own line and its own inputs ([`18-a-rack-of-devices`](18-a-rack-of-devices.md)), and
+any one of them can be locked to the computer keyboard and the controller's notes with its `KEY LOCK`.
 
 If you want chords, you want another instrument. If you want a line that talks, this is the one, and the keyboard is the
 fastest way to write it.

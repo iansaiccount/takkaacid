@@ -118,7 +118,8 @@ fourth machine as it keeps the first, and a restart brings all of them back in t
 
 Two things each machine still forgets: its `REVERSE` direction and its own transpose. Both are performance, not patch, so a
 restart brings every device back running forwards and in tune. A kit's *folder* is written beside the file, so an edited kit
-comes back with the machine that plays it.
+comes back with the machine that plays it. The rack's two locks are not saved either: they are live performance state,
+cleared by removing the device they name or by loading a rack or a song.
 
 In short, **a song remembers which devices were muted** — every device's mute state is saved with the song and restored on
 load, so it reopens with the same machines silent. A rack recall still starts every machine unmuted.

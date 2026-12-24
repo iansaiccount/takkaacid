@@ -26,12 +26,17 @@ skipped; a device with no ports ticked stays silent.
 knobs and ignores notes, which is what a box of faders on a channel of its own wants: moving a knob must not start a note.
 
 The performance map takes over on the selected machine: a **`FOCUSED`** mapping, a mapping naming the selected device,
-and `LEARN` aimed at it all act without needing that machine's `PORTS` or `CHANNEL` ticked. A mapping that names an
-**unselected** device explicitly — every face and mixer control learns one — acts on that machine without selecting it,
-and only while that machine's `PORTS` and `CHANNEL` both accept the message. Rack and global mappings — tempo, master,
-transport and the rack effects — have no machine filter. `ROLE` stays about notes: a `CTRL ONLY` machine still hears
-controller and button mappings. `NOTE FOCUS` and ordinary note routing keep their own rules: with `NOTE FOCUS` on, notes
-from a matching port play only the focused machine; with it off, notes follow the device filters above.
+and `LEARN` aimed at it all act without needing that machine's `PORTS` or `CHANNEL` ticked. An **`AUTO LOCK`** on a device
+redirects every `FOCUSED` device-scoped mapping to that device instead of the selected one; explicit `DEV n` mappings,
+rack and global mappings — tempo, master, transport and the rack effects — stay on their own, and selection actions still
+move the selected cell. A mapping that names an **unselected** device explicitly — every face and mixer control learns one —
+acts on that machine without selecting it, and only while that machine's `PORTS` and `CHANNEL` both accept the message.
+`ROLE` stays about notes: a `CTRL ONLY` machine still hears controller and button mappings. `NOTE FOCUS` and ordinary
+note routing keep their own rules: with `NOTE FOCUS` on, notes from a matching port play only the focused machine; with it
+off, notes follow the device filters above. A **`KEY LOCK`** on a device overrides both `NOTE FOCUS` and that device's
+`PORTS` and `CHANNEL` filters for notes from every open port, and pins the computer keyboard there too; only `ROLE` still
+gates, so a `CTRL ONLY` machine ignores notes even when locked. Both locks are live performance state, not saved with the
+session, and cleared when the device they name is removed or a rack or song is loaded.
 
 So one open port can feed four devices: give each a channel, or let two share one deliberately. Each active performance
 layer has its own `PORT MATCH` gate on top of the device route; a layer only answers messages from a port matching that
@@ -60,7 +65,8 @@ tempo; the drum machine's selected-voice dials, filter, `HIT`, voice selector an
 tone dials, `ZONE`, `ALGO`, both LFOs and the four amp-envelope dials (`ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`); and every selection, transport and mode action. A new session starts with the
 eleven factory CCs ([`20-reference`](20-reference.md) lists them). Any control can be re-taught, and a row in the settings
 card's `PERFORMANCE` section teaches an action that has no face key. The strip cell's `S` and the mixer's `SOLO` are both
-learnable and teach the same `SOLO` target for that strip.
+learnable and teach the same `SOLO` target for that strip; the `KEY LOCK` and `AUTO LOCK` keys on a cell and on the mixer
+teach the `KEY LOCK` and `AUTO LOCK` targets for that strip. No shipped template maps either lock.
 
 `LEARN` is a sticky session:
 
@@ -107,7 +113,7 @@ The **section dropdown** in the title row works like the FM patch card's bank se
 `DEVICE MAPPINGS`, `PATTERN MAPPINGS`, `MIXER MAPPINGS` or `TRANSPORT MAPPINGS`. Choosing a section filters the rows and
 resets the scroll to the top; a click outside the menu closes the menu, not the card. Device holds the machine's tone,
 drum, amp-envelope, `ZONE`, `ALGO` and LFO controls; Pattern holds `PATTERN`, pattern slots/next/prev, `OCT`, `TRANS`, `REVERSE`, `STEP`
-and `SWING`; Mixer holds faders, pan, sends, pre/post, mute, solo, master and effects; Transport holds play/pause/stop/panic,
+and `SWING`; Mixer holds faders, pan, sends, pre/post, mute, solo, the two locks, master and effects; Transport holds play/pause/stop/panic,
 tempo, focus/selection, `NOTE FOCUS` and the `ROLL`/`MIX` face switches.
 
 Each row has a `SOURCE` controller column, then the input (`CC 74 CH 1`, `NOTE 36 CH 2`, or `ANY` for a channel-less

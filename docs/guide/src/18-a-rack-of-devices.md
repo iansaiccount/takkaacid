@@ -12,6 +12,7 @@ A cell per device, left to right, then `+`. Each cell carries:
 
 - **its name** — `ACID 1`, `ACID 2`, or whatever you typed on the device's card;
 - **a lamp**, lit while that device's sequencer is running;
+- **two icon keys**, left of `S`: the keyboard lock, whose tip reads `KEY LOCK`, and the automation lock, `AUTO LOCK`, drawn as shapes rather than letters;
 - **`S`**, that device's solo;
 - **`M`**, that device's mute;
 - **a border**, on the one cell the panel is showing, and a caret before its name — the way into that device's card.
@@ -21,8 +22,8 @@ how you know which of them you are editing before you turn anything.
 
 **To reorder, drag a cell.** Press on a cell and move: it lifts out of the shelf, a line shows the slot it will land in, and
 letting go moves it in the rack — the panel follows that machine, and the next save writes the strip in its new order. Nothing
-is renumbered, so the bank, the kit, the colour and the routing travel with it. A drag that starts on `S`, `M` or on the caret is
-that key's, and letting go where you started asks for nothing.
+is renumbered, so the bank, the kit, the colour and the routing travel with it. A drag that starts on `KEY LOCK`, `AUTO LOCK`,
+`S`, `M` or on the caret is that key's, and letting go where you started asks for nothing.
 
 **Clicking a cell is not a piano key.** It changes what you are looking at, and nothing else: the device you left keeps
 playing, at its own tempo, with its own pattern.
@@ -71,6 +72,30 @@ it was muted by hand. Clicking `S` again clears solo and every manual mute retur
 soloed at a time. `S` is the same switch as the `SOLO` key on that device's mixer strip
 ([`24-the-mixer`](24-the-mixer.md)); it is a monitoring state, not saved with the session or a rack file, and it suspends mute
 automation while it is on.
+
+## Two locks
+
+Each cell has two more icon keys left of `S`: the keyboard lock, whose tip reads `KEY LOCK`, and the automation lock,
+`AUTO LOCK`. They are drawn as shapes rather than letters. Only one device can hold each lock at a time. Clicking a
+cell's unlit key locks it to that device; clicking another cell's key moves the lock there; clicking the lit key clears
+it. Both keys are live performance state, not saved with the session or a rack file: removing the device a lock names, or
+loading a rack or a song, clears the lock that named it.
+
+**`KEY LOCK` pins notes.** While it is set to a device, every note from an open MIDI port and from the computer keyboard
+plays only that device, whatever cell is selected and whatever `NOTE FOCUS` says. It overrides that device's `PORTS` and
+`CHANNEL` filters as well; only its `ROLE` still gates, so a `CTRL ONLY` machine ignores notes even when locked.
+Controllers still follow the performance map, not the keyboard lock. With another machine on the panel, the computer
+keyboard only auditions on the locked device: the letters play it and `Z`/`X` move its octave, and nothing is written into
+the selected machine's steps or roll ([`15-keyboard`](15-keyboard.md)).
+
+**`AUTO LOCK` pins the controller's focused mappings.** While it is set to a device, every performance-map target whose
+device scope is `FOCUSED` drives that device instead of the selected one: its tone knobs, its mixer strip and its
+device-scoped controls. `FOCUSED` mappings follow the lock, explicit and rack targets do not: an explicit `DEV n` mapping
+stays on that device, rack and global targets stay on their own, and selection actions still move the selected cell.
+Recorded song and clip automation already carries its device number and is untouched. A lock key's own binding resolves
+its `FOCUSED` scope to the selected device, so a controller can still toggle the selected device's lock while an
+automation lock is active.
+
 ## The theme
 
 A device's face can be **any of twenty-two themes** — the instrument's own black, and twenty-one built from the palettes on
@@ -88,7 +113,8 @@ restart, in the same order and with the same names.
 Two things each device forgets for itself — its `REVERSE` direction and its own transpose. Both are performance, not patch:
 they are deliberately outside the file, so a restart brings every device back running forwards and in tune, and one machine
 playing a semitone up never drags the others with it. A restart also forgets which device was on the panel; mutes are kept with the
-session and a song.
+session and a song, and the rack's two locks are live performance state, cleared by a restart, a rack or song load, or the
+removal of the device they name.
 
 A kit is sounds as well as a name. A kit that was edited — a copy of a factory kit, or one imported — has a *folder* written
 beside the session when it is saved, so the samples come back with the name. A folder that has been moved or deleted is said
@@ -105,10 +131,10 @@ the mixing console's: `MIX` on the switch row ([`24-the-mixer`](24-the-mixer.md)
 it, so recalling one recalls the mix as well as the machines.
 
 Hovering a cell's name explains the cell — click to put that machine on the panel, drag to move it in the rack — and its
-`S`, `M` and the caret explain themselves in the same way. The one thing a pointer can rest on that says nothing is the cell's bare
+`S`, `M`, the `KEY LOCK` and `AUTO LOCK` keys and the caret explain themselves in the same way. The one thing a pointer can rest on that says nothing is the cell's bare
 face, and the same is true of the console's strips.
 
 A load replaces every machine in the session and leaves the song's name and the tempo alone — a rack built at 150 is heard at
 whatever the song is playing when you recall it, which is what keeps four machines on one clock. A rack recall starts every machine
-unmuted, running forwards and in tune; a song or the session keeps its mutes. And the file's name is remembered for the
+unmuted, running forwards and in tune, and clears both locks; a song or the session keeps its mutes. And the file's name is remembered for the
 session and not across a restart, so a save under a name already on disk lands beside it rather than over it.

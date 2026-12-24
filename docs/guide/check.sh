@@ -439,4 +439,22 @@ for row in '`KICK` 36' '`SNR` 38' '`RIM` 37' '`CLAP` 39' \
            '`LCO` 63' '`HCO` 62' '`CLV` 75' '`SHK` 82'; do
   grep -qF -- "$row" src/22-the-drum-machine.md || { echo "page 22 lost a drum note-table row: $row"; exit 1; }
 done
+# Phase 46's two locks: the strip and mixer icon keys, what each pins, how `LEARN` teaches them and that they are live
+# state. Positive pins read the flattened book so a wrapped sentence still counts; the old pages said a focused target
+# always follows the selected strip and listed the strip and mixer controls without the locks, and those may not return.
+for lock in 'KEY LOCK' 'AUTO LOCK' \
+            'the keyboard lock, whose tip reads `KEY LOCK`' \
+            'not saved with the session or a rack file' \
+            'every note from an open MIDI port and from the computer keyboard' \
+            '`FOCUSED` mappings follow the lock, explicit and rack targets do not' \
+            'overrides both `NOTE FOCUS` and its own `PORTS`' \
+            'the computer keyboard only auditions on the locked device' \
+            'No shipped template maps either lock' \
+            'not saved with the song or a rack file'; do
+  grep -qF -- "$lock" "$flat" || { echo "the guide never says: $lock"; exit 1; }
+done
+gone 'a focused target follows the selected strip while an explicit' "the guide says a focused target always follows the selected strip"
+gone 'fader, `PAN`, the four sends, `PRE`/`POST`, `SOLO` and `MUTE`' "the guide lists strip controls without the two locks"
+gone 'Every mixer strip control, including `SOLO`, and every effect band control' "the guide lists mixer strip controls without the two locks"
+gone 'Mixer holds faders, pan, sends, pre/post, mute, solo, master and effects' "the guide omits the lock targets from the mapping browser section"
 echo "guide: ok"
