@@ -63,6 +63,123 @@ fn note_focus_routes_the_controller_to_the_selected_machine_and_can_be_turned_of
 }
 
 #[test]
+fn keyboard_lock_sends_controller_notes_only_to_the_locked_device() {
+    for note_focus in [false, true] {
+        let mut rack = two_device_rack();
+        rack.apply_template(templates::by_name("E-MU Xboard25").unwrap());
+        rack.performance().set_note_focus(note_focus);
+        rack.performance()
+            .set_focus_device(rack.devices()[0].number);
+        rack.performance()
+            .set_keyboard_lock(Some(rack.devices()[1].number));
+        let tempo = rack.tempo_cell();
+        let mut router = Router::new("Xboard25", tempo);
+
+        send(&rack, &mut router, &[0x90, 60, 100]);
+        assert!(
+            rack.devices()[0].state.notes.is_empty(),
+            "the selected device stays silent (note focus {note_focus})"
+        );
+        assert_eq!(
+            rack.devices()[1].state.notes.last(),
+            Some(60),
+            "the locked device hears the note (note focus {note_focus})"
+        );
+
+        send(&rack, &mut router, &[0x80, 60, 0]);
+        assert!(
+            rack.devices()[1].state.notes.is_empty(),
+            "the release closes the locked device (note focus {note_focus})"
+        );
+        assert!(rack.devices()[0].state.notes.is_empty());
+    }
+}
+
+#[test]
+fn keyboard_lock_overrides_device_filters_but_not_role() {
+    let mut rack = two_device_rack();
+    rack.performance()
+        .set_focus_device(rack.devices()[0].number);
+    // A filter that would exclude this message: no port match and the wrong channel.
+    rack.set_inputs(
+        1,
+        InputFilter {
+            ports: Ports::Named(vec!["nanoKONTROL".into()]),
+            channel: Channel::One(9),
+            role: Role::PlayAndControl,
+        },
+    );
+    rack.performance()
+        .set_keyboard_lock(Some(rack.devices()[1].number));
+    let tempo = rack.tempo_cell();
+    let mut router = Router::new("Launchkey MIDI", tempo);
+
+    send(&rack, &mut router, &[0x90, 60, 100]);
+    assert_eq!(
+        rack.devices()[1].state.notes.last(),
+        Some(60),
+        "the lock bypasses the device's PORTS/CHANNEL filter"
+    );
+    assert!(rack.devices()[0].state.notes.is_empty());
+    send(&rack, &mut router, &[0x80, 60, 0]);
+
+    // Role is still a gate: a controller-only box must not start a note even when locked.
+    rack.set_inputs(
+        1,
+        InputFilter {
+            role: Role::ControlOnly,
+            ..InputFilter::everything()
+        },
+    );
+    send(&rack, &mut router, &[0x90, 61, 100]);
+    assert!(
+        rack.devices()[1].state.notes.is_empty(),
+        "a ControlOnly device hears no note under the lock"
+    );
+    assert!(rack.devices()[0].state.notes.is_empty());
+}
+
+#[test]
+fn removing_a_device_clears_its_locks() {
+    let mut rack = two_device_rack();
+    rack.add(DeviceKind::Acid).unwrap();
+    let first = rack.devices()[0].number;
+    let removed = rack.devices()[1].number;
+
+    // A lock naming a device that stays is kept; one naming the removed device is cleared.
+    rack.performance().set_keyboard_lock(Some(first));
+    rack.performance().set_automation_lock(Some(removed));
+    rack.remove(1).unwrap();
+    assert_eq!(
+        rack.performance().keyboard_lock(),
+        Some(first),
+        "a lock on a surviving device stands"
+    );
+    assert_eq!(
+        rack.performance().automation_lock(),
+        None,
+        "the automation lock naming the removed device clears"
+    );
+
+    rack.performance()
+        .set_keyboard_lock(Some(rack.devices()[1].number));
+    rack.remove(1).unwrap();
+    assert_eq!(
+        rack.performance().keyboard_lock(),
+        None,
+        "the keyboard lock naming the removed device clears"
+    );
+
+    // Loading a document replaces every device, so both locks clear.
+    let remaining = rack.devices()[0].number;
+    rack.performance().set_keyboard_lock(Some(remaining));
+    rack.performance().set_automation_lock(Some(remaining));
+    rack.replace_devices_from(&SavedState::default());
+    assert_eq!(rack.performance().keyboard_lock(), None);
+    assert_eq!(rack.performance().automation_lock(), None);
+}
+
+#[test]
 fn a_non_matching_port_falls_back_to_the_device_filters() {
     let rack = two_device_rack();
     let mut rack = rack;

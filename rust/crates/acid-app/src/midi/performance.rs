@@ -1698,6 +1698,10 @@ pub struct PerformanceState {
     capture_port: [AtomicU8; CAPTURE_PORT_CAP],
     capture_port_len: AtomicU8,
     focus_device: AtomicUsize,
+    /// The device controller and computer-keyboard notes are pinned to, or `REQ_NONE` for the selected device.
+    keyboard_lock: AtomicUsize,
+    /// The device focused performance mappings resolve to, or `REQ_NONE` for the selected device.
+    automation_lock: AtomicUsize,
     effect_focus: AtomicU8,
     note_focus: AtomicBool,
     requests: AtomicU64,
@@ -1733,6 +1737,8 @@ impl PerformanceState {
             capture_port: std::array::from_fn(|_| AtomicU8::new(0)),
             capture_port_len: AtomicU8::new(0),
             focus_device: AtomicUsize::new(1),
+            keyboard_lock: AtomicUsize::new(REQ_NONE),
+            automation_lock: AtomicUsize::new(REQ_NONE),
             effect_focus: AtomicU8::new(EffectFocus::TrackFx0.index() as u8),
             note_focus: AtomicBool::new(false),
             requests: AtomicU64::new(0),
@@ -2128,6 +2134,38 @@ impl PerformanceState {
 
     pub fn set_focus_device(&self, number: usize) {
         self.focus_device.store(number, Ordering::Relaxed);
+    }
+
+    /// The device controller and computer-keyboard notes are pinned to, if any.
+    pub fn keyboard_lock(&self) -> Option<usize> {
+        match self.keyboard_lock.load(Ordering::Relaxed) {
+            REQ_NONE => None,
+            number => Some(number),
+        }
+    }
+
+    pub fn set_keyboard_lock(&self, number: Option<usize>) {
+        self.keyboard_lock
+            .store(number.unwrap_or(REQ_NONE), Ordering::Relaxed);
+    }
+
+    /// The device focused mappings resolve to, if any.
+    pub fn automation_lock(&self) -> Option<usize> {
+        match self.automation_lock.load(Ordering::Relaxed) {
+            REQ_NONE => None,
+            number => Some(number),
+        }
+    }
+
+    pub fn set_automation_lock(&self, number: Option<usize>) {
+        self.automation_lock
+            .store(number.unwrap_or(REQ_NONE), Ordering::Relaxed);
+    }
+
+    /// The device `DeviceScope::Focused` resolves to: the automation lock when set, else the selected device.
+    pub fn automation_device(&self) -> usize {
+        self.automation_lock()
+            .unwrap_or_else(|| self.focus_device())
     }
 
     pub fn effect_focus(&self) -> EffectFocus {

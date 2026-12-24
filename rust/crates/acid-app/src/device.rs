@@ -841,6 +841,9 @@ impl Rack {
             .unwrap_or(0)
             + 1;
         install_saved_performance(&self.performance, saved);
+        // Locks are live performance state, and every device they could name has just been replaced.
+        self.performance.set_keyboard_lock(None);
+        self.performance.set_automation_lock(None);
         if let Some(first) = self.devices.first() {
             self.performance.set_focus_device(first.number);
         }
@@ -1250,6 +1253,14 @@ impl Rack {
         }
         if self.solo() == Some(removed_number) {
             self.global.set_soloed(None);
+        }
+        // A lock is live performance state and names a device number; one that pointed at the machine just removed has
+        // nothing left to play or drive.
+        if self.performance.keyboard_lock() == Some(removed_number) {
+            self.performance.set_keyboard_lock(None);
+        }
+        if self.performance.automation_lock() == Some(removed_number) {
+            self.performance.set_automation_lock(None);
         }
         self.sync_solo();
         if self.selected >= self.devices.len() {
