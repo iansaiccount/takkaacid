@@ -273,17 +273,17 @@ pan, sends or keys, so the lower part of its column is empty face.
   compact mixer (PAN beside fader / meter with fader), the kit name on hover, and gone-guards for the retired four-device
   and old mixer claims (including the old drum `KIT 808` caption claim).
 
-- [ ] **Step 1:** Edit the guide pages listed above for eight devices, the two-row strip, the new band heights, the drum
+- [x] **Step 1:** Edit the guide pages listed above for eight devices, the two-row strip, the new band heights, the drum
   face caption removal + kit tooltip, the compact mixer strip, and `DEVICE 1..8` (noting the shipped templates still map
   the first four devices); update `check.sh` pins and gone-guards.
-- [ ] **Step 2:** Run `./docs/guide/check.sh` from the repo root; expect `guide: ok` (fail until prose matches).
-- [ ] **Step 3:** Retake every picture whose strip, mixer or drum face changed, following the AGENTS screenshot recipe:
+- [x] **Step 2:** Run `./docs/guide/check.sh` from the repo root; expect `guide: ok` (fail until prose matches).
+- [x] **Step 3:** Retake every picture whose strip, mixer or drum face changed, following the AGENTS screenshot recipe:
   fresh `Xvfb :NNN -screen 0 2000x1400x24` (check `getdisplaygeometry` 2000 1400 and window 1960x1340), fresh
   `TAKKA_ACID_DATA_DIR` per session, pointer parked away, `import -window` uncropped, and append each retake to its row
   in `docs/guide/src/img/README.md`. Kill only the Xvfb and app PIDs this session started; confirm `pgrep` is clear.
-- [ ] **Step 4:** Run `./docs/guide/check.sh`, then the whole gate (`cargo test --workspace`,
+- [x] **Step 4:** Run `./docs/guide/check.sh`, then the whole gate (`cargo test --workspace`,
   `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`); expect PASS.
-- [ ] **Step 5:** Commit.
+- [x] **Step 5:** Commit.
 
 ## Progress
 
@@ -338,4 +338,21 @@ pan, sends or keys, so the lower part of its column is empty face.
   (and a drum device with no kit-name entry adds no line). Focused tests (`drum_live`, `devices_live`, `mixer_live`,
   `--lib`) and full gates (`cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`,
   `cargo fmt --check`) PASS. Guide, docs and screenshots untouched (Task 4 owns them).
-- **Task 4 — not started.**
+- **Task 4 — done (2026-12-24, commit `ec36762`).** The book, its pins and its pictures describe eight devices, the two-row
+  strip, the reflowed bands, the compact eight-channel console and the captionless drum face. Guide pages edited: `01`,
+  `04`, `05`, `14`, `15`, `18`, `19`, `20`, `22`, `24`, `29` (plus the `README.md` summary) — `EMPTY SLOT` slots and the
+  two-row strip, the 62/30/62 band heights, `Ctrl+1..8`, “Eight machines is the limit”, the 234 px strip with `PAN` beside
+  the fader and the meter sharing its row, the four sends in two rows of two, nine 100 px columns in an eight-channel
+  console, `DEVICE 1..8` for learn/custom maps while noting shipped templates still cover the first four, and the drum
+  kit name moved to the strip/mixer hover (`Kit: <name>`) and card `KIT` row. `docs/guide/check.sh` gained phase-47 pins
+  (eight machines, two rows of four, `EMPTY SLOT`, `Ctrl+1..8`, compact mixer facts, `DEVICE 1..8`, kit hover, no drum
+  caption) and gone-guards for the retired four-device, four-wide mixer, 406 px, `Ctrl+1..4`, `KIT 808`/`KIT Init` and
+  voice-name-above-dials claims. Retaken 33 screenshots on fresh `Xvfb :400` (2000x1400, window 1960x1340) with fresh
+  `TAKKA_ACID_DATA_DIR=/tmp/takka-guide-47-*` per session: all full-face pictures showing the strip or moved bands, the
+  band crops (`strip`, `top-strip`, `knob-row`, `sampler-lfo`, `delay-column`), `drum-face` and `drum-playing`, the mixer
+  console and variants, and `help-card`; full-panel cards that cover the face (`settings`, `performance`, `banks`, `mapping`,
+  `kit-browser`, `sample-browser`) and the unchanged-band crops (`step-row`, `switches`, `transport`, `35-grid`) were left
+  alone. `docs/guide/src/img/README.md` records the session, new crops/click coordinates and every retaken row. `./docs/guide/check.sh`
+  says `guide: ok`; gates `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings` and
+  `cargo fmt --check` PASS. `Xvfb :400` and the debug app were killed; `pgrep` confirmed no process remained. No code
+  changes beyond the guide/book and `README.md` summary; no blockers.
