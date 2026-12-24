@@ -243,3 +243,21 @@ Two UX fixes the player asked for after trying the browser.
   `the_entry_font_is_the_readable_card_size` (font size at least 11 × scale). Existing browser tests and the `vocoder_live` /
   `sampler_live` row lookups were updated for the new `rows` signature. Gates: `cargo test --workspace` (155 test binaries ok),
   `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check` all green.
+- **Task T3 — done.** The book now matches round 2. `26-the-sampler.md` replaces the hover-audition paragraph with the
+  opt-in **headphone button** at the patch card's top right (tip `AUDITION`) that loops the selected patch's first sounding
+  zone while lit and is silenced by a second click or closing the card, and describes the sample browser's left sidebar
+  (`HOME`, `DATA`, `VOCODER`, `PATCHES` when present, the current point lit) and readable entry text; `20-reference.md`
+  adds the headphone gesture row and the card's button and rewrites the sample-browser paragraph as the two-column modal
+  with its sidebar; `27-the-poly-sampler.md` names the headphone button; `33-the-vocoder.md` describes the sidebar and
+  readable font and updates the image caption. `img/sample-browser.png` was retaken on a fresh `Xvfb :260`
+  (`getdisplaygeometry` `2000 1400`, `getwindowgeometry` `1960x1340`, `WINIT_X11_SCALE_FACTOR=2` software GL, fresh
+  `TAKKA_ACID_DATA_DIR=/tmp/takka-guide-t3` holding `vocoder/loop.wav`, `vocoder/voice.wav`, `vocoder/stems/pad.wav` and an
+  empty `patches/`) via `MIX` 1828,1126 -> `TRACK` slot 1 heading 130,840 -> picker `VOCODER` 980,1186 -> `MOD` 130,874 ->
+  right-column `voice.wav` 1138,262 (rows start after the 150 px sidebar), pointer parked at 1990,1390, `import -window`
+  uncropped; the `img/README.md` session note and image row record it, the throwaway `examples/print_rects.rs` was deleted,
+  and the app and `Xvfb :260` were killed with `pgrep` confirming none of the session's processes remained.
+  `docs/guide/check.sh` `gone`-guards `Hovering a patch row auditions it`, `hover audition` and `resting the pointer on one
+  of your patches`, replaces the retired `Hovering a patch row auditions it` / `loops that patch` pins, and pins
+  `headphone button`, `AUDITION`, `loops the selected patch`, `left sidebar`, `quick-start points`, `HOME`, `DATA`,
+  `PATCHES` and `readable text size` (globally and on page 33). Gates: `cargo test --workspace`, `cargo clippy --workspace
+  --all-targets -- -D warnings`, `cargo fmt --check` and `./docs/guide/check.sh` all green.

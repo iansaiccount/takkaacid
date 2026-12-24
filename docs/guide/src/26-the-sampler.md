@@ -31,9 +31,11 @@ effect's heading opens its picker ([`25-the-effects`](25-the-effects.md) is that
 `PREV` and `NEXT` turn pages and the `PAGE n / m` readout says where you are, while the wheel still scrolls a row at a time.
 Your own patches are the section below.
 
-**Hovering a patch row auditions it**: resting the pointer on one of your patches or one of the sixteen loops that patch's
-first sounding zone through the output, so you hear it before choosing it. Moving off the row, or closing the card, silences
-the audition. A click on a row chooses that patch. Choosing one does two things — it maps the keyboard onto the new patch's zones, **and** it hands
+**Auditioning is an opt-in headphone button.** A small headphone button sits at the top right of the card, on the title row
+beside `PATCH`; its tip reads **`AUDITION`**. While the button is lit, the card **loops the selected patch's first sounding
+zone through the output**, so you hear it before choosing it, and a second click silences it; hovering a row does nothing.
+Closing the card — `CLOSE`, `Escape`, a click outside, or a click on a row — stops the audition and puts the button back off.
+A click on a row chooses that patch. Choosing one does two things — it maps the keyboard onto the new patch's zones, **and** it hands
 the six tone dials the positions the patch launches with, because a patch is a sound and not only a set of recordings. It leaves
 `VOLUME`, both LFOs and the four amp-envelope dials where you put them: those are the machine's, not the patch's.
 
@@ -205,9 +207,12 @@ A factory patch cannot take a zone: the sixteen are part of the app.
 
 `NEW PATCH FROM A SAMPLE` opens the **sample browser** (`CHOOSE A SAMPLE`) — the same modal the vocoder's `SAMPLE` door
 opens ([`33-the-vocoder`](33-the-vocoder.md)). It starts on your patches folder when there is one and the data directory
-otherwise, and lists the folders and the WAV, MP3, FLAC, OGG and M4A files of that directory, folders first with a
-trailing `/` and then files, each sorted by name. A click on a folder, or on `..` for the folder above, walks the listing
-there; a click on a file selects it and **loops it through the output** so you hear it before you pick it. The footer reads
+otherwise. A **left sidebar** lists the quick-start points — `HOME`, `DATA`, and the `VOCODER` and `PATCHES` stores when
+they exist — and a click on one navigates the listing there; the point the listing is already on is lit. The right-hand
+listing is drawn in the card's readable text size and holds a `..` row for the folder above, then the folders and the WAV,
+MP3, FLAC, OGG and M4A files of that directory, folders first with a trailing `/` and then files, each sorted by name. A
+click on a folder, or on `..`, walks the listing there; a click on a file selects it and **loops it through the output** so
+you hear it before you pick it. The footer reads
 `SELECTED: <name>` or `NO FILE SELECTED` beside `LOAD` and `CANCEL`: `LOAD` is lit only for a selected file and imports
 that file, while `CANCEL`, `Escape` or a click outside imports nothing; either clears the preview. A file that will not
 preview says `could not preview <name>: …` on the status line and plays nothing.

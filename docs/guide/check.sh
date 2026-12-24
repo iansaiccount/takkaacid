@@ -208,7 +208,8 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'has this row, in the same place' \
             'Your own samples' 'NEW PATCH FROM A SAMPLE' 'ADD A ZONE' 'DELETE' \
             'The file can be a WAV, an MP3, a FLAC, an OGG or an M4A' 'a patch is a folder of WAVs' \
-            'Hovering a patch row auditions it' 'loops that patch' \
+            'headphone button' 'AUDITION' 'loops the selected patch' \
+            'left sidebar' 'quick-start points' 'HOME' 'DATA' 'PATCHES' 'readable text size' \
             'the same modal the vocoder' 'could not preview <name>' \
             'halfway between them in pitch' 'keeps the silence rather than substituting a sound' \
             'A file longer than ten seconds is cut at ten' 'measured an octave low' \
@@ -335,6 +336,9 @@ gone 'a file dialog' "the guide says a sample door opens a file dialog"
 gone 'the file dialog' "the guide says the sample door opens the file dialog"
 gone 'Choose a vocoder modulator' "the guide names the retired vocoder file dialog"
 gone 'choose a file' "the guide tells the player to choose a file from a sample door"
+gone 'Hovering a patch row auditions it' "the guide says a patch row auditions on hover"
+gone 'hover audition' "the guide says the patch card auditions on hover"
+gone 'resting the pointer on one of your patches' "the guide says a patch row auditions on hover"
 for page in src/14-midi.md src/13-settings.md src/20-reference.md ../../README.md; do
   grep -qF '29-performance-templates' "$page" || { echo "$page does not link the templates page"; exit 1; }
 done
@@ -373,6 +377,7 @@ for vocoder in '`VOCODER`' '`SOURCE`' '`MIX`' '`SHIFT`' '`RELEASE`' '`RES`' '`AT
                'img/vocoder-face-page2.png' 'img/sample-browser.png' \
                'the **sample browser**' 'CHOOSE A SAMPLE' 'loops it through the output' \
                'SELECTED: <name>' 'NO FILE SELECTED' 'could not preview <name>' \
+               'left sidebar' 'quick-start points' 'HOME' 'DATA' 'PATCHES' 'readable text size' \
                'opens the same browser'; do
   grep -qF -- "$vocoder" src/33-the-vocoder.md || { echo "page 33 lost the vocoder fact: $vocoder"; exit 1; }
 done

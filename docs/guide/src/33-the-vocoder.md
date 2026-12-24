@@ -69,16 +69,18 @@ on `PRE`.
 ### `SAMPLE`
 
 `SOURCE=SAMPLE` makes `MOD` open the **sample browser**, the modal headed `CHOOSE A SAMPLE`, starting on the vocoder's own
-sample store when there is one and the data directory otherwise. It lists the folders and the audio files this build's
-decoder reads — a WAV, an MP3, a FLAC, an OGG or an M4A — folders first with a trailing `/`, then files, each sorted by
-name. A click on a folder (or on `..` for the folder above) walks the listing there; a click on a file selects it and
-**loops it through the output** so you hear it while you browse. The footer names the selected row (`SELECTED: <name>`,
+sample store when there is one and the data directory otherwise. A **left sidebar** lists the quick-start points — `HOME`,
+`DATA`, and the `VOCODER` and `PATCHES` stores when they exist — and a click on one navigates the listing there; the point
+the listing is already on is lit. The right-hand listing is drawn in the card's readable text size and holds a `..` row for
+the folder above, then the folders and the audio files this build's decoder reads — a WAV, an MP3, a FLAC, an OGG or an
+M4A — folders first with a trailing `/`, then files, each sorted by name. A click on a folder, or on `..`, walks the
+listing there; a click on a file selects it and **loops it through the output** so you hear it while you browse. The footer names the selected row (`SELECTED: <name>`,
 or `NO FILE SELECTED` when none is) and holds `LOAD` and `CANCEL`: `LOAD` is lit only for a selected file, and it closes
 the browser, clears the preview and takes that file; `CANCEL`, `Escape` or a click outside closes the browser and loads
 nothing. A file that will not preview says `could not preview <name>: …` on the status line and plays nothing. The
 sampler's own import opens the same browser ([`26-the-sampler`](26-the-sampler.md)).
 
-![The sample browser: CHOOSE A SAMPLE, the directory, the `..` row, a folder and two files with one selected, SELECTED: voice.wav, LOAD and CANCEL](img/sample-browser.png)
+![The sample browser: CHOOSE A SAMPLE, the HOME/DATA/VOCODER/PATCHES sidebar, the directory, the `..` row, a folder and two files with one selected, SELECTED: voice.wav, LOAD and CANCEL](img/sample-browser.png)
 
 The loaded file is decoded, folded to mono — the modulator is analysed mono, as the sampler folds its files and the
 compressor's key is a mono slice — and resampled to the engine's rate. It is copied into the vocoder's sample store in
