@@ -2670,3 +2670,22 @@ fn learn_capture_on_the_selected_machine_ignores_its_ports_and_unselected_still_
         "an unselected machine still obeys its filter"
     );
 }
+
+#[test]
+fn explicit_device_learn_does_not_follow_the_automation_lock() {
+    let rack = filtered_rack([InputFilter::silent(), InputFilter::silent()]);
+    let first = rack.devices()[0].number;
+    let second = rack.devices()[1].number;
+    rack.performance().set_focus_device(second);
+    rack.performance().set_automation_lock(Some(first));
+    let explicit = PerformanceTarget::Knob {
+        device: DeviceScope::Device(first),
+        knob: acid_app::knobs::Knob::Cutoff,
+    };
+    rack.performance().learn_start(explicit);
+    assert!(
+        !apply_cc(&rack, "any", 5, 23, 100),
+        "an explicit unselected device still obeys its filter when the automation lock names it"
+    );
+    rack.performance().cancel_learn();
+}

@@ -2762,7 +2762,7 @@ pub fn apply(state: &PerformanceState, bus: &BusState, port: &str, event: MidiEv
                 REQ_NONE => true,
                 REQ_FOCUSED => true,
                 number => {
-                    number == state.automation_device()
+                    number == state.focus_device()
                         || device_hears(state, bus, DeviceScope::Device(number), port, channel)
                 }
             };
