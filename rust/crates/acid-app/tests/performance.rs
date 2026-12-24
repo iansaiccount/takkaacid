@@ -180,6 +180,181 @@ fn removing_a_device_clears_its_locks() {
 }
 
 #[test]
+fn automation_lock_sends_focused_ccs_to_the_locked_device() {
+    let rack = two_device_rack();
+    let first = rack.devices()[0].number;
+    let second = rack.devices()[1].number;
+    rack.performance().set_focus_device(first);
+    rack.performance().set_automation_lock(Some(second));
+    cc_map(
+        &rack,
+        vec![(
+            74,
+            PerformanceTarget::Knob {
+                device: DeviceScope::Focused,
+                knob: acid_app::knobs::Knob::Cutoff,
+            },
+        )],
+    );
+    rack.devices()[0].state.cutoff.set(0.2);
+    rack.devices()[1].state.cutoff.set(0.2);
+    let _ = apply_cc(&rack, "any", 0, 74, 0);
+    assert!(apply_cc(&rack, "any", 0, 74, 127));
+    assert!(
+        (rack.devices()[1].state.cutoff.get() - 1.0).abs() < 1e-3,
+        "the focused CC moves the locked device's cutoff"
+    );
+    assert!(
+        (rack.devices()[0].state.cutoff.get() - 0.2).abs() < 1e-3,
+        "the selected device is untouched while automation is locked elsewhere"
+    );
+}
+
+#[test]
+fn automation_lock_keeps_explicit_and_global_mappings_on_their_targets() {
+    let rack = two_device_rack();
+    let first = rack.devices()[0].number;
+    let second = rack.devices()[1].number;
+    rack.performance().set_focus_device(first);
+    rack.performance().set_automation_lock(Some(second));
+    cc_map(
+        &rack,
+        vec![
+            (
+                1,
+                PerformanceTarget::Knob {
+                    device: DeviceScope::Device(first),
+                    knob: acid_app::knobs::Knob::Cutoff,
+                },
+            ),
+            (2, PerformanceTarget::Tempo),
+            (3, PerformanceTarget::MasterVolume),
+        ],
+    );
+    rack.devices()[0].state.cutoff.set(0.2);
+    rack.devices()[1].state.cutoff.set(0.2);
+    let sweep = |rack: &Rack, cc: u8| {
+        let _ = apply_cc(rack, "any", 0, cc, 0);
+        let _ = apply_cc(rack, "any", 0, cc, 127);
+    };
+
+    sweep(&rack, 1);
+    assert!(
+        (rack.devices()[0].state.cutoff.get() - 1.0).abs() < 1e-3,
+        "an explicit DEV binding still moves its own device"
+    );
+    assert!(
+        (rack.devices()[1].state.cutoff.get() - 0.2).abs() < 1e-3,
+        "the locked device is not moved by an explicit binding on another device"
+    );
+
+    let before_tempo = rack.tempo_bpm();
+    sweep(&rack, 2);
+    assert!(rack.tempo_bpm() > before_tempo, "tempo stays rack-global");
+
+    sweep(&rack, 3);
+    assert!(
+        (rack.hold().global.master.get() - 1.0).abs() < 1e-3,
+        "master volume stays rack-global"
+    );
+}
+
+#[test]
+fn automation_lock_covers_focused_mixer_and_track_effect_controls() {
+    let rack = two_device_rack();
+    let first = rack.devices()[0].number;
+    let second = rack.devices()[1].number;
+    rack.performance().set_focus_device(first);
+    rack.performance().set_automation_lock(Some(second));
+    rack.performance().set_effect_focus(EffectFocus::TrackFx0);
+    cc_map(
+        &rack,
+        vec![
+            (
+                20,
+                PerformanceTarget::Mute {
+                    device: DeviceScope::Focused,
+                },
+            ),
+            (
+                21,
+                PerformanceTarget::Solo {
+                    device: DeviceScope::Focused,
+                },
+            ),
+            (
+                22,
+                PerformanceTarget::EffectKnob {
+                    scope: EffectScope::Focused,
+                    index: 0,
+                },
+            ),
+        ],
+    );
+
+    assert!(apply_cc(&rack, "any", 0, 20, 127));
+    assert!(
+        rack.devices()[1].state.is_muted(),
+        "focused MUTE follows the lock"
+    );
+    assert!(!rack.devices()[0].state.is_muted());
+    let _ = apply_cc(&rack, "any", 0, 20, 0);
+
+    rack.devices()[0].state.slots[0].set_knob(0, 0.2);
+    rack.devices()[1].state.slots[0].set_knob(0, 0.2);
+    let _ = apply_cc(&rack, "any", 0, 22, 0);
+    let _ = apply_cc(&rack, "any", 0, 22, 127);
+    assert!(
+        (rack.devices()[1].state.slots[0].knob(0) - 1.0).abs() < 1e-3,
+        "a focused track-effect mapping follows the lock"
+    );
+    assert!((rack.devices()[0].state.slots[0].knob(0) - 0.2).abs() < 1e-3);
+
+    assert!(apply_cc(&rack, "any", 0, 21, 127));
+    assert_eq!(rack.solo(), Some(second), "focused SOLO follows the lock");
+    assert!(rack.devices()[1].state.is_soloed());
+    assert!(!rack.devices()[0].state.is_soloed());
+}
+
+#[test]
+fn mapping_hints_resolve_focused_bindings_to_the_locked_device() {
+    let state = PerformanceState::new();
+    state.install(PerformanceMap {
+        template: None,
+        port_match: None,
+        note_focus: false,
+        bindings: vec![Binding {
+            input: MidiInput::Cc {
+                channel: None,
+                cc: 23,
+            },
+            target: PerformanceTarget::Knob {
+                device: DeviceScope::Focused,
+                knob: acid_app::knobs::Knob::Cutoff,
+            },
+            source: None,
+        }],
+    });
+    state.set_focus_device(1);
+    state.set_automation_lock(Some(2));
+    let on_locked = PerformanceTarget::Knob {
+        device: DeviceScope::Device(2),
+        knob: acid_app::knobs::Knob::Cutoff,
+    };
+    let on_selected = PerformanceTarget::Knob {
+        device: DeviceScope::Device(1),
+        knob: acid_app::knobs::Knob::Cutoff,
+    };
+    assert!(state.is_mapped(on_locked));
+    assert_eq!(
+        state.mapped_detail(on_locked).as_deref(),
+        Some("Mapped: CUSTOM / ANY (CC 23 ANY)")
+    );
+    assert!(!state.is_mapped(on_selected));
+    assert_eq!(state.mapped_detail(on_selected), None);
+}
+
+#[test]
 fn a_non_matching_port_falls_back_to_the_device_filters() {
     let rack = two_device_rack();
     let mut rack = rack;

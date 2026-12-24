@@ -1781,7 +1781,7 @@ impl PerformanceState {
 
     /// Whether any active layer maps `target`, resolving focused device and effect scopes against the live focus.
     pub fn is_mapped(&self, target: PerformanceTarget) -> bool {
-        let focused = self.focus_device();
+        let focused = self.automation_device();
         let focus = self.effect_focus();
         let wanted = concrete_target(target, focused, focus);
         let set = self.maps.load();
@@ -1795,7 +1795,7 @@ impl PerformanceState {
 
     /// Every active binding that maps `target`, rendered for a learn-mode tooltip. Empty when unmapped.
     pub fn mapped_detail(&self, target: PerformanceTarget) -> Option<String> {
-        let focused = self.focus_device();
+        let focused = self.automation_device();
         let focus = self.effect_focus();
         let wanted = concrete_target(target, focused, focus);
         let set = self.maps.load();
@@ -2283,7 +2283,7 @@ pub fn resolve_device<'a>(
     scope: DeviceScope,
 ) -> Option<&'a SharedState> {
     let number = match scope {
-        DeviceScope::Focused => state.focus_device(),
+        DeviceScope::Focused => state.automation_device(),
         DeviceScope::Device(number) => number,
     };
     let index = bus.numbers.iter().position(|each| *each == number)?;
@@ -2300,7 +2300,7 @@ fn device_hears(
     channel: u8,
 ) -> bool {
     let number = match scope {
-        DeviceScope::Focused => state.focus_device(),
+        DeviceScope::Focused => state.automation_device(),
         DeviceScope::Device(number) => number,
     };
     let Some(index) = bus.numbers.iter().position(|each| *each == number) else {
@@ -2734,7 +2734,7 @@ pub fn apply(state: &PerformanceState, bus: &BusState, port: &str, event: MidiEv
                 REQ_NONE => true,
                 REQ_FOCUSED => true,
                 number => {
-                    number == state.focus_device()
+                    number == state.automation_device()
                         || device_hears(state, bus, DeviceScope::Device(number), port, channel)
                 }
             };
@@ -3405,7 +3405,7 @@ fn apply_button(state: &PerformanceState, bus: &BusState, target: PerformanceTar
         }
         PerformanceTarget::Solo { device } => {
             let number = match device {
-                DeviceScope::Focused => state.focus_device(),
+                DeviceScope::Focused => state.automation_device(),
                 DeviceScope::Device(number) => number,
             };
             if !bus.numbers.contains(&number) {
