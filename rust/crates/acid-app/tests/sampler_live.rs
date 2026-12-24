@@ -994,7 +994,12 @@ fn a_chosen_file_imports_a_new_patch_from_the_browser() {
     panel.sample_browser.refresh = true;
     sample_browser::service(&mut panel, Some(RATE));
     let l = layout(screen());
-    let browser = sample_browser::rows(l.panel, scale(screen()), source_dir.path());
+    let browser = sample_browser::rows(
+        l.panel,
+        scale(screen()),
+        source_dir.path(),
+        &panel.sample_browser.starts,
+    );
     let index = panel
         .sample_browser
         .entries
@@ -2602,7 +2607,12 @@ fn a_chosen_file_stages_a_zone_into_the_open_draft_from_the_browser() {
     panel.sample_browser.refresh = true;
     sample_browser::service(&mut panel, Some(RATE));
     let l = layout(screen());
-    let browser = sample_browser::rows(l.panel, scale(screen()), &samples);
+    let browser = sample_browser::rows(
+        l.panel,
+        scale(screen()),
+        &samples,
+        &panel.sample_browser.starts,
+    );
     let index = panel
         .sample_browser
         .entries

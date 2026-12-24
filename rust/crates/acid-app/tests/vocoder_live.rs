@@ -435,7 +435,12 @@ fn a_loaded_sample_lands_on_the_slot_the_door_names() {
     sample_browser::service(&mut panel, Some(48_000.0));
     let screen = design_screen();
     let l = layout::layout(screen);
-    let rows = sample_browser::rows(l.panel, layout::scale(screen), dir.path());
+    let rows = sample_browser::rows(
+        l.panel,
+        layout::scale(screen),
+        dir.path(),
+        &panel.sample_browser.starts,
+    );
     let index = panel
         .sample_browser
         .entries

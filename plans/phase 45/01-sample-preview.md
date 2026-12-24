@@ -225,3 +225,21 @@ Two UX fixes the player asked for after trying the browser.
   resets the toggle) and `the_headphone_button_publishes_nothing_without_a_selected_patch`. Gates:
   `cargo test --workspace` (155 test binaries ok), `cargo clippy --workspace --all-targets -- -D warnings`,
   `cargo fmt --check` all green.
+- **Task T2 — done.** The sample browser is now a two-column modal. `sample_browser::Browser` carries
+  `starts: Vec<Start>` (`Start { label, path }`): the sidebar's quick-start points. `sample_browser::start_points(home, data)`
+  builds the catalogue from explicit roots — `HOME`, then `DATA` always, then `VOCODER` and `PATCHES` only when those stores
+  exist under the data directory — and `quick_starts()` calls it with `$HOME` and `persist::data_dir()`; `open` and the
+  refresh half of `service` fill it, keeping disk checks out of `draw`. `rows(panel, s, dir, starts)` lays the sidebar in a
+  150 px left column (`start-browser-start-n` keys) and the parent row, entry window and footer keys in the right column
+  (`LOAD` under the listing, `CANCEL` at the right wall). Clicking a sidebar point runs the same `enter` path as `..` and a
+  folder row (clears the preview, clears the listing/selection/scroll, sets `refresh`), and the key whose path equals `dir` is
+  lit. Entries, the parent row and sidebar keys are drawn with `transport::card_button_at_font` at `entry_font(s)` =
+  `theme::legend(12.0 * s)` (the old rows used `card_button`'s 22 px `key_font`, 8.45 px at the design size); the selected
+  entry stays lit. Selection preview, `LOAD`/`CANCEL`, and the `read_dir` failure notice are unchanged. Tests in
+  `sample_browser_live.rs` (shared harness): `the_sidebar_lists_the_home_and_data_start_points` (frame paints `HOME`/`DATA`
+  and any existing `VOCODER`/`PATCHES`; start paths match the roots), `the_sidebar_adds_the_vocoder_and_patches_stores_only_when_they_exist`
+  (temp roots: `["HOME","DATA"]` then `["HOME","DATA","VOCODER","PATCHES"]`), `clicking_a_sidebar_point_navigates_the_listing_there`
+  (current dir key lit in `lit_ink`, other unlit; clicking `HOME` sets `dir` and services the new listing) and
+  `the_entry_font_is_the_readable_card_size` (font size at least 11 × scale). Existing browser tests and the `vocoder_live` /
+  `sampler_live` row lookups were updated for the new `rows` signature. Gates: `cargo test --workspace` (155 test binaries ok),
+  `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check` all green.

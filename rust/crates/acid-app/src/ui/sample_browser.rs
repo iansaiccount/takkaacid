@@ -17,6 +17,12 @@ use super::{PanelState, modal, text, theme, transport};
 const HEADER: f32 = 20.0;
 /// The footer keys' width, in design pixels.
 const KEY_WIDTH: f32 = 80.0;
+/// The left sidebar's width, in design pixels.
+const SIDEBAR_WIDTH: f32 = 150.0;
+/// The gap between the sidebar and the file listing, in design pixels.
+const COLUMN_GAP: f32 = 8.0;
+/// The entry and sidebar names' font size at 1× scale: the card's readable text size, not the small scaled key legend.
+pub const ENTRY_FONT_SIZE: f32 = 12.0;
 
 /// Whether an entry is a folder to walk into or a file to audition.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,6 +42,15 @@ pub struct Entry {
     pub kind: EntryKind,
 }
 
+/// One quick-start point in the browser's left sidebar: a named folder a click navigates to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Start {
+    /// The sidebar key's caption.
+    pub label: &'static str,
+    /// The folder the key navigates to.
+    pub path: PathBuf,
+}
+
 /// The browser's state, owned by the panel: where it is looking, what `main` read there, which row is selected, and the
 /// file `LOAD` handed back.
 ///
@@ -48,6 +63,8 @@ pub struct Browser {
     pub open: bool,
     /// The directory being listed.
     pub dir: PathBuf,
+    /// The sidebar's quick-start points, read when the browser opens or refreshes.
+    pub starts: Vec<Start>,
     /// The folder's rows: folders first, then the decoder's audio files, each sorted by name.
     pub entries: Vec<Entry>,
     /// Which entry of `entries` is selected, if one is.
@@ -62,10 +79,13 @@ pub struct Browser {
     pub scroll: usize,
 }
 
-/// One rect per drawn row, in painting order: the parent row when there is one, the visible entry slots, and the two keys.
+/// One rect per drawn row, in painting order: the sidebar's start points, the parent row when there is one, the visible
+/// entry slots, and the two keys.
 ///
 /// A test clicks the same place the card draws.
 pub struct Rows {
+    /// The sidebar's quick-start keys, one per [`Start`].
+    pub sidebar: Vec<Rect>,
     /// The `..` row, when the directory is not the filesystem root.
     pub parent: Option<Rect>,
     /// The entry window: one slot per visible row, whatever the listing's length.
@@ -79,30 +99,43 @@ pub fn card_rect(panel: Rect, s: f32) -> Rect {
     panel.shrink(theme::MARGIN * s)
 }
 
-/// Lay the card out for `dir`. The parent row is reserved above the scrolling entry window when the directory has a
-/// parent, so `..` stays at the top of the list and never scrolls away.
-pub fn rows(panel: Rect, s: f32, dir: &Path) -> Rows {
+/// Lay the card out for `dir` with `starts` in its sidebar. The parent row is reserved above the scrolling entry window
+/// when the directory has a parent, so `..` stays at the top of the list and never scrolls away.
+pub fn rows(panel: Rect, s: f32, dir: &Path, starts: &[Start]) -> Rows {
     let card = card_rect(panel, s);
     let left = card.left() + CARD_PADDING * s;
     let width = card.width() - CARD_PADDING * 2.0 * s;
     let top = card.top() + (CARD_PADDING + HEADER) * s;
     let foot = card.bottom() - CARD_PADDING * s - CARD_ROW * s;
     let step = (CARD_ROW + CARD_GAP) * s;
-    let parent = dir
-        .parent()
-        .map(|_| Rect::from_min_size(Pos2::new(left, top), egui::vec2(width, CARD_ROW * s)));
+    let sidebar = (0..starts.len())
+        .map(|slot| {
+            Rect::from_min_size(
+                Pos2::new(left, top + slot as f32 * step),
+                egui::vec2(SIDEBAR_WIDTH * s, CARD_ROW * s),
+            )
+        })
+        .collect();
+    let list_left = left + (SIDEBAR_WIDTH + COLUMN_GAP) * s;
+    let list_width = width - (SIDEBAR_WIDTH + COLUMN_GAP) * s;
+    let parent = dir.parent().map(|_| {
+        Rect::from_min_size(
+            Pos2::new(list_left, top),
+            egui::vec2(list_width, CARD_ROW * s),
+        )
+    });
     let entries_top = top + if parent.is_some() { step } else { 0.0 };
     let fits = ((foot - entries_top) / step).floor().max(1.0) as usize;
     let entries = (0..fits)
         .map(|slot| {
             Rect::from_min_size(
-                Pos2::new(left, entries_top + slot as f32 * step),
-                egui::vec2(width, CARD_ROW * s),
+                Pos2::new(list_left, entries_top + slot as f32 * step),
+                egui::vec2(list_width, CARD_ROW * s),
             )
         })
         .collect();
     let load = Rect::from_min_size(
-        Pos2::new(left, foot),
+        Pos2::new(list_left, foot),
         egui::vec2(KEY_WIDTH * s, CARD_ROW * s),
     );
     let cancel = Rect::from_min_size(
@@ -110,11 +143,56 @@ pub fn rows(panel: Rect, s: f32, dir: &Path) -> Rows {
         egui::vec2(KEY_WIDTH * s, CARD_ROW * s),
     );
     Rows {
+        sidebar,
         parent,
         entries,
         load,
         cancel,
     }
+}
+
+/// The font the browser's entry names and sidebar keys are drawn at: the card's readable size, not the small scaled key
+/// legend a row of short transport captions gets.
+pub fn entry_font(s: f32) -> egui::FontId {
+    theme::legend(ENTRY_FONT_SIZE * s)
+}
+
+/// The sidebar's quick-start points from explicit roots: the home folder and the data directory always, plus the
+/// vocoder and patches stores when they exist under `data`.
+pub fn start_points(home: Option<&Path>, data: &Path) -> Vec<Start> {
+    let mut points = Vec::new();
+    if let Some(home) = home {
+        points.push(Start {
+            label: "HOME",
+            path: home.to_path_buf(),
+        });
+    }
+    points.push(Start {
+        label: "DATA",
+        path: data.to_path_buf(),
+    });
+    let vocoder = crate::persist::vocoder_samples_dir(data);
+    if vocoder.is_dir() {
+        points.push(Start {
+            label: "VOCODER",
+            path: vocoder,
+        });
+    }
+    let patches = data.join(crate::persist::PATCHES_DIR);
+    if patches.is_dir() {
+        points.push(Start {
+            label: "PATCHES",
+            path: patches,
+        });
+    }
+    points
+}
+
+/// The sidebar's quick-start points for this run, from the app's own home and data roots.
+pub fn quick_starts() -> Vec<Start> {
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let data = crate::persist::data_dir();
+    start_points(home.as_deref(), &data)
 }
 
 /// Open the browser on `dir`, putting every other card away and starting with silence and nothing selected.
@@ -124,6 +202,7 @@ pub fn open(state: &mut PanelState, dir: PathBuf) {
     state.sample_browser = Browser {
         open: true,
         dir,
+        starts: quick_starts(),
         refresh: true,
         ..Browser::default()
     };
@@ -136,6 +215,7 @@ pub fn close(state: &mut PanelState) {
     let mut browser = std::mem::take(&mut state.sample_browser);
     browser.open = false;
     browser.dir.clear();
+    browser.starts.clear();
     browser.entries.clear();
     browser.selected = None;
     browser.scroll = 0;
@@ -158,6 +238,7 @@ pub fn service(state: &mut PanelState, rate: Option<f32>) {
         return;
     }
     if std::mem::take(&mut state.sample_browser.refresh) {
+        state.sample_browser.starts = quick_starts();
         let dir = state.sample_browser.dir.clone();
         match list_entries(&dir) {
             Ok(entries) => state.sample_browser.entries = entries,
@@ -262,8 +343,9 @@ pub fn draw(ui: &mut Ui, state: &mut PanelState, panel: Rect, s: f32) {
         return;
     }
     let dir = state.sample_browser.dir.clone();
+    let starts = state.sample_browser.starts.clone();
     let area = card_rect(panel, s);
-    let rows = rows(panel, s, &dir);
+    let rows = rows(panel, s, &dir, &starts);
     let shield = modal::shield(ui, ui.max_rect(), "sample-browser-shield");
     {
         let painter = ui.painter();
@@ -308,10 +390,37 @@ pub fn draw(ui: &mut Ui, state: &mut PanelState, panel: Rect, s: f32) {
     }
     let first = state.sample_browser.scroll;
 
+    let mut start_picked: Option<PathBuf> = None;
+    for (slot, start) in starts.iter().enumerate() {
+        let Some(rect) = rows.sidebar.get(slot).copied() else {
+            break;
+        };
+        let font = entry_font(s);
+        let label = text::fit(
+            ui.painter(),
+            start.label,
+            font.clone(),
+            rect.width() - 8.0 * s,
+        );
+        let key = transport::card_button_at_font(
+            ui,
+            &format!("sample-browser-start-{slot}"),
+            rect,
+            &label,
+            font,
+            start.path == dir,
+        );
+        if key.clicked() {
+            start_picked = Some(start.path.clone());
+        }
+    }
+
     let parent_clicked = rows
         .parent
         .map(|rect| {
-            transport::card_button(ui, "sample-browser-parent", rect, "..", false).clicked()
+            let font = entry_font(s);
+            transport::card_button_at_font(ui, "sample-browser-parent", rect, "..", font, false)
+                .clicked()
         })
         .unwrap_or(false);
 
@@ -329,13 +438,14 @@ pub fn draw(ui: &mut Ui, state: &mut PanelState, panel: Rect, s: f32) {
             EntryKind::Folder => format!("{}/", entry.name),
             EntryKind::File => entry.name.clone(),
         };
-        let font = transport::key_font(*rect);
-        let label = text::fit(ui.painter(), &label, font, rect.width() - 8.0 * s);
-        let key = transport::card_button(
+        let font = entry_font(s);
+        let label = text::fit(ui.painter(), &label, font.clone(), rect.width() - 8.0 * s);
+        let key = transport::card_button_at_font(
             ui,
             &format!("sample-browser-entry-{index}"),
             *rect,
             &label,
+            font,
             selected == Some(index),
         );
         if key.clicked() {
@@ -380,6 +490,10 @@ pub fn draw(ui: &mut Ui, state: &mut PanelState, panel: Rect, s: f32) {
     {
         state.sample_browser.loaded = Some(entry.path.clone());
         close(state);
+        return;
+    }
+    if let Some(path) = start_picked {
+        enter(state, path);
         return;
     }
     if parent_clicked && let Some(parent) = dir.parent() {
