@@ -178,7 +178,7 @@ impl EffectFocus {
         Self::ALL
             .iter()
             .position(|focus| *focus == self)
-            .expect("every focus is in ALL")
+            .unwrap_or_default()
     }
 
     /// The focus at `index`, clamped into the catalogue.
@@ -1209,12 +1209,12 @@ impl PerformanceMap {
             true
         });
         self.materialize_template_source();
-        if target_index.is_some() {
-            let placed = self
+        if target_index.is_some()
+            && let Some(placed) = self
                 .bindings
                 .iter()
                 .position(|binding| binding.target == target)
-                .expect("the target binding was kept");
+        {
             self.bindings[placed].input = input;
             if let Some(source) = source {
                 self.bindings[placed].source = Some(source);
@@ -1281,12 +1281,13 @@ impl PerformanceMap {
                 current += 1;
                 keep
             });
-            let index = self
+            if let Some(index) = self
                 .bindings
                 .iter()
                 .position(|binding| binding.input == input)
-                .expect("the input binding was kept");
-            self.bindings[index].target = target;
+            {
+                self.bindings[index].target = target;
+            }
             self.template = None;
         } else {
             self.bind(input, target);
@@ -1342,9 +1343,11 @@ fn concrete_effect_scope(scope: EffectScope, focused: usize, focus: EffectFocus)
 }
 
 /// Turn every live-focus scope in a target into the concrete device/scope it currently names, so a focused factory
-/// binding and an explicit `DEV n` face or mixer target can be compared as the same control.
+/// binding and an explicit `DEV n` face or mixer target can be compared as the same control. A lock target's own
+/// `Focused` scope is the selected machine, matching `apply_button`; other focused scopes follow the automation lock.
 fn concrete_target(
     target: PerformanceTarget,
+    selected: usize,
     focused: usize,
     focus: EffectFocus,
 ) -> PerformanceTarget {
@@ -1384,10 +1387,10 @@ fn concrete_target(
             device: concrete_device(device, focused),
         },
         P::KeyboardLock { device } => P::KeyboardLock {
-            device: concrete_device(device, focused),
+            device: concrete_device(device, selected),
         },
         P::AutomationLock { device } => P::AutomationLock {
-            device: concrete_device(device, focused),
+            device: concrete_device(device, selected),
         },
         P::DrumDial { device, dial } => P::DrumDial {
             device: concrete_device(device, focused),
@@ -1805,28 +1808,30 @@ impl PerformanceState {
 
     /// Whether any active layer maps `target`, resolving focused device and effect scopes against the live focus.
     pub fn is_mapped(&self, target: PerformanceTarget) -> bool {
+        let selected = self.focus_device();
         let focused = self.automation_device();
         let focus = self.effect_focus();
-        let wanted = concrete_target(target, focused, focus);
+        let wanted = concrete_target(target, selected, focused, focus);
         let set = self.maps.load();
         set.layers.iter().any(|layer| {
             layer
                 .bindings
                 .iter()
-                .any(|binding| concrete_target(binding.target, focused, focus) == wanted)
+                .any(|binding| concrete_target(binding.target, selected, focused, focus) == wanted)
         })
     }
 
     /// Every active binding that maps `target`, rendered for a learn-mode tooltip. Empty when unmapped.
     pub fn mapped_detail(&self, target: PerformanceTarget) -> Option<String> {
+        let selected = self.focus_device();
         let focused = self.automation_device();
         let focus = self.effect_focus();
-        let wanted = concrete_target(target, focused, focus);
+        let wanted = concrete_target(target, selected, focused, focus);
         let set = self.maps.load();
         let mut entries = Vec::new();
         for layer in &set.layers {
             for binding in &layer.bindings {
-                if concrete_target(binding.target, focused, focus) == wanted {
+                if concrete_target(binding.target, selected, focused, focus) == wanted {
                     entries.push(format!(
                         "{} ({})",
                         binding.source_label(layer),

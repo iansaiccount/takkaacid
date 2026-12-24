@@ -16,9 +16,30 @@ use acid_app::persist::{
 use acid_core::drums::{Drum, FilterKind};
 use acid_core::lfo::{Dest, Shape};
 
+fn must<T, E: std::fmt::Debug>(result: Result<T, E>, what: &str) -> T {
+    match result {
+        Ok(value) => value,
+        Err(error) => panic!("{what}: {error:?}"),
+    }
+}
+
+fn must_some<T>(value: Option<T>, what: &str) -> T {
+    match value {
+        Some(value) => value,
+        None => panic!("{what}: expected Some"),
+    }
+}
+
+fn install_template(rack: &mut Rack, name: &str) {
+    assert!(
+        rack.apply_template(must_some(templates::by_name(name), name)),
+        "template {name} did not load"
+    );
+}
+
 fn two_device_rack() -> Rack {
     let mut rack = Rack::from_saved(&SavedState::default());
-    rack.add(DeviceKind::Acid).unwrap();
+    must(rack.add(DeviceKind::Acid), "add acid device");
     for index in 0..rack.devices().len() {
         rack.set_inputs(index, InputFilter::everything());
     }
@@ -35,7 +56,7 @@ fn note_focus_routes_the_controller_to_the_selected_machine_and_can_be_turned_of
     let mut rack = two_device_rack();
     rack.set_inputs(0, InputFilter::everything());
     rack.set_inputs(1, InputFilter::everything());
-    rack.apply_template(templates::by_name("E-MU Xboard25").unwrap());
+    install_template(&mut rack, "E-MU Xboard25");
     let tempo = rack.tempo_cell();
     let mut router = Router::new("Xboard25", tempo);
 
@@ -66,7 +87,7 @@ fn note_focus_routes_the_controller_to_the_selected_machine_and_can_be_turned_of
 fn keyboard_lock_sends_controller_notes_only_to_the_locked_device() {
     for note_focus in [false, true] {
         let mut rack = two_device_rack();
-        rack.apply_template(templates::by_name("E-MU Xboard25").unwrap());
+        install_template(&mut rack, "E-MU Xboard25");
         rack.performance().set_note_focus(note_focus);
         rack.performance()
             .set_focus_device(rack.devices()[0].number);
@@ -142,14 +163,14 @@ fn keyboard_lock_overrides_device_filters_but_not_role() {
 #[test]
 fn removing_a_device_clears_its_locks() {
     let mut rack = two_device_rack();
-    rack.add(DeviceKind::Acid).unwrap();
+    must(rack.add(DeviceKind::Acid), "add acid device");
     let first = rack.devices()[0].number;
     let removed = rack.devices()[1].number;
 
     // A lock naming a device that stays is kept; one naming the removed device is cleared.
     rack.performance().set_keyboard_lock(Some(first));
     rack.performance().set_automation_lock(Some(removed));
-    rack.remove(1).unwrap();
+    must(rack.remove(1), "remove device 1");
     assert_eq!(
         rack.performance().keyboard_lock(),
         Some(first),
@@ -163,7 +184,7 @@ fn removing_a_device_clears_its_locks() {
 
     rack.performance()
         .set_keyboard_lock(Some(rack.devices()[1].number));
-    rack.remove(1).unwrap();
+    must(rack.remove(1), "remove device 1");
     assert_eq!(
         rack.performance().keyboard_lock(),
         None,
@@ -491,10 +512,66 @@ fn mapping_hints_resolve_focused_bindings_to_the_locked_device() {
 }
 
 #[test]
+fn mapping_hints_resolve_focused_lock_bindings_to_the_selected_device() {
+    let state = PerformanceState::new();
+    state.install(PerformanceMap {
+        template: None,
+        port_match: None,
+        note_focus: false,
+        bindings: vec![
+            Binding {
+                input: MidiInput::Cc {
+                    channel: None,
+                    cc: 23,
+                },
+                target: PerformanceTarget::KeyboardLock {
+                    device: DeviceScope::Focused,
+                },
+                source: None,
+            },
+            Binding {
+                input: MidiInput::Cc {
+                    channel: None,
+                    cc: 24,
+                },
+                target: PerformanceTarget::AutomationLock {
+                    device: DeviceScope::Focused,
+                },
+                source: None,
+            },
+        ],
+    });
+    state.set_focus_device(1);
+    state.set_automation_lock(Some(2));
+    let on_selected = PerformanceTarget::KeyboardLock {
+        device: DeviceScope::Device(1),
+    };
+    let on_locked = PerformanceTarget::KeyboardLock {
+        device: DeviceScope::Device(2),
+    };
+    assert!(state.is_mapped(on_selected));
+    assert_eq!(
+        state.mapped_detail(on_selected).as_deref(),
+        Some("Mapped: CUSTOM / ANY (CC 23 ANY)")
+    );
+    assert!(!state.is_mapped(on_locked));
+    assert_eq!(state.mapped_detail(on_locked), None);
+
+    let auto_on_selected = PerformanceTarget::AutomationLock {
+        device: DeviceScope::Device(1),
+    };
+    let auto_on_locked = PerformanceTarget::AutomationLock {
+        device: DeviceScope::Device(2),
+    };
+    assert!(state.is_mapped(auto_on_selected));
+    assert!(!state.is_mapped(auto_on_locked));
+}
+
+#[test]
 fn a_non_matching_port_falls_back_to_the_device_filters() {
     let rack = two_device_rack();
     let mut rack = rack;
-    rack.apply_template(templates::by_name("E-MU Xboard25").unwrap());
+    install_template(&mut rack, "E-MU Xboard25");
     let tempo = rack.tempo_cell();
     let mut router = Router::new("Some Other Controller", tempo);
     send(&rack, &mut router, &[0x90, 60, 100]);
@@ -510,7 +587,7 @@ fn a_non_matching_port_falls_back_to_the_device_filters() {
 fn an_unmapped_cc_is_ignored_and_button_notes_do_not_leak_into_step_entry() {
     let mut rack = Rack::from_saved(&SavedState::default());
     rack.set_inputs(0, InputFilter::everything());
-    rack.apply_template(templates::by_name("Akai MPK mini").unwrap());
+    install_template(&mut rack, "Akai MPK mini");
     let tempo = rack.tempo_cell();
     let mut router = Router::new("MPK mini", tempo);
     let before_cutoff = rack.devices()[0].state.cutoff.get();
@@ -1026,8 +1103,11 @@ fn v29_maps_migrate_and_a_v30_map_round_trips_every_target() {
             })
             .collect(),
     };
-    let json = serde_json::to_vec(&saved_performance_from_map(&map)).unwrap();
-    let loaded: SavedPerformance = serde_json::from_slice(&json).unwrap();
+    let json = must(
+        serde_json::to_vec(&saved_performance_from_map(&map)),
+        "serialize performance map",
+    );
+    let loaded: SavedPerformance = must(serde_json::from_slice(&json), "read saved performance");
     let round = persist::performance_from_saved(&loaded);
     assert_eq!(round.template, map.template);
     assert_eq!(round.port_match, map.port_match);
@@ -1056,7 +1136,7 @@ fn a_v30_saved_target_converts_to_v31_focused_scopes() {
           {"input":{"kind":"cc","channel":null,"cc":9},"target":{"PatternSlot":6}}
         ]
     "#;
-    let bindings: Vec<SavedBinding> = serde_json::from_str(json).unwrap();
+    let bindings: Vec<SavedBinding> = must(serde_json::from_str(json), "parse v30 bindings");
     let saved = SavedPerformance {
         template: Some("old".to_string()),
         port_match: None,
@@ -1202,17 +1282,15 @@ fn sanitize_clamps_new_scopes_and_drops_missing_explicit_devices() {
         4,
         "targets naming a missing device drop"
     );
-    let knob = map
-        .bindings
-        .iter()
-        .find(|binding| {
-            binding.input
-                == MidiInput::Cc {
-                    channel: None,
-                    cc: 1,
-                }
-        })
-        .unwrap();
+    let Some(knob) = map.bindings.iter().find(|binding| {
+        binding.input
+            == MidiInput::Cc {
+                channel: None,
+                cc: 1,
+            }
+    }) else {
+        panic!("the effect knob binding is missing");
+    };
     assert_eq!(
         knob.target,
         PerformanceTarget::EffectKnob {
@@ -1223,17 +1301,15 @@ fn sanitize_clamps_new_scopes_and_drops_missing_explicit_devices() {
             index: 5,
         }
     );
-    let lfo = map
-        .bindings
-        .iter()
-        .find(|binding| {
-            binding.input
-                == MidiInput::Cc {
-                    channel: None,
-                    cc: 3,
-                }
-        })
-        .unwrap();
+    let Some(lfo) = map.bindings.iter().find(|binding| {
+        binding.input
+            == MidiInput::Cc {
+                channel: None,
+                cc: 3,
+            }
+    }) else {
+        panic!("the LFO binding is missing");
+    };
     assert_eq!(
         lfo.target,
         PerformanceTarget::Lfo {
@@ -1242,17 +1318,15 @@ fn sanitize_clamps_new_scopes_and_drops_missing_explicit_devices() {
             control: acid_app::lfo_control::LfoControl::Retrig,
         }
     );
-    let dial = map
-        .bindings
-        .iter()
-        .find(|binding| {
-            binding.input
-                == MidiInput::Cc {
-                    channel: None,
-                    cc: 4,
-                }
-        })
-        .unwrap();
+    let Some(dial) = map.bindings.iter().find(|binding| {
+        binding.input
+            == MidiInput::Cc {
+                channel: None,
+                cc: 4,
+            }
+    }) else {
+        panic!("the drum dial binding is missing");
+    };
     assert_eq!(
         dial.target,
         PerformanceTarget::DrumDial {
@@ -1260,17 +1334,15 @@ fn sanitize_clamps_new_scopes_and_drops_missing_explicit_devices() {
             dial: acid_app::drum_dial::Dial::Tune,
         }
     );
-    let slot = map
-        .bindings
-        .iter()
-        .find(|binding| {
-            binding.input
-                == MidiInput::Cc {
-                    channel: None,
-                    cc: 5,
-                }
-        })
-        .unwrap();
+    let Some(slot) = map.bindings.iter().find(|binding| {
+        binding.input
+            == MidiInput::Cc {
+                channel: None,
+                cc: 5,
+            }
+    }) else {
+        panic!("the pattern slot binding is missing");
+    };
     assert_eq!(
         slot.target,
         PerformanceTarget::PatternSlot {
@@ -1405,7 +1477,7 @@ fn v29_flat_maps_migrate_through_upgrade_and_direct_rack_load() {
 
 fn filtered_rack(filters: [InputFilter; 2]) -> Rack {
     let mut rack = Rack::from_saved(&SavedState::default());
-    rack.add(DeviceKind::Acid).unwrap();
+    must(rack.add(DeviceKind::Acid), "add acid device");
     for (index, filter) in filters.into_iter().enumerate() {
         rack.set_inputs(index, filter);
     }
@@ -1832,7 +1904,7 @@ fn learn_capture_follows_machine_filters_and_records_port_match() {
     assert_eq!(rack.performance().heard(), None);
     // Right port and channel: captured, with port_matched=false because the map's old port_match was Xboard.
     assert!(apply_cc(&rack, "ctrl", 2, 22, 100));
-    let heard = rack.performance().heard_capture().expect("captured");
+    let heard = must_some(rack.performance().heard_capture(), "captured");
     assert_eq!(
         heard.input,
         MidiInput::Cc {
@@ -1866,7 +1938,7 @@ fn learn_capture_follows_machine_filters_and_records_port_match() {
     };
     rack.performance().learn_start(target2);
     assert!(apply_cc(&rack, "nanoKONTROL2", 0, 23, 100));
-    let heard = rack.performance().heard_capture().expect("captured");
+    let heard = must_some(rack.performance().heard_capture(), "captured");
     assert!(heard.port_matched);
     assert_eq!(heard.source.as_deref(), Some("nanoKONTROL2"));
     rack.performance().cancel_learn();
@@ -2034,7 +2106,11 @@ fn the_binding_cap_is_shared_across_layers_and_keeps_the_newest() {
         "the total cap still holds across layers"
     );
     assert_eq!(
-        set.layers.last().unwrap().bindings.last().unwrap().target,
+        must_some(
+            must_some(set.layers.last(), "last layer").bindings.last(),
+            "newest binding",
+        )
+        .target,
         newest,
         "the newest binding survives, not the tail truncation of the last layer"
     );
@@ -2265,7 +2341,10 @@ fn selectors_are_absolute_on_cc_and_cycle_on_note_and_drive_their_state() {
         let _ = apply_cc(&rack, "p", 0, cc, 127);
     };
     sweep(1);
-    assert_eq!(shared.drum_voice(), *Drum::ALL.last().unwrap());
+    assert_eq!(
+        shared.drum_voice(),
+        *must_some(Drum::ALL.last(), "last drum")
+    );
     sweep(2);
     let selected_after_voice = shared.drum_voice();
     assert_eq!(
@@ -2328,7 +2407,7 @@ fn selectors_are_absolute_on_cc_and_cycle_on_note_and_drive_their_state() {
 #[test]
 fn algo_dispatch_routes_a_tx81z_device_to_its_own_selector() {
     let mut rack = Rack::from_saved(&SavedState::default());
-    let index = rack.add(DeviceKind::Tx81z).expect("room for a TX81Z");
+    let index = must(rack.add(DeviceKind::Tx81z), "room for a TX81Z");
     for i in 0..rack.devices().len() {
         rack.set_inputs(i, InputFilter::everything());
     }
@@ -2605,7 +2684,7 @@ fn max_bindings_truncates_at_256_and_keeps_the_newest() {
     );
     assert_eq!(map.bindings.len(), 256);
     assert_eq!(
-        map.bindings.last().unwrap().target,
+        must_some(map.bindings.last(), "newest binding").target,
         PerformanceTarget::Tempo
     );
     assert!(
@@ -2630,7 +2709,7 @@ fn max_bindings_truncates_at_256_and_keeps_the_newest() {
 fn a_template_knob_targets_the_selected_machine_without_its_ports() {
     let mut rack = Rack::from_saved(&SavedState::default());
     rack.set_inputs(0, InputFilter::silent());
-    rack.apply_template(templates::by_name("E-MU Xboard25").unwrap());
+    install_template(&mut rack, "E-MU Xboard25");
     let tempo = rack.tempo_cell();
     let mut router = Router::new("E-MU Xboard25:E-MU Xboard25 MIDI 1 16:0", tempo);
     send(&rack, &mut router, &[0x90, 60, 100]);
