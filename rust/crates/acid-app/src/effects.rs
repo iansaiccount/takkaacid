@@ -335,22 +335,22 @@ catalogue! {
     /// beside it.
     Vocoder => {
         label: "VOCODER",
-        knobs: ["SOURCE", "MIX", "SHIFT", "RELEASE", "", ""],
+        knobs: ["SOURCE", "MIX", "SHIFT", "RELEASE", "RES", "ATTACK"],
         // The `MOD` door is a door, not a state — like the compressor's `SC` key, its light is the slot's own state and no
         // `KindSwitch` describes it.
         switches: [None, None],
         // `SOURCE` at DEVICE (with no key, so it listens to its own sound — the old SELF launch), `MIX` three-quarters wet,
-        // `SHIFT` at no shift, `RELEASE` at about 22 ms: a fresh vocoder talks without a sample loaded and tracks its own
-        // sound tightly enough to articulate.
+        // `SHIFT` at no shift, `RELEASE` at about 22 ms, `RES` at the default Q 4 and `ATTACK` at about 22 ms: a fresh
+        // vocoder talks without a sample loaded and tracks its own sound tightly enough to articulate.
         launch: [
             ModSource::Device.index() as f32 / (ModSource::ALL.len() - 1) as f32,
             0.75,
             0.5,
             0.4,
-            0.0,
-            0.0,
+            0.4,
+            0.4,
         ],
-        says: "A vocoder: the SOURCE key cycles the modulator between DEVICE (pick SELF or another track from the device list) and SAMPLE, MIX blends the dry carrier back in, SHIFT moves the analysis bands up or down, and RELEASE smooths the envelope follower.",
+        says: "A vocoder: the SOURCE key cycles the modulator between DEVICE (pick SELF or another track from the device list) and SAMPLE, MIX blends the dry carrier back in, SHIFT moves the analysis bands up or down, RELEASE smooths the envelope follower, RES sharpens the band-pass, and ATTACK sets how fast the follower rises.",
         is_midi: false,
         resets_knobs: false,
         routable: false,
@@ -743,19 +743,27 @@ mod tests {
         assert_eq!(EffectKind::Vocoder.label(), "VOCODER");
         assert_eq!(
             EffectKind::Vocoder.knobs(),
-            ["SOURCE", "MIX", "SHIFT", "RELEASE", "", ""]
+            ["SOURCE", "MIX", "SHIFT", "RELEASE", "RES", "ATTACK"]
         );
         assert_eq!(EffectKind::Vocoder.switches(), [None, None]);
         assert_eq!(
             EffectKind::Vocoder.launch(),
-            [0.0, 0.75, 0.5, 0.4, 0.0, 0.0]
+            [0.0, 0.75, 0.5, 0.4, 0.4, 0.4]
         );
-        assert_eq!(EffectKind::Vocoder.knob_count(), 4);
+        assert_eq!(EffectKind::Vocoder.knob_count(), 6);
         assert_eq!(
             EffectKind::Vocoder.pages(),
             2,
-            "four captions derive two pages; the vocoder draws its own row and the page key is never drawn for it"
+            "six captions derive two pages; the vocoder draws its own row and its own `1/2` page key"
         );
+        for caption in ["RES", "ATTACK"] {
+            assert!(
+                EffectKind::Vocoder.says().contains(caption),
+                "{} should name {} in its sentence",
+                EffectKind::Vocoder.label(),
+                caption
+            );
+        }
         assert!(!EffectKind::Vocoder.is_midi());
         assert!(!EffectKind::Vocoder.resets_knobs());
         assert!(!EffectKind::Vocoder.routable());

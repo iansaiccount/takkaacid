@@ -884,3 +884,24 @@ The player confirmed the vocoder works and asked for a second page to make it mo
   `faster_attack_rises_to_a_step_sooner`, `defaults_reproduce_the_fixed_q_and_symmetric_follower`; the `BANDS`/`band_centres`/
   level/shift/release tests pass with the new `(0.4, 0.4)` arguments. Gates: `cargo test --workspace` passed (154 test binaries
   ok), `cargo clippy --workspace --all-targets -- -D warnings` passed, `cargo fmt --check` passed.
+
+- **Task P2 — the catalogue, the second page, and the live tests (2026-12-24).** `acid-app/src/effects.rs`: the vocoder's
+  `knobs` is `["SOURCE", "MIX", "SHIFT", "RELEASE", "RES", "ATTACK"]`, `launch[4] = 0.4`, `launch[5] = 0.4`, `says` names
+  `RES` and `ATTACK`, `knob_count()` 4 → 6, `pages()` 2 (the catalogue pin and the new `says` assertion updated in the
+  `effects.rs` unit test). `acid-app/src/ui/mixer_panel.rs`: `VocoderKnob::ALL` has six variants in saved order (`Res` and
+  `Attack` appended, `is_dial()` true for the five dials and false for `Source`, new ids `mix-vocoder-res`/
+  `mix-vocoder-attack`, new tips `VocoderRes`/`VocoderAttack`); `VocoderCell` treats `Res`/`Attack` as plain 0…1 percentage
+  dials like `MIX`/`SHIFT`/`RELEASE`. `draw_vocoder_row` takes `page` and `key` (the compressor's F3 signature) and draws the
+  page's dials: page 1 = `Mix`/`Shift`/`Release`, page 2 = `Res`/`Attack` plus one blank cell; `SOURCE` stays at
+  `extras[0]`, `MOD` at `extras[1]`, and the `1/2` `page_key` goes at `extras[2]` with id `mix-vocoder-page`, keeping the
+  `SOURCE`/`MOD`/`ON` ids stable across pages. The learning overlay (`draw_band`) maps the vocoder's visible cells through
+  the dial order at the current page offset (`dials.nth(base + i)`) and skips the blank page-2 cell, so a learn pick teaches
+  the knob the cell shows. `acid-app/src/ui/tips.rs`: added `Control::VocoderRes` and `Control::VocoderAttack`. Ruling: the
+  vocoder's pages are filled from its five dials (`MIX`/`SHIFT`/`RELEASE` then `RES`/`ATTACK`) rather than a raw
+  `knobs[base..base+3]` slice, because `SOURCE` is knob 0 but is drawn as the key at `extras[0]` — the plan's page split is
+  the source of truth (cost if wrong: none — the catalogue is still `[SOURCE, MIX, SHIFT, RELEASE, RES, ATTACK]` and the
+  learn overlay uses the same dial order). `acid-app/tests/vocoder_live.rs`: new
+  `the_page_key_flips_to_res_and_attack_and_they_write_the_last_two_knobs` (the `1/2` key flips to `RES`/`ATTACK`, page 2
+  hides the page-1 captions and keeps `DEVICE`/`MOD`/`OFF`, the dials write `knob(4)`/`knob(5)`, the first four knobs and the
+  rack row stay put, the blank cell writes nothing); all 15 existing tests stay green. Gates: `cargo test --workspace`
+  passed, `cargo clippy --workspace --all-targets -- -D warnings` passed, `cargo fmt --check` passed.

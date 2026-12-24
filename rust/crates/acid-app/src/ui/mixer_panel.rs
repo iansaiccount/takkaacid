@@ -430,7 +430,8 @@ fn draw_band(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, scale: f32, 
                 let scope = effect_scope(column, row, track_number);
                 // The visible three cells are one page of a slot's six knobs: a learn pick on a page-2 cell must teach the
                 // slot knob it shows, not the cell's own position. The vocoder's row rebinds both the cells and the pad: its
-                // dials are `MIX`/`SHIFT`/`RELEASE` (knobs 1/2/3) and its `SOURCE` key in `extras[0]` is knob 0.
+                // five dials are `MIX`/`SHIFT`/`RELEASE`/`RES`/`ATTACK` (knobs 1–5) across two pages, and its `SOURCE` key in
+                // `extras[0]` is knob 0.
                 let kind = column.slot().map(|slot| match row {
                     Row::Track => track.slots[slot].kind(),
                     Row::Global => rack.slots[slot].kind(),
@@ -442,19 +443,20 @@ fn draw_band(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, scale: f32, 
                     _ => 0,
                 };
                 for i in 0..3usize {
-                    // A blank cell on the visible page (the compressor's page 2 has one dial) is not a control: a learn pick
-                    // there would teach a knob the face does not show.
-                    if kind.is_some_and(|kind| kind.knobs()[base + i].is_empty()) {
-                        continue;
-                    }
+                    // A blank cell on the visible page (the compressor's and the vocoder's page 2 has one) is not a control:
+                    // a learn pick there would teach a knob the face does not show.
                     let index = match kind {
                         Some(EffectKind::Vocoder) => VocoderKnob::ALL
                             .into_iter()
                             .filter(|knob| knob.is_dial())
-                            .nth(i)
-                            .expect("the vocoder has three dials")
-                            .index(),
-                        _ => base + i,
+                            .nth(base + i)
+                            .map(VocoderKnob::index),
+                        Some(kind) if !kind.knobs()[base + i].is_empty() => Some(base + i),
+                        Some(_) => None,
+                        None => Some(base + i),
+                    };
+                    let Some(index) = index else {
+                        continue;
                     };
                     let target = crate::midi::performance::PerformanceTarget::EffectKnob {
                         scope,
@@ -605,7 +607,7 @@ fn draw_slot_row(
         }
         crate::effects::EffectKind::Vocoder => {
             draw_vocoder_row(
-                ui, state, rects, effect, slot, row, scope, control, scale, palette,
+                ui, state, rects, effect, slot, row, scope, control, page, key, scale, palette,
             );
         }
         EffectKind::MidiDelay | EffectKind::Chord | EffectKind::Arpeggiator => {
@@ -1402,22 +1404,27 @@ fn draw_compressor_row(
     }
 }
 
-/// One of the vocoder's four controls: `SOURCE` is the cycling key beside `MOD`, and `MIX`/`SHIFT`/`RELEASE` are the
-/// column's three dials. `ALL` is the saved order, so each control's [`Self::index`] is its slot knob cell.
+/// One of the vocoder's six controls: `SOURCE` is the cycling key beside `MOD`, and `MIX`/`SHIFT`/`RELEASE` on page 1 and
+/// `RES`/`ATTACK` on page 2 are the column's five dials. `ALL` is the saved order, so each control's [`Self::index`] is its
+/// slot knob cell.
 #[derive(Copy, Clone, PartialEq, Eq)]
 enum VocoderKnob {
     Source,
     Mix,
     Shift,
     Release,
+    Res,
+    Attack,
 }
 
 impl VocoderKnob {
-    const ALL: [VocoderKnob; 4] = [
+    const ALL: [VocoderKnob; 6] = [
         VocoderKnob::Source,
         VocoderKnob::Mix,
         VocoderKnob::Shift,
         VocoderKnob::Release,
+        VocoderKnob::Res,
+        VocoderKnob::Attack,
     ];
 
     /// Where this control's value sits in the slot's knob cells.
@@ -1428,12 +1435,16 @@ impl VocoderKnob {
             .expect("every knob is in ALL")
     }
 
-    /// Whether this control is drawn as a dial rather than the `SOURCE` key. The three dials are the non-`Source`
+    /// Whether this control is drawn as a dial rather than the `SOURCE` key. The five dials are the non-`Source`
     /// variants, derived here rather than listed again, so the drawn order cannot drift from the saved indices.
     fn is_dial(self) -> bool {
         match self {
             VocoderKnob::Source => false,
-            VocoderKnob::Mix | VocoderKnob::Shift | VocoderKnob::Release => true,
+            VocoderKnob::Mix
+            | VocoderKnob::Shift
+            | VocoderKnob::Release
+            | VocoderKnob::Res
+            | VocoderKnob::Attack => true,
         }
     }
 
@@ -1444,6 +1455,8 @@ impl VocoderKnob {
             VocoderKnob::Mix => "mix-vocoder-mix",
             VocoderKnob::Shift => "mix-vocoder-shift",
             VocoderKnob::Release => "mix-vocoder-release",
+            VocoderKnob::Res => "mix-vocoder-res",
+            VocoderKnob::Attack => "mix-vocoder-attack",
         }
     }
 
@@ -1455,14 +1468,16 @@ impl VocoderKnob {
             VocoderKnob::Mix => tips::Control::VocoderMix,
             VocoderKnob::Shift => tips::Control::VocoderShift,
             VocoderKnob::Release => tips::Control::VocoderRelease,
+            VocoderKnob::Res => tips::Control::VocoderRes,
+            VocoderKnob::Attack => tips::Control::VocoderAttack,
         }
     }
 }
 
 /// One vocoder dial, read from and written to the slot's own knob cell.
 ///
-/// `MIX`, `SHIFT` and `RELEASE` are plain 0...1 positions. `SOURCE` is no longer a dial — it is the cycling key in
-/// [`draw_vocoder_row`] — but the cell keeps its arms so the match stays written out in full.
+/// `MIX`, `SHIFT`, `RELEASE`, `RES` and `ATTACK` are plain 0...1 positions. `SOURCE` is no longer a dial — it is the cycling
+/// key in [`draw_vocoder_row`] — but the cell keeps its arms so the match stays written out in full.
 struct VocoderCell<'a> {
     slot: &'a crate::state::EffectSlot,
     knob: VocoderKnob,
@@ -1483,26 +1498,36 @@ impl KnobSource for VocoderCell<'_> {
             VocoderKnob::Source => {
                 ModSource::from_position(value).index() as f32 / (ModSource::ALL.len() - 1) as f32
             }
-            VocoderKnob::Mix | VocoderKnob::Shift | VocoderKnob::Release => value,
+            VocoderKnob::Mix
+            | VocoderKnob::Shift
+            | VocoderKnob::Release
+            | VocoderKnob::Res
+            | VocoderKnob::Attack => value,
         }
     }
     fn value_text(&self, value: f32) -> String {
         match self.knob {
             VocoderKnob::Source => ModSource::from_position(value).label().to_string(),
-            VocoderKnob::Mix | VocoderKnob::Shift | VocoderKnob::Release => {
+            VocoderKnob::Mix
+            | VocoderKnob::Shift
+            | VocoderKnob::Release
+            | VocoderKnob::Res
+            | VocoderKnob::Attack => {
                 format!("{:.0}%", value.clamp(0.0, 1.0) * 100.0)
             }
         }
     }
 }
 
-/// One row of the vocoder's column: the `SOURCE` cycling key, the `MIX`/`SHIFT`/`RELEASE` dials, the `MOD` door and `ON`.
+/// One row of the vocoder's column: the `SOURCE` cycling key, the current page's dials (`MIX`/`SHIFT`/`RELEASE` on page 1,
+/// `RES`/`ATTACK` on page 2), the `MOD` door, the `1/2` page key and `ON`.
 ///
 /// The `SOURCE` key sits in the spare rect beside `MOD`, shows the current source's label, and a press advances the saved
 /// detent (`knobs[0]`) so the save file and the learn target stay the same. The `MOD` key is a **door and a light**, the
 /// compressor's `SC` pattern: lit while `SAMPLE` has a loaded file or `DEVICE` is keyed, and a click routes through
 /// `ui::open_vocoder_mod` to whatever that source opens. `DEVICE` with no key is `SELF`, and the door opens the sidechain
-/// card whose `SELF` row selects that; its tip says so while `sidechain == 0`.
+/// card whose `SELF` row selects that; its tip says so while `sidechain == 0`. The `SOURCE`/`MOD`/`ON` keys keep their rects
+/// and ids on both pages; only the three knob cells rebind, and the `1/2` key sits in `extras[2]` as on the compressor.
 #[allow(clippy::too_many_arguments)]
 fn draw_vocoder_row(
     ui: &mut egui::Ui,
@@ -1513,13 +1538,23 @@ fn draw_vocoder_row(
     row: Row,
     scope: crate::midi::performance::EffectScope,
     control: tips::Control,
+    page: usize,
+    key: EffectPageKey,
     scale: f32,
     palette: Palette,
 ) {
     let global = row == Row::Global;
-    let captions = crate::effects::EffectKind::Vocoder.knobs();
-    let dials = VocoderKnob::ALL.into_iter().filter(|knob| knob.is_dial());
-    for (rect, knob) in rects.knobs.iter().zip(dials) {
+    let kind = crate::effects::EffectKind::Vocoder;
+    let captions = kind.knobs();
+    let base = (page - 1) * 3;
+    for (cell, rect) in rects.knobs.iter().enumerate() {
+        let Some(knob) = VocoderKnob::ALL
+            .into_iter()
+            .filter(|knob| knob.is_dial())
+            .nth(base + cell)
+        else {
+            continue;
+        };
         let index = knob.index();
         knob_cell(
             ui,
@@ -1531,6 +1566,19 @@ fn draw_vocoder_row(
             knob.control(),
             effect_knob_target(scope, index),
             None,
+            scale,
+            palette,
+        );
+    }
+    if kind.pages() > 1 {
+        page_key(
+            ui,
+            state,
+            rects.extras[2],
+            egui::Id::unique(("mix-vocoder-page", slot, global)),
+            page,
+            kind,
+            key,
             scale,
             palette,
         );

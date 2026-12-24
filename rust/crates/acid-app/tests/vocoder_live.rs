@@ -1,4 +1,4 @@
-//! The vocoder's face, driven through real egui frames: its `SOURCE` key, its three dials, its `MOD` door and the
+//! The vocoder's face, driven through real egui frames: its `SOURCE` key, its two pages of dials, its `MOD` door and the
 //! file-picker request.
 //!
 //! Everything is measured at the design size, where the mixer's band rows are their design pixels, and every position comes
@@ -922,5 +922,153 @@ fn a_single_note_passes_through_a_mismatched_modulator() {
     assert!(
         peak > dry_peak * 0.5,
         "a lone note passes through the bank's skirts rather than being suppressed: wet {peak} vs dry {dry_peak}"
+    );
+}
+
+#[test]
+fn the_page_key_flips_to_res_and_attack_and_they_write_the_last_two_knobs() {
+    // The vocoder is two pages: page 1 is MIX/SHIFT/RELEASE, page 2 RES/ATTACK with one blank cell, and the `1/2` key sits in
+    // the third spare rect beside SOURCE and MOD. Page 1's cells write knobs 1–3, page 2's dials write knobs 4 and 5, and
+    // SOURCE/MOD/ON keep their rects and ids on both pages.
+    let ctx = Context::default();
+    let (mut panel, shared) = vocoder_panel();
+    let row = vocoder_cells();
+    let row_captions = |output: &eframe::egui::FullOutput| -> Vec<String> {
+        painted_text_rects(output)
+            .into_iter()
+            .filter(|(rect, _)| row.cell.contains(rect.center()))
+            .map(|(_, text)| text)
+            .collect()
+    };
+
+    let page_one = row_captions(&run_frame(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![],
+    ));
+    for caption in ["MIX", "SHIFT", "RELEASE"] {
+        assert!(
+            page_one.iter().any(|line| line == caption),
+            "page 1 shows {caption}: {page_one:?}"
+        );
+    }
+    for ghost in ["RES", "ATTACK"] {
+        assert!(
+            !page_one.iter().any(|line| line == ghost),
+            "page 1 hides {ghost}: {page_one:?}"
+        );
+    }
+    assert!(
+        page_one.iter().any(|line| line == "1/2"),
+        "the page key is on the row: {page_one:?}"
+    );
+
+    // The `1/2` key is the third spare rect, right of SOURCE and MOD.
+    assert!(
+        row.extras[1].right() < row.extras[2].left(),
+        "the page key sits beside SOURCE and MOD: {:?} {:?}",
+        row.extras[1],
+        row.extras[2]
+    );
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        row.extras[2].center(),
+        Modifiers::NONE,
+    );
+    let page_two = row_captions(&run_frame(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![],
+    ));
+    for caption in ["RES", "ATTACK"] {
+        assert!(
+            page_two.iter().any(|line| line == caption),
+            "page 2 shows {caption}: {page_two:?}"
+        );
+    }
+    for ghost in ["MIX", "SHIFT", "RELEASE"] {
+        assert!(
+            !page_two.iter().any(|line| line == ghost),
+            "page 2 hides {ghost}: {page_two:?}"
+        );
+    }
+    for key in ["DEVICE", "MOD", "OFF"] {
+        assert!(
+            page_two.iter().any(|line| line == key),
+            "the {key} key stays on page 2: {page_two:?}"
+        );
+    }
+
+    // Dragging the page-2 dials writes knobs 4 and 5 and leaves the first four alone.
+    let height = row.knobs[0].height();
+    let before = [
+        shared.slots[0].knob(0),
+        shared.slots[0].knob(1),
+        shared.slots[0].knob(2),
+        shared.slots[0].knob(3),
+    ];
+    let res_before = shared.slots[0].knob(4);
+    drag_knob(
+        &ctx,
+        &mut panel,
+        &shared,
+        row.knobs[0].center(),
+        -height * 0.2,
+    );
+    assert!(
+        shared.slots[0].knob(4) > res_before,
+        "RES writes the slot's fifth knob: {res_before} -> {}",
+        shared.slots[0].knob(4)
+    );
+    let attack_before = shared.slots[0].knob(5);
+    drag_knob(
+        &ctx,
+        &mut panel,
+        &shared,
+        row.knobs[1].center(),
+        -height * 0.2,
+    );
+    assert!(
+        shared.slots[0].knob(5) > attack_before,
+        "ATTACK writes the slot's sixth knob: {attack_before} -> {}",
+        shared.slots[0].knob(5)
+    );
+    for (index, value) in before.into_iter().enumerate() {
+        assert_eq!(
+            shared.slots[0].knob(index),
+            value,
+            "page 2 leaves knob {index} alone"
+        );
+    }
+    // The rack's row keeps its own page-2 knobs: the drag above only touched the track's.
+    assert_eq!(
+        panel.global.slots[0].knob(4),
+        EffectKind::Vocoder.launch()[4]
+    );
+    assert_eq!(
+        panel.global.slots[0].knob(5),
+        EffectKind::Vocoder.launch()[5]
+    );
+
+    // The blank third cell on page 2 is not a control: a drag there moves neither page-2 knob.
+    let untouched = [shared.slots[0].knob(4), shared.slots[0].knob(5)];
+    drag_knob(
+        &ctx,
+        &mut panel,
+        &shared,
+        row.knobs[2].center(),
+        -height * 0.2,
+    );
+    assert_eq!(
+        [shared.slots[0].knob(4), shared.slots[0].knob(5)],
+        untouched,
+        "the blank page-2 cell writes nothing"
     );
 }
