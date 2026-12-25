@@ -378,8 +378,8 @@ pub struct PanelState {
     pub mixer: bool,
     /// When the clip lamp stops holding after the last clip consumed from the master.
     pub clip_until: Option<std::time::Instant>,
-    /// The device number the rack has soloed, if any; the mixer strip's SOLO key reads it.
-    pub solo: Option<usize>,
+    /// The device numbers the rack has soloed, in rack order; every soloed key reads it.
+    pub solo: Vec<usize>,
     /// Whether the `SONG` timeline face is up. It takes over the same middle bands as MIX and ROLL.
     pub timeline: bool,
     /// The timeline face's view: mirrored arrangement/lanes/playhead plus the panel's selection and drags.
@@ -513,7 +513,7 @@ impl Default for PanelState {
             dirty: false,
             volume: acid_core::engine::DEFAULT_VOLUME_KNOB,
             clip_until: None,
-            solo: None,
+            solo: Vec::new(),
             midi_given_up: false,
             reprobe_requested: false,
             picker: PickerState::default(),

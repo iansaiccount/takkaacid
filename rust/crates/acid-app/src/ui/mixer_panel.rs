@@ -2285,7 +2285,7 @@ fn draw_strip(
         palette,
     );
     let solo_target = crate::midi::performance::PerformanceTarget::Solo { device };
-    let soloed = state.solo == Some(device_number);
+    let soloed = state.solo.contains(&device_number);
     let solo_key = ui.interact(
         rects.solo,
         ui.scope_id().with(("mix-solo", index)),
@@ -2300,7 +2300,10 @@ fn draw_strip(
         palette,
     );
     if solo_key.clicked() && !learning {
-        state.device_request = Some(crate::device::Request::ToggleSolo(index));
+        state.device_request = Some(crate::device::Request::ClickSolo {
+            index,
+            chain: false,
+        });
     }
     learn::hover(&solo_key, state, tips::Control::MixSolo, solo_target);
 
@@ -2319,7 +2322,10 @@ fn draw_strip(
         palette,
     );
     if key.clicked() && !learning {
-        state.device_request = Some(crate::device::Request::SetMute(index, !muted));
+        state.device_request = Some(crate::device::Request::ClickMute {
+            index,
+            chain: false,
+        });
     }
     learn::hover(
         &key,

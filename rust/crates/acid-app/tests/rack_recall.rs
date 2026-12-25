@@ -118,7 +118,7 @@ fn a_recall_replaces_the_machines_and_answers_what_is_left_to_do() {
     rack.devices()[0].state.set_mute(true);
     rack.devices()[0].state.set_reversed(true);
     rack.devices()[0].state.set_transpose(-7);
-    rack.toggle_solo(0);
+    rack.click_solo(0, false);
     let mut panel = PanelState::default();
     panel.songs.bank_file = Some("Live".to_string());
     panel.open_device_card(0);
@@ -181,7 +181,7 @@ fn a_recall_replaces_the_machines_and_answers_what_is_left_to_do() {
         );
         assert_eq!(device.state.transpose(), 0, "and in tune");
     }
-    assert_eq!(rack.solo(), None, "a recall forgets solo too");
+    assert!(rack.soloed().is_empty(), "a recall forgets solo too");
     for device in rack.devices() {
         assert!(!device.state.solo_active(), "and every solo gate is clear");
     }

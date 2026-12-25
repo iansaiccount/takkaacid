@@ -3965,14 +3965,17 @@ fn solo_is_not_saved_and_a_manual_mute_survives_while_solo_is_on() {
         .add(DeviceKind::Acid)
         .expect("room for a second device");
     rack.devices()[0].state.set_mute(true);
-    rack.toggle_solo(second);
+    rack.click_solo(second, false);
     let saved = rack_to_saved(&rack);
     assert!(saved.devices[0].muted, "the manual mute is written");
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &saved).unwrap();
     let back = load(dir.path()).unwrap().unwrap();
     let rebuilt = Rack::from_saved(&back);
-    assert_eq!(rebuilt.solo(), None, "solo is monitoring, never saved");
+    assert!(
+        rebuilt.soloed().is_empty(),
+        "solo is monitoring, never saved"
+    );
     assert!(rebuilt.devices()[0].state.is_muted());
     assert!(!rebuilt.devices()[0].state.solo_active());
     assert!(!rebuilt.devices()[1].state.solo_active());

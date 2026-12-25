@@ -1846,7 +1846,7 @@ impl TakkaApp {
             })
             .collect();
         self.panel.strip.selected = self.rack.selected();
-        self.panel.solo = self.rack.solo();
+        self.panel.solo = self.rack.soloed();
         // And the face is the selected device's: the panel paints one machine at a time, in that machine's colours.
         self.panel.scheme = self.rack.device().scheme;
         // The mixer's strips: one state per device in rack order, and the rack's one mix. The same `Arc`s the audio thread
@@ -2510,15 +2510,11 @@ impl TakkaApp {
                     self.notice("no device there".to_string());
                 }
             }
-            // The index the key was drawn for, not the one on the panel: `SetMute` carries its own.
-            device::Request::ToggleSolo(index) => self.rack.toggle_solo(index),
+            // The index the key was drawn for, not the one on the panel: each click carries its own.
+            device::Request::ClickSolo { index, chain } => self.rack.click_solo(index, chain),
             device::Request::ToggleKeyboardLock(index) => self.rack.toggle_keyboard_lock(index),
             device::Request::ToggleAutomationLock(index) => self.rack.toggle_automation_lock(index),
-            device::Request::SetMute(index, muted) => {
-                if let Some(device) = self.rack.devices().get(index) {
-                    device.state.set_mute(muted);
-                }
-            }
+            device::Request::ClickMute { index, chain } => self.rack.click_mute(index, chain),
             device::Request::Add(kind) => match self.rack.add(kind) {
                 Ok(index) => {
                     self.rack.select(index);

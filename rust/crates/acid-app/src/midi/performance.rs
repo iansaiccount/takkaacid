@@ -17,7 +17,7 @@ use acid_core::timing::{MAX_BPM, MIN_BPM, clamp_bpm};
 use arc_swap::ArcSwap;
 
 use crate::amp_env::AmpEnvControl;
-use crate::device::{BusState, DeviceKind, GlobalMix};
+use crate::device::{BusState, DeviceKind, GlobalMix, chain_after_click};
 use crate::drum_dial::Dial;
 use crate::juno_knobs::{JunoKnob, chorus, set_chorus, set_wave, wave};
 use crate::knobs::Knob;
@@ -3452,20 +3452,37 @@ fn apply_button(state: &PerformanceState, bus: &BusState, target: PerformanceTar
             if !bus.numbers.contains(&number) {
                 return;
             }
-            let next = if bus.global.soloed() == Some(number) {
-                None
-            } else {
-                Some(number)
-            };
-            bus.global.set_soloed(next);
+            let current: Vec<usize> = bus
+                .slots
+                .iter()
+                .zip(&bus.numbers)
+                .filter(|(slot, _)| slot.is_soloed())
+                .map(|(_, number)| *number)
+                .collect();
+            let next = chain_after_click(&current, number, false);
+            let active = !next.is_empty();
             for (slot, slot_number) in bus.slots.iter().zip(&bus.numbers) {
-                slot.set_solo(next.is_some(), next == Some(*slot_number));
+                slot.set_solo(active, next.contains(slot_number));
             }
         }
         PerformanceTarget::Mute { device } => {
-            if let Some(shared) = resolve_device(state, bus, device) {
-                let now = shared.is_muted();
-                shared.set_mute(!now);
+            let number = match device {
+                DeviceScope::Focused => state.automation_device(),
+                DeviceScope::Device(number) => number,
+            };
+            if !bus.numbers.contains(&number) {
+                return;
+            }
+            let current: Vec<usize> = bus
+                .slots
+                .iter()
+                .zip(&bus.numbers)
+                .filter(|(slot, _)| slot.is_muted())
+                .map(|(_, number)| *number)
+                .collect();
+            let next = chain_after_click(&current, number, false);
+            for (slot, slot_number) in bus.slots.iter().zip(&bus.numbers) {
+                slot.set_mute(next.contains(slot_number));
             }
         }
         // A lock target's own `Focused` scope is the selected device, not the automation lock's: toggling a lock must

@@ -378,11 +378,14 @@ fn the_solo_key_asks_to_toggle_that_strip_and_explains_itself() {
     );
     assert_eq!(
         panel.device_request,
-        Some(acid_app::device::Request::ToggleSolo(0)),
+        Some(acid_app::device::Request::ClickSolo {
+            index: 0,
+            chain: false
+        }),
         "SOLO asks the rack to toggle this strip"
     );
     panel.device_request = None;
-    panel.solo = Some(panel.performance.focus_device());
+    panel.solo = vec![panel.performance.focus_device()];
     let words = painted_text(&run_frame(
         &ctx,
         design_screen(),
@@ -394,7 +397,7 @@ fn the_solo_key_asks_to_toggle_that_strip_and_explains_itself() {
         words.iter().any(|line| line == "SOLO ON"),
         "the soloed strip's key reads SOLO ON: {words:?}"
     );
-    panel.solo = None;
+    panel.solo = Vec::new();
     let words = painted_text(&run_frame(
         &ctx,
         design_screen(),

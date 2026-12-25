@@ -685,7 +685,10 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, panel: Rect, s: f32) {
     let muted = device_muted(&state.strip, index);
     let mute = transport::card_button(ui, "device-card-mute", rows.mute, mute_label(muted), muted);
     if mute.clicked() {
-        asked = Some(Request::SetMute(index, !muted));
+        asked = Some(Request::ClickMute {
+            index,
+            chain: false,
+        });
     }
     tips::hover(&mute, state.tooltips, tips::Control::DeviceMute);
 

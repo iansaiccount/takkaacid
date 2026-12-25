@@ -230,7 +230,10 @@ fn the_mute_key_carries_the_cell_it_was_drawn_for() {
     click(&ctx, &mut panel, &state, mute_rect(cells[1]).center());
     assert_eq!(
         panel.device_request,
-        Some(Request::SetMute(1, false)),
+        Some(Request::ClickMute {
+            index: 1,
+            chain: false
+        }),
         "muting a device that is already muted must ask to unmute that device"
     );
 }
@@ -247,7 +250,10 @@ fn the_solo_key_carries_the_cell_it_was_drawn_for_and_is_learnable() {
     click(&ctx, &mut panel, &state, solo_rect(cells[1]).center());
     assert_eq!(
         panel.device_request,
-        Some(Request::ToggleSolo(1)),
+        Some(Request::ClickSolo {
+            index: 1,
+            chain: false
+        }),
         "SOLO asks the rack to toggle that cell's device"
     );
 
@@ -398,10 +404,10 @@ fn the_solo_key_lights_when_that_cell_is_soloed() {
             .map(|(_, colour)| *colour)
     };
 
-    panel.solo = None;
+    panel.solo = Vec::new();
     let output = run(&ctx, &mut panel, &state, vec![]);
     let dark = fill_of(&output).expect("the unlit SOLO key face is painted");
-    panel.solo = Some(1);
+    panel.solo = vec![1];
     let output = run(&ctx, &mut panel, &state, vec![]);
     let lit = fill_of(&output).expect("the lit SOLO key face is painted");
     assert_ne!(lit, dark, "the soloed device's S key lights");

@@ -728,7 +728,10 @@ fn the_mute_key_on_the_card_asks_for_the_device_it_is_about() {
     click(&ctx, &mut panel, &state, rows.mute.center());
     assert_eq!(
         panel.device_request,
-        Some(Request::SetMute(1, false)),
+        Some(Request::ClickMute {
+            index: 1,
+            chain: false
+        }),
         "a muted device's key asks to unmute it"
     );
 }

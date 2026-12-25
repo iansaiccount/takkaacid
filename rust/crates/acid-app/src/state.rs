@@ -679,7 +679,8 @@ pub struct SharedState {
     /// True when the player has muted this device. A gain, not a stop: the audio thread reads it once per block and the
     /// sequencer keeps running underneath, so unmuting rejoins on the beat instead of restarting the pattern.
     pub mute: AtomicBool,
-    /// Whether the rack has any solo active, and whether this device is the soloed one. Both false when no solo is on.
+    /// Whether the rack has any solo active, and whether this device is in the rack's solo chain. Both false when no
+    /// solo is on.
     pub solo_active: AtomicBool,
     pub solo_me: AtomicBool,
     /// Step the transport is on, `0..pattern.len()`, published by the audio thread for the LEDs.
@@ -1054,12 +1055,12 @@ impl SharedState {
         self.solo_active.load(Ordering::Relaxed)
     }
 
-    /// Whether this device is the one the rack's solo is hearing.
+    /// Whether this device is in the rack's solo chain.
     pub fn is_soloed(&self) -> bool {
         self.solo_me.load(Ordering::Relaxed)
     }
 
-    /// Set the rack's solo gate for this device: `active` when any solo is on, `me` when this one is it.
+    /// Set the rack's solo gate for this device: `active` when any solo is on, `me` when this one is in the chain.
     pub fn set_solo(&self, active: bool, me: bool) {
         if active {
             self.solo_me.store(me, Ordering::Relaxed);
@@ -1070,14 +1071,16 @@ impl SharedState {
         }
     }
 
-    /// Whether the mixer should silence this strip: another device is soloed, or no solo is on and this one is muted by hand.
-    /// A soloed device is audible even if it was muted by hand; clearing solo restores the manual mute untouched.
+    /// Whether the mixer should silence this strip: a solo is active and this strip is not in the solo chain, or no solo
+    /// is on and this one is muted by hand. A device in the solo chain is audible even if it was muted by hand; clearing
+    /// solo restores the manual mute untouched.
     pub fn solo_mutes(&self) -> Option<bool> {
         self.solo_active().then_some(!self.is_soloed())
     }
 
-    /// Whether the mixer should silence this strip: another device is soloed, or no solo is on and this one is muted by hand.
-    /// A soloed device is audible even if it was muted by hand; clearing solo restores the manual mute untouched.
+    /// Whether the mixer should silence this strip: a solo is active and this strip is not in the solo chain, or no solo
+    /// is on and this one is muted by hand. A device in the solo chain is audible even if it was muted by hand; clearing
+    /// solo restores the manual mutes untouched.
     pub fn is_silenced(&self) -> bool {
         self.solo_mutes().unwrap_or_else(|| self.is_muted())
     }
