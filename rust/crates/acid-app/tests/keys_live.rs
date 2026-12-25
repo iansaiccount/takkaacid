@@ -142,7 +142,7 @@ fn two_devices() -> (Arc<SharedState>, Arc<SharedState>, PanelState) {
 #[test]
 fn the_keyboard_lock_plays_its_device_while_another_is_selected() {
     let (first, second, mut panel) = two_devices();
-    panel.performance.set_keyboard_lock(Some(2));
+    panel.performance.set_keyboard_locks(vec![2]);
     frames(&first, &mut panel, vec![vec![]]);
 
     frames(&first, &mut panel, vec![vec![key_event(Key::A, true)]]);
@@ -166,7 +166,7 @@ fn the_keyboard_lock_plays_its_device_while_another_is_selected() {
 #[test]
 fn a_locked_note_key_does_not_write_the_selected_devices_step() {
     let (first, second, mut panel) = two_devices();
-    panel.performance.set_keyboard_lock(Some(2));
+    panel.performance.set_keyboard_locks(vec![2]);
     panel.step_mode = true;
     let before = first.pattern().steps;
     let second_before = second.pattern().steps;
@@ -200,7 +200,7 @@ fn a_locked_note_key_does_not_write_the_selected_devices_step() {
 #[test]
 fn changing_the_keyboard_lock_while_a_key_is_held_releases_the_old_device() {
     let (first, second, mut panel) = two_devices();
-    panel.performance.set_keyboard_lock(Some(2));
+    panel.performance.set_keyboard_locks(vec![2]);
     frames(
         &first,
         &mut panel,
@@ -210,7 +210,7 @@ fn changing_the_keyboard_lock_while_a_key_is_held_releases_the_old_device() {
 
     // Move the lock to the selected device while A is still down: the note belongs to the device that was pressed, so it
     // lets go before the target moves.
-    panel.performance.set_keyboard_lock(Some(1));
+    panel.performance.set_keyboard_locks(vec![1]);
     frames(&first, &mut panel, vec![vec![]]);
     assert!(second.notes.is_empty(), "the old device let go of the note");
     assert!(

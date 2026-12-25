@@ -275,7 +275,7 @@ fn the_solo_key_carries_the_cell_it_was_drawn_for_and_is_learnable() {
 }
 
 #[test]
-fn the_lock_keys_ask_to_toggle_that_cells_lock_and_are_learnable() {
+fn the_lock_keys_send_a_normal_strip_click_and_a_shift_chain_click() {
     let state = SharedState::new();
     let mut panel = panel_of(&[("ACID 1", true, false), ("BASS", true, false)]);
     panel.strip.selected = 0;
@@ -286,20 +286,67 @@ fn the_lock_keys_ask_to_toggle_that_cells_lock_and_are_learnable() {
     click(&ctx, &mut panel, &state, key_lock_rect(cells[1]).center());
     assert_eq!(
         panel.device_request,
-        Some(Request::ToggleKeyboardLock(1)),
-        "the keyboard lock key asks to lock that cell's device"
+        Some(Request::ClickKeyboardLock {
+            index: 1,
+            chain: false
+        }),
+        "a normal click on the keyboard lock key asks to isolate that cell's device"
+    );
+    panel.device_request = None;
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &state,
+        key_lock_rect(cells[1]).center(),
+        Modifiers::SHIFT,
+    );
+    assert_eq!(
+        panel.device_request,
+        Some(Request::ClickKeyboardLock {
+            index: 1,
+            chain: true
+        }),
+        "a Shift-click asks to add or clear that cell's device in the keyboard chain"
     );
     panel.device_request = None;
     click(&ctx, &mut panel, &state, auto_lock_rect(cells[1]).center());
     assert_eq!(
         panel.device_request,
-        Some(Request::ToggleAutomationLock(1)),
-        "the automation lock key asks to lock that cell's device"
+        Some(Request::ClickAutomationLock {
+            index: 1,
+            chain: false
+        }),
+        "a normal click on the automation lock key asks to isolate that cell's device"
+    );
+    panel.device_request = None;
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &state,
+        auto_lock_rect(cells[1]).center(),
+        Modifiers::SHIFT,
+    );
+    assert_eq!(
+        panel.device_request,
+        Some(Request::ClickAutomationLock {
+            index: 1,
+            chain: true
+        }),
+        "a Shift-click asks to add or clear that cell's device in the automation chain"
     );
 
     panel.device_request = None;
     panel.learn = acid_app::ui::learn::Step::Choosing;
-    click(&ctx, &mut panel, &state, key_lock_rect(cells[0]).center());
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &state,
+        key_lock_rect(cells[0]).center(),
+        Modifiers::SHIFT,
+    );
     assert_eq!(
         panel.learn,
         acid_app::ui::learn::Step::Listening(PerformanceTarget::KeyboardLock {
@@ -308,11 +355,18 @@ fn the_lock_keys_ask_to_toggle_that_cells_lock_and_are_learnable() {
     );
     assert_eq!(
         panel.device_request, None,
-        "picking KEY LOCK learns it without toggling the lock or selecting the cell"
+        "picking KEY LOCK learns it without toggling the lock or selecting the cell, even with Shift"
     );
 
     panel.learn = acid_app::ui::learn::Step::Choosing;
-    click(&ctx, &mut panel, &state, auto_lock_rect(cells[0]).center());
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &state,
+        auto_lock_rect(cells[0]).center(),
+        Modifiers::SHIFT,
+    );
     assert_eq!(
         panel.learn,
         acid_app::ui::learn::Step::Listening(PerformanceTarget::AutomationLock {
@@ -320,6 +374,52 @@ fn the_lock_keys_ask_to_toggle_that_cells_lock_and_are_learnable() {
         })
     );
     assert_eq!(panel.device_request, None);
+}
+
+#[test]
+fn the_lock_keys_light_for_every_member_of_a_chain() {
+    let state = SharedState::new();
+    let mut panel = panel_of(&[
+        ("ACID 1", true, false),
+        ("ACID 2", true, false),
+        ("ACID 3", true, false),
+    ]);
+    panel.performance.set_keyboard_locks(vec![2, 3]);
+    panel.performance.set_automation_locks(vec![1, 3]);
+    let performance = std::sync::Arc::clone(&panel.performance);
+    for cell in &mut panel.strip.cells {
+        cell.key_locked = performance.keyboard_locked(cell.number);
+        cell.auto_locked = performance.automation_locked(cell.number);
+    }
+    let ctx = Context::default();
+    let cells = strip_cells(layout(screen()).strip);
+    let accent = acid_app::ui::theme::palette(panel.strip.cells[0].scheme).led_accent;
+    let stroke_at = |output: &FullOutput, target: Rect| {
+        painted_strokes(output)
+            .into_iter()
+            .find(|(rect, _)| {
+                (rect.left() - target.left()).abs() < 1.0
+                    && (rect.top() - target.top()).abs() < 1.0
+                    && (rect.width() - target.width()).abs() < 1.0
+                    && (rect.height() - target.height()).abs() < 1.0
+            })
+            .map(|(_, stroke)| stroke.color)
+    };
+
+    let output = run(&ctx, &mut panel, &state, vec![]);
+    for (index, cell) in cells.iter().enumerate() {
+        let number = index + 1;
+        assert_eq!(
+            stroke_at(&output, key_lock_rect(*cell)) == Some(accent),
+            matches!(number, 2 | 3),
+            "device {number}'s keyboard lock key lights exactly when it is in the chain"
+        );
+        assert_eq!(
+            stroke_at(&output, auto_lock_rect(*cell)) == Some(accent),
+            matches!(number, 1 | 3),
+            "device {number}'s automation lock key lights exactly when it is in the chain"
+        );
+    }
 }
 
 #[test]

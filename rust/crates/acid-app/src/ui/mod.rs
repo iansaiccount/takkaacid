@@ -2130,7 +2130,8 @@ fn keyboard_target(
     state: &PanelState,
 ) -> Option<(Arc<SharedState>, crate::device::DeviceKind, usize)> {
     let selected = state.face_device_number();
-    let locked = state.performance.keyboard_lock()?;
+    // Temporary single-target adapter until Task 5 routes a keyboard chain across devices.
+    let locked = *state.performance.keyboard_locks().first()?;
     if locked == selected {
         return None;
     }

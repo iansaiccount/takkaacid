@@ -161,7 +161,9 @@ impl Router {
                 // The keyboard lock pins notes to one device regardless of the selection, `NOTE FOCUS` or the device's
                 // PORTS/CHANNEL filter — exactly as the focused-machine path does. Only the role still gates: a
                 // controller-only box never starts a note.
-                let target = match bus.performance.keyboard_lock() {
+                // Temporary single-target adapter until Task 4 routes a keyboard chain to every locked device.
+                let keyboard_lock = bus.performance.keyboard_locks().first().copied();
+                let target = match keyboard_lock {
                     Some(number) => Some(number),
                     None => bus
                         .performance
@@ -297,7 +299,7 @@ mod tests {
         let mut router = Router::new("Launchkey MIDI", Arc::new(AtomicF32::new(130.0)));
 
         // Device 3 is the lock's target; every filter is wide open, but only device 3 hears the note.
-        bus.performance.set_keyboard_lock(Some(3));
+        bus.performance.set_keyboard_locks(vec![3]);
         router.on_message_at(&bus, &[0x90, 60, 100], std::time::Instant::now());
         assert!(!gate(&bus.slots[0]));
         assert!(!gate(&bus.slots[1]));
@@ -306,13 +308,13 @@ mod tests {
         assert!(!gate(&bus.slots[2]), "the release closes the locked device");
 
         // Device 2 cannot play, and the lock does not fall back to anyone else.
-        bus.performance.set_keyboard_lock(Some(2));
+        bus.performance.set_keyboard_locks(vec![2]);
         router.on_message_at(&bus, &[0x90, 61, 100], std::time::Instant::now());
         assert!(!gate(&bus.slots[1]));
         assert!(!gate(&bus.slots[0]) && !gate(&bus.slots[2]));
 
         // A lock naming a device the bus no longer holds plays nothing rather than falling back.
-        bus.performance.set_keyboard_lock(Some(99));
+        bus.performance.set_keyboard_locks(vec![99]);
         router.on_message_at(&bus, &[0x90, 62, 100], std::time::Instant::now());
         assert!(bus.slots.iter().all(|slot| !gate(slot)));
     }

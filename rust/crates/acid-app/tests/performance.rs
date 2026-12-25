@@ -92,7 +92,7 @@ fn keyboard_lock_sends_controller_notes_only_to_the_locked_device() {
         rack.performance()
             .set_focus_device(rack.devices()[0].number);
         rack.performance()
-            .set_keyboard_lock(Some(rack.devices()[1].number));
+            .set_keyboard_locks(vec![rack.devices()[1].number]);
         let tempo = rack.tempo_cell();
         let mut router = Router::new("Xboard25", tempo);
 
@@ -131,7 +131,7 @@ fn keyboard_lock_overrides_device_filters_but_not_role() {
         },
     );
     rack.performance()
-        .set_keyboard_lock(Some(rack.devices()[1].number));
+        .set_keyboard_locks(vec![rack.devices()[1].number]);
     let tempo = rack.tempo_cell();
     let mut router = Router::new("Launchkey MIDI", tempo);
 
@@ -161,43 +161,72 @@ fn keyboard_lock_overrides_device_filters_but_not_role() {
 }
 
 #[test]
-fn removing_a_device_clears_its_locks() {
+fn removing_one_locked_device_keeps_the_rest_of_its_chain() {
     let mut rack = two_device_rack();
-    must(rack.add(DeviceKind::Acid), "add acid device");
+    must(rack.add(DeviceKind::Acid), "add a third device");
+    must(rack.add(DeviceKind::Acid), "add a fourth device");
     let first = rack.devices()[0].number;
-    let removed = rack.devices()[1].number;
+    let second = rack.devices()[1].number;
+    let third = rack.devices()[2].number;
+    let fourth = rack.devices()[3].number;
 
-    // A lock naming a device that stays is kept; one naming the removed device is cleared.
-    rack.performance().set_keyboard_lock(Some(first));
-    rack.performance().set_automation_lock(Some(removed));
-    must(rack.remove(1), "remove device 1");
-    assert_eq!(
-        rack.performance().keyboard_lock(),
-        Some(first),
-        "a lock on a surviving device stands"
-    );
-    assert_eq!(
-        rack.performance().automation_lock(),
-        None,
-        "the automation lock naming the removed device clears"
+    rack.performance().set_keyboard_locks(vec![first, second]);
+    rack.performance().set_automation_locks(vec![second, third]);
+    let before = (
+        Vec::clone(&rack.performance().keyboard_locks()),
+        Vec::clone(&rack.performance().automation_locks()),
     );
 
-    rack.performance()
-        .set_keyboard_lock(Some(rack.devices()[1].number));
-    must(rack.remove(1), "remove device 1");
+    // The chains name devices by their stable numbers, so a move keeps every membership.
+    assert!(rack.move_device(0, 2), "move the first device to the end");
     assert_eq!(
-        rack.performance().keyboard_lock(),
-        None,
-        "the keyboard lock naming the removed device clears"
+        (
+            Vec::clone(&rack.performance().keyboard_locks()),
+            Vec::clone(&rack.performance().automation_locks()),
+        ),
+        before,
+        "moving devices does not change which numbers are locked"
     );
 
-    // Loading a document replaces every device, so both locks clear.
-    let remaining = rack.devices()[0].number;
-    rack.performance().set_keyboard_lock(Some(remaining));
-    rack.performance().set_automation_lock(Some(remaining));
+    let index_of = |rack: &Rack, number: usize| {
+        rack.devices()
+            .iter()
+            .position(|device| device.number == number)
+            .unwrap_or_else(|| panic!("device {number} should still be in the rack"))
+    };
+    // Removing a member of both chains removes only that number from each.
+    must(
+        rack.remove(index_of(&rack, second)),
+        "remove the shared member",
+    );
+    assert_eq!(*rack.performance().keyboard_locks(), vec![first]);
+    assert_eq!(*rack.performance().automation_locks(), vec![third]);
+    assert!(rack.performance().keyboard_locked(first));
+    assert!(!rack.performance().keyboard_locked(second));
+    assert!(rack.performance().automation_locked(third));
+
+    // Removing the last member of the keyboard chain empties it and leaves the automation chain alone.
+    must(
+        rack.remove(index_of(&rack, first)),
+        "remove the last keyboard member",
+    );
+    assert_eq!(*rack.performance().keyboard_locks(), Vec::<usize>::new());
+    assert_eq!(*rack.performance().automation_locks(), vec![third]);
+
+    // Removing the last member of the automation chain empties it too.
+    must(
+        rack.remove(index_of(&rack, third)),
+        "remove the last automation member",
+    );
+    assert_eq!(*rack.performance().automation_locks(), Vec::<usize>::new());
+    assert_eq!(*rack.performance().keyboard_locks(), Vec::<usize>::new());
+
+    // Loading a document replaces every device, so both chains clear.
+    rack.performance().set_keyboard_locks(vec![fourth]);
+    rack.performance().set_automation_locks(vec![fourth]);
     rack.replace_devices_from(&SavedState::default());
-    assert_eq!(rack.performance().keyboard_lock(), None);
-    assert_eq!(rack.performance().automation_lock(), None);
+    assert_eq!(*rack.performance().keyboard_locks(), Vec::<usize>::new());
+    assert_eq!(*rack.performance().automation_locks(), Vec::<usize>::new());
 }
 
 #[test]
@@ -206,7 +235,7 @@ fn automation_lock_sends_focused_ccs_to_the_locked_device() {
     let first = rack.devices()[0].number;
     let second = rack.devices()[1].number;
     rack.performance().set_focus_device(first);
-    rack.performance().set_automation_lock(Some(second));
+    rack.performance().set_automation_locks(vec![second]);
     cc_map(
         &rack,
         vec![(
@@ -237,7 +266,7 @@ fn automation_lock_keeps_explicit_and_global_mappings_on_their_targets() {
     let first = rack.devices()[0].number;
     let second = rack.devices()[1].number;
     rack.performance().set_focus_device(first);
-    rack.performance().set_automation_lock(Some(second));
+    rack.performance().set_automation_locks(vec![second]);
     cc_map(
         &rack,
         vec![
@@ -286,7 +315,7 @@ fn automation_lock_covers_focused_mixer_and_track_effect_controls() {
     let first = rack.devices()[0].number;
     let second = rack.devices()[1].number;
     rack.performance().set_focus_device(first);
-    rack.performance().set_automation_lock(Some(second));
+    rack.performance().set_automation_locks(vec![second]);
     rack.performance().set_effect_focus(EffectFocus::TrackFx0);
     cc_map(
         &rack,
@@ -355,17 +384,35 @@ fn a_learned_keyboard_lock_binding_toggles_the_lock_for_its_device() {
 
     assert!(apply_cc(&rack, "any", 0, 60, 127));
     assert_eq!(
-        rack.performance().keyboard_lock(),
-        Some(second),
+        *rack.performance().keyboard_locks(),
+        vec![second],
         "the learned binding locks the keyboard to its own device"
     );
     let _ = apply_cc(&rack, "any", 0, 60, 0);
     assert!(apply_cc(&rack, "any", 0, 60, 127));
     assert_eq!(
-        rack.performance().keyboard_lock(),
-        None,
+        *rack.performance().keyboard_locks(),
+        Vec::<usize>::new(),
         "a second press on the same device's binding clears the lock"
     );
+    let _ = apply_cc(&rack, "any", 0, 60, 0);
+
+    // A press on a member of a multi chain isolates that device, and a second press clears it.
+    rack.performance().set_keyboard_locks(vec![first, second]);
+    assert!(apply_cc(&rack, "any", 0, 60, 127));
+    assert_eq!(
+        *rack.performance().keyboard_locks(),
+        vec![second],
+        "a normal lock press isolates its device out of a chain"
+    );
+    let _ = apply_cc(&rack, "any", 0, 60, 0);
+    assert!(apply_cc(&rack, "any", 0, 60, 127));
+    assert_eq!(
+        *rack.performance().keyboard_locks(),
+        Vec::<usize>::new(),
+        "and a second press clears the isolated lock"
+    );
+    let _ = apply_cc(&rack, "any", 0, 60, 0);
 
     // A focused binding whose selected device is not in the rack sets no lock.
     rack.performance().set_focus_device(9);
@@ -379,7 +426,7 @@ fn a_learned_keyboard_lock_binding_toggles_the_lock_for_its_device() {
         )],
     );
     assert!(apply_cc(&rack, "any", 0, 61, 127));
-    assert_eq!(rack.performance().keyboard_lock(), None);
+    assert_eq!(*rack.performance().keyboard_locks(), Vec::<usize>::new());
 }
 
 #[test]
@@ -388,8 +435,8 @@ fn a_focused_lock_target_toggles_the_selected_device_even_with_automation_locked
     let first = rack.devices()[0].number;
     let second = rack.devices()[1].number;
     rack.performance().set_focus_device(first);
-    rack.performance().set_automation_lock(Some(second));
-    rack.performance().set_keyboard_lock(Some(second));
+    rack.performance().set_automation_locks(vec![second]);
+    rack.performance().set_keyboard_locks(vec![second]);
     cc_map(
         &rack,
         vec![
@@ -411,28 +458,45 @@ fn a_focused_lock_target_toggles_the_selected_device_even_with_automation_locked
     // The automation lock sits on device 2 while device 1 is selected: the focused binding targets device 1, so the
     // first press moves the lock there instead of seeing its own lock on 2 and clearing it.
     assert!(apply_cc(&rack, "any", 0, 61, 127));
-    assert_eq!(rack.performance().automation_lock(), Some(first));
+    assert_eq!(*rack.performance().automation_locks(), vec![first]);
     assert_eq!(
-        rack.performance().keyboard_lock(),
-        Some(second),
+        *rack.performance().keyboard_locks(),
+        vec![second],
         "the keyboard lock is untouched"
     );
     let _ = apply_cc(&rack, "any", 0, 61, 0);
     assert!(apply_cc(&rack, "any", 0, 61, 127));
     assert_eq!(
-        rack.performance().automation_lock(),
-        None,
+        *rack.performance().automation_locks(),
+        Vec::<usize>::new(),
         "a second press clears the lock on the selected device"
     );
     let _ = apply_cc(&rack, "any", 0, 61, 0);
 
-    // The keyboard-lock target resolves the selected device too, with automation still locked on device 2.
-    rack.performance().set_automation_lock(Some(second));
-    assert!(apply_cc(&rack, "any", 0, 62, 127));
-    assert_eq!(rack.performance().keyboard_lock(), Some(first));
+    // A press on a member of an existing multi chain isolates it, and a second press clears it.
+    rack.performance().set_automation_locks(vec![first, second]);
+    assert!(apply_cc(&rack, "any", 0, 61, 127));
     assert_eq!(
-        rack.performance().automation_lock(),
-        Some(second),
+        *rack.performance().automation_locks(),
+        vec![first],
+        "a normal lock press isolates the selected device out of an automation chain"
+    );
+    let _ = apply_cc(&rack, "any", 0, 61, 0);
+    assert!(apply_cc(&rack, "any", 0, 61, 127));
+    assert_eq!(
+        *rack.performance().automation_locks(),
+        Vec::<usize>::new(),
+        "and a second press clears the isolated automation lock"
+    );
+    let _ = apply_cc(&rack, "any", 0, 61, 0);
+
+    // The keyboard-lock target resolves the selected device too, with automation still locked on device 2.
+    rack.performance().set_automation_locks(vec![second]);
+    assert!(apply_cc(&rack, "any", 0, 62, 127));
+    assert_eq!(*rack.performance().keyboard_locks(), vec![first]);
+    assert_eq!(
+        *rack.performance().automation_locks(),
+        vec![second],
         "the automation lock is not cleared by the keyboard-lock toggle"
     );
 }
@@ -493,7 +557,7 @@ fn mapping_hints_resolve_focused_bindings_to_the_locked_device() {
         }],
     });
     state.set_focus_device(1);
-    state.set_automation_lock(Some(2));
+    state.set_automation_locks(vec![2]);
     let on_locked = PerformanceTarget::Knob {
         device: DeviceScope::Device(2),
         knob: acid_app::knobs::Knob::Cutoff,
@@ -542,7 +606,7 @@ fn mapping_hints_resolve_focused_lock_bindings_to_the_selected_device() {
         ],
     });
     state.set_focus_device(1);
-    state.set_automation_lock(Some(2));
+    state.set_automation_locks(vec![2]);
     let on_selected = PerformanceTarget::KeyboardLock {
         device: DeviceScope::Device(1),
     };
@@ -2826,7 +2890,7 @@ fn explicit_device_learn_does_not_follow_the_automation_lock() {
     let first = rack.devices()[0].number;
     let second = rack.devices()[1].number;
     rack.performance().set_focus_device(second);
-    rack.performance().set_automation_lock(Some(first));
+    rack.performance().set_automation_locks(vec![first]);
     let explicit = PerformanceTarget::Knob {
         device: DeviceScope::Device(first),
         knob: acid_app::knobs::Knob::Cutoff,

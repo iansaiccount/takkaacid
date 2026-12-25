@@ -580,7 +580,7 @@ fn shift_click_on_the_mix_solo_or_mute_asks_for_the_chain() {
 }
 
 #[test]
-fn the_lock_keys_toggle_that_strips_locks_and_are_learnable() {
+fn the_lock_keys_send_a_normal_strip_click_and_a_shift_chain_click() {
     let ctx = Context::default();
     let shared = SharedState::new();
     let mut panel = PanelState {
@@ -607,8 +607,28 @@ fn the_lock_keys_toggle_that_strips_locks_and_are_learnable() {
     );
     assert_eq!(
         panel.device_request,
-        Some(acid_app::device::Request::ToggleKeyboardLock(0)),
-        "KEY LOCK asks the rack to lock this strip's device"
+        Some(acid_app::device::Request::ClickKeyboardLock {
+            index: 0,
+            chain: false
+        }),
+        "a normal KEY LOCK click asks to isolate this strip's device"
+    );
+    panel.device_request = None;
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        strip.key_lock.center(),
+        Modifiers::SHIFT,
+    );
+    assert_eq!(
+        panel.device_request,
+        Some(acid_app::device::Request::ClickKeyboardLock {
+            index: 0,
+            chain: true
+        }),
+        "a Shift-click on KEY LOCK asks to add or clear this strip's device in the chain"
     );
     panel.device_request = None;
     common::click_in(
@@ -621,14 +641,34 @@ fn the_lock_keys_toggle_that_strips_locks_and_are_learnable() {
     );
     assert_eq!(
         panel.device_request,
-        Some(acid_app::device::Request::ToggleAutomationLock(0)),
-        "AUTO LOCK asks the rack to lock this strip's device"
+        Some(acid_app::device::Request::ClickAutomationLock {
+            index: 0,
+            chain: false
+        }),
+        "a normal AUTO LOCK click asks to isolate this strip's device"
+    );
+    panel.device_request = None;
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        strip.auto_lock.center(),
+        Modifiers::SHIFT,
+    );
+    assert_eq!(
+        panel.device_request,
+        Some(acid_app::device::Request::ClickAutomationLock {
+            index: 0,
+            chain: true
+        }),
+        "a Shift-click on AUTO LOCK asks to add or clear this strip's device in the chain"
     );
     panel.device_request = None;
 
     let device = panel.performance.focus_device();
-    panel.performance.set_keyboard_lock(Some(device));
-    panel.performance.set_automation_lock(Some(device));
+    panel.performance.set_keyboard_locks(vec![device]);
+    panel.performance.set_automation_locks(vec![device]);
     let output = run_frame(&ctx, design_screen(), &mut panel, &shared, Vec::new());
     let accent = ui::theme::BLACK.led_accent;
     let stroke_at = |target: Rect| {
@@ -652,11 +692,11 @@ fn the_lock_keys_toggle_that_strips_locks_and_are_learnable() {
         &mut panel,
         &shared,
         strip.key_lock.center(),
-        Modifiers::default(),
+        Modifiers::SHIFT,
     );
     assert_eq!(
         panel.device_request, None,
-        "picking does not toggle the lock"
+        "picking does not toggle the lock, even with Shift"
     );
     assert_eq!(
         panel.learn,
@@ -671,7 +711,7 @@ fn the_lock_keys_toggle_that_strips_locks_and_are_learnable() {
         &mut panel,
         &shared,
         strip.auto_lock.center(),
-        Modifiers::default(),
+        Modifiers::SHIFT,
     );
     assert_eq!(panel.device_request, None);
     assert_eq!(
@@ -680,6 +720,59 @@ fn the_lock_keys_toggle_that_strips_locks_and_are_learnable() {
             device: DeviceScope::Device(device),
         })
     );
+}
+
+#[test]
+fn the_lock_keys_light_for_every_member_of_a_chain() {
+    let ctx = Context::default();
+    let states = vec![SharedState::new(), SharedState::new(), SharedState::new()];
+    let mut panel = PanelState {
+        mixer: true,
+        states,
+        ..PanelState::default()
+    };
+    panel.strip.cells = (1..=3)
+        .map(|number| ui::strip::StripCell {
+            name: format!("ACID {number}"),
+            kind: DeviceKind::Acid,
+            number,
+            scheme: acid_app::device::Scheme::Black,
+            running: false,
+            muted: false,
+            key_locked: false,
+            auto_locked: false,
+        })
+        .collect();
+    panel.performance.set_keyboard_locks(vec![2, 3]);
+    panel.performance.set_automation_locks(vec![1, 3]);
+    let shared = Arc::clone(&panel.states[0]);
+    let output = run_frame(&ctx, design_screen(), &mut panel, &shared, Vec::new());
+    let strips = ui::mixer_panel::strip_rects(strips_area(), 3);
+    let accent = ui::theme::BLACK.led_accent;
+    let stroke_at = |target: Rect| {
+        common::painted_strokes(&output)
+            .into_iter()
+            .find(|(rect, _)| {
+                (rect.left() - target.left()).abs() < 1.0
+                    && (rect.top() - target.top()).abs() < 1.0
+                    && (rect.width() - target.width()).abs() < 1.0
+                    && (rect.height() - target.height()).abs() < 1.0
+            })
+            .map(|(_, stroke)| stroke.color)
+    };
+    for (index, strip) in strips.iter().enumerate() {
+        let number = index + 1;
+        assert_eq!(
+            stroke_at(strip.key_lock) == Some(accent),
+            matches!(number, 2 | 3),
+            "device {number}'s keyboard lock key lights exactly when it is in the chain"
+        );
+        assert_eq!(
+            stroke_at(strip.auto_lock) == Some(accent),
+            matches!(number, 1 | 3),
+            "device {number}'s automation lock key lights exactly when it is in the chain"
+        );
+    }
 }
 
 #[test]

@@ -1844,27 +1844,13 @@ impl TakkaApp {
             .iter()
             .map(|device| (device.number, device.state.kit().name.clone()))
             .collect();
-        let keyboard_lock = self.rack.performance().keyboard_lock();
-        let automation_lock = self.rack.performance().automation_lock();
-        self.panel.strip.cells = self
+        let cells: Vec<panel_ui::strip::StripCell> = self
             .rack
             .devices()
             .iter()
-            .map(|device| panel_ui::strip::StripCell {
-                name: device.name.clone(),
-                // The face the panel draws is the kind's: a drum device gets the grid, an acid device the step row.
-                kind: device.kind(),
-                // The panel's per-device editor slots are keyed by this, so a removal cannot hand one device's step,
-                // step mode and randomise dials to its neighbour.
-                number: device.number,
-                // Each cell wears its own device's colours: the strip is the legend of the rack.
-                scheme: device.scheme,
-                running: device.state.is_playing(),
-                muted: device.state.is_muted(),
-                key_locked: keyboard_lock == Some(device.number),
-                auto_locked: automation_lock == Some(device.number),
-            })
+            .map(|device| strip_cell(device, self.rack.performance()))
             .collect();
+        self.panel.strip.cells = cells;
         self.panel.strip.selected = self.rack.selected();
         self.panel.solo = self.rack.soloed();
         // And the face is the selected device's: the panel paints one machine at a time, in that machine's colours.
@@ -1886,6 +1872,27 @@ impl TakkaApp {
         self.rack
             .performance()
             .set_focus_device(self.rack.device().number);
+    }
+}
+
+/// The strip cell mirror for one rack device: what the strip paints from the rack, lock membership included.
+fn strip_cell(
+    device: &device::Device,
+    performance: &midi::performance::PerformanceState,
+) -> panel_ui::strip::StripCell {
+    panel_ui::strip::StripCell {
+        name: device.name.clone(),
+        // The face the panel draws is the kind's: a drum device gets the grid, an acid device the step row.
+        kind: device.kind(),
+        // The panel's per-device editor slots are keyed by this, so a removal cannot hand one device's step,
+        // step mode and randomise dials to its neighbour.
+        number: device.number,
+        // Each cell wears its own device's colours: the strip is the legend of the rack.
+        scheme: device.scheme,
+        running: device.state.is_playing(),
+        muted: device.state.is_muted(),
+        key_locked: performance.keyboard_locked(device.number),
+        auto_locked: performance.automation_locked(device.number),
     }
 }
 
@@ -2591,8 +2598,12 @@ impl TakkaApp {
             }
             // The index the key was drawn for, not the one on the panel: each click carries its own.
             device::Request::ClickSolo { index, chain } => self.rack.click_solo(index, chain),
-            device::Request::ToggleKeyboardLock(index) => self.rack.toggle_keyboard_lock(index),
-            device::Request::ToggleAutomationLock(index) => self.rack.toggle_automation_lock(index),
+            device::Request::ClickKeyboardLock { index, chain } => {
+                self.rack.click_keyboard_lock(index, chain)
+            }
+            device::Request::ClickAutomationLock { index, chain } => {
+                self.rack.click_automation_lock(index, chain)
+            }
             device::Request::ClickMute { index, chain } => self.rack.click_mute(index, chain),
             device::Request::Add(kind) => match self.rack.add(kind) {
                 Ok(index) => {
@@ -3901,6 +3912,41 @@ mod tests {
     }
 
     #[test]
+    fn the_strip_mirror_lights_every_member_of_a_lock_chain() {
+        use super::strip_cell;
+        use acid_app::device::{DeviceKind, Rack};
+        use acid_app::ui::strip::StripCell;
+        let mut rack = Rack::from_saved(&acid_app::persist::SavedState::default());
+        rack.add(DeviceKind::Acid).unwrap();
+        rack.add(DeviceKind::Acid).unwrap();
+        let numbers: Vec<usize> = rack.devices().iter().map(|device| device.number).collect();
+        rack.performance()
+            .set_keyboard_locks(vec![numbers[1], numbers[2]]);
+        rack.performance()
+            .set_automation_locks(vec![numbers[0], numbers[2]]);
+
+        let cells: Vec<StripCell> = rack
+            .devices()
+            .iter()
+            .map(|device| strip_cell(device, rack.performance()))
+            .collect();
+        for (index, cell) in cells.iter().enumerate() {
+            assert_eq!(
+                cell.key_locked,
+                matches!(index, 1 | 2),
+                "device {}'s strip cell mirrors keyboard chain membership",
+                cell.number
+            );
+            assert_eq!(
+                cell.auto_locked,
+                matches!(index, 0 | 2),
+                "device {}'s strip cell mirrors automation chain membership",
+                cell.number
+            );
+        }
+    }
+
+    #[test]
     fn automation_lock_redirects_focused_requests_to_the_locked_device() {
         use acid_app::device::{DeviceKind, Rack};
         use acid_app::midi::performance::{DeviceScope, Requests};
@@ -3910,7 +3956,7 @@ mod tests {
         let second = rack.devices()[1].number;
         let mut panel = acid_app::ui::PanelState::default();
         rack.performance().set_focus_device(first);
-        rack.performance().set_automation_lock(Some(second));
+        rack.performance().set_automation_locks(vec![second]);
 
         let requests = Requests {
             reverse: Some(DeviceScope::Focused),

@@ -1754,10 +1754,10 @@ pub struct PerformanceState {
     capture_port: [AtomicU8; CAPTURE_PORT_CAP],
     capture_port_len: AtomicU8,
     focus_device: AtomicUsize,
-    /// The device controller and computer-keyboard notes are pinned to, or `REQ_NONE` for the selected device.
-    keyboard_lock: AtomicUsize,
-    /// The device focused performance mappings resolve to, or `REQ_NONE` for the selected device.
-    automation_lock: AtomicUsize,
+    /// The devices the controller and computer-keyboard notes are pinned to, in click order; empty means none.
+    keyboard_locks: ArcSwap<Vec<usize>>,
+    /// The devices focused performance mappings resolve to, in click order; empty means the selected device.
+    automation_locks: ArcSwap<Vec<usize>>,
     effect_focus: AtomicU8,
     note_focus: AtomicBool,
     requests: AtomicU64,
@@ -1793,8 +1793,8 @@ impl PerformanceState {
             capture_port: std::array::from_fn(|_| AtomicU8::new(0)),
             capture_port_len: AtomicU8::new(0),
             focus_device: AtomicUsize::new(1),
-            keyboard_lock: AtomicUsize::new(REQ_NONE),
-            automation_lock: AtomicUsize::new(REQ_NONE),
+            keyboard_locks: ArcSwap::from_pointee(Vec::new()),
+            automation_locks: ArcSwap::from_pointee(Vec::new()),
             effect_focus: AtomicU8::new(EffectFocus::TrackFx0.index() as u8),
             note_focus: AtomicBool::new(false),
             requests: AtomicU64::new(0),
@@ -2194,35 +2194,40 @@ impl PerformanceState {
         self.focus_device.store(number, Ordering::Relaxed);
     }
 
-    /// The device controller and computer-keyboard notes are pinned to, if any.
-    pub fn keyboard_lock(&self) -> Option<usize> {
-        match self.keyboard_lock.load(Ordering::Relaxed) {
-            REQ_NONE => None,
-            number => Some(number),
-        }
+    /// The devices the controller and computer-keyboard notes are pinned to, in click order.
+    pub fn keyboard_locks(&self) -> Arc<Vec<usize>> {
+        self.keyboard_locks.load_full()
     }
 
-    pub fn set_keyboard_lock(&self, number: Option<usize>) {
-        self.keyboard_lock
-            .store(number.unwrap_or(REQ_NONE), Ordering::Relaxed);
+    pub fn set_keyboard_locks(&self, numbers: Vec<usize>) {
+        self.keyboard_locks.store(Arc::new(numbers));
     }
 
-    /// The device focused mappings resolve to, if any.
-    pub fn automation_lock(&self) -> Option<usize> {
-        match self.automation_lock.load(Ordering::Relaxed) {
-            REQ_NONE => None,
-            number => Some(number),
-        }
+    /// Whether `number` is in the keyboard chain.
+    pub fn keyboard_locked(&self, number: usize) -> bool {
+        self.keyboard_locks.load().contains(&number)
     }
 
-    pub fn set_automation_lock(&self, number: Option<usize>) {
-        self.automation_lock
-            .store(number.unwrap_or(REQ_NONE), Ordering::Relaxed);
+    /// The devices focused mappings resolve to, in click order.
+    pub fn automation_locks(&self) -> Arc<Vec<usize>> {
+        self.automation_locks.load_full()
     }
 
-    /// The device `DeviceScope::Focused` resolves to: the automation lock when set, else the selected device.
+    pub fn set_automation_locks(&self, numbers: Vec<usize>) {
+        self.automation_locks.store(Arc::new(numbers));
+    }
+
+    /// Whether `number` is in the automation chain.
+    pub fn automation_locked(&self, number: usize) -> bool {
+        self.automation_locks.load().contains(&number)
+    }
+
+    /// The device `DeviceScope::Focused` resolves to: the first automation lock, else the selected device.
     pub fn automation_device(&self) -> usize {
-        self.automation_lock()
+        self.automation_locks
+            .load()
+            .first()
+            .copied()
             .unwrap_or_else(|| self.focus_device())
     }
 
@@ -3570,12 +3575,9 @@ fn apply_button(state: &PerformanceState, bus: &BusState, target: PerformanceTar
             if !bus.numbers.contains(&number) {
                 return;
             }
-            let next = if state.keyboard_lock() == Some(number) {
-                None
-            } else {
-                Some(number)
-            };
-            state.set_keyboard_lock(next);
+            let current = state.keyboard_locks();
+            let next = chain_after_click(&current, number, false);
+            state.set_keyboard_locks(next);
         }
         PerformanceTarget::AutomationLock { device } => {
             let number = match device {
@@ -3585,12 +3587,9 @@ fn apply_button(state: &PerformanceState, bus: &BusState, target: PerformanceTar
             if !bus.numbers.contains(&number) {
                 return;
             }
-            let next = if state.automation_lock() == Some(number) {
-                None
-            } else {
-                Some(number)
-            };
-            state.set_automation_lock(next);
+            let current = state.automation_locks();
+            let next = chain_after_click(&current, number, false);
+            state.set_automation_locks(next);
         }
         PerformanceTarget::DrumHit { device } => {
             if let Some(shared) = resolve_device(state, bus, device) {
