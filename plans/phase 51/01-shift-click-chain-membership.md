@@ -16,10 +16,10 @@ that device rather than clearing the chain.
 
 ## Tasks
 
-- [ ] **Task 1:** Change `chain_after_click` so a Shift-click on a chain member retains every other member, and update
+- [x] **Task 1:** Change `chain_after_click` so a Shift-click on a chain member retains every other member, and update
   its comments and the `Request`/rack doc comments.
-- [ ] **Task 2:** Update the unit and integration tests for the new Shift transitions.
-- [ ] **Task 3:** Update the guide pages, tooltips and pinned facts; run `./docs/guide/check.sh`.
+- [x] **Task 2:** Update the unit and integration tests for the new Shift transitions.
+- [x] **Task 3:** Update the guide pages, tooltips and pinned facts; run `./docs/guide/check.sh`.
 
 ## Non-goals
 
@@ -29,8 +29,14 @@ that device rather than clearing the chain.
 
 ## Progress
 
-- Tasks 1–3 done: `chain_after_click`'s Shift branch now filters only the clicked device out of the chain instead of
-  returning empty; normal clicks are unchanged. Unit transitions and rack lock/solo/mute model tests updated; tooltips,
-  guide pages (`18`, `19`, `20`, `24`) and pinned facts updated. Gates green: `cargo fmt --check`,
-  `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `./docs/guide/check.sh`.
-  No PR review dispatched yet (change is uncommitted on `main`).
+- Tasks 1–3 done and committed on `fix/shift-click-chain-membership` (`5aca2ab`). `chain_after_click`'s Shift branch now
+  filters only the clicked device out of the chain instead of returning empty; normal clicks are unchanged. Unit
+  transitions and rack lock/solo/mute model tests updated; tooltips, guide pages (`18`, `19`, `20`, `24`) and pinned
+  facts updated. Gates green: `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
+  `cargo test --workspace`, `./docs/guide/check.sh`.
+- Branch review dispatched (read-only subagent on the full `main...HEAD` diff): no issues found, no AGENTS.md
+  convention violations. Its two P2 notes: plan checkboxes/progress were stale (fixed here), and the dated design specs
+  under `docs/superpowers/specs/` still describe the old clears-the-chain rule. Left as historical records because
+  AGENTS.md says the book (`docs/guide`) is the only documentation and this plan records the correction.
+- Ruling: normal-click semantics were left unchanged deliberately; they already isolate the clicked device and toggle
+  off a sole member, matching the requested behaviour.
