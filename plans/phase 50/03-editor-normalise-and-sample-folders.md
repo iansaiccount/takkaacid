@@ -394,7 +394,24 @@ pub enum Request {
 
 ## Progress
 
-- [ ] Task 1 —
+- [x] Task 1 — done (commit `92436dc`). Raw imports: `import_sample`/`add_zone`/`draft_stage_zone` and
+  `persist::import_sound` store decoded audio without normalising (`shape` still caps/shapes the ten-second slice and
+  refuses empty/non-finite/zero-peak); all `*_with` import variants and `Normalise::next` removed; `normalise::apply`
+  remains for explicit actions. Dedupe: `patch_library::store_file` reuses an in-folder `.wav` that fits the cap, reuses
+  any candidate whose encoded bytes match, and writes only at the first free `stem.wav`/`stem-N.wav`; `land_one` returns
+  `created` and `draft_stage_zone` stages only created files. RE-PLAYER store is `<data>/sounds/<name>/<name>.wav`
+  (`sound_folder`/`sound_path`); `import_sound` scans candidates for matching bytes, migrates a legacy flat source by
+  rename, and writes only new folders; `load_sound` lazily migrates legacy flat files. In-place normalise:
+  `draft_normalise_zone` rewrites the zone's stored WAV atomically at the same path and recompiles, `draft_original`
+  recompiles the saved document after the write, `persist::normalise_sound` rewrites the stored sound at the same path,
+  and `ImportError::Silent`/`SoundError::Empty` cover silence. Transitional ignored `_normalise` params and the browser
+  `NORM` key remain only so the tree compiles until Task 2. Tests cover raw storage, identical-file reuse, in-folder
+  reuse, draft staging only created files, silent normalise refusal, `sounds/<name>/<name>.wav`, legacy migration and
+  in-place Standard/Max rewrites. Gates green. Task review: approved; P2s recorded — stale `PatchDraft` doc still says
+  nothing touches disk before SAVE (Task 4 cleanup), `import_sound` from outside the store with an existing legacy flat
+  file can leave the flat duplicate (Task 4 cleanup: call `migrate_legacy_sound` before candidate scan), duplicated
+  numbering/audible/same-file helpers (Task 4 cleanup if cheap), and a pre-existing >48-char zone-source-name edge in the
+  rewritten naming loop (Task 4). No blockers.
 - [ ] Task 2 —
 - [ ] Task 3 —
 - [ ] Task 4 —
