@@ -91,7 +91,8 @@ browser.
   maintenance, `Request::ClickKeyboardLock`/`ClickAutomationLock`.
 - Modify: `rust/crates/acid-app/src/ui/strip.rs`, `ui/mixer_panel.rs`, `ui/face.rs` — Shift-click requests, chain mirrors,
   keyboard route face dispatch.
-- Modify: `rust/crates/acid-app/src/ui/tips.rs` — four lock tips and the sample-browser normalise tip if one is added.
+- Modify: `rust/crates/acid-app/src/ui/tips.rs` — four lock tips (the sample browser has no hover tips today, so the
+  normalise key gets none).
 - Modify guide: `docs/guide/src/14-midi.md`, `15-keyboard.md`, `18-a-rack-of-devices.md`, `24-the-mixer.md`,
   `26-the-sampler.md`, `27-the-poly-sampler.md`, `33-the-vocoder.md`, `35-the-re-player.md`, `20-reference.md`,
   `docs/guide/check.sh`.
@@ -254,8 +255,6 @@ impl Rack {
 - Modify: `rust/crates/acid-app/src/ui/sample_browser.rs`
 - Modify: `rust/crates/acid-app/src/ui/replayer_panel.rs`
 - Modify: `rust/crates/acid-app/src/main.rs`
-- Modify: `rust/crates/acid-app/src/ui/tips.rs` if the key gets hover help (do add one, using a new `Control` variant
-  with title `NORMALISE` and wording for `STD`/`MAX`)
 - Test: `rust/crates/acid-app/tests/sample_browser_live.rs`, `tests/replayer_live.rs`, `tests/sampler_live.rs`
 
 **Interfaces:**
@@ -305,9 +304,7 @@ impl Rack {
     `transport::card_button_at_font` with id `sample-browser-normalise`, label `format!("NORM: {}", normalise.label())`,
     lit when `matches!(normalise, Normalise::Max)`, and on click set `state.sample_browser.normalise = normalise.next()`.
     Paint the label room from `if offered { rows.normalise.right() } else { rows.load.right() }` to `rows.cancel.left()`,
-    preserving the vocoder footer. Add a `tips::Control::SampleNormalise` if existing browser controls use tips (follow the
-    card's pattern, title `NORMALISE`, explain `STD` peak-normalises to 0.89 and `MAX` lifts quiet samples under the
-    ceiling).
+    preserving the vocoder footer. The browser's controls carry no hover tips today; do not add one for this key.
   - `replayer_panel::land_replayer_sample`: add `normalise: Normalise` before `data_dir` and call
     `import_sound_with(path, &wanted, rate, data_dir, normalise)`.
   - `main.rs`: in `apply_sample_door`, read `let normalise = self.panel.sample_browser.normalise;` before matching and pass
@@ -540,8 +537,7 @@ impl Rack {
   `docs/guide/src/24-the-mixer.md`, `docs/guide/src/26-the-sampler.md`, `docs/guide/src/27-the-poly-sampler.md`,
   `docs/guide/src/33-the-vocoder.md`, `docs/guide/src/35-the-re-player.md`, `docs/guide/src/20-reference.md`
 - Modify: `docs/guide/check.sh`
-- Modify: `rust/crates/acid-app/src/ui/tips.rs` (four lock tips state the click/Shift-click chain rule; the normalise key
-  tip is added in Task 2)
+- Modify: `rust/crates/acid-app/src/ui/tips.rs` (four lock tips state the click/Shift-click chain rule)
 - Test: `./docs/guide/check.sh`, `tests/tips_live.rs`, `tests/help_live.rs` if they pin words
 
 **Interfaces:**
