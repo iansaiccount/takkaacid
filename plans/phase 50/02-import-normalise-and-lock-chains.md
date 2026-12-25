@@ -617,7 +617,22 @@ impl Rack {
   scope, stored WAV matches returned samples, existing Standard path unchanged). Gates: `cargo test --workspace`,
   `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check` all PASS. Task review: approved, no
   Important/Critical findings; minor note that `Normalise::{label, next}` must be wired by Task 2. No blockers.
-- [ ] Task 2 —
+- [x] Task 2 — done (commit `c4bee0c`). `SampleDoor::offers_normalise(&self)` is written out (`Vocoder` false;
+  `SamplerImport`, `DraftZone`, `RePlayer` true). `sample_browser::Browser` gained `normalise: Normalise` (default
+  `Standard`; `open` resets, `close` keeps for `main`); `Rows` gained `normalise: Rect` beside `LOAD` with
+  `NORMALISE_WIDTH = 116.0`; `draw` paints the `sample-browser-normalise` key `NORM: STD`/`NORM: MAX` (lit on `Max`,
+  label/next reused from `Normalise`) only for offering doors, and the vocoder footer keeps its old label start beside
+  `LOAD`. `main::apply_sample_door` reads the mode once and passes it to `import_sample_from` ->
+  `import_sample_with`, `stage_draft_zone_from` -> `draft_stage_zone_with`, and `land_replayer_sample` ->
+  `replayer_panel::land_replayer_sample(..., normalise, data_dir)` -> `import_sound_with`; the vocoder arm is unchanged.
+  Tests: `sample_browser_live` (key toggles and paints for sampler/replayer doors, vocoder has no key and keeps footer,
+  reset on open with `close` keeping `Max`, sampler/draft door predicate pin), `replayer_live` (Max 12 s import louder
+  under ceiling, stored WAV matches returned samples), `sampler_live` (door predicate); `tests/common` gained
+  `painted_text_positions`. Gates: `cargo test --workspace`, clippy `-D warnings`, fmt `--check` all PASS. Task review:
+  approved; P2 notes only (stale doc comments on `main`'s import functions, a third text-walker copy in `tests/common`,
+  optional offering-footer/draft-zone draw assertions, and `apply_sample_door` untestable outside the binary — in
+  Progress). Parked P2s stand with the ruling that they are documentation/test-harness polish and the door predicate is
+  covered; Task 7 picks up the doc-comment touch-up if still present. No blockers.
 - [ ] Task 3 —
 - [ ] Task 4 —
 - [ ] Task 5 —
