@@ -29,7 +29,7 @@ pub const VOICES: usize = 10;
 pub const LFOS: usize = 2;
 
 /// The countdown value that arms a phase reset on the next delivered step.
-const COUNTDOWN_ARMED: u8 = 0;
+pub(crate) const COUNTDOWN_ARMED: u8 = 0;
 
 /// A zone's sustain loop: the span a held note wraps inside, in sample indices into the zone's file. It is independent
 /// of the playback region and may lie anywhere in the file, including past the playback end.
@@ -361,19 +361,58 @@ pub struct SamplerMachine {
 
 /// One sample of LFO routing, in the units the voices and the mixer take.
 #[derive(Copy, Clone, Debug, Default)]
-struct Modulation {
+pub(crate) struct Modulation {
     /// Pitch multiplier, `2^(semitones / 12)`.
-    pitch: f32,
+    pub(crate) pitch: f32,
     /// Cutoff offset in octaves.
-    cutoff: f32,
+    pub(crate) cutoff: f32,
     /// Amp gain offset around unity.
-    amp: f32,
+    pub(crate) amp: f32,
     /// Resonance knob-travel offset.
-    resonance: f32,
+    pub(crate) resonance: f32,
     /// Envelope-amount knob-travel offset.
-    env_mod: f32,
+    pub(crate) env_mod: f32,
     /// Decay knob-travel offset.
-    decay: f32,
+    pub(crate) decay: f32,
+}
+
+/// Both LFOs' destinations, per sample, in each voice's own unit — the one `Dest` mapping both sampler-family
+/// machines share.
+pub(crate) fn modulation(lfos: &[Lfo; LFOS], values: [f32; LFOS]) -> Modulation {
+    let mut pitch_semitones = 0.0;
+    let mut modulation = Modulation::default();
+    for (lfo, value) in lfos.iter().zip(values) {
+        let depth = value * lfo.amount();
+        // Written out in full: a new destination must fail to compile here rather than silently do nothing.
+        match lfo.dest() {
+            Dest::Pitch => pitch_semitones += depth,
+            Dest::Cutoff => modulation.cutoff += depth,
+            Dest::Amp => modulation.amp += depth,
+            // The mixer's, not the machine's: `render_slot`'s pan stage is where this lands.
+            Dest::Pan => {}
+            Dest::Resonance => modulation.resonance += depth,
+            Dest::EnvMod => modulation.env_mod += depth,
+            Dest::Decay => modulation.decay += depth,
+            // LFO 1's route is consumed before LFO 2 ticks; any other holder of it is ignored defensively.
+            Dest::Lfo2Rate => {}
+        }
+    }
+    modulation.pitch = 2f32.powf(pitch_semitones / 12.0);
+    modulation
+}
+
+/// The offset LFO 1's value puts on LFO 2's rate knob, if LFO 1 is routed to `Lfo2Rate`.
+pub(crate) fn lfo2_rate_offset(lfo: &Lfo, value: f32) -> f32 {
+    match lfo.dest() {
+        Dest::Lfo2Rate => value * lfo.amount(),
+        Dest::Pitch
+        | Dest::Cutoff
+        | Dest::Amp
+        | Dest::Pan
+        | Dest::Resonance
+        | Dest::EnvMod
+        | Dest::Decay => 0.0,
+    }
 }
 impl SamplerMachine {
     pub fn new(sample_rate: f32, patch: Arc<Patch>) -> Self {
@@ -710,30 +749,6 @@ impl SamplerMachine {
             .max_by_key(|index| self.ages[*index])
     }
 
-    /// Both LFOs' destinations, per sample, in each voice's own unit.
-    fn modulation(&self, values: [f32; LFOS]) -> Modulation {
-        let mut pitch_semitones = 0.0;
-        let mut modulation = Modulation::default();
-        for (lfo, value) in self.lfos.iter().zip(values) {
-            let depth = value * lfo.amount();
-            // Written out in full: a new destination must fail to compile here rather than silently do nothing.
-            match lfo.dest() {
-                Dest::Pitch => pitch_semitones += depth,
-                Dest::Cutoff => modulation.cutoff += depth,
-                Dest::Amp => modulation.amp += depth,
-                // The mixer's, not the machine's: `render_slot`'s pan stage is where this lands.
-                Dest::Pan => {}
-                Dest::Resonance => modulation.resonance += depth,
-                Dest::EnvMod => modulation.env_mod += depth,
-                Dest::Decay => modulation.decay += depth,
-                // LFO 1's route is consumed before LFO 2 ticks; any other holder of it is ignored defensively.
-                Dest::Lfo2Rate => {}
-            }
-        }
-        modulation.pitch = 2f32.powf(pitch_semitones / 12.0);
-        modulation
-    }
-
     /// The pan an `PAN`-routed LFO asks for, `-1.0..=1.0`, for the rack to apply where it applies a strip's pan.
     pub fn pan(&self) -> f32 {
         let mut pan = 0.0;
@@ -763,18 +778,9 @@ impl SamplerMachine {
         for slot in out.iter_mut() {
             // LFO 1 ticks first; if it is routed at LFO 2's rate, its current value offsets LFO 2 for this very sample.
             let lfo1_value = self.lfos[0].tick();
-            let lfo2_rate_offset = match self.lfos[0].dest() {
-                Dest::Lfo2Rate => lfo1_value * self.lfos[0].amount(),
-                Dest::Pitch
-                | Dest::Cutoff
-                | Dest::Amp
-                | Dest::Pan
-                | Dest::Resonance
-                | Dest::EnvMod
-                | Dest::Decay => 0.0,
-            };
-            let lfo2_value = self.lfos[1].tick_with_rate_offset(lfo2_rate_offset);
-            let modulation = self.modulation([lfo1_value, lfo2_value]);
+            let lfo2_offset = lfo2_rate_offset(&self.lfos[0], lfo1_value);
+            let lfo2_value = self.lfos[1].tick_with_rate_offset(lfo2_offset);
+            let modulation = modulation(&self.lfos, [lfo1_value, lfo2_value]);
             let mut sum = 0.0;
             for voice in &mut self.voices {
                 if !voice.is_active() {

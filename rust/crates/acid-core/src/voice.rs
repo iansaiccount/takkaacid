@@ -386,16 +386,28 @@ impl Voice {
     /// Start a note at a MIDI velocity, `0..=127`. Full scale is unity, so a step nobody struck sounds exactly as loud
     /// as it did before velocity existed; ACCENT stays a separate boost on top.
     pub fn note_at(&mut self, hz: f32, accent: bool, velocity: u8) {
+        self.apply_note(hz, accent, velocity);
+        // A struck note starts its file from the top; on the oscillator this is nothing to do.
+        self.source.retrigger();
+        self.amp_env.gate_on();
+        self.filter_env.gate_on();
+    }
+
+    /// Start a note's envelope and pitch while leaving a sample's read position where it is — the RE-PLAYER's carry-on
+    /// note (`RESTART` off while a held sample is still advancing).
+    pub fn note_continue(&mut self, hz: f32, accent: bool, velocity: u8) {
+        self.apply_note(hz, accent, velocity);
+        self.amp_env.gate_on();
+        self.filter_env.gate_on();
+    }
+
+    fn apply_note(&mut self, hz: f32, accent: bool, velocity: u8) {
         self.velocity_gain = velocity_to_gain(velocity);
         self.base_hz = hz;
         self.accent = accent;
         // A note either carries the accent pulse or it does not — the 303 retriggers the accent with the note.
         self.accent_pulse = if accent { 1.0 } else { 0.0 };
         self.apply_pitch();
-        // A struck note starts its file from the top; on the oscillator this is nothing to do.
-        self.source.retrigger();
-        self.amp_env.gate_on();
-        self.filter_env.gate_on();
     }
 
     pub fn set_pitch(&mut self, hz: f32) {
@@ -514,6 +526,17 @@ impl Voice {
 
     pub fn is_active(&self) -> bool {
         !self.amp_env.is_idle()
+    }
+
+    /// Whether a sample source has read past its region's end (or to it). The oscillator has no end, so it is never
+    /// finished.
+    pub fn sample_finished(&self) -> bool {
+        match &self.source {
+            Source::Sample {
+                position, region, ..
+            } => *position >= region.end,
+            Source::Oscillator(_) => false,
+        }
     }
 
     /// The amp envelope's level right now, `0.0..=1.0` — what this voice is doing, for a pool choosing which one to steal.
@@ -656,6 +679,60 @@ impl Performer for Voice {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn note_continue_keeps_the_sample_position_and_reopens_both_gates() {
+        let sample: Arc<[f32]> = (0..480)
+            .map(|i| i as f32 / 480.0)
+            .collect::<Vec<_>>()
+            .into();
+        let mut voice = Voice::sample(48_000.0, sample, 440.0, Region::whole(480));
+        voice.note_on(440.0, false);
+        for _ in 0..100 {
+            voice.tick();
+        }
+        voice.note_off();
+        for _ in 0..2_000 {
+            voice.tick();
+        }
+        assert!(!voice.is_active(), "the release ran out");
+        let before = match &voice.source {
+            Source::Sample { position, .. } => *position,
+            Source::Oscillator(_) => unreachable!(),
+        };
+        voice.note_continue(880.0, true, 127);
+        let after = match &voice.source {
+            Source::Sample { position, .. } => *position,
+            Source::Oscillator(_) => unreachable!(),
+        };
+        assert_eq!(
+            after, before,
+            "note_continue must not rewind the read position"
+        );
+        assert!(voice.is_active(), "note_continue reopens the amp gate");
+        assert!(voice.accent, "note_continue takes the new accent");
+        assert!(
+            (voice.glide_target_hz() - 880.0).abs() < 1e-3,
+            "note_continue takes the new pitch"
+        );
+    }
+
+    #[test]
+    fn sample_finished_is_true_at_or_past_the_region_end_and_false_for_an_oscillator() {
+        let sample: Arc<[f32]> = vec![0.0; 480].into();
+        let mut voice = Voice::sample(48_000.0, sample.clone(), 440.0, Region::whole(480));
+        assert!(!voice.sample_finished());
+        voice.note_at(440.0, false, 127);
+        for _ in 0..1_000 {
+            voice.tick();
+        }
+        assert!(
+            voice.sample_finished(),
+            "the one-shot region has been read to its end"
+        );
+        let oscillator = Voice::new(48_000.0);
+        assert!(!oscillator.sample_finished());
+    }
 
     #[test]
     fn a_resonance_offset_returning_to_zero_restores_the_base_resonance() {
