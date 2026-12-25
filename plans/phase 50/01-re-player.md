@@ -1112,4 +1112,19 @@ impl RePlayerControl {
   green; `cargo test --workspace` (all ok), `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt
   --check` green. No blockers.
 
+- [x] Branch review — done (commit `review: refresh picker screenshot and save note`). The read-only branch review
+  against the plan's Files/Interfaces found two items, both applied:
+  (1) [major] `docs/guide/src/img/picker.png` still showed the seven-kind picker while `DeviceKind::ALL` has eight
+  (RE-PLAYER last). Retaken through the README recipe on fresh `Xvfb :610 -screen 0 2000x1400x24` (`getdisplaygeometry`
+  `2000 1400` before launch, window `1960x1340`), fresh empty `TAKKA_ACID_DATA_DIR=/tmp/takka-guide-50-picker`, `+`
+  at 1898,94, pointer parked at 1990,1390, `import -window` uncropped; read back to confirm `ACID` `DRUMS` `SAMPLER`
+  `POLYSAMPLER` `FM` `JUNO` `TX81Z` `RE-PLAYER` and `CLOSE` at 1960x1340. `img/README.md`'s `picker.png` row and the
+  phase-50 session note record the retake, and `05-the-three-cards.md`'s picker sentence now names all eight kinds
+  instead of five (it contradicted the image). `./docs/guide/check.sh` green. The debug app and `Xvfb :610` were killed
+  by exact PID and `pgrep` confirmed only the pre-existing release instance (PID 2349649) remained.
+  (2) [nit] The `SAVE_VERSION` 46 note in `rust/crates/acid-app/src/persist.rs` omitted the Task 7 `SavedTarget::RePlayer`
+  variant; the note now names the `START`/`REPITCH`/`RESTART` learnable targets and says a v45 document opens with no
+  re-player bindings. `SAVE_VERSION` and the save format unchanged. Gates: `cargo test --workspace` (all ok),
+  `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check` all PASS. No blockers.
+
 Record for each task: commit, tests/mutations run, review findings/rulings, and blockers.

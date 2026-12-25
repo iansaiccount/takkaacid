@@ -887,8 +887,9 @@ impl SavedDevice {
 /// pinned at 44 refuse a file carrying devices 5–8 instead of silently truncating them.
 /// **46** added the `RE-PLAYER` kind and appended `SavedDevice::replayer` (the stored sample's name, `START`, `REPITCH`,
 /// `RESTART` and both LFOs); a version-45 document opens with the defaults (no sample, start 0, both switches on, flat
-/// LFOs). It also widens a roll note's length to `u16`, so a v46 file with a >255-cell note is refused by an older build
-/// through this version check.
+/// LFOs). It also widened a roll note's length to `u16`, so a v46 file with a >255-cell note is refused by an older build
+/// through this version check, and appended the `START`, `REPITCH` and `RESTART` learnable targets
+/// (`SavedTarget::RePlayer`); a version-45 document has no re-player bindings and opens with none.
 pub const SAVE_VERSION: u32 = 46;
 
 /// Version 37 changed the default filter: in older files an empty `PORTS` list meant "a device just added", which
