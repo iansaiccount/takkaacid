@@ -898,6 +898,7 @@ impl TakkaApp {
                     panel_ui::tx81z_panel::ALGO_SELECTOR_ID,
                 ))
             }),
+            device::DeviceKind::RePlayer => false,
         } && !self.panel.a_card_is_up();
         let timeline = self.panel.timeline;
         let presses = ctx.input_mut(|input| {
@@ -1374,7 +1375,8 @@ impl TakkaApp {
                         | device::DeviceKind::PolySampler
                         | device::DeviceKind::Fm
                         | device::DeviceKind::Juno
-                        | device::DeviceKind::Tx81z => {
+                        | device::DeviceKind::Tx81z
+                        | device::DeviceKind::RePlayer => {
                             if let Some(demo) = demo::songs().into_iter().nth(index) {
                                 if !self.confirm_replace("loading a demo") {
                                     return;
@@ -1551,6 +1553,7 @@ impl TakkaApp {
         // frame the device says what rate it runs at — and again if that rate ever changes. The renderer follows the state's
         // kit once a block, so a reload reaches the sound without the audio thread decoding anything.
         if let Some(rate) = self.sample_rate() {
+            let mut said: Option<String> = None;
             match self.kit_rate {
                 None => {
                     self.kit_rate = Some(rate);
@@ -1587,6 +1590,15 @@ impl TakkaApp {
                         rate,
                         &acid_app::persist::patches_dir(),
                     );
+                    // And every RE-PLAYER's stored sound: the same reason, decoded from `<data>/sounds` at the new rate.
+                    let said_replayer = acid_app::persist::republish_replayer_samples(
+                        &self.rack,
+                        rate,
+                        &acid_app::persist::data_dir(),
+                    );
+                    if let Some(words) = said_replayer.into_iter().next() {
+                        said = Some(words);
+                    }
                 }
                 Some(_) => {}
             }
@@ -1597,7 +1609,6 @@ impl TakkaApp {
             // one either, and this is the half that makes it audible.
             let patch_dir = acid_app::persist::patches_dir();
             let data_dir = acid_app::persist::data_dir();
-            let mut said: Option<String> = None;
             let fm_banks_needed = self.panel.patch_card.refresh
                 || self.rack.devices().iter().any(|device| {
                     matches!(device.kind(), device::DeviceKind::Fm)
@@ -1701,6 +1712,13 @@ impl TakkaApp {
                     said = Some(format!("{source} {error}"));
                 }
             }
+            if let Some(words) =
+                acid_app::persist::fill_replayer_samples(&self.rack, rate, &data_dir)
+                    .into_iter()
+                    .next()
+            {
+                said = Some(words);
+            }
             if let Some(words) = said {
                 self.panel.notice = Some((words, std::time::Instant::now()));
             }
@@ -1729,7 +1747,8 @@ impl TakkaApp {
                 | device::DeviceKind::Drums
                 | device::DeviceKind::Sampler
                 | device::DeviceKind::PolySampler
-                | device::DeviceKind::Fm => {
+                | device::DeviceKind::Fm
+                | device::DeviceKind::RePlayer => {
                     let banks = acid_app::persist::list_fm_banks(&acid_app::persist::data_dir());
                     acid_app::fm_banks::banks(&banks)
                 }

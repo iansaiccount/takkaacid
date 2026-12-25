@@ -193,9 +193,11 @@ fn the_patch_select_sits_between_the_performance_clusters_and_opens_the_card() {
             DeviceKind::Sampler => assert!(panel.sampler_card, "sampler patch card opens"),
             DeviceKind::Fm => assert!(panel.patch_card.open, "FM patch card opens"),
             DeviceKind::Juno => assert!(panel.patch_card.open, "Juno patch card opens"),
-            DeviceKind::Acid | DeviceKind::Drums | DeviceKind::PolySampler | DeviceKind::Tx81z => {
-                unreachable!()
-            }
+            DeviceKind::Acid
+            | DeviceKind::Drums
+            | DeviceKind::PolySampler
+            | DeviceKind::Tx81z
+            | DeviceKind::RePlayer => unreachable!(),
         }
     }
 }

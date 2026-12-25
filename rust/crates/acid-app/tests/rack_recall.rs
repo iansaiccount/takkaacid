@@ -103,6 +103,7 @@ fn a_saved_device(
         fm: Default::default(),
         juno: Default::default(),
         tx81z: Default::default(),
+        replayer: Default::default(),
         clip_automation: Vec::new(),
         amp_env: None,
     }

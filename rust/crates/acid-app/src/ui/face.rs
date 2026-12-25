@@ -30,7 +30,8 @@ pub fn computer_keys(
         | DeviceKind::PolySampler
         | DeviceKind::Fm
         | DeviceKind::Juno
-        | DeviceKind::Tx81z => {
+        | DeviceKind::Tx81z
+        | DeviceKind::RePlayer => {
             super::play_computer_keys(shared, ui, state);
         }
         DeviceKind::Drums => super::release_computer_keys(shared, state),
@@ -49,7 +50,8 @@ pub fn read_knobs(state: &mut PanelState, shared: &SharedState, kind: DeviceKind
         | DeviceKind::Sampler
         | DeviceKind::PolySampler
         | DeviceKind::Fm
-        | DeviceKind::Tx81z => {
+        | DeviceKind::Tx81z
+        | DeviceKind::RePlayer => {
             for knob in Knob::ALL {
                 if knob.kind() == Kind::Dial {
                     state.knobs[knob.index()] = knob.read(shared);
@@ -70,7 +72,8 @@ pub fn read_knobs(state: &mut PanelState, shared: &SharedState, kind: DeviceKind
         | DeviceKind::PolySampler
         | DeviceKind::Fm
         | DeviceKind::Juno
-        | DeviceKind::Tx81z => {
+        | DeviceKind::Tx81z
+        | DeviceKind::RePlayer => {
             for control in AmpEnvControl::ALL {
                 state.amp_env[control.index()] = control.read(shared);
             }
@@ -194,7 +197,8 @@ pub fn step_row(
                         | DeviceKind::PolySampler
                         | DeviceKind::Fm
                         | DeviceKind::Juno
-                        | DeviceKind::Tx81z => false,
+                        | DeviceKind::Tx81z
+                        | DeviceKind::RePlayer => false,
                     };
                     if drag.axis.is_none() {
                         drag.axis = edit::drag_axis(total_dx, total_dy, length_allowed, 4.0 * s);
@@ -257,7 +261,8 @@ pub fn step_row(
                 | DeviceKind::PolySampler
                 | DeviceKind::Fm
                 | DeviceKind::Juno
-                | DeviceKind::Tx81z => false,
+                | DeviceKind::Tx81z
+                | DeviceKind::RePlayer => false,
             };
             if length_editable {
                 for (i, cell) in keys.iter().enumerate() {
@@ -281,7 +286,8 @@ pub fn step_row(
         crate::device::DeviceKind::PolySampler
         | crate::device::DeviceKind::Fm
         | crate::device::DeviceKind::Juno
-        | crate::device::DeviceKind::Tx81z => {
+        | crate::device::DeviceKind::Tx81z
+        | crate::device::DeviceKind::RePlayer => {
             super::roll::preview(state, shared, ui, l.steps, s, p);
         }
         crate::device::DeviceKind::Drums => {}

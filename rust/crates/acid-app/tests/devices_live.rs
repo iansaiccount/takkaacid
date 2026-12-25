@@ -1185,7 +1185,7 @@ fn the_picker_offers_the_sampler_and_its_row_asks_for_one() {
 }
 
 #[test]
-fn the_picker_offers_seven_kinds_and_the_poly_sampler_row_asks_for_one() {
+fn the_picker_offers_eight_kinds_and_the_poly_sampler_row_asks_for_one() {
     let state = SharedState::new();
     let mut panel = panel_of(&[("ACID 1", true, false)]);
     panel.strip.selected = 0;
@@ -1196,10 +1196,10 @@ fn the_picker_offers_seven_kinds_and_the_poly_sampler_row_asks_for_one() {
     let s = acid_app::ui::layout::scale(screen());
     let area = acid_app::ui::device_card::picker_rect(layout(screen()).panel, s);
     let rows = acid_app::ui::device_card::picker_rows(area, s);
-    assert_eq!(rows.kinds.len(), 7, "the picker offers seven kinds");
+    assert_eq!(rows.kinds.len(), 8, "the picker offers eight kinds");
     assert_eq!(
         acid_app::device::DeviceKind::ALL.len(),
-        7,
+        8,
         "one row per kind, derived from the catalogue"
     );
     let row = acid_app::device::DeviceKind::ALL
@@ -1324,4 +1324,58 @@ fn a_tx81z_device_is_a_poly_roll_face_on_its_init_voice() {
         device.state.pattern().notes().next().is_some(),
         "TX81Z opens on roll notes"
     );
+}
+
+/// The RE-PLAYER is the eighth kind: last in picker order, with its own capabilities and a silent default machine.
+#[test]
+fn the_eighth_device_kind_is_the_re_player() {
+    use acid_app::device::{Device, DeviceKind, Rack};
+    use acid_app::persist::SavedState;
+
+    assert_eq!(DeviceKind::ALL.len(), 8, "eight kinds in the picker");
+    assert_eq!(
+        DeviceKind::ALL.last(),
+        Some(&DeviceKind::RePlayer),
+        "RE-PLAYER is last in picker order"
+    );
+    assert_eq!(DeviceKind::RePlayer.name(), "RE-PLAYER");
+    assert_eq!(
+        DeviceKind::from_name("RE-PLAYER"),
+        Some(DeviceKind::RePlayer)
+    );
+    assert!(!DeviceKind::RePlayer.has_kit());
+    assert!(!DeviceKind::RePlayer.has_patch());
+    assert!(DeviceKind::RePlayer.has_roll());
+    assert!(DeviceKind::RePlayer.has_lfos());
+    assert!(DeviceKind::RePlayer.accepts_midi_fx());
+    assert!(DeviceKind::RePlayer.has_sample());
+    for kind in DeviceKind::ALL {
+        match kind {
+            DeviceKind::RePlayer => assert!(kind.has_sample()),
+            DeviceKind::Acid
+            | DeviceKind::Drums
+            | DeviceKind::Sampler
+            | DeviceKind::PolySampler
+            | DeviceKind::Fm
+            | DeviceKind::Juno
+            | DeviceKind::Tx81z => {
+                assert!(!kind.has_sample(), "{kind:?} has no stored sample reload");
+            }
+        }
+    }
+    assert!(DeviceKind::RePlayer.enabled(0));
+    assert!(!DeviceKind::RePlayer.enabled(acid_app::device::MAX_DEVICES));
+
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let index = rack.add(DeviceKind::RePlayer).expect("room for RE-PLAYER");
+    assert_eq!(rack.devices()[index].name, "RE-PLAYER 2");
+    assert_eq!(rack.devices()[index].kind(), DeviceKind::RePlayer);
+    assert!(
+        rack.devices()[index].state.replayer_sound().is_none(),
+        "a new RE-PLAYER has no factory sample"
+    );
+
+    let device = Device::new(DeviceKind::RePlayer, 3);
+    assert_eq!(device.name, "RE-PLAYER 3");
+    assert_eq!(device.kind(), DeviceKind::RePlayer);
 }

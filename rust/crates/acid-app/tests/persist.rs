@@ -249,6 +249,7 @@ fn the_performance_map_round_trips_and_legacy_cc_map_writes_empty() {
         fm: Default::default(),
         juno: Default::default(),
         tx81z: Default::default(),
+        replayer: Default::default(),
         clip_automation: Vec::new(),
         amp_env: None,
     }];
@@ -897,14 +898,14 @@ fn sanitize_trims_bounds_and_deduplicates_binding_sources() {
 /// A newer version is refused by [`acid_app::persist::checked_version`] with its version number; this pin still moves with
 /// every migration.
 #[test]
-fn the_save_version_is_pinned_at_forty_five() {
-    assert_eq!(SAVE_VERSION, 45, "a bump is a migration, not an edit");
+fn the_save_version_is_pinned_at_forty_six() {
+    assert_eq!(SAVE_VERSION, 46, "a bump is a migration, not an edit");
 
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &SavedState::default()).unwrap();
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(
-        text.contains("\"version\": 45"),
+        text.contains("\"version\": 46"),
         "the document names the version it was written in"
     );
     // The slot's sample name is appended after its switches, so a version-42 build reads its prefix unchanged.
@@ -2702,6 +2703,22 @@ fn a_saved_device(number: usize, name: &str, kind: &str) -> SavedDevice {
         fm: Default::default(),
         juno: Default::default(),
         tx81z: Default::default(),
+        replayer: acid_app::persist::SavedRePlayer {
+            sample: Some(format!("sound-{number}.wav")),
+            start: 0.25 * number as f32,
+            repitch: number.is_multiple_of(2),
+            restart: !number.is_multiple_of(2),
+            lfos: [
+                SavedLfo {
+                    rate: 0.2 * number as f32,
+                    shape: Shape::Triangle.index() as u8,
+                    dest: Dest::Amp.index() as u8,
+                    depth: 0.6,
+                    retrigger: 4,
+                },
+                SavedLfo::default(),
+            ],
+        },
         clip_automation: Vec::new(),
         amp_env: None,
         mix: acid_app::persist::Mix {
@@ -5775,7 +5792,7 @@ fn a_sample_already_in_the_vocoder_store_is_reused_not_copied() {
 
 #[test]
 fn a_robot_slot_and_its_sample_name_survive_save_and_load() {
-    assert_eq!(SAVE_VERSION, 45, "ROBOT is appended without a migration");
+    assert_eq!(SAVE_VERSION, 46, "ROBOT is appended without a migration");
     let data = tempfile::tempdir().unwrap();
     let dir = tempfile::tempdir().unwrap();
     let source = data.path().join("phrase.wav");
@@ -6043,5 +6060,270 @@ fn import_sound_rejects_empty_or_undecodable_audio() {
     assert_eq!(
         written, 0,
         "a refused import writes nothing into {SOUNDS_DIR}"
+    );
+}
+
+#[test]
+fn a_version_45_document_opens_with_the_default_replayer_half() {
+    use acid_app::persist::SavedRePlayer;
+
+    let dir = tempfile::tempdir().unwrap();
+    let rack = Rack::from_saved(&SavedState::default());
+    let saved = rack_to_saved(&rack);
+    let mut object = serde_json::to_value(&saved).unwrap();
+    object["version"] = serde_json::json!(45);
+    for device in object["devices"].as_array_mut().unwrap() {
+        device.as_object_mut().unwrap().remove("replayer");
+    }
+    std::fs::write(
+        dir.path().join("state.json"),
+        serde_json::to_vec(&object).unwrap(),
+    )
+    .unwrap();
+
+    let opened = acid_app::persist::load_or_default(dir.path());
+    assert_eq!(opened.version, SAVE_VERSION);
+    assert_eq!(
+        opened.devices[0].replayer,
+        SavedRePlayer::default(),
+        "an absent RE-PLAYER half is the defaults"
+    );
+    assert_eq!(opened.devices[0].replayer.sample, None);
+    assert_eq!(opened.devices[0].replayer.start, 0.0);
+    assert!(opened.devices[0].replayer.repitch);
+    assert!(opened.devices[0].replayer.restart);
+    for lfo in &opened.devices[0].replayer.lfos {
+        assert_eq!(lfo.depth, 0.0, "the LFOs are flat by default");
+        assert_eq!(lfo.retrigger, 0, "the LFOs are free-running by default");
+    }
+}
+
+#[test]
+fn a_version_46_round_trip_keeps_the_replayer_half_and_long_notes() {
+    use acid_core::lfo::Setting;
+    use acid_core::pattern::Note;
+
+    let rack = Rack::from_saved(&SavedState::default());
+    let mut rack = rack;
+    let index = rack.add(DeviceKind::RePlayer).expect("room for RE-PLAYER");
+    let state = Arc::clone(&rack.devices()[index].state);
+    state.set_want_replayer_sound(Some("tone.wav".to_string()));
+    state.set_replayer_start(1.25);
+    state.set_replayer_repitch(false);
+    state.set_replayer_restart(false);
+    state.set_lfo(
+        0,
+        Setting {
+            rate: 0.6,
+            shape: Shape::Square,
+            dest: Dest::Amp,
+            depth: 0.8,
+            retrigger: 7,
+        },
+    );
+    state.set_lfo(
+        1,
+        Setting {
+            rate: 0.3,
+            shape: Shape::Triangle,
+            dest: Dest::Cutoff,
+            depth: 0.4,
+            retrigger: 0,
+        },
+    );
+    let mut pattern = Pattern::empty();
+    pattern
+        .add_note(Note::new(Pitch::C, 3, 100, false, 1, 300))
+        .expect("room for the long note");
+    state.set_pattern(Arc::new(pattern));
+
+    let saved = acid_app::persist::saved_device_from(&rack.devices()[index]);
+    assert_eq!(saved.kind, "RE-PLAYER");
+    assert_eq!(saved.replayer.sample.as_deref(), Some("tone.wav"));
+    assert_eq!(saved.replayer.start, 1.25);
+    assert!(!saved.replayer.repitch);
+    assert!(!saved.replayer.restart);
+    assert_eq!(saved.replayer.lfos[0].shape, Shape::Square.index() as u8);
+    assert_eq!(saved.replayer.lfos[0].dest, Dest::Amp.index() as u8);
+    assert_eq!(saved.replayer.lfos[1].shape, Shape::Triangle.index() as u8);
+    assert_eq!(saved.replayer.lfos[1].retrigger, 0);
+    assert_eq!(
+        saved
+            .bank
+            .current_pattern()
+            .notes()
+            .next()
+            .map(|n| n.length),
+        Some(300),
+        "a >255-cell note survives the save half"
+    );
+
+    let round_tripped: SavedDevice =
+        serde_json::from_value(serde_json::to_value(&saved).expect("a device serialises"))
+            .expect("the device reads back");
+    assert_eq!(round_tripped, saved);
+
+    let rebuilt = saved_device_to_shared(&round_tripped, Arc::new(AtomicF32::new(DEFAULT_BPM)));
+    assert_eq!(rebuilt.replayer_start(), 1.25);
+    assert!(!rebuilt.replayer_repitch());
+    assert!(!rebuilt.replayer_restart());
+    assert_eq!(rebuilt.want_replayer_sound().as_deref(), Some("tone.wav"));
+    assert_eq!(rebuilt.lfo(0).shape, Shape::Square);
+    assert_eq!(rebuilt.lfo(0).dest, Dest::Amp);
+    assert_eq!(rebuilt.lfo(1).shape, Shape::Triangle);
+    assert_eq!(
+        rebuilt.pattern().notes().next().map(|n| n.length),
+        Some(300),
+        "the widened note length survives the load half"
+    );
+    assert_eq!(SAVE_VERSION, 46);
+
+    let text = serde_json::to_string(&saved).unwrap();
+    assert!(
+        text.find("\"tx81z\"").unwrap() < text.find("\"replayer\"").unwrap(),
+        "the replayer half is appended after tx81z"
+    );
+}
+
+#[test]
+fn load_sound_round_trips_a_saved_replayer_name() {
+    use acid_app::persist::{fill_replayer_samples, import_sound};
+
+    let source_dir = tempfile::tempdir().unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let source = source_dir.path().join("tone.wav");
+    std::fs::write(
+        &source,
+        acid_app::wav::encode(&sound_tone(220.0, 1.0, RATE), RATE),
+    )
+    .unwrap();
+    let (name, _) = import_sound(&source, "Tone", RATE, data.path()).unwrap();
+
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let index = rack.add(DeviceKind::RePlayer).expect("room for RE-PLAYER");
+    let state = Arc::clone(&rack.devices()[index].state);
+    state.set_want_replayer_sound(Some(name.clone()));
+    let notices = fill_replayer_samples(&rack, RATE, data.path());
+    assert!(
+        notices.is_empty(),
+        "a stored sound loads cleanly: {notices:?}"
+    );
+    assert_eq!(state.want_replayer_sound(), None, "the wait is cleared");
+    let sound = state.replayer_sound().expect("the sample is published");
+    assert_eq!(sound.name, name);
+    assert_eq!(sound.sample.len(), 48_000);
+    assert!((sound.duration_seconds - 1.0).abs() < 1e-3);
+    assert_eq!(
+        acid_app::persist::saved_device_from(&rack.devices()[index])
+            .replayer
+            .sample
+            .as_deref(),
+        Some("Tone")
+    );
+
+    // A missing file publishes the name with an empty sample, keeps the name and returns one notice — no panic.
+    state.set_want_replayer_sound(Some("gone".to_string()));
+    let notices = fill_replayer_samples(&rack, RATE, data.path());
+    assert_eq!(notices.len(), 1, "one missing sound gives one notice");
+    assert!(
+        notices[0].contains("gone"),
+        "the notice names the sound: {}",
+        notices[0]
+    );
+    let sound = state
+        .replayer_sound()
+        .expect("a missing sound is still named");
+    assert_eq!(sound.name, "gone");
+    assert!(sound.sample.is_empty());
+    assert_eq!(sound.duration_seconds, 0.0);
+    assert_eq!(
+        state.want_replayer_sound(),
+        None,
+        "a bad file is not re-read every frame"
+    );
+    assert_eq!(
+        acid_app::persist::saved_device_from(&rack.devices()[index])
+            .replayer
+            .sample
+            .as_deref(),
+        Some("gone"),
+        "a missing file keeps its saved name"
+    );
+    assert!(
+        fill_replayer_samples(&rack, RATE, data.path()).is_empty(),
+        "nothing is waiting on the next frame"
+    );
+}
+
+#[test]
+fn republish_replayer_samples_reloads_at_a_new_rate() {
+    use acid_app::persist::{fill_replayer_samples, import_sound, republish_replayer_samples};
+
+    let source_dir = tempfile::tempdir().unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let source = source_dir.path().join("tone.wav");
+    std::fs::write(
+        &source,
+        acid_app::wav::encode(&sound_tone(220.0, 1.0, RATE), RATE),
+    )
+    .unwrap();
+    let (name, _) = import_sound(&source, "Tone", RATE, data.path()).unwrap();
+
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let index = rack.add(DeviceKind::RePlayer).expect("room for RE-PLAYER");
+    let state = Arc::clone(&rack.devices()[index].state);
+    state.set_want_replayer_sound(Some(name));
+    fill_replayer_samples(&rack, RATE, data.path());
+    state.set_replayer_start(0.5);
+    let before = state.replayer_sound().expect("loaded at 48 kHz");
+    let length_before = before.sample.len();
+    let duration_before = before.duration_seconds;
+
+    let notices = republish_replayer_samples(&rack, 96_000.0, data.path());
+    assert!(
+        notices.is_empty(),
+        "the stored sound re-decodes: {notices:?}"
+    );
+    let after = state.replayer_sound().expect("republished at 96 kHz");
+    assert_eq!(
+        after.sample.len(),
+        length_before * 2,
+        "96 kHz holds twice the samples for the same recording"
+    );
+    assert!(
+        (after.duration_seconds - duration_before).abs() < 1e-3,
+        "the duration is re-derived as len / rate and stays the recording's own length"
+    );
+    assert!((after.duration_seconds - after.sample.len() as f32 / 96_000.0).abs() < 1e-4);
+    assert_eq!(state.replayer_start(), 0.5, "START stays in seconds");
+
+    // A START past the recording clamps to the duration the reload derived.
+    state.set_replayer_start(1.5);
+    republish_replayer_samples(&rack, 24_000.0, data.path());
+    assert!(
+        (state.replayer_start() - 1.0).abs() < 1e-3,
+        "START clamps to the new duration"
+    );
+
+    // A missing file keeps the saved name, publishes an empty sample and returns one notice.
+    let second = rack.add(DeviceKind::RePlayer).expect("room for another");
+    let missing = Arc::clone(&rack.devices()[second].state);
+    missing.set_want_replayer_sound(Some("gone".to_string()));
+    fill_replayer_samples(&rack, RATE, data.path());
+    let notices = republish_replayer_samples(&rack, 96_000.0, data.path());
+    assert_eq!(
+        notices.len(),
+        1,
+        "only the missing sound complains: {notices:?}"
+    );
+    let sound = missing.replayer_sound().expect("the name is kept");
+    assert_eq!(sound.name, "gone");
+    assert!(sound.sample.is_empty());
+    assert_eq!(
+        acid_app::persist::saved_device_from(&rack.devices()[second])
+            .replayer
+            .sample
+            .as_deref(),
+        Some("gone")
     );
 }

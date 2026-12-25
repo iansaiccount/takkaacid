@@ -30,9 +30,9 @@ pub const MAX_DEVICES: usize = 8;
 
 /// What a device is, in the catalogue the picker reads.
 ///
-/// Seven entries today — the bass, the drum machine, the sampler, the polyphonic sampler, the FM machine, the Juno-106
-/// and the TX81Z — and `match`es over it are written out in full on purpose: an eighth kind has to fail to compile
-/// wherever a decision is owed.
+/// Eight entries today — the bass, the drum machine, the sampler, the polyphonic sampler, the FM machine, the Juno-106,
+/// the TX81Z and the RE-PLAYER — and `match`es over it are written out in full on purpose: a ninth kind has to fail to
+/// compile wherever a decision is owed.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum DeviceKind {
     /// The 303 clone: one voice, one bank, one shuffle.
@@ -49,11 +49,13 @@ pub enum DeviceKind {
     Juno,
     /// The TX81Z-style four-operator FM machine, with the FM face and a piano roll.
     Tx81z,
+    /// The RE-PLAYER: one voice over one long sample, with the sampler's tone and two LFOs and a piano roll.
+    RePlayer,
 }
 
 impl DeviceKind {
     /// Every kind the picker offers, in the order it offers them.
-    pub const ALL: [DeviceKind; 7] = [
+    pub const ALL: [DeviceKind; 8] = [
         DeviceKind::Acid,
         DeviceKind::Drums,
         DeviceKind::Sampler,
@@ -61,6 +63,7 @@ impl DeviceKind {
         DeviceKind::Fm,
         DeviceKind::Juno,
         DeviceKind::Tx81z,
+        DeviceKind::RePlayer,
     ];
 
     /// The kind `name` names, by the caption `name()` spells — the one mapping between a catalogue entry and the word a file
@@ -82,6 +85,7 @@ impl DeviceKind {
             DeviceKind::Fm => "FM",
             DeviceKind::Juno => "JUNO",
             DeviceKind::Tx81z => "TX81Z",
+            DeviceKind::RePlayer => "RE-PLAYER",
         }
     }
 
@@ -98,6 +102,7 @@ impl DeviceKind {
             DeviceKind::Fm => false,
             DeviceKind::Juno => false,
             DeviceKind::Tx81z => false,
+            DeviceKind::RePlayer => false,
         }
     }
 
@@ -114,6 +119,7 @@ impl DeviceKind {
             DeviceKind::Fm => false,
             DeviceKind::Juno => false,
             DeviceKind::Tx81z => false,
+            DeviceKind::RePlayer => false,
         }
     }
 
@@ -128,6 +134,7 @@ impl DeviceKind {
             DeviceKind::Fm => true,
             DeviceKind::Juno => true,
             DeviceKind::Tx81z => true,
+            DeviceKind::RePlayer => true,
         }
     }
 
@@ -142,6 +149,7 @@ impl DeviceKind {
             DeviceKind::Fm => true,
             DeviceKind::Juno => false,
             DeviceKind::Tx81z => true,
+            DeviceKind::RePlayer => true,
         }
     }
 
@@ -155,6 +163,24 @@ impl DeviceKind {
             DeviceKind::Fm => true,
             DeviceKind::Juno => true,
             DeviceKind::Tx81z => true,
+            DeviceKind::RePlayer => true,
+        }
+    }
+
+    /// Whether this kind's sound is a stored sample the first frame and the rate change reload.
+    ///
+    /// Written out for the reason [`DeviceKind::has_kit`] is: the RE-PLAYER is the one kind whose sound is neither a kit
+    /// nor a patch, and borrowing `has_patch` would make the sampler's zone patch and this sample one answer.
+    pub fn has_sample(self) -> bool {
+        match self {
+            DeviceKind::Acid => false,
+            DeviceKind::Drums => false,
+            DeviceKind::Sampler => false,
+            DeviceKind::PolySampler => false,
+            DeviceKind::Fm => false,
+            DeviceKind::Juno => false,
+            DeviceKind::Tx81z => false,
+            DeviceKind::RePlayer => true,
         }
     }
 
@@ -171,7 +197,8 @@ impl DeviceKind {
             | DeviceKind::PolySampler
             | DeviceKind::Fm
             | DeviceKind::Juno
-            | DeviceKind::Tx81z => count < MAX_DEVICES,
+            | DeviceKind::Tx81z
+            | DeviceKind::RePlayer => count < MAX_DEVICES,
         }
     }
 }
