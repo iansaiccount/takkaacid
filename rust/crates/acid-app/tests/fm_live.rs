@@ -593,6 +593,59 @@ fn fm_roll_click_adds_note_and_ctrl_z_undoes_it() {
 }
 
 #[test]
+fn fm_roll_note_len_field_edits_a_selected_note() {
+    let ctx = Context::default();
+    let (mut panel, shared) = an_fm();
+    let mut pattern = Pattern::empty();
+    pattern
+        .add_note(Note::new(Pitch::C, 2, 127, false, 2, 2))
+        .unwrap();
+    shared.set_pattern(Arc::new(pattern));
+    let _ = paint(&ctx, &mut panel, &shared);
+    panel.roll = true;
+    let _ = paint(&ctx, &mut panel, &shared);
+    let l = layout(screen());
+    let s = scale(screen());
+    let columns = panel.pattern.len();
+    let r = roll::layout(roll_area(&l), columns, s);
+    let note = *shared.pattern().notes().next().unwrap();
+    let at = roll::note_rect(&r, &note, columns, panel.roll_low)
+        .unwrap()
+        .center();
+    click(&ctx, &mut panel, &shared, at);
+    assert_eq!(panel.roll_selected, Some(0));
+
+    let field = roll::note_len_rects(roll_area(&l), s).field.center();
+    click(&ctx, &mut panel, &shared, field);
+    panel.roll_len_text.clear();
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![Event::Text("40".to_string())],
+    );
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![key_press(Key::Enter, Modifiers::default())],
+    );
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![key_release(Key::Enter, Modifiers::default())],
+    );
+    assert_eq!(
+        shared.pattern().notes[0].unwrap().length,
+        40,
+        "the shared roll's NOTE LEN edit reaches past the bar on FM too"
+    );
+    assert!(panel.dirty);
+    assert_eq!(panel.roll_undo.len(), 1);
+}
+
+#[test]
 fn fm_step_entry_records_the_dry_played_note_with_velocity_and_accent() {
     let ctx = Context::default();
     let (mut panel, shared) = an_fm();

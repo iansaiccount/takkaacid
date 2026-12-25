@@ -306,6 +306,11 @@ pub struct PanelState {
     pub roll_low: i32,
     /// The roll's selected note slot, or `None`. Validated against the live pattern every frame.
     pub roll_selected: Option<usize>,
+    /// The roll header's highlighted-note `NOTE LEN` field text. Transient: restored from the selected note while the
+    /// field is not being edited, and cleared when the roll closes.
+    pub roll_len_text: String,
+    /// Whether the `NOTE LEN` field has taken the keyboard for this edit.
+    pub roll_len_editing: bool,
     /// The held roll step-entry chord waiting for its last release. Transient, never saved.
     pub roll_entry: Option<roll::StepEntry>,
     /// How many grid cells the next step-entered roll note lasts. An editing preference, never saved.
@@ -537,6 +542,8 @@ impl Default for PanelState {
             roll: false,
             roll_low: roll::DEFAULT_ROLL_LOW,
             roll_selected: None,
+            roll_len_text: String::new(),
+            roll_len_editing: false,
             roll_entry: None,
             roll_step_length: 1,
             roll_drag: None,
@@ -819,6 +826,8 @@ impl PanelState {
         self.roll_undo.clear();
         self.roll_drag_before = None;
         self.roll_drag = None;
+        self.roll_len_text.clear();
+        self.roll_len_editing = false;
         roll::cancel_step_entry(self);
     }
     /// The stable number of the device currently on the panel, if the strip has been filled.

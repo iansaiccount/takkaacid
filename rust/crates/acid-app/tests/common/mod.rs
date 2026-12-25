@@ -445,6 +445,22 @@ pub fn painted_rects(
     out
 }
 
+/// Every path shape one frame painted, as its points: the walker for a shape-drawn marker that is neither a rect nor text.
+pub fn painted_paths(output: &eframe::egui::FullOutput) -> Vec<Vec<Pos2>> {
+    fn walk(shape: &eframe::egui::Shape, out: &mut Vec<Vec<Pos2>>) {
+        match shape {
+            eframe::egui::Shape::Path(path) => out.push(path.points.clone()),
+            eframe::egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| walk(shape, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for clipped in &output.shapes {
+        walk(&clipped.shape, &mut out);
+    }
+    out
+}
+
 /// Every rectangle one frame **stroked** rather than filled, with its stroke: the walker for a boundary that carries no fill, like
 /// the line round a channel or a band cell.
 pub fn painted_strokes(

@@ -84,6 +84,29 @@ fn roll_geometry(panel: &PanelState) -> (roll::RollLayout, usize) {
     (roll::layout(roll_area(&l), columns, s), columns)
 }
 
+/// Type `text` into the roll header's `NOTE LEN` field and commit it with Enter.
+fn type_note_len(ctx: &Context, panel: &mut PanelState, shared: &SharedState, text: &str) {
+    let l = layout(screen());
+    let field = roll::note_len_rects(roll_area(&l), scale(screen()))
+        .field
+        .center();
+    click(ctx, panel, shared, field);
+    panel.roll_len_text.clear();
+    run_on(ctx, panel, shared, vec![Event::Text(text.to_string())]);
+    run_on(
+        ctx,
+        panel,
+        shared,
+        vec![key_press(Key::Enter, Modifiers::default())],
+    );
+    run_on(
+        ctx,
+        panel,
+        shared,
+        vec![key_release(Key::Enter, Modifiers::default())],
+    );
+}
+
 fn press_ctrl_z(panel: &mut PanelState, shared: &SharedState) -> dispatch::Handled {
     let mut bank = PatternBank::new_empty();
     dispatch::handle(
@@ -413,6 +436,229 @@ fn dragging_the_right_edge_resizes_and_clamps_to_the_bar() {
         shared.pattern().notes().next().unwrap().length,
         (columns - 2) as u16,
         "the length clamps to the cells left in the bar"
+    );
+}
+
+#[test]
+fn note_len_field_edits_the_highlighted_notes_length_past_the_bar() {
+    let ctx = Context::default();
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
+    shared.set_pattern(Arc::new(Pattern::empty()));
+    open_roll(&ctx, &mut panel, &shared);
+    let no_note = painted_text(&paint(&ctx, &mut panel, &shared));
+    assert!(
+        !no_note.iter().any(|text| text == "NOTE LEN"),
+        "NOTE LEN is absent without a highlighted note: {no_note:?}"
+    );
+
+    let (r, columns) = roll_geometry(&panel);
+    let at = roll::cell_rect(&r, 2, columns, 12).center();
+    panel.clear_armed_at = Some(std::time::Instant::now());
+    click(&ctx, &mut panel, &shared, at);
+    assert_eq!(panel.roll_selected, Some(0));
+    let with_note = painted_text(&paint(&ctx, &mut panel, &shared));
+    assert!(
+        with_note.iter().any(|text| text == "NOTE LEN"),
+        "NOTE LEN appears for the highlighted note: {with_note:?}"
+    );
+
+    type_note_len(&ctx, &mut panel, &shared, "40");
+    let note = *shared.pattern().notes().next().unwrap();
+    assert_eq!((note.start, note.length), (2, 40));
+    assert!(panel.dirty);
+    assert_eq!(panel.clear_armed_at, None, "a field edit disarms CLEAR");
+
+    // Selecting another note restores the field's text from that note.
+    let (r, columns) = {
+        let _ = paint(&ctx, &mut panel, &shared);
+        roll_geometry(&panel)
+    };
+    let second = roll::cell_rect(&r, 6, columns, 8).center();
+    click(&ctx, &mut panel, &shared, second);
+    let _ = paint(&ctx, &mut panel, &shared);
+    assert_eq!(panel.roll_selected, Some(1));
+    assert!(
+        !panel.roll_len_editing,
+        "losing the field clears its editing state"
+    );
+    assert_eq!(
+        panel.roll_len_text, "1",
+        "the field shows the newly selected note's length"
+    );
+
+    // Closing the roll clears the transient field state.
+    panel.roll = false;
+    let _ = paint(&ctx, &mut panel, &shared);
+    assert!(!panel.roll_len_editing);
+    assert!(panel.roll_len_text.is_empty());
+}
+
+#[test]
+fn note_len_field_commits_on_lost_focus_and_restores_for_a_new_selection() {
+    let ctx = Context::default();
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
+    let mut pattern = Pattern::empty();
+    pattern
+        .add_note(Note::new(Pitch::C, 2, 127, false, 2, 2))
+        .unwrap();
+    shared.set_pattern(Arc::new(pattern));
+    open_roll(&ctx, &mut panel, &shared);
+    let (r, columns) = roll_geometry(&panel);
+    let note = *shared.pattern().notes().next().unwrap();
+    let at = roll::note_rect(&r, &note, columns, panel.roll_low)
+        .unwrap()
+        .center();
+    click(&ctx, &mut panel, &shared, at);
+    let l = layout(screen());
+    let field = roll::note_len_rects(roll_area(&l), scale(screen()))
+        .field
+        .center();
+    click(&ctx, &mut panel, &shared, field);
+    panel.roll_len_text.clear();
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![Event::Text("40".to_string())],
+    );
+    assert_eq!(
+        shared.pattern().notes[0].unwrap().length,
+        2,
+        "typing alone does not write the pattern"
+    );
+
+    let second = roll::cell_rect(&r, 6, columns, 8).center();
+    click(&ctx, &mut panel, &shared, second);
+    let _ = paint(&ctx, &mut panel, &shared);
+    assert_eq!(
+        shared.pattern().notes[0].unwrap().length,
+        40,
+        "leaving the field commits the typed length"
+    );
+    assert_eq!(panel.roll_selected, Some(1));
+    assert!(!panel.roll_len_editing);
+    assert_eq!(
+        panel.roll_len_text, "1",
+        "the new selection shows its own length"
+    );
+}
+
+#[test]
+fn note_len_field_rejects_bad_text_with_a_notice() {
+    let ctx = Context::default();
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
+    let mut pattern = Pattern::empty();
+    pattern
+        .add_note(Note::new(Pitch::C, 2, 127, false, 2, 2))
+        .unwrap();
+    shared.set_pattern(Arc::new(pattern));
+    open_roll(&ctx, &mut panel, &shared);
+    let (r, columns) = roll_geometry(&panel);
+    let note = *shared.pattern().notes().next().unwrap();
+    let at = roll::note_rect(&r, &note, columns, panel.roll_low)
+        .unwrap()
+        .center();
+    click(&ctx, &mut panel, &shared, at);
+    assert_eq!(panel.roll_selected, Some(0));
+
+    for bad in ["0", "wat"] {
+        type_note_len(&ctx, &mut panel, &shared, bad);
+        assert_eq!(
+            shared.pattern().notes[0].unwrap().length,
+            2,
+            "{bad:?} leaves the note's length unchanged"
+        );
+        assert_eq!(
+            panel.notice_now(std::time::Instant::now()),
+            Some("that is not a note length in cells"),
+            "{bad:?} is refused with the note-length notice"
+        );
+    }
+}
+
+#[test]
+fn note_len_edit_is_one_undo_step() {
+    let ctx = Context::default();
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
+    let mut pattern = Pattern::empty();
+    pattern
+        .add_note(Note::new(Pitch::C, 2, 127, false, 2, 2))
+        .unwrap();
+    shared.set_pattern(Arc::new(pattern));
+    open_roll(&ctx, &mut panel, &shared);
+    let (r, columns) = roll_geometry(&panel);
+    let note = *shared.pattern().notes().next().unwrap();
+    let at = roll::note_rect(&r, &note, columns, panel.roll_low)
+        .unwrap()
+        .center();
+    click(&ctx, &mut panel, &shared, at);
+    assert_eq!(panel.roll_selected, Some(0));
+
+    type_note_len(&ctx, &mut panel, &shared, "40");
+    assert_eq!(shared.pattern().notes[0].unwrap().length, 40);
+    assert_eq!(panel.roll_undo.len(), 1, "the field edit is one undo step");
+
+    assert!(matches!(
+        press_ctrl_z(&mut panel, &shared),
+        dispatch::Handled::Selection
+    ));
+    assert_eq!(
+        shared.pattern().notes[0].unwrap().length,
+        2,
+        "undo restores the original length"
+    );
+    assert_eq!(panel.roll_selected, Some(0), "and keeps the selection");
+    assert!(panel.roll_undo.is_empty(), "the edit is one undo step only");
+    press_ctrl_z(&mut panel, &shared);
+    assert_eq!(shared.pattern().notes[0].unwrap().length, 2);
+}
+
+#[test]
+fn a_note_past_the_bar_gets_a_continuation_marker() {
+    let ctx = Context::default();
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
+    let mut pattern = Pattern::empty();
+    let short = Note::new(Pitch::C, 2, 127, false, 4, 4);
+    pattern.add_note(short).unwrap();
+    shared.set_pattern(Arc::new(pattern));
+    open_roll(&ctx, &mut panel, &shared);
+    let s = scale(screen());
+    let (r, columns) = roll_geometry(&panel);
+    let short_rect = roll::note_rect(&r, &short, columns, panel.roll_low).unwrap();
+    let short_output = paint(&ctx, &mut panel, &shared);
+    assert!(
+        !painted_paths(&short_output).iter().any(|points| {
+            let count = points.len().max(1) as f32;
+            let x = points.iter().map(|p| p.x).sum::<f32>() / count;
+            let y = points.iter().map(|p| p.y).sum::<f32>() / count;
+            short_rect.contains(Pos2::new(x, y))
+        }),
+        "a note inside the bar has no continuation marker"
+    );
+
+    let long = Note {
+        length: 40,
+        ..short
+    };
+    shared.set_note(0, Some(long));
+    let output = paint(&ctx, &mut panel, &shared);
+    let block = roll::note_rect(&r, &long, columns, panel.roll_low).unwrap();
+    assert!(
+        (block.right() - r.grid.right()).abs() < 0.5,
+        "the note block ends at the bar's right edge"
+    );
+    assert!(roll::note_continues_past_bar(&long, columns));
+    let marker = painted_paths(&output).into_iter().any(|points| {
+        let count = points.len().max(1) as f32;
+        let center = Pos2::new(
+            points.iter().map(|p| p.x).sum::<f32>() / count,
+            points.iter().map(|p| p.y).sum::<f32>() / count,
+        );
+        block.contains(center) && center.x >= r.grid.right() - 10.0 * s
+    });
+    assert!(
+        marker,
+        "a note past the bar draws a shape marker at the bar's right edge"
     );
 }
 
