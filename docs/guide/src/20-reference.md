@@ -128,7 +128,7 @@ be taught with `LEARN`, and neither is saved with the session or a rack file.
 | Gesture | What it does |
 |---|---|
 | drag `START` | where the next note begins in the loaded sample, in seconds, clamped to its duration; dimmed and unwritable with no sample |
-| click the sample heading | open the `SAMPLE` card: whole-sample waveform, start line, `START` seconds field, `LOAD`, `CLOSE`; a click outside, `Escape` or `CLOSE` puts it away |
+| click the sample heading | open the `SAMPLE` card: whole-sample waveform, start line, `START` seconds field, `LOAD`, `NORM STD`, `NORM MAX`, `CLOSE`; a click outside, `Escape` or `CLOSE` puts it away |
 | drag the waveform's start line | set `START` directly in seconds, clamped to the sample's duration |
 | type in the card's `START` field, press Enter or click away | set `START` in seconds from zero to the sample's end; invalid or out-of-range text is a notice |
 | click `LOAD` in the sample card | open the sample browser on the sounds store (or the data directory when there is none); its `LOAD` imports the whole chosen file raw under `<data>/sounds/<name>/<name>.wav`, and the sample card reopens |
@@ -347,7 +347,7 @@ box. The first six tone cells are `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `
 sampler's captions, including `RETRIG`. The shared performance row holds the sample heading in its open middle — `NO SAMPLE`
 before a file is loaded, `MISSING` when a saved sample cannot be found or decoded, else the sample's name — and the band's
 upper row holds the `REPITCH` and `RESTART` toggle keys at the left, both lit at launch. Clicking the heading opens the
-`SAMPLE` card: a whole-sample waveform with a draggable start line, a `START` seconds field, `LOAD` and `CLOSE`; edits apply
+`SAMPLE` card: a whole-sample waveform with a draggable start line, a `START` seconds field, `LOAD`, `NORM STD`, `NORM MAX` and `CLOSE`; edits apply
 live, `LOAD` opens the sample browser, and invalid start text says `that is not a time in seconds`. The sample heading and
 card are not learnable; `START`, `REPITCH` and `RESTART` are. Its roll is the shared one (above) with the `NOTE LEN` field
 and continuation marker; `REPITCH` on tracks the keyboard around C3 (MIDI 48), off plays every key at native speed, and
@@ -438,8 +438,11 @@ of quick-start points — `HOME`, `DATA`, and the `VOCODER` and `PATCHES` stores
 point lit — and the right-hand listing in the card's readable text size, holding the `..` row above the folders (`name/`) and
 the audio files, `SELECTED: <name>` or `NO FILE SELECTED` beside `LOAD` and `CANCEL`. No door shows a normalise key: the
 browser only imports the selected file raw, and normalisation is the explicit `NORM STD` / `NORM MAX` action in the sampler
-edit card and the RE-PLAYER sample card. A file already in the patch or sound folder, or identical audio already stored, is
-reused in place rather than copied beside; only different audio under a taken name lands beside as `-2`, `-3`. A click on a
+edit card and the RE-PLAYER sample card. A file already in a patch's folder is reused by its own name;
+identical audio already in that folder is reused rather than copied beside, so adding the same recording to a patch a
+second time writes nothing while a second `NEW PATCH FROM A SAMPLE` lands beside as `NAME (2)`; a RE-PLAYER re-import of
+identical audio reuses the same sound name and folder in place, and only different audio under a taken name lands beside
+as `-2`, `-3`. A click on a
 sidebar point or a folder walks the listing there; a click on a file loops it through the output as a preview; `LOAD` takes
 the selected file, `CANCEL` or `Escape` loads nothing, and either clears the preview. The vocoder's and robot's `SAMPLE`
 door, the sampler's `NEW PATCH FROM A SAMPLE` and `+ ADD A ZONE` rows and the RE-PLAYER's `LOAD` key all open it; the
@@ -461,8 +464,9 @@ flat store; the RE-PLAYER's `LOAD` starts on the sounds store when there is one.
 | `banks/<name>.json` | one file per saved pattern bank: its sixty-four patterns and the machine it was written from. That kind is a warning, not a check — a bank from another machine loads and plays nothing, and the status line says so |
 | `kits/<name>/` | a kit: its `kit.json` and one `<VOICE>.wav` per sampled voice. The three that ship are compiled into the app and have no folder here; a kit is written when a session that plays an edited one is saved |
 | `racks/<name>.json` | one file per saved rack: every machine with its patch, bank, kit, colour, routes and mix — and **no** tempo and no song name, so recalling it changes the machines and not the clock |
-| `patches/<PATCH>/` | one folder per sampler or PolySampler patch of your own: its `patch.json` plus a `<name>.wav` per zone, imported raw; a file already in the folder or identical audio is reused, and a different recording under the same stem lands beside as `<name>-2.wav`; the edit card's `NORM STD` / `NORM MAX` rewrites the selected zone's WAV in place, with no copy |
+| `patches/<PATCH>/` | one folder per sampler or PolySampler patch of your own: its `patch.json` plus a `<name>.wav` per zone, imported raw; a file already in the folder is reused by its own name and identical audio already in that folder is reused, and a different recording under the same stem lands beside as `<name>-2.wav`; the edit card's `NORM STD` / `NORM MAX` rewrites the selected zone's WAV in place, with no copy |
 | `sounds/<NAME>/<NAME>.wav` | the RE-PLAYER's imported samples: one mono i16 WAV per sample in a folder of its own, the whole imported file raw; the session keeps only the stored name, an identical re-import reuses the same name and folder (never `-2`), a different recording under the same name lands beside as `<NAME>-2/<NAME>-2.wav`, an old flat `<data>/sounds/<NAME>.wav` migrates into its folder on load, and the sample card's `NORM STD` / `NORM MAX` rewrites that file in place |
+| `vocoder/` | the vocoder's sample store, flat: one file per sample, reused in place when a file already there is imported again |
 
 Song, bank and rack names are trimmed, limited to 48 characters, and may not contain `/ \ : * ? " < > |` or start with a dot.
 

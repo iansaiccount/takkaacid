@@ -204,6 +204,7 @@ The sixteen are the box it arrives with. `NEW PATCH FROM A SAMPLE` on the patch 
 import becomes a patch named after the file, and an import onto one of yours adds another note to the same patch — a
 multisample, so a piano you recorded at three octaves plays in tune across the keyboard instead of stretching one file.
 A factory patch cannot take a zone: the sixteen are part of the app.
+
 `NEW PATCH FROM A SAMPLE` opens the **sample browser** (`CHOOSE A SAMPLE`) — the same modal the vocoder's `SAMPLE` door
 opens ([`33-the-vocoder`](33-the-vocoder.md)). It starts on your patches folder when there is one and the data directory
 otherwise. A **left sidebar** lists the quick-start points — `HOME`, `DATA`, and the `VOCODER` and `PATCHES` stores when
@@ -218,10 +219,11 @@ preview says `could not preview <name>: …` on the status line and plays nothin
 
 On a sampler door the footer holds `SELECTED: <name>` or `NO FILE SELECTED` beside `LOAD` and `CANCEL`, with no
 normalise key: **import is raw**, with no gain applied, so a quiet recording lands at its original level and the
-normalise action is yours to take in the edit card afterwards. A file already in the patch folder is reused by its own
-name, and identical audio already in it is reused rather than copied beside, so importing the same recording twice
-writes nothing and the **edit card opens on the new patch**; only a different recording under the same stem lands beside
-as `<name>-2.wav`. The vocoder's door ([`33-the-vocoder`](33-the-vocoder.md)) opens the same browser and keeps its
+normalise action is yours to take in the edit card afterwards; the **edit card opens on the new patch** after a `LOAD`.
+A file already in that patch's folder is reused by its own name, and identical audio already in that same folder is reused
+rather than copied beside, so adding the same recording to a patch a second time writes nothing; a second
+`NEW PATCH FROM A SAMPLE` lands beside as `NAME (2)`; only a different recording under the same stem lands beside as
+`<name>-2.wav`. The vocoder's door ([`33-the-vocoder`](33-the-vocoder.md)) opens the same browser and keeps its
 `SELECTED: <name>` label beside `LOAD` and `CANCEL`.
 
 **The file can be a WAV, an MP3, a FLAC, an OGG or an M4A.** OGG carries Vorbis audio and M4A carries AAC. A compressed one is decoded once at import and written into the patch's folder

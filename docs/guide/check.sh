@@ -527,7 +527,9 @@ for fact in \
 done
 # Page 26: the sampler's own raw import, dedupe and edit-card opening and normalise wording.
 for fact in 'import is raw' \
-            'identical audio already in it is reused rather than copied beside' \
+            'A file already in that patch'"'"'s folder is reused by its own name' \
+            'identical audio already in that same folder is reused' \
+            '`NEW PATCH FROM A SAMPLE` lands beside as `NAME (2)`' \
             'edit card opens on the new patch' \
             '**in place**' 'rewritten atomically, with no copy and no rename' \
             'peak-normalises the kept ten-second slice to' \
@@ -538,7 +540,9 @@ done
 for fact in 'no normalise key on any door' \
             '`NEW PATCH FROM A SAMPLE` imports raw and opens the new patch'"'"'s edit card' \
             'returns to the edit card' \
-            'identical audio already stored is reused in place rather than copied beside' \
+            'A file already in that patch'"'"'s folder is reused by its own name' \
+            'identical audio already in that same folder is reused rather than copied beside' \
+            '`NEW PATCH FROM A SAMPLE` lands beside as `NAME (2)`' \
             "keys rewrite the selected zone's stored WAV **in place**, with no copy or rename" \
             'peak-normalises the kept ten-second slice to `0.89`' \
             'lifts a quiet body to an RMS of `0.25` under that ceiling'; do
@@ -558,8 +562,12 @@ done
 # Page 20: the reference book says no door has a normalise key, lists the two folders and both cards' keys.
 for fact in 'No door shows a normalise key' \
             'browser only imports the selected file raw' \
-            'identical audio already stored' 'reused in place rather than copied beside' \
+            'A file already in a patch'"'"'s folder is reused by its own name' \
+            'identical audio already in that folder is reused rather than copied beside' \
+            'reuses the same sound name and folder in place' \
+            '`NEW PATCH FROM A SAMPLE` lands beside as `NAME (2)`' \
             '`patches/<PATCH>/`' '<data>/sounds/<name>/<name>.wav' \
+            'the vocoder'"'"'s sample store, flat' \
             'opens the new patch'"'"'s edit card after the import' \
             '`LOAD` reopens the sample card'; do
   grep -qF -- "$fact" src/20-reference.md || { echo "page 20 lost: $fact"; exit 1; }
