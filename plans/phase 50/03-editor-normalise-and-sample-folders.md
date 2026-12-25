@@ -438,4 +438,21 @@ pub enum Request {
   missing blank line, missing `vocoder/` files row); `e842695` fixed all four and scoped the matching `check.sh` pins.
   Scoped re-review: all findings addressed, no new breakage. `check.sh` prints `guide: ok`, `tips_live`/`help_live` pass,
   fmt clean; no app/Xvfb left running. Remaining out-of-scope note: `02-install` could mention `NAME (2)` too (cosmetic).
-- [ ] Task 4 —
+- [x] Task 4 — done (fix commit `b17c3cc`). Fresh read-only whole-branch review on the strong tier read all three phase-50
+  plans/specs and the `main...HEAD` diff: plan 03 compliant and plans 01/02 remain compliant; no convention breaks
+  (catalogue matches exhaustive, no font glyph, save version 46, normalise off the audio path, `TrimKey::Close` keeps its
+  historic `trim-key-6` id). No Critical/Important findings. Reviewer triage fixed three P2s in `b17c3cc`: the stale
+  `PatchDraft` doc now names `draft_normalise_zone` as the one immediate WAV write; `import_sound` now calls
+  `migrate_legacy_sound(data_dir, &wanted)?` before the candidate scan so an existing legacy flat file migrates to its
+  folder and is reused by identical bytes (new test
+  `import_sound_migrates_a_legacy_flat_duplicate_before_reusing_it`), and `normalise_replayer_sample`'s no-sound case
+  returns `SoundError::Empty` instead of `Name`. Scoped re-review: all findings addressed, no new Critical/Important
+  breakage. Accepted/deferred with rulings: shared-source normalise test and >10 s in-folder non-reuse guard not added
+  (mechanisms correct by construction, low risk); duplicated `-N` numbering/`48` literal, `audible` guard and `same_file`
+  helpers not consolidated (documented polish); pre-existing >48-char zone source name edge (pre-existing, not introduced
+  here); inert RE-PLAYER normalise keys painted undimmed on an empty card (face dimming is a player-visible choice);
+  `leaves_card` `matches!` on a two-variant enum (exhaustiveness still checked in `ui/mod.rs`); `normalise_patch_zone`
+  notice thin wrapper over tested `normalise_draft_zone` + live `Request` tests; `02-install` / `check.sh` comment
+  cosmetics; legacy flat `sounds/<name>-2.wav` migration beyond the asked name. Final gates on `b17c3cc`:
+  `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check` and
+  `./docs/guide/check.sh` (`guide: ok`) green; no `takka-acid`/`Xvfb` left running. PR #95 updated and branch pushed.
