@@ -78,8 +78,9 @@ effect-knob targets — `KNOB 1`, `KNOB 2` and `KNOB 3` on a `TRACK FX` or `GLOB
 inert. The shipped templates map the first three knob slots (`SOURCE`, `MIX` and `SHIFT`), and no new template row is needed.
 `MOD` is a door, not a learnable control, like `SC` and the vocoder's `MOD`.
 
-A `SAMPLE` robot's file is copied into the vocoder's own sample store in the data directory beside a taken name, never
-overwriting, and the slot's sample name is saved with the song and rack exactly as a vocoder's is: the robot shares the
+A `SAMPLE` robot's file already in the vocoder sample store is reused in place; a file from anywhere else is copied into the
+store in the data directory beside a taken name, never overwriting. The slot's sample name is saved with the song and rack
+exactly as a vocoder's is: the robot shares the
 existing vocoder sample-name field, so `SAVE_VERSION` is unchanged and there is no new field. A saved name whose file has gone
 opens with a silent modulator and a notice naming it, and `SOURCE=SAMPLE` with no file is a silent modulator, not an error —
 the dry half of `MIX` still passes.

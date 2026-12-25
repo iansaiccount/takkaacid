@@ -5714,6 +5714,44 @@ fn a_vocoder_sample_name_survives_save_and_load() {
 }
 
 #[test]
+fn a_sample_already_in_the_vocoder_store_is_reused_not_copied() {
+    let data = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let source = outside.path().join("phrase.wav");
+    let tone: Vec<f32> = (0..441)
+        .map(|i| (std::f32::consts::TAU * 220.0 * i as f32 / 22_050.0).sin() * 0.5)
+        .collect();
+    std::fs::write(&source, acid_app::wav::encode(&tone, 22_050.0)).unwrap();
+    let stored = acid_app::persist::store_vocoder_sample(&source, "Phrase", data.path()).unwrap();
+    assert_eq!(stored, "Phrase");
+
+    let store = acid_app::persist::vocoder_samples_dir(data.path());
+    let stored_path = acid_app::persist::vocoder_sample_path(data.path(), &stored).unwrap();
+    let before: Vec<String> = std::fs::read_dir(&store)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(before, vec!["Phrase.wav".to_string()]);
+
+    let chosen =
+        acid_app::persist::store_vocoder_sample(&stored_path, "Phrase", data.path()).unwrap();
+    assert_eq!(
+        chosen, "Phrase",
+        "a sample already in the store keeps its name"
+    );
+    let after: Vec<String> = std::fs::read_dir(&store)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(after, before, "selecting it does not copy it beside itself");
+    assert_eq!(
+        acid_app::persist::store_vocoder_sample(&source, "Phrase", data.path()).unwrap(),
+        "Phrase (2)",
+        "a file from outside the store still copies beside a taken name"
+    );
+}
+
+#[test]
 fn a_robot_slot_and_its_sample_name_survive_save_and_load() {
     assert_eq!(SAVE_VERSION, 45, "ROBOT is appended without a migration");
     let data = tempfile::tempdir().unwrap();

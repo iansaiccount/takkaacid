@@ -4138,8 +4138,32 @@ impl fmt::Display for VocoderSampleError {
 
 impl std::error::Error for VocoderSampleError {}
 
+/// The name `source` already has in the vocoder sample store, when it is one of the store's own `<name>.wav` files.
+///
+/// Selecting a sample from `<data>/vocoder` reuses it in place rather than copying it beside itself. A file from
+/// anywhere else, or a non-`.wav` file dropped into the folder (which must still land as `<stem>.wav` to resolve
+/// through [`vocoder_sample_path`]), returns `None` and is stored.
+fn stored_vocoder_sample_name(source: &Path, data_dir: &Path) -> Option<String> {
+    let stem = source.file_stem()?.to_str()?;
+    let name = document_name(stem)?;
+    let expected = vocoder_sample_path(data_dir, &name)?;
+    let same = if source == expected {
+        true
+    } else {
+        matches!(
+            (
+                std::fs::canonicalize(source),
+                std::fs::canonicalize(&expected)
+            ),
+            (Ok(source), Ok(expected)) if source == expected
+        )
+    };
+    (same && source.is_file()).then_some(name)
+}
+
 /// Copy `source` into the vocoder sample store under `name`, and answer the name it landed under. A taken name lands beside
-/// it; nothing is overwritten (the `import_*` rule).
+/// it; nothing is overwritten (the `import_*` rule). A source that is already a file in the store is not copied: its
+/// existing stored name is answered.
 ///
 /// The bytes are copied verbatim, in whatever container the source came in: [`load_vocoder_sample`] has already decoded
 /// them (so the file is readable), and the load sniffs the bytes again rather than trusting the `.wav` name it is stored
@@ -4149,6 +4173,9 @@ pub fn store_vocoder_sample(
     name: &str,
     data_dir: &Path,
 ) -> Result<String, VocoderSampleError> {
+    if let Some(existing) = stored_vocoder_sample_name(source, data_dir) {
+        return Ok(existing);
+    }
     let wanted = document_name(name).ok_or(VocoderSampleError::Name)?;
     let bytes = std::fs::read(source).map_err(VocoderSampleError::Read)?;
     let dir = vocoder_samples_dir(data_dir);

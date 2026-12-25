@@ -379,7 +379,7 @@ for vocoder in '`VOCODER`' '`SOURCE`' '`MIX`' '`SHIFT`' '`RELEASE`' '`RES`' '`AT
                'the **sample browser**' 'CHOOSE A SAMPLE' 'loops it through the output' \
                'SELECTED: <name>' 'NO FILE SELECTED' 'could not preview <name>' \
                'left sidebar' 'quick-start points' 'HOME' 'DATA' 'PATCHES' 'readable text size' \
-               'opens the same browser'; do
+               'opens the same browser' 'already in the vocoder sample store is reused in place'; do
   grep -qF -- "$vocoder" src/33-the-vocoder.md || { echo "page 33 lost the vocoder fact: $vocoder"; exit 1; }
 done
 # The face revision made `SOURCE` a cycling key and gave the freed dial to `RELEASE`, the envelope follower's
@@ -438,7 +438,8 @@ gone 'Only the **compressor** reads a key' "the guide says only the compressor r
 for robot in '`ROBOT`' '`SOURCE`' '`MIX`' '`SHIFT`' '`MOD`' '`DEVICE`' '`SAMPLE`' '`SELF`' '`ON`' \
              'dry spoken phrase' 'hold a chord' '16 log-spaced bands' 'img/robot-face.png' \
              'no `SEND`/`INSERT` toggle' '`TRK1` or `TRK2`' 'send return' 'fourteenth kind' \
-             'no second page' 'a **bypass**'; do
+             'no second page' 'a **bypass**' \
+             'already in the vocoder sample store is reused in place'; do
   grep -qF -- "$robot" src/34-the-robot-voice.md || { echo "page 34 lost the robot fact: $robot"; exit 1; }
 done
 # Page 22's drum note table is the General MIDI percussion map (`Drum::midi_note()` in acid-core's `drums.rs`), in grid

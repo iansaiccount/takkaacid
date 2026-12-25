@@ -84,8 +84,9 @@ sampler's own import opens the same browser ([`26-the-sampler`](26-the-sampler.m
 ![The sample browser: CHOOSE A SAMPLE, the HOME/DATA/VOCODER/PATCHES sidebar, the directory, the `..` row, a folder and two files with one selected, SELECTED: voice.wav, LOAD and CANCEL](img/sample-browser.png)
 
 The loaded file is decoded, folded to mono — the modulator is analysed mono, as the sampler folds its files and the
-compressor's key is a mono slice — and resampled to the engine's rate. It is copied into the vocoder's sample store in
-the data directory beside a taken name, never overwriting, and the slot plays that copy.
+compressor's key is a mono slice — and resampled to the engine's rate. A file already in the vocoder sample store is reused in place,
+not copied again; a file from anywhere else is copied into the store in the data directory beside a taken name, never overwriting.
+The slot plays the stored file.
 
 **The whole sample loops**, from its first sample to its last and back to the top, always on while the slot is on; a new
 file starts it from the top. There is no transport sync and no freeze.
