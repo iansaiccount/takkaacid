@@ -46,6 +46,16 @@ fn two_device_rack() -> Rack {
     rack
 }
 
+fn three_device_rack() -> Rack {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    must(rack.add(DeviceKind::Acid), "add a second acid device");
+    must(rack.add(DeviceKind::Acid), "add a third acid device");
+    for index in 0..rack.devices().len() {
+        rack.set_inputs(index, InputFilter::everything());
+    }
+    rack
+}
+
 fn send(rack: &Rack, router: &mut Router, bytes: &[u8]) {
     let bus = rack.hold();
     router.on_message(&bus, bytes);
@@ -364,6 +374,408 @@ fn automation_lock_covers_focused_mixer_and_track_effect_controls() {
     assert_eq!(rack.soloed(), vec![second], "focused SOLO follows the lock");
     assert!(rack.devices()[1].state.is_soloed());
     assert!(!rack.devices()[0].state.is_soloed());
+}
+
+#[test]
+fn focused_device_mappings_fan_out_to_every_automation_locked_device() {
+    let rack = three_device_rack();
+    let first = rack.devices()[0].number;
+    let second = rack.devices()[1].number;
+    let third = rack.devices()[2].number;
+    rack.performance().set_focus_device(third);
+    rack.performance().set_automation_locks(vec![first, second]);
+    cc_map(
+        &rack,
+        vec![
+            (
+                74,
+                PerformanceTarget::Knob {
+                    device: DeviceScope::Focused,
+                    knob: acid_app::knobs::Knob::Cutoff,
+                },
+            ),
+            (
+                7,
+                PerformanceTarget::Volume {
+                    device: DeviceScope::Focused,
+                },
+            ),
+            (
+                10,
+                PerformanceTarget::Pan {
+                    device: DeviceScope::Focused,
+                },
+            ),
+            (
+                23,
+                PerformanceTarget::Lfo {
+                    device: DeviceScope::Focused,
+                    lfo: 0,
+                    control: LfoControl::Rate,
+                },
+            ),
+            (
+                24,
+                PerformanceTarget::RePlayer {
+                    device: DeviceScope::Focused,
+                    control: acid_app::replayer_control::RePlayerControl::Start,
+                },
+            ),
+            (
+                30,
+                PerformanceTarget::Knob {
+                    device: DeviceScope::Device(first),
+                    knob: acid_app::knobs::Knob::Cutoff,
+                },
+            ),
+        ],
+    );
+    let sweep = |rack: &Rack, cc: u8| {
+        let _ = apply_cc(rack, "any", 0, cc, 0);
+        assert!(apply_cc(rack, "any", 0, cc, 127));
+    };
+    for device in rack.devices() {
+        device.state.cutoff.set(0.2);
+        device.state.pan.set(0.0);
+        device.state.set_lfo_rate(0, 0.2);
+        device
+            .state
+            .set_replayer_sound("test".to_string(), vec![0.0f32; 8].into(), 4.0);
+        device.state.set_replayer_start(0.0);
+    }
+
+    sweep(&rack, 74);
+    assert!((rack.devices()[0].state.cutoff.get() - 1.0).abs() < 1e-3);
+    assert!((rack.devices()[1].state.cutoff.get() - 1.0).abs() < 1e-3);
+    assert!(
+        (rack.devices()[2].state.cutoff.get() - 0.2).abs() < 1e-3,
+        "the selected third device is untouched by a focused mapping"
+    );
+
+    // An explicit DEV binding keeps its one target even while a chain exists.
+    for device in rack.devices() {
+        device.state.cutoff.set(0.2);
+    }
+    sweep(&rack, 30);
+    assert!((rack.devices()[0].state.cutoff.get() - 1.0).abs() < 1e-3);
+    assert!((rack.devices()[1].state.cutoff.get() - 0.2).abs() < 1e-3);
+    assert!((rack.devices()[2].state.cutoff.get() - 0.2).abs() < 1e-3);
+
+    sweep(&rack, 7);
+    assert!((rack.devices()[0].state.volume.get() - 1.0).abs() < 1e-3);
+    assert!((rack.devices()[1].state.volume.get() - 1.0).abs() < 1e-3);
+    assert!((rack.devices()[2].state.volume.get() - 0.8).abs() < 1e-3);
+
+    sweep(&rack, 10);
+    assert!((rack.devices()[0].state.pan.get() - 1.0).abs() < 1e-3);
+    assert!((rack.devices()[1].state.pan.get() - 1.0).abs() < 1e-3);
+    assert!((rack.devices()[2].state.pan.get()).abs() < 1e-3);
+
+    sweep(&rack, 23);
+    assert!((rack.devices()[0].state.lfo(0).rate - 1.0).abs() < 1e-3);
+    assert!((rack.devices()[1].state.lfo(0).rate - 1.0).abs() < 1e-3);
+    assert!((rack.devices()[2].state.lfo(0).rate - 0.2).abs() < 1e-3);
+
+    sweep(&rack, 24);
+    assert!((rack.devices()[0].state.replayer_start() - 4.0).abs() < 1e-3);
+    assert!((rack.devices()[1].state.replayer_start() - 4.0).abs() < 1e-3);
+    assert!(rack.devices()[2].state.replayer_start().abs() < 1e-3);
+}
+
+#[test]
+fn focused_track_effect_mappings_fan_out_to_every_automation_locked_device() {
+    let rack = three_device_rack();
+    let first = rack.devices()[0].number;
+    let second = rack.devices()[1].number;
+    let third = rack.devices()[2].number;
+    rack.performance().set_focus_device(third);
+    rack.performance().set_automation_locks(vec![first, second]);
+    rack.performance().set_effect_focus(EffectFocus::TrackFx0);
+    cc_map(
+        &rack,
+        vec![
+            (
+                30,
+                PerformanceTarget::EffectKnob {
+                    scope: EffectScope::Focused,
+                    index: 0,
+                },
+            ),
+            (
+                31,
+                PerformanceTarget::EffectSwitch {
+                    scope: EffectScope::Focused,
+                    index: 0,
+                },
+            ),
+            (
+                32,
+                PerformanceTarget::EffectOn {
+                    scope: EffectScope::Focused,
+                },
+            ),
+            (
+                33,
+                PerformanceTarget::EffectKnob {
+                    scope: EffectScope::TrackFx {
+                        device: DeviceScope::Device(second),
+                        slot: 1,
+                    },
+                    index: 0,
+                },
+            ),
+        ],
+    );
+    let sweep = |rack: &Rack, cc: u8| {
+        let _ = apply_cc(rack, "any", 0, cc, 0);
+        let _ = apply_cc(rack, "any", 0, cc, 127);
+    };
+    for device in rack.devices() {
+        device.state.slots[0].set_knob(0, 0.2);
+        device.state.slots[1].set_knob(0, 0.2);
+    }
+
+    sweep(&rack, 30);
+    assert!((rack.devices()[0].state.slots[0].knob(0) - 1.0).abs() < 1e-3);
+    assert!((rack.devices()[1].state.slots[0].knob(0) - 1.0).abs() < 1e-3);
+    assert!(
+        (rack.devices()[2].state.slots[0].knob(0) - 0.2).abs() < 1e-3,
+        "the selected third device's focused effect slot is untouched"
+    );
+
+    // An explicit track-effect scope still names only its own device.
+    sweep(&rack, 33);
+    assert!((rack.devices()[0].state.slots[1].knob(0) - 0.2).abs() < 1e-3);
+    assert!((rack.devices()[1].state.slots[1].knob(0) - 1.0).abs() < 1e-3);
+    assert!((rack.devices()[2].state.slots[1].knob(0) - 0.2).abs() < 1e-3);
+
+    let _ = apply_cc(&rack, "any", 0, 31, 127);
+    assert!(rack.devices()[0].state.slots[0].switch(0));
+    assert!(rack.devices()[1].state.slots[0].switch(0));
+    assert!(!rack.devices()[2].state.slots[0].switch(0));
+    let _ = apply_cc(&rack, "any", 0, 31, 0);
+
+    let _ = apply_cc(&rack, "any", 0, 32, 127);
+    assert!(rack.devices()[0].state.slots[0].is_on());
+    assert!(rack.devices()[1].state.slots[0].is_on());
+    assert!(!rack.devices()[2].state.slots[0].is_on());
+    let _ = apply_cc(&rack, "any", 0, 32, 0);
+
+    // A focused track EQ follows the same chain.
+    rack.performance().set_effect_focus(EffectFocus::TrackEq);
+    cc_map(
+        &rack,
+        vec![(
+            40,
+            PerformanceTarget::EffectKnob {
+                scope: EffectScope::Focused,
+                index: 0,
+            },
+        )],
+    );
+    for device in rack.devices() {
+        device.state.eq_low.set(0.2);
+    }
+    sweep(&rack, 40);
+    assert!((rack.devices()[0].state.eq_low.get() - 1.0).abs() < 1e-3);
+    assert!((rack.devices()[1].state.eq_low.get() - 1.0).abs() < 1e-3);
+    assert!((rack.devices()[2].state.eq_low.get() - 0.2).abs() < 1e-3);
+}
+
+#[test]
+fn focused_midi_buttons_across_a_chain_do_not_disturb_explicit_targets() {
+    let rack = three_device_rack();
+    let first = rack.devices()[0].number;
+    let second = rack.devices()[1].number;
+    let third = rack.devices()[2].number;
+    rack.performance().set_focus_device(third);
+    rack.performance().set_automation_locks(vec![first, second]);
+    cc_map(
+        &rack,
+        vec![
+            (
+                30,
+                PerformanceTarget::Solo {
+                    device: DeviceScope::Device(second),
+                },
+            ),
+            (
+                31,
+                PerformanceTarget::Mute {
+                    device: DeviceScope::Device(first),
+                },
+            ),
+            (
+                32,
+                PerformanceTarget::OctaveUp {
+                    device: DeviceScope::Device(second),
+                },
+            ),
+            (
+                33,
+                PerformanceTarget::OctaveUp {
+                    device: DeviceScope::Focused,
+                },
+            ),
+            (
+                34,
+                PerformanceTarget::Solo {
+                    device: DeviceScope::Focused,
+                },
+            ),
+            (
+                35,
+                PerformanceTarget::Mute {
+                    device: DeviceScope::Focused,
+                },
+            ),
+            (
+                36,
+                PerformanceTarget::KeyboardLock {
+                    device: DeviceScope::Focused,
+                },
+            ),
+            (
+                37,
+                PerformanceTarget::AutomationLock {
+                    device: DeviceScope::Focused,
+                },
+            ),
+        ],
+    );
+    let press = |rack: &Rack, cc: u8| {
+        assert!(apply_cc(rack, "any", 0, cc, 127));
+        let _ = apply_cc(rack, "any", 0, cc, 0);
+    };
+
+    // An explicit octave binding stays on its device; a focused one fans out across the chain.
+    press(&rack, 32);
+    assert_eq!(rack.devices()[0].state.take_octave_delta(), 0);
+    assert_eq!(rack.devices()[1].state.take_octave_delta(), 1);
+    assert_eq!(rack.devices()[2].state.take_octave_delta(), 0);
+    press(&rack, 33);
+    assert_eq!(rack.devices()[0].state.take_octave_delta(), 1);
+    assert_eq!(rack.devices()[1].state.take_octave_delta(), 1);
+    assert_eq!(rack.devices()[2].state.take_octave_delta(), 0);
+
+    // Explicit SOLO and MUTE stay on their named devices.
+    press(&rack, 30);
+    assert_eq!(rack.soloed(), vec![second]);
+    press(&rack, 30);
+    assert!(rack.soloed().is_empty());
+    press(&rack, 31);
+    assert!(rack.devices()[0].state.is_muted());
+    assert!(!rack.devices()[1].state.is_muted());
+    assert!(!rack.devices()[2].state.is_muted());
+    press(&rack, 31);
+
+    // Focused SOLO/MUTE follow the primary locked device: the first chain member.
+    press(&rack, 34);
+    assert_eq!(rack.soloed(), vec![first]);
+    press(&rack, 34);
+    assert!(rack.soloed().is_empty());
+    press(&rack, 35);
+    assert!(rack.devices()[0].state.is_muted());
+    assert!(!rack.devices()[1].state.is_muted());
+    assert!(!rack.devices()[2].state.is_muted());
+    press(&rack, 35);
+    assert!(!rack.devices()[0].state.is_muted());
+
+    // A focused lock binding toggles the selected device even while a chain exists.
+    press(&rack, 36);
+    assert_eq!(*rack.performance().keyboard_locks(), vec![third]);
+    press(&rack, 36);
+    assert!(rack.performance().keyboard_locks().is_empty());
+    press(&rack, 37);
+    assert_eq!(
+        *rack.performance().automation_locks(),
+        vec![third],
+        "a normal press isolates the selected device out of an automation chain"
+    );
+    press(&rack, 37);
+    assert!(rack.performance().automation_locks().is_empty());
+}
+
+#[test]
+fn resolve_devices_and_resolve_effects_follow_the_automation_chain() {
+    let rack = three_device_rack();
+    let first = rack.devices()[0].number;
+    let second = rack.devices()[1].number;
+    let third = rack.devices()[2].number;
+    for (device, cutoff) in rack.devices().iter().zip([0.1f32, 0.2, 0.3]) {
+        device.state.cutoff.set(cutoff);
+    }
+    rack.performance()
+        .set_automation_locks(vec![first, 999, third]);
+    let bus = rack.hold();
+
+    let focused = performance::resolve_devices(rack.performance(), &bus, DeviceScope::Focused);
+    assert_eq!(focused.len(), 2, "a missing chain member is skipped");
+    assert!((focused[0].cutoff.get() - 0.1).abs() < 1e-4);
+    assert!((focused[1].cutoff.get() - 0.3).abs() < 1e-4);
+    let explicit =
+        performance::resolve_devices(rack.performance(), &bus, DeviceScope::Device(second));
+    assert_eq!(explicit.len(), 1);
+    assert!((explicit[0].cutoff.get() - 0.2).abs() < 1e-4);
+    let primary = must_some(
+        performance::resolve_device(rack.performance(), &bus, DeviceScope::Focused),
+        "the primary focused device",
+    );
+    assert!((primary.cutoff.get() - 0.1).abs() < 1e-4);
+
+    for (device, value) in rack.devices().iter().zip([0.11f32, 0.22, 0.33]) {
+        device.state.slots[0].set_knob(0, value);
+    }
+    let effects = performance::resolve_effects(rack.performance(), &bus, EffectFocus::TrackFx0);
+    assert_eq!(effects.len(), 2);
+    let knobs: Vec<f32> = effects
+        .iter()
+        .map(|effect| match effect {
+            performance::ResolvedEffect::Slot(slot) => slot.knob(0),
+            performance::ResolvedEffect::TrackEq(_) | performance::ResolvedEffect::GlobalEq(_) => {
+                panic!("a focused track slot resolves to slots")
+            }
+        })
+        .collect();
+    assert!((knobs[0] - 0.11).abs() < 1e-4);
+    assert!((knobs[1] - 0.33).abs() < 1e-4);
+
+    bus.global.slots[0].set_knob(0, 0.77);
+    let global = performance::resolve_effects(rack.performance(), &bus, EffectFocus::GlobalFx0);
+    assert_eq!(
+        global.len(),
+        1,
+        "a global focus stays on the rack's one slot"
+    );
+    match &global[0] {
+        performance::ResolvedEffect::Slot(slot) => {
+            assert!((slot.knob(0) - 0.77).abs() < 1e-4);
+        }
+        performance::ResolvedEffect::TrackEq(_) | performance::ResolvedEffect::GlobalEq(_) => {
+            panic!("a global slot resolves to a slot")
+        }
+    }
+}
+
+#[test]
+fn the_primary_automation_device_is_the_first_lock_or_the_selected_device() {
+    let state = PerformanceState::new();
+    state.set_focus_device(2);
+    assert_eq!(
+        state.automation_device(),
+        2,
+        "an empty chain resolves to the selected device"
+    );
+    state.set_automation_locks(vec![5, 7]);
+    assert_eq!(
+        state.automation_device(),
+        5,
+        "a chain resolves to its first member"
+    );
+    state.set_focus_device(9);
+    assert_eq!(state.automation_device(), 5);
+    state.set_automation_locks(vec![]);
+    assert_eq!(state.automation_device(), 9);
 }
 
 #[test]

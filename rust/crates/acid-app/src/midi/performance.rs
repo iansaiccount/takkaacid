@@ -1,7 +1,7 @@
 //! The rack-level performance map: one table of MIDI inputs to performance targets, with focus, learn and one-shot
 //! requests for the UI thread.
 //!
-//! The map is read on the MIDI thread (a short linear scan, no lock and no allocation) and replaced on the UI thread through
+//! The map is read on the MIDI thread (a short linear scan, no lock) and replaced on the UI thread through
 //! an `ArcSwap`. Continuous targets write the same atomics the mouse writes; button targets act on the press edge; actions
 //! the UI thread owns leave lock-free request cells for `main` to drain once a frame.
 
@@ -2338,19 +2338,70 @@ impl PerformanceState {
     }
 }
 
-/// Resolve a device scope to one state in the published bus. `Focused` uses the stable device number stored on the
-/// performance state, matched against `BusState::numbers`.
+fn device_by_number(bus: &BusState, number: usize) -> Option<&SharedState> {
+    let index = bus.numbers.iter().position(|each| *each == number)?;
+    bus.slots.get(index).map(Arc::as_ref)
+}
+
+/// Visit every state a device scope names, without allocating. An explicit `Device(n)` is at most one; a `Focused`
+/// scope fans out to every automation-locked device present in `BusState::numbers`, or to the selected device when the
+/// chain is empty.
+fn for_each_device<'a>(
+    state: &PerformanceState,
+    bus: &'a BusState,
+    scope: DeviceScope,
+    mut visit: impl FnMut(&'a SharedState),
+) {
+    match scope {
+        DeviceScope::Device(number) => {
+            if let Some(shared) = device_by_number(bus, number) {
+                visit(shared);
+            }
+        }
+        DeviceScope::Focused => {
+            let locks = state.automation_locks.load();
+            if locks.is_empty() {
+                if let Some(shared) = device_by_number(bus, state.focus_device()) {
+                    visit(shared);
+                }
+            } else {
+                for number in locks.iter() {
+                    if let Some(shared) = device_by_number(bus, *number) {
+                        visit(shared);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Resolve a device scope to one state in the published bus: the first state [`resolve_devices`] names, without
+/// allocating. `Focused` uses the first automation-locked device present in `BusState::numbers`, else the selected one
+/// when the chain is empty.
 pub fn resolve_device<'a>(
     state: &PerformanceState,
     bus: &'a BusState,
     scope: DeviceScope,
 ) -> Option<&'a SharedState> {
-    let number = match scope {
-        DeviceScope::Focused => state.automation_device(),
-        DeviceScope::Device(number) => number,
-    };
-    let index = bus.numbers.iter().position(|each| *each == number)?;
-    bus.slots.get(index).map(Arc::as_ref)
+    let mut first = None;
+    for_each_device(state, bus, scope, |shared| {
+        if first.is_none() {
+            first = Some(shared);
+        }
+    });
+    first
+}
+
+/// Resolve a device scope to every state in the published bus it names. An explicit `Device(n)` is at most one; a
+/// `Focused` scope fans out to every automation-locked device, or to the selected device when the chain is empty.
+pub fn resolve_devices<'a>(
+    state: &PerformanceState,
+    bus: &'a BusState,
+    scope: DeviceScope,
+) -> Vec<&'a SharedState> {
+    let mut devices = Vec::new();
+    for_each_device(state, bus, scope, |shared| devices.push(shared));
+    devices
 }
 
 /// Whether the machine a scope names hears `port` on `channel`: its device `PORTS`/`CHANNEL` filter, with the role
@@ -2407,24 +2458,87 @@ pub enum ResolvedEffect<'a> {
     GlobalEq(&'a GlobalMix),
 }
 
+/// Visit every slot or EQ a focused effect names, without allocating: one rack target for a global focus, and every
+/// resolved device's slot or track EQ for a focused track target.
+fn for_each_effect_focus<'a>(
+    state: &PerformanceState,
+    bus: &'a BusState,
+    focus: EffectFocus,
+    mut visit: impl FnMut(ResolvedEffect<'a>),
+) {
+    if focus.is_global() {
+        if let Some(slot) = focus.slot() {
+            visit(ResolvedEffect::Slot(&bus.global.slots[slot]));
+        } else if focus.is_eq() {
+            visit(ResolvedEffect::GlobalEq(&bus.global));
+        }
+        return;
+    }
+    if let Some(slot) = focus.slot() {
+        for_each_device(state, bus, DeviceScope::Focused, |shared| {
+            visit(ResolvedEffect::Slot(&shared.slots[slot]));
+        });
+    } else if focus.is_eq() {
+        for_each_device(state, bus, DeviceScope::Focused, |shared| {
+            visit(ResolvedEffect::TrackEq(shared));
+        });
+    }
+}
+
 pub fn resolve_effect<'a>(
     state: &PerformanceState,
     bus: &'a BusState,
     focus: EffectFocus,
 ) -> Option<ResolvedEffect<'a>> {
-    if focus.is_eq() {
-        return Some(if focus.is_global() {
-            ResolvedEffect::GlobalEq(&bus.global)
-        } else {
-            ResolvedEffect::TrackEq(resolve_device(state, bus, DeviceScope::Focused)?)
-        });
-    }
-    let slot = focus.slot()?;
-    if focus.is_global() {
-        Some(ResolvedEffect::Slot(&bus.global.slots[slot]))
-    } else {
-        let shared = resolve_device(state, bus, DeviceScope::Focused)?;
-        Some(ResolvedEffect::Slot(&shared.slots[slot]))
+    let mut first = None;
+    for_each_effect_focus(state, bus, focus, |effect| {
+        if first.is_none() {
+            first = Some(effect);
+        }
+    });
+    first
+}
+
+/// Resolve a focused effect (or EQ) to every state it names: one rack target for a global focus, and every resolved
+/// device's slot or track EQ for a focused track target.
+pub fn resolve_effects<'a>(
+    state: &PerformanceState,
+    bus: &'a BusState,
+    focus: EffectFocus,
+) -> Vec<ResolvedEffect<'a>> {
+    let mut effects = Vec::new();
+    for_each_effect_focus(state, bus, focus, |effect| effects.push(effect));
+    effects
+}
+
+/// Visit every slot or EQ an effect scope names, without allocating, fanning a focused device scope out across the
+/// automation chain while an explicit device or rack scope stays on its single target.
+fn for_each_effect_scope<'a>(
+    state: &PerformanceState,
+    bus: &'a BusState,
+    scope: EffectScope,
+    mut visit: impl FnMut(ResolvedEffect<'a>),
+) {
+    match scope {
+        EffectScope::Focused => for_each_effect_focus(state, bus, state.effect_focus(), visit),
+        EffectScope::TrackFx { device, slot } => {
+            for_each_device(state, bus, device, |shared| {
+                visit(ResolvedEffect::Slot(
+                    &shared.slots[usize::from(slot).min(1)],
+                ));
+            });
+        }
+        EffectScope::TrackEq { device } => {
+            for_each_device(state, bus, device, |shared| {
+                visit(ResolvedEffect::TrackEq(shared));
+            });
+        }
+        EffectScope::GlobalFx { slot } => {
+            visit(ResolvedEffect::Slot(
+                &bus.global.slots[usize::from(slot).min(1)],
+            ));
+        }
+        EffectScope::GlobalEq => visit(ResolvedEffect::GlobalEq(&bus.global)),
     }
 }
 
@@ -2436,19 +2550,15 @@ pub fn resolve_effect_scope<'a>(
 ) -> Option<ResolvedEffect<'a>> {
     match scope {
         EffectScope::Focused => resolve_effect(state, bus, state.effect_focus()),
-        EffectScope::TrackFx { device, slot } => {
-            let shared = resolve_device(state, bus, device)?;
-            Some(ResolvedEffect::Slot(
-                &shared.slots[usize::from(slot).min(1)],
-            ))
+        other => {
+            let mut first = None;
+            for_each_effect_scope(state, bus, other, |effect| {
+                if first.is_none() {
+                    first = Some(effect);
+                }
+            });
+            first
         }
-        EffectScope::TrackEq { device } => {
-            Some(ResolvedEffect::TrackEq(resolve_device(state, bus, device)?))
-        }
-        EffectScope::GlobalFx { slot } => Some(ResolvedEffect::Slot(
-            &bus.global.slots[usize::from(slot).min(1)],
-        )),
-        EffectScope::GlobalEq => Some(ResolvedEffect::GlobalEq(&bus.global)),
     }
 }
 
@@ -3070,120 +3180,116 @@ fn apply_dial(
             device,
             knob: which,
         } => {
-            if let Some(shared) = resolve_device(state, bus, device) {
+            for_each_device(state, bus, device, |shared| {
                 which.publish(shared, knob);
-            }
+            });
         }
         PerformanceTarget::JunoKnob {
             device,
             knob: which,
         } => {
-            if let Some(shared) = resolve_device(state, bus, device) {
+            for_each_device(state, bus, device, |shared| {
                 which.publish(shared, knob);
-            }
+            });
         }
         PerformanceTarget::AmpEnv { device, control } => {
-            if let Some(shared) = resolve_device(state, bus, device) {
+            for_each_device(state, bus, device, |shared| {
                 shared.set_amp_env_control(control, knob);
-            }
+            });
         }
         PerformanceTarget::Volume { device } => {
-            if let Some(shared) = resolve_device(state, bus, device) {
+            for_each_device(state, bus, device, |shared| {
                 shared.volume.set(knob);
-            }
+            });
         }
         PerformanceTarget::Swing { device } => {
-            if let Some(shared) = resolve_device(state, bus, device) {
+            for_each_device(state, bus, device, |shared| {
                 shared.swing.set(knob.clamp(0.0, 1.0));
-            }
+            });
         }
         PerformanceTarget::Pattern { device } => {
-            if let Some(shared) = resolve_device(state, bus, device) {
-                let number = pattern_number(value);
+            let number = pattern_number(value);
+            for_each_device(state, bus, device, |shared| {
                 let bank = shared.pattern_index() / PATTERNS_PER_BANK;
                 shared.pattern_request.store(
                     (bank * PATTERNS_PER_BANK + number) as i32,
                     Ordering::Relaxed,
                 );
-            }
+            });
         }
         PerformanceTarget::Pan { device } => {
-            if let Some(shared) = resolve_device(state, bus, device) {
+            for_each_device(state, bus, device, |shared| {
                 shared.pan.set(knob * 2.0 - 1.0);
-            }
+            });
         }
         PerformanceTarget::Send { device, slot } => {
-            if let Some(shared) = resolve_device(state, bus, device)
-                && let Some(cell) = shared.sends.get(usize::from(slot))
-            {
-                cell.set(knob);
-            }
+            for_each_device(state, bus, device, |shared| {
+                if let Some(cell) = shared.sends.get(usize::from(slot)) {
+                    cell.set(knob);
+                }
+            });
         }
         PerformanceTarget::GlobalSend { device, slot } => {
-            if let Some(shared) = resolve_device(state, bus, device)
-                && let Some(cell) = shared.global_sends.get(usize::from(slot))
-            {
-                cell.set(knob);
-            }
+            for_each_device(state, bus, device, |shared| {
+                if let Some(cell) = shared.global_sends.get(usize::from(slot)) {
+                    cell.set(knob);
+                }
+            });
         }
         PerformanceTarget::DrumDial { device, dial } => {
-            if let Some(shared) = resolve_device(state, bus, device) {
+            for_each_device(state, bus, device, |shared| {
                 // MIDI thread: no kit clone. Leave the captured selected voice and value for the UI thread's edit seam.
                 shared.request_drum_dial(shared.drum_voice(), dial, knob);
-            }
+            });
         }
         PerformanceTarget::Lfo {
             device,
             lfo,
             control,
         } => {
-            if let Some(shared) = resolve_device(state, bus, device) {
-                let lfo = usize::from(lfo).min(LFOS - 1);
-                match control {
-                    LfoControl::Rate => shared.set_lfo_rate(lfo, knob),
-                    LfoControl::Depth => shared.set_lfo_depth(lfo, knob),
-                    LfoControl::Retrig => {
-                        shared
-                            .set_lfo_retrigger(lfo, acid_core::lfo::retrigger_from_position(knob));
-                    }
-                    LfoControl::Shape | LfoControl::Dest => {}
+            let lfo = usize::from(lfo).min(LFOS - 1);
+            for_each_device(state, bus, device, |shared| match control {
+                LfoControl::Rate => shared.set_lfo_rate(lfo, knob),
+                LfoControl::Depth => shared.set_lfo_depth(lfo, knob),
+                LfoControl::Retrig => {
+                    shared.set_lfo_retrigger(lfo, acid_core::lfo::retrigger_from_position(knob));
                 }
-            }
+                LfoControl::Shape | LfoControl::Dest => {}
+            });
         }
         PerformanceTarget::RePlayer { device, control } => {
-            if let Some(shared) = resolve_device(state, bus, device) {
-                match control {
-                    RePlayerControl::Start => {
-                        let duration = shared
-                            .replayer_sound()
-                            .map(|sound| sound.duration_seconds)
-                            .filter(|duration| duration.is_finite() && *duration > 0.0)
-                            .unwrap_or(0.0);
-                        shared.set_replayer_start(knob.clamp(0.0, 1.0) * duration);
-                    }
-                    RePlayerControl::Repitch | RePlayerControl::Restart => {}
+            for_each_device(state, bus, device, |shared| match control {
+                RePlayerControl::Start => {
+                    let duration = shared
+                        .replayer_sound()
+                        .map(|sound| sound.duration_seconds)
+                        .filter(|duration| duration.is_finite() && *duration > 0.0)
+                        .unwrap_or(0.0);
+                    shared.set_replayer_start(knob.clamp(0.0, 1.0) * duration);
                 }
-            }
+                RePlayerControl::Repitch | RePlayerControl::Restart => {}
+            });
         }
         PerformanceTarget::EffectKnob { scope, index } => {
             let index = usize::from(index);
-            match resolve_effect_scope(state, bus, scope) {
+            for_each_effect_scope(state, bus, scope, |effect| {
                 // A slot has six knobs; an EQ has three bands. Clamp to the target's own count, not a shared one.
-                Some(ResolvedEffect::Slot(slot)) => {
-                    slot.set_knob(index.min(crate::state::FX_KNOBS - 1), knob);
+                match effect {
+                    ResolvedEffect::Slot(slot) => {
+                        slot.set_knob(index.min(crate::state::FX_KNOBS - 1), knob);
+                    }
+                    ResolvedEffect::TrackEq(shared) => match index.min(2) {
+                        0 => shared.eq_low.set(knob),
+                        1 => shared.eq_mid.set(knob),
+                        _ => shared.eq_high.set(knob),
+                    },
+                    ResolvedEffect::GlobalEq(global) => match index.min(2) {
+                        0 => global.eq_low.set(knob),
+                        1 => global.eq_mid.set(knob),
+                        _ => global.eq_high.set(knob),
+                    },
                 }
-                Some(ResolvedEffect::TrackEq(shared)) => match index.min(2) {
-                    0 => shared.eq_low.set(knob),
-                    1 => shared.eq_mid.set(knob),
-                    _ => shared.eq_high.set(knob),
-                },
-                Some(ResolvedEffect::GlobalEq(global)) => match index.min(2) {
-                    0 => global.eq_low.set(knob),
-                    1 => global.eq_mid.set(knob),
-                    _ => global.eq_high.set(knob),
-                },
-                None => {}
-            }
+            });
         }
         PerformanceTarget::Tempo => {
             if let Some(shared) = bus.slots.first() {
@@ -3276,11 +3382,11 @@ fn apply_selector_next(state: &PerformanceState, bus: &BusState, target: Perform
         control: LfoControl::Dest,
     } = target
     {
-        if let Some(shared) = resolve_device(state, bus, device) {
-            let lfo_idx = usize::from(lfo).min(LFOS - 1);
+        let lfo_idx = usize::from(lfo).min(LFOS - 1);
+        for_each_device(state, bus, device, |shared| {
             let next = Dest::next_on(lfo_idx, shared.lfo(lfo_idx).dest);
             shared.set_lfo_dest(lfo_idx, next);
-        }
+        });
         return;
     }
     if let Some(index) = selector_next_index(state, bus, target) {
@@ -3413,52 +3519,51 @@ fn apply_selector_index(
 ) {
     match target {
         PerformanceTarget::DrumFilter { device } => {
-            if let Some(shared) = resolve_device(state, bus, device) {
-                let kind = FilterKind::ALL[index.min(FilterKind::ALL.len() - 1)];
+            let kind = FilterKind::ALL[index.min(FilterKind::ALL.len() - 1)];
+            for_each_device(state, bus, device, |shared| {
                 shared.request_drum_filter(shared.drum_voice(), kind);
-            }
+            });
         }
         PerformanceTarget::DrumVoice { device } => {
-            if let Some(shared) = resolve_device(state, bus, device) {
-                let drum = Drum::ALL[index.min(Drum::ALL.len() - 1)];
+            let drum = Drum::ALL[index.min(Drum::ALL.len() - 1)];
+            for_each_device(state, bus, device, |shared| {
                 shared.set_drum_voice(drum);
-            }
+            });
         }
         PerformanceTarget::Zone { device } => {
-            if let Some(shared) = resolve_device(state, bus, device) {
+            for_each_device(state, bus, device, |shared| {
                 let count = zone_count(shared);
                 shared.set_zone(index.min(count - 1) as u8);
-            }
+            });
         }
         PerformanceTarget::Algo { device } => {
-            if let Some(shared) = resolve_device(state, bus, device) {
+            for_each_device(state, bus, device, |shared| {
                 set_algo_value(shared, index);
-            }
+            });
         }
         PerformanceTarget::JunoWave { device } => {
-            if let Some(shared) = resolve_device(state, bus, device) {
-                set_wave(shared, Wave::from_index(index.min(Wave::ALL.len() - 1)));
-            }
+            let wave = Wave::from_index(index.min(Wave::ALL.len() - 1));
+            for_each_device(state, bus, device, |shared| {
+                set_wave(shared, wave);
+            });
         }
         PerformanceTarget::Lfo {
             device,
             lfo,
             control,
         } => {
-            if let Some(shared) = resolve_device(state, bus, device) {
-                let lfo_idx = usize::from(lfo).min(LFOS - 1);
-                match control {
-                    LfoControl::Shape => {
-                        let shape = Shape::from_index(index.min(Shape::ALL.len() - 1));
-                        shared.set_lfo_shape(lfo_idx, shape);
-                    }
-                    LfoControl::Dest => {
-                        let dest = dest_at_on(lfo_idx, index);
-                        shared.set_lfo_dest(lfo_idx, dest);
-                    }
-                    LfoControl::Rate | LfoControl::Depth | LfoControl::Retrig => {}
+            let lfo_idx = usize::from(lfo).min(LFOS - 1);
+            for_each_device(state, bus, device, |shared| match control {
+                LfoControl::Shape => {
+                    let shape = Shape::from_index(index.min(Shape::ALL.len() - 1));
+                    shared.set_lfo_shape(lfo_idx, shape);
                 }
-            }
+                LfoControl::Dest => {
+                    let dest = dest_at_on(lfo_idx, index);
+                    shared.set_lfo_dest(lfo_idx, dest);
+                }
+                LfoControl::Rate | LfoControl::Depth | LfoControl::Retrig => {}
+            });
         }
         PerformanceTarget::Knob { .. }
         | PerformanceTarget::JunoKnob { .. }
@@ -3519,10 +3624,10 @@ fn apply_selector_index(
 fn apply_button(state: &PerformanceState, bus: &BusState, target: PerformanceTarget) {
     match target {
         PerformanceTarget::SendPre { device } => {
-            if let Some(shared) = resolve_device(state, bus, device) {
+            for_each_device(state, bus, device, |shared| {
                 let now = shared.sends_pre.load(Ordering::Relaxed);
                 shared.sends_pre.store(!now, Ordering::Relaxed);
-            }
+            });
         }
         PerformanceTarget::Solo { device } => {
             let number = match device {
@@ -3592,53 +3697,54 @@ fn apply_button(state: &PerformanceState, bus: &BusState, target: PerformanceTar
             state.set_automation_locks(next);
         }
         PerformanceTarget::DrumHit { device } => {
-            if let Some(shared) = resolve_device(state, bus, device) {
+            for_each_device(state, bus, device, |shared| {
                 shared.request_audition(shared.drum_voice());
-            }
+            });
         }
         PerformanceTarget::DrumVoiceMute { device } => {
-            if let Some(shared) = resolve_device(state, bus, device) {
+            for_each_device(state, bus, device, |shared| {
                 let bit = u32::from(shared.drum_voice().bit());
                 let now = shared.drum_mute.load(Ordering::Relaxed);
                 shared.drum_mute.store(now ^ bit, Ordering::Relaxed);
-            }
+            });
         }
         PerformanceTarget::EffectSwitch { scope, index } => {
             let index = usize::from(index).min(1);
-            if let Some(ResolvedEffect::Slot(slot)) = resolve_effect_scope(state, bus, scope) {
-                let now = slot.switch(index);
-                slot.set_switch(index, !now);
-            }
-        }
-        PerformanceTarget::EffectOn { scope } => match resolve_effect_scope(state, bus, scope) {
-            Some(ResolvedEffect::Slot(slot)) => {
-                let now = slot.is_on();
-                slot.set_on(!now);
-            }
-            Some(ResolvedEffect::TrackEq(shared)) => {
-                let now = shared.eq_on.load(Ordering::Relaxed);
-                shared.eq_on.store(!now, Ordering::Relaxed);
-            }
-            Some(ResolvedEffect::GlobalEq(global)) => {
-                let now = global.eq_on.load(Ordering::Relaxed);
-                global.eq_on.store(!now, Ordering::Relaxed);
-            }
-            None => {}
-        },
-        PerformanceTarget::RePlayer { device, control } => {
-            if let Some(shared) = resolve_device(state, bus, device) {
-                match control {
-                    RePlayerControl::Repitch => {
-                        let on = shared.replayer_repitch();
-                        shared.set_replayer_repitch(!on);
-                    }
-                    RePlayerControl::Restart => {
-                        let on = shared.replayer_restart();
-                        shared.set_replayer_restart(!on);
-                    }
-                    RePlayerControl::Start => {}
+            for_each_effect_scope(state, bus, scope, |effect| {
+                if let ResolvedEffect::Slot(slot) = effect {
+                    let now = slot.switch(index);
+                    slot.set_switch(index, !now);
                 }
-            }
+            });
+        }
+        PerformanceTarget::EffectOn { scope } => {
+            for_each_effect_scope(state, bus, scope, |effect| match effect {
+                ResolvedEffect::Slot(slot) => {
+                    let now = slot.is_on();
+                    slot.set_on(!now);
+                }
+                ResolvedEffect::TrackEq(shared) => {
+                    let now = shared.eq_on.load(Ordering::Relaxed);
+                    shared.eq_on.store(!now, Ordering::Relaxed);
+                }
+                ResolvedEffect::GlobalEq(global) => {
+                    let now = global.eq_on.load(Ordering::Relaxed);
+                    global.eq_on.store(!now, Ordering::Relaxed);
+                }
+            });
+        }
+        PerformanceTarget::RePlayer { device, control } => {
+            for_each_device(state, bus, device, |shared| match control {
+                RePlayerControl::Repitch => {
+                    let on = shared.replayer_repitch();
+                    shared.set_replayer_repitch(!on);
+                }
+                RePlayerControl::Restart => {
+                    let on = shared.replayer_restart();
+                    shared.set_replayer_restart(!on);
+                }
+                RePlayerControl::Start => {}
+            });
         }
         PerformanceTarget::NoteFocus => {
             // MIDI thread: update the live atomic only, never clone the map. The UI thread publishes it to the map and save.
@@ -3646,9 +3752,9 @@ fn apply_button(state: &PerformanceState, bus: &BusState, target: PerformanceTar
             state.note_focus.store(!now, Ordering::Relaxed);
         }
         PerformanceTarget::JunoChorus { device } => {
-            if let Some(shared) = resolve_device(state, bus, device) {
+            for_each_device(state, bus, device, |shared| {
                 set_chorus(shared, chorus(shared).next());
-            }
+            });
         }
         PerformanceTarget::FocusDevice(slot) => {
             if let Some(&number) = bus.numbers.get(slot) {
@@ -3728,14 +3834,14 @@ fn apply_button(state: &PerformanceState, bus: &BusState, target: PerformanceTar
             PerformanceState::request_scope(&state.transpose_down_request, device)
         }
         PerformanceTarget::OctaveUp { device } => {
-            if let Some(shared) = resolve_device(state, bus, device) {
+            for_each_device(state, bus, device, |shared| {
                 shared.add_octave_delta(1);
-            }
+            });
         }
         PerformanceTarget::OctaveDown { device } => {
-            if let Some(shared) = resolve_device(state, bus, device) {
+            for_each_device(state, bus, device, |shared| {
                 shared.add_octave_delta(-1);
-            }
+            });
         }
         PerformanceTarget::StepMode => state.request(REQ_STEP_MODE),
         PerformanceTarget::RollFace => state.request(REQ_ROLL),

@@ -248,8 +248,9 @@ fn main() -> eframe::Result {
     )
 }
 
-/// The device index a performance request scope names, resolved by its stable number. `Focused` uses the focus
-/// device number the performance state tracks, not an index, so a removed device cannot shift the answer.
+/// The device index a performance request scope names, resolved by its stable number. `Focused` uses the primary
+/// automation device (the first automation lock, else the selected device), not an index, so a removed device cannot
+/// shift the answer; fanned-out continuous and button mappings do not fan requests out.
 fn request_device_index(
     rack: &device::Rack,
     scope: midi::performance::DeviceScope,
@@ -3952,11 +3953,13 @@ mod tests {
         use acid_app::midi::performance::{DeviceScope, Requests};
         let mut rack = Rack::from_saved(&acid_app::persist::SavedState::default());
         rack.add(DeviceKind::Acid).unwrap();
+        rack.add(DeviceKind::Acid).unwrap();
         let first = rack.devices()[0].number;
         let second = rack.devices()[1].number;
+        let third = rack.devices()[2].number;
         let mut panel = acid_app::ui::PanelState::default();
         rack.performance().set_focus_device(first);
-        rack.performance().set_automation_locks(vec![second]);
+        rack.performance().set_automation_locks(vec![second, third]);
 
         let requests = Requests {
             reverse: Some(DeviceScope::Focused),
@@ -3964,13 +3967,18 @@ mod tests {
             ..Default::default()
         };
         let _ = super::apply_performance_requests(&mut rack, &mut panel, requests);
-        assert!(rack.devices()[1].state.is_reversed());
+        assert!(
+            rack.devices()[1].state.is_reversed(),
+            "a focused request lands on the first locked device"
+        );
         assert!(!rack.devices()[0].state.is_reversed());
+        assert!(!rack.devices()[2].state.is_reversed());
         assert!(
             panel.record.arms_for(second).note,
             "a focused arm request follows the automation lock"
         );
         assert!(!panel.record.arms_for(first).note);
+        assert!(!panel.record.arms_for(third).note);
     }
 
     #[test]
