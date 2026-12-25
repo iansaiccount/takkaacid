@@ -13,7 +13,7 @@ the performance row, the mixer strip, the effects and the device card all work i
 pattern: a `POLYSAMPLER` plays **notes** with a start, a duration in whole grid cells, a pitch, a velocity and an accent, and
 its middle band shows a mini preview of those notes instead of the step row. The `ROLL` key switches the middle bands to the
 full roll; click the mini preview and it opens the roll too. `ROLL` and `MIX` are alternative faces over the same bands:
-opening one closes the other, and the `ROLL` key is lit while the roll is up. The `ROLL` key also appears on an `FM` machine, which shares the roll ([`28-the-fm-machine`](28-the-fm-machine.md)).
+opening one closes the other, and the `ROLL` key is lit while the roll is up. The `ROLL` key also appears on the `FM`, `JUNO`, `TX81Z` and `RE-PLAYER` faces, which share the roll ([`28-the-fm-machine`](28-the-fm-machine.md), [`31-the-juno-106`](31-the-juno-106.md), [`32-the-tx81z`](32-the-tx81z.md), [`35-the-re-player`](35-the-re-player.md)).
 
 A `POLYSAMPLER` is a pitched track too, so its two track slots can hold the audio effects or the three MIDI effects; its
 roll notes, whole-cell lengths and live keys feed them just as the 303's steps do ([`25-the-effects`](25-the-effects.md)).
@@ -28,7 +28,11 @@ of grid cells that newly step-entered chord notes receive. The allowed values ar
 bar's own length when that is not a power of two, so a `1/16` bar offers `1`, `2`, `4`, `8`, `16` and a `1/8T` bar offers
 `1`, `2`, `4`, `8`, `12`; clicking the arrows wraps through them, and a grid change clamps the choice to a length the new
 bar allows. Hovering the selector names the value (`Value: 4 cells`). Notes added by clicking an empty cell, `enter` or
-the arrow keys stay length one; `LEN` shapes the next chord entered from a keyboard. The rest of the roll is a **two-octave
+the arrow keys stay length one; `LEN` shapes the next chord entered from a keyboard, and its length is still clipped to the
+cells left in the bar. When a note is highlighted, a **`NOTE LEN`** field appears at the left of the header: it is that
+note's exact length in cells, a decimal count from 1 to 65535, and it may run **past the bar**. Type a value and press Enter
+or leave the field to set it; invalid text or zero is refused with `that is not a note length in cells`; the edit is one
+undo step. The rest of the roll is a **two-octave
 pitch view** of the whole bar: the gutter names each visible pitch row, the bar runs across the full width with one column
 per grid cell, and the mouse wheel over the roll scrolls the pitch window up and down. The playhead wash follows the
 sounding column while the transport runs, in the same direction `REVERSE` sets. Clicking (or holding) a pitch name in the
@@ -37,8 +41,10 @@ releasing lets it go without touching the pattern.
 
 Each note is a block starting at its column and stretching across its length, on its pitch row; an accented note is filled
 in the accent colour, and the selected note has an outline and a brighter handle at its right edge. A note lasts **whole grid
-cells**: one cell is the shortest note and the bar's end is the longest. Notes outside the machine's playable range are kept
-in the pattern but hidden in the two-octave view, so `OCT -` and `OCT +` can take a line out of range and bring it back.
+cells**: one cell is the shortest, and its length may run past the end of the bar. A note that passes the bar is drawn to the
+bar's right edge with a small triangle **continuation marker** there, and `NOTE LEN` holds its exact length. Notes outside
+the machine's playable range are kept in the pattern but hidden in the two-octave view, so `OCT -` and `OCT +` can take a line
+out of range and bring it back.
 
 ### Gestures on the roll
 
@@ -47,7 +53,8 @@ in the pattern but hidden in the two-octave view, so `OCT -` and `OCT +` can tak
 | click an empty cell | add a length-1 note on that pitch row at that column, select it, and make the column the selection |
 | click a note | select it and make its column the selection |
 | drag a note | move it by whole cells and semitones; it keeps its length and stays inside the bar and the playable range |
-| drag its right edge | resize it in whole grid cells, from one cell to the end of the bar |
+| drag its right edge | resize it in whole grid cells inside the bar, from one cell to the end of the bar |
+| type in `NOTE LEN` | set the highlighted note's length in cells from 1 to 65535, which may run past the bar; Enter or leaving the field commits, invalid text is a notice, and it is one undo step |
 | double-click a note | remove it; the selection is cleared with it |
 | Shift+click a note | toggle its accent |
 | wheel over the roll | scroll the two-octave pitch window |
@@ -75,12 +82,16 @@ Closing the roll accepts the edits and clears the undo history.
 ## Playing a chord
 
 A `POLYSAMPLER` plays **every note that starts on a step** through the sampler's ten-voice pool, up to ten together. A longer
-note holds through the rests and other notes that follow it, and ends after its own length in playback steps; its length
-is clipped to the cells left from its start column. Two overlapping notes on the same pitch take two voices, so each
-ends on its own schedule; a new note does not cut a held note of another pitch. The eleventh simultaneous voice steals the
-quietest, and the oldest if they tie. Under `REVERSE` a note starts when its own start column reaches the sounding step and
-lasts its length in playback steps from there. Roll notes do not carry `SLIDE`; the roll's notes are whole cells and chords,
-not the 303's monophonic glide.
+note holds through the rests and other notes that follow it, and ends after its own length in playback steps; a length past
+the bar keeps counting across the loop. **While a sequence note is still held, its own next start at its start column is
+suppressed**, so a note longer than the bar holds through the loop instead of being struck again when the bar wraps. A note
+exactly one bar long releases just before its next start, so it still starts on every bar; a different note at the same
+column still starts; and a release tail after the gate has closed does not suppress anything. The same rule runs on every
+roll face — `POLYSAMPLER`, `FM`, `JUNO`, `TX81Z` and `RE-PLAYER` — and on the MIDI-effect path. Two overlapping notes on the
+same pitch take two voices, so each ends on its own schedule; a new note does not cut a held note of another pitch. The
+eleventh simultaneous voice steals the quietest, and the oldest if they tie. Under `REVERSE` a note starts when its own
+start column reaches the sounding step and lasts its length in playback steps from there. Roll notes do not carry `SLIDE`;
+the roll's notes are whole cells and chords, not the 303's monophonic glide.
 
 Each voice's level follows the amp envelope: its attack and decay shape the front, sustain holds it while the note is held,
 and release rings on after the note's length ends — a long release lets one chord overlap the next.

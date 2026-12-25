@@ -37,10 +37,12 @@ playing, at its own tempo, with its own pattern.
 ## Adding one
 
 `+` at the right end of the strip asks what kind of device to add — a picker opens with the kinds there are, `ACID`, `DRUMS`,
-`SAMPLER`, `POLYSAMPLER` and `FM` — and a click puts the new machine last in the strip and on the panel.
-[`22-the-drum-machine`](22-the-drum-machine.md) is what the second kind does, [`26-the-sampler`](26-the-sampler.md) the
-third, [`27-the-poly-sampler`](27-the-poly-sampler.md) the fourth and [`28-the-fm-machine`](28-the-fm-machine.md) the fifth; they all share the strip, the transport and the bar, and
-nothing else about them is the same.
+`SAMPLER`, `POLYSAMPLER`, `FM`, `JUNO`, `TX81Z` and `RE-PLAYER` — and a click puts the new machine last in the strip and on the
+panel. [`22-the-drum-machine`](22-the-drum-machine.md) is what the second kind does, [`26-the-sampler`](26-the-sampler.md) the
+third, [`27-the-poly-sampler`](27-the-poly-sampler.md) the fourth, [`28-the-fm-machine`](28-the-fm-machine.md) the fifth,
+[`31-the-juno-106`](31-the-juno-106.md) the sixth, [`32-the-tx81z`](32-the-tx81z.md) the seventh and
+[`35-the-re-player`](35-the-re-player.md) the eighth; they all share the strip, the transport and the bar, and nothing else
+about them is the same.
 
 Click the row and the device is there, last in the strip and on the panel. At eight devices the row greys out; the key still
 answers, so a click says the rack is full rather than doing nothing.

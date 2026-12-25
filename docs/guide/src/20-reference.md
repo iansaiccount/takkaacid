@@ -62,8 +62,9 @@ performance map ([`14-midi`](14-midi.md), [`29-performance-templates`](29-perfor
 the four sends, `PRE`/`POST`, `SOLO`, `MUTE`, `KEY LOCK` and `AUTO LOCK`,
 and the focused band's six knobs, two switches and `ON`, each either for the focused row or an explicit device/band
 (`DEV n <name>`, `TRACK FX 1`, `GLOBAL EQ` and so on). The face's tone dials, `SWING`, `PATTERN`, octave, transpose and
-`REVERSE`, the sampler's and polysampler's `ZONE`, the FM machine's `ALGO`, all three machines' LFOs and their amp-envelope
-dials, and the selected drum voice's dials, filter, hit and mute can all be taught too. The timeline's drawn lane arm icons,
+`REVERSE`, the sampler's and polysampler's `ZONE`, the FM machine's `ALGO`, the RE-PLAYER's `START`, `REPITCH` and
+`RESTART`, all the sampler-family machines' LFOs and their amp-envelope dials, and the selected drum voice's dials, filter,
+hit and mute can all be taught too. The timeline's drawn lane arm icons,
 the deck's `RECORD`, `BACK` and `FWD` keys, and the `PERFORMANCE` rows for `RECORD`, `ARM NOTE`, `ARM AUTO`, `BAR BACK` and
 `BAR FORWARD` can be taught too.
 A face pick names its current machine; a `FOCUSED` device-scoped target follows the automation lock's machine when one is
@@ -120,14 +121,27 @@ set, else the selected strip, while an explicit `DEV n` target stays on that mac
 | drag `DEPTH` | how far that LFO moves its destination |
 | drag `RETRIG` | restart this LFO every 1–64 clock steps, or `OFF` at the bottom of the sweep to run free; the count keeps going across pattern changes |
 
-**On the roll (a `POLYSAMPLER` or `FM`)**
+**On a RE-PLAYER**
+
+| Gesture | What it does |
+|---|---|
+| drag `START` | where the next note begins in the loaded sample, in seconds, clamped to its duration; dimmed and unwritable with no sample |
+| click the sample heading | open the `SAMPLE` card: whole-sample waveform, start line, `START` seconds field, `LOAD`, `CLOSE`; a click outside, `Escape` or `CLOSE` puts it away |
+| drag the waveform's start line | set `START` directly in seconds, clamped to the sample's duration |
+| type in the card's `START` field, press Enter or click away | set `START` in seconds from zero to the sample's end; invalid or out-of-range text is a notice |
+| click `LOAD` in the sample card | open the sample browser on the sounds store (or the data directory when there is none); its `LOAD` imports the whole chosen file under `<data>/sounds/` |
+| click `REPITCH` | key tracking on or off; lit is on (the launch state), so C3 plays native speed and semitones shift speed |
+| click `RESTART` | restart every new note at `START` or not; lit is on (the launch state), so unlit carries a held, advancing voice on from where it is |
+
+**On the roll (a `POLYSAMPLER`, `FM`, `JUNO`, `TX81Z` or `RE-PLAYER`)**
 
 | Gesture | What it does |
 |---|---|
 | click an empty cell | add a length-1 note at that pitch row and column, select it and make the column the selection |
 | click a note | select it and make its column the selection |
 | drag a note | move it by whole cells and semitones, keeping its length, inside the bar and the playable range |
-| drag its right edge | resize it in whole grid cells, from one cell to the end of the bar |
+| drag its right edge | resize it in whole grid cells inside the bar, from one cell to the end of the bar |
+| type in `NOTE LEN` | with a note highlighted, set its exact length in cells from 1 to 65535 (it may pass the bar); Enter or leaving the field commits, invalid text or zero is a notice, one undo step |
 | double-click a note | delete it and clear the selection |
 | Shift+click a note | toggle its accent |
 | wheel over the roll | scroll the two-octave pitch window |
@@ -193,7 +207,8 @@ effect tails and sets the transport to stopped immediately; nothing needs dismis
 **The panel's own keys:** `REVERSE`, `TRANS -`, the transpose's readout, `TRANS +`, `GRID` and the grid's readout, then `LEARN`, in the
 bottom row; `OCT -` [octave well] `OCT +` `CLEAR` `SHUFFLE` in the performance row's left cluster, with `RANDOM`, density and
 scale at its right; `SAVE` `BANKS` `STEP` `COPY` `PASTE` `ROLL` `MIX` in the switch row
-(`BANK` and `PATTERN` are engraved and do nothing yet; `ROLL` appears on a `POLYSAMPLER` and an `FM` machine). The timeline's `SNAP`, `TOUCH`/`LATCH`, `LANE` and `ENV` keys open its automation lane editor and clip-envelope view.
+(`BANK` and `PATTERN` are engraved and do nothing yet; `ROLL` appears on a `POLYSAMPLER`, `FM`, `JUNO`, `TX81Z` and
+`RE-PLAYER`). The timeline's `SNAP`, `TOUCH`/`LATCH`, `LANE` and `ENV` keys open its automation lane editor and clip-envelope view.
 **The strip above the panel:** two rows of four slots. A filled slot is a cell — a click selects that device, its `S` solos it,
 its `M` mutes it, its `KEY LOCK` and `AUTO LOCK` icon keys pin notes and focused mappings to it, and dragging it moves it in
 the rack; an empty slot reads `EMPTY SLOT` and opens the picker; `+` at the right wall adds one.
@@ -269,7 +284,7 @@ and tempo wells at the right.
 machine's, and the name of the kit it plays), `MUTE OFF` / `MUTE ON`, `REMOVE`, `DUPLICATE`, `CLOSE`. Each of these keys except the `NAME` field explains itself on hover, and
 `REMOVE`'s hint names the machine it would take out.
 
-**The picker.** `ADD DEVICE`, a row per kind (`ACID`, `DRUMS`, `SAMPLER`, `POLYSAMPLER`, `FM`), and `CLOSE`; a row's hint names the kind it would add.
+**The picker.** `ADD DEVICE`, a row per kind (`ACID`, `DRUMS`, `SAMPLER`, `POLYSAMPLER`, `FM`, `JUNO`, `TX81Z`, `RE-PLAYER`), and `CLOSE`; a row's hint names the kind it would add.
 
 **The drum machine's face.** `DRUMS` is the device; its seven dials are the selected voice's — `ATTACK`, `DECAY`, `SUSTAIN`,
 `RELEASE`, `CUT OFF`, `RESONANCE`, `TUNE` — with the three-way key `LP | BP | HP` beside them, `HIT` to audition that voice,
@@ -320,6 +335,18 @@ rolls length-1 notes and leaves the step half alone. Step entry needs `ROLL` ope
 be released and writes once at the captured column, with `LEN`'s length clipped to the bar and one walk of `STEP` if `STEP`
 is on; a card, closing the roll, a device or pattern change, or focus lost cancels the pending chord. `Ctrl+Z` undoes the
 last edit in the current roll session; closing the roll clears that history.
+
+**The RE-PLAYER's face.** `RE-PLAYER` is the eighth kind: one monophonic voice over one sample, with no `ZONE` and no patch
+box. The first six tone cells are `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY` and `ACCENT`; the seventh is the
+`START` dial, in seconds (dim and unwritable with no sample). Below are the `ADSR`, `LFO1` and `LFO2` boxes with the
+sampler's captions, including `RETRIG`. The shared performance row holds the sample heading in its open middle — `NO SAMPLE`
+before a file is loaded, `MISSING` when a saved sample cannot be found or decoded, else the sample's name — and the band's
+upper row holds the `REPITCH` and `RESTART` toggle keys at the left, both lit at launch. Clicking the heading opens the
+`SAMPLE` card: a whole-sample waveform with a draggable start line, a `START` seconds field, `LOAD` and `CLOSE`; edits apply
+live, `LOAD` opens the sample browser, and invalid start text says `that is not a time in seconds`. The sample heading and
+card are not learnable; `START`, `REPITCH` and `RESTART` are. Its roll is the shared one (above) with the `NOTE LEN` field
+and continuation marker; `REPITCH` on tracks the keyboard around C3 (MIDI 48), off plays every key at native speed, and
+`RESTART` on restarts every note at `START` while off carries a held, advancing voice on from where it is.
 
 **The FM machine's face.** `FM` is the fifth kind: the six tone dials (`TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`,
 `ACCENT`) and `ALGO` in the seventh cell as a digital display with up/down keys choosing one of the thirty-two algorithms (click the display or its keys, then `up`/`down` cycle them); the tone row sits above one row of three effect-style boxes — **`ADSR`** first (`ATTACK`, `DECAY`, `SUSTAIN` and `RELEASE`), then **`LFO1`** and **`LFO2`** — whose amp envelope launches neutral (0 ms attack/release, 100 % sustain) so the DX7 envelopes stay in charge until `ATTACK`, `SUSTAIN` or `RELEASE` moves; each LFO box has its five controls; the shared performance row is below, with the patch heading (`FM INIT` at
@@ -406,8 +433,9 @@ of quick-start points — `HOME`, `DATA`, and the `VOCODER` and `PATCHES` stores
 point lit — and the right-hand listing in the card's readable text size, holding the `..` row above the folders (`name/`) and
 the audio files, `SELECTED: <name>` or `NO FILE SELECTED` beside `LOAD` and `CANCEL`. A click on a sidebar point or a folder
 walks the listing there; a click on a file loops it through the output as a preview; `LOAD` takes the selected file,
-`CANCEL` or `Escape` loads nothing, and either clears the preview. The vocoder's and robot's `SAMPLE` door and the sampler's
-`NEW PATCH FROM A SAMPLE` row all open it.
+`CANCEL` or `Escape` loads nothing, and either clears the preview. The vocoder's and robot's `SAMPLE` door, the sampler's
+`NEW PATCH FROM A SAMPLE` row and the RE-PLAYER's `LOAD` key all open it; the RE-PLAYER's `LOAD` starts on the sounds store
+when there is one.
 
 **The help card** has four sections — `STEPS`, `KEYBOARD`, `MIDI`, `NOTES`.
 
@@ -423,6 +451,7 @@ walks the listing there; a click on a file loops it through the output as a prev
 | `banks/<name>.json` | one file per saved pattern bank: its sixty-four patterns and the machine it was written from. That kind is a warning, not a check — a bank from another machine loads and plays nothing, and the status line says so |
 | `kits/<name>/` | a kit: its `kit.json` and one `<VOICE>.wav` per sampled voice. The three that ship are compiled into the app and have no folder here; a kit is written when a session that plays an edited one is saved |
 | `racks/<name>.json` | one file per saved rack: every machine with its patch, bank, kit, colour, routes and mix — and **no** tempo and no song name, so recalling it changes the machines and not the clock |
+| `sounds/<name>.wav` | the RE-PLAYER's imported samples: one mono i16 WAV per sample, peak-normalised to 0.89; the session keeps only the stored name, and a sample of the same name lands beside as `-2`, `-3` |
 
 Song, bank and rack names are trimmed, limited to 48 characters, and may not contain `/ \ : * ? " < > |` or start with a dot.
 

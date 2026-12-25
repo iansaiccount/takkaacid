@@ -895,7 +895,7 @@ impl RePlayerControl {
 - Consumes: the final behaviour from Tasks 1–8.
 - Produces: guide prose, pins and screenshot that match the panel.
 
-- [ ] **Step 1: Write the new page and link it in.**
+- [x] **Step 1: Write the new page and link it in.**
 
   Create `35-the-re-player.md` under Part II after the robot voice or after the sampler/synth pages as `SUMMARY.md`
   orders instruments; cover:
@@ -918,7 +918,7 @@ impl RePlayerControl {
   `DeviceKind::ALL`/existing instrument pages; add a cross-reference sentence in `18-a-rack-of-devices.md`'s device
   list naming `RE-PLAYER` and linking `35-the-re-player.md`.
 
-- [ ] **Step 2: Update the roll and reference pages.**
+- [x] **Step 2: Update the roll and reference pages.**
 
   - `27-the-poly-sampler.md`: remove/replace claims that a note's length is clipped to the cells left in the bar; add
     the `NOTE LEN` header field for a highlighted note, continuation marker, long-note playback/suppression rule on
@@ -929,7 +929,7 @@ impl RePlayerControl {
     `MISSING`/sample card controls, `NOTE LEN`, and `START`/`REPITCH`/`RESTART` learn targets; keep existing wording
     pinned by check.sh unless intentionally updated.
 
-- [ ] **Step 3: Update `docs/guide/check.sh` pins and gone-guards.**
+- [x] **Step 3: Update `docs/guide/check.sh` pins and gone-guards.**
 
   Add positive pins for: `RE-PLAYER` device presence; `NO SAMPLE`/`MISSING`; `RESTART` default on and carry-on when
   off; `REPITCH` behavior; `START` seconds; `NOTE LEN` field and held-note suppression/long note explanation; long
@@ -937,7 +937,7 @@ impl RePlayerControl {
   the cells left in the bar" / any old wording that says every note is clipped to the bar; do not remove pins that
   remain true. Run `./docs/guide/check.sh`.
 
-- [ ] **Step 4: Take the face screenshot and update `img/README.md`.**
+- [x] **Step 4: Take the face screenshot and update `img/README.md`.**
 
   Follow `docs/guide/src/img/README.md` and AGENTS.md screenshot recipe exactly:
   - Build `cd rust && cargo build -p acid-app --bin takka-acid`.
@@ -953,7 +953,7 @@ impl RePlayerControl {
     same recipe and update its row; if no selected note, leave it and say why in the Progress line.
   - Kill the exact app and `Xvfb` PIDs (`pkill -x takka-acid`; `pgrep -x takka-acid` empty; kill only your Xvfb).
 
-- [ ] **Step 5: Run guide check and all gates, then commit.**
+- [x] **Step 5: Run guide check and all gates, then commit.**
 
   `./docs/guide/check.sh` — green.
   `cd rust && cargo test --workspace && cargo clippy --workspace --all-targets -- -D warnings && cargo fmt --check`
@@ -1081,6 +1081,35 @@ impl RePlayerControl {
   (`tests/sample_browser_live.rs`); `help_live` wanted list includes `RE-PLAYER`; `help.rs` unit needle includes
   `RE-PLAYER`. Gates: `cargo test --workspace` (159 result lines, all ok), `cargo clippy --workspace --all-targets -- -D
   warnings`, `cargo fmt --check` all PASS. No blockers.
-- [ ] Task 9 — pending (guide pages, pins, screenshot)
+- [x] Task 9 — done (commit `guide: the re-player and long roll notes`). New `docs/guide/src/35-the-re-player.md`
+  (linked from `SUMMARY.md` Part II after the robot voice and cross-referenced from `18-a-rack-of-devices.md`'s picker
+  list, which now names all eight kinds): `RE-PLAYER` / `RE-PLAYER n`, one monophonic voice over one sample, no
+  zones/patches/factory samples, `NO SAMPLE`/`MISSING`, six tone dials plus `START` in seconds, `ADSR`/`LFO1`/`LFO2`
+  with `RETRIG`, `REPITCH` (default on, C3 = MIDI 48 native, every key native when off, `TRANS -/+` and `TUNING`
+  still shift), `RESTART` (default on; off carries a held advancing voice on, restarts at `START` after release/end/
+  idle, release tail does not count), the live sample card (waveform/handle, `START` seconds field, `LOAD`, `CLOSE`,
+  missing-file notice), whole-file import stored under `<data>/sounds/<name>.wav` with no ten-second cut on this
+  path, `NOTE LEN` field plus continuation marker and the held-note self-suppression rule, and learnability of
+  `START`/`REPITCH`/`RESTART` with shipped templates unchanged. `27-the-poly-sampler.md` now describes `NOTE LEN`
+  (1..65535 cells, past the bar), the continuation marker, the shared long-note suppression rule on all five roll
+  faces and both playback paths, and keeps right-edge drag inside the bar; the false bar-clipped-length claims are
+  gone. `28`, `31` and `32` were checked and hold no bar-bounded note claim (28's `LEN` mention is still true).
+  `20-reference.md` gained the RE-PLAYER gesture table, face/state paragraph, `NOTE LEN` row, refresh of the roll-face
+  and picker lists, `START`/`REPITCH`/`RESTART` learn targets and the `sounds/<name>.wav` file row. `check.sh` adds a
+  page-35 fact loop, flattened book pins for the long-note facts and gone-guards for `the bar's end is the longest` and
+  `clipped to the cells left from its start column`; still-true bar-bounded pins (step entry `LEN`, sampler step drag,
+  paste clipping) stay. Ruling: gone guards name only the two false claims because Step.length, step entry's `LEN` and
+  step-to-note paste really are still clipped to the bar. Screenshot: fresh `Xvfb :600` (`getdisplaygeometry`
+  `2000 1400`, window `1960x1340`), fresh empty `/tmp/takka-guide-50-replayer`; `+` at 1898,94, `RE-PLAYER` picker row
+  at 980,834 (the eight-kind picker re-centres, so the row moved up from the seven-kind 808), nine seconds, pointer
+  parked at 1990,1390, `import -window` uncropped — `img/re-player-face.png` shows `RE-PLAYER 2` selected,
+  `NO SAMPLE`, `START`, lit `REPITCH`/`RESTART`, `ADSR`/LFO boxes and `ROLL`, and was read back. `poly-roll.png` was
+  retaken (same fresh recipe, `/tmp/takka-guide-50-poly`, `POLYSAMPLER` row at 980,642, the same chord clicks and
+  four-cell drag) because its documented state includes the selected `C2` note and so now shows the `NOTE LEN` field
+  reading `4`; its README row and the new phase-50 session note record the states and commands. `picker.png` was not
+  retaken (not named in Task 9's screenshot list); its seven-row image now predates the eighth kind. Debug app PID
+  killed by exact PID, `Xvfb :600` killed, `pgrep` shows only the pre-existing release instance. `./docs/guide/check.sh`
+  green; `cargo test --workspace` (all ok), `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt
+  --check` green. No blockers.
 
 Record for each task: commit, tests/mutations run, review findings/rulings, and blockers.

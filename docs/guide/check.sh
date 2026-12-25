@@ -442,6 +442,28 @@ for robot in '`ROBOT`' '`SOURCE`' '`MIX`' '`SHIFT`' '`MOD`' '`DEVICE`' '`SAMPLE`
              'already in the vocoder sample store is reused in place'; do
   grep -qF -- "$robot" src/34-the-robot-voice.md || { echo "page 34 lost the robot fact: $robot"; exit 1; }
 done
+# Page 35 is the RE-PLAYER: the eighth kind, its single monophonic sample and the sample card's states, the three new
+# controls (`START` in seconds, `REPITCH`, `RESTART`) and the whole-file import. Each must stay printed on that page.
+for replayer in '`RE-PLAYER`' 'eighth kind of device' 'one monophonic voice over one long sample' '`RE-PLAYER n`' \
+                '`NO SAMPLE`' '`MISSING`' '`REPITCH` defaults on' 'C3 (MIDI 48) plays the sample at its native speed' \
+                'every key plays the sample at its native speed' '`RESTART` defaults on' 'keeps its read position' \
+                'a release tail does not count' '`START` is in seconds' 'no loop' 'whole file' \
+                'no ten-second cut on this path' 'no 21.8-second refusal' '`<data>/sounds/<name>.wav`' \
+                'the original file is not needed after the import' '`NOTE LEN`' 'continuation marker' \
+                'suppresses its own next start' 'starts on every bar' 'img/re-player-face.png'; do
+  grep -qF -- "$replayer" src/35-the-re-player.md || { echo "page 35 lost the RE-PLAYER fact: $replayer"; exit 1; }
+done
+# The long roll notes changed every roll face's playback and editor: the NOTE LEN field, the continuation marker and the
+# held-note self-suppression rule are facts the whole book must keep saying, and the old bar-clipped length claims are gone.
+for long_note in '`NOTE LEN`' 'continuation marker' 'suppresses its own next start' 'starts on every bar' \
+                 'a release tail after the gate has closed does not suppress' \
+                 'The same rule runs on every roll face' 'that is not a note length in cells' \
+                 'whole file' 'no ten-second cut on this path'; do
+  grep -qF -- "$long_note" "$flat" || { echo "the guide never says: $long_note"; exit 1; }
+done
+gone 'the bar'"'"'s end is the longest' "the guide says every roll note ends at the bar"
+gone 'clipped to the cells left from its start column' "the guide clips a roll note's length at its start column"
+gone 'a note lasts the cells left in the bar' "the guide clips every roll note to its bar"
 # Page 22's drum note table is the General MIDI percussion map (`Drum::midi_note()` in acid-core's `drums.rs`), in grid
 # order; every voice and its number must stay printed, so a rewrite cannot quietly drop a row.
 for row in '`KICK` 36' '`SNR` 38' '`RIM` 37' '`CLAP` 39' \

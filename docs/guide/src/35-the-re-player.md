@@ -1,0 +1,85 @@
+# The re-player
+
+![The RE-PLAYER's face on a first run: NO SAMPLE, REPITCH and RESTART lit, and START in the seventh tone cell](img/re-player-face.png)
+
+An eighth kind of device: **`RE-PLAYER`** is one monophonic voice over one long sample. Add one with `+` on the strip and
+pick `RE-PLAYER` ([`18-a-rack-of-devices`](18-a-rack-of-devices.md)); it arrives as `RE-PLAYER n` with no sample loaded at
+all, so it is silent and its sample heading reads `NO SAMPLE` until you load a file with the sample card's `LOAD`. It has no
+zones, no patch folders and no factory samples: one recording, played whole, through the 303's tone stage, the `ADSR` amp
+envelope, both LFOs and the shared `ROLL` piano roll.
+
+The sampler ([`26-the-sampler`](26-the-sampler.md)) and the PolySampler ([`27-the-poly-sampler`](27-the-poly-sampler.md))
+are the patch-and-zone machines; `RE-PLAYER` is the player for a single long recording.
+
+## The face
+
+The first six cells of the tone row are the 303's dials — `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY` and
+`ACCENT` — and the seventh is `START`. Beneath them sit the three effect-style boxes (`ADSR`, `LFO1` and `LFO2`) with the
+sampler's captions, including the LFO dials' `RETRIG`. Below those is the shared performance row
+([`10-performance-row`](10-performance-row.md)), with the sample heading in its open middle. The band's upper row holds the
+`REPITCH` and `RESTART` keys at the left; both are lit at launch. `ROLL` in the switch row opens the roll, exactly as on the
+other rolled faces; the mixer strip, effects, MIDI effects, pattern, bank and song all work as they do on a pitched track.
+
+## One voice, one sample
+
+The machine is **monophonic**: there is one voice, and a new note takes it, so the newest note wins. Keyboard notes and roll
+notes share that one voice, and a note release only closes the voice its own key or note still holds. There is no loop: the
+played region runs from `START` to the end of the sample, and the sample stops at its own end.
+
+`START` is in seconds: it sets where in the sample playback begins and is clamped to the sample's duration. It appears as
+the seventh tone dial (its tip shows the seconds) and in the sample card as a `START` seconds field and a draggable line on
+the waveform. It applies to the next note; changing it does not move a note that is already sounding. With no sample loaded
+the dial is dimmed and the card's field reads `0.000` and cannot be edited.
+
+## `REPITCH` and `RESTART`
+
+**`REPITCH` defaults on**: C3 (MIDI 48) plays the sample at its native speed, and each semitone above or below changes its
+speed, an octave up at C4. With `REPITCH` off, every key plays the sample at its native speed, though it still passes
+through the tone filter, so cutoff, resonance and the filter envelope remain audible. The per-device `TRANS -` / `TRANS +`
+transpose shifts playback pitch in both modes, and the tone `TUNING` dial does as it does on every sampler.
+
+**`RESTART` defaults on**: every new note starts again at `START` and restarts the amp and filter envelopes. With `RESTART`
+off, a new note while the voice is still held and the sample is still advancing keeps its read position, retunes when
+`REPITCH` is on and restarts the amp and filter envelopes. If the voice is idle, already released (a release tail does not count), or its sample has reached the end, the note starts at `START` as usual.
+
+## The sample card
+
+The sample heading in the shared performance row prints the loaded sample's name; `NO SAMPLE` means nothing has ever been
+loaded, and `MISSING` means a saved sample file could not be found or decoded (the machine keeps the silence and puts one
+notice on the status line, and keeps the name so a later save remembers it). Click the heading to open the **sample card**:
+
+- a min/max waveform of the whole sample, with a start line and a handle you drag to set `START` directly;
+- the `START` seconds field: type a value and press Enter or leave the field; a value that is not a finite number from zero
+  to the sample's duration is refused with the notice `that is not a time in seconds`;
+- `LOAD`, which opens the sample browser (`CHOOSE A SAMPLE`) on the sounds store when there is one, else the data
+  directory, else your home folder;
+- `CLOSE`, and `Escape` or a click outside does the same.
+
+The card's changes apply live — there is no draft and no save. A click on a file in the browser loops it as a preview; the
+browser's `LOAD` imports the selected file. On this path the **whole file** is decoded — there is no ten-second cut on this path and no 21.8-second refusal: the recording is decoded in full, resampled to mono at the engine's rate, peak-normalised
+to 0.89 and stored as a mono i16 WAV under `<data>/sounds/<name>.wav` (with `-2`, `-3` if the name is taken). The song keeps
+only the stored name, so the original file is not needed after the import, and a saved sample is re-decoded when the song
+loads and when the audio rate changes. The existing sampler's ten-second import shaping and the drum kit's length refusal
+are unchanged.
+
+## Rolling notes past the bar
+
+`RE-PLAYER` uses the shared roll: `ROLL` (or a click on the mini preview) opens the piano grid with the `LEN` selector and,
+when a note is highlighted, the **`NOTE LEN`** field in the header. `LEN` still sets the modest length newly step-entered
+chord notes receive, and is bar-bounded; `NOTE LEN` is the exact length of the highlighted note, accepts a decimal count of
+grid cells from 1 to 65535 and commits on Enter or focus loss, refusing bad text or zero with `that is not a note length in
+cells`. It is one undo step. The right-edge drag still resizes within the bar; lengths past the bar are set with `NOTE LEN`.
+
+A note whose length passes the bar is drawn to the bar's right edge with a small triangle **continuation marker**. It keeps
+playing past the loop point: a held note suppresses its own next start at its own column while it still runs, so a long note
+holds through the loop instead of being struck again each bar. A note exactly one bar long starts on every bar; a different
+note at the same column still starts; and a release tail after the gate has closed does not suppress anything. The rule holds
+on all roll faces — `POLYSAMPLER`, `FM`, `JUNO`, `TX81Z` and `RE-PLAYER` — and on the MIDI-effect path
+([`27-the-poly-sampler`](27-the-poly-sampler.md)). On the monophonic `RE-PLAYER` a new note takes the one voice, as above.
+
+## Learning
+
+The six tone dials, the `ADSR` dials, the LFO controls, and the device's `START`, `REPITCH` and `RESTART` are learnable as
+device-scoped targets, like the sampler's `ZONE` and LFO controls. `START` is a dial and accepts a CC; `REPITCH` and
+`RESTART` are toggles. The shipped controller templates do not map the new controls, so teach them with `LEARN`. The sample
+heading and the sample card are not learnable.
