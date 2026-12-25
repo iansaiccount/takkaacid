@@ -276,7 +276,7 @@ pub fn apply_note_event(
                 if let Some(slot) = note.slot
                     && let Some(Some(mut live)) = pattern.notes.get(slot).copied()
                 {
-                    live.length = length as u8;
+                    live.length = length as u16;
                     pattern.notes[slot] = Some(live);
                     true
                 } else {
@@ -316,7 +316,7 @@ pub fn close_pending(
                 if let Some(slot) = pending_note.slot
                     && let Some(Some(mut live)) = pattern.notes.get(slot).copied()
                 {
-                    live.length = length as u8;
+                    live.length = length as u16;
                     pattern.notes[slot] = Some(live);
                     changed = true;
                 }

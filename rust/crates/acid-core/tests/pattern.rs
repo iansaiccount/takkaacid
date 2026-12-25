@@ -350,7 +350,7 @@ fn a_note_table_round_trips_and_skips_when_empty() {
 }
 
 #[test]
-fn malformed_notes_are_normalised_to_the_bar() {
+fn malformed_notes_are_normalised_to_the_table() {
     let mut notes = vec![
         serde_json::json!({"start": 40, "length": 1, "pitch": "C", "octave_offset": 3,
                            "velocity": 127, "accent": false}),
@@ -373,18 +373,14 @@ fn malformed_notes_are_normalised_to_the_bar() {
     assert_eq!(p.note_count(), MAX_NOTES, "excess notes truncate");
     let live: Vec<Note> = p.notes().copied().collect();
     assert!(
-        live.iter().all(|n| {
-            (n.start as usize) < PATTERN_SLOTS
-                && n.length >= 1
-                && usize::from(n.length) <= PATTERN_SLOTS - usize::from(n.start)
-                && n.velocity <= 127
-        }),
-        "every stored note is inside the bar invariant"
+        live.iter()
+            .all(|n| { (n.start as usize) < PATTERN_SLOTS && n.length >= 1 && n.velocity <= 127 }),
+        "every stored note is inside the table invariant"
     );
     assert_eq!(
         (live[0].start, live[0].length),
-        (30, 2),
-        "clamped to the bar"
+        (30, 8),
+        "a long note keeps its length past the bar"
     );
     assert_eq!(live[1].velocity, 127, "velocity clamps to MIDI full scale");
     assert_eq!(
@@ -400,6 +396,63 @@ fn malformed_notes_are_normalised_to_the_bar() {
         live.iter().all(|n| n.start != 40),
         "a note starting outside the bar is dropped"
     );
+}
+
+/// A whole-cell note may run past the bar: its length is `u16` cells and the file keeps it whole, while a note
+/// outside the start table or with no length at all is still dropped.
+#[test]
+fn a_note_length_beyond_the_bar_survives_serde_and_normalisation() {
+    let mut p = Pattern::empty();
+    assert_eq!(
+        p.add_note(Note::new(Pitch::C, 3, 127, false, 2, 40)),
+        Some(0)
+    );
+    let json = serde_json::to_value(p).unwrap();
+    let back: Pattern = serde_json::from_value(json).unwrap();
+    let note = *back.notes().next().unwrap();
+    assert_eq!(
+        note.length, 40,
+        "a note longer than the bar keeps its length"
+    );
+    assert_eq!(note.end(), 42, "and ends where its cells say");
+
+    // The old 8-bit, bar-bounded clamp is gone: a hand-edited 300-cell note is kept whole.
+    let raw = serde_json::json!({"grid": "1/16", "steps": [], "notes": [
+        {"start": 0, "length": 300, "pitch": "C", "octave_offset": 3,
+         "velocity": 127, "accent": false},
+        {"start": 1, "length": 0, "pitch": "C", "octave_offset": 3,
+         "velocity": 127, "accent": false},
+        {"start": 32, "length": 1, "pitch": "C", "octave_offset": 3,
+         "velocity": 127, "accent": false}
+    ]});
+    let p: Pattern = serde_json::from_value(raw).unwrap();
+    let live: Vec<Note> = p.notes().copied().collect();
+    assert_eq!(
+        live.len(),
+        1,
+        "a zero length or a start outside the table drops"
+    );
+    assert_eq!(live[0].length, 300, "a 300-cell note reads back unchanged");
+    assert_eq!(live[0].end(), 300);
+}
+
+/// The step path is unchanged: a step is still bar-bounded, so converting steps to notes clips its length to the
+/// cells left in the bar.
+#[test]
+fn notes_from_steps_still_clip_a_step_length_to_the_bar() {
+    let mut p = Pattern::empty();
+    p.steps[14] = Step {
+        length: 4,
+        ..Step::note(Pitch::C, 3)
+    };
+    let converted = p.notes_from_steps();
+    let note = *converted.notes().next().unwrap();
+    assert_eq!(
+        (note.start, note.length),
+        (14, 2),
+        "a step at 14 with length 4 becomes a two-cell note"
+    );
+    assert_eq!(note.end(), 16);
 }
 
 #[test]

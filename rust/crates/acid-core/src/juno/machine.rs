@@ -768,3 +768,105 @@ impl Juno {
         self.player.machine.set_transpose(semitones);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::juno::patch::{Chorus, Wave, default_patch};
+    use crate::pattern::Note;
+    use crate::pitch::Pitch;
+
+    /// How much louder a step's first 10 ms are than its last 10 ms: a fresh strike attacks from zero and decays
+    /// towards the sustain, so the ratio is well above one, while a held note sits at its sustain and reads near one.
+    fn attack_ratio(step: &[f32]) -> f32 {
+        let peak = |slice: &[f32]| slice.iter().map(|x| x.abs()).fold(0.0f32, f32::max);
+        let early = peak(&step[..480]);
+        let late = peak(&step[step.len() - 480..]);
+        if late <= 1e-6 {
+            return f32::INFINITY;
+        }
+        early / late
+    }
+
+    /// A steady saw patch whose VCA decays to a low sustain, so a retrigger is visible as a fresh attack.
+    fn decaying_patch() -> Arc<JunoPatch> {
+        let mut patch = default_patch();
+        patch.wave = Wave::Saw;
+        patch.sub = 0;
+        patch.noise = 0;
+        patch.dco_lfo = 0;
+        patch.vcf_freq = 127;
+        patch.vcf_res = 0;
+        patch.vcf_env = 0;
+        patch.vcf_lfo = 0;
+        patch.vcf_key = 0;
+        patch.level = 127;
+        patch.attack = 0;
+        patch.decay = 45;
+        patch.sustain = 25;
+        patch.release = 0;
+        patch.chorus = Chorus::Off;
+        patch.lfo_rate = 0;
+        patch.lfo_delay = 0;
+        Arc::new(patch)
+    }
+
+    #[test]
+    fn juno_holds_a_long_note_across_the_loop() {
+        let mut juno = Juno::new(48_000.0, decaying_patch());
+        juno.set_bpm(120.0);
+        let mut pattern = Pattern::empty();
+        assert!(
+            pattern
+                .add_note(Note::new(Pitch::C, 4, 127, false, 0, 32))
+                .is_some()
+        );
+        juno.set_pattern(Arc::new(pattern));
+        juno.start();
+
+        // 120 BPM: a sixteenth is exactly 6 000 samples, so each buffer is one whole step.
+        let render_step = |juno: &mut Juno| {
+            let mut out = vec![0.0f32; 6_000];
+            juno.render(&mut out);
+            out
+        };
+        let first = render_step(&mut juno);
+        assert!(attack_ratio(&first) > 2.0, "step 0 attacks");
+        for step in 1..16 {
+            let buf = render_step(&mut juno);
+            assert_eq!(juno.sounding(), 1, "step {step}: one held voice in bar 1");
+            assert!(
+                attack_ratio(&buf) < 1.4,
+                "step {step}: no attack inside bar 1"
+            );
+        }
+
+        // Bar 2, cell 0: the note has 16 cells left and suppresses its own restart.
+        let bar2 = render_step(&mut juno);
+        assert_eq!(juno.sounding(), 1, "the long note is not doubled at bar 2");
+        assert!(
+            attack_ratio(&bar2) < 1.4,
+            "the start column did not retrigger inside bar 2"
+        );
+        for step in 17..31 {
+            let buf = render_step(&mut juno);
+            assert_eq!(juno.sounding(), 1, "step {step}: one held voice in bar 2");
+            assert!(
+                attack_ratio(&buf) < 1.4,
+                "step {step}: no attack inside bar 2"
+            );
+        }
+
+        // Bar 2's last cell holds; the countdown reaches zero at the boundary after it.
+        let last = render_step(&mut juno);
+        assert!(attack_ratio(&last) < 1.4, "the last cell of bar 2 holds");
+
+        // Bar 3, cell 0: the 32-cell countdown ended, so the start column fires again.
+        let bar3 = render_step(&mut juno);
+        assert_eq!(juno.sounding(), 1, "the note restarted at bar 3");
+        assert!(
+            attack_ratio(&bar3) > 2.0,
+            "the third bar's start column retriggered after 32 cells"
+        );
+    }
+}

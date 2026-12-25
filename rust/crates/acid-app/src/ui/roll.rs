@@ -309,7 +309,7 @@ pub fn edit_key(key: Key, shift: bool) -> Option<KeyAction> {
 /// A note moved by whole cells and semitones, clamped inside the bar and the playable pitch range.
 pub fn settled_move(orig: Note, dx_cells: i32, dy_semitones: i32, columns: usize) -> Note {
     let columns = columns.max(1);
-    let length = orig.length.max(1).min(columns as u8);
+    let length = orig.length.max(1).min(columns as u16);
     let max_start = columns - usize::from(length);
     let start = (i32::from(orig.start) + dx_cells).clamp(0, max_start as i32) as u8;
     let midi = (orig.midi() + dy_semitones).clamp(NOTE_LOW, NOTE_HIGH);
@@ -329,7 +329,7 @@ pub fn settled_resize(orig: Note, dx_cells: i32, columns: usize) -> Note {
     let columns = columns.max(1);
     let start = usize::from(orig.start).min(columns - 1);
     let max_length = (columns - start).max(1) as i32;
-    let length = (i32::from(orig.length.max(1)) + dx_cells).clamp(1, max_length) as u8;
+    let length = (i32::from(orig.length.max(1)) + dx_cells).clamp(1, max_length) as u16;
     Note {
         start: start as u8,
         length,
@@ -497,7 +497,7 @@ pub fn place_step_chord(
             }
             None => {
                 let available = columns - at;
-                let clamped = usize::from(length.max(1)).min(available).max(1) as u8;
+                let clamped = usize::from(length.max(1)).min(available).max(1) as u16;
                 let note = Note::new(
                     pitch,
                     octave,

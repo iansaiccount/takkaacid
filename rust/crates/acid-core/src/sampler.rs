@@ -16,7 +16,7 @@ use crate::lfo::{Dest, Lfo, RETRIGGER_OFF, Setting, clamp_retrigger};
 use crate::midi_fx::{
     self, EventBuffer, MAX_HELD_NOTES, MAX_PENDING_EVENTS, NoteEvent, Token, TrackFx,
 };
-use crate::pattern::Pattern;
+use crate::pattern::{Note, Pattern};
 use crate::pitch::{midi_to_hz, step_midi};
 use crate::sequencer::{Performer, Sequencer};
 use crate::voice::{Voice, velocity_to_gain};
@@ -985,15 +985,44 @@ impl FxBridge {
     }
 }
 
+/// What identifies a held roll note's own next start: the `Pattern.notes` table slot it came from, the cell it starts
+/// at and the pitch it sounds. A different note at the same column has a different slot, and a live pattern edit that
+/// moves or replaces the note sharing a slot is a new start rather than the held note's own restart.
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+struct NoteSource {
+    slot: usize,
+    start: u8,
+    midi: i32,
+}
+
+impl NoteSource {
+    fn of(slot: usize, note: &Note) -> Self {
+        Self {
+            slot,
+            start: note.start,
+            midi: note.midi(),
+        }
+    }
+}
+
+const EMPTY_NOTE_SOURCE: NoteSource = NoteSource {
+    slot: 0,
+    start: 0,
+    midi: 0,
+};
+
 #[derive(Copy, Clone)]
 struct PatternNoteFx {
     token: Token,
-    remaining: u8,
+    remaining: u16,
+    /// The note this start came from, so a still-held note can suppress only its own restart.
+    source: NoteSource,
 }
 
 const EMPTY_PATTERN_NOTE_FX: PatternNoteFx = PatternNoteFx {
     token: 0,
     remaining: 0,
+    source: EMPTY_NOTE_SOURCE,
 };
 
 struct MonoPatternFx {
@@ -1043,7 +1072,8 @@ impl MonoPatternFx {
         bridge.source_on(token, note, step.velocity, step.accent, None);
         self.active = Some(PatternNoteFx {
             token,
-            remaining: length,
+            remaining: u16::from(length),
+            source: EMPTY_NOTE_SOURCE,
         });
     }
 
@@ -1100,21 +1130,37 @@ impl PolyPatternFx {
         }
         self.len = kept;
 
-        let cells_left = pattern.len().saturating_sub(at).max(1) as u8;
-        for note in pattern.notes() {
+        // Notes whose start is outside the bar never match `at`, so a narrower grid holds them. A roll note's length
+        // is whole cells and may run past the bar: the countdown, not the bar edge, decides when it ends.
+        for (slot, note) in pattern
+            .notes
+            .iter()
+            .enumerate()
+            .filter_map(|(slot, note)| note.map(|note| (slot, note)))
+        {
             if usize::from(note.start) != at || !note.audible() {
+                continue;
+            }
+            let source = NoteSource::of(slot, &note);
+            // A note still held from the same table slot suppresses its own restart at the next loop's start
+            // column; a different note at the same column has a different slot and still starts.
+            if self.notes[..self.len]
+                .iter()
+                .any(|held| held.source == source)
+            {
                 continue;
             }
             if self.len >= MAX_HELD_NOTES {
                 continue;
             }
             let midi = note.midi().clamp(0, 127) as u8;
-            let length = note.length.max(1).min(cells_left);
+            let length = note.length.max(1);
             let token = take_pattern_token(next_token);
             bridge.source_on(token, midi, note.velocity, note.accent, None);
             self.notes[self.len] = PatternNoteFx {
                 token,
                 remaining: length,
+                source,
             };
             self.len += 1;
         }
@@ -1593,8 +1639,9 @@ impl Sampler {
 /// whole-cell length over the shared ten-voice pool.
 pub(crate) struct PolyPlayer<M: PolySurface = SamplerMachine> {
     pub(crate) machine: M,
-    /// The live sequence notes and how many clock steps they still hold, compact in `0..count`.
-    active: [(NoteId, u8); VOICES],
+    /// The live sequence notes, how many clock steps they still hold and which note each came from, compact in
+    /// `0..count`.
+    active: [(NoteId, u16, NoteSource); VOICES],
     count: usize,
 }
 
@@ -1602,7 +1649,7 @@ impl<M: PolySurface> PolyPlayer<M> {
     pub(crate) fn new(machine: M) -> Self {
         Self {
             machine,
-            active: [(0, 0); VOICES],
+            active: [(0, 0, EMPTY_NOTE_SOURCE); VOICES],
             count: 0,
         }
     }
@@ -1642,31 +1689,44 @@ impl<M: PolySurface> Performer for PolyPlayer<M> {
         // dropped from the table rather than leaking a slot.
         let mut kept = 0;
         for index in 0..self.count {
-            let (id, remaining) = self.active[index];
+            let (id, remaining, source) = self.active[index];
             let remaining = remaining.saturating_sub(1);
             if remaining == 0 || !self.machine.token_active(id) {
                 self.machine.release_note(id);
             } else {
-                self.active[kept] = (id, remaining);
+                self.active[kept] = (id, remaining, source);
                 kept += 1;
             }
         }
         self.count = kept;
 
-        // Notes whose start is outside the bar never match `at`, so a narrower grid holds them.
-        let cells_left = pattern.len().saturating_sub(at).max(1) as u8;
-        for note in pattern.notes() {
+        // Notes whose start is outside the bar never match `at`, so a narrower grid holds them. A roll note's length
+        // is whole cells and may run past the bar: the countdown, not the bar edge, decides when it ends.
+        for (slot, note) in pattern
+            .notes
+            .iter()
+            .enumerate()
+            .filter_map(|(slot, note)| note.map(|note| (slot, note)))
+        {
             if usize::from(note.start) != at || !note.audible() {
                 continue;
             }
+            let source = NoteSource::of(slot, &note);
+            // A still-held note suppresses only its own restart; a different note at the same column still starts.
+            if self.active[..self.count]
+                .iter()
+                .any(|&(id, _, held)| held == source && self.machine.token_active(id))
+            {
+                continue;
+            }
             let midi = note.midi().clamp(0, 127) as u8;
-            let length = note.length.max(1).min(cells_left);
+            let length = note.length.max(1);
             let velocity = velocity_to_gain(note.velocity);
             if let Some(id) = self.machine.strike(midi, velocity, note.accent) {
                 // A strike may steal a voice that was already tracked; prune so the table never leaks a slot.
                 self.prune();
                 if self.count < VOICES {
-                    self.active[self.count] = (id, length);
+                    self.active[self.count] = (id, length, source);
                     self.count += 1;
                 } else {
                     self.machine.release_note(id);

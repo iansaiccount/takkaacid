@@ -411,7 +411,7 @@ fn dragging_the_right_edge_resizes_and_clamps_to_the_bar() {
     drag_at(&ctx, &mut panel, &shared, from, to, Modifiers::default());
     assert_eq!(
         shared.pattern().notes().next().unwrap().length,
-        (columns - 2) as u8,
+        (columns - 2) as u16,
         "the length clamps to the cells left in the bar"
     );
 }
@@ -1527,14 +1527,14 @@ fn a_computer_key_chord_waits_for_the_last_release_and_walks_once() {
             (
                 1u8,
                 i32::from(acid_app::ui::keys::key_midi(Pitch::C, octave)),
-                1u8,
+                1u16,
                 DEFAULT_VELOCITY,
                 false,
             ),
             (
                 1u8,
                 i32::from(acid_app::ui::keys::key_midi(Pitch::E, octave)),
-                1u8,
+                1u16,
                 DEFAULT_VELOCITY,
                 false,
             ),
