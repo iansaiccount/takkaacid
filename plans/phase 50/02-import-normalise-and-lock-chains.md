@@ -648,7 +648,22 @@ impl Rack {
   PASS. Task review: approved; P2 notes only (strip light test constructs `keyboard_locked` cells itself; `remove` could
   skip stores when the removed number is in neither chain; guide single-lock wording left for Task 6). Parked P2s stand as
   test/polish notes; Task 6 closes the guide wording. No blockers.
-- [ ] Task 4 —
+- [x] Task 4 — done (commit `8c48040`). `midi/route.rs` replaces the single-lock adapter with a keyboard-chain loop:
+  non-empty chain delivers each note to every locked `Role::PlayAndControl` device, skips missing numbers, and returns
+  without the focus/filter fallback; empty chain keeps the old path. `midi/performance.rs` adds `resolve_devices` and
+  `resolve_effects` over allocation-free `for_each_device`/`for_each_effect_focus`/`for_each_effect_scope` visitors (so
+  `tests/no_alloc.rs`'s performance MIDI path stays allocation-free); mutations in `apply_dial`, `apply_selector_index`,
+  `apply_selector_next` (LFO Dest per-device), device-scoped `apply_button` arms and effect knob/switch/on fan out to the
+  whole automation chain, while readbacks, pickups, selector lengths and gates use the primary (`resolve_device` /
+  `resolve_effect_scope`). `main.rs`'s focused request resolution stays on `automation_device()` and its unit test now
+  pins a `{second, third}` chain selecting the first. Tests: route chain/role/filter/missing cases; `tests/performance.rs`
+  focused device and track-effect fan-out, explicit-target isolation, focused MIDI buttons/locks, primary automation
+  device, `resolve_devices`/`resolve_effects` API, existing single-lock tests adapted to chain setters/getters. Gates:
+  `cargo test --workspace` (incl. no-alloc), clippy `-D warnings`, fmt `--check` all PASS. Task review: approved; P2
+  notes: `resolve_effect_scope` has a redundant `other =>` arm (fix in Task 7 with exhaustiveness), module doc lost the
+  "no allocation" sentence (Task 7), `no_alloc.rs` does not yet bind a `Focused` chain binding (Task 7), `resolve_devices`/
+  `resolve_effects` have test callers only (Task 7 records the ruling). Task 5 replaces the computer-keyboard adapter;
+  Task 6/7 close these notes. No blockers.
 - [ ] Task 5 —
 - [ ] Task 6 —
 - [ ] Task 7 —
