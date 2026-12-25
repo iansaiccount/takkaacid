@@ -333,6 +333,16 @@ pub struct PanelState { pub solo: Vec<usize>, /* ... */ }
 
 ## Progress
 
-- [ ] Task 1 — not started.
+- [x] Task 1 — done (commit `7f30fef`). Chain rule, rack/MIDI model and request plumbing. `device::chain_after_click`
+  added with its eight-transition unit test; `GlobalMix` solo field/methods removed, `Rack::soloed`/`click_solo`/
+  `click_mute`/`sync_solo` added and `replace_devices_from`/`remove` updated; `Request::ClickSolo`/`ClickMute` replace
+  `ToggleSolo`/`SetMute`; `PanelState::solo` is now `Vec<usize>`; MIDI `Solo`/`Mute` handlers apply the normal-click rule
+  across `BusState::slots`; strip, mixer and card click sites send `chain: false` (Task 2 wires Shift) and light soloed
+  keys via `.contains(&number)`. `state.rs` comments describe the chain. Tests updated/added: `device.rs` unit test,
+  `mixer.rs` chain/audio/remove tests, `performance.rs` MIDI chain test, and the `persist`, `rack_recall`, `templates`,
+  `devices_live`, `mixer_live`, `device_card_live`, `poly_sampler_live` API updates. Ruling: the multi-solo audio test
+  renders 8 blocks after clearing solo so the existing 10 ms mute ramp completes before asserting silence, matching the
+  file's other mute-ramp tests. Gates: `cargo test --workspace`, `cargo clippy --workspace
+  --all-targets -- -D warnings`, `cargo fmt --check` all PASS. No blockers.
 - [ ] Task 2 — not started.
 - [ ] Task 3 — not started.
