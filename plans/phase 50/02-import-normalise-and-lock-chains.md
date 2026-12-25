@@ -689,4 +689,23 @@ impl Rack {
   guards for retired single-target phrases; `./docs/guide/check.sh` prints `guide: ok`; `tips_live`/`help_live` (9) and
   fmt green. Task review: approved; P2 notes only (new check pins grep raw files causing a few long unwrapped lines;
   `ui/locks.rs` doc comments still say single-lock wording — Task 7 cleanup). No blockers.
-- [ ] Task 7 —
+- [x] Task 7 — done (review fix commits `379facc`, `41d6de8`). Fresh read-only whole-branch review on the strong tier read
+  both phase-50 plans, both specs and the `main...HEAD` diff, and triaged the deferred P2 list. Plan 01 and Plan 02 both
+  compliant; convention checks clean (no catalogue `_`/`==`, no font glyph, save contract 46 unchanged, no audio-path
+  allocation, no renamed `egui::Id`, harness reused). One Important finding: RE-PLAYER's `PAN` LFO destination was dead —
+  face offered `Dest::Pan`, `RePlayerMachine::render` ignored it and `RePlayerMachine`/`RePlayer` had no `pan()` and
+  `Machine::pan()` returned 0.0. Fixed in `379facc`: `RePlayerMachine::pan()` mirrors the sampler's sum/clamp over both
+  LFOs, `RePlayer::pan()` delegates, `Machine::pan()`'s RePlayer arm calls it, and `a_pan_lfo_is_read_and_clamped` routes
+  LFO 1 to `Dest::Pan` and asserts the non-zero clamped pan. Same fix commit folded the triaged trivial P2s: `ui/locks.rs`
+  doc wording, `main.rs` import-helper mode docs, `resolve_effect_scope` delegated to the visitor without a wildcard,
+  `Rack::remove` skipping no-op chain stores, and a truthful `midi/performance.rs` module doc. Scoped re-review of
+  `379facc`: all findings addressed, no new Critical/Important breakage. Residual P2s from the re-review were settled in
+  `41d6de8`: deleted the orphaned `pub fn resolve_effect` (rule 9), corrected the module doc's allocation claim (chain
+  presses do store a `Vec` off the audio path; visitors allocate nothing), corrected the renderer `pan()` doc, and
+  renamed the two misleading test names. Deferred minors accepted with rulings: `check.sh` raw-page pins leaving some long
+  guide lines (cosmetic), `tests/no_alloc.rs` not binding a `Focused` two-member chain (visitor is allocation-free by
+  construction), strip light test building `keyboard_locked` cells itself (mixer variant exercises the public chain),
+  third `Shape::Text` walker copy inside the one `tests/common` harness (rule 11 satisfied), and renderer-level RePlayer pan
+  test (machine/wrapper test pins the arithmetic; the renderer arm is a one-line delegate). Final gates after all
+  commits: `cargo test --workspace` PASS, `cargo clippy --workspace --all-targets -- -D warnings` clean,
+  `cargo fmt --check` clean, `./docs/guide/check.sh` `guide: ok`; no `takka-acid`/`Xvfb` launched. Ready for PR.
