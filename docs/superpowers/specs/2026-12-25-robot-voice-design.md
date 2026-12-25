@@ -18,7 +18,7 @@ without touching the full `VOCODER`.
   with `resets_knobs: true` so picking it lands on its own launch positions.
 - Reuse the existing `Vocoder` DSP through a thin `acid-core` `Robot` engine. No second filter bank, no
   duplicate band/envelope code. Fix the robot tuning in the core: 16 bands, fast attack (about 8 ms), crisp
-  release (about 30 ms), and a sharper band Q (about 6) for the nasal, mechanical 70s character.
+  release (about 25 ms), and a sharper band Q (about 6) for the nasal, mechanical 70s character.
 - Expose only `SOURCE` (`DEVICE` / `SAMPLE`, `SELF` is `DEVICE` with no key), `MIX`, `SHIFT`, the `MOD` door
   and `ON`. `MIX` launches high (90%) and `SHIFT` centred; `SOURCE` launches at `DEVICE`, which with no key
   is audible self-vocoding on a held chord.
