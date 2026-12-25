@@ -678,5 +678,15 @@ impl Rack {
   `--check` all PASS. Task review: first pass Important fixed — replaced the parallel `devices`/`notes` vectors with one
   `Vec<(usize, Option<u8>)>` and added the focus-loss and drum-only release tests; fix round 1 re-review: all findings
   addressed, no new breakage. Guide's keyboard single-lock sentences are Task 6. No blockers.
-- [ ] Task 6 —
+- [x] Task 6 — done (commit `00b1d09`). Updated `docs/guide/src/12-songs-and-demos.md`, `14-midi.md`, `15-keyboard.md`,
+  `18-a-rack-of-devices.md`, `20-reference.md`, `24-the-mixer.md`, `26-the-sampler.md`, `27-the-poly-sampler.md`,
+  `29-performance-templates.md`, `33-the-vocoder.md`, `35-the-re-player.md` and `docs/guide/check.sh`; `ui/tips.rs`'s four
+  lock tips now state the click/Shift-click chain rule. Normalise prose states `NORM: STD`/`NORM: MAX`, the 0.89 ceiling,
+  RMS 0.25 lift-or-unchanged, ten-second sampler scope vs whole-file RE-PLAYER scope, offering doors only, reset on open,
+  and the unchanged vocoder footer/screenshot; lock prose states the chain rule, membership by number, removal leaving
+  rest, rack/song load clearing, MIDI/computer-keyboard fan-out with role gate/filter bypass, focused device/effect
+  fan-out, and audition-only multi-chain (selected `[selected]` keeps editing). `check.sh` added phase-50 pins and `gone`
+  guards for retired single-target phrases; `./docs/guide/check.sh` prints `guide: ok`; `tips_live`/`help_live` (9) and
+  fmt green. Task review: approved; P2 notes only (new check pins grep raw files causing a few long unwrapped lines;
+  `ui/locks.rs` doc comments still say single-lock wording — Task 7 cleanup). No blockers.
 - [ ] Task 7 —
