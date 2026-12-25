@@ -7,6 +7,7 @@
 use std::sync::Arc;
 
 use acid_app::device::{DeviceKind, Request, Scheme};
+use acid_app::normalise::Normalise;
 use acid_app::patch_library;
 use acid_app::sampler_patches;
 use acid_app::state::{AudioStatus, SharedState};
@@ -962,6 +963,174 @@ fn the_new_patch_row_opens_the_sample_browser() {
         panel.device_request, None,
         "the browser is the door; the face asks main for no dialog"
     );
+}
+
+/// The edit card's two normalise keys paint, and each sends `NormaliseZone` for the selected zone with its own mode.
+#[test]
+fn the_sampler_edit_card_offers_both_normalise_actions() {
+    let zones = vec![
+        a_tone_zone(220.0, 0, 60, 1.0),
+        a_tone_zone(440.0, 61, 127, 0.8),
+    ];
+    let (mut panel, shared) = a_edit_panel("MY PIANO", zones);
+    shared.set_zone(1);
+    let ctx = Context::default();
+    let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let words = painted_text(&frame);
+    for label in ["NORM STD", "NORM MAX"] {
+        assert!(
+            words.iter().any(|line| line == label),
+            "the edit card paints {label:?}: {words:?}"
+        );
+    }
+    let layout = edit_layout();
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        layout.key(sampler_panel::TrimKey::NormaliseStd).center(),
+    );
+    assert_eq!(
+        panel.device_request.take(),
+        Some(Request::NormaliseZone {
+            zone: 1,
+            normalise: Normalise::Standard,
+        }),
+        "NORM STD asks main to normalise the selected zone to Standard"
+    );
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        layout.key(sampler_panel::TrimKey::NormaliseMax).center(),
+    );
+    assert_eq!(
+        panel.device_request.take(),
+        Some(Request::NormaliseZone {
+            zone: 1,
+            normalise: Normalise::Max,
+        }),
+        "NORM MAX asks main to normalise the selected zone to Max"
+    );
+}
+
+/// `+ ADD A ZONE` closes the card for the browser, and the staging path reopens it on the draft with its dirty flag.
+#[test]
+fn add_a_zone_returns_to_the_edit_card_after_the_browser() {
+    let (mut panel, shared) = a_edit_panel("MY PIANO", vec![a_tone_zone(220.0, 0, 127, 1.0)]);
+    let ctx = Context::default();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    let layout = edit_layout();
+    click(&ctx, &mut panel, &shared, layout.add_zone.center());
+    assert_eq!(
+        panel.sample_door,
+        Some(SampleDoor::DraftZone),
+        "ADD A ZONE opens the draft-zone door"
+    );
+    assert!(panel.sample_browser.open, "the sample browser opens");
+    assert!(
+        panel.sampler_edit.is_none(),
+        "the edit card closes while the browser is up"
+    );
+
+    // What main runs after the browser's LOAD stages a zone: the card returns on the open draft, dirtied by the new zone.
+    panel.reopen_sampler_edit("MY PIANO", true);
+    assert!(panel.sampler_edit.is_some(), "the edit card reopens");
+    let edit = panel.sampler_edit.as_ref().expect("open");
+    assert_eq!(edit.patch, "MY PIANO", "the card names the draft");
+    assert!(edit.dirty, "the card mirrors the draft's dirty flag");
+    assert!(!panel.sample_browser.open, "the card takes the panel back");
+}
+
+/// A learn mode chooses face targets only; the edit card's normalise keys still answer their click.
+#[test]
+fn learn_mode_does_not_swallow_the_edit_cards_normalise_keys() {
+    let (mut panel, shared) = a_edit_panel("MY PIANO", vec![a_tone_zone(220.0, 0, 127, 1.0)]);
+    panel.learn = acid_app::ui::learn::Step::Choosing;
+    let ctx = Context::default();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    let layout = edit_layout();
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        layout.key(sampler_panel::TrimKey::NormaliseMax).center(),
+    );
+    assert_eq!(
+        panel.device_request.take(),
+        Some(Request::NormaliseZone {
+            zone: 0,
+            normalise: Normalise::Max,
+        }),
+        "the card key is not a learn target"
+    );
+    assert_eq!(
+        panel.learn,
+        acid_app::ui::learn::Step::Choosing,
+        "the learn stays choosing"
+    );
+}
+
+/// The edit card's nine trim keys fit inside the card without overlap, and every label fits its key, at every scale.
+#[test]
+fn the_edit_cards_nine_trim_keys_fit_at_every_scale() {
+    assert_eq!(sampler_panel::TrimKey::ALL.len(), 9, "nine trim keys");
+    for factor in [0.65_f32, 1.0, 1.6] {
+        let window = eframe::egui::Rect::from_min_size(
+            eframe::egui::Pos2::ZERO,
+            acid_app::ui::theme::DESIGN_SIZE * factor,
+        );
+        let l = layout(window);
+        let s = scale(window);
+        assert!((s - factor).abs() < 1e-4, "scale {s} is {factor}");
+        let edit = sampler_panel::edit_layout(l.panel, s);
+        let keys: Vec<_> = edit.key_rects().collect();
+        assert_eq!(keys.len(), 9, "one rect per trim key");
+        for key in &keys {
+            assert!(
+                edit.area.contains_rect(*key),
+                "a trim key escapes the card at {factor}x: {key:?} in {:?}",
+                edit.area
+            );
+        }
+        for a in 0..keys.len() {
+            for b in a + 1..keys.len() {
+                assert!(
+                    !keys[a].intersects(keys[b]),
+                    "trim keys {a} and {b} overlap at {factor}x: {:?} over {:?}",
+                    keys[a],
+                    keys[b]
+                );
+            }
+        }
+        let (mut panel, shared) = a_edit_panel("MY PIANO", vec![a_tone_zone(220.0, 0, 127, 1.0)]);
+        let ctx = Context::default();
+        let frame = run_frame(&ctx, window, &mut panel, &shared, vec![]);
+        let painted = painted_text_rects(&frame);
+        for key in sampler_panel::TrimKey::ALL {
+            let label = key.label();
+            let key_rect = edit.key(key);
+            let rect = painted
+                .iter()
+                .filter(|(_, text)| text == label)
+                .map(|(rect, _)| *rect)
+                .min_by(|one, other| {
+                    (one.center() - key_rect.center())
+                        .length()
+                        .partial_cmp(&(other.center() - key_rect.center()).length())
+                        .expect("finite distances")
+                })
+                .unwrap_or_else(|| panic!("{label:?} is painted at {factor}x"));
+            assert!(
+                (rect.center() - key_rect.center()).length() < 1.0,
+                "{label:?} is drawn on its trim key at {factor}x: {rect:?} against {key_rect:?}"
+            );
+            assert!(
+                key_rect.contains_rect(rect),
+                "{label:?} at {rect:?} fits its key {key_rect:?} at {factor}x"
+            );
+        }
+    }
 }
 
 /// A file chosen in the browser the import row opened lands as a patch through the existing import body.

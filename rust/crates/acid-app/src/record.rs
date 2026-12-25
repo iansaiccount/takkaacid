@@ -227,7 +227,11 @@ pub fn apply_note_event(
                 pattern.steps[cell].hit(drum, accent);
                 true
             }
-            DeviceKind::PolySampler | DeviceKind::Fm | DeviceKind::Juno | DeviceKind::Tx81z => {
+            DeviceKind::PolySampler
+            | DeviceKind::Fm
+            | DeviceKind::Juno
+            | DeviceKind::Tx81z
+            | DeviceKind::RePlayer => {
                 let (pitch, octave) = pitch_pair(event.note);
                 let slot = if let Some(slot) = poly_existing_slot(pattern, cell, pitch, octave) {
                     let mut note = pattern.notes[slot].expect("matched live note");
@@ -272,11 +276,15 @@ pub fn apply_note_event(
                 pattern.steps[note.cell].length = length as u8;
                 true
             }
-            DeviceKind::PolySampler | DeviceKind::Fm | DeviceKind::Juno | DeviceKind::Tx81z => {
+            DeviceKind::PolySampler
+            | DeviceKind::Fm
+            | DeviceKind::Juno
+            | DeviceKind::Tx81z
+            | DeviceKind::RePlayer => {
                 if let Some(slot) = note.slot
                     && let Some(Some(mut live)) = pattern.notes.get(slot).copied()
                 {
-                    live.length = length as u8;
+                    live.length = length as u16;
                     pattern.notes[slot] = Some(live);
                     true
                 } else {
@@ -312,11 +320,15 @@ pub fn close_pending(
                 pattern.steps[pending_note.cell].length = length as u8;
                 changed = true;
             }
-            DeviceKind::PolySampler | DeviceKind::Fm | DeviceKind::Juno | DeviceKind::Tx81z => {
+            DeviceKind::PolySampler
+            | DeviceKind::Fm
+            | DeviceKind::Juno
+            | DeviceKind::Tx81z
+            | DeviceKind::RePlayer => {
                 if let Some(slot) = pending_note.slot
                     && let Some(Some(mut live)) = pattern.notes.get(slot).copied()
                 {
-                    live.length = length as u8;
+                    live.length = length as u16;
                     pattern.notes[slot] = Some(live);
                     changed = true;
                 }

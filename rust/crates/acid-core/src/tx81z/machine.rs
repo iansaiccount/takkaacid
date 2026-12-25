@@ -1054,7 +1054,21 @@ impl Tx81z {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::pattern::Note;
+    use crate::pitch::Pitch;
     use crate::tx81z::patch::{Tx81zWave, default_patch};
+
+    /// How much louder a step's first 10 ms are than its last 10 ms: a fresh strike attacks from zero and decays
+    /// towards the sustain, so the ratio is well above one, while a held note sits at its sustain and reads near one.
+    fn attack_ratio(step: &[f32]) -> f32 {
+        let peak = |slice: &[f32]| slice.iter().map(|x| x.abs()).fold(0.0f32, f32::max);
+        let early = peak(&step[..480]);
+        let late = peak(&step[step.len() - 480..]);
+        if late <= 1e-6 {
+            return f32::INFINITY;
+        }
+        early / late
+    }
 
     fn audible_patch() -> Tx81zPatch {
         let mut patch = default_patch();
@@ -1094,5 +1108,75 @@ mod tests {
         let mut released = vec![0.0f32; 44_100];
         machine.render(&mut released);
         assert_eq!(machine.sounding(), 0, "released note should free its voice");
+    }
+
+    #[test]
+    fn tx81z_holds_a_long_note_across_the_loop() {
+        let patch = Arc::new(audible_patch());
+        let algo = patch.algorithm;
+        let mut tx = Tx81z::new(48_000.0, patch);
+        tx.set_params(Tone::LAUNCH, [Setting::default(); 2], algo);
+        // A decaying VCA makes a retrigger visible: a fresh strike attacks from the top, a held note sits at its
+        // sustain.
+        tx.set_amp_env(AmpEnvSettings {
+            attack: 0.0,
+            decay: 0.2,
+            sustain: 0.2,
+            release: 0.0,
+        });
+        tx.set_bpm(120.0);
+        let mut pattern = Pattern::empty();
+        assert!(
+            pattern
+                .add_note(Note::new(Pitch::C, 4, 127, false, 0, 32))
+                .is_some()
+        );
+        tx.set_pattern(Arc::new(pattern));
+        tx.start();
+
+        // 120 BPM: a sixteenth is exactly 6 000 samples, so each buffer is one whole step.
+        let render_step = |tx: &mut Tx81z| {
+            let mut out = vec![0.0f32; 6_000];
+            tx.render(&mut out);
+            out
+        };
+        let first = render_step(&mut tx);
+        assert!(attack_ratio(&first) > 2.0, "step 0 attacks");
+        for step in 1..16 {
+            let buf = render_step(&mut tx);
+            assert_eq!(tx.sounding(), 1, "step {step}: one held voice in bar 1");
+            assert!(
+                attack_ratio(&buf) < 1.4,
+                "step {step}: no attack inside bar 1"
+            );
+        }
+
+        // Bar 2, cell 0: the note has 16 cells left and suppresses its own restart.
+        let bar2 = render_step(&mut tx);
+        assert_eq!(tx.sounding(), 1, "the long note is not doubled at bar 2");
+        assert!(
+            attack_ratio(&bar2) < 1.4,
+            "the start column did not retrigger inside bar 2"
+        );
+        for step in 17..31 {
+            let buf = render_step(&mut tx);
+            assert_eq!(tx.sounding(), 1, "step {step}: one held voice in bar 2");
+            assert!(
+                attack_ratio(&buf) < 1.4,
+                "step {step}: no attack inside bar 2"
+            );
+        }
+
+        // Bar 2's last cell holds; the countdown reaches zero at the boundary after it.
+        let last = render_step(&mut tx);
+        assert!(attack_ratio(&last) < 1.4, "the last cell of bar 2 holds");
+
+        // Bar 3, cell 0: the 32-cell countdown ended, so the start column fires again.
+        let bar3 = render_step(&mut tx);
+        assert_eq!(tx.sounding(), 1, "the note restarted at bar 3");
+        assert!(
+            attack_ratio(&bar3) > 2.0,
+            "the third bar's start column retriggered after 32 cells"
+        );
     }
 }

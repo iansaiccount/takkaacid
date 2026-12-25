@@ -2331,7 +2331,7 @@ fn draw_strip(
     );
 
     let key_lock_target = crate::midi::performance::PerformanceTarget::KeyboardLock { device };
-    let key_locked = state.performance.keyboard_lock() == Some(device_number);
+    let key_locked = state.performance.keyboard_locked(device_number);
     let key_lock = ui.interact(
         rects.key_lock,
         ui.scope_id().with(("mix-key-lock", index)),
@@ -2346,12 +2346,13 @@ fn draw_strip(
         &palette,
     );
     if key_lock.clicked() && !learning {
-        state.device_request = Some(crate::device::Request::ToggleKeyboardLock(index));
+        let chain = ui.input(|input| input.modifiers.shift);
+        state.device_request = Some(crate::device::Request::ClickKeyboardLock { index, chain });
     }
     learn::hover(&key_lock, state, tips::Control::MixKeyLock, key_lock_target);
 
     let auto_lock_target = crate::midi::performance::PerformanceTarget::AutomationLock { device };
-    let auto_locked = state.performance.automation_lock() == Some(device_number);
+    let auto_locked = state.performance.automation_locked(device_number);
     let auto_lock = ui.interact(
         rects.auto_lock,
         ui.scope_id().with(("mix-auto-lock", index)),
@@ -2366,7 +2367,8 @@ fn draw_strip(
         &palette,
     );
     if auto_lock.clicked() && !learning {
-        state.device_request = Some(crate::device::Request::ToggleAutomationLock(index));
+        let chain = ui.input(|input| input.modifiers.shift);
+        state.device_request = Some(crate::device::Request::ClickAutomationLock { index, chain });
     }
     learn::hover(
         &auto_lock,

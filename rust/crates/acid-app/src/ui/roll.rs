@@ -1,6 +1,6 @@
 //! The piano roll: whole-bar pitch grid for a `PolySampler`, its preview, and pure geometry/hit helpers.
 
-use eframe::egui::{Align2, Key, Pos2, Rect, Stroke, StrokeKind, Ui};
+use eframe::egui::{Align2, Key, Pos2, Rect, Shape, Stroke, StrokeKind, Ui};
 
 use acid_core::pattern::{DEFAULT_VELOCITY, MAX_NOTES, Note, Pattern};
 use acid_core::pitch::{NOTE_HIGH, NOTE_LOW, step_midi};
@@ -27,6 +27,9 @@ const LENGTH_KEY_W: f32 = 16.0;
 const LENGTH_DISPLAY_W: f32 = 30.0;
 const LENGTH_GAP: f32 = 3.0;
 const LENGTH_MARGIN: f32 = 6.0;
+/// The highlighted-note `NOTE LEN` field in the header's left space, in design pixels.
+const NOTE_LEN_CAPTION_W: f32 = 54.0;
+const NOTE_LEN_FIELD_W: f32 = 44.0;
 
 /// Where the roll's gutter, grid and rows sit inside the area it is handed.
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -79,6 +82,75 @@ pub fn length_rects(area: Rect, s: f32) -> LengthRects {
         down,
         display,
     }
+}
+
+/// The rects of the `NOTE LEN` field in the roll header: caption and editable numeric well.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct NoteLenRects {
+    pub caption: Rect,
+    pub field: Rect,
+}
+
+/// Lay the `NOTE LEN` field into the left space of the roll header, clear of the right-side `LEN` selector.
+pub fn note_len_rects(area: Rect, s: f32) -> NoteLenRects {
+    let header = header_rect(area, s);
+    let margin = (LENGTH_MARGIN * s).min(header.width() * 0.25).max(0.0);
+    let gap = (LENGTH_GAP * s).max(0.0);
+    let pad_y = (4.0 * s).min(header.height() * 0.5).max(0.0);
+    let height = (header.height() - 2.0 * pad_y).max(1.0);
+    let caption_w = (NOTE_LEN_CAPTION_W * s).max(1.0);
+    let field_w = (NOTE_LEN_FIELD_W * s).max(1.0);
+    let y = header.center().y - height * 0.5;
+    let caption = Rect::from_min_size(
+        Pos2::new(header.left() + margin, y),
+        eframe::egui::vec2(caption_w, height),
+    );
+    let field = Rect::from_min_size(
+        Pos2::new(caption.right() + gap, y),
+        eframe::egui::vec2(field_w, height),
+    );
+    NoteLenRects { caption, field }
+}
+
+/// Parse a highlighted note's length in cells: decimal digits only, `1..=65535`.
+pub fn parse_note_length(text: &str) -> Option<u16> {
+    let trimmed = text.trim();
+    if trimmed.is_empty() || !trimmed.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    trimmed.parse::<u16>().ok().filter(|length| *length > 0)
+}
+
+/// Whether a note's length carries it past the end of the bar.
+pub fn note_continues_past_bar(note: &Note, columns: usize) -> bool {
+    usize::from(note.start) + usize::from(note.length) > columns
+}
+
+/// Set one note's length through the roll's publish and undo path: one `Arc<Pattern>` publish, one undo entry, dirty and
+/// `CLEAR` disarmed. A missing slot or an unchanged length writes nothing and adds no history.
+pub fn set_note_length(
+    panel: &mut PanelState,
+    shared: &SharedState,
+    slot: usize,
+    length: u16,
+) -> bool {
+    let Some(note) = shared.pattern().notes.get(slot).and_then(|note| *note) else {
+        return false;
+    };
+    let length = length.max(1);
+    if note.length == length {
+        return false;
+    }
+    let before = *shared.pattern();
+    let updated = Note { length, ..note };
+    shared.set_note(slot, Some(updated));
+    panel.pattern = shared.pattern();
+    panel.roll_selected = Some(slot);
+    panel.selected = usize::from(note.start);
+    panel.dirty = true;
+    clear::disarm(panel);
+    remember_edit(panel, before, shared);
+    true
 }
 
 /// The allowed step lengths for a bar of `columns` grid cells: powers of two up to the bar, plus the bar length itself
@@ -309,7 +381,7 @@ pub fn edit_key(key: Key, shift: bool) -> Option<KeyAction> {
 /// A note moved by whole cells and semitones, clamped inside the bar and the playable pitch range.
 pub fn settled_move(orig: Note, dx_cells: i32, dy_semitones: i32, columns: usize) -> Note {
     let columns = columns.max(1);
-    let length = orig.length.max(1).min(columns as u8);
+    let length = orig.length.max(1).min(columns as u16);
     let max_start = columns - usize::from(length);
     let start = (i32::from(orig.start) + dx_cells).clamp(0, max_start as i32) as u8;
     let midi = (orig.midi() + dy_semitones).clamp(NOTE_LOW, NOTE_HIGH);
@@ -329,7 +401,7 @@ pub fn settled_resize(orig: Note, dx_cells: i32, columns: usize) -> Note {
     let columns = columns.max(1);
     let start = usize::from(orig.start).min(columns - 1);
     let max_length = (columns - start).max(1) as i32;
-    let length = (i32::from(orig.length.max(1)) + dx_cells).clamp(1, max_length) as u8;
+    let length = (i32::from(orig.length.max(1)) + dx_cells).clamp(1, max_length) as u16;
     Note {
         start: start as u8,
         length,
@@ -497,7 +569,7 @@ pub fn place_step_chord(
             }
             None => {
                 let available = columns - at;
-                let clamped = usize::from(length.max(1)).min(available).max(1) as u8;
+                let clamped = usize::from(length.max(1)).min(available).max(1) as u16;
                 let note = Note::new(
                     pitch,
                     octave,
@@ -747,6 +819,118 @@ fn draw_length_header(
     );
 }
 
+/// The roll header's `NOTE LEN` field for the highlighted note: restored from the note while unfocused, committed on Enter
+/// or focus loss, and refused with the panel's notice when the text is not a length in cells.
+fn draw_note_len_field(
+    ui: &mut Ui,
+    state: &mut PanelState,
+    shared: &SharedState,
+    area: Rect,
+    s: f32,
+    p: &theme::Palette,
+) {
+    let Some(slot) = state.roll_selected else {
+        state.roll_len_editing = false;
+        state.roll_len_text.clear();
+        return;
+    };
+    let Some(note) = state.pattern.notes.get(slot).and_then(|note| *note) else {
+        state.roll_len_editing = false;
+        state.roll_len_text.clear();
+        return;
+    };
+    if !state.roll_len_editing {
+        state.roll_len_text = note.length.to_string();
+    }
+    let rects = note_len_rects(area, s);
+    {
+        let painter = ui.painter();
+        painter.text(
+            rects.caption.center(),
+            Align2::CENTER_CENTER,
+            "NOTE LEN",
+            theme::legend(ROW_LABEL_SIZE * s),
+            p.silkscreen_dim,
+        );
+        painter.rect_filled(rects.field, 3.0 * s, p.well);
+        painter.rect_stroke(
+            rects.field,
+            3.0 * s,
+            p.silkscreen_stroke(s),
+            StrokeKind::Inside,
+        );
+    }
+    let caption_response = ui.interact(
+        rects.caption,
+        ui.scope_id().with("roll-note-len-caption"),
+        eframe::egui::Sense::hover(),
+    );
+    let help = state.help();
+    tips::hover(&caption_response, help, tips::Control::RollNoteLength);
+    let field_id = ui.scope_id().with("roll-note-len");
+    let field = ui.put(
+        rects.field,
+        egui::TextEdit::singleline(&mut state.roll_len_text)
+            .id(field_id)
+            .frame(egui::Frame::NONE)
+            .text_color(p.text)
+            .align(Align2::LEFT_CENTER)
+            .font(theme::legend(ROW_LABEL_SIZE * s))
+            .margin(egui::Margin::symmetric(4, 1))
+            .desired_width(rects.field.width()),
+    );
+    tips::hover(&field, help, tips::Control::RollNoteLength);
+    if field.has_focus() && !state.roll_len_editing {
+        state.roll_len_editing = true;
+    }
+    let enter = ui.input(|input| input.key_pressed(Key::Enter));
+    let commit = (field.has_focus() && enter) || field.lost_focus();
+    if commit && state.roll_len_editing {
+        state.roll_len_editing = false;
+        let text = std::mem::take(&mut state.roll_len_text);
+        match parse_note_length(&text) {
+            Some(length) => {
+                set_note_length(state, shared, slot, length);
+            }
+            None => {
+                state.notify("that is not a note length in cells");
+            }
+        }
+        let current = shared
+            .pattern()
+            .notes
+            .get(slot)
+            .and_then(|note| *note)
+            .map_or(note.length, |note| note.length);
+        state.roll_len_text = current.to_string();
+    }
+}
+
+/// Draw the egui-shape continuation marker at the bar's right edge for a note that runs past the bar: a small
+/// right-pointing triangle inside the note block, no font glyph.
+fn draw_continuation_marker(
+    painter: &eframe::egui::Painter,
+    rect: Rect,
+    p: &theme::Palette,
+    s: f32,
+) {
+    let width = (rect.height() * 0.45)
+        .clamp(3.0 * s, 8.0 * s)
+        .min(rect.width());
+    let half = (rect.height() * 0.28).max(1.0 * s);
+    let tip = Pos2::new(rect.right() - 1.5 * s, rect.center().y);
+    let base = (tip.x - width).max(rect.left());
+    painter.add(Shape::convex_polygon(
+        vec![
+            tip,
+            Pos2::new(base, tip.y - half),
+            Pos2::new(base, tip.y + half),
+        ],
+        p.white_key,
+        Stroke::NONE,
+    ));
+}
+
 /// Draw the roll into `area`: header, gutter labels, black/white row shading, beat columns, notes, selection and playhead.
 pub fn draw(
     state: &mut PanelState,
@@ -775,6 +959,7 @@ pub fn draw(
     }
     let r = layout(area, columns, s);
     draw_length_header(ui, state, area, s, p, columns);
+    draw_note_len_field(ui, state, shared, area, s, p);
     let grid_response = ui.interact(
         r.grid,
         ui.scope_id().with(("roll-grid",)),
@@ -995,6 +1180,9 @@ pub fn draw(
             let handle =
                 Rect::from_min_max(Pos2::new(inner.right() - edge, inner.top()), inner.max);
             painter.rect_filled(handle, NOTE_CORNER * s, p.white_key);
+        }
+        if note_continues_past_bar(note, columns) && usize::from(note.start) < columns {
+            draw_continuation_marker(painter, inner, p, s);
         }
     }
 
@@ -1368,6 +1556,82 @@ mod tests {
             usize::from(on_narrow.start) + usize::from(on_narrow.length) <= 12,
             "a note moved onto a narrower bar stays inside it"
         );
+    }
+
+    #[test]
+    fn parse_note_length_accepts_decimal_cells_and_rejects_bad_text() {
+        assert_eq!(parse_note_length("1"), Some(1));
+        assert_eq!(parse_note_length("40"), Some(40));
+        assert_eq!(parse_note_length("65535"), Some(65535));
+        assert_eq!(parse_note_length("  40  "), Some(40));
+        for bad in ["0", "-1", "abc", "65536", "", "  ", "1.5", "+4"] {
+            assert_eq!(parse_note_length(bad), None, "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn note_continues_past_bar_checks_end_against_the_columns() {
+        let note = |start, length| Note::new(Pitch::C, 2, 127, false, start, length);
+        assert!(!note_continues_past_bar(&note(14, 2), 16));
+        assert!(note_continues_past_bar(&note(14, 4), 16));
+        assert!(!note_continues_past_bar(&note(8, 8), 16));
+        assert!(note_continues_past_bar(&note(0, 32), 16));
+    }
+
+    #[test]
+    fn note_len_field_is_placed_in_the_header() {
+        for s in [0.65_f32, 1.0, 1.6] {
+            let area = area_at(s);
+            let header = header_rect(area, s);
+            let rects = note_len_rects(area, s);
+            let selector = length_rects(area, s);
+            for rect in [rects.caption, rects.field] {
+                assert!(
+                    header.contains_rect(rect),
+                    "a NOTE LEN rect escapes the header at {s}x: {rect:?} in {header:?}"
+                );
+            }
+            assert!(rects.caption.right() <= rects.field.left() + 0.01);
+            assert!(!rects.caption.intersects(selector.caption));
+            assert!(!rects.field.intersects(selector.caption));
+            assert!(
+                rects.field.right() <= selector.caption.left() + 0.01,
+                "NOTE LEN overlaps the LEN selector at {s}x"
+            );
+        }
+    }
+
+    #[test]
+    fn settled_resize_still_clamps_inside_the_bar_and_set_note_length_reaches_past_it() {
+        let shared = SharedState::new();
+        let mut pattern = Pattern::empty();
+        pattern
+            .add_note(Note::new(Pitch::C, 2, 127, false, 2, 2))
+            .unwrap();
+        shared.set_pattern(std::sync::Arc::new(pattern));
+        let mut panel = PanelState::default();
+        assert!(set_note_length(&mut panel, &shared, 0, 40));
+        let long = shared.pattern().notes[0].unwrap();
+        assert_eq!(long.length, 40);
+        assert!(note_continues_past_bar(&long, 16));
+        assert_eq!(panel.roll_undo.len(), 1, "one undo entry");
+        assert!(panel.dirty);
+        assert!(
+            !set_note_length(&mut panel, &shared, 0, 40),
+            "setting the same length is a no-op"
+        );
+        assert_eq!(panel.roll_undo.len(), 1);
+        assert!(
+            !set_note_length(&mut panel, &shared, 9, 3),
+            "a missing slot is a no-op"
+        );
+        let resized = settled_resize(long, 100, 16);
+        assert_eq!(
+            resized.length, 14,
+            "the right-edge drag still clamps inside the bar"
+        );
+        let moved = settled_move(long, 0, 0, 16);
+        assert!(usize::from(moved.start) + usize::from(moved.length) <= 16);
     }
 
     #[test]

@@ -158,16 +158,26 @@ impl Router {
                 if !gate::passes(&mut self.gate, event) {
                     return;
                 }
-                // The keyboard lock pins notes to one device regardless of the selection, `NOTE FOCUS` or the device's
-                // PORTS/CHANNEL filter — exactly as the focused-machine path does. Only the role still gates: a
-                // controller-only box never starts a note.
-                let target = match bus.performance.keyboard_lock() {
-                    Some(number) => Some(number),
-                    None => bus
-                        .performance
-                        .focuses_port(&self.port)
-                        .then(|| bus.performance.focus_device()),
-                };
+                // A keyboard-lock chain pins notes to every locked device regardless of the selection, `NOTE FOCUS`
+                // or each device's PORTS/CHANNEL filter — exactly as the focused-machine path does. Only the role
+                // still gates: a controller-only box never starts a note. A chain with no matching device plays
+                // nothing rather than falling back to focus or the filters.
+                let keyboard_locks = bus.performance.keyboard_locks();
+                if !keyboard_locks.is_empty() {
+                    for number in keyboard_locks.iter() {
+                        if let Some(index) = bus.numbers.iter().position(|each| each == number)
+                            && let Some(filter) = bus.routes.get(index)
+                            && filter.role == Role::PlayAndControl
+                        {
+                            message::handle(event, &bus.slots[index]);
+                        }
+                    }
+                    return;
+                }
+                let target = bus
+                    .performance
+                    .focuses_port(&self.port)
+                    .then(|| bus.performance.focus_device());
                 if let Some(number) = target {
                     if let Some(index) = bus.numbers.iter().position(|each| *each == number)
                         && let Some(filter) = bus.routes.get(index)
@@ -285,7 +295,7 @@ mod tests {
     }
 
     #[test]
-    fn a_keyboard_lock_routes_notes_only_to_its_device_and_the_role_still_gates() {
+    fn a_keyboard_lock_chain_routes_notes_only_to_its_devices_and_the_role_still_gates() {
         let bus = bus_of(vec![
             InputFilter::everything(),
             InputFilter {
@@ -297,7 +307,7 @@ mod tests {
         let mut router = Router::new("Launchkey MIDI", Arc::new(AtomicF32::new(130.0)));
 
         // Device 3 is the lock's target; every filter is wide open, but only device 3 hears the note.
-        bus.performance.set_keyboard_lock(Some(3));
+        bus.performance.set_keyboard_locks(vec![3]);
         router.on_message_at(&bus, &[0x90, 60, 100], std::time::Instant::now());
         assert!(!gate(&bus.slots[0]));
         assert!(!gate(&bus.slots[1]));
@@ -306,13 +316,66 @@ mod tests {
         assert!(!gate(&bus.slots[2]), "the release closes the locked device");
 
         // Device 2 cannot play, and the lock does not fall back to anyone else.
-        bus.performance.set_keyboard_lock(Some(2));
+        bus.performance.set_keyboard_locks(vec![2]);
         router.on_message_at(&bus, &[0x90, 61, 100], std::time::Instant::now());
         assert!(!gate(&bus.slots[1]));
         assert!(!gate(&bus.slots[0]) && !gate(&bus.slots[2]));
 
         // A lock naming a device the bus no longer holds plays nothing rather than falling back.
-        bus.performance.set_keyboard_lock(Some(99));
+        bus.performance.set_keyboard_locks(vec![99]);
+        router.on_message_at(&bus, &[0x90, 62, 100], std::time::Instant::now());
+        assert!(bus.slots.iter().all(|slot| !gate(slot)));
+    }
+
+    #[test]
+    fn a_keyboard_lock_chain_sends_a_note_to_every_locked_device_and_the_role_still_gates() {
+        // Four devices: 2 is ControlOnly, 3 is filtered off this port and channel, 4 is unlisted.
+        let bus = bus_of(vec![
+            InputFilter::everything(),
+            InputFilter {
+                role: Role::ControlOnly,
+                ..InputFilter::everything()
+            },
+            InputFilter {
+                ports: Ports::Named(vec!["nanoKONTROL".into()]),
+                channel: Channel::One(9),
+                role: Role::PlayAndControl,
+            },
+            InputFilter::everything(),
+        ]);
+        let mut router = Router::new("Launchkey MIDI", Arc::new(AtomicF32::new(130.0)));
+
+        bus.performance.set_keyboard_locks(vec![1, 3]);
+        router.on_message_at(&bus, &[0x90, 60, 100], std::time::Instant::now());
+        assert!(gate(&bus.slots[0]), "first chain member plays");
+        assert!(
+            !gate(&bus.slots[1]),
+            "a ControlOnly device never starts a note"
+        );
+        assert!(
+            gate(&bus.slots[2]),
+            "the chain bypasses the locked device's PORTS/CHANNEL filter"
+        );
+        assert!(!gate(&bus.slots[3]), "an unlisted device stays silent");
+
+        router.on_message_at(&bus, &[0x80, 60, 0], std::time::Instant::now());
+        assert!(
+            !gate(&bus.slots[0]),
+            "the release closes every locked device"
+        );
+        assert!(!gate(&bus.slots[2]));
+
+        // A chain holding a missing number and a real one plays only the real one.
+        bus.performance.set_keyboard_locks(vec![99, 3]);
+        router.on_message_at(&bus, &[0x90, 61, 100], std::time::Instant::now());
+        assert!(!gate(&bus.slots[0]));
+        assert!(!gate(&bus.slots[1]));
+        assert!(gate(&bus.slots[2]));
+        assert!(!gate(&bus.slots[3]));
+        router.on_message_at(&bus, &[0x80, 61, 0], std::time::Instant::now());
+
+        // A chain of only missing numbers plays nothing rather than falling back to focus or filters.
+        bus.performance.set_keyboard_locks(vec![98, 99]);
         router.on_message_at(&bus, &[0x90, 62, 100], std::time::Instant::now());
         assert!(bus.slots.iter().all(|slot| !gate(slot)));
     }

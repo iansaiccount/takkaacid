@@ -117,13 +117,17 @@ the other strip controls.
 
 Beneath `SOLO` and `MUTE` sit two small icon keys, the keyboard lock and the automation lock, drawn as shapes rather than
 letters. They are the same two locks as the strip cell's keys above the panel
-([`18-a-rack-of-devices`](18-a-rack-of-devices.md)): clicking an unlit key locks that strip, clicking another strip's key
-moves the lock there, and clicking the lit key clears it. `KEY LOCK` pins notes from every open MIDI port and from the
-computer keyboard to that device, overriding `NOTE FOCUS` and its `PORTS` and `CHANNEL` filters but not a `CTRL ONLY`
-role; `AUTO LOCK` sends `FOCUSED` device-scoped controller mappings to that device, while explicit `DEV n` mappings and
-rack and global targets stay where they were. With another machine on the panel, the computer keyboard only auditions on
-the locked device and writes nothing into the selected machine's steps or roll. Both are live performance state: they are
-not saved with the song or a rack file, and removing the device they name or loading a rack or a song clears them.
+([`18-a-rack-of-devices`](18-a-rack-of-devices.md)) and follow the same click rule as `S` and `M`: a normal click
+isolates that strip in the chain, or clears it when it is the only device in it, and a `Shift`-click adds it to the
+chain, or clears the chain when it is already in it. Membership follows device numbers, so reordering the rack keeps the
+chain on the same machines and removing one member leaves the rest. `KEY LOCK` pins notes from every open MIDI port and
+from the computer keyboard to every device in the chain, overriding `NOTE FOCUS` and each device's `PORTS` and `CHANNEL`
+filters but not a `CTRL ONLY` role; `AUTO LOCK` sends `FOCUSED` device-scoped controller mappings — and a focused
+track-effect row — to every device in its chain, while explicit `DEV n` mappings and rack and global targets stay where
+they were. With a chain other than just the device on the panel, the computer keyboard only auditions on every locked
+pitched device and writes nothing into the selected machine's steps or roll. Both are live performance state: they are
+not saved with the song or a rack file, and a rack or a song load clears both chains, while removing one device drops it
+from them.
 
 ## The slots
 
@@ -182,7 +186,8 @@ four; and the rack's master, its two slots, its EQ and its shared sends' destina
 position, so a rack reloaded in a different order ducks from the same machine.
 A song written before the console existed opens with every send shut, every pan centred and the master at unity — the
 sound it had — and one written before the picker opens on a room and an echo, which is the same sound again. The two lock
-keys are not saved: they are live performance state, cleared by a rack or song load or by removing the device they name.
+keys are not saved: they are live performance state, cleared by a rack or song load, and a removed device drops out of both
+chains while the rest stay.
 
 One thing the console does not do yet: a machine's **drum voices** are not separately sendable — the whole machine is one
 strip. Two things left this list: a track can choose which effects it runs now, two slots each and the rack has two of its

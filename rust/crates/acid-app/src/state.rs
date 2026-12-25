@@ -650,6 +650,17 @@ impl std::fmt::Debug for Notes {
         write!(f, "Notes({:?})", self.iter().collect::<Vec<_>>())
     }
 }
+/// The sound a RE-PLAYER device plays: the stored WAV's name, its decoded samples and their length in seconds.
+///
+/// One `Arc` so the UI thread, the save path and the audio renderer all name the same sample, and a swap is one pointer
+/// change: the renderer compares the `Arc` per block and never reloads a file on the audio thread.
+#[derive(Debug)]
+pub struct RePlayerSound {
+    pub name: String,
+    pub sample: Arc<[f32]>,
+    pub duration_seconds: f32,
+}
+
 /// The seam between the two threads.
 ///
 /// Every knob is an atomic read once per audio block; the pattern lives behind an `ArcSwap`, so an edit on
@@ -786,6 +797,16 @@ pub struct SharedState {
     want_tx81z_patch: Mutex<Option<Tx81zVoice>>,
     /// The bank-qualified TX81Z voice last published into `tx81z_patch`; saved documents keep its bank.
     tx81z_voice: Mutex<Option<Tx81zVoice>>,
+    /// The RE-PLAYER's one sample, named and length-stamped. `None` until a file is loaded: a new device is silent.
+    replayer: ArcSwapOption<RePlayerSound>,
+    /// The sample name this device is meant to play, until the frame that knows the rate decodes it.
+    want_replayer_sound: Mutex<Option<String>>,
+    /// The RE-PLAYER's `START` offset in seconds, clamped finite and non-negative; the machine clamps to the sample.
+    pub replayer_start: AtomicF32,
+    /// Whether a RE-PLAYER key tracks pitch; on by default.
+    pub replayer_repitch: AtomicBool,
+    /// Whether a new note restarts the sample at `START`; on by default.
+    pub replayer_restart: AtomicBool,
     /// The FM machine's `ALGO` selector, `0..31`.
     pub fm_algo: AtomicU8,
     /// Set by a saved-document load until the voice is resolved: the file's `ALGO` wins over the voice's stored algorithm.
@@ -870,7 +891,9 @@ impl SharedState {
         let kit = Arc::new(default_kit());
         let drum_mute = AtomicU32::new(u32::from(kit.mute_mask()));
         let amp_env = match kind {
-            DeviceKind::Sampler | DeviceKind::PolySampler => AmpEnvSettings::sampler_launch(),
+            DeviceKind::Sampler | DeviceKind::PolySampler | DeviceKind::RePlayer => {
+                AmpEnvSettings::sampler_launch()
+            }
             DeviceKind::Fm
             | DeviceKind::Tx81z
             | DeviceKind::Acid
@@ -891,7 +914,8 @@ impl SharedState {
             | DeviceKind::Sampler
             | DeviceKind::PolySampler
             | DeviceKind::Fm
-            | DeviceKind::Tx81z => (ArcSwapOption::empty(), None),
+            | DeviceKind::Tx81z
+            | DeviceKind::RePlayer => (ArcSwapOption::empty(), None),
         };
         // A TX81Z device opens on its init voice, as a Juno opens on `JUNO INIT`: its patch is code, so a machine added
         // from the picker is audible at once. Every other kind starts with no TX81Z patch at all.
@@ -906,7 +930,8 @@ impl SharedState {
             | DeviceKind::Sampler
             | DeviceKind::PolySampler
             | DeviceKind::Fm
-            | DeviceKind::Juno => (ArcSwapOption::empty(), None),
+            | DeviceKind::Juno
+            | DeviceKind::RePlayer => (ArcSwapOption::empty(), None),
         };
         Arc::new(Self {
             kind,
@@ -962,6 +987,11 @@ impl SharedState {
             tx81z_patch,
             want_tx81z_patch: Mutex::new(None),
             tx81z_voice: Mutex::new(tx81z_voice),
+            replayer: ArcSwapOption::empty(),
+            want_replayer_sound: Mutex::new(None),
+            replayer_start: AtomicF32::new(0.0),
+            replayer_repitch: AtomicBool::new(true),
+            replayer_restart: AtomicBool::new(true),
             fm_algo: AtomicU8::new(0),
             fm_algo_saved: AtomicBool::new(false),
             tx81z_algo: AtomicU8::new(0),
@@ -1352,6 +1382,79 @@ impl SharedState {
     pub fn set_tx81z_algo(&self, algo: u8) {
         self.tx81z_algo
             .store(algo.min((TX81Z_ALGO_COUNT - 1) as u8), Ordering::Relaxed);
+    }
+
+    /// The RE-PLAYER's published sound, read like [`SharedState::patch`]: one owned `Arc` out of the swap, so the audio
+    /// thread holds one for a whole block while the UI thread publishes another.
+    pub fn replayer_sound(&self) -> Option<Arc<RePlayerSound>> {
+        self.replayer.load_full()
+    }
+
+    /// Publish the RE-PLAYER's sound. `duration_seconds` is the sample's own length at the rate it was decoded at; `START`
+    /// is clamped to it so a shorter file cannot leave the offset past the end.
+    pub fn set_replayer_sound(&self, name: String, sample: Arc<[f32]>, duration_seconds: f32) {
+        let duration_seconds = if duration_seconds.is_finite() {
+            duration_seconds.max(0.0)
+        } else {
+            0.0
+        };
+        self.replayer.store(Some(Arc::new(RePlayerSound {
+            name,
+            sample,
+            duration_seconds,
+        })));
+        self.set_replayer_start(self.replayer_start().min(duration_seconds));
+    }
+
+    /// The sample name this device is meant to play, by name, until the frame that knows the rate decodes it.
+    pub fn want_replayer_sound(&self) -> Option<String> {
+        self.want_replayer_sound
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
+    /// Say which sound this device should play, until the frame that knows the rate can load it.
+    pub fn set_want_replayer_sound(&self, name: Option<String>) {
+        *self
+            .want_replayer_sound
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = name;
+    }
+
+    /// The RE-PLAYER's `START` offset in seconds.
+    pub fn replayer_start(&self) -> f32 {
+        self.replayer_start.get()
+    }
+
+    /// Set the RE-PLAYER's `START` offset in seconds, clamped finite and non-negative.
+    pub fn set_replayer_start(&self, seconds: f32) {
+        let seconds = if seconds.is_finite() {
+            seconds.max(0.0)
+        } else {
+            0.0
+        };
+        self.replayer_start.set(seconds);
+    }
+
+    /// Whether a RE-PLAYER key tracks pitch.
+    pub fn replayer_repitch(&self) -> bool {
+        self.replayer_repitch.load(Ordering::Relaxed)
+    }
+
+    /// Turn pitch tracking on or off.
+    pub fn set_replayer_repitch(&self, on: bool) {
+        self.replayer_repitch.store(on, Ordering::Relaxed);
+    }
+
+    /// Whether a new RE-PLAYER note restarts the sample at `START`.
+    pub fn replayer_restart(&self) -> bool {
+        self.replayer_restart.load(Ordering::Relaxed)
+    }
+
+    /// Turn restart-on-new-note on or off.
+    pub fn set_replayer_restart(&self, on: bool) {
+        self.replayer_restart.store(on, Ordering::Relaxed);
     }
 
     /// The Juno patch a Juno device plays, if one has been resolved.

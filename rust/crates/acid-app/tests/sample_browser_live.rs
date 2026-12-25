@@ -5,12 +5,15 @@ mod common;
 
 use acid_app::persist;
 use acid_app::state::SharedState;
-use acid_app::ui::PanelState;
 use acid_app::ui::layout;
 use acid_app::ui::sample_browser;
 use acid_app::ui::theme;
+use acid_app::ui::{self, PanelState, SlotTarget};
 use acid_app::wav;
-use common::{click_in, design_screen, painted_text, painted_text_colours, run_frame};
+use acid_core::vocoder::ModSource;
+use common::{
+    click_in, design_screen, painted_text, painted_text_colours, painted_text_positions, run_frame,
+};
 use eframe::egui::{Context, Modifiers};
 
 const RATE: f32 = 44_100.0;
@@ -511,5 +514,130 @@ fn selecting_a_file_previews_it_and_the_sampler_audition_leaves_it_alone() {
     assert!(
         second != first,
         "and the two files decode to different samples"
+    );
+}
+
+#[test]
+fn previewing_a_long_wav_publishes_more_than_the_old_cap() {
+    let dir = tempfile::tempdir().unwrap();
+    // 30 s at the browser's rate is 1 323 000 samples, past `wav::MAX_SAMPLES` (1 048 576).
+    let long: Vec<f32> = (0..(30 * RATE as usize))
+        .map(|i| (std::f32::consts::TAU * 220.0 * i as f32 / RATE).sin() * 0.5)
+        .collect();
+    std::fs::write(dir.path().join("long.wav"), wav::encode(&long, RATE)).unwrap();
+
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState::default();
+    open(&mut panel, dir.path());
+    let screen = design_screen();
+    let l = layout::layout(screen);
+    let s = layout::scale(screen);
+    let rows = sample_browser::rows(l.panel, s, dir.path(), &panel.sample_browser.starts);
+    let index = panel
+        .sample_browser
+        .entries
+        .iter()
+        .position(|entry| entry.name == "long.wav")
+        .expect("long.wav is listed");
+    click_in(
+        &ctx,
+        screen,
+        &mut panel,
+        &shared,
+        rows.entries[index].center(),
+        Modifiers::NONE,
+    );
+    sample_browser::service(&mut panel, Some(RATE));
+    let preview = panel
+        .global
+        .preview()
+        .expect("the long file publishes a preview");
+    assert_eq!(preview.len(), 30 * RATE as usize);
+    assert!(
+        preview.len() > wav::MAX_SAMPLES,
+        "the preview is the whole file, not the capped 21.8 s"
+    );
+}
+
+#[test]
+fn no_sample_door_shows_a_normalise_key() {
+    let dir = library();
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let screen = design_screen();
+    let l = layout::layout(screen);
+    let s = layout::scale(screen);
+    let check = |panel: &mut PanelState, name: &str| {
+        assert!(panel.sample_browser.open, "{name} opens the browser");
+        panel.sample_browser.dir = dir.path().to_path_buf();
+        panel.sample_browser.refresh = true;
+        sample_browser::service(panel, Some(RATE));
+        let rows = sample_browser::rows(l.panel, s, dir.path(), &panel.sample_browser.starts);
+        let tone_index = panel
+            .sample_browser
+            .entries
+            .iter()
+            .position(|entry| entry.name == "tone.wav")
+            .expect("tone.wav is listed");
+        click_in(
+            &ctx,
+            screen,
+            panel,
+            &shared,
+            rows.entries[tone_index].center(),
+            Modifiers::NONE,
+        );
+        let frame = run_frame(&ctx, screen, panel, &shared, vec![]);
+        let words = painted_text(&frame);
+        assert!(
+            !words.iter().any(|word| word.contains("NORM")),
+            "the {name} door paints no normalise key: {words:?}"
+        );
+        let positions = painted_text_positions(&frame);
+        let (_, label_at) = positions
+            .iter()
+            .find(|(word, _)| word == "SELECTED: tone.wav")
+            .unwrap_or_else(|| panic!("the {name} footer names the selected file: {words:?}"));
+        let label_x = label_at.x;
+        let gap = label_x - rows.load.right();
+        assert!(
+            gap >= -0.5 && gap <= 20.0 * s,
+            "the {name} SELECTED label starts beside LOAD: {label_x:?} against load {} (gap {gap}, scale {s})",
+            rows.load.right()
+        );
+    };
+
+    let mut panel = PanelState::default();
+    ui::open_sampler_import(&mut panel);
+    check(&mut panel, "sampler import");
+
+    let mut panel = PanelState::default();
+    ui::open_replayer_sample(&mut panel, 1);
+    check(&mut panel, "replayer");
+
+    let target = SlotTarget {
+        slot: 0,
+        global: false,
+    };
+    let mut panel = PanelState::default();
+    ui::open_vocoder_mod(&mut panel, target, ModSource::Sample);
+    check(&mut panel, "vocoder");
+}
+
+#[test]
+fn the_replayer_sample_door_opens_the_browser_with_its_device_number() {
+    let mut panel = PanelState::default();
+    acid_app::ui::open_replayer_sample(&mut panel, 3);
+    assert!(panel.sample_browser.open, "the door opens the browser");
+    assert_eq!(
+        panel.sample_door,
+        Some(acid_app::ui::SampleDoor::RePlayer(3)),
+        "the door remembers the device it was opened for"
+    );
+    assert!(
+        panel.sample_browser.dir.is_dir(),
+        "the browser starts on an existing folder: {:?}",
+        panel.sample_browser.dir
     );
 }

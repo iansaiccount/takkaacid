@@ -143,7 +143,7 @@ pub fn randomised_chords(pattern: Pattern, seed: u64, density: f32, scale: Scale
                 DEFAULT_VELOCITY,
                 false,
                 start as u8,
-                length as u8,
+                length as u16,
             ));
         }
     }

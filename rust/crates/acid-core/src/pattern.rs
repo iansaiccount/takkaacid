@@ -301,15 +301,16 @@ fn transposed_pair(pitch: Pitch, octave_offset: i8, semitones: i8) -> (Pitch, i8
 
 /// One note in a bar's note table: a pitch, the cell it starts at, how many cells it holds, and how it is played.
 ///
-/// A whole-cell note for a polyphonic face. Pitch is **not** required to be inside the playable range: like a [`Step`], an
-/// out-of-range note stays stored and [`Note::audible`] answers false, so octave transposition round-trips.
+/// A whole-cell note for a polyphonic face. Its length is `u16` cells and may run past the bar: a long note holds
+/// through the loop wrap until its countdown ends. Pitch is **not** required to be inside the playable range: like a
+/// [`Step`], an out-of-range note stays stored and [`Note::audible`] answers false, so octave transposition round-trips.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 pub struct Note {
     /// Grid cell it starts at, `0..PATTERN_SLOTS`.
     pub start: u8,
-    /// Whole cells it holds, `1..=PATTERN_SLOTS - start`.
-    pub length: u8,
+    /// Whole cells it holds, `1..=65535`; it may extend past the end of the bar.
+    pub length: u16,
     pub pitch: Pitch,
     pub octave_offset: i8,
     /// MIDI velocity, `0..=127`, default [`DEFAULT_VELOCITY`].
@@ -323,7 +324,7 @@ impl Default for Note {
     fn default() -> Self {
         Self {
             start: 0,
-            length: DEFAULT_STEP_LENGTH,
+            length: u16::from(DEFAULT_STEP_LENGTH),
             pitch: Pitch::default(),
             octave_offset: 0,
             velocity: DEFAULT_VELOCITY,
@@ -340,7 +341,7 @@ impl Note {
         velocity: u8,
         accent: bool,
         start: u8,
-        length: u8,
+        length: u16,
     ) -> Self {
         let (pitch, octave_offset) =
             canonical_pair(i32::from(pitch.semitones()) + 12 * i32::from(octave_offset));
@@ -365,8 +366,8 @@ impl Note {
     }
 
     /// The cell this note stops at, exclusive: `start + length`.
-    pub fn end(&self) -> u8 {
-        self.start.saturating_add(self.length)
+    pub fn end(&self) -> u16 {
+        u16::from(self.start).saturating_add(self.length)
     }
 
     /// This note moved by whole semitones, canonically spelled.
@@ -510,7 +511,7 @@ impl Pattern {
         self.notes.iter().flatten().count()
     }
 
-    /// Append a note into the first free slot, normalising it to the bar invariant. `None` when the table is full or the
+    /// Append a note into the first free slot, normalising it to the table invariant. `None` when the table is full or the
     /// note cannot be made valid.
     pub fn add_note(&mut self, note: Note) -> Option<usize> {
         let note = normalised_note(note)?;
@@ -553,7 +554,7 @@ impl Pattern {
             if !step.on || !step.audible() || slot >= MAX_NOTES {
                 continue;
             }
-            let length = step.length.max(1).min((len - at) as u8);
+            let length = u16::from(step.length.max(1).min((len - at) as u8));
             notes[slot] = Some(Note::new(
                 step.pitch,
                 step.octave_offset,
@@ -568,8 +569,9 @@ impl Pattern {
     }
 }
 
-/// One note inside the bar invariant: a note starting outside the table, or with length zero, cannot exist; a length past
-/// the bar clamps, velocity clamps to MIDI's full scale, and the pitch spelling is made canonical. `None` when invalid.
+/// One note inside the table invariant: a note starting outside the table, or with length zero, cannot exist; a
+/// long note keeps its length past the bar, velocity clamps to MIDI's full scale, and the pitch spelling is made
+/// canonical. `None` when invalid.
 fn normalised_note(note: Note) -> Option<Note> {
     let start = usize::from(note.start);
     if start >= PATTERN_SLOTS || note.length == 0 {
@@ -579,7 +581,7 @@ fn normalised_note(note: Note) -> Option<Note> {
         canonical_pair(i32::from(note.pitch.semitones()) + 12 * i32::from(note.octave_offset));
     Some(Note {
         start: note.start,
-        length: note.length.min((PATTERN_SLOTS - start) as u8),
+        length: note.length,
         pitch,
         octave_offset,
         velocity: note.velocity.min(127),

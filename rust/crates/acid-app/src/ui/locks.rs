@@ -13,9 +13,9 @@ use super::theme::{self, Palette};
 /// The two locks a strip carries.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum LockIcon {
-    /// Keyboard lock: controller and computer-keyboard notes play only the locked device.
+    /// Keyboard lock: controller and computer-keyboard notes play every locked device.
     Keyboard,
-    /// Automation lock: focused controller mappings resolve to the locked device.
+    /// Automation lock: focused controller mappings resolve to every locked device.
     Automation,
 }
 

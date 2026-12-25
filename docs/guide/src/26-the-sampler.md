@@ -217,6 +217,15 @@ you hear it before you pick it. The footer reads
 that file, while `CANCEL`, `Escape` or a click outside imports nothing; either clears the preview. A file that will not
 preview says `could not preview <name>: …` on the status line and plays nothing.
 
+On a sampler door the footer holds `SELECTED: <name>` or `NO FILE SELECTED` beside `LOAD` and `CANCEL`, with no
+normalise key: **import is raw**, with no gain applied, so a quiet recording lands at its original level and the
+normalise action is yours to take in the edit card afterwards; the **edit card opens on the new patch** after a `LOAD`.
+A file already in that patch's folder is reused by its own name, and identical audio already in that same folder is reused
+rather than copied beside, so adding the same recording to a patch a second time writes nothing; a second
+`NEW PATCH FROM A SAMPLE` lands beside as `NAME (2)`; only a different recording under the same stem lands beside as
+`<name>-2.wav`. The vocoder's door ([`33-the-vocoder`](33-the-vocoder.md)) opens the same browser and keeps its
+`SELECTED: <name>` label beside `LOAD` and `CANCEL`.
+
 **The file can be a WAV, an MP3, a FLAC, an OGG or an M4A.** OGG carries Vorbis audio and M4A carries AAC. A compressed one is decoded once at import and written into the patch's folder
 as a WAV, so a patch is a folder of WAVs whatever you handed it — and the machine itself has never seen the compressed file at
 all. An MP3's own encoder delay never reaches it either: the attack trim that cuts the room before the sound takes that with
@@ -246,7 +255,7 @@ The status line says what landed, in the same voice as the kit browser: `IMPORTE
 `ADDED TO PIANO - 2 ZONES, ROOTED C4, ONE SHOT` when it joined a patch you already had. A file it could not read at all
 names itself and says why: `could not import PIANO.WAV: is not a WAV, MP3, FLAC, OGG or M4A file this build can read`.
 
-Your patches live in `<data>/patches/`, one folder each beside your kits: a small document and its WAVs. The session file
+Your patches live in `<data>/patches/<PATCH>/`, one folder each beside your kits: a `patch.json` and its WAVs. The session file
 holds the patch's **name** and nothing else, exactly as it holds a kit's — so a song and its patches travel together when
 you copy the folder. If a folder goes, the machine **keeps the silence rather than substituting a sound**, says so on the
 status line, and keeps the name, so putting the folder back brings the patch back. The heading keeps that count as well —
@@ -273,11 +282,12 @@ The edit card is the one place a patch of yours changes:
 - `ZONES` lists the patch's zones in document order — each row shows its number, its effective key range, its root and its
   level — in a wheel-scrollable window; clicking a row selects that zone for the controls below and writes the same `ZONE`
   value the face's seventh cell reads, so the selector and the card cannot name different zones.
-- `+ ADD A ZONE` opens the sample browser (`CHOOSE A SAMPLE`) for another recording, adding it as a new zone in
-  the draft and re-laying the map from the roots; its WAV is staged in the folder until `SAVE`, and `CANCEL` removes only
-  that staged file.
+- `+ ADD A ZONE` opens the sample browser (`CHOOSE A SAMPLE`) for another recording, adds it as a new zone in
+  the draft and re-lays the map from the roots; its WAV is staged in the folder until `SAVE`, `CANCEL` removes only a
+  file the add created (a reused file is left alone), and the edit card returns on the draft after the import.
   `DELETE ZONE` takes two clicks and removes the selected zone from the draft only: the WAV stays in the folder, because
-  another zone may share it (and re-adding that file later lands beside it as `name-2.wav`). A patch may drop to zero zones
+  another zone may share it (re-adding the same recording reuses it; only different audio lands beside as `name-2.wav`).
+  A patch may drop to zero zones
   — it is silent, and `+ ADD A ZONE` is still there.
 - `DELETE PATCH` takes two clicks and deletes the patch's whole folder at once, taking it off the device that was playing
   it; it is the one action that does not wait for `SAVE`.
@@ -301,9 +311,13 @@ The edit card is the one place a patch of yours changes:
   on again while the card stays open keeps the pair, and the sustain keys work only while it is on. `MASH` rolls a new
   random start and end and may turn the sustain loop on or off, keeping a substantial span that begins in the body so the
   sample still sounds rather than landing on just the tail. `RESET` restores the region the import recorded from the whole file,
-  even after you closed the card. `CLOSE` puts the card away; `Escape` and a
+  even after you closed the card. `NORM STD` and `NORM MAX` normalise the selected zone's stored WAV **in place** — the
+  same file path, rewritten atomically, with no copy and no rename: `STD` peak-normalises the kept ten-second slice to
+  `0.89`, while `MAX` peak-normalises to `0.89` and then lifts a quiet body to an RMS of `0.25` under that ceiling, so an
+  already-loud slice is unchanged from `STD`. The write is immediate and has no undo; `CANCEL` restores the document's
+  edits but the normalised WAV stays normalised on disk. `CLOSE` puts the card away; `Escape` and a
   click outside do the same, while a click on a non-control part of the card does nothing.
-- Every edit in this card — `RENAME`, zone add/remove, range, root, level and trim — is held in a **draft**: the machine
+- Every document edit in this card — `RENAME`, zone add/remove, range, root, level and trim — is held in a **draft**: the machine
   plays the draft so you hear it, and nothing is written until `SAVE`. `SAVE` is lit while the draft has changes; pressing
   it writes `patch.json` once (moving a renamed folder with it), keeps the card open and turns clean. `CANCEL`, `CLOSE`,
   `Escape` and a click outside throw the whole draft away, removing any staged WAV and restoring the saved patch; a click
@@ -316,6 +330,7 @@ The edit card is the one place a patch of yours changes:
 - It is not a change to the WAV: re-importing the same recording starts from the import's own region and does not inherit a
   trim.
 
-Two limits worth knowing. A file longer than ten seconds is cut at ten when it is imported, and a recording whose
+Two limits worth knowing. A file longer than ten seconds is cut at ten when it is imported, and the edit card's
+`NORM STD` / `NORM MAX` acts on that kept ten-second slice, never on the cut tail; a recording whose
 fundamental is above about three kilohertz is measured an octave low — the notice names the note it heard, so a patch
 that plays a twelfth out is one that was measured above the app's reach.

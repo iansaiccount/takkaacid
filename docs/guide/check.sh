@@ -442,6 +442,28 @@ for robot in '`ROBOT`' '`SOURCE`' '`MIX`' '`SHIFT`' '`MOD`' '`DEVICE`' '`SAMPLE`
              'already in the vocoder sample store is reused in place'; do
   grep -qF -- "$robot" src/34-the-robot-voice.md || { echo "page 34 lost the robot fact: $robot"; exit 1; }
 done
+# Page 35 is the RE-PLAYER: the eighth kind, its single monophonic sample and the sample card's states, the three new
+# controls (`START` in seconds, `REPITCH`, `RESTART`) and the whole-file import. Each must stay printed on that page.
+for replayer in '`RE-PLAYER`' 'eighth kind of device' 'one monophonic voice over one long sample' '`RE-PLAYER n`' \
+                '`NO SAMPLE`' '`MISSING`' '`REPITCH` defaults on' 'C3 (MIDI 48) plays the sample at its native speed' \
+                'every key plays the sample at its native speed' '`RESTART` defaults on' 'keeps its read position' \
+                'a release tail does not count' '`START` is in seconds' 'no loop' 'whole file' \
+                'no ten-second cut on this path' 'no 21.8-second refusal' '`<data>/sounds/<name>.wav`' \
+                'the original file is not needed after the import' '`NOTE LEN`' 'continuation marker' \
+                'suppresses its own next start' 'starts on every bar' 'img/re-player-face.png'; do
+  grep -qF -- "$replayer" src/35-the-re-player.md || { echo "page 35 lost the RE-PLAYER fact: $replayer"; exit 1; }
+done
+# The long roll notes changed every roll face's playback and editor: the NOTE LEN field, the continuation marker and the
+# held-note self-suppression rule are facts the whole book must keep saying, and the old bar-clipped length claims are gone.
+for long_note in '`NOTE LEN`' 'continuation marker' 'suppresses its own next start' 'starts on every bar' \
+                 'a release tail after the gate has closed does not suppress' \
+                 'The same rule runs on every roll face' 'that is not a note length in cells' \
+                 'whole file' 'no ten-second cut on this path'; do
+  grep -qF -- "$long_note" "$flat" || { echo "the guide never says: $long_note"; exit 1; }
+done
+gone 'the bar'"'"'s end is the longest' "the guide says every roll note ends at the bar"
+gone 'clipped to the cells left from its start column' "the guide clips a roll note's length at its start column"
+gone 'a note lasts the cells left in the bar' "the guide clips every roll note to its bar"
 # Page 22's drum note table is the General MIDI percussion map (`Drum::midi_note()` in acid-core's `drums.rs`), in grid
 # order; every voice and its number must stay printed, so a rewrite cannot quietly drop a row.
 for row in '`KICK` 36' '`SNR` 38' '`RIM` 37' '`CLAP` 39' \
@@ -451,23 +473,123 @@ for row in '`KICK` 36' '`SNR` 38' '`RIM` 37' '`CLAP` 39' \
   grep -qF -- "$row" src/22-the-drum-machine.md || { echo "page 22 lost a drum note-table row: $row"; exit 1; }
 done
 # Phase 46's two locks: the strip and mixer icon keys, what each pins, how `LEARN` teaches them and that they are live
-# state. Positive pins read the flattened book so a wrapped sentence still counts; the old pages said a focused target
-# always follows the selected strip and listed the strip and mixer controls without the locks, and those may not return.
+# state. Phase 50 turned both locks into chains clicked with the same normal/Shift rule as mute and solo, so the old
+# single-target and move-the-lock wording may not return and the chain sentences are pinned instead. Positive pins read
+# the flattened book so a wrapped sentence still counts; the old pages said a focused target always follows the selected
+# strip and listed the strip and mixer controls without the locks, and those may not return.
 for lock in 'KEY LOCK' 'AUTO LOCK' \
             'the keyboard lock, whose tip reads `KEY LOCK`' \
             'not saved with the session or a rack file' \
             'every note from an open MIDI port and from the computer keyboard' \
-            '`FOCUSED` mappings follow the lock, explicit and rack targets do not' \
-            'overrides both `NOTE FOCUS` and its own `PORTS`' \
-            'the computer keyboard only auditions on the locked device' \
+            '`FOCUSED` mappings follow the chain, explicit and rack targets do not' \
+            'overrides both `NOTE FOCUS` and each locked device'"'"'s `PORTS`' \
+            'the computer keyboard only auditions on every locked pitched device' \
+            'Each is a chain of devices, clicked with the same rule as `M`' \
+            'a `Shift`-click adds it to the chain, or clears the chain when it is already in it' \
+            'Membership follows the device number rather than its slot' \
+            'removing one device drops it from both chains and leaves the rest' \
+            'on every device in the `AUTO LOCK` chain when one is set' \
             'No shipped template maps either lock' \
             'not saved with the song or a rack file'; do
   grep -qF -- "$lock" "$flat" || { echo "the guide never says: $lock"; exit 1; }
 done
+gone 'Only one device can hold each lock at a time' "the guide says only one device can hold each lock"
+gone 'moves the lock there' "the guide moves a lock between devices"
+gone 'click the lit key to clear' "the guide clears a lock by clicking its lit key only"
+gone 'moves the computer keyboard'"'"'s target there' "the guide moves the computer keyboard to one locked device"
+gone 'the computer keyboard only auditions on the locked device' "the guide auditions the computer keyboard on one locked device"
+gone 'the locked device is not the one you are editing' "the guide makes the locked device the only one the keyboard reaches"
+gone 'removing the device they name' "the guide clears a lock by removing one device alone"
+gone 'the device a lock names' "the guide gives a lock one named device"
+gone 'device named by the `AUTO LOCK`' "the guide gives the automation lock one device"
+gone 'to the locked device while explicit' "the guide points the automation lock at one device"
+gone 'A `KEY LOCK` on a device overrides' "the guide pins the keyboard lock to one device"
 gone 'a focused target follows the selected strip while an explicit' "the guide says a focused target always follows the selected strip"
 gone 'fader, `PAN`, the four sends, `PRE`/`POST`, `SOLO` and `MUTE`' "the guide lists strip controls without the two locks"
 gone 'Every mixer strip control, including `SOLO`, and every effect band control' "the guide lists mixer strip controls without the two locks"
 gone 'Mixer holds faders, pan, sends, pre/post, mute, solo, master and effects' "the guide omits the lock targets from the mapping browser section"
+# Phase 50's editor-normalise round: imports are raw, each instrument store has one folder per instrument, and the
+# normalise action lives as explicit in-place `NORM STD` / `NORM MAX` keys in the sampler edit card and the RE-PLAYER
+# sample card, never in the sample browser. Positive pins read the book page by page where the exact wording matters and
+# the flattened book otherwise; the gone guards keep the retired browser-key, import-normalise and flat-store sentences
+# out.
+for page in src/26-the-sampler.md src/27-the-poly-sampler.md src/35-the-re-player.md src/20-reference.md; do
+  grep -qF 'NORM STD' "$page" || { echo "$page lost the NORM STD key"; exit 1; }
+  grep -qF 'NORM MAX' "$page" || { echo "$page lost the NORM MAX key"; exit 1; }
+done
+for fact in \
+  'no normalise key on any door' 'imports raw' 'identical audio' \
+  'in place' 'no copy' 'peak-normalises the kept ten-second slice to' \
+  'lifts a quiet body to an RMS of `0.25` under that ceiling' \
+  'already-loud' 'patches/<PATCH>/' '<data>/sounds/<name>/<name>.wav' \
+  'reopens the sample card' 'reopens this card' 'migrates into'; do
+  grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
+done
+# Page 26: the sampler's own raw import, dedupe and edit-card opening and normalise wording.
+for fact in 'import is raw' \
+            'A file already in that patch'"'"'s folder is reused by its own name' \
+            'identical audio already in that same folder is reused' \
+            '`NEW PATCH FROM A SAMPLE` lands beside as `NAME (2)`' \
+            'edit card opens on the new patch' \
+            '**in place**' 'rewritten atomically, with no copy and no rename' \
+            'peak-normalises the kept ten-second slice to' \
+            'lifts a quiet body to an RMS of `0.25` under that ceiling'; do
+  grep -qF -- "$fact" src/26-the-sampler.md || { echo "page 26 lost: $fact"; exit 1; }
+done
+# Page 27: the PolySampler shares the browser, edit card and keys, and says so itself.
+for fact in 'no normalise key on any door' \
+            '`NEW PATCH FROM A SAMPLE` imports raw and opens the new patch'"'"'s edit card' \
+            'returns to the edit card' \
+            'A file already in that patch'"'"'s folder is reused by its own name' \
+            'identical audio already in that same folder is reused rather than copied beside' \
+            '`NEW PATCH FROM A SAMPLE` lands beside as `NAME (2)`' \
+            "keys rewrite the selected zone's stored WAV **in place**, with no copy or rename" \
+            'peak-normalises the kept ten-second slice to `0.89`' \
+            'lifts a quiet body to an RMS of `0.25` under that ceiling'; do
+  grep -qF -- "$fact" src/27-the-poly-sampler.md || { echo "page 27 lost: $fact"; exit 1; }
+done
+# Page 35: the RE-PLAYER's own folder path, raw dedupe, legacy migration, re-opening and in-place normalise.
+for fact in 'imports the selected file raw (no gain applied) and reopens this card' \
+            '<data>/sounds/<name>/<name>.wav' \
+            'an identical re-import reuses the same name and folder, never a `-2`' \
+            '`<data>/sounds/<name>.wav` migrates into `<name>/<name>.wav` by rename' \
+            'browser has no normalise key on any door' \
+            'rewrite the stored `<name>/<name>.wav` **in place**' \
+            '`STD` peak-normalises the whole file to `0.89`' \
+            'lifts a quiet body to an RMS of `0.25` under that ceiling'; do
+  grep -qF -- "$fact" src/35-the-re-player.md || { echo "page 35 lost: $fact"; exit 1; }
+done
+# Page 20: the reference book says no door has a normalise key, lists the two folders and both cards' keys.
+for fact in 'No door shows a normalise key' \
+            'browser only imports the selected file raw' \
+            'A file already in a patch'"'"'s folder is reused by its own name' \
+            'identical audio already in that folder is reused rather than copied beside' \
+            'reuses the same sound name and folder in place' \
+            '`NEW PATCH FROM A SAMPLE` lands beside as `NAME (2)`' \
+            '`patches/<PATCH>/`' '<data>/sounds/<name>/<name>.wav' \
+            'the vocoder'"'"'s sample store, flat' \
+            'opens the new patch'"'"'s edit card after the import' \
+            '`LOAD` reopens the sample card'; do
+  grep -qF -- "$fact" src/20-reference.md || { echo "page 20 lost: $fact"; exit 1; }
+done
+# Page 2: the install overview names the folders, the flat vocoder store and the two editor cards' keys.
+for fact in '`patches/` — one folder per sampler or PolySampler patch' \
+            '`sounds/` — one folder per RE-PLAYER sample' \
+            '`vocoder/` — the vocoder'"'"'s sample store, flat' \
+            'The sample browser has no normalise key on any door'; do
+  grep -qF -- "$fact" src/02-install.md || { echo "page 2 lost: $fact"; exit 1; }
+done
+gone 'NORM: STD' "the guide names the retired browser normalise caption"
+gone 'NORM: MAX' "the guide names the retired browser normalise caption"
+gone 'resets to `STD` every time the browser opens' "the guide resets a browser normalise choice"
+gone 'normalised at import' "the guide normalises an import"
+gone 'normalised and stored' "the guide normalises on the RE-PLAYER import path"
+gone 'the footer also carries the **normalise key**' "the guide puts the normalise key back in the browser footer"
+gone 'the vocoder door shows no normalise key' "the guide contrasts a vocoder door with browser normalise keys"
+gone 'never shows a normalise key' "the guide contrasts the vocoder door with browser normalise keys"
+gone "browser's normalise key sits beside \`LOAD\`" "the guide puts the normalise key back in the RE-PLAYER browser"
+gone 'peak-normalised to 0.89' "the guide says an import is only peak-normalised to 0.89"
+gone 'peak-normalised to `0.89`' "the guide says an import is only peak-normalised to 0.89"
 # Phase 47: eight devices in a two-row strip of four slots, the compact eight-channel console, and the drum face with no
 # caption. Positive pins read the flattened book so a wrapped sentence still counts; the gone guards keep the retired
 # four-device, four-wide-mixer and drum-caption claims out.

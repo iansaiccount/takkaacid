@@ -17,6 +17,7 @@ use crate::effects::EffectKind;
 use crate::midi::performance::{
     Binding, DeviceScope, PerformanceMap, PerformanceState, PerformanceTarget,
 };
+use crate::normalise::Normalise;
 use crate::state::{AtomicF32, EffectSlot, SharedState};
 
 use crate::arrangement::Arrangement;
@@ -30,9 +31,9 @@ pub const MAX_DEVICES: usize = 8;
 
 /// What a device is, in the catalogue the picker reads.
 ///
-/// Seven entries today — the bass, the drum machine, the sampler, the polyphonic sampler, the FM machine, the Juno-106
-/// and the TX81Z — and `match`es over it are written out in full on purpose: an eighth kind has to fail to compile
-/// wherever a decision is owed.
+/// Eight entries today — the bass, the drum machine, the sampler, the polyphonic sampler, the FM machine, the Juno-106,
+/// the TX81Z and the RE-PLAYER — and `match`es over it are written out in full on purpose: a ninth kind has to fail to
+/// compile wherever a decision is owed.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum DeviceKind {
     /// The 303 clone: one voice, one bank, one shuffle.
@@ -49,11 +50,13 @@ pub enum DeviceKind {
     Juno,
     /// The TX81Z-style four-operator FM machine, with the FM face and a piano roll.
     Tx81z,
+    /// The RE-PLAYER: one voice over one long sample, with the sampler's tone and two LFOs and a piano roll.
+    RePlayer,
 }
 
 impl DeviceKind {
     /// Every kind the picker offers, in the order it offers them.
-    pub const ALL: [DeviceKind; 7] = [
+    pub const ALL: [DeviceKind; 8] = [
         DeviceKind::Acid,
         DeviceKind::Drums,
         DeviceKind::Sampler,
@@ -61,6 +64,7 @@ impl DeviceKind {
         DeviceKind::Fm,
         DeviceKind::Juno,
         DeviceKind::Tx81z,
+        DeviceKind::RePlayer,
     ];
 
     /// The kind `name` names, by the caption `name()` spells — the one mapping between a catalogue entry and the word a file
@@ -82,6 +86,7 @@ impl DeviceKind {
             DeviceKind::Fm => "FM",
             DeviceKind::Juno => "JUNO",
             DeviceKind::Tx81z => "TX81Z",
+            DeviceKind::RePlayer => "RE-PLAYER",
         }
     }
 
@@ -98,6 +103,7 @@ impl DeviceKind {
             DeviceKind::Fm => false,
             DeviceKind::Juno => false,
             DeviceKind::Tx81z => false,
+            DeviceKind::RePlayer => false,
         }
     }
 
@@ -114,6 +120,7 @@ impl DeviceKind {
             DeviceKind::Fm => false,
             DeviceKind::Juno => false,
             DeviceKind::Tx81z => false,
+            DeviceKind::RePlayer => false,
         }
     }
 
@@ -128,6 +135,7 @@ impl DeviceKind {
             DeviceKind::Fm => true,
             DeviceKind::Juno => true,
             DeviceKind::Tx81z => true,
+            DeviceKind::RePlayer => true,
         }
     }
 
@@ -142,6 +150,7 @@ impl DeviceKind {
             DeviceKind::Fm => true,
             DeviceKind::Juno => false,
             DeviceKind::Tx81z => true,
+            DeviceKind::RePlayer => true,
         }
     }
 
@@ -155,6 +164,24 @@ impl DeviceKind {
             DeviceKind::Fm => true,
             DeviceKind::Juno => true,
             DeviceKind::Tx81z => true,
+            DeviceKind::RePlayer => true,
+        }
+    }
+
+    /// Whether this kind's sound is a stored sample the first frame and the rate change reload.
+    ///
+    /// Written out for the reason [`DeviceKind::has_kit`] is: the RE-PLAYER is the one kind whose sound is neither a kit
+    /// nor a patch, and borrowing `has_patch` would make the sampler's zone patch and this sample one answer.
+    pub fn has_sample(self) -> bool {
+        match self {
+            DeviceKind::Acid => false,
+            DeviceKind::Drums => false,
+            DeviceKind::Sampler => false,
+            DeviceKind::PolySampler => false,
+            DeviceKind::Fm => false,
+            DeviceKind::Juno => false,
+            DeviceKind::Tx81z => false,
+            DeviceKind::RePlayer => true,
         }
     }
 
@@ -171,7 +198,8 @@ impl DeviceKind {
             | DeviceKind::PolySampler
             | DeviceKind::Fm
             | DeviceKind::Juno
-            | DeviceKind::Tx81z => count < MAX_DEVICES,
+            | DeviceKind::Tx81z
+            | DeviceKind::RePlayer => count < MAX_DEVICES,
         }
     }
 }
@@ -605,11 +633,12 @@ pub enum Request {
     /// `true` when Shift was held: a normal click isolates the clicked device (or clears a single solo), a Shift-click
     /// adds it to the chain or clears the whole chain when it is already in it.
     ClickSolo { index: usize, chain: bool },
-    /// Toggle the rack's keyboard lock for this device: set it when it names another device or none, clear it when it
-    /// already names this one.
-    ToggleKeyboardLock(usize),
-    /// Toggle the rack's automation lock for this device, with the same set/move/clear rule as the keyboard lock.
-    ToggleAutomationLock(usize),
+    /// Apply the keyboard-lock click rule to this device — the index the key was drawn for, never the selected one.
+    /// `chain` is `true` when Shift was held: a normal click isolates the clicked device (or clears a single lock), a
+    /// Shift-click adds it to the chain or clears the whole chain when it is already in it.
+    ClickKeyboardLock { index: usize, chain: bool },
+    /// Apply the automation-lock click rule to this device, with the same rule as the keyboard lock.
+    ClickAutomationLock { index: usize, chain: bool },
     /// Open this device's card. A request rather than panel state for the same reason the settings card's lists are: what
     /// a card shows is a reading of the machine, and `main` is the only thing allowed to take that reading.
     Open(usize),
@@ -686,6 +715,11 @@ pub enum Request {
     SetZoneLevel { zone: u8, level: f32 },
     /// Remove one zone's document entry from the playing patch; the WAV stays in the folder.
     RemoveZone { zone: u8 },
+    /// Normalise one zone's stored WAV in place on the open draft, through
+    /// [`crate::patch_library::draft_normalise_zone`].
+    NormaliseZone { zone: u8, normalise: Normalise },
+    /// Normalise a RE-PLAYER's stored sound in place, through [`crate::persist::normalise_sound`].
+    NormaliseRePlayerSample { device: usize, normalise: Normalise },
 }
 
 /// A list of devices, the one the panel is showing, and what the other threads read.
@@ -854,8 +888,8 @@ impl Rack {
             + 1;
         install_saved_performance(&self.performance, saved);
         // Locks are live performance state, and every device they could name has just been replaced.
-        self.performance.set_keyboard_lock(None);
-        self.performance.set_automation_lock(None);
+        self.performance.set_keyboard_locks(Vec::new());
+        self.performance.set_automation_locks(Vec::new());
         if let Some(first) = self.devices.first() {
             self.performance.set_focus_device(first.number);
         }
@@ -1264,12 +1298,26 @@ impl Rack {
             ));
         }
         // A lock is live performance state and names a device number; one that pointed at the machine just removed has
-        // nothing left to play or drive.
-        if self.performance.keyboard_lock() == Some(removed_number) {
-            self.performance.set_keyboard_lock(None);
+        // nothing left to play or drive, and the rest of its chain stays.
+        let keyboard_locks = self.performance.keyboard_locks();
+        if keyboard_locks.contains(&removed_number) {
+            self.performance.set_keyboard_locks(
+                keyboard_locks
+                    .iter()
+                    .copied()
+                    .filter(|number| *number != removed_number)
+                    .collect(),
+            );
         }
-        if self.performance.automation_lock() == Some(removed_number) {
-            self.performance.set_automation_lock(None);
+        let automation_locks = self.performance.automation_locks();
+        if automation_locks.contains(&removed_number) {
+            self.performance.set_automation_locks(
+                automation_locks
+                    .iter()
+                    .copied()
+                    .filter(|number| *number != removed_number)
+                    .collect(),
+            );
         }
         self.sync_solo();
         if self.selected >= self.devices.len() {
@@ -1435,32 +1483,27 @@ impl Rack {
         }
     }
 
-    /// Toggle the rack's keyboard lock on the device at `index`; one target at a time, and a second click clears it.
-    pub fn toggle_keyboard_lock(&mut self, index: usize) {
+    /// Apply the keyboard-lock click rule to the device at `index`: a normal click isolates it (or clears a single
+    /// lock), a Shift-click adds it to the chain or clears the whole chain.
+    pub fn click_keyboard_lock(&mut self, index: usize, shift: bool) {
         let Some(device) = self.devices.get(index) else {
             return;
         };
         let number = device.number;
-        let next = if self.performance.keyboard_lock() == Some(number) {
-            None
-        } else {
-            Some(number)
-        };
-        self.performance.set_keyboard_lock(next);
+        let current = self.performance.keyboard_locks();
+        let next = chain_after_click(&current, number, shift);
+        self.performance.set_keyboard_locks(next);
     }
 
-    /// Toggle the rack's automation lock on the device at `index`, like [`Self::toggle_keyboard_lock`].
-    pub fn toggle_automation_lock(&mut self, index: usize) {
+    /// Apply the automation-lock click rule to the device at `index`, like [`Self::click_keyboard_lock`].
+    pub fn click_automation_lock(&mut self, index: usize, shift: bool) {
         let Some(device) = self.devices.get(index) else {
             return;
         };
         let number = device.number;
-        let next = if self.performance.automation_lock() == Some(number) {
-            None
-        } else {
-            Some(number)
-        };
-        self.performance.set_automation_lock(next);
+        let current = self.performance.automation_locks();
+        let next = chain_after_click(&current, number, shift);
+        self.performance.set_automation_locks(next);
     }
 
     /// Fan the rack's solo chain out to every device's mixer gate: `solo_active` is true when any device is soloed,
@@ -1554,6 +1597,7 @@ fn place_on_device(target: PerformanceTarget, number: usize) -> PerformanceTarge
             lfo,
             control,
         },
+        P::RePlayer { control, .. } => P::RePlayer { device, control },
         P::EffectKnob { scope, index } => P::EffectKnob { scope, index },
         P::EffectSwitch { scope, index } => P::EffectSwitch { scope, index },
         P::EffectOn { scope } => P::EffectOn { scope },
@@ -1633,32 +1677,93 @@ mod tests {
     }
 
     #[test]
-    fn toggling_a_lock_key_moves_the_lock_and_a_second_click_clears_it() {
+    fn keyboard_and_automation_lock_chains_follow_the_click_rule() {
         let mut rack = Rack::from_saved(&crate::persist::SavedState::default());
+        rack.add(DeviceKind::Acid).unwrap();
         rack.add(DeviceKind::Acid).unwrap();
         let first = rack.devices()[0].number;
         let second = rack.devices()[1].number;
+        let third = rack.devices()[2].number;
 
-        rack.toggle_keyboard_lock(0);
-        assert_eq!(rack.performance().keyboard_lock(), Some(first));
-        rack.toggle_keyboard_lock(1);
+        // The keyboard lock: normal clicks isolate, a second click clears, Shift adds and removes.
+        rack.click_keyboard_lock(0, false);
+        assert_eq!(*rack.performance().keyboard_locks(), vec![first]);
+        rack.click_keyboard_lock(1, false);
         assert_eq!(
-            rack.performance().keyboard_lock(),
-            Some(second),
-            "clicking another cell's key moves the lock there"
+            *rack.performance().keyboard_locks(),
+            vec![second],
+            "a normal click on another key isolates it"
         );
-        rack.toggle_keyboard_lock(1);
-        assert_eq!(rack.performance().keyboard_lock(), None);
+        rack.click_keyboard_lock(1, false);
+        assert_eq!(*rack.performance().keyboard_locks(), Vec::<usize>::new());
+        rack.click_keyboard_lock(0, false);
+        rack.click_keyboard_lock(1, true);
+        assert_eq!(*rack.performance().keyboard_locks(), vec![first, second]);
+        rack.click_keyboard_lock(2, true);
+        assert_eq!(
+            *rack.performance().keyboard_locks(),
+            vec![first, second, third]
+        );
+        rack.click_keyboard_lock(1, true);
+        assert_eq!(
+            *rack.performance().keyboard_locks(),
+            Vec::<usize>::new(),
+            "Shift on a member clears the whole chain"
+        );
+        rack.click_keyboard_lock(1, false);
+        rack.click_keyboard_lock(0, false);
+        assert_eq!(
+            *rack.performance().keyboard_locks(),
+            vec![first],
+            "a normal click on another key isolates it out of a chain"
+        );
+        rack.click_keyboard_lock(0, false);
+        assert_eq!(
+            *rack.performance().keyboard_locks(),
+            Vec::<usize>::new(),
+            "a normal click on the sole member clears it"
+        );
+        rack.click_keyboard_lock(99, false);
+        assert_eq!(*rack.performance().keyboard_locks(), Vec::<usize>::new());
 
-        rack.toggle_automation_lock(1);
-        assert_eq!(rack.performance().automation_lock(), Some(second));
-        rack.toggle_automation_lock(0);
-        assert_eq!(rack.performance().automation_lock(), Some(first));
-        rack.toggle_automation_lock(0);
-        assert_eq!(rack.performance().automation_lock(), None);
-
-        rack.toggle_keyboard_lock(99);
-        assert_eq!(rack.performance().keyboard_lock(), None);
+        // The automation lock follows the same rule.
+        rack.click_automation_lock(0, false);
+        assert_eq!(*rack.performance().automation_locks(), vec![first]);
+        rack.click_automation_lock(1, false);
+        assert_eq!(*rack.performance().automation_locks(), vec![second]);
+        rack.click_automation_lock(1, false);
+        assert_eq!(*rack.performance().automation_locks(), Vec::<usize>::new());
+        rack.click_automation_lock(0, false);
+        rack.click_automation_lock(1, true);
+        assert_eq!(*rack.performance().automation_locks(), vec![first, second]);
+        rack.click_automation_lock(2, true);
+        assert_eq!(
+            *rack.performance().automation_locks(),
+            vec![first, second, third]
+        );
+        rack.performance().set_focus_device(third);
+        assert_eq!(
+            rack.performance().automation_device(),
+            first,
+            "a focused mapping follows the first automation lock, not the focus"
+        );
+        rack.click_automation_lock(1, true);
+        assert_eq!(
+            *rack.performance().automation_locks(),
+            Vec::<usize>::new(),
+            "Shift on a member clears the whole chain"
+        );
+        rack.click_automation_lock(1, false);
+        rack.click_automation_lock(0, false);
+        assert_eq!(*rack.performance().automation_locks(), vec![first]);
+        rack.click_automation_lock(0, false);
+        assert_eq!(
+            *rack.performance().automation_locks(),
+            Vec::<usize>::new(),
+            "a normal click on the sole member clears it"
+        );
+        rack.click_automation_lock(99, false);
+        assert_eq!(*rack.performance().automation_locks(), Vec::<usize>::new());
     }
 
     #[test]

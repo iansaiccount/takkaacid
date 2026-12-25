@@ -2,13 +2,14 @@
 
 use std::path::Path;
 
+use acid_app::normalise::{self, Normalise};
 use acid_app::patch_library::{
     ImportError, RangeEdge, SavedDraft, SavedLoop, SavedPatch, SavedRegion, ToSavedRegion,
-    add_zone, delete_patch, draft_discard, draft_patch, draft_remove_zone, draft_rename,
-    draft_set_region, draft_set_zone_level, draft_set_zone_range, draft_set_zone_root,
-    draft_stage_zone, free_patch_name, import_sample, list_patches, load_patch, name_from_stem,
-    open_draft, remove_zone, rename_patch, save_draft, set_region, set_zone_level, set_zone_range,
-    set_zone_root,
+    add_zone, delete_patch, draft_discard, draft_normalise_zone, draft_original, draft_patch,
+    draft_remove_zone, draft_rename, draft_set_region, draft_set_zone_level, draft_set_zone_range,
+    draft_set_zone_root, draft_stage_zone, free_patch_name, import_sample, list_patches,
+    load_patch, name_from_stem, open_draft, remove_zone, rename_patch, save_draft, set_region,
+    set_zone_level, set_zone_range, set_zone_root,
 };
 use acid_app::wav;
 use acid_core::sampler::{Loop, Region, Tone};
@@ -97,8 +98,8 @@ fn an_import_keeps_the_recording_whole() {
     );
     let peak = acid_core::analysis::peak(&written);
     assert!(
-        (peak - 0.89).abs() < 0.002,
-        "the whole recording is peak-normalised to the pool's peak, got {peak}"
+        (peak - 0.5).abs() < 0.01,
+        "the import keeps the recording raw at its own amplitude, got {peak}"
     );
 }
 
@@ -630,7 +631,7 @@ fn max_step(samples: &[f32]) -> f32 {
 #[test]
 fn a_re_import_sounds_like_a_phase_16_import() {
     // Pins the numbers the phase-16 cut produced — root, the zone's level field, region start and sustain span. It does
-    // not pin the loop's gain: phase 18 peak-normalises the whole recording, so a loud moment outside the region changes
+    // not pin the loop's gain: the import stores the whole recording raw, so a loud moment outside the region changes
     // the loop's level against what phase 16's region-only normalisation gave.
     let root = tempfile::tempdir().expect("a scratch directory");
     let patches = root.path().join("patches");
@@ -878,6 +879,253 @@ fn a_compressed_file_dropped_into_a_folder_loads() {
         (zone.root_hz - 220.0).abs() < 2.2,
         "and it is the file's own root: {}",
         zone.root_hz
+    );
+}
+
+/// A quiet, high-crest body: low-amplitude tone with a few tall spikes, so `MAX` has a body to lift above `STD`.
+fn quiet_spiky_tone(seconds: f32) -> Vec<f32> {
+    let count = (RATE * seconds) as usize;
+    let mut samples: Vec<f32> = (0..count)
+        .map(|at| 0.02 * (core::f32::consts::TAU * 220.0 * at as f32 / RATE).sin())
+        .collect();
+    let stride = count / 8;
+    assert!(stride > 0, "a spiky tone is long enough to carry spikes");
+    for k in 1..=8 {
+        samples[k * stride - 1] = 0.5;
+    }
+    samples
+}
+
+fn rms(samples: &[f32]) -> f32 {
+    (samples.iter().map(|value| value * value).sum::<f32>() / samples.len() as f32).sqrt()
+}
+
+#[test]
+fn import_sample_stores_raw_audio_and_reuses_identical_files() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let source = root.path().join("quiet.wav");
+    std::fs::write(&source, wav::encode(&quiet_spiky_tone(0.6), RATE))
+        .expect("a test writes its own wav");
+
+    let imported = import_sample(&source, &patches, RATE, launch()).expect("an import");
+    assert_eq!(imported.name, "QUIET");
+    let folder = patches.join("QUIET");
+    let raw_peak = imported.patch.zones[0]
+        .sample
+        .iter()
+        .fold(0.0_f32, |worst, value| worst.max(value.abs()));
+    assert!(
+        (raw_peak - 0.5).abs() < 0.01,
+        "the import stores the file raw, peak {raw_peak}"
+    );
+    assert!(
+        raw_peak < normalise::CEILING,
+        "the raw import is not lifted to the ceiling: {raw_peak}"
+    );
+
+    // The same external file again into the same patch folder reuses its one WAV.
+    let again = add_zone(&source, &patches, "QUIET", RATE).expect("the same file again");
+    assert_eq!(again.patch.zones.len(), 2);
+    assert_eq!(
+        saved_sources(&folder),
+        vec!["quiet.wav".to_string(), "quiet.wav".to_string()],
+        "identical encoded audio reuses the existing file"
+    );
+    assert_eq!(
+        wav_names(&folder),
+        vec!["quiet.wav".to_string()],
+        "no copy was written"
+    );
+
+    // Different audio under the same stem takes the next free name.
+    let other_dir = root.path().join("other");
+    std::fs::create_dir_all(&other_dir).expect("a folder");
+    let other = other_dir.join("quiet.wav");
+    std::fs::write(&other, wav::encode(&quiet_spiky_tone(0.5), RATE)).expect("different audio");
+    let added = add_zone(&other, &patches, "QUIET", RATE).expect("different audio lands");
+    assert_eq!(added.patch.zones.len(), 3);
+    assert_eq!(
+        saved_sources(&folder).last().map(String::as_str),
+        Some("quiet-2.wav"),
+        "different audio under the same stem takes the next free name"
+    );
+    assert_eq!(
+        wav_names(&folder),
+        vec!["quiet-2.wav".to_string(), "quiet.wav".to_string()]
+    );
+}
+
+#[test]
+fn a_source_already_in_the_patch_folder_is_reused() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let piano = a_wav_file(root.path(), "piano.wav", 220.0);
+    import_sample(&piano, &patches, RATE, launch()).expect("an import");
+    let folder = patches.join("PIANO");
+    let existing = a_wav_file(&folder, "existing.wav", 440.0);
+    let before = wav_names(&folder);
+    assert_eq!(before.len(), 2);
+
+    let added = add_zone(&existing, &patches, "PIANO", RATE).expect("a file already in the folder");
+    assert_eq!(added.patch.zones.len(), 2);
+    assert_eq!(
+        saved_sources(&folder).last().map(String::as_str),
+        Some("existing.wav"),
+        "the folder's own file is reused by name"
+    );
+    assert_eq!(wav_names(&folder), before, "no WAV was added");
+}
+
+#[test]
+fn draft_stage_zone_stages_only_created_files() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let piano = a_wav_file(root.path(), "piano.wav", 220.0);
+    import_sample(&piano, &patches, RATE, launch()).expect("an import");
+    let folder = patches.join("PIANO");
+    let keep = a_wav_file(&folder, "keep.wav", 330.0);
+    let originals = wav_names(&folder);
+
+    let (mut draft, _) = open_draft(&patches, "PIANO", RATE).expect("a draft opens");
+    let new = a_wav_file(root.path(), "new.wav", 440.0);
+    draft_stage_zone(&mut draft, &new, RATE).expect("a new file stages");
+    assert_eq!(
+        draft.staged,
+        vec!["new.wav".to_string()],
+        "a created file is staged"
+    );
+    assert!(folder.join("new.wav").is_file());
+
+    // The same bytes again reuses the file and stages nothing new.
+    draft_stage_zone(&mut draft, &new, RATE).expect("the same bytes reuse");
+    assert_eq!(
+        draft.staged,
+        vec!["new.wav".to_string()],
+        "a reused file is not staged again"
+    );
+
+    // A file already in the folder is reused by its own name and never staged.
+    draft_stage_zone(&mut draft, &keep, RATE).expect("a folder file reuses");
+    assert_eq!(
+        draft.staged,
+        vec!["new.wav".to_string()],
+        "a pre-existing file is never staged"
+    );
+
+    draft_discard(&draft);
+    assert!(
+        !folder.join("new.wav").exists(),
+        "discard removes the file it created"
+    );
+    assert!(
+        folder.join("keep.wav").is_file(),
+        "discard leaves a reused pre-existing file"
+    );
+    assert_eq!(wav_names(&folder), originals, "only the created file went");
+}
+
+#[test]
+fn draft_normalise_zone_rewrites_in_place_for_both_modes() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let quiet = root.path().join("quiet.wav");
+    std::fs::write(&quiet, wav::encode(&quiet_spiky_tone(0.6), RATE))
+        .expect("a test writes its own wav");
+    import_sample(&quiet, &patches, RATE, launch()).expect("an import");
+    let folder = patches.join("QUIET");
+    let (mut draft, _) = open_draft(&patches, "QUIET", RATE).expect("a draft opens");
+    let source_name = draft.document.zones[0].source.clone();
+    let path = folder.join(&source_name);
+    let before_bytes = std::fs::read(&path).expect("the raw file reads");
+    let before_names = wav_names(&folder);
+
+    let standard_patch = draft_normalise_zone(&mut draft, 0, RATE, Normalise::Standard)
+        .expect("Standard normalises");
+    assert_eq!(
+        wav_names(&folder),
+        before_names,
+        "normalise creates no new WAV"
+    );
+    let standard_bytes = std::fs::read(&path).expect("the normalised file reads");
+    assert_ne!(standard_bytes, before_bytes, "the same path was rewritten");
+    let standard_stored = wav::decode(&standard_bytes, RATE).expect("the rewritten WAV decodes");
+    let standard_peak = acid_core::analysis::peak(&standard_stored);
+    assert!(
+        standard_peak <= normalise::CEILING + 1e-4
+            && (standard_peak - normalise::CEILING).abs() < 0.002,
+        "Standard peaks at the ceiling, got {standard_peak}"
+    );
+    let standard_rms = rms(&standard_stored);
+    let compiled_error = standard_patch.zones[0]
+        .sample
+        .iter()
+        .zip(standard_stored.iter())
+        .map(|(one, other)| (one - other).abs())
+        .fold(0.0_f32, f32::max);
+    assert!(
+        compiled_error < 1e-3,
+        "the draft compiles the rewritten sample, lost {compiled_error}"
+    );
+    let original = draft_original(&draft, RATE);
+    let original_rms = rms(&original.zones[0].sample);
+    assert!(
+        (original_rms - standard_rms).abs() < 1e-3,
+        "draft_original sees the normalised sample: {original_rms} against {standard_rms}"
+    );
+
+    let max_patch =
+        draft_normalise_zone(&mut draft, 0, RATE, Normalise::Max).expect("Max normalises");
+    assert_eq!(wav_names(&folder), before_names, "Max creates no new WAV");
+    let max_bytes = std::fs::read(&path).expect("the max file reads");
+    assert_ne!(max_bytes, standard_bytes, "Max rewrites the same path");
+    let max_stored = wav::decode(&max_bytes, RATE).expect("the rewritten WAV decodes");
+    let max_peak = acid_core::analysis::peak(&max_stored);
+    assert!(
+        max_peak <= normalise::CEILING + 1e-4,
+        "Max stays under the ceiling, got {max_peak}"
+    );
+    let max_rms = rms(&max_stored);
+    assert!(
+        max_rms > standard_rms + 0.05,
+        "Max lifts the body: STD {standard_rms}, MAX {max_rms}"
+    );
+    assert!(
+        (rms(&max_patch.zones[0].sample) - max_rms).abs() < 1e-3,
+        "the draft compiles the Max sample"
+    );
+
+    // A silent zone is refused with Silent and leaves the patch and its file untouched.
+    let silent_patches = root.path().join("silent-patches");
+    let silent_folder = silent_patches.join("SILENT");
+    std::fs::create_dir_all(&silent_folder).expect("a folder");
+    let silent_bytes = wav::encode(&vec![0.0_f32; 480], RATE);
+    std::fs::write(silent_folder.join("silent.wav"), &silent_bytes).expect("a silent wav writes");
+    let document = serde_json::json!({
+        "name": "SILENT",
+        "zones": [{ "source": "silent.wav", "root_hz": 220.0, "level": 1.0, "looped": false }],
+        "launch": Tone::LAUNCH
+    });
+    std::fs::write(
+        silent_folder.join("patch.json"),
+        serde_json::to_vec(&document).expect("json"),
+    )
+    .expect("the document writes");
+    let (mut silent_draft, _) =
+        open_draft(&silent_patches, "SILENT", RATE).expect("a silent draft opens");
+    let before_document = silent_draft.document.clone();
+    match draft_normalise_zone(&mut silent_draft, 0, RATE, Normalise::Standard) {
+        Err(error) => assert_eq!(error, ImportError::Silent, "a silent zone is refused"),
+        Ok(_) => panic!("a silent zone must not normalise"),
+    }
+    assert_eq!(
+        silent_draft.document, before_document,
+        "a silent zone leaves the patch untouched"
+    );
+    assert_eq!(
+        std::fs::read(silent_folder.join("silent.wav")).expect("the silent wav reads"),
+        silent_bytes,
+        "and its file untouched"
     );
 }
 
@@ -1603,6 +1851,14 @@ fn wav_names(folder: &Path) -> Vec<String> {
         .iter()
         .map(|path| path.file_name().unwrap().to_string_lossy().into_owned())
         .collect()
+}
+
+/// The source file names of every zone in a patch folder's document, in document order.
+fn saved_sources(folder: &Path) -> Vec<String> {
+    let document: SavedPatch =
+        serde_json::from_slice(&std::fs::read(folder.join("patch.json")).expect("the document"))
+            .expect("json");
+    document.zones.into_iter().map(|zone| zone.source).collect()
 }
 
 #[test]

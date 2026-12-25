@@ -42,8 +42,8 @@ Three tables and the files: every gesture, the factory controller map, and the w
 | click the routing toggle under a track slot's `ON` key | move that slot between the channel and beside it; it reads `SEND` (the default) or lit `INSERT`, and nothing is cut |
 | click `MUTE` | silence the strip without stopping it; a normal click isolates that strip (or unmutes it when it is the only muted one), and `Shift`-click adds it to the mute chain or clears the chain when it is already in it |
 | click `SOLO` | hear this strip and silence the others; a soloed strip plays even when muted by hand, and a normal click isolates that strip (or clears it when it is the only one soloed) while `Shift`-click adds it to the solo chain or clears the chain when it is already in it; clearing solo restores every manual mute |
-| click the keyboard lock key | pin notes from every open port and the computer keyboard to this strip, overriding `NOTE FOCUS` and its `PORTS`/`CHANNEL` filters (not `CTRL ONLY`); click the lit key to clear, another strip's to move the lock |
-| click the automation lock key | send `FOCUSED` device-scoped mappings to this strip while explicit `DEV n` mappings and rack/global targets stay; click the lit key to clear, another strip's to move the lock |
+| click the keyboard lock key | put this strip in the keyboard chain: every locked device hears notes from every open port and the computer keyboard, overriding `NOTE FOCUS` and its `PORTS`/`CHANNEL` filters (not `CTRL ONLY`); a normal click isolates that strip (or clears it when it is the only one locked), and `Shift`-click adds it to the chain or clears the chain when it is already in it |
+| click the automation lock key | put this strip in the automation chain: `FOCUSED` device-scoped mappings drive every locked device while explicit `DEV n` mappings and rack/global targets stay; a normal click isolates that strip (or clears it when it is the only one locked), and `Shift`-click adds it to the chain or clears the chain when it is already in it |
 | drag the master fader | the whole rack's output level |
 | click an `ON` key | switch that effect on or off; a reverb clears its tail, a delay fades it out |
 | click the compressor's `FAST` / `SLOW` key | the attack: a transient caught in 5 ms, or let through for 35 |
@@ -62,13 +62,14 @@ performance map ([`14-midi`](14-midi.md), [`29-performance-templates`](29-perfor
 the four sends, `PRE`/`POST`, `SOLO`, `MUTE`, `KEY LOCK` and `AUTO LOCK`,
 and the focused band's six knobs, two switches and `ON`, each either for the focused row or an explicit device/band
 (`DEV n <name>`, `TRACK FX 1`, `GLOBAL EQ` and so on). The face's tone dials, `SWING`, `PATTERN`, octave, transpose and
-`REVERSE`, the sampler's and polysampler's `ZONE`, the FM machine's `ALGO`, all three machines' LFOs and their amp-envelope
-dials, and the selected drum voice's dials, filter, hit and mute can all be taught too. The timeline's drawn lane arm icons,
+`REVERSE`, the sampler's and polysampler's `ZONE`, the FM machine's `ALGO`, the RE-PLAYER's `START`, `REPITCH` and
+`RESTART`, all the sampler-family machines' LFOs and their amp-envelope dials, and the selected drum voice's dials, filter,
+hit and mute can all be taught too. The timeline's drawn lane arm icons,
 the deck's `RECORD`, `BACK` and `FWD` keys, and the `PERFORMANCE` rows for `RECORD`, `ARM NOTE`, `ARM AUTO`, `BAR BACK` and
 `BAR FORWARD` can be taught too.
-A face pick names its current machine; a `FOCUSED` device-scoped target follows the automation lock's machine when one is
-set, else the selected strip, while an explicit `DEV n` target stays on that machine. Both locks can be taught with
-`LEARN`, and neither is saved with the session or a rack file.
+A face pick names its current machine; a `FOCUSED` device-scoped target follows the automation chain — every locked
+device — when one is set, else the selected strip, while an explicit `DEV n` target stays on that machine. Both locks can
+be taught with `LEARN`, and neither is saved with the session or a rack file.
 **On a strip cell**
 
 | Gesture | What it does |
@@ -76,8 +77,8 @@ set, else the selected strip, while an explicit `DEV n` target stays on that mac
 | click | put that device on the panel |
 | click `S` | solo that device: hear it and silence the others, without changing their manual mutes; a normal click isolates that device (or clears it when it is the only one soloed), and `Shift`-click adds it to the solo chain or clears the chain when it is already in it |
 | click `M` | mute that device; a normal click isolates that device (or unmutes it when it is the only muted one), and `Shift`-click adds it to the mute chain or clears the chain when it is already in it |
-| click `KEY LOCK` | pin notes from every open port and the computer keyboard to that device, overriding `NOTE FOCUS` and its `PORTS`/`CHANNEL` filters (not `CTRL ONLY`); click the lit key to clear, another cell's to move the lock |
-| click `AUTO LOCK` | send `FOCUSED` device-scoped mappings to that device while explicit `DEV n` mappings and rack/global targets stay on their own; click the lit key to clear, another cell's to move the lock |
+| click `KEY LOCK` | put that device in the keyboard chain: every locked device hears notes from every open port and the computer keyboard, overriding `NOTE FOCUS` and its `PORTS`/`CHANNEL` filters (not `CTRL ONLY`); a normal click isolates that device (or clears it when it is the only one locked), and `Shift`-click adds it to the chain or clears the chain when it is already in it |
+| click `AUTO LOCK` | put that device in the automation chain: `FOCUSED` device-scoped mappings drive every locked device while explicit `DEV n` mappings and rack/global targets stay on their own; a normal click isolates that device (or clears it when it is the only one locked), and `Shift`-click adds it to the chain or clears the chain when it is already in it |
 | drag | move the machine to another slot; the panel follows it |
 
 **On a sampler**
@@ -91,11 +92,11 @@ set, else the selected strip, while an explicit `DEV n` target stays on that mac
 | click the patch name | open the patch card: your own patches (each with a pencil at its right edge) above `NEW PATCH FROM A SAMPLE` and the sixteen, the playing one lit, with `PREV`/`NEXT` paging, a `PAGE n / m` readout and a window that scrolls with the wheel |
 | click a patch row | make that patch the machine's; the card closes, the six dials take its launch positions, and `VOLUME` and both LFOs stay |
 | click the headphone button | toggle the audition, whose tip reads `AUDITION`: while it is lit the card loops the first sounding zone of the patch row the pointer is on through the output, moving the pointer off the rows or a second click silences it |
-| click `NEW PATCH FROM A SAMPLE` | open the sample browser (`CHOOSE A SAMPLE`): a click previews a file by looping it, `LOAD` imports it as a patch of your own named after it and rooted at the note it is sounding, and `CANCEL` loads nothing |
+| click `NEW PATCH FROM A SAMPLE` | open the sample browser (`CHOOSE A SAMPLE`): a click previews a file by looping it, `LOAD` imports it raw as a patch of your own named after it and rooted at the note it is sounding, and the new patch's edit card opens on the draft; `CANCEL` loads nothing |
 | click the pencil on a patch of yours | make it the playing patch and open its edit card, `EDIT <NAME>`; a factory patch is part of the app and has no pencil |
 | click `RENAME` | swap the title for the name field; Enter or clicking elsewhere in the card folds the name into the draft, Escape cancels the field, a taken name lands beside as `(2)` |
 | click a row in `ZONES` | select that zone for the editor and write the same `ZONE` value the face reads; the wheel scrolls the list |
-| click `+ ADD A ZONE` | open the sample browser (`CHOOSE A SAMPLE`) to pick a recording to add to the patch playing as a zone of the draft — a WAV, an MP3, a FLAC, an OGG or an M4A; the WAV is staged in the folder until `SAVE` |
+| click `+ ADD A ZONE` | open the sample browser (`CHOOSE A SAMPLE`) to pick a recording to add to the patch playing as a zone of the draft — a WAV, an MP3, a FLAC, an OGG or an M4A; a newly created WAV is staged in the folder until `SAVE`, a reused file is left alone, and the edit card reopens on the draft |
 | click `DELETE ZONE` twice | remove the selected zone from the patch document; its WAV stays in the folder |
 | click `DELETE PATCH` twice | delete the patch's folder at once and take it off the device that was playing it; it does not wait for `SAVE` |
 | click `RANGE` low/high `-` / `+` | move that edge one key; `low` moves the previous zone's shared boundary, `high` this zone's |
@@ -110,6 +111,8 @@ set, else the selected strip, while an explicit `DEV n` target stays on that mac
 | click `LOOP` | turn the sustain loop on or off; turning it back on while the card is open restores the pair; the sustain handle keys work only while it is on, and the loop is independent of the playback start and end |
 | click `RESET` | restore the region the import recorded from the whole file |
 | click `MASH` | roll a random start and end and may turn the sustain loop on or off, keeping a substantial span that begins in the body so the sample still sounds |
+| click `NORM STD` | rewrite the selected zone's stored WAV in place — the same file, no copy or rename — peak-normalising the kept ten-second slice to `0.89` |
+| click `NORM MAX` | rewrite the selected zone's stored WAV in place, peak-normalising to `0.89` then lifting a quiet slice to an RMS of `0.25` under that ceiling; an already-loud slice is unchanged from `STD` |
 | click `SAVE` | write the whole draft once — a renamed folder moves with its document — and keep the card open clean; lit while there are unsaved edits |
 | click `CANCEL` | discard the whole draft, remove any WAV staged by `+ ADD A ZONE`, restore the saved patch, and close the card |
 | type in `NOTE`, hold `PREVIEW` | play the typed note name or MIDI number through the published draft while held; releasing stops it. Enter in the field does the same while held and keeps focus |
@@ -120,14 +123,29 @@ set, else the selected strip, while an explicit `DEV n` target stays on that mac
 | drag `DEPTH` | how far that LFO moves its destination |
 | drag `RETRIG` | restart this LFO every 1–64 clock steps, or `OFF` at the bottom of the sweep to run free; the count keeps going across pattern changes |
 
-**On the roll (a `POLYSAMPLER` or `FM`)**
+**On a RE-PLAYER**
+
+| Gesture | What it does |
+|---|---|
+| drag `START` | where the next note begins in the loaded sample, in seconds, clamped to its duration; dimmed and unwritable with no sample |
+| click the sample heading | open the `SAMPLE` card: whole-sample waveform, start line, `START` seconds field, `LOAD`, `NORM STD`, `NORM MAX`, `CLOSE`; a click outside, `Escape` or `CLOSE` puts it away |
+| drag the waveform's start line | set `START` directly in seconds, clamped to the sample's duration |
+| type in the card's `START` field, press Enter or click away | set `START` in seconds from zero to the sample's end; invalid or out-of-range text is a notice |
+| click `LOAD` in the sample card | open the sample browser on the sounds store (or the data directory when there is none); its `LOAD` imports the whole chosen file raw under `<data>/sounds/<name>/<name>.wav`, and the sample card reopens |
+| click `NORM STD` in the sample card | rewrite the stored `<name>/<name>.wav` in place — no copy or rename — peak-normalising the whole file to `0.89` |
+| click `NORM MAX` in the sample card | rewrite the stored sound in place, peak-normalising to `0.89` then lifting a quiet recording to an RMS of `0.25` under that ceiling; an already-loud recording is unchanged from `STD`; with no sample loaded the keys do nothing |
+| click `REPITCH` | key tracking on or off; lit is on (the launch state), so C3 plays native speed and semitones shift speed |
+| click `RESTART` | restart every new note at `START` or not; lit is on (the launch state), so unlit carries a held, advancing voice on from where it is |
+
+**On the roll (a `POLYSAMPLER`, `FM`, `JUNO`, `TX81Z` or `RE-PLAYER`)**
 
 | Gesture | What it does |
 |---|---|
 | click an empty cell | add a length-1 note at that pitch row and column, select it and make the column the selection |
 | click a note | select it and make its column the selection |
 | drag a note | move it by whole cells and semitones, keeping its length, inside the bar and the playable range |
-| drag its right edge | resize it in whole grid cells, from one cell to the end of the bar |
+| drag its right edge | resize it in whole grid cells inside the bar, from one cell to the end of the bar |
+| type in `NOTE LEN` | with a note highlighted, set its exact length in cells from 1 to 65535 (it may pass the bar); Enter or leaving the field commits, invalid text or zero is a notice, one undo step |
 | double-click a note | delete it and clear the selection |
 | Shift+click a note | toggle its accent |
 | wheel over the roll | scroll the two-octave pitch window |
@@ -193,9 +211,10 @@ effect tails and sets the transport to stopped immediately; nothing needs dismis
 **The panel's own keys:** `REVERSE`, `TRANS -`, the transpose's readout, `TRANS +`, `GRID` and the grid's readout, then `LEARN`, in the
 bottom row; `OCT -` [octave well] `OCT +` `CLEAR` `SHUFFLE` in the performance row's left cluster, with `RANDOM`, density and
 scale at its right; `SAVE` `BANKS` `STEP` `COPY` `PASTE` `ROLL` `MIX` in the switch row
-(`BANK` and `PATTERN` are engraved and do nothing yet; `ROLL` appears on a `POLYSAMPLER` and an `FM` machine). The timeline's `SNAP`, `TOUCH`/`LATCH`, `LANE` and `ENV` keys open its automation lane editor and clip-envelope view.
+(`BANK` and `PATTERN` are engraved and do nothing yet; `ROLL` appears on a `POLYSAMPLER`, `FM`, `JUNO`, `TX81Z` and
+`RE-PLAYER`). The timeline's `SNAP`, `TOUCH`/`LATCH`, `LANE` and `ENV` keys open its automation lane editor and clip-envelope view.
 **The strip above the panel:** two rows of four slots. A filled slot is a cell — a click selects that device, its `S` solos it,
-its `M` mutes it, its `KEY LOCK` and `AUTO LOCK` icon keys pin notes and focused mappings to it, and dragging it moves it in
+its `M` mutes it, its `KEY LOCK` and `AUTO LOCK` icon keys add it to the keyboard or automation chain, and dragging it moves it in
 the rack; an empty slot reads `EMPTY SLOT` and opens the picker; `+` at the right wall adds one.
 
 ## The factory controller map
@@ -269,7 +288,7 @@ and tempo wells at the right.
 machine's, and the name of the kit it plays), `MUTE OFF` / `MUTE ON`, `REMOVE`, `DUPLICATE`, `CLOSE`. Each of these keys except the `NAME` field explains itself on hover, and
 `REMOVE`'s hint names the machine it would take out.
 
-**The picker.** `ADD DEVICE`, a row per kind (`ACID`, `DRUMS`, `SAMPLER`, `POLYSAMPLER`, `FM`), and `CLOSE`; a row's hint names the kind it would add.
+**The picker.** `ADD DEVICE`, a row per kind (`ACID`, `DRUMS`, `SAMPLER`, `POLYSAMPLER`, `FM`, `JUNO`, `TX81Z`, `RE-PLAYER`), and `CLOSE`; a row's hint names the kind it would add.
 
 **The drum machine's face.** `DRUMS` is the device; its seven dials are the selected voice's — `ATTACK`, `DECAY`, `SUSTAIN`,
 `RELEASE`, `CUT OFF`, `RESONANCE`, `TUNE` — with the three-way key `LP | BP | HP` beside them, `HIT` to audition that voice,
@@ -305,7 +324,8 @@ changes), a wheel-scrollable `ZONES` list with a row per zone (range, root and l
 `low`/`high` `-`/`+` steppers and an `AUTO` per edge, `ROOT` and `LEVEL` with `-`/`+`, `NOTE` with a `PREVIEW` key (a note
 name or MIDI number played through the draft while `PREVIEW` or Enter is held), the selected zone's drawn wave with four
 handles, the handle keys `START` `END` `SUS START` `SUS END` and a `TIME` field in seconds, and `-` `+` `SNAP` `LOOP`
-`RESET` `MASH` `CLOSE` (which discards the draft). Every edit is a draft until `SAVE`; `CANCEL`, `CLOSE`, `Escape` and a click
+`RESET` `MASH` `NORM STD` `NORM MAX` `CLOSE` (which discards the draft). Every document edit is a draft until `SAVE`; the normalise
+write is immediate and has no undo; `CANCEL`, `CLOSE`, `Escape` and a click
 outside discard it, while a click inside the card does nothing. A factory patch has no pencil and no edit card. Edit card
 keys explain themselves on hover, and `EDIT`/`RENAME`/`CANCEL`/`SAVE`/`PREVIEW` name the card's own keys. A sampler's
 device card carries no `KIT` row.
@@ -320,6 +340,18 @@ rolls length-1 notes and leaves the step half alone. Step entry needs `ROLL` ope
 be released and writes once at the captured column, with `LEN`'s length clipped to the bar and one walk of `STEP` if `STEP`
 is on; a card, closing the roll, a device or pattern change, or focus lost cancels the pending chord. `Ctrl+Z` undoes the
 last edit in the current roll session; closing the roll clears that history.
+
+**The RE-PLAYER's face.** `RE-PLAYER` is the eighth kind: one monophonic voice over one sample, with no `ZONE` and no patch
+box. The first six tone cells are `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY` and `ACCENT`; the seventh is the
+`START` dial, in seconds (dim and unwritable with no sample). Below are the `ADSR`, `LFO1` and `LFO2` boxes with the
+sampler's captions, including `RETRIG`. The shared performance row holds the sample heading in its open middle — `NO SAMPLE`
+before a file is loaded, `MISSING` when a saved sample cannot be found or decoded, else the sample's name — and the band's
+upper row holds the `REPITCH` and `RESTART` toggle keys at the left, both lit at launch. Clicking the heading opens the
+`SAMPLE` card: a whole-sample waveform with a draggable start line, a `START` seconds field, `LOAD`, `NORM STD`, `NORM MAX` and `CLOSE`; edits apply
+live, `LOAD` opens the sample browser, and invalid start text says `that is not a time in seconds`. The sample heading and
+card are not learnable; `START`, `REPITCH` and `RESTART` are. Its roll is the shared one (above) with the `NOTE LEN` field
+and continuation marker; `REPITCH` on tracks the keyboard around C3 (MIDI 48), off plays every key at native speed, and
+`RESTART` on restarts every note at `START` while off carries a held, advancing voice on from where it is.
 
 **The FM machine's face.** `FM` is the fifth kind: the six tone dials (`TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`,
 `ACCENT`) and `ALGO` in the seventh cell as a digital display with up/down keys choosing one of the thirty-two algorithms (click the display or its keys, then `up`/`down` cycle them); the tone row sits above one row of three effect-style boxes — **`ADSR`** first (`ATTACK`, `DECAY`, `SUSTAIN` and `RELEASE`), then **`LFO1`** and **`LFO2`** — whose amp envelope launches neutral (0 ms attack/release, 100 % sustain) so the DX7 envelopes stay in charge until `ATTACK`, `SUSTAIN` or `RELEASE` moves; each LFO box has its five controls; the shared performance row is below, with the patch heading (`FM INIT` at
@@ -404,10 +436,19 @@ and of a rack.
 **The sample browser:** a two-column modal headed `CHOOSE A SAMPLE` with the directory at the top right: a **left sidebar**
 of quick-start points — `HOME`, `DATA`, and the `VOCODER` and `PATCHES` stores when they exist, with the current folder's
 point lit — and the right-hand listing in the card's readable text size, holding the `..` row above the folders (`name/`) and
-the audio files, `SELECTED: <name>` or `NO FILE SELECTED` beside `LOAD` and `CANCEL`. A click on a sidebar point or a folder
-walks the listing there; a click on a file loops it through the output as a preview; `LOAD` takes the selected file,
-`CANCEL` or `Escape` loads nothing, and either clears the preview. The vocoder's and robot's `SAMPLE` door and the sampler's
-`NEW PATCH FROM A SAMPLE` row all open it.
+the audio files, `SELECTED: <name>` or `NO FILE SELECTED` beside `LOAD` and `CANCEL`. No door shows a normalise key: the
+browser only imports the selected file raw, and normalisation is the explicit `NORM STD` / `NORM MAX` action in the sampler
+edit card and the RE-PLAYER sample card. A file already in a patch's folder is reused by its own name;
+identical audio already in that folder is reused rather than copied beside, so adding the same recording to a patch a
+second time writes nothing while a second `NEW PATCH FROM A SAMPLE` lands beside as `NAME (2)`; a RE-PLAYER re-import of
+identical audio reuses the same sound name and folder in place, and only different audio under a taken name lands beside
+as `-2`, `-3`. A click on a
+sidebar point or a folder walks the listing there; a click on a file loops it through the output as a preview; `LOAD` takes
+the selected file, `CANCEL` or `Escape` loads nothing, and either clears the preview. The vocoder's and robot's `SAMPLE`
+door, the sampler's `NEW PATCH FROM A SAMPLE` and `+ ADD A ZONE` rows and the RE-PLAYER's `LOAD` key all open it; the
+sampler's `NEW PATCH FROM A SAMPLE` opens the new patch's edit card after the import, `+ ADD A ZONE` returns to the edit
+card, and the RE-PLAYER's `LOAD` reopens the sample card. The vocoder door keeps its `SELECTED` label beside `LOAD` and its
+flat store; the RE-PLAYER's `LOAD` starts on the sounds store when there is one.
 
 **The help card** has four sections — `STEPS`, `KEYBOARD`, `MIDI`, `NOTES`.
 
@@ -423,6 +464,9 @@ walks the listing there; a click on a file loops it through the output as a prev
 | `banks/<name>.json` | one file per saved pattern bank: its sixty-four patterns and the machine it was written from. That kind is a warning, not a check — a bank from another machine loads and plays nothing, and the status line says so |
 | `kits/<name>/` | a kit: its `kit.json` and one `<VOICE>.wav` per sampled voice. The three that ship are compiled into the app and have no folder here; a kit is written when a session that plays an edited one is saved |
 | `racks/<name>.json` | one file per saved rack: every machine with its patch, bank, kit, colour, routes and mix — and **no** tempo and no song name, so recalling it changes the machines and not the clock |
+| `patches/<PATCH>/` | one folder per sampler or PolySampler patch of your own: its `patch.json` plus a `<name>.wav` per zone, imported raw; a file already in the folder is reused by its own name and identical audio already in that folder is reused, and a different recording under the same stem lands beside as `<name>-2.wav`; the edit card's `NORM STD` / `NORM MAX` rewrites the selected zone's WAV in place, with no copy |
+| `sounds/<NAME>/<NAME>.wav` | the RE-PLAYER's imported samples: one mono i16 WAV per sample in a folder of its own, the whole imported file raw; the session keeps only the stored name, an identical re-import reuses the same name and folder (never `-2`), a different recording under the same name lands beside as `<NAME>-2/<NAME>-2.wav`, an old flat `<data>/sounds/<NAME>.wav` migrates into its folder on load, and the sample card's `NORM STD` / `NORM MAX` rewrites that file in place |
+| `vocoder/` | the vocoder's sample store, flat: one file per sample, reused in place when a file already there is imported again |
 
 Song, bank and rack names are trimmed, limited to 48 characters, and may not contain `/ \ : * ? " < > |` or start with a dot.
 

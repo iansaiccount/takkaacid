@@ -161,7 +161,21 @@ pub fn decode_any(bytes: &[u8], rate: f32) -> Result<Arc<[f32]>, DecodeError> {
             wav::decode_upto(bytes, rate, wav::MAX_SAMPLES).map_err(DecodeError::Wav)
         }
         Some(container @ (Container::Mp3 | Container::Flac | Container::Ogg | Container::M4a)) => {
-            symphonia_any(bytes, container, rate)
+            symphonia_any(bytes, container, rate, Some(wav::MAX_SAMPLES))
+        }
+        None => Err(DecodeError::Unknown),
+    }
+}
+
+/// The same one entry with no length cap: the whole file, whatever container it came in.
+///
+/// This is the RE-PLAYER's door. The WAV arm is [`wav::decode_full`], the compressed arm decodes to the end of the
+/// stream instead of stopping at a budget, and both finish in the same fold and resample as [`decode_any`].
+pub fn decode_any_full(bytes: &[u8], rate: f32) -> Result<Arc<[f32]>, DecodeError> {
+    match Container::sniff(bytes) {
+        Some(Container::Wav) => wav::decode_full(bytes, rate).map_err(DecodeError::Wav),
+        Some(container @ (Container::Mp3 | Container::Flac | Container::Ogg | Container::M4a)) => {
+            symphonia_any(bytes, container, rate, None)
         }
         None => Err(DecodeError::Unknown),
     }
@@ -169,11 +183,16 @@ pub fn decode_any(bytes: &[u8], rate: f32) -> Result<Arc<[f32]>, DecodeError> {
 
 /// The compressed arms: symphonia demuxes and decodes, and this crate's own fold and resample finish the job.
 ///
-/// The decode stops once it has enough frames to answer `wav::MAX_SAMPLES` at the engine's rate, so a four-minute track costs
-/// the ten seconds the import keeps and a little more, not four minutes of `f32`. A failure before any audio is [`Broken`];
-/// a failure after some is the cut a short decode always was — a half-copied file imports what it has, exactly as a WAV cut
-/// at the cap does.
-fn symphonia_any(bytes: &[u8], container: Container, rate: f32) -> Result<Arc<[f32]>, DecodeError> {
+/// With a `budget`, the decode stops once it has enough frames to answer `limit` samples at the engine's rate, so a
+/// four-minute track costs the ten seconds the import keeps and a little more, not four minutes of `f32`. Without one it
+/// reads the stream to its end. A failure before any audio is [`Broken`]; a failure after some is the cut a short decode
+/// always was — a half-copied file imports what it has, exactly as a WAV cut at the cap does.
+fn symphonia_any(
+    bytes: &[u8],
+    container: Container,
+    rate: f32,
+    limit: Option<usize>,
+) -> Result<Arc<[f32]>, DecodeError> {
     use symphonia::core::codecs::CodecParameters;
     use symphonia::core::codecs::audio::AudioDecoderOptions;
     use symphonia::core::errors::Error;
@@ -222,7 +241,7 @@ fn symphonia_any(bytes: &[u8], container: Container, rate: f32) -> Result<Arc<[f
     let mut interleaved: Vec<f32> = Vec::new();
     let mut channels = 0usize;
     let mut file_rate = 0.0f32;
-    let mut budget = 0usize;
+    let mut budget: Option<usize> = None;
     // The end of the media, and a container that stops inside a header, are both how a file ends — and a cut is what a cut
     // always was, so neither is an error here.
     while let Ok(Some(packet)) = format.next_packet() {
@@ -241,7 +260,7 @@ fn symphonia_any(bytes: &[u8], container: Container, rate: f32) -> Result<Arc<[f
             let spec = decoded.spec();
             channels = spec.channels().count().max(1);
             file_rate = spec.rate() as f32;
-            budget = wav::needed_frames(wav::MAX_SAMPLES, file_rate, rate);
+            budget = limit.map(|limit| wav::needed_frames(limit, file_rate, rate));
         }
         // `copy_to_vec_interleaved` *replaces* its vector rather than appending to it, which is how the first version of
         // this loop ended up importing the last frame of a file. The buffer is written into the end of the accumulator
@@ -250,13 +269,17 @@ fn symphonia_any(bytes: &[u8], container: Container, rate: f32) -> Result<Arc<[f
         let at = interleaved.len();
         interleaved.resize(at + frames * channels, 0.0);
         decoded.copy_to_slice_interleaved(&mut interleaved[at..]);
-        if interleaved.len() / channels >= budget {
+        if budget.is_some_and(|budget| interleaved.len() / channels >= budget) {
             break;
         }
     }
     if interleaved.is_empty() {
         return Err(DecodeError::Broken);
     }
-    wav::to_engine_rate(&interleaved, channels, file_rate, rate, wav::MAX_SAMPLES)
+    let limit = match limit {
+        Some(limit) => wav::Limit::Cut(limit),
+        None => wav::Limit::Unlimited,
+    };
+    wav::to_engine_rate_with(&interleaved, channels, file_rate, rate, limit)
         .map_err(DecodeError::Wav)
 }

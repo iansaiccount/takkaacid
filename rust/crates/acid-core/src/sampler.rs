@@ -16,7 +16,7 @@ use crate::lfo::{Dest, Lfo, RETRIGGER_OFF, Setting, clamp_retrigger};
 use crate::midi_fx::{
     self, EventBuffer, MAX_HELD_NOTES, MAX_PENDING_EVENTS, NoteEvent, Token, TrackFx,
 };
-use crate::pattern::Pattern;
+use crate::pattern::{Note, Pattern};
 use crate::pitch::{midi_to_hz, step_midi};
 use crate::sequencer::{Performer, Sequencer};
 use crate::voice::{Voice, velocity_to_gain};
@@ -29,7 +29,7 @@ pub const VOICES: usize = 10;
 pub const LFOS: usize = 2;
 
 /// The countdown value that arms a phase reset on the next delivered step.
-const COUNTDOWN_ARMED: u8 = 0;
+pub(crate) const COUNTDOWN_ARMED: u8 = 0;
 
 /// A zone's sustain loop: the span a held note wraps inside, in sample indices into the zone's file. It is independent
 /// of the playback region and may lie anywhere in the file, including past the playback end.
@@ -361,19 +361,58 @@ pub struct SamplerMachine {
 
 /// One sample of LFO routing, in the units the voices and the mixer take.
 #[derive(Copy, Clone, Debug, Default)]
-struct Modulation {
+pub(crate) struct Modulation {
     /// Pitch multiplier, `2^(semitones / 12)`.
-    pitch: f32,
+    pub(crate) pitch: f32,
     /// Cutoff offset in octaves.
-    cutoff: f32,
+    pub(crate) cutoff: f32,
     /// Amp gain offset around unity.
-    amp: f32,
+    pub(crate) amp: f32,
     /// Resonance knob-travel offset.
-    resonance: f32,
+    pub(crate) resonance: f32,
     /// Envelope-amount knob-travel offset.
-    env_mod: f32,
+    pub(crate) env_mod: f32,
     /// Decay knob-travel offset.
-    decay: f32,
+    pub(crate) decay: f32,
+}
+
+/// Both LFOs' destinations, per sample, in each voice's own unit — the one `Dest` mapping both sampler-family
+/// machines share.
+pub(crate) fn modulation(lfos: &[Lfo; LFOS], values: [f32; LFOS]) -> Modulation {
+    let mut pitch_semitones = 0.0;
+    let mut modulation = Modulation::default();
+    for (lfo, value) in lfos.iter().zip(values) {
+        let depth = value * lfo.amount();
+        // Written out in full: a new destination must fail to compile here rather than silently do nothing.
+        match lfo.dest() {
+            Dest::Pitch => pitch_semitones += depth,
+            Dest::Cutoff => modulation.cutoff += depth,
+            Dest::Amp => modulation.amp += depth,
+            // The mixer's, not the machine's: `render_slot`'s pan stage is where this lands.
+            Dest::Pan => {}
+            Dest::Resonance => modulation.resonance += depth,
+            Dest::EnvMod => modulation.env_mod += depth,
+            Dest::Decay => modulation.decay += depth,
+            // LFO 1's route is consumed before LFO 2 ticks; any other holder of it is ignored defensively.
+            Dest::Lfo2Rate => {}
+        }
+    }
+    modulation.pitch = 2f32.powf(pitch_semitones / 12.0);
+    modulation
+}
+
+/// The offset LFO 1's value puts on LFO 2's rate knob, if LFO 1 is routed to `Lfo2Rate`.
+pub(crate) fn lfo2_rate_offset(lfo: &Lfo, value: f32) -> f32 {
+    match lfo.dest() {
+        Dest::Lfo2Rate => value * lfo.amount(),
+        Dest::Pitch
+        | Dest::Cutoff
+        | Dest::Amp
+        | Dest::Pan
+        | Dest::Resonance
+        | Dest::EnvMod
+        | Dest::Decay => 0.0,
+    }
 }
 impl SamplerMachine {
     pub fn new(sample_rate: f32, patch: Arc<Patch>) -> Self {
@@ -710,30 +749,6 @@ impl SamplerMachine {
             .max_by_key(|index| self.ages[*index])
     }
 
-    /// Both LFOs' destinations, per sample, in each voice's own unit.
-    fn modulation(&self, values: [f32; LFOS]) -> Modulation {
-        let mut pitch_semitones = 0.0;
-        let mut modulation = Modulation::default();
-        for (lfo, value) in self.lfos.iter().zip(values) {
-            let depth = value * lfo.amount();
-            // Written out in full: a new destination must fail to compile here rather than silently do nothing.
-            match lfo.dest() {
-                Dest::Pitch => pitch_semitones += depth,
-                Dest::Cutoff => modulation.cutoff += depth,
-                Dest::Amp => modulation.amp += depth,
-                // The mixer's, not the machine's: `render_slot`'s pan stage is where this lands.
-                Dest::Pan => {}
-                Dest::Resonance => modulation.resonance += depth,
-                Dest::EnvMod => modulation.env_mod += depth,
-                Dest::Decay => modulation.decay += depth,
-                // LFO 1's route is consumed before LFO 2 ticks; any other holder of it is ignored defensively.
-                Dest::Lfo2Rate => {}
-            }
-        }
-        modulation.pitch = 2f32.powf(pitch_semitones / 12.0);
-        modulation
-    }
-
     /// The pan an `PAN`-routed LFO asks for, `-1.0..=1.0`, for the rack to apply where it applies a strip's pan.
     pub fn pan(&self) -> f32 {
         let mut pan = 0.0;
@@ -763,18 +778,9 @@ impl SamplerMachine {
         for slot in out.iter_mut() {
             // LFO 1 ticks first; if it is routed at LFO 2's rate, its current value offsets LFO 2 for this very sample.
             let lfo1_value = self.lfos[0].tick();
-            let lfo2_rate_offset = match self.lfos[0].dest() {
-                Dest::Lfo2Rate => lfo1_value * self.lfos[0].amount(),
-                Dest::Pitch
-                | Dest::Cutoff
-                | Dest::Amp
-                | Dest::Pan
-                | Dest::Resonance
-                | Dest::EnvMod
-                | Dest::Decay => 0.0,
-            };
-            let lfo2_value = self.lfos[1].tick_with_rate_offset(lfo2_rate_offset);
-            let modulation = self.modulation([lfo1_value, lfo2_value]);
+            let lfo2_offset = lfo2_rate_offset(&self.lfos[0], lfo1_value);
+            let lfo2_value = self.lfos[1].tick_with_rate_offset(lfo2_offset);
+            let modulation = modulation(&self.lfos, [lfo1_value, lfo2_value]);
             let mut sum = 0.0;
             for voice in &mut self.voices {
                 if !voice.is_active() {
@@ -985,15 +991,44 @@ impl FxBridge {
     }
 }
 
+/// What identifies a held roll note's own next start: the `Pattern.notes` table slot it came from, the cell it starts
+/// at and the pitch it sounds. A different note at the same column has a different slot, and a live pattern edit that
+/// moves or replaces the note sharing a slot is a new start rather than the held note's own restart.
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub(crate) struct NoteSource {
+    slot: usize,
+    start: u8,
+    midi: i32,
+}
+
+impl NoteSource {
+    pub(crate) fn of(slot: usize, note: &Note) -> Self {
+        Self {
+            slot,
+            start: note.start,
+            midi: note.midi(),
+        }
+    }
+}
+
+const EMPTY_NOTE_SOURCE: NoteSource = NoteSource {
+    slot: 0,
+    start: 0,
+    midi: 0,
+};
+
 #[derive(Copy, Clone)]
 struct PatternNoteFx {
     token: Token,
-    remaining: u8,
+    remaining: u16,
+    /// The note this start came from, so a still-held note can suppress only its own restart.
+    source: NoteSource,
 }
 
 const EMPTY_PATTERN_NOTE_FX: PatternNoteFx = PatternNoteFx {
     token: 0,
     remaining: 0,
+    source: EMPTY_NOTE_SOURCE,
 };
 
 struct MonoPatternFx {
@@ -1043,7 +1078,8 @@ impl MonoPatternFx {
         bridge.source_on(token, note, step.velocity, step.accent, None);
         self.active = Some(PatternNoteFx {
             token,
-            remaining: length,
+            remaining: u16::from(length),
+            source: EMPTY_NOTE_SOURCE,
         });
     }
 
@@ -1100,21 +1136,37 @@ impl PolyPatternFx {
         }
         self.len = kept;
 
-        let cells_left = pattern.len().saturating_sub(at).max(1) as u8;
-        for note in pattern.notes() {
+        // Notes whose start is outside the bar never match `at`, so a narrower grid holds them. A roll note's length
+        // is whole cells and may run past the bar: the countdown, not the bar edge, decides when it ends.
+        for (slot, note) in pattern
+            .notes
+            .iter()
+            .enumerate()
+            .filter_map(|(slot, note)| note.map(|note| (slot, note)))
+        {
             if usize::from(note.start) != at || !note.audible() {
+                continue;
+            }
+            let source = NoteSource::of(slot, &note);
+            // A note still held from the same table slot suppresses its own restart at the next loop's start
+            // column; a different note at the same column has a different slot and still starts.
+            if self.notes[..self.len]
+                .iter()
+                .any(|held| held.source == source)
+            {
                 continue;
             }
             if self.len >= MAX_HELD_NOTES {
                 continue;
             }
             let midi = note.midi().clamp(0, 127) as u8;
-            let length = note.length.max(1).min(cells_left);
+            let length = note.length.max(1);
             let token = take_pattern_token(next_token);
             bridge.source_on(token, midi, note.velocity, note.accent, None);
             self.notes[self.len] = PatternNoteFx {
                 token,
                 remaining: length,
+                source,
             };
             self.len += 1;
         }
@@ -1593,8 +1645,9 @@ impl Sampler {
 /// whole-cell length over the shared ten-voice pool.
 pub(crate) struct PolyPlayer<M: PolySurface = SamplerMachine> {
     pub(crate) machine: M,
-    /// The live sequence notes and how many clock steps they still hold, compact in `0..count`.
-    active: [(NoteId, u8); VOICES],
+    /// The live sequence notes, how many clock steps they still hold and which note each came from, compact in
+    /// `0..count`.
+    active: [(NoteId, u16, NoteSource); VOICES],
     count: usize,
 }
 
@@ -1602,7 +1655,7 @@ impl<M: PolySurface> PolyPlayer<M> {
     pub(crate) fn new(machine: M) -> Self {
         Self {
             machine,
-            active: [(0, 0); VOICES],
+            active: [(0, 0, EMPTY_NOTE_SOURCE); VOICES],
             count: 0,
         }
     }
@@ -1642,31 +1695,44 @@ impl<M: PolySurface> Performer for PolyPlayer<M> {
         // dropped from the table rather than leaking a slot.
         let mut kept = 0;
         for index in 0..self.count {
-            let (id, remaining) = self.active[index];
+            let (id, remaining, source) = self.active[index];
             let remaining = remaining.saturating_sub(1);
             if remaining == 0 || !self.machine.token_active(id) {
                 self.machine.release_note(id);
             } else {
-                self.active[kept] = (id, remaining);
+                self.active[kept] = (id, remaining, source);
                 kept += 1;
             }
         }
         self.count = kept;
 
-        // Notes whose start is outside the bar never match `at`, so a narrower grid holds them.
-        let cells_left = pattern.len().saturating_sub(at).max(1) as u8;
-        for note in pattern.notes() {
+        // Notes whose start is outside the bar never match `at`, so a narrower grid holds them. A roll note's length
+        // is whole cells and may run past the bar: the countdown, not the bar edge, decides when it ends.
+        for (slot, note) in pattern
+            .notes
+            .iter()
+            .enumerate()
+            .filter_map(|(slot, note)| note.map(|note| (slot, note)))
+        {
             if usize::from(note.start) != at || !note.audible() {
                 continue;
             }
+            let source = NoteSource::of(slot, &note);
+            // A still-held note suppresses only its own restart; a different note at the same column still starts.
+            if self.active[..self.count]
+                .iter()
+                .any(|&(id, _, held)| held == source && self.machine.token_active(id))
+            {
+                continue;
+            }
             let midi = note.midi().clamp(0, 127) as u8;
-            let length = note.length.max(1).min(cells_left);
+            let length = note.length.max(1);
             let velocity = velocity_to_gain(note.velocity);
             if let Some(id) = self.machine.strike(midi, velocity, note.accent) {
                 // A strike may steal a voice that was already tracked; prune so the table never leaks a slot.
                 self.prune();
                 if self.count < VOICES {
-                    self.active[self.count] = (id, length);
+                    self.active[self.count] = (id, length, source);
                     self.count += 1;
                 } else {
                     self.machine.release_note(id);

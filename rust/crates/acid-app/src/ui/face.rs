@@ -9,31 +9,30 @@ use crate::knobs::{Kind, Knob};
 use acid_core::pattern::Step;
 use acid_core::sequencer::sounding_step;
 
-/// The computer keyboard, on the face that answers it.
+/// The computer keyboard, on the face that shows it.
 ///
-/// A drum machine does not answer it at all: its notes are not the 303's pitches and the grid is its editor, so the keys are left
-/// to the shortcuts. Written out, so a third machine says here whether it plays from the keyboard.
+/// The keys are answered when this face answers them or a keyboard-lock chain contains a machine that does: a drum face
+/// leaves them to the shortcuts unless a locked pitched device plays from the chain, and a chain of drums alone releases
+/// what was held. Which target hears which key is `play_computer_keys`' business.
 pub fn computer_keys(
     ui: &egui::Ui,
     state: &mut PanelState,
     shared: &SharedState,
     kind: DeviceKind,
 ) {
-    // The keyboard lock can point at a machine other than the one on the panel, and what answers the keys is the
-    // locked machine's kind: a locked acid plays while a drum face is selected, and a locked drum answers nothing.
-    let kind = super::keyboard_target(state).map_or(kind, |(_, target_kind, _)| target_kind);
-    match kind {
-        // The sampler plays from the same keys a 303 does: its notes are pitches on a keyboard, which is the difference
-        // between it and the drum machine, whose keys the grid already owns.
-        DeviceKind::Acid
-        | DeviceKind::Sampler
-        | DeviceKind::PolySampler
-        | DeviceKind::Fm
-        | DeviceKind::Juno
-        | DeviceKind::Tx81z => {
-            super::play_computer_keys(shared, ui, state);
-        }
-        DeviceKind::Drums => super::release_computer_keys(shared, state),
+    // The keyboard lock chain can point at machines other than the one on the panel, and the keys are answered when the
+    // selected face answers or any locked chain member does: a locked acid plays while a drum face is selected, and a
+    // chain of drums alone answers nothing. How the keys split across a chain is `play_computer_keys`' own business.
+    let chain_answers = match &super::keyboard_route(state) {
+        super::KeyboardRoute::Selected => false,
+        super::KeyboardRoute::Chain(targets) => targets
+            .iter()
+            .any(|target| super::kind_answers_keys(target.kind)),
+    };
+    if super::kind_answers_keys(kind) || chain_answers {
+        super::play_computer_keys(shared, ui, state);
+    } else {
+        super::release_computer_keys(shared, state);
     }
 }
 
@@ -49,7 +48,8 @@ pub fn read_knobs(state: &mut PanelState, shared: &SharedState, kind: DeviceKind
         | DeviceKind::Sampler
         | DeviceKind::PolySampler
         | DeviceKind::Fm
-        | DeviceKind::Tx81z => {
+        | DeviceKind::Tx81z
+        | DeviceKind::RePlayer => {
             for knob in Knob::ALL {
                 if knob.kind() == Kind::Dial {
                     state.knobs[knob.index()] = knob.read(shared);
@@ -70,7 +70,8 @@ pub fn read_knobs(state: &mut PanelState, shared: &SharedState, kind: DeviceKind
         | DeviceKind::PolySampler
         | DeviceKind::Fm
         | DeviceKind::Juno
-        | DeviceKind::Tx81z => {
+        | DeviceKind::Tx81z
+        | DeviceKind::RePlayer => {
             for control in AmpEnvControl::ALL {
                 state.amp_env[control.index()] = control.read(shared);
             }
@@ -194,7 +195,8 @@ pub fn step_row(
                         | DeviceKind::PolySampler
                         | DeviceKind::Fm
                         | DeviceKind::Juno
-                        | DeviceKind::Tx81z => false,
+                        | DeviceKind::Tx81z
+                        | DeviceKind::RePlayer => false,
                     };
                     if drag.axis.is_none() {
                         drag.axis = edit::drag_axis(total_dx, total_dy, length_allowed, 4.0 * s);
@@ -257,7 +259,8 @@ pub fn step_row(
                 | DeviceKind::PolySampler
                 | DeviceKind::Fm
                 | DeviceKind::Juno
-                | DeviceKind::Tx81z => false,
+                | DeviceKind::Tx81z
+                | DeviceKind::RePlayer => false,
             };
             if length_editable {
                 for (i, cell) in keys.iter().enumerate() {
@@ -281,7 +284,8 @@ pub fn step_row(
         crate::device::DeviceKind::PolySampler
         | crate::device::DeviceKind::Fm
         | crate::device::DeviceKind::Juno
-        | crate::device::DeviceKind::Tx81z => {
+        | crate::device::DeviceKind::Tx81z
+        | crate::device::DeviceKind::RePlayer => {
             super::roll::preview(state, shared, ui, l.steps, s, p);
         }
         crate::device::DeviceKind::Drums => {}

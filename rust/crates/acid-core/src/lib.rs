@@ -21,6 +21,7 @@ pub mod oscillator;
 pub mod param;
 pub mod pattern;
 pub mod pitch;
+pub mod replayer;
 pub mod sampler;
 pub mod sequencer;
 pub mod timing;

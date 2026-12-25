@@ -24,9 +24,9 @@ pub struct StripCell {
     /// That device's transport, not the rack's: one lamp per machine.
     pub running: bool,
     pub muted: bool,
-    /// Whether this device is the rack's keyboard-lock target, mirrored from the performance state.
+    /// Whether this device is in the rack's keyboard-lock chain, mirrored from the performance state.
     pub key_locked: bool,
-    /// Whether this device is the rack's automation-lock target, mirrored from the performance state.
+    /// Whether this device is in the rack's automation-lock chain, mirrored from the performance state.
     pub auto_locked: bool,
 }
 
@@ -428,7 +428,8 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, s: f32, p: &
             if learning {
                 learn::pick(state, &performance, key_lock_target);
             } else {
-                state.device_request = Some(Request::ToggleKeyboardLock(index));
+                let chain = ui.input(|input| input.modifiers.shift);
+                state.device_request = Some(Request::ClickKeyboardLock { index, chain });
             }
         }
 
@@ -447,7 +448,8 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, s: f32, p: &
             if learning {
                 learn::pick(state, &performance, auto_lock_target);
             } else {
-                state.device_request = Some(Request::ToggleAutomationLock(index));
+                let chain = ui.input(|input| input.modifiers.shift);
+                state.device_request = Some(Request::ClickAutomationLock { index, chain });
             }
         }
         if selected {

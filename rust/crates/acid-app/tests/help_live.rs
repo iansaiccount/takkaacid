@@ -39,6 +39,7 @@ fn the_help_card_names_the_devices_and_that_they_are_saved() {
         "Ctrl+C",
         "Ctrl+V",
         "MUTE",
+        "RE-PLAYER",
         "eight devices",
         "saved with the song",
         "the strip: click picks; S SOLO, M MUTE, KEY LOCK, AUTO LOCK",

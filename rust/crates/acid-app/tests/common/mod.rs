@@ -406,6 +406,22 @@ pub fn painted_text(output: &eframe::egui::FullOutput) -> Vec<String> {
     }
     out
 }
+/// Every piece of text one frame painted with the position its anchor landed at, tooltips included.
+pub fn painted_text_positions(output: &eframe::egui::FullOutput) -> Vec<(String, Pos2)> {
+    fn walk(shape: &eframe::egui::Shape, out: &mut Vec<(String, Pos2)>) {
+        match shape {
+            eframe::egui::Shape::Text(text) => out.push((text.galley.text().to_string(), text.pos)),
+            eframe::egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| walk(shape, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for clipped in &output.shapes {
+        walk(&clipped.shape, &mut out);
+    }
+    out
+}
+
 /// Every piece of text one frame painted, with the colour it was drawn in, tooltips included.
 pub fn painted_text_colours(output: &eframe::egui::FullOutput) -> Vec<(String, Color32)> {
     fn walk(shape: &eframe::egui::Shape, out: &mut Vec<(String, Color32)>) {
@@ -434,6 +450,22 @@ pub fn painted_rects(
     ) {
         match shape {
             eframe::egui::Shape::Rect(rect) => out.push((rect.rect, rect.fill)),
+            eframe::egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| walk(shape, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for clipped in &output.shapes {
+        walk(&clipped.shape, &mut out);
+    }
+    out
+}
+
+/// Every path shape one frame painted, as its points: the walker for a shape-drawn marker that is neither a rect nor text.
+pub fn painted_paths(output: &eframe::egui::FullOutput) -> Vec<Vec<Pos2>> {
+    fn walk(shape: &eframe::egui::Shape, out: &mut Vec<Vec<Pos2>>) {
+        match shape {
+            eframe::egui::Shape::Path(path) => out.push(path.points.clone()),
             eframe::egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| walk(shape, out)),
             _ => {}
         }

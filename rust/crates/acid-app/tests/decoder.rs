@@ -341,3 +341,41 @@ fn a_truncated_ogg_or_m4a_is_broken_not_empty() {
         }
     }
 }
+
+#[test]
+fn full_decode_keeps_a_wav_past_the_old_cap() {
+    // 30 s at the engine's rate is 1 440 000 samples, well past `MAX_SAMPLES` (1 048 576): the uncapped entry answers
+    // the whole file, while the sampler's entry still cuts at the cap and the kit decoder still refuses it.
+    let bytes = wav::encode(&sine(220.0, 30.0, RATE), RATE);
+    let whole =
+        decoder::decode_any_full(&bytes, RATE).expect("the uncapped entry keeps the whole file");
+    assert_eq!(whole.len(), 30 * 48_000);
+    assert_eq!(
+        decoder::decode_any(&bytes, RATE)
+            .expect("the capped entry cuts")
+            .len(),
+        wav::MAX_SAMPLES,
+        "the capped entry still cuts at the old cap"
+    );
+    assert!(
+        matches!(wav::decode(&bytes, RATE), Err(wav::WavError::TooLong)),
+        "and the kit decoder still refuses it"
+    );
+}
+
+#[test]
+fn full_decode_agrees_with_decode_any_below_the_cap() {
+    // Short files through both entries are the same decoder: bit-identical, not merely the same length.
+    let bytes = pcm_file(2, 24, 44_100, &sine(220.0, 0.25, 44_100.0));
+    let capped =
+        decoder::decode_any(&bytes, RATE).expect("a short file decodes through the capped entry");
+    let full = decoder::decode_any_full(&bytes, RATE).expect("and through the uncapped one");
+    assert_eq!(capped.len(), full.len());
+    assert!(
+        capped
+            .iter()
+            .zip(full.iter())
+            .all(|(one, other)| one == other),
+        "a short file through both entries is bit-identical"
+    );
+}

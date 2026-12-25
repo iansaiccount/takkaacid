@@ -58,7 +58,7 @@ and [`22-the-drum-machine`](22-the-drum-machine.md) the machine's.
 
 ![The picker: a row for each kind of device](img/picker.png)
 
-What `+` opens: a row for every kind of device there is — `ACID`, `DRUMS`, `SAMPLER`, `POLYSAMPLER` and `FM`. At eight devices the row is greyed and a click
+What `+` opens: a row for every kind of device there is — `ACID`, `DRUMS`, `SAMPLER`, `POLYSAMPLER`, `FM`, `JUNO`, `TX81Z` and `RE-PLAYER`. At eight devices the row is greyed and a click
 says the rack is full. It closes itself when a row is clicked.
 [`18-a-rack-of-devices`](18-a-rack-of-devices.md) is that page.
 

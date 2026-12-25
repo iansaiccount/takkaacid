@@ -79,7 +79,9 @@ listing there; a click on a file selects it and **loops it through the output** 
 or `NO FILE SELECTED` when none is) and holds `LOAD` and `CANCEL`: `LOAD` is lit only for a selected file, and it closes
 the browser, clears the preview and takes that file; `CANCEL`, `Escape` or a click outside closes the browser and loads
 nothing. A file that will not preview says `could not preview <name>: …` on the status line and plays nothing. The
-sampler's own import opens the same browser ([`26-the-sampler`](26-the-sampler.md)).
+sampler's own import opens the same browser ([`26-the-sampler`](26-the-sampler.md)). The browser carries no normalise key on
+any door — normalisation is the explicit in-place `NORM STD` / `NORM MAX` action in the sampler edit card and the RE-PLAYER
+sample card — so this footer keeps its `SELECTED: <name>` label beside `LOAD` and `CANCEL` unchanged.
 
 ![The sample browser: CHOOSE A SAMPLE, the HOME/DATA/VOCODER/PATCHES sidebar, the directory, the `..` row, a folder and two files with one selected, SELECTED: voice.wav, LOAD and CANCEL](img/sample-browser.png)
 

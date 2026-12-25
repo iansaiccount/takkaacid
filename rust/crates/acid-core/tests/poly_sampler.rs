@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use acid_core::adsr::AmpEnvSettings;
 use acid_core::analysis::{brightness, dominant_hz, rms};
 use acid_core::delay::Division;
 use acid_core::lfo::{Dest, Setting, Shape};
@@ -55,7 +56,8 @@ fn flat() -> Setting {
     }
 }
 
-fn two_zones(sample: impl Fn(f32) -> Arc<[f32]>) -> Patch {
+fn two_zones(seconds: f32, sample: impl Fn(f32) -> Arc<[f32]>) -> Patch {
+    let len = (SR * seconds) as usize;
     Patch {
         name: "TEST TWO ZONES".to_string(),
         zones: vec![
@@ -65,7 +67,7 @@ fn two_zones(sample: impl Fn(f32) -> Arc<[f32]>) -> Patch {
                 key_low: C3,
                 key_high: 59,
                 level: 1.0,
-                region: Region::whole((SR * 2.0) as usize),
+                region: Region::whole(len),
             },
             Zone {
                 sample: sample(880.0),
@@ -73,7 +75,7 @@ fn two_zones(sample: impl Fn(f32) -> Arc<[f32]>) -> Patch {
                 key_low: C4,
                 key_high: 71,
                 level: 1.0,
-                region: Region::whole((SR * 2.0) as usize),
+                region: Region::whole(len),
             },
         ],
         launch: open_tone(),
@@ -81,8 +83,12 @@ fn two_zones(sample: impl Fn(f32) -> Arc<[f32]>) -> Patch {
 }
 
 fn at_150() -> PolySampler {
-    let mut sampler = PolySampler::new(SR, Arc::new(two_zones(|hz| sine(hz, 2.0))));
-    sampler.set_bpm(150.0);
+    at_bpm(150.0, 2.0)
+}
+
+fn at_bpm(bpm: f32, seconds: f32) -> PolySampler {
+    let mut sampler = PolySampler::new(SR, Arc::new(two_zones(seconds, |hz| sine(hz, seconds))));
+    sampler.set_bpm(bpm);
     sampler
 }
 
@@ -98,6 +104,39 @@ fn render_step(sampler: &mut PolySampler) -> Vec<f32> {
     let mut buf = vec![0.0f32; STEP];
     sampler.render(&mut buf);
     buf
+}
+
+/// A sixteenth at 120 BPM and SR 48 000: exactly 6 000 samples, so each rendered buffer is one whole step and its
+/// trigger lands on the buffer's first sample.
+const STEP_120: usize = 6_000;
+
+fn render_step_120(sampler: &mut PolySampler) -> Vec<f32> {
+    let mut buf = vec![0.0f32; STEP_120];
+    sampler.render(&mut buf);
+    buf
+}
+
+/// How much louder a step's first 10 ms are than its last 10 ms: a fresh strike attacks from zero and decays towards
+/// the sustain, so the ratio is well above one, while a held note stays at its sustain and reads near one.
+fn attack_ratio(step: &[f32]) -> f32 {
+    let peak = |slice: &[f32]| slice.iter().map(|x| x.abs()).fold(0.0f32, f32::max);
+    let early = peak(&step[..480]);
+    let late = peak(&step[step.len() - 480..]);
+    if late <= 1e-6 {
+        return f32::INFINITY;
+    }
+    early / late
+}
+
+/// A decaying amp envelope with an immediate release, so a fresh strike shows up as an attack and a released note
+/// leaves the voice pool at once.
+fn decaying_env(sampler: &mut PolySampler) {
+    sampler.set_amp_env(AmpEnvSettings {
+        attack: 0.0,
+        decay: 0.2,
+        sustain: 0.2,
+        release: 0.0,
+    });
 }
 
 fn render_pan_steps(sampler: &mut PolySampler, steps: usize) -> f32 {
@@ -383,18 +422,227 @@ fn arm_clears_a_started_bar() {
 }
 
 #[test]
-fn bar_clipping_keeps_a_note_inside_the_bar() {
-    let mut sampler = at_150();
+fn a_note_longer_than_the_bar_holds_across_the_loop_and_suppresses_its_own_restart() {
+    // A 4-second sample so the tone lasts through two full bars at 120 BPM.
+    let mut sampler = at_bpm(120.0, 4.0);
+    decaying_env(&mut sampler);
+    sampler.set_pattern(pattern_with(&[Note::new(Pitch::C, 3, 127, false, 0, 32)]));
+    sampler.start();
+
+    let first = render_step_120(&mut sampler);
+    assert!(attack_ratio(&first) > 2.0, "step 0 attacks");
+    for step in 1..16 {
+        let buf = render_step_120(&mut sampler);
+        assert_eq!(sampler.sounding(), 1, "step {step}: one held voice");
+        assert!(
+            attack_ratio(&buf) < 1.4,
+            "step {step}: no attack inside bar 1"
+        );
+    }
+
+    // Bar 2, cell 0: the same start column comes round, but the note has 16 cells left and suppresses its own restart.
+    let bar2 = render_step_120(&mut sampler);
+    assert_eq!(sampler.sounding(), 1, "one held voice at bar 2");
+    assert!(
+        attack_ratio(&bar2) < 1.4,
+        "the start column did not retrigger inside bar 2"
+    );
+    assert!(
+        rms(&bar2[2_000..]) > 0.01,
+        "the note is sustained over bar 2"
+    );
+    for step in 17..31 {
+        let buf = render_step_120(&mut sampler);
+        assert_eq!(
+            sampler.sounding(),
+            1,
+            "step {step}: no second voice in bar 2"
+        );
+        assert!(
+            attack_ratio(&buf) < 1.4,
+            "step {step}: no attack inside bar 2"
+        );
+    }
+
+    // Bar 2's last cell: the held note, and the countdown reaches zero at the boundary after it.
+    let last = render_step_120(&mut sampler);
+    assert!(attack_ratio(&last) < 1.4, "the last cell of bar 2 holds");
+
+    // Bar 3, cell 0: the 32-cell countdown reaches zero, releasing before its start fires again.
+    let bar3 = render_step_120(&mut sampler);
+    assert_eq!(
+        sampler.sounding(),
+        1,
+        "the countdown ended and the note restarted"
+    );
+    assert!(
+        attack_ratio(&bar3) > 2.0,
+        "the third bar's start column retriggered after 32 cells"
+    );
+}
+
+#[test]
+fn a_note_one_bar_long_starts_on_every_bar() {
+    let mut sampler = at_bpm(120.0, 4.0);
+    decaying_env(&mut sampler);
+    sampler.set_pattern(pattern_with(&[Note::new(Pitch::C, 3, 127, false, 0, 16)]));
+    sampler.start();
+
+    let first = render_step_120(&mut sampler);
+    assert!(attack_ratio(&first) > 2.0, "step 0 attacks");
+    for step in 1..15 {
+        let buf = render_step_120(&mut sampler);
+        assert_eq!(
+            sampler.sounding(),
+            1,
+            "step {step}: the note holds through bar 1"
+        );
+        assert!(
+            attack_ratio(&buf) < 1.4,
+            "step {step}: no attack inside bar 1"
+        );
+    }
+    // Bar 1's last cell holds; the countdown reaches zero at the boundary after it.
+    let last = render_step_120(&mut sampler);
+    assert!(attack_ratio(&last) < 1.4, "the last cell of bar 1 holds");
+
+    let bar2 = render_step_120(&mut sampler);
+    assert_eq!(
+        sampler.sounding(),
+        1,
+        "the bar-length note released before it restarted"
+    );
+    assert!(
+        attack_ratio(&bar2) > 2.0,
+        "a one-bar note starts again at bar 2's cell 0"
+    );
+}
+
+#[test]
+fn a_different_note_at_the_same_column_still_starts() {
+    let mut sampler = at_bpm(120.0, 4.0);
+    decaying_env(&mut sampler);
+    sampler.set_pattern(pattern_with(&[
+        Note::new(Pitch::C, 3, 127, false, 0, 32),
+        Note::new(Pitch::G, 4, 127, false, 0, 2),
+    ]));
+    sampler.start();
+
+    let _step0 = render_step_120(&mut sampler);
+    assert_eq!(sampler.sounding(), 2, "both notes start on bar 1");
+    let _step1 = render_step_120(&mut sampler);
+    assert_eq!(
+        sampler.sounding(),
+        2,
+        "the short note still holds at cell 1"
+    );
+    for step in 2..15 {
+        let _ = render_step_120(&mut sampler);
+        assert_eq!(
+            sampler.sounding(),
+            1,
+            "step {step}: only the long C3 remains"
+        );
+    }
+
+    // Bar 2, cell 0: the held C3's own slot is suppressed, but the G4 at the same column is a different note. Its
+    // trigger is delivered at the boundary, so it is already in the voice pool as the last bar-1 step finishes.
+    let _step15 = render_step_120(&mut sampler);
+    assert_eq!(
+        sampler.sounding(),
+        2,
+        "the held C3 does not suppress the G4 at its column"
+    );
+    let _bar2 = render_step_120(&mut sampler);
+    assert_eq!(sampler.sounding(), 2, "the G4 holds its own second cell");
+    let _bar2_last = render_step_120(&mut sampler);
+    let _after = render_step_120(&mut sampler);
+    assert_eq!(sampler.sounding(), 1, "the short G4 ended at its length");
+}
+
+#[test]
+fn a_note_started_at_the_bar_edge_holds_across_the_wrap() {
+    let mut sampler = at_bpm(120.0, 4.0);
+    decaying_env(&mut sampler);
     sampler.set_pattern(pattern_with(&[Note::new(Pitch::C, 3, 127, false, 15, 4)]));
     sampler.start_at(15);
-    let step15 = render_step(&mut sampler);
+    let step15 = render_step_120(&mut sampler);
     assert!(rms(&step15[2_000..]) > 0.01, "step 15 sounds");
-    let wrapped = render_step(&mut sampler);
+    let wrapped = render_step_120(&mut sampler);
     assert!(
-        rms(&wrapped[2_000..]) < 0.001,
-        "the note released at the wrap, clipped to the bar"
+        rms(&wrapped[2_000..]) > 0.01,
+        "the note holds past the bar edge"
     );
-    assert_eq!(sampler.sounding(), 0);
+    assert!(
+        attack_ratio(&wrapped) < 1.4,
+        "the wrap did not retrigger the held note"
+    );
+    assert_eq!(sampler.sounding(), 1);
+}
+
+#[test]
+fn the_midi_fx_path_holds_long_notes_and_suppresses_their_own_restart() {
+    // An 8-second sample: the chord's fifth reads the 440 Hz zone faster and must outlast three bars.
+    let mut sampler = at_bpm(120.0, 8.0);
+    decaying_env(&mut sampler);
+    sampler.set_midi_fx([
+        Some(midi_fx::Setting::chord(
+            midi_fx::ChordType::Fifth,
+            midi_fx::ChordSpread::Close,
+            0.0,
+            false,
+        )),
+        None,
+    ]);
+    sampler.set_pattern(pattern_with(&[Note::new(Pitch::C, 3, 127, false, 0, 32)]));
+    sampler.start();
+
+    // The fifth holds two voices for the whole note.
+    let first = render_step_120(&mut sampler);
+    assert_eq!(sampler.sounding(), 2, "the chord's two voices start");
+    assert!(attack_ratio(&first) > 2.0, "step 0 attacks both voices");
+    for step in 1..16 {
+        let buf = render_step_120(&mut sampler);
+        assert_eq!(
+            sampler.sounding(),
+            2,
+            "step {step}: both voices hold through bar 1"
+        );
+        assert!(
+            attack_ratio(&buf) < 1.4,
+            "step {step}: no attack inside bar 1"
+        );
+    }
+
+    let bar2 = render_step_120(&mut sampler);
+    assert_eq!(sampler.sounding(), 2, "the chord is not doubled at bar 2");
+    assert!(
+        attack_ratio(&bar2) < 1.4,
+        "the MIDI-FX path suppressed the long note's own restart"
+    );
+    for step in 17..32 {
+        let buf = render_step_120(&mut sampler);
+        assert_eq!(
+            sampler.sounding(),
+            2,
+            "step {step}: no extra voices in bar 2"
+        );
+        assert!(
+            attack_ratio(&buf) < 1.4,
+            "step {step}: no attack inside bar 2"
+        );
+    }
+
+    let bar3 = render_step_120(&mut sampler);
+    assert_eq!(
+        sampler.sounding(),
+        2,
+        "the countdown ended and the chord restarted"
+    );
+    assert!(
+        attack_ratio(&bar3) > 2.0,
+        "the third bar's start retriggered after 32 cells"
+    );
 }
 
 #[test]
@@ -441,7 +689,7 @@ fn a_pattern_swap_mid_bar_keeps_active_note_lengths() {
 #[test]
 fn velocity_and_accent_reach_the_voice_as_on_a_step() {
     let render = |velocity: u8, accent: bool, tone: Tone| {
-        let mut sampler = PolySampler::new(SR, Arc::new(two_zones(|hz| saw(hz, 2.0))));
+        let mut sampler = PolySampler::new(SR, Arc::new(two_zones(2.0, |hz| saw(hz, 2.0))));
         sampler.set_bpm(150.0);
         sampler.set_params(tone, [flat(), flat()], 0);
         sampler.set_pattern(pattern_with(&[Note::new(
@@ -544,7 +792,7 @@ fn new_destinations_and_lfo_two_rate_are_audible_on_a_chord() {
         ..open_tone()
     };
     let render = |lfos: [Setting; 2]| {
-        let mut sampler = PolySampler::new(SR, Arc::new(two_zones(|hz| saw(hz, 2.0))));
+        let mut sampler = PolySampler::new(SR, Arc::new(two_zones(2.0, |hz| saw(hz, 2.0))));
         sampler.set_bpm(150.0);
         sampler.set_params(tone, lfos, 0);
         sampler.set_pattern(pattern_with(&[

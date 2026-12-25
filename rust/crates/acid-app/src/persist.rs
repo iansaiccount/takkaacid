@@ -36,6 +36,7 @@ use crate::midi::performance::{
     MidiInput, PerformanceMap, PerformanceTarget,
 };
 use crate::midi::route::{Channel, Ports, Role};
+use crate::normalise::Normalise;
 use crate::state::{ALGO_COUNT, AtomicF32, EffectSlot, SharedState, a_live_source};
 use crate::tx81z_banks::{TX81Z_BANK, Tx81zVoice};
 
@@ -184,6 +185,10 @@ pub struct SavedDevice {
     /// version 42, which open on the self-authored bank's first voice (`TX81Z INIT`) with `ALGO` at zero.
     #[serde(default)]
     pub tx81z: SavedTx81z,
+    /// The RE-PLAYER's own half: the stored sample's name, `START`, `REPITCH`, `RESTART` and both LFOs. Absent in files
+    /// written before version 46, which open with no sample, `START` at zero, both switches on and flat LFOs.
+    #[serde(default)]
+    pub replayer: SavedRePlayer,
 }
 
 /// A device's four amp-envelope knob positions, appended after `clip_automation` in version 39.
@@ -293,6 +298,38 @@ impl Default for SavedTx81z {
             patch: None,
             algo: 0,
             bank: default_tx81z_bank(),
+        }
+    }
+}
+
+/// A RE-PLAYER machine's own half of a document.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedRePlayer {
+    /// The stored sound's name in `<data>/sounds`, never a path.
+    #[serde(default)]
+    pub sample: Option<String>,
+    /// `START` in seconds, clamped finite and non-negative.
+    #[serde(default)]
+    pub start: f32,
+    /// Pitch tracking, on by default.
+    #[serde(default = "default_true")]
+    pub repitch: bool,
+    /// Restart at `START` on a new note, on by default.
+    #[serde(default = "default_true")]
+    pub restart: bool,
+    /// Both LFOs, in `sampler::LFOS` order, flat by default.
+    #[serde(default)]
+    pub lfos: [SavedLfo; LFOS],
+}
+
+impl Default for SavedRePlayer {
+    fn default() -> Self {
+        Self {
+            sample: None,
+            start: 0.0,
+            repitch: true,
+            restart: true,
+            lfos: std::array::from_fn(|_| SavedLfo::default()),
         }
     }
 }
@@ -787,6 +824,7 @@ impl SavedDevice {
             amp_env: None,
             juno: SavedJuno::default(),
             tx81z: SavedTx81z::default(),
+            replayer: SavedRePlayer::default(),
         }
     }
 }
@@ -848,7 +886,12 @@ impl SavedDevice {
 /// `SavedTarget::AutomationLock`); a version-43 document has no lock bindings, so it opens with both locks unset.
 /// **45** widened the rack from four devices to eight; a version-44 document still opens, and the bump makes a build
 /// pinned at 44 refuse a file carrying devices 5–8 instead of silently truncating them.
-pub const SAVE_VERSION: u32 = 45;
+/// **46** added the `RE-PLAYER` kind and appended `SavedDevice::replayer` (the stored sample's name, `START`, `REPITCH`,
+/// `RESTART` and both LFOs); a version-45 document opens with the defaults (no sample, start 0, both switches on, flat
+/// LFOs). It also widened a roll note's length to `u16`, so a v46 file with a >255-cell note is refused by an older build
+/// through this version check, and appended the `START`, `REPITCH` and `RESTART` learnable targets
+/// (`SavedTarget::RePlayer`); a version-45 document has no re-player bindings and opens with none.
+pub const SAVE_VERSION: u32 = 46;
 
 /// Version 37 changed the default filter: in older files an empty `PORTS` list meant "a device just added", which
 /// now hears every port. Turn those old empty lists into `Ports::All`; a version 37 empty list stays explicit silence.
@@ -905,7 +948,7 @@ fn upgrade_amp_env(version: u32, devices: &mut [SavedDevice]) {
         }
         let kind = DeviceKind::from_name(&device.kind).unwrap_or(DeviceKind::Acid);
         device.amp_env = match kind {
-            DeviceKind::Sampler | DeviceKind::PolySampler => {
+            DeviceKind::Sampler | DeviceKind::PolySampler | DeviceKind::RePlayer => {
                 Some(SavedAmpEnv::from_settings(if version < 39 {
                     AmpEnvSettings::legacy_sampler(device.knobs.decay)
                 } else {
@@ -1127,6 +1170,10 @@ pub enum SavedTarget {
         lfo: u8,
         control: u8,
     },
+    RePlayer {
+        device: SavedDeviceScope,
+        control: u8,
+    },
     EffectKnob {
         scope: SavedEffectScope,
         index: u8,
@@ -1319,6 +1366,10 @@ fn saved_target_from_value(value: serde_json::Value) -> std::result::Result<Save
                 "Lfo" => Ok(S::Lfo {
                     device: device(&payload)?,
                     lfo: json_field(&payload, "lfo")?,
+                    control: json_field(&payload, "control")?,
+                }),
+                "RePlayer" => Ok(S::RePlayer {
+                    device: device(&payload)?,
                     control: json_field(&payload, "control")?,
                 }),
                 // v30 wrote a bare index; v31 writes `{scope, index}`.
@@ -1593,6 +1644,10 @@ fn saved_target(target: PerformanceTarget) -> SavedTarget {
             lfo,
             control: control.index() as u8,
         },
+        P::RePlayer { device, control } => S::RePlayer {
+            device: saved_scope(device),
+            control: control.index() as u8,
+        },
         P::EffectKnob { scope, index } => S::EffectKnob {
             scope: saved_effect_scope(scope),
             index,
@@ -1746,6 +1801,10 @@ fn live_target(target: SavedTarget) -> Option<PerformanceTarget> {
             device: live_scope(device),
             lfo: lfo.min((LFOS - 1) as u8),
             control: crate::lfo_control::LfoControl::from_index(usize::from(control)),
+        },
+        S::RePlayer { device, control } => P::RePlayer {
+            device: live_scope(device),
+            control: crate::replayer_control::RePlayerControl::from_index(usize::from(control)),
         },
         S::EffectKnob { scope, index } => P::EffectKnob {
             scope: live_effect_scope(scope),
@@ -2253,7 +2312,7 @@ fn write_through(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 }
 
 /// Write `bytes` to `path` without ever leaving a partial file there.
-fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
+pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     write_through(path, bytes).with_context(|| format!("writing {}", path.display()))
 }
 
@@ -2315,6 +2374,7 @@ fn apply_device(saved: &SavedDevice, shared: &SharedState) {
     apply_fm(&saved.fm, shared);
     apply_juno(&saved.juno, shared);
     apply_tx81z(&saved.tx81z, shared);
+    apply_replayer(&saved.replayer, shared);
     if let Some(env) = saved.amp_env {
         shared.set_amp_env(env.settings());
     }
@@ -2490,6 +2550,7 @@ pub fn saved_device_from(device: &Device) -> SavedDevice {
         amp_env: saved_amp_env(&device.state),
         juno: saved_juno(&device.state),
         tx81z: saved_tx81z(&device.state),
+        replayer: saved_replayer(&device.state),
     }
 }
 
@@ -2500,7 +2561,8 @@ fn saved_amp_env(shared: &SharedState) -> Option<SavedAmpEnv> {
         | DeviceKind::PolySampler
         | DeviceKind::Fm
         | DeviceKind::Juno
-        | DeviceKind::Tx81z => Some(SavedAmpEnv::from_settings(shared.amp_env())),
+        | DeviceKind::Tx81z
+        | DeviceKind::RePlayer => Some(SavedAmpEnv::from_settings(shared.amp_env())),
         DeviceKind::Acid | DeviceKind::Drums => None,
     }
 }
@@ -2613,6 +2675,42 @@ fn apply_tx81z(saved: &SavedTx81z, shared: &SharedState) {
     }));
     shared.set_tx81z_algo(saved.algo);
     shared.mark_tx81z_algo_saved();
+}
+
+/// A RE-PLAYER's own half: the stored sample's name, `START`, both switches and both LFOs.
+///
+/// The sample itself is not decoded here — a `SharedState` cannot decode a WAV and the rate is only known when the stream
+/// opens — so the name waits in [`SharedState::want_replayer_sound`] for the frame that knows the rate. Everything else is
+/// an atomic and lands now, because the face draws it before any rate is known.
+fn saved_replayer(shared: &SharedState) -> SavedRePlayer {
+    SavedRePlayer {
+        sample: shared
+            .replayer_sound()
+            .map(|sound| sound.name.clone())
+            .filter(|name| !name.is_empty())
+            .or_else(|| shared.want_replayer_sound()),
+        start: shared.replayer_start(),
+        repitch: shared.replayer_repitch(),
+        restart: shared.replayer_restart(),
+        lfos: std::array::from_fn(|index| shared.lfo(index).into()),
+    }
+}
+
+/// The RE-PLAYER half of a load: ask for the stored sample by name (resolved where the rate is known) and land `START`,
+/// `REPITCH`, `RESTART` and both LFOs now.
+fn apply_replayer(saved: &SavedRePlayer, shared: &SharedState) {
+    // Only a RE-PLAYER reads this half; a sampler's own LFOs live in `apply_sampler`, and applying a stale copy here would
+    // overwrite an edited document's sampler LFOs with the duplicate `replayer.lfos` field.
+    if !shared.kind.has_sample() {
+        return;
+    }
+    shared.set_want_replayer_sound(saved.sample.clone());
+    shared.set_replayer_start(saved.start);
+    shared.set_replayer_repitch(saved.repitch);
+    shared.set_replayer_restart(saved.restart);
+    for (index, lfo) in saved.lfos.iter().enumerate() {
+        shared.set_lfo(index, lfo.into());
+    }
 }
 
 /// The sampler's half of a load: which patch it is *meant* to play, its `ZONE`, and both LFOs.
@@ -3115,7 +3213,9 @@ fn sanitize_sampler(sampler: &mut SavedSampler) {
 /// Clamp the amp-envelope block and repair non-finite values to the machine's launch position for that field.
 fn sanitize_amp_env(env: &mut SavedAmpEnv, kind: DeviceKind) {
     let fallback = match kind {
-        DeviceKind::Sampler | DeviceKind::PolySampler => AmpEnvSettings::sampler_launch(),
+        DeviceKind::Sampler | DeviceKind::PolySampler | DeviceKind::RePlayer => {
+            AmpEnvSettings::sampler_launch()
+        }
         DeviceKind::Fm
         | DeviceKind::Tx81z
         | DeviceKind::Acid
@@ -3159,7 +3259,8 @@ fn sanitize_devices(state: &mut SavedState, old_kinds: bool, version: u32) {
             | DeviceKind::PolySampler
             | DeviceKind::Fm
             | DeviceKind::Juno
-            | DeviceKind::Tx81z => {
+            | DeviceKind::Tx81z
+            | DeviceKind::RePlayer => {
                 if let Some(env) = &mut device.amp_env {
                     sanitize_amp_env(env, kind);
                 }
@@ -3582,6 +3683,22 @@ pub fn free_name(wanted: &str, taken: impl Fn(&str) -> bool) -> String {
 /// file, a kit folder, and the copy an edit of a factory kit makes. `free_name` puts a file name's validation in front of it
 /// and is the only caller that needs to; a device's name is not a file name, so it comes here directly.
 pub fn distinct_name(wanted: &str, taken: impl Fn(&str) -> bool) -> String {
+    numbered_name(
+        wanted,
+        |copy| format!(" ({copy})"),
+        |stem| format!("{stem} (copy)"),
+        &taken,
+    )
+}
+
+/// The numbering loop [`distinct_name`] uses: `wanted` or the first numbered neighbour the caller's suffix builds
+/// that `taken` answers free, with the suffix's room taken off the stem so the result stays a valid name.
+fn numbered_name(
+    wanted: &str,
+    suffix: impl Fn(usize) -> String,
+    fallback: impl Fn(&str) -> String,
+    taken: impl Fn(&str) -> bool,
+) -> String {
     let wanted = match wanted.trim() {
         "" => "Untitled",
         trimmed => trimmed,
@@ -3590,7 +3707,7 @@ pub fn distinct_name(wanted: &str, taken: impl Fn(&str) -> bool) -> String {
         return wanted.to_string();
     }
     for copy in 2..1000 {
-        let suffix = format!(" ({copy})");
+        let suffix = suffix(copy);
         // The suffix must not push the name past what a name may be, or the free name could not be saved at all.
         let room = 48usize.saturating_sub(suffix.chars().count());
         let stem: String = wanted.chars().take(room).collect();
@@ -3599,7 +3716,7 @@ pub fn distinct_name(wanted: &str, taken: impl Fn(&str) -> bool) -> String {
             return candidate;
         }
     }
-    format!("{wanted} (copy)")
+    fallback(wanted)
 }
 
 /// Where the player's racks live: one file each, beside `songs/`, `banks/` and `kits/`.
@@ -4147,18 +4264,7 @@ fn stored_vocoder_sample_name(source: &Path, data_dir: &Path) -> Option<String> 
     let stem = source.file_stem()?.to_str()?;
     let name = document_name(stem)?;
     let expected = vocoder_sample_path(data_dir, &name)?;
-    let same = if source == expected {
-        true
-    } else {
-        matches!(
-            (
-                std::fs::canonicalize(source),
-                std::fs::canonicalize(&expected)
-            ),
-            (Ok(source), Ok(expected)) if source == expected
-        )
-    };
-    (same && source.is_file()).then_some(name)
+    (same_file(source, &expected) && source.is_file()).then_some(name)
 }
 
 /// Copy `source` into the vocoder sample store under `name`, and answer the name it landed under. A taken name lands beside
@@ -4216,6 +4322,256 @@ pub fn restore_vocoder_sample(slot: &EffectSlot, data_dir: &Path, rate: f32) -> 
             Some(format!("vocoder sample {name}: {error}"))
         }
     }
+}
+
+/// The folder under the data directory where the RE-PLAYER's sounds live, one folder each.
+pub const SOUNDS_DIR: &str = "sounds";
+
+/// Where stored sounds live for this run: `<data>/sounds`.
+pub fn sounds_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join(SOUNDS_DIR)
+}
+
+/// Where one stored sound's folder sits: `<data>/sounds/<name>`, or `None` when `name` is not a name.
+///
+/// The check is [`document_name`]'s, the one validator every stored document's name goes through, so a hand-edited
+/// document cannot name a path out of the store.
+pub fn sound_folder(data_dir: &Path, name: &str) -> Option<PathBuf> {
+    let name = document_name(name)?;
+    Some(sounds_dir(data_dir).join(name))
+}
+
+/// The file a stored sound lives in: `<data>/sounds/<name>/<name>.wav`, or `None` when `name` is not a name.
+pub fn sound_path(data_dir: &Path, name: &str) -> Option<PathBuf> {
+    let folder = sound_folder(data_dir, name)?;
+    let name = document_name(name)?;
+    Some(folder.join(format!("{name}.wav")))
+}
+
+/// Whether two paths name the same file, following symlinks and relative paths.
+fn same_file(one: &Path, other: &Path) -> bool {
+    if one == other {
+        return true;
+    }
+    matches!(
+        (std::fs::canonicalize(one), std::fs::canonicalize(other)),
+        (Ok(one), Ok(other)) if one == other
+    )
+}
+
+/// Move a legacy flat `<data>/sounds/<name>.wav` into `<data>/sounds/<name>/<name>.wav` when the folder's file does
+/// not exist yet, answering whether it moved. A missing legacy file or an already-present new file leaves everything as
+/// it is.
+fn migrate_legacy_sound(data_dir: &Path, name: &str) -> Result<bool, SoundError> {
+    let Some(folder) = sound_folder(data_dir, name) else {
+        return Ok(false);
+    };
+    let Some(path) = sound_path(data_dir, name) else {
+        return Ok(false);
+    };
+    let legacy = sounds_dir(data_dir).join(format!("{name}.wav"));
+    if path.exists() || !legacy.is_file() {
+        return Ok(false);
+    }
+    std::fs::create_dir_all(&folder).map_err(SoundError::Write)?;
+    std::fs::rename(&legacy, &path).map_err(SoundError::Write)?;
+    Ok(true)
+}
+
+/// Why importing or loading a stored sound failed.
+#[derive(Debug)]
+pub enum SoundError {
+    /// The source file could not be read.
+    Read(std::io::Error),
+    /// The file is not audio this build can decode.
+    Decode(crate::decoder::DecodeError),
+    /// The wanted name is not a usable file name, or the name asked for is not one.
+    Name,
+    /// The file decoded to no sound, or to a silent one with no peak to normalise.
+    Empty,
+    /// The stored WAV could not be written.
+    Write(std::io::Error),
+}
+
+impl fmt::Display for SoundError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Read(error) => write!(f, "could not read the file: {error}"),
+            Self::Decode(error) => write!(f, "could not decode the sample: {error}"),
+            Self::Name => f.write_str("the file name has no usable sample name"),
+            Self::Empty => f.write_str("the file holds no sound"),
+            Self::Write(error) => write!(f, "could not save the sample: {error}"),
+        }
+    }
+}
+
+impl std::error::Error for SoundError {}
+
+/// Decode a player's whole file — whatever container it came in — raw (no gain applied), write it as a mono 16-bit
+/// WAV under `<data>/sounds/<name>/<name>.wav`, and answer the name it landed under and the decoded samples.
+///
+/// No length cap, trim or shaping: the RE-PLAYER plays the recording whole. A source already at the stored path (new
+/// folder or legacy flat) is reused in place, and any legacy flat file under the wanted name is migrated into its
+/// folder before the candidate scan. The candidate names `name`, `name-2`, … are then scanned: a stored file with
+/// identical encoded bytes is reused, and the first free candidate takes a new folder and WAV written atomically.
+/// Nothing is stored but the name — never the source path.
+pub fn import_sound(
+    source: &Path,
+    wanted: &str,
+    rate: f32,
+    data_dir: &Path,
+) -> Result<(String, Arc<[f32]>), SoundError> {
+    let wanted = document_name(wanted).ok_or(SoundError::Name)?;
+    let bytes = std::fs::read(source).map_err(SoundError::Read)?;
+    let decoded = crate::decoder::decode_any_full(&bytes, rate).map_err(SoundError::Decode)?;
+    if decoded.is_empty() {
+        return Err(SoundError::Empty);
+    }
+    let samples: Vec<f32> = decoded.to_vec();
+    let peak = samples
+        .iter()
+        .fold(0.0_f32, |worst, value| worst.max(value.abs()));
+    if samples.iter().any(|value| !value.is_finite()) || peak <= 0.0 {
+        return Err(SoundError::Empty);
+    }
+    let encoded = crate::wav::encode(&samples, rate);
+
+    let stored_path = sound_path(data_dir, &wanted).ok_or(SoundError::Name)?;
+    let legacy = sounds_dir(data_dir).join(format!("{wanted}.wav"));
+    if same_file(source, &stored_path) {
+        return Ok((wanted, Arc::from(samples)));
+    }
+    if same_file(source, &legacy) && migrate_legacy_sound(data_dir, &wanted)? {
+        return Ok((wanted, Arc::from(samples)));
+    }
+    migrate_legacy_sound(data_dir, &wanted)?;
+
+    let mut copy = 1usize;
+    loop {
+        let candidate = if copy == 1 {
+            wanted.clone()
+        } else {
+            let suffix = format!("-{copy}");
+            let room = 48usize.saturating_sub(suffix.chars().count());
+            let stem: String = wanted.chars().take(room).collect();
+            format!("{stem}{suffix}")
+        };
+        let path = sound_path(data_dir, &candidate).ok_or(SoundError::Name)?;
+        if path.is_file() {
+            if std::fs::read(&path)
+                .ok()
+                .is_some_and(|bytes| bytes.as_slice() == encoded.as_slice())
+            {
+                return Ok((candidate, Arc::from(samples)));
+            }
+            copy += 1;
+            continue;
+        }
+        let folder = sound_folder(data_dir, &candidate).ok_or(SoundError::Name)?;
+        std::fs::create_dir_all(&folder).map_err(SoundError::Write)?;
+        write_atomic(&path, &encoded)
+            .map_err(|error| SoundError::Write(std::io::Error::other(error)))?;
+        return Ok((candidate, Arc::from(samples)));
+    }
+}
+
+/// Read and decode a stored sound by name at `rate`, with no length cap. A legacy flat `<data>/sounds/<name>.wav` is
+/// migrated into `<data>/sounds/<name>/<name>.wav` before the read.
+///
+/// A name that is not a name is [`SoundError::Name`] without touching the disk, so a hand-edited document cannot escape
+/// the store; a missing file is [`SoundError::Read`] and a file that will not decode is [`SoundError::Decode`].
+pub fn load_sound(name: &str, rate: f32, data_dir: &Path) -> Result<Arc<[f32]>, SoundError> {
+    let name = document_name(name).ok_or(SoundError::Name)?;
+    let path = sound_path(data_dir, &name).ok_or(SoundError::Name)?;
+    migrate_legacy_sound(data_dir, &name)?;
+    let bytes = std::fs::read(&path).map_err(SoundError::Read)?;
+    crate::decoder::decode_any_full(&bytes, rate).map_err(SoundError::Decode)
+}
+
+/// Apply `normalise` to the stored sound `name` in place and answer the new samples.
+///
+/// The sound is loaded through [`load_sound`] (so a legacy flat file migrates first) and the encoded WAV is written back
+/// to the same [`sound_path`] atomically: no new folder, name or copy. A silent or zero-peak sound answers
+/// [`SoundError::Empty`] and writes nothing.
+pub fn normalise_sound(
+    name: &str,
+    rate: f32,
+    data_dir: &Path,
+    normalise: Normalise,
+) -> Result<Arc<[f32]>, SoundError> {
+    let samples = load_sound(name, rate, data_dir)?;
+    let mut normalised: Vec<f32> = samples.to_vec();
+    if !crate::normalise::apply(&mut normalised, rate, normalise) {
+        return Err(SoundError::Empty);
+    }
+    let path = sound_path(data_dir, name).ok_or(SoundError::Name)?;
+    write_atomic(&path, &crate::wav::encode(&normalised, rate))
+        .map_err(|error| SoundError::Write(std::io::Error::other(error)))?;
+    Ok(Arc::from(normalised))
+}
+
+/// Load every RE-PLAYER's wanted sample at `rate`, the frame the stream opens or a document names one. Answers the
+/// notices a missing or undecodable sound deserves.
+///
+/// A missing file publishes the **name with an empty sample**, so the face says `MISSING` and the next save keeps the
+/// name the player can repair by putting the file back; the wait is cleared after the attempt either way, so a bad file is
+/// not re-read every frame. A device with nothing waiting costs one lock and no I/O.
+pub fn fill_replayer_samples(rack: &Rack, rate: f32, data_dir: &Path) -> Vec<String> {
+    let mut notices = Vec::new();
+    for device in rack.devices() {
+        if !device.kind().has_sample() {
+            continue;
+        }
+        let Some(name) = device.state.want_replayer_sound() else {
+            continue;
+        };
+        device.state.set_want_replayer_sound(None);
+        match load_sound(&name, rate, data_dir) {
+            Ok(sample) => {
+                let duration = sample.len() as f32 / rate;
+                device.state.set_replayer_sound(name, sample, duration);
+            }
+            Err(error) => {
+                notices.push(format!("replayer sample {name}: {error}"));
+                device
+                    .state
+                    .set_replayer_sound(name, Arc::from(Vec::new()), 0.0);
+            }
+        }
+    }
+    notices
+}
+
+/// Re-decode every published RE-PLAYER sound at a new rate. `START` stays in seconds and is clamped to the new duration.
+/// Answers the notices a sound that has gone or will not decode deserves, keeping its name and an empty sample.
+pub fn republish_replayer_samples(rack: &Rack, rate: f32, data_dir: &Path) -> Vec<String> {
+    let mut notices = Vec::new();
+    for device in rack.devices() {
+        if !device.kind().has_sample() {
+            continue;
+        }
+        let Some(name) = device
+            .state
+            .replayer_sound()
+            .map(|sound| sound.name.clone())
+            .filter(|name| !name.is_empty())
+        else {
+            continue;
+        };
+        match load_sound(&name, rate, data_dir) {
+            Ok(sample) => {
+                let duration = sample.len() as f32 / rate;
+                device.state.set_replayer_sound(name, sample, duration);
+            }
+            Err(error) => {
+                notices.push(format!("replayer sample {name}: {error}"));
+                device
+                    .state
+                    .set_replayer_sound(name, Arc::from(Vec::new()), 0.0);
+            }
+        }
+    }
+    notices
 }
 
 /// Copy a kit folder into the library, and answer where it landed and what is wrong with it.

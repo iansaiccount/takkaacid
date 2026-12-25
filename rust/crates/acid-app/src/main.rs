@@ -5,6 +5,7 @@ use acid_app::audio::{self, Rig};
 use acid_app::demo;
 use acid_app::device;
 use acid_app::midi;
+use acid_app::normalise::Normalise;
 use acid_app::persist;
 use acid_app::rack_recall;
 use acid_app::state::{self, AudioStatus};
@@ -247,8 +248,9 @@ fn main() -> eframe::Result {
     )
 }
 
-/// The device index a performance request scope names, resolved by its stable number. `Focused` uses the focus
-/// device number the performance state tracks, not an index, so a removed device cannot shift the answer.
+/// The device index a performance request scope names, resolved by its stable number. `Focused` uses the primary
+/// automation device (the first automation lock, else the selected device), not an index, so a removed device cannot
+/// shift the answer; fanned-out continuous and button mappings do not fan requests out.
 fn request_device_index(
     rack: &device::Rack,
     scope: midi::performance::DeviceScope,
@@ -518,6 +520,56 @@ fn mirror_draft_card(
         card.patch = name.to_string();
         card.dirty = draft_dirty;
     }
+}
+
+/// Open a draft edit card on patch `name` in `dir` at `rate`: read and compile it, adopt its original on `state`, and
+/// open the card clean. `main`'s `open_patch_draft` is the only caller and stores the returned draft slot; the helper is
+/// free so the binary's landing path can be tested without an audio device.
+fn open_draft_card(
+    panel: &mut panel_ui::PanelState,
+    state: &acid_app::state::SharedState,
+    dir: &std::path::Path,
+    name: &str,
+    rate: f32,
+) -> Result<
+    (
+        acid_app::patch_library::PatchDraft,
+        Arc<acid_core::sampler::Patch>,
+    ),
+    acid_app::patch_library::ImportError,
+> {
+    match acid_app::patch_library::open_draft(dir, name, rate) {
+        Ok((draft, original)) => {
+            state.set_want_patch(Some(name.to_string()));
+            state.adopt_patch(Arc::clone(&original));
+            panel.reopen_sampler_edit(name, false);
+            panel.dirty = true;
+            Ok((draft, original))
+        }
+        Err(error) => Err(error),
+    }
+}
+
+/// Normalise one zone of an open draft in place, refresh the baseline CANCEL restores from the rewritten WAV, mirror
+/// the card and mark the panel unsaved. The caller publishes the returned patch on the draft's device.
+fn normalise_draft_zone(
+    panel: &mut panel_ui::PanelState,
+    slot: &mut DraftSlot,
+    rate: f32,
+    zone: u8,
+    normalise: Normalise,
+) -> Result<Arc<acid_core::sampler::Patch>, acid_app::patch_library::ImportError> {
+    let patch = acid_app::patch_library::draft_normalise_zone(
+        &mut slot.draft,
+        usize::from(zone),
+        rate,
+        normalise,
+    )?;
+    slot.original = acid_app::patch_library::draft_original(&slot.draft, rate);
+    panel.dirty = true;
+    let name = slot.draft.document.name.clone();
+    mirror_draft_card(&mut panel.sampler_edit, &name, slot.draft.dirty);
+    Ok(patch)
 }
 
 /// One open patch draft in `main`: the draft itself, the compiled patch the card opened on so CANCEL can restore it,
@@ -898,6 +950,7 @@ impl TakkaApp {
                     panel_ui::tx81z_panel::ALGO_SELECTOR_ID,
                 ))
             }),
+            device::DeviceKind::RePlayer => false,
         } && !self.panel.a_card_is_up();
         let timeline = self.panel.timeline;
         let presses = ctx.input_mut(|input| {
@@ -1374,7 +1427,8 @@ impl TakkaApp {
                         | device::DeviceKind::PolySampler
                         | device::DeviceKind::Fm
                         | device::DeviceKind::Juno
-                        | device::DeviceKind::Tx81z => {
+                        | device::DeviceKind::Tx81z
+                        | device::DeviceKind::RePlayer => {
                             if let Some(demo) = demo::songs().into_iter().nth(index) {
                                 if !self.confirm_replace("loading a demo") {
                                     return;
@@ -1551,6 +1605,7 @@ impl TakkaApp {
         // frame the device says what rate it runs at — and again if that rate ever changes. The renderer follows the state's
         // kit once a block, so a reload reaches the sound without the audio thread decoding anything.
         if let Some(rate) = self.sample_rate() {
+            let mut said: Option<String> = None;
             match self.kit_rate {
                 None => {
                     self.kit_rate = Some(rate);
@@ -1587,6 +1642,15 @@ impl TakkaApp {
                         rate,
                         &acid_app::persist::patches_dir(),
                     );
+                    // And every RE-PLAYER's stored sound: the same reason, decoded from `<data>/sounds` at the new rate.
+                    let said_replayer = acid_app::persist::republish_replayer_samples(
+                        &self.rack,
+                        rate,
+                        &acid_app::persist::data_dir(),
+                    );
+                    if let Some(words) = said_replayer.into_iter().next() {
+                        said = Some(words);
+                    }
                 }
                 Some(_) => {}
             }
@@ -1597,7 +1661,6 @@ impl TakkaApp {
             // one either, and this is the half that makes it audible.
             let patch_dir = acid_app::persist::patches_dir();
             let data_dir = acid_app::persist::data_dir();
-            let mut said: Option<String> = None;
             let fm_banks_needed = self.panel.patch_card.refresh
                 || self.rack.devices().iter().any(|device| {
                     matches!(device.kind(), device::DeviceKind::Fm)
@@ -1701,6 +1764,13 @@ impl TakkaApp {
                     said = Some(format!("{source} {error}"));
                 }
             }
+            if let Some(words) =
+                acid_app::persist::fill_replayer_samples(&self.rack, rate, &data_dir)
+                    .into_iter()
+                    .next()
+            {
+                said = Some(words);
+            }
             if let Some(words) = said {
                 self.panel.notice = Some((words, std::time::Instant::now()));
             }
@@ -1729,7 +1799,8 @@ impl TakkaApp {
                 | device::DeviceKind::Drums
                 | device::DeviceKind::Sampler
                 | device::DeviceKind::PolySampler
-                | device::DeviceKind::Fm => {
+                | device::DeviceKind::Fm
+                | device::DeviceKind::RePlayer => {
                     let banks = acid_app::persist::list_fm_banks(&acid_app::persist::data_dir());
                     acid_app::fm_banks::banks(&banks)
                 }
@@ -1824,27 +1895,13 @@ impl TakkaApp {
             .iter()
             .map(|device| (device.number, device.state.kit().name.clone()))
             .collect();
-        let keyboard_lock = self.rack.performance().keyboard_lock();
-        let automation_lock = self.rack.performance().automation_lock();
-        self.panel.strip.cells = self
+        let cells: Vec<panel_ui::strip::StripCell> = self
             .rack
             .devices()
             .iter()
-            .map(|device| panel_ui::strip::StripCell {
-                name: device.name.clone(),
-                // The face the panel draws is the kind's: a drum device gets the grid, an acid device the step row.
-                kind: device.kind(),
-                // The panel's per-device editor slots are keyed by this, so a removal cannot hand one device's step,
-                // step mode and randomise dials to its neighbour.
-                number: device.number,
-                // Each cell wears its own device's colours: the strip is the legend of the rack.
-                scheme: device.scheme,
-                running: device.state.is_playing(),
-                muted: device.state.is_muted(),
-                key_locked: keyboard_lock == Some(device.number),
-                auto_locked: automation_lock == Some(device.number),
-            })
+            .map(|device| strip_cell(device, self.rack.performance()))
             .collect();
+        self.panel.strip.cells = cells;
         self.panel.strip.selected = self.rack.selected();
         self.panel.solo = self.rack.soloed();
         // And the face is the selected device's: the panel paints one machine at a time, in that machine's colours.
@@ -1866,6 +1923,27 @@ impl TakkaApp {
         self.rack
             .performance()
             .set_focus_device(self.rack.device().number);
+    }
+}
+
+/// The strip cell mirror for one rack device: what the strip paints from the rack, lock membership included.
+fn strip_cell(
+    device: &device::Device,
+    performance: &midi::performance::PerformanceState,
+) -> panel_ui::strip::StripCell {
+    panel_ui::strip::StripCell {
+        name: device.name.clone(),
+        // The face the panel draws is the kind's: a drum device gets the grid, an acid device the step row.
+        kind: device.kind(),
+        // The panel's per-device editor slots are keyed by this, so a removal cannot hand one device's step,
+        // step mode and randomise dials to its neighbour.
+        number: device.number,
+        // Each cell wears its own device's colours: the strip is the legend of the rack.
+        scheme: device.scheme,
+        running: device.state.is_playing(),
+        muted: device.state.is_muted(),
+        key_locked: performance.keyboard_locked(device.number),
+        auto_locked: performance.automation_locked(device.number),
     }
 }
 
@@ -2160,22 +2238,15 @@ impl TakkaApp {
             return false;
         };
         let dir = acid_app::persist::patches_dir();
-        match acid_app::patch_library::open_draft(&dir, name, rate) {
+        let state = self.rack.device().state.clone();
+        let device = self.rack.device().number;
+        match open_draft_card(&mut self.panel, &state, &dir, name, rate) {
             Ok((draft, original)) => {
-                let state = self.rack.device().state.clone();
-                let device = self.rack.device().number;
-                state.set_want_patch(Some(name.to_string()));
-                state.adopt_patch(Arc::clone(&original));
                 self.patch_draft = Some(DraftSlot {
                     draft,
                     original,
                     device,
                 });
-                self.panel.open_edit_card(name);
-                if let Some(edit) = self.panel.sampler_edit.as_mut() {
-                    edit.dirty = false;
-                }
-                self.panel.dirty = true;
                 true
             }
             Err(error) => {
@@ -2183,6 +2254,50 @@ impl TakkaApp {
                 false
             }
         }
+    }
+
+    /// Normalise one zone of the open draft in place, publish the recompiled patch on the draft's device, refresh the
+    /// baseline CANCEL restores from the rewritten WAV, and notice which zone and mode. No document is written.
+    fn normalise_patch_zone(&mut self, zone: u8, normalise: Normalise) {
+        let Some(rate) = self.kit_rate else {
+            self.notice("the stream is not open yet".to_string());
+            return;
+        };
+        let selected = self.rack.device().number;
+        let Some(mut slot) = self.patch_draft.take() else {
+            self.notice("no patch draft is open".to_string());
+            return;
+        };
+        if slot.device != selected {
+            self.patch_draft = Some(slot);
+            self.notice("no patch draft is open".to_string());
+            return;
+        }
+        match normalise_draft_zone(&mut self.panel, &mut slot, rate, zone, normalise) {
+            Ok(patch) => {
+                if let Some(device) = self
+                    .rack
+                    .devices()
+                    .iter()
+                    .find(|device| device.number == slot.device)
+                {
+                    device.state.set_patch(patch);
+                }
+                self.notice(format!(
+                    "normalised ZONE {} ({})",
+                    usize::from(zone) + 1,
+                    normalise.label()
+                ));
+            }
+            Err(error) => {
+                if let Some(card) = self.panel.sampler_edit.as_mut() {
+                    card.preview = None;
+                }
+                let name = slot.draft.document.name.clone();
+                self.notice(format!("{name} {error}"));
+            }
+        }
+        self.patch_draft = Some(slot);
     }
 
     /// Run one draft edit on the selected device's open draft: mutate the draft, publish the answered compiled patch
@@ -2310,7 +2425,7 @@ impl TakkaApp {
                 {
                     device.state.set_patch(Arc::new(done.patch));
                 }
-                mirror_draft_card(&mut self.panel.sampler_edit, &name, slot.draft.dirty);
+                self.panel.reopen_sampler_edit(&name, slot.draft.dirty);
                 self.notice(words);
             }
             Err(error) => {
@@ -2410,6 +2525,7 @@ impl TakkaApp {
             panel_ui::SampleDoor::Vocoder(target) => self.land_vocoder_sample(target, path),
             panel_ui::SampleDoor::SamplerImport => self.import_sample_from(path),
             panel_ui::SampleDoor::DraftZone => self.stage_draft_zone_from(path),
+            panel_ui::SampleDoor::RePlayer(number) => self.land_replayer_sample(number, path),
         }
     }
 
@@ -2457,7 +2573,89 @@ impl TakkaApp {
         self.notice(format!("vocoder sample: {stored}"));
     }
 
-    /// The sampler's import: bring the chosen file in as a new patch, and make the patch the machine plays from this
+    /// The RE-PLAYER's sample card `LOAD` door: import the chosen file into the sounds store, publish it on the device
+    /// the door named, keep `START` when it still fits or clamp it to the new duration, and mark the session unsaved.
+    ///
+    /// The import, decode and store are `persist::import_sound` (raw); the state and panel landing is
+    /// [`panel_ui::replayer_panel::land_replayer_sample`], the same function the live test calls. A file that will not
+    /// decode is a `notice` and leaves the machine's old sample intact.
+    fn land_replayer_sample(&mut self, number: usize, path: std::path::PathBuf) {
+        let Some(rate) = self.sample_rate() else {
+            self.notice("the stream is not open yet".to_string());
+            return;
+        };
+        let Some(shared) = self
+            .rack
+            .devices()
+            .iter()
+            .find(|device| device.number == number)
+            .map(|device| std::sync::Arc::clone(&device.state))
+        else {
+            self.notice("no device there".to_string());
+            return;
+        };
+        let data = persist::data_dir();
+        match panel_ui::replayer_panel::land_replayer_sample(
+            &mut self.panel,
+            &shared,
+            &path,
+            rate,
+            &data,
+        ) {
+            Ok(name) => {
+                self.panel.dirty = true;
+                self.notice(format!("replayer sample: {name}"));
+            }
+            Err(error) => {
+                let file = path
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| path.display().to_string());
+                self.notice(format!("could not import {file}: {error}"));
+            }
+        }
+    }
+
+    /// Normalise a RE-PLAYER's stored sound in place through `replayer_panel::normalise_replayer_sample`, republish it
+    /// under the same name on the named device and notice the mode. An error leaves the old sound and notices it.
+    fn normalise_replayer_sample(&mut self, number: usize, normalise: Normalise) {
+        let Some(rate) = self.sample_rate() else {
+            self.notice("the stream is not open yet".to_string());
+            return;
+        };
+        let Some(shared) = self
+            .rack
+            .devices()
+            .iter()
+            .find(|device| device.number == number)
+            .map(|device| std::sync::Arc::clone(&device.state))
+        else {
+            self.notice("no device there".to_string());
+            return;
+        };
+        let data = persist::data_dir();
+        match panel_ui::replayer_panel::normalise_replayer_sample(
+            &mut self.panel,
+            &shared,
+            rate,
+            normalise,
+            &data,
+        ) {
+            Ok(name) => {
+                self.panel.dirty = true;
+                self.notice(format!("normalised {name} ({})", normalise.label()));
+            }
+            Err(error) => {
+                let name = shared
+                    .replayer_sound()
+                    .map(|sound| sound.name.clone())
+                    .unwrap_or_else(|| "sample".to_string());
+                self.notice(format!("could not normalise {name}: {error}"));
+            }
+        }
+    }
+
+    /// The sampler's import: bring the chosen file in raw as a new patch and make the patch the machine plays from this
     /// frame.
     ///
     /// `patch_library` owns the work, a plain path function a test can call without a display. A file lands **and becomes
@@ -2483,6 +2681,7 @@ impl TakkaApp {
                 self.panel.dirty = true;
                 self.panel.sampler_refresh = true;
                 self.notice(words);
+                self.open_patch_draft(&done.name);
             }
             // The file's own name, in the kit browser's voice: the reason alone ("is not a WAV, MP3, FLAC, OGG or M4A file this build
             // sentence with no subject, and a player who dropped two files needs to know which one was refused.
@@ -2512,8 +2711,12 @@ impl TakkaApp {
             }
             // The index the key was drawn for, not the one on the panel: each click carries its own.
             device::Request::ClickSolo { index, chain } => self.rack.click_solo(index, chain),
-            device::Request::ToggleKeyboardLock(index) => self.rack.toggle_keyboard_lock(index),
-            device::Request::ToggleAutomationLock(index) => self.rack.toggle_automation_lock(index),
+            device::Request::ClickKeyboardLock { index, chain } => {
+                self.rack.click_keyboard_lock(index, chain)
+            }
+            device::Request::ClickAutomationLock { index, chain } => {
+                self.rack.click_automation_lock(index, chain)
+            }
             device::Request::ClickMute { index, chain } => self.rack.click_mute(index, chain),
             device::Request::Add(kind) => match self.rack.add(kind) {
                 Ok(index) => {
@@ -2633,6 +2836,12 @@ impl TakkaApp {
                 self.draft_edit(zone, "removed", |draft, rate| {
                     acid_app::patch_library::draft_remove_zone(draft, usize::from(zone), rate)
                 });
+            }
+            device::Request::NormaliseZone { zone, normalise } => {
+                self.normalise_patch_zone(zone, normalise);
+            }
+            device::Request::NormaliseRePlayerSample { device, normalise } => {
+                self.normalise_replayer_sample(device, normalise);
             }
             device::Request::SavePatch => self.save_patch_draft(),
             device::Request::CancelPatch => {
@@ -3822,16 +4031,53 @@ mod tests {
     }
 
     #[test]
+    fn the_strip_mirror_lights_every_member_of_a_lock_chain() {
+        use super::strip_cell;
+        use acid_app::device::{DeviceKind, Rack};
+        use acid_app::ui::strip::StripCell;
+        let mut rack = Rack::from_saved(&acid_app::persist::SavedState::default());
+        rack.add(DeviceKind::Acid).unwrap();
+        rack.add(DeviceKind::Acid).unwrap();
+        let numbers: Vec<usize> = rack.devices().iter().map(|device| device.number).collect();
+        rack.performance()
+            .set_keyboard_locks(vec![numbers[1], numbers[2]]);
+        rack.performance()
+            .set_automation_locks(vec![numbers[0], numbers[2]]);
+
+        let cells: Vec<StripCell> = rack
+            .devices()
+            .iter()
+            .map(|device| strip_cell(device, rack.performance()))
+            .collect();
+        for (index, cell) in cells.iter().enumerate() {
+            assert_eq!(
+                cell.key_locked,
+                matches!(index, 1 | 2),
+                "device {}'s strip cell mirrors keyboard chain membership",
+                cell.number
+            );
+            assert_eq!(
+                cell.auto_locked,
+                matches!(index, 0 | 2),
+                "device {}'s strip cell mirrors automation chain membership",
+                cell.number
+            );
+        }
+    }
+
+    #[test]
     fn automation_lock_redirects_focused_requests_to_the_locked_device() {
         use acid_app::device::{DeviceKind, Rack};
         use acid_app::midi::performance::{DeviceScope, Requests};
         let mut rack = Rack::from_saved(&acid_app::persist::SavedState::default());
         rack.add(DeviceKind::Acid).unwrap();
+        rack.add(DeviceKind::Acid).unwrap();
         let first = rack.devices()[0].number;
         let second = rack.devices()[1].number;
+        let third = rack.devices()[2].number;
         let mut panel = acid_app::ui::PanelState::default();
         rack.performance().set_focus_device(first);
-        rack.performance().set_automation_lock(Some(second));
+        rack.performance().set_automation_locks(vec![second, third]);
 
         let requests = Requests {
             reverse: Some(DeviceScope::Focused),
@@ -3839,13 +4085,18 @@ mod tests {
             ..Default::default()
         };
         let _ = super::apply_performance_requests(&mut rack, &mut panel, requests);
-        assert!(rack.devices()[1].state.is_reversed());
+        assert!(
+            rack.devices()[1].state.is_reversed(),
+            "a focused request lands on the first locked device"
+        );
         assert!(!rack.devices()[0].state.is_reversed());
+        assert!(!rack.devices()[2].state.is_reversed());
         assert!(
             panel.record.arms_for(second).note,
             "a focused arm request follows the automation lock"
         );
         assert!(!panel.record.arms_for(first).note);
+        assert!(!panel.record.arms_for(third).note);
     }
 
     #[test]
@@ -4171,5 +4422,105 @@ mod tests {
         assert!(panel.dirty);
         // The MIDI-thread side never cloned or published a kit: the request mailbox was the only write.
         assert!(state.take_drum_dial(Dial::Cutoff).is_none());
+    }
+    /// The sampler's new-patch import lands on a draft edit card: the helper main calls after `land_import` reads the
+    /// patch back off disk, adopts its original and opens the card on it.
+    #[test]
+    fn a_sampler_new_patch_import_opens_the_edit_card() {
+        use acid_core::sampler::Tone;
+        const RATE: f32 = 48_000.0;
+        let root = tempfile::tempdir().unwrap();
+        let patches = root.path().join("patches");
+        let source = root.path().join("tone.wav");
+        let samples: Vec<f32> = (0..(RATE * 0.4) as usize)
+            .map(|i| 0.5 * (std::f32::consts::TAU * 220.0 * i as f32 / RATE).sin())
+            .collect();
+        std::fs::write(&source, acid_app::wav::encode(&samples, RATE)).unwrap();
+        let imported =
+            acid_app::patch_library::import_sample(&source, &patches, RATE, Tone::LAUNCH)
+                .expect("the file imports as a patch");
+        let state = Arc::new(acid_app::state::SharedState::for_kind(
+            acid_app::device::DeviceKind::Sampler,
+        ));
+        let mut panel = acid_app::ui::PanelState::default();
+        let (draft, original) =
+            super::open_draft_card(&mut panel, &state, &patches, &imported.name, RATE)
+                .expect("the imported patch opens a draft card");
+        assert_eq!(
+            draft.document.name, imported.name,
+            "the draft names the new patch"
+        );
+        assert_eq!(original.name, imported.name);
+        let card = panel.sampler_edit.as_ref().expect("the edit card opens");
+        assert_eq!(
+            card.patch, imported.name,
+            "the edit card names the new patch"
+        );
+        assert!(!card.dirty, "a fresh draft card is clean");
+        assert_eq!(
+            state.patch().expect("the imported patch is adopted").name,
+            imported.name
+        );
+        assert!(panel.dirty, "landing the import marks the session unsaved");
+    }
+
+    /// Normalising a draft zone rewrites the WAV in place and refreshes the baseline CANCEL restores, so a cancel
+    /// keeps the normalised audio rather than resurrecting the raw sample.
+    #[test]
+    fn normalising_a_draft_zone_refreshes_the_cancel_baseline() {
+        use acid_app::normalise::{CEILING, Normalise};
+        use acid_core::sampler::Tone;
+        const RATE: f32 = 48_000.0;
+        let root = tempfile::tempdir().unwrap();
+        let patches = root.path().join("patches");
+        let source = root.path().join("quiet.wav");
+        let samples: Vec<f32> = (0..(RATE * 0.4) as usize)
+            .map(|i| 0.15 * (std::f32::consts::TAU * 220.0 * i as f32 / RATE).sin())
+            .collect();
+        std::fs::write(&source, acid_app::wav::encode(&samples, RATE)).unwrap();
+        let imported =
+            acid_app::patch_library::import_sample(&source, &patches, RATE, Tone::LAUNCH)
+                .expect("the quiet file imports raw");
+        let state = Arc::new(acid_app::state::SharedState::for_kind(
+            acid_app::device::DeviceKind::Sampler,
+        ));
+        let mut panel = acid_app::ui::PanelState::default();
+        let (draft, original) =
+            super::open_draft_card(&mut panel, &state, &patches, &imported.name, RATE)
+                .expect("a draft opens");
+        let mut slot = super::DraftSlot {
+            draft,
+            original,
+            device: 1,
+        };
+        let peak = |patch: &acid_core::sampler::Patch| {
+            patch.zones[0]
+                .sample
+                .iter()
+                .fold(0.0_f32, |loud, value| loud.max(value.abs()))
+        };
+        let before = peak(&slot.original);
+        assert!(
+            before < 0.3,
+            "the original is the raw quiet sample: {before}"
+        );
+        panel.dirty = false;
+        let normalised =
+            super::normalise_draft_zone(&mut panel, &mut slot, RATE, 0, Normalise::Standard)
+                .expect("Standard normalises the zone");
+        assert!(
+            (peak(&normalised) - CEILING).abs() < 0.002,
+            "the compiled draft peaks at the ceiling: {}",
+            peak(&normalised)
+        );
+        assert!(
+            (peak(&slot.original) - CEILING).abs() < 0.002,
+            "the CANCEL baseline compiles the normalised WAV: {}",
+            peak(&slot.original)
+        );
+        assert!(
+            panel.dirty,
+            "an explicit normalise marks the session unsaved"
+        );
     }
 }

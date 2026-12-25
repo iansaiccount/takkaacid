@@ -586,6 +586,15 @@ fn every_machine_uses_the_rack_tempo_and_swing() {
                     .expect("room for the test note");
                 s.set_pattern(Arc::new(pattern));
             }
+            DeviceKind::RePlayer => {
+                let sample: Arc<[f32]> = Arc::from(vec![1.0f32; 2_400]);
+                s.set_replayer_sound("TEST".into(), sample, 2_400.0 / RATE);
+                let mut pattern = Pattern::empty();
+                pattern
+                    .add_note(Note::new(Pitch::A, 0, 127, false, at as u8, 1))
+                    .expect("room for the test note");
+                s.set_pattern(Arc::new(pattern));
+            }
         }
         s
     }
@@ -708,6 +717,15 @@ fn roll_machine_midi_delay_uses_the_rack_tempo() {
                     .expect("room for the test note");
                 Arc::new(pattern)
             }
+            DeviceKind::RePlayer => {
+                let sample: Arc<[f32]> = Arc::from(vec![1.0f32; 2_400]);
+                s.set_replayer_sound("TEST".into(), sample, 2_400.0 / RATE);
+                let mut pattern = Pattern::empty();
+                pattern
+                    .add_note(Note::new(Pitch::A, 0, 127, false, 0, 1))
+                    .expect("room for the test note");
+                Arc::new(pattern)
+            }
             DeviceKind::Acid | DeviceKind::Drums => {
                 unreachable!("only roll machines run this test")
             }
@@ -756,9 +774,13 @@ fn shared_state_initialises_and_renderer_carries_the_amp_env() {
         DeviceKind::Fm,
         DeviceKind::Juno,
         DeviceKind::Tx81z,
+        DeviceKind::RePlayer,
     ] {
         let s = SharedState::for_kind(kind);
-        let launch = if matches!(kind, DeviceKind::Sampler | DeviceKind::PolySampler) {
+        let launch = if matches!(
+            kind,
+            DeviceKind::Sampler | DeviceKind::PolySampler | DeviceKind::RePlayer
+        ) {
             AmpEnvSettings::sampler_launch()
         } else {
             AmpEnvSettings::fm_launch()
@@ -784,6 +806,10 @@ fn shared_state_initialises_and_renderer_carries_the_amp_env() {
             DeviceKind::Fm => {
                 assert!(acid_app::fm_banks::fill_if_silent_with(&s, &[]));
             }
+            DeviceKind::RePlayer => {
+                let sample: Arc<[f32]> = Arc::from(vec![0.5f32; 24_000]);
+                s.set_replayer_sound("TEST".into(), sample, 0.5);
+            }
             // A Juno or TX81Z state is seeded with its init voice, so there is nothing to fill before a note can sound.
             DeviceKind::Juno | DeviceKind::Tx81z => {}
             DeviceKind::Acid | DeviceKind::Drums => unreachable!(),
@@ -807,8 +833,12 @@ fn shared_state_initialises_and_renderer_carries_the_amp_env() {
         DeviceKind::Fm,
         DeviceKind::Juno,
         DeviceKind::Tx81z,
+        DeviceKind::RePlayer,
     ] {
-        let launch = if matches!(kind, DeviceKind::Sampler | DeviceKind::PolySampler) {
+        let launch = if matches!(
+            kind,
+            DeviceKind::Sampler | DeviceKind::PolySampler | DeviceKind::RePlayer
+        ) {
             AmpEnvSettings::sampler_launch()
         } else {
             AmpEnvSettings::fm_launch()
@@ -820,4 +850,169 @@ fn shared_state_initialises_and_renderer_carries_the_amp_env() {
             "{kind:?}: the renderer should carry the amp envelope to the machine"
         );
     }
+}
+
+/// A two-half marker sample: the first half is `+0.25`, the second `-0.25`. A start offset, a pitch ratio or a restart
+/// shows as the sign of the output, so a renderer test can see which part of the file a note is reading.
+fn replayer_marker(rate: f32) -> std::sync::Arc<[f32]> {
+    let half = (rate * 1.0) as usize;
+    let mut samples = vec![0.25f32; half];
+    samples.extend(std::iter::repeat_n(-0.25f32, half));
+    std::sync::Arc::from(samples)
+}
+
+fn replayer_state(
+    start: f32,
+    repitch: bool,
+    restart: bool,
+    transpose: i32,
+) -> std::sync::Arc<SharedState> {
+    use acid_app::device::DeviceKind;
+
+    let rate = 48_000.0;
+    let s = SharedState::for_kind(DeviceKind::RePlayer);
+    let sample = replayer_marker(rate);
+    let duration = sample.len() as f32 / rate;
+    s.set_replayer_sound("marker".to_string(), sample, duration);
+    s.set_replayer_start(start);
+    s.set_replayer_repitch(repitch);
+    s.set_replayer_restart(restart);
+    s.transpose
+        .store(transpose, std::sync::atomic::Ordering::Relaxed);
+    s
+}
+
+fn mean_tail(samples: &[f32], count: usize) -> f32 {
+    let tail = &samples[samples.len() - count..];
+    tail.iter().sum::<f32>() / tail.len() as f32
+}
+
+#[test]
+fn a_replayer_machine_renders_a_loaded_sample_and_follows_controls() {
+    use acid_app::device::Transport;
+
+    // Start 0 reads the positive half, start 1.0 s reads the negative half from the first sample on.
+    for (start, positive) in [(0.0f32, true), (1.0, false)] {
+        let s = replayer_state(start, true, true, 0);
+        s.notes.press(48);
+        let mut r = AudioRenderer::new(48_000.0, 1, s.clone(), 2_048);
+        let mut out = vec![0.0f32; 4_096];
+        r.render_into(&mut out);
+        assert!(
+            out.iter().all(|sample| sample.is_finite()),
+            "finite at start {start}"
+        );
+        assert!(
+            peak(&out) > 0.01,
+            "the loaded sample sounds at start {start}"
+        );
+        assert!(!r.is_quiet(), "a sounding RE-PLAYER is not quiet");
+        let first = out
+            .iter()
+            .copied()
+            .find(|sample| sample.abs() > 1e-6)
+            .unwrap();
+        if positive {
+            assert!(first > 0.0, "start 0 reads the + half first, got {first}");
+        } else {
+            assert!(first < 0.0, "start 1.0 reads the - half first, got {first}");
+        }
+        assert_eq!(r.pan(), 0.0);
+    }
+
+    // The keyboard follows keys on the shared path; an empty pattern with the transport playing stays silent otherwise.
+    let s = replayer_state(0.0, true, true, 0);
+    s.set_transport(Transport::Playing);
+    let mut r = AudioRenderer::new(48_000.0, 1, s.clone(), 2_048);
+    let mut empty = vec![0.0f32; 4_096];
+    r.render_into(&mut empty);
+    assert!(
+        empty.iter().all(|sample| *sample == 0.0),
+        "an empty roll is silent"
+    );
+
+    // REPITCH on: middle C plays native (60 is an octave up), so the half boundary arrives at 0.5 s = 24 000 samples.
+    let repitched = replayer_state(0.0, true, true, 0);
+    repitched.notes.press(60);
+    let mut r = AudioRenderer::new(48_000.0, 1, repitched, 2_048);
+    let mut on = vec![0.0f32; 30_000];
+    r.render_into(&mut on);
+    assert!(mean_tail(&on, 1_000) < 0.0, "REPITCH on doubles the speed");
+
+    // REPITCH off: the same key reads the file at native speed and stays in the positive half.
+    let plain = replayer_state(0.0, false, true, 0);
+    plain.notes.press(60);
+    let mut r = AudioRenderer::new(48_000.0, 1, plain, 2_048);
+    let mut off = vec![0.0f32; 30_000];
+    r.render_into(&mut off);
+    assert!(
+        mean_tail(&off, 1_000) > 0.0,
+        "REPITCH off stays at native speed"
+    );
+
+    // Transpose is heard at once: +12 doubles the speed even with REPITCH off.
+    let transposed = replayer_state(0.0, false, true, 12);
+    transposed.notes.press(48);
+    let mut r = AudioRenderer::new(48_000.0, 1, transposed, 2_048);
+    let mut transposed_out = vec![0.0f32; 30_000];
+    r.render_into(&mut transposed_out);
+    assert!(
+        mean_tail(&transposed_out, 1_000) < 0.0,
+        "TRANS +12 doubles the playback rate"
+    );
+
+    // RESTART on vs off on a second key while the first is still held: restart rewinds to +, continue stays in -.
+    let render_second_note = |restart: bool| {
+        let s = replayer_state(0.0, true, restart, 0);
+        s.notes.press(48);
+        let mut r = AudioRenderer::new(48_000.0, 1, s.clone(), 2_048);
+        let mut first = vec![0.0f32; 52_800]; // 1.1 s: the sample is in its negative half
+        r.render_into(&mut first);
+        assert!(
+            mean_tail(&first, 1_000) < 0.0,
+            "the note reached the negative half"
+        );
+        s.notes.press(50);
+        let mut second = vec![0.0f32; 4_096];
+        r.render_into(&mut second);
+        mean_tail(&second, 1_000)
+    };
+    let restarted = render_second_note(true);
+    let continued = render_second_note(false);
+    assert!(
+        restarted > 0.0,
+        "RESTART on rewinds the new note to START (+), got {restarted}"
+    );
+    assert!(
+        continued < 0.0,
+        "RESTART off keeps the held note's position (-), got {continued}"
+    );
+}
+
+#[test]
+fn a_replayer_state_defaults_silent() {
+    use acid_app::device::DeviceKind;
+    use acid_core::pattern::{Note, Pattern};
+    use acid_core::pitch::Pitch;
+
+    let s = SharedState::for_kind(DeviceKind::RePlayer);
+    assert!(
+        s.replayer_sound().is_none(),
+        "a new RE-PLAYER has no sample"
+    );
+    let mut pattern = Pattern::empty();
+    pattern
+        .add_note(Note::new(Pitch::C, 3, 127, false, 0, 4))
+        .expect("room for the note");
+    s.set_pattern(std::sync::Arc::new(pattern));
+    s.set_transport(acid_app::device::Transport::Playing);
+    s.notes.press(48);
+    let mut r = AudioRenderer::new(48_000.0, 1, s, 2_048);
+    let mut out = vec![1.0f32; 4_096];
+    r.render_into(&mut out);
+    assert!(
+        out.iter().all(|sample| *sample == 0.0),
+        "no sample renders zeros"
+    );
+    assert!(r.is_quiet(), "a RE-PLAYER with no sample is quiet");
 }
