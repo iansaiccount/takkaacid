@@ -119,16 +119,6 @@ pub enum SampleDoor {
     RePlayer(usize),
 }
 
-impl SampleDoor {
-    /// Whether this door's import offers the normalise key: the two samplers and the RE-PLAYER do, the vocoder does not.
-    pub fn offers_normalise(&self) -> bool {
-        match self {
-            Self::Vocoder(_) => false,
-            Self::SamplerImport | Self::DraftZone | Self::RePlayer(_) => true,
-        }
-    }
-}
-
 /// Route a click on a vocoder's `MOD` door to what the slot's `SOURCE` opens.
 ///
 /// `SAMPLE` opens the sample browser on the vocoder's own store, remembering [`SlotTarget`] so the file `LOAD` hands
@@ -887,6 +877,15 @@ impl PanelState {
     /// Close the edit card and forget what it was showing.
     pub fn close_edit_card(&mut self) {
         self.sampler_edit = None;
+    }
+
+    /// Reopen the edit card on `name` after `main` has landed a draft edit (a new patch from a sample, or a zone staged
+    /// through `+ ADD A ZONE`), mirroring the draft's dirty lamp.
+    pub fn reopen_sampler_edit(&mut self, name: &str, dirty: bool) {
+        self.open_edit_card(name);
+        if let Some(card) = self.sampler_edit.as_mut() {
+            card.dirty = dirty;
+        }
     }
 
     /// End the current roll editing session: its undo history, any pending drag snapshot and any drag still under the
@@ -2059,14 +2058,19 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             }
         }
     }
-    // The RE-PLAYER's sample card sits over the panel like the sampler's cards, and its only answer is the LOAD door.
+    // The RE-PLAYER's sample card sits over the panel like the sampler's cards: its answers are the LOAD door and the
+    // two in-place normalise actions, routed to `main` for the device the card is about.
     if matches!(state.showing_kind(), crate::device::DeviceKind::RePlayer)
         && let Some(answer) = replayer_panel::sample_card(ui, state, shared, l.panel, s)
     {
+        let device = state.face_device_number();
         match answer {
             replayer_panel::SampleCardAnswer::Load => {
-                let device = state.face_device_number();
                 open_replayer_sample(state, device);
+            }
+            replayer_panel::SampleCardAnswer::Normalise(normalise) => {
+                state.device_request =
+                    Some(crate::device::Request::NormaliseRePlayerSample { device, normalise });
             }
         }
     }
@@ -2096,6 +2100,10 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             }
             sampler_panel::EditAnswer::Trim { zone, region } => {
                 state.device_request = Some(crate::device::Request::TrimZone { zone, region });
+            }
+            sampler_panel::EditAnswer::Normalise { zone, normalise } => {
+                state.device_request =
+                    Some(crate::device::Request::NormaliseZone { zone, normalise });
             }
             sampler_panel::EditAnswer::SavePatch => {
                 state.device_request = Some(crate::device::Request::SavePatch);

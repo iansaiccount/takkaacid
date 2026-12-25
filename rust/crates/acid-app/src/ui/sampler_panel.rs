@@ -21,6 +21,7 @@ use eframe::egui::{Rect, Ui};
 use acid_core::sampler::{Loop, Region};
 
 use crate::knobs::{Kind, Knob};
+use crate::normalise::Normalise;
 use crate::patch_library;
 use crate::sampler_patches;
 use crate::state::{AudioStatus, SharedState};
@@ -151,18 +152,22 @@ pub enum TrimKey {
     Loop,
     Reset,
     Mash,
+    NormaliseStd,
+    NormaliseMax,
     Close,
 }
 
 impl TrimKey {
     /// Every key, in the order the row draws them.
-    pub const ALL: [TrimKey; 7] = [
+    pub const ALL: [TrimKey; 9] = [
         TrimKey::Minus,
         TrimKey::Plus,
         TrimKey::Snap,
         TrimKey::Loop,
         TrimKey::Reset,
         TrimKey::Mash,
+        TrimKey::NormaliseStd,
+        TrimKey::NormaliseMax,
         TrimKey::Close,
     ];
 
@@ -183,6 +188,8 @@ impl TrimKey {
             TrimKey::Loop => "LOOP",
             TrimKey::Reset => "RESET",
             TrimKey::Mash => "MASH",
+            TrimKey::NormaliseStd => "NORM STD",
+            TrimKey::NormaliseMax => "NORM MAX",
             TrimKey::Close => "CLOSE",
         }
     }
@@ -196,7 +203,26 @@ impl TrimKey {
             TrimKey::Loop => tips::Control::TrimLoop,
             TrimKey::Reset => tips::Control::TrimReset,
             TrimKey::Mash => tips::Control::TrimMash,
+            TrimKey::NormaliseStd => tips::Control::NormaliseStd,
+            TrimKey::NormaliseMax => tips::Control::NormaliseMax,
             TrimKey::Close => tips::Control::CardClose,
+        }
+    }
+
+    /// The key's stable interaction id. The pre-normalise keys keep the ids they had before the two normalise keys were
+    /// inserted before `CLOSE`; the normalise keys carry named ids so no existing id moves. `CLOSE` deliberately keeps its
+    /// historical `trim-key-6` rather than taking its new `ALL` index.
+    pub fn id(self) -> String {
+        match self {
+            TrimKey::NormaliseStd => "sampler-edit-key-normalise-std".to_string(),
+            TrimKey::NormaliseMax => "sampler-edit-key-normalise-max".to_string(),
+            TrimKey::Close => "trim-key-6".to_string(),
+            TrimKey::Minus
+            | TrimKey::Plus
+            | TrimKey::Snap
+            | TrimKey::Loop
+            | TrimKey::Reset
+            | TrimKey::Mash => format!("trim-key-{}", self.index()),
         }
     }
 }
@@ -446,7 +472,7 @@ pub fn edit_rect(panel: Rect, s: f32) -> Rect {
 }
 
 /// Lay the edit card out inside `panel`: title row, fixed-height zone window, add/delete row, range row, root/level row,
-/// the remaining height for the wave (at least 190 design px at the card's tallest), readout and six trim keys.
+/// the remaining height for the wave (at least 190 design px at the card's tallest), readout and nine trim keys.
 pub fn edit_layout(panel: Rect, s: f32) -> EditLayout {
     let area = edit_rect(panel, s);
     let left = area.left() + PADDING * s;
@@ -1007,6 +1033,11 @@ pub enum EditAnswer {
     Trim {
         zone: u8,
         region: Region,
+    },
+    /// Rewrite the selected zone's stored WAV in place through `normalise::apply`.
+    Normalise {
+        zone: u8,
+        normalise: Normalise,
     },
     /// SAVE writes the draft once and keeps the card open clean.
     SavePatch,
@@ -2270,14 +2301,18 @@ pub fn edit_card(
                     | TrimKey::Snap
                     | TrimKey::Reset
                     | TrimKey::Mash
+                    | TrimKey::NormaliseStd
+                    | TrimKey::NormaliseMax
                     | TrimKey::Close => false,
                 };
-                let response = transport::card_button(
+                let response = transport::transport_button_fitted(
                     ui,
-                    &format!("trim-key-{}", key.index()),
+                    &key.id(),
                     layout.key(key),
                     key.label(),
                     lit,
+                    p,
+                    None,
                 );
                 tips::hover(&response, tooltips, key.tip());
                 if !response.clicked() {
@@ -2370,6 +2405,20 @@ pub fn edit_card(
                         let next = mashed_region(len, seed);
                         edit.last_loop = next.sustain;
                         Some(next)
+                    }
+                    TrimKey::NormaliseStd => {
+                        answer = Some(EditAnswer::Normalise {
+                            zone: zone_u8,
+                            normalise: Normalise::Standard,
+                        });
+                        None
+                    }
+                    TrimKey::NormaliseMax => {
+                        answer = Some(EditAnswer::Normalise {
+                            zone: zone_u8,
+                            normalise: Normalise::Max,
+                        });
+                        None
                     }
                     TrimKey::Close => {
                         close_requested = true;
@@ -2472,5 +2521,23 @@ mod tests {
         for slot in 0..Knob::ALL.len() {
             assert_eq!(tone_knob_id(slot), egui::Id::unique(("sampler-knob", slot)));
         }
+    }
+
+    #[test]
+    fn the_normalise_keys_have_named_ids_and_close_keeps_its_historical_id() {
+        assert_eq!(TrimKey::NormaliseStd.id(), "sampler-edit-key-normalise-std");
+        assert_eq!(TrimKey::NormaliseMax.id(), "sampler-edit-key-normalise-max");
+        assert_eq!(
+            TrimKey::Close.id(),
+            "trim-key-6",
+            "CLOSE keeps the id it had before the normalise keys were inserted before it"
+        );
+        let ids: Vec<String> = TrimKey::ALL.iter().map(|key| key.id()).collect();
+        let distinct: std::collections::BTreeSet<&String> = ids.iter().collect();
+        assert_eq!(
+            distinct.len(),
+            TrimKey::ALL.len(),
+            "every trim key has its own id: {ids:?}"
+        );
     }
 }

@@ -98,7 +98,7 @@ pub fn sample_card_rect(panel: Rect, s: f32) -> Rect {
     Rect::from_center_size(panel.center(), vec2(width, height))
 }
 
-/// The sample card's geometry: the card, its waveform, the `START` field and the two keys.
+/// The sample card's geometry: the card, its waveform, the `START` field and the four bottom keys.
 ///
 /// One layout function, so the face, the drag maths and the fit tests read the same arithmetic.
 pub struct SampleCardLayout {
@@ -106,6 +106,8 @@ pub struct SampleCardLayout {
     pub wave: Rect,
     pub start_field: Rect,
     pub load: Rect,
+    pub normalise_std: Rect,
+    pub normalise_max: Rect,
     pub close: Rect,
 }
 
@@ -152,14 +154,24 @@ pub fn sample_card_layout(panel: Rect, s: f32) -> SampleCardLayout {
         Pos2::new(right - field_width, start_top),
         vec2(field_width, row),
     );
-    let key_width = (80.0 * s).min(((width - gap) / 2.0).max(1.0));
+    let key_width = (80.0 * s).min(((width - gap * 3.0) / 4.0).max(1.0));
     let load = Rect::from_min_size(Pos2::new(left, keys_top), vec2(key_width, row));
+    let normalise_std = Rect::from_min_size(
+        Pos2::new(load.right() + gap, keys_top),
+        vec2(key_width, row),
+    );
+    let normalise_max = Rect::from_min_size(
+        Pos2::new(normalise_std.right() + gap, keys_top),
+        vec2(key_width, row),
+    );
     let close = Rect::from_min_size(Pos2::new(right - key_width, keys_top), vec2(key_width, row));
     SampleCardLayout {
         area,
         wave,
         start_field,
         load,
+        normalise_std,
+        normalise_max,
         close,
     }
 }
@@ -451,11 +463,13 @@ fn draw_heading(
     }
 }
 
-/// The sample card's answer to the panel: the one key that leaves it for another card.
+/// The sample card's answer to the panel: the `LOAD` door, or one of the two in-place normalise actions.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum SampleCardAnswer {
     /// `LOAD` asked for the sample browser on this device's door.
     Load,
+    /// `NORM STD` / `NORM MAX` asked for the stored sound to be normalised in place.
+    Normalise(Normalise),
 }
 
 /// Draw the RE-PLAYER sample card and answer its `LOAD` key. The card's edits apply live; there is no draft or save.
@@ -666,12 +680,54 @@ pub fn sample_card(
         tips::hover(&response, tooltips, tips::Control::RePlayerStartField);
     }
 
-    let load = transport::card_button(ui, "replayer-load", layout.load, "LOAD", false);
+    let load = transport::transport_button_fitted(
+        ui,
+        "replayer-load",
+        layout.load,
+        "LOAD",
+        false,
+        p,
+        None,
+    );
     tips::hover(&load, tooltips, tips::Control::RePlayerLoad);
     if load.clicked() {
         answer = Some(SampleCardAnswer::Load);
     }
-    let close = transport::card_button(ui, "replayer-close", layout.close, "CLOSE", false);
+    let normalise_std = transport::transport_button_fitted(
+        ui,
+        "replayer-normalise-std",
+        layout.normalise_std,
+        "NORM STD",
+        false,
+        p,
+        None,
+    );
+    tips::hover(&normalise_std, tooltips, tips::Control::NormaliseStd);
+    if has_sample && normalise_std.clicked() {
+        answer = Some(SampleCardAnswer::Normalise(Normalise::Standard));
+    }
+    let normalise_max = transport::transport_button_fitted(
+        ui,
+        "replayer-normalise-max",
+        layout.normalise_max,
+        "NORM MAX",
+        false,
+        p,
+        None,
+    );
+    tips::hover(&normalise_max, tooltips, tips::Control::NormaliseMax);
+    if has_sample && normalise_max.clicked() {
+        answer = Some(SampleCardAnswer::Normalise(Normalise::Max));
+    }
+    let close = transport::transport_button_fitted(
+        ui,
+        "replayer-close",
+        layout.close,
+        "CLOSE",
+        false,
+        p,
+        None,
+    );
     tips::hover(&close, tooltips, tips::Control::CardClose);
     if close.clicked() || shield.clicked() {
         close_requested = true;
@@ -679,7 +735,9 @@ pub fn sample_card(
     if let Some(words) = notice {
         state.notify(words);
     }
-    if close_requested || answer.is_some() {
+    // LOAD leaves the card for the browser; normalise acts on the sound in place and leaves the card up to show its wave.
+    let leaves_card = matches!(answer, Some(SampleCardAnswer::Load));
+    if close_requested || leaves_card {
         state.close_replayer_card();
         if close_requested {
             return None;
@@ -699,7 +757,6 @@ pub fn land_replayer_sample(
     shared: &SharedState,
     path: &Path,
     rate: f32,
-    _normalise: Normalise,
     data_dir: &Path,
 ) -> Result<String, crate::persist::SoundError> {
     let wanted = path
@@ -712,6 +769,29 @@ pub fn land_replayer_sample(
     shared.set_replayer_sound(name.clone(), sample, duration);
     shared.set_replayer_start(previous.clamp(0.0, duration.max(0.0)));
     shared.set_want_replayer_sound(None);
+    panel.replayer_card = true;
     panel.dirty = true;
     Ok(name)
+}
+
+/// Normalise one RE-PLAYER's stored sound in place through [`crate::persist::normalise_sound`] and republish it under
+/// the same name, keeping `START` when it still fits or clamping it to the duration, marking the panel unsaved, and
+/// answering the name. An error leaves the old sound and dirty flag alone.
+pub fn normalise_replayer_sample(
+    panel: &mut PanelState,
+    shared: &SharedState,
+    rate: f32,
+    normalise: Normalise,
+    data_dir: &Path,
+) -> Result<String, crate::persist::SoundError> {
+    let Some(sound) = shared.replayer_sound() else {
+        return Err(crate::persist::SoundError::Name);
+    };
+    let samples = crate::persist::normalise_sound(&sound.name, rate, data_dir, normalise)?;
+    let duration = samples.len() as f32 / rate;
+    let previous = shared.replayer_start();
+    shared.set_replayer_sound(sound.name.clone(), samples, duration);
+    shared.set_replayer_start(previous.clamp(0.0, duration.max(0.0)));
+    panel.dirty = true;
+    Ok(sound.name.clone())
 }

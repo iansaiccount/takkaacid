@@ -522,6 +522,56 @@ fn mirror_draft_card(
     }
 }
 
+/// Open a draft edit card on patch `name` in `dir` at `rate`: read and compile it, adopt its original on `state`, and
+/// open the card clean. `main`'s `open_patch_draft` is the only caller and stores the returned draft slot; the helper is
+/// free so the binary's landing path can be tested without an audio device.
+fn open_draft_card(
+    panel: &mut panel_ui::PanelState,
+    state: &acid_app::state::SharedState,
+    dir: &std::path::Path,
+    name: &str,
+    rate: f32,
+) -> Result<
+    (
+        acid_app::patch_library::PatchDraft,
+        Arc<acid_core::sampler::Patch>,
+    ),
+    acid_app::patch_library::ImportError,
+> {
+    match acid_app::patch_library::open_draft(dir, name, rate) {
+        Ok((draft, original)) => {
+            state.set_want_patch(Some(name.to_string()));
+            state.adopt_patch(Arc::clone(&original));
+            panel.reopen_sampler_edit(name, false);
+            panel.dirty = true;
+            Ok((draft, original))
+        }
+        Err(error) => Err(error),
+    }
+}
+
+/// Normalise one zone of an open draft in place, refresh the baseline CANCEL restores from the rewritten WAV, mirror
+/// the card and mark the panel unsaved. The caller publishes the returned patch on the draft's device.
+fn normalise_draft_zone(
+    panel: &mut panel_ui::PanelState,
+    slot: &mut DraftSlot,
+    rate: f32,
+    zone: u8,
+    normalise: Normalise,
+) -> Result<Arc<acid_core::sampler::Patch>, acid_app::patch_library::ImportError> {
+    let patch = acid_app::patch_library::draft_normalise_zone(
+        &mut slot.draft,
+        usize::from(zone),
+        rate,
+        normalise,
+    )?;
+    slot.original = acid_app::patch_library::draft_original(&slot.draft, rate);
+    panel.dirty = true;
+    let name = slot.draft.document.name.clone();
+    mirror_draft_card(&mut panel.sampler_edit, &name, slot.draft.dirty);
+    Ok(patch)
+}
+
 /// One open patch draft in `main`: the draft itself, the compiled patch the card opened on so CANCEL can restore it,
 /// and the stable number of the device its edit card belongs to.
 struct DraftSlot {
@@ -2188,22 +2238,15 @@ impl TakkaApp {
             return false;
         };
         let dir = acid_app::persist::patches_dir();
-        match acid_app::patch_library::open_draft(&dir, name, rate) {
+        let state = self.rack.device().state.clone();
+        let device = self.rack.device().number;
+        match open_draft_card(&mut self.panel, &state, &dir, name, rate) {
             Ok((draft, original)) => {
-                let state = self.rack.device().state.clone();
-                let device = self.rack.device().number;
-                state.set_want_patch(Some(name.to_string()));
-                state.adopt_patch(Arc::clone(&original));
                 self.patch_draft = Some(DraftSlot {
                     draft,
                     original,
                     device,
                 });
-                self.panel.open_edit_card(name);
-                if let Some(edit) = self.panel.sampler_edit.as_mut() {
-                    edit.dirty = false;
-                }
-                self.panel.dirty = true;
                 true
             }
             Err(error) => {
@@ -2211,6 +2254,50 @@ impl TakkaApp {
                 false
             }
         }
+    }
+
+    /// Normalise one zone of the open draft in place, publish the recompiled patch on the draft's device, refresh the
+    /// baseline CANCEL restores from the rewritten WAV, and notice which zone and mode. No document is written.
+    fn normalise_patch_zone(&mut self, zone: u8, normalise: Normalise) {
+        let Some(rate) = self.kit_rate else {
+            self.notice("the stream is not open yet".to_string());
+            return;
+        };
+        let selected = self.rack.device().number;
+        let Some(mut slot) = self.patch_draft.take() else {
+            self.notice("no patch draft is open".to_string());
+            return;
+        };
+        if slot.device != selected {
+            self.patch_draft = Some(slot);
+            self.notice("no patch draft is open".to_string());
+            return;
+        }
+        match normalise_draft_zone(&mut self.panel, &mut slot, rate, zone, normalise) {
+            Ok(patch) => {
+                if let Some(device) = self
+                    .rack
+                    .devices()
+                    .iter()
+                    .find(|device| device.number == slot.device)
+                {
+                    device.state.set_patch(patch);
+                }
+                self.notice(format!(
+                    "normalised ZONE {} ({})",
+                    usize::from(zone) + 1,
+                    normalise.label()
+                ));
+            }
+            Err(error) => {
+                if let Some(card) = self.panel.sampler_edit.as_mut() {
+                    card.preview = None;
+                }
+                let name = slot.draft.document.name.clone();
+                self.notice(format!("{name} {error}"));
+            }
+        }
+        self.patch_draft = Some(slot);
     }
 
     /// Run one draft edit on the selected device's open draft: mutate the draft, publish the answered compiled patch
@@ -2309,7 +2396,7 @@ impl TakkaApp {
     /// Stage a file into the open draft's folder: the card's `ADD A ZONE` under the draft model, using the path the
     /// sample browser's `LOAD` handed back. No document is written; the compiled draft is published and the card marked
     /// dirty.
-    fn stage_draft_zone_from(&mut self, path: std::path::PathBuf, _normalise: Normalise) {
+    fn stage_draft_zone_from(&mut self, path: std::path::PathBuf) {
         let Some(rate) = self.kit_rate else {
             self.notice("the stream is not open yet".to_string());
             return;
@@ -2338,7 +2425,7 @@ impl TakkaApp {
                 {
                     device.state.set_patch(Arc::new(done.patch));
                 }
-                mirror_draft_card(&mut self.panel.sampler_edit, &name, slot.draft.dirty);
+                self.panel.reopen_sampler_edit(&name, slot.draft.dirty);
                 self.notice(words);
             }
             Err(error) => {
@@ -2434,14 +2521,11 @@ impl TakkaApp {
         let Some(path) = self.panel.sample_browser.loaded.take() else {
             return;
         };
-        let normalise = self.panel.sample_browser.normalise;
         match door {
             panel_ui::SampleDoor::Vocoder(target) => self.land_vocoder_sample(target, path),
-            panel_ui::SampleDoor::SamplerImport => self.import_sample_from(path, normalise),
-            panel_ui::SampleDoor::DraftZone => self.stage_draft_zone_from(path, normalise),
-            panel_ui::SampleDoor::RePlayer(number) => {
-                self.land_replayer_sample(number, path, normalise)
-            }
+            panel_ui::SampleDoor::SamplerImport => self.import_sample_from(path),
+            panel_ui::SampleDoor::DraftZone => self.stage_draft_zone_from(path),
+            panel_ui::SampleDoor::RePlayer(number) => self.land_replayer_sample(number, path),
         }
     }
 
@@ -2495,12 +2579,7 @@ impl TakkaApp {
     /// The import, decode and store are `persist::import_sound` (raw); the state and panel landing is
     /// [`panel_ui::replayer_panel::land_replayer_sample`], the same function the live test calls. A file that will not
     /// decode is a `notice` and leaves the machine's old sample intact.
-    fn land_replayer_sample(
-        &mut self,
-        number: usize,
-        path: std::path::PathBuf,
-        _normalise: Normalise,
-    ) {
+    fn land_replayer_sample(&mut self, number: usize, path: std::path::PathBuf) {
         let Some(rate) = self.sample_rate() else {
             self.notice("the stream is not open yet".to_string());
             return;
@@ -2521,7 +2600,6 @@ impl TakkaApp {
             &shared,
             &path,
             rate,
-            _normalise,
             &data,
         ) {
             Ok(name) => {
@@ -2538,13 +2616,52 @@ impl TakkaApp {
         }
     }
 
+    /// Normalise a RE-PLAYER's stored sound in place through `replayer_panel::normalise_replayer_sample`, republish it
+    /// under the same name on the named device and notice the mode. An error leaves the old sound and notices it.
+    fn normalise_replayer_sample(&mut self, number: usize, normalise: Normalise) {
+        let Some(rate) = self.sample_rate() else {
+            self.notice("the stream is not open yet".to_string());
+            return;
+        };
+        let Some(shared) = self
+            .rack
+            .devices()
+            .iter()
+            .find(|device| device.number == number)
+            .map(|device| std::sync::Arc::clone(&device.state))
+        else {
+            self.notice("no device there".to_string());
+            return;
+        };
+        let data = persist::data_dir();
+        match panel_ui::replayer_panel::normalise_replayer_sample(
+            &mut self.panel,
+            &shared,
+            rate,
+            normalise,
+            &data,
+        ) {
+            Ok(name) => {
+                self.panel.dirty = true;
+                self.notice(format!("normalised {name} ({})", normalise.label()));
+            }
+            Err(error) => {
+                let name = shared
+                    .replayer_sound()
+                    .map(|sound| sound.name.clone())
+                    .unwrap_or_else(|| "sample".to_string());
+                self.notice(format!("could not normalise {name}: {error}"));
+            }
+        }
+    }
+
     /// The sampler's import: bring the chosen file in raw as a new patch and make the patch the machine plays from this
     /// frame.
     ///
     /// `patch_library` owns the work, a plain path function a test can call without a display. A file lands **and becomes
     /// what the machine plays** — the name goes into `want_patch`, which `fill_if_silent` resolves on the next frame
     /// that knows the rate.
-    fn import_sample_from(&mut self, path: std::path::PathBuf, _normalise: Normalise) {
+    fn import_sample_from(&mut self, path: std::path::PathBuf) {
         let Some(rate) = self.sample_rate() else {
             self.notice("the stream is not open yet".to_string());
             return;
@@ -2564,6 +2681,7 @@ impl TakkaApp {
                 self.panel.dirty = true;
                 self.panel.sampler_refresh = true;
                 self.notice(words);
+                self.open_patch_draft(&done.name);
             }
             // The file's own name, in the kit browser's voice: the reason alone ("is not a WAV, MP3, FLAC, OGG or M4A file this build
             // sentence with no subject, and a player who dropped two files needs to know which one was refused.
@@ -2718,6 +2836,12 @@ impl TakkaApp {
                 self.draft_edit(zone, "removed", |draft, rate| {
                     acid_app::patch_library::draft_remove_zone(draft, usize::from(zone), rate)
                 });
+            }
+            device::Request::NormaliseZone { zone, normalise } => {
+                self.normalise_patch_zone(zone, normalise);
+            }
+            device::Request::NormaliseRePlayerSample { device, normalise } => {
+                self.normalise_replayer_sample(device, normalise);
             }
             device::Request::SavePatch => self.save_patch_draft(),
             device::Request::CancelPatch => {
@@ -4298,5 +4422,105 @@ mod tests {
         assert!(panel.dirty);
         // The MIDI-thread side never cloned or published a kit: the request mailbox was the only write.
         assert!(state.take_drum_dial(Dial::Cutoff).is_none());
+    }
+    /// The sampler's new-patch import lands on a draft edit card: the helper main calls after `land_import` reads the
+    /// patch back off disk, adopts its original and opens the card on it.
+    #[test]
+    fn a_sampler_new_patch_import_opens_the_edit_card() {
+        use acid_core::sampler::Tone;
+        const RATE: f32 = 48_000.0;
+        let root = tempfile::tempdir().unwrap();
+        let patches = root.path().join("patches");
+        let source = root.path().join("tone.wav");
+        let samples: Vec<f32> = (0..(RATE * 0.4) as usize)
+            .map(|i| 0.5 * (std::f32::consts::TAU * 220.0 * i as f32 / RATE).sin())
+            .collect();
+        std::fs::write(&source, acid_app::wav::encode(&samples, RATE)).unwrap();
+        let imported =
+            acid_app::patch_library::import_sample(&source, &patches, RATE, Tone::LAUNCH)
+                .expect("the file imports as a patch");
+        let state = Arc::new(acid_app::state::SharedState::for_kind(
+            acid_app::device::DeviceKind::Sampler,
+        ));
+        let mut panel = acid_app::ui::PanelState::default();
+        let (draft, original) =
+            super::open_draft_card(&mut panel, &state, &patches, &imported.name, RATE)
+                .expect("the imported patch opens a draft card");
+        assert_eq!(
+            draft.document.name, imported.name,
+            "the draft names the new patch"
+        );
+        assert_eq!(original.name, imported.name);
+        let card = panel.sampler_edit.as_ref().expect("the edit card opens");
+        assert_eq!(
+            card.patch, imported.name,
+            "the edit card names the new patch"
+        );
+        assert!(!card.dirty, "a fresh draft card is clean");
+        assert_eq!(
+            state.patch().expect("the imported patch is adopted").name,
+            imported.name
+        );
+        assert!(panel.dirty, "landing the import marks the session unsaved");
+    }
+
+    /// Normalising a draft zone rewrites the WAV in place and refreshes the baseline CANCEL restores, so a cancel
+    /// keeps the normalised audio rather than resurrecting the raw sample.
+    #[test]
+    fn normalising_a_draft_zone_refreshes_the_cancel_baseline() {
+        use acid_app::normalise::{CEILING, Normalise};
+        use acid_core::sampler::Tone;
+        const RATE: f32 = 48_000.0;
+        let root = tempfile::tempdir().unwrap();
+        let patches = root.path().join("patches");
+        let source = root.path().join("quiet.wav");
+        let samples: Vec<f32> = (0..(RATE * 0.4) as usize)
+            .map(|i| 0.15 * (std::f32::consts::TAU * 220.0 * i as f32 / RATE).sin())
+            .collect();
+        std::fs::write(&source, acid_app::wav::encode(&samples, RATE)).unwrap();
+        let imported =
+            acid_app::patch_library::import_sample(&source, &patches, RATE, Tone::LAUNCH)
+                .expect("the quiet file imports raw");
+        let state = Arc::new(acid_app::state::SharedState::for_kind(
+            acid_app::device::DeviceKind::Sampler,
+        ));
+        let mut panel = acid_app::ui::PanelState::default();
+        let (draft, original) =
+            super::open_draft_card(&mut panel, &state, &patches, &imported.name, RATE)
+                .expect("a draft opens");
+        let mut slot = super::DraftSlot {
+            draft,
+            original,
+            device: 1,
+        };
+        let peak = |patch: &acid_core::sampler::Patch| {
+            patch.zones[0]
+                .sample
+                .iter()
+                .fold(0.0_f32, |loud, value| loud.max(value.abs()))
+        };
+        let before = peak(&slot.original);
+        assert!(
+            before < 0.3,
+            "the original is the raw quiet sample: {before}"
+        );
+        panel.dirty = false;
+        let normalised =
+            super::normalise_draft_zone(&mut panel, &mut slot, RATE, 0, Normalise::Standard)
+                .expect("Standard normalises the zone");
+        assert!(
+            (peak(&normalised) - CEILING).abs() < 0.002,
+            "the compiled draft peaks at the ceiling: {}",
+            peak(&normalised)
+        );
+        assert!(
+            (peak(&slot.original) - CEILING).abs() < 0.002,
+            "the CANCEL baseline compiles the normalised WAV: {}",
+            peak(&slot.original)
+        );
+        assert!(
+            panel.dirty,
+            "an explicit normalise marks the session unsaved"
+        );
     }
 }

@@ -17,6 +17,7 @@ use crate::effects::EffectKind;
 use crate::midi::performance::{
     Binding, DeviceScope, PerformanceMap, PerformanceState, PerformanceTarget,
 };
+use crate::normalise::Normalise;
 use crate::state::{AtomicF32, EffectSlot, SharedState};
 
 use crate::arrangement::Arrangement;
@@ -714,6 +715,11 @@ pub enum Request {
     SetZoneLevel { zone: u8, level: f32 },
     /// Remove one zone's document entry from the playing patch; the WAV stays in the folder.
     RemoveZone { zone: u8 },
+    /// Normalise one zone's stored WAV in place on the open draft, through
+    /// [`crate::patch_library::draft_normalise_zone`].
+    NormaliseZone { zone: u8, normalise: Normalise },
+    /// Normalise a RE-PLAYER's stored sound in place, through [`crate::persist::normalise_sound`].
+    NormaliseRePlayerSample { device: usize, normalise: Normalise },
 }
 
 /// A list of devices, the one the panel is showing, and what the other threads read.

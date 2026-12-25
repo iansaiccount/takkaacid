@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use acid_app::device::{DeviceKind, Scheme};
+use acid_app::device::{DeviceKind, Request, Scheme};
 use acid_app::midi::performance::PerformanceTarget;
 use acid_app::normalise::Normalise;
 use acid_app::replayer_control::RePlayerControl;
@@ -272,6 +272,8 @@ fn the_sample_card_has_a_waveform_and_start_handle() {
         ("wave", card.wave),
         ("start field", card.start_field),
         ("load", card.load),
+        ("normalise std", card.normalise_std),
+        ("normalise max", card.normalise_max),
         ("close", card.close),
     ] {
         assert!(
@@ -471,15 +473,8 @@ fn the_sample_door_lands_a_replayer_sample() {
     shared.set_replayer_start(9.0);
     shared.set_want_replayer_sound(Some("old-tone".to_string()));
 
-    let name = replayer_panel::land_replayer_sample(
-        &mut panel,
-        &shared,
-        &first,
-        RATE,
-        Normalise::Standard,
-        data.path(),
-    )
-    .expect("the door lands a decodable WAV");
+    let name = replayer_panel::land_replayer_sample(&mut panel, &shared, &first, RATE, data.path())
+        .expect("the door lands a decodable WAV");
     assert_eq!(name, "old-tone");
     let landed = shared.replayer_sound().expect("a sound is published");
     assert_eq!(landed.name, "old-tone");
@@ -512,15 +507,9 @@ fn the_sample_door_lands_a_replayer_sample() {
     let second = source_dir.path().join("second.wav");
     std::fs::write(&second, wav::encode(&sound(1.0), RATE)).unwrap();
     panel.dirty = false;
-    let name = replayer_panel::land_replayer_sample(
-        &mut panel,
-        &shared,
-        &second,
-        RATE,
-        Normalise::Standard,
-        data.path(),
-    )
-    .expect("a second file lands");
+    let name =
+        replayer_panel::land_replayer_sample(&mut panel, &shared, &second, RATE, data.path())
+            .expect("a second file lands");
     assert_eq!(name, "second");
     assert!(
         (shared.replayer_start() - 0.2).abs() < 1e-4,
@@ -535,15 +524,8 @@ fn the_sample_door_lands_a_replayer_sample() {
     panel.dirty = false;
     let before = shared.replayer_sound().expect("old sound").name.clone();
     assert!(
-        replayer_panel::land_replayer_sample(
-            &mut panel,
-            &shared,
-            &bad,
-            RATE,
-            Normalise::Standard,
-            data.path(),
-        )
-        .is_err(),
+        replayer_panel::land_replayer_sample(&mut panel, &shared, &bad, RATE, data.path(),)
+            .is_err(),
         "an undecodable file is refused"
     );
     assert_eq!(
@@ -568,7 +550,7 @@ fn quiet_crest_twelve_seconds() -> Vec<f32> {
 }
 
 #[test]
-fn land_replayer_sample_stores_the_raw_file_in_its_folder() {
+fn land_replayer_sample_reopens_the_sample_card_and_is_raw() {
     let source_dir = tempfile::tempdir().unwrap();
     let file = source_dir.path().join("quiet.wav");
     std::fs::write(&file, wav::encode(&quiet_crest_twelve_seconds(), RATE)).unwrap();
@@ -576,15 +558,8 @@ fn land_replayer_sample_stores_the_raw_file_in_its_folder() {
     let mut panel = PanelState::default();
     let shared = SharedState::for_kind(DeviceKind::RePlayer);
 
-    let name = replayer_panel::land_replayer_sample(
-        &mut panel,
-        &shared,
-        &file,
-        RATE,
-        Normalise::Standard,
-        data.path(),
-    )
-    .expect("the raw file lands");
+    let name = replayer_panel::land_replayer_sample(&mut panel, &shared, &file, RATE, data.path())
+        .expect("the raw file lands");
     assert_eq!(name, "quiet");
     let landed = shared.replayer_sound().expect("a sound is published");
     assert_eq!(landed.sample.len(), 12 * RATE as usize);
@@ -617,4 +592,233 @@ fn land_replayer_sample_stores_the_raw_file_in_its_folder() {
         error < 1e-3,
         "the stored WAV matches the published samples, lost {error}"
     );
+    assert!(
+        panel.replayer_card,
+        "landing a sample reopens the sample card"
+    );
+}
+
+/// The sample card's `NORM STD` / `NORM MAX` keys send their mode for this device, and answer nothing with no sample.
+#[test]
+fn sample_card_normalise_keys_send_their_mode_and_do_nothing_empty() {
+    let (mut panel, shared) = a_replayer();
+    shared.set_replayer_sound("tone.wav".to_string(), sound(0.5), 0.5);
+    let ctx = Context::default();
+    let l = layout(screen());
+    let s = scale(screen());
+    let heading = replayer_panel::heading_cell(l.perform.area);
+    click(&ctx, &mut panel, &shared, heading.center());
+    assert!(panel.replayer_card, "the card opens");
+    let card = replayer_panel::sample_card_layout(l.panel, s);
+    let device = panel.face_device_number();
+
+    click(&ctx, &mut panel, &shared, card.normalise_std.center());
+    assert_eq!(
+        panel.device_request.take(),
+        Some(Request::NormaliseRePlayerSample {
+            device,
+            normalise: Normalise::Standard,
+        }),
+        "NORM STD asks main to normalise to Standard"
+    );
+    assert!(panel.replayer_card, "normalising leaves the card open");
+
+    click(&ctx, &mut panel, &shared, card.normalise_max.center());
+    assert_eq!(
+        panel.device_request.take(),
+        Some(Request::NormaliseRePlayerSample {
+            device,
+            normalise: Normalise::Max,
+        }),
+        "NORM MAX asks main to normalise to Max"
+    );
+
+    // With no sample the keys are inert: nothing is sent and the machine's empty sound is unchanged.
+    let (mut panel, shared) = a_replayer();
+    let ctx = Context::default();
+    click(&ctx, &mut panel, &shared, heading.center());
+    assert!(panel.replayer_card, "the card opens with no sample");
+    let card = replayer_panel::sample_card_layout(l.panel, s);
+    for key in [card.normalise_std, card.normalise_max] {
+        click(&ctx, &mut panel, &shared, key.center());
+        assert_eq!(
+            panel.device_request.take(),
+            None,
+            "an empty card sends no normalise request"
+        );
+    }
+    assert!(
+        shared.replayer_sound().is_none(),
+        "the empty machine stays empty"
+    );
+    assert!(panel.replayer_card, "the card stays up");
+}
+
+/// The sample card's four bottom keys fit inside the card without overlap at every scale, and their labels fit.
+#[test]
+fn the_sample_cards_bottom_keys_fit_at_every_scale() {
+    for factor in [0.65_f32, 1.0, 1.6] {
+        let window = eframe::egui::Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * factor);
+        let l = layout(window);
+        let s = scale(window);
+        assert!((s - factor).abs() < 1e-4, "scale {s} is {factor}");
+        let card = replayer_panel::sample_card_layout(l.panel, s);
+        let keys = [
+            ("LOAD", card.load),
+            ("NORM STD", card.normalise_std),
+            ("NORM MAX", card.normalise_max),
+            ("CLOSE", card.close),
+        ];
+        for (label, rect) in keys {
+            assert!(
+                card.area.contains_rect(rect),
+                "{label} at {rect:?} sits inside the card at {factor}x: {:?}",
+                card.area
+            );
+        }
+        for a in 0..keys.len() {
+            for b in a + 1..keys.len() {
+                assert!(
+                    !keys[a].1.intersects(keys[b].1),
+                    "{} and {} overlap at {factor}x: {:?} over {:?}",
+                    keys[a].0,
+                    keys[b].0,
+                    keys[a].1,
+                    keys[b].1
+                );
+            }
+        }
+        let (mut panel, shared) = a_replayer();
+        shared.set_replayer_sound("tone.wav".to_string(), sound(0.5), 0.5);
+        panel.replayer_card = true;
+        let ctx = Context::default();
+        let frame = run_frame(&ctx, window, &mut panel, &shared, vec![]);
+        let painted = painted_text_rects(&frame);
+        for (label, key_rect) in keys {
+            let rect = painted
+                .iter()
+                .find(|(_, text)| text == label)
+                .map(|(rect, _)| *rect)
+                .unwrap_or_else(|| panic!("{label:?} is painted at {factor}x"));
+            assert!(
+                key_rect.contains_rect(rect),
+                "{label:?} at {rect:?} fits its key {key_rect:?} at {factor}x"
+            );
+        }
+    }
+}
+
+/// Both modes rewrite the same stored WAV in place, keep the name, and `Max` lifts the body under the ceiling.
+#[test]
+fn normalise_replayer_sample_rewrites_in_place_for_both_modes() {
+    let source_dir = tempfile::tempdir().unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let source = source_dir.path().join("quiet.wav");
+    std::fs::write(&source, wav::encode(&quiet_crest_twelve_seconds(), RATE)).unwrap();
+    let mut panel = PanelState::default();
+    let shared = SharedState::for_kind(DeviceKind::RePlayer);
+    let name =
+        replayer_panel::land_replayer_sample(&mut panel, &shared, &source, RATE, data.path())
+            .expect("the raw sound lands");
+    let path = acid_app::persist::sound_path(data.path(), &name).expect("a stored path");
+    let folder = acid_app::persist::sound_folder(data.path(), &name).expect("a stored folder");
+    let rms = |samples: &[f32]| {
+        (samples.iter().map(|value| value * value).sum::<f32>() / samples.len() as f32).sqrt()
+    };
+    let raw_rms = rms(&shared.replayer_sound().expect("raw sound").sample);
+
+    let standard_name = replayer_panel::normalise_replayer_sample(
+        &mut panel,
+        &shared,
+        RATE,
+        Normalise::Standard,
+        data.path(),
+    )
+    .expect("Standard normalises");
+    assert_eq!(standard_name, name, "the name is kept");
+    let standard = shared.replayer_sound().expect("normalised sound");
+    let standard_peak = standard
+        .sample
+        .iter()
+        .fold(0.0_f32, |loud, value| loud.max(value.abs()));
+    assert!(
+        (standard_peak - acid_app::normalise::CEILING).abs() < 0.002,
+        "Standard peaks at the ceiling: {standard_peak}"
+    );
+    assert!(
+        standard_peak <= acid_app::normalise::CEILING + 1e-4,
+        "the peak stays under the ceiling"
+    );
+    assert!(
+        rms(&standard.sample) > raw_rms,
+        "Standard lifts the quiet body"
+    );
+    assert_eq!(standard.name, name);
+    assert!(path.is_file(), "the same stored path is rewritten");
+    assert_eq!(
+        std::fs::read_dir(&folder).expect("folder reads").count(),
+        1,
+        "no sibling WAV is created"
+    );
+
+    let max_name = replayer_panel::normalise_replayer_sample(
+        &mut panel,
+        &shared,
+        RATE,
+        Normalise::Max,
+        data.path(),
+    )
+    .expect("Max normalises");
+    assert_eq!(max_name, name, "Max keeps the same name");
+    let maximum = shared.replayer_sound().expect("maximised sound");
+    let max_peak = maximum
+        .sample
+        .iter()
+        .fold(0.0_f32, |loud, value| loud.max(value.abs()));
+    assert!(
+        max_peak <= acid_app::normalise::CEILING + 1e-4,
+        "Max never passes the ceiling: {max_peak}"
+    );
+    assert!(
+        rms(&maximum.sample) > rms(&standard.sample) + 0.01,
+        "Max lifts the body louder than Standard: {} vs {}",
+        rms(&maximum.sample),
+        rms(&standard.sample)
+    );
+    assert_eq!(maximum.name, name);
+    assert!(
+        path.is_file(),
+        "the same path is still the only stored file"
+    );
+    assert_eq!(
+        std::fs::read_dir(&folder).expect("folder reads").count(),
+        1,
+        "Max creates no copy either"
+    );
+    assert!(panel.dirty, "normalising marks the session unsaved");
+}
+
+/// A learn mode chooses face targets only; the sample card's normalise keys still answer their click.
+#[test]
+fn learn_mode_does_not_swallow_the_sample_cards_normalise_keys() {
+    let (mut panel, shared) = a_replayer();
+    shared.set_replayer_sound("tone.wav".to_string(), sound(0.5), 0.5);
+    panel.learn = Step::Choosing;
+    let ctx = Context::default();
+    let l = layout(screen());
+    let s = scale(screen());
+    let heading = replayer_panel::heading_cell(l.perform.area);
+    click(&ctx, &mut panel, &shared, heading.center());
+    let card = replayer_panel::sample_card_layout(l.panel, s);
+    let device = panel.face_device_number();
+    click(&ctx, &mut panel, &shared, card.normalise_std.center());
+    assert_eq!(
+        panel.device_request.take(),
+        Some(Request::NormaliseRePlayerSample {
+            device,
+            normalise: Normalise::Standard,
+        }),
+        "the card key is not a learn target"
+    );
+    assert_eq!(panel.learn, Step::Choosing, "the learn stays choosing");
 }

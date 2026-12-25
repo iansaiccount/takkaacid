@@ -299,6 +299,8 @@ catalogue! {
     TrimLoop => Tip { title: "LOOP", what: "Turns the sustain loop on or off. Turning it on again while the card is open restores the pair it had.", shortcut: None },
     TrimReset => Tip { title: "RESET", what: "Restores the region the import recorded for this whole file, discarding the trim.", shortcut: None },
     TrimMash => Tip { title: "MASH", what: "Rolls a new random start, end and sustain loop across this recording, turning the loop on or off, and keeping a substantial span that begins in the body so the sample still sounds.", shortcut: None },
+    NormaliseStd => Tip { title: "NORM STD", what: "Peak-normalises the stored sample to 0.89 in place: the selected zone of a sampler patch, or the whole RE-PLAYER sound, with no copy or rename.", shortcut: None },
+    NormaliseMax => Tip { title: "NORM MAX", what: "Peak-normalises to 0.89 then lifts a quiet body to an RMS of 0.25 under that ceiling, rewriting the stored sample in place: the selected zone, or the whole RE-PLAYER sound, with no copy or rename.", shortcut: None },
     TrimStart => Tip { title: "TRIM START", what: "Selects the region's start handle; drag it on the wave, step it, or type its time in seconds.", shortcut: None },
     TrimEnd => Tip { title: "TRIM END", what: "Selects the region's end handle; drag it on the wave, step it, or type its time in seconds.", shortcut: None },
     TrimSustainStart => Tip { title: "SUSTAIN START", what: "Selects the sustain loop's start handle; drag it on the wave, step it, or type its time in seconds. Turn LOOP on first.", shortcut: None },
