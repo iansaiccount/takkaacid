@@ -736,6 +736,34 @@ fn the_mute_key_on_the_card_asks_for_the_device_it_is_about() {
     );
 }
 
+/// A Shift-click on the card's MUTE asks for the chain, as the same key does on the strip.
+#[test]
+fn shift_click_on_the_card_mute_asks_for_the_chain() {
+    let state = SharedState::new();
+    let mut panel = two_device_panel();
+    panel.device_card.open = Some(1);
+    let ctx = Context::default();
+    run(&ctx, &mut panel, &state, vec![]);
+
+    let rows = card_rows(&panel);
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &state,
+        rows.mute.center(),
+        Modifiers::SHIFT,
+    );
+    assert_eq!(
+        panel.device_request,
+        Some(Request::ClickMute {
+            index: 1,
+            chain: true
+        }),
+        "Shift-click on the card's MUTE asks for the mute chain"
+    );
+}
+
 /// Removing a device has no undo, so it takes two clicks the way CLEAR does: the first asks nothing of the rack, the second
 /// asks for the removal.
 #[test]

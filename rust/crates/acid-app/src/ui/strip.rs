@@ -387,10 +387,8 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, s: f32, p: &
             if learning {
                 learn::pick(state, &performance, solo_target);
             } else {
-                state.device_request = Some(Request::ClickSolo {
-                    index,
-                    chain: false,
-                });
+                let chain = ui.input(|input| input.modifiers.shift);
+                state.device_request = Some(Request::ClickSolo { index, chain });
             }
         }
 
@@ -410,10 +408,8 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, s: f32, p: &
             } else {
                 // The index it was drawn for, not the selected one: muting the device on the panel when another was clicked
                 // is the bug this carries the index to avoid.
-                state.device_request = Some(Request::ClickMute {
-                    index,
-                    chain: false,
-                });
+                let chain = ui.input(|input| input.modifiers.shift);
+                state.device_request = Some(Request::ClickMute { index, chain });
             }
         }
 

@@ -2300,10 +2300,8 @@ fn draw_strip(
         palette,
     );
     if solo_key.clicked() && !learning {
-        state.device_request = Some(crate::device::Request::ClickSolo {
-            index,
-            chain: false,
-        });
+        let chain = ui.input(|input| input.modifiers.shift);
+        state.device_request = Some(crate::device::Request::ClickSolo { index, chain });
     }
     learn::hover(&solo_key, state, tips::Control::MixSolo, solo_target);
 
@@ -2322,10 +2320,8 @@ fn draw_strip(
         palette,
     );
     if key.clicked() && !learning {
-        state.device_request = Some(crate::device::Request::ClickMute {
-            index,
-            chain: false,
-        });
+        let chain = ui.input(|input| input.modifiers.shift);
+        state.device_request = Some(crate::device::Request::ClickMute { index, chain });
     }
     learn::hover(
         &key,

@@ -385,13 +385,78 @@ fn a_drag_that_starts_on_a_lock_key_moves_nothing() {
 }
 
 #[test]
+fn shift_click_on_a_cells_solo_or_mute_asks_for_the_chain() {
+    let state = SharedState::new();
+    let mut panel = panel_of(&[("ACID 1", true, false), ("BASS", true, false)]);
+    let ctx = Context::default();
+    run(&ctx, &mut panel, &state, vec![]);
+    let cells = strip_cells(layout(screen()).strip);
+
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &state,
+        solo_rect(cells[1]).center(),
+        Modifiers::SHIFT,
+    );
+    assert_eq!(
+        panel.device_request,
+        Some(Request::ClickSolo {
+            index: 1,
+            chain: true
+        }),
+        "Shift-click on S asks for the solo chain"
+    );
+
+    panel.device_request = None;
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &state,
+        mute_rect(cells[1]).center(),
+        Modifiers::SHIFT,
+    );
+    assert_eq!(
+        panel.device_request,
+        Some(Request::ClickMute {
+            index: 1,
+            chain: true
+        }),
+        "Shift-click on M asks for the mute chain"
+    );
+
+    panel.device_request = None;
+    click(&ctx, &mut panel, &state, solo_rect(cells[1]).center());
+    assert_eq!(
+        panel.device_request,
+        Some(Request::ClickSolo {
+            index: 1,
+            chain: false
+        }),
+        "a plain click on S still asks for a normal click"
+    );
+
+    panel.device_request = None;
+    click(&ctx, &mut panel, &state, mute_rect(cells[1]).center());
+    assert_eq!(
+        panel.device_request,
+        Some(Request::ClickMute {
+            index: 1,
+            chain: false
+        }),
+        "a plain click on M still asks for a normal click"
+    );
+}
+
+#[test]
 fn the_solo_key_lights_when_that_cell_is_soloed() {
     let state = SharedState::new();
     let mut panel = panel_of(&[("ACID 1", true, false), ("BASS", true, false)]);
     let ctx = Context::default();
     let cells = strip_cells(layout(screen()).strip);
-    let key_rect = solo_rect(cells[0]);
-    let fill_of = |output: &FullOutput| {
+    let fill_of = |output: &FullOutput, key_rect: Rect| {
         let (filled, _) = painted(output);
         filled
             .iter()
@@ -406,11 +471,23 @@ fn the_solo_key_lights_when_that_cell_is_soloed() {
 
     panel.solo = Vec::new();
     let output = run(&ctx, &mut panel, &state, vec![]);
-    let dark = fill_of(&output).expect("the unlit SOLO key face is painted");
+    let dark = fill_of(&output, solo_rect(cells[0])).expect("the unlit SOLO key face is painted");
+    let dark_second =
+        fill_of(&output, solo_rect(cells[1])).expect("the second unlit SOLO key face is painted");
     panel.solo = vec![1];
     let output = run(&ctx, &mut panel, &state, vec![]);
-    let lit = fill_of(&output).expect("the lit SOLO key face is painted");
+    let lit = fill_of(&output, solo_rect(cells[0])).expect("the lit SOLO key face is painted");
     assert_ne!(lit, dark, "the soloed device's S key lights");
+
+    panel.solo = vec![1, 2];
+    let output = run(&ctx, &mut panel, &state, vec![]);
+    let first = fill_of(&output, solo_rect(cells[0])).expect("the first lit S key is painted");
+    let second = fill_of(&output, solo_rect(cells[1])).expect("the second lit S key is painted");
+    assert_ne!(first, dark, "every device in the solo chain lights");
+    assert_ne!(
+        second, dark_second,
+        "every device in the solo chain lights, not only the first"
+    );
 }
 
 /// The panel may see a removal one frame after `main` made it, so the mirror it was handed is clamped before anything
