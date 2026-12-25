@@ -490,7 +490,10 @@ pub fn draw(ui: &mut Ui, state: &mut PanelState, panel: Rect, s: f32) {
             matches!(mode, Normalise::Max),
         );
         if key.clicked() {
-            state.sample_browser.normalise = mode.next();
+            state.sample_browser.normalise = match mode {
+                Normalise::Standard => Normalise::Max,
+                Normalise::Max => Normalise::Standard,
+            };
         }
     }
     let cancel = transport::card_button(ui, "sample-browser-cancel", rows.cancel, "CANCEL", false);

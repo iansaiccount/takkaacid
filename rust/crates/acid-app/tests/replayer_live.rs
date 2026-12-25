@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use acid_app::device::{DeviceKind, Scheme};
 use acid_app::midi::performance::PerformanceTarget;
-use acid_app::normalise::{self, Normalise};
+use acid_app::normalise::Normalise;
 use acid_app::replayer_control::RePlayerControl;
 use acid_app::state::SharedState;
 use acid_app::ui::layout::{layout, scale};
@@ -554,8 +554,7 @@ fn the_sample_door_lands_a_replayer_sample() {
     assert!(!panel.dirty, "a failed import writes nothing");
 }
 
-/// A quiet 12-second tone with a few high peaks: after peak-normalising, its body sits well under the `MAX` RMS
-/// target, so `MAX` lifts it while the limiter holds the peaks under the ceiling.
+/// A quiet 12-second tone with a few high peaks: a low body and tall spikes, so a later normalise lifts it.
 fn quiet_crest_twelve_seconds() -> Vec<f32> {
     let len = (12.0 * RATE) as usize;
     let mut samples: Vec<f32> = (0..len)
@@ -569,79 +568,49 @@ fn quiet_crest_twelve_seconds() -> Vec<f32> {
 }
 
 #[test]
-fn land_replayer_sample_with_max_stores_a_louder_sample_under_the_ceiling() {
+fn land_replayer_sample_stores_the_raw_file_in_its_folder() {
     let source_dir = tempfile::tempdir().unwrap();
     let file = source_dir.path().join("quiet.wav");
     std::fs::write(&file, wav::encode(&quiet_crest_twelve_seconds(), RATE)).unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let mut panel = PanelState::default();
+    let shared = SharedState::for_kind(DeviceKind::RePlayer);
 
-    let std_dir = tempfile::tempdir().unwrap();
-    let max_dir = tempfile::tempdir().unwrap();
-    let mut std_panel = PanelState::default();
-    let mut max_panel = PanelState::default();
-    let std_shared = SharedState::for_kind(DeviceKind::RePlayer);
-    let max_shared = SharedState::for_kind(DeviceKind::RePlayer);
-
-    let std_name = replayer_panel::land_replayer_sample(
-        &mut std_panel,
-        &std_shared,
+    let name = replayer_panel::land_replayer_sample(
+        &mut panel,
+        &shared,
         &file,
         RATE,
         Normalise::Standard,
-        std_dir.path(),
+        data.path(),
     )
-    .expect("Standard lands the WAV");
-    let max_name = replayer_panel::land_replayer_sample(
-        &mut max_panel,
-        &max_shared,
-        &file,
-        RATE,
-        Normalise::Max,
-        max_dir.path(),
-    )
-    .expect("Max lands the WAV");
-    assert_eq!(std_name, "quiet");
-    assert_eq!(max_name, "quiet");
-
-    let standard = std_shared
-        .replayer_sound()
-        .expect("Standard published a sound");
-    let maximum = max_shared.replayer_sound().expect("Max published a sound");
-    let rms = |samples: &[f32]| -> f32 {
-        (samples.iter().map(|value| value * value).sum::<f32>() / samples.len() as f32).sqrt()
-    };
-    let std_rms = rms(&standard.sample);
-    let max_rms = rms(&maximum.sample);
+    .expect("the raw file lands");
+    assert_eq!(name, "quiet");
+    let landed = shared.replayer_sound().expect("a sound is published");
+    assert_eq!(landed.sample.len(), 12 * RATE as usize);
     assert!(
-        max_rms > std_rms + 0.05,
-        "MAX lifts the RE-PLAYER sample: STD {std_rms}, MAX {max_rms}"
+        (landed.duration_seconds - 12.0).abs() < 0.01,
+        "the duration is twelve seconds: {}",
+        landed.duration_seconds
     );
-    for landed in [standard.as_ref(), maximum.as_ref()] {
-        assert!(landed.sample.iter().all(|value| value.is_finite()));
-        let peak = landed
-            .sample
-            .iter()
-            .fold(0.0_f32, |loud, value| loud.max(value.abs()));
-        assert!(
-            peak <= normalise::CEILING,
-            "a sample reached {peak}, above {}",
-            normalise::CEILING
-        );
-        assert!(
-            (landed.duration_seconds - 12.0).abs() < 0.01,
-            "the duration is twelve seconds: {}",
-            landed.duration_seconds
-        );
-        assert_eq!(landed.sample.len(), 12 * RATE as usize);
-    }
+    let peak = landed
+        .sample
+        .iter()
+        .fold(0.0_f32, |loud, value| loud.max(value.abs()));
+    assert!(
+        (peak - 0.5).abs() < 1e-3,
+        "the import stores the file raw, got {peak}"
+    );
 
-    // The stored WAV is the same level as what was published.
-    let path = acid_app::persist::sound_path(max_dir.path(), &max_name)
-        .expect("a stored sound has a path");
+    // The stored WAV is what was published, in a folder of its own.
+    let path =
+        acid_app::persist::sound_path(data.path(), &name).expect("a stored sound has a path");
+    assert!(path.is_file(), "the WAV lives in the sound's own folder");
     let stored = wav::decode_full(&std::fs::read(&path).unwrap(), RATE).unwrap();
-    assert_eq!(stored.len(), maximum.sample.len());
+    assert_eq!(stored.len(), landed.sample.len());
     let error = stored
         .iter()
-        .zip(maximum.sample.iter())
+        .zip(landed.sample.iter())
         .map(|(one, other)| (one - other).abs())
         .fold(0.0_f32, f32::max);
     assert!(

@@ -699,15 +699,14 @@ pub fn land_replayer_sample(
     shared: &SharedState,
     path: &Path,
     rate: f32,
-    normalise: Normalise,
+    _normalise: Normalise,
     data_dir: &Path,
 ) -> Result<String, crate::persist::SoundError> {
     let wanted = path
         .file_stem()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let (name, sample) =
-        crate::persist::import_sound_with(path, &wanted, rate, data_dir, normalise)?;
+    let (name, sample) = crate::persist::import_sound(path, &wanted, rate, data_dir)?;
     let duration = sample.len() as f32 / rate;
     let previous = shared.replayer_start();
     shared.set_replayer_sound(name.clone(), sample, duration);

@@ -1,15 +1,15 @@
-//! The level a sample lands at when it is imported: peak-normalised to [`CEILING`], and optionally lifted to
-//! [`MAX_RMS`] through an offline lookahead limiter that never lets a sample past the ceiling.
+//! The two normalise actions an editor offers: peak-normalised to [`CEILING`], and optionally lifted to [`MAX_RMS`]
+//! through an offline lookahead limiter that never lets a sample past the ceiling.
 //!
 //! One module owns the number and both algorithms, so the samplers' ten-second slice and the RE-PLAYER's whole file
 //! cannot drift apart.
 
 use std::collections::VecDeque;
 
-/// The two normalise choices an import door offers, in the order the sample browser's key cycles them.
+/// The two normalise modes an editor action offers.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub enum Normalise {
-    /// Peak-normalise to [`CEILING`]: the existing import behaviour.
+    /// Peak-normalise to [`CEILING`].
     #[default]
     Standard,
     /// Peak-normalise to [`CEILING`], then raise a quiet body to [`MAX_RMS`] under a limiter.
@@ -17,16 +17,8 @@ pub enum Normalise {
 }
 
 impl Normalise {
-    /// Every mode, in the order the key cycles them.
+    /// Every mode, in the face's order.
     pub const ALL: [Normalise; 2] = [Normalise::Standard, Normalise::Max];
-
-    /// Where this mode sits in [`Self::ALL`] — derived, never a second positional list.
-    pub fn index(self) -> usize {
-        Self::ALL
-            .iter()
-            .position(|mode| *mode == self)
-            .expect("every mode is in ALL")
-    }
 
     /// The word the face and the notices spell: `STD` or `MAX`.
     pub fn label(self) -> &'static str {
@@ -35,14 +27,9 @@ impl Normalise {
             Self::Max => "MAX",
         }
     }
-
-    /// The next mode the key selects.
-    pub fn next(self) -> Self {
-        Self::ALL[(self.index() + 1) % Self::ALL.len()]
-    }
 }
 
-/// The peak every imported sample is held under.
+/// The peak a normalised sample is held under.
 pub const CEILING: f32 = 0.89;
 
 /// The RMS [`Normalise::Max`] lifts a quieter body to (`-12 dBFS`).
@@ -206,14 +193,6 @@ mod tests {
     #[test]
     fn the_mode_catalogue_is_consistent() {
         assert_eq!(Normalise::ALL.len(), 2, "two modes");
-        for (at, mode) in Normalise::ALL.iter().enumerate() {
-            assert_eq!(mode.index(), at, "index derives from ALL");
-            assert_eq!(
-                mode.next().index(),
-                (at + 1) % Normalise::ALL.len(),
-                "next walks ALL in order"
-            );
-        }
         assert_eq!(Normalise::Standard.label(), "STD");
         assert_eq!(Normalise::Max.label(), "MAX");
         assert_ne!(Normalise::Standard.label(), Normalise::Max.label());

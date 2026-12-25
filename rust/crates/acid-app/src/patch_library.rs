@@ -206,7 +206,7 @@ pub fn import_notice(imported: &ImportedPatch, into: bool) -> String {
     )
 }
 
-/// The eight ways a patch's folder can be wrong — [`persist::KitError`]'s vocabulary, for the same reasons.
+/// The nine ways a patch's folder can be wrong — [`persist::KitError`]'s vocabulary, for the same reasons.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ImportError {
     Missing,
@@ -216,6 +216,7 @@ pub enum ImportError {
     NoDocument,
     UnreadableDocument,
     BadName,
+    Silent,
     Write(std::io::ErrorKind),
 }
 
@@ -237,6 +238,7 @@ impl std::fmt::Display for ImportError {
                 write!(f, "has a {PATCH_FILE} this build cannot read")
             }
             ImportError::BadName => write!(f, "is not a name a patch can have"),
+            ImportError::Silent => f.write_str("holds no sound to normalise"),
             ImportError::Write(kind) => write!(f, "could not be written ({kind})"),
         }
     }
@@ -293,23 +295,12 @@ pub fn name_from_stem(stem: &str) -> Option<String> {
 /// Start a patch from `from`, named after the file, at `dir`.
 ///
 /// The fork a factory patch never needs: a factory patch is code, so an import always writes a patch of the player's own.
+/// The samples land raw: normalisation is an explicit editor action.
 pub fn import_sample(
     from: &Path,
     dir: &Path,
     rate: f32,
     launch: Tone,
-) -> Result<ImportedPatch, ImportError> {
-    import_sample_with(from, dir, rate, launch, Normalise::Standard)
-}
-
-/// Start a patch from `from` at `dir`, normalising its kept ten-second slice to `normalise` — the mode the sample
-/// browser's key chose.
-pub fn import_sample_with(
-    from: &Path,
-    dir: &Path,
-    rate: f32,
-    launch: Tone,
-    normalise: Normalise,
 ) -> Result<ImportedPatch, ImportError> {
     let stem = from
         .file_stem()
@@ -323,8 +314,8 @@ pub fn import_sample_with(
     let folder = dir.join(&name);
     std::fs::create_dir_all(&folder).map_err(|error| ImportError::Write(error.kind()))?;
 
-    let zone = match land_one(from, &folder, rate, normalise) {
-        Ok(zone) => zone,
+    let zone = match land_one(from, &folder, rate) {
+        Ok((zone, _)) => zone,
         Err(error) => {
             // The folder was this import's and nothing else's: a patch that half arrived is not a patch, and the next
             // import of the same name should get the name back.
@@ -356,20 +347,9 @@ pub fn add_zone(
     name: &str,
     rate: f32,
 ) -> Result<ImportedPatch, ImportError> {
-    add_zone_with(from, dir, name, rate, Normalise::Standard)
-}
-
-/// Like [`add_zone`], normalising the added file's kept ten-second slice to `normalise`.
-pub fn add_zone_with(
-    from: &Path,
-    dir: &Path,
-    name: &str,
-    rate: f32,
-    normalise: Normalise,
-) -> Result<ImportedPatch, ImportError> {
     let folder = patch_folder(dir, name)?;
     let mut document = read_document(&folder)?;
-    let zone = land_into(&mut document, &folder, from, rate, normalise)?;
+    let (zone, _) = land_into(&mut document, &folder, from, rate)?;
     let root_hz = Some(zone.root_hz);
     let patch = compile(&document, &folder, rate);
     write_document(&folder, &document)?;
@@ -674,25 +654,18 @@ pub fn draft_rename(
     Ok(name)
 }
 
-/// Land one WAV into the draft's folder, append its zone to the working document and record the file as staged.
+/// Land one WAV into the draft's folder, append its zone to the working document and record only the files this
+/// call created as staged — a reused file was already the player's and CANCEL must leave it.
 pub fn draft_stage_zone(
     draft: &mut PatchDraft,
     from: &Path,
     rate: f32,
 ) -> Result<ImportedPatch, ImportError> {
-    draft_stage_zone_with(draft, from, rate, Normalise::Standard)
-}
-
-/// Like [`draft_stage_zone`], normalising the staged file's kept ten-second slice to `normalise`.
-pub fn draft_stage_zone_with(
-    draft: &mut PatchDraft,
-    from: &Path,
-    rate: f32,
-    normalise: Normalise,
-) -> Result<ImportedPatch, ImportError> {
-    let zone = land_into(&mut draft.document, &draft.folder, from, rate, normalise)?;
+    let (zone, created) = land_into(&mut draft.document, &draft.folder, from, rate)?;
+    if created {
+        draft.staged.push(zone.source.clone());
+    }
     let root_hz = Some(zone.root_hz);
-    draft.staged.push(zone.source);
     draft.dirty = true;
     let patch = compile(&draft.document, &draft.folder, rate);
     Ok(ImportedPatch {
@@ -700,6 +673,53 @@ pub fn draft_stage_zone_with(
         patch,
         root_hz,
     })
+}
+
+/// Apply `normalise` to the selected zone's stored WAV in place and answer the recompiled draft.
+///
+/// The file keeps its own path and name: no copy is written and the document is unchanged. A silent or zero-peak WAV
+/// answers [`ImportError::Silent`] and nothing is written. When two zones share the source, both recompile from the
+/// rewritten file.
+pub fn draft_normalise_zone(
+    draft: &mut PatchDraft,
+    zone: usize,
+    rate: f32,
+    normalise: Normalise,
+) -> Result<Arc<Patch>, ImportError> {
+    let source = draft
+        .document
+        .zones
+        .get(zone)
+        .ok_or(ImportError::Missing)?
+        .source
+        .clone();
+    let file = persist::document_name(&source).ok_or(ImportError::NotAName)?;
+    let path = draft.folder.join(&file);
+    let bytes = std::fs::read(&path).map_err(|error| match error.kind() {
+        std::io::ErrorKind::NotFound => ImportError::Missing,
+        _ => ImportError::Unreadable,
+    })?;
+    let mut samples: Vec<f32> = decoder::decode_any(&bytes, rate)
+        .map_err(|_| ImportError::Undecodable)?
+        .to_vec();
+    if !crate::normalise::apply(&mut samples, rate, normalise) {
+        return Err(ImportError::Silent);
+    }
+    let encoded = wav::encode(&samples, rate);
+    persist::write_atomic(&path, &encoded).map_err(|error| {
+        ImportError::Write(
+            error
+                .downcast_ref::<std::io::Error>()
+                .map_or(std::io::ErrorKind::Other, |io| io.kind()),
+        )
+    })?;
+    Ok(Arc::new(compile(&draft.document, &draft.folder, rate)))
+}
+
+/// Compile the draft's saved document against the current folder, so a caller can refresh its original baseline after
+/// an in-place normalise and keep CANCEL consistent.
+pub fn draft_original(draft: &PatchDraft, rate: f32) -> Arc<Patch> {
+    Arc::new(compile(&draft.saved, &draft.folder, rate))
 }
 
 /// Remove the WAVs this draft staged, ignoring files already gone. Never removes a file the saved document references.
@@ -844,13 +864,9 @@ fn write_document(folder: &Path, document: &SavedPatch) -> Result<(), ImportErro
     std::fs::write(folder.join(PATCH_FILE), json).map_err(|error| ImportError::Write(error.kind()))
 }
 
-/// One file, copied into `folder`, measured, shaped and written — the zone that describes it.
-fn land_one(
-    from: &Path,
-    folder: &Path,
-    rate: f32,
-    normalise: Normalise,
-) -> Result<SavedPatchZone, ImportError> {
+/// One file, copied into `folder`, measured, shaped and written raw — the zone that describes it and whether this
+/// call created the file or reused one already in the folder.
+fn land_one(from: &Path, folder: &Path, rate: f32) -> Result<(SavedPatchZone, bool), ImportError> {
     let bytes = std::fs::read(from).map_err(|error| match error.kind() {
         std::io::ErrorKind::NotFound => ImportError::Missing,
         _ => ImportError::Unreadable,
@@ -866,23 +882,48 @@ fn land_one(
     // A file whose tail is still sounding is cut into a loop — unless it is too short to hold one, which is a file that
     // plays out rather than a file this build cannot read. Calling a readable file one this build cannot read is the lie to
     // avoid here.
-    let (written, region) =
-        shape(&samples, rate, root_hz, normalise).ok_or(ImportError::Undecodable)?;
-    let source = free_file_name(from, folder)?;
-    std::fs::write(folder.join(&source), wav::encode(&written, rate))
-        .map_err(|error| ImportError::Write(error.kind()))?;
-    Ok(SavedPatchZone {
-        source,
-        root_hz,
-        level: 1.0,
-        looped: region.sustain.is_some(),
-        region: Some(region.to_saved(rate)),
-        key_high: None,
-    })
+    let (written, region) = shape(&samples, rate, root_hz).ok_or(ImportError::Undecodable)?;
+    let encoded = wav::encode(&written, rate);
+    let (source, created) = store_file(from, folder, &encoded, samples.len(), rate)?;
+    Ok((
+        SavedPatchZone {
+            source,
+            root_hz,
+            level: 1.0,
+            looped: region.sustain.is_some(),
+            region: Some(region.to_saved(rate)),
+            key_high: None,
+        },
+        created,
+    ))
 }
 
-/// A WAV name inside `folder` that is not taken: the file's own stem, folded to a plain file name.
-fn free_file_name(from: &Path, folder: &Path) -> Result<String, ImportError> {
+/// Store `encoded` in `folder` under the file's own name or the next free `-2`, `-3` name, reusing audio already
+/// there: a source file already in `folder` keeps its own name, and an existing candidate whose bytes match is reused
+/// without writing. Answers the name and whether this call created the file.
+fn store_file(
+    from: &Path,
+    folder: &Path,
+    encoded: &[u8],
+    samples_len: usize,
+    rate: f32,
+) -> Result<(String, bool), ImportError> {
+    let own_name = from
+        .file_name()
+        .and_then(|name| name.to_str())
+        .filter(|name| persist::document_name(name).is_some());
+    let is_wav = from
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("wav"));
+    if lives_in_folder(from, folder)
+        && is_wav
+        && samples_len <= (MAX_SECONDS * rate) as usize
+        && let Some(name) = own_name
+    {
+        return Ok((name.to_string(), false));
+    }
+
     let stem = from
         .file_stem()
         .and_then(|stem| stem.to_str())
@@ -890,11 +931,43 @@ fn free_file_name(from: &Path, folder: &Path) -> Result<String, ImportError> {
     let base = persist::document_name(stem).ok_or(ImportError::NotAName)?;
     let mut candidate = format!("{base}.wav");
     let mut suffix = 2;
-    while folder.join(&candidate).exists() {
-        candidate = format!("{base}-{suffix}.wav");
-        suffix += 1;
+    loop {
+        let path = folder.join(&candidate);
+        if path.is_file() {
+            if std::fs::read(&path)
+                .ok()
+                .is_some_and(|bytes| bytes == encoded)
+            {
+                return Ok((candidate, false));
+            }
+            candidate = format!("{base}-{suffix}.wav");
+            suffix += 1;
+            continue;
+        }
+        persist::write_atomic(&path, encoded).map_err(|error| {
+            ImportError::Write(
+                error
+                    .downcast_ref::<std::io::Error>()
+                    .map_or(std::io::ErrorKind::Other, |io| io.kind()),
+            )
+        })?;
+        return Ok((candidate, true));
     }
-    Ok(candidate)
+}
+
+/// Whether `from` sits directly inside `folder`, comparing canonical paths so a relative or symlinked path still tells
+/// the truth.
+fn lives_in_folder(from: &Path, folder: &Path) -> bool {
+    let Some(parent) = from.parent() else {
+        return false;
+    };
+    if parent == folder {
+        return true;
+    }
+    matches!(
+        (std::fs::canonicalize(parent), std::fs::canonicalize(folder)),
+        (Ok(parent), Ok(folder)) if parent == folder
+    )
 }
 
 /// One document zone's file, read and decoded at `rate`; a failure names the file it belongs to, so the caller can
@@ -1089,17 +1162,17 @@ fn land_document(
     Ok(new_folder)
 }
 
-/// Land a WAV into the folder and append its zone to the document — the shared half of import and staging.
+/// Land a WAV into the folder and append its zone to the document — the shared half of import and staging. Answers the
+/// zone and whether this call created its file.
 fn land_into(
     document: &mut SavedPatch,
     folder: &Path,
     from: &Path,
     rate: f32,
-    normalise: Normalise,
-) -> Result<SavedPatchZone, ImportError> {
-    let zone = land_one(from, folder, rate, normalise)?;
+) -> Result<(SavedPatchZone, bool), ImportError> {
+    let (zone, created) = land_one(from, folder, rate)?;
     document.zones.push(zone.clone());
-    Ok(zone)
+    Ok((zone, created))
 }
 
 /// A document compiled at `rate`: the patch an import or a pick publishes, with no file reads left to do.
@@ -1113,27 +1186,24 @@ fn compile(document: &SavedPatch, folder: &Path, rate: f32) -> Patch {
     }
 }
 
-/// What a file becomes on disk and the region it plays: mono, at the engine's rate, the whole recording normalised
-/// to `normalise` (peak to [`crate::normalise::CEILING`], the pool's own number) and capped at ten seconds, with the
-/// region the old shaping baked recorded as numbers.
+/// What a file becomes on disk and the region it plays: mono, at the engine's rate, the whole recording raw (no gain
+/// applied) and capped at ten seconds, with the region the old shaping baked recorded as numbers.
 ///
 /// A loop is still cut by `refresh.py`'s arithmetic — one rising zero crossing to another, starting `ATTACK` past where
 /// the sound does — and a one-shot from `attack_end`; the seam blend and the tail fade are now the voice's (one 10 ms
 /// fade at playback), so no fade is written into the bytes.
-fn shape(
-    samples: &[f32],
-    rate: f32,
-    root_hz: f32,
-    normalise: Normalise,
-) -> Option<(Vec<f32>, Region)> {
+fn shape(samples: &[f32], rate: f32, root_hz: f32) -> Option<(Vec<f32>, Region)> {
     let cap = (MAX_SECONDS * rate) as usize;
     let whole_len = samples.len().min(cap);
     if whole_len == 0 {
         return None;
     }
     let region = imported_region_of(&samples[..whole_len], rate, root_hz)?;
-    let mut whole: Vec<f32> = samples[..whole_len].to_vec();
-    if !crate::normalise::apply(&mut whole, rate, normalise) {
+    let whole = samples[..whole_len].to_vec();
+    let peak = whole
+        .iter()
+        .fold(0.0_f32, |worst, value| worst.max(value.abs()));
+    if whole.iter().any(|value| !value.is_finite()) || peak <= 0.0 {
         return None;
     }
     Some((whole, region))

@@ -2307,9 +2307,9 @@ impl TakkaApp {
     }
 
     /// Stage a file into the open draft's folder: the card's `ADD A ZONE` under the draft model, using the path the
-    /// sample browser's `LOAD` handed back and its chosen normalise mode. No document is written; the compiled draft is
-    /// published and the card marked dirty.
-    fn stage_draft_zone_from(&mut self, path: std::path::PathBuf, normalise: Normalise) {
+    /// sample browser's `LOAD` handed back. No document is written; the compiled draft is published and the card marked
+    /// dirty.
+    fn stage_draft_zone_from(&mut self, path: std::path::PathBuf, _normalise: Normalise) {
         let Some(rate) = self.kit_rate else {
             self.notice("the stream is not open yet".to_string());
             return;
@@ -2326,12 +2326,7 @@ impl TakkaApp {
         let Some(mut slot) = self.patch_draft.take() else {
             return;
         };
-        match acid_app::patch_library::draft_stage_zone_with(
-            &mut slot.draft,
-            &path,
-            rate,
-            normalise,
-        ) {
+        match acid_app::patch_library::draft_stage_zone(&mut slot.draft, &path, rate) {
             Ok(done) => {
                 let words = acid_app::patch_library::import_notice(&done, true);
                 let name = done.name.clone();
@@ -2497,14 +2492,14 @@ impl TakkaApp {
     /// The RE-PLAYER's sample card `LOAD` door: import the chosen file into the sounds store, publish it on the device
     /// the door named, keep `START` when it still fits or clamp it to the new duration, and mark the session unsaved.
     ///
-    /// The import, decode, store and normalise are `persist::import_sound_with` with the chosen mode; the state and
-    /// panel landing is [`panel_ui::replayer_panel::land_replayer_sample`], the same function the live test calls. A file
-    /// that will not decode is a `notice` and leaves the machine's old sample intact.
+    /// The import, decode and store are `persist::import_sound` (raw); the state and panel landing is
+    /// [`panel_ui::replayer_panel::land_replayer_sample`], the same function the live test calls. A file that will not
+    /// decode is a `notice` and leaves the machine's old sample intact.
     fn land_replayer_sample(
         &mut self,
         number: usize,
         path: std::path::PathBuf,
-        normalise: Normalise,
+        _normalise: Normalise,
     ) {
         let Some(rate) = self.sample_rate() else {
             self.notice("the stream is not open yet".to_string());
@@ -2526,7 +2521,7 @@ impl TakkaApp {
             &shared,
             &path,
             rate,
-            normalise,
+            _normalise,
             &data,
         ) {
             Ok(name) => {
@@ -2543,24 +2538,23 @@ impl TakkaApp {
         }
     }
 
-    /// The sampler's import: bring the chosen file in as a new patch, normalising it with the sample browser's chosen
-    /// mode, and make the patch the machine plays from this frame.
+    /// The sampler's import: bring the chosen file in raw as a new patch and make the patch the machine plays from this
+    /// frame.
     ///
     /// `patch_library` owns the work, a plain path function a test can call without a display. A file lands **and becomes
     /// what the machine plays** — the name goes into `want_patch`, which `fill_if_silent` resolves on the next frame
     /// that knows the rate.
-    fn import_sample_from(&mut self, path: std::path::PathBuf, normalise: Normalise) {
+    fn import_sample_from(&mut self, path: std::path::PathBuf, _normalise: Normalise) {
         let Some(rate) = self.sample_rate() else {
             self.notice("the stream is not open yet".to_string());
             return;
         };
         let dir = persist::patches_dir();
-        let done = acid_app::patch_library::import_sample_with(
+        let done = acid_app::patch_library::import_sample(
             &path,
             &dir,
             rate,
             acid_core::sampler::Tone::LAUNCH,
-            normalise,
         );
         match done {
             Ok(done) => {

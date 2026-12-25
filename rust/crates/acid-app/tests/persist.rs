@@ -5926,8 +5926,8 @@ fn sound_tone(hz: f32, seconds: f32, rate: f32) -> Vec<f32> {
 }
 
 #[test]
-fn import_sound_decodes_normalises_and_stores_the_whole_file() {
-    use acid_app::persist::{SOUND_PEAK, import_sound, sound_path, sounds_dir};
+fn import_sound_decodes_raw_and_stores_the_whole_file() {
+    use acid_app::persist::{import_sound, sound_path, sounds_dir};
 
     let source_dir = tempfile::tempdir().unwrap();
     let data = tempfile::tempdir().unwrap();
@@ -5950,12 +5950,18 @@ fn import_sound_decodes_normalises_and_stores_the_whole_file() {
         .iter()
         .fold(0.0f32, |loud, sample| loud.max(sample.abs()));
     assert!(
-        (peak - SOUND_PEAK).abs() < 1e-3,
-        "the whole file is peak-normalised to {SOUND_PEAK}, got {peak}"
+        (peak - 0.4).abs() < 1e-3,
+        "the import stores the file raw at its own amplitude, got {peak}"
     );
 
     let path = sound_path(data.path(), "long-sine").expect("a stored sound has a path");
-    assert_eq!(path, sounds_dir(data.path()).join("long-sine.wav"));
+    assert_eq!(
+        path,
+        sounds_dir(data.path())
+            .join("long-sine")
+            .join("long-sine.wav"),
+        "a stored sound lives in its own folder"
+    );
     assert!(path.is_file(), "the stored WAV was written atomically");
     let stored = acid_app::wav::decode_full(&std::fs::read(&path).unwrap(), RATE).unwrap();
     assert_eq!(
@@ -5972,8 +5978,10 @@ fn import_sound_decodes_normalises_and_stores_the_whole_file() {
     let first_bytes = std::fs::read(&path).unwrap();
 
     let (second, _) = import_sound(&source, "long-sine", RATE, data.path()).unwrap();
-    assert_eq!(second, "long-sine-2", "a taken name lands beside it");
-    assert!(sound_path(data.path(), "long-sine-2").unwrap().is_file());
+    assert_eq!(
+        second, "long-sine",
+        "identical audio reuses the stored name"
+    );
     assert_eq!(
         std::fs::read(&path).unwrap(),
         first_bytes,
@@ -5996,9 +6004,100 @@ fn quiet_crest_tone(seconds: f32, rate: f32) -> Vec<f32> {
 }
 
 #[test]
-fn import_sound_with_max_lifts_a_quiet_whole_twelve_second_file() {
+fn import_sound_reuses_identical_audio_and_migrates_legacy_flat_files() {
+    use acid_app::persist::{
+        SoundError, import_sound, load_sound, sound_folder, sound_path, sounds_dir,
+    };
+
+    let source_dir = tempfile::tempdir().unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let source = source_dir.path().join("Tone.wav");
+    std::fs::write(
+        &source,
+        acid_app::wav::encode(&sound_tone(220.0, 1.0, RATE), RATE),
+    )
+    .unwrap();
+
+    let (first, _) = import_sound(&source, "Tone", RATE, data.path()).unwrap();
+    assert_eq!(first, "Tone");
+    let stored = sound_path(data.path(), "Tone").expect("a stored path");
+    assert_eq!(
+        stored,
+        sound_folder(data.path(), "Tone")
+            .expect("a sound folder")
+            .join("Tone.wav")
+    );
+    let bytes = std::fs::read(&stored).unwrap();
+
+    // The same external bytes again reuse the one name and folder.
+    let (again, _) = import_sound(&source, "Tone", RATE, data.path()).unwrap();
+    assert_eq!(again, "Tone", "identical audio reuses the stored name");
+    assert_eq!(std::fs::read(&stored).unwrap(), bytes);
+    assert_eq!(
+        sounds_folder_count(data.path()),
+        1,
+        "only one sound folder exists"
+    );
+
+    // A source already inside the store folder is reused without copying.
+    let (inside, _) = import_sound(&stored, "Tone", RATE, data.path()).unwrap();
+    assert_eq!(inside, "Tone", "a stored file is reused by its own name");
+    assert_eq!(sounds_folder_count(data.path()), 1);
+
+    // Different audio with the same stem takes the next free name, folder and file both.
+    let other_dir = source_dir.path().join("other");
+    std::fs::create_dir_all(&other_dir).unwrap();
+    let other = other_dir.join("Tone.wav");
+    std::fs::write(
+        &other,
+        acid_app::wav::encode(&sound_tone(440.0, 1.0, RATE), RATE),
+    )
+    .unwrap();
+    let (second, _) = import_sound(&other, "Tone", RATE, data.path()).unwrap();
+    assert_eq!(second, "Tone-2");
+    assert_eq!(
+        sound_path(data.path(), "Tone-2").unwrap(),
+        sounds_dir(data.path()).join("Tone-2").join("Tone-2.wav")
+    );
+    assert!(sound_path(data.path(), "Tone-2").unwrap().is_file());
+
+    // A bad name stays refused without touching the store.
+    assert!(matches!(
+        import_sound(&other, "../escape", RATE, data.path()),
+        Err(SoundError::Name)
+    ));
+
+    // A legacy flat `<sounds>/<name>.wav` migrates into its folder on load, leaving no duplicate.
+    let legacy = sounds_dir(data.path()).join("legacy.wav");
+    let legacy_audio = acid_app::wav::encode(&sound_tone(330.0, 0.5, RATE), RATE);
+    std::fs::write(&legacy, &legacy_audio).unwrap();
+    let loaded = load_sound("legacy", RATE, data.path()).expect("a legacy flat sound loads");
+    assert_eq!(loaded.len(), (0.5 * RATE) as usize);
+    assert!(!legacy.exists(), "the flat legacy file moved away");
+    let migrated = sound_path(data.path(), "legacy").unwrap();
+    assert!(migrated.is_file(), "the file lives in its own folder");
+    assert_eq!(std::fs::read(&migrated).unwrap(), legacy_audio);
+
+    // Importing a legacy flat file also migrates it rather than copying.
+    let flat = sounds_dir(data.path()).join("flat.wav");
+    std::fs::write(&flat, &legacy_audio).unwrap();
+    let (flat_name, _) = import_sound(&flat, "flat", RATE, data.path()).unwrap();
+    assert_eq!(flat_name, "flat");
+    assert!(!flat.exists(), "the flat import source migrated");
+    assert!(sound_path(data.path(), "flat").unwrap().is_file());
+}
+
+/// How many entries sit directly in `<data>/sounds`: one per stored sound folder.
+fn sounds_folder_count(data_dir: &std::path::Path) -> usize {
+    std::fs::read_dir(acid_app::persist::sounds_dir(data_dir))
+        .map(|entries| entries.filter_map(|entry| entry.ok()).count())
+        .unwrap_or(0)
+}
+
+#[test]
+fn normalise_sound_rewrites_the_stored_file_in_place() {
     use acid_app::normalise::{self, Normalise};
-    use acid_app::persist::{import_sound_with, sound_path};
+    use acid_app::persist::{import_sound, normalise_sound, sound_path};
 
     let source_dir = tempfile::tempdir().unwrap();
     let data = tempfile::tempdir().unwrap();
@@ -6006,58 +6105,76 @@ fn import_sound_with_max_lifts_a_quiet_whole_twelve_second_file() {
     let audio = quiet_crest_tone(12.0, RATE);
     std::fs::write(&source, acid_app::wav::encode(&audio, RATE)).unwrap();
 
-    let std_dir = tempfile::tempdir().unwrap();
-    let (std_name, std_samples) =
-        import_sound_with(&source, "quiet", RATE, std_dir.path(), Normalise::Standard).unwrap();
-    let (max_name, max_samples) =
-        import_sound_with(&source, "quiet", RATE, data.path(), Normalise::Max).unwrap();
-    assert_eq!(std_name, "quiet");
-    assert_eq!(max_name, "quiet");
-    assert_eq!(std_samples.len(), 12 * 48_000, "the whole file is kept");
-    assert_eq!(max_samples.len(), 12 * 48_000, "the whole file is kept");
+    let (name, raw) = import_sound(&source, "quiet", RATE, data.path()).unwrap();
+    assert_eq!(name, "quiet");
+    assert_eq!(raw.len(), 12 * 48_000, "the whole file is kept");
+    let raw_peak = raw
+        .iter()
+        .fold(0.0_f32, |loud, value| loud.max(value.abs()));
+    assert!(
+        (raw_peak - 0.5).abs() < 1e-3,
+        "the import is raw, got {raw_peak}"
+    );
+    let path = sound_path(data.path(), "quiet").expect("a stored path");
+    let folders_before = sounds_folder_count(data.path());
 
     let rms = |samples: &[f32]| -> f32 {
         (samples.iter().map(|value| value * value).sum::<f32>() / samples.len() as f32).sqrt()
     };
-    for samples in [&std_samples, &max_samples] {
-        assert!(samples.iter().all(|value| value.is_finite()));
-        let peak = samples
+    let peak = |samples: &[f32]| -> f32 {
+        samples
             .iter()
-            .fold(0.0_f32, |loud, value| loud.max(value.abs()));
-        assert!(
-            peak <= normalise::CEILING,
-            "a sample reached {peak}, above {}",
-            normalise::CEILING
-        );
-    }
-    let std_rms = rms(&std_samples);
-    let max_rms = rms(&max_samples);
+            .fold(0.0_f32, |loud, value| loud.max(value.abs()))
+    };
+
+    let standard = normalise_sound("quiet", RATE, data.path(), Normalise::Standard)
+        .expect("Standard normalises");
+    assert_eq!(standard.len(), 12 * 48_000);
+    assert_eq!(sound_path(data.path(), "quiet").unwrap(), path);
+    assert_eq!(
+        std::fs::read_dir(path.parent().unwrap()).unwrap().count(),
+        1,
+        "the sound folder still holds one WAV"
+    );
+    assert_eq!(sounds_folder_count(data.path()), folders_before);
+    let standard_peak = peak(&standard);
     assert!(
-        max_rms > std_rms + 0.05,
-        "MAX lifts the whole file: STD {std_rms}, MAX {max_rms}"
+        standard_peak <= normalise::CEILING + 1e-4
+            && (standard_peak - normalise::CEILING).abs() < 0.002,
+        "Standard peaks at the ceiling, got {standard_peak}"
+    );
+    let standard_rms = rms(&standard);
+    let stored_standard = acid_app::wav::decode_full(&std::fs::read(&path).unwrap(), RATE).unwrap();
+    assert!(
+        (rms(&stored_standard) - standard_rms).abs() < 1e-3,
+        "the stored WAV matches the returned samples"
     );
 
-    for (dir, name, samples) in [
-        (std_dir.path(), &std_name, &std_samples),
-        (data.path(), &max_name, &max_samples),
-    ] {
-        let path = sound_path(dir, name).expect("a stored sound has a path");
-        let stored = acid_app::wav::decode_full(&std::fs::read(&path).unwrap(), RATE).unwrap();
-        assert_eq!(
-            stored.len(),
-            12 * 48_000,
-            "the stored WAV is the whole twelve seconds"
-        );
-        let error = stored
-            .iter()
-            .zip(samples.iter())
-            .map(|(one, other)| (one - other).abs())
-            .fold(0.0_f32, f32::max);
-        assert!(
-            error < 1e-3,
-            "the stored WAV matches the returned samples, lost {error}"
-        );
-    }
+    let maximum =
+        normalise_sound("quiet", RATE, data.path(), Normalise::Max).expect("Max normalises");
+    assert_eq!(maximum.len(), 12 * 48_000);
+    let max_rms = rms(&maximum);
+    assert!(
+        max_rms > standard_rms + 0.05,
+        "MAX lifts the whole file: STD {standard_rms}, MAX {max_rms}"
+    );
+    assert!(peak(&maximum) <= normalise::CEILING + 1e-4);
+    let stored_max = acid_app::wav::decode_full(&std::fs::read(&path).unwrap(), RATE).unwrap();
+    assert_eq!(stored_max.len(), maximum.len());
+    let error = stored_max
+        .iter()
+        .zip(maximum.iter())
+        .map(|(one, other)| (one - other).abs())
+        .fold(0.0_f32, f32::max);
+    assert!(
+        error < 1e-3,
+        "the stored WAV matches the returned samples, lost {error}"
+    );
+    assert_eq!(
+        std::fs::read_dir(path.parent().unwrap()).unwrap().count(),
+        1,
+        "still one WAV after Max"
+    );
 }
 
 #[test]

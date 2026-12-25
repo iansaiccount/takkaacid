@@ -2312,7 +2312,7 @@ fn write_through(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 }
 
 /// Write `bytes` to `path` without ever leaving a partial file there.
-fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
+pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     write_through(path, bytes).with_context(|| format!("writing {}", path.display()))
 }
 
@@ -3691,8 +3691,8 @@ pub fn distinct_name(wanted: &str, taken: impl Fn(&str) -> bool) -> String {
     )
 }
 
-/// The numbering loop [`distinct_name`] and the sounds store share: `wanted` or the first numbered neighbour the caller's
-/// suffix builds that `taken` answers free, with the suffix's room taken off the stem so the result stays a valid name.
+/// The numbering loop [`distinct_name`] uses: `wanted` or the first numbered neighbour the caller's suffix builds
+/// that `taken` answers free, with the suffix's room taken off the stem so the result stays a valid name.
 fn numbered_name(
     wanted: &str,
     suffix: impl Fn(usize) -> String,
@@ -4264,18 +4264,7 @@ fn stored_vocoder_sample_name(source: &Path, data_dir: &Path) -> Option<String> 
     let stem = source.file_stem()?.to_str()?;
     let name = document_name(stem)?;
     let expected = vocoder_sample_path(data_dir, &name)?;
-    let same = if source == expected {
-        true
-    } else {
-        matches!(
-            (
-                std::fs::canonicalize(source),
-                std::fs::canonicalize(&expected)
-            ),
-            (Ok(source), Ok(expected)) if source == expected
-        )
-    };
-    (same && source.is_file()).then_some(name)
+    (same_file(source, &expected) && source.is_file()).then_some(name)
 }
 
 /// Copy `source` into the vocoder sample store under `name`, and answer the name it landed under. A taken name lands beside
@@ -4335,24 +4324,58 @@ pub fn restore_vocoder_sample(slot: &EffectSlot, data_dir: &Path, rate: f32) -> 
     }
 }
 
-/// The folder under the data directory where the RE-PLAYER's sounds live, one WAV each.
+/// The folder under the data directory where the RE-PLAYER's sounds live, one folder each.
 pub const SOUNDS_DIR: &str = "sounds";
-
-/// The peak an imported sound is normalised to: the sampler's own number, so a quiet recording still speaks.
-pub const SOUND_PEAK: f32 = crate::normalise::CEILING;
 
 /// Where stored sounds live for this run: `<data>/sounds`.
 pub fn sounds_dir(data_dir: &Path) -> PathBuf {
     data_dir.join(SOUNDS_DIR)
 }
 
-/// The file a stored sound lives in: `<data>/sounds/<name>.wav`, or `None` when `name` is not a name.
+/// Where one stored sound's folder sits: `<data>/sounds/<name>`, or `None` when `name` is not a name.
 ///
 /// The check is [`document_name`]'s, the one validator every stored document's name goes through, so a hand-edited
 /// document cannot name a path out of the store.
-pub fn sound_path(data_dir: &Path, name: &str) -> Option<PathBuf> {
+pub fn sound_folder(data_dir: &Path, name: &str) -> Option<PathBuf> {
     let name = document_name(name)?;
-    Some(sounds_dir(data_dir).join(format!("{name}.wav")))
+    Some(sounds_dir(data_dir).join(name))
+}
+
+/// The file a stored sound lives in: `<data>/sounds/<name>/<name>.wav`, or `None` when `name` is not a name.
+pub fn sound_path(data_dir: &Path, name: &str) -> Option<PathBuf> {
+    let folder = sound_folder(data_dir, name)?;
+    let name = document_name(name)?;
+    Some(folder.join(format!("{name}.wav")))
+}
+
+/// Whether two paths name the same file, following symlinks and relative paths.
+fn same_file(one: &Path, other: &Path) -> bool {
+    if one == other {
+        return true;
+    }
+    matches!(
+        (std::fs::canonicalize(one), std::fs::canonicalize(other)),
+        (Ok(one), Ok(other)) if one == other
+    )
+}
+
+/// Move a legacy flat `<data>/sounds/<name>.wav` into `<data>/sounds/<name>/<name>.wav` when the folder's file does
+/// not exist yet, answering whether it moved. A missing legacy file or an already-present new file leaves everything as
+/// it is.
+fn migrate_legacy_sound(data_dir: &Path, name: &str) -> Result<bool, SoundError> {
+    let Some(folder) = sound_folder(data_dir, name) else {
+        return Ok(false);
+    };
+    let Some(path) = sound_path(data_dir, name) else {
+        return Ok(false);
+    };
+    let legacy = sounds_dir(data_dir).join(format!("{name}.wav"));
+    if path.exists() || !legacy.is_file() {
+        return Ok(false);
+    }
+    std::fs::create_dir_all(&folder).map_err(SoundError::Write)?;
+    std::fs::rename(&legacy, &path).map_err(SoundError::Write)?;
+    Ok(true)
 }
 
 /// Why importing or loading a stored sound failed.
@@ -4384,28 +4407,18 @@ impl fmt::Display for SoundError {
 
 impl std::error::Error for SoundError {}
 
-/// Decode a player's whole file — whatever container it came in — peak-normalise it to [`SOUND_PEAK`], write it as a mono
-/// 16-bit WAV under `<data>/sounds/<name>.wav`, and answer the name it landed under and the normalised samples.
+/// Decode a player's whole file — whatever container it came in — raw (no gain applied), write it as a mono 16-bit
+/// WAV under `<data>/sounds/<name>/<name>.wav`, and answer the name it landed under and the decoded samples.
 ///
-/// No length cap, trim or shaping: the RE-PLAYER plays the recording whole. A taken name lands beside it with `-2`, `-3`
-/// and so on, never over the file that holds that name. Nothing is stored but the name — never the source path.
+/// No length cap, trim or shaping: the RE-PLAYER plays the recording whole. A source already at the stored path (new
+/// folder or legacy flat) is reused in place, migrating a legacy flat file into its folder. Otherwise the candidate
+/// names `name`, `name-2`, … are scanned: a stored file with identical encoded bytes is reused, and the first free
+/// candidate takes a new folder and WAV written atomically. Nothing is stored but the name — never the source path.
 pub fn import_sound(
     source: &Path,
     wanted: &str,
     rate: f32,
     data_dir: &Path,
-) -> Result<(String, Arc<[f32]>), SoundError> {
-    import_sound_with(source, wanted, rate, data_dir, Normalise::Standard)
-}
-
-/// Like [`import_sound`], normalising the whole decoded file to `normalise` — `Standard` peaks it to [`SOUND_PEAK`];
-/// `Max` also lifts a quiet file to [`crate::normalise::MAX_RMS`] under the ceiling.
-pub fn import_sound_with(
-    source: &Path,
-    wanted: &str,
-    rate: f32,
-    data_dir: &Path,
-    normalise: Normalise,
 ) -> Result<(String, Arc<[f32]>), SoundError> {
     let wanted = document_name(wanted).ok_or(SoundError::Name)?;
     let bytes = std::fs::read(source).map_err(SoundError::Read)?;
@@ -4413,32 +4426,86 @@ pub fn import_sound_with(
     if decoded.is_empty() {
         return Err(SoundError::Empty);
     }
-    let mut normalised: Vec<f32> = decoded.to_vec();
-    if !crate::normalise::apply(&mut normalised, rate, normalise) {
+    let samples: Vec<f32> = decoded.to_vec();
+    let peak = samples
+        .iter()
+        .fold(0.0_f32, |worst, value| worst.max(value.abs()));
+    if samples.iter().any(|value| !value.is_finite()) || peak <= 0.0 {
         return Err(SoundError::Empty);
     }
-    let dir = sounds_dir(data_dir);
-    std::fs::create_dir_all(&dir).map_err(SoundError::Write)?;
-    let stored = numbered_name(
-        &wanted,
-        |copy| format!("-{copy}"),
-        |stem| format!("{stem}-copy"),
-        |candidate| sound_path(data_dir, candidate).is_some_and(|path| path.exists()),
-    );
-    let path = sound_path(data_dir, &stored).expect("a free sound name is a name");
-    write_atomic(&path, &crate::wav::encode(&normalised, rate))
-        .map_err(|error| SoundError::Write(std::io::Error::other(error)))?;
-    Ok((stored, Arc::from(normalised)))
+    let encoded = crate::wav::encode(&samples, rate);
+
+    let stored_path = sound_path(data_dir, &wanted).ok_or(SoundError::Name)?;
+    let legacy = sounds_dir(data_dir).join(format!("{wanted}.wav"));
+    if same_file(source, &stored_path) {
+        return Ok((wanted, Arc::from(samples)));
+    }
+    if same_file(source, &legacy) && migrate_legacy_sound(data_dir, &wanted)? {
+        return Ok((wanted, Arc::from(samples)));
+    }
+
+    let mut copy = 1usize;
+    loop {
+        let candidate = if copy == 1 {
+            wanted.clone()
+        } else {
+            let suffix = format!("-{copy}");
+            let room = 48usize.saturating_sub(suffix.chars().count());
+            let stem: String = wanted.chars().take(room).collect();
+            format!("{stem}{suffix}")
+        };
+        let path = sound_path(data_dir, &candidate).ok_or(SoundError::Name)?;
+        if path.is_file() {
+            if std::fs::read(&path)
+                .ok()
+                .is_some_and(|bytes| bytes.as_slice() == encoded.as_slice())
+            {
+                return Ok((candidate, Arc::from(samples)));
+            }
+            copy += 1;
+            continue;
+        }
+        let folder = sound_folder(data_dir, &candidate).ok_or(SoundError::Name)?;
+        std::fs::create_dir_all(&folder).map_err(SoundError::Write)?;
+        write_atomic(&path, &encoded)
+            .map_err(|error| SoundError::Write(std::io::Error::other(error)))?;
+        return Ok((candidate, Arc::from(samples)));
+    }
 }
 
-/// Read and decode a stored sound by name at `rate`, with no length cap.
+/// Read and decode a stored sound by name at `rate`, with no length cap. A legacy flat `<data>/sounds/<name>.wav` is
+/// migrated into `<data>/sounds/<name>/<name>.wav` before the read.
 ///
 /// A name that is not a name is [`SoundError::Name`] without touching the disk, so a hand-edited document cannot escape
 /// the store; a missing file is [`SoundError::Read`] and a file that will not decode is [`SoundError::Decode`].
 pub fn load_sound(name: &str, rate: f32, data_dir: &Path) -> Result<Arc<[f32]>, SoundError> {
-    let path = sound_path(data_dir, name).ok_or(SoundError::Name)?;
+    let name = document_name(name).ok_or(SoundError::Name)?;
+    let path = sound_path(data_dir, &name).ok_or(SoundError::Name)?;
+    migrate_legacy_sound(data_dir, &name)?;
     let bytes = std::fs::read(&path).map_err(SoundError::Read)?;
     crate::decoder::decode_any_full(&bytes, rate).map_err(SoundError::Decode)
+}
+
+/// Apply `normalise` to the stored sound `name` in place and answer the new samples.
+///
+/// The sound is loaded through [`load_sound`] (so a legacy flat file migrates first) and the encoded WAV is written back
+/// to the same [`sound_path`] atomically: no new folder, name or copy. A silent or zero-peak sound answers
+/// [`SoundError::Empty`] and writes nothing.
+pub fn normalise_sound(
+    name: &str,
+    rate: f32,
+    data_dir: &Path,
+    normalise: Normalise,
+) -> Result<Arc<[f32]>, SoundError> {
+    let samples = load_sound(name, rate, data_dir)?;
+    let mut normalised: Vec<f32> = samples.to_vec();
+    if !crate::normalise::apply(&mut normalised, rate, normalise) {
+        return Err(SoundError::Empty);
+    }
+    let path = sound_path(data_dir, name).ok_or(SoundError::Name)?;
+    write_atomic(&path, &crate::wav::encode(&normalised, rate))
+        .map_err(|error| SoundError::Write(std::io::Error::other(error)))?;
+    Ok(Arc::from(normalised))
 }
 
 /// Load every RE-PLAYER's wanted sample at `rate`, the frame the stream opens or a document names one. Answers the
