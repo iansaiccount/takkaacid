@@ -664,6 +664,19 @@ impl Rack {
   "no allocation" sentence (Task 7), `no_alloc.rs` does not yet bind a `Focused` chain binding (Task 7), `resolve_devices`/
   `resolve_effects` have test callers only (Task 7 records the ruling). Task 5 replaces the computer-keyboard adapter;
   Task 6/7 close these notes. No blockers.
-- [ ] Task 5 —
+- [x] Task 5 — done (commits `08555bc`, fix `919a143`). `ui/mod.rs` replaces the single-target `keyboard_target` with
+  `keyboard_route` (selected-face route for no chain / `[selected]` / unresolvable; chain route otherwise), `route_audience`
+  over one `pitched_targets` filter using the single written-out `kind_answers_keys`, and `face::computer_keys` dispatch
+  that hands keys to a chain member or releases a drums-only target. A chain auditions letters/Z/X/record on every locked
+  pitched device (drum targets ignored) without touching `state.placed` or any step/roll editor; a chain of exactly the
+  selected device keeps step/roll editing and border walk. `HeldKey` carries `devices: Vec<(usize, Option<u8>)>` — one list
+  with `None` as the edit discriminant and `Some(midi)` as an audition note — and a route/selection/chain-order change or
+  lost focus releases every recorded device+note pair. Tests (`tests/keys_live.rs`): chain plays pitched targets and skips
+  drums with record events on pitched only, selected-in-chain auditions without editing, chain-change release, `[selected]`
+  step editing, octave moves every target, focus-loss release on a chain, chain-to-drums release, drum-face release;
+  existing single-lock tests moved to chain setters. Gates: `cargo test --workspace` (2552), clippy `-D warnings`, fmt
+  `--check` all PASS. Task review: first pass Important fixed — replaced the parallel `devices`/`notes` vectors with one
+  `Vec<(usize, Option<u8>)>` and added the focus-loss and drum-only release tests; fix round 1 re-review: all findings
+  addressed, no new breakage. Guide's keyboard single-lock sentences are Task 6. No blockers.
 - [ ] Task 6 —
 - [ ] Task 7 —
