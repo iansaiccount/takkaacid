@@ -2,13 +2,14 @@
 
 use std::path::Path;
 
+use acid_app::normalise::{self, Normalise};
 use acid_app::patch_library::{
     ImportError, RangeEdge, SavedDraft, SavedLoop, SavedPatch, SavedRegion, ToSavedRegion,
-    add_zone, delete_patch, draft_discard, draft_patch, draft_remove_zone, draft_rename,
-    draft_set_region, draft_set_zone_level, draft_set_zone_range, draft_set_zone_root,
-    draft_stage_zone, free_patch_name, import_sample, list_patches, load_patch, name_from_stem,
-    open_draft, remove_zone, rename_patch, save_draft, set_region, set_zone_level, set_zone_range,
-    set_zone_root,
+    add_zone, add_zone_with, delete_patch, draft_discard, draft_patch, draft_remove_zone,
+    draft_rename, draft_set_region, draft_set_zone_level, draft_set_zone_range,
+    draft_set_zone_root, draft_stage_zone, draft_stage_zone_with, free_patch_name, import_sample,
+    import_sample_with, list_patches, load_patch, name_from_stem, open_draft, remove_zone,
+    rename_patch, save_draft, set_region, set_zone_level, set_zone_range, set_zone_root,
 };
 use acid_app::wav;
 use acid_core::sampler::{Loop, Region, Tone};
@@ -878,6 +879,171 @@ fn a_compressed_file_dropped_into_a_folder_loads() {
         (zone.root_hz - 220.0).abs() < 2.2,
         "and it is the file's own root: {}",
         zone.root_hz
+    );
+}
+
+/// A quiet, high-crest body: low-amplitude tone with a few tall spikes, so `MAX` has a body to lift above `STD`.
+fn quiet_spiky_tone(seconds: f32) -> Vec<f32> {
+    let count = (RATE * seconds) as usize;
+    let mut samples: Vec<f32> = (0..count)
+        .map(|at| 0.02 * (core::f32::consts::TAU * 220.0 * at as f32 / RATE).sin())
+        .collect();
+    let stride = count / 8;
+    assert!(stride > 0, "a spiky tone is long enough to carry spikes");
+    for k in 1..=8 {
+        samples[k * stride - 1] = 0.5;
+    }
+    samples
+}
+
+fn rms(samples: &[f32]) -> f32 {
+    (samples.iter().map(|value| value * value).sum::<f32>() / samples.len() as f32).sqrt()
+}
+
+#[test]
+fn import_sample_with_max_lifts_a_quiet_ten_second_slice() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    // Twelve seconds: a quiet spiky ten, then a loud tail the sampler's cap cuts away.
+    let kept = (10.0 * RATE) as usize;
+    let mut full = quiet_spiky_tone(10.0);
+    full.extend(
+        (0..(2.0 * RATE) as usize)
+            .map(|at| 0.95 * (core::f32::consts::TAU * 220.0 * at as f32 / RATE).sin()),
+    );
+    let source = root.path().join("quiet.wav");
+    std::fs::write(&source, wav::encode(&full, RATE)).expect("a test writes its own wav");
+
+    let std_dir = root.path().join("std");
+    let max_dir = root.path().join("max");
+    let standard = import_sample_with(&source, &std_dir, RATE, launch(), Normalise::Standard)
+        .expect("a standard import");
+    let maximum = import_sample_with(&source, &max_dir, RATE, launch(), Normalise::Max)
+        .expect("a max import");
+
+    let std_sample = &standard.patch.zones[0].sample;
+    let max_sample = &maximum.patch.zones[0].sample;
+    assert_eq!(std_sample.len(), kept, "the kept slice is ten seconds");
+    assert_eq!(
+        max_sample.len(),
+        kept,
+        "the loud tail past ten seconds is cut"
+    );
+    for sample in [std_sample, max_sample] {
+        let loudest = sample
+            .iter()
+            .fold(0.0_f32, |worst, value| worst.max(value.abs()));
+        assert!(sample.iter().all(|value| value.is_finite()));
+        assert!(
+            loudest <= normalise::CEILING,
+            "a kept sample reached {loudest}, above {}",
+            normalise::CEILING
+        );
+    }
+    let std_rms = rms(std_sample);
+    let max_rms = rms(max_sample);
+    assert!(
+        max_rms > std_rms + 0.05,
+        "MAX lifts the kept slice: STD {std_rms}, MAX {max_rms}"
+    );
+
+    // The loud tail past ten seconds changed nothing: the kept slice is the one the first ten seconds alone give.
+    let ten = root.path().join("ten.wav");
+    std::fs::write(&ten, wav::encode(&full[..kept], RATE)).expect("a test writes its own wav");
+    let alone = import_sample_with(
+        &ten,
+        &root.path().join("ten"),
+        RATE,
+        launch(),
+        Normalise::Max,
+    )
+    .expect("a max import");
+    assert_eq!(
+        alone.patch.zones[0].sample.as_ref(),
+        max_sample.as_ref(),
+        "the tail past ten seconds does not change the kept gain"
+    );
+
+    // The stored WAV is the compiled zone, in both modes.
+    for (dir, imported) in [(&std_dir, &standard), (&max_dir, &maximum)] {
+        let (_, bytes) = the_wav_in(&dir.join(&imported.name));
+        let stored = wav::decode(&bytes, RATE).expect("the stored wav decodes");
+        assert_eq!(stored.len(), imported.patch.zones[0].sample.len());
+        let error = stored
+            .iter()
+            .zip(imported.patch.zones[0].sample.iter())
+            .map(|(one, other)| (one - other).abs())
+            .fold(0.0_f32, f32::max);
+        assert!(
+            error < 1e-6,
+            "the stored WAV matches the compiled zone, lost {error}"
+        );
+    }
+}
+
+#[test]
+fn draft_stage_zone_with_carries_the_normalise_mode() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let piano = a_wav_file(root.path(), "piano.wav", 220.0);
+    let quiet = root.path().join("quiet.wav");
+    std::fs::write(&quiet, wav::encode(&quiet_spiky_tone(0.6), RATE))
+        .expect("a test writes its own wav");
+
+    // `add_zone_with` takes both modes: the same file lands louder under MAX than under STD.
+    let std_patches = root.path().join("std");
+    let max_patches = root.path().join("max");
+    import_sample(&piano, &std_patches, RATE, launch()).expect("an import");
+    import_sample(&piano, &max_patches, RATE, launch()).expect("an import");
+    let std_added = add_zone_with(&quiet, &std_patches, "PIANO", RATE, Normalise::Standard)
+        .expect("a standard zone");
+    let max_added =
+        add_zone_with(&quiet, &max_patches, "PIANO", RATE, Normalise::Max).expect("a max zone");
+    let std_zone = &std_added.patch.zones.last().expect("the added zone").sample;
+    let max_zone = &max_added.patch.zones.last().expect("the added zone").sample;
+    let std_rms = rms(std_zone);
+    let max_rms = rms(max_zone);
+    assert!(
+        max_rms > std_rms + 0.05,
+        "add_zone_with lifts the quiet zone: STD {std_rms}, MAX {max_rms}"
+    );
+    assert!(
+        max_zone
+            .iter()
+            .all(|value| value.is_finite() && value.abs() <= normalise::CEILING),
+        "the added MAX WAV stays finite and under the ceiling"
+    );
+
+    // Staging into a draft carries the same mode through the same shaping.
+    let patches = root.path().join("patches");
+    import_sample(&piano, &patches, RATE, launch()).expect("an import");
+    let (mut draft, _) = open_draft(&patches, "PIANO", RATE).expect("a draft opens");
+    let added = draft_stage_zone_with(&mut draft, &quiet, RATE, Normalise::Max)
+        .expect("a staged zone lands");
+    assert_eq!(draft.staged, vec!["quiet.wav".to_string()]);
+    assert!(patches.join("PIANO").join("quiet.wav").is_file());
+    let staged_zone = added
+        .patch
+        .zones
+        .last()
+        .expect("the staged zone compiled")
+        .sample
+        .clone();
+    let staged_bytes =
+        std::fs::read(patches.join("PIANO").join("quiet.wav")).expect("the staged wav reads");
+    let staged = wav::decode(&staged_bytes, RATE).expect("the staged wav decodes");
+    assert_eq!(
+        staged.as_ref(),
+        staged_zone.as_ref(),
+        "the staged WAV holds the zone the draft compiled"
+    );
+    assert_eq!(
+        staged.as_ref(),
+        max_zone.as_ref(),
+        "the draft stages the same MAX zone `add_zone_with` writes"
+    );
+    assert!(
+        rms(&staged) > std_rms + 0.05,
+        "MAX lifts the staged quiet file above STD: STD {std_rms}, staged {}",
+        rms(&staged)
     );
 }
 

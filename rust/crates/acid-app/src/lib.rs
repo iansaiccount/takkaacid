@@ -18,6 +18,7 @@ pub mod kits;
 pub mod knobs;
 pub mod lfo_control;
 pub mod midi;
+pub mod normalise;
 pub mod notes;
 pub mod patch;
 pub mod patch_library;

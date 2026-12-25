@@ -36,6 +36,7 @@ use crate::midi::performance::{
     MidiInput, PerformanceMap, PerformanceTarget,
 };
 use crate::midi::route::{Channel, Ports, Role};
+use crate::normalise::Normalise;
 use crate::state::{ALGO_COUNT, AtomicF32, EffectSlot, SharedState, a_live_source};
 use crate::tx81z_banks::{TX81Z_BANK, Tx81zVoice};
 
@@ -4338,7 +4339,7 @@ pub fn restore_vocoder_sample(slot: &EffectSlot, data_dir: &Path, rate: f32) -> 
 pub const SOUNDS_DIR: &str = "sounds";
 
 /// The peak an imported sound is normalised to: the sampler's own number, so a quiet recording still speaks.
-pub const SOUND_PEAK: f32 = 0.89;
+pub const SOUND_PEAK: f32 = crate::normalise::CEILING;
 
 /// Where stored sounds live for this run: `<data>/sounds`.
 pub fn sounds_dir(data_dir: &Path) -> PathBuf {
@@ -4394,20 +4395,28 @@ pub fn import_sound(
     rate: f32,
     data_dir: &Path,
 ) -> Result<(String, Arc<[f32]>), SoundError> {
+    import_sound_with(source, wanted, rate, data_dir, Normalise::Standard)
+}
+
+/// Like [`import_sound`], normalising the whole decoded file to `normalise` — `Standard` peaks it to [`SOUND_PEAK`];
+/// `Max` also lifts a quiet file to [`crate::normalise::MAX_RMS`] under the ceiling.
+pub fn import_sound_with(
+    source: &Path,
+    wanted: &str,
+    rate: f32,
+    data_dir: &Path,
+    normalise: Normalise,
+) -> Result<(String, Arc<[f32]>), SoundError> {
     let wanted = document_name(wanted).ok_or(SoundError::Name)?;
     let bytes = std::fs::read(source).map_err(SoundError::Read)?;
     let decoded = crate::decoder::decode_any_full(&bytes, rate).map_err(SoundError::Decode)?;
     if decoded.is_empty() {
         return Err(SoundError::Empty);
     }
-    let peak = decoded
-        .iter()
-        .fold(0.0f32, |loud, sample| loud.max(sample.abs()));
-    if !peak.is_finite() || peak <= 0.0 {
+    let mut normalised: Vec<f32> = decoded.to_vec();
+    if !crate::normalise::apply(&mut normalised, rate, normalise) {
         return Err(SoundError::Empty);
     }
-    let gain = SOUND_PEAK / peak;
-    let normalised: Vec<f32> = decoded.iter().map(|sample| sample * gain).collect();
     let dir = sounds_dir(data_dir);
     std::fs::create_dir_all(&dir).map_err(SoundError::Write)?;
     let stored = numbered_name(

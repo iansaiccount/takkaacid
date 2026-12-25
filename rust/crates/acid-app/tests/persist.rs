@@ -5981,6 +5981,85 @@ fn import_sound_decodes_normalises_and_stores_the_whole_file() {
     );
 }
 
+/// A quiet, high-crest recording: a low-amplitude tone with a few tall spikes, so `MAX` has a body to lift above `STD`.
+fn quiet_crest_tone(seconds: f32, rate: f32) -> Vec<f32> {
+    let count = (seconds * rate) as usize;
+    let mut samples: Vec<f32> = (0..count)
+        .map(|at| 0.02 * (std::f32::consts::TAU * 220.0 * at as f32 / rate).sin())
+        .collect();
+    let stride = count / 8;
+    assert!(stride > 0, "a spiky tone is long enough to carry spikes");
+    for k in 1..=8 {
+        samples[k * stride - 1] = 0.5;
+    }
+    samples
+}
+
+#[test]
+fn import_sound_with_max_lifts_a_quiet_whole_twelve_second_file() {
+    use acid_app::normalise::{self, Normalise};
+    use acid_app::persist::{import_sound_with, sound_path};
+
+    let source_dir = tempfile::tempdir().unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let source = source_dir.path().join("quiet.wav");
+    let audio = quiet_crest_tone(12.0, RATE);
+    std::fs::write(&source, acid_app::wav::encode(&audio, RATE)).unwrap();
+
+    let std_dir = tempfile::tempdir().unwrap();
+    let (std_name, std_samples) =
+        import_sound_with(&source, "quiet", RATE, std_dir.path(), Normalise::Standard).unwrap();
+    let (max_name, max_samples) =
+        import_sound_with(&source, "quiet", RATE, data.path(), Normalise::Max).unwrap();
+    assert_eq!(std_name, "quiet");
+    assert_eq!(max_name, "quiet");
+    assert_eq!(std_samples.len(), 12 * 48_000, "the whole file is kept");
+    assert_eq!(max_samples.len(), 12 * 48_000, "the whole file is kept");
+
+    let rms = |samples: &[f32]| -> f32 {
+        (samples.iter().map(|value| value * value).sum::<f32>() / samples.len() as f32).sqrt()
+    };
+    for samples in [&std_samples, &max_samples] {
+        assert!(samples.iter().all(|value| value.is_finite()));
+        let peak = samples
+            .iter()
+            .fold(0.0_f32, |loud, value| loud.max(value.abs()));
+        assert!(
+            peak <= normalise::CEILING,
+            "a sample reached {peak}, above {}",
+            normalise::CEILING
+        );
+    }
+    let std_rms = rms(&std_samples);
+    let max_rms = rms(&max_samples);
+    assert!(
+        max_rms > std_rms + 0.05,
+        "MAX lifts the whole file: STD {std_rms}, MAX {max_rms}"
+    );
+
+    for (dir, name, samples) in [
+        (std_dir.path(), &std_name, &std_samples),
+        (data.path(), &max_name, &max_samples),
+    ] {
+        let path = sound_path(dir, name).expect("a stored sound has a path");
+        let stored = acid_app::wav::decode_full(&std::fs::read(&path).unwrap(), RATE).unwrap();
+        assert_eq!(
+            stored.len(),
+            12 * 48_000,
+            "the stored WAV is the whole twelve seconds"
+        );
+        let error = stored
+            .iter()
+            .zip(samples.iter())
+            .map(|(one, other)| (one - other).abs())
+            .fold(0.0_f32, f32::max);
+        assert!(
+            error < 1e-3,
+            "the stored WAV matches the returned samples, lost {error}"
+        );
+    }
+}
+
 #[test]
 fn load_sound_reads_the_store_and_refuses_bad_names() {
     use acid_app::persist::{SoundError, import_sound, load_sound, sound_path};

@@ -12,6 +12,7 @@ use acid_core::pitch::midi_to_hz;
 use acid_core::sampler::{Loop, Patch, Region, Tone, Zone, lay_out_with_overrides, pitch_slots};
 use serde::{Deserialize, Serialize};
 
+use crate::normalise::Normalise;
 use crate::{decoder, persist, pitch, sampler_patches, wav};
 
 /// The document inside a patch's folder.
@@ -24,9 +25,6 @@ const FALLBACK_MIDI: u8 = 48;
 /// How much of a file an import keeps: long enough for a held pad, short enough that a stray field recording cannot
 /// arrive as half a gigabyte of `f32` in the rack.
 const MAX_SECONDS: f32 = 10.0;
-
-/// The peak an imported file is normalised to — the pool's own number, so a player's patch sits beside the sixteen.
-const PEAK: f32 = 0.89;
 
 /// Where a loop starts: past the attack, because the loop is the steady part of a note and a bow's bite is not.
 const ATTACK: f32 = 0.12;
@@ -301,6 +299,18 @@ pub fn import_sample(
     rate: f32,
     launch: Tone,
 ) -> Result<ImportedPatch, ImportError> {
+    import_sample_with(from, dir, rate, launch, Normalise::Standard)
+}
+
+/// Start a patch from `from` at `dir`, normalising its kept ten-second slice to `normalise` — the mode the sample
+/// browser's key chose.
+pub fn import_sample_with(
+    from: &Path,
+    dir: &Path,
+    rate: f32,
+    launch: Tone,
+    normalise: Normalise,
+) -> Result<ImportedPatch, ImportError> {
     let stem = from
         .file_stem()
         .and_then(|stem| stem.to_str())
@@ -313,7 +323,7 @@ pub fn import_sample(
     let folder = dir.join(&name);
     std::fs::create_dir_all(&folder).map_err(|error| ImportError::Write(error.kind()))?;
 
-    let zone = match land_one(from, &folder, rate) {
+    let zone = match land_one(from, &folder, rate, normalise) {
         Ok(zone) => zone,
         Err(error) => {
             // The folder was this import's and nothing else's: a patch that half arrived is not a patch, and the next
@@ -346,9 +356,20 @@ pub fn add_zone(
     name: &str,
     rate: f32,
 ) -> Result<ImportedPatch, ImportError> {
+    add_zone_with(from, dir, name, rate, Normalise::Standard)
+}
+
+/// Like [`add_zone`], normalising the added file's kept ten-second slice to `normalise`.
+pub fn add_zone_with(
+    from: &Path,
+    dir: &Path,
+    name: &str,
+    rate: f32,
+    normalise: Normalise,
+) -> Result<ImportedPatch, ImportError> {
     let folder = patch_folder(dir, name)?;
     let mut document = read_document(&folder)?;
-    let zone = land_into(&mut document, &folder, from, rate)?;
+    let zone = land_into(&mut document, &folder, from, rate, normalise)?;
     let root_hz = Some(zone.root_hz);
     let patch = compile(&document, &folder, rate);
     write_document(&folder, &document)?;
@@ -659,7 +680,17 @@ pub fn draft_stage_zone(
     from: &Path,
     rate: f32,
 ) -> Result<ImportedPatch, ImportError> {
-    let zone = land_into(&mut draft.document, &draft.folder, from, rate)?;
+    draft_stage_zone_with(draft, from, rate, Normalise::Standard)
+}
+
+/// Like [`draft_stage_zone`], normalising the staged file's kept ten-second slice to `normalise`.
+pub fn draft_stage_zone_with(
+    draft: &mut PatchDraft,
+    from: &Path,
+    rate: f32,
+    normalise: Normalise,
+) -> Result<ImportedPatch, ImportError> {
+    let zone = land_into(&mut draft.document, &draft.folder, from, rate, normalise)?;
     let root_hz = Some(zone.root_hz);
     draft.staged.push(zone.source);
     draft.dirty = true;
@@ -814,7 +845,12 @@ fn write_document(folder: &Path, document: &SavedPatch) -> Result<(), ImportErro
 }
 
 /// One file, copied into `folder`, measured, shaped and written — the zone that describes it.
-fn land_one(from: &Path, folder: &Path, rate: f32) -> Result<SavedPatchZone, ImportError> {
+fn land_one(
+    from: &Path,
+    folder: &Path,
+    rate: f32,
+    normalise: Normalise,
+) -> Result<SavedPatchZone, ImportError> {
     let bytes = std::fs::read(from).map_err(|error| match error.kind() {
         std::io::ErrorKind::NotFound => ImportError::Missing,
         _ => ImportError::Unreadable,
@@ -830,7 +866,8 @@ fn land_one(from: &Path, folder: &Path, rate: f32) -> Result<SavedPatchZone, Imp
     // A file whose tail is still sounding is cut into a loop — unless it is too short to hold one, which is a file that
     // plays out rather than a file this build cannot read. Calling a readable file one this build cannot read is the lie to
     // avoid here.
-    let (written, region) = shape(&samples, rate, root_hz).ok_or(ImportError::Undecodable)?;
+    let (written, region) =
+        shape(&samples, rate, root_hz, normalise).ok_or(ImportError::Undecodable)?;
     let source = free_file_name(from, folder)?;
     std::fs::write(folder.join(&source), wav::encode(&written, rate))
         .map_err(|error| ImportError::Write(error.kind()))?;
@@ -1058,8 +1095,9 @@ fn land_into(
     folder: &Path,
     from: &Path,
     rate: f32,
+    normalise: Normalise,
 ) -> Result<SavedPatchZone, ImportError> {
-    let zone = land_one(from, folder, rate)?;
+    let zone = land_one(from, folder, rate, normalise)?;
     document.zones.push(zone.clone());
     Ok(zone)
 }
@@ -1075,13 +1113,19 @@ fn compile(document: &SavedPatch, folder: &Path, rate: f32) -> Patch {
     }
 }
 
-/// What a file becomes on disk and the region it plays: mono, at the engine's rate, the whole recording peak-normalised
-/// and capped at ten seconds, with the region the old shaping baked recorded as numbers.
+/// What a file becomes on disk and the region it plays: mono, at the engine's rate, the whole recording normalised
+/// to `normalise` (peak to [`crate::normalise::CEILING`], the pool's own number) and capped at ten seconds, with the
+/// region the old shaping baked recorded as numbers.
 ///
 /// A loop is still cut by `refresh.py`'s arithmetic — one rising zero crossing to another, starting `ATTACK` past where
 /// the sound does — and a one-shot from `attack_end`; the seam blend and the tail fade are now the voice's (one 10 ms
 /// fade at playback), so no fade is written into the bytes.
-fn shape(samples: &[f32], rate: f32, root_hz: f32) -> Option<(Vec<f32>, Region)> {
+fn shape(
+    samples: &[f32],
+    rate: f32,
+    root_hz: f32,
+    normalise: Normalise,
+) -> Option<(Vec<f32>, Region)> {
     let cap = (MAX_SECONDS * rate) as usize;
     let whole_len = samples.len().min(cap);
     if whole_len == 0 {
@@ -1089,14 +1133,8 @@ fn shape(samples: &[f32], rate: f32, root_hz: f32) -> Option<(Vec<f32>, Region)>
     }
     let region = imported_region_of(&samples[..whole_len], rate, root_hz)?;
     let mut whole: Vec<f32> = samples[..whole_len].to_vec();
-    let peak = whole
-        .iter()
-        .fold(0.0_f32, |worst, value| worst.max(value.abs()));
-    if peak <= 0.0 {
+    if !crate::normalise::apply(&mut whole, rate, normalise) {
         return None;
-    }
-    for value in &mut whole {
-        *value *= PEAK / peak;
     }
     Some((whole, region))
 }
