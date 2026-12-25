@@ -10,13 +10,17 @@ use std::path::{Path, PathBuf};
 
 use eframe::egui::{self, Align2, Pos2, Rect, Ui};
 
+use crate::normalise::Normalise;
+
 use super::banks::{CARD_GAP, CARD_PADDING, CARD_ROW};
-use super::{PanelState, modal, text, theme, transport};
+use super::{PanelState, SampleDoor, modal, text, theme, transport};
 
 /// How tall the header is above the first row: the title line and the padding under it.
 const HEADER: f32 = 20.0;
 /// The footer keys' width, in design pixels.
 const KEY_WIDTH: f32 = 80.0;
+/// The normalise key's width, in design pixels.
+const NORMALISE_WIDTH: f32 = 116.0;
 /// The left sidebar's width, in design pixels.
 const SIDEBAR_WIDTH: f32 = 150.0;
 /// The gap between the sidebar and the file listing, in design pixels.
@@ -61,6 +65,8 @@ pub struct Start {
 pub struct Browser {
     /// Whether the modal is showing.
     pub open: bool,
+    /// The level the chosen file lands at: `STD` or `MAX`, kept for `main` after the browser closes.
+    pub normalise: Normalise,
     /// The directory being listed.
     pub dir: PathBuf,
     /// The sidebar's quick-start points, read when the browser opens or refreshes.
@@ -80,7 +86,7 @@ pub struct Browser {
 }
 
 /// One rect per drawn row, in painting order: the sidebar's start points, the parent row when there is one, the visible
-/// entry slots, and the two keys.
+/// entry slots, and the footer keys.
 ///
 /// A test clicks the same place the card draws.
 pub struct Rows {
@@ -91,6 +97,8 @@ pub struct Rows {
     /// The entry window: one slot per visible row, whatever the listing's length.
     pub entries: Vec<Rect>,
     pub load: Rect,
+    /// The normalise key, drawn only for a door that offers it.
+    pub normalise: Rect,
     pub cancel: Rect,
 }
 
@@ -138,6 +146,10 @@ pub fn rows(panel: Rect, s: f32, dir: &Path, starts: &[Start]) -> Rows {
         Pos2::new(list_left, foot),
         egui::vec2(KEY_WIDTH * s, CARD_ROW * s),
     );
+    let normalise = Rect::from_min_size(
+        Pos2::new(load.right() + CARD_PADDING * s, foot),
+        egui::vec2(NORMALISE_WIDTH * s, CARD_ROW * s),
+    );
     let cancel = Rect::from_min_size(
         Pos2::new(card.right() - CARD_PADDING * s - KEY_WIDTH * s, foot),
         egui::vec2(KEY_WIDTH * s, CARD_ROW * s),
@@ -147,6 +159,7 @@ pub fn rows(panel: Rect, s: f32, dir: &Path, starts: &[Start]) -> Rows {
         parent,
         entries,
         load,
+        normalise,
         cancel,
     }
 }
@@ -462,18 +475,41 @@ pub fn draw(ui: &mut Ui, state: &mut PanelState, panel: Rect, s: f32) {
         "LOAD",
         selected_file.is_some(),
     );
+    let offered = state
+        .sample_door
+        .as_ref()
+        .is_some_and(SampleDoor::offers_normalise);
+    if offered {
+        let mode = state.sample_browser.normalise;
+        let key = transport::card_button_at_font(
+            ui,
+            "sample-browser-normalise",
+            rows.normalise,
+            &format!("NORM: {}", mode.label()),
+            entry_font(s),
+            matches!(mode, Normalise::Max),
+        );
+        if key.clicked() {
+            state.sample_browser.normalise = mode.next();
+        }
+    }
     let cancel = transport::card_button(ui, "sample-browser-cancel", rows.cancel, "CANCEL", false);
     {
         let painter = ui.painter();
         let font = theme::legend(10.0 * s);
-        let room = (rows.cancel.left() - rows.load.right() - 2.0 * CARD_PADDING * s).max(0.0);
+        let label_left = if offered {
+            rows.normalise.right()
+        } else {
+            rows.load.right()
+        };
+        let room = (rows.cancel.left() - label_left - 2.0 * CARD_PADDING * s).max(0.0);
         let label = match selected_file {
             Some(entry) => format!("SELECTED: {}", entry.name),
             None => "NO FILE SELECTED".to_string(),
         };
         let label = text::fit(painter, &label, font.clone(), room);
         painter.text(
-            Pos2::new(rows.load.right() + CARD_PADDING * s, rows.load.center().y),
+            Pos2::new(label_left + CARD_PADDING * s, rows.load.center().y),
             Align2::LEFT_CENTER,
             label,
             font,

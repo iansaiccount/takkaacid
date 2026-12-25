@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use acid_app::device::{DeviceKind, Scheme};
 use acid_app::midi::performance::PerformanceTarget;
+use acid_app::normalise::{self, Normalise};
 use acid_app::replayer_control::RePlayerControl;
 use acid_app::state::SharedState;
 use acid_app::ui::layout::{layout, scale};
@@ -470,8 +471,15 @@ fn the_sample_door_lands_a_replayer_sample() {
     shared.set_replayer_start(9.0);
     shared.set_want_replayer_sound(Some("old-tone".to_string()));
 
-    let name = replayer_panel::land_replayer_sample(&mut panel, &shared, &first, RATE, data.path())
-        .expect("the door lands a decodable WAV");
+    let name = replayer_panel::land_replayer_sample(
+        &mut panel,
+        &shared,
+        &first,
+        RATE,
+        Normalise::Standard,
+        data.path(),
+    )
+    .expect("the door lands a decodable WAV");
     assert_eq!(name, "old-tone");
     let landed = shared.replayer_sound().expect("a sound is published");
     assert_eq!(landed.name, "old-tone");
@@ -504,9 +512,15 @@ fn the_sample_door_lands_a_replayer_sample() {
     let second = source_dir.path().join("second.wav");
     std::fs::write(&second, wav::encode(&sound(1.0), RATE)).unwrap();
     panel.dirty = false;
-    let name =
-        replayer_panel::land_replayer_sample(&mut panel, &shared, &second, RATE, data.path())
-            .expect("a second file lands");
+    let name = replayer_panel::land_replayer_sample(
+        &mut panel,
+        &shared,
+        &second,
+        RATE,
+        Normalise::Standard,
+        data.path(),
+    )
+    .expect("a second file lands");
     assert_eq!(name, "second");
     assert!(
         (shared.replayer_start() - 0.2).abs() < 1e-4,
@@ -521,7 +535,15 @@ fn the_sample_door_lands_a_replayer_sample() {
     panel.dirty = false;
     let before = shared.replayer_sound().expect("old sound").name.clone();
     assert!(
-        replayer_panel::land_replayer_sample(&mut panel, &shared, &bad, RATE, data.path()).is_err(),
+        replayer_panel::land_replayer_sample(
+            &mut panel,
+            &shared,
+            &bad,
+            RATE,
+            Normalise::Standard,
+            data.path(),
+        )
+        .is_err(),
         "an undecodable file is refused"
     );
     assert_eq!(
@@ -530,4 +552,100 @@ fn the_sample_door_lands_a_replayer_sample() {
         "a failed import leaves the old sample intact"
     );
     assert!(!panel.dirty, "a failed import writes nothing");
+}
+
+/// A quiet 12-second tone with a few high peaks: after peak-normalising, its body sits well under the `MAX` RMS
+/// target, so `MAX` lifts it while the limiter holds the peaks under the ceiling.
+fn quiet_crest_twelve_seconds() -> Vec<f32> {
+    let len = (12.0 * RATE) as usize;
+    let mut samples: Vec<f32> = (0..len)
+        .map(|i| 0.02 * (std::f32::consts::TAU * 220.0 * i as f32 / RATE).sin())
+        .collect();
+    let stride = len / 8;
+    for k in 1..=8 {
+        samples[k * stride - 1] = 0.5;
+    }
+    samples
+}
+
+#[test]
+fn land_replayer_sample_with_max_stores_a_louder_sample_under_the_ceiling() {
+    let source_dir = tempfile::tempdir().unwrap();
+    let file = source_dir.path().join("quiet.wav");
+    std::fs::write(&file, wav::encode(&quiet_crest_twelve_seconds(), RATE)).unwrap();
+
+    let std_dir = tempfile::tempdir().unwrap();
+    let max_dir = tempfile::tempdir().unwrap();
+    let mut std_panel = PanelState::default();
+    let mut max_panel = PanelState::default();
+    let std_shared = SharedState::for_kind(DeviceKind::RePlayer);
+    let max_shared = SharedState::for_kind(DeviceKind::RePlayer);
+
+    let std_name = replayer_panel::land_replayer_sample(
+        &mut std_panel,
+        &std_shared,
+        &file,
+        RATE,
+        Normalise::Standard,
+        std_dir.path(),
+    )
+    .expect("Standard lands the WAV");
+    let max_name = replayer_panel::land_replayer_sample(
+        &mut max_panel,
+        &max_shared,
+        &file,
+        RATE,
+        Normalise::Max,
+        max_dir.path(),
+    )
+    .expect("Max lands the WAV");
+    assert_eq!(std_name, "quiet");
+    assert_eq!(max_name, "quiet");
+
+    let standard = std_shared
+        .replayer_sound()
+        .expect("Standard published a sound");
+    let maximum = max_shared.replayer_sound().expect("Max published a sound");
+    let rms = |samples: &[f32]| -> f32 {
+        (samples.iter().map(|value| value * value).sum::<f32>() / samples.len() as f32).sqrt()
+    };
+    let std_rms = rms(&standard.sample);
+    let max_rms = rms(&maximum.sample);
+    assert!(
+        max_rms > std_rms + 0.05,
+        "MAX lifts the RE-PLAYER sample: STD {std_rms}, MAX {max_rms}"
+    );
+    for landed in [standard.as_ref(), maximum.as_ref()] {
+        assert!(landed.sample.iter().all(|value| value.is_finite()));
+        let peak = landed
+            .sample
+            .iter()
+            .fold(0.0_f32, |loud, value| loud.max(value.abs()));
+        assert!(
+            peak <= normalise::CEILING,
+            "a sample reached {peak}, above {}",
+            normalise::CEILING
+        );
+        assert!(
+            (landed.duration_seconds - 12.0).abs() < 0.01,
+            "the duration is twelve seconds: {}",
+            landed.duration_seconds
+        );
+        assert_eq!(landed.sample.len(), 12 * RATE as usize);
+    }
+
+    // The stored WAV is the same level as what was published.
+    let path = acid_app::persist::sound_path(max_dir.path(), &max_name)
+        .expect("a stored sound has a path");
+    let stored = wav::decode_full(&std::fs::read(&path).unwrap(), RATE).unwrap();
+    assert_eq!(stored.len(), maximum.sample.len());
+    let error = stored
+        .iter()
+        .zip(maximum.sample.iter())
+        .map(|(one, other)| (one - other).abs())
+        .fold(0.0_f32, f32::max);
+    assert!(
+        error < 1e-3,
+        "the stored WAV matches the published samples, lost {error}"
+    );
 }

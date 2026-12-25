@@ -7,6 +7,7 @@
 use std::sync::Arc;
 
 use acid_app::device::{DeviceKind, Request, Scheme};
+use acid_app::normalise::Normalise;
 use acid_app::patch_library;
 use acid_app::sampler_patches;
 use acid_app::state::{AudioStatus, SharedState};
@@ -961,6 +962,61 @@ fn the_new_patch_row_opens_the_sample_browser() {
     assert_eq!(
         panel.device_request, None,
         "the browser is the door; the face asks main for no dialog"
+    );
+}
+
+/// The import door a sampler opens offers the normalise key, and the browser carries the choice `main` reads after close.
+#[test]
+fn the_sampler_import_door_offers_and_carries_the_normalise_choice() {
+    let shared = Arc::new(SharedState::for_kind(DeviceKind::Sampler));
+    let mut panel = a_card_with(&shared, &[]);
+    let ctx = Context::default();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    let s = scale(screen());
+    let card = sampler_panel::card_rows(sampler_panel::card_rect(layout(screen()).panel, s), s);
+    click(&ctx, &mut panel, &shared, card.rows[0].center());
+    assert_eq!(
+        panel.sample_door,
+        Some(SampleDoor::SamplerImport),
+        "the import row opens the sampler's door"
+    );
+    assert!(SampleDoor::SamplerImport.offers_normalise());
+    assert!(SampleDoor::DraftZone.offers_normalise());
+    assert_eq!(panel.sample_browser.normalise, Normalise::Standard);
+
+    let l = layout(screen());
+    let rows = sample_browser::rows(
+        l.panel,
+        s,
+        &panel.sample_browser.dir,
+        &panel.sample_browser.starts,
+    );
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        rows.normalise.center(),
+        Modifiers::NONE,
+    );
+    assert_eq!(
+        panel.sample_browser.normalise,
+        Normalise::Max,
+        "the browser key cycles the mode to MAX"
+    );
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        rows.cancel.center(),
+        Modifiers::NONE,
+    );
+    assert!(!panel.sample_browser.open, "CANCEL closes the browser");
+    assert_eq!(
+        panel.sample_browser.normalise,
+        Normalise::Max,
+        "close keeps the mode for main's load path to read"
     );
 }
 

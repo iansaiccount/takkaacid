@@ -3,14 +3,18 @@
 
 mod common;
 
+use acid_app::normalise::Normalise;
 use acid_app::persist;
 use acid_app::state::SharedState;
-use acid_app::ui::PanelState;
 use acid_app::ui::layout;
 use acid_app::ui::sample_browser;
 use acid_app::ui::theme;
+use acid_app::ui::{self, PanelState, SampleDoor, SlotTarget};
 use acid_app::wav;
-use common::{click_in, design_screen, painted_text, painted_text_colours, run_frame};
+use acid_core::vocoder::ModSource;
+use common::{
+    click_in, design_screen, painted_text, painted_text_colours, painted_text_positions, run_frame,
+};
 use eframe::egui::{Context, Modifiers};
 
 const RATE: f32 = 44_100.0;
@@ -554,6 +558,212 @@ fn previewing_a_long_wav_publishes_more_than_the_old_cap() {
     assert!(
         preview.len() > wav::MAX_SAMPLES,
         "the preview is the whole file, not the capped 21.8 s"
+    );
+}
+
+#[test]
+fn the_normalise_key_shows_and_toggles_for_sample_doors() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let screen = design_screen();
+    let l = layout::layout(screen);
+    let s = layout::scale(screen);
+    let doors: [fn(&mut PanelState); 2] = [ui::open_sampler_import, |panel| {
+        ui::open_replayer_sample(panel, 1)
+    }];
+    for open in doors {
+        let mut panel = PanelState::default();
+        open(&mut panel);
+        assert!(
+            panel
+                .sample_door
+                .as_ref()
+                .is_some_and(SampleDoor::offers_normalise),
+            "a sample door offers the normalise key"
+        );
+        assert_eq!(panel.sample_browser.normalise, Normalise::Standard);
+        let rows = sample_browser::rows(
+            l.panel,
+            s,
+            &panel.sample_browser.dir,
+            &panel.sample_browser.starts,
+        );
+
+        let frame = run_frame(&ctx, screen, &mut panel, &shared, vec![]);
+        let words = painted_text(&frame);
+        assert!(
+            words.iter().any(|word| word == "NORM: STD"),
+            "the key reads NORM: STD at open: {words:?}"
+        );
+
+        click_in(
+            &ctx,
+            screen,
+            &mut panel,
+            &shared,
+            rows.normalise.center(),
+            Modifiers::NONE,
+        );
+        assert_eq!(
+            panel.sample_browser.normalise,
+            Normalise::Max,
+            "one click advances STD to MAX"
+        );
+        let frame = run_frame(&ctx, screen, &mut panel, &shared, vec![]);
+        let words = painted_text(&frame);
+        assert!(
+            words.iter().any(|word| word == "NORM: MAX"),
+            "the key reads NORM: MAX after one click: {words:?}"
+        );
+        assert!(
+            !words.iter().any(|word| word == "NORM: STD"),
+            "the old caption is gone: {words:?}"
+        );
+
+        click_in(
+            &ctx,
+            screen,
+            &mut panel,
+            &shared,
+            rows.normalise.center(),
+            Modifiers::NONE,
+        );
+        assert_eq!(
+            panel.sample_browser.normalise,
+            Normalise::Standard,
+            "a second click returns to STD"
+        );
+        let frame = run_frame(&ctx, screen, &mut panel, &shared, vec![]);
+        assert!(
+            painted_text(&frame).iter().any(|word| word == "NORM: STD"),
+            "the caption returns to NORM: STD"
+        );
+    }
+}
+
+#[test]
+fn the_vocoder_door_has_no_normalise_key_and_keeps_its_footer() {
+    let dir = library();
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState::default();
+    let target = SlotTarget {
+        slot: 0,
+        global: false,
+    };
+    ui::open_vocoder_mod(&mut panel, target, ModSource::Sample);
+    assert_eq!(panel.sample_door, Some(SampleDoor::Vocoder(target)));
+    assert!(
+        !panel
+            .sample_door
+            .as_ref()
+            .is_some_and(SampleDoor::offers_normalise),
+        "the vocoder door does not offer the normalise key"
+    );
+
+    // Point the browser at the fixture folder so a file can be selected and the footer label reads its name.
+    panel.sample_browser.dir = dir.path().to_path_buf();
+    panel.sample_browser.refresh = true;
+    sample_browser::service(&mut panel, Some(RATE));
+    let screen = design_screen();
+    let l = layout::layout(screen);
+    let s = layout::scale(screen);
+    let rows = sample_browser::rows(l.panel, s, dir.path(), &panel.sample_browser.starts);
+    let tone_index = panel
+        .sample_browser
+        .entries
+        .iter()
+        .position(|entry| entry.name == "tone.wav")
+        .expect("tone.wav is listed");
+    click_in(
+        &ctx,
+        screen,
+        &mut panel,
+        &shared,
+        rows.entries[tone_index].center(),
+        Modifiers::NONE,
+    );
+
+    let frame = run_frame(&ctx, screen, &mut panel, &shared, vec![]);
+    let words = painted_text(&frame);
+    assert!(
+        !words.iter().any(|word| word.contains("NORM")),
+        "the vocoder door never paints the normalise key: {words:?}"
+    );
+    let positions = painted_text_positions(&frame);
+    let (_, label_at) = positions
+        .iter()
+        .find(|(word, _)| word == "SELECTED: tone.wav")
+        .unwrap_or_else(|| panic!("the footer names the selected file: {words:?}"));
+    let label_x = label_at.x;
+    assert!(
+        (label_x - rows.normalise.left()).abs() < 1.0,
+        "the SELECTED label still starts beside LOAD, not past a normalise key: {label_x:?} against load {}, normalise {}",
+        rows.load.right(),
+        rows.normalise.left()
+    );
+
+    // The rect the key would occupy holds no key: a click there cannot change the normalise mode.
+    click_in(
+        &ctx,
+        screen,
+        &mut panel,
+        &shared,
+        rows.normalise.center(),
+        Modifiers::NONE,
+    );
+    assert_eq!(
+        panel.sample_browser.normalise,
+        Normalise::Standard,
+        "clicking where the key would be changes nothing"
+    );
+}
+
+#[test]
+fn the_normalise_choice_resets_when_the_browser_opens() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let screen = design_screen();
+    let l = layout::layout(screen);
+    let s = layout::scale(screen);
+    let mut panel = PanelState::default();
+    ui::open_sampler_import(&mut panel);
+    let rows = sample_browser::rows(
+        l.panel,
+        s,
+        &panel.sample_browser.dir,
+        &panel.sample_browser.starts,
+    );
+    click_in(
+        &ctx,
+        screen,
+        &mut panel,
+        &shared,
+        rows.normalise.center(),
+        Modifiers::NONE,
+    );
+    assert_eq!(panel.sample_browser.normalise, Normalise::Max);
+    click_in(
+        &ctx,
+        screen,
+        &mut panel,
+        &shared,
+        rows.cancel.center(),
+        Modifiers::NONE,
+    );
+    assert!(!panel.sample_browser.open, "CANCEL closes the browser");
+    assert_eq!(
+        panel.sample_browser.normalise,
+        Normalise::Max,
+        "close keeps the choice for main to read"
+    );
+
+    ui::open_replayer_sample(&mut panel, 1);
+    assert!(panel.sample_browser.open, "the next door opens the browser");
+    assert_eq!(
+        panel.sample_browser.normalise,
+        Normalise::Standard,
+        "a fresh open starts at STD"
     );
 }
 

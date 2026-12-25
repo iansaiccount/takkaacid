@@ -119,6 +119,16 @@ pub enum SampleDoor {
     RePlayer(usize),
 }
 
+impl SampleDoor {
+    /// Whether this door's import offers the normalise key: the two samplers and the RE-PLAYER do, the vocoder does not.
+    pub fn offers_normalise(&self) -> bool {
+        match self {
+            Self::Vocoder(_) => false,
+            Self::SamplerImport | Self::DraftZone | Self::RePlayer(_) => true,
+        }
+    }
+}
+
 /// Route a click on a vocoder's `MOD` door to what the slot's `SOURCE` opens.
 ///
 /// `SAMPLE` opens the sample browser on the vocoder's own store, remembering [`SlotTarget`] so the file `LOAD` hands
