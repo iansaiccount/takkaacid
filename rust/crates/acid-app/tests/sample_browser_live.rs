@@ -556,3 +556,20 @@ fn previewing_a_long_wav_publishes_more_than_the_old_cap() {
         "the preview is the whole file, not the capped 21.8 s"
     );
 }
+
+#[test]
+fn the_replayer_sample_door_opens_the_browser_with_its_device_number() {
+    let mut panel = PanelState::default();
+    acid_app::ui::open_replayer_sample(&mut panel, 3);
+    assert!(panel.sample_browser.open, "the door opens the browser");
+    assert_eq!(
+        panel.sample_door,
+        Some(acid_app::ui::SampleDoor::RePlayer(3)),
+        "the door remembers the device it was opened for"
+    );
+    assert!(
+        panel.sample_browser.dir.is_dir(),
+        "the browser starts on an existing folder: {:?}",
+        panel.sample_browser.dir
+    );
+}

@@ -2429,6 +2429,7 @@ impl TakkaApp {
             panel_ui::SampleDoor::Vocoder(target) => self.land_vocoder_sample(target, path),
             panel_ui::SampleDoor::SamplerImport => self.import_sample_from(path),
             panel_ui::SampleDoor::DraftZone => self.stage_draft_zone_from(path),
+            panel_ui::SampleDoor::RePlayer(number) => self.land_replayer_sample(number, path),
         }
     }
 
@@ -2474,6 +2475,49 @@ impl TakkaApp {
         slot.set_sample_name(Some(std::sync::Arc::from(stored.as_str())));
         self.panel.dirty = true;
         self.notice(format!("vocoder sample: {stored}"));
+    }
+
+    /// The RE-PLAYER's sample card `LOAD` door: import the chosen file into the sounds store, publish it on the device
+    /// the door named, keep `START` when it still fits or clamp it to the new duration, and mark the session unsaved.
+    ///
+    /// The import, decode and store are `persist::import_sound`; the state and panel landing is
+    /// [`panel_ui::replayer_panel::land_replayer_sample`], the same function the live test calls. A file that will not
+    /// decode is a `notice` and leaves the machine's old sample intact.
+    fn land_replayer_sample(&mut self, number: usize, path: std::path::PathBuf) {
+        let Some(rate) = self.sample_rate() else {
+            self.notice("the stream is not open yet".to_string());
+            return;
+        };
+        let Some(shared) = self
+            .rack
+            .devices()
+            .iter()
+            .find(|device| device.number == number)
+            .map(|device| std::sync::Arc::clone(&device.state))
+        else {
+            self.notice("no device there".to_string());
+            return;
+        };
+        let data = persist::data_dir();
+        match panel_ui::replayer_panel::land_replayer_sample(
+            &mut self.panel,
+            &shared,
+            &path,
+            rate,
+            &data,
+        ) {
+            Ok(name) => {
+                self.panel.dirty = true;
+                self.notice(format!("replayer sample: {name}"));
+            }
+            Err(error) => {
+                let file = path
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| path.display().to_string());
+                self.notice(format!("could not import {file}: {error}"));
+            }
+        }
     }
 
     /// The sampler's import: bring the chosen file in as a new patch, and make the patch the machine plays from this

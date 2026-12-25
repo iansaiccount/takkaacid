@@ -1050,7 +1050,37 @@ impl RePlayerControl {
   (`tests/learn_live.rs`). Existing `tips` catalogue tests cover the three new tips; no `tips_live`/`help_live` change
   was needed. Gates: `cargo test --workspace` (158 result lines, all ok), `cargo clippy --workspace --all-targets -- -D
   warnings`, `cargo fmt --check` all PASS. No blockers.
-- [ ] Task 8 — pending (`RE-PLAYER` face, sample card, import door)
+- [x] Task 8 — done (commit `re-player: the face, sample card and import door`). `ui/replayer_panel.rs` now draws the
+  six tone dials in cells 0..5 and `START` in cell 6 (`RePlayerControl::Start`, over `0..sample duration` in seconds, dim
+  and write-free when there is no sample, no retrigger), shared `row_env` (`replayer-amp-knob`) and `row_lfo`
+  (`replayer-lfo`, `RETRIG` kept), the sample heading in `heading_cell(l.perform.area)` (`NO SAMPLE` / `MISSING` /
+  sample name, tooltip, opens/toggles the card, not learnable), and the `REPITCH`/`RESTART` keys with stable ids
+  `replayer-repitch`/`replayer-restart` in `PanelLayout::perform_top`, lit from the atomics (both default true), toggling
+  state + `panel.dirty`, with learn outlines/picks via `RePlayerControl`. Exposed `repitch_rect`/`restart_rect`,
+  `sample_card_rect`, `SampleCardLayout` (`area`, `wave`, `start_field`, `load`, `close`, `x_of`/`seconds_at`) and
+  `sample_card_layout`. The sample card draws a bucket min/max waveform, one start handle dragging x to clamped seconds
+  (marks dirty), the `START` seconds field (`replayer-start-field`, commit Enter/lost focus, finite `0..=duration`,
+  invalid/out-of-range refuses with `that is not a time in seconds`; static `0.000` and unfocusable without a sample),
+  `LOAD` (`replayer-load` -> `open_replayer_sample(state, device)`) and `CLOSE` (`replayer-close`), with shield, Escape,
+  and `put_cards_away`/`a_card_is_up` integration. `ui/mod.rs` adds `SampleDoor::RePlayer(usize)`, `open_replayer_sample`,
+  and the transient `replayer_card`/`replayer_start_text`/`replayer_start_editing` fields; `dispatch::escape` closes the
+  card after the sampler cards. `main::land_replayer_sample` finds the device by number and calls
+  `replayer_panel::land_replayer_sample`, which uses `persist::import_sound`, publishes name/sample/duration, preserves
+  `START` when in range else clamps, clears `want_replayer_sound`, marks dirty and returns the stored name (failures leave
+  the old sample and dirty flag alone); `main` puts success/failure on `notice`. Tips gained `RePlayerSample`,
+  `RePlayerLoad`, `RePlayerStartField`, `RePlayerWave`; help lines were folded into the existing 42-line budget
+  (`RE-PLAYER: LOAD its sample card; REPITCH, RESTART, START`, `CLOSE` reuses `CardClose`). Rulings: (1) Task 8's text
+  said `layout::perform_rows(l.perform.area).top`; `PanelLayout::perform_top` is already the real upper row of the band,
+  so the keys use it rather than splitting the shared row; (2) the card's `START` field refuses a finite value past the
+  duration with the existing time-field notice rather than clamping, matching Step 3's "accept finite >=0 <=duration";
+  (3) the landing helper lives in `ui::replayer_panel` so the live test exercises the same dirty-setting path `main`
+  uses without adding to `persist.rs`. Tests added: `tests/replayer_live.rs` (7 tests: face text + defaults, key
+  toggles/geometry, START dial + card field/notice/CLOSE/outside/Escape, waveform layout + handle drag/clamping + LOAD
+  with and without a sample, NO SAMPLE/MISSING/name heading, face learn pick + outline for all three controls, sample
+  landing name/start/duration/dirty/preserve/clamp/failure); `the_replayer_sample_door_opens_the_browser_with_its_device_number`
+  (`tests/sample_browser_live.rs`); `help_live` wanted list includes `RE-PLAYER`; `help.rs` unit needle includes
+  `RE-PLAYER`. Gates: `cargo test --workspace` (159 result lines, all ok), `cargo clippy --workspace --all-targets -- -D
+  warnings`, `cargo fmt --check` all PASS. No blockers.
 - [ ] Task 9 — pending (guide pages, pins, screenshot)
 
 Record for each task: commit, tests/mutations run, review findings/rulings, and blockers.

@@ -115,6 +115,8 @@ pub enum SampleDoor {
     SamplerImport,
     /// The edit card's `+ ADD A ZONE` door; the draft itself lives in `main`.
     DraftZone,
+    /// The RE-PLAYER's sample card `LOAD` door, naming the stable device number it lands on.
+    RePlayer(usize),
 }
 
 /// Route a click on a vocoder's `MOD` door to what the slot's `SOURCE` opens.
@@ -156,6 +158,30 @@ pub fn open_sampler_draft_zone(state: &mut PanelState) {
     state.close_edit_card();
     state.sample_door = Some(SampleDoor::DraftZone);
     state.open_sample_browser(sampler_browser_dir());
+}
+
+/// The RE-PLAYER's sample card `LOAD` door: open the sample browser on the sounds store when it exists, else the data
+/// directory, else home — naming the device so the file `LOAD` hands back lands on that machine.
+pub fn open_replayer_sample(state: &mut PanelState, device: usize) {
+    state.put_cards_away();
+    state.sample_door = Some(SampleDoor::RePlayer(device));
+    state.open_sample_browser(replayer_browser_dir());
+}
+
+/// Where the RE-PLAYER's sample door starts the browser: its own `<data>/sounds` store when there is one, else the data
+/// directory, else the user's home — so the first browse opens somewhere that exists.
+fn replayer_browser_dir() -> std::path::PathBuf {
+    let data = crate::persist::data_dir();
+    let store = crate::persist::sounds_dir(&data);
+    if store.is_dir() {
+        return store;
+    }
+    if data.is_dir() {
+        return data;
+    }
+    std::env::var_os("HOME")
+        .map(std::path::PathBuf::from)
+        .unwrap_or(data)
 }
 
 /// Where the vocoder's `SAMPLE` door starts the browser: its own `<data>/vocoder` store when there is one, else the data
@@ -426,6 +452,14 @@ pub struct PanelState {
     /// The mixer effect rows' page, per slot instance: which three of a six-knob kind's two pages is up. Reset to page 1 when
     /// the slot's kind changes. Ephemeral view state — not saved, not learned, not a `KindSwitch`.
     pub effect_pages: BTreeMap<EffectPageKey, EffectPage>,
+    /// The RE-PLAYER's sample card: whether the waveform, `START` field and keys are up. The face's sample heading opens
+    /// it, and `CLOSE`, Escape or a click outside puts it away.
+    pub replayer_card: bool,
+    /// The sample card's `START` field while it is being typed into; `None` text is refreshed from the atomic every
+    /// frame the field is not editing.
+    pub replayer_start_text: String,
+    /// Whether the card's `START` field has taken the keyboard for this edit.
+    pub replayer_start_editing: bool,
     /// The sampler's patch card: whether the list of patches is up. The face's heading opens it, a row asks the rack for that
     /// patch (`device::Request::SetPatch`) and it closes itself — like the effect picker, nothing on it is a reading of the
     /// machine, because which patch a sampler plays is a name the loader resolves and this card only offers the names.
@@ -587,6 +621,9 @@ impl Default for PanelState {
             sample_door: None,
             sample_browser: sample_browser::Browser::default(),
             effect_pages: BTreeMap::new(),
+            replayer_card: false,
+            replayer_start_text: String::new(),
+            replayer_start_editing: false,
             sampler_card: false,
             sampler_card_scroll: 0,
             sampler_preview: false,
@@ -730,6 +767,7 @@ impl PanelState {
         self.help_visible = false;
         self.songs.card = None;
         kits::close(self);
+        self.close_replayer_card();
         self.close_sampler_card();
         self.patch_card.open = false;
         let had_edit_card = self.sampler_edit.is_some();
@@ -752,6 +790,13 @@ impl PanelState {
         self.sampler_hover = None;
         self.sampler_audition = None;
         self.sampler_audition_cache.clear();
+    }
+
+    /// Close the RE-PLAYER's sample card and forget any half-typed start.
+    pub fn close_replayer_card(&mut self) {
+        self.replayer_card = false;
+        self.replayer_start_editing = false;
+        self.replayer_start_text.clear();
     }
 
     /// Close the sampler's patch library and silence any audition it was playing.
@@ -778,6 +823,7 @@ impl PanelState {
             || self.device_picker.open
             || self.effect_picker.is_some()
             || self.sidechain_picker.is_some()
+            || self.replayer_card
             || self.sampler_card
             || self.patch_card.open
             || self.sampler_edit.is_some()
@@ -1989,6 +2035,17 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             }
             tx81z_panel::CardAnswer::ImportSysex => {
                 state.device_request = Some(crate::device::Request::ImportTx81zSysex);
+            }
+        }
+    }
+    // The RE-PLAYER's sample card sits over the panel like the sampler's cards, and its only answer is the LOAD door.
+    if matches!(state.showing_kind(), crate::device::DeviceKind::RePlayer)
+        && let Some(answer) = replayer_panel::sample_card(ui, state, shared, l.panel, s)
+    {
+        match answer {
+            replayer_panel::SampleCardAnswer::Load => {
+                let device = state.face_device_number();
+                open_replayer_sample(state, device);
             }
         }
     }
