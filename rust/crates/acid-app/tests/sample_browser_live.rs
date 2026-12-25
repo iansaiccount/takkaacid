@@ -513,3 +513,46 @@ fn selecting_a_file_previews_it_and_the_sampler_audition_leaves_it_alone() {
         "and the two files decode to different samples"
     );
 }
+
+#[test]
+fn previewing_a_long_wav_publishes_more_than_the_old_cap() {
+    let dir = tempfile::tempdir().unwrap();
+    // 30 s at the browser's rate is 1 323 000 samples, past `wav::MAX_SAMPLES` (1 048 576).
+    let long: Vec<f32> = (0..(30 * RATE as usize))
+        .map(|i| (std::f32::consts::TAU * 220.0 * i as f32 / RATE).sin() * 0.5)
+        .collect();
+    std::fs::write(dir.path().join("long.wav"), wav::encode(&long, RATE)).unwrap();
+
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState::default();
+    open(&mut panel, dir.path());
+    let screen = design_screen();
+    let l = layout::layout(screen);
+    let s = layout::scale(screen);
+    let rows = sample_browser::rows(l.panel, s, dir.path(), &panel.sample_browser.starts);
+    let index = panel
+        .sample_browser
+        .entries
+        .iter()
+        .position(|entry| entry.name == "long.wav")
+        .expect("long.wav is listed");
+    click_in(
+        &ctx,
+        screen,
+        &mut panel,
+        &shared,
+        rows.entries[index].center(),
+        Modifiers::NONE,
+    );
+    sample_browser::service(&mut panel, Some(RATE));
+    let preview = panel
+        .global
+        .preview()
+        .expect("the long file publishes a preview");
+    assert_eq!(preview.len(), 30 * RATE as usize);
+    assert!(
+        preview.len() > wav::MAX_SAMPLES,
+        "the preview is the whole file, not the capped 21.8 s"
+    );
+}

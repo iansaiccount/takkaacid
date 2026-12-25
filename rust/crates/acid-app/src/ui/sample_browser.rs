@@ -3,7 +3,7 @@
 //!
 //! The card is a ledger in the repo's sense rather than a file dialog: `draw` paints and asks, and [`service`] is the
 //! path-function half `main` runs once a frame — it reads the folder into the listing and decodes the selected file
-//! through [`crate::decoder::decode_any`], publishing it as `GlobalMix`'s preview. Keeping the disk reads out of `draw`
+//! through [`crate::decoder::decode_any_full`], publishing it as `GlobalMix`'s preview. Keeping the disk reads out of `draw`
 //! is why a test can drive the modal through real egui frames and still exercise the real listing and decode.
 
 use std::path::{Path, PathBuf};
@@ -230,9 +230,9 @@ pub fn close(state: &mut PanelState) {
 /// The browser's path-function half, called from `main` once a frame: read `dir` into `entries` when `refresh` is set,
 /// and decode and publish the selected file's preview at `rate`.
 ///
-/// The decode is [`crate::decoder::decode_any`] — the one decoder door — and a file that will not decode is a notice and
-/// silence rather than a stale preview. `rate` is `None` before an audio device is open; the listing is still read, but
-/// nothing can be decoded at an unknown rate.
+/// The decode is [`crate::decoder::decode_any_full`] — the uncapped door, so a long file can be auditioned past the
+/// sampler's 21.8 s cap — and a file that will not decode is a notice and silence rather than a stale preview. `rate` is
+/// `None` before an audio device is open; the listing is still read, but nothing can be decoded at an unknown rate.
 pub fn service(state: &mut PanelState, rate: Option<f32>) {
     if !state.sample_browser.open {
         return;
@@ -260,7 +260,7 @@ pub fn service(state: &mut PanelState, rate: Option<f32>) {
     };
     let decoded = std::fs::read(&path)
         .map_err(|_| crate::decoder::DecodeError::Unknown)
-        .and_then(|bytes| crate::decoder::decode_any(&bytes, rate));
+        .and_then(|bytes| crate::decoder::decode_any_full(&bytes, rate));
     match decoded {
         Ok(sample) => state.global.set_preview(Some(sample)),
         Err(error) => {

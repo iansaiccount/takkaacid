@@ -5899,3 +5899,149 @@ fn a_version_42_document_opens_with_no_vocoder_sample() {
         assert_eq!(slot.sample, None, "and the rack slots too");
     }
 }
+
+/// A mono tone at `rate`, so a sound import has something with a definite peak to normalise.
+fn sound_tone(hz: f32, seconds: f32, rate: f32) -> Vec<f32> {
+    let count = (seconds * rate) as usize;
+    (0..count)
+        .map(|at| (hz * at as f32 / rate * std::f32::consts::TAU).sin() * 0.4)
+        .collect()
+}
+
+#[test]
+fn import_sound_decodes_normalises_and_stores_the_whole_file() {
+    use acid_app::persist::{SOUND_PEAK, import_sound, sound_path, sounds_dir};
+
+    let source_dir = tempfile::tempdir().unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let source = source_dir.path().join("long.wav");
+    // 12 s is past the sampler's 10 s cap, so the import proves it uses the uncapped decode.
+    std::fs::write(
+        &source,
+        acid_app::wav::encode(&sound_tone(220.0, 12.0, RATE), RATE),
+    )
+    .unwrap();
+
+    let (name, samples) = import_sound(&source, "long-sine", RATE, data.path()).unwrap();
+    assert_eq!(name, "long-sine");
+    assert_eq!(
+        samples.len(),
+        12 * 48_000,
+        "the whole 12 s recording is kept"
+    );
+    let peak = samples
+        .iter()
+        .fold(0.0f32, |loud, sample| loud.max(sample.abs()));
+    assert!(
+        (peak - SOUND_PEAK).abs() < 1e-3,
+        "the whole file is peak-normalised to {SOUND_PEAK}, got {peak}"
+    );
+
+    let path = sound_path(data.path(), "long-sine").expect("a stored sound has a path");
+    assert_eq!(path, sounds_dir(data.path()).join("long-sine.wav"));
+    assert!(path.is_file(), "the stored WAV was written atomically");
+    let stored = acid_app::wav::decode_full(&std::fs::read(&path).unwrap(), RATE).unwrap();
+    assert_eq!(
+        stored.len(),
+        samples.len(),
+        "the stored WAV is the whole file"
+    );
+    let error = stored
+        .iter()
+        .zip(samples.iter())
+        .map(|(one, other)| (one - other).abs())
+        .fold(0.0f32, f32::max);
+    assert!(error < 1e-3, "16-bit storage lost {error} of a sample");
+    let first_bytes = std::fs::read(&path).unwrap();
+
+    let (second, _) = import_sound(&source, "long-sine", RATE, data.path()).unwrap();
+    assert_eq!(second, "long-sine-2", "a taken name lands beside it");
+    assert!(sound_path(data.path(), "long-sine-2").unwrap().is_file());
+    assert_eq!(
+        std::fs::read(&path).unwrap(),
+        first_bytes,
+        "the first file is left intact"
+    );
+}
+
+#[test]
+fn load_sound_reads_the_store_and_refuses_bad_names() {
+    use acid_app::persist::{SoundError, import_sound, load_sound, sound_path};
+
+    let source_dir = tempfile::tempdir().unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let source = source_dir.path().join("tone.wav");
+    std::fs::write(
+        &source,
+        acid_app::wav::encode(&sound_tone(330.0, 1.0, RATE), RATE),
+    )
+    .unwrap();
+    import_sound(&source, "Tone", RATE, data.path()).unwrap();
+
+    let loaded = load_sound("Tone", RATE, data.path()).expect("the stored sound loads");
+    assert_eq!(loaded.len(), 48_000);
+    assert!(matches!(
+        load_sound("../x", RATE, data.path()),
+        Err(SoundError::Name)
+    ));
+    assert!(matches!(
+        load_sound("missing", RATE, data.path()),
+        Err(SoundError::Read(_))
+    ));
+    for bad in ["../x", "a/b", "", ".hidden", "a\\b"] {
+        assert_eq!(
+            sound_path(data.path(), bad),
+            None,
+            "{bad:?} is not a usable sound name"
+        );
+    }
+    assert!(sound_path(data.path(), "Tone").is_some());
+}
+
+#[test]
+fn import_sound_rejects_empty_or_undecodable_audio() {
+    use acid_app::persist::{SOUNDS_DIR, SoundError, import_sound, sounds_dir};
+
+    let source_dir = tempfile::tempdir().unwrap();
+    let data = tempfile::tempdir().unwrap();
+
+    let empty = source_dir.path().join("empty.wav");
+    std::fs::write(&empty, acid_app::wav::encode(&[], RATE)).unwrap();
+    assert!(matches!(
+        import_sound(&empty, "empty", RATE, data.path()),
+        Err(SoundError::Empty)
+    ));
+
+    let silent = source_dir.path().join("silent.wav");
+    std::fs::write(&silent, acid_app::wav::encode(&[0.0; 480], RATE)).unwrap();
+    assert!(matches!(
+        import_sound(&silent, "silent", RATE, data.path()),
+        Err(SoundError::Empty)
+    ));
+
+    let garbage = source_dir.path().join("garbage.wav");
+    std::fs::write(&garbage, b"not audio at all, just bytes").unwrap();
+    assert!(matches!(
+        import_sound(&garbage, "garbage", RATE, data.path()),
+        Err(SoundError::Decode(_))
+    ));
+
+    let good = source_dir.path().join("good.wav");
+    std::fs::write(
+        &good,
+        acid_app::wav::encode(&sound_tone(220.0, 0.1, RATE), RATE),
+    )
+    .unwrap();
+    assert!(matches!(
+        import_sound(&good, "../escape", RATE, data.path()),
+        Err(SoundError::Name)
+    ));
+
+    let written = std::fs::read_dir(sounds_dir(data.path()))
+        .map(|entries| entries.count())
+        .unwrap_or(0);
+    assert_eq!(
+        written, 0,
+        "a refused import writes nothing into {SOUNDS_DIR}"
+    );
+}

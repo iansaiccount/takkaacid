@@ -3582,6 +3582,22 @@ pub fn free_name(wanted: &str, taken: impl Fn(&str) -> bool) -> String {
 /// file, a kit folder, and the copy an edit of a factory kit makes. `free_name` puts a file name's validation in front of it
 /// and is the only caller that needs to; a device's name is not a file name, so it comes here directly.
 pub fn distinct_name(wanted: &str, taken: impl Fn(&str) -> bool) -> String {
+    numbered_name(
+        wanted,
+        |copy| format!(" ({copy})"),
+        |stem| format!("{stem} (copy)"),
+        &taken,
+    )
+}
+
+/// The numbering loop [`distinct_name`] and the sounds store share: `wanted` or the first numbered neighbour the caller's
+/// suffix builds that `taken` answers free, with the suffix's room taken off the stem so the result stays a valid name.
+fn numbered_name(
+    wanted: &str,
+    suffix: impl Fn(usize) -> String,
+    fallback: impl Fn(&str) -> String,
+    taken: impl Fn(&str) -> bool,
+) -> String {
     let wanted = match wanted.trim() {
         "" => "Untitled",
         trimmed => trimmed,
@@ -3590,7 +3606,7 @@ pub fn distinct_name(wanted: &str, taken: impl Fn(&str) -> bool) -> String {
         return wanted.to_string();
     }
     for copy in 2..1000 {
-        let suffix = format!(" ({copy})");
+        let suffix = suffix(copy);
         // The suffix must not push the name past what a name may be, or the free name could not be saved at all.
         let room = 48usize.saturating_sub(suffix.chars().count());
         let stem: String = wanted.chars().take(room).collect();
@@ -3599,7 +3615,7 @@ pub fn distinct_name(wanted: &str, taken: impl Fn(&str) -> bool) -> String {
             return candidate;
         }
     }
-    format!("{wanted} (copy)")
+    fallback(wanted)
 }
 
 /// Where the player's racks live: one file each, beside `songs/`, `banks/` and `kits/`.
@@ -4216,6 +4232,104 @@ pub fn restore_vocoder_sample(slot: &EffectSlot, data_dir: &Path, rate: f32) -> 
             Some(format!("vocoder sample {name}: {error}"))
         }
     }
+}
+
+/// The folder under the data directory where the RE-PLAYER's sounds live, one WAV each.
+pub const SOUNDS_DIR: &str = "sounds";
+
+/// The peak an imported sound is normalised to: the sampler's own number, so a quiet recording still speaks.
+pub const SOUND_PEAK: f32 = 0.89;
+
+/// Where stored sounds live for this run: `<data>/sounds`.
+pub fn sounds_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join(SOUNDS_DIR)
+}
+
+/// The file a stored sound lives in: `<data>/sounds/<name>.wav`, or `None` when `name` is not a name.
+///
+/// The check is [`document_name`]'s, the one validator every stored document's name goes through, so a hand-edited
+/// document cannot name a path out of the store.
+pub fn sound_path(data_dir: &Path, name: &str) -> Option<PathBuf> {
+    let name = document_name(name)?;
+    Some(sounds_dir(data_dir).join(format!("{name}.wav")))
+}
+
+/// Why importing or loading a stored sound failed.
+#[derive(Debug)]
+pub enum SoundError {
+    /// The source file could not be read.
+    Read(std::io::Error),
+    /// The file is not audio this build can decode.
+    Decode(crate::decoder::DecodeError),
+    /// The wanted name is not a usable file name, or the name asked for is not one.
+    Name,
+    /// The file decoded to no sound, or to a silent one with no peak to normalise.
+    Empty,
+    /// The stored WAV could not be written.
+    Write(std::io::Error),
+}
+
+impl fmt::Display for SoundError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Read(error) => write!(f, "could not read the file: {error}"),
+            Self::Decode(error) => write!(f, "could not decode the sample: {error}"),
+            Self::Name => f.write_str("the file name has no usable sample name"),
+            Self::Empty => f.write_str("the file holds no sound"),
+            Self::Write(error) => write!(f, "could not save the sample: {error}"),
+        }
+    }
+}
+
+impl std::error::Error for SoundError {}
+
+/// Decode a player's whole file — whatever container it came in — peak-normalise it to [`SOUND_PEAK`], write it as a mono
+/// 16-bit WAV under `<data>/sounds/<name>.wav`, and answer the name it landed under and the normalised samples.
+///
+/// No length cap, trim or shaping: the RE-PLAYER plays the recording whole. A taken name lands beside it with `-2`, `-3`
+/// and so on, never over the file that holds that name. Nothing is stored but the name — never the source path.
+pub fn import_sound(
+    source: &Path,
+    wanted: &str,
+    rate: f32,
+    data_dir: &Path,
+) -> Result<(String, Arc<[f32]>), SoundError> {
+    let wanted = document_name(wanted).ok_or(SoundError::Name)?;
+    let bytes = std::fs::read(source).map_err(SoundError::Read)?;
+    let decoded = crate::decoder::decode_any_full(&bytes, rate).map_err(SoundError::Decode)?;
+    if decoded.is_empty() {
+        return Err(SoundError::Empty);
+    }
+    let peak = decoded
+        .iter()
+        .fold(0.0f32, |loud, sample| loud.max(sample.abs()));
+    if !peak.is_finite() || peak <= 0.0 {
+        return Err(SoundError::Empty);
+    }
+    let gain = SOUND_PEAK / peak;
+    let normalised: Vec<f32> = decoded.iter().map(|sample| sample * gain).collect();
+    let dir = sounds_dir(data_dir);
+    std::fs::create_dir_all(&dir).map_err(SoundError::Write)?;
+    let stored = numbered_name(
+        &wanted,
+        |copy| format!("-{copy}"),
+        |stem| format!("{stem}-copy"),
+        |candidate| sound_path(data_dir, candidate).is_some_and(|path| path.exists()),
+    );
+    let path = sound_path(data_dir, &stored).expect("a free sound name is a name");
+    write_atomic(&path, &crate::wav::encode(&normalised, rate))
+        .map_err(|error| SoundError::Write(std::io::Error::other(error)))?;
+    Ok((stored, Arc::from(normalised)))
+}
+
+/// Read and decode a stored sound by name at `rate`, with no length cap.
+///
+/// A name that is not a name is [`SoundError::Name`] without touching the disk, so a hand-edited document cannot escape
+/// the store; a missing file is [`SoundError::Read`] and a file that will not decode is [`SoundError::Decode`].
+pub fn load_sound(name: &str, rate: f32, data_dir: &Path) -> Result<Arc<[f32]>, SoundError> {
+    let path = sound_path(data_dir, name).ok_or(SoundError::Name)?;
+    let bytes = std::fs::read(&path).map_err(SoundError::Read)?;
+    crate::decoder::decode_any_full(&bytes, rate).map_err(SoundError::Decode)
 }
 
 /// Copy a kit folder into the library, and answer where it landed and what is wrong with it.
