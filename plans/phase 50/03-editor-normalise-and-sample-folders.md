@@ -429,5 +429,13 @@ pub enum Request {
   cleanup); inert normalise keys on empty sample card use full palette (left as-is: face dimming is a player choice);
   `leaves_card` uses `matches!` on two-variant enum (case exhaustiveness still caught in ui/mod, Task 4 can write it out);
   `normalise_patch_zone` notice not directly unit-tested (documented boundary); guide is Task 3. No blockers.
-- [ ] Task 3 —
+- [x] Task 3 — done (commit `d8cf9d2`, fix `e842695`). Guide pages `02-install`, `20-reference`, `26`, `27`, `33`, `35`
+  and `check.sh` updated to the raw-import/dedupe/edit-card-normalise/folder layout, including phase-50 pins and gone
+  guards for the retired browser-key/import-normalise wording; `sampler-edit.png` retaken at 1960×1340 showing the
+  nine-key trim row (`NORM STD`, `NORM MAX`, `CLOSE`), `img/README.md` row and session bullet updated, `sample-browser.png`
+  unchanged. Task review first pass found one Important guide overstatement (sampler `NEW PATCH FROM A SAMPLE` dedupe
+  implied cross-patch reuse; it lands as `NAME (2)`) plus three P2s (sample-card list missing `NORM STD`/`NORM MAX`,
+  missing blank line, missing `vocoder/` files row); `e842695` fixed all four and scoped the matching `check.sh` pins.
+  Scoped re-review: all findings addressed, no new breakage. `check.sh` prints `guide: ok`, `tips_live`/`help_live` pass,
+  fmt clean; no app/Xvfb left running. Remaining out-of-scope note: `02-install` could mention `NAME (2)` too (cosmetic).
 - [ ] Task 4 —
