@@ -6,3 +6,6 @@ notes whose lengths can pass the bar and suppress their own next start while hel
 - [`01-re-player.md`](01-re-player.md) — the design and task list: core long-note playback and roll editing, the uncapped
   sample path and sounds store, the `RE-PLAYER` engine and app face, MIDI learn targets, save version 46, guide pages,
   pins, tests and screenshot.
+- [`02-import-normalise-and-lock-chains.md`](02-import-normalise-and-lock-chains.md) — the same round's second plan: a
+  `STD`/`MAX` normalise choice on the three sample-device import doors, and shift-clickable keyboard and automation lock
+  chains.
