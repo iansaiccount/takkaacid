@@ -633,7 +633,21 @@ impl Rack {
   optional offering-footer/draft-zone draw assertions, and `apply_sample_door` untestable outside the binary — in
   Progress). Parked P2s stand with the ruling that they are documentation/test-harness polish and the door predicate is
   covered; Task 7 picks up the doc-comment touch-up if still present. No blockers.
-- [ ] Task 3 —
+- [x] Task 3 — done (commit `03abc8b`). `PerformanceState` lock targets are now `ArcSwap<Vec<usize>>` chains with
+  `keyboard_locks`/`set_keyboard_locks`/`keyboard_locked` and `automation_locks`/`set_automation_locks`/`automation_locked`;
+  `automation_device()` returns the first automation lock else `focus_device()`. `Rack::{click_keyboard_lock,
+  click_automation_lock}` apply `chain_after_click`; `remove` retains chains minus the removed number, `replace_devices_from`
+  clears both. `Request` is `ClickKeyboardLock`/`ClickAutomationLock { index, chain }`; strip and mixer lock keys send
+  `chain = modifiers.shift` only outside learn mode; `main::fill_mirrors` and mixer lighting use
+  `keyboard_locked`/`automation_locked` (`strip_cell` seam added). MIDI lock-target presses use a normal click
+  (`chain: false`) and keep their own `Focused` scope on `focus_device()`. Temporary single-target adapters remain in
+  `midi/route.rs` and `ui/mod.rs` for Tasks 4/5 as planned. Tests: exhaustive chain transitions and out-of-range in
+  `device.rs`; move/remove/replace chain tests and MIDI lock-press isolation in `tests/performance.rs`; Shift-click and
+  learn-mode request tests in `tests/devices_live.rs`/`tests/mixer_live.rs`; chain light tests and all compile call sites
+  moved to chain setters/getters. Gates: `cargo test --workspace` (2549 passed), clippy `-D warnings`, fmt `--check` all
+  PASS. Task review: approved; P2 notes only (strip light test constructs `keyboard_locked` cells itself; `remove` could
+  skip stores when the removed number is in neither chain; guide single-lock wording left for Task 6). Parked P2s stand as
+  test/polish notes; Task 6 closes the guide wording. No blockers.
 - [ ] Task 4 —
 - [ ] Task 5 —
 - [ ] Task 6 —
