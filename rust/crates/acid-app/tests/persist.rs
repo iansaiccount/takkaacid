@@ -5744,6 +5744,25 @@ fn a_sample_already_in_the_vocoder_store_is_reused_not_copied() {
         .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
         .collect();
     assert_eq!(after, before, "selecting it does not copy it beside itself");
+    let detour = store.join("..").join("vocoder").join("Phrase.wav");
+    assert_eq!(
+        acid_app::persist::store_vocoder_sample(&detour, "Phrase", data.path()).unwrap(),
+        "Phrase",
+        "the same stored file reached by another path is still reused"
+    );
+    let mp3 = store.join("Voice.mp3");
+    std::fs::write(&mp3, b"not a wav").unwrap();
+    assert_eq!(
+        acid_app::persist::store_vocoder_sample(&mp3, "Voice", data.path()).unwrap(),
+        "Voice",
+        "a non-.wav dropped in the store is copied to the .wav name the store resolves"
+    );
+    assert!(
+        acid_app::persist::vocoder_sample_path(data.path(), "Voice")
+            .unwrap()
+            .is_file(),
+        "the copied non-.wav source landed as Voice.wav"
+    );
     assert_eq!(
         acid_app::persist::store_vocoder_sample(&source, "Phrase", data.path()).unwrap(),
         "Phrase (2)",
