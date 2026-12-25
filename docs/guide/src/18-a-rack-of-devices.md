@@ -72,13 +72,13 @@ together.
 `M` on a cell silences that device without stopping it: the fade is 10 ms — a hundredth of a second, too short to hear as a
 fade and long enough not to click — and the sequencer keeps running underneath. Unmute a bar later and it is where it would
 have been. Mute is a chain. A normal click on `M` isolates that device: it leaves just that device muted, or unmutes it when it
-is the only muted one. A `Shift`-click adds the device to the mute chain, or clears the chain when the device is already in it.
+is the only muted one. A `Shift`-click adds the device to the mute chain, or removes only that device when it is already in it.
 
 ## Solo, not mute
 
 `S` on a cell hears that device and silences every other one, without changing their `M` keys. Solo is a chain too: a normal
 click on `S` isolates that device — it leaves just that device soloed, or clears the solo when it is the only one soloed — and a
-`Shift`-click adds a device to the solo chain, or clears the chain when the device is already in it. Every soloed device is heard
+`Shift`-click adds a device to the solo chain, or removes only that device when it is already in it. Every soloed device is heard
 even when it was muted by hand; every other device is silent, and clearing solo returns every manual mute exactly as it was.
 `S` is the same switch as the `SOLO` key on that device's mixer strip ([`24-the-mixer`](24-the-mixer.md)); it is a monitoring
 state, not saved with the session or a rack file, and it suspends mute automation while it is on.
@@ -88,7 +88,7 @@ state, not saved with the session or a rack file, and it suspends mute automatio
 Each cell has two more icon keys left of `S`: the keyboard lock, whose tip reads `KEY LOCK`, and the automation lock,
 `AUTO LOCK`. They are drawn as shapes rather than letters. Each is a chain of devices, clicked with the same rule as `M`
 and `S`: a normal click on a cell's key isolates that device in the chain, or clears the chain when it is the only device
-in it, and a `Shift`-click adds it to the chain, or clears the chain when it is already in it. Both keys are live
+in it, and a `Shift`-click adds it to the chain, or removes only that device when it is already in it. Both keys are live
 performance state, not saved with the session or a rack file. Membership follows the device number rather than its slot,
 so reordering the rack keeps the chain on the same machines; removing one device drops it from both chains and leaves the
 rest, while loading a rack or a song clears both chains.

@@ -485,7 +485,7 @@ for lock in 'KEY LOCK' 'AUTO LOCK' \
             'overrides both `NOTE FOCUS` and each locked device'"'"'s `PORTS`' \
             'the computer keyboard only auditions on every locked pitched device' \
             'Each is a chain of devices, clicked with the same rule as `M`' \
-            'a `Shift`-click adds it to the chain, or clears the chain when it is already in it' \
+            'a `Shift`-click adds it to the chain, or removes only that device when it is already in it' \
             'Membership follows the device number rather than its slot' \
             'removing one device drops it from both chains and leaves the rest' \
             'on every device in the `AUTO LOCK` chain when one is set' \
@@ -631,10 +631,14 @@ for chain in 'Mute is a chain' 'Solo is a chain too' 'both are chains' \
              'a normal click isolates that device (or clears it when it is the only one soloed)' \
              'a normal click isolates that strip (or unmutes it when it is the only muted one)' \
              'a normal click on the strip'"'"'s solo or mute chain, since MIDI has no Shift' \
-             'clears the chain when it is already in it' \
+             'removes only that device when it is already in it' \
+             'removes only that strip when it is already in it' \
              'every manual mute returns exactly as it was'; do
   grep -qF -- "$chain" "$flat" || { echo "the guide never says: $chain"; exit 1; }
 done
 gone 'Only one device can be soloed at a time' "the guide says only one device can be soloed"
 gone 'Only one strip can be soloed' "the guide says only one strip can be soloed"
+gone 'clears the chain when the device is already in it' "the guide clears a whole chain on a Shift-click"
+gone 'clears the chain when the strip is already in it' "the guide clears a whole chain on a Shift-click"
+gone 'clears the chain when it is already in it' "the guide clears a whole chain on a Shift-click"
 echo "guide: ok"
