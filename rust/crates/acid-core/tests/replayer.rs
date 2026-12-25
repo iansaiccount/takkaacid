@@ -534,7 +534,7 @@ fn lfo_and_amp_envelope_reuse_the_sampler_routes() {
 }
 
 #[test]
-fn a_pan_lfo_is_read_by_the_rack_and_clamped() {
+fn a_pan_lfo_is_read_and_clamped() {
     let pan_lfo = Setting {
         rate: 0.5,
         shape: Shape::Square,

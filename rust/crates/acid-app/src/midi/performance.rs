@@ -1,10 +1,12 @@
 //! The rack-level performance map: one table of MIDI inputs to performance targets, with focus, learn and one-shot
 //! requests for the UI thread.
 //!
-//! The map is read on the MIDI thread without a lock and [`apply`] allocates nothing; the map is replaced on the UI
-//! thread through an `ArcSwap`. The `Vec`-returning [`resolve_devices`] and [`resolve_effects`] helpers are for the UI
-//! and tests. Continuous targets write the same atomics the mouse writes; button targets act on the press edge; actions
-//! the UI thread owns leave lock-free request cells for `main` to drain once a frame.
+//! The map is read on the MIDI thread without a lock; continuous targets and effect resolution allocate nothing, while a
+//! solo, mute or lock chain press stores a new chain `Vec` (MIDI thread, not the audio callback). The map is replaced on
+//! the UI thread through an `ArcSwap`. The `Vec`-returning [`resolve_devices`] and [`resolve_effects`] helpers build a
+//! snapshot for callers that need one (tests today); the production paths use the allocation-free visitor forms.
+//! Continuous targets write the same atomics the mouse writes; button targets act on the press edge; actions the UI
+//! thread owns leave lock-free request cells for `main` to drain once a frame.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, AtomicUsize, Ordering};
@@ -2484,20 +2486,6 @@ fn for_each_effect_focus<'a>(
             visit(ResolvedEffect::TrackEq(shared));
         });
     }
-}
-
-pub fn resolve_effect<'a>(
-    state: &PerformanceState,
-    bus: &'a BusState,
-    focus: EffectFocus,
-) -> Option<ResolvedEffect<'a>> {
-    let mut first = None;
-    for_each_effect_focus(state, bus, focus, |effect| {
-        if first.is_none() {
-            first = Some(effect);
-        }
-    });
-    first
 }
 
 /// Resolve a focused effect (or EQ) to every state it names: one rack target for a global focus, and every resolved

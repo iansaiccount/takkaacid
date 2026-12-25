@@ -295,7 +295,7 @@ mod tests {
     }
 
     #[test]
-    fn a_keyboard_lock_routes_notes_only_to_its_device_and_the_role_still_gates() {
+    fn a_keyboard_lock_chain_routes_notes_only_to_its_devices_and_the_role_still_gates() {
         let bus = bus_of(vec![
             InputFilter::everything(),
             InputFilter {
