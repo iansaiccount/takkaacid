@@ -8,11 +8,15 @@ use std::sync::Arc;
 
 use crate::adsr::AmpEnvSettings;
 use crate::lfo::{Lfo, RETRIGGER_OFF, Setting, clamp_retrigger};
+use crate::midi_fx::{self, Token};
+use crate::pattern::Pattern;
 use crate::pitch::midi_to_hz;
 use crate::sampler::{
-    COUNTDOWN_ARMED, LFOS, NoteId, Owner, PolySurface, Region, Tone, lfo2_rate_offset, modulation,
+    COUNTDOWN_ARMED, FxBridge, LFOS, NoteId, NoteSource, Owner, PATTERN_TOKEN_BASE,
+    PolyFxPerformer, PolyPatternFx, PolySurface, Region, Tone, lfo2_rate_offset, modulation,
 };
-use crate::voice::Voice;
+use crate::sequencer::{Performer, Sequencer};
+use crate::voice::{Voice, velocity_to_gain};
 
 /// The one sample player: a single [`Voice`], the tone and amp envelope it plays through, and the two LFOs over it.
 pub struct RePlayerMachine {
@@ -359,6 +363,360 @@ impl PolySurface for RePlayerMachine {
     }
     fn sounding(&self) -> usize {
         RePlayerMachine::sounding(self)
+    }
+}
+
+/// One roll note held by the monophonic player: the token that owns the voice, the cells left before it releases and
+/// the note table source that started it, so a still-held note suppresses only its own next start.
+#[derive(Copy, Clone)]
+struct ActiveNote {
+    id: NoteId,
+    remaining: u16,
+    source: NoteSource,
+}
+
+/// The monophonic roll runner beneath [`RePlayer`]: one active note counting down its whole-cell length over the
+/// shared [`Performer`] seam, mirroring `PolyPlayer`'s source suppression and countdown order.
+struct MonoRollPlayer<M: PolySurface = RePlayerMachine> {
+    machine: M,
+    active: Option<ActiveNote>,
+}
+
+impl<M: PolySurface> MonoRollPlayer<M> {
+    fn new(machine: M) -> Self {
+        Self {
+            machine,
+            active: None,
+        }
+    }
+
+    fn release_active(&mut self) {
+        if let Some(active) = self.active.take() {
+            self.machine.release_note(active.id);
+        }
+    }
+
+    fn panic(&mut self) {
+        self.active = None;
+        self.machine.panic();
+    }
+}
+
+impl<M: PolySurface> Performer for MonoRollPlayer<M> {
+    fn step(&mut self, at: usize, pattern: &Pattern) {
+        self.machine.step_lfos();
+        // Count down first: at zero the held note releases, and a voice stolen from under its token is dropped rather
+        // than suppressing the note that replaced it.
+        if let Some(active) = self.active {
+            let remaining = active.remaining.saturating_sub(1);
+            if remaining == 0 || !self.machine.token_active(active.id) {
+                self.machine.release_note(active.id);
+                self.active = None;
+            } else {
+                self.active = Some(ActiveNote {
+                    remaining,
+                    ..active
+                });
+            }
+        }
+
+        // A roll note's length is whole cells and may run past the bar: the countdown, not the bar edge, decides when
+        // it ends. With one voice the newest note at a column wins.
+        for (slot, note) in pattern
+            .notes
+            .iter()
+            .enumerate()
+            .filter_map(|(slot, note)| note.map(|note| (slot, note)))
+        {
+            if usize::from(note.start) != at || !note.audible() {
+                continue;
+            }
+            let source = NoteSource::of(slot, &note);
+            if self.active.is_some_and(|active| {
+                active.source == source && self.machine.token_active(active.id)
+            }) {
+                continue;
+            }
+            let midi = note.midi().clamp(0, 127) as u8;
+            let length = note.length.max(1);
+            let velocity = velocity_to_gain(note.velocity);
+            if let Some(id) = self.machine.strike(midi, velocity, note.accent) {
+                self.active = Some(ActiveNote {
+                    id,
+                    remaining: length,
+                    source,
+                });
+            }
+        }
+    }
+
+    fn release(&mut self) {
+        self.release_active();
+    }
+
+    fn render(&mut self, out: &mut [f32]) {
+        self.machine.render(out);
+    }
+
+    fn arm(&mut self) {
+        self.release_active();
+        self.machine.arm_lfos();
+    }
+}
+
+/// The RE-PLAYER as the rack holds it: the 303's clock, the one-voice machine, its roll runner, the MIDI-effect
+/// bridge and the fixed table of held roll notes.
+pub struct RePlayer {
+    sample_rate: f32,
+    sequencer: Sequencer,
+    player: MonoRollPlayer,
+    bridge: FxBridge,
+    pattern: PolyPatternFx,
+    next_pattern_token: Token,
+    paused: bool,
+}
+
+impl RePlayer {
+    pub fn new(sample_rate: f32) -> Self {
+        Self {
+            sample_rate,
+            sequencer: Sequencer::new(sample_rate),
+            player: MonoRollPlayer::new(RePlayerMachine::new(sample_rate)),
+            bridge: FxBridge::new(),
+            pattern: PolyPatternFx::new(),
+            next_pattern_token: PATTERN_TOKEN_BASE,
+            paused: false,
+        }
+    }
+
+    /// Swap the sample this machine plays: the next note uses it, while a sounding voice keeps the `Arc` it began
+    /// with.
+    pub fn set_sample(&mut self, sample: Arc<[f32]>) {
+        self.player.machine.set_sample(sample);
+    }
+
+    pub fn set_params(
+        &mut self,
+        tone: Tone,
+        lfos: [Setting; LFOS],
+        start_seconds: f32,
+        repitch: bool,
+        restart: bool,
+    ) {
+        self.player
+            .machine
+            .set_params(tone, lfos, start_seconds, repitch, restart);
+    }
+
+    /// Set the machine's ADSR amp envelope.
+    pub fn set_amp_env(&mut self, settings: AmpEnvSettings) {
+        self.player.machine.set_amp_env(settings);
+    }
+
+    /// Set the two track slots' MIDI effects; `None` is bypassed or an audio kind.
+    pub fn set_midi_fx(&mut self, slots: [Option<midi_fx::Setting>; 2]) {
+        let new_active = slots[0].is_some() || slots[1].is_some();
+        let was_active = self.bridge.active;
+        let bpm = self.sequencer.clock().bpm();
+        if was_active != new_active {
+            if was_active {
+                self.pattern.clear(&mut self.bridge);
+            } else {
+                self.player.release();
+                self.player.machine.note_off_all();
+            }
+        }
+        self.bridge
+            .set_midi_fx(slots, bpm, self.sample_rate, &mut self.player.machine);
+    }
+
+    pub fn note_on(&mut self, midi: u8, velocity: f32) {
+        if self.bridge.active {
+            if self.paused {
+                return;
+            }
+            let velocity = (velocity.clamp(0.0, 1.0) * 127.0).round() as u8;
+            self.bridge
+                .source_on(u32::from(midi), midi, velocity, false, None);
+        } else {
+            self.player.machine.note_on(midi, velocity);
+        }
+    }
+
+    /// Play a MIDI note with velocity and accent through the active MIDI-effect chain.
+    pub fn midi_note_on(&mut self, midi: u8, velocity: u8, accent: bool) {
+        if self.paused {
+            return;
+        }
+        if self.bridge.active {
+            self.bridge
+                .source_on(u32::from(midi), midi, velocity, accent, None);
+        } else {
+            self.player
+                .machine
+                .note_on(midi, velocity_to_gain(velocity));
+        }
+    }
+
+    pub fn note_off(&mut self, midi: u8) {
+        if self.bridge.active {
+            if self.paused {
+                return;
+            }
+            self.bridge.source_off(u32::from(midi));
+        } else {
+            self.player.machine.note_off(midi);
+        }
+    }
+
+    /// Release a MIDI note started with [`RePlayer::midi_note_on`].
+    pub fn midi_note_off(&mut self, midi: u8) {
+        if self.paused {
+            return;
+        }
+        if self.bridge.active {
+            self.bridge.source_off(u32::from(midi));
+        } else {
+            self.player.machine.note_off(midi);
+        }
+    }
+
+    pub fn note_off_all(&mut self) {
+        if self.bridge.active {
+            self.pattern.clear(&mut self.bridge);
+            self.bridge.flush(&mut self.player.machine);
+        }
+        self.player.machine.note_off_all();
+    }
+
+    pub fn sounding(&self) -> usize {
+        self.player.machine.sounding()
+    }
+
+    pub fn is_held(&self, midi: u8) -> bool {
+        self.player.machine.is_held(midi)
+    }
+
+    /// Every note a keyboard key is still holding — see [`RePlayerMachine::held`].
+    pub fn held(&self) -> impl Iterator<Item = u8> + '_ {
+        self.player.machine.held()
+    }
+
+    /// Fill `out` with the next block.
+    pub fn render(&mut self, out: &mut [f32]) {
+        let active = self.bridge.active;
+        if active {
+            let mut performer = PolyFxPerformer {
+                machine: &mut self.player.machine,
+                bridge: &mut self.bridge,
+                pattern: &mut self.pattern,
+                next_token: &mut self.next_pattern_token,
+            };
+            self.sequencer.render(&mut performer, out);
+        } else {
+            let Self {
+                sequencer, player, ..
+            } = self;
+            sequencer.render(player, out);
+        }
+    }
+
+    pub fn set_pattern(&mut self, pattern: Arc<Pattern>) {
+        self.sequencer.set_pattern(pattern);
+    }
+
+    pub fn set_pattern_at_bar(&mut self, pattern: Arc<Pattern>) {
+        self.sequencer.set_pattern_at_bar(pattern);
+    }
+
+    /// TEMPO, in BPM; the clock clamps it to the panel's range.
+    pub fn set_bpm(&mut self, bpm: f32) {
+        self.sequencer.set_bpm(bpm);
+        let bpm = self.sequencer.clock().bpm();
+        self.bridge.update_tempo(bpm, self.sample_rate);
+    }
+
+    /// SWING, `0.0` straight to `1.0` full shuffle — the same clock control the 303 and the drums have.
+    pub fn set_swing(&mut self, swing: f32) {
+        self.sequencer.set_swing(swing);
+    }
+
+    /// The step being played, `0..pattern.len()`.
+    pub fn position(&self) -> usize {
+        self.sequencer.position()
+    }
+
+    pub fn start(&mut self) {
+        self.paused = false;
+        self.sequencer.start();
+    }
+
+    pub fn start_at(&mut self, step: usize) {
+        self.paused = false;
+        self.sequencer.start_at(step);
+    }
+
+    pub fn start_later(&mut self, step: usize, silence: usize) {
+        self.paused = false;
+        self.sequencer.start_later(step, silence);
+    }
+
+    /// Stop the transport: the one voice releases, so a long sample is cut where the stop says.
+    pub fn stop(&mut self) {
+        self.paused = false;
+        if self.bridge.active {
+            self.pattern.clear(&mut self.bridge);
+            self.bridge.flush(&mut self.player.machine);
+        }
+        self.player.machine.note_off_all();
+        self.sequencer.stop();
+        self.sequencer.settle_direction();
+    }
+
+    /// Panic: stop the clock, flush MIDI effects and cut the one voice to silence now.
+    pub fn panic(&mut self) {
+        self.paused = false;
+        if self.bridge.active {
+            self.pattern.clear(&mut self.bridge);
+            self.bridge.flush(&mut self.player.machine);
+        }
+        self.player.panic();
+        self.sequencer.stop();
+        self.sequencer.settle_direction();
+    }
+
+    /// Stop the clock and keep the step, so [`RePlayer::resume`] carries on from it.
+    pub fn pause(&mut self) {
+        self.paused = true;
+        if self.bridge.active {
+            self.pattern.clear(&mut self.bridge);
+            self.bridge.flush(&mut self.player.machine);
+        }
+        self.player.machine.note_off_all();
+        self.sequencer.stop();
+    }
+
+    pub fn resume(&mut self) {
+        self.paused = false;
+        self.sequencer.resume();
+    }
+
+    pub fn set_reverse(&mut self, on: bool) {
+        self.sequencer.set_reverse(on);
+    }
+
+    /// The direction this machine is actually playing.
+    pub fn is_reverse(&self) -> bool {
+        self.sequencer.is_reverse()
+    }
+
+    pub fn bar_line(&self) -> Option<usize> {
+        self.sequencer.bar_line()
+    }
+
+    /// The rack's performance transpose, in semitones: every note bends, and nothing is saved.
+    pub fn set_transpose(&mut self, semitones: i32) {
+        self.player.machine.set_transpose(semitones);
     }
 }
 

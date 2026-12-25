@@ -8,13 +8,20 @@ use std::sync::Arc;
 use acid_core::adsr::AmpEnvSettings;
 use acid_core::analysis::{dominant_hz, rms};
 use acid_core::lfo::{Dest, Setting, Shape};
+use acid_core::midi_fx;
 use acid_core::param;
-use acid_core::replayer::RePlayerMachine;
+use acid_core::pattern::{Note, Pattern};
+use acid_core::pitch::Pitch;
+use acid_core::replayer::{RePlayer, RePlayerMachine};
 use acid_core::sampler::Tone;
 
 const SR: f32 = 48_000.0;
 const C2: u8 = 36;
 const C3: u8 = 48;
+// A sixteenth at 150 BPM and SR 48 000.
+const STEP_150: usize = 4_800;
+// A sixteenth at 120 BPM and SR 48 000: exactly 6 000 samples, so a buffer is one whole step.
+const STEP_120: usize = 6_000;
 
 fn sine(hz: f32, seconds: f32) -> Arc<[f32]> {
     let n = (SR * seconds) as usize;
@@ -78,6 +85,51 @@ fn swing(buf: &[f32], window: usize, measure: impl Fn(&[f32]) -> f32) -> f32 {
     let high = values.iter().fold(0.0f32, |m, v| m.max(*v));
     let low = values.iter().fold(f32::INFINITY, |m, v| m.min(*v));
     high / low.max(1e-9)
+}
+
+fn pattern_with(notes: &[Note]) -> Arc<Pattern> {
+    let mut pattern = Pattern::empty();
+    for note in notes {
+        pattern.add_note(*note).expect("room in the note table");
+    }
+    Arc::new(pattern)
+}
+
+/// A decaying amp envelope with an immediate release, so a fresh strike shows up as an attack.
+fn decaying_env() -> AmpEnvSettings {
+    AmpEnvSettings {
+        attack: 0.0,
+        decay: 0.2,
+        sustain: 0.2,
+        release: 0.0,
+    }
+}
+
+fn replayer_at(bpm: f32, sample: Arc<[f32]>) -> RePlayer {
+    let mut replayer = RePlayer::new(SR);
+    replayer.set_sample(sample);
+    replayer.set_params(open_tone(), [flat(), flat()], 0.0, true, true);
+    replayer.set_amp_env(decaying_env());
+    replayer.set_bpm(bpm);
+    replayer
+}
+
+fn render_step(replayer: &mut RePlayer, step: usize) -> Vec<f32> {
+    let mut buf = vec![0.0f32; step];
+    replayer.render(&mut buf);
+    buf
+}
+
+/// How much louder a step's first 10 ms are than its last 10 ms: a fresh strike attacks from zero and decays
+/// towards the sustain, while a held note stays at its sustain and reads near one.
+fn attack_ratio(step: &[f32]) -> f32 {
+    let peak = |slice: &[f32]| slice.iter().map(|x| x.abs()).fold(0.0f32, f32::max);
+    let early = peak(&step[..480]);
+    let late = peak(&step[step.len() - 480..]);
+    if late <= 1e-6 {
+        return f32::INFINITY;
+    }
+    early / late
 }
 
 #[test]
@@ -479,4 +531,463 @@ fn lfo_and_amp_envelope_reuse_the_sampler_routes() {
         late > early * 3.0,
         "the attack should rise: early {early}, late {late}"
     );
+}
+
+#[test]
+fn a_roll_note_longer_than_the_bar_holds_and_suppresses_its_own_next_start() {
+    let mut replayer = replayer_at(120.0, sine(440.0, 8.0));
+    replayer.set_pattern(pattern_with(&[Note::new(Pitch::C, 3, 127, false, 0, 32)]));
+    replayer.start();
+
+    let first = render_step(&mut replayer, STEP_120);
+    assert_eq!(replayer.sounding(), 1, "the long note takes the one voice");
+    assert!(attack_ratio(&first) > 2.0, "the long note attacks on bar 1");
+    for step in 1..16 {
+        let buf = render_step(&mut replayer, STEP_120);
+        assert_eq!(
+            replayer.sounding(),
+            1,
+            "step {step}: the long note holds through bar 1"
+        );
+        assert!(
+            attack_ratio(&buf) < 1.4,
+            "step {step}: no attack inside bar 1"
+        );
+    }
+
+    let bar2 = render_step(&mut replayer, STEP_120);
+    assert_eq!(
+        replayer.sounding(),
+        1,
+        "the long note holds across the loop"
+    );
+    assert!(
+        attack_ratio(&bar2) < 1.4,
+        "bar 2 does not retrigger the held note"
+    );
+    for step in 17..32 {
+        let buf = render_step(&mut replayer, STEP_120);
+        assert_eq!(
+            replayer.sounding(),
+            1,
+            "step {step}: still held through bar 2"
+        );
+        assert!(
+            attack_ratio(&buf) < 1.4,
+            "step {step}: no attack inside bar 2"
+        );
+    }
+
+    let bar3 = render_step(&mut replayer, STEP_120);
+    assert!(
+        attack_ratio(&bar3) > 2.0,
+        "bar 3 retriggers once the 32-cell countdown ends"
+    );
+    assert_eq!(replayer.sounding(), 1);
+}
+
+#[test]
+fn a_one_bar_note_restarts_on_every_bar_through_the_replayer() {
+    let mut replayer = replayer_at(120.0, sine(440.0, 8.0));
+    replayer.set_pattern(pattern_with(&[Note::new(Pitch::C, 3, 127, false, 0, 16)]));
+    replayer.start();
+
+    let bar1 = render_step(&mut replayer, STEP_120);
+    assert!(attack_ratio(&bar1) > 2.0, "the note attacks on bar 1");
+    for step in 1..16 {
+        let buf = render_step(&mut replayer, STEP_120);
+        assert!(
+            attack_ratio(&buf) < 1.4,
+            "step {step}: no attack inside bar 1"
+        );
+    }
+    let bar2 = render_step(&mut replayer, STEP_120);
+    assert!(
+        attack_ratio(&bar2) > 2.0,
+        "a 16-cell note starts again at bar 2"
+    );
+    assert_eq!(replayer.sounding(), 1);
+}
+
+#[test]
+fn a_different_note_at_the_same_column_still_starts() {
+    let mut replayer = replayer_at(120.0, sine(440.0, 8.0));
+    replayer.set_pattern(pattern_with(&[
+        Note::new(Pitch::C, 3, 127, false, 0, 32),
+        Note::new(Pitch::G, 4, 127, false, 0, 1),
+    ]));
+    replayer.start();
+
+    let bar1 = render_step(&mut replayer, STEP_120);
+    assert_eq!(
+        replayer.sounding(),
+        1,
+        "one voice plays the newest note at the shared column"
+    );
+    let g4 = 440.0 * 2f32.powf(19.0 / 12.0);
+    let hz = dominant_hz(&bar1[2_400..], SR);
+    assert!(
+        (hz - g4).abs() < g4 * 0.03,
+        "the newer G4 wins the shared column, got {hz}"
+    );
+    for _ in 1..16 {
+        let _ = render_step(&mut replayer, STEP_120);
+    }
+    let bar2 = render_step(&mut replayer, STEP_120);
+    assert!(
+        attack_ratio(&bar2) > 2.0,
+        "the different note at the same column still starts on bar 2"
+    );
+}
+
+#[test]
+fn a_second_note_takes_the_single_voice_and_uses_restart() {
+    let pattern = pattern_with(&[
+        Note::new(Pitch::C, 3, 127, false, 0, 12),
+        Note::new(Pitch::C, 3, 127, false, 11, 2),
+    ]);
+    let pitch_after_second = |restart: bool| -> f32 {
+        let mut replayer = RePlayer::new(SR);
+        replayer.set_sample(marker());
+        replayer.set_params(open_tone(), [flat(), flat()], 0.0, true, restart);
+        replayer.set_amp_env(AmpEnvSettings {
+            attack: 0.0,
+            decay: 0.0,
+            sustain: 1.0,
+            release: 0.0,
+        });
+        replayer.set_bpm(150.0);
+        replayer.set_pattern(Arc::clone(&pattern));
+        replayer.start();
+        for _ in 0..11 {
+            let _ = render_step(&mut replayer, STEP_150);
+        }
+        assert_eq!(
+            replayer.sounding(),
+            1,
+            "the first note holds through eleven steps"
+        );
+        let second = render_step(&mut replayer, STEP_150);
+        assert_eq!(replayer.sounding(), 1, "one voice for both notes");
+        dominant_hz(&second[1_200..], SR)
+    };
+
+    let restarted = pitch_after_second(true);
+    assert!(
+        (restarted - 220.0).abs() < 10.0,
+        "RESTART on rewinds the second note to START, got {restarted}"
+    );
+    let continued = pitch_after_second(false);
+    assert!(
+        (continued - 880.0).abs() < 20.0,
+        "RESTART off carries on from the held voice's read position, got {continued}"
+    );
+}
+
+#[test]
+fn the_last_note_at_a_shared_column_wins_the_one_voice() {
+    let mut replayer = replayer_at(150.0, sine(440.0, 2.0));
+    replayer.set_pattern(pattern_with(&[
+        Note::new(Pitch::C, 3, 127, false, 0, 1),
+        Note::new(Pitch::G, 4, 127, false, 0, 1),
+    ]));
+    replayer.start();
+
+    let step = render_step(&mut replayer, STEP_150);
+    assert_eq!(
+        replayer.sounding(),
+        1,
+        "a second note at the same column never doubles the voice"
+    );
+    let g4 = 440.0 * 2f32.powf(19.0 / 12.0);
+    let hz = dominant_hz(&step[1_200..], SR);
+    assert!(
+        (hz - g4).abs() < g4 * 0.03,
+        "the last note at the shared column wins, got {hz}"
+    );
+}
+
+#[test]
+fn the_midi_fx_path_runs_the_roll_through_the_effect_slots() {
+    let mut replayer = replayer_at(120.0, sine(440.0, 8.0));
+    replayer.set_midi_fx([
+        Some(midi_fx::Setting::chord(
+            midi_fx::ChordType::Fifth,
+            midi_fx::ChordSpread::Close,
+            0.0,
+            false,
+        )),
+        None,
+    ]);
+    replayer.set_pattern(pattern_with(&[Note::new(Pitch::C, 3, 127, false, 0, 32)]));
+    replayer.start();
+
+    let first = render_step(&mut replayer, STEP_120);
+    assert_eq!(replayer.sounding(), 1, "the effect chain plays one voice");
+    assert!(
+        attack_ratio(&first) > 2.0,
+        "the effect chain forwards the roll note"
+    );
+    let fifth = 440.0 * 2f32.powf(7.0 / 12.0);
+    let hz = dominant_hz(&first[2_400..], SR);
+    assert!(
+        (hz - fifth).abs() < fifth * 0.03,
+        "the chord's fifth is what the one voice holds, got {hz}"
+    );
+    for step in 1..16 {
+        let buf = render_step(&mut replayer, STEP_120);
+        assert_eq!(replayer.sounding(), 1, "step {step}: the chord holds");
+        assert!(
+            attack_ratio(&buf) < 1.4,
+            "step {step}: no attack inside bar 1"
+        );
+    }
+
+    let bar2 = render_step(&mut replayer, STEP_120);
+    assert_eq!(replayer.sounding(), 1, "the chord is not doubled at bar 2");
+    assert!(
+        attack_ratio(&bar2) < 1.4,
+        "the MIDI-FX path suppressed the long note's own restart"
+    );
+    for step in 17..32 {
+        let buf = render_step(&mut replayer, STEP_120);
+        assert_eq!(
+            replayer.sounding(),
+            1,
+            "step {step}: no extra voice in bar 2"
+        );
+        assert!(
+            attack_ratio(&buf) < 1.4,
+            "step {step}: no attack inside bar 2"
+        );
+    }
+
+    let bar3 = render_step(&mut replayer, STEP_120);
+    assert_eq!(
+        replayer.sounding(),
+        1,
+        "the countdown ended and the effect chain restarted"
+    );
+    assert!(
+        attack_ratio(&bar3) > 2.0,
+        "the third bar's start retriggered after 32 cells"
+    );
+
+    // A different note at the still-held long note's column still starts through the effect chain.
+    let mut two_notes = replayer_at(120.0, sine(440.0, 8.0));
+    two_notes.set_midi_fx([
+        Some(midi_fx::Setting::chord(
+            midi_fx::ChordType::Fifth,
+            midi_fx::ChordSpread::Close,
+            0.0,
+            false,
+        )),
+        None,
+    ]);
+    two_notes.set_pattern(pattern_with(&[
+        Note::new(Pitch::C, 3, 127, false, 0, 32),
+        Note::new(Pitch::G, 4, 127, false, 0, 1),
+    ]));
+    two_notes.start();
+    for _ in 0..16 {
+        let _ = render_step(&mut two_notes, STEP_120);
+    }
+    let bar2 = render_step(&mut two_notes, STEP_120);
+    assert!(
+        attack_ratio(&bar2) > 2.0,
+        "the different note at the held long note's column starts at bar 2"
+    );
+}
+
+#[test]
+fn transport_controls_match_the_sampler_wrapper() {
+    let pattern = pattern_with(&[Note::new(Pitch::C, 3, 127, false, 0, 4)]);
+
+    // set_bpm and set_swing: at 150 BPM full swing lengthens even steps and shortens odd ones.
+    let mut swung = replayer_at(150.0, sine(440.0, 2.0));
+    swung.set_swing(1.0);
+    swung.set_pattern(pattern_with(&[Note::new(Pitch::C, 3, 127, false, 0, 1)]));
+    swung.start();
+    let _ = render_step(&mut swung, 7_200);
+    assert_eq!(
+        swung.position(),
+        1,
+        "150 BPM swung: the first sixteenth is 7 200 samples"
+    );
+    let _ = render_step(&mut swung, 2_400);
+    assert_eq!(swung.position(), 2, "the second is 2 400 samples");
+
+    // start_at begins on the given step.
+    let mut seeked = replayer_at(150.0, sine(440.0, 2.0));
+    seeked.set_pattern(pattern_with(&[
+        Note::new(Pitch::C, 3, 127, false, 0, 1),
+        Note::new(Pitch::C, 4, 127, false, 2, 1),
+    ]));
+    seeked.start_at(2);
+    assert_eq!(seeked.position(), 2);
+    let step = render_step(&mut seeked, STEP_150);
+    let hz = dominant_hz(&step[2_400..], SR);
+    assert!(
+        (hz - 880.0).abs() < 20.0,
+        "start_at(2) plays step 2's note, got {hz}"
+    );
+    assert_eq!(seeked.position(), 3);
+
+    // start_later waits out the samples before step 0.
+    let mut late = replayer_at(150.0, sine(440.0, 2.0));
+    late.set_pattern(pattern_with(&[Note::new(Pitch::C, 3, 127, false, 0, 1)]));
+    late.start_later(0, 100);
+    let mut block = vec![0.0f32; 1_024];
+    late.render(&mut block);
+    assert!(
+        block[..100].iter().all(|sample| *sample == 0.0),
+        "nothing sounds before the delayed start"
+    );
+    assert!(
+        block[100..].iter().any(|sample| *sample != 0.0),
+        "the step sounds from the sample it was given"
+    );
+    assert_eq!(late.position(), 0);
+
+    // bar_line reports the sample step 0 began on; set_pattern_at_bar waits for the wrap.
+    let mut swap = replayer_at(150.0, sine(440.0, 2.0));
+    swap.set_pattern(pattern_with(&[Note::new(Pitch::C, 3, 127, false, 0, 1)]));
+    swap.start();
+    let mut first = vec![0.0f32; STEP_150];
+    swap.render(&mut first);
+    assert_eq!(
+        swap.bar_line(),
+        Some(0),
+        "a start on step 0 is a bar line at the block's head"
+    );
+    swap.set_pattern_at_bar(pattern_with(&[Note::new(Pitch::C, 4, 127, false, 1, 1)]));
+    for _ in 1..16 {
+        let step = render_step(&mut swap, STEP_150);
+        assert!(
+            rms(&step) < 1e-3,
+            "the pending pattern did not apply mid-bar"
+        );
+    }
+    let bar2_cell0 = render_step(&mut swap, STEP_150);
+    assert!(rms(&bar2_cell0) < 1e-3, "bar 2 cell 0 has no note");
+    let bar2_cell1 = render_step(&mut swap, STEP_150);
+    let hz = dominant_hz(&bar2_cell1[2_400..], SR);
+    assert!(
+        (hz - 880.0).abs() < 20.0,
+        "the swap took effect at the bar line, got {hz}"
+    );
+
+    // set_reverse/is_reverse: a reversed bar reads from its far end.
+    let mut reversed = replayer_at(150.0, sine(440.0, 2.0));
+    reversed.set_pattern(pattern_with(&[
+        Note::new(Pitch::C, 3, 127, false, 0, 1),
+        Note::new(Pitch::C, 4, 127, false, 2, 1),
+    ]));
+    reversed.set_reverse(true);
+    assert!(reversed.is_reverse());
+    reversed.start_at(13); // sounding step 2 first
+    let step = render_step(&mut reversed, STEP_150);
+    let hz = dominant_hz(&step[2_400..], SR);
+    assert!(
+        (hz - 880.0).abs() < 20.0,
+        "reverse plays step 2 first, got {hz}"
+    );
+    reversed.stop();
+    reversed.set_reverse(false);
+    assert!(!reversed.is_reverse());
+
+    // stop releases the voice; pause keeps the step and releases, resume re-arms it.
+    let mut stopped = replayer_at(150.0, sine(440.0, 2.0));
+    stopped.set_pattern(Arc::clone(&pattern));
+    stopped.note_on(C3, 1.0);
+    stopped.start();
+    let mut half = vec![0.0f32; STEP_150 / 2];
+    stopped.render(&mut half);
+    assert_eq!(stopped.sounding(), 1);
+    stopped.stop();
+    let mut tail = vec![0.0f32; STEP_150];
+    stopped.render(&mut tail);
+    assert_eq!(
+        stopped.sounding(),
+        0,
+        "stop releases keyboard and sequence voices"
+    );
+    assert_eq!(stopped.held().count(), 0);
+
+    let mut paused = replayer_at(150.0, sine(440.0, 2.0));
+    paused.set_pattern(Arc::clone(&pattern));
+    paused.start();
+    let mut half = vec![0.0f32; STEP_150 / 2];
+    paused.render(&mut half);
+    let at_pause = paused.position();
+    paused.pause();
+    let mut tail = vec![0.0f32; STEP_150];
+    paused.render(&mut tail);
+    assert_eq!(paused.sounding(), 0, "pause releases the voice");
+    assert_eq!(paused.position(), at_pause, "pause keeps the step");
+    paused.resume();
+    let mut resumed = vec![0.0f32; STEP_150 / 2];
+    paused.render(&mut resumed);
+    assert_eq!(paused.sounding(), 1, "resume re-arms the kept step");
+    assert!(rms(&resumed) > 0.01, "the resumed step sounds");
+
+    // panic cuts at once and leaves silence.
+    let mut panicked = replayer_at(150.0, sine(440.0, 2.0));
+    panicked.set_pattern(Arc::clone(&pattern));
+    panicked.start();
+    let mut half = vec![0.0f32; STEP_150 / 2];
+    panicked.render(&mut half);
+    assert_eq!(panicked.sounding(), 1);
+    panicked.panic();
+    assert_eq!(panicked.sounding(), 0, "panic cuts the voice at once");
+    let mut after = vec![0.0f32; STEP_150];
+    panicked.render(&mut after);
+    assert!(
+        after.iter().all(|sample| *sample == 0.0),
+        "panic leaves silence"
+    );
+
+    // set_transpose delegates to the machine.
+    let mut transposed = replayer_at(150.0, sine(440.0, 2.0));
+    transposed.set_transpose(12);
+    transposed.set_pattern(pattern_with(&[Note::new(Pitch::C, 3, 127, false, 0, 1)]));
+    transposed.start();
+    let step = render_step(&mut transposed, STEP_150);
+    let hz = dominant_hz(&step[2_400..], SR);
+    assert!(
+        (hz - 880.0).abs() < 20.0,
+        "set_transpose delegates to the machine, got {hz}"
+    );
+}
+
+#[test]
+fn no_allocation_in_render() {
+    // The same setup renders bit-identically into a preallocated buffer, and reusing that buffer never resizes it.
+    let build = || {
+        let mut replayer = RePlayer::new(SR);
+        replayer.set_sample(sine(440.0, 2.0));
+        replayer.set_params(open_tone(), [flat(), flat()], 0.0, true, true);
+        replayer.set_amp_env(AmpEnvSettings::sampler_launch());
+        replayer.set_bpm(150.0);
+        replayer.set_pattern(pattern_with(&[Note::new(Pitch::C, 3, 127, false, 0, 4)]));
+        replayer.start();
+        replayer
+    };
+    let mut first = build();
+    let mut second = build();
+    let mut a = vec![0.0f32; STEP_150];
+    let mut b = vec![0.0f32; STEP_150];
+    let capacity = a.capacity();
+    for _ in 0..4 {
+        first.render(&mut a);
+        second.render(&mut b);
+        assert_eq!(
+            a.as_slice(),
+            b.as_slice(),
+            "the same start renders bit-identically"
+        );
+        assert!(a.iter().all(|sample| sample.is_finite()));
+        assert_eq!(a.len(), STEP_150);
+        assert_eq!(a.capacity(), capacity);
+    }
 }

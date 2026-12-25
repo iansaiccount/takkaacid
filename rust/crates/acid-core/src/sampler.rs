@@ -995,14 +995,14 @@ impl FxBridge {
 /// at and the pitch it sounds. A different note at the same column has a different slot, and a live pattern edit that
 /// moves or replaces the note sharing a slot is a new start rather than the held note's own restart.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
-struct NoteSource {
+pub(crate) struct NoteSource {
     slot: usize,
     start: u8,
     midi: i32,
 }
 
 impl NoteSource {
-    fn of(slot: usize, note: &Note) -> Self {
+    pub(crate) fn of(slot: usize, note: &Note) -> Self {
         Self {
             slot,
             start: note.start,
