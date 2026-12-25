@@ -418,6 +418,88 @@ fn changing_the_keyboard_chain_while_a_key_is_held_releases_every_old_device() {
 }
 
 #[test]
+fn losing_window_focus_releases_every_key_held_on_a_chain() {
+    let ctx = egui::Context::default();
+    let (states, mut panel) = rack_of(&[DeviceKind::Acid, DeviceKind::Acid, DeviceKind::Acid]);
+    let (first, second, third) = (&states[0], &states[1], &states[2]);
+    panel.performance.set_keyboard_locks(vec![2, 3]);
+    run_on(&ctx, &mut panel, first, vec![]);
+    run_on(&ctx, &mut panel, first, vec![key_event(Key::A, true)]);
+    assert_eq!(second.notes.last(), Some(33));
+    assert_eq!(third.notes.last(), Some(33));
+
+    run_unfocused(&ctx, &mut panel, first, vec![]);
+    assert!(
+        second.notes.is_empty(),
+        "the first chain member lets go of the note on lost focus"
+    );
+    assert!(
+        third.notes.is_empty(),
+        "the second chain member lets go of the note on lost focus"
+    );
+    assert!(
+        panel.held_keys.is_empty(),
+        "the panel forgets every held key"
+    );
+}
+
+#[test]
+fn changing_the_keyboard_chain_to_drums_only_releases_every_old_device() {
+    let (states, mut panel) = rack_of(&[
+        DeviceKind::Acid,
+        DeviceKind::Acid,
+        DeviceKind::Acid,
+        DeviceKind::Drums,
+    ]);
+    let (first, second, third, drums) = (&states[0], &states[1], &states[2], &states[3]);
+    panel.performance.set_keyboard_locks(vec![2, 3]);
+    frames(first, &mut panel, vec![vec![]]);
+    frames(first, &mut panel, vec![vec![key_event(Key::A, true)]]);
+    assert_eq!(second.notes.last(), Some(33));
+    assert_eq!(third.notes.last(), Some(33));
+
+    // The chain now holds only the drum machine: its audience is empty, so the old pitched targets let go.
+    panel.performance.set_keyboard_locks(vec![4]);
+    frames(first, &mut panel, vec![vec![]]);
+    assert!(
+        second.notes.is_empty(),
+        "the first old chain member let go of the note"
+    );
+    assert!(
+        third.notes.is_empty(),
+        "the second old chain member let go too"
+    );
+    assert!(drums.notes.is_empty(), "the drum target took no note");
+    assert!(panel.held_keys.is_empty(), "nothing is still held");
+}
+
+#[test]
+fn a_drum_face_with_no_answering_chain_releases_every_held_key() {
+    let ctx = egui::Context::default();
+    let (states, mut panel) = rack_of(&[DeviceKind::Acid, DeviceKind::Acid, DeviceKind::Drums]);
+    let (first, second, drums) = (&states[0], &states[1], &states[2]);
+    panel.performance.set_keyboard_locks(vec![2]);
+    run_on(&ctx, &mut panel, first, vec![]);
+    run_on(&ctx, &mut panel, first, vec![key_event(Key::A, true)]);
+    assert_eq!(second.notes.last(), Some(33));
+
+    // Select the drum machine and leave the chain on it alone: the drum face answers no keys and no chain member
+    // answers them either, so the note held on the old chain member is released.
+    panel.strip.selected = 2;
+    panel.performance.set_keyboard_locks(vec![3]);
+    run_on(&ctx, &mut panel, drums, vec![]);
+    assert!(
+        second.notes.is_empty(),
+        "the old chain member let go of its note"
+    );
+    assert!(drums.notes.is_empty(), "the drum face took no note");
+    assert!(
+        panel.held_keys.is_empty(),
+        "the drum face forgot every held key"
+    );
+}
+
+#[test]
 fn a_chain_of_only_the_selected_device_keeps_step_editing() {
     let (states, mut panel) = rack_of(&[DeviceKind::Acid, DeviceKind::Acid]);
     let (first, second) = (&states[0], &states[1]);
@@ -454,7 +536,7 @@ fn a_chain_of_only_the_selected_device_keeps_step_editing() {
 }
 
 #[test]
-fn a_chain_octave_key_moves_every_target_and_records_on_each_pitched_one() {
+fn a_chain_octave_key_moves_every_target() {
     use std::sync::atomic::Ordering;
     let (states, mut panel) = rack_of(&[
         DeviceKind::Acid,

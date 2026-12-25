@@ -9,10 +9,11 @@ use crate::knobs::{Kind, Knob};
 use acid_core::pattern::Step;
 use acid_core::sequencer::sounding_step;
 
-/// The computer keyboard, on the face that answers it.
+/// The computer keyboard, on the face that shows it.
 ///
-/// A drum machine does not answer it at all: its notes are not the 303's pitches and the grid is its editor, so the keys are left
-/// to the shortcuts. Written out, so a third machine says here whether it plays from the keyboard.
+/// The keys are answered when this face answers them or a keyboard-lock chain contains a machine that does: a drum face
+/// leaves them to the shortcuts unless a locked pitched device plays from the chain, and a chain of drums alone releases
+/// what was held. Which target hears which key is `play_computer_keys`' business.
 pub fn computer_keys(
     ui: &egui::Ui,
     state: &mut PanelState,
