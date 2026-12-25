@@ -604,7 +604,19 @@ impl Rack {
 
 ## Progress
 
-- [ ] Task 1 —
+- [x] Task 1 — done (commit `fe60012`). New `acid_app::normalise` module: `Normalise { Standard, Max }` with derived
+  `ALL`/`index`, written-out `label` and `next`, `CEILING = 0.89`, `MAX_RMS = 0.25`, and `apply`; `Standard` is the
+  existing peak scale, `Max` scales to peak, raises post-peak RMS below `0.25` to target then runs the symmetric
+  min-then-average lookahead limiter (5 ms radius, O(n) deque + prefix sums) with output clamped under `CEILING`. Empty,
+  zero, non-finite and bad-gain inputs return false. `patch_library` gained `import_sample_with`/`add_zone_with`/
+  `draft_stage_zone_with`; `shape` normalises the kept ten-second slice; `persist` gained `import_sound_with` normalising
+  the whole decoded file; existing signatures delegate with `Standard`; `persist::SOUND_PEAK` is an alias of
+  `normalise::CEILING` and the unused private `patch_library::PEAK` was deleted. Tests: 7 inline normalise unit tests
+  (peak scale, MAX loudness/ceiling, already-loud unchanged, silence/empty/non-finite/one-sample/odd, limiter spike), 2 in
+  `tests/patch_library.rs` (ten-second scope with a loud tail, draft/add-zone mode), 3 in `tests/persist.rs` (whole 12 s
+  scope, stored WAV matches returned samples, existing Standard path unchanged). Gates: `cargo test --workspace`,
+  `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check` all PASS. Task review: approved, no
+  Important/Critical findings; minor note that `Normalise::{label, next}` must be wired by Task 2. No blockers.
 - [ ] Task 2 —
 - [ ] Task 3 —
 - [ ] Task 4 —
