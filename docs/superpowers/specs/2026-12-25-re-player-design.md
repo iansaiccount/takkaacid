@@ -66,8 +66,8 @@ The existing samplers, their patches, their ten-second import cap and their ten-
 - No font glyphs: continuation markers and any new symbols are egui shapes or ASCII text.
 - One catalogue per kind of control: the six tone dials stay `Knob::ALL`'s dials; the new `START`/`REPITCH`/`RESTART`
   controls have their own small catalogue with their labels, tips and learn targets rather than being added to `Knob`.
-- Every new face control that can be learned is a player decision (asked at handover); the shipped templates are not
-  extended without that answer.
+- `START`, `REPITCH` and `RESTART` are MIDI-learnable device targets (`PerformanceTarget`s), like the sampler's `ZONE`
+  and LFO controls; the shipped controller templates are not extended for them (the player's ruling).
 
 ## Approaches considered
 
@@ -220,13 +220,11 @@ The existing samplers, their patches, their ten-second import cap and their ten-
     continuation marker. The shared performance/transport/switches rows and the strip/mixer/device-card entries apply as
     on every pitched device. `ZONE`/`PATCH`, the patch card and the sampler edit card are not shown on this face.
 - Tooltips/tips catalogue gains entries for the new controls; new keyboard/hover help names `START`, `REPITCH`, `RESTART`
-  and the `NOTE LEN` field. The shared `LEARN` key is present as on every face; learnability of the three new controls is
-  covered by the player's MIDI answer below.
-- **MIDI learnability (player decision to confirm at handover).** Working proposal: `START`, `REPITCH` and `RESTART` are
-  device-scoped `PerformanceTarget`s (like the sampler's `ZONE` and LFO controls) and can be learned; shipped controller
-  templates are not extended for the new device, because the templates map the generic focused knobs and operations and
-  the newer synth kinds likewise ship no device-specific template rows. The sample heading/sample card are not learnable
-  targets.
+  and the `NOTE LEN` field. The shared `LEARN` key is present as on every face.
+- **MIDI learnability.** `START`, `REPITCH` and `RESTART` are device-scoped `PerformanceTarget`s (like the sampler's
+  `ZONE` and LFO controls) and can be learned; shipped controller templates are not extended for the new device, because
+  the templates map the generic focused knobs and operations and the newer synth kinds likewise ship no device-specific
+  template rows. The sample heading/sample card are not learnable targets.
 
 ### Book, tips and screenshot
 
@@ -282,6 +280,5 @@ The existing samplers, their patches, their ten-second import cap and their ten-
   `NOTE LEN` field's text-edit widget and notice wording follow the existing sampler `TIME` field.
 - Whether a held long note on a poly face suppresses only its own table slot or also a same-slot note after the pattern
   was edited live is not a player-facing question: use the table slot identity as specified; tests pin it.
-- **One player answer still open at handover:** confirm that `START`, `REPITCH` and `RESTART` should be MIDI-learnable
-  (working proposal: yes, as device-scoped targets; shipped templates unchanged). The default `REPITCH` is proposed on;
-  say if it should open off.
+- All player-facing decisions are settled: `START`, `REPITCH` and `RESTART` are MIDI-learnable device targets with the
+  shipped templates unchanged, and `REPITCH` and `RESTART` both default on.
