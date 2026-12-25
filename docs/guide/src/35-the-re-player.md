@@ -53,14 +53,21 @@ notice on the status line, and keeps the name so a later save remembers it). Cli
   to the sample's duration is refused with the notice `that is not a time in seconds`;
 - `LOAD`, which opens the sample browser (`CHOOSE A SAMPLE`) on the sounds store when there is one, else the data
   directory, else your home folder;
+- `NORM STD` and `NORM MAX`, which rewrite the stored `<name>/<name>.wav` **in place** — the same path, rewritten
+  atomically, with no new copy and no rename: `STD` peak-normalises the whole file to `0.89`, while `MAX` peak-normalises
+  to `0.89` and then lifts a quiet body to an RMS of `0.25` under that ceiling, leaving an already-loud recording unchanged
+  from `STD`; with no sample loaded the keys do nothing;
 - `CLOSE`, and `Escape` or a click outside does the same.
 
 The card's changes apply live — there is no draft and no save. A click on a file in the browser loops it as a preview; the
-browser's `LOAD` imports the selected file. On this path the **whole file** is decoded — there is no ten-second cut on this path and no 21.8-second refusal: the recording is decoded in full, resampled to mono at the engine's rate, normalised and
-stored as a mono i16 WAV under `<data>/sounds/<name>.wav` (with `-2`, `-3` if the name is taken). The browser's normalise
-key sits beside `LOAD` and reads `NORM: STD` or `NORM: MAX`, lit on `MAX`: `STD` peak-normalises the whole file to `0.89`,
-while `MAX` lifts a quiet recording under the same `0.89` ceiling; the choice resets to `STD` every time the browser opens.
-The sampler and polysampler use the same key on their ten-second slice, and the vocoder's door is unchanged
+browser's `LOAD` imports the selected file raw (no gain applied) and reopens this card. On this path the **whole file** is
+decoded — there is no ten-second cut on this path and no 21.8-second refusal: the recording is decoded in full, resampled
+to mono at the engine's rate and stored as a mono i16 WAV under `<data>/sounds/<name>/<name>.wav`, one folder per sample.
+A file already at that path is reused in place; an identical re-import reuses the same name and folder, never a `-2`, and
+only a different recording under the same name lands beside as `<name>-2/<name>-2.wav`. An old flat
+`<data>/sounds/<name>.wav` migrates into `<name>/<name>.wav` by rename the first time it is loaded or imported. The sample
+browser has no normalise key on any door; the sampler and polysampler use the same `NORM STD` / `NORM MAX` keys on their
+edit card for the selected zone's ten-second slice, and the vocoder's store and door are unchanged
 ([`26-the-sampler`](26-the-sampler.md), [`33-the-vocoder`](33-the-vocoder.md)). The song keeps only the stored name, so the original file is not needed after the import, and a saved sample is re-decoded when the song loads and when the audio rate
 changes. The existing sampler's ten-second import shaping and the drum kit's length refusal are unchanged.
 

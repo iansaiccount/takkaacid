@@ -7,9 +7,8 @@ one with `+` on the strip and pick `POLYSAMPLER` ([`18-a-rack-of-devices`](18-a-
 patches and controls as [`26-the-sampler`](26-the-sampler.md), with the starter phrase already written into its roll rather
 than into steps, so there is something to hear and edit at once.
 
-Its sample browser is the sampler's: beside `LOAD` in the footer sits the normalise key, `NORM: STD` or `NORM: MAX` (lit on
-`MAX`), shown on the sampler, polysampler and RE-PLAYER doors and never on the vocoder's. `STD` peak-normalises the kept ten-second slice to `0.89`, while `MAX` lifts a quiet recording under the same `0.89` ceiling; the RE-PLAYER's scope is its
-whole file, and the choice resets to `STD` every time the browser opens ([`26-the-sampler`](26-the-sampler.md)).
+Its sample browser is the sampler's, with no normalise key on any door: `NEW PATCH FROM A SAMPLE` imports raw and opens the new patch's edit card, and `+ ADD A ZONE` returns to the edit card. A file already in the patch folder
+or identical audio already stored is reused in place rather than copied beside; only different audio under the same stem lands beside as `-2`. The edit card's `NORM STD` and `NORM MAX` keys rewrite the selected zone's stored WAV **in place**, with no copy or rename: `STD` peak-normalises the kept ten-second slice to `0.89`, while `MAX` peak-normalises to `0.89` then lifts a quiet body to an RMS of `0.25` under that ceiling, leaving an already-loud slice unchanged from `STD` ([`26-the-sampler`](26-the-sampler.md)).
 
 Everything about the sound is the sampler's: the six tone dials, the one row of three effect boxes beneath them (`ADSR` first, then `LFO1` and `LFO2`; the `ADSR` box has `ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`), the digital `ZONE` selector, the LFO boxes with their stacked shape and destination keys, `RATE`, `DEPTH` and `RETRIG` dials and their destination keys' routes (seven on LFO 2; `LFO 2` on LFO 1 only, moving LFO 2's rate from LFO 1), the patch box and edit
 card (including the two-column sample browser behind `NEW PATCH FROM A SAMPLE` and the patch card's headphone audition button),

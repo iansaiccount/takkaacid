@@ -508,28 +508,78 @@ gone 'a focused target follows the selected strip while an explicit' "the guide 
 gone 'fader, `PAN`, the four sends, `PRE`/`POST`, `SOLO` and `MUTE`' "the guide lists strip controls without the two locks"
 gone 'Every mixer strip control, including `SOLO`, and every effect band control' "the guide lists mixer strip controls without the two locks"
 gone 'Mixer holds faders, pan, sends, pre/post, mute, solo, master and effects' "the guide omits the lock targets from the mapping browser section"
-# Phase 50: the sample browser carries a normalise key for the sampler, polysampler and RE-PLAYER doors; `STD` peak-
-# normalises to the ceiling, `MAX` lifts a quiet recording under the same ceiling, the choice resets to `STD` on each
-# open, and the samplers' scope is the kept ten-second slice while the RE-PLAYER's is the whole file. The vocoder door
-# shows no key and keeps its footer. Page-specific pins keep each page saying its own scope; the gone guards keep the
-# retired unconditional peak-normalise wording out.
-for page in src/26-the-sampler.md src/27-the-poly-sampler.md src/35-the-re-player.md src/33-the-vocoder.md src/20-reference.md; do
-  grep -qF 'NORM: STD' "$page" || { echo "$page lost the STD normalise caption"; exit 1; }
-  grep -qF 'NORM: MAX' "$page" || { echo "$page lost the MAX normalise caption"; exit 1; }
-done
+# Phase 50's editor-normalise round: imports are raw, each instrument store has one folder per instrument, and the
+# normalise action lives as explicit in-place `NORM STD` / `NORM MAX` keys in the sampler edit card and the RE-PLAYER
+# sample card, never in the sample browser. Positive pins read the book page by page where the exact wording matters and
+# the flattened book otherwise; the gone guards keep the retired browser-key, import-normalise and flat-store sentences
+# out.
 for page in src/26-the-sampler.md src/27-the-poly-sampler.md src/35-the-re-player.md src/20-reference.md; do
-  grep -qF 'resets to `STD` every time the browser opens' "$page" || { echo "$page lost the normalise reset fact"; exit 1; }
+  grep -qF 'NORM STD' "$page" || { echo "$page lost the NORM STD key"; exit 1; }
+  grep -qF 'NORM MAX' "$page" || { echo "$page lost the NORM MAX key"; exit 1; }
 done
-for page in src/26-the-sampler.md src/27-the-poly-sampler.md src/35-the-re-player.md; do
-  grep -qF -- 'lifts a quiet recording under the same `0.89` ceiling' "$page" || { echo "$page lost the MAX ceiling sentence"; exit 1; }
+for fact in \
+  'no normalise key on any door' 'imports raw' 'identical audio' \
+  'in place' 'no copy' 'peak-normalises the kept ten-second slice to' \
+  'lifts a quiet body to an RMS of `0.25` under that ceiling' \
+  'already-loud' 'patches/<PATCH>/' '<data>/sounds/<name>/<name>.wav' \
+  'reopens the sample card' 'reopens this card' 'migrates into'; do
+  grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
 done
-for page in src/26-the-sampler.md src/27-the-poly-sampler.md; do
-  grep -qF -- 'peak-normalises the kept ten-second slice to `0.89`' "$page" || { echo "$page lost the sampler normalise scope"; exit 1; }
+# Page 26: the sampler's own raw import, dedupe and edit-card opening and normalise wording.
+for fact in 'import is raw' \
+            'identical audio already in it is reused rather than copied beside' \
+            'edit card opens on the new patch' \
+            '**in place**' 'rewritten atomically, with no copy and no rename' \
+            'peak-normalises the kept ten-second slice to' \
+            'lifts a quiet body to an RMS of `0.25` under that ceiling'; do
+  grep -qF -- "$fact" src/26-the-sampler.md || { echo "page 26 lost: $fact"; exit 1; }
 done
-grep -qF -- 'peak-normalises the whole file to `0.89`' src/35-the-re-player.md || { echo "page 35 lost the RE-PLAYER normalise scope"; exit 1; }
-grep -qF -- 'use the same key on their ten-second slice' src/35-the-re-player.md || { echo "page 35 lost the sampler normalise scope"; exit 1; }
-grep -qF -- 'the vocoder door shows no normalise key' src/20-reference.md || { echo "page 20 lost the vocoder normalise door fact"; exit 1; }
-grep -qF -- 'never shows a normalise key' src/33-the-vocoder.md || { echo "page 33 lost the vocoder normalise door fact"; exit 1; }
+# Page 27: the PolySampler shares the browser, edit card and keys, and says so itself.
+for fact in 'no normalise key on any door' \
+            '`NEW PATCH FROM A SAMPLE` imports raw and opens the new patch'"'"'s edit card' \
+            'returns to the edit card' \
+            'identical audio already stored is reused in place rather than copied beside' \
+            "keys rewrite the selected zone's stored WAV **in place**, with no copy or rename" \
+            'peak-normalises the kept ten-second slice to `0.89`' \
+            'lifts a quiet body to an RMS of `0.25` under that ceiling'; do
+  grep -qF -- "$fact" src/27-the-poly-sampler.md || { echo "page 27 lost: $fact"; exit 1; }
+done
+# Page 35: the RE-PLAYER's own folder path, raw dedupe, legacy migration, re-opening and in-place normalise.
+for fact in 'imports the selected file raw (no gain applied) and reopens this card' \
+            '<data>/sounds/<name>/<name>.wav' \
+            'an identical re-import reuses the same name and folder, never a `-2`' \
+            '`<data>/sounds/<name>.wav` migrates into `<name>/<name>.wav` by rename' \
+            'browser has no normalise key on any door' \
+            'rewrite the stored `<name>/<name>.wav` **in place**' \
+            '`STD` peak-normalises the whole file to `0.89`' \
+            'lifts a quiet body to an RMS of `0.25` under that ceiling'; do
+  grep -qF -- "$fact" src/35-the-re-player.md || { echo "page 35 lost: $fact"; exit 1; }
+done
+# Page 20: the reference book says no door has a normalise key, lists the two folders and both cards' keys.
+for fact in 'No door shows a normalise key' \
+            'browser only imports the selected file raw' \
+            'identical audio already stored' 'reused in place rather than copied beside' \
+            '`patches/<PATCH>/`' '<data>/sounds/<name>/<name>.wav' \
+            'opens the new patch'"'"'s edit card after the import' \
+            '`LOAD` reopens the sample card'; do
+  grep -qF -- "$fact" src/20-reference.md || { echo "page 20 lost: $fact"; exit 1; }
+done
+# Page 2: the install overview names the folders, the flat vocoder store and the two editor cards' keys.
+for fact in '`patches/` — one folder per sampler or PolySampler patch' \
+            '`sounds/` — one folder per RE-PLAYER sample' \
+            '`vocoder/` — the vocoder'"'"'s sample store, flat' \
+            'The sample browser has no normalise key on any door'; do
+  grep -qF -- "$fact" src/02-install.md || { echo "page 2 lost: $fact"; exit 1; }
+done
+gone 'NORM: STD' "the guide names the retired browser normalise caption"
+gone 'NORM: MAX' "the guide names the retired browser normalise caption"
+gone 'resets to `STD` every time the browser opens' "the guide resets a browser normalise choice"
+gone 'normalised at import' "the guide normalises an import"
+gone 'normalised and stored' "the guide normalises on the RE-PLAYER import path"
+gone 'the footer also carries the **normalise key**' "the guide puts the normalise key back in the browser footer"
+gone 'the vocoder door shows no normalise key' "the guide contrasts a vocoder door with browser normalise keys"
+gone 'never shows a normalise key' "the guide contrasts the vocoder door with browser normalise keys"
+gone "browser's normalise key sits beside \`LOAD\`" "the guide puts the normalise key back in the RE-PLAYER browser"
 gone 'peak-normalised to 0.89' "the guide says an import is only peak-normalised to 0.89"
 gone 'peak-normalised to `0.89`' "the guide says an import is only peak-normalised to 0.89"
 # Phase 47: eight devices in a two-row strip of four slots, the compact eight-channel console, and the drum face with no

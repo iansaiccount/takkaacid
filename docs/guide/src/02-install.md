@@ -53,6 +53,19 @@ not set. What is in there:
 - `kits/` — one folder per kit you have made or imported, each holding a `kit.json` and one WAV per sampled voice. The three
   kits that ship are inside the app, so they have no folder here, and the folder appears the first time you save a session
   that plays an edited or imported one ([`22-the-drum-machine`](22-the-drum-machine.md)).
+- `patches/` — one folder per sampler or PolySampler patch of your own, `<PATCH>/`, holding its `patch.json` and a WAV per
+  zone. Imports are raw; a file already in the folder or identical audio is reused instead of copied beside, and the edit
+  card's `NORM STD` / `NORM MAX` keys rewrite the selected zone's WAV in place ([`26-the-sampler`](26-the-sampler.md)).
+- `sounds/` — one folder per RE-PLAYER sample, `<NAME>/`, holding its `<NAME>.wav`: the whole imported file, raw. An old
+  flat `<data>/sounds/<NAME>.wav` moves into its folder the first time it is loaded or imported, an identical re-import reuses
+  the same name and folder, and the sample card's `NORM STD` / `NORM MAX` keys rewrite that WAV in place, with no copy
+  ([`35-the-re-player`](35-the-re-player.md)).
+- `vocoder/` — the vocoder's sample store, flat: one file per sample, reused in place when a file already there is
+  imported again ([`33-the-vocoder`](33-the-vocoder.md)).
+
+The sample browser has no normalise key on any door: importing is raw, `NEW PATCH FROM A SAMPLE` opens the new patch's
+edit card and `+ ADD A ZONE` returns to it, and the RE-PLAYER's `LOAD` reopens the sample card. Normalisation is the
+explicit in-place `NORM STD` / `NORM MAX` action in those two cards.
 Point `TAKKA_ACID_DATA_DIR` at another directory to keep a separate rig, or to experiment without touching the real one:
 
 ```bash

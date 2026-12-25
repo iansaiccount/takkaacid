@@ -92,11 +92,11 @@ be taught with `LEARN`, and neither is saved with the session or a rack file.
 | click the patch name | open the patch card: your own patches (each with a pencil at its right edge) above `NEW PATCH FROM A SAMPLE` and the sixteen, the playing one lit, with `PREV`/`NEXT` paging, a `PAGE n / m` readout and a window that scrolls with the wheel |
 | click a patch row | make that patch the machine's; the card closes, the six dials take its launch positions, and `VOLUME` and both LFOs stay |
 | click the headphone button | toggle the audition, whose tip reads `AUDITION`: while it is lit the card loops the first sounding zone of the patch row the pointer is on through the output, moving the pointer off the rows or a second click silences it |
-| click `NEW PATCH FROM A SAMPLE` | open the sample browser (`CHOOSE A SAMPLE`): a click previews a file by looping it, `LOAD` imports it as a patch of your own named after it and rooted at the note it is sounding, and `CANCEL` loads nothing |
+| click `NEW PATCH FROM A SAMPLE` | open the sample browser (`CHOOSE A SAMPLE`): a click previews a file by looping it, `LOAD` imports it raw as a patch of your own named after it and rooted at the note it is sounding, and the new patch's edit card opens on the draft; `CANCEL` loads nothing |
 | click the pencil on a patch of yours | make it the playing patch and open its edit card, `EDIT <NAME>`; a factory patch is part of the app and has no pencil |
 | click `RENAME` | swap the title for the name field; Enter or clicking elsewhere in the card folds the name into the draft, Escape cancels the field, a taken name lands beside as `(2)` |
 | click a row in `ZONES` | select that zone for the editor and write the same `ZONE` value the face reads; the wheel scrolls the list |
-| click `+ ADD A ZONE` | open the sample browser (`CHOOSE A SAMPLE`) to pick a recording to add to the patch playing as a zone of the draft — a WAV, an MP3, a FLAC, an OGG or an M4A; the WAV is staged in the folder until `SAVE` |
+| click `+ ADD A ZONE` | open the sample browser (`CHOOSE A SAMPLE`) to pick a recording to add to the patch playing as a zone of the draft — a WAV, an MP3, a FLAC, an OGG or an M4A; a newly created WAV is staged in the folder until `SAVE`, a reused file is left alone, and the edit card reopens on the draft |
 | click `DELETE ZONE` twice | remove the selected zone from the patch document; its WAV stays in the folder |
 | click `DELETE PATCH` twice | delete the patch's folder at once and take it off the device that was playing it; it does not wait for `SAVE` |
 | click `RANGE` low/high `-` / `+` | move that edge one key; `low` moves the previous zone's shared boundary, `high` this zone's |
@@ -111,6 +111,8 @@ be taught with `LEARN`, and neither is saved with the session or a rack file.
 | click `LOOP` | turn the sustain loop on or off; turning it back on while the card is open restores the pair; the sustain handle keys work only while it is on, and the loop is independent of the playback start and end |
 | click `RESET` | restore the region the import recorded from the whole file |
 | click `MASH` | roll a random start and end and may turn the sustain loop on or off, keeping a substantial span that begins in the body so the sample still sounds |
+| click `NORM STD` | rewrite the selected zone's stored WAV in place — the same file, no copy or rename — peak-normalising the kept ten-second slice to `0.89` |
+| click `NORM MAX` | rewrite the selected zone's stored WAV in place, peak-normalising to `0.89` then lifting a quiet slice to an RMS of `0.25` under that ceiling; an already-loud slice is unchanged from `STD` |
 | click `SAVE` | write the whole draft once — a renamed folder moves with its document — and keep the card open clean; lit while there are unsaved edits |
 | click `CANCEL` | discard the whole draft, remove any WAV staged by `+ ADD A ZONE`, restore the saved patch, and close the card |
 | type in `NOTE`, hold `PREVIEW` | play the typed note name or MIDI number through the published draft while held; releasing stops it. Enter in the field does the same while held and keeps focus |
@@ -129,7 +131,9 @@ be taught with `LEARN`, and neither is saved with the session or a rack file.
 | click the sample heading | open the `SAMPLE` card: whole-sample waveform, start line, `START` seconds field, `LOAD`, `CLOSE`; a click outside, `Escape` or `CLOSE` puts it away |
 | drag the waveform's start line | set `START` directly in seconds, clamped to the sample's duration |
 | type in the card's `START` field, press Enter or click away | set `START` in seconds from zero to the sample's end; invalid or out-of-range text is a notice |
-| click `LOAD` in the sample card | open the sample browser on the sounds store (or the data directory when there is none); its `LOAD` imports the whole chosen file under `<data>/sounds/` |
+| click `LOAD` in the sample card | open the sample browser on the sounds store (or the data directory when there is none); its `LOAD` imports the whole chosen file raw under `<data>/sounds/<name>/<name>.wav`, and the sample card reopens |
+| click `NORM STD` in the sample card | rewrite the stored `<name>/<name>.wav` in place — no copy or rename — peak-normalising the whole file to `0.89` |
+| click `NORM MAX` in the sample card | rewrite the stored sound in place, peak-normalising to `0.89` then lifting a quiet recording to an RMS of `0.25` under that ceiling; an already-loud recording is unchanged from `STD`; with no sample loaded the keys do nothing |
 | click `REPITCH` | key tracking on or off; lit is on (the launch state), so C3 plays native speed and semitones shift speed |
 | click `RESTART` | restart every new note at `START` or not; lit is on (the launch state), so unlit carries a held, advancing voice on from where it is |
 
@@ -320,7 +324,8 @@ changes), a wheel-scrollable `ZONES` list with a row per zone (range, root and l
 `low`/`high` `-`/`+` steppers and an `AUTO` per edge, `ROOT` and `LEVEL` with `-`/`+`, `NOTE` with a `PREVIEW` key (a note
 name or MIDI number played through the draft while `PREVIEW` or Enter is held), the selected zone's drawn wave with four
 handles, the handle keys `START` `END` `SUS START` `SUS END` and a `TIME` field in seconds, and `-` `+` `SNAP` `LOOP`
-`RESET` `MASH` `CLOSE` (which discards the draft). Every edit is a draft until `SAVE`; `CANCEL`, `CLOSE`, `Escape` and a click
+`RESET` `MASH` `NORM STD` `NORM MAX` `CLOSE` (which discards the draft). Every document edit is a draft until `SAVE`; the normalise
+write is immediate and has no undo; `CANCEL`, `CLOSE`, `Escape` and a click
 outside discard it, while a click inside the card does nothing. A factory patch has no pencil and no edit card. Edit card
 keys explain themselves on hover, and `EDIT`/`RENAME`/`CANCEL`/`SAVE`/`PREVIEW` name the card's own keys. A sampler's
 device card carries no `KIT` row.
@@ -431,15 +436,16 @@ and of a rack.
 **The sample browser:** a two-column modal headed `CHOOSE A SAMPLE` with the directory at the top right: a **left sidebar**
 of quick-start points — `HOME`, `DATA`, and the `VOCODER` and `PATCHES` stores when they exist, with the current folder's
 point lit — and the right-hand listing in the card's readable text size, holding the `..` row above the folders (`name/`) and
-the audio files, `SELECTED: <name>` or `NO FILE SELECTED` beside `LOAD` and `CANCEL`. On the sampler, polysampler and
-RE-PLAYER doors a normalise key sits beside `LOAD`, captioned `NORM: STD` or `NORM: MAX` and lit on `MAX`: `STD`
-peak-normalises to `0.89`, while `MAX` lifts a quiet recording under the same `0.89` ceiling; a click toggles the two and
-the choice resets to `STD` every time the browser opens. The sampler and polysampler normalise the ten-second slice they
-keep and the RE-PLAYER its whole file. A click on a sidebar point or a folder
-walks the listing there; a click on a file loops it through the output as a preview; `LOAD` takes the selected file,
-`CANCEL` or `Escape` loads nothing, and either clears the preview. The vocoder's and robot's `SAMPLE` door, the sampler's
-`NEW PATCH FROM A SAMPLE` and `+ ADD A ZONE` rows and the RE-PLAYER's `LOAD` key all open it; the vocoder door shows no normalise key and keeps its `SELECTED` label beside `LOAD`; the RE-PLAYER's `LOAD` starts on the sounds store
-when there is one.
+the audio files, `SELECTED: <name>` or `NO FILE SELECTED` beside `LOAD` and `CANCEL`. No door shows a normalise key: the
+browser only imports the selected file raw, and normalisation is the explicit `NORM STD` / `NORM MAX` action in the sampler
+edit card and the RE-PLAYER sample card. A file already in the patch or sound folder, or identical audio already stored, is
+reused in place rather than copied beside; only different audio under a taken name lands beside as `-2`, `-3`. A click on a
+sidebar point or a folder walks the listing there; a click on a file loops it through the output as a preview; `LOAD` takes
+the selected file, `CANCEL` or `Escape` loads nothing, and either clears the preview. The vocoder's and robot's `SAMPLE`
+door, the sampler's `NEW PATCH FROM A SAMPLE` and `+ ADD A ZONE` rows and the RE-PLAYER's `LOAD` key all open it; the
+sampler's `NEW PATCH FROM A SAMPLE` opens the new patch's edit card after the import, `+ ADD A ZONE` returns to the edit
+card, and the RE-PLAYER's `LOAD` reopens the sample card. The vocoder door keeps its `SELECTED` label beside `LOAD` and its
+flat store; the RE-PLAYER's `LOAD` starts on the sounds store when there is one.
 
 **The help card** has four sections — `STEPS`, `KEYBOARD`, `MIDI`, `NOTES`.
 
@@ -455,7 +461,8 @@ when there is one.
 | `banks/<name>.json` | one file per saved pattern bank: its sixty-four patterns and the machine it was written from. That kind is a warning, not a check — a bank from another machine loads and plays nothing, and the status line says so |
 | `kits/<name>/` | a kit: its `kit.json` and one `<VOICE>.wav` per sampled voice. The three that ship are compiled into the app and have no folder here; a kit is written when a session that plays an edited one is saved |
 | `racks/<name>.json` | one file per saved rack: every machine with its patch, bank, kit, colour, routes and mix — and **no** tempo and no song name, so recalling it changes the machines and not the clock |
-| `sounds/<name>.wav` | the RE-PLAYER's imported samples: one mono i16 WAV per sample, the whole imported file normalised at import (`STD` peak-normalises to 0.89, `MAX` lifts a quiet recording under the same 0.89 ceiling); the session keeps only the stored name, and a sample of the same name lands beside as `-2`, `-3` |
+| `patches/<PATCH>/` | one folder per sampler or PolySampler patch of your own: its `patch.json` plus a `<name>.wav` per zone, imported raw; a file already in the folder or identical audio is reused, and a different recording under the same stem lands beside as `<name>-2.wav`; the edit card's `NORM STD` / `NORM MAX` rewrites the selected zone's WAV in place, with no copy |
+| `sounds/<NAME>/<NAME>.wav` | the RE-PLAYER's imported samples: one mono i16 WAV per sample in a folder of its own, the whole imported file raw; the session keeps only the stored name, an identical re-import reuses the same name and folder (never `-2`), a different recording under the same name lands beside as `<NAME>-2/<NAME>-2.wav`, an old flat `<data>/sounds/<NAME>.wav` migrates into its folder on load, and the sample card's `NORM STD` / `NORM MAX` rewrites that file in place |
 
 Song, bank and rack names are trimmed, limited to 48 characters, and may not contain `/ \ : * ? " < > |` or start with a dot.
 
