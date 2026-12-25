@@ -9,3 +9,6 @@ notes whose lengths can pass the bar and suppress their own next start while hel
 - [`02-import-normalise-and-lock-chains.md`](02-import-normalise-and-lock-chains.md) — the same round's second plan: a
   `STD`/`MAX` normalise choice on the three sample-device import doors, and shift-clickable keyboard and automation lock
   chains.
+- [`03-editor-normalise-and-sample-folders.md`](03-editor-normalise-and-sample-folders.md) — the same round's third plan:
+  raw deduplicated imports, editors reopening on load, explicit in-place normalise actions in the sampler/RE-PLAYER
+  editors, and one folder per RE-PLAYER sample.
