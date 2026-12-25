@@ -166,6 +166,24 @@ One cpal stream and an app-side mix is the phase 2 design, and stems would ride 
 before summing, so a multi-channel device config plus one channel pair per device is the work. It would need `audio::Opened` to stop
 duplicating mono to every channel.
 
+### Dynamic time-stretching in the sound player
+
+**What it would do.** The sound player being designed brings a single sample under the keyboard with `REPITCH` and `RETRIG`.
+An Ableton-style stretch option would go further: hold the sample's pitch fixed while its duration or tempo changes, and let
+that length move while a note is sounding. That would let a pad or loop stretch to fit a bar without changing note, and it
+is independent of the playback-rate pitch shift `REPITCH` gives today.
+
+**Why not now.** The simple player reads the file at one position whose advance is the note's pitch ratio — position and
+pitch are the same number. Time-stretching needs a different read model (a grain/WSOLA window or a phase-vocoder analysis)
+with a length or tempo parameter on top, a rule for one-shot versus looped material, and a face control. Running it in the
+audio callback without allocating means pre-analysis or fixed grain buffers that live with the voice.
+
+**What would have to move.** `Voice`'s sample source grows a stretch stage around its read position — a per-voice grain
+window or a stretcher buffer — and a stretch/length value travels with the sound player's settings and its saved state (so
+the save document and `SAVE_VERSION` move with it). The face grows a length or tempo control, and the algorithm choice
+(overlap-add grains for drums and transients versus a phase vocoder for tonal pads) is a sound decision to audition by ear.
+This waits until the sound player has shipped its plain-rate playback.
+
 ## The song
 
 ### The arrangement — a song that says what plays when
