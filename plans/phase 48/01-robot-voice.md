@@ -385,7 +385,7 @@ slot regardless of kind, so no new slot field or file field is needed.
 
 ## Progress
 
-- [ ] Task 1 — `acid-core` Robot engine
+- [x] Task 1 — `acid-core` Robot engine. Added `effects/robot.rs` (`Robot` wrapping `Vocoder`, `ROBOT_ATTACK_MS = 8.0`, `ROBOT_RELEASE_MS = 25.0`, `ROBOT_Q = 6.0`, unnormalised `log_position` helper, `Effect` delegation) with 6 unit tests; `effects/mod.rs` declares `pub mod robot;` and `lib.rs` re-exports it. Ruling (supervisor): the stale "eight slot effects" comments now say "eleven insert/rack slot effects" in `effects/mod.rs` (11 modules) and "ten slot effects" in `lib.rs` (10 re-exports; `amp` is not re-exported). Gates: `cargo test -p acid-core`, `cargo check -p acid-core --all-targets`, `cargo clippy -p acid-core --all-targets -- -D warnings`, `cargo fmt --check` all green.
 - [ ] Task 2 — EffectKind, state, persistence, mixer wiring
 - [ ] Task 3 — Robot face, tooltips, learn and live tests
 - [ ] Task 4 — Guide, pins and pictures

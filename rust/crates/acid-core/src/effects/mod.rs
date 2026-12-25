@@ -1,4 +1,4 @@
-//! The eight insert/rack slot effects, one file each, each implementing [`crate::effect::Effect`].
+//! The eleven insert/rack slot effects, one file each, each implementing [`crate::effect::Effect`].
 //!
 //! These are the audio effects a track or the rack can hold in a slot. The shared contract is
 //! [`crate::effect::Effect`]; each struct below implements it by delegating to its own inherent
@@ -13,5 +13,6 @@ pub mod delay;
 pub mod phaser;
 pub mod pump;
 pub mod reverb;
+pub mod robot;
 pub mod shaper;
 pub mod vocoder;
