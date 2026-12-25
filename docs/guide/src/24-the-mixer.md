@@ -101,7 +101,17 @@ the machine goes quiet, leave the strip unmuted and pull its **fader** down: wit
 
 ### Solo and mute
 
-`SOLO` and `MUTE` sit side by side at the foot of each strip. `SOLO` hears that strip and silences every other strip in the mixer, without changing their manual `M` keys; a soloed strip is heard even when it was muted by hand. Clicking `SOLO` again clears it, and every manual mute returns exactly as it was. Only one strip can be soloed. Solo is a monitoring state: it is not saved with the song or rack, and it suspends mute automation while it is on. It is also the `S` key on that device's cell in the strip above the panel ([`18-a-rack-of-devices`](18-a-rack-of-devices.md)), and can be taught to a controller with `LEARN` or driven by a template like the other strip controls.
+`SOLO` and `MUTE` sit side by side at the foot of each strip, and both are chains. `SOLO` hears that strip and silences every
+other strip in the mixer, without changing their manual `M` keys; a soloed strip is heard even when it was muted by hand. A
+normal click on `SOLO` isolates that strip: it leaves just that strip soloed, or clears the solo when it is the only one soloed;
+a `Shift`-click adds a strip to the solo chain, or clears the chain when the strip is already in it. Every soloed strip is heard,
+every other strip is silent; clearing solo restores the manual mutes, so every manual mute returns exactly as it was. A normal
+click on `MUTE` isolates
+that strip: it leaves just that strip muted, or unmutes it when it is the only one muted; a `Shift`-click adds a strip to the
+mute chain, or clears the chain when the strip is already in it. Solo is a monitoring state: it is not saved with the song or
+rack, and it suspends mute automation while it is on. It is also the `S` key on that device's cell in the strip above the panel
+([`18-a-rack-of-devices`](18-a-rack-of-devices.md)), and can be taught to a controller with `LEARN` or driven by a template like
+the other strip controls.
 
 ### The two lock keys
 

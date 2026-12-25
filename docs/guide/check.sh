@@ -497,4 +497,22 @@ gone 'in dim silk at the right-hand end' "the guide puts the kit caption back ov
 gone 'KIT Init` on the face' "the guide puts Init back on the drum face"
 gone 'name is printed above the dials' "the guide prints the voice name above the drum dials"
 gone 'one cell per device' "the guide describes the retired one-row strip"
+# Phase 49: mute and solo are chains of devices on the strip, mixer and card, and the single-solo claims are gone. The
+# normal-click isolates / Shift-click adds-or-clears rule is pinned on every page that offers the control; MIDI presses are
+# normal clicks because MIDI has no Shift modifier.
+for chain in 'Mute is a chain' 'Solo is a chain too' 'both are chains' \
+             'A normal click on `M` isolates that device' 'A `Shift`-click adds the device to the mute chain' \
+             'a normal click on `S` isolates that device' 'a `Shift`-click adds a device to the solo chain' \
+             'A normal click on `SOLO` isolates that strip' 'a `Shift`-click adds a strip to the solo chain' \
+             'A normal click on `MUTE` isolates that strip' 'a `Shift`-click adds a strip to the mute chain' \
+             'the same mute as the cell'"'"'s `M`, said in full: a normal click isolates that device' \
+             'a normal click isolates that device (or clears it when it is the only one soloed)' \
+             'a normal click isolates that strip (or unmutes it when it is the only muted one)' \
+             'a normal click on the strip'"'"'s solo or mute chain, since MIDI has no Shift' \
+             'clears the chain when it is already in it' \
+             'every manual mute returns exactly as it was'; do
+  grep -qF -- "$chain" "$flat" || { echo "the guide never says: $chain"; exit 1; }
+done
+gone 'Only one device can be soloed at a time' "the guide says only one device can be soloed"
+gone 'Only one strip can be soloed' "the guide says only one strip can be soloed"
 echo "guide: ok"

@@ -40,8 +40,8 @@ Three tables and the files: every gesture, the factory controller map, and the w
 | click a slot's heading | open the picker for that row — `TRACK` for the selected strip, `GLOBAL` for the rack |
 | click a picker row | make that slot that kind, and close the card; the knob positions stay where they were, except `PUMP`, `AMP` and `ROBOT` start at their launch positions |
 | click the routing toggle under a track slot's `ON` key | move that slot between the channel and beside it; it reads `SEND` (the default) or lit `INSERT`, and nothing is cut |
-| click `MUTE` | silence the strip without stopping it |
-| click `SOLO` | hear this strip and silence the others; a soloed strip plays even when muted by hand, and clicking `SOLO` again restores every manual mute |
+| click `MUTE` | silence the strip without stopping it; a normal click isolates that strip (or unmutes it when it is the only muted one), and `Shift`-click adds it to the mute chain or clears the chain when it is already in it |
+| click `SOLO` | hear this strip and silence the others; a soloed strip plays even when muted by hand, and a normal click isolates that strip (or clears it when it is the only one soloed) while `Shift`-click adds it to the solo chain or clears the chain when it is already in it; clearing solo restores every manual mute |
 | click the keyboard lock key | pin notes from every open port and the computer keyboard to this strip, overriding `NOTE FOCUS` and its `PORTS`/`CHANNEL` filters (not `CTRL ONLY`); click the lit key to clear, another strip's to move the lock |
 | click the automation lock key | send `FOCUSED` device-scoped mappings to this strip while explicit `DEV n` mappings and rack/global targets stay; click the lit key to clear, another strip's to move the lock |
 | drag the master fader | the whole rack's output level |
@@ -74,8 +74,8 @@ set, else the selected strip, while an explicit `DEV n` target stays on that mac
 | Gesture | What it does |
 |---|---|
 | click | put that device on the panel |
-| click `S` | solo that device: hear it and silence the others, without changing their manual mutes; click again to clear |
-| click `M` | mute that device |
+| click `S` | solo that device: hear it and silence the others, without changing their manual mutes; a normal click isolates that device (or clears it when it is the only one soloed), and `Shift`-click adds it to the solo chain or clears the chain when it is already in it |
+| click `M` | mute that device; a normal click isolates that device (or unmutes it when it is the only muted one), and `Shift`-click adds it to the mute chain or clears the chain when it is already in it |
 | click `KEY LOCK` | pin notes from every open port and the computer keyboard to that device, overriding `NOTE FOCUS` and its `PORTS`/`CHANNEL` filters (not `CTRL ONLY`); click the lit key to clear, another cell's to move the lock |
 | click `AUTO LOCK` | send `FOCUSED` device-scoped mappings to that device while explicit `DEV n` mappings and rack/global targets stay on their own; click the lit key to clear, another cell's to move the lock |
 | drag | move the machine to another slot; the panel follows it |
