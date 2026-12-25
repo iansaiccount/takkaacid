@@ -21,6 +21,7 @@ use acid_core::param::{Smooth, master_volume};
 use acid_core::phaser::Phaser;
 use acid_core::pump::{Beat, Pump};
 use acid_core::reverb::{Reverb, SILENCE};
+use acid_core::robot::Robot;
 use acid_core::shaper::Shaper;
 use acid_core::vocoder::Vocoder;
 use arc_swap::ArcSwap;
@@ -88,6 +89,7 @@ enum Engine {
     Pump(Pump),
     Amp(Amp),
     Vocoder(Vocoder),
+    Robot(Robot),
 }
 
 impl Engine {
@@ -104,6 +106,7 @@ impl Engine {
             Engine::Pump(_) => EffectKind::Pump,
             Engine::Amp(_) => EffectKind::Amp,
             Engine::Vocoder(_) => EffectKind::Vocoder,
+            Engine::Robot(_) => EffectKind::Robot,
         }
     }
 
@@ -121,6 +124,7 @@ impl Engine {
             Engine::Pump(_) => false,
             Engine::Amp(_) => false,
             Engine::Vocoder(_) => false,
+            Engine::Robot(_) => false,
         }
     }
 
@@ -292,23 +296,45 @@ impl Engine {
                 };
                 Effect::set(e, &params);
             }
+            Engine::Robot(e) => {
+                // `SOURCE`, `MIX`, `SHIFT` in the same three positions the vocoder reads; the robot's fixed tuning ignores the
+                // rest of the six. The looped sample is refreshed separately, from the slot's `ArcSwap`.
+                let params = EffectParams {
+                    on: slot.is_on(),
+                    knobs: [
+                        slot.knob(0),
+                        slot.knob(1),
+                        slot.knob(2),
+                        slot.knob(3),
+                        slot.knob(4),
+                        slot.knob(5),
+                    ],
+                    switches: [slot.switch(0), slot.switch(1)],
+                };
+                Effect::set(e, &params);
+            }
         }
     }
 
-    /// Refresh a vocoder's looped modulator from the slot's sample handle when the `Arc` pointer changed: the same `Arc`
-    /// must not call `set_sample` every block, because that would restart the loop forever.
+    /// Refresh a vocoder or robot's looped modulator from the slot's sample handle when the `Arc` pointer changed: the
+    /// same `Arc` must not call `set_sample` every block, because that would restart the loop forever.
     fn refresh_sample(&mut self, slot: &EffectSlot, seen: &mut Option<Arc<[f32]>>) {
-        if let Engine::Vocoder(vocoder) = self {
-            let sample = slot.sample();
-            let changed = match (seen.as_ref(), sample.as_ref()) {
-                (Some(old), Some(new)) => !Arc::ptr_eq(old, new),
-                (None, None) => false,
-                (Some(_), None) | (None, Some(_)) => true,
-            };
-            if changed {
-                vocoder.set_sample(sample.clone());
-                *seen = sample;
-            }
+        match self {
+            Engine::Vocoder(vocoder) => refresh_engine_sample(slot, seen, |sample| {
+                vocoder.set_sample(sample);
+            }),
+            Engine::Robot(robot) => refresh_engine_sample(slot, seen, |sample| {
+                robot.set_sample(sample);
+            }),
+            Engine::Reverb(_)
+            | Engine::Delay(_)
+            | Engine::Chorus(_)
+            | Engine::Drive(_)
+            | Engine::Phaser(_)
+            | Engine::Crush(_)
+            | Engine::Compressor(_)
+            | Engine::Pump(_)
+            | Engine::Amp(_) => {}
         }
     }
 
@@ -337,6 +363,8 @@ impl Engine {
             // The vocoder's `Device` modulator is the same key slice (empty falls back to self-modulation); `Sample`
             // ignores it.
             Engine::Vocoder(e) => Effect::process(e, input, out_l, out_r, &ctx),
+            // The robot forwards the same key slice to its vocoder; an empty key falls back to self-modulation.
+            Engine::Robot(e) => Effect::process(e, input, out_l, out_r, &ctx),
         }
     }
 
@@ -352,6 +380,7 @@ impl Engine {
             Engine::Pump(pump) => pump.is_silent(),
             Engine::Amp(amp) => amp.is_silent(),
             Engine::Vocoder(vocoder) => vocoder.is_silent(),
+            Engine::Robot(robot) => robot.is_silent(),
         }
     }
 
@@ -369,6 +398,7 @@ impl Engine {
             Engine::Pump(pump) => pump.clear(),
             Engine::Amp(amp) => amp.clear(),
             Engine::Vocoder(vocoder) => vocoder.clear(),
+            Engine::Robot(robot) => robot.clear(),
         }
     }
 
@@ -387,8 +417,28 @@ impl Engine {
             Engine::Pump(_) => None,
             Engine::Amp(_) => None,
             Engine::Vocoder(_) => None,
+            Engine::Robot(_) => None,
             Engine::Delay(delay) => Some(delay),
         }
+    }
+}
+
+/// Hand `slot`'s looped sample to one engine only when the slot's `Arc` pointer changed, so the same sample does not
+/// restart its loop every block.
+fn refresh_engine_sample(
+    slot: &EffectSlot,
+    seen: &mut Option<Arc<[f32]>>,
+    set: impl FnOnce(Option<Arc<[f32]>>),
+) {
+    let sample = slot.sample();
+    let changed = match (seen.as_ref(), sample.as_ref()) {
+        (Some(old), Some(new)) => !Arc::ptr_eq(old, new),
+        (None, None) => false,
+        (Some(_), None) | (None, Some(_)) => true,
+    };
+    if changed {
+        set(sample.clone());
+        *seen = sample;
     }
 }
 
@@ -418,6 +468,8 @@ fn build_engine(
         EffectKind::Amp => Some(Engine::Amp(Amp::new(sample_rate))),
         // A vocoder lays out its two 16-band banks and envelope followers once, at the allocation a kind change already is.
         EffectKind::Vocoder => Some(Engine::Vocoder(Vocoder::new(sample_rate))),
+        // The robot wraps one vocoder, laying out the same two 16-band banks at the allocation a kind change already is.
+        EffectKind::Robot => Some(Engine::Robot(Robot::new(sample_rate))),
         // A MIDI effect lives in the note path, not in an audio engine: the mixer builds nothing for it.
         EffectKind::MidiDelay | EffectKind::Chord | EffectKind::Arpeggiator => None,
     }
@@ -475,8 +527,8 @@ struct StripEffect {
     feeding: bool,
     /// How many blocks this effect was actually run in.
     runs: usize,
-    /// The vocoder sample `Arc` the engine currently holds, so a block can compare pointers instead of resetting the loop.
-    vocoder_sample: Option<Arc<[f32]>>,
+    /// The vocoder or robot sample `Arc` the engine currently holds, so a block can compare pointers instead of resetting the loop.
+    modulator_sample: Option<Arc<[f32]>>,
 }
 
 /// One of the rack's two effects: the engine, the send every strip sums into, and the two wet sides it returns.
@@ -487,8 +539,8 @@ struct RackEffect {
     /// How many blocks this effect was actually run in, counted for the same reason a strip's is: a skip makes no sound, so
     /// nothing audible can show it.
     runs: usize,
-    /// The vocoder sample `Arc` the engine currently holds, for the same pointer comparison a strip's slot does.
-    vocoder_sample: Option<Arc<[f32]>>,
+    /// The vocoder or robot sample `Arc` the engine currently holds, for the same pointer comparison a strip's slot does.
+    modulator_sample: Option<Arc<[f32]>>,
 }
 
 /// One device as the audio thread holds it.
@@ -788,7 +840,7 @@ fn render_slot(
     for (index, effect) in slot.effects.iter_mut().enumerate() {
         if let Some(engine) = effect.engine.as_mut() {
             engine.set(&strip.slots[index], tempo);
-            engine.refresh_sample(&slot.state.slots[index], &mut effect.vocoder_sample);
+            engine.refresh_sample(&slot.state.slots[index], &mut effect.modulator_sample);
         }
         effect.feeding = false;
     }
@@ -1123,14 +1175,14 @@ impl Mixer {
                     wet_l: vec![0.0; max_block],
                     wet_r: vec![0.0; max_block],
                     runs: 0,
-                    vocoder_sample: None,
+                    modulator_sample: None,
                 },
                 RackEffect {
                     engine: None,
                     wet_l: vec![0.0; max_block],
                     wet_r: vec![0.0; max_block],
                     runs: 0,
-                    vocoder_sample: None,
+                    modulator_sample: None,
                 },
             ],
             rack_sends: [vec![0.0; max_block], vec![0.0; max_block]],
@@ -1252,7 +1304,7 @@ impl Mixer {
                 continue;
             };
             engine.set(rslot, bpm);
-            engine.refresh_sample(slot, &mut effect.vocoder_sample);
+            engine.refresh_sample(slot, &mut effect.modulator_sample);
             let n = sends[index].len().min(left.len()).min(right.len());
             // The same gate a strip's return has, and the reason an idle room costs nothing: an effect that is off, or whose
             // send is shut and whose tail has died, is not run at all. A reverb left running on a shut send is not merely
@@ -1779,7 +1831,7 @@ impl Mixer {
             mix: vec![0.0; block],
             feeding: false,
             runs: 0,
-            vocoder_sample: None,
+            modulator_sample: None,
         }
     }
 
@@ -1808,7 +1860,7 @@ impl Mixer {
                 effect.engine = build_engine(kind, rate, &mut self.spares);
                 // A new engine starts holding nothing: its first `set` pass refreshes the sample from the slot, even if the
                 // slot's `Arc` is the same one the old engine last saw.
-                effect.vocoder_sample = None;
+                effect.modulator_sample = None;
             }
         }
         for which in 0..self.rack.len() {
@@ -1822,7 +1874,7 @@ impl Mixer {
                 give_back(old.take_line(), &mut self.spares);
             }
             effect.engine = build_engine(kind, rate, &mut self.spares);
-            effect.vocoder_sample = None;
+            effect.modulator_sample = None;
         }
     }
 }
@@ -1845,6 +1897,30 @@ mod tests {
         let mut engine = build_engine(EffectKind::Vocoder, 48_000.0, &mut spares)
             .expect("a vocoder engine builds");
         assert_eq!(engine.kind(), EffectKind::Vocoder);
+        assert!(!engine.is_delay());
+
+        let mut seen = None;
+        engine.refresh_sample(&slot, &mut seen);
+        assert!(seen.is_none(), "an empty slot leaves no sample seen");
+        let sample: Arc<[f32]> = Arc::from(vec![0.5f32; 32]);
+        slot.set_sample(Some(Arc::clone(&sample)));
+        engine.refresh_sample(&slot, &mut seen);
+        assert!(
+            seen.as_ref().is_some_and(|held| Arc::ptr_eq(held, &sample)),
+            "the mixer remembers the slot's sample pointer"
+        );
+        slot.set_sample(None);
+        engine.refresh_sample(&slot, &mut seen);
+        assert!(seen.is_none(), "clearing the slot clears the engine's copy");
+    }
+
+    #[test]
+    fn a_robot_engine_builds_and_refreshes_its_sample() {
+        let mut spares: [Option<Delay>; 0] = [];
+        let slot = EffectSlot::new(EffectKind::Robot);
+        let mut engine =
+            build_engine(EffectKind::Robot, 48_000.0, &mut spares).expect("a robot engine builds");
+        assert_eq!(engine.kind(), EffectKind::Robot);
         assert!(!engine.is_delay());
 
         let mut seen = None;

@@ -5714,6 +5714,65 @@ fn a_vocoder_sample_name_survives_save_and_load() {
 }
 
 #[test]
+fn a_robot_slot_and_its_sample_name_survive_save_and_load() {
+    assert_eq!(SAVE_VERSION, 45, "ROBOT is appended without a migration");
+    let data = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let source = data.path().join("phrase.wav");
+    let tone: Vec<f32> = (0..441)
+        .map(|i| (std::f32::consts::TAU * 220.0 * i as f32 / 22_050.0).sin() * 0.5)
+        .collect();
+    std::fs::write(&source, acid_app::wav::encode(&tone, 22_050.0)).unwrap();
+    let stored = acid_app::persist::store_vocoder_sample(&source, "Phrase", data.path()).unwrap();
+    assert_eq!(stored, "Phrase");
+
+    let rack = Rack::from_saved(&SavedState::default());
+    let slot = &rack.device().state.slots[0];
+    slot.set_kind(EffectKind::Robot);
+    slot.set_sample_name(Some(Arc::from(stored.as_str())));
+    let saved = rack_to_saved(&rack);
+    assert_eq!(
+        saved.devices[0].mix.slots[0].kind, 13,
+        "ROBOT is stored as its catalogue index"
+    );
+    assert_eq!(
+        saved.devices[0].mix.slots[0].sample.as_deref(),
+        Some("Phrase"),
+        "the robot slot shares the vocoder sample-name field"
+    );
+    save(dir.path(), &saved).unwrap();
+
+    let opened = load_or_default(dir.path());
+    assert_eq!(opened.version, SAVE_VERSION);
+    assert_eq!(
+        opened.devices[0].mix.slots[0].kind, 13,
+        "the kind index survives the file"
+    );
+    assert_eq!(
+        opened.devices[0].mix.slots[0].sample.as_deref(),
+        Some("Phrase"),
+        "the sample name survives the file"
+    );
+    let shared = saved_to_shared(&opened);
+    assert_eq!(shared.slots[0].kind(), EffectKind::Robot);
+    assert_eq!(
+        shared.slots[0].play_routing(),
+        Routing::Insert,
+        "a restored robot is still insert-only"
+    );
+    assert_eq!(shared.slots[0].sample_name().as_deref(), Some("Phrase"));
+    let notice = acid_app::persist::restore_vocoder_sample(&shared.slots[0], data.path(), RATE);
+    assert_eq!(
+        notice, None,
+        "the robot sample resolves from the shared store"
+    );
+    assert!(
+        shared.slots[0].sample().is_some(),
+        "and the decoded modulator lands on the robot slot"
+    );
+}
+
+#[test]
 fn a_missing_vocoder_sample_loads_silent_with_a_notice() {
     let data = tempfile::tempdir().unwrap();
     let mut state = SavedState::default();

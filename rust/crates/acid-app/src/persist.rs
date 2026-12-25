@@ -416,9 +416,9 @@ pub struct SavedSlot {
     #[serde(deserialize_with = "deserialize_six_knobs")]
     pub knobs: [f32; 6],
     pub switches: [bool; 2],
-    /// The **name** of a vocoder slot's modulator sample in the `<data>/vocoder` store, never its samples: the file is
-    /// copied beside the store's other samples when it is loaded, and a document carries the word the store knows it by. An
-    /// absent field — a version-42 and earlier document — reads as `None`, which is a vocoder with a silent modulator.
+    /// The **name** of a `VOCODER` or `ROBOT` slot's modulator sample in the `<data>/vocoder` store, never its samples: the
+    /// file is copied beside the store's other samples when it is loaded, and a document carries the word the store knows it
+    /// by. An absent field — a version-42 and earlier document — reads as `None`, which is a vocoder with a silent modulator.
     pub sample: Option<String>,
 }
 
@@ -2978,6 +2978,9 @@ fn sanitize_slot(slot: &mut SavedSlot, fallback: EffectKind, allow_midi: bool, v
         // The vocoder's three positions are plain 0…1 as well: `SOURCE` is a detent of the three modulators and `MIX` / `SHIFT`
         // are positions, so the loop above has already done the narrowing it needs.
         EffectKind::Vocoder => {}
+        // The robot shares the vocoder's three live positions (`SOURCE`, `MIX`, `SHIFT`) and leaves the other three inert at
+        // their launch `0.0`, so the loop above already clamped everything it needs.
+        EffectKind::Robot => {}
         EffectKind::MidiDelay | EffectKind::Chord | EffectKind::Arpeggiator => {}
     }
 }

@@ -69,9 +69,9 @@ macro_rules! catalogue {
 
         impl EffectKind {
             /// Every kind, in the order the picker offers them — which is also the order the file records.
-            // The `13` is the number of entries below: the compiler rejects a table whose length disagrees, so a
+            // The `14` is the number of entries below: the compiler rejects a table whose length disagrees, so a
             // new kind is one entry plus this one number, and a reorder is what the pin test below rejects.
-            pub const ALL: [EffectKind; 13] = [$(EffectKind::$variant),*];
+            pub const ALL: [EffectKind; 14] = [$(EffectKind::$variant),*];
 
             /// The word in the column's heading, after `TRACK` or `GLOBAL`, and in the picker's rows.
             pub fn label(self) -> &'static str {
@@ -122,17 +122,17 @@ macro_rules! catalogue {
                 }
             }
 
-            /// Whether picking this kind into a slot resets its six positions to [`Self::launch`]. `PUMP` and `AMP` do: their
-            /// defaults are their whole sound, and inheriting another kind's positions would leave one off the beat and the
-            /// other silent.
+            /// Whether picking this kind into a slot resets its six positions to [`Self::launch`]. `PUMP`, `AMP` and `ROBOT` do:
+            /// their defaults are their whole sound, and inheriting another kind's positions would leave one off the beat, the
+            /// other silent, or the robot without its launch tuning.
             pub fn resets_knobs(self) -> bool {
                 match self {
                     $(EffectKind::$variant => $resets_knobs,)*
                 }
             }
 
-            /// Whether a track slot of this kind can choose `SEND` or `INSERT`. Audio effects do; `PUMP` is always inserted, and a
-            /// MIDI effect has no audio path at all.
+            /// Whether a track slot of this kind can choose `SEND` or `INSERT`. Audio effects do; `PUMP`, `VOCODER` and `ROBOT`
+            /// are always inserted, and a MIDI effect has no audio path at all.
             pub fn routable(self) -> bool {
                 match self {
                     $(EffectKind::$variant => $routable,)*
@@ -355,6 +355,29 @@ catalogue! {
         resets_knobs: false,
         routable: false,
     },
+    /// A simplified 1970s robot voice: the 16-band vocoder with its tuning fixed, so its defaults are the whole sound.
+    /// Appended at 13; insert-only like `PUMP` and `VOCODER`.
+    Robot => {
+        label: "ROBOT",
+        knobs: ["SOURCE", "MIX", "SHIFT", "", "", ""],
+        // The `MOD` door is a door, not a state — like the compressor's `SC` key and the vocoder's `MOD`, its light is the
+        // slot's own state and no `KindSwitch` describes it.
+        switches: [None, None],
+        // `SOURCE` at DEVICE (with no key, so it listens to its own sound — the `SELF` fallback), `MIX` 90% wet and `SHIFT`
+        // centred: the fixed robot tuning supplies the rest, and a held chord is audible at once.
+        launch: [
+            ModSource::Device.index() as f32 / (ModSource::ALL.len() - 1) as f32,
+            0.9,
+            0.5,
+            0.0,
+            0.0,
+            0.0,
+        ],
+        says: "A simplified vocoder tuned for a 70s robot voice: SOURCE picks DEVICE or SAMPLE, MIX blends the dry carrier, SHIFT moves the formants; best is SAMPLE with a dry spoken phrase or DEVICE keyed to a voice-like track while you hold a chord.",
+        is_midi: false,
+        resets_knobs: true,
+        routable: false,
+    },
 }
 
 impl EffectKind {
@@ -416,7 +439,8 @@ impl EffectKind {
             | EffectKind::Compressor
             | EffectKind::Pump
             | EffectKind::Amp
-            | EffectKind::Vocoder => None,
+            | EffectKind::Vocoder
+            | EffectKind::Robot => None,
             EffectKind::MidiDelay => Some(midi_fx::Setting::midi_delay(
                 nearest(slot.knob(0), &Division::ALL),
                 slot.knob(1),
@@ -450,7 +474,8 @@ impl EffectKind {
             | EffectKind::Compressor
             | EffectKind::Pump
             | EffectKind::Amp
-            | EffectKind::Vocoder => value,
+            | EffectKind::Vocoder
+            | EffectKind::Robot => value,
             EffectKind::MidiDelay => match index {
                 0 => position_of(nearest(value, &Division::ALL), &Division::ALL),
                 1 | 2 => value,
@@ -559,6 +584,7 @@ mod tests {
                 EffectKind::Arpeggiator,
                 EffectKind::Amp,
                 EffectKind::Vocoder,
+                EffectKind::Robot,
             ]
         );
         assert_eq!(
@@ -772,6 +798,27 @@ mod tests {
             ModSource::Device,
             "a fresh vocoder listens to its key, which is SELF until one is picked"
         );
+        // The robot is appended at index 13: the simplified vocoder, with a three-knob face and fixed tuning, insert-only
+        // and resetting its six positions to its own launch on pick. Its SOURCE key still writes `knobs[0]`, at DEVICE.
+        assert_eq!(EffectKind::Robot.index(), 13);
+        assert_eq!(EffectKind::Robot.label(), "ROBOT");
+        assert_eq!(
+            EffectKind::Robot.knobs(),
+            ["SOURCE", "MIX", "SHIFT", "", "", ""]
+        );
+        assert_eq!(EffectKind::Robot.switches(), [None, None]);
+        assert_eq!(EffectKind::Robot.launch(), [0.0, 0.9, 0.5, 0.0, 0.0, 0.0]);
+        assert_eq!(EffectKind::Robot.knob_count(), 3);
+        assert_eq!(EffectKind::Robot.pages(), 1);
+        assert!(!EffectKind::Robot.is_midi());
+        assert!(EffectKind::Robot.resets_knobs());
+        assert!(!EffectKind::Robot.routable());
+        assert_eq!(
+            ModSource::from_position(EffectKind::Robot.launch()[0]),
+            ModSource::Device,
+            "a fresh robot launches on DEVICE, which is SELF until a key is picked"
+        );
+        assert_eq!(EffectKind::ALL.last(), Some(&EffectKind::Robot));
         assert_eq!(
             EffectKind::from_index(200),
             *EffectKind::ALL.last().unwrap()
@@ -946,6 +993,7 @@ mod tests {
             EffectKind::Compressor,
             EffectKind::Pump,
             EffectKind::Vocoder,
+            EffectKind::Robot,
         ] {
             for device in DeviceKind::ALL {
                 assert!(kind.offered_for(false, device), "{kind:?} {device:?}");
@@ -970,6 +1018,7 @@ mod tests {
             (K::Arpeggiator, 10),
             (K::Amp, 11),
             (K::Vocoder, 12),
+            (K::Robot, 13),
         ];
         for (kind, n) in expect {
             assert_eq!(kind.index(), n, "{kind:?} is saved as {n}");

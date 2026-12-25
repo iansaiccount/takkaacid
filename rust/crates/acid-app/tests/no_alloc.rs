@@ -308,6 +308,27 @@ fn the_audio_path_never_allocates() {
         pumped, 0,
         "a pump in a slot allocated {pumped} times in the mix path"
     );
+    // And the robot voice, which wraps the vocoder's two 16-band banks behind fixed tuning: its slot builds on the warm-up
+    // block, the loaded sample is handed over once, and the measured blocks only read and write the banks and envelopes.
+    let robot_sample: Arc<[f32]> = Arc::from(
+        (0..441)
+            .map(|i| (std::f32::consts::TAU * 220.0 * i as f32 / 22_050.0).sin() * 0.5)
+            .collect::<Vec<f32>>(),
+    );
+    rack.devices()[0].state.slots[0].set_kind(acid_app::effects::EffectKind::Robot);
+    rack.devices()[0].state.slots[0].set_on(true);
+    rack.devices()[0].state.slots[0].set_knob(0, 1.0);
+    rack.devices()[0].state.slots[0].set_sample(Some(robot_sample));
+    mixer.render(&mut mix, &mut mix_r); // warm-up: `reconcile` builds the robot and refreshes its sample
+    reset();
+    for _ in 0..1_000 {
+        mixer.render(&mut mix, &mut mix_r);
+    }
+    let roboted = count();
+    assert_eq!(
+        roboted, 0,
+        "a robot in a slot allocated {roboted} times in the mix path"
+    );
     // Put the crush back for the inserted window below; the pump's send window above already armed the slot's send.
     rack.devices()[0].state.slots[0].set_kind(acid_app::effects::EffectKind::Crush);
     // And the same slot **inserted**, which is the second reading of that one send knob: the engine runs over the strip's

@@ -2518,6 +2518,68 @@ fn an_inserted_slot_that_is_off_is_a_bypass() {
 }
 
 #[test]
+fn robot_is_insert_only_and_vocodes_with_its_sample() {
+    // A `ROBOT` slot ignores a stored `SEND` byte and always plays in the channel, like the vocoder. Loaded with a phrase
+    // sample and fully wet, it vocodes the strip's carrier to something distinct from the dry strip; switched off it is the
+    // same bypass every other inserted kind is.
+    let sample: Arc<[f32]> = Arc::from(
+        (0..441)
+            .map(|i| (std::f32::consts::TAU * 220.0 * i as f32 / 22_050.0).sin() * 0.5)
+            .collect::<Vec<f32>>(),
+    );
+    let render = |robot: bool, on: bool| -> Vec<f32> {
+        let rack = rack_of(1);
+        let state = Arc::clone(&rack.device().state);
+        rack.set_transport(Transport::Playing);
+        state.volume.set(0.25);
+        state.set_pattern(Arc::new(Pattern::from_steps([Step::note(Pitch::A, 1); 16])));
+        let slot = &state.slots[0];
+        if robot {
+            slot.set_kind(EffectKind::Robot);
+            slot.set_on(on);
+            slot.set_routing(Routing::Send);
+            slot.set_knob(0, 1.0); // SOURCE = SAMPLE
+            slot.set_knob(1, 1.0); // MIX fully wet
+            slot.set_knob(2, 0.5);
+            slot.set_sample(Some(Arc::clone(&sample)));
+            assert_eq!(
+                slot.play_routing(),
+                Routing::Insert,
+                "a robot is inserted whatever routing byte the slot stores"
+            );
+            state.sends[0].set(1.0);
+        }
+        const BLOCK: usize = 512;
+        let mut mixer = Mixer::new(RATE, BLOCK, rack.bus(), false);
+        let mut left = vec![0.0f32; BLOCK];
+        let mut right = vec![0.0f32; BLOCK];
+        let mut out = Vec::with_capacity(BLOCK * 32);
+        for _ in 0..32 {
+            mixer.render(&mut left, &mut right);
+            out.extend_from_slice(&left);
+        }
+        out
+    };
+    let dry = render(false, false);
+    let robot_off = render(true, false);
+    assert_eq!(robot_off, dry, "an off robot insert is the strip itself");
+    let robot_on = render(true, true);
+    assert!(
+        peak_of(&robot_on) > 0.005,
+        "an inserted robot with a loaded sample must sound: {}",
+        peak_of(&robot_on)
+    );
+    let diff = dry
+        .iter()
+        .zip(&robot_on)
+        .fold(0.0f32, |m, (a, b)| m.max((a - b).abs()));
+    assert!(
+        diff > 0.01,
+        "the robot's vocoded carrier must differ from the dry strip: {diff}"
+    );
+}
+
+#[test]
 fn an_inserts_mix_is_the_send_knob() {
     // At the left the dry is untouched, at the right the slot's processed sound replaces it, and in between the dry is **scaled by
     // `1 - mix`** — the law that makes a knob a wet/dry control and not a send. A send leaves the dry alone at every setting, so the

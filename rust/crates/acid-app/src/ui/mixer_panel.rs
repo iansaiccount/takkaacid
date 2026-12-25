@@ -649,6 +649,12 @@ fn draw_slot_row(
                 ui, state, rects, effect, slot, row, scope, control, page, key, scale, palette,
             );
         }
+        // TODO(Task 3): replaced by `draw_robot_row`; the vocoder row is the temporary compile-required stand-in.
+        crate::effects::EffectKind::Robot => {
+            draw_vocoder_row(
+                ui, state, rects, effect, slot, row, scope, control, page, key, scale, palette,
+            );
+        }
         EffectKind::MidiDelay | EffectKind::Chord | EffectKind::Arpeggiator => {
             draw_midi_row(
                 ui,
