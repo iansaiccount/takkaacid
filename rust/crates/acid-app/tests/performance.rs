@@ -332,7 +332,7 @@ fn automation_lock_covers_focused_mixer_and_track_effect_controls() {
     assert!((rack.devices()[0].state.slots[0].knob(0) - 0.2).abs() < 1e-3);
 
     assert!(apply_cc(&rack, "any", 0, 21, 127));
-    assert_eq!(rack.solo(), Some(second), "focused SOLO follows the lock");
+    assert_eq!(rack.soloed(), vec![second], "focused SOLO follows the lock");
     assert!(rack.devices()[1].state.is_soloed());
     assert!(!rack.devices()[0].state.is_soloed());
 }
@@ -1527,7 +1527,7 @@ fn a_solo_toggle_hears_one_machine_and_toggles_back() {
     );
 
     assert!(apply_cc(&rack, "any", 0, 50, 127));
-    assert_eq!(rack.solo(), Some(second_number));
+    assert_eq!(rack.soloed(), vec![second_number]);
     assert!(second.solo_active());
     assert!(second.is_soloed());
     assert!(!first.is_soloed());
@@ -1536,9 +1536,9 @@ fn a_solo_toggle_hears_one_machine_and_toggles_back() {
 
     // Releasing the button does not toggle; the next press clears SOLO.
     assert!(apply_cc(&rack, "any", 0, 50, 0));
-    assert_eq!(rack.solo(), Some(second_number));
+    assert_eq!(rack.soloed(), vec![second_number]);
     assert!(apply_cc(&rack, "any", 0, 50, 127));
-    assert_eq!(rack.solo(), None);
+    assert!(rack.soloed().is_empty());
     assert!(!second.solo_active());
     assert!(!second.is_soloed());
     assert!(!first.is_silenced());
@@ -1562,21 +1562,75 @@ fn a_focused_solo_toggle_uses_the_selected_machine() {
 
     rack.performance().set_focus_device(second);
     assert!(apply_cc(&rack, "any", 0, 51, 127));
-    assert_eq!(rack.solo(), Some(second));
+    assert_eq!(rack.soloed(), vec![second]);
     assert!(rack.devices()[1].state.is_soloed());
     assert!(apply_cc(&rack, "any", 0, 51, 0));
 
     rack.performance().set_focus_device(first);
     assert!(apply_cc(&rack, "any", 0, 51, 127));
     assert_eq!(
-        rack.solo(),
-        Some(first),
+        rack.soloed(),
+        vec![first],
         "the button follows the selected machine"
     );
     assert!(rack.devices()[0].state.is_soloed());
     assert!(apply_cc(&rack, "any", 0, 51, 0));
     assert!(apply_cc(&rack, "any", 0, 51, 127));
-    assert_eq!(rack.solo(), None);
+    assert!(rack.soloed().is_empty());
+}
+
+#[test]
+fn midi_solo_and_mute_are_normal_clicks_on_the_chain() {
+    let mut rack = two_device_rack();
+    let first = rack.devices()[0].number;
+    let second = rack.devices()[1].number;
+    rack.click_solo(0, false);
+    rack.click_solo(1, true);
+    assert_eq!(rack.soloed(), vec![first, second]);
+    rack.click_mute(0, false);
+    rack.click_mute(1, true);
+    assert!(rack.devices()[0].state.is_muted());
+    assert!(rack.devices()[1].state.is_muted());
+    cc_map(
+        &rack,
+        vec![
+            (
+                60,
+                PerformanceTarget::Solo {
+                    device: DeviceScope::Device(first),
+                },
+            ),
+            (
+                61,
+                PerformanceTarget::Mute {
+                    device: DeviceScope::Device(first),
+                },
+            ),
+        ],
+    );
+
+    assert!(apply_cc(&rack, "any", 0, 60, 127));
+    assert_eq!(
+        rack.soloed(),
+        vec![first],
+        "a MIDI SOLO press is a normal click: it isolates the pressed device"
+    );
+    assert!(apply_cc(&rack, "any", 0, 60, 0));
+    assert!(apply_cc(&rack, "any", 0, 60, 127));
+    assert!(rack.soloed().is_empty(), "a second press clears it");
+
+    assert!(apply_cc(&rack, "any", 0, 61, 127));
+    assert!(rack.devices()[0].state.is_muted());
+    assert!(
+        !rack.devices()[1].state.is_muted(),
+        "a MIDI MUTE press is a normal click: it leaves only the pressed device muted"
+    );
+    assert!(apply_cc(&rack, "any", 0, 61, 0));
+    assert!(apply_cc(&rack, "any", 0, 61, 127));
+    assert!(
+        rack.devices().iter().all(|device| !device.state.is_muted()),
+        "a second press unmutes all"
+    );
 }
 #[test]
 fn explicit_targets_gate_unselected_machines_and_the_selected_machine_always_accepts_them() {

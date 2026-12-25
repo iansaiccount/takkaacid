@@ -372,7 +372,7 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, s: f32, p: &
             }
         }
 
-        let soloed = state.solo == Some(cell.number);
+        let soloed = state.solo.contains(&cell.number);
         let solo = transport::transport_button(
             ui,
             &format!("device-solo-{index}"),
@@ -387,7 +387,8 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, s: f32, p: &
             if learning {
                 learn::pick(state, &performance, solo_target);
             } else {
-                state.device_request = Some(Request::ToggleSolo(index));
+                let chain = ui.input(|input| input.modifiers.shift);
+                state.device_request = Some(Request::ClickSolo { index, chain });
             }
         }
 
@@ -407,7 +408,8 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, s: f32, p: &
             } else {
                 // The index it was drawn for, not the selected one: muting the device on the panel when another was clicked
                 // is the bug this carries the index to avoid.
-                state.device_request = Some(Request::SetMute(index, !cell.muted));
+                let chain = ui.input(|input| input.modifiers.shift);
+                state.device_request = Some(Request::ClickMute { index, chain });
             }
         }
 

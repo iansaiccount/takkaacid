@@ -96,8 +96,8 @@ catalogue! {
     Mix => Tip { title: "MIX", what: "Swaps the knobs, the performance row and the step keys for the console: eight strips and a master.", shortcut: Some("shift+M or Shift+Tab: toggle the mixer") },
     Volume => Tip { title: "VOLUME", what: "The machine's own output level, before the strip fader and the master ceiling. Drag or wheel to set it.", shortcut: None },
     MixFader => Tip { title: "MIX FADER", what: "The machine's own VOLUME, seen from the console: drag up for louder, down for quieter.", shortcut: None },
-    MixMute => Tip { title: "MIX MUTE", what: "Silences this strip. A muted strip stops feeding its slots; the tail already in the room keeps ringing.", shortcut: None },
-    MixSolo => Tip { title: "MIX SOLO", what: "Hears this strip and silences the others; a soloed strip plays even if muted by hand, and clearing solo restores every manual mute. Mute automation is suspended while solo is on.", shortcut: None },
+    MixMute => Tip { title: "MIX MUTE", what: "Silences this strip. A muted strip stops feeding its slots; the tail already in the room keeps ringing. Click isolates that strip, or clears it when it is the only one muted; Shift-click adds it to the mute chain, or clears the chain when it is already in it.", shortcut: None },
+    MixSolo => Tip { title: "MIX SOLO", what: "Hears this strip and silences the others. Click isolates that strip, or clears it when it is the only one soloed; Shift-click adds it to the solo chain, or clears the chain when it is already in it. A soloed strip plays even if muted by hand, clearing solo restores every manual mute, and mute automation is suspended while solo is on.", shortcut: None },
     MixKeyLock => Tip { title: "MIX KEY LOCK", what: "Notes from an open MIDI port and the computer keyboard play only this strip, whatever cell is selected or NOTE FOCUS says. Click again to clear it, or another strip's key to move it. CTRL ONLY machines still ignore notes.", shortcut: None },
     MixAutoLock => Tip { title: "MIX AUTO LOCK", what: "Focused controller mappings drive only this strip, whatever cell is selected; explicit DEV n bindings and rack or global targets stay on their own. Click again to clear it, or another strip's key to move it.", shortcut: None },
     /// The mixer's own controls: one entry per section — the four sends, the tap they are taken at, the two slots and the heading
@@ -170,9 +170,9 @@ catalogue! {
     /// A device's cell in the strip: put that device on the panel, or drag it to another slot.
     DeviceCell => Tip { title: "DEVICE", what: "Click: that device on the panel, with its knobs, its pattern and the step you were editing. Drag: move it to another slot in the rack.", shortcut: Some("ctrl + 1..8: the same, from the keyboard") },
     /// That cell's MUTE key.
-    DeviceMute => Tip { title: "MUTE", what: "Silences that device without stopping it, so unmuting rejoins on the beat.", shortcut: None },
+    DeviceMute => Tip { title: "MUTE", what: "Silences that device without stopping it, so unmuting rejoins on the beat. Click isolates that device, or clears it when it is the only one muted; Shift-click adds it to the mute chain, or clears the chain when it is already in it.", shortcut: None },
     /// That cell's SOLO key.
-    DeviceSolo => Tip { title: "SOLO", what: "Hears that device and silences the others without changing their manual mutes; click again to clear it.", shortcut: None },
+    DeviceSolo => Tip { title: "SOLO", what: "Hears that device and silences the others without changing their manual mutes. Click isolates that device, or clears it when it is the only one soloed; Shift-click adds it to the solo chain, or clears the chain when it is already in it. A soloed device plays even when muted by hand, and clearing solo restores every manual mute.", shortcut: None },
     /// That cell's keyboard-lock key.
     DeviceKeyLock => Tip { title: "KEY LOCK", what: "Notes from an open MIDI port and the computer keyboard play only that device, whatever cell is selected or NOTE FOCUS says. Click again to clear it, or another cell's key to move it. CTRL ONLY machines still ignore notes.", shortcut: None },
     /// That cell's automation-lock key.

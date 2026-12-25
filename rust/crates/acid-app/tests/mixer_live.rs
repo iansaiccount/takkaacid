@@ -378,11 +378,14 @@ fn the_solo_key_asks_to_toggle_that_strip_and_explains_itself() {
     );
     assert_eq!(
         panel.device_request,
-        Some(acid_app::device::Request::ToggleSolo(0)),
+        Some(acid_app::device::Request::ClickSolo {
+            index: 0,
+            chain: false
+        }),
         "SOLO asks the rack to toggle this strip"
     );
     panel.device_request = None;
-    panel.solo = Some(panel.performance.focus_device());
+    panel.solo = vec![panel.performance.focus_device()];
     let words = painted_text(&run_frame(
         &ctx,
         design_screen(),
@@ -394,7 +397,54 @@ fn the_solo_key_asks_to_toggle_that_strip_and_explains_itself() {
         words.iter().any(|line| line == "SOLO ON"),
         "the soloed strip's key reads SOLO ON: {words:?}"
     );
-    panel.solo = None;
+
+    // Two strips in one solo chain both read SOLO ON.
+    let second = SharedState::new();
+    let mut two = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared), Arc::clone(&second)],
+        ..PanelState::default()
+    };
+    two.strip.cells = vec![
+        ui::strip::StripCell {
+            name: "ACID 1".to_string(),
+            kind: DeviceKind::Acid,
+            number: 1,
+            scheme: acid_app::device::Scheme::Black,
+            running: false,
+            muted: false,
+            key_locked: false,
+            auto_locked: false,
+        },
+        ui::strip::StripCell {
+            name: "ACID 2".to_string(),
+            kind: DeviceKind::Acid,
+            number: 2,
+            scheme: acid_app::device::Scheme::Black,
+            running: false,
+            muted: false,
+            key_locked: false,
+            auto_locked: false,
+        },
+    ];
+    two.solo = vec![1, 2];
+    let words = painted_text(&run_frame(
+        &ctx,
+        design_screen(),
+        &mut two,
+        &shared,
+        Vec::new(),
+    ));
+    assert_eq!(
+        words.iter().filter(|line| *line == "SOLO ON").count(),
+        2,
+        "both strips in the solo chain read SOLO ON: {words:?}"
+    );
+    assert!(
+        !words.iter().any(|line| line == "SOLO OFF"),
+        "no strip in the chain reads SOLO OFF: {words:?}"
+    );
+    panel.solo = Vec::new();
     let words = painted_text(&run_frame(
         &ctx,
         design_screen(),
@@ -443,6 +493,89 @@ fn the_solo_key_asks_to_toggle_that_strip_and_explains_itself() {
     assert!(
         tip.iter().any(|line| line.contains("MIX SOLO")),
         "SOLO explains itself: {tip:?}"
+    );
+}
+
+#[test]
+fn shift_click_on_the_mix_solo_or_mute_asks_for_the_chain() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        mixer: true,
+        states: vec![Arc::clone(&shared)],
+        ..PanelState::default()
+    };
+    let strip = &ui::mixer_panel::strip_rects(strips_area(), 1)[0];
+
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        strip.solo.center(),
+        Modifiers::SHIFT,
+    );
+    assert_eq!(
+        panel.device_request,
+        Some(acid_app::device::Request::ClickSolo {
+            index: 0,
+            chain: true
+        }),
+        "Shift-click on SOLO asks for the solo chain"
+    );
+
+    panel.device_request = None;
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        strip.mute.center(),
+        Modifiers::SHIFT,
+    );
+    assert_eq!(
+        panel.device_request,
+        Some(acid_app::device::Request::ClickMute {
+            index: 0,
+            chain: true
+        }),
+        "Shift-click on MUTE asks for the mute chain"
+    );
+
+    panel.device_request = None;
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        strip.solo.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(
+        panel.device_request,
+        Some(acid_app::device::Request::ClickSolo {
+            index: 0,
+            chain: false
+        }),
+        "a plain click on SOLO still asks for a normal click"
+    );
+
+    panel.device_request = None;
+    common::click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        strip.mute.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(
+        panel.device_request,
+        Some(acid_app::device::Request::ClickMute {
+            index: 0,
+            chain: false
+        }),
+        "a plain click on MUTE still asks for a normal click"
     );
 }
 

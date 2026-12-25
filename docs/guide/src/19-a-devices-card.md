@@ -19,7 +19,7 @@ Everything on it is about that one device, and every row acts on it immediately:
 - **`COLOUR`** — the theme this device wears. A click opens the list of them.
 - **`KIT`** — on a drum machine's card only: the name of the kit the device is playing, and a click opens the kit browser
   ([below](#the-kit)).
-- **`MUTE OFF` / `MUTE ON`** — the same mute as the cell's `M`, said in full.
+- **`MUTE OFF` / `MUTE ON`** — the same mute as the cell's `M`, said in full: a normal click isolates that device, and a `Shift`-click adds it to the mute chain or clears the chain when the device is already in it.
 - **`REMOVE`** — takes two clicks, like `CLEAR`. The second one is the answer.
 - **`DUPLICATE`** — a second machine of this one, carrying what the file keeps of it: the bank, the patch, the kit, the
   colour, the routing and the shuffle. The rack's performance map is shared, not copied. The copy lands last in the strip under

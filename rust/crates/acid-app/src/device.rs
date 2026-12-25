@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 
 use acid_core::sampler::Region;
 use acid_core::timing::clamp_bpm;
@@ -446,6 +446,27 @@ impl Device {
     }
 }
 
+/// The one click rule for mute and solo chains: `chain` is the current chain of device numbers, `number` the clicked
+/// device, and `shift` whether Shift was held.
+///
+/// A normal click isolates the clicked device (`{number}`), or clears the chain when that device is already the only one
+/// in it. A Shift-click adds the clicked device to the chain, or clears the whole chain when it is already in it.
+pub(crate) fn chain_after_click(chain: &[usize], number: usize, shift: bool) -> Vec<usize> {
+    if shift {
+        if chain.contains(&number) {
+            Vec::new()
+        } else {
+            let mut next = chain.to_vec();
+            next.push(number);
+            next
+        }
+    } else if chain == [number] {
+        Vec::new()
+    } else {
+        vec![number]
+    }
+}
+
 /// The rack's one mix: the master fader, the master meter, and the global reverb every strip sends into.
 ///
 /// An `Arc` of atomics rather than fields on each device, because it is not any device's — it is the bus's. `Rack` owns one
@@ -461,8 +482,6 @@ pub struct GlobalMix {
     pub master_peak: AtomicF32,
     /// Set by the mixer when the pre-limiter sum went over full scale; consumed by the panel's clip lamp. Never saved.
     pub clip: AtomicBool,
-    /// The device number the rack has soloed, or `usize::MAX` for none. Shared by the panel and the MIDI thread; never saved.
-    pub solo: AtomicUsize,
     /// The rack's two effect slots, in the band's order: every strip's send for a slot goes into that one instance — at the tap
     /// that strip's `PRE`/`POST` says — so a second send is a second *place* a strip can be put, not a second effect. Each slot
     /// is the same shape a strip's is: a kind, an `ON`, three positions and two switches.
@@ -498,20 +517,6 @@ impl GlobalMix {
         self.panic.fetch_add(1, Ordering::Release);
     }
 
-    /// The soloed device's number, if any.
-    pub fn soloed(&self) -> Option<usize> {
-        match self.solo.load(Ordering::Relaxed) {
-            usize::MAX => None,
-            number => Some(number),
-        }
-    }
-
-    /// Set or clear the shared soloed device number.
-    pub fn set_soloed(&self, number: Option<usize>) {
-        self.solo
-            .store(number.unwrap_or(usize::MAX), Ordering::Relaxed);
-    }
-
     /// The preview the panel last published, if one is sounding. A clone of the `Arc`, not of the samples.
     pub fn preview(&self) -> Option<Arc<[f32]>> {
         self.preview.load().as_ref().clone()
@@ -529,7 +534,6 @@ impl Default for GlobalMix {
             master: AtomicF32::new(1.0),
             master_peak: AtomicF32::new(0.0),
             clip: AtomicBool::new(false),
-            solo: AtomicUsize::new(usize::MAX),
             slots: std::array::from_fn(|slot| EffectSlot::new(EffectKind::DEFAULT_SLOTS[slot])),
             // Flat and off, like a strip's: the rack's EQ at the centre is a bypass, and a session that has never touched
             // it is filtered by nothing. The delay is off and its send is zero, so the default rack makes no echoes.
@@ -593,10 +597,14 @@ pub enum RemoveError {
 pub enum Request {
     /// Show this device on the panel.
     Select(usize),
-    /// Mute or unmute this device — the index the key was drawn for, never the selected one.
-    SetMute(usize, bool),
-    /// Toggle solo for this device — the index the key was drawn for, never the selected one.
-    ToggleSolo(usize),
+    /// Apply the mute click rule to this device — the index the key was drawn for, never the selected one. `chain` is
+    /// `true` when Shift was held: a normal click isolates the clicked device (or clears a single mute), a Shift-click
+    /// adds it to the chain or clears the whole chain when it is already in it.
+    ClickMute { index: usize, chain: bool },
+    /// Apply the solo click rule to this device — the index the key was drawn for, never the selected one. `chain` is
+    /// `true` when Shift was held: a normal click isolates the clicked device (or clears a single solo), a Shift-click
+    /// adds it to the chain or clears the whole chain when it is already in it.
+    ClickSolo { index: usize, chain: bool },
     /// Toggle the rack's keyboard lock for this device: set it when it names another device or none, clear it when it
     /// already names this one.
     ToggleKeyboardLock(usize),
@@ -835,7 +843,6 @@ impl Rack {
         // The rack's mix travels with the machines: a load that forgot the master would leave the console's one big fader
         // showing a number nothing on disk agreed with. The meter is not written — it is the last block's peak.
         crate::persist::apply_global(&saved.global, &self.global);
-        self.global.set_soloed(None);
         self.sync_solo();
         self.selected = 0;
         self.next_number = self
@@ -1256,9 +1263,6 @@ impl Rack {
                 None,
             ));
         }
-        if self.solo() == Some(removed_number) {
-            self.global.set_soloed(None);
-        }
         // A lock is live performance state and names a device number; one that pointed at the machine just removed has
         // nothing left to play or drive.
         if self.performance.keyboard_lock() == Some(removed_number) {
@@ -1390,24 +1394,45 @@ impl Rack {
         }
     }
 
-    /// The device number soloed, if any.
-    pub fn solo(&self) -> Option<usize> {
-        self.global.soloed()
+    /// The device numbers the rack has soloed, in rack order.
+    pub fn soloed(&self) -> Vec<usize> {
+        self.devices
+            .iter()
+            .filter(|device| device.state.is_soloed())
+            .map(|device| device.number)
+            .collect()
     }
 
-    /// Toggle solo on the device at `index`; one solo at a time. Monitoring only, so the document is not marked dirty.
-    pub fn toggle_solo(&mut self, index: usize) {
+    /// Apply the solo click rule to the device at `index`. Monitoring only, so the document is not marked dirty.
+    pub fn click_solo(&mut self, index: usize, shift: bool) {
         let Some(device) = self.devices.get(index) else {
             return;
         };
         let number = device.number;
-        let next = if self.solo() == Some(number) {
-            None
-        } else {
-            Some(number)
+        let chain = self.soloed();
+        let next = chain_after_click(&chain, number, shift);
+        let active = !next.is_empty();
+        for device in &self.devices {
+            device.state.set_solo(active, next.contains(&device.number));
+        }
+    }
+
+    /// Apply the mute click rule to the device at `index`.
+    pub fn click_mute(&mut self, index: usize, shift: bool) {
+        let Some(device) = self.devices.get(index) else {
+            return;
         };
-        self.global.set_soloed(next);
-        self.sync_solo();
+        let number = device.number;
+        let chain: Vec<usize> = self
+            .devices
+            .iter()
+            .filter(|device| device.state.is_muted())
+            .map(|device| device.number)
+            .collect();
+        let next = chain_after_click(&chain, number, shift);
+        for device in &self.devices {
+            device.state.set_mute(next.contains(&device.number));
+        }
     }
 
     /// Toggle the rack's keyboard lock on the device at `index`; one target at a time, and a second click clears it.
@@ -1438,13 +1463,13 @@ impl Rack {
         self.performance.set_automation_lock(next);
     }
 
-    /// Fan the rack's solo state out to every device's mixer gate.
+    /// Fan the rack's solo chain out to every device's mixer gate: `solo_active` is true when any device is soloed,
+    /// and each device's `solo_me` membership is kept as it was.
     pub fn sync_solo(&self) {
-        let solo = self.global.soloed();
+        let active = self.devices.iter().any(|device| device.state.is_soloed());
         for device in &self.devices {
-            device
-                .state
-                .set_solo(solo.is_some(), solo == Some(device.number));
+            let me = active && device.state.is_soloed();
+            device.state.set_solo(active, me);
         }
     }
 }
@@ -1594,6 +1619,18 @@ impl Rack {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chain_after_click_pins_every_transition() {
+        assert_eq!(chain_after_click(&[], 2, false), vec![2]);
+        assert_eq!(chain_after_click(&[1], 1, false), Vec::<usize>::new());
+        assert_eq!(chain_after_click(&[1], 2, false), vec![2]);
+        assert_eq!(chain_after_click(&[1, 2], 1, false), vec![1]);
+        assert_eq!(chain_after_click(&[1, 2], 3, false), vec![3]);
+        assert_eq!(chain_after_click(&[1], 2, true), vec![1, 2]);
+        assert_eq!(chain_after_click(&[1, 2], 1, true), Vec::<usize>::new());
+        assert_eq!(chain_after_click(&[1, 2], 3, true), vec![1, 2, 3]);
+    }
 
     #[test]
     fn toggling_a_lock_key_moves_the_lock_and_a_second_click_clears_it() {

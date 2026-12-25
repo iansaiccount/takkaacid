@@ -145,26 +145,26 @@ fn the_nano_solo_buttons_target_rack_slots_and_the_focused_device() {
     for (cc_number, device_number) in (32..=35u8).zip(numbers.iter().copied()) {
         sweep(&rack, "nanoKONTROL2", 0, cc_number);
         assert_eq!(
-            rack.solo(),
-            Some(device_number),
+            rack.soloed(),
+            vec![device_number],
             "SOLO {} targets the device in slot {}",
             cc_number - 31,
             cc_number - 31
         );
         sweep(&rack, "nanoKONTROL2", 0, cc_number);
-        assert_eq!(rack.solo(), None, "a second press clears SOLO");
+        assert!(rack.soloed().is_empty(), "a second press clears SOLO");
     }
 
     let focused = numbers[2];
     rack.performance().set_focus_device(focused);
     sweep(&rack, "nanoKONTROL2", 0, 36);
     assert_eq!(
-        rack.solo(),
-        Some(focused),
+        rack.soloed(),
+        vec![focused],
         "SOLO 5 follows the focused strip"
     );
     sweep(&rack, "nanoKONTROL2", 0, 36);
-    assert_eq!(rack.solo(), None);
+    assert!(rack.soloed().is_empty());
 }
 
 #[test]

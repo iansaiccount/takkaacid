@@ -1167,7 +1167,10 @@ fn a_poly_sampler_mutes_and_pans_in_the_mixer() {
     );
     assert_eq!(
         panel.device_request,
-        Some(Request::SetMute(0, true)),
+        Some(Request::ClickMute {
+            index: 0,
+            chain: false
+        }),
         "the strip's mute key addresses the PolySampler"
     );
     panel.device_request = None;
@@ -1180,7 +1183,13 @@ fn a_poly_sampler_mutes_and_pans_in_the_mixer() {
         strip.mute.center(),
         Modifiers::NONE,
     );
-    assert_eq!(panel.device_request, Some(Request::SetMute(0, false)));
+    assert_eq!(
+        panel.device_request,
+        Some(Request::ClickMute {
+            index: 0,
+            chain: false
+        })
+    );
 
     let pan = strip.pan.center();
     run_in(

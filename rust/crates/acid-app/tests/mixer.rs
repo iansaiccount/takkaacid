@@ -183,8 +183,8 @@ fn solo_silences_neighbours_and_restores_manual_mutes() {
     assert!(a.is_silenced(), "a manually muted strip is silent");
     assert!(!b.is_silenced());
 
-    rack.toggle_solo(0);
-    assert_eq!(rack.solo(), Some(a_number));
+    rack.click_solo(0, false);
+    assert_eq!(rack.soloed(), vec![a_number]);
     assert!(
         !a.is_silenced(),
         "the soloed strip plays even if it was muted by hand"
@@ -196,32 +196,176 @@ fn solo_silences_neighbours_and_restores_manual_mutes() {
     assert!(a.peak.get() > 0.01, "the soloed strip is heard");
     assert_eq!(b.peak.get(), 0.0, "the gated strip meters zero");
 
-    rack.toggle_solo(0);
-    assert_eq!(rack.solo(), None);
+    rack.click_solo(0, false);
+    assert!(rack.soloed().is_empty());
     assert!(a.is_silenced(), "clearing solo restores the manual mute");
     assert!(!b.is_silenced());
 
-    rack.toggle_solo(1);
-    assert_eq!(rack.solo(), Some(b_number));
+    rack.click_solo(1, false);
+    assert_eq!(rack.soloed(), vec![b_number]);
     assert!(a.is_silenced());
     assert!(!b.is_silenced());
     assert!(rack.move_device(1, 0));
     assert_eq!(
-        rack.solo(),
-        Some(b_number),
+        rack.soloed(),
+        vec![b_number],
         "solo follows the device number"
     );
     assert!(!rack.devices()[0].state.is_silenced());
     assert!(rack.devices()[1].state.is_silenced());
     rack.remove(0).expect("a rack of two may give one up");
-    assert_eq!(rack.solo(), None, "removing the soloed device clears solo");
+    assert!(
+        rack.soloed().is_empty(),
+        "removing the soloed device clears solo"
+    );
     assert!(!rack.devices()[0].state.solo_active());
+}
+
+#[test]
+fn solo_and_mute_chains_follow_the_click_rule() {
+    let mut rack = rack_of(3);
+    let numbers: Vec<usize> = rack.devices().iter().map(|device| device.number).collect();
+    let (a, b, c) = (numbers[0], numbers[1], numbers[2]);
+
+    rack.click_solo(1, false);
+    assert_eq!(rack.soloed(), vec![b], "a normal click isolates one device");
+    rack.click_solo(1, true);
+    assert!(
+        rack.soloed().is_empty(),
+        "a shift-click on the only soloed device clears it"
+    );
+    rack.click_solo(0, false);
+    rack.click_solo(1, true);
+    assert_eq!(rack.soloed(), vec![a, b], "shift adds to the solo chain");
+    rack.click_solo(2, false);
+    assert_eq!(
+        rack.soloed(),
+        vec![c],
+        "a normal click on a multi chain leaves just the clicked device"
+    );
+    rack.click_solo(0, false);
+    rack.click_solo(1, true);
+    rack.click_solo(2, true);
+    assert_eq!(
+        rack.soloed(),
+        vec![a, b, c],
+        "shift builds a three-device chain"
+    );
+    rack.click_solo(1, true);
+    assert!(
+        rack.soloed().is_empty(),
+        "shift on any member clears the whole chain"
+    );
+
+    rack.click_mute(1, false);
+    assert!(rack.devices()[1].state.is_muted());
+    assert!(!rack.devices()[0].state.is_muted());
+    rack.click_mute(1, true);
+    assert!(
+        rack.devices().iter().all(|device| !device.state.is_muted()),
+        "a shift-click on the only muted device clears the mute chain"
+    );
+    rack.click_mute(0, false);
+    rack.click_mute(1, true);
+    assert!(rack.devices()[0].state.is_muted());
+    assert!(rack.devices()[1].state.is_muted());
+    assert!(!rack.devices()[2].state.is_muted());
+    rack.click_mute(2, false);
+    assert!(!rack.devices()[0].state.is_muted());
+    assert!(!rack.devices()[1].state.is_muted());
+    assert!(rack.devices()[2].state.is_muted());
+    rack.click_mute(0, false);
+    rack.click_mute(1, true);
+    rack.click_mute(0, true);
+    assert!(
+        rack.devices().iter().all(|device| !device.state.is_muted()),
+        "shift on a member clears the whole mute chain"
+    );
+
+    // A data path write is not a click: two manual mutes stay a two-device chain.
+    rack.devices()[0].state.set_mute(true);
+    rack.devices()[1].state.set_mute(true);
+    assert!(rack.devices()[0].state.is_muted());
+    assert!(rack.devices()[1].state.is_muted());
+    assert!(!rack.devices()[2].state.is_muted());
+}
+
+#[test]
+fn a_multi_solo_chain_hears_every_soloed_device() {
+    let mut rack = rack_of(3);
+    rack.set_transport(Transport::Playing);
+    let a_number = rack.devices()[0].number;
+    let b_number = rack.devices()[1].number;
+    let states: Vec<Arc<SharedState>> = rack
+        .devices()
+        .iter()
+        .map(|device| Arc::clone(&device.state))
+        .collect();
+    states[0].set_mute(true);
+
+    rack.click_solo(0, false);
+    rack.click_solo(1, true);
+    assert_eq!(rack.soloed(), vec![a_number, b_number]);
+
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+    mixer.render(&mut l, &mut r);
+    assert!(states[0].peak.get() > 0.01, "soloed device 0 is heard");
+    assert!(states[1].peak.get() > 0.01, "soloed device 1 is heard");
+    assert_eq!(states[2].peak.get(), 0.0, "device 2 is gated by solo");
+
+    rack.click_solo(0, true);
+    assert!(
+        rack.soloed().is_empty(),
+        "shift on a member clears the chain"
+    );
+    assert!(states[0].is_silenced(), "manual mute is restored");
+    // The mute ramps down, so render past its fade before listening for silence.
+    for _ in 0..8 {
+        mixer.render(&mut l, &mut r);
+    }
+    assert_eq!(states[0].peak.get(), 0.0, "device 0 is silent again");
+    assert!(states[1].peak.get() > 0.01, "device 1 plays without solo");
+    assert!(states[2].peak.get() > 0.01, "device 2 plays without solo");
+}
+
+#[test]
+fn removing_one_soloed_device_keeps_the_rest_of_the_solo_chain() {
+    let mut rack = rack_of(4);
+    let numbers: Vec<usize> = rack.devices().iter().map(|device| device.number).collect();
+    let (a, b) = (numbers[0], numbers[1]);
+
+    rack.click_solo(0, false);
+    rack.click_solo(1, true);
+    assert_eq!(rack.soloed(), vec![a, b]);
+
+    assert!(rack.move_device(1, 0));
+    assert_eq!(
+        rack.soloed(),
+        vec![b, a],
+        "membership follows device numbers across a reorder"
+    );
+
+    rack.remove(1).expect("a rack of four may give one up");
+    assert_eq!(
+        rack.soloed(),
+        vec![b],
+        "removing one soloed device leaves the rest of the chain"
+    );
+
+    rack.remove(0).expect("a rack of three may give one up");
+    assert!(rack.soloed().is_empty(), "removing the last solo clears it");
+    assert!(
+        rack.devices()
+            .iter()
+            .all(|device| !device.state.solo_active())
+    );
 }
 
 #[test]
 fn a_device_added_or_duplicated_during_solo_starts_gated() {
     let mut rack = rack_of(1);
-    rack.toggle_solo(0);
+    rack.click_solo(0, false);
     let added = rack.add(DeviceKind::Acid).expect("room for another");
     assert!(
         rack.devices()[added].state.is_silenced(),
