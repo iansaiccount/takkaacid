@@ -412,6 +412,22 @@ pub enum Request {
   file can leave the flat duplicate (Task 4 cleanup: call `migrate_legacy_sound` before candidate scan), duplicated
   numbering/audible/same-file helpers (Task 4 cleanup if cheap), and a pre-existing >48-char zone-source-name edge in the
   rewritten naming loop (Task 4). No blockers.
-- [ ] Task 2 —
+- [x] Task 2 — done (commit `71911cd`). Browser normalise surface removed (`Browser::normalise`, `Rows::normalise`,
+  `NORMALISE_WIDTH`, the `NORM` key, `SampleDoor::offers_normalise`), footer label again starts beside `LOAD`; doors pass
+  no mode. Sampler edit card gained `TrimKey::{NormaliseStd, NormaliseMax}` (`NORM STD`/`NORM MAX`, 9-key trim row, existing
+  key ids kept, `CLOSE` remains `trim-key-6`) and `EditAnswer::Normalise { zone, normalise }`; RE-PLAYER sample card
+  gained `normalise_std`/`normalise_max` in a four-key bottom row (`LOAD`, `NORM STD`, `NORM MAX`, `CLOSE`, inert with no
+  sample) and `SampleCardAnswer::Normalise`. `Request::{NormaliseZone, NormaliseRePlayerSample}` route to `main`:
+  `normalise_draft_zone` rewrites the selected zone in place, refreshes `slot.original` via `draft_original`, sets the
+  device patch, dirties and notices `normalised ZONE n (STD|MAX)`; `normalise_replayer_sample` rewrites the stored sound
+  in place through `persist::normalise_sound`, keeps name/start, dirties and notices. Editors reopen on load: sampler
+  new-patch import calls `open_patch_draft`, `+ ADD A ZONE` reopens via `reopen_sampler_edit`, RE-PLAYER landing sets
+  `replayer_card = true`. `tips::Control::{NormaliseStd, NormaliseMax}` added. Tests: browser no-NORM across doors; edit
+  card keys/requests/learn-mode/geometry and reopen; replayer keys/requests/empty/inert/geometry, raw landing + card
+  reopen, in-place Standard/Max helper test; main import→edit and CANCEL-baseline unit tests. Gates green. Task review:
+  approved; P2s recorded — `normalise_replayer_sample` empty case returns `SoundError::Name` instead of `Empty` (Task 4
+  cleanup); inert normalise keys on empty sample card use full palette (left as-is: face dimming is a player choice);
+  `leaves_card` uses `matches!` on two-variant enum (case exhaustiveness still caught in ui/mod, Task 4 can write it out);
+  `normalise_patch_zone` notice not directly unit-tested (documented boundary); guide is Task 3. No blockers.
 - [ ] Task 3 —
 - [ ] Task 4 —
