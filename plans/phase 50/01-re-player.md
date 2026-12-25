@@ -226,7 +226,7 @@ impl RePlayerControl {
 - Consumes: existing `Pattern`, `Pattern.notes`, `PolyPlayer`, `PolyPatternFx`, `PolySurface`.
 - Produces: `Note.length: u16`, `Note::new(..., length: u16)`, `Note::end() -> u16`; the shared long-note playback rule.
 
-- [ ] **Step 1: Write failing tests for `u16` note lengths and the suppression rule.**
+- [x] **Step 1: Write failing tests for `u16` note lengths and the suppression rule.**
 
   In `tests/pattern.rs`:
   - `a_note_length_beyond_the_bar_survives_serde_and_normalisation`: build a sixteenth pattern with
@@ -253,12 +253,12 @@ impl RePlayerControl {
   `tx81z_holds_a_long_note_across_the_loop`) that sets a 32-cell note on a sixteenth bar and asserts no retrigger
   before the second bar completes.
 
-- [ ] **Step 2: Run the new tests and confirm they fail/do not compile.**
+- [x] **Step 2: Run the new tests and confirm they fail/do not compile.**
 
   `cd rust && cargo test -p acid-core --test pattern --test poly_sampler --test fm_machine` — expected FAIL
   (`length` is `u8`, tests assert long lengths/onset counts).
 
-- [ ] **Step 3: Widen `Note.length` and fix normalization.**
+- [x] **Step 3: Widen `Note.length` and fix normalization.**
 
   In `pattern.rs`:
   - `pub length: u16`; `Note::new` takes `length: u16` and stores `length.max(1)`; `Note::end` returns
@@ -268,7 +268,7 @@ impl RePlayerControl {
   - `notes_from_steps`: step length remains the `u8` bar-clipped expression, converted with `u16::from`.
   - Update `Default`, tests/helpers that assume `u8`; use `u16` literals/inference at call sites.
 
-- [ ] **Step 4: Implement long-note countdowns and source-slot suppression in `sampler.rs`.**
+- [x] **Step 4: Implement long-note countdowns and source-slot suppression in `sampler.rs`.**
 
   - `PatternNoteFx { token, remaining: u16, source: usize }`; `EMPTY_PATTERN_NOTE_FX` sets `source: 0`; step-based
     `MonoPatternFx` sets `source: 0`.
@@ -283,7 +283,7 @@ impl RePlayerControl {
   - `MonoPatternFx` keeps step lengths clipped to the bar (converted to `u16`).
   - Keep `MAX_NOTES`/`MAX_HELD_NOTES` and `Pattern` copy semantics unchanged.
 
-- [ ] **Step 5: Update existing tests for the widened type and run the gates.**
+- [x] **Step 5: Update existing tests for the widened type and run the gates.**
 
   Fix any compile errors from `Note.length` being `u16` (roll tests, app call sites that pass it to `u8` helpers will
   be fixed in Task 2; if an app crate test fails to compile because it expects `u8`, update only the type/cast, not
@@ -964,7 +964,31 @@ impl RePlayerControl {
 
 ## Progress
 
-- [ ] Task 1 — pending (core long roll notes and self-suppression)
+- [x] Task 1 — done (commit `2f56ec2`). `Note.length` is `u16` cells, `Note::new(..., length: u16)`, `Note::end() -> u16`;
+  `normalised_note` keeps a note's length past the bar and still drops `length == 0` or `start >= PATTERN_SLOTS`;
+  `notes_from_steps` still clips a step's `u8` length to the bar. `PatternNoteFx`/`PolyPatternFx`/`PolyPlayer` carry a
+  `u16` countdown and a `NoteSource` (`slot`, `start`, `midi`) so a held note suppresses only its own restart, a
+  different note at the same column still starts, and a live pattern edit reusing the slot is not suppressed. Ruling:
+  the plan's bare `source: usize` (table slot alone) contradicted the existing
+  `a_pattern_swap_mid_bar_keeps_active_note_lengths` test and the Review Focus's "pattern edits live do not
+  desynchronise table slots", so the source is the slot plus the note's start cell and canonical MIDI pitch (cost:
+  editing a held note's pitch at its own start column makes it start again, which is the intended "new note" reading).
+  `MonoPatternFx` keeps its bar-clipped step length. Tests added: `a_note_length_beyond_the_bar_survives_serde_and_normalisation`,
+  `notes_from_steps_still_clip_a_step_length_to_the_bar` (`tests/pattern.rs`);
+  `a_note_longer_than_the_bar_holds_across_the_loop_and_suppresses_its_own_restart`,
+  `a_note_one_bar_long_starts_on_every_bar`, `a_different_note_at_the_same_column_still_starts`,
+  `the_midi_fx_path_holds_long_notes_and_suppresses_their_own_restart` (`tests/poly_sampler.rs`);
+  `fm_holds_a_long_note_across_the_loop` (`tests/fm_machine.rs`); `juno_holds_a_long_note_across_the_loop`
+  (`src/juno/machine.rs`); `tx81z_holds_a_long_note_across_the_loop` (`src/tx81z/machine.rs`). The long-note tests use
+  120 BPM (a sixteenth is exactly 6 000 samples, so one buffer is one step) and a decaying VCA envelope measured as
+  the step's first-10 ms / last-10 ms peak ratio, so a retrigger is visible as an attack. Existing tests updated:
+  `malformed_notes_are_normalised_to_the_bar` renamed `..._to_the_table` (the `(30, 8)` length is no longer clamped);
+  `bar_clipping_keeps_a_note_inside_the_bar` renamed `a_note_started_at_the_bar_edge_holds_across_the_wrap` (long note
+  holds over the wrap). Type/cast-only acid-app compile fixes (no behaviour change, per ruling): `record.rs`
+  (`live.length = length as u16`), `ui/randomise.rs` (`length as u16`), `ui/roll.rs` (`settled_move`/`settled_resize`/
+  `place_step_chord` u16 lengths), `tests/poly_sampler_live.rs` (`(columns - 2) as u16`, `1u16` expected lengths).
+  Gates: `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check` all
+  PASS. No blockers.
 - [ ] Task 2 — pending (roll `NOTE LEN`, continuation marker, undo)
 - [ ] Task 3 — pending (uncapped full decode and sounds store)
 - [ ] Task 4 — pending (`RePlayerMachine` one-voice machine)
