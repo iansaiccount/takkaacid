@@ -7,6 +7,10 @@ one with `+` on the strip and pick `POLYSAMPLER` ([`18-a-rack-of-devices`](18-a-
 patches and controls as [`26-the-sampler`](26-the-sampler.md), with the starter phrase already written into its roll rather
 than into steps, so there is something to hear and edit at once.
 
+Its sample browser is the sampler's: beside `LOAD` in the footer sits the normalise key, `NORM: STD` or `NORM: MAX` (lit on
+`MAX`), shown on the sampler, polysampler and RE-PLAYER doors and never on the vocoder's. `STD` peak-normalises the kept ten-second slice to `0.89`, while `MAX` lifts a quiet recording under the same `0.89` ceiling; the RE-PLAYER's scope is its
+whole file, and the choice resets to `STD` every time the browser opens ([`26-the-sampler`](26-the-sampler.md)).
+
 Everything about the sound is the sampler's: the six tone dials, the one row of three effect boxes beneath them (`ADSR` first, then `LFO1` and `LFO2`; the `ADSR` box has `ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`), the digital `ZONE` selector, the LFO boxes with their stacked shape and destination keys, `RATE`, `DEPTH` and `RETRIG` dials and their destination keys' routes (seven on LFO 2; `LFO 2` on LFO 1 only, moving LFO 2's rate from LFO 1), the patch box and edit
 card (including the two-column sample browser behind `NEW PATCH FROM A SAMPLE` and the patch card's headphone audition button),
 the performance row, the mixer strip, the effects and the device card all work identically. What differs is the

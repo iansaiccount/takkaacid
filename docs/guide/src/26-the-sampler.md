@@ -217,6 +217,11 @@ you hear it before you pick it. The footer reads
 that file, while `CANCEL`, `Escape` or a click outside imports nothing; either clears the preview. A file that will not
 preview says `could not preview <name>: …` on the status line and plays nothing.
 
+On a sampler door the footer also carries the **normalise key** beside `LOAD`: `NORM: STD` (the default) peak-normalises the kept ten-second slice to `0.89`, while `NORM: MAX` lifts a quiet recording under the same `0.89` ceiling: a slice
+whose RMS after that peak scale is below `0.25` is raised to that level, and one already at or above it is unchanged from
+`STD`. A click toggles the two captions, `MAX` is the lit one, and the choice resets to `STD` every time the browser opens.
+The vocoder's door ([`33-the-vocoder`](33-the-vocoder.md)) does not show the key and keeps its footer layout.
+
 **The file can be a WAV, an MP3, a FLAC, an OGG or an M4A.** OGG carries Vorbis audio and M4A carries AAC. A compressed one is decoded once at import and written into the patch's folder
 as a WAV, so a patch is a folder of WAVs whatever you handed it — and the machine itself has never seen the compressed file at
 all. An MP3's own encoder delay never reaches it either: the attack trim that cuts the room before the sound takes that with
@@ -316,6 +321,7 @@ The edit card is the one place a patch of yours changes:
 - It is not a change to the WAV: re-importing the same recording starts from the import's own region and does not inherit a
   trim.
 
-Two limits worth knowing. A file longer than ten seconds is cut at ten when it is imported, and a recording whose
+Two limits worth knowing. A file longer than ten seconds is cut at ten when it is imported, and the chosen normalise
+mode applies to that kept ten-second slice, never to the cut tail; a recording whose
 fundamental is above about three kilohertz is measured an octave low — the notice names the note it heard, so a patch
 that plays a twelfth out is one that was measured above the app's reach.

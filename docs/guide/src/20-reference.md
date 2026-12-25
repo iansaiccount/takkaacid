@@ -42,8 +42,8 @@ Three tables and the files: every gesture, the factory controller map, and the w
 | click the routing toggle under a track slot's `ON` key | move that slot between the channel and beside it; it reads `SEND` (the default) or lit `INSERT`, and nothing is cut |
 | click `MUTE` | silence the strip without stopping it; a normal click isolates that strip (or unmutes it when it is the only muted one), and `Shift`-click adds it to the mute chain or clears the chain when it is already in it |
 | click `SOLO` | hear this strip and silence the others; a soloed strip plays even when muted by hand, and a normal click isolates that strip (or clears it when it is the only one soloed) while `Shift`-click adds it to the solo chain or clears the chain when it is already in it; clearing solo restores every manual mute |
-| click the keyboard lock key | pin notes from every open port and the computer keyboard to this strip, overriding `NOTE FOCUS` and its `PORTS`/`CHANNEL` filters (not `CTRL ONLY`); click the lit key to clear, another strip's to move the lock |
-| click the automation lock key | send `FOCUSED` device-scoped mappings to this strip while explicit `DEV n` mappings and rack/global targets stay; click the lit key to clear, another strip's to move the lock |
+| click the keyboard lock key | put this strip in the keyboard chain: every locked device hears notes from every open port and the computer keyboard, overriding `NOTE FOCUS` and its `PORTS`/`CHANNEL` filters (not `CTRL ONLY`); a normal click isolates that strip (or clears it when it is the only one locked), and `Shift`-click adds it to the chain or clears the chain when it is already in it |
+| click the automation lock key | put this strip in the automation chain: `FOCUSED` device-scoped mappings drive every locked device while explicit `DEV n` mappings and rack/global targets stay; a normal click isolates that strip (or clears it when it is the only one locked), and `Shift`-click adds it to the chain or clears the chain when it is already in it |
 | drag the master fader | the whole rack's output level |
 | click an `ON` key | switch that effect on or off; a reverb clears its tail, a delay fades it out |
 | click the compressor's `FAST` / `SLOW` key | the attack: a transient caught in 5 ms, or let through for 35 |
@@ -67,9 +67,9 @@ and the focused band's six knobs, two switches and `ON`, each either for the foc
 hit and mute can all be taught too. The timeline's drawn lane arm icons,
 the deck's `RECORD`, `BACK` and `FWD` keys, and the `PERFORMANCE` rows for `RECORD`, `ARM NOTE`, `ARM AUTO`, `BAR BACK` and
 `BAR FORWARD` can be taught too.
-A face pick names its current machine; a `FOCUSED` device-scoped target follows the automation lock's machine when one is
-set, else the selected strip, while an explicit `DEV n` target stays on that machine. Both locks can be taught with
-`LEARN`, and neither is saved with the session or a rack file.
+A face pick names its current machine; a `FOCUSED` device-scoped target follows the automation chain — every locked
+device — when one is set, else the selected strip, while an explicit `DEV n` target stays on that machine. Both locks can
+be taught with `LEARN`, and neither is saved with the session or a rack file.
 **On a strip cell**
 
 | Gesture | What it does |
@@ -77,8 +77,8 @@ set, else the selected strip, while an explicit `DEV n` target stays on that mac
 | click | put that device on the panel |
 | click `S` | solo that device: hear it and silence the others, without changing their manual mutes; a normal click isolates that device (or clears it when it is the only one soloed), and `Shift`-click adds it to the solo chain or clears the chain when it is already in it |
 | click `M` | mute that device; a normal click isolates that device (or unmutes it when it is the only muted one), and `Shift`-click adds it to the mute chain or clears the chain when it is already in it |
-| click `KEY LOCK` | pin notes from every open port and the computer keyboard to that device, overriding `NOTE FOCUS` and its `PORTS`/`CHANNEL` filters (not `CTRL ONLY`); click the lit key to clear, another cell's to move the lock |
-| click `AUTO LOCK` | send `FOCUSED` device-scoped mappings to that device while explicit `DEV n` mappings and rack/global targets stay on their own; click the lit key to clear, another cell's to move the lock |
+| click `KEY LOCK` | put that device in the keyboard chain: every locked device hears notes from every open port and the computer keyboard, overriding `NOTE FOCUS` and its `PORTS`/`CHANNEL` filters (not `CTRL ONLY`); a normal click isolates that device (or clears it when it is the only one locked), and `Shift`-click adds it to the chain or clears the chain when it is already in it |
+| click `AUTO LOCK` | put that device in the automation chain: `FOCUSED` device-scoped mappings drive every locked device while explicit `DEV n` mappings and rack/global targets stay on their own; a normal click isolates that device (or clears it when it is the only one locked), and `Shift`-click adds it to the chain or clears the chain when it is already in it |
 | drag | move the machine to another slot; the panel follows it |
 
 **On a sampler**
@@ -210,7 +210,7 @@ scale at its right; `SAVE` `BANKS` `STEP` `COPY` `PASTE` `ROLL` `MIX` in the swi
 (`BANK` and `PATTERN` are engraved and do nothing yet; `ROLL` appears on a `POLYSAMPLER`, `FM`, `JUNO`, `TX81Z` and
 `RE-PLAYER`). The timeline's `SNAP`, `TOUCH`/`LATCH`, `LANE` and `ENV` keys open its automation lane editor and clip-envelope view.
 **The strip above the panel:** two rows of four slots. A filled slot is a cell — a click selects that device, its `S` solos it,
-its `M` mutes it, its `KEY LOCK` and `AUTO LOCK` icon keys pin notes and focused mappings to it, and dragging it moves it in
+its `M` mutes it, its `KEY LOCK` and `AUTO LOCK` icon keys add it to the keyboard or automation chain, and dragging it moves it in
 the rack; an empty slot reads `EMPTY SLOT` and opens the picker; `+` at the right wall adds one.
 
 ## The factory controller map
@@ -431,10 +431,14 @@ and of a rack.
 **The sample browser:** a two-column modal headed `CHOOSE A SAMPLE` with the directory at the top right: a **left sidebar**
 of quick-start points — `HOME`, `DATA`, and the `VOCODER` and `PATCHES` stores when they exist, with the current folder's
 point lit — and the right-hand listing in the card's readable text size, holding the `..` row above the folders (`name/`) and
-the audio files, `SELECTED: <name>` or `NO FILE SELECTED` beside `LOAD` and `CANCEL`. A click on a sidebar point or a folder
+the audio files, `SELECTED: <name>` or `NO FILE SELECTED` beside `LOAD` and `CANCEL`. On the sampler, polysampler and
+RE-PLAYER doors a normalise key sits beside `LOAD`, captioned `NORM: STD` or `NORM: MAX` and lit on `MAX`: `STD`
+peak-normalises to `0.89`, while `MAX` lifts a quiet recording under the same `0.89` ceiling; a click toggles the two and
+the choice resets to `STD` every time the browser opens. The sampler and polysampler normalise the ten-second slice they
+keep and the RE-PLAYER its whole file. A click on a sidebar point or a folder
 walks the listing there; a click on a file loops it through the output as a preview; `LOAD` takes the selected file,
 `CANCEL` or `Escape` loads nothing, and either clears the preview. The vocoder's and robot's `SAMPLE` door, the sampler's
-`NEW PATCH FROM A SAMPLE` row and the RE-PLAYER's `LOAD` key all open it; the RE-PLAYER's `LOAD` starts on the sounds store
+`NEW PATCH FROM A SAMPLE` and `+ ADD A ZONE` rows and the RE-PLAYER's `LOAD` key all open it; the vocoder door shows no normalise key and keeps its `SELECTED` label beside `LOAD`; the RE-PLAYER's `LOAD` starts on the sounds store
 when there is one.
 
 **The help card** has four sections — `STEPS`, `KEYBOARD`, `MIDI`, `NOTES`.
@@ -451,7 +455,7 @@ when there is one.
 | `banks/<name>.json` | one file per saved pattern bank: its sixty-four patterns and the machine it was written from. That kind is a warning, not a check — a bank from another machine loads and plays nothing, and the status line says so |
 | `kits/<name>/` | a kit: its `kit.json` and one `<VOICE>.wav` per sampled voice. The three that ship are compiled into the app and have no folder here; a kit is written when a session that plays an edited one is saved |
 | `racks/<name>.json` | one file per saved rack: every machine with its patch, bank, kit, colour, routes and mix — and **no** tempo and no song name, so recalling it changes the machines and not the clock |
-| `sounds/<name>.wav` | the RE-PLAYER's imported samples: one mono i16 WAV per sample, peak-normalised to 0.89; the session keeps only the stored name, and a sample of the same name lands beside as `-2`, `-3` |
+| `sounds/<name>.wav` | the RE-PLAYER's imported samples: one mono i16 WAV per sample, the whole imported file normalised at import (`STD` peak-normalises to 0.89, `MAX` lifts a quiet recording under the same 0.89 ceiling); the session keeps only the stored name, and a sample of the same name lands beside as `-2`, `-3` |
 
 Song, bank and rack names are trimmed, limited to 48 characters, and may not contain `/ \ : * ? " < > |` or start with a dot.
 

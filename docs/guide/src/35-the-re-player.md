@@ -56,11 +56,13 @@ notice on the status line, and keeps the name so a later save remembers it). Cli
 - `CLOSE`, and `Escape` or a click outside does the same.
 
 The card's changes apply live — there is no draft and no save. A click on a file in the browser loops it as a preview; the
-browser's `LOAD` imports the selected file. On this path the **whole file** is decoded — there is no ten-second cut on this path and no 21.8-second refusal: the recording is decoded in full, resampled to mono at the engine's rate, peak-normalised
-to 0.89 and stored as a mono i16 WAV under `<data>/sounds/<name>.wav` (with `-2`, `-3` if the name is taken). The song keeps
-only the stored name, so the original file is not needed after the import, and a saved sample is re-decoded when the song
-loads and when the audio rate changes. The existing sampler's ten-second import shaping and the drum kit's length refusal
-are unchanged.
+browser's `LOAD` imports the selected file. On this path the **whole file** is decoded — there is no ten-second cut on this path and no 21.8-second refusal: the recording is decoded in full, resampled to mono at the engine's rate, normalised and
+stored as a mono i16 WAV under `<data>/sounds/<name>.wav` (with `-2`, `-3` if the name is taken). The browser's normalise
+key sits beside `LOAD` and reads `NORM: STD` or `NORM: MAX`, lit on `MAX`: `STD` peak-normalises the whole file to `0.89`,
+while `MAX` lifts a quiet recording under the same `0.89` ceiling; the choice resets to `STD` every time the browser opens.
+The sampler and polysampler use the same key on their ten-second slice, and the vocoder's door is unchanged
+([`26-the-sampler`](26-the-sampler.md), [`33-the-vocoder`](33-the-vocoder.md)). The song keeps only the stored name, so the original file is not needed after the import, and a saved sample is re-decoded when the song loads and when the audio rate
+changes. The existing sampler's ten-second import shaping and the drum kit's length refusal are unchanged.
 
 ## Rolling notes past the bar
 

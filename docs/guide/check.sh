@@ -473,23 +473,65 @@ for row in '`KICK` 36' '`SNR` 38' '`RIM` 37' '`CLAP` 39' \
   grep -qF -- "$row" src/22-the-drum-machine.md || { echo "page 22 lost a drum note-table row: $row"; exit 1; }
 done
 # Phase 46's two locks: the strip and mixer icon keys, what each pins, how `LEARN` teaches them and that they are live
-# state. Positive pins read the flattened book so a wrapped sentence still counts; the old pages said a focused target
-# always follows the selected strip and listed the strip and mixer controls without the locks, and those may not return.
+# state. Phase 50 turned both locks into chains clicked with the same normal/Shift rule as mute and solo, so the old
+# single-target and move-the-lock wording may not return and the chain sentences are pinned instead. Positive pins read
+# the flattened book so a wrapped sentence still counts; the old pages said a focused target always follows the selected
+# strip and listed the strip and mixer controls without the locks, and those may not return.
 for lock in 'KEY LOCK' 'AUTO LOCK' \
             'the keyboard lock, whose tip reads `KEY LOCK`' \
             'not saved with the session or a rack file' \
             'every note from an open MIDI port and from the computer keyboard' \
-            '`FOCUSED` mappings follow the lock, explicit and rack targets do not' \
-            'overrides both `NOTE FOCUS` and its own `PORTS`' \
-            'the computer keyboard only auditions on the locked device' \
+            '`FOCUSED` mappings follow the chain, explicit and rack targets do not' \
+            'overrides both `NOTE FOCUS` and each locked device'"'"'s `PORTS`' \
+            'the computer keyboard only auditions on every locked pitched device' \
+            'Each is a chain of devices, clicked with the same rule as `M`' \
+            'a `Shift`-click adds it to the chain, or clears the chain when it is already in it' \
+            'Membership follows the device number rather than its slot' \
+            'removing one device drops it from both chains and leaves the rest' \
+            'on every device in the `AUTO LOCK` chain when one is set' \
             'No shipped template maps either lock' \
             'not saved with the song or a rack file'; do
   grep -qF -- "$lock" "$flat" || { echo "the guide never says: $lock"; exit 1; }
 done
+gone 'Only one device can hold each lock at a time' "the guide says only one device can hold each lock"
+gone 'moves the lock there' "the guide moves a lock between devices"
+gone 'click the lit key to clear' "the guide clears a lock by clicking its lit key only"
+gone 'moves the computer keyboard'"'"'s target there' "the guide moves the computer keyboard to one locked device"
+gone 'the computer keyboard only auditions on the locked device' "the guide auditions the computer keyboard on one locked device"
+gone 'the locked device is not the one you are editing' "the guide makes the locked device the only one the keyboard reaches"
+gone 'removing the device they name' "the guide clears a lock by removing one device alone"
+gone 'the device a lock names' "the guide gives a lock one named device"
+gone 'device named by the `AUTO LOCK`' "the guide gives the automation lock one device"
+gone 'to the locked device while explicit' "the guide points the automation lock at one device"
+gone 'A `KEY LOCK` on a device overrides' "the guide pins the keyboard lock to one device"
 gone 'a focused target follows the selected strip while an explicit' "the guide says a focused target always follows the selected strip"
 gone 'fader, `PAN`, the four sends, `PRE`/`POST`, `SOLO` and `MUTE`' "the guide lists strip controls without the two locks"
 gone 'Every mixer strip control, including `SOLO`, and every effect band control' "the guide lists mixer strip controls without the two locks"
 gone 'Mixer holds faders, pan, sends, pre/post, mute, solo, master and effects' "the guide omits the lock targets from the mapping browser section"
+# Phase 50: the sample browser carries a normalise key for the sampler, polysampler and RE-PLAYER doors; `STD` peak-
+# normalises to the ceiling, `MAX` lifts a quiet recording under the same ceiling, the choice resets to `STD` on each
+# open, and the samplers' scope is the kept ten-second slice while the RE-PLAYER's is the whole file. The vocoder door
+# shows no key and keeps its footer. Page-specific pins keep each page saying its own scope; the gone guards keep the
+# retired unconditional peak-normalise wording out.
+for page in src/26-the-sampler.md src/27-the-poly-sampler.md src/35-the-re-player.md src/33-the-vocoder.md src/20-reference.md; do
+  grep -qF 'NORM: STD' "$page" || { echo "$page lost the STD normalise caption"; exit 1; }
+  grep -qF 'NORM: MAX' "$page" || { echo "$page lost the MAX normalise caption"; exit 1; }
+done
+for page in src/26-the-sampler.md src/27-the-poly-sampler.md src/35-the-re-player.md src/20-reference.md; do
+  grep -qF 'resets to `STD` every time the browser opens' "$page" || { echo "$page lost the normalise reset fact"; exit 1; }
+done
+for page in src/26-the-sampler.md src/27-the-poly-sampler.md src/35-the-re-player.md; do
+  grep -qF -- 'lifts a quiet recording under the same `0.89` ceiling' "$page" || { echo "$page lost the MAX ceiling sentence"; exit 1; }
+done
+for page in src/26-the-sampler.md src/27-the-poly-sampler.md; do
+  grep -qF -- 'peak-normalises the kept ten-second slice to `0.89`' "$page" || { echo "$page lost the sampler normalise scope"; exit 1; }
+done
+grep -qF -- 'peak-normalises the whole file to `0.89`' src/35-the-re-player.md || { echo "page 35 lost the RE-PLAYER normalise scope"; exit 1; }
+grep -qF -- 'use the same key on their ten-second slice' src/35-the-re-player.md || { echo "page 35 lost the sampler normalise scope"; exit 1; }
+grep -qF -- 'the vocoder door shows no normalise key' src/20-reference.md || { echo "page 20 lost the vocoder normalise door fact"; exit 1; }
+grep -qF -- 'never shows a normalise key' src/33-the-vocoder.md || { echo "page 33 lost the vocoder normalise door fact"; exit 1; }
+gone 'peak-normalised to 0.89' "the guide says an import is only peak-normalised to 0.89"
+gone 'peak-normalised to `0.89`' "the guide says an import is only peak-normalised to 0.89"
 # Phase 47: eight devices in a two-row strip of four slots, the compact eight-channel console, and the drum face with no
 # caption. Positive pins read the flattened book so a wrapped sentence still counts; the gone guards keep the retired
 # four-device, four-wide-mixer and drum-caption claims out.

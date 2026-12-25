@@ -26,17 +26,22 @@ skipped; a device with no ports ticked stays silent.
 knobs and ignores notes, which is what a box of faders on a channel of its own wants: moving a knob must not start a note.
 
 The performance map takes over on the selected machine: a **`FOCUSED`** mapping, a mapping naming the selected device,
-and `LEARN` aimed at it all act without needing that machine's `PORTS` or `CHANNEL` ticked. An **`AUTO LOCK`** on a device
-redirects every `FOCUSED` device-scoped mapping to that device instead of the selected one; explicit `DEV n` mappings,
-rack and global mappings — tempo, master, transport and the rack effects — stay on their own, and selection actions still
-move the selected cell. A mapping that names an **unselected** device explicitly — every face and mixer control learns one —
-acts on that machine without selecting it, and only while that machine's `PORTS` and `CHANNEL` both accept the message.
-`ROLE` stays about notes: a `CTRL ONLY` machine still hears controller and button mappings. `NOTE FOCUS` and ordinary
-note routing keep their own rules: with `NOTE FOCUS` on, notes from a matching port play only the focused machine; with it
-off, notes follow the device filters above. A **`KEY LOCK`** on a device overrides both `NOTE FOCUS` and that device's
-`PORTS` and `CHANNEL` filters for notes from every open port, and pins the computer keyboard there too; only `ROLE` still
-gates, so a `CTRL ONLY` machine ignores notes even when locked. Both locks are live performance state, not saved with the
-session, and cleared when the device they name is removed or a rack or song is loaded.
+and `LEARN` aimed at it all act without needing that machine's `PORTS` or `CHANNEL` ticked. An **`AUTO LOCK`** chain
+redirects every `FOCUSED` device-scoped mapping to every device in it instead of the selected one; explicit `DEV n`
+mappings, rack and global mappings — tempo, master, transport and the rack effects — stay on their own, and selection
+actions still move the selected cell. A mapping that names an **unselected** device explicitly — every face and mixer
+control learns one — acts on that machine without selecting it, and only while that machine's `PORTS` and `CHANNEL` both
+accept the message. `ROLE` stays about notes: a `CTRL ONLY` machine still hears controller and button mappings.
+`NOTE FOCUS` and ordinary note routing keep their own rules: with `NOTE FOCUS` on, notes from a matching port play only the
+focused machine; with it off, notes follow the device filters above. A **`KEY LOCK`** chain overrides both `NOTE FOCUS` and
+each locked device's `PORTS` and `CHANNEL` filters for notes from every open port, and sends the computer keyboard to
+every device in it too; only `ROLE` still gates, so a `CTRL ONLY` machine ignores notes even when locked. Both locks are
+chains, clicked with the same shift-click rule as mute and solo
+([`18-a-rack-of-devices`](18-a-rack-of-devices.md)); they are live performance state, not saved with the session, and a
+rack or song load clears both chains while removing one device drops it from both and leaves the rest. For the computer
+keyboard, a `KEY LOCK` chain other than just the selected device auditions on every locked pitched device and writes no
+steps or roll notes, while a chain of just the selected device keeps step and roll editing; `Z`/`X` moves every locked
+device's octave.
 
 So one open port can feed eight devices: give each a channel, or let two share one deliberately. Each active performance
 layer has its own `PORT MATCH` gate on top of the device route; a layer only answers messages from a port matching that
