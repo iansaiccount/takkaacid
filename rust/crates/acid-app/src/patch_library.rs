@@ -159,7 +159,8 @@ pub struct RenamedPatch {
 }
 
 /// A patch edit held in memory: the document as opened, the working copy, the folder it will write to, and the WAVs
-/// `ADD A ZONE` staged there. Nothing here touches disk until [`save_draft`]; [`draft_discard`] removes staged files.
+/// `ADD A ZONE` staged there. Nothing here touches disk until [`save_draft`], except [`draft_normalise_zone`], which
+/// rewrites the selected zone's WAV in place immediately; [`draft_discard`] removes staged files.
 #[derive(Clone, Debug)]
 pub struct PatchDraft {
     /// The folder's name on disk when the draft opened — the identity the card was opened for.

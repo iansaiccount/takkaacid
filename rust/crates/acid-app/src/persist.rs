@@ -4411,9 +4411,10 @@ impl std::error::Error for SoundError {}
 /// WAV under `<data>/sounds/<name>/<name>.wav`, and answer the name it landed under and the decoded samples.
 ///
 /// No length cap, trim or shaping: the RE-PLAYER plays the recording whole. A source already at the stored path (new
-/// folder or legacy flat) is reused in place, migrating a legacy flat file into its folder. Otherwise the candidate
-/// names `name`, `name-2`, … are scanned: a stored file with identical encoded bytes is reused, and the first free
-/// candidate takes a new folder and WAV written atomically. Nothing is stored but the name — never the source path.
+/// folder or legacy flat) is reused in place, and any legacy flat file under the wanted name is migrated into its
+/// folder before the candidate scan. The candidate names `name`, `name-2`, … are then scanned: a stored file with
+/// identical encoded bytes is reused, and the first free candidate takes a new folder and WAV written atomically.
+/// Nothing is stored but the name — never the source path.
 pub fn import_sound(
     source: &Path,
     wanted: &str,
@@ -4443,6 +4444,7 @@ pub fn import_sound(
     if same_file(source, &legacy) && migrate_legacy_sound(data_dir, &wanted)? {
         return Ok((wanted, Arc::from(samples)));
     }
+    migrate_legacy_sound(data_dir, &wanted)?;
 
     let mut copy = 1usize;
     loop {

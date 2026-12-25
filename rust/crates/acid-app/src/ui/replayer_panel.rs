@@ -785,7 +785,7 @@ pub fn normalise_replayer_sample(
     data_dir: &Path,
 ) -> Result<String, crate::persist::SoundError> {
     let Some(sound) = shared.replayer_sound() else {
-        return Err(crate::persist::SoundError::Name);
+        return Err(crate::persist::SoundError::Empty);
     };
     let samples = crate::persist::normalise_sound(&sound.name, rate, data_dir, normalise)?;
     let duration = samples.len() as f32 / rate;

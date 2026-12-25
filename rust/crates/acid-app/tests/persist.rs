@@ -6087,6 +6087,39 @@ fn import_sound_reuses_identical_audio_and_migrates_legacy_flat_files() {
     assert!(sound_path(data.path(), "flat").unwrap().is_file());
 }
 
+#[test]
+fn import_sound_migrates_a_legacy_flat_duplicate_before_reusing_it() {
+    use acid_app::persist::{import_sound, sound_path, sounds_dir};
+
+    let source_dir = tempfile::tempdir().unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let audio = acid_app::wav::encode(&sound_tone(330.0, 0.5, RATE), RATE);
+    let legacy = sounds_dir(data.path()).join("Tone.wav");
+    std::fs::create_dir_all(sounds_dir(data.path())).unwrap();
+    std::fs::write(&legacy, &audio).unwrap();
+
+    let source = source_dir.path().join("Tone.wav");
+    std::fs::write(&source, &audio).unwrap();
+    let (name, _) = import_sound(&source, "Tone", RATE, data.path()).unwrap();
+
+    assert_eq!(
+        name, "Tone",
+        "identical audio reuses the migrated legacy name"
+    );
+    assert!(
+        !legacy.exists(),
+        "the legacy flat file moved into its folder"
+    );
+    let stored = sound_path(data.path(), "Tone").unwrap();
+    assert!(stored.is_file(), "the sound lives in its own folder");
+    assert_eq!(std::fs::read(&stored).unwrap(), audio);
+    assert_eq!(
+        sounds_folder_count(data.path()),
+        1,
+        "no flat duplicate or second folder"
+    );
+}
+
 /// How many entries sit directly in `<data>/sounds`: one per stored sound folder.
 fn sounds_folder_count(data_dir: &std::path::Path) -> usize {
     std::fs::read_dir(acid_app::persist::sounds_dir(data_dir))
