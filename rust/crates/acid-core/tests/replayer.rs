@@ -534,6 +534,38 @@ fn lfo_and_amp_envelope_reuse_the_sampler_routes() {
 }
 
 #[test]
+fn a_pan_lfo_is_read_by_the_rack_and_clamped() {
+    let pan_lfo = Setting {
+        rate: 0.5,
+        shape: Shape::Square,
+        dest: Dest::Pan,
+        depth: 1.0,
+        retrigger: 0,
+    };
+    let mut one = [0.0f32; 1];
+
+    let mut machine = replayer_with(sine(440.0, 2.0));
+    machine.set_params(open_tone(), [pan_lfo, flat()], 0.0, true, true);
+    machine.render(&mut one);
+    assert!(
+        (machine.pan() - 1.0).abs() < 1e-6,
+        "a pan LFO at full depth asks for full right, got {}",
+        machine.pan()
+    );
+
+    let mut both = replayer_with(sine(440.0, 2.0));
+    both.set_params(open_tone(), [pan_lfo, pan_lfo], 0.0, true, true);
+    both.render(&mut one);
+    assert_eq!(both.pan(), 1.0, "two pan LFOs sum and clamp to 1.0");
+
+    let mut wrapper = RePlayer::new(SR);
+    wrapper.set_sample(sine(440.0, 2.0));
+    wrapper.set_params(open_tone(), [pan_lfo, flat()], 0.0, true, true);
+    wrapper.render(&mut one);
+    assert_eq!(wrapper.pan(), 1.0, "the wrapper exposes the machine's pan");
+}
+
+#[test]
 fn a_roll_note_longer_than_the_bar_holds_and_suppresses_its_own_next_start() {
     let mut replayer = replayer_at(120.0, sine(440.0, 8.0));
     replayer.set_pattern(pattern_with(&[Note::new(Pitch::C, 3, 127, false, 0, 32)]));

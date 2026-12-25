@@ -1294,21 +1294,25 @@ impl Rack {
         // A lock is live performance state and names a device number; one that pointed at the machine just removed has
         // nothing left to play or drive, and the rest of its chain stays.
         let keyboard_locks = self.performance.keyboard_locks();
-        self.performance.set_keyboard_locks(
-            keyboard_locks
-                .iter()
-                .copied()
-                .filter(|number| *number != removed_number)
-                .collect(),
-        );
+        if keyboard_locks.contains(&removed_number) {
+            self.performance.set_keyboard_locks(
+                keyboard_locks
+                    .iter()
+                    .copied()
+                    .filter(|number| *number != removed_number)
+                    .collect(),
+            );
+        }
         let automation_locks = self.performance.automation_locks();
-        self.performance.set_automation_locks(
-            automation_locks
-                .iter()
-                .copied()
-                .filter(|number| *number != removed_number)
-                .collect(),
-        );
+        if automation_locks.contains(&removed_number) {
+            self.performance.set_automation_locks(
+                automation_locks
+                    .iter()
+                    .copied()
+                    .filter(|number| *number != removed_number)
+                    .collect(),
+            );
+        }
         self.sync_solo();
         if self.selected >= self.devices.len() {
             self.selected = self.devices.len() - 1;

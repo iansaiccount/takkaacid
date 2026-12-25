@@ -419,8 +419,8 @@ impl Machine {
 
     /// The pan an `PAN`-routed LFO asks for, `-1.0..=1.0`.
     ///
-    /// Only the sampler has one: its LFOs are the machine's, so the destination the machine cannot apply — pan is the
-    /// mixer's stage — is read here by the strip that owns it, once per block. Every other machine answers centre.
+    /// Only machines with LFOs have one: their LFOs are the machine's, so the destination the machine cannot apply — pan
+    /// is the mixer's stage — is read here by the strip that owns it, once per block. Every other machine answers centre.
     fn pan(&self) -> f32 {
         match self {
             Machine::Acid(_) | Machine::Drums { .. } => 0.0,
@@ -430,7 +430,7 @@ impl Machine {
             Machine::Fm { fm, .. } => fm.pan(),
             Machine::Juno { juno, .. } => juno.pan(),
             Machine::Tx81z { tx81z, .. } => tx81z.pan(),
-            Machine::RePlayer { .. } => 0.0,
+            Machine::RePlayer { replayer, .. } => replayer.pan(),
         }
     }
 

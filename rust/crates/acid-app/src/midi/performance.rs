@@ -1,8 +1,9 @@
 //! The rack-level performance map: one table of MIDI inputs to performance targets, with focus, learn and one-shot
 //! requests for the UI thread.
 //!
-//! The map is read on the MIDI thread (a short linear scan, no lock) and replaced on the UI thread through
-//! an `ArcSwap`. Continuous targets write the same atomics the mouse writes; button targets act on the press edge; actions
+//! The map is read on the MIDI thread without a lock and [`apply`] allocates nothing; the map is replaced on the UI
+//! thread through an `ArcSwap`. The `Vec`-returning [`resolve_devices`] and [`resolve_effects`] helpers are for the UI
+//! and tests. Continuous targets write the same atomics the mouse writes; button targets act on the press edge; actions
 //! the UI thread owns leave lock-free request cells for `main` to drain once a frame.
 
 use std::sync::Arc;
@@ -2548,18 +2549,13 @@ pub fn resolve_effect_scope<'a>(
     bus: &'a BusState,
     scope: EffectScope,
 ) -> Option<ResolvedEffect<'a>> {
-    match scope {
-        EffectScope::Focused => resolve_effect(state, bus, state.effect_focus()),
-        other => {
-            let mut first = None;
-            for_each_effect_scope(state, bus, other, |effect| {
-                if first.is_none() {
-                    first = Some(effect);
-                }
-            });
-            first
+    let mut first = None;
+    for_each_effect_scope(state, bus, scope, |effect| {
+        if first.is_none() {
+            first = Some(effect);
         }
-    }
+    });
+    first
 }
 
 /// How close a controller has to be to a knob to take it over, and whether it now owns the knob.

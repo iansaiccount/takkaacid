@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use crate::adsr::AmpEnvSettings;
-use crate::lfo::{Lfo, RETRIGGER_OFF, Setting, clamp_retrigger};
+use crate::lfo::{Dest, Lfo, RETRIGGER_OFF, Setting, clamp_retrigger};
 use crate::midi_fx::{self, Token};
 use crate::pattern::Pattern;
 use crate::pitch::midi_to_hz;
@@ -144,6 +144,17 @@ impl RePlayerMachine {
     /// Release the one voice rather than cutting it, so a stop fades the tail out.
     pub fn note_off_all(&mut self) {
         self.release_voice();
+    }
+
+    /// The pan an `PAN`-routed LFO asks for, `-1.0..=1.0`, for the rack to apply where it applies a strip's pan.
+    pub fn pan(&self) -> f32 {
+        let mut pan = 0.0;
+        for lfo in &self.lfos {
+            if let Dest::Pan = lfo.dest() {
+                pan += lfo.value() * lfo.amount();
+            }
+        }
+        pan.clamp(-1.0, 1.0)
     }
 
     /// Cut the one voice to silence immediately, for panic.
@@ -595,6 +606,11 @@ impl RePlayer {
 
     pub fn is_held(&self, midi: u8) -> bool {
         self.player.machine.is_held(midi)
+    }
+
+    /// The pan an `PAN`-routed LFO asks for, `-1.0..=1.0`, for the mixer's pan stage.
+    pub fn pan(&self) -> f32 {
+        self.player.machine.pan()
     }
 
     /// Every note a keyboard key is still holding — see [`RePlayerMachine::held`].
