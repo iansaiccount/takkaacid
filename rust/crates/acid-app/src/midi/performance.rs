@@ -23,6 +23,7 @@ use crate::juno_knobs::{JunoKnob, chorus, set_chorus, set_wave, wave};
 use crate::knobs::Knob;
 use crate::lfo_control::{LfoControl, dest_at_on, dest_count_on, dest_position_on};
 use crate::midi::message::MidiEvent;
+use crate::replayer_control::RePlayerControl;
 use crate::state::{ALGO_COUNT, Pickup, SharedState, TX81Z_ALGO_COUNT};
 
 /// The most bindings one map may hold. The lookup is a linear scan over at most this many entries on the MIDI thread.
@@ -375,6 +376,10 @@ pub enum PerformanceTarget {
         lfo: u8,
         control: LfoControl,
     },
+    RePlayer {
+        device: DeviceScope,
+        control: RePlayerControl,
+    },
 
     EffectKnob {
         scope: EffectScope,
@@ -506,7 +511,8 @@ impl PerformanceTarget {
             | PerformanceTarget::JunoWave { .. }
             | PerformanceTarget::JunoChorus { .. }
             | PerformanceTarget::AmpEnv { .. }
-            | PerformanceTarget::Lfo { .. } => MappingSection::Device,
+            | PerformanceTarget::Lfo { .. }
+            | PerformanceTarget::RePlayer { .. } => MappingSection::Device,
             PerformanceTarget::Swing { .. }
             | PerformanceTarget::Pattern { .. }
             | PerformanceTarget::PatternNext { .. }
@@ -580,6 +586,10 @@ impl PerformanceTarget {
                 control: LfoControl::Retrig,
                 ..
             }
+            | PerformanceTarget::RePlayer {
+                control: RePlayerControl::Start,
+                ..
+            }
             | PerformanceTarget::EffectKnob { .. }
             | PerformanceTarget::Tempo
             | PerformanceTarget::MasterVolume => TargetKind::Dial,
@@ -607,6 +617,10 @@ impl PerformanceTarget {
             | PerformanceTarget::EffectOn { .. }
             | PerformanceTarget::ArmNote { .. }
             | PerformanceTarget::ArmAuto { .. }
+            | PerformanceTarget::RePlayer {
+                control: RePlayerControl::Repitch | RePlayerControl::Restart,
+                ..
+            }
             | PerformanceTarget::NoteFocus => TargetKind::Toggle,
             PerformanceTarget::DrumHit { .. }
             | PerformanceTarget::TempoDown
@@ -662,6 +676,10 @@ impl PerformanceTarget {
             | PerformanceTarget::Zone { .. }
             | PerformanceTarget::Algo { .. }
             | PerformanceTarget::Lfo { .. }
+            | PerformanceTarget::RePlayer {
+                control: RePlayerControl::Start,
+                ..
+            }
             | PerformanceTarget::EffectKnob { .. }
             | PerformanceTarget::Tempo
             | PerformanceTarget::MasterVolume => true,
@@ -703,6 +721,10 @@ impl PerformanceTarget {
             | PerformanceTarget::ArmAuto { .. }
             | PerformanceTarget::BarBack
             | PerformanceTarget::BarForward
+            | PerformanceTarget::RePlayer {
+                control: RePlayerControl::Repitch | RePlayerControl::Restart,
+                ..
+            }
             | PerformanceTarget::NoteFocus => false,
         }
     }
@@ -735,6 +757,7 @@ impl PerformanceTarget {
             | PerformanceTarget::JunoChorus { device }
             | PerformanceTarget::Lfo { device, .. }
             | PerformanceTarget::AmpEnv { device, .. }
+            | PerformanceTarget::RePlayer { device, .. }
             | PerformanceTarget::PatternNext { device }
             | PerformanceTarget::PatternPrev { device }
             | PerformanceTarget::PatternSlot { device, .. }
@@ -830,6 +853,7 @@ impl PerformanceTarget {
                 &format!("LFO {} {}", u16::from(lfo) + 1, control.label()),
                 device,
             ),
+            PerformanceTarget::RePlayer { device, control } => scoped(control.label(), device),
             PerformanceTarget::EffectKnob { scope, index } => {
                 effect_scope_label(scope, &format!("KNOB {}", usize::from(index) + 1))
             }
@@ -903,6 +927,7 @@ impl PerformanceTarget {
             | PerformanceTarget::JunoChorus { device }
             | PerformanceTarget::AmpEnv { device, .. }
             | PerformanceTarget::Lfo { device, .. }
+            | PerformanceTarget::RePlayer { device, .. }
             | PerformanceTarget::PatternNext { device }
             | PerformanceTarget::PatternPrev { device }
             | PerformanceTarget::PatternSlot { device, .. }
@@ -1435,6 +1460,10 @@ fn concrete_target(
         } => P::Lfo {
             device: concrete_device(device, focused),
             lfo,
+            control,
+        },
+        P::RePlayer { device, control } => P::RePlayer {
+            device: concrete_device(device, focused),
             control,
         },
         P::EffectKnob { scope, index } => P::EffectKnob {
@@ -2538,6 +2567,7 @@ fn selector_len(state: &PerformanceState, bus: &BusState, target: PerformanceTar
         | PerformanceTarget::JunoKnob { .. }
         | PerformanceTarget::JunoChorus { .. }
         | PerformanceTarget::AmpEnv { .. }
+        | PerformanceTarget::RePlayer { .. }
         | PerformanceTarget::Volume { .. }
         | PerformanceTarget::Swing { .. }
         | PerformanceTarget::Pattern { .. }
@@ -2679,6 +2709,30 @@ fn target_current(
                 ),
             }
         }),
+        PerformanceTarget::RePlayer { device, control } => {
+            resolve_device(state, bus, device).map(|shared| match control {
+                RePlayerControl::Start => shared
+                    .replayer_sound()
+                    .map(|sound| sound.duration_seconds)
+                    .filter(|duration| duration.is_finite() && *duration > 0.0)
+                    .map(|duration| (shared.replayer_start() / duration).clamp(0.0, 1.0))
+                    .unwrap_or(0.0),
+                RePlayerControl::Repitch => {
+                    if shared.replayer_repitch() {
+                        1.0
+                    } else {
+                        0.0
+                    }
+                }
+                RePlayerControl::Restart => {
+                    if shared.replayer_restart() {
+                        1.0
+                    } else {
+                        0.0
+                    }
+                }
+            })
+        }
         PerformanceTarget::EffectKnob { scope, index } => {
             let index = usize::from(index);
             match resolve_effect_scope(state, bus, scope)? {
@@ -2945,6 +2999,7 @@ fn apply_dial(
         | PerformanceTarget::Knob { .. }
         | PerformanceTarget::JunoKnob { .. }
         | PerformanceTarget::AmpEnv { .. }
+        | PerformanceTarget::RePlayer { .. }
         | PerformanceTarget::Volume { .. }
         | PerformanceTarget::Swing { .. }
         | PerformanceTarget::Pan { .. }
@@ -3087,6 +3142,21 @@ fn apply_dial(
                             .set_lfo_retrigger(lfo, acid_core::lfo::retrigger_from_position(knob));
                     }
                     LfoControl::Shape | LfoControl::Dest => {}
+                }
+            }
+        }
+        PerformanceTarget::RePlayer { device, control } => {
+            if let Some(shared) = resolve_device(state, bus, device) {
+                match control {
+                    RePlayerControl::Start => {
+                        let duration = shared
+                            .replayer_sound()
+                            .map(|sound| sound.duration_seconds)
+                            .filter(|duration| duration.is_finite() && *duration > 0.0)
+                            .unwrap_or(0.0);
+                        shared.set_replayer_start(knob.clamp(0.0, 1.0) * duration);
+                    }
+                    RePlayerControl::Repitch | RePlayerControl::Restart => {}
                 }
             }
         }
@@ -3270,6 +3340,7 @@ fn selector_next_index(
             control: LfoControl::Dest,
             ..
         }
+        | PerformanceTarget::RePlayer { .. }
         | PerformanceTarget::Knob { .. }
         | PerformanceTarget::JunoKnob { .. }
         | PerformanceTarget::JunoChorus { .. }
@@ -3388,6 +3459,7 @@ fn apply_selector_index(
         | PerformanceTarget::JunoKnob { .. }
         | PerformanceTarget::JunoChorus { .. }
         | PerformanceTarget::AmpEnv { .. }
+        | PerformanceTarget::RePlayer { .. }
         | PerformanceTarget::Volume { .. }
         | PerformanceTarget::Swing { .. }
         | PerformanceTarget::Pattern { .. }
@@ -3554,6 +3626,21 @@ fn apply_button(state: &PerformanceState, bus: &BusState, target: PerformanceTar
             }
             None => {}
         },
+        PerformanceTarget::RePlayer { device, control } => {
+            if let Some(shared) = resolve_device(state, bus, device) {
+                match control {
+                    RePlayerControl::Repitch => {
+                        let on = shared.replayer_repitch();
+                        shared.set_replayer_repitch(!on);
+                    }
+                    RePlayerControl::Restart => {
+                        let on = shared.replayer_restart();
+                        shared.set_replayer_restart(!on);
+                    }
+                    RePlayerControl::Start => {}
+                }
+            }
+        }
         PerformanceTarget::NoteFocus => {
             // MIDI thread: update the live atomic only, never clone the map. The UI thread publishes it to the map and save.
             let now = state.note_focus();
@@ -3901,6 +3988,12 @@ mod tests {
                     control,
                 });
             }
+        }
+        for control in RePlayerControl::ALL {
+            targets.push(PerformanceTarget::RePlayer {
+                device: DeviceScope::Focused,
+                control,
+            });
         }
         for target in &targets {
             let label = target.label();

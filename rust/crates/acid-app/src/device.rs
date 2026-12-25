@@ -1581,6 +1581,7 @@ fn place_on_device(target: PerformanceTarget, number: usize) -> PerformanceTarge
             lfo,
             control,
         },
+        P::RePlayer { control, .. } => P::RePlayer { device, control },
         P::EffectKnob { scope, index } => P::EffectKnob { scope, index },
         P::EffectSwitch { scope, index } => P::EffectSwitch { scope, index },
         P::EffectOn { scope } => P::EffectOn { scope },

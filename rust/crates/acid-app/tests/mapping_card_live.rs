@@ -1915,3 +1915,61 @@ fn the_card_lists_bindings_from_every_active_controller_layer() {
         assert!(says(&texts, needle), "missing {needle:?}: {texts:?}");
     }
 }
+
+#[test]
+fn the_mapping_card_lists_the_replayer_controls() {
+    use acid_app::replayer_control::RePlayerControl;
+
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState::default();
+    let targets: Vec<PerformanceTarget> = RePlayerControl::ALL
+        .into_iter()
+        .map(|control| PerformanceTarget::RePlayer {
+            device: DeviceScope::Focused,
+            control,
+        })
+        .collect();
+    panel.performance.install(PerformanceMap {
+        template: Some("MINE".to_string()),
+        port_match: None,
+        note_focus: false,
+        bindings: targets
+            .iter()
+            .enumerate()
+            .map(|(index, target)| Binding {
+                input: MidiInput::Cc {
+                    channel: None,
+                    cc: index as u8 + 1,
+                },
+                target: *target,
+                source: None,
+            })
+            .collect(),
+    });
+    open_with(&mut panel);
+    let texts = painted(&ctx, &mut panel, &shared);
+    for needle in [
+        "bindings 3 / 256",
+        "CC 1 ANY",
+        "FOCUSED START",
+        "CC 2 ANY",
+        "FOCUSED REPITCH",
+        "CC 3 ANY",
+        "FOCUSED RESTART",
+    ] {
+        assert!(says(&texts, needle), "missing {needle:?}: {texts:?}");
+    }
+    let labels: Vec<String> = targets
+        .iter()
+        .map(|target| target.mapping_label(|_| None))
+        .collect();
+    for label in &labels {
+        assert!(label.is_ascii(), "label {label:?} is not ASCII");
+    }
+    for (slot, label) in labels.iter().enumerate() {
+        for other in &labels[slot + 1..] {
+            assert_ne!(label, other, "two replayer controls share a label");
+        }
+    }
+}

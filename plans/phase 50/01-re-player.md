@@ -1025,7 +1025,31 @@ impl RePlayerControl {
   `DeviceKind` test matches (`amp_env_live`, `face_groups_live`, `device_card_live`, `song_edit`). Gates:
   `cargo test --workspace` (158 result lines, all ok), `cargo clippy --workspace --all-targets -- -D warnings`,
   `cargo fmt --check` all PASS. No blockers.
-- [ ] Task 7 — pending (MIDI learn targets for `START`/`REPITCH`/`RESTART`)
+- [x] Task 7 — done (commit `midi: learn targets for the re-player controls`). `RePlayerControl { Start, Repitch, Restart }`
+  is a catalogue in `src/replayer_control.rs` mirroring `LfoControl`: `ALL` (3), `index` derived by position,
+  `from_index` clamped, labels `START`/`REPITCH`/`RESTART`, `is_dial` true for Start only, `tip()` mapping to
+  `tips::Control::RePlayerStart`/`RePlayerRepitch`/`RePlayerRestart` (ASCII, titles equal the face labels), and
+  `learn_target(device)`. Exported from `lib.rs`. `PerformanceTarget::RePlayer { device, control }` is in
+  `MappingSection::Device`; `kind` is `Dial` for Start and `Toggle` for Repitch/Restart; `takes_pickup` is true for
+  Start and false for the switches; `label` is `scoped(control.label(), device)`; `device_scope` carries the device;
+  `concrete_target` resolves it for matching. `target_current` reads Start as `start / duration` (0 without a sound or
+  a zero duration) and the switches as 1/0; `apply_dial` writes Start as `clamp(knob, 0..=1) * duration` through
+  `set_replayer_start`; `apply_button` toggles Repitch/Restart through `set_replayer_repitch`/`set_replayer_restart` on
+  the press edge (the existing `Toggle` convention). All three enter the catalogue-label test with
+  `DeviceScope::Focused`; no shipped template rows were added (player ruling). Ruling: persisting a learned replayer
+  binding required `SavedTarget::RePlayer { device, control }` and its `saved_target`/`live_target`/
+  `saved_target_from_value` arms in `persist.rs`, plus the compiler-required exhaustive `place_on_device` (`device.rs`)
+  arm; these were not in the task's Files list but are the same compiler-guided completion Task 6 used, and
+  `SAVE_VERSION` stays 46 because Task 6 already bumped it for the re-player. Tests added:
+  `replayer_control::tests::{every_control_is_in_all_once_and_its_index_is_derived,
+  every_control_has_unique_ascii_labels_and_tips, start_is_a_dial_and_the_switches_are_not,
+  learn_target_pairs_each_control_with_its_device}`; `a_replayer_control_learns_from_a_cc`,
+  `replayer_targets_are_in_the_device_section`, `saved_replayer_control_bytes_are_pinned`, and the three RePlayer
+  targets in `v29_maps_migrate_and_a_v30_map_round_trips_every_target` (`tests/performance.rs`);
+  `the_mapping_card_lists_the_replayer_controls` (`tests/mapping_card_live.rs`); `a_replayer_control_can_be_learned`
+  (`tests/learn_live.rs`). Existing `tips` catalogue tests cover the three new tips; no `tips_live`/`help_live` change
+  was needed. Gates: `cargo test --workspace` (158 result lines, all ok), `cargo clippy --workspace --all-targets -- -D
+  warnings`, `cargo fmt --check` all PASS. No blockers.
 - [ ] Task 8 — pending (`RE-PLAYER` face, sample card, import door)
 - [ ] Task 9 — pending (guide pages, pins, screenshot)
 

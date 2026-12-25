@@ -1061,6 +1061,18 @@ fn v29_maps_migrate_and_a_v30_map_round_trips_every_target() {
             lfo: 0,
             control: acid_app::lfo_control::LfoControl::Dest,
         },
+        PerformanceTarget::RePlayer {
+            device: DeviceScope::Device(2),
+            control: acid_app::replayer_control::RePlayerControl::Start,
+        },
+        PerformanceTarget::RePlayer {
+            device: DeviceScope::Focused,
+            control: acid_app::replayer_control::RePlayerControl::Repitch,
+        },
+        PerformanceTarget::RePlayer {
+            device: DeviceScope::Device(2),
+            control: acid_app::replayer_control::RePlayerControl::Restart,
+        },
         PerformanceTarget::EffectKnob {
             scope: EffectScope::TrackFx {
                 device: DeviceScope::Device(2),
@@ -2825,4 +2837,193 @@ fn explicit_device_learn_does_not_follow_the_automation_lock() {
         "an explicit unselected device still obeys its filter when the automation lock names it"
     );
     rack.performance().cancel_learn();
+}
+
+#[test]
+fn a_replayer_control_learns_from_a_cc() {
+    use acid_app::replayer_control::RePlayerControl;
+    use std::sync::Arc;
+
+    let mut rack = Rack::from_saved(&SavedState::default());
+    must(rack.add(DeviceKind::RePlayer), "add replayer device");
+    for index in 0..rack.devices().len() {
+        rack.set_inputs(index, InputFilter::everything());
+    }
+    let number = rack.devices()[1].number;
+    let shared = Arc::clone(&rack.devices()[1].state);
+    let start = PerformanceTarget::RePlayer {
+        device: DeviceScope::Device(number),
+        control: RePlayerControl::Start,
+    };
+
+    // Without a sound the duration is zero, so START stays at zero whatever the controller sends.
+    cc_map(&rack, vec![(1, start)]);
+    let _ = apply_cc(&rack, "any", 0, 1, 0);
+    let _ = apply_cc(&rack, "any", 0, 1, 127);
+    assert_eq!(shared.replayer_start(), 0.0);
+
+    shared.set_replayer_sound("test".to_string(), vec![0.0f32; 8].into(), 4.0);
+    rack.performance().install(PerformanceMap {
+        template: None,
+        port_match: None,
+        note_focus: false,
+        bindings: vec![Binding {
+            input: MidiInput::Cc {
+                channel: None,
+                cc: 1,
+            },
+            target: start,
+            source: None,
+        }],
+    });
+    // Current position is start / duration = 0; a jump from 0 is ignored until the controller meets it.
+    let _ = apply_cc(&rack, "any", 0, 1, 100);
+    assert_eq!(shared.replayer_start(), 0.0);
+    let _ = apply_cc(&rack, "any", 0, 1, 0);
+    let _ = apply_cc(&rack, "any", 0, 1, 32);
+    assert!((shared.replayer_start() - 4.0 * 32.0 / 127.0).abs() < 1e-4);
+    let _ = apply_cc(&rack, "any", 0, 1, 127);
+    assert_eq!(shared.replayer_start(), 4.0);
+
+    // Moving START elsewhere moves the pickup position: CC 32 meets a start at 1.0 of 4.0 s.
+    shared.set_replayer_start(1.0);
+    rack.performance().install(PerformanceMap {
+        template: None,
+        port_match: None,
+        note_focus: false,
+        bindings: vec![Binding {
+            input: MidiInput::Cc {
+                channel: None,
+                cc: 1,
+            },
+            target: start,
+            source: None,
+        }],
+    });
+    let _ = apply_cc(&rack, "any", 0, 1, 32);
+    assert!(
+        (shared.replayer_start() - 4.0 * 32.0 / 127.0).abs() < 1e-4,
+        "current was start / duration, so the controller engaged without sweeping from zero"
+    );
+
+    // REPITCH and RESTART toggle on the press edge, and a second press toggles back.
+    let repitch = PerformanceTarget::RePlayer {
+        device: DeviceScope::Device(number),
+        control: RePlayerControl::Repitch,
+    };
+    let restart = PerformanceTarget::RePlayer {
+        device: DeviceScope::Device(number),
+        control: RePlayerControl::Restart,
+    };
+    cc_map(&rack, vec![(2, repitch), (3, restart)]);
+    assert!(shared.replayer_repitch());
+    assert!(apply_cc(&rack, "any", 0, 2, 127));
+    assert!(!shared.replayer_repitch());
+    let _ = apply_cc(&rack, "any", 0, 2, 0);
+    assert!(apply_cc(&rack, "any", 0, 2, 127));
+    assert!(shared.replayer_repitch());
+    assert!(shared.replayer_restart());
+    assert!(apply_cc(&rack, "any", 0, 3, 127));
+    assert!(!shared.replayer_restart());
+    let _ = apply_cc(&rack, "any", 0, 3, 0);
+    assert!(apply_cc(&rack, "any", 0, 3, 127));
+    assert!(shared.replayer_restart());
+
+    // A target on a device that is gone resolves to None, so the CC is left to the router.
+    let before = shared.replayer_start();
+    let stale = PerformanceTarget::RePlayer {
+        device: DeviceScope::Device(99),
+        control: RePlayerControl::Start,
+    };
+    cc_map(&rack, vec![(4, stale)]);
+    assert!(!apply_cc(&rack, "any", 0, 4, 0));
+    assert!(!apply_cc(&rack, "any", 0, 4, 127));
+    assert_eq!(shared.replayer_start(), before);
+}
+
+#[test]
+fn replayer_targets_are_in_the_device_section() {
+    use acid_app::replayer_control::RePlayerControl;
+
+    for (control, kind, takes_pickup, label) in [
+        (RePlayerControl::Start, TargetKind::Dial, true, "START"),
+        (
+            RePlayerControl::Repitch,
+            TargetKind::Toggle,
+            false,
+            "REPITCH",
+        ),
+        (
+            RePlayerControl::Restart,
+            TargetKind::Toggle,
+            false,
+            "RESTART",
+        ),
+    ] {
+        let focused = PerformanceTarget::RePlayer {
+            device: DeviceScope::Focused,
+            control,
+        };
+        assert_eq!(focused.label(), label);
+        assert_eq!(
+            PerformanceTarget::RePlayer {
+                device: DeviceScope::Device(2),
+                control,
+            }
+            .label(),
+            format!("DEV 2 {label}")
+        );
+        assert!(matches!(focused.section(), MappingSection::Device));
+        assert_eq!(focused.kind(), kind);
+        assert_eq!(focused.takes_pickup(), takes_pickup);
+        assert_eq!(
+            focused.device_scope(EffectFocus::TrackFx0),
+            Some(DeviceScope::Focused)
+        );
+    }
+}
+
+#[test]
+fn saved_replayer_control_bytes_are_pinned() {
+    use acid_app::persist::{SavedDeviceScope, SavedTarget};
+    use acid_app::replayer_control::RePlayerControl;
+
+    for (control, byte) in [
+        (RePlayerControl::Start, 0u8),
+        (RePlayerControl::Repitch, 1),
+        (RePlayerControl::Restart, 2),
+    ] {
+        let target = PerformanceTarget::RePlayer {
+            device: DeviceScope::Focused,
+            control,
+        };
+        let saved = persist::saved_performance_from_map(&PerformanceMap {
+            template: None,
+            port_match: None,
+            note_focus: false,
+            bindings: vec![Binding {
+                input: MidiInput::Cc {
+                    channel: None,
+                    cc: 0,
+                },
+                target,
+                source: None,
+            }],
+        });
+        assert_eq!(
+            saved.bindings[0].target,
+            SavedTarget::RePlayer {
+                device: SavedDeviceScope::Focused,
+                control: byte,
+            },
+            "saved replayer control bytes must not move when ALL is reordered: {control:?}"
+        );
+        let json = must(serde_json::to_vec(&saved), "serialize replayer map");
+        let loaded: SavedPerformance = must(serde_json::from_slice(&json), "read replayer map");
+        assert_eq!(
+            persist::performance_from_saved(&loaded).bindings[0].target,
+            target,
+            "the replayer target round-trips through the save file"
+        );
+    }
 }

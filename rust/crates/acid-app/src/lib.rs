@@ -25,6 +25,7 @@ pub mod persist;
 pub mod pitch;
 pub mod rack_recall;
 pub mod record;
+pub mod replayer_control;
 pub mod sampler_patches;
 pub mod song;
 pub mod song_edit;

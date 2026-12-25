@@ -283,3 +283,43 @@ fn the_shuffle_knob_stays_on_the_panel_while_a_learn_is_choosing() {
         "the shuffle knob is the target a click on it picks"
     );
 }
+
+#[test]
+fn a_replayer_control_can_be_learned() {
+    use acid_app::replayer_control::RePlayerControl;
+
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        performance: Arc::new(PerformanceState::new()),
+        ..PanelState::default()
+    };
+    for (slot, control) in RePlayerControl::ALL.into_iter().enumerate() {
+        let target = control.learn_target(DeviceScope::Device(1));
+        panel.learn = acid_app::ui::learn::choose(target, &panel.performance);
+        assert!(
+            panel.performance.learning(),
+            "{control:?} must start listening when picked"
+        );
+        let cc = 10 + slot as u8;
+        send_cc(&shared, &panel.performance, cc, 64);
+        run_in(&ctx, screen(), &mut panel, &shared, vec![]);
+        assert_eq!(
+            panel.performance.map().input_for_target(target),
+            Some(MidiInput::Cc {
+                channel: Some(0),
+                cc,
+            }),
+            "{control:?} did not bind the arriving CC"
+        );
+        assert_eq!(
+            panel.learn,
+            Step::Choosing,
+            "the sticky session returns to Choosing after a bind"
+        );
+        assert!(
+            !panel.performance.learning(),
+            "MIDI capture stops until the next pick"
+        );
+    }
+}

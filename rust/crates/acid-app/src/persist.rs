@@ -1168,6 +1168,10 @@ pub enum SavedTarget {
         lfo: u8,
         control: u8,
     },
+    RePlayer {
+        device: SavedDeviceScope,
+        control: u8,
+    },
     EffectKnob {
         scope: SavedEffectScope,
         index: u8,
@@ -1360,6 +1364,10 @@ fn saved_target_from_value(value: serde_json::Value) -> std::result::Result<Save
                 "Lfo" => Ok(S::Lfo {
                     device: device(&payload)?,
                     lfo: json_field(&payload, "lfo")?,
+                    control: json_field(&payload, "control")?,
+                }),
+                "RePlayer" => Ok(S::RePlayer {
+                    device: device(&payload)?,
                     control: json_field(&payload, "control")?,
                 }),
                 // v30 wrote a bare index; v31 writes `{scope, index}`.
@@ -1634,6 +1642,10 @@ fn saved_target(target: PerformanceTarget) -> SavedTarget {
             lfo,
             control: control.index() as u8,
         },
+        P::RePlayer { device, control } => S::RePlayer {
+            device: saved_scope(device),
+            control: control.index() as u8,
+        },
         P::EffectKnob { scope, index } => S::EffectKnob {
             scope: saved_effect_scope(scope),
             index,
@@ -1787,6 +1799,10 @@ fn live_target(target: SavedTarget) -> Option<PerformanceTarget> {
             device: live_scope(device),
             lfo: lfo.min((LFOS - 1) as u8),
             control: crate::lfo_control::LfoControl::from_index(usize::from(control)),
+        },
+        S::RePlayer { device, control } => P::RePlayer {
+            device: live_scope(device),
+            control: crate::replayer_control::RePlayerControl::from_index(usize::from(control)),
         },
         S::EffectKnob { scope, index } => P::EffectKnob {
             scope: live_effect_scope(scope),
