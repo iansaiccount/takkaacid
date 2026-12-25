@@ -344,5 +344,13 @@ pub struct PanelState { pub solo: Vec<usize>, /* ... */ }
   renders 8 blocks after clearing solo so the existing 10 ms mute ramp completes before asserting silence, matching the
   file's other mute-ramp tests. Gates: `cargo test --workspace`, `cargo clippy --workspace
   --all-targets -- -D warnings`, `cargo fmt --check` all PASS. No blockers.
-- [ ] Task 2 — not started.
+- [x] Task 2 — done (commit `fc722ea`). Shift-click on the strip `S`/`M`, mixer `SOLO`/`MUTE` and card `MUTE` reads
+  `ui.input(|input| input.modifiers.shift)` in the non-learn branch and sends `chain: true`; learn paths and egui `Id`s
+  are unchanged. The four tooltips (`DeviceMute`, `DeviceSolo`, `MixMute`, `MixSolo`) state the normal/Shift-click chain
+  rule, with titles unchanged and ASCII-only text. Tests added: `shift_click_on_a_cells_solo_or_mute_asks_for_the_chain`
+  and multi-solo lighting (both cells lit for `panel.solo = vec![1, 2]`) in `devices_live.rs`;
+  `shift_click_on_the_mix_solo_or_mute_asks_for_the_chain` and a two-strip `SOLO ON` check in `mixer_live.rs`;
+  `shift_click_on_the_card_mute_asks_for_the_chain` in `device_card_live.rs`. `poly_sampler_live.rs` needed no helper
+  change. Gates: `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`
+  all PASS. No blockers.
 - [ ] Task 3 — not started.
