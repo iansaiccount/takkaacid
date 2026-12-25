@@ -105,9 +105,9 @@ impl EffectSlot {
     }
 
     /// Change what this slot is. The knobs and the switches stay where the previous kind left them, which is what makes a
-    /// pick a change of character rather than a reset — except `PUMP` and `AMP`, whose positions return to their launch
-    /// defaults so picking one lands on its own sound, not another kind's positions. The mixer cuts the outgoing effect's
-    /// tail — see `Mixer::reconcile`.
+    /// pick a change of character rather than a reset — except `PUMP`, `AMP` and `ROBOT`, whose positions return to their
+    /// launch defaults so picking one lands on its own sound, not another kind's positions. The mixer cuts the outgoing
+    /// effect's tail — see `Mixer::reconcile`.
     pub fn set_kind(&self, kind: EffectKind) {
         let previous = self.kind();
         self.kind.store(kind.index() as u8, Ordering::Relaxed);
@@ -132,7 +132,7 @@ impl EffectSlot {
     /// behind. The stored routing is kept for the next kind picked into the slot.
     pub fn play_routing(&self) -> Routing {
         match self.kind() {
-            EffectKind::Pump | EffectKind::Vocoder => Routing::Insert,
+            EffectKind::Pump | EffectKind::Vocoder | EffectKind::Robot => Routing::Insert,
             EffectKind::Reverb
             | EffectKind::Delay
             | EffectKind::Chorus
@@ -203,7 +203,7 @@ impl EffectSlot {
         self.switches[index].store(value, Ordering::Relaxed);
     }
 
-    /// The looped modulator a vocoder slot plays, if one is loaded. A clone of the `Arc`, not of the samples.
+    /// The looped modulator a vocoder or robot slot plays, if one is loaded. A clone of the `Arc`, not of the samples.
     pub fn sample(&self) -> Option<Arc<[f32]>> {
         self.sample.load().as_ref().clone()
     }
@@ -214,7 +214,7 @@ impl EffectSlot {
     }
 
     /// The stored name of the modulator sample this slot holds, if one has been named. A clone of the `Arc`, not of the
-    /// string; `None` when no sample has been named yet.
+    /// string; `None` when no sample has been named yet. `VOCODER` and `ROBOT` share the field and its sample store.
     pub fn sample_name(&self) -> Option<Arc<str>> {
         self.sample_name.load().as_ref().clone()
     }
@@ -1949,7 +1949,33 @@ mod tests {
             Routing::Insert,
             "a vocoder replaces the carrier, so it always sits in the channel"
         );
+        assert_eq!(
+            EffectSlot::new(EffectKind::Robot).play_routing(),
+            Routing::Insert,
+            "a robot is a vocoder too, so it always sits in the channel"
+        );
         assert_eq!(EffectSlot::default().routing(), Routing::Send);
+    }
+
+    #[test]
+    fn picking_robot_brings_its_launch_positions() {
+        let slot = EffectSlot::new(EffectKind::Vocoder);
+        slot.set_knob(0, 1.0);
+        slot.set_knob(3, 0.9);
+        slot.set_kind(EffectKind::Robot);
+        assert_eq!(
+            [
+                slot.knob(0),
+                slot.knob(1),
+                slot.knob(2),
+                slot.knob(3),
+                slot.knob(4),
+                slot.knob(5),
+            ],
+            [0.0, 0.9, 0.5, 0.0, 0.0, 0.0],
+            "picking ROBOT lands on its own launch positions"
+        );
+        assert_eq!(slot.play_routing(), Routing::Insert);
     }
 
     #[test]

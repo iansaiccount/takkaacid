@@ -2673,7 +2673,7 @@ fn the_picker_offers_every_kind_on_a_pitched_track() {
         None,
     );
     assert_eq!(rows.kinds.len(), EffectKind::ALL.len());
-    assert_eq!(rows.kinds.len(), 13);
+    assert_eq!(rows.kinds.len(), 14);
     assert_eq!(EffectKind::ALL[6], EffectKind::Compressor);
     assert_eq!(EffectKind::ALL[7], EffectKind::Pump);
     assert_eq!(EffectKind::ALL[8], EffectKind::MidiDelay);
@@ -2681,7 +2681,8 @@ fn the_picker_offers_every_kind_on_a_pitched_track() {
     assert_eq!(EffectKind::ALL[10], EffectKind::Arpeggiator);
     assert_eq!(EffectKind::ALL[11], EffectKind::Amp);
     assert_eq!(EffectKind::ALL[12], EffectKind::Vocoder);
-    assert_eq!(EffectKind::ALL.last(), Some(&EffectKind::Vocoder));
+    assert_eq!(EffectKind::ALL[13], EffectKind::Robot);
+    assert_eq!(EffectKind::ALL.last(), Some(&EffectKind::Robot));
 }
 
 /// A panel with the console up and three tracks on the strip — the shape the sidechain-card tests share.
@@ -3089,7 +3090,7 @@ fn the_picker_lists_midi_kinds_on_pitched_tracks_only() {
         DeviceKind::PolySampler,
     ] {
         let kinds = offered(false, device);
-        assert_eq!(kinds.len(), 13, "{device:?}");
+        assert_eq!(kinds.len(), 14, "{device:?}");
         for midi in [
             EffectKind::MidiDelay,
             EffectKind::Chord,
@@ -3108,11 +3109,11 @@ fn the_picker_lists_midi_kinds_on_pitched_tracks_only() {
             device,
             current,
         );
-        assert_eq!(rows.kinds.len(), 13);
+        assert_eq!(rows.kinds.len(), 14);
     }
     for (device, target) in [(DeviceKind::Drums, track), (DeviceKind::Acid, global)] {
         let kinds = offered(target.global, device);
-        assert_eq!(kinds.len(), 10);
+        assert_eq!(kinds.len(), 11);
         assert!(kinds.iter().all(|kind| !kind.is_midi()));
         let current = Some(EffectKind::Reverb);
         let rows = picker_rows(
@@ -3122,7 +3123,7 @@ fn the_picker_lists_midi_kinds_on_pitched_tracks_only() {
             device,
             current,
         );
-        assert_eq!(rows.kinds.len(), 10);
+        assert_eq!(rows.kinds.len(), 11);
     }
 
     // And through the face: a DRUMS track's open picker paints no MIDI row.

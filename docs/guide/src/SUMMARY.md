@@ -21,6 +21,7 @@
 - [The Juno-106](31-the-juno-106.md)
 - [The TX81Z](32-the-tx81z.md)
 - [The vocoder](33-the-vocoder.md)
+- [The robot voice](34-the-robot-voice.md)
 - [The mixer](24-the-mixer.md)
 - [The effects](25-the-effects.md)
 

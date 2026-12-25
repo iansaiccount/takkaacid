@@ -6,7 +6,7 @@ Under the channel strips is the **effects band**, and it is three columns wide. 
 strip's **`EQ`**. Each column has two rows — the **selected track's**, over the **rack's** — so four slot instances and both EQs
 are visible at once, and nothing is hidden except a two-page kind's second page.
 
-A slot is a **place**, not an effect: it holds one of thirteen kinds, and you choose which. That is what keeps the band the same size
+A slot is a **place**, not an effect: it holds one of fourteen kinds, and you choose which. That is what keeps the band the same size
 whatever you pick — every kind is three knobs at a time and an `ON`, and at most three keys, with a `1/2` page key on the
 three kinds that show more than three controls over two pages (`AMP`'s six, the compressor's `MAKEUP` on page 2, and the
 vocoder's `RES` and `ATTACK`; a page view, not a setting) — so choosing a different effect redraws the captions rather than
@@ -25,10 +25,11 @@ the card; `CLOSE`, `Escape` and a click outside the card put it away without cha
 
 **The knobs stay where you are.** A kind change writes the kind and nothing else: the positions and the two keys are exactly
 where the previous kind left them. Switch a slot from `CHORUS` to `PHASER` and back and you get the positions you left, both times
-— which, for a kind whose captions are different, means the *positions*, not the old meaning. The exceptions are `PUMP` and `AMP`:
-picking `PUMP` brings its three knobs to its own launch positions — on the downbeat with unity makeup — so a fresh pick is the
-classic duck at once, and picking `AMP` brings all six of its knobs to their launch so a fresh pick sounds like an amp rather than
-a silent slot; after that, both kinds' knobs behave like every other kind's.
+— which, for a kind whose captions are different, means the *positions*, not the old meaning. The exceptions are `PUMP`, `AMP`
+and `ROBOT`: picking `PUMP` brings its three knobs to its own launch positions — on the downbeat with unity makeup — so a fresh
+pick is the classic duck at once, picking `AMP` brings all six of its knobs to their launch so a fresh pick sounds like an amp
+rather than a silent slot, and picking `ROBOT` brings `SOURCE`, `MIX` and `SHIFT` to its launch — `DEVICE` with no key, 90% wet,
+centred — so a fresh pick is the classic robot voice at once; after that, those kinds' knobs behave like every other kind's.
 
 **A kind change cuts the tail.** What a slot was holding is emptied when its kind changes, so a delay that was ringing stops on the
 block the picker closes. That is the one deliberate cut this console makes, and it is what stops a ghost: switching back finds the
@@ -40,7 +41,7 @@ into the channel comes back at the insert's mix rather than being cut, and nothi
 
 Hovering a heading explains the door and names the kind that row holds; hovering a knob explains what that kind's knobs do.
 
-## The thirteen kinds
+## The fourteen kinds
 
 | Kind | What it is | Its knobs | Under the heading |
 |---|---|---|---|
@@ -57,6 +58,7 @@ Hovering a heading explains the door and names the kind that row holds; hovering
 | `ARPEGGIATOR` | held notes become a repeating figure | `RATE`, `GATE`, `OCTAVES` | `UP`/`DOWN`, `HOLD` |
 | `AMP` | a guitar amp: drive → tone → cab, the first composite effect | `GAIN`, `BASS`, `MID` · `TREBLE`, `PRESENCE`, `MASTER` over two pages | `1/2` |
 | `VOCODER` | sixteen bands shaping a carrier with a modulator: the synth that talks | `MIX`, `SHIFT`, `RELEASE` · `RES`, `ATTACK` over two pages | `SOURCE`, `MOD`, `1/2` |
+| `ROBOT` | the simplified 70s robot-voice vocoder: sixteen bands with the tuning fixed | `SOURCE`, `MIX`, `SHIFT` | `MOD` |
 
 Every kind is **wet**: there is no dry signal inside the effect to blend it against, so the mix is made outside it. Where that
 happens is the slot's **routing** — `SEND`, beside the channel, or `INSERT`, in it — and [`SEND` and `INSERT`](#send-and-insert)
@@ -238,11 +240,11 @@ never move each other — a strip sending `PRE` can still be keyed `POST`, and t
 **A key is one audio buffer old** — around ten milliseconds at the size the app asks for — so the duck lands just behind the transient that
 caused it rather than on it, and the `FAST` attack closes the rest of the gap.
 
-Only the **compressor** and the vocoder's `DEVICE` source read a key. Every other kind has the same two key slots — a slot is the same shape whatever it holds — but
+Only the **compressor** and the vocoder's and robot's `DEVICE` source read a key. Every other kind has the same two key slots — a slot is the same shape whatever it holds — but
 their second key is nothing, so a kind change keeps the source and stops using it: pick `REVERB` in a keyed slot and it sounds like
-a `REVERB`; pick `COMPRESSOR` back and the track is still the key, exactly as the knobs come back. A `VOCODER` slot's second
+a `REVERB`; pick `COMPRESSOR` back and the track is still the key, exactly as the knobs come back. A `VOCODER` or `ROBOT` slot's second
 key is its `MOD` door, which wears the same light and opens the same card while `SOURCE` is `DEVICE`
-([`33-the-vocoder`](33-the-vocoder.md)).
+([`33-the-vocoder`](33-the-vocoder.md), [`34-the-robot-voice`](34-the-robot-voice.md)).
 
 **A key is a track, not a position.** The source is stored by the track's **device number**, which never moves when a machine is
 dragged or removed-and-readded, so a reorder leaves the ducker listening to the same machine. When the track that keyed it is
@@ -315,6 +317,14 @@ modulator between `DEVICE` and `SAMPLE`, `MIX` blends the dry carrier back in, `
 down, `RELEASE` sets the envelope follower's release, and the `MOD` door opens the sample browser for `SAMPLE` and the
 sidechain card for `DEVICE`. `RES` (the band-pass sharpness) and `ATTACK` (the follower's rise) sit on **page 2**,
 reached by the `1/2` key beside `SOURCE` and `MOD`. The page is [`33-the-vocoder`](33-the-vocoder.md).
+
+### `ROBOT`
+
+The simplified 1970s robot-voice version of the vocoder: the same 16 log-spaced bands with the tuning fixed — a faster
+envelope attack and release and a sharper band Q — and a one-page face of `SOURCE`, `MIX` and `SHIFT` beside the `MOD` door. It
+is an **insert** effect like `PUMP` and `VOCODER`, with no `SEND`/`INSERT` toggle; a fresh pick lands on its launch positions,
+and it shares the vocoder's sample store and saved sample name without a save-version change. The page is
+[`34-the-robot-voice`](34-the-robot-voice.md).
 
 ## MIDI effects
 
@@ -389,7 +399,7 @@ set after the keys release and replaces it on the next new note; it clears on by
 A slot has a **routing** as well as a kind: where its sound goes. On a track slot whose kind can be either, the routing is the
 **toggle directly under the `ON` key**: it reads **`SEND`** (the default, dark) or **`INSERT`** (lit), and a click flips it
 without opening the picker card. When that toggle is present the `ON` key moves up and is a little smaller to make room for it;
-global rows, MIDI kinds, `PUMP` and `VOCODER` have no toggle and keep the single centred `ON`. An inserted slot's name in the picker row
+global rows, MIDI kinds, `PUMP`, `VOCODER` and `ROBOT` have no toggle and keep the single centred `ON`. An inserted slot's name in the picker row
 prints **`(INS)`** after the effect name (`CHORUS (INS)`), and the band heading's second line prints **`ACID 1 (INSERT)`** under
 the track's effect name.
 
@@ -566,7 +576,8 @@ existing audio kinds and indices 0..6 unchanged, and a hand-edited or saved MIDI
 slot is repaired to that slot's default audio kind. A **version-38** document inserts `PUMP` at index 7 and moves the three MIDI
 kinds to 8..10; a version-37 document's saved MIDI kinds shift forward one on load, so its slots keep the effects they had.
 `SavedSlot` fields and order are unchanged. A **version-43** document adds each slot's vocoder `sample` name
-([`33-the-vocoder`](33-the-vocoder.md)); a version-42 document opens with no sample on any slot.
+([`33-the-vocoder`](33-the-vocoder.md)); a version-42 document opens with no sample on any slot. A `ROBOT` slot shares that
+sample name and store, so adding the kind changed no save version.
 
 ## Learning a control
 

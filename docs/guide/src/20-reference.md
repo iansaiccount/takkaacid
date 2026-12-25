@@ -38,7 +38,7 @@ Three tables and the files: every gesture, the factory controller map, and the w
 | drag `GLB2` | how much of it goes into the rack's shared second slot |
 | click `PRE` / `POST` | where **every** send from this strip is taken: before the fader and after the mute, or after both |
 | click a slot's heading | open the picker for that row — `TRACK` for the selected strip, `GLOBAL` for the rack |
-| click a picker row | make that slot that kind, and close the card; the knob positions stay where they were, except `PUMP` starts at its launch positions |
+| click a picker row | make that slot that kind, and close the card; the knob positions stay where they were, except `PUMP`, `AMP` and `ROBOT` start at their launch positions |
 | click the routing toggle under a track slot's `ON` key | move that slot between the channel and beside it; it reads `SEND` (the default) or lit `INSERT`, and nothing is cut |
 | click `MUTE` | silence the strip without stopping it |
 | click `SOLO` | hear this strip and silence the others; a soloed strip plays even when muted by hand, and clicking `SOLO` again restores every manual mute |
@@ -349,9 +349,9 @@ right wall prints **`MASTER`** over its meter and its fader. The band is two eff
 **The band's rows.** Each slot column prints `TRACK <KIND>` over `GLOBAL <KIND>`, with the selected strip's name under the track
 row's heading, and an inserted slot's says so: `ACID 1 (INSERT)`. A track row whose kind can both send and insert carries a routing
 toggle under its `ON` key (which sits up and smaller to make room), reading `SEND` or lit `INSERT`; `GLOBAL` rows, MIDI kinds,
-`PUMP` and `VOCODER` have no toggle. Whatever kind a slot holds prints its captions — three, or more over two pages reached by a `1/2`
+`PUMP`, `VOCODER` and `ROBOT` have no toggle. Whatever kind a slot holds prints its captions — three, or more over two pages reached by a `1/2`
 key (`AMP`'s six, the compressor's `MAKEUP`, the vocoder's `RES` and `ATTACK`) — and its `ON` / `OFF` key — the delay adds **`FREE`** /
-**`SYNC`** and **`PING`**, the compressor adds **`FAST`** / **`SLOW`**, **`SC`** and a **`1/2`** key, the vocoder adds **`SOURCE`**, **`MOD`** and a **`1/2`** key — and the `EQ` column prints **`TRACK EQ`** and
+**`SYNC`** and **`PING`**, the compressor adds **`FAST`** / **`SLOW`**, **`SC`** and a **`1/2`** key, the vocoder adds **`SOURCE`**, **`MOD`** and a **`1/2`** key, the robot adds **`SOURCE`**, **`MOD`** and its two dials **`MIX`** and **`SHIFT`** — and the `EQ` column prints **`TRACK EQ`** and
 **`GLOBAL EQ`** with **`LOW`**, **`MID`**, **`HIGH`** and **`ON`** / **`OFF`**. Hovering a heading says what the picker behind it opens
 and names the kind that row holds; hovering `SC` says which track keys the slot; every control explains itself on hover
 ([`24-the-mixer`](24-the-mixer.md), [`25-the-effects`](25-the-effects.md)).
@@ -359,9 +359,9 @@ A MIDI row instead prints its own captions and switches: `TIME` `FDBK` `GATE` fo
 `UP`/`DOWN` for `CHORD`, and `RATE` `GATE` `OCTAVES` with `UP`/`DOWN` and `HOLD` for `ARPEGGIATOR`, with no routing or
 routing toggle or sidechain key.
 
-**The effect picker.** `TRACK EFFECT 1` or `GLOBAL EFFECT 2` over one row per offered kind — the ten audio kinds
-`REVERB`, `DELAY`, `CHORUS`, `SHAPER`, `PHASER`, `CRUSH`, `COMPRESSOR`, `PUMP`, `AMP`, `VOCODER`, plus `MIDI DELAY`, `CHORD`, `ARPEGGIATOR` on a pitched
-track only; a `GLOBAL` row and a `DRUMS` track offer the ten audio kinds only — with the slot's current kind lit (and marked
+**The effect picker.** `TRACK EFFECT 1` or `GLOBAL EFFECT 2` over one row per offered kind — the eleven audio kinds
+`REVERB`, `DELAY`, `CHORUS`, `SHAPER`, `PHASER`, `CRUSH`, `COMPRESSOR`, `PUMP`, `AMP`, `VOCODER`, `ROBOT`, plus `MIDI DELAY`, `CHORD`, `ARPEGGIATOR` on a pitched
+track only; a `GLOBAL` row and a `DRUMS` track offer the eleven audio kinds only — with the slot's current kind lit (and marked
 `(INS)` when it is inserted) — and `CLOSE`. The card carries only the kinds and `CLOSE`; routing is the toggle under the track
 row's `ON` key. A row's hint names the kind and what its knobs do.
 
@@ -406,8 +406,8 @@ of quick-start points — `HOME`, `DATA`, and the `VOCODER` and `PATCHES` stores
 point lit — and the right-hand listing in the card's readable text size, holding the `..` row above the folders (`name/`) and
 the audio files, `SELECTED: <name>` or `NO FILE SELECTED` beside `LOAD` and `CANCEL`. A click on a sidebar point or a folder
 walks the listing there; a click on a file loops it through the output as a preview; `LOAD` takes the selected file,
-`CANCEL` or `Escape` loads nothing, and either clears the preview. The vocoder's `SAMPLE` door and the sampler's
-`NEW PATCH FROM A SAMPLE` row both open it.
+`CANCEL` or `Escape` loads nothing, and either clears the preview. The vocoder's and robot's `SAMPLE` door and the sampler's
+`NEW PATCH FROM A SAMPLE` row all open it.
 
 **The help card** has four sections — `STEPS`, `KEYBOARD`, `MIDI`, `NOTES`.
 

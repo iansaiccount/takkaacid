@@ -470,7 +470,8 @@ fn draw_band(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, scale: f32, 
                 // The visible three cells are one page of a slot's six knobs: a learn pick on a page-2 cell must teach the
                 // slot knob it shows, not the cell's own position. The vocoder's row rebinds both the cells and the pad: its
                 // five dials are `MIX`/`SHIFT`/`RELEASE`/`RES`/`ATTACK` (knobs 1–5) across two pages, and its `SOURCE` key in
-                // `extras[0]` is knob 0.
+                // `extras[0]` is knob 0. The robot's one-page row shows `MIX`/`SHIFT` (knobs 1–2) in cells 0–1 and its
+                // `SOURCE` key in `extras[0]` is knob 0; its `MOD` door is not a learn target.
                 let kind = column.slot().map(|slot| match row {
                     Row::Track => track.slots[slot].kind(),
                     Row::Global => rack.slots[slot].kind(),
@@ -490,8 +491,13 @@ fn draw_band(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, scale: f32, 
                             .filter(|knob| knob.is_dial())
                             .nth(base + i)
                             .map(VocoderKnob::index),
-                        Some(kind) if !kind.knobs()[base + i].is_empty() => Some(base + i),
-                        Some(_) => None,
+                        Some(EffectKind::Robot) => {
+                            ROBOT_DIALS.get(base + i).map(|(knob, _)| knob.index())
+                        }
+                        Some(kind) => {
+                            let caption = kind.knobs()[base + i];
+                            (!caption.is_empty()).then_some(base + i)
+                        }
                         None => Some(base + i),
                     };
                     let Some(index) = index else {
@@ -523,17 +529,10 @@ fn draw_band(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, scale: f32, 
                     Column::Eq => {}
                     Column::Slot(_) => {
                         for index in 0..2usize {
-                            let source_target =
-                                crate::midi::performance::PerformanceTarget::EffectKnob {
-                                    scope,
-                                    index: VocoderKnob::Source.index() as u8,
-                                };
-                            let target = match (kind, index) {
-                                (Some(EffectKind::Vocoder), 0) => source_target,
-                                _ => crate::midi::performance::PerformanceTarget::EffectSwitch {
-                                    scope,
-                                    index: index as u8,
-                                },
+                            let Some(target) =
+                                kind.and_then(|kind| extras_learn_target(kind, index, scope))
+                            else {
+                                continue;
                             };
                             if let Some(outline) =
                                 learn::outline(state.learn, &state.performance, target)
@@ -647,6 +646,11 @@ fn draw_slot_row(
         crate::effects::EffectKind::Vocoder => {
             draw_vocoder_row(
                 ui, state, rects, effect, slot, row, scope, control, page, key, scale, palette,
+            );
+        }
+        crate::effects::EffectKind::Robot => {
+            draw_robot_row(
+                ui, state, rects, effect, slot, row, scope, control, scale, palette,
             );
         }
         EffectKind::MidiDelay | EffectKind::Chord | EffectKind::Arpeggiator => {
@@ -886,6 +890,41 @@ fn effect_on_target(
     scope: crate::midi::performance::EffectScope,
 ) -> crate::midi::performance::PerformanceTarget {
     crate::midi::performance::PerformanceTarget::EffectOn { scope }
+}
+
+/// The learn target for one of a slot row's spare keys (`extras[0]`/`extras[1]`), or `None` when that rect is a door or
+/// blank rather than a control a controller can be taught to drive.
+///
+/// The vocoder and robot share the `SOURCE` key in `extras[0]`, which teaches their knob 0; the vocoder's `MOD` door keeps
+/// the generic switch target while the robot's door is a door like `SC`, not a learn target. The match is written out so a
+/// new kind must decide here.
+fn extras_learn_target(
+    kind: EffectKind,
+    index: usize,
+    scope: crate::midi::performance::EffectScope,
+) -> Option<crate::midi::performance::PerformanceTarget> {
+    match kind {
+        EffectKind::Vocoder if index == 0 => {
+            Some(effect_knob_target(scope, VocoderKnob::Source.index()))
+        }
+        EffectKind::Vocoder => Some(effect_switch_target(scope, index)),
+        EffectKind::Robot if index == 0 => {
+            Some(effect_knob_target(scope, VocoderKnob::Source.index()))
+        }
+        EffectKind::Robot => None,
+        EffectKind::Reverb
+        | EffectKind::Delay
+        | EffectKind::Chorus
+        | EffectKind::Drive
+        | EffectKind::Phaser
+        | EffectKind::Crush
+        | EffectKind::Pump
+        | EffectKind::Amp
+        | EffectKind::Compressor
+        | EffectKind::MidiDelay
+        | EffectKind::Chord
+        | EffectKind::Arpeggiator => Some(effect_switch_target(scope, index)),
+    }
 }
 
 /// The explicit scope an effect-band row and column teach. Track rows name the selected strip's device number; global
@@ -1558,6 +1597,103 @@ impl KnobSource for VocoderCell<'_> {
     }
 }
 
+/// The robot row's two dials in cell order, each with its own hover help: `SOURCE` is the `extras[0]` key, so `MIX` and
+/// `SHIFT` occupy knob cells 0 and 1 and the third cell stays blank.
+const ROBOT_DIALS: [(VocoderKnob, tips::Control); 2] = [
+    (VocoderKnob::Mix, tips::Control::RobotMix),
+    (VocoderKnob::Shift, tips::Control::RobotShift),
+];
+
+/// The `SOURCE` cycling key and `MOD` door the vocoder and robot rows share.
+///
+/// One place owns the source cycle order, the loaded/keyed detail and the door dispatch, so the two faces cannot drift.
+/// The `MOD` door is a learn target only when `mod_target` is `Some` (the vocoder's); the robot's door is a door, not a
+/// learn target.
+#[allow(clippy::too_many_arguments)]
+fn draw_source_and_door(
+    ui: &mut egui::Ui,
+    state: &mut PanelState,
+    rects: &ColumnRects,
+    effect: &crate::state::EffectSlot,
+    slot: usize,
+    global: bool,
+    scope: crate::midi::performance::EffectScope,
+    source_id: egui::Id,
+    mod_id: egui::Id,
+    noun: &'static str,
+    source_tip: tips::Control,
+    mod_tip: tips::Control,
+    mod_target: Option<crate::midi::performance::PerformanceTarget>,
+    scale: f32,
+    palette: Palette,
+) {
+    let source = ModSource::from_position(effect.knob(VocoderKnob::Source.index()));
+    let source_key = ui.interact(rects.extras[0], source_id, egui::Sense::click());
+    // The key is always lit: it names a live source rather than an on/off state.
+    paint_key(
+        ui.painter(),
+        rects.extras[0],
+        source.label(),
+        true,
+        scale,
+        palette,
+    );
+    learn::hover(
+        &source_key,
+        state,
+        source_tip,
+        effect_knob_target(scope, VocoderKnob::Source.index()),
+    );
+    if source_key.clicked() && !learn::active(state.learn) {
+        let next = ModSource::from_index((source.index() + 1) % ModSource::ALL.len() as u8);
+        let position = next.index() as f32 / (ModSource::ALL.len() - 1) as f32;
+        effect.set_knob(VocoderKnob::Source.index(), position);
+        state.dirty = true;
+    }
+    let tap = match effect.key_pre() {
+        true => ", pre-fader",
+        false => "",
+    };
+    let (lit, detail) = match source {
+        ModSource::Sample => {
+            let loaded = effect.sample().is_some();
+            (
+                loaded,
+                match loaded {
+                    true => "Sample loaded: click to choose another WAV.".to_string(),
+                    false => "Click to choose a WAV: no sample loaded.".to_string(),
+                },
+            )
+        }
+        ModSource::Device => {
+            let keyed = effect.sidechain() != 0;
+            let track = state
+                .strip
+                .cells
+                .iter()
+                .find(|cell| cell.number == effect.sidechain())
+                .map(|cell| format!("Keyed from {}{tap}.", cell.name));
+            let detail = match (keyed, track) {
+                (true, Some(track)) => format!("{track} Click to choose another track."),
+                (true, None) => "Keyed by a track. Click to choose another track.".to_string(),
+                (false, _) => {
+                    format!("SELF: the {noun} listens to its own sound. Click to choose a track.")
+                }
+            };
+            (keyed, detail)
+        }
+    };
+    let response = ui.interact(rects.extras[1], mod_id, egui::Sense::click());
+    paint_key(ui.painter(), rects.extras[1], "MOD", lit, scale, palette);
+    match mod_target {
+        Some(target) => learn::hover_with(&response, state, mod_tip, target, Some(&detail)),
+        None => tips::hover_with(&response, state.help(), mod_tip, Some(&detail)),
+    }
+    if response.clicked() && !learn::active(state.learn) {
+        super::open_vocoder_mod(state, SlotTarget { slot, global }, source);
+    }
+}
+
 /// One row of the vocoder's column: the `SOURCE` cycling key, the current page's dials (`MIX`/`SHIFT`/`RELEASE` on page 1,
 /// `RES`/`ATTACK` on page 2), the `MOD` door, the `1/2` page key and `ON`.
 ///
@@ -1622,89 +1758,101 @@ fn draw_vocoder_row(
             palette,
         );
     }
-    let source = ModSource::from_position(effect.knob(VocoderKnob::Source.index()));
-    let source_key = ui.interact(
-        rects.extras[0],
+    draw_source_and_door(
+        ui,
+        state,
+        rects,
+        effect,
+        slot,
+        global,
+        scope,
         egui::Id::unique((VocoderKnob::Source.id(), slot, global)),
-        egui::Sense::click(),
-    );
-    // The key is always lit: it names a live source rather than an on/off state.
-    paint_key(
-        ui.painter(),
-        rects.extras[0],
-        source.label(),
-        true,
+        egui::Id::unique(("mix-vocoder-mod", slot, global)),
+        "vocoder",
+        tips::Control::VocoderSource,
+        tips::Control::VocoderMod,
+        Some(effect_switch_target(scope, 1)),
         scale,
         palette,
     );
-    learn::hover(
-        &source_key,
-        state,
-        tips::Control::VocoderSource,
-        effect_knob_target(scope, VocoderKnob::Source.index()),
-    );
-    if source_key.clicked() && !learn::active(state.learn) {
-        let next = ModSource::from_index((source.index() + 1) % ModSource::ALL.len() as u8);
-        let position = next.index() as f32 / (ModSource::ALL.len() - 1) as f32;
-        effect.set_knob(VocoderKnob::Source.index(), position);
-        state.dirty = true;
-    }
-    let tap = match effect.key_pre() {
-        true => ", pre-fader",
-        false => "",
-    };
-    let (lit, detail) = match source {
-        ModSource::Sample => {
-            let loaded = effect.sample().is_some();
-            (
-                loaded,
-                match loaded {
-                    true => "Sample loaded: click to choose another WAV.".to_string(),
-                    false => "Click to choose a WAV: no sample loaded.".to_string(),
-                },
-            )
-        }
-        ModSource::Device => {
-            let keyed = effect.sidechain() != 0;
-            let track = state
-                .strip
-                .cells
-                .iter()
-                .find(|cell| cell.number == effect.sidechain())
-                .map(|cell| format!("Keyed from {}{tap}.", cell.name));
-            let detail = match (keyed, track) {
-                (true, Some(track)) => format!("{track} Click to choose another track."),
-                (true, None) => "Keyed by a track. Click to choose another track.".to_string(),
-                (false, _) => {
-                    "SELF: the vocoder listens to its own sound. Click to choose a track."
-                        .to_string()
-                }
-            };
-            (keyed, detail)
-        }
-    };
-    let response = ui.interact(
-        rects.extras[1],
-        egui::Id::unique(("mix-vocoder-mod", slot, global)),
-        egui::Sense::click(),
-    );
-    paint_key(ui.painter(), rects.extras[1], "MOD", lit, scale, palette);
-    learn::hover_with(
-        &response,
-        state,
-        tips::Control::VocoderMod,
-        effect_switch_target(scope, 1),
-        Some(&detail),
-    );
-    if response.clicked() && !learn::active(state.learn) {
-        super::open_vocoder_mod(state, SlotTarget { slot, global }, source);
-    }
     let on = effect.is_on();
     if bool_key(
         ui,
         state,
         rects.on,
         egui::Id::unique(("mix-vocoder-on", slot, global)),
+        if on { "ON" } else { "OFF" },
+        on,
+        control,
+        effect_on_target(scope),
+        scale,
+        palette,
+    ) {
+        effect.set_on(!on);
+        state.dirty = true;
+    }
+}
+
+/// One row of the robot's column: the `SOURCE` key in `extras[0]`, `MIX` and `SHIFT` in knob cells 0 and 1, the `MOD` door
+/// in `extras[1]` and `ON`.
+///
+/// The robot is the vocoder's one-page simplified voice: the `SOURCE` key and `MOD` door are the shared
+/// [`draw_source_and_door`], the fixed robot tuning supplies `RELEASE`, `RES` and `ATTACK`, and the third knob cell stays
+/// blank. There is no page key.
+#[allow(clippy::too_many_arguments)]
+fn draw_robot_row(
+    ui: &mut egui::Ui,
+    state: &mut PanelState,
+    rects: &ColumnRects,
+    effect: &crate::state::EffectSlot,
+    slot: usize,
+    row: Row,
+    scope: crate::midi::performance::EffectScope,
+    control: tips::Control,
+    scale: f32,
+    palette: Palette,
+) {
+    let global = row == Row::Global;
+    let captions = EffectKind::Robot.knobs();
+    for (cell, (knob, tip)) in ROBOT_DIALS.into_iter().enumerate() {
+        let index = knob.index();
+        knob_cell(
+            ui,
+            state,
+            rects.knobs[cell],
+            egui::Id::unique(("mix-robot-knob", slot, index, global)),
+            captions[index],
+            &mut VocoderCell { slot: effect, knob },
+            tip,
+            effect_knob_target(scope, index),
+            None,
+            scale,
+            palette,
+        );
+    }
+    draw_source_and_door(
+        ui,
+        state,
+        rects,
+        effect,
+        slot,
+        global,
+        scope,
+        egui::Id::unique(("mix-robot-source", slot, global)),
+        egui::Id::unique(("mix-robot-mod", slot, global)),
+        "robot",
+        tips::Control::RobotSource,
+        tips::Control::RobotMod,
+        None,
+        scale,
+        palette,
+    );
+    let on = effect.is_on();
+    if bool_key(
+        ui,
+        state,
+        rects.on,
+        egui::Id::unique(("mix-robot-on", slot, global)),
         if on { "ON" } else { "OFF" },
         on,
         control,

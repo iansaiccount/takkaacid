@@ -12,7 +12,8 @@ It is an **insert** effect, like `PUMP`: a vocoded signal *is* the carrier, not 
 `VOCODER (INS)` once it is the slot's kind, and the slot's own send knob (`TRK1` or `TRK2`) is the insert's wet/dry mix as
 it is for every inserted slot ([`25-the-effects`](25-the-effects.md)); `MIX` is the vocoder's own blend of the dry carrier
 inside it. A `GLOBAL` slot has no channel to insert into, so a rack vocoder is a send return whose send knob is the level
-it comes back at.
+it comes back at. For the simplified 1970s robot-voice version — one page, fixed tuning and a guided setup — see
+[`34-the-robot-voice`](34-the-robot-voice.md).
 
 ![The vocoder on page 2: RES and ATTACK in the dial cells, with the 1/2 page key lit](img/vocoder-face-page2.png)
 
@@ -83,8 +84,9 @@ sampler's own import opens the same browser ([`26-the-sampler`](26-the-sampler.m
 ![The sample browser: CHOOSE A SAMPLE, the HOME/DATA/VOCODER/PATCHES sidebar, the directory, the `..` row, a folder and two files with one selected, SELECTED: voice.wav, LOAD and CANCEL](img/sample-browser.png)
 
 The loaded file is decoded, folded to mono — the modulator is analysed mono, as the sampler folds its files and the
-compressor's key is a mono slice — and resampled to the engine's rate. It is copied into the vocoder's sample store in
-the data directory beside a taken name, never overwriting, and the slot plays that copy.
+compressor's key is a mono slice — and resampled to the engine's rate. A file already in the vocoder sample store is reused in place,
+not copied again; a file from anywhere else is copied into the store in the data directory beside a taken name, never overwriting.
+The slot plays the stored file.
 
 **The whole sample loops**, from its first sample to its last and back to the top, always on while the slot is on; a new
 file starts it from the top. There is no transport sync and no freeze.

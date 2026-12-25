@@ -130,6 +130,12 @@ catalogue! {
     VocoderRes => Tip { title: "VOCODER RES", what: "The band-pass sharpness on page 2: at the left the wide bands let a single note leak through every band, and sharper narrows each band so a lone note is shaped instead; at the right the bands ring.", shortcut: None },
     VocoderAttack => Tip { title: "VOCODER ATTACK", what: "The envelope follower's attack on page 2: how fast it rises to a modulator's note, from a fast catch at the left to a slow swell at the right.", shortcut: None },
     VocoderMod => Tip { title: "VOCODER MOD", what: "The modulator's door. SAMPLE opens a WAV file picker, DEVICE opens the sidechain card to choose another track or SELF; the key is lit while SAMPLE has a file or DEVICE is keyed.", shortcut: None },
+    /// The robot's `SOURCE` key, its two dials and its `MOD` door: the simplified one-page robot voice, with the setup
+    /// hint on both the source key and the door.
+    RobotSource => Tip { title: "ROBOT SOURCE", what: "Press to cycle DEVICE/SAMPLE: SAMPLE loops a WAV file, and DEVICE listens to its key; DEVICE with no key is SELF, the robot listening to its own sound. Best robot voice: SAMPLE with a dry spoken phrase, or DEVICE keyed to a voice-like track while you hold a chord on the carrier.", shortcut: None },
+    RobotMix => Tip { title: "ROBOT MIX", what: "How much of the vocoded carrier is heard against the dry input: fully dry at the left, fully vocoded at the right.", shortcut: None },
+    RobotShift => Tip { title: "ROBOT SHIFT", what: "Moves the analyser's sixteen bands up or down by up to an octave, so the robot's formants sit higher or lower on the carrier.", shortcut: None },
+    RobotMod => Tip { title: "ROBOT MOD", what: "The modulator's door. SAMPLE opens a WAV file picker for a dry spoken phrase, DEVICE opens the sidechain card to choose another track or SELF; hold a chord on the carrier while the modulator speaks. The key is lit while SAMPLE has a file or DEVICE is keyed.", shortcut: None },
     /// The `1/2` key a six-knob effect shows: which page of its two three-knob pages is up.
     MixEffectPage => Tip { title: "EFFECT PAGE", what: "A two-page effect's second page of knobs: click to flip between its first three and its last three. The page is a view, not a saved setting, and returns to page one when the effect changes.", shortcut: None },
     /// One row of the sidechain card: a track the slot can listen to.
