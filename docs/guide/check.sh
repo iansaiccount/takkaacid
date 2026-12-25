@@ -166,7 +166,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'the same knob is its **wet/dry mix**' 'its routing' \
             'COMPRESSOR' 'THRESH' 'RATIO' 'RELEASE' 'FAST' 'SLOW' 'SC' 'SIDECHAIN' 'SELF' \
             'A key is a track, not a position' 'Keyed from ACID 2.' 'falls back to `SELF`' \
-            '`GLOBAL` slot can be keyed too' 'the thirteen kinds one by one' \
+            '`GLOBAL` slot can be keyed too' 'the fourteen kinds one by one' \
             'PUMP' 'INTENSITY' 'OFFSET' 'MAKEUP' 'a **channel effect**' \
             'GAIN' 'BASS' 'TREBLE' 'PRESENCE' 'six knobs over two pages' \
             'Where the key is taken is yours to choose' 'before its fader' 'the pump stays with the source' \
@@ -428,9 +428,19 @@ gone 'no makeup knob' "the guide says the compressor has no makeup knob"
 gone 'lack of a makeup knob' "the guide says the compressor lacks a makeup knob"
 gone 'after its mute' "the guide takes the key after the source's mute"
 # The vocoder is a thirteenth kind and its DEVICE source is a second reader of the compressor's key; neither the old
-# count nor the "only the compressor" claim may come back.
+# count nor the "only the compressor" claim may come back. The robot voice is the fourteenth, so the count may not go
+# back to thirteen either.
 gone_re 'twelve kinds' "the guide counts the effect kinds short again"
+gone_re 'thirteen kinds' "the guide counts the effect kinds short again"
 gone 'Only the **compressor** reads a key' "the guide says only the compressor reads a key"
+# Page 34 is the robot voice: the fourteenth kind, insert-only with the vocoder's SOURCE/MOD face, fixed robot tuning and the
+# step-by-step classic setup. Each must stay printed on that page.
+for robot in '`ROBOT`' '`SOURCE`' '`MIX`' '`SHIFT`' '`MOD`' '`DEVICE`' '`SAMPLE`' '`SELF`' '`ON`' \
+             'dry spoken phrase' 'hold a chord' '16 log-spaced bands' 'img/robot-face.png' \
+             'no `SEND`/`INSERT` toggle' '`TRK1` or `TRK2`' 'send return' 'fourteenth kind' \
+             'no second page' 'a **bypass**'; do
+  grep -qF -- "$robot" src/34-the-robot-voice.md || { echo "page 34 lost the robot fact: $robot"; exit 1; }
+done
 # Page 22's drum note table is the General MIDI percussion map (`Drum::midi_note()` in acid-core's `drums.rs`), in grid
 # order; every voice and its number must stay printed, so a rewrite cannot quietly drop a row.
 for row in '`KICK` 36' '`SNR` 38' '`RIM` 37' '`CLAP` 39' \

@@ -12,7 +12,8 @@ It is an **insert** effect, like `PUMP`: a vocoded signal *is* the carrier, not 
 `VOCODER (INS)` once it is the slot's kind, and the slot's own send knob (`TRK1` or `TRK2`) is the insert's wet/dry mix as
 it is for every inserted slot ([`25-the-effects`](25-the-effects.md)); `MIX` is the vocoder's own blend of the dry carrier
 inside it. A `GLOBAL` slot has no channel to insert into, so a rack vocoder is a send return whose send knob is the level
-it comes back at.
+it comes back at. For the simplified 1970s robot-voice version — one page, fixed tuning and a guided setup — see
+[`34-the-robot-voice`](34-the-robot-voice.md).
 
 ![The vocoder on page 2: RES and ATTACK in the dial cells, with the 1/2 page key lit](img/vocoder-face-page2.png)
 
