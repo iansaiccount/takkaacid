@@ -242,16 +242,17 @@ pub struct EffectPage {
     pub page: usize,
 }
 
-/// One computer-keyboard key the panel is holding down: the device its press was delivered to and the note it sounded,
-/// or `None` when the press was a step edit. Kept so a release, a lock/selection change or a lost focus lets go of the
-/// device that was actually pressed rather than whichever device is the target now.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// One computer-keyboard key the panel is holding down: the devices its press was delivered to and the notes it
+/// sounded, or empty notes when the press was a step edit. Kept so a release, a route/selection change or a lost focus
+/// lets go of every device that was actually pressed rather than whichever device is the target now.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HeldKey {
     pub key: egui::Key,
-    /// Stable number of the device this press was delivered to.
-    pub device: usize,
-    /// The MIDI note pressed for an audition; `None` when the press wrote a step or rest instead.
-    pub note: Option<u8>,
+    /// Stable numbers of the devices this press was delivered to, in press order; an edit key has the selected device
+    /// alone.
+    pub devices: Vec<usize>,
+    /// The MIDI note pressed on each device, parallel to `devices`; empty when the press wrote a step or rest instead.
+    pub notes: Vec<u8>,
 }
 
 /// Everything the panel needs in order to draw itself.
@@ -2124,25 +2125,83 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     }
 }
 
-/// The keyboard-locked target when it names a device other than the selected one that the strip mirror holds: its
-/// shared state, kind and stable number. `None` means the selected device is the keyboard's target.
-fn keyboard_target(
-    state: &PanelState,
-) -> Option<(Arc<SharedState>, crate::device::DeviceKind, usize)> {
-    let selected = state.face_device_number();
-    // Temporary single-target adapter until Task 5 routes a keyboard chain across devices.
-    let locked = *state.performance.keyboard_locks().first()?;
-    if locked == selected {
-        return None;
+/// One device a keyboard-lock chain delivers the computer keyboard's keys to: its shared state, kind and stable number.
+struct KeyboardTarget {
+    shared: Arc<SharedState>,
+    kind: crate::device::DeviceKind,
+    number: usize,
+}
+
+/// Where the computer keyboard's keys go this frame: the selected face, or a keyboard-lock chain away from it.
+enum KeyboardRoute {
+    /// No lock, a chain of just the selected device, or a lock the strip mirror cannot resolve: today's selected face
+    /// path, step and roll editing included.
+    Selected,
+    /// Any other chain: audition only, on every locked pitched device, writing nothing into a face.
+    Chain(Vec<KeyboardTarget>),
+}
+
+/// Whether a device kind answers the panel's note keys. Written out, so a new machine says here whether the computer
+/// keyboard plays it; the drum machine's keys belong to its grid and shortcuts.
+fn kind_answers_keys(kind: crate::device::DeviceKind) -> bool {
+    match kind {
+        crate::device::DeviceKind::Acid
+        | crate::device::DeviceKind::Sampler
+        | crate::device::DeviceKind::PolySampler
+        | crate::device::DeviceKind::Fm
+        | crate::device::DeviceKind::Juno
+        | crate::device::DeviceKind::Tx81z
+        | crate::device::DeviceKind::RePlayer => true,
+        crate::device::DeviceKind::Drums => false,
     }
-    let index = state
-        .strip
-        .cells
-        .iter()
-        .position(|cell| cell.number == locked)?;
-    let cell = &state.strip.cells[index];
-    let shared = state.states.get(index)?;
-    Some((Arc::clone(shared), cell.kind, cell.number))
+}
+
+/// The computer keyboard's route from the keyboard-lock chain: the selected device when there is no chain, the chain is
+/// just the selected device, or no locked cell/state resolves; otherwise every locked device the strip mirror holds, in
+/// chain order. A drum target stays in the route so `face::computer_keys` can see it, and is skipped for keys.
+fn keyboard_route(state: &PanelState) -> KeyboardRoute {
+    let selected = state.face_device_number();
+    let locks = state.performance.keyboard_locks();
+    if locks.is_empty() || (locks.len() == 1 && locks[0] == selected) {
+        return KeyboardRoute::Selected;
+    }
+    let mut targets = Vec::new();
+    for number in locks.iter() {
+        let Some(index) = state
+            .strip
+            .cells
+            .iter()
+            .position(|cell| cell.number == *number)
+        else {
+            continue;
+        };
+        let Some(shared) = state.states.get(index) else {
+            continue;
+        };
+        let cell = &state.strip.cells[index];
+        targets.push(KeyboardTarget {
+            shared: Arc::clone(shared),
+            kind: cell.kind,
+            number: cell.number,
+        });
+    }
+    if targets.is_empty() {
+        return KeyboardRoute::Selected;
+    }
+    KeyboardRoute::Chain(targets)
+}
+
+/// The device numbers a press on the current route is delivered to, in chain order: the selected device alone on the
+/// selected route, or every locked pitched device of a chain (drum targets ignore keys).
+fn route_audience(route: &KeyboardRoute, selected: usize) -> Vec<usize> {
+    match route {
+        KeyboardRoute::Selected => vec![selected],
+        KeyboardRoute::Chain(targets) => targets
+            .iter()
+            .filter(|target| kind_answers_keys(target.kind))
+            .map(|target| target.number)
+            .collect(),
+    }
 }
 
 /// The shared state of the device with stable number `number` in the rack mirror; the selected device falls back to the
@@ -2174,28 +2233,28 @@ fn release_held_note(shared: &SharedState, midi: u8) {
     });
 }
 
-/// Drop a key from the `placed` list of the device it was pressed on, without walking any border. The selected device's
-/// list is in `state.placed`; another device's lives in its `edit_slots` entry after a selection change.
-fn forget_placed_key(state: &mut PanelState, held: HeldKey) {
-    if held.device == state.face_device_number() {
-        keys::release(&mut state.placed, held.key);
-    } else if let Some(slot) = state.edit_slots.get_mut(&held.device) {
-        keys::release(&mut slot.placed, held.key);
+/// Drop a key from the `placed` list of every device it was pressed on, without walking any border. The selected
+/// device's list is in `state.placed`; another device's lives in its `edit_slots` entry after a selection change.
+fn forget_placed_key(state: &mut PanelState, held: &HeldKey) {
+    let selected = state.face_device_number();
+    for device in &held.devices {
+        if *device == selected {
+            keys::release(&mut state.placed, held.key);
+        } else if let Some(slot) = state.edit_slots.get_mut(device) {
+            keys::release(&mut slot.placed, held.key);
+        }
     }
 }
 
-/// Let go of a held key on the device it was pressed on without walking a border: a lock or selection change, a lost
-/// focus or a release the window never sent.
+/// Let go of a held key on every device it was pressed on, without walking a border: a route or selection change, a
+/// lost focus or a release the window never sent.
 fn let_go_held_key(state: &mut PanelState, shared: &SharedState, held: HeldKey) {
-    match held.note {
-        Some(midi) => {
-            if let Some(device) = shared_for_number(state, shared, held.device) {
-                release_held_note(device, midi);
-            }
-            forget_placed_key(state, held);
+    for (device, note) in held.devices.iter().zip(held.notes.iter()) {
+        if let Some(state_of) = shared_for_number(state, shared, *device) {
+            release_held_note(state_of, *note);
         }
-        None => forget_placed_key(state, held),
     }
+    forget_placed_key(state, &held);
 }
 
 /// The border walk a released edit key earns on the face it wrote to: the roll writes its chord on the last release,
@@ -2224,11 +2283,12 @@ fn walk_after_release(state: &mut PanelState, kind: crate::device::DeviceKind, k
     }
 }
 
-/// Let go of every held key whose device is no longer `target_number`, before the keyboard's target moves on.
-fn settle_held_keys(state: &mut PanelState, shared: &SharedState, target_number: usize) {
+/// Let go of every held key whose devices are no longer the current route's audience, before the keyboard's route
+/// moves on.
+fn settle_held_keys(state: &mut PanelState, shared: &SharedState, audience: &[usize]) {
     let mut index = 0;
     while index < state.held_keys.len() {
-        if state.held_keys[index].device == target_number {
+        if state.held_keys[index].devices.as_slice() == audience {
             index += 1;
             continue;
         }
@@ -2237,22 +2297,21 @@ fn settle_held_keys(state: &mut PanelState, shared: &SharedState, target_number:
     }
 }
 
-/// Let go of a key still held on a device that is no longer the keyboard's target, for a face that answers none of the
-/// keys itself: a lock or selection change onto a drum machine must still release the old device.
+/// Let go of every key still held, for a face that answers none of the keys itself: a route onto a drum machine must
+/// still release every device a key went to.
 fn release_computer_keys(shared: &SharedState, state: &mut PanelState) {
-    let target_number = match keyboard_target(state) {
-        Some((_, _, number)) => number,
-        None => state.face_device_number(),
-    };
-    settle_held_keys(state, shared, target_number);
+    while let Some(held) = state.held_keys.pop() {
+        let_go_held_key(state, shared, held);
+    }
 }
 
 /// The computer keyboard writes the same note set a MIDI keyboard writes, so both play through one machine.
 ///
-/// The keyboard lock moves the target off the selected device: the locked device then hears letter keys, Z/X, notes and
-/// record events, while the selected face is left untouched — no step write, roll entry or rest edit. Keys currently
-/// down are released on the device they were pressed on before the target moves, so a lock or selection change never
-/// wedges a note or hands a held key to the wrong device.
+/// A keyboard-lock chain away from the selected device is an audition route: every locked pitched device hears the
+/// letter keys, its own Z/X and its own record events, while the selected face is left untouched — no step write, roll
+/// entry or rest edit. A chain of just the selected device keeps the selected face path. Keys currently down are
+/// released on every device they were pressed on before the route or selection moves, so a change never wedges a note
+/// or hands a held key to the wrong device.
 ///
 /// A held key holds a note there, and the note set is the one truth about what is sounding. What this panel may release,
 /// though, is only what it pressed: a controller's notes live in the same set and outlive a frame of the panel, which is what
@@ -2271,15 +2330,13 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
         return;
     }
     use std::sync::atomic::Ordering;
-    let locked = keyboard_target(state);
-    let (target_arc, kind, target_number, on_panel) = match locked {
-        Some((arc, kind, number)) => (Some(arc), kind, number, false),
-        None => (None, state.showing_kind(), state.face_device_number(), true),
-    };
-    let target: &SharedState = target_arc.as_deref().unwrap_or(shared);
-    let octave = target.octave.load(Ordering::Relaxed);
+    let route = keyboard_route(state);
+    let selected_number = state.face_device_number();
+    let selected_kind = state.showing_kind();
+    let audience = route_audience(&route, selected_number);
+    let octave = shared.octave.load(Ordering::Relaxed);
     let learning = learn::active(state.learn);
-    let step_editing = match kind {
+    let step_editing = match selected_kind {
         crate::device::DeviceKind::PolySampler
         | crate::device::DeviceKind::Fm
         | crate::device::DeviceKind::Juno
@@ -2288,8 +2345,9 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
         crate::device::DeviceKind::Acid | crate::device::DeviceKind::Sampler => true,
         crate::device::DeviceKind::Drums => false,
     };
-    // Let go of anything held on a device that is no longer the keyboard's target before this frame reads a new press.
-    settle_held_keys(state, shared, target_number);
+    let on_panel = matches!(&route, KeyboardRoute::Selected);
+    // Let go of anything held for a route that is no longer the keyboard's route before this frame reads a new press.
+    settle_held_keys(state, shared, &audience);
     ui.input(|input| {
         // A window that lost the focus will never deliver the releases for what was held, so forget them rather than
         // leave a key wedged down forever, and drop any pending roll chord without writing it.
@@ -2304,8 +2362,8 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
             match action {
                 keys::KeyAction::Press { key, shift } => {
                     // A card over the face is modal, the same rule the step editor's arrows and `Enter` keep: behind a card a
-                    // note key is an audition, not a step write. With another device locked the keys only audition, on
-                    // that device, and the selected face's step editor is not touched at all.
+                    // note key is an audition, not a step write. On a keyboard-lock chain the keys only audition, on
+                    // every locked pitched device, and the selected face's step editor is not touched at all.
                     let editing = on_panel
                         && (state.step_mode || shift)
                         && !state.a_card_is_up()
@@ -2319,8 +2377,8 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
                             if keys::first_press(&mut state.placed, key) {
                                 state.held_keys.push(HeldKey {
                                     key,
-                                    device: target_number,
-                                    note: None,
+                                    devices: vec![selected_number],
+                                    notes: Vec::new(),
                                 });
                                 // The octave is the keyboard's, and `transpose` canonicalises it into the panel's
                                 // range by moving whole octaves — the pitch class always survives, which is what a
@@ -2333,7 +2391,7 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
                                         input.time
                                     )
                                 });
-                                match kind {
+                                match selected_kind {
                                     crate::device::DeviceKind::PolySampler
                                     | crate::device::DeviceKind::Fm
                                     | crate::device::DeviceKind::Juno
@@ -2351,7 +2409,7 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
                                     | crate::device::DeviceKind::Drums => {
                                         selection::place_note(
                                             state,
-                                            target,
+                                            shared,
                                             step_pitch,
                                             step_octave,
                                             None,
@@ -2359,29 +2417,55 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
                                     }
                                 }
                             }
+                        } else if let KeyboardRoute::Chain(targets) = &route {
+                            // A locked chain leaves the selected face's `placed` list alone; the held-key list is its
+                            // own key-repeat guard.
+                            if !state.held_keys.iter().any(|held| held.key == key) {
+                                let mut devices = Vec::new();
+                                let mut notes = Vec::new();
+                                for target in targets {
+                                    if !kind_answers_keys(target.kind) {
+                                        continue;
+                                    }
+                                    let target_octave = target.shared.octave.load(Ordering::Relaxed);
+                                    let midi = keys::key_midi(pitch, target_octave);
+                                    target.shared.notes.press(midi);
+                                    target.shared.record_events.push(crate::notes::RecordEvent {
+                                        note: midi,
+                                        velocity: acid_core::pattern::DEFAULT_VELOCITY,
+                                        on: true,
+                                        tick: target.shared.record_tick(),
+                                    });
+                                    target.shared.midi_accent.store(false, Ordering::Relaxed);
+                                    devices.push(target.number);
+                                    notes.push(midi);
+                                }
+                                if !devices.is_empty() {
+                                    state.held_keys.push(HeldKey {
+                                        key,
+                                        devices,
+                                        notes,
+                                    });
+                                }
+                            }
                         } else {
                             // An audition on the selected face keeps its `placed` entry (that list is the key-repeat
-                            // guard too); a locked device off the panel leaves the selected face's list alone.
-                            let fresh = if on_panel {
-                                keys::first_press(&mut state.placed, key)
-                            } else {
-                                !state.held_keys.iter().any(|held| held.key == key)
-                            };
-                            if fresh {
+                            // guard too).
+                            if keys::first_press(&mut state.placed, key) {
                                 let midi = keys::key_midi(pitch, octave);
                                 state.held_keys.push(HeldKey {
                                     key,
-                                    device: target_number,
-                                    note: Some(midi),
+                                    devices: vec![selected_number],
+                                    notes: vec![midi],
                                 });
-                                target.notes.press(midi);
-                                target.record_events.push(crate::notes::RecordEvent {
+                                shared.notes.press(midi);
+                                shared.record_events.push(crate::notes::RecordEvent {
                                     note: midi,
                                     velocity: acid_core::pattern::DEFAULT_VELOCITY,
                                     on: true,
-                                    tick: target.record_tick(),
+                                    tick: shared.record_tick(),
                                 });
-                                target.midi_accent.store(false, Ordering::Relaxed);
+                                shared.midi_accent.store(false, Ordering::Relaxed);
                             }
                         }
                     }
@@ -2394,27 +2478,41 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
                     {
                         state.held_keys.push(HeldKey {
                             key,
-                            device: target_number,
-                            note: None,
+                            devices: vec![selected_number],
+                            notes: Vec::new(),
                         });
-                        match kind {
+                        match selected_kind {
                             crate::device::DeviceKind::PolySampler
                             | crate::device::DeviceKind::Fm
                             | crate::device::DeviceKind::Juno
                             | crate::device::DeviceKind::Tx81z
                             | crate::device::DeviceKind::RePlayer => {
-                                roll::apply_key(roll::KeyAction::Delete, state, target);
+                                roll::apply_key(roll::KeyAction::Delete, state, shared);
                             }
                             crate::device::DeviceKind::Acid
                             | crate::device::DeviceKind::Sampler
                             | crate::device::DeviceKind::Drums => {
-                                selection::rest_step(state, target);
+                                selection::rest_step(state, shared);
                             }
                         }
                     }
                     if let Some(delta) = keys::octave_key(key) {
-                        let next = (octave + i32::from(delta)).clamp(-2, 2);
-                        target.octave.store(next, Ordering::Relaxed);
+                        match &route {
+                            KeyboardRoute::Selected => {
+                                let next = (octave + i32::from(delta)).clamp(-2, 2);
+                                shared.octave.store(next, Ordering::Relaxed);
+                            }
+                            KeyboardRoute::Chain(targets) => {
+                                for target in targets {
+                                    if !kind_answers_keys(target.kind) {
+                                        continue;
+                                    }
+                                    let current = target.shared.octave.load(Ordering::Relaxed);
+                                    let next = (current + i32::from(delta)).clamp(-2, 2);
+                                    target.shared.octave.store(next, Ordering::Relaxed);
+                                }
+                            }
+                        }
                     }
                 }
                 keys::KeyAction::Release { key } => {
@@ -2424,20 +2522,16 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
                         continue;
                     };
                     let held = state.held_keys.remove(index);
-                    match held.note {
-                        Some(midi) => {
-                            if let Some(device) = shared_for_number(state, shared, held.device) {
-                                release_held_note(device, midi);
-                            }
-                            forget_placed_key(state, held);
+                    if held.notes.is_empty() {
+                        let selected_device =
+                            held.devices.len() == 1 && held.devices[0] == selected_number;
+                        if on_panel && selected_device {
+                            walk_after_release(state, selected_kind, key);
+                        } else {
+                            forget_placed_key(state, &held);
                         }
-                        None => {
-                            if held.device == target_number && on_panel {
-                                walk_after_release(state, kind, key);
-                            } else {
-                                forget_placed_key(state, held);
-                            }
-                        }
+                    } else {
+                        let_go_held_key(state, shared, held);
                     }
                 }
             }
@@ -2455,20 +2549,23 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
                     continue;
                 }
                 let held = state.held_keys.remove(index);
-                match held.note {
-                    Some(_) => let_go_held_key(state, shared, held),
-                    None => {
-                        if kind.has_roll()
-                            && state.roll
-                            && !state.mixer
-                            && !state.a_card_is_up()
-                        {
-                            forget_placed_key(state, held);
-                            roll::step_release(state, roll::StepSource::Key(key));
-                        } else {
-                            forget_placed_key(state, held);
-                        }
+                if held.notes.is_empty() {
+                    let selected_device =
+                        held.devices.len() == 1 && held.devices[0] == selected_number;
+                    if on_panel
+                        && selected_device
+                        && selected_kind.has_roll()
+                        && state.roll
+                        && !state.mixer
+                        && !state.a_card_is_up()
+                    {
+                        forget_placed_key(state, &held);
+                        roll::step_release(state, roll::StepSource::Key(key));
+                    } else {
+                        forget_placed_key(state, &held);
                     }
+                } else {
+                    let_go_held_key(state, shared, held);
                 }
             }
         }

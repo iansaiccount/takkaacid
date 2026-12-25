@@ -3,7 +3,7 @@
 mod common;
 use common::*;
 
-use acid_app::device::Scheme;
+use acid_app::device::{DeviceKind, Scheme};
 use acid_app::state::SharedState;
 use acid_app::ui::PanelState;
 use acid_app::ui::strip::StripCell;
@@ -106,6 +106,33 @@ fn the_keyboard_plays_in_the_selected_octave() {
     assert_eq!(shared.notes.last(), Some(45), "A an octave up is 110 Hz");
 }
 
+/// A rack mirror of devices by kind: each cell's stable number is its position plus one, the first is selected and
+/// carried into `draw_panel` as the shown device.
+fn rack_of(kinds: &[DeviceKind]) -> (Vec<Arc<SharedState>>, PanelState) {
+    let states: Vec<Arc<SharedState>> = kinds
+        .iter()
+        .map(|kind| SharedState::for_kind(*kind))
+        .collect();
+    let mut panel = PanelState::default();
+    panel.strip.cells = kinds
+        .iter()
+        .enumerate()
+        .map(|(index, kind)| StripCell {
+            name: format!("{} {}", kind.name(), index + 1),
+            kind: *kind,
+            number: index + 1,
+            scheme: Scheme::Black,
+            running: false,
+            muted: false,
+            key_locked: false,
+            auto_locked: false,
+        })
+        .collect();
+    panel.strip.selected = 0;
+    panel.states = states.iter().map(Arc::clone).collect();
+    (states, panel)
+}
+
 /// Two acid devices in the rack mirror: cell one is selected and carried into `draw_panel` as the shown device, cell two
 /// is the other machine.
 fn two_devices() -> (Arc<SharedState>, Arc<SharedState>, PanelState) {
@@ -167,10 +194,11 @@ fn the_keyboard_lock_plays_its_device_while_another_is_selected() {
 fn a_locked_note_key_does_not_write_the_selected_devices_step() {
     let (first, second, mut panel) = two_devices();
     panel.performance.set_keyboard_locks(vec![2]);
-    panel.step_mode = true;
     let before = first.pattern().steps;
     let second_before = second.pattern().steps;
     frames(&first, &mut panel, vec![vec![]]);
+    // The first frame loads this device's editor slot, which starts step mode off; set it on a settled frame.
+    panel.step_mode = true;
 
     frames(&first, &mut panel, vec![vec![key_event(Key::A, true)]]);
     assert_eq!(
@@ -257,6 +285,209 @@ fn changing_the_selection_while_a_key_is_held_releases_the_old_device() {
     frames(&second, &mut panel, vec![vec![key_event(Key::A, false)]]);
     assert!(first.notes.is_empty());
     assert!(second.notes.is_empty());
+}
+
+#[test]
+fn a_keyboard_lock_chain_plays_every_locked_pitched_device() {
+    let (states, mut panel) = rack_of(&[
+        DeviceKind::Acid,
+        DeviceKind::Acid,
+        DeviceKind::Acid,
+        DeviceKind::Drums,
+    ]);
+    let (first, second, third, drums) = (&states[0], &states[1], &states[2], &states[3]);
+    panel.performance.set_keyboard_locks(vec![2, 3, 4]);
+    frames(first, &mut panel, vec![vec![]]);
+
+    frames(first, &mut panel, vec![vec![key_event(Key::A, true)]]);
+    assert_eq!(
+        second.notes.last(),
+        Some(33),
+        "the first locked acid plays A"
+    );
+    assert_eq!(
+        third.notes.last(),
+        Some(33),
+        "the second locked acid plays A too"
+    );
+    assert!(
+        first.notes.is_empty(),
+        "the selected device is not in the chain"
+    );
+    assert!(
+        drums.notes.is_empty(),
+        "a locked drum machine ignores the note keys"
+    );
+    assert!(
+        drums.record_events.is_empty(),
+        "the drum target records nothing either"
+    );
+    for (name, state) in [("second", second), ("third", third)] {
+        let event = state
+            .record_events
+            .pop()
+            .unwrap_or_else(|| panic!("the {name} locked acid recorded the press"));
+        assert_eq!(
+            (event.note, event.on),
+            (33, true),
+            "the {name} locked acid recorded the note-on"
+        );
+    }
+
+    frames(first, &mut panel, vec![vec![key_event(Key::A, false)]]);
+    assert!(second.notes.is_empty(), "the first locked acid releases A");
+    assert!(third.notes.is_empty(), "the second locked acid releases A");
+    assert!(drums.notes.is_empty());
+}
+
+#[test]
+fn a_chain_containing_the_selected_device_auditions_without_editing_its_face() {
+    let (states, mut panel) = rack_of(&[DeviceKind::Acid, DeviceKind::Acid]);
+    let (first, second) = (&states[0], &states[1]);
+    panel.performance.set_keyboard_locks(vec![1, 2]);
+    let before = first.pattern().steps;
+    let second_before = second.pattern().steps;
+    frames(first, &mut panel, vec![vec![]]);
+    // The first frame loads this device's editor slot, which starts step mode off; set it on a settled frame.
+    panel.step_mode = true;
+
+    frames(first, &mut panel, vec![vec![key_event(Key::A, true)]]);
+    assert_eq!(
+        first.pattern().steps,
+        before,
+        "the chain auditions instead of writing the selected step"
+    );
+    assert_eq!(
+        second.pattern().steps,
+        second_before,
+        "nor does it write the other chain member's step"
+    );
+    assert_eq!(panel.selected, 0, "the selected border does not walk");
+    assert_eq!(
+        first.notes.last(),
+        Some(33),
+        "the selected device auditions A"
+    );
+    assert_eq!(
+        second.notes.last(),
+        Some(33),
+        "and so does the other chain member"
+    );
+
+    frames(first, &mut panel, vec![vec![key_event(Key::A, false)]]);
+    assert!(first.notes.is_empty(), "the selected device releases A");
+    assert!(second.notes.is_empty(), "the other chain member releases A");
+    assert_eq!(
+        panel.selected, 0,
+        "the release does not walk the selected border either"
+    );
+}
+
+#[test]
+fn changing_the_keyboard_chain_while_a_key_is_held_releases_every_old_device() {
+    let (states, mut panel) = rack_of(&[DeviceKind::Acid, DeviceKind::Acid, DeviceKind::Acid]);
+    let (first, second, third) = (&states[0], &states[1], &states[2]);
+    panel.performance.set_keyboard_locks(vec![2, 3]);
+    frames(
+        first,
+        &mut panel,
+        vec![vec![], vec![key_event(Key::A, true)]],
+    );
+    assert_eq!(second.notes.last(), Some(33));
+    assert_eq!(third.notes.last(), Some(33));
+
+    panel.performance.set_keyboard_locks(vec![1]);
+    frames(first, &mut panel, vec![vec![]]);
+    assert!(
+        second.notes.is_empty(),
+        "the first old chain member let go of the note"
+    );
+    assert!(
+        third.notes.is_empty(),
+        "the second old chain member let go too"
+    );
+    assert!(
+        first.notes.is_empty(),
+        "and the new target did not take a stuck note"
+    );
+
+    frames(first, &mut panel, vec![vec![key_event(Key::A, false)]]);
+    assert!(first.notes.is_empty());
+    assert!(second.notes.is_empty());
+    assert!(third.notes.is_empty());
+}
+
+#[test]
+fn a_chain_of_only_the_selected_device_keeps_step_editing() {
+    let (states, mut panel) = rack_of(&[DeviceKind::Acid, DeviceKind::Acid]);
+    let (first, second) = (&states[0], &states[1]);
+    panel.performance.set_keyboard_locks(vec![1]);
+    let before = first.pattern().steps;
+    let second_before = second.pattern().steps;
+    frames(first, &mut panel, vec![vec![]]);
+    // The first frame loads this device's editor slot, which starts step mode off; set it on a settled frame.
+    panel.step_mode = true;
+
+    frames(first, &mut panel, vec![vec![key_event(Key::A, true)]]);
+    assert!(
+        first.notes.is_empty(),
+        "step editing writes the step instead of sounding"
+    );
+    assert_ne!(
+        first.pattern().steps,
+        before,
+        "the selected step was written"
+    );
+    assert_eq!(
+        panel.selected, 0,
+        "the selected border waits for the release"
+    );
+
+    frames(first, &mut panel, vec![vec![key_event(Key::A, false)]]);
+    assert_eq!(panel.selected, 1, "the release walks the selected border");
+    assert_eq!(
+        second.pattern().steps,
+        second_before,
+        "the other device is not in the chain"
+    );
+    assert!(second.notes.is_empty());
+}
+
+#[test]
+fn a_chain_octave_key_moves_every_target_and_records_on_each_pitched_one() {
+    use std::sync::atomic::Ordering;
+    let (states, mut panel) = rack_of(&[
+        DeviceKind::Acid,
+        DeviceKind::Acid,
+        DeviceKind::Acid,
+        DeviceKind::Drums,
+    ]);
+    let (first, second, third, drums) = (&states[0], &states[1], &states[2], &states[3]);
+    second.octave.store(1, Ordering::Relaxed);
+    panel.performance.set_keyboard_locks(vec![2, 3, 4]);
+    frames(first, &mut panel, vec![vec![]]);
+
+    frames(first, &mut panel, vec![vec![key_event(Key::X, true)]]);
+    assert_eq!(
+        first.octave.load(Ordering::Relaxed),
+        0,
+        "the selected device is not in the chain"
+    );
+    assert_eq!(
+        second.octave.load(Ordering::Relaxed),
+        2,
+        "the first locked acid's octave moved up from its own"
+    );
+    assert_eq!(
+        third.octave.load(Ordering::Relaxed),
+        1,
+        "and the second locked acid's octave moved up from its own"
+    );
+    assert_eq!(
+        drums.octave.load(Ordering::Relaxed),
+        0,
+        "a drum target ignores the octave key"
+    );
 }
 
 /// A card over the face is modal: a key that would write a step behind it is a note instead, and a MIDI note waiting to be
