@@ -1,0 +1,8 @@
+# Phase 50 — the RE-PLAYER and roll notes past the bar
+
+One round, one branch, one PR: a monophonic single-sample `RE-PLAYER` device that plays long files whole, and piano-roll
+notes whose lengths can pass the bar and suppress their own next start while held.
+
+- [`01-re-player.md`](01-re-player.md) — the design and task list: core long-note playback and roll editing, the uncapped
+  sample path and sounds store, the `RE-PLAYER` engine and app face, MIDI learn targets, save version 46, guide pages,
+  pins, tests and screenshot.
