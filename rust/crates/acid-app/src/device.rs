@@ -478,11 +478,15 @@ impl Device {
 /// device, and `shift` whether Shift was held.
 ///
 /// A normal click isolates the clicked device (`{number}`), or clears the chain when that device is already the only one
-/// in it. A Shift-click adds the clicked device to the chain, or clears the whole chain when it is already in it.
+/// in it. A Shift-click adds the clicked device to the chain, or removes only that device when it is already in it.
 pub(crate) fn chain_after_click(chain: &[usize], number: usize, shift: bool) -> Vec<usize> {
     if shift {
         if chain.contains(&number) {
-            Vec::new()
+            chain
+                .iter()
+                .copied()
+                .filter(|member| *member != number)
+                .collect()
         } else {
             let mut next = chain.to_vec();
             next.push(number);
@@ -627,15 +631,15 @@ pub enum Request {
     Select(usize),
     /// Apply the mute click rule to this device — the index the key was drawn for, never the selected one. `chain` is
     /// `true` when Shift was held: a normal click isolates the clicked device (or clears a single mute), a Shift-click
-    /// adds it to the chain or clears the whole chain when it is already in it.
+    /// adds it to the chain or removes only that device when it is already in it.
     ClickMute { index: usize, chain: bool },
     /// Apply the solo click rule to this device — the index the key was drawn for, never the selected one. `chain` is
     /// `true` when Shift was held: a normal click isolates the clicked device (or clears a single solo), a Shift-click
-    /// adds it to the chain or clears the whole chain when it is already in it.
+    /// adds it to the chain or removes only that device when it is already in it.
     ClickSolo { index: usize, chain: bool },
     /// Apply the keyboard-lock click rule to this device — the index the key was drawn for, never the selected one.
     /// `chain` is `true` when Shift was held: a normal click isolates the clicked device (or clears a single lock), a
-    /// Shift-click adds it to the chain or clears the whole chain when it is already in it.
+    /// Shift-click adds it to the chain or removes only that device when it is already in it.
     ClickKeyboardLock { index: usize, chain: bool },
     /// Apply the automation-lock click rule to this device, with the same rule as the keyboard lock.
     ClickAutomationLock { index: usize, chain: bool },
@@ -1484,7 +1488,7 @@ impl Rack {
     }
 
     /// Apply the keyboard-lock click rule to the device at `index`: a normal click isolates it (or clears a single
-    /// lock), a Shift-click adds it to the chain or clears the whole chain.
+    /// lock), a Shift-click adds it to the chain or removes only that device.
     pub fn click_keyboard_lock(&mut self, index: usize, shift: bool) {
         let Some(device) = self.devices.get(index) else {
             return;
@@ -1671,8 +1675,10 @@ mod tests {
         assert_eq!(chain_after_click(&[1], 2, false), vec![2]);
         assert_eq!(chain_after_click(&[1, 2], 1, false), vec![1]);
         assert_eq!(chain_after_click(&[1, 2], 3, false), vec![3]);
+        assert_eq!(chain_after_click(&[1], 1, true), Vec::<usize>::new());
         assert_eq!(chain_after_click(&[1], 2, true), vec![1, 2]);
-        assert_eq!(chain_after_click(&[1, 2], 1, true), Vec::<usize>::new());
+        assert_eq!(chain_after_click(&[1, 2], 1, true), vec![2]);
+        assert_eq!(chain_after_click(&[1, 2, 3], 2, true), vec![1, 3]);
         assert_eq!(chain_after_click(&[1, 2], 3, true), vec![1, 2, 3]);
     }
 
@@ -1707,10 +1713,15 @@ mod tests {
         rack.click_keyboard_lock(1, true);
         assert_eq!(
             *rack.performance().keyboard_locks(),
-            Vec::<usize>::new(),
-            "Shift on a member clears the whole chain"
+            vec![first, third],
+            "Shift on a member removes only that member"
         );
-        rack.click_keyboard_lock(1, false);
+        rack.click_keyboard_lock(1, true);
+        assert_eq!(
+            *rack.performance().keyboard_locks(),
+            vec![first, third, second],
+            "Shift adds it back to the chain"
+        );
         rack.click_keyboard_lock(0, false);
         assert_eq!(
             *rack.performance().keyboard_locks(),
@@ -1750,10 +1761,9 @@ mod tests {
         rack.click_automation_lock(1, true);
         assert_eq!(
             *rack.performance().automation_locks(),
-            Vec::<usize>::new(),
-            "Shift on a member clears the whole chain"
+            vec![first, third],
+            "Shift on a member removes only that member"
         );
-        rack.click_automation_lock(1, false);
         rack.click_automation_lock(0, false);
         assert_eq!(*rack.performance().automation_locks(), vec![first]);
         rack.click_automation_lock(0, false);

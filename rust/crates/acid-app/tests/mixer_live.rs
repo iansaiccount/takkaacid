@@ -628,7 +628,7 @@ fn the_lock_keys_send_a_normal_strip_click_and_a_shift_chain_click() {
             index: 0,
             chain: true
         }),
-        "a Shift-click on KEY LOCK asks to add or clear this strip's device in the chain"
+        "a Shift-click on KEY LOCK asks to add or remove this strip's device in the chain"
     );
     panel.device_request = None;
     common::click_in(
@@ -662,7 +662,7 @@ fn the_lock_keys_send_a_normal_strip_click_and_a_shift_chain_click() {
             index: 0,
             chain: true
         }),
-        "a Shift-click on AUTO LOCK asks to add or clear this strip's device in the chain"
+        "a Shift-click on AUTO LOCK asks to add or remove this strip's device in the chain"
     );
     panel.device_request = None;
 

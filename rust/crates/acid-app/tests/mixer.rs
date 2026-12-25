@@ -252,9 +252,20 @@ fn solo_and_mute_chains_follow_the_click_rule() {
         "shift builds a three-device chain"
     );
     rack.click_solo(1, true);
+    assert_eq!(
+        rack.soloed(),
+        vec![a, c],
+        "shift on a member removes only that member"
+    );
+    rack.click_solo(1, true);
+    assert_eq!(rack.soloed(), vec![a, b, c], "shift adds it back");
+    rack.click_solo(0, true);
+    rack.click_solo(2, true);
+    assert_eq!(rack.soloed(), vec![b], "shift removes one member at a time");
+    rack.click_solo(1, false);
     assert!(
         rack.soloed().is_empty(),
-        "shift on any member clears the whole chain"
+        "a normal click on the sole member clears it"
     );
 
     rack.click_mute(1, false);
@@ -277,9 +288,21 @@ fn solo_and_mute_chains_follow_the_click_rule() {
     rack.click_mute(0, false);
     rack.click_mute(1, true);
     rack.click_mute(0, true);
+    assert!(!rack.devices()[0].state.is_muted());
+    assert!(rack.devices()[1].state.is_muted());
+    assert!(!rack.devices()[2].state.is_muted());
+    assert_eq!(
+        rack.devices()
+            .iter()
+            .filter(|device| device.state.is_muted())
+            .count(),
+        1,
+        "shift removes only the clicked device from the mute chain"
+    );
+    rack.click_mute(1, true);
     assert!(
         rack.devices().iter().all(|device| !device.state.is_muted()),
-        "shift on a member clears the whole mute chain"
+        "shift removes the last member"
     );
 
     // A data path write is not a click: two manual mutes stay a two-device chain.
@@ -315,9 +338,15 @@ fn a_multi_solo_chain_hears_every_soloed_device() {
     assert_eq!(states[2].peak.get(), 0.0, "device 2 is gated by solo");
 
     rack.click_solo(0, true);
+    assert_eq!(
+        rack.soloed(),
+        vec![b_number],
+        "shift removes only the clicked member"
+    );
+    rack.click_solo(1, true);
     assert!(
         rack.soloed().is_empty(),
-        "shift on a member clears the chain"
+        "shift on the last member clears the chain"
     );
     assert!(states[0].is_silenced(), "manual mute is restored");
     // The mute ramps down, so render past its fade before listening for silence.

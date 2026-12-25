@@ -104,11 +104,11 @@ the machine goes quiet, leave the strip unmuted and pull its **fader** down: wit
 `SOLO` and `MUTE` sit side by side at the foot of each strip, and both are chains. `SOLO` hears that strip and silences every
 other strip in the mixer, without changing their manual `M` keys; a soloed strip is heard even when it was muted by hand. A
 normal click on `SOLO` isolates that strip: it leaves just that strip soloed, or clears the solo when it is the only one soloed;
-a `Shift`-click adds a strip to the solo chain, or clears the chain when the strip is already in it. Every soloed strip is heard,
+a `Shift`-click adds a strip to the solo chain, or removes only that strip when it is already in it. Every soloed strip is heard,
 every other strip is silent; clearing solo restores the manual mutes, so every manual mute returns exactly as it was. A normal
 click on `MUTE` isolates
 that strip: it leaves just that strip muted, or unmutes it when it is the only one muted; a `Shift`-click adds a strip to the
-mute chain, or clears the chain when the strip is already in it. Solo is a monitoring state: it is not saved with the song or
+mute chain, or removes only that strip when it is already in it. Solo is a monitoring state: it is not saved with the song or
 rack, and it suspends mute automation while it is on. It is also the `S` key on that device's cell in the strip above the panel
 ([`18-a-rack-of-devices`](18-a-rack-of-devices.md)), and can be taught to a controller with `LEARN` or driven by a template like
 the other strip controls.
@@ -119,7 +119,7 @@ Beneath `SOLO` and `MUTE` sit two small icon keys, the keyboard lock and the aut
 letters. They are the same two locks as the strip cell's keys above the panel
 ([`18-a-rack-of-devices`](18-a-rack-of-devices.md)) and follow the same click rule as `S` and `M`: a normal click
 isolates that strip in the chain, or clears it when it is the only device in it, and a `Shift`-click adds it to the
-chain, or clears the chain when it is already in it. Membership follows device numbers, so reordering the rack keeps the
+chain, or removes only that strip when it is already in it. Membership follows device numbers, so reordering the rack keeps the
 chain on the same machines and removing one member leaves the rest. `KEY LOCK` pins notes from every open MIDI port and
 from the computer keyboard to every device in the chain, overriding `NOTE FOCUS` and each device's `PORTS` and `CHANNEL`
 filters but not a `CTRL ONLY` role; `AUTO LOCK` sends `FOCUSED` device-scoped controller mappings — and a focused

@@ -307,7 +307,7 @@ fn the_lock_keys_send_a_normal_strip_click_and_a_shift_chain_click() {
             index: 1,
             chain: true
         }),
-        "a Shift-click asks to add or clear that cell's device in the keyboard chain"
+        "a Shift-click asks to add or remove that cell's device in the keyboard chain"
     );
     panel.device_request = None;
     click(&ctx, &mut panel, &state, auto_lock_rect(cells[1]).center());
@@ -334,7 +334,7 @@ fn the_lock_keys_send_a_normal_strip_click_and_a_shift_chain_click() {
             index: 1,
             chain: true
         }),
-        "a Shift-click asks to add or clear that cell's device in the automation chain"
+        "a Shift-click asks to add or remove that cell's device in the automation chain"
     );
 
     panel.device_request = None;
