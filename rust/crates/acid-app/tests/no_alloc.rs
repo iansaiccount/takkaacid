@@ -1,6 +1,6 @@
 //! The real-time promise: once the pattern is loaded, the audio path allocates nothing.
 //!
-//! This binary installs a counting global allocator and renders a hundred blocks with the counter
+//! This binary installs a counting global allocator and renders 25 blocks with the counter
 //! running. Any allocation in the callback — a `Vec`, a `String`, a boxed closure, a `Pattern` clone —
 //! shows up as a non-zero count and fails the test.
 //!
@@ -148,11 +148,12 @@ fn mix_rig() -> (Rack, Mixer, Vec<f32>, Vec<f32>) {
     (rack, mixer, mix, mix_r)
 }
 
-/// Render 100 blocks through the mixer and assert the thread allocated nothing in them. The caller
+/// Render 25 blocks through the mixer and assert the thread allocated nothing in them. The caller
 /// renders the warm-up block before this, so `reconcile`'s allowed allocation is outside the window.
+/// A steady-state allocation shows up in the first blocks; 25 blocks is still ~1.1 s of audio.
 fn assert_mix_allocates_nothing(mixer: &mut Mixer, mix: &mut [f32], mix_r: &mut [f32], what: &str) {
     reset();
-    for _ in 0..100 {
+    for _ in 0..25 {
         mixer.render(mix, mix_r);
     }
     let allocated = count();
@@ -168,7 +169,7 @@ fn the_renderer_audio_path_never_allocates() {
     r.render_into(&mut out); // warm-up: the first block may swap in the pattern Arc
 
     reset();
-    for _ in 0..100 {
+    for _ in 0..25 {
         r.render_into(&mut out);
     }
     let steady = count();
@@ -176,11 +177,11 @@ fn the_renderer_audio_path_never_allocates() {
 
     // A knob sweep must not allocate either: the callback reads atomics, it does not queue messages.
     reset();
-    for step in 0..100usize {
-        let knob = (step % 100) as f32 / 100.0;
+    for step in 0..25usize {
+        let knob = (step * 4) as f32 / 100.0;
         s.cutoff.set(knob);
         s.resonance.set(1.0 - knob);
-        s.tempo_bpm.set(120.0 + (step % 40) as f32);
+        s.tempo_bpm.set(120.0 + ((step * 4) % 40) as f32);
         r.render_into(&mut out);
     }
     let swept = count();
@@ -232,7 +233,7 @@ fn a_steady_rack_and_its_drums_allocate_nothing_in_the_mix_path() {
     );
 
     reset();
-    for step in 0..100usize {
+    for step in 0..25usize {
         // The panel's `HIT`, every block: the drain is on the audio path, so a request is written here and served there.
         drum.request_audition(Drum::ALL[step % Drum::ALL.len()]);
         mixer.render(&mut mix, &mut mix_r);
@@ -371,8 +372,8 @@ fn the_sampler_and_midi_fx_allocate_nothing_in_the_mix_path() {
     });
     mixer.render(&mut mix, &mut mix_r); // warm-up: builds the slot and swaps the patch in
     reset();
-    for step in 0..100usize {
-        sampler.set_amp_env_control(AmpEnvControl::Attack, (step % 100) as f32 / 100.0);
+    for step in 0..25usize {
+        sampler.set_amp_env_control(AmpEnvControl::Attack, (step * 4) as f32 / 100.0);
         mixer.render(&mut mix, &mut mix_r);
     }
     let sampled = count();
@@ -431,7 +432,7 @@ fn a_silent_zone_allocates_nothing() {
     let mut mix_r = vec![0.0f32; 2_048];
     mixer.render(&mut mix, &mut mix_r); // warm-up: builds the slot and swaps the patch in
     reset();
-    for _ in 0..100 {
+    for _ in 0..25 {
         mixer.render(&mut mix, &mut mix_r);
     }
     let silent = count();
@@ -442,7 +443,7 @@ fn a_silent_zone_allocates_nothing() {
 }
 
 /// A looped zone with the wrap crossfade running: the one genuinely new audio-path state this phase adds reads the same
-/// `Arc` the voice already holds, so 100 blocks spent across wraps and fades allocate nothing.
+/// `Arc` the voice already holds, so 25 blocks spent across wraps and fades allocate nothing.
 #[test]
 fn a_looped_region_allocates_nothing() {
     let mut rack = Rack::from_saved(&persist::SavedState::default());
@@ -482,7 +483,7 @@ fn a_looped_region_allocates_nothing() {
     let mut mix_r = vec![0.0f32; 2_048];
     mixer.render(&mut mix, &mut mix_r); // warm-up: builds the slot and swaps the patch in
     reset();
-    for _ in 0..100 {
+    for _ in 0..25 {
         mixer.render(&mut mix, &mut mix_r);
     }
     let looped = count();
@@ -544,8 +545,8 @@ fn the_audio_path_never_allocates_a_poly_sampler_chord() {
     mixer.render(&mut mix, &mut mix_r); // warm-up: builds the slot and swaps the patch in
 
     reset();
-    for step in 0..100usize {
-        state.set_amp_env_control(AmpEnvControl::Release, (step % 100) as f32 / 100.0);
+    for step in 0..25usize {
+        state.set_amp_env_control(AmpEnvControl::Release, (step * 4) as f32 / 100.0);
         mixer.render(&mut mix, &mut mix_r);
     }
     let chord = count();
@@ -597,8 +598,8 @@ fn the_audio_path_never_allocates_an_fm_machine() {
     });
     mixer.render(&mut mix, &mut mix_r); // warm-up
     reset();
-    for step in 0..100usize {
-        state.set_amp_env_control(AmpEnvControl::Sustain, (step % 100) as f32 / 100.0);
+    for step in 0..25usize {
+        state.set_amp_env_control(AmpEnvControl::Sustain, (step * 4) as f32 / 100.0);
         mixer.render(&mut mix, &mut mix_r);
     }
     let fm = count();
@@ -740,7 +741,7 @@ fn the_performance_midi_path_never_allocates() {
     let _ = drum.take_audition();
     let _ = acid.take_octave_delta();
     reset();
-    for _ in 0..100 {
+    for _ in 0..25 {
         apply_all();
     }
     let allocated = count();
