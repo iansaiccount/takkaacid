@@ -194,6 +194,12 @@ pub struct SavedDevice {
     /// repeat-random off, `AMOUNT` 0.25 and flat LFOs.
     #[serde(default)]
     pub chopper: SavedChopper,
+    /// `REPEAT RANDOM` for every kind but the chopper: whether the pattern re-rolls and the `BARS` cadence between
+    /// regenerations. Appended after `chopper` in version 48, absent in a version-47 document, which opens with it off and
+    /// `BARS` one. The chopper keeps its own `repeat_random` and `bars` in `chopper`; this half is written as the default
+    /// for a chopper and ignored on load.
+    #[serde(default)]
+    pub repeat_random: SavedRepeatRandom,
 }
 
 /// A device's four amp-envelope knob positions, appended after `clip_automation` in version 39.
@@ -339,6 +345,28 @@ impl Default for SavedRePlayer {
     }
 }
 
+/// `REPEAT RANDOM` for every kind but the chopper: whether the pattern re-rolls at each regeneration bar, and the
+/// `BARS` cadence between whole-pattern regenerations. Appended after `SavedDevice::chopper` in version 48; absent in a
+/// version-47 document, which opens with `REPEAT RANDOM` off and `BARS` one.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedRepeatRandom {
+    /// `REPEAT RANDOM`, off by default.
+    #[serde(default)]
+    pub on: bool,
+    /// The `BARS` cadence; one by default.
+    #[serde(default = "default_repeat_random_bars")]
+    pub bars: u8,
+}
+
+impl Default for SavedRepeatRandom {
+    fn default() -> Self {
+        Self {
+            on: false,
+            bars: default_repeat_random_bars(),
+        }
+    }
+}
+
 /// A CHOPPER machine's own half of a document.
 ///
 /// The six tone knobs and `amp_env` are **not** here: they are the device's own `knobs` and `amp_env`, which every
@@ -366,6 +394,9 @@ pub struct SavedChopper {
     /// Both LFOs, in `sampler::LFOS` order, flat by default.
     #[serde(default)]
     pub lfos: [SavedLfo; LFOS],
+    /// The `BARS` cadence; one by default, appended after `lfos` in version 48.
+    #[serde(default = "default_repeat_random_bars")]
+    pub bars: u8,
 }
 
 fn default_chopper_speed() -> u8 {
@@ -374,6 +405,10 @@ fn default_chopper_speed() -> u8 {
 
 fn default_chopper_amount() -> f32 {
     crate::state::DEFAULT_CHOPPER_AMOUNT
+}
+
+fn default_repeat_random_bars() -> u8 {
+    crate::repeat_random_control::DEFAULT_BARS as u8
 }
 
 impl Default for SavedChopper {
@@ -386,6 +421,7 @@ impl Default for SavedChopper {
             repeat_random: false,
             amount: crate::state::DEFAULT_CHOPPER_AMOUNT,
             lfos: std::array::from_fn(|_| SavedLfo::default()),
+            bars: default_repeat_random_bars(),
         }
     }
 }
@@ -882,6 +918,7 @@ impl SavedDevice {
             tx81z: SavedTx81z::default(),
             replayer: SavedRePlayer::default(),
             chopper: SavedChopper::default(),
+            repeat_random: SavedRepeatRandom::default(),
         }
     }
 }
@@ -953,7 +990,10 @@ impl SavedDevice {
 /// at zero — the whole sample — `NORM`, repeat-random off, `AMOUNT` 0.25, flat LFOs). It also appended the `SPEED`,
 /// `REPEAT RANDOM` and `AMOUNT` learnable targets (`SavedTarget::Chopper`); a version-46 document has no chopper
 /// bindings and opens with none.
-pub const SAVE_VERSION: u32 = 47;
+/// **48** appended `SavedDevice::repeat_random` (`on` and `bars`) for every non-chopper kind and `SavedChopper::bars`;
+/// a version-47 document opens with `REPEAT RANDOM` off and `BARS` 1 on every kind, while the chopper's half keeps its
+/// existing `repeat_random` and `amount`.
+pub const SAVE_VERSION: u32 = 48;
 
 /// Version 37 changed the default filter: in older files an empty `PORTS` list meant "a device just added", which
 /// now hears every port. Turn those old empty lists into `Ports::All`; a version 37 empty list stays explicit silence.
@@ -2455,6 +2495,7 @@ fn apply_device(saved: &SavedDevice, shared: &SharedState) {
     apply_tx81z(&saved.tx81z, shared);
     apply_replayer(&saved.replayer, shared);
     apply_chopper(&saved.chopper, shared);
+    apply_repeat_random(&saved.repeat_random, shared);
     if let Some(env) = saved.amp_env {
         shared.set_amp_env(env.settings());
     }
@@ -2632,6 +2673,7 @@ pub fn saved_device_from(device: &Device) -> SavedDevice {
         tx81z: saved_tx81z(&device.state),
         replayer: saved_replayer(&device.state),
         chopper: saved_chopper(&device.state),
+        repeat_random: saved_repeat_random(&device.state),
     }
 }
 
@@ -2811,6 +2853,17 @@ fn apply_replayer(saved: &SavedRePlayer, shared: &SharedState) {
 /// means the whole sample, resolved once the duration is.
 fn saved_chopper(shared: &SharedState) -> SavedChopper {
     let brk = shared.chopper_break();
+    let (repeat_random, bars) = match shared.kind {
+        DeviceKind::Chopper => (shared.repeat_random(), shared.repeat_random_bars() as u8),
+        DeviceKind::Acid
+        | DeviceKind::Drums
+        | DeviceKind::Sampler
+        | DeviceKind::PolySampler
+        | DeviceKind::Fm
+        | DeviceKind::Juno
+        | DeviceKind::Tx81z
+        | DeviceKind::RePlayer => (false, default_repeat_random_bars()),
+    };
     SavedChopper {
         break_name: (!brk.name.is_empty())
             .then(|| brk.name.clone())
@@ -2818,9 +2871,29 @@ fn saved_chopper(shared: &SharedState) -> SavedChopper {
         bar_start: brk.bar_start,
         bar_end: brk.bar_end,
         speed: shared.chopper_speed(),
-        repeat_random: shared.chopper_repeat_random(),
+        repeat_random,
         amount: shared.chopper_amount(),
         lfos: std::array::from_fn(|index| shared.lfo(index).into()),
+        bars,
+    }
+}
+
+/// The generic `REPEAT RANDOM` half: the flag and `BARS` for every kind but the chopper, which keeps its own in
+/// `SavedChopper`. A chopper writes the default here, since its own half owns both facts.
+fn saved_repeat_random(shared: &SharedState) -> SavedRepeatRandom {
+    match shared.kind {
+        DeviceKind::Chopper => SavedRepeatRandom::default(),
+        DeviceKind::Acid
+        | DeviceKind::Drums
+        | DeviceKind::Sampler
+        | DeviceKind::PolySampler
+        | DeviceKind::Fm
+        | DeviceKind::Juno
+        | DeviceKind::Tx81z
+        | DeviceKind::RePlayer => SavedRepeatRandom {
+            on: shared.repeat_random(),
+            bars: shared.repeat_random_bars() as u8,
+        },
     }
 }
 
@@ -2849,10 +2922,30 @@ fn apply_chopper(saved: &SavedChopper, shared: &SharedState) {
         saved.bar_end,
     );
     shared.set_chopper_speed(saved.speed);
-    shared.set_chopper_repeat_random(saved.repeat_random);
+    shared.set_repeat_random(saved.repeat_random);
+    shared.set_repeat_random_bars(usize::from(saved.bars));
     shared.set_chopper_amount(saved.amount);
     for (index, lfo) in saved.lfos.iter().enumerate() {
         shared.set_lfo(index, lfo.into());
+    }
+}
+
+/// The generic `REPEAT RANDOM` half of a load: land `on` and `BARS` for every kind but the chopper. A chopper's
+/// flag and cadence live in its own half, so this one is not read on a chopper.
+fn apply_repeat_random(saved: &SavedRepeatRandom, shared: &SharedState) {
+    match shared.kind {
+        DeviceKind::Chopper => {}
+        DeviceKind::Acid
+        | DeviceKind::Drums
+        | DeviceKind::Sampler
+        | DeviceKind::PolySampler
+        | DeviceKind::Fm
+        | DeviceKind::Juno
+        | DeviceKind::Tx81z
+        | DeviceKind::RePlayer => {
+            shared.set_repeat_random(saved.on);
+            shared.set_repeat_random_bars(usize::from(saved.bars));
+        }
     }
 }
 
@@ -3354,7 +3447,7 @@ fn sanitize_sampler(sampler: &mut SavedSampler) {
 }
 
 /// A CHOPPER's half, repaired where a hand-edited file or a build from the future could get it wrong: the markers are
-/// finite and non-negative, `SPEED` is a detent, and `AMOUNT` is a `0.0..=1.0` probability.
+/// finite and non-negative, `SPEED` is a detent, `AMOUNT` is a `0.0..=1.0` probability and `BARS` is a cadence.
 fn sanitize_chopper(chopper: &mut SavedChopper) {
     chopper.bar_start = crate::state::chopper_marker(chopper.bar_start);
     chopper.bar_end = crate::state::chopper_marker(chopper.bar_end);
@@ -3365,6 +3458,12 @@ fn sanitize_chopper(chopper: &mut SavedChopper) {
         1.0,
         crate::state::DEFAULT_CHOPPER_AMOUNT,
     );
+    chopper.bars = crate::repeat_random_control::bars_nearest(chopper.bars);
+}
+
+/// Snap a hand-edited `BARS` field to the cadence catalogue.
+fn sanitize_repeat_random(repeat_random: &mut SavedRepeatRandom) {
+    repeat_random.bars = crate::repeat_random_control::bars_nearest(repeat_random.bars);
 }
 
 /// Clamp the amp-envelope block and repair non-finite values to the machine's launch position for that field.
@@ -3412,6 +3511,7 @@ fn sanitize_devices(state: &mut SavedState, old_kinds: bool, version: u32) {
         // The sampler's half: a name nobody ships is the first patch, and a `ZONE` past the patch's count is the last one.
         sanitize_sampler(&mut device.sampler);
         sanitize_chopper(&mut device.chopper);
+        sanitize_repeat_random(&mut device.repeat_random);
         match kind {
             DeviceKind::Acid | DeviceKind::Drums => device.amp_env = None,
             DeviceKind::Sampler

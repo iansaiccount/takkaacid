@@ -79,7 +79,7 @@ impl ChopperControl {
     pub fn tip(self) -> tips::Control {
         match self {
             ChopperControl::Speed => tips::Control::ChopperSpeed,
-            ChopperControl::RepeatRandom => tips::Control::ChopperRepeatRandom,
+            ChopperControl::RepeatRandom => tips::Control::RepeatRandom,
             ChopperControl::Amount => tips::Control::ChopperAmount,
         }
     }
@@ -97,7 +97,7 @@ impl ChopperControl {
         match self {
             ChopperControl::Speed => speed_position(usize::from(shared.chopper_speed())),
             ChopperControl::RepeatRandom => {
-                if shared.chopper_repeat_random() {
+                if shared.repeat_random() {
                     1.0
                 } else {
                     0.0
@@ -111,7 +111,7 @@ impl ChopperControl {
     pub fn publish(self, shared: &SharedState, position: f32) {
         match self {
             ChopperControl::Speed => shared.set_chopper_speed(speed_step(position) as u8),
-            ChopperControl::RepeatRandom => shared.set_chopper_repeat_random(on(position)),
+            ChopperControl::RepeatRandom => shared.set_repeat_random(on(position)),
             ChopperControl::Amount => shared.set_chopper_amount(position),
         }
     }
@@ -212,9 +212,9 @@ mod tests {
 
         assert_eq!(ChopperControl::RepeatRandom.read(&shared), 0.0);
         ChopperControl::RepeatRandom.publish(&shared, 1.0);
-        assert!(shared.chopper_repeat_random());
+        assert!(shared.repeat_random());
         ChopperControl::RepeatRandom.publish(&shared, 0.0);
-        assert!(!shared.chopper_repeat_random());
+        assert!(!shared.repeat_random());
 
         assert_eq!(
             ChopperControl::Amount.read(&shared),

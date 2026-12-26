@@ -13,7 +13,9 @@ use crate::drum_dial::Dial;
 use crate::effects::{EffectKind, Routing};
 use crate::juno_banks::JunoVoice;
 use crate::notes::NoteQueue;
+use crate::repeat_random_control;
 use crate::tx81z_banks::Tx81zVoice;
+use crate::ui::scale::Scale;
 
 use crate::amp_env::AmpEnvControl;
 use acid_core::adsr::AmpEnvSettings;
@@ -854,9 +856,15 @@ pub struct SharedState {
     want_chopper_break: Mutex<Option<String>>,
     /// The CHOPPER's `SPEED` detent: `0 = HALF`, `1 = NORM`, `2 = DOUBLE`.
     pub chopper_speed: AtomicU8,
-    /// Whether `REPEAT RANDOM` re-rolls the slice triggers each bar; off by default.
-    pub chopper_repeat_random: AtomicBool,
-    /// The per-step mutation probability of `REPEAT RANDOM`, `0.0..=1.0`; a quarter by default.
+    /// Whether `REPEAT RANDOM` re-rolls the pattern each regeneration bar; off by default.
+    pub repeat_random: AtomicBool,
+    /// `REPEAT RANDOM`'s `BARS` cadence: how many bar wraps between whole-pattern regenerations, one by default.
+    pub repeat_random_bars: AtomicU8,
+    /// The density `REPEAT RANDOM` draws fresh patterns at, `0.0..=1.0`; one half by default.
+    pub repeat_random_density: AtomicF32,
+    /// The scale `REPEAT RANDOM` draws from, as a `ui::scale::Scale` index; `0` (`CHROM`) by default.
+    pub repeat_random_scale: AtomicU8,
+    /// The per-step mutation probability of the CHOPPER's `REPEAT RANDOM`, `0.0..=1.0`; a quarter by default.
     pub chopper_amount: AtomicF32,
     /// The FM machine's `ALGO` selector, `0..31`.
     pub fm_algo: AtomicU8,
@@ -1049,7 +1057,10 @@ impl SharedState {
             chopper_break: ArcSwap::from_pointee(ChopperBreak::default()),
             want_chopper_break: Mutex::new(None),
             chopper_speed: AtomicU8::new(DEFAULT_CHOPPER_SPEED),
-            chopper_repeat_random: AtomicBool::new(false),
+            repeat_random: AtomicBool::new(false),
+            repeat_random_bars: AtomicU8::new(repeat_random_control::DEFAULT_BARS as u8),
+            repeat_random_density: AtomicF32::new(crate::ui::randomise::DEFAULT_DENSITY),
+            repeat_random_scale: AtomicU8::new(Scale::Chromatic.index() as u8),
             chopper_amount: AtomicF32::new(DEFAULT_CHOPPER_AMOUNT),
             fm_algo: AtomicU8::new(0),
             fm_algo_saved: AtomicBool::new(false),
@@ -1565,17 +1576,58 @@ impl SharedState {
         self.chopper_speed.store(speed.min(2), Ordering::Relaxed);
     }
 
-    /// Whether `REPEAT RANDOM` re-rolls the slice triggers each bar.
-    pub fn chopper_repeat_random(&self) -> bool {
-        self.chopper_repeat_random.load(Ordering::Relaxed)
+    /// Whether `REPEAT RANDOM` re-rolls the pattern each regeneration bar.
+    pub fn repeat_random(&self) -> bool {
+        self.repeat_random.load(Ordering::Relaxed)
     }
 
     /// Turn `REPEAT RANDOM` on or off.
-    pub fn set_chopper_repeat_random(&self, on: bool) {
-        self.chopper_repeat_random.store(on, Ordering::Relaxed);
+    pub fn set_repeat_random(&self, on: bool) {
+        self.repeat_random.store(on, Ordering::Relaxed);
     }
 
-    /// The per-step mutation probability of `REPEAT RANDOM`, `0.0..=1.0`.
+    /// The `BARS` cadence of `REPEAT RANDOM`, one of [`repeat_random_control::BARS_STEPS`].
+    pub fn repeat_random_bars(&self) -> usize {
+        usize::from(self.repeat_random_bars.load(Ordering::Relaxed))
+    }
+
+    /// Set the `BARS` cadence, snapping to the nearest entry in [`repeat_random_control::BARS_STEPS`].
+    pub fn set_repeat_random_bars(&self, bars: usize) {
+        let snapped =
+            repeat_random_control::bars_from_index(repeat_random_control::bars_index(bars));
+        self.repeat_random_bars
+            .store(snapped as u8, Ordering::Relaxed);
+    }
+
+    /// The density `REPEAT RANDOM` draws fresh patterns at, `0.0..=1.0`.
+    pub fn repeat_random_density(&self) -> f32 {
+        self.repeat_random_density.get()
+    }
+
+    /// Set the `REPEAT RANDOM` density, clamped to `0.0..=1.0`; a non-finite number lands on the launch default.
+    pub fn set_repeat_random_density(&self, density: f32) {
+        let density = if density.is_finite() {
+            density.clamp(0.0, 1.0)
+        } else {
+            crate::ui::randomise::DEFAULT_DENSITY
+        };
+        self.repeat_random_density.set(density);
+    }
+
+    /// The scale `REPEAT RANDOM` draws from. A byte past the catalogue reads as the last entry, as the catalogue does.
+    pub fn repeat_random_scale(&self) -> Scale {
+        Scale::from_index(usize::from(
+            self.repeat_random_scale.load(Ordering::Relaxed),
+        ))
+    }
+
+    /// Set the scale `REPEAT RANDOM` draws from.
+    pub fn set_repeat_random_scale(&self, scale: Scale) {
+        self.repeat_random_scale
+            .store(scale.index() as u8, Ordering::Relaxed);
+    }
+
+    /// The per-step mutation probability of the CHOPPER's `REPEAT RANDOM`, `0.0..=1.0`.
     pub fn chopper_amount(&self) -> f32 {
         self.chopper_amount.get()
     }
@@ -2100,6 +2152,85 @@ mod tests {
         let s = SharedState::new();
         assert!((s.tempo_bpm.get() - DEFAULT_BPM).abs() < 1e-6);
         assert!(s.volume.get() > 0.5);
+    }
+
+    #[test]
+    fn repeat_random_defaults_and_setters_follow_the_catalogue() {
+        for kind in DeviceKind::ALL.into_iter().filter(|kind| match kind {
+            DeviceKind::Drums => false,
+            DeviceKind::Acid
+            | DeviceKind::Sampler
+            | DeviceKind::PolySampler
+            | DeviceKind::Fm
+            | DeviceKind::Juno
+            | DeviceKind::Tx81z
+            | DeviceKind::RePlayer
+            | DeviceKind::Chopper => true,
+        }) {
+            let state = SharedState::for_kind(kind);
+            assert!(
+                !state.repeat_random(),
+                "{kind:?} starts with REPEAT RANDOM off"
+            );
+            assert_eq!(state.repeat_random_bars(), 1, "{kind:?} starts at BARS 1");
+            assert!(
+                (state.repeat_random_density() - 0.5).abs() < 1e-6,
+                "{kind:?} starts at density 0.5"
+            );
+            assert_eq!(
+                state.repeat_random_scale(),
+                Scale::Chromatic,
+                "{kind:?} starts on CHROM"
+            );
+        }
+
+        let state = SharedState::new();
+        state.set_repeat_random(true);
+        assert!(state.repeat_random());
+        state.set_repeat_random(false);
+        assert!(!state.repeat_random());
+
+        for (bars, expected) in [
+            (0, 1),
+            (1, 1),
+            (2, 2),
+            (3, 2),
+            (4, 4),
+            (8, 8),
+            (12, 8),
+            (16, 16),
+            (99, 16),
+        ] {
+            state.set_repeat_random_bars(bars);
+            assert_eq!(
+                state.repeat_random_bars(),
+                expected,
+                "bars {bars} snaps to {expected}"
+            );
+        }
+
+        state.set_repeat_random_density(1.5);
+        assert_eq!(state.repeat_random_density(), 1.0);
+        state.set_repeat_random_density(-0.5);
+        assert_eq!(state.repeat_random_density(), 0.0);
+        state.set_repeat_random_density(f32::NAN);
+        assert!(
+            (state.repeat_random_density() - 0.5).abs() < 1e-6,
+            "a non-finite density lands on the launch default"
+        );
+        state.set_repeat_random_density(0.25);
+        assert_eq!(state.repeat_random_density(), 0.25);
+
+        for scale in Scale::ALL {
+            state.set_repeat_random_scale(scale);
+            assert_eq!(state.repeat_random_scale(), scale);
+        }
+        state.repeat_random_scale.store(99, Ordering::Relaxed);
+        assert_eq!(
+            state.repeat_random_scale(),
+            Scale::ALL[Scale::ALL.len() - 1],
+            "a raw scale index past the catalogue clamps to the last"
+        );
     }
 
     /// A fresh device is audible, and the mask it starts with agrees with the kit it holds. What this cannot show: the default

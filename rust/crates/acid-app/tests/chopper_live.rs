@@ -775,16 +775,13 @@ fn repeat_random_and_amount_change_state() {
     let amount = chopper_panel::amount_cell(&l, s);
     run_on(&ctx, &mut panel, &shared, vec![]);
 
-    assert!(
-        !shared.chopper_repeat_random(),
-        "REPEAT RANDOM is off at launch"
-    );
+    assert!(!shared.repeat_random(), "REPEAT RANDOM is off at launch");
     panel.dirty = false;
     click(&ctx, &mut panel, &shared, repeat.center());
-    assert!(shared.chopper_repeat_random(), "REPEAT RANDOM flips on");
+    assert!(shared.repeat_random(), "REPEAT RANDOM flips on");
     assert!(panel.dirty, "toggling the key marks the session unsaved");
     click(&ctx, &mut panel, &shared, repeat.center());
-    assert!(!shared.chopper_repeat_random(), "REPEAT RANDOM flips off");
+    assert!(!shared.repeat_random(), "REPEAT RANDOM flips off");
 
     let before = shared.chopper_amount();
     assert!(
@@ -1030,7 +1027,7 @@ fn roll_one_bar(seed: u64, amount: f32, start: Pattern) -> Pattern {
     let (rack, index) = chopper_rack(start);
     let state = &rack.devices()[index].state;
     state.set_transport(Transport::Playing);
-    state.set_chopper_repeat_random(true);
+    state.set_repeat_random(true);
     state.set_chopper_amount(amount);
     let mut runner = Runner::new();
     run_bar(&rack, index, &mut runner, seed);
@@ -1091,7 +1088,7 @@ fn repeat_random_rerolls_at_each_bar_wrap_and_is_deterministic() {
     let (rack, index) = chopper_rack(slice_pattern());
     let state = &rack.devices()[index].state;
     state.set_transport(Transport::Playing);
-    state.set_chopper_repeat_random(true);
+    state.set_repeat_random(true);
     state.set_chopper_amount(1.0);
     let mut runner = Runner::new();
     let mut rolls = 0;
@@ -1114,7 +1111,7 @@ fn repeat_random_never_writes_the_bank_pattern() {
     let number = rack.devices()[index].number;
     let state = Arc::clone(&rack.devices()[index].state);
     state.set_transport(Transport::Playing);
-    state.set_chopper_repeat_random(true);
+    state.set_repeat_random(true);
     state.set_chopper_amount(1.0);
     let mut runner = Runner::new();
 
@@ -1130,7 +1127,7 @@ fn repeat_random_never_writes_the_bank_pattern() {
     assert_eq!(bank.notes, start.notes, "the bank's notes are untouched");
 
     // Turning the key off asks to commit the evolved pattern, and committing writes it into the bank like a hand edit.
-    state.set_chopper_repeat_random(false);
+    state.set_repeat_random(false);
     let pump = runner.pump(&rack, 4);
     assert_eq!(
         pump.commits,

@@ -12,11 +12,13 @@ use acid_app::persist::{
     session_song_file,
 };
 use acid_app::persist::{
-    ENV_DATA_DIR, Knobs, SAVE_VERSION, SavedDevice, SavedInputs, SavedSlot, SavedState, data_dir,
-    load, load_or_default, open, performance_from_saved, performance_layers_from_saved,
-    rack_to_saved, sanitize, save, saved_performance_from_map, saved_to_shared, shared_to_saved,
-    unopened_ports, wanted_kits,
+    ENV_DATA_DIR, Knobs, SAVE_VERSION, SavedDevice, SavedInputs, SavedRepeatRandom, SavedSlot,
+    SavedState, data_dir, load, load_or_default, open, performance_from_saved,
+    performance_layers_from_saved, rack_to_saved, sanitize, save, saved_performance_from_map,
+    saved_to_shared, shared_to_saved, unopened_ports, wanted_kits,
 };
+use acid_app::repeat_random_control;
+use acid_app::ui::scale::Scale;
 use acid_core::bank::PatternBank;
 use acid_core::drums::Drum;
 use acid_core::pattern::{Grid, Pattern, Step};
@@ -253,6 +255,7 @@ fn the_performance_map_round_trips_and_legacy_cc_map_writes_empty() {
         chopper: Default::default(),
         clip_automation: Vec::new(),
         amp_env: None,
+        repeat_random: Default::default(),
     }];
     legacy.cc_map = legacy.devices[0].cc_map.clone();
     save(dir.path(), &legacy).unwrap();
@@ -899,14 +902,14 @@ fn sanitize_trims_bounds_and_deduplicates_binding_sources() {
 /// A newer version is refused by [`acid_app::persist::checked_version`] with its version number; this pin still moves with
 /// every migration.
 #[test]
-fn the_save_version_is_pinned_at_forty_seven() {
-    assert_eq!(SAVE_VERSION, 47, "a bump is a migration, not an edit");
+fn the_save_version_is_pinned_at_forty_eight() {
+    assert_eq!(SAVE_VERSION, 48, "a bump is a migration, not an edit");
 
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &SavedState::default()).unwrap();
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(
-        text.contains("\"version\": 47"),
+        text.contains("\"version\": 48"),
         "the document names the version it was written in"
     );
     // The slot's sample name is appended after its switches, so a version-42 build reads its prefix unchanged.
@@ -2727,6 +2730,9 @@ fn a_saved_device(number: usize, name: &str, kind: &str) -> SavedDevice {
             speed: (number % 3) as u8,
             repeat_random: number.is_multiple_of(2),
             amount: 0.1 * number as f32,
+            bars: acid_app::repeat_random_control::BARS_STEPS
+                [number % acid_app::repeat_random_control::BARS_STEPS.len()]
+                as u8,
             lfos: [
                 SavedLfo {
                     rate: 0.35 * number as f32,
@@ -2795,6 +2801,12 @@ fn a_saved_device(number: usize, name: &str, kind: &str) -> SavedDevice {
         },
         // A machine's mute travels with the song and the session; a v22 file has no field and reads as false.
         muted: number.is_multiple_of(2),
+        repeat_random: acid_app::persist::SavedRepeatRandom {
+            on: number.is_multiple_of(2),
+            bars: acid_app::repeat_random_control::BARS_STEPS
+                [(number + 1) % acid_app::repeat_random_control::BARS_STEPS.len()]
+                as u8,
+        },
     }
 }
 
@@ -5811,7 +5823,7 @@ fn a_sample_already_in_the_vocoder_store_is_reused_not_copied() {
 
 #[test]
 fn a_robot_slot_and_its_sample_name_survive_save_and_load() {
-    assert_eq!(SAVE_VERSION, 47, "ROBOT is appended without a migration");
+    assert_eq!(SAVE_VERSION, 48, "ROBOT is appended without a migration");
     let data = tempfile::tempdir().unwrap();
     let dir = tempfile::tempdir().unwrap();
     let source = data.path().join("phrase.wav");
@@ -6456,7 +6468,7 @@ fn a_version_46_round_trip_keeps_the_replayer_half_and_long_notes() {
         Some(300),
         "the widened note length survives the load half"
     );
-    assert_eq!(SAVE_VERSION, 47);
+    assert_eq!(SAVE_VERSION, 48);
 
     let text = serde_json::to_string(&saved).unwrap();
     assert!(
@@ -6629,7 +6641,7 @@ fn a_v46_document_opens_with_the_default_chopper_half() {
     .unwrap();
 
     let opened = acid_app::persist::load_or_default(dir.path());
-    assert_eq!(opened.version, SAVE_VERSION, "loading upgrades it to 47");
+    assert_eq!(opened.version, SAVE_VERSION, "loading upgrades it to 48");
     let chopper = &opened.devices[0].chopper;
     assert_eq!(chopper.break_name, None, "no break");
     assert_eq!(chopper.bar_start, 0.0);
@@ -6637,6 +6649,7 @@ fn a_v46_document_opens_with_the_default_chopper_half() {
     assert_eq!(chopper.speed, 1, "NORM");
     assert!(!chopper.repeat_random, "REPEAT RANDOM is off by default");
     assert_eq!(chopper.amount, 0.25, "AMOUNT is 0.25 by default");
+    assert_eq!(chopper.bars, 1, "BARS is 1 by default");
     assert_eq!(
         *chopper,
         SavedChopper::default(),
@@ -6648,11 +6661,11 @@ fn a_v46_document_opens_with_the_default_chopper_half() {
     }
 }
 
-/// The CHOPPER half round-trips at version 47: the break's name, both bar markers, `SPEED`, `REPEAT RANDOM`, `AMOUNT` and
-/// both LFOs survive a save and a load, and the half is appended after the RE-PLAYER half so a version-46 build reads its
-/// prefix unchanged.
+/// The CHOPPER half round-trips at version 48: the break's name, both bar markers, `SPEED`, `REPEAT RANDOM`, `AMOUNT`,
+/// both LFOs and `BARS` survive a save and a load, and the half is appended after the RE-PLAYER half so a version-46
+/// build reads its prefix unchanged.
 #[test]
-fn the_chopper_half_round_trips_at_v47() {
+fn the_chopper_half_round_trips_at_v48() {
     use acid_core::lfo::Setting;
 
     let mut rack = Rack::from_saved(&SavedState::default());
@@ -6661,7 +6674,8 @@ fn the_chopper_half_round_trips_at_v47() {
     state.set_want_chopper_break(Some("break.wav".to_string()));
     state.set_chopper_break("break.wav".to_string(), Arc::from(Vec::new()), 0.4, 1.3);
     state.set_chopper_speed(2);
-    state.set_chopper_repeat_random(true);
+    state.set_repeat_random(true);
+    state.set_repeat_random_bars(8);
     state.set_chopper_amount(0.6);
     state.set_lfo(
         0,
@@ -6686,11 +6700,17 @@ fn the_chopper_half_round_trips_at_v47() {
 
     let saved = acid_app::persist::saved_device_from(&rack.devices()[index]);
     assert_eq!(saved.kind, "CHOPPER");
+    assert_eq!(
+        saved.repeat_random,
+        SavedRepeatRandom::default(),
+        "the chopper keeps REPEAT RANDOM and BARS in its own half"
+    );
     assert_eq!(saved.chopper.break_name.as_deref(), Some("break.wav"));
     assert_eq!(saved.chopper.bar_start, 0.4);
     assert_eq!(saved.chopper.bar_end, 1.3);
     assert_eq!(saved.chopper.speed, 2);
     assert!(saved.chopper.repeat_random);
+    assert_eq!(saved.chopper.bars, 8);
     assert_eq!(saved.chopper.amount, 0.6);
     assert_eq!(saved.chopper.lfos[0].shape, Shape::Square.index() as u8);
     assert_eq!(saved.chopper.lfos[0].dest, Dest::Amp.index() as u8);
@@ -6711,7 +6731,8 @@ fn the_chopper_half_round_trips_at_v47() {
     assert_eq!(brk.bar_start, 0.4);
     assert_eq!(brk.bar_end, 1.3);
     assert_eq!(rebuilt.chopper_speed(), 2);
-    assert!(rebuilt.chopper_repeat_random());
+    assert!(rebuilt.repeat_random());
+    assert_eq!(rebuilt.repeat_random_bars(), 8);
     assert_eq!(rebuilt.chopper_amount(), 0.6);
     assert_eq!(rebuilt.lfo(0).shape, Shape::Square);
     assert_eq!(rebuilt.lfo(0).dest, Dest::Amp);
@@ -6725,6 +6746,164 @@ fn the_chopper_half_round_trips_at_v47() {
         text.find("\"replayer\"").unwrap() < text.find("\"chopper\"").unwrap(),
         "the chopper half is appended after the replayer half"
     );
+}
+
+/// The generic `REPEAT RANDOM` half round-trips on the base `SavedDevice.repeat_random` fields for a non-chopper kind:
+/// `on` and `bars` survive, while the mirrored density and scale are not saved per device and reload at their defaults.
+#[test]
+fn repeat_random_round_trips_on_the_base_half_for_non_chopper_kinds() {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let sampler = rack.add(DeviceKind::Sampler).expect("room for SAMPLER");
+    let indices = [0usize, sampler];
+    for &index in &indices {
+        let state = &rack.devices()[index].state;
+        state.set_repeat_random(true);
+        state.set_repeat_random_bars(4);
+        state.set_repeat_random_density(0.75);
+        state.set_repeat_random_scale(Scale::Minor);
+    }
+
+    for &index in &indices {
+        let saved = acid_app::persist::saved_device_from(&rack.devices()[index]);
+        assert_eq!(
+            saved.repeat_random,
+            SavedRepeatRandom { on: true, bars: 4 },
+            "{} writes the generic repeat-random half",
+            saved.kind
+        );
+        assert_eq!(
+            saved.chopper,
+            acid_app::persist::SavedChopper::default(),
+            "{} leaves the chopper half at its default",
+            saved.kind
+        );
+
+        let mut round_tripped: SavedDevice =
+            serde_json::from_value(serde_json::to_value(&saved).expect("a device serialises"))
+                .expect("the device reads back");
+        assert_eq!(round_tripped, saved);
+        // A poisoned chopper half on a non-chopper device must be ignored on load.
+        round_tripped.chopper.repeat_random = false;
+        round_tripped.chopper.bars = 16;
+
+        let rebuilt = saved_device_to_shared(&round_tripped, Arc::new(AtomicF32::new(DEFAULT_BPM)));
+        assert!(
+            rebuilt.repeat_random(),
+            "{} reloads REPEAT RANDOM on",
+            saved.kind
+        );
+        assert_eq!(
+            rebuilt.repeat_random_bars(),
+            4,
+            "{} reloads BARS 4",
+            saved.kind
+        );
+        assert!(
+            (rebuilt.repeat_random_density() - 0.5).abs() < 1e-6,
+            "density is not part of the saved per-device half"
+        );
+        assert_eq!(
+            rebuilt.repeat_random_scale(),
+            Scale::Chromatic,
+            "scale is not part of the saved per-device half"
+        );
+    }
+}
+
+/// A version-47 document has no base `SavedDevice::repeat_random` and no `SavedChopper::bars`: it opens at the current
+/// version with the base flag off and `BARS` 1, while the chopper's own v47 `repeat_random` still loads.
+#[test]
+fn a_v47_document_opens_with_repeat_random_off_and_bars_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let chopper = rack.add(DeviceKind::Chopper).expect("room for CHOPPER");
+    for index in [0usize, chopper] {
+        let state = &rack.devices()[index].state;
+        state.set_repeat_random(true);
+        state.set_repeat_random_bars(8);
+    }
+
+    let saved = rack_to_saved(&rack);
+    let mut object = serde_json::to_value(&saved).unwrap();
+    object["version"] = serde_json::json!(47);
+    let mut removed_repeat_random = 0;
+    let mut removed_chopper_bars = 0;
+    for device in object["devices"].as_array_mut().unwrap() {
+        if device
+            .as_object_mut()
+            .unwrap()
+            .remove("repeat_random")
+            .is_some()
+        {
+            removed_repeat_random += 1;
+        }
+        if device["chopper"]
+            .as_object_mut()
+            .unwrap()
+            .remove("bars")
+            .is_some()
+        {
+            removed_chopper_bars += 1;
+        }
+    }
+    assert_eq!(
+        removed_repeat_random, 2,
+        "the fixture removes the base repeat-random field from every device"
+    );
+    assert_eq!(
+        removed_chopper_bars, 2,
+        "a v47 chopper half had no BARS field either"
+    );
+    std::fs::write(
+        dir.path().join("state.json"),
+        serde_json::to_vec(&object).unwrap(),
+    )
+    .unwrap();
+
+    let opened = acid_app::persist::load_or_default(dir.path());
+    assert_eq!(
+        opened.version, SAVE_VERSION,
+        "a v47 document upgrades to 48"
+    );
+    for device in &opened.devices {
+        assert_eq!(
+            device.repeat_random,
+            SavedRepeatRandom::default(),
+            "an absent base repeat-random half opens off with BARS 1"
+        );
+        assert!(!device.repeat_random.on);
+        assert_eq!(device.repeat_random.bars, 1);
+        assert_eq!(device.chopper.bars, 1, "an absent chopper BARS opens on 1");
+    }
+    assert!(
+        opened.devices[chopper].chopper.repeat_random,
+        "the chopper half's v47 flag still loads"
+    );
+}
+
+#[test]
+fn sanitize_snaps_hand_edited_repeat_random_bars() {
+    let mut state = SavedState::default();
+    let mut device = SavedDevice::from_mirror(&state);
+    device.repeat_random.bars = 3;
+    device.chopper.bars = 12;
+    state.devices = vec![device];
+    sanitize(&mut state);
+    assert_eq!(state.devices[0].repeat_random.bars, 2, "3 snaps to 2");
+    assert_eq!(state.devices[0].chopper.bars, 8, "12 snaps to 8");
+
+    state.devices[0].repeat_random.bars = 0;
+    state.devices[0].chopper.bars = 99;
+    sanitize(&mut state);
+    assert_eq!(state.devices[0].repeat_random.bars, 1, "0 snaps to 1");
+    assert_eq!(state.devices[0].chopper.bars, 16, "99 snaps to 16");
+    for step in repeat_random_control::BARS_STEPS {
+        state.devices[0].repeat_random.bars = step as u8;
+        state.devices[0].chopper.bars = step as u8;
+        sanitize(&mut state);
+        assert_eq!(state.devices[0].repeat_random.bars, step as u8);
+        assert_eq!(state.devices[0].chopper.bars, step as u8);
+    }
 }
 
 /// A saved CHOPPER carries no RE-PLAYER state: a poisoned `replayer` half in the document does not land `START`,
@@ -6755,6 +6934,7 @@ fn a_saved_chopper_gets_no_replayer_fields() {
         speed: 2,
         repeat_random: true,
         amount: 0.6,
+        bars: 4,
         lfos: [
             SavedLfo {
                 rate: 0.35,
@@ -6783,7 +6963,8 @@ fn a_saved_chopper_gets_no_replayer_fields() {
     // The chopper's own half still lands, including the LFOs the poisoned RE-PLAYER copy would have overwritten.
     assert_eq!(shared.want_chopper_break().as_deref(), Some("break.wav"));
     assert_eq!(shared.chopper_speed(), 2);
-    assert!(shared.chopper_repeat_random());
+    assert!(shared.repeat_random());
+    assert_eq!(shared.repeat_random_bars(), 4);
     assert_eq!(shared.chopper_amount(), 0.6);
     assert_eq!(shared.lfo(0).shape, Shape::Triangle);
     assert_eq!(shared.lfo(0).dest, Dest::Cutoff);
@@ -6803,6 +6984,6 @@ fn a_saved_chopper_gets_no_replayer_fields() {
 }
 
 #[test]
-fn the_save_version_is_47() {
-    assert_eq!(SAVE_VERSION, 47, "a bump is a migration, not an edit");
+fn the_save_version_is_48() {
+    assert_eq!(SAVE_VERSION, 48, "a bump is a migration, not an edit");
 }

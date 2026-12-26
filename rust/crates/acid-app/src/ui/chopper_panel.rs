@@ -219,7 +219,7 @@ fn draw_repeat_random(
     p: &theme::Palette,
 ) {
     let control = ChopperControl::RepeatRandom;
-    let lit = shared.chopper_repeat_random();
+    let lit = shared.repeat_random();
     let rect = repeat_random_rect(l, s);
     let learning = learn::active(state.learn);
     let target = control.learn_target(state.face_device());

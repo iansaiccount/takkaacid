@@ -756,7 +756,7 @@ fn song_record_captures_the_rerolled_pattern() {
         let device = rack.device_mut_at(index).expect("index in range");
         device.bank.replace(device.bank.current(), start);
         device.state.set_pattern(Arc::new(start));
-        device.state.set_chopper_repeat_random(true);
+        device.state.set_repeat_random(true);
         device.state.set_chopper_amount(1.0);
     }
     let bank = *rack.devices()[index].bank.current_pattern();
@@ -815,7 +815,7 @@ fn repeat_random_rerolls_do_not_clear_record_undo() {
         let device = rack.device_mut_at(index).expect("index in range");
         device.bank.replace(device.bank.current(), start);
         device.state.set_pattern(Arc::new(start));
-        device.state.set_chopper_repeat_random(true);
+        device.state.set_repeat_random(true);
         device.state.set_chopper_amount(1.0);
     }
 

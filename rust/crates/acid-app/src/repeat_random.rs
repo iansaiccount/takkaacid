@@ -82,7 +82,7 @@ impl Runner {
     /// the exact `Arc<Pattern>` it published, or a commit on untick.
     fn pump_chopper(&mut self, device: &Device, seed: u64) -> Option<Action> {
         let state = &device.state;
-        let on = state.chopper_repeat_random();
+        let on = state.repeat_random();
         let position = state.position.load(Ordering::Relaxed);
         let memory = self.devices.entry(device.number).or_default();
         let last_position = memory.last_position;
