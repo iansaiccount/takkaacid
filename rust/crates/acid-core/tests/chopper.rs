@@ -7,9 +7,9 @@ use std::sync::Arc;
 
 use acid_core::adsr::AmpEnvSettings;
 use acid_core::analysis::{dominant_hz, rms};
-use acid_core::chopper::{Chopper, ChopperMachine, SLICE_BASE};
+use acid_core::chopper::{Chopper, ChopperMachine, SLICE_BASE, play_in_order};
 use acid_core::lfo::Setting;
-use acid_core::pattern::{Grid, Note, Pattern};
+use acid_core::pattern::{DEFAULT_VELOCITY, Grid, Note, Pattern};
 use acid_core::pitch::Pitch;
 use acid_core::sampler::Tone;
 
@@ -431,4 +431,29 @@ fn set_pattern_reslices_the_chopper_to_the_pattern_grid() {
         rms(&out) < 0.005,
         "MIDI 36 + 16 has no slice on the 1/16 grid"
     );
+}
+
+#[test]
+fn play_in_order_is_every_slice_once_in_order() {
+    for grid in Grid::ALL {
+        let pattern = play_in_order(grid);
+        let notes: Vec<Note> = pattern.notes().copied().collect();
+        assert_eq!(
+            notes.len(),
+            grid.steps_per_bar(),
+            "{} has one note per slice",
+            grid.name()
+        );
+        for (i, note) in notes.iter().enumerate() {
+            assert_eq!(
+                note.midi(),
+                i32::from(SLICE_BASE) + i as i32,
+                "slice {i} is MIDI 36+{i}"
+            );
+            assert_eq!(usize::from(note.start), i, "slice {i} starts on cell {i}");
+            assert_eq!(note.length, 1, "each slice holds one cell");
+            assert_eq!(note.velocity, DEFAULT_VELOCITY);
+            assert!(!note.accent, "the default plays every slice plainly");
+        }
+    }
 }

@@ -407,18 +407,30 @@ impl Device {
     /// with [`SharedState::with_tempo_for`].
     pub fn on(number: usize, state: Arc<SharedState>) -> Self {
         // The same pair `persist::new_song` builds, so a new device and a new song open on the same phrase.
-        //
-        // A drum device opens on this same pattern with both masks zero, which is an empty grid: the 303's notes are not
-        // drum hits, and a starter phrase for the drums is the factory banks' work (plan 01, task 9). What it *sounds* is the
-        // drum machine reading those masks, so the grid and the sound agree: nothing on the grid, nothing heard.
-        let mut starter = acid_core::factory::starter();
-        if state.kind.has_roll() {
-            // A face with a roll reads notes, not steps: open the roll on the starter phrase rather than silence.
-            starter = starter.notes_from_steps();
-        }
+        let starter = Self::starter_for(state.kind);
         let mut bank = PatternBank::new_empty();
         bank.replace(0, starter);
         Self::adopted(number, state, bank)
+    }
+
+    /// The pattern a brand-new device of this kind opens on.
+    fn starter_for(kind: DeviceKind) -> acid_core::pattern::Pattern {
+        match kind {
+            // A chopper opens on the whole break playing in order: one note per slice, each in its own cell.
+            DeviceKind::Chopper => {
+                acid_core::chopper::play_in_order(acid_core::pattern::Grid::Sixteenth)
+            }
+            // The 303 phrase in steps. A drum device reads the same phrase with both masks zero — an empty grid —
+            // because the 303's notes are not drum hits and a starter phrase for the drums is the factory banks' work.
+            DeviceKind::Acid | DeviceKind::Drums => acid_core::factory::starter(),
+            // A face with a roll reads notes, not steps: open the roll on the starter phrase rather than silence.
+            DeviceKind::Sampler
+            | DeviceKind::PolySampler
+            | DeviceKind::Fm
+            | DeviceKind::Juno
+            | DeviceKind::Tx81z
+            | DeviceKind::RePlayer => acid_core::factory::starter().notes_from_steps(),
+        }
     }
 
     /// A device wrapped around state and patterns that already exist — what a session loads. Its kind is the state's.

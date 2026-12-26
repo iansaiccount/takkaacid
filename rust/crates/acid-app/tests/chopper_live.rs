@@ -1171,3 +1171,26 @@ fn a_chopper_control_can_be_learned_from_the_face() {
         );
     }
 }
+
+#[test]
+fn clear_on_a_chopper_resets_to_the_break_playing_in_order() {
+    let shared = SharedState::for_kind(DeviceKind::Chopper);
+    let mut panel = PanelState::default();
+    let now = std::time::Instant::now();
+
+    // A non-trivial pattern so CLEAR has something to replace.
+    let mut scrambled = Pattern::empty_in(Grid::Sixteenth);
+    scrambled.add_note(Note::new(Pitch::C, 3, DEFAULT_VELOCITY, false, 2, 1));
+    shared.set_pattern(Arc::new(scrambled));
+
+    acid_app::ui::actions::clear(&mut panel, &shared, now);
+    assert!(panel.clear_armed_at.is_some(), "the first click arms");
+    acid_app::ui::actions::clear(&mut panel, &shared, now);
+
+    assert_eq!(
+        *shared.pattern(),
+        acid_core::chopper::play_in_order(Grid::Sixteenth),
+        "CLEAR on a chopper resets to every slice in order"
+    );
+    assert!(panel.clear_armed_at.is_none(), "and disarms again");
+}

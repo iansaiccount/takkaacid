@@ -1335,6 +1335,20 @@ fn a_new_poly_sampler_is_named_and_its_roll_opens_on_the_starter_phrase() {
 }
 
 #[test]
+fn a_new_chopper_opens_on_every_slice_in_order() {
+    use acid_app::device::{Device, DeviceKind};
+
+    let device = Device::new(DeviceKind::Chopper, 3);
+    assert_eq!(device.name, "CHOPPER 3");
+    assert_eq!(device.kind(), DeviceKind::Chopper);
+    assert_eq!(
+        *device.bank.current_pattern(),
+        acid_core::chopper::play_in_order(acid_core::pattern::Grid::Sixteenth),
+        "a new chopper opens on the whole break playing in order"
+    );
+}
+
+#[test]
 fn a_poly_sampler_is_renamed_duplicated_coloured_routed_and_removed() {
     use acid_app::device::{DeviceKind, Rack, Scheme};
     use acid_app::midi::route::{Channel, InputFilter, Ports, Role};

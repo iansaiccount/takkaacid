@@ -11,7 +11,8 @@ use std::sync::Arc;
 use crate::adsr::AmpEnvSettings;
 use crate::lfo::Setting;
 use crate::midi_fx::{self, Token};
-use crate::pattern::{Grid, PATTERN_SLOTS, Pattern};
+use crate::pattern::{DEFAULT_VELOCITY, Grid, Note, PATTERN_SLOTS, Pattern};
+use crate::pitch::{Pitch, ROOT_MIDI};
 use crate::sampler::{
     FxBridge, LFOS, NoteId, Owner, PATTERN_TOKEN_BASE, PolyFxPerformer, PolyPatternFx, PolyPlayer,
     PolySurface, Region, Tone,
@@ -29,6 +30,28 @@ const NATIVE_HZ: f32 = 440.0;
 
 /// The playback rate of each `SPEED` detent: `0 = HALF`, `1 = NORM`, `2 = DOUBLE`.
 const SPEED_RATIOS: [f32; 3] = [0.5, 1.0, 2.0];
+
+/// The default chopper pattern: every slice once, in order, so the whole break plays normally at `NORM` speed.
+///
+/// One note per slice (MIDI `SLICE_BASE + i`), each a single cell long at full velocity, starting at its own cell:
+/// slice 0 on cell 0, slice 1 on cell 1, and so on. A new `CHOPPER` opens on this, and `CLEAR` restores it.
+pub fn play_in_order(grid: Grid) -> Pattern {
+    let mut pattern = Pattern::empty_in(grid);
+    for i in 0..grid.steps_per_bar() {
+        let semitones = i32::from(SLICE_BASE) + i as i32 - i32::from(ROOT_MIDI);
+        let pitch = Pitch::ALL[semitones.rem_euclid(12) as usize];
+        let octave = (semitones.div_euclid(12)) as i8;
+        pattern.notes[i] = Some(Note::new(
+            pitch,
+            octave,
+            DEFAULT_VELOCITY,
+            false,
+            i as u8,
+            1,
+        ));
+    }
+    pattern
+}
 
 /// One section of the break: the half-open span of the file, in sample indices, that a slice note plays.
 #[derive(Clone, Copy, Debug, PartialEq)]
