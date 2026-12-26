@@ -68,7 +68,11 @@ fn expected_roll(
         | DeviceKind::Juno
         | DeviceKind::Tx81z
         | DeviceKind::RePlayer => randomise::randomised_chords(live, seed, density, scale),
-        DeviceKind::Chopper => randomise::randomised_slices(live, seed, density, live.len()),
+        DeviceKind::Chopper => {
+            panic!(
+                "Chopper rolls slices at AMOUNT; see chopper_bars_cadence_and_amount_apply_every_n_bars"
+            )
+        }
         DeviceKind::Drums => panic!("Drums has no REPEAT RANDOM"),
     }
 }

@@ -189,7 +189,7 @@ fn draw_generic_toggle(
     }
 }
 
-/// The CHOPPER's `AMOUNT` dial: the per-step mutation probability on the bars between regenerations.
+/// The CHOPPER's `AMOUNT` dial: the per-step mutation probability on a cadence-bar roll.
 fn draw_amount(
     state: &mut PanelState,
     shared: &SharedState,
