@@ -3,6 +3,7 @@
 pub mod actions;
 pub mod banks;
 pub mod boxed;
+pub mod break_card;
 pub mod clear;
 pub mod controls;
 pub mod device_card;
@@ -117,6 +118,8 @@ pub enum SampleDoor {
     DraftZone,
     /// The RE-PLAYER's sample card `LOAD` door, naming the stable device number it lands on.
     RePlayer(usize),
+    /// The CHOPPER's break card `LOAD` door, naming the stable device number it lands on.
+    Chopper(usize),
 }
 
 /// Route a click on a vocoder's `MOD` door to what the slot's `SOURCE` opens.
@@ -166,6 +169,30 @@ pub fn open_replayer_sample(state: &mut PanelState, device: usize) {
     state.put_cards_away();
     state.sample_door = Some(SampleDoor::RePlayer(device));
     state.open_sample_browser(replayer_browser_dir());
+}
+
+/// The CHOPPER's break card `LOAD` door: open the sample browser on the breaks store when it exists, else the data
+/// directory, else home — naming the device so the file `LOAD` hands back lands on that machine.
+pub fn open_chopper_break(state: &mut PanelState, device: usize) {
+    state.put_cards_away();
+    state.sample_door = Some(SampleDoor::Chopper(device));
+    state.open_sample_browser(chopper_browser_dir());
+}
+
+/// Where the CHOPPER's break door starts the browser: its own `<data>/breaks` store when there is one, else the data
+/// directory, else the user's home — so the first browse opens somewhere that exists.
+fn chopper_browser_dir() -> std::path::PathBuf {
+    let data = crate::persist::data_dir();
+    let store = crate::persist::breaks_dir(&data);
+    if store.is_dir() {
+        return store;
+    }
+    if data.is_dir() {
+        return data;
+    }
+    std::env::var_os("HOME")
+        .map(std::path::PathBuf::from)
+        .unwrap_or(data)
 }
 
 /// Where the RE-PLAYER's sample door starts the browser: its own `<data>/sounds` store when there is one, else the data
@@ -471,6 +498,18 @@ pub struct PanelState {
     pub replayer_start_text: String,
     /// Whether the card's `START` field has taken the keyboard for this edit.
     pub replayer_start_editing: bool,
+    /// The CHOPPER's break card: whether the waveform, the two marker fields and the keys are up. The face's
+    /// break heading opens it, and `CLOSE`, Escape or a click outside puts it away.
+    pub chopper_card: bool,
+    /// The break card's `START` field while it is being typed into; refreshed from the break every frame the field is
+    /// not editing.
+    pub chopper_start_text: String,
+    /// The break card's `END` field while it is being typed into.
+    pub chopper_end_text: String,
+    /// Whether the break card's `START` field has taken the keyboard for this edit.
+    pub chopper_start_editing: bool,
+    /// Whether the break card's `END` field has taken the keyboard for this edit.
+    pub chopper_end_editing: bool,
     /// The sampler's patch card: whether the list of patches is up. The face's heading opens it, a row asks the rack for that
     /// patch (`device::Request::SetPatch`) and it closes itself — like the effect picker, nothing on it is a reading of the
     /// machine, because which patch a sampler plays is a name the loader resolves and this card only offers the names.
@@ -635,6 +674,11 @@ impl Default for PanelState {
             replayer_card: false,
             replayer_start_text: String::new(),
             replayer_start_editing: false,
+            chopper_card: false,
+            chopper_start_text: String::new(),
+            chopper_end_text: String::new(),
+            chopper_start_editing: false,
+            chopper_end_editing: false,
             sampler_card: false,
             sampler_card_scroll: 0,
             sampler_preview: false,
@@ -780,6 +824,7 @@ impl PanelState {
         self.songs.card = None;
         kits::close(self);
         self.close_replayer_card();
+        self.close_chopper_card();
         self.close_sampler_card();
         self.patch_card.open = false;
         let had_edit_card = self.sampler_edit.is_some();
@@ -811,6 +856,15 @@ impl PanelState {
         self.replayer_start_text.clear();
     }
 
+    /// Close the CHOPPER's break card and forget any half-typed marker.
+    pub fn close_chopper_card(&mut self) {
+        self.chopper_card = false;
+        self.chopper_start_editing = false;
+        self.chopper_end_editing = false;
+        self.chopper_start_text.clear();
+        self.chopper_end_text.clear();
+    }
+
     /// Close the sampler's patch library and silence any audition it was playing.
     pub fn close_sampler_card(&mut self) {
         self.sampler_card = false;
@@ -836,6 +890,7 @@ impl PanelState {
             || self.effect_picker.is_some()
             || self.sidechain_picker.is_some()
             || self.replayer_card
+            || self.chopper_card
             || self.sampler_card
             || self.patch_card.open
             || self.sampler_edit.is_some()
@@ -1510,8 +1565,10 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             crate::device::DeviceKind::RePlayer => {
                 replayer_panel::draw(state, shared, ui, &l, s, p);
             }
-            // The CHOPPER's face is a task of its own; until it lands the middle bands stay blank.
-            crate::device::DeviceKind::Chopper => {}
+            crate::device::DeviceKind::Chopper => {
+                // The rest of the face lands in a later task; until then the break heading is the one control.
+                break_card::draw_face(state, shared, ui, &l, s, p);
+            }
         }
     }
     // VOLUME has its own corner of the top strip, before the wordmark, so the row below never needed a cell for it.
@@ -2077,6 +2134,15 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
                 state.device_request =
                     Some(crate::device::Request::NormaliseRePlayerSample { device, normalise });
             }
+        }
+    }
+    // The CHOPPER's break card sits over the panel the same way: its one answer is the LOAD door.
+    if matches!(state.showing_kind(), crate::device::DeviceKind::Chopper)
+        && let Some(answer) = break_card::card(ui, state, shared, l.panel, s)
+    {
+        let device = state.face_device_number();
+        match answer {
+            break_card::BreakCardAnswer::Load => open_chopper_break(state, device),
         }
     }
     if let Some(answer) = sampler_panel::edit_card(ui, state, shared, l.panel, s) {

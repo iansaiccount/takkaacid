@@ -4734,6 +4734,236 @@ pub fn republish_replayer_samples(rack: &Rack, rate: f32, data_dir: &Path) -> Ve
     notices
 }
 
+/// The folder under the data directory where the CHOPPER's imported breaks live, one flat WAV each.
+pub const BREAKS_DIR: &str = "breaks";
+
+/// The shortest bar span the CHOPPER's markers may describe, in seconds: one millisecond, so a dragged or
+/// hand-edited pair of markers cannot collapse the span to nothing.
+const MIN_BAR_SPAN: f32 = 0.001;
+
+/// Where imported breaks live for this run: `<data>/breaks`.
+pub fn breaks_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join(BREAKS_DIR)
+}
+
+/// The file a stored break lives in: `<data>/breaks/<name>.wav`, or `None` when `name` is not a name.
+///
+/// The check is [`document_name`]'s, the one validator every stored document's name goes through, so a hand-edited
+/// document cannot name a path out of the store.
+pub fn break_path(data_dir: &Path, name: &str) -> Option<PathBuf> {
+    let name = document_name(name)?;
+    Some(breaks_dir(data_dir).join(format!("{name}.wav")))
+}
+
+/// Clamp a CHOPPER's bar markers into a break of `duration` seconds, keeping the span non-empty.
+///
+/// Both markers clamp into `0.0..=duration`, and `bar_end > bar_start` holds with at least [`MIN_BAR_SPAN`] of room when
+/// the break is long enough. Unlike [`resolve_chopper_markers`], zero is an ordinary END here: this is the live-edit
+/// rule, where dragging END to the left edge means the shortest bar rather than the whole sample.
+pub fn clamp_chopper_markers(bar_start: f32, bar_end: f32, duration: f32) -> (f32, f32) {
+    if duration <= 0.0 || !duration.is_finite() {
+        return (0.0, 0.0);
+    }
+    let start = crate::state::chopper_marker(bar_start).clamp(0.0, duration);
+    let end = crate::state::chopper_marker(bar_end).clamp(0.0, duration);
+    if end > start {
+        return (start, end);
+    }
+    let span = MIN_BAR_SPAN.min(duration);
+    let start = start.min(duration - span).max(0.0);
+    (start, start + span)
+}
+
+/// Move one CHOPPER bar marker to `seconds`, keeping the other marker where it is and the span non-empty.
+///
+/// This is the card's live-edit rule: `moving_start` drags `START` up to `END` (minus [`MIN_BAR_SPAN`]) without pushing
+/// `END`, and dragging `END` down to `START` (plus [`MIN_BAR_SPAN`]) without pushing `START`; both stay inside the break.
+pub fn move_chopper_marker(
+    bar_start: f32,
+    bar_end: f32,
+    moving_start: bool,
+    seconds: f32,
+    duration: f32,
+) -> (f32, f32) {
+    if duration <= 0.0 || !duration.is_finite() {
+        return (0.0, 0.0);
+    }
+    let span = MIN_BAR_SPAN.min(duration);
+    let (start, end) = resolve_chopper_markers(bar_start, bar_end, duration);
+    if moving_start {
+        let limit = (end - span).max(0.0);
+        let start = crate::state::chopper_marker(seconds).clamp(0.0, limit);
+        clamp_chopper_markers(start, end, duration)
+    } else {
+        let limit = (start + span).min(duration);
+        let end = crate::state::chopper_marker(seconds).clamp(limit, duration);
+        clamp_chopper_markers(start, end, duration)
+    }
+}
+
+/// Resolve a CHOPPER's saved bar markers against a break's duration in seconds.
+///
+/// `bar_end == 0.0` means the whole sample and resolves to `duration`; the pair is then clamped as
+/// [`clamp_chopper_markers`] does.
+pub fn resolve_chopper_markers(bar_start: f32, bar_end: f32, duration: f32) -> (f32, f32) {
+    if duration <= 0.0 || !duration.is_finite() {
+        return (0.0, 0.0);
+    }
+    let end = if bar_end == 0.0 { duration } else { bar_end };
+    clamp_chopper_markers(bar_start, end, duration)
+}
+
+/// Decode a break whole — whatever container it came in — to mono at `rate`, normalise it to
+/// [`CEILING`](crate::normalise::CEILING), write it as a 16-bit mono WAV under `<data>/breaks/<name>.wav`, and answer
+/// the name it landed under and the normalised samples.
+///
+/// No length cap: a break is the whole recording, not the sampler's ten-second slice. A source already stored at the
+/// wanted path is not overwritten: a break with identical encoded bytes is reused, and the first free `name-2`,
+/// `name-3`, … candidate takes a new WAV written atomically. Only the file name is stored, never the source path.
+pub fn import_break(
+    source: &Path,
+    wanted: &str,
+    rate: f32,
+    data_dir: &Path,
+) -> Result<(String, Arc<[f32]>), SoundError> {
+    let wanted = document_name(wanted).ok_or(SoundError::Name)?;
+    let bytes = std::fs::read(source).map_err(SoundError::Read)?;
+    let decoded = crate::decoder::decode_any_full(&bytes, rate).map_err(SoundError::Decode)?;
+    if decoded.is_empty() {
+        return Err(SoundError::Empty);
+    }
+    let mut samples: Vec<f32> = decoded.to_vec();
+    if !crate::normalise::apply(&mut samples, rate, Normalise::Standard) {
+        return Err(SoundError::Empty);
+    }
+    let encoded = crate::wav::encode(&samples, rate);
+    std::fs::create_dir_all(breaks_dir(data_dir)).map_err(SoundError::Write)?;
+    let mut copy = 1usize;
+    loop {
+        let candidate = if copy == 1 {
+            wanted.clone()
+        } else {
+            let suffix = format!("-{copy}");
+            let room = 48usize.saturating_sub(suffix.chars().count());
+            let stem: String = wanted.chars().take(room).collect();
+            format!("{stem}{suffix}")
+        };
+        let path = break_path(data_dir, &candidate).ok_or(SoundError::Name)?;
+        if path.is_file() {
+            if std::fs::read(&path)
+                .ok()
+                .is_some_and(|bytes| bytes.as_slice() == encoded.as_slice())
+            {
+                return Ok((candidate, Arc::from(samples)));
+            }
+            copy += 1;
+            continue;
+        }
+        write_atomic(&path, &encoded)
+            .map_err(|error| SoundError::Write(std::io::Error::other(error)))?;
+        return Ok((candidate, Arc::from(samples)));
+    }
+}
+
+/// Read and decode a stored break by name at `rate`, whole and with no length cap.
+///
+/// A name that is not a name is [`SoundError::Name`] without touching the disk; a missing file is [`SoundError::Read`]
+/// and a file that will not decode is [`SoundError::Decode`].
+pub fn load_break(name: &str, rate: f32, data_dir: &Path) -> Result<Arc<[f32]>, SoundError> {
+    let name = document_name(name).ok_or(SoundError::Name)?;
+    let path = break_path(data_dir, &name).ok_or(SoundError::Name)?;
+    let bytes = std::fs::read(&path).map_err(SoundError::Read)?;
+    crate::decoder::decode_any_full(&bytes, rate).map_err(SoundError::Decode)
+}
+
+/// Load every CHOPPER's wanted break at `rate`, the frame the stream opens or a document names one. Answers the
+/// notices a missing or undecodable break deserves.
+///
+/// A missing file publishes the **name with an empty sample**, so the face says `MISSING` and the next save keeps the
+/// name the player can repair by putting the file back; `bar_end == 0.0` resolves to the decoded duration and both
+/// markers clamp into the break. The wait is cleared after the attempt either way, so a bad file is not re-read every
+/// frame.
+pub fn fill_chopper_breaks(rack: &Rack, rate: f32, data_dir: &Path) -> Vec<String> {
+    let mut notices = Vec::new();
+    for device in rack.devices() {
+        match device.kind() {
+            DeviceKind::Chopper => {}
+            DeviceKind::Acid
+            | DeviceKind::Drums
+            | DeviceKind::Sampler
+            | DeviceKind::PolySampler
+            | DeviceKind::Fm
+            | DeviceKind::Juno
+            | DeviceKind::Tx81z
+            | DeviceKind::RePlayer => continue,
+        }
+        let Some(name) = device.state.want_chopper_break() else {
+            continue;
+        };
+        device.state.set_want_chopper_break(None);
+        let brk = device.state.chopper_break();
+        match load_break(&name, rate, data_dir) {
+            Ok(sample) => {
+                let duration = sample.len() as f32 / rate;
+                let (start, end) = resolve_chopper_markers(brk.bar_start, brk.bar_end, duration);
+                device.state.set_chopper_break(name, sample, start, end);
+            }
+            Err(error) => {
+                notices.push(format!("chopper break {name}: {error}"));
+                device.state.set_chopper_break(
+                    name,
+                    Arc::from(Vec::new()),
+                    brk.bar_start,
+                    brk.bar_end,
+                );
+            }
+        }
+    }
+    notices
+}
+
+/// Re-decode every published CHOPPER break at a new rate. The markers stay in seconds and are re-clamped to the new
+/// duration. Answers the notices a break that has gone or will not decode deserves, keeping its name and an empty
+/// sample.
+pub fn republish_chopper_breaks(rack: &Rack, rate: f32, data_dir: &Path) -> Vec<String> {
+    let mut notices = Vec::new();
+    for device in rack.devices() {
+        match device.kind() {
+            DeviceKind::Chopper => {}
+            DeviceKind::Acid
+            | DeviceKind::Drums
+            | DeviceKind::Sampler
+            | DeviceKind::PolySampler
+            | DeviceKind::Fm
+            | DeviceKind::Juno
+            | DeviceKind::Tx81z
+            | DeviceKind::RePlayer => continue,
+        }
+        let brk = device.state.chopper_break();
+        if brk.name.is_empty() {
+            continue;
+        }
+        let name = brk.name.clone();
+        match load_break(&name, rate, data_dir) {
+            Ok(sample) => {
+                let duration = sample.len() as f32 / rate;
+                let (start, end) = resolve_chopper_markers(brk.bar_start, brk.bar_end, duration);
+                device.state.set_chopper_break(name, sample, start, end);
+            }
+            Err(error) => {
+                notices.push(format!("chopper break {name}: {error}"));
+                device.state.set_chopper_break(
+                    name,
+                    Arc::from(Vec::new()),
+                    brk.bar_start,
+                    brk.bar_end,
+                );
+            }
+        }
+    }
+    notices
+}
+
 /// Copy a kit folder into the library, and answer where it landed and what is wrong with it.
 ///
 /// The copy is decoded and written again rather than copied byte for byte: a kit handed to the player may be 24-bit, at

@@ -364,6 +364,30 @@ fn full_decode_keeps_a_wav_past_the_old_cap() {
 }
 
 #[test]
+fn full_decode_folds_a_long_stereo_file_to_mono_whole() {
+    // A long stereo file past the cap: the break door's uncapped entry keeps the whole thing, folds both channels
+    // to one, and resamples to the engine's rate.
+    let mono = sine(220.0, 23.0, 44_100.0);
+    let stereo: Vec<f32> = mono.iter().flat_map(|sample| [*sample, *sample]).collect();
+    let bytes = pcm_file(2, 16, 44_100, &stereo);
+    let whole = decoder::decode_any_full(&bytes, RATE).expect("the uncapped entry reads it whole");
+    let expected = (23.0 * RATE) as usize;
+    assert!(
+        whole.len() > wav::MAX_SAMPLES && (whole.len() as i64 - expected as i64).abs() <= 2,
+        "the whole 23-second file lands at the engine's rate: {} samples, expected {expected}",
+        whole.len()
+    );
+    let loudest = whole
+        .iter()
+        .fold(0.0f32, |loud, sample| loud.max(sample.abs()));
+    assert!(
+        (loudest - 0.5).abs() < 0.01,
+        "folding two equal channels keeps the tone's level: {loudest}"
+    );
+    assert_the_tone(&whole, "long stereo wav");
+}
+
+#[test]
 fn full_decode_agrees_with_decode_any_below_the_cap() {
     // Short files through both entries are the same decoder: bit-identical, not merely the same length.
     let bytes = pcm_file(2, 24, 44_100, &sine(220.0, 0.25, 44_100.0));

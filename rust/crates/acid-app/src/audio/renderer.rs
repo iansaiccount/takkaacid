@@ -33,7 +33,7 @@ use acid_core::sampler::{Patch, PolySampler, Sampler, Tone};
 use crate::arrangement::{TICKS_PER_BAR, cell_of_tick, tick_of_step};
 use crate::device::DeviceKind;
 use crate::song::{PlaybackSource, SongRuntime};
-use crate::state::{NOTE_SLOTS, Parameters, RePlayerSound, SharedState};
+use crate::state::{ChopperBreak, NOTE_SLOTS, Parameters, RePlayerSound, SharedState};
 
 #[derive(Copy, Clone)]
 struct LiveNote {
@@ -132,9 +132,13 @@ enum Machine {
         replayer: Box<RePlayer>,
         sound: Option<Arc<RePlayerSound>>,
     },
-    /// The CHOPPER and the break it plays.
+    /// The CHOPPER and the break last handed to it.
+    ///
+    /// `break_held` is the last `Arc<ChopperBreak>` given to `chopper`: an unchanged break costs one refcount compare
+    /// per block, and a marker move or break swap reaches the machine as one pointer change, re-slicing it.
     Chopper {
         chopper: Box<Chopper>,
+        break_held: Option<Arc<ChopperBreak>>,
     },
 }
 
@@ -223,6 +227,7 @@ impl Machine {
                 chopper.set_pattern(pattern);
                 Machine::Chopper {
                     chopper: Box::new(chopper),
+                    break_held: None,
                 }
             }
         }
@@ -1435,12 +1440,14 @@ impl AudioRenderer {
         );
     }
 
-    /// The CHOPPER's own per-block state: the shared tone/LFO/ADSR, and the `SPEED` detent.
+    /// The CHOPPER's own per-block state: the published break and its bar markers, the `SPEED` detent and the shared
+    /// tone/LFO/ADSR.
     ///
-    /// The break and `SPEED` arrive from the chopper half of the state in the next task; until then the machine is
-    /// driven on its default empty break at `NORM`.
+    /// One `Arc` compare per block, then only a changed break calls `set_break` (which re-slices); the machine keeps its
+    /// own clone, so a break or marker pair swapped mid-block stays alive for the block still playing it, and the audio
+    /// thread never decodes a file.
     fn service_chopper(&mut self, params: &Parameters) {
-        let chopper = match &mut self.machine {
+        let (chopper, held_break) = match &mut self.machine {
             Machine::Acid(_)
             | Machine::Drums { .. }
             | Machine::Sampler { .. }
@@ -1449,10 +1456,27 @@ impl AudioRenderer {
             | Machine::Juno { .. }
             | Machine::Tx81z { .. }
             | Machine::RePlayer { .. } => return,
-            Machine::Chopper { chopper } => chopper,
+            Machine::Chopper {
+                chopper,
+                break_held,
+            } => (chopper, break_held),
         };
+        let latest = self.state.chopper_break();
+        let changed = held_break
+            .as_ref()
+            .is_none_or(|held| !Arc::ptr_eq(held, &latest));
+        if changed {
+            chopper.set_break(Arc::clone(&latest.sample), latest.bar_start, latest.bar_end);
+            *held_break = Some(latest);
+            // A held key across a break swap had no slice to play before, so the key set is worth reading again.
+            self.notes_stale = true;
+            if self.fx_active {
+                self.fx_prev_len = 0;
+                self.fx_live_stale = true;
+            }
+        }
         chopper.set_amp_env(params.amp_env);
-        chopper.set_params(tone_of(params), params.lfos, 1);
+        chopper.set_params(tone_of(params), params.lfos, self.state.chopper_speed());
     }
 
     /// The pan an `PAN`-routed LFO asks for, `-1.0..=1.0` — see [`Machine::pan`]. The strip adds it to the `PAN` control
