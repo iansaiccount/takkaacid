@@ -14,7 +14,7 @@ use super::{PanelState, knob, layout, learn, panel, stepper, theme, tips, wave_p
 /// The `WAVEFORM` selector's stable interaction/focus id.
 pub const WAVEFORM_SELECTOR_ID: &str = "acid-wave";
 
-/// Draw the six tone dials and the `WAVEFORM` selector into the seven knob cells.
+/// Draw the six tone dials and the `WAVEFORM` selector into the seven top-row tone cells, at the shared band scale.
 pub(super) fn draw(
     state: &mut PanelState,
     shared: &SharedState,
@@ -79,7 +79,7 @@ pub(super) fn draw(
             }
             continue;
         }
-        let tone = knob::tone_face(cell, s);
+        let tone = knob::tone_face_in(cell, l.knobs.area.height(), s);
         let diameter = tone.diameter;
         let mut cell_ui = ui.new_child(egui::UiBuilder::new().max_rect(tone.rect));
         cell_ui.set_clip_rect(cell);

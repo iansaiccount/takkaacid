@@ -345,20 +345,20 @@ there.
 - Produces: `PanelLayout.knobs.cells == layout::knob_rows(l.knobs.area).tone.cells`; acid `row_knobs::draw` paints its
   seven controls in the top tone row with the shared band height.
 
-- [ ] **Step 1: Write the failing geometry test.**
+- [x] **Step 1: Write the failing geometry test.**
   - Add a test asserting that at 0.65×, 1.0× and 1.6×, `layout(window).knobs.cells` equals
     `knob_rows(l.knobs.area).tone.cells` (same rects, so the acid row sits where the sampler/FM/Juno/TX81Z/RE-PLAYER/
     chopper tone rows sit), that `knobs.area` is still the whole band, and that the acid face's performance row remains
     below the tone row. Also assert the acid face paints its six dial captions and `WAVE` inside those cells and that
     clicking/dragging a moved knob still writes its `SharedState` field (the existing `knob_live` tests now use the
     moved cells; update any expectation naming old full-band y).
-- [ ] **Step 2: Run the test and confirm the failure** (acid cells currently span the full knob band).
-- [ ] **Step 3: Implement.** In `layout()`, set `knobs.cells` from `knob_cells(knob_rows(knobs_area).tone.area,
+- [x] **Step 2: Run the test and confirm the failure** (acid cells currently span the full knob band).
+- [x] **Step 3: Implement.** In `layout()`, set `knobs.cells` from `knob_cells(knob_rows(knobs_area).tone.area,
   KNOB_COUNT)`; update the field/function docs. In `row_knobs::draw`, lay each tone face with
   `knob::tone_face_in(cell, l.knobs.area.height(), s)` (and keep the selector's existing `band_height`). Check every
   test that clicks `l.knobs.cells` — they now point at the moved row; fix any test that hard-coded the old y.
-- [ ] **Step 4: Run the full gates** from `rust/`; expected PASS.
-- [ ] **Step 5: Update `## Progress` and commit** (`git commit -m "Move the acid knob row to the shared top-row position"`).
+- [x] **Step 4: Run the full gates** from `rust/`; expected PASS.
+- [x] **Step 5: Update `## Progress` and commit** (`git commit -m "Move the acid knob row to the shared top-row position"`).
 
 ---
 
@@ -406,3 +406,18 @@ there.
   `BARS` and non-overlap, and `tests/sampler_live.rs`'s acid top-row tests now pin the cluster instead of an empty
   row. Gates: `cargo nextest run --workspace` 2663 passed, 1 skipped; `cargo clippy --workspace --all-targets -- -D warnings`
   clean; `cargo fmt --check` clean. Commit `93371364`. No guide change (phase non-goal).
+
+- Task 4: done. The acid tone row moved up to the shared top-row position. `layout()` sets `PanelLayout.knobs.cells`
+  from `knob_rows(knobs_area).tone.cells`, so the acid's seven cells are rect-for-rect the tone cells every other face
+  draws in, while `knobs.area` stays the full knob band (176 design px) and the acid performance row stays beneath it.
+  `row_knobs::draw` lays each dial with `knob::tone_face_in(cell, l.knobs.area.height(), s)` (selector keeps its
+  `band_height`), and the layout docs now describe `knobs.cells` as the shared top tone row and `perform_top` as the
+  shared upper-row cluster. Tests: `panel_layout.rs::the_acid_tone_row_sits_in_the_shared_top_row_at_every_scale`
+  (0.65x/1x/1.6x: cells == `knob_rows(knobs.area).tone.cells`, full band height, env row inside it, performance below)
+  and `knob_live.rs::the_acid_tone_row_paints_in_the_shared_top_row_and_drags_from_there` (six dial captions + `WAVE`
+  painted inside their moved cells; a drag from a moved cell writes `SharedState::cutoff`); `layout.rs`'s
+  `tone_dials_fit_their_cells_at_every_scale` now checks the drawn `tone_face_in` with the band height. Existing
+  `l.knobs.cells` click tests pass unchanged on the moved cells. Note for Task 5: `knob::tone_face` now has only test
+  callers (`knob.rs`, `stepper.rs`, `layout.rs` tests) and was left in place as Task 4's files are layout/row_knobs/tests.
+  Gates: `cargo nextest run --workspace` 2665 passed, 1 skipped; `cargo clippy --workspace --all-targets -- -D warnings`
+  clean; `cargo fmt --check` clean. No guide change (phase non-goal).

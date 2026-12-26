@@ -60,11 +60,13 @@ pub struct PanelLayout {
     /// The strip band above the top strip: one cell per device and the add key.
     pub strip: Rect,
     pub top: Rect,
+    /// The knob band: `area` is the full band, and `cells` is its **top tone row** — the seven cells the acid's tone
+    /// dials share with the other faces' tone rows.
     pub knobs: Row,
     /// The **shared** performance row: octave down/up, clear, randomise, shuffle, density and scale — the same rects on every face, on
     /// the performance band's bottom row, so a shared button sits in the same place whichever machine is on the panel.
     pub perform: Row,
-    /// The performance band's top row: empty on every face, kept for a later round.
+    /// The performance band's top row: the shared upper-row cluster (`REPEAT RANDOM` and `BARS`) sits here.
     pub perform_top: Rect,
     pub steps: Rect,
     pub switches: Rect,
@@ -151,6 +153,7 @@ pub fn layout(window: Rect) -> PanelLayout {
     let panel = design_rect(window);
     let band = |i: usize| band_of(&panel, BANDS[i]);
     let knobs_area = band(1);
+    let tone = knob_rows(knobs_area).tone;
     let rows = perform_rows(band(2));
 
     PanelLayout {
@@ -159,7 +162,7 @@ pub fn layout(window: Rect) -> PanelLayout {
         top: band(0),
         knobs: Row {
             area: knobs_area,
-            cells: knob_cells(knobs_area, KNOB_COUNT),
+            cells: tone.cells,
         },
         perform: Row {
             area: rows.shared,
@@ -173,8 +176,9 @@ pub fn layout(window: Rect) -> PanelLayout {
 }
 
 /// Split the knob band into its tone row (top, seven cells) and its one row of three effect boxes (bottom): `ADSR`
-/// first, then `LFO1` and `LFO2`, full width like the mixer's effects band. Acid and drums never call this: their
-/// seven-cell row is the whole band (`PanelLayout::knobs`).
+/// first, then `LFO1` and `LFO2`, full width like the mixer's effects band. `PanelLayout::knobs.cells` is this tone row
+/// on every face, so the acid's seven controls sit where the other faces' tone cells sit; `PanelLayout::knobs.area` stays
+/// the whole band for the faces that use all of it (drums, the mixer, and the row's own band height).
 pub fn knob_rows(area: Rect) -> KnobRows {
     let unit = area.height() / KNOB_BAND_HEIGHT;
     let gap = theme::GAP * unit;
@@ -434,8 +438,8 @@ pub fn control_rect(cell: Rect) -> Rect {
 /// The performance band's two rows: the shared row on the **bottom**, and the row above it.
 ///
 /// The shared row is the bottom one on every face, because the player reads a shared button by its place: `SHUFFLE` must be where
-/// `SHUFFLE` was whichever machine is on the panel. The row above is empty on every face — kept for a later round rather than
-/// filled, so a placeholder control cannot become one nobody asked for.
+/// `SHUFFLE` was whichever machine is on the panel. The row above carries the shared `REPEAT RANDOM` and `BARS` cluster,
+/// right-aligned on every non-drum face.
 pub struct PerformRows {
     pub top: Rect,
     pub shared: Rect,
@@ -1000,7 +1004,7 @@ mod alignment_tests {
             let l = layout(Rect::from_min_size(Pos2::ZERO, size));
             let s = scale(Rect::from_min_size(Pos2::ZERO, size));
             for cell in &l.knobs.cells {
-                let tone = knob::tone_face(*cell, s);
+                let tone = knob::tone_face_in(*cell, l.knobs.area.height(), s);
                 assert!(cell.contains_rect(tone.rect), "{tone:?} escapes {cell:?}");
                 assert!(tone.diameter < cell.width());
             }
