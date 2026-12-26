@@ -15,6 +15,9 @@ already use for their top row.
   (`ACID`), `randomised_chords` on the roll faces (`SAMPLER`, `POLYSAMPLER`, `FM`, `JUNO`, `TX81Z`, `RE-PLAYER`), driven
   each bar by the existing `DENSITY` and `SCALE` (`CHROM`) controls. The chopper keeps its slice `rerolled_slices` +
   `AMOUNT`.
+- A `BARS` control (a small stepper) in the `REPEAT RANDOM` section: every `BARS` bars a **whole fresh pattern** is
+  generated and plays unchanged until the next generation. E.g. `4` generates a pattern, plays it for four bars, then
+  generates the next.
 - Unticking `REPEAT RANDOM` commits the live pattern into the device's bank slot and marks the session dirty — the same
   outcome as a hand edit — so the evolution survives a save and a reload.
 - The acid face's knob row moves up to the same screen position as the other machines' top row.
@@ -68,6 +71,16 @@ Recommendation: (1) — one runner, one code path, and the re-roll needs no pane
 - `Drums` → no-op.
 
 Each publishes `Arc::new(rolled)` and is reported to the record controller as today.
+
+### BARS: regenerate every N bars
+
+`BARS` is a small stepper (e.g. `1` / `2` / `4` / `8` / `16`) beside `REPEAT RANDOM`. The runner keeps a per-device bar
+counter (live state, not saved): when the counter reaches `BARS`, it generates a **whole fresh pattern** through the
+per-kind full randomiser (`randomised`, `randomised_chords` or `randomised_slices`) and resets the counter; the bars in
+between play the pattern as it is. How this sits with the chopper's per-bar `AMOUNT` mutation is the one open call:
+either `AMOUNT` keeps drifting the bars between regenerations (so `BARS` = cadence, `AMOUNT` = drift, and `AMOUNT = 0`
+makes each generated pattern static), or `BARS` and `AMOUNT` are alternatives the player picks between. Recommended: the
+former — both live, `AMOUNT = 0` for pure regenerate-every-N.
 
 ### Untick commits
 
