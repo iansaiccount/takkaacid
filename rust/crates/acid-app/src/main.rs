@@ -712,8 +712,14 @@ impl eframe::App for TakkaApp {
         self.drain_pattern();
         // The re-roll publishes the live pattern before the record controller reads it, so a song pass captures the
         // evolution on the same frame the bar wrapped and the publish is not mistaken for a manual edit.
-        for (number, pattern) in self.repeat_random.pump(&self.rack, roll_seed()) {
+        let pump = self.repeat_random.pump(&self.rack, roll_seed());
+        for (number, pattern) in pump.published {
             self.record.note_published_live(number, pattern);
+        }
+        for number in pump.commits {
+            if acid_app::repeat_random::commit(&mut self.rack, number) {
+                self.panel.dirty = true;
+            }
         }
         if self.song_edit.sync(&mut self.rack, &mut self.panel) {
             self.record.note_manual_edit(&mut self.panel);

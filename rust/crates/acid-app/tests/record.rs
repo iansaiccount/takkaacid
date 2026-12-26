@@ -840,9 +840,9 @@ fn repeat_random_rerolls_do_not_clear_record_undo() {
             .state
             .position
             .store(step, Ordering::Relaxed);
-        let published = runner.pump(&rack, 42);
-        rolls += published.len();
-        for (device, pattern) in published {
+        let pump = runner.pump(&rack, 42);
+        rolls += pump.published.len();
+        for (device, pattern) in pump.published {
             controller.note_published_live(device, pattern);
         }
         controller.pump(&mut rack, &mut panel);

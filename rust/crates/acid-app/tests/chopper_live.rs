@@ -1097,7 +1097,7 @@ fn repeat_random_rerolls_at_each_bar_wrap_and_is_deterministic() {
     let mut rolls = 0;
     for step in [0usize, 1, 14, 15, 15, 15, 0, 14, 15] {
         state.position.store(step, Ordering::Relaxed);
-        if !runner.pump(&rack, 42).is_empty() {
+        if !runner.pump(&rack, 42).published.is_empty() {
             rolls += 1;
         }
     }
@@ -1110,8 +1110,9 @@ fn repeat_random_rerolls_at_each_bar_wrap_and_is_deterministic() {
 #[test]
 fn repeat_random_never_writes_the_bank_pattern() {
     let start = slice_pattern();
-    let (rack, index) = chopper_rack(start);
-    let state = &rack.devices()[index].state;
+    let (mut rack, index) = chopper_rack(start);
+    let number = rack.devices()[index].number;
+    let state = Arc::clone(&rack.devices()[index].state);
     state.set_transport(Transport::Playing);
     state.set_chopper_repeat_random(true);
     state.set_chopper_amount(1.0);
@@ -1128,18 +1129,20 @@ fn repeat_random_never_writes_the_bank_pattern() {
     assert_eq!(bank.steps, start.steps, "the bank's steps are untouched");
     assert_eq!(bank.notes, start.notes, "the bank's notes are untouched");
 
-    // Turning the key off stops the roll and leaves the evolved pattern in place, still with the bank untouched.
+    // Turning the key off asks to commit the evolved pattern, and committing writes it into the bank like a hand edit.
     state.set_chopper_repeat_random(false);
-    runner.pump(&rack, 4);
+    let pump = runner.pump(&rack, 4);
     assert_eq!(
-        *state.pattern(),
-        live,
-        "turning REPEAT RANDOM off keeps the evolved pattern in place"
+        pump.commits,
+        vec![number],
+        "unticking REPEAT RANDOM asks to commit the evolved pattern"
+    );
+    assert!(
+        acid_app::repeat_random::commit(&mut rack, number),
+        "commit writes the evolved pattern into the bank"
     );
     let bank = *rack.devices()[index].bank.current_pattern();
-    assert_eq!(bank.grid, start.grid);
-    assert_eq!(bank.steps, start.steps);
-    assert_eq!(bank.notes, start.notes);
+    assert_eq!(bank, live, "the bank now holds the evolved pattern");
 }
 
 #[test]
