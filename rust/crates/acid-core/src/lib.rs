@@ -29,6 +29,7 @@ pub mod timing;
 // TX81Z engine: fixed-point core follows the same Apache-2.0 MSFA reference as `fm` (see `NOTICE`).
 pub mod tx81z;
 pub mod voice;
+pub(crate) mod voice_pool;
 
 // The ten slot effects live under `effects/`; re-export their modules at the crate root so the
 // pre-existing `acid_core::reverb::Reverb` (and so on) paths keep resolving unchanged.

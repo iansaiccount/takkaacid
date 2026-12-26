@@ -1,22 +1,24 @@
 //! The CHOPPER: one break cut into a slice per grid step and played through the sampler's ten-voice pool.
 //!
-//! It is the polyphonic counterpart of the RE-PLAYER: the same [`Voice`], [`Tone`], [`AmpEnvSettings`], two [`Lfo`]s and
-//! `FxBridge` seam, with the zone map replaced by a slice table derived from the bar markers and the grid, and pitch
+//! It is the polyphonic counterpart of the RE-PLAYER: the same [`Voice`](crate::voice::Voice), [`Tone`],
+//! [`AmpEnvSettings`], two [`Lfo`](crate::lfo::Lfo)s and `FxBridge` seam, with the zone map replaced by a slice table
+//! derived from the bar markers and the grid, and pitch
 //! tracking replaced by a `SPEED` multiplier. Slice `i` is MIDI `SLICE_BASE + i`, where `SLICE_BASE` is C2 (36), and a
 //! note plays only its own section of the break at `SPEED`'s playback rate — the MIDI note never changes pitch.
 
 use std::sync::Arc;
 
 use crate::adsr::AmpEnvSettings;
-use crate::lfo::{Dest, Lfo, RETRIGGER_OFF, Setting, clamp_retrigger};
+use crate::lfo::Setting;
 use crate::midi_fx::{self, Token};
 use crate::pattern::{Grid, PATTERN_SLOTS, Pattern};
 use crate::sampler::{
-    COUNTDOWN_ARMED, FxBridge, LFOS, NoteId, Owner, PATTERN_TOKEN_BASE, PolyFxPerformer,
-    PolyPatternFx, PolyPlayer, PolySurface, Region, Tone, VOICES, lfo2_rate_offset, modulation,
+    FxBridge, LFOS, NoteId, Owner, PATTERN_TOKEN_BASE, PolyFxPerformer, PolyPatternFx, PolyPlayer,
+    PolySurface, Region, Tone,
 };
 use crate::sequencer::{Performer, Sequencer};
-use crate::voice::{Voice, velocity_to_gain};
+use crate::voice::velocity_to_gain;
+use crate::voice_pool::VoicePool;
 
 /// The MIDI note that triggers slice 0 (C2). Slice `i` is MIDI `SLICE_BASE + i`.
 pub const SLICE_BASE: u8 = 36;
@@ -57,32 +59,16 @@ pub struct ChopperMachine {
     /// The derived slice table, valid in `0..slice_count`.
     slices: [Slice; PATTERN_SLOTS],
     slice_count: usize,
-    voices: [Voice; VOICES],
-    /// The MIDI note each voice is playing, so a `note_off` finds its voice and a repeat takes it back.
-    notes: [Option<u8>; VOICES],
-    /// Why each voice sounds: a keyboard key, or a sequence note's token.
-    owners: [Option<Owner>; VOICES],
-    next_note_id: NoteId,
-    /// When each voice was struck: a full pool takes the lowest level, and the oldest when the levels tie.
-    ages: [u64; VOICES],
-    next_age: u64,
-    tone: Tone,
+    /// The ten voices, the note bookkeeping that allocates them, the tone, the amp envelope and the two LFOs — the
+    /// half the sampler plays too.
+    pool: VoicePool,
     /// The `SPEED` detent: `0 = HALF`, `1 = NORM`, `2 = DOUBLE`.
     speed: u8,
-    lfos: [Lfo; LFOS],
-    settings_lfos: [Setting; LFOS],
-    /// Steps left until each LFO's next phase reset; [`COUNTDOWN_ARMED`] arms the next delivered step.
-    retrigger_countdown: [u8; LFOS],
-    /// The rack's performance transpose, in semitones, on top of the TUNING knob.
-    transpose: i32,
-    amp_env: AmpEnvSettings,
-    /// True once a caller supplied the envelope explicitly; until then the amp decay stays tied to the tone `DECAY`.
-    amp_env_explicit: bool,
 }
 
 impl ChopperMachine {
     pub fn new(sample_rate: f32) -> Self {
-        let mut machine = Self {
+        Self {
             sample: Arc::from(Vec::new()),
             sample_rate,
             bar_start: 0.0,
@@ -90,30 +76,9 @@ impl ChopperMachine {
             grid: Grid::default(),
             slices: [Slice::EMPTY; PATTERN_SLOTS],
             slice_count: 0,
-            voices: std::array::from_fn(|_| {
-                Voice::sample(
-                    sample_rate,
-                    Arc::from(Vec::new()),
-                    NATIVE_HZ,
-                    Region::whole(0),
-                )
-            }),
-            notes: [None; VOICES],
-            owners: [None; VOICES],
-            next_note_id: 0,
-            ages: [0; VOICES],
-            next_age: 0,
-            tone: Tone::LAUNCH,
+            pool: VoicePool::new(sample_rate, Tone::LAUNCH, AmpEnvSettings::sampler_launch()),
             speed: 1,
-            lfos: std::array::from_fn(|_| Lfo::new(sample_rate)),
-            settings_lfos: [Setting::default(); LFOS],
-            retrigger_countdown: [COUNTDOWN_ARMED; LFOS],
-            transpose: 0,
-            amp_env: AmpEnvSettings::sampler_launch(),
-            amp_env_explicit: false,
-        };
-        machine.apply_settings();
-        machine
+        }
     }
 
     /// Swap the break and its bar markers, in seconds, and re-slice. Sounding voices keep the break and region they
@@ -142,38 +107,19 @@ impl ChopperMachine {
     }
 
     /// The six tone knobs, both LFO settings and the `SPEED` detent (`0 = HALF`, `1 = NORM`, `2 = DOUBLE`).
-    pub fn set_params(&mut self, tone: Tone, mut lfos: [Setting; LFOS], speed: u8) {
-        for setting in &mut lfos {
-            setting.retrigger = clamp_retrigger(setting.retrigger);
-        }
-        for (index, setting) in lfos.iter().enumerate() {
-            if self.settings_lfos[index].retrigger != setting.retrigger {
-                self.retrigger_countdown[index] = COUNTDOWN_ARMED;
-            }
-        }
-        self.tone = tone;
-        self.settings_lfos = lfos;
+    pub fn set_params(&mut self, tone: Tone, lfos: [Setting; LFOS], speed: u8) {
         self.speed = speed.min(2);
-        self.apply_settings();
+        self.pool.set_tone_and_lfos(tone, lfos);
     }
 
     /// Set the machine's ADSR amp envelope. Re-stating unchanged settings costs no work.
     pub fn set_amp_env(&mut self, settings: AmpEnvSettings) {
-        let settings = settings.clamped();
-        if self.amp_env_explicit && self.amp_env == settings {
-            return;
-        }
-        self.amp_env = settings;
-        self.amp_env_explicit = true;
-        for voice in &mut self.voices {
-            voice.set_amp_env(settings);
-        }
+        self.pool.set_amp_env(settings);
     }
 
     /// The rack's performance transpose, in semitones on top of the tone `TUNING`.
     pub fn set_transpose(&mut self, semitones: i32) {
-        self.transpose = semitones.clamp(-12, 12);
-        self.apply_settings();
+        self.pool.set_transpose(semitones);
     }
 
     /// Play `midi` from a keyboard or MIDI key: slice `midi - SLICE_BASE`, ignored outside the slice table.
@@ -183,95 +129,44 @@ impl ChopperMachine {
 
     /// Release `midi`: the newest keyboard voice holding it starts its release.
     pub fn note_off(&mut self, midi: u8) {
-        if let Some(index) = self.newest_key_playing(midi) {
-            self.voices[index].note_off();
-            self.notes[index] = None;
-            self.owners[index] = None;
-        }
+        self.pool.note_off(midi);
     }
 
     /// Silence everything, releasing each voice rather than cutting it: a stop fades the tails out.
     pub fn note_off_all(&mut self) {
-        for ((voice, note), owner) in self
-            .voices
-            .iter_mut()
-            .zip(self.notes.iter_mut())
-            .zip(self.owners.iter_mut())
-        {
-            voice.note_off();
-            *note = None;
-            *owner = None;
-        }
+        self.pool.note_off_all();
     }
 
     /// Cut every voice to silence immediately, for panic.
     pub fn panic(&mut self) {
-        for ((voice, note), owner) in self
-            .voices
-            .iter_mut()
-            .zip(self.notes.iter_mut())
-            .zip(self.owners.iter_mut())
-        {
-            voice.panic();
-            *note = None;
-            *owner = None;
-        }
+        self.pool.panic();
     }
 
     /// How many voices are still sounding.
     pub fn sounding(&self) -> usize {
-        self.voices.iter().filter(|voice| voice.is_active()).count()
+        self.pool.sounding()
     }
 
     /// Whether a keyboard key holds `midi`: a sequence note is not a keyboard key.
     pub fn is_held(&self, midi: u8) -> bool {
-        self.voices
-            .iter()
-            .zip(self.notes.iter())
-            .zip(self.owners.iter())
-            .any(|((voice, note), owner)| {
-                *note == Some(midi) && matches!(owner, Some(Owner::Key)) && voice.is_active()
-            })
+        self.pool.is_held(midi)
     }
 
     /// Every MIDI note a keyboard key is still holding — see [`ChopperMachine::is_held`].
     pub fn held(&self) -> impl Iterator<Item = u8> + '_ {
-        self.owners
-            .iter()
-            .zip(self.notes.iter())
-            .filter_map(|(owner, note)| match (owner, note) {
-                (Some(Owner::Key), Some(midi)) => Some(*midi),
-                _ => None,
-            })
+        self.pool.held()
     }
 
     /// Strike `midi` for the sequence, taking a voice and returning its token. `None` for an out-of-range slice.
     pub fn strike(&mut self, midi: u8, velocity: f32, accent: bool) -> Option<NoteId> {
-        self.next_note_id = self.next_note_id.wrapping_add(1);
-        let id = self.next_note_id;
+        let id = self.pool.next_note_id();
         self.start_voice(midi, velocity, accent, Owner::Seq(id))?;
         Some(id)
     }
 
     /// Release the sequence note `id`: its voice starts its release only if that token still holds it.
     pub fn release_note(&mut self, id: NoteId) {
-        if let Some(index) = self.token_voice(id) {
-            self.voices[index].note_off();
-            self.notes[index] = None;
-            self.owners[index] = None;
-        }
-    }
-
-    /// Whether sequence token `id` still sounds in a voice of its own.
-    fn token_active(&self, id: NoteId) -> bool {
-        self.token_voice(id).is_some()
-    }
-
-    /// The voice holding sequence token `id`, if it is still active.
-    fn token_voice(&self, id: NoteId) -> Option<usize> {
-        (0..VOICES).find(|index| {
-            self.owners[*index] == Some(Owner::Seq(id)) && self.voices[*index].is_active()
-        })
+        self.pool.release_note(id);
     }
 
     /// The slice `midi` names, or `None` when it falls outside `SLICE_BASE..SLICE_BASE + slice_count`.
@@ -300,127 +195,31 @@ impl ChopperMachine {
             sustain: None,
         }
         .clamped(sample.len());
-        let index = match owner {
-            Owner::Key => self.take_key_voice(midi),
-            Owner::Seq(_) => self.take_sequence_voice(),
-        };
-        self.next_age += 1;
-        let age = self.next_age;
-        self.ages[index] = age;
-        self.notes[index] = Some(midi);
-        self.owners[index] = Some(owner);
+        let index = self.pool.claim(midi, owner);
 
         // `SPEED` is sampled at note-on: the voice's ratio is speed * the tuning transpose, and the MIDI note selects
         // only the slice.
         let hz = NATIVE_HZ * speed_ratio(self.speed);
         let velocity = (velocity.clamp(0.0, 1.0) * 127.0).round() as u8;
-        let voice = &mut self.voices[index];
+        let voice = self.pool.voice_mut(index);
         voice.set_sample(sample, NATIVE_HZ, region);
         voice.note_at(hz, accent, velocity);
         Some(index)
     }
 
-    /// Choose the voice a keyboard note takes: a free one, the newest keyboard voice already playing that note, the
-    /// quietest, then the oldest.
-    fn take_key_voice(&self, midi: u8) -> usize {
-        if let Some(index) = self.free_voice() {
-            return index;
-        }
-        if let Some(index) = self.newest_key_playing(midi) {
-            return index;
-        }
-        self.quietest_or_oldest()
-    }
-
-    /// Choose the voice a sequence strike takes: a free one, the quietest, then the oldest.
-    fn take_sequence_voice(&self) -> usize {
-        if let Some(index) = self.free_voice() {
-            return index;
-        }
-        self.quietest_or_oldest()
-    }
-
-    /// The first idle voice in the pool.
-    fn free_voice(&self) -> Option<usize> {
-        self.voices.iter().position(|voice| !voice.is_active())
-    }
-
-    /// The quietest voice, the oldest when levels tie.
-    fn quietest_or_oldest(&self) -> usize {
-        let mut chosen = 0;
-        for index in 1..VOICES {
-            let quieter = self.voices[index].level() < self.voices[chosen].level();
-            let tied_and_older = self.voices[index].level() == self.voices[chosen].level()
-                && self.ages[index] < self.ages[chosen];
-            if quieter || tied_and_older {
-                chosen = index;
-            }
-        }
-        chosen
-    }
-
-    /// The newest keyboard voice holding `midi`.
-    fn newest_key_playing(&self, midi: u8) -> Option<usize> {
-        (0..VOICES)
-            .filter(|index| {
-                self.notes[*index] == Some(midi)
-                    && matches!(self.owners[*index], Some(Owner::Key))
-                    && self.voices[*index].is_active()
-            })
-            .max_by_key(|index| self.ages[*index])
-    }
-
     /// The pan an `PAN`-routed LFO asks for, `-1.0..=1.0`, for the rack to apply where it applies a strip's pan.
     pub fn pan(&self) -> f32 {
-        let mut pan = 0.0;
-        for lfo in &self.lfos {
-            if let Dest::Pan = lfo.dest() {
-                pan += lfo.value() * lfo.amount();
-            }
-        }
-        pan.clamp(-1.0, 1.0)
+        self.pool.pan()
     }
 
     /// A fresh start or resume re-arms both LFO retriggers for the first delivered step.
     fn arm_lfos(&mut self) {
-        self.retrigger_countdown = [COUNTDOWN_ARMED; LFOS];
+        self.pool.arm_lfos();
     }
 
     /// Advance the LFO retrigger schedule by one clock step, as the sampler does.
     fn step_lfos(&mut self) {
-        for index in 0..LFOS {
-            let steps = self.settings_lfos[index].retrigger;
-            if steps == RETRIGGER_OFF {
-                self.retrigger_countdown[index] = COUNTDOWN_ARMED;
-                continue;
-            }
-            if self.retrigger_countdown[index] == COUNTDOWN_ARMED {
-                self.lfos[index].retrigger();
-                self.retrigger_countdown[index] = steps;
-            }
-            self.retrigger_countdown[index] = self.retrigger_countdown[index].saturating_sub(1);
-        }
-    }
-
-    fn apply_settings(&mut self) {
-        if !self.amp_env_explicit {
-            self.amp_env.decay = self.tone.decay.clamp(0.0, 1.0);
-        }
-        let amp_env = self.amp_env;
-        for voice in &mut self.voices {
-            let semitones =
-                crate::param::tuning_semitones(self.tone.tuning) + self.transpose as f32;
-            voice.set_tuning_semitones(semitones);
-            voice.set_cutoff_knob(self.tone.cutoff);
-            voice.set_resonance_knob(self.tone.resonance);
-            voice.set_env_mod_knob(self.tone.env_mod);
-            voice.set_filter_decay_knob(self.tone.decay);
-            voice.set_amp_env(amp_env);
-            voice.set_accent_knob(self.tone.accent);
-        }
-        for (lfo, setting) in self.lfos.iter_mut().zip(self.settings_lfos) {
-            setting.apply_to(lfo);
-        }
+        self.pool.step_lfos();
     }
 
     /// Rebuild the cached slice table: `steps_per_bar()` equal sections over the marker span, the last ending exactly
@@ -453,26 +252,7 @@ impl ChopperMachine {
 
     /// Render the next `out.len()` samples from the pool and both LFOs, allocating nothing.
     pub fn render(&mut self, out: &mut [f32]) {
-        out.fill(0.0);
-        for slot in out.iter_mut() {
-            let lfo1_value = self.lfos[0].tick();
-            let lfo2_offset = lfo2_rate_offset(&self.lfos[0], lfo1_value);
-            let lfo2_value = self.lfos[1].tick_with_rate_offset(lfo2_offset);
-            let modulation = modulation(&self.lfos, [lfo1_value, lfo2_value]);
-            let mut sum = 0.0;
-            for voice in &mut self.voices {
-                if !voice.is_active() {
-                    continue;
-                }
-                voice.set_pitch_mod(modulation.pitch);
-                voice.set_cutoff_mod_octaves(modulation.cutoff);
-                voice.set_resonance_mod(modulation.resonance);
-                voice.set_env_mod_mod(modulation.env_mod);
-                voice.set_decay_mod(modulation.decay);
-                sum += voice.tick();
-            }
-            *slot = sum * (1.0 + modulation.amp);
-        }
+        self.pool.render(out);
     }
 }
 
@@ -502,7 +282,7 @@ impl PolySurface for ChopperMachine {
         ChopperMachine::release_note(self, id);
     }
     fn token_active(&self, id: NoteId) -> bool {
-        ChopperMachine::token_active(self, id)
+        self.pool.token_active(id)
     }
     fn render(&mut self, out: &mut [f32]) {
         ChopperMachine::render(self, out);
