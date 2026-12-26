@@ -15,7 +15,8 @@ use acid_app::state::{AtomicF32, AudioStatus, DEFAULT_BPM, SharedState};
 use acid_app::ui::layout::{layout, roll_area, scale};
 use acid_app::ui::strip::StripCell;
 use acid_app::ui::{
-    PanelState, break_card, chopper_panel, dispatch, edit, knob, randomise, roll, stepper,
+    PanelState, break_card, chopper_panel, dispatch, edit, knob, learn, panel, randomise, roll,
+    stepper, theme,
 };
 use acid_app::wav;
 use acid_core::analysis::{dominant_hz, peak};
@@ -1108,4 +1109,65 @@ fn repeat_random_never_writes_the_bank_pattern() {
     assert_eq!(bank.grid, start.grid);
     assert_eq!(bank.steps, start.steps);
     assert_eq!(bank.notes, start.notes);
+}
+
+#[test]
+fn a_chopper_control_can_be_learned_from_the_face() {
+    use acid_app::chopper_control::ChopperControl;
+    use acid_app::midi::performance::PerformanceTarget;
+    use acid_app::ui::learn::Step;
+
+    let (mut panel, shared) = a_chopper();
+    let ctx = Context::default();
+    let screen = design_screen();
+    let l = layout(screen);
+    let s = scale(screen);
+    let device = panel.face_device();
+    let target_colour = theme::palette(Scheme::Black).learn_target;
+
+    for control in ChopperControl::ALL {
+        let target = control.learn_target(device);
+        let rect = match control {
+            ChopperControl::Speed => chopper_panel::speed_cell(&l),
+            ChopperControl::RepeatRandom => chopper_panel::repeat_random_rect(&l, s),
+            ChopperControl::Amount => chopper_panel::amount_cell(&l, s),
+        };
+        learn::cancel(&panel.performance);
+        panel.learn = Step::Choosing;
+        let frame = run_frame(
+            &ctx,
+            screen,
+            &mut panel,
+            &shared,
+            vec![Event::PointerMoved(rect.center())],
+        );
+        let bounds = panel::learn_highlight_bounds(rect, s);
+        assert!(
+            painted_strokes(&frame).iter().any(|(drawn, stroke)| {
+                stroke.color == target_colour
+                    && (drawn.center() - bounds.center()).length() < 1.0
+                    && (drawn.width() - bounds.width()).abs() < 1.0
+                    && (drawn.height() - bounds.height()).abs() < 1.0
+            }),
+            "{control:?} wears its learn outline while choosing"
+        );
+        assert_eq!(target, PerformanceTarget::Chopper { device, control });
+        click_in(
+            &ctx,
+            screen,
+            &mut panel,
+            &shared,
+            rect.center(),
+            Modifiers::NONE,
+        );
+        assert_eq!(
+            panel.learn,
+            Step::Listening(target),
+            "clicking {control:?} picks its performance target"
+        );
+        assert!(
+            panel.performance.learning(),
+            "{control:?} starts listening for a controller"
+        );
+    }
 }

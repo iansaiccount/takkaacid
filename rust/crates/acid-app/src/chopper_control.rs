@@ -4,6 +4,7 @@
 //! `REPEAT RANDOM` key and the `AMOUNT` dial in the performance band's upper row. The labels, the readouts, the help and
 //! the state read/write live here, so the face and the performance map cannot disagree about which control is which.
 
+use crate::midi::performance::{DeviceScope, PerformanceTarget};
 use crate::state::SharedState;
 use crate::ui::tips;
 
@@ -80,6 +81,14 @@ impl ChopperControl {
             ChopperControl::Speed => tips::Control::ChopperSpeed,
             ChopperControl::RepeatRandom => tips::Control::ChopperRepeatRandom,
             ChopperControl::Amount => tips::Control::ChopperAmount,
+        }
+    }
+
+    /// The performance target this control teaches on `device`.
+    pub fn learn_target(self, device: DeviceScope) -> PerformanceTarget {
+        PerformanceTarget::Chopper {
+            device,
+            control: self,
         }
     }
 
@@ -214,5 +223,23 @@ mod tests {
         ChopperControl::Amount.publish(&shared, 0.6);
         assert!((shared.chopper_amount() - 0.6).abs() < 1e-6);
         assert_eq!(ChopperControl::Amount.value_text(0.25), "25%");
+    }
+
+    #[test]
+    fn learn_target_pairs_each_control_with_its_device() {
+        let device = DeviceScope::Device(2);
+        for control in ChopperControl::ALL {
+            assert_eq!(
+                control.learn_target(device),
+                PerformanceTarget::Chopper { device, control }
+            );
+        }
+        assert_eq!(
+            ChopperControl::Speed.learn_target(DeviceScope::Focused),
+            PerformanceTarget::Chopper {
+                device: DeviceScope::Focused,
+                control: ChopperControl::Speed,
+            }
+        );
     }
 }

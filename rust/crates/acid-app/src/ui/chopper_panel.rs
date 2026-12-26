@@ -150,24 +150,32 @@ fn draw_speed(
     let position = control.read(shared);
     let step = speed_step(position);
     let caption = speed_caption(position);
+    let cell = speed_cell(l);
+    let learning = learn::active(state.learn);
+    let target = control.learn_target(state.face_device());
     let delta = stepper::draw(
         ui,
         state,
         s,
         p,
         stepper::Selector {
-            cell: speed_cell(l),
+            cell,
             band_height: l.knobs.area.height(),
             id: control_id(control),
             caption: control.label(),
             control: control.tip(),
-            // `SPEED` is a `PerformanceTarget` in Task 7's learn round.
-            target: None,
+            target: Some(target),
         },
         || control.value_text(position),
         |painter, rect| paint_speed(painter, rect, caption, s, p),
     );
-    if let Some(delta) = delta {
+    if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
+        panel::learn_highlight(ui.painter(), cell, s, p, outline);
+    }
+    if learning {
+        let performance = Arc::clone(&state.performance);
+        controls::learn_pick(ui, state, &performance, "learn-chopper-speed", cell, target);
+    } else if let Some(delta) = delta {
         let next = stepper::stepped(step, delta, SPEED_CAPTIONS.len());
         if next != step {
             control.publish(shared, speed_position(next));
@@ -212,21 +220,32 @@ fn draw_repeat_random(
 ) {
     let control = ChopperControl::RepeatRandom;
     let lit = shared.chopper_repeat_random();
+    let rect = repeat_random_rect(l, s);
+    let learning = learn::active(state.learn);
+    let target = control.learn_target(state.face_device());
+    if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
+        panel::learn_highlight(ui.painter(), rect, s, p, outline);
+    }
     let clicked = controls::switch_key(
         ui,
         state,
         controls::Key {
             id: control_id(control),
-            rect: repeat_random_rect(l, s),
+            rect,
             label: control.label(),
             lit,
             control: control.tip(),
-            // `REPEAT RANDOM` is a `PerformanceTarget` in Task 7's learn round.
-            target: None,
+            target: Some(target),
         },
         p,
     );
-    if clicked {
+    if !clicked {
+        return;
+    }
+    if learning {
+        let performance = Arc::clone(&state.performance);
+        learn::pick(state, &performance, target);
+    } else {
         control.publish(shared, if lit { 0.0 } else { 1.0 });
         state.dirty = true;
     }
@@ -244,7 +263,11 @@ fn draw_amount(
     let control = ChopperControl::Amount;
     let cell = amount_cell(l, s);
     let before = control.read(shared);
+    let learning = learn::active(state.learn);
+    let target = control.learn_target(state.face_device());
     let mut value = before;
+    let mut scratch = before;
+    let value = if learning { &mut scratch } else { &mut value };
     let face = knob::small_face(cell, l.knobs.area.height(), s);
     let mut cell_ui = ui.new_child(egui::UiBuilder::new().max_rect(face.rect));
     cell_ui.set_clip_rect(cell);
@@ -252,15 +275,28 @@ fn draw_amount(
         &mut cell_ui,
         egui::Id::unique(control_id(control)),
         control.label(),
-        &mut value,
+        value,
         face.diameter,
         p,
     );
-    tips::hover_value(&response, state.help(), control.tip(), || {
-        control.value_text(value)
+    learn::hover_value(&response, state, control.tip(), target, || {
+        control.value_text(*value)
     });
-    if value != before {
-        control.publish(shared, value);
+    if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
+        panel::learn_highlight(ui.painter(), cell, s, p, outline);
+    }
+    if learning {
+        let performance = Arc::clone(&state.performance);
+        controls::learn_pick(
+            ui,
+            state,
+            &performance,
+            "learn-chopper-amount",
+            cell,
+            target,
+        );
+    } else if *value != before {
+        control.publish(shared, *value);
         state.dirty = true;
     }
 }

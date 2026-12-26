@@ -950,7 +950,9 @@ impl SavedDevice {
 /// (`SavedTarget::RePlayer`); a version-45 document has no re-player bindings and opens with none.
 /// **47** added the `CHOPPER` kind and appended `SavedDevice::chopper` (the break's name, its `START`/`END` markers,
 /// `SPEED`, `REPEAT RANDOM`, `AMOUNT` and both LFOs); a version-46 document opens with the defaults (no break, markers
-/// at zero — the whole sample — `NORM`, repeat-random off, `AMOUNT` 0.25, flat LFOs).
+/// at zero — the whole sample — `NORM`, repeat-random off, `AMOUNT` 0.25, flat LFOs). It also appended the `SPEED`,
+/// `REPEAT RANDOM` and `AMOUNT` learnable targets (`SavedTarget::Chopper`); a version-46 document has no chopper
+/// bindings and opens with none.
 pub const SAVE_VERSION: u32 = 47;
 
 /// Version 37 changed the default filter: in older files an empty `PORTS` list meant "a device just added", which
@@ -1235,6 +1237,10 @@ pub enum SavedTarget {
         device: SavedDeviceScope,
         control: u8,
     },
+    Chopper {
+        device: SavedDeviceScope,
+        control: u8,
+    },
     EffectKnob {
         scope: SavedEffectScope,
         index: u8,
@@ -1430,6 +1436,10 @@ fn saved_target_from_value(value: serde_json::Value) -> std::result::Result<Save
                     control: json_field(&payload, "control")?,
                 }),
                 "RePlayer" => Ok(S::RePlayer {
+                    device: device(&payload)?,
+                    control: json_field(&payload, "control")?,
+                }),
+                "Chopper" => Ok(S::Chopper {
                     device: device(&payload)?,
                     control: json_field(&payload, "control")?,
                 }),
@@ -1709,6 +1719,10 @@ fn saved_target(target: PerformanceTarget) -> SavedTarget {
             device: saved_scope(device),
             control: control.index() as u8,
         },
+        P::Chopper { device, control } => S::Chopper {
+            device: saved_scope(device),
+            control: control.index() as u8,
+        },
         P::EffectKnob { scope, index } => S::EffectKnob {
             scope: saved_effect_scope(scope),
             index,
@@ -1866,6 +1880,10 @@ fn live_target(target: SavedTarget) -> Option<PerformanceTarget> {
         S::RePlayer { device, control } => P::RePlayer {
             device: live_scope(device),
             control: crate::replayer_control::RePlayerControl::from_index(usize::from(control)),
+        },
+        S::Chopper { device, control } => P::Chopper {
+            device: live_scope(device),
+            control: crate::chopper_control::ChopperControl::from_index(usize::from(control)),
         },
         S::EffectKnob { scope, index } => P::EffectKnob {
             scope: live_effect_scope(scope),
