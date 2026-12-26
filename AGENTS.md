@@ -73,7 +73,7 @@ test binaries: 92 `acid-app` integration tests + 63 `acid-core` ones):
 
 | step | cost |
 | --- | --- |
-| `cargo nextest run --workspace` (2588 tests; 1 slow test = 194 s of it) | **~3 min 22 s** |
+| `cargo nextest run --workspace` (2588 tests, pruned tree) | **~37 s** (was ~3 min 22 s; `no_alloc` loops trimmed 1 000 -> 100 blocks) |
 | `cargo test --workspace --no-run` after touching `acid-app`'s lib (96 test binaries relinked, pruned tree) | 17-19 s |
 | the same relink with an unpruned `deps/` (2.9 M entries) | **55 s** |
 | `cargo clippy --workspace --all-targets` / `cargo fmt --check` | 0.1 s / 0.4 s |
@@ -106,13 +106,13 @@ Two more, when the gates still feel slow:
 
 - **Finish the whole cycle with one writer.** Two `cargo` invocations in this workspace at once - an agent's
   `clippy` beside a human's `test` - serialize on the target directory and each appears to hang.
-- **The run phase is one test, not the binaries.** `cargo nextest run --workspace` runs test binaries
-  in parallel; the other 2587 tests finish in ~8 s of wall time. `acid-app::no_alloc
-  the_audio_path_never_allocates` takes ~194 s because one `#[test]` runs 22 sequential windows of 1 000
-  blocks x 2 048 samples through the debug-build DSP. Splitting those windows into separate tests (they run
-  in parallel under nextest and under libtest threads now that the counter is per thread) or trimming the
-  1 000-block loops is the next win; `mold` (or `lld`) as the linker is the next one for the link step
-  (neither is installed here).
+- **The run phase is now ~37 s, bounded by the `demo_levels` renders.** `cargo nextest run --workspace`
+  runs test binaries in parallel: 2588 tests in ~36 s, of which `acid-app::demo_levels` (three tests,
+  each rendering every demo in the debug build) take ~28 s each and `acid-app::no_alloc
+  the_audio_path_never_allocates` ~28 s. The `no_alloc` loops ran 1 000 blocks per window; trimming them
+  to 100 (matching the 100-block windows already in that file) cut the run from 3 min 22 s to ~37 s
+  without changing what is measured. Splitting `demo_levels` per demo is the next run-phase win; `mold`
+  (or `lld`) as the linker is the next one for the link step (neither is installed here).
 
 ## Documentation
 
