@@ -16,6 +16,7 @@ use acid_app::ui::layout::{layout, scale};
 use acid_app::ui::patch_card::{bank_menu_rect, bank_option_rect, bank_rect};
 use acid_app::ui::sampler_panel::{card_rect, card_rows};
 use acid_app::wav;
+use acid_core::pattern::Grid;
 use eframe::egui::Context;
 
 mod common;
@@ -58,17 +59,79 @@ fn a_seed_break() -> (&'static str, &'static BreakMeta) {
         .expect("a bundled seed break exists")
 }
 
-/// A factory break whose WAV is not bundled yet (Task 9 fills the remaining content).
-fn an_unbundled_break() -> (&'static str, &'static BreakMeta) {
-    FACTORY_BANKS
-        .iter()
-        .find_map(|bank| {
-            bank.breaks
+/// A WAV's `fmt ` chunk as `(channels, sample rate, bits per sample)`, walking the chunks so an odd block before `data`
+/// cannot mislead the read.
+fn wav_format(bytes: &[u8]) -> (u16, u32, u16) {
+    let u16_at = |at: usize| u16::from_le_bytes([bytes[at], bytes[at + 1]]);
+    let u32_at =
+        |at: usize| u32::from_le_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]]);
+    assert_eq!(&bytes[0..4], b"RIFF", "the bundled break is a RIFF file");
+    assert_eq!(&bytes[8..12], b"WAVE", "the bundled break is a WAVE file");
+    let mut at = 12;
+    while at + 8 <= bytes.len() {
+        let id = &bytes[at..at + 4];
+        let size = u32_at(at + 4) as usize;
+        if id == b"fmt " {
+            assert_eq!(u16_at(at + 8), 1, "the bundled break is PCM");
+            return (u16_at(at + 10), u32_at(at + 12), u16_at(at + 22));
+        }
+        at += 8 + size + (size & 1);
+    }
+    panic!("the bundled break has a fmt chunk");
+}
+
+#[test]
+fn every_factory_break_is_present_and_normalised() {
+    for bank in FACTORY_BANKS {
+        for brk in bank.breaks {
+            let bytes = factory_break_bytes(bank.name, brk.name)
+                .unwrap_or_else(|| panic!("{} / {} ships a bundled WAV", bank.name, brk.name));
+            let (channels, rate, bits) = wav_format(bytes);
+            assert_eq!(
+                (channels, rate, bits),
+                (1, 48_000, 16),
+                "{} is mono 48 kHz i16",
+                brk.name
+            );
+            let sample = wav::decode(bytes, RATE)
+                .unwrap_or_else(|err| panic!("{} decodes: {err}", brk.name));
+            assert!(!sample.is_empty(), "{} carries audio", brk.name);
+            let peak = sample
                 .iter()
-                .find(|brk| factory_break_bytes(bank.name, brk.name).is_none())
-                .map(|brk| (bank.name, brk))
-        })
-        .expect("a factory break without a bundled WAV exists")
+                .fold(0.0_f32, |worst, value| worst.max(value.abs()));
+            assert!(
+                (peak - CEILING).abs() < 1e-3,
+                "{} peaks at CEILING: {peak}",
+                brk.name
+            );
+        }
+    }
+}
+
+#[test]
+fn every_break_has_markers_and_a_grid() {
+    for bank in FACTORY_BANKS {
+        for brk in bank.breaks {
+            assert!(
+                brk.bar_start >= 0.0,
+                "{} starts at or after zero: {}",
+                brk.name,
+                brk.bar_start
+            );
+            assert!(
+                brk.bar_end > brk.bar_start,
+                "{} spans a bar: {}..{}",
+                brk.name,
+                brk.bar_start,
+                brk.bar_end
+            );
+            assert!(
+                Grid::ALL.contains(&brk.default_grid),
+                "{} slices on one of the three grids",
+                brk.name
+            );
+        }
+    }
 }
 
 /// Open the break card from the face heading, then the break-bank picker from the card's `BANKS` key.
@@ -285,20 +348,17 @@ fn selecting_a_break_loads_it_and_marks_dirty() {
         "the saved name decodes to the bundled break again"
     );
 
-    // A factory name whose WAV is not bundled yet (Task 9's content) is refused without touching the loaded break.
-    let (pending_bank, pending) = an_unbundled_break();
+    // A factory break asked for under the wrong bank is refused without touching the loaded break.
+    let other_bank = FACTORY_BANKS
+        .iter()
+        .map(|bank| bank.name)
+        .find(|bank| *bank != seed_bank && *bank != break_banks::USER_BANK_KEY)
+        .expect("a second factory bank exists");
     panel.dirty = false;
     assert!(
-        break_picker::land_break(
-            &mut panel,
-            &shared,
-            pending_bank,
-            pending.name,
-            RATE,
-            data.path()
-        )
-        .is_err(),
-        "an unbundled factory break is refused"
+        break_picker::land_break(&mut panel, &shared, other_bank, &name, RATE, data.path())
+            .is_err(),
+        "a factory break under the wrong bank is refused"
     );
     assert_eq!(shared.chopper_break().name, name, "the old break stands");
     assert!(!panel.dirty, "a refused pick writes nothing");

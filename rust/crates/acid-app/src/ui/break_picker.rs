@@ -109,14 +109,7 @@ pub fn land_break(
     }
     let (meta, bytes) = match break_banks::find_factory_break(name) {
         Some(found) if break_banks::bank_of(name) == Some(bank) => found,
-        Some(_) => return Err(SoundError::Name),
-        None if break_banks::is_factory_break_name(name) => {
-            return Err(SoundError::Read(std::io::Error::new(
-                std::io::ErrorKind::NotFound,
-                "this factory break has no bundled WAV yet",
-            )));
-        }
-        None => return Err(SoundError::Name),
+        _ => return Err(SoundError::Name),
     };
     let sample: Arc<[f32]> = Arc::from(persist::decode_break(bytes, rate)?);
     let duration = sample.len() as f32 / rate;
