@@ -652,4 +652,41 @@ gone 'Only one strip can be soloed' "the guide says only one strip can be soloed
 gone 'clears the chain when the device is already in it' "the guide clears a whole chain on a Shift-click"
 gone 'clears the chain when the strip is already in it' "the guide clears a whole chain on a Shift-click"
 gone 'clears the chain when it is already in it' "the guide clears a whole chain on a Shift-click"
+# Phase 53: the CHOPPER is the ninth device kind — one break sliced one section per grid step, slice i at MIDI 36 + i, a
+# tape-style repitch SPEED (HALF/NORM/DOUBLE), a live REPEAT RANDOM with AMOUNT, the bar-marker break card and the break-bank
+# picker. Page 36 pins the facts; the gone guards keep the retired eight-kind picker and roll-face lists out.
+for chopper in '`CHOPPER`' 'ninth kind of device' '`CHOPPER n`' '`NO BREAK`' '`MISSING`' \
+               'The seventh is the **`SPEED`** selector' '`HALF`' '`NORM`' '`DOUBLE`' \
+               'MIDI note 36 + i' 'slice 0 is C2 (MIDI 36)' 'one section per grid step' \
+               'tape-style repitch and never a pitch-preserving time-stretch' \
+               '`REPEAT RANDOM`' '`AMOUNT`' 'At each bar wrap' 'the stored bank pattern' \
+               '`START`' '`END`' '`BREAK`' '`BANKS`' '`LOAD`' '`BREAK BANKS`' \
+               '`Funk`' '`Hip-Hop`' '`Jungle/DnB`' '`Breakbeat`' '`House`' '`Techno`' '`Dub`' '`IDM`' '`Rock`' \
+               '`YOUR BREAKS`' 'eight breaks each' 'seventy-two in all' 'CC0 1.0' \
+               '`that is not a time in seconds`' "the CHOPPER's roll offers only its slice notes" \
+               '`SPEED`, `REPEAT RANDOM` and `AMOUNT` are learnable' \
+               '<data>/breaks/<name>.wav' 'img/chopper-face.png'; do
+  grep -qF -- "$chopper" src/36-the-chopper.md || { echo "page 36 lost the CHOPPER fact: $chopper"; exit 1; }
+done
+for chopper_book in '`36-the-chopper`' '`breaks/<name>.wav`' 'ninth kind' 'a ninth' \
+                    'nine bundled genre banks' '`CHOPPER`'; do
+  grep -qF -- "$chopper_book" "$flat" || { echo "the guide never says: $chopper_book"; exit 1; }
+done
+for chopper_page in src/18-a-rack-of-devices.md src/05-the-three-cards.md src/20-reference.md src/02-install.md; do
+  grep -qF '`CHOPPER`' "$chopper_page" || { echo "$chopper_page omits the CHOPPER"; exit 1; }
+done
+grep -qF '`CHOPPER` — and a click puts the new machine' src/18-a-rack-of-devices.md || {
+  echo "page 18 picker list omits CHOPPER"; exit 1;
+}
+grep -qF '[`36-the-chopper`](36-the-chopper.md) the ninth' src/18-a-rack-of-devices.md || {
+  echo "page 18 does not link the ninth kind"; exit 1;
+}
+gone '`TX81Z` and `RE-PLAYER` — and a click' "the guide lists the picker without CHOPPER"
+gone '`35-the-re-player` the eighth; they all share' "the rack page drops the ninth kind"
+gone '`RE-PLAYER`. At eight devices' "the guide lists the picker without CHOPPER"
+gone '`TX81Z`, `RE-PLAYER`), and `CLOSE`' "the reference picker list omits CHOPPER"
+gone '`TX81Z` and `RE-PLAYER` —' "the roll face list omits CHOPPER"
+gone '`TX81Z` or `RE-PLAYER`)**' "the reference roll heading omits CHOPPER"
+gone '`TX81Z` and `RE-PLAYER` faces, which share the roll' "the roll page omits CHOPPER"
+gone_re 'eight kinds' "the guide counts the device kinds short again"
 echo "guide: ok"

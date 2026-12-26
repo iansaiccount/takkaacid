@@ -63,7 +63,7 @@ the four sends, `PRE`/`POST`, `SOLO`, `MUTE`, `KEY LOCK` and `AUTO LOCK`,
 and the focused band's six knobs, two switches and `ON`, each either for the focused row or an explicit device/band
 (`DEV n <name>`, `TRACK FX 1`, `GLOBAL EQ` and so on). The face's tone dials, `SWING`, `PATTERN`, octave, transpose and
 `REVERSE`, the sampler's and polysampler's `ZONE`, the FM machine's `ALGO`, the RE-PLAYER's `START`, `REPITCH` and
-`RESTART`, all the sampler-family machines' LFOs and their amp-envelope dials, and the selected drum voice's dials, filter,
+`RESTART`, the CHOPPER's `SPEED`, `REPEAT RANDOM` and `AMOUNT`, all the sampler-family machines' LFOs and their amp-envelope dials, and the selected drum voice's dials, filter,
 hit and mute can all be taught too. The timeline's drawn lane arm icons,
 the deck's `RECORD`, `BACK` and `FWD` keys, and the `PERFORMANCE` rows for `RECORD`, `ARM NOTE`, `ARM AUTO`, `BAR BACK` and
 `BAR FORWARD` can be taught too.
@@ -137,10 +137,24 @@ be taught with `LEARN`, and neither is saved with the session or a rack file.
 | click `REPITCH` | key tracking on or off; lit is on (the launch state), so C3 plays native speed and semitones shift speed |
 | click `RESTART` | restart every new note at `START` or not; lit is on (the launch state), so unlit carries a held, advancing voice on from where it is |
 
-**On the roll (a `POLYSAMPLER`, `FM`, `JUNO`, `TX81Z` or `RE-PLAYER`)**
+**On a CHOPPER**
 
 | Gesture | What it does |
 |---|---|
+| click `SPEED`'s up/down keys | step the break's playback rate through `HALF`, `NORM` and `DOUBLE`, wrapping at the ends; `HALF` is an octave down, `NORM` the break's own speed, `DOUBLE` an octave up |
+| drag `AMOUNT` | how much `REPEAT RANDOM` changes at each bar wrap: at the left nothing moves, at the right every step re-rolls its gate and slice |
+| click `REPEAT RANDOM` | re-roll the slice triggers of the live pattern at each bar wrap; off at launch, and turning it off restores the stored pattern |
+| click the break heading | open the `BREAK` card: the whole break's waveform, the `START` and `END` lines and seconds fields, `LOAD`, `BANKS` and `CLOSE`; a click outside, `Escape` or `CLOSE` puts it away |
+| drag the waveform's `START` or `END` line | set that bar marker directly in seconds, clamped inside the break and to its side of the other marker |
+| type in the card's `START` or `END` field, press Enter or click away | set that marker in seconds from zero to the break's duration; invalid or out-of-range text is the notice `that is not a time in seconds` |
+| click `LOAD` in the break card | open the sample browser on the break door; its `LOAD` decodes the whole chosen file, normalises it to `0.89`, stores it under `<data>/breaks/<name>.wav` and reopens the break card |
+| click `BANKS` in the break card | open the `BREAK BANKS` picker: a `BANK:` selector over nine bundled genre banks of eight breaks each, then `YOUR BREAKS`, with `IMPORT BREAK`, `PREV`/`NEXT`, `PAGE n / m` and `CLOSE`; a click loads the break's audio, markers and default grid and marks the song unsaved |
+
+**On the roll (a `POLYSAMPLER`, `FM`, `JUNO`, `TX81Z`, `RE-PLAYER` or `CHOPPER`)**
+
+| Gesture | What it does |
+|---|---|
+| on a `CHOPPER`, only the slice rows | the grid's `steps_per_bar()` rows from MIDI 36 upward, not scrolling; a step-entered note outside them is refused with `the CHOPPER's roll offers only its slice notes`, and a drag or arrow clamps onto them |
 | click an empty cell | add a length-1 note at that pitch row and column, select it and make the column the selection |
 | click a note | select it and make its column the selection |
 | drag a note | move it by whole cells and semitones, keeping its length, inside the bar and the playable range |
@@ -170,7 +184,7 @@ be taught with `LEARN`, and neither is saved with the session or a rack file.
 
 **Knob tooltips** each end with a `Value:` line: volume as a percentage, `ALGO` as `Algorithm n of 32`, `ZONE` as
 `Zone n of m` with its keys, root and level, cutoff in hertz, tuning in semitones, decay in seconds, the amp envelope's attack and release in milliseconds or seconds, its decay in seconds and sustain as a percentage, LFO rates and depths
-as percentages, retrigger in steps (or Free), the roll's `LEN` as the number of cells (`Value: 4 cells`), and the
+as percentages, retrigger in steps (or Free), the `SPEED` selector as its detent (`Value: NORM`), `AMOUNT` as a percentage, the roll's `LEN` as the number of cells (`Value: 4 cells`), and the
 drum/mixer dials in their own units. The octave well between `OCT -` and `OCT +` shows the pattern's current octave and is
 read-only, like the transpose well.
 
@@ -211,8 +225,8 @@ effect tails and sets the transport to stopped immediately; nothing needs dismis
 **The panel's own keys:** `REVERSE`, `TRANS -`, the transpose's readout, `TRANS +`, `GRID` and the grid's readout, then `LEARN`, in the
 bottom row; `OCT -` [octave well] `OCT +` `CLEAR` `SHUFFLE` in the performance row's left cluster, with `RANDOM`, density and
 scale at its right; `SAVE` `BANKS` `STEP` `COPY` `PASTE` `ROLL` `MIX` in the switch row
-(`BANK` and `PATTERN` are engraved and do nothing yet; `ROLL` appears on a `POLYSAMPLER`, `FM`, `JUNO`, `TX81Z` and
-`RE-PLAYER`). The timeline's `SNAP`, `TOUCH`/`LATCH`, `LANE` and `ENV` keys open its automation lane editor and clip-envelope view.
+(`BANK` and `PATTERN` are engraved and do nothing yet; `ROLL` appears on a `POLYSAMPLER`, `FM`, `JUNO`, `TX81Z`,
+`RE-PLAYER` and `CHOPPER`). The timeline's `SNAP`, `TOUCH`/`LATCH`, `LANE` and `ENV` keys open its automation lane editor and clip-envelope view.
 **The strip above the panel:** two rows of four slots. A filled slot is a cell — a click selects that device, its `S` solos it,
 its `M` mutes it, its `KEY LOCK` and `AUTO LOCK` icon keys add it to the keyboard or automation chain, and dragging it moves it in
 the rack; an empty slot reads `EMPTY SLOT` and opens the picker; `+` at the right wall adds one.
@@ -288,7 +302,7 @@ and tempo wells at the right.
 machine's, and the name of the kit it plays), `MUTE OFF` / `MUTE ON`, `REMOVE`, `DUPLICATE`, `CLOSE`. Each of these keys except the `NAME` field explains itself on hover, and
 `REMOVE`'s hint names the machine it would take out.
 
-**The picker.** `ADD DEVICE`, a row per kind (`ACID`, `DRUMS`, `SAMPLER`, `POLYSAMPLER`, `FM`, `JUNO`, `TX81Z`, `RE-PLAYER`), and `CLOSE`; a row's hint names the kind it would add.
+**The picker.** `ADD DEVICE`, a row per kind (`ACID`, `DRUMS`, `SAMPLER`, `POLYSAMPLER`, `FM`, `JUNO`, `TX81Z`, `RE-PLAYER`, `CHOPPER`), and `CLOSE`; a row's hint names the kind it would add.
 
 **The drum machine's face.** `DRUMS` is the device; its seven dials are the selected voice's — `ATTACK`, `DECAY`, `SUSTAIN`,
 `RELEASE`, `CUT OFF`, `RESONANCE`, `TUNE` — with the three-way key `LP | BP | HP` beside them, `HIT` to audition that voice,
@@ -352,6 +366,22 @@ live, `LOAD` opens the sample browser, and invalid start text says `that is not 
 card are not learnable; `START`, `REPITCH` and `RESTART` are. Its roll is the shared one (above) with the `NOTE LEN` field
 and continuation marker; `REPITCH` on tracks the keyboard around C3 (MIDI 48), off plays every key at native speed, and
 `RESTART` on restarts every note at `START` while off carries a held, advancing voice on from where it is.
+
+**The CHOPPER's face.** `CHOPPER` is the ninth kind: one break cut into one section per grid step, with no `ZONE` and no
+patch box. The first six tone cells are `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY` and `ACCENT`; the seventh is
+the `SPEED` selector, a well reading `HALF`, `NORM` or `DOUBLE` with up/down keys beside it (`NORM` at launch). Below are
+the `ADSR`, `LFO1` and `LFO2` boxes with the sampler's captions, including `RETRIG`. The shared performance row holds the
+break heading in its open middle — `NO BREAK` before a break is loaded, `MISSING` when a saved break cannot be found or
+decoded, else the break's name — and the band's upper row holds the `REPEAT RANDOM` key and the `AMOUNT` dial. Clicking
+the heading opens the `BREAK` card: a whole-break waveform with draggable `START` and `END` lines, the two seconds fields,
+`LOAD`, `BANKS` and `CLOSE`; edits apply live and re-slice at once, `LOAD` opens the sample browser, and invalid marker
+text says `that is not a time in seconds`. `BANKS` opens the `BREAK BANKS` picker: a `BANK:` selector over the nine
+bundled genre banks `Funk`, `Hip-Hop`, `Jungle/DnB`, `Breakbeat`, `House`, `Techno`, `Dub`, `IDM` and `Rock` (eight breaks
+each), then `YOUR BREAKS`, with `IMPORT BREAK`, `PREV`/`NEXT`, `PAGE n / m` and `CLOSE`. The break heading, card and picker
+are not learnable; `SPEED`, `REPEAT RANDOM` and `AMOUNT` are. Its roll is the shared one (above), limited to the slice
+rows; slice `i` is MIDI `36 + i` and a note plays its section without changing pitch; `SPEED` repitches the break (`HALF`
+an octave down, `DOUBLE` an octave up) at note-on, and `REPEAT RANDOM` re-rolls the live pattern's steps at each bar wrap
+with `AMOUNT` as the per-step probability, leaving the stored bank pattern untouched.
 
 **The FM machine's face.** `FM` is the fifth kind: the six tone dials (`TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`,
 `ACCENT`) and `ALGO` in the seventh cell as a digital display with up/down keys choosing one of the thirty-two algorithms (click the display or its keys, then `up`/`down` cycle them); the tone row sits above one row of three effect-style boxes — **`ADSR`** first (`ATTACK`, `DECAY`, `SUSTAIN` and `RELEASE`), then **`LFO1`** and **`LFO2`** — whose amp envelope launches neutral (0 ms attack/release, 100 % sustain) so the DX7 envelopes stay in charge until `ATTACK`, `SUSTAIN` or `RELEASE` moves; each LFO box has its five controls; the shared performance row is below, with the patch heading (`FM INIT` at
@@ -442,13 +472,16 @@ edit card and the RE-PLAYER sample card. A file already in a patch's folder is r
 identical audio already in that folder is reused rather than copied beside, so adding the same recording to a patch a
 second time writes nothing while a second `NEW PATCH FROM A SAMPLE` lands beside as `NAME (2)`; a RE-PLAYER re-import of
 identical audio reuses the same sound name and folder in place, and only different audio under a taken name lands beside
-as `-2`, `-3`. A click on a
+as `-2`, `-3`. A CHOPPER break import decodes the whole file, normalises it to `0.89` and stores it flat under
+`<data>/breaks/<name>.wav`, reusing an identical file and landing beside as `-2` under a taken or factory name. A click on a
 sidebar point or a folder walks the listing there; a click on a file loops it through the output as a preview; `LOAD` takes
 the selected file, `CANCEL` or `Escape` loads nothing, and either clears the preview. The vocoder's and robot's `SAMPLE`
-door, the sampler's `NEW PATCH FROM A SAMPLE` and `+ ADD A ZONE` rows and the RE-PLAYER's `LOAD` key all open it; the
+door, the sampler's `NEW PATCH FROM A SAMPLE` and `+ ADD A ZONE` rows, the RE-PLAYER's `LOAD` key and the CHOPPER's break
+`LOAD` key all open it; the
 sampler's `NEW PATCH FROM A SAMPLE` opens the new patch's edit card after the import, `+ ADD A ZONE` returns to the edit
-card, and the RE-PLAYER's `LOAD` reopens the sample card. The vocoder door keeps its `SELECTED` label beside `LOAD` and its
-flat store; the RE-PLAYER's `LOAD` starts on the sounds store when there is one.
+card, the RE-PLAYER's `LOAD` reopens the sample card and the CHOPPER's reopens the break card. The vocoder door keeps its
+`SELECTED` label beside `LOAD` and its
+flat store; the RE-PLAYER's `LOAD` starts on the sounds store when there is one, and the CHOPPER's on its break store.
 
 **The help card** has four sections — `STEPS`, `KEYBOARD`, `MIDI`, `NOTES`.
 
@@ -466,6 +499,7 @@ flat store; the RE-PLAYER's `LOAD` starts on the sounds store when there is one.
 | `racks/<name>.json` | one file per saved rack: every machine with its patch, bank, kit, colour, routes and mix — and **no** tempo and no song name, so recalling it changes the machines and not the clock |
 | `patches/<KIND>/<PATCH>/` | one folder per sampler or PolySampler patch of your own, in the folder of the device kind that owns it (`KIND` is `SAMPLER` or `POLYSAMPLER`): its `patch.json` plus a `<name>.wav` per zone, imported raw; a file already in the folder is reused by its own name and identical audio already in that folder is reused, and a different recording under the same stem lands beside as `<name>-2.wav`; picking or editing a patch the other kind made copies it into this kind's folder first, so edits, renames and deletes act on this kind's copy only, and an existing copy is never overwritten; an old flat patch folder migrates into both kind folders on first run; the edit card's `NORM STD` / `NORM MAX` rewrites the selected zone's WAV in place, with no copy |
 | `sounds/<NAME>/<NAME>.wav` | the RE-PLAYER's imported samples: one mono i16 WAV per sample in a folder of its own, the whole imported file raw; the session keeps only the stored name, an identical re-import reuses the same name and folder (never `-2`), a different recording under the same name lands beside as `<NAME>-2/<NAME>-2.wav`, an old flat `<data>/sounds/<NAME>.wav` migrates into its folder on load, and the sample card's `NORM STD` / `NORM MAX` rewrites that file in place |
+| `breaks/<name>.wav` | the CHOPPER's imported breaks: one mono i16 WAV per break, the whole file decoded to mono and normalised to a peak of `0.89`; a taken name (and a factory break's name) lands beside as `<name>-2`, an identical re-import reuses the name in place, and the bundled factory breaks live in the app and have no file here |
 | `vocoder/` | the vocoder's sample store, flat: one file per sample, reused in place when a file already there is imported again |
 
 Song, bank and rack names are trimmed, limited to 48 characters, and may not contain `/ \ : * ? " < > |` or start with a dot.
