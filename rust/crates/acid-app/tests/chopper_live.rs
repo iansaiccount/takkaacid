@@ -645,6 +645,7 @@ fn the_chopper_face_draws_its_dials_speed_adsr_lfos_and_keys() {
         "NO BREAK",
         "REPEAT RANDOM",
         "AMOUNT",
+        "BARS",
         "RESET",
     ] {
         assert!(
@@ -660,25 +661,41 @@ fn the_chopper_face_draws_its_dials_speed_adsr_lfos_and_keys() {
         );
     }
 
-    // `SPEED` is the seventh tone cell; `REPEAT RANDOM` and `AMOUNT` share the performance band's upper row.
+    // `SPEED` is the seventh tone cell; `RESET`, `REPEAT RANDOM` and `BARS` share the upper row, while `AMOUNT` sits
+    // in the shared row's `SCALE` cell where the other faces keep `CHROM`.
     let l = layout(screen());
     let s = scale(screen());
     let speed = chopper_panel::speed_cell(&l);
     assert!(l.knobs.area.contains_rect(speed));
     let repeat = chopper_panel::repeat_random_rect(&l, s);
+    let reset = chopper_panel::reset_cell(&l, s);
+    let bars = chopper_panel::bars_cell(&l, s);
     let amount = chopper_panel::amount_cell(&l, s);
+    for (name, rect) in [("REPEAT RANDOM", repeat), ("RESET", reset), ("BARS", bars)] {
+        assert!(
+            l.perform_top.contains_rect(rect),
+            "{name} sits in the upper row: {rect:?}"
+        );
+    }
     assert!(
-        l.perform_top.contains_rect(repeat),
-        "REPEAT RANDOM sits in the upper row: {repeat:?}"
+        !repeat.intersects(reset),
+        "REPEAT RANDOM and RESET do not overlap"
     );
     assert!(
-        l.perform_top.contains_rect(amount),
-        "AMOUNT sits in the upper row: {amount:?}"
+        !repeat.intersects(bars),
+        "REPEAT RANDOM and BARS do not overlap"
     );
-    assert!(!repeat.intersects(amount), "the two do not overlap");
+    assert!(!reset.intersects(bars), "RESET and BARS do not overlap");
     assert!(
-        !repeat.intersects(l.perform.area) && !amount.intersects(l.perform.area),
+        !repeat.intersects(l.perform.area)
+            && !reset.intersects(l.perform.area)
+            && !bars.intersects(l.perform.area),
         "the upper row is clear of the shared performance row"
+    );
+    assert_eq!(
+        amount,
+        acid_app::ui::perform::cell(l.perform.area, acid_app::ui::perform::Perform::Scale),
+        "AMOUNT sits in the shared row's SCALE cell"
     );
     assert_eq!(
         acid_app::ui::selector_id(DeviceKind::Chopper),
@@ -775,16 +792,13 @@ fn repeat_random_and_amount_change_state() {
     let amount = chopper_panel::amount_cell(&l, s);
     run_on(&ctx, &mut panel, &shared, vec![]);
 
-    assert!(
-        !shared.chopper_repeat_random(),
-        "REPEAT RANDOM is off at launch"
-    );
+    assert!(!shared.repeat_random(), "REPEAT RANDOM is off at launch");
     panel.dirty = false;
     click(&ctx, &mut panel, &shared, repeat.center());
-    assert!(shared.chopper_repeat_random(), "REPEAT RANDOM flips on");
+    assert!(shared.repeat_random(), "REPEAT RANDOM flips on");
     assert!(panel.dirty, "toggling the key marks the session unsaved");
     click(&ctx, &mut panel, &shared, repeat.center());
-    assert!(!shared.chopper_repeat_random(), "REPEAT RANDOM flips off");
+    assert!(!shared.repeat_random(), "REPEAT RANDOM flips off");
 
     let before = shared.chopper_amount();
     assert!(
@@ -1025,12 +1039,14 @@ fn run_bar(rack: &Rack, index: usize, runner: &mut Runner, seed: u64) {
     }
 }
 
-/// One bar's roll at `amount`, seeded with `seed`: what the running CHOPPER publishes with REPEAT RANDOM on.
+/// One bar's `AMOUNT` roll at `amount`, seeded with `seed`: what the running CHOPPER publishes with REPEAT RANDOM on and
+/// `BARS` one so the first bar fires.
 fn roll_one_bar(seed: u64, amount: f32, start: Pattern) -> Pattern {
     let (rack, index) = chopper_rack(start);
     let state = &rack.devices()[index].state;
     state.set_transport(Transport::Playing);
-    state.set_chopper_repeat_random(true);
+    state.set_repeat_random(true);
+    state.set_repeat_random_bars(1);
     state.set_chopper_amount(amount);
     let mut runner = Runner::new();
     run_bar(&rack, index, &mut runner, seed);
@@ -1071,6 +1087,29 @@ fn repeat_random_rerolls_at_each_bar_wrap_and_is_deterministic() {
         "AMOUNT 1.0 re-rolls every step, whatever the bar held"
     );
 
+    // BARS = 1 fires every bar: the CHOPPER re-rolls slices at AMOUNT, and AMOUNT 0 is the identity.
+    let cadence_roll = |seed: u64, amount: f32| {
+        let (rack, index) = chopper_rack(slice_pattern());
+        let state = &rack.devices()[index].state;
+        state.set_transport(Transport::Playing);
+        state.set_repeat_random(true);
+        state.set_repeat_random_bars(1);
+        state.set_chopper_amount(amount);
+        let mut runner = Runner::new();
+        run_bar(&rack, index, &mut runner, seed);
+        *state.pattern()
+    };
+    assert_eq!(
+        cadence_roll(42, 0.75),
+        randomise::rerolled_slices(slice_pattern(), 42, 0.75, 16),
+        "BARS 1 rolls slices at AMOUNT"
+    );
+    assert_eq!(
+        cadence_roll(42, 0.0),
+        slice_pattern(),
+        "AMOUNT 0 is the identity on a cadence bar"
+    );
+
     // Every rolled slice is inside the slice notes `0..n`, on every grid, for every seed.
     for grid in Grid::ALL {
         let n = grid.steps_per_bar();
@@ -1091,7 +1130,7 @@ fn repeat_random_rerolls_at_each_bar_wrap_and_is_deterministic() {
     let (rack, index) = chopper_rack(slice_pattern());
     let state = &rack.devices()[index].state;
     state.set_transport(Transport::Playing);
-    state.set_chopper_repeat_random(true);
+    state.set_repeat_random(true);
     state.set_chopper_amount(1.0);
     let mut runner = Runner::new();
     let mut rolls = 0;
@@ -1114,7 +1153,9 @@ fn repeat_random_never_writes_the_bank_pattern() {
     let number = rack.devices()[index].number;
     let state = Arc::clone(&rack.devices()[index].state);
     state.set_transport(Transport::Playing);
-    state.set_chopper_repeat_random(true);
+    state.set_repeat_random(true);
+    // `BARS` one so each of the three bars rolls slices at `AMOUNT`.
+    state.set_repeat_random_bars(1);
     state.set_chopper_amount(1.0);
     let mut runner = Runner::new();
 
@@ -1130,7 +1171,7 @@ fn repeat_random_never_writes_the_bank_pattern() {
     assert_eq!(bank.notes, start.notes, "the bank's notes are untouched");
 
     // Turning the key off asks to commit the evolved pattern, and committing writes it into the bank like a hand edit.
-    state.set_chopper_repeat_random(false);
+    state.set_repeat_random(false);
     let pump = runner.pump(&rack, 4);
     assert_eq!(
         pump.commits,
@@ -1240,10 +1281,8 @@ fn reset_on_a_chopper_restores_the_break_playing_in_order() {
     panel.pattern = shared.pattern();
 
     let l = layout(screen());
-    let reset_rect = acid_app::ui::layout::control_rect(acid_app::ui::perform::cell(
-        l.perform.area,
-        acid_app::ui::perform::Perform::Scale,
-    ));
+    let s = scale(screen());
+    let reset_rect = chopper_panel::reset_cell(&l, s);
     click(&ctx, &mut panel, &shared, reset_rect.center());
 
     assert_eq!(

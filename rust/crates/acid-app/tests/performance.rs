@@ -1102,6 +1102,7 @@ fn the_performance_map_sanitizes_duplicates_missing_devices_and_bounds() {
             tx81z: Default::default(),
             replayer: Default::default(),
             chopper: Default::default(),
+            repeat_random: Default::default(),
             clip_automation: Vec::new(),
             amp_env: None,
         }],
@@ -1351,6 +1352,7 @@ fn v29_maps_migrate_and_a_v30_map_round_trips_every_target() {
                 tx81z: Default::default(),
                 replayer: Default::default(),
                 chopper: Default::default(),
+                repeat_random: Default::default(),
                 clip_automation: Vec::new(),
                 amp_env: None,
             },
@@ -1373,6 +1375,7 @@ fn v29_maps_migrate_and_a_v30_map_round_trips_every_target() {
                 tx81z: Default::default(),
                 replayer: Default::default(),
                 chopper: Default::default(),
+                repeat_random: Default::default(),
                 clip_automation: Vec::new(),
                 amp_env: None,
             },
@@ -1711,6 +1714,7 @@ fn sanitize_clamps_new_scopes_and_drops_missing_explicit_devices() {
             tx81z: Default::default(),
             replayer: Default::default(),
             chopper: Default::default(),
+            repeat_random: Default::default(),
             clip_automation: Vec::new(),
             amp_env: None,
         }],
@@ -3563,12 +3567,12 @@ fn a_chopper_control_learns_from_a_cc() {
 
     // REPEAT RANDOM is a toggle: it flips on the press edge and flips back.
     cc_map(&rack, vec![(3, repeat)]);
-    assert!(!shared.chopper_repeat_random());
+    assert!(!shared.repeat_random());
     assert!(apply_cc(&rack, "any", 0, 3, 127));
-    assert!(shared.chopper_repeat_random());
+    assert!(shared.repeat_random());
     let _ = apply_cc(&rack, "any", 0, 3, 0);
     assert!(apply_cc(&rack, "any", 0, 3, 127));
-    assert!(!shared.chopper_repeat_random());
+    assert!(!shared.repeat_random());
 
     // A target on a device that is gone resolves to None, so the CC is left to the router.
     let stale = PerformanceTarget::Chopper {

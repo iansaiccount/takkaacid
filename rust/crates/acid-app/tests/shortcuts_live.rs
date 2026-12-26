@@ -13,7 +13,7 @@ use acid_app::ui::dispatch::{self, Handled};
 use acid_app::ui::learn::Step;
 use acid_app::ui::shortcuts::{self, Shortcut};
 use acid_app::ui::strip::StripCell;
-use acid_app::ui::{PanelState, layout, perform, switches, theme, transport};
+use acid_app::ui::{PanelState, layout, perform, row_repeat_random, switches, theme, transport};
 use acid_core::bank::PatternBank;
 use acid_core::pattern::{Grid, Pattern, Step as PatternStep};
 use acid_core::pitch::Pitch;
@@ -119,6 +119,49 @@ fn shift_r_rolls_a_new_pattern_and_disarms_clear() {
     assert_eq!(*panel.pattern, *shared.pattern());
     assert!(panel.dirty);
     assert!(panel.clear_armed_at.is_none(), "a roll disarms CLEAR");
+}
+
+#[test]
+fn shift_n_toggles_repeat_random_on_the_focused_device() {
+    let shared = SharedState::new();
+    let mut bank = PatternBank::factory();
+    let mut panel = PanelState::default();
+    assert!(!shared.repeat_random(), "REPEAT RANDOM starts off");
+    assert_eq!(
+        press(&mut panel, &shared, &mut bank, Key::N, true, false),
+        Handled::Shortcut(Shortcut::RepeatRandom)
+    );
+    assert!(shared.repeat_random(), "shift+N turns REPEAT RANDOM on");
+    assert!(
+        panel.dirty,
+        "toggling REPEAT RANDOM marks the session unsaved"
+    );
+    panel.dirty = false;
+    assert_eq!(
+        press(&mut panel, &shared, &mut bank, Key::N, true, false),
+        Handled::Shortcut(Shortcut::RepeatRandom)
+    );
+    assert!(!shared.repeat_random(), "shift+N turns it off again");
+    assert!(panel.dirty);
+
+    // A drum machine has no REPEAT RANDOM, so the chord leaves it off and the panel clean.
+    panel.dirty = false;
+    panel.strip.cells = vec![StripCell {
+        name: "DRUMS 1".to_string(),
+        kind: DeviceKind::Drums,
+        number: 1,
+        scheme: Scheme::Black,
+        running: false,
+        muted: false,
+        key_locked: false,
+        auto_locked: false,
+    }];
+    assert_eq!(
+        press(&mut panel, &shared, &mut bank, Key::N, true, false),
+        Handled::Shortcut(Shortcut::RepeatRandom)
+    );
+    assert!(!shared.repeat_random(), "DRUMS has no REPEAT RANDOM");
+    assert!(!panel.dirty);
 }
 
 #[test]
@@ -303,6 +346,7 @@ fn face_navigation_shortcuts_are_refused_behind_a_card_or_during_learn() {
         (Key::O, Shortcut::Roll),
         (Key::M, Shortcut::Mix),
         (Key::B, Shortcut::Banks),
+        (Key::N, Shortcut::RepeatRandom),
     ];
     for (key, shortcut) in face_keys {
         let shared = one_note_shared();
@@ -451,6 +495,11 @@ fn holding_shift_reveals_each_shortcuts_letter_and_release_returns_the_legend() 
             layout::control_rect(perform::cell(l.perform.area, perform::Perform::Randomise)),
             "RANDOM",
             'R',
+        ),
+        (
+            row_repeat_random::repeat_random_rect(&l, s),
+            "REPEAT RANDOM",
+            'N',
         ),
         (
             transport::cell(l.transport, transport::Cell::Grid),

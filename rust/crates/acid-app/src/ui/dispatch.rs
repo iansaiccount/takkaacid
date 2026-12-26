@@ -407,6 +407,7 @@ pub fn handle(
             | shortcuts::Shortcut::Roll
             | shortcuts::Shortcut::Mix
             | shortcuts::Shortcut::Banks
+            | shortcuts::Shortcut::RepeatRandom
     ) && (panel.a_card_is_up() || learn::active(panel.learn))
     {
         return Handled::Refused;
@@ -467,6 +468,17 @@ pub fn handle(
         }
         shortcuts::Shortcut::Clear => actions::clear(panel, shared, std::time::Instant::now()),
         shortcuts::Shortcut::Randomise => actions::randomise(panel, shared),
+        shortcuts::Shortcut::RepeatRandom => match panel.showing_kind() {
+            DeviceKind::Drums => {}
+            DeviceKind::Acid
+            | DeviceKind::Sampler
+            | DeviceKind::PolySampler
+            | DeviceKind::Fm
+            | DeviceKind::Juno
+            | DeviceKind::Tx81z
+            | DeviceKind::RePlayer
+            | DeviceKind::Chopper => actions::repeat_random(panel, shared),
+        },
         shortcuts::Shortcut::Grid => actions::grid(panel, shared),
         shortcuts::Shortcut::Reverse => actions::reverse(panel, shared),
         shortcuts::Shortcut::Learn => actions::learn_toggle(panel),

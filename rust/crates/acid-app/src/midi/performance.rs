@@ -3806,8 +3806,8 @@ fn apply_button(state: &PerformanceState, bus: &BusState, target: PerformanceTar
         PerformanceTarget::Chopper { device, control } => {
             for_each_device(state, bus, device, |shared| match control {
                 ChopperControl::RepeatRandom => {
-                    let on = shared.chopper_repeat_random();
-                    shared.set_chopper_repeat_random(!on);
+                    let on = shared.repeat_random();
+                    shared.set_repeat_random(!on);
                 }
                 ChopperControl::Speed | ChopperControl::Amount => {}
             });

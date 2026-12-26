@@ -136,8 +136,9 @@ where your hand left it whichever machine is on the panel ([`10-performance-row`
 | density / scale | the two dials `RANDOM` draws from: how full the bar is, and which six-note scale it stays in |
 
 A sampler plays the same `Pattern` the 303 does and takes notes from the same keyboard, so all of it means what it means on the acid.
-The band has two rows because of this: the LFOs above, the performance row below, and a 303 leaves the top row empty — space kept for a
-later round rather than filled with something nobody asked for.
+The band has two rows: the upper row carries `REPEAT RANDOM` and `BARS` on the right (the same cluster every non-drum face
+has), and the shared row below holds the controls above. The sampler's `ADSR`, `LFO1` and `LFO2` boxes sit in the row
+beneath its tone dials ([`10-performance-row`](10-performance-row.md)).
 
 ## The bar, the pattern and the keys
 

@@ -277,3 +277,39 @@ fn the_knob_band_splits_into_tone_and_amp_rows_at_every_scale() {
         assert_eq!(rows.env.cells[3], box_rects.right);
     }
 }
+
+/// The acid's seven tone cells are the shared top tone row the other faces draw in, while `knobs.area` stays the full
+/// knob band and the shared performance row remains beneath the moved row.
+#[test]
+fn the_acid_tone_row_sits_in_the_shared_top_row_at_every_scale() {
+    for scale in [0.65, 1.0, 1.6] {
+        let window = Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * scale);
+        let l = layout(window);
+        let rows = acid_app::ui::layout::knob_rows(l.knobs.area);
+        assert_eq!(
+            l.knobs.cells, rows.tone.cells,
+            "the acid cells are the shared tone row at {scale}x"
+        );
+        assert_eq!(l.knobs.cells.len(), acid_app::ui::layout::KNOB_COUNT);
+        assert!(
+            (l.knobs.area.height() - KNOB_BAND_HEIGHT * scale).abs() < 0.05,
+            "knobs.area is still the whole knob band at {scale}x: {}",
+            l.knobs.area.height()
+        );
+        assert!(l.knobs.area.contains_rect(rows.tone.area));
+        assert!(l.knobs.area.contains_rect(rows.env.area));
+        assert!(rows.tone.area.bottom() < rows.env.area.top());
+        for cell in &l.knobs.cells {
+            assert!(
+                (cell.top() - l.knobs.area.top()).abs() < 0.01,
+                "the tone cells start at the top of the knob band at {scale}x"
+            );
+            assert!(cell.bottom() <= rows.tone.area.bottom() + 0.01);
+            assert!(
+                cell.bottom() <= l.perform_top.top(),
+                "the acid performance row stays below the tone row at {scale}x"
+            );
+        }
+        assert!(l.perform.area.top() > l.knobs.cells[0].bottom());
+    }
+}

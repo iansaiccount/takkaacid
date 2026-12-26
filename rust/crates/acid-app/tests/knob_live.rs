@@ -135,3 +135,52 @@ fn each_wave_position_names_exactly_one_wave() {
     assert_eq!(waveform_from_position(-1.0), Waveform::Saw);
     assert_eq!(waveform_from_position(2.0), Waveform::Triangle);
 }
+
+/// The acid face draws its six tone captions and `WAVE` inside the shared top-row cells, and a drag on a moved cell
+/// still reaches that knob's `SharedState` field.
+#[test]
+fn the_acid_tone_row_paints_in_the_shared_top_row_and_drags_from_there() {
+    let shared = SharedState::new();
+    let mut panel = PanelState::default();
+    let ctx = egui::Context::default();
+    let window = design_screen();
+    let l = layout::layout(window);
+    let rows = layout::knob_rows(l.knobs.area);
+    assert_eq!(l.knobs.cells, rows.tone.cells);
+    let output = run_frame(&ctx, window, &mut panel, &shared, vec![]);
+    let placed = painted_text_rects(&output);
+    for knob in Knob::ALL {
+        let caption = knob.caption();
+        let rect = placed
+            .iter()
+            .find(|(_, text)| text == caption)
+            .map(|(rect, _)| *rect)
+            .unwrap_or_else(|| panic!("the acid face paints {caption}"));
+        let cell = l.knobs.cells[knob.index()];
+        assert!(
+            cell.contains_rect(rect),
+            "{caption} {rect:?} should sit inside its moved cell {cell:?}"
+        );
+    }
+
+    let cell = l.knobs.cells[Knob::Cutoff.index()];
+    let start = cell.center();
+    let end = start - egui::vec2(0.0, 18.0);
+    let before = shared.cutoff.get();
+    for events in [
+        vec![],
+        vec![
+            egui::Event::PointerMoved(start),
+            press(start, egui::Modifiers::default()),
+        ],
+        vec![egui::Event::PointerMoved(end)],
+    ] {
+        run_frame(&ctx, window, &mut panel, &shared, events);
+    }
+    assert!(
+        (shared.cutoff.get() - before - 0.1).abs() < 0.02,
+        "a drag from the moved cell moves CUT OFF: {} -> {}",
+        before,
+        shared.cutoff.get()
+    );
+}

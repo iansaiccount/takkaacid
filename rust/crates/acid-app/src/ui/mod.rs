@@ -39,6 +39,7 @@ pub mod row_env;
 pub mod row_knobs;
 pub mod row_lfo;
 pub mod row_perform;
+pub mod row_repeat_random;
 pub mod row_transport;
 pub mod sample_browser;
 pub mod sampler_panel;

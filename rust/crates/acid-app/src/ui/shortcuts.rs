@@ -43,6 +43,8 @@ pub enum Shortcut {
     Clear,
     /// RANDOM's reroll.
     Randomise,
+    /// REPEAT RANDOM's live re-roll toggle.
+    RepeatRandom,
     /// GRID's pattern-grid cycle.
     Grid,
     /// REVERSE's bar-line direction change on the displayed device.
@@ -92,6 +94,7 @@ impl Shortcut {
             | Shortcut::Step
             | Shortcut::Roll
             | Shortcut::Mix
+            | Shortcut::RepeatRandom
             | Shortcut::Save => None,
         }
     }
@@ -129,7 +132,7 @@ pub struct LetterShortcut {
 
 /// Every face-button letter chord: the Shift shortcuts in the order the plan lists them, then the Ctrl shortcuts.
 /// Every Shift letter is disjoint from the keyboard's note keys (`A W S E D F T G Y H U J K`) and octave keys (`Z`/`X`).
-pub const LETTER_SHORTCUTS: [LetterShortcut; 12] = [
+pub const LETTER_SHORTCUTS: [LetterShortcut; 13] = [
     LetterShortcut {
         modifier: ShortcutModifier::Shift,
         shortcut: Some(Shortcut::Clear),
@@ -192,6 +195,13 @@ pub const LETTER_SHORTCUTS: [LetterShortcut; 12] = [
         control: Control::Mix,
         key: Key::M,
         letter: 'M',
+    },
+    LetterShortcut {
+        modifier: ShortcutModifier::Shift,
+        shortcut: Some(Shortcut::RepeatRandom),
+        control: Control::RepeatRandom,
+        key: Key::N,
+        letter: 'N',
     },
     LetterShortcut {
         modifier: ShortcutModifier::Ctrl,
@@ -319,6 +329,7 @@ pub fn apply(shortcut: Shortcut, state: &SharedState, bank: &mut PatternBank) ->
         | Shortcut::Step
         | Shortcut::Roll
         | Shortcut::Mix
+        | Shortcut::RepeatRandom
         | Shortcut::Save => false,
     }
 }

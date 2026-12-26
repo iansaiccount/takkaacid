@@ -32,6 +32,15 @@ const PERFORM_CELL_WIDTH: f32 = 1.35;
 pub const PERFORM_ROW_HEIGHT: f32 = 62.0;
 /// Design height of the performance band: a 30 px upper row, the 6 px gap and the 62 px shared row.
 pub const PERFORM_BAND_HEIGHT: f32 = 98.0;
+/// Design widths of the upper-row cluster and the gap between its cells, in design pixels. The shared right cluster
+/// derives its alignment from these, so `RANDOM` sits under `REPEAT RANDOM` and `SCALE` (or the CHOPPER's `AMOUNT`)
+/// ends at `BARS`'s right wall.
+pub const UPPER_GAP: f32 = theme::GAP;
+pub const REPEAT_RANDOM_WIDTH: f32 = 132.0;
+pub const BARS_WIDTH: f32 = 100.0;
+pub const RESET_WIDTH: f32 = 104.0;
+/// Design height of the upper row above the shared performance row.
+pub const PERFORM_TOP_ROW_HEIGHT: f32 = PERFORM_BAND_HEIGHT - PERFORM_ROW_HEIGHT - theme::GAP;
 /// Design height of a rectangular key: the same as the transport row's bottom keys.
 pub const BUTTON_HEIGHT: f32 = 44.0;
 /// Design width of the patch select button in the shared performance row's open middle.
@@ -60,11 +69,13 @@ pub struct PanelLayout {
     /// The strip band above the top strip: one cell per device and the add key.
     pub strip: Rect,
     pub top: Rect,
+    /// The knob band: `area` is the full band, and `cells` is its **top tone row** — the seven cells the acid's tone
+    /// dials share with the other faces' tone rows.
     pub knobs: Row,
     /// The **shared** performance row: octave down/up, clear, randomise, shuffle, density and scale — the same rects on every face, on
     /// the performance band's bottom row, so a shared button sits in the same place whichever machine is on the panel.
     pub perform: Row,
-    /// The performance band's top row: empty on every face, kept for a later round.
+    /// The performance band's top row: the shared upper-row cluster (`REPEAT RANDOM` and `BARS`) sits here.
     pub perform_top: Rect,
     pub steps: Rect,
     pub switches: Rect,
@@ -151,6 +162,7 @@ pub fn layout(window: Rect) -> PanelLayout {
     let panel = design_rect(window);
     let band = |i: usize| band_of(&panel, BANDS[i]);
     let knobs_area = band(1);
+    let tone = knob_rows(knobs_area).tone;
     let rows = perform_rows(band(2));
 
     PanelLayout {
@@ -159,7 +171,7 @@ pub fn layout(window: Rect) -> PanelLayout {
         top: band(0),
         knobs: Row {
             area: knobs_area,
-            cells: knob_cells(knobs_area, KNOB_COUNT),
+            cells: tone.cells,
         },
         perform: Row {
             area: rows.shared,
@@ -173,8 +185,9 @@ pub fn layout(window: Rect) -> PanelLayout {
 }
 
 /// Split the knob band into its tone row (top, seven cells) and its one row of three effect boxes (bottom): `ADSR`
-/// first, then `LFO1` and `LFO2`, full width like the mixer's effects band. Acid and drums never call this: their
-/// seven-cell row is the whole band (`PanelLayout::knobs`).
+/// first, then `LFO1` and `LFO2`, full width like the mixer's effects band. `PanelLayout::knobs.cells` is this tone row
+/// on every face, so the acid's seven controls sit where the other faces' tone cells sit; `PanelLayout::knobs.area` stays
+/// the whole band for the faces that use all of it (drums, the mixer, and the row's own band height).
 pub fn knob_rows(area: Rect) -> KnobRows {
     let unit = area.height() / KNOB_BAND_HEIGHT;
     let gap = theme::GAP * unit;
@@ -434,8 +447,8 @@ pub fn control_rect(cell: Rect) -> Rect {
 /// The performance band's two rows: the shared row on the **bottom**, and the row above it.
 ///
 /// The shared row is the bottom one on every face, because the player reads a shared button by its place: `SHUFFLE` must be where
-/// `SHUFFLE` was whichever machine is on the panel. The row above is empty on every face — kept for a later round rather than
-/// filled, so a placeholder control cannot become one nobody asked for.
+/// `SHUFFLE` was whichever machine is on the panel. The row above carries the shared `REPEAT RANDOM` and `BARS` cluster,
+/// right-aligned on every non-drum face.
 pub struct PerformRows {
     pub top: Rect,
     pub shared: Rect,
@@ -465,10 +478,11 @@ pub fn perform_rows(area: Rect) -> PerformRows {
     }
 }
 
-/// The performance row: played keys on the left and randomise/density/scale against the right wall, with open face between.
+/// The performance row: played keys on the left and RANDOM/DENSITY/SCALE against the right wall, with open face between.
 ///
-/// The left cluster is octave down, readout, octave up, clear and shuffle; the right is randomise, density and scale,
-/// Cells are full row height so the small face can centre its 42 px dial and 10 px caption;
+/// The left cluster is octave down, readout, octave up, clear and shuffle; the right cluster is aligned under the upper
+/// row — RANDOM below REPEAT RANDOM, the last dial ending at BARS's right wall, and equal cells one gap apart so DENSITY
+/// sits evenly between them. Cells are full row height so the small face can centre its 42 px dial and 10 px caption;
 /// keys draw in [`control_rect`]'s 44 px middle.
 pub fn perform_cells(area: Rect) -> Vec<Rect> {
     let unit = (area.height() / PERFORM_ROW_HEIGHT).max(0.0);
@@ -489,14 +503,17 @@ pub fn perform_cells(area: Rect) -> Vec<Rect> {
     for index in 0..PERFORM_LEFT {
         cells.push(cell(area.left() + index as f32 * stride));
     }
-    let right_total = width * PERFORM_RIGHT as f32 + gap * (PERFORM_RIGHT as f32 - 1.0);
-    let right_start = area.right() - right_total;
+    let repeat_center = area.right() - (BARS_WIDTH + UPPER_GAP + REPEAT_RANDOM_WIDTH * 0.5) * unit;
+    let right_width = ((area.right() - repeat_center - gap * 2.0) / 2.5).max(0.0);
+    let right_total = right_width * PERFORM_RIGHT as f32 + gap * (PERFORM_RIGHT as f32 - 1.0);
+    let right_start = (area.right() - right_total).max(area.left());
+    let right_stride = right_width + gap;
     for index in 0..PERFORM_RIGHT {
-        let left = right_start + index as f32 * stride;
+        let left = right_start + index as f32 * right_stride;
         let right = if index + 1 == PERFORM_RIGHT {
             area.right()
         } else {
-            left + width
+            left + right_width
         };
         cells.push(Rect::from_min_max(
             Pos2::new(left, area.top()),
@@ -991,6 +1008,42 @@ mod alignment_tests {
     }
 
     #[test]
+    fn the_shared_right_cluster_aligns_with_the_upper_row_cluster() {
+        for factor in [0.5, 0.65, 1.0, 1.6, 2.0] {
+            let window = Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * factor);
+            let l = layout(window);
+            let s = scale(window);
+            let randomise = perform::cell(l.perform.area, Perform::Randomise);
+            let density = perform::cell(l.perform.area, Perform::Density);
+            let scale_cell = perform::cell(l.perform.area, Perform::Scale);
+            let repeat = crate::ui::row_repeat_random::repeat_random_rect(&l, s);
+            let bars =
+                crate::ui::row_repeat_random::bars_cell(crate::device::DeviceKind::Acid, &l, s);
+            assert!(
+                (randomise.center().x - repeat.center().x).abs() < 0.01,
+                "RANDOM is not centred under REPEAT RANDOM at {factor}x"
+            );
+            assert!(
+                (scale_cell.right() - bars.right()).abs() < 0.01,
+                "SCALE does not end at the BARS right wall at {factor}x"
+            );
+            let widths = [randomise.width(), density.width(), scale_cell.width()];
+            assert!(
+                (widths[0] - widths[1]).abs() < 0.01 && (widths[1] - widths[2]).abs() < 0.01,
+                "the right cluster cells are not equal width at {factor}x: {widths:?}"
+            );
+            let gaps = [
+                density.left() - randomise.right(),
+                scale_cell.left() - density.right(),
+            ];
+            assert!(
+                (gaps[0] - gaps[1]).abs() < 0.01,
+                "DENSITY and SCALE are not spread evenly at {factor}x: {gaps:?}"
+            );
+        }
+    }
+
+    #[test]
     fn tone_dials_fit_their_cells_at_every_scale() {
         for size in [
             egui::vec2(500.0, 340.0),
@@ -1000,7 +1053,7 @@ mod alignment_tests {
             let l = layout(Rect::from_min_size(Pos2::ZERO, size));
             let s = scale(Rect::from_min_size(Pos2::ZERO, size));
             for cell in &l.knobs.cells {
-                let tone = knob::tone_face(*cell, s);
+                let tone = knob::tone_face_in(*cell, l.knobs.area.height(), s);
                 assert!(cell.contains_rect(tone.rect), "{tone:?} escapes {cell:?}");
                 assert!(tone.diameter < cell.width());
             }
