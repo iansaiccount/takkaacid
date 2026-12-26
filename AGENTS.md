@@ -115,6 +115,10 @@ Two more, when the gates still feel slow:
   takes on two threads; the two pitch tests are one parallel pass over the 29 recordings. The cost is the
   cold test build: ~95 s from an empty target instead of ~40 s, because `[profile.test]` rebuilds every
   dependency at opt 1 (a CI cache miss after a profile change is ~7 min on 4 vCPUs, one time); a warm
+  CI's `rust-cache` key in `.github/workflows/ci.yml` is `test-opt-level-1` for this profile:
+  bump it whenever `[profile.test]`'s opt-level changes, because rust-cache does not key on
+  `[profile.*]` (the old key keeps restoring the previous profile's artifacts and cargo then
+  rebuilds every test-profile dependency on every run).
   relink after touching `acid-app`'s lib is ~12 s and `cargo build`/`clippy` stay on the `dev` profile
   (opt 0). If CI overall gets slower, delete the `opt-level = 1` line from `[profile.test]` and prune
   `target/`; `mold` (or `lld`) as the linker is the next one for the link step (neither is installed
