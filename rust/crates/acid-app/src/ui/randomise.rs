@@ -205,6 +205,19 @@ pub fn rerolled_slices(pattern: Pattern, seed: u64, amount: f32, slices: usize) 
             ));
         }
     }
+    // The re-roll keeps every note it does not touch, and a grid change can leave a kept note's slice out of the
+    // new range: squash each in-bar note back onto the slice rows so the pattern always stays playable.
+    let high = i32::from(SLICE_BASE) + slices as i32 - 1;
+    for slot in &mut next.notes {
+        let Some(note) = slot.as_mut() else { continue };
+        if usize::from(note.start) >= len {
+            continue;
+        }
+        let midi = note.midi().clamp(i32::from(SLICE_BASE), high);
+        let (pitch, octave) = super::edit::from_midi_note(midi as u8);
+        note.pitch = pitch;
+        note.octave_offset = octave;
+    }
     next
 }
 
@@ -574,6 +587,28 @@ mod tests {
             after.notes().any(|note| note.start == 20),
             "a note held outside a narrower bar must survive"
         );
+    }
+
+    /// A partial roll keeps every note it does not touch, so a note a grid change left out of range is squashed back
+    /// onto the slice rows rather than staying silent.
+    #[test]
+    fn a_slice_reroll_squashes_kept_out_of_range_notes_onto_the_slice_rows() {
+        let mut wide = Pattern::empty_in(Grid::ThirtySecond);
+        let (pitch, octave) = crate::ui::edit::from_midi_note(SLICE_BASE + 20);
+        wide.add_note(Note::new(pitch, octave, DEFAULT_VELOCITY, false, 0, 1))
+            .expect("room");
+        let narrow = wide.with_grid(Grid::Sixteenth);
+        // AMOUNT 0 keeps every note; the clamp alone must bring slice 20 back onto the sixteen slices.
+        let after = rerolled_slices(narrow, 7, 0.0, Grid::Sixteenth.steps_per_bar());
+        for note in after.notes() {
+            let midi = note.midi();
+            assert!(
+                (i32::from(SLICE_BASE)
+                    ..i32::from(SLICE_BASE) + Grid::Sixteenth.steps_per_bar() as i32)
+                    .contains(&midi),
+                "a kept note outside the slices was not squashed: MIDI {midi}"
+            );
+        }
     }
 
     /// A partial `AMOUNT` is a per-step probability, not all or nothing: some steps keep the trigger they had and
