@@ -791,3 +791,72 @@ fn song_record_captures_the_rerolled_pattern() {
         "the record fill does not read the stored bank pattern"
     );
 }
+
+/// A `REPEAT RANDOM` re-roll is not a manual edit: it is registered with the record controller, so the record-undo
+/// stack survives the roll and `UNDO RECORD` stays available after a pass recorded with the key on.
+#[test]
+fn repeat_random_rerolls_do_not_clear_record_undo() {
+    let mut rack = rack();
+    let index = rack.add(DeviceKind::Chopper).expect("room for a chopper");
+    let number = rack.devices()[index].number;
+    rack.song_runtime()
+        .set_source(acid_app::song::PlaybackSource::Song);
+    let mut panel = PanelState::default();
+    panel.record.targets.song = true;
+    panel.record.arms_mut(number).note = true;
+    let mut controller = Controller::new();
+    let mut runner = Runner::new();
+
+    let mut start = Pattern::empty();
+    start
+        .add_note(Note::new(Pitch::C, 2, DEFAULT_VELOCITY, false, 0, 1))
+        .expect("room for a note");
+    {
+        let device = rack.device_mut_at(index).expect("index in range");
+        device.bank.replace(device.bank.current(), start);
+        device.state.set_pattern(Arc::new(start));
+        device.state.set_chopper_repeat_random(true);
+        device.state.set_chopper_amount(1.0);
+    }
+
+    rack.song_runtime().publish_playhead(0);
+    controller.check_manual(&rack, &mut panel);
+    controller.request_record(&mut rack, &mut panel);
+    controller.pump(&mut rack, &mut panel);
+    controller.check_manual(&rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Recording);
+    assert_eq!(
+        controller.undo_depth(),
+        1,
+        "the pass pushed a record-undo entry"
+    );
+
+    // Run a bar to its wrap: the re-roll publishes the rolled live pattern and registers it as the controller's own
+    // publish, the way `main`'s frame does. The undo stack must survive.
+    let steps = rack.devices()[index].state.pattern().len();
+    let mut rolls = 0;
+    for step in 0..steps {
+        rack.devices()[index]
+            .state
+            .position
+            .store(step, Ordering::Relaxed);
+        let published = runner.pump(&rack, 42);
+        rolls += published.len();
+        for (device, pattern) in published {
+            controller.note_published_live(device, pattern);
+        }
+        controller.pump(&mut rack, &mut panel);
+        controller.check_manual(&rack, &mut panel);
+    }
+    assert_eq!(rolls, 1, "the bar line rolled once");
+    assert_eq!(
+        controller.undo_depth(),
+        1,
+        "the re-roll is not a manual edit: the record-undo stack survives"
+    );
+    assert!(
+        panel.record.undo_available,
+        "UNDO RECORD stays available after a re-roll"
+    );
+    assert!(controller.undo_last_record(&mut rack, &mut panel));
+}

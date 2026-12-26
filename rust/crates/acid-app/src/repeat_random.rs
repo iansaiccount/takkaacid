@@ -11,6 +11,7 @@ use std::sync::atomic::Ordering;
 
 use crate::device::{Device, DeviceKind, Rack};
 use crate::ui::randomise;
+use acid_core::pattern::Pattern;
 
 /// What one device's last frame left behind: the step the panel saw, and whether `REPEAT RANDOM` was on.
 #[derive(Default)]
@@ -32,12 +33,17 @@ impl Runner {
     }
 
     /// Once a frame on the UI thread. `seed` is this frame's roll seed, so a caller can replay a roll in a test.
-    /// Answers whether any device's live pattern was published this frame.
-    pub fn pump(&mut self, rack: &Rack, seed: u64) -> bool {
-        let mut published = false;
+    /// Lists every live pattern published this frame with the device it belongs to, so the record controller can adopt
+    /// each one instead of mistaking the re-roll for a manual edit. A single frame can wrap several CHOPPERs at once.
+    pub fn pump(&mut self, rack: &Rack, seed: u64) -> Vec<(usize, Arc<Pattern>)> {
+        let mut published = Vec::new();
         for device in rack.devices() {
             match device.kind() {
-                DeviceKind::Chopper => published |= self.pump_chopper(device, seed),
+                DeviceKind::Chopper => {
+                    if let Some(published_device) = self.pump_chopper(device, seed) {
+                        published.push(published_device);
+                    }
+                }
                 DeviceKind::Acid
                 | DeviceKind::Drums
                 | DeviceKind::Sampler
@@ -51,8 +57,9 @@ impl Runner {
         published
     }
 
-    /// One CHOPPER's turn: the live pattern follows the key and the bar line, and the bank is only read.
-    fn pump_chopper(&mut self, device: &Device, seed: u64) -> bool {
+    /// One CHOPPER's turn: the live pattern follows the key and the bar line, and the bank is only read. Answers with
+    /// the device number and the exact `Arc<Pattern>` it published, if it published one.
+    fn pump_chopper(&mut self, device: &Device, seed: u64) -> Option<(usize, Arc<Pattern>)> {
         let state = &device.state;
         let on = state.chopper_repeat_random();
         let position = state.position.load(Ordering::Relaxed);
@@ -67,18 +74,19 @@ impl Runner {
             // pattern is still the bank's, so a key flipped on and off between two bar lines costs nothing.
             let bank = *device.bank.current_pattern();
             if *state.pattern() != bank {
-                state.set_pattern(Arc::new(bank));
-                return true;
+                let arc = Arc::new(bank);
+                state.set_pattern(Arc::clone(&arc));
+                return Some((device.number, arc));
             }
-            return false;
+            return None;
         }
         if !on || !state.is_playing() {
-            return false;
+            return None;
         }
         let live = state.pattern();
         let steps = live.len();
         if !bar_wrapped(position, last_position, steps) {
-            return false;
+            return None;
         }
         let rolled = randomise::rerolled_slices(
             *live,
@@ -87,8 +95,9 @@ impl Runner {
             // One slice per grid step: `steps_per_bar()` slices, which is the bar's own length.
             steps,
         );
-        state.set_pattern(Arc::new(rolled));
-        true
+        let arc = Arc::new(rolled);
+        state.set_pattern(Arc::clone(&arc));
+        Some((device.number, arc))
     }
 }
 

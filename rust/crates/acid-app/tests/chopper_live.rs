@@ -1065,7 +1065,7 @@ fn repeat_random_rerolls_at_each_bar_wrap_and_is_deterministic() {
     let mut rolls = 0;
     for step in [0usize, 1, 14, 15, 15, 15, 0, 14, 15] {
         state.position.store(step, Ordering::Relaxed);
-        if runner.pump(&rack, 42) {
+        if !runner.pump(&rack, 42).is_empty() {
             rolls += 1;
         }
     }

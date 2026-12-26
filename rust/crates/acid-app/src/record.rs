@@ -492,6 +492,12 @@ impl Controller {
         panel.record.undo_available = false;
     }
 
+    /// Register a live pattern published outside recording (the CHOPPER's `REPEAT RANDOM` re-roll) so the next
+    /// [`check_manual`](Self::check_manual) adopts it instead of clearing the record-undo stack.
+    pub fn note_published_live(&mut self, number: usize, pattern: std::sync::Arc<Pattern>) {
+        self.published_patterns.insert(number, pattern);
+    }
+
     /// Observe pattern changes made outside recording: a manual edit clears the record-undo stack;
     /// a pattern the controller itself published is adopted without clearing it.
     pub fn check_manual(&mut self, rack: &Rack, panel: &mut PanelState) {
