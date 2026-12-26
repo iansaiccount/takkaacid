@@ -231,44 +231,14 @@ pub fn apply_note_event(
                 pattern.steps[cell].hit(drum, accent);
                 true
             }
+            // A CHOPPER note is a slice trigger (MIDI 36..36+n), not a played pitch: it is stored as the roll note its
+            // MIDI number names, which is how the roll face and the slice machine read the same trigger.
             DeviceKind::PolySampler
             | DeviceKind::Fm
             | DeviceKind::Juno
             | DeviceKind::Tx81z
-            | DeviceKind::RePlayer => {
-                let (pitch, octave) = pitch_pair(event.note);
-                let slot = if let Some(slot) = poly_existing_slot(pattern, cell, pitch, octave) {
-                    let mut note = pattern.notes[slot].expect("matched live note");
-                    note.velocity = event.velocity.min(127);
-                    note.accent = accent;
-                    pattern.notes[slot] = Some(note);
-                    slot
-                } else {
-                    match pattern.add_note(Note::new(
-                        pitch,
-                        octave,
-                        event.velocity.min(127),
-                        accent,
-                        cell as u8,
-                        1,
-                    )) {
-                        Some(slot) => slot,
-                        None => return false,
-                    }
-                };
-                pending.notes.insert(
-                    event.note,
-                    PendingNote {
-                        cell,
-                        start_tick: event.tick % TICKS_PER_BAR,
-                        slot: Some(slot),
-                    },
-                );
-                true
-            }
-            // A CHOPPER note is a slice trigger (MIDI 36..36+n), not a played pitch: it is stored as the roll note its
-            // MIDI number names, which is how the roll face and the slice machine read the same trigger.
-            DeviceKind::Chopper => {
+            | DeviceKind::RePlayer
+            | DeviceKind::Chopper => {
                 let (pitch, octave) = pitch_pair(event.note);
                 let slot = if let Some(slot) = poly_existing_slot(pattern, cell, pitch, octave) {
                     let mut note = pattern.notes[slot].expect("matched live note");

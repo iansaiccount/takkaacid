@@ -197,8 +197,9 @@ impl DeviceKind {
 
     /// Whether this kind's sound is a stored sample the first frame and the rate change reload.
     ///
-    /// Written out for the reason [`DeviceKind::has_kit`] is: the RE-PLAYER is the one kind whose sound is neither a kit
-    /// nor a patch, and borrowing `has_patch` would make the sampler's zone patch and this sample one answer.
+    /// Written out for the reason [`DeviceKind::has_kit`] is: the RE-PLAYER and the CHOPPER are the kinds whose sound is
+    /// neither a kit nor a patch, and borrowing `has_patch` would make the sampler's zone patch and this sample one
+    /// answer.
     pub fn has_sample(self) -> bool {
         match self {
             DeviceKind::Acid => false,
