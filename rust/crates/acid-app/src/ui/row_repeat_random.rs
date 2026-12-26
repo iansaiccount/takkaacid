@@ -18,9 +18,10 @@ use super::{PanelState, controls, layout, learn, panel, stepper, theme, tips, tr
 
 /// A cell of `width` design pixels flush against `row`'s right wall, `offset` design pixels in from it, clamped inside
 /// the row at small scales.
-fn right_cell(row: Rect, s: f32, offset: f32, width: f32) -> Rect {
-    let width = (width * s).min(row.width()).max(0.0);
-    let right = (row.right() - offset * s).clamp(row.left() + width, row.right());
+fn right_cell(row: Rect, _s: f32, offset: f32, width: f32) -> Rect {
+    let unit = (row.height() / layout::PERFORM_TOP_ROW_HEIGHT).max(0.0);
+    let width = (width * unit).min(row.width()).max(0.0);
+    let right = (row.right() - offset * unit).clamp(row.left() + width, row.right());
     Rect::from_min_size(
         Pos2::new(right - width, row.top()),
         vec2(width, row.height()),
@@ -71,9 +72,10 @@ pub struct BarsLayout {
 }
 
 /// Lay the `BARS` arrows and value well across the full height of the upper-row cell.
-pub fn bars_layout(cell: Rect, s: f32) -> BarsLayout {
-    let key_w = (24.0 * s).min(cell.width() * 0.35).max(1.0);
-    let gap = 2.0 * s;
+pub fn bars_layout(cell: Rect, _s: f32) -> BarsLayout {
+    let unit = (cell.height() / layout::PERFORM_TOP_ROW_HEIGHT).max(0.0);
+    let key_w = (24.0 * unit).min(cell.width() * 0.35).max(1.0);
+    let gap = 2.0 * unit;
     let half = ((cell.height() - gap) / 2.0).max(1.0);
     let up = Rect::from_min_size(Pos2::new(cell.left(), cell.top()), vec2(key_w, half));
     let down_top = cell.top() + half + gap;
@@ -291,7 +293,8 @@ fn paint_bars(painter: &egui::Painter, rect: Rect, bars: usize, s: f32, p: &them
         egui::StrokeKind::Inside,
     );
     let font = theme::legend((rect.height() * 0.45).max(8.0 * s));
-    let pad = 6.0 * s;
+    let unit = (rect.height() / layout::PERFORM_TOP_ROW_HEIGHT).max(0.0);
+    let pad = 6.0 * unit;
     painter.text(
         Pos2::new(rect.left() + pad, rect.center().y),
         Align2::LEFT_CENTER,

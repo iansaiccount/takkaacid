@@ -39,6 +39,8 @@ pub const UPPER_GAP: f32 = theme::GAP;
 pub const REPEAT_RANDOM_WIDTH: f32 = 132.0;
 pub const BARS_WIDTH: f32 = 100.0;
 pub const RESET_WIDTH: f32 = 104.0;
+/// Design height of the upper row above the shared performance row.
+pub const PERFORM_TOP_ROW_HEIGHT: f32 = PERFORM_BAND_HEIGHT - PERFORM_ROW_HEIGHT - theme::GAP;
 /// Design height of a rectangular key: the same as the transport row's bottom keys.
 pub const BUTTON_HEIGHT: f32 = 44.0;
 /// Design width of the patch select button in the shared performance row's open middle.
@@ -1007,7 +1009,7 @@ mod alignment_tests {
 
     #[test]
     fn the_shared_right_cluster_aligns_with_the_upper_row_cluster() {
-        for factor in [0.65, 1.0, 1.6] {
+        for factor in [0.5, 0.65, 1.0, 1.6, 2.0] {
             let window = Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * factor);
             let l = layout(window);
             let s = scale(window);

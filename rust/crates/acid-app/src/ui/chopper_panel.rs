@@ -1,5 +1,6 @@
 //! The CHOPPER's face: the six tone dials and `SPEED`, the `ADSR`/`LFO1`/`LFO2` boxes, the break heading, the shared
-//! performance row whose upper row draws `REPEAT RANDOM`, `AMOUNT` and `BARS`, and no `ZONE`/`PATCH` or patch card.
+//! performance row whose upper row draws `RESET`, `REPEAT RANDOM` and `BARS`, with `AMOUNT` in the shared row's `SCALE`
+//! cell, and no `ZONE`/`PATCH` or patch card.
 //!
 //! It is the sampler/RE-PLAYER panel family: the tone dials are `crate::knobs::Knob`'s six (the sampler's tone is the
 //! 303's tone, and the chopper's too), and the `ADSR` and LFO boxes are the shared `row_env`/`row_lfo` rows. The controls
