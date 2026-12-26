@@ -175,7 +175,11 @@ fn poly_note_fits(kind: DeviceKind, pattern: &Pattern, event: RecordEvent) -> bo
     if !event.on
         || !matches!(
             kind,
-            DeviceKind::PolySampler | DeviceKind::Fm | DeviceKind::Juno | DeviceKind::Tx81z
+            DeviceKind::PolySampler
+                | DeviceKind::Fm
+                | DeviceKind::Juno
+                | DeviceKind::Tx81z
+                | DeviceKind::Chopper
         )
     {
         return true;
@@ -227,11 +231,14 @@ pub fn apply_note_event(
                 pattern.steps[cell].hit(drum, accent);
                 true
             }
+            // A CHOPPER note is a slice trigger (MIDI 36..36+n), not a played pitch: it is stored as the roll note its
+            // MIDI number names, which is how the roll face and the slice machine read the same trigger.
             DeviceKind::PolySampler
             | DeviceKind::Fm
             | DeviceKind::Juno
             | DeviceKind::Tx81z
-            | DeviceKind::RePlayer => {
+            | DeviceKind::RePlayer
+            | DeviceKind::Chopper => {
                 let (pitch, octave) = pitch_pair(event.note);
                 let slot = if let Some(slot) = poly_existing_slot(pattern, cell, pitch, octave) {
                     let mut note = pattern.notes[slot].expect("matched live note");
@@ -280,7 +287,8 @@ pub fn apply_note_event(
             | DeviceKind::Fm
             | DeviceKind::Juno
             | DeviceKind::Tx81z
-            | DeviceKind::RePlayer => {
+            | DeviceKind::RePlayer
+            | DeviceKind::Chopper => {
                 if let Some(slot) = note.slot
                     && let Some(Some(mut live)) = pattern.notes.get(slot).copied()
                 {
@@ -324,7 +332,8 @@ pub fn close_pending(
             | DeviceKind::Fm
             | DeviceKind::Juno
             | DeviceKind::Tx81z
-            | DeviceKind::RePlayer => {
+            | DeviceKind::RePlayer
+            | DeviceKind::Chopper => {
                 if let Some(slot) = pending_note.slot
                     && let Some(Some(mut live)) = pattern.notes.get(slot).copied()
                 {
@@ -481,6 +490,12 @@ impl Controller {
         self.full_notified.clear();
         panel.record.phase = Phase::Idle;
         panel.record.undo_available = false;
+    }
+
+    /// Register a live pattern published outside recording (the CHOPPER's `REPEAT RANDOM` re-roll) so the next
+    /// [`check_manual`](Self::check_manual) adopts it instead of clearing the record-undo stack.
+    pub fn note_published_live(&mut self, number: usize, pattern: std::sync::Arc<Pattern>) {
+        self.published_patterns.insert(number, pattern);
     }
 
     /// Observe pattern changes made outside recording: a manual edit clears the record-undo stack;

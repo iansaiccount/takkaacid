@@ -242,6 +242,7 @@ fn main() -> eframe::Result {
                 clipboard_checked: None,
                 song_sync: acid_app::song::SongSync::new(),
                 record: acid_app::record::Controller::new(),
+                repeat_random: acid_app::repeat_random::Runner::new(),
                 song_edit: acid_app::song_edit::SongEdit::new(),
                 quit_settled: false,
             }))
@@ -478,6 +479,15 @@ fn apply_drum_edits(rack: &device::Rack, panel: &mut panel_ui::PanelState) {
     }
 }
 
+/// The seed a frame's `REPEAT RANDOM` roll uses: the clock, so each bar's roll differs from the last. A randomiser that
+/// repeats is a bug; the seed is a parameter of `repeat_random::Runner::pump` so a test can replay a roll.
+fn roll_seed() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_nanos() as u64)
+        .unwrap_or(1)
+}
+
 /// Apply a change of the eco flag — the panel's own and the one the mixer factory reads — and say whether the stream has to be
 /// rebuilt for it.
 ///
@@ -631,6 +641,8 @@ struct TakkaApp {
     song_sync: acid_app::song::SongSync,
     /// The live record controller: arms, passes, clip writes and the record-undo stack.
     record: acid_app::record::Controller,
+    /// The CHOPPER's live `REPEAT RANDOM`: re-rolls a live pattern at each bar wrap, keeping the bank untouched.
+    repeat_random: acid_app::repeat_random::Runner,
     /// Timeline clip edit history and the open bar-editor session.
     song_edit: acid_app::song_edit::SongEdit,
     /// Whether a window close already ran the quit settlement, so `on_exit` does not repeat it.
@@ -698,6 +710,17 @@ impl eframe::App for TakkaApp {
         self.poll_clipboard();
         self.drain_clipboard(ctx);
         self.drain_pattern();
+        // The re-roll publishes the live pattern before the record controller reads it, so a song pass captures the
+        // evolution on the same frame the bar wrapped and the publish is not mistaken for a manual edit.
+        let pump = self.repeat_random.pump(&self.rack, roll_seed());
+        for (number, pattern) in pump.published {
+            self.record.note_published_live(number, pattern);
+        }
+        for number in pump.commits {
+            if acid_app::repeat_random::commit(&mut self.rack, number) {
+                self.panel.dirty = true;
+            }
+        }
         if self.song_edit.sync(&mut self.rack, &mut self.panel) {
             self.record.note_manual_edit(&mut self.panel);
             self.song_sync.mark_dirty();
@@ -961,6 +984,7 @@ impl TakkaApp {
                 ))
             }),
             device::DeviceKind::RePlayer => false,
+            device::DeviceKind::Chopper => false,
         } && !self.panel.a_card_is_up();
         let timeline = self.panel.timeline;
         let presses = ctx.input_mut(|input| {
@@ -1438,7 +1462,8 @@ impl TakkaApp {
                         | device::DeviceKind::Fm
                         | device::DeviceKind::Juno
                         | device::DeviceKind::Tx81z
-                        | device::DeviceKind::RePlayer => {
+                        | device::DeviceKind::RePlayer
+                        | device::DeviceKind::Chopper => {
                             if let Some(demo) = demo::songs().into_iter().nth(index) {
                                 if !self.confirm_replace("loading a demo") {
                                     return;
@@ -1682,6 +1707,16 @@ impl TakkaApp {
                     if let Some(words) = said_replayer.into_iter().next() {
                         said = Some(words);
                     }
+                    // And every CHOPPER's stored break: decoded whole from `<data>/breaks` at the new rate, markers kept
+                    // in seconds and re-clamped.
+                    let said_chopper = acid_app::persist::republish_chopper_breaks(
+                        &self.rack,
+                        rate,
+                        &acid_app::persist::data_dir(),
+                    );
+                    if let Some(words) = said_chopper.into_iter().next() {
+                        said = Some(words);
+                    }
                 }
                 Some(_) => {}
             }
@@ -1814,6 +1849,12 @@ impl TakkaApp {
             {
                 said = Some(words);
             }
+            if let Some(words) = acid_app::persist::fill_chopper_breaks(&self.rack, rate, &data_dir)
+                .into_iter()
+                .next()
+            {
+                said = Some(words);
+            }
             if let Some(words) = said {
                 self.panel.notice = Some((words, std::time::Instant::now()));
             }
@@ -1837,6 +1878,10 @@ impl TakkaApp {
                 device::DeviceKind::Juno => {
                     let banks = acid_app::persist::list_juno_banks(&acid_app::persist::data_dir());
                     acid_app::juno_banks::banks(&banks)
+                }
+                device::DeviceKind::Chopper => {
+                    let breaks = acid_app::persist::list_breaks(&acid_app::persist::data_dir());
+                    acid_app::break_banks::banks(&breaks)
                 }
                 device::DeviceKind::Acid
                 | device::DeviceKind::Drums
@@ -2584,6 +2629,7 @@ impl TakkaApp {
             panel_ui::SampleDoor::SamplerImport => self.import_sample_from(path),
             panel_ui::SampleDoor::DraftZone => self.stage_draft_zone_from(path),
             panel_ui::SampleDoor::RePlayer(number) => self.land_replayer_sample(number, path),
+            panel_ui::SampleDoor::Chopper(number) => self.land_chopper_break(number, path),
         }
     }
 
@@ -2663,6 +2709,44 @@ impl TakkaApp {
             Ok(name) => {
                 self.panel.dirty = true;
                 self.notice(format!("replayer sample: {name}"));
+            }
+            Err(error) => {
+                let file = path
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| path.display().to_string());
+                self.notice(format!("could not import {file}: {error}"));
+            }
+        }
+    }
+
+    /// The CHOPPER's break card `LOAD` door: decode the chosen file whole to mono at the engine rate, normalise it to
+    /// `CEILING`, store the WAV under `<data>/breaks/`, publish it and its bar markers on the device the door named, and
+    /// mark the session unsaved.
+    ///
+    /// The import is `persist::import_break`; the state and panel landing is [`panel_ui::break_card::land_break`], the
+    /// same function the live test calls. A file that will not decode is a `notice` and leaves the machine's old break
+    /// intact.
+    fn land_chopper_break(&mut self, number: usize, path: std::path::PathBuf) {
+        let Some(rate) = self.sample_rate() else {
+            self.notice("the stream is not open yet".to_string());
+            return;
+        };
+        let Some(shared) = self
+            .rack
+            .devices()
+            .iter()
+            .find(|device| device.number == number)
+            .map(|device| std::sync::Arc::clone(&device.state))
+        else {
+            self.notice("no device there".to_string());
+            return;
+        };
+        let data = persist::data_dir();
+        match panel_ui::break_card::land_break(&mut self.panel, &shared, &path, rate, &data) {
+            Ok(name) => {
+                self.panel.dirty = true;
+                self.notice(format!("chopper break: {name}"));
             }
             Err(error) => {
                 let file = path
@@ -3009,6 +3093,28 @@ impl TakkaApp {
                         }
                         Err(error) => self.notice(format!("could not import SysEx: {error}")),
                     }
+                }
+            }
+            device::Request::SetChopperBreak { bank, name } => {
+                let Some(rate) = self.sample_rate() else {
+                    self.notice("the stream is not open yet".to_string());
+                    return;
+                };
+                if !matches!(self.rack.device().kind(), device::DeviceKind::Chopper) {
+                    return;
+                }
+                let shared = std::sync::Arc::clone(&self.rack.device().state);
+                let data = acid_app::persist::data_dir();
+                match panel_ui::break_picker::land_break(
+                    &mut self.panel,
+                    &shared,
+                    &bank,
+                    &name,
+                    rate,
+                    &data,
+                ) {
+                    Ok(name) => self.notice(format!("chopper break: {name}")),
+                    Err(error) => self.notice(format!("could not load break {name}: {error}")),
                 }
             }
             device::Request::SetPatch(name) => {

@@ -1,0 +1,459 @@
+//! The chopper engine: one break cut into a section per grid step and played through the sampler's ten-voice pool.
+//!
+//! The break is a 600 Hz sine unless a test needs to see *where* in it the read position is — then a slice's output
+//! is audible only over that slice's own time span, and `rms` per slice says which section a note played.
+
+use std::sync::Arc;
+
+use acid_core::adsr::AmpEnvSettings;
+use acid_core::analysis::{dominant_hz, rms};
+use acid_core::chopper::{Chopper, ChopperMachine, SLICE_BASE, play_in_order};
+use acid_core::lfo::Setting;
+use acid_core::pattern::{DEFAULT_VELOCITY, Grid, Note, Pattern};
+use acid_core::pitch::Pitch;
+use acid_core::sampler::Tone;
+
+const SR: f32 = 48_000.0;
+const TONE_HZ: f32 = 600.0;
+
+fn sine_break(seconds: f32) -> Arc<[f32]> {
+    let n = (SR * seconds) as usize;
+    (0..n)
+        .map(|i| (core::f32::consts::TAU * TONE_HZ * i as f32 / SR).sin())
+        .collect::<Vec<_>>()
+        .into()
+}
+
+/// A break whose `count` slices each carry their own frequency, so a slice's rendered audio names which one was
+/// struck: slice `i` is a sine at `220 + 60 * i` Hz.
+fn per_slice_break(seconds: f32, count: usize) -> Arc<[f32]> {
+    let n = (SR * seconds) as usize;
+    (0..n)
+        .map(|i| {
+            let slice = i * count / n;
+            let hz = 220.0 + 60.0 * slice as f32;
+            (core::f32::consts::TAU * hz * i as f32 / SR).sin()
+        })
+        .collect::<Vec<_>>()
+        .into()
+}
+
+/// A break whose `count` slices all carry the same 600 Hz tone at a different level, so every slice note plays the
+/// same pitch: slice `i` is `(i + 1) / count` of full scale.
+fn scaled_break(seconds: f32, count: usize) -> Arc<[f32]> {
+    let n = (SR * seconds) as usize;
+    (0..n)
+        .map(|i| {
+            let slice = i * count / n;
+            let level = (slice + 1) as f32 / count as f32;
+            level * (core::f32::consts::TAU * TONE_HZ * i as f32 / SR).sin()
+        })
+        .collect::<Vec<_>>()
+        .into()
+}
+
+fn open_tone() -> Tone {
+    Tone {
+        tuning: 0.5,
+        cutoff: 1.0,
+        resonance: 0.0,
+        env_mod: 0.0,
+        decay: 1.0,
+        accent: 0.0,
+    }
+}
+
+/// An envelope held at constant full level, so any change in the rendered audio is the source's, not the envelope's.
+fn flat_env() -> AmpEnvSettings {
+    AmpEnvSettings {
+        attack: 0.0,
+        decay: 1.0,
+        sustain: 1.0,
+        release: 0.0,
+    }
+}
+
+fn chopper_machine(
+    sample: Arc<[f32]>,
+    bar_start: f32,
+    bar_end: f32,
+    grid: Grid,
+    speed: u8,
+) -> ChopperMachine {
+    let mut machine = ChopperMachine::new(SR);
+    machine.set_break(sample, bar_start, bar_end);
+    machine.set_grid(grid);
+    machine.set_params(open_tone(), [Setting::default(); 2], speed);
+    machine.set_amp_env(flat_env());
+    machine
+}
+
+fn render_machine(machine: &mut ChopperMachine, samples: usize) -> Vec<f32> {
+    let mut out = vec![0.0f32; samples];
+    machine.render(&mut out);
+    out
+}
+
+fn note_at_midi(midi: u8, start: u8, length: u16) -> Note {
+    let offset = i32::from(midi) - 12;
+    let pitch = Pitch::ALL[offset.rem_euclid(12) as usize];
+    let octave = offset.div_euclid(12) as i8;
+    Note::new(pitch, octave, 127, false, start, length)
+}
+
+fn chopper_with_break() -> Chopper {
+    let mut chopper = Chopper::new(SR);
+    chopper.set_break(sine_break(1.0), 0.0, 1.0);
+    chopper.set_params(open_tone(), [Setting::default(); 2], 1);
+    chopper.set_amp_env(flat_env());
+    chopper.set_bpm(120.0);
+    chopper
+}
+
+#[test]
+fn slicing_follows_the_grid() {
+    let sample = sine_break(2.0);
+    let len = sample.len() as f32;
+    for grid in Grid::ALL {
+        let machine = chopper_machine(Arc::clone(&sample), 0.0, 2.0, grid, 1);
+        let n = grid.steps_per_bar();
+        let slices = machine.slices();
+        assert_eq!(
+            slices.len(),
+            n,
+            "{} divides the bar into {n} slices",
+            grid.name()
+        );
+        let span = len / n as f32;
+        assert_eq!(slices[0].start, 0.0);
+        assert_eq!(slices[n - 1].end, len, "the last slice ends at the bar end");
+        for (i, slice) in slices.iter().enumerate() {
+            let start = span * i as f32;
+            assert!((slice.start - start).abs() <= 0.5, "slice {i} start");
+            assert!(
+                (slice.end - slice.start - span).abs() <= 0.5,
+                "slice {i} has an equal span"
+            );
+            if i + 1 < n {
+                assert_eq!(slice.end, slices[i + 1].start, "slices are contiguous");
+            }
+        }
+    }
+
+    // A marker change re-slices over the new span.
+    let mut machine = chopper_machine(Arc::clone(&sample), 0.0, 2.0, Grid::EighthTriplet, 1);
+    machine.set_break(Arc::clone(&sample), 0.5, 1.5);
+    let slices = machine.slices();
+    assert_eq!(slices.len(), 12);
+    assert_eq!(slices[0].start, 0.5 * SR);
+    assert_eq!(slices[11].end, 1.5 * SR);
+    assert!((slices[0].end - slices[0].start - (SR / 12.0)).abs() <= 0.5);
+
+    // Markers clamp to the break; a zero or reversed span has no slices.
+    let clamped = chopper_machine(Arc::clone(&sample), -1.0, 100.0, Grid::Sixteenth, 1);
+    assert_eq!(clamped.slices()[0].start, 0.0);
+    assert_eq!(clamped.slices()[15].end, len);
+    let empty = chopper_machine(Arc::clone(&sample), 0.75, 0.25, Grid::Sixteenth, 1);
+    assert!(empty.slices().is_empty());
+    assert!(ChopperMachine::new(SR).slices().is_empty());
+}
+
+#[test]
+fn a_note_plays_only_its_slice() {
+    let sample = per_slice_break(1.0, 16);
+    let full = sample.len();
+    let span = full / 16;
+    let mut machine = chopper_machine(sample, 0.0, 1.0, Grid::Sixteenth, 1);
+    let slices = machine.slices().to_vec();
+    assert_eq!(slices.len(), 16);
+    assert_eq!(slices[0].start, 0.0);
+    assert_eq!(slices[15].end, full as f32);
+
+    let struck = 5usize;
+    machine.note_on(SLICE_BASE + struck as u8, 1.0);
+    assert_eq!(machine.sounding(), 1, "the slice note strikes a voice");
+
+    let out = render_machine(&mut machine, full);
+    // Slice 5's own tone is 220 + 60 * 5 = 520 Hz: the note plays section 5 and no other section's material.
+    let hz = dominant_hz(&out[100..1_300], SR);
+    assert!(
+        (hz - 520.0).abs() < 20.0,
+        "slice 5 plays its own 520 Hz section, got {hz}"
+    );
+    assert!(
+        rms(&out[100..span - 600]) > 0.1,
+        "the slice sounds over its span"
+    );
+    assert!(
+        rms(&out[span + 600..span + 1_600]) < 0.005,
+        "the slice ends at its span, got {}",
+        rms(&out[span + 600..span + 1_600])
+    );
+    assert!(
+        rms(&out[2 * span..full]) < 0.005,
+        "nothing plays after the slice"
+    );
+
+    // A different slice note plays a different section of the same break.
+    let mut first = chopper_machine(per_slice_break(1.0, 16), 0.0, 1.0, Grid::Sixteenth, 1);
+    first.note_on(SLICE_BASE, 1.0);
+    let first_out = render_machine(&mut first, full);
+    let first_hz = dominant_hz(&first_out[100..1_300], SR);
+    assert!(
+        (first_hz - 220.0).abs() < 20.0,
+        "slice 0 plays its own 220 Hz section, got {first_hz}"
+    );
+
+    // Out-of-range notes start no voice.
+    let mut out_of_range = chopper_machine(sine_break(1.0), 0.0, 1.0, Grid::Sixteenth, 1);
+    out_of_range.note_on(SLICE_BASE - 1, 1.0);
+    assert_eq!(
+        out_of_range.sounding(),
+        0,
+        "below the slice base is ignored"
+    );
+    out_of_range.note_on(SLICE_BASE + 16, 1.0);
+    assert_eq!(out_of_range.sounding(), 0, "past the last slice is ignored");
+    assert!(out_of_range.strike(SLICE_BASE + 16, 1.0, false).is_none());
+
+    // The slice count follows the grid: 12 slices leaves MIDI 36 + 12 out of range and 36 + 11 in range.
+    let mut triplet = chopper_machine(sine_break(1.0), 0.0, 1.0, Grid::EighthTriplet, 1);
+    triplet.note_on(SLICE_BASE + 12, 1.0);
+    assert_eq!(triplet.sounding(), 0);
+    triplet.note_on(SLICE_BASE + 11, 1.0);
+    assert_eq!(triplet.sounding(), 1);
+}
+
+#[test]
+fn speed_is_repitch_not_pitch_tracking() {
+    let sample = sine_break(1.0);
+    // Grid Sixteenth over 1 s: slice 0 is samples 0..3000.
+    let render_at = |speed: u8| {
+        let mut machine = chopper_machine(Arc::clone(&sample), 0.0, 1.0, Grid::Sixteenth, speed);
+        machine.note_on(SLICE_BASE, 1.0);
+        render_machine(&mut machine, 7_000)
+    };
+    let half = render_at(0);
+    let norm = render_at(1);
+    let double = render_at(2);
+
+    let half_hz = dominant_hz(&half[100..1_300], SR);
+    let norm_hz = dominant_hz(&norm[100..1_300], SR);
+    let double_hz = dominant_hz(&double[100..1_300], SR);
+    assert!(
+        (norm_hz - TONE_HZ).abs() < 25.0,
+        "NORM plays the break at its native rate, got {norm_hz}"
+    );
+    assert!(
+        (double_hz - 2.0 * TONE_HZ).abs() < 50.0,
+        "DOUBLE plays an octave up, got {double_hz}"
+    );
+    assert!(
+        (half_hz - TONE_HZ / 2.0).abs() < 15.0,
+        "HALF plays an octave down, got {half_hz}"
+    );
+
+    // The region is consumed at that rate: DOUBLE is done by sample 1500, NORM by 3000, HALF still runs at 5000.
+    assert!(
+        rms(&double[1_800..2_400]) < 0.005,
+        "DOUBLE finishes its slice in half the time"
+    );
+    assert!(
+        rms(&norm[1_800..2_400]) > 0.1,
+        "NORM still plays inside its slice"
+    );
+    assert!(
+        rms(&norm[3_600..5_400]) < 0.005,
+        "NORM finishes at the slice boundary"
+    );
+    assert!(
+        rms(&half[3_600..5_400]) > 0.1,
+        "HALF stretches the slice over double the time"
+    );
+
+    // Different slice notes at the same speed select the slice only: the slice's level changes, the pitch ratio never.
+    let scaled = scaled_break(1.0, 16);
+    let render_slice = |slice: u8| {
+        let mut machine = chopper_machine(Arc::clone(&scaled), 0.0, 1.0, Grid::Sixteenth, 1);
+        machine.note_on(SLICE_BASE + slice, 1.0);
+        render_machine(&mut machine, 48_000)
+    };
+    let first = render_slice(0);
+    let fifth = render_slice(5);
+    let first_hz = dominant_hz(&first[100..1_300], SR);
+    let fifth_hz = dominant_hz(&fifth[100..1_300], SR);
+    assert!(
+        (first_hz - TONE_HZ).abs() < 25.0,
+        "slice 0 plays native, got {first_hz}"
+    );
+    assert!(
+        (fifth_hz - TONE_HZ).abs() < 25.0,
+        "slice 5 plays native, got {fifth_hz}"
+    );
+    assert!(
+        (first_hz - fifth_hz).abs() < 1.0,
+        "the slice note changes the section, never the pitch ratio"
+    );
+    let level_ratio = rms(&fifth[100..2_400]) / rms(&first[100..2_400]);
+    assert!(
+        (level_ratio - 6.0).abs() < 0.6,
+        "slice 5 is six times slice 0's level, got {level_ratio}"
+    );
+    assert!(
+        rms(&fifth[3_600..4_800]) < 0.005,
+        "both slices end at the same span"
+    );
+}
+
+#[test]
+fn tails_overlap_across_slices() {
+    // Grid Sixteenth over 8 s: each slice is 0.5 s, long enough to outlast the release.
+    let sample = sine_break(8.0);
+    let mut machine = chopper_machine(sample, 0.0, 8.0, Grid::Sixteenth, 1);
+    machine.set_amp_env(AmpEnvSettings {
+        attack: 0.0,
+        decay: 1.0,
+        sustain: 1.0,
+        release: 0.75, // ~298 ms
+    });
+
+    machine.note_on(SLICE_BASE, 1.0);
+    assert_eq!(machine.sounding(), 1);
+    let _ = render_machine(&mut machine, 4_800);
+
+    machine.note_on(SLICE_BASE + 1, 1.0);
+    assert_eq!(
+        machine.sounding(),
+        2,
+        "the next slice strikes while the first still sounds"
+    );
+    let both = render_machine(&mut machine, 4_800);
+    assert!(rms(&both) > 0.1, "both slices sound together");
+
+    machine.note_off(SLICE_BASE);
+    machine.note_off(SLICE_BASE + 1);
+    assert_eq!(
+        machine.sounding(),
+        2,
+        "a released voice still sounds its tail"
+    );
+    let early = render_machine(&mut machine, 4_800);
+    let late = render_machine(&mut machine, 4_800);
+    let early_level = rms(&early);
+    let late_level = rms(&late);
+    assert!(
+        early_level > 0.1,
+        "the tail is audible at the start of the release, got {early_level}"
+    );
+    assert!(
+        late_level > 0.0,
+        "the release is still fading, got {late_level}"
+    );
+    assert!(
+        early_level > late_level * 1.3,
+        "the amp envelope fades the tail: {early_level} then {late_level}"
+    );
+
+    let tail = render_machine(&mut machine, 14_400);
+    assert_eq!(
+        machine.sounding(),
+        0,
+        "the release finishes and the voices go idle"
+    );
+    let quiet = rms(&tail[6_000..]);
+    assert!(quiet < 0.005, "silence after the release, got {quiet}");
+}
+
+#[test]
+fn grid_change_reslices_and_keeps_a_sounding_voice() {
+    let sample = sine_break(1.0);
+    let mut machine = chopper_machine(sample, 0.0, 1.0, Grid::Sixteenth, 1);
+    assert_eq!(machine.slices().len(), 16);
+
+    machine.note_on(SLICE_BASE, 1.0);
+    assert_eq!(machine.sounding(), 1);
+    // The old slice 0 is samples 0..3000; the 32-step grid would make it 0..1500.
+    machine.set_grid(Grid::ThirtySecond);
+    assert_eq!(machine.slices().len(), 32, "the grid re-slices the table");
+    assert_eq!(machine.sounding(), 1, "the struck voice keeps sounding");
+
+    let out = render_machine(&mut machine, 6_000);
+    assert!(
+        rms(&out[1_800..2_400]) > 0.1,
+        "the struck voice kept its old 1/16 region"
+    );
+    assert!(
+        rms(&out[3_600..5_400]) < 0.005,
+        "the struck voice ends where its old region ended"
+    );
+
+    // The next note uses the new slice count: the 32nd slice is now reachable.
+    machine.note_on(SLICE_BASE + 31, 1.0);
+    assert_eq!(
+        machine.sounding(),
+        2,
+        "MIDI 36 + 31 starts a voice on the 1/32 grid"
+    );
+}
+
+#[test]
+fn set_pattern_reslices_the_chopper_to_the_pattern_grid() {
+    let mut chopper = chopper_with_break();
+    // On the 1/32 grid the last slice is MIDI 36 + 31; that note only exists once set_pattern re-slices.
+    let mut pattern = Pattern::empty_in(Grid::ThirtySecond);
+    assert!(
+        pattern
+            .add_note(note_at_midi(SLICE_BASE + 31, 0, 1))
+            .is_some()
+    );
+    chopper.set_pattern(Arc::new(pattern));
+    chopper.start();
+    let mut out = vec![0.0f32; 4_000];
+    chopper.render(&mut out);
+    assert!(
+        rms(&out[..2_400]) > 0.01,
+        "the 32nd slice triggers once the pattern's grid re-slices the engine"
+    );
+
+    // A note outside the new grid's slice range stays silent.
+    let mut chopper = chopper_with_break();
+    let mut pattern = Pattern::empty_in(Grid::Sixteenth);
+    assert!(
+        pattern
+            .add_note(note_at_midi(SLICE_BASE + 16, 0, 1))
+            .is_some()
+    );
+    chopper.set_pattern(Arc::new(pattern));
+    chopper.start();
+    let mut out = vec![0.0f32; 4_000];
+    chopper.render(&mut out);
+    assert!(
+        rms(&out) < 0.005,
+        "MIDI 36 + 16 has no slice on the 1/16 grid"
+    );
+}
+
+#[test]
+fn play_in_order_is_every_slice_once_in_order() {
+    for grid in Grid::ALL {
+        let pattern = play_in_order(grid);
+        let notes: Vec<Note> = pattern.notes().copied().collect();
+        assert_eq!(
+            notes.len(),
+            grid.steps_per_bar(),
+            "{} has one note per slice",
+            grid.name()
+        );
+        for (i, note) in notes.iter().enumerate() {
+            assert_eq!(
+                note.midi(),
+                i32::from(SLICE_BASE) + i as i32,
+                "slice {i} is MIDI 36+{i}"
+            );
+            assert_eq!(usize::from(note.start), i, "slice {i} starts on cell {i}");
+            assert_eq!(note.length, 1, "each slice holds one cell");
+            assert_eq!(note.velocity, DEFAULT_VELOCITY);
+            assert!(!note.accent, "the default plays every slice plainly");
+        }
+    }
+}

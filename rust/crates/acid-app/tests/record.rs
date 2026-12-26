@@ -11,9 +11,10 @@ use acid_app::persist::SavedState;
 use acid_app::record::{
     self, Controller, PendingNotes, Phase, RecordMode, RecordTargets, TrackArms,
 };
+use acid_app::repeat_random::Runner;
 use acid_app::ui::PanelState;
 use acid_core::drums::Drum;
-use acid_core::pattern::{Grid, Pattern, Step};
+use acid_core::pattern::{DEFAULT_VELOCITY, Grid, Note, Pattern, Step};
 use acid_core::pitch::Pitch;
 
 fn rack() -> Rack {
@@ -729,4 +730,133 @@ fn controller_song_automation_touch_release_and_manual_clear() {
 
 fn shared_cutoff(rack: &Rack, value: f32) {
     rack.devices()[0].state.cutoff.set(value);
+}
+
+/// A CHOPPER's live `REPEAT RANDOM` evolution reaches the song record, because record reads the published live
+/// pattern and not the stored bank slot.
+#[test]
+fn song_record_captures_the_rerolled_pattern() {
+    let mut rack = rack();
+    let index = rack.add(DeviceKind::Chopper).expect("room for a chopper");
+    let number = rack.devices()[index].number;
+    rack.song_runtime()
+        .set_source(acid_app::song::PlaybackSource::Song);
+    let mut panel = PanelState::default();
+    panel.record.targets.song = true;
+    panel.record.arms_mut(number).note = true;
+    let mut controller = Controller::new();
+    let mut runner = Runner::new();
+
+    // A slice trigger on the first step, MIDI 36: slice 0.
+    let mut start = Pattern::empty();
+    start
+        .add_note(Note::new(Pitch::C, 2, DEFAULT_VELOCITY, false, 0, 1))
+        .expect("room for a note");
+    {
+        let device = rack.device_mut_at(index).expect("index in range");
+        device.bank.replace(device.bank.current(), start);
+        device.state.set_pattern(Arc::new(start));
+        device.state.set_chopper_repeat_random(true);
+        device.state.set_chopper_amount(1.0);
+    }
+    let bank = *rack.devices()[index].bank.current_pattern();
+
+    rack.song_runtime().publish_playhead(0);
+    controller.request_record(&mut rack, &mut panel);
+    controller.pump(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Recording);
+
+    // One bar runs to its wrap, and the re-roll publishes a new live pattern.
+    let state = &rack.devices()[index].state;
+    for step in 0..state.pattern().len() {
+        state.position.store(step, Ordering::Relaxed);
+        runner.pump(&rack, 42);
+    }
+    let rolled = *state.pattern();
+    assert_ne!(rolled, bank, "the re-roll moved the live pattern");
+    controller.pump(&mut rack, &mut panel);
+
+    let filled = rack
+        .record_fill()
+        .expect("a song pass keeps a fill")
+        .patterns
+        .get(&number)
+        .expect("the chopper's fill is in the pass");
+    assert_eq!(
+        **filled, rolled,
+        "the record fill carries the re-rolled live pattern"
+    );
+    assert_ne!(
+        **filled, bank,
+        "the record fill does not read the stored bank pattern"
+    );
+}
+
+/// A `REPEAT RANDOM` re-roll is not a manual edit: it is registered with the record controller, so the record-undo
+/// stack survives the roll and `UNDO RECORD` stays available after a pass recorded with the key on.
+#[test]
+fn repeat_random_rerolls_do_not_clear_record_undo() {
+    let mut rack = rack();
+    let index = rack.add(DeviceKind::Chopper).expect("room for a chopper");
+    let number = rack.devices()[index].number;
+    rack.song_runtime()
+        .set_source(acid_app::song::PlaybackSource::Song);
+    let mut panel = PanelState::default();
+    panel.record.targets.song = true;
+    panel.record.arms_mut(number).note = true;
+    let mut controller = Controller::new();
+    let mut runner = Runner::new();
+
+    let mut start = Pattern::empty();
+    start
+        .add_note(Note::new(Pitch::C, 2, DEFAULT_VELOCITY, false, 0, 1))
+        .expect("room for a note");
+    {
+        let device = rack.device_mut_at(index).expect("index in range");
+        device.bank.replace(device.bank.current(), start);
+        device.state.set_pattern(Arc::new(start));
+        device.state.set_chopper_repeat_random(true);
+        device.state.set_chopper_amount(1.0);
+    }
+
+    rack.song_runtime().publish_playhead(0);
+    controller.check_manual(&rack, &mut panel);
+    controller.request_record(&mut rack, &mut panel);
+    controller.pump(&mut rack, &mut panel);
+    controller.check_manual(&rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Recording);
+    assert_eq!(
+        controller.undo_depth(),
+        1,
+        "the pass pushed a record-undo entry"
+    );
+
+    // Run a bar to its wrap: the re-roll publishes the rolled live pattern and registers it as the controller's own
+    // publish, the way `main`'s frame does. The undo stack must survive.
+    let steps = rack.devices()[index].state.pattern().len();
+    let mut rolls = 0;
+    for step in 0..steps {
+        rack.devices()[index]
+            .state
+            .position
+            .store(step, Ordering::Relaxed);
+        let pump = runner.pump(&rack, 42);
+        rolls += pump.published.len();
+        for (device, pattern) in pump.published {
+            controller.note_published_live(device, pattern);
+        }
+        controller.pump(&mut rack, &mut panel);
+        controller.check_manual(&rack, &mut panel);
+    }
+    assert_eq!(rolls, 1, "the bar line rolled once");
+    assert_eq!(
+        controller.undo_depth(),
+        1,
+        "the re-roll is not a manual edit: the record-undo stack survives"
+    );
+    assert!(
+        panel.record.undo_available,
+        "UNDO RECORD stays available after a re-roll"
+    );
+    assert!(controller.undo_last_record(&mut rack, &mut panel));
 }

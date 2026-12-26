@@ -102,7 +102,8 @@ fn is_panel_key_at(
         | DeviceKind::Fm
         | DeviceKind::Juno
         | DeviceKind::Tx81z
-        | DeviceKind::RePlayer => {
+        | DeviceKind::RePlayer
+        | DeviceKind::Chopper => {
             roll && (super::roll::edit_key(key, shift).is_some() || (ctrl && matches!(key, Key::Z)))
         }
     }
@@ -319,7 +320,8 @@ pub fn handle(
         | DeviceKind::Fm
         | DeviceKind::Juno
         | DeviceKind::Tx81z
-        | DeviceKind::RePlayer => {
+        | DeviceKind::RePlayer
+        | DeviceKind::Chopper => {
             if panel.roll && press.ctrl && matches!(press.key, Key::Z) {
                 if panel.a_card_is_up() || learn::active(panel.learn) {
                     return Handled::Refused;
@@ -542,6 +544,10 @@ pub fn escape(panel: &mut PanelState, _shared: &SharedState) -> bool {
     // it away before the console it covers.
     if panel.replayer_card {
         panel.close_replayer_card();
+        return true;
+    }
+    if panel.chopper_card {
+        panel.close_chopper_card();
         return true;
     }
     if panel.sampler_card {

@@ -18,7 +18,7 @@ the performance row, the mixer strip, the effects and the device card all work i
 pattern: a `POLYSAMPLER` plays **notes** with a start, a duration in whole grid cells, a pitch, a velocity and an accent, and
 its middle band shows a mini preview of those notes instead of the step row. The `ROLL` key switches the middle bands to the
 full roll; click the mini preview and it opens the roll too. `ROLL` and `MIX` are alternative faces over the same bands:
-opening one closes the other, and the `ROLL` key is lit while the roll is up. The `ROLL` key also appears on the `FM`, `JUNO`, `TX81Z` and `RE-PLAYER` faces, which share the roll ([`28-the-fm-machine`](28-the-fm-machine.md), [`31-the-juno-106`](31-the-juno-106.md), [`32-the-tx81z`](32-the-tx81z.md), [`35-the-re-player`](35-the-re-player.md)).
+opening one closes the other, and the `ROLL` key is lit while the roll is up. The `ROLL` key also appears on the `FM`, `JUNO`, `TX81Z`, `RE-PLAYER` and `CHOPPER` faces, which share the roll ([`28-the-fm-machine`](28-the-fm-machine.md), [`31-the-juno-106`](31-the-juno-106.md), [`32-the-tx81z`](32-the-tx81z.md), [`35-the-re-player`](35-the-re-player.md), [`36-the-chopper`](36-the-chopper.md)).
 
 A `POLYSAMPLER` is a pitched track too, so its two track slots can hold the audio effects or the three MIDI effects; its
 roll notes, whole-cell lengths and live keys feed them just as the 303's steps do ([`25-the-effects`](25-the-effects.md)).
@@ -42,7 +42,9 @@ pitch view** of the whole bar: the gutter names each visible pitch row, the bar 
 per grid cell, and the mouse wheel over the roll scrolls the pitch window up and down. The playhead wash follows the
 sounding column while the transport runs, in the same direction `REVERSE` sets. Clicking (or holding) a pitch name in the
 gutter previews that note through the selected machine; moving over the labels while held changes the pitch, and
-releasing lets it go without touching the pattern.
+releasing lets it go without touching the pattern. On a `CHOPPER` the roll is bounded instead: it shows only its slice
+rows — the grid's `steps_per_bar()` rows from MIDI 36 upward — and does not scroll
+([`36-the-chopper`](36-the-chopper.md)).
 
 Each note is a block starting at its column and stretching across its length, on its pitch row; an accented note is filled
 in the accent colour, and the selected note has an outline and a brighter handle at its right edge. A note lasts **whole grid
@@ -62,7 +64,7 @@ out of range and bring it back.
 | type in `NOTE LEN` | set the highlighted note's length in cells from 1 to 65535, which may run past the bar; Enter or leaving the field commits, invalid text is a notice, and it is one undo step |
 | double-click a note | remove it; the selection is cleared with it |
 | Shift+click a note | toggle its accent |
-| wheel over the roll | scroll the two-octave pitch window |
+| wheel over the roll | scroll the two-octave pitch window; a `CHOPPER`'s bounded slice rows do not scroll |
 | click `LEN`'s up/down keys | step the length new step-entered chord notes receive through the bar's allowed lengths, wrapping at the ends |
 | Ctrl+Z | undo the last edit made while the roll is open |
 
@@ -92,7 +94,7 @@ the bar keeps counting across the loop. **While a sequence note is still held, i
 suppressed**, so a note longer than the bar holds through the loop instead of being struck again when the bar wraps. A note
 exactly one bar long releases just before its next start, so it still starts on every bar; a different note at the same
 column still starts; and a release tail after the gate has closed does not suppress anything. The same rule runs on every
-roll face — `POLYSAMPLER`, `FM`, `JUNO`, `TX81Z` and `RE-PLAYER` — and on the MIDI-effect path. Two overlapping notes on the
+roll face — `POLYSAMPLER`, `FM`, `JUNO`, `TX81Z`, `RE-PLAYER` and `CHOPPER` — and on the MIDI-effect path. Two overlapping notes on the
 same pitch take two voices, so each ends on its own schedule; a new note does not cut a held note of another pitch. The
 eleventh simultaneous voice steals the quietest, and the oldest if they tie. Under `REVERSE` a note starts when its own
 start column reaches the sounding step and lasts its length in playback steps from there. Roll notes do not carry `SLIDE`;

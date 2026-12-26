@@ -260,7 +260,8 @@ fn acid_and_drum_faces_have_no_amp_env_row() {
             | DeviceKind::Fm
             | DeviceKind::Juno
             | DeviceKind::Tx81z
-            | DeviceKind::RePlayer => unreachable!(),
+            | DeviceKind::RePlayer
+            | DeviceKind::Chopper => unreachable!(),
         }
     }
 }

@@ -661,6 +661,47 @@ pub struct RePlayerSound {
     pub duration_seconds: f32,
 }
 
+/// The CHOPPER's launch values: `NORM` speed, `REPEAT RANDOM` off and `AMOUNT` at a quarter.
+pub const DEFAULT_CHOPPER_SPEED: u8 = 1;
+pub const DEFAULT_CHOPPER_AMOUNT: f32 = 0.25;
+
+/// One CHOPPER break: its name, its decoded samples and the bar markers in seconds.
+///
+/// One `Arc` so the UI thread, the save path and the audio renderer all see one break and one marker span, and a swap
+/// is one pointer change: the renderer compares the `Arc` per block and never decodes a file on the audio thread.
+#[derive(Debug)]
+pub struct ChopperBreak {
+    /// The break's name in the break store; empty when the device has no break.
+    pub name: String,
+    /// The break's decoded samples at the current rate; empty until the frame that knows the rate decodes it.
+    pub sample: Arc<[f32]>,
+    /// The bar's `START` marker in seconds.
+    pub bar_start: f32,
+    /// The bar's `END` marker in seconds; `0.0` means the whole sample.
+    pub bar_end: f32,
+}
+
+impl Default for ChopperBreak {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            sample: Arc::from(Vec::new()),
+            bar_start: 0.0,
+            bar_end: 0.0,
+        }
+    }
+}
+
+/// A CHOPPER marker in seconds, finite and non-negative: a bad number lands on `0.0`, which is a valid marker (`bar_end`
+/// at zero meaning the whole sample) rather than an unplayable span.
+pub(crate) fn chopper_marker(seconds: f32) -> f32 {
+    if seconds.is_finite() {
+        seconds.max(0.0)
+    } else {
+        0.0
+    }
+}
+
 /// The seam between the two threads.
 ///
 /// Every knob is an atomic read once per audio block; the pattern lives behind an `ArcSwap`, so an edit on
@@ -807,6 +848,16 @@ pub struct SharedState {
     pub replayer_repitch: AtomicBool,
     /// Whether a new note restarts the sample at `START`; on by default.
     pub replayer_restart: AtomicBool,
+    /// The CHOPPER's break and bar markers. One `Arc` swapped at once, so the audio thread reads one break or the next.
+    chopper_break: ArcSwap<ChopperBreak>,
+    /// The break name this device is meant to play, until the frame that knows the rate decodes it.
+    want_chopper_break: Mutex<Option<String>>,
+    /// The CHOPPER's `SPEED` detent: `0 = HALF`, `1 = NORM`, `2 = DOUBLE`.
+    pub chopper_speed: AtomicU8,
+    /// Whether `REPEAT RANDOM` re-rolls the slice triggers each bar; off by default.
+    pub chopper_repeat_random: AtomicBool,
+    /// The per-step mutation probability of `REPEAT RANDOM`, `0.0..=1.0`; a quarter by default.
+    pub chopper_amount: AtomicF32,
     /// The FM machine's `ALGO` selector, `0..31`.
     pub fm_algo: AtomicU8,
     /// Set by a saved-document load until the voice is resolved: the file's `ALGO` wins over the voice's stored algorithm.
@@ -891,9 +942,10 @@ impl SharedState {
         let kit = Arc::new(default_kit());
         let drum_mute = AtomicU32::new(u32::from(kit.mute_mask()));
         let amp_env = match kind {
-            DeviceKind::Sampler | DeviceKind::PolySampler | DeviceKind::RePlayer => {
-                AmpEnvSettings::sampler_launch()
-            }
+            DeviceKind::Sampler
+            | DeviceKind::PolySampler
+            | DeviceKind::RePlayer
+            | DeviceKind::Chopper => AmpEnvSettings::sampler_launch(),
             DeviceKind::Fm
             | DeviceKind::Tx81z
             | DeviceKind::Acid
@@ -915,7 +967,8 @@ impl SharedState {
             | DeviceKind::PolySampler
             | DeviceKind::Fm
             | DeviceKind::Tx81z
-            | DeviceKind::RePlayer => (ArcSwapOption::empty(), None),
+            | DeviceKind::RePlayer
+            | DeviceKind::Chopper => (ArcSwapOption::empty(), None),
         };
         // A TX81Z device opens on its init voice, as a Juno opens on `JUNO INIT`: its patch is code, so a machine added
         // from the picker is audible at once. Every other kind starts with no TX81Z patch at all.
@@ -931,7 +984,8 @@ impl SharedState {
             | DeviceKind::PolySampler
             | DeviceKind::Fm
             | DeviceKind::Juno
-            | DeviceKind::RePlayer => (ArcSwapOption::empty(), None),
+            | DeviceKind::RePlayer
+            | DeviceKind::Chopper => (ArcSwapOption::empty(), None),
         };
         Arc::new(Self {
             kind,
@@ -992,6 +1046,11 @@ impl SharedState {
             replayer_start: AtomicF32::new(0.0),
             replayer_repitch: AtomicBool::new(true),
             replayer_restart: AtomicBool::new(true),
+            chopper_break: ArcSwap::from_pointee(ChopperBreak::default()),
+            want_chopper_break: Mutex::new(None),
+            chopper_speed: AtomicU8::new(DEFAULT_CHOPPER_SPEED),
+            chopper_repeat_random: AtomicBool::new(false),
+            chopper_amount: AtomicF32::new(DEFAULT_CHOPPER_AMOUNT),
             fm_algo: AtomicU8::new(0),
             fm_algo_saved: AtomicBool::new(false),
             tx81z_algo: AtomicU8::new(0),
@@ -1455,6 +1514,80 @@ impl SharedState {
     /// Turn restart-on-new-note on or off.
     pub fn set_replayer_restart(&self, on: bool) {
         self.replayer_restart.store(on, Ordering::Relaxed);
+    }
+
+    /// The CHOPPER's published break, read like [`SharedState::kit`]: one owned `Arc` out of the swap, so the audio
+    /// thread holds one for a whole block while the UI thread publishes another.
+    pub fn chopper_break(&self) -> Arc<ChopperBreak> {
+        self.chopper_break.load_full()
+    }
+
+    /// Publish the CHOPPER's break and its bar markers. `bar_end` of `0.0` means the whole sample; the caller resolves
+    /// it to the decoded duration when it knows one.
+    pub fn set_chopper_break(
+        &self,
+        name: String,
+        sample: Arc<[f32]>,
+        bar_start: f32,
+        bar_end: f32,
+    ) {
+        self.chopper_break.store(Arc::new(ChopperBreak {
+            name,
+            sample,
+            bar_start: chopper_marker(bar_start),
+            bar_end: chopper_marker(bar_end),
+        }));
+    }
+
+    /// The break name this device is meant to play, until the frame that knows the rate decodes it.
+    pub fn want_chopper_break(&self) -> Option<String> {
+        self.want_chopper_break
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
+    /// Say which break this device should play, until the frame that knows the rate can load it.
+    pub fn set_want_chopper_break(&self, name: Option<String>) {
+        *self
+            .want_chopper_break
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = name;
+    }
+
+    /// The CHOPPER's `SPEED` detent, `0 = HALF`, `1 = NORM`, `2 = DOUBLE`.
+    pub fn chopper_speed(&self) -> u8 {
+        self.chopper_speed.load(Ordering::Relaxed).min(2)
+    }
+
+    /// Point the CHOPPER's `SPEED` detent, clamped to `0..=2`.
+    pub fn set_chopper_speed(&self, speed: u8) {
+        self.chopper_speed.store(speed.min(2), Ordering::Relaxed);
+    }
+
+    /// Whether `REPEAT RANDOM` re-rolls the slice triggers each bar.
+    pub fn chopper_repeat_random(&self) -> bool {
+        self.chopper_repeat_random.load(Ordering::Relaxed)
+    }
+
+    /// Turn `REPEAT RANDOM` on or off.
+    pub fn set_chopper_repeat_random(&self, on: bool) {
+        self.chopper_repeat_random.store(on, Ordering::Relaxed);
+    }
+
+    /// The per-step mutation probability of `REPEAT RANDOM`, `0.0..=1.0`.
+    pub fn chopper_amount(&self) -> f32 {
+        self.chopper_amount.get()
+    }
+
+    /// Set the `AMOUNT`, clamped to `0.0..=1.0`; a non-finite number lands on the launch default.
+    pub fn set_chopper_amount(&self, amount: f32) {
+        let amount = if amount.is_finite() {
+            amount.clamp(0.0, 1.0)
+        } else {
+            DEFAULT_CHOPPER_AMOUNT
+        };
+        self.chopper_amount.set(amount);
     }
 
     /// The Juno patch a Juno device plays, if one has been resolved.

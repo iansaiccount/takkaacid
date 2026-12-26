@@ -264,6 +264,7 @@ pub fn patch_card(
             voice: tips::Control::FmPatch,
             import: tips::Control::FmImportSysex,
         },
+        "IMPORT SYSEX",
         tooltips,
         panel,
         s,

@@ -150,7 +150,8 @@ fn render_rack(rack: &Rack, demo: &Demo) -> Rendered {
                 | DeviceKind::Fm
                 | DeviceKind::Juno
                 | DeviceKind::Tx81z
-                | DeviceKind::RePlayer => {
+                | DeviceKind::RePlayer
+                | DeviceKind::Chopper => {
                     device.state.set_pattern(Arc::new(line.notes_from_steps()))
                 }
                 DeviceKind::Drums => device.state.set_pattern(Arc::new(groove)),

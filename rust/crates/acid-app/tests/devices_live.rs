@@ -1285,7 +1285,7 @@ fn the_picker_offers_the_sampler_and_its_row_asks_for_one() {
 }
 
 #[test]
-fn the_picker_offers_eight_kinds_and_the_poly_sampler_row_asks_for_one() {
+fn the_picker_offers_nine_kinds_and_the_poly_sampler_row_asks_for_one() {
     let state = SharedState::new();
     let mut panel = panel_of(&[("ACID 1", true, false)]);
     panel.strip.selected = 0;
@@ -1296,10 +1296,10 @@ fn the_picker_offers_eight_kinds_and_the_poly_sampler_row_asks_for_one() {
     let s = acid_app::ui::layout::scale(screen());
     let area = acid_app::ui::device_card::picker_rect(layout(screen()).panel, s);
     let rows = acid_app::ui::device_card::picker_rows(area, s);
-    assert_eq!(rows.kinds.len(), 8, "the picker offers eight kinds");
+    assert_eq!(rows.kinds.len(), 9, "the picker offers nine kinds");
     assert_eq!(
         acid_app::device::DeviceKind::ALL.len(),
-        8,
+        9,
         "one row per kind, derived from the catalogue"
     );
     let row = acid_app::device::DeviceKind::ALL
@@ -1331,6 +1331,20 @@ fn a_new_poly_sampler_is_named_and_its_roll_opens_on_the_starter_phrase() {
         pattern.notes().count(),
         sounding,
         "the roll opens on the starter phrase converted to notes"
+    );
+}
+
+#[test]
+fn a_new_chopper_opens_on_every_slice_in_order() {
+    use acid_app::device::{Device, DeviceKind};
+
+    let device = Device::new(DeviceKind::Chopper, 3);
+    assert_eq!(device.name, "CHOPPER 3");
+    assert_eq!(device.kind(), DeviceKind::Chopper);
+    assert_eq!(
+        *device.bank.current_pattern(),
+        acid_core::chopper::play_in_order(acid_core::pattern::Grid::Sixteenth),
+        "a new chopper opens on the whole break playing in order"
     );
 }
 
@@ -1432,11 +1446,11 @@ fn the_eighth_device_kind_is_the_re_player() {
     use acid_app::device::{Device, DeviceKind, Rack};
     use acid_app::persist::SavedState;
 
-    assert_eq!(DeviceKind::ALL.len(), 8, "eight kinds in the picker");
+    assert_eq!(DeviceKind::ALL.len(), 9, "nine kinds in the picker");
     assert_eq!(
-        DeviceKind::ALL.last(),
-        Some(&DeviceKind::RePlayer),
-        "RE-PLAYER is last in picker order"
+        DeviceKind::ALL[DeviceKind::ALL.len() - 2],
+        DeviceKind::RePlayer,
+        "RE-PLAYER sits just before the CHOPPER in picker order"
     );
     assert_eq!(DeviceKind::RePlayer.name(), "RE-PLAYER");
     assert_eq!(
@@ -1451,7 +1465,7 @@ fn the_eighth_device_kind_is_the_re_player() {
     assert!(DeviceKind::RePlayer.has_sample());
     for kind in DeviceKind::ALL {
         match kind {
-            DeviceKind::RePlayer => assert!(kind.has_sample()),
+            DeviceKind::RePlayer | DeviceKind::Chopper => assert!(kind.has_sample()),
             DeviceKind::Acid
             | DeviceKind::Drums
             | DeviceKind::Sampler
@@ -1478,4 +1492,39 @@ fn the_eighth_device_kind_is_the_re_player() {
     let device = Device::new(DeviceKind::RePlayer, 3);
     assert_eq!(device.name, "RE-PLAYER 3");
     assert_eq!(device.kind(), DeviceKind::RePlayer);
+}
+
+/// The CHOPPER is the ninth kind: last in picker order, with a roll, two LFOs and a sample reload, and no kit,
+/// patch or MIDI-effect transforms.
+#[test]
+fn the_ninth_device_kind_is_the_chopper() {
+    use acid_app::device::{Device, DeviceKind, Rack};
+    use acid_app::persist::SavedState;
+
+    assert_eq!(DeviceKind::ALL.len(), 9, "nine kinds in the picker");
+    assert_eq!(
+        DeviceKind::ALL.last(),
+        Some(&DeviceKind::Chopper),
+        "CHOPPER is last in picker order"
+    );
+    assert_eq!(DeviceKind::Chopper.name(), "CHOPPER");
+    assert_eq!(DeviceKind::from_name("CHOPPER"), Some(DeviceKind::Chopper));
+    assert!(!DeviceKind::Chopper.has_kit());
+    assert!(!DeviceKind::Chopper.has_patch());
+    assert_eq!(DeviceKind::Chopper.patch_folder(), None);
+    assert!(DeviceKind::Chopper.has_roll());
+    assert!(DeviceKind::Chopper.has_lfos());
+    assert!(!DeviceKind::Chopper.accepts_midi_fx());
+    assert!(DeviceKind::Chopper.has_sample());
+    assert!(DeviceKind::Chopper.enabled(0));
+    assert!(!DeviceKind::Chopper.enabled(acid_app::device::MAX_DEVICES));
+
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let index = rack.add(DeviceKind::Chopper).expect("room for CHOPPER");
+    assert_eq!(rack.devices()[index].name, "CHOPPER 2");
+    assert_eq!(rack.devices()[index].kind(), DeviceKind::Chopper);
+
+    let device = Device::new(DeviceKind::Chopper, 3);
+    assert_eq!(device.name, "CHOPPER 3");
+    assert_eq!(device.kind(), DeviceKind::Chopper);
 }

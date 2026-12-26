@@ -1,7 +1,8 @@
 //! The sampler: ten voices over a patch's zones, each a 303 with a recording in place of its oscillator.
 //!
 //! The machine is the drum machine's shape and the 303's sound. [`Sequencer`] is the same clock the other two machines run
-//! on, so a sampler bar and a 303 bar started on the same frame are the same bar; the pool is ten [`Voice`]s, each with the
+//! on, so a sampler bar and a 303 bar started on the same frame are the same bar; the pool is ten
+//! [`Voice`](crate::voice::Voice)s, each with the
 //! tone section this crate already had and a sample for a source; and the two [`Lfo`]s are the machine's, not a voice's, so
 //! a chord is modulated by one phase the way a rack is.
 //!
@@ -12,14 +13,15 @@
 use std::sync::Arc;
 
 use crate::adsr::AmpEnvSettings;
-use crate::lfo::{Dest, Lfo, RETRIGGER_OFF, Setting, clamp_retrigger};
+use crate::lfo::{Dest, Lfo, Setting};
 use crate::midi_fx::{
     self, EventBuffer, MAX_HELD_NOTES, MAX_PENDING_EVENTS, NoteEvent, Token, TrackFx,
 };
 use crate::pattern::{Note, Pattern};
 use crate::pitch::{midi_to_hz, step_midi};
 use crate::sequencer::{Performer, Sequencer};
-use crate::voice::{Voice, velocity_to_gain};
+use crate::voice::velocity_to_gain;
+use crate::voice_pool::VoicePool;
 
 /// Voices in the pool. Ten is what a player's two hands plus a sequence need, and one block of ten 303s is cheap: a voice
 /// that is idle costs one branch.
@@ -293,15 +295,6 @@ fn distinct_pitches(roots_hz: &[f32]) -> Vec<f32> {
     distinct
 }
 
-/// What the machine is told at every block, and re-states into its voices and LFOs.
-#[derive(Clone, Debug)]
-struct Settings {
-    tone: Tone,
-    lfos: [Setting; LFOS],
-    /// The `ZONE` knob: which zone a key outside the map falls back to.
-    zone: u8,
-}
-
 /// The token a sequence note carries: a monotonically issued number so a release can match only its own voice.
 pub type NoteId = u64;
 
@@ -336,27 +329,11 @@ pub(crate) enum Owner {
 /// player: [`Sampler`] and [`PolySampler`] both drive this same base.
 pub struct SamplerMachine {
     patch: Arc<Patch>,
-    voices: [Voice; VOICES],
-    /// The MIDI note each voice is playing, so a `note_off` finds its voice and a repeat takes it back.
-    notes: [Option<u8>; VOICES],
-    /// Why each voice sounds: a keyboard key, or a sequence note's token.
-    owners: [Option<Owner>; VOICES],
-    next_note_id: NoteId,
-    /// When each voice was struck: a full pool takes the lowest level, and the oldest when the levels tie.
-    ages: [u64; VOICES],
-    next_age: u64,
-    lfos: [Lfo; LFOS],
-    /// Steps left until each LFO's next phase reset; [`COUNTDOWN_ARMED`] arms the next delivered step. Ignored while the
-    /// LFO's retrigger is off.
-    retrigger_countdown: [u8; LFOS],
-    /// The rack's performance transpose, in semitones, on top of the TUNING knob. Not part of the patch, never saved.
-    transpose: i32,
-    settings: Settings,
-    /// The machine's ADSR amp envelope, in knob positions.
-    amp_env: AmpEnvSettings,
-    /// True once a caller supplied the envelope explicitly; until then the legacy sampler path keeps the amp decay tied to
-    /// the tone `DECAY`, which is what the older sampler tests and direct engine callers expect.
-    amp_env_explicit: bool,
+    /// The ten voices, the note bookkeeping that allocates them, the tone, the amp envelope and the two LFOs — the half
+    /// a chopper plays too.
+    pool: VoicePool,
+    /// The `ZONE` knob: which zone a key outside the map falls back to.
+    zone: u8,
 }
 
 /// One sample of LFO routing, in the units the voices and the mixer take.
@@ -417,33 +394,11 @@ pub(crate) fn lfo2_rate_offset(lfo: &Lfo, value: f32) -> f32 {
 impl SamplerMachine {
     pub fn new(sample_rate: f32, patch: Arc<Patch>) -> Self {
         let amp_env = AmpEnvSettings::legacy_sampler(patch.launch.decay);
-        let settings = Settings {
-            tone: patch.launch,
-            lfos: [Setting::default(); LFOS],
-            zone: 0,
-        };
-        // A voice is born pointed at silence: `note_on` re-points it at its zone's file before anything is heard, so the
-        // pool is allocated once, here, and never again.
-        let empty: Arc<[f32]> = Arc::from(Vec::new());
-        let mut machine = Self {
+        Self {
+            pool: VoicePool::new(sample_rate, patch.launch, amp_env),
             patch,
-            voices: std::array::from_fn(|_| {
-                Voice::sample(sample_rate, Arc::clone(&empty), 440.0, Region::whole(0))
-            }),
-            notes: [None; VOICES],
-            owners: [None; VOICES],
-            next_note_id: 0,
-            ages: [0; VOICES],
-            next_age: 0,
-            lfos: std::array::from_fn(|_| Lfo::new(sample_rate)),
-            retrigger_countdown: [COUNTDOWN_ARMED; LFOS],
-            transpose: 0,
-            settings,
-            amp_env,
-            amp_env_explicit: false,
-        };
-        machine.apply_settings();
-        machine
+            zone: 0,
+        }
     }
 
     /// Swap the patch: what a note will play. Notes already sounding keep the file they were struck with — the `Arc` in the
@@ -451,90 +406,32 @@ impl SamplerMachine {
     pub fn set_patch(&mut self, patch: Arc<Patch>) {
         self.patch = patch;
         // The ZONE knob cannot name a zone the new patch does not have.
-        self.settings.zone = self.clamp_zone(self.settings.zone);
+        self.zone = self.clamp_zone(self.zone);
     }
 
     /// What every voice and both LFOs are told: the six tone knobs, the two LFOs' routing, and the `ZONE` knob.
     ///
     /// Re-stated every block, like the drum machine's kit, so a dial turn is heard at once and nothing is retriggered.
-    pub fn set_params(&mut self, tone: Tone, mut lfos: [Setting; 2], zone: u8) {
-        for setting in &mut lfos {
-            setting.retrigger = clamp_retrigger(setting.retrigger);
-        }
-        for (index, setting) in lfos.iter().enumerate() {
-            if self.settings.lfos[index].retrigger != setting.retrigger {
-                self.retrigger_countdown[index] = COUNTDOWN_ARMED;
-            }
-        }
-        self.settings.tone = tone;
-        self.settings.lfos = lfos;
-        self.settings.zone = self.clamp_zone(zone);
-        self.apply_settings();
+    pub fn set_params(&mut self, tone: Tone, lfos: [Setting; 2], zone: u8) {
+        self.zone = self.clamp_zone(zone);
+        self.pool.set_tone_and_lfos(tone, lfos);
     }
 
     /// Set the machine's ADSR amp envelope. Re-stating unchanged settings costs no work, so the renderer can call this
     /// every block alongside [`SamplerMachine::set_params`].
     pub fn set_amp_env(&mut self, settings: AmpEnvSettings) {
-        let settings = settings.clamped();
-        if self.amp_env_explicit && self.amp_env == settings {
-            return;
-        }
-        self.amp_env = settings;
-        self.amp_env_explicit = true;
-        for voice in &mut self.voices {
-            voice.set_amp_env(settings);
-        }
+        self.pool.set_amp_env(settings);
     }
 
     /// A fresh start or resume re-arms both LFO retriggers for the first delivered step.
     fn arm_lfos(&mut self) {
-        self.retrigger_countdown = [COUNTDOWN_ARMED; LFOS];
+        self.pool.arm_lfos();
     }
 
     /// Advance the LFO retrigger schedule by one clock step. Called once per delivered step, independent of the pattern's
     /// length, so an interval longer than the bar carries into the next pattern.
     fn step_lfos(&mut self) {
-        for index in 0..LFOS {
-            let steps = self.settings.lfos[index].retrigger;
-            if steps == RETRIGGER_OFF {
-                self.retrigger_countdown[index] = COUNTDOWN_ARMED;
-                continue;
-            }
-            if self.retrigger_countdown[index] == COUNTDOWN_ARMED {
-                self.lfos[index].retrigger();
-                self.retrigger_countdown[index] = steps;
-            }
-            self.retrigger_countdown[index] = self.retrigger_countdown[index].saturating_sub(1);
-        }
-    }
-
-    fn apply_settings(&mut self) {
-        let Tone {
-            tuning,
-            cutoff,
-            resonance,
-            env_mod,
-            decay,
-            accent,
-        } = self.settings.tone;
-        if !self.amp_env_explicit {
-            self.amp_env.decay = decay.clamp(0.0, 1.0);
-        }
-        let amp_env = self.amp_env;
-        for voice in &mut self.voices {
-            // The rack's transpose is on top of the TUNING knob, so both land in one place: the voice's own tuning.
-            let semitones = crate::param::tuning_semitones(tuning) + self.transpose as f32;
-            voice.set_tuning_semitones(semitones);
-            voice.set_cutoff_knob(cutoff);
-            voice.set_resonance_knob(resonance);
-            voice.set_env_mod_knob(env_mod);
-            voice.set_filter_decay_knob(decay);
-            voice.set_amp_env(amp_env);
-            voice.set_accent_knob(accent);
-        }
-        for (lfo, setting) in self.lfos.iter_mut().zip(self.settings.lfos) {
-            setting.apply_to(lfo);
-        }
+        self.pool.step_lfos();
     }
 
     fn clamp_zone(&self, zone: u8) -> u8 {
@@ -549,8 +446,7 @@ impl SamplerMachine {
 
     /// The rack's performance transpose, in semitones: every note bends, and nothing is saved.
     pub fn set_transpose(&mut self, semitones: i32) {
-        self.transpose = semitones.clamp(-12, 12);
-        self.apply_settings();
+        self.pool.set_transpose(semitones);
     }
 
     /// Play `midi` at `velocity` in `0.0..=1.0` from the keyboard/MIDI key set. A key the map does not reach plays the
@@ -562,96 +458,45 @@ impl SamplerMachine {
     /// Release `midi`: the newest keyboard voice holding it starts its release. A sequence voice on the same pitch is
     /// untouched — only its own token can close it.
     pub fn note_off(&mut self, midi: u8) {
-        if let Some(index) = self.newest_key_playing(midi) {
-            self.voices[index].note_off();
-            self.notes[index] = None;
-            self.owners[index] = None;
-        }
+        self.pool.note_off(midi);
     }
 
     /// Silence everything, releasing each voice rather than cutting it: a stop fades the tails out.
     pub fn note_off_all(&mut self) {
-        for ((voice, note), owner) in self
-            .voices
-            .iter_mut()
-            .zip(self.notes.iter_mut())
-            .zip(self.owners.iter_mut())
-        {
-            voice.note_off();
-            *note = None;
-            *owner = None;
-        }
+        self.pool.note_off_all();
     }
 
     /// Cut every voice to silence immediately, for panic.
     pub fn panic(&mut self) {
-        for ((voice, note), owner) in self
-            .voices
-            .iter_mut()
-            .zip(self.notes.iter_mut())
-            .zip(self.owners.iter_mut())
-        {
-            voice.panic();
-            *note = None;
-            *owner = None;
-        }
+        self.pool.panic();
     }
 
     /// How many voices are still sounding — what a face shows and what a test can see the pool by.
     pub fn sounding(&self) -> usize {
-        self.voices.iter().filter(|voice| voice.is_active()).count()
+        self.pool.sounding()
     }
 
     /// Whether a keyboard key holds `midi`: a sequence note is not a keyboard key.
     pub fn is_held(&self, midi: u8) -> bool {
-        self.voices
-            .iter()
-            .zip(self.notes.iter())
-            .zip(self.owners.iter())
-            .any(|((voice, note), owner)| {
-                *note == Some(midi) && matches!(owner, Some(Owner::Key)) && voice.is_active()
-            })
+        self.pool.is_held(midi)
     }
 
     /// Strike `midi` for the sequence, taking a voice and returning its token. `None` when the patch has no zone to play.
     pub fn strike(&mut self, midi: u8, velocity: f32, accent: bool) -> Option<NoteId> {
-        self.next_note_id = self.next_note_id.wrapping_add(1);
-        let id = self.next_note_id;
+        let id = self.pool.next_note_id();
         self.start_voice(midi, velocity, accent, Owner::Seq(id))?;
         Some(id)
     }
 
     /// Release the sequence note `id`: its voice starts its release only if that token still holds it.
     pub fn release_note(&mut self, id: NoteId) {
-        if let Some(index) = self.token_voice(id) {
-            self.voices[index].note_off();
-            self.notes[index] = None;
-            self.owners[index] = None;
-        }
+        self.pool.release_note(id);
     }
 
     /// Retune the voice of `id` without retriggering (the mono sampler's slide). False when the token no longer holds
     /// a voice — the voice was stolen or already released.
     pub fn glide_note(&mut self, id: NoteId, midi: u8) -> bool {
-        if let Some(index) = self.token_voice(id) {
-            self.notes[index] = Some(midi);
-            self.voices[index].glide_to(midi_to_hz(f32::from(midi)));
-            true
-        } else {
-            false
-        }
-    }
-
-    /// Whether sequence token `id` still sounds in a voice of its own.
-    fn token_active(&self, id: NoteId) -> bool {
-        self.token_voice(id).is_some()
-    }
-
-    /// The voice holding sequence token `id`, if it is still active.
-    fn token_voice(&self, id: NoteId) -> Option<usize> {
-        (0..VOICES).find(|index| {
-            self.owners[*index] == Some(Owner::Seq(id)) && self.voices[*index].is_active()
-        })
+        self.pool.glide(id, midi, midi_to_hz(f32::from(midi)))
     }
 
     /// Strike `midi`, taking a voice for it according to `owner`, and return that voice's index.
@@ -669,7 +514,7 @@ impl SamplerMachine {
             let zone = self
                 .patch
                 .zone_for(midi)
-                .or_else(|| self.patch.zones.get(usize::from(self.settings.zone)))?;
+                .or_else(|| self.patch.zones.get(usize::from(self.zone)))?;
             (
                 Arc::clone(&zone.sample),
                 zone.root_hz,
@@ -677,127 +522,32 @@ impl SamplerMachine {
                 zone.level,
             )
         };
-        let index = match owner {
-            Owner::Key => self.take_key_voice(midi),
-            Owner::Seq(_) => self.take_sequence_voice(),
-        };
-        self.next_age += 1;
-        let age = self.next_age;
-        self.ages[index] = age;
-        self.notes[index] = Some(midi);
-        self.owners[index] = Some(owner);
-
+        let index = self.pool.claim(midi, owner);
         let hz = midi_to_hz(f32::from(midi));
         let level = level.clamp(0.0, 1.0);
         // The zone's own level and the note's velocity are the same gain as far as the voice is concerned, and the voice
         // speaks velocity in whole MIDI steps — so they are multiplied here rather than kept as a second field.
         let velocity = (velocity.clamp(0.0, 1.0) * level * 127.0).round() as u8;
-        let voice = &mut self.voices[index];
+        let voice = self.pool.voice_mut(index);
         voice.set_sample(sample, root_hz, region);
         voice.note_at(hz, accent, velocity);
         Some(index)
     }
 
-    /// Choose the voice a keyboard note takes: a free one, the newest keyboard voice already playing that note, the
-    /// quietest, then the oldest.
-    fn take_key_voice(&self, midi: u8) -> usize {
-        if let Some(index) = self.free_voice() {
-            return index;
-        }
-        if let Some(index) = self.newest_key_playing(midi) {
-            return index;
-        }
-        self.quietest_or_oldest()
-    }
-
-    /// Choose the voice a sequence strike takes: a free one, the quietest, then the oldest. A sequence strike never
-    /// reuses a sounding same-pitch voice, so two overlapping notes on one pitch each get their own token.
-    fn take_sequence_voice(&self) -> usize {
-        if let Some(index) = self.free_voice() {
-            return index;
-        }
-        self.quietest_or_oldest()
-    }
-
-    /// The first idle voice in the pool.
-    fn free_voice(&self) -> Option<usize> {
-        self.voices.iter().position(|voice| !voice.is_active())
-    }
-
-    /// The quietest voice, the oldest when levels tie.
-    fn quietest_or_oldest(&self) -> usize {
-        let mut chosen = 0;
-        for index in 1..VOICES {
-            let quieter = self.voices[index].level() < self.voices[chosen].level();
-            let tied_and_older = self.voices[index].level() == self.voices[chosen].level()
-                && self.ages[index] < self.ages[chosen];
-            if quieter || tied_and_older {
-                chosen = index;
-            }
-        }
-        chosen
-    }
-
-    /// The newest keyboard voice holding `midi`.
-    fn newest_key_playing(&self, midi: u8) -> Option<usize> {
-        (0..VOICES)
-            .filter(|index| {
-                self.notes[*index] == Some(midi)
-                    && matches!(self.owners[*index], Some(Owner::Key))
-                    && self.voices[*index].is_active()
-            })
-            .max_by_key(|index| self.ages[*index])
-    }
-
     /// The pan an `PAN`-routed LFO asks for, `-1.0..=1.0`, for the rack to apply where it applies a strip's pan.
     pub fn pan(&self) -> f32 {
-        let mut pan = 0.0;
-        for lfo in &self.lfos {
-            if let Dest::Pan = lfo.dest() {
-                pan += lfo.value() * lfo.amount();
-            }
-        }
-        pan.clamp(-1.0, 1.0)
+        self.pool.pan()
     }
 
     /// Every MIDI note a keyboard key is still holding — the set a reader compares a keyboard against, so a key let go
     /// releases exactly its own note and nothing else. A sequence note is not here.
     pub fn held(&self) -> impl Iterator<Item = u8> + '_ {
-        self.owners
-            .iter()
-            .zip(self.notes.iter())
-            .filter_map(|(owner, note)| match (owner, note) {
-                (Some(Owner::Key), Some(midi)) => Some(*midi),
-                _ => None,
-            })
+        self.pool.held()
     }
 
     /// Render the next `out.len()` samples from the pool and both LFOs, allocating nothing.
     pub fn render(&mut self, out: &mut [f32]) {
-        out.fill(0.0);
-        for slot in out.iter_mut() {
-            // LFO 1 ticks first; if it is routed at LFO 2's rate, its current value offsets LFO 2 for this very sample.
-            let lfo1_value = self.lfos[0].tick();
-            let lfo2_offset = lfo2_rate_offset(&self.lfos[0], lfo1_value);
-            let lfo2_value = self.lfos[1].tick_with_rate_offset(lfo2_offset);
-            let modulation = modulation(&self.lfos, [lfo1_value, lfo2_value]);
-            let mut sum = 0.0;
-            for voice in &mut self.voices {
-                if !voice.is_active() {
-                    continue;
-                }
-                // Pitch, cutoff and the three voice-knob offsets are set on every voice before its sample is rendered. An
-                // LFO no voice is routed at leaves every one at its rest value, which is a bit-exact no-op.
-                voice.set_pitch_mod(modulation.pitch);
-                voice.set_cutoff_mod_octaves(modulation.cutoff);
-                voice.set_resonance_mod(modulation.resonance);
-                voice.set_env_mod_mod(modulation.env_mod);
-                voice.set_decay_mod(modulation.decay);
-                sum += voice.tick();
-            }
-            // `Amp` swings around unity, so a tremolo at full depth dips to half rather than cutting the note.
-            *slot = sum * (1.0 + modulation.amp);
-        }
+        self.pool.render(out);
     }
 }
 
@@ -838,7 +588,7 @@ impl PolySurface for SamplerMachine {
         SamplerMachine::release_note(self, id);
     }
     fn token_active(&self, id: NoteId) -> bool {
-        SamplerMachine::token_active(self, id)
+        self.pool.token_active(id)
     }
     fn render(&mut self, out: &mut [f32]) {
         SamplerMachine::render(self, out);
@@ -2046,16 +1796,16 @@ mod tests {
             .set_params(Tone::LAUNCH, [retriggering(4), retriggering(2)], 0);
         player.arm();
         player.step(0, &pattern);
-        assert_eq!(player.machine.retrigger_countdown, [3, 1]);
+        assert_eq!(player.machine.pool.retrigger_countdown(), [3, 1]);
         player.step(1, &pattern);
-        assert_eq!(player.machine.retrigger_countdown, [2, 0]);
+        assert_eq!(player.machine.pool.retrigger_countdown(), [2, 0]);
         player.step(2, &pattern);
-        assert_eq!(player.machine.retrigger_countdown, [1, 1]);
+        assert_eq!(player.machine.pool.retrigger_countdown(), [1, 1]);
         player.step(3, &pattern);
-        assert_eq!(player.machine.retrigger_countdown, [0, 0]);
+        assert_eq!(player.machine.pool.retrigger_countdown(), [0, 0]);
         player.step(4, &pattern);
         assert_eq!(
-            player.machine.retrigger_countdown,
+            player.machine.pool.retrigger_countdown(),
             [3, 1],
             "LFO 1 resets every four steps and LFO 2 every two"
         );
@@ -2070,12 +1820,12 @@ mod tests {
             .set_params(Tone::LAUNCH, [retriggering(4), retriggering(8)], 0);
         player.arm();
         player.step(0, &pattern);
-        assert_eq!(player.machine.retrigger_countdown, [3, 7]);
+        assert_eq!(player.machine.pool.retrigger_countdown(), [3, 7]);
         player
             .machine
             .set_params(Tone::LAUNCH, [retriggering(8), retriggering(8)], 0);
         assert_eq!(
-            player.machine.retrigger_countdown,
+            player.machine.pool.retrigger_countdown(),
             [0, 7],
             "only the changed LFO's countdown is reset"
         );
@@ -2091,7 +1841,7 @@ mod tests {
         player.step(0, &pattern);
         player.arm();
         assert_eq!(
-            player.machine.retrigger_countdown,
+            player.machine.pool.retrigger_countdown(),
             [0, 0],
             "a fresh start re-arms both LFOs"
         );

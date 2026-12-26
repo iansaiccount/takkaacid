@@ -1101,6 +1101,7 @@ fn the_performance_map_sanitizes_duplicates_missing_devices_and_bounds() {
             juno: Default::default(),
             tx81z: Default::default(),
             replayer: Default::default(),
+            chopper: Default::default(),
             clip_automation: Vec::new(),
             amp_env: None,
         }],
@@ -1349,6 +1350,7 @@ fn v29_maps_migrate_and_a_v30_map_round_trips_every_target() {
                 juno: Default::default(),
                 tx81z: Default::default(),
                 replayer: Default::default(),
+                chopper: Default::default(),
                 clip_automation: Vec::new(),
                 amp_env: None,
             },
@@ -1370,6 +1372,7 @@ fn v29_maps_migrate_and_a_v30_map_round_trips_every_target() {
                 juno: Default::default(),
                 tx81z: Default::default(),
                 replayer: Default::default(),
+                chopper: Default::default(),
                 clip_automation: Vec::new(),
                 amp_env: None,
             },
@@ -1707,6 +1710,7 @@ fn sanitize_clamps_new_scopes_and_drops_missing_explicit_devices() {
             juno: Default::default(),
             tx81z: Default::default(),
             replayer: Default::default(),
+            chopper: Default::default(),
             clip_automation: Vec::new(),
             amp_env: None,
         }],
@@ -3500,6 +3504,161 @@ fn saved_replayer_control_bytes_are_pinned() {
             persist::performance_from_saved(&loaded).bindings[0].target,
             target,
             "the replayer target round-trips through the save file"
+        );
+    }
+}
+
+#[test]
+fn a_chopper_control_learns_from_a_cc() {
+    use acid_app::chopper_control::ChopperControl;
+    use std::sync::Arc;
+
+    let mut rack = Rack::from_saved(&SavedState::default());
+    must(rack.add(DeviceKind::Chopper), "add chopper device");
+    for index in 0..rack.devices().len() {
+        rack.set_inputs(index, InputFilter::everything());
+    }
+    let number = rack.devices()[1].number;
+    let shared = Arc::clone(&rack.devices()[1].state);
+    let speed = PerformanceTarget::Chopper {
+        device: DeviceScope::Device(number),
+        control: ChopperControl::Speed,
+    };
+    let repeat = PerformanceTarget::Chopper {
+        device: DeviceScope::Device(number),
+        control: ChopperControl::RepeatRandom,
+    };
+    let amount = PerformanceTarget::Chopper {
+        device: DeviceScope::Device(number),
+        control: ChopperControl::Amount,
+    };
+
+    // SPEED is a selector: CC position selects a detent after pickup; a controller that has not met it leaves it alone.
+    cc_map(&rack, vec![(1, speed)]);
+    assert_eq!(shared.chopper_speed(), 1, "SPEED launches at NORM");
+    let _ = apply_cc(&rack, "any", 0, 1, 20);
+    assert_eq!(
+        shared.chopper_speed(),
+        1,
+        "a CC below NORM waits for pickup"
+    );
+    let _ = apply_cc(&rack, "any", 0, 1, 127);
+    assert_eq!(shared.chopper_speed(), 2, "the CC swept into DOUBLE");
+    let _ = apply_cc(&rack, "any", 0, 1, 0);
+    assert_eq!(shared.chopper_speed(), 0, "the CC selected HALF");
+    let _ = apply_cc(&rack, "any", 0, 1, 127);
+    assert_eq!(shared.chopper_speed(), 2);
+
+    // AMOUNT is a dial: same pickup rule, absolute 0..1.
+    cc_map(&rack, vec![(2, amount)]);
+    let _ = apply_cc(&rack, "any", 0, 2, 0);
+    assert!(
+        (shared.chopper_amount() - 0.25).abs() < 1e-6,
+        "a controller that has not met AMOUNT leaves it alone"
+    );
+    let _ = apply_cc(&rack, "any", 0, 2, 127);
+    assert!((shared.chopper_amount() - 1.0).abs() < 1e-6);
+    let _ = apply_cc(&rack, "any", 0, 2, 32);
+    assert!((shared.chopper_amount() - 32.0 / 127.0).abs() < 1e-4);
+
+    // REPEAT RANDOM is a toggle: it flips on the press edge and flips back.
+    cc_map(&rack, vec![(3, repeat)]);
+    assert!(!shared.chopper_repeat_random());
+    assert!(apply_cc(&rack, "any", 0, 3, 127));
+    assert!(shared.chopper_repeat_random());
+    let _ = apply_cc(&rack, "any", 0, 3, 0);
+    assert!(apply_cc(&rack, "any", 0, 3, 127));
+    assert!(!shared.chopper_repeat_random());
+
+    // A target on a device that is gone resolves to None, so the CC is left to the router.
+    let stale = PerformanceTarget::Chopper {
+        device: DeviceScope::Device(99),
+        control: ChopperControl::Speed,
+    };
+    cc_map(&rack, vec![(4, stale)]);
+    assert!(!apply_cc(&rack, "any", 0, 4, 0));
+    assert!(!apply_cc(&rack, "any", 0, 4, 127));
+}
+
+#[test]
+fn chopper_targets_are_in_the_device_section() {
+    use acid_app::chopper_control::ChopperControl;
+
+    for (control, kind, takes_pickup, label) in [
+        (ChopperControl::Speed, TargetKind::Selector, true, "SPEED"),
+        (
+            ChopperControl::RepeatRandom,
+            TargetKind::Toggle,
+            false,
+            "REPEAT RANDOM",
+        ),
+        (ChopperControl::Amount, TargetKind::Dial, true, "AMOUNT"),
+    ] {
+        let focused = PerformanceTarget::Chopper {
+            device: DeviceScope::Focused,
+            control,
+        };
+        assert_eq!(focused.label(), label);
+        assert_eq!(
+            PerformanceTarget::Chopper {
+                device: DeviceScope::Device(2),
+                control,
+            }
+            .label(),
+            format!("DEV 2 {label}")
+        );
+        assert!(matches!(focused.section(), MappingSection::Device));
+        assert_eq!(focused.kind(), kind);
+        assert_eq!(focused.takes_pickup(), takes_pickup);
+        assert_eq!(
+            focused.device_scope(EffectFocus::TrackFx0),
+            Some(DeviceScope::Focused)
+        );
+        assert_eq!(focused.mapping_label(|_| None), format!("FOCUSED {label}"));
+    }
+}
+
+#[test]
+fn saved_chopper_control_bytes_are_pinned() {
+    use acid_app::chopper_control::ChopperControl;
+    use acid_app::persist::{SavedDeviceScope, SavedTarget};
+
+    for (control, byte) in [
+        (ChopperControl::Speed, 0u8),
+        (ChopperControl::RepeatRandom, 1),
+        (ChopperControl::Amount, 2),
+    ] {
+        let target = PerformanceTarget::Chopper {
+            device: DeviceScope::Focused,
+            control,
+        };
+        let saved = persist::saved_performance_from_map(&PerformanceMap {
+            template: None,
+            port_match: None,
+            note_focus: false,
+            bindings: vec![Binding {
+                input: MidiInput::Cc {
+                    channel: None,
+                    cc: 0,
+                },
+                target,
+                source: None,
+            }],
+        });
+        assert_eq!(
+            saved.bindings[0].target,
+            SavedTarget::Chopper {
+                device: SavedDeviceScope::Focused,
+                control: byte,
+            },
+            "saved chopper control bytes must not move when ALL is reordered: {control:?}"
+        );
+        let json = must(serde_json::to_vec(&saved), "serialize chopper map");
+        let loaded: SavedPerformance = must(serde_json::from_slice(&json), "read chopper map");
+        assert_eq!(
+            persist::performance_from_saved(&loaded).bindings[0].target,
+            target,
+            "the chopper target round-trips through the save file"
         );
     }
 }

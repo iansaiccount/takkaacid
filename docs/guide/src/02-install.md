@@ -64,11 +64,15 @@ not set. What is in there:
   flat `<data>/sounds/<NAME>.wav` moves into its folder the first time it is loaded or imported, an identical re-import reuses
   the same name and folder, and the sample card's `NORM STD` / `NORM MAX` keys rewrite that WAV in place, with no copy
   ([`35-the-re-player`](35-the-re-player.md)).
+- `breaks/` — the `CHOPPER`'s imported breaks, one `<name>.wav` per break: the whole file decoded to mono,
+  normalised to a peak of `0.89`. A taken name lands beside as `<name>-2`, an identical re-import reuses the name in place,
+  and the bundled factory breaks need no folder ([`36-the-chopper`](36-the-chopper.md)).
 - `vocoder/` — the vocoder's sample store, flat: one file per sample, reused in place when a file already there is
   imported again ([`33-the-vocoder`](33-the-vocoder.md)).
 
 The sample browser has no normalise key on any door: importing is raw, `NEW PATCH FROM A SAMPLE` opens the new patch's
-edit card and `+ ADD A ZONE` returns to it, and the RE-PLAYER's `LOAD` reopens the sample card. Normalisation is the
+edit card and `+ ADD A ZONE` returns to it, and the RE-PLAYER's `LOAD` reopens the sample card (the CHOPPER's break
+`LOAD` reopens the break card). Normalisation is the
 explicit in-place `NORM STD` / `NORM MAX` action in those two cards.
 Point `TAKKA_ACID_DATA_DIR` at another directory to keep a separate rig, or to experiment without touching the real one:
 

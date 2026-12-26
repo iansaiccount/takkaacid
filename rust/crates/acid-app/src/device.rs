@@ -31,9 +31,9 @@ pub const MAX_DEVICES: usize = 8;
 
 /// What a device is, in the catalogue the picker reads.
 ///
-/// Eight entries today — the bass, the drum machine, the sampler, the polyphonic sampler, the FM machine, the Juno-106,
-/// the TX81Z and the RE-PLAYER — and `match`es over it are written out in full on purpose: a ninth kind has to fail to
-/// compile wherever a decision is owed.
+/// Nine entries today — the bass, the drum machine, the sampler, the polyphonic sampler, the FM machine, the Juno-106,
+/// the TX81Z, the RE-PLAYER and the CHOPPER — and `match`es over it are written out in full on purpose: a tenth kind has
+/// to fail to compile wherever a decision is owed.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum DeviceKind {
     /// The 303 clone: one voice, one bank, one shuffle.
@@ -52,11 +52,13 @@ pub enum DeviceKind {
     Tx81z,
     /// The RE-PLAYER: one voice over one long sample, with the sampler's tone and two LFOs and a piano roll.
     RePlayer,
+    /// The CHOPPER: one break sliced per grid step and played on the sampler's ten-voice pool, triggered by note.
+    Chopper,
 }
 
 impl DeviceKind {
     /// Every kind the picker offers, in the order it offers them.
-    pub const ALL: [DeviceKind; 8] = [
+    pub const ALL: [DeviceKind; 9] = [
         DeviceKind::Acid,
         DeviceKind::Drums,
         DeviceKind::Sampler,
@@ -65,6 +67,7 @@ impl DeviceKind {
         DeviceKind::Juno,
         DeviceKind::Tx81z,
         DeviceKind::RePlayer,
+        DeviceKind::Chopper,
     ];
 
     /// The kind `name` names, by the caption `name()` spells — the one mapping between a catalogue entry and the word a file
@@ -87,6 +90,7 @@ impl DeviceKind {
             DeviceKind::Juno => "JUNO",
             DeviceKind::Tx81z => "TX81Z",
             DeviceKind::RePlayer => "RE-PLAYER",
+            DeviceKind::Chopper => "CHOPPER",
         }
     }
 
@@ -104,6 +108,7 @@ impl DeviceKind {
             DeviceKind::Juno => false,
             DeviceKind::Tx81z => false,
             DeviceKind::RePlayer => false,
+            DeviceKind::Chopper => false,
         }
     }
 
@@ -121,6 +126,7 @@ impl DeviceKind {
             DeviceKind::Juno => false,
             DeviceKind::Tx81z => false,
             DeviceKind::RePlayer => false,
+            DeviceKind::Chopper => false,
         }
     }
 
@@ -138,6 +144,7 @@ impl DeviceKind {
             DeviceKind::Juno => None,
             DeviceKind::Tx81z => None,
             DeviceKind::RePlayer => None,
+            DeviceKind::Chopper => None,
         }
     }
 
@@ -153,6 +160,7 @@ impl DeviceKind {
             DeviceKind::Juno => true,
             DeviceKind::Tx81z => true,
             DeviceKind::RePlayer => true,
+            DeviceKind::Chopper => true,
         }
     }
 
@@ -168,6 +176,7 @@ impl DeviceKind {
             DeviceKind::Juno => false,
             DeviceKind::Tx81z => true,
             DeviceKind::RePlayer => true,
+            DeviceKind::Chopper => true,
         }
     }
 
@@ -182,13 +191,15 @@ impl DeviceKind {
             DeviceKind::Juno => true,
             DeviceKind::Tx81z => true,
             DeviceKind::RePlayer => true,
+            DeviceKind::Chopper => false,
         }
     }
 
     /// Whether this kind's sound is a stored sample the first frame and the rate change reload.
     ///
-    /// Written out for the reason [`DeviceKind::has_kit`] is: the RE-PLAYER is the one kind whose sound is neither a kit
-    /// nor a patch, and borrowing `has_patch` would make the sampler's zone patch and this sample one answer.
+    /// Written out for the reason [`DeviceKind::has_kit`] is: the RE-PLAYER and the CHOPPER are the kinds whose sound is
+    /// neither a kit nor a patch, and borrowing `has_patch` would make the sampler's zone patch and this sample one
+    /// answer.
     pub fn has_sample(self) -> bool {
         match self {
             DeviceKind::Acid => false,
@@ -199,6 +210,7 @@ impl DeviceKind {
             DeviceKind::Juno => false,
             DeviceKind::Tx81z => false,
             DeviceKind::RePlayer => true,
+            DeviceKind::Chopper => true,
         }
     }
 
@@ -216,7 +228,8 @@ impl DeviceKind {
             | DeviceKind::Fm
             | DeviceKind::Juno
             | DeviceKind::Tx81z
-            | DeviceKind::RePlayer => count < MAX_DEVICES,
+            | DeviceKind::RePlayer
+            | DeviceKind::Chopper => count < MAX_DEVICES,
         }
     }
 }
@@ -394,18 +407,30 @@ impl Device {
     /// with [`SharedState::with_tempo_for`].
     pub fn on(number: usize, state: Arc<SharedState>) -> Self {
         // The same pair `persist::new_song` builds, so a new device and a new song open on the same phrase.
-        //
-        // A drum device opens on this same pattern with both masks zero, which is an empty grid: the 303's notes are not
-        // drum hits, and a starter phrase for the drums is the factory banks' work (plan 01, task 9). What it *sounds* is the
-        // drum machine reading those masks, so the grid and the sound agree: nothing on the grid, nothing heard.
-        let mut starter = acid_core::factory::starter();
-        if state.kind.has_roll() {
-            // A face with a roll reads notes, not steps: open the roll on the starter phrase rather than silence.
-            starter = starter.notes_from_steps();
-        }
+        let starter = Self::starter_for(state.kind);
         let mut bank = PatternBank::new_empty();
         bank.replace(0, starter);
         Self::adopted(number, state, bank)
+    }
+
+    /// The pattern a brand-new device of this kind opens on.
+    fn starter_for(kind: DeviceKind) -> acid_core::pattern::Pattern {
+        match kind {
+            // A chopper opens on the whole break playing in order: one note per slice, each in its own cell.
+            DeviceKind::Chopper => {
+                acid_core::chopper::play_in_order(acid_core::pattern::Grid::Sixteenth)
+            }
+            // The 303 phrase in steps. A drum device reads the same phrase with both masks zero — an empty grid —
+            // because the 303's notes are not drum hits and a starter phrase for the drums is the factory banks' work.
+            DeviceKind::Acid | DeviceKind::Drums => acid_core::factory::starter(),
+            // A face with a roll reads notes, not steps: open the roll on the starter phrase rather than silence.
+            DeviceKind::Sampler
+            | DeviceKind::PolySampler
+            | DeviceKind::Fm
+            | DeviceKind::Juno
+            | DeviceKind::Tx81z
+            | DeviceKind::RePlayer => acid_core::factory::starter().notes_from_steps(),
+        }
     }
 
     /// A device wrapped around state and patterns that already exist — what a session loads. Its kind is the state's.
@@ -703,6 +728,9 @@ pub enum Request {
     SetTx81zPatch(crate::tx81z_banks::Tx81zVoice),
     /// Open the TX81Z `.syx` file dialog for the selected TX81Z device's card.
     ImportTx81zSysex,
+    /// Play the named break from the named bank (a factory genre key, or the user bank) on the selected CHOPPER. A name
+    /// and a bank rather than bytes, because resolving and decoding needs the sample rate, which is `main`'s.
+    SetChopperBreak { bank: String, name: String },
     /// Adopt this patch on the selected device and open its edit card. `main` resolves and publishes the patch first, then
     /// calls `PanelState::open_edit_card`, so the card never paints a patch the player did not ask for.
     EditPatch(String),
@@ -1619,6 +1647,7 @@ fn place_on_device(target: PerformanceTarget, number: usize) -> PerformanceTarge
             control,
         },
         P::RePlayer { control, .. } => P::RePlayer { device, control },
+        P::Chopper { control, .. } => P::Chopper { device, control },
         P::EffectKnob { scope, index } => P::EffectKnob { scope, index },
         P::EffectSwitch { scope, index } => P::EffectSwitch { scope, index },
         P::EffectOn { scope } => P::EffectOn { scope },

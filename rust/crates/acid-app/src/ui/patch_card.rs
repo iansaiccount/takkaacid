@@ -106,6 +106,9 @@ pub fn bank_menu_next_rect(menu: Rect, s: f32, rows: usize) -> Rect {
 }
 
 /// Draw the shared patch card, if it is open, and answer a click.
+///
+/// `import_label` is the title-row import key's caption: each synth names its own import (`IMPORT SYSEX`), and the
+/// CHOPPER's break picker names the break door (`IMPORT BREAK`).
 #[must_use]
 #[allow(clippy::too_many_arguments)]
 pub fn patch_card(
@@ -114,6 +117,7 @@ pub fn patch_card(
     title: &str,
     playing: Option<(&str, &str)>,
     tips: PatchTips,
+    import_label: &str,
     tooltips: bool,
     panel: Rect,
     s: f32,
@@ -210,7 +214,7 @@ pub fn patch_card(
         ui,
         "patch-import",
         import_rect(area, s),
-        "IMPORT SYSEX",
+        import_label,
         false,
     );
     tips::hover_with(&import, tooltips, tips.import, None);

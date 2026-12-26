@@ -10,6 +10,7 @@ use std::time::Instant;
 
 use acid_core::pattern::Pattern;
 
+use crate::device::DeviceKind;
 use crate::state::SharedState;
 
 use super::{PanelState, clear, learn, mapping_card, randomise, transport};
@@ -38,10 +39,23 @@ pub fn randomise(state: &mut PanelState, shared: &SharedState) {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|elapsed| elapsed.as_nanos() as u64)
         .unwrap_or(1);
-    let rolled = if state.showing_kind().has_roll() {
-        randomise::randomised_chords(*state.pattern, seed, state.density, state.scale)
-    } else {
-        randomise::randomised(*state.pattern, seed, state.density, state.scale)
+    let rolled = match state.showing_kind() {
+        DeviceKind::Chopper => randomise::randomised_slices(
+            *state.pattern,
+            seed,
+            state.density,
+            state.pattern.grid.steps_per_bar(),
+        ),
+        DeviceKind::Acid | DeviceKind::Drums | DeviceKind::Sampler => {
+            randomise::randomised(*state.pattern, seed, state.density, state.scale)
+        }
+        DeviceKind::PolySampler
+        | DeviceKind::Fm
+        | DeviceKind::Juno
+        | DeviceKind::Tx81z
+        | DeviceKind::RePlayer => {
+            randomise::randomised_chords(*state.pattern, seed, state.density, state.scale)
+        }
     };
     state.pattern = Arc::new(rolled);
     shared.set_pattern(Arc::clone(&state.pattern));

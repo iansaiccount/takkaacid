@@ -20,6 +20,7 @@ use acid_core::timing::{MAX_BPM, MIN_BPM, clamp_bpm};
 use arc_swap::ArcSwap;
 
 use crate::amp_env::AmpEnvControl;
+use crate::chopper_control::{ChopperControl, SPEED_CAPTIONS, speed_position};
 use crate::device::{BusState, DeviceKind, GlobalMix, chain_after_click};
 use crate::drum_dial::Dial;
 use crate::juno_knobs::{JunoKnob, chorus, set_chorus, set_wave, wave};
@@ -383,6 +384,10 @@ pub enum PerformanceTarget {
         device: DeviceScope,
         control: RePlayerControl,
     },
+    Chopper {
+        device: DeviceScope,
+        control: ChopperControl,
+    },
 
     EffectKnob {
         scope: EffectScope,
@@ -515,7 +520,8 @@ impl PerformanceTarget {
             | PerformanceTarget::JunoChorus { .. }
             | PerformanceTarget::AmpEnv { .. }
             | PerformanceTarget::Lfo { .. }
-            | PerformanceTarget::RePlayer { .. } => MappingSection::Device,
+            | PerformanceTarget::RePlayer { .. }
+            | PerformanceTarget::Chopper { .. } => MappingSection::Device,
             PerformanceTarget::Swing { .. }
             | PerformanceTarget::Pattern { .. }
             | PerformanceTarget::PatternNext { .. }
@@ -593,6 +599,10 @@ impl PerformanceTarget {
                 control: RePlayerControl::Start,
                 ..
             }
+            | PerformanceTarget::Chopper {
+                control: ChopperControl::Amount,
+                ..
+            }
             | PerformanceTarget::EffectKnob { .. }
             | PerformanceTarget::Tempo
             | PerformanceTarget::MasterVolume => TargetKind::Dial,
@@ -608,6 +618,10 @@ impl PerformanceTarget {
             | PerformanceTarget::Lfo {
                 control: LfoControl::Dest,
                 ..
+            }
+            | PerformanceTarget::Chopper {
+                control: ChopperControl::Speed,
+                ..
             } => TargetKind::Selector,
             PerformanceTarget::JunoChorus { .. }
             | PerformanceTarget::SendPre { .. }
@@ -622,6 +636,10 @@ impl PerformanceTarget {
             | PerformanceTarget::ArmAuto { .. }
             | PerformanceTarget::RePlayer {
                 control: RePlayerControl::Repitch | RePlayerControl::Restart,
+                ..
+            }
+            | PerformanceTarget::Chopper {
+                control: ChopperControl::RepeatRandom,
                 ..
             }
             | PerformanceTarget::NoteFocus => TargetKind::Toggle,
@@ -683,6 +701,10 @@ impl PerformanceTarget {
                 control: RePlayerControl::Start,
                 ..
             }
+            | PerformanceTarget::Chopper {
+                control: ChopperControl::Speed | ChopperControl::Amount,
+                ..
+            }
             | PerformanceTarget::EffectKnob { .. }
             | PerformanceTarget::Tempo
             | PerformanceTarget::MasterVolume => true,
@@ -728,6 +750,10 @@ impl PerformanceTarget {
                 control: RePlayerControl::Repitch | RePlayerControl::Restart,
                 ..
             }
+            | PerformanceTarget::Chopper {
+                control: ChopperControl::RepeatRandom,
+                ..
+            }
             | PerformanceTarget::NoteFocus => false,
         }
     }
@@ -761,6 +787,7 @@ impl PerformanceTarget {
             | PerformanceTarget::Lfo { device, .. }
             | PerformanceTarget::AmpEnv { device, .. }
             | PerformanceTarget::RePlayer { device, .. }
+            | PerformanceTarget::Chopper { device, .. }
             | PerformanceTarget::PatternNext { device }
             | PerformanceTarget::PatternPrev { device }
             | PerformanceTarget::PatternSlot { device, .. }
@@ -857,6 +884,7 @@ impl PerformanceTarget {
                 device,
             ),
             PerformanceTarget::RePlayer { device, control } => scoped(control.label(), device),
+            PerformanceTarget::Chopper { device, control } => scoped(control.label(), device),
             PerformanceTarget::EffectKnob { scope, index } => {
                 effect_scope_label(scope, &format!("KNOB {}", usize::from(index) + 1))
             }
@@ -931,6 +959,7 @@ impl PerformanceTarget {
             | PerformanceTarget::AmpEnv { device, .. }
             | PerformanceTarget::Lfo { device, .. }
             | PerformanceTarget::RePlayer { device, .. }
+            | PerformanceTarget::Chopper { device, .. }
             | PerformanceTarget::PatternNext { device }
             | PerformanceTarget::PatternPrev { device }
             | PerformanceTarget::PatternSlot { device, .. }
@@ -1466,6 +1495,10 @@ fn concrete_target(
             control,
         },
         P::RePlayer { device, control } => P::RePlayer {
+            device: concrete_device(device, focused),
+            control,
+        },
+        P::Chopper { device, control } => P::Chopper {
             device: concrete_device(device, focused),
             control,
         },
@@ -2610,7 +2643,8 @@ fn algo_count(kind: DeviceKind) -> usize {
         | DeviceKind::PolySampler
         | DeviceKind::Fm
         | DeviceKind::Juno
-        | DeviceKind::RePlayer => ALGO_COUNT,
+        | DeviceKind::RePlayer
+        | DeviceKind::Chopper => ALGO_COUNT,
     }
 }
 
@@ -2624,7 +2658,8 @@ fn algo_value(shared: &SharedState) -> usize {
         | DeviceKind::PolySampler
         | DeviceKind::Fm
         | DeviceKind::Juno
-        | DeviceKind::RePlayer => usize::from(shared.fm_algo()),
+        | DeviceKind::RePlayer
+        | DeviceKind::Chopper => usize::from(shared.fm_algo()),
     }
 }
 
@@ -2638,13 +2673,18 @@ fn set_algo_value(shared: &SharedState, index: usize) {
         | DeviceKind::PolySampler
         | DeviceKind::Fm
         | DeviceKind::Juno
-        | DeviceKind::RePlayer => shared.set_fm_algo(index.min(ALGO_COUNT - 1) as u8),
+        | DeviceKind::RePlayer
+        | DeviceKind::Chopper => shared.set_fm_algo(index.min(ALGO_COUNT - 1) as u8),
     }
 }
 
 fn selector_len(state: &PerformanceState, bus: &BusState, target: PerformanceTarget) -> usize {
     match target {
         PerformanceTarget::DrumFilter { .. } => FilterKind::ALL.len(),
+        PerformanceTarget::Chopper { control, .. } => match control {
+            ChopperControl::Speed => SPEED_CAPTIONS.len(),
+            ChopperControl::RepeatRandom | ChopperControl::Amount => 1,
+        },
         PerformanceTarget::DrumVoice { .. } => Drum::ALL.len(),
         PerformanceTarget::Zone { device } => resolve_device(state, bus, device)
             .map(zone_count)
@@ -2830,6 +2870,15 @@ fn target_current(
                         0.0
                     }
                 }
+            })
+        }
+        PerformanceTarget::Chopper { device, control } => {
+            resolve_device(state, bus, device).map(|shared| match control {
+                ChopperControl::Speed => selector_zone(
+                    usize::from(shared.chopper_speed()).min(SPEED_CAPTIONS.len() - 1),
+                    SPEED_CAPTIONS.len(),
+                ),
+                ChopperControl::RepeatRandom | ChopperControl::Amount => control.read(shared),
             })
         }
         PerformanceTarget::EffectKnob { scope, index } => {
@@ -3099,6 +3148,7 @@ fn apply_dial(
         | PerformanceTarget::JunoKnob { .. }
         | PerformanceTarget::AmpEnv { .. }
         | PerformanceTarget::RePlayer { .. }
+        | PerformanceTarget::Chopper { .. }
         | PerformanceTarget::Volume { .. }
         | PerformanceTarget::Swing { .. }
         | PerformanceTarget::Pan { .. }
@@ -3252,6 +3302,12 @@ fn apply_dial(
                     shared.set_replayer_start(knob.clamp(0.0, 1.0) * duration);
                 }
                 RePlayerControl::Repitch | RePlayerControl::Restart => {}
+            });
+        }
+        PerformanceTarget::Chopper { device, control } => {
+            for_each_device(state, bus, device, |shared| match control {
+                ChopperControl::Amount => shared.set_chopper_amount(knob),
+                ChopperControl::Speed | ChopperControl::RepeatRandom => {}
             });
         }
         PerformanceTarget::EffectKnob { scope, index } => {
@@ -3431,6 +3487,15 @@ fn selector_next_index(
                 .unwrap_or(0);
             Some((current + 1) % len)
         }
+        PerformanceTarget::Chopper { device, control } => match control {
+            ChopperControl::Speed => {
+                let current = resolve_device(state, bus, device)
+                    .map(|shared| usize::from(shared.chopper_speed()).min(len - 1))
+                    .unwrap_or(0);
+                Some((current + 1) % len)
+            }
+            ChopperControl::RepeatRandom | ChopperControl::Amount => None,
+        },
         PerformanceTarget::Lfo {
             control: LfoControl::Dest,
             ..
@@ -3547,6 +3612,14 @@ fn apply_selector_index(
                     shared.set_lfo_dest(lfo_idx, dest);
                 }
                 LfoControl::Rate | LfoControl::Depth | LfoControl::Retrig => {}
+            });
+        }
+        PerformanceTarget::Chopper { device, control } => {
+            for_each_device(state, bus, device, |shared| match control {
+                ChopperControl::Speed => {
+                    ChopperControl::Speed.publish(shared, speed_position(index));
+                }
+                ChopperControl::RepeatRandom | ChopperControl::Amount => {}
             });
         }
         PerformanceTarget::Knob { .. }
@@ -3728,6 +3801,15 @@ fn apply_button(state: &PerformanceState, bus: &BusState, target: PerformanceTar
                     shared.set_replayer_restart(!on);
                 }
                 RePlayerControl::Start => {}
+            });
+        }
+        PerformanceTarget::Chopper { device, control } => {
+            for_each_device(state, bus, device, |shared| match control {
+                ChopperControl::RepeatRandom => {
+                    let on = shared.chopper_repeat_random();
+                    shared.set_chopper_repeat_random(!on);
+                }
+                ChopperControl::Speed | ChopperControl::Amount => {}
             });
         }
         PerformanceTarget::NoteFocus => {
@@ -4084,6 +4166,12 @@ mod tests {
                 control,
             });
         }
+        for control in ChopperControl::ALL {
+            targets.push(PerformanceTarget::Chopper {
+                device: DeviceScope::Focused,
+                control,
+            });
+        }
         for target in &targets {
             let label = target.label();
             if matches!(
@@ -4095,6 +4183,10 @@ mod tests {
                     | PerformanceTarget::JunoWave { .. }
                     | PerformanceTarget::Lfo {
                         control: LfoControl::Shape | LfoControl::Dest,
+                        ..
+                    }
+                    | PerformanceTarget::Chopper {
+                        control: ChopperControl::Speed,
                         ..
                     }
             ) {

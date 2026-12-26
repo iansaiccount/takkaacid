@@ -189,6 +189,11 @@ pub struct SavedDevice {
     /// written before version 46, which open with no sample, `START` at zero, both switches on and flat LFOs.
     #[serde(default)]
     pub replayer: SavedRePlayer,
+    /// The CHOPPER's own half: the break's name, its bar markers, `SPEED`, `REPEAT RANDOM`, `AMOUNT` and both LFOs.
+    /// Absent in files written before version 47, which open with no break, markers at zero (the whole sample), `NORM`,
+    /// repeat-random off, `AMOUNT` 0.25 and flat LFOs.
+    #[serde(default)]
+    pub chopper: SavedChopper,
 }
 
 /// A device's four amp-envelope knob positions, appended after `clip_automation` in version 39.
@@ -329,6 +334,57 @@ impl Default for SavedRePlayer {
             start: 0.0,
             repitch: true,
             restart: true,
+            lfos: std::array::from_fn(|_| SavedLfo::default()),
+        }
+    }
+}
+
+/// A CHOPPER machine's own half of a document.
+///
+/// The six tone knobs and `amp_env` are **not** here: they are the device's own `knobs` and `amp_env`, which every
+/// machine writes and `apply_device` pours. Duplicating them here would be a second answer to "where is CUTOFF".
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedChopper {
+    /// The break's name in the break store, never a path. `None` is no break.
+    #[serde(default)]
+    pub break_name: Option<String>,
+    /// The bar's `START` marker in seconds, clamped finite and non-negative.
+    #[serde(default)]
+    pub bar_start: f32,
+    /// The bar's `END` marker in seconds; `0.0` means the whole sample.
+    #[serde(default)]
+    pub bar_end: f32,
+    /// The `SPEED` detent: `0 = HALF`, `1 = NORM`, `2 = DOUBLE`.
+    #[serde(default = "default_chopper_speed")]
+    pub speed: u8,
+    /// `REPEAT RANDOM`, off by default.
+    #[serde(default)]
+    pub repeat_random: bool,
+    /// The per-step mutation probability of `REPEAT RANDOM`, `0.0..=1.0`; 0.25 by default.
+    #[serde(default = "default_chopper_amount")]
+    pub amount: f32,
+    /// Both LFOs, in `sampler::LFOS` order, flat by default.
+    #[serde(default)]
+    pub lfos: [SavedLfo; LFOS],
+}
+
+fn default_chopper_speed() -> u8 {
+    crate::state::DEFAULT_CHOPPER_SPEED
+}
+
+fn default_chopper_amount() -> f32 {
+    crate::state::DEFAULT_CHOPPER_AMOUNT
+}
+
+impl Default for SavedChopper {
+    fn default() -> Self {
+        Self {
+            break_name: None,
+            bar_start: 0.0,
+            bar_end: 0.0,
+            speed: crate::state::DEFAULT_CHOPPER_SPEED,
+            repeat_random: false,
+            amount: crate::state::DEFAULT_CHOPPER_AMOUNT,
             lfos: std::array::from_fn(|_| SavedLfo::default()),
         }
     }
@@ -825,6 +881,7 @@ impl SavedDevice {
             juno: SavedJuno::default(),
             tx81z: SavedTx81z::default(),
             replayer: SavedRePlayer::default(),
+            chopper: SavedChopper::default(),
         }
     }
 }
@@ -891,7 +948,12 @@ impl SavedDevice {
 /// LFOs). It also widened a roll note's length to `u16`, so a v46 file with a >255-cell note is refused by an older build
 /// through this version check, and appended the `START`, `REPITCH` and `RESTART` learnable targets
 /// (`SavedTarget::RePlayer`); a version-45 document has no re-player bindings and opens with none.
-pub const SAVE_VERSION: u32 = 46;
+/// **47** added the `CHOPPER` kind and appended `SavedDevice::chopper` (the break's name, its `START`/`END` markers,
+/// `SPEED`, `REPEAT RANDOM`, `AMOUNT` and both LFOs); a version-46 document opens with the defaults (no break, markers
+/// at zero — the whole sample — `NORM`, repeat-random off, `AMOUNT` 0.25, flat LFOs). It also appended the `SPEED`,
+/// `REPEAT RANDOM` and `AMOUNT` learnable targets (`SavedTarget::Chopper`); a version-46 document has no chopper
+/// bindings and opens with none.
+pub const SAVE_VERSION: u32 = 47;
 
 /// Version 37 changed the default filter: in older files an empty `PORTS` list meant "a device just added", which
 /// now hears every port. Turn those old empty lists into `Ports::All`; a version 37 empty list stays explicit silence.
@@ -948,13 +1010,14 @@ fn upgrade_amp_env(version: u32, devices: &mut [SavedDevice]) {
         }
         let kind = DeviceKind::from_name(&device.kind).unwrap_or(DeviceKind::Acid);
         device.amp_env = match kind {
-            DeviceKind::Sampler | DeviceKind::PolySampler | DeviceKind::RePlayer => {
-                Some(SavedAmpEnv::from_settings(if version < 39 {
-                    AmpEnvSettings::legacy_sampler(device.knobs.decay)
-                } else {
-                    AmpEnvSettings::sampler_launch()
-                }))
-            }
+            DeviceKind::Sampler
+            | DeviceKind::PolySampler
+            | DeviceKind::RePlayer
+            | DeviceKind::Chopper => Some(SavedAmpEnv::from_settings(if version < 39 {
+                AmpEnvSettings::legacy_sampler(device.knobs.decay)
+            } else {
+                AmpEnvSettings::sampler_launch()
+            })),
             DeviceKind::Fm | DeviceKind::Juno | DeviceKind::Tx81z => {
                 Some(SavedAmpEnv::from_settings(AmpEnvSettings::fm_launch()))
             }
@@ -1174,6 +1237,10 @@ pub enum SavedTarget {
         device: SavedDeviceScope,
         control: u8,
     },
+    Chopper {
+        device: SavedDeviceScope,
+        control: u8,
+    },
     EffectKnob {
         scope: SavedEffectScope,
         index: u8,
@@ -1369,6 +1436,10 @@ fn saved_target_from_value(value: serde_json::Value) -> std::result::Result<Save
                     control: json_field(&payload, "control")?,
                 }),
                 "RePlayer" => Ok(S::RePlayer {
+                    device: device(&payload)?,
+                    control: json_field(&payload, "control")?,
+                }),
+                "Chopper" => Ok(S::Chopper {
                     device: device(&payload)?,
                     control: json_field(&payload, "control")?,
                 }),
@@ -1648,6 +1719,10 @@ fn saved_target(target: PerformanceTarget) -> SavedTarget {
             device: saved_scope(device),
             control: control.index() as u8,
         },
+        P::Chopper { device, control } => S::Chopper {
+            device: saved_scope(device),
+            control: control.index() as u8,
+        },
         P::EffectKnob { scope, index } => S::EffectKnob {
             scope: saved_effect_scope(scope),
             index,
@@ -1805,6 +1880,10 @@ fn live_target(target: SavedTarget) -> Option<PerformanceTarget> {
         S::RePlayer { device, control } => P::RePlayer {
             device: live_scope(device),
             control: crate::replayer_control::RePlayerControl::from_index(usize::from(control)),
+        },
+        S::Chopper { device, control } => P::Chopper {
+            device: live_scope(device),
+            control: crate::chopper_control::ChopperControl::from_index(usize::from(control)),
         },
         S::EffectKnob { scope, index } => P::EffectKnob {
             scope: live_effect_scope(scope),
@@ -2375,6 +2454,7 @@ fn apply_device(saved: &SavedDevice, shared: &SharedState) {
     apply_juno(&saved.juno, shared);
     apply_tx81z(&saved.tx81z, shared);
     apply_replayer(&saved.replayer, shared);
+    apply_chopper(&saved.chopper, shared);
     if let Some(env) = saved.amp_env {
         shared.set_amp_env(env.settings());
     }
@@ -2551,6 +2631,7 @@ pub fn saved_device_from(device: &Device) -> SavedDevice {
         juno: saved_juno(&device.state),
         tx81z: saved_tx81z(&device.state),
         replayer: saved_replayer(&device.state),
+        chopper: saved_chopper(&device.state),
     }
 }
 
@@ -2562,7 +2643,8 @@ fn saved_amp_env(shared: &SharedState) -> Option<SavedAmpEnv> {
         | DeviceKind::Fm
         | DeviceKind::Juno
         | DeviceKind::Tx81z
-        | DeviceKind::RePlayer => Some(SavedAmpEnv::from_settings(shared.amp_env())),
+        | DeviceKind::RePlayer
+        | DeviceKind::Chopper => Some(SavedAmpEnv::from_settings(shared.amp_env())),
         DeviceKind::Acid | DeviceKind::Drums => None,
     }
 }
@@ -2699,15 +2781,76 @@ fn saved_replayer(shared: &SharedState) -> SavedRePlayer {
 /// The RE-PLAYER half of a load: ask for the stored sample by name (resolved where the rate is known) and land `START`,
 /// `REPITCH`, `RESTART` and both LFOs now.
 fn apply_replayer(saved: &SavedRePlayer, shared: &SharedState) {
-    // Only a RE-PLAYER reads this half; a sampler's own LFOs live in `apply_sampler`, and applying a stale copy here would
-    // overwrite an edited document's sampler LFOs with the duplicate `replayer.lfos` field.
-    if !shared.kind.has_sample() {
-        return;
+    // Only a RE-PLAYER reads this half; a sampler's or chopper's own LFOs live in `apply_sampler`/`apply_chopper`, and
+    // applying a stale copy here would overwrite an edited document's LFOs with the duplicate `replayer.lfos` field.
+    match shared.kind {
+        DeviceKind::RePlayer => {}
+        DeviceKind::Acid
+        | DeviceKind::Drums
+        | DeviceKind::Sampler
+        | DeviceKind::PolySampler
+        | DeviceKind::Fm
+        | DeviceKind::Juno
+        | DeviceKind::Tx81z
+        | DeviceKind::Chopper => return,
     }
     shared.set_want_replayer_sound(saved.sample.clone());
     shared.set_replayer_start(saved.start);
     shared.set_replayer_repitch(saved.repitch);
     shared.set_replayer_restart(saved.restart);
+    for (index, lfo) in saved.lfos.iter().enumerate() {
+        shared.set_lfo(index, lfo.into());
+    }
+}
+
+/// A CHOPPER's own half: the break's name, bar markers, `SPEED`, `REPEAT RANDOM`, `AMOUNT` and both LFOs.
+///
+/// The break itself is not decoded here — a `SharedState` cannot decode a WAV and the rate is only known when the stream
+/// opens — so the name waits in [`SharedState::want_chopper_break`] for the frame that knows the rate. The break is
+/// published empty with its markers kept, because the card draws them before any rate is known and `bar_end == 0.0`
+/// means the whole sample, resolved once the duration is.
+fn saved_chopper(shared: &SharedState) -> SavedChopper {
+    let brk = shared.chopper_break();
+    SavedChopper {
+        break_name: (!brk.name.is_empty())
+            .then(|| brk.name.clone())
+            .or_else(|| shared.want_chopper_break()),
+        bar_start: brk.bar_start,
+        bar_end: brk.bar_end,
+        speed: shared.chopper_speed(),
+        repeat_random: shared.chopper_repeat_random(),
+        amount: shared.chopper_amount(),
+        lfos: std::array::from_fn(|index| shared.lfo(index).into()),
+    }
+}
+
+/// The CHOPPER half of a load: ask for the break by name (decoded where the rate is known) and land the markers,
+/// `SPEED`, `REPEAT RANDOM`, `AMOUNT` and both LFOs now.
+fn apply_chopper(saved: &SavedChopper, shared: &SharedState) {
+    // Only a CHOPPER reads this half; the other machines' LFOs live in `apply_sampler` (or `apply_replayer`), and
+    // applying a chopper's flat copy here would overwrite an edited document's LFOs.
+    match shared.kind {
+        DeviceKind::Chopper => {}
+        DeviceKind::Acid
+        | DeviceKind::Drums
+        | DeviceKind::Sampler
+        | DeviceKind::PolySampler
+        | DeviceKind::Fm
+        | DeviceKind::Juno
+        | DeviceKind::Tx81z
+        | DeviceKind::RePlayer => return,
+    }
+    let name = saved.break_name.clone();
+    shared.set_want_chopper_break(name.clone());
+    shared.set_chopper_break(
+        name.unwrap_or_default(),
+        Arc::from(Vec::new()),
+        saved.bar_start,
+        saved.bar_end,
+    );
+    shared.set_chopper_speed(saved.speed);
+    shared.set_chopper_repeat_random(saved.repeat_random);
+    shared.set_chopper_amount(saved.amount);
     for (index, lfo) in saved.lfos.iter().enumerate() {
         shared.set_lfo(index, lfo.into());
     }
@@ -3210,12 +3353,27 @@ fn sanitize_sampler(sampler: &mut SavedSampler) {
     }
 }
 
+/// A CHOPPER's half, repaired where a hand-edited file or a build from the future could get it wrong: the markers are
+/// finite and non-negative, `SPEED` is a detent, and `AMOUNT` is a `0.0..=1.0` probability.
+fn sanitize_chopper(chopper: &mut SavedChopper) {
+    chopper.bar_start = crate::state::chopper_marker(chopper.bar_start);
+    chopper.bar_end = crate::state::chopper_marker(chopper.bar_end);
+    chopper.speed = chopper.speed.min(2);
+    chopper.amount = sane(
+        chopper.amount,
+        0.0,
+        1.0,
+        crate::state::DEFAULT_CHOPPER_AMOUNT,
+    );
+}
+
 /// Clamp the amp-envelope block and repair non-finite values to the machine's launch position for that field.
 fn sanitize_amp_env(env: &mut SavedAmpEnv, kind: DeviceKind) {
     let fallback = match kind {
-        DeviceKind::Sampler | DeviceKind::PolySampler | DeviceKind::RePlayer => {
-            AmpEnvSettings::sampler_launch()
-        }
+        DeviceKind::Sampler
+        | DeviceKind::PolySampler
+        | DeviceKind::RePlayer
+        | DeviceKind::Chopper => AmpEnvSettings::sampler_launch(),
         DeviceKind::Fm
         | DeviceKind::Tx81z
         | DeviceKind::Acid
@@ -3253,6 +3411,7 @@ fn sanitize_devices(state: &mut SavedState, old_kinds: bool, version: u32) {
         sanitize_map(&mut device.cc_map);
         // The sampler's half: a name nobody ships is the first patch, and a `ZONE` past the patch's count is the last one.
         sanitize_sampler(&mut device.sampler);
+        sanitize_chopper(&mut device.chopper);
         match kind {
             DeviceKind::Acid | DeviceKind::Drums => device.amp_env = None,
             DeviceKind::Sampler
@@ -3260,7 +3419,8 @@ fn sanitize_devices(state: &mut SavedState, old_kinds: bool, version: u32) {
             | DeviceKind::Fm
             | DeviceKind::Juno
             | DeviceKind::Tx81z
-            | DeviceKind::RePlayer => {
+            | DeviceKind::RePlayer
+            | DeviceKind::Chopper => {
                 if let Some(env) = &mut device.amp_env {
                     sanitize_amp_env(env, kind);
                 }
@@ -4448,32 +4608,69 @@ pub fn import_sound(
     }
     migrate_legacy_sound(data_dir, &wanted)?;
 
+    let candidate = store_plain_file(
+        &wanted,
+        &encoded,
+        |name| sound_path(data_dir, name),
+        |name, _path| {
+            let folder = sound_folder(data_dir, name).ok_or(SoundError::Name)?;
+            std::fs::create_dir_all(&folder).map_err(SoundError::Write)
+        },
+        |_name| false,
+    )?;
+    Ok((candidate, Arc::from(samples)))
+}
+
+/// The `copy`th candidate name in a plain-file store's `name`, `name-2`, `name-3`, … sequence, with the suffix's room
+/// taken off the stem so the name stays a valid document name.
+fn plain_copy_name(wanted: &str, copy: usize) -> String {
+    if copy == 1 {
+        return wanted.to_string();
+    }
+    let suffix = format!("-{copy}");
+    let room = 48usize.saturating_sub(suffix.chars().count());
+    let stem: String = wanted.chars().take(room).collect();
+    format!("{stem}{suffix}")
+}
+
+/// Store `encoded` under the first free plain candidate name for `wanted` — `wanted`, `wanted-2`, `wanted-3`, … — and
+/// answer the name it landed under.
+///
+/// A candidate the caller reserves (`taken`) is skipped as if it were on disk: the CHOPPER reserves the factory break
+/// names, so a player's break named after one lands beside it and the saved name stays unambiguous. An existing candidate
+/// whose bytes already equal `encoded` is reused rather than duplicated; the first free candidate goes through `prepare`
+/// (which may create its folder) and is then written atomically. `path_for` maps a candidate name to its stored path.
+/// One rule for both plain-name stores — the RE-PLAYER's sounds and the CHOPPER's breaks — so a suffix or length fix
+/// cannot drift between them.
+fn store_plain_file(
+    wanted: &str,
+    encoded: &[u8],
+    path_for: impl Fn(&str) -> Option<PathBuf>,
+    prepare: impl Fn(&str, &Path) -> Result<(), SoundError>,
+    taken: impl Fn(&str) -> bool,
+) -> Result<String, SoundError> {
     let mut copy = 1usize;
     loop {
-        let candidate = if copy == 1 {
-            wanted.clone()
-        } else {
-            let suffix = format!("-{copy}");
-            let room = 48usize.saturating_sub(suffix.chars().count());
-            let stem: String = wanted.chars().take(room).collect();
-            format!("{stem}{suffix}")
-        };
-        let path = sound_path(data_dir, &candidate).ok_or(SoundError::Name)?;
+        let candidate = plain_copy_name(wanted, copy);
+        if taken(&candidate) {
+            copy += 1;
+            continue;
+        }
+        let path = path_for(&candidate).ok_or(SoundError::Name)?;
         if path.is_file() {
             if std::fs::read(&path)
                 .ok()
-                .is_some_and(|bytes| bytes.as_slice() == encoded.as_slice())
+                .is_some_and(|bytes| bytes.as_slice() == encoded)
             {
-                return Ok((candidate, Arc::from(samples)));
+                return Ok(candidate);
             }
             copy += 1;
             continue;
         }
-        let folder = sound_folder(data_dir, &candidate).ok_or(SoundError::Name)?;
-        std::fs::create_dir_all(&folder).map_err(SoundError::Write)?;
-        write_atomic(&path, &encoded)
+        prepare(&candidate, &path)?;
+        write_atomic(&path, encoded)
             .map_err(|error| SoundError::Write(std::io::Error::other(error)))?;
-        return Ok((candidate, Arc::from(samples)));
+        return Ok(candidate);
     }
 }
 
@@ -4521,8 +4718,16 @@ pub fn normalise_sound(
 pub fn fill_replayer_samples(rack: &Rack, rate: f32, data_dir: &Path) -> Vec<String> {
     let mut notices = Vec::new();
     for device in rack.devices() {
-        if !device.kind().has_sample() {
-            continue;
+        match device.kind() {
+            DeviceKind::RePlayer => {}
+            DeviceKind::Acid
+            | DeviceKind::Drums
+            | DeviceKind::Sampler
+            | DeviceKind::PolySampler
+            | DeviceKind::Fm
+            | DeviceKind::Juno
+            | DeviceKind::Tx81z
+            | DeviceKind::Chopper => continue,
         }
         let Some(name) = device.state.want_replayer_sound() else {
             continue;
@@ -4549,8 +4754,16 @@ pub fn fill_replayer_samples(rack: &Rack, rate: f32, data_dir: &Path) -> Vec<Str
 pub fn republish_replayer_samples(rack: &Rack, rate: f32, data_dir: &Path) -> Vec<String> {
     let mut notices = Vec::new();
     for device in rack.devices() {
-        if !device.kind().has_sample() {
-            continue;
+        match device.kind() {
+            DeviceKind::RePlayer => {}
+            DeviceKind::Acid
+            | DeviceKind::Drums
+            | DeviceKind::Sampler
+            | DeviceKind::PolySampler
+            | DeviceKind::Fm
+            | DeviceKind::Juno
+            | DeviceKind::Tx81z
+            | DeviceKind::Chopper => continue,
         }
         let Some(name) = device
             .state
@@ -4570,6 +4783,257 @@ pub fn republish_replayer_samples(rack: &Rack, rate: f32, data_dir: &Path) -> Ve
                 device
                     .state
                     .set_replayer_sound(name, Arc::from(Vec::new()), 0.0);
+            }
+        }
+    }
+    notices
+}
+
+/// The folder under the data directory where the CHOPPER's imported breaks live, one flat WAV each.
+pub const BREAKS_DIR: &str = "breaks";
+
+/// The shortest bar span the CHOPPER's markers may describe, in seconds: one millisecond, so a dragged or
+/// hand-edited pair of markers cannot collapse the span to nothing.
+const MIN_BAR_SPAN: f32 = 0.001;
+
+/// Where imported breaks live for this run: `<data>/breaks`.
+pub fn breaks_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join(BREAKS_DIR)
+}
+
+/// The file a stored break lives in: `<data>/breaks/<name>.wav`, or `None` when `name` is not a name.
+///
+/// The check is [`document_name`]'s, the one validator every stored document's name goes through, so a hand-edited
+/// document cannot name a path out of the store.
+pub fn break_path(data_dir: &Path, name: &str) -> Option<PathBuf> {
+    let name = document_name(name)?;
+    Some(breaks_dir(data_dir).join(format!("{name}.wav")))
+}
+
+/// Clamp a CHOPPER's bar markers into a break of `duration` seconds, keeping the span non-empty.
+///
+/// Both markers clamp into `0.0..=duration`, and `bar_end > bar_start` holds with at least [`MIN_BAR_SPAN`] of room when
+/// the break is long enough. Unlike [`resolve_chopper_markers`], zero is an ordinary END here: this is the live-edit
+/// rule, where dragging END to the left edge means the shortest bar rather than the whole sample.
+pub fn clamp_chopper_markers(bar_start: f32, bar_end: f32, duration: f32) -> (f32, f32) {
+    if duration <= 0.0 || !duration.is_finite() {
+        return (0.0, 0.0);
+    }
+    let start = crate::state::chopper_marker(bar_start).clamp(0.0, duration);
+    let end = crate::state::chopper_marker(bar_end).clamp(0.0, duration);
+    if end > start {
+        return (start, end);
+    }
+    let span = MIN_BAR_SPAN.min(duration);
+    let start = start.min(duration - span).max(0.0);
+    (start, start + span)
+}
+
+/// Move one CHOPPER bar marker to `seconds`, keeping the other marker where it is and the span non-empty.
+///
+/// This is the card's live-edit rule: `moving_start` drags `START` up to `END` (minus [`MIN_BAR_SPAN`]) without pushing
+/// `END`, and dragging `END` down to `START` (plus [`MIN_BAR_SPAN`]) without pushing `START`; both stay inside the break.
+pub fn move_chopper_marker(
+    bar_start: f32,
+    bar_end: f32,
+    moving_start: bool,
+    seconds: f32,
+    duration: f32,
+) -> (f32, f32) {
+    if duration <= 0.0 || !duration.is_finite() {
+        return (0.0, 0.0);
+    }
+    let span = MIN_BAR_SPAN.min(duration);
+    let (start, end) = resolve_chopper_markers(bar_start, bar_end, duration);
+    if moving_start {
+        let limit = (end - span).max(0.0);
+        let start = crate::state::chopper_marker(seconds).clamp(0.0, limit);
+        clamp_chopper_markers(start, end, duration)
+    } else {
+        let limit = (start + span).min(duration);
+        let end = crate::state::chopper_marker(seconds).clamp(limit, duration);
+        clamp_chopper_markers(start, end, duration)
+    }
+}
+
+/// Resolve a CHOPPER's saved bar markers against a break's duration in seconds.
+///
+/// `bar_end == 0.0` means the whole sample and resolves to `duration`; the pair is then clamped as
+/// [`clamp_chopper_markers`] does.
+pub fn resolve_chopper_markers(bar_start: f32, bar_end: f32, duration: f32) -> (f32, f32) {
+    if duration <= 0.0 || !duration.is_finite() {
+        return (0.0, 0.0);
+    }
+    let end = if bar_end == 0.0 { duration } else { bar_end };
+    clamp_chopper_markers(bar_start, end, duration)
+}
+
+/// Decode a break's bytes whole — whatever container it came in — to mono at `rate` and normalise the samples to
+/// [`CEILING`](crate::normalise::CEILING).
+///
+/// No length cap: a break is the whole recording, not the sampler's ten-second slice. The one decode-and-normalise rule
+/// for a break, shared by the `LOAD` door and a factory bank selection.
+pub fn decode_break(bytes: &[u8], rate: f32) -> Result<Vec<f32>, SoundError> {
+    let decoded = crate::decoder::decode_any_full(bytes, rate).map_err(SoundError::Decode)?;
+    if decoded.is_empty() {
+        return Err(SoundError::Empty);
+    }
+    let mut samples: Vec<f32> = decoded.to_vec();
+    if !crate::normalise::apply(&mut samples, rate, Normalise::Standard) {
+        return Err(SoundError::Empty);
+    }
+    Ok(samples)
+}
+
+/// Decode a break whole — whatever container it came in — to mono at `rate`, normalise it to
+/// [`CEILING`](crate::normalise::CEILING), write it as a 16-bit mono WAV under `<data>/breaks/<name>.wav`, and answer
+/// the name it landed under and the normalised samples.
+///
+/// No length cap: a break is the whole recording, not the sampler's ten-second slice. A source already stored at the
+/// wanted path is not overwritten: a break with identical encoded bytes is reused, and the first free `name-2`,
+/// `name-3`, … candidate takes a new WAV written atomically. The factory break names are reserved, so a player's break
+/// named after one lands beside it. Only the file name is stored, never the source path.
+pub fn import_break(
+    source: &Path,
+    wanted: &str,
+    rate: f32,
+    data_dir: &Path,
+) -> Result<(String, Arc<[f32]>), SoundError> {
+    let wanted = document_name(wanted).ok_or(SoundError::Name)?;
+    let bytes = std::fs::read(source).map_err(SoundError::Read)?;
+    let samples = decode_break(&bytes, rate)?;
+    let encoded = crate::wav::encode(&samples, rate);
+    std::fs::create_dir_all(breaks_dir(data_dir)).map_err(SoundError::Write)?;
+    let candidate = store_plain_file(
+        &wanted,
+        &encoded,
+        |name| break_path(data_dir, name),
+        |_name, _path| Ok(()),
+        crate::break_banks::is_factory_break_name,
+    )?;
+    Ok((candidate, Arc::from(samples)))
+}
+
+/// Read and decode a break by name at `rate`, whole and with no length cap.
+///
+/// A factory break name resolves to its bundled bytes and is normalised, so a saved factory break reloads without a
+/// copy in the player's store; every other name is the player's WAV under `<data>/breaks/<name>.wav`. A name that is
+/// not a name is [`SoundError::Name`] without touching the disk; a missing break is [`SoundError::Read`] and a file
+/// that will not decode is [`SoundError::Decode`].
+pub fn load_break(name: &str, rate: f32, data_dir: &Path) -> Result<Arc<[f32]>, SoundError> {
+    let name = document_name(name).ok_or(SoundError::Name)?;
+    if let Some((_, bytes)) = crate::break_banks::find_factory_break(&name) {
+        return decode_break(bytes, rate).map(Arc::from);
+    }
+    let path = break_path(data_dir, &name).ok_or(SoundError::Name)?;
+    let bytes = std::fs::read(&path).map_err(SoundError::Read)?;
+    crate::decoder::decode_any_full(&bytes, rate).map_err(SoundError::Decode)
+}
+
+/// The player's own breaks under `<data>/breaks/`: the WAV stems, sorted, with the factory break names left out so a
+/// file dropped in under one can never be listed as a user break.
+pub fn list_breaks(data_dir: &Path) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(breaks_dir(data_dir)) else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = entries
+        .filter_map(|entry| entry.ok())
+        .filter(|entry| entry.path().extension().and_then(|e| e.to_str()) == Some("wav"))
+        .filter_map(|entry| {
+            entry
+                .path()
+                .file_stem()
+                .map(|stem| stem.to_string_lossy().into_owned())
+        })
+        .filter(|name| document_name(name).is_some())
+        .filter(|name| !crate::break_banks::is_factory_break_name(name))
+        .collect();
+    names.sort();
+    names
+}
+
+/// Load every CHOPPER's wanted break at `rate`, the frame the stream opens or a document names one. Answers the
+/// notices a missing or undecodable break deserves.
+///
+/// A missing file publishes the **name with an empty sample**, so the face says `MISSING` and the next save keeps the
+/// name the player can repair by putting the file back; `bar_end == 0.0` resolves to the decoded duration and both
+/// markers clamp into the break. The wait is cleared after the attempt either way, so a bad file is not re-read every
+/// frame.
+pub fn fill_chopper_breaks(rack: &Rack, rate: f32, data_dir: &Path) -> Vec<String> {
+    let mut notices = Vec::new();
+    for device in rack.devices() {
+        match device.kind() {
+            DeviceKind::Chopper => {}
+            DeviceKind::Acid
+            | DeviceKind::Drums
+            | DeviceKind::Sampler
+            | DeviceKind::PolySampler
+            | DeviceKind::Fm
+            | DeviceKind::Juno
+            | DeviceKind::Tx81z
+            | DeviceKind::RePlayer => continue,
+        }
+        let Some(name) = device.state.want_chopper_break() else {
+            continue;
+        };
+        device.state.set_want_chopper_break(None);
+        let brk = device.state.chopper_break();
+        match load_break(&name, rate, data_dir) {
+            Ok(sample) => {
+                let duration = sample.len() as f32 / rate;
+                let (start, end) = resolve_chopper_markers(brk.bar_start, brk.bar_end, duration);
+                device.state.set_chopper_break(name, sample, start, end);
+            }
+            Err(error) => {
+                notices.push(format!("chopper break {name}: {error}"));
+                device.state.set_chopper_break(
+                    name,
+                    Arc::from(Vec::new()),
+                    brk.bar_start,
+                    brk.bar_end,
+                );
+            }
+        }
+    }
+    notices
+}
+
+/// Re-decode every published CHOPPER break at a new rate. The markers stay in seconds and are re-clamped to the new
+/// duration. Answers the notices a break that has gone or will not decode deserves, keeping its name and an empty
+/// sample.
+pub fn republish_chopper_breaks(rack: &Rack, rate: f32, data_dir: &Path) -> Vec<String> {
+    let mut notices = Vec::new();
+    for device in rack.devices() {
+        match device.kind() {
+            DeviceKind::Chopper => {}
+            DeviceKind::Acid
+            | DeviceKind::Drums
+            | DeviceKind::Sampler
+            | DeviceKind::PolySampler
+            | DeviceKind::Fm
+            | DeviceKind::Juno
+            | DeviceKind::Tx81z
+            | DeviceKind::RePlayer => continue,
+        }
+        let brk = device.state.chopper_break();
+        if brk.name.is_empty() {
+            continue;
+        }
+        let name = brk.name.clone();
+        match load_break(&name, rate, data_dir) {
+            Ok(sample) => {
+                let duration = sample.len() as f32 / rate;
+                let (start, end) = resolve_chopper_markers(brk.bar_start, brk.bar_end, duration);
+                device.state.set_chopper_break(name, sample, start, end);
+            }
+            Err(error) => {
+                notices.push(format!("chopper break {name}: {error}"));
+                device.state.set_chopper_break(
+                    name,
+                    Arc::from(Vec::new()),
+                    brk.bar_start,
+                    brk.bar_end,
+                );
             }
         }
     }
