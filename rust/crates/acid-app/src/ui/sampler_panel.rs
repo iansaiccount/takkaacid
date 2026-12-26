@@ -1373,9 +1373,9 @@ pub fn patch_card(
 /// sounding zone's sample as the preview. Switching the button off, leaving the rows, or closing the card clears it;
 /// the same patch is not republished every frame.
 ///
-/// Only that one zone is decoded, through [`patch_library::preview_sample`], and the decoded `Arc` is cached per patch
-/// name and rate on the panel, so sweeping the pointer across the list does not re-decode. A hovered patch that is the
-/// loaded one reuses the loaded patch's own zone `Arc` instead.
+/// Only that one zone is decoded, through [`patch_library::preview_sample_for_kind`], and the decoded `Arc` is cached per
+/// patch name and rate on the panel, so sweeping the pointer across the list does not re-decode. A hovered patch that is
+/// the loaded one reuses the loaded patch's own zone `Arc` instead. `dir` is the `<data>/patches` root.
 pub fn service_preview(
     state: &mut PanelState,
     shared: &SharedState,
@@ -1405,7 +1405,7 @@ pub fn service_preview(
 
 /// The sample the audition publishes for `name`: the loaded patch's own first sounding zone `Arc` when `name` is the
 /// loaded patch, else the cached decode for that name and rate, else one zone decoded through
-/// [`patch_library::preview_sample`] and cached.
+/// [`patch_library::preview_sample_for_kind`] and cached. `dir` is the `<data>/patches` root.
 fn audition_sample(
     state: &mut PanelState,
     shared: &SharedState,
@@ -1424,7 +1424,8 @@ fn audition_sample(
         return Some(Arc::clone(sample));
     }
     let mut problems = Vec::new();
-    let sample = patch_library::preview_sample(name, rate, dir, &mut problems);
+    let sample =
+        patch_library::preview_sample_for_kind(dir, shared.kind, name, rate, &mut problems);
     if let Some(sample) = &sample {
         state.sampler_audition_cache.insert(key, Arc::clone(sample));
     }

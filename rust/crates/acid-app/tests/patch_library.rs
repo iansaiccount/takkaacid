@@ -691,14 +691,15 @@ fn a_rate_change_re_reads_a_user_patch_through_the_one_lookup() {
     let root = tempfile::tempdir().expect("a scratch directory");
     let patches = root.path().join("patches");
     let source = a_wav_file(root.path(), "piano.wav", 220.0);
-    import_sample(&source, &patches, RATE, launch()).expect("an import");
+    let sampler = kind_dir(&patches, DeviceKind::Sampler).expect("a sampler folder");
+    import_sample(&source, &sampler, RATE, launch()).expect("an import");
 
     let mut rack = acid_app::device::Rack::from_saved(&acid_app::persist::SavedState::default());
     let index = rack
         .add(acid_app::device::DeviceKind::Sampler)
         .expect("a sampler fits");
     let state = rack.devices()[index].state.clone();
-    let loaded = load_patch(&patches, "PIANO", RATE).expect("a load");
+    let loaded = load_patch(&sampler, "PIANO", RATE).expect("a load");
     state.set_patch(std::sync::Arc::new(loaded.patch));
     let slow = state.patch().expect("a patch").zones[0].sample.len();
 
@@ -2604,5 +2605,98 @@ fn resolving_and_previewing_prefer_own_kind_then_other_then_legacy() {
     assert!(
         !sampler.join("LEGACY").exists(),
         "previewing the legacy patch copies nothing"
+    );
+}
+
+#[test]
+fn republish_samplers_uses_each_devices_kind_folder() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let sampler = kind_dir(&patches, DeviceKind::Sampler).expect("a sampler folder");
+    let poly = kind_dir(&patches, DeviceKind::PolySampler).expect("a polysampler folder");
+    let sampler_seed = root.path().join("sampler-seed");
+    let poly_seed = root.path().join("poly-seed");
+    std::fs::create_dir_all(&sampler_seed).expect("a folder");
+    std::fs::create_dir_all(&poly_seed).expect("a folder");
+    let sampler_source = a_wav_of(&sampler_seed, "piano.wav", 220.0, 0.4);
+    let poly_source = a_wav_of(&poly_seed, "piano.wav", 440.0, 0.6);
+    assert_eq!(
+        import_sample(&sampler_source, &sampler, RATE, launch())
+            .expect("a sampler import")
+            .name,
+        "PIANO"
+    );
+    assert_eq!(
+        import_sample(&poly_source, &poly, RATE, launch())
+            .expect("a polysampler import")
+            .name,
+        "PIANO"
+    );
+
+    let mut rack = acid_app::device::Rack::from_saved(&acid_app::persist::SavedState::default());
+    let sampler_device = rack.add(DeviceKind::Sampler).expect("a sampler fits");
+    let poly_device = rack
+        .add(DeviceKind::PolySampler)
+        .expect("a polysampler fits");
+    rack.devices()[sampler_device]
+        .state
+        .set_patch(acid_app::sampler_patches::silent("PIANO"));
+    rack.devices()[poly_device]
+        .state
+        .set_patch(acid_app::sampler_patches::silent("PIANO"));
+
+    assert_eq!(
+        acid_app::sampler_patches::republish_samplers(&rack, RATE, &patches),
+        2,
+        "both patch devices republished"
+    );
+    let sampler_patch = rack.devices()[sampler_device]
+        .state
+        .patch()
+        .expect("a republished patch");
+    let poly_patch = rack.devices()[poly_device]
+        .state
+        .patch()
+        .expect("a republished patch");
+    assert_eq!(
+        sampler_patch.zones[0].sample.len(),
+        (RATE * 0.4) as usize,
+        "the sampler resolved its own kind folder"
+    );
+    assert_eq!(
+        poly_patch.zones[0].sample.len(),
+        (RATE * 0.6) as usize,
+        "the polysampler resolved its own kind folder"
+    );
+    assert!((sampler_patch.zones[0].root_hz - 220.0).abs() < 2.2);
+    assert!((poly_patch.zones[0].root_hz - 440.0).abs() < 4.4);
+}
+
+#[test]
+fn a_sampler_playing_a_patch_only_in_the_polysampler_folder_still_resolves() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let sampler = kind_dir(&patches, DeviceKind::Sampler).expect("a sampler folder");
+    let poly = kind_dir(&patches, DeviceKind::PolySampler).expect("a polysampler folder");
+    let source = a_wav_file(root.path(), "piano.wav", 220.0);
+    import_sample(&source, &poly, RATE, launch()).expect("a polysampler-only import");
+
+    let mut problems = Vec::new();
+    let resolved = resolve_for_kind(&patches, DeviceKind::Sampler, "PIANO", RATE, &mut problems)
+        .expect("the other kind's patch resolves for a sampler");
+    assert!(problems.is_empty(), "{problems:?}");
+    assert!((resolved.zones[0].root_hz - 220.0).abs() < 2.2);
+    assert!(
+        !sampler.join("PIANO").exists(),
+        "resolving across kinds copies nothing"
+    );
+    let previewed =
+        preview_sample_for_kind(&patches, DeviceKind::Sampler, "PIANO", RATE, &mut problems)
+            .expect("the other kind's patch previews for a sampler");
+    assert!(!previewed.is_empty());
+    assert!(problems.is_empty(), "{problems:?}");
+    assert!(
+        !sampler.join("PIANO").exists(),
+        "previewing across kinds copies nothing"
     );
 }

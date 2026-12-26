@@ -1475,6 +1475,38 @@ fn the_headphone_button_publishes_nothing_without_a_hovered_row() {
     );
 }
 
+/// A sampler auditions a patch that lives only in the polysampler's folder through kind-aware fallback, without
+/// copying the folder into the sampler's own.
+#[test]
+fn the_audition_falls_back_to_a_patch_in_the_other_kinds_folder() {
+    const RATE: f32 = 48_000.0;
+    let root = tempfile::tempdir().unwrap();
+    let patches = root.path().join("patches");
+    let poly =
+        patch_library::kind_dir(&patches, DeviceKind::PolySampler).expect("a polysampler folder");
+    let source = root.path().join("piano.wav");
+    write_tone(&source, RATE, 220.0, 0.4);
+    let imported = patch_library::import_sample(&source, &poly, RATE, Tone::LAUNCH)
+        .expect("a polysampler-only import");
+    let name = imported.name;
+
+    let (mut panel, shared) = a_sampler();
+    panel.sampler_patches = vec![name.clone()];
+    panel.sampler_card = true;
+    panel.sampler_preview = true;
+    panel.sampler_hover = Some(name.clone());
+    sampler_panel::service_preview(&mut panel, &shared, Some(RATE), &patches);
+    assert!(
+        panel.global.preview().is_some(),
+        "the other kind's patch previews"
+    );
+    let sampler = patch_library::kind_dir(&patches, DeviceKind::Sampler).expect("a sampler folder");
+    assert!(
+        !sampler.join(&name).exists(),
+        "previewing copies nothing into the sampler's folder"
+    );
+}
+
 /// The door takes more than a WAV now, and the row says so: a word the player reads must not promise a format the door
 /// refuses, which is why phase 17 asked for this label rather than inventing it.
 #[test]

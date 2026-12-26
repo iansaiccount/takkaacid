@@ -880,15 +880,16 @@ pub fn silent(name: &str) -> Arc<Patch> {
 
 /// Re-resolve every sampler at a new rate: the audio device changed, so every decoded recording is the wrong length.
 ///
-/// Through **the one lookup** (`patch_library::resolve`), because a player's patch is a folder and its files have to be re-read
-/// at the new rate too. Asking the factory table alone leaves a user patch's files at the old rate and the machine playing them
+/// Through **the one lookup** (`patch_library::resolve_for_kind`), because a player's patch is a folder and its files have
+/// to be re-read at the new rate too, from the folder of the device's own kind (falling back to the other kind and the
+/// legacy root). Asking the factory table alone leaves a user patch's files at the old rate and the machine playing them
 /// at the wrong pitch — sharp or flat for ever, and silent about it. A device that names no patch, or names one with nothing
 /// behind it, is left alone: it is already playing the silence it means.
 ///
 /// Answers how many were republished, which is what a test has to see.
-/// `dir` is a parameter for `fill_if_silent`'s reason: a function that reads the player's own data directory makes a test read
-/// the developer's.
-pub fn republish_samplers(rack: &crate::device::Rack, rate: f32, dir: &Path) -> usize {
+/// `root` is `<data>/patches`, a parameter for `fill_if_silent`'s reason: a function that reads the player's own data
+/// directory makes a test read the developer's.
+pub fn republish_samplers(rack: &crate::device::Rack, rate: f32, root: &Path) -> usize {
     let mut republished = 0;
     for device in rack.devices() {
         if !device.state.kind.has_patch() {
@@ -898,7 +899,13 @@ pub fn republish_samplers(rack: &crate::device::Rack, rate: f32, dir: &Path) -> 
             continue;
         };
         let mut problems = Vec::new();
-        if let Some(patch) = crate::patch_library::resolve(&name, rate, dir, &mut problems) {
+        if let Some(patch) = crate::patch_library::resolve_for_kind(
+            root,
+            device.state.kind,
+            &name,
+            rate,
+            &mut problems,
+        ) {
             device.state.set_patch(patch);
             republished += 1;
         }
@@ -917,15 +924,20 @@ pub fn land_import(state: &SharedState, imported: &crate::patch_library::Importe
     state.set_patch(Arc::new(imported.patch.clone()));
 }
 
-/// Follow a renamed patch across the rack: every device whose wanted patch is `old` keeps wanting the renamed name, and
-/// every device still publishing a patch called `old` gets `renamed.patch`. Answers how many devices it touched.
+/// Follow a renamed patch across the rack: every device of `kind` whose wanted patch is `old` keeps wanting the renamed
+/// name, and every device of `kind` still publishing a patch called `old` gets `renamed.patch`. Devices of the other
+/// patch kind are left alone — their same-named copy is a different patch. Answers how many devices it touched.
 pub fn land_rename(
     rack: &crate::device::Rack,
+    kind: crate::device::DeviceKind,
     old: &str,
     renamed: &crate::patch_library::RenamedPatch,
 ) -> usize {
     let mut touched = 0;
     for device in rack.devices() {
+        if device.state.kind.patch_folder() != kind.patch_folder() {
+            continue;
+        }
         let mut changed = false;
         if device.state.want_patch().as_deref() == Some(old) {
             device.state.set_want_patch(Some(renamed.name.clone()));

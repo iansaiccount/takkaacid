@@ -3973,7 +3973,12 @@ fn a_renamed_patch_follows_every_device_that_named_it() {
     let renamed =
         acid_app::patch_library::rename_patch(&patches, &imported.name, "Electric Piano", RATE)
             .expect("the rename lands");
-    let touched = acid_app::sampler_patches::land_rename(&rack, &imported.name, &renamed);
+    let touched = acid_app::sampler_patches::land_rename(
+        &rack,
+        DeviceKind::Sampler,
+        &imported.name,
+        &renamed,
+    );
     assert_eq!(touched, 2, "both devices naming the old patch follow it");
     for (device, state) in [("first", &a), ("second", &b)] {
         assert_eq!(
@@ -4049,6 +4054,66 @@ fn a_zone_edit_reaches_the_selected_machine() {
         old: "PIANO".to_string(),
         typed: "ELECTRIC PIANO".to_string(),
     };
+}
+
+/// A rename on one kind's folder leaves the other kind's same-named copy and its devices untouched.
+#[test]
+fn renaming_a_sampler_patch_leaves_a_polysampler_copy_untouched() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let sampler_dir =
+        acid_app::patch_library::kind_dir(&patches, DeviceKind::Sampler).expect("a sampler folder");
+    let poly_dir = acid_app::patch_library::kind_dir(&patches, DeviceKind::PolySampler)
+        .expect("a polysampler folder");
+    let source = root.path().join("piano.wav");
+    let samples: Vec<f32> = (0..(RATE * 0.6) as usize)
+        .map(|i| 0.5 * (core::f32::consts::TAU * 220.0 * i as f32 / RATE).sin())
+        .collect();
+    std::fs::write(&source, acid_app::wav::encode(&samples, RATE)).expect("a wav the test wrote");
+    let imported = acid_app::patch_library::import_sample(
+        &source,
+        &sampler_dir,
+        RATE,
+        acid_core::sampler::Tone::LAUNCH,
+    )
+    .expect("a sampler import");
+    assert_eq!(imported.name, "PIANO");
+    acid_app::patch_library::ensure_patch(&patches, &poly_dir, &imported.name)
+        .expect("the polysampler copy lands");
+
+    let mut rack = Rack::from_saved(&persist::SavedState::default());
+    let sampler = rack.add(DeviceKind::Sampler).expect("a sampler fits");
+    let poly = rack
+        .add(DeviceKind::PolySampler)
+        .expect("a polysampler fits");
+    let (s, p) = (
+        Arc::clone(&rack.devices()[sampler].state),
+        Arc::clone(&rack.devices()[poly].state),
+    );
+    acid_app::sampler_patches::land_import(&s, &imported);
+    let poly_load = acid_app::patch_library::load_patch(&poly_dir, &imported.name, RATE)
+        .expect("the polysampler copy loads");
+    p.set_want_patch(Some(imported.name.clone()));
+    p.set_patch(Arc::new(poly_load.patch));
+
+    let renamed =
+        acid_app::patch_library::rename_patch(&sampler_dir, &imported.name, "Electric Piano", RATE)
+            .expect("the sampler rename lands");
+    let touched = acid_app::sampler_patches::land_rename(
+        &rack,
+        DeviceKind::Sampler,
+        &imported.name,
+        &renamed,
+    );
+    assert_eq!(touched, 1, "only the sampler device follows the rename");
+    assert_eq!(s.want_patch(), Some("ELECTRIC PIANO".to_string()));
+    assert_eq!(s.patch().expect("a patch").name, "ELECTRIC PIANO");
+    assert_eq!(p.want_patch(), Some("PIANO".to_string()));
+    assert_eq!(p.patch().expect("a patch").name, "PIANO");
+    assert!(
+        poly_dir.join("PIANO").join("patch.json").is_file(),
+        "the polysampler's copy is untouched"
+    );
 }
 
 /// A draft edit reaches the machine without writing: the answered compiled patch is published on the device's
@@ -4169,7 +4234,8 @@ fn a_saved_draft_rename_follows_every_device_that_named_the_patch() {
         name: saved.name.clone(),
         patch: Arc::clone(&saved.patch),
     };
-    let touched = acid_app::sampler_patches::land_rename(&rack, &saved.old, &renamed);
+    let touched =
+        acid_app::sampler_patches::land_rename(&rack, DeviceKind::Sampler, &saved.old, &renamed);
     assert_eq!(
         touched, 2,
         "both devices naming the old patch follow the saved rename"

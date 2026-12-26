@@ -353,4 +353,28 @@ pub fn land_rename(
 - Rulings: migration treats a destination holding `patch.json` as a valid same patch to preserve; a destination directory
   existing without `patch.json` returns `ImportError::Write(AlreadyExists)` and leaves the flat source in place.
   Resolving and previewing never write; only `ensure_patch` (copy-on-use) and `migrate_legacy_patches` write.
-- Tasks 2-3: pending.
+- Task 2: done. `sampler_patches::republish_samplers(rack, rate, root)` resolves each patch device through
+  `patch_library::resolve_for_kind(root, state.kind, ..)`; `land_rename(rack, kind, old, renamed)` only follows
+  devices whose `patch_folder()` matches `kind`. `ui/sampler_panel::service_preview`/`audition_sample` call
+  `preview_sample_for_kind` with the `<data>/patches` root. `main` adds `patches_migrated` and migrates legacy flat
+  patches in `service_kits` at the first known rate (error goes to the notice); imports, draft open/rename/save,
+  deletes and `SetPatch` target the selected device kind's folder; the per-device fill loop copies custom wanted
+  patches with `ensure_patch` into the kind folder before `fill_if_silent`; `land_rename` gets the selected kind;
+  `sampler_patches` listing uses `list_all_patches`.
+- Task 2 tests: `tests/mixer.rs` — `land_rename` calls take `DeviceKind::Sampler`; new
+  `renaming_a_sampler_patch_leaves_a_polysampler_copy_untouched`. `tests/patch_library.rs` — rate-change test imports
+  into `patches/SAMPLER`; new `republish_samplers_uses_each_devices_kind_folder` and
+  `a_sampler_playing_a_patch_only_in_the_polysampler_folder_still_resolves`. `tests/sampler_live.rs` — new
+  `the_audition_falls_back_to_a_patch_in_the_other_kinds_folder`.
+- Task 2 gates: `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`
+  — all green.
+- Task 2 rulings: `fill_if_silent` keeps its `(state, rate, dir, problems)` interface; `main` passes the kind folder
+  after its own `ensure_patch`, so the `sampler_patches` public surface is only the two functions the Interfaces block
+  names. When `ensure_patch` fails in the fill loop or `SetPatch`, the device keeps its previous patch (the fill and
+  the pick are skipped) and the write error is noticed; `SetPatch` ensures before setting `want_patch` so a failed
+  copy leaves both the wanted and published patch unchanged. `patches_migrated` is set before the attempt so a
+  persistent migration error is noticed once, not every frame.
+- Task 3 untouched; noticed for it: `docs/guide/src/02-install.md`, `26-the-sampler.md`, `20-reference.md` and
+  `docs/guide/check.sh` still describe the flat `patches/<PATCH>/` path, and `docs/guide/src/img/README.md` screenshot
+  recipes still name `patches/GUIDE PAD/` (not listed in Task 3's files).
+- Task 3: pending.
