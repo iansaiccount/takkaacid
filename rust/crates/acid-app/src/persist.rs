@@ -4590,32 +4590,61 @@ pub fn import_sound(
     }
     migrate_legacy_sound(data_dir, &wanted)?;
 
+    let candidate = store_plain_file(
+        &wanted,
+        &encoded,
+        |name| sound_path(data_dir, name),
+        |name, _path| {
+            let folder = sound_folder(data_dir, name).ok_or(SoundError::Name)?;
+            std::fs::create_dir_all(&folder).map_err(SoundError::Write)
+        },
+    )?;
+    Ok((candidate, Arc::from(samples)))
+}
+
+/// The `copy`th candidate name in a plain-file store's `name`, `name-2`, `name-3`, … sequence, with the suffix's room
+/// taken off the stem so the name stays a valid document name.
+fn plain_copy_name(wanted: &str, copy: usize) -> String {
+    if copy == 1 {
+        return wanted.to_string();
+    }
+    let suffix = format!("-{copy}");
+    let room = 48usize.saturating_sub(suffix.chars().count());
+    let stem: String = wanted.chars().take(room).collect();
+    format!("{stem}{suffix}")
+}
+
+/// Store `encoded` under the first free plain candidate name for `wanted` — `wanted`, `wanted-2`, `wanted-3`, … — and
+/// answer the name it landed under.
+///
+/// An existing candidate whose bytes already equal `encoded` is reused rather than duplicated; the first free candidate
+/// goes through `prepare` (which may create its folder) and is then written atomically. `path_for` maps a candidate
+/// name to its stored path. One rule for both plain-name stores — the RE-PLAYER's sounds and the CHOPPER's breaks — so
+/// a suffix or length fix cannot drift between them.
+fn store_plain_file(
+    wanted: &str,
+    encoded: &[u8],
+    path_for: impl Fn(&str) -> Option<PathBuf>,
+    prepare: impl Fn(&str, &Path) -> Result<(), SoundError>,
+) -> Result<String, SoundError> {
     let mut copy = 1usize;
     loop {
-        let candidate = if copy == 1 {
-            wanted.clone()
-        } else {
-            let suffix = format!("-{copy}");
-            let room = 48usize.saturating_sub(suffix.chars().count());
-            let stem: String = wanted.chars().take(room).collect();
-            format!("{stem}{suffix}")
-        };
-        let path = sound_path(data_dir, &candidate).ok_or(SoundError::Name)?;
+        let candidate = plain_copy_name(wanted, copy);
+        let path = path_for(&candidate).ok_or(SoundError::Name)?;
         if path.is_file() {
             if std::fs::read(&path)
                 .ok()
-                .is_some_and(|bytes| bytes.as_slice() == encoded.as_slice())
+                .is_some_and(|bytes| bytes.as_slice() == encoded)
             {
-                return Ok((candidate, Arc::from(samples)));
+                return Ok(candidate);
             }
             copy += 1;
             continue;
         }
-        let folder = sound_folder(data_dir, &candidate).ok_or(SoundError::Name)?;
-        std::fs::create_dir_all(&folder).map_err(SoundError::Write)?;
-        write_atomic(&path, &encoded)
+        prepare(&candidate, &path)?;
+        write_atomic(&path, encoded)
             .map_err(|error| SoundError::Write(std::io::Error::other(error)))?;
-        return Ok((candidate, Arc::from(samples)));
+        return Ok(candidate);
     }
 }
 
@@ -4838,31 +4867,13 @@ pub fn import_break(
     }
     let encoded = crate::wav::encode(&samples, rate);
     std::fs::create_dir_all(breaks_dir(data_dir)).map_err(SoundError::Write)?;
-    let mut copy = 1usize;
-    loop {
-        let candidate = if copy == 1 {
-            wanted.clone()
-        } else {
-            let suffix = format!("-{copy}");
-            let room = 48usize.saturating_sub(suffix.chars().count());
-            let stem: String = wanted.chars().take(room).collect();
-            format!("{stem}{suffix}")
-        };
-        let path = break_path(data_dir, &candidate).ok_or(SoundError::Name)?;
-        if path.is_file() {
-            if std::fs::read(&path)
-                .ok()
-                .is_some_and(|bytes| bytes.as_slice() == encoded.as_slice())
-            {
-                return Ok((candidate, Arc::from(samples)));
-            }
-            copy += 1;
-            continue;
-        }
-        write_atomic(&path, &encoded)
-            .map_err(|error| SoundError::Write(std::io::Error::other(error)))?;
-        return Ok((candidate, Arc::from(samples)));
-    }
+    let candidate = store_plain_file(
+        &wanted,
+        &encoded,
+        |name| break_path(data_dir, name),
+        |_name, _path| Ok(()),
+    )?;
+    Ok((candidate, Arc::from(samples)))
 }
 
 /// Read and decode a stored break by name at `rate`, whole and with no length cap.

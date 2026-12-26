@@ -6107,6 +6107,38 @@ fn import_sound_reuses_identical_audio_and_migrates_legacy_flat_files() {
 }
 
 #[test]
+fn plain_import_names_stay_within_the_name_limit_when_numbered() {
+    use acid_app::persist::{import_sound, sound_path};
+
+    let source_dir = tempfile::tempdir().unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let long = "a".repeat(48);
+    let first = source_dir.path().join("first.wav");
+    let other = source_dir.path().join("other.wav");
+    std::fs::write(
+        &first,
+        acid_app::wav::encode(&sound_tone(220.0, 0.5, RATE), RATE),
+    )
+    .unwrap();
+    std::fs::write(
+        &other,
+        acid_app::wav::encode(&sound_tone(440.0, 0.5, RATE), RATE),
+    )
+    .unwrap();
+
+    let (landed, _) = import_sound(&first, &long, RATE, data.path()).unwrap();
+    assert_eq!(landed, long, "the first import keeps the wanted name");
+    let (second, _) = import_sound(&other, &long, RATE, data.path()).unwrap();
+    assert_eq!(
+        second,
+        format!("{}-2", "a".repeat(46)),
+        "the suffix's room comes off the stem so the name stays valid"
+    );
+    assert_eq!(second.chars().count(), 48);
+    assert!(sound_path(data.path(), &second).unwrap().is_file());
+}
+
+#[test]
 fn import_sound_migrates_a_legacy_flat_duplicate_before_reusing_it() {
     use acid_app::persist::{import_sound, sound_path, sounds_dir};
 
