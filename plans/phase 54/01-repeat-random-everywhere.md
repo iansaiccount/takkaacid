@@ -372,7 +372,7 @@ there.
   contract, no audio-path allocation, no font glyphs, no guide edits); what is left untested and is that deliberate.
 - [x] Apply the findings on the branch (or record the disagreement with the reason), re-run all gates, update
   `## Progress`, and commit. Do not merge until the branch is reviewed and green.
-- [ ] Push the branch and open a PR to `main` with `gh pr create` (never push directly to `main`).
+- [x] Push the branch and open a PR to `main` with `gh pr create` (never push directly to `main`).
 
 ## Non-goals
 
@@ -423,3 +423,5 @@ there.
   clean; `cargo fmt --check` clean. No guide change (phase non-goal).
 
 - Task 5 review: read-only reviewer on the strong tier read the branch against the plan/spec and AGENTS.md and found no functional defects (randomiser parity, BARS counter, v48 save contract, exhaustive matches, record publish path, faces/layout all verified). Findings acted on: corrected Task 3's recorded commit hash (the earlier commit was amended to `8e79b04f`) and added Task 4's commit hash `160850af`. Noted for the ledger: `knob::tone_face` now has only test callers (rule 9; deferred in Task 4, kept for its test geometry and can be folded into tests in a later tidy); the guide still describes only the chopper's old two upper-row controls (the guide/screenshots are an explicit spec non-goal until the player checks the behaviour, and must follow before any guide-touching push); `SavedDevice.repeat_random` is written off for `Drums` though inert (ruling 6's exhaustive base ownership, harmless); untick-commit into the bank plus `panel.dirty` is the existing phase-53 main path and its publish path is tested for non-chopper kinds too, while a record-pass untick test remains a possible follow-up. Reviewer verdict: ready.
+
+- PR opened: https://github.com/iansaiccount/takkaacid/pull/100 (`phase-54-repeat-random-everywhere` → `main`). Final gates re-run from `rust/`: `cargo nextest run --workspace` 2665 passed, 1 skipped; `cargo clippy --workspace --all-targets -- -D warnings` clean; `cargo fmt --check` clean. No `takka-acid` or `Xvfb` left running. Guide untouched by spec; the guide/screenshots follow after the player checks the behaviour.
