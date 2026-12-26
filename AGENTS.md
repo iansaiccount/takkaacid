@@ -38,12 +38,16 @@ Every change ends here, all three green, and the book's own check with them when
 
 ```bash
 cd rust
-cargo test --workspace
+cargo nextest run --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --check
 
 ./docs/guide/check.sh   # from the repo root, when the guide moved
 ```
+
+The test step is `cargo nextest run --workspace` (nextest 0.9.154; install with
+`cargo install cargo-nextest --locked`, or `curl -LsSf https://get.nexte.st/latest/linux | tar zxf
+- -C ~/.cargo/bin`).
 
 Run it with `cargo run -p acid-app --bin takka-acid`, and `--midi-map` to print what the app makes of every note
 number without opening an audio device or a window.
@@ -64,20 +68,21 @@ should list no server you opened. Check this at the end of every task, not only 
 
 ### What the gates cost, and why they were slow
 
-Measured on 2026-12-13, 24 cores, `btrfs` over `dm-crypt`, warm tree:
+Measured on 2026-12-26, 24 cores, `btrfs` over `dm-crypt`, warm tree (suite grown to 155
+test binaries: 92 `acid-app` integration tests + 63 `acid-core` ones):
 
 | step | cost |
 | --- | --- |
-| `cargo test --workspace`, run phase (97 test binaries) | **~116 s** |
-| `cargo test --workspace --no-run` after touching `acid-app`'s lib (52 test binaries relinked) | 7-8 s |
-| cold `cargo test --workspace --no-run` from an empty `target` | 40 s |
-| `cargo clippy --workspace --all-targets` warm / cold | 0.1 s / 22 s |
-| `cargo fmt --check` | 0.4 s |
-| `target/` after all of the above | 7.6 GB |
+| `cargo nextest run --workspace` (2588 tests, pruned tree) | **~3 s** locally with `[profile.test] opt-level = 1` (~18 s at opt 0); ~4x that on CI's 4-vCPU runner |
+| cold `cargo test --workspace --no-run` (empty target, `opt-level = 1`) | ~95 s locally (was ~40 s at opt 0) |
+| `cargo test --workspace --no-run` after touching `acid-app`'s lib (96 test binaries relinked, pruned tree) | 12 s |
+| the same relink with an unpruned `deps/` (2.9 M entries) | **55 s** |
+| `cargo clippy --workspace --all-targets` / `cargo fmt --check` | 0.1 s / 0.4 s |
+| `target/` after a prune / unpruned | ~20 GB / 54 GB |
 
 The gates are not slow to *compile*; they are slow to *link* and slow to *run*. Every `tests/*.rs` in
 `crates/acid-app` is its own crate that statically links egui, eframe and std, so `--all-targets` links
-~95 separate executables, and one edit under `src/` relinks all 52 app ones.
+~155 separate executables, and one edit under `src/` relinks all 96 `acid-app` ones.
 
 Two things used to make that catastrophic, and both are now fixed; do not undo them without measuring:
 
@@ -86,19 +91,38 @@ Two things used to make that catastrophic, and both are now fixed; do not undo t
    same relink-after-an-edit took **509 s**. Line tables keep `backtrace` and breakpoints working. If a full
    `debug = 2` is ever needed, set it in a temporary env var (`CARGO_PROFILE_DEV_DEBUG=2`) for that one
    command, never in the manifest.
-2. **`target/debug/deps` collects orphaned `.rcgu.o` files.** A rustc killed mid-link - an agent tool timeout,
-   a `Ctrl-C`, a CI kill - leaves one object file per codegen unit behind, and each name carries a per-session
-   segment, so no later build ever reuses or removes them. This tree had grown **1 084 857** of them in one
-   directory. They are pure garbage; remove them with `find rust/target -name '*.rcgu.o' -delete`, and never
-   delete anything else inside `deps` by hand.
+2. **`target/debug/deps` collects orphaned build clutter and it is never garbage-collected.** Every test-crate
+   compile with `split-debuginfo = "unpacked"` drops per-CGU `.dwo` sidecars into `deps/` (~6 k new names per
+   relink, hard-linked to the incremental copy); killed rustc runs leave `.rcgu.o` objects; crate-hash changes
+   leave old `-<hash>` binaries (586 executables, 31.6 GB in all, up to five generations of each
+   `acid-app` test binary at ~136 MB apiece). By 2026-12-26 `deps/` held **2.89 M
+   entries** (2.75 M unreferenced `.dwo`, 87 k `.rcgu.o`) and `rustc` walks `deps/` with `getdents64` while
+   linking, so 24 parallel links serialized on the btrfs directory inode lock: 55 s instead of 18 s. Run the
+   `prune-cargo-target` skill (`.agents/skills/prune-cargo-target/`) whenever `ls -U rust/target/debug/deps |
+   `wc -l` is over ~100 k or a warm relink exceeds ~20 s; it keeps Cargo's live test and dev-build artifacts,
+   every `.dwo` on disk they reference and the `.d` files, prunes old incremental dirs, and never delete
+   anything else inside `deps` by hand.
 
 Two more, when the gates still feel slow:
 
 - **Finish the whole cycle with one writer.** Two `cargo` invocations in this workspace at once - an agent's
   `clippy` beside a human's `test` - serialize on the target directory and each appears to hang.
-- **The run phase is now the biggest item**, and it is 97 processes deep. `cargo nextest run --workspace`
-  runs test *binaries* in parallel and per-test parallel within them, and is the one change left that would
-  cut it; `mold` (or `lld`) as the linker is the next one for the link step. Neither is installed here.
+- **The run phase is ~3 s locally with `[profile.test] opt-level = 1`.** `cargo nextest run --workspace`
+  runs 2588 tests in ~3 s (46 s of CPU over 24 cores); CI's 4-vCPU `ubuntu-latest` runner is ~4x that
+  (~12 s). The opt-level was added after the suite was trimmed: `no_alloc` renders 25-block windows split
+  into parallel tests (1 000 -> 100 -> 25 blocks); `demo_levels` renders takes in parallel per demo in one
+  merged take test (level assertion folded in) and renders `the_drum_take_reads_the_slot_it_plays`'s two
+  takes on two threads; the two pitch tests are one parallel pass over the 29 recordings. The cost is the
+  cold test build: ~95 s from an empty target instead of ~40 s, because `[profile.test]` rebuilds every
+  dependency at opt 1 (a CI cache miss after a profile change is ~7 min on 4 vCPUs, one time); a warm
+  CI's `rust-cache` key in `.github/workflows/ci.yml` is `test-opt-level-1` for this profile:
+  bump it whenever `[profile.test]`'s opt-level changes, because rust-cache does not key on
+  `[profile.*]` (the old key keeps restoring the previous profile's artifacts and cargo then
+  rebuilds every test-profile dependency on every run).
+  relink after touching `acid-app`'s lib is ~12 s and `cargo build`/`clippy` stay on the `dev` profile
+  (opt 0). If CI overall gets slower, delete the `opt-level = 1` line from `[profile.test]` and prune
+  `target/`; `mold` (or `lld`) as the linker is the next one for the link step (neither is installed
+  here).
 
 ## Documentation
 

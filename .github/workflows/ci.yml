@@ -41,6 +41,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: rust
+          # Bump this when the build profile changes: rust-cache's key ignores
+          # Cargo.toml's [profile.*], so the old key keeps restoring the old
+          # profile's artifacts and cargo rebuilds test deps on every run.
+          key: test-opt-level-1
 
       # The dependency tree needs these headers at build time: ALSA
       # for cpal and midir, and the Wayland/X11 headers that arboard
@@ -63,8 +67,11 @@ jobs:
       - name: cargo clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
-      - name: cargo test
-        run: cargo test --workspace
+      - name: install cargo-nextest
+        uses: taiki-e/install-action@nextest
+
+      - name: cargo nextest
+        run: cargo nextest run --workspace
 
   # The link check on the other two platforms: the failure class worth
   # catching before a tag is the link — a missing system library, a

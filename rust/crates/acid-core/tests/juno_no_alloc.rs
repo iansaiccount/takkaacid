@@ -1,14 +1,21 @@
 use acid_core::juno::{Dco, JunoChorus, JunoMachine, default_patch};
 use std::alloc::{GlobalAlloc, Layout, System};
+use std::cell::Cell;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+
+thread_local! {
+    /// Allocations this thread made. `const`-initialised, so reaching it from inside `alloc` cannot itself allocate.
+    /// The counter is per thread on purpose: the test harness's bookkeeping thread allocates a handful of times while a
+    /// test runs, and a process-wide counter would measure it instead of the code under test.
+    static COUNT: Cell<usize> = const { Cell::new(0) };
+}
 
 struct Counting;
-static ALLOCS: AtomicUsize = AtomicUsize::new(0);
 
 unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        ALLOCS.fetch_add(1, Ordering::Relaxed);
+        // `try_with`, not `with`: during thread teardown the slot is gone, and an allocator may not panic.
+        let _ = COUNT.try_with(|count| count.set(count.get() + 1));
         unsafe { System.alloc(layout) }
     }
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
@@ -19,6 +26,15 @@ unsafe impl GlobalAlloc for Counting {
 #[global_allocator]
 static A: Counting = Counting;
 
+/// The allocations this thread has made since the last [`reset`].
+fn count() -> usize {
+    COUNT.with(|count| count.get())
+}
+
+fn reset() {
+    COUNT.with(|count| count.set(0));
+}
+
 #[test]
 fn juno_dsp_allocates_nothing_after_construction() {
     let mut dco = Dco::new(48_000.0);
@@ -28,7 +44,7 @@ fn juno_dsp_allocates_nothing_after_construction() {
     let mut out_l = vec![0.0f32; 512];
     let mut out_r = vec![0.0f32; 512];
     let _ = dco.next_sample();
-    let before = ALLOCS.load(Ordering::Relaxed);
+    reset();
     for _ in 0..20 {
         for sample in &mut input {
             *sample = dco.next_sample();
@@ -38,11 +54,9 @@ fn juno_dsp_allocates_nothing_after_construction() {
         machine.note_on(60, 0.9);
         machine.note_off(60);
     }
-    let after = ALLOCS.load(Ordering::Relaxed);
+    let allocated = count();
     assert_eq!(
-        after,
-        before,
-        "Juno DSP allocated {} times while rendering",
-        after - before
+        allocated, 0,
+        "Juno DSP allocated {allocated} times while rendering"
     );
 }

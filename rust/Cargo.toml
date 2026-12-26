@@ -18,6 +18,13 @@ license = "MIT"
 debug = 1
 split-debuginfo = "unpacked"
 
+# `[profile.test]` inherits `dev` but is separate from it: `cargo test` rebuilds the test
+# targets and every dependency they link with `opt-level = 1`, which makes the DSP-heavy
+# tests (the demo renders and the allocation windows) run ~6x faster: 2588 tests in ~3 s
+# locally instead of ~18 s. The cost is a slower cold test build (~95 s from empty target
+# instead of ~40 s); a warm relink after touching `acid-app`'s lib is unchanged (~12 s)
+# and `cargo build`/`clippy` keep the `dev` profile.
 [profile.test]
 debug = 1
 split-debuginfo = "unpacked"
+opt-level = 1
