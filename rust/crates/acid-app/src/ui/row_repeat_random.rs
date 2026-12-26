@@ -13,7 +13,7 @@ use crate::device::DeviceKind;
 use crate::repeat_random_control;
 use crate::state::SharedState;
 
-use super::{PanelState, controls, knob, layout, learn, panel, stepper, text, theme, tips};
+use super::{PanelState, controls, knob, layout, learn, panel, stepper, theme, tips, transport};
 
 /// Design widths of the upper-row cells and the gap between them, in design pixels.
 const REPEAT_WIDTH: f32 = 132.0;
@@ -60,6 +60,30 @@ pub fn bars_cell(kind: DeviceKind, l: &layout::PanelLayout, s: f32) -> Rect {
         | DeviceKind::RePlayer
         | DeviceKind::Chopper => right_cell(l.perform_top, s, 0.0, BARS_WIDTH),
     }
+}
+
+/// The parts of a `BARS` cell: the two stacked arrow keys and the value well, all full cell height.
+#[derive(Clone, Copy, Debug)]
+pub struct BarsLayout {
+    pub up: Rect,
+    pub down: Rect,
+    pub display: Rect,
+}
+
+/// Lay the `BARS` arrows and value well across the full height of the upper-row cell.
+pub fn bars_layout(cell: Rect, s: f32) -> BarsLayout {
+    let key_w = (24.0 * s).min(cell.width() * 0.35).max(1.0);
+    let gap = 2.0 * s;
+    let half = ((cell.height() - gap) / 2.0).max(1.0);
+    let up = Rect::from_min_size(Pos2::new(cell.left(), cell.top()), vec2(key_w, half));
+    let down_top = cell.top() + half + gap;
+    let down = Rect::from_min_size(
+        Pos2::new(cell.left(), down_top),
+        vec2(key_w, (cell.bottom() - down_top).max(1.0)),
+    );
+    let display_left = (cell.left() + key_w + gap).min(cell.right());
+    let display = Rect::from_min_max(Pos2::new(display_left, cell.top()), cell.max);
+    BarsLayout { up, down, display }
 }
 
 /// Draw the upper-row `REPEAT RANDOM` cluster for the face on the panel.
@@ -215,7 +239,7 @@ fn draw_amount(
     }
 }
 
-/// The `BARS` stepper: how many bar wraps between whole-pattern regenerations.
+/// The `BARS` picker: how many bars pass between `REPEAT RANDOM`'s rolls, 1 to 16, with its label inside the well.
 fn draw_bars(
     kind: DeviceKind,
     state: &mut PanelState,
@@ -226,36 +250,55 @@ fn draw_bars(
     p: &theme::Palette,
 ) {
     let cell = bars_cell(kind, l, s);
+    if cell == Rect::NOTHING {
+        return;
+    }
     let bars = shared.repeat_random_bars();
-    let delta = stepper::draw(
-        ui,
-        state,
-        s,
-        p,
-        stepper::Selector {
-            cell,
-            band_height: l.knobs.area.height(),
-            id: "repeat-random-bars",
-            caption: "BARS",
-            control: tips::Control::RepeatRandomBars,
-            target: None,
-        },
-        || bars.to_string(),
-        |painter, rect| paint_bars(painter, rect, bars, s, p),
+    let layout = bars_layout(cell, s);
+    let mut delta = None;
+    for (which, rect, up) in [(1i8, layout.up, true), (-1i8, layout.down, false)] {
+        let key_id = format!("repeat-random-bars-{}", if up { "up" } else { "down" });
+        let response = ui.interact(rect, ui.scope_id().with(key_id), egui::Sense::CLICK);
+        let scale = transport::key_scale(rect);
+        {
+            let painter = ui.painter();
+            theme::key_face(painter, rect, scale, false, p);
+            stepper::paint_arrow(painter, rect, up, p.silkscreen);
+            if response.hovered() {
+                theme::key_ring(painter, rect, scale, false, p);
+                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+            }
+        }
+        tips::hover(&response, state.help(), tips::Control::RepeatRandomBars);
+        if response.clicked() {
+            delta = Some(which);
+        }
+    }
+    let display_response = ui.interact(
+        layout.display,
+        ui.scope_id().with("repeat-random-bars-display"),
+        egui::Sense::hover(),
     );
+    tips::hover(
+        &display_response,
+        state.help(),
+        tips::Control::RepeatRandomBars,
+    );
+    if display_response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    paint_bars(ui.painter(), layout.display, bars, s, p);
     let Some(delta) = delta else {
         return;
     };
-    let index = repeat_random_control::bars_index(bars);
-    let next = stepper::stepped(index, delta, repeat_random_control::BARS_STEPS.len());
-    let next_bars = repeat_random_control::bars_from_index(next);
+    let next_bars = repeat_random_control::bars_next(bars, delta);
     if next_bars != bars {
         shared.set_repeat_random_bars(next_bars);
         state.dirty = true;
     }
 }
 
-/// Paint the `BARS` well: the current cadence in the legend font, ASCII digits only.
+/// Paint the `BARS` well: the current cadence on the left and the word `BARS` right-aligned inside the same display.
 fn paint_bars(painter: &egui::Painter, rect: Rect, bars: usize, s: f32, p: &theme::Palette) {
     painter.rect_filled(rect, 3.0 * s, p.well);
     painter.rect_stroke(
@@ -264,19 +307,20 @@ fn paint_bars(painter: &egui::Painter, rect: Rect, bars: usize, s: f32, p: &them
         p.silkscreen_stroke(s),
         egui::StrokeKind::Inside,
     );
-    let font = theme::legend((rect.height() * 0.8).max(8.0));
-    let caption = bars.to_string();
-    let fitted = text::fit(
-        painter,
-        &caption,
+    let font = theme::legend((rect.height() * 0.45).max(8.0 * s));
+    let pad = 6.0 * s;
+    painter.text(
+        Pos2::new(rect.left() + pad, rect.center().y),
+        Align2::LEFT_CENTER,
+        bars.to_string(),
         font.clone(),
-        (rect.width() - 8.0 * s).max(0.0),
+        p.silkscreen,
     );
     painter.text(
-        rect.center(),
-        Align2::CENTER_CENTER,
-        &fitted,
+        Pos2::new(rect.right() - pad, rect.center().y),
+        Align2::RIGHT_CENTER,
+        "BARS",
         font,
-        p.silkscreen,
+        p.silkscreen_dim,
     );
 }

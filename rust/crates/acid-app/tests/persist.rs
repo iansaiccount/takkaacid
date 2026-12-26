@@ -17,7 +17,7 @@ use acid_app::persist::{
     performance_layers_from_saved, rack_to_saved, sanitize, save, saved_performance_from_map,
     saved_to_shared, shared_to_saved, unopened_ports, wanted_kits,
 };
-use acid_app::repeat_random_control;
+
 use acid_app::ui::scale::Scale;
 use acid_core::bank::PatternBank;
 use acid_core::drums::Drum;
@@ -2730,9 +2730,7 @@ fn a_saved_device(number: usize, name: &str, kind: &str) -> SavedDevice {
             speed: (number % 3) as u8,
             repeat_random: number.is_multiple_of(2),
             amount: 0.1 * number as f32,
-            bars: acid_app::repeat_random_control::BARS_STEPS
-                [number % acid_app::repeat_random_control::BARS_STEPS.len()]
-                as u8,
+            bars: number.min(16) as u8,
             lfos: [
                 SavedLfo {
                     rate: 0.35 * number as f32,
@@ -2803,9 +2801,7 @@ fn a_saved_device(number: usize, name: &str, kind: &str) -> SavedDevice {
         muted: number.is_multiple_of(2),
         repeat_random: acid_app::persist::SavedRepeatRandom {
             on: number.is_multiple_of(2),
-            bars: acid_app::repeat_random_control::BARS_STEPS
-                [(number + 1) % acid_app::repeat_random_control::BARS_STEPS.len()]
-                as u8,
+            bars: (number + 1).min(16) as u8,
         },
     }
 }
@@ -6882,27 +6878,27 @@ fn a_v47_document_opens_with_repeat_random_off_and_bars_one() {
 }
 
 #[test]
-fn sanitize_snaps_hand_edited_repeat_random_bars() {
+fn sanitize_clamps_hand_edited_repeat_random_bars() {
     let mut state = SavedState::default();
     let mut device = SavedDevice::from_mirror(&state);
     device.repeat_random.bars = 3;
     device.chopper.bars = 12;
     state.devices = vec![device];
     sanitize(&mut state);
-    assert_eq!(state.devices[0].repeat_random.bars, 2, "3 snaps to 2");
-    assert_eq!(state.devices[0].chopper.bars, 8, "12 snaps to 8");
+    assert_eq!(state.devices[0].repeat_random.bars, 3, "3 stays 3");
+    assert_eq!(state.devices[0].chopper.bars, 12, "12 stays 12");
 
     state.devices[0].repeat_random.bars = 0;
     state.devices[0].chopper.bars = 99;
     sanitize(&mut state);
-    assert_eq!(state.devices[0].repeat_random.bars, 1, "0 snaps to 1");
-    assert_eq!(state.devices[0].chopper.bars, 16, "99 snaps to 16");
-    for step in repeat_random_control::BARS_STEPS {
-        state.devices[0].repeat_random.bars = step as u8;
-        state.devices[0].chopper.bars = step as u8;
+    assert_eq!(state.devices[0].repeat_random.bars, 1, "0 clamps to 1");
+    assert_eq!(state.devices[0].chopper.bars, 16, "99 clamps to 16");
+    for bars in 1..=16u8 {
+        state.devices[0].repeat_random.bars = bars;
+        state.devices[0].chopper.bars = bars;
         sanitize(&mut state);
-        assert_eq!(state.devices[0].repeat_random.bars, step as u8);
-        assert_eq!(state.devices[0].chopper.bars, step as u8);
+        assert_eq!(state.devices[0].repeat_random.bars, bars);
+        assert_eq!(state.devices[0].chopper.bars, bars);
     }
 }
 

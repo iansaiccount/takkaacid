@@ -3458,12 +3458,12 @@ fn sanitize_chopper(chopper: &mut SavedChopper) {
         1.0,
         crate::state::DEFAULT_CHOPPER_AMOUNT,
     );
-    chopper.bars = crate::repeat_random_control::bars_nearest(chopper.bars);
+    chopper.bars = crate::repeat_random_control::bars_saved(chopper.bars);
 }
 
-/// Snap a hand-edited `BARS` field to the cadence catalogue.
+/// Clamp a hand-edited `BARS` field into `1..=16`.
 fn sanitize_repeat_random(repeat_random: &mut SavedRepeatRandom) {
-    repeat_random.bars = crate::repeat_random_control::bars_nearest(repeat_random.bars);
+    repeat_random.bars = crate::repeat_random_control::bars_saved(repeat_random.bars);
 }
 
 /// Clamp the amp-envelope block and repair non-finite values to the machine's launch position for that field.

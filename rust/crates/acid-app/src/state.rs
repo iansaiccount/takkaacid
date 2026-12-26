@@ -858,7 +858,7 @@ pub struct SharedState {
     pub chopper_speed: AtomicU8,
     /// Whether `REPEAT RANDOM` re-rolls the pattern each regeneration bar; off by default.
     pub repeat_random: AtomicBool,
-    /// `REPEAT RANDOM`'s `BARS` cadence: how many bar wraps between whole-pattern regenerations, one by default.
+    /// `REPEAT RANDOM`'s `BARS` cadence: how many bars pass between `REPEAT RANDOM`'s rolls, 1..=16, one by default.
     pub repeat_random_bars: AtomicU8,
     /// The density `REPEAT RANDOM` draws fresh patterns at, `0.0..=1.0`; one half by default.
     pub repeat_random_density: AtomicF32,
@@ -1586,17 +1586,16 @@ impl SharedState {
         self.repeat_random.store(on, Ordering::Relaxed);
     }
 
-    /// The `BARS` cadence of `REPEAT RANDOM`, one of [`repeat_random_control::BARS_STEPS`].
+    /// The `BARS` cadence of `REPEAT RANDOM`, a whole number from 1 to 16.
     pub fn repeat_random_bars(&self) -> usize {
         usize::from(self.repeat_random_bars.load(Ordering::Relaxed))
     }
 
-    /// Set the `BARS` cadence, snapping to the nearest entry in [`repeat_random_control::BARS_STEPS`].
+    /// Set the `BARS` cadence, clamped into `1..=16`.
     pub fn set_repeat_random_bars(&self, bars: usize) {
-        let snapped =
-            repeat_random_control::bars_from_index(repeat_random_control::bars_index(bars));
+        let clamped = repeat_random_control::bars_clamped(bars);
         self.repeat_random_bars
-            .store(snapped as u8, Ordering::Relaxed);
+            .store(clamped as u8, Ordering::Relaxed);
     }
 
     /// The density `REPEAT RANDOM` draws fresh patterns at, `0.0..=1.0`.
@@ -2194,10 +2193,10 @@ mod tests {
             (0, 1),
             (1, 1),
             (2, 2),
-            (3, 2),
+            (3, 3),
             (4, 4),
             (8, 8),
-            (12, 8),
+            (12, 12),
             (16, 16),
             (99, 16),
         ] {
@@ -2205,7 +2204,7 @@ mod tests {
             assert_eq!(
                 state.repeat_random_bars(),
                 expected,
-                "bars {bars} snaps to {expected}"
+                "bars {bars} clamps to {expected}"
             );
         }
 

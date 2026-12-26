@@ -1,6 +1,6 @@
-//! `REPEAT RANDOM` on every non-drum kind: each cadence bar regenerates through the kind's own randomiser from the
-//! device's mirrored `DENSITY` and `SCALE`, `BARS` sets how many wraps between regenerations, the CHOPPER's `AMOUNT`
-//! drifts the bars between, and the face keeps the focused device's mirror current.
+//! `REPEAT RANDOM` on every non-drum kind: every `BARS` bars rolls the live pattern from the device's mirrored `DENSITY`
+//! and `SCALE`, or the CHOPPER's slices through `AMOUNT`; the bars in between play unchanged and the face keeps the focused
+//! device's mirror current.
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -11,7 +11,7 @@ use acid_app::repeat_random::{Runner, commit};
 use acid_app::ui::layout::{layout, scale};
 use acid_app::ui::scale::Scale;
 use acid_app::ui::strip::StripCell;
-use acid_app::ui::{PanelState, randomise, replayer_panel, row_repeat_random, stepper, theme};
+use acid_app::ui::{PanelState, randomise, replayer_panel, row_repeat_random, theme};
 use acid_core::chopper::SLICE_BASE;
 use acid_core::pattern::{DEFAULT_VELOCITY, Grid, Note, Pattern};
 use acid_core::pitch::Pitch;
@@ -120,6 +120,7 @@ fn every_non_drum_kind_rerolls_at_a_bar_wrap_with_its_randomiser() {
         state.set_repeat_random(true);
         state.set_repeat_random_density(0.75);
         state.set_repeat_random_scale(Scale::Minor);
+        state.set_chopper_amount(1.0);
         let mut runner = Runner::new();
         let published = run_bar(&rack, index, &mut runner, 42);
         match kind {
@@ -164,8 +165,8 @@ fn every_non_drum_kind_rerolls_at_a_bar_wrap_with_its_randomiser() {
                 let rolled = published.expect("Chopper publishes at the bar wrap");
                 assert_eq!(
                     *rolled,
-                    randomise::randomised_slices(start, 42, 0.75, start.len()),
-                    "Chopper BARS = 1 uses the slice randomiser at the mirrored density"
+                    randomise::rerolled_slices(start, 42, 1.0, start.len()),
+                    "Chopper BARS = 1 re-rolls slices at AMOUNT"
                 );
                 assert_eq!(
                     *state.pattern(),
@@ -335,34 +336,10 @@ fn bars_regenerates_every_n_bars_and_resets_its_counter() {
 }
 
 #[test]
-fn chopper_bars_cadence_and_amount_drift_both_stay_live() {
+fn chopper_bars_cadence_and_amount_apply_every_n_bars() {
     let steps = start_pattern().len();
 
-    // BARS = 4, AMOUNT = 0: the first three wraps are identity drifts, the fourth regenerates at the mirrored density.
-    let start = start_pattern();
-    let (rack, index) = rack_with(DeviceKind::Chopper, start);
-    let state = &rack.devices()[index].state;
-    state.set_transport(Transport::Playing);
-    state.set_repeat_random(true);
-    state.set_repeat_random_bars(4);
-    state.set_repeat_random_density(0.75);
-    state.set_chopper_amount(0.0);
-    let mut runner = Runner::new();
-    for bar in 1..=3u64 {
-        let published = run_bar(&rack, index, &mut runner, bar).expect("a drift bar publishes");
-        assert_eq!(
-            *published, start,
-            "AMOUNT 0 drift is the identity on bar {bar}"
-        );
-    }
-    let published = run_bar(&rack, index, &mut runner, 4).expect("the cadence bar publishes");
-    assert_eq!(
-        *published,
-        randomise::randomised_slices(start, 4, 0.75, steps),
-        "BARS 4 regenerates a whole fresh chop on the fourth wrap"
-    );
-
-    // AMOUNT > 0 drifts the intermediate bars: wrap 1 is `rerolled_slices` on the pattern it went in with.
+    // BARS = 4: the first three wraps play unchanged; the fourth rolls slices by AMOUNT and resets the counter.
     let start = start_pattern();
     let (rack, index) = rack_with(DeviceKind::Chopper, start);
     let state = &rack.devices()[index].state;
@@ -371,17 +348,39 @@ fn chopper_bars_cadence_and_amount_drift_both_stay_live() {
     state.set_repeat_random_bars(4);
     state.set_chopper_amount(0.5);
     let mut runner = Runner::new();
-    let published = run_bar(&rack, index, &mut runner, 7).expect("the drift bar publishes");
+    for bar in 1..=3u64 {
+        assert!(
+            run_bar(&rack, index, &mut runner, bar).is_none(),
+            "bar {bar} between rolls publishes nothing"
+        );
+        assert_eq!(*state.pattern(), start, "bar {bar} plays unchanged");
+    }
+    let published = run_bar(&rack, index, &mut runner, 4).expect("the fourth wrap publishes");
+    let expected = randomise::rerolled_slices(start, 4, 0.5, steps);
     assert_eq!(
-        *published,
-        randomise::rerolled_slices(start, 7, 0.5, steps),
-        "an intermediate bar with AMOUNT 0.5 is a partial slice drift"
+        *published, expected,
+        "BARS 4 fires rerolled_slices at AMOUNT on the fourth wrap"
     );
-    assert_ne!(*published, start, "a half-amount drift changes the bar");
+    assert_ne!(expected, start, "AMOUNT 0.5 changes the pattern");
+    for bar in 5..=7u64 {
+        assert!(
+            run_bar(&rack, index, &mut runner, bar).is_none(),
+            "bar {bar} between the next rolls publishes nothing"
+        );
+        assert_eq!(*state.pattern(), expected, "bar {bar} plays unchanged");
+    }
+    let second = run_bar(&rack, index, &mut runner, 8).expect("the eighth wrap publishes");
+    assert_eq!(
+        *second,
+        randomise::rerolled_slices(expected, 8, 0.5, steps),
+        "the counter reset so the eighth wrap fires again"
+    );
 
-    // BARS = 1 regenerates every wrap and ignores AMOUNT.
-    for amount in [0.0f32, 1.0] {
-        let start = start_pattern();
+    // BARS = 1 fires every wrap: AMOUNT 0 is the identity, and AMOUNT 1 re-decides every step.
+    for (amount, expected) in [
+        (0.0f32, start),
+        (1.0, randomise::rerolled_slices(start, 9, 1.0, steps)),
+    ] {
         let (rack, index) = rack_with(DeviceKind::Chopper, start);
         let state = &rack.devices()[index].state;
         state.set_transport(Transport::Playing);
@@ -392,13 +391,12 @@ fn chopper_bars_cadence_and_amount_drift_both_stay_live() {
         let mut runner = Runner::new();
         let published = run_bar(&rack, index, &mut runner, 9).expect("BARS 1 publishes");
         assert_eq!(
-            *published,
-            randomise::randomised_slices(start, 9, 0.75, steps),
-            "BARS 1 regenerates and ignores AMOUNT {amount}"
+            *published, expected,
+            "BARS 1 rolls rerolled_slices at AMOUNT {amount}"
         );
     }
 
-    // On a narrow grid with an out-of-range note, a drift clamps every in-bar note to the slice rows.
+    // On a narrow grid with an out-of-range note, the cadence roll clamps every in-bar note to the slice rows.
     let mut wide = Pattern::empty_in(Grid::ThirtySecond);
     let (pitch, octave) = acid_app::ui::edit::from_midi_note(SLICE_BASE + 20);
     wide.add_note(Note::new(pitch, octave, DEFAULT_VELOCITY, false, 0, 1))
@@ -409,10 +407,10 @@ fn chopper_bars_cadence_and_amount_drift_both_stay_live() {
     let state = &rack.devices()[index].state;
     state.set_transport(Transport::Playing);
     state.set_repeat_random(true);
-    state.set_repeat_random_bars(4);
+    state.set_repeat_random_bars(1);
     state.set_chopper_amount(0.0);
     let mut runner = Runner::new();
-    let published = run_bar(&rack, index, &mut runner, 11).expect("the drift bar publishes");
+    let published = run_bar(&rack, index, &mut runner, 11).expect("the cadence bar publishes");
     let notes: Vec<Note> = published.notes().copied().collect();
     assert!(!notes.is_empty(), "the kept note survives the narrow grid");
     for note in notes {
@@ -655,23 +653,42 @@ fn the_repeat_random_toggle_and_bars_stepper_drive_state_on_every_face() {
         let l = layout(screen());
         let s = scale(screen());
         let cell = row_repeat_random::bars_cell(kind, &l, s);
-        let selector = stepper::layout_in(cell, l.knobs.area.height(), s);
+        assert!(
+            (cell.height() - row_repeat_random::repeat_random_rect(&l, s).height()).abs() < 0.01,
+            "{kind:?}: BARS is the same height as the REPEAT RANDOM button"
+        );
+        let selector = row_repeat_random::bars_layout(cell, s);
+        assert!(
+            (selector.display.height() - cell.height()).abs() < 0.01,
+            "{kind:?}: the BARS well fills the button height"
+        );
         let shows = |frame: &eframe::egui::FullOutput, value: usize| {
             let wanted = value.to_string();
             painted_text_rects(frame)
                 .iter()
                 .any(|(rect, text)| selector.display.intersects(*rect) && *text == wanted)
         };
+        let shows_label = |frame: &eframe::egui::FullOutput| {
+            painted_text_rects(frame).iter().any(|(rect, text)| {
+                text == "BARS"
+                    && selector.display.intersects(*rect)
+                    && rect.center().x > selector.display.center().x
+            })
+        };
         let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
         assert_eq!(shared.repeat_random_bars(), 1);
         assert!(shows(&frame, 1), "{kind:?}: the BARS well paints 1");
-        for expected in [2usize, 4, 8, 16, 1] {
+        assert!(
+            shows_label(&frame),
+            "{kind:?}: the word BARS is inside the value display, right-aligned"
+        );
+        for expected in 2usize..=16 {
             panel.dirty = false;
             click(&ctx, &mut panel, &shared, selector.up.center());
             assert_eq!(
                 shared.repeat_random_bars(),
                 expected,
-                "{kind:?}: BARS steps up"
+                "{kind:?}: BARS steps one bar up"
             );
             assert!(panel.dirty, "{kind:?}: stepping BARS marks the panel dirty");
             let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
@@ -679,28 +696,27 @@ fn the_repeat_random_toggle_and_bars_stepper_drive_state_on_every_face() {
                 shows(&frame, expected),
                 "{kind:?}: the BARS well paints {expected}"
             );
+            assert!(shows_label(&frame));
         }
         panel.dirty = false;
+        click(&ctx, &mut panel, &shared, selector.up.center());
+        assert_eq!(
+            shared.repeat_random_bars(),
+            1,
+            "{kind:?}: BARS up wraps from 16 to 1"
+        );
+        assert!(panel.dirty, "{kind:?}: wrapping BARS marks the panel dirty");
         click(&ctx, &mut panel, &shared, selector.down.center());
         assert_eq!(
             shared.repeat_random_bars(),
             16,
-            "{kind:?}: BARS down wraps to 16"
-        );
-        assert!(
-            panel.dirty,
-            "{kind:?}: stepping BARS down marks the panel dirty"
-        );
-        let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
-        assert!(
-            shows(&frame, 16),
-            "{kind:?}: the BARS well paints 16 after wrapping down"
+            "{kind:?}: BARS down wraps from 1 to 16"
         );
         click(&ctx, &mut panel, &shared, selector.down.center());
         assert_eq!(
             shared.repeat_random_bars(),
-            8,
-            "{kind:?}: BARS continues down"
+            15,
+            "{kind:?}: BARS continues one bar down"
         );
     }
 }

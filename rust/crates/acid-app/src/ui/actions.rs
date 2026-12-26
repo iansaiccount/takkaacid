@@ -66,6 +66,12 @@ pub fn randomise(state: &mut PanelState, shared: &SharedState) {
     clear::disarm(state);
 }
 
+/// REPEAT RANDOM: toggle the focused device's live re-roll key, exactly as the face toggle does.
+pub fn repeat_random(state: &mut PanelState, shared: &SharedState) {
+    shared.set_repeat_random(!shared.repeat_random());
+    state.dirty = true;
+}
+
 /// GRID: cycle the displayed pattern's grid, count what the shorter bar drops, and keep the mirror and roll history in step.
 pub fn grid(state: &mut PanelState, shared: &SharedState) {
     // What the press costs is counted on the pattern that is going, before it goes: the shorter bar rests the steps

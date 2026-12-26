@@ -1,12 +1,12 @@
 //! `REPEAT RANDOM`: the live per-bar re-roll on every non-drum device.
 //!
-//! A live mode: at each bar wrap the UI thread re-rolls the live pattern copy and publishes it, so the audio thread reads the
-//! new snapshot and song record captures the evolution on the timeline. Every `BARS`-th wrap regenerates a whole fresh pattern
-//! through the device's own kind of randomiser — `randomised` on the step face, `randomised_chords` on a roll face, or the
-//! CHOPPER's `randomised_slices` — and the CHOPPER drifts its `AMOUNT` on the bars in between, while every other kind plays
-//! the pattern unchanged until the next regeneration. The roll runs on the UI thread, exactly like the RANDOMISE key, so the
-//! audio path still allocates nothing. The stored bank pattern is never written; turning the key off stops the roll and
-//! leaves the evolved pattern in place to keep or record.
+//! A live mode: every `BARS`-th bar wrap the UI thread re-rolls the live pattern copy and publishes it, so the audio thread
+//! reads the new snapshot and song record captures the evolution on the timeline. The CHOPPER re-chops slices with its
+//! `AMOUNT` mutation; every other kind draws a whole fresh pattern through its own randomiser — `randomised` on the step
+//! face, `randomised_chords` on a roll face — from the device's mirrored `DENSITY` and `SCALE`. Every bar in between plays
+//! the pattern unchanged. The roll runs on the UI thread, exactly like the RANDOMISE key, so the audio path still allocates
+//! nothing. The stored bank pattern is never written; turning the key off stops the roll and leaves the evolved pattern in
+//! place to keep or record.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -36,7 +36,7 @@ pub struct Runner {
 /// Which randomiser a kind regenerates with at its `BARS` cadence.
 #[derive(Copy, Clone)]
 enum Roll {
-    /// The CHOPPER's slice roll: `randomised_slices` on a cadence bar, `rerolled_slices` drift between.
+    /// The CHOPPER's slice roll: `rerolled_slices` at the device's `AMOUNT`.
     Slices,
     /// The step face's roll: `randomised`.
     Steps,
@@ -93,7 +93,7 @@ impl Runner {
     }
 
     /// One non-drum device's turn: the live pattern follows the key and the bar line, and the bank is only read. At every
-    /// `BARS`-th bar wrap the device regenerates through its kind's full randomiser; the CHOPPER drifts on the bars between.
+    /// `BARS`-th bar wrap the device rolls the live pattern; the bars between play unchanged.
     /// Answers with the exact `Arc<Pattern>` it published, or a commit on untick.
     fn pump_device(&mut self, device: &Device, seed: u64, roll: Roll) -> Option<Action> {
         let state = &device.state;
@@ -122,20 +122,14 @@ impl Runner {
         if !bar_wrapped(position, last_position, steps) {
             return None;
         }
-        let bars = state.repeat_random_bars() as u32;
+        let bars = state.repeat_random_bars().max(1) as u32;
         memory.bars_run += 1;
-        if memory.bars_run >= bars {
-            memory.bars_run = 0;
-            let rolled = regenerate(*live, seed, roll, state);
-            return Some(publish(state, device.number, rolled));
+        if memory.bars_run < bars {
+            return None;
         }
-        match roll {
-            Roll::Slices => {
-                let rolled = randomise::rerolled_slices(*live, seed, state.chopper_amount(), steps);
-                Some(publish(state, device.number, rolled))
-            }
-            Roll::Steps | Roll::Chords => None,
-        }
+        memory.bars_run = 0;
+        let rolled = regenerate(*live, seed, roll, state);
+        Some(publish(state, device.number, rolled))
     }
 }
 
@@ -146,11 +140,12 @@ fn publish(state: &SharedState, number: usize, rolled: Pattern) -> Action {
     Action::Publish(number, arc)
 }
 
-/// A whole fresh pattern for a cadence bar, drawn from the device's mirrored `DENSITY` (and `SCALE` where the roll uses it).
+/// The pattern a cadence bar rolls: the CHOPPER's slice mutation at `AMOUNT`, or a fresh pattern drawn from the device's
+/// mirrored `DENSITY` (and `SCALE` where the roll uses it).
 fn regenerate(live: Pattern, seed: u64, roll: Roll, state: &SharedState) -> Pattern {
     let density = state.repeat_random_density();
     match roll {
-        Roll::Slices => randomise::randomised_slices(live, seed, density, live.len()),
+        Roll::Slices => randomise::rerolled_slices(live, seed, state.chopper_amount(), live.len()),
         Roll::Steps => randomise::randomised(live, seed, density, state.repeat_random_scale()),
         Roll::Chords => {
             randomise::randomised_chords(live, seed, density, state.repeat_random_scale())
