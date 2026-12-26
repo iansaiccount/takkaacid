@@ -2610,7 +2610,8 @@ fn algo_count(kind: DeviceKind) -> usize {
         | DeviceKind::PolySampler
         | DeviceKind::Fm
         | DeviceKind::Juno
-        | DeviceKind::RePlayer => ALGO_COUNT,
+        | DeviceKind::RePlayer
+        | DeviceKind::Chopper => ALGO_COUNT,
     }
 }
 
@@ -2624,7 +2625,8 @@ fn algo_value(shared: &SharedState) -> usize {
         | DeviceKind::PolySampler
         | DeviceKind::Fm
         | DeviceKind::Juno
-        | DeviceKind::RePlayer => usize::from(shared.fm_algo()),
+        | DeviceKind::RePlayer
+        | DeviceKind::Chopper => usize::from(shared.fm_algo()),
     }
 }
 
@@ -2638,7 +2640,8 @@ fn set_algo_value(shared: &SharedState, index: usize) {
         | DeviceKind::PolySampler
         | DeviceKind::Fm
         | DeviceKind::Juno
-        | DeviceKind::RePlayer => shared.set_fm_algo(index.min(ALGO_COUNT - 1) as u8),
+        | DeviceKind::RePlayer
+        | DeviceKind::Chopper => shared.set_fm_algo(index.min(ALGO_COUNT - 1) as u8),
     }
 }
 

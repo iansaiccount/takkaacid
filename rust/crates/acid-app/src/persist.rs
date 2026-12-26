@@ -948,13 +948,14 @@ fn upgrade_amp_env(version: u32, devices: &mut [SavedDevice]) {
         }
         let kind = DeviceKind::from_name(&device.kind).unwrap_or(DeviceKind::Acid);
         device.amp_env = match kind {
-            DeviceKind::Sampler | DeviceKind::PolySampler | DeviceKind::RePlayer => {
-                Some(SavedAmpEnv::from_settings(if version < 39 {
-                    AmpEnvSettings::legacy_sampler(device.knobs.decay)
-                } else {
-                    AmpEnvSettings::sampler_launch()
-                }))
-            }
+            DeviceKind::Sampler
+            | DeviceKind::PolySampler
+            | DeviceKind::RePlayer
+            | DeviceKind::Chopper => Some(SavedAmpEnv::from_settings(if version < 39 {
+                AmpEnvSettings::legacy_sampler(device.knobs.decay)
+            } else {
+                AmpEnvSettings::sampler_launch()
+            })),
             DeviceKind::Fm | DeviceKind::Juno | DeviceKind::Tx81z => {
                 Some(SavedAmpEnv::from_settings(AmpEnvSettings::fm_launch()))
             }
@@ -2562,7 +2563,8 @@ fn saved_amp_env(shared: &SharedState) -> Option<SavedAmpEnv> {
         | DeviceKind::Fm
         | DeviceKind::Juno
         | DeviceKind::Tx81z
-        | DeviceKind::RePlayer => Some(SavedAmpEnv::from_settings(shared.amp_env())),
+        | DeviceKind::RePlayer
+        | DeviceKind::Chopper => Some(SavedAmpEnv::from_settings(shared.amp_env())),
         DeviceKind::Acid | DeviceKind::Drums => None,
     }
 }
@@ -3213,9 +3215,10 @@ fn sanitize_sampler(sampler: &mut SavedSampler) {
 /// Clamp the amp-envelope block and repair non-finite values to the machine's launch position for that field.
 fn sanitize_amp_env(env: &mut SavedAmpEnv, kind: DeviceKind) {
     let fallback = match kind {
-        DeviceKind::Sampler | DeviceKind::PolySampler | DeviceKind::RePlayer => {
-            AmpEnvSettings::sampler_launch()
-        }
+        DeviceKind::Sampler
+        | DeviceKind::PolySampler
+        | DeviceKind::RePlayer
+        | DeviceKind::Chopper => AmpEnvSettings::sampler_launch(),
         DeviceKind::Fm
         | DeviceKind::Tx81z
         | DeviceKind::Acid
@@ -3260,7 +3263,8 @@ fn sanitize_devices(state: &mut SavedState, old_kinds: bool, version: u32) {
             | DeviceKind::Fm
             | DeviceKind::Juno
             | DeviceKind::Tx81z
-            | DeviceKind::RePlayer => {
+            | DeviceKind::RePlayer
+            | DeviceKind::Chopper => {
                 if let Some(env) = &mut device.amp_env {
                     sanitize_amp_env(env, kind);
                 }

@@ -31,9 +31,9 @@ pub const MAX_DEVICES: usize = 8;
 
 /// What a device is, in the catalogue the picker reads.
 ///
-/// Eight entries today — the bass, the drum machine, the sampler, the polyphonic sampler, the FM machine, the Juno-106,
-/// the TX81Z and the RE-PLAYER — and `match`es over it are written out in full on purpose: a ninth kind has to fail to
-/// compile wherever a decision is owed.
+/// Nine entries today — the bass, the drum machine, the sampler, the polyphonic sampler, the FM machine, the Juno-106,
+/// the TX81Z, the RE-PLAYER and the CHOPPER — and `match`es over it are written out in full on purpose: a tenth kind has
+/// to fail to compile wherever a decision is owed.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum DeviceKind {
     /// The 303 clone: one voice, one bank, one shuffle.
@@ -52,11 +52,13 @@ pub enum DeviceKind {
     Tx81z,
     /// The RE-PLAYER: one voice over one long sample, with the sampler's tone and two LFOs and a piano roll.
     RePlayer,
+    /// The CHOPPER: one break sliced per grid step and played on the sampler's ten-voice pool, triggered by note.
+    Chopper,
 }
 
 impl DeviceKind {
     /// Every kind the picker offers, in the order it offers them.
-    pub const ALL: [DeviceKind; 8] = [
+    pub const ALL: [DeviceKind; 9] = [
         DeviceKind::Acid,
         DeviceKind::Drums,
         DeviceKind::Sampler,
@@ -65,6 +67,7 @@ impl DeviceKind {
         DeviceKind::Juno,
         DeviceKind::Tx81z,
         DeviceKind::RePlayer,
+        DeviceKind::Chopper,
     ];
 
     /// The kind `name` names, by the caption `name()` spells — the one mapping between a catalogue entry and the word a file
@@ -87,6 +90,7 @@ impl DeviceKind {
             DeviceKind::Juno => "JUNO",
             DeviceKind::Tx81z => "TX81Z",
             DeviceKind::RePlayer => "RE-PLAYER",
+            DeviceKind::Chopper => "CHOPPER",
         }
     }
 
@@ -104,6 +108,7 @@ impl DeviceKind {
             DeviceKind::Juno => false,
             DeviceKind::Tx81z => false,
             DeviceKind::RePlayer => false,
+            DeviceKind::Chopper => false,
         }
     }
 
@@ -121,6 +126,7 @@ impl DeviceKind {
             DeviceKind::Juno => false,
             DeviceKind::Tx81z => false,
             DeviceKind::RePlayer => false,
+            DeviceKind::Chopper => false,
         }
     }
 
@@ -138,6 +144,7 @@ impl DeviceKind {
             DeviceKind::Juno => None,
             DeviceKind::Tx81z => None,
             DeviceKind::RePlayer => None,
+            DeviceKind::Chopper => None,
         }
     }
 
@@ -153,6 +160,7 @@ impl DeviceKind {
             DeviceKind::Juno => true,
             DeviceKind::Tx81z => true,
             DeviceKind::RePlayer => true,
+            DeviceKind::Chopper => true,
         }
     }
 
@@ -168,6 +176,7 @@ impl DeviceKind {
             DeviceKind::Juno => false,
             DeviceKind::Tx81z => true,
             DeviceKind::RePlayer => true,
+            DeviceKind::Chopper => true,
         }
     }
 
@@ -182,6 +191,7 @@ impl DeviceKind {
             DeviceKind::Juno => true,
             DeviceKind::Tx81z => true,
             DeviceKind::RePlayer => true,
+            DeviceKind::Chopper => false,
         }
     }
 
@@ -199,6 +209,7 @@ impl DeviceKind {
             DeviceKind::Juno => false,
             DeviceKind::Tx81z => false,
             DeviceKind::RePlayer => true,
+            DeviceKind::Chopper => true,
         }
     }
 
@@ -216,7 +227,8 @@ impl DeviceKind {
             | DeviceKind::Fm
             | DeviceKind::Juno
             | DeviceKind::Tx81z
-            | DeviceKind::RePlayer => count < MAX_DEVICES,
+            | DeviceKind::RePlayer
+            | DeviceKind::Chopper => count < MAX_DEVICES,
         }
     }
 }

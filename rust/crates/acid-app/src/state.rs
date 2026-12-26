@@ -891,9 +891,10 @@ impl SharedState {
         let kit = Arc::new(default_kit());
         let drum_mute = AtomicU32::new(u32::from(kit.mute_mask()));
         let amp_env = match kind {
-            DeviceKind::Sampler | DeviceKind::PolySampler | DeviceKind::RePlayer => {
-                AmpEnvSettings::sampler_launch()
-            }
+            DeviceKind::Sampler
+            | DeviceKind::PolySampler
+            | DeviceKind::RePlayer
+            | DeviceKind::Chopper => AmpEnvSettings::sampler_launch(),
             DeviceKind::Fm
             | DeviceKind::Tx81z
             | DeviceKind::Acid
@@ -915,7 +916,8 @@ impl SharedState {
             | DeviceKind::PolySampler
             | DeviceKind::Fm
             | DeviceKind::Tx81z
-            | DeviceKind::RePlayer => (ArcSwapOption::empty(), None),
+            | DeviceKind::RePlayer
+            | DeviceKind::Chopper => (ArcSwapOption::empty(), None),
         };
         // A TX81Z device opens on its init voice, as a Juno opens on `JUNO INIT`: its patch is code, so a machine added
         // from the picker is audible at once. Every other kind starts with no TX81Z patch at all.
@@ -931,7 +933,8 @@ impl SharedState {
             | DeviceKind::PolySampler
             | DeviceKind::Fm
             | DeviceKind::Juno
-            | DeviceKind::RePlayer => (ArcSwapOption::empty(), None),
+            | DeviceKind::RePlayer
+            | DeviceKind::Chopper => (ArcSwapOption::empty(), None),
         };
         Arc::new(Self {
             kind,

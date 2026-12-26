@@ -595,6 +595,11 @@ fn every_machine_uses_the_rack_tempo_and_swing() {
                     .expect("room for the test note");
                 s.set_pattern(Arc::new(pattern));
             }
+            // The CHOPPER's clock is the same `Sequencer`; it has no break until its state half lands, so its
+            // onset is not measured here.
+            DeviceKind::Chopper => {
+                s.set_pattern(Arc::new(Pattern::empty_in(Grid::Sixteenth)));
+            }
         }
         s
     }
@@ -620,7 +625,10 @@ fn every_machine_uses_the_rack_tempo_and_swing() {
             )
     }
 
-    for kind in DeviceKind::ALL {
+    for kind in DeviceKind::ALL
+        .into_iter()
+        .filter(|kind| !matches!(kind, DeviceKind::Chopper))
+    {
         // 100 BPM: a 16th is 7,200 samples, so step 4 is at 28,800. The launch clock's 130 BPM would put it near 22,154.
         let steps = Grid::Sixteenth.steps_per_bar();
         let tempo_at = (4.0 * samples_per_step(100.0, RATE, steps)) as usize;
@@ -726,6 +734,14 @@ fn roll_machine_midi_delay_uses_the_rack_tempo() {
                     .expect("room for the test note");
                 Arc::new(pattern)
             }
+            DeviceKind::Chopper => {
+                // A slice trigger note; the break itself waits for the chopper half of the state.
+                let mut pattern = Pattern::empty();
+                pattern
+                    .add_note(Note::new(Pitch::A, 0, 127, false, 0, 1))
+                    .expect("room for the test note");
+                Arc::new(pattern)
+            }
             DeviceKind::Acid | DeviceKind::Drums => {
                 unreachable!("only roll machines run this test")
             }
@@ -733,7 +749,12 @@ fn roll_machine_midi_delay_uses_the_rack_tempo() {
         s.set_pattern(pattern);
         s
     }
-    for kind in DeviceKind::ALL.into_iter().filter(|kind| kind.has_roll()) {
+    // The CHOPPER's notes are slice triggers with no MIDI-effect transform, and it has no break yet: it stays out
+    // of the timed MIDI-delay check until its state half lands.
+    for kind in DeviceKind::ALL
+        .into_iter()
+        .filter(|kind| kind.has_roll() && kind.accepts_midi_fx())
+    {
         let s = state_for(kind);
         s.tempo_bpm.set(100.0);
         s.slots[0].set_kind(EffectKind::MidiDelay);
@@ -812,7 +833,7 @@ fn shared_state_initialises_and_renderer_carries_the_amp_env() {
             }
             // A Juno or TX81Z state is seeded with its init voice, so there is nothing to fill before a note can sound.
             DeviceKind::Juno | DeviceKind::Tx81z => {}
-            DeviceKind::Acid | DeviceKind::Drums => unreachable!(),
+            DeviceKind::Acid | DeviceKind::Drums | DeviceKind::Chopper => unreachable!(),
         }
         s.set_amp_env(env);
         s.notes.press(60);
@@ -1015,4 +1036,33 @@ fn a_replayer_state_defaults_silent() {
         "no sample renders zeros"
     );
     assert!(r.is_quiet(), "a RE-PLAYER with no sample is quiet");
+}
+
+/// A CHOPPER device is built and driven like the other roll machines: its clock follows the rack's tempo, and with
+/// no break loaded it renders exact silence and reports itself quiet.
+#[test]
+fn a_chopper_device_runs_its_clock_and_stays_silent_without_a_break() {
+    use acid_app::device::{DeviceKind, Transport};
+    use acid_core::pattern::Pattern;
+    use acid_core::timing;
+
+    let s = SharedState::for_kind(DeviceKind::Chopper);
+    s.tempo_bpm.set(100.0);
+    s.set_pattern(std::sync::Arc::new(Pattern::empty_in(Grid::Sixteenth)));
+    s.set_transport(Transport::Playing);
+    let mut r = AudioRenderer::new(48_000.0, 1, s.clone(), 2_048);
+    let step_samples =
+        timing::step_duration_samples(0, 100.0, 48_000.0, 0.0, Grid::Sixteenth.steps_per_bar())
+            as usize;
+    let mut half = vec![0.0f32; step_samples / 2];
+    r.render_into(&mut half);
+    assert!(
+        half.iter().all(|sample| *sample == 0.0),
+        "no break renders exact silence"
+    );
+    assert!(r.is_quiet(), "a CHOPPER with no break is quiet");
+    assert_eq!(step(&s), 0, "still on the downbeat halfway through step 0");
+    let mut next = vec![0.0f32; step_samples];
+    r.render_into(&mut next);
+    assert_eq!(step(&s), 1, "the clock advances a step at 100 BPM");
 }

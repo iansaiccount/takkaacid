@@ -399,7 +399,8 @@ fn bar_edit_works_for_every_device_kind() {
             | DeviceKind::Fm
             | DeviceKind::Juno
             | DeviceKind::Tx81z
-            | DeviceKind::RePlayer => {
+            | DeviceKind::RePlayer
+            | DeviceKind::Chopper => {
                 let mut p = Pattern::empty_in(Grid::Sixteenth);
                 p.add_note(Note::new(Pitch::C, 0, 100, false, 2, 1));
                 p

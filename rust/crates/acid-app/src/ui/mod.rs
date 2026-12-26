@@ -675,6 +675,7 @@ pub fn selector_id(kind: crate::device::DeviceKind) -> Option<&'static str> {
         crate::device::DeviceKind::Drums => None,
         crate::device::DeviceKind::Tx81z => Some(tx81z_panel::ALGO_SELECTOR_ID),
         crate::device::DeviceKind::RePlayer => None,
+        crate::device::DeviceKind::Chopper => None,
     }
 }
 
@@ -1218,7 +1219,8 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             | crate::device::DeviceKind::Fm
             | crate::device::DeviceKind::Juno
             | crate::device::DeviceKind::Tx81z
-            | crate::device::DeviceKind::RePlayer => {
+            | crate::device::DeviceKind::RePlayer
+            | crate::device::DeviceKind::Chopper => {
                 if !roll_open || state.a_card_is_up() {
                     continue;
                 }
@@ -1301,7 +1303,8 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         | crate::device::DeviceKind::Fm
         | crate::device::DeviceKind::Juno
         | crate::device::DeviceKind::Tx81z
-        | crate::device::DeviceKind::RePlayer => {}
+        | crate::device::DeviceKind::RePlayer
+        | crate::device::DeviceKind::Chopper => {}
     }
     state.tempo = shared.tempo_bpm.get();
     state.position = shared.position.load(std::sync::atomic::Ordering::Relaxed);
@@ -1507,6 +1510,8 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             crate::device::DeviceKind::RePlayer => {
                 replayer_panel::draw(state, shared, ui, &l, s, p);
             }
+            // The CHOPPER's face is a task of its own; until it lands the middle bands stay blank.
+            crate::device::DeviceKind::Chopper => {}
         }
     }
     // VOLUME has its own corner of the top strip, before the wordmark, so the row below never needed a cell for it.
@@ -2169,7 +2174,8 @@ fn kind_answers_keys(kind: crate::device::DeviceKind) -> bool {
         | crate::device::DeviceKind::Fm
         | crate::device::DeviceKind::Juno
         | crate::device::DeviceKind::Tx81z
-        | crate::device::DeviceKind::RePlayer => true,
+        | crate::device::DeviceKind::RePlayer
+        | crate::device::DeviceKind::Chopper => true,
         crate::device::DeviceKind::Drums => false,
     }
 }
@@ -2293,7 +2299,8 @@ fn walk_after_release(state: &mut PanelState, kind: crate::device::DeviceKind, k
         | crate::device::DeviceKind::Fm
         | crate::device::DeviceKind::Juno
         | crate::device::DeviceKind::Tx81z
-        | crate::device::DeviceKind::RePlayer => {
+        | crate::device::DeviceKind::RePlayer
+        | crate::device::DeviceKind::Chopper => {
             if state.roll && !state.mixer && !state.a_card_is_up() {
                 roll::step_release(state, roll::StepSource::Key(key));
             }
@@ -2371,7 +2378,8 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
         | crate::device::DeviceKind::Fm
         | crate::device::DeviceKind::Juno
         | crate::device::DeviceKind::Tx81z
-        | crate::device::DeviceKind::RePlayer => state.roll && !state.mixer,
+        | crate::device::DeviceKind::RePlayer
+        | crate::device::DeviceKind::Chopper => state.roll && !state.mixer,
         crate::device::DeviceKind::Acid | crate::device::DeviceKind::Sampler => true,
         crate::device::DeviceKind::Drums => false,
     };
@@ -2425,7 +2433,8 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
                                     | crate::device::DeviceKind::Fm
                                     | crate::device::DeviceKind::Juno
                                     | crate::device::DeviceKind::Tx81z
-                                    | crate::device::DeviceKind::RePlayer => {
+                                    | crate::device::DeviceKind::RePlayer
+                                    | crate::device::DeviceKind::Chopper => {
                                         roll::step_press(
                                             state,
                                             roll::StepSource::Key(key),
@@ -2504,7 +2513,8 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
                             | crate::device::DeviceKind::Fm
                             | crate::device::DeviceKind::Juno
                             | crate::device::DeviceKind::Tx81z
-                            | crate::device::DeviceKind::RePlayer => {
+                            | crate::device::DeviceKind::RePlayer
+                            | crate::device::DeviceKind::Chopper => {
                                 roll::apply_key(roll::KeyAction::Delete, state, shared);
                             }
                             crate::device::DeviceKind::Acid

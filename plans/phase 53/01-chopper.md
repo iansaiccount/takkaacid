@@ -407,8 +407,8 @@ pub struct SavedChopper {
 
 ## Progress
 
-- Task 1: pending.
-- Task 2: pending.
+- Task 1: done. `acid-core::chopper` with `ChopperMachine` (ten-voice pool, derived slice table, note→slice at `SPEED` repitch, `SLICE_BASE = 36`) and the `Chopper` transport; 6 core tests. Review found voice-pool duplication (Important); fix round 1 extracted a shared `VoicePool` (`voice_pool.rs`) used by both `SamplerMachine` and `ChopperMachine`; re-review clean. Commits `f29cca0`, `7c7971d`.
+- Task 2: done. `DeviceKind::Chopper` added to the catalogue (ninth in `ALL`, `name() = "CHOPPER"`, capabilities as specified) and every exhaustive `DeviceKind` match across `acid-app` filled; `Machine::Chopper` builds/drives the engine on its default empty break at `NORM`, routed through the poly note path and slice-trigger record notes; devices_live picker/kind tests and a renderer clock test. Ruling: the CHOPPER joins the rack-tempo/onset and MIDI-delay `ALL` loops once its break state lands (Task 3) — with no break it is silent, so those two loops exclude it for now; its face is left blank until Task 5 and `has_sample` reload still routes through the RE-PLAYER path until Task 3 splits it.
 - Task 3: pending.
 - Task 4: pending.
 - Task 5: pending.

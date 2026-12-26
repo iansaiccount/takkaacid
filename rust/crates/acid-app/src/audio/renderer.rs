@@ -15,6 +15,7 @@
 //! so the retired `Arc<Kit>` really is freed on the audio thread (`Machine::Drums`'s `kit`), and `tests/no_alloc.rs` cannot
 //! see it — that counter counts allocations, and a free is not one.
 
+use acid_core::chopper::Chopper;
 use acid_core::fm::{Fm, FmPatch};
 use acid_core::juno::{Juno, JunoPatch};
 use acid_core::tx81z::{Tx81z, Tx81zPatch};
@@ -131,6 +132,10 @@ enum Machine {
         replayer: Box<RePlayer>,
         sound: Option<Arc<RePlayerSound>>,
     },
+    /// The CHOPPER and the break it plays.
+    Chopper {
+        chopper: Box<Chopper>,
+    },
 }
 
 impl Machine {
@@ -213,6 +218,13 @@ impl Machine {
                     sound: None,
                 }
             }
+            DeviceKind::Chopper => {
+                let mut chopper = Chopper::new(sample_rate);
+                chopper.set_pattern(pattern);
+                Machine::Chopper {
+                    chopper: Box::new(chopper),
+                }
+            }
         }
     }
 
@@ -226,6 +238,7 @@ impl Machine {
             Machine::Juno { juno, .. } => juno.set_pattern(pattern),
             Machine::Tx81z { tx81z, .. } => tx81z.set_pattern(pattern),
             Machine::RePlayer { replayer, .. } => replayer.set_pattern(pattern),
+            Machine::Chopper { chopper, .. } => chopper.set_pattern(pattern),
         }
     }
     fn set_pattern_at_bar(&mut self, pattern: Arc<Pattern>) {
@@ -238,6 +251,7 @@ impl Machine {
             Machine::Juno { juno, .. } => juno.set_pattern_at_bar(pattern),
             Machine::Tx81z { tx81z, .. } => tx81z.set_pattern_at_bar(pattern),
             Machine::RePlayer { replayer, .. } => replayer.set_pattern_at_bar(pattern),
+            Machine::Chopper { chopper, .. } => chopper.set_pattern_at_bar(pattern),
         }
     }
 
@@ -252,6 +266,7 @@ impl Machine {
             Machine::Juno { juno, .. } => juno.set_reverse(reversed),
             Machine::Tx81z { tx81z, .. } => tx81z.set_reverse(reversed),
             Machine::RePlayer { replayer, .. } => replayer.set_reverse(reversed),
+            Machine::Chopper { chopper, .. } => chopper.set_reverse(reversed),
         }
     }
 
@@ -266,6 +281,7 @@ impl Machine {
             Machine::Juno { juno, .. } => juno.set_transpose(semitones),
             Machine::Tx81z { tx81z, .. } => tx81z.set_transpose(semitones),
             Machine::RePlayer { replayer, .. } => replayer.set_transpose(semitones),
+            Machine::Chopper { chopper, .. } => chopper.set_transpose(semitones),
         }
     }
 
@@ -280,6 +296,7 @@ impl Machine {
             Machine::Juno { juno, .. } => juno.start(),
             Machine::Tx81z { tx81z, .. } => tx81z.start(),
             Machine::RePlayer { replayer, .. } => replayer.start(),
+            Machine::Chopper { chopper, .. } => chopper.start(),
         }
     }
 
@@ -294,6 +311,7 @@ impl Machine {
             Machine::Juno { juno, .. } => juno.start_later(step, silence),
             Machine::Tx81z { tx81z, .. } => tx81z.start_later(step, silence),
             Machine::RePlayer { replayer, .. } => replayer.start_later(step, silence),
+            Machine::Chopper { chopper, .. } => chopper.start_later(step, silence),
         }
     }
 
@@ -308,6 +326,7 @@ impl Machine {
             Machine::Juno { juno, .. } => juno.pause(),
             Machine::Tx81z { tx81z, .. } => tx81z.pause(),
             Machine::RePlayer { replayer, .. } => replayer.pause(),
+            Machine::Chopper { chopper, .. } => chopper.pause(),
         }
     }
 
@@ -322,6 +341,7 @@ impl Machine {
             Machine::Juno { juno, .. } => juno.resume(),
             Machine::Tx81z { tx81z, .. } => tx81z.resume(),
             Machine::RePlayer { replayer, .. } => replayer.resume(),
+            Machine::Chopper { chopper, .. } => chopper.resume(),
         }
     }
 
@@ -336,6 +356,7 @@ impl Machine {
             Machine::Juno { juno, .. } => juno.stop(),
             Machine::Tx81z { tx81z, .. } => tx81z.stop(),
             Machine::RePlayer { replayer, .. } => replayer.stop(),
+            Machine::Chopper { chopper, .. } => chopper.stop(),
         }
     }
 
@@ -349,6 +370,7 @@ impl Machine {
             Machine::Juno { juno, .. } => juno.position(),
             Machine::Tx81z { tx81z, .. } => tx81z.position(),
             Machine::RePlayer { replayer, .. } => replayer.position(),
+            Machine::Chopper { chopper, .. } => chopper.position(),
         }
     }
 
@@ -362,6 +384,7 @@ impl Machine {
             Machine::Juno { juno, .. } => juno.bar_line(),
             Machine::Tx81z { tx81z, .. } => tx81z.bar_line(),
             Machine::RePlayer { replayer, .. } => replayer.bar_line(),
+            Machine::Chopper { chopper, .. } => chopper.bar_line(),
         }
     }
 
@@ -377,6 +400,7 @@ impl Machine {
             Machine::Juno { juno, .. } => juno.is_reverse(),
             Machine::Tx81z { tx81z, .. } => tx81z.is_reverse(),
             Machine::RePlayer { replayer, .. } => replayer.is_reverse(),
+            Machine::Chopper { chopper, .. } => chopper.is_reverse(),
         }
     }
 
@@ -388,7 +412,8 @@ impl Machine {
             | Machine::Fm { .. }
             | Machine::Juno { .. }
             | Machine::Tx81z { .. }
-            | Machine::RePlayer { .. } => None,
+            | Machine::RePlayer { .. }
+            | Machine::Chopper { .. } => None,
             Machine::Sampler { sampler, .. } => Some(sampler.as_ref()),
             Machine::PolySampler { sampler, .. } => Some(sampler.as_ref()),
         }
@@ -414,6 +439,7 @@ impl Machine {
             Machine::Juno { juno, .. } => juno.sounding() == 0,
             Machine::Tx81z { tx81z, .. } => tx81z.sounding() == 0,
             Machine::RePlayer { replayer, .. } => replayer.sounding() == 0,
+            Machine::Chopper { chopper, .. } => chopper.sounding() == 0,
         }
     }
 
@@ -431,6 +457,7 @@ impl Machine {
             Machine::Juno { juno, .. } => juno.pan(),
             Machine::Tx81z { tx81z, .. } => tx81z.pan(),
             Machine::RePlayer { replayer, .. } => replayer.pan(),
+            Machine::Chopper { chopper, .. } => chopper.pan(),
         }
     }
 
@@ -444,6 +471,7 @@ impl Machine {
             Machine::Juno { juno, .. } => juno.set_midi_fx(slots),
             Machine::Tx81z { tx81z, .. } => tx81z.set_midi_fx(slots),
             Machine::RePlayer { replayer, .. } => replayer.set_midi_fx(slots),
+            Machine::Chopper { chopper, .. } => chopper.set_midi_fx(slots),
         }
     }
 
@@ -461,6 +489,7 @@ impl Machine {
             Machine::Juno { juno, .. } => juno.midi_note_on(note, velocity, accent),
             Machine::Tx81z { tx81z, .. } => tx81z.midi_note_on(note, velocity, accent),
             Machine::RePlayer { replayer, .. } => replayer.midi_note_on(note, velocity, accent),
+            Machine::Chopper { chopper, .. } => chopper.midi_note_on(note, velocity, accent),
         }
     }
 
@@ -475,6 +504,7 @@ impl Machine {
             Machine::Juno { juno, .. } => juno.panic(),
             Machine::Tx81z { tx81z, .. } => tx81z.panic(),
             Machine::RePlayer { replayer, .. } => replayer.panic(),
+            Machine::Chopper { chopper, .. } => chopper.panic(),
         }
     }
 
@@ -488,6 +518,7 @@ impl Machine {
             Machine::Juno { juno, .. } => juno.midi_note_off(note),
             Machine::Tx81z { tx81z, .. } => tx81z.midi_note_off(note),
             Machine::RePlayer { replayer, .. } => replayer.midi_note_off(note),
+            Machine::Chopper { chopper, .. } => chopper.midi_note_off(note),
         }
     }
 }
@@ -859,6 +890,7 @@ impl AudioRenderer {
         self.service_juno(&params);
         self.service_tx81z(&params);
         self.service_replayer(&params);
+        self.service_chopper(&params);
 
         // A device that joined a running rack starts where it was told to. After the parameters, because those are what start
         // a machine whose transport has just begun.
@@ -922,6 +954,7 @@ impl AudioRenderer {
                 Machine::Juno { juno, .. } => juno.render(chunk),
                 Machine::Tx81z { tx81z, .. } => tx81z.render(chunk),
                 Machine::RePlayer { replayer, .. } => replayer.render(chunk),
+                Machine::Chopper { chopper, .. } => chopper.render(chunk),
             }
             offset += take;
         }
@@ -1031,6 +1064,10 @@ impl AudioRenderer {
                 replayer.set_bpm(params.tempo_bpm);
                 replayer.set_swing(params.swing);
             }
+            Machine::Chopper { chopper, .. } => {
+                chopper.set_bpm(params.tempo_bpm);
+                chopper.set_swing(params.swing);
+            }
         }
     }
 
@@ -1049,7 +1086,8 @@ impl AudioRenderer {
             | Machine::Fm { .. }
             | Machine::Juno { .. }
             | Machine::Tx81z { .. }
-            | Machine::RePlayer { .. } => return,
+            | Machine::RePlayer { .. }
+            | Machine::Chopper { .. } => return,
             Machine::Drums { drums, kit, .. } => (drums, kit),
         };
         let latest = self.state.kit();
@@ -1152,6 +1190,9 @@ impl AudioRenderer {
             Machine::RePlayer { replayer, .. } => {
                 follow_state_keys_poly(replayer.as_mut(), &self.state);
             }
+            Machine::Chopper { chopper, .. } => {
+                follow_state_keys_poly(chopper.as_mut(), &self.state);
+            }
         }
     }
 
@@ -1168,16 +1209,17 @@ impl AudioRenderer {
         self.machine.set_midi_fx(params.midi_fx);
         self.midi_fx = params.midi_fx;
         self.midi_fx_kinds = kinds;
-        let pitched = matches!(
-            self.machine,
+        let pitched = match self.machine {
             Machine::Acid(_)
-                | Machine::Sampler { .. }
-                | Machine::PolySampler { .. }
-                | Machine::Fm { .. }
-                | Machine::Juno { .. }
-                | Machine::Tx81z { .. }
-                | Machine::RePlayer { .. }
-        );
+            | Machine::Sampler { .. }
+            | Machine::PolySampler { .. }
+            | Machine::Fm { .. }
+            | Machine::Juno { .. }
+            | Machine::Tx81z { .. }
+            | Machine::RePlayer { .. } => true,
+            // The CHOPPER's notes are slice triggers, not pitches: nothing for a MIDI effect to transform.
+            Machine::Drums { .. } | Machine::Chopper { .. } => false,
+        };
         self.fx_active = pitched && params.midi_fx.iter().any(Option::is_some);
         if shape_changed {
             self.fx_prev_len = 0;
@@ -1237,7 +1279,8 @@ impl AudioRenderer {
                 | Machine::Fm { .. }
                 | Machine::Juno { .. }
                 | Machine::Tx81z { .. }
-                | Machine::RePlayer { .. } => {
+                | Machine::RePlayer { .. }
+                | Machine::Chopper { .. } => {
                     return;
                 }
                 Machine::Sampler { sampler, patch } => (sampler.as_mut(), patch),
@@ -1272,7 +1315,8 @@ impl AudioRenderer {
             | Machine::PolySampler { .. }
             | Machine::Juno { .. }
             | Machine::Tx81z { .. }
-            | Machine::RePlayer { .. } => return,
+            | Machine::RePlayer { .. }
+            | Machine::Chopper { .. } => return,
             Machine::Fm { fm, patch } => (fm, patch),
         };
         if let Some(latest) = self.state.fm_patch()
@@ -1299,7 +1343,8 @@ impl AudioRenderer {
             | Machine::PolySampler { .. }
             | Machine::Fm { .. }
             | Machine::Tx81z { .. }
-            | Machine::RePlayer { .. } => return,
+            | Machine::RePlayer { .. }
+            | Machine::Chopper { .. } => return,
             Machine::Juno { juno, patch } => (juno, patch),
         };
         if let Some(latest) = self.state.juno_patch()
@@ -1325,7 +1370,8 @@ impl AudioRenderer {
             | Machine::PolySampler { .. }
             | Machine::Fm { .. }
             | Machine::Juno { .. }
-            | Machine::RePlayer { .. } => return,
+            | Machine::RePlayer { .. }
+            | Machine::Chopper { .. } => return,
             Machine::Tx81z { tx81z, patch } => (tx81z, patch),
         };
         if let Some(latest) = self.state.tx81z_patch()
@@ -1355,7 +1401,8 @@ impl AudioRenderer {
             | Machine::PolySampler { .. }
             | Machine::Fm { .. }
             | Machine::Juno { .. }
-            | Machine::Tx81z { .. } => return,
+            | Machine::Tx81z { .. }
+            | Machine::Chopper { .. } => return,
             Machine::RePlayer { replayer, sound } => (replayer, sound),
         };
         let latest = self.state.replayer_sound();
@@ -1386,6 +1433,26 @@ impl AudioRenderer {
             self.state.replayer_repitch(),
             self.state.replayer_restart(),
         );
+    }
+
+    /// The CHOPPER's own per-block state: the shared tone/LFO/ADSR, and the `SPEED` detent.
+    ///
+    /// The break and `SPEED` arrive from the chopper half of the state in the next task; until then the machine is
+    /// driven on its default empty break at `NORM`.
+    fn service_chopper(&mut self, params: &Parameters) {
+        let chopper = match &mut self.machine {
+            Machine::Acid(_)
+            | Machine::Drums { .. }
+            | Machine::Sampler { .. }
+            | Machine::PolySampler { .. }
+            | Machine::Fm { .. }
+            | Machine::Juno { .. }
+            | Machine::Tx81z { .. }
+            | Machine::RePlayer { .. } => return,
+            Machine::Chopper { chopper } => chopper,
+        };
+        chopper.set_amp_env(params.amp_env);
+        chopper.set_params(tone_of(params), params.lfos, 1);
     }
 
     /// The pan an `PAN`-routed LFO asks for, `-1.0..=1.0` — see [`Machine::pan`]. The strip adds it to the `PAN` control
@@ -1625,6 +1692,21 @@ impl PolyKeys for RePlayer {
     }
     fn is_held(&self, midi: u8) -> bool {
         RePlayer::is_held(self, midi)
+    }
+    fn held_into(&self, out: &mut [u8]) -> usize {
+        fill_held(self.held(), out)
+    }
+}
+
+impl PolyKeys for Chopper {
+    fn note_on(&mut self, midi: u8, velocity: f32) {
+        Chopper::note_on(self, midi, velocity);
+    }
+    fn note_off(&mut self, midi: u8) {
+        Chopper::note_off(self, midi);
+    }
+    fn is_held(&self, midi: u8) -> bool {
+        Chopper::is_held(self, midi)
     }
     fn held_into(&self, out: &mut [u8]) -> usize {
         fill_held(self.held(), out)

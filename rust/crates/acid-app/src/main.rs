@@ -961,6 +961,7 @@ impl TakkaApp {
                 ))
             }),
             device::DeviceKind::RePlayer => false,
+            device::DeviceKind::Chopper => false,
         } && !self.panel.a_card_is_up();
         let timeline = self.panel.timeline;
         let presses = ctx.input_mut(|input| {
@@ -1438,7 +1439,8 @@ impl TakkaApp {
                         | device::DeviceKind::Fm
                         | device::DeviceKind::Juno
                         | device::DeviceKind::Tx81z
-                        | device::DeviceKind::RePlayer => {
+                        | device::DeviceKind::RePlayer
+                        | device::DeviceKind::Chopper => {
                             if let Some(demo) = demo::songs().into_iter().nth(index) {
                                 if !self.confirm_replace("loading a demo") {
                                     return;
@@ -1843,7 +1845,8 @@ impl TakkaApp {
                 | device::DeviceKind::Sampler
                 | device::DeviceKind::PolySampler
                 | device::DeviceKind::Fm
-                | device::DeviceKind::RePlayer => {
+                | device::DeviceKind::RePlayer
+                | device::DeviceKind::Chopper => {
                     let banks = acid_app::persist::list_fm_banks(&acid_app::persist::data_dir());
                     acid_app::fm_banks::banks(&banks)
                 }

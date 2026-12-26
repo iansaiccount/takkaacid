@@ -49,7 +49,8 @@ pub fn read_knobs(state: &mut PanelState, shared: &SharedState, kind: DeviceKind
         | DeviceKind::PolySampler
         | DeviceKind::Fm
         | DeviceKind::Tx81z
-        | DeviceKind::RePlayer => {
+        | DeviceKind::RePlayer
+        | DeviceKind::Chopper => {
             for knob in Knob::ALL {
                 if knob.kind() == Kind::Dial {
                     state.knobs[knob.index()] = knob.read(shared);
@@ -71,7 +72,8 @@ pub fn read_knobs(state: &mut PanelState, shared: &SharedState, kind: DeviceKind
         | DeviceKind::Fm
         | DeviceKind::Juno
         | DeviceKind::Tx81z
-        | DeviceKind::RePlayer => {
+        | DeviceKind::RePlayer
+        | DeviceKind::Chopper => {
             for control in AmpEnvControl::ALL {
                 state.amp_env[control.index()] = control.read(shared);
             }
@@ -196,7 +198,8 @@ pub fn step_row(
                         | DeviceKind::Fm
                         | DeviceKind::Juno
                         | DeviceKind::Tx81z
-                        | DeviceKind::RePlayer => false,
+                        | DeviceKind::RePlayer
+                        | DeviceKind::Chopper => false,
                     };
                     if drag.axis.is_none() {
                         drag.axis = edit::drag_axis(total_dx, total_dy, length_allowed, 4.0 * s);
@@ -260,7 +263,8 @@ pub fn step_row(
                 | DeviceKind::Fm
                 | DeviceKind::Juno
                 | DeviceKind::Tx81z
-                | DeviceKind::RePlayer => false,
+                | DeviceKind::RePlayer
+                | DeviceKind::Chopper => false,
             };
             if length_editable {
                 for (i, cell) in keys.iter().enumerate() {
@@ -285,7 +289,8 @@ pub fn step_row(
         | crate::device::DeviceKind::Fm
         | crate::device::DeviceKind::Juno
         | crate::device::DeviceKind::Tx81z
-        | crate::device::DeviceKind::RePlayer => {
+        | crate::device::DeviceKind::RePlayer
+        | crate::device::DeviceKind::Chopper => {
             super::roll::preview(state, shared, ui, l.steps, s, p);
         }
         crate::device::DeviceKind::Drums => {}
