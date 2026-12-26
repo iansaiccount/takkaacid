@@ -41,6 +41,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: rust
+          # Bump this when the build profile changes: rust-cache's key ignores
+          # Cargo.toml's [profile.*], so the old key keeps restoring the old
+          # profile's artifacts and cargo rebuilds test deps on every run.
+          key: test-opt-level-1
 
       # The dependency tree needs these headers at build time: ALSA
       # for cpal and midir, and the Wayland/X11 headers that arboard
