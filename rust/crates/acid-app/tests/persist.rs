@@ -6575,3 +6575,202 @@ fn republish_replayer_samples_reloads_at_a_new_rate() {
         Some("gone")
     );
 }
+
+/// A version-46 document has no `chopper` block, and it opens as the machine the chopper defaults to: no break, both
+/// markers at zero (the whole sample), `SPEED` on `NORM`, `REPEAT RANDOM` off, `AMOUNT` 0.25 and both LFOs flat.
+#[test]
+fn a_v46_document_opens_with_the_default_chopper_half() {
+    use acid_app::persist::SavedChopper;
+
+    let dir = tempfile::tempdir().unwrap();
+    let rack = Rack::from_saved(&SavedState::default());
+    let saved = rack_to_saved(&rack);
+    let mut object = serde_json::to_value(&saved).unwrap();
+    object["version"] = serde_json::json!(46);
+    for device in object["devices"].as_array_mut().unwrap() {
+        device.as_object_mut().unwrap().remove("chopper");
+    }
+    std::fs::write(
+        dir.path().join("state.json"),
+        serde_json::to_vec(&object).unwrap(),
+    )
+    .unwrap();
+
+    let opened = acid_app::persist::load_or_default(dir.path());
+    assert_eq!(opened.version, SAVE_VERSION, "loading upgrades it to 47");
+    let chopper = &opened.devices[0].chopper;
+    assert_eq!(chopper.break_name, None, "no break");
+    assert_eq!(chopper.bar_start, 0.0);
+    assert_eq!(chopper.bar_end, 0.0, "0.0 means the whole sample");
+    assert_eq!(chopper.speed, 1, "NORM");
+    assert!(!chopper.repeat_random, "REPEAT RANDOM is off by default");
+    assert_eq!(chopper.amount, 0.25, "AMOUNT is 0.25 by default");
+    assert_eq!(
+        *chopper,
+        SavedChopper::default(),
+        "an absent CHOPPER half is the defaults"
+    );
+    for lfo in &chopper.lfos {
+        assert_eq!(lfo.depth, 0.0, "the LFOs are flat by default");
+        assert_eq!(lfo.retrigger, 0, "the LFOs are free-running by default");
+    }
+}
+
+/// The CHOPPER half round-trips at version 47: the break's name, both bar markers, `SPEED`, `REPEAT RANDOM`, `AMOUNT` and
+/// both LFOs survive a save and a load, and the half is appended after the RE-PLAYER half so a version-46 build reads its
+/// prefix unchanged.
+#[test]
+fn the_chopper_half_round_trips_at_v47() {
+    use acid_core::lfo::Setting;
+
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let index = rack.add(DeviceKind::Chopper).expect("room for CHOPPER");
+    let state = Arc::clone(&rack.devices()[index].state);
+    state.set_want_chopper_break(Some("break.wav".to_string()));
+    state.set_chopper_break("break.wav".to_string(), Arc::from(Vec::new()), 0.4, 1.3);
+    state.set_chopper_speed(2);
+    state.set_chopper_repeat_random(true);
+    state.set_chopper_amount(0.6);
+    state.set_lfo(
+        0,
+        Setting {
+            rate: 0.6,
+            shape: Shape::Square,
+            dest: Dest::Amp,
+            depth: 0.8,
+            retrigger: 7,
+        },
+    );
+    state.set_lfo(
+        1,
+        Setting {
+            rate: 0.3,
+            shape: Shape::Triangle,
+            dest: Dest::Cutoff,
+            depth: 0.4,
+            retrigger: 4,
+        },
+    );
+
+    let saved = acid_app::persist::saved_device_from(&rack.devices()[index]);
+    assert_eq!(saved.kind, "CHOPPER");
+    assert_eq!(saved.chopper.break_name.as_deref(), Some("break.wav"));
+    assert_eq!(saved.chopper.bar_start, 0.4);
+    assert_eq!(saved.chopper.bar_end, 1.3);
+    assert_eq!(saved.chopper.speed, 2);
+    assert!(saved.chopper.repeat_random);
+    assert_eq!(saved.chopper.amount, 0.6);
+    assert_eq!(saved.chopper.lfos[0].shape, Shape::Square.index() as u8);
+    assert_eq!(saved.chopper.lfos[0].dest, Dest::Amp.index() as u8);
+    assert_eq!(saved.chopper.lfos[0].depth, 0.8);
+    assert_eq!(saved.chopper.lfos[1].shape, Shape::Triangle.index() as u8);
+    assert_eq!(saved.chopper.lfos[1].dest, Dest::Cutoff.index() as u8);
+    assert_eq!(saved.chopper.lfos[1].retrigger, 4);
+
+    let round_tripped: SavedDevice =
+        serde_json::from_value(serde_json::to_value(&saved).expect("a device serialises"))
+            .expect("the device reads back");
+    assert_eq!(round_tripped, saved);
+
+    let rebuilt = saved_device_to_shared(&round_tripped, Arc::new(AtomicF32::new(DEFAULT_BPM)));
+    assert_eq!(rebuilt.want_chopper_break().as_deref(), Some("break.wav"));
+    let brk = rebuilt.chopper_break();
+    assert_eq!(brk.name, "break.wav");
+    assert_eq!(brk.bar_start, 0.4);
+    assert_eq!(brk.bar_end, 1.3);
+    assert_eq!(rebuilt.chopper_speed(), 2);
+    assert!(rebuilt.chopper_repeat_random());
+    assert_eq!(rebuilt.chopper_amount(), 0.6);
+    assert_eq!(rebuilt.lfo(0).shape, Shape::Square);
+    assert_eq!(rebuilt.lfo(0).dest, Dest::Amp);
+    assert_eq!(rebuilt.lfo(0).depth, 0.8);
+    assert_eq!(rebuilt.lfo(1).shape, Shape::Triangle);
+    assert_eq!(rebuilt.lfo(1).dest, Dest::Cutoff);
+    assert_eq!(rebuilt.lfo(1).retrigger, 4);
+
+    let text = serde_json::to_string(&saved).unwrap();
+    assert!(
+        text.find("\"replayer\"").unwrap() < text.find("\"chopper\"").unwrap(),
+        "the chopper half is appended after the replayer half"
+    );
+}
+
+/// A saved CHOPPER carries no RE-PLAYER state: a poisoned `replayer` half in the document does not land `START`,
+/// `REPITCH`, `RESTART`, a replayer sample or the replayer's LFO copy on the chopper's state, and the chopper's own LFOs
+/// win. The rack's reload path applies the same rule.
+#[test]
+fn a_saved_chopper_gets_no_replayer_fields() {
+    use acid_app::persist::{SavedChopper, SavedRePlayer};
+
+    let mut saved = a_saved_device(1, "CHOPPER", "CHOPPER");
+    saved.replayer = SavedRePlayer {
+        sample: Some("sound.wav".to_string()),
+        start: 0.75,
+        repitch: false,
+        restart: false,
+        lfos: std::array::from_fn(|_| SavedLfo {
+            rate: 0.9,
+            shape: Shape::Square.index() as u8,
+            dest: Dest::Amp.index() as u8,
+            depth: 0.9,
+            retrigger: 5,
+        }),
+    };
+    saved.chopper = SavedChopper {
+        break_name: Some("break.wav".to_string()),
+        bar_start: 0.25,
+        bar_end: 1.0,
+        speed: 2,
+        repeat_random: true,
+        amount: 0.6,
+        lfos: [
+            SavedLfo {
+                rate: 0.35,
+                shape: Shape::Triangle.index() as u8,
+                dest: Dest::Cutoff.index() as u8,
+                depth: 0.5,
+                retrigger: 8,
+            },
+            SavedLfo::default(),
+        ],
+    };
+
+    let shared = saved_device_to_shared(&saved, Arc::new(AtomicF32::new(DEFAULT_BPM)));
+    assert_eq!(
+        shared.want_replayer_sound(),
+        None,
+        "a chopper never asks for a RE-PLAYER sample"
+    );
+    assert_eq!(shared.replayer_start(), 0.0, "START is untouched");
+    assert!(shared.replayer_repitch(), "REPITCH stays at its default");
+    assert!(shared.replayer_restart(), "RESTART stays at its default");
+    assert!(
+        shared.replayer_sound().is_none(),
+        "no RE-PLAYER sample is published"
+    );
+    // The chopper's own half still lands, including the LFOs the poisoned RE-PLAYER copy would have overwritten.
+    assert_eq!(shared.want_chopper_break().as_deref(), Some("break.wav"));
+    assert_eq!(shared.chopper_speed(), 2);
+    assert!(shared.chopper_repeat_random());
+    assert_eq!(shared.chopper_amount(), 0.6);
+    assert_eq!(shared.lfo(0).shape, Shape::Triangle);
+    assert_eq!(shared.lfo(0).dest, Dest::Cutoff);
+    assert_eq!(shared.lfo(0).depth, 0.5);
+    assert_eq!(shared.lfo(1).depth, 0.0, "the second LFO is flat");
+
+    // The same document through the rack's reload path: a CHOPPER keeps default RE-PLAYER state there too.
+    let rack = Rack::from_saved(&SavedState {
+        devices: vec![saved],
+        ..SavedState::default()
+    });
+    let state = &rack.devices()[0].state;
+    assert_eq!(state.want_replayer_sound(), None);
+    assert_eq!(state.replayer_start(), 0.0);
+    assert!(state.replayer_repitch());
+    assert!(state.replayer_restart());
+}
+
+#[test]
+fn the_save_version_is_47() {
+    assert_eq!(SAVE_VERSION, 47, "a bump is a migration, not an edit");
+}
