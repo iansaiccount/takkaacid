@@ -340,4 +340,17 @@ pub fn land_rename(
 
 ## Progress
 
-- Pending.
+- Task 1: done. `DeviceKind::patch_folder` maps `Sampler`/`PolySampler` to `SAMPLER`/`POLYSAMPLER` with a full `match`
+  (`None` for the rest). `patch_library` gained `kind_dir`, `list_all_patches`, `ensure_patch` (with recursive
+  `copy_folder`), `resolve_for_kind`, `preview_sample_for_kind` and `migrate_legacy_patches`; the module doc and the
+  `persist::PATCHES_DIR` comment now describe `<data>/patches/<KIND>/<PATCH>/`.
+- Task 1 tests (`tests/patch_library.rs`): `kind_folders_separate_sampler_and_polysampler_patches`,
+  `a_patch_used_by_the_other_kind_is_copied_into_its_folder`, `ensure_patch_leaves_an_existing_destination_alone`,
+  `listing_unions_kind_folders_without_duplicates`, `legacy_flat_patches_migrate_into_both_kind_folders`,
+  `resolving_and_previewing_prefer_own_kind_then_other_then_legacy`.
+- Task 1 gates: `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check` —
+  all green.
+- Rulings: migration treats a destination holding `patch.json` as a valid same patch to preserve; a destination directory
+  existing without `patch.json` returns `ImportError::Write(AlreadyExists)` and leaves the flat source in place.
+  Resolving and previewing never write; only `ensure_patch` (copy-on-use) and `migrate_legacy_patches` write.
+- Tasks 2-3: pending.
