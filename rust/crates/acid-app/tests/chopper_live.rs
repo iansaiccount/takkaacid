@@ -661,40 +661,41 @@ fn the_chopper_face_draws_its_dials_speed_adsr_lfos_and_keys() {
         );
     }
 
-    // `SPEED` is the seventh tone cell; `REPEAT RANDOM`, `AMOUNT` and `BARS` share the performance band's upper row.
+    // `SPEED` is the seventh tone cell; `RESET`, `REPEAT RANDOM` and `BARS` share the upper row, while `AMOUNT` sits
+    // in the shared row's `SCALE` cell where the other faces keep `CHROM`.
     let l = layout(screen());
     let s = scale(screen());
     let speed = chopper_panel::speed_cell(&l);
     assert!(l.knobs.area.contains_rect(speed));
     let repeat = chopper_panel::repeat_random_rect(&l, s);
-    let amount = chopper_panel::amount_cell(&l, s);
+    let reset = chopper_panel::reset_cell(&l, s);
     let bars = chopper_panel::bars_cell(&l, s);
+    let amount = chopper_panel::amount_cell(&l, s);
+    for (name, rect) in [("REPEAT RANDOM", repeat), ("RESET", reset), ("BARS", bars)] {
+        assert!(
+            l.perform_top.contains_rect(rect),
+            "{name} sits in the upper row: {rect:?}"
+        );
+    }
     assert!(
-        l.perform_top.contains_rect(repeat),
-        "REPEAT RANDOM sits in the upper row: {repeat:?}"
-    );
-    assert!(
-        l.perform_top.contains_rect(amount),
-        "AMOUNT sits in the upper row: {amount:?}"
-    );
-    assert!(
-        l.perform_top.contains_rect(bars),
-        "BARS sits in the upper row: {bars:?}"
-    );
-    assert!(
-        !repeat.intersects(amount),
-        "REPEAT RANDOM and AMOUNT do not overlap"
+        !repeat.intersects(reset),
+        "REPEAT RANDOM and RESET do not overlap"
     );
     assert!(
         !repeat.intersects(bars),
         "REPEAT RANDOM and BARS do not overlap"
     );
-    assert!(!amount.intersects(bars), "AMOUNT and BARS do not overlap");
+    assert!(!reset.intersects(bars), "RESET and BARS do not overlap");
     assert!(
         !repeat.intersects(l.perform.area)
-            && !amount.intersects(l.perform.area)
+            && !reset.intersects(l.perform.area)
             && !bars.intersects(l.perform.area),
         "the upper row is clear of the shared performance row"
+    );
+    assert_eq!(
+        amount,
+        acid_app::ui::perform::cell(l.perform.area, acid_app::ui::perform::Perform::Scale),
+        "AMOUNT sits in the shared row's SCALE cell"
     );
     assert_eq!(
         acid_app::ui::selector_id(DeviceKind::Chopper),
@@ -1280,10 +1281,8 @@ fn reset_on_a_chopper_restores_the_break_playing_in_order() {
     panel.pattern = shared.pattern();
 
     let l = layout(screen());
-    let reset_rect = acid_app::ui::layout::control_rect(acid_app::ui::perform::cell(
-        l.perform.area,
-        acid_app::ui::perform::Perform::Scale,
-    ));
+    let s = scale(screen());
+    let reset_rect = chopper_panel::reset_cell(&l, s);
     click(&ctx, &mut panel, &shared, reset_rect.center());
 
     assert_eq!(

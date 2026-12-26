@@ -47,9 +47,14 @@ pub fn repeat_random_rect(l: &layout::PanelLayout, s: f32) -> Rect {
     super::row_repeat_random::repeat_random_rect(l, s)
 }
 
-/// The CHOPPER's `AMOUNT` dial cell, delegated to the shared upper-row cluster.
-pub fn amount_cell(l: &layout::PanelLayout, s: f32) -> Rect {
-    super::row_repeat_random::amount_cell(l, s)
+/// The CHOPPER's `RESET` key cell in the upper-row cluster.
+pub fn reset_cell(l: &layout::PanelLayout, s: f32) -> Rect {
+    super::row_repeat_random::reset_cell(l, s)
+}
+
+/// The CHOPPER's `AMOUNT` dial cell: the shared performance row's `SCALE` cell, where other faces keep `CHROM`.
+pub fn amount_cell(l: &layout::PanelLayout, _s: f32) -> Rect {
+    super::perform::cell(l.perform.area, super::perform::Perform::Scale)
 }
 
 /// The CHOPPER's `BARS` stepper cell, delegated to the shared upper-row cluster.
@@ -58,7 +63,8 @@ pub fn bars_cell(l: &layout::PanelLayout, s: f32) -> Rect {
 }
 
 /// Draw the CHOPPER's face: the tone row (six dials and `SPEED`), the `ADSR` and LFO boxes, the break heading and the
-/// shared performance row, with `REPEAT RANDOM` and `AMOUNT` in the band's upper row.
+/// shared performance row, with `RESET`, `REPEAT RANDOM` and `BARS` in the band's upper row and `AMOUNT` in the shared
+/// row's `SCALE` cell.
 pub(super) fn draw(
     state: &mut PanelState,
     shared: &SharedState,

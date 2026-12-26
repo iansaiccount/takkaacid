@@ -1,8 +1,9 @@
-//! The performance band's upper row: `REPEAT RANDOM` and `BARS` on every non-drum face, plus the CHOPPER's `AMOUNT`.
+//! The performance band's upper row: `REPEAT RANDOM` and `BARS` on every non-drum face, with the CHOPPER's `RESET`
+//! key to their left; the CHOPPER's `AMOUNT` dial lives in the shared row's `SCALE` cell.
 //!
 //! The cluster is right-aligned inside `l.perform_top` so RE-PLAYER's `REPITCH`/`RESTART` keys keep the left side. The
-//! toggle sits in the same place on every non-drum face, `BARS` is its right-hand neighbour and the chopper's `AMOUNT`
-//! sits to its left. DRUMS has no upper-row cluster.
+//! toggle sits in the same place on every non-drum face, `BARS` is its right-hand neighbour, the chopper's `RESET` is
+//! the left-hand neighbour, and the shared right cluster is aligned under it. DRUMS has no upper-row cluster.
 
 use std::sync::Arc;
 
@@ -13,13 +14,7 @@ use crate::device::DeviceKind;
 use crate::repeat_random_control;
 use crate::state::SharedState;
 
-use super::{PanelState, controls, knob, layout, learn, panel, stepper, theme, tips, transport};
-
-/// Design widths of the upper-row cells and the gap between them, in design pixels.
-const REPEAT_WIDTH: f32 = 132.0;
-const AMOUNT_WIDTH: f32 = 104.0;
-const BARS_WIDTH: f32 = 100.0;
-const KEY_GAP: f32 = 6.0;
+use super::{PanelState, controls, layout, learn, panel, stepper, theme, tips, transport};
 
 /// A cell of `width` design pixels flush against `row`'s right wall, `offset` design pixels in from it, clamped inside
 /// the row at small scales.
@@ -34,16 +29,21 @@ fn right_cell(row: Rect, s: f32, offset: f32, width: f32) -> Rect {
 
 /// The `REPEAT RANDOM` key's rect in the performance band's upper row, the same on every non-drum face.
 pub fn repeat_random_rect(l: &layout::PanelLayout, s: f32) -> Rect {
-    right_cell(l.perform_top, s, BARS_WIDTH + KEY_GAP, REPEAT_WIDTH)
-}
-
-/// The CHOPPER's `AMOUNT` dial cell in the performance band's upper row, left of `REPEAT RANDOM`.
-pub fn amount_cell(l: &layout::PanelLayout, s: f32) -> Rect {
     right_cell(
         l.perform_top,
         s,
-        BARS_WIDTH + KEY_GAP + REPEAT_WIDTH + KEY_GAP,
-        AMOUNT_WIDTH,
+        layout::BARS_WIDTH + layout::UPPER_GAP,
+        layout::REPEAT_RANDOM_WIDTH,
+    )
+}
+
+/// The CHOPPER's `RESET` key in the performance band's upper row, left of `REPEAT RANDOM`.
+pub fn reset_cell(l: &layout::PanelLayout, s: f32) -> Rect {
+    right_cell(
+        l.perform_top,
+        s,
+        layout::BARS_WIDTH + layout::UPPER_GAP + layout::REPEAT_RANDOM_WIDTH + layout::UPPER_GAP,
+        layout::RESET_WIDTH,
     )
 }
 
@@ -58,7 +58,7 @@ pub fn bars_cell(kind: DeviceKind, l: &layout::PanelLayout, s: f32) -> Rect {
         | DeviceKind::Juno
         | DeviceKind::Tx81z
         | DeviceKind::RePlayer
-        | DeviceKind::Chopper => right_cell(l.perform_top, s, 0.0, BARS_WIDTH),
+        | DeviceKind::Chopper => right_cell(l.perform_top, s, 0.0, layout::BARS_WIDTH),
     }
 }
 
@@ -98,8 +98,8 @@ pub(super) fn draw(
     let kind = state.showing_kind();
     match kind {
         DeviceKind::Chopper => {
+            draw_reset(state, shared, ui, l, s, p);
             draw_chopper_toggle(state, shared, ui, l, s, p);
-            draw_amount(state, shared, ui, l, s, p);
             draw_bars(kind, state, shared, ui, l, s, p);
         }
         DeviceKind::Acid
@@ -113,6 +113,39 @@ pub(super) fn draw(
             draw_bars(kind, state, shared, ui, l, s, p);
         }
         DeviceKind::Drums => {}
+    }
+}
+
+/// The CHOPPER's `RESET` key in the upper row: restores the whole break playing in order.
+fn draw_reset(
+    state: &mut PanelState,
+    shared: &SharedState,
+    ui: &mut Ui,
+    l: &layout::PanelLayout,
+    s: f32,
+    p: &theme::Palette,
+) {
+    let learning = learn::active(state.learn);
+    let rect = reset_cell(l, s);
+    let clicked = controls::switch_key(
+        ui,
+        state,
+        controls::Key {
+            id: "reset-pattern",
+            rect,
+            label: "RESET",
+            lit: false,
+            control: tips::Control::ChopperReset,
+            target: None,
+        },
+        p,
+    );
+    if clicked && !learning {
+        let reset = Arc::new(acid_core::chopper::play_in_order(shared.pattern().grid));
+        shared.set_pattern(Arc::clone(&reset));
+        state.pattern = reset;
+        state.dirty = true;
+        super::clear::disarm(state);
     }
 }
 
@@ -185,56 +218,6 @@ fn draw_generic_toggle(
     );
     if clicked && !learning {
         shared.set_repeat_random(!lit);
-        state.dirty = true;
-    }
-}
-
-/// The CHOPPER's `AMOUNT` dial: the per-step mutation probability on a cadence-bar roll.
-fn draw_amount(
-    state: &mut PanelState,
-    shared: &SharedState,
-    ui: &mut Ui,
-    l: &layout::PanelLayout,
-    s: f32,
-    p: &theme::Palette,
-) {
-    let control = ChopperControl::Amount;
-    let cell = amount_cell(l, s);
-    let before = control.read(shared);
-    let learning = learn::active(state.learn);
-    let target = control.learn_target(state.face_device());
-    let mut value = before;
-    let mut scratch = before;
-    let value = if learning { &mut scratch } else { &mut value };
-    let face = knob::small_face(cell, l.knobs.area.height(), s);
-    let mut cell_ui = ui.new_child(egui::UiBuilder::new().max_rect(face.rect));
-    cell_ui.set_clip_rect(cell);
-    let response = knob::knob(
-        &mut cell_ui,
-        egui::Id::unique(super::chopper_panel::control_id(control)),
-        control.label(),
-        value,
-        face.diameter,
-        p,
-    );
-    learn::hover_value(&response, state, control.tip(), target, || {
-        control.value_text(*value)
-    });
-    if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
-        panel::learn_highlight(ui.painter(), cell, s, p, outline);
-    }
-    if learning {
-        let performance = Arc::clone(&state.performance);
-        controls::learn_pick(
-            ui,
-            state,
-            &performance,
-            "learn-chopper-amount",
-            cell,
-            target,
-        );
-    } else if *value != before {
-        control.publish(shared, *value);
         state.dirty = true;
     }
 }

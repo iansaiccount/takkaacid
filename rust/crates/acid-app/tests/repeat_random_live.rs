@@ -11,7 +11,7 @@ use acid_app::repeat_random::{Runner, commit};
 use acid_app::ui::layout::{layout, scale};
 use acid_app::ui::scale::Scale;
 use acid_app::ui::strip::StripCell;
-use acid_app::ui::{PanelState, randomise, replayer_panel, row_repeat_random, theme};
+use acid_app::ui::{PanelState, perform, randomise, replayer_panel, row_repeat_random, theme};
 use acid_core::chopper::SLICE_BASE;
 use acid_core::pattern::{DEFAULT_VELOCITY, Grid, Note, Pattern};
 use acid_core::pitch::Pitch;
@@ -588,18 +588,23 @@ fn the_repeat_random_cluster_fits_the_upper_row_at_every_scale() {
                 "{kind:?} at {factor}x: cluster reaches the shared performance row"
             );
             if let DeviceKind::Chopper = kind {
-                let amount = row_repeat_random::amount_cell(&l, s);
+                let reset = row_repeat_random::reset_cell(&l, s);
+                let amount = perform::cell(l.perform.area, perform::Perform::Scale);
                 assert!(
-                    l.perform_top.contains_rect(amount),
-                    "CHOPPER at {factor}x: AMOUNT escapes the upper row: {amount:?}"
+                    l.perform_top.contains_rect(reset),
+                    "CHOPPER at {factor}x: RESET escapes the upper row: {reset:?}"
                 );
                 assert!(
-                    !amount.intersects(repeat) && !amount.intersects(bars),
-                    "CHOPPER at {factor}x: AMOUNT overlaps the cluster"
+                    !reset.intersects(repeat) && !reset.intersects(bars),
+                    "CHOPPER at {factor}x: RESET overlaps the cluster"
                 );
                 assert!(
-                    !amount.intersects(l.perform.area),
-                    "CHOPPER at {factor}x: AMOUNT reaches the shared performance row"
+                    !reset.intersects(l.perform.area),
+                    "CHOPPER at {factor}x: RESET reaches the shared performance row"
+                );
+                assert!(
+                    (amount.right() - bars.right()).abs() < 0.01,
+                    "CHOPPER at {factor}x: AMOUNT ends at the BARS wall"
                 );
             }
             if let DeviceKind::RePlayer = kind {

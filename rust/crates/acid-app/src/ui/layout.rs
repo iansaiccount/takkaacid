@@ -32,6 +32,13 @@ const PERFORM_CELL_WIDTH: f32 = 1.35;
 pub const PERFORM_ROW_HEIGHT: f32 = 62.0;
 /// Design height of the performance band: a 30 px upper row, the 6 px gap and the 62 px shared row.
 pub const PERFORM_BAND_HEIGHT: f32 = 98.0;
+/// Design widths of the upper-row cluster and the gap between its cells, in design pixels. The shared right cluster
+/// derives its alignment from these, so `RANDOM` sits under `REPEAT RANDOM` and `SCALE` (or the CHOPPER's `AMOUNT`)
+/// ends at `BARS`'s right wall.
+pub const UPPER_GAP: f32 = theme::GAP;
+pub const REPEAT_RANDOM_WIDTH: f32 = 132.0;
+pub const BARS_WIDTH: f32 = 100.0;
+pub const RESET_WIDTH: f32 = 104.0;
 /// Design height of a rectangular key: the same as the transport row's bottom keys.
 pub const BUTTON_HEIGHT: f32 = 44.0;
 /// Design width of the patch select button in the shared performance row's open middle.
@@ -469,10 +476,11 @@ pub fn perform_rows(area: Rect) -> PerformRows {
     }
 }
 
-/// The performance row: played keys on the left and randomise/density/scale against the right wall, with open face between.
+/// The performance row: played keys on the left and RANDOM/DENSITY/SCALE against the right wall, with open face between.
 ///
-/// The left cluster is octave down, readout, octave up, clear and shuffle; the right is randomise, density and scale,
-/// Cells are full row height so the small face can centre its 42 px dial and 10 px caption;
+/// The left cluster is octave down, readout, octave up, clear and shuffle; the right cluster is aligned under the upper
+/// row — RANDOM below REPEAT RANDOM, the last dial ending at BARS's right wall, and equal cells one gap apart so DENSITY
+/// sits evenly between them. Cells are full row height so the small face can centre its 42 px dial and 10 px caption;
 /// keys draw in [`control_rect`]'s 44 px middle.
 pub fn perform_cells(area: Rect) -> Vec<Rect> {
     let unit = (area.height() / PERFORM_ROW_HEIGHT).max(0.0);
@@ -493,14 +501,17 @@ pub fn perform_cells(area: Rect) -> Vec<Rect> {
     for index in 0..PERFORM_LEFT {
         cells.push(cell(area.left() + index as f32 * stride));
     }
-    let right_total = width * PERFORM_RIGHT as f32 + gap * (PERFORM_RIGHT as f32 - 1.0);
-    let right_start = area.right() - right_total;
+    let repeat_center = area.right() - (BARS_WIDTH + UPPER_GAP + REPEAT_RANDOM_WIDTH * 0.5) * unit;
+    let right_width = ((area.right() - repeat_center - gap * 2.0) / 2.5).max(0.0);
+    let right_total = right_width * PERFORM_RIGHT as f32 + gap * (PERFORM_RIGHT as f32 - 1.0);
+    let right_start = (area.right() - right_total).max(area.left());
+    let right_stride = right_width + gap;
     for index in 0..PERFORM_RIGHT {
-        let left = right_start + index as f32 * stride;
+        let left = right_start + index as f32 * right_stride;
         let right = if index + 1 == PERFORM_RIGHT {
             area.right()
         } else {
-            left + width
+            left + right_width
         };
         cells.push(Rect::from_min_max(
             Pos2::new(left, area.top()),
@@ -992,6 +1003,42 @@ mod alignment_tests {
             Perform::RIGHT,
             [Perform::Randomise, Perform::Density, Perform::Scale]
         );
+    }
+
+    #[test]
+    fn the_shared_right_cluster_aligns_with_the_upper_row_cluster() {
+        for factor in [0.65, 1.0, 1.6] {
+            let window = Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * factor);
+            let l = layout(window);
+            let s = scale(window);
+            let randomise = perform::cell(l.perform.area, Perform::Randomise);
+            let density = perform::cell(l.perform.area, Perform::Density);
+            let scale_cell = perform::cell(l.perform.area, Perform::Scale);
+            let repeat = crate::ui::row_repeat_random::repeat_random_rect(&l, s);
+            let bars =
+                crate::ui::row_repeat_random::bars_cell(crate::device::DeviceKind::Acid, &l, s);
+            assert!(
+                (randomise.center().x - repeat.center().x).abs() < 0.01,
+                "RANDOM is not centred under REPEAT RANDOM at {factor}x"
+            );
+            assert!(
+                (scale_cell.right() - bars.right()).abs() < 0.01,
+                "SCALE does not end at the BARS right wall at {factor}x"
+            );
+            let widths = [randomise.width(), density.width(), scale_cell.width()];
+            assert!(
+                (widths[0] - widths[1]).abs() < 0.01 && (widths[1] - widths[2]).abs() < 0.01,
+                "the right cluster cells are not equal width at {factor}x: {widths:?}"
+            );
+            let gaps = [
+                density.left() - randomise.right(),
+                scale_cell.left() - density.right(),
+            ];
+            assert!(
+                (gaps[0] - gaps[1]).abs() < 0.01,
+                "DENSITY and SCALE are not spread evenly at {factor}x: {gaps:?}"
+            );
+        }
     }
 
     #[test]

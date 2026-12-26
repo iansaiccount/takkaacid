@@ -4,6 +4,8 @@ use std::sync::Arc;
 
 use eframe::egui;
 
+use crate::chopper_control::ChopperControl;
+
 use crate::device::DeviceKind;
 use crate::knobs::snap_to_detent;
 use crate::midi;
@@ -204,30 +206,10 @@ pub(super) fn draw(
 
     // SCALE snaps on release, never mid-drag: a frame-by-frame snap pulls the position back onto the detent it
     // started from, and a slow drag could never cross a midpoint. A chopper has no scale — its RANDOM rolls slice
-    // notes — so the scale cell is the chopper's RESET key instead.
+    // notes — so the SCALE cell is the chopper's AMOUNT dial instead, while its RESET key lives in the upper row.
     match state.showing_kind() {
         DeviceKind::Chopper => {
-            let reset_rect = layout::control_rect(scale_cell);
-            if switch_key(
-                ui,
-                state,
-                Key {
-                    id: "reset-pattern",
-                    rect: reset_rect,
-                    label: "RESET",
-                    lit: false,
-                    control: tips::Control::ChopperReset,
-                    target: None,
-                },
-                p,
-            ) && !learning
-            {
-                let reset = Arc::new(acid_core::chopper::play_in_order(shared.pattern().grid));
-                shared.set_pattern(Arc::clone(&reset));
-                state.pattern = reset;
-                state.dirty = true;
-                super::clear::disarm(state);
-            }
+            draw_chopper_amount(state, shared, ui, scale_cell, band_height, s, p);
         }
         DeviceKind::Acid
         | DeviceKind::Drums
@@ -294,6 +276,56 @@ pub(super) fn draw(
         super::actions::randomise(state, shared);
     }
     row_repeat_random::draw(state, shared, ui, l, s, p);
+}
+
+/// The CHOPPER's `AMOUNT` dial in the shared row's `SCALE` cell, where every other face keeps `CHROM`.
+fn draw_chopper_amount(
+    state: &mut PanelState,
+    shared: &SharedState,
+    ui: &mut egui::Ui,
+    cell: egui::Rect,
+    band_height: f32,
+    s: f32,
+    p: &theme::Palette,
+) {
+    let control = ChopperControl::Amount;
+    let before = control.read(shared);
+    let learning = learn::active(state.learn);
+    let target = control.learn_target(state.face_device());
+    let mut value = before;
+    let mut scratch = before;
+    let value = if learning { &mut scratch } else { &mut value };
+    let face = knob::small_face(cell, band_height, s);
+    let mut cell_ui = ui.new_child(egui::UiBuilder::new().max_rect(face.rect));
+    cell_ui.set_clip_rect(cell);
+    let response = knob::knob(
+        &mut cell_ui,
+        egui::Id::unique(super::chopper_panel::control_id(control)),
+        control.label(),
+        value,
+        face.diameter,
+        p,
+    );
+    learn::hover_value(&response, state, control.tip(), target, || {
+        control.value_text(*value)
+    });
+    if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
+        panel::learn_highlight(ui.painter(), cell, s, p, outline);
+    }
+    if learning {
+        let performance = Arc::clone(&state.performance);
+        learn_pick(
+            ui,
+            state,
+            &performance,
+            "learn-chopper-amount",
+            cell,
+            target,
+        );
+    } else if *value != before {
+        control.publish(shared, *value);
+        state.dirty = true;
+    }
 }
 
 /// A small knob in a performance-row cell: 42 px face and caption, centred in the full row-height cell.
