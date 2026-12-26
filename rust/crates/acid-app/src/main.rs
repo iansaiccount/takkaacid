@@ -1572,6 +1572,25 @@ impl TakkaApp {
     ///
     /// A device left holding the name would keep the sound until its next pick while its document named a folder that is
     /// gone — so the name is cleared, and `fill_if_silent` lands it on the first patch the way a fresh device arrives.
+    /// Delete `name` from `dir` and clear only devices of `kind` that want it, so the other kind's copy and devices are
+    /// untouched. Free so a test can hold the rule without building an app.
+    fn delete_patch_for_kind(
+        rack: &device::Rack,
+        dir: &std::path::Path,
+        kind: device::DeviceKind,
+        name: &str,
+    ) -> Result<(), acid_app::patch_library::ImportError> {
+        acid_app::patch_library::delete_patch(dir, name)?;
+        for device in rack.devices() {
+            if device.state.kind.patch_folder() == kind.patch_folder()
+                && device.state.want_patch().as_deref() == Some(name)
+            {
+                device.state.set_want_patch(None);
+            }
+        }
+        Ok(())
+    }
+
     fn delete_a_patch(&mut self, name: &str) {
         let kind = self.rack.device().kind();
         let Some(dir) = acid_app::patch_library::kind_dir(&persist::patches_dir(), kind) else {
@@ -1580,15 +1599,8 @@ impl TakkaApp {
             ));
             return;
         };
-        match acid_app::patch_library::delete_patch(&dir, name) {
+        match Self::delete_patch_for_kind(&self.rack, &dir, kind, name) {
             Ok(()) => {
-                for device in self.rack.devices() {
-                    if device.state.kind.patch_folder() == kind.patch_folder()
-                        && device.state.want_patch().as_deref() == Some(name)
-                    {
-                        device.state.set_want_patch(None);
-                    }
-                }
                 self.panel.dirty = true;
                 self.panel.sampler_refresh = true;
                 self.notice(format!("deleted {name}"));
@@ -1657,12 +1669,9 @@ impl TakkaApp {
                     for (index, name) in live {
                         self.load_kit_now(index, &name, rate);
                     }
-                    // And a rate change re-decodes every sampler's patch for the same reason: a sample at the old rate plays
-                    // at the wrong pitch. The **reload** seam, not the load one: the six tone knobs are the player's, and a
-                    // device change must not move them.
-                    // And a rate change re-decodes every sampler's patch for the same reason, through the one lookup so a
-                    // player's folder is re-read too. The **reload** seam, not the load one: the six tone knobs are the
-                    // player's, and a device change must not move them.
+                    // And a rate change re-decodes every sampler's patch for the same reason, through the one lookup so
+                    // a player's folder is re-read too: a sample at the old rate plays at the wrong pitch. The **reload**
+                    // seam, not the load one: the six tone knobs are the player's, and a device change must not move them.
                     acid_app::sampler_patches::republish_samplers(&self.rack, rate, &patch_dir);
                     // And every RE-PLAYER's stored sound: the same reason, decoded from `<data>/sounds` at the new rate.
                     let said_replayer = acid_app::persist::republish_replayer_samples(
@@ -4586,5 +4595,47 @@ mod tests {
             panel.dirty,
             "an explicit normalise marks the session unsaved"
         );
+    }
+
+    /// Deleting a patch on one kind removes only that kind's folder and leaves the other kind's copy and device alone.
+    #[test]
+    fn deleting_a_sampler_patch_leaves_a_polysampler_copy_untouched() {
+        use acid_app::device::{DeviceKind, Rack};
+        use acid_core::sampler::Tone;
+        const RATE: f32 = 48_000.0;
+        let root = tempfile::tempdir().unwrap();
+        let patches = root.path().join("patches");
+        let source = root.path().join("piano.wav");
+        let samples: Vec<f32> = (0..(RATE * 0.4) as usize)
+            .map(|i| 0.5 * (std::f32::consts::TAU * 220.0 * i as f32 / RATE).sin())
+            .collect();
+        std::fs::write(&source, acid_app::wav::encode(&samples, RATE)).unwrap();
+        let sampler = acid_app::patch_library::kind_dir(&patches, DeviceKind::Sampler).unwrap();
+        let poly = acid_app::patch_library::kind_dir(&patches, DeviceKind::PolySampler).unwrap();
+        let imported =
+            acid_app::patch_library::import_sample(&source, &sampler, RATE, Tone::LAUNCH)
+                .expect("the patch imports");
+        acid_app::patch_library::ensure_patch(&patches, &poly, &imported.name)
+            .expect("the other kind copy lands");
+
+        let mut rack = Rack::from_saved(&acid_app::persist::SavedState::default());
+        let sampler_index = rack.add(DeviceKind::Sampler).unwrap();
+        let poly_index = rack.add(DeviceKind::PolySampler).unwrap();
+        let sampler_state = rack.devices()[sampler_index].state.clone();
+        let poly_state = rack.devices()[poly_index].state.clone();
+        sampler_state.set_want_patch(Some(imported.name.clone()));
+        poly_state.set_want_patch(Some(imported.name.clone()));
+
+        super::TakkaApp::delete_patch_for_kind(
+            &rack,
+            &sampler,
+            DeviceKind::Sampler,
+            &imported.name,
+        )
+        .expect("the sampler copy deletes");
+        assert!(!sampler.join(&imported.name).exists());
+        assert!(poly.join(&imported.name).join("patch.json").is_file());
+        assert_eq!(sampler_state.want_patch(), None);
+        assert_eq!(poly_state.want_patch(), Some(imported.name));
     }
 }

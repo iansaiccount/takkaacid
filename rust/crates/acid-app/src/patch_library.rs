@@ -339,6 +339,40 @@ fn copy_folder(from: &Path, to: &Path) -> Result<(), ImportError> {
     Ok(())
 }
 
+/// Copy only a legacy patch's direct files (document and WAVs) into `to`. Used when the legacy folder is also a kind
+/// root, where copying subdirectories would copy the destination into itself.
+fn copy_patch_files(from: &Path, to: &Path) -> Result<(), ImportError> {
+    let copy = || -> std::io::Result<()> {
+        std::fs::create_dir_all(to)?;
+        for entry in std::fs::read_dir(from)? {
+            let entry = entry?;
+            if entry.file_type()?.is_file() {
+                std::fs::copy(entry.path(), to.join(entry.file_name()))?;
+            }
+        }
+        Ok(())
+    };
+    if let Err(error) = copy() {
+        let _ = std::fs::remove_dir_all(to);
+        return Err(ImportError::Write(error.kind()));
+    }
+    Ok(())
+}
+
+/// Remove a legacy patch's direct files from a folder that is also a kind root, leaving any kind patch folders alone.
+fn remove_patch_files(dir: &Path) -> Result<(), ImportError> {
+    for entry in std::fs::read_dir(dir).map_err(|error| ImportError::Write(error.kind()))? {
+        let entry = entry.map_err(|error| ImportError::Write(error.kind()))?;
+        if entry
+            .file_type()
+            .map_err(|error| ImportError::Write(error.kind()))?
+            .is_file()
+        {
+            std::fs::remove_file(entry.path()).map_err(|error| ImportError::Write(error.kind()))?;
+        }
+    }
+    Ok(())
+}
 /// The directories a patch of `kind` may live in, in precedence order: its own kind folder, every other patch-kind
 /// folder, then the legacy flat root.
 fn patch_dirs(root: &Path, kind: DeviceKind) -> Vec<PathBuf> {
@@ -1013,7 +1047,9 @@ pub fn delete_patch(dir: &Path, name: &str) -> Result<(), ImportError> {
 ///
 /// A kind folder that already holds a same-named patch is left alone, so an existing valid patch is never overwritten.
 /// A destination that exists without a document, or a copy that fails, leaves the flat source in place and reports the
-/// write error; retrying after a partial failure is safe because already-filled kind folders are skipped.
+/// write error; retrying after a partial failure is safe because already-filled kind folders are skipped. A legacy patch
+/// whose name collides with a kind folder (`patches/SAMPLER/` holding `patch.json`) copies only its files into each kind
+/// folder, keeping the destination nested under the kind root intact.
 pub fn migrate_legacy_patches(root: &Path) -> Result<(), ImportError> {
     let entries = match std::fs::read_dir(root) {
         Ok(entries) => entries,
@@ -1038,12 +1074,13 @@ pub fn migrate_legacy_patches(root: &Path) -> Result<(), ImportError> {
         let Some(name) = child.file_name().and_then(|name| name.to_str()) else {
             continue;
         };
-        if kind_segments.contains(&name) || !child.join(PATCH_FILE).is_file() {
+        if !child.join(PATCH_FILE).is_file() {
             continue;
         }
         let Some(leaf) = persist::document_name(name) else {
             continue;
         };
+        let kind_root_itself = kind_segments.contains(&name);
         for kind_root in &kind_folders {
             let destination = kind_root.join(&leaf);
             if destination.join(PATCH_FILE).is_file() {
@@ -1052,9 +1089,17 @@ pub fn migrate_legacy_patches(root: &Path) -> Result<(), ImportError> {
             if destination.exists() {
                 return Err(ImportError::Write(std::io::ErrorKind::AlreadyExists));
             }
-            copy_folder(&child, &destination)?;
+            if kind_root_itself {
+                copy_patch_files(&child, &destination)?;
+            } else {
+                copy_folder(&child, &destination)?;
+            }
         }
-        std::fs::remove_dir_all(&child).map_err(|error| ImportError::Write(error.kind()))?;
+        if kind_root_itself {
+            remove_patch_files(&child)?;
+        } else {
+            std::fs::remove_dir_all(&child).map_err(|error| ImportError::Write(error.kind()))?;
+        }
     }
     Ok(())
 }

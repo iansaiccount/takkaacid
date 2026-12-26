@@ -2505,6 +2505,41 @@ fn legacy_flat_patches_migrate_into_both_kind_folders() {
 }
 
 #[test]
+fn a_legacy_patch_named_like_a_kind_is_still_migrated() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let source = a_wav_file(root.path(), "sampler.wav", 220.0);
+    import_sample(&source, &patches, RATE, launch()).expect("a legacy flat import named SAMPLER");
+    let flat = patches.join("SAMPLER");
+    assert!(flat.join("patch.json").is_file());
+    let flat_document = std::fs::read(flat.join("patch.json")).expect("the document reads");
+    let (_, flat_wav) = the_wav_in(&flat);
+
+    migrate_legacy_patches(&patches).expect("a kind-named legacy patch migrates");
+    for kind in [DeviceKind::Sampler, DeviceKind::PolySampler] {
+        let folder = kind_dir(&patches, kind)
+            .expect("a patch kind folder")
+            .join("SAMPLER");
+        assert!(
+            folder.join("patch.json").is_file(),
+            "the copy lands under {kind:?}"
+        );
+        assert_eq!(
+            std::fs::read(folder.join("patch.json")).expect("the copy reads"),
+            flat_document
+        );
+        let (_, wav) = the_wav_in(&folder);
+        assert_eq!(wav, flat_wav);
+    }
+    assert!(
+        !flat.join("patch.json").exists(),
+        "the legacy document is gone"
+    );
+    assert!(flat.join("SAMPLER").join("patch.json").is_file());
+    migrate_legacy_patches(&patches).expect("retrying is harmless");
+}
+
+#[test]
 fn resolving_and_previewing_prefer_own_kind_then_other_then_legacy() {
     let root = tempfile::tempdir().expect("a scratch directory");
     let patches = root.path().join("patches");

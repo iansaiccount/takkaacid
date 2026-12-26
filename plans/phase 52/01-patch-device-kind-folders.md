@@ -394,3 +394,14 @@ pub fn land_rename(
   speak of the patch card, folder and document without a path), so no tooltip can contradict the kind folders.
   `docs/guide/src/img/README.md` screenshot recipes were left unchanged because they record past sessions and
   `check.sh` does not read that file.
+- Branch review: read-only subagent on `main...HEAD` found no blockers, four P2 advisories; all four fixed on the branch:
+  1. added `deleting_a_sampler_patch_leaves_a_polysampler_copy_untouched` (main test, via extracted
+     `TakkaApp::delete_patch_for_kind` helper) proving delete isolation for the other kind's folder and device;
+  2. updated `docs/guide/src/img/README.md` screenshot recipe paths from `patches/GUIDE PAD/` to
+     `patches/SAMPLER/GUIDE PAD/` (and the two `/patches` temp paths) so future retakes do not recreate the flat layout;
+  3. fixed legacy migration when a flat patch is literally named `SAMPLER` or `POLYSAMPLER`: it now copies only the
+     patch's direct files into nested kind folders and removes only those files, with a new
+     `a_legacy_patch_named_like_a_kind_is_still_migrated` test;
+  4. removed the duplicated rate-reload comment in `service_kits`.
+- Review-fix gates: `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
+  `cargo test --workspace`, `./docs/guide/check.sh` — all green.
