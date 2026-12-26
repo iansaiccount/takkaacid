@@ -1,0 +1,419 @@
+# The CHOPPER — implementation plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or
+> superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> AGENTS.md says one task per fresh subagent; the parent is the orchestrator. Update this plan's `## Progress` at the end
+> of every task.
+
+**Goal:** Add a ninth device kind, `CHOPPER` — a breakbeat slicer that imports a break, slices it into one section per
+grid step, triggers each section by note at `HALF`/`NORM`/`DOUBLE` speed (repitch, no pitch tracking), re-rolls the
+slice triggers each bar with a live `REPEAT RANDOM`, and ships nine genre break banks of eight licence-clean, normalised
+breaks.
+
+**Architecture:** A new `acid-core::chopper` machine reuses the sampler's ten-voice `PolyPlayer` runner, `Voice::sample`,
+`Tone`, `AmpEnvSettings`, the two LFOs and the `FxBridge` seam, swapping the zone map for a derived slice table and pitch
+tracking for a `SPEED` multiplier. The app adds the ninth `DeviceKind` (exhaustive matches enumerate the integration
+points), a chopper half on `SharedState`/`SavedDevice`, a bar-marker break card, a sampler-family face with a
+slice-limited roll, a UI-thread `REPEAT RANDOM`, a synth-bank-style break-bank picker, and bundled factory breaks.
+
+**Tech Stack:** Rust workspace (`acid-core` engine, `acid-app` egui panel), egui live-panel tests, mdBook guide.
+
+**Spec:** `docs/superpowers/specs/2026-12-26-chopper-design.md`
+
+## Global Constraints
+
+- `DeviceKind::Chopper`; `name()` returns `"CHOPPER"`, default name `"CHOPPER n"` via `default_name`; `ALL` appends it
+  after `RePlayer` (picker order).
+- Capabilities: `has_kit` false, `has_patch` false, `has_roll` true, `has_lfos` true, `accepts_midi_fx` false,
+  `has_sample` true, `patch_folder` None. Every arm written out — no `_`, no `==` on `DeviceKind`.
+- Slice base note is MIDI `36` (C2); slice `i` is MIDI `36 + i`, one slice per `grid.steps_per_bar()` (16/32/12). Notes
+  outside `36..36+n` are inaudible and not offered by the face.
+- `SPEED` detents `HALF`/`NORM`/`DOUBLE` = playback rate `0.5`/`1.0`/`2.0`, repitch (no pitch tracking); default `NORM`.
+  ASCII captions only — no `½×`/`×` (the no-font-glyph rule).
+- Ten-voice polyphony (the sampler's `VOICES`), overlapping tails, no loop, no reverse.
+- `REPEAT RANDOM`: toggle default off; `AMOUNT` `0.0..=1.0` default `0.25`, per-step mutation probability, the only
+  randomise control (no coupling to the panel density knob). Runs on the **UI thread** at each bar wrap, publishes the
+  mutated live pattern via `state.set_pattern(Arc::new(rolled))`; the stored bank pattern is untouched and re-published
+  on toggle-off. No allocation on the audio path.
+- Break banks: nine genres (Funk, Hip-Hop, Jungle/DnB, Breakbeat, House, Techno, Dub, IDM, Rock), eight breaks each,
+  bundled via `include_bytes!`, read-only, peak-normalised to `CEILING` (0.89), licence-clean (CC0/royalty-free,
+  attribution recorded). User banks under `<data>/breaks/` listed after factory banks.
+- `SAVE_VERSION` bumps `46 → 47`; `SavedChopper` appended after `SavedDevice.replayer` with `#[serde(default)]` fields.
+- No lock/allocation on the audio hot path; the break is published as one `Arc<[f32]>` (plus markers) through an
+  `ArcSwap`.
+- Gates after every Rust task: `cd rust && cargo nextest run --workspace`, `cargo clippy --workspace --all-targets -- -D
+  warnings`, `cargo fmt --check`. Run `./docs/guide/check.sh` when the guide moves. Kill any `takka-acid`/`Xvfb` launched.
+
+## Review Focus
+
+- **Slice boundaries:** a note at the last slice plays to `bar_end`, not past it; a note outside `36..36+n` is silent,
+  never a panic.
+- **Grid re-slice:** changing the grid (16→32→12) re-slices without losing the marker span; a sounding voice keeps the
+  region it was struck with until its next note-on.
+- **`REPEAT RANDOM` non-destructiveness:** toggling off re-publishes the bank pattern; song record captures the re-rolled
+  pattern, not the bank; the bank pattern is byte-identical after a pass.
+- **Missing break:** a saved break name that is missing or undecodable leaves the device silent with `MISSING`, no panic.
+- **Speed repitch:** `DOUBLE` plays an octave up, `HALF` an octave down, `NORM` native; the MIDI note selects the slice
+  and never changes pitch.
+
+---
+
+## Files and Interfaces
+
+- Create `rust/crates/acid-core/src/chopper.rs` — the `ChopperMachine` `PolySurface` and the `Chopper` engine.
+- Create `rust/crates/acid-app/src/break_banks.rs` — the factory break-bank table and picker.
+- Create `rust/crates/acid-app/src/chopper_panel.rs` (or `ui/chopper_panel.rs`, matching the sampler's home) — the face.
+- Create `rust/crates/acid-app/breaks/<genre>/<name>.wav` — bundled factory breaks (Task 9 content).
+- Modify `rust/crates/acid-app/src/device.rs` — `DeviceKind::Chopper` and its capability arms.
+- Modify `rust/crates/acid-app/src/audio/renderer.rs` — `Machine::of` + `Machine::` dispatch arms.
+- Modify `rust/crates/acid-app/src/state.rs` — the chopper half of `SharedState`.
+- Modify `rust/crates/acid-app/src/persist.rs` — `SavedChopper`, `SAVE_VERSION = 47`, apply/round-trip.
+- Modify `rust/crates/acid-app/src/midi/performance.rs` — `PerformanceTarget::Chopper` and its arms.
+- Modify `rust/crates/acid-app/src/record.rs` — the poly-note arms (slice-trigger semantics).
+- Modify `rust/crates/acid-app/src/ui/mod.rs` / `ui/face.rs` / `ui/roll.rs` / `ui/layout.rs` — the chopper face and the
+  slice-limited roll.
+- Modify guide: `docs/guide/src/36-the-chopper.md` (new), `src/SUMMARY.md`, `18-a-rack-of-devices.md`,
+  `20-reference.md`, `docs/guide/check.sh`.
+- Tests: `rust/crates/acid-core/tests/chopper.rs`, `rust/crates/acid-app/tests/chopper_live.rs`,
+  `rust/crates/acid-app/tests/break_banks_live.rs`, `rust/crates/acid-app/tests/persist.rs`,
+  `rust/crates/acid-app/tests/devices_live.rs`, `rust/crates/acid-app/tests/record.rs`.
+
+Interfaces later tasks rely on (exact names):
+
+```rust
+// acid-core/src/chopper.rs
+pub const SLICE_BASE: u8 = 36; // C2: slice i is MIDI 36 + i
+
+pub struct ChopperMachine { /* one break, a cached slice table, a ten-voice pool */ }
+impl ChopperMachine {
+    pub fn new(sample_rate: f32) -> Self;
+    pub fn set_break(&mut self, sample: Arc<[f32]>, bar_start: f32, bar_end: f32); // seconds; rebuilds the slice table
+    pub fn set_grid(&mut self, grid: Grid);                                        // re-slice on grid change
+    pub fn set_params(&mut self, tone: Tone, lfos: [Setting; LFOS], speed: u8);    // speed: 0=HALF,1=NORM,2=DOUBLE
+    pub fn set_amp_env(&mut self, settings: AmpEnvSettings);
+    pub fn set_transpose(&mut self, semitones: i32);
+}
+impl PolySurface for ChopperMachine { /* note_on(midi) -> slice = midi - SLICE_BASE, region at root_hz * speed */ }
+
+pub struct Chopper { /* Sequencer + PolyPlayer<ChopperMachine> + FxBridge */ }
+impl Chopper {
+    pub fn new(sample_rate: f32) -> Self;
+    pub fn set_break(&mut self, sample: Arc<[f32]>, bar_start: f32, bar_end: f32);
+    pub fn set_grid(&mut self, grid: Grid);
+    pub fn set_params(&mut self, tone: Tone, lfos: [Setting; LFOS], speed: u8);
+    pub fn set_amp_env(&mut self, settings: AmpEnvSettings);
+    pub fn set_pattern(&mut self, pattern: Arc<Pattern>); // also re-slices on grid change
+    pub fn set_bpm(&mut self, bpm: f32);
+    pub fn set_swing(&mut self, swing: f32);
+    pub fn position(&self) -> usize;
+    pub fn start(&mut self); pub fn stop(&mut self); pub fn panic(&mut self);
+    pub fn pause(&mut self); pub fn resume(&mut self);
+    pub fn set_reverse(&mut self, on: bool);
+    pub fn bar_line(&self) -> Option<usize>;
+    pub fn set_transpose(&mut self, semitones: i32);
+    pub fn render(&mut self, out: &mut [f32]);
+}
+
+// acid-app/src/device.rs
+// DeviceKind::Chopper; has_sample() == true for Chopper (and RePlayer).
+
+// acid-app/src/break_banks.rs
+pub struct BreakMeta { pub name: &'static str, pub bar_start: f32, pub bar_end: f32, pub default_grid: Grid }
+pub struct BreakBank { pub name: &'static str, pub breaks: &'static [BreakMeta] }
+pub const FACTORY_BANKS: &[BreakBank]; // nine entries; each break's WAV at breaks/<genre>/<name>.wav
+pub fn factory_break_bytes(genre: &str, name: &str) -> Option<&'static [u8]>;
+
+// acid-app/src/persist.rs
+pub struct SavedChopper {
+    pub break_name: Option<String>, pub bar_start: f32, pub bar_end: f32,
+    pub speed: u8, pub repeat_random: bool, pub amount: f32, pub lfos: [SavedLfo; LFOS],
+}
+// SAVE_VERSION = 47; SavedDevice.chopper appended after .replayer.
+
+// acid-app/src/midi/performance.rs
+// PerformanceTarget::Chopper { control: ChopperControl } where ChopperControl ∈ { Speed, Amount, RepeatRandom }.
+```
+
+---
+
+### Task 1: The chopper engine and slice table
+
+**Files:**
+- Create: `rust/crates/acid-core/src/chopper.rs`
+- Create: `rust/crates/acid-core/tests/chopper.rs`
+- Modify: `rust/crates/acid-core/src/lib.rs` (declare `pub mod chopper;`)
+
+**Interfaces:**
+- Consumes: `sampler::{Voice, Tone, Region, PolySurface, PolyPlayer, PolyPatternFx, FxBridge, LFOS, Owner, NoteId,
+  PATTERN_TOKEN_BASE, COUNTDOWN_ARMED}`, `adsr::AmpEnvSettings`, `lfo::{Lfo, Setting}`, `sequencer::Sequencer`,
+  `pattern::{Pattern, Grid}`, `voice::velocity_to_gain`.
+- Produces: `chopper::{SLICE_BASE, ChopperMachine, Chopper}` with the signatures above; `ChopperMachine` implements
+  `PolySurface`, `Chopper` exposes the transport/render surface the renderer will drive.
+
+- [ ] **Step 1: Write failing tests in `tests/chopper.rs`.**
+  - `slicing_follows_the_grid`: for `Grid::Sixteenth`/`ThirtySecond`/`EighthTriplet`, a break with markers over a whole
+    bar yields `steps_per_bar()` slices, each of equal span `(bar_end - bar_start) / n`, the last ending at `bar_end`.
+  - `a_note_plays_only_its_slice`: strike MIDI `36 + i` and assert the rendered audio is nonzero only over slice `i`'s
+    span; a note at `36 - 1` and at `36 + n` starts no voice (`sounding() == 0`).
+  - `speed_is_repitch_not_pitch_tracking`: the same slice struck at `NORM`/`DOUBLE`/`HALF` renders the same samples at
+    half/double duration (compare zero-crossing density or rendered length), and striking different MIDI notes at the
+    same speed changes only the slice, never the pitch ratio.
+  - `tails_overlap_across_slices`: hold slice `i` past its cell and strike slice `i+1`; both voices sound at once
+    (`sounding() == 2`), and the release fades via the amp envelope.
+  - `grid_change_reslices_and_keeps_a_sounding_voice`: strike a note, then `set_grid`; the struck voice keeps its region,
+    and the next note uses the new slice count.
+- [ ] **Step 2: Run the tests and confirm they fail** (compile error naming `chopper::{ChopperMachine, Chopper, SLICE_BASE}`).
+- [ ] **Step 3: Implement `ChopperMachine` and `Chopper`.** The slice table is derived (`[start_i, start_{i+1})` over the
+  marker span), rebuilt on `set_break`/`set_grid`, cached, and never allocates per block. `note_on(midi)` maps
+  `i = midi - SLICE_BASE`, ignores out-of-range, and strikes a voice at `root_hz * speed`. `Chopper` is the poly
+  counterpart of `replayer::RePlayer`'s mono runner: `Sequencer` + `PolyPlayer<ChopperMachine>` + `FxBridge`, with the
+  transport/render surface mirrored from `replayer.rs`.
+- [ ] **Step 4: Run the chopper tests and the core gates.** `cd rust && cargo test -p acid-core --test chopper` then
+  `cargo nextest run --workspace && cargo clippy --workspace --all-targets -- -D warnings && cargo fmt --check`. Expected: PASS.
+- [ ] **Step 5: Commit.** `git add rust/crates/acid-core/src/chopper.rs rust/crates/acid-core/tests/chopper.rs
+  rust/crates/acid-core/src/lib.rs && git commit -m "Add the chopper engine and slice table"`.
+
+---
+
+### Task 2: The ninth DeviceKind and the renderer
+
+**Files:**
+- Modify: `rust/crates/acid-app/src/device.rs`
+- Modify: `rust/crates/acid-app/src/audio/renderer.rs`
+- Modify: `rust/crates/acid-app/src/midi/performance.rs` (the `DeviceKind` arms: `zone_count`, `algo_count`, labels)
+- Modify: `rust/crates/acid-app/src/record.rs` (the poly-note arms)
+- Test: `rust/crates/acid-app/tests/devices_live.rs`, `tests/renderer.rs`
+
+**Interfaces:**
+- Consumes: Task 1's `chopper::{Chopper, SLICE_BASE}`.
+- Produces: `DeviceKind::Chopper` with `name()` `"CHOPPER"` and the capability arms; `renderer::Machine` builds and
+  drives a `Chopper` (sample reload on first frame and rate change via `has_sample`).
+
+- [ ] **Step 1: Add `DeviceKind::Chopper` and write failing devices_live tests.** Add the variant, `ALL` entry after
+  `RePlayer`, `name()` `"CHOPPER"`, and every capability arm (`has_kit` false, `has_patch` false, `has_roll` true,
+  `has_lfos` true, `accepts_midi_fx` false, `has_sample` true, `patch_folder` None, `enabled` as every kind). The
+  compiler now fails on every un-filled `DeviceKind` match — that is the task's checklist. Add a devices_live test that
+  `CHOPPER` appears in the picker, adds as a device, and has roll/LFOs and no kit/patch.
+- [ ] **Step 2: Fill every exhaustive match the compiler names.** `renderer.rs` (`Machine::of` builds a `Chopper`, and
+  each `Machine::` dispatch arm — sample set, params, transpose, transport, pattern, render — routes to `Chopper`);
+  `midi/performance.rs` `zone_count`/`algo_count`/labels answer for `Chopper` (a note face with `accepts_midi_fx` false);
+  `record.rs`'s poly-note arms treat a chopper note as a slice trigger, not a pitch (add the `Chopper` arm deliberately,
+  no `_`); MIDI routing routes notes to `Chopper` as it does the other note faces. No `==` on `DeviceKind`.
+- [ ] **Step 3: Run `cargo check -p acid-app --all-targets` until it is green**, then the devices_live/renderer tests and
+  the full gates (`cargo nextest run --workspace`, `clippy -D warnings`, `fmt --check`).
+- [ ] **Step 4: Commit.** `git commit -m "Add the ninth device kind CHOPPER and wire the renderer"`.
+
+---
+
+### Task 3: State and the save contract
+
+**Files:**
+- Modify: `rust/crates/acid-app/src/state.rs`
+- Modify: `rust/crates/acid-app/src/persist.rs`
+- Test: `rust/crates/acid-app/tests/persist.rs`
+
+**Interfaces:**
+- Consumes: Task 1's `Chopper`, Task 2's `DeviceKind::Chopper`.
+- Produces: `SharedState` chopper half (break `ArcSwap` + `bar_start`/`bar_end` + `speed: AtomicU8` + `repeat_random:
+  AtomicBool` + `amount: AtomicF32`); `SavedChopper` (defaults: `break_name: None`, `bar_start: 0.0`, `bar_end: 0.0`
+  meaning the whole sample, `speed: 1`, `repeat_random: false`, `amount: 0.25`, flat LFOs); `SAVE_VERSION = 47`.
+
+- [ ] **Step 1: Write failing persist tests.** `a_v46_document_opens_with_the_default_chopper_half` (no break,
+  full-range markers, `NORM`, repeat-random off, flat LFOs) and `the_chopper_half_round_trips_at_v47` (break name,
+  markers, speed, repeat-random, amount, LFOs survive save→load). Update the version pin to 47.
+- [ ] **Step 2: Run and confirm the failure (version pin + missing `SavedChopper`).**
+- [ ] **Step 3: Implement the `SharedState` chopper half and `SavedChopper`.** `SavedChopper` appended after `.replayer`
+  with `#[serde(default)]`; `apply_*` and `shared_to_saved` carry it (tone knobs/`amp_env` stay in
+  `SavedDevice::knobs`/`amp_env`). `bar_end == 0.0` resolves to the decoded duration on load.
+- [ ] **Step 4: Run persist tests and the full gates.**
+- [ ] **Step 5: Commit.** `git commit -m "Save the chopper half and bump SAVE_VERSION to 47"`.
+
+---
+
+### Task 4: Break import and the bar-marker break card
+
+**Files:**
+- Modify: `rust/crates/acid-app/src/decoder.rs` (or the existing uncapped full-decode entry, as the RE-PLAYER's)
+- Modify: `rust/crates/acid-app/src/main.rs` (the chopper `LOAD` door and the break card state)
+- Modify: `rust/crates/acid-app/src/ui/` break card (waveform + `START`/`END` handles), following the RE-PLAYER sample card
+- Test: `rust/crates/acid-app/tests/chopper_live.rs` (break card + missing-break), `tests/decoder.rs` (uncapped decode)
+
+**Interfaces:**
+- Consumes: Task 3's `SharedState` chopper half and `SavedChopper.break_name`.
+- Produces: a break `LOAD` door that decodes whole to mono at the engine rate, normalises to `CEILING` (0.89), writes an
+  i16 WAV under the break data path, and publishes `Arc<[f32]>` + markers; a break card that sets `START`/`END` in seconds
+  (re-slicing live); the `MISSING`/`NO BREAK` face states.
+
+- [ ] **Step 1: Write failing tests.** `importing_a_break_decodes_whole_and_normalises` (a long WAV decodes to its full
+  length, mono, normalised to `CEILING`), `the_break_card_sets_bar_markers_and_reslices` (moving `START`/`END` re-slices),
+  `a_missing_break_shows_missing_and_stays_silent`.
+- [ ] **Step 2: Run and confirm the failure.**
+- [ ] **Step 3: Implement the door, the card and the reload.** On song load read the saved break name from the break data
+  path; missing/undecodable → silent + `MISSING`. On rate change re-decode and republish with markers preserved in
+  seconds. `START`/`END` default to `0`/duration and clamp to each other and the duration.
+- [ ] **Step 4: Run the tests and the full gates.**
+- [ ] **Step 5: Commit.** `git commit -m "Import breaks and set the bar markers on a break card"`.
+
+---
+
+### Task 5: The face — tone row, SPEED, break heading, slice-limited roll, REPEAT RANDOM keys
+
+**Files:**
+- Create: `rust/crates/acid-app/src/ui/chopper_panel.rs`
+- Modify: `rust/crates/acid-app/src/ui/mod.rs` / `ui/face.rs` / `ui/layout.rs` / `ui/roll.rs`
+- Test: `rust/crates/acid-app/tests/chopper_live.rs`
+
+**Interfaces:**
+- Consumes: Tasks 2–4 (`DeviceKind::Chopper`, the `SharedState` chopper half, the break card door).
+- Produces: the chopper face — six `Knob::ALL` dials + `SPEED` (a `ChopperControl` catalogue, captions `HALF`/`NORM`/
+  `DOUBLE`), the shared `ADSR`/`LFO1`/`LFO2` boxes, the break heading (`NO BREAK`/name/`MISSING`), `REPEAT RANDOM`/
+  `AMOUNT` keys in the performance band's upper row, and the roll limited to the `n` slice rows from MIDI 36.
+
+- [ ] **Step 1: Write failing chopper_live tests.** The face draws the six tone dials and `SPEED`; `SPEED` cycles
+  `HALF`→`NORM`→`DOUBLE` and changes state/persists; the break heading reads `NO BREAK`; `REPEAT RANDOM`/`AMOUNT` keys
+  change state; the roll shows exactly `n = grid.steps_per_bar()` rows and refuses a note outside `36..36+n`.
+- [ ] **Step 2: Run and confirm the failure.**
+- [ ] **Step 3: Implement the face.** `SPEED`, `REPEAT RANDOM` and `AMOUNT` live in a new `ChopperControl` catalogue (one
+  catalogue per kind of control — not added to `Knob`). The roll is restricted to the slice rows (a roll-range option the
+  other faces leave at full range). The break heading opens the Task 4 break card.
+- [ ] **Step 4: Run chopper_live and the full gates.**
+- [ ] **Step 5: Commit.** `git commit -m "Draw the chopper face with SPEED and a slice-limited roll"`.
+
+---
+
+### Task 6: REPEAT RANDOM
+
+**Files:**
+- Modify: `rust/crates/acid-app/src/main.rs` (or the panel/sequencer seam that observes the bar line)
+- Modify: `rust/crates/acid-app/src/ui/randomise.rs` (reuse `Rng`)
+- Test: `rust/crates/acid-app/tests/chopper_live.rs`, `tests/record.rs`
+
+**Interfaces:**
+- Consumes: Task 5's `REPEAT RANDOM`/`AMOUNT` state, `randomise::Rng`.
+- Produces: a UI-thread per-bar re-roll that mutates a live `Pattern` copy and publishes it via
+  `state.set_pattern(Arc::new(rolled))`; the bank pattern is untouched and re-published on toggle-off.
+
+- [ ] **Step 1: Write failing tests.** `repeat_random_rerolls_at_each_bar_wrap_and_is_deterministic` (seed + amount give
+  the same roll; `AMOUNT = 0` changes nothing, `1.0` re-rolls every step; every rolled slice is inside `0..n`);
+  `repeat_random_never_writes_the_bank_pattern` (the bank pattern is byte-identical after a pass and after toggle-off);
+  `song_record_captures_the_rerolled_pattern` (record reads the published live pattern).
+- [ ] **Step 2: Run and confirm the failure.**
+- [ ] **Step 3: Implement the re-roll.** Observe the bar line on the UI thread (the signal that lights the playhead);
+  mutate a running `Pattern` copy with the per-step `AMOUNT` rule; publish; re-publish the bank pattern on toggle-off.
+  No allocation on the audio thread.
+- [ ] **Step 4: Run the tests and the full gates.**
+- [ ] **Step 5: Commit.** `git commit -m "Add REPEAT RANDOM, a live per-bar re-roll"`.
+
+---
+
+### Task 7: MIDI learn for the chopper controls
+
+**Files:**
+- Modify: `rust/crates/acid-app/src/midi/performance.rs`
+- Modify: `rust/crates/acid-app/src/persist.rs` (the saved-target arms)
+- Modify: `rust/crates/acid-app/src/ui/tips.rs` (tips for the new controls)
+- Test: `rust/crates/acid-app/tests/learn_live.rs` (or `chopper_live.rs`)
+
+**Interfaces:**
+- Consumes: Task 5's `ChopperControl` catalogue.
+- Produces: `PerformanceTarget::Chopper { control: ChopperControl }` (Speed/Amount/RepeatRandom), learnable and saved;
+  the shipped controller templates are unchanged.
+
+- [ ] **Step 1: Write failing learn tests.** Each `ChopperControl` has a distinct learn target and learns/recalls
+  through the existing `LEARN` flow; the shipped templates are not extended.
+- [ ] **Step 2: Run and confirm the failure.**
+- [ ] **Step 3: Implement the target and its exhaustive arms** (`kind`/`label`/`apply`/`apply_selector`/`learn`, the
+  saved-target write/read), plus the `tips` entries for `SPEED`/`REPEAT RANDOM`/`AMOUNT`.
+- [ ] **Step 4: Run the tests and the full gates.**
+- [ ] **Step 5: Commit.** `git commit -m "Make SPEED, AMOUNT and REPEAT RANDOM learnable"`.
+
+---
+
+### Task 8: Break banks — the table and the picker
+
+**Files:**
+- Create: `rust/crates/acid-app/src/break_banks.rs`
+- Create: `rust/crates/acid-app/breaks/<genre>/<name>.wav` (a small seed set — one or two breaks — to prove the pipeline)
+- Modify: `rust/crates/acid-app/src/main.rs` (the break-bank picker requests and the load path)
+- Test: `rust/crates/acid-app/tests/break_banks_live.rs`
+
+**Interfaces:**
+- Consumes: Task 4's break door, Task 3's chopper state.
+- Produces: `break_banks::{BreakMeta, BreakBank, FACTORY_BANKS, factory_break_bytes}`; a synth-bank-style picker (genre
+  dropdown + break list) that loads a break's sample and markers and marks the session dirty; factory banks read-only,
+  user banks under `<data>/breaks/` listed after them.
+
+- [ ] **Step 1: Write failing tests.** `the_picker_lists_nine_factory_banks_and_their_eight_breaks`,
+  `selecting_a_break_loads_it_and_marks_dirty`, `factory_banks_are_read_only`, `a_user_break_lands_beside_a_taken_name`.
+- [ ] **Step 2: Run and confirm the failure.**
+- [ ] **Step 3: Implement the table, the picker and the load path.** `FACTORY_BANKS` lists all 9 × 8 break names (decided
+  here); bundle only a seed set (one or two WAVs) via `include_bytes!` under `breaks/<genre>/<name>.wav` to prove the
+  pipeline — Task 9 bundles the rest. Selection resolves the WAV, decodes/normalises on the Task 4 door, and publishes.
+  Factory banks are read-only (no delete/rename); user breaks import through the same door and list after them.
+- [ ] **Step 4: Run break_banks_live and the full gates.**
+- [ ] **Step 5: Commit.** `git commit -m "Add the break-bank table and picker"`.
+
+---
+
+### Task 9: Break-bank content — eight licence-clean breaks per genre
+
+**Files:**
+- Modify: `rust/crates/acid-app/breaks/<genre>/<name>.wav` (fill to eight per genre across all nine genres)
+- Modify: `rust/crates/acid-app/src/break_banks.rs` (the metadata table and the attribution record)
+- Test: `rust/crates/acid-app/tests/break_banks_live.rs` (content assertions)
+
+**Interfaces:**
+- Consumes: Task 8's table shape.
+- Produces: 72 bundled, mono, `CEILING`-normalised breaks, each with `bar_start`/`bar_end` markers and a default grid,
+  licence-clean (CC0/royalty-free) with attribution recorded.
+
+- [ ] **Step 1: Write the failing content tests.** `every_factory_break_is_present_and_normalised` (all 9 × 8 break names
+  resolve to bundled bytes; each decodes mono and peaks at `CEILING` ± a tolerance), `every_break_has_markers_and_a_grid`
+  (`bar_end > bar_start`, grid is one of the three).
+- [ ] **Step 2: Run and confirm the failure (missing breaks).**
+- [ ] **Step 3: Source, normalise and bundle the breaks.** For each of the nine genres, find eight licence-clean breaks
+  (CC0/royalty-free — SampleSwap, Freesound CC, Music Radar free packs, Bedroom Producers Blog); the Amen break ships
+  only as a royalty-free recreation. Decode each to mono at the engine rate, normalise to `CEILING`, write i16 WAV under
+  `breaks/<genre>/`, set `bar_start`/`bar_end`/`default_grid`, and record the attribution in the metadata table. If eight
+  per genre genuinely cannot be found licence-clean, fewer is acceptable — note it in `## Progress` with the reason.
+- [ ] **Step 4: Run the content tests and the full gates** (the bundled WAVs must not bloat the binary unreasonably; note
+  the size in Progress).
+- [ ] **Step 5: Commit.** `git commit -m "Bundle 72 normalised factory breaks across nine genres"`.
+
+---
+
+### Task 10: The book, the screenshot and the tips
+
+**Files:**
+- Create: `docs/guide/src/36-the-chopper.md`
+- Modify: `docs/guide/src/SUMMARY.md`, `18-a-rack-of-devices.md`, `20-reference.md`, `docs/guide/check.sh`,
+  `docs/guide/src/img/README.md`, `rust/crates/acid-app/src/ui/help.rs`
+
+**Interfaces:**
+- Consumes: the finished device (Tasks 1–9).
+- Produces: a guide page covering the face, slicing, `SPEED` (repitch, not stretch), `REPEAT RANDOM`/`AMOUNT`, the break
+  card and the break-bank picker; pinned facts and gone-guards in `check.sh`; a fresh face screenshot.
+
+- [ ] **Step 1: Write the guide page and cross-references.** `36-the-chopper.md`, a `SUMMARY.md` line under Part II after
+  the RE-PLAYER, and a cross-reference from `18-a-rack-of-devices.md` naming `CHOPPER`; update `20-reference.md`.
+- [ ] **Step 2: Update `check.sh`** with pinned facts (the `CHOPPER` caption, the slice rule, `SPEED`'s three detents,
+  `REPEAT RANDOM`), plus gone-guards for any removed claim.
+- [ ] **Step 3: Take the screenshot** through the README recipe with a fresh `TAKKA_ACID_DATA_DIR`; add its row to
+  `docs/guide/src/img/README.md`. Update `ui/help.rs` wording.
+- [ ] **Step 4: Run `./docs/guide/check.sh` and the full gates.** Confirm no `takka-acid` or `Xvfb` process is left running.
+- [ ] **Step 5: Commit.** `git commit -m "guide: document the CHOPPER device"`.
+
+---
+
+## Progress
+
+- Task 1: pending.
+- Task 2: pending.
+- Task 3: pending.
+- Task 4: pending.
+- Task 5: pending.
+- Task 6: pending.
+- Task 7: pending.
+- Task 8: pending.
+- Task 9: pending.
+- Task 10: pending.
