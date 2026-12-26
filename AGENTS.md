@@ -73,7 +73,7 @@ test binaries: 92 `acid-app` integration tests + 63 `acid-core` ones):
 
 | step | cost |
 | --- | --- |
-| `cargo nextest run --workspace` (2588 tests, pruned tree) | **~37 s** (was ~3 min 22 s; `no_alloc` loops trimmed 1 000 -> 100 blocks) |
+| `cargo nextest run --workspace` (2590 tests, pruned tree) | **~22 s** (was ~3 min 22 s; `no_alloc` windows trimmed 1 000 -> 100 blocks and split, `demo_levels` takes rendered in parallel) |
 | `cargo test --workspace --no-run` after touching `acid-app`'s lib (96 test binaries relinked, pruned tree) | 17-19 s |
 | the same relink with an unpruned `deps/` (2.9 M entries) | **55 s** |
 | `cargo clippy --workspace --all-targets` / `cargo fmt --check` | 0.1 s / 0.4 s |
@@ -106,13 +106,14 @@ Two more, when the gates still feel slow:
 
 - **Finish the whole cycle with one writer.** Two `cargo` invocations in this workspace at once - an agent's
   `clippy` beside a human's `test` - serialize on the target directory and each appears to hang.
-- **The run phase is now ~37 s, bounded by the `demo_levels` renders.** `cargo nextest run --workspace`
-  runs test binaries in parallel: 2588 tests in ~36 s, of which `acid-app::demo_levels` (three tests,
-  each rendering every demo in the debug build) take ~28 s each and `acid-app::no_alloc
-  the_audio_path_never_allocates` ~28 s. The `no_alloc` loops ran 1 000 blocks per window; trimming them
-  to 100 (matching the 100-block windows already in that file) cut the run from 3 min 22 s to ~37 s
-  without changing what is measured. Splitting `demo_levels` per demo is the next run-phase win; `mold`
-  (or `lld`) as the linker is the next one for the link step (neither is installed here).
+- **The run phase is ~22 s and CPU-bound across 24 cores, not one test.** `cargo nextest run --workspace`
+  runs 2590 tests in ~22 s (about 6.5 min of CPU over 24 cores). What made it 3 min 22 s: `no_alloc` ran
+  22 sequential 1 000-block windows in one test (trimmed to 100 blocks, matching the 100-block windows
+  already in that file, and split into five parallel tests), and `demo_levels` re-rendered every demo's
+  three takes in three serial tests (now rendered in parallel per demo, with the three take tests merged so
+  each take is rendered once). The slowest remaining tests are ~12 s. Cutting further means less redundant
+  rendering or an `opt-level` bump for `[profile.test]`, not more parallelism; `mold` (or `lld`) as the
+  linker is the next one for the link step (neither is installed here).
 
 ## Documentation
 

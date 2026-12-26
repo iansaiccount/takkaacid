@@ -41,8 +41,7 @@ Rules of thumb:
   `cat /proc/<rustc-pid>/task/*/wchan`; `__x64_sys_getdents64` or `btrfs_inode_lock` means this.
 
 It is **not** the cause of a slow test *run* phase: the gates use `cargo nextest run
---workspace` (2588 tests in ~37 s, bounded by the `demo_levels` renders and the long
-allocation windows of `acid-app::no_alloc`).
+--workspace` (2590 tests in ~22 s, CPU-bound across 24 cores).
 
 ## Prune
 

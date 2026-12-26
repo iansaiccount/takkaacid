@@ -20,6 +20,7 @@ use acid_app::audio::mixer::Mixer;
 use acid_app::audio::renderer::AudioRenderer;
 use acid_app::device::{DeviceKind, Rack};
 use acid_app::drum_dial::Dial;
+use acid_app::effects::{EffectKind, Routing};
 use acid_app::lfo_control::LfoControl;
 use acid_app::midi::message::MidiEvent;
 use acid_app::midi::performance::{
@@ -97,17 +98,73 @@ fn reset() {
     COUNT.with(|count| count.set(0));
 }
 
-/// Both phases run inside one test on purpose: `COUNT` is global, and two tests in one binary run in
-/// parallel by default, so a second test's own setup would land in this test's measurement window.
-#[test]
-fn the_audio_path_never_allocates() {
+/// The renderer rig: shared state with a playing pattern and one renderer. The counter is per
+/// thread, so windows that share a rig run inside one test; different tests run in parallel safely.
+fn renderer_rig() -> (Arc<SharedState>, AudioRenderer, Vec<f32>) {
     let s = SharedState::new();
     s.set_transport(acid_app::device::Transport::Playing);
     s.set_pattern(std::sync::Arc::new(Pattern::from_steps(
         [Step::note(Pitch::A, -1); 16],
     )));
-    let mut r = AudioRenderer::new(48_000.0, 2, s.clone(), 1_024);
-    let mut out = vec![0.0f32; 2_048];
+    let r = AudioRenderer::new(48_000.0, 2, s.clone(), 1_024);
+    let out = vec![0.0f32; 2_048];
+    (s, r, out)
+}
+
+/// The mix rig the effect windows share: two 303s, both strips' reverbs, EQs, delays and sends open,
+/// the rack's own delay and master EQ on, and a warmed-up mixer so `reconcile`'s one allocation sits
+/// before any measured window.
+fn mix_rig() -> (Rack, Mixer, Vec<f32>, Vec<f32>) {
+    let mut rack = Rack::from_saved(&persist::SavedState::default());
+    rack.add(DeviceKind::Acid)
+        .expect("room for a second device");
+    rack.set_transport(acid_app::device::Transport::Playing);
+    rack.publish();
+    // Both reverbs, both EQs and both delays running from the first measured block, with every send open: the strip
+    // reverbs' delay lines, the EQs' biquads, the delay lines and the orphan pass are all on the audio path, and a window
+    // with the effects off would measure none of them. The transport is running, so each strip is genuinely feeding its
+    // sends.
+    for device in rack.devices() {
+        device.state.slots[0].set_on(true);
+        device.state.sends[0].set(1.0);
+        device.state.global_sends[0].set(1.0);
+        device.state.eq_on.store(true, Ordering::Relaxed);
+        device.state.eq_low.set(1.0);
+        device.state.eq_high.set(0.0);
+        device.state.slots[1].set_on(true);
+        device.state.sends[1].set(1.0);
+        device.state.global_sends[1].set(1.0);
+    }
+    // And the rack's own delay, with the master's EQ engaged, so the second line and the two master biquads are in the
+    // window as well.
+    rack.global_arc().slots[0].set_on(true);
+    rack.global_arc().slots[1].set_on(true);
+    rack.global_arc().eq_on.store(true, Ordering::Relaxed);
+    rack.global_arc().eq_mid.set(1.0);
+    let mut mixer = Mixer::new(48_000.0, 2, rack.bus(), false);
+    let mut mix = vec![0.0f32; 2_048];
+    let mut mix_r = vec![0.0f32; 2_048];
+    mixer.render(&mut mix, &mut mix_r); // warm-up: the first block builds a slot per device
+    (rack, mixer, mix, mix_r)
+}
+
+/// Render 100 blocks through the mixer and assert the thread allocated nothing in them. The caller
+/// renders the warm-up block before this, so `reconcile`'s allowed allocation is outside the window.
+fn assert_mix_allocates_nothing(mixer: &mut Mixer, mix: &mut [f32], mix_r: &mut [f32], what: &str) {
+    reset();
+    for _ in 0..100 {
+        mixer.render(mix, mix_r);
+    }
+    let allocated = count();
+    assert_eq!(
+        allocated, 0,
+        "{what} allocated {allocated} times in the mix path"
+    );
+}
+
+#[test]
+fn the_renderer_audio_path_never_allocates() {
+    let (s, mut r, mut out) = renderer_rig();
     r.render_into(&mut out); // warm-up: the first block may swap in the pattern Arc
 
     reset();
@@ -144,52 +201,14 @@ fn the_audio_path_never_allocates() {
         swap <= 1,
         "a pattern swap allocated {swap} times in the audio path"
     );
+}
 
-    // The mix path is the second real-time path, and it has one allocation in it: `reconcile` rebuilds the slot list when
-    // the published rack changes. A rack that did not change must not — its fast path is what this window proves, and a
-    // mutation that drops it allocates a `Vec` per block while `Mixer::rebuilds` still counts nothing.
-    let mut rack = Rack::from_saved(&persist::SavedState::default());
-    rack.add(DeviceKind::Acid)
-        .expect("room for a second device");
-    rack.set_transport(acid_app::device::Transport::Playing);
-    rack.publish();
-    // Both reverbs, both EQs and both delays running from the first measured block, with every send open: the strip
-    // reverbs' delay lines, the EQs' biquads, the delay lines and the orphan pass are all on the audio path, and a window
-    // with the effects off would measure none of them. The transport is running, so each strip is genuinely feeding its
-    // sends.
-    for device in rack.devices() {
-        device.state.slots[0].set_on(true);
-        device.state.sends[0].set(1.0);
-        device.state.global_sends[0].set(1.0);
-        device.state.eq_on.store(true, Ordering::Relaxed);
-        device.state.eq_low.set(1.0);
-        device.state.eq_high.set(0.0);
-        device.state.slots[1].set_on(true);
-        device.state.sends[1].set(1.0);
-        device.state.global_sends[1].set(1.0);
-    }
-    // And the rack's own delay, with the master's EQ engaged, so the second line and the two master biquads are in the window
-    // as well. Outside the loop: these are the rack's cells, not a device's, and writing them once per device was the same store
-    // repeated.
-    rack.global_arc().slots[0].set_on(true);
-    rack.global_arc().slots[1].set_on(true);
-    rack.global_arc().eq_on.store(true, Ordering::Relaxed);
-    rack.global_arc().eq_mid.set(1.0);
-    let mut mixer = Mixer::new(48_000.0, 2, rack.bus(), false);
-    let mut mix = vec![0.0f32; 2_048];
-    let mut mix_r = vec![0.0f32; 2_048];
-    mixer.render(&mut mix, &mut mix_r); // warm-up: the first block builds a slot per device
+#[test]
+fn a_steady_rack_and_its_drums_allocate_nothing_in_the_mix_path() {
+    let (mut rack, mut mixer, mut mix, mut mix_r) = mix_rig();
     let built = mixer.rebuilds();
 
-    reset();
-    for _ in 0..100 {
-        mixer.render(&mut mix, &mut mix_r);
-    }
-    let mixed = count();
-    assert_eq!(
-        mixed, 0,
-        "a steady rack allocated {mixed} times in the mix path"
-    );
+    assert_mix_allocates_nothing(&mut mixer, &mut mix, &mut mix_r, "a steady rack");
     assert_eq!(
         mixer.rebuilds(),
         built,
@@ -228,86 +247,24 @@ fn the_audio_path_never_allocates() {
     // above are; what the window measures is the swap itself, which is one refcount and a pointer — not a decode.
     let swapped = Arc::new(stub_kit(0.2));
     drum.set_kit(Arc::clone(&swapped));
-    reset();
-    for _ in 0..100 {
-        mixer.render(&mut mix, &mut mix_r);
-    }
-    let reswapped = count();
-    assert_eq!(
-        reswapped, 0,
-        "a kit swapped mid-tail allocated {reswapped} times in the mix path"
-    );
+    assert_mix_allocates_nothing(&mut mixer, &mut mix, &mut mix_r, "a kit swapped mid-tail");
+}
 
-    // The chorus, the first of the picker's four new characters on the mix path. Its line is laid out in `reconcile` — the one
-    // path that allocates, and it runs in this warm-up block — and the measured blocks only read and write it.
-    rack.devices()[0].state.slots[0].set_kind(acid_app::effects::EffectKind::Chorus);
-    mixer.render(&mut mix, &mut mix_r); // warm-up: `reconcile` builds the chorus and lays its line out
-    reset();
-    for _ in 0..100 {
-        mixer.render(&mut mix, &mut mix_r);
+#[test]
+fn every_effect_kind_allocates_nothing_in_the_mix_path() {
+    let (rack, mut mixer, mut mix, mut mix_r) = mix_rig();
+    for (kind, what) in [
+        (EffectKind::Chorus, "a chorus in a slot"),
+        (EffectKind::Drive, "a drive in a slot"),
+        (EffectKind::Phaser, "a phaser in a slot"),
+        (EffectKind::Crush, "a crush in a slot"),
+        (EffectKind::Pump, "a pump in a slot"),
+    ] {
+        rack.devices()[0].state.slots[0].set_kind(kind);
+        mixer.render(&mut mix, &mut mix_r); // warm-up: `reconcile` builds the engine
+        assert_mix_allocates_nothing(&mut mixer, &mut mix, &mut mix_r, what);
     }
-    let chorused = count();
-    assert_eq!(
-        chorused, 0,
-        "a chorus in a slot allocated {chorused} times in the mix path"
-    );
 
-    // And the drive, on the same slot: a waveshaper holds no buffers at all, so what this window proves is that swapping the
-    // slot's kind in `reconcile` is the only place anything happens and the render loop stays arithmetic.
-    rack.devices()[0].state.slots[0].set_kind(acid_app::effects::EffectKind::Drive);
-    mixer.render(&mut mix, &mut mix_r); // warm-up: `reconcile` builds the shaper
-    reset();
-    for _ in 0..100 {
-        mixer.render(&mut mix, &mut mix_r);
-    }
-    let driven = count();
-    assert_eq!(
-        driven, 0,
-        "a drive in a slot allocated {driven} times in the mix path"
-    );
-
-    // And the phaser: eight state words a side, no buffers, so this window proves the sweep runs on the render loop's own
-    // arithmetic and nothing else.
-    rack.devices()[0].state.slots[0].set_kind(acid_app::effects::EffectKind::Phaser);
-    mixer.render(&mut mix, &mut mix_r); // warm-up: `reconcile` builds the phaser
-    reset();
-    for _ in 0..100 {
-        mixer.render(&mut mix, &mut mix_r);
-    }
-    let swept = count();
-    assert_eq!(
-        swept, 0,
-        "a phaser in a slot allocated {swept} times in the mix path"
-    );
-
-    // And the crush, the last of the six: a held sample and one filter word, so the window proves the quantiser runs on the
-    // render loop's arithmetic too.
-    rack.devices()[0].state.slots[0].set_kind(acid_app::effects::EffectKind::Crush);
-    mixer.render(&mut mix, &mut mix_r); // warm-up: `reconcile` builds the crush
-    reset();
-    for _ in 0..100 {
-        mixer.render(&mut mix, &mut mix_r);
-    }
-    let crushed = count();
-    assert_eq!(
-        crushed, 0,
-        "a crush in a slot allocated {crushed} times in the mix path"
-    );
-
-    // And the pump, the one audio kind after the compressor: its curve is arithmetic on the beat clock, with no buffers, so
-    // what this window proves is that the per-chunk beat and the phase advance stay allocation-free.
-    rack.devices()[0].state.slots[0].set_kind(acid_app::effects::EffectKind::Pump);
-    rack.devices()[0].state.slots[0].set_on(true);
-    mixer.render(&mut mix, &mut mix_r); // warm-up: `reconcile` builds the pump
-    reset();
-    for _ in 0..100 {
-        mixer.render(&mut mix, &mut mix_r);
-    }
-    let pumped = count();
-    assert_eq!(
-        pumped, 0,
-        "a pump in a slot allocated {pumped} times in the mix path"
-    );
     // And the robot voice, which wraps the vocoder's two 16-band banks behind fixed tuning: its slot builds on the warm-up
     // block, the loaded sample is handed over once, and the measured blocks only read and write the banks and envelopes.
     let robot_sample: Arc<[f32]> = Arc::from(
@@ -315,99 +272,58 @@ fn the_audio_path_never_allocates() {
             .map(|i| (std::f32::consts::TAU * 220.0 * i as f32 / 22_050.0).sin() * 0.5)
             .collect::<Vec<f32>>(),
     );
-    rack.devices()[0].state.slots[0].set_kind(acid_app::effects::EffectKind::Robot);
-    rack.devices()[0].state.slots[0].set_on(true);
+    rack.devices()[0].state.slots[0].set_kind(EffectKind::Robot);
     rack.devices()[0].state.slots[0].set_knob(0, 1.0);
     rack.devices()[0].state.slots[0].set_sample(Some(robot_sample));
     mixer.render(&mut mix, &mut mix_r); // warm-up: `reconcile` builds the robot and refreshes its sample
-    reset();
-    for _ in 0..100 {
-        mixer.render(&mut mix, &mut mix_r);
-    }
-    let roboted = count();
-    assert_eq!(
-        roboted, 0,
-        "a robot in a slot allocated {roboted} times in the mix path"
-    );
-    // Put the crush back for the inserted window below; the pump's send window above already armed the slot's send.
-    rack.devices()[0].state.slots[0].set_kind(acid_app::effects::EffectKind::Crush);
-    // And the same slot **inserted**, which is the second reading of that one send knob: the engine runs over the strip's
-    // channel and its folded return is mixed back by the smoother the send path already had. Nothing new is laid out, so what
-    // this window proves is that a routing is a byte and the insert is arithmetic on a block.
-    rack.devices()[0].state.slots[0].set_routing(acid_app::effects::Routing::Insert);
-    mixer.render(&mut mix, &mut mix_r); // warm-up: the routing settles and the engine runs in the channel
-    reset();
-    for _ in 0..100 {
-        mixer.render(&mut mix, &mut mix_r);
-    }
-    let inserted = count();
-    assert_eq!(
-        inserted, 0,
-        "an inserted slot allocated {inserted} times in the mix path"
-    );
+    assert_mix_allocates_nothing(&mut mixer, &mut mix, &mut mix_r, "a robot in a slot");
+}
 
-    // And the same inserted slot **keyed** to the rack's second machine, and holding the one kind that reads a key: the tap copy, the
-    // double buffer and the detector are on the measured path now, and none of them may allocate. The kind is written here rather than
-    // left as the crush above — a keyed *crush* would have measured nothing but the taps.
-    rack.devices()[0].state.slots[0].set_kind(acid_app::effects::EffectKind::Compressor);
+#[test]
+fn keyed_and_routed_effects_allocate_nothing_in_the_mix_path() {
+    let (rack, mut mixer, mut mix, mut mix_r) = mix_rig();
+
+    // The same slot **inserted**, which is the second reading of that one send knob: the engine runs over the strip's
+    // channel and its folded return is mixed back by the smoother the send path already had. Nothing new is laid out, so
+    // what this window proves is that a routing is a byte and the insert is arithmetic on a block.
+    rack.devices()[0].state.slots[0].set_kind(EffectKind::Crush);
+    rack.devices()[0].state.slots[0].set_routing(Routing::Insert);
+    mixer.render(&mut mix, &mut mix_r); // warm-up: the routing settles and the engine runs in the channel
+    assert_mix_allocates_nothing(&mut mixer, &mut mix, &mut mix_r, "an inserted slot");
+
+    // And the same inserted slot **keyed** to the rack's second machine, and holding the one kind that reads a key: the tap
+    // copy, the double buffer and the detector are on the measured path now, and none of them may allocate.
+    rack.devices()[0].state.slots[0].set_kind(EffectKind::Compressor);
     let source = rack.devices()[1].number;
     rack.devices()[0].state.slots[0].set_sidechain(source);
     mixer.render(&mut mix, &mut mix_r); // warm-up: the first block's key tap is silent
-    reset();
-    for _ in 0..100 {
-        mixer.render(&mut mix, &mut mix_r);
-    }
-    let keyed = count();
-    assert_eq!(
-        keyed, 0,
-        "a sidechained slot allocated {keyed} times in the mix path"
-    );
+    assert_mix_allocates_nothing(&mut mixer, &mut mix, &mut mix_r, "a sidechained slot");
 
-    // And a compressor in a **rack** slot, keyed to a track: `render_rack` takes a key too, and it reads the same taps. The strip's own
-    // key is put back to `SELF` first, so what this window measures is the rack's key and not the strip's.
+    // And a compressor in a **rack** slot, keyed to a track: `render_rack` takes a key too, and it reads the same taps. The
+    // strip's own key is put back to `SELF` first, so what this window measures is the rack's key and not the strip's.
     rack.devices()[0].state.slots[0].set_sidechain(0);
-    rack.global_arc().slots[0].set_kind(acid_app::effects::EffectKind::Compressor);
+    rack.global_arc().slots[0].set_kind(EffectKind::Compressor);
     rack.global_arc().slots[0].set_sidechain(rack.devices()[1].number);
     mixer.render(&mut mix, &mut mix_r); // warm-up: the rack slot's engine is built in `reconcile`
-    reset();
-    for _ in 0..100 {
-        mixer.render(&mut mix, &mut mix_r);
-    }
-    let rack_keyed = count();
-    assert_eq!(
-        rack_keyed, 0,
-        "a keyed rack compressor allocated {rack_keyed} times in the mix path"
-    );
+    assert_mix_allocates_nothing(&mut mixer, &mut mix, &mut mix_r, "a keyed rack compressor");
 
     // And the inserted slot keyed **pre-fader**: the other tap, written by the same per-sample loop, on the measured path.
     rack.devices()[0].state.slots[0].set_sidechain(rack.devices()[1].number);
     rack.devices()[0].state.slots[0].set_key_pre(true);
     mixer.render(&mut mix, &mut mix_r); // warm-up: the first block's pre-fader tap is silent too
-    reset();
-    for _ in 0..100 {
-        mixer.render(&mut mix, &mut mix_r);
-    }
-    let pre_keyed = count();
-    assert_eq!(
-        pre_keyed, 0,
-        "a pre-fader key allocated {pre_keyed} times in the mix path"
-    );
+    assert_mix_allocates_nothing(&mut mixer, &mut mix, &mut mix_r, "a pre-fader key");
 
     // And a pump in a **rack** slot, fed by every strip's global send: the rack path shares the pump's beat clock, so its
     // arithmetic is on the measured path too.
-    rack.global_arc().slots[0].set_kind(acid_app::effects::EffectKind::Pump);
+    rack.global_arc().slots[0].set_kind(EffectKind::Pump);
     rack.global_arc().slots[0].set_on(true);
     mixer.render(&mut mix, &mut mix_r); // warm-up: `reconcile` builds the rack pump
-    reset();
-    for _ in 0..100 {
-        mixer.render(&mut mix, &mut mix_r);
-    }
-    let rack_pumped = count();
-    assert_eq!(
-        rack_pumped, 0,
-        "a pump in a rack slot allocated {rack_pumped} times in the mix path"
-    );
+    assert_mix_allocates_nothing(&mut mixer, &mut mix, &mut mix_r, "a pump in a rack slot");
+}
 
+#[test]
+fn the_sampler_and_midi_fx_allocate_nothing_in_the_mix_path() {
+    let (mut rack, mut mixer, mut mix, mut mix_r) = mix_rig();
     // The third kind of machine, and the only one whose sound is a patch published through the state: ten voices, ten
     // samples being walked, two LFOs and a pan stage that reads one of them. The patch is compiled here, on this side of the
     // counter — a patch is a load, and what the window measures is a block that plays one.
@@ -464,29 +380,27 @@ fn the_audio_path_never_allocates() {
         sampled, 0,
         "a sampler in the rack allocated {sampled} times in the mix path"
     );
+
     // MIDI effects in both track slots, on both a 303 and a sampler: fixed tables, no allocation while keys and
     // transport run.
     let acid = Arc::clone(&rack.devices()[0].state);
-    acid.slots[0].set_kind(acid_app::effects::EffectKind::Chord);
+    acid.slots[0].set_kind(EffectKind::Chord);
     acid.slots[0].set_on(true);
-    acid.slots[1].set_kind(acid_app::effects::EffectKind::Arpeggiator);
+    acid.slots[1].set_kind(EffectKind::Arpeggiator);
     acid.slots[1].set_on(true);
     acid.notes.press_with_velocity(60, 100);
     acid.notes.press_with_velocity(64, 100);
-    sampler.slots[0].set_kind(acid_app::effects::EffectKind::MidiDelay);
+    sampler.slots[0].set_kind(EffectKind::MidiDelay);
     sampler.slots[0].set_on(true);
     sampler.slots[0].set_knob(1, 0.7);
-    sampler.slots[1].set_kind(acid_app::effects::EffectKind::Arpeggiator);
+    sampler.slots[1].set_kind(EffectKind::Arpeggiator);
     sampler.slots[1].set_on(true);
     mixer.render(&mut mix, &mut mix_r); // warm-up: chains configure and held keys seed
-    reset();
-    for _ in 0..100 {
-        mixer.render(&mut mix, &mut mix_r);
-    }
-    let midi_fx = count();
-    assert_eq!(
-        midi_fx, 0,
-        "MIDI effects in both track slots allocated {midi_fx} times in the mix path"
+    assert_mix_allocates_nothing(
+        &mut mixer,
+        &mut mix,
+        &mut mix_r,
+        "MIDI effects in both track slots",
     );
 }
 
