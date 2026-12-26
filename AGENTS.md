@@ -73,11 +73,12 @@ test binaries: 92 `acid-app` integration tests + 63 `acid-core` ones):
 
 | step | cost |
 | --- | --- |
-| `cargo nextest run --workspace` (2588 tests, pruned tree) | **~18 s** locally (24 cores); ~4x that on CI's 4-vCPU runner (~85 s) |
-| `cargo test --workspace --no-run` after touching `acid-app`'s lib (96 test binaries relinked, pruned tree) | 17-19 s |
+| `cargo nextest run --workspace` (2588 tests, pruned tree) | **~3 s** locally with `[profile.test] opt-level = 1` (~18 s at opt 0); ~4x that on CI's 4-vCPU runner |
+| cold `cargo test --workspace --no-run` (empty target, `opt-level = 1`) | ~95 s locally (was ~40 s at opt 0) |
+| `cargo test --workspace --no-run` after touching `acid-app`'s lib (96 test binaries relinked, pruned tree) | 12 s |
 | the same relink with an unpruned `deps/` (2.9 M entries) | **55 s** |
 | `cargo clippy --workspace --all-targets` / `cargo fmt --check` | 0.1 s / 0.4 s |
-| `target/` after a prune / unpruned | ~19 GB / 54 GB |
+| `target/` after a prune / unpruned | ~20 GB / 54 GB |
 
 The gates are not slow to *compile*; they are slow to *link* and slow to *run*. Every `tests/*.rs` in
 `crates/acid-app` is its own crate that statically links egui, eframe and std, so `--all-targets` links
@@ -106,19 +107,18 @@ Two more, when the gates still feel slow:
 
 - **Finish the whole cycle with one writer.** Two `cargo` invocations in this workspace at once - an agent's
   `clippy` beside a human's `test` - serialize on the target directory and each appears to hang.
-- **The run phase is ~18 s locally, CPU-bound across 24 cores (not one test).** `cargo nextest run
-  --workspace` runs 2588 tests in ~18 s (about 5.8 min of CPU over 24 cores). GitHub's `ubuntu-latest`
-  runner has 4 vCPUs, so the same CPU-bound run is ~4x longer there (~100 s before the last trim). What
-  made it 3 min 22 s locally: `no_alloc` ran 22 sequential 1 000-block windows in one test, and
-  `demo_levels` re-rendered every demo's three takes in three serial tests. Now `no_alloc` renders 25
-  blocks per window (1 000 -> 100 -> 25; an allocation in the steady-state path shows up in the first
-  blocks) and is split into parallel tests; `demo_levels` renders its takes in parallel per demo in one
+- **The run phase is ~3 s locally with `[profile.test] opt-level = 1`.** `cargo nextest run --workspace`
+  runs 2588 tests in ~3 s (46 s of CPU over 24 cores); CI's 4-vCPU `ubuntu-latest` runner is ~4x that
+  (~12 s). The opt-level was added after the suite was trimmed: `no_alloc` renders 25-block windows split
+  into parallel tests (1 000 -> 100 -> 25 blocks); `demo_levels` renders takes in parallel per demo in one
   merged take test (level assertion folded in) and renders `the_drum_take_reads_the_slot_it_plays`'s two
-  takes on two threads; the two pitch tests are merged into one parallel pass over the 29 recordings (one
-  decode and `root_of` each instead of two). The slowest remaining test is `demo_levels`'s merged take
-  test (~9 s local, ~20 s CI); cutting further means less redundant rendering or an `opt-level` bump for
-  `[profile.test]`, not more parallelism; `mold` (or `lld`) as the linker is the next one for the link step
-  (neither is installed here).
+  takes on two threads; the two pitch tests are one parallel pass over the 29 recordings. The cost is the
+  cold test build: ~95 s from an empty target instead of ~40 s, because `[profile.test]` rebuilds every
+  dependency at opt 1 (a CI cache miss after a profile change is ~7 min on 4 vCPUs, one time); a warm
+  relink after touching `acid-app`'s lib is ~12 s and `cargo build`/`clippy` stay on the `dev` profile
+  (opt 0). If CI overall gets slower, delete the `opt-level = 1` line from `[profile.test]` and prune
+  `target/`; `mold` (or `lld`) as the linker is the next one for the link step (neither is installed
+  here).
 
 ## Documentation
 
