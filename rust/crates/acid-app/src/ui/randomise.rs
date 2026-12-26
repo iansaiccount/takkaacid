@@ -8,6 +8,7 @@
 //! and the scale together decide the result; nothing else does, so a report of "it gave me this" can be replayed.
 
 use super::scale::Scale;
+use acid_core::chopper::SLICE_BASE;
 use acid_core::pattern::{DEFAULT_VELOCITY, Note, Pattern, Step};
 use acid_core::pitch::{NOTE_HIGH, NOTE_LOW, Pitch, step_midi};
 
@@ -160,6 +161,48 @@ pub fn randomised_chords(pattern: Pattern, seed: u64, density: f32, scale: Scale
             && let Some(slot) = next.notes.iter().rposition(Option::is_some)
         {
             next.set_note(slot, Some(note));
+        }
+    }
+    next
+}
+
+/// One bar of `REPEAT RANDOM` for a CHOPPER: each of the bar's steps, with probability `amount`, re-rolls to a fresh
+/// coin-flip gate and a random slice inside `0..slices`; with probability `1 - amount` it keeps the gate and slice it
+/// had. `amount` of `0.0` is the identity and `1.0` re-decides every step. Accent, velocity and a kept note's length are
+/// the player's touch and stay with the note they belong to.
+///
+/// A slice is one of the CHOPPER's trigger notes: slice `i` is MIDI `SLICE_BASE + i`, so a roll can only write notes the
+/// slice machine plays. Only the bar's own steps are rolled; a note held outside a narrower bar is left alone.
+pub fn rerolled_slices(pattern: Pattern, seed: u64, amount: f32, slices: usize) -> Pattern {
+    let mut rng = Rng::new(seed);
+    // A thousand ticks give AMOUNT the same resolution `randomised` gives the density knob.
+    let chance = (amount.clamp(0.0, 1.0) * 1000.0).round() as u64;
+    let len = pattern.len();
+    let slices = slices.max(1);
+    let mut next = pattern;
+    for at in 0..len {
+        // The step's fate is decided before anything is written, so `AMOUNT = 1.0` rolls the same bar whatever the
+        // pattern held: every step is re-decided.
+        if rng.below(1000) >= chance {
+            continue;
+        }
+        for slot in &mut next.notes {
+            if slot.is_some_and(|note| usize::from(note.start) == at) {
+                *slot = None;
+            }
+        }
+        // A fresh gate: a coin flip decides whether the step sounds at all.
+        if rng.below(2) == 0 {
+            let midi = SLICE_BASE + rng.below(slices as u64) as u8;
+            let (pitch, octave_offset) = super::edit::from_midi_note(midi);
+            next.add_note(Note::new(
+                pitch,
+                octave_offset,
+                DEFAULT_VELOCITY,
+                false,
+                at as u8,
+                1,
+            ));
         }
     }
     next
@@ -443,6 +486,82 @@ mod tests {
             "and widening brings it back"
         );
     }
+    /// A `REPEAT RANDOM` roll keeps the bar it was given and rolls only the bar's own steps: every rolled trigger is
+    /// one of the slice notes, and a note held outside a narrower bar is left alone.
+    #[test]
+    fn a_slice_reroll_keeps_the_grid_and_the_notes_outside_the_bar() {
+        for grid in Grid::ALL {
+            let n = grid.steps_per_bar();
+            let source = Pattern::empty_in(grid);
+            for seed in 0..32 {
+                let after = rerolled_slices(source, seed, 1.0, n);
+                assert_eq!(
+                    after.grid,
+                    grid,
+                    "{} came back as another grid",
+                    grid.name()
+                );
+                assert_eq!(after.len(), source.len(), "{} changed length", grid.name());
+                for note in after.notes() {
+                    let midi = note.midi();
+                    assert!(
+                        (i32::from(SLICE_BASE)..i32::from(SLICE_BASE) + n as i32).contains(&midi),
+                        "{}: seed {seed} rolled MIDI {midi} outside the {n} slices",
+                        grid.name()
+                    );
+                    assert!(
+                        usize::from(note.start) < n,
+                        "{}: seed {seed} started a trigger outside the bar",
+                        grid.name()
+                    );
+                }
+            }
+        }
+        let mut wide = Pattern::empty_in(Grid::ThirtySecond);
+        wide.add_note(Note::new(Pitch::C, 3, DEFAULT_VELOCITY, false, 20, 1))
+            .expect("room");
+        let narrow = wide.with_grid(Grid::EighthTriplet);
+        let after = rerolled_slices(narrow, 7, 1.0, Grid::EighthTriplet.steps_per_bar());
+        assert!(
+            after.notes().any(|note| note.start == 20),
+            "a note held outside a narrower bar must survive"
+        );
+    }
+
+    /// A partial `AMOUNT` is a per-step probability, not all or nothing: some steps keep the trigger they had and
+    /// others are re-decided.
+    #[test]
+    fn a_partial_slice_reroll_keeps_the_steps_it_does_not_touch() {
+        // Every step of a sixteenth bar holds a different slice, so a kept step is visible in its note.
+        let mut source = Pattern::empty();
+        for at in 0..16u8 {
+            let (pitch, octave) = crate::ui::edit::from_midi_note(SLICE_BASE + at);
+            source
+                .add_note(Note::new(pitch, octave, DEFAULT_VELOCITY, false, at, 1))
+                .expect("room");
+        }
+        let at = |pattern: &Pattern, cell: usize| {
+            pattern
+                .notes()
+                .find(|note| usize::from(note.start) == cell)
+                .copied()
+        };
+        let mut kept = 0;
+        let mut moved = 0;
+        for seed in 0..64 {
+            let after = rerolled_slices(source, seed, 0.5, 16);
+            for cell in 0..16 {
+                if at(&after, cell) == at(&source, cell) {
+                    kept += 1;
+                } else {
+                    moved += 1;
+                }
+            }
+        }
+        assert!(kept > 0, "a partial AMOUNT keeps some steps as they were");
+        assert!(moved > 0, "and re-decides others");
+    }
+
     #[test]
     fn randomised_chords_is_deterministic_and_honours_density_and_scale() {
         let count_chords = |seed: u64, density: f32, scale: Scale| {

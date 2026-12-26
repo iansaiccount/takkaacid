@@ -4,18 +4,23 @@
 //! while staying silent.
 
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 use acid_app::audio::renderer::AudioRenderer;
-use acid_app::device::{Device, DeviceKind, Scheme, Transport};
+use acid_app::device::{Device, DeviceKind, Rack, Scheme, Transport};
 use acid_app::normalise::CEILING;
 use acid_app::persist;
+use acid_app::repeat_random::Runner;
 use acid_app::state::{AtomicF32, AudioStatus, DEFAULT_BPM, SharedState};
 use acid_app::ui::layout::{layout, roll_area, scale};
 use acid_app::ui::strip::StripCell;
-use acid_app::ui::{PanelState, break_card, chopper_panel, dispatch, edit, knob, roll, stepper};
+use acid_app::ui::{
+    PanelState, break_card, chopper_panel, dispatch, edit, knob, randomise, roll, stepper,
+};
 use acid_app::wav;
 use acid_core::analysis::{dominant_hz, peak};
-use acid_core::pattern::{Grid, Note, Pattern, Step};
+use acid_core::chopper::SLICE_BASE;
+use acid_core::pattern::{DEFAULT_VELOCITY, Grid, Note, Pattern, Step};
 use acid_core::pitch::Pitch;
 use eframe::egui::{Context, Event, Key, Modifiers, Pos2};
 
@@ -956,4 +961,151 @@ fn the_roll_refuses_a_note_outside_the_slice_rows() {
         panel.selected, 4,
         "step mode walks after writing a slice note"
     );
+}
+
+/// A rack holding one CHOPPER whose bank slot and live pattern both start on `pattern`, so a re-roll has a stored
+/// pattern to leave alone.
+fn chopper_rack(pattern: Pattern) -> (Rack, usize) {
+    let mut rack = Rack::from_saved(&acid_app::persist::SavedState::default());
+    let index = rack.add(DeviceKind::Chopper).expect("room for a CHOPPER");
+    rack.set_tempo_bpm(120.0);
+    let device = rack.device_mut_at(index).expect("index in range");
+    device.bank.replace(device.bank.current(), pattern);
+    device.state.set_pattern(Arc::new(pattern));
+    (rack, index)
+}
+
+/// One slice trigger on the first step, MIDI 36: slice 0.
+fn slice_pattern() -> Pattern {
+    let mut pattern = Pattern::empty();
+    pattern
+        .add_note(Note::new(Pitch::C, 2, DEFAULT_VELOCITY, false, 0, 1))
+        .expect("room for a note");
+    pattern
+}
+
+/// Run the playhead through one whole bar, one frame per step, so the bar line comes round once.
+fn run_bar(rack: &Rack, index: usize, runner: &mut Runner, seed: u64) {
+    let state = &rack.devices()[index].state;
+    for step in 0..state.pattern().len() {
+        state.position.store(step, Ordering::Relaxed);
+        runner.pump(rack, seed);
+    }
+}
+
+/// One bar's roll at `amount`, seeded with `seed`: what the running CHOPPER publishes with REPEAT RANDOM on.
+fn roll_one_bar(seed: u64, amount: f32, start: Pattern) -> Pattern {
+    let (rack, index) = chopper_rack(start);
+    let state = &rack.devices()[index].state;
+    state.set_transport(Transport::Playing);
+    state.set_chopper_repeat_random(true);
+    state.set_chopper_amount(amount);
+    let mut runner = Runner::new();
+    run_bar(&rack, index, &mut runner, seed);
+    *state.pattern()
+}
+
+#[test]
+fn repeat_random_rerolls_at_each_bar_wrap_and_is_deterministic() {
+    // The same seed and amount roll the same bar, bar after bar.
+    let rolled = roll_one_bar(42, 1.0, slice_pattern());
+    assert_eq!(
+        rolled,
+        roll_one_bar(42, 1.0, slice_pattern()),
+        "seed + amount give the same roll"
+    );
+    // AMOUNT 0 is the identity: the bar comes back exactly as it went in.
+    assert_eq!(
+        roll_one_bar(42, 0.0, slice_pattern()),
+        slice_pattern(),
+        "AMOUNT 0 changes nothing"
+    );
+    // AMOUNT 1.0 re-decides every step, so the bar it started from makes no difference at all — whether it started
+    // empty, with one slice, or with a different slice on every step.
+    assert_eq!(
+        rolled,
+        roll_one_bar(42, 1.0, Pattern::empty()),
+        "AMOUNT 1.0 re-rolls every step"
+    );
+    let mut full = Pattern::empty();
+    for at in 0..16u8 {
+        let (pitch, octave) = edit::from_midi_note(SLICE_BASE + at);
+        full.add_note(Note::new(pitch, octave, DEFAULT_VELOCITY, false, at, 1))
+            .expect("room for a note");
+    }
+    assert_eq!(
+        rolled,
+        roll_one_bar(42, 1.0, full),
+        "AMOUNT 1.0 re-rolls every step, whatever the bar held"
+    );
+
+    // Every rolled slice is inside the slice notes `0..n`, on every grid, for every seed.
+    for grid in Grid::ALL {
+        let n = grid.steps_per_bar();
+        for seed in [0u64, 1, 7, 42, 99] {
+            let rolled = randomise::rerolled_slices(Pattern::empty_in(grid), seed, 1.0, n);
+            for note in rolled.notes() {
+                let midi = note.midi();
+                assert!(
+                    (i32::from(SLICE_BASE)..i32::from(SLICE_BASE) + n as i32).contains(&midi),
+                    "{}: seed {seed} rolled MIDI {midi} outside the {n} slices",
+                    grid.name()
+                );
+            }
+        }
+    }
+
+    // The roll is a bar-line event: one roll per bar, however long the playhead rests on the last step.
+    let (rack, index) = chopper_rack(slice_pattern());
+    let state = &rack.devices()[index].state;
+    state.set_transport(Transport::Playing);
+    state.set_chopper_repeat_random(true);
+    state.set_chopper_amount(1.0);
+    let mut runner = Runner::new();
+    let mut rolls = 0;
+    for step in [0usize, 1, 14, 15, 15, 15, 0, 14, 15] {
+        state.position.store(step, Ordering::Relaxed);
+        if runner.pump(&rack, 42) {
+            rolls += 1;
+        }
+    }
+    assert_eq!(
+        rolls, 2,
+        "the bar line rolls once per bar and never twice on a held last step"
+    );
+}
+
+#[test]
+fn repeat_random_never_writes_the_bank_pattern() {
+    let start = slice_pattern();
+    let (rack, index) = chopper_rack(start);
+    let state = &rack.devices()[index].state;
+    state.set_transport(Transport::Playing);
+    state.set_chopper_repeat_random(true);
+    state.set_chopper_amount(1.0);
+    let mut runner = Runner::new();
+
+    // Three bars run past the bar line, a fresh seed each one: the live pattern walks away from the stored one.
+    for seed in 1..=3u64 {
+        run_bar(&rack, index, &mut runner, seed);
+    }
+    let live = *state.pattern();
+    assert_ne!(live, start, "the live pattern evolved while the key was on");
+    let bank = *rack.devices()[index].bank.current_pattern();
+    assert_eq!(bank.grid, start.grid, "the bank's grid is untouched");
+    assert_eq!(bank.steps, start.steps, "the bank's steps are untouched");
+    assert_eq!(bank.notes, start.notes, "the bank's notes are untouched");
+
+    // Turning the key off puts the stored pattern back on the engine, still with the bank untouched.
+    state.set_chopper_repeat_random(false);
+    runner.pump(&rack, 4);
+    assert_eq!(
+        *state.pattern(),
+        start,
+        "turning REPEAT RANDOM off re-publishes the stored pattern"
+    );
+    let bank = *rack.devices()[index].bank.current_pattern();
+    assert_eq!(bank.grid, start.grid);
+    assert_eq!(bank.steps, start.steps);
+    assert_eq!(bank.notes, start.notes);
 }

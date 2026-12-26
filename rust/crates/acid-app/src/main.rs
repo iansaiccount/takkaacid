@@ -242,6 +242,7 @@ fn main() -> eframe::Result {
                 clipboard_checked: None,
                 song_sync: acid_app::song::SongSync::new(),
                 record: acid_app::record::Controller::new(),
+                repeat_random: acid_app::repeat_random::Runner::new(),
                 song_edit: acid_app::song_edit::SongEdit::new(),
                 quit_settled: false,
             }))
@@ -478,6 +479,15 @@ fn apply_drum_edits(rack: &device::Rack, panel: &mut panel_ui::PanelState) {
     }
 }
 
+/// The seed a frame's `REPEAT RANDOM` roll uses: the clock, so each bar's roll differs from the last. A randomiser that
+/// repeats is a bug; the seed is a parameter of `repeat_random::Runner::pump` so a test can replay a roll.
+fn roll_seed() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_nanos() as u64)
+        .unwrap_or(1)
+}
+
 /// Apply a change of the eco flag — the panel's own and the one the mixer factory reads — and say whether the stream has to be
 /// rebuilt for it.
 ///
@@ -631,6 +641,8 @@ struct TakkaApp {
     song_sync: acid_app::song::SongSync,
     /// The live record controller: arms, passes, clip writes and the record-undo stack.
     record: acid_app::record::Controller,
+    /// The CHOPPER's live `REPEAT RANDOM`: re-rolls a live pattern at each bar wrap, keeping the bank untouched.
+    repeat_random: acid_app::repeat_random::Runner,
     /// Timeline clip edit history and the open bar-editor session.
     song_edit: acid_app::song_edit::SongEdit,
     /// Whether a window close already ran the quit settlement, so `on_exit` does not repeat it.
@@ -698,6 +710,9 @@ impl eframe::App for TakkaApp {
         self.poll_clipboard();
         self.drain_clipboard(ctx);
         self.drain_pattern();
+        // The re-roll publishes the live pattern before the record controller reads it, so a song pass captures the
+        // evolution on the same frame the bar wrapped.
+        self.repeat_random.pump(&self.rack, roll_seed());
         if self.song_edit.sync(&mut self.rack, &mut self.panel) {
             self.record.note_manual_edit(&mut self.panel);
             self.song_sync.mark_dirty();
