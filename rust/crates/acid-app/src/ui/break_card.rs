@@ -152,7 +152,7 @@ pub fn break_card_rect(panel: Rect, s: f32) -> Rect {
     Rect::from_center_size(panel.center(), vec2(width, height))
 }
 
-/// The break card's geometry: the card, its waveform, the two marker fields and the two bottom keys.
+/// The break card's geometry: the card, its waveform, the two marker fields and the three bottom keys.
 ///
 /// One layout function, so the face, the drag maths and the fit tests read the same arithmetic.
 pub struct BreakCardLayout {
@@ -161,6 +161,7 @@ pub struct BreakCardLayout {
     pub start_field: Rect,
     pub end_field: Rect,
     pub load: Rect,
+    pub banks: Rect,
     pub close: Rect,
 }
 
@@ -185,7 +186,7 @@ impl BreakCardLayout {
 }
 
 /// Lay the break card out inside `panel`: a title row, the waveform, the `START` and `END` rows and
-/// the `LOAD`/`CLOSE` keys.
+/// the `LOAD`/`BANKS`/`CLOSE` keys.
 pub fn break_card_layout(panel: Rect, s: f32) -> BreakCardLayout {
     let area = break_card_rect(panel, s);
     let pad = CARD_PADDING * s;
@@ -213,8 +214,12 @@ pub fn break_card_layout(panel: Rect, s: f32) -> BreakCardLayout {
         Pos2::new(right - field_width, end_top),
         vec2(field_width, row),
     );
-    let key_width = (80.0 * s).min(((width - gap) / 2.0).max(1.0));
+    let key_width = (80.0 * s).min(((width - gap * 2.0) / 3.0).max(1.0));
     let load = Rect::from_min_size(Pos2::new(left, keys_top), vec2(key_width, row));
+    let banks = Rect::from_min_size(
+        Pos2::new((left + right - key_width) * 0.5, keys_top),
+        vec2(key_width, row),
+    );
     let close = Rect::from_min_size(Pos2::new(right - key_width, keys_top), vec2(key_width, row));
     BreakCardLayout {
         area,
@@ -222,15 +227,18 @@ pub fn break_card_layout(panel: Rect, s: f32) -> BreakCardLayout {
         start_field,
         end_field,
         load,
+        banks,
         close,
     }
 }
 
-/// The break card's answer to the panel: the `LOAD` door.
+/// The break card's answer to the panel: the `LOAD` and `BANKS` doors.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum BreakCardAnswer {
     /// `LOAD` asked for the sample browser on this device's door.
     Load,
+    /// `BANKS` asked for the break-bank picker over the chopper's shared card state.
+    Banks,
 }
 
 /// Publish `seconds` on `marker`, clamped into the break and to the other marker, marking the session
@@ -551,6 +559,19 @@ pub fn card(
     if load.clicked() {
         answer = Some(BreakCardAnswer::Load);
     }
+    let banks = transport::transport_button_fitted(
+        ui,
+        "chopper-banks",
+        layout.banks,
+        "BANKS",
+        false,
+        p,
+        None,
+    );
+    tips::hover(&banks, tooltips, tips::Control::ChopperBanks);
+    if banks.clicked() {
+        answer = Some(BreakCardAnswer::Banks);
+    }
     let close = transport::transport_button_fitted(
         ui,
         "chopper-close",
@@ -567,7 +588,7 @@ pub fn card(
     if let Some(words) = notice {
         state.notify(words);
     }
-    let leaves_card = matches!(answer, Some(BreakCardAnswer::Load));
+    let leaves_card = matches!(answer, Some(BreakCardAnswer::Load | BreakCardAnswer::Banks));
     if close_requested || leaves_card {
         state.close_chopper_card();
         if close_requested {

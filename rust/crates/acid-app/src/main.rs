@@ -1873,13 +1873,16 @@ impl TakkaApp {
                     let banks = acid_app::persist::list_juno_banks(&acid_app::persist::data_dir());
                     acid_app::juno_banks::banks(&banks)
                 }
+                device::DeviceKind::Chopper => {
+                    let breaks = acid_app::persist::list_breaks(&acid_app::persist::data_dir());
+                    acid_app::break_banks::banks(&breaks)
+                }
                 device::DeviceKind::Acid
                 | device::DeviceKind::Drums
                 | device::DeviceKind::Sampler
                 | device::DeviceKind::PolySampler
                 | device::DeviceKind::Fm
-                | device::DeviceKind::RePlayer
-                | device::DeviceKind::Chopper => {
+                | device::DeviceKind::RePlayer => {
                     let banks = acid_app::persist::list_fm_banks(&acid_app::persist::data_dir());
                     acid_app::fm_banks::banks(&banks)
                 }
@@ -3084,6 +3087,28 @@ impl TakkaApp {
                         }
                         Err(error) => self.notice(format!("could not import SysEx: {error}")),
                     }
+                }
+            }
+            device::Request::SetChopperBreak { bank, name } => {
+                let Some(rate) = self.sample_rate() else {
+                    self.notice("the stream is not open yet".to_string());
+                    return;
+                };
+                if !matches!(self.rack.device().kind(), device::DeviceKind::Chopper) {
+                    return;
+                }
+                let shared = std::sync::Arc::clone(&self.rack.device().state);
+                let data = acid_app::persist::data_dir();
+                match panel_ui::break_picker::land_break(
+                    &mut self.panel,
+                    &shared,
+                    &bank,
+                    &name,
+                    rate,
+                    &data,
+                ) {
+                    Ok(name) => self.notice(format!("chopper break: {name}")),
+                    Err(error) => self.notice(format!("could not load break {name}: {error}")),
                 }
             }
             device::Request::SetPatch(name) => {

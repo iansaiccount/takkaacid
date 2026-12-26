@@ -4,6 +4,7 @@ pub mod actions;
 pub mod banks;
 pub mod boxed;
 pub mod break_card;
+pub mod break_picker;
 pub mod chopper_panel;
 pub mod clear;
 pub mod controls;
@@ -178,6 +179,22 @@ pub fn open_chopper_break(state: &mut PanelState, device: usize) {
     state.put_cards_away();
     state.sample_door = Some(SampleDoor::Chopper(device));
     state.open_sample_browser(chopper_browser_dir());
+}
+
+/// The CHOPPER's break card `BANKS` door: open the break-bank picker over the shared patch card, on the genre of the
+/// loaded break when it is a factory one and on the first bank otherwise. `refresh` asks `main` to fill the bank list
+/// with the player's stored breaks the frame it opens.
+pub fn open_chopper_break_banks(state: &mut PanelState, shared: &SharedState) {
+    state.put_cards_away();
+    state.patch_card.open = true;
+    state.patch_card.scroll = 0;
+    state.patch_card.bank_open = false;
+    state.patch_card.bank_scroll = 0;
+    let current = shared.chopper_break();
+    state.patch_card.bank = crate::break_banks::bank_of(&current.name)
+        .unwrap_or_else(crate::break_banks::default_bank_key)
+        .to_string();
+    state.patch_card.refresh = true;
 }
 
 /// Where the CHOPPER's break door starts the browser: its own `<data>/breaks` store when there is one, else the data
@@ -2136,13 +2153,27 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             }
         }
     }
-    // The CHOPPER's break card sits over the panel the same way: its one answer is the LOAD door.
+    // The CHOPPER's break card sits over the panel the same way: its answers are the LOAD door and the BANKS key that
+    // opens the break-bank picker.
     if matches!(state.showing_kind(), crate::device::DeviceKind::Chopper)
         && let Some(answer) = break_card::card(ui, state, shared, l.panel, s)
     {
         let device = state.face_device_number();
         match answer {
             break_card::BreakCardAnswer::Load => open_chopper_break(state, device),
+            break_card::BreakCardAnswer::Banks => open_chopper_break_banks(state, shared),
+        }
+    }
+    // The CHOPPER's break-bank picker is the chopper machine's, over the same shared card state as the synth pickers.
+    if matches!(state.showing_kind(), crate::device::DeviceKind::Chopper)
+        && let Some(answer) = break_picker::patch_card(ui, state, shared, l.panel, s)
+    {
+        let device = state.face_device_number();
+        match answer {
+            break_picker::CardAnswer::Play { bank, name } => {
+                state.device_request = Some(crate::device::Request::SetChopperBreak { bank, name });
+            }
+            break_picker::CardAnswer::Import => open_chopper_break(state, device),
         }
     }
     if let Some(answer) = sampler_panel::edit_card(ui, state, shared, l.panel, s) {

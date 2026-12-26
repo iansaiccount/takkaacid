@@ -418,6 +418,7 @@ pub fn patch_card(
             voice: tips::Control::JunoPatch,
             import: tips::Control::JunoImportSysex,
         },
+        "IMPORT SYSEX",
         tooltips,
         panel,
         s,

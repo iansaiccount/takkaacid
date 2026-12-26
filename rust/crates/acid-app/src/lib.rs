@@ -2,6 +2,7 @@ pub mod amp_env;
 pub mod arrangement;
 pub mod audio;
 pub mod automation;
+pub mod break_banks;
 pub mod chopper_control;
 pub mod clipboard;
 pub mod decoder;

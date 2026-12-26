@@ -274,6 +274,7 @@ pub fn patch_card(
             voice: tips::Control::Tx81zPatch,
             import: tips::Control::Tx81zImportSysex,
         },
+        "IMPORT SYSEX",
         tooltips,
         panel,
         s,

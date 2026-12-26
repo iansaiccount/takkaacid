@@ -716,6 +716,9 @@ pub enum Request {
     SetTx81zPatch(crate::tx81z_banks::Tx81zVoice),
     /// Open the TX81Z `.syx` file dialog for the selected TX81Z device's card.
     ImportTx81zSysex,
+    /// Play the named break from the named bank (a factory genre key, or the user bank) on the selected CHOPPER. A name
+    /// and a bank rather than bytes, because resolving and decoding needs the sample rate, which is `main`'s.
+    SetChopperBreak { bank: String, name: String },
     /// Adopt this patch on the selected device and open its edit card. `main` resolves and publishes the patch first, then
     /// calls `PanelState::open_edit_card`, so the card never paints a patch the player did not ask for.
     EditPatch(String),

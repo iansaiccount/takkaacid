@@ -4616,6 +4616,7 @@ pub fn import_sound(
             let folder = sound_folder(data_dir, name).ok_or(SoundError::Name)?;
             std::fs::create_dir_all(&folder).map_err(SoundError::Write)
         },
+        |_name| false,
     )?;
     Ok((candidate, Arc::from(samples)))
 }
@@ -4635,19 +4636,26 @@ fn plain_copy_name(wanted: &str, copy: usize) -> String {
 /// Store `encoded` under the first free plain candidate name for `wanted` — `wanted`, `wanted-2`, `wanted-3`, … — and
 /// answer the name it landed under.
 ///
-/// An existing candidate whose bytes already equal `encoded` is reused rather than duplicated; the first free candidate
-/// goes through `prepare` (which may create its folder) and is then written atomically. `path_for` maps a candidate
-/// name to its stored path. One rule for both plain-name stores — the RE-PLAYER's sounds and the CHOPPER's breaks — so
-/// a suffix or length fix cannot drift between them.
+/// A candidate the caller reserves (`taken`) is skipped as if it were on disk: the CHOPPER reserves the factory break
+/// names, so a player's break named after one lands beside it and the saved name stays unambiguous. An existing candidate
+/// whose bytes already equal `encoded` is reused rather than duplicated; the first free candidate goes through `prepare`
+/// (which may create its folder) and is then written atomically. `path_for` maps a candidate name to its stored path.
+/// One rule for both plain-name stores — the RE-PLAYER's sounds and the CHOPPER's breaks — so a suffix or length fix
+/// cannot drift between them.
 fn store_plain_file(
     wanted: &str,
     encoded: &[u8],
     path_for: impl Fn(&str) -> Option<PathBuf>,
     prepare: impl Fn(&str, &Path) -> Result<(), SoundError>,
+    taken: impl Fn(&str) -> bool,
 ) -> Result<String, SoundError> {
     let mut copy = 1usize;
     loop {
         let candidate = plain_copy_name(wanted, copy);
+        if taken(&candidate) {
+            copy += 1;
+            continue;
+        }
         let path = path_for(&candidate).ok_or(SoundError::Name)?;
         if path.is_file() {
             if std::fs::read(&path)
@@ -4860,13 +4868,31 @@ pub fn resolve_chopper_markers(bar_start: f32, bar_end: f32, duration: f32) -> (
     clamp_chopper_markers(bar_start, end, duration)
 }
 
+/// Decode a break's bytes whole — whatever container it came in — to mono at `rate` and normalise the samples to
+/// [`CEILING`](crate::normalise::CEILING).
+///
+/// No length cap: a break is the whole recording, not the sampler's ten-second slice. The one decode-and-normalise rule
+/// for a break, shared by the `LOAD` door and a factory bank selection.
+pub fn decode_break(bytes: &[u8], rate: f32) -> Result<Vec<f32>, SoundError> {
+    let decoded = crate::decoder::decode_any_full(bytes, rate).map_err(SoundError::Decode)?;
+    if decoded.is_empty() {
+        return Err(SoundError::Empty);
+    }
+    let mut samples: Vec<f32> = decoded.to_vec();
+    if !crate::normalise::apply(&mut samples, rate, Normalise::Standard) {
+        return Err(SoundError::Empty);
+    }
+    Ok(samples)
+}
+
 /// Decode a break whole — whatever container it came in — to mono at `rate`, normalise it to
 /// [`CEILING`](crate::normalise::CEILING), write it as a 16-bit mono WAV under `<data>/breaks/<name>.wav`, and answer
 /// the name it landed under and the normalised samples.
 ///
 /// No length cap: a break is the whole recording, not the sampler's ten-second slice. A source already stored at the
 /// wanted path is not overwritten: a break with identical encoded bytes is reused, and the first free `name-2`,
-/// `name-3`, … candidate takes a new WAV written atomically. Only the file name is stored, never the source path.
+/// `name-3`, … candidate takes a new WAV written atomically. The factory break names are reserved, so a player's break
+/// named after one lands beside it. Only the file name is stored, never the source path.
 pub fn import_break(
     source: &Path,
     wanted: &str,
@@ -4875,14 +4901,7 @@ pub fn import_break(
 ) -> Result<(String, Arc<[f32]>), SoundError> {
     let wanted = document_name(wanted).ok_or(SoundError::Name)?;
     let bytes = std::fs::read(source).map_err(SoundError::Read)?;
-    let decoded = crate::decoder::decode_any_full(&bytes, rate).map_err(SoundError::Decode)?;
-    if decoded.is_empty() {
-        return Err(SoundError::Empty);
-    }
-    let mut samples: Vec<f32> = decoded.to_vec();
-    if !crate::normalise::apply(&mut samples, rate, Normalise::Standard) {
-        return Err(SoundError::Empty);
-    }
+    let samples = decode_break(&bytes, rate)?;
     let encoded = crate::wav::encode(&samples, rate);
     std::fs::create_dir_all(breaks_dir(data_dir)).map_err(SoundError::Write)?;
     let candidate = store_plain_file(
@@ -4890,19 +4909,47 @@ pub fn import_break(
         &encoded,
         |name| break_path(data_dir, name),
         |_name, _path| Ok(()),
+        crate::break_banks::is_factory_break_name,
     )?;
     Ok((candidate, Arc::from(samples)))
 }
 
-/// Read and decode a stored break by name at `rate`, whole and with no length cap.
+/// Read and decode a break by name at `rate`, whole and with no length cap.
 ///
-/// A name that is not a name is [`SoundError::Name`] without touching the disk; a missing file is [`SoundError::Read`]
-/// and a file that will not decode is [`SoundError::Decode`].
+/// A factory break name resolves to its bundled bytes and is normalised, so a saved factory break reloads without a
+/// copy in the player's store; every other name is the player's WAV under `<data>/breaks/<name>.wav`. A name that is
+/// not a name is [`SoundError::Name`] without touching the disk; a missing break is [`SoundError::Read`] and a file
+/// that will not decode is [`SoundError::Decode`].
 pub fn load_break(name: &str, rate: f32, data_dir: &Path) -> Result<Arc<[f32]>, SoundError> {
     let name = document_name(name).ok_or(SoundError::Name)?;
+    if let Some((_, bytes)) = crate::break_banks::find_factory_break(&name) {
+        return decode_break(bytes, rate).map(Arc::from);
+    }
     let path = break_path(data_dir, &name).ok_or(SoundError::Name)?;
     let bytes = std::fs::read(&path).map_err(SoundError::Read)?;
     crate::decoder::decode_any_full(&bytes, rate).map_err(SoundError::Decode)
+}
+
+/// The player's own breaks under `<data>/breaks/`: the WAV stems, sorted, with the factory break names left out so a
+/// file dropped in under one can never be listed as a user break.
+pub fn list_breaks(data_dir: &Path) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(breaks_dir(data_dir)) else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = entries
+        .filter_map(|entry| entry.ok())
+        .filter(|entry| entry.path().extension().and_then(|e| e.to_str()) == Some("wav"))
+        .filter_map(|entry| {
+            entry
+                .path()
+                .file_stem()
+                .map(|stem| stem.to_string_lossy().into_owned())
+        })
+        .filter(|name| document_name(name).is_some())
+        .filter(|name| !crate::break_banks::is_factory_break_name(name))
+        .collect();
+    names.sort();
+    names
 }
 
 /// Load every CHOPPER's wanted break at `rate`, the frame the stream opens or a document names one. Answers the
