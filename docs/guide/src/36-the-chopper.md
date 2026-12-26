@@ -6,7 +6,7 @@ A ninth kind of device: **`CHOPPER`** is a breakbeat slicer. It holds one break,
 step, and plays a section when a note reaches the machine. Add one with `+` on the strip and pick `CHOPPER`
 ([`18-a-rack-of-devices`](18-a-rack-of-devices.md)); it arrives as `CHOPPER n` with no break loaded at all, so it is
 silent and its break heading reads `NO BREAK` until you load a break or pick one from the break banks.
-A new chopper opens on the whole break in order — slice 1 on cell 1, slice 2 on cell 2, and so on — and `CLEAR`
+A new chopper opens on the whole break in order — slice 1 on cell 1, slice 2 on cell 2, and so on — and `RESET`
 restores that same in-order pattern, so a chopper always has a playable default.
 
 It is the sampler family with its zone map replaced by a **slice table** and its pitch tracking replaced by a `SPEED`
@@ -22,10 +22,11 @@ keys beside it, stepping and wrapping through `HALF`, `NORM` and `DOUBLE`; it la
 Beneath the tone row sit the three effect-style boxes (`ADSR`, `LFO1` and `LFO2`) with the sampler's captions, including
 the LFO dials' `RETRIG`. Below those is the shared performance row
 ([`10-performance-row`](10-performance-row.md)) with the break heading in its open middle, and the band's upper row
-holds the `REPEAT RANDOM` key and the `AMOUNT` dial. The mini preview and the switch row are the roll family's:
-`ROLL` opens the roll, `RANDOM` rolls a fresh pattern of one-cell slice notes (always from the slice rows, never the
-scale or a chord), `GRID`, copy and paste all work, and the MIDI effects are not offered on a chopper's track because
-its notes are slice triggers, not pitches.
+holds the `REPEAT RANDOM` key and the `AMOUNT` dial. The chopper drops the shared row's `CHROM` scale — its `RESET`
+key sits in that cell and puts the pattern back to the whole break in order. The mini preview and the switch row are
+the roll family's: `ROLL` opens the roll, `RANDOM` rolls a fresh pattern of one-cell slice notes (always from the slice
+rows, never the scale or a chord), `GRID`, copy and paste all work, and the MIDI effects are not offered on a chopper's
+track because its notes are slice triggers, not pitches.
 
 ## Slicing
 

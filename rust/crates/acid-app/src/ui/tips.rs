@@ -288,6 +288,7 @@ catalogue! {
     ChopperSpeed => Tip { title: "SPEED", what: "How fast the slices play: HALF is an octave down, NORM is the break's own speed, DOUBLE is an octave up. It repitches the break like a tape, so the note you play picks the slice rather than its pitch.", shortcut: None },
     ChopperRepeatRandom => Tip { title: "REPEAT RANDOM", what: "When on, each bar wrap re-rolls which slice fires on which step, with AMOUNT deciding how many steps change. The stored pattern is untouched and comes back when the key is turned off.", shortcut: None },
     ChopperAmount => Tip { title: "AMOUNT", what: "How much REPEAT RANDOM changes each bar: at the left nothing moves, at the right every step re-rolls its slice and gate.", shortcut: None },
+    ChopperReset => Tip { title: "RESET PATTERN", what: "Puts the pattern back to the whole break playing in order: slice 1 on cell 1, slice 2 on cell 2, and so on.", shortcut: None },
     BreakBank => Tip { title: "BREAK BANK", what: "Chooses which bank the break picker lists: one of the nine bundled genre banks, or your own breaks imported into the breaks store. Factory banks are read-only.", shortcut: None },
     BreakChoice => Tip { title: "BREAK CHOICE", what: "One break in the chosen bank. Clicking it loads the break's samples and bar markers into this CHOPPER and marks the song unsaved.", shortcut: None },
     BreakImport => Tip { title: "IMPORT BREAK", what: "Opens the file browser on the breaks store so an audio file can be imported, decoded, normalised and listed under your own breaks.", shortcut: None },

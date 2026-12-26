@@ -22,23 +22,10 @@ pub fn clear(state: &mut PanelState, shared: &SharedState, now: Instant) {
         clear::Click::Cleared => {
             clear::disarm(state);
             // CLEAR empties the bar without leaving it: a key a player meets in the first minute must not
-            // silently turn thirty-two keys into sixteen. A chopper's CLEAR instead resets to the whole break
-            // playing in order, so the player always has a playable default.
-            let cleared = match shared.kind {
-                DeviceKind::Chopper => {
-                    Arc::new(acid_core::chopper::play_in_order(shared.pattern().grid))
-                }
-                DeviceKind::Acid
-                | DeviceKind::Drums
-                | DeviceKind::Sampler
-                | DeviceKind::PolySampler
-                | DeviceKind::Fm
-                | DeviceKind::Juno
-                | DeviceKind::Tx81z
-                | DeviceKind::RePlayer => Arc::new(Pattern::empty_in(shared.pattern().grid)),
-            };
-            shared.set_pattern(Arc::clone(&cleared));
-            state.pattern = cleared;
+            // silently turn thirty-two keys into sixteen.
+            let empty = Arc::new(Pattern::empty_in(shared.pattern().grid));
+            shared.set_pattern(Arc::clone(&empty));
+            state.pattern = empty;
             super::roll::cancel_step_entry(state);
             state.dirty = true;
         }

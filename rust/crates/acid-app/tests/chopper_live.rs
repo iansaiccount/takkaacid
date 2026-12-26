@@ -645,13 +645,14 @@ fn the_chopper_face_draws_its_dials_speed_adsr_lfos_and_keys() {
         "NO BREAK",
         "REPEAT RANDOM",
         "AMOUNT",
+        "RESET",
     ] {
         assert!(
             text.iter().any(|line| line == wanted),
             "the face paints {wanted:?}: {text:?}"
         );
     }
-    let unwanted = ["ZONE", "PATCH", "HALF", "DOUBLE"];
+    let unwanted = ["ZONE", "PATCH", "HALF", "DOUBLE", "CHROM"];
     for absent in unwanted {
         assert!(
             !text.iter().any(|line| line == absent),
@@ -1203,7 +1204,7 @@ fn a_chopper_control_can_be_learned_from_the_face() {
 }
 
 #[test]
-fn clear_on_a_chopper_resets_to_the_break_playing_in_order() {
+fn clear_on_a_chopper_empties_the_pattern_like_every_device() {
     let shared = SharedState::for_kind(DeviceKind::Chopper);
     let mut panel = PanelState::default();
     let now = std::time::Instant::now();
@@ -1217,10 +1218,34 @@ fn clear_on_a_chopper_resets_to_the_break_playing_in_order() {
     assert!(panel.clear_armed_at.is_some(), "the first click arms");
     acid_app::ui::actions::clear(&mut panel, &shared, now);
 
+    assert!(
+        shared.pattern().notes().next().is_none(),
+        "CLEAR empties a chopper like every other device"
+    );
+    assert!(panel.clear_armed_at.is_none(), "and disarms again");
+}
+
+#[test]
+fn reset_on_a_chopper_restores_the_break_playing_in_order() {
+    let (mut panel, shared) = a_chopper();
+    let ctx = Context::default();
+
+    // A non-default pattern so RESET has something to replace.
+    let mut scrambled = Pattern::empty_in(Grid::Sixteenth);
+    scrambled.add_note(Note::new(Pitch::C, 3, DEFAULT_VELOCITY, false, 2, 1));
+    shared.set_pattern(Arc::new(scrambled));
+    panel.pattern = shared.pattern();
+
+    let l = layout(screen());
+    let reset_rect = acid_app::ui::layout::control_rect(acid_app::ui::perform::cell(
+        l.perform.area,
+        acid_app::ui::perform::Perform::Scale,
+    ));
+    click(&ctx, &mut panel, &shared, reset_rect.center());
+
     assert_eq!(
         *shared.pattern(),
         acid_core::chopper::play_in_order(Grid::Sixteenth),
-        "CLEAR on a chopper resets to every slice in order"
+        "RESET restores the whole break in order"
     );
-    assert!(panel.clear_armed_at.is_none(), "and disarms again");
 }

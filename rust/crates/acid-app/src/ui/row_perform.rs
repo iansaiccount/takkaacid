@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use eframe::egui;
 
+use crate::device::DeviceKind;
 use crate::knobs::snap_to_detent;
 use crate::midi;
 use crate::state::SharedState;
@@ -199,34 +200,68 @@ pub(super) fn draw(
     }
 
     // SCALE snaps on release, never mid-drag: a frame-by-frame snap pulls the position back onto the detent it
-    // started from, and a slow drag could never cross a midpoint.
-    let mut position = state.scale_knob;
-    let response = perform_knob(
-        ui,
-        scale_cell,
-        band_height,
-        s,
-        "scale",
-        state.scale.name(),
-        &mut position,
-        p,
-    );
-    tips::hover_value(&response, state.help(), tips::Control::Scale, || {
-        scale::scale_from_position(position).name().to_string()
-    });
-    if !learning {
-        state.scale_knob = position.clamp(0.0, 1.0);
-        if !response.dragged() {
-            // The knob lands on a scale's detent; read the scale back off the snapped position so the two cannot drift.
-            state.scale_knob = snap_to_detent(
-                state.scale_knob,
-                scale::scale_from_position,
-                scale::scale_position,
-            );
-            let snapped = scale::scale_from_position(state.scale_knob);
-            if snapped != state.scale {
-                state.scale = snapped;
+    // started from, and a slow drag could never cross a midpoint. A chopper has no scale — its RANDOM rolls slice
+    // notes — so the scale cell is the chopper's RESET key instead.
+    match state.showing_kind() {
+        DeviceKind::Chopper => {
+            let reset_rect = layout::control_rect(scale_cell);
+            if switch_key(
+                ui,
+                state,
+                Key {
+                    id: "reset-pattern",
+                    rect: reset_rect,
+                    label: "RESET",
+                    lit: false,
+                    control: tips::Control::ChopperReset,
+                    target: None,
+                },
+                p,
+            ) && !learning
+            {
+                let reset = Arc::new(acid_core::chopper::play_in_order(shared.pattern().grid));
+                shared.set_pattern(Arc::clone(&reset));
+                state.pattern = reset;
                 state.dirty = true;
+                super::clear::disarm(state);
+            }
+        }
+        DeviceKind::Acid
+        | DeviceKind::Drums
+        | DeviceKind::Sampler
+        | DeviceKind::PolySampler
+        | DeviceKind::Fm
+        | DeviceKind::Juno
+        | DeviceKind::Tx81z
+        | DeviceKind::RePlayer => {
+            let mut position = state.scale_knob;
+            let response = perform_knob(
+                ui,
+                scale_cell,
+                band_height,
+                s,
+                "scale",
+                state.scale.name(),
+                &mut position,
+                p,
+            );
+            tips::hover_value(&response, state.help(), tips::Control::Scale, || {
+                scale::scale_from_position(position).name().to_string()
+            });
+            if !learning {
+                state.scale_knob = position.clamp(0.0, 1.0);
+                if !response.dragged() {
+                    state.scale_knob = snap_to_detent(
+                        state.scale_knob,
+                        scale::scale_from_position,
+                        scale::scale_position,
+                    );
+                    let snapped = scale::scale_from_position(state.scale_knob);
+                    if snapped != state.scale {
+                        state.scale = snapped;
+                        state.dirty = true;
+                    }
+                }
             }
         }
     }

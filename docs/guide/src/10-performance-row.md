@@ -62,8 +62,7 @@ shortcut letter on every button that has one — `CLEAR` (`Shift+C`), `RANDOM` (
 ## `CLEAR`
 
 The row's only destructive key, and it asks twice: the first click arms it and the key itself says `CLEAR?`, the second
-empties the bar's steps — and on a PolySampler its notes with them; a CHOPPER's resets to the whole break in order
-instead (slice 1, slice 2, …). **`Shift+C`** is the same arm-then-clear key from the
+empties the bar's steps — and on a PolySampler its notes with them. **`Shift+C`** is the same arm-then-clear key from the
 keyboard: the first press prints `CLEAR?` and the second empties the bar. An arm goes stale after a couple of seconds, and anything
 that changes the pattern — a step, an
 octave move, a `RANDOM`, a pattern switch — disarms it, so the second click always means the empty you were just asked about.
