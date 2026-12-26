@@ -2,6 +2,7 @@ pub mod adsr;
 pub mod analysis;
 pub mod bank;
 pub mod cab;
+pub mod chopper;
 pub mod clock;
 pub mod drive;
 pub mod drums;
