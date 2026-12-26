@@ -177,7 +177,7 @@ there.
   `SharedState` methods listed above; `SavedRepeatRandom`, `SavedDevice.repeat_random`, `SavedChopper.bars`,
   `SAVE_VERSION = 48`.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - `repeat_random_control` unit tests: `BARS_STEPS == [1, 2, 4, 8, 16]`, default 1, `bars_index`/`bars_from_index`
     round trip and nearest snapping for hand-edited values (`0 → 1`, `3 → 2`, `12 → 8`, `99 → 16`), ASCII/no glyphs.
   - `state` unit test: a fresh `SharedState` for each non-drum kind starts `repeat_random() == false`,
@@ -196,14 +196,14 @@ there.
       the default chopper half (update its expected upgraded version to 48, assert `chopper.bars == 1`).
     - sanitise snaps a hand-edited `SavedDevice.repeat_random.bars` and `SavedChopper.bars` to the catalogue.
   - Update every `SavedDevice`/`SavedChopper` struct literal in tests for the new fields.
-- [ ] **Step 2: Run the tests and confirm the failures** (missing module/fields/methods).
-- [ ] **Step 3: Implement** the catalogue, state methods (keep `DEFAULT_CHOPPER_AMOUNT` unchanged), save structs,
+- [x] **Step 2: Run the tests and confirm the failures** (missing module/fields/methods).
+- [x] **Step 3: Implement** the catalogue, state methods (keep `DEFAULT_CHOPPER_AMOUNT` unchanged), save structs,
   `saved_device_from`/`apply_device`/`apply_chopper`/sanitise with exhaustive kind matches, then update callers of
   the renamed flag (`chopper_control`, `midi::performance`, `repeat_random.rs`).
-- [ ] **Step 4: Run the full gates** from `rust/`:
+- [x] **Step 4: Run the full gates** from `rust/`:
   `cargo nextest run --workspace && cargo clippy --workspace --all-targets -- -D warnings && cargo fmt --check`.
   Expected PASS.
-- [ ] **Step 5: Update `## Progress` and commit** (`git commit -m "Generalise REPEAT RANDOM state and bump the save to v48"`).
+- [x] **Step 5: Update `## Progress` and commit** (`git commit -m "Generalise REPEAT RANDOM state and bump the save to v48"`).
 
 ---
 
@@ -387,3 +387,4 @@ there.
 
 - **Plan written:** branch `phase-54-repeat-random-everywhere` created off `main` (PR #99 merged as `74661e7b`).
   Plan file written; no code changed yet.
+- Task 1: done. Generic repeat-random state and the v48 save contract: `repeat_random_control` (`BARS_STEPS = [1, 2, 4, 8, 16]`, `DEFAULT_BARS = 1`, `bars_index`/`bars_from_index`/`bars_nearest`); `SharedState::chopper_repeat_random` replaced by `repeat_random: AtomicBool` plus `repeat_random_bars` (default 1), `repeat_random_density` (0.5) and `repeat_random_scale` (`Scale::Chromatic`, read clamped through `Scale::from_index`) with their getters/setters; `chopper_amount` and the runner's phase-53 behaviour unchanged. `SAVE_VERSION` 47 -> 48: `SavedDevice::repeat_random: SavedRepeatRandom { on, bars }` appended after `chopper` and `SavedChopper::bars` appended after `lfos`. Ruling 6 wiring is exhaustive over `DeviceKind`: the chopper half owns the flag/bars for `Chopper` (base written default, ignored on apply), the base half owns it for every other kind (chopper half not read); sanitise snaps both `bars` fields through `bars_nearest`. Also renamed `tips::Control::ChopperRepeatRandom` to `RepeatRandom` (the minimal rename Task 1's tip mapping needed; Task 3 adds `RepeatRandomBars` and the reword) and updated the old callers in `ui/chopper_panel.rs`, `chopper_control`, `midi::performance`, `repeat_random` and the tests `persist.rs`, `chopper_live.rs`, `performance.rs`, `record.rs`, `rack_recall.rs`. Tests: `repeat_random_control` unit tests, `state::tests::repeat_random_defaults_and_setters_follow_the_catalogue`, the v48 pin plus generic acid/sampler round trip, chopper v48 round trip with bars, v47 and v46 old-document opens, and sanitise snapping. Gates: `cargo nextest run --workspace` 2650 passed, 1 skipped; `cargo clippy --workspace --all-targets -- -D warnings` clean; `cargo fmt --check` clean. Commit `cd32f9a`. No guide change (phase non-goal).
