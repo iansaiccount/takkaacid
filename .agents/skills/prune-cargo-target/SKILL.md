@@ -41,7 +41,7 @@ Rules of thumb:
   `cat /proc/<rustc-pid>/task/*/wchan`; `__x64_sys_getdents64` or `btrfs_inode_lock` means this.
 
 It is **not** the cause of a slow test *run* phase: the gates use `cargo nextest run
---workspace` (2588 tests in ~18 s, CPU-bound across 24 cores).
+--workspace` (2588 tests in ~3 s with `[profile.test] opt-level = 1`).
 
 ## Prune
 
@@ -96,7 +96,7 @@ cd rust
 ls -U target/debug/deps | wc -l     # should be back to a few thousand
 touch crates/acid-app/src/lib.rs
 time cargo test --workspace --no-run
-cargo test --workspace
+cargo nextest run --workspace
 ```
 
 ## Do not
