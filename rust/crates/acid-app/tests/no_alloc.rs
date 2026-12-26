@@ -609,6 +609,67 @@ fn the_audio_path_never_allocates_an_fm_machine() {
     );
 }
 
+/// A CHOPPER playing slice triggers from its pattern and held slice keys: the slice table, the ten-voice pool and the
+/// break `Arc` it was handed are all fixed or already loaded, so the mix path allocates nothing.
+#[test]
+fn the_audio_path_never_allocates_a_chopper_slice() {
+    let mut rack = Rack::from_saved(&persist::SavedState::default());
+    let index = rack.add(DeviceKind::Chopper).expect("room for a chopper");
+    let state = Arc::clone(&rack.devices()[index].state);
+    // A short synthetic break, built here on this side of the counter: a break is a load, and what the window measures
+    // is a block that plays one. It only needs to be non-empty for the slices to have a span.
+    let len = (RATE * 0.5) as usize;
+    let sample: Arc<[f32]> = (0..len)
+        .map(|i| (std::f32::consts::TAU * 220.0 * i as f32 / RATE).sin() * 0.5)
+        .collect::<Vec<_>>()
+        .into();
+    state.set_chopper_break("STUB".to_string(), sample, 0.0, 0.5);
+    // A slice trigger every other step, cycling through the slices, so the sequencer strikes by MIDI 36 + i for the
+    // whole measured window and not only once.
+    let mut pattern = Pattern::empty();
+    for (step, slice) in (0..8u8).map(|at| (at * 2, at)) {
+        let (pitch, octave) =
+            acid_app::ui::edit::from_midi_note(acid_core::chopper::SLICE_BASE + slice);
+        pattern
+            .add_note(acid_core::pattern::Note::new(
+                pitch, octave, 120, false, step, 1,
+            ))
+            .expect("room in the note table");
+    }
+    state.set_pattern(Arc::new(pattern));
+    state.notes.press(acid_core::chopper::SLICE_BASE);
+    state.notes.press(acid_core::chopper::SLICE_BASE + 4);
+    state.notes.press(acid_core::chopper::SLICE_BASE + 11);
+    rack.set_transport(acid_app::device::Transport::Playing);
+    state.set_amp_env(AmpEnvSettings {
+        attack: 0.2,
+        decay: 0.3,
+        sustain: 0.4,
+        release: 0.5,
+    });
+    let mut mixer = Mixer::new(RATE, 2, rack.bus(), false);
+    let mut mix = vec![0.0f32; 2_048];
+    let mut mix_r = vec![0.0f32; 2_048];
+    mixer.render(&mut mix, &mut mix_r); // warm-up: builds the slot, hands it the break and the pattern
+    reset();
+    let mut peak = 0.0f32;
+    for step in 0..25usize {
+        state.set_amp_env_control(AmpEnvControl::Decay, (step * 4) as f32 / 100.0);
+        mixer.render(&mut mix, &mut mix_r);
+        peak = mix
+            .iter()
+            .chain(mix_r.iter())
+            .fold(peak, |most, sample| most.max(sample.abs()));
+    }
+    let chopped = count();
+    // A silent window would pass the zero-allocation assertion without exercising a slice, so pin the sound first.
+    assert!(peak > 0.0, "the chopper played no slice in the window");
+    assert_eq!(
+        chopped, 0,
+        "a chopper playing slices allocated {chopped} times in the mix path"
+    );
+}
+
 /// The performance map's MIDI thread applies scoped targets, cycles selectors and leaves drum kit edits in lock-free
 /// mailboxes without allocating. The UI thread's kit seam is what later copies a kit and marks it dirty.
 #[test]

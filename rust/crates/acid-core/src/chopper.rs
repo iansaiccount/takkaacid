@@ -311,6 +311,8 @@ pub struct Chopper {
     sample_rate: f32,
     sequencer: Sequencer,
     player: PolyPlayer<ChopperMachine>,
+    /// Present only to keep the `PolyPlayer` seam uniform with the sampler: `accepts_midi_fx()` is false for a
+    /// chopper, so the renderer never arms this bridge — a chopper's notes are slice triggers, not pitches.
     bridge: FxBridge,
     pattern: PolyPatternFx,
     next_pattern_token: Token,
