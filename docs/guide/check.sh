@@ -521,7 +521,7 @@ for fact in \
   'no normalise key on any door' 'imports raw' 'identical audio' \
   'in place' 'no copy' 'peak-normalises the kept ten-second slice to' \
   'lifts a quiet body to an RMS of `0.25` under that ceiling' \
-  'already-loud' 'patches/<PATCH>/' '<data>/sounds/<name>/<name>.wav' \
+  'already-loud' 'patches/<KIND>/<PATCH>/' '<data>/sounds/<name>/<name>.wav' \
   'reopens the sample card' 'reopens this card' 'migrates into'; do
   grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
 done
@@ -566,19 +566,30 @@ for fact in 'No door shows a normalise key' \
             'identical audio already in that folder is reused rather than copied beside' \
             'reuses the same sound name and folder in place' \
             '`NEW PATCH FROM A SAMPLE` lands beside as `NAME (2)`' \
-            '`patches/<PATCH>/`' '<data>/sounds/<name>/<name>.wav' \
+            '`patches/<KIND>/<PATCH>/`' '<data>/sounds/<name>/<name>.wav' \
             'the vocoder'"'"'s sample store, flat' \
             'opens the new patch'"'"'s edit card after the import' \
             '`LOAD` reopens the sample card'; do
   grep -qF -- "$fact" src/20-reference.md || { echo "page 20 lost: $fact"; exit 1; }
 done
 # Page 2: the install overview names the folders, the flat vocoder store and the two editor cards' keys.
-for fact in '`patches/` — one folder per sampler or PolySampler patch' \
+for fact in '`patches/` — two device-kind folders, `patches/SAMPLER/` and `patches/POLYSAMPLER/`' \
             '`sounds/` — one folder per RE-PLAYER sample' \
             '`vocoder/` — the vocoder'"'"'s sample store, flat' \
             'The sample browser has no normalise key on any door'; do
   grep -qF -- "$fact" src/02-install.md || { echo "page 2 lost: $fact"; exit 1; }
 done
+# Phase 52: custom sampler patches live under their device kind's folder (`SAMPLER` or `POLYSAMPLER`), a patch made by
+# the other kind is copied into the using kind's folder, and old flat folders migrate into both. Positive pins read the
+# flattened book; the gone guards keep the retired flat layout out.
+for fact in 'patches/SAMPLER/<PATCH>/' 'patches/POLYSAMPLER/<PATCH>/' \
+            'copies it into this kind'"'"'s folder' \
+            'The patch card lists the custom patch names from both kind folders' \
+            'migrated into both kind folders'; do
+  grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
+done
+gone 'patches/<PATCH>/' "the guide still gives the flat patch path"
+gone '`patches/` — one folder per' "the guide still describes one flat patches folder"
 gone 'NORM: STD' "the guide names the retired browser normalise caption"
 gone 'NORM: MAX' "the guide names the retired browser normalise caption"
 gone 'resets to `STD` every time the browser opens' "the guide resets a browser normalise choice"

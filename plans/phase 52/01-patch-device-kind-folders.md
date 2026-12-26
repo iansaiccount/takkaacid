@@ -377,4 +377,20 @@ pub fn land_rename(
 - Task 3 untouched; noticed for it: `docs/guide/src/02-install.md`, `26-the-sampler.md`, `20-reference.md` and
   `docs/guide/check.sh` still describe the flat `patches/<PATCH>/` path, and `docs/guide/src/img/README.md` screenshot
   recipes still name `patches/GUIDE PAD/` (not listed in Task 3's files).
-- Task 3: pending.
+- Task 3: done. `docs/guide/src/02-install.md` replaces the single `patches/` bullet with the two kind folders
+  (`patches/SAMPLER/`, `patches/POLYSAMPLER/`), the patch card's union listing, copy-on-pick/edit, kind-local edit/rename/
+  delete and legacy migration. `docs/guide/src/26-the-sampler.md` states the two paths
+  `<data>/patches/SAMPLER/<PATCH>/` and `<data>/patches/POLYSAMPLER/<PATCH>/`, the copy rule (whole folder, never
+  overwriting an existing copy), kind-local rename/delete and migration; its RENAME and DELETE PATCH bullets now say
+  devices of that kind follow or are cleared. `docs/guide/src/20-reference.md` updates the `patches/<KIND>/<PATCH>/`
+  table row and the patch-row, pencil, RENAME and DELETE PATCH gestures. `docs/guide/check.sh` replaces the flat
+  `patches/<PATCH>/` pins with `patches/<KIND>/<PATCH>/`, updates the page-2 pin, and adds Phase 52 pins for
+  `patches/SAMPLER/<PATCH>/`, `patches/POLYSAMPLER/<PATCH>/`, the copy sentence, the union listing and migration, plus
+  `gone` guards for `patches/<PATCH>/` and for the old `patches/` "one folder per" wording.
+- Task 3 gates: `./docs/guide/check.sh` printed `guide: ok`; `cargo test --workspace`, `cargo clippy --workspace
+  --all-targets -- -D warnings`, `cargo fmt --check` — all green. No `takka-acid` or `Xvfb` process was left running.
+- Task 3 rulings: `rust/crates/acid-app/src/ui/tips.rs` was left unchanged because none of its tips names the patch
+  path or the folder layout (`SamplerPatch`, `SamplerEdit`, `SamplerRename`, `SamplerSave` and `SamplerDeletePatch`
+  speak of the patch card, folder and document without a path), so no tooltip can contradict the kind folders.
+  `docs/guide/src/img/README.md` screenshot recipes were left unchanged because they record past sessions and
+  `check.sh` does not read that file.

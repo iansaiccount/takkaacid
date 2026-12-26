@@ -53,9 +53,13 @@ not set. What is in there:
 - `kits/` — one folder per kit you have made or imported, each holding a `kit.json` and one WAV per sampled voice. The three
   kits that ship are inside the app, so they have no folder here, and the folder appears the first time you save a session
   that plays an edited or imported one ([`22-the-drum-machine`](22-the-drum-machine.md)).
-- `patches/` — one folder per sampler or PolySampler patch of your own, `<PATCH>/`, holding its `patch.json` and a WAV per
-  zone. Imports are raw; a file already in the folder or identical audio is reused instead of copied beside, and the edit
-  card's `NORM STD` / `NORM MAX` keys rewrite the selected zone's WAV in place ([`26-the-sampler`](26-the-sampler.md)).
+- `patches/` — two device-kind folders, `patches/SAMPLER/` and `patches/POLYSAMPLER/`, each holding one folder per
+  patch of your own, `<PATCH>/`, with its `patch.json` and a WAV per zone. A patch belongs to the kind that made it; the
+  patch card lists the names from both kind folders, and picking or editing a patch the other kind made copies its whole
+  folder into this kind's folder first, so edits, renames and deletes stay in that kind's copy. Imports are raw; a file
+  already in the folder or identical audio is reused instead of copied beside, and the edit card's `NORM STD` /
+  `NORM MAX` keys rewrite the selected zone's WAV in place ([`26-the-sampler`](26-the-sampler.md)). Old flat patch folders
+  are migrated into both kind folders the first time the app runs.
 - `sounds/` — one folder per RE-PLAYER sample, `<NAME>/`, holding its `<NAME>.wav`: the whole imported file, raw. An old
   flat `<data>/sounds/<NAME>.wav` moves into its folder the first time it is loaded or imported, an identical re-import reuses
   the same name and folder, and the sample card's `NORM STD` / `NORM MAX` keys rewrite that WAV in place, with no copy
