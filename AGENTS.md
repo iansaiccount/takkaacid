@@ -64,20 +64,20 @@ should list no server you opened. Check this at the end of every task, not only 
 
 ### What the gates cost, and why they were slow
 
-Measured on 2026-12-13, 24 cores, `btrfs` over `dm-crypt`, warm tree:
+Measured on 2026-12-26, 24 cores, `btrfs` over `dm-crypt`, warm tree (suite grown to 155
+test binaries: 92 `acid-app` integration tests + 63 `acid-core` ones):
 
 | step | cost |
 | --- | --- |
-| `cargo test --workspace`, run phase (97 test binaries) | **~116 s** |
-| `cargo test --workspace --no-run` after touching `acid-app`'s lib (52 test binaries relinked) | 7-8 s |
-| cold `cargo test --workspace --no-run` from an empty `target` | 40 s |
-| `cargo clippy --workspace --all-targets` warm / cold | 0.1 s / 22 s |
-| `cargo fmt --check` | 0.4 s |
-| `target/` after all of the above | 7.6 GB |
+| `cargo test --workspace`, run phase (155 test binaries, run serially by cargo) | **~3 min 24 s** |
+| `cargo test --workspace --no-run` after touching `acid-app`'s lib (96 test binaries relinked, pruned tree) | 17-19 s |
+| the same relink with an unpruned `deps/` (2.9 M entries) | **55 s** |
+| `cargo clippy --workspace --all-targets` / `cargo fmt --check` | 0.1 s / 0.4 s |
+| `target/` after a prune / unpruned | ~19 GB / 54 GB |
 
 The gates are not slow to *compile*; they are slow to *link* and slow to *run*. Every `tests/*.rs` in
 `crates/acid-app` is its own crate that statically links egui, eframe and std, so `--all-targets` links
-~95 separate executables, and one edit under `src/` relinks all 52 app ones.
+~155 separate executables, and one edit under `src/` relinks all 96 `acid-app` ones.
 
 Two things used to make that catastrophic, and both are now fixed; do not undo them without measuring:
 
@@ -86,17 +86,21 @@ Two things used to make that catastrophic, and both are now fixed; do not undo t
    same relink-after-an-edit took **509 s**. Line tables keep `backtrace` and breakpoints working. If a full
    `debug = 2` is ever needed, set it in a temporary env var (`CARGO_PROFILE_DEV_DEBUG=2`) for that one
    command, never in the manifest.
-2. **`target/debug/deps` collects orphaned `.rcgu.o` files.** A rustc killed mid-link - an agent tool timeout,
-   a `Ctrl-C`, a CI kill - leaves one object file per codegen unit behind, and each name carries a per-session
-   segment, so no later build ever reuses or removes them. This tree had grown **1 084 857** of them in one
-   directory. They are pure garbage; remove them with `find rust/target -name '*.rcgu.o' -delete`, and never
-   delete anything else inside `deps` by hand.
+2. **`target/debug/deps` collects orphaned build clutter and it is never garbage-collected.** Every test-crate
+   compile with `split-debuginfo = "unpacked"` drops per-CGU `.dwo` sidecars into `deps/` (~6 k new names per
+   relink, hard-linked to the incremental copy); killed rustc runs leave `.rcgu.o` objects; crate-hash changes
+   leave old `-<hash>` binaries (each ~136 MB, 586 of them had piled up). By 2026-12-26 `deps/` held **2.89 M
+   entries** (2.75 M unreferenced `.dwo`, 87 k `.rcgu.o`) and `rustc` walks `deps/` with `getdents64` while
+   linking, so 24 parallel links serialized on the btrfs directory inode lock: 55 s instead of 18 s. Run the
+   `prune-cargo-target` skill (`.agents/skills/prune-cargo-target/`) whenever `ls -U rust/target/debug/deps |
+   wc -l` is over ~100 k or a warm relink exceeds ~20 s; it keeps only Cargo's live artifacts and the `.dwo`
+   names they reference, and never delete anything else inside `deps` by hand.
 
 Two more, when the gates still feel slow:
 
 - **Finish the whole cycle with one writer.** Two `cargo` invocations in this workspace at once - an agent's
   `clippy` beside a human's `test` - serialize on the target directory and each appears to hang.
-- **The run phase is now the biggest item**, and it is 97 processes deep. `cargo nextest run --workspace`
+- **The run phase is now the biggest item**, and it is 155 processes deep. `cargo nextest run --workspace`
   runs test *binaries* in parallel and per-test parallel within them, and is the one change left that would
   cut it; `mold` (or `lld`) as the linker is the next one for the link step. Neither is installed here.
 
