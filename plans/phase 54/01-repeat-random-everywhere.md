@@ -366,11 +366,11 @@ there.
 
 **Files:** none edited by the reviewer.
 
-- [ ] Dispatch a fresh read-only reviewer subagent (strong tier) with this plan's **Files and Interfaces** and
+- [x] Dispatch a fresh read-only reviewer subagent (strong tier) with this plan's **Files and Interfaces** and
   **Review Focus** blocks and the branch diff against `main`. It answers: does the branch do what the plan said and
   only that; does it break an AGENTS.md convention (no `_` arms, no `==` on catalogues, one list per fact, save
   contract, no audio-path allocation, no font glyphs, no guide edits); what is left untested and is that deliberate.
-- [ ] Apply the findings on the branch (or record the disagreement with the reason), re-run all gates, update
+- [x] Apply the findings on the branch (or record the disagreement with the reason), re-run all gates, update
   `## Progress`, and commit. Do not merge until the branch is reviewed and green.
 - [ ] Push the branch and open a PR to `main` with `gh pr create` (never push directly to `main`).
 
@@ -405,7 +405,7 @@ there.
   toggle and stepper interaction with well text), a tips unit test, `tests/chopper_live.rs`'s face regression gains
   `BARS` and non-overlap, and `tests/sampler_live.rs`'s acid top-row tests now pin the cluster instead of an empty
   row. Gates: `cargo nextest run --workspace` 2663 passed, 1 skipped; `cargo clippy --workspace --all-targets -- -D warnings`
-  clean; `cargo fmt --check` clean. Commit `93371364`. No guide change (phase non-goal).
+  clean; `cargo fmt --check` clean. Commit `8e79b04f`. No guide change (phase non-goal).
 
 - Task 4: done. The acid tone row moved up to the shared top-row position. `layout()` sets `PanelLayout.knobs.cells`
   from `knob_rows(knobs_area).tone.cells`, so the acid's seven cells are rect-for-rect the tone cells every other face
@@ -421,3 +421,5 @@ there.
   callers (`knob.rs`, `stepper.rs`, `layout.rs` tests) and was left in place as Task 4's files are layout/row_knobs/tests.
   Gates: `cargo nextest run --workspace` 2665 passed, 1 skipped; `cargo clippy --workspace --all-targets -- -D warnings`
   clean; `cargo fmt --check` clean. No guide change (phase non-goal).
+
+- Task 5 review: read-only reviewer on the strong tier read the branch against the plan/spec and AGENTS.md and found no functional defects (randomiser parity, BARS counter, v48 save contract, exhaustive matches, record publish path, faces/layout all verified). Findings acted on: corrected Task 3's recorded commit hash (the earlier commit was amended to `8e79b04f`) and added Task 4's commit hash `160850af`. Noted for the ledger: `knob::tone_face` now has only test callers (rule 9; deferred in Task 4, kept for its test geometry and can be folded into tests in a later tidy); the guide still describes only the chopper's old two upper-row controls (the guide/screenshots are an explicit spec non-goal until the player checks the behaviour, and must follow before any guide-touching push); `SavedDevice.repeat_random` is written off for `Drums` though inert (ruling 6's exhaustive base ownership, harmless); untick-commit into the bank plus `panel.dirty` is the existing phase-53 main path and its publish path is tested for non-chopper kinds too, while a record-pass untick test remains a possible follow-up. Reviewer verdict: ready.
