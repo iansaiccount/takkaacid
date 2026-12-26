@@ -7,10 +7,12 @@
 //! into the player's store.
 //!
 //! Every factory break's WAV lives at `breaks/<genre>/<name>.wav` beside this crate and is compiled in with
-//! `include_bytes!`. Task 8 bundles only a seed set (`Funk`'s first two breaks) to prove the decode → normalise → publish
-//! pipeline; Task 9 fills all nine genres, sets each break's real `bar_start`/`bar_end` markers and `default_grid`, and
-//! records the attribution beside the table. Until then a break whose WAV is not bundled has `bar_end == 0.0` (the
-//! whole sample, the save-file convention) and `factory_break_bytes` answers `None` for it.
+//! `include_bytes!`. Each entry in [`FACTORY_BANKS`] carries its own bundled bytes, so the name, the path and the bytes
+//! are one fact: `bundled_break!` derives the path from the `(genre, name)` pair it writes into the row. Task 8 bundles
+//! only a seed set (`Funk`'s first two breaks) to prove the decode → normalise → publish pipeline; Task 9 fills all nine
+//! genres, sets each break's real `bar_start`/`bar_end` markers and `default_grid`, and records the attribution beside the
+//! table. Until then a break whose WAV is not bundled has `bytes: None`, `bar_end == 0.0` (the whole sample, the
+//! save-file convention) and `factory_break_bytes` answers `None` for it.
 
 use acid_core::pattern::Grid;
 
@@ -26,6 +28,8 @@ pub struct BreakMeta {
     pub bar_start: f32,
     pub bar_end: f32,
     pub default_grid: Grid,
+    /// The WAV compiled in from `breaks/<genre>/<name>.wav`, or `None` until Task 9 bundles it.
+    pub(crate) bytes: Option<&'static [u8]>,
 }
 
 /// One factory bank: a genre and its eight breaks, in the order the picker lists them.
@@ -47,7 +51,28 @@ const fn brk(name: &'static str, bar_start: f32, bar_end: f32, default_grid: Gri
         bar_start,
         bar_end,
         default_grid,
+        bytes: None,
     }
+}
+
+/// A factory break whose WAV is bundled: the `(genre, name)` pair emits both the table row and the
+/// `breaks/<genre>/<name>.wav` path, so the two cannot disagree.
+macro_rules! bundled_break {
+    ($genre:literal, $name:literal, $bar_start:expr, $bar_end:expr, $grid:expr) => {
+        BreakMeta {
+            name: $name,
+            bar_start: $bar_start,
+            bar_end: $bar_end,
+            default_grid: $grid,
+            bytes: Some(include_bytes!(concat!(
+                "../breaks/",
+                $genre,
+                "/",
+                $name,
+                ".wav"
+            ))),
+        }
+    };
 }
 
 /// The nine factory genre banks, in picker order.
@@ -59,8 +84,8 @@ pub const FACTORY_BANKS: &[BreakBank] = &[
     BreakBank {
         name: "Funk",
         breaks: &[
-            brk("funk-one", 0.0, 1.0, Grid::Sixteenth),
-            brk("cold-sweat", 0.0, 1.0, Grid::Sixteenth),
+            bundled_break!("Funk", "funk-one", 0.0, 1.0, Grid::Sixteenth),
+            bundled_break!("Funk", "cold-sweat", 0.0, 1.0, Grid::Sixteenth),
             brk("naked-groove", 0.0, 0.0, Grid::Sixteenth),
             brk("clav-hit", 0.0, 0.0, Grid::Sixteenth),
             brk("wah-drums", 0.0, 0.0, Grid::Sixteenth),
@@ -177,15 +202,14 @@ pub const FACTORY_BANKS: &[BreakBank] = &[
 
 /// The bundled WAV bytes of the factory break `(genre, name)`, or `None` when that break's WAV is not bundled yet (or
 /// the pair is not in [`FACTORY_BANKS`]).
-///
-/// The arms are the pairs whose WAVs live under `breaks/<genre>/<name>.wav`; Task 8 bundles the `Funk` seed set and
-/// Task 9 adds the remaining seventy.
 pub fn factory_break_bytes(genre: &str, name: &str) -> Option<&'static [u8]> {
-    match (genre, name) {
-        ("Funk", "funk-one") => Some(include_bytes!("../breaks/Funk/funk-one.wav")),
-        ("Funk", "cold-sweat") => Some(include_bytes!("../breaks/Funk/cold-sweat.wav")),
-        _ => None,
-    }
+    FACTORY_BANKS
+        .iter()
+        .find(|bank| bank.name == genre)?
+        .breaks
+        .iter()
+        .find(|brk| brk.name == name)?
+        .bytes
 }
 
 /// The genre bank `name` belongs to, or `None` when it is not one of the factory break names.
@@ -204,12 +228,11 @@ pub fn is_factory_break_name(name: &str) -> bool {
 /// The factory break `name` with its metadata and bundled bytes, or `None` when the name is not a factory break or its
 /// WAV is not bundled yet.
 pub fn find_factory_break(name: &str) -> Option<(&'static BreakMeta, &'static [u8])> {
-    let bank = FACTORY_BANKS
+    let meta = FACTORY_BANKS
         .iter()
-        .find(|bank| bank.breaks.iter().any(|brk| brk.name == name))?;
-    let meta = bank.breaks.iter().find(|brk| brk.name == name)?;
-    let bytes = factory_break_bytes(bank.name, name)?;
-    Some((meta, bytes))
+        .flat_map(|bank| bank.breaks.iter())
+        .find(|brk| brk.name == name)?;
+    Some((meta, meta.bytes?))
 }
 
 /// The bank key the picker opens on when the loaded break names no genre: the first factory bank.
