@@ -40,9 +40,9 @@ Rules of thumb:
 - when `rustc` / `ld` processes look slow in `ps` — confirm with
   `cat /proc/<rustc-pid>/task/*/wchan`; `__x64_sys_getdents64` or `btrfs_inode_lock` means this.
 
-It is **not** the cause of a slow test *run* phase (`cargo test` running 155 test binaries
-serially); that is the size of the suite (97 → 155 test binaries since 2026-12-13) and
-needs `cargo nextest` to parallelise.
+It is **not** the cause of a slow test *run* phase: the gates use `cargo nextest run
+--workspace` (2588 tests, whose wall time is ~8 s apart from one test), and the ~3 min 22 s
+run is the single test `acid-app::no_alloc the_audio_path_never_allocates` at ~194 s.
 
 ## Prune
 

@@ -6,15 +6,22 @@ use acid_core::pitch::Pitch;
 use acid_core::replayer::RePlayer;
 use acid_core::sampler::Tone;
 use std::alloc::{GlobalAlloc, Layout, System};
+use std::cell::Cell;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+
+thread_local! {
+    /// Allocations this thread made. `const`-initialised, so reaching it from inside `alloc` cannot itself allocate.
+    /// The counter is per thread on purpose: the test harness's bookkeeping thread allocates a handful of times while a
+    /// test runs, and a process-wide counter would measure it instead of the code under test.
+    static COUNT: Cell<usize> = const { Cell::new(0) };
+}
 
 struct Counting;
-static ALLOCS: AtomicUsize = AtomicUsize::new(0);
 
 unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        ALLOCS.fetch_add(1, Ordering::Relaxed);
+        // `try_with`, not `with`: during thread teardown the slot is gone, and an allocator may not panic.
+        let _ = COUNT.try_with(|count| count.set(count.get() + 1));
         unsafe { System.alloc(layout) }
     }
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
@@ -24,6 +31,15 @@ unsafe impl GlobalAlloc for Counting {
 
 #[global_allocator]
 static A: Counting = Counting;
+
+/// The allocations this thread has made since the last [`reset`].
+fn count() -> usize {
+    COUNT.with(|count| count.get())
+}
+
+fn reset() {
+    COUNT.with(|count| count.set(0));
+}
 
 const SR: f32 = 48_000.0;
 
@@ -71,7 +87,7 @@ fn replayer_allocates_nothing_while_rendering_and_handling_events() {
     replayer.start();
     let mut out = vec![0.0f32; 512];
 
-    let before = ALLOCS.load(Ordering::Relaxed);
+    reset();
     for _ in 0..20 {
         replayer.render(&mut out);
         replayer.note_on(60, 0.9);
@@ -79,12 +95,10 @@ fn replayer_allocates_nothing_while_rendering_and_handling_events() {
         replayer.midi_note_on(67, 100, false);
         replayer.midi_note_off(67);
     }
-    let after = ALLOCS.load(Ordering::Relaxed);
+    let allocated = count();
     assert_eq!(
-        after,
-        before,
-        "RePlayer render/event path allocated {} times",
-        after - before
+        allocated, 0,
+        "RePlayer render/event path allocated {allocated} times"
     );
 
     replayer.set_midi_fx([
@@ -96,7 +110,7 @@ fn replayer_allocates_nothing_while_rendering_and_handling_events() {
         )),
         None,
     ]);
-    let before_fx = ALLOCS.load(Ordering::Relaxed);
+    reset();
     for _ in 0..20 {
         replayer.render(&mut out);
         replayer.note_on(60, 0.9);
@@ -104,11 +118,9 @@ fn replayer_allocates_nothing_while_rendering_and_handling_events() {
         replayer.midi_note_on(67, 100, false);
         replayer.midi_note_off(67);
     }
-    let after_fx = ALLOCS.load(Ordering::Relaxed);
+    let allocated_fx = count();
     assert_eq!(
-        after_fx,
-        before_fx,
-        "RePlayer MIDI-effect path allocated {} times",
-        after_fx - before_fx
+        allocated_fx, 0,
+        "RePlayer MIDI-effect path allocated {allocated_fx} times"
     );
 }

@@ -63,8 +63,11 @@ jobs:
       - name: cargo clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
-      - name: cargo test
-        run: cargo test --workspace
+      - name: install cargo-nextest
+        uses: taiki-e/install-action@nextest
+
+      - name: cargo nextest
+        run: cargo nextest run --workspace
 
   # The link check on the other two platforms: the failure class worth
   # catching before a tag is the link — a missing system library, a

@@ -1,0 +1,4 @@
+# cargo-nextest configuration for the acid workspace.
+[profile.default]
+# Run every test even after one fails, so a red run names all failures.
+fail-fast = false

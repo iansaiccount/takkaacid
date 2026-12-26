@@ -38,12 +38,16 @@ Every change ends here, all three green, and the book's own check with them when
 
 ```bash
 cd rust
-cargo test --workspace
+cargo nextest run --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --check
 
 ./docs/guide/check.sh   # from the repo root, when the guide moved
 ```
+
+The test step is `cargo nextest run --workspace` (nextest 0.9.154; install with
+`cargo install cargo-nextest --locked`, or `curl -LsSf https://get.nexte.st/latest/linux | tar zxf
+- -C ~/.cargo/bin`).
 
 Run it with `cargo run -p acid-app --bin takka-acid`, and `--midi-map` to print what the app makes of every note
 number without opening an audio device or a window.
@@ -69,7 +73,7 @@ test binaries: 92 `acid-app` integration tests + 63 `acid-core` ones):
 
 | step | cost |
 | --- | --- |
-| `cargo test --workspace`, run phase (155 test binaries, run serially by cargo) | **~3 min 24 s** |
+| `cargo nextest run --workspace` (2588 tests; 1 slow test = 194 s of it) | **~3 min 22 s** |
 | `cargo test --workspace --no-run` after touching `acid-app`'s lib (96 test binaries relinked, pruned tree) | 17-19 s |
 | the same relink with an unpruned `deps/` (2.9 M entries) | **55 s** |
 | `cargo clippy --workspace --all-targets` / `cargo fmt --check` | 0.1 s / 0.4 s |
@@ -102,9 +106,13 @@ Two more, when the gates still feel slow:
 
 - **Finish the whole cycle with one writer.** Two `cargo` invocations in this workspace at once - an agent's
   `clippy` beside a human's `test` - serialize on the target directory and each appears to hang.
-- **The run phase is now the biggest item**, and it is 155 processes deep. `cargo nextest run --workspace`
-  runs test *binaries* in parallel and per-test parallel within them, and is the one change left that would
-  cut it; `mold` (or `lld`) as the linker is the next one for the link step. Neither is installed here.
+- **The run phase is one test, not the binaries.** `cargo nextest run --workspace` runs test binaries
+  in parallel; the other 2587 tests finish in ~8 s of wall time. `acid-app::no_alloc
+  the_audio_path_never_allocates` takes ~194 s because one `#[test]` runs 22 sequential windows of 1 000
+  blocks x 2 048 samples through the debug-build DSP. Splitting those windows into separate tests (they run
+  in parallel under nextest and under libtest threads now that the counter is per thread) or trimming the
+  1 000-block loops is the next win; `mold` (or `lld`) as the linker is the next one for the link step
+  (neither is installed here).
 
 ## Documentation
 
