@@ -124,6 +124,23 @@ impl DeviceKind {
         }
     }
 
+    /// The folder under `<data>/patches` where this kind's custom patches live, if this kind has patches.
+    ///
+    /// Written out in full for the reason [`DeviceKind::has_kit`] is: a kind added here must say where its patches go,
+    /// rather than take a `None` arm that would leave its patches unresolvable.
+    pub fn patch_folder(self) -> Option<&'static str> {
+        match self {
+            DeviceKind::Acid => None,
+            DeviceKind::Drums => None,
+            DeviceKind::Sampler => Some("SAMPLER"),
+            DeviceKind::PolySampler => Some("POLYSAMPLER"),
+            DeviceKind::Fm => None,
+            DeviceKind::Juno => None,
+            DeviceKind::Tx81z => None,
+            DeviceKind::RePlayer => None,
+        }
+    }
+
     /// Whether this kind's face owns a piano roll — the question the `ROLL` switch and the mini preview ask. Written out
     /// for the reason [`DeviceKind::has_kit`] is.
     pub fn has_roll(self) -> bool {

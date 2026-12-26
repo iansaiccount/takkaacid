@@ -1,4 +1,5 @@
-//! The patches a player brought in: `<data>/patches/<NAME>/`, a document and its WAVs beside it.
+//! The patches a player brought in: `<data>/patches/<KIND>/<NAME>/`, a document and its WAVs beside it, under the
+//! folder of the device kind that owns the patch.
 //!
 //! The shape is `kits`' and deliberately so — a folder per patch, a JSON document naming the files, an import that lands
 //! a broken patch anyway with the problem named, and a name that is a name and never a path. A patch differs from a kit
@@ -12,6 +13,7 @@ use acid_core::pitch::midi_to_hz;
 use acid_core::sampler::{Loop, Patch, Region, Tone, Zone, lay_out_with_overrides, pitch_slots};
 use serde::{Deserialize, Serialize};
 
+use crate::device::DeviceKind;
 use crate::normalise::Normalise;
 use crate::{decoder, persist, pitch, sampler_patches, wav};
 
@@ -260,6 +262,136 @@ pub fn list_patches(dir: &Path) -> Vec<String> {
         .collect();
     names.sort();
     names
+}
+
+/// The directory under `root` where `kind`'s custom patches live, or `None` for a kind with no patches.
+pub fn kind_dir(root: &Path, kind: DeviceKind) -> Option<PathBuf> {
+    kind.patch_folder().map(|folder| root.join(folder))
+}
+
+/// Every custom patch name under `root`: the legacy flat folder plus each device-kind folder, de-duplicated and sorted.
+///
+/// A kind folder holds patch folders, never a `patch.json` of its own, so [`list_patches`] on the root sees only legacy
+/// flat patches still waiting to be migrated.
+pub fn list_all_patches(root: &Path) -> Vec<String> {
+    let mut names: std::collections::BTreeSet<String> = list_patches(root).into_iter().collect();
+    for kind in DeviceKind::ALL {
+        if let Some(dir) = kind_dir(root, kind) {
+            names.extend(list_patches(&dir));
+        }
+    }
+    names.into_iter().collect()
+}
+
+/// Copy a patch named `name` that exists in another kind folder (or the legacy flat root) into `dest_dir` when that
+/// folder does not already hold it.
+///
+/// The destination is never overwritten: a patch of the same name already there belongs to that kind and is kept. A
+/// missing source is not an error — resolution reports the missing patch on its own. Read-only when nothing is copied.
+pub fn ensure_patch(root: &Path, dest_dir: &Path, name: &str) -> Result<(), ImportError> {
+    let leaf = persist::document_name(name).ok_or(ImportError::BadName)?;
+    let destination = dest_dir.join(&leaf);
+    if destination.join(PATCH_FILE).is_file() {
+        return Ok(());
+    }
+    let mut sources: Vec<PathBuf> = Vec::new();
+    for kind in DeviceKind::ALL {
+        if let Some(folder) = kind.patch_folder() {
+            let dir = root.join(folder);
+            if dir != dest_dir {
+                sources.push(dir);
+            }
+        }
+    }
+    sources.push(root.to_path_buf());
+    let source = sources
+        .into_iter()
+        .map(|dir| dir.join(&leaf))
+        .find(|folder| folder.join(PATCH_FILE).is_file());
+    match source {
+        Some(folder) => copy_folder(&folder, &destination),
+        None => Ok(()),
+    }
+}
+
+/// Copy `from`'s folder tree into `to`. On any failure the partial destination is removed and the error is a write
+/// error, so a half-copied patch never looks like a patch.
+fn copy_folder(from: &Path, to: &Path) -> Result<(), ImportError> {
+    fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
+        std::fs::create_dir_all(to)?;
+        for entry in std::fs::read_dir(from)? {
+            let entry = entry?;
+            let source = entry.path();
+            let target = to.join(entry.file_name());
+            let file_type = entry.file_type()?;
+            if file_type.is_dir() {
+                copy_tree(&source, &target)?;
+            } else if file_type.is_file() {
+                std::fs::copy(&source, &target)?;
+            }
+        }
+        Ok(())
+    }
+    if let Err(error) = copy_tree(from, to) {
+        let _ = std::fs::remove_dir_all(to);
+        return Err(ImportError::Write(error.kind()));
+    }
+    Ok(())
+}
+
+/// Copy only a legacy patch's direct files (document and WAVs) into `to`. Used when the legacy folder is also a kind
+/// root, where copying subdirectories would copy the destination into itself.
+fn copy_patch_files(from: &Path, to: &Path) -> Result<(), ImportError> {
+    let copy = || -> std::io::Result<()> {
+        std::fs::create_dir_all(to)?;
+        for entry in std::fs::read_dir(from)? {
+            let entry = entry?;
+            if entry.file_type()?.is_file() {
+                std::fs::copy(entry.path(), to.join(entry.file_name()))?;
+            }
+        }
+        Ok(())
+    };
+    if let Err(error) = copy() {
+        let _ = std::fs::remove_dir_all(to);
+        return Err(ImportError::Write(error.kind()));
+    }
+    Ok(())
+}
+
+/// Remove a legacy patch's direct files from a folder that is also a kind root, leaving any kind patch folders alone.
+fn remove_patch_files(dir: &Path) -> Result<(), ImportError> {
+    for entry in std::fs::read_dir(dir).map_err(|error| ImportError::Write(error.kind()))? {
+        let entry = entry.map_err(|error| ImportError::Write(error.kind()))?;
+        if entry
+            .file_type()
+            .map_err(|error| ImportError::Write(error.kind()))?
+            .is_file()
+        {
+            std::fs::remove_file(entry.path()).map_err(|error| ImportError::Write(error.kind()))?;
+        }
+    }
+    Ok(())
+}
+/// The directories a patch of `kind` may live in, in precedence order: its own kind folder, every other patch-kind
+/// folder, then the legacy flat root.
+fn patch_dirs(root: &Path, kind: DeviceKind) -> Vec<PathBuf> {
+    let own = kind.patch_folder();
+    let mut dirs = Vec::new();
+    if let Some(folder) = own {
+        dirs.push(root.join(folder));
+    }
+    for other in DeviceKind::ALL {
+        let folder = other.patch_folder();
+        if folder == own {
+            continue;
+        }
+        if let Some(folder) = folder {
+            dirs.push(root.join(folder));
+        }
+    }
+    dirs.push(root.to_path_buf());
+    dirs
 }
 
 /// `wanted`, or the first free `wanted (2)` beside it — an import never overwrites a patch.
@@ -831,6 +963,77 @@ pub fn preview_sample(
         })
 }
 
+/// The patch `name` resolved for `kind`, whether it is factory code or a folder the player brought in.
+///
+/// Own kind's folder first, then the other patch-kind folder, then the legacy flat root: a same-named patch in the
+/// current kind's folder is the one this kind owns and uses. Reads only — resolving never copies a patch across kinds;
+/// [`ensure_patch`] is the door that copies. A name with no folder anywhere pushes `NoDocument` and answers `None`.
+pub fn resolve_for_kind(
+    root: &Path,
+    kind: DeviceKind,
+    name: &str,
+    rate: f32,
+    problems: &mut Vec<(String, ImportError)>,
+) -> Option<Arc<Patch>> {
+    if let Some(patch) = sampler_patches::named(name, rate) {
+        return Some(patch);
+    }
+    let leaf = match persist::document_name(name) {
+        Some(leaf) => leaf,
+        None => {
+            problems.push((name.to_string(), ImportError::BadName));
+            return None;
+        }
+    };
+    let found = patch_dirs(root, kind)
+        .into_iter()
+        .find(|dir| dir.join(&leaf).join(PATCH_FILE).is_file());
+    let Some(dir) = found else {
+        problems.push((name.to_string(), ImportError::NoDocument));
+        return None;
+    };
+    match load_patch(&dir, name, rate) {
+        Ok(loaded) => {
+            problems.extend(loaded.problems);
+            Some(Arc::new(loaded.patch))
+        }
+        Err(error) => {
+            problems.push((name.to_string(), error));
+            None
+        }
+    }
+}
+
+/// The audition sample for `name` resolved against `kind`'s folders, with the same precedence as [`resolve_for_kind`].
+///
+/// Never writes or copies: a patch that lives only in the other kind's folder previews from there.
+pub fn preview_sample_for_kind(
+    root: &Path,
+    kind: DeviceKind,
+    name: &str,
+    rate: f32,
+    problems: &mut Vec<(String, ImportError)>,
+) -> Option<Arc<[f32]>> {
+    if sampler_patches::ships(name) {
+        return sampler_patches::preview_sample(name, rate);
+    }
+    let leaf = match persist::document_name(name) {
+        Some(leaf) => leaf,
+        None => {
+            problems.push((name.to_string(), ImportError::BadName));
+            return None;
+        }
+    };
+    let found = patch_dirs(root, kind)
+        .into_iter()
+        .find(|dir| dir.join(&leaf).join(PATCH_FILE).is_file());
+    let Some(dir) = found else {
+        problems.push((name.to_string(), ImportError::NoDocument));
+        return None;
+    };
+    preview_sample(name, rate, &dir, problems)
+}
+
 /// Remove a patch's folder.
 pub fn delete_patch(dir: &Path, name: &str) -> Result<(), ImportError> {
     let folder = patch_folder(dir, name)?;
@@ -838,6 +1041,67 @@ pub fn delete_patch(dir: &Path, name: &str) -> Result<(), ImportError> {
         std::io::ErrorKind::NotFound => ImportError::NoDocument,
         kind => ImportError::Write(kind),
     })
+}
+
+/// Move every legacy flat patch under `root` into each patch-kind folder, then remove the flat folder.
+///
+/// A kind folder that already holds a same-named patch is left alone, so an existing valid patch is never overwritten.
+/// A destination that exists without a document, or a copy that fails, leaves the flat source in place and reports the
+/// write error; retrying after a partial failure is safe because already-filled kind folders are skipped. A legacy patch
+/// whose name collides with a kind folder (`patches/SAMPLER/` holding `patch.json`) copies only its files into each kind
+/// folder, keeping the destination nested under the kind root intact.
+pub fn migrate_legacy_patches(root: &Path) -> Result<(), ImportError> {
+    let entries = match std::fs::read_dir(root) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(ImportError::Write(error.kind())),
+    };
+    let mut children: Vec<PathBuf> = entries
+        .filter_map(|entry| entry.ok())
+        .map(|entry| entry.path())
+        .filter(|path| path.is_dir())
+        .collect();
+    children.sort();
+    let kind_segments: Vec<&'static str> = DeviceKind::ALL
+        .iter()
+        .filter_map(|kind| kind.patch_folder())
+        .collect();
+    let kind_folders: Vec<PathBuf> = kind_segments
+        .iter()
+        .map(|folder| root.join(folder))
+        .collect();
+    for child in children {
+        let Some(name) = child.file_name().and_then(|name| name.to_str()) else {
+            continue;
+        };
+        if !child.join(PATCH_FILE).is_file() {
+            continue;
+        }
+        let Some(leaf) = persist::document_name(name) else {
+            continue;
+        };
+        let kind_root_itself = kind_segments.contains(&name);
+        for kind_root in &kind_folders {
+            let destination = kind_root.join(&leaf);
+            if destination.join(PATCH_FILE).is_file() {
+                continue;
+            }
+            if destination.exists() {
+                return Err(ImportError::Write(std::io::ErrorKind::AlreadyExists));
+            }
+            if kind_root_itself {
+                copy_patch_files(&child, &destination)?;
+            } else {
+                copy_folder(&child, &destination)?;
+            }
+        }
+        if kind_root_itself {
+            remove_patch_files(&child)?;
+        } else {
+            std::fs::remove_dir_all(&child).map_err(|error| ImportError::Write(error.kind()))?;
+        }
+    }
+    Ok(())
 }
 
 /// The folder a patch's name points at, refused when the name is not a name.

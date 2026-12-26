@@ -2,13 +2,15 @@
 
 use std::path::Path;
 
+use acid_app::device::DeviceKind;
 use acid_app::normalise::{self, Normalise};
 use acid_app::patch_library::{
     ImportError, RangeEdge, SavedDraft, SavedLoop, SavedPatch, SavedRegion, ToSavedRegion,
     add_zone, delete_patch, draft_discard, draft_normalise_zone, draft_original, draft_patch,
     draft_remove_zone, draft_rename, draft_set_region, draft_set_zone_level, draft_set_zone_range,
-    draft_set_zone_root, draft_stage_zone, free_patch_name, import_sample, list_patches,
-    load_patch, name_from_stem, open_draft, remove_zone, rename_patch, save_draft, set_region,
+    draft_set_zone_root, draft_stage_zone, ensure_patch, free_patch_name, import_sample, kind_dir,
+    list_all_patches, list_patches, load_patch, migrate_legacy_patches, name_from_stem, open_draft,
+    preview_sample_for_kind, remove_zone, rename_patch, resolve_for_kind, save_draft, set_region,
     set_zone_level, set_zone_range, set_zone_root,
 };
 use acid_app::wav;
@@ -689,14 +691,15 @@ fn a_rate_change_re_reads_a_user_patch_through_the_one_lookup() {
     let root = tempfile::tempdir().expect("a scratch directory");
     let patches = root.path().join("patches");
     let source = a_wav_file(root.path(), "piano.wav", 220.0);
-    import_sample(&source, &patches, RATE, launch()).expect("an import");
+    let sampler = kind_dir(&patches, DeviceKind::Sampler).expect("a sampler folder");
+    import_sample(&source, &sampler, RATE, launch()).expect("an import");
 
     let mut rack = acid_app::device::Rack::from_saved(&acid_app::persist::SavedState::default());
     let index = rack
         .add(acid_app::device::DeviceKind::Sampler)
         .expect("a sampler fits");
     let state = rack.devices()[index].state.clone();
-    let loaded = load_patch(&patches, "PIANO", RATE).expect("a load");
+    let loaded = load_patch(&sampler, "PIANO", RATE).expect("a load");
     state.set_patch(std::sync::Arc::new(loaded.patch));
     let slow = state.patch().expect("a patch").zones[0].sample.len();
 
@@ -2292,4 +2295,443 @@ fn a_failed_save_restores_the_moved_folder_and_keeps_the_draft_dirty() {
     assert_eq!(draft.name, "PIANO", "the draft still names its old folder");
     assert_eq!(draft.folder, folder);
     assert!(draft.dirty, "a failed save stays dirty for another SAVE");
+}
+
+/// A wav of a chosen tone and length, for tests that need two patches of the same name to differ.
+fn a_wav_of(dir: &Path, name: &str, hz: f32, seconds: f32) -> std::path::PathBuf {
+    let path = dir.join(name);
+    let count = (RATE * seconds) as usize;
+    let samples: Vec<f32> = (0..count)
+        .map(|at| 0.5 * (core::f32::consts::TAU * hz * at as f32 / RATE).sin())
+        .collect();
+    std::fs::write(&path, wav::encode(&samples, RATE)).expect("a test writes its own wav");
+    path
+}
+
+#[test]
+fn kind_folders_separate_sampler_and_polysampler_patches() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    assert_eq!(
+        kind_dir(&patches, DeviceKind::Sampler),
+        Some(patches.join("SAMPLER")),
+        "a sampler's patches live in the SAMPLER folder"
+    );
+    assert_eq!(
+        kind_dir(&patches, DeviceKind::PolySampler),
+        Some(patches.join("POLYSAMPLER")),
+        "a polysampler's patches live in the POLYSAMPLER folder"
+    );
+    assert_eq!(
+        kind_dir(&patches, DeviceKind::Acid),
+        None,
+        "a kind without patches has no patch folder"
+    );
+
+    let source = a_wav_file(root.path(), "piano.wav", 220.0);
+    let sampler = kind_dir(&patches, DeviceKind::Sampler).expect("a sampler folder");
+    let poly = kind_dir(&patches, DeviceKind::PolySampler).expect("a polysampler folder");
+    import_sample(&source, &sampler, RATE, launch()).expect("a sampler import");
+    import_sample(&source, &poly, RATE, launch()).expect("a polysampler import");
+    assert!(sampler.join("PIANO").join("patch.json").is_file());
+    assert!(poly.join("PIANO").join("patch.json").is_file());
+}
+
+#[test]
+fn a_patch_used_by_the_other_kind_is_copied_into_its_folder() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let sampler = kind_dir(&patches, DeviceKind::Sampler).expect("a sampler folder");
+    let poly = kind_dir(&patches, DeviceKind::PolySampler).expect("a polysampler folder");
+    let piano = a_wav_file(root.path(), "piano.wav", 220.0);
+
+    import_sample(&piano, &sampler, RATE, launch()).expect("a sampler import");
+    ensure_patch(&patches, &poly, "PIANO").expect("copy into the polysampler folder");
+    let from = sampler.join("PIANO");
+    let to = poly.join("PIANO");
+    assert!(to.join("patch.json").is_file(), "the document copied");
+    assert_eq!(
+        std::fs::read(from.join("patch.json")).expect("the source document reads"),
+        std::fs::read(to.join("patch.json")).expect("the copy document reads"),
+        "the document bytes are the source's"
+    );
+    let (_, from_wav) = the_wav_in(&from);
+    let (_, to_wav) = the_wav_in(&to);
+    assert_eq!(to_wav, from_wav, "the wav bytes are the source's");
+
+    // The direction the other way: a polysampler patch copied into the sampler folder.
+    let bass = a_wav_file(root.path(), "bass.wav", 110.0);
+    import_sample(&bass, &poly, RATE, launch()).expect("a polysampler import");
+    ensure_patch(&patches, &sampler, "BASS").expect("copy into the sampler folder");
+    let from = poly.join("BASS");
+    let to = sampler.join("BASS");
+    assert!(to.join("patch.json").is_file(), "the document copied back");
+    assert_eq!(
+        std::fs::read(from.join("patch.json")).expect("the source document reads"),
+        std::fs::read(to.join("patch.json")).expect("the copy document reads"),
+        "the reverse copy keeps the document bytes"
+    );
+    let (_, from_wav) = the_wav_in(&from);
+    let (_, to_wav) = the_wav_in(&to);
+    assert_eq!(to_wav, from_wav, "the reverse copy keeps the wav bytes");
+}
+
+#[test]
+fn ensure_patch_leaves_an_existing_destination_alone() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let sampler = kind_dir(&patches, DeviceKind::Sampler).expect("a sampler folder");
+    let poly = kind_dir(&patches, DeviceKind::PolySampler).expect("a polysampler folder");
+    let sampler_source = a_wav_file(root.path(), "piano.wav", 220.0);
+    import_sample(&sampler_source, &sampler, RATE, launch()).expect("a sampler import");
+
+    let other = root.path().join("other");
+    std::fs::create_dir_all(&other).expect("a folder");
+    let poly_source = a_wav_of(&other, "piano.wav", 440.0, 0.4);
+    import_sample(&poly_source, &poly, RATE, launch()).expect("a polysampler import");
+    let destination = poly.join("PIANO");
+    let before = std::fs::read(destination.join("patch.json")).expect("the document reads");
+    assert_ne!(
+        before,
+        std::fs::read(sampler.join("PIANO").join("patch.json"))
+            .expect("the sampler document reads"),
+        "the two copies are genuinely different patches"
+    );
+
+    ensure_patch(&patches, &poly, "PIANO").expect("an existing destination is left alone");
+    assert_eq!(
+        std::fs::read(destination.join("patch.json")).expect("the document reads"),
+        before,
+        "the existing destination's document is unchanged"
+    );
+}
+
+#[test]
+fn listing_unions_kind_folders_without_duplicates() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let sampler = kind_dir(&patches, DeviceKind::Sampler).expect("a sampler folder");
+    let poly = kind_dir(&patches, DeviceKind::PolySampler).expect("a polysampler folder");
+    let alpha = a_wav_file(root.path(), "alpha.wav", 220.0);
+    import_sample(&alpha, &sampler, RATE, launch()).expect("alpha in the sampler folder");
+
+    let other = root.path().join("other");
+    std::fs::create_dir_all(&other).expect("a folder");
+    let beta = a_wav_file(&other, "beta.wav", 330.0);
+    import_sample(&beta, &poly, RATE, launch()).expect("beta in the polysampler folder");
+    let second_alpha = a_wav_of(&other, "alpha.wav", 440.0, 0.4);
+    import_sample(&second_alpha, &poly, RATE, launch()).expect("alpha in the polysampler folder");
+
+    assert_eq!(
+        list_all_patches(&patches),
+        vec!["ALPHA".to_string(), "BETA".to_string()],
+        "both folders' names appear once each, sorted"
+    );
+}
+
+#[test]
+fn legacy_flat_patches_migrate_into_both_kind_folders() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let source = a_wav_file(root.path(), "old.wav", 220.0);
+    import_sample(&source, &patches, RATE, launch()).expect("a legacy flat import");
+    let flat = patches.join("OLD");
+    let flat_document = std::fs::read(flat.join("patch.json")).expect("the document reads");
+    let (_, flat_wav) = the_wav_in(&flat);
+
+    migrate_legacy_patches(&patches).expect("the legacy patch migrates");
+    assert!(!flat.exists(), "the flat folder is gone");
+    for kind in [DeviceKind::Sampler, DeviceKind::PolySampler] {
+        let folder = kind_dir(&patches, kind)
+            .expect("a patch kind folder")
+            .join("OLD");
+        assert!(folder.join("patch.json").is_file(), "the copy landed");
+        assert_eq!(
+            std::fs::read(folder.join("patch.json")).expect("the copy reads"),
+            flat_document,
+            "the document copied into the kind folder"
+        );
+        let (_, wav) = the_wav_in(&folder);
+        assert_eq!(wav, flat_wav, "the wav copied into the kind folder");
+    }
+
+    migrate_legacy_patches(&patches).expect("a second migration is harmless");
+    assert!(!flat.exists());
+    for kind in [DeviceKind::Sampler, DeviceKind::PolySampler] {
+        let folder = kind_dir(&patches, kind)
+            .expect("a patch kind folder")
+            .join("OLD");
+        assert_eq!(
+            std::fs::read(folder.join("patch.json")).expect("the copy reads"),
+            flat_document,
+            "retrying migration leaves the copies alone"
+        );
+    }
+
+    // A second case: one kind already holds a distinct valid patch of that name.
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let sampler = kind_dir(&patches, DeviceKind::Sampler).expect("a sampler folder");
+    let poly = kind_dir(&patches, DeviceKind::PolySampler).expect("a polysampler folder");
+    let legacy_source = a_wav_file(root.path(), "old.wav", 220.0);
+    import_sample(&legacy_source, &patches, RATE, launch()).expect("a legacy flat import");
+    let flat = patches.join("OLD");
+    let flat_document = std::fs::read(flat.join("patch.json")).expect("the document reads");
+    let (_, flat_wav) = the_wav_in(&flat);
+
+    let other = root.path().join("other");
+    std::fs::create_dir_all(&other).expect("a folder");
+    let sampler_source = a_wav_of(&other, "old.wav", 440.0, 0.4);
+    import_sample(&sampler_source, &sampler, RATE, launch()).expect("a distinct sampler patch");
+    let sampler_document =
+        std::fs::read(sampler.join("OLD").join("patch.json")).expect("the document reads");
+    assert_ne!(sampler_document, flat_document, "the copies are distinct");
+
+    migrate_legacy_patches(&patches).expect("the legacy patch migrates around the existing one");
+    assert!(!flat.exists(), "the flat folder is gone");
+    assert_eq!(
+        std::fs::read(sampler.join("OLD").join("patch.json")).expect("the sampler document reads"),
+        sampler_document,
+        "an existing valid sampler copy is preserved"
+    );
+    let migrated = poly.join("OLD");
+    assert_eq!(
+        std::fs::read(migrated.join("patch.json")).expect("the migrated document reads"),
+        flat_document,
+        "the missing kind folder was filled from the flat patch"
+    );
+    let (_, wav) = the_wav_in(&migrated);
+    assert_eq!(wav, flat_wav, "the missing kind folder got the wav too");
+}
+
+#[test]
+fn a_legacy_patch_named_like_a_kind_is_still_migrated() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let source = a_wav_file(root.path(), "sampler.wav", 220.0);
+    import_sample(&source, &patches, RATE, launch()).expect("a legacy flat import named SAMPLER");
+    let flat = patches.join("SAMPLER");
+    assert!(flat.join("patch.json").is_file());
+    let flat_document = std::fs::read(flat.join("patch.json")).expect("the document reads");
+    let (_, flat_wav) = the_wav_in(&flat);
+
+    migrate_legacy_patches(&patches).expect("a kind-named legacy patch migrates");
+    for kind in [DeviceKind::Sampler, DeviceKind::PolySampler] {
+        let folder = kind_dir(&patches, kind)
+            .expect("a patch kind folder")
+            .join("SAMPLER");
+        assert!(
+            folder.join("patch.json").is_file(),
+            "the copy lands under {kind:?}"
+        );
+        assert_eq!(
+            std::fs::read(folder.join("patch.json")).expect("the copy reads"),
+            flat_document
+        );
+        let (_, wav) = the_wav_in(&folder);
+        assert_eq!(wav, flat_wav);
+    }
+    assert!(
+        !flat.join("patch.json").exists(),
+        "the legacy document is gone"
+    );
+    assert!(flat.join("SAMPLER").join("patch.json").is_file());
+    migrate_legacy_patches(&patches).expect("retrying is harmless");
+}
+
+#[test]
+fn resolving_and_previewing_prefer_own_kind_then_other_then_legacy() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let sampler = kind_dir(&patches, DeviceKind::Sampler).expect("a sampler folder");
+    let poly = kind_dir(&patches, DeviceKind::PolySampler).expect("a polysampler folder");
+    let seeds = root.path().join("seeds");
+    std::fs::create_dir_all(&seeds).expect("a folder");
+
+    let sampler_source = a_wav_of(&seeds, "piano.wav", 220.0, 0.4);
+    import_sample(&sampler_source, &sampler, RATE, launch()).expect("a sampler piano");
+    let poly_seed = seeds.join("poly");
+    std::fs::create_dir_all(&poly_seed).expect("a folder");
+    let poly_source = a_wav_of(&poly_seed, "piano.wav", 440.0, 0.6);
+    import_sample(&poly_source, &poly, RATE, launch()).expect("a polysampler piano");
+    let legacy_seed = seeds.join("legacy");
+    std::fs::create_dir_all(&legacy_seed).expect("a folder");
+    let legacy_source = a_wav_of(&legacy_seed, "piano.wav", 880.0, 0.8);
+    import_sample(&legacy_source, &patches, RATE, launch()).expect("a legacy piano");
+
+    let own = load_patch(&sampler, "PIANO", RATE).expect("the sampler copy loads");
+    let other = load_patch(&poly, "PIANO", RATE).expect("the polysampler copy loads");
+    assert_ne!(
+        own.patch.zones[0].sample.len(),
+        other.patch.zones[0].sample.len(),
+        "the kind copies are distinguishable"
+    );
+
+    let mut problems = Vec::new();
+    let resolved = resolve_for_kind(&patches, DeviceKind::Sampler, "PIANO", RATE, &mut problems)
+        .expect("the sampler copy resolves");
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(
+        resolved.zones[0].sample.len(),
+        own.patch.zones[0].sample.len(),
+        "resolution prefers the kind's own copy"
+    );
+    let previewed =
+        preview_sample_for_kind(&patches, DeviceKind::Sampler, "PIANO", RATE, &mut problems)
+            .expect("the sampler copy previews");
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(
+        previewed.len(),
+        own.patch.zones[0].sample.len(),
+        "preview prefers the kind's own copy"
+    );
+
+    let poly_preview = preview_sample_for_kind(
+        &patches,
+        DeviceKind::PolySampler,
+        "PIANO",
+        RATE,
+        &mut problems,
+    )
+    .expect("the polysampler copy previews");
+    assert_eq!(
+        poly_preview.len(),
+        other.patch.zones[0].sample.len(),
+        "the other kind gets its own copy, not the sampler's"
+    );
+
+    // A patch only the other kind has still resolves and previews for a sampler, without creating a folder.
+    let only_other = seeds.join("only-other");
+    std::fs::create_dir_all(&only_other).expect("a folder");
+    let other_source = a_wav_of(&only_other, "other.wav", 660.0, 0.5);
+    import_sample(&other_source, &poly, RATE, launch()).expect("a polysampler-only patch");
+    let mut problems = Vec::new();
+    let resolved = resolve_for_kind(&patches, DeviceKind::Sampler, "OTHER", RATE, &mut problems)
+        .expect("the other kind's patch resolves");
+    assert_eq!(
+        resolved.zones[0].sample.len(),
+        (RATE * 0.5) as usize,
+        "the fallback found the other kind's copy"
+    );
+    let previewed =
+        preview_sample_for_kind(&patches, DeviceKind::Sampler, "OTHER", RATE, &mut problems)
+            .expect("the other kind's patch previews");
+    assert_eq!(previewed.len(), (RATE * 0.5) as usize);
+    assert!(problems.is_empty(), "{problems:?}");
+    assert!(
+        !sampler.join("OTHER").exists(),
+        "resolving and previewing across kinds copies nothing"
+    );
+
+    // A patch only in the legacy flat root still resolves and previews, and still copies nothing.
+    let flat_seed = seeds.join("flat");
+    std::fs::create_dir_all(&flat_seed).expect("a folder");
+    let flat_source = a_wav_of(&flat_seed, "legacy.wav", 330.0, 0.3);
+    import_sample(&flat_source, &patches, RATE, launch()).expect("a legacy-only patch");
+    let mut problems = Vec::new();
+    let resolved = resolve_for_kind(&patches, DeviceKind::Sampler, "LEGACY", RATE, &mut problems)
+        .expect("the legacy patch resolves");
+    assert_eq!(resolved.zones[0].sample.len(), (RATE * 0.3) as usize);
+    let previewed =
+        preview_sample_for_kind(&patches, DeviceKind::Sampler, "LEGACY", RATE, &mut problems)
+            .expect("the legacy patch previews");
+    assert_eq!(previewed.len(), (RATE * 0.3) as usize);
+    assert!(problems.is_empty(), "{problems:?}");
+    assert!(
+        !sampler.join("LEGACY").exists(),
+        "previewing the legacy patch copies nothing"
+    );
+}
+
+#[test]
+fn republish_samplers_uses_each_devices_kind_folder() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let sampler = kind_dir(&patches, DeviceKind::Sampler).expect("a sampler folder");
+    let poly = kind_dir(&patches, DeviceKind::PolySampler).expect("a polysampler folder");
+    let sampler_seed = root.path().join("sampler-seed");
+    let poly_seed = root.path().join("poly-seed");
+    std::fs::create_dir_all(&sampler_seed).expect("a folder");
+    std::fs::create_dir_all(&poly_seed).expect("a folder");
+    let sampler_source = a_wav_of(&sampler_seed, "piano.wav", 220.0, 0.4);
+    let poly_source = a_wav_of(&poly_seed, "piano.wav", 440.0, 0.6);
+    assert_eq!(
+        import_sample(&sampler_source, &sampler, RATE, launch())
+            .expect("a sampler import")
+            .name,
+        "PIANO"
+    );
+    assert_eq!(
+        import_sample(&poly_source, &poly, RATE, launch())
+            .expect("a polysampler import")
+            .name,
+        "PIANO"
+    );
+
+    let mut rack = acid_app::device::Rack::from_saved(&acid_app::persist::SavedState::default());
+    let sampler_device = rack.add(DeviceKind::Sampler).expect("a sampler fits");
+    let poly_device = rack
+        .add(DeviceKind::PolySampler)
+        .expect("a polysampler fits");
+    rack.devices()[sampler_device]
+        .state
+        .set_patch(acid_app::sampler_patches::silent("PIANO"));
+    rack.devices()[poly_device]
+        .state
+        .set_patch(acid_app::sampler_patches::silent("PIANO"));
+
+    assert_eq!(
+        acid_app::sampler_patches::republish_samplers(&rack, RATE, &patches),
+        2,
+        "both patch devices republished"
+    );
+    let sampler_patch = rack.devices()[sampler_device]
+        .state
+        .patch()
+        .expect("a republished patch");
+    let poly_patch = rack.devices()[poly_device]
+        .state
+        .patch()
+        .expect("a republished patch");
+    assert_eq!(
+        sampler_patch.zones[0].sample.len(),
+        (RATE * 0.4) as usize,
+        "the sampler resolved its own kind folder"
+    );
+    assert_eq!(
+        poly_patch.zones[0].sample.len(),
+        (RATE * 0.6) as usize,
+        "the polysampler resolved its own kind folder"
+    );
+    assert!((sampler_patch.zones[0].root_hz - 220.0).abs() < 2.2);
+    assert!((poly_patch.zones[0].root_hz - 440.0).abs() < 4.4);
+}
+
+#[test]
+fn a_sampler_playing_a_patch_only_in_the_polysampler_folder_still_resolves() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let sampler = kind_dir(&patches, DeviceKind::Sampler).expect("a sampler folder");
+    let poly = kind_dir(&patches, DeviceKind::PolySampler).expect("a polysampler folder");
+    let source = a_wav_file(root.path(), "piano.wav", 220.0);
+    import_sample(&source, &poly, RATE, launch()).expect("a polysampler-only import");
+
+    let mut problems = Vec::new();
+    let resolved = resolve_for_kind(&patches, DeviceKind::Sampler, "PIANO", RATE, &mut problems)
+        .expect("the other kind's patch resolves for a sampler");
+    assert!(problems.is_empty(), "{problems:?}");
+    assert!((resolved.zones[0].root_hz - 220.0).abs() < 2.2);
+    assert!(
+        !sampler.join("PIANO").exists(),
+        "resolving across kinds copies nothing"
+    );
+    let previewed =
+        preview_sample_for_kind(&patches, DeviceKind::Sampler, "PIANO", RATE, &mut problems)
+            .expect("the other kind's patch previews for a sampler");
+    assert!(!previewed.is_empty());
+    assert!(problems.is_empty(), "{problems:?}");
+    assert!(
+        !sampler.join("PIANO").exists(),
+        "previewing across kinds copies nothing"
+    );
 }

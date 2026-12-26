@@ -236,6 +236,7 @@ fn main() -> eframe::Result {
                 last_positions: Default::default(),
                 kit_rate: None,
                 kit_wanted: saved_kits,
+                patches_migrated: false,
                 patch_draft: None,
                 clipboard: arboard::Clipboard::new().ok(),
                 clipboard_checked: None,
@@ -522,6 +523,13 @@ fn mirror_draft_card(
     }
 }
 
+/// The selected device's patch kind and its folder under `<data>/patches`, when the selected device has patches.
+fn selected_patch_folder(rack: &device::Rack) -> Option<(device::DeviceKind, std::path::PathBuf)> {
+    let kind = rack.device().kind();
+    let dir = acid_app::patch_library::kind_dir(&persist::patches_dir(), kind)?;
+    Some((kind, dir))
+}
+
 /// Open a draft edit card on patch `name` in `dir` at `rate`: read and compile it, adopt its original on `state`, and
 /// open the card clean. `main`'s `open_patch_draft` is the only caller and stores the returned draft slot; the helper is
 /// free so the binary's landing path can be tested without an audio device.
@@ -610,6 +618,8 @@ struct TakkaApp {
     /// rate is only known once the stream is open, so a load records what each machine wants and the first frame that knows
     /// the rate decodes it; the browser sets one device's entry when the player picks a kit.
     kit_wanted: Vec<(usize, String)>,
+    /// Whether legacy flat `<data>/patches/<PATCH>/` folders were migrated into the kind folders this run.
+    patches_migrated: bool,
     /// The open patch draft tied to its device, if the edit card is editing one.
     patch_draft: Option<DraftSlot>,
     /// The OS clipboard reader that keeps `PanelState::clipboard_has_pattern` in step while the clipboard changes outside
@@ -1562,14 +1572,35 @@ impl TakkaApp {
     ///
     /// A device left holding the name would keep the sound until its next pick while its document named a folder that is
     /// gone — so the name is cleared, and `fill_if_silent` lands it on the first patch the way a fresh device arrives.
+    /// Delete `name` from `dir` and clear only devices of `kind` that want it, so the other kind's copy and devices are
+    /// untouched. Free so a test can hold the rule without building an app.
+    fn delete_patch_for_kind(
+        rack: &device::Rack,
+        dir: &std::path::Path,
+        kind: device::DeviceKind,
+        name: &str,
+    ) -> Result<(), acid_app::patch_library::ImportError> {
+        acid_app::patch_library::delete_patch(dir, name)?;
+        for device in rack.devices() {
+            if device.state.kind.patch_folder() == kind.patch_folder()
+                && device.state.want_patch().as_deref() == Some(name)
+            {
+                device.state.set_want_patch(None);
+            }
+        }
+        Ok(())
+    }
+
     fn delete_a_patch(&mut self, name: &str) {
-        match acid_app::patch_library::delete_patch(&persist::patches_dir(), name) {
+        let kind = self.rack.device().kind();
+        let Some(dir) = acid_app::patch_library::kind_dir(&persist::patches_dir(), kind) else {
+            self.notice(format!(
+                "could not delete {name}: the selected device has no patch folder"
+            ));
+            return;
+        };
+        match Self::delete_patch_for_kind(&self.rack, &dir, kind, name) {
             Ok(()) => {
-                for device in self.rack.devices() {
-                    if device.state.want_patch().as_deref() == Some(name) {
-                        device.state.set_want_patch(None);
-                    }
-                }
                 self.panel.dirty = true;
                 self.panel.sampler_refresh = true;
                 self.notice(format!("deleted {name}"));
@@ -1606,6 +1637,13 @@ impl TakkaApp {
         // kit once a block, so a reload reaches the sound without the audio thread decoding anything.
         if let Some(rate) = self.sample_rate() {
             let mut said: Option<String> = None;
+            let patch_dir = acid_app::persist::patches_dir();
+            if !self.patches_migrated {
+                self.patches_migrated = true;
+                if let Err(error) = acid_app::patch_library::migrate_legacy_patches(&patch_dir) {
+                    said = Some(format!("could not migrate patches: {error}"));
+                }
+            }
             match self.kit_rate {
                 None => {
                     self.kit_rate = Some(rate);
@@ -1631,17 +1669,10 @@ impl TakkaApp {
                     for (index, name) in live {
                         self.load_kit_now(index, &name, rate);
                     }
-                    // And a rate change re-decodes every sampler's patch for the same reason: a sample at the old rate plays
-                    // at the wrong pitch. The **reload** seam, not the load one: the six tone knobs are the player's, and a
-                    // device change must not move them.
-                    // And a rate change re-decodes every sampler's patch for the same reason, through the one lookup so a
-                    // player's folder is re-read too. The **reload** seam, not the load one: the six tone knobs are the
-                    // player's, and a device change must not move them.
-                    acid_app::sampler_patches::republish_samplers(
-                        &self.rack,
-                        rate,
-                        &acid_app::persist::patches_dir(),
-                    );
+                    // And a rate change re-decodes every sampler's patch for the same reason, through the one lookup so
+                    // a player's folder is re-read too: a sample at the old rate plays at the wrong pitch. The **reload**
+                    // seam, not the load one: the six tone knobs are the player's, and a device change must not move them.
+                    acid_app::sampler_patches::republish_samplers(&self.rack, rate, &patch_dir);
                     // And every RE-PLAYER's stored sound: the same reason, decoded from `<data>/sounds` at the new rate.
                     let said_replayer = acid_app::persist::republish_replayer_samples(
                         &self.rack,
@@ -1659,7 +1690,6 @@ impl TakkaApp {
             // frame this runs: a device the player has just added is device 2 or later, and nothing else ever loads its kit.
             // A sampler is the same shape with a patch in place of a kit: it opens on silence because a state cannot decode
             // one either, and this is the half that makes it audible.
-            let patch_dir = acid_app::persist::patches_dir();
             let data_dir = acid_app::persist::data_dir();
             let fm_banks_needed = self.panel.patch_card.refresh
                 || self.rack.devices().iter().any(|device| {
@@ -1753,15 +1783,28 @@ impl TakkaApp {
                 {
                     continue;
                 }
-                let mut problems = Vec::new();
-                acid_app::sampler_patches::fill_if_silent(
-                    &device.state,
-                    rate,
-                    &patch_dir,
-                    &mut problems,
-                );
-                if let Some((source, error)) = problems.first() {
-                    said = Some(format!("{source} {error}"));
+                let kind_dir = acid_app::patch_library::kind_dir(&patch_dir, device.kind());
+                let mut copied = true;
+                if let Some(dir) = &kind_dir
+                    && let Some(wanted) = device.state.want_patch()
+                    && !acid_app::sampler_patches::ships(&wanted)
+                    && let Err(error) =
+                        acid_app::patch_library::ensure_patch(&patch_dir, dir, &wanted)
+                {
+                    said = Some(format!("could not copy {wanted}: {error}"));
+                    copied = false;
+                }
+                if copied {
+                    let mut problems = Vec::new();
+                    acid_app::sampler_patches::fill_if_silent(
+                        &device.state,
+                        rate,
+                        kind_dir.as_deref().unwrap_or(patch_dir.as_path()),
+                        &mut problems,
+                    );
+                    if let Some((source, error)) = problems.first() {
+                        said = Some(format!("{source} {error}"));
+                    }
                 }
             }
             if let Some(words) =
@@ -1786,7 +1829,7 @@ impl TakkaApp {
         if self.panel.sampler_refresh {
             self.panel.sampler_refresh = false;
             self.panel.sampler_patches =
-                acid_app::patch_library::list_patches(&persist::patches_dir());
+                acid_app::patch_library::list_all_patches(&persist::patches_dir());
         }
         if self.panel.patch_card.refresh {
             self.panel.patch_card.refresh = false;
@@ -2237,7 +2280,15 @@ impl TakkaApp {
             self.notice("the stream is not open yet".to_string());
             return false;
         };
-        let dir = acid_app::persist::patches_dir();
+        let Some((_, dir)) = selected_patch_folder(&self.rack) else {
+            self.notice("the selected device has no patch folder".to_string());
+            return false;
+        };
+        let root = acid_app::persist::patches_dir();
+        if let Err(error) = acid_app::patch_library::ensure_patch(&root, &dir, name) {
+            self.notice(format!("could not copy {name}: {error}"));
+            return false;
+        }
         let state = self.rack.device().state.clone();
         let device = self.rack.device().number;
         match open_draft_card(&mut self.panel, &state, &dir, name, rate) {
@@ -2360,6 +2411,10 @@ impl TakkaApp {
             return;
         };
         let selected = self.rack.device().number;
+        let Some((_, dir)) = selected_patch_folder(&self.rack) else {
+            self.notice("the selected device has no patch folder".to_string());
+            return;
+        };
         let Some(mut slot) = self.patch_draft.take() else {
             self.notice("no patch draft is open".to_string());
             return;
@@ -2369,7 +2424,6 @@ impl TakkaApp {
             self.notice("no patch draft is open".to_string());
             return;
         }
-        let dir = acid_app::persist::patches_dir();
         match acid_app::patch_library::draft_rename(&mut slot.draft, &dir, typed) {
             Ok(name) => {
                 let patch = acid_app::patch_library::draft_patch(&slot.draft, rate);
@@ -2450,6 +2504,10 @@ impl TakkaApp {
             return;
         };
         let selected = self.rack.device().number;
+        let Some((kind, dir)) = selected_patch_folder(&self.rack) else {
+            self.notice("the selected device has no patch folder".to_string());
+            return;
+        };
         let Some(mut slot) = self.patch_draft.take() else {
             self.notice("no patch draft is open".to_string());
             return;
@@ -2463,7 +2521,6 @@ impl TakkaApp {
             self.patch_draft = Some(slot);
             return;
         }
-        let dir = acid_app::persist::patches_dir();
         match acid_app::patch_library::save_draft(&mut slot.draft, &dir, rate) {
             Ok(saved) => {
                 let renamed = saved.old != saved.name;
@@ -2474,6 +2531,7 @@ impl TakkaApp {
                     };
                     let touched = acid_app::sampler_patches::land_rename(
                         &self.rack,
+                        kind,
                         &saved.old,
                         &renamed_patch,
                     );
@@ -2666,7 +2724,10 @@ impl TakkaApp {
             self.notice("the stream is not open yet".to_string());
             return;
         };
-        let dir = persist::patches_dir();
+        let Some((_, dir)) = selected_patch_folder(&self.rack) else {
+            self.notice("the selected device has no patch folder".to_string());
+            return;
+        };
         let done = acid_app::patch_library::import_sample(
             &path,
             &dir,
@@ -2953,14 +3014,25 @@ impl TakkaApp {
             device::Request::SetPatch(name) => {
                 self.cancel_patch_draft();
                 let state = self.rack.device().state.clone();
-                state.set_want_patch(Some(name.clone()));
                 match self.kit_rate {
                     Some(rate) => {
+                        let kind = state.kind;
+                        let root = acid_app::persist::patches_dir();
+                        if !acid_app::sampler_patches::ships(&name)
+                            && let Some(dir) = acid_app::patch_library::kind_dir(&root, kind)
+                            && let Err(error) =
+                                acid_app::patch_library::ensure_patch(&root, &dir, &name)
+                        {
+                            self.notice(format!("could not copy {name}: {error}"));
+                            return;
+                        }
+                        state.set_want_patch(Some(name.clone()));
                         let mut problems = Vec::new();
-                        if let Some(patch) = acid_app::patch_library::resolve(
+                        if let Some(patch) = acid_app::patch_library::resolve_for_kind(
+                            &root,
+                            kind,
                             &name,
                             rate,
-                            &acid_app::persist::patches_dir(),
                             &mut problems,
                         ) {
                             state.adopt_patch(patch);
@@ -2972,6 +3044,7 @@ impl TakkaApp {
                     // A factory launch needs no rate, so a pick made before the stream opens still moves the knobs; its
                     // samples follow through `fill_if_silent`, which is where a name no rate has reached lands.
                     None => {
+                        state.set_want_patch(Some(name.clone()));
                         if let Some(launch) = acid_app::sampler_patches::launch(&name) {
                             state.seed_tone(launch);
                         }
@@ -4522,5 +4595,47 @@ mod tests {
             panel.dirty,
             "an explicit normalise marks the session unsaved"
         );
+    }
+
+    /// Deleting a patch on one kind removes only that kind's folder and leaves the other kind's copy and device alone.
+    #[test]
+    fn deleting_a_sampler_patch_leaves_a_polysampler_copy_untouched() {
+        use acid_app::device::{DeviceKind, Rack};
+        use acid_core::sampler::Tone;
+        const RATE: f32 = 48_000.0;
+        let root = tempfile::tempdir().unwrap();
+        let patches = root.path().join("patches");
+        let source = root.path().join("piano.wav");
+        let samples: Vec<f32> = (0..(RATE * 0.4) as usize)
+            .map(|i| 0.5 * (std::f32::consts::TAU * 220.0 * i as f32 / RATE).sin())
+            .collect();
+        std::fs::write(&source, acid_app::wav::encode(&samples, RATE)).unwrap();
+        let sampler = acid_app::patch_library::kind_dir(&patches, DeviceKind::Sampler).unwrap();
+        let poly = acid_app::patch_library::kind_dir(&patches, DeviceKind::PolySampler).unwrap();
+        let imported =
+            acid_app::patch_library::import_sample(&source, &sampler, RATE, Tone::LAUNCH)
+                .expect("the patch imports");
+        acid_app::patch_library::ensure_patch(&patches, &poly, &imported.name)
+            .expect("the other kind copy lands");
+
+        let mut rack = Rack::from_saved(&acid_app::persist::SavedState::default());
+        let sampler_index = rack.add(DeviceKind::Sampler).unwrap();
+        let poly_index = rack.add(DeviceKind::PolySampler).unwrap();
+        let sampler_state = rack.devices()[sampler_index].state.clone();
+        let poly_state = rack.devices()[poly_index].state.clone();
+        sampler_state.set_want_patch(Some(imported.name.clone()));
+        poly_state.set_want_patch(Some(imported.name.clone()));
+
+        super::TakkaApp::delete_patch_for_kind(
+            &rack,
+            &sampler,
+            DeviceKind::Sampler,
+            &imported.name,
+        )
+        .expect("the sampler copy deletes");
+        assert!(!sampler.join(&imported.name).exists());
+        assert!(poly.join(&imported.name).join("patch.json").is_file());
+        assert_eq!(sampler_state.want_patch(), None);
+        assert_eq!(poly_state.want_patch(), Some(imported.name));
     }
 }

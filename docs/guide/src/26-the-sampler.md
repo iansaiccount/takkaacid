@@ -255,12 +255,19 @@ The status line says what landed, in the same voice as the kit browser: `IMPORTE
 `ADDED TO PIANO - 2 ZONES, ROOTED C4, ONE SHOT` when it joined a patch you already had. A file it could not read at all
 names itself and says why: `could not import PIANO.WAV: is not a WAV, MP3, FLAC, OGG or M4A file this build can read`.
 
-Your patches live in `<data>/patches/<PATCH>/`, one folder each beside your kits: a `patch.json` and its WAVs. The session file
-holds the patch's **name** and nothing else, exactly as it holds a kit's — so a song and its patches travel together when
-you copy the folder. If a folder goes, the machine **keeps the silence rather than substituting a sound**, says so on the
-status line, and keeps the name, so putting the folder back brings the patch back. The heading keeps that count as well —
-`MY PIANO (1 MISSING)` — for as long as the hole is there, because the notice clears in three seconds and a patch with a
-missing file does not.
+Your patches live under the folder of the device kind that owns them, one folder each beside your kits: a `patch.json`
+and its WAVs. A `SAMPLER`'s own patches are at `<data>/patches/SAMPLER/<PATCH>/`, and a `POLYSAMPLER`'s at
+`<data>/patches/POLYSAMPLER/<PATCH>/`. The patch card lists the custom patch names from both kind folders once each, and
+the kind you are using wins when both have a patch of the same name. Picking a patch made by the other kind, or opening
+its edit card, copies it into this kind's folder first — the whole folder, document and WAVs; a copy already in that
+folder is left alone and never overwritten. The copy belongs to this kind, so an edit, a rename or a delete acts on this
+kind's copy only and leaves the other kind's copy and its devices untouched. An old flat patch folder is migrated into
+both kind folders the first time the app runs, and a kind folder that already holds that name keeps its own copy. The
+session file holds the patch's **name** and nothing else, exactly as it holds a kit's — so a song and its patches travel
+together when you copy the folder. If a folder goes, the machine **keeps the silence rather than substituting a sound**,
+says so on the status line, and keeps the name, so putting the folder back brings the patch back. The heading keeps that
+count as well — `MY PIANO (1 MISSING)` — for as long as the hole is there, because the notice clears in three seconds and
+a patch with a missing file does not.
 
 **The pencil edits a patch of your own.** The patch card is for picking: your patches sit above `NEW PATCH FROM A SAMPLE`
 and the sixteen, and every one of yours carries a small pencil at the right edge of its row. Clicking the row still picks
@@ -277,7 +284,8 @@ The edit card is the one place a patch of yours changes:
   into the draft (clicking outside discards the whole draft); the
   name folds through the same upper-case ASCII rule the import uses, so a case-only change is a no-op, a blank, unprintable
   or factory name is refused with a notice and the old name stays, and a name already taken lands beside it as `MY PIANO (2)`.
-  The folder and its `patch.json` move together on `SAVE`, and every device that named the old patch follows it. A song file
+  The folder and its `patch.json` move together on `SAVE`, and every device of that kind that named the old patch follows
+  it. A song file
   that stores the old name is your document and is not rewritten: re-pick the patch and save the song.
 - `ZONES` lists the patch's zones in document order — each row shows its number, its effective key range, its root and its
   level — in a wheel-scrollable window; clicking a row selects that zone for the controls below and writes the same `ZONE`
@@ -289,8 +297,8 @@ The edit card is the one place a patch of yours changes:
   another zone may share it (re-adding the same recording reuses it; only different audio lands beside as `name-2.wav`).
   A patch may drop to zero zones
   — it is silent, and `+ ADD A ZONE` is still there.
-- `DELETE PATCH` takes two clicks and deletes the patch's whole folder at once, taking it off the device that was playing
-  it; it is the one action that does not wait for `SAVE`.
+- `DELETE PATCH` takes two clicks and deletes this kind's copy and its whole folder at once, taking it off the devices of
+  that kind that were playing it; it is the one action that does not wait for `SAVE`.
 - `RANGE` shows the effective `low` and `high` keys of the selected zone, read from the compiled patch. Each edge has its
   own `-` and `+` one-key steppers and its own `AUTO`. The map stays a gapless partition of the keyboard, and duplicate roots share one slot and one range.
   Editing `high` moves that pitch slot's upper boundary; editing `low` moves the previous pitch slot's upper boundary, so

@@ -3855,11 +3855,13 @@ pub fn kits_dir() -> PathBuf {
     data_dir().join(KITS_DIR)
 }
 
-/// Where the player's own sampler patches live: one folder each, beside the kits and for the same reason — a patch is
-/// something on disk with a name, not a field in a document.
+/// Where the player's own sampler patches live: one folder each under a device-kind subfolder (`SAMPLER` or `POLYSAMPLER`,
+/// named by `DeviceKind::patch_folder`), beside the kits and for the same reason — a patch is something on disk with a
+/// name, not a field in a document. `patches/` is the root `patch_library` resolves and migrates against; older flat
+/// `patches/<PATCH>/` folders still there are migrated into the kind folders.
 pub const PATCHES_DIR: &str = "patches";
 
-/// Where patches live for this run: `<data>/patches`.
+/// Where patches live for this run: `<data>/patches`, the root of the per-kind folders.
 pub fn patches_dir() -> PathBuf {
     data_dir().join(PATCHES_DIR)
 }
