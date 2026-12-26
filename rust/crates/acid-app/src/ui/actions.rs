@@ -46,11 +46,10 @@ pub fn randomise(state: &mut PanelState, shared: &SharedState) {
             state.density,
             state.pattern.grid.steps_per_bar(),
         ),
-        DeviceKind::Acid | DeviceKind::Drums => {
+        DeviceKind::Acid | DeviceKind::Drums | DeviceKind::Sampler => {
             randomise::randomised(*state.pattern, seed, state.density, state.scale)
         }
-        DeviceKind::Sampler
-        | DeviceKind::PolySampler
+        DeviceKind::PolySampler
         | DeviceKind::Fm
         | DeviceKind::Juno
         | DeviceKind::Tx81z

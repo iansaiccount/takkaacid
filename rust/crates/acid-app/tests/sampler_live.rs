@@ -763,7 +763,15 @@ fn randomise_rolls_a_samplers_pattern() {
     let before = shared.pattern();
 
     click(&ctx, &mut panel, &shared, shared_cell(Perform::Randomise));
-    assert_ne!(shared.pattern(), before, "nothing was randomised");
+    let after = shared.pattern();
+    assert_ne!(
+        after.steps, before.steps,
+        "the sampler's RANDOM rerolls its steps"
+    );
+    assert_eq!(
+        after.notes, before.notes,
+        "the sampler's RANDOM leaves the note half untouched"
+    );
     assert!(panel.dirty);
 }
 

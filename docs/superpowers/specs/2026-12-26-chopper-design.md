@@ -156,7 +156,7 @@ recorded at the end of this document so the next phase can be planned against th
 - A toggle on the face (default off) plus an `AMOUNT` control (`0.0..=1.0`, default `0.25`). `AMOUNT` is the per-step
   mutation probability and the one randomise control — there is no coupling to the panel's density knob. At each bar
   wrap the panel observes the bar line (the same signal that lights the playhead) and re-rolls the **live** pattern;
-  the stored bank pattern is never touched.
+  the stored bank pattern is never touched while the key is on.
 - The re-roll is a seeded, deterministic per-step mutation (reuse `randomise::Rng`): each step, with probability
   `AMOUNT`, re-rolls to a fresh coin-flip gate and a random slice within `0..n`; with probability `1 - AMOUNT` it keeps
   its current gate and slice. At `AMOUNT = 0` nothing changes; at `1.0` every step re-rolls every bar. The slice choice
@@ -165,7 +165,8 @@ recorded at the end of this document so the next phase can be planned against th
 - The re-roll runs on the **UI thread**, exactly like the RANDOMISE key: it reads `AMOUNT`, mutates the live pattern and
   publishes it through `state.set_pattern(Arc::new(rolled))`, so song record / clip automation — which read
   `state.pattern()` — capture the evolution to the timeline. The audio thread reads the published snapshot as ever and
-  allocates nothing; the stored bank pattern is the source of truth, and turning the toggle off re-publishes it.
+  allocates nothing; the stored bank pattern is the source of truth, and turning the toggle off commits the evolved live
+  pattern into the bank — like a hand edit — so it saves.
 - `AMOUNT` and the toggle are device state (atomics); the re-roll itself writes nothing into the bank or the save file.
   A re-roll is one `Pattern` copy plus one publish per bar on the UI thread, and `Pattern` is `Copy`, so it is a
   fixed-size copy, no heap.
