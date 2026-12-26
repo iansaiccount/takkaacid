@@ -222,7 +222,7 @@ there.
 - Produces: `Runner::pump` full `match` over `DeviceKind`, live `bars_run` counter, per-kind regeneration and chopper
   between-bar drift; panel/main density/scale mirroring; `tests/repeat_random_live.rs`.
 
-- [ ] **Step 1: Write the failing tests in `tests/repeat_random_live.rs` (plus the record and chopper updates).**
+- [x] **Step 1: Write the failing tests in `tests/repeat_random_live.rs` (plus the record and chopper updates).**
   - Helper builds a rack with one device of a kind, sets a known pattern in bank and live state, playing transport,
     and runs a bar through `Runner::pump` (one frame per step, as `chopper_live` does).
   - `every_non_drum_kind_rerolls_at_a_bar_wrap_with_its_randomiser`: for `Acid` the published live pattern equals
@@ -259,8 +259,8 @@ there.
     `repeat_random_never_writes_the_bank_pattern` to the new BARS semantics: AMOUNT drift tests set `BARS = 16` (or
     `4`) so bars in between use `rerolled_slices`; add the cadence assertions; keep the `AMOUNT = 0` identity claim
     for bars between regenerations and `randomised_slices` for cadence bars.
-- [ ] **Step 2: Run the tests and confirm the failures.**
-- [ ] **Step 3: Implement the runner:**
+- [x] **Step 2: Run the tests and confirm the failures.**
+- [x] **Step 3: Implement the runner:**
   - `Memory { last_position, was_on, bars_run }`; reset `bars_run` on untick and when not on.
   - `pump` exhaustive `DeviceKind` match:
     - `Drums => {}`.
@@ -277,8 +277,8 @@ there.
     while learning), so focus switches and knob moves reach the focused device before the next frame's pump.
   - `main.rs`: after computing `saved_density`/`saved_scale` on startup, seed every rack device's atomics; do the
     same in `load_song_now` and the demo load path where `panel.set_density/set_scale` are called.
-- [ ] **Step 4: Run the full gates** from `rust/`; expected PASS.
-- [ ] **Step 5: Update `## Progress` and commit** (`git commit -m "Run REPEAT RANDOM on every non-drum device with BARS"`).
+- [x] **Step 4: Run the full gates** from `rust/`; expected PASS.
+- [x] **Step 5: Update `## Progress` and commit** (`git commit -m "Run REPEAT RANDOM on every non-drum device with BARS"`).
 
 ---
 

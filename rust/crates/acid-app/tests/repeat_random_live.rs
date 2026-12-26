@@ -1,0 +1,492 @@
+//! `REPEAT RANDOM` on every non-drum kind: each cadence bar regenerates through the kind's own randomiser from the
+//! device's mirrored `DENSITY` and `SCALE`, `BARS` sets how many wraps between regenerations, the CHOPPER's `AMOUNT`
+//! drifts the bars between, and the face keeps the focused device's mirror current.
+
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+
+use acid_app::device::{DeviceKind, Rack, Transport};
+use acid_app::persist::SavedState;
+use acid_app::repeat_random::{Runner, commit};
+use acid_app::ui::scale::Scale;
+use acid_app::ui::strip::StripCell;
+use acid_app::ui::{PanelState, randomise};
+use acid_core::chopper::SLICE_BASE;
+use acid_core::pattern::{DEFAULT_VELOCITY, Grid, Note, Pattern};
+use acid_core::pitch::Pitch;
+use eframe::egui::Context;
+
+mod common;
+use common::*;
+
+/// A rack holding one device of `kind` at the returned index, its bank slot and live pattern both on `start`, at 120 BPM.
+fn rack_with(kind: DeviceKind, start: Pattern) -> (Rack, usize) {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    rack.set_tempo_bpm(120.0);
+    let index = match kind {
+        DeviceKind::Acid => 0,
+        DeviceKind::Drums
+        | DeviceKind::Sampler
+        | DeviceKind::PolySampler
+        | DeviceKind::Fm
+        | DeviceKind::Juno
+        | DeviceKind::Tx81z
+        | DeviceKind::RePlayer
+        | DeviceKind::Chopper => rack.add(kind).expect("room for the device"),
+    };
+    let device = rack.device_mut_at(index).expect("index in range");
+    device.bank.replace(device.bank.current(), start);
+    device.state.set_pattern(Arc::new(start));
+    (rack, index)
+}
+
+/// A sixteenth bar with a note on every fourth cell, so a roll has notes to replace and gates to keep.
+fn start_pattern() -> Pattern {
+    let mut pattern = Pattern::empty();
+    for at in [0u8, 4, 8, 12] {
+        pattern
+            .add_note(Note::new(Pitch::C, 2, DEFAULT_VELOCITY, false, at, 1))
+            .expect("room for a note");
+    }
+    pattern
+}
+
+/// The whole fresh pattern a cadence bar publishes for `kind`, drawn from the mirrored `density` and `scale`.
+fn expected_roll(
+    kind: DeviceKind,
+    live: Pattern,
+    seed: u64,
+    density: f32,
+    scale: Scale,
+) -> Pattern {
+    match kind {
+        DeviceKind::Acid => randomise::randomised(live, seed, density, scale),
+        DeviceKind::Sampler
+        | DeviceKind::PolySampler
+        | DeviceKind::Fm
+        | DeviceKind::Juno
+        | DeviceKind::Tx81z
+        | DeviceKind::RePlayer => randomise::randomised_chords(live, seed, density, scale),
+        DeviceKind::Chopper => randomise::randomised_slices(live, seed, density, live.len()),
+        DeviceKind::Drums => panic!("Drums has no REPEAT RANDOM"),
+    }
+}
+
+/// Run the playhead through one whole bar, one frame per step, so the bar line comes round once. Answers the pattern the
+/// device published this bar, if any.
+fn run_bar(rack: &Rack, index: usize, runner: &mut Runner, seed: u64) -> Option<Arc<Pattern>> {
+    let state = &rack.devices()[index].state;
+    let number = rack.devices()[index].number;
+    let steps = state.pattern().len();
+    let mut published = None;
+    for step in 0..steps {
+        state.position.store(step, Ordering::Relaxed);
+        for (device, pattern) in runner.pump(rack, seed).published {
+            if device == number {
+                published = Some(pattern);
+            }
+        }
+    }
+    published
+}
+
+/// A panel focused on `index`, so a frame draws that device's face and mirrors the panel's dials into its `SharedState`.
+fn focused_panel(rack: &Rack, index: usize) -> PanelState {
+    let device = &rack.devices()[index];
+    let mut panel = PanelState::default();
+    panel.strip.cells = vec![StripCell {
+        name: device.name.clone(),
+        kind: device.kind(),
+        number: device.number,
+        scheme: device.scheme,
+        running: false,
+        muted: false,
+        key_locked: false,
+        auto_locked: false,
+    }];
+    panel.strip.selected = 0;
+    panel.selected = 0;
+    panel
+}
+
+#[test]
+fn every_non_drum_kind_rerolls_at_a_bar_wrap_with_its_randomiser() {
+    for kind in DeviceKind::ALL {
+        let start = start_pattern();
+        let (rack, index) = rack_with(kind, start);
+        let state = &rack.devices()[index].state;
+        state.set_transport(Transport::Playing);
+        state.set_repeat_random(true);
+        state.set_repeat_random_density(0.75);
+        state.set_repeat_random_scale(Scale::Minor);
+        let mut runner = Runner::new();
+        let published = run_bar(&rack, index, &mut runner, 42);
+        match kind {
+            DeviceKind::Drums => {
+                assert!(published.is_none(), "Drums publishes nothing");
+                assert_eq!(*state.pattern(), start, "Drums keeps its pattern");
+            }
+            DeviceKind::Acid => {
+                let rolled = published.expect("Acid publishes at the bar wrap");
+                assert_eq!(
+                    *rolled,
+                    randomise::randomised(start, 42, 0.75, Scale::Minor),
+                    "Acid uses the step randomiser at the mirrored density and scale"
+                );
+                assert_eq!(
+                    *state.pattern(),
+                    *rolled,
+                    "the live pattern is the published roll"
+                );
+
+                // The scale control is read too: a chromatic device rolls a different pattern from the minor one.
+                let (chromatic_rack, chromatic_index) = rack_with(DeviceKind::Acid, start);
+                let chromatic = &chromatic_rack.devices()[chromatic_index].state;
+                chromatic.set_transport(Transport::Playing);
+                chromatic.set_repeat_random(true);
+                chromatic.set_repeat_random_density(0.75);
+                chromatic.set_repeat_random_scale(Scale::Chromatic);
+                let mut chromatic_runner = Runner::new();
+                let chromatic_roll =
+                    run_bar(&chromatic_rack, chromatic_index, &mut chromatic_runner, 42)
+                        .expect("Acid publishes at the bar wrap");
+                assert_eq!(
+                    *chromatic_roll,
+                    randomise::randomised(start, 42, 0.75, Scale::Chromatic)
+                );
+                assert_ne!(
+                    *chromatic_roll, *rolled,
+                    "the mirrored scale shapes the roll"
+                );
+            }
+            DeviceKind::Chopper => {
+                let rolled = published.expect("Chopper publishes at the bar wrap");
+                assert_eq!(
+                    *rolled,
+                    randomise::randomised_slices(start, 42, 0.75, start.len()),
+                    "Chopper BARS = 1 uses the slice randomiser at the mirrored density"
+                );
+                assert_eq!(
+                    *state.pattern(),
+                    *rolled,
+                    "the live pattern is the published roll"
+                );
+            }
+            DeviceKind::Sampler
+            | DeviceKind::PolySampler
+            | DeviceKind::Fm
+            | DeviceKind::Juno
+            | DeviceKind::Tx81z
+            | DeviceKind::RePlayer => {
+                let rolled = published.expect("a roll face publishes at the bar wrap");
+                assert_eq!(
+                    *rolled,
+                    randomise::randomised_chords(start, 42, 0.75, Scale::Minor),
+                    "{kind:?} uses the chord randomiser at the mirrored density and scale"
+                );
+                assert_eq!(
+                    *state.pattern(),
+                    *rolled,
+                    "the live pattern is the published roll"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn repeat_random_off_keeps_the_pattern() {
+    for kind in [DeviceKind::Acid, DeviceKind::Sampler, DeviceKind::Chopper] {
+        let start = start_pattern();
+        let (rack, index) = rack_with(kind, start);
+        let state = &rack.devices()[index].state;
+        state.set_transport(Transport::Playing);
+        let mut runner = Runner::new();
+        for seed in 1..=3u64 {
+            assert!(
+                run_bar(&rack, index, &mut runner, seed).is_none(),
+                "{kind:?} publishes nothing with REPEAT RANDOM off"
+            );
+        }
+        assert_eq!(*state.pattern(), start, "{kind:?} keeps its live pattern");
+        let bank = *rack.devices()[index].bank.current_pattern();
+        assert_eq!(bank, start, "{kind:?} keeps its bank pattern");
+    }
+}
+
+#[test]
+fn bank_is_untouched_while_on_and_committed_on_untick() {
+    for kind in [DeviceKind::Acid, DeviceKind::Sampler] {
+        let start = start_pattern();
+        let (mut rack, index) = rack_with(kind, start);
+        let number = rack.devices()[index].number;
+        let state = Arc::clone(&rack.devices()[index].state);
+        state.set_transport(Transport::Playing);
+        state.set_repeat_random(true);
+        state.set_repeat_random_density(0.75);
+        let mut runner = Runner::new();
+        for seed in 1..=3u64 {
+            assert!(
+                run_bar(&rack, index, &mut runner, seed).is_some(),
+                "{kind:?} rolls each bar"
+            );
+        }
+        let live = *state.pattern();
+        assert_ne!(
+            live, start,
+            "{kind:?}: the live pattern evolved while the key was on"
+        );
+        let bank = *rack.devices()[index].bank.current_pattern();
+        assert_eq!(
+            bank, start,
+            "{kind:?}: the bank is untouched while REPEAT RANDOM is on"
+        );
+
+        state.set_repeat_random(false);
+        let pump = runner.pump(&rack, 4);
+        assert_eq!(
+            pump.commits,
+            vec![number],
+            "{kind:?}: unticking asks to commit the evolved pattern"
+        );
+        assert!(
+            commit(&mut rack, number),
+            "{kind:?}: commit writes the evolved pattern into the bank"
+        );
+        assert_eq!(*rack.devices()[index].bank.current_pattern(), live);
+        assert!(
+            !commit(&mut rack, number),
+            "{kind:?}: a second commit changes nothing"
+        );
+    }
+
+    // A key flipped on and off between two bar lines changed nothing, so it commits nothing.
+    let start = start_pattern();
+    let (rack, index) = rack_with(DeviceKind::Acid, start);
+    let state = Arc::clone(&rack.devices()[index].state);
+    state.set_transport(Transport::Playing);
+    let mut runner = Runner::new();
+    state.set_repeat_random(true);
+    assert!(
+        runner.pump(&rack, 1).published.is_empty(),
+        "no wrap, no roll"
+    );
+    state.set_repeat_random(false);
+    assert!(
+        runner.pump(&rack, 2).commits.is_empty(),
+        "on then off with no roll commits nothing"
+    );
+}
+
+#[test]
+fn bars_regenerates_every_n_bars_and_resets_its_counter() {
+    for kind in [DeviceKind::Acid, DeviceKind::Sampler] {
+        let start = start_pattern();
+        let (rack, index) = rack_with(kind, start);
+        let state = &rack.devices()[index].state;
+        state.set_transport(Transport::Playing);
+        state.set_repeat_random(true);
+        state.set_repeat_random_bars(4);
+        state.set_repeat_random_density(0.75);
+        state.set_repeat_random_scale(Scale::Minor);
+        assert_eq!(state.repeat_random_bars(), 4);
+        let mut runner = Runner::new();
+        for bar in 1..=8u64 {
+            let before = *state.pattern();
+            let published = run_bar(&rack, index, &mut runner, bar);
+            if bar % 4 == 0 {
+                let rolled =
+                    published.unwrap_or_else(|| panic!("{kind:?} regenerates on bar {bar}"));
+                assert_eq!(
+                    *rolled,
+                    expected_roll(kind, before, bar, 0.75, Scale::Minor),
+                    "{kind:?}: bar {bar} is a regeneration"
+                );
+            } else {
+                assert!(published.is_none(), "{kind:?}: bar {bar} plays unchanged");
+                assert_eq!(
+                    *state.pattern(),
+                    before,
+                    "{kind:?}: bar {bar} plays unchanged"
+                );
+            }
+        }
+    }
+
+    // BARS = 1 regenerates on every wrap.
+    let start = start_pattern();
+    let (rack, index) = rack_with(DeviceKind::Acid, start);
+    let state = &rack.devices()[index].state;
+    state.set_transport(Transport::Playing);
+    state.set_repeat_random(true);
+    state.set_repeat_random_bars(1);
+    let mut runner = Runner::new();
+    let mut live = start;
+    for bar in 1..=3u64 {
+        let published =
+            run_bar(&rack, index, &mut runner, bar).expect("BARS 1 regenerates every bar");
+        assert_eq!(
+            *published,
+            randomise::randomised(live, bar, 0.5, Scale::Chromatic)
+        );
+        live = *published;
+    }
+}
+
+#[test]
+fn chopper_bars_cadence_and_amount_drift_both_stay_live() {
+    let steps = start_pattern().len();
+
+    // BARS = 4, AMOUNT = 0: the first three wraps are identity drifts, the fourth regenerates at the mirrored density.
+    let start = start_pattern();
+    let (rack, index) = rack_with(DeviceKind::Chopper, start);
+    let state = &rack.devices()[index].state;
+    state.set_transport(Transport::Playing);
+    state.set_repeat_random(true);
+    state.set_repeat_random_bars(4);
+    state.set_repeat_random_density(0.75);
+    state.set_chopper_amount(0.0);
+    let mut runner = Runner::new();
+    for bar in 1..=3u64 {
+        let published = run_bar(&rack, index, &mut runner, bar).expect("a drift bar publishes");
+        assert_eq!(
+            *published, start,
+            "AMOUNT 0 drift is the identity on bar {bar}"
+        );
+    }
+    let published = run_bar(&rack, index, &mut runner, 4).expect("the cadence bar publishes");
+    assert_eq!(
+        *published,
+        randomise::randomised_slices(start, 4, 0.75, steps),
+        "BARS 4 regenerates a whole fresh chop on the fourth wrap"
+    );
+
+    // AMOUNT > 0 drifts the intermediate bars: wrap 1 is `rerolled_slices` on the pattern it went in with.
+    let start = start_pattern();
+    let (rack, index) = rack_with(DeviceKind::Chopper, start);
+    let state = &rack.devices()[index].state;
+    state.set_transport(Transport::Playing);
+    state.set_repeat_random(true);
+    state.set_repeat_random_bars(4);
+    state.set_chopper_amount(0.5);
+    let mut runner = Runner::new();
+    let published = run_bar(&rack, index, &mut runner, 7).expect("the drift bar publishes");
+    assert_eq!(
+        *published,
+        randomise::rerolled_slices(start, 7, 0.5, steps),
+        "an intermediate bar with AMOUNT 0.5 is a partial slice drift"
+    );
+    assert_ne!(*published, start, "a half-amount drift changes the bar");
+
+    // BARS = 1 regenerates every wrap and ignores AMOUNT.
+    for amount in [0.0f32, 1.0] {
+        let start = start_pattern();
+        let (rack, index) = rack_with(DeviceKind::Chopper, start);
+        let state = &rack.devices()[index].state;
+        state.set_transport(Transport::Playing);
+        state.set_repeat_random(true);
+        state.set_repeat_random_bars(1);
+        state.set_repeat_random_density(0.75);
+        state.set_chopper_amount(amount);
+        let mut runner = Runner::new();
+        let published = run_bar(&rack, index, &mut runner, 9).expect("BARS 1 publishes");
+        assert_eq!(
+            *published,
+            randomise::randomised_slices(start, 9, 0.75, steps),
+            "BARS 1 regenerates and ignores AMOUNT {amount}"
+        );
+    }
+
+    // On a narrow grid with an out-of-range note, a drift clamps every in-bar note to the slice rows.
+    let mut wide = Pattern::empty_in(Grid::ThirtySecond);
+    let (pitch, octave) = acid_app::ui::edit::from_midi_note(SLICE_BASE + 20);
+    wide.add_note(Note::new(pitch, octave, DEFAULT_VELOCITY, false, 0, 1))
+        .expect("room for a note");
+    let narrow = wide.with_grid(Grid::Sixteenth);
+    let narrow_steps = narrow.len();
+    let (rack, index) = rack_with(DeviceKind::Chopper, narrow);
+    let state = &rack.devices()[index].state;
+    state.set_transport(Transport::Playing);
+    state.set_repeat_random(true);
+    state.set_repeat_random_bars(4);
+    state.set_chopper_amount(0.0);
+    let mut runner = Runner::new();
+    let published = run_bar(&rack, index, &mut runner, 11).expect("the drift bar publishes");
+    let notes: Vec<Note> = published.notes().copied().collect();
+    assert!(!notes.is_empty(), "the kept note survives the narrow grid");
+    for note in notes {
+        let midi = note.midi();
+        assert!(
+            (i32::from(SLICE_BASE)..i32::from(SLICE_BASE) + narrow_steps as i32).contains(&midi),
+            "a kept note outside the slices was not squashed: MIDI {midi}"
+        );
+        assert!(
+            usize::from(note.start) < narrow_steps,
+            "every note starts in the bar"
+        );
+    }
+}
+
+#[test]
+fn rerolls_do_not_double_fire_on_a_held_last_step() {
+    for kind in [DeviceKind::Acid, DeviceKind::Chopper] {
+        let (rack, index) = rack_with(kind, start_pattern());
+        let state = &rack.devices()[index].state;
+        state.set_transport(Transport::Playing);
+        state.set_repeat_random(true);
+        let mut runner = Runner::new();
+        let mut rolls = 0;
+        for step in [0usize, 1, 14, 15, 15, 15, 0, 14, 15] {
+            state.position.store(step, Ordering::Relaxed);
+            rolls += runner.pump(&rack, 42).published.len();
+        }
+        assert_eq!(
+            rolls, 2,
+            "{kind:?}: the bar line rolls once per bar and never twice on a held last step"
+        );
+    }
+}
+
+#[test]
+fn density_and_scale_controls_are_mirrored_from_the_panel() {
+    for kind in [DeviceKind::Acid, DeviceKind::Sampler] {
+        let start = start_pattern();
+        let (rack, index) = rack_with(kind, start);
+        let shared = Arc::clone(&rack.devices()[index].state);
+        let mut panel = focused_panel(&rack, index);
+        let ctx = Context::default();
+
+        // The first frame focuses the device and fills its editor slot; the dials are then changed on the face, as a
+        // player does on a face that is already up, and the next frame publishes them to the device.
+        run_on(&ctx, &mut panel, &shared, vec![]);
+        shared.set_repeat_random_density(0.1);
+        shared.set_repeat_random_scale(Scale::Chromatic);
+        panel.set_density(0.75);
+        panel.set_scale(Scale::Minor);
+        run_on(&ctx, &mut panel, &shared, vec![]);
+        assert!(
+            (shared.repeat_random_density() - 0.75).abs() < 1e-6,
+            "{kind:?}: a frame mirrors the panel's density into the device"
+        );
+        assert_eq!(
+            shared.repeat_random_scale(),
+            Scale::Minor,
+            "{kind:?}: a frame mirrors the panel's scale into the device"
+        );
+
+        // A dial changed on the panel is mirrored on the next frame, and the runner's roll follows the mirrored values.
+        panel.set_density(0.25);
+        run_on(&ctx, &mut panel, &shared, vec![]);
+        assert!((shared.repeat_random_density() - 0.25).abs() < 1e-6);
+
+        shared.set_transport(Transport::Playing);
+        shared.set_repeat_random(true);
+        let mut runner = Runner::new();
+        let published = run_bar(&rack, index, &mut runner, 5).expect("the bar wrap publishes");
+        assert_eq!(
+            *published,
+            expected_roll(kind, start, 5, 0.25, Scale::Minor),
+            "{kind:?}: the roll follows the mirrored density and scale"
+        );
+    }
+}

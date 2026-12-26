@@ -1022,12 +1022,14 @@ fn run_bar(rack: &Rack, index: usize, runner: &mut Runner, seed: u64) {
     }
 }
 
-/// One bar's roll at `amount`, seeded with `seed`: what the running CHOPPER publishes with REPEAT RANDOM on.
+/// One bar's `AMOUNT` drift at `amount`, seeded with `seed`: what the running CHOPPER publishes with REPEAT RANDOM on and
+/// `BARS` set wide so the first bar is a drift between regenerations.
 fn roll_one_bar(seed: u64, amount: f32, start: Pattern) -> Pattern {
     let (rack, index) = chopper_rack(start);
     let state = &rack.devices()[index].state;
     state.set_transport(Transport::Playing);
     state.set_repeat_random(true);
+    state.set_repeat_random_bars(16);
     state.set_chopper_amount(amount);
     let mut runner = Runner::new();
     run_bar(&rack, index, &mut runner, seed);
@@ -1066,6 +1068,31 @@ fn repeat_random_rerolls_at_each_bar_wrap_and_is_deterministic() {
         rolled,
         roll_one_bar(42, 1.0, full),
         "AMOUNT 1.0 re-rolls every step, whatever the bar held"
+    );
+
+    // BARS = 1 (the default) is a regeneration bar: the wrap draws a whole fresh chop at the device's mirrored density,
+    // and AMOUNT has nothing to do on a bar that regenerates rather than drifts.
+    let cadence_roll = |seed: u64, density: f32, amount: f32| {
+        let (rack, index) = chopper_rack(slice_pattern());
+        let state = &rack.devices()[index].state;
+        state.set_transport(Transport::Playing);
+        state.set_repeat_random(true);
+        state.set_repeat_random_bars(1);
+        state.set_repeat_random_density(density);
+        state.set_chopper_amount(amount);
+        let mut runner = Runner::new();
+        run_bar(&rack, index, &mut runner, seed);
+        *state.pattern()
+    };
+    assert_eq!(
+        cadence_roll(42, 0.75, 0.0),
+        randomise::randomised_slices(slice_pattern(), 42, 0.75, 16),
+        "BARS 1 regenerates a whole fresh chop at the mirrored density"
+    );
+    assert_eq!(
+        cadence_roll(42, 0.75, 1.0),
+        cadence_roll(42, 0.75, 0.0),
+        "BARS 1 ignores AMOUNT: a cadence bar regenerates instead of drifting"
     );
 
     // Every rolled slice is inside the slice notes `0..n`, on every grid, for every seed.
@@ -1112,6 +1139,8 @@ fn repeat_random_never_writes_the_bank_pattern() {
     let state = Arc::clone(&rack.devices()[index].state);
     state.set_transport(Transport::Playing);
     state.set_repeat_random(true);
+    // `BARS` wide so the three bars are `AMOUNT` drift between regenerations.
+    state.set_repeat_random_bars(16);
     state.set_chopper_amount(1.0);
     let mut runner = Runner::new();
 

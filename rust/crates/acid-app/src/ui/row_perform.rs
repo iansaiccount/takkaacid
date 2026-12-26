@@ -266,6 +266,14 @@ pub(super) fn draw(
         }
     }
 
+    // The `REPEAT RANDOM` runner reads the focused device's `SharedState`, not the panel, so the panel publishes its DENSITY
+    // and SCALE into the device each frame (not while a learn is choosing, which turns a scratch value). A knob move or a
+    // focus switch then reaches the device before the next frame's pump.
+    if !learning {
+        shared.set_repeat_random_density(state.density);
+        shared.set_repeat_random_scale(state.scale);
+    }
+
     if switch_key(
         ui,
         state,

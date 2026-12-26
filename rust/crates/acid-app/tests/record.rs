@@ -13,6 +13,7 @@ use acid_app::record::{
 };
 use acid_app::repeat_random::Runner;
 use acid_app::ui::PanelState;
+use acid_app::ui::scale::Scale;
 use acid_core::drums::Drum;
 use acid_core::pattern::{DEFAULT_VELOCITY, Grid, Note, Pattern, Step};
 use acid_core::pitch::Pitch;
@@ -832,6 +833,135 @@ fn repeat_random_rerolls_do_not_clear_record_undo() {
     );
 
     // Run a bar to its wrap: the re-roll publishes the rolled live pattern and registers it as the controller's own
+    // publish, the way `main`'s frame does. The undo stack must survive.
+    let steps = rack.devices()[index].state.pattern().len();
+    let mut rolls = 0;
+    for step in 0..steps {
+        rack.devices()[index]
+            .state
+            .position
+            .store(step, Ordering::Relaxed);
+        let pump = runner.pump(&rack, 42);
+        rolls += pump.published.len();
+        for (device, pattern) in pump.published {
+            controller.note_published_live(device, pattern);
+        }
+        controller.pump(&mut rack, &mut panel);
+        controller.check_manual(&rack, &mut panel);
+    }
+    assert_eq!(rolls, 1, "the bar line rolled once");
+    assert_eq!(
+        controller.undo_depth(),
+        1,
+        "the re-roll is not a manual edit: the record-undo stack survives"
+    );
+    assert!(
+        panel.record.undo_available,
+        "UNDO RECORD stays available after a re-roll"
+    );
+    assert!(controller.undo_last_record(&mut rack, &mut panel));
+}
+
+/// A SAMPLER's live `REPEAT RANDOM` evolution reaches the song record, because record reads the published live pattern and
+/// not the stored bank slot; the bar roll is the chord randomiser the roll face uses.
+#[test]
+fn song_record_captures_the_rerolled_chord_pattern() {
+    let mut rack = rack();
+    let index = rack.add(DeviceKind::Sampler).expect("room for a sampler");
+    let number = rack.devices()[index].number;
+    rack.song_runtime()
+        .set_source(acid_app::song::PlaybackSource::Song);
+    let mut panel = PanelState::default();
+    panel.record.targets.song = true;
+    panel.record.arms_mut(number).note = true;
+    let mut controller = Controller::new();
+    let mut runner = Runner::new();
+
+    let start = Pattern::empty_in(Grid::Sixteenth);
+    {
+        let device = rack.device_mut_at(index).expect("index in range");
+        device.bank.replace(device.bank.current(), start);
+        device.state.set_pattern(Arc::new(start));
+        device.state.set_repeat_random(true);
+        device.state.set_repeat_random_density(0.75);
+        device.state.set_repeat_random_scale(Scale::Minor);
+    }
+    let bank = *rack.devices()[index].bank.current_pattern();
+
+    rack.song_runtime().publish_playhead(0);
+    controller.request_record(&mut rack, &mut panel);
+    controller.pump(&mut rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Recording);
+
+    // One bar runs to its wrap, and the chord re-roll publishes a new live pattern.
+    let state = &rack.devices()[index].state;
+    for step in 0..state.pattern().len() {
+        state.position.store(step, Ordering::Relaxed);
+        runner.pump(&rack, 42);
+    }
+    let rolled = *state.pattern();
+    assert_eq!(
+        rolled,
+        acid_app::ui::randomise::randomised_chords(start, 42, 0.75, Scale::Minor),
+        "the bar wrap published the chord roll the face uses"
+    );
+    assert_ne!(rolled, bank, "the re-roll moved the live pattern");
+    controller.pump(&mut rack, &mut panel);
+
+    let filled = rack
+        .record_fill()
+        .expect("a song pass keeps a fill")
+        .patterns
+        .get(&number)
+        .expect("the sampler's fill is in the pass");
+    assert_eq!(
+        **filled, rolled,
+        "the record fill carries the re-rolled live pattern"
+    );
+    assert_ne!(
+        **filled, bank,
+        "the record fill does not read the stored bank pattern"
+    );
+}
+
+/// A non-chopper `REPEAT RANDOM` re-roll is not a manual edit either: it is registered with the record controller, so the
+/// record-undo stack survives the chord roll and `UNDO RECORD` stays available after a pass recorded with the key on.
+#[test]
+fn repeat_random_chord_rerolls_do_not_clear_record_undo() {
+    let mut rack = rack();
+    let index = rack.add(DeviceKind::Sampler).expect("room for a sampler");
+    let number = rack.devices()[index].number;
+    rack.song_runtime()
+        .set_source(acid_app::song::PlaybackSource::Song);
+    let mut panel = PanelState::default();
+    panel.record.targets.song = true;
+    panel.record.arms_mut(number).note = true;
+    let mut controller = Controller::new();
+    let mut runner = Runner::new();
+
+    let start = Pattern::empty_in(Grid::Sixteenth);
+    {
+        let device = rack.device_mut_at(index).expect("index in range");
+        device.bank.replace(device.bank.current(), start);
+        device.state.set_pattern(Arc::new(start));
+        device.state.set_repeat_random(true);
+        device.state.set_repeat_random_density(0.75);
+        device.state.set_repeat_random_scale(Scale::Minor);
+    }
+
+    rack.song_runtime().publish_playhead(0);
+    controller.check_manual(&rack, &mut panel);
+    controller.request_record(&mut rack, &mut panel);
+    controller.pump(&mut rack, &mut panel);
+    controller.check_manual(&rack, &mut panel);
+    assert_eq!(panel.record.phase, Phase::Recording);
+    assert_eq!(
+        controller.undo_depth(),
+        1,
+        "the pass pushed a record-undo entry"
+    );
+
+    // Run a bar to its wrap: the chord re-roll publishes the rolled live pattern and registers it as the controller's own
     // publish, the way `main`'s frame does. The undo stack must survive.
     let steps = rack.devices()[index].state.pattern().len();
     let mut rolls = 0;
