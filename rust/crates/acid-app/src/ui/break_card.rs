@@ -73,8 +73,9 @@ fn heading_text(shared: &SharedState) -> String {
     }
 }
 
-/// Draw the CHOPPER's break heading (and, until the rest of the face lands, the face's one control).
-pub(super) fn draw_face(
+/// Draw the CHOPPER's break heading in the open middle of the shared performance row: the break's name
+/// or state, and the door to the break card.
+pub(super) fn draw_heading(
     state: &mut PanelState,
     shared: &SharedState,
     ui: &mut Ui,
@@ -82,13 +83,12 @@ pub(super) fn draw_face(
     s: f32,
     p: &theme::Palette,
 ) {
-    let heading = heading_cell(l.perform.area);
-    draw_heading(state, shared, ui, heading, s, p);
+    let cell = heading_cell(l.perform.area);
+    draw_heading_cell(state, shared, ui, cell, s, p);
 }
 
-/// The break heading in the open middle of the shared performance row: the name or state, and the
-/// door to the break card.
-fn draw_heading(
+/// The break heading in its cell: the name or state, and the door to the break card.
+fn draw_heading_cell(
     state: &mut PanelState,
     shared: &SharedState,
     ui: &mut Ui,

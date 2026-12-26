@@ -6,15 +6,16 @@
 use std::sync::Arc;
 
 use acid_app::audio::renderer::AudioRenderer;
-use acid_app::device::{DeviceKind, Transport};
+use acid_app::device::{Device, DeviceKind, Scheme, Transport};
 use acid_app::normalise::CEILING;
 use acid_app::persist;
-use acid_app::state::{AudioStatus, SharedState};
-use acid_app::ui::layout::{layout, scale};
-use acid_app::ui::{PanelState, break_card, dispatch};
+use acid_app::state::{AtomicF32, AudioStatus, DEFAULT_BPM, SharedState};
+use acid_app::ui::layout::{layout, roll_area, scale};
+use acid_app::ui::strip::StripCell;
+use acid_app::ui::{PanelState, break_card, chopper_panel, dispatch, edit, knob, roll, stepper};
 use acid_app::wav;
 use acid_core::analysis::{dominant_hz, peak};
-use acid_core::pattern::{Pattern, Step};
+use acid_core::pattern::{Grid, Note, Pattern, Step};
 use acid_core::pitch::Pitch;
 use eframe::egui::{Context, Event, Key, Modifiers, Pos2};
 
@@ -578,5 +579,381 @@ fn a_saved_break_loads_from_the_breaks_store_and_resolves_its_markers() {
         (brk.sample.len() as i64 - expected as i64).abs() <= 2,
         "the break is re-decoded at 44.1 kHz: {} samples",
         brk.sample.len()
+    );
+}
+
+/// One frame at `screen()` with the panel painted, answering everything it drew.
+fn paint(ctx: &Context, panel: &mut PanelState, shared: &SharedState) -> eframe::egui::FullOutput {
+    run_frame(ctx, screen(), panel, shared, vec![])
+}
+
+/// A hand on a dial at `at`: a warm-up frame, the press, one move upward by `dy` pixels, and the release.
+fn turn(ctx: &Context, panel: &mut PanelState, shared: &SharedState, at: Pos2, dy: f32) {
+    run_on(ctx, panel, shared, vec![]);
+    run_on(
+        ctx,
+        panel,
+        shared,
+        vec![Event::PointerMoved(at), press(at, Modifiers::default())],
+    );
+    run_on(
+        ctx,
+        panel,
+        shared,
+        vec![Event::PointerMoved(Pos2::new(at.x, at.y - dy))],
+    );
+    run_on(ctx, panel, shared, vec![release(at)]);
+}
+
+fn midi_press(shared: &SharedState, note: u8, velocity: u8) {
+    shared.notes.press(note);
+    assert!(shared.waiting.push(note, velocity), "the queue has room");
+}
+
+fn midi_release(shared: &SharedState, note: u8) {
+    shared.notes.release(note);
+    assert!(
+        shared.waiting.push_release(note),
+        "the queue has room for the release"
+    );
+}
+
+/// The gutter label the roll paints for a MIDI note.
+fn gutter_label(midi: u8) -> String {
+    let (pitch, octave) = edit::from_midi_note(midi);
+    edit::pitch_name(pitch, octave).to_string()
+}
+
+#[test]
+fn the_chopper_face_draws_its_dials_speed_adsr_lfos_and_keys() {
+    let (mut panel, shared) = a_chopper();
+    let ctx = Context::default();
+    let frame = paint(&ctx, &mut panel, &shared);
+    let text = painted_text(&frame);
+    for wanted in [
+        "TUNING",
+        "CUT OFF",
+        "RESONANCE",
+        "ENV MOD",
+        "DECAY",
+        "ACCENT",
+        "SPEED",
+        "NORM",
+        "ADSR",
+        "LFO1",
+        "LFO2",
+        "NO BREAK",
+        "REPEAT RANDOM",
+        "AMOUNT",
+    ] {
+        assert!(
+            text.iter().any(|line| line == wanted),
+            "the face paints {wanted:?}: {text:?}"
+        );
+    }
+    let unwanted = ["ZONE", "PATCH", "HALF", "DOUBLE"];
+    for absent in unwanted {
+        assert!(
+            !text.iter().any(|line| line == absent),
+            "the chopper face paints no {absent:?}: {text:?}"
+        );
+    }
+
+    // `SPEED` is the seventh tone cell; `REPEAT RANDOM` and `AMOUNT` share the performance band's upper row.
+    let l = layout(screen());
+    let s = scale(screen());
+    let speed = chopper_panel::speed_cell(&l);
+    assert!(l.knobs.area.contains_rect(speed));
+    let repeat = chopper_panel::repeat_random_rect(&l, s);
+    let amount = chopper_panel::amount_cell(&l, s);
+    assert!(
+        l.perform_top.contains_rect(repeat),
+        "REPEAT RANDOM sits in the upper row: {repeat:?}"
+    );
+    assert!(
+        l.perform_top.contains_rect(amount),
+        "AMOUNT sits in the upper row: {amount:?}"
+    );
+    assert!(!repeat.intersects(amount), "the two do not overlap");
+    assert!(
+        !repeat.intersects(l.perform.area) && !amount.intersects(l.perform.area),
+        "the upper row is clear of the shared performance row"
+    );
+    assert_eq!(
+        acid_app::ui::selector_id(DeviceKind::Chopper),
+        Some(chopper_panel::SPEED_SELECTOR_ID),
+        "the chopper face owns the SPEED selector's id"
+    );
+}
+
+#[test]
+fn speed_cycles_half_norm_double_and_persists() {
+    // A `Device` holds the state the save path reads, so the value the face writes is checked all the way to a reload.
+    let device = Device::new(DeviceKind::Chopper, 1);
+    let shared = Arc::clone(&device.state);
+    let mut panel = PanelState::default();
+    panel.strip.cells = vec![StripCell {
+        name: "CHOPPER 1".to_string(),
+        kind: DeviceKind::Chopper,
+        number: 1,
+        scheme: Scheme::Black,
+        running: false,
+        muted: false,
+        key_locked: false,
+        auto_locked: false,
+    }];
+    panel.strip.selected = 0;
+
+    let ctx = Context::default();
+    let l = layout(screen());
+    let s = scale(screen());
+    let selector = stepper::layout_in(chopper_panel::speed_cell(&l), l.knobs.area.height(), s);
+
+    assert_eq!(shared.chopper_speed(), 1, "SPEED launches at NORM");
+    let frame = paint(&ctx, &mut panel, &shared);
+    let text = painted_text(&frame);
+    assert!(
+        text.iter().any(|line| line == "NORM"),
+        "the well reads NORM: {text:?}"
+    );
+    assert!(
+        !text.iter().any(|line| line == "HALF" || line == "DOUBLE"),
+        "only the current detent is shown: {text:?}"
+    );
+
+    // Up cycles NORM -> DOUBLE -> HALF -> NORM: the detents run HALF, NORM, DOUBLE in that order.
+    panel.dirty = false;
+    click(&ctx, &mut panel, &shared, selector.up.center());
+    assert_eq!(shared.chopper_speed(), 2, "SPEED steps up to DOUBLE");
+    assert!(panel.dirty, "moving SPEED marks the session unsaved");
+    let text = painted_text(&paint(&ctx, &mut panel, &shared));
+    assert!(
+        text.iter().any(|line| line == "DOUBLE"),
+        "the well reads DOUBLE: {text:?}"
+    );
+
+    click(&ctx, &mut panel, &shared, selector.up.center());
+    assert_eq!(
+        shared.chopper_speed(),
+        0,
+        "DOUBLE steps up and wraps to HALF"
+    );
+    let text = painted_text(&paint(&ctx, &mut panel, &shared));
+    assert!(
+        text.iter().any(|line| line == "HALF"),
+        "the well reads HALF: {text:?}"
+    );
+
+    click(&ctx, &mut panel, &shared, selector.up.center());
+    assert_eq!(shared.chopper_speed(), 1, "HALF steps up to NORM");
+
+    // Down goes the other way and comes to rest on HALF.
+    click(&ctx, &mut panel, &shared, selector.down.center());
+    assert_eq!(shared.chopper_speed(), 0, "NORM steps down to HALF");
+
+    let saved = persist::saved_device_from(&device);
+    assert_eq!(
+        saved.chopper.speed, 0,
+        "the speed the face wrote is the speed the save reads"
+    );
+    let reloaded = persist::saved_device_to_shared(&saved, Arc::new(AtomicF32::new(DEFAULT_BPM)));
+    assert_eq!(
+        reloaded.chopper_speed(),
+        0,
+        "the saved speed reloads and the face reads it back"
+    );
+}
+
+#[test]
+fn repeat_random_and_amount_change_state() {
+    let (mut panel, shared) = a_chopper();
+    let ctx = Context::default();
+    let l = layout(screen());
+    let s = scale(screen());
+    let repeat = chopper_panel::repeat_random_rect(&l, s);
+    let amount = chopper_panel::amount_cell(&l, s);
+    run_on(&ctx, &mut panel, &shared, vec![]);
+
+    assert!(
+        !shared.chopper_repeat_random(),
+        "REPEAT RANDOM is off at launch"
+    );
+    panel.dirty = false;
+    click(&ctx, &mut panel, &shared, repeat.center());
+    assert!(shared.chopper_repeat_random(), "REPEAT RANDOM flips on");
+    assert!(panel.dirty, "toggling the key marks the session unsaved");
+    click(&ctx, &mut panel, &shared, repeat.center());
+    assert!(!shared.chopper_repeat_random(), "REPEAT RANDOM flips off");
+
+    let before = shared.chopper_amount();
+    assert!(
+        (before - 0.25).abs() < 1e-6,
+        "AMOUNT launches at a quarter: {before}"
+    );
+    let face = knob::small_face(amount, l.knobs.area.height(), s);
+    panel.dirty = false;
+    turn(&ctx, &mut panel, &shared, face.face.center(), 45.0);
+    let after = shared.chopper_amount();
+    assert!(
+        after > before + 0.15,
+        "dragging the AMOUNT dial up raises it: {before} -> {after}"
+    );
+    assert!(panel.dirty, "turning AMOUNT marks the session unsaved");
+
+    // The face reads the atomic back, so a value written from outside its dial — a loaded song — is what it shows.
+    shared.set_chopper_amount(0.75);
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    turn(&ctx, &mut panel, &shared, face.face.center(), -45.0);
+    assert!(
+        shared.chopper_amount() < 0.75,
+        "the dial continues from the atomic it read: {}",
+        shared.chopper_amount()
+    );
+}
+
+#[test]
+fn the_roll_shows_exactly_the_slice_rows_from_midi_36() {
+    let ctx = Context::default();
+    let (mut panel, shared) = a_chopper();
+    shared.set_pattern(Arc::new(Pattern::empty()));
+    let _ = paint(&ctx, &mut panel, &shared);
+    panel.roll = true;
+    let l = layout(screen());
+    let s = scale(screen());
+
+    for grid in [Grid::Sixteenth, Grid::EighthTriplet, Grid::ThirtySecond] {
+        let pattern = Arc::new(Pattern::empty_in(grid));
+        shared.set_pattern(Arc::clone(&pattern));
+        let n = grid.steps_per_bar();
+        let frame = paint(&ctx, &mut panel, &shared);
+        let range = roll::range(DeviceKind::Chopper, grid, panel.roll_low);
+        assert_eq!(range, roll::RollRange::slices(n), "{grid:?} slice range");
+        assert_eq!(
+            (range.low, range.rows),
+            (36, n),
+            "{grid:?} offers exactly its slice rows from MIDI 36"
+        );
+
+        // The gutter paints one label per slice row and none below or above the slice range.
+        let text = painted_text(&frame);
+        for row in 0..n {
+            let label = gutter_label(36 + row as u8);
+            assert!(
+                text.contains(&label),
+                "{grid:?} paints slice row {row} ({label}): {text:?}"
+            );
+        }
+        for outside in [35, 36 + n as u8] {
+            let label = gutter_label(outside);
+            assert!(
+                !text.contains(&label),
+                "{grid:?} paints no row outside the slices ({label}): {text:?}"
+            );
+        }
+
+        // A note on the top slice row has a rect; one just past it has none.
+        let columns = pattern.len();
+        let r = roll::layout_rows(roll_area(&l), columns, n, s);
+        let (top_pitch, top_octave) = edit::from_midi_note(36 + n as u8 - 1);
+        let top = Note::new(top_pitch, top_octave, 100, false, 0, 1);
+        assert!(
+            roll::note_rect(&r, &top, columns, 36).is_some(),
+            "{grid:?}: the top slice row is inside the roll"
+        );
+        let (past_pitch, past_octave) = edit::from_midi_note(36 + n as u8);
+        let past = Note::new(past_pitch, past_octave, 100, false, 0, 1);
+        assert!(
+            roll::note_rect(&r, &past, columns, 36).is_none(),
+            "{grid:?}: a note past the slice rows is not drawn"
+        );
+    }
+
+    // On the sixteenth grid, clicking the bottom row and the top row writes MIDI 36 and 36 + n - 1.
+    let grid = Grid::Sixteenth;
+    shared.set_pattern(Arc::new(Pattern::empty_in(grid)));
+    let _ = paint(&ctx, &mut panel, &shared);
+    let n = grid.steps_per_bar();
+    let columns = n;
+    let r = roll::layout_rows(roll_area(&l), columns, n, s);
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        roll::cell_rect(&r, 2, columns, 0).center(),
+    );
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        roll::cell_rect(&r, 4, columns, n - 1).center(),
+    );
+    let notes: Vec<(u8, i32)> = shared
+        .pattern()
+        .notes()
+        .map(|note| (note.start, note.midi()))
+        .collect();
+    assert_eq!(
+        notes,
+        [(2, 36), (4, 36 + n as i32 - 1)],
+        "the roll's rows are the slices from MIDI 36, not the full keyboard"
+    );
+
+    // The wheel does not scroll a chopper's slice rows.
+    let low_before = panel.roll_low;
+    wheel_at(&ctx, &mut panel, &shared, r.grid.center(), 120.0);
+    assert_eq!(
+        panel.roll_low, low_before,
+        "the chopper's slice rows do not scroll"
+    );
+}
+
+#[test]
+fn the_roll_refuses_a_note_outside_the_slice_rows() {
+    let ctx = Context::default();
+    let (mut panel, shared) = a_chopper();
+    shared.set_pattern(Arc::new(Pattern::empty()));
+    let _ = paint(&ctx, &mut panel, &shared);
+    panel.roll = true;
+    panel.step_mode = true;
+    panel.selected = 3;
+    let _ = paint(&ctx, &mut panel, &shared);
+
+    // MIDI 60 is past a sixteenth grid's last slice (36..52): nothing is written and a notice says why.
+    midi_press(&shared, 60, 100);
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    midi_release(&shared, 60);
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    assert_eq!(
+        shared.pattern().note_count(),
+        0,
+        "a note outside the slice rows is refused"
+    );
+    assert_eq!(
+        panel.selected, 3,
+        "a refused note does not walk the column on"
+    );
+    let notice = panel
+        .notice_now(std::time::Instant::now())
+        .unwrap_or_default();
+    assert!(
+        notice.contains("slice"),
+        "the refusal is a notice on the status line: {notice:?}"
+    );
+
+    // A slice note (MIDI 36 + 4 = 40) lands on the selected column and walks.
+    midi_press(&shared, 40, 100);
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    midi_release(&shared, 40);
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    let note = shared
+        .pattern()
+        .notes()
+        .next()
+        .copied()
+        .expect("a slice note lands");
+    assert_eq!((note.start, note.midi()), (3, 40));
+    assert_eq!(
+        panel.selected, 4,
+        "step mode walks after writing a slice note"
     );
 }

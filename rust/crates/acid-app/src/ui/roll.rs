@@ -2,19 +2,99 @@
 
 use eframe::egui::{Align2, Key, Pos2, Rect, Shape, Stroke, StrokeKind, Ui};
 
-use acid_core::pattern::{DEFAULT_VELOCITY, MAX_NOTES, Note, Pattern};
+use acid_core::pattern::{DEFAULT_VELOCITY, Grid, MAX_NOTES, Note, Pattern};
 use acid_core::pitch::{NOTE_HIGH, NOTE_LOW, step_midi};
 use acid_core::sequencer::sounding_step;
 
+use crate::device::DeviceKind;
 use crate::midi::message::is_accent;
 use crate::state::SharedState;
 
 use super::{PanelState, clear, display, drum_panel, edit, stepper, theme, tips};
 
-/// The pitch rows the roll shows at once: two octaves, enough at 0.65x that a row is still > 10 screen px.
+/// The pitch rows the scrolling roll shows at once: two octaves, enough at 0.65x that a row is still > 10 screen px
+/// for the full-keyboard roll. A chopper's roll shows its slice rows instead, which can be as many as a 1/32 bar's 32.
 pub const VISIBLE_ROWS: usize = 24;
 /// The lowest visible MIDI note at launch: C1–B2, the window that shows the starter phrase.
 pub const DEFAULT_ROLL_LOW: i32 = 24;
+
+/// The pitch rows a roll face offers: the visible window and the pitches a note may be written on.
+///
+/// The scrolling roll shows a 24-row window over the whole keyboard; the CHOPPER's roll shows exactly its slice rows
+/// (`Grid::steps_per_bar()` rows from MIDI `SLICE_BASE`) and writes no other pitch.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct RollRange {
+    /// Lowest visible MIDI note.
+    pub low: i32,
+    /// How many pitch rows are visible.
+    pub rows: usize,
+    /// The inclusive MIDI notes this face writes, when it is not the whole keyboard; `None` on a scrolling roll.
+    pub limits: Option<(i32, i32)>,
+}
+
+impl RollRange {
+    /// The scrolling 24-row window with `low` at the bottom.
+    pub fn full(low: i32) -> Self {
+        Self {
+            low: clamp_low(low),
+            rows: VISIBLE_ROWS,
+            limits: None,
+        }
+    }
+
+    /// The CHOPPER's slice rows: exactly `n` rows from MIDI `SLICE_BASE`.
+    pub fn slices(n: usize) -> Self {
+        let rows = n.max(1);
+        let low = i32::from(acid_core::chopper::SLICE_BASE);
+        Self {
+            low,
+            rows,
+            limits: Some((low, low + rows as i32 - 1)),
+        }
+    }
+
+    /// Whether the wheel scrolls this window. The chopper's slice rows are fixed.
+    pub fn scrolls(self) -> bool {
+        self.limits.is_none()
+    }
+
+    /// Whether `midi` is a pitch this face will write.
+    pub fn accepts(self, midi: i32) -> bool {
+        match self.limits {
+            Some((low, high)) => (low..=high).contains(&midi),
+            None => (0..=127).contains(&midi),
+        }
+    }
+
+    /// The pitch a drag or a move clamps `midi` onto: the slice rows on a chopper, the playable range on a scrolling
+    /// roll.
+    pub fn clamp_bounds(self) -> (i32, i32) {
+        self.limits.unwrap_or((NOTE_LOW, NOTE_HIGH))
+    }
+
+    /// The pitch, clamped onto [`RollRange::clamp_bounds`].
+    pub fn clamp(self, midi: i32) -> i32 {
+        let (low, high) = self.clamp_bounds();
+        midi.clamp(low, high)
+    }
+}
+
+/// The pitch range a roll face of `kind` offers over a bar on `grid`, with the scrolling window at `low`.
+///
+/// Written out, so a new device kind says here whether its roll is the full keyboard or a bounded set of rows.
+pub fn range(kind: DeviceKind, grid: Grid, low: i32) -> RollRange {
+    match kind {
+        DeviceKind::Chopper => RollRange::slices(grid.steps_per_bar()),
+        DeviceKind::Acid
+        | DeviceKind::Sampler
+        | DeviceKind::PolySampler
+        | DeviceKind::Drums
+        | DeviceKind::Fm
+        | DeviceKind::Juno
+        | DeviceKind::Tx81z
+        | DeviceKind::RePlayer => RollRange::full(low),
+    }
+}
 
 /// The resize handle's width, as a fraction of a row's height: 6 design px of a 17 design px row.
 const RESIZE_EDGE_OF_ROW: f32 = 6.0 / 17.0;
@@ -38,6 +118,8 @@ pub struct RollLayout {
     pub gutter: Rect,
     pub grid: Rect,
     pub row_height: f32,
+    /// Pitch rows shown: `VISIBLE_ROWS` on the scrolling roll, the slice count on a chopper.
+    pub rows: usize,
 }
 
 /// The roll's header row above the pitch grid.
@@ -184,9 +266,15 @@ pub fn clamp_step_length(current: u8, columns: usize) -> u8 {
         .unwrap_or(1)
 }
 
-/// Split `area` into the header, pitch-label gutter and the whole-bar grid below it.
+/// Split `area` into the header, pitch-label gutter and the whole-bar grid below it, for the full 24-row window.
 pub fn layout(area: Rect, columns: usize, s: f32) -> RollLayout {
+    layout_rows(area, columns, VISIBLE_ROWS, s)
+}
+
+/// Split `area` into the header, pitch-label gutter and the whole-bar grid below it, showing `rows` pitch rows.
+pub fn layout_rows(area: Rect, columns: usize, rows: usize, s: f32) -> RollLayout {
     debug_assert!(columns > 0, "a bar always has at least one column");
+    let rows = rows.max(1);
     let header = header_rect(area, s);
     let body = Rect::from_min_max(Pos2::new(area.left(), header.bottom()), area.max);
     let gutter_width = (52.0 * s).min(area.width() * 0.25).max(0.0);
@@ -195,12 +283,13 @@ pub fn layout(area: Rect, columns: usize, s: f32) -> RollLayout {
         Pos2::new(body.left() + gutter_width, body.bottom()),
     );
     let grid = Rect::from_min_max(Pos2::new(gutter.right(), body.top()), body.max);
-    let row_height = (grid.height() / VISIBLE_ROWS as f32).max(0.0);
+    let row_height = (grid.height() / rows as f32).max(0.0);
     RollLayout {
         area,
         gutter,
         grid,
         row_height,
+        rows,
     }
 }
 
@@ -214,19 +303,25 @@ pub fn midi_of_row(low: i32, row: usize) -> i32 {
     low + row as i32
 }
 
-/// The visible row a MIDI note falls on, or `None` when it is outside the 24-row window.
-pub fn row_of_midi(low: i32, midi: i32) -> Option<usize> {
+/// The visible row a MIDI note falls on in a window of `rows` rows from `low`, or `None` when it is outside it.
+pub fn row_of_midi_in(low: i32, rows: usize, midi: i32) -> Option<usize> {
     let offset = midi - low;
-    (0..VISIBLE_ROWS as i32)
+    (0..rows as i32)
         .contains(&offset)
         .then_some(offset as usize)
 }
 
+/// The visible row a MIDI note falls on, or `None` when it is outside the 24-row window.
+pub fn row_of_midi(low: i32, midi: i32) -> Option<usize> {
+    row_of_midi_in(low, VISIBLE_ROWS, midi)
+}
+
 /// The rect of one pitch row across the grid.
 fn row_rect(r: &RollLayout, row: usize) -> Rect {
-    let row = row.min(VISIBLE_ROWS - 1);
+    let rows = r.rows.max(1);
+    let row = row.min(rows - 1);
     let bottom = r.grid.bottom() - row as f32 * r.row_height;
-    let top = if row + 1 == VISIBLE_ROWS {
+    let top = if row + 1 == rows {
         r.grid.top()
     } else {
         (bottom - r.row_height).max(r.grid.top())
@@ -261,10 +356,10 @@ pub fn cell_rect(r: &RollLayout, at: usize, columns: usize, row: usize) -> Rect 
     Rect::from_min_max(column.min, Pos2::new(column.right(), row.bottom())).intersect(row)
 }
 
-/// The rect of a note block, or `None` when its pitch is outside the visible 24 rows or it starts past the bar.
+/// The rect of a note block, or `None` when its pitch is outside the visible rows or it starts past the bar.
 pub fn note_rect(r: &RollLayout, note: &Note, columns: usize, low: i32) -> Option<Rect> {
     let columns = columns.max(1);
-    let row = row_of_midi(low, note.midi())?;
+    let row = row_of_midi_in(low, r.rows.max(1), note.midi())?;
     let start = usize::from(note.start);
     if start >= columns {
         return None;
@@ -297,11 +392,12 @@ fn resize_edge(r: &RollLayout) -> f32 {
     (r.row_height * RESIZE_EDGE_OF_ROW).max(1.0)
 }
 
-/// The visible row under `pos`, clamped to the 24-row window.
+/// The visible row under `pos`, clamped to the visible window.
 fn row_at(r: &RollLayout, pos: Pos2) -> usize {
+    let rows = r.rows.max(1);
     if r.row_height > 0.0 {
-        (((r.grid.bottom() - pos.y) / r.row_height).floor() as isize)
-            .clamp(0, VISIBLE_ROWS as isize - 1) as usize
+        (((r.grid.bottom() - pos.y) / r.row_height).floor() as isize).clamp(0, rows as isize - 1)
+            as usize
     } else {
         0
     }
@@ -378,13 +474,19 @@ pub fn edit_key(key: Key, shift: bool) -> Option<KeyAction> {
     }
 }
 
-/// A note moved by whole cells and semitones, clamped inside the bar and the playable pitch range.
-pub fn settled_move(orig: Note, dx_cells: i32, dy_semitones: i32, columns: usize) -> Note {
+/// A note moved by whole cells and semitones, clamped inside the bar and the given inclusive pitch limits.
+pub fn settled_move(
+    orig: Note,
+    dx_cells: i32,
+    dy_semitones: i32,
+    columns: usize,
+    limits: (i32, i32),
+) -> Note {
     let columns = columns.max(1);
     let length = orig.length.max(1).min(columns as u16);
     let max_start = columns - usize::from(length);
     let start = (i32::from(orig.start) + dx_cells).clamp(0, max_start as i32) as u8;
-    let midi = (orig.midi() + dy_semitones).clamp(NOTE_LOW, NOTE_HIGH);
+    let midi = (orig.midi() + dy_semitones).clamp(limits.0, limits.1);
     let (pitch, octave_offset) = edit::from_midi_note(midi as u8);
     Note::new(
         pitch,
@@ -541,13 +643,20 @@ pub fn place_step_chord(
     if notes.is_empty() || at >= columns {
         return None;
     }
+    let range = range(panel.showing_kind(), pattern.grid, panel.roll_low);
     let before = *pattern;
     let mut next = before;
     let mut last_slot = None;
     let mut last_midi = None;
     let mut overflow = false;
+    let mut refused = false;
     for pending in notes {
-        let midi = i32::from(pending.midi).clamp(NOTE_LOW, NOTE_HIGH) as u8;
+        let raw = i32::from(pending.midi);
+        if !range.accepts(raw) {
+            refused = true;
+            continue;
+        }
+        let midi = range.clamp(raw) as u8;
         let (pitch, octave) = edit::from_midi_note(midi);
         let existing = next.notes.iter().enumerate().find_map(|(slot, slot_note)| {
             let note = (*slot_note)?;
@@ -606,6 +715,9 @@ pub fn place_step_chord(
     if overflow {
         panel.notify("the roll is full: the chord stopped at the note limit");
     }
+    if refused {
+        panel.notify("the CHOPPER's roll offers only its slice notes");
+    }
     last_slot
 }
 
@@ -614,6 +726,7 @@ pub fn apply_key(action: KeyAction, panel: &mut PanelState, shared: &SharedState
     let pattern = shared.pattern();
     let before = *pattern;
     let columns = pattern.len().max(1);
+    let range = range(panel.showing_kind(), pattern.grid, panel.roll_low);
     let index = panel.selected.min(columns - 1);
     let selected = panel
         .roll_selected
@@ -633,18 +746,29 @@ pub fn apply_key(action: KeyAction, panel: &mut PanelState, shared: &SharedState
             };
             if let Some(slot) = selected {
                 let note = pattern.notes[slot].expect("filtered to a live note");
-                let updated = note.transposed(semitones);
-                shared.set_note(slot, Some(updated));
-                panel.pattern = shared.pattern();
-                panel.last_pitch = updated.pitch;
-                panel.last_octave = updated.octave_offset;
-                panel.dirty = true;
-                clear::disarm(panel);
+                let moved = note.transposed(semitones);
+                // A bounded roll (the CHOPPER's slices) stops at the edge of its rows; the full keyboard keeps its
+                // existing habit of walking an out-of-range note rather than clamping it back.
+                let updated = if range.scrolls() || range.accepts(moved.midi()) {
+                    moved
+                } else {
+                    note
+                };
+                if updated != note {
+                    shared.set_note(slot, Some(updated));
+                    panel.pattern = shared.pattern();
+                    panel.last_pitch = updated.pitch;
+                    panel.last_octave = updated.octave_offset;
+                    panel.dirty = true;
+                    clear::disarm(panel);
+                }
             } else {
                 let (pitch, octave) =
                     edit::transpose(panel.last_pitch, panel.last_octave, semitones);
-                panel.last_pitch = pitch;
-                panel.last_octave = octave;
+                if range.scrolls() || range.accepts(step_midi(pitch, octave)) {
+                    panel.last_pitch = pitch;
+                    panel.last_octave = octave;
+                }
             }
         }
         KeyAction::Toggle => {
@@ -703,6 +827,7 @@ fn apply_drag(
     drag: Drag,
     r: &RollLayout,
     columns: usize,
+    limits: (i32, i32),
     panel: &mut PanelState,
     shared: &SharedState,
     pos: Pos2,
@@ -714,7 +839,7 @@ fn apply_drag(
     let dx_cells = ((pos.x - drag.from.x) / column_width).round() as i32;
     let dy_semitones = (-(pos.y - drag.from.y) / r.row_height.max(1.0)).round() as i32;
     let updated = match drag.mode {
-        DragMode::Move => settled_move(drag.orig, dx_cells, dy_semitones, columns),
+        DragMode::Move => settled_move(drag.orig, dx_cells, dy_semitones, columns, limits),
         DragMode::Resize => settled_resize(drag.orig, dx_cells, columns),
     };
     if updated != current {
@@ -946,7 +1071,11 @@ pub fn draw(
         state.roll_drag_before = None;
     }
     let columns = state.pattern.len().max(1);
-    state.roll_low = clamp_low(state.roll_low);
+    let range = range(state.showing_kind(), state.pattern.grid, state.roll_low);
+    let mut low = range.low;
+    if range.scrolls() {
+        state.roll_low = low;
+    }
     if let Some(slot) = state.roll_selected
         && state
             .pattern
@@ -957,7 +1086,7 @@ pub fn draw(
     {
         state.roll_selected = None;
     }
-    let r = layout(area, columns, s);
+    let r = layout_rows(area, columns, range.rows, s);
     draw_length_header(ui, state, area, s, p, columns);
     draw_note_len_field(ui, state, shared, area, s, p);
     let grid_response = ui.interact(
@@ -979,7 +1108,7 @@ pub fn draw(
         && let Some(pos) = ui.input(|input| input.pointer.interact_pos())
         && r.gutter.contains(pos)
     {
-        let midi = midi_of_row(state.roll_low, row_at(&r, pos)).clamp(0, 127) as u8;
+        let midi = midi_of_row(low, row_at(&r, pos)).clamp(0, 127) as u8;
         if state.roll_preview != Some(midi) {
             state.play_preview_midi(shared, midi);
             state.roll_preview = Some(midi);
@@ -990,7 +1119,7 @@ pub fn draw(
     let over = ui
         .input(|input| input.pointer.hover_pos())
         .is_some_and(|at| r.grid.contains(at));
-    if grid_response.hovered() || over {
+    if range.scrolls() && (grid_response.hovered() || over) {
         let scrolled = ui.input(|input| input.smooth_scroll_delta.y);
         if scrolled != 0.0 {
             let rows = (scrolled / r.row_height.max(1.0)).round() as i32;
@@ -1000,6 +1129,7 @@ pub fn draw(
                 rows
             };
             state.roll_low = clamp_low(state.roll_low + rows);
+            low = state.roll_low;
         }
     }
 
@@ -1007,7 +1137,7 @@ pub fn draw(
     // original rect keeps its gesture until the button comes up.
     if let Some(drag) = state.roll_drag.take() {
         let pos = pointer_position(ui).unwrap_or(drag.from);
-        apply_drag(drag, &r, columns, state, shared, pos);
+        apply_drag(drag, &r, columns, range.clamp_bounds(), state, shared, pos);
         if ui.input(|input| input.pointer.primary_down()) {
             state.roll_drag = Some(drag);
         } else if let Some(before) = state.roll_drag_before.take() {
@@ -1022,7 +1152,7 @@ pub fn draw(
         let Some(note) = snapshot.notes[slot] else {
             continue;
         };
-        let Some(rect) = note_rect(&r, &note, columns, state.roll_low) else {
+        let Some(rect) = note_rect(&r, &note, columns, low) else {
             continue;
         };
         let response = ui.interact(
@@ -1055,7 +1185,7 @@ pub fn draw(
             state.roll_selected = Some(slot);
             state.selected = usize::from(note.start);
             if let Some(pos) = pointer_position(ui) {
-                apply_drag(drag, &r, columns, state, shared, pos);
+                apply_drag(drag, &r, columns, range.clamp_bounds(), state, shared, pos);
             }
             continue;
         }
@@ -1103,7 +1233,7 @@ pub fn draw(
         && grid_response.clicked()
         && !learning
         && let Some(pos) = grid_response.interact_pointer_pos()
-        && let Some(Hit::Empty { at, midi }) = hit(&r, &state.pattern, state.roll_low, pos)
+        && let Some(Hit::Empty { at, midi }) = hit(&r, &state.pattern, low, pos)
     {
         let midi = midi.clamp(NOTE_LOW, NOTE_HIGH) as u8;
         if place_step_chord(
@@ -1124,8 +1254,8 @@ pub fn draw(
 
     let painter = ui.painter();
     painter.rect_filled(r.gutter, 0.0, p.well);
-    for row in 0..VISIBLE_ROWS {
-        let midi = midi_of_row(state.roll_low, row);
+    for row in 0..r.rows {
+        let midi = midi_of_row(low, row);
         let row_box = row_rect(&r, row);
         let black = is_black_key(midi);
         let shade = if black { p.well } else { p.panel_raised };
@@ -1163,7 +1293,7 @@ pub fn draw(
         let Some(note) = note else {
             continue;
         };
-        let Some(rect) = note_rect(&r, note, columns, state.roll_low) else {
+        let Some(rect) = note_rect(&r, note, columns, low) else {
             continue;
         };
         let inner = rect.shrink(0.5 * s);
@@ -1529,9 +1659,79 @@ mod tests {
     }
 
     #[test]
+    fn a_slice_range_shows_and_accepts_only_its_rows_from_midi_36() {
+        let slice_range = RollRange::slices(12);
+        assert_eq!((slice_range.low, slice_range.rows), (36, 12));
+        assert!(
+            !slice_range.scrolls(),
+            "a chopper's slice rows do not scroll"
+        );
+        assert!(slice_range.accepts(36));
+        assert!(slice_range.accepts(47));
+        assert!(!slice_range.accepts(35));
+        assert!(!slice_range.accepts(48));
+        assert_eq!(slice_range.clamp(10), 36);
+        assert_eq!(slice_range.clamp(100), 47);
+
+        // The full roll keeps its 24-row window over the whole keyboard and still scrolls.
+        let full = RollRange::full(DEFAULT_ROLL_LOW);
+        assert_eq!((full.low, full.rows), (DEFAULT_ROLL_LOW, VISIBLE_ROWS));
+        assert!(full.scrolls());
+        assert_eq!(full.clamp_bounds(), (NOTE_LOW, NOTE_HIGH));
+
+        // Only the chopper's roll is bounded; every other face keeps the full range.
+        assert_eq!(
+            range(DeviceKind::Chopper, Grid::EighthTriplet, DEFAULT_ROLL_LOW),
+            RollRange::slices(12)
+        );
+        for kind in [
+            DeviceKind::Acid,
+            DeviceKind::Sampler,
+            DeviceKind::PolySampler,
+            DeviceKind::Drums,
+            DeviceKind::Fm,
+            DeviceKind::Juno,
+            DeviceKind::Tx81z,
+            DeviceKind::RePlayer,
+        ] {
+            assert_eq!(
+                range(kind, Grid::Sixteenth, DEFAULT_ROLL_LOW),
+                RollRange::full(DEFAULT_ROLL_LOW),
+                "{kind:?} keeps the full keyboard"
+            );
+        }
+
+        // A 12-row layout holds the 12 slices from MIDI 36 and nothing above or below.
+        let r = layout_rows(area_at(1.0), 16, slice_range.rows, 1.0);
+        assert_eq!(r.rows, 12);
+        let (low_pitch, low_octave) = edit::from_midi_note(36);
+        let bottom = Note::new(low_pitch, low_octave, 100, false, 0, 1);
+        let (high_pitch, high_octave) = edit::from_midi_note(47);
+        let top = Note::new(high_pitch, high_octave, 100, false, 0, 1);
+        assert!(note_rect(&r, &bottom, 16, slice_range.low).is_some());
+        assert!(note_rect(&r, &top, 16, slice_range.low).is_some());
+        let (below_pitch, below_octave) = edit::from_midi_note(35);
+        let below = Note::new(below_pitch, below_octave, 100, false, 0, 1);
+        let (above_pitch, above_octave) = edit::from_midi_note(48);
+        let above = Note::new(above_pitch, above_octave, 100, false, 0, 1);
+        assert!(note_rect(&r, &below, 16, slice_range.low).is_none());
+        assert!(note_rect(&r, &above, 16, slice_range.low).is_none());
+        assert_eq!(
+            hit(
+                &r,
+                &Pattern::empty(),
+                slice_range.low,
+                cell_rect(&r, 0, 16, 11).center()
+            ),
+            Some(Hit::Empty { at: 0, midi: 47 }),
+            "the top row of the slice roll is MIDI 47"
+        );
+    }
+
+    #[test]
     fn settled_move_clamps_start_length_and_pitch() {
         let orig = Note::new(Pitch::C, 2, 100, true, 14, 2);
-        let moved = settled_move(orig, 10, 0, 16);
+        let moved = settled_move(orig, 10, 0, 16, (NOTE_LOW, NOTE_HIGH));
         assert_eq!(
             (moved.start, moved.length),
             (14, 2),
@@ -1540,18 +1740,18 @@ mod tests {
         assert_eq!(moved.midi(), orig.midi());
         assert_eq!((moved.velocity, moved.accent), (100, true));
 
-        let left = settled_move(orig, -100, 0, 16);
+        let left = settled_move(orig, -100, 0, 16, (NOTE_LOW, NOTE_HIGH));
         assert_eq!(left.start, 0);
 
-        let up = settled_move(orig, 0, 100, 16);
+        let up = settled_move(orig, 0, 100, 16, (NOTE_LOW, NOTE_HIGH));
         assert_eq!(up.midi(), NOTE_HIGH, "pitch clamps to the top of the range");
         assert!(up.audible());
-        let down = settled_move(orig, 0, -100, 16);
+        let down = settled_move(orig, 0, -100, 16, (NOTE_LOW, NOTE_HIGH));
         assert_eq!(down.midi(), NOTE_LOW, "pitch clamps to the bottom");
         assert!(down.audible());
 
         let long = Note::new(Pitch::C, 2, 127, false, 0, 32);
-        let on_narrow = settled_move(long, 0, 0, 12);
+        let on_narrow = settled_move(long, 0, 0, 12, (NOTE_LOW, NOTE_HIGH));
         assert!(
             usize::from(on_narrow.start) + usize::from(on_narrow.length) <= 12,
             "a note moved onto a narrower bar stays inside it"
@@ -1630,7 +1830,7 @@ mod tests {
             resized.length, 14,
             "the right-edge drag still clamps inside the bar"
         );
-        let moved = settled_move(long, 0, 0, 16);
+        let moved = settled_move(long, 0, 0, 16, (NOTE_LOW, NOTE_HIGH));
         assert!(usize::from(moved.start) + usize::from(moved.length) <= 16);
     }
 

@@ -4,6 +4,7 @@ pub mod actions;
 pub mod banks;
 pub mod boxed;
 pub mod break_card;
+pub mod chopper_panel;
 pub mod clear;
 pub mod controls;
 pub mod device_card;
@@ -719,7 +720,7 @@ pub fn selector_id(kind: crate::device::DeviceKind) -> Option<&'static str> {
         crate::device::DeviceKind::Drums => None,
         crate::device::DeviceKind::Tx81z => Some(tx81z_panel::ALGO_SELECTOR_ID),
         crate::device::DeviceKind::RePlayer => None,
-        crate::device::DeviceKind::Chopper => None,
+        crate::device::DeviceKind::Chopper => Some(chopper_panel::SPEED_SELECTOR_ID),
     }
 }
 
@@ -1566,8 +1567,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
                 replayer_panel::draw(state, shared, ui, &l, s, p);
             }
             crate::device::DeviceKind::Chopper => {
-                // The rest of the face lands in a later task; until then the break heading is the one control.
-                break_card::draw_face(state, shared, ui, &l, s, p);
+                chopper_panel::draw(state, shared, ui, &l, s, p);
             }
         }
     }
@@ -2862,5 +2862,10 @@ mod tests {
             Some(tx81z_panel::ALGO_SELECTOR_ID)
         );
         assert_eq!(selector_id(crate::device::DeviceKind::Drums), None);
+        assert_eq!(
+            selector_id(crate::device::DeviceKind::Chopper),
+            Some(chopper_panel::SPEED_SELECTOR_ID),
+            "the chopper face owns the SPEED selector's id"
+        );
     }
 }
