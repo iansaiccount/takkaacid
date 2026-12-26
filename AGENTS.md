@@ -73,7 +73,7 @@ test binaries: 92 `acid-app` integration tests + 63 `acid-core` ones):
 
 | step | cost |
 | --- | --- |
-| `cargo nextest run --workspace` (2590 tests, pruned tree) | **~22 s** (was ~3 min 22 s; `no_alloc` windows trimmed 1 000 -> 100 blocks and split, `demo_levels` takes rendered in parallel) |
+| `cargo nextest run --workspace` (2589 tests, pruned tree) | **~20 s** locally (24 cores); ~4x that on CI's 4-vCPU runner (was 3 min 22 s locally) |
 | `cargo test --workspace --no-run` after touching `acid-app`'s lib (96 test binaries relinked, pruned tree) | 17-19 s |
 | the same relink with an unpruned `deps/` (2.9 M entries) | **55 s** |
 | `cargo clippy --workspace --all-targets` / `cargo fmt --check` | 0.1 s / 0.4 s |
@@ -106,14 +106,17 @@ Two more, when the gates still feel slow:
 
 - **Finish the whole cycle with one writer.** Two `cargo` invocations in this workspace at once - an agent's
   `clippy` beside a human's `test` - serialize on the target directory and each appears to hang.
-- **The run phase is ~22 s and CPU-bound across 24 cores, not one test.** `cargo nextest run --workspace`
-  runs 2590 tests in ~22 s (about 6.5 min of CPU over 24 cores). What made it 3 min 22 s: `no_alloc` ran
-  22 sequential 1 000-block windows in one test (trimmed to 100 blocks, matching the 100-block windows
-  already in that file, and split into five parallel tests), and `demo_levels` re-rendered every demo's
-  three takes in three serial tests (now rendered in parallel per demo, with the three take tests merged so
-  each take is rendered once). The slowest remaining tests are ~12 s. Cutting further means less redundant
-  rendering or an `opt-level` bump for `[profile.test]`, not more parallelism; `mold` (or `lld`) as the
-  linker is the next one for the link step (neither is installed here).
+- **The run phase is ~20 s locally, CPU-bound across 24 cores (not one test).** `cargo nextest run
+  --workspace` runs 2589 tests in ~20 s (about 6.5 min of CPU over 24 cores). GitHub's `ubuntu-latest`
+  runner has 4 vCPUs, so the same CPU-bound run is ~4x longer there (~78 s before the demo_levels split).
+  What made it 3 min 22 s locally: `no_alloc` ran 22 sequential 1 000-block windows in one test (trimmed
+  to 100 blocks, matching the 100-block windows already in that file, and split into five parallel tests),
+  and `demo_levels` re-rendered every demo's three takes in three serial tests. `demo_levels` now renders
+  its takes in parallel per demo in one merged take test (with the level assertion folded into it, so
+  `render_line` is rendered once per demo) and renders `the_drum_take_reads_the_slot_it_plays`'s two takes
+  concurrently. The slowest remaining test is `no_alloc`'s effect-kind test at ~12 s. Cutting further means
+  less redundant rendering or an `opt-level` bump for `[profile.test]`, not more parallelism; `mold` (or
+  `lld`) as the linker is the next one for the link step (neither is installed here).
 
 ## Documentation
 

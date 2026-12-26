@@ -38,27 +38,13 @@ fn for_each_demo(f: impl Fn(&demo::Demo) + Sync) {
 }
 
 #[test]
-fn every_demo_renders_at_the_level_the_pack_is_mixed_to() {
-    assert_eq!(demo::songs().len(), 7, "the seven demos the card lists");
-    for_each_demo(|demo| {
-        let rendered = demo_render::render_line(demo);
-        let rms = acid_core::analysis::rms(&rendered.samples);
-        assert!(
-            demo_render::at_level(rms),
-            "{} renders at {rms:.4}, {:+.2} dB from {LEVEL_RMS:.4} — the band is +-{LEVEL_TOLERANCE_DB} dB",
-            demo.name,
-            demo_render::distance_db(rms),
-        );
-    });
-}
-
-#[test]
 fn every_demo_renders_three_audible_takes_of_eight_bars() {
+    assert_eq!(demo::songs().len(), 7, "the seven demos the card lists");
     // A demo's three takes are rendered once per demo and every take assertion reads them: the
     // pattern/bar shape, the per-bar audibility (a drum machine with no decoded kit is sixteen voices
     // of silence, and so is a rack built for a rate nothing was decoded at — a WAV of nothing that looks
     // exactly like a working take), and that the song carries both of its machines rather than the line's
-    // take wearing a different name.
+    // take wearing a different name, and that the line take sits in the mix band.
     for_each_demo(|demo| {
         let bar = demo_render::bar_samples(demo.state.bpm);
         let line = demo_render::render_line(demo);
@@ -67,6 +53,12 @@ fn every_demo_renders_three_audible_takes_of_eight_bars() {
         let line_rms = acid_core::analysis::rms(&line.samples);
         let drum_rms = acid_core::analysis::rms(&drums.samples);
         let song_rms = acid_core::analysis::rms(&song.samples);
+        assert!(
+            demo_render::at_level(line_rms),
+            "{} renders at {line_rms:.4}, {:+.2} dB from {LEVEL_RMS:.4} — the band is +-{LEVEL_TOLERANCE_DB} dB",
+            demo.name,
+            demo_render::distance_db(line_rms),
+        );
         assert!(
             song_rms > line_rms,
             "{}: the song ({song_rms:.4}) must carry the line ({line_rms:.4}) and more",
@@ -113,14 +105,23 @@ fn the_drum_take_reads_the_slot_it_plays() {
     // drum voice decays across the bar line, so bar 2 carries bar 1's tail and all eight bars differ from each other even when
     // all eight play one groove. A *swap* of two grooves in the real bank is still not caught — pinning order needs golden
     // numbers, which is the second hand-kept list this repo has paid for twice.
-    let mut demo = demo::songs().remove(6); // Fast Acid: one of the two shortest takes, so the second render is cheap.
+    // Fast Acid: one of the two shortest takes, so the renders are cheap. Once the modified copy is made
+    // the two takes are independent, so they render in parallel.
+    let mut swapped = demo::songs().remove(6);
     assert_ne!(
-        demo.drums[0], demo.drums[7],
+        swapped.drums[0], swapped.drums[7],
         "the last groove must differ from the first for this to change anything"
     );
-    let straight = demo_render::render_drums(&demo);
-    demo.drums[7] = demo.drums[0];
-    let repeated = demo_render::render_drums(&demo);
+    let demo = demo::songs().remove(6);
+    swapped.drums[7] = swapped.drums[0];
+    let (straight, repeated) = std::thread::scope(|scope| {
+        let a = scope.spawn(|| demo_render::render_drums(&demo));
+        let b = scope.spawn(|| demo_render::render_drums(&swapped));
+        (
+            a.join().unwrap_or_else(|p| std::panic::resume_unwind(p)),
+            b.join().unwrap_or_else(|p| std::panic::resume_unwind(p)),
+        )
+    });
     assert!(
         straight
             .samples
