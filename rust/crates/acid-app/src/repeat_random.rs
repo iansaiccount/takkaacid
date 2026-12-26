@@ -3,7 +3,7 @@
 //! A live mode: at each bar wrap the UI thread re-rolls the slice triggers of the live pattern copy and publishes it, so
 //! the audio thread reads the new snapshot and song record captures the evolution on the timeline. The re-roll runs on
 //! the UI thread, exactly like the RANDOMISE key, so the audio path still allocates nothing. The stored bank pattern is
-//! the source of truth and is never written; turning the key off re-publishes it.
+//! never written; turning the key off stops the roll and leaves the evolved pattern in place to keep or record.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -17,7 +17,6 @@ use acid_core::pattern::Pattern;
 #[derive(Default)]
 struct Memory {
     last_position: usize,
-    was_on: bool,
 }
 
 /// The UI-thread runner for `REPEAT RANDOM`: one instance lives in `main` and is pumped once a frame, after the frame's
@@ -65,21 +64,7 @@ impl Runner {
         let position = state.position.load(Ordering::Relaxed);
         let memory = self.devices.entry(device.number).or_default();
         let last_position = memory.last_position;
-        let was_on = memory.was_on;
         memory.last_position = position;
-        memory.was_on = on;
-
-        if was_on && !on {
-            // The key turned off: the stored pattern is the source of truth again. Nothing is published when the live
-            // pattern is still the bank's, so a key flipped on and off between two bar lines costs nothing.
-            let bank = *device.bank.current_pattern();
-            if *state.pattern() != bank {
-                let arc = Arc::new(bank);
-                state.set_pattern(Arc::clone(&arc));
-                return Some((device.number, arc));
-            }
-            return None;
-        }
         if !on || !state.is_playing() {
             return None;
         }

@@ -71,8 +71,8 @@ notes held outside a narrower bar are left alone.
 The re-roll never touches the stored bank pattern: it publishes a new live pattern through the same channel the
 `RANDOM` key uses, which is the pattern the audio callback plays and the one song record and clip automation read. Arm
 record on the song timeline ([`30-song-and-timeline`](30-song-and-timeline.md)) to capture the evolution into the
-timeline. Turning `REPEAT RANDOM` off restores the stored pattern as the live one; a re-roll publish registers with
-the record controller, so `UNDO RECORD` still reaches the pattern before a pass.
+timeline. Turning `REPEAT RANDOM` off stops the roll and keeps the evolved pattern in place; a re-roll publish
+registers with the record controller, so `UNDO RECORD` still reaches the pattern before a pass.
 
 ## The break card
 

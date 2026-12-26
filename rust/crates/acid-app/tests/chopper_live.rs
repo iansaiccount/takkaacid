@@ -1128,13 +1128,13 @@ fn repeat_random_never_writes_the_bank_pattern() {
     assert_eq!(bank.steps, start.steps, "the bank's steps are untouched");
     assert_eq!(bank.notes, start.notes, "the bank's notes are untouched");
 
-    // Turning the key off puts the stored pattern back on the engine, still with the bank untouched.
+    // Turning the key off stops the roll and leaves the evolved pattern in place, still with the bank untouched.
     state.set_chopper_repeat_random(false);
     runner.pump(&rack, 4);
     assert_eq!(
         *state.pattern(),
-        start,
-        "turning REPEAT RANDOM off re-publishes the stored pattern"
+        live,
+        "turning REPEAT RANDOM off keeps the evolved pattern in place"
     );
     let bank = *rack.devices()[index].bank.current_pattern();
     assert_eq!(bank.grid, start.grid);
