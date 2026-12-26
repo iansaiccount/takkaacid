@@ -300,7 +300,7 @@ there.
 - Produces: `ui::row_repeat_random::{repeat_random_rect, amount_cell, bars_cell, draw}`; chopper_panel wrappers for
   existing test names; exhaustive per-kind drawing.
 
-- [ ] **Step 1: Write the failing face tests.**
+- [x] **Step 1: Write the failing face tests.**
   - For every non-drum kind `DeviceKind::ALL` except `Drums` (all eight: Acid, Sampler, PolySampler, Fm, Juno, Tx81z,
     RePlayer, Chopper), build a face (via the `common` helper `face(kind)`), paint a frame, and assert the painted text
     contains `REPEAT RANDOM` and `BARS`; `AMOUNT` appears only on `Chopper`; `Drums` paints neither `REPEAT RANDOM`
@@ -318,8 +318,8 @@ there.
     generic flag.
   - Tips: `tips.rs` unit tests pass with unique titles; `Control::RepeatRandom.tip().title == "REPEAT RANDOM"` and
     `Control::RepeatRandomBars.tip().title == "BARS"`; both ASCII and ≥3 words in `what`. `help_live` stays green.
-- [ ] **Step 2: Run the tests and confirm the failures.**
-- [ ] **Step 3: Implement** `ui/row_repeat_random.rs`: right-aligned cluster in `l.perform_top` with design widths
+- [x] **Step 2: Run the tests and confirm the failures.**
+- [x] **Step 3: Implement** `ui/row_repeat_random.rs`: right-aligned cluster in `l.perform_top` with design widths
   (reuse the chopper's `REPEAT_WIDTH`/`AMOUNT_WIDTH`/`KEY_GAP`, add a `BARS_WIDTH`), toggle via `controls::switch_key`
   (chopper keeps its learn target/highlight/id; other kinds toggle `shared.set_repeat_random`), `BARS` via
   `stepper::draw` with id `"repeat-random-bars"`, caption `"BARS"`, `tips::Control::RepeatRandomBars`, no learn
@@ -328,8 +328,8 @@ there.
   Remove the old private drawing/geometry from `chopper_panel.rs` and delegate its public test-facing rect helpers.
   Call the shared upper-row draw from `row_perform::draw` so every non-drum face gets it and `Drums` (which does not
   draw `row_perform`) gets nothing.
-- [ ] **Step 4: Run the full gates** from `rust/`; expected PASS.
-- [ ] **Step 5: Update `## Progress` and commit** (`git commit -m "Draw REPEAT RANDOM and BARS on every non-drum face"`).
+- [x] **Step 4: Run the full gates** from `rust/`; expected PASS.
+- [x] **Step 5: Update `## Progress` and commit** (`git commit -m "Draw REPEAT RANDOM and BARS on every non-drum face"`).
 
 ---
 
@@ -389,3 +389,20 @@ there.
   Plan file written; no code changed yet.
 - Task 1: done. Generic repeat-random state and the v48 save contract: `repeat_random_control` (`BARS_STEPS = [1, 2, 4, 8, 16]`, `DEFAULT_BARS = 1`, `bars_index`/`bars_from_index`/`bars_nearest`); `SharedState::chopper_repeat_random` replaced by `repeat_random: AtomicBool` plus `repeat_random_bars` (default 1), `repeat_random_density` (0.5) and `repeat_random_scale` (`Scale::Chromatic`, read clamped through `Scale::from_index`) with their getters/setters; `chopper_amount` and the runner's phase-53 behaviour unchanged. `SAVE_VERSION` 47 -> 48: `SavedDevice::repeat_random: SavedRepeatRandom { on, bars }` appended after `chopper` and `SavedChopper::bars` appended after `lfos`. Ruling 6 wiring is exhaustive over `DeviceKind`: the chopper half owns the flag/bars for `Chopper` (base written default, ignored on apply), the base half owns it for every other kind (chopper half not read); sanitise snaps both `bars` fields through `bars_nearest`. Also renamed `tips::Control::ChopperRepeatRandom` to `RepeatRandom` (the minimal rename Task 1's tip mapping needed; Task 3 adds `RepeatRandomBars` and the reword) and updated the old callers in `ui/chopper_panel.rs`, `chopper_control`, `midi::performance`, `repeat_random` and the tests `persist.rs`, `chopper_live.rs`, `performance.rs`, `record.rs`, `rack_recall.rs`. Tests: `repeat_random_control` unit tests, `state::tests::repeat_random_defaults_and_setters_follow_the_catalogue`, the v48 pin plus generic acid/sampler round trip, chopper v48 round trip with bars, v47 and v46 old-document opens, and sanitise snapping. Gates: `cargo nextest run --workspace` 2650 passed, 1 skipped; `cargo clippy --workspace --all-targets -- -D warnings` clean; `cargo fmt --check` clean. Commit `cd32f9a`. No guide change (phase non-goal).
 - Task 2: done. Runner generalisation, `BARS` cadence and the density/scale mirror. `repeat_random::Runner::pump` matches every `DeviceKind` (no `_`): `Drums` is a no-op, `Acid` rolls `randomised`, the six roll faces roll `randomised_chords`, and the `Chopper` rolls `randomised_slices` on a cadence bar and `rerolled_slices` drift on the bars between; `Memory` gained a live `bars_run` counter reset on untick/off and on regeneration, with `BARS` read from `SharedState`. `ui::row_perform::draw` publishes `state.density`/`state.scale` into the focused device's `SharedState` each frame (not while learning), and `main` seeds every rack device's mirrored dials on startup, in `load_song_now` and in the demo load path via the new `seed_repeat_random_dials`. Tests: new `tests/repeat_random_live.rs` (the seven listed tests); `tests/record.rs` gained SAMPLER versions of song-record capture and record-undo survival; `tests/chopper_live.rs` runner tests set `BARS` 16 for their AMOUNT drift claims and assert the `BARS = 1` cadence. Gates: `cargo nextest run --workspace` 2659 passed, 1 skipped; `cargo clippy --workspace --all-targets -- -D warnings` clean; `cargo fmt --check` clean. Commit `3c0f2697`. No guide change (phase non-goal).
+
+
+- Task 3: done. Upper-row faces, tips, and the chopper's `AMOUNT`. New `ui::row_repeat_random` draws a right-aligned
+  `BARS` / `REPEAT RANDOM` / `AMOUNT` cluster (design widths 100 / 132 / 104 with 6 px gaps, clamped inside
+  `l.perform_top`) from `row_perform::draw`, so every non-drum face gets it and `Drums` (which draws no `row_perform`)
+  gets nothing. The exhaustive `DeviceKind` match keeps the chopper's learnable `REPEAT RANDOM` id/target and `AMOUNT`
+  dial, gives the seven other non-drum kinds a non-learnable `REPEAT RANDOM` toggle plus `BARS`, and draws nothing on
+  `Drums`. The `BARS` stepper uses id `repeat-random-bars`, steps through `repeat_random_control::BARS_STEPS`
+  (1-2-4-8-16, wrapping both ways), publishes through `set_repeat_random_bars`, paints its value in a well and marks
+  the panel dirty; `chopper_panel` delegates its test-facing `repeat_random_rect` / `amount_cell` / `bars_cell`
+  wrappers and no longer owns the upper-row drawing. Tips: `RepeatRandom` is reworded to cover every non-drum kind and
+  `RepeatRandomBars` (`BARS`) is added, both ASCII with unique titles. Tests: three face tests in
+  `tests/repeat_random_live.rs` (per-kind painting, geometry at 0.65x/1x/1.6x including RePlayer key clearance,
+  toggle and stepper interaction with well text), a tips unit test, `tests/chopper_live.rs`'s face regression gains
+  `BARS` and non-overlap, and `tests/sampler_live.rs`'s acid top-row tests now pin the cluster instead of an empty
+  row. Gates: `cargo nextest run --workspace` 2663 passed, 1 skipped; `cargo clippy --workspace --all-targets -- -D warnings`
+  clean; `cargo fmt --check` clean. Commit `93371364`. No guide change (phase non-goal).

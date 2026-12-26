@@ -1,5 +1,5 @@
 //! The CHOPPER's face: the six tone dials and `SPEED`, the `ADSR`/`LFO1`/`LFO2` boxes, the break heading, the shared
-//! performance row with `REPEAT RANDOM` and `AMOUNT` in its upper row, and no `ZONE`/`PATCH` or patch card.
+//! performance row whose upper row draws `REPEAT RANDOM`, `AMOUNT` and `BARS`, and no `ZONE`/`PATCH` or patch card.
 //!
 //! It is the sampler/RE-PLAYER panel family: the tone dials are `crate::knobs::Knob`'s six (the sampler's tone is the
 //! 303's tone, and the chopper's too), and the `ADSR` and LFO boxes are the shared `row_env`/`row_lfo` rows. The controls
@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use eframe::egui::{self, Align2, Pos2, Rect, Ui, vec2};
+use eframe::egui::{self, Align2, Rect, Ui};
 
 use crate::chopper_control::{
     ChopperControl, SPEED_CAPTIONS, speed_caption, speed_position, speed_step,
@@ -23,19 +23,13 @@ use super::{
 /// The `SPEED` selector's stable interaction/focus id.
 pub const SPEED_SELECTOR_ID: &str = "chopper-speed";
 
-/// How wide the `REPEAT RANDOM` key and the `AMOUNT` dial's cell are in the performance band's upper row, in design
-/// pixels, with the gap between them.
-const REPEAT_WIDTH: f32 = 132.0;
-const AMOUNT_WIDTH: f32 = 104.0;
-const KEY_GAP: f32 = 6.0;
-
 /// The stable drag/interaction id of one tone dial; kept here so a rename cannot slip past the test.
 fn tone_knob_id(slot_index: usize) -> egui::Id {
     egui::Id::unique(("chopper-knob", slot_index))
 }
 
 /// The stable interaction id of one of the chopper's own controls.
-fn control_id(control: ChopperControl) -> &'static str {
+pub(super) fn control_id(control: ChopperControl) -> &'static str {
     match control {
         ChopperControl::Speed => SPEED_SELECTOR_ID,
         ChopperControl::RepeatRandom => "chopper-repeat-random",
@@ -48,19 +42,19 @@ pub fn speed_cell(l: &layout::PanelLayout) -> Rect {
     sampler_panel::tone_cells(l)[sampler_panel::dials().count()]
 }
 
-/// The `REPEAT RANDOM` key's rect in the performance band's upper row.
+/// The CHOPPER's `REPEAT RANDOM` key rect, delegated to the shared upper-row cluster so existing tests keep naming it.
 pub fn repeat_random_rect(l: &layout::PanelLayout, s: f32) -> Rect {
-    let row = l.perform_top;
-    let width = (REPEAT_WIDTH * s).min(row.width());
-    Rect::from_min_size(row.min, vec2(width, row.height()))
+    super::row_repeat_random::repeat_random_rect(l, s)
 }
 
-/// The `AMOUNT` dial's cell in the performance band's upper row, right of `REPEAT RANDOM`.
+/// The CHOPPER's `AMOUNT` dial cell, delegated to the shared upper-row cluster.
 pub fn amount_cell(l: &layout::PanelLayout, s: f32) -> Rect {
-    let row = l.perform_top;
-    let left = (repeat_random_rect(l, s).right() + KEY_GAP * s).min(row.right());
-    let width = (AMOUNT_WIDTH * s).min((row.right() - left).max(0.0));
-    Rect::from_min_size(Pos2::new(left, row.top()), vec2(width, row.height()))
+    super::row_repeat_random::amount_cell(l, s)
+}
+
+/// The CHOPPER's `BARS` stepper cell, delegated to the shared upper-row cluster.
+pub fn bars_cell(l: &layout::PanelLayout, s: f32) -> Rect {
+    super::row_repeat_random::bars_cell(crate::device::DeviceKind::Chopper, l, s)
 }
 
 /// Draw the CHOPPER's face: the tone row (six dials and `SPEED`), the `ADSR` and LFO boxes, the break heading and the
@@ -133,8 +127,6 @@ pub(super) fn draw(
     break_card::draw_heading(state, shared, ui, l, s, p);
     row_lfo::draw(state, shared, ui, l, s, p, "chopper-lfo");
     row_perform::draw(state, shared, ui, l, s, p);
-    draw_repeat_random(state, shared, ui, l, s, p);
-    draw_amount(state, shared, ui, l, s, p);
 }
 
 /// The `SPEED` stepper in the seventh tone cell: three detents captioned `HALF`, `NORM` and `DOUBLE`.
@@ -207,96 +199,4 @@ fn paint_speed(painter: &egui::Painter, rect: Rect, caption: &str, s: f32, p: &t
         font,
         p.silkscreen,
     );
-}
-
-/// The `REPEAT RANDOM` toggle key in the performance band's upper row.
-fn draw_repeat_random(
-    state: &mut PanelState,
-    shared: &SharedState,
-    ui: &mut Ui,
-    l: &layout::PanelLayout,
-    s: f32,
-    p: &theme::Palette,
-) {
-    let control = ChopperControl::RepeatRandom;
-    let lit = shared.repeat_random();
-    let rect = repeat_random_rect(l, s);
-    let learning = learn::active(state.learn);
-    let target = control.learn_target(state.face_device());
-    if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
-        panel::learn_highlight(ui.painter(), rect, s, p, outline);
-    }
-    let clicked = controls::switch_key(
-        ui,
-        state,
-        controls::Key {
-            id: control_id(control),
-            rect,
-            label: control.label(),
-            lit,
-            control: control.tip(),
-            target: Some(target),
-        },
-        p,
-    );
-    if !clicked {
-        return;
-    }
-    if learning {
-        let performance = Arc::clone(&state.performance);
-        learn::pick(state, &performance, target);
-    } else {
-        control.publish(shared, if lit { 0.0 } else { 1.0 });
-        state.dirty = true;
-    }
-}
-
-/// The `AMOUNT` dial in the performance band's upper row: the per-step mutation probability of `REPEAT RANDOM`.
-fn draw_amount(
-    state: &mut PanelState,
-    shared: &SharedState,
-    ui: &mut Ui,
-    l: &layout::PanelLayout,
-    s: f32,
-    p: &theme::Palette,
-) {
-    let control = ChopperControl::Amount;
-    let cell = amount_cell(l, s);
-    let before = control.read(shared);
-    let learning = learn::active(state.learn);
-    let target = control.learn_target(state.face_device());
-    let mut value = before;
-    let mut scratch = before;
-    let value = if learning { &mut scratch } else { &mut value };
-    let face = knob::small_face(cell, l.knobs.area.height(), s);
-    let mut cell_ui = ui.new_child(egui::UiBuilder::new().max_rect(face.rect));
-    cell_ui.set_clip_rect(cell);
-    let response = knob::knob(
-        &mut cell_ui,
-        egui::Id::unique(control_id(control)),
-        control.label(),
-        value,
-        face.diameter,
-        p,
-    );
-    learn::hover_value(&response, state, control.tip(), target, || {
-        control.value_text(*value)
-    });
-    if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
-        panel::learn_highlight(ui.painter(), cell, s, p, outline);
-    }
-    if learning {
-        let performance = Arc::clone(&state.performance);
-        controls::learn_pick(
-            ui,
-            state,
-            &performance,
-            "learn-chopper-amount",
-            cell,
-            target,
-        );
-    } else if *value != before {
-        control.publish(shared, *value);
-        state.dirty = true;
-    }
 }

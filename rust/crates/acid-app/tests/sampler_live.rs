@@ -857,9 +857,9 @@ fn every_shared_control_lands_in_the_same_place_on_both_faces() {
 }
 
 #[test]
-fn a_303s_performance_band_has_an_empty_row_above_its_controls() {
-    // The row above the shared one is the sampler's LFOs; on a 303 it is reserved, and a click in it must do nothing rather than
-    // land on a control nobody drew.
+fn a_303s_click_in_the_open_top_row_does_nothing() {
+    // The row above the shared one holds the sampler's LFOs and the 303's right-aligned REPEAT RANDOM cluster; a click in
+    // the open middle between them must do nothing rather than land on a control nobody drew.
     let shared = SharedState::new();
     let mut panel = PanelState::default();
     let ctx = Context::default();
@@ -882,20 +882,41 @@ fn a_303s_performance_band_has_an_empty_row_above_its_controls() {
 }
 
 #[test]
-fn a_303s_reserved_row_paints_nothing() {
-    // The band's top row is the sampler's LFOs and, on a 303, reserved space. A click at the row's centre proves little — a control in
-    // its left third, where the sampler puts its heading, would pass that. What must hold is that no *text* is painted in the row at all.
+fn a_303s_top_row_paints_only_its_repeat_random_cluster() {
+    // The band's top row used to be reserved on a 303; it now carries the same right-aligned REPEAT RANDOM and BARS cluster
+    // as every other non-drum face, and nothing else.
     let shared = SharedState::new();
     let mut panel = PanelState::default();
     let ctx = Context::default();
     let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
     let band = layout(screen()).perform_top;
-    for (rect, text) in painted_text_rects(&frame) {
-        assert!(
-            !rect.intersects(band),
-            "the 303's reserved row paints {text:?} at {rect:?} — it is not empty"
-        );
-    }
+    let painted: Vec<String> = painted_text_rects(&frame)
+        .into_iter()
+        .filter(|(rect, _)| rect.intersects(band))
+        .map(|(_, text)| text)
+        .collect();
+    assert!(
+        painted.iter().any(|line| line == "REPEAT RANDOM"),
+        "the 303's top row paints REPEAT RANDOM: {painted:?}"
+    );
+    assert!(
+        painted.iter().any(|line| line == "BARS"),
+        "the 303's top row paints BARS: {painted:?}"
+    );
+    assert!(
+        !painted.iter().any(|line| line == "AMOUNT"),
+        "the 303's top row has no AMOUNT: {painted:?}"
+    );
+    assert!(
+        painted
+            .iter()
+            .all(|line| line == "REPEAT RANDOM" || line == "BARS" || line == "1"),
+        "the 303's top row paints nothing outside its cluster: {painted:?}"
+    );
+    assert!(
+        painted.iter().all(|line| line.is_ascii()),
+        "the 303's top row paints ASCII only: {painted:?}"
+    );
 }
 
 /// A sampler playing one of the player's own patches, with the card open and `names` in the library — the state every

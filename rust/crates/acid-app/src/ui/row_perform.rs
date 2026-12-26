@@ -10,7 +10,10 @@ use crate::midi;
 use crate::state::SharedState;
 
 use super::controls::{Key, learn_pick, switch_key};
-use super::{PanelState, knob, layout, learn, panel, perform, scale, theme, tips, transport};
+use super::{
+    PanelState, knob, layout, learn, panel, perform, row_repeat_random, scale, theme, tips,
+    transport,
+};
 
 /// Draw the performance row into its cells.
 pub(super) fn draw(
@@ -290,6 +293,7 @@ pub(super) fn draw(
     {
         super::actions::randomise(state, shared);
     }
+    row_repeat_random::draw(state, shared, ui, l, s, p);
 }
 
 /// A small knob in a performance-row cell: 42 px face and caption, centred in the full row-height cell.

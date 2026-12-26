@@ -8,13 +8,14 @@ use std::sync::atomic::Ordering;
 use acid_app::device::{DeviceKind, Rack, Transport};
 use acid_app::persist::SavedState;
 use acid_app::repeat_random::{Runner, commit};
+use acid_app::ui::layout::{layout, scale};
 use acid_app::ui::scale::Scale;
 use acid_app::ui::strip::StripCell;
-use acid_app::ui::{PanelState, randomise};
+use acid_app::ui::{PanelState, randomise, replayer_panel, row_repeat_random, stepper, theme};
 use acid_core::chopper::SLICE_BASE;
 use acid_core::pattern::{DEFAULT_VELOCITY, Grid, Note, Pattern};
 use acid_core::pitch::Pitch;
-use eframe::egui::Context;
+use eframe::egui::{Context, Pos2, Rect};
 
 mod common;
 use common::*;
@@ -487,6 +488,219 @@ fn density_and_scale_controls_are_mirrored_from_the_panel() {
             *published,
             expected_roll(kind, start, 5, 0.25, Scale::Minor),
             "{kind:?}: the roll follows the mirrored density and scale"
+        );
+    }
+}
+
+#[test]
+fn every_non_drum_kind_paints_repeat_random_and_bars() {
+    for kind in DeviceKind::ALL {
+        let (mut panel, shared) = face(kind);
+        let ctx = Context::default();
+        let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+        let of_band = layout(screen()).perform_top;
+        let top_row: Vec<String> = painted_text_rects(&frame)
+            .into_iter()
+            .filter(|(rect, _)| rect.intersects(of_band))
+            .map(|(_, line)| line)
+            .collect();
+        assert!(
+            top_row.iter().all(|line| line.is_ascii()),
+            "{kind:?} paints a non-ASCII upper-row line: {top_row:?}"
+        );
+        let text = painted_text(&frame);
+        let has = |wanted: &str| text.iter().any(|line| line == wanted);
+        match kind {
+            DeviceKind::Drums => {
+                assert!(
+                    !has("REPEAT RANDOM"),
+                    "DRUMS paints no REPEAT RANDOM: {text:?}"
+                );
+                assert!(!has("BARS"), "DRUMS paints no BARS: {text:?}");
+                assert!(!has("AMOUNT"), "DRUMS paints no AMOUNT: {text:?}");
+            }
+            DeviceKind::Chopper => {
+                assert!(
+                    has("REPEAT RANDOM"),
+                    "CHOPPER paints REPEAT RANDOM: {text:?}"
+                );
+                assert!(has("BARS"), "CHOPPER paints BARS: {text:?}");
+                assert!(has("AMOUNT"), "CHOPPER keeps AMOUNT: {text:?}");
+            }
+            DeviceKind::Acid
+            | DeviceKind::Sampler
+            | DeviceKind::PolySampler
+            | DeviceKind::Fm
+            | DeviceKind::Juno
+            | DeviceKind::Tx81z
+            | DeviceKind::RePlayer => {
+                assert!(
+                    has("REPEAT RANDOM"),
+                    "{kind:?} paints REPEAT RANDOM: {text:?}"
+                );
+                assert!(has("BARS"), "{kind:?} paints BARS: {text:?}");
+                assert!(!has("AMOUNT"), "{kind:?} must not paint AMOUNT: {text:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_repeat_random_cluster_fits_the_upper_row_at_every_scale() {
+    for factor in [0.65f32, 1.0, 1.6] {
+        let window = Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * factor);
+        let l = layout(window);
+        let s = scale(window);
+        for kind in DeviceKind::ALL {
+            let (repeat, bars) = match kind {
+                DeviceKind::Drums => {
+                    assert_eq!(
+                        row_repeat_random::bars_cell(kind, &l, s),
+                        Rect::NOTHING,
+                        "DRUMS has no BARS cell"
+                    );
+                    continue;
+                }
+                DeviceKind::Acid
+                | DeviceKind::Sampler
+                | DeviceKind::PolySampler
+                | DeviceKind::Fm
+                | DeviceKind::Juno
+                | DeviceKind::Tx81z
+                | DeviceKind::RePlayer
+                | DeviceKind::Chopper => (
+                    row_repeat_random::repeat_random_rect(&l, s),
+                    row_repeat_random::bars_cell(kind, &l, s),
+                ),
+            };
+            assert!(
+                l.perform_top.contains_rect(repeat) && l.perform_top.contains_rect(bars),
+                "{kind:?} at {factor}x: cluster escapes the upper row: {repeat:?}, {bars:?}"
+            );
+            assert!(
+                !repeat.intersects(bars),
+                "{kind:?} at {factor}x: REPEAT RANDOM overlaps BARS"
+            );
+            assert!(
+                !repeat.intersects(l.perform.area) && !bars.intersects(l.perform.area),
+                "{kind:?} at {factor}x: cluster reaches the shared performance row"
+            );
+            if let DeviceKind::Chopper = kind {
+                let amount = row_repeat_random::amount_cell(&l, s);
+                assert!(
+                    l.perform_top.contains_rect(amount),
+                    "CHOPPER at {factor}x: AMOUNT escapes the upper row: {amount:?}"
+                );
+                assert!(
+                    !amount.intersects(repeat) && !amount.intersects(bars),
+                    "CHOPPER at {factor}x: AMOUNT overlaps the cluster"
+                );
+                assert!(
+                    !amount.intersects(l.perform.area),
+                    "CHOPPER at {factor}x: AMOUNT reaches the shared performance row"
+                );
+            }
+            if let DeviceKind::RePlayer = kind {
+                let repitch = replayer_panel::repitch_rect(&l, s);
+                let restart = replayer_panel::restart_rect(&l, s);
+                for (name, key) in [("REPITCH", repitch), ("RESTART", restart)] {
+                    assert!(
+                        !repeat.intersects(key) && !bars.intersects(key),
+                        "RePlayer at {factor}x: cluster overlaps {name}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn the_repeat_random_toggle_and_bars_stepper_drive_state_on_every_face() {
+    for kind in [DeviceKind::Acid, DeviceKind::Sampler] {
+        let (mut panel, shared) = face(kind);
+        let ctx = Context::default();
+        let l = layout(screen());
+        let s = scale(screen());
+        let toggle = row_repeat_random::repeat_random_rect(&l, s);
+        run_on(&ctx, &mut panel, &shared, vec![]);
+        assert!(
+            !shared.repeat_random(),
+            "{kind:?}: REPEAT RANDOM starts off"
+        );
+        panel.dirty = false;
+        click(&ctx, &mut panel, &shared, toggle.center());
+        assert!(
+            shared.repeat_random(),
+            "{kind:?}: clicking the toggle turns REPEAT RANDOM on"
+        );
+        assert!(
+            panel.dirty,
+            "{kind:?}: toggling REPEAT RANDOM marks the panel dirty"
+        );
+        panel.dirty = false;
+        click(&ctx, &mut panel, &shared, toggle.center());
+        assert!(
+            !shared.repeat_random(),
+            "{kind:?}: clicking the toggle turns REPEAT RANDOM off"
+        );
+        assert!(
+            panel.dirty,
+            "{kind:?}: toggling REPEAT RANDOM off marks the panel dirty"
+        );
+    }
+
+    for kind in [DeviceKind::Acid, DeviceKind::Chopper] {
+        let (mut panel, shared) = face(kind);
+        let ctx = Context::default();
+        let l = layout(screen());
+        let s = scale(screen());
+        let cell = row_repeat_random::bars_cell(kind, &l, s);
+        let selector = stepper::layout_in(cell, l.knobs.area.height(), s);
+        let shows = |frame: &eframe::egui::FullOutput, value: usize| {
+            let wanted = value.to_string();
+            painted_text_rects(frame)
+                .iter()
+                .any(|(rect, text)| selector.display.intersects(*rect) && *text == wanted)
+        };
+        let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+        assert_eq!(shared.repeat_random_bars(), 1);
+        assert!(shows(&frame, 1), "{kind:?}: the BARS well paints 1");
+        for expected in [2usize, 4, 8, 16, 1] {
+            panel.dirty = false;
+            click(&ctx, &mut panel, &shared, selector.up.center());
+            assert_eq!(
+                shared.repeat_random_bars(),
+                expected,
+                "{kind:?}: BARS steps up"
+            );
+            assert!(panel.dirty, "{kind:?}: stepping BARS marks the panel dirty");
+            let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+            assert!(
+                shows(&frame, expected),
+                "{kind:?}: the BARS well paints {expected}"
+            );
+        }
+        panel.dirty = false;
+        click(&ctx, &mut panel, &shared, selector.down.center());
+        assert_eq!(
+            shared.repeat_random_bars(),
+            16,
+            "{kind:?}: BARS down wraps to 16"
+        );
+        assert!(
+            panel.dirty,
+            "{kind:?}: stepping BARS down marks the panel dirty"
+        );
+        let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+        assert!(
+            shows(&frame, 16),
+            "{kind:?}: the BARS well paints 16 after wrapping down"
+        );
+        click(&ctx, &mut panel, &shared, selector.down.center());
+        assert_eq!(
+            shared.repeat_random_bars(),
+            8,
+            "{kind:?}: BARS continues down"
         );
     }
 }

@@ -645,6 +645,7 @@ fn the_chopper_face_draws_its_dials_speed_adsr_lfos_and_keys() {
         "NO BREAK",
         "REPEAT RANDOM",
         "AMOUNT",
+        "BARS",
         "RESET",
     ] {
         assert!(
@@ -660,13 +661,14 @@ fn the_chopper_face_draws_its_dials_speed_adsr_lfos_and_keys() {
         );
     }
 
-    // `SPEED` is the seventh tone cell; `REPEAT RANDOM` and `AMOUNT` share the performance band's upper row.
+    // `SPEED` is the seventh tone cell; `REPEAT RANDOM`, `AMOUNT` and `BARS` share the performance band's upper row.
     let l = layout(screen());
     let s = scale(screen());
     let speed = chopper_panel::speed_cell(&l);
     assert!(l.knobs.area.contains_rect(speed));
     let repeat = chopper_panel::repeat_random_rect(&l, s);
     let amount = chopper_panel::amount_cell(&l, s);
+    let bars = chopper_panel::bars_cell(&l, s);
     assert!(
         l.perform_top.contains_rect(repeat),
         "REPEAT RANDOM sits in the upper row: {repeat:?}"
@@ -675,9 +677,23 @@ fn the_chopper_face_draws_its_dials_speed_adsr_lfos_and_keys() {
         l.perform_top.contains_rect(amount),
         "AMOUNT sits in the upper row: {amount:?}"
     );
-    assert!(!repeat.intersects(amount), "the two do not overlap");
     assert!(
-        !repeat.intersects(l.perform.area) && !amount.intersects(l.perform.area),
+        l.perform_top.contains_rect(bars),
+        "BARS sits in the upper row: {bars:?}"
+    );
+    assert!(
+        !repeat.intersects(amount),
+        "REPEAT RANDOM and AMOUNT do not overlap"
+    );
+    assert!(
+        !repeat.intersects(bars),
+        "REPEAT RANDOM and BARS do not overlap"
+    );
+    assert!(!amount.intersects(bars), "AMOUNT and BARS do not overlap");
+    assert!(
+        !repeat.intersects(l.perform.area)
+            && !amount.intersects(l.perform.area)
+            && !bars.intersects(l.perform.area),
         "the upper row is clear of the shared performance row"
     );
     assert_eq!(
