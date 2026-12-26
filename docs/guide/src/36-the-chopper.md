@@ -6,6 +6,8 @@ A ninth kind of device: **`CHOPPER`** is a breakbeat slicer. It holds one break,
 step, and plays a section when a note reaches the machine. Add one with `+` on the strip and pick `CHOPPER`
 ([`18-a-rack-of-devices`](18-a-rack-of-devices.md)); it arrives as `CHOPPER n` with no break loaded at all, so it is
 silent and its break heading reads `NO BREAK` until you load a break or pick one from the break banks.
+A new chopper opens on the whole break in order — slice 1 on cell 1, slice 2 on cell 2, and so on — and `CLEAR`
+restores that same in-order pattern, so a chopper always has a playable default.
 
 It is the sampler family with its zone map replaced by a **slice table** and its pitch tracking replaced by a `SPEED`
 multiplier: the 303's tone dials, the `ADSR` amp envelope, both LFOs, the shared `ROLL` piano roll, the mixer strip and
@@ -21,8 +23,9 @@ Beneath the tone row sit the three effect-style boxes (`ADSR`, `LFO1` and `LFO2`
 the LFO dials' `RETRIG`. Below those is the shared performance row
 ([`10-performance-row`](10-performance-row.md)) with the break heading in its open middle, and the band's upper row
 holds the `REPEAT RANDOM` key and the `AMOUNT` dial. The mini preview and the switch row are the roll family's:
-`ROLL` opens the roll, `RANDOM`, `GRID`, copy and paste all work, and the MIDI effects are not offered on a chopper's
-track because its notes are slice triggers, not pitches.
+`ROLL` opens the roll, `RANDOM` rolls a fresh pattern of one-cell slice notes (always from the slice rows, never the
+scale or a chord), `GRID`, copy and paste all work, and the MIDI effects are not offered on a chopper's track because
+its notes are slice triggers, not pitches.
 
 ## Slicing
 
@@ -117,7 +120,7 @@ crate.
 ## Rolling slices
 
 The chopper uses the shared roll, with one difference: its roll offers **only the slice rows** — the grid's
-`steps_per_bar()` rows from MIDI 36 upward — and does not scroll. Slice `i` is the `i`th row from the bottom, so a
+`steps_per_bar()` rows from MIDI 36 upward, labelled with their slice number (`1`, `2`, …) instead of note names — and
 roll note on row `i` triggers slice `i`. A step-entered or chord note outside the slice rows is refused with the notice
 `the CHOPPER's roll offers only its slice notes`, while a drag or an arrow clamps onto the nearest slice row; the
 `LEN` selector, the `NOTE LEN` field, the

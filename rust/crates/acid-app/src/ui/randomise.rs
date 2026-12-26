@@ -208,6 +208,54 @@ pub fn rerolled_slices(pattern: Pattern, seed: u64, amount: f32, slices: usize) 
     next
 }
 
+/// A whole new chopper pattern: one 1-cell slice note per sounding cell, the slice drawn at random from `0..slices`.
+///
+/// The chopper's RANDOM — a fresh roll, not a variation: the bar's notes are cleared and refilled from the slice rows
+/// only (no scale, no chords), each note a single cell so it triggers exactly one slice. `density` sets how many cells
+/// sound, exactly as it does for the step randomiser.
+pub fn randomised_slices(pattern: Pattern, seed: u64, density: f32, slices: usize) -> Pattern {
+    let mut rng = Rng::new(seed);
+    // A thousand ticks give the knob enough resolution that 25% does not quietly become 20%.
+    let chance = (density.clamp(0.0, 1.0) * 1000.0).round() as u64;
+    let len = pattern.len();
+    let slices = slices.max(1);
+    let mut next = pattern;
+    // A fresh roll: clear the bar's notes, keep notes held outside a narrower grid (as `randomised_chords` does).
+    for slot in &mut next.notes {
+        if slot.is_some_and(|note| usize::from(note.start) < len) {
+            *slot = None;
+        }
+    }
+    for at in 0..len {
+        if rng.below(1000) >= chance {
+            continue;
+        }
+        let midi = SLICE_BASE + rng.below(slices as u64) as u8;
+        let (pitch, octave_offset) = super::edit::from_midi_note(midi);
+        next.add_note(Note::new(
+            pitch,
+            octave_offset,
+            DEFAULT_VELOCITY,
+            false,
+            at as u8,
+            1,
+        ));
+    }
+    // A jump start that lands on silence is not a jump start.
+    if !next.notes().any(|note| usize::from(note.start) < len) {
+        let (pitch, octave_offset) = super::edit::from_midi_note(SLICE_BASE);
+        next.notes[0] = Some(Note::new(
+            pitch,
+            octave_offset,
+            DEFAULT_VELOCITY,
+            false,
+            0,
+            1,
+        ));
+    }
+    next
+}
+
 /// The three semitones of a triad stacked in scale degrees `[0, 2, 4]` above `degree`, measured from C of the
 /// chord's own octave. Degree arithmetic wraps the scale's octave.
 fn triad(members: &[u8], degree: usize) -> [i32; 3] {
@@ -698,6 +746,40 @@ mod tests {
                     "seed profile {profile} jumped {:.1} semitones",
                     (pair[1] - pair[0]).abs()
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn randomised_slices_fills_one_cell_slice_notes_in_range() {
+        for grid in Grid::ALL {
+            let source = Pattern::empty_in(grid);
+            let n = grid.steps_per_bar();
+            for seed in 0..12 {
+                for density in [0.0, 0.25, 0.5, 0.9, 1.0] {
+                    let after = randomised_slices(source, seed, density, n);
+                    assert_eq!(after.grid, grid, "{grid:?}: the grid is kept");
+                    for note in after.notes() {
+                        assert!(
+                            usize::from(note.start) < after.len(),
+                            "a note starts in the bar"
+                        );
+                        assert_eq!(note.length, 1, "every slice note is one cell");
+                        let slice = note.midi() - i32::from(SLICE_BASE);
+                        assert!(
+                            (0..n as i32).contains(&slice),
+                            "seed {seed}: slice {slice} outside 0..{n}"
+                        );
+                        assert_eq!(note.velocity, DEFAULT_VELOCITY);
+                        assert!(!note.accent);
+                    }
+                    assert!(
+                        after
+                            .notes()
+                            .any(|note| usize::from(note.start) < after.len()),
+                        "density {density}: at least one slice sounds"
+                    );
+                }
             }
         }
     }

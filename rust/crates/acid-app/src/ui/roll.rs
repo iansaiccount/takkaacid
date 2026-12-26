@@ -1257,7 +1257,8 @@ pub fn draw(
     for row in 0..r.rows {
         let midi = midi_of_row(low, row);
         let row_box = row_rect(&r, row);
-        let black = is_black_key(midi);
+        // A chopper's rows are slices, not piano keys: no black keys, and the label is the slice number.
+        let black = range.limits.is_none() && is_black_key(midi);
         let shade = if black { p.well } else { p.panel_raised };
         painter.rect_filled(row_box, 0.0, shade);
         let gutter_row = Rect::from_min_max(
@@ -1265,11 +1266,16 @@ pub fn draw(
             Pos2::new(r.gutter.right(), row_box.bottom()),
         );
         painter.rect_filled(gutter_row, 0.0, shade);
-        let (pitch, octave) = edit::from_midi_note(midi.clamp(0, 127) as u8);
+        let label = if range.limits.is_some() {
+            (row + 1).to_string()
+        } else {
+            let (pitch, octave) = edit::from_midi_note(midi.clamp(0, 127) as u8);
+            edit::pitch_name(pitch, octave).to_string()
+        };
         painter.text(
             Pos2::new(r.gutter.right() - 3.0 * s, row_box.center().y),
             Align2::RIGHT_CENTER,
-            edit::pitch_name(pitch, octave),
+            label,
             theme::legend(ROW_LABEL_SIZE * s),
             if black {
                 p.silkscreen_dim

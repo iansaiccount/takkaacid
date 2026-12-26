@@ -665,6 +665,7 @@ for chopper in '`CHOPPER`' 'ninth kind of device' '`CHOPPER n`' '`NO BREAK`' '`M
                '`YOUR BREAKS`' 'eight breaks each' 'seventy-two in all' 'CC0 1.0' \
                '`that is not a time in seconds`' "the CHOPPER's roll offers only its slice notes" \
                '`SPEED`, `REPEAT RANDOM` and `AMOUNT` are learnable' \
+               'the whole break in order' 'labelled with their slice number' 'one-cell slice notes' \
                '<data>/breaks/<name>.wav' 'img/chopper-face.png'; do
   grep -qF -- "$chopper" src/36-the-chopper.md || { echo "page 36 lost the CHOPPER fact: $chopper"; exit 1; }
 done

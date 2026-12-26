@@ -624,12 +624,6 @@ fn midi_release(shared: &SharedState, note: u8) {
     );
 }
 
-/// The gutter label the roll paints for a MIDI note.
-fn gutter_label(midi: u8) -> String {
-    let (pitch, octave) = edit::from_midi_note(midi);
-    edit::pitch_name(pitch, octave).to_string()
-}
-
 #[test]
 fn the_chopper_face_draws_its_dials_speed_adsr_lfos_and_keys() {
     let (mut panel, shared) = a_chopper();
@@ -840,26 +834,27 @@ fn the_roll_shows_exactly_the_slice_rows_from_midi_36() {
             "{grid:?} offers exactly its slice rows from MIDI 36"
         );
 
-        // The gutter paints one label per slice row and none below or above the slice range.
-        let text = painted_text(&frame);
-        for row in 0..n {
-            let label = gutter_label(36 + row as u8);
-            assert!(
-                text.contains(&label),
-                "{grid:?} paints slice row {row} ({label}): {text:?}"
-            );
-        }
-        for outside in [35, 36 + n as u8] {
-            let label = gutter_label(outside);
-            assert!(
-                !text.contains(&label),
-                "{grid:?} paints no row outside the slices ({label}): {text:?}"
-            );
-        }
-
-        // A note on the top slice row has a rect; one just past it has none.
+        // The gutter paints one slice-number label per slice row, and no note name.
         let columns = pattern.len();
         let r = roll::layout_rows(roll_area(&l), columns, n, s);
+        let gutter_text: Vec<String> = painted_text_rects(&frame)
+            .iter()
+            .filter(|(rect, _)| r.gutter.intersects(*rect))
+            .map(|(_, text)| text.clone())
+            .collect();
+        for row in 0..n {
+            let label = (row + 1).to_string();
+            assert!(
+                gutter_text.contains(&label),
+                "{grid:?} paints slice {row} ({label}): {gutter_text:?}"
+            );
+        }
+        assert!(
+            !gutter_text.iter().any(|line| line.contains(['C', '#'])),
+            "{grid:?} paints no note name in the gutter: {gutter_text:?}"
+        );
+
+        // A note on the top slice row has a rect; one just past it has none.
         let (top_pitch, top_octave) = edit::from_midi_note(36 + n as u8 - 1);
         let top = Note::new(top_pitch, top_octave, 100, false, 0, 1);
         assert!(
@@ -911,6 +906,41 @@ fn the_roll_shows_exactly_the_slice_rows_from_midi_36() {
         panel.roll_low, low_before,
         "the chopper's slice rows do not scroll"
     );
+}
+
+#[test]
+fn random_on_a_chopper_fills_one_cell_slice_notes() {
+    let device = Device::new(DeviceKind::Chopper, 1);
+    let shared = Arc::clone(&device.state);
+    let mut panel = PanelState::default();
+    panel.strip.cells = vec![StripCell {
+        name: "CHOPPER 1".to_string(),
+        kind: DeviceKind::Chopper,
+        number: 1,
+        scheme: Scheme::Black,
+        running: false,
+        muted: false,
+        key_locked: false,
+        auto_locked: false,
+    }];
+    panel.strip.selected = 0;
+    panel.pattern = shared.pattern();
+
+    acid_app::ui::actions::randomise(&mut panel, &shared);
+
+    let pattern = *shared.pattern();
+    let n = pattern.len();
+    let notes: Vec<Note> = pattern.notes().copied().collect();
+    assert!(!notes.is_empty(), "a roll lands on at least one slice");
+    for note in notes {
+        assert!(
+            usize::from(note.start) < n,
+            "every slice note starts in the bar"
+        );
+        assert_eq!(note.length, 1, "every slice note is one cell");
+        let slice = note.midi() - i32::from(SLICE_BASE);
+        assert!((0..n as i32).contains(&slice), "slice {slice} in 0..{n}");
+    }
 }
 
 #[test]
