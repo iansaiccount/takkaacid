@@ -189,6 +189,11 @@ pub struct SavedDevice {
     /// written before version 46, which open with no sample, `START` at zero, both switches on and flat LFOs.
     #[serde(default)]
     pub replayer: SavedRePlayer,
+    /// The CHOPPER's own half: the break's name, its bar markers, `SPEED`, `REPEAT RANDOM`, `AMOUNT` and both LFOs.
+    /// Absent in files written before version 47, which open with no break, markers at zero (the whole sample), `NORM`,
+    /// repeat-random off, `AMOUNT` 0.25 and flat LFOs.
+    #[serde(default)]
+    pub chopper: SavedChopper,
 }
 
 /// A device's four amp-envelope knob positions, appended after `clip_automation` in version 39.
@@ -329,6 +334,57 @@ impl Default for SavedRePlayer {
             start: 0.0,
             repitch: true,
             restart: true,
+            lfos: std::array::from_fn(|_| SavedLfo::default()),
+        }
+    }
+}
+
+/// A CHOPPER machine's own half of a document.
+///
+/// The six tone knobs and `amp_env` are **not** here: they are the device's own `knobs` and `amp_env`, which every
+/// machine writes and `apply_device` pours. Duplicating them here would be a second answer to "where is CUTOFF".
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedChopper {
+    /// The break's name in the break store, never a path. `None` is no break.
+    #[serde(default)]
+    pub break_name: Option<String>,
+    /// The bar's `START` marker in seconds, clamped finite and non-negative.
+    #[serde(default)]
+    pub bar_start: f32,
+    /// The bar's `END` marker in seconds; `0.0` means the whole sample.
+    #[serde(default)]
+    pub bar_end: f32,
+    /// The `SPEED` detent: `0 = HALF`, `1 = NORM`, `2 = DOUBLE`.
+    #[serde(default = "default_chopper_speed")]
+    pub speed: u8,
+    /// `REPEAT RANDOM`, off by default.
+    #[serde(default)]
+    pub repeat_random: bool,
+    /// The per-step mutation probability of `REPEAT RANDOM`, `0.0..=1.0`; 0.25 by default.
+    #[serde(default = "default_chopper_amount")]
+    pub amount: f32,
+    /// Both LFOs, in `sampler::LFOS` order, flat by default.
+    #[serde(default)]
+    pub lfos: [SavedLfo; LFOS],
+}
+
+fn default_chopper_speed() -> u8 {
+    crate::state::DEFAULT_CHOPPER_SPEED
+}
+
+fn default_chopper_amount() -> f32 {
+    crate::state::DEFAULT_CHOPPER_AMOUNT
+}
+
+impl Default for SavedChopper {
+    fn default() -> Self {
+        Self {
+            break_name: None,
+            bar_start: 0.0,
+            bar_end: 0.0,
+            speed: crate::state::DEFAULT_CHOPPER_SPEED,
+            repeat_random: false,
+            amount: crate::state::DEFAULT_CHOPPER_AMOUNT,
             lfos: std::array::from_fn(|_| SavedLfo::default()),
         }
     }
@@ -825,6 +881,7 @@ impl SavedDevice {
             juno: SavedJuno::default(),
             tx81z: SavedTx81z::default(),
             replayer: SavedRePlayer::default(),
+            chopper: SavedChopper::default(),
         }
     }
 }
@@ -891,7 +948,10 @@ impl SavedDevice {
 /// LFOs). It also widened a roll note's length to `u16`, so a v46 file with a >255-cell note is refused by an older build
 /// through this version check, and appended the `START`, `REPITCH` and `RESTART` learnable targets
 /// (`SavedTarget::RePlayer`); a version-45 document has no re-player bindings and opens with none.
-pub const SAVE_VERSION: u32 = 46;
+/// **47** added the `CHOPPER` kind and appended `SavedDevice::chopper` (the break's name, its `START`/`END` markers,
+/// `SPEED`, `REPEAT RANDOM`, `AMOUNT` and both LFOs); a version-46 document opens with the defaults (no break, markers
+/// at zero — the whole sample — `NORM`, repeat-random off, `AMOUNT` 0.25, flat LFOs).
+pub const SAVE_VERSION: u32 = 47;
 
 /// Version 37 changed the default filter: in older files an empty `PORTS` list meant "a device just added", which
 /// now hears every port. Turn those old empty lists into `Ports::All`; a version 37 empty list stays explicit silence.
@@ -2376,6 +2436,7 @@ fn apply_device(saved: &SavedDevice, shared: &SharedState) {
     apply_juno(&saved.juno, shared);
     apply_tx81z(&saved.tx81z, shared);
     apply_replayer(&saved.replayer, shared);
+    apply_chopper(&saved.chopper, shared);
     if let Some(env) = saved.amp_env {
         shared.set_amp_env(env.settings());
     }
@@ -2552,6 +2613,7 @@ pub fn saved_device_from(device: &Device) -> SavedDevice {
         juno: saved_juno(&device.state),
         tx81z: saved_tx81z(&device.state),
         replayer: saved_replayer(&device.state),
+        chopper: saved_chopper(&device.state),
     }
 }
 
@@ -2701,15 +2763,76 @@ fn saved_replayer(shared: &SharedState) -> SavedRePlayer {
 /// The RE-PLAYER half of a load: ask for the stored sample by name (resolved where the rate is known) and land `START`,
 /// `REPITCH`, `RESTART` and both LFOs now.
 fn apply_replayer(saved: &SavedRePlayer, shared: &SharedState) {
-    // Only a RE-PLAYER reads this half; a sampler's own LFOs live in `apply_sampler`, and applying a stale copy here would
-    // overwrite an edited document's sampler LFOs with the duplicate `replayer.lfos` field.
-    if !shared.kind.has_sample() {
-        return;
+    // Only a RE-PLAYER reads this half; a sampler's or chopper's own LFOs live in `apply_sampler`/`apply_chopper`, and
+    // applying a stale copy here would overwrite an edited document's LFOs with the duplicate `replayer.lfos` field.
+    match shared.kind {
+        DeviceKind::RePlayer => {}
+        DeviceKind::Acid
+        | DeviceKind::Drums
+        | DeviceKind::Sampler
+        | DeviceKind::PolySampler
+        | DeviceKind::Fm
+        | DeviceKind::Juno
+        | DeviceKind::Tx81z
+        | DeviceKind::Chopper => return,
     }
     shared.set_want_replayer_sound(saved.sample.clone());
     shared.set_replayer_start(saved.start);
     shared.set_replayer_repitch(saved.repitch);
     shared.set_replayer_restart(saved.restart);
+    for (index, lfo) in saved.lfos.iter().enumerate() {
+        shared.set_lfo(index, lfo.into());
+    }
+}
+
+/// A CHOPPER's own half: the break's name, bar markers, `SPEED`, `REPEAT RANDOM`, `AMOUNT` and both LFOs.
+///
+/// The break itself is not decoded here — a `SharedState` cannot decode a WAV and the rate is only known when the stream
+/// opens — so the name waits in [`SharedState::want_chopper_break`] for the frame that knows the rate. The break is
+/// published empty with its markers kept, because the card draws them before any rate is known and `bar_end == 0.0`
+/// means the whole sample, resolved once the duration is.
+fn saved_chopper(shared: &SharedState) -> SavedChopper {
+    let brk = shared.chopper_break();
+    SavedChopper {
+        break_name: (!brk.name.is_empty())
+            .then(|| brk.name.clone())
+            .or_else(|| shared.want_chopper_break()),
+        bar_start: brk.bar_start,
+        bar_end: brk.bar_end,
+        speed: shared.chopper_speed(),
+        repeat_random: shared.chopper_repeat_random(),
+        amount: shared.chopper_amount(),
+        lfos: std::array::from_fn(|index| shared.lfo(index).into()),
+    }
+}
+
+/// The CHOPPER half of a load: ask for the break by name (decoded where the rate is known) and land the markers,
+/// `SPEED`, `REPEAT RANDOM`, `AMOUNT` and both LFOs now.
+fn apply_chopper(saved: &SavedChopper, shared: &SharedState) {
+    // Only a CHOPPER reads this half; the other machines' LFOs live in `apply_sampler` (or `apply_replayer`), and
+    // applying a chopper's flat copy here would overwrite an edited document's LFOs.
+    match shared.kind {
+        DeviceKind::Chopper => {}
+        DeviceKind::Acid
+        | DeviceKind::Drums
+        | DeviceKind::Sampler
+        | DeviceKind::PolySampler
+        | DeviceKind::Fm
+        | DeviceKind::Juno
+        | DeviceKind::Tx81z
+        | DeviceKind::RePlayer => return,
+    }
+    let name = saved.break_name.clone();
+    shared.set_want_chopper_break(name.clone());
+    shared.set_chopper_break(
+        name.unwrap_or_default(),
+        Arc::from(Vec::new()),
+        saved.bar_start,
+        saved.bar_end,
+    );
+    shared.set_chopper_speed(saved.speed);
+    shared.set_chopper_repeat_random(saved.repeat_random);
+    shared.set_chopper_amount(saved.amount);
     for (index, lfo) in saved.lfos.iter().enumerate() {
         shared.set_lfo(index, lfo.into());
     }
@@ -3212,6 +3335,20 @@ fn sanitize_sampler(sampler: &mut SavedSampler) {
     }
 }
 
+/// A CHOPPER's half, repaired where a hand-edited file or a build from the future could get it wrong: the markers are
+/// finite and non-negative, `SPEED` is a detent, and `AMOUNT` is a `0.0..=1.0` probability.
+fn sanitize_chopper(chopper: &mut SavedChopper) {
+    chopper.bar_start = crate::state::chopper_marker(chopper.bar_start);
+    chopper.bar_end = crate::state::chopper_marker(chopper.bar_end);
+    chopper.speed = chopper.speed.min(2);
+    chopper.amount = sane(
+        chopper.amount,
+        0.0,
+        1.0,
+        crate::state::DEFAULT_CHOPPER_AMOUNT,
+    );
+}
+
 /// Clamp the amp-envelope block and repair non-finite values to the machine's launch position for that field.
 fn sanitize_amp_env(env: &mut SavedAmpEnv, kind: DeviceKind) {
     let fallback = match kind {
@@ -3256,6 +3393,7 @@ fn sanitize_devices(state: &mut SavedState, old_kinds: bool, version: u32) {
         sanitize_map(&mut device.cc_map);
         // The sampler's half: a name nobody ships is the first patch, and a `ZONE` past the patch's count is the last one.
         sanitize_sampler(&mut device.sampler);
+        sanitize_chopper(&mut device.chopper);
         match kind {
             DeviceKind::Acid | DeviceKind::Drums => device.amp_env = None,
             DeviceKind::Sampler
@@ -4525,8 +4663,16 @@ pub fn normalise_sound(
 pub fn fill_replayer_samples(rack: &Rack, rate: f32, data_dir: &Path) -> Vec<String> {
     let mut notices = Vec::new();
     for device in rack.devices() {
-        if !device.kind().has_sample() {
-            continue;
+        match device.kind() {
+            DeviceKind::RePlayer => {}
+            DeviceKind::Acid
+            | DeviceKind::Drums
+            | DeviceKind::Sampler
+            | DeviceKind::PolySampler
+            | DeviceKind::Fm
+            | DeviceKind::Juno
+            | DeviceKind::Tx81z
+            | DeviceKind::Chopper => continue,
         }
         let Some(name) = device.state.want_replayer_sound() else {
             continue;
@@ -4553,8 +4699,16 @@ pub fn fill_replayer_samples(rack: &Rack, rate: f32, data_dir: &Path) -> Vec<Str
 pub fn republish_replayer_samples(rack: &Rack, rate: f32, data_dir: &Path) -> Vec<String> {
     let mut notices = Vec::new();
     for device in rack.devices() {
-        if !device.kind().has_sample() {
-            continue;
+        match device.kind() {
+            DeviceKind::RePlayer => {}
+            DeviceKind::Acid
+            | DeviceKind::Drums
+            | DeviceKind::Sampler
+            | DeviceKind::PolySampler
+            | DeviceKind::Fm
+            | DeviceKind::Juno
+            | DeviceKind::Tx81z
+            | DeviceKind::Chopper => continue,
         }
         let Some(name) = device
             .state

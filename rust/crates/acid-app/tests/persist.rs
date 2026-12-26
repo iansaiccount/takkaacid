@@ -250,6 +250,7 @@ fn the_performance_map_round_trips_and_legacy_cc_map_writes_empty() {
         juno: Default::default(),
         tx81z: Default::default(),
         replayer: Default::default(),
+        chopper: Default::default(),
         clip_automation: Vec::new(),
         amp_env: None,
     }];
@@ -898,14 +899,14 @@ fn sanitize_trims_bounds_and_deduplicates_binding_sources() {
 /// A newer version is refused by [`acid_app::persist::checked_version`] with its version number; this pin still moves with
 /// every migration.
 #[test]
-fn the_save_version_is_pinned_at_forty_six() {
-    assert_eq!(SAVE_VERSION, 46, "a bump is a migration, not an edit");
+fn the_save_version_is_pinned_at_forty_seven() {
+    assert_eq!(SAVE_VERSION, 47, "a bump is a migration, not an edit");
 
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &SavedState::default()).unwrap();
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(
-        text.contains("\"version\": 46"),
+        text.contains("\"version\": 47"),
         "the document names the version it was written in"
     );
     // The slot's sample name is appended after its switches, so a version-42 build reads its prefix unchanged.
@@ -2715,6 +2716,24 @@ fn a_saved_device(number: usize, name: &str, kind: &str) -> SavedDevice {
                     dest: Dest::Amp.index() as u8,
                     depth: 0.6,
                     retrigger: 4,
+                },
+                SavedLfo::default(),
+            ],
+        },
+        chopper: acid_app::persist::SavedChopper {
+            break_name: Some(format!("break-{number}.wav")),
+            bar_start: 0.1 * number as f32,
+            bar_end: 1.0 * number as f32,
+            speed: (number % 3) as u8,
+            repeat_random: number.is_multiple_of(2),
+            amount: 0.1 * number as f32,
+            lfos: [
+                SavedLfo {
+                    rate: 0.35 * number as f32,
+                    shape: Shape::Triangle.index() as u8,
+                    dest: Dest::Cutoff.index() as u8,
+                    depth: 0.5,
+                    retrigger: 8,
                 },
                 SavedLfo::default(),
             ],
@@ -5792,7 +5811,7 @@ fn a_sample_already_in_the_vocoder_store_is_reused_not_copied() {
 
 #[test]
 fn a_robot_slot_and_its_sample_name_survive_save_and_load() {
-    assert_eq!(SAVE_VERSION, 46, "ROBOT is appended without a migration");
+    assert_eq!(SAVE_VERSION, 47, "ROBOT is appended without a migration");
     let data = tempfile::tempdir().unwrap();
     let dir = tempfile::tempdir().unwrap();
     let source = data.path().join("phrase.wav");
@@ -6405,7 +6424,7 @@ fn a_version_46_round_trip_keeps_the_replayer_half_and_long_notes() {
         Some(300),
         "the widened note length survives the load half"
     );
-    assert_eq!(SAVE_VERSION, 46);
+    assert_eq!(SAVE_VERSION, 47);
 
     let text = serde_json::to_string(&saved).unwrap();
     assert!(
