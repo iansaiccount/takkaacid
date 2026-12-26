@@ -17,7 +17,8 @@ The first six cells of the tone row are the 303's dials — `TUNING`, `CUT OFF`,
 `ACCENT` — and the seventh is `START`. Beneath them sit the three effect-style boxes (`ADSR`, `LFO1` and `LFO2`) with the
 sampler's captions, including the LFO dials' `RETRIG`. Below those is the shared performance row
 ([`10-performance-row`](10-performance-row.md)), with the sample heading in its open middle. The band's upper row holds the
-`REPITCH` and `RESTART` keys at the left; both are lit at launch. `ROLL` in the switch row opens the roll, exactly as on the
+`REPITCH` and `RESTART` keys at the left; both are lit at launch. `REPEAT RANDOM` and `BARS` share that upper row at the
+right, aligned with the shared row's `RANDOM`, density and scale dials beneath them. `ROLL` in the switch row opens the roll, exactly as on the
 other rolled faces; the mixer strip, effects, MIDI effects, pattern, bank and song all work as they do on a pitched track.
 
 ## One voice, one sample

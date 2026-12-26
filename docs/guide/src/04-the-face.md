@@ -49,7 +49,10 @@ knobs at the right — the last printing the scale it is sitting on (`CHROM` for
 [`10-performance-row`](10-performance-row.md) is that page.
 
 The row sits on the **bottom** of the 98 px band it shares: the shared row keeps 62 design px at the bottom and the upper row
-is 30, with the 6 px gap between them. That upper row is empty on every face — space kept for a later round. A sampler and FM
+is 30, with the 6 px gap between them. Every non-drum face uses that upper row: `REPEAT RANDOM` and `BARS` at the right,
+`RESET` to their left on a CHOPPER and `REPITCH`/`RESTART` at the left on a RE-PLAYER. The shared row's right cluster is
+aligned under it — `RANDOM` directly below `REPEAT RANDOM`, the density and the last dial spread evenly to the right with its
+right edge at `BARS`; on a CHOPPER that last dial is `AMOUNT` instead of `CHROM`. A sampler and FM
 machine put their `ADSR`, `LFO1` and `LFO2` boxes in the row beneath
 their tone dials, `ADSR` first like the mixer's three effect boxes ([`26-the-sampler`](26-the-sampler.md)); the sampler's
 patch select sits in the open middle of the shared performance row. The shared row itself is in the same place on every

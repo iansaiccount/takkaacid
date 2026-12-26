@@ -204,7 +204,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'collect a held chord at the captured column' 'write it once when the last note is released' \
             'RETRIG' 'RETRIG OFF' 'RETRIG 4' \
             'A retrigger count longer than the pattern keeps going across a pattern change and can restart partway into the next pattern.' \
-            'in the same place' 'space kept for a later round' \
+            'in the same place' 'Every non-drum face uses that upper row' \
             'has this row, in the same place' \
             'Your own samples' 'NEW PATCH FROM A SAMPLE' 'ADD A ZONE' 'DELETE' \
             'The file can be a WAV, an MP3, a FLAC, an OGG or an M4A' 'a patch is a folder of WAVs' \
@@ -244,7 +244,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'already-mapped control wears the mapped-outline colour' 'Mapped: <controller> (<input>)' \
             'MAPPINGS' 'mapping browser' 'RE-LEARN INPUT' 'CHANGE TARGET' 'MOVE A CONTROL' \
             'bindings n / 256' 'FOCUSED' 'DEV n <name>' 'selected voice' 'selector' \
-            'Shift+C' 'Shift+R' 'Shift+I' 'Shift+V' 'Shift+L' 'Shift+B' 'Shift+P' 'Shift+O' 'Shift+M' 'Ctrl+S' 'Ctrl+Backspace' \
+            'Shift+C' 'Shift+R' 'Shift+I' 'Shift+V' 'Shift+L' 'Shift+B' 'Shift+P' 'Shift+O' 'Shift+M' 'Shift+N' 'Ctrl+S' 'Ctrl+Backspace' \
             'reveals the `Ctrl` shortcut letter' 'greyed out and unclickable' 'scrollbar can be clicked or dragged' \
             'The song timeline' 'PATTERN' 'LOOP' 'PLACE' 'DELETE' 'bar ruler' 'loop markers' \
             'CLIP' 'OVERDUB' 'REPLACE' 'UNDO REC' 'RECORD' 'NOTE' 'AUTO' \
@@ -650,6 +650,20 @@ done
 gone 'Only one device can be soloed at a time' "the guide says only one device can be soloed"
 gone 'Only one strip can be soloed' "the guide says only one strip can be soloed"
 gone 'clears the chain when the device is already in it' "the guide clears a whole chain on a Shift-click"
+# Phase 54: REPEAT RANDOM on every non-drum face, BARS 1..16, chopper AMOUNT in the SCALE cell with RESET in the upper
+# row, the shared right cluster aligned under the upper-row cluster, and Shift+N toggling REPEAT RANDOM. The gone guards
+# keep the retired empty upper row, per-bar drift and AMOUNT-in-the-upper-row claims out.
+for fact in 'Every non-drum face carries `REPEAT RANDOM` and `BARS`' \
+            'whole number from `1` to `16`' '`Shift+N`' \
+            '`RANDOM` sits directly below `REPEAT RANDOM`' 'aligned under the upper row' \
+            '`AMOUNT` dial sits in that `SCALE` cell' '`RESET` key at the left'; do
+  grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
+done
+gone 'upper row is empty on every face' "the guide leaves the performance band's upper row empty"
+gone 'space kept for a later round' "the guide defers the upper row to a later round"
+gone 'upper row holds the `REPEAT RANDOM` key and the `AMOUNT` dial' "the guide keeps AMOUNT in the upper row"
+gone 'At each bar wrap' "the guide rolls REPEAT RANDOM every bar"
+gone 'every bar; a low amount walks the pattern' "the guide drifts the chopper every bar"
 gone 'clears the chain when the strip is already in it' "the guide clears a whole chain on a Shift-click"
 gone 'clears the chain when it is already in it' "the guide clears a whole chain on a Shift-click"
 # Phase 53: the CHOPPER is the ninth device kind — one break sliced one section per grid step, slice i at MIDI 36 + i, a
@@ -659,7 +673,7 @@ for chopper in '`CHOPPER`' 'ninth kind of device' '`CHOPPER n`' '`NO BREAK`' '`M
                'The seventh is the **`SPEED`** selector' '`HALF`' '`NORM`' '`DOUBLE`' \
                'MIDI note 36 + i' 'slice 0 is C2 (MIDI 36)' 'one section per grid step' \
                'tape-style repitch and never a pitch-preserving time-stretch' \
-               '`REPEAT RANDOM`' '`AMOUNT`' 'At each bar wrap' 'the stored bank pattern' \
+               '`REPEAT RANDOM`' '`AMOUNT`' '`BARS`' 'Every `BARS`-th bar wrap' 'the stored bank pattern' \
                '`START`' '`END`' '`BREAK`' '`BANKS`' '`LOAD`' '`BREAK BANKS`' \
                '`Funk`' '`Hip-Hop`' '`Jungle/DnB`' '`Breakbeat`' '`House`' '`Techno`' '`Dub`' '`IDM`' '`Rock`' \
                '`YOUR BREAKS`' 'eight breaks each' 'seventy-two in all' 'CC0 1.0' \
