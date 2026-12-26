@@ -89,12 +89,14 @@ Two things used to make that catastrophic, and both are now fixed; do not undo t
 2. **`target/debug/deps` collects orphaned build clutter and it is never garbage-collected.** Every test-crate
    compile with `split-debuginfo = "unpacked"` drops per-CGU `.dwo` sidecars into `deps/` (~6 k new names per
    relink, hard-linked to the incremental copy); killed rustc runs leave `.rcgu.o` objects; crate-hash changes
-   leave old `-<hash>` binaries (each ~136 MB, 586 of them had piled up). By 2026-12-26 `deps/` held **2.89 M
+   leave old `-<hash>` binaries (586 executables, 31.6 GB in all, up to five generations of each
+   `acid-app` test binary at ~136 MB apiece). By 2026-12-26 `deps/` held **2.89 M
    entries** (2.75 M unreferenced `.dwo`, 87 k `.rcgu.o`) and `rustc` walks `deps/` with `getdents64` while
    linking, so 24 parallel links serialized on the btrfs directory inode lock: 55 s instead of 18 s. Run the
    `prune-cargo-target` skill (`.agents/skills/prune-cargo-target/`) whenever `ls -U rust/target/debug/deps |
-   wc -l` is over ~100 k or a warm relink exceeds ~20 s; it keeps only Cargo's live artifacts and the `.dwo`
-   names they reference, and never delete anything else inside `deps` by hand.
+   `wc -l` is over ~100 k or a warm relink exceeds ~20 s; it keeps Cargo's live test and dev-build artifacts,
+   every `.dwo` on disk they reference and the `.d` files, prunes old incremental dirs, and never delete
+   anything else inside `deps` by hand.
 
 Two more, when the gates still feel slow:
 

@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 """Prune orphaned build clutter from a Cargo target directory.
 
-Asks Cargo which artifacts are live (`cargo test --workspace --no-run
---message-format=json`), scans those artifacts for the split-DWARF `.dwo` names
-they reference, then removes from target/debug/deps everything else:
-stale hashed executables/rlibs/rmeta, unreferenced `.dwo` sidecars, orphaned
-`.rcgu.o` objects and `rustc*` temp dirs.  Also prunes old incremental dirs.
+Asks Cargo which artifacts are live (`cargo test --workspace --no-run` and
+`cargo build --workspace`, both with `--message-format=json`), scans those
+artifacts for the split-DWARF `.dwo` names they reference, then removes from
+target/debug/deps everything else: stale hashed executables/rlibs/rmeta,
+unreferenced `.dwo` sidecars, orphaned `.rcgu.o` objects and `rustc*` temp
+dirs.  Also prunes old incremental dirs (off when `--incremental-days 0`).
 
-Safe: live artifacts and the `.dwo` files they reference are kept, so builds,
-backtraces and breakpoints keep working.
+Safe for the build: live artifacts and every `.dwo` on disk that they reference
+are kept.  `.dwo` names a live artifact mentions that are no longer on disk
+(usually an older per-build disambiguator) are left missing; the next compile
+regenerates its own.
 """
 import argparse
 import json
@@ -19,12 +22,17 @@ import subprocess
 import sys
 import time
 
-DWO_REF = re.compile(rb"[A-Za-z0-9_]+-[0-9a-f]{16}\.[A-Za-z0-9_.-]+?\.rcgu\.dwo")
+DWO_REF = re.compile(rb"(?<![A-Za-z0-9_.-])[A-Za-z0-9_]+-[0-9a-f]{16}\.[A-Za-z0-9_.-]+?\.rcgu\.dwo")
+
+CARGO_LIVE_COMMANDS = (
+    ["cargo", "test", "--workspace", "--no-run", "--message-format=json"],
+    ["cargo", "build", "--workspace", "--message-format=json"],
+)
 
 
 def remove_tree(path):
     try:
-        shutil.rmtree(path, ignore_errors=True)
+        shutil.rmtree(path)
     except OSError as e:
         print(f"  warning: cannot remove {path}: {e}", file=sys.stderr)
 
@@ -48,13 +56,12 @@ def tree_size(path):
     return size
 
 
-def live_from_cargo(workspace):
-    cmd = ["cargo", "test", "--workspace", "--no-run", "--message-format=json"]
+def _cargo_artifacts(workspace, cmd):
     print("asking cargo for live artifacts:", " ".join(cmd), flush=True)
     p = subprocess.run(cmd, cwd=workspace, capture_output=True)
     if p.returncode != 0:
         sys.stderr.write(p.stderr.decode(errors="replace")[-4000:])
-        raise SystemExit("cargo failed; nothing deleted")
+        raise SystemExit(f"cargo failed ({' '.join(cmd)}); nothing deleted")
     files = set()
     for line in p.stdout.decode(errors="replace").splitlines():
         line = line.strip()
@@ -67,6 +74,13 @@ def live_from_cargo(workspace):
         if j.get("reason") == "compiler-artifact":
             for f in j.get("filenames") or []:
                 files.add(os.path.realpath(f))
+    return files
+
+
+def live_from_cargo(workspace):
+    files = set()
+    for cmd in CARGO_LIVE_COMMANDS:
+        files |= _cargo_artifacts(workspace, cmd)
     return files
 
 
@@ -170,7 +184,8 @@ def prune_incremental(incremental, days, dry_run):
         try:
             if not (e.is_dir(follow_symlinks=False) and e.stat().st_mtime < cutoff):
                 continue
-        except OSError:
+        except OSError as e:
+            print(f"  warning: {e}", file=sys.stderr)
             continue
         freed += tree_size(e.path)
         removed += 1
@@ -183,10 +198,19 @@ def prune_incremental(incremental, days, dry_run):
     )
 
 
+def resolve_target(workspace, target_dir):
+    if target_dir:
+        return os.path.abspath(target_dir)
+    env = os.environ.get("CARGO_TARGET_DIR")
+    if env:
+        return os.path.abspath(os.path.join(workspace, env))
+    return os.path.join(workspace, "target")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--workspace", default=".", help="cargo workspace dir (default: cwd)")
-    ap.add_argument("--target-dir", default="", help="target dir (default: <workspace>/target)")
+    ap.add_argument("--target-dir", default="", help="target dir (default: CARGO_TARGET_DIR or <workspace>/target)")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--incremental-days", type=int, default=2)
     ap.add_argument(
@@ -196,7 +220,7 @@ def main():
     args = ap.parse_args()
 
     workspace = os.path.abspath(args.workspace)
-    target = args.target_dir or os.path.join(workspace, "target")
+    target = resolve_target(workspace, args.target_dir)
     deps = os.path.join(target, "debug", "deps")
     incremental = os.path.join(target, "debug", "incremental")
 

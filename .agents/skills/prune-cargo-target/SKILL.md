@@ -12,7 +12,7 @@ description: Diagnose and prune orphaned clutter in a Cargo target/ directory (.
   (hard-linked to the incremental copy), and old names are never removed;
 - killed `rustc` runs leave `.rcgu.o` objects behind;
 - when a crate's hash changes (dependency/profile/feature change), the old `-<hash>`
-  binary, rlib and rmeta are left too — each test binary is ~136 MB;
+  binary, rlib and rmeta are left too — each `acid-app` test binary is ~136 MB;
 - old `target/debug/incremental/<crate>-<hash>` dirs pile up.
 
 The killer is not the disk space. **`rustc` scans `target/debug/deps` with `getdents64`
@@ -46,34 +46,49 @@ needs `cargo nextest` to parallelise.
 
 ## Prune
 
-One writer only: no other `cargo` may be running. The script runs
-`cargo test --workspace --no-run --message-format=json` to ask Cargo which artifacts are
-currently live, scans those artifacts for the `.dwo` names they reference, and deletes
-everything else in `target/debug/deps` (plus old incremental dirs).
+One writer only: no other `cargo` may be running. The script asks Cargo which artifacts
+are live by running `cargo test --workspace --no-run --message-format=json` and
+`cargo build --workspace --message-format=json` (so both test harnesses and the dev
+`takka-acid` binary count as live), scans those artifacts for the `.dwo` names they
+reference, and deletes everything else in `target/debug/deps` (plus old incremental dirs).
 
 ```bash
 cd rust
-python3 ../.agents/skills/prune-cargo-target/scripts/prune_target.py            # dry-run first if you like
 python3 ../.agents/skills/prune-cargo-target/scripts/prune_target.py --dry-run
+python3 ../.agents/skills/prune-cargo-target/scripts/prune_target.py
 ```
 
 What it keeps and what it removes:
 
 | Kept | Removed |
 | --- | --- |
-| every file Cargo reports as a live `compiler-artifact` | stale `-<hash>` executables, rlibs, rmeta |
-| every `.dwo` whose name appears inside a live artifact | unreferenced `.dwo` (the bulk) |
+| every file Cargo reports as a live `compiler-artifact` (tests *and* dev build) | stale `-<hash>` executables, rlibs, rmeta |
+| every `.dwo` on disk whose name is referenced by a live artifact | unreferenced `.dwo` (the bulk) |
 | all `.d` dep-info files | orphan `.rcgu.o` |
 | | `deps/rustc*` temp dirs left by killed builds |
 | | `incremental/*` dirs older than `--incremental-days` (default 2) |
 
-It is safe: builds keep working, and the live binaries keep their split debug info
-(backtraces/breakpoints still resolve). Deleting an orphaned `.dwo` costs nothing; a
-recompiled crate regenerates its own. Deletion runs in-process and managed 2.89 M files
-in ~61 s; doing it with `find -delete` or a per-file `rm` loop is several times slower.
+Safety notes:
 
-Options: `--dry-run`, `--incremental-days N` (0 keeps all incremental dirs),
-`--skip-cargo` (reuse `--live-files`), `--target-dir`.
+- It never deletes a `.dwo` that is on disk and referenced by a live artifact, and it
+  never deletes a live artifact. `.dwo` names a live artifact mentions that are already
+  absent stay absent (usually an older per-build disambiguator); the next compile of that
+  crate regenerates its own. Backtraces/breakpoints for the current binaries therefore
+  stay exactly as good as they were before the prune, not better.
+- `--incremental-days` (default 2) deletes old `incremental/<crate>-<hash>` caches,
+  including those of up-to-date dependencies that have not been recompiled recently;
+  the only cost is a recompile of such a crate if it next changes. Pass
+  `--incremental-days 0` to keep them all.
+- It honours `CARGO_TARGET_DIR` (and `--target-dir`); `--skip-cargo --live-files FILE`
+  reuses a previous artifact list.
+- Deletion runs in-process and managed 2.89 M files in ~61 s; doing it with `find -delete`
+  or a per-file `rm` loop is several times slower.
+
+Tests for the keep/delete rules and the `.dwo` name matcher:
+
+```bash
+python3 ../.agents/skills/prune-cargo-target/scripts/test_prune_target.py
+```
 
 ## Verify
 
