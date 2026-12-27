@@ -11,7 +11,7 @@ It is a 303 under the keys and a sampler over them. `CUT OFF`, `RESONANCE`, `ENV
 a string bed exactly as they shape the acid's own oscillator — the same filter, the same filter envelope, the same accent pulse — so a
 recording here does not sound sampled, it sounds *played* ([`06-the-knobs`](06-the-knobs.md) is what each dial does). What is new is
 that a key picks a *recording* as well as a pitch: each patch maps the keyboard onto two or three notes of one instrument, and a note
-whose key falls in a zone plays that recording at the right speed. The machine's own amp envelope sits in four dials — `ATTACK`, `DECAY`, `SUSTAIN` and `RELEASE` — on a new row beneath the tone dials.
+whose key falls in a zone plays that recording at the right pitch — and, with `STRETCH` off, the matching speed. The machine's own amp envelope sits in four dials — `ATTACK`, `DECAY`, `SUSTAIN` and `RELEASE` — on a new row beneath the tone dials.
 
 **Ten voices.** Hold a chord from a controller and every note sounds, up to ten of them together. A `SAMPLER`'s step-row line
 sounds one note at a time — a new sounding step cuts the note still held — while a `POLYSAMPLER`'s roll holds many notes at
@@ -81,7 +81,7 @@ A fresh sampler launches with the old 303-style envelope: `ATTACK` 2 ms, `DECAY`
 20 ms. Old devices and songs keep that envelope, with `DECAY` seeded from the saved tone `DECAY`, so a sound made before
 this row is unchanged. The tone `DECAY` now shapes the filter envelope; the amp `DECAY` shapes the level. An LFO on
 `DECAY` moves both decay dials. Both belong to the machine, not the patch: a patch pick changes the six tone dials and
-leaves the amp row where you put it. A one-shot recording still ends where its file ends; a looped recording keeps sounding
+leaves the amp row where you put it. A one-shot recording still ends where its file ends (scaled by tempo with `STRETCH` on); a looped recording keeps sounding
 through the release tail, and stopping or `PANIC` release or cut the voices the same as before.
 
 ## The ADSR and LFO boxes
@@ -136,17 +136,38 @@ where your hand left it whichever machine is on the panel ([`10-performance-row`
 | density / scale | the two dials `RANDOM` draws from: how full the bar is, and which six-note scale it stays in |
 
 A sampler plays the same `Pattern` the 303 does and takes notes from the same keyboard, so all of it means what it means on the acid.
-The band has two rows: the upper row carries `REPEAT RANDOM` and `BARS` on the right (the same cluster every non-drum face
-has), and the shared row below holds the controls above. The sampler's `ADSR`, `LFO1` and `LFO2` boxes sit in the row
-beneath its tone dials ([`10-performance-row`](10-performance-row.md)).
+The band has two rows: the upper row carries the `STRETCH` key at the far left (off at launch, so it reads dark), and
+`REPEAT RANDOM` and `BARS` on the right (the same cluster every non-drum face has); the shared row below holds the
+controls above. The sampler's `ADSR`, `LFO1` and `LFO2` boxes sit in the row beneath its tone
+dials ([`10-performance-row`](10-performance-row.md)).
+
+## `STRETCH`: tempo sets duration, pitch follows the keys
+
+The `STRETCH` key sits at the far left of the performance band's upper row. It launches off, and clicking it toggles it
+(the key is lit when it is on) and marks the session unsaved. It is saved with the device.
+
+- **With `STRETCH` off** the sampler plays like a tape: the keyboard's pitch and the recording's playback speed move together,
+  and the session tempo does not alter the recording's read rate.
+- **With `STRETCH` on** pitch and duration are independent. The keyboard — plus `TUNING`, `TRANS`, glide and the pitch
+  LFO — sets pitch without changing duration, while the **duration follows the session tempo relative to the default `130` BPM**:
+  output length is the source region's span divided by `bpm / 130`, so a 1/16th sample at `130` BPM stays a 1/16th at
+  every tempo; raising tempo shortens the sample at the same pitch, even for a note already sounding, and lowering it
+  lengthens the sample at the same pitch.
+
+`STRETCH` is sampled at note-on: a sounding note keeps the mode it was struck with if the key flips before the next note,
+while live tempo changes and live pitch changes (glide, the pitch LFO, automated `TUNING`) continue to apply to a stretched
+voice. At the launch tempo and root key a stretched note sounds the same as a tape one; `STRETCH` only decouples the two.
+
+`STRETCH` is MIDI-learnable as one shared device-scoped target for the `SAMPLER`, `POLYSAMPLER` and `RE-PLAYER`, labelled
+`STRETCH MODE` in the mapping browser so it does not collide with the CHOPPER's key; the shipped templates do not map it.
 
 ## The bar, the pattern and the keys
 
 A sampler plays the **same `Pattern`** the 303 does, so the step row under the LFOs is the acid's own editor: click a step, drag it,
 `SHIFT` for an accent, `alt` for a slide, `COPY` and `PASTE`, `REVERSE`, `TRANS +-`, `GRID`, the banks and the demos all work
 ([`08-writing-steps`](08-writing-steps.md), [`10-performance-row`](10-performance-row.md)). What a slide does is different, and it is
-the whole reason this machine is built on the 303: **a `SLIDE` step glides the recording's speed**, the tape bending between two notes,
-instead of jumping to the next pitch.
+the whole reason this machine is built on the 303: **a `SLIDE` step glides the recording's pitch**, the tape bending between two notes — and with `STRETCH` on, bending
+the pitch while duration follows tempo — instead of jumping to the next pitch.
 
 On a sampler, **drag a lit step sideways** to set its note length in whole grid cells — one cell at the shortest, up to the
 end of the bar — and a thin tail bar runs across the keys it holds; an acid's step row ignores sideways drags and a rest
@@ -158,11 +179,11 @@ chords ([`14-midi`](14-midi.md)). Velocity and the step's accent reach the level
 
 ## Learning a control
 
-The six tone dials, the four amp-envelope dials (`ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`), `ZONE` and both LFO boxes' five controls are learnable with `LEARN`. `RATE`, `DEPTH`, `RETRIG` and the amp dials are
+The six tone dials, the four amp-envelope dials (`ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`), `ZONE`, the `STRETCH` toggle and both LFO boxes' five controls are learnable with `LEARN`. `RATE`, `DEPTH`, `RETRIG` and the amp dials are
 dials and accept a CC only; `ZONE`, `SHAPE` and `DEST` are selectors, so a CC chooses a position and a Note cycles to the
-next entry (LFO 2 destination cycles through its allowed list). Each binding names this machine's explicit device target
+next entry (LFO 2 destination cycles through its allowed list), while `STRETCH` is a toggle labelled `STRETCH MODE` in the mapping browser. Each binding names this machine's explicit device target
 ([`14-midi`](14-midi.md)).
-The shipped templates do not map the amp-envelope dials; teach them with `LEARN`.
+The shipped templates do not map the amp-envelope dials or `STRETCH`; teach them with `LEARN`.
 
 ## The sixteen
 

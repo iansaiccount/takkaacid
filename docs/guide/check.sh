@@ -725,4 +725,34 @@ grep -qF "the CHOPPER's \`STRETCH\`, \`SPEED\`, \`REPEAT RANDOM\` and \`AMOUNT\`
 }
 gone 'tape-style repitch and never a pitch-preserving time-stretch' "the guide says SPEED is only tape-style repitch"
 gone 'Time-stretching is not in this machine yet' "the guide says the CHOPPER cannot time-stretch"
+# Phase 56: the pitched sample players (`SAMPLER`, `POLYSAMPLER`, `RE-PLAYER`) gained a `STRETCH` key that decouples
+# pitch from duration. With it on, the keyboard/TUNING/TRANS/glide/LFO set pitch while the session tempo sets duration
+# relative to the default 130 BPM (a 1/16th stays a 1/16th), sampled at note-on; with it off playback stays tape-style.
+# On the RE-PLAYER `REPITCH` and `STRETCH` are separate switches. The key is learnable as one shared device-scoped
+# `STRETCH MODE` target. The gone guards keep the retired "pitched sample players cannot time-stretch / pitch and speed
+# are always coupled" claims out.
+for fact in '`STRETCH` key at the far left' \
+            'duration follows the session tempo relative to the default `130` BPM' \
+            'a 1/16th sample at `130` BPM stays a 1/16th' \
+            '`STRETCH` is sampled at note-on' \
+            'the keyboard sets pitch' \
+            'playback speed move together' \
+            '`REPITCH` off + `STRETCH` on' \
+            '`STRETCH MODE`'; do
+  grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
+done
+# Each of the six pages that describe the pitched sample players' upper row or faces must carry the key.
+for page in src/26-the-sampler.md src/27-the-poly-sampler.md src/35-the-re-player.md src/20-reference.md src/04-the-face.md src/10-performance-row.md; do
+  grep -qF 'STRETCH' "$page" || { echo "$page omits the pitched sample-player STRETCH key"; exit 1; }
+done
+for fact in '`STRETCH` key at the far left' 'duration follows the session tempo relative to the default `130` BPM' 'a 1/16th sample at `130` BPM stays a 1/16th'; do
+  grep -qF -- "$fact" src/26-the-sampler.md || { echo "page 26 lost the STRETCH rule: $fact"; exit 1; }
+done
+for fact in '`REPITCH` off + `STRETCH` on' '`STRETCH MODE`' 'a session written before the key existed opens with `STRETCH` off'; do
+  grep -qF -- "$fact" src/35-the-re-player.md || { echo "page 35 lost the STRETCH interplay: $fact"; exit 1; }
+done
+grep -qF 'It is saved with the device' src/26-the-sampler.md || { echo "page 26 lost the STRETCH save note"; exit 1; }
+gone 'no time-stretch on the pitched sample players' "the guide says the pitched sample players cannot time-stretch"
+gone 'pitched sample players cannot time-stretch' "the guide says a pitched sample player cannot time-stretch"
+gone 'pitch and speed always move together' "the guide says pitch and speed are always coupled"
 echo "guide: ok"

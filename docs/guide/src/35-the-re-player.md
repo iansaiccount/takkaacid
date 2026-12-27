@@ -1,6 +1,6 @@
 # The re-player
 
-![The RE-PLAYER's face on a first run: NO SAMPLE, REPITCH and RESTART lit, and START in the seventh tone cell](img/re-player-face.png)
+![The RE-PLAYER's face on a first run: NO SAMPLE, REPITCH and RESTART lit, STRETCH dark, and START in the seventh tone cell](img/re-player-face.png)
 
 An eighth kind of device: **`RE-PLAYER`** is one monophonic voice over one long sample. Add one with `+` on the strip and
 pick `RE-PLAYER` ([`18-a-rack-of-devices`](18-a-rack-of-devices.md)); it arrives as `RE-PLAYER n` with no sample loaded at
@@ -17,8 +17,8 @@ The first six cells of the tone row are the 303's dials — `TUNING`, `CUT OFF`,
 `ACCENT` — and the seventh is `START`. Beneath them sit the three effect-style boxes (`ADSR`, `LFO1` and `LFO2`) with the
 sampler's captions, including the LFO dials' `RETRIG`. Below those is the shared performance row
 ([`10-performance-row`](10-performance-row.md)), with the sample heading in its open middle. The band's upper row holds the
-`REPITCH` and `RESTART` keys at the left; both are lit at launch. `REPEAT RANDOM` and `BARS` share that upper row at the
-right, aligned with the shared row's `RANDOM`, density and scale dials beneath them. `ROLL` in the switch row opens the roll, exactly as on the
+`REPITCH`, `RESTART` and `STRETCH` keys at the left; `REPITCH` and `RESTART` are lit at launch and `STRETCH` starts dark.
+`REPEAT RANDOM` and `BARS` share that upper row at the right, aligned with the shared row's `RANDOM`, density and scale dials beneath them. `ROLL` in the switch row opens the roll, exactly as on the
 other rolled faces; the mixer strip, effects, MIDI effects, pattern, bank and song all work as they do on a pitched track.
 
 ## One voice, one sample
@@ -32,16 +32,35 @@ the seventh tone dial (its tip shows the seconds) and in the sample card as a `S
 the waveform. It applies to the next note; changing it does not move a note that is already sounding. With no sample loaded
 the dial is dimmed and the card's field reads `0.000` and cannot be edited.
 
-## `REPITCH` and `RESTART`
+## `REPITCH`, `RESTART` and `STRETCH`
 
 **`REPITCH` defaults on**: C3 (MIDI 48) plays the sample at its native speed, and each semitone above or below changes its
 speed, an octave up at C4. With `REPITCH` off, every key plays the sample at its native speed, though it still passes
 through the tone filter, so cutoff, resonance and the filter envelope remain audible. The per-device `TRANS -` / `TRANS +`
-transpose shifts playback pitch in both modes, and the tone `TUNING` dial does as it does on every sampler.
+transpose shifts playback pitch in both modes, and the tone `TUNING` dial does as it does on every sampler. With `STRETCH`
+on, these keyboard changes set pitch only and leave duration to the session tempo (below).
 
 **`RESTART` defaults on**: every new note starts again at `START` and restarts the amp and filter envelopes. With `RESTART`
 off, a new note while the voice is still held and the sample is still advancing keeps its read position, retunes when
 `REPITCH` is on and restarts the amp and filter envelopes. If the voice is idle, already released (a release tail does not count), or its sample has reached the end, the note starts at `START` as usual.
+
+**`STRETCH` starts off** and clicking it toggles it (the key is lit when it is on) and marks the session unsaved. With
+`STRETCH` off the machine plays like a tape: the keyboard's pitch and the sample's playback speed move together, and the
+session tempo does not alter the sample's read rate.
+
+With **`STRETCH` on**, pitch and duration are independent. The duration follows the session tempo relative to the default
+`130` BPM — output length is the played region's span divided by `bpm / 130` — so a 1/16th sample at `130` BPM stays a
+1/16th at every tempo, and a tempo change while the note sounds adjusts its duration at the same pitch instead of
+repitching it. The keyboard (when `REPITCH` is on), `TUNING`, `TRANS`, glide and the pitch LFO set pitch without changing
+the duration. `STRETCH` is sampled at note-on: a sounding note keeps the mode it was struck with until the next note. It is
+saved with the session, and a session written before the key existed opens with `STRETCH` off.
+
+`STRETCH` and `REPITCH` are separate switches, and with `STRETCH` on they combine like this:
+
+- **`REPITCH` on + `STRETCH` on** — keys change pitch only, an octave up at C4 as before, `TUNING` and `TRANS` still
+  shift pitch, and duration follows the session tempo.
+- **`REPITCH` off + `STRETCH` on** — every key stays at the sample's native pitch (only `TUNING` and `TRANS` move the
+  pitch), while duration still follows the tempo relative to `130` BPM.
 
 ## The sample card
 
@@ -90,7 +109,8 @@ on all roll faces — `POLYSAMPLER`, `FM`, `JUNO`, `TX81Z`, `RE-PLAYER` and `CHO
 
 ## Learning
 
-The six tone dials, the `ADSR` dials, the LFO controls, and the device's `START`, `REPITCH` and `RESTART` are learnable as
-device-scoped targets, like the sampler's `ZONE` and LFO controls. `START` is a dial and accepts a CC; `REPITCH` and
-`RESTART` are toggles. The shipped controller templates do not map the new controls, so teach them with `LEARN`. The sample
-heading and the sample card are not learnable.
+The six tone dials, the `ADSR` dials, the LFO controls, and the device's `START`, `REPITCH`, `RESTART` and `STRETCH` are
+learnable as device-scoped targets, like the sampler's `ZONE` and LFO controls. `START` is a dial and accepts a CC;
+`REPITCH`, `RESTART` and `STRETCH` are toggles. `STRETCH` is one shared device-scoped target across the `SAMPLER`,
+`POLYSAMPLER` and `RE-PLAYER`, labelled `STRETCH MODE` in the mapping browser. The shipped controller templates do not map
+the new controls, so teach them with `LEARN`. The sample heading and the sample card are not learnable.
