@@ -18,35 +18,6 @@ they still owed a round — the book's sentences, the seam's move from the impor
 **Phase 38 has left too, and shipped**: OGG/Vorbis and M4A/AAC at the sample door, the master clip lamp (and a pinned
 save/load test for the master and machine volumes), and solo on the mixer strips; `plans/phase 38/` keeps the designs.
 
-## The next round, most likely
-
-
-### A compressor with makeup gain
-
-`COMPRESSOR` has no makeup knob on purpose — the slot's send knob is the makeup in `SEND`, and the wet/dry mix is in `INSERT`, so the level
-is already in the hand. What that costs: a heavily compressed strip cannot be **brought back up** without moving the fader, which also
-moves its four sends, and a ducker's pumping cannot be exaggerated past the ratio without the strip also getting quieter.
-
-**What would have to move.** A fourth knob the kind's three slots have no room for, or a second page per row; a `makeup` number in the
-engine (it is one multiply on the detector's gain, `Compressor::gain()` already returns it); and a saved field per slot, which is the third
-`SAVE_VERSION` bump in a row for one knob. The band's shape — three knobs and at most two keys, whatever the kind — is the thing that stops
-it, and that shape is worth more than the knob.
-
-
-## The vocoder
-
-### A sample store that sweeps orphaned files
-
-The vocoder's sample store (`<data>/vocoder`) copies a loaded modulator beside a taken name, but nothing ever deletes a file once no slot
-references it — a player who loads many samples accumulates orphaned WAVs. The kit store's `write_folder` already sweeps; the vocoder's
-store could do the same on save.
-
-**Why not now.** The round's brief never promised cleanup, and a leaked WAV is a few hundred KB, not a broken save; sweeping is a future
-nicety.
-
-**What would have to move.** `persist::store_vocoder_sample` gains a sweep (or `save` does) that enumerates `data_dir().join("vocoder")`,
-keeps every name a live slot's `sample_name()` references, and removes the rest — the same sweep `write_folder` does for kits.
-
 ## The console
 
 

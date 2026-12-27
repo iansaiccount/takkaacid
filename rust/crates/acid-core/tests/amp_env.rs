@@ -10,17 +10,12 @@ use acid_core::pitch::midi_to_hz;
 use acid_core::sampler::{Loop, Patch, PolySampler, Region, Sampler, SamplerMachine, Tone, Zone};
 use acid_core::voice::DEFAULT_DECAY_KNOB;
 
-const SR: f32 = 48_000.0;
+mod common;
+use common::*;
+
 const C3: u8 = 48;
 
-fn sine(hz: f32, seconds: f32) -> Arc<[f32]> {
-    let n = (SR * seconds) as usize;
-    (0..n)
-        .map(|i| (core::f32::consts::TAU * hz * i as f32 / SR).sin())
-        .collect::<Vec<_>>()
-        .into()
-}
-
+/// The legacy launch tone with its sampled `decay: 0.35`, which these envelope tests exercise.
 fn open_tone() -> Tone {
     Tone {
         tuning: 0.5,
@@ -29,16 +24,6 @@ fn open_tone() -> Tone {
         env_mod: 0.0,
         decay: 0.35,
         accent: 0.0,
-    }
-}
-
-fn flat() -> Setting {
-    Setting {
-        rate: 0.0,
-        shape: Shape::Sine,
-        dest: Dest::Amp,
-        depth: 0.0,
-        retrigger: 0,
     }
 }
 

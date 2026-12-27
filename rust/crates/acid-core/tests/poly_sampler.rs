@@ -3,7 +3,6 @@
 
 use std::sync::Arc;
 
-use acid_core::adsr::AmpEnvSettings;
 use acid_core::analysis::{brightness, dominant_hz, rms};
 use acid_core::delay::Division;
 use acid_core::lfo::{Dest, Setting, Shape};
@@ -13,6 +12,7 @@ use acid_core::pitch::{Pitch, midi_to_hz};
 use acid_core::sampler::{Patch, PolySampler, Region, SamplerMachine, Tone, VOICES, Zone};
 
 mod common;
+use common::pattern_with_notes as pattern_with;
 use common::*;
 
 const C3: u8 = 48;
@@ -57,14 +57,6 @@ fn at_bpm(bpm: f32, seconds: f32) -> PolySampler {
     sampler
 }
 
-fn pattern_with(notes: &[Note]) -> Arc<Pattern> {
-    let mut pattern = Pattern::empty();
-    for note in notes {
-        pattern.add_note(*note).expect("room in the note table");
-    }
-    Arc::new(pattern)
-}
-
 fn render_step(sampler: &mut PolySampler) -> Vec<f32> {
     let mut buf = vec![0.0f32; STEP];
     sampler.render(&mut buf);
@@ -79,17 +71,6 @@ fn render_step_120(sampler: &mut PolySampler) -> Vec<f32> {
     let mut buf = vec![0.0f32; STEP_120];
     sampler.render(&mut buf);
     buf
-}
-
-/// A decaying amp envelope with an immediate release, so a fresh strike shows up as an attack and a released note
-/// leaves the voice pool at once.
-fn decaying_env(sampler: &mut PolySampler) {
-    sampler.set_amp_env(AmpEnvSettings {
-        attack: 0.0,
-        decay: 0.2,
-        sustain: 0.2,
-        release: 0.0,
-    });
 }
 
 fn render_pan_steps(sampler: &mut PolySampler, steps: usize) -> f32 {
@@ -378,7 +359,7 @@ fn arm_clears_a_started_bar() {
 fn a_note_longer_than_the_bar_holds_across_the_loop_and_suppresses_its_own_restart() {
     // A 4-second sample so the tone lasts through two full bars at 120 BPM.
     let mut sampler = at_bpm(120.0, 4.0);
-    decaying_env(&mut sampler);
+    sampler.set_amp_env(decaying_env());
     sampler.set_pattern(pattern_with(&[Note::new(Pitch::C, 3, 127, false, 0, 32)]));
     sampler.start();
 
@@ -437,7 +418,7 @@ fn a_note_longer_than_the_bar_holds_across_the_loop_and_suppresses_its_own_resta
 #[test]
 fn a_note_one_bar_long_starts_on_every_bar() {
     let mut sampler = at_bpm(120.0, 4.0);
-    decaying_env(&mut sampler);
+    sampler.set_amp_env(decaying_env());
     sampler.set_pattern(pattern_with(&[Note::new(Pitch::C, 3, 127, false, 0, 16)]));
     sampler.start();
 
@@ -474,7 +455,7 @@ fn a_note_one_bar_long_starts_on_every_bar() {
 #[test]
 fn a_different_note_at_the_same_column_still_starts() {
     let mut sampler = at_bpm(120.0, 4.0);
-    decaying_env(&mut sampler);
+    sampler.set_amp_env(decaying_env());
     sampler.set_pattern(pattern_with(&[
         Note::new(Pitch::C, 3, 127, false, 0, 32),
         Note::new(Pitch::G, 4, 127, false, 0, 2),
@@ -516,7 +497,7 @@ fn a_different_note_at_the_same_column_still_starts() {
 #[test]
 fn a_note_started_at_the_bar_edge_holds_across_the_wrap() {
     let mut sampler = at_bpm(120.0, 4.0);
-    decaying_env(&mut sampler);
+    sampler.set_amp_env(decaying_env());
     sampler.set_pattern(pattern_with(&[Note::new(Pitch::C, 3, 127, false, 15, 4)]));
     sampler.start_at(15);
     let step15 = render_step_120(&mut sampler);
@@ -537,7 +518,7 @@ fn a_note_started_at_the_bar_edge_holds_across_the_wrap() {
 fn the_midi_fx_path_holds_long_notes_and_suppresses_their_own_restart() {
     // An 8-second sample: the chord's fifth reads the 440 Hz zone faster and must outlast three bars.
     let mut sampler = at_bpm(120.0, 8.0);
-    decaying_env(&mut sampler);
+    sampler.set_amp_env(decaying_env());
     sampler.set_midi_fx([
         Some(midi_fx::Setting::chord(
             midi_fx::ChordType::Fifth,

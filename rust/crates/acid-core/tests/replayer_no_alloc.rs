@@ -1,13 +1,15 @@
 use acid_core::adsr::AmpEnvSettings;
-use acid_core::lfo::{Dest, Setting, Shape};
 use acid_core::midi_fx;
-use acid_core::pattern::{Note, Pattern};
+use acid_core::pattern::Note;
 use acid_core::pitch::Pitch;
 use acid_core::replayer::RePlayer;
-use acid_core::sampler::Tone;
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 use std::sync::Arc;
+
+mod common;
+use common::pattern_with_notes as pattern_with;
+use common::*;
 
 thread_local! {
     /// Allocations this thread made. `const`-initialised, so reaching it from inside `alloc` cannot itself allocate.
@@ -39,37 +41,6 @@ fn count() -> usize {
 
 fn reset() {
     COUNT.with(|count| count.set(0));
-}
-
-const SR: f32 = 48_000.0;
-
-fn open_tone() -> Tone {
-    Tone {
-        tuning: 0.5,
-        cutoff: 1.0,
-        resonance: 0.0,
-        env_mod: 0.0,
-        decay: 1.0,
-        accent: 0.0,
-    }
-}
-
-fn flat() -> Setting {
-    Setting {
-        rate: 0.0,
-        shape: Shape::Sine,
-        dest: Dest::Amp,
-        depth: 0.0,
-        retrigger: 0,
-    }
-}
-
-fn pattern_with(notes: &[Note]) -> Arc<Pattern> {
-    let mut pattern = Pattern::empty();
-    for note in notes {
-        pattern.add_note(*note).expect("room in the note table");
-    }
-    Arc::new(pattern)
 }
 
 #[test]

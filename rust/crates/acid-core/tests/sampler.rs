@@ -19,6 +19,7 @@ use acid_core::sampler::{
 use acid_core::voice::DEFAULT_CUTOFF_KNOB;
 
 mod common;
+use common::pattern_with_steps as pattern_with;
 use common::*;
 
 /// C3 and C4: the roots of the two zones, and the notes the two files were recorded at.
@@ -60,14 +61,6 @@ fn at_150() -> Sampler {
     let mut sampler = sampler();
     sampler.set_bpm(150.0);
     sampler
-}
-
-fn pattern_with(steps: &[(usize, Step)]) -> Arc<Pattern> {
-    let mut pattern = Pattern::empty();
-    for (index, step) in steps {
-        pattern.steps[*index] = *step;
-    }
-    Arc::new(pattern)
 }
 
 fn render_step(sampler: &mut Sampler) -> Vec<f32> {

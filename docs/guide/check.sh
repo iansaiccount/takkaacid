@@ -771,4 +771,19 @@ grep -qF 'It is saved with the device' src/26-the-sampler.md || { echo "page 26 
 gone 'no time-stretch on the pitched sample players' "the guide says the pitched sample players cannot time-stretch"
 gone 'pitched sample players cannot time-stretch' "the guide says a pitched sample player cannot time-stretch"
 gone 'pitch and speed always move together' "the guide says pitch and speed are always coupled"
+# Phase 57: a successful session save sweeps the vocoder sample store of canonical `<name>.wav` files that no slot in the
+# committed session names; named files are kept, non-store files are left alone, and the sweep reads only the session being
+# saved. Pages 33 and 34 state the behaviour and its live-session limit; page 20's `vocoder/` row does too.
+for sweep in 'files in `vocoder/` that no slot in the session names are removed' \
+             'named files are kept and non-store files are left alone' \
+             'The sweep reads only the session being saved'; do
+  for page in src/33-the-vocoder.md src/34-the-robot-voice.md; do
+    grep -qF -- "$sweep" "$page" || { echo "$page lost the Phase 57 sweep fact: $sweep"; exit 1; }
+  done
+done
+for sweep in 'files in `vocoder/` that no slot in the session names are removed' \
+             'named files are kept and non-store files are left alone' \
+             'the sweep reads only the session being saved'; do
+  grep -qF -- "$sweep" src/20-reference.md || { echo "page 20 lost the Phase 57 sweep fact: $sweep"; exit 1; }
+done
 echo "guide: ok"

@@ -8,22 +8,8 @@ use acid_core::sampler::{Loop, Region};
 use acid_core::sequencer::Performer;
 use acid_core::voice::Voice;
 
-const SR: f32 = 48_000.0;
-
-fn sine(hz: f32, seconds: f32) -> Arc<[f32]> {
-    let n = (SR * seconds) as usize;
-    (0..n)
-        .map(|i| (core::f32::consts::TAU * hz * i as f32 / SR).sin() * 0.5)
-        .collect::<Vec<_>>()
-        .into()
-}
-
-fn open_the_filter(voice: &mut Voice) {
-    voice.set_cutoff_knob(1.0);
-    voice.set_env_mod_knob(0.0);
-    voice.set_resonance_knob(0.0);
-    voice.set_decay_knob(1.0);
-}
+mod common;
+use common::*;
 
 fn rms_step(samples: &[f32]) -> f32 {
     let energy: f32 = samples
@@ -45,7 +31,7 @@ fn a_loop_point_the_player_moved_is_still_a_wave() {
     // A loop the test chose, not one the import would have: its length is not an integer number of periods, so without
     // the crossfade the last sample before the wrap and the first sample after it are far apart. Measured the way the
     // pool's own recordings are: against the wave's own RMS sample step.
-    let sample = sine(220.0, 2.0);
+    let sample = sine_amp(220.0, 2.0, 0.5);
     let len = sample.len();
     let period = SR / 220.0;
     let start = 0.4 * SR;
@@ -57,6 +43,8 @@ fn a_loop_point_the_player_moved_is_still_a_wave() {
     };
     let mut voice = Voice::sample(SR, sample, 220.0, region);
     open_the_filter(&mut voice);
+    voice.set_resonance_knob(0.0);
+    voice.set_decay_knob(1.0);
     voice.note_on(220.0, false);
 
     let mut buf = vec![0.0f32; (SR * 2.0) as usize];
@@ -88,6 +76,8 @@ fn a_voice_starts_at_the_region_s_start() {
     };
     let mut voice = Voice::sample(SR, sample, 220.0, region);
     open_the_filter(&mut voice);
+    voice.set_resonance_knob(0.0);
+    voice.set_decay_knob(1.0);
     voice.note_on(220.0, false);
 
     let mut first = vec![0.0f32; 1];
@@ -102,7 +92,7 @@ fn a_voice_starts_at_the_region_s_start() {
 #[test]
 fn a_shortened_end_fades_instead_of_stepping() {
     // The region ends on a mid-cycle sample: the last 10 ms decays to zero and there is no step at the cut.
-    let sample = sine(220.0, 1.0);
+    let sample = sine_amp(220.0, 1.0, 0.5);
     let end = (0.4 * SR) as usize + 37;
     let region = Region {
         start: 0.0,
@@ -111,6 +101,8 @@ fn a_shortened_end_fades_instead_of_stepping() {
     };
     let mut voice = Voice::sample(SR, sample, 220.0, region);
     open_the_filter(&mut voice);
+    voice.set_resonance_knob(0.0);
+    voice.set_decay_knob(1.0);
     voice.note_on(220.0, false);
 
     let mut buf = vec![0.0f32; end + 500];
@@ -154,6 +146,8 @@ fn a_sustain_loop_stays_inside_its_own_span() {
     };
     let mut voice = Voice::sample(SR, Arc::from(samples), 220.0, region);
     open_the_filter(&mut voice);
+    voice.set_resonance_knob(0.0);
+    voice.set_decay_knob(1.0);
     voice.note_on(220.0, false);
 
     let mut buf = vec![0.0f32; (SR * 5.0) as usize];
@@ -197,6 +191,8 @@ fn a_loop_starting_at_the_playback_end_sustains_to_the_file_end() {
     );
     let mut voice = Voice::sample(SR, Arc::from(samples), 220.0, region);
     open_the_filter(&mut voice);
+    voice.set_resonance_knob(0.0);
+    voice.set_decay_knob(1.0);
     voice.note_on(220.0, false);
 
     let mut buf = vec![0.0f32; (SR * 2.0) as usize];

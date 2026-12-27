@@ -12,25 +12,14 @@ use acid_core::sampler::Region;
 use acid_core::sequencer::Performer;
 use acid_core::voice::Voice;
 
-/// A sine at `hz`, `seconds` long, at `sample_rate` — the "sampled" file these tests read.
-fn sine(hz: f32, sample_rate: f32, seconds: f32) -> Vec<f32> {
-    let n = (sample_rate * seconds) as usize;
-    (0..n)
-        .map(|i| (core::f32::consts::TAU * hz * i as f32 / sample_rate).sin())
-        .collect()
-}
-
-/// The tone stage is not what these tests are about: park the filter wide open and still, so what comes out is the file.
-fn open_the_filter(voice: &mut Voice) {
-    voice.set_cutoff_knob(1.0);
-    voice.set_env_mod_knob(0.0);
-}
+mod common;
+use common::*;
 
 #[test]
 fn a_sample_voice_plays_the_note_its_root_is_tuned_to() {
     let sample_rate = 48_000.0;
     // A 1 kHz sine, its root at A4: a note at A4 reads the file at its own speed and the output is the file's pitch.
-    let sample: Arc<[f32]> = sine(1_000.0, sample_rate, 1.0).into();
+    let sample: Arc<[f32]> = sine(1_000.0, 1.0);
     let region = Region::whole(sample.len());
     let mut voice = Voice::sample(sample_rate, Arc::clone(&sample), 440.0, region);
     open_the_filter(&mut voice);
@@ -50,7 +39,7 @@ fn a_sample_voice_plays_the_note_its_root_is_tuned_to() {
 #[test]
 fn a_sample_voice_is_pitched_by_the_note_against_its_root() {
     let sample_rate = 48_000.0;
-    let sample: Arc<[f32]> = sine(500.0, sample_rate, 2.0).into();
+    let sample: Arc<[f32]> = sine(500.0, 2.0);
     let region = Region::whole(sample.len());
     let mut voice = Voice::sample(sample_rate, Arc::clone(&sample), 440.0, region);
     open_the_filter(&mut voice);
@@ -70,7 +59,7 @@ fn a_sample_voice_is_pitched_by_the_note_against_its_root() {
 fn a_sample_voice_glides_between_notes() {
     let sample_rate = 48_000.0;
     // 500 Hz at a root of A4: A4 sounds at 500 Hz, an octave up at 1000 Hz.
-    let sample: Arc<[f32]> = sine(500.0, sample_rate, 2.0).into();
+    let sample: Arc<[f32]> = sine(500.0, 2.0);
     let region = Region::whole(sample.len());
     let mut voice = Voice::sample(sample_rate, Arc::clone(&sample), 440.0, region);
     open_the_filter(&mut voice);
@@ -103,7 +92,7 @@ fn a_sample_voice_glides_between_notes() {
 fn a_sample_voice_dies_away_past_the_end_of_its_file() {
     let sample_rate = 48_000.0;
     // A tenth of a second of file, then nothing: past its end the reader contributes silence, not the last sample again.
-    let sample: Arc<[f32]> = sine(500.0, sample_rate, 0.1).into();
+    let sample: Arc<[f32]> = sine(500.0, 0.1);
     let region = Region::whole(sample.len());
     let mut voice = Voice::sample(sample_rate, Arc::clone(&sample), 440.0, region);
     open_the_filter(&mut voice);

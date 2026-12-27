@@ -5948,6 +5948,230 @@ fn a_version_42_document_opens_with_no_vocoder_sample() {
     }
 }
 
+#[test]
+fn a_save_keeps_referenced_vocoder_samples_and_removes_orphans() {
+    let dir = tempfile::tempdir().unwrap();
+    let source_dir = tempfile::tempdir().unwrap();
+    let source = source_dir.path().join("source.wav");
+    std::fs::write(
+        &source,
+        acid_app::wav::encode(&sound_tone(220.0, 0.02, RATE), RATE),
+    )
+    .unwrap();
+
+    let device_sample =
+        acid_app::persist::store_vocoder_sample(&source, "Vowel", dir.path()).unwrap();
+    let global_sample =
+        acid_app::persist::store_vocoder_sample(&source, "Robot", dir.path()).unwrap();
+    assert_eq!(device_sample, "Vowel");
+    assert_eq!(global_sample, "Robot");
+
+    let rack = Rack::from_saved(&SavedState::default());
+    let slot = &rack.device().state.slots[0];
+    slot.set_kind(EffectKind::Vocoder);
+    slot.set_sample_name(Some(Arc::from(device_sample.as_str())));
+    let global = rack.global_arc();
+    global.slots[0].set_kind(EffectKind::Vocoder);
+    global.slots[0].set_sample_name(Some(Arc::from(global_sample.as_str())));
+    let saved = rack_to_saved(&rack);
+    assert_eq!(
+        saved.devices[0].mix.slots[0].sample.as_deref(),
+        Some("Vowel")
+    );
+    assert_eq!(saved.global.slots[0].sample.as_deref(), Some("Robot"));
+
+    let store = acid_app::persist::vocoder_samples_dir(dir.path());
+    let orphan = store.join("Orphan.wav");
+    std::fs::write(&orphan, b"orphan bytes").unwrap();
+    save(dir.path(), &saved).unwrap();
+
+    assert!(
+        store.join("Vowel.wav").is_file(),
+        "the device slot's sample is kept"
+    );
+    assert!(
+        store.join("Robot.wav").is_file(),
+        "the rack global slot's sample is kept"
+    );
+    assert!(!orphan.exists(), "the unreferenced sample goes");
+    assert!(dir.path().join("state.json").is_file(), "the state landed");
+    let loaded = load(dir.path()).unwrap().unwrap();
+    assert_eq!(
+        loaded.devices[0].mix.slots[0].sample.as_deref(),
+        Some("Vowel")
+    );
+    assert_eq!(loaded.global.slots[0].sample.as_deref(), Some("Robot"));
+}
+
+#[test]
+fn a_save_leaves_unrelated_files_outside_and_inside_the_vocoder_store() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = acid_app::persist::vocoder_samples_dir(dir.path());
+    std::fs::create_dir_all(&store).unwrap();
+    let orphan = store.join("Orphan.wav");
+    std::fs::write(&orphan, b"orphan bytes").unwrap();
+    let notes = store.join("notes.txt");
+    std::fs::write(&notes, b"note bytes").unwrap();
+    let mp3 = store.join("Voice.mp3");
+    std::fs::write(&mp3, b"mp3 bytes").unwrap();
+    let padded = store.join(" Padded.wav");
+    std::fs::write(&padded, b"padded bytes").unwrap();
+    #[cfg(unix)]
+    let (link, link_target) = {
+        let target = dir.path().join("link-target.wav");
+        std::fs::write(&target, b"target bytes").unwrap();
+        let link = store.join("Linked.wav");
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        (link, target)
+    };
+    let folder = store.join("Folder.wav");
+    std::fs::create_dir_all(&folder).unwrap();
+    let nested = folder.join("Keep.wav");
+    std::fs::write(&nested, b"nested bytes").unwrap();
+    let outside = dir.path().join("outside.wav");
+    std::fs::write(&outside, b"outside bytes").unwrap();
+    let kits = dir.path().join("kits");
+    std::fs::create_dir_all(&kits).unwrap();
+    let kit_file = kits.join("Orphan.wav");
+    std::fs::write(&kit_file, b"kit bytes").unwrap();
+
+    save(dir.path(), &SavedState::default()).unwrap();
+
+    assert!(!orphan.exists(), "only the canonical orphan is removed");
+    assert_eq!(std::fs::read(&notes).unwrap(), b"note bytes");
+    assert_eq!(std::fs::read(&mp3).unwrap(), b"mp3 bytes");
+    assert_eq!(std::fs::read(&nested).unwrap(), b"nested bytes");
+    assert!(folder.is_dir(), "the directory named Folder.wav is kept");
+    assert_eq!(std::fs::read(&outside).unwrap(), b"outside bytes");
+    assert_eq!(std::fs::read(&kit_file).unwrap(), b"kit bytes");
+    assert_eq!(
+        std::fs::read(&padded).unwrap(),
+        b"padded bytes",
+        "a non-canonical .wav name is untouched"
+    );
+    #[cfg(unix)]
+    {
+        assert!(
+            std::fs::symlink_metadata(&link).is_ok(),
+            "a symlink entry in the store is untouched"
+        );
+        assert_eq!(
+            std::fs::read(&link_target).unwrap(),
+            b"target bytes",
+            "the symlink target is untouched"
+        );
+    }
+}
+
+#[test]
+fn a_save_with_a_missing_or_empty_vocoder_store_is_safe() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = acid_app::persist::vocoder_samples_dir(dir.path());
+    assert!(!store.exists(), "a first save has no vocoder store yet");
+    save(dir.path(), &SavedState::default()).unwrap();
+    assert!(
+        !store.exists(),
+        "a missing store is a no-op and is not created"
+    );
+
+    std::fs::create_dir_all(&store).unwrap();
+    save(dir.path(), &SavedState::default()).unwrap();
+    let entries: Vec<_> = std::fs::read_dir(&store).unwrap().collect();
+    assert!(entries.is_empty(), "an empty store stays empty");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_save_does_not_follow_a_symlinked_vocoder_store() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = tempfile::tempdir().unwrap();
+    let outside = target.path().join("Orphan.wav");
+    std::fs::write(&outside, b"outside bytes").unwrap();
+    let store = acid_app::persist::vocoder_samples_dir(dir.path());
+    std::os::unix::fs::symlink(target.path(), &store).unwrap();
+
+    save(dir.path(), &SavedState::default()).unwrap();
+
+    assert!(
+        outside.is_file(),
+        "a symlinked store directory is not followed and swept"
+    );
+    assert_eq!(std::fs::read(&outside).unwrap(), b"outside bytes");
+}
+
+#[test]
+fn a_failed_state_save_does_not_sweep_the_vocoder_store() {
+    let dir = tempfile::tempdir().unwrap();
+    let source_dir = tempfile::tempdir().unwrap();
+    let source = source_dir.path().join("source.wav");
+    std::fs::write(
+        &source,
+        acid_app::wav::encode(&sound_tone(220.0, 0.02, RATE), RATE),
+    )
+    .unwrap();
+    let stored = acid_app::persist::store_vocoder_sample(&source, "Live", dir.path()).unwrap();
+    assert_eq!(stored, "Live");
+    let store = acid_app::persist::vocoder_samples_dir(dir.path());
+    let orphan = store.join("Orphan.wav");
+    std::fs::write(&orphan, b"orphan bytes").unwrap();
+    let live = store.join("Live.wav");
+    let live_bytes = std::fs::read(&live).unwrap();
+
+    let rack = Rack::from_saved(&SavedState::default());
+    let slot = &rack.device().state.slots[0];
+    slot.set_kind(EffectKind::Vocoder);
+    slot.set_sample_name(Some(Arc::from(stored.as_str())));
+    let saved = rack_to_saved(&rack);
+    assert_eq!(
+        saved.devices[0].mix.slots[0].sample.as_deref(),
+        Some("Live")
+    );
+
+    // `write_through` writes `<path>.tmp` before renaming; a directory there makes the state write fail.
+    std::fs::create_dir(dir.path().join("state.tmp")).unwrap();
+    let error = save(dir.path(), &saved).unwrap_err();
+    assert!(
+        format!("{error:#}").contains("state"),
+        "the error names the failed write: {error:#}"
+    );
+    assert!(
+        !dir.path().join("state.json").exists(),
+        "the state file was not written"
+    );
+    assert!(
+        orphan.is_file(),
+        "a failed save never sweeps the vocoder store"
+    );
+    assert_eq!(
+        std::fs::read(&live).unwrap(),
+        live_bytes,
+        "the referenced sample is untouched"
+    );
+}
+
+#[test]
+fn an_unreadable_vocoder_store_is_reported_and_touches_no_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let blocking = dir.path().join("vocoder");
+    std::fs::write(&blocking, b"not a directory").unwrap();
+
+    let error = save(dir.path(), &SavedState::default()).unwrap_err();
+    let message = format!("{error:#}");
+    assert!(
+        message.contains(&blocking.display().to_string()),
+        "the error names the store path: {message}"
+    );
+    assert!(
+        dir.path().join("state.json").is_file(),
+        "the state write was already committed before the sweep failed"
+    );
+    assert_eq!(
+        std::fs::read(&blocking).unwrap(),
+        b"not a directory",
+        "the path blocking the store is untouched"
+    );
+}
+
 /// A mono tone at `rate`, so a sound import has something with a definite peak to normalise.
 fn sound_tone(hz: f32, seconds: f32, rate: f32) -> Vec<f32> {
     let count = (seconds * rate) as usize;

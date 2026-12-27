@@ -9,13 +9,8 @@ use acid_core::sequencer::Sequencer;
 use acid_core::voice::Voice;
 use std::sync::Arc;
 
-fn pattern_with(indices: &[(usize, Step)]) -> Arc<Pattern> {
-    let mut p = Pattern::empty();
-    for (i, s) in indices {
-        p.steps[*i] = *s;
-    }
-    Arc::new(p)
-}
+mod common;
+use common::pattern_with_steps as pattern_with;
 
 #[test]
 fn a_single_note_reaches_the_voice_on_step_zero() {

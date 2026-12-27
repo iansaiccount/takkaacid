@@ -4,6 +4,7 @@
 //! `patterns/<id>.json` so a human can read or hand-edit one pattern without the rest. Every write goes to
 //! a `.tmp` file and is renamed into place, so a crash mid-save can never leave a half-written save behind.
 
+use std::collections::BTreeSet;
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -2329,9 +2330,77 @@ pub fn data_dir() -> PathBuf {
 
 /// Write `state.json` atomically through a `.tmp` file and a rename. The recovery snapshot has its own path so an
 /// unsaved session never touches this file.
+///
+/// After the state file is committed, the vocoder sample store is swept of canonical `<name>.wav` files that no slot
+/// in `state` names. The sweep lives here rather than in `store_vocoder_sample` because `save` is the one place that
+/// has both the committed document and the data directory; a failed state write returns before anything is removed.
 pub fn save(dir: &Path, state: &SavedState) -> Result<()> {
     let json = serde_json::to_vec_pretty(state)?;
-    write_atomic(&dir.join(STATE_FILE), &json)
+    write_atomic(&dir.join(STATE_FILE), &json)?;
+    sweep_vocoder_store(dir, &referenced_vocoder_samples(state))
+}
+
+/// The vocoder sample names a committed document still references: every device slot and the rack's global slots.
+/// Read from `state` rather than the live rack so the keep set is exactly the document that was just written.
+fn referenced_vocoder_samples(state: &SavedState) -> BTreeSet<String> {
+    state
+        .devices
+        .iter()
+        .flat_map(|device| device.mix.slots.iter())
+        .chain(state.global.slots.iter())
+        .filter_map(|slot| slot.sample.clone())
+        .collect()
+}
+
+/// Remove orphaned samples from `<data>/vocoder` after a session save.
+///
+/// Only canonical `<name>.wav` regular files directly under the store are candidates — the names this module writes,
+/// Only canonical `<name>.wav` regular files directly under the store are candidates — the names this module writes,
+/// as in a kit folder's sweep — so non-WAVs, directories, symlinks and files outside the store are untouched. A
+/// missing store is a no-op; a symlinked store is skipped rather than followed; any other read failure is returned
+/// with context and removes nothing.
+fn sweep_vocoder_store(dir: &Path, keep: &BTreeSet<String>) -> Result<()> {
+    let store = vocoder_samples_dir(dir);
+    if std::fs::symlink_metadata(&store).is_ok_and(|meta| meta.file_type().is_symlink()) {
+        return Ok(());
+    }
+    let entries = match std::fs::read_dir(&store) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => {
+            return Err(anyhow::Error::new(error).context(format!("reading {}", store.display())));
+        }
+    };
+    for entry in entries {
+        let entry = entry.with_context(|| format!("reading {}", store.display()))?;
+        let file_type = entry
+            .file_type()
+            .with_context(|| format!("reading {}", entry.path().display()))?;
+        if !file_type.is_file() {
+            continue;
+        }
+        let file_name = entry.file_name();
+        let Some(file_name) = file_name.to_str() else {
+            continue;
+        };
+        let Some(stem) = file_name.strip_suffix(".wav") else {
+            continue;
+        };
+        if document_name(stem).as_deref() != Some(stem) || keep.contains(stem) {
+            continue;
+        }
+        let path = entry.path();
+        match std::fs::remove_file(&path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => {
+                return Err(
+                    anyhow::Error::new(error).context(format!("removing {}", path.display()))
+                );
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The crash-recovery snapshot: an unsaved session kept apart from `state.json` and the song files.

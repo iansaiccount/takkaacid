@@ -13,19 +13,12 @@ use acid_core::chopper::{
 use acid_core::lfo::Setting;
 use acid_core::pattern::{DEFAULT_VELOCITY, Grid, Note, Pattern};
 use acid_core::pitch::Pitch;
-use acid_core::sampler::Tone;
 use acid_core::stretch::stretch_offline;
 
-const SR: f32 = 48_000.0;
-const TONE_HZ: f32 = 600.0;
+mod common;
+use common::*;
 
-fn sine_break(seconds: f32) -> Arc<[f32]> {
-    let n = (SR * seconds) as usize;
-    (0..n)
-        .map(|i| (core::f32::consts::TAU * TONE_HZ * i as f32 / SR).sin())
-        .collect::<Vec<_>>()
-        .into()
-}
+const TONE_HZ: f32 = 600.0;
 
 /// A break whose `count` slices each carry their own frequency, so a slice's rendered audio names which one was
 /// struck: slice `i` is a sine at `220 + 60 * i` Hz.
@@ -53,17 +46,6 @@ fn scaled_break(seconds: f32, count: usize) -> Arc<[f32]> {
         })
         .collect::<Vec<_>>()
         .into()
-}
-
-fn open_tone() -> Tone {
-    Tone {
-        tuning: 0.5,
-        cutoff: 1.0,
-        resonance: 0.0,
-        env_mod: 0.0,
-        decay: 1.0,
-        accent: 0.0,
-    }
 }
 
 /// An envelope held at constant full level, so any change in the rendered audio is the source's, not the envelope's.
@@ -106,7 +88,7 @@ fn note_at_midi(midi: u8, start: u8, length: u16) -> Note {
 
 fn chopper_with_break() -> Chopper {
     let mut chopper = Chopper::new(SR);
-    chopper.set_break(sine_break(1.0), 0.0, 1.0);
+    chopper.set_break(sine(TONE_HZ, 1.0), 0.0, 1.0);
     chopper.set_params(open_tone(), [Setting::default(); 2], 1);
     chopper.set_amp_env(flat_env());
     chopper.set_bpm(120.0);
@@ -115,7 +97,7 @@ fn chopper_with_break() -> Chopper {
 
 #[test]
 fn slicing_follows_the_grid() {
-    let sample = sine_break(2.0);
+    let sample = sine(TONE_HZ, 2.0);
     let len = sample.len() as f32;
     for grid in Grid::ALL {
         let machine = chopper_machine(Arc::clone(&sample), 0.0, 2.0, grid, 1);
@@ -208,7 +190,7 @@ fn a_note_plays_only_its_slice() {
     );
 
     // Out-of-range notes start no voice.
-    let mut out_of_range = chopper_machine(sine_break(1.0), 0.0, 1.0, Grid::Sixteenth, 1);
+    let mut out_of_range = chopper_machine(sine(TONE_HZ, 1.0), 0.0, 1.0, Grid::Sixteenth, 1);
     out_of_range.note_on(SLICE_BASE - 1, 1.0);
     assert_eq!(
         out_of_range.sounding(),
@@ -220,7 +202,7 @@ fn a_note_plays_only_its_slice() {
     assert!(out_of_range.strike(SLICE_BASE + 16, 1.0, false).is_none());
 
     // The slice count follows the grid: 12 slices leaves MIDI 36 + 12 out of range and 36 + 11 in range.
-    let mut triplet = chopper_machine(sine_break(1.0), 0.0, 1.0, Grid::EighthTriplet, 1);
+    let mut triplet = chopper_machine(sine(TONE_HZ, 1.0), 0.0, 1.0, Grid::EighthTriplet, 1);
     triplet.note_on(SLICE_BASE + 12, 1.0);
     assert_eq!(triplet.sounding(), 0);
     triplet.note_on(SLICE_BASE + 11, 1.0);
@@ -229,7 +211,7 @@ fn a_note_plays_only_its_slice() {
 
 #[test]
 fn speed_is_repitch_not_pitch_tracking() {
-    let sample = sine_break(1.0);
+    let sample = sine(TONE_HZ, 1.0);
     // Grid Sixteenth over 1 s: slice 0 is samples 0..3000.
     let render_at = |speed: u8| {
         let mut machine = chopper_machine(Arc::clone(&sample), 0.0, 1.0, Grid::Sixteenth, speed);
@@ -311,7 +293,7 @@ fn speed_is_repitch_not_pitch_tracking() {
 #[test]
 fn tails_overlap_across_slices() {
     // Grid Sixteenth over 8 s: each slice is 0.5 s, long enough to outlast the release.
-    let sample = sine_break(8.0);
+    let sample = sine(TONE_HZ, 8.0);
     let mut machine = chopper_machine(sample, 0.0, 8.0, Grid::Sixteenth, 1);
     machine.set_amp_env(AmpEnvSettings {
         attack: 0.0,
@@ -369,7 +351,7 @@ fn tails_overlap_across_slices() {
 
 #[test]
 fn grid_change_reslices_and_keeps_a_sounding_voice() {
-    let sample = sine_break(1.0);
+    let sample = sine(TONE_HZ, 1.0);
     let mut machine = chopper_machine(sample, 0.0, 1.0, Grid::Sixteenth, 1);
     assert_eq!(machine.slices().len(), 16);
 
@@ -485,7 +467,7 @@ fn stretched_for(sample: &[f32], speed: u8) -> Arc<ChopperStretch> {
 
 #[test]
 fn stretch_mode_keeps_pitch_while_speed_repitches() {
-    let sample = sine_break(1.0);
+    let sample = sine(TONE_HZ, 1.0);
     let render_at_half = |stretch: bool| {
         let mut machine = chopper_machine(Arc::clone(&sample), 0.0, 1.0, Grid::Sixteenth, 0);
         machine.set_stretched(Some(stretched_for(&sample, 0)));
@@ -536,7 +518,7 @@ fn stretch_mode_keeps_pitch_while_speed_repitches() {
 
 #[test]
 fn stretch_mode_at_norm_is_the_original_playback() {
-    let sample = sine_break(1.0);
+    let sample = sine(TONE_HZ, 1.0);
     let mut tape = chopper_machine(Arc::clone(&sample), 0.0, 1.0, Grid::Sixteenth, 1);
     tape.note_on(SLICE_BASE, 1.0);
     let tape_out = render_machine(&mut tape, 4_000);
@@ -603,7 +585,7 @@ fn stretch_mode_maps_slices_onto_the_stretched_break() {
 
 #[test]
 fn stretch_mode_falls_back_to_speed_without_a_rendition() {
-    let sample = sine_break(1.0);
+    let sample = sine(TONE_HZ, 1.0);
     for speed in [0u8, 2u8] {
         let render = |stretch: bool| {
             let mut machine =
@@ -628,7 +610,7 @@ fn stretch_mode_falls_back_to_speed_without_a_rendition() {
 
 #[test]
 fn stretch_mode_falls_back_when_a_rendition_has_the_wrong_length() {
-    let sample = sine_break(1.0);
+    let sample = sine(TONE_HZ, 1.0);
     for speed in [0u8, 2u8] {
         let render = |stretch: bool, wrong_length: bool| {
             let mut machine =
@@ -659,7 +641,7 @@ fn stretch_mode_falls_back_when_a_rendition_has_the_wrong_length() {
 
 #[test]
 fn stretch_mode_falls_back_when_a_rendition_has_a_stale_key() {
-    let sample = sine_break(1.0);
+    let sample = sine(TONE_HZ, 1.0);
     let default_bpm = acid_core::timing::DEFAULT_BPM;
     let valid = stretched_with(&sample, 0, default_bpm, 0.5, 0);
     let stale = [
@@ -739,7 +721,7 @@ fn stretch_mode_falls_back_when_a_rendition_has_a_stale_key() {
 
 #[test]
 fn stretch_is_sampled_at_note_on() {
-    let sample = sine_break(1.0);
+    let sample = sine(TONE_HZ, 1.0);
     let mut machine = chopper_machine(Arc::clone(&sample), 0.0, 1.0, Grid::Sixteenth, 0);
     machine.set_stretched(Some(stretched_for(&sample, 1)));
     // Struck in SPEED HALF: 300 Hz, lasting twice the NORM slice.
@@ -780,7 +762,7 @@ fn stretch_is_sampled_at_note_on() {
 
 #[test]
 fn tempo_scales_tape_pitch() {
-    let sample = sine_break(1.0);
+    let sample = sine(TONE_HZ, 1.0);
     let render_at = |bpm: f32| {
         let mut machine = chopper_machine(Arc::clone(&sample), 0.0, 1.0, Grid::Sixteenth, 1);
         machine.set_bpm(bpm);
@@ -803,7 +785,7 @@ fn tempo_scales_tape_pitch() {
 
 #[test]
 fn stretch_mode_keeps_pitch_across_tempo_and_scales_duration() {
-    let sample = sine_break(1.0);
+    let sample = sine(TONE_HZ, 1.0);
     let mut fast = chopper_machine(Arc::clone(&sample), 0.0, 1.0, Grid::Sixteenth, 1);
     fast.set_bpm(260.0);
     fast.set_stretched(Some(stretched_with(&sample, 1, 260.0, 0.5, 0)));
@@ -841,7 +823,7 @@ fn stretch_mode_keeps_pitch_across_tempo_and_scales_duration() {
 
 #[test]
 fn stretch_mode_transpose_pitches_without_changing_duration() {
-    let sample = sine_break(1.0);
+    let sample = sine(TONE_HZ, 1.0);
     let mut machine = chopper_machine(Arc::clone(&sample), 0.0, 1.0, Grid::Sixteenth, 1);
     machine.set_transpose(12);
     machine.set_stretched(Some(stretched_with(
@@ -869,7 +851,7 @@ fn stretch_mode_transpose_pitches_without_changing_duration() {
 
 #[test]
 fn stretch_mode_tuning_pitches_without_changing_duration() {
-    let sample = sine_break(1.0);
+    let sample = sine(TONE_HZ, 1.0);
     let mut machine = chopper_machine(Arc::clone(&sample), 0.0, 1.0, Grid::Sixteenth, 1);
     let mut tone = open_tone();
     tone.tuning = 1.0;
