@@ -384,7 +384,7 @@ fn speed_ratio(speed: u8) -> f32 {
 /// unchanged, which must not be mistaken for a valid rendition and play like `NORM` instead of tape speed.
 fn rendition_matches(speed: u8, original_len: usize, rendition_len: usize) -> bool {
     let expected = (original_len as f64 / f64::from(speed_ratio(speed))).round();
-    expected.is_finite() && (rendition_len as f64 - expected).abs() <= 2.0
+    expected.is_finite() && (rendition_len as f64 - expected).abs() < 0.5
 }
 
 /// The CHOPPER as the rack holds it: the 303's clock, the ten-voice machine, its polyphonic roll runner and the

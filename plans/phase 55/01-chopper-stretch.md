@@ -337,12 +337,12 @@ built with `cc`, egui live-panel tests.
   plan's Files/Interfaces/Global Constraints/Review Focus blocks, and `AGENTS.md`.
 - Produces: a written finding list; fixes, `## Progress` update and a green branch before the PR.
 
-- [ ] **Step 1: Dispatch a fresh read-only reviewer** (one that did not write the code; strong tier as AGENTS.md names)
+- [x] **Step 1: Dispatch a fresh read-only reviewer** (one that did not write the code; strong tier as AGENTS.md names)
   with the branch diff and the plan/spec blocks. It answers: does the branch do what the plan said and only that; does
   it break any AGENTS.md convention; what is left untested and is that deliberate; are the Review Focus cases covered.
-- [ ] **Step 2: Act on findings.** Fix code/test/doc findings on the branch, rerun the gates (Rust plus
+- [x] **Step 2: Act on findings.** Fix code/test/doc findings on the branch, rerun the gates (Rust plus
   `./docs/guide/check.sh` if the guide moved), record what was found and done in `## Progress`, and commit.
-- [ ] **Step 3: Confirm no `takka-acid` or `Xvfb` left running** and the branch is ready for the PR.
+- [x] **Step 3: Confirm no `takka-acid` or `Xvfb` left running** and the branch is ready for the PR.
 
 ---
 
@@ -443,3 +443,13 @@ built with `cc`, egui live-panel tests.
   fixes from `rust/`: `cargo nextest run --workspace` (2688 passed, 1 skipped),
   `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`; `./docs/guide/check.sh` prints
   `guide: ok`.
+
+- **Task 6 review round 2 (explicit `main...HEAD` diff artifact):** clean — no Critical/Important findings. The reviewer
+  verified the round-1 fixes in the diff, all conventions/save/learn/audio-path/doc rules, and every Review Focus case.
+  Minor cleanup applied after the re-review: removed the duplicated finite assertion in `stretch.rs`'s norm test and
+  tightened `rendition_matches` to the exact rounded length (`< 0.5`) so a refused copy cannot pass for a tiny break;
+  the remaining minor notes (padded short-burst alignment, malformed-non-finite end-to-end, renderer mid-slice toggle,
+  recorded ear audition / Arc-retirement deferral) are recorded as coverage notes with no blocking gap. Gates after
+  cleanup: `cargo nextest run --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`,
+  `cargo fmt --check`, and `./docs/guide/check.sh` (`guide: ok`) all green. Branch ready for the PR; the player's
+  `funky-drummer` ear audition remains the pre-merge listen.

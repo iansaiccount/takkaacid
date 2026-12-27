@@ -103,8 +103,6 @@ fn norm_is_a_bit_exact_copy_and_bad_inputs_do_not_panic() {
 
     let out = stretch_offline(&input, RATE, 0.5);
     assert!(out.iter().all(|s| s.is_finite()), "output must be finite");
-    let out = stretch_offline(&input, RATE, 0.5);
-    assert!(out.iter().all(|s| s.is_finite()), "output must be finite");
 }
 
 #[test]
