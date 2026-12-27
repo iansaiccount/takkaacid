@@ -367,7 +367,7 @@ tests, mdBook guide and image capture recipe.
 - [x] **Step 3: Update `## Progress`** with the final gates/test count, screenshot session, ear-audition note (the
   player's listen of `LIVE` vs `HI-Q` is the pre-merge check, not a code gate) and confirm no `takka-acid`/our `Xvfb`
   processes remain.
-- [ ] **Step 4: Push the branch and open a PR against `main`** (never push directly to `main`); report the PR link and
+- [x] **Step 4: Push the branch and open a PR against `main`** (never push directly to `main`); report the PR link and
   the plan path.
 
 ---
@@ -476,3 +476,5 @@ tests, mdBook guide and image capture recipe.
     `cargo nextest run --workspace` 2782 passed, 1 skipped, `cargo clippy --workspace --all-targets -- -D warnings`
     clean, `cargo fmt --check` clean; `./docs/guide/check.sh` printed `guide: ok`; `pgrep -x takka-acid` and
     `pgrep -a Xvfb` printed nothing.
+- **PR:** opened against `main` as https://github.com/iansaiccount/takkaacid/pull/106 (branch
+  `phase-58-chopper-stretch-quality`). Ear audition of `LIVE` vs `HI-Q` is the player's pre-merge check.
