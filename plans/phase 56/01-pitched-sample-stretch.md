@@ -237,7 +237,7 @@ engine (no new crates), egui live-panel tests, `no_alloc` allocator tests.
   `SavedSampler.stretch`/`SavedRePlayer.stretch`; `sample_stretch_control::{LABEL, tip, read, publish, learn_target,
   control_id}`; `tips::Control::SampleStretch`.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - `persist.rs`: update `SAVE_VERSION` assertions to 50; add `a_v49_sampler_and_replayer_open_with_stretch_off` and
     `the_v50_sampler_and_replayer_round_trip_stretch` (JSON field order included); add a saved-target round-trip/append
     test for `SavedTarget::Stretch` after existing variant bytes (extend the existing pinned bytes test so old bytes do
@@ -249,14 +249,14 @@ engine (no new crates), egui live-panel tests, `no_alloc` allocator tests.
     tip), read/publish state, learn target `PerformanceTarget::Stretch { device }`, control ids stable.
   - `tips.rs`: `the_sample_stretch_tip_describes_tempo_duration_and_keyboard_pitch` (ASCII, mentions tempo/duration/
     `1/16`/pitch/`STRETCH` off) and `RePlayerRepitch` mentions `STRETCH`.
-- [ ] **Step 2: Run and confirm the failures.**
-- [ ] **Step 3: Implement state, save, control, learn and tips.** Replace the CHOPPER-only `chopper_stretch` atomic
+- [x] **Step 2: Run and confirm the failures.**
+- [x] **Step 3: Implement state, save, control, learn and tips.** Replace the CHOPPER-only `chopper_stretch` atomic
   with the shared `stretch` field and keep its accessor wrappers; add `SAVE_VERSION = 50`, append the two saved fields
   with `#[serde(default)]`, write/apply them for Sampler/PolySampler/RePlayer only; append `SavedTarget::Stretch`
   with its conversions; add `PerformanceTarget::Stretch` and every exhaustive match; create the shared control module;
   add `tips::Control::SampleStretch` and update `RePlayerRepitch`. Shipped templates stay unchanged.
-- [ ] **Step 4: Run tests and full gates.**
-- [ ] **Step 5: Update `## Progress` and commit** (`git commit -m "Add sample-player STRETCH state, v50 save and learn target"`).
+- [x] **Step 4: Run tests and full gates.**
+- [x] **Step 5: Update `## Progress` and commit** (`git commit -m "Add sample-player STRETCH state, v50 save and learn target"`).
 
 ---
 
@@ -419,3 +419,18 @@ engine (no new crates), egui live-panel tests, `no_alloc` allocator tests.
   Review round approved; minors fixed in `fe1a53ce` (one source of truth for pool stretch/tempo, empty stretched
   sample finishes, unit coverage for `sample_finished`/panic) and notes recorded for pre-refactor f64 fade exactness
   and duplicated test helper names in core test files.
+
+- **Task 3 (State, save v50, shared control and MIDI learn target)** — done. `SharedState` has one `stretch` atomic with
+  `stretch()`/`set_stretch(bool)` and CHOPPER accessor wrappers; `SAVE_VERSION = 50` appends `SavedSampler.stretch` and
+  `SavedRePlayer.stretch` after `lfos` and appends `SavedTarget::Stretch { device }`; `PerformanceTarget::Stretch
+  { device }` is a device-scoped Toggle with no pickup and press-edge toggle across every exhaustive match; new
+  `sample_stretch_control` module owns label/tip/read/publish/learn target (`STRETCH MODE` mapping label) and face ids;
+  `tips::Control::SampleStretch` added and `RePlayerRepitch` mentions STRETCH; no shipped template binds it. Tests
+  cover v49/v50 saves, saved-target bytes/order, performance learn/toggle, control module and tips. TDD RED confirmed
+  before the first worker timed out mid-task; a second implementer finished the uncommitted work; gates from `rust/`:
+  `cargo nextest run --workspace` (2735 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings`,
+  `cargo fmt --check` all green. Committed as `Add sample-player STRETCH state, v50 save and learn target` (`f427db46`)
+  and `Polish sample STRETCH control labels` (`bce96908`). Review approved; minors fixed in `bce96908` (accurate label
+  docs, module-owned `target_label`, no `!=` on the tips catalogue). Noted: `control_id` has an unreachable fallback id
+  for non-sample kinds. Note the first Task 3 worker timed out (~20 min) on the large cross-file change; the retry
+  finished the remaining compile/test fixes and committed — keep Task 4/5 narrower if they slow down.
