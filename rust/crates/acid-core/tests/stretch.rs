@@ -103,4 +103,30 @@ fn norm_is_a_bit_exact_copy_and_bad_inputs_do_not_panic() {
 
     let out = stretch_offline(&input, RATE, 0.5);
     assert!(out.iter().all(|s| s.is_finite()), "output must be finite");
+    let out = stretch_offline(&input, RATE, 0.5);
+    assert!(out.iter().all(|s| s.is_finite()), "output must be finite");
+}
+
+#[test]
+fn a_short_input_uses_the_padding_path_and_trims_to_the_expected_length() {
+    for len in [64usize, 256, 2_000] {
+        let input: Vec<f32> = (0..len)
+            .map(|i| (2.0 * std::f32::consts::PI * 440.0 * i as f32 / RATE).sin() * 0.5)
+            .collect();
+        for (rate, expected) in [
+            (0.5, (len as f64 / 0.5).round() as usize),
+            (2.0, (len as f64 / 2.0).round() as usize),
+        ] {
+            let out = stretch_offline(&input, RATE, rate);
+            assert_eq!(
+                out.len(),
+                expected,
+                "len {len} rate {rate}: expected {expected}"
+            );
+            assert!(
+                out.iter().all(|s| s.is_finite()),
+                "len {len} rate {rate}: output must be finite"
+            );
+        }
+    }
 }

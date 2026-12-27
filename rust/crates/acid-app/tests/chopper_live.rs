@@ -1436,6 +1436,27 @@ fn stretch_renditions_are_prepared_only_when_asked() {
 }
 
 #[test]
+fn a_short_break_prepares_finite_renditions() {
+    let sample: Arc<[f32]> = (0..128)
+        .map(|i| (std::f32::consts::TAU * 220.0 * i as f32 / RATE).sin() * 0.5)
+        .collect::<Vec<_>>()
+        .into();
+    let shared = SharedState::for_kind(DeviceKind::Chopper);
+    shared.set_chopper_break("short.wav".to_string(), sample, 0.0, 128.0 / RATE);
+    shared.set_chopper_stretch(true);
+    assert!(
+        chopper_stretch::prepare(&shared, RATE),
+        "a short break still prepares renditions"
+    );
+    let brk = shared.chopper_break();
+    let stretch = brk.stretch.as_ref().expect("renditions are attached");
+    assert!((stretch.half.len() as i64 - 256).abs() <= 2);
+    assert!((stretch.double.len() as i64 - 64).abs() <= 2);
+    assert!(stretch.half.iter().all(|s| s.is_finite()));
+    assert!(stretch.double.iter().all(|s| s.is_finite()));
+}
+
+#[test]
 fn marker_moves_keep_renditions_and_a_break_swap_clears_them() {
     let len = (0.5 * RATE) as usize;
     let sample: Arc<[f32]> = (0..len)

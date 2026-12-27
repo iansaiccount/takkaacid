@@ -424,3 +424,22 @@ built with `cc`, egui live-panel tests.
   with the session and rows recorded in `docs/guide/src/img/README.md`; the debug app and both Xvfb servers were killed
   by exact PID and `pgrep` showed only the pre-existing release instance. `./docs/guide/check.sh` printed `guide: ok`.
   Committed as `Document the CHOPPER STRETCH key`.
+
+- **Task 6 (Branch review)** — review round 1 findings and dispositions. Important 1 (short-input padding/trim path
+  untested): added `a_short_input_uses_the_padding_path_and_trims_to_the_expected_length` in
+  `acid-core/tests/stretch.rs` (64/256/2000-sample inputs at 0.5 and 2.0) and
+  `a_short_break_prepares_finite_renditions` in `chopper_live.rs`. Important 2 (a refused `stretch_offline` returns the
+  input unchanged, which was stored as a rendition and played like NORM instead of ruling 3's tape fallback): `start_voice`
+  now validates a rendition's length against the speed detent (`rendition_matches`) and falls back to tape otherwise;
+  added `stretch_mode_falls_back_when_a_rendition_has_the_wrong_length` in `chopper.rs`. Minor 2
+  (`stretch_cell` scaled by screen scale instead of the row unit like its siblings): now derives `unit` from
+  `l.perform_top.height() / layout::PERFORM_TOP_ROW_HEIGHT` and scales `STRETCH_KEY_WIDTH` by it. Minor 1: the two
+  AGENTS.md commits earlier on this branch (`a4102d7` local-only web search, `bedeabc` documentation-only gates) were
+  requested by the player on this branch before the plan and are intentional. Minor 3 (old `ChopperStretch`/`ChopperBreak`
+  Arcs can free on the audio thread when a break or marker swap retires the last reference): this extends the existing
+  `ChopperBreak`/`Kit`/pattern retirement exception already named in `audio/renderer.rs`; recorded as an accepted
+  limitation for this round (the audio path allocates nothing and no C++ runs in it). The pending ear check of
+  `funky-drummer` at `HALF`/`DOUBLE` remains the player's audition before merge; it is not a code gate. Gates after these
+  fixes from `rust/`: `cargo nextest run --workspace` (2688 passed, 1 skipped),
+  `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`; `./docs/guide/check.sh` prints
+  `guide: ok`.

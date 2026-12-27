@@ -255,7 +255,10 @@ impl ChopperMachine {
                 self.stretched_double.as_ref()
             };
             match rendition {
-                Some(stretched) if !stretched.is_empty() => {
+                Some(stretched)
+                    if !stretched.is_empty()
+                        && rendition_matches(speed, self.sample.len(), stretched.len()) =>
+                {
                     let scale = stretched.len() as f32 / self.sample.len() as f32;
                     let region = Region {
                         start: slice.start * scale,
@@ -375,6 +378,13 @@ fn clamp_marker(seconds: f32, duration: f32) -> f32 {
 
 fn speed_ratio(speed: u8) -> f32 {
     SPEED_RATIOS[usize::from(speed.min(2))]
+}
+
+/// Whether a rendition's length is the one a speed detent asks for. A refused offline stretch returns the input
+/// unchanged, which must not be mistaken for a valid rendition and play like `NORM` instead of tape speed.
+fn rendition_matches(speed: u8, original_len: usize, rendition_len: usize) -> bool {
+    let expected = (original_len as f64 / f64::from(speed_ratio(speed))).round();
+    expected.is_finite() && (rendition_len as f64 - expected).abs() <= 2.0
 }
 
 /// The CHOPPER as the rack holds it: the 303's clock, the ten-voice machine, its polyphonic roll runner and the

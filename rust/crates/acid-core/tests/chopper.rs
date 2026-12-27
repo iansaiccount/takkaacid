@@ -612,6 +612,29 @@ fn stretch_mode_falls_back_to_speed_without_a_rendition() {
 }
 
 #[test]
+fn stretch_mode_falls_back_when_a_rendition_has_the_wrong_length() {
+    let sample = sine_break(1.0);
+    for speed in [0u8, 2u8] {
+        let render = |stretch: bool, wrong_length: bool| {
+            let mut machine =
+                chopper_machine(Arc::clone(&sample), 0.0, 1.0, Grid::Sixteenth, speed);
+            if wrong_length {
+                machine.set_stretched(Some(Arc::clone(&sample)), Some(Arc::clone(&sample)));
+            }
+            machine.set_stretch(stretch);
+            machine.note_on(SLICE_BASE, 1.0);
+            render_machine(&mut machine, 7_000)
+        };
+        let tape = render(false, false);
+        let refusal = render(true, true);
+        assert_eq!(
+            refusal, tape,
+            "speed {speed}: a wrong-length rendition (a refused stretch returning the input) falls back to tape speed"
+        );
+    }
+}
+
+#[test]
 fn stretch_is_sampled_at_note_on() {
     let sample = sine_break(1.0);
     let (half, double) = stretched_renditions(&sample);

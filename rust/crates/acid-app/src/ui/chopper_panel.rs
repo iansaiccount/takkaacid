@@ -48,9 +48,10 @@ pub fn speed_cell(l: &layout::PanelLayout) -> Rect {
 }
 
 /// The CHOPPER's `STRETCH` key cell: the left side of the performance band's upper row.
-pub fn stretch_cell(l: &layout::PanelLayout, s: f32) -> Rect {
+pub fn stretch_cell(l: &layout::PanelLayout, _s: f32) -> Rect {
     let row = l.perform_top;
-    let width = (STRETCH_KEY_WIDTH * s).min(row.width()).max(0.0);
+    let unit = (row.height() / layout::PERFORM_TOP_ROW_HEIGHT).max(0.0);
+    let width = (STRETCH_KEY_WIDTH * unit).min(row.width()).max(0.0);
     Rect::from_min_size(Pos2::new(row.left(), row.top()), vec2(width, row.height()))
 }
 
