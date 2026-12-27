@@ -18,51 +18,12 @@ use acid_core::sampler::{
 };
 use acid_core::voice::DEFAULT_CUTOFF_KNOB;
 
-const SR: f32 = 48_000.0;
+mod common;
+use common::*;
 
 /// C3 and C4: the roots of the two zones, and the notes the two files were recorded at.
 const C3: u8 = 48;
 const C4: u8 = 60;
-
-fn sine(hz: f32, seconds: f32) -> Arc<[f32]> {
-    let n = (SR * seconds) as usize;
-    (0..n)
-        .map(|i| (core::f32::consts::TAU * hz * i as f32 / SR).sin())
-        .collect::<Vec<_>>()
-        .into()
-}
-
-/// A bright file: one ramp per cycle, so an LFO on the cutoff has high-frequency energy to swing.
-fn saw(hz: f32, seconds: f32) -> Arc<[f32]> {
-    let n = (SR * seconds) as usize;
-    (0..n)
-        .map(|i| 2.0 * (hz * i as f32 / SR).fract() - 1.0)
-        .collect::<Vec<_>>()
-        .into()
-}
-
-/// The tone a test wants: the filter wide open and still, the note long. Nothing here is about the tone section — the
-/// pitch, the zones, the pool and the LFOs are.
-fn open_tone() -> Tone {
-    Tone {
-        tuning: 0.5,
-        cutoff: 1.0,
-        resonance: 0.0,
-        env_mod: 0.0,
-        decay: 1.0,
-        accent: 0.0,
-    }
-}
-
-fn flat() -> Setting {
-    Setting {
-        rate: 0.0,
-        shape: Shape::Sine,
-        dest: Dest::Amp,
-        depth: 0.0,
-        retrigger: 0,
-    }
-}
 
 fn two_zones(sample: impl Fn(f32) -> Arc<[f32]>) -> Patch {
     Patch {
@@ -138,14 +99,6 @@ fn play(midi: u8) -> f32 {
     let mut buf = vec![0.0f32; 12_000];
     sampler.render(&mut buf);
     dominant_hz(&buf[6_000..], SR)
-}
-
-/// The peak-to-peak ratio of a measurement taken in windows across `buf` — how much something swung.
-fn swing(buf: &[f32], window: usize, measure: impl Fn(&[f32]) -> f32) -> f32 {
-    let values: Vec<f32> = buf.chunks(window).map(&measure).collect();
-    let high = values.iter().fold(0.0f32, |m, v| m.max(*v));
-    let low = values.iter().fold(f32::INFINITY, |m, v| m.min(*v));
-    high / low.max(1e-9)
 }
 
 #[test]
@@ -1667,25 +1620,6 @@ fn render_span(sampler: &mut Sampler, samples: usize) -> Vec<f32> {
     let mut buf = vec![0.0f32; samples];
     sampler.render(&mut buf);
     buf
-}
-
-/// The index just past the last sample whose magnitude exceeds `threshold`.
-fn last_audible(buf: &[f32], threshold: f32) -> usize {
-    buf.iter()
-        .rposition(|sample| sample.abs() > threshold)
-        .map_or(0, |index| index + 1)
-}
-
-/// The amplitude of a tone at `hz` in `buf`, by direct projection.
-fn amplitude_at(buf: &[f32], hz: f32) -> f32 {
-    let mut re = 0.0f64;
-    let mut im = 0.0f64;
-    for (index, &sample) in buf.iter().enumerate() {
-        let phase = std::f64::consts::TAU * f64::from(hz) * index as f64 / f64::from(SR);
-        re += f64::from(sample) * phase.cos();
-        im += f64::from(sample) * phase.sin();
-    }
-    (2.0 * (re * re + im * im).sqrt() / buf.len() as f64) as f32
 }
 
 /// A half-second 600 Hz file rooted at middle C over the whole keyboard, tone wide open.

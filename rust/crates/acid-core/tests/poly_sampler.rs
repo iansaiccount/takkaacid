@@ -12,49 +12,14 @@ use acid_core::pattern::{Grid, Note, Pattern};
 use acid_core::pitch::{Pitch, midi_to_hz};
 use acid_core::sampler::{Patch, PolySampler, Region, SamplerMachine, Tone, VOICES, Zone};
 
-const SR: f32 = 48_000.0;
+mod common;
+use common::*;
+
 const C3: u8 = 48;
 const C4: u8 = 60;
 
 // A sixteenth at 150 BPM and SR 48 000.
 const STEP: usize = 4_800;
-
-fn sine(hz: f32, seconds: f32) -> Arc<[f32]> {
-    let n = (SR * seconds) as usize;
-    (0..n)
-        .map(|i| (core::f32::consts::TAU * hz * i as f32 / SR).sin())
-        .collect::<Vec<_>>()
-        .into()
-}
-
-fn saw(hz: f32, seconds: f32) -> Arc<[f32]> {
-    let n = (SR * seconds) as usize;
-    (0..n)
-        .map(|i| 2.0 * (hz * i as f32 / SR).fract() - 1.0)
-        .collect::<Vec<_>>()
-        .into()
-}
-
-fn open_tone() -> Tone {
-    Tone {
-        tuning: 0.5,
-        cutoff: 1.0,
-        resonance: 0.0,
-        env_mod: 0.0,
-        decay: 1.0,
-        accent: 0.0,
-    }
-}
-
-fn flat() -> Setting {
-    Setting {
-        rate: 0.0,
-        shape: Shape::Sine,
-        dest: Dest::Amp,
-        depth: 0.0,
-        retrigger: 0,
-    }
-}
 
 fn two_zones(seconds: f32, sample: impl Fn(f32) -> Arc<[f32]>) -> Patch {
     let len = (SR * seconds) as usize;
@@ -114,18 +79,6 @@ fn render_step_120(sampler: &mut PolySampler) -> Vec<f32> {
     let mut buf = vec![0.0f32; STEP_120];
     sampler.render(&mut buf);
     buf
-}
-
-/// How much louder a step's first 10 ms are than its last 10 ms: a fresh strike attacks from zero and decays towards
-/// the sustain, so the ratio is well above one, while a held note stays at its sustain and reads near one.
-fn attack_ratio(step: &[f32]) -> f32 {
-    let peak = |slice: &[f32]| slice.iter().map(|x| x.abs()).fold(0.0f32, f32::max);
-    let early = peak(&step[..480]);
-    let late = peak(&step[step.len() - 480..]);
-    if late <= 1e-6 {
-        return f32::INFINITY;
-    }
-    early / late
 }
 
 /// A decaying amp envelope with an immediate release, so a fresh strike shows up as an attack and a released note
@@ -951,30 +904,6 @@ fn stretch_machine() -> SamplerMachine {
     machine.set_bpm(130.0);
     machine.set_stretch(true);
     machine
-}
-
-fn amplitude_at(buf: &[f32], hz: f32) -> f32 {
-    let mut re = 0.0f64;
-    let mut im = 0.0f64;
-    for (index, &sample) in buf.iter().enumerate() {
-        let phase = std::f64::consts::TAU * f64::from(hz) * index as f64 / f64::from(SR);
-        re += f64::from(sample) * phase.cos();
-        im += f64::from(sample) * phase.sin();
-    }
-    (2.0 * (re * re + im * im).sqrt() / buf.len() as f64) as f32
-}
-
-/// Last 10 ms block whose projection onto `hz` exceeds the threshold. Ten milliseconds is a whole
-/// number of cycles at 300, 600 and 1200 Hz.
-fn last_audible_at(samples: &[f32], hz: f32) -> usize {
-    const BLOCK: usize = 480;
-    let mut last = 0;
-    for (index, block) in samples.as_chunks::<BLOCK>().0.iter().enumerate() {
-        if amplitude_at(block, hz) > 0.02 {
-            last = (index + 1) * BLOCK;
-        }
-    }
-    last
 }
 
 #[test]

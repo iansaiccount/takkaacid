@@ -35,6 +35,9 @@ use acid_core::lfo::{Dest, Setting, Shape};
 use acid_core::pattern::{PATTERN_SLOTS, Pattern, Step};
 use acid_core::pitch::Pitch;
 
+mod common;
+use common::{open_sampler_window, stretch_sample};
+
 /// The rate the renderers are built at, so a kit's samples are the rate the machine reads them at.
 const RATE: f32 = 48_000.0;
 
@@ -1006,31 +1009,6 @@ fn the_performance_midi_path_never_allocates() {
     }
 }
 
-/// A short synthetic sample for the stretching sampler windows, built before the measured blocks.
-fn stretch_wave(hz: f32, seconds: f32) -> Arc<[f32]> {
-    let len = (RATE * seconds) as usize;
-    (0..len)
-        .map(|i| (std::f32::consts::TAU * hz * i as f32 / RATE).sin() * 0.5)
-        .collect::<Vec<_>>()
-        .into()
-}
-
-/// Open the sampler's filter and hold a flat envelope so the voices are audible through the whole window.
-fn open_sampler_window(state: &SharedState) {
-    state.tuning.set(0.5);
-    state.cutoff.set(1.0);
-    state.resonance.set(0.0);
-    state.env_mod.set(0.0);
-    state.decay.set(1.0);
-    state.accent.set(0.0);
-    state.set_amp_env(AmpEnvSettings {
-        attack: 0.0,
-        decay: 1.0,
-        sustain: 1.0,
-        release: 0.0,
-    });
-}
-
 #[test]
 fn a_stretching_sampler_chord_allocates_nothing_in_the_mix_path() {
     let mut rack = Rack::from_saved(&persist::SavedState::default());
@@ -1038,7 +1016,7 @@ fn a_stretching_sampler_chord_allocates_nothing_in_the_mix_path() {
         .add(DeviceKind::PolySampler)
         .expect("room for a poly sampler");
     let state = Arc::clone(&rack.devices()[index].state);
-    let sample = stretch_wave(600.0, 2.0);
+    let sample = stretch_sample(600.0, 2.0);
     let len = sample.len();
     state.set_patch(Arc::new(acid_core::sampler::Patch {
         name: "STRETCH".to_string(),
@@ -1087,7 +1065,7 @@ fn a_stretching_replayer_allocates_nothing_in_the_mix_path() {
     let index = rack.add(DeviceKind::RePlayer).expect("room for a replayer");
     let state = Arc::clone(&rack.devices()[index].state);
     open_sampler_window(&state);
-    state.set_replayer_sound("STUB".to_string(), stretch_wave(440.0, 2.0), 2.0);
+    state.set_replayer_sound("STUB".to_string(), stretch_sample(440.0, 2.0), 2.0);
     state.set_stretch(true);
     state.tempo_bpm.set(180.0);
     state.notes.press(48);

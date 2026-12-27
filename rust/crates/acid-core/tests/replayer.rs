@@ -13,23 +13,16 @@ use acid_core::param;
 use acid_core::pattern::{Note, Pattern};
 use acid_core::pitch::Pitch;
 use acid_core::replayer::{RePlayer, RePlayerMachine};
-use acid_core::sampler::Tone;
 
-const SR: f32 = 48_000.0;
+mod common;
+use common::*;
+
 const C2: u8 = 36;
 const C3: u8 = 48;
 // A sixteenth at 150 BPM and SR 48 000.
 const STEP_150: usize = 4_800;
 // A sixteenth at 120 BPM and SR 48 000: exactly 6 000 samples, so a buffer is one whole step.
 const STEP_120: usize = 6_000;
-
-fn sine(hz: f32, seconds: f32) -> Arc<[f32]> {
-    let n = (SR * seconds) as usize;
-    (0..n)
-        .map(|i| (core::f32::consts::TAU * hz * i as f32 / SR).sin())
-        .collect::<Vec<_>>()
-        .into()
-}
 
 /// A two-second file whose first second is 220 Hz and whose second second is 880 Hz, so the read position shows
 /// up as the pitch of the note.
@@ -45,27 +38,6 @@ fn marker() -> Arc<[f32]> {
         .into()
 }
 
-fn open_tone() -> Tone {
-    Tone {
-        tuning: 0.5,
-        cutoff: 1.0,
-        resonance: 0.0,
-        env_mod: 0.0,
-        decay: 1.0,
-        accent: 0.0,
-    }
-}
-
-fn flat() -> Setting {
-    Setting {
-        rate: 0.0,
-        shape: Shape::Sine,
-        dest: Dest::Amp,
-        depth: 0.0,
-        retrigger: 0,
-    }
-}
-
 fn replayer_with(sample: Arc<[f32]>) -> RePlayerMachine {
     let mut machine = RePlayerMachine::new(SR);
     machine.set_sample(sample);
@@ -78,13 +50,6 @@ fn render(machine: &mut RePlayerMachine, seconds: f32) -> Vec<f32> {
     let mut out = vec![0.0f32; (SR * seconds) as usize];
     machine.render(&mut out);
     out
-}
-
-fn swing(buf: &[f32], window: usize, measure: impl Fn(&[f32]) -> f32) -> f32 {
-    let values: Vec<f32> = buf.chunks(window).map(&measure).collect();
-    let high = values.iter().fold(0.0f32, |m, v| m.max(*v));
-    let low = values.iter().fold(f32::INFINITY, |m, v| m.min(*v));
-    high / low.max(1e-9)
 }
 
 fn pattern_with(notes: &[Note]) -> Arc<Pattern> {
@@ -118,18 +83,6 @@ fn render_step(replayer: &mut RePlayer, step: usize) -> Vec<f32> {
     let mut buf = vec![0.0f32; step];
     replayer.render(&mut buf);
     buf
-}
-
-/// How much louder a step's first 10 ms are than its last 10 ms: a fresh strike attacks from zero and decays
-/// towards the sustain, while a held note stays at its sustain and reads near one.
-fn attack_ratio(step: &[f32]) -> f32 {
-    let peak = |slice: &[f32]| slice.iter().map(|x| x.abs()).fold(0.0f32, f32::max);
-    let early = peak(&step[..480]);
-    let late = peak(&step[step.len() - 480..]);
-    if late <= 1e-6 {
-        return f32::INFINITY;
-    }
-    early / late
 }
 
 #[test]
@@ -1022,13 +975,6 @@ fn no_allocation_in_render() {
         assert_eq!(a.len(), STEP_150);
         assert_eq!(a.capacity(), capacity);
     }
-}
-
-/// The index just past the last sample whose magnitude exceeds `threshold`.
-fn last_audible(buf: &[f32], threshold: f32) -> usize {
-    buf.iter()
-        .rposition(|sample| sample.abs() > threshold)
-        .map_or(0, |index| index + 1)
 }
 
 #[test]

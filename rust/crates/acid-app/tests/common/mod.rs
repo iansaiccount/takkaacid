@@ -15,6 +15,7 @@
 
 use std::sync::Arc;
 
+use acid_app::audio::renderer::AudioRenderer;
 use acid_app::device::{DeviceKind, Scheme};
 use acid_app::state::SharedState;
 use acid_app::ui::banks::{self, Banks, Filter};
@@ -22,6 +23,10 @@ use acid_app::ui::layout::{layout, scale};
 use acid_app::ui::strip::StripCell;
 use acid_app::ui::switches::{self, Switch};
 use acid_app::ui::{PanelState, SongState, draw_panel};
+use acid_core::adsr::AmpEnvSettings;
+use acid_core::analysis::dominant_hz;
+use acid_core::pitch::midi_to_hz;
+use acid_core::sampler::{Patch, Region, Tone, Zone};
 use eframe::egui::{
     Color32, Context, Event, Key, Modifiers, MouseWheelUnit, PointerButton, Pos2, RawInput, Rect,
     vec2,
@@ -574,4 +579,109 @@ pub fn open_card(songs: Banks, dirty: bool) -> PanelState {
         dirty,
         ..PanelState::default()
     }
+}
+
+// The live audio path: renderer blocks and the synthetic samples/measurements the sample-player tests share.
+
+/// The sample rate the live audio-path tests render at.
+pub const AUDIO_RATE: f32 = 48_000.0;
+
+/// A half-amplitude sine at [`AUDIO_RATE`], ready to load as a sample or stretch through the renderer.
+pub fn stretch_sample(hz: f32, seconds: f32) -> Arc<[f32]> {
+    let len = (AUDIO_RATE * seconds) as usize;
+    (0..len)
+        .map(|i| (std::f32::consts::TAU * hz * i as f32 / AUDIO_RATE).sin() * 0.5)
+        .collect::<Vec<_>>()
+        .into()
+}
+
+/// The index just past the last sample whose magnitude exceeds `threshold`.
+pub fn last_audible(buf: &[f32], threshold: f32) -> usize {
+    buf.iter()
+        .rposition(|sample| sample.abs() > threshold)
+        .map_or(0, |index| index + 1)
+}
+
+/// The dominant pitch around the onset of a rendered note.
+pub fn pitch_of(buf: &[f32]) -> f32 {
+    dominant_hz(&buf[4_000..10_000], AUDIO_RATE)
+}
+
+/// The amplitude of a tone at `hz` in `buf`, by direct projection.
+pub fn amplitude_at(buf: &[f32], hz: f32) -> f32 {
+    let mut re = 0.0f64;
+    let mut im = 0.0f64;
+    for (index, &sample) in buf.iter().enumerate() {
+        let phase = std::f64::consts::TAU * f64::from(hz) * index as f64 / f64::from(AUDIO_RATE);
+        re += f64::from(sample) * phase.cos();
+        im += f64::from(sample) * phase.sin();
+    }
+    (2.0 * (re * re + im * im).sqrt() / buf.len() as f64) as f32
+}
+
+/// Last 10 ms block whose projection onto `hz` exceeds the threshold. Ten milliseconds is a whole
+/// number of cycles at 300, 600 and 1200 Hz.
+pub fn last_audible_at(samples: &[f32], hz: f32) -> usize {
+    const BLOCK: usize = 480;
+    let mut last = 0;
+    for (index, block) in samples.as_chunks::<BLOCK>().0.iter().enumerate() {
+        if amplitude_at(block, hz) > 0.02 {
+            last = (index + 1) * BLOCK;
+        }
+    }
+    last
+}
+
+/// Open the sampler's filter and hold a flat envelope so the voices are audible through the whole window.
+pub fn open_sampler_window(state: &SharedState) {
+    state.tuning.set(0.5);
+    state.cutoff.set(1.0);
+    state.resonance.set(0.0);
+    state.env_mod.set(0.0);
+    state.decay.set(1.0);
+    state.accent.set(0.0);
+    state.set_amp_env(AmpEnvSettings {
+        attack: 0.0,
+        decay: 1.0,
+        sustain: 1.0,
+        release: 0.0,
+    });
+}
+
+/// Render `samples` samples through the live audio path into a fresh buffer.
+pub fn render_audio(shared: &Arc<SharedState>, samples: usize) -> Vec<f32> {
+    let mut renderer = AudioRenderer::new(AUDIO_RATE, 1, Arc::clone(shared), 1_024);
+    let mut out = vec![0.0f32; samples];
+    renderer.render_into(&mut out);
+    out
+}
+
+/// A half-second 600 Hz file rooted at middle C over the whole keyboard, wide open and still.
+pub fn stretch_sampler_shared(kind: DeviceKind, stretch: bool, bpm: f32) -> Arc<SharedState> {
+    let shared = SharedState::for_kind(kind);
+    open_sampler_window(&shared);
+    shared.tempo_bpm.set(bpm);
+    shared.set_stretch(stretch);
+    let sample = stretch_sample(600.0, 0.5);
+    let len = sample.len();
+    shared.set_patch(Arc::new(Patch {
+        name: "STRETCH".to_string(),
+        zones: vec![Zone {
+            sample,
+            root_hz: midi_to_hz(60.0),
+            key_low: 0,
+            key_high: 127,
+            level: 1.0,
+            region: Region::whole(len),
+        }],
+        launch: Tone {
+            tuning: 0.5,
+            cutoff: 1.0,
+            resonance: 0.0,
+            env_mod: 0.0,
+            decay: 1.0,
+            accent: 0.0,
+        },
+    }));
+    shared
 }
