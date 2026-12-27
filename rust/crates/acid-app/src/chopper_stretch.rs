@@ -3,7 +3,7 @@
 //! The audio callback never runs Signalsmith Stretch: [`render_break`] stretches the whole break here, on the UI
 //! thread, and the result is published as an immutable `Arc` sample in [`crate::state::ChopperBreak::stretch`].
 //! [`pump`] is called once a frame by `main` where the sample rate is known, and only refreshes the rendition when
-//! `STRETCH` is on, the break is non-empty and the tempo, `SPEED`, tuning or transpose key changed.
+//! `STRETCH` is on, `LIVE` is off, the break is non-empty and the tempo, `SPEED`, tuning or transpose key changed.
 
 use std::sync::Arc;
 
@@ -39,13 +39,15 @@ pub fn render_break(
     }
 }
 
-/// Refresh and publish the rendition for `shared`'s break when `STRETCH` is on and the current controls need a new
-/// one. Answers whether a rendition was published.
+/// Refresh and publish the rendition for `shared`'s break when `STRETCH` is on, `LIVE` is off and the current controls
+/// need a new one. Answers whether a rendition was published.
 ///
 /// UI thread only: `render_break` calls into Signalsmith Stretch, which is why the audio callback only ever reads the
 /// published sample buffers.
 pub fn prepare(shared: &SharedState, sample_rate: f32) -> bool {
-    if !shared.chopper_stretch() {
+    // `LIVE` runs WSOLA on the audio callback, so there is no rendition to prepare; a matching one already attached
+    // stays in place and a key changed during `LIVE` is re-rendered on the next pump after switching back to `HI-Q`.
+    if !shared.chopper_stretch() || shared.chopper_live() {
         return false;
     }
     let brk = shared.chopper_break();

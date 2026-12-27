@@ -672,6 +672,8 @@ pub const DEFAULT_CHOPPER_AMOUNT: f32 = 0.25;
 pub const DEFAULT_STRETCH: bool = false;
 /// The CHOPPER's launch value for `STRETCH`, aliased to the shared sample-player flag.
 pub const DEFAULT_CHOPPER_STRETCH: bool = DEFAULT_STRETCH;
+/// The CHOPPER's launch quality: `false` is `HI-Q` (the prepared Signalsmith rendition), `true` is `LIVE` (WSOLA).
+pub const DEFAULT_CHOPPER_LIVE: bool = false;
 
 /// One CHOPPER break: its name, its decoded samples, the bar markers in seconds and the prepared stretch rendition.
 ///
@@ -868,6 +870,9 @@ pub struct SharedState {
     pub chopper_speed: AtomicU8,
     /// Whether pitch-preserving `STRETCH` is on for this device's sample player (or the CHOPPER); off by default.
     pub stretch: AtomicBool,
+    /// Whether the CHOPPER's `STRETCH` uses the live WSOLA engine (`true`) or the prepared Signalsmith rendition
+    /// (`false`, `HI-Q`); `HI-Q` by default.
+    pub chopper_live: AtomicBool,
     /// Whether `REPEAT RANDOM` re-rolls the pattern each regeneration bar; off by default.
     pub repeat_random: AtomicBool,
     /// `REPEAT RANDOM`'s `BARS` cadence: how many bars pass between `REPEAT RANDOM`'s rolls, 1..=16, one by default.
@@ -1070,6 +1075,7 @@ impl SharedState {
             want_chopper_break: Mutex::new(None),
             chopper_speed: AtomicU8::new(DEFAULT_CHOPPER_SPEED),
             stretch: AtomicBool::new(DEFAULT_STRETCH),
+            chopper_live: AtomicBool::new(DEFAULT_CHOPPER_LIVE),
             repeat_random: AtomicBool::new(false),
             repeat_random_bars: AtomicU8::new(repeat_random_control::DEFAULT_BARS as u8),
             repeat_random_density: AtomicF32::new(crate::ui::randomise::DEFAULT_DENSITY),
@@ -1641,6 +1647,17 @@ impl SharedState {
     /// Turn the CHOPPER's pitch-preserving `STRETCH` mode on or off.
     pub fn set_chopper_stretch(&self, on: bool) {
         self.set_stretch(on);
+    }
+
+    /// Whether the CHOPPER's `STRETCH` uses the `LIVE` WSOLA engine (`true`) or the `HI-Q` prepared Signalsmith
+    /// rendition (`false`).
+    pub fn chopper_live(&self) -> bool {
+        self.chopper_live.load(Ordering::Relaxed)
+    }
+
+    /// Switch the CHOPPER's `STRETCH` quality: `true` is `LIVE`, `false` is `HI-Q`.
+    pub fn set_chopper_live(&self, live: bool) {
+        self.chopper_live.store(live, Ordering::Relaxed);
     }
 
     /// Whether `REPEAT RANDOM` re-rolls the pattern each regeneration bar.

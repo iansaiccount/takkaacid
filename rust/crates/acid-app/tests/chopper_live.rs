@@ -1988,3 +1988,94 @@ fn reset_on_a_chopper_restores_the_break_playing_in_order() {
         "RESET restores the whole break in order"
     );
 }
+
+#[test]
+fn a_live_chopper_prepares_no_rendition() {
+    let len = (0.5 * RATE) as usize;
+    let sample: Arc<[f32]> = (0..len)
+        .map(|i| (std::f32::consts::TAU * 600.0 * i as f32 / RATE).sin() * 0.5)
+        .collect::<Vec<_>>()
+        .into();
+
+    let mut rack = Rack::from_saved(&persist::SavedState::default());
+    let index = rack.add(DeviceKind::Chopper).expect("room for a CHOPPER");
+    let shared = Arc::clone(&rack.devices()[index].state);
+    shared.set_chopper_break("tone.wav".to_string(), sample, 0.0, 0.5);
+    shared.set_chopper_stretch(true);
+    shared.set_chopper_live(true);
+
+    assert!(
+        !chopper_stretch::pump(&rack, RATE),
+        "a LIVE chopper prepares no rendition"
+    );
+    assert!(
+        shared.chopper_break().stretch.is_none(),
+        "no rendition is attached while LIVE is selected"
+    );
+
+    // Switching to HI-Q prepares the rendition.
+    shared.set_chopper_live(false);
+    assert!(
+        chopper_stretch::pump(&rack, RATE),
+        "HI-Q prepares the rendition"
+    );
+    let prepared = shared
+        .chopper_break()
+        .stretch
+        .clone()
+        .expect("the break carries its rendition");
+
+    // Switching back to LIVE leaves the matching rendition attached and prepares nothing.
+    shared.set_chopper_live(true);
+    assert!(
+        !chopper_stretch::pump(&rack, RATE),
+        "LIVE skips preparing even with a rendition attached"
+    );
+    let kept = shared
+        .chopper_break()
+        .stretch
+        .clone()
+        .expect("the prepared rendition stays attached");
+    assert!(
+        Arc::ptr_eq(&prepared, &kept),
+        "the previously prepared rendition stays attached in LIVE"
+    );
+
+    // Back to HI-Q at the same key: the rendition already matches.
+    shared.set_chopper_live(false);
+    assert!(
+        !chopper_stretch::pump(&rack, RATE),
+        "a matching rendition is not recomputed"
+    );
+}
+
+#[test]
+fn live_mode_plays_half_speed_at_the_breaks_own_pitch() {
+    let shared = chopper_playing_a_600hz_break(0, true);
+    shared.set_chopper_live(true);
+    assert!(
+        !chopper_stretch::prepare(&shared, RATE),
+        "a LIVE chopper prepares no rendition"
+    );
+    assert!(
+        shared.chopper_break().stretch.is_none(),
+        "the break has no prepared rendition in LIVE"
+    );
+
+    let live = render_chopper(&shared, 7_000);
+    let hz = dominant_hz(&live[100..1_300], RATE);
+    assert!(
+        (hz - 600.0).abs() < 20.0,
+        "LIVE HALF keeps the break's own 600 Hz pitch, got {hz}"
+    );
+    assert!(
+        rms(&live[100..5_400]) > 0.1,
+        "LIVE HALF plays its twice-long slice, got {}",
+        rms(&live[100..5_400])
+    );
+    assert!(
+        rms(&live[6_600..7_000]) < 0.005,
+        "LIVE HALF ends at the doubled slice boundary, got {}",
+        rms(&live[6_600..7_000])
+    );
+}

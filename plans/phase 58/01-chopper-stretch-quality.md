@@ -199,7 +199,7 @@ tests, mdBook guide and image capture recipe.
 - Produces: `SharedState::chopper_live() -> bool` / `set_chopper_live(bool)` (default false);
   `SavedChopper.stretch_live: bool`; `SAVE_VERSION = 51`; `chopper_stretch::prepare` skips `LIVE`.
 
-- [ ] **Step 1: Write the failing tests**:
+- [x] **Step 1: Write the failing tests**:
   - `persist.rs`: `a_v50_chopper_opens_with_hi_q` — build a rack with a CHOPPER, set `chopper_stretch(true)` and
     `chopper_live(true)`, serialize to a JSON value, remove `"stretch_live"` from the chopper half, write `state.json`
     and load via `load_or_default`; assert the opened version is `SAVE_VERSION`, `chopper.stretch` is true,
@@ -223,8 +223,8 @@ tests, mdBook guide and image capture recipe.
     `a_stretching_chopper_allocates_nothing_in_the_mix_path` setup with `set_chopper_live(true)` and `set_chopper_speed(0)`,
     do **not** call `chopper_stretch::pump` (assert nothing was prepared), play the same slice pattern over 25 mixer
     blocks and assert `peak > 0.0` and `count() == 0`.
-- [ ] **Step 2: Run and confirm failure** (`cargo test -p acid-app --test persist a_v50_chopper`, etc.).
-- [ ] **Step 3: Implement the wiring.** `state.rs`: add `DEFAULT_CHOPPER_LIVE: bool = false`, `pub chopper_live:
+- [x] **Step 2: Run and confirm failure** (`cargo test -p acid-app --test persist a_v50_chopper`, etc.).
+- [x] **Step 3: Implement the wiring.** `state.rs`: add `DEFAULT_CHOPPER_LIVE: bool = false`, `pub chopper_live:
   AtomicBool` initialised to it, and `chopper_live()`/`set_chopper_live(bool)`. `persist.rs`: bump `SAVE_VERSION` to 51
   with a migration comment "**51** appended `SavedChopper::stretch_live` ... v50 opens `HI-Q`"; append `#[serde(default)]
   pub stretch_live: bool` after `stretch` in `SavedChopper` (and in `Default`); in `saved_chopper` read
@@ -232,9 +232,9 @@ tests, mdBook guide and image capture recipe.
   `shared.set_chopper_live(saved.stretch_live)`. `renderer.rs`: in `service_chopper` call
   `chopper.set_live(self.state.chopper_live());` beside `set_stretch`, updating the comment. `chopper_stretch.rs`: at the
   top of `prepare`, return false when `shared.chopper_live()`.
-- [ ] **Step 4: Run the tests and full gates** from `rust/`: `cargo nextest run --workspace`,
+- [x] **Step 4: Run the tests and full gates** from `rust/`: `cargo nextest run --workspace`,
   `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`.
-- [ ] **Step 5: Commit** (`git add` the five modified/added source and test files, `git commit -m "Add CHOPPER
+- [x] **Step 5: Commit** (`git add` the five modified/added source and test files, `git commit -m "Add CHOPPER
   stretch quality state, v51 save and renderer wiring"`).
 
 ---
@@ -390,7 +390,17 @@ tests, mdBook guide and image capture recipe.
   for both runs at default tempo; the test distinguishes the doubled-tempo run ending at 2000 from the unchanged NORM
   run still sounding in `2_200..2_800`). Gates from `rust/`: `cargo nextest run --workspace` 2770 passed, 1 skipped;
   `cargo clippy --workspace --all-targets -- -D warnings` clean; `cargo fmt --check` clean.
-- **Task 2 (State, v51 save, renderer and pump)** — not started.
+- **Task 2 (State, v51 save, renderer and pump)** — done: `state.rs` gained `DEFAULT_CHOPPER_LIVE` (false) and
+  `chopper_live: AtomicBool` with `chopper_live()`/`set_chopper_live(bool)`; `persist.rs` appends
+  `SavedChopper::stretch_live` after `stretch` (serde default false = `HI-Q`), bumps `SAVE_VERSION` to 51 with the
+  migration comment, writes it for `Chopper` only and applies it in `apply_chopper`; `renderer::service_chopper` calls
+  `chopper.set_live(self.state.chopper_live())`; `chopper_stretch::prepare` early-returns while `chopper_live()`.
+  Tests added: `persist.rs` `a_v50_chopper_opens_with_hi_q`, `the_v51_chopper_round_trips_stretch_live` (plus the
+  version pins moved to 51 and the saved-device fixture/chopper-half literals updated); `chopper_live.rs`
+  `a_live_chopper_prepares_no_rendition`, `live_mode_plays_half_speed_at_the_breaks_own_pitch`; `no_alloc.rs`
+  `a_live_stretching_chopper_allocates_nothing_in_the_mix_path`. Gates from `rust/`: `cargo nextest run --workspace`
+  2775 passed, 1 skipped; `cargo clippy --workspace --all-targets -- -D warnings` clean; `cargo fmt --check` clean.
+  Existing HI-Q behaviour unchanged (all prior tests green).
 - **Task 3 (QUALITY key, catalogue, tips, non-learnability)** — not started.
 - **Task 4 (Guide, pins, screenshots, help card)** — not started.
 - **Task 5 (Branch review, fixes, PR)** — not started.

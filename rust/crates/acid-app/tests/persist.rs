@@ -902,14 +902,14 @@ fn sanitize_trims_bounds_and_deduplicates_binding_sources() {
 /// A newer version is refused by [`acid_app::persist::checked_version`] with its version number; this pin still moves with
 /// every migration.
 #[test]
-fn the_save_version_is_pinned_at_fifty() {
-    assert_eq!(SAVE_VERSION, 50, "a bump is a migration, not an edit");
+fn the_save_version_is_pinned_at_fifty_one() {
+    assert_eq!(SAVE_VERSION, 51, "a bump is a migration, not an edit");
 
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &SavedState::default()).unwrap();
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(
-        text.contains("\"version\": 50"),
+        text.contains("\"version\": 51"),
         "the document names the version it was written in"
     );
     // The slot's sample name is appended after its switches, so a version-42 build reads its prefix unchanged.
@@ -2734,6 +2734,7 @@ fn a_saved_device(number: usize, name: &str, kind: &str) -> SavedDevice {
             amount: 0.1 * number as f32,
             bars: number.min(16) as u8,
             stretch: number.is_multiple_of(3),
+            stretch_live: number.is_multiple_of(3),
             lfos: [
                 SavedLfo {
                     rate: 0.35 * number as f32,
@@ -5823,7 +5824,7 @@ fn a_sample_already_in_the_vocoder_store_is_reused_not_copied() {
 
 #[test]
 fn a_robot_slot_and_its_sample_name_survive_save_and_load() {
-    assert_eq!(SAVE_VERSION, 50, "the save version is pinned at 50");
+    assert_eq!(SAVE_VERSION, 51, "the save version is pinned at 51");
     let data = tempfile::tempdir().unwrap();
     let dir = tempfile::tempdir().unwrap();
     let source = data.path().join("phrase.wav");
@@ -6692,7 +6693,7 @@ fn a_version_46_round_trip_keeps_the_replayer_half_and_long_notes() {
         Some(300),
         "the widened note length survives the load half"
     );
-    assert_eq!(SAVE_VERSION, 50);
+    assert_eq!(SAVE_VERSION, 51);
 
     let text = serde_json::to_string(&saved).unwrap();
     assert!(
@@ -7190,6 +7191,114 @@ fn the_v50_sampler_and_replayer_round_trip_stretch() {
     );
 }
 
+/// A version-50 document has no `SavedChopper::stretch_live`: it opens at the current version with the quality at
+/// `HI-Q` (false) while its `STRETCH` flag is kept.
+#[test]
+fn a_v50_chopper_opens_with_hi_q() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let chopper = rack.add(DeviceKind::Chopper).expect("room for CHOPPER");
+    rack.devices()[chopper].state.set_chopper_stretch(true);
+    rack.devices()[chopper].state.set_chopper_live(true);
+    let saved = rack_to_saved(&rack);
+    let mut object = serde_json::to_value(&saved).unwrap();
+    object["version"] = serde_json::json!(50);
+    let mut removed = 0;
+    for device in object["devices"].as_array_mut().unwrap() {
+        if device["chopper"]
+            .as_object_mut()
+            .unwrap()
+            .remove("stretch_live")
+            .is_some()
+        {
+            removed += 1;
+        }
+    }
+    assert_eq!(
+        removed, 2,
+        "the fixture removes stretch_live from every chopper half"
+    );
+    std::fs::write(
+        dir.path().join("state.json"),
+        serde_json::to_vec(&object).unwrap(),
+    )
+    .unwrap();
+
+    let opened = acid_app::persist::load_or_default(dir.path());
+    assert_eq!(
+        opened.version, SAVE_VERSION,
+        "a v50 document upgrades to 51"
+    );
+    assert!(
+        opened.devices[chopper].chopper.stretch,
+        "STRETCH opens on from the v50 document"
+    );
+    assert!(
+        !opened.devices[chopper].chopper.stretch_live,
+        "an absent stretch_live opens HI-Q"
+    );
+    let rebuilt = saved_device_to_shared(
+        &opened.devices[chopper],
+        Arc::new(AtomicF32::new(DEFAULT_BPM)),
+    );
+    assert!(rebuilt.chopper_stretch(), "STRETCH reloads on the chopper");
+    assert!(
+        !rebuilt.chopper_live(),
+        "the replayed CHOPPER opens with HI-Q"
+    );
+}
+
+/// The CHOPPER quality flag round-trips at version 51: `stretch_live` is written on the chopper half after `stretch`
+/// for a CHOPPER only, and the other kinds leave their chopper half's copy false.
+#[test]
+fn the_v51_chopper_round_trips_stretch_live() {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let chopper = rack.add(DeviceKind::Chopper).expect("room for CHOPPER");
+    let sampler = rack.add(DeviceKind::Sampler).expect("room for SAMPLER");
+    let poly = rack
+        .add(DeviceKind::PolySampler)
+        .expect("room for POLYSAMPLER");
+    let replayer = rack.add(DeviceKind::RePlayer).expect("room for RE-PLAYER");
+    for index in [chopper, sampler, poly, replayer, 0] {
+        rack.devices()[index].state.set_chopper_live(true);
+    }
+    rack.devices()[chopper].state.set_chopper_stretch(true);
+
+    let saved = rack_to_saved(&rack);
+    assert_eq!(saved.version, SAVE_VERSION);
+    assert!(
+        saved.devices[chopper].chopper.stretch,
+        "STRETCH is saved on the chopper half"
+    );
+    assert!(
+        saved.devices[chopper].chopper.stretch_live,
+        "LIVE is saved on the chopper half"
+    );
+    for index in [sampler, poly, replayer, 0] {
+        assert!(
+            !saved.devices[index].chopper.stretch_live,
+            "only a CHOPPER writes stretch_live in its chopper half"
+        );
+    }
+
+    let round_tripped: SavedDevice = serde_json::from_value(
+        serde_json::to_value(&saved.devices[chopper]).expect("a device serialises"),
+    )
+    .expect("the device reads back");
+    let rebuilt = saved_device_to_shared(&round_tripped, Arc::new(AtomicF32::new(DEFAULT_BPM)));
+    assert!(rebuilt.chopper_stretch(), "STRETCH reloads on the chopper");
+    assert!(
+        rebuilt.chopper_live(),
+        "stretch_live reloads on the chopper"
+    );
+
+    let chopper_text = serde_json::to_string(&saved.devices[chopper].chopper).unwrap();
+    assert!(
+        chopper_text.find("\"stretch\"").unwrap() < chopper_text.find("\"stretch_live\"").unwrap(),
+        "stretch_live is appended after stretch in the chopper half"
+    );
+}
+
 /// A saved ACID device with a stretched sampler or replayer half opens with `STRETCH` off: only the three sample-player
 /// kinds read the flag.
 #[test]
@@ -7456,6 +7565,7 @@ fn a_saved_chopper_gets_no_replayer_fields() {
         amount: 0.6,
         bars: 4,
         stretch: true,
+        stretch_live: true,
         lfos: [
             SavedLfo {
                 rate: 0.35,
@@ -7488,6 +7598,7 @@ fn a_saved_chopper_gets_no_replayer_fields() {
     assert_eq!(shared.repeat_random_bars(), 4);
     assert_eq!(shared.chopper_amount(), 0.6);
     assert!(shared.chopper_stretch(), "the saved STRETCH lands");
+    assert!(shared.chopper_live(), "the saved stretch_live lands");
     assert_eq!(shared.lfo(0).shape, Shape::Triangle);
     assert_eq!(shared.lfo(0).dest, Dest::Cutoff);
     assert_eq!(shared.lfo(0).depth, 0.5);
@@ -7506,6 +7617,6 @@ fn a_saved_chopper_gets_no_replayer_fields() {
 }
 
 #[test]
-fn the_save_version_is_fifty() {
-    assert_eq!(SAVE_VERSION, 50, "a bump is a migration, not an edit");
+fn the_save_version_is_fifty_one() {
+    assert_eq!(SAVE_VERSION, 51, "a bump is a migration, not an edit");
 }

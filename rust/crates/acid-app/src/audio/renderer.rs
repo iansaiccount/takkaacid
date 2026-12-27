@@ -1445,8 +1445,8 @@ impl AudioRenderer {
         replayer.set_stretch(self.state.stretch());
     }
 
-    /// The CHOPPER's own per-block state: the published break and its bar markers, the `SPEED` detent and the shared
-    /// tone/LFO/ADSR.
+    /// The CHOPPER's own per-block state: the published break and its bar markers, the `SPEED` detent, the `STRETCH`
+    /// mode and quality, and the shared tone/LFO/ADSR.
     ///
     /// One `Arc` compare per block, then only a changed break calls `set_break` (which re-slices); the machine keeps its
     /// own clone, so a break or marker pair swapped mid-block stays alive for the block still playing it, and the audio
@@ -1485,8 +1485,9 @@ impl AudioRenderer {
         }
         chopper.set_amp_env(params.amp_env);
         chopper.set_params(tone_of(params), params.lfos, self.state.chopper_speed());
-        // Sampled at note-on, so a sounding slice keeps the mode it was struck with.
+        // Sampled at note-on, so a sounding slice keeps the mode, quality and (in HI-Q) tempo it was struck with.
         chopper.set_stretch(self.state.chopper_stretch());
+        chopper.set_live(self.state.chopper_live());
     }
 
     /// The pan an `PAN`-routed LFO asks for, `-1.0..=1.0` — see [`Machine::pan`]. The strip adds it to the `PAN` control
