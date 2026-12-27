@@ -373,13 +373,13 @@ engine (no new crates), egui live-panel tests, `no_alloc` allocator tests.
   Constraints/Review Focus blocks, and `AGENTS.md`.
 - Produces: written finding list; fixes, `## Progress` update and a green branch before the PR.
 
-- [ ] **Step 1: Dispatch a fresh read-only reviewer** (one that did not write the code; strong tier as AGENTS.md names)
+- [x] **Step 1: Dispatch a fresh read-only reviewer** (one that did not write the code; strong tier as AGENTS.md names)
   with an explicit `origin/main...HEAD` diff artifact and the plan/spec blocks. It answers: does the branch do what the
   plan said and only that; does it break any AGENTS.md convention; what is left untested and is that deliberate; are
   the Review Focus cases covered.
-- [ ] **Step 2: Act on findings.** Fix code/test/doc findings on the branch, rerun the gates (Rust plus
+- [x] **Step 2: Act on findings.** Fix code/test/doc findings on the branch, rerun the gates (Rust plus
   `./docs/guide/check.sh` if the guide moved), record what was found and done in `## Progress`, and commit.
-- [ ] **Step 3: Confirm no `takka-acid` or `Xvfb` left running** and the branch is ready for the PR.
+- [x] **Step 3: Confirm no `takka-acid` or `Xvfb` left running** and the branch is ready for the PR.
 
 ---
 
@@ -469,3 +469,21 @@ engine (no new crates), egui live-panel tests, `no_alloc` allocator tests.
   recorded in `img/README.md`; no app/Xvfb left running. `./docs/guide/check.sh` prints `guide: ok`. Committed as
   `Document sample-player STRETCH in the guide` (`4fe9ae00`), `Retake sample-player faces and help card for STRETCH`
   (`d58e502d`) and `Tighten STRETCH guide pins and wording` (`8dc77cda`). Review approved after the per-page pin fix.
+
+- **Task 7 (Branch review)** — done. Fresh read-only reviewer on the strong tier read the complete
+  `origin/main...HEAD` diff (`9c2c06c3..8a53a660`) against the plan, design and `AGENTS.md`. No Critical findings;
+  two Important: (1) WSOLA search radius vs `o_needed` alignment claim, and (2) missing end-to-end test that glide/LFO/
+  mid-note `TUNING` reach a stretched voice; plus cheap minors (malformed-loop `is_looped` mismatch, `LiveStretch` seam
+  at `Voice` still concrete `Wsola`, lit-state face assertions + `learning` pass-through, WSOLA early-exit at
+  Cauchy-Schwarz max, `target_label` independence). One fix wave (`c378781d`) addressed them: Important 1 was ruled
+  against the suggested continuation-locking/search-radius change because the probe showed it corrupts macro timing
+  (burst end 9279 vs expected 8000 at tempo 2/pitch 1), and the macro-centred ±12 ms search is now pinned by
+  deterministic non-periodic noise/multi-tone/burst tests (length, pitch, RMS, continuity, onset/end); Important 2 added
+  stretched-voice glide/LFO/mid-note-tuning core tests; minors fixed (`Region::is_looped()` shared, `Box<dyn LiveStretch>`
+  factory in `Voice`, lit-state assertions + caller `learning`, exact-max early exit, independent `target_label` const);
+  `control_id` unreachable fallback (7b) and duplicated audio test helpers (8) remain recorded deferred minors. One
+  scoped re-review verified all findings ADDRESSED with no new Critical/Important breakage. Gates after the fix wave:
+  `cargo nextest run --workspace` (2757 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings`,
+  `cargo fmt --check`, `./docs/guide/check.sh` (`guide: ok`) all green; no `takka-acid`/`Xvfb` left running. The player's
+  ear audition of the WSOLA sound at `HALF`/`DOUBLE`-style pitches/tempos (vocal chord, one-shot, loop) is the remaining
+  pre-merge listen.
