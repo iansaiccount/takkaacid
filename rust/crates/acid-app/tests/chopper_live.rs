@@ -102,7 +102,7 @@ fn first_slice_hz(shared: &Arc<SharedState>) -> f32 {
         ])
         .notes_from_steps(),
     ));
-    shared.tempo_bpm.set(120.0);
+    shared.tempo_bpm.set(DEFAULT_BPM);
     shared.set_transport(Transport::Playing);
     let mut renderer = AudioRenderer::new(RATE, 1, Arc::clone(shared), 256);
     let mut out = vec![0.0f32; 4_096];
@@ -640,7 +640,6 @@ fn the_chopper_face_draws_its_dials_speed_adsr_lfos_and_keys() {
         "DECAY",
         "ACCENT",
         "SPEED",
-        "STRETCH",
         "NORM",
         "ADSR",
         "LFO1",
@@ -676,7 +675,7 @@ fn the_chopper_face_draws_its_dials_speed_adsr_lfos_and_keys() {
     let bars = chopper_panel::bars_cell(&l, s);
     let amount = chopper_panel::amount_cell(&l, s);
     for (name, rect) in [
-        ("STRETCH", stretch),
+        ("MODE", stretch),
         ("REPEAT RANDOM", repeat),
         ("RESET", reset),
         ("BARS", bars),
@@ -811,20 +810,37 @@ fn the_chopper_face_has_a_stretch_key() {
     let frame = paint(&ctx, &mut panel, &shared);
     let text = painted_text(&frame);
     assert!(
-        text.iter().any(|line| line == "STRETCH"),
-        "the face paints the STRETCH key: {text:?}"
+        !text.iter().any(|line| line == "STRETCH"),
+        "the mode key reads SPEED while STRETCH is off: {text:?}"
+    );
+    assert!(
+        text.iter().filter(|line| *line == "SPEED").count() >= 2,
+        "both the SPEED selector and the mode key paint SPEED: {text:?}"
     );
     run_on(&ctx, &mut panel, &shared, vec![]);
 
     assert!(!shared.chopper_stretch(), "STRETCH is off at launch");
     panel.dirty = false;
     click(&ctx, &mut panel, &shared, stretch.center());
-    assert!(shared.chopper_stretch(), "clicking STRETCH turns it on");
+    assert!(
+        shared.chopper_stretch(),
+        "clicking the mode key turns STRETCH on"
+    );
     assert!(panel.dirty, "toggling STRETCH marks the session unsaved");
+    let text = painted_text(&paint(&ctx, &mut panel, &shared));
+    assert!(
+        text.iter().any(|line| line == "STRETCH"),
+        "the mode key reads STRETCH while it is on: {text:?}"
+    );
     click(&ctx, &mut panel, &shared, stretch.center());
     assert!(
         !shared.chopper_stretch(),
-        "clicking STRETCH again turns it off"
+        "clicking the mode key again turns STRETCH off"
+    );
+    let text = painted_text(&paint(&ctx, &mut panel, &shared));
+    assert!(
+        !text.iter().any(|line| line == "STRETCH"),
+        "the mode key returns to SPEED when switched off: {text:?}"
     );
 }
 
@@ -1337,7 +1353,7 @@ fn chopper_playing_a_600hz_break(speed: u8, stretch: bool) -> Arc<SharedState> {
         ])
         .notes_from_steps(),
     ));
-    shared.tempo_bpm.set(120.0);
+    shared.tempo_bpm.set(DEFAULT_BPM);
     shared.set_transport(Transport::Playing);
     shared
 }
@@ -1348,6 +1364,19 @@ fn render_chopper(shared: &Arc<SharedState>, samples: usize) -> Vec<f32> {
     let mut out = vec![0.0f32; samples];
     renderer.render_into(&mut out);
     out
+}
+
+/// The same open 600 Hz CHOPPER setup over a break `seconds` long, so a longer slice has room for pitch analysis
+/// after SPEED DOUBLE and a tempo change.
+fn chopper_playing_long_600hz_break(speed: u8, stretch: bool, seconds: f32) -> Arc<SharedState> {
+    let shared = chopper_playing_a_600hz_break(speed, stretch);
+    let len = (RATE * seconds) as usize;
+    let sample: Arc<[f32]> = (0..len)
+        .map(|i| (std::f32::consts::TAU * 600.0 * i as f32 / RATE).sin() * 0.5)
+        .collect::<Vec<_>>()
+        .into();
+    shared.set_chopper_break("tone.wav".to_string(), sample, 0.0, seconds);
+    shared
 }
 
 #[test]
@@ -1372,7 +1401,7 @@ fn stretch_renditions_are_prepared_only_when_asked() {
     );
     assert!(
         shared.chopper_break().stretch.is_none(),
-        "no renditions were attached with STRETCH off"
+        "no rendition was attached with STRETCH off"
     );
     assert!(
         !chopper_stretch::prepare(&shared, RATE),
@@ -1389,50 +1418,87 @@ fn stretch_renditions_are_prepared_only_when_asked() {
     );
     assert!(empty.chopper_break().stretch.is_none());
 
-    // STRETCH on: the next pump publishes both renditions with the expected lengths.
+    // STRETCH on: NORM at the default tempo is the break's own length.
     shared.set_chopper_stretch(true);
     assert!(
         chopper_stretch::pump(&rack, RATE),
-        "the pump prepares the renditions"
+        "the pump prepares the rendition"
     );
     let brk = shared.chopper_break();
     let stretch = brk
         .stretch
         .as_ref()
-        .expect("the break carries its renditions");
+        .expect("the break carries its rendition");
     assert!(
         Arc::ptr_eq(&brk.sample, &sample),
         "the break keeps its own sample Arc"
     );
     assert_eq!(brk.sample.len(), len, "the break's samples are untouched");
-    assert!(
-        (stretch.half.len() as i64 - 2 * len as i64).abs() <= 2,
-        "half is twice the break's length: {} vs {}",
-        stretch.half.len(),
-        len
+    assert_eq!(
+        stretch.sample.len(),
+        len,
+        "NORM at the default tempo keeps the break's length"
     );
-    assert!(
-        (stretch.double.len() as i64 - (len / 2) as i64).abs() <= 2,
-        "double is half the break's length: {} vs {}",
-        stretch.double.len(),
-        len / 2
-    );
-    // A second pump has nothing left to do: the renditions are already attached.
+    assert_eq!(stretch.speed, 1);
+    assert_eq!(stretch.tempo_bpm.to_bits(), DEFAULT_BPM.to_bits());
+    // A second pump has nothing left to do: the rendition is already attached.
     assert!(
         !chopper_stretch::pump(&rack, RATE),
         "an already prepared break is not recomputed"
     );
 
-    // `render_break` on a plain slice gives the same lengths without touching any state.
-    let rendered: ChopperStretch = chopper_stretch::render_break(&sample, RATE);
+    // `render_break` on a plain slice gives the same length without touching any state.
+    let rendered: ChopperStretch =
+        chopper_stretch::render_break(&sample, RATE, 1, DEFAULT_BPM, 0.5, 0);
+    assert_eq!(rendered.sample.len(), len);
+}
+
+#[test]
+fn stretch_rendition_recomputes_when_tempo_speed_tuning_or_transpose_changes() {
+    let len = (0.5 * RATE) as usize;
+    let sample: Arc<[f32]> = (0..len)
+        .map(|i| (std::f32::consts::TAU * 600.0 * i as f32 / RATE).sin() * 0.5)
+        .collect::<Vec<_>>()
+        .into();
+    let mut rack = Rack::from_saved(&persist::SavedState::default());
+    let index = rack.add(DeviceKind::Chopper).expect("room for a CHOPPER");
+    let shared = Arc::clone(&rack.devices()[index].state);
+    shared.set_chopper_break("tone.wav".to_string(), sample, 0.0, 0.5);
+    shared.set_chopper_stretch(true);
+    assert!(chopper_stretch::pump(&rack, RATE));
+    let first = shared.chopper_break().stretch.clone().expect("rendition");
+
+    // SPEED HALF at the default tempo doubles the rendered length.
+    shared.set_chopper_speed(0);
+    assert!(chopper_stretch::pump(&rack, RATE));
+    let half = shared.chopper_break().stretch.clone().expect("rendition");
+    assert!(!Arc::ptr_eq(&first, &half));
+    assert!((half.sample.len() as i64 - 2 * len as i64).abs() <= 2);
     assert!(
-        (rendered.half.len() as i64 - 2 * len as i64).abs() <= 2,
-        "render_break's half is twice the length"
+        !chopper_stretch::pump(&rack, RATE),
+        "same key is not recomputed"
     );
-    assert!(
-        (rendered.double.len() as i64 - (len / 2) as i64).abs() <= 2,
-        "render_break's double is half the length"
-    );
+
+    // Doubling the tempo with SPEED HALF cancels the half: tape speed 1 -> original length.
+    shared.tempo_bpm.set(DEFAULT_BPM * 2.0);
+    assert!(chopper_stretch::pump(&rack, RATE));
+    let fast_half = shared.chopper_break().stretch.clone().expect("rendition");
+    assert!((fast_half.sample.len() as i64 - len as i64).abs() <= 2);
+    assert_eq!(fast_half.tempo_bpm.to_bits(), (DEFAULT_BPM * 2.0).to_bits());
+
+    // TRANS +12 doubles pitch_ratio, so the pitch-preserving rendition is twice as long to keep the same duration.
+    shared.set_transpose(12);
+    assert!(chopper_stretch::pump(&rack, RATE));
+    let transposed = shared.chopper_break().stretch.clone().expect("rendition");
+    assert!((transposed.sample.len() as i64 - 2 * len as i64).abs() <= 2);
+    assert_eq!(transposed.transpose, 12);
+
+    // Tuning moves the same pitch ratio.
+    shared.set_transpose(0);
+    shared.tuning.set(1.0);
+    assert!(chopper_stretch::pump(&rack, RATE));
+    let tuned = shared.chopper_break().stretch.clone().expect("rendition");
+    assert!(tuned.tuning_knob.to_bits() == 1.0f32.to_bits());
 }
 
 #[test]
@@ -1444,16 +1510,15 @@ fn a_short_break_prepares_finite_renditions() {
     let shared = SharedState::for_kind(DeviceKind::Chopper);
     shared.set_chopper_break("short.wav".to_string(), sample, 0.0, 128.0 / RATE);
     shared.set_chopper_stretch(true);
+    shared.set_chopper_speed(0);
     assert!(
         chopper_stretch::prepare(&shared, RATE),
-        "a short break still prepares renditions"
+        "a short break still prepares a rendition"
     );
     let brk = shared.chopper_break();
-    let stretch = brk.stretch.as_ref().expect("renditions are attached");
-    assert!((stretch.half.len() as i64 - 256).abs() <= 2);
-    assert!((stretch.double.len() as i64 - 64).abs() <= 2);
-    assert!(stretch.half.iter().all(|s| s.is_finite()));
-    assert!(stretch.double.iter().all(|s| s.is_finite()));
+    let stretch = brk.stretch.as_ref().expect("the rendition is attached");
+    assert!((stretch.sample.len() as i64 - 256).abs() <= 2);
+    assert!(stretch.sample.iter().all(|s| s.is_finite()));
 }
 
 #[test]
@@ -1508,7 +1573,14 @@ fn marker_moves_keep_renditions_and_a_break_swap_clears_them() {
         shared.chopper_break().stretch.is_none(),
         "a new sample drops the renditions"
     );
-    let stale = Arc::new(chopper_stretch::render_break(&sample, RATE));
+    let stale = Arc::new(chopper_stretch::render_break(
+        &sample,
+        RATE,
+        1,
+        DEFAULT_BPM,
+        0.5,
+        0,
+    ));
     assert!(
         !shared.attach_chopper_stretch(&sample, stale),
         "a stale sample Arc is ignored"
@@ -1575,11 +1647,10 @@ fn marker_moves_keep_renditions_and_a_break_swap_clears_them() {
         .stretch
         .clone()
         .expect("renditions at the new rate");
-    assert!(
-        (stretch.half.len() as i64 - 2 * brk.sample.len() as i64).abs() <= 2,
-        "half is twice the re-decoded break's length: {} vs {}",
-        stretch.half.len(),
-        brk.sample.len()
+    assert_eq!(
+        stretch.sample.len(),
+        brk.sample.len(),
+        "the re-decoded break's rendition keeps its length at the default tempo"
     );
 }
 
@@ -1649,6 +1720,89 @@ fn speed_mode_still_repitches_the_break() {
         rms(&tape[6_600..7_000]) < 0.005,
         "tape HALF ends at the doubled slice boundary, got {}",
         rms(&tape[6_600..7_000])
+    );
+}
+
+#[test]
+fn tempo_is_extra_tape_pitch_in_speed_mode() {
+    let base = chopper_playing_a_600hz_break(1, false);
+    let base_out = render_chopper(&base, 4_096);
+    let base_hz = dominant_hz(&base_out[100..1_300], RATE);
+    assert!(
+        (base_hz - 600.0).abs() < 20.0,
+        "NORM at the default tempo keeps 600 Hz, got {base_hz}"
+    );
+
+    let fast = chopper_playing_a_600hz_break(1, false);
+    fast.tempo_bpm.set(DEFAULT_BPM * 2.0);
+    let fast_out = render_chopper(&fast, 4_096);
+    let fast_hz = dominant_hz(&fast_out[100..1_300], RATE);
+    assert!(
+        (fast_hz - 1_200.0).abs() < 50.0,
+        "tempo is extra: double tempo repitches NORM to 1200 Hz, got {fast_hz}"
+    );
+
+    let slow = chopper_playing_a_600hz_break(1, false);
+    slow.tempo_bpm.set(DEFAULT_BPM / 2.0);
+    let slow_out = render_chopper(&slow, 4_096);
+    let slow_hz = dominant_hz(&slow_out[100..1_300], RATE);
+    assert!(
+        (slow_hz - 300.0).abs() < 25.0,
+        "half tempo repitches NORM to 300 Hz, got {slow_hz}"
+    );
+}
+
+#[test]
+fn stretch_mode_tempo_scales_duration_only_and_transpose_pitches() {
+    let shared = chopper_playing_long_600hz_break(2, true, 2.0);
+    assert!(
+        chopper_stretch::prepare(&shared, RATE),
+        "the DOUBLE rendition is prepared"
+    );
+    let base = render_chopper(&shared, 4_096);
+    let base_hz = dominant_hz(&base[100..1_300], RATE);
+    assert!(
+        (base_hz - 600.0).abs() < 20.0,
+        "STRETCH DOUBLE at the default tempo keeps 600 Hz, got {base_hz}"
+    );
+    assert!(
+        rms(&base[3_600..4_000]) < 0.005,
+        "DOUBLE at the default tempo ends at 3000 samples, got {}",
+        rms(&base[3_600..4_000])
+    );
+
+    shared.tempo_bpm.set(DEFAULT_BPM * 2.0);
+    assert!(
+        chopper_stretch::prepare(&shared, RATE),
+        "the doubled-tempo rendition is prepared"
+    );
+    let fast = render_chopper(&shared, 4_096);
+    let fast_hz = dominant_hz(&fast[100..1_300], RATE);
+    assert!(
+        (fast_hz - 600.0).abs() < 20.0,
+        "STRETCH keeps 600 Hz when tempo is doubled, got {fast_hz}"
+    );
+    assert!(
+        rms(&fast[1_800..2_400]) < 0.005,
+        "DOUBLE at double tempo ends at 1500 samples, got {}",
+        rms(&fast[1_800..2_400])
+    );
+
+    shared.set_transpose(12);
+    assert!(
+        chopper_stretch::prepare(&shared, RATE),
+        "the transposed rendition is prepared"
+    );
+    let transposed = render_chopper(&shared, 4_096);
+    let transposed_hz = dominant_hz(&transposed[100..1_300], RATE);
+    assert!(
+        (transposed_hz - 1_200.0).abs() < 50.0,
+        "TRANS +12 raises STRETCH's pitch to 1200 Hz, got {transposed_hz}"
+    );
+    assert!(
+        rms(&transposed[1_800..2_400]) < 0.005,
+        "TRANS does not change STRETCH's duration, got {}",
+        rms(&transposed[1_800..2_400])
     );
 }
 

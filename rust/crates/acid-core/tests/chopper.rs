@@ -7,7 +7,9 @@ use std::sync::Arc;
 
 use acid_core::adsr::AmpEnvSettings;
 use acid_core::analysis::{dominant_hz, rms};
-use acid_core::chopper::{Chopper, ChopperMachine, SLICE_BASE, play_in_order};
+use acid_core::chopper::{
+    Chopper, ChopperMachine, ChopperStretch, SLICE_BASE, play_in_order, stretch_rate,
+};
 use acid_core::lfo::Setting;
 use acid_core::pattern::{DEFAULT_VELOCITY, Grid, Note, Pattern};
 use acid_core::pitch::Pitch;
@@ -459,19 +461,34 @@ fn play_in_order_is_every_slice_once_in_order() {
     }
 }
 
-fn stretched_renditions(sample: &[f32]) -> (Arc<[f32]>, Arc<[f32]>) {
-    let half = stretch_offline(sample, SR, 0.5);
-    let double = stretch_offline(sample, SR, 2.0);
-    (half.into(), double.into())
+fn stretched_with(
+    sample: &[f32],
+    speed: u8,
+    tempo_bpm: f32,
+    tuning_knob: f32,
+    transpose: i32,
+) -> Arc<ChopperStretch> {
+    let rate = stretch_rate(tempo_bpm, speed, tuning_knob, transpose);
+    Arc::new(ChopperStretch {
+        speed,
+        tempo_bpm,
+        tuning_knob,
+        transpose,
+        sample_rate: SR,
+        sample: stretch_offline(sample, SR, rate).into(),
+    })
+}
+
+fn stretched_for(sample: &[f32], speed: u8) -> Arc<ChopperStretch> {
+    stretched_with(sample, speed, acid_core::timing::DEFAULT_BPM, 0.5, 0)
 }
 
 #[test]
 fn stretch_mode_keeps_pitch_while_speed_repitches() {
     let sample = sine_break(1.0);
-    let (half, double) = stretched_renditions(&sample);
     let render_at_half = |stretch: bool| {
         let mut machine = chopper_machine(Arc::clone(&sample), 0.0, 1.0, Grid::Sixteenth, 0);
-        machine.set_stretched(Some(Arc::clone(&half)), Some(Arc::clone(&double)));
+        machine.set_stretched(Some(stretched_for(&sample, 0)));
         machine.set_stretch(stretch);
         machine.note_on(SLICE_BASE, 1.0);
         render_machine(&mut machine, 7_000)
@@ -520,14 +537,12 @@ fn stretch_mode_keeps_pitch_while_speed_repitches() {
 #[test]
 fn stretch_mode_at_norm_is_the_original_playback() {
     let sample = sine_break(1.0);
-    let (half, double) = stretched_renditions(&sample);
-
     let mut tape = chopper_machine(Arc::clone(&sample), 0.0, 1.0, Grid::Sixteenth, 1);
     tape.note_on(SLICE_BASE, 1.0);
     let tape_out = render_machine(&mut tape, 4_000);
 
     let mut stretched = chopper_machine(Arc::clone(&sample), 0.0, 1.0, Grid::Sixteenth, 1);
-    stretched.set_stretched(Some(half), Some(double));
+    stretched.set_stretched(Some(stretched_for(&sample, 1)));
     stretched.set_stretch(true);
     stretched.note_on(SLICE_BASE, 1.0);
     let stretched_out = render_machine(&mut stretched, 4_000);
@@ -548,11 +563,11 @@ fn stretch_mode_at_norm_is_the_original_playback() {
 #[test]
 fn stretch_mode_maps_slices_onto_the_stretched_break() {
     let sample = per_slice_break(1.0, 16);
-    let stretched = stretch_offline(&sample, SR, 2.0);
-    let scale = stretched.len() as f32 / sample.len() as f32;
+    let stretched = stretched_for(&sample, 2);
+    let scale = stretched.sample.len() as f32 / sample.len() as f32;
     let mut machine = chopper_machine(sample, 0.0, 1.0, Grid::Sixteenth, 2);
     let slice = machine.slices()[1];
-    machine.set_stretched(None, Some(stretched.into()));
+    machine.set_stretched(Some(stretched));
     machine.set_stretch(true);
     machine.note_on(SLICE_BASE + 1, 1.0);
     let out = render_machine(&mut machine, 4_000);
@@ -619,7 +634,15 @@ fn stretch_mode_falls_back_when_a_rendition_has_the_wrong_length() {
             let mut machine =
                 chopper_machine(Arc::clone(&sample), 0.0, 1.0, Grid::Sixteenth, speed);
             if wrong_length {
-                machine.set_stretched(Some(Arc::clone(&sample)), Some(Arc::clone(&sample)));
+                let wrong = ChopperStretch {
+                    speed,
+                    tempo_bpm: acid_core::timing::DEFAULT_BPM,
+                    tuning_knob: 0.5,
+                    transpose: 0,
+                    sample_rate: SR,
+                    sample: Arc::clone(&sample),
+                };
+                machine.set_stretched(Some(Arc::new(wrong)));
             }
             machine.set_stretch(stretch);
             machine.note_on(SLICE_BASE, 1.0);
@@ -637,9 +660,8 @@ fn stretch_mode_falls_back_when_a_rendition_has_the_wrong_length() {
 #[test]
 fn stretch_is_sampled_at_note_on() {
     let sample = sine_break(1.0);
-    let (half, double) = stretched_renditions(&sample);
     let mut machine = chopper_machine(Arc::clone(&sample), 0.0, 1.0, Grid::Sixteenth, 0);
-    machine.set_stretched(Some(half), Some(double));
+    machine.set_stretched(Some(stretched_for(&sample, 1)));
     // Struck in SPEED HALF: 300 Hz, lasting twice the NORM slice.
     machine.note_on(SLICE_BASE, 1.0);
     machine.set_stretch(true);
@@ -673,5 +695,94 @@ fn stretch_is_sampled_at_note_on() {
         rms(&next[3_600..4_000]) < 0.005,
         "the next note lasts the NORM slice, got {}",
         rms(&next[3_600..4_000])
+    );
+}
+
+#[test]
+fn tempo_scales_tape_pitch() {
+    let sample = sine_break(1.0);
+    let render_at = |bpm: f32| {
+        let mut machine = chopper_machine(Arc::clone(&sample), 0.0, 1.0, Grid::Sixteenth, 1);
+        machine.set_bpm(bpm);
+        machine.note_on(SLICE_BASE, 1.0);
+        render_machine(&mut machine, 4_000)
+    };
+    let fast = render_at(260.0);
+    let slow = render_at(65.0);
+    let fast_hz = dominant_hz(&fast[100..1_300], SR);
+    let slow_hz = dominant_hz(&slow[100..1_300], SR);
+    assert!(
+        (fast_hz - 2.0 * TONE_HZ).abs() < 50.0,
+        "double tempo plays the break an octave up in SPEED mode, got {fast_hz}"
+    );
+    assert!(
+        (slow_hz - TONE_HZ / 2.0).abs() < 25.0,
+        "half tempo plays the break an octave down in SPEED mode, got {slow_hz}"
+    );
+}
+
+#[test]
+fn stretch_mode_keeps_pitch_across_tempo_and_scales_duration() {
+    let sample = sine_break(1.0);
+    let mut fast = chopper_machine(Arc::clone(&sample), 0.0, 1.0, Grid::Sixteenth, 1);
+    fast.set_bpm(260.0);
+    fast.set_stretched(Some(stretched_with(&sample, 1, 260.0, 0.5, 0)));
+    fast.set_stretch(true);
+    fast.note_on(SLICE_BASE, 1.0);
+    let fast_out = render_machine(&mut fast, 4_000);
+    let fast_hz = dominant_hz(&fast_out[100..1_300], SR);
+    assert!(
+        (fast_hz - TONE_HZ).abs() < 20.0,
+        "STRETCH keeps the break's pitch at double tempo, got {fast_hz}"
+    );
+    assert!(
+        rms(&fast_out[1_800..2_400]) < 0.005,
+        "STRETCH halves the slice's duration at double tempo, got {}",
+        rms(&fast_out[1_800..2_400])
+    );
+
+    let mut slow = chopper_machine(Arc::clone(&sample), 0.0, 1.0, Grid::Sixteenth, 1);
+    slow.set_bpm(65.0);
+    slow.set_stretched(Some(stretched_with(&sample, 1, 65.0, 0.5, 0)));
+    slow.set_stretch(true);
+    slow.note_on(SLICE_BASE, 1.0);
+    let slow_out = render_machine(&mut slow, 7_000);
+    let slow_hz = dominant_hz(&slow_out[100..1_300], SR);
+    assert!(
+        (slow_hz - TONE_HZ).abs() < 20.0,
+        "STRETCH keeps the break's pitch at half tempo, got {slow_hz}"
+    );
+    assert!(
+        rms(&slow_out[3_600..5_400]) > 0.1,
+        "STRETCH stretches the slice at half tempo, got {}",
+        rms(&slow_out[3_600..5_400])
+    );
+}
+
+#[test]
+fn stretch_mode_transpose_pitches_without_changing_duration() {
+    let sample = sine_break(1.0);
+    let mut machine = chopper_machine(Arc::clone(&sample), 0.0, 1.0, Grid::Sixteenth, 1);
+    machine.set_transpose(12);
+    machine.set_stretched(Some(stretched_with(
+        &sample,
+        1,
+        acid_core::timing::DEFAULT_BPM,
+        0.5,
+        12,
+    )));
+    machine.set_stretch(true);
+    machine.note_on(SLICE_BASE, 1.0);
+    let out = render_machine(&mut machine, 4_000);
+    let hz = dominant_hz(&out[100..1_300], SR);
+    assert!(
+        (hz - 2.0 * TONE_HZ).abs() < 50.0,
+        "TRANS +12 raises STRETCH's pitch an octave, got {hz}"
+    );
+    assert!(
+        rms(&out[2_400..2_900]) > 0.05 && rms(&out[3_600..4_000]) < 0.005,
+        "TRANS leaves STRETCH's duration at the NORM slice: {} then {}",
+        rms(&out[2_400..2_900]),
+        rms(&out[3_600..4_000])
     );
 }

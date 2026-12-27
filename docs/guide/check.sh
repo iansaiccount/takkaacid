@@ -707,14 +707,15 @@ gone_re 'eight kinds' "the guide counts the device kinds short again"
 # Phase 55: the CHOPPER's STRETCH key switches SPEED's HALF/NORM/DOUBLE detents between tape repitch and
 # pitch-preserving duration change. Page 36 pins the key, the pitch-preserved HALF/DOUBLE wording and the learnable
 # target; page 20 pins the gesture row and the learnable list; the gone guards keep the retired tape-only claims out.
-for stretch in '`STRETCH` key at the far left' 'off at launch' \
+for stretch in '`SPEED`/`STRETCH` mode key at the far left' 'The session tempo is extra' \
+               '`SPEED` selector plays the break at one of three absolute rates' \
                'plays a slice over twice the time at the same pitch' \
                'plays it over half the time at the same pitch' \
                '`STRETCH`, `SPEED`, `REPEAT RANDOM` and `AMOUNT` are learnable' \
                'its `STRETCH` key'; do
   grep -qF -- "$stretch" src/36-the-chopper.md || { echo "page 36 lost the STRETCH fact: $stretch"; exit 1; }
 done
-grep -qF 'click `STRETCH`' src/20-reference.md || { echo "page 20 lost the STRETCH gesture row"; exit 1; }
+grep -qF 'click the mode key (`SPEED` / `STRETCH`)' src/20-reference.md || { echo "page 20 lost the STRETCH gesture row"; exit 1; }
 grep -qF "the CHOPPER's \`STRETCH\`, \`SPEED\`, \`REPEAT RANDOM\` and \`AMOUNT\`" "$flat" || {
   echo "the guide never lists STRETCH among the learnable CHOPPER controls"; exit 1;
 }

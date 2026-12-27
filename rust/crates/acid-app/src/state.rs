@@ -17,6 +17,8 @@ use crate::repeat_random_control;
 use crate::tx81z_banks::Tx81zVoice;
 use crate::ui::scale::Scale;
 
+pub use acid_core::chopper::ChopperStretch;
+
 use crate::amp_env::AmpEnvControl;
 use acid_core::adsr::AmpEnvSettings;
 use acid_core::drums::{Drum, FilterKind, Kit, default_kit};
@@ -667,19 +669,6 @@ pub struct RePlayerSound {
 pub const DEFAULT_CHOPPER_SPEED: u8 = 1;
 pub const DEFAULT_CHOPPER_AMOUNT: f32 = 0.25;
 pub const DEFAULT_CHOPPER_STRETCH: bool = false;
-
-/// The CHOPPER's pitch-preserving renditions of one break: `half` at twice its length (`playback_rate = 0.5`), `double`
-/// at half (`2.0`), both computed on the UI thread by [`crate::chopper_stretch`].
-///
-/// One `Arc` in [`ChopperBreak::stretch`] so the renderer compares it per block and the callback only reads the sample
-/// buffers: no library code, lock or allocation on the audio path.
-#[derive(Debug)]
-pub struct ChopperStretch {
-    /// The break stretched to twice its length, at the break's own pitch.
-    pub half: Arc<[f32]>,
-    /// The break stretched to half its length, at the break's own pitch.
-    pub double: Arc<[f32]>,
-}
 
 /// One CHOPPER break: its name, its decoded samples, the bar markers in seconds and the prepared stretch renditions.
 ///

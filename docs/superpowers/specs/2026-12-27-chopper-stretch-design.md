@@ -110,3 +110,18 @@ CHOPPER slices are fixed and the rates are three discrete detents, so the audio 
   fixtures; the UI-thread pump prepares lazily when `STRETCH` is on and reuses the cache.
 - **Make `SPEED` a five-detent control (`HALF/NORM/DOUBLE/HALF-STRETCH/...`).** Rejected: the player asked for a
   separate toggle, and the toggle stays independent of the speed detent and learnable as its own target.
+
+
+## Amendment (2026-12-27): tempo extra and the mode caption
+
+Play testing found that `SPEED`'s absolute detents and the session tempo needed to be independent controls, and that the
+mode key's fixed `STRETCH` caption was misleading. This amends the face/runtime section above:
+
+- `SPEED` stays absolute: `HALF = 0.5`, `NORM = 1`, `DOUBLE = 2`. The rack tempo is extra: it scales the playback rate
+  relative to the app's default 130 BPM (`tempo_speed = bpm / 130`). In `SPEED` mode raising tempo raises pitch as well
+  as speed; in `STRETCH` mode it changes duration with pitch held, while `TRANS`/`TUNING` shift pitch without changing
+  duration.
+- `ChopperStretch` therefore carries the controls' key (`speed`, `tempo_bpm`, `tuning_knob`, `transpose`, `sample_rate`)
+  and one stretched sample for the current controls; `chopper_stretch::prepare` refreshes it when any key field changes.
+  `start_voice` rejects a stale/wrong-length rendition and falls back to tape speed.
+- The mode key's caption reads `SPEED` when off (the launch state) and `STRETCH` when on; its tooltip follows.

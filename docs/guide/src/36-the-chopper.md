@@ -1,6 +1,6 @@
 # The chopper
 
-![The CHOPPER's face: the six tone dials and SPEED reading NORM, the ADSR, LFO1 and LFO2 boxes, the break heading reading funky-drummer, the unlit STRETCH key, RESET, REPEAT RANDOM and BARS above the shared performance row, and AMOUNT in its SCALE cell](img/chopper-face.png)
+![The CHOPPER's face: the six tone dials and SPEED reading NORM, the ADSR, LFO1 and LFO2 boxes, the break heading reading funky-drummer, the SPEED mode key, RESET, REPEAT RANDOM and BARS above the shared performance row, and AMOUNT in its SCALE cell](img/chopper-face.png)
 
 A ninth kind of device: **`CHOPPER`** is a breakbeat slicer. It holds one break, cuts it into one section per grid
 step, and plays a section when a note reaches the machine. Add one with `+` on the strip and pick `CHOPPER`
@@ -10,9 +10,9 @@ A new chopper opens on the whole break in order — slice 1 on cell 1, slice 2 o
 restores that same in-order pattern, so a chopper always has a playable default.
 
 It is the sampler family with its zone map replaced by a **slice table** and its pitch tracking replaced by a `SPEED`
-multiplier and a `STRETCH` toggle: the 303's tone dials, the `ADSR` amp envelope, both LFOs, the shared `ROLL` piano
-roll, the mixer strip and the two audio effect slots work as they do on a pitched track. There is no `ZONE`, no patch
-folder and no key range, and a note never changes the break's pitch.
+multiplier, a `SPEED`/`STRETCH` mode key and the session tempo: the 303's tone dials, the `ADSR` amp envelope, both LFOs,
+the shared `ROLL` piano roll, the mixer strip and the two audio effect slots work as they do on a pitched track. There
+is no `ZONE`, no patch folder and no key range, and a note never changes the break's pitch.
 
 ## The face
 
@@ -22,7 +22,8 @@ keys beside it, stepping and wrapping through `HALF`, `NORM` and `DOUBLE`; it la
 Beneath the tone row sit the three effect-style boxes (`ADSR`, `LFO1` and `LFO2`) with the sampler's captions, including
 the LFO dials' `RETRIG`. Below those is the shared performance row
 ([`10-performance-row`](10-performance-row.md)) with the break heading in its open middle. The band's upper row holds the
-`STRETCH` key at the far left and the `RESET` key at the left of `REPEAT RANDOM` and `BARS`; the chopper drops the shared
+`SPEED`/`STRETCH` mode key at the far left — reading `SPEED` when tape-style repitch is on and `STRETCH` when
+pitch-preserving stretch is on — and the `RESET` key at the left of `REPEAT RANDOM` and `BARS`; the chopper drops the shared
 row's `CHROM` scale, and its `AMOUNT` dial sits in that `SCALE` cell instead (aligned with the other faces' scale dial,
 whose right edge meets `BARS`'s right wall). `RESET` puts the pattern back to the whole break in order. The mini preview and the switch row are
 the roll family's: `ROLL` opens the roll, `RANDOM` rolls a fresh pattern of one-cell slice notes (always from the slice
@@ -44,26 +45,30 @@ it shares the sampler's ten-voice pool, so a slice's tail rings past its cell wh
 region ends at the next slice boundary (the last at `END`), the `ADSR` release fades its tail, and there is no loop,
 no reverse and no sustain loop.
 
-## `SPEED` and `STRETCH`
+## `SPEED`, `STRETCH` and the tempo
 
-`SPEED` plays the break at one of three rates, and the **`STRETCH`** toggle in the band's upper row — off at launch —
-decides what those rates do to the pitch:
+The `SPEED` selector plays the break at one of three absolute rates — `HALF` is `0.5`, `NORM` is `1` and `DOUBLE` is
+`2` — and the mode key in the band's upper row reads `SPEED` when it is off (the launch state) and `STRETCH` when it is
+on. The session tempo is extra: it scales every rate relative to the app's default `130` BPM.
 
-- with **`STRETCH` unlit** (the launch state), `SPEED` is tape-style repitch: **`HALF`** plays at half speed, an octave
-  down; **`NORM`** plays at the break's own speed, the launch detent; **`DOUBLE`** plays at double speed, an octave up;
-- with **`STRETCH` lit**, `SPEED` is pitch-preserving: **`HALF`** plays a slice over twice the time at the same pitch,
-  **`NORM`** plays the break at its own speed and pitch exactly as in tape mode, and
-  **`DOUBLE`** plays it over half the time at the same pitch.
+- in **`SPEED`** mode the rates are tape-style repitch: at the default tempo **`HALF`** plays at half speed, an octave
+  down, **`NORM`** plays at the break's own speed, the launch detent, and **`DOUBLE`** plays at double speed, an octave
+  up; raising the tempo speeds the break up further and raises its pitch, lowering it slows and lowers it;
+- in **`STRETCH`** mode the rates are pitch-preserving: **`HALF`** plays a slice over twice the time at the same pitch,
+  **`NORM`** plays the break at its own speed and pitch, and **`DOUBLE`** plays it over half the time at the same pitch;
+  the tempo also changes duration without changing pitch — raising it shortens each slice — while `TRANS -`/`TRANS +`
+  and the tone `TUNING` dial shift the pitch without changing the duration.
 
-At `NORM` each slice's native length is exactly one grid cell, so triggering slice `i` on cell `i` plays the break back
-in time in either mode. `SPEED` and `STRETCH` are both sampled at note-on: changing either affects the next note, not one
+At the default tempo `NORM` plays the break at its own speed, so triggering slice `i` on cell `i` plays the break back
+in time. `SPEED`, the mode key and the tempo are sampled at note-on: changing any of them affects the next note, not one
 already sounding, and a sounding slice keeps the mode and speed it was struck with. The tone `TUNING` dial and the
 device's per-device `TRANS -` / `TRANS +` transpose shift the pitch in every mode, as on the sampler family.
 
-With `STRETCH` lit, the app prepares the half- and double-duration renderings of the whole break on the fly. Until they
-are ready — the first note after `STRETCH` is turned on, or right after the break or the audio rate changes — a note
-falls back to tape speed rather than going silent. Moving the break's `START` and `END` markers keeps the prepared
-renderings, and switching `STRETCH` back off leaves the `SPEED` detent untouched.
+With `STRETCH` on, the app prepares a pitch-preserving rendering of the whole break for the current `SPEED`, tempo,
+`TUNING` and `TRANS` on the fly. Until it is ready — the first note after the mode key is set to `STRETCH`, or right
+after the break, the audio rate, the tempo or one of those controls changes — a note falls back to tape speed rather than
+going silent. Moving the break's `START` and `END` markers keeps the prepared rendering, changing the tempo or `SPEED`
+refreshes it, and switching back to `SPEED` leaves the detent untouched.
 
 ## `REPEAT RANDOM`, `BARS` and `AMOUNT`
 
