@@ -375,7 +375,8 @@ fn draw_start(
     }
 }
 
-/// The `REPITCH`, `RESTART` and shared `STRETCH`/`QUALITY` toggle keys in the performance band's upper row.
+/// The `REPITCH` and `RESTART` switch keys, plus the shared `STRETCH` and `QUALITY` keys, in
+/// the performance band's upper row.
 #[allow(clippy::too_many_arguments)]
 fn draw_keys(
     state: &mut PanelState,

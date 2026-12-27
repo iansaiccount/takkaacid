@@ -171,6 +171,16 @@ fn hiq_stretch_one_shot_finishes_and_is_silent_after() {
 }
 
 #[test]
+fn hiq_stretch_one_shot_stop_fade_reaches_near_zero() {
+    let source = sine(24_000, 600.0, 0.8);
+    for tempo in [0.5f32, 1.0, 2.0] {
+        let out = render(&source, Region::whole(source.len()), tempo, 1.0);
+        let last = *out.last().unwrap();
+        assert!(last.abs() < 0.02, "tempo {tempo}: final sample {last}");
+    }
+}
+
+#[test]
 fn hiq_stretch_sustain_loop_runs_forever_and_wraps() {
     let source = sine(24_000, 600.0, 0.8);
     let region = Region {

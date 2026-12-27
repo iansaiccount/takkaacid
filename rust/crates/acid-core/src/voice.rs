@@ -68,7 +68,7 @@ pub const DEFAULT_ENV_MOD_KNOB: f32 = 0.5;
 
 /// What a voice reads: the 303's oscillator, or a sample and the ratio the note gives it.
 ///
-/// Private on purpose. A [`Voice`] is built by [`Voice::oscillator`] or [`Voice::sample`], so nothing outside this file
+/// Private on purpose. A [`Voice`] is built by [`Voice::oscillator`], [`Voice::sample`] or [`Voice::sample_with_hi_q`], so nothing outside this file
 /// needs to know which one it holds — everything else about the voice, from the glide to the filter to the accent pulse, is
 /// the same either way.
 enum Source {
@@ -638,6 +638,14 @@ impl Voice {
         }
     }
 
+    /// Whether this voice preallocated the spectral `HI-Q` engine (tests only).
+    #[cfg(test)]
+    pub(crate) fn has_hi_q_engine(&self) -> bool {
+        self.stretch
+            .as_ref()
+            .is_some_and(|stretch| stretch.hi_q_engine.is_some())
+    }
+
     /// The amp envelope's level right now, `0.0..=1.0` — what this voice is doing, for a pool choosing which one to steal.
     pub fn level(&self) -> f32 {
         self.amp_env.level()
@@ -910,6 +918,15 @@ mod tests {
         );
         let oscillator = Voice::new(48_000.0);
         assert!(!oscillator.sample_finished());
+    }
+
+    #[test]
+    fn sample_voice_hi_q_engine_follows_the_constructor() {
+        let source = ramp(480);
+        let wsola_only = Voice::sample(48_000.0, Arc::clone(&source), 440.0, Region::whole(480));
+        assert!(!wsola_only.has_hi_q_engine());
+        let both = Voice::sample_with_hi_q(48_000.0, source, 440.0, Region::whole(480));
+        assert!(both.has_hi_q_engine());
     }
 
     #[test]

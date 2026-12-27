@@ -882,7 +882,7 @@ for quality_page in 'with its `QUALITY` key (`LIVE` lit at launch) immediately r
                     '`REPITCH`, `RESTART`, `STRETCH` and `QUALITY` toggle keys' \
                     'while the face-only `QUALITY` key is not' \
                     'The sample players have their own face-only `QUALITY` key' \
-                    'the sample players'"'"' face-only, not learnable `QUALITY` keys'; do
+                    'the `QUALITY` keys beside it on those faces are face-only and not learnable'; do
   grep -qF -- "$quality_page" <(tr '\n' ' ' < src/20-reference.md | tr -s ' ') || { echo "page 20 lost the sample-player quality fact: $quality_page"; exit 1; }
 done
 grep -qF 'face-only and not learnable, separate from the sample players' <(tr '\n' ' ' < src/20-reference.md | tr -s ' ') || {
@@ -903,4 +903,5 @@ gone 'The sample players have no quality key' "the guide says the sample players
 gone 'runs only the live WSOLA engine' "the guide says the sample players' STRETCH runs only WSOLA"
 gone 'is not on the sample players' "the guide says the sample players have no quality choice"
 gone 'not on the sample players' "the guide says the sample players have no quality choice"
+gone 'the sample players'"'"' face-only, not learnable `QUALITY` keys' "the reference lists the sample players' QUALITY keys inside the learnable sentence"
 echo "guide: ok"

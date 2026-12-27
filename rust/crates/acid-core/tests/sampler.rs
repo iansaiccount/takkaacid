@@ -2093,3 +2093,27 @@ fn sampler_quality_is_sampled_at_note_on() {
         "the new HI-Q note keeps the stretched duration, got {len}"
     );
 }
+
+#[test]
+fn hi_q_sampler_with_no_sample_is_silent_and_finite() {
+    let empty: Arc<[f32]> = Arc::from(Vec::<f32>::new());
+    let patch = Patch {
+        name: "EMPTY".to_string(),
+        zones: vec![Zone {
+            sample: empty,
+            root_hz: 440.0,
+            key_low: 0,
+            key_high: 127,
+            level: 1.0,
+            region: Region::whole(0),
+        }],
+        launch: open_tone(),
+    };
+    let mut machine = sampler_machine(false, patch);
+    machine.note_on(C4, 1.0);
+    let out = render_machine(&mut machine, 2_400);
+    assert!(
+        out.iter().all(|value| value.is_finite() && *value == 0.0),
+        "a HI-Q sampler with no sample renders finite silence"
+    );
+}

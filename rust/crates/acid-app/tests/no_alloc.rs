@@ -1173,7 +1173,9 @@ fn a_hi_q_sampler_allocates_nothing_in_the_mix_path() {
         .add(DeviceKind::PolySampler)
         .expect("room for a poly sampler");
     let state = Arc::clone(&rack.devices()[index].state);
-    let sample = stretch_sample(600.0, 2.0);
+    // 0.25 s stretched at 180 BPM ends well inside the 25-block measured window, so the
+    // one-shot Drain/Flush tail runs after the reset alongside the steady blocks.
+    let sample = stretch_sample(600.0, 0.25);
     let len = sample.len();
     state.set_patch(Arc::new(acid_core::sampler::Patch {
         name: "STRETCH".to_string(),
@@ -1223,7 +1225,8 @@ fn a_hi_q_replayer_allocates_nothing_in_the_mix_path() {
     let index = rack.add(DeviceKind::RePlayer).expect("room for a replayer");
     let state = Arc::clone(&rack.devices()[index].state);
     open_sampler_window(&state);
-    state.set_replayer_sound("STUB".to_string(), stretch_sample(440.0, 2.0), 2.0);
+    // Short enough that the HI-Q one-shot's Drain/Flush tail runs inside the measured window.
+    state.set_replayer_sound("STUB".to_string(), stretch_sample(440.0, 0.25), 0.25);
     state.set_stretch(true);
     state.set_stretch_live(false);
     state.tempo_bpm.set(180.0);

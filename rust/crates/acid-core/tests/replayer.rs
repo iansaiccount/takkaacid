@@ -1139,3 +1139,24 @@ fn hi_q_replayer_keeps_repitch_and_restart_rules() {
         "the continued note keeps its stretched duration, rms {late}"
     );
 }
+
+#[test]
+fn hi_q_replayer_with_no_sample_is_silent_and_finite() {
+    let mut machine = RePlayerMachine::new(SR);
+    machine.set_params(open_tone(), [flat(), flat()], 0.0, true, true);
+    machine.set_stretch(true);
+    machine.set_live(false);
+    machine.note_on(C3, 1.0);
+    assert_eq!(
+        machine.sounding(),
+        0,
+        "no sample starts no voice under HI-Q"
+    );
+    let silent = render(&mut machine, 0.05);
+    assert!(
+        silent
+            .iter()
+            .all(|sample| sample.is_finite() && *sample == 0.0),
+        "a HI-Q replayer with no sample renders finite silence"
+    );
+}

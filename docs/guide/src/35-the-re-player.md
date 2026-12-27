@@ -1,6 +1,6 @@
 # The re-player
 
-![The RE-PLAYER's face on a first run: NO SAMPLE, REPITCH, RESTART and LIVE lit, STRETCH and HI-Q dark, and START in the seventh tone cell](img/re-player-face.png)
+![The RE-PLAYER's face on a first run: NO SAMPLE, REPITCH, RESTART and LIVE lit, STRETCH dark, and START in the seventh tone cell](img/re-player-face.png)
 
 An eighth kind of device: **`RE-PLAYER`** is one monophonic voice over one long sample. Add one with `+` on the strip and
 pick `RE-PLAYER` ([`18-a-rack-of-devices`](18-a-rack-of-devices.md)); it arrives as `RE-PLAYER n` with no sample loaded at

@@ -229,6 +229,13 @@ impl ChopperMachine {
         &self.slices[..self.slice_count]
     }
 
+    /// How many voices in the pool preallocated a spectral engine (tests only): CHOPPER's
+    /// `HI-Q` is the prepared offline rendition, so its voices stay WSOLA-only.
+    #[cfg(test)]
+    pub(crate) fn hi_q_engine_count(&self) -> usize {
+        self.pool.hi_q_engine_count()
+    }
+
     /// The six tone knobs, both LFO settings and the `SPEED` detent (`0 = HALF`, `1 = NORM`, `2 = DOUBLE`).
     pub fn set_params(&mut self, tone: Tone, lfos: [Setting; LFOS], speed: u8) {
         self.speed = speed.min(2);
@@ -790,5 +797,19 @@ impl Chopper {
     /// The rack's performance transpose, in semitones: every note bends, and nothing is saved.
     pub fn set_transpose(&mut self, semitones: i32) {
         self.player.machine.set_transpose(semitones);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chopper_voices_build_no_spectral_engine() {
+        assert_eq!(
+            ChopperMachine::new(48_000.0).hi_q_engine_count(),
+            0,
+            "CHOPPER's offline HI-Q needs no spectral workspace in its voices"
+        );
     }
 }

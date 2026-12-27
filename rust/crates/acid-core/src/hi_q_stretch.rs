@@ -5,8 +5,8 @@
 //! one-time pre-roll with [`AudioStretch::output_seek`] aligns the note's attack to logical
 //! position zero, then blocks feed source at one `tempo_speed` sample per output sample while
 //! `pitch_ratio` updates the transpose factor at a fixed block boundary. One-shots drain the
-//! analysis tail and finish on the stretched span; sustain loops wrap through [`SampleWindow`]
-//! and never finish.
+//! analysis tail, apply a short stop fade and finish on the stretched span; sustain loops wrap
+//! through [`SampleWindow`] and never finish.
 //!
 //! Every buffer is allocated in [`HiqStretch::new`]; [`LiveStretch::reset`] and
 //! [`LiveStretch::next_sample`] allocate nothing and never lock.
@@ -23,6 +23,8 @@ const OUTPUT_BLOCK: usize = 64;
 /// buffers allocated in [`HiqStretch::new`].
 const MIN_TEMPO: f64 = 0.25;
 const MAX_TEMPO: f64 = 4.0;
+/// Output-time stop fade at the end of a one-shot region, in seconds.
+const STOP_FADE_SECONDS: f32 = 0.010;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Stage {
@@ -43,6 +45,8 @@ enum Stage {
 pub struct HiqStretch {
     stretch: AudioStretch<f32>,
     output_latency: usize,
+    /// Length of the one-shot output stop fade, in output samples.
+    stop_fade: f64,
     /// Reused for the initial pre-roll input and the final `flush_with_rate` output.
     scratch: Vec<f32>,
     /// One block of source samples fed to `process`.
@@ -96,6 +100,7 @@ impl HiqStretch {
         Self {
             stretch,
             output_latency,
+            stop_fade: (f64::from(sr) * f64::from(STOP_FADE_SECONDS)).max(1.0),
             scratch: vec![0.0; scratch_len],
             input: vec![0.0; input_len],
             output: vec![0.0; OUTPUT_BLOCK],
@@ -375,7 +380,14 @@ impl LiveStretch for HiqStretch {
 
         let raw = self.output[self.out_index];
         self.out_index += 1;
-        let value = if raw.is_finite() { raw } else { 0.0 };
+        let mut value = if raw.is_finite() { raw } else { 0.0 };
+        if !looped {
+            // A short stop fade to silence at the one-shot's end so the cut does not click.
+            let remaining = (span - self.output_pos) / self.block_tempo;
+            if remaining < self.stop_fade {
+                value *= (remaining / self.stop_fade).clamp(0.0, 1.0) as f32;
+            }
+        }
         self.output_pos += self.block_tempo;
         let done = !looped && self.output_pos >= span;
         if done {

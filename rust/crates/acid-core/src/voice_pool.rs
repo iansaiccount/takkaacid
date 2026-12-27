@@ -256,6 +256,15 @@ impl VoicePool {
         self.voices.iter().filter(|voice| voice.is_active()).count()
     }
 
+    /// How many voices preallocated the spectral `HI-Q` engine (tests only).
+    #[cfg(test)]
+    pub(crate) fn hi_q_engine_count(&self) -> usize {
+        self.voices
+            .iter()
+            .filter(|voice| voice.has_hi_q_engine())
+            .count()
+    }
+
     /// Whether a keyboard key holds `midi`: a sequence note is not a keyboard key.
     pub(crate) fn is_held(&self, midi: u8) -> bool {
         self.voices
@@ -437,5 +446,28 @@ impl VoicePool {
             // `Amp` swings around unity, so a tremolo at full depth dips to half rather than cutting the note.
             *slot = sum * (1.0 + modulation.amp);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn voice_pool_builds_hi_q_engines_only_when_asked() {
+        let sampler = VoicePool::new(
+            48_000.0,
+            Tone::LAUNCH,
+            AmpEnvSettings::sampler_launch(),
+            true,
+        );
+        assert_eq!(sampler.hi_q_engine_count(), VOICES);
+        let wsola_only = VoicePool::new(
+            48_000.0,
+            Tone::LAUNCH,
+            AmpEnvSettings::sampler_launch(),
+            false,
+        );
+        assert_eq!(wsola_only.hi_q_engine_count(), 0);
     }
 }
