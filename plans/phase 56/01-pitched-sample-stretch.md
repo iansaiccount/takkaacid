@@ -188,7 +188,7 @@ engine (no new crates), egui live-panel tests, `no_alloc` allocator tests.
   `VoicePool::set_stretch`/`set_tempo_speed`; `SamplerMachine::set_stretch`/`set_bpm`, `Sampler::set_stretch`,
   `PolySampler::set_stretch`; `RePlayerMachine::set_stretch`/`set_bpm`, `RePlayer::set_stretch`.
 
-- [ ] **Step 1: Write the failing core tests.**
+- [x] **Step 1: Write the failing core tests.**
   - In `tests/sampler.rs`: `stretch_keeps_duration_while_a_higher_key_raises_pitch` (600 Hz zone, root 60; key 60 vs
     72 with `set_stretch(true)`: same NORM-length duration ± small, dominant Hz 600 vs 1200; `set_stretch(false)` key 72
     is shorter and repitched); `stretch_scales_duration_with_tempo_at_fixed_pitch` (`set_bpm(260)` halves duration at
@@ -202,8 +202,8 @@ engine (no new crates), egui live-panel tests, `no_alloc` allocator tests.
     48 native pitch, 60 octave up); `replayer_repitch_off_with_stretch_keeps_root_pitch_and_follows_tempo` (REPITCH off,
     STRETCH on: both keys root pitch; tempo 260 halves duration); `replayer_restart_off_carries_a_stretch_position`
     (RESTART off + stretch on, new note while sounding keeps source position and mode).
-- [ ] **Step 2: Run and confirm the failures.**
-- [ ] **Step 3: Implement the wiring.**
+- [x] **Step 2: Run and confirm the failures.**
+- [x] **Step 3: Implement the wiring.**
   - `Voice`: allocate the `Wsola` engine once for sample voices only (`Voice::sample`, not oscillator `Voice::new`);
     `set_stretch` updates the request, `note_at` snapshots it into the sounding mode, `note_continue` preserves the
     sounding mode/position, `set_tempo_speed` updates the live speed; `tick` for a stretched sample calls
@@ -217,8 +217,8 @@ engine (no new crates), egui live-panel tests, `no_alloc` allocator tests.
     using `tempo_speed(bpm)` and call it from the outer `set_bpm` (`Sampler`, `PolySampler`, `RePlayer`), keeping the
     sequencer/bridge updates. `ChopperMachine`/`Chopper` keep their existing offline stretch path and never enable the
     live stretch request this round.
-- [ ] **Step 4: Run tests and full gates.**
-- [ ] **Step 5: Update `## Progress` and commit** (`git commit -m "Wire per-voice live stretch into the sample players"`).
+- [x] **Step 4: Run tests and full gates.**
+- [x] **Step 5: Update `## Progress` and commit** (`git commit -m "Wire per-voice live stretch into the sample players"`).
 
 ---
 
@@ -405,3 +405,17 @@ engine (no new crates), egui live-panel tests, `no_alloc` allocator tests.
   stop-fade + loop-edge + sample-rate tests). Deferred/noted: `voice.rs::read_sample` duplicate is Task 2's shared-map
   refactor; WSOLA search cost (~147 reads/output sample per voice) is recorded for the ear/CPU check and may be tuned
   later; `no_alloc` app test lands in Task 4.
+
+- **Task 2 (Voice, pool and sample-player machine wiring)** — done. `Voice` owns a sample-only `StretchState` with the
+  preallocated `Wsola` engine, `set_stretch`/`set_tempo_speed`, note-on mode snapshot and `note_continue` preservation,
+  per-sample `next_sample(... hz / root_hz)` with live pitch/tempo, `sample_finished` for stretched one-shots vs loops,
+  panic reset, and the tape path now reads through `SampleWindow::read` (the duplicate `voice.rs::read_sample` is gone).
+  `VoicePool` stores and re-states `stretch`/`tempo_speed`; `SamplerMachine`/`RePlayerMachine` add `set_stretch`/`set_bpm`
+  via `tempo_speed`, with outer `Sampler`/`PolySampler`/`RePlayer` forwarding `set_bpm`; CHOPPER untouched. Nine new
+  core tests in `tests/sampler.rs`/`poly_sampler.rs`/`replayer.rs` (plus empty-sample finish, `sample_finished` loop/
+  one-shot and panic-reset tests) pass; gates from `rust/`: `cargo nextest run --workspace` (2722 passed, 1 skipped),
+  `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check` all green. Committed as `Wire per-voice
+  live stretch into the sample players` (`6795cf93`) and `Fix stretch pool state and empty-sample finish` (`fe1a53ce`).
+  Review round approved; minors fixed in `fe1a53ce` (one source of truth for pool stretch/tempo, empty stretched
+  sample finishes, unit coverage for `sample_finished`/panic) and notes recorded for pre-refactor f64 fade exactness
+  and duplicated test helper names in core test files.
