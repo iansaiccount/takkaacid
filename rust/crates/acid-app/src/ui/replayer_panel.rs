@@ -424,7 +424,7 @@ fn draw_keys(
             }
         }
     }
-    sample_stretch::draw(state, shared, ui, stretch_rect(l, s), s, p);
+    sample_stretch::draw(state, shared, ui, stretch_rect(l, s), s, p, learning);
 }
 
 /// What the sample heading says: the loaded sample's name, `MISSING` when a saved name has no audio behind it, and

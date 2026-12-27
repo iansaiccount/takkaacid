@@ -58,14 +58,9 @@ impl<'a> SampleWindow<'a> {
         }
     }
 
-    /// Whether the region has a usable sustain loop.
+    /// Whether the region has a usable sustain loop; malformed loops behave as one-shots.
     pub fn is_looped(&self) -> bool {
-        match self.region.sustain {
-            Some(sustain) => {
-                sustain.start.is_finite() && sustain.end.is_finite() && sustain.end > sustain.start
-            }
-            None => false,
-        }
+        self.region.is_looped()
     }
 
     /// One sample at a logical position inside the region, or `None` past a one-shot region's end
@@ -158,7 +153,7 @@ pub struct StretchSample {
 
 /// A per-voice live duration/pitch engine. All state is preallocated; `reset` and `next_sample`
 /// allocate nothing.
-pub trait LiveStretch {
+pub trait LiveStretch: Send {
     fn reset(&mut self);
 
     /// Pull one output sample. `tempo_speed = bpm / DEFAULT_BPM` sets duration and `pitch_ratio =
@@ -289,9 +284,18 @@ impl Wsola {
             return 0.0;
         }
 
+        // The Cauchy-Schwarz maximum for the normalised score is `sqrt(template_energy)`. When the
+        // nominal start already reaches it (the tape-identical tempo == pitch case), no candidate
+        // can score higher, so stop instead of scanning the whole radius.
+        let maximum = template_energy.sqrt();
+        let at_maximum = |score: f64| score >= maximum - 1e-9 * maximum.max(1.0);
+
         let radius = self.search_radius as i64;
         let mut best_offset = 0i64;
         let mut best_score = self.score(source, nominal, pitch);
+        if at_maximum(best_score) {
+            return 0.0;
+        }
         let mut d = SEARCH_COARSE_STEP as i64;
         while d <= radius {
             for candidate in [d, -d] {
@@ -299,6 +303,9 @@ impl Wsola {
                 if score > best_score + 1e-9 {
                     best_score = score;
                     best_offset = candidate;
+                    if at_maximum(best_score) {
+                        return best_offset as f64;
+                    }
                 }
             }
             d += SEARCH_COARSE_STEP as i64;
@@ -314,6 +321,9 @@ impl Wsola {
             if score > best_score + 1e-9 {
                 best_score = score;
                 best_offset = candidate;
+                if at_maximum(best_score) {
+                    break;
+                }
             }
         }
         best_offset as f64

@@ -66,6 +66,17 @@ impl Region {
         (self.end - self.start).max(0.0)
     }
 
+    /// Whether the region has a usable sustain loop: finite bounds with `start < end`. A malformed
+    /// loop is treated as a one-shot everywhere a region is read or finished.
+    pub fn is_looped(&self) -> bool {
+        match self.sustain {
+            Some(sustain) => {
+                sustain.start.is_finite() && sustain.end.is_finite() && sustain.end > sustain.start
+            }
+            None => false,
+        }
+    }
+
     /// The one place every region invariant is decided: `0 <= start < end <= len`, and when a sustain loop is present
     /// `0 <= sustain.start < sustain.end <= len` — the loop is independent of the playback start and end and may start at
     /// the playback end and run to the end of the file. Load, import and the card all go through it, so a hand-edited
@@ -136,7 +147,7 @@ impl Zone {
 
     /// Whether a held note wraps inside the region's sustain loop. Derived from the region, so the two cannot disagree.
     pub fn looped(&self) -> bool {
-        self.region.sustain.is_some()
+        self.region.is_looped()
     }
 }
 

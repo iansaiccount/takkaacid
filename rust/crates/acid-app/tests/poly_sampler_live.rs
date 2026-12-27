@@ -2775,12 +2775,31 @@ fn the_poly_sampler_face_has_a_stretch_key() {
         text.iter().any(|line| line == "STRETCH"),
         "the poly sampler face paints STRETCH: {text:?}"
     );
+    let palette = theme::palette(Scheme::Black);
+    let colour_of = |frame: &FullOutput, label: &str| {
+        painted_text_colours(frame)
+            .into_iter()
+            .find(|(text, _)| text == label)
+            .unwrap_or_else(|| panic!("{label} painted"))
+            .1
+    };
+    assert_eq!(
+        colour_of(&frame, "STRETCH"),
+        palette.silkscreen,
+        "STRETCH is unlit at launch"
+    );
 
     assert!(!shared.stretch(), "STRETCH is off at launch");
     panel.dirty = false;
     click(&ctx, &mut panel, &shared, stretch.center());
     assert!(shared.stretch(), "clicking STRETCH turns it on");
     assert!(panel.dirty, "toggling STRETCH marks the session unsaved");
+    let lit = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    assert_eq!(
+        colour_of(&lit, "STRETCH"),
+        palette.lit_ink,
+        "STRETCH turns lit after the click"
+    );
     panel.dirty = false;
     click(&ctx, &mut panel, &shared, stretch.center());
     assert!(!shared.stretch(), "clicking STRETCH again turns it off");

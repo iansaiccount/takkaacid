@@ -490,3 +490,191 @@ fn wsola_new_survives_invalid_sample_rates() {
         assert!(finished, "sample rate {sample_rate} did not finish");
     }
 }
+
+/// Deterministic white noise, so non-periodic cases are reproducible.
+fn noise(len: usize) -> Vec<f32> {
+    let mut state = 0x1234_5678u32;
+    (0..len)
+        .map(|_| {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            (state as f32 / u32::MAX as f32) * 2.0 - 1.0
+        })
+        .collect()
+}
+
+/// A three-tone, non-periodic-across-grains source (950 Hz is not harmonically related to 300/600).
+fn multi_tone(len: usize) -> Vec<f32> {
+    (0..len)
+        .map(|i| {
+            let t = i as f32 / SR;
+            0.5 * (2.0 * PI * 300.0 * t).sin()
+                + 0.3 * (2.0 * PI * 600.0 * t).sin()
+                + 0.2 * (2.0 * PI * 950.0 * t).sin()
+        })
+        .collect()
+}
+
+/// Direct projection of `buf` at `hz`, like the sampler tests' `amplitude_at`.
+fn amplitude_at(buf: &[f32], hz: f32) -> f32 {
+    let mut re = 0.0f64;
+    let mut im = 0.0f64;
+    for (index, &sample) in buf.iter().enumerate() {
+        let phase = std::f64::consts::TAU * f64::from(hz) * index as f64 / f64::from(SR);
+        re += f64::from(sample) * phase.cos();
+        im += f64::from(sample) * phase.sin();
+    }
+    (2.0 * (re * re + im * im).sqrt() / buf.len() as f64) as f32
+}
+
+fn max_jump(samples: &[f32]) -> f32 {
+    samples
+        .windows(2)
+        .map(|pair| (pair[1] - pair[0]).abs())
+        .fold(0.0f32, f32::max)
+}
+
+fn short_rms_range(samples: &[f32], window: usize) -> (f64, f64) {
+    let values: Vec<f64> = samples.chunks(window).map(rms).collect();
+    let low = values.iter().fold(f64::INFINITY, |a, &b| a.min(b));
+    let high = values.iter().fold(0.0f64, |a, &b| a.max(b));
+    (low, high)
+}
+
+fn last_audible(samples: &[f32]) -> usize {
+    samples
+        .iter()
+        .rposition(|value| value.abs() > 0.05)
+        .map_or(0, |index| index + 1)
+}
+
+#[test]
+fn non_periodic_noise_keeps_length_level_and_overlap_continuity() {
+    let source = noise(24_000);
+    let base_rms = rms(&source);
+    let base_jump = max_jump(&source);
+    for (tempo, pitch) in [(2.0f32, 1.0f32), (1.0, 2.0), (0.5, 1.0)] {
+        let out = render(&source, Region::whole(source.len()), tempo, pitch);
+        let expected = (source.len() as f64 / f64::from(tempo)) as usize;
+        assert!(
+            out.len().abs_diff(expected) <= 2,
+            "tempo {tempo} pitch {pitch}: len {} expected {expected}",
+            out.len()
+        );
+        let middle = &out[out.len() / 10..out.len() * 9 / 10];
+        let level = rms(middle);
+        // Overlapping uncorrelated grains lower RMS by about 0.87 (-1.2 dB): bounded, never silent, never louder.
+        assert!(
+            level > base_rms * 0.8 && level < base_rms * 1.05,
+            "tempo {tempo} pitch {pitch}: rms {level} vs source {base_rms}"
+        );
+        let (low, high) = short_rms_range(middle, 480);
+        assert!(
+            low > base_rms * 0.65 && high < base_rms * 1.1,
+            "tempo {tempo} pitch {pitch}: short-window rms {low}..{high} vs source {base_rms}"
+        );
+        assert!(
+            max_jump(&out) <= base_jump * 1.1,
+            "tempo {tempo} pitch {pitch}: jump {} vs source {base_jump}",
+            max_jump(&out)
+        );
+    }
+}
+
+#[test]
+fn non_periodic_multitone_keeps_its_spectral_peaks() {
+    let source = multi_tone(24_000);
+    let base_rms = rms(&source);
+    for (tempo, pitch) in [(2.0f32, 1.0f32), (1.0, 2.0), (0.5, 1.0)] {
+        let out = render(&source, Region::whole(source.len()), tempo, pitch);
+        let expected = (source.len() as f64 / f64::from(tempo)) as usize;
+        assert!(
+            out.len().abs_diff(expected) <= 2,
+            "tempo {tempo} pitch {pitch}: len {} expected {expected}",
+            out.len()
+        );
+        let middle = &out[out.len() / 10..out.len() * 9 / 10];
+        for (source_hz, expected_amp) in [(300.0f32, 0.5f32), (600.0, 0.3), (950.0, 0.2)] {
+            let measured = amplitude_at(middle, source_hz * pitch);
+            assert!(
+                (measured - expected_amp).abs() < 0.03,
+                "tempo {tempo} pitch {pitch}: {} Hz amp {measured} expected {expected_amp}",
+                source_hz * pitch
+            );
+        }
+        assert!(
+            (rms(middle) - base_rms).abs() < 0.03,
+            "tempo {tempo} pitch {pitch}: rms {} vs {base_rms}",
+            rms(middle)
+        );
+    }
+}
+
+#[test]
+fn non_periodic_burst_starts_and_ends_at_the_scaled_time() {
+    // A burst of noise from 0.25 s to 0.333 s in a 0.5 s file. With pitch independent of duration, the burst's
+    // output time is `source / tempo`, including at pitch 2 where the waveform itself is resampled faster.
+    let mut source = vec![0.0f32; 24_000];
+    let noise = noise(24_000);
+    source[12_000..16_000].copy_from_slice(&noise[12_000..16_000]);
+    let tolerance = 900usize;
+    for (tempo, pitch) in [(2.0f32, 1.0f32), (1.0, 2.0), (0.5, 1.0)] {
+        let out = render(&source, Region::whole(source.len()), tempo, pitch);
+        let onset = out
+            .iter()
+            .position(|value| value.abs() > 0.05)
+            .unwrap_or(out.len());
+        let ended = last_audible(&out);
+        let expected_onset = (12_000.0 / f64::from(tempo)) as usize;
+        let expected_end = (16_000.0 / f64::from(tempo)) as usize;
+        assert!(
+            onset.abs_diff(expected_onset) <= tolerance,
+            "tempo {tempo} pitch {pitch}: onset {onset} expected {expected_onset}"
+        );
+        assert!(
+            ended.abs_diff(expected_end) <= tolerance,
+            "tempo {tempo} pitch {pitch}: end {ended} expected {expected_end}"
+        );
+    }
+}
+
+#[test]
+fn region_is_looped_rejects_malformed_sustain_loops() {
+    assert!(!Region::whole(1000).is_looped());
+    let valid = Region {
+        start: 0.0,
+        end: 1000.0,
+        sustain: Some(Loop {
+            start: 200.0,
+            end: 400.0,
+        }),
+    };
+    assert!(valid.is_looped());
+    for sustain in [
+        Loop {
+            start: 400.0,
+            end: 400.0,
+        },
+        Loop {
+            start: 400.0,
+            end: 300.0,
+        },
+        Loop {
+            start: f32::NAN,
+            end: 400.0,
+        },
+        Loop {
+            start: 100.0,
+            end: f32::INFINITY,
+        },
+    ] {
+        let malformed = Region {
+            start: 0.0,
+            end: 1000.0,
+            sustain: Some(sustain),
+        };
+        assert!(!malformed.is_looped(), "malformed {sustain:?}");
+        assert!(!SampleWindow::new(&[0.0; 1000], malformed, 20.0).is_looped());
+    }
+}

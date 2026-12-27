@@ -838,7 +838,15 @@ pub(super) fn draw(
     // `DENSITY` and `SCALE` already mean something here; what it lacked was a row to draw them in.
     row_perform::draw(state, shared, ui, l, s, p);
     // The band's upper row keeps its left cell for the shared `STRETCH` key.
-    sample_stretch::draw(state, shared, ui, sample_stretch::stretch_cell(l, s), s, p);
+    sample_stretch::draw(
+        state,
+        shared,
+        ui,
+        sample_stretch::stretch_cell(l, s),
+        s,
+        p,
+        learning,
+    );
 }
 
 /// The `ZONE` selector: which zone of the patch a key outside its map falls back to.

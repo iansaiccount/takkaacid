@@ -29,6 +29,7 @@ pub fn draw(
     rect: Rect,
     s: f32,
     p: &theme::Palette,
+    learning: bool,
 ) {
     let kind = state.showing_kind();
     let target = sample_stretch_control::learn_target(state.face_device());
@@ -52,7 +53,7 @@ pub fn draw(
     if !clicked {
         return;
     }
-    if learn::active(state.learn) {
+    if learning {
         let performance = Arc::clone(&state.performance);
         learn::pick(state, &performance, target);
     } else {

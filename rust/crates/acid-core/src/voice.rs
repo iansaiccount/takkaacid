@@ -159,11 +159,17 @@ impl Source {
 /// The live-stretch state a sample voice owns: its WSOLA workspace, the player's request, the mode
 /// the sounding note was struck with, live tempo speed, and whether a stretched one-shot has ended.
 struct StretchState {
-    engine: Wsola,
+    /// The preallocated engine behind the `LiveStretch` seam: another algorithm is a drop-in here.
+    engine: Box<dyn LiveStretch>,
     requested: bool,
     active: bool,
     tempo_speed: f32,
     finished: bool,
+}
+
+/// The one factory point that picks the live-stretch engine a sample voice is built with.
+fn stretch_engine(sample_rate: f32) -> Box<dyn LiveStretch> {
+    Box::new(Wsola::new(sample_rate))
 }
 
 pub struct Voice {
@@ -316,7 +322,7 @@ impl Voice {
         amp_env.set_decay_seconds(param::decay_seconds(DEFAULT_DECAY_KNOB));
 
         let stretch = matches!(&source, Source::Sample { .. }).then(|| StretchState {
-            engine: Wsola::new(sample_rate),
+            engine: stretch_engine(sample_rate),
             requested: false,
             active: false,
             tempo_speed: 1.0,
@@ -543,7 +549,7 @@ impl Voice {
                     && stretch.active
                 {
                     // A sustain loop never finishes; a stretched one-shot ends when its engine says so.
-                    return stretch.finished && region.sustain.is_none();
+                    return stretch.finished && !region.is_looped();
                 }
                 *position >= region.end
             }

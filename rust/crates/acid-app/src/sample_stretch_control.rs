@@ -16,8 +16,10 @@ use crate::ui::tips;
 pub const LABEL: &str = "STRETCH";
 
 /// The mapping and learn browser's label for the shared `STRETCH` target, distinct from `CHOPPER`'s `STRETCH`.
+///
+/// An independent caption rather than the tip's title: renaming the hover help must not silently rename the mapping.
 pub fn target_label() -> &'static str {
-    tip().tip().title
+    "STRETCH MODE"
 }
 
 /// The hover help for the pitched sample players' `STRETCH` key.
@@ -71,7 +73,11 @@ mod tests {
         assert!(LABEL.is_ascii());
         assert_eq!(target_label(), "STRETCH MODE");
         let tip = tip().tip();
-        assert_eq!(tip.title, "STRETCH MODE");
+        assert_eq!(
+            tip.title,
+            target_label(),
+            "the tip and the mapping label are the same caption"
+        );
         assert!(tip.title.is_ascii(), "title is ASCII");
         assert!(tip.what.is_ascii(), "tip text is ASCII");
         for other in tips::Control::ALL {

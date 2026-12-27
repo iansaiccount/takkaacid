@@ -1876,3 +1876,116 @@ fn a_stretch_loop_keeps_wrapping_at_the_same_pitch() {
         );
     }
 }
+
+#[test]
+fn a_stretched_note_follows_a_glide_without_changing_duration() {
+    let render = |glide: bool| {
+        let mut machine = SamplerMachine::new(SR, Arc::new(stretch_patch(Region::whole(0))));
+        machine.set_bpm(130.0);
+        machine.set_stretch(true);
+        let id = machine.strike(C4, 1.0, false).expect("the zone plays");
+        let mut buf = vec![0.0f32; 12_000];
+        machine.render(&mut buf);
+        if glide {
+            assert!(machine.glide_note(id, C4 + 12), "glide finds the voice");
+        }
+        let mut tail = vec![0.0f32; 36_000];
+        machine.render(&mut tail);
+        buf.extend_from_slice(&tail);
+        buf
+    };
+    let flat = render(false);
+    let glided = render(true);
+    let before = dominant_hz(&glided[4_000..10_000], SR);
+    let after = dominant_hz(&glided[21_000..23_500], SR);
+    assert!((before - 600.0).abs() < 20.0, "before glide {before} Hz");
+    assert!(
+        (after - 1_200.0).abs() < 50.0,
+        "an octave glide raises the stretched voice to 1200 Hz, got {after}"
+    );
+    let flat_len = last_audible(&flat, 1e-3);
+    let glided_len = last_audible(&glided, 1e-3);
+    assert!(
+        flat_len.abs_diff(glided_len) <= 500,
+        "a glide does not change the stretched duration: flat {flat_len}, glided {glided_len}"
+    );
+}
+
+#[test]
+fn a_stretched_note_follows_an_lfo_on_pitch_without_changing_duration() {
+    let lfo = |depth: f32| Setting {
+        rate: 0.85,
+        shape: Shape::Sine,
+        dest: Dest::Pitch,
+        depth,
+        retrigger: 0,
+    };
+    let render = |depth: f32| {
+        let mut machine = SamplerMachine::new(SR, Arc::new(stretch_patch(Region::whole(0))));
+        machine.set_bpm(130.0);
+        machine.set_stretch(true);
+        machine.set_params(open_tone(), [lfo(depth), flat()], 0);
+        machine.note_on(C4, 1.0);
+        let mut buf = vec![0.0f32; 36_000];
+        machine.render(&mut buf);
+        buf
+    };
+    let flat = render(0.0);
+    let swung = render(1.0);
+    let flat_len = last_audible(&flat, 1e-3);
+    let swung_len = last_audible(&swung, 1e-3);
+    assert!(
+        flat_len.abs_diff(swung_len) <= 500,
+        "a pitch LFO does not change the stretched duration: flat {flat_len}, swung {swung_len}"
+    );
+    let values: Vec<f32> = swung[..24_000]
+        .chunks(1_200)
+        .map(|window| dominant_hz(window, SR))
+        .collect();
+    let low = values.iter().fold(f32::INFINITY, |m, v| m.min(*v));
+    let high = values.iter().fold(0.0f32, |m, v| m.max(*v));
+    assert!(
+        low < 400.0 && high > 900.0,
+        "STRETCH follows the pitch LFO across its swing, measured {low}..={high}"
+    );
+}
+
+#[test]
+fn a_stretched_note_follows_a_mid_note_tuning_change_without_changing_duration() {
+    let render = |retune: bool| {
+        let mut machine = SamplerMachine::new(SR, Arc::new(stretch_patch(Region::whole(0))));
+        machine.set_bpm(130.0);
+        machine.set_stretch(true);
+        machine.set_params(open_tone(), [flat(), flat()], 0);
+        machine.note_on(C4, 1.0);
+        let mut buf = vec![0.0f32; 12_000];
+        machine.render(&mut buf);
+        if retune {
+            let tone = Tone {
+                tuning: 0.75,
+                ..open_tone()
+            };
+            machine.set_params(tone, [flat(), flat()], 0);
+        }
+        let mut tail = vec![0.0f32; 36_000];
+        machine.render(&mut tail);
+        buf.extend_from_slice(&tail);
+        buf
+    };
+    let flat = render(false);
+    let retuned = render(true);
+    let before = dominant_hz(&retuned[4_000..10_000], SR);
+    let after = dominant_hz(&retuned[13_000..20_000], SR);
+    assert!((before - 600.0).abs() < 20.0, "before retune {before} Hz");
+    let expected = 600.0 * 2f32.powf(6.0 / 12.0);
+    assert!(
+        (after - expected).abs() < 40.0,
+        "TUNING +6 semitones raises the stretched voice to {expected} Hz, got {after}"
+    );
+    let flat_len = last_audible(&flat, 1e-3);
+    let retuned_len = last_audible(&retuned, 1e-3);
+    assert!(
+        flat_len.abs_diff(retuned_len) <= 500,
+        "a live TUNING change does not change the stretched duration: flat {flat_len}, retuned {retuned_len}"
+    );
+}
