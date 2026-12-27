@@ -4,6 +4,7 @@ pub mod audio;
 pub mod automation;
 pub mod break_banks;
 pub mod chopper_control;
+pub mod chopper_stretch;
 pub mod clipboard;
 pub mod decoder;
 pub mod demo;

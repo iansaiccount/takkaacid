@@ -275,7 +275,7 @@ built with `cc`, egui live-panel tests.
 - Produces: `ChopperStretch`, `ChopperBreak.stretch`, `attach_chopper_stretch`, `chopper_stretch::{render_break,
   prepare, pump}`, renderer wiring and `main`'s per-frame pump.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - `chopper_live.rs`: `stretch_renditions_are_prepared_only_when_asked` (`prepare`/`pump` with stretch off does
     nothing; with stretch on publishes `half`/`double` with expected lengths and leaves `SPEED` mode path untouched);
     `marker_moves_keep_renditions_and_a_break_swap_clears_them` (`set_chopper_break` same sample `Arc` preserves pointer;
@@ -285,15 +285,15 @@ built with `cc`, egui live-panel tests.
   - `no_alloc.rs`: add `a_stretching_chopper_allocates_nothing_in_the_mix_path` (or extend the existing chopper test):
     build break, set `chopper_stretch(true)` and `HALF`, call `chopper_stretch::pump(&rack, RATE)` before the measured
     window, render warm-up then 25 blocks through `Mixer`, assert peak > 0 and `count() == 0`.
-- [ ] **Step 2: Run and confirm the failures.**
-- [ ] **Step 3: Implement the state/rendition seam and renderer wiring.**
+- [x] **Step 2: Run and confirm the failures.**
+- [x] **Step 3: Implement the state/rendition seam and renderer wiring.**
   Add `ChopperStretch`/`ChopperBreak.stretch` (preserve on same sample, drop on new sample), `attach_chopper_stretch`
   (pointer-checked); create `chopper_stretch.rs` with `render_break`, `prepare`, `pump` using exhaustive `DeviceKind`
   matches; call `pump` in `main::service_kits` after `fill_chopper_breaks` (and after rate republish on the same
   frame); in `renderer::service_chopper` when the `ChopperBreak` `Arc` changes call `set_break`, then
   `set_stretched(latest.stretch…)`; always call `chopper.set_stretch(self.state.chopper_stretch())`.
-- [ ] **Step 4: Run tests and full gates.**
-- [ ] **Step 5: Update `## Progress` and commit** (`git commit -m "Prepare CHOPPER stretch renditions on the UI thread"`).
+- [x] **Step 4: Run tests and full gates.**
+- [x] **Step 5: Update `## Progress` and commit** (`git commit -m "Prepare CHOPPER stretch renditions on the UI thread"`).
 
 ---
 
@@ -391,3 +391,18 @@ built with `cc`, egui live-panel tests.
   line; TDD compile failures confirmed first. Gates from `rust/`: `cargo nextest run --workspace` (2680 passed, 1
   skipped), `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check` all green. Committed as
   `Add the CHOPPER STRETCH control, v49 save and learn target`. Guide, README and screenshots untouched (Task 5).
+- **Task 4 (UI-thread renditions, renderer wiring and audio-path tests)** — done. `state.rs` gains `ChopperStretch
+  { half, double }`, `ChopperBreak.stretch: Option<Arc<ChopperStretch>>`, and `attach_chopper_stretch(source, stretch)
+  -> bool` (ignores a stale sample `Arc`); `set_chopper_break` keeps the renditions when the published sample `Arc` is
+  pointer-equal and drops them on a new sample. New `chopper_stretch.rs` (`render_break` via `stretch_offline` at 0.5 and
+  2.0, `prepare`, `pump` with exhaustive `DeviceKind` matches) is exported from `lib.rs`; `main::service_kits` calls
+  `pump(&self.rack, rate)` after `fill_chopper_breaks` (covering the rate-change republish in the same frame).
+  `renderer::service_chopper` re-attaches `latest.stretch` after `set_break` when the break `Arc` changes and calls
+  `chopper.set_stretch(self.state.chopper_stretch())` each block. Tests: `chopper_live.rs`
+  (`stretch_renditions_are_prepared_only_when_asked`, `marker_moves_keep_renditions_and_a_break_swap_clears_them`
+  incl. rate-change republish, `stretch_mode_plays_half_speed_at_the_breaks_own_pitch`,
+  `speed_mode_still_repitches_the_break`) and `no_alloc.rs`
+  (`a_stretching_chopper_allocates_nothing_in_the_mix_path`) all pass (TDD compile failure confirmed first). Gates
+  from `rust/`: `cargo nextest run --workspace` (2685 passed, 1 skipped),
+  `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check` all green. Committed as
+  `Prepare CHOPPER stretch renditions on the UI thread`. Guide/README/screenshots untouched (Task 5).

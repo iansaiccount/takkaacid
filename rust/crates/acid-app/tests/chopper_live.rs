@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use acid_app::audio::renderer::AudioRenderer;
+use acid_app::chopper_stretch;
 use acid_app::device::{Device, DeviceKind, Rack, Scheme, Transport};
 use acid_app::normalise::CEILING;
 use acid_app::persist;
@@ -19,7 +20,8 @@ use acid_app::ui::{
     stepper, theme,
 };
 use acid_app::wav;
-use acid_core::analysis::{dominant_hz, peak};
+use acid_core::adsr::AmpEnvSettings;
+use acid_core::analysis::{dominant_hz, peak, rms};
 use acid_core::chopper::SLICE_BASE;
 use acid_core::pattern::{DEFAULT_VELOCITY, Grid, Note, Pattern, Step};
 use acid_core::pitch::Pitch;
@@ -1290,6 +1292,343 @@ fn a_chopper_control_can_be_learned_from_the_face() {
             "{control:?} starts listening for a controller"
         );
     }
+}
+
+/// A one-second 600 Hz break whose pattern strikes slice 0 on step 0 and nothing else, with the tone open and the
+/// amp envelope flat so the analysis hears the break's own pitch and the slice's own length.
+fn chopper_playing_a_600hz_break(speed: u8, stretch: bool) -> Arc<SharedState> {
+    let shared = SharedState::for_kind(DeviceKind::Chopper);
+    let len = RATE as usize;
+    let sample: Arc<[f32]> = (0..len)
+        .map(|i| (std::f32::consts::TAU * 600.0 * i as f32 / RATE).sin() * 0.5)
+        .collect::<Vec<_>>()
+        .into();
+    shared.set_chopper_break("tone.wav".to_string(), sample, 0.0, 1.0);
+    shared.set_chopper_speed(speed);
+    shared.set_chopper_stretch(stretch);
+    shared.cutoff.set(1.0);
+    shared.resonance.set(0.0);
+    shared.env_mod.set(0.0);
+    shared.decay.set(1.0);
+    shared.set_amp_env(AmpEnvSettings {
+        attack: 0.0,
+        decay: 1.0,
+        sustain: 1.0,
+        release: 0.0,
+    });
+    shared.set_pattern(Arc::new(
+        Pattern::from_steps([
+            Step::note(Pitch::C, 2),
+            Step::rest(),
+            Step::rest(),
+            Step::rest(),
+            Step::rest(),
+            Step::rest(),
+            Step::rest(),
+            Step::rest(),
+            Step::rest(),
+            Step::rest(),
+            Step::rest(),
+            Step::rest(),
+            Step::rest(),
+            Step::rest(),
+            Step::rest(),
+            Step::rest(),
+        ])
+        .notes_from_steps(),
+    ));
+    shared.tempo_bpm.set(120.0);
+    shared.set_transport(Transport::Playing);
+    shared
+}
+
+/// Render `samples` through a fresh renderer at `RATE` for `shared`'s CHOPPER.
+fn render_chopper(shared: &Arc<SharedState>, samples: usize) -> Vec<f32> {
+    let mut renderer = AudioRenderer::new(RATE, 1, Arc::clone(shared), 256);
+    let mut out = vec![0.0f32; samples];
+    renderer.render_into(&mut out);
+    out
+}
+
+#[test]
+fn stretch_renditions_are_prepared_only_when_asked() {
+    use acid_app::state::ChopperStretch;
+
+    let len = (0.5 * RATE) as usize;
+    let sample: Arc<[f32]> = (0..len)
+        .map(|i| (std::f32::consts::TAU * 600.0 * i as f32 / RATE).sin() * 0.5)
+        .collect::<Vec<_>>()
+        .into();
+
+    // A CHOPPER in a rack with STRETCH off: a pump prepares nothing and leaves the break alone.
+    let mut rack = Rack::from_saved(&persist::SavedState::default());
+    let index = rack.add(DeviceKind::Chopper).expect("room for a CHOPPER");
+    let shared = Arc::clone(&rack.devices()[index].state);
+    shared.set_chopper_break("tone.wav".to_string(), Arc::clone(&sample), 0.0, 0.5);
+    assert!(!shared.chopper_stretch(), "STRETCH launches off");
+    assert!(
+        !chopper_stretch::pump(&rack, RATE),
+        "a pump with STRETCH off prepares nothing"
+    );
+    assert!(
+        shared.chopper_break().stretch.is_none(),
+        "no renditions were attached with STRETCH off"
+    );
+    assert!(
+        !chopper_stretch::prepare(&shared, RATE),
+        "prepare with STRETCH off does nothing"
+    );
+    assert!(shared.chopper_break().stretch.is_none());
+
+    // An empty break with STRETCH on has nothing to stretch.
+    let empty = SharedState::for_kind(DeviceKind::Chopper);
+    empty.set_chopper_stretch(true);
+    assert!(
+        !chopper_stretch::prepare(&empty, RATE),
+        "an empty break has nothing to stretch"
+    );
+    assert!(empty.chopper_break().stretch.is_none());
+
+    // STRETCH on: the next pump publishes both renditions with the expected lengths.
+    shared.set_chopper_stretch(true);
+    assert!(
+        chopper_stretch::pump(&rack, RATE),
+        "the pump prepares the renditions"
+    );
+    let brk = shared.chopper_break();
+    let stretch = brk
+        .stretch
+        .as_ref()
+        .expect("the break carries its renditions");
+    assert!(
+        Arc::ptr_eq(&brk.sample, &sample),
+        "the break keeps its own sample Arc"
+    );
+    assert_eq!(brk.sample.len(), len, "the break's samples are untouched");
+    assert!(
+        (stretch.half.len() as i64 - 2 * len as i64).abs() <= 2,
+        "half is twice the break's length: {} vs {}",
+        stretch.half.len(),
+        len
+    );
+    assert!(
+        (stretch.double.len() as i64 - (len / 2) as i64).abs() <= 2,
+        "double is half the break's length: {} vs {}",
+        stretch.double.len(),
+        len / 2
+    );
+    // A second pump has nothing left to do: the renditions are already attached.
+    assert!(
+        !chopper_stretch::pump(&rack, RATE),
+        "an already prepared break is not recomputed"
+    );
+
+    // `render_break` on a plain slice gives the same lengths without touching any state.
+    let rendered: ChopperStretch = chopper_stretch::render_break(&sample, RATE);
+    assert!(
+        (rendered.half.len() as i64 - 2 * len as i64).abs() <= 2,
+        "render_break's half is twice the length"
+    );
+    assert!(
+        (rendered.double.len() as i64 - (len / 2) as i64).abs() <= 2,
+        "render_break's double is half the length"
+    );
+}
+
+#[test]
+fn marker_moves_keep_renditions_and_a_break_swap_clears_them() {
+    let len = (0.5 * RATE) as usize;
+    let sample: Arc<[f32]> = (0..len)
+        .map(|i| (std::f32::consts::TAU * 600.0 * i as f32 / RATE).sin() * 0.5)
+        .collect::<Vec<_>>()
+        .into();
+    let shared = SharedState::for_kind(DeviceKind::Chopper);
+    shared.set_chopper_stretch(true);
+    shared.set_chopper_break("tone.wav".to_string(), Arc::clone(&sample), 0.0, 0.5);
+    assert!(
+        chopper_stretch::prepare(&shared, RATE),
+        "the break's renditions are prepared"
+    );
+    let prepared = shared
+        .chopper_break()
+        .stretch
+        .clone()
+        .expect("the renditions are attached");
+
+    // A marker move keeps the same sample Arc, so the prepared renditions stay attached by pointer.
+    shared.set_chopper_break("tone.wav".to_string(), Arc::clone(&sample), 0.1, 0.4);
+    let brk = shared.chopper_break();
+    assert!(
+        (brk.bar_start - 0.1).abs() < 1e-6 && (brk.bar_end - 0.4).abs() < 1e-6,
+        "the markers moved: {}..{}",
+        brk.bar_start,
+        brk.bar_end
+    );
+    let kept = brk
+        .stretch
+        .clone()
+        .expect("marker edits keep the renditions");
+    assert!(
+        Arc::ptr_eq(&prepared, &kept),
+        "the same prepared renditions stay attached"
+    );
+    assert!(
+        !chopper_stretch::prepare(&shared, RATE),
+        "the kept renditions are not recomputed"
+    );
+
+    // A new sample — a break swap — drops the renditions and a stale attach of the old sample's renditions is ignored.
+    let other: Arc<[f32]> = (0..len)
+        .map(|i| (std::f32::consts::TAU * 330.0 * i as f32 / RATE).sin() * 0.5)
+        .collect::<Vec<_>>()
+        .into();
+    shared.set_chopper_break("other.wav".to_string(), Arc::clone(&other), 0.0, 0.5);
+    assert!(
+        shared.chopper_break().stretch.is_none(),
+        "a new sample drops the renditions"
+    );
+    let stale = Arc::new(chopper_stretch::render_break(&sample, RATE));
+    assert!(
+        !shared.attach_chopper_stretch(&sample, stale),
+        "a stale sample Arc is ignored"
+    );
+    assert!(
+        shared.chopper_break().stretch.is_none(),
+        "the ignored attach leaves no renditions"
+    );
+
+    // prepare recomputes for the new sample rather than reusing the old renditions.
+    assert!(
+        chopper_stretch::prepare(&shared, RATE),
+        "the new sample is prepared"
+    );
+    let recomputed = shared
+        .chopper_break()
+        .stretch
+        .clone()
+        .expect("renditions for the new sample");
+    assert!(
+        !Arc::ptr_eq(&prepared, &recomputed),
+        "the renditions were recomputed, not reused"
+    );
+    assert!(Arc::ptr_eq(&shared.chopper_break().sample, &other));
+
+    // A rate change re-decodes the stored break at the new rate, publishing a new sample Arc and dropping them too.
+    let data = tempfile::tempdir().unwrap();
+    let source = tempfile::tempdir().unwrap();
+    let path = source.path().join("stored.wav");
+    std::fs::write(&path, two_tone_break()).unwrap();
+    let (name, _stored) = persist::import_break(&path, "stored", RATE, data.path())
+        .expect("the break imports to the store");
+    let mut rack = Rack::from_saved(&persist::SavedState::default());
+    let index = rack.add(DeviceKind::Chopper).expect("room for a CHOPPER");
+    let rack_state = Arc::clone(&rack.devices()[index].state);
+    rack_state.set_chopper_stretch(true);
+    rack_state.set_want_chopper_break(Some(name.clone()));
+    rack_state.set_chopper_break(name.clone(), Arc::from(Vec::new()), 0.0, 0.0);
+    assert!(
+        persist::fill_chopper_breaks(&rack, RATE, data.path()).is_empty(),
+        "the stored break loads"
+    );
+    assert!(
+        chopper_stretch::pump(&rack, RATE),
+        "the decoded break's renditions are prepared"
+    );
+    assert!(rack_state.chopper_break().stretch.is_some());
+
+    assert!(
+        persist::republish_chopper_breaks(&rack, 44_100.0, data.path()).is_empty(),
+        "the stored break re-decodes at the new rate"
+    );
+    let brk = rack_state.chopper_break();
+    assert!(
+        brk.stretch.is_none(),
+        "a rate-change re-decode publishes a new sample and drops the renditions"
+    );
+    assert!(
+        chopper_stretch::pump(&rack, 44_100.0),
+        "the new rate's break is prepared"
+    );
+    let stretch = rack_state
+        .chopper_break()
+        .stretch
+        .clone()
+        .expect("renditions at the new rate");
+    assert!(
+        (stretch.half.len() as i64 - 2 * brk.sample.len() as i64).abs() <= 2,
+        "half is twice the re-decoded break's length: {} vs {}",
+        stretch.half.len(),
+        brk.sample.len()
+    );
+}
+
+#[test]
+fn stretch_mode_plays_half_speed_at_the_breaks_own_pitch() {
+    let shared = chopper_playing_a_600hz_break(0, true);
+    assert!(
+        chopper_stretch::prepare(&shared, RATE),
+        "the renditions are prepared for the break"
+    );
+
+    // A NORM slice is one sixteenth of a 1 s break: 3000 samples, silent by 3600.
+    let norm = render_chopper(&chopper_playing_a_600hz_break(1, false), 7_000);
+    assert!(
+        rms(&norm[3_600..5_400]) < 0.005,
+        "a NORM slice ends at its 3000-sample boundary, got {}",
+        rms(&norm[3_600..5_400])
+    );
+
+    // STRETCH HALF keeps the 600 Hz pitch and lasts twice as long, still sounding where NORM has ended.
+    let stretched = render_chopper(&shared, 7_000);
+    let hz = dominant_hz(&stretched[100..1_300], RATE);
+    assert!(
+        (hz - 600.0).abs() < 20.0,
+        "STRETCH HALF keeps the break's own 600 Hz pitch, got {hz}"
+    );
+    assert!(
+        rms(&stretched[100..5_400]) > 0.1,
+        "STRETCH HALF plays its twice-long slice, got {}",
+        rms(&stretched[100..5_400])
+    );
+    assert!(
+        rms(&stretched[3_600..5_400]) > 0.1,
+        "STRETCH HALF still sounds in the slice's second half, got {}",
+        rms(&stretched[3_600..5_400])
+    );
+    assert!(
+        rms(&stretched[6_600..7_000]) < 0.005,
+        "STRETCH HALF ends at the doubled slice boundary, got {}",
+        rms(&stretched[6_600..7_000])
+    );
+}
+
+#[test]
+fn speed_mode_still_repitches_the_break() {
+    let shared = chopper_playing_a_600hz_break(0, false);
+    assert!(
+        !chopper_stretch::prepare(&shared, RATE),
+        "SPEED mode prepares no renditions"
+    );
+    assert!(
+        shared.chopper_break().stretch.is_none(),
+        "SPEED mode leaves the break with no renditions"
+    );
+    let tape = render_chopper(&shared, 7_000);
+    let hz = dominant_hz(&tape[100..1_300], RATE);
+    assert!(
+        (hz - 300.0).abs() < 20.0,
+        "SPEED HALF repitches the 600 Hz break an octave down, got {hz}"
+    );
+    assert!(
+        rms(&tape[3_600..5_400]) > 0.1,
+        "tape HALF also lasts twice the NORM slice, got {}",
+        rms(&tape[3_600..5_400])
+    );
+    assert!(
+        rms(&tape[6_600..7_000]) < 0.005,
+        "tape HALF ends at the doubled slice boundary, got {}",
+        rms(&tape[6_600..7_000])
+    );
 }
 
 #[test]

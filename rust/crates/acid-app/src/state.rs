@@ -668,7 +668,20 @@ pub const DEFAULT_CHOPPER_SPEED: u8 = 1;
 pub const DEFAULT_CHOPPER_AMOUNT: f32 = 0.25;
 pub const DEFAULT_CHOPPER_STRETCH: bool = false;
 
-/// One CHOPPER break: its name, its decoded samples and the bar markers in seconds.
+/// The CHOPPER's pitch-preserving renditions of one break: `half` at twice its length (`playback_rate = 0.5`), `double`
+/// at half (`2.0`), both computed on the UI thread by [`crate::chopper_stretch`].
+///
+/// One `Arc` in [`ChopperBreak::stretch`] so the renderer compares it per block and the callback only reads the sample
+/// buffers: no library code, lock or allocation on the audio path.
+#[derive(Debug)]
+pub struct ChopperStretch {
+    /// The break stretched to twice its length, at the break's own pitch.
+    pub half: Arc<[f32]>,
+    /// The break stretched to half its length, at the break's own pitch.
+    pub double: Arc<[f32]>,
+}
+
+/// One CHOPPER break: its name, its decoded samples, the bar markers in seconds and the prepared stretch renditions.
 ///
 /// One `Arc` so the UI thread, the save path and the audio renderer all see one break and one marker span, and a swap
 /// is one pointer change: the renderer compares the `Arc` per block and never decodes a file on the audio thread.
@@ -682,6 +695,9 @@ pub struct ChopperBreak {
     pub bar_start: f32,
     /// The bar's `END` marker in seconds; `0.0` means the whole sample.
     pub bar_end: f32,
+    /// The prepared stretch renditions of `sample`, when `STRETCH` asked for them; `None` until the UI thread prepares
+    /// them and after a break swap or rate change drops them.
+    pub stretch: Option<Arc<ChopperStretch>>,
 }
 
 impl Default for ChopperBreak {
@@ -691,6 +707,7 @@ impl Default for ChopperBreak {
             sample: Arc::from(Vec::new()),
             bar_start: 0.0,
             bar_end: 0.0,
+            stretch: None,
         }
     }
 }
@@ -1539,6 +1556,9 @@ impl SharedState {
 
     /// Publish the CHOPPER's break and its bar markers. `bar_end` of `0.0` means the whole sample; the caller resolves
     /// it to the decoded duration when it knows one.
+    ///
+    /// The prepared stretch renditions survive a marker edit — the same sample `Arc` pointer-equal to the old one —
+    /// and are dropped by a new sample (a break swap or a rate-change re-decode).
     pub fn set_chopper_break(
         &self,
         name: String,
@@ -1546,12 +1566,41 @@ impl SharedState {
         bar_start: f32,
         bar_end: f32,
     ) {
+        let previous = self.chopper_break.load_full();
+        let stretch = if Arc::ptr_eq(&previous.sample, &sample) {
+            previous.stretch.clone()
+        } else {
+            None
+        };
         self.chopper_break.store(Arc::new(ChopperBreak {
             name,
             sample,
             bar_start: chopper_marker(bar_start),
             bar_end: chopper_marker(bar_end),
+            stretch,
         }));
+    }
+
+    /// Attach prepared stretch renditions to the published break when `source` is still the sample they describe.
+    /// Answers whether they were attached: a stale `source` — the break swapped while the renditions were computed —
+    /// is ignored, so renditions never describe a different sample.
+    pub fn attach_chopper_stretch(
+        &self,
+        source: &Arc<[f32]>,
+        stretch: Arc<ChopperStretch>,
+    ) -> bool {
+        let current = self.chopper_break.load_full();
+        if !Arc::ptr_eq(&current.sample, source) {
+            return false;
+        }
+        self.chopper_break.store(Arc::new(ChopperBreak {
+            name: current.name.clone(),
+            sample: Arc::clone(&current.sample),
+            bar_start: current.bar_start,
+            bar_end: current.bar_end,
+            stretch: Some(stretch),
+        }));
+        true
     }
 
     /// The break name this device is meant to play, until the frame that knows the rate decodes it.
