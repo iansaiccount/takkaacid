@@ -37,8 +37,8 @@ the dial is dimmed and the card's field reads `0.000` and cannot be edited.
 **`REPITCH` defaults on**: C3 (MIDI 48) plays the sample at its native speed, and each semitone above or below changes its
 speed, an octave up at C4. With `REPITCH` off, every key plays the sample at its native speed, though it still passes
 through the tone filter, so cutoff, resonance and the filter envelope remain audible. The per-device `TRANS -` / `TRANS +`
-transpose shifts playback pitch in both modes, and the tone `TUNING` dial does as it does on every sampler. With `STRETCH`
-on, these keyboard changes set pitch only and leave duration to the session tempo (below).
+transpose shifts playback pitch in both modes, and the tone `TUNING` dial does as it does on every sampler. With `REPITCH`
+on and `STRETCH` on, these keyboard changes set pitch only and leave duration to the session tempo (below).
 
 **`RESTART` defaults on**: every new note starts again at `START` and restarts the amp and filter envelopes. With `RESTART`
 off, a new note while the voice is still held and the sample is still advancing keeps its read position, retunes when

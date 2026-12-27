@@ -741,9 +741,25 @@ for fact in '`STRETCH` key at the far left' \
             '`STRETCH MODE`'; do
   grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
 done
-# Each of the six pages that describe the pitched sample players' upper row or faces must carry the key.
+# Each of the six pages that describe the pitched sample players' upper row or faces must carry the key, and the
+# pages that also mention the CHOPPER's STRETCH key pin their own sampler wording so a rewrite cannot drop it behind
+# the CHOPPER's.
 for page in src/26-the-sampler.md src/27-the-poly-sampler.md src/35-the-re-player.md src/20-reference.md src/04-the-face.md src/10-performance-row.md; do
   grep -qF 'STRETCH' "$page" || { echo "$page omits the pitched sample-player STRETCH key"; exit 1; }
+done
+for fact in 'the sampler'"'"'s and PolySampler'"'"'s `STRETCH` key at the far left (off at launch)' \
+            '`REPITCH`/`RESTART`/`STRETCH` at the left on a RE-PLAYER' \
+            'its `STRETCH` key at the far left of the band'"'"'s upper row (off at launch)'; do
+  grep -qF -- "$fact" "$flat" || { echo "page 04 lost the sample-player STRETCH wording: $fact"; exit 1; }
+done
+for fact in 'the RE-PLAYER keeps its `REPITCH`, `RESTART` and `STRETCH` keys at the left of that row' \
+            'the `STRETCH` key starts dark with tape-style playback; lit, the keyboard sets pitch while'; do
+  grep -qF -- "$fact" "$flat" || { echo "page 10 lost the sample-player STRETCH wording: $fact"; exit 1; }
+done
+for fact in 'on, the keyboard sets pitch while the session tempo sets duration relative to the default `130` BPM, so a 1/16th sample stays a 1/16th at every tempo, sampled at note-on' \
+            '`REPITCH` off keeps every key at the sample'"'"'s native pitch (only `TUNING`/`TRANS` move it), and duration follows tempo in either state; sampled at note-on' \
+            'and the keyboard sets pitch only: `REPITCH` on changes pitch with duration still following tempo, while'; do
+  grep -qF -- "$fact" "$flat" || { echo "page 20 lost the sample-player STRETCH wording: $fact"; exit 1; }
 done
 for fact in '`STRETCH` key at the far left' 'duration follows the session tempo relative to the default `130` BPM' 'a 1/16th sample at `130` BPM stays a 1/16th'; do
   grep -qF -- "$fact" src/26-the-sampler.md || { echo "page 26 lost the STRETCH rule: $fact"; exit 1; }

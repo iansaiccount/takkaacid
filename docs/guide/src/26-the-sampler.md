@@ -166,8 +166,8 @@ voice. At the launch tempo and root key a stretched note sounds the same as a ta
 A sampler plays the **same `Pattern`** the 303 does, so the step row under the LFOs is the acid's own editor: click a step, drag it,
 `SHIFT` for an accent, `alt` for a slide, `COPY` and `PASTE`, `REVERSE`, `TRANS +-`, `GRID`, the banks and the demos all work
 ([`08-writing-steps`](08-writing-steps.md), [`10-performance-row`](10-performance-row.md)). What a slide does is different, and it is
-the whole reason this machine is built on the 303: **a `SLIDE` step glides the recording's pitch**, the tape bending between two notes — and with `STRETCH` on, bending
-the pitch while duration follows tempo — instead of jumping to the next pitch.
+the whole reason this machine is built on the 303: **a `SLIDE` step glides the recording's pitch** — the tape bending between two notes — and with `STRETCH` on, that
+glide bends pitch while duration follows tempo, instead of jumping to the next pitch.
 
 On a sampler, **drag a lit step sideways** to set its note length in whole grid cells — one cell at the shortest, up to the
 end of the bar — and a thin tail bar runs across the keys it holds; an acid's step row ignores sideways drags and a rest
