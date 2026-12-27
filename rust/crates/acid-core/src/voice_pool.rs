@@ -124,20 +124,16 @@ impl VoicePool {
         self.apply_settings();
     }
 
-    /// Live `STRETCH` request, forwarded to all ten voices.
+    /// Live `STRETCH` request, stored and re-stated into all ten voices by [`Self::apply_settings`].
     pub(crate) fn set_stretch(&mut self, on: bool) {
         self.stretch = on;
-        for voice in &mut self.voices {
-            voice.set_stretch(on);
-        }
+        self.apply_settings();
     }
 
-    /// Session tempo speed for live stretch, forwarded to all ten voices.
+    /// Session tempo speed for live stretch, stored and re-stated into all ten voices by [`Self::apply_settings`].
     pub(crate) fn set_tempo_speed(&mut self, tempo_speed: f32) {
         self.tempo_speed = tempo_speed;
-        for voice in &mut self.voices {
-            voice.set_tempo_speed(tempo_speed);
-        }
+        self.apply_settings();
     }
 
     /// A fresh start or resume re-arms both LFO retriggers for the first delivered step.
@@ -359,8 +355,8 @@ impl VoicePool {
         pan.clamp(-1.0, 1.0)
     }
 
-    /// Re-state the tone knobs, the transpose and the amp envelope into every voice, and both LFO settings into the
-    /// LFOs.
+    /// Re-state the tone knobs, the transpose, the amp envelope and the live stretch request into every voice, and both
+    /// LFO settings into the LFOs.
     fn apply_settings(&mut self) {
         let Tone {
             tuning,
@@ -374,6 +370,8 @@ impl VoicePool {
             self.amp_env.decay = decay.clamp(0.0, 1.0);
         }
         let amp_env = self.amp_env;
+        let stretch = self.stretch;
+        let tempo_speed = self.tempo_speed;
         for voice in &mut self.voices {
             // The rack's transpose is on top of the TUNING knob, so both land in one place: the voice's own tuning.
             let semitones = crate::param::pitch_semitones(tuning, self.transpose);
@@ -384,6 +382,8 @@ impl VoicePool {
             voice.set_filter_decay_knob(decay);
             voice.set_amp_env(amp_env);
             voice.set_accent_knob(accent);
+            voice.set_stretch(stretch);
+            voice.set_tempo_speed(tempo_speed);
         }
         for (lfo, setting) in self.lfos.iter_mut().zip(self.lfo_settings) {
             setting.apply_to(lfo);

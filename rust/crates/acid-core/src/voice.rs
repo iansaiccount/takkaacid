@@ -107,9 +107,8 @@ impl Source {
                 fade,
             } => {
                 *ratio = hz / *root_hz;
-                if sample.is_empty() {
-                    return 0.0;
-                }
+                // The stretch branch runs first so an empty sample reaches the engine and marks a zero-span
+                // one-shot finished instead of returning silence forever.
                 if let Some(stretch) = stretch.as_mut()
                     && stretch.active
                 {
@@ -118,6 +117,9 @@ impl Source {
                     let out = stretch.engine.next_sample(&window, tempo_speed, *ratio);
                     stretch.finished = out.finished;
                     return out.sample;
+                }
+                if sample.is_empty() {
+                    return 0.0;
                 }
                 let region = *region;
                 if let Some(sustain) = region.sustain {
@@ -688,6 +690,86 @@ impl Performer for Voice {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sampler::Loop;
+
+    fn ramp(len: usize) -> Arc<[f32]> {
+        (0..len)
+            .map(|i| i as f32 / len as f32)
+            .collect::<Vec<_>>()
+            .into()
+    }
+
+    #[test]
+    fn an_empty_stretched_sample_finishes_instead_of_pinning_a_voice() {
+        let mut voice = Voice::sample(
+            48_000.0,
+            Arc::from(Vec::<f32>::new()),
+            440.0,
+            Region::whole(0),
+        );
+        voice.set_stretch(true);
+        voice.note_on(440.0, false);
+        for _ in 0..4 {
+            assert_eq!(voice.tick(), 0.0);
+        }
+        assert!(
+            voice.sample_finished(),
+            "an empty stretched one-shot is finished, not silently endless"
+        );
+    }
+
+    #[test]
+    fn a_stretched_one_shot_finishes_while_a_sustain_loop_never_does() {
+        let mut one_shot = Voice::sample(48_000.0, ramp(4_800), 440.0, Region::whole(4_800));
+        one_shot.set_stretch(true);
+        one_shot.note_on(440.0, false);
+        assert!(!one_shot.sample_finished());
+        for _ in 0..12_000 {
+            one_shot.tick();
+        }
+        assert!(one_shot.sample_finished(), "the stretched one-shot ends");
+
+        let looped = Region {
+            start: 0.0,
+            end: 4_800.0,
+            sustain: Some(Loop {
+                start: 1_000.0,
+                end: 3_000.0,
+            }),
+        };
+        let mut loop_voice = Voice::sample(48_000.0, ramp(4_800), 440.0, looped);
+        loop_voice.set_stretch(true);
+        loop_voice.note_on(440.0, false);
+        for _ in 0..48_000 {
+            loop_voice.tick();
+        }
+        assert!(
+            !loop_voice.sample_finished(),
+            "a stretched sustain loop never finishes"
+        );
+    }
+
+    #[test]
+    fn panic_resets_a_finished_stretched_engine() {
+        let mut voice = Voice::sample(48_000.0, ramp(4_800), 440.0, Region::whole(4_800));
+        voice.set_stretch(true);
+        voice.note_on(440.0, false);
+        for _ in 0..12_000 {
+            voice.tick();
+        }
+        assert!(voice.sample_finished(), "the stretched one-shot ended");
+
+        voice.panic();
+        assert!(!voice.sample_finished(), "panic clears the finished state");
+        // A reset engine starts its one-shot again; an unreset one would report finished on the very next pull.
+        for _ in 0..4 {
+            voice.tick();
+        }
+        assert!(
+            !voice.sample_finished(),
+            "panic rewound the stretch engine instead of leaving it finished"
+        );
+    }
 
     #[test]
     fn note_continue_keeps_the_sample_position_and_reopens_both_gates() {
