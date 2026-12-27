@@ -87,6 +87,12 @@ pub struct ChopperMachine {
     pool: VoicePool,
     /// The `SPEED` detent: `0 = HALF`, `1 = NORM`, `2 = DOUBLE`.
     speed: u8,
+    /// Whether `HALF`/`DOUBLE` use the pitch-preserving stretched renditions instead of tape repitch.
+    stretch: bool,
+    /// The break stretched to twice its length (`playback_rate = 0.5`), when prepared.
+    stretched_half: Option<Arc<[f32]>>,
+    /// The break stretched to half its length (`playback_rate = 2.0`), when prepared.
+    stretched_double: Option<Arc<[f32]>>,
 }
 
 impl ChopperMachine {
@@ -101,6 +107,9 @@ impl ChopperMachine {
             slice_count: 0,
             pool: VoicePool::new(sample_rate, Tone::LAUNCH, AmpEnvSettings::sampler_launch()),
             speed: 1,
+            stretch: false,
+            stretched_half: None,
+            stretched_double: None,
         }
     }
 
@@ -108,6 +117,8 @@ impl ChopperMachine {
     /// were struck with. The markers are clamped to the break's duration; an empty or reversed span yields no slices.
     pub fn set_break(&mut self, sample: Arc<[f32]>, bar_start: f32, bar_end: f32) {
         self.sample = sample;
+        self.stretched_half = None;
+        self.stretched_double = None;
         let duration = if self.sample_rate > 0.0 {
             self.sample.len() as f32 / self.sample_rate
         } else {
@@ -133,6 +144,19 @@ impl ChopperMachine {
     pub fn set_params(&mut self, tone: Tone, lfos: [Setting; LFOS], speed: u8) {
         self.speed = speed.min(2);
         self.pool.set_tone_and_lfos(tone, lfos);
+    }
+
+    /// Switch `HALF`/`DOUBLE` between tape repitch (`false`) and pitch-preserving stretch (`true`). Sampled at
+    /// note-on, so a sounding voice keeps the mode it was struck with.
+    pub fn set_stretch(&mut self, on: bool) {
+        self.stretch = on;
+    }
+
+    /// Supply the prepared stretched renditions of the current break: `half` at twice the length and `double` at
+    /// half. `None` falls back to tape speed until a rendition is published.
+    pub fn set_stretched(&mut self, half: Option<Arc<[f32]>>, double: Option<Arc<[f32]>>) {
+        self.stretched_half = half;
+        self.stretched_double = double;
     }
 
     /// Set the machine's ADSR amp envelope. Re-stating unchanged settings costs no work.
@@ -211,18 +235,43 @@ impl ChopperMachine {
         owner: Owner,
     ) -> Option<usize> {
         let slice = self.slice_for(midi)?;
-        let sample = Arc::clone(&self.sample);
-        let region = Region {
-            start: slice.start,
-            end: slice.end,
-            sustain: None,
-        }
-        .clamped(sample.len());
+        let speed = self.speed;
+        let tape = || {
+            let sample = Arc::clone(&self.sample);
+            let region = Region {
+                start: slice.start,
+                end: slice.end,
+                sustain: None,
+            }
+            .clamped(sample.len());
+            (sample, region, NATIVE_HZ * speed_ratio(speed))
+        };
+        // `SPEED` and `STRETCH` are sampled at note-on: the voice's ratio is fixed when it is struck, and the MIDI
+        // note selects only the slice. `NORM` reads the original sample in either mode.
+        let (sample, region, hz) = if self.stretch && speed != 1 {
+            let rendition = if speed == 0 {
+                self.stretched_half.as_ref()
+            } else {
+                self.stretched_double.as_ref()
+            };
+            match rendition {
+                Some(stretched) if !stretched.is_empty() => {
+                    let scale = stretched.len() as f32 / self.sample.len() as f32;
+                    let region = Region {
+                        start: slice.start * scale,
+                        end: slice.end * scale,
+                        sustain: None,
+                    }
+                    .clamped(stretched.len());
+                    (Arc::clone(stretched), region, NATIVE_HZ)
+                }
+                _ => tape(),
+            }
+        } else {
+            tape()
+        };
         let index = self.pool.claim(midi, owner);
 
-        // `SPEED` is sampled at note-on: the voice's ratio is speed * the tuning transpose, and the MIDI note selects
-        // only the slice.
-        let hz = NATIVE_HZ * speed_ratio(self.speed);
         let velocity = (velocity.clamp(0.0, 1.0) * 127.0).round() as u8;
         let voice = self.pool.voice_mut(index);
         voice.set_sample(sample, NATIVE_HZ, region);
@@ -368,6 +417,16 @@ impl Chopper {
 
     pub fn set_params(&mut self, tone: Tone, lfos: [Setting; LFOS], speed: u8) {
         self.player.machine.set_params(tone, lfos, speed);
+    }
+
+    /// Switch `HALF`/`DOUBLE` between tape repitch and pitch-preserving stretch; sampled at note-on.
+    pub fn set_stretch(&mut self, on: bool) {
+        self.player.machine.set_stretch(on);
+    }
+
+    /// Supply the prepared stretched renditions of the current break; `None` falls back to tape speed.
+    pub fn set_stretched(&mut self, half: Option<Arc<[f32]>>, double: Option<Arc<[f32]>>) {
+        self.player.machine.set_stretched(half, double);
     }
 
     /// Set the machine's ADSR amp envelope.

@@ -196,7 +196,7 @@ built with `cc`, egui live-panel tests.
 - Produces: `ChopperMachine::set_stretch`, `ChopperMachine::set_stretched`, `Chopper::set_stretch`,
   `Chopper::set_stretched`; note-on chooses the rendition and region as described in the spec.
 
-- [ ] **Step 1: Write the failing core tests** in `tests/chopper.rs`:
+- [x] **Step 1: Write the failing core tests** in `tests/chopper.rs`:
   - `stretch_mode_keeps_pitch_while_speed_repitches`: 600 Hz break, 16-step grid, set stretched renditions from
     `stretch_offline(..., 0.5/2.0)`, set speed `HALF`; with `set_stretch(true)` the first slice's dominant frequency
     stays 600 Hz (±20) and lasts about twice the `NORM` slice; with `set_stretch(false)` it is about 300 Hz.
@@ -208,8 +208,8 @@ built with `cc`, egui live-panel tests.
     the `SPEED` `HALF`/`DOUBLE` output, not silence.
   - `stretch_is_sampled_at_note_on`: start a slice in `SPEED` `HALF`, toggle `set_stretch(true)` and `set_speed(NORM)`
     before the next note; the held voice keeps the speed it was struck with.
-- [ ] **Step 2: Run and confirm the failures.**
-- [ ] **Step 3: Implement the engine changes.** `ChopperMachine` stores `stretch: bool`, `stretched_half:
+- [x] **Step 2: Run and confirm the failures.**
+- [x] **Step 3: Implement the engine changes.** `ChopperMachine` stores `stretch: bool`, `stretched_half:
   Option<Arc<[f32]>>`, `stretched_double: Option<Arc<[f32]>>`; `set_break` clears the two holdings; `set_stretched`
   stores them; `start_voice` computes the sample/region/hz before claiming the voice:
   - `stretch && speed != NORM`: use matching rendition when present and non-empty, region
@@ -217,8 +217,8 @@ built with `cc`, egui live-panel tests.
     `scale = stretched.len() as f32 / self.sample.len() as f32`, `hz = NATIVE_HZ`; otherwise tape fallback.
   - `NORM` or `!stretch`: original sample, original region, `hz = NATIVE_HZ * speed_ratio(speed)`.
   Forward both methods from `Chopper` to its machine (same exhaustive `PolySurface` unchanged).
-- [ ] **Step 4: Run tests and full gates.**
-- [ ] **Step 5: Update `## Progress` and commit** (`git commit -m "Play stretched CHOPPER slices at note-on"`).
+- [x] **Step 4: Run tests and full gates.**
+- [x] **Step 5: Update `## Progress` and commit** (`git commit -m "Play stretched CHOPPER slices at note-on"`).
 
 ---
 
@@ -361,3 +361,14 @@ built with `cc`, egui live-panel tests.
   `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check` all green. Committed as
   `Pin Signalsmith Stretch and add offline stretch primitive`. Ear check of `funky-drummer` at `HALF`/`DOUBLE` in
   `STRETCH` still pending the face wiring (Task 4/5).
+- **Task 2 (Stretched playback in the CHOPPER engine)** — done. `ChopperMachine` now stores `stretch`, `stretched_half`
+  and `stretched_double`; `set_break` clears both renditions, `set_stretch`/`set_stretched` are forwarded on
+  `Chopper`, and `start_voice` resolves the sample/region/hz before claiming a voice: `STRETCH` with `HALF`/`DOUBLE`
+  uses the matching non-empty rendition with the slice region scaled by `rendition.len()/sample.len()` at
+  `NATIVE_HZ`; `NORM` or `STRETCH` off uses the original at `NATIVE_HZ * speed_ratio(speed)`; a missing rendition falls
+  back to tape speed. Mode and speed are snapshotted at note-on. Tests in `rust/crates/acid-core/tests/chopper.rs`:
+  `stretch_mode_keeps_pitch_while_speed_repitches`, `stretch_mode_at_norm_is_the_original_playback`,
+  `stretch_mode_maps_slices_onto_the_stretched_break`, `stretch_mode_falls_back_to_speed_without_a_rendition`,
+  `stretch_is_sampled_at_note_on` all pass (TDD compile failure confirmed first). Gates from `rust/`:
+  `cargo nextest run --workspace` (2676 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings`,
+  `cargo fmt --check` all green. Committed as `Play stretched CHOPPER slices at note-on`.
