@@ -202,12 +202,12 @@ pub trait LiveStretch {
   `SavedSampler` and `SavedRePlayer` (record the field order in the migration doc comment); `SavedChopper` unchanged;
   v49 documents open with all sample-player `STRETCH` off; v50 round-trips true. Add pinned field-order/bytes tests and
   old-document tests.
-- **Learnability (player decision before code):** proposed — make `STRETCH` learnable as one shared device-scoped
-  toggle target valid across all three sample-player faces, like CHOPPER's `STRETCH` (not one target shape per face);
-  append the saved-target variant after existing bytes and pin the bytes; shipped controller templates stay unchanged
-  (the standing ruling for device-specific controls). The RE-PLAYER's key-row layout includes the extra switch without
-  duplicating the control's state/tip mapping. If the player wants it not learnable, the face key still exists and no
-  target/template work is done.
+- **Learnability (player ruling: yes):** `STRETCH` is MIDI-learnable as one shared device-scoped toggle target valid
+  across all three sample-player faces (`PerformanceTarget::Stretch { device }`, not one target shape per face), with
+  the saved-target variant appended after the existing bytes and pinned in the bytes test; shipped controller templates
+  stay unchanged (the standing ruling for device-specific controls). Every exhaustive `PerformanceTarget`/`SavedTarget`
+  arm, the learn outline/pick on all three faces, live learn tests and the guide's learnable/MIDI list are updated.
+  The RE-PLAYER's key-row layout includes the extra switch without duplicating the control's state/tip mapping.
 - Tips/help: `STRETCH` tip explains the tempo-sets-duration / pitch-follows-key rule and `STRETCH` off = tape; update
   `RE-PLAYER`'s `REPITCH` tip to mention `STRETCH`; update the help card CHOPPER-family line only if it fits the 0.65×
   card, otherwise record why in Progress.
