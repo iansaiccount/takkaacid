@@ -270,7 +270,7 @@ engine (no new crates), egui live-panel tests, `no_alloc` allocator tests.
 - Consumes: `SharedState::stretch()`, machine `set_stretch`, machine `set_bpm` from Task 2/3.
 - Produces: per-block renderer propagation of `STRETCH` and tempo to the three players; audio-path tests.
 
-- [ ] **Step 1: Write the failing live tests.**
+- [x] **Step 1: Write the failing live tests.**
   - `sampler_live.rs`: `stretch_sampler_keeps_duration_across_keys` (through `AudioRenderer`/live panel state: key 60 vs
     72 with stretch on have equal duration and 600 vs 1200 Hz; stretch off key 72 is shorter/repitched);
     `stretch_sampler_follows_tempo_without_repitching` (tempo 260 halves duration at 600 Hz, tempo 65 doubles it);
@@ -283,13 +283,13 @@ engine (no new crates), egui live-panel tests, `no_alloc` allocator tests.
   - `no_alloc.rs`: `a_stretching_sampler_chord_allocates_nothing_in_the_mix_path` (a POLYSAMPLER with a sample patch,
     `set_stretch(true)`, chord keys, tempo 180, warm-up, 25 blocks, `peak > 0` and `count() == 0`), plus
     `a_stretching_replayer_allocates_nothing_in_the_mix_path` (RE-PLAYER with a loaded sample and stretch on).
-- [ ] **Step 2: Run and confirm the failures.**
-- [ ] **Step 3: Implement renderer propagation.** `service_sampler` calls `sampler.set_stretch(self.state.stretch())`
+- [x] **Step 2: Run and confirm the failures.**
+- [x] **Step 3: Implement renderer propagation.** `service_sampler` calls `sampler.set_stretch(self.state.stretch())`
   each block (both Sampler/PolySampler); `service_replayer` calls `replayer.set_stretch(self.state.stretch())`;
   confirm the existing per-block `set_bpm(params.tempo_bpm)` calls reach `SamplerMachine::set_bpm`/
   `RePlayerMachine::set_bpm` so live tempo changes reach sounding voices. CHOPPER unchanged.
-- [ ] **Step 4: Run tests and full gates.**
-- [ ] **Step 5: Update `## Progress` and commit** (`git commit -m "Wire sample-player STRETCH into the renderer"`).
+- [x] **Step 4: Run tests and full gates.**
+- [x] **Step 5: Update `## Progress` and commit** (`git commit -m "Wire sample-player STRETCH into the renderer"`).
 
 ---
 
@@ -434,3 +434,16 @@ engine (no new crates), egui live-panel tests, `no_alloc` allocator tests.
   docs, module-owned `target_label`, no `!=` on the tips catalogue). Noted: `control_id` has an unreachable fallback id
   for non-sample kinds. Note the first Task 3 worker timed out (~20 min) on the large cross-file change; the retry
   finished the remaining compile/test fixes and committed — keep Task 4/5 narrower if they slow down.
+
+- **Task 4 (Renderer wiring, live audio-path tests and `no_alloc`)** — done. `renderer::service_sampler` pushes
+  `self.state.stretch()` each block through the shared `SamplerSurface` seam for both Sampler/PolySampler and
+  `service_replayer` pushes it for RE-PLAYER; existing per-block `set_bpm` reaches the machines (live tempo test proves
+  it); CHOPPER untouched. Added live audio tests: `stretch_sampler_keeps_duration_across_keys`,
+  `stretch_sampler_follows_tempo_without_repitching`, `sampler_stretch_off_stays_tape`; `stretch_poly_sampler_chord_
+  ends_together_at_different_pitches`; `stretch_replayer_keeps_duration_across_keys_and_repitch_states`,
+  `stretch_replayer_follows_live_tempo`; and `a_stretching_sampler_chord_allocates_nothing_in_the_mix_path` plus
+  `a_stretching_replayer_allocates_nothing_in_the_mix_path` (25 blocks, audible peak, zero allocations). TDD RED/GREEN
+  confirmed; gates from `rust/`: `cargo nextest run --workspace` (2743 passed, 1 skipped),
+  `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check` all green. Committed as `Wire
+  sample-player STRETCH into the renderer` (`adc3bbe2`). Review approved; noted test-helper duplication across the
+  app audio test files (readable but a candidate for shared helpers later).
