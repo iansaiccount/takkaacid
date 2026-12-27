@@ -344,21 +344,21 @@ engine (no new crates), egui live-panel tests, `no_alloc` allocator tests.
 - Consumes: Task 3/4/5 face, state, learn and behaviour.
 - Produces: guide pages, pinned facts/gone guards, screenshots and rows; README licence note unchanged.
 
-- [ ] **Step 1: Update the guide pages.** In `26-the-sampler.md`/`27-the-poly-sampler.md`: the `STRETCH` key at the far
+- [x] **Step 1: Update the guide pages.** In `26-the-sampler.md`/`27-the-poly-sampler.md`: the `STRETCH` key at the far
   left of the upper row, off at launch; off = tape-style pitch tracking; on = keyboard/`TUNING`/`TRANS`/glide/LFO set
   pitch while duration follows the session tempo relative to `130` BPM, so a 1/16th sample stays a 1/16th at any tempo;
   `STRETCH` is sampled at note-on, live tempo changes adjust sounding notes at the same pitch; it is MIDI-learnable.
   In `35-the-re-player.md`: `STRETCH` beside `REPITCH`/`RESTART`, the `REPITCH` on/off interplay, learnable list.
   `20-reference.md`: face paragraphs, gesture rows for `STRETCH`, learnable/MIDI list updates; `04-the-face.md` and
   `10-performance-row.md`: upper-row descriptions. Keep ASCII; no font glyphs.
-- [ ] **Step 2: Update `docs/guide/check.sh`.** Add Phase 56 pins for the rule (`tempo` sets duration, keyboard sets
+- [x] **Step 2: Update `docs/guide/check.sh`.** Add Phase 56 pins for the rule (`tempo` sets duration, keyboard sets
   pitch, `1/16` stays `1/16`, `REPITCH` interplay, learnable target) and gone guards for retired "no time-stretch on
   the pitched players" claims if present. Comment the block.
-- [ ] **Step 3: Retake the affected screenshots.** Use the `img/README.md` recipe with fresh Xvfb displays and fresh
+- [x] **Step 3: Retake the affected screenshots.** Use the `img/README.md` recipe with fresh Xvfb displays and fresh
   data dirs, loading a sampler/poly/re-player so the new dark `STRETCH` key shows at the left of the upper row; retake
   `help-card.png` only if its NOTES line changed. Record commands/states in `img/README.md`; kill the app and each
   `Xvfb` by exact PID and confirm with `pgrep`.
-- [ ] **Step 4: Run `./docs/guide/check.sh` and commit** (`git commit -m "Document the sample-player STRETCH key"`).
+- [x] **Step 4: Run `./docs/guide/check.sh` and commit** (`git commit -m "Document the sample-player STRETCH key"`).
 
 ---
 
@@ -459,3 +459,13 @@ engine (no new crates), egui live-panel tests, `no_alloc` allocator tests.
   `cargo fmt --check` all green. Committed as `Add the STRETCH key to the sample-player faces` (`c68d1d67`). Review
   approved; minors noted for final review (lit-state assertion on the key, one RE-PLAYER test's screen helper alias, and
   passing the already-computed learning flag into the new key helper).
+
+- **Task 6 (The book, fact list and screenshots)** — done, split into 6a/6b. Guide pages (`26`, `27`, `35`, `20`, `04`,
+  `10`) document the `STRETCH` key, the tempo-sets-duration / keyboard-sets-pitch rule relative to `130` BPM, 1/16th
+  persistence, note-on sampling, live tempo, `REPITCH` interplay, learnability and save; `docs/guide/check.sh` adds a
+  Phase 56 block with unique per-page phrase pins for 04/10/20 (mutation-checked) plus 26/27/35 pins and gone guards.
+  Fresh-display screenshots retaken: `sampler-face.png`, `poly-face.png`, `re-player-face.png`, `help-card.png`
+  (NOTES line `RE-PLAYER: LOAD its card; REPITCH, RESTART, STRETCH, START`), all 1960×1340, with the phase-56 session
+  recorded in `img/README.md`; no app/Xvfb left running. `./docs/guide/check.sh` prints `guide: ok`. Committed as
+  `Document sample-player STRETCH in the guide` (`4fe9ae00`), `Retake sample-player faces and help card for STRETCH`
+  (`d58e502d`) and `Tighten STRETCH guide pins and wording` (`8dc77cda`). Review approved after the per-page pin fix.
