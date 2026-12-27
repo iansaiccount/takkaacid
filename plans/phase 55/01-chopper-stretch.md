@@ -310,20 +310,20 @@ built with `cc`, egui live-panel tests.
 - Consumes: Task 3/4's face, state and behaviour.
 - Produces: guide pages, pinned facts, screenshots and the README's dependency note.
 
-- [ ] **Step 1: Update the guide pages.** `36-the-chopper.md`: the `STRETCH` key in the upper row (off at launch;
+- [x] **Step 1: Update the guide pages.** `36-the-chopper.md`: the `STRETCH` key in the upper row (off at launch;
   lit = `HALF`/`NORM`/`DOUBLE` change duration at the same pitch; unlit = tape repitch), note-on sampling of mode and
   speed, MIDI learnability and save round trip. `20-reference.md`: face paragraph, CHOPPER gesture row for `STRETCH`,
   learnable list, and the MIDI list.
-- [ ] **Step 2: Update `docs/guide/check.sh`.** Replace the old `gone`/fact around `tape-style repitch and never a
+- [x] **Step 2: Update `docs/guide/check.sh`.** Replace the old `gone`/fact around `tape-style repitch and never a
   pitch-preserving time-stretch` with pinned facts for `STRETCH` (`STRETCH` key, pitch-preserved `HALF`/`DOUBLE`
   wording, learnable target) and a gone guard for the retired "never a pitch-preserving time-stretch" claim.
-- [ ] **Step 3: Update `README.md`.** Note Signalsmith Stretch (MIT) and Signalsmith Linear (MIT) as vendored
+- [x] **Step 3: Update `README.md`.** Note Signalsmith Stretch (MIT) and Signalsmith Linear (MIT) as vendored
   dependencies with licence files, and the C++ compiler requirement for the `cc` shim.
-- [ ] **Step 4: Retake the affected screenshot(s).** Use the `docs/guide/src/img/README.md` recipe with a fresh
+- [x] **Step 4: Retake the affected screenshot(s).** Use the `docs/guide/src/img/README.md` recipe with a fresh
   Xvfb display and data dir, load `funky-drummer`, show the new `STRETCH` key on `chopper-face.png` (and retake
   `help-card.png` only if its printed line changed); record the command/state in `img/README.md`; kill the app and
   `Xvfb` by exact PID and confirm with `pgrep`.
-- [ ] **Step 5: Run `./docs/guide/check.sh` and commit** (`git commit -m "Document the CHOPPER STRETCH key"`).
+- [x] **Step 5: Run `./docs/guide/check.sh` and commit** (`git commit -m "Document the CHOPPER STRETCH key"`).
 
 ---
 
@@ -406,3 +406,21 @@ built with `cc`, egui live-panel tests.
   from `rust/`: `cargo nextest run --workspace` (2685 passed, 1 skipped),
   `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check` all green. Committed as
   `Prepare CHOPPER stretch renditions on the UI thread`. Guide/README/screenshots untouched (Task 5).
+
+- **Task 5 (The book, the fact list, the licence note and the screenshot)** — done. `docs/guide/src/36-the-chopper.md`
+  documents the `STRETCH` key at the far left of the upper row, off at launch, the unlit tape-repitch and lit
+  pitch-preserving (`HALF` twice the time, `DOUBLE` half the time, both at the same pitch; `NORM` unchanged) readings,
+  note-on sampling of both `SPEED` and `STRETCH`, the fallback to tape speed until the renderings are ready, marker edits
+  keeping the renderings, learnability and the save round trip. `docs/guide/src/20-reference.md` adds the `STRETCH`
+  gesture row, face paragraph, learnable/MIDI list and the updated `SPEED` wording; `docs/guide/src/04-the-face.md` and
+  `docs/guide/src/10-performance-row.md` record `STRETCH` at the far left beside the `RESET` placement.
+  `docs/guide/check.sh` replaces the retired tape-only fact with Phase 55 pins for the `STRETCH` key, the
+  pitch-preserved `HALF`/`DOUBLE` wording and the learnable target plus gone guards for
+  `tape-style repitch and never a pitch-preserving time-stretch` and `Time-stretching is not in this machine yet`.
+  `README.md` names Signalsmith Stretch and Signalsmith Linear as vendored MIT dependencies with their licence files and
+  notes the C++ compiler needed by the `cc` shim. `docs/guide/src/img/chopper-face.png` and `help-card.png` were retaken
+  from fresh Xvfb displays (`:77`, `:78`, both `2000 1400`, windows `1960x1340`) and fresh data directories
+  `/tmp/takka-guide-55-chopper` (loading `funky-drummer` from the break banks) and `/tmp/takka-guide-55-help` (`F1`),
+  with the session and rows recorded in `docs/guide/src/img/README.md`; the debug app and both Xvfb servers were killed
+  by exact PID and `pgrep` showed only the pre-existing release instance. `./docs/guide/check.sh` printed `guide: ok`.
+  Committed as `Document the CHOPPER STRETCH key`.

@@ -667,18 +667,18 @@ gone 'every bar; a low amount walks the pattern' "the guide drifts the chopper e
 gone 'clears the chain when the strip is already in it' "the guide clears a whole chain on a Shift-click"
 gone 'clears the chain when it is already in it' "the guide clears a whole chain on a Shift-click"
 # Phase 53: the CHOPPER is the ninth device kind — one break sliced one section per grid step, slice i at MIDI 36 + i, a
-# tape-style repitch SPEED (HALF/NORM/DOUBLE), a live REPEAT RANDOM with AMOUNT, the bar-marker break card and the break-bank
-# picker. Page 36 pins the facts; the gone guards keep the retired eight-kind picker and roll-face lists out.
+# SPEED (HALF/NORM/DOUBLE) that repitches like tape or, with STRETCH lit, changes duration at the same pitch, a live
+# REPEAT RANDOM with AMOUNT, the bar-marker break card and the break-bank picker. Page 36 pins the facts; the gone guards
+# keep the retired eight-kind picker, roll-face lists and tape-only SPEED claims out.
 for chopper in '`CHOPPER`' 'ninth kind of device' '`CHOPPER n`' '`NO BREAK`' '`MISSING`' \
                'The seventh is the **`SPEED`** selector' '`HALF`' '`NORM`' '`DOUBLE`' \
                'MIDI note 36 + i' 'slice 0 is C2 (MIDI 36)' 'one section per grid step' \
-               'tape-style repitch and never a pitch-preserving time-stretch' \
                '`REPEAT RANDOM`' '`AMOUNT`' '`BARS`' 'Every `BARS`-th bar wrap' 'the stored bank pattern' \
                '`START`' '`END`' '`BREAK`' '`BANKS`' '`LOAD`' '`BREAK BANKS`' \
                '`Funk`' '`Hip-Hop`' '`Jungle/DnB`' '`Breakbeat`' '`House`' '`Techno`' '`Dub`' '`IDM`' '`Rock`' \
                '`YOUR BREAKS`' 'eight breaks each' 'seventy-two in all' 'CC0 1.0' \
                '`that is not a time in seconds`' "the CHOPPER's roll offers only its slice notes" \
-               '`SPEED`, `REPEAT RANDOM` and `AMOUNT` are learnable' \
+               '`STRETCH`, `SPEED`, `REPEAT RANDOM` and `AMOUNT` are learnable' \
                'the whole break in order' 'labelled with their slice number' 'one-cell slice notes' '`RESET`' \
                '<data>/breaks/<name>.wav' 'img/chopper-face.png'; do
   grep -qF -- "$chopper" src/36-the-chopper.md || { echo "page 36 lost the CHOPPER fact: $chopper"; exit 1; }
@@ -704,4 +704,20 @@ gone '`TX81Z` and `RE-PLAYER` —' "the roll face list omits CHOPPER"
 gone '`TX81Z` or `RE-PLAYER`)**' "the reference roll heading omits CHOPPER"
 gone '`TX81Z` and `RE-PLAYER` faces, which share the roll' "the roll page omits CHOPPER"
 gone_re 'eight kinds' "the guide counts the device kinds short again"
+# Phase 55: the CHOPPER's STRETCH key switches SPEED's HALF/NORM/DOUBLE detents between tape repitch and
+# pitch-preserving duration change. Page 36 pins the key, the pitch-preserved HALF/DOUBLE wording and the learnable
+# target; page 20 pins the gesture row and the learnable list; the gone guards keep the retired tape-only claims out.
+for stretch in '`STRETCH` key at the far left' 'off at launch' \
+               'plays a slice over twice the time at the same pitch' \
+               'plays it over half the time at the same pitch' \
+               '`STRETCH`, `SPEED`, `REPEAT RANDOM` and `AMOUNT` are learnable' \
+               'its `STRETCH` key'; do
+  grep -qF -- "$stretch" src/36-the-chopper.md || { echo "page 36 lost the STRETCH fact: $stretch"; exit 1; }
+done
+grep -qF 'click `STRETCH`' src/20-reference.md || { echo "page 20 lost the STRETCH gesture row"; exit 1; }
+grep -qF "the CHOPPER's \`STRETCH\`, \`SPEED\`, \`REPEAT RANDOM\` and \`AMOUNT\`" "$flat" || {
+  echo "the guide never lists STRETCH among the learnable CHOPPER controls"; exit 1;
+}
+gone 'tape-style repitch and never a pitch-preserving time-stretch' "the guide says SPEED is only tape-style repitch"
+gone 'Time-stretching is not in this machine yet' "the guide says the CHOPPER cannot time-stretch"
 echo "guide: ok"

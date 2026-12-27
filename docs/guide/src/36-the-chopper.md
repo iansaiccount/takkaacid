@@ -1,6 +1,6 @@
 # The chopper
 
-![The CHOPPER's face: the six tone dials and SPEED reading NORM, the ADSR, LFO1 and LFO2 boxes, the break heading reading funky-drummer, RESET, REPEAT RANDOM and BARS above the shared performance row, and AMOUNT in its SCALE cell](img/chopper-face.png)
+![The CHOPPER's face: the six tone dials and SPEED reading NORM, the ADSR, LFO1 and LFO2 boxes, the break heading reading funky-drummer, the unlit STRETCH key, RESET, REPEAT RANDOM and BARS above the shared performance row, and AMOUNT in its SCALE cell](img/chopper-face.png)
 
 A ninth kind of device: **`CHOPPER`** is a breakbeat slicer. It holds one break, cuts it into one section per grid
 step, and plays a section when a note reaches the machine. Add one with `+` on the strip and pick `CHOPPER`
@@ -10,9 +10,9 @@ A new chopper opens on the whole break in order — slice 1 on cell 1, slice 2 o
 restores that same in-order pattern, so a chopper always has a playable default.
 
 It is the sampler family with its zone map replaced by a **slice table** and its pitch tracking replaced by a `SPEED`
-multiplier: the 303's tone dials, the `ADSR` amp envelope, both LFOs, the shared `ROLL` piano roll, the mixer strip and
-the two audio effect slots work as they do on a pitched track. There is no `ZONE`, no patch folder and no key range, and
-a note never changes the break's pitch.
+multiplier and a `STRETCH` toggle: the 303's tone dials, the `ADSR` amp envelope, both LFOs, the shared `ROLL` piano
+roll, the mixer strip and the two audio effect slots work as they do on a pitched track. There is no `ZONE`, no patch
+folder and no key range, and a note never changes the break's pitch.
 
 ## The face
 
@@ -22,9 +22,9 @@ keys beside it, stepping and wrapping through `HALF`, `NORM` and `DOUBLE`; it la
 Beneath the tone row sit the three effect-style boxes (`ADSR`, `LFO1` and `LFO2`) with the sampler's captions, including
 the LFO dials' `RETRIG`. Below those is the shared performance row
 ([`10-performance-row`](10-performance-row.md)) with the break heading in its open middle. The band's upper row holds the
-`RESET` key at the left, then `REPEAT RANDOM` and `BARS`; the chopper drops the shared row's `CHROM` scale, and its
-`AMOUNT` dial sits in that `SCALE` cell instead (aligned with the other faces' scale dial, whose right edge meets `BARS`'s
-right wall). `RESET` puts the pattern back to the whole break in order. The mini preview and the switch row are
+`STRETCH` key at the far left and the `RESET` key at the left of `REPEAT RANDOM` and `BARS`; the chopper drops the shared
+row's `CHROM` scale, and its `AMOUNT` dial sits in that `SCALE` cell instead (aligned with the other faces' scale dial,
+whose right edge meets `BARS`'s right wall). `RESET` puts the pattern back to the whole break in order. The mini preview and the switch row are
 the roll family's: `ROLL` opens the roll, `RANDOM` rolls a fresh pattern of one-cell slice notes (always from the slice
 rows, never the scale or a chord), `GRID`, copy and paste all work, and the MIDI effects are not offered on a chopper's
 track because its notes are slice triggers, not pitches.
@@ -44,20 +44,26 @@ it shares the sampler's ten-voice pool, so a slice's tail rings past its cell wh
 region ends at the next slice boundary (the last at `END`), the `ADSR` release fades its tail, and there is no loop,
 no reverse and no sustain loop.
 
-## `SPEED`
+## `SPEED` and `STRETCH`
 
-`SPEED` plays the break at one of three rates, as tape-style repitch and never a pitch-preserving time-stretch:
+`SPEED` plays the break at one of three rates, and the **`STRETCH`** toggle in the band's upper row — off at launch —
+decides what those rates do to the pitch:
 
-- **`HALF`** plays at half speed — an octave down;
-- **`NORM`** plays at the break's own speed — the launch detent;
-- **`DOUBLE`** plays at double speed — an octave up.
+- with **`STRETCH` unlit** (the launch state), `SPEED` is tape-style repitch: **`HALF`** plays at half speed, an octave
+  down; **`NORM`** plays at the break's own speed, the launch detent; **`DOUBLE`** plays at double speed, an octave up;
+- with **`STRETCH` lit**, `SPEED` is pitch-preserving: **`HALF`** plays a slice over twice the time at the same pitch,
+  **`NORM`** plays the break at its own speed and pitch exactly as in tape mode, and
+  **`DOUBLE`** plays it over half the time at the same pitch.
 
 At `NORM` each slice's native length is exactly one grid cell, so triggering slice `i` on cell `i` plays the break back
-in time. `SPEED` is sampled at note-on: changing it retunes the next note, not one already sounding, and its move
-changes the rate of every slice struck after it. The tone `TUNING` dial and the device's per-device `TRANS -` /
-`TRANS +` transpose shift the pitch in every detent, as on the sampler family; `SPEED` itself is the only control that
-changes how fast the break runs. Time-stretching is not in this machine yet; the whole break moves in pitch when
-`SPEED` moves.
+in time in either mode. `SPEED` and `STRETCH` are both sampled at note-on: changing either affects the next note, not one
+already sounding, and a sounding slice keeps the mode and speed it was struck with. The tone `TUNING` dial and the
+device's per-device `TRANS -` / `TRANS +` transpose shift the pitch in every mode, as on the sampler family.
+
+With `STRETCH` lit, the app prepares the half- and double-duration renderings of the whole break on the fly. Until they
+are ready — the first note after `STRETCH` is turned on, or right after the break or the audio rate changes — a note
+falls back to tape speed rather than going silent. Moving the break's `START` and `END` markers keeps the prepared
+renderings, and switching `STRETCH` back off leaves the `SPEED` detent untouched.
 
 ## `REPEAT RANDOM`, `BARS` and `AMOUNT`
 
@@ -136,14 +142,14 @@ next start while it still runs, so a slice held across the loop is not struck ag
 
 ## Learning
 
-`SPEED`, `REPEAT RANDOM` and `AMOUNT` are learnable as device-scoped targets: `SPEED` takes a CC as a three-detent
-selector with pickup, `REPEAT RANDOM` is a toggle and `AMOUNT` is a dial. The shipped controller templates do not map
-the new controls, so teach them with `LEARN`
+`STRETCH`, `SPEED`, `REPEAT RANDOM` and `AMOUNT` are learnable as device-scoped targets: `STRETCH` and `REPEAT RANDOM`
+are toggles, `SPEED` takes a CC as a three-detent selector with pickup, and `AMOUNT` is a dial. The shipped controller
+templates do not map the new controls, so teach them with `LEARN`
 ([`14-midi`](14-midi.md)). The `BARS` picker and `RESET` are not learnable, and neither are the break heading, the break card or the break-bank picker.
 
 ## What a session keeps
 
-The session file holds each chopper's break name, its `START` and `END` markers, its `SPEED`, its `REPEAT RANDOM` key,
-`BARS` and `AMOUNT`, and its two LFOs, with its kind and the rest of the device's settings. A missing break at load leaves
+The session file holds each chopper's break name, its `START` and `END` markers, its `SPEED`, its `STRETCH` key, its
+`REPEAT RANDOM` key, `BARS` and `AMOUNT`, and its two LFOs, with its kind and the rest of the device's settings. A missing break at load leaves
 the device silent with `MISSING` on its heading; the other machines in the rack and the chopper's own pattern are
 untouched.
