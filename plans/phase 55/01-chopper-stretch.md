@@ -157,7 +157,7 @@ built with `cc`, egui live-panel tests.
 - Consumes: upstream Signalsmith Stretch v1.3.2 header and Signalsmith Linear headers (MIT).
 - Produces: `acid_core::stretch::stretch_offline(&[f32], f32, f32) -> Vec<f32>`; C shim functions listed above.
 
-- [ ] **Step 1: Write the failing tests** in `tests/stretch.rs`:
+- [x] **Step 1: Write the failing tests** in `tests/stretch.rs`:
   - `half_speed_doubles_duration_and_keeps_pitch` — 1 s 440 Hz sine at 48 kHz through `stretch_offline(..., 0.5)`:
     length `96_000 ± 2`, `dominant_hz` in `430.0..=450.0`, RMS > 0.05.
   - `double_speed_halves_duration_and_keeps_pitch` — same input at `2.0`: length `24_000 ± 2`, `dominant_hz` in
@@ -166,20 +166,20 @@ built with `cc`, egui live-panel tests.
     within 30 ms of 0.5 s at `0.5` and within 30 ms of 0.125 s at `2.0` (proves `exact` alignment, no pre-roll shift).
   - `norm_is_a_bit_exact_copy_and_bad_inputs_do_not_panic` — `1.0` returns the same Vec; empty, NaN/zero/negative rate
     and rate/sample-rate non-finite return the input unchanged; no panic and all output finite.
-- [ ] **Step 2: Run and confirm the failure** (`cargo test -p acid-core --test stretch` — module/function missing).
-- [ ] **Step 3: Vendor the headers and build the shim.** Copy the MIT-licensed upstream files into
+- [x] **Step 2: Run and confirm the failure** (`cargo test -p acid-core --test stretch` — module/function missing).
+- [x] **Step 3: Vendor the headers and build the shim.** Copy the MIT-licensed upstream files into
   `third_party/signalsmith/` with their licence texts; add `cc = "1"` to `[build-dependencies]`; `build.rs` compiles
   `src/stretch_shim.cpp` with `.cpp(true).std("c++14").include("third_party/signalsmith").file("src/stretch_shim.cpp")
   .opt_level(2)` and prints `cargo:rerun-if-changed` for the shim and headers. The shim creates
   `SignalsmithStretch<float>`, calls `presetDefault(1, sample_rate)` and `setTransposeFactor(1, 0)`, exposes latencies
   for `acid_stretch_min_input`, and forwards `exact` over `const float*` input / `float*` output.
-- [ ] **Step 4: Implement `stretch_offline`.** Short-circuit `1.0` and invalid inputs to `input.to_vec()`; compute
+- [x] **Step 4: Implement `stretch_offline`.** Short-circuit `1.0` and invalid inputs to `input.to_vec()`; compute
   `out_len = (input.len() as f64 / playback_rate as f64).round()`; pad input with trailing zeros when shorter than
   `acid_stretch_min_input(handle, playback_rate)`; call `acid_stretch_exact` into a padded output length; trim to
   `out_len`; destroy the handle; return input copy if the shim returns false/null.
-- [ ] **Step 5: Run tests and the full gates** from `rust/`: `cargo nextest run --workspace`,
+- [x] **Step 5: Run tests and the full gates** from `rust/`: `cargo nextest run --workspace`,
   `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`.
-- [ ] **Step 6: Update `## Progress` and commit** (`git commit -m "Pin Signalsmith Stretch and add offline stretch primitive"`).
+- [x] **Step 6: Update `## Progress` and commit** (`git commit -m "Pin Signalsmith Stretch and add offline stretch primitive"`).
   **Listen:** render `funky-drummer` at `HALF` and `DOUBLE` in `STRETCH` once the face is wired (Task 5/after Task 4)
   and note in Progress whether the break sounds smeared; this is the player's ear check, not a code gate.
 
@@ -349,3 +349,15 @@ built with `cc`, egui live-panel tests.
 ## Progress
 
 - Branch `add-timestretch`; plan and spec written. No task started yet.
+- **Task 1 (Pin Signalsmith Stretch and the offline primitive)** — done. Vendored Signalsmith Stretch v1.3.2
+  (`signalsmith-stretch.h`, `LICENSE-stretch.txt`) and Signalsmith Linear headers (`linear.h`, `fft.h`, `stft.h`,
+  `approx.h`, `platform/fft-linear.h`, `LICENSE-linear.txt`) under `rust/crates/acid-core/third_party/signalsmith/`;
+  added `build.rs` (cc, C++14, opt_level 2, rerun-if-changed) and `cc = "1"` build-dependency; wrote
+  `src/stretch_shim.cpp` (mono C ABI over `SignalsmithStretch<float>` with `presetDefault(1, rate)` and
+  `setTransposeFactor(1, 0)`, min-input query pads for `exact`'s seek length) and `src/stretch.rs`
+  (`stretch_offline`, 1.0/invalid/refusal copy fallback, trailing-zero padding and trim to expected length).
+  Tests `rust/crates/acid-core/tests/stretch.rs`: the four named tests all pass (TDD failure confirmed first:
+  missing module/function). Gates from `rust/`: `cargo nextest run --workspace` (2671 passed, 1 skipped),
+  `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check` all green. Committed as
+  `Pin Signalsmith Stretch and add offline stretch primitive`. Ear check of `funky-drummer` at `HALF`/`DOUBLE` in
+  `STRETCH` still pending the face wiring (Task 4/5).
