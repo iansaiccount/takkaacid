@@ -4,7 +4,6 @@
 //! seconds or semitones. The UI never duplicates a mapping, so a change here changes the panel too.
 
 /// TUNING: one octave either side of centre, linear.
-/// TUNING: one octave either side of centre, linear.
 pub fn tuning_semitones(k: f32) -> f32 {
     -12.0 + 24.0 * k.clamp(0.0, 1.0)
 }

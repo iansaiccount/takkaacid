@@ -125,3 +125,7 @@ mode key's fixed `STRETCH` caption was misleading. This amends the face/runtime 
   and one stretched sample for the current controls; `chopper_stretch::prepare` refreshes it when any key field changes.
   `start_voice` rejects a stale/wrong-length rendition and falls back to tape speed.
 - The mode key's caption reads `SPEED` when off (the launch state) and `STRETCH` when on; its tooltip follows.
+
+- This amendment supersedes the earlier "`NORM` uses the original sample" rule: `NORM` plays the original sample only
+  at the neutral key (default tempo, centred `TUNING`, zero `TRANS`); at any other key it uses the prepared rendition so
+  duration scales with `1 / tape_speed` and pitch with `pitch_ratio`.

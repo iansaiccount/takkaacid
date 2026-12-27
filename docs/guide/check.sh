@@ -656,7 +656,7 @@ gone 'clears the chain when the device is already in it' "the guide clears a who
 for fact in 'Every non-drum face carries `REPEAT RANDOM` and `BARS`' \
             'whole number from `1` to `16`' '`Shift+N`' \
             '`RANDOM` sits directly below `REPEAT RANDOM`' 'aligned under the upper row' \
-            '`AMOUNT` dial sits in that `SCALE` cell' '`RESET` key at the left'; do
+            '`AMOUNT` dial sits in that `SCALE` cell' '`RESET` key at the left of `REPEAT RANDOM`'; do
   grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
 done
 gone 'upper row is empty on every face' "the guide leaves the performance band's upper row empty"

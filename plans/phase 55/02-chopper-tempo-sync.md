@@ -90,3 +90,14 @@ All time/pitch mappings live in `acid-core::chopper`:
   `guide: ok`.
 - Ear audition: after the tempo-extra and dynamic-caption follow-up the player checked `funky-drummer` at `HALF` and
   `DOUBLE` in `STRETCH` by ear and is happy with the sound; the pre-merge listen is satisfied.
+
+- Branch review round 2 (explicit `origin/main...HEAD` diff artifact): clean — no Critical or Important findings. The
+  three round-1 Important fixes were verified in the diff; tempo-extra maths, key matching/fallback, renderer wiring,
+  save/learn bytes, face caption/tooltip and guide all match the plans and the amended spec. Minor dispositions:
+  removed the duplicated `tuning_semitones` doc line in `param.rs`; added a sentence to the spec amendment that
+  `NORM` uses the original only at the neutral key (superseding the earlier sentence); tightened the phase-54 `RESET`
+  pin in `check.sh` to "`RESET` key at the left of `REPEAT RANDOM`"; the off-state naming, the history-only
+  `rendition_matches` wording in plan 01 and the pre-plan AGENTS.md commits are recorded as notes only. Gates after
+  the cleanup: `cargo nextest run --workspace` (2697 passed, 1 skipped),
+  `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`; `./docs/guide/check.sh` prints
+  `guide: ok`.
