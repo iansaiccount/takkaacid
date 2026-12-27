@@ -307,7 +307,7 @@ engine (no new crates), egui live-panel tests, `no_alloc` allocator tests.
 - Produces: `ui::sample_stretch::{stretch_cell, draw}`; `replayer_panel::stretch_rect`; face ids `sampler-stretch`,
   `poly-sampler-stretch`, `replayer-stretch`.
 
-- [ ] **Step 1: Write the failing panel tests.**
+- [x] **Step 1: Write the failing panel tests.**
   - `sampler_live.rs`: `the_sampler_face_has_a_stretch_key` (paints `STRETCH`, clicks toggle `shared.stretch()` and
     `state.dirty`, geometry left of the right cluster); `a_sample_stretch_control_can_be_learned_from_the_face`
     (learn outline/pick on the key; hover tip `STRETCH MODE`).
@@ -318,16 +318,16 @@ engine (no new crates), egui live-panel tests, `no_alloc` allocator tests.
     on a sampler and RE-PLAYER), plus the no-shipped-template-binding assertion if not already in performance tests.
   - `panel_layout.rs`: the sample-face key fits the design size and small scales; RE-PLAYER key row still clears the
     right cluster.
-- [ ] **Step 2: Run and confirm the failures.**
-- [ ] **Step 3: Implement the face key and learn wiring.** Add `ui/sample_stretch.rs` with the 104 design-px key cell
+- [x] **Step 2: Run and confirm the failures.**
+- [x] **Step 3: Implement the face key and learn wiring.** Add `ui/sample_stretch.rs` with the 104 design-px key cell
   at the left of `perform_top` (scaled like the CHOPPER key) and a `draw` helper using `controls::switch_key` with the
   shared label/tip/learn target, learn highlight/pick, click toggling `SharedState::stretch` and setting
   `state.dirty`; call it from `sampler_panel::draw` for both sampler kinds. On `replayer_panel`, update `key_rect`'s
   switch count/slot geometry to include the third switch, draw `STRETCH` beside `REPITCH`/`RESTART` with the same shared
   helper/id/learn target, and add `stretch_rect`. Update comments in `row_repeat_random.rs`/panels that describe the
   upper row. Update `help.rs` only if the line fits the 0.65× budget; otherwise record why in Progress.
-- [ ] **Step 4: Run tests and full gates.**
-- [ ] **Step 5: Update `## Progress` and commit** (`git commit -m "Add the STRETCH key to the sample-player faces"`).
+- [x] **Step 4: Run tests and full gates.**
+- [x] **Step 5: Update `## Progress` and commit** (`git commit -m "Add the STRETCH key to the sample-player faces"`).
 
 ---
 
@@ -447,3 +447,15 @@ engine (no new crates), egui live-panel tests, `no_alloc` allocator tests.
   `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check` all green. Committed as `Wire
   sample-player STRETCH into the renderer` (`adc3bbe2`). Review approved; noted test-helper duplication across the
   app audio test files (readable but a candidate for shared helpers later).
+
+- **Task 5 (Face keys, learn pick and panel tests)** — done. New `ui/sample_stretch.rs` draws the shared `STRETCH` key
+  at the left of the upper row on `SAMPLER`/`POLYSAMPLER` (reusing the shared cell helper, now delegated by CHOPPER) and
+  beside `REPITCH`/`RESTART` on `RE-PLAYER` (derived three-slot geometry, no new `RePlayerControl` variant), with the
+  shared label/tip/learn target, learn outline/pick, click toggling `SharedState::stretch` + `state.dirty`; upper-row
+  comments updated. Help line reworded to `RE-PLAYER: LOAD its card; REPITCH, RESTART, STRETCH, START` (58 chars) and
+  pinned in `help_live.rs`, so `help-card.png` needs the Task 6 retake. Tests added for face keys/layout/learn pick/hover
+  tip and learned CC/note press-edge toggles; TDD RED/GREEN confirmed; gates from `rust/`:
+  `cargo nextest run --workspace` (2750 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings`,
+  `cargo fmt --check` all green. Committed as `Add the STRETCH key to the sample-player faces` (`c68d1d67`). Review
+  approved; minors noted for final review (lit-state assertion on the key, one RE-PLAYER test's screen helper alias, and
+  passing the already-computed learning flag into the new key helper).
