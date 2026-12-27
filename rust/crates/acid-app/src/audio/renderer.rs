@@ -1309,8 +1309,9 @@ impl AudioRenderer {
         }
         sampler.set_amp_env(params.amp_env);
         sampler.set_params(tone_of(params), params.lfos, params.zone);
-        // Sampled at note-on, so a sounding note keeps the mode it was struck with.
+        // Sampled at note-on, so a sounding note keeps the mode and quality it was struck with.
         sampler.set_stretch(self.state.stretch());
+        sampler.set_live(self.state.stretch_live());
     }
 
     /// The FM machine's own per-block state: published voice patch, `ALGO` override and shared params.
@@ -1441,8 +1442,9 @@ impl AudioRenderer {
             self.state.replayer_repitch(),
             self.state.replayer_restart(),
         );
-        // Sampled at note-on, so a sounding note keeps the mode it was struck with.
+        // Sampled at note-on, so a sounding note keeps the mode and quality it was struck with.
         replayer.set_stretch(self.state.stretch());
+        replayer.set_live(self.state.stretch_live());
     }
 
     /// The CHOPPER's own per-block state: the published break and its bar markers, the `SPEED` detent, the `STRETCH`
@@ -1514,6 +1516,7 @@ trait SamplerSurface {
     fn set_params(&mut self, tone: Tone, lfos: [Setting; 2], zone: u8);
     fn set_amp_env(&mut self, settings: AmpEnvSettings);
     fn set_stretch(&mut self, on: bool);
+    fn set_live(&mut self, live: bool);
     fn note_on(&mut self, midi: u8, velocity: f32);
     fn note_off(&mut self, midi: u8);
     fn is_held(&self, midi: u8) -> bool;
@@ -1537,6 +1540,10 @@ impl SamplerSurface for Sampler {
 
     fn set_stretch(&mut self, on: bool) {
         Sampler::set_stretch(self, on);
+    }
+
+    fn set_live(&mut self, live: bool) {
+        Sampler::set_live(self, live);
     }
 
     fn note_on(&mut self, midi: u8, velocity: f32) {
@@ -1579,6 +1586,10 @@ impl SamplerSurface for PolySampler {
 
     fn set_stretch(&mut self, on: bool) {
         PolySampler::set_stretch(self, on);
+    }
+
+    fn set_live(&mut self, live: bool) {
+        PolySampler::set_live(self, live);
     }
 
     fn note_on(&mut self, midi: u8, velocity: f32) {

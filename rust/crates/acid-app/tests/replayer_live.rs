@@ -1094,3 +1094,41 @@ fn the_replayer_stretch_can_be_learned_from_the_face() {
         "STRETCH's hover help titles it STRETCH MODE: {tip:?}"
     );
 }
+
+// The live audio path with HI-Q selected: the renderer passes the shared quality to the RE-PLAYER.
+
+#[test]
+fn hi_q_replayer_renders_stretched_audio_through_the_renderer() {
+    let render = |live: bool| {
+        let shared = stretch_replayer_shared(true, true, 130.0);
+        shared.set_stretch_live(live);
+        shared.notes.press(60);
+        render_audio(&shared, 36_000)
+    };
+    let live = render(true);
+    let hi_q = render(false);
+    for (name, buf) in [("LIVE", &live), ("HI-Q", &hi_q)] {
+        assert!(
+            buf.iter().all(|value| value.is_finite()),
+            "{name} output is finite"
+        );
+        let hz = pitch_of(buf);
+        assert!(
+            (hz - 880.0).abs() < 40.0,
+            "{name} plays the octave-up 880 Hz, got {hz}"
+        );
+        let len = last_audible(buf, 1e-3);
+        assert!(
+            len.abs_diff(24_000) <= 2_500,
+            "{name} keeps the stretched duration, got {len}"
+        );
+    }
+    assert!(
+        hi_q.iter().any(|value| value.abs() > 0.05),
+        "HI-Q produces audible audio through the renderer"
+    );
+    assert!(
+        hi_q != live,
+        "HI-Q renders through the spectral engine, not WSOLA"
+    );
+}

@@ -880,14 +880,14 @@ fn the_chopper_face_has_a_stretch_key() {
 
 #[test]
 fn the_chopper_face_has_a_quality_key() {
-    use acid_app::chopper_control::ChopperQuality;
+    use acid_app::stretch_quality::StretchQuality;
 
     let (mut panel, shared) = a_chopper();
     let ctx = Context::default();
     let l = layout(screen());
     let s = scale(screen());
     let quality = chopper_panel::quality_cell(&l, s);
-    assert!(matches!(ChopperQuality::read(&shared), ChopperQuality::HiQ));
+    assert!(matches!(StretchQuality::read(&shared), StretchQuality::HiQ));
 
     let frame = paint(&ctx, &mut panel, &shared);
     let text = painted_text(&frame);

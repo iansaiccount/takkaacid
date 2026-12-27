@@ -2730,3 +2730,44 @@ fn the_poly_sampler_face_has_a_stretch_key() {
         "toggling STRETCH off marks the session unsaved"
     );
 }
+
+// The live audio path with HI-Q selected: the renderer passes the shared quality to the polyphonic machine.
+
+#[test]
+fn hi_q_poly_sampler_chord_renders_stretched_audio_through_the_renderer() {
+    let render = |live: bool| {
+        let shared = stretch_sampler_shared(DeviceKind::PolySampler, true, 130.0);
+        shared.set_stretch_live(live);
+        shared.notes.press(48);
+        shared.notes.press(60);
+        shared.notes.press(72);
+        render_audio(&shared, 36_000)
+    };
+    let live = render(true);
+    let hi_q = render(false);
+    assert!(
+        hi_q.iter().all(|value| value.is_finite()),
+        "HI-Q chord output is finite"
+    );
+    for (hz, name) in [(300.0f32, "48"), (600.0, "60"), (1_200.0, "72")] {
+        assert!(
+            amplitude_at(&hi_q[4_000..12_000], hz) > 0.05,
+            "HI-Q chord key {name} sounds at {hz} Hz"
+        );
+    }
+    let low_end = last_audible_at(&hi_q, 300.0);
+    let high_end = last_audible_at(&hi_q, 1_200.0);
+    assert!(low_end > 12_000, "the HI-Q low voice sounds, end {low_end}");
+    assert!(
+        high_end > 12_000,
+        "the HI-Q high voice sounds, end {high_end}"
+    );
+    assert!(
+        low_end.abs_diff(high_end) <= 960,
+        "HI-Q stretched chord voices end together: low {low_end}, high {high_end}"
+    );
+    assert!(
+        hi_q != live,
+        "HI-Q renders the chord through the spectral engine, not WSOLA"
+    );
+}

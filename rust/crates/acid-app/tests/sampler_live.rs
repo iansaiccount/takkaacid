@@ -4569,3 +4569,136 @@ fn a_sample_stretch_control_can_be_learned_from_the_face() {
         "STRETCH's hover help titles it STRETCH MODE: {tip:?}"
     );
 }
+
+// The live audio path with HI-Q selected: the renderer passes the shared quality to the machine.
+
+#[test]
+fn hi_q_sampler_renders_stretched_audio_through_the_renderer() {
+    let render = |live: bool| {
+        let shared = stretch_sampler_shared(DeviceKind::Sampler, true, 130.0);
+        shared.set_stretch_live(live);
+        shared.notes.press(72);
+        render_audio(&shared, 36_000)
+    };
+    let live = render(true);
+    let hi_q = render(false);
+    for (name, buf) in [("LIVE", &live), ("HI-Q", &hi_q)] {
+        assert!(
+            buf.iter().all(|value| value.is_finite()),
+            "{name} output is finite"
+        );
+        let hz = pitch_of(buf);
+        assert!(
+            (hz - 1_200.0).abs() < 60.0,
+            "{name} plays the octave-up 1200 Hz, got {hz}"
+        );
+        let len = last_audible(buf, 1e-3);
+        assert!(
+            len.abs_diff(24_000) <= 2_500,
+            "{name} keeps the stretched duration, got {len}"
+        );
+    }
+    assert!(
+        hi_q.iter().any(|value| value.abs() > 0.05),
+        "HI-Q produces audible audio through the renderer"
+    );
+    assert!(
+        hi_q != live,
+        "HI-Q renders through the spectral engine, not WSOLA"
+    );
+}
+
+/// A 1 s pad-like chord (220, 277.18 and 329.63 Hz, four harmonics each) rooted at middle C.
+fn renderer_pad_partials() -> Vec<f32> {
+    [220.0f32, 277.18, 329.63]
+        .iter()
+        .flat_map(|fundamental| (1..=4).map(move |harmonic| fundamental * harmonic as f32))
+        .collect()
+}
+
+fn renderer_pad_patch() -> acid_core::sampler::Patch {
+    let partials = renderer_pad_partials();
+    let sample: Arc<[f32]> = (0..common::AUDIO_RATE as usize)
+        .map(|i| {
+            let t = i as f32 / common::AUDIO_RATE;
+            let mut value = 0.0f32;
+            for &hz in &partials {
+                value += (std::f32::consts::TAU * hz * t).sin();
+            }
+            value / partials.len() as f32
+        })
+        .collect::<Vec<_>>()
+        .into();
+    acid_core::sampler::Patch {
+        name: "PAD".to_string(),
+        zones: vec![acid_core::sampler::Zone {
+            sample,
+            root_hz: acid_core::pitch::midi_to_hz(60.0),
+            key_low: 0,
+            key_high: 127,
+            level: 1.0,
+            region: Region::whole(common::AUDIO_RATE as usize),
+        }],
+        launch: Tone {
+            tuning: 0.5,
+            cutoff: 1.0,
+            resonance: 0.0,
+            env_mod: 0.0,
+            decay: 1.0,
+            accent: 0.0,
+        },
+    }
+}
+
+/// RMS of what remains after removing the best fit at each partial, relative to the buffer's own RMS.
+fn out_of_partial_energy(buf: &[f32], partials: &[f32]) -> f32 {
+    let mut residual = buf.to_vec();
+    for &hz in partials {
+        let (mut re, mut im) = (0.0f64, 0.0f64);
+        for (index, &sample) in residual.iter().enumerate() {
+            let phase = std::f64::consts::TAU * f64::from(hz) * index as f64
+                / f64::from(common::AUDIO_RATE);
+            re += f64::from(sample) * phase.cos();
+            im += f64::from(sample) * phase.sin();
+        }
+        let scale = 2.0 / residual.len() as f64;
+        let cosine = re * scale;
+        let sine = im * scale;
+        for (index, sample) in residual.iter_mut().enumerate() {
+            let phase = std::f64::consts::TAU * f64::from(hz) * index as f64
+                / f64::from(common::AUDIO_RATE);
+            *sample -= (cosine * phase.cos() + sine * phase.sin()) as f32;
+        }
+    }
+    let rms = |samples: &[f32]| -> f32 {
+        let sum: f64 = samples.iter().map(|s| f64::from(*s) * f64::from(*s)).sum();
+        (sum / samples.len().max(1) as f64).sqrt() as f32
+    };
+    rms(&residual) / rms(buf).max(1e-6)
+}
+
+#[test]
+fn hi_q_sampler_has_lower_stretch_artifacts_than_live_through_the_renderer() {
+    let partials = renderer_pad_partials();
+    let artifact = |live: bool| {
+        let shared = SharedState::for_kind(DeviceKind::Sampler);
+        open_sampler_window(&shared);
+        shared.tempo_bpm.set(65.0);
+        shared.set_stretch(true);
+        shared.set_stretch_live(live);
+        shared.set_patch(Arc::new(renderer_pad_patch()));
+        shared.notes.press(60);
+        let buf = render_audio(&shared, 60_000);
+        out_of_partial_energy(&buf[8_000..23_360], &partials)
+    };
+    let live = artifact(true);
+    let hi_q = artifact(false);
+    assert!(
+        live > 0.05 && hi_q > 0.0,
+        "both engines produce measurable energy: LIVE {live}, HI-Q {hi_q}"
+    );
+    assert!(
+        hi_q < live * 0.5,
+        "HI-Q has lower out-of-band artifact energy through the renderer: HI-Q {hi_q}, LIVE {live}"
+    );
+}
