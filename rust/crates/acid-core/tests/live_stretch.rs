@@ -71,6 +71,11 @@ fn rms(samples: &[f32]) -> f64 {
         .sqrt()
 }
 
+/// RMS of a sine at the given peak amplitude: a 0.8-amplitude sine is about 0.566.
+fn sine_rms(amp: f64) -> f64 {
+    amp / 2.0_f64.sqrt()
+}
+
 fn burst_onset(samples: &[f32]) -> usize {
     samples
         .iter()
@@ -104,6 +109,11 @@ fn tempo_speed_scales_duration_at_fixed_pitch() {
         );
         let hz = dominant_hz(&out);
         assert!((hz - 600.0).abs() <= 20.0, "tempo {tempo}: {hz} Hz");
+        let level = rms(&out);
+        assert!(
+            (level - sine_rms(0.8)).abs() < 0.06,
+            "tempo {tempo}: rms {level}"
+        );
     }
 }
 
@@ -116,16 +126,31 @@ fn pitch_ratio_changes_pitch_at_fixed_duration() {
     assert!(high.len().abs_diff(24_000) <= 2, "high len {}", high.len());
     let hz = dominant_hz(&high);
     assert!((hz - 1200.0).abs() <= 50.0, "pitch 2.0: {hz} Hz");
+    let level = rms(&high);
+    assert!(
+        (level - sine_rms(0.8)).abs() < 0.06,
+        "pitch 2.0: rms {level}"
+    );
 
     let low = render(&source, region, 1.0, 0.5);
     assert!(low.len().abs_diff(24_000) <= 2, "low len {}", low.len());
     let hz = dominant_hz(&low);
     assert!((hz - 300.0).abs() <= 20.0, "pitch 0.5: {hz} Hz");
+    let level = rms(&low);
+    assert!(
+        (level - sine_rms(0.8)).abs() < 0.06,
+        "pitch 0.5: rms {level}"
+    );
 
     let both = render(&source, region, 2.0, 2.0);
     assert!(both.len().abs_diff(12_000) <= 2, "both len {}", both.len());
     let hz = dominant_hz(&both);
     assert!((hz - 1200.0).abs() <= 50.0, "tempo 2 + pitch 2: {hz} Hz");
+    let level = rms(&both);
+    assert!(
+        (level - sine_rms(0.8)).abs() < 0.06,
+        "tempo 2 + pitch 2: rms {level}"
+    );
 }
 
 #[test]
@@ -350,6 +375,41 @@ fn sample_window_matches_tape_region_loop_and_fade_rules() {
         (seam - expected).abs() < 1e-5,
         "seam {seam} expected {expected}"
     );
+
+    // A sustain starting at 0 has no material before the loop start to crossfade with.
+    let zero_start = Region {
+        start: 0.0,
+        end: 1000.0,
+        sustain: Some(Loop {
+            start: 0.0,
+            end: 100.0,
+        }),
+    };
+    let window = SampleWindow::new(&sample, zero_start, 20.0);
+    assert!(window.is_looped());
+    assert_eq!(window.read(50.0), Some(sample[50]));
+    assert_eq!(window.read(150.0), Some(sample[50]));
+
+    // Malformed sustain loops (empty or reversed) read nothing rather than wrapping.
+    for sustain in [
+        Loop {
+            start: 400.0,
+            end: 400.0,
+        },
+        Loop {
+            start: 400.0,
+            end: 300.0,
+        },
+    ] {
+        let malformed = Region {
+            start: 0.0,
+            end: 1000.0,
+            sustain: Some(sustain),
+        };
+        let window = SampleWindow::new(&sample, malformed, 20.0);
+        assert!(!window.is_looped());
+        assert_eq!(window.read(10.0), None);
+    }
 }
 
 #[test]
@@ -377,4 +437,56 @@ fn reset_rearms_the_attack() {
         .collect();
     assert_eq!(first, fresh_first);
     assert!(again.iter().take(48).any(|v| v.abs() > 0.01));
+}
+
+#[test]
+fn one_shot_tail_is_read_when_tempo_exceeds_pitch() {
+    // A loud marker in the last 10 ms of the source must reach the output at tempo 2 / pitch 1,
+    // where the truncated final grain would otherwise start past the source end.
+    let mut source = vec![0.0f32; 24_000];
+    let marker_start = source.len() - 480;
+    for slot in source.iter_mut().skip(marker_start) {
+        *slot = 0.8;
+    }
+    let out = render(&source, Region::whole(source.len()), 2.0, 1.0);
+    assert!(out.len().abs_diff(12_000) <= 2, "len {}", out.len());
+    let tail_peak = out[out.len() - 480..]
+        .iter()
+        .fold(0.0f32, |peak, value| peak.max(value.abs()));
+    assert!(tail_peak > 0.02, "tail marker missing, peak {tail_peak}");
+}
+
+#[test]
+fn one_shot_stop_fade_reaches_near_zero() {
+    let source = sine(24_000, 600.0, 0.8);
+    for tempo in [0.5f32, 1.0, 2.0] {
+        let out = render(&source, Region::whole(source.len()), tempo, 1.0);
+        let last = *out.last().unwrap();
+        assert!(last.abs() < 0.02, "tempo {tempo}: final sample {last}");
+    }
+}
+
+#[test]
+fn wsola_new_survives_invalid_sample_rates() {
+    let source = sine(2048, 600.0, 0.8);
+    let window = SampleWindow::new(&source, Region::whole(source.len()), FADE);
+    for sample_rate in [
+        0.0f32,
+        -48_000.0,
+        f32::NAN,
+        f32::INFINITY,
+        f32::NEG_INFINITY,
+    ] {
+        let mut engine = Wsola::new(sample_rate);
+        let mut finished = false;
+        for _ in 0..10_000 {
+            let tick = engine.next_sample(&window, 1.0, 1.0);
+            assert!(tick.sample.is_finite(), "sample rate {sample_rate}");
+            if tick.finished {
+                finished = true;
+                break;
+            }
+        }
+        assert!(finished, "sample rate {sample_rate} did not finish");
+    }
 }

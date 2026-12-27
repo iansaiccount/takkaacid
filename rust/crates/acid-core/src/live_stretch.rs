@@ -18,8 +18,8 @@ const STOP_FADE_SECONDS: f32 = 0.010;
 /// Coarse search step in source samples; refined to one-sample resolution around the best.
 const SEARCH_COARSE_STEP: usize = 4;
 
-/// Tempo as a duration multiplier: `clamp_bpm(bpm) / DEFAULT_BPM`. Invalid or non-positive tempos
-/// fall back to `1.0` (launch tempo).
+/// The playback speed for a tempo: `clamp_bpm(bpm) / DEFAULT_BPM`. A higher speed shortens a
+/// stretched sample's duration; invalid or non-positive tempos fall back to `1.0` (launch tempo).
 pub fn tempo_speed(bpm: f32) -> f32 {
     if !bpm.is_finite() || bpm <= 0.0 {
         return 1.0;
@@ -34,10 +34,12 @@ pub fn tempo_speed(bpm: f32) -> f32 {
 pub struct SampleWindow<'a> {
     pub sample: &'a [f32],
     pub region: Region,
+    /// Fade length in source samples, e.g. 10 ms at the voice's sample rate.
     pub fade: f32,
 }
 
 impl<'a> SampleWindow<'a> {
+    /// `fade` is a length in source samples (10 ms at the voice rate for the tape path's fades).
     pub fn new(sample: &'a [f32], region: Region, fade: f32) -> Self {
         Self {
             sample,
@@ -238,9 +240,31 @@ impl Wsola {
     /// aligned by WSOLA against the previous grain's continuation.
     fn schedule_boundary(&mut self, source: &SampleWindow<'_>, tempo: f64, pitch: f64) {
         self.prev = self.cur;
+        let span = source.span();
+        let remaining = if source.is_looped() {
+            f64::INFINITY
+        } else {
+            (span - self.macro_position) / tempo
+        };
+        // The grain's middle (`hop` output samples in) must land on `macro_position + hop*tempo`;
+        // with per-sample pitch advance its start is therefore `macro_position + (tempo - pitch)*hop`.
         let centered = self.macro_position + (tempo - pitch) * self.hop as f64;
-        let nominal = centered.max(0.0);
-        let offset = self.search_offset(source, nominal, pitch);
+        // The final grain is cut short by the one-shot end (`remaining < hop`). When tempo > pitch
+        // its nominal start runs past the source end and skips the tail, so pull it back until its
+        // remaining output samples end exactly on the source end, and skip the search offset so it
+        // stays on the tail.
+        let max_start = if !source.is_looped() && remaining < self.hop as f64 {
+            (span - remaining * pitch).max(0.0)
+        } else {
+            f64::INFINITY
+        };
+        let clamped = centered > max_start;
+        let nominal = centered.max(0.0).min(max_start);
+        let offset = if clamped {
+            0.0
+        } else {
+            self.search_offset(source, nominal, pitch)
+        };
         let position = (nominal + offset).max(0.0);
         self.cur = GrainState {
             position,
