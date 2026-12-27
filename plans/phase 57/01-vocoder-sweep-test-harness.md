@@ -200,7 +200,7 @@ documented file-specific variants).
     Confirm the existing `kits.rs` sweep tests and existing vocoder/robot persistence tests are green.
   - **Step 5:** Update `## Progress` and commit (e.g. `Sweep orphaned vocoder samples on save`).
 
-- [ ] **Task 2: Finish deduplicating `acid-core` test helpers**
+- [x] **Task 2: Finish deduplicating `acid-core` test helpers**
   - **Files:** `rust/crates/acid-core/tests/common/mod.rs`, `amp_env.rs`, `chopper.rs`, `replayer_no_alloc.rs`,
     `voice_trim.rs`, `voice_source.rs`, `poly_sampler.rs`, `replayer.rs`, `sampler.rs`, `sequencer.rs`.
   - **Step 1:** Record a baseline from `rust/`: `cargo nextest run -p acid-core` (or count from the last workspace
@@ -305,6 +305,17 @@ only) are recorded with their costs in the Design section so a reviewer can chal
   untouched. Gates from `rust/`: `cargo nextest run --workspace` (2763 passed, 1 skipped), `cargo clippy --workspace
   --all-targets -- -D warnings` and `cargo fmt --check` all green; existing kit sweep and vocoder/robot persistence
   tests stay green.
-- Task 2 (shared `acid-core` test helpers): pending.
+- Task 2 (shared `acid-core` test helpers): done. Baseline `cargo nextest run -p acid-core` was 623 passed,
+  0 skipped. Added `sine_amp`, `open_the_filter`, `decaying_env`, `pattern_with_notes` and `pattern_with_steps` to
+  `rust/crates/acid-core/tests/common/mod.rs`; `sine` now delegates to `sine_amp`. Removed the duplicated
+  declarations/consts from all nine test files (`amp_env`, `chopper`, `replayer_no_alloc`, `voice_trim`,
+  `voice_source`, `poly_sampler`, `replayer`, `sampler`, `sequencer`) and imported/aliased the shared copies;
+  file-specific fixtures stayed local (`amp_env::open_tone`, `chopper`'s per-slice/scaled breaks and flat env,
+  `voice_trim`'s resonance/decay settings at each site, `live_stretch`/`drums`/`stretch` helpers, per-binary
+  allocator counters and typed render helpers). No production code changed, no test deleted, no assertion or fixture
+  value changed. Gates from `rust/`: `cargo nextest run --workspace` (2763 passed, 1 skipped — same as Task 1),
+  `cargo clippy --workspace --all-targets -- -D warnings` and `cargo fmt --check` all green; grep audit leaves only
+  the documented local `amp_env::open_tone` and the file-specific `drums`/`live_stretch` sines plus unrelated `SR`
+  consts in files outside this task's list.
 - Task 3 (guide pages/pins and wishlist cleanup): pending.
 - Task 4 (branch review): pending.

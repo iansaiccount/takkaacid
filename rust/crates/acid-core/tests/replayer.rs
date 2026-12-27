@@ -10,11 +10,12 @@ use acid_core::analysis::{dominant_hz, rms};
 use acid_core::lfo::{Dest, Setting, Shape};
 use acid_core::midi_fx;
 use acid_core::param;
-use acid_core::pattern::{Note, Pattern};
+use acid_core::pattern::Note;
 use acid_core::pitch::Pitch;
 use acid_core::replayer::{RePlayer, RePlayerMachine};
 
 mod common;
+use common::pattern_with_notes as pattern_with;
 use common::*;
 
 const C2: u8 = 36;
@@ -50,24 +51,6 @@ fn render(machine: &mut RePlayerMachine, seconds: f32) -> Vec<f32> {
     let mut out = vec![0.0f32; (SR * seconds) as usize];
     machine.render(&mut out);
     out
-}
-
-fn pattern_with(notes: &[Note]) -> Arc<Pattern> {
-    let mut pattern = Pattern::empty();
-    for note in notes {
-        pattern.add_note(*note).expect("room in the note table");
-    }
-    Arc::new(pattern)
-}
-
-/// A decaying amp envelope with an immediate release, so a fresh strike shows up as an attack.
-fn decaying_env() -> AmpEnvSettings {
-    AmpEnvSettings {
-        attack: 0.0,
-        decay: 0.2,
-        sustain: 0.2,
-        release: 0.0,
-    }
 }
 
 fn replayer_at(bpm: f32, sample: Arc<[f32]>) -> RePlayer {

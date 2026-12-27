@@ -8,19 +8,27 @@
 
 use std::sync::Arc;
 
+use acid_core::adsr::AmpEnvSettings;
 use acid_core::lfo::{Dest, Setting, Shape};
+use acid_core::pattern::{Note, Pattern, Step};
 use acid_core::sampler::Tone;
+use acid_core::voice::Voice;
 
 /// The sample rate the core audio tests render at.
 pub const SR: f32 = 48_000.0;
 
-/// A sine at `hz`, `seconds` long, at [`SR`].
-pub fn sine(hz: f32, seconds: f32) -> Arc<[f32]> {
+/// A sine at `hz`, `seconds` long, at [`SR`], scaled to `amplitude`.
+pub fn sine_amp(hz: f32, seconds: f32, amplitude: f32) -> Arc<[f32]> {
     let n = (SR * seconds) as usize;
     (0..n)
-        .map(|i| (core::f32::consts::TAU * hz * i as f32 / SR).sin())
+        .map(|i| (core::f32::consts::TAU * hz * i as f32 / SR).sin() * amplitude)
         .collect::<Vec<_>>()
         .into()
+}
+
+/// A sine at `hz`, `seconds` long, at [`SR`].
+pub fn sine(hz: f32, seconds: f32) -> Arc<[f32]> {
+    sine_amp(hz, seconds, 1.0)
 }
 
 /// A bright file: one ramp per cycle, so an LFO on the cutoff has high-frequency energy to swing.
@@ -43,6 +51,41 @@ pub fn open_tone() -> Tone {
         decay: 1.0,
         accent: 0.0,
     }
+}
+
+/// Park the tone stage wide open and still, so what comes out is the source, not the tone.
+pub fn open_the_filter(voice: &mut Voice) {
+    voice.set_cutoff_knob(1.0);
+    voice.set_env_mod_knob(0.0);
+}
+
+/// A decaying amp envelope with an immediate release, so a fresh strike shows up as an attack and a
+/// released note leaves the voice pool at once.
+pub fn decaying_env() -> AmpEnvSettings {
+    AmpEnvSettings {
+        attack: 0.0,
+        decay: 0.2,
+        sustain: 0.2,
+        release: 0.0,
+    }
+}
+
+/// A pattern holding `notes`, added in order.
+pub fn pattern_with_notes(notes: &[Note]) -> Arc<Pattern> {
+    let mut pattern = Pattern::empty();
+    for note in notes {
+        pattern.add_note(*note).expect("room in the note table");
+    }
+    Arc::new(pattern)
+}
+
+/// A pattern with the given `(index, step)` entries written into an otherwise empty pattern.
+pub fn pattern_with_steps(steps: &[(usize, Step)]) -> Arc<Pattern> {
+    let mut pattern = Pattern::empty();
+    for (index, step) in steps {
+        pattern.steps[*index] = *step;
+    }
+    Arc::new(pattern)
 }
 
 /// An LFO that does nothing, for tests that are not about modulation.
