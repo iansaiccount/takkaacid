@@ -1,0 +1,418 @@
+# Pitched sample-player `HI-Q`/`LIVE` stretch quality — implementation plan
+
+> **For agentic workers:** AGENTS.md says one task per fresh subagent; the parent is the orchestrator. Update this plan's
+> `## Progress` at the end of every task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Add a `QUALITY` face key (`HI-Q` / `LIVE`) to `SAMPLER`, `POLYSAMPLER` and `RE-PLAYER` beside their `STRETCH`
+key. `LIVE` stays the default WSOLA engine; `HI-Q` runs a preallocated spectral Signalsmith port (`audio-stretch
+0.1.0`) per sample voice in the audio callback, with quality sampled at note-on, save v52 (`stretch_live` default
+`true`), and a guide that names strings and pads as the main benefit and the CPU/reserved-memory performance hit.
+
+**Architecture:** `acid-core` gains a `HiqStretch` engine behind `LiveStretch` (wrapping `AudioStretch<f32>` with
+pre-roll/seek, streaming, transpose factor and one-shot flush) and one shared `set_live(bool)` quality selector on the
+sample machines/voices; every sample-player voice preallocates both WSOLA and spectral engines (CHOPPER's pool stays
+WSOLA-only). `acid-app` unifies the quality state/catalogue (`stretch_live`, default `LIVE` on sample players,
+`HI-Q` on CHOPPER), appends `SavedSampler.stretch_live`/`SavedRePlayer.stretch_live` at `SAVE_VERSION = 52`, wires the
+renderer, and draws the non-learnable `QUALITY` key on the three faces; the guide/pins/screenshots and README licence
+note follow.
+
+**Tech Stack:** Rust workspace (`acid-core`, `acid-app`), new MIT dependency `audio-stretch = "0.1.0"` (with `rustfft`,
+`num-complex`, `num-traits`), egui live-panel tests, `no_alloc` allocator tests, mdBook guide and capture recipe.
+
+**Spec:** `docs/superpowers/specs/2026-12-27-sample-player-stretch-quality-design.md`
+
+## Global Constraints
+
+- `STRETCH` off stays the tape path in both qualities. With `STRETCH` on, `LIVE` is WSOLA and `HI-Q` is the spectral
+  Signalsmith port; duration follows tempo (`span / tempo_speed`), pitch follows `hz / root_hz`; no pitch change alters
+  duration. `STRETCH` and `QUALITY` are sampled at note-on (a sounding note keeps both; live tempo/pitch/glide/LFO
+  changes still apply, and `note_continue` keeps position).
+- No allocation, lock, decode or C++ in the audio callback after construction. `audio-stretch`'s real-time entry points
+  are non-blocking; all engines/streaming buffers are built when a sample `Voice` is built. `audio-stretch` is `!Send`
+  only because of its private optional frequency-map closure: the wrapper keeps it private, never calls/exposes
+  `set_freq_map` (uses `set_transpose_factor` only), records the safety invariant, and asserts `HiqStretch: Send`.
+- Every sample-player voice owns both engines (preallocated; CHOPPER's `VoicePool` stays WSOLA-only). This reserves
+  ~0.6 MB/voice (~6.2 MB per ten-voice sampler) whether `LIVE` or `HI-Q` is selected; the guide says so and does not
+  claim `LIVE` saves memory. `HI-Q` can cost more CPU per voice than `LIVE`, especially with many voices; `LIVE` is the
+  lighter default. The guide's main benefit wording is strings and pads; short percussive one-shots may not benefit.
+- State/save: one shared `SharedState::stretch_live` (default `HI-Q`/false on CHOPPER, `LIVE`/true on `SAMPLER`,
+  `POLYSAMPLER`, `RE-PLAYER`; `chopper_live`/`set_chopper_live` wrappers stay consistent); one shared `StretchQuality`
+  catalogue (`HiQ`/`Live`, labels `HI-Q`/`LIVE`, `ALL`, `label`, `other`, `read`, `publish`); family-specific tips in
+  `tips::Control` with distinct ASCII titles (CHOPPER keeps `HI-Q`/`LIVE` titles; sample titles distinct). `SAVE_VERSION
+  = 52` appends `stretch_live` after `stretch` in `SavedSampler` and `SavedRePlayer`, serde default `true` (`LIVE`); old
+  v51 documents open `LIVE`; CHOPPER's v51 field unchanged default false. No `_` arm, no `==` on catalogue enums, one
+  mapping per question, no dead `pub fn`.
+- Face: ASCII only (`HI-Q`, `LIVE`), no font glyphs; `QUALITY` immediately right of `STRETCH` on `SAMPLER`/`POLYSAMPLER`
+  and the fourth upper-row switch after `REPITCH`/`RESTART`/`STRETCH` on `RE-PLAYER`; stable ids
+  `sampler-quality`, `poly-sampler-quality`, `replayer-quality`; lit when `LIVE`; **not MIDI-learnable** (no
+  `PerformanceTarget`, saved-target byte, template or learn outline/pick; clicks ignored while choosing a learn target);
+  layout clear of the right cluster at design and small scales.
+- Guide is documentation: edit `26-the-sampler.md`, `27-the-poly-sampler.md`, `35-the-re-player.md`,
+  `20-reference.md`, `04-the-face.md`, `10-performance-row.md`, tips, `docs/guide/check.sh` pins/gone guards, affected
+  screenshots (`sampler-face.png`, `poly-face.png`, `re-player-face.png`, and `help-card.png` only if help lines move)
+  with `img/README.md` rows, and `README.md` dependency/licence notes. Docs must say strings and pads are the main
+  benefit and `HI-Q` can have a performance hit (CPU + reserved workspace memory), default `LIVE`, `STRETCH` off no
+  effect, non-learnable, old sessions open `LIVE`.
+- Gates after every Rust task from `rust/`: `cargo nextest run --workspace`, `cargo clippy --workspace --all-targets --
+  -D warnings`, `cargo fmt --check`; docs task runs `./docs/guide/check.sh`; kill any `takka-acid`/our `Xvfb`.
+- Never push to `main`: branch `phase-59-sample-player-quality` off `phase-58-chopper-stretch-quality`; open a **stacked
+  PR against `phase-58-chopper-stretch-quality`** with a fresh reviewer. Do not rebase onto main until phase 58 merges.
+
+## Rulings recorded for this phase
+
+1. **Engine: pure-Rust `audio-stretch 0.1.0` (MIT)** behind `LiveStretch`, default preset, with the documented `Send`
+   wrapper and no C++ on the audio callback. (C++ streaming shim and offline pre-render rejected.)
+2. **Default `LIVE`** on the sample players (preserves existing sessions' sound; `HI-Q` opt-in). CHOPPER's default stays
+   `HI-Q`.
+3. **Quality is not MIDI-learnable** on the sample players either; no `PerformanceTarget`/saved-target/template change.
+4. **CHOPPER-only v58 untouched; DRUMS excluded**; only the three pitched sample players get the new key.
+5. **Guide wording (player requirement):** the main benefit is for **strings and pads**, and `HI-Q` **can have a
+   performance hit** (CPU per sounding voice + reserved spectral workspace per sample-player voice, ~0.6 MB/voice even
+   under `LIVE`). Short percussive one-shots may not benefit; `STRETCH` off is tape.
+
+## Review Focus
+
+1. **Speech/short/malformed sources in `HiQStretch`:** empty, tiny, one-shot and NaN/malformed regions render finite,
+   finish one-shots and never panic or hang; a short one-shot finishes and is silent after its stretched span.
+2. **Attack alignment and streaming seams:** a burst/attack lands at its stretched time (pre-roll/output-seek), loops
+   wrap without clicks/allocations, and one-shot flush trims to the expected length; live tempo/pitch changes behave
+   as with WSOLA (`tempo` changes duration, `pitch` leaves duration to tempo).
+3. **Engine selection snapshots:** `STRETCH` and `QUALITY` are sampled at note-on; a sounding note keeps engine/position
+   (including `RE-PLAYER` `RESTART` off `note_continue`), a new note uses the new mode/quality; CHOPPER voices do not
+   allocate the spectral engine; `HI-Q` with no sample/wrong region behaves like LIVE's edge cases.
+4. **Audio path and preallocation:** `HI-Q` sampler chord/poly and re-player render 25 blocks with zero Rust allocator
+   calls and no C++ call; both engines are preallocated off-callback; no dead `pub` APIs added.
+5. **Save/face/docs contract:** v51 opens `LIVE`; `stretch_live` appended after `stretch`; v52 round-trips; quality key
+   is not learnable and saves no target byte; labels/layout fit at every scale; the guide pins strings/pads, the
+   performance hit, default LIVE, `STRETCH` off and old-session LIVE.
+
+## Files and Interfaces
+
+- Modify `rust/crates/acid-core/Cargo.toml` — add `audio-stretch = "0.1.0"`.
+- Create `rust/crates/acid-core/src/hi_q_stretch.rs` — `pub struct HiqStretch` implementing `LiveStretch` and `Send`:
+  ```rust
+  pub struct HiqStretch { /* AudioStretch<f32>, preallocated buffers, source position, finished */ }
+  impl HiqStretch { pub fn new(sample_rate: f32) -> Self; }
+  impl LiveStretch for HiqStretch { /* reset, next_sample */ }
+  // unsafe impl Send documented: AudioStretch's only !Send field is its private freq map, always None here.
+  ```
+- Modify `rust/crates/acid-core/src/lib.rs` — `pub mod hi_q_stretch;`.
+- Modify `rust/crates/acid-core/src/voice.rs` — `Voice::sample_with_hi_q(...)`, `Voice::set_live(bool)`, `StretchState`
+  holds both engines, note-on snapshots `active_live`, `Source::next` selects engine, reset/panic.
+- Modify `rust/crates/acid-core/src/voice_pool.rs` — `VoicePool::new(sample_rate, tone, amp_env, hi_q: bool)`,
+  `set_live(bool)`, `apply_settings` re-states it; `SamplerMachine`/`PolySampler` pass `true`, `ChopperMachine` false.
+- Modify `rust/crates/acid-core/src/sampler.rs` — `SamplerMachine::set_live(bool)`, `Sampler::set_live(bool)`,
+  `PolySampler::set_live(bool)`; `RePlayerMachine::set_live(bool)`/`RePlayer::set_live(bool)` in `replayer.rs`; use
+  `Voice::sample_with_hi_q` for the RE-PLAYER voice and `VoicePool::new(..., true)` for the samplers.
+- Modify `rust/crates/acid-app/src/state.rs` — `DEFAULT_SAMPLE_LIVE = true`; one `stretch_live: AtomicBool` initialised
+  per kind (`default_stretch_live(kind)`), `stretch_live()`/`set_stretch_live(bool)`, keep `chopper_live()`/
+  `set_chopper_live(bool)` delegating.
+- Create `rust/crates/acid-app/src/stretch_quality.rs` — shared `StretchQuality` catalogue (`HiQ`, `Live`, `ALL`,
+  `label`, `other`, `read`, `publish`); update `chopper_control.rs` to use it and provide `quality_tip`; update
+  `sample_stretch_control.rs` with `quality_tip`, `quality_control_id(kind)`.
+- Modify `rust/crates/acid-app/src/persist.rs` — `SAVE_VERSION = 52`, `SavedSampler.stretch_live` and
+  `SavedRePlayer.stretch_live` appended after `stretch` serde default true, save/apply per kind, migration comment.
+- Modify `rust/crates/acid-app/src/audio/renderer.rs` — `SamplerSurface::set_live` and `service_sampler`/
+  `service_replayer` pass `state.stretch_live()`; CHOPPER unchanged.
+- Modify `rust/crates/acid-app/src/ui/tips.rs`, `sample_stretch.rs`, `sampler_panel.rs`, `replayer_panel.rs` —
+  `SampleQualityHiQ`/`SampleQualityLive` tips (distinct ASCII titles, strings/pads + performance hit wording),
+  `sample_stretch::quality_cell`/`draw_quality`, `replayer_panel::quality_rect` and fourth slot, draw keys on the three
+  faces with `target: None`/no learn outline/pick.
+- Tests: `rust/crates/acid-core/tests/hi_q_stretch.rs` (new), `live_stretch.rs`, `sampler.rs`, `poly_sampler.rs`,
+  `replayer.rs`, `chopper.rs`; `rust/crates/acid-app/tests/persist.rs`, `sampler_live.rs`, `poly_sampler_live.rs`,
+  `replayer_live.rs`, `no_alloc.rs`, `panel_layout.rs`, `performance.rs` (pin unchanged bytes), unit tests in
+  `stretch_quality.rs`/`chopper_control.rs`/`sample_stretch_control.rs`/`ui/tips.rs`.
+- Docs: `docs/guide/src/26-the-sampler.md`, `27-the-poly-sampler.md`, `35-the-re-player.md`, `20-reference.md`,
+  `04-the-face.md`, `10-performance-row.md`, `docs/guide/check.sh`, `docs/guide/src/img/{sampler-face,poly-face,
+  re-player-face}.png` + `img/README.md` (and `help-card.png` if changed), `README.md`.
+
+---
+
+### Task 1: `audio-stretch` dependency and the `HiqStretch` engine behind `LiveStretch`
+
+**Files:**
+- Modify: `rust/crates/acid-core/Cargo.toml`, `rust/crates/acid-core/src/lib.rs`
+- Create: `rust/crates/acid-core/src/hi_q_stretch.rs`
+- Test: `rust/crates/acid-core/tests/hi_q_stretch.rs` (new; may reuse helpers in `tests/common/mod.rs`)
+
+**Interfaces:**
+- Consumes: `LiveStretch`/`SampleWindow`/`StretchSample` from `live_stretch.rs`; `audio-stretch` `AudioStretch<f32>`
+  (`with_seed`, `preset_default(1, sr, false)`, `set_transpose_factor`, `output_seek`/`output_seek_length`, `process`,
+  `flush_with_rate`, `reset`).
+- Produces: `acid_core::hi_q_stretch::HiqStretch::new(f32)` implementing `LiveStretch` and `Send`; wrapper private.
+
+- [ ] **Step 1: Write the failing tests** in `rust/crates/acid-core/tests/hi_q_stretch.rs`:
+  - `hiq_stretch_is_send` (compile-time `assert_send::<HiqStretch>()`).
+  - `hiq_stretch_keeps_pitch_while_tempo_changes_duration`: 600 Hz sine 1 s at 48 kHz through a helper that pulls
+    `next_sample` until `finished` (bounded); at tempo 0.5/pitch 1 output length is within 2 samples of twice the span,
+    dominant hz ~600; at tempo 2/pitch 1 length within 2 of half span, hz ~600; at tempo 1/pitch 1 near tape length.
+  - `hiq_stretch_pitch_leaves_duration_to_tempo`: pitch 2 at tempo 1 -> length within 2 of span and dominant ~1200 Hz;
+    pitch 0.5 -> length within 2 of span and dominant ~300 Hz.
+  - `hiq_stretch_attack_lands_at_the_stretched_time`: a 1 s buffer with a 440 Hz burst at 0.25–0.5 s through
+    `HiqStretch` at tempo 0.5/pitch 1 and tempo 2/pitch 1 lands the first sample above 0.05 within 30 ms of 0.5 s /
+    0.125 s (matching phase 55's exact alignment tolerance; streaming pre-roll must not shift attacks).
+  - `hiq_stretch_one_shot_finishes_and_is_silent_after`: 1 s break at tempo 2 renders the expected ~24 000 samples,
+    returns `finished` on/before the loop bound, and the tail beyond the expected span is silent (rms < 0.005).
+  - `hiq_stretch_sustain_loop_runs_forever_and_wraps`: looped `Region` (`sustain` inside a 0.5 s sine) renders 2 s
+    without finishing, stays finite, is audible in both halves, and does not click at the loop wrap.
+  - `hiq_stretch_follows_live_tempo_and_pitch_changes`: mid-stream tempo doubling shortens remaining duration; a
+    mid-stream pitch ratio change shifts dominant frequency without changing remaining duration; output finite.
+  - `hiq_stretch_handles_short_malformed_and_empty_sources`: empty sample, 16-sample one-shot, malformed/NaN region and
+    zero span return finite output, finish/pin neither panics; reset after finished works again.
+  - `hiq_stretch_reset_restarts_cleanly`: render a note, reset, render again, same output bounded; engine constructed
+    once. (App `no_alloc` test proves allocator zero counts.)
+- [ ] **Step 2: Run and confirm failure** (`cargo test -p acid-core --test hi_q_stretch` — module missing).
+- [ ] **Step 3: Implement.** Add `audio-stretch = "0.1.0"` to `acid-core` dependencies. Create
+  `hi_q_stretch.rs` with `HiqStretch { stretch: AudioStretch<f32>, ... }` private; configure default preset mono at
+  `sample_rate` (fallback 48 kHz for invalid rates), preallocate streaming/pre-roll buffers; at first `next_sample`
+  do the pre-roll (`output_seek` with source samples from logical 0, padded past a one-shot end; `output_seek_length
+  (tempo)`), then serve output by feeding source at `tempo` samples per output sample via `process` in a small fixed
+  block, updating `set_transpose_factor(pitch_ratio, 0)` at that block boundary; at source end flush with
+  `flush_with_rate`, stop-fade, mark `finished`; sustain loops wrap via `SampleWindow` and never finish; reset clears
+  state (and `AudioStretch::reset`). The wrapper never calls/exposes `set_freq_map`; add `unsafe impl Send` with the
+  safety invariant comment and no other public API. Register `pub mod hi_q_stretch;` in `lib.rs`.
+- [ ] **Step 4: Run the tests and full gates** from `rust/`: `cargo nextest run --workspace`,
+  `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`.
+- [ ] **Step 5: Commit** (`git add rust/crates/acid-core/Cargo.toml rust/crates/acid-core/Cargo.lock
+  rust/crates/acid-core/src/lib.rs rust/crates/acid-core/src/hi_q_stretch.rs rust/crates/acid-core/tests/hi_q_stretch.rs
+  && git commit -m "Add the pure-Rust HI-Q spectral stretch engine"`).
+
+---
+
+### Task 2: Voice and machine quality selection
+
+**Files:**
+- Modify: `rust/crates/acid-core/src/voice.rs`, `voice_pool.rs`, `sampler.rs`, `replayer.rs`, `chopper.rs`
+- Test: `rust/crates/acid-core/tests/sampler.rs`, `poly_sampler.rs`, `replayer.rs`, `live_stretch.rs`
+
+**Interfaces:**
+- Consumes: `HiqStretch::new` from Task 1.
+- Produces: `Voice::sample_with_hi_q(sample_rate, sample, root_hz, region) -> Voice`;
+  `Voice::set_live(bool)`; `VoicePool::new(sample_rate, tone, amp_env, hi_q: bool)`; `VoicePool::set_live(bool)`;
+  `SamplerMachine::set_live(bool)`, `Sampler::set_live(bool)`, `PolySampler::set_live(bool)`,
+  `RePlayerMachine::set_live(bool)`, `RePlayer::set_live(bool)`.
+
+- [ ] **Step 1: Write the failing tests** in `acid-core`:
+  - `live_stretch.rs` (or `voice_source.rs`): a `Voice::sample_with_hi_q` with `set_stretch(true)` at `set_live(false)`
+    renders correct pitch/duration (600 Hz at pitch 2 for 1 s) and at `set_live(true)` renders through WSOLA; an
+    `Voice::sample` (live-only) keeps working. `set_stretch(false)` is tape in both engines.
+  - `sampler.rs`: `hi_q_sampler_keeps_pitch_and_tempo`: `SamplerMachine::new`, `set_stretch(true)`, `set_live(false)`,
+    sample a 600 Hz file at 130 BPM and a key ratio: output pitch and duration match the `LIVE` result (within existing
+    stretch test tolerances) and a multi-harmonic HI-Q output has lower out-of-band artifact energy than LIVE under a
+    stretch ratio (use the analysis helpers; keep thresholds robust). `sampler_quality_is_sampled_at_note_on`: start a
+    LIVE note, toggle `set_live(false)` mid-note, the sounding note keeps its output; a new note uses HI-Q.
+  - `poly_sampler.rs`: `hi_q_poly_sampler_plays_a_chord`: a two-note chord with HI-Q renders both pitches/duration and
+    no panic; quality sampled at note-on mid-chord.
+  - `replayer.rs`: `hi_q_replayer_keeps_repitch_and_restart_rules`: `REPITCH off + STRETCH + HI-Q` keeps pitch and
+    tempo duration; `RESTART off` `note_continue` keeps position and retunes pitch under HI-Q; quality sampled at
+    note-on.
+  - `chopper.rs`: existing CHOPPER tests stay green; add a test that `ChopperMachine` still uses WSOLA for `LIVE` and
+    its offline `HI-Q` path unchanged.
+- [ ] **Step 2: Run and confirm failure** (`set_live`/`sample_with_hi_q` missing).
+- [ ] **Step 3: Implement.** `voice.rs`: add `sample_with_hi_q` (builds both `Wsola` and `HiqStretch`); factor
+  construction so `Voice::sample` remains WSOLA-only (no spectral memory for CHOPPER/tests); extend `StretchState` with
+  `hi_q_engine: Option<Box<dyn LiveStretch>>`, `requested_live: bool` (default true), `active_live: bool`; add
+  `set_live(bool)`; `note_at` snapshots `active`, `active_live` and resets the selected engine; `Source::next` chooses
+  the engine (`active_live` or no hi-q engine -> WSOLA, else `hi_q_engine`); `note_continue` changes nothing; `panic`
+  resets both/selected safely; `sample_finished` unchanged. `voice_pool.rs`: add `hi_q: bool` parameter to `new`
+  (`true` for `SamplerMachine`, `false` for `ChopperMachine`), `live: bool` field default true, `set_live(bool)` and
+  `apply_settings` calling `voice.set_live(live)`. `sampler.rs`: `SamplerMachine::new` uses `VoicePool::new(..., true)`,
+  add `set_live` on `SamplerMachine`/`Sampler`/`PolySampler`. `replayer.rs`: `RePlayerMachine::new` uses
+  `Voice::sample_with_hi_q`, add `set_live` on machine/`RePlayer`. `chopper.rs`: update `VoicePool::new(..., false)`
+  call; no behaviour change.
+- [ ] **Step 4: Run the tests and full gates** from `rust/`: `cargo nextest run --workspace`,
+  `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`.
+- [ ] **Step 5: Commit** (`git add` the core source/tests, `git commit -m "Select LIVE or HI-Q per sample-player
+  voice at note-on"`).
+
+---
+
+### Task 3: Shared quality state, v52 save, catalogue refactor and renderer wiring
+
+**Files:**
+- Modify: `rust/crates/acid-app/src/state.rs`, `persist.rs`, `audio/renderer.rs`, `chopper_control.rs`,
+  `sample_stretch_control.rs`, `lib.rs`
+- Create: `rust/crates/acid-app/src/stretch_quality.rs`
+- Test: `rust/crates/acid-app/tests/persist.rs`, `sampler_live.rs`, `poly_sampler_live.rs`, `replayer_live.rs`,
+  `no_alloc.rs`, `performance.rs` (unchanged-bytes pin), unit tests in `stretch_quality.rs`/`chopper_control.rs`/
+  `sample_stretch_control.rs`
+
+**Interfaces:**
+- Consumes: `Sampler/PolySampler/RePlayer::set_live(bool)` from Task 2; `SharedState::chopper_live` existing.
+- Produces: `SharedState::stretch_live()`/`set_stretch_live(bool)` with per-kind default; `StretchQuality` (`ALL`,
+  `label`, `other`, `read`, `publish`, `pub mod stretch_quality`); `chopper_control::quality_tip(StretchQuality)`;
+  `sample_stretch_control::quality_tip(StretchQuality)`/`quality_control_id(DeviceKind)`; `SAVE_VERSION = 52`;
+  `SavedSampler.stretch_live`/`SavedRePlayer.stretch_live`.
+
+- [ ] **Step 1: Write the failing tests**:
+  - `stretch_quality.rs` unit tests: `ALL` labels `["HI-Q", "LIVE"]` ASCII; `read/publish/other` through
+    `SharedState` (launch `HiQ` for Chopper, `Live` for Sampler/PolySampler/RePlayer; publishing/toggling);
+    `chopper_live` wrappers still read/write the same field.
+  - `persist.rs`: `a_v51_sampler_and_replayer_open_with_live` — rack with SAMPLER, POLYSAMPLER, RE-PLAYER and CHOPPER;
+    set sample players `stretch(true)`, `stretch_live(false)` (HI-Q), CHOPPER `chopper_stretch(true)`,
+    `chopper_live(true)`; serialize to JSON, remove `"stretch_live"` only from sampler/replayer halves (chopper's
+    `stretch_live` existed in v51), write `state.json`, load: version `SAVE_VERSION`, sampler/replayer `stretch` true,
+    `stretch_live` true and rebuilt `stretch_live()` true; CHOPPER keeps its saved value.
+  - `persist.rs`: `the_v52_sampler_and_replayer_round_trip_stretch_live` — HI-Q round-trips (`false`) for SAMPLER,
+    POLYSAMPLER, RE-PLAYER; field order `"stretch"` before `"stretch_live"` in both halves; non-sample kinds write
+    defaults; version pin updated to 52; CHOPPER's `stretch_live` field/behavior unchanged (existing v51 test green).
+  - `no_alloc.rs`: `a_hi_q_sampler_allocates_nothing_in_the_mix_path` (mirror existing sampler no_alloc chord test with
+    `set_stretch(true)` and `set_stretch_live(false)`; warm-up builds machines, then 25 blocks count 0 and peak > 0)
+    and `a_hi_q_replayer_allocates_nothing_in_the_mix_path` (single voice, HI-Q, stretch true; analogous existing
+    replayer no_alloc test).
+  - `sampler_live.rs`/`replayer_live.rs`/`poly_sampler_live.rs`: renderer wiring test — set stretch true and
+    `set_stretch_live(false)` (HI-Q) on a sampler/replayer with a known tone; render through `AudioRenderer`; assert
+    stretched pitch/duration and that audio is produced; a stretched harmonic-rich tone with HI-Q has lower out-of-band
+    artifact energy than LIVE through the renderer (or assert outputs differ and HI-Q matches the expected pitch/time).
+  - `performance.rs`: existing `saved_chopper_control_bytes_are_pinned` unchanged; add assertion `ChopperControl::ALL`
+    len still 4 and saved-target bytes 0..3 unchanged (or rely on existing test).
+- [ ] **Step 2: Run and confirm failure**.
+- [ ] **Step 3: Implement.** `state.rs`: rename/replace `chopper_live` field with `stretch_live: AtomicBool`
+  initialised by `default_stretch_live(kind)` (exhaustive: Chopper false; Sampler/PolySampler/RePlayer true; others
+  false), `DEFAULT_SAMPLE_LIVE = true`, `stretch_live()`/`set_stretch_live(bool)`, keep
+  `chopper_live()`/`set_chopper_live(bool)` delegating. `stretch_quality.rs`: shared enum `HiQ`/`Live`, `ALL`,
+  `label`, `other`, `read`/`publish` via `stretch_live`; export in `lib.rs`. `chopper_control.rs`: remove duplicate
+  quality enum (use shared `StretchQuality`), `pub fn quality_tip(quality) -> tips::Control` mapping to
+  `ChopperQualityHiQ`/`ChopperQualityLive`; update chopper panel callers/tests if needed (existing `chopper_control`
+  tests updated to shared catalogue; removed dead methods stay removed). `sample_stretch_control.rs`: `quality_tip`
+  mapping to new `SampleQualityHiQ`/`SampleQualityLive` tips (added to `ui/tips.rs` with their final wording in this
+  task; Task 4 tests them and draws the keys); `quality_control_id(kind)` exhaustive with
+  `Some("sampler-quality"|"poly-sampler-quality"|"replayer-quality")`, None for others (Task 4 draws the keys).
+  `persist.rs`: `SAVE_VERSION
+  = 52`, append fields/default fn true, save/apply per kind, migration comment. `renderer.rs`: add
+  `SamplerSurface::set_live`, implement for Sampler/PolySampler, call with `state.stretch_live()` in
+  `service_sampler`; call `replayer.set_live(state.stretch_live())` in `service_replayer`; chopper unchanged
+  (`chopper_live` wrapper).
+- [ ] **Step 4: Run the tests and full gates** from `rust/`.
+- [ ] **Step 5: Commit** (`git add` source/tests/Cargo.lock, `git commit -m "Add sample-player stretch quality state,
+  v52 save and renderer wiring"`).
+
+---
+
+### Task 4: The `QUALITY` keys, tips, non-learnability and layout on the three faces
+
+**Files:**
+- Modify: `rust/crates/acid-app/src/ui/tips.rs`, `ui/sample_stretch.rs`, `ui/sampler_panel.rs`,
+  `ui/replayer_panel.rs`
+- Test: `rust/crates/acid-app/tests/sampler_live.rs`, `poly_sampler_live.rs`, `replayer_live.rs`,
+  `panel_layout.rs`, `ui/tips.rs` unit tests
+
+**Interfaces:**
+- Consumes: `StretchQuality`/`sample_stretch_control::{quality_tip, quality_control_id}` from Task 3.
+- Produces: `SampleQualityHiQ`/`SampleQualityLive` tips; `sample_stretch::quality_cell(l, s)` and `draw_quality(...)`;
+  `replayer_panel::quality_rect(l, s)` and fourth switch slot; quality keys drawn on `SAMPLER`/`POLYSAMPLER`/
+  `RE-PLAYER`.
+
+- [ ] **Step 1: Write the failing tests**:
+  - `ui/tips.rs`: `the_sample_quality_tips_describe_strings_pads_and_the_performance_hit` — titles distinct from all
+    existing tips (`HI-Q`/`LIVE` CHOPPER included) and ASCII; both texts ASCII ≥3 words; HI-Q text names `"strings"`
+    and `"pads"`, `"performance"` (or `"CPU"`/`"memory"`) and `"Click to switch to LIVE"`; LIVE text mentions it is
+    the default/lighter and `"Click to switch to HI-Q"`; `SampleStretch` tip updated to name the QUALITY key if it
+    changes (update existing test accordingly). (Task 3 adds the tip variants with final wording; Task 4 tests them.)
+  - `sampler_live.rs`, `poly_sampler_live.rs`, `replayer_live.rs`: `the_<face>_face_has_a_quality_key` — at launch
+    face paints `"LIVE"` (not `"HI-Q"`) in `<face>::quality_cell/rect` (or `sample_stretch::quality_cell`), shared
+    `stretch_live()` true; clicking toggles to `HI-Q` (painted) and marks dirty; clicking back to `LIVE`; hover
+    tooltips include the expected titles/strings/pads/performance words and switch sentence; stable face id unchanged.
+  - `the_<face>_quality_key_is_not_learnable`: in `learn::Step::Choosing`, hover/click quality key -> learn stays
+    Choosing, `performance.learning()` false, no learn-target outline, state unchanged (click ignored while learning);
+    `ChopperControl::ALL.len() == 4` and saved-target bytes unchanged; sample `STRETCH` learn target still works as
+    before (existing tests green).
+  - `panel_layout.rs`: extend `the_sample_face_keys_fit_at_every_scale` (700x400, 0.65x, 1.0x, 1.6x) to include
+    `sample_stretch::quality_cell` (sampler/poly) and `replayer_panel::quality_rect`, asserting inside `perform_top`,
+    clear of shared row/right cluster, not overlapping `stretch`/`repitch`/`restart`.
+- [ ] **Step 2: Run and confirm failure**.
+- [ ] **Step 3: Implement.** `ui/tips.rs`: add `SampleQualityHiQ`/`SampleQualityLive` entries with distinct ASCII titles
+  (e.g. `HI-Q STRETCH`/`LIVE STRETCH`), text naming strings and pads as the main benefit, the performance hit
+  (CPU per voice and reserved spectral workspace), default LIVE/lighter in use, short one-shot caveat, click-to-switch
+  sentences; update `SampleStretch` text to mention the quality key. `ui/sample_stretch.rs`: add `quality_cell` (delegate
+  to `row_repeat_random::quality_cell`), `draw_quality` using `quality_control_id(kind)` (return early on None),
+  `StretchQuality::read(shared)`, label, lit `matches!(quality, Live)` (via match, no `==`), `quality_tip`, `target:
+  None`, no learn outline/pick; on click and not learning publish `other` and set `state.dirty = true`. `sampler_panel.rs`:
+  draw quality key at `sample_stretch::quality_cell(l, s)` beside `STRETCH` (both sampler and poly use this face). `replayer_panel.rs`:
+  update switch slot count/geometry to add a fourth slot after STRETCH, `pub fn quality_rect(l, s) -> Rect`, draw
+  `sample_stretch::draw_quality` at it in `draw_keys`. Update module docs/comments.
+- [ ] **Step 4: Run the tests and full gates** from `rust/`.
+- [ ] **Step 5: Commit** (`git add` modified files, `git commit -m "Add the QUALITY keys to the pitched sample-player
+  faces"`).
+
+---
+
+### Task 5: The guide, pinned facts, screenshots, help card and README dependency note
+
+**Files:**
+- Modify: `docs/guide/src/26-the-sampler.md`, `27-the-poly-sampler.md`, `35-the-re-player.md`,
+  `20-reference.md`, `04-the-face.md`, `10-performance-row.md`, `docs/guide/check.sh`,
+  `docs/guide/src/img/README.md`, `README.md`
+- Retake: `docs/guide/src/img/sampler-face.png`, `poly-face.png`, `re-player-face.png` (and `help-card.png` only if
+  the help lines change; verify `ui/help.rs` line budgets — existing `RE-PLAYER: LOAD its card; REPITCH, RESTART,
+  STRETCH, START` is 58 chars, adding QUALITY would exceed 64; record the decision in Progress)
+- Test: guide `check.sh` pins/gone guards
+
+**Interfaces:**
+- Consumes: Task 4 faces/tips, Task 3 save/state behavior, design doc wording.
+- Produces: documented QUALITY behavior on all three pages, updated reference/face pages, pins, retaken screenshots,
+  README licence note.
+
+- [ ] **Step 1: Edit the guide pages.** `26-the-sampler.md`, `27-the-poly-sampler.md`, `35-the-re-player.md`: add the
+  `QUALITY` key beside `STRETCH` (on RE-PLAYER fourth key), launch `LIVE` lit / `HI-Q` dark, no effect with `STRETCH`
+  off; explain `LIVE` default/lighter vs `HI-Q` spectral; **main benefit strings and pads** (sustained tonal/chordal
+  material; ~8–11 dB lower sideband energy on a harmonic-rich test signal under stretch, identity essentially same);
+  **performance hit** (spectral engine per sounding voice, more CPU with many voices/chords; spectral workspace
+  reserved ~0.6 MB per sample-player voice, ~6 MB for a ten-voice sampler, even while `LIVE` plays; use `LIVE` when
+  light playing matters); short percussive one-shots may not benefit; `STRETCH` off/identity no change; `QUALITY`
+  sampled at note-on, not learnable, saved, old sessions open `LIVE`. Update `20-reference.md` gesture/learn/face
+  lines (quality not learnable), `04-the-face.md`, `10-performance-row.md`; mention CHOPPER/DRUMS unaffected and sample
+  players only. Update `README.md` dependency/licence notes for `audio-stretch`/`rustfft`/`num-*`.
+- [ ] **Step 2: Pin the facts.** `docs/guide/check.sh` add pins over pages 26/27/35 for the `QUALITY` key, `strings and
+  pads`, performance hit (CPU/memory wording), `LIVE` default, `STRETCH` off, old sessions `LIVE`, not learnable; pin
+  the reference/face lines; add gone guards for retired claims if wording replaced; run `./docs/guide/check.sh` and
+  confirm `guide: ok`.
+- [ ] **Step 3: Retake screenshots.** Follow `docs/guide/src/img/README.md`: build the app, launch a fresh `Xvfb`
+  display verified `getdisplaygeometry` >= 2000x1400, fresh `TAKKA_ACID_DATA_DIR`, `WINIT_X11_SCALE_FACTOR=2`, verify
+  window 1960x1340; capture each affected face in its recorded first-run state (with QUALITY key visible, `LIVE` lit);
+  add a phase-59 picture-session line and update rows in `img/README.md`; retake help-card only if its lines changed.
+  Kill the app and exact Xvfb PID; verify `pgrep -x takka-acid` and `pgrep -a Xvfb` show none of yours.
+- [ ] **Step 4: Run `./docs/guide/check.sh`** (`guide: ok`) and confirm README notes/dependency directions accurate.
+- [ ] **Step 5: Commit** (`git add` docs/images/README and plan progress, `git commit -m "Document the sample players'
+  HI-Q and LIVE stretch quality"`).
+
+---
+
+### Task 6: Branch review, fixes and stacked pull request
+
+**Files:**
+- Modify: any file findings require; update this plan's `## Progress`.
+
+**Interfaces:**
+- Consumes: whole `phase-58-chopper-stretch-quality...HEAD` diff (or `origin/main...HEAD` noting phase-58 files),
+  plan, design, `AGENTS.md`.
+
+- [ ] **Step 1: Dispatch a fresh read-only reviewer** on the strong tier with the saved branch diff artifact, plan's
+  Global Constraints/Rulings/Review Focus/Files and Interfaces, and AGENTS.md. It reports, does not edit; answer: does
+  it do only what the plan/design said; AGENTS conventions (catalogue/no `_`/no `==`, one mapping, no dead `pub`, audio
+  path no alloc/lock/C++/Send safety, save v52, face ASCII/geometry/non-learnable, guide pins); untested gaps and
+  deliberate deferrals in Progress.
+- [ ] **Step 2: Act on findings**, re-run gates from `rust/` (`cargo nextest run --workspace`, `cargo clippy --workspace
+  --all-targets -- -D warnings`, `cargo fmt --check`) and `./docs/guide/check.sh`; record findings/dispositions in
+  `## Progress`; re-dispatch if review was not valid (wrong diff/unreachable/timeout).
+- [ ] **Step 3: Round-2 review** with updated diff artifact if fixes were non-trivial; confirm no Critical/Important
+  findings; record round-2 result.
+- [ ] **Step 4: Push `phase-59-sample-player-quality` and open a stacked PR against `phase-58-chopper-stretch-quality`**
+  (never push to `main`); record the PR link and plan path; verify no `takka-acid`/our `Xvfb` processes remain.
+
+---
+
+## Progress
+
+- **Planning** — done: design written, builder-checked (2 questions resolved: `audio-stretch` `AudioStretch<f32>` is
+  `!Send` because of its private optional freq map -> private wrapper + documented `unsafe impl Send` never calling
+  `set_freq_map`; memory reserved per sample-player voice even under LIVE -> docs state CPU hit + reserved workspace
+  rather than claiming LIVE saves memory), player approved whole phase and required docs to name strings/pads as the
+  main benefit and the performance hit. Design committed on branch `phase-59-sample-player-quality` off
+  `phase-58-chopper-stretch-quality`.
+- **Task 1 (HiqStretch engine)** — not started.
+- **Task 2 (Voice/machine quality selection)** — not started.
+- **Task 3 (State, v52 save, shared catalogue, renderer)** — not started.
+- **Task 4 (QUALITY keys, tips, non-learnability, layout)** — not started.
+- **Task 5 (Guide, pins, screenshots, README)** — not started.
+- **Task 6 (Review, fixes, stacked PR)** — not started.
