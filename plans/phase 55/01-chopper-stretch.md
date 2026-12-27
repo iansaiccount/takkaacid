@@ -453,3 +453,6 @@ built with `cc`, egui live-panel tests.
   cleanup: `cargo nextest run --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`,
   `cargo fmt --check`, and `./docs/guide/check.sh` (`guide: ok`) all green. Branch ready for the PR; the player's
   `funky-drummer` ear audition remains the pre-merge listen.
+
+- **Ear audition:** the player checked `funky-drummer` at `HALF` and `DOUBLE` in `STRETCH` by ear after the phase-55
+  follow-up (plan 02) and is happy with the sound; the pre-merge listen is satisfied.

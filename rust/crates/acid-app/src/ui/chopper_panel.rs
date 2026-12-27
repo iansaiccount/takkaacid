@@ -172,12 +172,16 @@ fn draw_stretch(
         controls::Key {
             id: control_id(control),
             rect,
-            label: if lit { "STRETCH" } else { "SPEED" },
+            label: if lit {
+                control.label()
+            } else {
+                ChopperControl::Speed.label()
+            },
             lit,
             control: if lit {
                 control.tip()
             } else {
-                tips::Control::ChopperSpeed
+                tips::Control::ChopperSpeedMode
             },
             target: Some(target),
         },

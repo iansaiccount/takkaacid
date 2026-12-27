@@ -68,7 +68,8 @@ With `STRETCH` on, the app prepares a pitch-preserving rendering of the whole br
 `TUNING` and `TRANS` on the fly. Until it is ready — the first note after the mode key is set to `STRETCH`, or right
 after the break, the audio rate, the tempo or one of those controls changes — a note falls back to tape speed rather than
 going silent. Moving the break's `START` and `END` markers keeps the prepared rendering, changing the tempo or `SPEED`
-refreshes it, and switching back to `SPEED` leaves the detent untouched.
+refreshes it, and switching back to `SPEED` leaves the detent untouched. Automating `TUNING` on a CHOPPER is the one
+exception: the prepared rendering follows the dial's manual position, so automating `TUNING` falls back to tape speed.
 
 ## `REPEAT RANDOM`, `BARS` and `AMOUNT`
 

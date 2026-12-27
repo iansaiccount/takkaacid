@@ -670,7 +670,7 @@ pub const DEFAULT_CHOPPER_SPEED: u8 = 1;
 pub const DEFAULT_CHOPPER_AMOUNT: f32 = 0.25;
 pub const DEFAULT_CHOPPER_STRETCH: bool = false;
 
-/// One CHOPPER break: its name, its decoded samples, the bar markers in seconds and the prepared stretch renditions.
+/// One CHOPPER break: its name, its decoded samples, the bar markers in seconds and the prepared stretch rendition.
 ///
 /// One `Arc` so the UI thread, the save path and the audio renderer all see one break and one marker span, and a swap
 /// is one pointer change: the renderer compares the `Arc` per block and never decodes a file on the audio thread.
@@ -684,8 +684,8 @@ pub struct ChopperBreak {
     pub bar_start: f32,
     /// The bar's `END` marker in seconds; `0.0` means the whole sample.
     pub bar_end: f32,
-    /// The prepared stretch renditions of `sample`, when `STRETCH` asked for them; `None` until the UI thread prepares
-    /// them and after a break swap or rate change drops them.
+    /// The prepared stretch rendition of `sample`, when `STRETCH` asked for it; `None` until the UI thread prepares
+    /// it, and it is refreshed on a tempo/`SPEED`/`TUNING`/`TRANS` change and dropped on a break swap or rate change.
     pub stretch: Option<Arc<ChopperStretch>>,
 }
 
@@ -1546,8 +1546,8 @@ impl SharedState {
     /// Publish the CHOPPER's break and its bar markers. `bar_end` of `0.0` means the whole sample; the caller resolves
     /// it to the decoded duration when it knows one.
     ///
-    /// The prepared stretch renditions survive a marker edit — the same sample `Arc` pointer-equal to the old one —
-    /// and are dropped by a new sample (a break swap or a rate-change re-decode).
+    /// The prepared stretch rendition survives a marker edit — the same sample `Arc` pointer-equal to the old one —
+    /// and is dropped by a new sample (a break swap or a rate-change re-decode).
     pub fn set_chopper_break(
         &self,
         name: String,
@@ -1570,9 +1570,9 @@ impl SharedState {
         }));
     }
 
-    /// Attach prepared stretch renditions to the published break when `source` is still the sample they describe.
-    /// Answers whether they were attached: a stale `source` — the break swapped while the renditions were computed —
-    /// is ignored, so renditions never describe a different sample.
+    /// Attach a prepared stretch rendition to the published break when `source` is still the sample it describes.
+    /// Answers whether it was attached: a stale `source` — the break swapped while the rendition was computed — is
+    /// ignored, so a rendition never describes a different sample.
     pub fn attach_chopper_stretch(
         &self,
         source: &Arc<[f32]>,

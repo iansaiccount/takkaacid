@@ -12,6 +12,17 @@ fn endpoints_are_exact() {
 }
 
 #[test]
+fn pitch_semitones_adds_transpose_and_ratio_is_octaves() {
+    assert_eq!(pitch_semitones(0.5, 0), 0.0);
+    assert_eq!(pitch_semitones(0.5, 12), 12.0);
+    assert_eq!(pitch_semitones(1.0, -12), 0.0);
+    assert!((pitch_ratio(0.5, 0) - 1.0).abs() < 1e-6);
+    assert!((pitch_ratio(0.5, 12) - 2.0).abs() < 1e-5);
+    assert!((pitch_ratio(1.0, 0) - 2.0).abs() < 1e-5);
+    assert!((pitch_ratio(0.0, 0) - 0.5).abs() < 1e-5);
+}
+
+#[test]
 fn cutoff_midpoint_is_geometric() {
     // sqrt(80 * 8000) = 800 Hz
     assert!((cutoff_hz(0.5) - 800.0).abs() < 0.5);

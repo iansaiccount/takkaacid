@@ -4,8 +4,19 @@
 //! seconds or semitones. The UI never duplicates a mapping, so a change here changes the panel too.
 
 /// TUNING: one octave either side of centre, linear.
+/// TUNING: one octave either side of centre, linear.
 pub fn tuning_semitones(k: f32) -> f32 {
     -12.0 + 24.0 * k.clamp(0.0, 1.0)
+}
+
+/// The pitch shift in semitones from the `TUNING` knob and a performance transpose.
+pub fn pitch_semitones(tuning_knob: f32, transpose: i32) -> f32 {
+    tuning_semitones(tuning_knob) + transpose as f32
+}
+
+/// The frequency multiplier the voice applies from the `TUNING` knob and a performance transpose.
+pub fn pitch_ratio(tuning_knob: f32, transpose: i32) -> f32 {
+    2.0f32.powf(pitch_semitones(tuning_knob, transpose) / 12.0)
 }
 
 /// CUT OFF: logarithmic, 80 Hz to 8 kHz.

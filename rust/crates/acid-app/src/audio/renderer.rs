@@ -1467,7 +1467,7 @@ impl AudioRenderer {
             .is_none_or(|held| !Arc::ptr_eq(held, &latest));
         if changed {
             chopper.set_break(Arc::clone(&latest.sample), latest.bar_start, latest.bar_end);
-            // `set_break` clears the machine's renditions; re-attach the ones published with this break in the same
+            // `set_break` clears the machine's rendition; re-attach the one published with this break in the same
             // service call, so a marker edit or a fresh preparation is live on the block the new `Arc` lands.
             chopper.set_stretched(latest.stretch.clone());
             *held_break = Some(latest);

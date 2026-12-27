@@ -842,6 +842,18 @@ fn the_chopper_face_has_a_stretch_key() {
         !text.iter().any(|line| line == "STRETCH"),
         "the mode key returns to SPEED when switched off: {text:?}"
     );
+    let off = hover(&ctx, &mut panel, &shared, screen(), stretch.center()).join(" ");
+    assert!(
+        off.contains("SPEED MODE") && off.contains("Click to switch to STRETCH"),
+        "the mode key's off tooltip describes SPEED mode and the switch: {off:?}"
+    );
+    click(&ctx, &mut panel, &shared, stretch.center());
+    assert!(shared.chopper_stretch());
+    let on = hover(&ctx, &mut panel, &shared, screen(), stretch.center()).join(" ");
+    assert!(
+        on.contains("STRETCH") && on.contains("Click to switch to tape-style SPEED"),
+        "the mode key's on tooltip describes STRETCH mode and the switch: {on:?}"
+    );
 }
 
 #[test]
@@ -1493,12 +1505,16 @@ fn stretch_rendition_recomputes_when_tempo_speed_tuning_or_transpose_changes() {
     assert!((transposed.sample.len() as i64 - 2 * len as i64).abs() <= 2);
     assert_eq!(transposed.transpose, 12);
 
-    // Tuning moves the same pitch ratio.
+    // Tuning moves the same pitch ratio: at NORM and the default tempo, TUNING at the top (+12 st) doubles
+    // pitch_ratio, so the pitch-preserving rendition is twice as long to keep the same duration.
     shared.set_transpose(0);
+    shared.set_chopper_speed(1);
+    shared.tempo_bpm.set(DEFAULT_BPM);
     shared.tuning.set(1.0);
     assert!(chopper_stretch::pump(&rack, RATE));
     let tuned = shared.chopper_break().stretch.clone().expect("rendition");
-    assert!(tuned.tuning_knob.to_bits() == 1.0f32.to_bits());
+    assert_eq!(tuned.tuning_knob.to_bits(), 1.0f32.to_bits());
+    assert!((tuned.sample.len() as i64 - 2 * len as i64).abs() <= 2);
 }
 
 #[test]

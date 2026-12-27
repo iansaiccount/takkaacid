@@ -66,3 +66,27 @@ All time/pitch mappings live in `acid-core::chopper`:
   stretch tests, app recompute and live tempo/transpose tests, face caption tests; all 2694 tests pass (1 skipped),
   clippy and fmt green. Docs updated (`36`, `20`, `04`, `10`, `check.sh`, `img/README.md`), `chopper-face.png` retaken
   showing the `SPEED` mode key, `./docs/guide/check.sh` prints `guide: ok`.
+- Re-review of the whole branch against `main`, both plans and the spec found three Important items, all settled here:
+  1. `chopper::pitch_semitones`/`pitch_ratio` duplicated the voice's pitch mapping: moved to
+     `acid_core::param::{pitch_semitones, pitch_ratio}`, used by `voice_pool` and the other transpose sites
+     (`engine`, `replayer`, `fm`, `tx81z`), and `chopper` now calls `param::pitch_ratio`; `tempo_speed`/`tape_speed`
+     are private (they had no external caller) and the duplicate `chopper` pitch helpers are gone. Added a `param` unit
+     test.
+  2. Automating `TUNING` silently defeated `STRETCH` because the prepared rendition keys on the manual dial position
+     while the renderer pushes automated `params.tuning`: recorded as a known limitation in `36-the-chopper.md`
+     ("automating `TUNING` falls back to tape speed"), pinned in `check.sh`, with the plan-02 fallback design unchanged.
+  3. The promised stale-rendition fallback test was missing: added
+     `stretch_mode_falls_back_when_a_rendition_has_a_stale_key` covering each of speed/tempo/tuning/transpose/sample
+     rate, plus `stretch_mode_tuning_pitches_without_changing_duration` and a live tuning-length assertion.
+  Minor cleanups: `chopper_stretch::prepare` no longer loops every frame after a refused render (the key match is the
+  early-out; `start_voice` still rejects a wrong-length rendition); the mode key takes its caption from the catalogue
+  and uses a dedicated `SPEED MODE` tip when off (title distinct from the `SPEED` stepper's, with live hover checks);
+  `check.sh` pins the mode caption, `130` BPM baseline and automated-`TUNING` fallback; stale plural "renditions"
+  comments and the duplicated `set_params` doc line are cleaned up. Accepted risk note: at extreme controls
+  (`HALF` + very low tempo + `TUNING`/`TRANS` both at their ends) `stretch_rate` can make a very large rendition and
+  each key change during a drag recomputes it synchronously on the UI thread; this is the plan's UI-thread design and
+  is left uncapped for this round. Gates after the fixes: `cargo nextest run --workspace` (2697 passed, 1 skipped),
+  `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`; `./docs/guide/check.sh` prints
+  `guide: ok`.
+- Ear audition: after the tempo-extra and dynamic-caption follow-up the player checked `funky-drummer` at `HALF` and
+  `DOUBLE` in `STRETCH` by ear and is happy with the sound; the pre-merge listen is satisfied.

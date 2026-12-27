@@ -287,6 +287,7 @@ catalogue! {
     ChopperWave => Tip { title: "BREAK WAVE", what: "The whole break drawn left to right. Drag the START and END lines to set the bar's span directly on the waveform; each clamps to the other marker and the break's length.", shortcut: None },
     ChopperSpeed => Tip { title: "SPEED", what: "How fast the slices play: HALF, NORM and DOUBLE. With STRETCH off, SPEED and the tempo repitch the break like a tape, so the note you play picks the slice rather than its pitch; with STRETCH on they change duration at the same pitch.", shortcut: None },
     ChopperStretch => Tip { title: "STRETCH", what: "STRETCH mode: SPEED and tempo change the break's duration while its pitch stays put; TRANS and TUNING shift the pitch without changing duration. Click to switch to tape-style SPEED.", shortcut: None },
+    ChopperSpeedMode => Tip { title: "SPEED MODE", what: "Tape-style SPEED mode: SPEED and the tempo repitch the break like a tape, so the note you play picks the slice rather than its pitch. Click to switch to STRETCH.", shortcut: None },
     RepeatRandom => Tip { title: "REPEAT RANDOM", what: "When on, every BARS bars re-rolls the live pattern: the CHOPPER re-chops slices by AMOUNT, and the 303 and roll faces draw a fresh pattern from DENSITY and SCALE. Bars in between play unchanged. Turning it off commits the evolved pattern like a hand edit, so it saves.", shortcut: Some("shift+N: toggle REPEAT RANDOM") },
     RepeatRandomBars => Tip { title: "BARS", what: "How many bars pass between REPEAT RANDOM's rolls: one fires every bar, sixteen every sixteenth. Click the arrows to step from 1 to 16.", shortcut: None },
     ChopperAmount => Tip { title: "AMOUNT", what: "How much REPEAT RANDOM changes when it fires: at the left nothing moves, at the right every step re-rolls its slice and gate.", shortcut: None },
@@ -1069,6 +1070,14 @@ mod tests {
         assert!(stretch.title.is_ascii());
         assert!(stretch.what.is_ascii());
         assert!(stretch.what.contains("pitch"), "{}", stretch.what);
+        let speed_mode = Control::ChopperSpeedMode.tip();
+        assert_eq!(speed_mode.title, "SPEED MODE");
+        assert!(speed_mode.title.is_ascii() && speed_mode.what.is_ascii());
+        assert!(
+            speed_mode.what.contains("Click to switch to STRETCH"),
+            "{}",
+            speed_mode.what
+        );
     }
 
     #[test]

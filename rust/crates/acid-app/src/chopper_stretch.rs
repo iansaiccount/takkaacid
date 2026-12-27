@@ -7,7 +7,7 @@
 
 use std::sync::Arc;
 
-use acid_core::chopper::{ChopperStretch, rendered_len, stretch_rate};
+use acid_core::chopper::{ChopperStretch, stretch_rate};
 use acid_core::stretch::stretch_offline;
 use acid_core::timing::clamp_bpm;
 
@@ -56,10 +56,8 @@ pub fn prepare(shared: &SharedState, sample_rate: f32) -> bool {
     let tuning_knob = shared.tuning.get();
     let transpose = shared.transpose();
     let speed = shared.chopper_speed();
-    let expected = rendered_len(brk.sample.len(), bpm, speed, tuning_knob, transpose);
     if let Some(existing) = &brk.stretch
         && existing.matches(speed, bpm, tuning_knob, transpose, sample_rate)
-        && existing.sample.len() == expected
     {
         return false;
     }

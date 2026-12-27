@@ -658,6 +658,86 @@ fn stretch_mode_falls_back_when_a_rendition_has_the_wrong_length() {
 }
 
 #[test]
+fn stretch_mode_falls_back_when_a_rendition_has_a_stale_key() {
+    let sample = sine_break(1.0);
+    let default_bpm = acid_core::timing::DEFAULT_BPM;
+    let valid = stretched_with(&sample, 0, default_bpm, 0.5, 0);
+    let stale = [
+        (
+            "speed",
+            ChopperStretch {
+                speed: 2,
+                tempo_bpm: default_bpm,
+                tuning_knob: 0.5,
+                transpose: 0,
+                sample_rate: SR,
+                sample: Arc::clone(&valid.sample),
+            },
+        ),
+        (
+            "tempo",
+            ChopperStretch {
+                speed: 0,
+                tempo_bpm: default_bpm + 1.0,
+                tuning_knob: 0.5,
+                transpose: 0,
+                sample_rate: SR,
+                sample: Arc::clone(&valid.sample),
+            },
+        ),
+        (
+            "tuning",
+            ChopperStretch {
+                speed: 0,
+                tempo_bpm: default_bpm,
+                tuning_knob: 0.75,
+                transpose: 0,
+                sample_rate: SR,
+                sample: Arc::clone(&valid.sample),
+            },
+        ),
+        (
+            "transpose",
+            ChopperStretch {
+                speed: 0,
+                tempo_bpm: default_bpm,
+                tuning_knob: 0.5,
+                transpose: 6,
+                sample_rate: SR,
+                sample: Arc::clone(&valid.sample),
+            },
+        ),
+        (
+            "sample_rate",
+            ChopperStretch {
+                speed: 0,
+                tempo_bpm: default_bpm,
+                tuning_knob: 0.5,
+                transpose: 0,
+                sample_rate: SR * 2.0,
+                sample: Arc::clone(&valid.sample),
+            },
+        ),
+    ];
+    let tape = {
+        let mut machine = chopper_machine(Arc::clone(&sample), 0.0, 1.0, Grid::Sixteenth, 0);
+        machine.note_on(SLICE_BASE, 1.0);
+        render_machine(&mut machine, 7_000)
+    };
+    for (field, rendition) in stale {
+        let mut machine = chopper_machine(Arc::clone(&sample), 0.0, 1.0, Grid::Sixteenth, 0);
+        machine.set_stretched(Some(Arc::new(rendition)));
+        machine.set_stretch(true);
+        machine.note_on(SLICE_BASE, 1.0);
+        let out = render_machine(&mut machine, 7_000);
+        assert_eq!(
+            out, tape,
+            "a rendition with the wrong {field} falls back to tape speed"
+        );
+    }
+}
+
+#[test]
 fn stretch_is_sampled_at_note_on() {
     let sample = sine_break(1.0);
     let mut machine = chopper_machine(Arc::clone(&sample), 0.0, 1.0, Grid::Sixteenth, 0);
@@ -782,6 +862,36 @@ fn stretch_mode_transpose_pitches_without_changing_duration() {
     assert!(
         rms(&out[2_400..2_900]) > 0.05 && rms(&out[3_600..4_000]) < 0.005,
         "TRANS leaves STRETCH's duration at the NORM slice: {} then {}",
+        rms(&out[2_400..2_900]),
+        rms(&out[3_600..4_000])
+    );
+}
+
+#[test]
+fn stretch_mode_tuning_pitches_without_changing_duration() {
+    let sample = sine_break(1.0);
+    let mut machine = chopper_machine(Arc::clone(&sample), 0.0, 1.0, Grid::Sixteenth, 1);
+    let mut tone = open_tone();
+    tone.tuning = 1.0;
+    machine.set_params(tone, [Setting::default(); 2], 1);
+    machine.set_stretched(Some(stretched_with(
+        &sample,
+        1,
+        acid_core::timing::DEFAULT_BPM,
+        1.0,
+        0,
+    )));
+    machine.set_stretch(true);
+    machine.note_on(SLICE_BASE, 1.0);
+    let out = render_machine(&mut machine, 4_000);
+    let hz = dominant_hz(&out[100..1_300], SR);
+    assert!(
+        (hz - 2.0 * TONE_HZ).abs() < 50.0,
+        "TUNING at the top raises STRETCH's pitch an octave, got {hz}"
+    );
+    assert!(
+        rms(&out[2_400..2_900]) > 0.05 && rms(&out[3_600..4_000]) < 0.005,
+        "TUNING leaves STRETCH's duration at the NORM slice: {} then {}",
         rms(&out[2_400..2_900]),
         rms(&out[3_600..4_000])
     );

@@ -272,7 +272,7 @@ impl RePlayerMachine {
             self.amp_env.decay = self.tone.decay.clamp(0.0, 1.0);
         }
         let amp_env = self.amp_env;
-        let semitones = crate::param::tuning_semitones(self.tone.tuning) + self.transpose as f32;
+        let semitones = crate::param::pitch_semitones(self.tone.tuning, self.transpose);
         self.voice.set_tuning_semitones(semitones);
         self.voice.set_cutoff_knob(self.tone.cutoff);
         self.voice.set_resonance_knob(self.tone.resonance);

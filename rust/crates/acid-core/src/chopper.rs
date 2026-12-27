@@ -24,8 +24,8 @@ use crate::voice_pool::VoicePool;
 /// The MIDI note that triggers slice 0 (C2). Slice `i` is MIDI `SLICE_BASE + i`.
 pub const SLICE_BASE: u8 = 36;
 
-/// The frequency a break plays at its native rate with no `TUNING` or `TRANS`; the voice's playback ratio is
-/// `NATIVE_HZ * speed / NATIVE_HZ = speed`.
+/// The frequency a break plays at its native rate with no `TUNING` or `TRANS`; in `SPEED` mode the voice reads at
+/// `NATIVE_HZ * tape_speed` and in `STRETCH` mode at `NATIVE_HZ` before its tuning/transpose ratio is applied.
 const NATIVE_HZ: f32 = 440.0;
 
 /// The playback rate of each `SPEED` detent: `0 = HALF`, `1 = NORM`, `2 = DOUBLE`.
@@ -33,7 +33,7 @@ const SPEED_RATIOS: [f32; 3] = [0.5, 1.0, 2.0];
 
 /// The tempo multiplier relative to the app's default tempo: at `DEFAULT_BPM` the `SPEED` detents play their absolute
 /// rates, and raising or lowering the tempo scales them like a tape. Invalid tempos fall back to 1.
-pub fn tempo_speed(bpm: f32) -> f32 {
+fn tempo_speed(bpm: f32) -> f32 {
     if bpm.is_finite() && bpm > 0.0 {
         bpm / crate::timing::DEFAULT_BPM
     } else {
@@ -42,18 +42,8 @@ pub fn tempo_speed(bpm: f32) -> f32 {
 }
 
 /// One `SPEED` detent's tape playback rate at the session tempo: `tempo_speed(bpm) * speed_ratio(speed)`.
-pub fn tape_speed(bpm: f32, speed: u8) -> f32 {
+fn tape_speed(bpm: f32, speed: u8) -> f32 {
     tempo_speed(bpm) * speed_ratio(speed)
-}
-
-/// The pitch shift in semitones from the `TUNING` knob and the device's performance transpose.
-pub fn pitch_semitones(tuning_knob: f32, transpose: i32) -> f32 {
-    crate::param::tuning_semitones(tuning_knob) + transpose as f32
-}
-
-/// The frequency multiplier the voice applies from `TUNING` and the performance transpose.
-pub fn pitch_ratio(tuning_knob: f32, transpose: i32) -> f32 {
-    2.0f32.powf(pitch_semitones(tuning_knob, transpose) / 12.0)
 }
 
 /// The `playback_rate` argument for `stretch_offline` that prepares a `STRETCH` rendition for these controls: the
@@ -61,7 +51,7 @@ pub fn pitch_ratio(tuning_knob: f32, transpose: i32) -> f32 {
 /// final duration `1 / tape_speed` and the final pitch `pitch_ratio` independently.
 pub fn stretch_rate(bpm: f32, speed: u8, tuning_knob: f32, transpose: i32) -> f32 {
     let tape = tape_speed(bpm, speed);
-    let pitch = pitch_ratio(tuning_knob, transpose);
+    let pitch = crate::param::pitch_ratio(tuning_knob, transpose);
     if tape.is_finite() && tape > 0.0 && pitch.is_finite() && pitch > 0.0 {
         tape / pitch
     } else {
@@ -229,7 +219,6 @@ impl ChopperMachine {
         &self.slices[..self.slice_count]
     }
 
-    /// The six tone knobs, both LFO settings and the `SPEED` detent (`0 = HALF`, `1 = NORM`, `2 = DOUBLE`).
     /// The six tone knobs, both LFO settings and the `SPEED` detent (`0 = HALF`, `1 = NORM`, `2 = DOUBLE`).
     pub fn set_params(&mut self, tone: Tone, lfos: [Setting; LFOS], speed: u8) {
         self.speed = speed.min(2);
@@ -535,7 +524,7 @@ impl Chopper {
         self.player.machine.set_stretch(on);
     }
 
-    /// Supply the prepared stretched renditions of the current break; `None` falls back to tape speed.
+    /// Supply the prepared stretched rendition of the current break; `None` falls back to tape speed.
     pub fn set_stretched(&mut self, stretched: Option<Arc<ChopperStretch>>) {
         self.player.machine.set_stretched(stretched);
     }
