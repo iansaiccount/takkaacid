@@ -17,6 +17,9 @@ const SEARCH_SECONDS: f32 = 0.012;
 const STOP_FADE_SECONDS: f32 = 0.010;
 /// Coarse search step in source samples; refined to one-sample resolution around the best.
 const SEARCH_COARSE_STEP: usize = 4;
+/// Every Nth continuation sample the WSOLA similarity search compares. Striding the template cuts
+/// search reads without changing the grain/hop sizes or the one-sample refinement.
+const SEARCH_TEMPLATE_STRIDE: usize = 2;
 
 /// The playback speed for a tempo: `clamp_bpm(bpm) / DEFAULT_BPM`. A higher speed shortens a
 /// stretched sample's duration; invalid or non-positive tempos fall back to `1.0` (launch tempo).
@@ -65,6 +68,9 @@ impl<'a> SampleWindow<'a> {
 
     /// One sample at a logical position inside the region, or `None` past a one-shot region's end
     /// (or before its start).
+    ///
+    /// The fade arithmetic runs in `f64` and rounds once at the end; the exact values are pinned by
+    /// the fade tests in `tests/live_stretch.rs`.
     pub fn read(&self, position: f64) -> Option<f32> {
         if !position.is_finite() || position < 0.0 || self.sample.is_empty() {
             return None;
@@ -73,73 +79,101 @@ impl<'a> SampleWindow<'a> {
             return None;
         }
         let absolute = self.region.start as f64 + position;
-        let Some(sustain) = self.region.sustain else {
-            if absolute >= self.region.end as f64 {
-                return None;
+        let bounds = read_bounds(self.region);
+        if let ReadBounds::Malformed = bounds {
+            return None;
+        }
+        if let ReadBounds::Loop {
+            start: loop_start,
+            end: loop_end,
+        } = bounds
+        {
+            let loop_len = loop_end - loop_start;
+            let mut pos = absolute;
+            if pos >= loop_end {
+                pos = loop_start + (pos - loop_end).rem_euclid(loop_len);
             }
-            let value = read_interpolated(self.sample, absolute, self.region);
-            let span = (self.region.end - self.region.start) as f64;
-            let fade_len = (self.fade as f64).min(span).max(0.0);
-            if fade_len > 0.0 && absolute >= self.region.end as f64 - fade_len {
-                let weight = ((self.region.end as f64 - absolute) / fade_len).clamp(0.0, 1.0);
-                return Some(((value as f64) * weight) as f32);
+            let value = read_interpolated(self.sample, pos, self.region, bounds);
+            // The last 10 ms of the loop blends into the material that precedes the loop start, so a
+            // wrap continues the wave wherever there is material before the loop start.
+            let fade_len = (self.fade as f64)
+                .min(loop_start)
+                .min(loop_len / 4.0)
+                .max(0.0);
+            if fade_len > 0.0 && pos >= loop_end - fade_len {
+                let weight = ((pos - (loop_end - fade_len)) / fade_len).clamp(0.0, 1.0);
+                let behind = read_interpolated(self.sample, pos - loop_len, self.region, bounds);
+                return Some(((value as f64) * (1.0 - weight) + (behind as f64) * weight) as f32);
             }
             return Some(value);
-        };
-        if !sustain.start.is_finite() || !sustain.end.is_finite() {
+        }
+        if absolute >= self.region.end as f64 {
             return None;
         }
-        let loop_len = (sustain.end - sustain.start) as f64;
-        if loop_len <= 0.0 {
-            return None;
-        }
-        let mut pos = absolute;
-        if pos >= sustain.end as f64 {
-            pos = sustain.start as f64 + (pos - sustain.end as f64).rem_euclid(loop_len);
-        }
-        let value = read_interpolated(self.sample, pos, self.region);
-        // The last 10 ms of the loop blends into the material that precedes the loop start, so a
-        // wrap continues the wave wherever there is material before the loop start.
-        let fade_len = (self.fade as f64)
-            .min(sustain.start as f64)
-            .min(loop_len / 4.0)
-            .max(0.0);
-        if fade_len > 0.0 && pos >= sustain.end as f64 - fade_len {
-            let weight = ((pos - (sustain.end as f64 - fade_len)) / fade_len).clamp(0.0, 1.0);
-            let behind = read_interpolated(self.sample, pos - loop_len, self.region);
-            return Some(((value as f64) * (1.0 - weight) + (behind as f64) * weight) as f32);
+        let value = read_interpolated(self.sample, absolute, self.region, bounds);
+        let span = (self.region.end - self.region.start) as f64;
+        let fade_len = (self.fade as f64).min(span).max(0.0);
+        if fade_len > 0.0 && absolute >= self.region.end as f64 - fade_len {
+            let weight = ((self.region.end as f64 - absolute) / fade_len).clamp(0.0, 1.0);
+            return Some(((value as f64) * weight) as f32);
         }
         Some(value)
     }
 }
 
+/// How reading treats a region: a one-shot, a usable sustain loop (the one
+/// [`Region::is_looped`] rule), or a malformed loop that reads nothing.
+#[derive(Clone, Copy)]
+enum ReadBounds {
+    OneShot,
+    Loop { start: f64, end: f64 },
+    Malformed,
+}
+
+fn read_bounds(region: Region) -> ReadBounds {
+    match region.sustain {
+        None => ReadBounds::OneShot,
+        Some(sustain) if region.is_looped() => ReadBounds::Loop {
+            start: sustain.start as f64,
+            end: sustain.end as f64,
+        },
+        Some(_) => ReadBounds::Malformed,
+    }
+}
+
+/// Wrap an absolute position at the active loop, or return `None` when a one-shot
+/// position reaches the region end. This is the one place reading decides loop
+/// versus one-shot.
+fn wrap_position(position: f64, region: Region, bounds: ReadBounds) -> Option<f64> {
+    match bounds {
+        ReadBounds::Loop { start, end } => {
+            let len = end - start;
+            Some(if position >= end {
+                start + (position - end).rem_euclid(len)
+            } else {
+                position
+            })
+        }
+        ReadBounds::OneShot => (position < region.end as f64).then_some(position),
+        ReadBounds::Malformed => None,
+    }
+}
+
 /// One sample of the file at an absolute position, linearly interpolated. This mirrors the tape
 /// path's reading rules so the stretch and tape paths hear the same region.
-fn read_interpolated(sample: &[f32], position: f64, region: Region) -> f32 {
+fn read_interpolated(sample: &[f32], position: f64, region: Region, bounds: ReadBounds) -> f32 {
     if position < 0.0 {
         return 0.0;
     }
-    let mut position = position;
-    if let Some(sustain) = region.sustain {
-        let len = (sustain.end - sustain.start) as f64;
-        if len > 0.0 && position >= sustain.end as f64 {
-            position = sustain.start as f64 + (position - sustain.end as f64).rem_euclid(len);
-        }
-    } else if position >= region.end as f64 {
+    let Some(position) = wrap_position(position, region, bounds) else {
         return 0.0;
-    }
+    };
     let index = position as usize;
     let fraction = (position - index as f64) as f32;
     let low = sample.get(index).copied().unwrap_or(0.0);
-    let mut next = position + 1.0;
-    if let Some(sustain) = region.sustain {
-        let len = (sustain.end - sustain.start) as f64;
-        if len > 0.0 && next >= sustain.end as f64 {
-            next = sustain.start as f64 + (next - sustain.end as f64).rem_euclid(len);
-        }
-    } else if next >= region.end as f64 {
+    let Some(next) = wrap_position(position + 1.0, region, bounds) else {
         return low;
-    }
+    };
     let high = sample.get(next as usize).copied().unwrap_or(0.0);
     low + (high - low) * fraction
 }
@@ -207,7 +241,7 @@ impl Wsola {
         }
         let hop = (grain_len / 2).max(1);
         let search_radius = ((sr * SEARCH_SECONDS).round() as usize).max(1);
-        let template_len = (hop / 2).max(1);
+        let template_len = ((hop / 2) / SEARCH_TEMPLATE_STRIDE).max(1);
         let stop_fade = (sr * STOP_FADE_SECONDS).max(1.0);
         Self {
             grain_len,
@@ -274,11 +308,12 @@ impl Wsola {
     fn search_offset(&mut self, source: &SampleWindow<'_>, nominal: f64, pitch: f64) -> f64 {
         let mut template_energy = 0.0f64;
         let mut pos = self.prev.position;
+        let stride = pitch * SEARCH_TEMPLATE_STRIDE as f64;
         for slot in self.template.iter_mut() {
             let value = sample_value(source, pos);
             *slot = value;
             template_energy += (value as f64) * (value as f64);
-            pos += pitch;
+            pos += stride;
         }
         if template_energy <= 1e-9 || !template_energy.is_finite() {
             return 0.0;
@@ -333,11 +368,12 @@ impl Wsola {
         let mut dot = 0.0f64;
         let mut energy = 0.0f64;
         let mut pos = position;
+        let stride = pitch * SEARCH_TEMPLATE_STRIDE as f64;
         for &template in &self.template {
             let value = sample_value(source, pos) as f64;
             dot += value * template as f64;
             energy += value * value;
-            pos += pitch;
+            pos += stride;
         }
         // The template's own energy is the same for every candidate offset, so omitting it from
         // the normalised correlation leaves the choice of offset unchanged.

@@ -17,7 +17,6 @@ use acid_app::ui::sampler_panel;
 use acid_app::ui::theme;
 use acid_app::ui::{self, PanelState, SampleDoor, dispatch, panel, replayer_panel};
 use acid_app::wav;
-use acid_core::adsr::AmpEnvSettings;
 use acid_core::analysis::dominant_hz;
 use eframe::egui::{Context, Event, FullOutput, Key, Modifiers, Pos2, vec2};
 
@@ -830,51 +829,15 @@ fn learn_mode_does_not_swallow_the_sample_cards_normalise_keys() {
 
 // The live audio path: renderer blocks drive the RE-PLAYER with the shared `STRETCH` toggle and live tempo.
 
-fn stretch_sine(hz: f32, seconds: f32) -> Arc<[f32]> {
-    let len = (RATE * seconds) as usize;
-    (0..len)
-        .map(|i| (std::f32::consts::TAU * hz * i as f32 / RATE).sin() * 0.5)
-        .collect::<Vec<_>>()
-        .into()
-}
-
 /// A half-second 440 Hz sound with the filter wide open and no envelope, ready for renderer blocks.
 fn stretch_replayer_shared(stretch: bool, repitch: bool, bpm: f32) -> Arc<SharedState> {
     let shared = SharedState::for_kind(DeviceKind::RePlayer);
-    shared.tuning.set(0.5);
-    shared.cutoff.set(1.0);
-    shared.resonance.set(0.0);
-    shared.env_mod.set(0.0);
-    shared.decay.set(1.0);
-    shared.accent.set(0.0);
-    shared.set_amp_env(AmpEnvSettings {
-        attack: 0.0,
-        decay: 1.0,
-        sustain: 1.0,
-        release: 0.0,
-    });
+    open_sampler_window(&shared);
     shared.tempo_bpm.set(bpm);
     shared.set_stretch(stretch);
     shared.set_replayer_repitch(repitch);
-    shared.set_replayer_sound("tone.wav".to_string(), stretch_sine(440.0, 0.5), 0.5);
+    shared.set_replayer_sound("tone.wav".to_string(), stretch_sample(440.0, 0.5), 0.5);
     shared
-}
-
-fn last_audible(buf: &[f32], threshold: f32) -> usize {
-    buf.iter()
-        .rposition(|sample| sample.abs() > threshold)
-        .map_or(0, |index| index + 1)
-}
-
-fn pitch_of(buf: &[f32]) -> f32 {
-    dominant_hz(&buf[4_000..10_000], RATE)
-}
-
-fn render_replayer(shared: &Arc<SharedState>, samples: usize) -> Vec<f32> {
-    let mut renderer = AudioRenderer::new(RATE, 1, Arc::clone(shared), 1_024);
-    let mut out = vec![0.0f32; samples];
-    renderer.render_into(&mut out);
-    out
 }
 
 #[test]
@@ -882,7 +845,7 @@ fn stretch_replayer_keeps_duration_across_keys_and_repitch_states() {
     // REPITCH on: key 48 plays native 440 Hz, key 60 the 880 Hz octave, both lasting the stretched file length.
     let low = stretch_replayer_shared(true, true, 130.0);
     low.notes.press(48);
-    let low_buf = render_replayer(&low, 36_000);
+    let low_buf = render_audio(&low, 36_000);
     let low_len = last_audible(&low_buf, 1e-3);
     let low_hz = pitch_of(&low_buf);
     assert!(
@@ -892,7 +855,7 @@ fn stretch_replayer_keeps_duration_across_keys_and_repitch_states() {
 
     let high = stretch_replayer_shared(true, true, 130.0);
     high.notes.press(60);
-    let high_buf = render_replayer(&high, 36_000);
+    let high_buf = render_audio(&high, 36_000);
     let high_len = last_audible(&high_buf, 1e-3);
     let high_hz = pitch_of(&high_buf);
     assert!(
@@ -907,7 +870,7 @@ fn stretch_replayer_keeps_duration_across_keys_and_repitch_states() {
     // REPITCH off: both keys keep the root pitch, while tempo still scales the duration.
     let root_48 = stretch_replayer_shared(true, false, 130.0);
     root_48.notes.press(48);
-    let root_48_buf = render_replayer(&root_48, 36_000);
+    let root_48_buf = render_audio(&root_48, 36_000);
     let root_48_len = last_audible(&root_48_buf, 1e-3);
     assert!(
         (pitch_of(&root_48_buf) - 440.0).abs() < 20.0,
@@ -916,7 +879,7 @@ fn stretch_replayer_keeps_duration_across_keys_and_repitch_states() {
 
     let root_60 = stretch_replayer_shared(true, false, 130.0);
     root_60.notes.press(60);
-    let root_60_buf = render_replayer(&root_60, 36_000);
+    let root_60_buf = render_audio(&root_60, 36_000);
     let root_60_len = last_audible(&root_60_buf, 1e-3);
     assert!(
         (pitch_of(&root_60_buf) - 440.0).abs() < 20.0,
@@ -929,7 +892,7 @@ fn stretch_replayer_keeps_duration_across_keys_and_repitch_states() {
 
     let fast = stretch_replayer_shared(true, false, 260.0);
     fast.notes.press(48);
-    let fast_buf = render_replayer(&fast, 36_000);
+    let fast_buf = render_audio(&fast, 36_000);
     let fast_len = last_audible(&fast_buf, 1e-3);
     assert!(
         (pitch_of(&fast_buf) - 440.0).abs() < 20.0,
@@ -976,8 +939,9 @@ fn stretch_replayer_follows_live_tempo() {
 fn the_replayer_face_has_a_stretch_key() {
     let (mut panel, shared) = a_replayer();
     let ctx = Context::default();
-    let l = layout(screen());
-    let s = scale(screen());
+    let screen = design_screen();
+    let l = layout(screen);
+    let s = scale(screen);
     let repitch = replayer_panel::repitch_rect(&l, s);
     let restart = replayer_panel::restart_rect(&l, s);
     let stretch = replayer_panel::stretch_rect(&l, s);
@@ -1014,7 +978,7 @@ fn the_replayer_face_has_a_stretch_key() {
         "the three keys run left to right REPITCH, RESTART, STRETCH"
     );
 
-    let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let frame = run_frame(&ctx, screen, &mut panel, &shared, vec![]);
     let text = painted_text(&frame);
     assert!(
         text.iter().any(|line| line == "STRETCH"),
@@ -1036,17 +1000,31 @@ fn the_replayer_face_has_a_stretch_key() {
 
     assert!(!shared.stretch(), "STRETCH is off at launch");
     panel.dirty = false;
-    click(&ctx, &mut panel, &shared, stretch.center());
+    click_in(
+        &ctx,
+        screen,
+        &mut panel,
+        &shared,
+        stretch.center(),
+        Modifiers::NONE,
+    );
     assert!(shared.stretch(), "clicking STRETCH turns it on");
     assert!(panel.dirty, "toggling STRETCH marks the session unsaved");
-    let lit = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let lit = run_frame(&ctx, screen, &mut panel, &shared, vec![]);
     assert_eq!(
         colour_of(&lit, "STRETCH"),
         palette.lit_ink,
         "STRETCH turns lit after the click"
     );
     panel.dirty = false;
-    click(&ctx, &mut panel, &shared, stretch.center());
+    click_in(
+        &ctx,
+        screen,
+        &mut panel,
+        &shared,
+        stretch.center(),
+        Modifiers::NONE,
+    );
     assert!(!shared.stretch(), "clicking STRETCH again turns it off");
     assert!(
         panel.dirty,

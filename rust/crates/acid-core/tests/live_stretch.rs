@@ -5,6 +5,9 @@ use std::f32::consts::PI;
 use acid_core::live_stretch::{LiveStretch, SampleWindow, StretchSample, Wsola, tempo_speed};
 use acid_core::sampler::{Loop, Region};
 
+mod common;
+use common::amplitude_at;
+
 const SR: f32 = 48_000.0;
 /// The 10 ms fade the tape path uses for loop wraps and one-shot ends.
 const FADE: f32 = 0.010 * SR;
@@ -411,6 +414,71 @@ fn sample_window_matches_tape_region_loop_and_fade_rules() {
         assert_eq!(window.read(10.0), None);
     }
 }
+#[test]
+fn sample_window_fades_are_exact_f64_values_rounded_once() {
+    // One-shot end fade: the rule was refactored out of the old f32 `voice.rs::read_sample`
+    // into `f64` intermediates rounded once. Pin the exact result so the arithmetic cannot drift.
+    let sample = vec![0.3f32; 100];
+    let one_shot = SampleWindow::new(
+        &sample,
+        Region {
+            start: 0.0,
+            end: 100.0,
+            sustain: None,
+        },
+        10.0,
+    );
+    assert_eq!(
+        one_shot.read(90.0),
+        Some(0.3f32),
+        "fade starts at full level"
+    );
+    assert_eq!(
+        one_shot.read(97.0),
+        Some(((0.3f32 as f64) * (3.0f64 / 10.0)) as f32),
+        "one-shot end fade is value * remaining / fade_len"
+    );
+    assert_eq!(
+        one_shot.read(99.0),
+        Some(((0.3f32 as f64) * (1.0f64 / 10.0)) as f32),
+        "one-shot end fade approaches zero at the region end"
+    );
+
+    // Loop crossfade: the last 10 ms blends the loop's end toward the material one loop
+    // length before it, with the same f64 mix rule.
+    let mut looped_sample = vec![0.7f32; 200];
+    looped_sample[43] = 0.2f32;
+    looped_sample[49] = 0.2f32;
+    let looped = SampleWindow::new(
+        &looped_sample,
+        Region {
+            start: 0.0,
+            end: 200.0,
+            sustain: Some(Loop {
+                start: 50.0,
+                end: 100.0,
+            }),
+        },
+        10.0,
+    );
+    assert_eq!(
+        looped.read(90.0),
+        Some(0.7f32),
+        "loop fade starts in the loop"
+    );
+    let weight = 3.0f64 / 10.0;
+    let expected_loop = ((0.7f32 as f64) * (1.0 - weight) + (0.2f32 as f64) * weight) as f32;
+    assert_eq!(
+        looped.read(93.0),
+        Some(expected_loop),
+        "loop crossfade blends toward the material before the loop start"
+    );
+    assert_eq!(
+        looped.read(99.0),
+        Some(((0.7f32 as f64) * (1.0 - 9.0f64 / 10.0) + (0.2f32 as f64) * (9.0f64 / 10.0)) as f32),
+        "loop crossfade approaches the behind material at the loop end"
+    );
+}
 
 #[test]
 fn reset_rearms_the_attack() {
@@ -514,18 +582,6 @@ fn multi_tone(len: usize) -> Vec<f32> {
                 + 0.2 * (2.0 * PI * 950.0 * t).sin()
         })
         .collect()
-}
-
-/// Direct projection of `buf` at `hz`, like the sampler tests' `amplitude_at`.
-fn amplitude_at(buf: &[f32], hz: f32) -> f32 {
-    let mut re = 0.0f64;
-    let mut im = 0.0f64;
-    for (index, &sample) in buf.iter().enumerate() {
-        let phase = std::f64::consts::TAU * f64::from(hz) * index as f64 / f64::from(SR);
-        re += f64::from(sample) * phase.cos();
-        im += f64::from(sample) * phase.sin();
-    }
-    (2.0 * (re * re + im * im).sqrt() / buf.len() as f64) as f32
 }
 
 fn max_jump(samples: &[f32]) -> f32 {

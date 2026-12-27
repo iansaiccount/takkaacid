@@ -42,21 +42,21 @@ pub fn learn_target(device: DeviceScope) -> PerformanceTarget {
     PerformanceTarget::Stretch { device }
 }
 
-/// The stable egui id for the key on `kind`'s face.
+/// The stable egui id for the key on `kind`'s face, or `None` for a kind that never draws this key.
 ///
 /// The three sample-player faces each have their own id so a drag or click is routed by the face it started on; the
-/// other kinds never draw this key and share the fallback.
-pub fn control_id(kind: DeviceKind) -> &'static str {
+/// other kinds have no id because they cannot draw the key.
+pub fn control_id(kind: DeviceKind) -> Option<&'static str> {
     match kind {
-        DeviceKind::Sampler => "sampler-stretch",
-        DeviceKind::PolySampler => "poly-sampler-stretch",
-        DeviceKind::RePlayer => "replayer-stretch",
+        DeviceKind::Sampler => Some("sampler-stretch"),
+        DeviceKind::PolySampler => Some("poly-sampler-stretch"),
+        DeviceKind::RePlayer => Some("replayer-stretch"),
         DeviceKind::Acid
         | DeviceKind::Drums
         | DeviceKind::Fm
         | DeviceKind::Juno
         | DeviceKind::Tx81z
-        | DeviceKind::Chopper => "sample-stretch",
+        | DeviceKind::Chopper => None,
     }
 }
 
@@ -112,21 +112,28 @@ mod tests {
 
     #[test]
     fn face_control_ids_are_stable_and_ascii() {
-        assert_eq!(control_id(DeviceKind::Sampler), "sampler-stretch");
-        assert_eq!(control_id(DeviceKind::PolySampler), "poly-sampler-stretch");
-        assert_eq!(control_id(DeviceKind::RePlayer), "replayer-stretch");
-        let mut three = vec![
-            control_id(DeviceKind::Sampler),
-            control_id(DeviceKind::PolySampler),
-            control_id(DeviceKind::RePlayer),
-        ];
+        let mut three = Vec::new();
+        for kind in DeviceKind::ALL {
+            let expected = match kind {
+                DeviceKind::Sampler => Some("sampler-stretch"),
+                DeviceKind::PolySampler => Some("poly-sampler-stretch"),
+                DeviceKind::RePlayer => Some("replayer-stretch"),
+                DeviceKind::Acid
+                | DeviceKind::Drums
+                | DeviceKind::Fm
+                | DeviceKind::Juno
+                | DeviceKind::Tx81z
+                | DeviceKind::Chopper => None,
+            };
+            assert_eq!(control_id(kind), expected, "{kind:?} face id");
+            if let Some(id) = control_id(kind) {
+                assert!(!id.is_empty(), "{kind:?} has a face id");
+                assert!(id.is_ascii(), "{kind:?} face id is ASCII");
+                three.push(id);
+            }
+        }
         three.sort_unstable();
         three.dedup();
         assert_eq!(three.len(), 3, "each face has its own id");
-        for kind in DeviceKind::ALL {
-            let id = control_id(kind);
-            assert!(!id.is_empty(), "{kind:?} has a face id");
-            assert!(id.is_ascii(), "{kind:?} face id is ASCII");
-        }
     }
 }

@@ -32,6 +32,9 @@ pub fn draw(
     learning: bool,
 ) {
     let kind = state.showing_kind();
+    let Some(id) = sample_stretch_control::control_id(kind) else {
+        return;
+    };
     let target = sample_stretch_control::learn_target(state.face_device());
     let lit = sample_stretch_control::read(shared);
     if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
@@ -41,7 +44,7 @@ pub fn draw(
         ui,
         state,
         controls::Key {
-            id: sample_stretch_control::control_id(kind),
+            id,
             rect,
             label: sample_stretch_control::LABEL,
             lit,
