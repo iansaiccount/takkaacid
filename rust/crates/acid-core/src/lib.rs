@@ -17,6 +17,7 @@ pub mod fm;
 pub mod juno;
 pub mod lfo;
 pub mod limiter;
+pub mod live_stretch;
 pub mod midi_fx;
 pub mod oscillator;
 pub mod param;

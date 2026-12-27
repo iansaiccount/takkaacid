@@ -32,6 +32,7 @@ pub mod record;
 pub mod repeat_random;
 pub mod repeat_random_control;
 pub mod replayer_control;
+pub mod sample_stretch_control;
 pub mod sampler_patches;
 pub mod song;
 pub mod song_edit;

@@ -1,9 +1,10 @@
 //! The performance band's upper row: `REPEAT RANDOM` and `BARS` on every non-drum face, with the CHOPPER's `RESET`
 //! key to their left; the CHOPPER's `AMOUNT` dial lives in the shared row's `SCALE` cell.
 //!
-//! The cluster is right-aligned inside `l.perform_top` so RE-PLAYER's `REPITCH`/`RESTART` keys keep the left side. The
-//! toggle sits in the same place on every non-drum face, `BARS` is its right-hand neighbour, the chopper's `RESET` is
-//! the left-hand neighbour, and the shared right cluster is aligned under it. DRUMS has no upper-row cluster.
+//! The cluster is right-aligned inside `l.perform_top` so the left side stays open for the CHOPPER's and the pitched
+//! sample players' `STRETCH` key and for RE-PLAYER's `REPITCH`/`RESTART` keys. The toggle sits in the same place on
+//! every non-drum face, `BARS` is its right-hand neighbour, the chopper's `RESET` is the left-hand neighbour, and the
+//! shared right cluster is aligned under it. DRUMS has no upper-row cluster.
 
 use std::sync::Arc;
 
@@ -15,6 +16,18 @@ use crate::repeat_random_control;
 use crate::state::SharedState;
 
 use super::{PanelState, controls, layout, learn, panel, stepper, theme, tips, transport};
+
+/// Design width of the `STRETCH` key at the left of the upper row, shared by the CHOPPER and the pitched sample players.
+const STRETCH_KEY_WIDTH: f32 = 104.0;
+
+/// The `STRETCH` key cell: the left side of the performance band's upper row, shared by the CHOPPER and the pitched
+/// sample-player faces.
+pub fn stretch_cell(l: &layout::PanelLayout, _s: f32) -> Rect {
+    let row = l.perform_top;
+    let unit = (row.height() / layout::PERFORM_TOP_ROW_HEIGHT).max(0.0);
+    let width = (STRETCH_KEY_WIDTH * unit).min(row.width()).max(0.0);
+    Rect::from_min_size(Pos2::new(row.left(), row.top()), vec2(width, row.height()))
+}
 
 /// A cell of `width` design pixels flush against `row`'s right wall, `offset` design pixels in from it, clamped inside
 /// the row at small scales.

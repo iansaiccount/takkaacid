@@ -47,6 +47,7 @@ fn the_help_card_names_the_devices_and_that_they_are_saved() {
         "eight devices, + adds, all saved; SAVE writes; amber unsaved",
         "a strip: fader, PAN, sends, PRE/POST, S/M, KEY LOCK, AUTO LOCK",
         "CHOPPER: break card; STRETCH, SPEED, REPEAT RANDOM, AMOUNT",
+        "RE-PLAYER: LOAD its card; REPITCH, RESTART, STRETCH, START",
     ] {
         assert!(
             said.contains(wanted),

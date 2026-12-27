@@ -902,14 +902,14 @@ fn sanitize_trims_bounds_and_deduplicates_binding_sources() {
 /// A newer version is refused by [`acid_app::persist::checked_version`] with its version number; this pin still moves with
 /// every migration.
 #[test]
-fn the_save_version_is_pinned_at_forty_nine() {
-    assert_eq!(SAVE_VERSION, 49, "a bump is a migration, not an edit");
+fn the_save_version_is_pinned_at_fifty() {
+    assert_eq!(SAVE_VERSION, 50, "a bump is a migration, not an edit");
 
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &SavedState::default()).unwrap();
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(
-        text.contains("\"version\": 49"),
+        text.contains("\"version\": 50"),
         "the document names the version it was written in"
     );
     // The slot's sample name is appended after its switches, so a version-42 build reads its prefix unchanged.
@@ -2712,6 +2712,8 @@ fn a_saved_device(number: usize, name: &str, kind: &str) -> SavedDevice {
             start: 0.25 * number as f32,
             repitch: number.is_multiple_of(2),
             restart: !number.is_multiple_of(2),
+            // The dedicated v50 round-trip covers the sample-player stretch flag; a helper for other kinds leaves it off.
+            stretch: false,
             lfos: [
                 SavedLfo {
                     rate: 0.2 * number as f32,
@@ -2784,6 +2786,7 @@ fn a_saved_device(number: usize, name: &str, kind: &str) -> SavedDevice {
             SavedSampler {
                 patch: Some("SAMPLER INIT".to_string()),
                 zone: 0,
+                stretch: !number.is_multiple_of(2),
                 lfos: [
                     SavedLfo {
                         rate: 0.4 * number as f32,
@@ -5820,7 +5823,7 @@ fn a_sample_already_in_the_vocoder_store_is_reused_not_copied() {
 
 #[test]
 fn a_robot_slot_and_its_sample_name_survive_save_and_load() {
-    assert_eq!(SAVE_VERSION, 49, "the save version is pinned at 49");
+    assert_eq!(SAVE_VERSION, 50, "the save version is pinned at 50");
     let data = tempfile::tempdir().unwrap();
     let dir = tempfile::tempdir().unwrap();
     let source = data.path().join("phrase.wav");
@@ -6465,7 +6468,7 @@ fn a_version_46_round_trip_keeps_the_replayer_half_and_long_notes() {
         Some(300),
         "the widened note length survives the load half"
     );
-    assert_eq!(SAVE_VERSION, 49);
+    assert_eq!(SAVE_VERSION, 50);
 
     let text = serde_json::to_string(&saved).unwrap();
     assert!(
@@ -6638,7 +6641,7 @@ fn a_v46_document_opens_with_the_default_chopper_half() {
     .unwrap();
 
     let opened = acid_app::persist::load_or_default(dir.path());
-    assert_eq!(opened.version, SAVE_VERSION, "loading upgrades it to 49");
+    assert_eq!(opened.version, SAVE_VERSION, "loading upgrades it to 50");
     let chopper = &opened.devices[0].chopper;
     assert_eq!(chopper.break_name, None, "no break");
     assert_eq!(chopper.bar_start, 0.0);
@@ -6803,6 +6806,240 @@ fn a_v48_chopper_opens_with_stretch_off() {
     assert!(
         !rebuilt.chopper_stretch(),
         "the replayed CHOPPER opens with STRETCH off"
+    );
+}
+
+/// A version-49 document has no `SavedSampler::stretch` or `SavedRePlayer::stretch`: it opens at the current version
+/// with `STRETCH` off on every sample-player face.
+#[test]
+fn a_v49_sampler_and_replayer_open_with_stretch_off() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let sampler = rack.add(DeviceKind::Sampler).expect("room for SAMPLER");
+    let replayer = rack.add(DeviceKind::RePlayer).expect("room for RE-PLAYER");
+    rack.devices()[sampler].state.set_stretch(true);
+    rack.devices()[replayer].state.set_stretch(true);
+    let saved = rack_to_saved(&rack);
+    let mut object = serde_json::to_value(&saved).unwrap();
+    object["version"] = serde_json::json!(49);
+    let mut removed_sampler = 0;
+    let mut removed_replayer = 0;
+    for device in object["devices"].as_array_mut().unwrap() {
+        if device["sampler"]
+            .as_object_mut()
+            .unwrap()
+            .remove("stretch")
+            .is_some()
+        {
+            removed_sampler += 1;
+        }
+        if device["replayer"]
+            .as_object_mut()
+            .unwrap()
+            .remove("stretch")
+            .is_some()
+        {
+            removed_replayer += 1;
+        }
+    }
+    assert_eq!(
+        removed_sampler, 3,
+        "the fixture removes STRETCH from every sampler half"
+    );
+    assert_eq!(
+        removed_replayer, 3,
+        "the fixture removes STRETCH from every replayer half"
+    );
+    std::fs::write(
+        dir.path().join("state.json"),
+        serde_json::to_vec(&object).unwrap(),
+    )
+    .unwrap();
+
+    let opened = acid_app::persist::load_or_default(dir.path());
+    assert_eq!(
+        opened.version, SAVE_VERSION,
+        "a v49 document upgrades to 50"
+    );
+    for device in &opened.devices {
+        assert!(
+            !device.sampler.stretch,
+            "an absent sampler STRETCH opens off"
+        );
+        assert!(
+            !device.replayer.stretch,
+            "an absent replayer STRETCH opens off"
+        );
+    }
+    for index in [sampler, replayer] {
+        let rebuilt = saved_device_to_shared(
+            &opened.devices[index],
+            Arc::new(AtomicF32::new(DEFAULT_BPM)),
+        );
+        assert!(
+            !rebuilt.stretch(),
+            "the replayed sample player opens with STRETCH off"
+        );
+    }
+}
+
+/// The sample-player `STRETCH` flag round-trips at version 50 for `SAMPLER`, `POLYSAMPLER` and `RE-PLAYER`, is written on
+/// `SavedSampler` and `SavedRePlayer` after `lfos`, and only those kinds write or read it.
+#[test]
+fn the_v50_sampler_and_replayer_round_trip_stretch() {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let sampler = rack.add(DeviceKind::Sampler).expect("room for SAMPLER");
+    let poly = rack
+        .add(DeviceKind::PolySampler)
+        .expect("room for POLYSAMPLER");
+    let replayer = rack.add(DeviceKind::RePlayer).expect("room for RE-PLAYER");
+    let chopper = rack.add(DeviceKind::Chopper).expect("room for CHOPPER");
+    rack.devices()[sampler].state.set_stretch(true);
+    rack.devices()[poly].state.set_stretch(true);
+    rack.devices()[replayer].state.set_stretch(true);
+    // The CHOPPER shares the backing atomic but keeps its own saved half.
+    rack.devices()[chopper].state.set_chopper_stretch(true);
+
+    let saved = rack_to_saved(&rack);
+    assert_eq!(saved.version, SAVE_VERSION);
+    assert!(
+        saved.devices[sampler].sampler.stretch,
+        "SAMPLER writes stretch"
+    );
+    assert!(
+        saved.devices[poly].sampler.stretch,
+        "POLYSAMPLER writes stretch"
+    );
+    assert!(
+        saved.devices[replayer].replayer.stretch,
+        "RE-PLAYER writes stretch"
+    );
+    assert!(
+        !saved.devices[chopper].sampler.stretch,
+        "a CHOPPER's stretch stays in its own half"
+    );
+    assert!(
+        !saved.devices[chopper].replayer.stretch,
+        "a CHOPPER writes no replayer stretch"
+    );
+    assert!(saved.devices[chopper].chopper.stretch);
+    assert!(
+        !saved.devices[0].sampler.stretch,
+        "the ACID mirror writes no stretch"
+    );
+    assert!(
+        !saved.devices[0].replayer.stretch,
+        "the ACID mirror writes no replayer stretch"
+    );
+
+    let sampler_text = serde_json::to_string(&saved.devices[sampler].sampler).unwrap();
+    assert!(
+        sampler_text.find("\"lfos\"").unwrap() < sampler_text.find("\"stretch\"").unwrap(),
+        "STRETCH is appended after lfos in the sampler half"
+    );
+    let replayer_text = serde_json::to_string(&saved.devices[replayer].replayer).unwrap();
+    assert!(
+        replayer_text.find("\"lfos\"").unwrap() < replayer_text.find("\"stretch\"").unwrap(),
+        "STRETCH is appended after lfos in the replayer half"
+    );
+
+    let round_tripped: SavedState =
+        serde_json::from_str(&serde_json::to_string(&saved).unwrap()).unwrap();
+    for index in [sampler, poly, replayer] {
+        let rebuilt = saved_device_to_shared(
+            &round_tripped.devices[index],
+            Arc::new(AtomicF32::new(DEFAULT_BPM)),
+        );
+        assert!(
+            rebuilt.stretch(),
+            "STRETCH round-trips on {}",
+            round_tripped.devices[index].kind
+        );
+    }
+    let rebuilt_chopper = saved_device_to_shared(
+        &round_tripped.devices[chopper],
+        Arc::new(AtomicF32::new(DEFAULT_BPM)),
+    );
+    assert!(
+        rebuilt_chopper.chopper_stretch(),
+        "the CHOPPER's own STRETCH round-trips"
+    );
+}
+
+/// A saved ACID device with a stretched sampler or replayer half opens with `STRETCH` off: only the three sample-player
+/// kinds read the flag.
+#[test]
+fn a_non_sample_device_takes_no_stretch_from_the_sampler_or_replayer_halves() {
+    let mut saved = a_saved_device(1, "BASS", "ACID");
+    saved.sampler.stretch = true;
+    saved.replayer.stretch = true;
+    saved.chopper.stretch = true;
+    let shared = saved_device_to_shared(&saved, Arc::new(AtomicF32::new(DEFAULT_BPM)));
+    assert!(
+        !shared.stretch(),
+        "an ACID device ignores the sample-player STRETCH halves"
+    );
+}
+
+/// The shared `STRETCH` learn target round-trips through the save file, appended after the existing variants so every
+/// older target's serialized bytes are unchanged.
+#[test]
+fn the_stretch_target_round_trips_and_leaves_older_target_bytes_pinned() {
+    use acid_app::midi::performance::{
+        Binding, DeviceScope, MidiInput, PerformanceMap, PerformanceTarget,
+    };
+    use acid_app::persist::{SavedDeviceScope, SavedPerformance, SavedTarget};
+
+    // Older targets serialize exactly as they did before the append.
+    assert_eq!(
+        serde_json::to_string(&SavedTarget::BarForward).unwrap(),
+        "\"BarForward\""
+    );
+    assert_eq!(
+        serde_json::to_string(&SavedTarget::Chopper {
+            device: SavedDeviceScope::Focused,
+            control: 3,
+        })
+        .unwrap(),
+        r#"{"Chopper":{"device":"Focused","control":3}}"#
+    );
+    assert_eq!(
+        serde_json::to_string(&SavedTarget::Stretch {
+            device: SavedDeviceScope::Device(2),
+        })
+        .unwrap(),
+        r#"{"Stretch":{"device":{"Device":2}}}"#,
+        "the appended target is written by name after the older variants"
+    );
+
+    let target = PerformanceTarget::Stretch {
+        device: DeviceScope::Device(2),
+    };
+    let saved = saved_performance_from_map(&PerformanceMap {
+        template: None,
+        port_match: None,
+        note_focus: false,
+        bindings: vec![Binding {
+            input: MidiInput::Cc {
+                channel: None,
+                cc: 0,
+            },
+            target,
+            source: None,
+        }],
+    });
+    assert_eq!(
+        saved.bindings[0].target,
+        SavedTarget::Stretch {
+            device: SavedDeviceScope::Device(2),
+        }
+    );
+    let json = serde_json::to_vec(&saved).unwrap();
+    let loaded: SavedPerformance = serde_json::from_slice(&json).unwrap();
+    assert_eq!(
+        performance_from_saved(&loaded).bindings[0].target,
+        target,
+        "the stretch target round-trips through the save file"
     );
 }
 
@@ -6977,6 +7214,7 @@ fn a_saved_chopper_gets_no_replayer_fields() {
         start: 0.75,
         repitch: false,
         restart: false,
+        stretch: false,
         lfos: std::array::from_fn(|_| SavedLfo {
             rate: 0.9,
             shape: Shape::Square.index() as u8,
@@ -7044,6 +7282,6 @@ fn a_saved_chopper_gets_no_replayer_fields() {
 }
 
 #[test]
-fn the_save_version_is_49() {
-    assert_eq!(SAVE_VERSION, 49, "a bump is a migration, not an edit");
+fn the_save_version_is_fifty() {
+    assert_eq!(SAVE_VERSION, 50, "a bump is a migration, not an edit");
 }

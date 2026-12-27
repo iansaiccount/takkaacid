@@ -1673,6 +1673,7 @@ fn place_on_device(target: PerformanceTarget, number: usize) -> PerformanceTarge
         P::ArmAuto { .. } => P::ArmAuto { device },
         P::BarBack => P::BarBack,
         P::BarForward => P::BarForward,
+        P::Stretch { .. } => P::Stretch { device },
         P::Reverse { .. } => P::Reverse { device },
         P::TransposeUp { .. } => P::TransposeUp { device },
         P::TransposeDown { .. } => P::TransposeDown { device },

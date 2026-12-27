@@ -3,18 +3,23 @@
 
 use std::sync::Arc;
 
+use acid_app::audio::renderer::AudioRenderer;
 use acid_app::device::{DeviceKind, Request, Scheme};
 use acid_app::midi::performance::PerformanceTarget;
 use acid_app::normalise::Normalise;
 use acid_app::replayer_control::RePlayerControl;
+use acid_app::sample_stretch_control;
 use acid_app::state::SharedState;
 use acid_app::ui::layout::{layout, scale};
 use acid_app::ui::learn::Step;
+use acid_app::ui::row_repeat_random;
 use acid_app::ui::sampler_panel;
 use acid_app::ui::theme;
 use acid_app::ui::{self, PanelState, SampleDoor, dispatch, panel, replayer_panel};
 use acid_app::wav;
-use eframe::egui::{Context, Event, Key, Modifiers, Pos2, vec2};
+use acid_core::adsr::AmpEnvSettings;
+use acid_core::analysis::dominant_hz;
+use eframe::egui::{Context, Event, FullOutput, Key, Modifiers, Pos2, vec2};
 
 mod common;
 use common::*;
@@ -821,4 +826,293 @@ fn learn_mode_does_not_swallow_the_sample_cards_normalise_keys() {
         "the card key is not a learn target"
     );
     assert_eq!(panel.learn, Step::Choosing, "the learn stays choosing");
+}
+
+// The live audio path: renderer blocks drive the RE-PLAYER with the shared `STRETCH` toggle and live tempo.
+
+fn stretch_sine(hz: f32, seconds: f32) -> Arc<[f32]> {
+    let len = (RATE * seconds) as usize;
+    (0..len)
+        .map(|i| (std::f32::consts::TAU * hz * i as f32 / RATE).sin() * 0.5)
+        .collect::<Vec<_>>()
+        .into()
+}
+
+/// A half-second 440 Hz sound with the filter wide open and no envelope, ready for renderer blocks.
+fn stretch_replayer_shared(stretch: bool, repitch: bool, bpm: f32) -> Arc<SharedState> {
+    let shared = SharedState::for_kind(DeviceKind::RePlayer);
+    shared.tuning.set(0.5);
+    shared.cutoff.set(1.0);
+    shared.resonance.set(0.0);
+    shared.env_mod.set(0.0);
+    shared.decay.set(1.0);
+    shared.accent.set(0.0);
+    shared.set_amp_env(AmpEnvSettings {
+        attack: 0.0,
+        decay: 1.0,
+        sustain: 1.0,
+        release: 0.0,
+    });
+    shared.tempo_bpm.set(bpm);
+    shared.set_stretch(stretch);
+    shared.set_replayer_repitch(repitch);
+    shared.set_replayer_sound("tone.wav".to_string(), stretch_sine(440.0, 0.5), 0.5);
+    shared
+}
+
+fn last_audible(buf: &[f32], threshold: f32) -> usize {
+    buf.iter()
+        .rposition(|sample| sample.abs() > threshold)
+        .map_or(0, |index| index + 1)
+}
+
+fn pitch_of(buf: &[f32]) -> f32 {
+    dominant_hz(&buf[4_000..10_000], RATE)
+}
+
+fn render_replayer(shared: &Arc<SharedState>, samples: usize) -> Vec<f32> {
+    let mut renderer = AudioRenderer::new(RATE, 1, Arc::clone(shared), 1_024);
+    let mut out = vec![0.0f32; samples];
+    renderer.render_into(&mut out);
+    out
+}
+
+#[test]
+fn stretch_replayer_keeps_duration_across_keys_and_repitch_states() {
+    // REPITCH on: key 48 plays native 440 Hz, key 60 the 880 Hz octave, both lasting the stretched file length.
+    let low = stretch_replayer_shared(true, true, 130.0);
+    low.notes.press(48);
+    let low_buf = render_replayer(&low, 36_000);
+    let low_len = last_audible(&low_buf, 1e-3);
+    let low_hz = pitch_of(&low_buf);
+    assert!(
+        (low_hz - 440.0).abs() < 20.0,
+        "MIDI 48 plays the file at its native 440 Hz, got {low_hz}"
+    );
+
+    let high = stretch_replayer_shared(true, true, 130.0);
+    high.notes.press(60);
+    let high_buf = render_replayer(&high, 36_000);
+    let high_len = last_audible(&high_buf, 1e-3);
+    let high_hz = pitch_of(&high_buf);
+    assert!(
+        (high_hz - 880.0).abs() < 30.0,
+        "MIDI 60 plays an octave up at 880 Hz, got {high_hz}"
+    );
+    assert!(
+        low_len.abs_diff(high_len) <= 1_000,
+        "STRETCH keeps the duration across keys: 48 {low_len}, 60 {high_len}"
+    );
+
+    // REPITCH off: both keys keep the root pitch, while tempo still scales the duration.
+    let root_48 = stretch_replayer_shared(true, false, 130.0);
+    root_48.notes.press(48);
+    let root_48_buf = render_replayer(&root_48, 36_000);
+    let root_48_len = last_audible(&root_48_buf, 1e-3);
+    assert!(
+        (pitch_of(&root_48_buf) - 440.0).abs() < 20.0,
+        "REPITCH off leaves key 48 at 440 Hz"
+    );
+
+    let root_60 = stretch_replayer_shared(true, false, 130.0);
+    root_60.notes.press(60);
+    let root_60_buf = render_replayer(&root_60, 36_000);
+    let root_60_len = last_audible(&root_60_buf, 1e-3);
+    assert!(
+        (pitch_of(&root_60_buf) - 440.0).abs() < 20.0,
+        "REPITCH off leaves key 60 at 440 Hz too"
+    );
+    assert!(
+        root_48_len.abs_diff(root_60_len) <= 1_000,
+        "REPITCH off keeps both keys at the same duration: 48 {root_48_len}, 60 {root_60_len}"
+    );
+
+    let fast = stretch_replayer_shared(true, false, 260.0);
+    fast.notes.press(48);
+    let fast_buf = render_replayer(&fast, 36_000);
+    let fast_len = last_audible(&fast_buf, 1e-3);
+    assert!(
+        (pitch_of(&fast_buf) - 440.0).abs() < 20.0,
+        "tempo does not repitch with REPITCH off"
+    );
+    assert!(
+        fast_len.abs_diff(root_48_len / 2) <= 1_500,
+        "260 BPM halves the stretched duration: 130 {root_48_len}, 260 {fast_len}"
+    );
+}
+
+#[test]
+fn stretch_replayer_follows_live_tempo() {
+    let shared = stretch_replayer_shared(true, true, 130.0);
+    shared.notes.press(48);
+    let mut renderer = AudioRenderer::new(RATE, 1, Arc::clone(&shared), 1_024);
+    let mut first = vec![0.0f32; 7_200]; // 0.15 s at 130 BPM
+    renderer.render_into(&mut first);
+
+    shared.tempo_bpm.set(260.0);
+    let mut rest = vec![0.0f32; 48_000];
+    renderer.render_into(&mut rest);
+
+    let mut all = first;
+    all.extend_from_slice(&rest);
+    let late_hz = dominant_hz(&rest[2_000..9_000], RATE);
+    assert!(
+        (late_hz - 440.0).abs() < 20.0,
+        "a live tempo change does not repitch the sounding note, got {late_hz}"
+    );
+    let end = last_audible(&all, 1e-3);
+    // 0.15 s already played at speed 1, then the remaining 0.35 s of source at speed 2: 0.325 s total.
+    assert!(
+        end.abs_diff(15_600) <= 2_000,
+        "the sounding note follows the tempo change from where it is: end {end}"
+    );
+    assert!(
+        end + 4_000 < 24_000,
+        "a live double tempo shortens the note instead of leaving it at 130 BPM: end {end}"
+    );
+}
+
+#[test]
+fn the_replayer_face_has_a_stretch_key() {
+    let (mut panel, shared) = a_replayer();
+    let ctx = Context::default();
+    let l = layout(screen());
+    let s = scale(screen());
+    let repitch = replayer_panel::repitch_rect(&l, s);
+    let restart = replayer_panel::restart_rect(&l, s);
+    let stretch = replayer_panel::stretch_rect(&l, s);
+    let repeat = row_repeat_random::repeat_random_rect(&l, s);
+    let bars = row_repeat_random::bars_cell(DeviceKind::RePlayer, &l, s);
+
+    for (label, rect) in [
+        ("REPITCH", repitch),
+        ("RESTART", restart),
+        ("STRETCH", stretch),
+    ] {
+        assert!(
+            l.perform_top.contains_rect(rect),
+            "{label} sits in the performance band's upper row: {rect:?}"
+        );
+        assert!(
+            !rect.intersects(l.perform.area),
+            "{label} clears the shared performance row"
+        );
+        assert!(
+            !rect.intersects(repeat) && !rect.intersects(bars),
+            "{label} clears the right REPEAT RANDOM/BARS cluster"
+        );
+    }
+    for (a_label, a, b_label, b) in [
+        ("REPITCH", repitch, "RESTART", restart),
+        ("REPITCH", repitch, "STRETCH", stretch),
+        ("RESTART", restart, "STRETCH", stretch),
+    ] {
+        assert!(!a.intersects(b), "{a_label} and {b_label} do not overlap");
+    }
+    assert!(
+        repitch.left() < restart.left() && restart.left() < stretch.left(),
+        "the three keys run left to right REPITCH, RESTART, STRETCH"
+    );
+
+    let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let text = painted_text(&frame);
+    assert!(
+        text.iter().any(|line| line == "STRETCH"),
+        "the RE-PLAYER face paints STRETCH: {text:?}"
+    );
+    let palette = theme::palette(Scheme::Black);
+    let colour_of = |frame: &FullOutput, label: &str| {
+        painted_text_colours(frame)
+            .into_iter()
+            .find(|(text, _)| text == label)
+            .unwrap_or_else(|| panic!("{label} painted"))
+            .1
+    };
+    assert_eq!(
+        colour_of(&frame, "STRETCH"),
+        palette.silkscreen,
+        "STRETCH is unlit at launch"
+    );
+
+    assert!(!shared.stretch(), "STRETCH is off at launch");
+    panel.dirty = false;
+    click(&ctx, &mut panel, &shared, stretch.center());
+    assert!(shared.stretch(), "clicking STRETCH turns it on");
+    assert!(panel.dirty, "toggling STRETCH marks the session unsaved");
+    let lit = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    assert_eq!(
+        colour_of(&lit, "STRETCH"),
+        palette.lit_ink,
+        "STRETCH turns lit after the click"
+    );
+    panel.dirty = false;
+    click(&ctx, &mut panel, &shared, stretch.center());
+    assert!(!shared.stretch(), "clicking STRETCH again turns it off");
+    assert!(
+        panel.dirty,
+        "toggling STRETCH off marks the session unsaved"
+    );
+}
+
+#[test]
+fn the_replayer_stretch_can_be_learned_from_the_face() {
+    let (mut panel, shared) = a_replayer();
+    let ctx = Context::default();
+    let screen = design_screen();
+    let l = layout(screen);
+    let s = scale(screen);
+    let device = panel.face_device();
+    let target = sample_stretch_control::learn_target(device);
+    assert_eq!(
+        target,
+        PerformanceTarget::Stretch { device },
+        "the RE-PLAYER teaches the shared device-scoped STRETCH target"
+    );
+    let stretch = replayer_panel::stretch_rect(&l, s);
+    let target_colour = theme::palette(Scheme::Black).learn_target;
+
+    ui::learn::cancel(&panel.performance);
+    panel.learn = Step::Choosing;
+    let frame = run_frame(
+        &ctx,
+        screen,
+        &mut panel,
+        &shared,
+        vec![Event::PointerMoved(stretch.center())],
+    );
+    let bounds = panel::learn_highlight_bounds(stretch, s);
+    assert!(
+        painted_strokes(&frame).iter().any(|(drawn, stroke)| {
+            stroke.color == target_colour
+                && (drawn.center() - bounds.center()).length() < 1.0
+                && (drawn.width() - bounds.width()).abs() < 1.0
+                && (drawn.height() - bounds.height()).abs() < 1.0
+        }),
+        "STRETCH wears its learn outline while choosing"
+    );
+    click_in(
+        &ctx,
+        screen,
+        &mut panel,
+        &shared,
+        stretch.center(),
+        Modifiers::NONE,
+    );
+    assert_eq!(
+        panel.learn,
+        Step::Listening(target),
+        "clicking STRETCH picks its performance target"
+    );
+    assert!(
+        panel.performance.learning(),
+        "STRETCH starts listening for a controller"
+    );
+
+    ui::learn::cancel(&panel.performance);
+    panel.learn = Step::Idle;
+    let tip = hover(&ctx, &mut panel, &shared, screen, stretch.center()).join(" ");
+    assert!(
+        tip.contains("STRETCH MODE"),
+        "STRETCH's hover help titles it STRETCH MODE: {tip:?}"
+    );
 }

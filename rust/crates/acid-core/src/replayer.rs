@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use crate::adsr::AmpEnvSettings;
 use crate::lfo::{Dest, Lfo, RETRIGGER_OFF, Setting, clamp_retrigger};
+use crate::live_stretch::tempo_speed;
 use crate::midi_fx::{self, Token};
 use crate::pattern::Pattern;
 use crate::pitch::midi_to_hz;
@@ -110,6 +111,16 @@ impl RePlayerMachine {
         self.repitch = repitch;
         self.restart = restart;
         self.apply_settings();
+    }
+
+    /// Live `STRETCH` request: new notes sample it, a sounding note keeps the mode it was struck with.
+    pub fn set_stretch(&mut self, on: bool) {
+        self.voice.set_stretch(on);
+    }
+
+    /// Session tempo in BPM for live stretch: the voice follows it as a speed relative to the 130 BPM launch tempo.
+    pub fn set_bpm(&mut self, bpm: f32) {
+        self.voice.set_tempo_speed(tempo_speed(bpm));
     }
 
     /// Set the machine's ADSR amp envelope. Re-stating unchanged settings costs no work.
@@ -519,6 +530,11 @@ impl RePlayer {
             .set_params(tone, lfos, start_seconds, repitch, restart);
     }
 
+    /// Live `STRETCH` request: new notes sample it, a sounding note keeps the mode it was struck with.
+    pub fn set_stretch(&mut self, on: bool) {
+        self.player.machine.set_stretch(on);
+    }
+
     /// Set the machine's ADSR amp envelope.
     pub fn set_amp_env(&mut self, settings: AmpEnvSettings) {
         self.player.machine.set_amp_env(settings);
@@ -649,6 +665,7 @@ impl RePlayer {
     pub fn set_bpm(&mut self, bpm: f32) {
         self.sequencer.set_bpm(bpm);
         let bpm = self.sequencer.clock().bpm();
+        self.player.machine.set_bpm(bpm);
         self.bridge.update_tempo(bpm, self.sample_rate);
     }
 

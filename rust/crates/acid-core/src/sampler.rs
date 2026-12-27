@@ -14,6 +14,7 @@ use std::sync::Arc;
 
 use crate::adsr::AmpEnvSettings;
 use crate::lfo::{Dest, Lfo, Setting};
+use crate::live_stretch::tempo_speed;
 use crate::midi_fx::{
     self, EventBuffer, MAX_HELD_NOTES, MAX_PENDING_EVENTS, NoteEvent, Token, TrackFx,
 };
@@ -63,6 +64,17 @@ impl Region {
     /// The region's length in samples.
     pub fn span(&self) -> f32 {
         (self.end - self.start).max(0.0)
+    }
+
+    /// Whether the region has a usable sustain loop: finite bounds with `start < end`. A malformed
+    /// loop is treated as a one-shot everywhere a region is read or finished.
+    pub fn is_looped(&self) -> bool {
+        match self.sustain {
+            Some(sustain) => {
+                sustain.start.is_finite() && sustain.end.is_finite() && sustain.end > sustain.start
+            }
+            None => false,
+        }
     }
 
     /// The one place every region invariant is decided: `0 <= start < end <= len`, and when a sustain loop is present
@@ -135,7 +147,7 @@ impl Zone {
 
     /// Whether a held note wraps inside the region's sustain loop. Derived from the region, so the two cannot disagree.
     pub fn looped(&self) -> bool {
-        self.region.sustain.is_some()
+        self.region.is_looped()
     }
 }
 
@@ -415,6 +427,16 @@ impl SamplerMachine {
     pub fn set_params(&mut self, tone: Tone, lfos: [Setting; 2], zone: u8) {
         self.zone = self.clamp_zone(zone);
         self.pool.set_tone_and_lfos(tone, lfos);
+    }
+
+    /// Live `STRETCH` request: new notes sample it, sounding notes keep the mode they were struck with.
+    pub fn set_stretch(&mut self, on: bool) {
+        self.pool.set_stretch(on);
+    }
+
+    /// Session tempo in BPM for live stretch: the pool's voices follow it as a speed relative to the 130 BPM launch tempo.
+    pub fn set_bpm(&mut self, bpm: f32) {
+        self.pool.set_tempo_speed(tempo_speed(bpm));
     }
 
     /// Set the machine's ADSR amp envelope. Re-stating unchanged settings costs no work, so the renderer can call this
@@ -1171,6 +1193,11 @@ impl Sampler {
         self.player.machine.set_params(tone, lfos, zone);
     }
 
+    /// Live `STRETCH` request: new notes sample it, sounding notes keep the mode they were struck with.
+    pub fn set_stretch(&mut self, on: bool) {
+        self.player.machine.set_stretch(on);
+    }
+
     /// Set the machine's ADSR amp envelope.
     pub fn set_amp_env(&mut self, settings: AmpEnvSettings) {
         self.player.machine.set_amp_env(settings);
@@ -1304,6 +1331,7 @@ impl Sampler {
     pub fn set_bpm(&mut self, bpm: f32) {
         self.sequencer.set_bpm(bpm);
         let bpm = self.sequencer.clock().bpm();
+        self.player.machine.set_bpm(bpm);
         self.bridge.update_tempo(bpm, self.sample_rate);
     }
 
@@ -1538,6 +1566,11 @@ impl PolySampler {
         self.player.machine.set_params(tone, lfos, zone);
     }
 
+    /// Live `STRETCH` request: new notes sample it, sounding notes keep the mode they were struck with.
+    pub fn set_stretch(&mut self, on: bool) {
+        self.player.machine.set_stretch(on);
+    }
+
     /// Set the machine's ADSR amp envelope.
     pub fn set_amp_env(&mut self, settings: AmpEnvSettings) {
         self.player.machine.set_amp_env(settings);
@@ -1668,6 +1701,7 @@ impl PolySampler {
     pub fn set_bpm(&mut self, bpm: f32) {
         self.sequencer.set_bpm(bpm);
         let bpm = self.sequencer.clock().bpm();
+        self.player.machine.set_bpm(bpm);
         self.bridge.update_tempo(bpm, self.sample_rate);
     }
 

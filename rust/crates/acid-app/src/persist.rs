@@ -331,6 +331,9 @@ pub struct SavedRePlayer {
     /// Both LFOs, in `sampler::LFOS` order, flat by default.
     #[serde(default)]
     pub lfos: [SavedLfo; LFOS],
+    /// Whether `STRETCH` decouples pitch from duration; off by default, appended after `lfos` in version 50.
+    #[serde(default)]
+    pub stretch: bool,
 }
 
 impl Default for SavedRePlayer {
@@ -341,6 +344,7 @@ impl Default for SavedRePlayer {
             repitch: true,
             restart: true,
             lfos: std::array::from_fn(|_| SavedLfo::default()),
+            stretch: crate::state::DEFAULT_STRETCH,
         }
     }
 }
@@ -447,6 +451,9 @@ pub struct SavedSampler {
     /// Both LFOs, in `sampler::LFOS` order.
     #[serde(default)]
     pub lfos: [SavedLfo; LFOS],
+    /// Whether `STRETCH` decouples pitch from duration; off by default, appended after `lfos` in version 50.
+    #[serde(default)]
+    pub stretch: bool,
 }
 
 /// One LFO's five numbers, in the shape the face and the machine both use.
@@ -998,7 +1005,10 @@ impl SavedDevice {
 /// a version-47 document opens with `REPEAT RANDOM` off and `BARS` 1 on every kind, while the chopper's half keeps its
 /// existing `repeat_random` and `amount`.
 /// **49** appended `SavedChopper::stretch` for the CHOPPER; a version-48 document opens with `STRETCH` off.
-pub const SAVE_VERSION: u32 = 49;
+/// **50** appended `SavedSampler::stretch` and `SavedRePlayer::stretch` for the pitched sample players and the shared
+/// `SavedTarget::Stretch` learn target; a version-49 document opens with every sample player's `STRETCH` off and no
+/// stretch bindings.
+pub const SAVE_VERSION: u32 = 50;
 
 /// Version 37 changed the default filter: in older files an empty `PORTS` list meant "a device just added", which
 /// now hears every port. Turn those old empty lists into `Ports::All`; a version 37 empty list stays explicit silence.
@@ -1349,6 +1359,9 @@ pub enum SavedTarget {
     },
     BarBack,
     BarForward,
+    Stretch {
+        device: SavedDeviceScope,
+    },
 }
 
 fn json_field<T: serde::de::DeserializeOwned>(
@@ -1570,6 +1583,9 @@ fn saved_target_from_value(value: serde_json::Value) -> std::result::Result<Save
                     device: device(&payload)?,
                 }),
                 "ArmAuto" => Ok(S::ArmAuto {
+                    device: device(&payload)?,
+                }),
+                "Stretch" => Ok(S::Stretch {
                     device: device(&payload)?,
                 }),
                 other => Err(format!("unknown saved target {other}")),
@@ -1831,6 +1847,9 @@ fn saved_target(target: PerformanceTarget) -> SavedTarget {
         P::BarBack => S::BarBack,
         P::BarForward => S::BarForward,
         P::NoteFocus => S::NoteFocus,
+        P::Stretch { device } => S::Stretch {
+            device: saved_scope(device),
+        },
     }
 }
 
@@ -1993,6 +2012,9 @@ fn live_target(target: SavedTarget) -> Option<PerformanceTarget> {
         S::BarBack => P::BarBack,
         S::BarForward => P::BarForward,
         S::NoteFocus => P::NoteFocus,
+        S::Stretch { device } => P::Stretch {
+            device: live_scope(device),
+        },
     })
 }
 
@@ -2711,6 +2733,16 @@ fn saved_sampler(shared: &SharedState) -> SavedSampler {
             .or_else(|| shared.want_patch()),
         zone: shared.zone(),
         lfos: std::array::from_fn(|index| shared.lfo(index).into()),
+        stretch: match shared.kind {
+            DeviceKind::Sampler | DeviceKind::PolySampler => shared.stretch(),
+            DeviceKind::Acid
+            | DeviceKind::Drums
+            | DeviceKind::Fm
+            | DeviceKind::Juno
+            | DeviceKind::Tx81z
+            | DeviceKind::RePlayer
+            | DeviceKind::Chopper => crate::state::DEFAULT_STRETCH,
+        },
         // A zone list is not written: a user patch's zones are its **folder's** document, and this one holds the name that
         // folder is called. The field this comment used to sit on is gone.
     }
@@ -2822,6 +2854,17 @@ fn saved_replayer(shared: &SharedState) -> SavedRePlayer {
         repitch: shared.replayer_repitch(),
         restart: shared.replayer_restart(),
         lfos: std::array::from_fn(|index| shared.lfo(index).into()),
+        stretch: match shared.kind {
+            DeviceKind::RePlayer => shared.stretch(),
+            DeviceKind::Acid
+            | DeviceKind::Drums
+            | DeviceKind::Sampler
+            | DeviceKind::PolySampler
+            | DeviceKind::Fm
+            | DeviceKind::Juno
+            | DeviceKind::Tx81z
+            | DeviceKind::Chopper => crate::state::DEFAULT_STRETCH,
+        },
     }
 }
 
@@ -2845,6 +2888,7 @@ fn apply_replayer(saved: &SavedRePlayer, shared: &SharedState) {
     shared.set_replayer_start(saved.start);
     shared.set_replayer_repitch(saved.repitch);
     shared.set_replayer_restart(saved.restart);
+    shared.set_stretch(saved.stretch);
     for (index, lfo) in saved.lfos.iter().enumerate() {
         shared.set_lfo(index, lfo.into());
     }
@@ -2973,6 +3017,17 @@ fn apply_repeat_random(saved: &SavedRepeatRandom, shared: &SharedState) {
 fn apply_sampler(saved: &SavedSampler, shared: &SharedState) {
     shared.set_want_patch(saved.patch.clone());
     shared.set_zone(saved.zone);
+    // Only the two pitched sampler kinds own this flag; a chopper keeps its own STRETCH in `apply_chopper`.
+    match shared.kind {
+        DeviceKind::Sampler | DeviceKind::PolySampler => shared.set_stretch(saved.stretch),
+        DeviceKind::Acid
+        | DeviceKind::Drums
+        | DeviceKind::Fm
+        | DeviceKind::Juno
+        | DeviceKind::Tx81z
+        | DeviceKind::RePlayer
+        | DeviceKind::Chopper => {}
+    }
     for (index, lfo) in saved.lfos.iter().enumerate() {
         shared.set_lfo(index, lfo.into());
     }

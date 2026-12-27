@@ -9,7 +9,7 @@
 
 use std::sync::Arc;
 
-use eframe::egui::{self, Align2, Pos2, Rect, Ui, vec2};
+use eframe::egui::{self, Align2, Rect, Ui};
 
 use crate::chopper_control::{
     ChopperControl, SPEED_CAPTIONS, speed_caption, speed_position, speed_step,
@@ -23,9 +23,6 @@ use super::{
 
 /// The `SPEED` selector's stable interaction/focus id.
 pub const SPEED_SELECTOR_ID: &str = "chopper-speed";
-
-/// The `STRETCH` key's width in design pixels, at the left of the performance band's upper row.
-const STRETCH_KEY_WIDTH: f32 = 104.0;
 
 /// The stable drag/interaction id of one tone dial; kept here so a rename cannot slip past the test.
 fn tone_knob_id(slot_index: usize) -> egui::Id {
@@ -48,11 +45,8 @@ pub fn speed_cell(l: &layout::PanelLayout) -> Rect {
 }
 
 /// The CHOPPER's `STRETCH` key cell: the left side of the performance band's upper row.
-pub fn stretch_cell(l: &layout::PanelLayout, _s: f32) -> Rect {
-    let row = l.perform_top;
-    let unit = (row.height() / layout::PERFORM_TOP_ROW_HEIGHT).max(0.0);
-    let width = (STRETCH_KEY_WIDTH * unit).min(row.width()).max(0.0);
-    Rect::from_min_size(Pos2::new(row.left(), row.top()), vec2(width, row.height()))
+pub fn stretch_cell(l: &layout::PanelLayout, s: f32) -> Rect {
+    super::row_repeat_random::stretch_cell(l, s)
 }
 
 /// The CHOPPER's `REPEAT RANDOM` key rect, delegated to the shared upper-row cluster so existing tests keep naming it.

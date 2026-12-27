@@ -1,4 +1,5 @@
-//! The sampler's face: the six tone dials and `ZONE`, the two LFOs' row, and the patch heading that opens the card.
+//! The sampler's face: the six tone dials and `ZONE`, the two LFOs' row, the shared `STRETCH` key, and the patch heading
+//! that opens the card.
 //! Its LFO controls come from the shared `lfo_control` catalogue.
 //!
 //! The 303's rows are not reused. `row_knobs` is the *acid's* — it walks `Knob::ALL` and draws the `WAVEFORM` switch, which a
@@ -27,8 +28,8 @@ use crate::sampler_patches;
 use crate::state::{AudioStatus, SharedState};
 
 use super::{
-    PanelState, display, knob, layout, learn, panel, row_env, row_lfo, row_perform, stepper, text,
-    theme, tips, transport,
+    PanelState, display, knob, layout, learn, panel, row_env, row_lfo, row_perform, sample_stretch,
+    stepper, text, theme, tips, transport,
 };
 
 use super::randomise::Rng;
@@ -836,6 +837,16 @@ pub(super) fn draw(
     // A sampler plays the same `Pattern` and takes notes from the same keyboard, so `OCT -`/`OCT +`, `CLEAR`, `RANDOM`, `SHUFFLE`,
     // `DENSITY` and `SCALE` already mean something here; what it lacked was a row to draw them in.
     row_perform::draw(state, shared, ui, l, s, p);
+    // The band's upper row keeps its left cell for the shared `STRETCH` key.
+    sample_stretch::draw(
+        state,
+        shared,
+        ui,
+        sample_stretch::stretch_cell(l, s),
+        s,
+        p,
+        learning,
+    );
 }
 
 /// The `ZONE` selector: which zone of the patch a key outside its map falls back to.

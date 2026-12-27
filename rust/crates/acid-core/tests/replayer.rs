@@ -1023,3 +1023,104 @@ fn no_allocation_in_render() {
         assert_eq!(a.capacity(), capacity);
     }
 }
+
+/// The index just past the last sample whose magnitude exceeds `threshold`.
+fn last_audible(buf: &[f32], threshold: f32) -> usize {
+    buf.iter()
+        .rposition(|sample| sample.abs() > threshold)
+        .map_or(0, |index| index + 1)
+}
+
+#[test]
+fn replayer_stretch_keeps_duration_across_keys() {
+    let mut at_48 = replayer_with(sine(440.0, 0.5));
+    at_48.set_stretch(true);
+    at_48.note_on(C3, 1.0);
+    let low = render(&mut at_48, 0.75);
+    let low_len = last_audible(&low, 1e-3);
+    let low_hz = dominant_hz(&low[4_800..14_000], SR);
+    assert!(
+        (low_hz - 440.0).abs() < 20.0,
+        "MIDI 48 plays the file at native 440 Hz, got {low_hz}"
+    );
+
+    let mut at_60 = replayer_with(sine(440.0, 0.5));
+    at_60.set_stretch(true);
+    at_60.note_on(60, 1.0);
+    let high = render(&mut at_60, 0.75);
+    let high_len = last_audible(&high, 1e-3);
+    let high_hz = dominant_hz(&high[4_800..14_000], SR);
+    assert!(
+        (high_hz - 880.0).abs() < 30.0,
+        "MIDI 60 plays an octave up at 880 Hz, got {high_hz}"
+    );
+    assert!(
+        low_len.abs_diff(high_len) <= 1_000,
+        "STRETCH keeps the duration across keys: 48 {low_len}, 60 {high_len}"
+    );
+}
+
+fn replayer_stretched(bpm: f32, repitch: bool) -> RePlayer {
+    let mut replayer = RePlayer::new(SR);
+    replayer.set_sample(sine(440.0, 0.5));
+    replayer.set_params(open_tone(), [flat(), flat()], 0.0, repitch, true);
+    replayer.set_amp_env(AmpEnvSettings::sampler_launch());
+    replayer.set_bpm(bpm);
+    replayer.set_stretch(true);
+    replayer
+}
+
+#[test]
+fn replayer_repitch_off_with_stretch_keeps_root_pitch_and_follows_tempo() {
+    let duration_at = |bpm: f32, midi: u8| {
+        let mut replayer = replayer_stretched(bpm, false);
+        replayer.note_on(midi, 1.0);
+        let buf = render_step(&mut replayer, (SR * 0.75) as usize);
+        let hz = dominant_hz(&buf[4_800..14_000], SR);
+        assert!(
+            (hz - 440.0).abs() < 20.0,
+            "REPITCH off keeps MIDI {midi} at native 440 Hz, got {hz}"
+        );
+        last_audible(&buf, 1e-3)
+    };
+    let low_130 = duration_at(130.0, C3);
+    let high_130 = duration_at(130.0, 60);
+    assert!(
+        low_130.abs_diff(high_130) <= 1_000,
+        "both keys share the duration: 48 {low_130}, 60 {high_130}"
+    );
+    let at_260 = duration_at(260.0, C3);
+    assert!(
+        at_260 < low_130 - 6_000,
+        "260 BPM halves the stretched duration: 130 {low_130}, 260 {at_260}"
+    );
+    assert!(
+        at_260.abs_diff(low_130 / 2) <= 1_500,
+        "260 BPM is half of 130 BPM: 130 {low_130}, 260 {at_260}"
+    );
+}
+
+#[test]
+fn replayer_restart_off_carries_a_stretch_position() {
+    let mut machine = replayer_with(marker());
+    machine.set_params(open_tone(), [flat(), flat()], 0.0, true, false);
+    machine.set_stretch(true);
+    machine.note_on(C3, 1.0);
+    let _ = render(&mut machine, 1.2);
+    assert_eq!(machine.sounding(), 1, "the note is still held");
+
+    // Turning the request off must not change the sounding note's stretched mode.
+    machine.set_stretch(false);
+    machine.note_on(60, 1.0);
+    let continuing = render(&mut machine, 0.9);
+    let hz = dominant_hz(&continuing[2_400..12_000], SR);
+    assert!(
+        (hz - 1_760.0).abs() < 50.0,
+        "continuing in the 880 Hz half an octave up is 1760 Hz, got {hz}"
+    );
+    let late = rms(&continuing[20_000..36_000]);
+    assert!(
+        late > 0.01,
+        "the continued note keeps its stretched duration, rms {late}"
+    );
+}

@@ -46,6 +46,10 @@ pub(crate) struct VoicePool {
     /// True once a caller supplied the envelope explicitly; until then the legacy sampler path keeps the amp decay tied
     /// to the tone `DECAY`, which is what the older sampler tests and direct engine callers expect.
     amp_env_explicit: bool,
+    /// The live stretch toggle last given, re-stated into every voice; new notes sample it.
+    stretch: bool,
+    /// The session tempo speed last given, re-stated into every voice; sounding stretched notes follow it.
+    tempo_speed: f32,
 }
 
 impl VoicePool {
@@ -76,6 +80,8 @@ impl VoicePool {
             transpose: 0,
             amp_env,
             amp_env_explicit: false,
+            stretch: false,
+            tempo_speed: 1.0,
         };
         pool.apply_settings();
         pool
@@ -115,6 +121,18 @@ impl VoicePool {
     /// The rack's performance transpose, in semitones: every note bends, and nothing is saved.
     pub(crate) fn set_transpose(&mut self, semitones: i32) {
         self.transpose = semitones.clamp(-12, 12);
+        self.apply_settings();
+    }
+
+    /// Live `STRETCH` request, stored and re-stated into all ten voices by [`Self::apply_settings`].
+    pub(crate) fn set_stretch(&mut self, on: bool) {
+        self.stretch = on;
+        self.apply_settings();
+    }
+
+    /// Session tempo speed for live stretch, stored and re-stated into all ten voices by [`Self::apply_settings`].
+    pub(crate) fn set_tempo_speed(&mut self, tempo_speed: f32) {
+        self.tempo_speed = tempo_speed;
         self.apply_settings();
     }
 
@@ -337,8 +355,8 @@ impl VoicePool {
         pan.clamp(-1.0, 1.0)
     }
 
-    /// Re-state the tone knobs, the transpose and the amp envelope into every voice, and both LFO settings into the
-    /// LFOs.
+    /// Re-state the tone knobs, the transpose, the amp envelope and the live stretch request into every voice, and both
+    /// LFO settings into the LFOs.
     fn apply_settings(&mut self) {
         let Tone {
             tuning,
@@ -352,6 +370,8 @@ impl VoicePool {
             self.amp_env.decay = decay.clamp(0.0, 1.0);
         }
         let amp_env = self.amp_env;
+        let stretch = self.stretch;
+        let tempo_speed = self.tempo_speed;
         for voice in &mut self.voices {
             // The rack's transpose is on top of the TUNING knob, so both land in one place: the voice's own tuning.
             let semitones = crate::param::pitch_semitones(tuning, self.transpose);
@@ -362,6 +382,8 @@ impl VoicePool {
             voice.set_filter_decay_knob(decay);
             voice.set_amp_env(amp_env);
             voice.set_accent_knob(accent);
+            voice.set_stretch(stretch);
+            voice.set_tempo_speed(tempo_speed);
         }
         for (lfo, setting) in self.lfos.iter_mut().zip(self.lfo_settings) {
             setting.apply_to(lfo);

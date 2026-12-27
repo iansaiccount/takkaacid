@@ -313,3 +313,67 @@ fn the_acid_tone_row_sits_in_the_shared_top_row_at_every_scale() {
         assert!(l.perform.area.top() > l.knobs.cells[0].bottom());
     }
 }
+
+#[test]
+fn the_sample_face_keys_fit_at_every_scale() {
+    use acid_app::device::DeviceKind;
+    use acid_app::ui::{replayer_panel, row_repeat_random, sample_stretch};
+
+    for window in [
+        Rect::from_min_size(Pos2::ZERO, egui::vec2(700.0, 400.0)),
+        Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * 0.65),
+        Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE),
+        Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * 1.6),
+    ] {
+        let l = layout(window);
+        let s = acid_app::ui::layout::scale(window);
+        let factor = window.width() / theme::DESIGN_SIZE.x;
+
+        // THE SAMPLER AND POLY-SAMPLER share the left cell of the performance band's upper row.
+        let stretch = sample_stretch::stretch_cell(&l, s);
+        assert!(
+            l.perform_top.contains_rect(stretch),
+            "sampler STRETCH fits the upper row at {factor}x: {stretch:?}"
+        );
+        assert!(
+            !stretch.intersects(l.perform.area),
+            "sampler STRETCH clears the shared row at {factor}x"
+        );
+        for kind in [DeviceKind::Sampler, DeviceKind::PolySampler] {
+            assert!(
+                !stretch.intersects(row_repeat_random::repeat_random_rect(&l, s))
+                    && !stretch.intersects(row_repeat_random::bars_cell(kind, &l, s)),
+                "sampler STRETCH clears the right cluster at {factor}x"
+            );
+        }
+
+        // The RE-PLAYER's three upper-row keys fit left of the right cluster without overlapping each other.
+        let keys = [
+            ("REPITCH", replayer_panel::repitch_rect(&l, s)),
+            ("RESTART", replayer_panel::restart_rect(&l, s)),
+            ("STRETCH", replayer_panel::stretch_rect(&l, s)),
+        ];
+        let repeat = row_repeat_random::repeat_random_rect(&l, s);
+        let bars = row_repeat_random::bars_cell(DeviceKind::RePlayer, &l, s);
+        for (index, (label, rect)) in keys.iter().enumerate() {
+            assert!(
+                l.perform_top.contains_rect(*rect),
+                "RE-PLAYER {label} fits the upper row at {factor}x: {rect:?}"
+            );
+            assert!(
+                !rect.intersects(l.perform.area),
+                "RE-PLAYER {label} clears the shared row at {factor}x"
+            );
+            assert!(
+                !rect.intersects(repeat) && !rect.intersects(bars),
+                "RE-PLAYER {label} clears the right cluster at {factor}x"
+            );
+            for (other_label, other) in keys.iter().skip(index + 1) {
+                assert!(
+                    !rect.intersects(*other),
+                    "RE-PLAYER {label} and {other_label} overlap at {factor}x"
+                );
+            }
+        }
+    }
+}

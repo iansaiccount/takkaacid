@@ -1662,3 +1662,330 @@ fn stopping_a_sampler_flushes_scheduled_midi_effect_notes() {
         rms(&after[1_000..])
     );
 }
+
+fn render_span(sampler: &mut Sampler, samples: usize) -> Vec<f32> {
+    let mut buf = vec![0.0f32; samples];
+    sampler.render(&mut buf);
+    buf
+}
+
+/// The index just past the last sample whose magnitude exceeds `threshold`.
+fn last_audible(buf: &[f32], threshold: f32) -> usize {
+    buf.iter()
+        .rposition(|sample| sample.abs() > threshold)
+        .map_or(0, |index| index + 1)
+}
+
+/// The amplitude of a tone at `hz` in `buf`, by direct projection.
+fn amplitude_at(buf: &[f32], hz: f32) -> f32 {
+    let mut re = 0.0f64;
+    let mut im = 0.0f64;
+    for (index, &sample) in buf.iter().enumerate() {
+        let phase = std::f64::consts::TAU * f64::from(hz) * index as f64 / f64::from(SR);
+        re += f64::from(sample) * phase.cos();
+        im += f64::from(sample) * phase.sin();
+    }
+    (2.0 * (re * re + im * im).sqrt() / buf.len() as f64) as f32
+}
+
+/// A half-second 600 Hz file rooted at middle C over the whole keyboard, tone wide open.
+fn stretch_patch(region: Region) -> Patch {
+    let sample = sine(600.0, 0.5);
+    let len = sample.len();
+    Patch {
+        name: "STRETCH".to_string(),
+        zones: vec![Zone {
+            sample,
+            root_hz: midi_to_hz(f32::from(C4)),
+            key_low: 0,
+            key_high: 127,
+            level: 1.0,
+            region: Region {
+                start: region.start,
+                end: if region.end > 0.0 {
+                    region.end
+                } else {
+                    len as f32
+                },
+                sustain: region.sustain,
+            },
+        }],
+        launch: open_tone(),
+    }
+}
+
+fn stretch_sampler() -> Sampler {
+    let mut sampler = Sampler::new(SR, Arc::new(stretch_patch(Region::whole(0))));
+    sampler.set_bpm(130.0);
+    sampler
+}
+
+#[test]
+fn stretch_keeps_duration_while_a_higher_key_raises_pitch() {
+    let mut root = stretch_sampler();
+    root.set_stretch(true);
+    root.note_on(C4, 1.0);
+    let root_buf = render_span(&mut root, 36_000);
+    let root_len = last_audible(&root_buf, 1e-3);
+    let root_hz = dominant_hz(&root_buf[4_000..12_000], SR);
+    assert!(
+        (root_hz - 600.0).abs() < 20.0,
+        "the root note should sound the file's 600 Hz, got {root_hz}"
+    );
+    assert!(
+        (root_len as i64 - 24_000).abs() < 2_500,
+        "the root note spans the half-second file, got {root_len}"
+    );
+
+    let mut high = stretch_sampler();
+    high.set_stretch(true);
+    high.note_on(C4 + 12, 1.0);
+    let high_buf = render_span(&mut high, 36_000);
+    let high_len = last_audible(&high_buf, 1e-3);
+    let high_hz = dominant_hz(&high_buf[4_000..12_000], SR);
+    assert!(
+        (high_hz - 1_200.0).abs() < 40.0,
+        "an octave up should double the pitch to 1200 Hz, got {high_hz}"
+    );
+    assert!(
+        high_len.abs_diff(root_len) <= 1_000,
+        "STRETCH keeps the same duration across keys: root {root_len}, high {high_len}"
+    );
+
+    let mut tape = stretch_sampler();
+    tape.set_stretch(false);
+    tape.note_on(C4 + 12, 1.0);
+    let tape_buf = render_span(&mut tape, 36_000);
+    let tape_len = last_audible(&tape_buf, 1e-3);
+    let tape_hz = dominant_hz(&tape_buf[4_000..12_000], SR);
+    assert!(
+        (tape_hz - 1_200.0).abs() < 40.0,
+        "tape playback an octave up is 1200 Hz, got {tape_hz}"
+    );
+    assert!(
+        tape_len + 6_000 < high_len,
+        "with STRETCH off the octave-up note is shorter: tape {tape_len}, stretch {high_len}"
+    );
+}
+
+#[test]
+fn stretch_scales_duration_with_tempo_at_fixed_pitch() {
+    let duration_at = |bpm: f32| {
+        let mut sampler = stretch_sampler();
+        sampler.set_stretch(true);
+        sampler.set_bpm(bpm);
+        sampler.note_on(C4, 1.0);
+        let buf = render_span(&mut sampler, 60_000);
+        let hz = dominant_hz(&buf[4_000..12_000], SR);
+        assert!(
+            (hz - 600.0).abs() < 20.0,
+            "bpm {bpm}: pitch must stay at 600 Hz, got {hz}"
+        );
+        last_audible(&buf, 1e-3)
+    };
+    let at_130 = duration_at(130.0);
+    let at_260 = duration_at(260.0);
+    let at_65 = duration_at(65.0);
+    assert!(
+        at_260.abs_diff(at_130 / 2) <= 1_500,
+        "260 BPM halves the duration: 130 {at_130}, 260 {at_260}"
+    );
+    assert!(
+        at_65.abs_diff(at_130 * 2) <= 2_000,
+        "65 BPM doubles the duration: 130 {at_130}, 65 {at_65}"
+    );
+}
+
+#[test]
+fn stretch_off_matches_the_tape_path() {
+    let mut wired = stretch_sampler();
+    wired.set_stretch(false);
+    wired.set_bpm(130.0);
+    wired.note_on(C4 + 12, 1.0);
+    let mut plain = stretch_sampler();
+    plain.note_on(C4 + 12, 1.0);
+    let a = render_span(&mut wired, 24_000);
+    let b = render_span(&mut plain, 24_000);
+    assert_eq!(a, b, "stretch off must match the unwired tape path exactly");
+}
+
+#[test]
+fn stretch_mode_is_sampled_at_note_on() {
+    let mut sampler = stretch_sampler();
+    sampler.set_stretch(false);
+    sampler.note_on(C4 - 12, 1.0); // tape: 300 Hz, lasts 1 s from the half-second file
+    let _ = render_span(&mut sampler, 4_800); // 0.1 s
+    sampler.set_stretch(true);
+    sampler.set_bpm(260.0);
+    sampler.note_on(C4 + 24, 1.0); // stretched: 2400 Hz, half a second / 2 = 0.25 s
+    let rest = render_span(&mut sampler, 48_000); // 1.0 s
+
+    // The earlier note was struck in tape mode and keeps it and its tempo: it is still at 300 Hz
+    // well past where a stretched speed-2 note would have run out.
+    let held = &rest[24_000..36_000];
+    assert!(
+        amplitude_at(held, 300.0) > 0.05,
+        "the held tape note keeps playing at 300 Hz, got {}",
+        amplitude_at(held, 300.0)
+    );
+
+    // The new note uses stretch and the new tempo: 2400 Hz while sounding, then gone after 0.25 s.
+    let early = &rest[1_000..10_000];
+    let after = &rest[16_000..24_000];
+    let early_high = amplitude_at(early, 2_400.0);
+    let after_high = amplitude_at(after, 2_400.0);
+    assert!(
+        early_high > 0.05,
+        "the new note sounds at 2400 Hz, got {early_high}"
+    );
+    assert!(
+        after_high < early_high * 0.2,
+        "the stretched note ends at the new tempo: early {early_high}, after {after_high}"
+    );
+    assert!(
+        amplitude_at(after, 300.0) > 0.05,
+        "the held tape note still sounds under it"
+    );
+}
+
+#[test]
+fn a_stretch_loop_keeps_wrapping_at_the_same_pitch() {
+    let region = Region {
+        start: 0.0,
+        end: 24_000.0,
+        sustain: Some(Loop {
+            start: 4_800.0,
+            end: 14_400.0,
+        }),
+    };
+    let mut sampler = Sampler::new(SR, Arc::new(stretch_patch(region)));
+    sampler.set_bpm(130.0);
+    sampler.set_stretch(true);
+    sampler.note_on(C4, 1.0);
+    let buf = render_span(&mut sampler, 60_000);
+    for (index, window) in buf.as_chunks::<6_000>().0.iter().enumerate() {
+        assert!(
+            rms(window) > 0.02,
+            "a stretch loop never goes silent: window {index}, rms {}",
+            rms(window)
+        );
+        let hz = dominant_hz(window, SR);
+        assert!(
+            (hz - 600.0).abs() < 30.0,
+            "a stretch loop holds its pitch: window {index}, got {hz}"
+        );
+    }
+}
+
+#[test]
+fn a_stretched_note_follows_a_glide_without_changing_duration() {
+    let render = |glide: bool| {
+        let mut machine = SamplerMachine::new(SR, Arc::new(stretch_patch(Region::whole(0))));
+        machine.set_bpm(130.0);
+        machine.set_stretch(true);
+        let id = machine.strike(C4, 1.0, false).expect("the zone plays");
+        let mut buf = vec![0.0f32; 12_000];
+        machine.render(&mut buf);
+        if glide {
+            assert!(machine.glide_note(id, C4 + 12), "glide finds the voice");
+        }
+        let mut tail = vec![0.0f32; 36_000];
+        machine.render(&mut tail);
+        buf.extend_from_slice(&tail);
+        buf
+    };
+    let flat = render(false);
+    let glided = render(true);
+    let before = dominant_hz(&glided[4_000..10_000], SR);
+    let after = dominant_hz(&glided[21_000..23_500], SR);
+    assert!((before - 600.0).abs() < 20.0, "before glide {before} Hz");
+    assert!(
+        (after - 1_200.0).abs() < 50.0,
+        "an octave glide raises the stretched voice to 1200 Hz, got {after}"
+    );
+    let flat_len = last_audible(&flat, 1e-3);
+    let glided_len = last_audible(&glided, 1e-3);
+    assert!(
+        flat_len.abs_diff(glided_len) <= 500,
+        "a glide does not change the stretched duration: flat {flat_len}, glided {glided_len}"
+    );
+}
+
+#[test]
+fn a_stretched_note_follows_an_lfo_on_pitch_without_changing_duration() {
+    let lfo = |depth: f32| Setting {
+        rate: 0.85,
+        shape: Shape::Sine,
+        dest: Dest::Pitch,
+        depth,
+        retrigger: 0,
+    };
+    let render = |depth: f32| {
+        let mut machine = SamplerMachine::new(SR, Arc::new(stretch_patch(Region::whole(0))));
+        machine.set_bpm(130.0);
+        machine.set_stretch(true);
+        machine.set_params(open_tone(), [lfo(depth), flat()], 0);
+        machine.note_on(C4, 1.0);
+        let mut buf = vec![0.0f32; 36_000];
+        machine.render(&mut buf);
+        buf
+    };
+    let flat = render(0.0);
+    let swung = render(1.0);
+    let flat_len = last_audible(&flat, 1e-3);
+    let swung_len = last_audible(&swung, 1e-3);
+    assert!(
+        flat_len.abs_diff(swung_len) <= 500,
+        "a pitch LFO does not change the stretched duration: flat {flat_len}, swung {swung_len}"
+    );
+    let values: Vec<f32> = swung[..24_000]
+        .chunks(1_200)
+        .map(|window| dominant_hz(window, SR))
+        .collect();
+    let low = values.iter().fold(f32::INFINITY, |m, v| m.min(*v));
+    let high = values.iter().fold(0.0f32, |m, v| m.max(*v));
+    assert!(
+        low < 400.0 && high > 900.0,
+        "STRETCH follows the pitch LFO across its swing, measured {low}..={high}"
+    );
+}
+
+#[test]
+fn a_stretched_note_follows_a_mid_note_tuning_change_without_changing_duration() {
+    let render = |retune: bool| {
+        let mut machine = SamplerMachine::new(SR, Arc::new(stretch_patch(Region::whole(0))));
+        machine.set_bpm(130.0);
+        machine.set_stretch(true);
+        machine.set_params(open_tone(), [flat(), flat()], 0);
+        machine.note_on(C4, 1.0);
+        let mut buf = vec![0.0f32; 12_000];
+        machine.render(&mut buf);
+        if retune {
+            let tone = Tone {
+                tuning: 0.75,
+                ..open_tone()
+            };
+            machine.set_params(tone, [flat(), flat()], 0);
+        }
+        let mut tail = vec![0.0f32; 36_000];
+        machine.render(&mut tail);
+        buf.extend_from_slice(&tail);
+        buf
+    };
+    let flat = render(false);
+    let retuned = render(true);
+    let before = dominant_hz(&retuned[4_000..10_000], SR);
+    let after = dominant_hz(&retuned[13_000..20_000], SR);
+    assert!((before - 600.0).abs() < 20.0, "before retune {before} Hz");
+    let expected = 600.0 * 2f32.powf(6.0 / 12.0);
+    assert!(
+        (after - expected).abs() < 40.0,
+        "TUNING +6 semitones raises the stretched voice to {expected} Hz, got {after}"
+    );
+    let flat_len = last_audible(&flat, 1e-3);
+    let retuned_len = last_audible(&retuned, 1e-3);
+    assert!(
+        flat_len.abs_diff(retuned_len) <= 500,
+        "a live TUNING change does not change the stretched duration: flat {flat_len}, retuned {retuned_len}"
+    );
+}

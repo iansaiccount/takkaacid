@@ -13,9 +13,12 @@ or roll, so its `SHUFFLE` sits in its own row above the grid. The shared row its
 The right cluster is aligned under the upper row: `RANDOM` sits directly below `REPEAT RANDOM`, the density and scale
 dials spread evenly to its right, and the last dial's right edge ends at the same wall as `BARS`. On a CHOPPER the last
 dial in that row is `AMOUNT` where every other face keeps `CHROM`. Every non-drum face carries `REPEAT RANDOM` and `BARS` in
-the 30 px upper row above the shared row; the RE-PLAYER keeps its `REPITCH` and `RESTART` keys at the left of that row, and
-the CHOPPER puts its `SPEED`/`STRETCH` mode key at the far left and its `RESET` key left of `REPEAT RANDOM`. The sampler and FM machine put their `ADSR`, `LFO1` and `LFO2` boxes in the row
-beneath their tone dials, and the sampler's patch select sits in the open middle of the shared row.
+the 30 px upper row above the shared row; the RE-PLAYER keeps its `REPITCH`, `RESTART` and `STRETCH` keys at the left of that row, and
+the sampler, PolySampler and CHOPPER put their `STRETCH` key (or `SPEED`/`STRETCH` mode key) at the far left; the CHOPPER also puts its `RESET` key left of `REPEAT RANDOM`. The sampler and FM machine put their `ADSR`, `LFO1` and `LFO2` boxes in the row
+beneath their tone dials, and the sampler's patch select sits in the open middle of the shared row. On the `SAMPLER`,
+`POLYSAMPLER` and `RE-PLAYER` the `STRETCH` key starts dark with tape-style playback; lit, the keyboard sets pitch while
+the session tempo sets duration relative to the default `130` BPM, so a 1/16th sample stays a 1/16th at every tempo
+([`26-the-sampler`](26-the-sampler.md), [`35-the-re-player`](35-the-re-player.md)).
 
 ## `REPEAT RANDOM` and `BARS`
 

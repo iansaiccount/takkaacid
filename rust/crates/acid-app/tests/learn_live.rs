@@ -1,16 +1,19 @@
 //! MIDI learn: press LEARN, click a control, move a controller — the controller is bound to that control.
 
-use acid_app::device::GlobalMix;
+use acid_app::device::{DeviceKind, GlobalMix};
 use acid_app::knobs::Knob;
 use acid_app::midi::message::MidiEvent;
 use acid_app::midi::performance::{
     self, DeviceScope, MidiInput, PerformanceState, PerformanceTarget,
 };
 use acid_app::midi::route::InputFilter;
+use acid_app::sample_stretch_control;
 use acid_app::state::SharedState;
-use acid_app::ui::layout::layout;
+use acid_app::ui::layout::{layout, scale};
 use acid_app::ui::learn::Step;
 use acid_app::ui::perform;
+use acid_app::ui::replayer_panel;
+use acid_app::ui::sample_stretch;
 use acid_app::ui::switches;
 use acid_app::ui::transport;
 use acid_app::ui::{PanelState, panel};
@@ -73,6 +76,20 @@ fn send_cc(shared: &Arc<SharedState>, performance: &Arc<PerformanceState>, cc: u
             value,
         },
     );
+}
+
+fn send_note(shared: &Arc<SharedState>, performance: &Arc<PerformanceState>, note: u8, on: bool) {
+    let bus = bus_for(shared, performance);
+    let event = if on {
+        MidiEvent::NoteOn {
+            channel: 0,
+            note,
+            velocity: 100,
+        }
+    } else {
+        MidiEvent::NoteOff { channel: 0, note }
+    };
+    let _ = performance::apply(performance, &bus, "test", event);
 }
 
 #[test]
@@ -388,4 +405,94 @@ fn a_replayer_control_can_be_learned() {
             "MIDI capture stops until the next pick"
         );
     }
+}
+
+#[test]
+fn sample_stretch_toggles_from_a_learned_cc_and_note() {
+    let ctx = Context::default();
+    let window = screen();
+    let l = layout(window);
+    let s = scale(window);
+
+    // SAMPLER: learn a CC from the face; the CC's press edge toggles STRETCH.
+    let (mut panel, shared) = face(DeviceKind::Sampler);
+    panel.performance = Arc::new(PerformanceState::new());
+    let target = sample_stretch_control::learn_target(panel.face_device());
+    click(&ctx, &mut panel, &shared, learn_centre());
+    assert_eq!(panel.learn, Step::Choosing, "LEARN asks which control");
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        sample_stretch::stretch_cell(&l, s).center(),
+    );
+    assert_eq!(
+        panel.learn,
+        Step::Listening(target),
+        "clicking the sampler STRETCH key picks the shared target"
+    );
+    send_cc(&shared, &panel.performance, 22, 127);
+    run_in(&ctx, window, &mut panel, &shared, vec![]);
+    assert_eq!(
+        panel.performance.map().input_for_target(target),
+        Some(MidiInput::Cc {
+            channel: Some(0),
+            cc: 22,
+        }),
+        "the sampler STRETCH key learned the CC"
+    );
+    assert!(
+        !shared.stretch(),
+        "the exercise CC that bound the target did not toggle STRETCH"
+    );
+    send_cc(&shared, &panel.performance, 22, 127);
+    assert!(
+        shared.stretch(),
+        "the learned CC toggles STRETCH on the press edge"
+    );
+    send_cc(&shared, &panel.performance, 22, 0);
+    assert!(shared.stretch(), "the CC release does not toggle");
+    send_cc(&shared, &panel.performance, 22, 127);
+    assert!(!shared.stretch(), "the next press edge toggles STRETCH off");
+
+    // RE-PLAYER: learn a note from the face; the note's press edge toggles STRETCH.
+    let (mut panel, shared) = face(DeviceKind::RePlayer);
+    panel.performance = Arc::new(PerformanceState::new());
+    let target = sample_stretch_control::learn_target(panel.face_device());
+    click(&ctx, &mut panel, &shared, learn_centre());
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        replayer_panel::stretch_rect(&l, s).center(),
+    );
+    assert_eq!(
+        panel.learn,
+        Step::Listening(target),
+        "clicking the RE-PLAYER STRETCH key picks the shared target"
+    );
+    send_note(&shared, &panel.performance, 60, true);
+    run_in(&ctx, window, &mut panel, &shared, vec![]);
+    assert_eq!(
+        panel.performance.map().input_for_target(target),
+        Some(MidiInput::Note {
+            channel: Some(0),
+            note: 60,
+        }),
+        "the RE-PLAYER STRETCH key learned the note"
+    );
+    assert!(
+        !shared.stretch(),
+        "the exercise note that bound the target did not toggle STRETCH"
+    );
+    send_note(&shared, &panel.performance, 60, true);
+    assert!(
+        shared.stretch(),
+        "the learned note toggles STRETCH on the press edge"
+    );
+    send_note(&shared, &panel.performance, 60, false);
+    assert!(shared.stretch(), "note-off does not toggle");
+    send_note(&shared, &panel.performance, 60, true);
+    assert!(!shared.stretch(), "the next note-on toggles STRETCH off");
+    send_note(&shared, &panel.performance, 60, false);
 }

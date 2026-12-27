@@ -166,31 +166,6 @@ One cpal stream and an app-side mix is the phase 2 design, and stems would ride 
 before summing, so a multi-channel device config plus one channel pair per device is the work. It would need `audio::Opened` to stop
 duplicating mono to every channel.
 
-### Time-stretching for the pitched sample players
-
-The CHOPPER's `SPEED`/`STRETCH` toggle is the first, bounded pass at pitch-preserving time-stretching. The pitched
-sample players — `SAMPLER`, `POLYSAMPLER` and `RE-PLAYER` — need a later round of their own, because their pitch and
-duration must become independent controls: **tempo sets the duration** (speeding the tempo up shortens the sample
-while keeping its pitch) and **the keyboard sets the pitch** (playing higher up pitches the sample up without changing
-its duration). That is a different rule from a tape-style playback ratio, where the note's pitch and speed are one
-number.
-A change in tempo should also be able to move the duration of a note that is already sounding, without changing its
-pitch.
-
-**Why not now.** The CHOPPER's slices are fixed, its notes never change pitch, and its rates are three detents, so the
-stretched copies can be prepared ahead of time. A pitched sampler has arbitrary files, multiple zones, sustain loops,
-polyphony, per-voice glides and LFO pitch modulation, and a keyboard pitch at every note-on; its stretch has to run
-live, per voice, while tempo and pitch change independently. That means a live streaming stretcher with a fixed
-allocation budget, a rule for one-shots versus loops and end-of-sample tails, start-delay/latency handling, and a
-restart/continue rule like the RE-PLAYER's `RESTART`. The library choice and the face controls are the CHOPPER
-round's to prove first (Signalsmith Stretch is the MIT candidate; Rubber Band is the GPL fallback).
-
-**What would have to move.** `Voice`'s sample source grows a per-voice stretch stage with duration and pitch supplied
-separately, replacing the single playback ratio, and the pool must keep one preallocated stretcher state per voice
-without allocating on the audio path. The player machines need a tempo-following duration control and a `STRETCH`
-mode (separate from `REPITCH` on the RE-PLAYER, and independent of note pitch on the samplers), plus saved-state fields
-and a `SAVE_VERSION` bump. The algorithm choice for drums and transients versus tonal pads is a sound decision to
-audition by ear.
 
 ## The song
 

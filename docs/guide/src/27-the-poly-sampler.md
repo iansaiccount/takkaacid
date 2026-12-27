@@ -14,7 +14,11 @@ same stem lands beside as `-2`. The edit card's `NORM STD` and `NORM MAX` keys r
 
 Everything about the sound is the sampler's: the six tone dials, the one row of three effect boxes beneath them (`ADSR` first, then `LFO1` and `LFO2`; the `ADSR` box has `ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`), the digital `ZONE` selector, the LFO boxes with their stacked shape and destination keys, `RATE`, `DEPTH` and `RETRIG` dials and their destination keys' routes (seven on LFO 2; `LFO 2` on LFO 1 only, moving LFO 2's rate from LFO 1), the patch box and edit
 card (including the two-column sample browser behind `NEW PATCH FROM A SAMPLE` and the patch card's headphone audition button),
-the performance row, the mixer strip, the effects and the device card all work identically. What differs is the
+the performance row, the mixer strip, the effects and the device card all work identically. The `STRETCH` key sits at the
+far left of its upper row, off at launch, and works exactly as on the sampler: off, pitch and speed move together like a
+tape; on, the keyboard, `TUNING`, `TRANS`, glide and the pitch LFO set pitch while the session tempo sets duration
+relative to the default `130` BPM, so a 1/16th sample at `130` BPM stays a 1/16th at every tempo, and `STRETCH` is sampled
+at note-on ([`26-the-sampler`](26-the-sampler.md)). What differs is the
 pattern: a `POLYSAMPLER` plays **notes** with a start, a duration in whole grid cells, a pitch, a velocity and an accent, and
 its middle band shows a mini preview of those notes instead of the step row. The `ROLL` key switches the middle bands to the
 full roll; click the mini preview and it opens the roll too. `ROLL` and `MIX` are alternative faces over the same bands:
@@ -119,6 +123,7 @@ and release rings on after the note's length ends — a long release lets one ch
   ([`21-copy-and-paste`](21-copy-and-paste.md)).
 - The **bank, song and rack** files keep notes and step lengths with the pattern; a pattern written before notes existed
   opens with none and every step length at one.
-- **Learning.** The face's six dials, the four amp-envelope dials, `ZONE` and both LFOs teach explicit device targets as on the sampler; the shared
+- **Learning.** The face's six dials, the four amp-envelope dials, `ZONE`, the `STRETCH` toggle and both LFOs teach explicit device targets as on the sampler; the shared
   performance and transport keys (`OCT -/+`, `RANDOM`, `CLEAR`, `GRID`, `REVERSE`, `LEARN`, `STEP`, `ROLL`, `MIX`)
-  teach their own targets too ([`14-midi`](14-midi.md)).
+  teach their own targets too ([`14-midi`](14-midi.md)). `STRETCH` is the shared device-scoped `STRETCH MODE` target
+  (`SAMPLER`, `POLYSAMPLER` and `RE-PLAYER`).
