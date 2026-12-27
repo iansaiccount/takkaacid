@@ -184,7 +184,7 @@ documented file-specific variants).
 
 ### TDD task list
 
-- [ ] **Task 1: Vocoder store sweep on successful save**
+- [x] **Task 1: Vocoder store sweep on successful save**
   - **Files:** `rust/crates/acid-app/src/persist.rs`; `rust/crates/acid-app/tests/persist.rs`.
   - **Step 1:** Write the failing tests 1–5 in `tests/persist.rs` (use `store_vocoder_sample`/`vocoder_sample_path`
     for realistic names and direct byte writes for orphans; build a `SavedState` with a device slot plus a
@@ -297,7 +297,14 @@ only) are recorded with their costs in the Design section so a reviewer can chal
 ## Progress
 
 - Branch `phase-57-cleanups` planned from merged `main` (`4e97b83a`); plan written. No task started yet.
-- Task 1 (vocoder store sweep): pending.
+- Task 1 (vocoder store sweep): done. Added tests 1–5 in `rust/crates/acid-app/tests/persist.rs`; the targeted run
+  (`cargo test -p acid-app --test persist`) failed for the expected reasons before implementation (orphans remained in
+  tests 1 and 2; the unreadable store returned `Ok` in test 5; tests 3 and 4 passed because no sweep existed yet).
+  Implemented `referenced_vocoder_samples` and `sweep_vocoder_store` in `rust/crates/acid-app/src/persist.rs`, called
+  from `save` only after `write_atomic` succeeds; `SAVE_VERSION` stays `50`, save JSON unchanged and `write_folder`
+  untouched. Gates from `rust/`: `cargo nextest run --workspace` (2763 passed, 1 skipped), `cargo clippy --workspace
+  --all-targets -- -D warnings` and `cargo fmt --check` all green; existing kit sweep and vocoder/robot persistence
+  tests stay green.
 - Task 2 (shared `acid-core` test helpers): pending.
 - Task 3 (guide pages/pins and wishlist cleanup): pending.
 - Task 4 (branch review): pending.
