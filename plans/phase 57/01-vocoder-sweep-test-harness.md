@@ -220,7 +220,7 @@ documented file-specific variants).
     Confirm the test count is unchanged and no test assertions moved.
   - **Step 4:** Update `## Progress` and commit (e.g. `Share the remaining acid-core test helpers`).
 
-- [ ] **Task 3: Document the sweep and clean the wishlist**
+- [x] **Task 3: Document the sweep and clean the wishlist**
   - **Files:** `docs/guide/src/33-the-vocoder.md`, `34-the-robot-voice.md`, `20-reference.md`,
     `docs/guide/check.sh`; `plans/future/wishlist.md`.
   - **Step 1:** Add the save-time sweep sentence to pages 33 and 34 and the `vocoder/` row of page 20, precisely
@@ -232,7 +232,7 @@ documented file-specific variants).
     gates are not required for this task, but the branch as a whole is rerun before review.)
   - **Step 4:** Update `## Progress` and commit (e.g. `Document the vocoder sweep and clear the wishlist`).
 
-- [ ] **Task 4: Branch review (read-only reviewer, strong tier)**
+- [x] **Task 4: Branch review (read-only reviewer, strong tier)**
   - **Files:** none (review only; findings are fixed by the executor on this branch).
   - **Step 1:** Dispatch a fresh read-only reviewer (one that did not write the code; strong tier as AGENTS.md names)
     with the branch diff against `main`, this plan's Files/Interfaces, Design, Review Focus and Global Constraints,
@@ -325,4 +325,17 @@ only) are recorded with their costs in the Design section so a reviewer can chal
   `## The next round, most likely` heading, and the `A sample store that sweeps orphaned files` entry with its now-empty
   `## The vocoder` heading, from `plans/future/wishlist.md`; no compressor work added. `./docs/guide/check.sh` from the
   repo root: `guide: ok`. No screenshots (no face change).
-- Task 4 (branch review): pending.
+- Task 4 (branch review): done. Fresh read-only strong-tier reviewer read the complete `4e97b83a..f982e774`
+  diff against the plan and `AGENTS.md`; no Critical or Important findings. Minor findings acted on: (1) ticked Task 3's
+  checkbox; (2) coverage gap for the symlink entry guard, non-canonical `.wav` name guard and nested-store guard — added
+  a leading-space `" Padded.wav"` non-canonical name and a `#[cfg(unix)]` symlink entry to
+  `a_save_leaves_unrelated_files_outside_and_inside_the_vocoder_store`, added
+  `#[cfg(unix)] a_save_does_not_follow_a_symlinked_vocoder_store`, and tightened `sweep_vocoder_store` to skip a
+  symlinked `<data>/vocoder` directory via `symlink_metadata` (so no file outside the data dir is reachable); (3) page 02's
+  short `vocoder/` bullet was left as-is as the reviewer allowed: it stays true and pages 20/33/34 carry the save-time
+  rule; (4) keep-set semantics (any slot's `sample` name, regardless of current kind) accepted as matching the plan and
+  loader; (5) removal-error propagation remains covered by the propagated `?` path rather than a new failure-injection
+  test (the NotFound race is ignored as planned). Gates after the review fixes from `rust/`:
+  `cargo nextest run --workspace` (2764 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings`,
+  `cargo fmt --check`; `./docs/guide/check.sh` was `guide: ok` after Task 3 and the guide did not move again. No
+  `takka-acid`/`Xvfb` launched. Branch ready for PR; do not push to `main`.

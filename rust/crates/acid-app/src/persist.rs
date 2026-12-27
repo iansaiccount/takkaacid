@@ -2355,10 +2355,15 @@ fn referenced_vocoder_samples(state: &SavedState) -> BTreeSet<String> {
 /// Remove orphaned samples from `<data>/vocoder` after a session save.
 ///
 /// Only canonical `<name>.wav` regular files directly under the store are candidates — the names this module writes,
+/// Only canonical `<name>.wav` regular files directly under the store are candidates — the names this module writes,
 /// as in a kit folder's sweep — so non-WAVs, directories, symlinks and files outside the store are untouched. A
-/// missing store is a no-op; any other read failure is returned with context and removes nothing.
+/// missing store is a no-op; a symlinked store is skipped rather than followed; any other read failure is returned
+/// with context and removes nothing.
 fn sweep_vocoder_store(dir: &Path, keep: &BTreeSet<String>) -> Result<()> {
     let store = vocoder_samples_dir(dir);
+    if std::fs::symlink_metadata(&store).is_ok_and(|meta| meta.file_type().is_symlink()) {
+        return Ok(());
+    }
     let entries = match std::fs::read_dir(&store) {
         Ok(entries) => entries,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),

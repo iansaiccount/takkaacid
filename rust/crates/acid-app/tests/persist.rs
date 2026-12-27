@@ -6014,6 +6014,16 @@ fn a_save_leaves_unrelated_files_outside_and_inside_the_vocoder_store() {
     std::fs::write(&notes, b"note bytes").unwrap();
     let mp3 = store.join("Voice.mp3");
     std::fs::write(&mp3, b"mp3 bytes").unwrap();
+    let padded = store.join(" Padded.wav");
+    std::fs::write(&padded, b"padded bytes").unwrap();
+    #[cfg(unix)]
+    let (link, link_target) = {
+        let target = dir.path().join("link-target.wav");
+        std::fs::write(&target, b"target bytes").unwrap();
+        let link = store.join("Linked.wav");
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        (link, target)
+    };
     let folder = store.join("Folder.wav");
     std::fs::create_dir_all(&folder).unwrap();
     let nested = folder.join("Keep.wav");
@@ -6034,6 +6044,23 @@ fn a_save_leaves_unrelated_files_outside_and_inside_the_vocoder_store() {
     assert!(folder.is_dir(), "the directory named Folder.wav is kept");
     assert_eq!(std::fs::read(&outside).unwrap(), b"outside bytes");
     assert_eq!(std::fs::read(&kit_file).unwrap(), b"kit bytes");
+    assert_eq!(
+        std::fs::read(&padded).unwrap(),
+        b"padded bytes",
+        "a non-canonical .wav name is untouched"
+    );
+    #[cfg(unix)]
+    {
+        assert!(
+            std::fs::symlink_metadata(&link).is_ok(),
+            "a symlink entry in the store is untouched"
+        );
+        assert_eq!(
+            std::fs::read(&link_target).unwrap(),
+            b"target bytes",
+            "the symlink target is untouched"
+        );
+    }
 }
 
 #[test]
@@ -6051,6 +6078,25 @@ fn a_save_with_a_missing_or_empty_vocoder_store_is_safe() {
     save(dir.path(), &SavedState::default()).unwrap();
     let entries: Vec<_> = std::fs::read_dir(&store).unwrap().collect();
     assert!(entries.is_empty(), "an empty store stays empty");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_save_does_not_follow_a_symlinked_vocoder_store() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = tempfile::tempdir().unwrap();
+    let outside = target.path().join("Orphan.wav");
+    std::fs::write(&outside, b"outside bytes").unwrap();
+    let store = acid_app::persist::vocoder_samples_dir(dir.path());
+    std::os::unix::fs::symlink(target.path(), &store).unwrap();
+
+    save(dir.path(), &SavedState::default()).unwrap();
+
+    assert!(
+        outside.is_file(),
+        "a symlinked store directory is not followed and swept"
+    );
+    assert_eq!(std::fs::read(&outside).unwrap(), b"outside bytes");
 }
 
 #[test]
