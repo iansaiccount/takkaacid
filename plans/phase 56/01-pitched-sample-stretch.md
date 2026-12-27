@@ -135,7 +135,7 @@ engine (no new crates), egui live-panel tests, `no_alloc` allocator tests.
 - Consumes: `acid_core::timing::DEFAULT_BPM`/`clamp_bpm`, `acid_core::sampler::{Region, Loop}`.
 - Produces: `acid_core::live_stretch::{tempo_speed, SampleWindow, StretchSample, LiveStretch, Wsola}` as listed above.
 
-- [ ] **Step 1: Write the failing tests** in `tests/live_stretch.rs`:
+- [x] **Step 1: Write the failing tests** in `tests/live_stretch.rs`:
   - `tempo_speed_is_bpm_over_130_and_invalid_falls_back` — `130 -> 1.0`, `260 -> 2.0`, `65 -> 0.5`, non-finite/zero/
     negative -> `1.0`, clamps to the panel tempo range.
   - `tempo_speed_scales_duration_at_fixed_pitch` — render a 0.5 s 600 Hz source through `Wsola` with a helper that
@@ -160,8 +160,8 @@ engine (no new crates), egui live-panel tests, `no_alloc` allocator tests.
   - `sample_window_matches_tape_region_loop_and_fade_rules` — direct tests of `SampleWindow::read` for one-shot end
     fade (returns near-zero then `None` past end), sustain loop wrap/fade, fractional linear interpolation and `span`.
   - `reset_rearms_the_attack` — render, reset, render again; first samples match a fresh engine.
-- [ ] **Step 2: Run and confirm the failure** (`cargo test -p acid-core --test live_stretch` — module/types missing).
-- [ ] **Step 3: Implement the seam and WSOLA engine.** In `live_stretch.rs`: `tempo_speed`; `SampleWindow` sharing the
+- [x] **Step 2: Run and confirm the failure** (`cargo test -p acid-core --test live_stretch` — module/types missing).
+- [x] **Step 3: Implement the seam and WSOLA engine.** In `live_stretch.rs`: `tempo_speed`; `SampleWindow` sharing the
   exact region/loop/end-fade rules of `voice.rs::read_sample` (logical position `0` = `region.start`, fractional linear
   interpolation, sustain wrap with the 10 ms behind-loop crossfade, one-shot end fade, `None` past a one-shot end);
   `Wsola` with fixed preallocated grain state (grain ~40 ms scaled by sample rate, hop = grain/2, bounded search radius
@@ -170,9 +170,9 @@ engine (no new crates), egui live-panel tests, `no_alloc` allocator tests.
   fallback, an immediate attack (short/no first-grain fade-in), exact one-shot stop with a short output-time stop fade,
   and sustain loops wrapping via `SampleWindow`. No allocations in `reset`/`next_sample`; sanitise non-finite inputs to
   zero output. Export the module from `lib.rs`.
-- [ ] **Step 4: Run tests and full gates** from `rust/`: `cargo nextest run --workspace`,
+- [x] **Step 4: Run tests and full gates** from `rust/`: `cargo nextest run --workspace`,
   `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`.
-- [ ] **Step 5: Update `## Progress` and commit** (`git commit -m "Add the LiveStretch seam and pure-Rust WSOLA engine"`).
+- [x] **Step 5: Update `## Progress` and commit** (`git commit -m "Add the LiveStretch seam and pure-Rust WSOLA engine"`).
 
 ---
 
@@ -388,3 +388,20 @@ engine (no new crates), egui live-panel tests, `no_alloc` allocator tests.
 - Branch `sample-player-stretch` from merged `main` (phase 55 merged as `9c2c06c3`); design doc
   `docs/superpowers/specs/2026-12-27-pitched-sample-stretch-design.md` approved (learnability: yes, one shared
   device-scoped target; shipped templates unchanged). Plan written; no task started yet.
+
+- **Task 1 (The `LiveStretch` seam and pure-Rust WSOLA engine)** — done. `acid-core/src/live_stretch.rs` (new) adds
+  `tempo_speed`, `SampleWindow` (`new`/`span`/`is_looped`/`read` mirroring the tape path's region/sustain-loop/10 ms
+  fade/fractional interpolation), `StretchSample`, the per-sample `LiveStretch` trait, and `Wsola` (fixed 40 ms grains,
+  half-grain hops, 12 ms WSOLA search with coarse-to-fine pass, complementary Hann crossfade, flat first-grain attack,
+  exact one-shot stop with stop fade, loop wrap). Workspace is one template `Vec` sized in `Wsola::new`; `reset` and
+  `next_sample` allocate nothing. `lib.rs` exports the module. `tests/live_stretch.rs` adds the 13 engine tests
+  (tempo/pitch independence, burst alignment, loop continuity, live tempo/pitch changes, malformed input, `SampleWindow`
+  rules, reset). TDD RED (unresolved module import) confirmed before implementation; gates from `rust/`:
+  `cargo nextest run --workspace` (2710 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings`,
+  `cargo fmt --check` all green. Committed as `Add the LiveStretch seam and pure-Rust WSOLA engine` (`870825dc`) and
+  follow-up `Tighten WSOLA one-shot tail and tests` (`be80054d`). Review round: spec compliant; Important was only the
+  controller's skipped Step 5 plan update (fixed here); minor cleanups applied in `be80054d` (centering-term comment,
+  units/`tempo_speed` docs, clamp final grain nominal start so the source tail is not skipped at tempo > pitch, RMS +
+  stop-fade + loop-edge + sample-rate tests). Deferred/noted: `voice.rs::read_sample` duplicate is Task 2's shared-map
+  refactor; WSOLA search cost (~147 reads/output sample per voice) is recorded for the ear/CPU check and may be tuned
+  later; `no_alloc` app test lands in Task 4.
