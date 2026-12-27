@@ -1,9 +1,12 @@
 //! Engine-level tests for the live stretch seam and the pure-Rust WSOLA engine.
 
 use std::f32::consts::PI;
+use std::sync::Arc;
 
 use acid_core::live_stretch::{LiveStretch, SampleWindow, StretchSample, Wsola, tempo_speed};
 use acid_core::sampler::{Loop, Region};
+use acid_core::sequencer::Performer;
+use acid_core::voice::Voice;
 
 mod common;
 use common::amplitude_at;
@@ -84,6 +87,80 @@ fn burst_onset(samples: &[f32]) -> usize {
         .iter()
         .position(|v| v.abs() > 0.05)
         .unwrap_or(samples.len())
+}
+
+fn last_audible_over(samples: &[f32], threshold: f32) -> usize {
+    samples
+        .iter()
+        .rposition(|value| value.abs() > threshold)
+        .map_or(0, |index| index + 1)
+}
+
+#[test]
+fn voice_quality_selects_hi_q_or_wsola_and_stretch_off_is_tape() {
+    let source: Arc<[f32]> = sine(48_000, 600.0, 0.8).into();
+    let region = Region::whole(source.len());
+    let run = |with_hi_q: bool, live: bool, stretch: bool| -> Vec<f32> {
+        let mut voice = if with_hi_q {
+            Voice::sample_with_hi_q(SR, Arc::clone(&source), 440.0, region)
+        } else {
+            Voice::sample(SR, Arc::clone(&source), 440.0, region)
+        };
+        voice.set_cutoff_knob(1.0);
+        voice.set_env_mod_knob(0.0);
+        voice.set_stretch(stretch);
+        voice.set_live(live);
+        // An octave above the root: pitch ratio 2 -> 1200 Hz, duration still the 1 s span.
+        voice.note_at(880.0, false, 127);
+        let mut out = vec![0.0f32; 72_000];
+        voice.render(&mut out);
+        out
+    };
+
+    let live = run(true, true, true);
+    let live_only = run(false, true, true);
+    assert_eq!(
+        live, live_only,
+        "LIVE quality plays the same WSOLA engine as a WSOLA-only voice"
+    );
+    assert_eq!(
+        run(false, false, true),
+        live_only,
+        "a WSOLA-only voice falls back to LIVE when HI-Q is requested"
+    );
+
+    let hi_q = run(true, false, true);
+    assert!(hi_q.iter().all(|value| value.is_finite()));
+    assert!(
+        hi_q != live,
+        "HI-Q runs the spectral engine, so its output differs from WSOLA"
+    );
+    for (name, out) in [("LIVE", &live), ("HI-Q", &hi_q)] {
+        let hz = dominant_hz(&out[4_000..20_000]);
+        assert!(
+            (hz - 1_200.0).abs() <= 60.0,
+            "{name} at pitch 2 should sound 1200 Hz, got {hz}"
+        );
+        let len = last_audible_over(out, 1e-3);
+        assert!(
+            len.abs_diff(48_000) <= 2_500,
+            "{name} at tempo 1 should last the 1 s span, got {len}"
+        );
+    }
+
+    let tape_hi_q = run(true, false, false);
+    let tape_live = run(true, true, false);
+    let tape_only = run(false, true, false);
+    assert_eq!(
+        tape_hi_q, tape_live,
+        "STRETCH off is the tape path in both qualities"
+    );
+    assert_eq!(tape_hi_q, tape_only, "STRETCH off is the tape path");
+    let tape_len = last_audible_over(&tape_hi_q, 1e-3);
+    assert!(
+        tape_len.abs_diff(24_000) <= 2_500,
+        "tape at pitch 2 halves the 1 s span to ~24000, got {tape_len}"
+    );
 }
 
 #[test]

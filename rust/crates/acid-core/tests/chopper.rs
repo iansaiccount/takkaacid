@@ -1247,3 +1247,52 @@ fn live_stretch_handles_empty_and_short_breaks_without_panicking() {
         rms(&out)
     );
 }
+
+#[test]
+fn chopper_quality_paths_stay_wsola_live_and_prepared_hi_q() {
+    let sample = sine(TONE_HZ, 1.0);
+    // LIVE: WSOLA plays SPEED HALF at the break's 600 Hz across a twice-long slice, with no rendition.
+    let mut live = chopper_machine(Arc::clone(&sample), 0.0, 1.0, Grid::Sixteenth, 0);
+    live.set_stretch(true);
+    live.set_live(true);
+    live.note_on(SLICE_BASE, 1.0);
+    let live_out = render_machine(&mut live, 7_000);
+    let live_hz = dominant_hz(&live_out[100..1_300], SR);
+    assert!(
+        (live_hz - TONE_HZ).abs() < 20.0,
+        "LIVE STILL USES WSOLA: SPEED HALF keeps 600 Hz, got {live_hz}"
+    );
+    assert!(
+        rms(&live_out[3_600..5_400]) > 0.1,
+        "LIVE SPEED HALF still sounds in its second half, got {}",
+        rms(&live_out[3_600..5_400])
+    );
+    assert!(
+        rms(&live_out[6_600..7_000]) < 0.005,
+        "LIVE SPEED HALF ends at twice the NORM slice, got {}",
+        rms(&live_out[6_600..7_000])
+    );
+
+    // HI-Q: the prepared rendition is the path, and its slice maps onto the stretched break.
+    let mut hi_q = chopper_machine(Arc::clone(&sample), 0.0, 1.0, Grid::Sixteenth, 0);
+    hi_q.set_stretched(Some(stretched_for(&sample, 0)));
+    hi_q.set_stretch(true);
+    hi_q.set_live(false);
+    hi_q.note_on(SLICE_BASE, 1.0);
+    let hi_q_out = render_machine(&mut hi_q, 7_000);
+    let hi_q_hz = dominant_hz(&hi_q_out[100..1_300], SR);
+    assert!(
+        (hi_q_hz - TONE_HZ).abs() < 20.0,
+        "HI-Q prepared rendition keeps 600 Hz, got {hi_q_hz}"
+    );
+    assert!(
+        rms(&hi_q_out[3_600..5_400]) > 0.1,
+        "HI-Q prepared rendition still sounds in its second half, got {}",
+        rms(&hi_q_out[3_600..5_400])
+    );
+    assert!(
+        rms(&hi_q_out[6_600..7_000]) < 0.005,
+        "HI-Q prepared rendition ends at twice the NORM slice, got {}",
+        rms(&hi_q_out[6_600..7_000])
+    );
+}

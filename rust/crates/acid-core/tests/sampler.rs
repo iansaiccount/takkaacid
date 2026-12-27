@@ -1916,3 +1916,180 @@ fn a_stretched_note_follows_a_mid_note_tuning_change_without_changing_duration()
         "a live TUNING change does not change the stretched duration: flat {flat_len}, retuned {retuned_len}"
     );
 }
+
+fn sampler_machine(live: bool, patch: Patch) -> SamplerMachine {
+    let mut machine = SamplerMachine::new(SR, Arc::new(patch));
+    machine.set_params(open_tone(), [flat(), flat()], 0);
+    machine.set_bpm(130.0);
+    machine.set_stretch(true);
+    machine.set_live(live);
+    machine
+}
+
+fn render_machine(machine: &mut SamplerMachine, samples: usize) -> Vec<f32> {
+    let mut buf = vec![0.0f32; samples];
+    machine.render(&mut buf);
+    buf
+}
+
+/// A 1 s pad-like chord (220, 277.18 and 329.63 Hz, four harmonics each) rooted at middle C,
+/// tone wide open.
+fn pad_patch() -> Patch {
+    let partials = pad_partials();
+    let sample: Arc<[f32]> = (0..SR as usize)
+        .map(|i| {
+            let t = i as f32 / SR;
+            let mut value = 0.0f32;
+            for &hz in &partials {
+                value += (core::f32::consts::TAU * hz * t).sin();
+            }
+            value / partials.len() as f32
+        })
+        .collect::<Vec<_>>()
+        .into();
+    Patch {
+        name: "PAD".to_string(),
+        zones: vec![Zone {
+            sample,
+            root_hz: midi_to_hz(f32::from(C4)),
+            key_low: 0,
+            key_high: 127,
+            level: 1.0,
+            region: Region::whole(SR as usize),
+        }],
+        launch: open_tone(),
+    }
+}
+
+/// The four harmonics of each note in the test chord.
+fn pad_partials() -> Vec<f32> {
+    [220.0f32, 277.18, 329.63]
+        .iter()
+        .flat_map(|fundamental| (1..=4).map(move |harmonic| fundamental * harmonic as f32))
+        .collect()
+}
+
+/// RMS of what remains after removing the best-fit sine and cosine at each partial, relative to
+/// the buffer's own RMS: the out-of-band artifact energy.
+fn out_of_partial_energy(buf: &[f32], partials: &[f32]) -> f32 {
+    let mut residual = buf.to_vec();
+    for &hz in partials {
+        let (mut re, mut im) = (0.0f64, 0.0f64);
+        for (index, &sample) in residual.iter().enumerate() {
+            let phase = std::f64::consts::TAU * f64::from(hz) * index as f64 / f64::from(SR);
+            re += f64::from(sample) * phase.cos();
+            im += f64::from(sample) * phase.sin();
+        }
+        let scale = 2.0 / residual.len() as f64;
+        let cosine = re * scale;
+        let sine = im * scale;
+        for (index, sample) in residual.iter_mut().enumerate() {
+            let phase = std::f64::consts::TAU * f64::from(hz) * index as f64 / f64::from(SR);
+            *sample -= (cosine * phase.cos() + sine * phase.sin()) as f32;
+        }
+    }
+    rms(&residual) / rms(buf).max(1e-6)
+}
+
+#[test]
+fn hi_q_sampler_keeps_pitch_and_tempo() {
+    let rendered = |live: bool| {
+        let mut machine = sampler_machine(live, stretch_patch(Region::whole(0)));
+        machine.note_on(C4 + 12, 1.0);
+        render_machine(&mut machine, 36_000)
+    };
+    let live = rendered(true);
+    let hi_q = rendered(false);
+    assert!(hi_q.iter().all(|value| value.is_finite()));
+    for (name, out) in [("LIVE", &live), ("HI-Q", &hi_q)] {
+        let hz = dominant_hz(&out[4_000..12_000], SR);
+        assert!(
+            (hz - 1_200.0).abs() < 60.0,
+            "{name} at an octave above the root plays 1200 Hz, got {hz}"
+        );
+        let len = last_audible(out, 1e-3);
+        assert!(
+            len.abs_diff(24_000) <= 2_500,
+            "{name} keeps the half-second span under stretch, got {len}"
+        );
+    }
+    let live_len = last_audible(&live, 1e-3);
+    let hi_q_len = last_audible(&hi_q, 1e-3);
+    assert!(
+        live_len.abs_diff(hi_q_len) <= 1_500,
+        "HI-Q and LIVE agree on duration: LIVE {live_len}, HI-Q {hi_q_len}"
+    );
+    assert!(hi_q != live, "HI-Q is the spectral engine");
+
+    // The Sampler wrapper reaches the same quality switch.
+    let mut wrapper = stretch_sampler();
+    wrapper.set_stretch(true);
+    wrapper.set_live(false);
+    wrapper.note_on(C4 + 12, 1.0);
+    let wrapper_out = render_span(&mut wrapper, 36_000);
+    let wrapper_hz = dominant_hz(&wrapper_out[4_000..12_000], SR);
+    assert!(
+        (wrapper_hz - 1_200.0).abs() < 60.0,
+        "Sampler::set_live(false) renders HI-Q at 1200 Hz, got {wrapper_hz}"
+    );
+    assert!(
+        last_audible(&wrapper_out, 1e-3).abs_diff(24_000) <= 2_500,
+        "Sampler::set_live(false) keeps the stretched duration"
+    );
+
+    // A harmonic-rich chord pad stretched to twice its span: HI-Q leaves less out-of-band artifact energy.
+    let pad = pad_patch();
+    let partials = pad_partials();
+    let render_pad = |live: bool| {
+        let mut machine = SamplerMachine::new(SR, Arc::new(pad.clone()));
+        machine.set_params(open_tone(), [flat(), flat()], 0);
+        machine.set_bpm(65.0);
+        machine.set_stretch(true);
+        machine.set_live(live);
+        machine.note_on(C4, 1.0);
+        let out = render_machine(&mut machine, 60_000);
+        out_of_partial_energy(&out[8_000..23_360], &partials)
+    };
+    let live_artifact = render_pad(true);
+    let hi_q_artifact = render_pad(false);
+    assert!(live_artifact > 0.05 && hi_q_artifact > 0.0);
+    assert!(
+        hi_q_artifact < live_artifact * 0.5,
+        "HI-Q has lower out-of-band artifact energy than LIVE on a chord pad: HI-Q {hi_q_artifact}, LIVE {live_artifact}"
+    );
+}
+
+#[test]
+fn sampler_quality_is_sampled_at_note_on() {
+    let mut steady = sampler_machine(true, stretch_patch(Region::whole(0)));
+    steady.note_on(C4 + 12, 1.0);
+    let expected = render_machine(&mut steady, 36_000);
+
+    let mut toggled = sampler_machine(true, stretch_patch(Region::whole(0)));
+    toggled.note_on(C4 + 12, 1.0);
+    let mut out = render_machine(&mut toggled, 6_000);
+    toggled.set_live(false);
+    out.extend(render_machine(&mut toggled, 30_000));
+    assert_eq!(
+        out, expected,
+        "a sounding note keeps the quality it was struck with"
+    );
+
+    let mut hi_q = sampler_machine(false, stretch_patch(Region::whole(0)));
+    hi_q.note_on(C4 + 12, 1.0);
+    let hi_q_out = render_machine(&mut hi_q, 36_000);
+    assert!(
+        hi_q_out != expected,
+        "a note struck after the toggle uses the new HI-Q quality"
+    );
+    let hz = dominant_hz(&hi_q_out[4_000..12_000], SR);
+    assert!(
+        (hz - 1_200.0).abs() < 60.0,
+        "the new HI-Q note plays 1200 Hz, got {hz}"
+    );
+    let len = last_audible(&hi_q_out, 1e-3);
+    assert!(
+        len.abs_diff(24_000) <= 2_500,
+        "the new HI-Q note keeps the stretched duration, got {len}"
+    );
+}

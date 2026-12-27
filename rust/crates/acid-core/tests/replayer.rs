@@ -1053,3 +1053,89 @@ fn replayer_restart_off_carries_a_stretch_position() {
         "the continued note keeps its stretched duration, rms {late}"
     );
 }
+
+fn replayer_hi_q(bpm: f32, repitch: bool) -> RePlayer {
+    let mut replayer = RePlayer::new(SR);
+    replayer.set_sample(sine(440.0, 0.5));
+    replayer.set_params(open_tone(), [flat(), flat()], 0.0, repitch, true);
+    replayer.set_amp_env(AmpEnvSettings::sampler_launch());
+    replayer.set_bpm(bpm);
+    replayer.set_stretch(true);
+    replayer.set_live(false);
+    replayer
+}
+
+#[test]
+fn hi_q_replayer_keeps_repitch_and_restart_rules() {
+    // REPITCH off + STRETCH + HI-Q: every key plays native 440 Hz and duration follows tempo.
+    let duration_at = |bpm: f32, midi: u8| -> (f32, usize) {
+        let mut replayer = replayer_hi_q(bpm, false);
+        replayer.note_on(midi, 1.0);
+        let buf = render_step(&mut replayer, (SR * 0.75) as usize);
+        let hz = dominant_hz(&buf[4_800..14_000], SR);
+        (hz, last_audible(&buf, 1e-3))
+    };
+    let (low_hz, low_len) = duration_at(130.0, C3);
+    let (high_hz, high_len) = duration_at(130.0, 60);
+    assert!(
+        (low_hz - 440.0).abs() < 20.0,
+        "REPITCH off keeps C3 at native 440 Hz, got {low_hz}"
+    );
+    assert!(
+        (high_hz - 440.0).abs() < 20.0,
+        "REPITCH off keeps MIDI 60 at native 440 Hz, got {high_hz}"
+    );
+    assert!(
+        low_len.abs_diff(high_len) <= 1_000,
+        "both keys share the stretched duration: 48 {low_len}, 60 {high_len}"
+    );
+    assert!(
+        low_len.abs_diff(24_000) <= 2_500,
+        "HI-Q keeps the half-second span at 130 BPM, got {low_len}"
+    );
+    let (_, at_260) = duration_at(260.0, C3);
+    assert!(
+        at_260 < low_len - 6_000,
+        "260 BPM halves the HI-Q stretched duration: 130 {low_len}, 260 {at_260}"
+    );
+    assert!(
+        at_260.abs_diff(low_len / 2) <= 1_500,
+        "260 BPM is half of 130 BPM: 130 {low_len}, 260 {at_260}"
+    );
+
+    // RESTART off: note_continue keeps the HI-Q position and retunes the pitch, and the quality is
+    // sampled at note-on (toggling live mid-note does not change the sounding note).
+    let continuation = |live_from_start: bool, toggle_live: bool| -> (Vec<f32>, f32) {
+        let mut machine = replayer_with(marker());
+        machine.set_params(open_tone(), [flat(), flat()], 0.0, true, false);
+        machine.set_stretch(true);
+        machine.set_live(live_from_start);
+        machine.note_on(C3, 1.0);
+        let _ = render(&mut machine, 1.2);
+        assert_eq!(machine.sounding(), 1, "the note is still held");
+        if toggle_live {
+            machine.set_live(!live_from_start);
+        }
+        machine.note_on(60, 1.0);
+        let buf = render(&mut machine, 0.9);
+        let hz = dominant_hz(&buf[2_400..12_000], SR);
+        (buf, hz)
+    };
+    let (steady, hz) = continuation(false, false);
+    let (toggled, _) = continuation(false, true);
+    let (live, _) = continuation(true, false);
+    assert_eq!(
+        steady, toggled,
+        "a continued note keeps the quality it was struck with"
+    );
+    assert!(steady != live, "HI-Q rendered the continued note");
+    assert!(
+        (hz - 1_760.0).abs() < 50.0,
+        "continuing in the 880 Hz half an octave up is 1760 Hz, got {hz}"
+    );
+    let late = rms(&steady[20_000..36_000]);
+    assert!(
+        late > 0.01,
+        "the continued note keeps its stretched duration, rms {late}"
+    );
+}

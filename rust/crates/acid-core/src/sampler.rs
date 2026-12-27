@@ -407,7 +407,7 @@ impl SamplerMachine {
     pub fn new(sample_rate: f32, patch: Arc<Patch>) -> Self {
         let amp_env = AmpEnvSettings::legacy_sampler(patch.launch.decay);
         Self {
-            pool: VoicePool::new(sample_rate, patch.launch, amp_env),
+            pool: VoicePool::new(sample_rate, patch.launch, amp_env, true),
             patch,
             zone: 0,
         }
@@ -432,6 +432,12 @@ impl SamplerMachine {
     /// Live `STRETCH` request: new notes sample it, sounding notes keep the mode they were struck with.
     pub fn set_stretch(&mut self, on: bool) {
         self.pool.set_stretch(on);
+    }
+
+    /// Live stretch quality (`true` = `LIVE` WSOLA, `false` = `HI-Q` spectral): new notes sample it,
+    /// sounding notes keep the quality they were struck with.
+    pub fn set_live(&mut self, live: bool) {
+        self.pool.set_live(live);
     }
 
     /// Session tempo in BPM for live stretch: the pool's voices follow it as a speed relative to the 130 BPM launch tempo.
@@ -1198,6 +1204,12 @@ impl Sampler {
         self.player.machine.set_stretch(on);
     }
 
+    /// Live stretch quality (`true` = `LIVE` WSOLA, `false` = `HI-Q` spectral): new notes sample it,
+    /// sounding notes keep the quality they were struck with.
+    pub fn set_live(&mut self, live: bool) {
+        self.player.machine.set_live(live);
+    }
+
     /// Set the machine's ADSR amp envelope.
     pub fn set_amp_env(&mut self, settings: AmpEnvSettings) {
         self.player.machine.set_amp_env(settings);
@@ -1569,6 +1581,12 @@ impl PolySampler {
     /// Live `STRETCH` request: new notes sample it, sounding notes keep the mode they were struck with.
     pub fn set_stretch(&mut self, on: bool) {
         self.player.machine.set_stretch(on);
+    }
+
+    /// Live stretch quality (`true` = `LIVE` WSOLA, `false` = `HI-Q` spectral): new notes sample it,
+    /// sounding notes keep the quality they were struck with.
+    pub fn set_live(&mut self, live: bool) {
+        self.player.machine.set_live(live);
     }
 
     /// Set the machine's ADSR amp envelope.

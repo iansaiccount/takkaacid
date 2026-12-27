@@ -185,7 +185,14 @@ impl ChopperMachine {
             grid: Grid::default(),
             slices: [Slice::EMPTY; PATTERN_SLOTS],
             slice_count: 0,
-            pool: VoicePool::new(sample_rate, Tone::LAUNCH, AmpEnvSettings::sampler_launch()),
+            // CHOPPER's `HI-Q` is its prepared offline rendition, so its voices stay WSOLA-only and
+            // reserve no spectral workspace.
+            pool: VoicePool::new(
+                sample_rate,
+                Tone::LAUNCH,
+                AmpEnvSettings::sampler_launch(),
+                false,
+            ),
             speed: 1,
             bpm: crate::timing::DEFAULT_BPM,
             tuning_knob: Tone::LAUNCH.tuning,
