@@ -273,7 +273,7 @@ catalogue! {
     SamplerPreview => Tip { title: "PREVIEW", what: "Plays the note in the NOTE field through the published draft while held; Enter in the field does the same while held.", shortcut: None },
     SamplerAudition => Tip { title: "AUDITION", what: "Loops the selected patch's sample through the output while the headphone button is lit; a second click silences it.", shortcut: None },
     RePlayerStart => Tip { title: "START", what: "Where each note starts in the loaded sample, in seconds: all the way left plays from the beginning, all the way right starts at the sample's end. It applies to the next note and is clamped to the sample's length.", shortcut: None },
-    RePlayerRepitch => Tip { title: "REPITCH", what: "When on, each key plays the sample faster or slower around C3, an octave up at C4. When off, every key plays the sample at its native speed and only TUNING and transpose move its pitch.", shortcut: None },
+    RePlayerRepitch => Tip { title: "REPITCH", what: "When on, each key plays the sample faster or slower around C3, an octave up at C4; with STRETCH on, keys change pitch only and tempo sets duration. When off, every key plays the sample at its native speed and only TUNING and transpose move its pitch; with STRETCH on, duration still follows tempo.", shortcut: None },
     RePlayerRestart => Tip { title: "RESTART", what: "When on, every new note starts again from START and restarts the amp and filter envelopes. When off, a new note while the sample is still advancing keeps its read position and only retunes the sound.", shortcut: None },
     RePlayerSample => Tip { title: "SAMPLE", what: "The sample this machine plays. A click opens the sample card: the waveform, START, LOAD and CLOSE. NO SAMPLE means nothing is loaded; MISSING means the saved file could not be found.", shortcut: None },
     RePlayerLoad => Tip { title: "LOAD SAMPLE", what: "Chooses an audio file to play: the whole recording is imported into the sounds store, replaces this machine's sample and marks the song unsaved.", shortcut: None },
@@ -287,6 +287,7 @@ catalogue! {
     ChopperWave => Tip { title: "BREAK WAVE", what: "The whole break drawn left to right. Drag the START and END lines to set the bar's span directly on the waveform; each clamps to the other marker and the break's length.", shortcut: None },
     ChopperSpeed => Tip { title: "SPEED", what: "How fast the slices play: HALF, NORM and DOUBLE. With STRETCH off, SPEED and the tempo repitch the break like a tape, so the note you play picks the slice rather than its pitch; with STRETCH on they change duration at the same pitch.", shortcut: None },
     ChopperStretch => Tip { title: "STRETCH", what: "STRETCH mode: SPEED and tempo change the break's duration while its pitch stays put; TRANS and TUNING shift the pitch without changing duration. Click to switch to tape-style SPEED.", shortcut: None },
+    SampleStretch => Tip { title: "STRETCH MODE", what: "When on, tempo sets the sample's duration while the keyboard, TUNING and transpose set its pitch, so a 1/16th sample stays a 1/16th at every tempo. With STRETCH off the sample plays like tape: pitch and speed move together.", shortcut: None },
     ChopperSpeedMode => Tip { title: "SPEED MODE", what: "Tape-style SPEED mode: SPEED and the tempo repitch the break like a tape, so the note you play picks the slice rather than its pitch. Click to switch to STRETCH.", shortcut: None },
     RepeatRandom => Tip { title: "REPEAT RANDOM", what: "When on, every BARS bars re-rolls the live pattern: the CHOPPER re-chops slices by AMOUNT, and the 303 and roll faces draw a fresh pattern from DENSITY and SCALE. Bars in between play unchanged. Turning it off commits the evolved pattern like a hand edit, so it saves.", shortcut: Some("shift+N: toggle REPEAT RANDOM") },
     RepeatRandomBars => Tip { title: "BARS", what: "How many bars pass between REPEAT RANDOM's rolls: one fires every bar, sixteen every sixteenth. Click the arrows to step from 1 to 16.", shortcut: None },
@@ -1093,5 +1094,44 @@ mod tests {
                 "{control:?} says too little"
             );
         }
+    }
+
+    #[test]
+    fn the_sample_stretch_tip_describes_tempo_duration_and_keyboard_pitch() {
+        let tip = Control::SampleStretch.tip();
+        assert_eq!(tip.title, "STRETCH MODE");
+        assert_ne!(
+            tip.title,
+            Control::ChopperStretch.tip().title,
+            "the pitched sample-player tip has its own title"
+        );
+        assert!(tip.title.is_ascii(), "title is ASCII");
+        assert!(tip.what.is_ascii(), "tip text is ASCII");
+        for word in [
+            "tempo",
+            "duration",
+            "1/16",
+            "pitch",
+            "keyboard",
+            "STRETCH off",
+        ] {
+            assert!(
+                tip.what.contains(word),
+                "the STRETCH tip says {word:?}: {}",
+                tip.what
+            );
+        }
+    }
+
+    #[test]
+    fn the_replayer_repitch_tip_names_stretch() {
+        let tip = Control::RePlayerRepitch.tip();
+        assert_eq!(tip.title, "REPITCH");
+        assert!(
+            tip.what.contains("STRETCH"),
+            "REPITCH's tip explains its interplay with STRETCH: {}",
+            tip.what
+        );
+        assert!(tip.what.is_ascii());
     }
 }

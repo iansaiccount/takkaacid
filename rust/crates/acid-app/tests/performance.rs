@@ -3687,3 +3687,168 @@ fn saved_chopper_control_bytes_are_pinned() {
         );
     }
 }
+
+#[test]
+fn a_stretch_target_is_one_shared_device_toggle() {
+    use std::sync::Arc;
+
+    let mut rack = Rack::from_saved(&SavedState::default());
+    must(rack.add(DeviceKind::Sampler), "add sampler");
+    must(rack.add(DeviceKind::RePlayer), "add replayer");
+    for index in 0..rack.devices().len() {
+        rack.set_inputs(index, InputFilter::everything());
+    }
+    let sampler_number = rack.devices()[1].number;
+    let replayer_number = rack.devices()[2].number;
+    let sampler = Arc::clone(&rack.devices()[1].state);
+    let replayer = Arc::clone(&rack.devices()[2].state);
+
+    let focused = PerformanceTarget::Stretch {
+        device: DeviceScope::Focused,
+    };
+    assert_eq!(focused.label(), "STRETCH MODE");
+    assert_eq!(
+        PerformanceTarget::Stretch {
+            device: DeviceScope::Device(2),
+        }
+        .label(),
+        "DEV 2 STRETCH MODE"
+    );
+    assert_eq!(focused.mapping_label(|_| None), "FOCUSED STRETCH MODE");
+    assert!(matches!(focused.section(), MappingSection::Device));
+    assert_eq!(focused.kind(), TargetKind::Toggle);
+    assert!(!focused.takes_pickup());
+    assert_eq!(
+        focused.device_scope(EffectFocus::TrackFx0),
+        Some(DeviceScope::Focused)
+    );
+    assert_eq!(
+        PerformanceTarget::Stretch {
+            device: DeviceScope::Device(replayer_number),
+        }
+        .device_scope(EffectFocus::TrackFx0),
+        Some(DeviceScope::Device(replayer_number))
+    );
+
+    // One target works on any sample-player face: SAMPLER and RE-PLAYER both flip their own shared state.
+    let sampler_target = PerformanceTarget::Stretch {
+        device: DeviceScope::Device(sampler_number),
+    };
+    cc_map(&rack, vec![(1, sampler_target)]);
+    assert!(!sampler.stretch(), "STRETCH launches off");
+    assert!(apply_cc(&rack, "any", 0, 1, 127));
+    assert!(sampler.stretch(), "the press edge turns STRETCH on");
+    assert!(
+        !replayer.stretch(),
+        "a device-scoped target leaves its neighbour alone"
+    );
+    let _ = apply_cc(&rack, "any", 0, 1, 0);
+    assert!(apply_cc(&rack, "any", 0, 1, 127));
+    assert!(!sampler.stretch(), "the next press edge turns it back off");
+    let _ = apply_cc(&rack, "any", 0, 1, 0);
+    assert!(apply_cc(&rack, "any", 0, 1, 30));
+    assert!(
+        !sampler.stretch(),
+        "a CC below 64 releases without toggling"
+    );
+
+    let replayer_target = PerformanceTarget::Stretch {
+        device: DeviceScope::Device(replayer_number),
+    };
+    cc_map(&rack, vec![(2, replayer_target)]);
+    assert!(apply_cc(&rack, "any", 0, 2, 127));
+    assert!(replayer.stretch(), "the same target toggles a RE-PLAYER");
+    assert!(!sampler.stretch());
+    let _ = apply_cc(&rack, "any", 0, 2, 0);
+    assert!(apply_cc(&rack, "any", 0, 2, 127));
+    assert!(!replayer.stretch(), "the next press edge turns it back off");
+    let _ = apply_cc(&rack, "any", 0, 2, 0);
+
+    // A focused target follows the selected machine and the automation-lock fan-out like every device target.
+    cc_map(&rack, vec![(3, focused)]);
+    assert!(rack.select(1), "select the sampler");
+    assert!(apply_cc(&rack, "any", 0, 3, 127));
+    assert!(sampler.stretch());
+    assert!(!replayer.stretch());
+    let _ = apply_cc(&rack, "any", 0, 3, 0);
+
+    // A note on a toggle binding toggles on the note-on press edge and releases without toggling.
+    rack.performance().install(PerformanceMap {
+        template: None,
+        port_match: None,
+        note_focus: false,
+        bindings: vec![Binding {
+            input: MidiInput::Note {
+                channel: None,
+                note: 60,
+            },
+            target: replayer_target,
+            source: None,
+        }],
+    });
+    let before = replayer.stretch();
+    let bus = rack.hold();
+    assert!(performance::apply(
+        rack.performance(),
+        &bus,
+        "any",
+        MidiEvent::NoteOn {
+            channel: 0,
+            note: 60,
+            velocity: 100,
+        },
+    ));
+    assert_eq!(replayer.stretch(), !before, "note-on is a press edge");
+    assert!(performance::apply(
+        rack.performance(),
+        &bus,
+        "any",
+        MidiEvent::NoteOff {
+            channel: 0,
+            note: 60,
+        },
+    ));
+    assert_eq!(replayer.stretch(), !before, "note-off does not toggle");
+    assert!(performance::apply(
+        rack.performance(),
+        &bus,
+        "any",
+        MidiEvent::NoteOn {
+            channel: 0,
+            note: 60,
+            velocity: 100,
+        },
+    ));
+    assert_eq!(replayer.stretch(), before);
+
+    // A target on a device that is gone resolves to no state, so the CC is left to the router.
+    cc_map(
+        &rack,
+        vec![(
+            4,
+            PerformanceTarget::Stretch {
+                device: DeviceScope::Device(99),
+            },
+        )],
+    );
+    let sampler_before = sampler.stretch();
+    assert!(!apply_cc(&rack, "any", 0, 4, 127));
+    assert_eq!(sampler.stretch(), sampler_before);
+}
+
+#[test]
+fn no_shipped_template_binds_stretch() {
+    use acid_app::midi::templates::TemplateTarget;
+    for template in templates::templates() {
+        for binding in template.bindings {
+            let target = match binding.target {
+                TemplateTarget::Direct(target) | TemplateTarget::TrackAt { target, .. } => target,
+            };
+            assert!(
+                !matches!(target, PerformanceTarget::Stretch { .. }),
+                "{} must not bind STRETCH",
+                template.name
+            );
+        }
+    }
+}

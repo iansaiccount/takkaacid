@@ -388,6 +388,10 @@ pub enum PerformanceTarget {
         device: DeviceScope,
         control: ChopperControl,
     },
+    /// The pitched sample players' shared `STRETCH` toggle, valid on `SAMPLER`, `POLYSAMPLER` and `RE-PLAYER`.
+    Stretch {
+        device: DeviceScope,
+    },
 
     EffectKnob {
         scope: EffectScope,
@@ -521,7 +525,8 @@ impl PerformanceTarget {
             | PerformanceTarget::AmpEnv { .. }
             | PerformanceTarget::Lfo { .. }
             | PerformanceTarget::RePlayer { .. }
-            | PerformanceTarget::Chopper { .. } => MappingSection::Device,
+            | PerformanceTarget::Chopper { .. }
+            | PerformanceTarget::Stretch { .. } => MappingSection::Device,
             PerformanceTarget::Swing { .. }
             | PerformanceTarget::Pattern { .. }
             | PerformanceTarget::PatternNext { .. }
@@ -642,6 +647,7 @@ impl PerformanceTarget {
                 control: ChopperControl::RepeatRandom | ChopperControl::Stretch,
                 ..
             }
+            | PerformanceTarget::Stretch { .. }
             | PerformanceTarget::NoteFocus => TargetKind::Toggle,
             PerformanceTarget::DrumHit { .. }
             | PerformanceTarget::TempoDown
@@ -754,6 +760,7 @@ impl PerformanceTarget {
                 control: ChopperControl::RepeatRandom | ChopperControl::Stretch,
                 ..
             }
+            | PerformanceTarget::Stretch { .. }
             | PerformanceTarget::NoteFocus => false,
         }
     }
@@ -788,6 +795,7 @@ impl PerformanceTarget {
             | PerformanceTarget::AmpEnv { device, .. }
             | PerformanceTarget::RePlayer { device, .. }
             | PerformanceTarget::Chopper { device, .. }
+            | PerformanceTarget::Stretch { device }
             | PerformanceTarget::PatternNext { device }
             | PerformanceTarget::PatternPrev { device }
             | PerformanceTarget::PatternSlot { device, .. }
@@ -885,6 +893,9 @@ impl PerformanceTarget {
             ),
             PerformanceTarget::RePlayer { device, control } => scoped(control.label(), device),
             PerformanceTarget::Chopper { device, control } => scoped(control.label(), device),
+            PerformanceTarget::Stretch { device } => {
+                scoped(crate::sample_stretch_control::tip().tip().title, device)
+            }
             PerformanceTarget::EffectKnob { scope, index } => {
                 effect_scope_label(scope, &format!("KNOB {}", usize::from(index) + 1))
             }
@@ -960,6 +971,7 @@ impl PerformanceTarget {
             | PerformanceTarget::Lfo { device, .. }
             | PerformanceTarget::RePlayer { device, .. }
             | PerformanceTarget::Chopper { device, .. }
+            | PerformanceTarget::Stretch { device }
             | PerformanceTarget::PatternNext { device }
             | PerformanceTarget::PatternPrev { device }
             | PerformanceTarget::PatternSlot { device, .. }
@@ -1501,6 +1513,9 @@ fn concrete_target(
         P::Chopper { device, control } => P::Chopper {
             device: concrete_device(device, focused),
             control,
+        },
+        P::Stretch { device } => P::Stretch {
+            device: concrete_device(device, focused),
         },
         P::EffectKnob { scope, index } => P::EffectKnob {
             scope: concrete_effect_scope(scope, focused, focus),
@@ -2707,6 +2722,7 @@ fn selector_len(state: &PerformanceState, bus: &BusState, target: PerformanceTar
         | PerformanceTarget::JunoChorus { .. }
         | PerformanceTarget::AmpEnv { .. }
         | PerformanceTarget::RePlayer { .. }
+        | PerformanceTarget::Stretch { .. }
         | PerformanceTarget::Volume { .. }
         | PerformanceTarget::Swing { .. }
         | PerformanceTarget::Pattern { .. }
@@ -2883,6 +2899,13 @@ fn target_current(
                 }
             })
         }
+        PerformanceTarget::Stretch { device } => resolve_device(state, bus, device).map(|shared| {
+            if crate::sample_stretch_control::read(shared) {
+                1.0
+            } else {
+                0.0
+            }
+        }),
         PerformanceTarget::EffectKnob { scope, index } => {
             let index = usize::from(index);
             match resolve_effect_scope(state, bus, scope)? {
@@ -3151,6 +3174,7 @@ fn apply_dial(
         | PerformanceTarget::AmpEnv { .. }
         | PerformanceTarget::RePlayer { .. }
         | PerformanceTarget::Chopper { .. }
+        | PerformanceTarget::Stretch { .. }
         | PerformanceTarget::Volume { .. }
         | PerformanceTarget::Swing { .. }
         | PerformanceTarget::Pan { .. }
@@ -3387,6 +3411,7 @@ fn apply_dial(
         | PerformanceTarget::ArmAuto { .. }
         | PerformanceTarget::BarBack
         | PerformanceTarget::BarForward
+        | PerformanceTarget::Stretch { .. }
         | PerformanceTarget::NoteFocus => {}
     }
 }
@@ -3503,6 +3528,7 @@ fn selector_next_index(
             ..
         }
         | PerformanceTarget::RePlayer { .. }
+        | PerformanceTarget::Stretch { .. }
         | PerformanceTarget::Knob { .. }
         | PerformanceTarget::JunoKnob { .. }
         | PerformanceTarget::JunoChorus { .. }
@@ -3630,6 +3656,7 @@ fn apply_selector_index(
         | PerformanceTarget::JunoChorus { .. }
         | PerformanceTarget::AmpEnv { .. }
         | PerformanceTarget::RePlayer { .. }
+        | PerformanceTarget::Stretch { .. }
         | PerformanceTarget::Volume { .. }
         | PerformanceTarget::Swing { .. }
         | PerformanceTarget::Pattern { .. }
@@ -3817,6 +3844,12 @@ fn apply_button(state: &PerformanceState, bus: &BusState, target: PerformanceTar
                     shared.set_chopper_stretch(!on);
                 }
                 ChopperControl::Speed | ChopperControl::Amount => {}
+            });
+        }
+        PerformanceTarget::Stretch { device } => {
+            for_each_device(state, bus, device, |shared| {
+                let on = crate::sample_stretch_control::read(shared);
+                crate::sample_stretch_control::publish(shared, !on);
             });
         }
         PerformanceTarget::NoteFocus => {
@@ -4179,6 +4212,14 @@ mod tests {
                 control,
             });
         }
+        targets.extend([
+            PerformanceTarget::Stretch {
+                device: DeviceScope::Focused,
+            },
+            PerformanceTarget::Stretch {
+                device: DeviceScope::Device(2),
+            },
+        ]);
         for target in &targets {
             let label = target.label();
             if matches!(
@@ -4291,6 +4332,57 @@ mod tests {
             );
         }
     }
+    #[test]
+    fn stretch_target_is_a_device_toggle_with_no_pickup_and_unit_selector() {
+        let focused = PerformanceTarget::Stretch {
+            device: DeviceScope::Focused,
+        };
+        assert_eq!(
+            focused.label(),
+            crate::sample_stretch_control::tip().tip().title
+        );
+        assert_eq!(focused.label(), "STRETCH MODE");
+        assert_eq!(
+            PerformanceTarget::Stretch {
+                device: DeviceScope::Device(2),
+            }
+            .label(),
+            "DEV 2 STRETCH MODE"
+        );
+        assert_eq!(focused.mapping_label(|_| None), "FOCUSED STRETCH MODE");
+        assert_eq!(focused.section(), MappingSection::Device);
+        assert_eq!(focused.kind(), TargetKind::Toggle);
+        assert!(!focused.takes_pickup());
+        assert_eq!(
+            focused.device_scope(EffectFocus::TrackFx0),
+            Some(DeviceScope::Focused)
+        );
+        let state = PerformanceState::new();
+        let bus = bus_with(2);
+        assert_eq!(selector_len(&state, &bus, focused), 1);
+        state.install(PerformanceMap {
+            template: None,
+            port_match: None,
+            note_focus: false,
+            bindings: vec![Binding {
+                input: MidiInput::Cc {
+                    channel: None,
+                    cc: 1,
+                },
+                target: focused,
+                source: None,
+            }],
+        });
+        let shared = &bus.slots[0];
+        assert!(!shared.stretch());
+        assert!(apply(&state, &bus, "any", cc(0, 1, 127)));
+        assert!(shared.stretch(), "STRETCH toggles on the press edge");
+        assert!(apply(&state, &bus, "any", cc(0, 1, 0)));
+        assert!(shared.stretch(), "releasing does not toggle back");
+        assert!(apply(&state, &bus, "any", cc(0, 1, 127)));
+        assert!(!shared.stretch());
+    }
+
     #[test]
     fn a_cc_moves_the_focused_machine_and_leaves_its_neighbour_alone() {
         let bus = bus_with(2);

@@ -88,6 +88,7 @@ fn a_saved_device(
             // `SAMPLER INIT` is one zone over the whole keyboard, so zero is the only zone a document can hold: the clamp
             // of a larger one is `tests/persist.rs`'s `a_zone_index_past_the_patch_is_clamped`.
             zone: 0,
+            stretch: kind == "SAMPLER" || kind == "POLYSAMPLER",
             lfos: [
                 SavedLfo {
                     rate: 0.3 * number as f32,
