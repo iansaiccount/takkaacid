@@ -457,3 +457,6 @@ note follow.
     Final gates re-run by the orchestrator after those fixes: from `rust/`, `cargo nextest run --workspace` 2824
     passed, 1 skipped, `cargo clippy --workspace --all-targets -- -D warnings` clean, `cargo fmt --check` clean;
     `./docs/guide/check.sh` printed `guide: ok`; `pgrep -x takka-acid` and `pgrep -a Xvfb` printed nothing.
+- **PR:** opened as a stacked PR against `phase-58-chopper-stretch-quality`: https://github.com/iansaiccount/takkaacid/pull/107
+  (branch `phase-59-sample-player-quality`). Player ear check of `HI-Q` vs `LIVE` (strings/pads and a short one-shot)
+  is the pre-merge listen.
