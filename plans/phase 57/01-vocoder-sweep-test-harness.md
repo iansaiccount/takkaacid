@@ -317,5 +317,12 @@ only) are recorded with their costs in the Design section so a reviewer can chal
   `cargo clippy --workspace --all-targets -- -D warnings` and `cargo fmt --check` all green; grep audit leaves only
   the documented local `amp_env::open_tone` and the file-specific `drums`/`live_stretch` sines plus unrelated `SR`
   consts in files outside this task's list.
-- Task 3 (guide pages/pins and wishlist cleanup): pending.
+- Task 3 (guide pages/pins and wishlist cleanup): done. Added the save-time sweep wording to
+  `docs/guide/src/33-the-vocoder.md`, `34-the-robot-voice.md` and the `vocoder/` row of `20-reference.md` — files in
+  `vocoder/` that no slot in the session names are removed, named files are kept, non-store files are left alone, and the
+  sweep reads only the session being saved (a non-open song does not keep its samples). Added the Phase 57 pin block to
+  `docs/guide/check.sh` for pages 33/34/20. Removed the stale `A compressor with makeup gain` entry and its now-empty
+  `## The next round, most likely` heading, and the `A sample store that sweeps orphaned files` entry with its now-empty
+  `## The vocoder` heading, from `plans/future/wishlist.md`; no compressor work added. `./docs/guide/check.sh` from the
+  repo root: `guide: ok`. No screenshots (no face change).
 - Task 4 (branch review): pending.

@@ -85,6 +85,8 @@ existing vocoder sample-name field, so `SAVE_VERSION` is unchanged and there is 
 opens with a silent modulator and a notice naming it, and `SOURCE=SAMPLE` with no file is a silent modulator, not an error —
 the dry half of `MIX` still passes.
 
+As for the vocoder, saving a session sweeps the shared store: files in `vocoder/` that no slot in the session names are removed, named files are kept and non-store files are left alone. The sweep reads only the session being saved — a song that is not open does not keep its samples.
+
 ## Elsewhere
 
 - **The full vocoder** ([`33-the-vocoder`](33-the-vocoder.md)) — pages, `RELEASE`, `RES` and `ATTACK`, the band bank and the

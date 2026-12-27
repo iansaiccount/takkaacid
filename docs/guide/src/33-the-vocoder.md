@@ -100,6 +100,8 @@ says why on the status line and loads nothing.
 The sample is saved with the song or rack by **name** ([`25-the-effects`](25-the-effects.md)); a saved name whose file has
 gone opens with a silent modulator and a notice naming it.
 
+The store is swept when a session is saved: files in `vocoder/` that no slot in the session names are removed, named files are kept and non-store files are left alone. The sweep reads only the session being saved — a song that is not open does not keep its samples — and never touches anything outside `vocoder/`.
+
 ## Sixteen bands and the level
 
 The bank is **16 log-spaced bands**, from 80 Hz to 8 kHz — a code constant, not a knob. Each band is a second-order
