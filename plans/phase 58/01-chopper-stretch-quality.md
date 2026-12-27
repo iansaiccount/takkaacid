@@ -314,7 +314,7 @@ tests, mdBook guide and image capture recipe.
 - Produces: updated guide pages, `docs/guide/check.sh` pins/gone guards, retaken `chopper-face.png` with a new
   `img/README.md` session and row.
 
-- [ ] **Step 1: Edit the guide pages.** `36-the-chopper.md`: add the `QUALITY` key to the face paragraph (beside the
+- [x] **Step 1: Edit the guide pages.** `36-the-chopper.md`: add the `QUALITY` key to the face paragraph (beside the
   mode key, reading `HI-Q` dark at launch and `LIVE` lit, no effect while `STRETCH` is off); rewrite the `SPEED`,
   `STRETCH` and tempo section to explain both qualities with a comparison covering engine, sound, where the work runs,
   readiness/fallback, behaviour on a sounding slice, memory, note-on sampling of `STRETCH`/`QUALITY`, `LIVE`'s live
@@ -323,22 +323,22 @@ tests, mdBook guide and image capture recipe.
   to `Learning` as not learnable; add the quality to `What a session keeps` noting old sessions open `HI-Q`. Update the
   CHOPPER key/learn and face descriptions in `20-reference.md`, `10-performance-row.md` and `04-the-face.md` to mention
   the `QUALITY` key (and that it is not learnable / not on the sample players).
-- [ ] **Step 2: Pin the facts.** In `docs/guide/check.sh` add CHOPPER-quality pins over `src/36-the-chopper.md` for the
+- [x] **Step 2: Pin the facts.** In `docs/guide/check.sh` add CHOPPER-quality pins over `src/36-the-chopper.md` for the
   `QUALITY` key, `launches on HI-Q` / `HI-Q` default, `LIVE` running WSOLA in the audio callback, `HI-Q` preparing
   Signalsmith on the UI thread, fallback to tape speed, `LIVE` moving a slice already sounding, and old sessions
   opening `HI-Q`; add gone guards for any removed old CHOPPER-only sentence the rewrite retires; pin the `QUALITY` key
   in `20-reference.md`/`04-the-face.md` if those pages are the reader's route to it. Run `./docs/guide/check.sh` and
   make it print `guide: ok`.
-- [ ] **Step 3: Retake `chopper-face.png`.** Follow `docs/guide/src/img/README.md`: build `takka-acid`, start a fresh
+- [x] **Step 3: Retake `chopper-face.png`.** Follow `docs/guide/src/img/README.md`: build `takka-acid`, start a fresh
   `Xvfb` display checked with `DISPLAY=:N xdotool getdisplaygeometry` reporting `2000 1400` or more, run the app with
   `TAKKA_ACID_DATA_DIR` a fresh directory and `WINIT_X11_SCALE_FACTOR=2`, verify the window is `1960x1340`, load a break
   (`funky-drummer` from the break banks, matching the recorded phase-55 state or state the new state) and park the
   pointer, grab the window with `import -window <id>`; add the new picture-session line and update the
   `img/chopper-face.png` row in `img/README.md`. If `help.rs` changed, retake `help-card.png` the same way. Kill the
   app and your exact `Xvfb` PID and verify `pgrep -x takka-acid` and `pgrep -a Xvfb` show none of yours.
-- [ ] **Step 4: Run `./docs/guide/check.sh`** and confirm `guide: ok`; confirm `README.md`'s licence/dependency note is
+- [x] **Step 4: Run `./docs/guide/check.sh`** and confirm `guide: ok`; confirm `README.md`'s licence/dependency note is
   unchanged and true (no new dependency).
-- [ ] **Step 5: Commit** (`git add` the docs/image files, `git commit -m "Document the CHOPPER HI-Q and LIVE quality
+- [x] **Step 5: Commit** (`git add` the docs/image files, `git commit -m "Document the CHOPPER HI-Q and LIVE quality
   choice"`).
 
 ---
@@ -415,5 +415,29 @@ tests, mdBook guide and image capture recipe.
   extended for `quality_cell` at both `screen()` and `design_screen()`). Gates from `rust/`: `cargo nextest run
   --workspace` 2781 passed, 1 skipped; `cargo clippy --workspace --all-targets -- -D warnings` clean; `cargo fmt
   --check` clean. Existing `saved_chopper_control_bytes_are_pinned` stays green (bytes 0..3 unchanged).
-- **Task 4 (Guide, pins, screenshots, help card)** — not started.
+- **Task 4 (Guide, pins, screenshots, help card)** — done. `36-the-chopper.md` gained the `QUALITY` key in the face
+  paragraph (dark `HI-Q` at launch, lit `LIVE`, no effect while `STRETCH` is off), a `SPEED`/`STRETCH`/`QUALITY` section
+  with the `HI-Q` vs `LIVE` comparison table (engine, sound, where the work runs, readiness/fallback, while sounding,
+  memory), note-on sampling of `STRETCH`/`QUALITY`, `HI-Q`'s note-on tempo/`SPEED` snapshot with live `TUNING`/`TRANS`
+  repitch and automated-`TUNING` tape fallback, `LIVE`'s live tempo/`SPEED`/`TUNING`/`TRANS`/pitch-LFO on a sounding
+  slice with pitch leaving duration to tempo, and the switch-back re-render with tape fallback; `QUALITY` is listed as
+  not learnable and in `What a session keeps` with old sessions opening `HI-Q`. `20-reference.md` gained the
+  click-`QUALITY` gesture row, the non-learnable note and the CHOPPER face/persistence wording (and that the sample
+  players have no quality key); `10-performance-row.md` and `04-the-face.md` mention the `QUALITY` key beside the
+  CHOPPER mode key. `docs/guide/check.sh` gained the Phase 58 page 36 pins (key, launch `HI-Q` default, Signalsmith
+  UI-thread render, WSOLA in the audio callback, tape fallback, no-pre-render/no-fallback, live controls on a sounding
+  slice, memory rows, note-on sampling, switch-back re-render, old sessions open `HI-Q`), page 20/04/10 pins, and gone
+  guards for the retired universal note-on snapshot and unconditional "STRETCH always pre-renders" sentences.
+  Help card decision: `rust/crates/acid-app/src/ui/help.rs` is unchanged — the current line
+  `CHOPPER: break card; STRETCH, SPEED, REPEAT RANDOM, AMOUNT` is 58 characters and adding `QUALITY` would make it 67,
+  over the `HELP_LINE_MAX` 64-character budget, so the line stays and `help-card.png` is not retaken. Screenshot session:
+  `chopper-face.png` retaken on 2026-12-27 on a fresh `Xvfb :121 -screen 0 2000x1400x24` (`getdisplaygeometry`
+  `2000 1400`, `getwindowgeometry` `1960x1340`), `WINIT_X11_SCALE_FACTOR=2`, fresh empty
+  `TAKKA_ACID_DATA_DIR=/tmp/takka-guide-58-chopper`, `+` 1898,94, picker `CHOPPER` 980,856, nine seconds, break heading
+  1218,802, `BANKS` 980,960, first `Funk` row 980,252, ten seconds, pointer parked at 1990,1390, `import -window`
+  uncropped; the face shows `CHOPPER 2`, `SPEED` reading `NORM`, the dark `HI-Q` `QUALITY` key beside the dark `SPEED`
+  mode key, `funky-drummer`, `RESET`, `REPEAT RANDOM` dark and `BARS`; the session line and the `chopper-face.png` row
+  are recorded in `docs/guide/src/img/README.md`. No Rust code changed, so no cargo gates were run; `./docs/guide/check.sh`
+  printed `guide: ok`. App and `Xvfb :121` were killed by exact PID; `pgrep -x takka-acid` and `pgrep -a Xvfb` printed
+  nothing. `README.md`'s licence/dependency notes are unchanged and still true (no new dependency).
 - **Task 5 (Branch review, fixes, PR)** — not started.

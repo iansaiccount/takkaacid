@@ -50,7 +50,8 @@ knobs at the right — the last printing the scale it is sitting on (`CHROM` for
 
 The row sits on the **bottom** of the 98 px band it shares: the shared row keeps 62 design px at the bottom and the upper row
 is 30, with the 6 px gap between them. Every non-drum face uses that upper row: `REPEAT RANDOM` and `BARS` at the right,
-`RESET` to their left and the CHOPPER's `SPEED`/`STRETCH` mode key at the far left, the sampler's and PolySampler's
+`RESET` to their left, the CHOPPER's `SPEED`/`STRETCH` mode key at the far left with its `QUALITY` key (`HI-Q` dark at
+launch, `LIVE` lit) immediately right of it, the sampler's and PolySampler's
 `STRETCH` key at the far left (off at launch), and `REPITCH`/`RESTART`/`STRETCH` at the left on a RE-PLAYER. The shared row's right cluster is
 aligned under it — `RANDOM` directly below `REPEAT RANDOM`, the density and the last dial spread evenly to the right with its
 right edge at `BARS`; on a CHOPPER that last dial is `AMOUNT` instead of `CHROM`. A sampler and FM
