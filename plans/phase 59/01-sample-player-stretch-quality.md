@@ -141,7 +141,7 @@ note follow.
   `flush_with_rate`, `reset`).
 - Produces: `acid_core::hi_q_stretch::HiqStretch::new(f32)` implementing `LiveStretch` and `Send`; wrapper private.
 
-- [ ] **Step 1: Write the failing tests** in `rust/crates/acid-core/tests/hi_q_stretch.rs`:
+- [x] **Step 1: Write the failing tests** in `rust/crates/acid-core/tests/hi_q_stretch.rs`:
   - `hiq_stretch_is_send` (compile-time `assert_send::<HiqStretch>()`).
   - `hiq_stretch_keeps_pitch_while_tempo_changes_duration`: 600 Hz sine 1 s at 48 kHz through a helper that pulls
     `next_sample` until `finished` (bounded); at tempo 0.5/pitch 1 output length is within 2 samples of twice the span,
@@ -161,8 +161,8 @@ note follow.
     zero span return finite output, finish/pin neither panics; reset after finished works again.
   - `hiq_stretch_reset_restarts_cleanly`: render a note, reset, render again, same output bounded; engine constructed
     once. (App `no_alloc` test proves allocator zero counts.)
-- [ ] **Step 2: Run and confirm failure** (`cargo test -p acid-core --test hi_q_stretch` — module missing).
-- [ ] **Step 3: Implement.** Add `audio-stretch = "0.1.0"` to `acid-core` dependencies. Create
+- [x] **Step 2: Run and confirm failure** (`cargo test -p acid-core --test hi_q_stretch` — module missing).
+- [x] **Step 3: Implement.** Add `audio-stretch = "0.1.0"` to `acid-core` dependencies. Create
   `hi_q_stretch.rs` with `HiqStretch { stretch: AudioStretch<f32>, ... }` private; configure default preset mono at
   `sample_rate` (fallback 48 kHz for invalid rates), preallocate streaming/pre-roll buffers; at first `next_sample`
   do the pre-roll (`output_seek` with source samples from logical 0, padded past a one-shot end; `output_seek_length
@@ -171,9 +171,9 @@ note follow.
   `flush_with_rate`, stop-fade, mark `finished`; sustain loops wrap via `SampleWindow` and never finish; reset clears
   state (and `AudioStretch::reset`). The wrapper never calls/exposes `set_freq_map`; add `unsafe impl Send` with the
   safety invariant comment and no other public API. Register `pub mod hi_q_stretch;` in `lib.rs`.
-- [ ] **Step 4: Run the tests and full gates** from `rust/`: `cargo nextest run --workspace`,
+- [x] **Step 4: Run the tests and full gates** from `rust/`: `cargo nextest run --workspace`,
   `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`.
-- [ ] **Step 5: Commit** (`git add rust/crates/acid-core/Cargo.toml rust/crates/acid-core/Cargo.lock
+- [x] **Step 5: Commit** (`git add rust/crates/acid-core/Cargo.toml rust/crates/acid-core/Cargo.lock
   rust/crates/acid-core/src/lib.rs rust/crates/acid-core/src/hi_q_stretch.rs rust/crates/acid-core/tests/hi_q_stretch.rs
   && git commit -m "Add the pure-Rust HI-Q spectral stretch engine"`).
 
@@ -192,7 +192,7 @@ note follow.
   `SamplerMachine::set_live(bool)`, `Sampler::set_live(bool)`, `PolySampler::set_live(bool)`,
   `RePlayerMachine::set_live(bool)`, `RePlayer::set_live(bool)`.
 
-- [ ] **Step 1: Write the failing tests** in `acid-core`:
+- [x] **Step 1: Write the failing tests** in `acid-core`:
   - `live_stretch.rs` (or `voice_source.rs`): a `Voice::sample_with_hi_q` with `set_stretch(true)` at `set_live(false)`
     renders correct pitch/duration (600 Hz at pitch 2 for 1 s) and at `set_live(true)` renders through WSOLA; an
     `Voice::sample` (live-only) keeps working. `set_stretch(false)` is tape in both engines.
@@ -208,8 +208,8 @@ note follow.
     note-on.
   - `chopper.rs`: existing CHOPPER tests stay green; add a test that `ChopperMachine` still uses WSOLA for `LIVE` and
     its offline `HI-Q` path unchanged.
-- [ ] **Step 2: Run and confirm failure** (`set_live`/`sample_with_hi_q` missing).
-- [ ] **Step 3: Implement.** `voice.rs`: add `sample_with_hi_q` (builds both `Wsola` and `HiqStretch`); factor
+- [x] **Step 2: Run and confirm failure** (`set_live`/`sample_with_hi_q` missing).
+- [x] **Step 3: Implement.** `voice.rs`: add `sample_with_hi_q` (builds both `Wsola` and `HiqStretch`); factor
   construction so `Voice::sample` remains WSOLA-only (no spectral memory for CHOPPER/tests); extend `StretchState` with
   `hi_q_engine: Option<Box<dyn LiveStretch>>`, `requested_live: bool` (default true), `active_live: bool`; add
   `set_live(bool)`; `note_at` snapshots `active`, `active_live` and resets the selected engine; `Source::next` chooses
@@ -220,9 +220,9 @@ note follow.
   add `set_live` on `SamplerMachine`/`Sampler`/`PolySampler`. `replayer.rs`: `RePlayerMachine::new` uses
   `Voice::sample_with_hi_q`, add `set_live` on machine/`RePlayer`. `chopper.rs`: update `VoicePool::new(..., false)`
   call; no behaviour change.
-- [ ] **Step 4: Run the tests and full gates** from `rust/`: `cargo nextest run --workspace`,
+- [x] **Step 4: Run the tests and full gates** from `rust/`: `cargo nextest run --workspace`,
   `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`.
-- [ ] **Step 5: Commit** (`git add` the core source/tests, `git commit -m "Select LIVE or HI-Q per sample-player
+- [x] **Step 5: Commit** (`git add` the core source/tests, `git commit -m "Select LIVE or HI-Q per sample-player
   voice at note-on"`).
 
 ---
@@ -244,7 +244,7 @@ note follow.
   `sample_stretch_control::quality_tip(StretchQuality)`/`quality_control_id(DeviceKind)`; `SAVE_VERSION = 52`;
   `SavedSampler.stretch_live`/`SavedRePlayer.stretch_live`.
 
-- [ ] **Step 1: Write the failing tests**:
+- [x] **Step 1: Write the failing tests**:
   - `stretch_quality.rs` unit tests: `ALL` labels `["HI-Q", "LIVE"]` ASCII; `read/publish/other` through
     `SharedState` (launch `HiQ` for Chopper, `Live` for Sampler/PolySampler/RePlayer; publishing/toggling);
     `chopper_live` wrappers still read/write the same field.
@@ -266,8 +266,8 @@ note follow.
     artifact energy than LIVE through the renderer (or assert outputs differ and HI-Q matches the expected pitch/time).
   - `performance.rs`: existing `saved_chopper_control_bytes_are_pinned` unchanged; add assertion `ChopperControl::ALL`
     len still 4 and saved-target bytes 0..3 unchanged (or rely on existing test).
-- [ ] **Step 2: Run and confirm failure**.
-- [ ] **Step 3: Implement.** `state.rs`: rename/replace `chopper_live` field with `stretch_live: AtomicBool`
+- [x] **Step 2: Run and confirm failure**.
+- [x] **Step 3: Implement.** `state.rs`: rename/replace `chopper_live` field with `stretch_live: AtomicBool`
   initialised by `default_stretch_live(kind)` (exhaustive: Chopper false; Sampler/PolySampler/RePlayer true; others
   false), `DEFAULT_SAMPLE_LIVE = true`, `stretch_live()`/`set_stretch_live(bool)`, keep
   `chopper_live()`/`set_chopper_live(bool)` delegating. `stretch_quality.rs`: shared enum `HiQ`/`Live`, `ALL`,
@@ -283,8 +283,8 @@ note follow.
   `SamplerSurface::set_live`, implement for Sampler/PolySampler, call with `state.stretch_live()` in
   `service_sampler`; call `replayer.set_live(state.stretch_live())` in `service_replayer`; chopper unchanged
   (`chopper_live` wrapper).
-- [ ] **Step 4: Run the tests and full gates** from `rust/`.
-- [ ] **Step 5: Commit** (`git add` source/tests/Cargo.lock, `git commit -m "Add sample-player stretch quality state,
+- [x] **Step 4: Run the tests and full gates** from `rust/`.
+- [x] **Step 5: Commit** (`git add` source/tests/Cargo.lock, `git commit -m "Add sample-player stretch quality state,
   v52 save and renderer wiring"`).
 
 ---
@@ -303,7 +303,7 @@ note follow.
   `replayer_panel::quality_rect(l, s)` and fourth switch slot; quality keys drawn on `SAMPLER`/`POLYSAMPLER`/
   `RE-PLAYER`.
 
-- [ ] **Step 1: Write the failing tests**:
+- [x] **Step 1: Write the failing tests**:
   - `ui/tips.rs`: `the_sample_quality_tips_describe_strings_pads_and_the_performance_hit` — titles distinct from all
     existing tips (`HI-Q`/`LIVE` CHOPPER included) and ASCII; both texts ASCII ≥3 words; HI-Q text names `"strings"`
     and `"pads"`, `"performance"` (or `"CPU"`/`"memory"`) and `"Click to switch to LIVE"`; LIVE text mentions it is
@@ -320,8 +320,8 @@ note follow.
   - `panel_layout.rs`: extend `the_sample_face_keys_fit_at_every_scale` (700x400, 0.65x, 1.0x, 1.6x) to include
     `sample_stretch::quality_cell` (sampler/poly) and `replayer_panel::quality_rect`, asserting inside `perform_top`,
     clear of shared row/right cluster, not overlapping `stretch`/`repitch`/`restart`.
-- [ ] **Step 2: Run and confirm failure**.
-- [ ] **Step 3: Implement.** `ui/tips.rs`: add `SampleQualityHiQ`/`SampleQualityLive` entries with distinct ASCII titles
+- [x] **Step 2: Run and confirm failure**.
+- [x] **Step 3: Implement.** `ui/tips.rs`: add `SampleQualityHiQ`/`SampleQualityLive` entries with distinct ASCII titles
   (e.g. `HI-Q STRETCH`/`LIVE STRETCH`), text naming strings and pads as the main benefit, the performance hit
   (CPU per voice and reserved spectral workspace), default LIVE/lighter in use, short one-shot caveat, click-to-switch
   sentences; update `SampleStretch` text to mention the quality key. `ui/sample_stretch.rs`: add `quality_cell` (delegate
@@ -331,8 +331,8 @@ note follow.
   draw quality key at `sample_stretch::quality_cell(l, s)` beside `STRETCH` (both sampler and poly use this face). `replayer_panel.rs`:
   update switch slot count/geometry to add a fourth slot after STRETCH, `pub fn quality_rect(l, s) -> Rect`, draw
   `sample_stretch::draw_quality` at it in `draw_keys`. Update module docs/comments.
-- [ ] **Step 4: Run the tests and full gates** from `rust/`.
-- [ ] **Step 5: Commit** (`git add` modified files, `git commit -m "Add the QUALITY keys to the pitched sample-player
+- [x] **Step 4: Run the tests and full gates** from `rust/`.
+- [x] **Step 5: Commit** (`git add` modified files, `git commit -m "Add the QUALITY keys to the pitched sample-player
   faces"`).
 
 ---
@@ -353,7 +353,7 @@ note follow.
 - Produces: documented QUALITY behavior on all three pages, updated reference/face pages, pins, retaken screenshots,
   README licence note.
 
-- [ ] **Step 1: Edit the guide pages.** `26-the-sampler.md`, `27-the-poly-sampler.md`, `35-the-re-player.md`: add the
+- [x] **Step 1: Edit the guide pages.** `26-the-sampler.md`, `27-the-poly-sampler.md`, `35-the-re-player.md`: add the
   `QUALITY` key beside `STRETCH` (on RE-PLAYER fourth key), launch `LIVE` lit / `HI-Q` dark, no effect with `STRETCH`
   off; explain `LIVE` default/lighter vs `HI-Q` spectral; **main benefit strings and pads** (sustained tonal/chordal
   material; ~8–11 dB lower sideband energy on a harmonic-rich test signal under stretch, identity essentially same);
@@ -363,17 +363,17 @@ note follow.
   sampled at note-on, not learnable, saved, old sessions open `LIVE`. Update `20-reference.md` gesture/learn/face
   lines (quality not learnable), `04-the-face.md`, `10-performance-row.md`; mention CHOPPER/DRUMS unaffected and sample
   players only. Update `README.md` dependency/licence notes for `audio-stretch`/`rustfft`/`num-*`.
-- [ ] **Step 2: Pin the facts.** `docs/guide/check.sh` add pins over pages 26/27/35 for the `QUALITY` key, `strings and
+- [x] **Step 2: Pin the facts.** `docs/guide/check.sh` add pins over pages 26/27/35 for the `QUALITY` key, `strings and
   pads`, performance hit (CPU/memory wording), `LIVE` default, `STRETCH` off, old sessions `LIVE`, not learnable; pin
   the reference/face lines; add gone guards for retired claims if wording replaced; run `./docs/guide/check.sh` and
   confirm `guide: ok`.
-- [ ] **Step 3: Retake screenshots.** Follow `docs/guide/src/img/README.md`: build the app, launch a fresh `Xvfb`
+- [x] **Step 3: Retake screenshots.** Follow `docs/guide/src/img/README.md`: build the app, launch a fresh `Xvfb`
   display verified `getdisplaygeometry` >= 2000x1400, fresh `TAKKA_ACID_DATA_DIR`, `WINIT_X11_SCALE_FACTOR=2`, verify
   window 1960x1340; capture each affected face in its recorded first-run state (with QUALITY key visible, `LIVE` lit);
   add a phase-59 picture-session line and update rows in `img/README.md`; retake help-card only if its lines changed.
   Kill the app and exact Xvfb PID; verify `pgrep -x takka-acid` and `pgrep -a Xvfb` show none of yours.
-- [ ] **Step 4: Run `./docs/guide/check.sh`** (`guide: ok`) and confirm README notes/dependency directions accurate.
-- [ ] **Step 5: Commit** (`git add` docs/images/README and plan progress, `git commit -m "Document the sample players'
+- [x] **Step 4: Run `./docs/guide/check.sh`** (`guide: ok`) and confirm README notes/dependency directions accurate.
+- [x] **Step 5: Commit** (`git add` docs/images/README and plan progress, `git commit -m "Document the sample players'
   HI-Q and LIVE stretch quality"`).
 
 ---
@@ -395,7 +395,7 @@ note follow.
 - [x] **Step 2: Act on findings**, re-run gates from `rust/` (`cargo nextest run --workspace`, `cargo clippy --workspace
   --all-targets -- -D warnings`, `cargo fmt --check`) and `./docs/guide/check.sh`; record findings/dispositions in
   `## Progress`; re-dispatch if review was not valid (wrong diff/unreachable/timeout).
-- [ ] **Step 3: Round-2 review** with updated diff artifact if fixes were non-trivial; confirm no Critical/Important
+- [x] **Step 3: Round-2 review** with updated diff artifact if fixes were non-trivial; confirm no Critical/Important
   findings; record round-2 result.
 - [ ] **Step 4: Push `phase-59-sample-player-quality` and open a stacked PR against `phase-58-chopper-stretch-quality`**
   (never push to `main`); record the PR link and plan path; verify no `takka-acid`/our `Xvfb` processes remain.
@@ -449,3 +449,11 @@ note follow.
   Gates after the fixes: `cargo nextest run --workspace` (2824 passed, 1 skipped), `cargo clippy --workspace
   --all-targets -- -D warnings`, `cargo fmt --check`, `./docs/guide/check.sh` (`guide: ok`). Updated branch diff saved to
   `.superpowers/phase-59-review.diff`.
+  - Review round 2 (fresh reviewer, strong tier, reading the updated 51-file diff): **round 2 clean** — no Critical or
+    Important findings; all seven round-1 findings verified ADDRESSED; scope/AGENTS conventions/Review Focus/guide
+    wording verified. Three report-only P2 notes were fixed: stale phase-58 comment in `docs/guide/check.sh:792` no
+    longer says "not on the sample players"; `live_stretch.rs` module doc now names both `Wsola` and `HiqStretch` as
+    `LiveStretch` implementations; Tasks 1–5 and Task 6 steps 1–3 checkboxes ticked (Step 4 PR open after this).
+    Final gates re-run by the orchestrator after those fixes: from `rust/`, `cargo nextest run --workspace` 2824
+    passed, 1 skipped, `cargo clippy --workspace --all-targets -- -D warnings` clean, `cargo fmt --check` clean;
+    `./docs/guide/check.sh` printed `guide: ok`; `pgrep -x takka-acid` and `pgrep -a Xvfb` printed nothing.

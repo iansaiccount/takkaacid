@@ -789,8 +789,8 @@ done
 # Phase 58: the CHOPPER's STRETCH quality key chooses HI-Q (the default, Signalsmith Stretch prepared on the UI thread
 # with tape-speed fallback until ready, note-on tempo/SPEED and live TUNING/TRANS repitch) or LIVE (per-voice WSOLA in
 # the audio callback, no pre-render or extra copy, live tempo/SPEED/TUNING/TRANS/pitch LFO on a sounding slice). STRETCH
-# and QUALITY are sampled at note-on; the key is face-only and not learnable, not on the sample players, and a session
-# saved before it existed opens on HI-Q. Page 36 pins the facts, the reference/face/performance pages pin the key, and
+# and QUALITY are sampled at note-on; the key is face-only and not learnable, and a session saved before it existed
+# opens on HI-Q. Page 36 pins the facts, the reference/face/performance pages pin the key, and
 # the gone guards keep the retired universal note-on snapshot and "STRETCH always pre-renders" claims out.
 for quality in '`QUALITY` key immediately to its right' '`HI-Q` dark at launch' \
                'With `STRETCH` off, both `QUALITY` settings play the same tape-style `SPEED` path' \
