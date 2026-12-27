@@ -48,25 +48,6 @@ impl ChopperQuality {
     /// Every quality, in face order: `HI-Q`, then `LIVE`.
     pub const ALL: [ChopperQuality; 2] = [ChopperQuality::HiQ, ChopperQuality::Live];
 
-    /// Where this quality sits in [`Self::ALL`].
-    pub fn index(self) -> usize {
-        Self::ALL
-            .iter()
-            .position(|quality| {
-                matches!(
-                    (quality, self),
-                    (ChopperQuality::HiQ, ChopperQuality::HiQ)
-                        | (ChopperQuality::Live, ChopperQuality::Live)
-                )
-            })
-            .expect("every quality is in ALL")
-    }
-
-    /// The quality at a catalogue index, clamped into the catalogue.
-    pub fn from_index(index: usize) -> Self {
-        Self::ALL[index.min(Self::ALL.len() - 1)]
-    }
-
     /// The caption printed on the key: `HI-Q` or `LIVE`.
     pub fn label(self) -> &'static str {
         match self {
@@ -359,22 +340,9 @@ mod tests {
     fn quality_catalogue_has_two_ascii_captions() {
         let labels: Vec<&str> = ChopperQuality::ALL.iter().map(|q| q.label()).collect();
         assert_eq!(labels, ["HI-Q", "LIVE"]);
-        for (index, quality) in ChopperQuality::ALL.into_iter().enumerate() {
+        for quality in ChopperQuality::ALL {
             assert!(quality.label().is_ascii(), "{quality:?} label is not ASCII");
-            assert_eq!(quality.index(), index);
-            assert!(
-                matches!(
-                    (quality, ChopperQuality::from_index(index)),
-                    (ChopperQuality::HiQ, ChopperQuality::HiQ)
-                        | (ChopperQuality::Live, ChopperQuality::Live)
-                ),
-                "{quality:?} round-trips through its index"
-            );
         }
-        assert!(
-            matches!(ChopperQuality::from_index(usize::MAX), ChopperQuality::Live),
-            "a past-the-end index clamps to the last quality"
-        );
     }
 
     #[test]

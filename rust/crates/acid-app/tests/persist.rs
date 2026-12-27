@@ -6866,7 +6866,10 @@ fn a_v46_document_opens_with_the_default_chopper_half() {
     .unwrap();
 
     let opened = acid_app::persist::load_or_default(dir.path());
-    assert_eq!(opened.version, SAVE_VERSION, "loading upgrades it to 50");
+    assert_eq!(
+        opened.version, SAVE_VERSION,
+        "loading upgrades it to {SAVE_VERSION}"
+    );
     let chopper = &opened.devices[0].chopper;
     assert_eq!(chopper.break_name, None, "no break");
     assert_eq!(chopper.bar_start, 0.0);

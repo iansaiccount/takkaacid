@@ -2225,3 +2225,60 @@ fn live_mode_plays_half_speed_at_the_breaks_own_pitch() {
         rms(&live[6_600..7_000])
     );
 }
+
+#[test]
+fn live_mode_follows_automated_tuning_without_changing_duration() {
+    use acid_app::automation::{AutomationPoint, AutomationTarget, ClipEnvelope, Curve};
+    use acid_app::knobs::Knob;
+
+    // A 2 s break on the 1/16 grid: slice 0 is 6000 samples, so the tuned run has room to reach its tail.
+    let shared = chopper_playing_long_600hz_break(1, true, 2.0);
+    shared.set_chopper_live(true);
+    let mut renderer = AudioRenderer::new(RATE, 1, Arc::clone(&shared), 256);
+    renderer.set_device_number(1);
+
+    // The slice starts at the break's own 600 Hz with the manual TUNING knob at rest.
+    let mut out = vec![0.0f32; 7_000];
+    renderer.render_into(&mut out[..1_500]);
+    let before = dominant_hz(&out[100..1_300], RATE);
+    assert!(
+        (before - 600.0).abs() < 20.0,
+        "the LIVE slice starts at the break's 600 Hz pitch, got {before}"
+    );
+
+    // Automated TUNING drives the sounding slice to the top (+12 st) without touching the manual knob.
+    let manual = shared.tuning.get();
+    shared.set_clip_envelopes(vec![ClipEnvelope {
+        target: AutomationTarget::Knob {
+            device: 1,
+            knob: Knob::Tuning,
+        },
+        points: vec![AutomationPoint {
+            tick: 0,
+            value: 1.0,
+            curve: Curve::Hold,
+        }],
+    }]);
+    renderer.render_into(&mut out[1_500..]);
+
+    assert!(
+        (shared.tuning.get() - manual).abs() < 1e-6,
+        "automation leaves the manual TUNING atomic alone, got {}",
+        shared.tuning.get()
+    );
+    let after = dominant_hz(&out[1_900..3_200], RATE);
+    assert!(
+        (after - 1_200.0).abs() < 50.0,
+        "automated TUNING at the top raises the sounding LIVE slice to 1200 Hz, got {after}"
+    );
+    assert!(
+        rms(&out[4_500..5_400]) > 0.05,
+        "automated TUNING leaves the LIVE slice sounding to its original boundary, got {}",
+        rms(&out[4_500..5_400])
+    );
+    assert!(
+        rms(&out[6_200..7_000]) < 0.005,
+        "automated TUNING leaves the LIVE slice ending at its original boundary, got {}",
+        rms(&out[6_200..7_000])
+    );
+}

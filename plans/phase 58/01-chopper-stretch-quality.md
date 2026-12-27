@@ -254,7 +254,7 @@ tests, mdBook guide and image capture recipe.
 - Produces: `ChopperQuality` catalogue (`ALL`, `index`, `from_index`, `label`, `tip`, `read`, `publish`, `other`);
   `chopper_panel::quality_cell(l, s) -> Rect`; `tips::Control::ChopperQualityHiQ` / `ChopperQualityLive`.
 
-- [ ] **Step 1: Write the failing tests**:
+- [x] **Step 1: Write the failing tests**:
   - `chopper_control.rs` unit tests: `quality_catalogue_has_two_ascii_captions` asserts `ChopperQuality::ALL` labels are
     `["HI-Q", "LIVE"]`, both ASCII, `index`/`from_index` round-trip; `quality_reads_and_publishes_the_state` asserts
     launch reads `HiQ`, publishing `Live` sets `chopper_live()`, publishing `HiQ` clears it, and `other()` swaps the two
@@ -277,8 +277,8 @@ tests, mdBook guide and image capture recipe.
     `shared.chopper_live()` remains false, and no learn-target outline is painted around the quality cell; also assert
     `ChopperControl::ALL.len() == 4` and the saved CHOPPER target bytes 0..3 are unchanged (the existing
     `saved_chopper_control_bytes_are_pinned` test stays green).
-- [ ] **Step 2: Run and confirm failure**.
-- [ ] **Step 3: Implement the face and tips.** In `chopper_control.rs` add the `ChopperQuality` enum and methods (doc
+- [x] **Step 2: Run and confirm failure**.
+- [x] **Step 3: Implement the face and tips.** In `chopper_control.rs` add the `ChopperQuality` enum and methods (doc
   comment: face-only, not a `ChopperControl`, no learn target; captions `HI-Q`/`LIVE`; order `HiQ`, `Live`); update the
   module doc. In `ui/tips.rs` add `ChopperQualityHiQ` (title `HI-Q`, text describing prepared Signalsmith quality, best
   sound, note-on tempo/`SPEED` and tape fallback, click to switch to `LIVE`) and `ChopperQualityLive` (title `LIVE`,
@@ -289,9 +289,9 @@ tests, mdBook guide and image capture recipe.
   `draw_quality` using `controls::switch_key` with `id: "chopper-quality"`, `label: quality.label()`, `lit` only for
   `ChopperQuality::Live`, `control: quality.tip()`, `target: None`, and on click while not learning publish
   `quality.other()` and set `state.dirty = true`; call it from `draw` after `draw_stretch`. Update panel/module docs.
-- [ ] **Step 4: Run the tests and full gates** from `rust/`: `cargo nextest run --workspace`,
+- [x] **Step 4: Run the tests and full gates** from `rust/`: `cargo nextest run --workspace`,
   `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`.
-- [ ] **Step 5: Commit** (`git add` the modified files, `git commit -m "Add the CHOPPER QUALITY face key and tips"`).
+- [x] **Step 5: Commit** (`git add` the modified files, `git commit -m "Add the CHOPPER QUALITY face key and tips"`).
 
 ---
 
@@ -352,17 +352,17 @@ tests, mdBook guide and image capture recipe.
 - Consumes: the whole `origin/main...HEAD` diff on branch `phase-58-chopper-stretch-quality`, plus this plan, the design
   doc and `AGENTS.md`.
 
-- [ ] **Step 1: Dispatch a fresh read-only reviewer** on the strong tier (`model: "deepseek/deepseek-flash:high"`),
+- [x] **Step 1: Dispatch a fresh read-only reviewer** on the strong tier (`model: "deepseek/deepseek-flash:high"`),
   giving it the plan's Global Constraints, Rulings, Review Focus, Files and Interfaces blocks and the branch diff
   (`origin/main...HEAD`), not the session reasoning. It reports; it does not edit. It answers: does the branch do what
   the plan and design said and only that; does it break any AGENTS.md convention (catalogue/no `_` arm, one mapping,
   audio-path allocation/lock/C++ rule, save contract, face ASCII/geometry, guide pins); what is untested and is it
   deliberate (each deferred item must be in `## Progress` with the reason).
-- [ ] **Step 2: Act on the findings** yourself (fix what is the code's), re-run the gates from `rust/`:
+- [x] **Step 2: Act on the findings** yourself (fix what is the code's), re-run the gates from `rust/`:
   `cargo nextest run --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`; run
   `./docs/guide/check.sh` if docs moved. Record findings and dispositions (including any disagreed with and why) in
   `## Progress`. Re-dispatch if the reviewer could not be reached, timed out or answered about the wrong diff.
-- [ ] **Step 3: Update `## Progress`** with the final gates/test count, screenshot session, ear-audition note (the
+- [x] **Step 3: Update `## Progress`** with the final gates/test count, screenshot session, ear-audition note (the
   player's listen of `LIVE` vs `HI-Q` is the pre-merge check, not a code gate) and confirm no `takka-acid`/our `Xvfb`
   processes remain.
 - [ ] **Step 4: Push the branch and open a PR against `main`** (never push directly to `main`); report the PR link and
@@ -440,4 +440,28 @@ tests, mdBook guide and image capture recipe.
   are recorded in `docs/guide/src/img/README.md`. No Rust code changed, so no cargo gates were run; `./docs/guide/check.sh`
   printed `guide: ok`. App and `Xvfb :121` were killed by exact PID; `pgrep -x takka-acid` and `pgrep -a Xvfb` printed
   nothing. `README.md`'s licence/dependency notes are unchanged and still true (no new dependency).
-- **Task 5 (Branch review, fixes, PR)** — not started.
+- **Task 5 (Branch review, fixes, PR)** — review dispatched and findings applied; push/PR left for the orchestrator.
+  - Finding 1 (Important): `ChopperQuality::index` and `from_index` were dead `pub` fns with no production caller.
+    Removed both; simplified `quality_catalogue_has_two_ascii_captions` to iterate `ChopperQuality::ALL` for the
+    label/ASCII checks. The rest of the catalogue (`ALL`, `label`, `tip`, `read`, `publish`, `other`) and its tests
+    stay.
+  - Finding 2 (Minor): `LIVE` + automated `TUNING` had no app-level coverage. Added
+    `live_mode_follows_automated_tuning_without_changing_duration` in `chopper_live.rs`: a clip envelope on
+    `Knob::Tuning` drives a sounding `LIVE` slice from 600 Hz to 1200 Hz while the manual `TUNING` atomic stays put,
+    the slice still sounds in `4_500..5_400` and is silent in `6_200..7_000` (WSOLA pitch independent of duration;
+    Review Focus 3), using the existing `set_clip_envelopes`/`device_overrides` path with `set_device_number(1)`.
+  - Finding 3 (Minor): `live_stretch_handles_empty_and_short_breaks_without_panicking` in core `chopper.rs` now asserts
+    the tiny LIVE one-shot finishes (`rms(&out[400..]) < 0.005`; the 8-sample slice fades out within its span).
+  - Finding 4 (Minor): the stale `loading upgrades it to 50` assertion message at `persist.rs` now formats
+    `SAVE_VERSION` (51).
+  - Finding 5 (Minor): `the_sample_face_keys_fit_at_every_scale` in `panel_layout.rs` now also checks the CHOPPER's
+    `stretch_cell`/`quality_cell` at 700x400, 0.65x, 1.0x and 1.6x: both inside `perform_top`, clear of the shared
+    row and the `REPEAT RANDOM`/`RESET`/`BARS` cluster, and not overlapping each other.
+  - Review note deliberately standing: the "no C++ stretch call in the callback" rule is not dynamically measured.
+    `no_alloc.rs` counts Rust allocator calls (zero) and `chopper_stretch::prepare`/`pump` structurally return before
+    `stretch_offline` while `LIVE`; no Signalsmith call counter exists and instrumenting the C++ seam for a structural
+    property is not warranted, so the proof stays structural.
+  - Gates from `rust/`: `cargo nextest run --workspace` 2782 passed, 1 skipped; `cargo clippy --workspace
+    --all-targets -- -D warnings` clean; `cargo fmt --check` clean; `./docs/guide/check.sh` printed `guide: ok`.
+    `pgrep -x takka-acid` and `pgrep -a Xvfb` printed nothing. Ear audition of `LIVE` vs `HI-Q` remains the player's
+    pre-merge check (not a code gate). Step 4 (push and PR) is left for the orchestrator.

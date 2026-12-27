@@ -1226,6 +1226,11 @@ fn live_stretch_handles_empty_and_short_breaks_without_panicking() {
         "a tiny LIVE slice still renders sound, got {}",
         rms(&out)
     );
+    assert!(
+        rms(&out[400..]) < 0.005,
+        "a tiny LIVE slice finishes its one-shot instead of sounding forever, got {}",
+        rms(&out[400..])
+    );
 
     // The Chopper wrapper exposes the same LIVE switch.
     let mut chopper = chopper_with_break();
