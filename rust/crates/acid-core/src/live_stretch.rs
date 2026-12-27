@@ -89,10 +89,7 @@ impl<'a> SampleWindow<'a> {
         } = bounds
         {
             let loop_len = loop_end - loop_start;
-            let mut pos = absolute;
-            if pos >= loop_end {
-                pos = loop_start + (pos - loop_end).rem_euclid(loop_len);
-            }
+            let pos = wrap_position(absolute, self.region, bounds)?;
             let value = read_interpolated(self.sample, pos, self.region, bounds);
             // The last 10 ms of the loop blends into the material that precedes the loop start, so a
             // wrap continues the wave wherever there is material before the loop start.
@@ -142,8 +139,8 @@ fn read_bounds(region: Region) -> ReadBounds {
 }
 
 /// Wrap an absolute position at the active loop, or return `None` when a one-shot
-/// position reaches the region end. This is the one place reading decides loop
-/// versus one-shot.
+/// position reaches the region end. `read_bounds` is the one place that chooses
+/// loop versus one-shot; this applies the chosen bounds.
 fn wrap_position(position: f64, region: Region, bounds: ReadBounds) -> Option<f64> {
     match bounds {
         ReadBounds::Loop { start, end } => {

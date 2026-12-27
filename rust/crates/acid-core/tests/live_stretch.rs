@@ -417,8 +417,10 @@ fn sample_window_matches_tape_region_loop_and_fade_rules() {
 #[test]
 fn sample_window_fades_are_exact_f64_values_rounded_once() {
     // One-shot end fade: the rule was refactored out of the old f32 `voice.rs::read_sample`
-    // into `f64` intermediates rounded once. Pin the exact result so the arithmetic cannot drift.
-    let sample = vec![0.3f32; 100];
+    // One-shot end fade: the rule was refactored out of the old f32 `voice.rs::read_sample`
+    // into `f64` intermediates rounded once. 0.1f32 is chosen so the f32 and f64 products round
+    // differently, pinning the single-rounding result so the arithmetic cannot drift.
+    let sample = vec![0.1f32; 100];
     let one_shot = SampleWindow::new(
         &sample,
         Region {
@@ -430,17 +432,17 @@ fn sample_window_fades_are_exact_f64_values_rounded_once() {
     );
     assert_eq!(
         one_shot.read(90.0),
-        Some(0.3f32),
+        Some(0.1f32),
         "fade starts at full level"
     );
     assert_eq!(
         one_shot.read(97.0),
-        Some(((0.3f32 as f64) * (3.0f64 / 10.0)) as f32),
+        Some(((0.1f32 as f64) * (3.0f64 / 10.0)) as f32),
         "one-shot end fade is value * remaining / fade_len"
     );
     assert_eq!(
         one_shot.read(99.0),
-        Some(((0.3f32 as f64) * (1.0f64 / 10.0)) as f32),
+        Some(((0.1f32 as f64) * (1.0f64 / 10.0)) as f32),
         "one-shot end fade approaches zero at the region end"
     );
 
