@@ -135,7 +135,7 @@ tests, mdBook guide and image capture recipe.
 - Produces: `ChopperMachine::set_live(bool)` and `Chopper::set_live(bool)`; `ChopperMachine` field `live: bool`
   (default false); `LIVE` branch in `start_voice`.
 
-- [ ] **Step 1: Write the failing tests** in `rust/crates/acid-core/tests/chopper.rs`:
+- [x] **Step 1: Write the failing tests** in `rust/crates/acid-core/tests/chopper.rs`:
   - `live_stretch_keeps_pitch_while_speed_changes_duration`: with `set_stretch(true)`, `set_live(true)` and no prepared
     rendition, `HALF` (`speed 0`) keeps dominant frequency within 20 Hz of `TONE_HZ` while still sounding in
     `3_600..5_400` and silent in `6_600..7_000` (the existing STRETCH HALF boundaries); `DOUBLE` (`speed 2`) keeps
@@ -167,8 +167,8 @@ tests, mdBook guide and image capture recipe.
     `note_on(SLICE_BASE, 1.0)` renders 1 000 finite zeros; a 128-sample 600 Hz break with `Grid::Sixteenth` renders
     2 000 samples that are all finite and not all zero (with `rms` > 0), and `Chopper::set_live(true)` compiles/plays
     through the `Chopper` wrapper.
-- [ ] **Step 2: Run and confirm failure** (`cargo test -p acid-core --test chopper live_stretch` — `set_live` missing).
-- [ ] **Step 3: Implement the engine changes in `rust/crates/acid-core/src/chopper.rs`.** Add `live: bool` (default
+- [x] **Step 2: Run and confirm failure** (`cargo test -p acid-core --test chopper live_stretch` — `set_live` missing).
+- [x] **Step 3: Implement the engine changes in `rust/crates/acid-core/src/chopper.rs`.** Add `live: bool` (default
   false) to `ChopperMachine`; add `set_live` on both `ChopperMachine` and `Chopper`. In `set_stretch` and `set_live`
   store the flag and call `self.pool.set_stretch(self.stretch && self.live)`. In `set_bpm` and `set_params` push
   `self.pool.set_tempo_speed(tape_speed(self.bpm, self.speed))` after updating `bpm`/`speed` (so `LIVE` follows tempo
@@ -177,9 +177,9 @@ tests, mdBook guide and image capture recipe.
   the existing prepared-rendition path with its fallbacks; else tape. After `voice.set_sample(sample, NATIVE_HZ, region)`,
   call `voice.set_stretch(live)`, `voice.set_tempo_speed(tape_speed(self.bpm, speed))` and then `voice.note_at(hz,
   accent, velocity)`.
-- [ ] **Step 4: Run the tests and full gates** from `rust/`: `cargo nextest run --workspace`,
+- [x] **Step 4: Run the tests and full gates** from `rust/`: `cargo nextest run --workspace`,
   `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`.
-- [ ] **Step 5: Commit** (`git add rust/crates/acid-core/src/chopper.rs rust/crates/acid-core/tests/chopper.rs && git
+- [x] **Step 5: Commit** (`git add rust/crates/acid-core/src/chopper.rs rust/crates/acid-core/tests/chopper.rs && git
   commit -m "Run the CHOPPER LIVE WSOLA stretch path in the core engine"`).
 
 ---
@@ -377,7 +377,19 @@ tests, mdBook guide and image capture recipe.
   the follow-up note that the next phase may apply the quality choice to all pitched sample players. Design committed
   on branch `phase-58-chopper-stretch-quality` as `Design the CHOPPER's HI-Q and LIVE stretch quality`; wishlist entry
   and design follow-up added.
-- **Task 1 (Core LIVE engine)** — not started.
+- **Task 1 (Core LIVE engine)** — done: `ChopperMachine`/`Chopper` gained `live: bool` (default false) and
+  `set_live(bool)`, `set_stretch`/`set_live` push `pool.set_stretch(stretch && live)`, `set_bpm`/`set_params` push
+  `pool.set_tempo_speed(tape_speed(bpm, speed))`, and `start_voice` has the `LIVE` branch over the original break and
+  slice region with per-voice `set_stretch`/`set_tempo_speed` before `note_at`. Tests added in
+  `crates/acid-core/tests/chopper.rs`: `live_stretch_keeps_pitch_while_speed_changes_duration`,
+  `live_stretch_follows_tempo_and_speed_while_sounding`,
+  `live_stretch_follows_tuning_and_transpose_without_changing_duration`,
+  `hi_q_stretch_keeps_note_on_tempo_snapshot_and_repitches_live`, `stretch_and_quality_are_sampled_at_note_on`,
+  `live_stretch_handles_empty_and_short_breaks_without_panicking`. Builder note: the LIVE tempo test's assertion
+  windows were corrected to the engine's actual 3000-sample NORM boundary (the plan's literal `3_200..4_000` is silent
+  for both runs at default tempo; the test distinguishes the doubled-tempo run ending at 2000 from the unchanged NORM
+  run still sounding in `2_200..2_800`). Gates from `rust/`: `cargo nextest run --workspace` 2770 passed, 1 skipped;
+  `cargo clippy --workspace --all-targets -- -D warnings` clean; `cargo fmt --check` clean.
 - **Task 2 (State, v51 save, renderer and pump)** — not started.
 - **Task 3 (QUALITY key, catalogue, tips, non-learnability)** — not started.
 - **Task 4 (Guide, pins, screenshots, help card)** — not started.

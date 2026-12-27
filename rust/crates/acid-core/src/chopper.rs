@@ -167,8 +167,10 @@ pub struct ChopperMachine {
     /// The `TUNING` knob position and performance transpose the voice applies.
     tuning_knob: f32,
     transpose: i32,
-    /// Whether the SPEED detents use the pitch-preserving stretched rendition instead of tape repitch.
+    /// Whether the SPEED detents use pitch-preserving stretch instead of tape repitch.
     stretch: bool,
+    /// Whether `STRETCH` uses the live WSOLA engine (`true`) instead of the prepared Signalsmith rendition (`false`).
+    live: bool,
     /// The prepared rendition of the current break for the current controls, when the UI has made one.
     stretched: Option<Arc<ChopperStretch>>,
 }
@@ -189,6 +191,7 @@ impl ChopperMachine {
             tuning_knob: Tone::LAUNCH.tuning,
             transpose: 0,
             stretch: false,
+            live: false,
             stretched: None,
         }
     }
@@ -224,17 +227,27 @@ impl ChopperMachine {
         self.speed = speed.min(2);
         self.tuning_knob = tone.tuning;
         self.pool.set_tone_and_lfos(tone, lfos);
+        self.pool.set_tempo_speed(tape_speed(self.bpm, self.speed));
     }
 
     /// The session tempo, clamped to the clock's range.
     pub fn set_bpm(&mut self, bpm: f32) {
         self.bpm = crate::timing::clamp_bpm(bpm);
+        self.pool.set_tempo_speed(tape_speed(self.bpm, self.speed));
     }
 
     /// Switch the `SPEED` detents between tape repitch (`false`) and pitch-preserving stretch (`true`). Sampled at
     /// note-on, so a sounding voice keeps the mode it was struck with.
     pub fn set_stretch(&mut self, on: bool) {
         self.stretch = on;
+        self.pool.set_stretch(self.stretch && self.live);
+    }
+
+    /// Switch `STRETCH` between the prepared `HI-Q` rendition (`false`) and the live `LIVE` WSOLA engine (`true`).
+    /// Sampled at note-on, so a sounding voice keeps the quality it was struck with.
+    pub fn set_live(&mut self, live: bool) {
+        self.live = live;
+        self.pool.set_stretch(self.stretch && self.live);
     }
 
     /// Supply the prepared stretch rendition of the current break, keyed by the controls that produced it. `None`
@@ -321,6 +334,7 @@ impl ChopperMachine {
     ) -> Option<usize> {
         let slice = self.slice_for(midi)?;
         let speed = self.speed;
+        let live = self.stretch && self.live;
         let tape = || {
             let sample = Arc::clone(&self.sample);
             let region = Region {
@@ -332,10 +346,20 @@ impl ChopperMachine {
             (sample, region, NATIVE_HZ * tape_speed(self.bpm, speed))
         };
         // `SPEED`, `STRETCH` and the session tempo are sampled at note-on: the voice's ratio is fixed when it is
-        // struck, and the MIDI note selects only the slice. In `STRETCH` the tempo and SPEED scale duration while the
-        // prepared rendition preserves pitch; the voice's tuning/transpose shifts pitch and the rendition was prepared
-        // to keep its duration.
-        let (sample, region, hz) = if self.stretch {
+        // struck, and the MIDI note selects only the slice. In `HI-Q` the tempo and SPEED scale duration through the
+        // prepared rendition while the voice's tuning/transpose shifts pitch; in `LIVE` the original break's slice is
+        // stretched by the voice's WSOLA engine, whose tempo speed the pool keeps current so live tempo and SPEED
+        // changes move the sounding slice.
+        let (sample, region, hz) = if live {
+            let sample = Arc::clone(&self.sample);
+            let region = Region {
+                start: slice.start,
+                end: slice.end,
+                sustain: None,
+            }
+            .clamped(sample.len());
+            (sample, region, NATIVE_HZ)
+        } else if self.stretch {
             let expected = rendered_len(
                 self.sample.len(),
                 self.bpm,
@@ -375,6 +399,10 @@ impl ChopperMachine {
         let velocity = (velocity.clamp(0.0, 1.0) * 127.0).round() as u8;
         let voice = self.pool.voice_mut(index);
         voice.set_sample(sample, NATIVE_HZ, region);
+        // Set the voice's own live-stretch request and tempo speed before `note_at`, so the note-on sample cannot
+        // race a service order; the pool re-states both for sounding voices each block.
+        voice.set_stretch(live);
+        voice.set_tempo_speed(tape_speed(self.bpm, speed));
         voice.note_at(hz, accent, velocity);
         Some(index)
     }
@@ -522,6 +550,12 @@ impl Chopper {
     /// Switch `HALF`/`DOUBLE` between tape repitch and pitch-preserving stretch; sampled at note-on.
     pub fn set_stretch(&mut self, on: bool) {
         self.player.machine.set_stretch(on);
+    }
+
+    /// Switch `STRETCH` between the prepared `HI-Q` rendition (`false`) and the live `LIVE` WSOLA engine (`true`);
+    /// sampled at note-on.
+    pub fn set_live(&mut self, live: bool) {
+        self.player.machine.set_live(live);
     }
 
     /// Supply the prepared stretched rendition of the current break; `None` falls back to tape speed.
