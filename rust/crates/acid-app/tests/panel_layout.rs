@@ -346,6 +346,26 @@ fn the_sample_face_keys_fit_at_every_scale() {
                 "sampler STRETCH clears the right cluster at {factor}x"
             );
         }
+        let quality = sample_stretch::quality_cell(&l, s);
+        assert!(
+            l.perform_top.contains_rect(quality),
+            "sampler QUALITY fits the upper row at {factor}x: {quality:?}"
+        );
+        assert!(
+            !quality.intersects(l.perform.area),
+            "sampler QUALITY clears the shared row at {factor}x"
+        );
+        assert!(
+            quality.left() >= stretch.right() && !quality.intersects(stretch),
+            "sampler QUALITY sits immediately right of STRETCH at {factor}x: {quality:?} vs {stretch:?}"
+        );
+        for kind in [DeviceKind::Sampler, DeviceKind::PolySampler] {
+            assert!(
+                !quality.intersects(row_repeat_random::repeat_random_rect(&l, s))
+                    && !quality.intersects(row_repeat_random::bars_cell(kind, &l, s)),
+                "sampler QUALITY clears the right cluster at {factor}x"
+            );
+        }
 
         // The CHOPPER's STRETCH and QUALITY keys fit left of its right cluster without overlapping each other.
         let chopper_stretch = chopper_panel::stretch_cell(&l, s);
@@ -374,11 +394,12 @@ fn the_sample_face_keys_fit_at_every_scale() {
             "CHOPPER STRETCH and QUALITY do not overlap at {factor}x"
         );
 
-        // The RE-PLAYER's three upper-row keys fit left of the right cluster without overlapping each other.
+        // The RE-PLAYER's four upper-row keys fit left of the right cluster without overlapping each other.
         let keys = [
             ("REPITCH", replayer_panel::repitch_rect(&l, s)),
             ("RESTART", replayer_panel::restart_rect(&l, s)),
             ("STRETCH", replayer_panel::stretch_rect(&l, s)),
+            ("QUALITY", replayer_panel::quality_rect(&l, s)),
         ];
         let repeat = row_repeat_random::repeat_random_rect(&l, s);
         let bars = row_repeat_random::bars_cell(DeviceKind::RePlayer, &l, s);

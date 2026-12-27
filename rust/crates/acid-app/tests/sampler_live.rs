@@ -4570,6 +4570,200 @@ fn a_sample_stretch_control_can_be_learned_from_the_face() {
     );
 }
 
+#[test]
+fn the_sampler_face_has_a_quality_key() {
+    let (mut panel, shared) = a_sampler();
+    let ctx = Context::default();
+    let screen = screen();
+    let l = layout(screen);
+    let s = scale(screen);
+    let quality = sample_stretch::quality_cell(&l, s);
+    let stretch = sample_stretch::stretch_cell(&l, s);
+    let repeat = row_repeat_random::repeat_random_rect(&l, s);
+    let bars = row_repeat_random::bars_cell(DeviceKind::Sampler, &l, s);
+
+    assert!(
+        l.perform_top.contains_rect(quality),
+        "QUALITY sits in the performance band's upper row: {quality:?}"
+    );
+    assert!(
+        quality.left() >= stretch.right() && !quality.intersects(stretch),
+        "QUALITY sits immediately right of STRETCH: {quality:?} vs {stretch:?}"
+    );
+    assert!(
+        !quality.intersects(repeat) && !quality.intersects(bars),
+        "QUALITY sits left of the right REPEAT RANDOM/BARS cluster"
+    );
+    assert!(
+        !quality.intersects(l.perform.area),
+        "the upper row is clear of the shared performance row"
+    );
+    assert_eq!(
+        sample_stretch_control::quality_control_id(DeviceKind::Sampler),
+        Some("sampler-quality"),
+        "the sampler quality key keeps its stable face id"
+    );
+
+    let frame = run_frame(&ctx, screen, &mut panel, &shared, vec![]);
+    let text = painted_text(&frame);
+    assert!(
+        text.iter().any(|line| line == "LIVE"),
+        "the sampler face paints LIVE: {text:?}"
+    );
+    assert!(
+        !text.iter().any(|line| line == "HI-Q"),
+        "HI-Q is not painted while LIVE is selected: {text:?}"
+    );
+    let palette = theme::palette(Scheme::Black);
+    let colour_of = |frame: &FullOutput, label: &str| {
+        painted_text_colours(frame)
+            .into_iter()
+            .find(|(text, _)| text == label)
+            .unwrap_or_else(|| panic!("{label} painted"))
+            .1
+    };
+    assert_eq!(
+        colour_of(&frame, "LIVE"),
+        palette.lit_ink,
+        "LIVE is lit at launch"
+    );
+    assert!(shared.stretch_live(), "the sample player launches LIVE");
+
+    let live_tip = hover(&ctx, &mut panel, &shared, screen, quality.center()).join(" ");
+    for word in [
+        "LIVE STRETCH",
+        "default",
+        "lighter",
+        "strings",
+        "pads",
+        "Click to switch to HI-Q",
+    ] {
+        assert!(
+            live_tip.contains(word),
+            "the LIVE tooltip says {word:?}: {live_tip:?}"
+        );
+    }
+
+    panel.dirty = false;
+    click_in(
+        &ctx,
+        screen,
+        &mut panel,
+        &shared,
+        quality.center(),
+        Modifiers::NONE,
+    );
+    assert!(!shared.stretch_live(), "clicking QUALITY switches to HI-Q");
+    assert!(panel.dirty, "switching QUALITY marks the session unsaved");
+    let hi = run_frame(&ctx, screen, &mut panel, &shared, vec![]);
+    let hi_text = painted_text(&hi);
+    assert!(
+        hi_text.iter().any(|line| line == "HI-Q"),
+        "the sampler face paints HI-Q after the click: {hi_text:?}"
+    );
+    assert!(
+        !hi_text.iter().any(|line| line == "LIVE"),
+        "LIVE is not painted while HI-Q is selected: {hi_text:?}"
+    );
+    assert_eq!(
+        painted_text_colours(&hi)
+            .into_iter()
+            .find(|(text, _)| text == "HI-Q")
+            .expect("HI-Q painted")
+            .1,
+        palette.silkscreen,
+        "HI-Q is dark"
+    );
+    let hi_tip = hover(&ctx, &mut panel, &shared, screen, quality.center()).join(" ");
+    for word in [
+        "HI-Q STRETCH",
+        "strings",
+        "pads",
+        "performance",
+        "Click to switch to LIVE",
+    ] {
+        assert!(
+            hi_tip.contains(word),
+            "the HI-Q tooltip says {word:?}: {hi_tip:?}"
+        );
+    }
+
+    panel.dirty = false;
+    click_in(
+        &ctx,
+        screen,
+        &mut panel,
+        &shared,
+        quality.center(),
+        Modifiers::NONE,
+    );
+    assert!(
+        shared.stretch_live(),
+        "clicking QUALITY again returns to LIVE"
+    );
+    assert!(panel.dirty, "switching back marks the session unsaved");
+}
+
+#[test]
+fn the_sampler_quality_key_is_not_learnable() {
+    use acid_app::chopper_control::ChopperControl;
+
+    let (mut panel, shared) = a_sampler();
+    let ctx = Context::default();
+    let screen = screen();
+    let l = layout(screen);
+    let s = scale(screen);
+    let quality = sample_stretch::quality_cell(&l, s);
+    let target_colour = theme::palette(Scheme::Black).learn_target;
+
+    assert_eq!(
+        ChopperControl::ALL.len(),
+        4,
+        "quality adds no learnable chopper control"
+    );
+
+    acid_app::ui::learn::cancel(&panel.performance);
+    panel.learn = acid_app::ui::learn::Step::Choosing;
+    let frame = run_frame(
+        &ctx,
+        screen,
+        &mut panel,
+        &shared,
+        vec![Event::PointerMoved(quality.center())],
+    );
+    let bounds = panel::learn_highlight_bounds(quality, s);
+    assert!(
+        !painted_strokes(&frame).iter().any(|(drawn, stroke)| {
+            stroke.color == target_colour
+                && (drawn.center() - bounds.center()).length() < 1.0
+                && (drawn.width() - bounds.width()).abs() < 1.0
+                && (drawn.height() - bounds.height()).abs() < 1.0
+        }),
+        "the quality key wears no learn outline while choosing"
+    );
+    click_in(
+        &ctx,
+        screen,
+        &mut panel,
+        &shared,
+        quality.center(),
+        Modifiers::NONE,
+    );
+    assert_eq!(
+        panel.learn,
+        acid_app::ui::learn::Step::Choosing,
+        "clicking the quality key does not pick a learn target"
+    );
+    assert!(
+        !panel.performance.learning(),
+        "the quality key does not start listening for a controller"
+    );
+    assert!(
+        shared.stretch_live(),
+        "clicking the quality key during LEARN changes nothing"
+    );
+}
+
 // The live audio path with HI-Q selected: the renderer passes the shared quality to the machine.
 
 #[test]

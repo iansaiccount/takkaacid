@@ -1,5 +1,5 @@
 //! The RE-PLAYER's face: the six tone dials and `START`, `ADSR`, both LFO boxes, the shared performance row, the
-//! sample heading and card, and the `REPITCH`/`RESTART`/`STRETCH` keys in the performance band's upper row.
+//! sample heading and card, and the `REPITCH`/`RESTART`/`STRETCH`/`QUALITY` keys in the performance band's upper row.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -15,7 +15,7 @@ use super::{
     sample_stretch, sampler_panel, text, theme, tips, transport,
 };
 
-/// The width of one `REPITCH`/`RESTART`/`STRETCH` key in design pixels, and the gap between them.
+/// The width of one `REPITCH`/`RESTART`/`STRETCH`/`QUALITY` key in design pixels, and the gap between them.
 const KEY_WIDTH: f32 = 96.0;
 const KEY_GAP: f32 = 6.0;
 
@@ -58,9 +58,14 @@ fn stretch_slot() -> usize {
         .count()
 }
 
-/// How many switch keys share the performance band's upper row: the catalogue's switches and the shared `STRETCH` key.
+/// The shared `QUALITY` key's slot in the upper row: the fourth switch, immediately after `STRETCH`.
+fn quality_slot() -> usize {
+    stretch_slot() + 1
+}
+
+/// How many switch keys share the performance band's upper row: the catalogue's switches, `STRETCH` and `QUALITY`.
 fn switch_count() -> f32 {
-    stretch_slot() as f32 + 1.0
+    quality_slot() as f32 + 1.0
 }
 
 /// The rect of one fixed switch slot in the performance band's upper row.
@@ -111,6 +116,11 @@ pub fn restart_rect(l: &layout::PanelLayout, s: f32) -> Rect {
 /// The shared `STRETCH` key's rect: the third switch slot after `REPITCH` and `RESTART` in the upper row.
 pub fn stretch_rect(l: &layout::PanelLayout, s: f32) -> Rect {
     switch_slot_rect(l, s, stretch_slot())
+}
+
+/// The shared `QUALITY` key's rect: the fourth switch slot, immediately right of `STRETCH` in the upper row.
+pub fn quality_rect(l: &layout::PanelLayout, s: f32) -> Rect {
+    switch_slot_rect(l, s, quality_slot())
 }
 
 /// The sample card's rect inside `panel`: centred, as wide as its waveform wants, and no taller than a card.
@@ -225,7 +235,7 @@ fn dim_palette(p: &theme::Palette) -> theme::Palette {
 }
 
 /// Draw the RE-PLAYER face: the six tone dials and `START`, the `ADSR` and LFO boxes, the sample heading and the shared
-/// performance row, with `REPITCH`/`RESTART` and the shared `STRETCH` key in the band's upper row.
+/// performance row, with `REPITCH`/`RESTART` and the shared `STRETCH`/`QUALITY` keys in the band's upper row.
 pub(super) fn draw(
     state: &mut PanelState,
     shared: &SharedState,
@@ -365,7 +375,7 @@ fn draw_start(
     }
 }
 
-/// The `REPITCH`, `RESTART` and shared `STRETCH` toggle keys in the performance band's upper row.
+/// The `REPITCH`, `RESTART` and shared `STRETCH`/`QUALITY` toggle keys in the performance band's upper row.
 #[allow(clippy::too_many_arguments)]
 fn draw_keys(
     state: &mut PanelState,
@@ -425,6 +435,7 @@ fn draw_keys(
         }
     }
     sample_stretch::draw(state, shared, ui, stretch_rect(l, s), s, p, learning);
+    sample_stretch::draw_quality(state, shared, ui, quality_rect(l, s), s, p, learning);
 }
 
 /// What the sample heading says: the loaded sample's name, `MISSING` when a saved name has no audio behind it, and

@@ -1095,6 +1095,218 @@ fn the_replayer_stretch_can_be_learned_from_the_face() {
     );
 }
 
+#[test]
+fn the_replayer_face_has_a_quality_key() {
+    let (mut panel, shared) = a_replayer();
+    let ctx = Context::default();
+    let screen = design_screen();
+    let l = layout(screen);
+    let s = scale(screen);
+    let repitch = replayer_panel::repitch_rect(&l, s);
+    let restart = replayer_panel::restart_rect(&l, s);
+    let stretch = replayer_panel::stretch_rect(&l, s);
+    let quality = replayer_panel::quality_rect(&l, s);
+    let repeat = row_repeat_random::repeat_random_rect(&l, s);
+    let bars = row_repeat_random::bars_cell(DeviceKind::RePlayer, &l, s);
+
+    let keys = [
+        ("REPITCH", repitch),
+        ("RESTART", restart),
+        ("STRETCH", stretch),
+        ("QUALITY", quality),
+    ];
+    for (index, (label, rect)) in keys.iter().enumerate() {
+        assert!(
+            l.perform_top.contains_rect(*rect),
+            "{label} sits in the performance band's upper row: {rect:?}"
+        );
+        assert!(
+            !rect.intersects(l.perform.area),
+            "{label} clears the shared performance row"
+        );
+        assert!(
+            !rect.intersects(repeat) && !rect.intersects(bars),
+            "{label} clears the right REPEAT RANDOM/BARS cluster"
+        );
+        for (other_label, other) in keys.iter().skip(index + 1) {
+            assert!(
+                !rect.intersects(*other),
+                "{label} and {other_label} do not overlap"
+            );
+        }
+    }
+    assert!(
+        repitch.left() < restart.left()
+            && restart.left() < stretch.left()
+            && stretch.left() < quality.left(),
+        "the four keys run left to right REPITCH, RESTART, STRETCH, QUALITY"
+    );
+    assert_eq!(
+        sample_stretch_control::quality_control_id(DeviceKind::RePlayer),
+        Some("replayer-quality"),
+        "the RE-PLAYER quality key keeps its stable face id"
+    );
+
+    let frame = run_frame(&ctx, screen, &mut panel, &shared, vec![]);
+    let text = painted_text(&frame);
+    assert!(
+        text.iter().any(|line| line == "LIVE"),
+        "the RE-PLAYER face paints LIVE: {text:?}"
+    );
+    assert!(
+        !text.iter().any(|line| line == "HI-Q"),
+        "HI-Q is not painted while LIVE is selected: {text:?}"
+    );
+    let palette = theme::palette(Scheme::Black);
+    let colour_of = |frame: &FullOutput, label: &str| {
+        painted_text_colours(frame)
+            .into_iter()
+            .find(|(text, _)| text == label)
+            .unwrap_or_else(|| panic!("{label} painted"))
+            .1
+    };
+    assert_eq!(
+        colour_of(&frame, "LIVE"),
+        palette.lit_ink,
+        "LIVE is lit at launch"
+    );
+    assert!(shared.stretch_live(), "the sample player launches LIVE");
+
+    let live_tip = hover(&ctx, &mut panel, &shared, screen, quality.center()).join(" ");
+    for word in [
+        "LIVE STRETCH",
+        "default",
+        "lighter",
+        "strings",
+        "pads",
+        "Click to switch to HI-Q",
+    ] {
+        assert!(
+            live_tip.contains(word),
+            "the LIVE tooltip says {word:?}: {live_tip:?}"
+        );
+    }
+
+    panel.dirty = false;
+    click_in(
+        &ctx,
+        screen,
+        &mut panel,
+        &shared,
+        quality.center(),
+        Modifiers::NONE,
+    );
+    assert!(!shared.stretch_live(), "clicking QUALITY switches to HI-Q");
+    assert!(panel.dirty, "switching QUALITY marks the session unsaved");
+    let hi = run_frame(&ctx, screen, &mut panel, &shared, vec![]);
+    let hi_text = painted_text(&hi);
+    assert!(
+        hi_text.iter().any(|line| line == "HI-Q"),
+        "the RE-PLAYER face paints HI-Q after the click: {hi_text:?}"
+    );
+    assert!(
+        !hi_text.iter().any(|line| line == "LIVE"),
+        "LIVE is not painted while HI-Q is selected: {hi_text:?}"
+    );
+    assert_eq!(
+        painted_text_colours(&hi)
+            .into_iter()
+            .find(|(text, _)| text == "HI-Q")
+            .expect("HI-Q painted")
+            .1,
+        palette.silkscreen,
+        "HI-Q is dark"
+    );
+    let hi_tip = hover(&ctx, &mut panel, &shared, screen, quality.center()).join(" ");
+    for word in [
+        "HI-Q STRETCH",
+        "strings",
+        "pads",
+        "performance",
+        "Click to switch to LIVE",
+    ] {
+        assert!(
+            hi_tip.contains(word),
+            "the HI-Q tooltip says {word:?}: {hi_tip:?}"
+        );
+    }
+
+    panel.dirty = false;
+    click_in(
+        &ctx,
+        screen,
+        &mut panel,
+        &shared,
+        quality.center(),
+        Modifiers::NONE,
+    );
+    assert!(
+        shared.stretch_live(),
+        "clicking QUALITY again returns to LIVE"
+    );
+    assert!(panel.dirty, "switching back marks the session unsaved");
+}
+
+#[test]
+fn the_replayer_quality_key_is_not_learnable() {
+    use acid_app::chopper_control::ChopperControl;
+
+    let (mut panel, shared) = a_replayer();
+    let ctx = Context::default();
+    let screen = design_screen();
+    let l = layout(screen);
+    let s = scale(screen);
+    let quality = replayer_panel::quality_rect(&l, s);
+    let target_colour = theme::palette(Scheme::Black).learn_target;
+
+    assert_eq!(
+        ChopperControl::ALL.len(),
+        4,
+        "quality adds no learnable chopper control"
+    );
+
+    ui::learn::cancel(&panel.performance);
+    panel.learn = Step::Choosing;
+    let frame = run_frame(
+        &ctx,
+        screen,
+        &mut panel,
+        &shared,
+        vec![Event::PointerMoved(quality.center())],
+    );
+    let bounds = panel::learn_highlight_bounds(quality, s);
+    assert!(
+        !painted_strokes(&frame).iter().any(|(drawn, stroke)| {
+            stroke.color == target_colour
+                && (drawn.center() - bounds.center()).length() < 1.0
+                && (drawn.width() - bounds.width()).abs() < 1.0
+                && (drawn.height() - bounds.height()).abs() < 1.0
+        }),
+        "the quality key wears no learn outline while choosing"
+    );
+    click_in(
+        &ctx,
+        screen,
+        &mut panel,
+        &shared,
+        quality.center(),
+        Modifiers::NONE,
+    );
+    assert_eq!(
+        panel.learn,
+        Step::Choosing,
+        "clicking the quality key does not pick a learn target"
+    );
+    assert!(
+        !panel.performance.learning(),
+        "the quality key does not start listening for a controller"
+    );
+    assert!(
+        shared.stretch_live(),
+        "clicking the quality key during LEARN changes nothing"
+    );
+}
+
 // The live audio path with HI-Q selected: the renderer passes the shared quality to the RE-PLAYER.
 
 #[test]
