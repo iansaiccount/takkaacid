@@ -1,15 +1,15 @@
 //! The CHOPPER's face: the six tone dials and `SPEED`, the `ADSR`/`LFO1`/`LFO2` boxes, the break heading, the shared
-//! performance row whose upper row draws `RESET`, `REPEAT RANDOM` and `BARS`, with `AMOUNT` in the shared row's `SCALE`
-//! cell, and no `ZONE`/`PATCH` or patch card.
+//! performance row whose upper row draws `STRETCH` at the left and `RESET`, `REPEAT RANDOM` and `BARS` at the right,
+//! with `AMOUNT` in the shared row's `SCALE` cell, and no `ZONE`/`PATCH` or patch card.
 //!
 //! It is the sampler/RE-PLAYER panel family: the tone dials are `crate::knobs::Knob`'s six (the sampler's tone is the
 //! 303's tone, and the chopper's too), and the `ADSR` and LFO boxes are the shared `row_env`/`row_lfo` rows. The controls
-//! the chopper adds of its own — `SPEED`, `REPEAT RANDOM` and `AMOUNT` — live in `crate::chopper_control`'s catalogue,
-//! so the face and the performance map read one list.
+//! the chopper adds of its own — `SPEED`, `REPEAT RANDOM`, `AMOUNT` and `STRETCH` — live in `crate::chopper_control`'s
+//! catalogue, so the face and the performance map read one list.
 
 use std::sync::Arc;
 
-use eframe::egui::{self, Align2, Rect, Ui};
+use eframe::egui::{self, Align2, Pos2, Rect, Ui, vec2};
 
 use crate::chopper_control::{
     ChopperControl, SPEED_CAPTIONS, speed_caption, speed_position, speed_step,
@@ -24,6 +24,9 @@ use super::{
 /// The `SPEED` selector's stable interaction/focus id.
 pub const SPEED_SELECTOR_ID: &str = "chopper-speed";
 
+/// The `STRETCH` key's width in design pixels, at the left of the performance band's upper row.
+const STRETCH_KEY_WIDTH: f32 = 104.0;
+
 /// The stable drag/interaction id of one tone dial; kept here so a rename cannot slip past the test.
 fn tone_knob_id(slot_index: usize) -> egui::Id {
     egui::Id::unique(("chopper-knob", slot_index))
@@ -35,12 +38,21 @@ pub(super) fn control_id(control: ChopperControl) -> &'static str {
         ChopperControl::Speed => SPEED_SELECTOR_ID,
         ChopperControl::RepeatRandom => "chopper-repeat-random",
         ChopperControl::Amount => "chopper-amount",
+        ChopperControl::Stretch => "chopper-stretch",
     }
 }
 
 /// The `SPEED` selector's cell: the seventh of the tone row, where the acid keeps its `ACCENT`.
 pub fn speed_cell(l: &layout::PanelLayout) -> Rect {
     sampler_panel::tone_cells(l)[sampler_panel::dials().count()]
+}
+
+/// The CHOPPER's `STRETCH` key cell: the left side of the performance band's upper row.
+pub fn stretch_cell(l: &layout::PanelLayout, _s: f32) -> Rect {
+    let row = l.perform_top;
+    let unit = (row.height() / layout::PERFORM_TOP_ROW_HEIGHT).max(0.0);
+    let width = (STRETCH_KEY_WIDTH * unit).min(row.width()).max(0.0);
+    Rect::from_min_size(Pos2::new(row.left(), row.top()), vec2(width, row.height()))
 }
 
 /// The CHOPPER's `REPEAT RANDOM` key rect, delegated to the shared upper-row cluster so existing tests keep naming it.
@@ -134,6 +146,57 @@ pub(super) fn draw(
     break_card::draw_heading(state, shared, ui, l, s, p);
     row_lfo::draw(state, shared, ui, l, s, p, "chopper-lfo");
     row_perform::draw(state, shared, ui, l, s, p);
+    draw_stretch(state, shared, ui, l, s, p);
+}
+
+/// The `STRETCH` toggle key in the performance band's left side: lit when `SPEED` keeps pitch while changing duration.
+fn draw_stretch(
+    state: &mut PanelState,
+    shared: &SharedState,
+    ui: &mut Ui,
+    l: &layout::PanelLayout,
+    s: f32,
+    p: &theme::Palette,
+) {
+    let control = ChopperControl::Stretch;
+    let lit = shared.chopper_stretch();
+    let rect = stretch_cell(l, s);
+    let learning = learn::active(state.learn);
+    let target = control.learn_target(state.face_device());
+    if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
+        panel::learn_highlight(ui.painter(), rect, s, p, outline);
+    }
+    let clicked = controls::switch_key(
+        ui,
+        state,
+        controls::Key {
+            id: control_id(control),
+            rect,
+            label: if lit {
+                control.label()
+            } else {
+                ChopperControl::Speed.label()
+            },
+            lit,
+            control: if lit {
+                control.tip()
+            } else {
+                tips::Control::ChopperSpeedMode
+            },
+            target: Some(target),
+        },
+        p,
+    );
+    if !clicked {
+        return;
+    }
+    if learning {
+        let performance = Arc::clone(&state.performance);
+        learn::pick(state, &performance, target);
+    } else {
+        control.publish(shared, if lit { 0.0 } else { 1.0 });
+        state.dirty = true;
+    }
 }
 
 /// The `SPEED` stepper in the seventh tone cell: three detents captioned `HALF`, `NORM` and `DOUBLE`.

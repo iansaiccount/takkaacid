@@ -14,7 +14,7 @@ The right cluster is aligned under the upper row: `RANDOM` sits directly below `
 dials spread evenly to its right, and the last dial's right edge ends at the same wall as `BARS`. On a CHOPPER the last
 dial in that row is `AMOUNT` where every other face keeps `CHROM`. Every non-drum face carries `REPEAT RANDOM` and `BARS` in
 the 30 px upper row above the shared row; the RE-PLAYER keeps its `REPITCH` and `RESTART` keys at the left of that row, and
-the CHOPPER puts its `RESET` key there. The sampler and FM machine put their `ADSR`, `LFO1` and `LFO2` boxes in the row
+the CHOPPER puts its `SPEED`/`STRETCH` mode key at the far left and its `RESET` key left of `REPEAT RANDOM`. The sampler and FM machine put their `ADSR`, `LFO1` and `LFO2` boxes in the row
 beneath their tone dials, and the sampler's patch select sits in the open middle of the shared row.
 
 ## `REPEAT RANDOM` and `BARS`
@@ -30,8 +30,8 @@ Every `BARS`-th bar wrap, `REPEAT RANDOM` rolls the **live** pattern and the bar
   and scale dials `RANDOM` uses — a step line on the 303 and sampler, a chord progression on the roll faces.
 - On the CHOPPER it re-chops the slice triggers with **`AMOUNT`**: each step, with probability `AMOUNT`, gets a fresh
   coin-flip gate and a random slice from the slice notes, and otherwise keeps its gate and slice. `AMOUNT` at zero moves
-  nothing; at the far right every step re-rolls every `BARS` bars. The chopper's `RESET` key sits in the upper row's left
-  slot and restores the whole break in order.
+  nothing; at the far right every step re-rolls every `BARS` bars. The chopper's `RESET` key sits in the upper row left of
+  `REPEAT RANDOM` and restores the whole break in order, with the `SPEED`/`STRETCH` mode key at the far left of that row.
 
 While `REPEAT RANDOM` is on the stored bank pattern is never touched: the roll publishes a new live pattern through the
 same channel `RANDOM` uses, which is what the audio callback plays and what song record and clip automation read. Turning

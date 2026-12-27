@@ -8,6 +8,16 @@ pub fn tuning_semitones(k: f32) -> f32 {
     -12.0 + 24.0 * k.clamp(0.0, 1.0)
 }
 
+/// The pitch shift in semitones from the `TUNING` knob and a performance transpose.
+pub fn pitch_semitones(tuning_knob: f32, transpose: i32) -> f32 {
+    tuning_semitones(tuning_knob) + transpose as f32
+}
+
+/// The frequency multiplier the voice applies from the `TUNING` knob and a performance transpose.
+pub fn pitch_ratio(tuning_knob: f32, transpose: i32) -> f32 {
+    2.0f32.powf(pitch_semitones(tuning_knob, transpose) / 12.0)
+}
+
 /// CUT OFF: logarithmic, 80 Hz to 8 kHz.
 pub fn cutoff_hz(k: f32) -> f32 {
     log_map(k, 80.0, 8_000.0)

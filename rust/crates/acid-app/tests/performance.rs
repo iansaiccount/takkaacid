@@ -3574,14 +3574,28 @@ fn a_chopper_control_learns_from_a_cc() {
     assert!(apply_cc(&rack, "any", 0, 3, 127));
     assert!(!shared.repeat_random());
 
+    // STRETCH is a toggle too: no pickup, and it flips on the press edge.
+    let stretch = PerformanceTarget::Chopper {
+        device: DeviceScope::Device(number),
+        control: ChopperControl::Stretch,
+    };
+    cc_map(&rack, vec![(4, stretch)]);
+    assert!(!shared.chopper_stretch(), "STRETCH launches off");
+    assert!(apply_cc(&rack, "any", 0, 4, 127));
+    assert!(shared.chopper_stretch());
+    let _ = apply_cc(&rack, "any", 0, 4, 0);
+    assert!(shared.chopper_stretch());
+    assert!(apply_cc(&rack, "any", 0, 4, 127));
+    assert!(!shared.chopper_stretch());
+
     // A target on a device that is gone resolves to None, so the CC is left to the router.
     let stale = PerformanceTarget::Chopper {
         device: DeviceScope::Device(99),
         control: ChopperControl::Speed,
     };
-    cc_map(&rack, vec![(4, stale)]);
-    assert!(!apply_cc(&rack, "any", 0, 4, 0));
-    assert!(!apply_cc(&rack, "any", 0, 4, 127));
+    cc_map(&rack, vec![(5, stale)]);
+    assert!(!apply_cc(&rack, "any", 0, 5, 0));
+    assert!(!apply_cc(&rack, "any", 0, 5, 127));
 }
 
 #[test]
@@ -3597,6 +3611,12 @@ fn chopper_targets_are_in_the_device_section() {
             "REPEAT RANDOM",
         ),
         (ChopperControl::Amount, TargetKind::Dial, true, "AMOUNT"),
+        (
+            ChopperControl::Stretch,
+            TargetKind::Toggle,
+            false,
+            "STRETCH",
+        ),
     ] {
         let focused = PerformanceTarget::Chopper {
             device: DeviceScope::Focused,
@@ -3631,6 +3651,7 @@ fn saved_chopper_control_bytes_are_pinned() {
         (ChopperControl::Speed, 0u8),
         (ChopperControl::RepeatRandom, 1),
         (ChopperControl::Amount, 2),
+        (ChopperControl::Stretch, 3),
     ] {
         let target = PerformanceTarget::Chopper {
             device: DeviceScope::Focused,

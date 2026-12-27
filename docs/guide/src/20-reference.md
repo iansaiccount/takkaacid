@@ -63,7 +63,7 @@ the four sends, `PRE`/`POST`, `SOLO`, `MUTE`, `KEY LOCK` and `AUTO LOCK`,
 and the focused band's six knobs, two switches and `ON`, each either for the focused row or an explicit device/band
 (`DEV n <name>`, `TRACK FX 1`, `GLOBAL EQ` and so on). The face's tone dials, `SWING`, `PATTERN`, octave, transpose and
 `REVERSE`, the sampler's and polysampler's `ZONE`, the FM machine's `ALGO`, the RE-PLAYER's `START`, `REPITCH` and
-`RESTART`, the CHOPPER's `SPEED`, `REPEAT RANDOM` and `AMOUNT`, all the sampler-family machines' LFOs and their amp-envelope dials, and the selected drum voice's dials, filter,
+`RESTART`, the CHOPPER's `STRETCH`, `SPEED`, `REPEAT RANDOM` and `AMOUNT`, all the sampler-family machines' LFOs and their amp-envelope dials, and the selected drum voice's dials, filter,
 hit and mute can all be taught too. The timeline's drawn lane arm icons,
 the deck's `RECORD`, `BACK` and `FWD` keys, and the `PERFORMANCE` rows for `RECORD`, `ARM NOTE`, `ARM AUTO`, `BAR BACK` and
 `BAR FORWARD` can be taught too.
@@ -141,7 +141,8 @@ be taught with `LEARN`, and neither is saved with the session or a rack file.
 
 | Gesture | What it does |
 |---|---|
-| click `SPEED`'s up/down keys | step the break's playback rate through `HALF`, `NORM` and `DOUBLE`, wrapping at the ends; `HALF` is an octave down, `NORM` the break's own speed, `DOUBLE` an octave up |
+| click the mode key (`SPEED` / `STRETCH`) | switch between tape-style `SPEED` and pitch-preserving `STRETCH`; the key reads `SPEED` when off (the launch state) and `STRETCH` when on; with `STRETCH` off `SPEED` and the tempo repitch like tape, with it on they change duration at the same pitch and `TRANS`/`TUNING` shift pitch without changing duration |
+| click `SPEED`'s up/down keys | step the break's absolute playback rate through `HALF`, `NORM` and `DOUBLE`, wrapping at the ends; at the default 130 BPM `HALF` is 0.5, `NORM` 1 and `DOUBLE` 2; the session tempo scales every rate on top, so raising it repitches the break in `SPEED` mode and shortens it at the same pitch in `STRETCH` mode |
 | drag `AMOUNT` | how much `REPEAT RANDOM` changes every `BARS` bars: at the left nothing moves, at the right every step re-rolls its gate and slice |
 | click `REPEAT RANDOM` | re-chop the live pattern's slice triggers every `BARS` bars; off at launch, and turning it off commits the evolved pattern into the bank like a hand edit |
 | click `BARS`'s up/down keys | step the cadence one bar at a time through `1`–`16`, wrapping at both ends; the well prints the number with `BARS` right-aligned |
@@ -377,15 +378,17 @@ patch box. The first six tone cells are `TUNING`, `CUT OFF`, `RESONANCE`, `ENV M
 the `SPEED` selector, a well reading `HALF`, `NORM` or `DOUBLE` with up/down keys beside it (`NORM` at launch). Below are
 the `ADSR`, `LFO1` and `LFO2` boxes with the sampler's captions, including `RETRIG`. The shared performance row holds the
 break heading in its open middle — `NO BREAK` before a break is loaded, `MISSING` when a saved break cannot be found or
-decoded, else the break's name — and `AMOUNT` in its `SCALE` cell where other faces keep `CHROM`; the band's upper row holds `RESET` at the left, then `REPEAT RANDOM` and `BARS`. Clicking
+decoded, else the break's name — and `AMOUNT` in its `SCALE` cell where other faces keep `CHROM`; the band's upper row holds the `SPEED`/`STRETCH` mode key at the left, then `RESET`, `REPEAT RANDOM` and `BARS`. Clicking
 the heading opens the `BREAK` card: a whole-break waveform with draggable `START` and `END` lines, the two seconds fields,
 `LOAD`, `BANKS` and `CLOSE`; edits apply live and re-slice at once, `LOAD` opens the sample browser, and invalid marker
 text says `that is not a time in seconds`. `BANKS` opens the `BREAK BANKS` picker: a `BANK:` selector over the nine
 bundled genre banks `Funk`, `Hip-Hop`, `Jungle/DnB`, `Breakbeat`, `House`, `Techno`, `Dub`, `IDM` and `Rock` (eight breaks
 each), then `YOUR BREAKS`, with `IMPORT BREAK`, `PREV`/`NEXT`, `PAGE n / m` and `CLOSE`. The break heading, card and picker
-are not learnable; `SPEED`, `REPEAT RANDOM` and `AMOUNT` are. Its roll is the shared one (above), limited to the slice
+are not learnable; `STRETCH`, `SPEED`, `REPEAT RANDOM` and `AMOUNT` are. Its roll is the shared one (above), limited to the slice
 rows; slice `i` is MIDI `36 + i` and a note plays its section without changing pitch; `SPEED` repitches the break (`HALF`
-an octave down, `DOUBLE` an octave up) at note-on, and `REPEAT RANDOM` re-chops the live pattern's slice triggers every `BARS` bars (1–16, stepped one bar at a time by its up/down keys, with `Shift+N` toggling it) using `AMOUNT` as the per-step probability on each cadence roll and playing the bars between unchanged, leaving the stored bank pattern untouched.
+an octave down, `DOUBLE` an octave up) at note-on when the mode key reads `SPEED`, and with it on `STRETCH` they change
+duration at the same pitch while `TRANS`/`TUNING` shift pitch without changing duration; the key starts as `SPEED` and is
+saved with the session, and `SPEED`, the mode key and the tempo are sampled at note-on. `REPEAT RANDOM` re-chops the live pattern's slice triggers every `BARS` bars (1–16, stepped one bar at a time by its up/down keys, with `Shift+N` toggling it) using `AMOUNT` as the per-step probability on each cadence roll and playing the bars between unchanged, leaving the stored bank pattern untouched.
 
 **The FM machine's face.** `FM` is the fifth kind: the six tone dials (`TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`,
 `ACCENT`) and `ALGO` in the seventh cell as a digital display with up/down keys choosing one of the thirty-two algorithms (click the display or its keys, then `up`/`down` cycle them); the tone row sits above one row of three effect-style boxes — **`ADSR`** first (`ATTACK`, `DECAY`, `SUSTAIN` and `RELEASE`), then **`LFO1`** and **`LFO2`** — whose amp envelope launches neutral (0 ms attack/release, 100 % sustain) so the DX7 envelopes stay in charge until `ATTACK`, `SUSTAIN` or `RELEASE` moves; each LFO box has its five controls; the shared performance row is below, with the patch heading (`FM INIT` at

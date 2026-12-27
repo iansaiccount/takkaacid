@@ -7,11 +7,14 @@ use std::sync::Arc;
 
 use acid_core::adsr::AmpEnvSettings;
 use acid_core::analysis::{dominant_hz, rms};
-use acid_core::chopper::{Chopper, ChopperMachine, SLICE_BASE, play_in_order};
+use acid_core::chopper::{
+    Chopper, ChopperMachine, ChopperStretch, SLICE_BASE, play_in_order, stretch_rate,
+};
 use acid_core::lfo::Setting;
 use acid_core::pattern::{DEFAULT_VELOCITY, Grid, Note, Pattern};
 use acid_core::pitch::Pitch;
 use acid_core::sampler::Tone;
+use acid_core::stretch::stretch_offline;
 
 const SR: f32 = 48_000.0;
 const TONE_HZ: f32 = 600.0;
@@ -456,4 +459,440 @@ fn play_in_order_is_every_slice_once_in_order() {
             assert!(!note.accent, "the default plays every slice plainly");
         }
     }
+}
+
+fn stretched_with(
+    sample: &[f32],
+    speed: u8,
+    tempo_bpm: f32,
+    tuning_knob: f32,
+    transpose: i32,
+) -> Arc<ChopperStretch> {
+    let rate = stretch_rate(tempo_bpm, speed, tuning_knob, transpose);
+    Arc::new(ChopperStretch {
+        speed,
+        tempo_bpm,
+        tuning_knob,
+        transpose,
+        sample_rate: SR,
+        sample: stretch_offline(sample, SR, rate).into(),
+    })
+}
+
+fn stretched_for(sample: &[f32], speed: u8) -> Arc<ChopperStretch> {
+    stretched_with(sample, speed, acid_core::timing::DEFAULT_BPM, 0.5, 0)
+}
+
+#[test]
+fn stretch_mode_keeps_pitch_while_speed_repitches() {
+    let sample = sine_break(1.0);
+    let render_at_half = |stretch: bool| {
+        let mut machine = chopper_machine(Arc::clone(&sample), 0.0, 1.0, Grid::Sixteenth, 0);
+        machine.set_stretched(Some(stretched_for(&sample, 0)));
+        machine.set_stretch(stretch);
+        machine.note_on(SLICE_BASE, 1.0);
+        render_machine(&mut machine, 7_000)
+    };
+    let norm = {
+        let mut machine = chopper_machine(Arc::clone(&sample), 0.0, 1.0, Grid::Sixteenth, 1);
+        machine.note_on(SLICE_BASE, 1.0);
+        render_machine(&mut machine, 7_000)
+    };
+    let stretched = render_at_half(true);
+    let tape = render_at_half(false);
+
+    let stretched_hz = dominant_hz(&stretched[100..1_300], SR);
+    assert!(
+        (stretched_hz - TONE_HZ).abs() < 20.0,
+        "STRETCH HALF keeps the break's 600 Hz pitch, got {stretched_hz}"
+    );
+    let tape_hz = dominant_hz(&tape[100..1_300], SR);
+    assert!(
+        (tape_hz - TONE_HZ / 2.0).abs() < 20.0,
+        "SPEED HALF repitches an octave down, got {tape_hz}"
+    );
+
+    // STRETCH HALF lasts about twice the NORM slice (3000 samples -> 6000), while NORM has ended by then.
+    assert!(
+        rms(&stretched[3_600..5_400]) > 0.1,
+        "STRETCH HALF still plays its second half, got {}",
+        rms(&stretched[3_600..5_400])
+    );
+    assert!(
+        rms(&norm[3_600..5_400]) < 0.005,
+        "NORM ends at its 3000-sample slice boundary, got {}",
+        rms(&norm[3_600..5_400])
+    );
+    assert!(
+        rms(&stretched[6_600..7_000]) < 0.005,
+        "STRETCH HALF ends at twice the NORM slice, got {}",
+        rms(&stretched[6_600..7_000])
+    );
+    assert!(
+        rms(&tape[3_600..5_400]) > 0.1,
+        "tape HALF also lasts twice the NORM slice"
+    );
+}
+
+#[test]
+fn stretch_mode_at_norm_is_the_original_playback() {
+    let sample = sine_break(1.0);
+    let mut tape = chopper_machine(Arc::clone(&sample), 0.0, 1.0, Grid::Sixteenth, 1);
+    tape.note_on(SLICE_BASE, 1.0);
+    let tape_out = render_machine(&mut tape, 4_000);
+
+    let mut stretched = chopper_machine(Arc::clone(&sample), 0.0, 1.0, Grid::Sixteenth, 1);
+    stretched.set_stretched(Some(stretched_for(&sample, 1)));
+    stretched.set_stretch(true);
+    stretched.note_on(SLICE_BASE, 1.0);
+    let stretched_out = render_machine(&mut stretched, 4_000);
+
+    assert_eq!(
+        stretched_out, tape_out,
+        "NORM reads the original sample in either mode"
+    );
+    let hz = dominant_hz(&stretched_out[100..1_300], SR);
+    assert!(
+        (hz - TONE_HZ).abs() < 25.0,
+        "NORM plays the break at its native pitch, got {hz}"
+    );
+    assert!(rms(&stretched_out[100..2_400]) > 0.1);
+    assert!(rms(&stretched_out[3_600..4_000]) < 0.005);
+}
+
+#[test]
+fn stretch_mode_maps_slices_onto_the_stretched_break() {
+    let sample = per_slice_break(1.0, 16);
+    let stretched = stretched_for(&sample, 2);
+    let scale = stretched.sample.len() as f32 / sample.len() as f32;
+    let mut machine = chopper_machine(sample, 0.0, 1.0, Grid::Sixteenth, 2);
+    let slice = machine.slices()[1];
+    machine.set_stretched(Some(stretched));
+    machine.set_stretch(true);
+    machine.note_on(SLICE_BASE + 1, 1.0);
+    let out = render_machine(&mut machine, 4_000);
+
+    // Slice 1's 280 Hz section is samples 3000..6000 of the input; at DOUBLE the rendition scales those boundaries.
+    let start = (slice.start * scale).round() as usize;
+    let end = (slice.end * scale).round() as usize;
+    assert!(
+        (start as i64 - 1_500).abs() <= 2 && (end as i64 - 3_000).abs() <= 2,
+        "slice 1 maps to 1500..3000 in the half-length rendition, got {start}..{end}"
+    );
+    let hz = dominant_hz(&out[100..1_300], SR);
+    assert!(
+        (hz - 280.0).abs() < 20.0,
+        "slice 1 plays its own 280 Hz section at DOUBLE, got {hz}"
+    );
+    let span = end - start;
+    assert!(
+        rms(&out[100..span - 100]) > 0.1,
+        "the mapped slice sounds over its scaled span, got {}",
+        rms(&out[100..span - 100])
+    );
+    assert!(
+        rms(&out[span + 100..span + 700]) < 0.005,
+        "the mapped slice ends at its scaled boundary, got {}",
+        rms(&out[span + 100..span + 700])
+    );
+    assert!(
+        rms(&out[span + 1_000..4_000]) < 0.005,
+        "nothing plays after the mapped slice"
+    );
+}
+
+#[test]
+fn stretch_mode_falls_back_to_speed_without_a_rendition() {
+    let sample = sine_break(1.0);
+    for speed in [0u8, 2u8] {
+        let render = |stretch: bool| {
+            let mut machine =
+                chopper_machine(Arc::clone(&sample), 0.0, 1.0, Grid::Sixteenth, speed);
+            machine.set_stretch(stretch);
+            machine.note_on(SLICE_BASE, 1.0);
+            render_machine(&mut machine, 7_000)
+        };
+        let tape = render(false);
+        let missing = render(true);
+        assert_eq!(
+            missing, tape,
+            "speed {speed}: a missing rendition falls back to tape speed"
+        );
+        assert!(
+            rms(&missing) > 0.05,
+            "speed {speed}: the fallback is audible, got {}",
+            rms(&missing)
+        );
+    }
+}
+
+#[test]
+fn stretch_mode_falls_back_when_a_rendition_has_the_wrong_length() {
+    let sample = sine_break(1.0);
+    for speed in [0u8, 2u8] {
+        let render = |stretch: bool, wrong_length: bool| {
+            let mut machine =
+                chopper_machine(Arc::clone(&sample), 0.0, 1.0, Grid::Sixteenth, speed);
+            if wrong_length {
+                let wrong = ChopperStretch {
+                    speed,
+                    tempo_bpm: acid_core::timing::DEFAULT_BPM,
+                    tuning_knob: 0.5,
+                    transpose: 0,
+                    sample_rate: SR,
+                    sample: Arc::clone(&sample),
+                };
+                machine.set_stretched(Some(Arc::new(wrong)));
+            }
+            machine.set_stretch(stretch);
+            machine.note_on(SLICE_BASE, 1.0);
+            render_machine(&mut machine, 7_000)
+        };
+        let tape = render(false, false);
+        let refusal = render(true, true);
+        assert_eq!(
+            refusal, tape,
+            "speed {speed}: a wrong-length rendition (a refused stretch returning the input) falls back to tape speed"
+        );
+    }
+}
+
+#[test]
+fn stretch_mode_falls_back_when_a_rendition_has_a_stale_key() {
+    let sample = sine_break(1.0);
+    let default_bpm = acid_core::timing::DEFAULT_BPM;
+    let valid = stretched_with(&sample, 0, default_bpm, 0.5, 0);
+    let stale = [
+        (
+            "speed",
+            ChopperStretch {
+                speed: 2,
+                tempo_bpm: default_bpm,
+                tuning_knob: 0.5,
+                transpose: 0,
+                sample_rate: SR,
+                sample: Arc::clone(&valid.sample),
+            },
+        ),
+        (
+            "tempo",
+            ChopperStretch {
+                speed: 0,
+                tempo_bpm: default_bpm + 1.0,
+                tuning_knob: 0.5,
+                transpose: 0,
+                sample_rate: SR,
+                sample: Arc::clone(&valid.sample),
+            },
+        ),
+        (
+            "tuning",
+            ChopperStretch {
+                speed: 0,
+                tempo_bpm: default_bpm,
+                tuning_knob: 0.75,
+                transpose: 0,
+                sample_rate: SR,
+                sample: Arc::clone(&valid.sample),
+            },
+        ),
+        (
+            "transpose",
+            ChopperStretch {
+                speed: 0,
+                tempo_bpm: default_bpm,
+                tuning_knob: 0.5,
+                transpose: 6,
+                sample_rate: SR,
+                sample: Arc::clone(&valid.sample),
+            },
+        ),
+        (
+            "sample_rate",
+            ChopperStretch {
+                speed: 0,
+                tempo_bpm: default_bpm,
+                tuning_knob: 0.5,
+                transpose: 0,
+                sample_rate: SR * 2.0,
+                sample: Arc::clone(&valid.sample),
+            },
+        ),
+    ];
+    let tape = {
+        let mut machine = chopper_machine(Arc::clone(&sample), 0.0, 1.0, Grid::Sixteenth, 0);
+        machine.note_on(SLICE_BASE, 1.0);
+        render_machine(&mut machine, 7_000)
+    };
+    for (field, rendition) in stale {
+        let mut machine = chopper_machine(Arc::clone(&sample), 0.0, 1.0, Grid::Sixteenth, 0);
+        machine.set_stretched(Some(Arc::new(rendition)));
+        machine.set_stretch(true);
+        machine.note_on(SLICE_BASE, 1.0);
+        let out = render_machine(&mut machine, 7_000);
+        assert_eq!(
+            out, tape,
+            "a rendition with the wrong {field} falls back to tape speed"
+        );
+    }
+}
+
+#[test]
+fn stretch_is_sampled_at_note_on() {
+    let sample = sine_break(1.0);
+    let mut machine = chopper_machine(Arc::clone(&sample), 0.0, 1.0, Grid::Sixteenth, 0);
+    machine.set_stretched(Some(stretched_for(&sample, 1)));
+    // Struck in SPEED HALF: 300 Hz, lasting twice the NORM slice.
+    machine.note_on(SLICE_BASE, 1.0);
+    machine.set_stretch(true);
+    machine.set_params(open_tone(), [Setting::default(); 2], 1);
+    let held = render_machine(&mut machine, 7_000);
+
+    let held_hz = dominant_hz(&held[100..1_300], SR);
+    assert!(
+        (held_hz - TONE_HZ / 2.0).abs() < 15.0,
+        "the held voice keeps the speed it was struck with, got {held_hz}"
+    );
+    assert!(
+        rms(&held[3_600..5_400]) > 0.1,
+        "the held voice still runs at tape HALF's length, got {}",
+        rms(&held[3_600..5_400])
+    );
+    assert!(
+        rms(&held[6_600..7_000]) < 0.005,
+        "the held voice still ends at tape HALF's time"
+    );
+
+    // The next note uses the mode and speed now in force: STRETCH NORM is the original slice.
+    machine.note_on(SLICE_BASE, 1.0);
+    let next = render_machine(&mut machine, 4_000);
+    let next_hz = dominant_hz(&next[100..1_300], SR);
+    assert!(
+        (next_hz - TONE_HZ).abs() < 20.0,
+        "the next note obeys STRETCH NORM, got {next_hz}"
+    );
+    assert!(
+        rms(&next[3_600..4_000]) < 0.005,
+        "the next note lasts the NORM slice, got {}",
+        rms(&next[3_600..4_000])
+    );
+}
+
+#[test]
+fn tempo_scales_tape_pitch() {
+    let sample = sine_break(1.0);
+    let render_at = |bpm: f32| {
+        let mut machine = chopper_machine(Arc::clone(&sample), 0.0, 1.0, Grid::Sixteenth, 1);
+        machine.set_bpm(bpm);
+        machine.note_on(SLICE_BASE, 1.0);
+        render_machine(&mut machine, 4_000)
+    };
+    let fast = render_at(260.0);
+    let slow = render_at(65.0);
+    let fast_hz = dominant_hz(&fast[100..1_300], SR);
+    let slow_hz = dominant_hz(&slow[100..1_300], SR);
+    assert!(
+        (fast_hz - 2.0 * TONE_HZ).abs() < 50.0,
+        "double tempo plays the break an octave up in SPEED mode, got {fast_hz}"
+    );
+    assert!(
+        (slow_hz - TONE_HZ / 2.0).abs() < 25.0,
+        "half tempo plays the break an octave down in SPEED mode, got {slow_hz}"
+    );
+}
+
+#[test]
+fn stretch_mode_keeps_pitch_across_tempo_and_scales_duration() {
+    let sample = sine_break(1.0);
+    let mut fast = chopper_machine(Arc::clone(&sample), 0.0, 1.0, Grid::Sixteenth, 1);
+    fast.set_bpm(260.0);
+    fast.set_stretched(Some(stretched_with(&sample, 1, 260.0, 0.5, 0)));
+    fast.set_stretch(true);
+    fast.note_on(SLICE_BASE, 1.0);
+    let fast_out = render_machine(&mut fast, 4_000);
+    let fast_hz = dominant_hz(&fast_out[100..1_300], SR);
+    assert!(
+        (fast_hz - TONE_HZ).abs() < 20.0,
+        "STRETCH keeps the break's pitch at double tempo, got {fast_hz}"
+    );
+    assert!(
+        rms(&fast_out[1_800..2_400]) < 0.005,
+        "STRETCH halves the slice's duration at double tempo, got {}",
+        rms(&fast_out[1_800..2_400])
+    );
+
+    let mut slow = chopper_machine(Arc::clone(&sample), 0.0, 1.0, Grid::Sixteenth, 1);
+    slow.set_bpm(65.0);
+    slow.set_stretched(Some(stretched_with(&sample, 1, 65.0, 0.5, 0)));
+    slow.set_stretch(true);
+    slow.note_on(SLICE_BASE, 1.0);
+    let slow_out = render_machine(&mut slow, 7_000);
+    let slow_hz = dominant_hz(&slow_out[100..1_300], SR);
+    assert!(
+        (slow_hz - TONE_HZ).abs() < 20.0,
+        "STRETCH keeps the break's pitch at half tempo, got {slow_hz}"
+    );
+    assert!(
+        rms(&slow_out[3_600..5_400]) > 0.1,
+        "STRETCH stretches the slice at half tempo, got {}",
+        rms(&slow_out[3_600..5_400])
+    );
+}
+
+#[test]
+fn stretch_mode_transpose_pitches_without_changing_duration() {
+    let sample = sine_break(1.0);
+    let mut machine = chopper_machine(Arc::clone(&sample), 0.0, 1.0, Grid::Sixteenth, 1);
+    machine.set_transpose(12);
+    machine.set_stretched(Some(stretched_with(
+        &sample,
+        1,
+        acid_core::timing::DEFAULT_BPM,
+        0.5,
+        12,
+    )));
+    machine.set_stretch(true);
+    machine.note_on(SLICE_BASE, 1.0);
+    let out = render_machine(&mut machine, 4_000);
+    let hz = dominant_hz(&out[100..1_300], SR);
+    assert!(
+        (hz - 2.0 * TONE_HZ).abs() < 50.0,
+        "TRANS +12 raises STRETCH's pitch an octave, got {hz}"
+    );
+    assert!(
+        rms(&out[2_400..2_900]) > 0.05 && rms(&out[3_600..4_000]) < 0.005,
+        "TRANS leaves STRETCH's duration at the NORM slice: {} then {}",
+        rms(&out[2_400..2_900]),
+        rms(&out[3_600..4_000])
+    );
+}
+
+#[test]
+fn stretch_mode_tuning_pitches_without_changing_duration() {
+    let sample = sine_break(1.0);
+    let mut machine = chopper_machine(Arc::clone(&sample), 0.0, 1.0, Grid::Sixteenth, 1);
+    let mut tone = open_tone();
+    tone.tuning = 1.0;
+    machine.set_params(tone, [Setting::default(); 2], 1);
+    machine.set_stretched(Some(stretched_with(
+        &sample,
+        1,
+        acid_core::timing::DEFAULT_BPM,
+        1.0,
+        0,
+    )));
+    machine.set_stretch(true);
+    machine.note_on(SLICE_BASE, 1.0);
+    let out = render_machine(&mut machine, 4_000);
+    let hz = dominant_hz(&out[100..1_300], SR);
+    assert!(
+        (hz - 2.0 * TONE_HZ).abs() < 50.0,
+        "TUNING at the top raises STRETCH's pitch an octave, got {hz}"
+    );
+    assert!(
+        rms(&out[2_400..2_900]) > 0.05 && rms(&out[3_600..4_000]) < 0.005,
+        "TUNING leaves STRETCH's duration at the NORM slice: {} then {}",
+        rms(&out[2_400..2_900]),
+        rms(&out[3_600..4_000])
+    );
 }

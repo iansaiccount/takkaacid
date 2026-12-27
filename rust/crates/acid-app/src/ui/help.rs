@@ -75,7 +75,7 @@ fn build_sections_for(map: &PerformanceMap) -> Vec<(&'static str, Vec<String>)> 
                 "the strip: click picks; S SOLO, M MUTE, KEY LOCK, AUTO LOCK",
                 "eight devices, + adds, all saved; SAVE writes; amber unsaved",
                 "RE-PLAYER: LOAD its sample card; REPITCH, RESTART, START",
-                "CHOPPER: break card; SPEED, REPEAT RANDOM, AMOUNT",
+                "CHOPPER: break card; STRETCH, SPEED, REPEAT RANDOM, AMOUNT",
                 "BANKS: new, save, save a copy, import, export, load, delete",
                 "LEARN: press it, click a knob, move a fader",
                 "MIX or Shift+Tab: the console up or down",

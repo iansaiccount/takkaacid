@@ -354,7 +354,7 @@ impl VoicePool {
         let amp_env = self.amp_env;
         for voice in &mut self.voices {
             // The rack's transpose is on top of the TUNING knob, so both land in one place: the voice's own tuning.
-            let semitones = crate::param::tuning_semitones(tuning) + self.transpose as f32;
+            let semitones = crate::param::pitch_semitones(tuning, self.transpose);
             voice.set_tuning_semitones(semitones);
             voice.set_cutoff_knob(cutoff);
             voice.set_resonance_knob(resonance);

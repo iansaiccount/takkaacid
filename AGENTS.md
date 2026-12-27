@@ -16,6 +16,10 @@ Always use graphify query for questions about the codebase where possible. Updat
 
 We should be automatically using the git hook to update the graph.! 
 
+### Web search
+
+`web_search` must call the local SearXNG server only: pass `provider: "searxng"` on every call and never use DeepSeek or any other remote search provider. SearXNG runs at `http://localhost:8080` (configured in `~/.config/pi/web-search.json`). If it is not running, stop and ask the player to start the search server before doing any web research; do not fall back to a remote provider.
+
 ### Two traps that have already cost a session
 
 **A language-server finding goes stale, and `cargo` is the authority.** When a diagnostic names a file this round has already
@@ -34,7 +38,7 @@ from that diff, not reused from before it.
 
 ## Gates
 
-Every change ends here, all three green, and the book's own check with them when the change touches it:
+Every change that touches code or the guide ends here, all three green, and the book's own check with them when the change touches it. A documentation-only change (for example editing `AGENTS.md`) does not need the cargo gates; run `./docs/guide/check.sh` only when the guide moved.
 
 ```bash
 cd rust

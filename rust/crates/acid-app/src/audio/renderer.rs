@@ -1467,6 +1467,9 @@ impl AudioRenderer {
             .is_none_or(|held| !Arc::ptr_eq(held, &latest));
         if changed {
             chopper.set_break(Arc::clone(&latest.sample), latest.bar_start, latest.bar_end);
+            // `set_break` clears the machine's rendition; re-attach the one published with this break in the same
+            // service call, so a marker edit or a fresh preparation is live on the block the new `Arc` lands.
+            chopper.set_stretched(latest.stretch.clone());
             *held_break = Some(latest);
             // A held key across a break swap had no slice to play before, so the key set is worth reading again.
             self.notes_stale = true;
@@ -1477,6 +1480,8 @@ impl AudioRenderer {
         }
         chopper.set_amp_env(params.amp_env);
         chopper.set_params(tone_of(params), params.lfos, self.state.chopper_speed());
+        // Sampled at note-on, so a sounding slice keeps the mode it was struck with.
+        chopper.set_stretch(self.state.chopper_stretch());
     }
 
     /// The pan an `PAN`-routed LFO asks for, `-1.0..=1.0` — see [`Machine::pan`]. The strip adds it to the `PAN` control

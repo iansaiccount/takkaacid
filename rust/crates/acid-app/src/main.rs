@@ -1871,6 +1871,11 @@ impl TakkaApp {
             {
                 said = Some(words);
             }
+            // The CHOPPER's pitch-preserving rendition is computed here, on the UI thread, the frame the rate is known
+            // and whenever `STRETCH` is on and the tempo, `SPEED`, tuning or transpose changed; the audio callback only
+            // reads the published `Arc`. After the fills and the rate republishes above, so a new break or rate is
+            // prepared the same frame.
+            acid_app::chopper_stretch::pump(&self.rack, rate);
             if let Some(words) = said {
                 self.panel.notice = Some((words, std::time::Instant::now()));
             }

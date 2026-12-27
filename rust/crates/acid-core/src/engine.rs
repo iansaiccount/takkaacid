@@ -378,9 +378,8 @@ impl Engine {
 
     /// The one place that turns the saved knob and the unsaved transpose into one semitone offset at the voice.
     fn apply_tuning(&mut self) {
-        let knob = param::tuning_semitones(self.knobs.tuning);
         self.voice
-            .set_tuning_semitones(knob + self.transpose as f32);
+            .set_tuning_semitones(param::pitch_semitones(self.knobs.tuning, self.transpose));
     }
 
     pub fn tuning(&self) -> f32 {

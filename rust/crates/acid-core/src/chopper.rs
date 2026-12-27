@@ -24,13 +24,88 @@ use crate::voice_pool::VoicePool;
 /// The MIDI note that triggers slice 0 (C2). Slice `i` is MIDI `SLICE_BASE + i`.
 pub const SLICE_BASE: u8 = 36;
 
-/// The frequency a break plays at its native rate with no `TUNING` or `TRANS`; the voice's playback ratio is
-/// `NATIVE_HZ * speed / NATIVE_HZ = speed`.
+/// The frequency a break plays at its native rate with no `TUNING` or `TRANS`; in `SPEED` mode the voice reads at
+/// `NATIVE_HZ * tape_speed` and in `STRETCH` mode at `NATIVE_HZ` before its tuning/transpose ratio is applied.
 const NATIVE_HZ: f32 = 440.0;
 
 /// The playback rate of each `SPEED` detent: `0 = HALF`, `1 = NORM`, `2 = DOUBLE`.
 const SPEED_RATIOS: [f32; 3] = [0.5, 1.0, 2.0];
 
+/// The tempo multiplier relative to the app's default tempo: at `DEFAULT_BPM` the `SPEED` detents play their absolute
+/// rates, and raising or lowering the tempo scales them like a tape. Invalid tempos fall back to 1.
+fn tempo_speed(bpm: f32) -> f32 {
+    if bpm.is_finite() && bpm > 0.0 {
+        bpm / crate::timing::DEFAULT_BPM
+    } else {
+        1.0
+    }
+}
+
+/// One `SPEED` detent's tape playback rate at the session tempo: `tempo_speed(bpm) * speed_ratio(speed)`.
+fn tape_speed(bpm: f32, speed: u8) -> f32 {
+    tempo_speed(bpm) * speed_ratio(speed)
+}
+
+/// The `playback_rate` argument for `stretch_offline` that prepares a `STRETCH` rendition for these controls: the
+/// stretch result has length `input_len * pitch_ratio / tape_speed`, so the voice reading it at `pitch_ratio` gets the
+/// final duration `1 / tape_speed` and the final pitch `pitch_ratio` independently.
+pub fn stretch_rate(bpm: f32, speed: u8, tuning_knob: f32, transpose: i32) -> f32 {
+    let tape = tape_speed(bpm, speed);
+    let pitch = crate::param::pitch_ratio(tuning_knob, transpose);
+    if tape.is_finite() && tape > 0.0 && pitch.is_finite() && pitch > 0.0 {
+        tape / pitch
+    } else {
+        1.0
+    }
+}
+
+/// The sample count a `STRETCH` rendition should have for these controls.
+pub fn rendered_len(
+    sample_len: usize,
+    bpm: f32,
+    speed: u8,
+    tuning_knob: f32,
+    transpose: i32,
+) -> usize {
+    let rate = stretch_rate(bpm, speed, tuning_knob, transpose);
+    if rate.is_finite() && rate > 0.0 {
+        ((sample_len as f64) / (rate as f64)).round().max(0.0) as usize
+    } else {
+        sample_len
+    }
+}
+
+/// A prepared pitch-preserving rendition of one break for the current `SPEED`/tempo/transpose state.
+///
+/// The key fields let the engine reject a rendition the UI has not refreshed yet instead of playing it at the wrong
+/// tempo or pitch. The sample is the stretched break; `None` falls back to tape speed.
+#[derive(Debug)]
+pub struct ChopperStretch {
+    pub speed: u8,
+    pub tempo_bpm: f32,
+    pub tuning_knob: f32,
+    pub transpose: i32,
+    pub sample_rate: f32,
+    pub sample: Arc<[f32]>,
+}
+
+impl ChopperStretch {
+    /// Whether this rendition was prepared for exactly these controls.
+    pub fn matches(
+        &self,
+        speed: u8,
+        tempo_bpm: f32,
+        tuning_knob: f32,
+        transpose: i32,
+        sample_rate: f32,
+    ) -> bool {
+        self.speed == speed
+            && self.tempo_bpm.to_bits() == tempo_bpm.to_bits()
+            && self.tuning_knob.to_bits() == tuning_knob.to_bits()
+            && self.transpose == transpose
+            && self.sample_rate.to_bits() == sample_rate.to_bits()
+    }
+}
 /// The default chopper pattern: every slice once, in order, so the whole break plays normally at `NORM` speed.
 ///
 /// One note per slice (MIDI `SLICE_BASE + i`), each a single cell long at full velocity, starting at its own cell:
@@ -87,6 +162,15 @@ pub struct ChopperMachine {
     pool: VoicePool,
     /// The `SPEED` detent: `0 = HALF`, `1 = NORM`, `2 = DOUBLE`.
     speed: u8,
+    /// The session tempo in BPM, clamped to the clock's range.
+    bpm: f32,
+    /// The `TUNING` knob position and performance transpose the voice applies.
+    tuning_knob: f32,
+    transpose: i32,
+    /// Whether the SPEED detents use the pitch-preserving stretched rendition instead of tape repitch.
+    stretch: bool,
+    /// The prepared rendition of the current break for the current controls, when the UI has made one.
+    stretched: Option<Arc<ChopperStretch>>,
 }
 
 impl ChopperMachine {
@@ -101,6 +185,11 @@ impl ChopperMachine {
             slice_count: 0,
             pool: VoicePool::new(sample_rate, Tone::LAUNCH, AmpEnvSettings::sampler_launch()),
             speed: 1,
+            bpm: crate::timing::DEFAULT_BPM,
+            tuning_knob: Tone::LAUNCH.tuning,
+            transpose: 0,
+            stretch: false,
+            stretched: None,
         }
     }
 
@@ -108,6 +197,7 @@ impl ChopperMachine {
     /// were struck with. The markers are clamped to the break's duration; an empty or reversed span yields no slices.
     pub fn set_break(&mut self, sample: Arc<[f32]>, bar_start: f32, bar_end: f32) {
         self.sample = sample;
+        self.stretched = None;
         let duration = if self.sample_rate > 0.0 {
             self.sample.len() as f32 / self.sample_rate
         } else {
@@ -132,7 +222,25 @@ impl ChopperMachine {
     /// The six tone knobs, both LFO settings and the `SPEED` detent (`0 = HALF`, `1 = NORM`, `2 = DOUBLE`).
     pub fn set_params(&mut self, tone: Tone, lfos: [Setting; LFOS], speed: u8) {
         self.speed = speed.min(2);
+        self.tuning_knob = tone.tuning;
         self.pool.set_tone_and_lfos(tone, lfos);
+    }
+
+    /// The session tempo, clamped to the clock's range.
+    pub fn set_bpm(&mut self, bpm: f32) {
+        self.bpm = crate::timing::clamp_bpm(bpm);
+    }
+
+    /// Switch the `SPEED` detents between tape repitch (`false`) and pitch-preserving stretch (`true`). Sampled at
+    /// note-on, so a sounding voice keeps the mode it was struck with.
+    pub fn set_stretch(&mut self, on: bool) {
+        self.stretch = on;
+    }
+
+    /// Supply the prepared stretch rendition of the current break, keyed by the controls that produced it. `None`
+    /// falls back to tape speed until the UI publishes one for the current controls.
+    pub fn set_stretched(&mut self, stretched: Option<Arc<ChopperStretch>>) {
+        self.stretched = stretched;
     }
 
     /// Set the machine's ADSR amp envelope. Re-stating unchanged settings costs no work.
@@ -142,6 +250,7 @@ impl ChopperMachine {
 
     /// The rack's performance transpose, in semitones on top of the tone `TUNING`.
     pub fn set_transpose(&mut self, semitones: i32) {
+        self.transpose = semitones.clamp(-12, 12);
         self.pool.set_transpose(semitones);
     }
 
@@ -211,18 +320,58 @@ impl ChopperMachine {
         owner: Owner,
     ) -> Option<usize> {
         let slice = self.slice_for(midi)?;
-        let sample = Arc::clone(&self.sample);
-        let region = Region {
-            start: slice.start,
-            end: slice.end,
-            sustain: None,
-        }
-        .clamped(sample.len());
+        let speed = self.speed;
+        let tape = || {
+            let sample = Arc::clone(&self.sample);
+            let region = Region {
+                start: slice.start,
+                end: slice.end,
+                sustain: None,
+            }
+            .clamped(sample.len());
+            (sample, region, NATIVE_HZ * tape_speed(self.bpm, speed))
+        };
+        // `SPEED`, `STRETCH` and the session tempo are sampled at note-on: the voice's ratio is fixed when it is
+        // struck, and the MIDI note selects only the slice. In `STRETCH` the tempo and SPEED scale duration while the
+        // prepared rendition preserves pitch; the voice's tuning/transpose shifts pitch and the rendition was prepared
+        // to keep its duration.
+        let (sample, region, hz) = if self.stretch {
+            let expected = rendered_len(
+                self.sample.len(),
+                self.bpm,
+                speed,
+                self.tuning_knob,
+                self.transpose,
+            );
+            let usable = self.stretched.as_ref().filter(|stretched| {
+                !stretched.sample.is_empty()
+                    && stretched.matches(
+                        speed,
+                        self.bpm,
+                        self.tuning_knob,
+                        self.transpose,
+                        self.sample_rate,
+                    )
+                    && stretched.sample.len() == expected
+            });
+            match usable {
+                Some(stretched) => {
+                    let scale = stretched.sample.len() as f32 / self.sample.len() as f32;
+                    let region = Region {
+                        start: slice.start * scale,
+                        end: slice.end * scale,
+                        sustain: None,
+                    }
+                    .clamped(stretched.sample.len());
+                    (Arc::clone(&stretched.sample), region, NATIVE_HZ)
+                }
+                None => tape(),
+            }
+        } else {
+            tape()
+        };
         let index = self.pool.claim(midi, owner);
 
-        // `SPEED` is sampled at note-on: the voice's ratio is speed * the tuning transpose, and the MIDI note selects
-        // only the slice.
-        let hz = NATIVE_HZ * speed_ratio(self.speed);
         let velocity = (velocity.clamp(0.0, 1.0) * 127.0).round() as u8;
         let voice = self.pool.voice_mut(index);
         voice.set_sample(sample, NATIVE_HZ, region);
@@ -370,6 +519,16 @@ impl Chopper {
         self.player.machine.set_params(tone, lfos, speed);
     }
 
+    /// Switch `HALF`/`DOUBLE` between tape repitch and pitch-preserving stretch; sampled at note-on.
+    pub fn set_stretch(&mut self, on: bool) {
+        self.player.machine.set_stretch(on);
+    }
+
+    /// Supply the prepared stretched rendition of the current break; `None` falls back to tape speed.
+    pub fn set_stretched(&mut self, stretched: Option<Arc<ChopperStretch>>) {
+        self.player.machine.set_stretched(stretched);
+    }
+
     /// Set the machine's ADSR amp envelope.
     pub fn set_amp_env(&mut self, settings: AmpEnvSettings) {
         self.player.machine.set_amp_env(settings);
@@ -505,6 +664,7 @@ impl Chopper {
     pub fn set_bpm(&mut self, bpm: f32) {
         self.sequencer.set_bpm(bpm);
         let bpm = self.sequencer.clock().bpm();
+        self.player.machine.set_bpm(bpm);
         self.bridge.update_tempo(bpm, self.sample_rate);
     }
 

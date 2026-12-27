@@ -595,7 +595,7 @@ impl Tx81zMachine {
         let age = self.next_age;
         let midi_velocity = (velocity.clamp(0.0, 1.0) * 127.0).round() as u8;
         let dx_velocity = ((u32::from(midi_velocity) * 100) >> 7) as u8;
-        let semitones = param::tuning_semitones(self.tone.tuning) + self.transpose as f32;
+        let semitones = param::pitch_semitones(self.tone.tuning, self.transpose);
         let tuning_cents = (semitones * 100.0).round() as i32;
         let patch = Arc::clone(&self.patch);
         self.lfo.keydown();

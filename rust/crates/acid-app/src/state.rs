@@ -17,6 +17,8 @@ use crate::repeat_random_control;
 use crate::tx81z_banks::Tx81zVoice;
 use crate::ui::scale::Scale;
 
+pub use acid_core::chopper::ChopperStretch;
+
 use crate::amp_env::AmpEnvControl;
 use acid_core::adsr::AmpEnvSettings;
 use acid_core::drums::{Drum, FilterKind, Kit, default_kit};
@@ -663,11 +665,12 @@ pub struct RePlayerSound {
     pub duration_seconds: f32,
 }
 
-/// The CHOPPER's launch values: `NORM` speed, `REPEAT RANDOM` off and `AMOUNT` at a quarter.
+/// The CHOPPER's launch values: `NORM` speed, `REPEAT RANDOM` off, `AMOUNT` at a quarter and `STRETCH` off.
 pub const DEFAULT_CHOPPER_SPEED: u8 = 1;
 pub const DEFAULT_CHOPPER_AMOUNT: f32 = 0.25;
+pub const DEFAULT_CHOPPER_STRETCH: bool = false;
 
-/// One CHOPPER break: its name, its decoded samples and the bar markers in seconds.
+/// One CHOPPER break: its name, its decoded samples, the bar markers in seconds and the prepared stretch rendition.
 ///
 /// One `Arc` so the UI thread, the save path and the audio renderer all see one break and one marker span, and a swap
 /// is one pointer change: the renderer compares the `Arc` per block and never decodes a file on the audio thread.
@@ -681,6 +684,9 @@ pub struct ChopperBreak {
     pub bar_start: f32,
     /// The bar's `END` marker in seconds; `0.0` means the whole sample.
     pub bar_end: f32,
+    /// The prepared stretch rendition of `sample`, when `STRETCH` asked for it; `None` until the UI thread prepares
+    /// it, and it is refreshed on a tempo/`SPEED`/`TUNING`/`TRANS` change and dropped on a break swap or rate change.
+    pub stretch: Option<Arc<ChopperStretch>>,
 }
 
 impl Default for ChopperBreak {
@@ -690,6 +696,7 @@ impl Default for ChopperBreak {
             sample: Arc::from(Vec::new()),
             bar_start: 0.0,
             bar_end: 0.0,
+            stretch: None,
         }
     }
 }
@@ -856,6 +863,8 @@ pub struct SharedState {
     want_chopper_break: Mutex<Option<String>>,
     /// The CHOPPER's `SPEED` detent: `0 = HALF`, `1 = NORM`, `2 = DOUBLE`.
     pub chopper_speed: AtomicU8,
+    /// Whether the CHOPPER's `STRETCH` mode preserves pitch while `SPEED` changes duration; off by default.
+    pub chopper_stretch: AtomicBool,
     /// Whether `REPEAT RANDOM` re-rolls the pattern each regeneration bar; off by default.
     pub repeat_random: AtomicBool,
     /// `REPEAT RANDOM`'s `BARS` cadence: how many bars pass between `REPEAT RANDOM`'s rolls, 1..=16, one by default.
@@ -1057,6 +1066,7 @@ impl SharedState {
             chopper_break: ArcSwap::from_pointee(ChopperBreak::default()),
             want_chopper_break: Mutex::new(None),
             chopper_speed: AtomicU8::new(DEFAULT_CHOPPER_SPEED),
+            chopper_stretch: AtomicBool::new(DEFAULT_CHOPPER_STRETCH),
             repeat_random: AtomicBool::new(false),
             repeat_random_bars: AtomicU8::new(repeat_random_control::DEFAULT_BARS as u8),
             repeat_random_density: AtomicF32::new(crate::ui::randomise::DEFAULT_DENSITY),
@@ -1535,6 +1545,9 @@ impl SharedState {
 
     /// Publish the CHOPPER's break and its bar markers. `bar_end` of `0.0` means the whole sample; the caller resolves
     /// it to the decoded duration when it knows one.
+    ///
+    /// The prepared stretch rendition survives a marker edit — the same sample `Arc` pointer-equal to the old one —
+    /// and is dropped by a new sample (a break swap or a rate-change re-decode).
     pub fn set_chopper_break(
         &self,
         name: String,
@@ -1542,12 +1555,41 @@ impl SharedState {
         bar_start: f32,
         bar_end: f32,
     ) {
+        let previous = self.chopper_break.load_full();
+        let stretch = if Arc::ptr_eq(&previous.sample, &sample) {
+            previous.stretch.clone()
+        } else {
+            None
+        };
         self.chopper_break.store(Arc::new(ChopperBreak {
             name,
             sample,
             bar_start: chopper_marker(bar_start),
             bar_end: chopper_marker(bar_end),
+            stretch,
         }));
+    }
+
+    /// Attach a prepared stretch rendition to the published break when `source` is still the sample it describes.
+    /// Answers whether it was attached: a stale `source` — the break swapped while the rendition was computed — is
+    /// ignored, so a rendition never describes a different sample.
+    pub fn attach_chopper_stretch(
+        &self,
+        source: &Arc<[f32]>,
+        stretch: Arc<ChopperStretch>,
+    ) -> bool {
+        let current = self.chopper_break.load_full();
+        if !Arc::ptr_eq(&current.sample, source) {
+            return false;
+        }
+        self.chopper_break.store(Arc::new(ChopperBreak {
+            name: current.name.clone(),
+            sample: Arc::clone(&current.sample),
+            bar_start: current.bar_start,
+            bar_end: current.bar_end,
+            stretch: Some(stretch),
+        }));
+        true
     }
 
     /// The break name this device is meant to play, until the frame that knows the rate decodes it.
@@ -1574,6 +1616,16 @@ impl SharedState {
     /// Point the CHOPPER's `SPEED` detent, clamped to `0..=2`.
     pub fn set_chopper_speed(&self, speed: u8) {
         self.chopper_speed.store(speed.min(2), Ordering::Relaxed);
+    }
+
+    /// Whether the CHOPPER's `STRETCH` mode preserves pitch while `SPEED` changes duration.
+    pub fn chopper_stretch(&self) -> bool {
+        self.chopper_stretch.load(Ordering::Relaxed)
+    }
+
+    /// Turn the CHOPPER's pitch-preserving `STRETCH` mode on or off.
+    pub fn set_chopper_stretch(&self, on: bool) {
+        self.chopper_stretch.store(on, Ordering::Relaxed);
     }
 
     /// Whether `REPEAT RANDOM` re-rolls the pattern each regeneration bar.

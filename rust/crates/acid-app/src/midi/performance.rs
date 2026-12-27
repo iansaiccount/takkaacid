@@ -639,7 +639,7 @@ impl PerformanceTarget {
                 ..
             }
             | PerformanceTarget::Chopper {
-                control: ChopperControl::RepeatRandom,
+                control: ChopperControl::RepeatRandom | ChopperControl::Stretch,
                 ..
             }
             | PerformanceTarget::NoteFocus => TargetKind::Toggle,
@@ -751,7 +751,7 @@ impl PerformanceTarget {
                 ..
             }
             | PerformanceTarget::Chopper {
-                control: ChopperControl::RepeatRandom,
+                control: ChopperControl::RepeatRandom | ChopperControl::Stretch,
                 ..
             }
             | PerformanceTarget::NoteFocus => false,
@@ -2683,7 +2683,7 @@ fn selector_len(state: &PerformanceState, bus: &BusState, target: PerformanceTar
         PerformanceTarget::DrumFilter { .. } => FilterKind::ALL.len(),
         PerformanceTarget::Chopper { control, .. } => match control {
             ChopperControl::Speed => SPEED_CAPTIONS.len(),
-            ChopperControl::RepeatRandom | ChopperControl::Amount => 1,
+            ChopperControl::RepeatRandom | ChopperControl::Amount | ChopperControl::Stretch => 1,
         },
         PerformanceTarget::DrumVoice { .. } => Drum::ALL.len(),
         PerformanceTarget::Zone { device } => resolve_device(state, bus, device)
@@ -2878,7 +2878,9 @@ fn target_current(
                     usize::from(shared.chopper_speed()).min(SPEED_CAPTIONS.len() - 1),
                     SPEED_CAPTIONS.len(),
                 ),
-                ChopperControl::RepeatRandom | ChopperControl::Amount => control.read(shared),
+                ChopperControl::RepeatRandom | ChopperControl::Amount | ChopperControl::Stretch => {
+                    control.read(shared)
+                }
             })
         }
         PerformanceTarget::EffectKnob { scope, index } => {
@@ -3307,7 +3309,7 @@ fn apply_dial(
         PerformanceTarget::Chopper { device, control } => {
             for_each_device(state, bus, device, |shared| match control {
                 ChopperControl::Amount => shared.set_chopper_amount(knob),
-                ChopperControl::Speed | ChopperControl::RepeatRandom => {}
+                ChopperControl::Speed | ChopperControl::RepeatRandom | ChopperControl::Stretch => {}
             });
         }
         PerformanceTarget::EffectKnob { scope, index } => {
@@ -3494,7 +3496,7 @@ fn selector_next_index(
                     .unwrap_or(0);
                 Some((current + 1) % len)
             }
-            ChopperControl::RepeatRandom | ChopperControl::Amount => None,
+            ChopperControl::RepeatRandom | ChopperControl::Amount | ChopperControl::Stretch => None,
         },
         PerformanceTarget::Lfo {
             control: LfoControl::Dest,
@@ -3619,7 +3621,8 @@ fn apply_selector_index(
                 ChopperControl::Speed => {
                     ChopperControl::Speed.publish(shared, speed_position(index));
                 }
-                ChopperControl::RepeatRandom | ChopperControl::Amount => {}
+                ChopperControl::RepeatRandom | ChopperControl::Amount | ChopperControl::Stretch => {
+                }
             });
         }
         PerformanceTarget::Knob { .. }
@@ -3808,6 +3811,10 @@ fn apply_button(state: &PerformanceState, bus: &BusState, target: PerformanceTar
                 ChopperControl::RepeatRandom => {
                     let on = shared.repeat_random();
                     shared.set_repeat_random(!on);
+                }
+                ChopperControl::Stretch => {
+                    let on = shared.chopper_stretch();
+                    shared.set_chopper_stretch(!on);
                 }
                 ChopperControl::Speed | ChopperControl::Amount => {}
             });
