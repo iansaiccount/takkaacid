@@ -46,6 +46,10 @@ pub(crate) struct VoicePool {
     /// True once a caller supplied the envelope explicitly; until then the legacy sampler path keeps the amp decay tied
     /// to the tone `DECAY`, which is what the older sampler tests and direct engine callers expect.
     amp_env_explicit: bool,
+    /// The live stretch toggle last given, re-stated into every voice; new notes sample it.
+    stretch: bool,
+    /// The session tempo speed last given, re-stated into every voice; sounding stretched notes follow it.
+    tempo_speed: f32,
 }
 
 impl VoicePool {
@@ -76,6 +80,8 @@ impl VoicePool {
             transpose: 0,
             amp_env,
             amp_env_explicit: false,
+            stretch: false,
+            tempo_speed: 1.0,
         };
         pool.apply_settings();
         pool
@@ -116,6 +122,22 @@ impl VoicePool {
     pub(crate) fn set_transpose(&mut self, semitones: i32) {
         self.transpose = semitones.clamp(-12, 12);
         self.apply_settings();
+    }
+
+    /// Live `STRETCH` request, forwarded to all ten voices.
+    pub(crate) fn set_stretch(&mut self, on: bool) {
+        self.stretch = on;
+        for voice in &mut self.voices {
+            voice.set_stretch(on);
+        }
+    }
+
+    /// Session tempo speed for live stretch, forwarded to all ten voices.
+    pub(crate) fn set_tempo_speed(&mut self, tempo_speed: f32) {
+        self.tempo_speed = tempo_speed;
+        for voice in &mut self.voices {
+            voice.set_tempo_speed(tempo_speed);
+        }
     }
 
     /// A fresh start or resume re-arms both LFO retriggers for the first delivered step.

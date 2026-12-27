@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use crate::envelope::Envelope;
 use crate::filter::LadderFilter;
+use crate::live_stretch::{LiveStretch, SampleWindow, Wsola};
 use crate::oscillator::{Oscillator, Waveform};
 use crate::param;
 use crate::pattern::Pattern;
@@ -89,41 +90,9 @@ enum Source {
     },
 }
 
-/// One sample of the file at a logical position inside `region`, linearly interpolated.
-///
-/// A sustained zone wraps a position at or past the loop's end back into the loop, and the interpolation's upper sample
-/// wraps with it, so the seam is one sample wide and never a step.
-fn read_sample(sample: &[f32], mut position: f32, region: Region) -> f32 {
-    if position < 0.0 {
-        return 0.0;
-    }
-    if let Some(sustain) = region.sustain {
-        let len = sustain.end - sustain.start;
-        if len > 0.0 && position >= sustain.end {
-            position = sustain.start + (position - sustain.end).rem_euclid(len);
-        }
-    } else if position >= region.end {
-        return 0.0;
-    }
-    let index = position as usize;
-    let fraction = position - index as f32;
-    let low = sample.get(index).copied().unwrap_or(0.0);
-    let mut next = position + 1.0;
-    if let Some(sustain) = region.sustain {
-        let len = sustain.end - sustain.start;
-        if len > 0.0 && next >= sustain.end {
-            next = sustain.start + (next - sustain.end).rem_euclid(len);
-        }
-    } else if next >= region.end {
-        return low;
-    }
-    let high = sample.get(next as usize).copied().unwrap_or(0.0);
-    low + (high - low) * fraction
-}
-
 impl Source {
     /// One sample of the source, moved to `hz` — the frequency the glide has reached for this very sample.
-    fn next(&mut self, hz: f32) -> f32 {
+    fn next(&mut self, hz: f32, stretch: &mut Option<StretchState>) -> f32 {
         match self {
             Source::Oscillator(oscillator) => {
                 oscillator.set_frequency(hz);
@@ -141,8 +110,17 @@ impl Source {
                 if sample.is_empty() {
                     return 0.0;
                 }
+                if let Some(stretch) = stretch.as_mut()
+                    && stretch.active
+                {
+                    let tempo_speed = stretch.tempo_speed;
+                    let window = SampleWindow::new(sample, *region, *fade);
+                    let out = stretch.engine.next_sample(&window, tempo_speed, *ratio);
+                    stretch.finished = out.finished;
+                    return out.sample;
+                }
                 let region = *region;
-                let value = if let Some(sustain) = region.sustain {
+                if let Some(sustain) = region.sustain {
                     let loop_len = sustain.end - sustain.start;
                     if loop_len <= 0.0 {
                         return 0.0;
@@ -151,34 +129,13 @@ impl Source {
                     if *position >= sustain.end {
                         *position = sustain.start + (*position - sustain.end).rem_euclid(loop_len);
                     }
-                    let value = read_sample(sample, *position, region);
-                    // The last 10 ms of the loop blends into the material that precedes the loop start, so the wrap
-                    // continues the wave wherever there is material before the loop start; a start at the file's
-                    // very first sample has none, so its start is the wave's own.
-                    let fade_len = (*fade).min(sustain.start).min(loop_len / 4.0);
-                    if fade_len > 0.0 && *position >= sustain.end - fade_len {
-                        let weight =
-                            ((*position - (sustain.end - fade_len)) / fade_len).clamp(0.0, 1.0);
-                        let behind = read_sample(sample, *position - loop_len, region);
-                        value * (1.0 - weight) + behind * weight
-                    } else {
-                        value
-                    }
-                } else {
-                    // Past the end of a one-shot region there is nothing to read: the voice contributes silence while
-                    // its envelope finishes, never the last sample held — a held sample is a click.
-                    if *position >= region.end {
-                        return 0.0;
-                    }
-                    let value = read_sample(sample, *position, region);
-                    let span = region.end - region.start;
-                    let fade_len = (*fade).min(span);
-                    if fade_len > 0.0 && *position >= region.end - fade_len {
-                        let weight = ((region.end - *position) / fade_len).clamp(0.0, 1.0);
-                        value * weight
-                    } else {
-                        value
-                    }
+                }
+                // The region, sustain-loop and fade rules live in `SampleWindow`; the tape path reads through it.
+                let window = SampleWindow::new(sample, region, *fade);
+                let logical = f64::from(*position) - f64::from(region.start);
+                let value = match window.read(logical) {
+                    Some(value) => value,
+                    None => return 0.0,
                 };
                 *position += *ratio;
                 value
@@ -197,8 +154,20 @@ impl Source {
     }
 }
 
+/// The live-stretch state a sample voice owns: its WSOLA workspace, the player's request, the mode
+/// the sounding note was struck with, live tempo speed, and whether a stretched one-shot has ended.
+struct StretchState {
+    engine: Wsola,
+    requested: bool,
+    active: bool,
+    tempo_speed: f32,
+    finished: bool,
+}
+
 pub struct Voice {
     source: Source,
+    /// Live stretch state; only a sample voice has one.
+    stretch: Option<StretchState>,
     sample_rate: f32,
     amp_env: Envelope,
     /// Current oscillator frequency in hertz; the glide moves this toward `glide_target_hz`.
@@ -291,6 +260,20 @@ impl Voice {
         self.apply_pitch();
     }
 
+    /// Live `STRETCH` request. A note samples it at note-on; a sounding note keeps its mode.
+    pub fn set_stretch(&mut self, on: bool) {
+        if let Some(stretch) = &mut self.stretch {
+            stretch.requested = on;
+        }
+    }
+
+    /// Session tempo speed for live stretch (`bpm / DEFAULT_BPM`), applied to sounding and future notes.
+    pub fn set_tempo_speed(&mut self, tempo_speed: f32) {
+        if let Some(stretch) = &mut self.stretch {
+            stretch.tempo_speed = tempo_speed;
+        }
+    }
+
     /// The LFO's `PITCH` destination: a multiplier on the glide's frequency, `1.0` for none.
     ///
     /// A ratio rather than semitones because a machine with a pitch LFO computes it once per sample for all its voices, and
@@ -330,8 +313,17 @@ impl Voice {
         amp_env.set_release_ms(LEGACY_RELEASE_MS);
         amp_env.set_decay_seconds(param::decay_seconds(DEFAULT_DECAY_KNOB));
 
+        let stretch = matches!(&source, Source::Sample { .. }).then(|| StretchState {
+            engine: Wsola::new(sample_rate),
+            requested: false,
+            active: false,
+            tempo_speed: 1.0,
+            finished: false,
+        });
+
         let mut voice = Self {
             source,
+            stretch,
             sample_rate,
             amp_env,
             current_hz: 55.0,
@@ -387,6 +379,12 @@ impl Voice {
     /// as it did before velocity existed; ACCENT stays a separate boost on top.
     pub fn note_at(&mut self, hz: f32, accent: bool, velocity: u8) {
         self.apply_note(hz, accent, velocity);
+        // The sounding note samples the stretch request here; a later toggle does not change it.
+        if let Some(stretch) = &mut self.stretch {
+            stretch.active = stretch.requested;
+            stretch.finished = false;
+            stretch.engine.reset();
+        }
         // A struck note starts its file from the top; on the oscillator this is nothing to do.
         self.source.retrigger();
         self.amp_env.gate_on();
@@ -522,6 +520,10 @@ impl Voice {
         {
             *position = region.start;
         }
+        if let Some(stretch) = &mut self.stretch {
+            stretch.engine.reset();
+            stretch.finished = false;
+        }
     }
 
     pub fn is_active(&self) -> bool {
@@ -534,7 +536,15 @@ impl Voice {
         match &self.source {
             Source::Sample {
                 position, region, ..
-            } => *position >= region.end,
+            } => {
+                if let Some(stretch) = &self.stretch
+                    && stretch.active
+                {
+                    // A sustain loop never finishes; a stretched one-shot ends when its engine says so.
+                    return stretch.finished && region.sustain.is_none();
+                }
+                *position >= region.end
+            }
             Source::Oscillator(_) => false,
         }
     }
@@ -624,9 +634,8 @@ impl Voice {
             self.resonance_mod_active = self.resonance_mod != 0.0;
         }
 
-        let filtered = self
-            .filter
-            .process(self.source.next(self.current_hz * self.pitch_mod));
+        let hz = self.current_hz * self.pitch_mod;
+        let filtered = self.filter.process(self.source.next(hz, &mut self.stretch));
         let sample = (filtered * amp_level * amp).clamp(-0.999, 0.999);
         // Flush denormals: a released note leaves the filter ringing at 1e-30 magnitudes, which
         // costs CPU on every later sample for no audible signal.

@@ -10,7 +10,7 @@ use acid_core::lfo::{Dest, Setting, Shape};
 use acid_core::midi_fx;
 use acid_core::pattern::{Grid, Note, Pattern};
 use acid_core::pitch::{Pitch, midi_to_hz};
-use acid_core::sampler::{Patch, PolySampler, Region, Tone, VOICES, Zone};
+use acid_core::sampler::{Patch, PolySampler, Region, SamplerMachine, Tone, VOICES, Zone};
 
 const SR: f32 = 48_000.0;
 const C3: u8 = 48;
@@ -924,5 +924,86 @@ fn a_poly_sampler_note_length_through_an_arp_holds_for_its_cells() {
         rms(&after[1_000..3_000]) < 0.001,
         "note length released the arp: {}",
         rms(&after[1_000..3_000])
+    );
+}
+
+/// A half-second 600 Hz file rooted at middle C over the whole keyboard, tone wide open.
+fn stretch_patch() -> Patch {
+    let sample = sine(600.0, 0.5);
+    let len = sample.len();
+    Patch {
+        name: "STRETCH".to_string(),
+        zones: vec![Zone {
+            sample,
+            root_hz: midi_to_hz(f32::from(C4)),
+            key_low: 0,
+            key_high: 127,
+            level: 1.0,
+            region: Region::whole(len),
+        }],
+        launch: open_tone(),
+    }
+}
+
+fn stretch_machine() -> SamplerMachine {
+    let mut machine = SamplerMachine::new(SR, Arc::new(stretch_patch()));
+    machine.set_params(open_tone(), [flat(), flat()], 0);
+    machine.set_bpm(130.0);
+    machine.set_stretch(true);
+    machine
+}
+
+fn amplitude_at(buf: &[f32], hz: f32) -> f32 {
+    let mut re = 0.0f64;
+    let mut im = 0.0f64;
+    for (index, &sample) in buf.iter().enumerate() {
+        let phase = std::f64::consts::TAU * f64::from(hz) * index as f64 / f64::from(SR);
+        re += f64::from(sample) * phase.cos();
+        im += f64::from(sample) * phase.sin();
+    }
+    (2.0 * (re * re + im * im).sqrt() / buf.len() as f64) as f32
+}
+
+/// Last 10 ms block whose projection onto `hz` exceeds the threshold. Ten milliseconds is a whole
+/// number of cycles at 300, 600 and 1200 Hz.
+fn last_audible_at(samples: &[f32], hz: f32) -> usize {
+    const BLOCK: usize = 480;
+    let mut last = 0;
+    for (index, block) in samples.as_chunks::<BLOCK>().0.iter().enumerate() {
+        if amplitude_at(block, hz) > 0.02 {
+            last = (index + 1) * BLOCK;
+        }
+    }
+    last
+}
+
+#[test]
+fn stretch_chord_voices_end_together_at_different_pitches() {
+    // Each note alone plays its own stretched pitch.
+    for (midi, expected) in [(C3, 300.0f32), (C4, 600.0), (C4 + 12, 1_200.0)] {
+        let mut single = stretch_machine();
+        single.note_on(midi, 1.0);
+        let mut buf = vec![0.0f32; 36_000];
+        single.render(&mut buf);
+        let hz = dominant_hz(&buf[4_000..12_000], SR);
+        assert!(
+            (hz - expected).abs() < expected * 0.08,
+            "single note {midi}: expected {expected} Hz, got {hz}"
+        );
+    }
+
+    // A chord through strike and note_on: all three end together despite their different pitches.
+    let mut chord = stretch_machine();
+    chord.note_on(C3, 1.0);
+    assert!(chord.strike(C4, 1.0, false).is_some());
+    chord.note_on(C4 + 12, 1.0);
+    let mut buf = vec![0.0f32; 36_000];
+    chord.render(&mut buf);
+    let low_end = last_audible_at(&buf, 300.0);
+    let high_end = last_audible_at(&buf, 1_200.0);
+    assert!(low_end > 12_000, "the low voice sounds, end {low_end}");
+    assert!(
+        low_end.abs_diff(high_end) <= 960,
+        "stretched chord voices end together: low {low_end}, high {high_end}"
     );
 }
