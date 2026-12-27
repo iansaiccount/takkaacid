@@ -663,57 +663,79 @@ fn the_chopper_face_draws_its_dials_speed_adsr_lfos_and_keys() {
         );
     }
 
-    // `SPEED` is the seventh tone cell; `RESET`, `REPEAT RANDOM` and `BARS` share the upper row, while `AMOUNT` sits
-    // in the shared row's `SCALE` cell where the other faces keep `CHROM`.
-    let l = layout(screen());
-    let s = scale(screen());
-    let speed = chopper_panel::speed_cell(&l);
-    assert!(l.knobs.area.contains_rect(speed));
-    let stretch = chopper_panel::stretch_cell(&l, s);
-    let repeat = chopper_panel::repeat_random_rect(&l, s);
-    let reset = chopper_panel::reset_cell(&l, s);
-    let bars = chopper_panel::bars_cell(&l, s);
-    let amount = chopper_panel::amount_cell(&l, s);
-    for (name, rect) in [
-        ("MODE", stretch),
-        ("REPEAT RANDOM", repeat),
-        ("RESET", reset),
-        ("BARS", bars),
-    ] {
+    // `SPEED` is the seventh tone cell; `STRETCH` and `QUALITY` sit at the left of the upper row, while `RESET`,
+    // `REPEAT RANDOM` and `BARS` share its right cluster and `AMOUNT` sits in the shared row's `SCALE` cell where the
+    // other faces keep `CHROM`. The geometry holds at every layout scale.
+    for window in [screen(), design_screen()] {
+        let l = layout(window);
+        let s = scale(window);
+        let speed = chopper_panel::speed_cell(&l);
+        assert!(l.knobs.area.contains_rect(speed));
+        let stretch = chopper_panel::stretch_cell(&l, s);
+        let quality = chopper_panel::quality_cell(&l, s);
+        let repeat = chopper_panel::repeat_random_rect(&l, s);
+        let reset = chopper_panel::reset_cell(&l, s);
+        let bars = chopper_panel::bars_cell(&l, s);
+        let amount = chopper_panel::amount_cell(&l, s);
+        for (name, rect) in [
+            ("MODE", stretch),
+            ("QUALITY", quality),
+            ("REPEAT RANDOM", repeat),
+            ("RESET", reset),
+            ("BARS", bars),
+        ] {
+            assert!(
+                l.perform_top.contains_rect(rect),
+                "{name} sits in the upper row: {rect:?}"
+            );
+        }
         assert!(
-            l.perform_top.contains_rect(rect),
-            "{name} sits in the upper row: {rect:?}"
+            quality.width() > 0.0,
+            "QUALITY keeps a positive width: {quality:?}"
+        );
+        assert!(
+            quality.left() >= stretch.right(),
+            "QUALITY starts at or right of STRETCH: {quality:?} vs {stretch:?}"
+        );
+        assert!(
+            !quality.intersects(stretch),
+            "QUALITY and STRETCH do not overlap"
+        );
+        assert!(
+            stretch.right() <= reset.left(),
+            "STRETCH sits left of RESET without overlapping"
+        );
+        assert!(
+            !stretch.intersects(repeat) && !stretch.intersects(bars),
+            "STRETCH is clear of the right-hand cluster"
+        );
+        assert!(
+            !quality.intersects(reset) && !quality.intersects(repeat) && !quality.intersects(bars),
+            "QUALITY is clear of the right-hand cluster"
+        );
+        assert!(
+            !repeat.intersects(reset),
+            "REPEAT RANDOM and RESET do not overlap"
+        );
+        assert!(
+            !repeat.intersects(bars),
+            "REPEAT RANDOM and BARS do not overlap"
+        );
+        assert!(!reset.intersects(bars), "RESET and BARS do not overlap");
+        assert!(
+            !stretch.intersects(l.perform.area)
+                && !quality.intersects(l.perform.area)
+                && !repeat.intersects(l.perform.area)
+                && !reset.intersects(l.perform.area)
+                && !bars.intersects(l.perform.area),
+            "the upper row is clear of the shared performance row"
+        );
+        assert_eq!(
+            amount,
+            acid_app::ui::perform::cell(l.perform.area, acid_app::ui::perform::Perform::Scale),
+            "AMOUNT sits in the shared row's SCALE cell"
         );
     }
-    assert!(
-        stretch.right() <= reset.left(),
-        "STRETCH sits left of RESET without overlapping"
-    );
-    assert!(
-        !stretch.intersects(repeat) && !stretch.intersects(bars),
-        "STRETCH is clear of the right-hand cluster"
-    );
-    assert!(
-        !repeat.intersects(reset),
-        "REPEAT RANDOM and RESET do not overlap"
-    );
-    assert!(
-        !repeat.intersects(bars),
-        "REPEAT RANDOM and BARS do not overlap"
-    );
-    assert!(!reset.intersects(bars), "RESET and BARS do not overlap");
-    assert!(
-        !stretch.intersects(l.perform.area)
-            && !repeat.intersects(l.perform.area)
-            && !reset.intersects(l.perform.area)
-            && !bars.intersects(l.perform.area),
-        "the upper row is clear of the shared performance row"
-    );
-    assert_eq!(
-        amount,
-        acid_app::ui::perform::cell(l.perform.area, acid_app::ui::perform::Perform::Scale),
-        "AMOUNT sits in the shared row's SCALE cell"
-    );
     assert_eq!(
         acid_app::ui::selector_id(DeviceKind::Chopper),
         Some(chopper_panel::SPEED_SELECTOR_ID),
@@ -853,6 +875,130 @@ fn the_chopper_face_has_a_stretch_key() {
     assert!(
         on.contains("STRETCH") && on.contains("Click to switch to tape-style SPEED"),
         "the mode key's on tooltip describes STRETCH mode and the switch: {on:?}"
+    );
+}
+
+#[test]
+fn the_chopper_face_has_a_quality_key() {
+    use acid_app::chopper_control::ChopperQuality;
+
+    let (mut panel, shared) = a_chopper();
+    let ctx = Context::default();
+    let l = layout(screen());
+    let s = scale(screen());
+    let quality = chopper_panel::quality_cell(&l, s);
+    assert!(matches!(ChopperQuality::read(&shared), ChopperQuality::HiQ));
+
+    let frame = paint(&ctx, &mut panel, &shared);
+    let text = painted_text(&frame);
+    assert!(
+        text.iter().any(|line| line == "HI-Q"),
+        "the quality key reads HI-Q at launch: {text:?}"
+    );
+    assert!(
+        !text.iter().any(|line| line == "LIVE"),
+        "LIVE is not painted at launch: {text:?}"
+    );
+    assert!(!shared.chopper_live(), "quality launches on HI-Q");
+    run_on(&ctx, &mut panel, &shared, vec![]);
+
+    panel.dirty = false;
+    click(&ctx, &mut panel, &shared, quality.center());
+    assert!(
+        shared.chopper_live(),
+        "clicking the quality key switches to LIVE"
+    );
+    assert!(panel.dirty, "switching quality marks the session unsaved");
+    let text = painted_text(&paint(&ctx, &mut panel, &shared));
+    assert!(
+        text.iter().any(|line| line == "LIVE"),
+        "the quality key reads LIVE when lit: {text:?}"
+    );
+    assert!(
+        !text.iter().any(|line| line == "HI-Q"),
+        "HI-Q is not painted while LIVE: {text:?}"
+    );
+
+    let live_tip = hover(&ctx, &mut panel, &shared, screen(), quality.center()).join(" ");
+    assert!(
+        live_tip.contains("LIVE") && live_tip.contains("Click to switch to HI-Q"),
+        "the lit key's tooltip describes LIVE and the switch: {live_tip:?}"
+    );
+
+    click(&ctx, &mut panel, &shared, quality.center());
+    assert!(
+        !shared.chopper_live(),
+        "clicking the quality key again returns to HI-Q"
+    );
+    let text = painted_text(&paint(&ctx, &mut panel, &shared));
+    assert!(
+        text.iter().any(|line| line == "HI-Q"),
+        "the quality key reads HI-Q again: {text:?}"
+    );
+    let dark_tip = hover(&ctx, &mut panel, &shared, screen(), quality.center()).join(" ");
+    assert!(
+        dark_tip.contains("HI-Q") && dark_tip.contains("Click to switch to LIVE"),
+        "the dark key's tooltip describes HI-Q and the switch: {dark_tip:?}"
+    );
+}
+
+#[test]
+fn the_chopper_quality_key_is_not_learnable() {
+    use acid_app::chopper_control::ChopperControl;
+    use acid_app::ui::learn::Step;
+
+    let (mut panel, shared) = a_chopper();
+    let ctx = Context::default();
+    let screen = design_screen();
+    let l = layout(screen);
+    let s = scale(screen);
+    let quality = chopper_panel::quality_cell(&l, s);
+    let target_colour = theme::palette(Scheme::Black).learn_target;
+
+    assert_eq!(
+        ChopperControl::ALL.len(),
+        4,
+        "quality adds no learnable chopper control"
+    );
+
+    panel.learn = Step::Choosing;
+    let frame = run_frame(
+        &ctx,
+        screen,
+        &mut panel,
+        &shared,
+        vec![Event::PointerMoved(quality.center())],
+    );
+    let bounds = panel::learn_highlight_bounds(quality, s);
+    assert!(
+        !painted_strokes(&frame).iter().any(|(drawn, stroke)| {
+            stroke.color == target_colour
+                && (drawn.center() - bounds.center()).length() < 1.0
+                && (drawn.width() - bounds.width()).abs() < 1.0
+                && (drawn.height() - bounds.height()).abs() < 1.0
+        }),
+        "the quality key wears no learn outline"
+    );
+    click_in(
+        &ctx,
+        screen,
+        &mut panel,
+        &shared,
+        quality.center(),
+        Modifiers::NONE,
+    );
+    assert_eq!(
+        panel.learn,
+        Step::Choosing,
+        "clicking the quality key does not pick a learn target"
+    );
+    assert!(
+        !panel.performance.learning(),
+        "the quality key does not start listening for a controller"
+    );
+    assert!(
+        !shared.chopper_live(),
+        "clicking the quality key during LEARN changes nothing"
     );
 }
 

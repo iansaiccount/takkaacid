@@ -6,6 +6,9 @@
 //!
 //! The catalogue order is the saved-target byte order, not the face order: `Stretch` is appended after `Amount` so the
 //! saved bytes for `Speed`, `RepeatRandom` and `Amount` keep their meaning.
+//!
+//! `QUALITY` is a face-only two-state control beside `STRETCH`, not a `ChopperControl`: it has its own small catalogue
+//! for its captions, state read/write and tips, and no learn target or saved-target byte.
 
 use crate::midi::performance::{DeviceScope, PerformanceTarget};
 use crate::state::SharedState;
@@ -27,6 +30,83 @@ pub fn speed_position(step: usize) -> f32 {
 /// The caption of the `SPEED` detent at `position`: `HALF`, `NORM` or `DOUBLE`.
 pub fn speed_caption(position: f32) -> &'static str {
     SPEED_CAPTIONS[speed_step(position)]
+}
+
+/// The CHOPPER's stretch `QUALITY` key: `HI-Q` (prepared Signalsmith Stretch) or `LIVE` (per-voice WSOLA).
+///
+/// A face-only catalogue, not a `ChopperControl`: it has no learn target and no saved-target byte. The order is `HiQ`,
+/// then `Live`, and every decision over it is written out with no wildcard arm.
+#[derive(Copy, Clone, Debug)]
+pub enum ChopperQuality {
+    /// Prepared Signalsmith Stretch on the UI thread: the existing `STRETCH` sound and fallback.
+    HiQ,
+    /// Per-voice WSOLA in the audio callback: live tempo and controls on a sounding slice.
+    Live,
+}
+
+impl ChopperQuality {
+    /// Every quality, in face order: `HI-Q`, then `LIVE`.
+    pub const ALL: [ChopperQuality; 2] = [ChopperQuality::HiQ, ChopperQuality::Live];
+
+    /// Where this quality sits in [`Self::ALL`].
+    pub fn index(self) -> usize {
+        Self::ALL
+            .iter()
+            .position(|quality| {
+                matches!(
+                    (quality, self),
+                    (ChopperQuality::HiQ, ChopperQuality::HiQ)
+                        | (ChopperQuality::Live, ChopperQuality::Live)
+                )
+            })
+            .expect("every quality is in ALL")
+    }
+
+    /// The quality at a catalogue index, clamped into the catalogue.
+    pub fn from_index(index: usize) -> Self {
+        Self::ALL[index.min(Self::ALL.len() - 1)]
+    }
+
+    /// The caption printed on the key: `HI-Q` or `LIVE`.
+    pub fn label(self) -> &'static str {
+        match self {
+            ChopperQuality::HiQ => "HI-Q",
+            ChopperQuality::Live => "LIVE",
+        }
+    }
+
+    /// Its hover help.
+    pub fn tip(self) -> tips::Control {
+        match self {
+            ChopperQuality::HiQ => tips::Control::ChopperQualityHiQ,
+            ChopperQuality::Live => tips::Control::ChopperQualityLive,
+        }
+    }
+
+    /// The quality the shared state currently holds: `HI-Q` unless `LIVE` is selected.
+    pub fn read(shared: &SharedState) -> Self {
+        if shared.chopper_live() {
+            ChopperQuality::Live
+        } else {
+            ChopperQuality::HiQ
+        }
+    }
+
+    /// Publish this quality to the atomic that owns it.
+    pub fn publish(self, shared: &SharedState) {
+        match self {
+            ChopperQuality::HiQ => shared.set_chopper_live(false),
+            ChopperQuality::Live => shared.set_chopper_live(true),
+        }
+    }
+
+    /// The other quality: what a click switches to.
+    pub fn other(self) -> Self {
+        match self {
+            ChopperQuality::HiQ => ChopperQuality::Live,
+            ChopperQuality::Live => ChopperQuality::HiQ,
+        }
+    }
 }
 
 /// Whether a control position reads as `ON`: the midpoint of the travel is the switch's crossover.
@@ -273,5 +353,69 @@ mod tests {
                 control: ChopperControl::Speed,
             }
         );
+    }
+
+    #[test]
+    fn quality_catalogue_has_two_ascii_captions() {
+        let labels: Vec<&str> = ChopperQuality::ALL.iter().map(|q| q.label()).collect();
+        assert_eq!(labels, ["HI-Q", "LIVE"]);
+        for (index, quality) in ChopperQuality::ALL.into_iter().enumerate() {
+            assert!(quality.label().is_ascii(), "{quality:?} label is not ASCII");
+            assert_eq!(quality.index(), index);
+            assert!(
+                matches!(
+                    (quality, ChopperQuality::from_index(index)),
+                    (ChopperQuality::HiQ, ChopperQuality::HiQ)
+                        | (ChopperQuality::Live, ChopperQuality::Live)
+                ),
+                "{quality:?} round-trips through its index"
+            );
+        }
+        assert!(
+            matches!(ChopperQuality::from_index(usize::MAX), ChopperQuality::Live),
+            "a past-the-end index clamps to the last quality"
+        );
+    }
+
+    #[test]
+    fn quality_reads_and_publishes_the_state() {
+        let shared = SharedState::for_kind(DeviceKind::Chopper);
+        assert!(
+            matches!(ChopperQuality::read(&shared), ChopperQuality::HiQ),
+            "quality launches on HI-Q"
+        );
+        assert!(!shared.chopper_live());
+
+        ChopperQuality::Live.publish(&shared);
+        assert!(shared.chopper_live(), "publishing LIVE sets the flag");
+        assert!(matches!(
+            ChopperQuality::read(&shared),
+            ChopperQuality::Live
+        ));
+
+        ChopperQuality::HiQ.publish(&shared);
+        assert!(!shared.chopper_live(), "publishing HI-Q clears the flag");
+        assert!(matches!(ChopperQuality::read(&shared), ChopperQuality::HiQ));
+
+        assert!(
+            matches!(ChopperQuality::HiQ.other(), ChopperQuality::Live),
+            "HI-Q's other state is LIVE"
+        );
+        assert!(
+            matches!(ChopperQuality::Live.other(), ChopperQuality::HiQ),
+            "LIVE's other state is HI-Q"
+        );
+    }
+
+    #[test]
+    fn quality_is_not_a_learnable_chopper_control() {
+        let labels: Vec<&str> = ChopperControl::ALL.iter().map(|c| c.label()).collect();
+        assert_eq!(labels, ["SPEED", "REPEAT RANDOM", "AMOUNT", "STRETCH"]);
+        for quality in ChopperQuality::ALL {
+            assert!(
+                !labels.contains(&quality.label()),
+                "{quality:?} is not a learnable chopper control"
+            );
+        }
     }
 }

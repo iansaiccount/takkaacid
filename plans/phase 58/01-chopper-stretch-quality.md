@@ -401,6 +401,19 @@ tests, mdBook guide and image capture recipe.
   `a_live_stretching_chopper_allocates_nothing_in_the_mix_path`. Gates from `rust/`: `cargo nextest run --workspace`
   2775 passed, 1 skipped; `cargo clippy --workspace --all-targets -- -D warnings` clean; `cargo fmt --check` clean.
   Existing HI-Q behaviour unchanged (all prior tests green).
-- **Task 3 (QUALITY key, catalogue, tips, non-learnability)** — not started.
+- **Task 3 (QUALITY key, catalogue, tips, non-learnability)** — done: `chopper_control.rs` gained the face-only
+  `ChopperQuality` catalogue (`HiQ`/`Live`, captions `HI-Q`/`LIVE`, `ALL`/`index`/`from_index`/`label`/`tip`/`read`/
+  `publish`/`other`, all matches written out, no `==` on the enum) and stays out of `ChopperControl::ALL` with no learn
+  target or saved-target byte. `ui/tips.rs` gained `ChopperQualityHiQ`/`ChopperQualityLive` and the `ChopperStretch`
+  wording now names the `QUALITY` key. `ui/row_repeat_random.rs` added `QUALITY_KEY_WIDTH = 104.0` and
+  `quality_cell` one `UPPER_GAP * unit` right of `stretch_cell`; `ui/chopper_panel.rs` re-exports it and draws
+  `draw_quality` (`id = "chopper-quality"`, `target: None`, no learn outline/pick, click ignored while learning) after
+  `draw_stretch`. Tests added: unit tests in `chopper_control.rs` (`quality_catalogue_has_two_ascii_captions`,
+  `quality_reads_and_publishes_the_state`, `quality_is_not_a_learnable_chopper_control`) and `ui/tips.rs`
+  (`the_chopper_quality_tips_describe_live_and_hi_q`); live tests in `chopper_live.rs`
+  (`the_chopper_face_has_a_quality_key`, `the_chopper_quality_key_is_not_learnable`, and the face layout geometry
+  extended for `quality_cell` at both `screen()` and `design_screen()`). Gates from `rust/`: `cargo nextest run
+  --workspace` 2781 passed, 1 skipped; `cargo clippy --workspace --all-targets -- -D warnings` clean; `cargo fmt
+  --check` clean. Existing `saved_chopper_control_bytes_are_pinned` stays green (bytes 0..3 unchanged).
 - **Task 4 (Guide, pins, screenshots, help card)** — not started.
 - **Task 5 (Branch review, fixes, PR)** — not started.
