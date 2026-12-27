@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use acid_app::audio::renderer::AudioRenderer;
 use acid_app::clipboard::{self, Clip};
 use acid_app::device::{DeviceKind, Request, Scheme, Transport};
 use acid_app::state::SharedState;
@@ -10,9 +11,10 @@ use acid_app::ui::strip::StripCell;
 use acid_app::ui::switches::{self, Switch};
 use acid_app::ui::theme;
 use acid_app::ui::{PanelState, dispatch, drum_panel, edit, perform, roll, transport};
+use acid_core::adsr::AmpEnvSettings;
 use acid_core::bank::PatternBank;
 use acid_core::pattern::{DEFAULT_VELOCITY, Grid, Note, PATTERN_SLOTS, Pattern, Step};
-use acid_core::pitch::{NOTE_HIGH, Pitch};
+use acid_core::pitch::{NOTE_HIGH, Pitch, midi_to_hz};
 use acid_core::sequencer::sounding_step;
 use eframe::egui::{Context, Event, FullOutput, Key, Modifiers, Pos2, Rect};
 
@@ -2640,4 +2642,104 @@ fn clicking_a_roll_pitch_label_previews_that_note_while_held() {
     );
     assert_eq!(panel.roll_preview, None);
     run_on(&ctx, &mut panel, &shared, vec![release(at)]);
+}
+
+// The live audio path: renderer blocks drive the poly sampler with the shared `STRETCH` toggle.
+
+const STRETCH_RATE: f32 = 48_000.0;
+
+fn stretch_sample(hz: f32, seconds: f32) -> Arc<[f32]> {
+    let len = (STRETCH_RATE * seconds) as usize;
+    (0..len)
+        .map(|i| (std::f32::consts::TAU * hz * i as f32 / STRETCH_RATE).sin() * 0.5)
+        .collect::<Vec<_>>()
+        .into()
+}
+
+/// A half-second 600 Hz file rooted at middle C over the whole keyboard, wide open and still.
+fn stretch_poly_shared() -> Arc<SharedState> {
+    let shared = SharedState::for_kind(DeviceKind::PolySampler);
+    shared.tuning.set(0.5);
+    shared.cutoff.set(1.0);
+    shared.resonance.set(0.0);
+    shared.env_mod.set(0.0);
+    shared.decay.set(1.0);
+    shared.accent.set(0.0);
+    shared.set_amp_env(AmpEnvSettings {
+        attack: 0.0,
+        decay: 1.0,
+        sustain: 1.0,
+        release: 0.0,
+    });
+    shared.tempo_bpm.set(130.0);
+    shared.set_stretch(true);
+    let sample = stretch_sample(600.0, 0.5);
+    let len = sample.len();
+    shared.set_patch(Arc::new(acid_core::sampler::Patch {
+        name: "STRETCH".to_string(),
+        zones: vec![acid_core::sampler::Zone {
+            sample,
+            root_hz: midi_to_hz(60.0),
+            key_low: 0,
+            key_high: 127,
+            level: 1.0,
+            region: acid_core::sampler::Region::whole(len),
+        }],
+        launch: acid_core::sampler::Tone {
+            tuning: 0.5,
+            cutoff: 1.0,
+            resonance: 0.0,
+            env_mod: 0.0,
+            decay: 1.0,
+            accent: 0.0,
+        },
+    }));
+    shared
+}
+
+fn amplitude_at(buf: &[f32], hz: f32) -> f32 {
+    let mut re = 0.0f64;
+    let mut im = 0.0f64;
+    for (index, &sample) in buf.iter().enumerate() {
+        let phase = std::f64::consts::TAU * f64::from(hz) * index as f64 / f64::from(STRETCH_RATE);
+        re += f64::from(sample) * phase.cos();
+        im += f64::from(sample) * phase.sin();
+    }
+    (2.0 * (re * re + im * im).sqrt() / buf.len() as f64) as f32
+}
+
+fn last_audible_at(samples: &[f32], hz: f32) -> usize {
+    const BLOCK: usize = 480;
+    let mut last = 0;
+    for (index, block) in samples.as_chunks::<BLOCK>().0.iter().enumerate() {
+        if amplitude_at(block, hz) > 0.02 {
+            last = (index + 1) * BLOCK;
+        }
+    }
+    last
+}
+
+#[test]
+fn stretch_poly_sampler_chord_ends_together_at_different_pitches() {
+    let shared = stretch_poly_shared();
+    shared.notes.press(48);
+    shared.notes.press(60);
+    shared.notes.press(72);
+    let mut renderer = AudioRenderer::new(STRETCH_RATE, 1, Arc::clone(&shared), 1_024);
+    let mut buf = vec![0.0f32; 36_000];
+    renderer.render_into(&mut buf);
+
+    for (hz, name) in [(300.0f32, "48"), (600.0, "60"), (1_200.0, "72")] {
+        assert!(
+            amplitude_at(&buf[4_000..12_000], hz) > 0.05,
+            "chord key {name} sounds at {hz} Hz"
+        );
+    }
+    let low_end = last_audible_at(&buf, 300.0);
+    let high_end = last_audible_at(&buf, 1_200.0);
+    assert!(low_end > 12_000, "the low voice sounds, end {low_end}");
+    assert!(
+        low_end.abs_diff(high_end) <= 960,
+        "stretched chord voices end together: low {low_end}, high {high_end}"
+    );
 }

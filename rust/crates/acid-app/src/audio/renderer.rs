@@ -1268,8 +1268,8 @@ impl AudioRenderer {
         self.fx_prev_len = now_len;
     }
 
-    /// The sampler's own state, read once per block: the patch the panel published, and the six tone knobs, both LFOs and
-    /// the `ZONE` knob over it.
+    /// The sampler's own state, read once per block: the patch the panel published, the six tone knobs, both LFOs, the
+    /// `ZONE` knob over it and the shared `STRETCH` toggle.
     ///
     /// One `Arc` compare for the patch, then five atomics and two LFO structs — nothing that allocates, and nothing held
     /// across the block: `Sampler` keeps its own clone of the patch, which is what keeps a swapped-out patch alive for the
@@ -1309,6 +1309,8 @@ impl AudioRenderer {
         }
         sampler.set_amp_env(params.amp_env);
         sampler.set_params(tone_of(params), params.lfos, params.zone);
+        // Sampled at note-on, so a sounding note keeps the mode it was struck with.
+        sampler.set_stretch(self.state.stretch());
     }
 
     /// The FM machine's own per-block state: published voice patch, `ALGO` override and shared params.
@@ -1394,7 +1396,8 @@ impl AudioRenderer {
         tx81z.set_params(tone_of(params), params.lfos, params.tx81z_algo);
     }
 
-    /// The RE-PLAYER's own per-block state: the published sound, `START`, `REPITCH`, `RESTART` and the shared tone/LFO/ADSR.
+    /// The RE-PLAYER's own per-block state: the published sound, `START`, `REPITCH`, `RESTART`, `STRETCH` and the shared
+    /// tone/LFO/ADSR.
     ///
     /// One `Arc` compare per block, then only a changed sound calls `set_sample`; the machine keeps its own clone, so a
     /// sample swapped mid-block stays alive for the block still playing it, and the audio thread never decodes a file.
@@ -1438,6 +1441,8 @@ impl AudioRenderer {
             self.state.replayer_repitch(),
             self.state.replayer_restart(),
         );
+        // Sampled at note-on, so a sounding note keeps the mode it was struck with.
+        replayer.set_stretch(self.state.stretch());
     }
 
     /// The CHOPPER's own per-block state: the published break and its bar markers, the `SPEED` detent and the shared
@@ -1507,6 +1512,7 @@ trait SamplerSurface {
     fn set_patch(&mut self, patch: Arc<Patch>);
     fn set_params(&mut self, tone: Tone, lfos: [Setting; 2], zone: u8);
     fn set_amp_env(&mut self, settings: AmpEnvSettings);
+    fn set_stretch(&mut self, on: bool);
     fn note_on(&mut self, midi: u8, velocity: f32);
     fn note_off(&mut self, midi: u8);
     fn is_held(&self, midi: u8) -> bool;
@@ -1526,6 +1532,10 @@ impl SamplerSurface for Sampler {
 
     fn set_amp_env(&mut self, settings: AmpEnvSettings) {
         Sampler::set_amp_env(self, settings);
+    }
+
+    fn set_stretch(&mut self, on: bool) {
+        Sampler::set_stretch(self, on);
     }
 
     fn note_on(&mut self, midi: u8, velocity: f32) {
@@ -1564,6 +1574,10 @@ impl SamplerSurface for PolySampler {
 
     fn set_amp_env(&mut self, settings: AmpEnvSettings) {
         PolySampler::set_amp_env(self, settings);
+    }
+
+    fn set_stretch(&mut self, on: bool) {
+        PolySampler::set_stretch(self, on);
     }
 
     fn note_on(&mut self, midi: u8, velocity: f32) {

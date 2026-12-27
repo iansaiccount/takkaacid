@@ -6,6 +6,7 @@
 
 use std::sync::Arc;
 
+use acid_app::audio::renderer::AudioRenderer;
 use acid_app::device::{DeviceKind, Request, Scheme};
 use acid_app::normalise::Normalise;
 use acid_app::patch_library;
@@ -18,10 +19,12 @@ use acid_app::ui::sampler_panel::{self, LfoControl, dials};
 use acid_app::ui::strip::StripCell;
 use acid_app::ui::{PanelState, SampleDoor};
 use acid_app::wav;
+use acid_core::adsr::AmpEnvSettings;
+use acid_core::analysis::dominant_hz;
 use acid_core::lfo::{Dest, Setting, Shape};
 use acid_core::pattern::{Pattern, Step};
-use acid_core::pitch::Pitch;
-use acid_core::sampler::{Loop, Region, Tone};
+use acid_core::pitch::{Pitch, midi_to_hz};
+use acid_core::sampler::{Loop, Patch, Region, Tone, Zone};
 use eframe::egui::{Context, Event, Key, Modifiers, Pos2, vec2};
 
 mod common;
@@ -4335,5 +4338,175 @@ fn the_zone_selector_cycles_with_arrow_keys_when_selected() {
         shared.zone(),
         0,
         "the arrow key selection also drives the keyboard"
+    );
+}
+
+// The live audio path: renderer blocks drive a sampler whose `STRETCH` toggle lives in the shared state.
+
+const STRETCH_RATE: f32 = 48_000.0;
+
+fn stretch_sample(hz: f32, seconds: f32) -> Arc<[f32]> {
+    let len = (STRETCH_RATE * seconds) as usize;
+    (0..len)
+        .map(|i| (std::f32::consts::TAU * hz * i as f32 / STRETCH_RATE).sin() * 0.5)
+        .collect::<Vec<_>>()
+        .into()
+}
+
+/// A half-second 600 Hz file rooted at middle C over the whole keyboard, with the filter wide open and no envelope.
+fn stretch_sampler_shared(kind: DeviceKind, stretch: bool, bpm: f32) -> Arc<SharedState> {
+    let shared = SharedState::for_kind(kind);
+    shared.tuning.set(0.5);
+    shared.cutoff.set(1.0);
+    shared.resonance.set(0.0);
+    shared.env_mod.set(0.0);
+    shared.decay.set(1.0);
+    shared.accent.set(0.0);
+    shared.set_amp_env(AmpEnvSettings {
+        attack: 0.0,
+        decay: 1.0,
+        sustain: 1.0,
+        release: 0.0,
+    });
+    shared.tempo_bpm.set(bpm);
+    shared.set_stretch(stretch);
+    let sample = stretch_sample(600.0, 0.5);
+    let len = sample.len();
+    shared.set_patch(Arc::new(Patch {
+        name: "STRETCH".to_string(),
+        zones: vec![Zone {
+            sample,
+            root_hz: midi_to_hz(60.0),
+            key_low: 0,
+            key_high: 127,
+            level: 1.0,
+            region: Region::whole(len),
+        }],
+        launch: Tone {
+            tuning: 0.5,
+            cutoff: 1.0,
+            resonance: 0.0,
+            env_mod: 0.0,
+            decay: 1.0,
+            accent: 0.0,
+        },
+    }));
+    shared
+}
+
+fn render_sampler(shared: &Arc<SharedState>, samples: usize) -> Vec<f32> {
+    let mut renderer = AudioRenderer::new(STRETCH_RATE, 1, Arc::clone(shared), 1_024);
+    let mut out = vec![0.0f32; samples];
+    renderer.render_into(&mut out);
+    out
+}
+
+fn last_audible(buf: &[f32], threshold: f32) -> usize {
+    buf.iter()
+        .rposition(|sample| sample.abs() > threshold)
+        .map_or(0, |index| index + 1)
+}
+
+fn pitch_of(buf: &[f32]) -> f32 {
+    dominant_hz(&buf[4_000..10_000], STRETCH_RATE)
+}
+
+#[test]
+fn stretch_sampler_keeps_duration_across_keys() {
+    let root = stretch_sampler_shared(DeviceKind::Sampler, true, 130.0);
+    root.notes.press(60);
+    let root_buf = render_sampler(&root, 36_000);
+    let root_len = last_audible(&root_buf, 1e-3);
+    let root_hz = pitch_of(&root_buf);
+    assert!(
+        (root_hz - 600.0).abs() < 20.0,
+        "the root key plays the file's 600 Hz, got {root_hz}"
+    );
+    assert!(
+        root_len.abs_diff(24_000) <= 2_500,
+        "the root key spans the half-second file, got {root_len}"
+    );
+
+    let high = stretch_sampler_shared(DeviceKind::Sampler, true, 130.0);
+    high.notes.press(72);
+    let high_buf = render_sampler(&high, 36_000);
+    let high_len = last_audible(&high_buf, 1e-3);
+    let high_hz = pitch_of(&high_buf);
+    assert!(
+        (high_hz - 1_200.0).abs() < 40.0,
+        "an octave up doubles the pitch to 1200 Hz, got {high_hz}"
+    );
+    assert!(
+        high_len.abs_diff(root_len) <= 1_000,
+        "STRETCH keeps the duration across keys: root {root_len}, high {high_len}"
+    );
+
+    let tape = stretch_sampler_shared(DeviceKind::Sampler, false, 130.0);
+    tape.notes.press(72);
+    let tape_buf = render_sampler(&tape, 36_000);
+    let tape_len = last_audible(&tape_buf, 1e-3);
+    let tape_hz = pitch_of(&tape_buf);
+    assert!(
+        (tape_hz - 1_200.0).abs() < 40.0,
+        "tape playback an octave up is 1200 Hz, got {tape_hz}"
+    );
+    assert!(
+        tape_len + 6_000 < high_len,
+        "with STRETCH off the octave-up note is shorter: tape {tape_len}, stretch {high_len}"
+    );
+}
+
+#[test]
+fn stretch_sampler_follows_tempo_without_repitching() {
+    let duration_at = |bpm: f32| {
+        let shared = stretch_sampler_shared(DeviceKind::Sampler, true, bpm);
+        shared.notes.press(60);
+        let buf = render_sampler(&shared, 60_000);
+        let hz = pitch_of(&buf);
+        assert!(
+            (hz - 600.0).abs() < 20.0,
+            "bpm {bpm}: pitch must stay at 600 Hz, got {hz}"
+        );
+        last_audible(&buf, 1e-3)
+    };
+    let at_130 = duration_at(130.0);
+    let at_260 = duration_at(260.0);
+    let at_65 = duration_at(65.0);
+    assert!(
+        at_260.abs_diff(at_130 / 2) <= 1_500,
+        "260 BPM halves the duration: 130 {at_130}, 260 {at_260}"
+    );
+    assert!(
+        at_65.abs_diff(at_130 * 2) <= 2_000,
+        "65 BPM doubles the duration: 130 {at_130}, 65 {at_65}"
+    );
+}
+
+#[test]
+fn sampler_stretch_off_stays_tape() {
+    let root = stretch_sampler_shared(DeviceKind::Sampler, false, 130.0);
+    assert!(!root.stretch(), "STRETCH is off");
+    root.notes.press(60);
+    let root_buf = render_sampler(&root, 36_000);
+    assert!(
+        last_audible(&root_buf, 1e-3).abs_diff(24_000) <= 1_000,
+        "at the root key tape plays the half-second file"
+    );
+    assert!(
+        (pitch_of(&root_buf) - 600.0).abs() < 20.0,
+        "at the root key tape plays 600 Hz"
+    );
+
+    let high = stretch_sampler_shared(DeviceKind::Sampler, false, 130.0);
+    high.notes.press(72);
+    let high_buf = render_sampler(&high, 36_000);
+    let high_len = last_audible(&high_buf, 1e-3);
+    assert!(
+        high_len.abs_diff(12_000) <= 1_000,
+        "with STRETCH off an octave-up key is half as long, got {high_len}"
+    );
+    assert!(
+        (pitch_of(&high_buf) - 1_200.0).abs() < 40.0,
+        "with STRETCH off an octave-up key plays 1200 Hz"
     );
 }
