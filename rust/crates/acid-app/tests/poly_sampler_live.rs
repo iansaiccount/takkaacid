@@ -7,6 +7,8 @@ use acid_app::clipboard::{self, Clip};
 use acid_app::device::{DeviceKind, Request, Scheme, Transport};
 use acid_app::state::SharedState;
 use acid_app::ui::layout::{layout, roll_area, scale};
+use acid_app::ui::row_repeat_random;
+use acid_app::ui::sample_stretch;
 use acid_app::ui::strip::StripCell;
 use acid_app::ui::switches::{self, Switch};
 use acid_app::ui::theme;
@@ -2741,5 +2743,49 @@ fn stretch_poly_sampler_chord_ends_together_at_different_pitches() {
     assert!(
         low_end.abs_diff(high_end) <= 960,
         "stretched chord voices end together: low {low_end}, high {high_end}"
+    );
+}
+
+#[test]
+fn the_poly_sampler_face_has_a_stretch_key() {
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
+    let ctx = Context::default();
+    let l = layout(screen());
+    let s = scale(screen());
+    let stretch = sample_stretch::stretch_cell(&l, s);
+    let repeat = row_repeat_random::repeat_random_rect(&l, s);
+    let bars = row_repeat_random::bars_cell(DeviceKind::PolySampler, &l, s);
+
+    assert!(
+        l.perform_top.contains_rect(stretch),
+        "STRETCH sits in the performance band's upper row: {stretch:?}"
+    );
+    assert!(
+        stretch.right() <= repeat.left() && !stretch.intersects(bars),
+        "STRETCH sits left of the right REPEAT RANDOM/BARS cluster"
+    );
+    assert!(
+        !stretch.intersects(l.perform.area),
+        "the upper row is clear of the shared performance row"
+    );
+
+    let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let text = painted_text(&frame);
+    assert!(
+        text.iter().any(|line| line == "STRETCH"),
+        "the poly sampler face paints STRETCH: {text:?}"
+    );
+
+    assert!(!shared.stretch(), "STRETCH is off at launch");
+    panel.dirty = false;
+    click(&ctx, &mut panel, &shared, stretch.center());
+    assert!(shared.stretch(), "clicking STRETCH turns it on");
+    assert!(panel.dirty, "toggling STRETCH marks the session unsaved");
+    panel.dirty = false;
+    click(&ctx, &mut panel, &shared, stretch.center());
+    assert!(!shared.stretch(), "clicking STRETCH again turns it off");
+    assert!(
+        panel.dirty,
+        "toggling STRETCH off marks the session unsaved"
     );
 }

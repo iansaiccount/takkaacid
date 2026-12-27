@@ -85,7 +85,7 @@ pub struct PanelLayout {
 /// The six bands in **design pixels**, top to bottom: 78..134, 146..322, 334..432, 444..524, 536..590, 600..644 on a 670-tall panel.
 ///
 /// The strip band above them grew from 30 to 62 design px for the two-row device strip, and the performance band shrank
-/// from 130 to 98 so the shared row keeps its 62 px at the bottom and the empty upper row becomes 30 px. The knob band
+/// from 130 to 98 so the shared row keeps its 62 px at the bottom and the upper row becomes 30 px. The knob band
 /// stays 176, and the steps, switches and transport bands are unchanged: the six bands and their gaps still end at 644.
 ///
 /// Pixels, not fractions, because this is the source: [`BANDS`] is these over the panel's height, and the heights a face outside this

@@ -8,16 +8,20 @@ use std::sync::Arc;
 
 use acid_app::audio::renderer::AudioRenderer;
 use acid_app::device::{DeviceKind, Request, Scheme};
+use acid_app::midi::performance::PerformanceTarget;
 use acid_app::normalise::Normalise;
 use acid_app::patch_library;
+use acid_app::sample_stretch_control;
 use acid_app::sampler_patches;
 use acid_app::state::{AudioStatus, SharedState};
 use acid_app::ui::layout::{layout, scale};
 use acid_app::ui::perform::{self, Perform};
+use acid_app::ui::row_repeat_random;
 use acid_app::ui::sample_browser;
+use acid_app::ui::sample_stretch;
 use acid_app::ui::sampler_panel::{self, LfoControl, dials};
 use acid_app::ui::strip::StripCell;
-use acid_app::ui::{PanelState, SampleDoor};
+use acid_app::ui::{PanelState, SampleDoor, panel, theme};
 use acid_app::wav;
 use acid_core::adsr::AmpEnvSettings;
 use acid_core::analysis::dominant_hz;
@@ -861,8 +865,8 @@ fn every_shared_control_lands_in_the_same_place_on_both_faces() {
 
 #[test]
 fn a_303s_click_in_the_open_top_row_does_nothing() {
-    // The row above the shared one holds the sampler's LFOs and the 303's right-aligned REPEAT RANDOM cluster; a click in
-    // the open middle between them must do nothing rather than land on a control nobody drew.
+    // The row above the shared one holds the right-aligned REPEAT RANDOM cluster and the faces' own left keys; on a 303
+    // the middle is open, and a click there must do nothing rather than land on a control nobody drew.
     let shared = SharedState::new();
     let mut panel = PanelState::default();
     let ctx = Context::default();
@@ -4508,5 +4512,112 @@ fn sampler_stretch_off_stays_tape() {
     assert!(
         (pitch_of(&high_buf) - 1_200.0).abs() < 40.0,
         "with STRETCH off an octave-up key plays 1200 Hz"
+    );
+}
+
+#[test]
+fn the_sampler_face_has_a_stretch_key() {
+    let (mut panel, shared) = a_sampler();
+    let ctx = Context::default();
+    let l = layout(screen());
+    let s = scale(screen());
+    let stretch = sample_stretch::stretch_cell(&l, s);
+    let repeat = row_repeat_random::repeat_random_rect(&l, s);
+    let bars = row_repeat_random::bars_cell(DeviceKind::Sampler, &l, s);
+
+    assert!(
+        l.perform_top.contains_rect(stretch),
+        "STRETCH sits in the performance band's upper row: {stretch:?}"
+    );
+    assert!(
+        stretch.right() <= repeat.left() && !stretch.intersects(bars),
+        "STRETCH sits left of the right REPEAT RANDOM/BARS cluster"
+    );
+    assert!(
+        !stretch.intersects(l.perform.area),
+        "the upper row is clear of the shared performance row"
+    );
+
+    let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let text = painted_text(&frame);
+    assert!(
+        text.iter().any(|line| line == "STRETCH"),
+        "the sampler face paints STRETCH: {text:?}"
+    );
+
+    assert!(!shared.stretch(), "STRETCH is off at launch");
+    panel.dirty = false;
+    click(&ctx, &mut panel, &shared, stretch.center());
+    assert!(shared.stretch(), "clicking STRETCH turns it on");
+    assert!(panel.dirty, "toggling STRETCH marks the session unsaved");
+    panel.dirty = false;
+    click(&ctx, &mut panel, &shared, stretch.center());
+    assert!(!shared.stretch(), "clicking STRETCH again turns it off");
+    assert!(
+        panel.dirty,
+        "toggling STRETCH off marks the session unsaved"
+    );
+}
+
+#[test]
+fn a_sample_stretch_control_can_be_learned_from_the_face() {
+    let (mut panel, shared) = a_sampler();
+    let ctx = Context::default();
+    let screen = design_screen();
+    let l = layout(screen);
+    let s = scale(screen);
+    let device = panel.face_device();
+    let target = sample_stretch_control::learn_target(device);
+    assert_eq!(
+        target,
+        PerformanceTarget::Stretch { device },
+        "the face teaches the shared device-scoped STRETCH target"
+    );
+    let stretch = sample_stretch::stretch_cell(&l, s);
+    let target_colour = theme::palette(Scheme::Black).learn_target;
+
+    acid_app::ui::learn::cancel(&panel.performance);
+    panel.learn = acid_app::ui::learn::Step::Choosing;
+    let frame = run_frame(
+        &ctx,
+        screen,
+        &mut panel,
+        &shared,
+        vec![Event::PointerMoved(stretch.center())],
+    );
+    let bounds = panel::learn_highlight_bounds(stretch, s);
+    assert!(
+        painted_strokes(&frame).iter().any(|(drawn, stroke)| {
+            stroke.color == target_colour
+                && (drawn.center() - bounds.center()).length() < 1.0
+                && (drawn.width() - bounds.width()).abs() < 1.0
+                && (drawn.height() - bounds.height()).abs() < 1.0
+        }),
+        "STRETCH wears its learn outline while choosing"
+    );
+    click_in(
+        &ctx,
+        screen,
+        &mut panel,
+        &shared,
+        stretch.center(),
+        Modifiers::NONE,
+    );
+    assert_eq!(
+        panel.learn,
+        acid_app::ui::learn::Step::Listening(target),
+        "clicking STRETCH picks its performance target"
+    );
+    assert!(
+        panel.performance.learning(),
+        "STRETCH starts listening for a controller"
+    );
+
+    acid_app::ui::learn::cancel(&panel.performance);
+    panel.learn = acid_app::ui::learn::Step::Idle;
+    let tip = hover(&ctx, &mut panel, &shared, screen, stretch.center()).join(" ");
+    assert!(
+        tip.contains("STRETCH MODE"),
+        "STRETCH's hover help titles it STRETCH MODE: {tip:?}"
     );
 }

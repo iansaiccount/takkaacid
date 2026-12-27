@@ -74,7 +74,7 @@ fn build_sections_for(map: &PerformanceMap) -> Vec<(&'static str, Vec<String>)> 
                 "each device is one voice: MIDI and the keyboard share it",
                 "the strip: click picks; S SOLO, M MUTE, KEY LOCK, AUTO LOCK",
                 "eight devices, + adds, all saved; SAVE writes; amber unsaved",
-                "RE-PLAYER: LOAD its sample card; REPITCH, RESTART, START",
+                "RE-PLAYER: LOAD its card; REPITCH, RESTART, STRETCH, START",
                 "CHOPPER: break card; STRETCH, SPEED, REPEAT RANDOM, AMOUNT",
                 "BANKS: new, save, save a copy, import, export, load, delete",
                 "LEARN: press it, click a knob, move a fader",

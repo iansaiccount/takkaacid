@@ -8,9 +8,11 @@ use acid_app::device::{DeviceKind, Request, Scheme};
 use acid_app::midi::performance::PerformanceTarget;
 use acid_app::normalise::Normalise;
 use acid_app::replayer_control::RePlayerControl;
+use acid_app::sample_stretch_control;
 use acid_app::state::SharedState;
 use acid_app::ui::layout::{layout, scale};
 use acid_app::ui::learn::Step;
+use acid_app::ui::row_repeat_random;
 use acid_app::ui::sampler_panel;
 use acid_app::ui::theme;
 use acid_app::ui::{self, PanelState, SampleDoor, dispatch, panel, replayer_panel};
@@ -967,5 +969,131 @@ fn stretch_replayer_follows_live_tempo() {
     assert!(
         end + 4_000 < 24_000,
         "a live double tempo shortens the note instead of leaving it at 130 BPM: end {end}"
+    );
+}
+
+#[test]
+fn the_replayer_face_has_a_stretch_key() {
+    let (mut panel, shared) = a_replayer();
+    let ctx = Context::default();
+    let l = layout(screen());
+    let s = scale(screen());
+    let repitch = replayer_panel::repitch_rect(&l, s);
+    let restart = replayer_panel::restart_rect(&l, s);
+    let stretch = replayer_panel::stretch_rect(&l, s);
+    let repeat = row_repeat_random::repeat_random_rect(&l, s);
+    let bars = row_repeat_random::bars_cell(DeviceKind::RePlayer, &l, s);
+
+    for (label, rect) in [
+        ("REPITCH", repitch),
+        ("RESTART", restart),
+        ("STRETCH", stretch),
+    ] {
+        assert!(
+            l.perform_top.contains_rect(rect),
+            "{label} sits in the performance band's upper row: {rect:?}"
+        );
+        assert!(
+            !rect.intersects(l.perform.area),
+            "{label} clears the shared performance row"
+        );
+        assert!(
+            !rect.intersects(repeat) && !rect.intersects(bars),
+            "{label} clears the right REPEAT RANDOM/BARS cluster"
+        );
+    }
+    for (a_label, a, b_label, b) in [
+        ("REPITCH", repitch, "RESTART", restart),
+        ("REPITCH", repitch, "STRETCH", stretch),
+        ("RESTART", restart, "STRETCH", stretch),
+    ] {
+        assert!(!a.intersects(b), "{a_label} and {b_label} do not overlap");
+    }
+    assert!(
+        repitch.left() < restart.left() && restart.left() < stretch.left(),
+        "the three keys run left to right REPITCH, RESTART, STRETCH"
+    );
+
+    let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let text = painted_text(&frame);
+    assert!(
+        text.iter().any(|line| line == "STRETCH"),
+        "the RE-PLAYER face paints STRETCH: {text:?}"
+    );
+
+    assert!(!shared.stretch(), "STRETCH is off at launch");
+    panel.dirty = false;
+    click(&ctx, &mut panel, &shared, stretch.center());
+    assert!(shared.stretch(), "clicking STRETCH turns it on");
+    assert!(panel.dirty, "toggling STRETCH marks the session unsaved");
+    panel.dirty = false;
+    click(&ctx, &mut panel, &shared, stretch.center());
+    assert!(!shared.stretch(), "clicking STRETCH again turns it off");
+    assert!(
+        panel.dirty,
+        "toggling STRETCH off marks the session unsaved"
+    );
+}
+
+#[test]
+fn the_replayer_stretch_can_be_learned_from_the_face() {
+    let (mut panel, shared) = a_replayer();
+    let ctx = Context::default();
+    let screen = design_screen();
+    let l = layout(screen);
+    let s = scale(screen);
+    let device = panel.face_device();
+    let target = sample_stretch_control::learn_target(device);
+    assert_eq!(
+        target,
+        PerformanceTarget::Stretch { device },
+        "the RE-PLAYER teaches the shared device-scoped STRETCH target"
+    );
+    let stretch = replayer_panel::stretch_rect(&l, s);
+    let target_colour = theme::palette(Scheme::Black).learn_target;
+
+    ui::learn::cancel(&panel.performance);
+    panel.learn = Step::Choosing;
+    let frame = run_frame(
+        &ctx,
+        screen,
+        &mut panel,
+        &shared,
+        vec![Event::PointerMoved(stretch.center())],
+    );
+    let bounds = panel::learn_highlight_bounds(stretch, s);
+    assert!(
+        painted_strokes(&frame).iter().any(|(drawn, stroke)| {
+            stroke.color == target_colour
+                && (drawn.center() - bounds.center()).length() < 1.0
+                && (drawn.width() - bounds.width()).abs() < 1.0
+                && (drawn.height() - bounds.height()).abs() < 1.0
+        }),
+        "STRETCH wears its learn outline while choosing"
+    );
+    click_in(
+        &ctx,
+        screen,
+        &mut panel,
+        &shared,
+        stretch.center(),
+        Modifiers::NONE,
+    );
+    assert_eq!(
+        panel.learn,
+        Step::Listening(target),
+        "clicking STRETCH picks its performance target"
+    );
+    assert!(
+        panel.performance.learning(),
+        "STRETCH starts listening for a controller"
+    );
+
+    ui::learn::cancel(&panel.performance);
+    panel.learn = Step::Idle;
+    let tip = hover(&ctx, &mut panel, &shared, screen, stretch.center()).join(" ");
+    assert!(
+        tip.contains("STRETCH MODE"),
+        "STRETCH's hover help titles it STRETCH MODE: {tip:?}"
     );
 }
