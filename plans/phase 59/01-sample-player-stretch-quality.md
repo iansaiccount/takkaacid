@@ -397,7 +397,7 @@ note follow.
   `## Progress`; re-dispatch if review was not valid (wrong diff/unreachable/timeout).
 - [x] **Step 3: Round-2 review** with updated diff artifact if fixes were non-trivial; confirm no Critical/Important
   findings; record round-2 result.
-- [ ] **Step 4: Push `phase-59-sample-player-quality` and open a stacked PR against `phase-58-chopper-stretch-quality`**
+- [x] **Step 4: Push `phase-59-sample-player-quality` and open a stacked PR against `phase-58-chopper-stretch-quality`**
   (never push to `main`); record the PR link and plan path; verify no `takka-acid`/our `Xvfb` processes remain.
 
 ---
