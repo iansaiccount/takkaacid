@@ -1,0 +1,380 @@
+//! Engine-level tests for the live stretch seam and the pure-Rust WSOLA engine.
+
+use std::f32::consts::PI;
+
+use acid_core::live_stretch::{LiveStretch, SampleWindow, StretchSample, Wsola, tempo_speed};
+use acid_core::sampler::{Loop, Region};
+
+const SR: f32 = 48_000.0;
+/// The 10 ms fade the tape path uses for loop wraps and one-shot ends.
+const FADE: f32 = 0.010 * SR;
+
+fn sine(len: usize, freq: f32, amp: f32) -> Vec<f32> {
+    (0..len)
+        .map(|i| amp * (2.0 * PI * freq * i as f32 / SR).sin())
+        .collect()
+}
+
+/// Pull a one-shot note until the engine reports it finished. Asserts the
+/// output is finite and that the render terminates.
+fn render(sample: &[f32], region: Region, tempo: f32, pitch: f32) -> Vec<f32> {
+    let window = SampleWindow::new(sample, region, FADE);
+    let mut engine = Wsola::new(SR);
+    let mut out = Vec::new();
+    let mut guard = 0;
+    loop {
+        let tick: StretchSample = engine.next_sample(&window, tempo, pitch);
+        out.push(tick.sample);
+        if tick.finished {
+            break;
+        }
+        guard += 1;
+        assert!(guard < 500_000, "engine did not finish");
+    }
+    assert!(out.iter().all(|v| v.is_finite()), "non-finite output");
+    out
+}
+
+/// Pull a fixed number of samples, for loops that never finish.
+fn render_for(sample: &[f32], region: Region, tempo: f32, pitch: f32, samples: usize) -> Vec<f32> {
+    let window = SampleWindow::new(sample, region, FADE);
+    let mut engine = Wsola::new(SR);
+    let out: Vec<f32> = (0..samples)
+        .map(|_| engine.next_sample(&window, tempo, pitch).sample)
+        .collect();
+    assert!(out.iter().all(|v| v.is_finite()), "non-finite output");
+    out
+}
+
+/// Dominant frequency estimated by counting zero crossings over the interior
+/// 80%, away from attack and end fades.
+fn dominant_hz(samples: &[f32]) -> f32 {
+    let margin = samples.len() / 10;
+    let slice = &samples[margin..samples.len() - margin];
+    let mut crossings = 0usize;
+    let mut prev = slice[0];
+    for &value in &slice[1..] {
+        if (prev <= 0.0 && value > 0.0) || (prev >= 0.0 && value < 0.0) {
+            crossings += 1;
+        }
+        prev = value;
+    }
+    crossings as f32 * SR / (2.0 * slice.len() as f32)
+}
+
+fn rms(samples: &[f32]) -> f64 {
+    (samples
+        .iter()
+        .map(|v| (*v as f64) * (*v as f64))
+        .sum::<f64>()
+        / samples.len() as f64)
+        .sqrt()
+}
+
+fn burst_onset(samples: &[f32]) -> usize {
+    samples
+        .iter()
+        .position(|v| v.abs() > 0.05)
+        .unwrap_or(samples.len())
+}
+
+#[test]
+fn tempo_speed_is_bpm_over_130_and_invalid_falls_back() {
+    assert!((tempo_speed(130.0) - 1.0).abs() < 1e-6);
+    assert!((tempo_speed(260.0) - 2.0).abs() < 1e-6);
+    assert!((tempo_speed(65.0) - 0.5).abs() < 1e-6);
+    for invalid in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, 0.0, -10.0] {
+        assert_eq!(tempo_speed(invalid), 1.0, "invalid {invalid}");
+    }
+    // Clamped to the panel's 40..300 BPM range.
+    assert!((tempo_speed(1_000.0) - 300.0 / 130.0).abs() < 1e-6);
+    assert!((tempo_speed(1.0) - 40.0 / 130.0).abs() < 1e-6);
+}
+
+#[test]
+fn tempo_speed_scales_duration_at_fixed_pitch() {
+    let source = sine(24_000, 600.0, 0.8);
+    let region = Region::whole(source.len());
+    for (tempo, expected_len) in [(1.0, 24_000usize), (2.0, 12_000), (0.5, 48_000)] {
+        let out = render(&source, region, tempo, 1.0);
+        assert!(
+            out.len().abs_diff(expected_len) <= 2,
+            "tempo {tempo}: {} samples, expected {expected_len}",
+            out.len()
+        );
+        let hz = dominant_hz(&out);
+        assert!((hz - 600.0).abs() <= 20.0, "tempo {tempo}: {hz} Hz");
+    }
+}
+
+#[test]
+fn pitch_ratio_changes_pitch_at_fixed_duration() {
+    let source = sine(24_000, 600.0, 0.8);
+    let region = Region::whole(source.len());
+
+    let high = render(&source, region, 1.0, 2.0);
+    assert!(high.len().abs_diff(24_000) <= 2, "high len {}", high.len());
+    let hz = dominant_hz(&high);
+    assert!((hz - 1200.0).abs() <= 50.0, "pitch 2.0: {hz} Hz");
+
+    let low = render(&source, region, 1.0, 0.5);
+    assert!(low.len().abs_diff(24_000) <= 2, "low len {}", low.len());
+    let hz = dominant_hz(&low);
+    assert!((hz - 300.0).abs() <= 20.0, "pitch 0.5: {hz} Hz");
+
+    let both = render(&source, region, 2.0, 2.0);
+    assert!(both.len().abs_diff(12_000) <= 2, "both len {}", both.len());
+    let hz = dominant_hz(&both);
+    assert!((hz - 1200.0).abs() <= 50.0, "tempo 2 + pitch 2: {hz} Hz");
+}
+
+#[test]
+fn a_burst_lands_at_the_scaled_time_and_attack_starts_on_the_first_tick() {
+    // A source audible from the top starts on tick 0, with no pre-roll.
+    let loud = sine(24_000, 600.0, 0.8);
+    let out = render(&loud, Region::whole(loud.len()), 1.0, 1.0);
+    let first_audible = out
+        .iter()
+        .position(|v| v.abs() > 0.01)
+        .expect("output is audible");
+    assert!(first_audible < 48, "first audible at {first_audible}");
+
+    // A burst from 0.25 s to 0.5 s lands at the scaled time.
+    let mut burst = vec![0.0f32; 24_000];
+    for (i, slot) in burst.iter_mut().enumerate().skip(12_000) {
+        *slot = 0.8 * (2.0 * PI * 600.0 * (i - 12_000) as f32 / SR).sin();
+    }
+    let region = Region::whole(burst.len());
+    let tolerance = (0.030 * SR) as usize;
+
+    let out = render(&burst, region, 2.0, 1.0);
+    let onset = burst_onset(&out);
+    let target = (0.125 * SR) as usize;
+    assert!(
+        onset.abs_diff(target) <= tolerance,
+        "tempo 2 onset {onset} vs {target}"
+    );
+
+    let out = render(&burst, region, 0.5, 1.0);
+    let onset = burst_onset(&out);
+    let target = (0.5 * SR) as usize;
+    assert!(
+        onset.abs_diff(target) <= tolerance,
+        "tempo 0.5 onset {onset} vs {target}"
+    );
+}
+
+#[test]
+fn sustain_loop_wraps_without_going_silent_or_clicking() {
+    let source = sine(24_000, 600.0, 0.8);
+    let loops = [(4_000.0, 8_000.0), (2_000.0, 2_500.0), (10_000.0, 22_000.0)];
+    for (start, end) in loops {
+        let region = Region {
+            start: 0.0,
+            end: source.len() as f32,
+            sustain: Some(Loop { start, end }),
+        };
+        for tempo in [1.0f32, 2.0] {
+            let out = render_for(&source, region, tempo, 1.0, 48_000);
+            assert!(
+                rms(&out) > 0.2,
+                "loop {start}..{end} tempo {tempo}: rms {}",
+                rms(&out)
+            );
+            let jump = out
+                .windows(2)
+                .map(|w| (w[1] - w[0]).abs())
+                .fold(0.0f32, f32::max);
+            assert!(jump < 0.5, "loop {start}..{end} tempo {tempo}: jump {jump}");
+        }
+    }
+}
+
+#[test]
+fn live_tempo_change_continues_from_the_current_position() {
+    let source = sine(24_000, 600.0, 0.8);
+    let region = Region::whole(source.len());
+    let window = SampleWindow::new(&source, region, FADE);
+    let mut engine = Wsola::new(SR);
+    let mut out = Vec::new();
+
+    for _ in 0..12_000 {
+        let tick = engine.next_sample(&window, 1.0, 1.0);
+        assert!(!tick.finished);
+        out.push(tick.sample);
+    }
+    let mut guard = 0;
+    loop {
+        let tick = engine.next_sample(&window, 2.0, 1.0);
+        out.push(tick.sample);
+        if tick.finished {
+            break;
+        }
+        guard += 1;
+        assert!(guard < 100_000, "engine did not finish");
+    }
+
+    let expected = (0.75 * 24_000.0) as usize;
+    assert!(out.len().abs_diff(expected) <= 4, "len {}", out.len());
+    let hz = dominant_hz(&out);
+    assert!((hz - 600.0).abs() <= 20.0, "{hz} Hz");
+}
+
+#[test]
+fn live_pitch_change_does_not_change_remaining_duration() {
+    let source = sine(24_000, 600.0, 0.8);
+    let region = Region::whole(source.len());
+    let window = SampleWindow::new(&source, region, FADE);
+    let mut engine = Wsola::new(SR);
+    let mut out = Vec::new();
+
+    for _ in 0..12_000 {
+        let tick = engine.next_sample(&window, 1.0, 1.0);
+        assert!(!tick.finished);
+        out.push(tick.sample);
+    }
+    let mut guard = 0;
+    loop {
+        let tick = engine.next_sample(&window, 1.0, 2.0);
+        out.push(tick.sample);
+        if tick.finished {
+            break;
+        }
+        guard += 1;
+        assert!(guard < 100_000, "engine did not finish");
+    }
+
+    assert!(out.len().abs_diff(24_000) <= 2, "len {}", out.len());
+    let before = dominant_hz(&out[..10_000]);
+    let after = dominant_hz(&out[12_000..22_000]);
+    assert!((before - 600.0).abs() <= 20.0, "before {before} Hz");
+    assert!((after - 1200.0).abs() <= 50.0, "after {after} Hz");
+}
+
+#[test]
+fn short_malformed_and_empty_sources_stay_finite_and_do_not_panic() {
+    // Empty sample.
+    let empty: [f32; 0] = [];
+    let out = render(&empty, Region::whole(0), 1.0, 1.0);
+    assert!(out.iter().all(|v| v.is_finite()));
+    assert_eq!(*out.last().unwrap(), 0.0);
+
+    // One-sample region.
+    let one = [0.5f32];
+    let out = render(&one, Region::whole(1), 1.0, 1.0);
+    assert!(out.iter().all(|v| v.is_finite()));
+    assert!(out.len() <= 4, "one-sample len {}", out.len());
+
+    // NaN and infinite sample values.
+    let bad: Vec<f32> = (0..1024)
+        .map(|i| match i % 4 {
+            0 => f32::NAN,
+            1 => f32::INFINITY,
+            2 => f32::NEG_INFINITY,
+            _ => 0.5,
+        })
+        .collect();
+    let out = render(&bad, Region::whole(bad.len()), 1.0, 1.0);
+    assert!(out.iter().all(|v| v.is_finite()));
+    assert!(out.len().abs_diff(1024) <= 2);
+
+    // Non-positive and non-finite controls.
+    let source = sine(4096, 600.0, 0.8);
+    let region = Region::whole(source.len());
+    for (tempo, pitch) in [
+        (0.0, 1.0),
+        (-1.0, 1.0),
+        (f32::NAN, 1.0),
+        (f32::INFINITY, 1.0),
+        (1.0, 0.0),
+        (1.0, -2.0),
+        (1.0, f32::NAN),
+        (1.0, f32::INFINITY),
+    ] {
+        let out = render(&source, region, tempo, pitch);
+        assert!(
+            out.iter().all(|v| v.is_finite()),
+            "tempo {tempo} pitch {pitch}"
+        );
+        assert!(
+            out.len().abs_diff(4096) <= 2,
+            "tempo {tempo} pitch {pitch}: len {}",
+            out.len()
+        );
+    }
+}
+
+#[test]
+fn sample_window_matches_tape_region_loop_and_fade_rules() {
+    let sample: Vec<f32> = (0..1000).map(|i| (i as f32 / 1000.0) + 1.0).collect();
+
+    // One-shot region: logical position 0 is region.start, fractional linear
+    // interpolation, and an end fade that reaches zero at the region end.
+    let region = Region {
+        start: 100.0,
+        end: 900.0,
+        sustain: None,
+    };
+    let window = SampleWindow::new(&sample, region, 100.0);
+    assert_eq!(window.span(), 800.0);
+    assert!(!window.is_looped());
+    assert_eq!(window.read(0.0), Some(sample[100]));
+    let expected = sample[110] + (sample[111] - sample[110]) * 0.25;
+    assert_eq!(window.read(10.25), Some(expected));
+    let near_end = window.read(800.0 - 1.0).unwrap();
+    assert!(near_end > 0.0 && near_end < 0.05, "near end {near_end}");
+    assert_eq!(window.read(800.0), None);
+    assert_eq!(window.read(801.0), None);
+    assert_eq!(window.read(-0.5), None);
+
+    // Sustain loop: wraps at the loop end and crossfades across the seam
+    // toward the material before the loop start.
+    let looped = Region {
+        start: 0.0,
+        end: 1000.0,
+        sustain: Some(Loop {
+            start: 200.0,
+            end: 400.0,
+        }),
+    };
+    let window = SampleWindow::new(&sample, looped, 20.0);
+    assert!(window.is_looped());
+    assert_eq!(window.span(), 1000.0);
+    assert_eq!(window.read(10.0), Some(sample[10]));
+    assert_eq!(window.read(250.0), Some(sample[250]));
+    // Loop length 200: position 450 wraps to 250.
+    assert_eq!(window.read(450.0), Some(sample[250]));
+    let seam = window.read(390.0).unwrap();
+    let expected = sample[390] * 0.5 + sample[190] * 0.5;
+    assert!(
+        (seam - expected).abs() < 1e-5,
+        "seam {seam} expected {expected}"
+    );
+}
+
+#[test]
+fn reset_rearms_the_attack() {
+    let source = sine(24_000, 600.0, 0.8);
+    let region = Region::whole(source.len());
+    let window = SampleWindow::new(&source, region, FADE);
+    let mut engine = Wsola::new(SR);
+
+    let first: Vec<f32> = (0..500)
+        .map(|_| engine.next_sample(&window, 1.0, 1.0).sample)
+        .collect();
+    for _ in 0..5_000 {
+        engine.next_sample(&window, 1.0, 1.0);
+    }
+    engine.reset();
+    let again: Vec<f32> = (0..500)
+        .map(|_| engine.next_sample(&window, 1.0, 1.0).sample)
+        .collect();
+    assert_eq!(first, again);
+
+    let mut fresh = Wsola::new(SR);
+    let fresh_first: Vec<f32> = (0..500)
+        .map(|_| fresh.next_sample(&window, 1.0, 1.0).sample)
+        .collect();
+    assert_eq!(first, fresh_first);
+    assert!(again.iter().take(48).any(|v| v.abs() > 0.01));
+}
