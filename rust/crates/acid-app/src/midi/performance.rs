@@ -894,7 +894,7 @@ impl PerformanceTarget {
             PerformanceTarget::RePlayer { device, control } => scoped(control.label(), device),
             PerformanceTarget::Chopper { device, control } => scoped(control.label(), device),
             PerformanceTarget::Stretch { device } => {
-                scoped(crate::sample_stretch_control::tip().tip().title, device)
+                scoped(crate::sample_stretch_control::target_label(), device)
             }
             PerformanceTarget::EffectKnob { scope, index } => {
                 effect_scope_label(scope, &format!("KNOB {}", usize::from(index) + 1))
@@ -4339,7 +4339,7 @@ mod tests {
         };
         assert_eq!(
             focused.label(),
-            crate::sample_stretch_control::tip().tip().title
+            crate::sample_stretch_control::target_label()
         );
         assert_eq!(focused.label(), "STRETCH MODE");
         assert_eq!(

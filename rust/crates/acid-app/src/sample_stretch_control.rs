@@ -9,8 +9,16 @@ use crate::midi::performance::{DeviceScope, PerformanceTarget};
 use crate::state::SharedState;
 use crate::ui::tips;
 
-/// The caption printed on the face and in the mapping browser.
+/// The caption printed on the face.
+///
+/// The mapping and learn browser uses [`target_label`] (`STRETCH MODE`) instead, so it does not collide with
+/// `CHOPPER`'s `STRETCH` key.
 pub const LABEL: &str = "STRETCH";
+
+/// The mapping and learn browser's label for the shared `STRETCH` target, distinct from `CHOPPER`'s `STRETCH`.
+pub fn target_label() -> &'static str {
+    tip().tip().title
+}
 
 /// The hover help for the pitched sample players' `STRETCH` key.
 pub fn tip() -> tips::Control {
@@ -61,12 +69,13 @@ mod tests {
     fn label_and_tip_title_are_stretch_and_ascii() {
         assert_eq!(LABEL, "STRETCH");
         assert!(LABEL.is_ascii());
+        assert_eq!(target_label(), "STRETCH MODE");
         let tip = tip().tip();
         assert_eq!(tip.title, "STRETCH MODE");
         assert!(tip.title.is_ascii(), "title is ASCII");
         assert!(tip.what.is_ascii(), "tip text is ASCII");
         for other in tips::Control::ALL {
-            if *other != tips::Control::SampleStretch {
+            if !matches!(other, tips::Control::SampleStretch) {
                 assert_ne!(
                     tip.title,
                     other.tip().title,
