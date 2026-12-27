@@ -136,12 +136,12 @@ where your hand left it whichever machine is on the panel ([`10-performance-row`
 | density / scale | the two dials `RANDOM` draws from: how full the bar is, and which six-note scale it stays in |
 
 A sampler plays the same `Pattern` the 303 does and takes notes from the same keyboard, so all of it means what it means on the acid.
-The band has two rows: the upper row carries the `STRETCH` key at the far left (off at launch, so it reads dark), and
-`REPEAT RANDOM` and `BARS` on the right (the same cluster every non-drum face has); the shared row below holds the
-controls above. The sampler's `ADSR`, `LFO1` and `LFO2` boxes sit in the row beneath its tone
+The band has two rows: the upper row carries the `STRETCH` key at the far left (off at launch, so it reads dark) with
+its `QUALITY` key immediately right of it (`LIVE` lit at launch), and `REPEAT RANDOM` and `BARS` on the right (the same
+cluster every non-drum face has); the shared row below holds the controls above. The sampler's `ADSR`, `LFO1` and `LFO2` boxes sit in the row beneath its tone
 dials ([`10-performance-row`](10-performance-row.md)).
 
-## `STRETCH`: tempo sets duration, pitch follows the keys
+## `STRETCH` and `QUALITY`: tempo sets duration, pitch follows the keys
 
 The `STRETCH` key sits at the far left of the performance band's upper row. It launches off, and clicking it toggles it
 (the key is lit when it is on) and marks the session unsaved. It is saved with the device.
@@ -160,6 +160,32 @@ voice. At the launch tempo and root key a stretched note sounds the same as a ta
 
 `STRETCH` is MIDI-learnable as one shared device-scoped target for the `SAMPLER`, `POLYSAMPLER` and `RE-PLAYER`, labelled
 `STRETCH MODE` in the mapping browser so it does not collide with the CHOPPER's key; the shipped templates do not map it.
+
+`QUALITY` sits immediately right of `STRETCH` and chooses how `STRETCH` stretches while it is on. It launches on
+**`LIVE`** (lit) and clicking it toggles to **`HI-Q`** (dark) and back, marking the session unsaved. It is saved with
+the device, and a session written before the key existed opens on `LIVE`. With `STRETCH` off, both settings play the
+same tape path, and a note at exact identity (root key, `130` BPM, no modulation) sounds essentially the same in
+either.
+
+- **`LIVE`** (the launch default, lit) is the lighter engine in use: WSOLA granular stretch, per sounding voice in the
+  audio callback.
+- **`HI-Q`** (dark) runs a spectral stretch engine — a pure-Rust Signalsmith Stretch port — per sounding voice in the
+  audio callback. It is cleaner on sustained tonal and chordal material under a pitch or tempo shift, and **the main
+  benefit is for strings and pads**: held notes and loops, where `LIVE` can sound granular or add sidebands. On a
+  harmonic-rich test signal under stretch, `HI-Q` measured about 8–11 dB lower sideband energy than `LIVE`; at identity
+  the two are essentially the same. Short percussive one-shots may not benefit, because the spectral engine's 120 ms
+  frame can soften or smear a transient.
+
+**The performance hit.** `HI-Q` can cost more CPU than `LIVE`, especially with many voices or chords: it runs a spectral
+engine for every sounding voice. Its spectral workspace is also reserved per sample-player voice for the life of the
+voice — about 0.6 MB per voice, roughly 6 MB for a ten-voice sampler — whether `LIVE` or `HI-Q` is selected, so `LIVE`
+does not save memory; it is only the lighter choice in use. Use `LIVE` when light or dense live playing matters, and
+`HI-Q` when the sound of sustained strings and pads matters more than CPU.
+
+`QUALITY` is sampled at note-on like `STRETCH`: a sounding note keeps the quality it was struck with, and a new note
+uses the current setting. It is face-only and not MIDI-learnable — no `LEARN` target, no saved-target byte and no
+controller-template entry. Only `SAMPLER`, `POLYSAMPLER` and `RE-PLAYER` have this `QUALITY` key; the CHOPPER's own
+key works as it always did and `DRUMS` is unaffected.
 
 ## The bar, the pattern and the keys
 
@@ -182,7 +208,7 @@ chords ([`14-midi`](14-midi.md)). Velocity and the step's accent reach the level
 The six tone dials, the four amp-envelope dials (`ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`), `ZONE`, the `STRETCH` toggle and both LFO boxes' five controls are learnable with `LEARN`. `RATE`, `DEPTH`, `RETRIG` and the amp dials are
 dials and accept a CC only; `ZONE`, `SHAPE` and `DEST` are selectors, so a CC chooses a position and a Note cycles to the
 next entry (LFO 2 destination cycles through its allowed list), while `STRETCH` is a toggle labelled `STRETCH MODE` in the mapping browser. Each binding names this machine's explicit device target
-([`14-midi`](14-midi.md)).
+([`14-midi`](14-midi.md)). The `QUALITY` key is face-only and not learnable.
 The shipped templates do not map the amp-envelope dials or `STRETCH`; teach them with `LEARN`.
 
 ## The sixteen
