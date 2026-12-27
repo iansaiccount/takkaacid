@@ -38,7 +38,7 @@ from that diff, not reused from before it.
 
 ## Gates
 
-Every change ends here, all three green, and the book's own check with them when the change touches it:
+Every change that touches code or the guide ends here, all three green, and the book's own check with them when the change touches it. A documentation-only change (for example editing `AGENTS.md`) does not need the cargo gates; run `./docs/guide/check.sh` only when the guide moved.
 
 ```bash
 cd rust
