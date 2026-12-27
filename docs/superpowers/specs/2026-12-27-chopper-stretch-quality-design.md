@@ -189,3 +189,9 @@ The task breakdown, exact catalogue shape for the face-only quality control, key
 wordings, test fixture choices, and screenshot capture session. The design decisions above (separate `QUALITY` key,
 not learnable, `HI-Q` default, `LIVE` follows live controls, CHOPPER-only scope, save v51 `stretch_live`) are the
 rulings this plan is built from.
+
+## Follow-up (not this round)
+
+The player's ruling: add this to the CHOPPER for now; a later phase may extend the `HI-Q`/`LIVE` quality choice to all
+the pitched sample players (`SAMPLER`, `POLYSAMPLER`, `RE-PLAYER`), which already run the WSOLA `LIVE` engine behind the
+shared `STRETCH` control. That round is recorded in `plans/future/wishlist.md` and is not part of this plan.
