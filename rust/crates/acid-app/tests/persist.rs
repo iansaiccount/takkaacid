@@ -7087,7 +7087,8 @@ fn a_v49_sampler_and_replayer_open_with_stretch_off() {
     let opened = acid_app::persist::load_or_default(dir.path());
     assert_eq!(
         opened.version, SAVE_VERSION,
-        "a v49 document upgrades to 50"
+        "a v49 document upgrades to {}",
+        SAVE_VERSION
     );
     for device in &opened.devices {
         assert!(

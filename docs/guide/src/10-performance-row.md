@@ -35,7 +35,7 @@ Every `BARS`-th bar wrap, `REPEAT RANDOM` rolls the **live** pattern and the bar
   coin-flip gate and a random slice from the slice notes, and otherwise keeps its gate and slice. `AMOUNT` at zero moves
   nothing; at the far right every step re-rolls every `BARS` bars. The chopper's `RESET` key sits in the upper row left of
   `REPEAT RANDOM` and restores the whole break in order, with the `SPEED`/`STRETCH` mode key at the far left of that row and
-its `QUALITY` key beside it.
+  its `QUALITY` key beside it.
 
 While `REPEAT RANDOM` is on the stored bank pattern is never touched: the roll publishes a new live pattern through the
 same channel `RANDOM` uses, which is what the audio callback plays and what song record and clip automation read. Turning

@@ -251,12 +251,14 @@ tests, mdBook guide and image capture recipe.
 **Interfaces:**
 - Consumes: `SharedState::chopper_live()`/`set_chopper_live(bool)` from Task 2; `controls::switch_key`,
   `layout::PanelLayout`, `stretch_cell` geometry.
-- Produces: `ChopperQuality` catalogue (`ALL`, `index`, `from_index`, `label`, `tip`, `read`, `publish`, `other`);
+- Produces: `ChopperQuality` catalogue (`ALL`, `label`, `tip`, `read`, `publish`, `other`; `index`/`from_index` were
+  removed in review round 1 as dead `pub` fns);
   `chopper_panel::quality_cell(l, s) -> Rect`; `tips::Control::ChopperQualityHiQ` / `ChopperQualityLive`.
 
 - [x] **Step 1: Write the failing tests**:
   - `chopper_control.rs` unit tests: `quality_catalogue_has_two_ascii_captions` asserts `ChopperQuality::ALL` labels are
-    `["HI-Q", "LIVE"]`, both ASCII, `index`/`from_index` round-trip; `quality_reads_and_publishes_the_state` asserts
+    `["HI-Q", "LIVE"]`, both ASCII (the original `index`/`from_index` round-trip was dropped in review round 1 when
+    those dead `pub` fns were removed); `quality_reads_and_publishes_the_state` asserts
     launch reads `HiQ`, publishing `Live` sets `chopper_live()`, publishing `HiQ` clears it, and `other()` swaps the two
     (using matches, not `==`); `quality_is_not_a_learnable_chopper_control` asserts the `ChopperControl::ALL` labels are
     still exactly `["SPEED", "REPEAT RANDOM", "AMOUNT", "STRETCH"]` and contain neither quality caption.
@@ -402,8 +404,8 @@ tests, mdBook guide and image capture recipe.
   2775 passed, 1 skipped; `cargo clippy --workspace --all-targets -- -D warnings` clean; `cargo fmt --check` clean.
   Existing HI-Q behaviour unchanged (all prior tests green).
 - **Task 3 (QUALITY key, catalogue, tips, non-learnability)** — done: `chopper_control.rs` gained the face-only
-  `ChopperQuality` catalogue (`HiQ`/`Live`, captions `HI-Q`/`LIVE`, `ALL`/`index`/`from_index`/`label`/`tip`/`read`/
-  `publish`/`other`, all matches written out, no `==` on the enum) and stays out of `ChopperControl::ALL` with no learn
+  `ChopperQuality` catalogue (`HiQ`/`Live`, captions `HI-Q`/`LIVE`, `ALL`/`label`/`tip`/`read`/
+  `publish`/`other`; `index`/`from_index` removed in review round 1, all matches written out, no `==` on the enum) and stays out of `ChopperControl::ALL` with no learn
   target or saved-target byte. `ui/tips.rs` gained `ChopperQualityHiQ`/`ChopperQualityLive` and the `ChopperStretch`
   wording now names the `QUALITY` key. `ui/row_repeat_random.rs` added `QUALITY_KEY_WIDTH = 104.0` and
   `quality_cell` one `UPPER_GAP * unit` right of `stretch_cell`; `ui/chopper_panel.rs` re-exports it and draws
@@ -465,3 +467,12 @@ tests, mdBook guide and image capture recipe.
     --all-targets -- -D warnings` clean; `cargo fmt --check` clean; `./docs/guide/check.sh` printed `guide: ok`.
     `pgrep -x takka-acid` and `pgrep -a Xvfb` printed nothing. Ear audition of `LIVE` vs `HI-Q` remains the player's
     pre-merge check (not a code gate). Step 4 (push and PR) is left for the orchestrator.
+  - Review round 2 (fresh reviewer, strong tier, reading the saved `.superpowers/phase-58-review.diff` 25-file diff):
+    **round 2 clean** — no Critical or Important findings; all six round-1 findings verified ADDRESSED; diff matches
+    the plan scope; AGENTS conventions and Review Focus coverage verified. Three report-only Minor notes were then
+    fixed: stale `"a v49 document upgrades to 50"` message in `persist.rs` (now formats `SAVE_VERSION`); the plan's
+    Interfaces/Task 3 mentions of removed `index`/`from_index` updated; the lost two-space bullet indent in
+    `10-performance-row.md` restored. Final gates re-run by the orchestrator after those fixes: from `rust/`,
+    `cargo nextest run --workspace` 2782 passed, 1 skipped, `cargo clippy --workspace --all-targets -- -D warnings`
+    clean, `cargo fmt --check` clean; `./docs/guide/check.sh` printed `guide: ok`; `pgrep -x takka-acid` and
+    `pgrep -a Xvfb` printed nothing.
