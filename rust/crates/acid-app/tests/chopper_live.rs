@@ -638,6 +638,7 @@ fn the_chopper_face_draws_its_dials_speed_adsr_lfos_and_keys() {
         "DECAY",
         "ACCENT",
         "SPEED",
+        "STRETCH",
         "NORM",
         "ADSR",
         "LFO1",
@@ -667,16 +668,30 @@ fn the_chopper_face_draws_its_dials_speed_adsr_lfos_and_keys() {
     let s = scale(screen());
     let speed = chopper_panel::speed_cell(&l);
     assert!(l.knobs.area.contains_rect(speed));
+    let stretch = chopper_panel::stretch_cell(&l, s);
     let repeat = chopper_panel::repeat_random_rect(&l, s);
     let reset = chopper_panel::reset_cell(&l, s);
     let bars = chopper_panel::bars_cell(&l, s);
     let amount = chopper_panel::amount_cell(&l, s);
-    for (name, rect) in [("REPEAT RANDOM", repeat), ("RESET", reset), ("BARS", bars)] {
+    for (name, rect) in [
+        ("STRETCH", stretch),
+        ("REPEAT RANDOM", repeat),
+        ("RESET", reset),
+        ("BARS", bars),
+    ] {
         assert!(
             l.perform_top.contains_rect(rect),
             "{name} sits in the upper row: {rect:?}"
         );
     }
+    assert!(
+        stretch.right() <= reset.left(),
+        "STRETCH sits left of RESET without overlapping"
+    );
+    assert!(
+        !stretch.intersects(repeat) && !stretch.intersects(bars),
+        "STRETCH is clear of the right-hand cluster"
+    );
     assert!(
         !repeat.intersects(reset),
         "REPEAT RANDOM and RESET do not overlap"
@@ -687,7 +702,8 @@ fn the_chopper_face_draws_its_dials_speed_adsr_lfos_and_keys() {
     );
     assert!(!reset.intersects(bars), "RESET and BARS do not overlap");
     assert!(
-        !repeat.intersects(l.perform.area)
+        !stretch.intersects(l.perform.area)
+            && !repeat.intersects(l.perform.area)
             && !reset.intersects(l.perform.area)
             && !bars.intersects(l.perform.area),
         "the upper row is clear of the shared performance row"
@@ -779,6 +795,34 @@ fn speed_cycles_half_norm_double_and_persists() {
         reloaded.chopper_speed(),
         0,
         "the saved speed reloads and the face reads it back"
+    );
+}
+
+#[test]
+fn the_chopper_face_has_a_stretch_key() {
+    let (mut panel, shared) = a_chopper();
+    let ctx = Context::default();
+    let l = layout(screen());
+    let s = scale(screen());
+    let stretch = chopper_panel::stretch_cell(&l, s);
+
+    let frame = paint(&ctx, &mut panel, &shared);
+    let text = painted_text(&frame);
+    assert!(
+        text.iter().any(|line| line == "STRETCH"),
+        "the face paints the STRETCH key: {text:?}"
+    );
+    run_on(&ctx, &mut panel, &shared, vec![]);
+
+    assert!(!shared.chopper_stretch(), "STRETCH is off at launch");
+    panel.dirty = false;
+    click(&ctx, &mut panel, &shared, stretch.center());
+    assert!(shared.chopper_stretch(), "clicking STRETCH turns it on");
+    assert!(panel.dirty, "toggling STRETCH marks the session unsaved");
+    click(&ctx, &mut panel, &shared, stretch.center());
+    assert!(
+        !shared.chopper_stretch(),
+        "clicking STRETCH again turns it off"
     );
 }
 
@@ -1206,6 +1250,7 @@ fn a_chopper_control_can_be_learned_from_the_face() {
             ChopperControl::Speed => chopper_panel::speed_cell(&l),
             ChopperControl::RepeatRandom => chopper_panel::repeat_random_rect(&l, s),
             ChopperControl::Amount => chopper_panel::amount_cell(&l, s),
+            ChopperControl::Stretch => chopper_panel::stretch_cell(&l, s),
         };
         learn::cancel(&panel.performance);
         panel.learn = Step::Choosing;
@@ -1245,6 +1290,128 @@ fn a_chopper_control_can_be_learned_from_the_face() {
             "{control:?} starts listening for a controller"
         );
     }
+}
+
+#[test]
+fn stretch_is_learnable_and_toggles() {
+    use acid_app::chopper_control::ChopperControl;
+    use acid_app::midi::message::MidiEvent;
+    use acid_app::midi::performance::{
+        self, Binding, DeviceScope, MidiInput, PerformanceMap, PerformanceTarget,
+    };
+    use acid_app::midi::route::InputFilter;
+    use acid_app::midi::templates::{TemplateTarget, templates};
+    use acid_app::persist::SavedState;
+
+    for template in templates() {
+        for binding in template.bindings {
+            let target = match binding.target {
+                TemplateTarget::Direct(target) | TemplateTarget::TrackAt { target, .. } => target,
+            };
+            assert!(
+                !matches!(target, PerformanceTarget::Chopper { .. }),
+                "{} binds {target:?}",
+                template.name
+            );
+        }
+    }
+
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let index = rack.add(DeviceKind::Chopper).expect("room for CHOPPER");
+    for index in 0..rack.devices().len() {
+        rack.set_inputs(index, InputFilter::everything());
+    }
+    let number = rack.devices()[index].number;
+    let shared = Arc::clone(&rack.devices()[index].state);
+    let target = PerformanceTarget::Chopper {
+        device: DeviceScope::Device(number),
+        control: ChopperControl::Stretch,
+    };
+    let install = |input: MidiInput| {
+        rack.performance().install(PerformanceMap {
+            template: None,
+            port_match: None,
+            note_focus: false,
+            bindings: vec![Binding {
+                input,
+                target,
+                source: None,
+            }],
+        });
+    };
+    let bus = rack.hold();
+
+    // A learned CC toggles on the press edge.
+    install(MidiInput::Cc {
+        channel: None,
+        cc: 44,
+    });
+    assert!(!shared.chopper_stretch(), "STRETCH launches off");
+    let cc = |value: u8| {
+        performance::apply(
+            rack.performance(),
+            &bus,
+            "any",
+            MidiEvent::ControlChange {
+                channel: 0,
+                cc: 44,
+                value,
+            },
+        )
+    };
+    let _ = cc(127);
+    assert!(shared.chopper_stretch(), "a learned CC toggles STRETCH on");
+    let _ = cc(0);
+    assert!(shared.chopper_stretch(), "releasing the CC does not toggle");
+    let _ = cc(127);
+    assert!(
+        !shared.chopper_stretch(),
+        "the next press toggles STRETCH off"
+    );
+
+    // A learned note toggles on the press edge too.
+    install(MidiInput::Note {
+        channel: None,
+        note: 60,
+    });
+    let note_on = |velocity: u8| {
+        performance::apply(
+            rack.performance(),
+            &bus,
+            "any",
+            MidiEvent::NoteOn {
+                channel: 0,
+                note: 60,
+                velocity,
+            },
+        )
+    };
+    let note_off = || {
+        performance::apply(
+            rack.performance(),
+            &bus,
+            "any",
+            MidiEvent::NoteOff {
+                channel: 0,
+                note: 60,
+            },
+        )
+    };
+    let _ = note_on(100);
+    assert!(
+        shared.chopper_stretch(),
+        "a learned note toggles STRETCH on"
+    );
+    let _ = note_off();
+    assert!(
+        shared.chopper_stretch(),
+        "releasing the note does not toggle"
+    );
+    let _ = note_on(100);
+    assert!(
+        !shared.chopper_stretch(),
+        "the next note toggles STRETCH off"
+    );
 }
 
 #[test]

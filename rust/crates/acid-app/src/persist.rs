@@ -397,6 +397,9 @@ pub struct SavedChopper {
     /// The `BARS` cadence; one by default, appended after `lfos` in version 48.
     #[serde(default = "default_repeat_random_bars")]
     pub bars: u8,
+    /// Whether `STRETCH` keeps pitch while `SPEED` changes duration; off by default, appended after `bars` in version 49.
+    #[serde(default)]
+    pub stretch: bool,
 }
 
 fn default_chopper_speed() -> u8 {
@@ -422,6 +425,7 @@ impl Default for SavedChopper {
             amount: crate::state::DEFAULT_CHOPPER_AMOUNT,
             lfos: std::array::from_fn(|_| SavedLfo::default()),
             bars: default_repeat_random_bars(),
+            stretch: crate::state::DEFAULT_CHOPPER_STRETCH,
         }
     }
 }
@@ -993,7 +997,8 @@ impl SavedDevice {
 /// **48** appended `SavedDevice::repeat_random` (`on` and `bars`) for every non-chopper kind and `SavedChopper::bars`;
 /// a version-47 document opens with `REPEAT RANDOM` off and `BARS` 1 on every kind, while the chopper's half keeps its
 /// existing `repeat_random` and `amount`.
-pub const SAVE_VERSION: u32 = 48;
+/// **49** appended `SavedChopper::stretch` for the CHOPPER; a version-48 document opens with `STRETCH` off.
+pub const SAVE_VERSION: u32 = 49;
 
 /// Version 37 changed the default filter: in older files an empty `PORTS` list meant "a device just added", which
 /// now hears every port. Turn those old empty lists into `Ports::All`; a version 37 empty list stays explicit silence.
@@ -2845,7 +2850,8 @@ fn apply_replayer(saved: &SavedRePlayer, shared: &SharedState) {
     }
 }
 
-/// A CHOPPER's own half: the break's name, bar markers, `SPEED`, `REPEAT RANDOM`, `AMOUNT` and both LFOs.
+/// A CHOPPER's own half: the break's name, bar markers, `SPEED`, `REPEAT RANDOM`, `AMOUNT`, both LFOs, `BARS` and
+/// `STRETCH`.
 ///
 /// The break itself is not decoded here — a `SharedState` cannot decode a WAV and the rate is only known when the stream
 /// opens — so the name waits in [`SharedState::want_chopper_break`] for the frame that knows the rate. The break is
@@ -2853,8 +2859,12 @@ fn apply_replayer(saved: &SavedRePlayer, shared: &SharedState) {
 /// means the whole sample, resolved once the duration is.
 fn saved_chopper(shared: &SharedState) -> SavedChopper {
     let brk = shared.chopper_break();
-    let (repeat_random, bars) = match shared.kind {
-        DeviceKind::Chopper => (shared.repeat_random(), shared.repeat_random_bars() as u8),
+    let (repeat_random, bars, stretch) = match shared.kind {
+        DeviceKind::Chopper => (
+            shared.repeat_random(),
+            shared.repeat_random_bars() as u8,
+            shared.chopper_stretch(),
+        ),
         DeviceKind::Acid
         | DeviceKind::Drums
         | DeviceKind::Sampler
@@ -2862,7 +2872,11 @@ fn saved_chopper(shared: &SharedState) -> SavedChopper {
         | DeviceKind::Fm
         | DeviceKind::Juno
         | DeviceKind::Tx81z
-        | DeviceKind::RePlayer => (false, default_repeat_random_bars()),
+        | DeviceKind::RePlayer => (
+            false,
+            default_repeat_random_bars(),
+            crate::state::DEFAULT_CHOPPER_STRETCH,
+        ),
     };
     SavedChopper {
         break_name: (!brk.name.is_empty())
@@ -2875,6 +2889,7 @@ fn saved_chopper(shared: &SharedState) -> SavedChopper {
         amount: shared.chopper_amount(),
         lfos: std::array::from_fn(|index| shared.lfo(index).into()),
         bars,
+        stretch,
     }
 }
 
@@ -2898,7 +2913,7 @@ fn saved_repeat_random(shared: &SharedState) -> SavedRepeatRandom {
 }
 
 /// The CHOPPER half of a load: ask for the break by name (decoded where the rate is known) and land the markers,
-/// `SPEED`, `REPEAT RANDOM`, `AMOUNT` and both LFOs now.
+/// `SPEED`, `REPEAT RANDOM`, `AMOUNT`, both LFOs, `BARS` and `STRETCH` now.
 fn apply_chopper(saved: &SavedChopper, shared: &SharedState) {
     // Only a CHOPPER reads this half; the other machines' LFOs live in `apply_sampler` (or `apply_replayer`), and
     // applying a chopper's flat copy here would overwrite an edited document's LFOs.
@@ -2925,6 +2940,7 @@ fn apply_chopper(saved: &SavedChopper, shared: &SharedState) {
     shared.set_repeat_random(saved.repeat_random);
     shared.set_repeat_random_bars(usize::from(saved.bars));
     shared.set_chopper_amount(saved.amount);
+    shared.set_chopper_stretch(saved.stretch);
     for (index, lfo) in saved.lfos.iter().enumerate() {
         shared.set_lfo(index, lfo.into());
     }

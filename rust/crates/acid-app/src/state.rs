@@ -663,9 +663,10 @@ pub struct RePlayerSound {
     pub duration_seconds: f32,
 }
 
-/// The CHOPPER's launch values: `NORM` speed, `REPEAT RANDOM` off and `AMOUNT` at a quarter.
+/// The CHOPPER's launch values: `NORM` speed, `REPEAT RANDOM` off, `AMOUNT` at a quarter and `STRETCH` off.
 pub const DEFAULT_CHOPPER_SPEED: u8 = 1;
 pub const DEFAULT_CHOPPER_AMOUNT: f32 = 0.25;
+pub const DEFAULT_CHOPPER_STRETCH: bool = false;
 
 /// One CHOPPER break: its name, its decoded samples and the bar markers in seconds.
 ///
@@ -856,6 +857,8 @@ pub struct SharedState {
     want_chopper_break: Mutex<Option<String>>,
     /// The CHOPPER's `SPEED` detent: `0 = HALF`, `1 = NORM`, `2 = DOUBLE`.
     pub chopper_speed: AtomicU8,
+    /// Whether the CHOPPER's `STRETCH` mode preserves pitch while `SPEED` changes duration; off by default.
+    pub chopper_stretch: AtomicBool,
     /// Whether `REPEAT RANDOM` re-rolls the pattern each regeneration bar; off by default.
     pub repeat_random: AtomicBool,
     /// `REPEAT RANDOM`'s `BARS` cadence: how many bars pass between `REPEAT RANDOM`'s rolls, 1..=16, one by default.
@@ -1057,6 +1060,7 @@ impl SharedState {
             chopper_break: ArcSwap::from_pointee(ChopperBreak::default()),
             want_chopper_break: Mutex::new(None),
             chopper_speed: AtomicU8::new(DEFAULT_CHOPPER_SPEED),
+            chopper_stretch: AtomicBool::new(DEFAULT_CHOPPER_STRETCH),
             repeat_random: AtomicBool::new(false),
             repeat_random_bars: AtomicU8::new(repeat_random_control::DEFAULT_BARS as u8),
             repeat_random_density: AtomicF32::new(crate::ui::randomise::DEFAULT_DENSITY),
@@ -1574,6 +1578,16 @@ impl SharedState {
     /// Point the CHOPPER's `SPEED` detent, clamped to `0..=2`.
     pub fn set_chopper_speed(&self, speed: u8) {
         self.chopper_speed.store(speed.min(2), Ordering::Relaxed);
+    }
+
+    /// Whether the CHOPPER's `STRETCH` mode preserves pitch while `SPEED` changes duration.
+    pub fn chopper_stretch(&self) -> bool {
+        self.chopper_stretch.load(Ordering::Relaxed)
+    }
+
+    /// Turn the CHOPPER's pitch-preserving `STRETCH` mode on or off.
+    pub fn set_chopper_stretch(&self, on: bool) {
+        self.chopper_stretch.store(on, Ordering::Relaxed);
     }
 
     /// Whether `REPEAT RANDOM` re-rolls the pattern each regeneration bar.

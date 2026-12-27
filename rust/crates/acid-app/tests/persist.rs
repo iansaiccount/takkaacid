@@ -902,14 +902,14 @@ fn sanitize_trims_bounds_and_deduplicates_binding_sources() {
 /// A newer version is refused by [`acid_app::persist::checked_version`] with its version number; this pin still moves with
 /// every migration.
 #[test]
-fn the_save_version_is_pinned_at_forty_eight() {
-    assert_eq!(SAVE_VERSION, 48, "a bump is a migration, not an edit");
+fn the_save_version_is_pinned_at_forty_nine() {
+    assert_eq!(SAVE_VERSION, 49, "a bump is a migration, not an edit");
 
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &SavedState::default()).unwrap();
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(
-        text.contains("\"version\": 48"),
+        text.contains("\"version\": 49"),
         "the document names the version it was written in"
     );
     // The slot's sample name is appended after its switches, so a version-42 build reads its prefix unchanged.
@@ -2731,6 +2731,7 @@ fn a_saved_device(number: usize, name: &str, kind: &str) -> SavedDevice {
             repeat_random: number.is_multiple_of(2),
             amount: 0.1 * number as f32,
             bars: number.min(16) as u8,
+            stretch: number.is_multiple_of(3),
             lfos: [
                 SavedLfo {
                     rate: 0.35 * number as f32,
@@ -5819,7 +5820,7 @@ fn a_sample_already_in_the_vocoder_store_is_reused_not_copied() {
 
 #[test]
 fn a_robot_slot_and_its_sample_name_survive_save_and_load() {
-    assert_eq!(SAVE_VERSION, 48, "ROBOT is appended without a migration");
+    assert_eq!(SAVE_VERSION, 49, "the save version is pinned at 49");
     let data = tempfile::tempdir().unwrap();
     let dir = tempfile::tempdir().unwrap();
     let source = data.path().join("phrase.wav");
@@ -6464,7 +6465,7 @@ fn a_version_46_round_trip_keeps_the_replayer_half_and_long_notes() {
         Some(300),
         "the widened note length survives the load half"
     );
-    assert_eq!(SAVE_VERSION, 48);
+    assert_eq!(SAVE_VERSION, 49);
 
     let text = serde_json::to_string(&saved).unwrap();
     assert!(
@@ -6637,7 +6638,7 @@ fn a_v46_document_opens_with_the_default_chopper_half() {
     .unwrap();
 
     let opened = acid_app::persist::load_or_default(dir.path());
-    assert_eq!(opened.version, SAVE_VERSION, "loading upgrades it to 48");
+    assert_eq!(opened.version, SAVE_VERSION, "loading upgrades it to 49");
     let chopper = &opened.devices[0].chopper;
     assert_eq!(chopper.break_name, None, "no break");
     assert_eq!(chopper.bar_start, 0.0);
@@ -6646,6 +6647,7 @@ fn a_v46_document_opens_with_the_default_chopper_half() {
     assert!(!chopper.repeat_random, "REPEAT RANDOM is off by default");
     assert_eq!(chopper.amount, 0.25, "AMOUNT is 0.25 by default");
     assert_eq!(chopper.bars, 1, "BARS is 1 by default");
+    assert!(!chopper.stretch, "STRETCH is off by default");
     assert_eq!(
         *chopper,
         SavedChopper::default(),
@@ -6657,11 +6659,11 @@ fn a_v46_document_opens_with_the_default_chopper_half() {
     }
 }
 
-/// The CHOPPER half round-trips at version 48: the break's name, both bar markers, `SPEED`, `REPEAT RANDOM`, `AMOUNT`,
-/// both LFOs and `BARS` survive a save and a load, and the half is appended after the RE-PLAYER half so a version-46
-/// build reads its prefix unchanged.
+/// The CHOPPER half round-trips at version 49: the break's name, both bar markers, `SPEED`, `REPEAT RANDOM`, `AMOUNT`,
+/// both LFOs, `BARS` and `STRETCH` survive a save and a load, and the half is appended after the RE-PLAYER half so a
+/// version-46 build reads its prefix unchanged.
 #[test]
-fn the_chopper_half_round_trips_at_v48() {
+fn the_v49_chopper_round_trips_stretch() {
     use acid_core::lfo::Setting;
 
     let mut rack = Rack::from_saved(&SavedState::default());
@@ -6673,6 +6675,7 @@ fn the_chopper_half_round_trips_at_v48() {
     state.set_repeat_random(true);
     state.set_repeat_random_bars(8);
     state.set_chopper_amount(0.6);
+    state.set_chopper_stretch(true);
     state.set_lfo(
         0,
         Setting {
@@ -6707,6 +6710,10 @@ fn the_chopper_half_round_trips_at_v48() {
     assert_eq!(saved.chopper.speed, 2);
     assert!(saved.chopper.repeat_random);
     assert_eq!(saved.chopper.bars, 8);
+    assert!(
+        saved.chopper.stretch,
+        "STRETCH is saved on the chopper half"
+    );
     assert_eq!(saved.chopper.amount, 0.6);
     assert_eq!(saved.chopper.lfos[0].shape, Shape::Square.index() as u8);
     assert_eq!(saved.chopper.lfos[0].dest, Dest::Amp.index() as u8);
@@ -6730,6 +6737,7 @@ fn the_chopper_half_round_trips_at_v48() {
     assert!(rebuilt.repeat_random());
     assert_eq!(rebuilt.repeat_random_bars(), 8);
     assert_eq!(rebuilt.chopper_amount(), 0.6);
+    assert!(rebuilt.chopper_stretch(), "STRETCH reloads on the chopper");
     assert_eq!(rebuilt.lfo(0).shape, Shape::Square);
     assert_eq!(rebuilt.lfo(0).dest, Dest::Amp);
     assert_eq!(rebuilt.lfo(0).depth, 0.8);
@@ -6741,6 +6749,60 @@ fn the_chopper_half_round_trips_at_v48() {
     assert!(
         text.find("\"replayer\"").unwrap() < text.find("\"chopper\"").unwrap(),
         "the chopper half is appended after the replayer half"
+    );
+    let chopper_text = serde_json::to_string(&saved.chopper).unwrap();
+    assert!(
+        chopper_text.find("\"bars\"").unwrap() < chopper_text.find("\"stretch\"").unwrap(),
+        "STRETCH is appended after BARS in the chopper half"
+    );
+}
+
+/// A version-48 document has no `SavedChopper::stretch`: it opens at the current version with `STRETCH` off.
+#[test]
+fn a_v48_chopper_opens_with_stretch_off() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let chopper = rack.add(DeviceKind::Chopper).expect("room for CHOPPER");
+    rack.devices()[chopper].state.set_chopper_stretch(true);
+    let saved = rack_to_saved(&rack);
+    let mut object = serde_json::to_value(&saved).unwrap();
+    object["version"] = serde_json::json!(48);
+    let mut removed_stretch = 0;
+    for device in object["devices"].as_array_mut().unwrap() {
+        if device["chopper"]
+            .as_object_mut()
+            .unwrap()
+            .remove("stretch")
+            .is_some()
+        {
+            removed_stretch += 1;
+        }
+    }
+    assert_eq!(
+        removed_stretch, 2,
+        "the fixture removes STRETCH from every chopper half"
+    );
+    std::fs::write(
+        dir.path().join("state.json"),
+        serde_json::to_vec(&object).unwrap(),
+    )
+    .unwrap();
+
+    let opened = acid_app::persist::load_or_default(dir.path());
+    assert_eq!(
+        opened.version, SAVE_VERSION,
+        "a v48 document upgrades to 49"
+    );
+    for device in &opened.devices {
+        assert!(!device.chopper.stretch, "an absent STRETCH opens off");
+    }
+    let rebuilt = saved_device_to_shared(
+        &opened.devices[chopper],
+        Arc::new(AtomicF32::new(DEFAULT_BPM)),
+    );
+    assert!(
+        !rebuilt.chopper_stretch(),
+        "the replayed CHOPPER opens with STRETCH off"
     );
 }
 
@@ -6859,7 +6921,7 @@ fn a_v47_document_opens_with_repeat_random_off_and_bars_one() {
     let opened = acid_app::persist::load_or_default(dir.path());
     assert_eq!(
         opened.version, SAVE_VERSION,
-        "a v47 document upgrades to 48"
+        "a v47 document upgrades to 49"
     );
     for device in &opened.devices {
         assert_eq!(
@@ -6931,6 +6993,7 @@ fn a_saved_chopper_gets_no_replayer_fields() {
         repeat_random: true,
         amount: 0.6,
         bars: 4,
+        stretch: true,
         lfos: [
             SavedLfo {
                 rate: 0.35,
@@ -6962,6 +7025,7 @@ fn a_saved_chopper_gets_no_replayer_fields() {
     assert!(shared.repeat_random());
     assert_eq!(shared.repeat_random_bars(), 4);
     assert_eq!(shared.chopper_amount(), 0.6);
+    assert!(shared.chopper_stretch(), "the saved STRETCH lands");
     assert_eq!(shared.lfo(0).shape, Shape::Triangle);
     assert_eq!(shared.lfo(0).dest, Dest::Cutoff);
     assert_eq!(shared.lfo(0).depth, 0.5);
@@ -6980,6 +7044,6 @@ fn a_saved_chopper_gets_no_replayer_fields() {
 }
 
 #[test]
-fn the_save_version_is_48() {
-    assert_eq!(SAVE_VERSION, 48, "a bump is a migration, not an edit");
+fn the_save_version_is_49() {
+    assert_eq!(SAVE_VERSION, 49, "a bump is a migration, not an edit");
 }

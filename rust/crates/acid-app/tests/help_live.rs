@@ -46,7 +46,7 @@ fn the_help_card_names_the_devices_and_that_they_are_saved() {
         "the strip: click picks; S SOLO, M MUTE, KEY LOCK, AUTO LOCK",
         "eight devices, + adds, all saved; SAVE writes; amber unsaved",
         "a strip: fader, PAN, sends, PRE/POST, S/M, KEY LOCK, AUTO LOCK",
-        "CHOPPER: break card; SPEED, REPEAT RANDOM, AMOUNT",
+        "CHOPPER: break card; STRETCH, SPEED, REPEAT RANDOM, AMOUNT",
     ] {
         assert!(
             said.contains(wanted),

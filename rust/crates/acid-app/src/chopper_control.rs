@@ -1,8 +1,11 @@
-//! The CHOPPER's three own controls: `SPEED`, `REPEAT RANDOM` and `AMOUNT`.
+//! The CHOPPER's four own controls: `SPEED`, `REPEAT RANDOM`, `AMOUNT` and `STRETCH`.
 //!
 //! One catalogue for the controls that are the chopper's and not the 303's: the seventh tone cell's `SPEED` detent, the
-//! `REPEAT RANDOM` key and the `AMOUNT` dial in the performance band's upper row. The labels, the readouts, the help and
-//! the state read/write live here, so the face and the performance map cannot disagree about which control is which.
+//! `REPEAT RANDOM` and `STRETCH` keys and the `AMOUNT` dial in the performance band. The labels, the readouts, the help
+//! and the state read/write live here, so the face and the performance map cannot disagree about which control is which.
+//!
+//! The catalogue order is the saved-target byte order, not the face order: `Stretch` is appended after `Amount` so the
+//! saved bytes for `Speed`, `RepeatRandom` and `Amount` keep their meaning.
 
 use crate::midi::performance::{DeviceScope, PerformanceTarget};
 use crate::state::SharedState;
@@ -31,10 +34,11 @@ fn on(position: f32) -> bool {
     position >= 0.5
 }
 
-/// One chopper control, in the order the face draws them.
+/// One chopper control.
 ///
-/// A catalogue, with its order derived and every `match` over it written out: a fourth control would fail to compile
+/// A catalogue, with its order derived and every `match` over it written out: a new control would fail to compile
 /// where a decision is owed — what it is called, what its help says, and how it reads and writes the machine's state.
+/// `ALL` is the saved-target order, not the face order; `Stretch` is appended so earlier bytes keep their meaning.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum ChopperControl {
     /// The three-detent `SPEED` stepper: the break plays at half, normal or double rate.
@@ -43,14 +47,17 @@ pub enum ChopperControl {
     RepeatRandom,
     /// The `AMOUNT` dial: the per-step probability `REPEAT RANDOM` mutates a step.
     Amount,
+    /// The `STRETCH` toggle key: pitch-preserving duration change instead of tape-style repitching.
+    Stretch,
 }
 
 impl ChopperControl {
-    /// Every chopper control, in the order the face draws them.
-    pub const ALL: [ChopperControl; 3] = [
+    /// Every chopper control, in saved-target order (`Stretch` appended after `Amount`).
+    pub const ALL: [ChopperControl; 4] = [
         ChopperControl::Speed,
         ChopperControl::RepeatRandom,
         ChopperControl::Amount,
+        ChopperControl::Stretch,
     ];
 
     /// Where this control sits in [`Self::ALL`].
@@ -72,6 +79,7 @@ impl ChopperControl {
             ChopperControl::Speed => "SPEED",
             ChopperControl::RepeatRandom => "REPEAT RANDOM",
             ChopperControl::Amount => "AMOUNT",
+            ChopperControl::Stretch => "STRETCH",
         }
     }
 
@@ -81,6 +89,7 @@ impl ChopperControl {
             ChopperControl::Speed => tips::Control::ChopperSpeed,
             ChopperControl::RepeatRandom => tips::Control::RepeatRandom,
             ChopperControl::Amount => tips::Control::ChopperAmount,
+            ChopperControl::Stretch => tips::Control::ChopperStretch,
         }
     }
 
@@ -104,6 +113,13 @@ impl ChopperControl {
                 }
             }
             ChopperControl::Amount => shared.chopper_amount(),
+            ChopperControl::Stretch => {
+                if shared.chopper_stretch() {
+                    1.0
+                } else {
+                    0.0
+                }
+            }
         }
     }
 
@@ -113,6 +129,7 @@ impl ChopperControl {
             ChopperControl::Speed => shared.set_chopper_speed(speed_step(position) as u8),
             ChopperControl::RepeatRandom => shared.set_repeat_random(on(position)),
             ChopperControl::Amount => shared.set_chopper_amount(position),
+            ChopperControl::Stretch => shared.set_chopper_stretch(on(position)),
         }
     }
 
@@ -129,6 +146,13 @@ impl ChopperControl {
                 }
             }
             ChopperControl::Amount => format!("{:.0}%", position * 100.0),
+            ChopperControl::Stretch => {
+                if on(position) {
+                    "ON".to_string()
+                } else {
+                    "OFF".to_string()
+                }
+            }
         }
     }
 }
@@ -140,21 +164,21 @@ mod tests {
 
     #[test]
     fn every_control_is_in_all_once_and_its_index_is_derived() {
-        assert_eq!(ChopperControl::ALL.len(), 3);
+        assert_eq!(ChopperControl::ALL.len(), 4);
         for (index, control) in ChopperControl::ALL.into_iter().enumerate() {
             assert_eq!(control.index(), index);
             assert_eq!(ChopperControl::from_index(index), control);
         }
         assert_eq!(
             ChopperControl::from_index(usize::MAX),
-            *ChopperControl::ALL.last().expect("three controls")
+            *ChopperControl::ALL.last().expect("four controls")
         );
     }
 
     #[test]
     fn every_control_has_unique_ascii_labels_and_tips() {
         let labels: Vec<&str> = ChopperControl::ALL.iter().map(|c| c.label()).collect();
-        assert_eq!(labels, ["SPEED", "REPEAT RANDOM", "AMOUNT"]);
+        assert_eq!(labels, ["SPEED", "REPEAT RANDOM", "AMOUNT", "STRETCH"]);
         let mut titles: Vec<&str> = Vec::new();
         for control in ChopperControl::ALL {
             let label = control.label();
@@ -223,6 +247,14 @@ mod tests {
         ChopperControl::Amount.publish(&shared, 0.6);
         assert!((shared.chopper_amount() - 0.6).abs() < 1e-6);
         assert_eq!(ChopperControl::Amount.value_text(0.25), "25%");
+
+        assert_eq!(ChopperControl::Stretch.read(&shared), 0.0);
+        ChopperControl::Stretch.publish(&shared, 1.0);
+        assert!(shared.chopper_stretch());
+        ChopperControl::Stretch.publish(&shared, 0.0);
+        assert!(!shared.chopper_stretch());
+        assert_eq!(ChopperControl::Stretch.value_text(0.0), "OFF");
+        assert_eq!(ChopperControl::Stretch.value_text(1.0), "ON");
     }
 
     #[test]

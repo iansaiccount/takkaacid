@@ -239,7 +239,7 @@ built with `cc`, egui live-panel tests.
   `ChopperControl::Stretch` (index 3, label `STRETCH`, learnable toggle); `ChopperBreak` unchanged until Task 4;
   `pub fn chopper_panel::stretch_cell(&PanelLayout, f32) -> Rect`.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - `chopper_live.rs`: `the_chopper_face_has_a_stretch_key` (painted `STRETCH`, right/left geometry does not overlap
     `RESET`/right cluster, clicking toggles `shared.chopper_stretch()` and `state.dirty`); `a_chopper_control_can_be_learned_from_the_face`
     gains `ChopperControl::Stretch => chopper_panel::stretch_cell(&l)`; `stretch_is_learnable_and_toggles` exercises a
@@ -248,15 +248,15 @@ built with `cc`, egui live-panel tests.
     and `the_v49_chopper_round_trips_stretch`; update `saved_chopper_control_bytes_are_pinned` to bytes 0/1/2/3.
   - `midi/performance.rs` catalogue tests: all chopper controls have distinct ASCII labels/tips; `Stretch` is Toggle,
     no pickup; `saved_chopper_control_bytes_are_pinned` keeps old bytes and adds 3.
-- [ ] **Step 2: Run and confirm the failures.**
-- [ ] **Step 3: Implement state, control, save and learning.** Add the atomic + default/getter/setter; append
+- [x] **Step 2: Run and confirm the failures.**
+- [x] **Step 3: Implement state, control, save and learning.** Add the atomic + default/getter/setter; append
   `ChopperControl::Stretch` after `Amount` (update catalogue doc: order is not face order; saved bytes pinned);
   implement read/publish/value_text/tip/learn target and every exhaustive arm in `midi/performance.rs` as listed in
   Files and Interfaces; persist `SavedChopper.stretch` appended after `bars`, default false, `SAVE_VERSION = 49`,
   exhaustive save/apply arms; add `stretch_cell`/`draw_stretch` key in `chopper_panel.rs` using `controls::switch_key`
   with id `"chopper-stretch"`, learn outline/pick, click toggles and marks dirty; add/update tips and help line.
-- [ ] **Step 4: Run tests and full gates.**
-- [ ] **Step 5: Update `## Progress` and commit** (`git commit -m "Add the CHOPPER STRETCH control, v49 save and learn target"`).
+- [x] **Step 4: Run tests and full gates.**
+- [x] **Step 5: Update `## Progress` and commit** (`git commit -m "Add the CHOPPER STRETCH control, v49 save and learn target"`).
 
 ---
 
@@ -372,3 +372,22 @@ built with `cc`, egui live-panel tests.
   `stretch_is_sampled_at_note_on` all pass (TDD compile failure confirmed first). Gates from `rust/`:
   `cargo nextest run --workspace` (2676 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings`,
   `cargo fmt --check` all green. Committed as `Play stretched CHOPPER slices at note-on`.
+- **Task 3 (`STRETCH` control, state, save v49, learning and face key)** — done. `DEFAULT_CHOPPER_STRETCH = false`
+  and `SharedState.chopper_stretch` with `chopper_stretch()`/`set_chopper_stretch(bool)`. `ChopperControl::Stretch`
+  appended after `Amount` in `ALL` (index 3, `STRETCH`, tip `ChopperStretch`, `ON`/`OFF` value text, `Toggle` kind,
+  no pickup, learn target); every exhaustive `ChopperControl` match in `midi/performance.rs` gained `Stretch`, and
+  `saved_chopper_control_bytes_are_pinned` pins bytes 0/1/2/3. `ChopperControl` order documented as saved-target order,
+  not face order. `SavedChopper.stretch` appended after `bars` with `#[serde(default)]` false, `SAVE_VERSION = 49`,
+  exhaustive save/apply arms for CHOPPER only; v48 documents open with `STRETCH` off and v49 round-trips true. Face:
+  `chopper_panel::stretch_cell` at the left of `perform_top` (104 design px), `control_id(Stretch) = "chopper-stretch"`,
+  `draw_stretch` with learn outline/pick, click toggles and marks `state.dirty`. `tips::Control::ChopperStretch` added
+  and `ChopperSpeed` reworded for both modes; the CHOPPER help line now reads
+  `CHOPPER: break card; STRETCH, SPEED, REPEAT RANDOM, AMOUNT` (58 chars, fits the 64-char budget). Tests:
+  `the_chopper_face_has_a_stretch_key`, `stretch_is_learnable_and_toggles` (learned CC and note toggles on the press
+  edge, no shipped template binds any chopper control), face/label/geometry updates, `a_chopper_control_can_be_learned_from_the_face`
+  handles `Stretch`, `a_v48_chopper_opens_with_stretch_off`, `the_v49_chopper_round_trips_stretch`,
+  `saved_chopper_control_bytes_are_pinned` (0/1/2/3), `chopper_targets_are_in_the_device_section`,
+  `a_chopper_control_learns_from_a_cc`, `the_chopper_speed_and_stretch_tips_describe_both_modes`, and the help live
+  line; TDD compile failures confirmed first. Gates from `rust/`: `cargo nextest run --workspace` (2680 passed, 1
+  skipped), `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check` all green. Committed as
+  `Add the CHOPPER STRETCH control, v49 save and learn target`. Guide, README and screenshots untouched (Task 5).
