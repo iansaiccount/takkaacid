@@ -205,7 +205,7 @@ per device kind + mode; `random_box` draws the mode key and dynamic tooltips.
 - Produces: updated guide/pins/screenshots/help decision.
 
 - [ ] **Step 1: Edit the guide** for per-device `DENSITY`/`SCALE`/mode, the `MONO`/`POLY` key on the five chord devices
-  (face-only, no MIDI learn), `MONO` single-note lead lines, `POLY` chord density up to grid size (2/4/8→grid curve),
+  (MIDI-learnable per plan 03, along with `REPEAT RANDOM`/`BARS`/`NOW`/`DENSITY`/`SCALE`), `MONO` single-note lead lines, `POLY` chord density up to grid size (2/4/8→grid curve),
   device/mode tooltips, and any save-format/session-default wording changed by plan 02; update
   `docs/guide/check.sh` pins/gone guards; `./docs/guide/check.sh` → `guide: ok`.
 - [ ] **Step 2: Help-card decision** — check `help.rs` 64-char line budget; edit only if fits; record decision.

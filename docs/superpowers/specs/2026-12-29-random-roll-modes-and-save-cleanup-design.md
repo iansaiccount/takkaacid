@@ -31,9 +31,14 @@ plans/tasks:
 - **Selector face control:** a small bottom-left key in the `RANDOM` box (same size/inset as an LFO box's wave
   selector spare key: `boxed::heading_width`/spare width × 14 design px, bottom inset 4) on those five kinds only.
   Caption is the current mode `POLY` (default, unlit) or `MONO` (lit, non-default), like the LFO shape key; clicking
-  toggles it and marks the session dirty. Stable id `random-mode`. **Face-only per player ruling:** no MIDI `LEARN`
-  target, no saved-target byte, no shipped-template change; clicks during a learn session pick nothing and change
-  nothing (the `QUALITY` rule).
+  toggles it and marks the session dirty. Stable id `random-mode`. **Player ruling revised:** every control in the
+  `RANDOM` box is MIDI-learnable — `REPEAT RANDOM`, `BARS`, `NOW`, `DENSITY`, `SCALE` (CHOPPER's `AMOUNT` already
+  is) and the `POLY`/`MONO` key — via the normal `LEARN` outline/pick flow with the new
+  `PerformanceTarget::RandomBox { device, control: RandomBoxControl }` target family (saved as
+  `SavedTarget::RandomBox`); shipped mapping templates stay unchanged. (The earlier face-only ruling is superseded.)
+- **RANDOM box learnability (plan 03):** `RandomBoxControl::{RepeatRandom, Bars, Now, Density, Scale, Mode}`: kinds
+  Toggle / Selector(16) / Trigger / Dial / Selector(6) / Toggle, all device-scoped, mapping section Pattern; `NOW` is a
+  one-shot request drained by `main` sharing the face randomise helper; `SAVE_VERSION` 54 → 55.
 - **MONO generation (`randomise::randomised_mono`):** a fresh single-note lead line in the roll's note half: the bar's
   in-bar notes are cleared, notes held outside a narrower bar are kept, `pattern.steps` is left untouched, and for
   each grid cell in `0..len` a single-cell note is placed with probability `density` (same 1000-tick resolution as
