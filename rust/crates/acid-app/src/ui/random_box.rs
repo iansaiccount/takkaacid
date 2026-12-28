@@ -101,11 +101,6 @@ pub fn layout(l: &layout::PanelLayout, kind: DeviceKind) -> RandomBoxLayout {
     }
 }
 
-/// Lay the `BARS` arrows and value well across the full height of the box's `BARS` cell.
-pub fn bars_layout(cell: Rect, _s: f32) -> arrow_selector::ArrowLayout {
-    arrow_selector::layout(cell)
-}
-
 /// Draw the `RANDOM` box for the face on the panel: border, title, both rows and their controls.
 pub(super) fn draw(
     state: &mut PanelState,

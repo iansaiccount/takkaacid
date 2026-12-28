@@ -4,7 +4,7 @@
 use acid_app::device::DeviceKind;
 use acid_app::state::SharedState;
 use acid_app::ui::layout::{self, layout, scale};
-use acid_app::ui::{PanelState, boxed, device_box, pattern_box, random_box, theme};
+use acid_app::ui::{PanelState, arrow_selector, boxed, device_box, pattern_box, random_box, theme};
 use eframe::egui::{Context, Event, Modifiers, Pos2, Rect, vec2};
 
 mod common;
@@ -157,7 +157,7 @@ fn the_random_box_is_one_lfo_box_wide_and_two_tall_on_every_non_drum_face() {
                 && (b.bars.height() - b.repeat_random.height()).abs() < 0.01,
             "{kind:?}: BARS is not on the same top-row band as REPEAT RANDOM"
         );
-        let selector = random_box::bars_layout(b.bars, scale(screen_rect));
+        let selector = arrow_selector::layout(b.bars);
         for piece in [selector.up, selector.down, selector.display] {
             assert!(
                 b.bars.contains_rect(piece),
@@ -406,7 +406,7 @@ fn repeat_random_and_bars_work_from_their_box_cells() {
         );
         assert!(panel.dirty);
 
-        let selector = random_box::bars_layout(b.bars, scale(screen_rect));
+        let selector = arrow_selector::layout(b.bars);
         assert_eq!(shared.repeat_random_bars(), 1);
         click_in(
             &ctx,

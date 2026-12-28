@@ -8,11 +8,12 @@ use std::sync::atomic::Ordering;
 use acid_app::device::{DeviceKind, Rack, Transport};
 use acid_app::persist::SavedState;
 use acid_app::repeat_random::{Runner, commit};
-use acid_app::ui::layout::{layout, scale};
+use acid_app::ui::layout::layout;
 use acid_app::ui::scale::Scale;
 use acid_app::ui::strip::StripCell;
 use acid_app::ui::{
-    PanelState, boxed, pattern_box, random_box, randomise, replayer_panel, section_box, theme,
+    PanelState, arrow_selector, boxed, pattern_box, random_box, randomise, replayer_panel,
+    section_box, theme,
 };
 use acid_core::chopper::SLICE_BASE;
 use acid_core::pattern::{DEFAULT_VELOCITY, Grid, Note, Pattern};
@@ -681,14 +682,13 @@ fn the_repeat_random_toggle_and_bars_stepper_drive_state_on_every_face() {
         let (mut panel, shared) = face(kind);
         let ctx = Context::default();
         let l = layout(screen());
-        let s = scale(screen());
         let b = random_box::layout(&l, kind);
         let cell = b.bars;
         assert!(
             (cell.height() - b.repeat_random.height()).abs() < 0.01,
             "{kind:?}: BARS is the same height as the REPEAT RANDOM button"
         );
-        let selector = random_box::bars_layout(cell, s);
+        let selector = arrow_selector::layout(cell);
         assert!(
             (selector.display.height() - cell.height()).abs() < 0.01,
             "{kind:?}: the BARS well fills the button height"

@@ -78,8 +78,8 @@ A sampler and FM machine put their `ADSR`, `LFO1` and `LFO2` boxes in the row be
 the mixer's three effect boxes ([`26-the-sampler`](26-the-sampler.md)); each LFO box puts its shape and destination keys
 on the left under the heading, `RATE`, `DEPTH` and `RETRIG` across the middle, and an `ON`/`OFF` switch on the right (`ON`
 lit at launch; off gives zero modulation while the phase keeps running, and turning it back on resumes). The
-performance-row and switch-row keys use the same compact 44 px height as the bottom transport row; the dials and their
-captions keep their own height.
+switch-row keys use the compact 44 px height of the bottom transport row; the `DEVICE`, `PATTERN` and `RANDOM` keys are
+42 px tall, the same visual band as the LFO dials, and the dials and their captions keep their own height.
 
 `DRUMS` has no performance band and none of the three boxes; its face is unchanged for now. The transport row below is
 unchanged for now too: it still carries its old `REVERSE`, `TRANS -`, transpose readout, `TRANS +`, `GRID`, grid readout

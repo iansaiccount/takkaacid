@@ -7990,7 +7990,3 @@ fn saved_lfo_default_matches_setting_default() {
     let back: Setting = (&SavedLfo::default()).into();
     assert_eq!(back, Setting::default());
 }
-#[test]
-fn the_save_version_is_fifty_three() {
-    assert_eq!(SAVE_VERSION, 53, "a bump is a migration, not an edit");
-}

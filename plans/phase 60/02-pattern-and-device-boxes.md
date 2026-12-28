@@ -422,8 +422,8 @@ technical debt.
   `shortcuts::mnemonic(Control::Clear, shift, ctrl)`, two-click `actions::clear`); CHOPPER `RESET` stays `spares[1]`.
   Bottom row unchanged except SHUFFLE now sits under the GRID selector and `REVERSE.width() == octave_selector.width() ==
   grid_selector.width()`. Grid changes have one implementation: `actions::apply_grid` private behind `actions::grid`
-  (next) and `actions::grid_previous` (down); `acid-core` gained an exhaustive `Grid::previous()` wrapping `Grid::ALL`
-  backwards with inverse tests. `arrow_selector::paint_well` now measures value+caption and shrinks both together when they
+  (next) and `actions::grid_previous` (down); `acid-core` gained an exhaustive `Grid::previous()` match mirroring
+  `Grid::next()` with inverse tests. `arrow_selector::paint_well` now measures value+caption and shrinks both together when they
   overflow the padded well width (gap `2 * unit`); TR/OCT already fit and are unchanged, BARS measured ~4.8 px over its
   padded width and now fits cleanly, and GRID fits at 0.65x/1.0x/1.6x. The transport row's old `GRID` key and well are
   untouched (temporary duplicate with the PATTERN selector, same technical debt as the transpose/reverse copies). Tests:

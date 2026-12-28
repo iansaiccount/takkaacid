@@ -188,11 +188,10 @@ pub fn tape_cells(top: Rect) -> [Rect; TAPE_COUNT] {
     cells
 }
 
-/// The tempo section: one plate holding the number and the two nudge keys, stacked with `+` above `−` at its left.
+/// The tempo section's three cells: the nudge-down arrow, the readout well and the nudge-up arrow.
 ///
-/// The pair used to flank the number, one on each side, and at the band's left edge of the deck they read as two loose keys
-/// rather than as the tempo's. Stacked inside the section they cannot: the two half-band keys add up to the section's own
-/// height, and the plate behind all three says they belong together.
+/// The two arrow keys are stacked in half-band cells at the left of the well (`+`/up above `−`/down), like every other
+/// up/down selector; no plate surrounds the section.
 pub fn tempo_stepper_cells(top: Rect) -> [Rect; TEMPO_STEPPER_CELLS] {
     // Each key is half the band, so the pair is exactly the section's height.
     let half = (top.height() * 0.5).max(1.0);
