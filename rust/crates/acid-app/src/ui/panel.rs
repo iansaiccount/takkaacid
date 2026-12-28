@@ -207,15 +207,6 @@ pub fn tempo_stepper_cells(top: Rect) -> [Rect; TEMPO_STEPPER_CELLS] {
     [down, well, up]
 }
 
-/// The plate the three share: the pair and the number, with a little air around them.
-pub fn tempo_section_rect(top: Rect) -> Rect {
-    let cells = tempo_stepper_cells(top);
-    Rect::from_min_max(
-        Pos2::new(cells[2].left() - 2.0 * top.height() / 56.0, top.top()),
-        Pos2::new(cells[1].right(), top.bottom()),
-    )
-}
-
 /// The pattern display well: the band's right wall, where it has always been.
 pub fn pattern_display_rect(top: Rect) -> Rect {
     Rect::from_min_max(
@@ -275,14 +266,6 @@ pub fn paint_panel(painter: &Painter, layout: &PanelLayout, p: &theme::Palette) 
         "takka-acid",
         theme::legend(20.0 * s),
         p.silkscreen,
-    );
-    // A thin rule closing off the top strip, so the knobs sit under a line like silkscreen does.
-    painter.line_segment(
-        [
-            Pos2::new(layout.top.left(), layout.top.bottom()),
-            Pos2::new(layout.top.right(), layout.top.bottom()),
-        ],
-        p.silkscreen_stroke(1.0 * s),
     );
 }
 

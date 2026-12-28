@@ -63,7 +63,7 @@ pub struct PanelLayout {
     pub transport: Rect,
 }
 
-/// The six bands in **design pixels**, top to bottom: 78..134, 146..310, 322..434, 444..524, 536..590, 600..644 on a
+/// The six bands in **design pixels**, top to bottom: 80..136, 146..310, 322..434, 444..524, 536..590, 600..644 on a
 /// 670-tall panel.
 ///
 /// The strip band above them is 62 design px (two rows). The knob band is 164 (102 tone + 6 gap + 56 effect boxes) and
@@ -76,7 +76,7 @@ pub struct PanelLayout {
 /// of these pairs. A hand-kept second copy of one of them goes stale silently — the mixer had one, and the drum face's
 /// dial band was a *fraction* of the knob band's height, so shortening the band shortened its dials by 18 %.
 const BANDS_PX: [(f32, f32); 6] = [
-    (78.0, 134.0),
+    (80.0, 136.0),
     (146.0, 310.0),
     (322.0, 434.0),
     (444.0, 524.0),
@@ -731,7 +731,7 @@ mod strip_tests {
         let l = layout(window);
         let top = l.panel.top();
         for (name, band, design_top, design_bottom) in [
-            ("top", l.top, 78.0, 134.0),
+            ("top", l.top, 80.0, 136.0),
             ("knobs", l.knobs.area, 146.0, 310.0),
             ("perform", l.perform_top.union(l.perform), 322.0, 434.0),
             ("steps", l.steps, 444.0, 524.0),
