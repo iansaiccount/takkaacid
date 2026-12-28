@@ -81,3 +81,13 @@ legacy save aliases (phase 61's no-backwards-compat ruling).
   `JUNIOR`/`TEXZY`, and `SAVE_VERSION` 55 → 56 with its doc comment; no legacy aliases. All unit/live/persist/MIDI/
   import tests updated, with SAVE_VERSION pins at 56. Gates: `cargo nextest run --workspace` (2880 passed, 1 skipped),
   `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check` all green. Commit `2e01a95` (81 files).
+- **Task 2 (Guide, compatibility docs, pins and screenshots)** — guide/pins half done: guide pages renamed
+  `31-the-juno-106.md` → `31-the-junior.md` and `32-the-tx81z.md` → `32-the-texzy.md`, images renamed
+  `juno-face.png` → `junior-face.png` and `tx81z-face.png` → `texzy-face.png` (old pixels carried until the screenshot
+  worker retakes them), `SUMMARY.md`, cross-page links and image references updated, and current `img/README.md` rows
+  updated (historical picture-session notes keep their wording except the renamed image filenames). Current guide prose,
+  labels, bank names, init voice names and examples rewritten to `JUNIOR`/`TEXZY`; original-device inspiration and SysEx
+  compatibility stated on the JUNIOR page (Roland Juno-106; single-patch/librarian banks via `IMPORT SYSEX`) and the
+  TEXZY page (Yamaha TX81Z; VCED/ACED/VMEM, factory banks A–D and user imports). `docs/guide/check.sh` pins and gone
+  guards updated for the new names plus stale `JUNO`/`TX81Z` captions, links and image filenames; `./docs/guide/check.sh`
+  green. Commit `a7f81e2`. Screenshot retakes remain for the separate worker.
