@@ -28,6 +28,7 @@ pub mod patch_library;
 pub mod persist;
 pub mod pitch;
 pub mod rack_recall;
+pub mod random_control;
 pub mod record;
 pub mod repeat_random;
 pub mod repeat_random_control;

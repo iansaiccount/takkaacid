@@ -184,8 +184,8 @@ slots (each kind, its routing, `ON`, positions, two keys, — on a compressor �
 key is taken**, before or after that track's fader, and — on a vocoder or robot — the name of its sample) and its EQ's
 four; and the rack's master, its two slots, its EQ and its shared sends' destinations. A keyed slot travels by **device number**, not by
 position, so a rack reloaded in a different order ducks from the same machine.
-A song written before the console existed opens with every send shut, every pan centred and the master at unity — the
-sound it had — and one written before the picker opens on a room and an echo, which is the same sound again. The two lock
+A document that does not carry a mix opens on the defaults: every send shut, every pan centred and the master at unity, with a
+room in slot 1 and an echo in slot 2. The two lock
 keys are not saved: they are live performance state, cleared by a rack or song load, and a removed device drops out of both
 chains while the rest stay.
 

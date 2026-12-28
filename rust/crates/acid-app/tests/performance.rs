@@ -1092,7 +1092,6 @@ fn the_performance_map_sanitizes_duplicates_missing_devices_and_bounds() {
             bank: acid_core::bank::PatternBank::factory(),
             knobs: persist::Knobs::default(),
             swing: 0.0,
-            cc_map: Vec::new(),
             kit: None,
             mix: Default::default(),
             sampler: Default::default(),
@@ -1103,6 +1102,7 @@ fn the_performance_map_sanitizes_duplicates_missing_devices_and_bounds() {
             replayer: Default::default(),
             chopper: Default::default(),
             repeat_random: Default::default(),
+            random: Default::default(),
             clip_automation: Vec::new(),
             amp_env: None,
         }],
@@ -1396,99 +1396,8 @@ fn saved_target_indices_are_the_catalogue_indices() {
 }
 
 #[test]
-fn v29_maps_migrate_and_a_v30_map_round_trips_every_target() {
-    use acid_app::persist::{migrate_v29_performance, saved_performance_from_map};
-    let legacy = SavedState {
-        version: 29,
-        devices: vec![
-            persist::SavedDevice {
-                number: 1,
-                name: "ONE".to_string(),
-                kind: "ACID".to_string(),
-                scheme: "BLACK".to_string(),
-                inputs: persist::SavedInputs {
-                    ports: Ports::All,
-                    channel: Channel::One(2),
-                    role: Role::PlayAndControl,
-                },
-                bank: acid_core::bank::PatternBank::factory(),
-                knobs: persist::Knobs::default(),
-                swing: 0.0,
-                cc_map: vec![20, 3, 22, 71, 76, 75, 5, 7, 72, 21, 73],
-                kit: None,
-                mix: Default::default(),
-                sampler: Default::default(),
-                muted: false,
-                fm: Default::default(),
-                juno: Default::default(),
-                tx81z: Default::default(),
-                replayer: Default::default(),
-                chopper: Default::default(),
-                repeat_random: Default::default(),
-                clip_automation: Vec::new(),
-                amp_env: None,
-            },
-            persist::SavedDevice {
-                number: 2,
-                name: "TWO".to_string(),
-                kind: "ACID".to_string(),
-                scheme: "BLACK".to_string(),
-                inputs: persist::SavedInputs::everything(),
-                bank: acid_core::bank::PatternBank::factory(),
-                knobs: persist::Knobs::default(),
-                swing: 0.0,
-                cc_map: vec![20, 3, 74, 71, 76, 75, 5, 7, 72, 21, 73],
-                kit: None,
-                mix: Default::default(),
-                sampler: Default::default(),
-                muted: false,
-                fm: Default::default(),
-                juno: Default::default(),
-                tx81z: Default::default(),
-                replayer: Default::default(),
-                chopper: Default::default(),
-                repeat_random: Default::default(),
-                clip_automation: Vec::new(),
-                amp_env: None,
-            },
-        ],
-        ..Default::default()
-    };
-    let migrated = migrate_v29_performance(&legacy);
-    assert_eq!(
-        migrated
-            .bindings
-            .iter()
-            .filter(|binding| binding.target == PerformanceTarget::Tempo)
-            .count(),
-        1,
-        "the identical tempo maps collapse to one"
-    );
-    assert_eq!(
-        migrated.input_for_target(PerformanceTarget::Knob {
-            device: DeviceScope::Device(1),
-            knob: acid_app::knobs::Knob::Cutoff
-        }),
-        Some(MidiInput::Cc {
-            channel: Some(2),
-            cc: 22
-        }),
-        "the single-channel filter's channel travels with the migrated binding"
-    );
-    assert_eq!(
-        migrated.input_for_target(PerformanceTarget::Knob {
-            device: DeviceScope::Device(2),
-            knob: acid_app::knobs::Knob::Cutoff
-        }),
-        Some(MidiInput::Cc {
-            channel: None,
-            cc: 74
-        })
-    );
-    assert!(!migrated.note_focus);
-    assert_eq!(migrated.template, None);
-    assert_eq!(migrated.port_match, None);
-
+fn a_map_round_trips_every_target_through_json() {
+    use acid_app::persist::saved_performance_from_map;
     // Round trip every target variant through JSON.
     let targets = vec![
         PerformanceTarget::Knob {
@@ -1689,82 +1598,6 @@ fn v29_maps_migrate_and_a_v30_map_round_trips_every_target() {
 }
 
 #[test]
-fn a_v30_saved_target_converts_to_v31_focused_scopes() {
-    // The JSON a v30 build wrote: bare EffectKnob/EffectSwitch indexes, unit EffectOn, unscoped Reverse/Transpose/
-    // PatternNext/PatternPrev/PatternSlot. They must open as the explicit `Focused` scope forms without a panic.
-    let json = r#"
-        [
-          {"input":{"kind":"cc","channel":null,"cc":1},"target":{"EffectKnob":2}},
-          {"input":{"kind":"cc","channel":null,"cc":2},"target":{"EffectSwitch":1}},
-          {"input":{"kind":"cc","channel":null,"cc":3},"target":"EffectOn"},
-          {"input":{"kind":"cc","channel":null,"cc":4},"target":"Reverse"},
-          {"input":{"kind":"cc","channel":null,"cc":5},"target":"TransposeUp"},
-          {"input":{"kind":"cc","channel":null,"cc":6},"target":"TransposeDown"},
-          {"input":{"kind":"cc","channel":null,"cc":7},"target":"PatternNext"},
-          {"input":{"kind":"cc","channel":null,"cc":8},"target":"PatternPrev"},
-          {"input":{"kind":"cc","channel":null,"cc":9},"target":{"PatternSlot":6}}
-        ]
-    "#;
-    let bindings: Vec<SavedBinding> = must(serde_json::from_str(json), "parse v30 bindings");
-    let saved = SavedPerformance {
-        template: Some("old".to_string()),
-        port_match: None,
-        note_focus: false,
-        bindings,
-        extra_layers: Vec::new(),
-    };
-    let map = persist::performance_from_saved(&saved);
-    let targets: Vec<PerformanceTarget> =
-        map.bindings.iter().map(|binding| binding.target).collect();
-    assert_eq!(
-        targets,
-        vec![
-            PerformanceTarget::EffectKnob {
-                scope: EffectScope::Focused,
-                index: 2
-            },
-            PerformanceTarget::EffectSwitch {
-                scope: EffectScope::Focused,
-                index: 1
-            },
-            PerformanceTarget::EffectOn {
-                scope: EffectScope::Focused
-            },
-            PerformanceTarget::Reverse {
-                device: DeviceScope::Focused
-            },
-            PerformanceTarget::TransposeUp {
-                device: DeviceScope::Focused
-            },
-            PerformanceTarget::TransposeDown {
-                device: DeviceScope::Focused
-            },
-            PerformanceTarget::PatternNext {
-                device: DeviceScope::Focused
-            },
-            PerformanceTarget::PatternPrev {
-                device: DeviceScope::Focused
-            },
-            PerformanceTarget::PatternSlot {
-                device: DeviceScope::Focused,
-                slot: 6
-            },
-        ]
-    );
-
-    let state = SavedState {
-        version: 30,
-        performance: persist::saved_performance_from_map(&map),
-        ..Default::default()
-    };
-    let upgraded = state.clone().upgraded();
-    assert_eq!(upgraded.version, persist::SAVE_VERSION);
-    let round = persist::performance_from_saved(&upgraded.performance);
-    assert_eq!(round.bindings, map.bindings);
-    let _ = state.performance.bindings.len();
-}
-
-#[test]
 fn sanitize_clamps_new_scopes_and_drops_missing_explicit_devices() {
     let mut state = SavedState {
         devices: vec![persist::SavedDevice {
@@ -1776,7 +1609,6 @@ fn sanitize_clamps_new_scopes_and_drops_missing_explicit_devices() {
             bank: acid_core::bank::PatternBank::factory(),
             knobs: persist::Knobs::default(),
             swing: 0.0,
-            cc_map: Vec::new(),
             kit: None,
             mix: Default::default(),
             sampler: Default::default(),
@@ -1787,6 +1619,7 @@ fn sanitize_clamps_new_scopes_and_drops_missing_explicit_devices() {
             replayer: Default::default(),
             chopper: Default::default(),
             repeat_random: Default::default(),
+            random: Default::default(),
             clip_automation: Vec::new(),
             amp_env: None,
         }],
@@ -2008,43 +1841,6 @@ fn a_midi_note_focus_toggle_saves_and_reloads() {
     assert!(saved.performance.note_focus, "save reads the live atomic");
     let loaded = Rack::from_saved(&saved);
     assert!(loaded.performance().note_focus());
-}
-
-#[test]
-fn v29_flat_maps_migrate_through_upgrade_and_direct_rack_load() {
-    let saved = SavedState {
-        version: 29,
-        cc_map: vec![20, 3, 22, 71, 76, 75, 5, 7, 72, 21, 73],
-        ..Default::default()
-    };
-    let mut upgraded = saved.clone();
-    persist::sanitize(&mut upgraded);
-    let via_upgrade = upgraded.upgraded();
-    let map = persist::performance_from_saved(&via_upgrade.performance);
-    assert_eq!(
-        map.input_for_target(PerformanceTarget::Knob {
-            device: DeviceScope::Device(1),
-            knob: acid_app::knobs::Knob::Cutoff,
-        }),
-        Some(MidiInput::Cc {
-            channel: None,
-            cc: 22
-        })
-    );
-    let rack = Rack::from_saved(&saved);
-    assert_eq!(
-        rack.performance()
-            .map()
-            .input_for_target(PerformanceTarget::Knob {
-                device: DeviceScope::Device(1),
-                knob: acid_app::knobs::Knob::Cutoff,
-            }),
-        Some(MidiInput::Cc {
-            channel: None,
-            cc: 22
-        }),
-        "Rack::from_saved migrates a v29 document that was not upgraded first"
-    );
 }
 
 fn filtered_rack(filters: [InputFilter; 2]) -> Rack {
@@ -3680,7 +3476,7 @@ fn chopper_targets_are_in_the_device_section() {
             ChopperControl::RepeatRandom,
             TargetKind::Toggle,
             false,
-            "REPEAT RANDOM",
+            "CHOPPER REPEAT",
         ),
         (ChopperControl::Amount, TargetKind::Dial, true, "AMOUNT"),
         (
@@ -3923,4 +3719,261 @@ fn no_shipped_template_binds_stretch() {
             );
         }
     }
+}
+
+#[test]
+fn random_box_targets_are_pattern_section_device_scoped_and_label_distinct() {
+    use acid_app::random_control::RandomBoxControl;
+
+    for (control, kind, takes_pickup, label) in [
+        (
+            RandomBoxControl::RepeatRandom,
+            TargetKind::Toggle,
+            false,
+            "REPEAT RANDOM",
+        ),
+        (RandomBoxControl::Bars, TargetKind::Selector, true, "BARS"),
+        (RandomBoxControl::Now, TargetKind::Trigger, false, "NOW"),
+        (RandomBoxControl::Density, TargetKind::Dial, true, "DENSITY"),
+        (RandomBoxControl::Scale, TargetKind::Selector, true, "SCALE"),
+        (
+            RandomBoxControl::Mode,
+            TargetKind::Toggle,
+            false,
+            "ROLL MODE",
+        ),
+    ] {
+        let focused = PerformanceTarget::RandomBox {
+            device: DeviceScope::Focused,
+            control,
+        };
+        assert_eq!(focused.label(), label);
+        assert_eq!(
+            PerformanceTarget::RandomBox {
+                device: DeviceScope::Device(2),
+                control,
+            }
+            .label(),
+            format!("DEV 2 {label}")
+        );
+        assert_eq!(focused.mapping_label(|_| None), format!("FOCUSED {label}"));
+        assert!(matches!(focused.section(), MappingSection::Pattern));
+        assert_eq!(focused.kind(), kind);
+        assert_eq!(focused.takes_pickup(), takes_pickup);
+        assert_eq!(
+            focused.device_scope(EffectFocus::TrackFx0),
+            Some(DeviceScope::Focused)
+        );
+    }
+
+    // The shared REPEAT RANDOM target is distinct from the old CHOPPER REPEAT target it superseded.
+    assert_ne!(
+        PerformanceTarget::RandomBox {
+            device: DeviceScope::Focused,
+            control: RandomBoxControl::RepeatRandom,
+        }
+        .label(),
+        PerformanceTarget::Chopper {
+            device: DeviceScope::Focused,
+            control: acid_app::chopper_control::ChopperControl::RepeatRandom,
+        }
+        .label()
+    );
+}
+
+#[test]
+fn no_shipped_template_binds_a_random_box_control() {
+    use acid_app::midi::templates::TemplateTarget;
+    for template in templates::templates() {
+        for binding in template.bindings {
+            let target = match binding.target {
+                TemplateTarget::Direct(target) | TemplateTarget::TrackAt { target, .. } => target,
+            };
+            assert!(
+                !matches!(target, PerformanceTarget::RandomBox { .. }),
+                "{} must not bind a RANDOM box control",
+                template.name
+            );
+        }
+    }
+}
+
+#[test]
+fn random_box_targets_learn_from_cc_and_note_and_drive_their_device() {
+    use acid_app::random_control::RandomBoxControl;
+    use acid_app::ui::scale::Scale;
+
+    let rack = two_device_rack();
+    let number = rack.devices()[1].number;
+    let shared = std::sync::Arc::clone(&rack.devices()[1].state);
+    let target = |control| PerformanceTarget::RandomBox {
+        device: DeviceScope::Device(number),
+        control,
+    };
+
+    // REPEAT RANDOM is a toggle: the press edge flips it and releasing does not.
+    let repeat = target(RandomBoxControl::RepeatRandom);
+    cc_map(&rack, vec![(10, repeat)]);
+    assert!(!shared.repeat_random());
+    assert!(apply_cc(&rack, "any", 0, 10, 127));
+    assert!(shared.repeat_random());
+    let _ = apply_cc(&rack, "any", 0, 10, 0);
+    assert!(shared.repeat_random());
+    assert!(apply_cc(&rack, "any", 0, 10, 127));
+    assert!(!shared.repeat_random());
+
+    // Mode is a toggle on the press edge too.
+    let mode = target(RandomBoxControl::Mode);
+    cc_map(&rack, vec![(11, mode)]);
+    assert_eq!(
+        shared.random_mode(),
+        acid_app::ui::randomise::RandomMode::Poly
+    );
+    assert!(apply_cc(&rack, "any", 0, 11, 127));
+    assert_eq!(
+        shared.random_mode(),
+        acid_app::ui::randomise::RandomMode::Mono
+    );
+    let _ = apply_cc(&rack, "any", 0, 11, 0);
+    assert_eq!(
+        shared.random_mode(),
+        acid_app::ui::randomise::RandomMode::Mono
+    );
+    assert!(apply_cc(&rack, "any", 0, 11, 127));
+    assert_eq!(
+        shared.random_mode(),
+        acid_app::ui::randomise::RandomMode::Poly
+    );
+
+    // BARS is a 16-entry selector: a CC that jumps without pickup is ignored, a sweep takes it, and a note cycles.
+    let bars = target(RandomBoxControl::Bars);
+    cc_map(&rack, vec![(12, bars)]);
+    assert_eq!(shared.repeat_random_bars(), 1);
+    assert!(apply_cc(&rack, "any", 0, 12, 127));
+    assert_eq!(
+        shared.repeat_random_bars(),
+        1,
+        "pickup waits for the controller"
+    );
+    assert!(apply_cc(&rack, "any", 0, 12, 0));
+    assert_eq!(shared.repeat_random_bars(), 1, "the sweep meets BARS 1");
+    assert!(apply_cc(&rack, "any", 0, 12, 24));
+    assert_eq!(shared.repeat_random_bars(), 4, "CC 24 selects entry 3");
+    let bus = rack.hold();
+    let note = |pressed| {
+        if pressed {
+            MidiEvent::NoteOn {
+                channel: 0,
+                note: 60,
+                velocity: 100,
+            }
+        } else {
+            MidiEvent::NoteOff {
+                channel: 0,
+                note: 60,
+            }
+        }
+    };
+    install_note(&rack, 60, bars);
+    assert!(performance::apply(
+        rack.performance(),
+        &bus,
+        "any",
+        note(true)
+    ));
+    assert_eq!(
+        shared.repeat_random_bars(),
+        5,
+        "a Note press steps BARS forward"
+    );
+    let _ = performance::apply(rack.performance(), &bus, "any", note(false));
+    assert_eq!(shared.repeat_random_bars(), 5);
+    assert!(performance::apply(
+        rack.performance(),
+        &bus,
+        "any",
+        note(true)
+    ));
+    assert_eq!(shared.repeat_random_bars(), 6);
+    let _ = performance::apply(rack.performance(), &bus, "any", note(false));
+
+    // SCALE is a 6-entry selector: the same pickup rule, and a note steps to the next scale.
+    let scale = target(RandomBoxControl::Scale);
+    cc_map(&rack, vec![(13, scale)]);
+    assert_eq!(shared.random_scale(), Scale::Chromatic);
+    assert!(apply_cc(&rack, "any", 0, 13, 127));
+    assert_eq!(
+        shared.random_scale(),
+        Scale::Chromatic,
+        "pickup waits for the controller"
+    );
+    assert!(apply_cc(&rack, "any", 0, 13, 0));
+    assert_eq!(shared.random_scale(), Scale::Chromatic);
+    assert!(apply_cc(&rack, "any", 0, 13, 43));
+    assert_eq!(shared.random_scale(), Scale::Minor, "CC 43 selects entry 2");
+    install_note(&rack, 60, scale);
+    assert!(performance::apply(
+        rack.performance(),
+        &bus,
+        "any",
+        note(true)
+    ));
+    assert_eq!(
+        shared.random_scale(),
+        Scale::Dorian,
+        "a Note press steps SCALE forward"
+    );
+    let _ = performance::apply(rack.performance(), &bus, "any", note(false));
+
+    // DENSITY is a dial: the same pickup rule, absolute 0..1.
+    let density = target(RandomBoxControl::Density);
+    cc_map(&rack, vec![(14, density)]);
+    assert!((shared.random_density() - 0.5).abs() < 1e-6);
+    assert!(apply_cc(&rack, "any", 0, 14, 0));
+    assert!(
+        (shared.random_density() - 0.5).abs() < 1e-6,
+        "a controller that has not met DENSITY leaves it alone"
+    );
+    assert!(apply_cc(&rack, "any", 0, 14, 127));
+    assert!((shared.random_density() - 1.0).abs() < 1e-6);
+    assert!(apply_cc(&rack, "any", 0, 14, 64));
+    assert!((shared.random_density() - 64.0 / 127.0).abs() < 1e-4);
+
+    // NOW is a one-shot trigger request for the bound device's scope.
+    let now = target(RandomBoxControl::Now);
+    cc_map(&rack, vec![(15, now)]);
+    let _ = rack.performance().take_requests();
+    assert!(apply_cc(&rack, "any", 0, 15, 127));
+    assert_eq!(
+        rack.performance().take_requests().randomise,
+        Some(DeviceScope::Device(number))
+    );
+    let _ = apply_cc(&rack, "any", 0, 15, 0);
+    assert_eq!(
+        rack.performance().take_requests().randomise,
+        None,
+        "the release does not fire NOW"
+    );
+    assert!(apply_cc(&rack, "any", 0, 15, 127));
+    assert_eq!(
+        rack.performance().take_requests().randomise,
+        Some(DeviceScope::Device(number)),
+        "a second press fires NOW again"
+    );
+}
+
+fn install_note(rack: &Rack, note: u8, target: PerformanceTarget) {
+    rack.performance().install(PerformanceMap {
+        template: None,
+        port_match: None,
+        note_focus: false,
+        bindings: vec![Binding {
+            input: MidiInput::Note {
+                channel: None,
+                note,
+            },
+            target,
+            source: None,
+        }],
+    });
 }

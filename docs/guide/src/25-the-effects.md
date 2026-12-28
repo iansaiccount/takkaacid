@@ -566,18 +566,11 @@ its `ON`, its positions and its two keys) and its four sends, its `PRE`/`POST` a
 slots (always `SEND`), its EQ and its shared sends' destinations. `ECO` travels with the session too, beside `TOOLTIPS` and
 `AUTOSAVE`, because it is a choice about the machine and not about the mix.
 
-A song written before the picker opens with **slot 1 = `REVERB` and slot 2 = `DELAY`**, at exactly the settings it had, and its four
-sends where they were: the sound it had, in the console's new clothes. Nothing of its mix moves until you pick something. And a song
-written before the **routing** existed opens with every slot `SEND`, which is what it was: no slot of yours is inserted until you
-say so.
-
-A **version-27** document is the first to carry MIDI effect kinds in track slots: a version-26 document opens with its
-existing audio kinds and indices 0..6 unchanged, and a hand-edited or saved MIDI kind on a `GLOBAL` slot or a `DRUMS` track
-slot is repaired to that slot's default audio kind. A **version-38** document inserts `PUMP` at index 7 and moves the three MIDI
-kinds to 8..10; a version-37 document's saved MIDI kinds shift forward one on load, so its slots keep the effects they had.
-`SavedSlot` fields and order are unchanged. A **version-43** document adds each slot's vocoder `sample` name
-([`33-the-vocoder`](33-the-vocoder.md)); a version-42 document opens with no sample on any slot. A `ROBOT` slot shares that
-sample name and store, so adding the kind changed no save version.
+A document that does not carry a slot's fields opens on the defaults: **slot 1 = `REVERB` and slot 2 = `DELAY`** at their
+launch positions, every slot `SEND`, and every level at its default. A hand-edited or saved MIDI kind on a `GLOBAL` slot or a
+`DRUMS` track slot is repaired to that slot's default audio kind. `SavedSlot` stores its kind as a catalogue index and its
+vocoder `sample` name optionally ([`33-the-vocoder`](33-the-vocoder.md)); an absent name reads as no sample. A `ROBOT` slot
+shares that sample name and store, so adding the kind changed no save version.
 
 ## Learning a control
 

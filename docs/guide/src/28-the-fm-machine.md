@@ -19,7 +19,9 @@ opening it `ON`). The patch select button sits at the left of the `DEVICE` box's
 to its right. The performance row is the shared three-box one ([`10-performance-row`](10-performance-row.md)): `DEVICE` on
 the left (its patch heading and `TR` selector on top; no face keys on the FM machine), `PATTERN` in the middle (small
 `CLEAR`, the `GRID` and `OCT` selectors, `SHUFFLE` and `REVERSE`), and the bordered `RANDOM` box at the right holding
-`REPEAT RANDOM` and `BARS` in its top row and `NOW`, `DENSITY` (`50%`) and `SCALE` (`CHROM`) in its bottom row.
+`REPEAT RANDOM` and `BARS` in its top row, `NOW`, `DENSITY` (`50%`) and `SCALE` (`CHROM`) in its bottom row, and the
+per-device `MONO`/`POLY` mode key at the bottom-left under the heading (`POLY` unlit at launch, `MONO` lit), learnable as
+the device-scoped `ROLL MODE` toggle; each device keeps its own `DENSITY`, `SCALE` and mode.
 
 The **amp envelope** is the first box in that row: `ATTACK`, `DECAY` and `SUSTAIN` across its middle and `RELEASE` in its
 right-hand column.
@@ -78,8 +80,10 @@ rest of the rack.
 An FM machine is a pitched track: chords, the `ROLL` piano roll, the mini preview, `STEP` entry, `NOW`, `GRID`, copy
 and paste work as they do on a `POLYSAMPLER` ([`27-the-poly-sampler`](27-the-poly-sampler.md)); in the roll, a held chord
 waits for its last note to be released before it is written once and walked once, and the header's `LEN` selector sets the
-length of newly step-entered chord notes. `NOW` writes a chord
-progression from the scale and density dials, clicking a pitch name in the roll gutter previews that note while held, and
+length of newly step-entered chord notes. `NOW` and `REPEAT RANDOM` follow the `RANDOM` box's per-device mode key: in
+`POLY` (the default) a chord progression — **2 chords below 1/3, 4 below 2/3, then 8 up to the grid size at 100%** (one
+chord per cell) — and in `MONO` a single-note lead line in C2–B3 (MIDI 36–59), one note per cell at most; both leave the
+step half alone and keep notes held past a narrower bar, from this device's `DENSITY` and `SCALE`. Clicking a pitch name in the roll gutter previews that note while held, and
 the MIDI effects can drive it ([`25-the-effects`](25-the-effects.md)). Eight voices sound at once; a ninth steals the quietest voice, oldest on a tie. The
 At the neutral amp-envelope launch the DX7 operator envelopes own the note lifetime, so a voice rings until its envelopes
 finish instead of being cut by a sampler envelope; moving the amp envelope adds the post-DX7 VCA on top. The rack's two LFOs
@@ -88,8 +92,11 @@ add performance modulation too.
 The six tone dials, `ALGO`, both LFO boxes' six controls and the four amp-envelope dials are learnable as explicit device
 targets. `ALGO` is a selector, so a CC chooses an algorithm and a Note cycles to the next one; the LFO controls and amp dials
 follow the sampler's dial/selector/toggle rules, with the `ON`/`OFF` switch a toggle appended after `RETRIG` at saved-target
-index 5 ([`14-midi`](14-midi.md)). The shipped templates do not map the amp dials or the LFO controls, so learn them with
-`LEARN`.
+index 5 ([`14-midi`](14-midi.md)). Every control in the `RANDOM` box is learnable as a device-scoped target: `REPEAT RANDOM`
+and the `MONO`/`POLY` mode key (labelled `ROLL MODE` in the mapping browser) are toggles, `BARS` and `SCALE` are selectors
+with pickup, `DENSITY` is a dial with pickup and `NOW` is a trigger that rolls this device's pattern at once from its own
+`DENSITY`, `SCALE` and mode. The shipped templates do not map the amp dials, the LFO controls or the `RANDOM` box, so
+learn them with `LEARN`.
 
 The Juno-106 ([`31-the-juno-106`](31-the-juno-106.md)) is the warm-analog cousin: where the FM machine puts a DX7
 operator sum through the 303's tone stage, the Juno has its own DCO, cascaded-OTA filter and chorus.

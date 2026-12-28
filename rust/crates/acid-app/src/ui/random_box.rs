@@ -12,6 +12,7 @@ use eframe::egui::{self, Pos2, Rect, Ui, vec2};
 use crate::chopper_control::ChopperControl;
 use crate::device::DeviceKind;
 use crate::knobs::snap_to_detent;
+use crate::random_control::RandomBoxControl;
 use crate::repeat_random_control;
 use crate::state::SharedState;
 
@@ -25,7 +26,8 @@ use super::{
 ///
 /// `outer` is the bordered box; the rest are the key or cell rect each control is drawn in. `now` is the `NOW`
 /// key rect — the same height as `repeat_random`, centred in the bottom row's first cell — while `density` and
-/// `scale` are their cells. `outer` is an empty rect on `DRUMS`.
+/// `scale` are their cells. `mode` is the MONO/POLY key at the bottom-left of the heading column, empty on the faces
+/// that do not roll chords and on `DRUMS`. `outer` is an empty rect on `DRUMS`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RandomBoxLayout {
     pub outer: Rect,
@@ -35,6 +37,7 @@ pub struct RandomBoxLayout {
     pub now: Rect,
     pub density: Rect,
     pub scale: Rect,
+    pub mode: Rect,
 }
 
 fn empty() -> RandomBoxLayout {
@@ -46,6 +49,7 @@ fn empty() -> RandomBoxLayout {
         now: Rect::NOTHING,
         density: Rect::NOTHING,
         scale: Rect::NOTHING,
+        mode: Rect::NOTHING,
     }
 }
 
@@ -88,6 +92,21 @@ pub fn layout(l: &layout::PanelLayout, kind: DeviceKind) -> RandomBoxLayout {
                 ),
                 vec2(now_cell.width(), now_height),
             );
+            let mode = if kind.random_chords() {
+                // The mode key sits on the same baseline and has the same size as an LFO box's wave-selector spare
+                // key: a spare key split from an LFO heading column (the RANDOM box shares an LFO box's width), placed
+                // at the RANDOM heading column's bottom-left.
+                let heading_width = boxed::heading_width(section.inner.width());
+                boxed::spare_key(
+                    section.outer,
+                    section.heading.left(),
+                    heading_width,
+                    unit,
+                    0,
+                )
+            } else {
+                Rect::NOTHING
+            };
             RandomBoxLayout {
                 outer: section.outer,
                 heading: section.heading,
@@ -96,6 +115,7 @@ pub fn layout(l: &layout::PanelLayout, kind: DeviceKind) -> RandomBoxLayout {
                 now,
                 density: bottom_cells[1],
                 scale: bottom_cells[2],
+                mode,
             }
         }
     }
@@ -117,9 +137,13 @@ pub(super) fn draw(
     }
     let band_height = l.knobs.area.height();
     let learning = learn::active(state.learn);
+    let face = state.face_device();
 
     boxed::outline(ui.painter(), b.outer, s, p);
     boxed::heading(ui.painter(), b.heading, "RANDOM", "", s, p);
+    if b.mode != Rect::NOTHING {
+        draw_roll_mode_key(state, shared, ui, b.mode, s, p);
+    }
 
     match kind {
         DeviceKind::Drums => return,
@@ -133,15 +157,23 @@ pub(super) fn draw(
         | DeviceKind::Juno
         | DeviceKind::Tx81z
         | DeviceKind::RePlayer => {
-            draw_generic_toggle(state, shared, ui, b.repeat_random, p);
+            draw_generic_toggle(state, shared, ui, b.repeat_random, kind, s, p);
         }
     }
     draw_bars(kind, state, shared, ui, b, s, p);
 
-    // DENSITY is how much of the pattern a roll fills: 0 leaves the one guaranteed step, 1 fills every step.
-    let before_density = state.density;
-    let mut density = state.density;
-    let caption = format!("{:.0}%", density.clamp(0.0, 1.0) * 100.0);
+    // DENSITY is how much of the pattern a roll fills: 0 leaves the one guaranteed step, 1 fills every step. It lives
+    // on the focused device's `SharedState`, so the dial reads and writes that device directly.
+    let density_target = RandomBoxControl::Density.learn_target(face);
+    let before_density = shared.random_density();
+    let mut density = before_density;
+    let mut density_scratch = before_density;
+    let density_value = if learning {
+        &mut density_scratch
+    } else {
+        &mut density
+    };
+    let caption = format!("{:.0}%", density_value.clamp(0.0, 1.0) * 100.0);
     let response = perform_knob(
         ui,
         b.density,
@@ -149,15 +181,33 @@ pub(super) fn draw(
         s,
         "density",
         &caption,
-        &mut density,
+        density_value,
         p,
     );
-    tips::hover_value(&response, state.help(), tips::Control::Density, || {
-        format!("{:.0}%", density.clamp(0.0, 1.0) * 100.0)
-    });
-    if !learning {
-        state.density = density.clamp(0.0, 1.0);
-        if state.density != before_density {
+    learn::hover_tip_value(
+        &response,
+        state,
+        tips::random_density_tip(kind, shared.random_mode()),
+        density_target,
+        || format!("{:.0}%", density_value.clamp(0.0, 1.0) * 100.0),
+    );
+    if let Some(outline) = learn::outline(state.learn, &state.performance, density_target) {
+        panel::learn_highlight(ui.painter(), b.density, s, p, outline);
+    }
+    if learning {
+        let performance = Arc::clone(&state.performance);
+        controls::learn_pick(
+            ui,
+            state,
+            &performance,
+            "learn-random-density",
+            b.density,
+            density_target,
+        );
+    } else {
+        let next = density_value.clamp(0.0, 1.0);
+        if next != before_density {
+            shared.set_random_density(next);
             state.dirty = true;
         }
     }
@@ -177,47 +227,69 @@ pub(super) fn draw(
         | DeviceKind::Juno
         | DeviceKind::Tx81z
         | DeviceKind::RePlayer => {
-            let mut position = state.scale_knob;
+            // At rest the knob sits on the device's own scale; while a drag is in flight the transient position lives in
+            // `PanelState::scale_knob` so the knob can travel between detents. The scale is only published once the hand
+            // lets go (or the wheel/double-click moves it), snapped to a catalogue entry.
+            let scale_target = RandomBoxControl::Scale.learn_target(face);
+            let current = shared.random_scale();
+            let resting = scale::scale_position(current);
+            let mut position = if learning {
+                resting
+            } else {
+                state.scale_knob.unwrap_or(resting)
+            };
             let response = perform_knob(
                 ui,
                 b.scale,
                 band_height,
                 s,
                 "scale",
-                state.scale.name(),
+                current.name(),
                 &mut position,
                 p,
             );
-            tips::hover_value(&response, state.help(), tips::Control::Scale, || {
-                scale::scale_from_position(position).name().to_string()
-            });
-            if !learning {
-                state.scale_knob = position.clamp(0.0, 1.0);
-                if !response.dragged() {
-                    state.scale_knob = snap_to_detent(
-                        state.scale_knob,
-                        scale::scale_from_position,
-                        scale::scale_position,
-                    );
-                    let snapped = scale::scale_from_position(state.scale_knob);
-                    if snapped != state.scale {
-                        state.scale = snapped;
-                        state.dirty = true;
-                    }
+            learn::hover_tip_value(
+                &response,
+                state,
+                tips::random_scale_tip(kind, shared.random_mode()),
+                scale_target,
+                || scale::scale_from_position(position).name().to_string(),
+            );
+            if let Some(outline) = learn::outline(state.learn, &state.performance, scale_target) {
+                panel::learn_highlight(ui.painter(), b.scale, s, p, outline);
+            }
+            if learning {
+                let performance = Arc::clone(&state.performance);
+                controls::learn_pick(
+                    ui,
+                    state,
+                    &performance,
+                    "learn-random-scale",
+                    b.scale,
+                    scale_target,
+                );
+            } else if response.dragged() {
+                state.scale_knob = Some(position.clamp(0.0, 1.0));
+            } else if state.scale_knob.is_some() || (position - resting).abs() > f32::EPSILON {
+                let snapped = scale::scale_from_position(snap_to_detent(
+                    position.clamp(0.0, 1.0),
+                    scale::scale_from_position,
+                    scale::scale_position,
+                ));
+                state.scale_knob = None;
+                if snapped.index() != current.index() {
+                    shared.set_random_scale(snapped);
+                    state.dirty = true;
                 }
             }
         }
     }
 
-    // The `REPEAT RANDOM` runner reads the focused device's `SharedState`, not the panel, so the panel publishes its
-    // DENSITY and SCALE into the device each frame (not while a learn is choosing, which turns a scratch value). A knob
-    // move or a focus switch then reaches the device before the next frame's pump.
-    if !learning {
-        shared.set_repeat_random_density(state.density);
-        shared.set_repeat_random_scale(state.scale);
+    let now_target = RandomBoxControl::Now.learn_target(face);
+    if let Some(outline) = learn::outline(state.learn, &state.performance, now_target) {
+        panel::learn_highlight(ui.painter(), b.now, s, p, outline);
     }
-
-    if controls::switch_key(
+    if controls::switch_key_tip(
         ui,
         state,
         controls::Key {
@@ -226,16 +298,58 @@ pub(super) fn draw(
             label: "NOW",
             lit: false,
             control: tips::Control::Randomise,
-            target: None,
+            target: Some(now_target),
         },
+        tips::random_now_tip(kind, shared.random_mode()),
         p,
-    ) && !learning
-    {
-        super::actions::randomise(state, shared);
+    ) {
+        if learning {
+            let performance = Arc::clone(&state.performance);
+            learn::pick(state, &performance, now_target);
+        } else {
+            super::actions::randomise(state, shared);
+        }
     }
 }
 
-/// The CHOPPER's `REPEAT RANDOM` key: the original learnable target and id.
+/// The MONO/POLY roll-mode key: bottom-left of the RANDOM heading column on the five chord-generating faces.
+/// `POLY` is the default and unlit; `MONO` is lit. Learnable as `RandomBox { control: Mode }`.
+fn draw_roll_mode_key(
+    state: &mut PanelState,
+    shared: &SharedState,
+    ui: &mut Ui,
+    rect: Rect,
+    s: f32,
+    p: &theme::Palette,
+) {
+    let mode = shared.random_mode();
+    let target = RandomBoxControl::Mode.learn_target(state.face_device());
+    let learning = learn::active(state.learn);
+    let response = ui.interact(
+        rect,
+        ui.scope_id().with("random-mode"),
+        egui::Sense::click(),
+    );
+    boxed::paint_key(ui.painter(), rect, mode.label(), mode.lit(), s, p);
+    if response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    learn::hover_tip(&response, state, tips::roll_mode_tip(mode), target);
+    if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
+        panel::learn_highlight(ui.painter(), rect, s, p, outline);
+    }
+    if response.clicked() {
+        if learning {
+            let performance = Arc::clone(&state.performance);
+            learn::pick(state, &performance, target);
+        } else {
+            shared.set_random_mode(mode.other());
+            state.dirty = true;
+        }
+    }
+}
+
+/// The CHOPPER's `REPEAT RANDOM` key: teaches the shared RANDOM box target under the chopper's stable id.
 fn draw_chopper_toggle(
     state: &mut PanelState,
     shared: &SharedState,
@@ -247,11 +361,11 @@ fn draw_chopper_toggle(
     let control = ChopperControl::RepeatRandom;
     let lit = shared.repeat_random();
     let learning = learn::active(state.learn);
-    let target = control.learn_target(state.face_device());
+    let target = RandomBoxControl::RepeatRandom.learn_target(state.face_device());
     if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
         panel::learn_highlight(ui.painter(), rect, s, p, outline);
     }
-    let clicked = controls::switch_key(
+    let clicked = controls::switch_key_tip(
         ui,
         state,
         controls::Key {
@@ -262,6 +376,7 @@ fn draw_chopper_toggle(
             control: control.tip(),
             target: Some(target),
         },
+        tips::repeat_random_tip(DeviceKind::Chopper, shared.random_mode()),
         p,
     );
     if !clicked {
@@ -282,11 +397,17 @@ fn draw_generic_toggle(
     shared: &SharedState,
     ui: &mut Ui,
     rect: Rect,
+    kind: DeviceKind,
+    s: f32,
     p: &theme::Palette,
 ) {
     let lit = shared.repeat_random();
     let learning = learn::active(state.learn);
-    let clicked = controls::switch_key(
+    let target = RandomBoxControl::RepeatRandom.learn_target(state.face_device());
+    if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
+        panel::learn_highlight(ui.painter(), rect, s, p, outline);
+    }
+    let clicked = controls::switch_key_tip(
         ui,
         state,
         controls::Key {
@@ -295,11 +416,18 @@ fn draw_generic_toggle(
             label: "REPEAT RANDOM",
             lit,
             control: tips::Control::RepeatRandom,
-            target: None,
+            target: Some(target),
         },
+        tips::repeat_random_tip(kind, shared.random_mode()),
         p,
     );
-    if clicked && !learning {
+    if !clicked {
+        return;
+    }
+    if learning {
+        let performance = Arc::clone(&state.performance);
+        learn::pick(state, &performance, target);
+    } else {
         shared.set_repeat_random(!lit);
         state.dirty = true;
     }
@@ -328,15 +456,25 @@ fn draw_bars(
     };
     let bars = shared.repeat_random_bars();
     let selector = arrow_selector::layout(cell);
+    let target = RandomBoxControl::Bars.learn_target(state.face_device());
+    let learning = learn::active(state.learn);
+    let performance = Arc::clone(&state.performance);
     let mut delta = None;
     for (which, rect, up) in [(1i8, selector.up, true), (-1i8, selector.down, false)] {
         let key_id = format!("repeat-random-bars-{}", if up { "up" } else { "down" });
         let response = ui.interact(rect, ui.scope_id().with(key_id), egui::Sense::CLICK);
         let scale = transport::key_scale(rect);
         arrow_selector::paint_arrow(ui.painter(), rect, up, response.hovered(), scale, p);
-        tips::hover(&response, state.help(), tips::Control::RepeatRandomBars);
+        learn::hover(&response, state, tips::Control::RepeatRandomBars, target);
+        if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
+            panel::learn_highlight(ui.painter(), rect, scale, p, outline);
+        }
         if response.clicked() {
-            delta = Some(which);
+            if learning {
+                learn::pick(state, &performance, target);
+            } else {
+                delta = Some(which);
+            }
         }
     }
     let display_response = ui.interact(
@@ -344,10 +482,11 @@ fn draw_bars(
         ui.scope_id().with("repeat-random-bars-display"),
         egui::Sense::hover(),
     );
-    tips::hover(
+    learn::hover(
         &display_response,
-        state.help(),
+        state,
         tips::Control::RepeatRandomBars,
+        target,
     );
     if display_response.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);

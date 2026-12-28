@@ -45,6 +45,12 @@ gone() { ! grep -qF -- "$1" "$flat" || { echo "$2"; exit 1; }; }
 gone_re() { ! grep -qE -- "$1" "$flat" || { echo "$2"; exit 1; }; }
 
 gone 'saved on exit and 2 s after a change' "the guide repeats the stale save line"
+gone 'this build upgrades it' "the guide says older save files are upgraded"
+gone 'Device 1 is also written in the old flat fields' "the guide says the old flat mirror is still written"
+gone 'written in the older flat shape' "the guide says the old flat mirror is still written"
+gone 'saved MIDI kinds shift forward one on load' "the guide says old effect kinds are shifted on load"
+gone 'at exactly the settings it had' "the guide says a pre-picker song keeps its bespoke effect settings"
+gone 'which is the same sound again' "the guide says a pre-picker song keeps its exact old sound"
 gone 'saved on exit' "the guide still says the session saves on exit"
 gone 'the session is written when you close the app' "the guide says closing writes the session"
 gone 'only the exit save always happens' "the guide says exit always saves"
@@ -972,4 +978,67 @@ gone 'a small `-` and `+` stacked' "the guide gives the tempo its old minus and 
 gone 'small, stacked `-` and `+`' "the guide gives the tempo its old minus and plus keys"
 gone 'upper row' "the guide describes the old performance-band upper row"
 gone 'open middle' "the guide puts a control back in the open middle"
+# Phase 61: DENSITY, SCALE and the MONO/POLY mode are per device; the mode key sits bottom-left in the RANDOM box on the
+# five chord-generating faces only; POLY chords ramp 2/4 then 8 to the grid size, MONO writes a single-note lead line;
+# tooltips follow device and mode; the sampler's REPEAT RANDOM rolls steps like NOW; old songs open every device on the
+# defaults with no migration. Positive pins read the flattened book; gone guards keep the retired session-wide,
+# chord-only, face-only and unlearnable wording out.
+for fact in \
+  'Each device keeps its own `RANDOM` settings' \
+  'a new device starts on `50%`, `CHROM` and `POLY`' \
+  'every device opens on `50%`, `CHROM` and `POLY`' \
+  'old session-wide values are not migrated' \
+  'per-device `RANDOM` settings default to `50%`, `CHROM` and `POLY`' \
+  'sits at the bottom-left of the heading column under the `RANDOM` title' \
+  'reading `POLY` (unlit, the default) or `MONO` (lit)' \
+  'On the five chord-generating faces (`POLYSAMPLER`, `FM`, `JUNO`, `TX81Z` and `RE-PLAYER`)' \
+  'There is no mode key on `ACID`, `SAMPLER`, `DRUMS` or `CHOPPER`' \
+  'toggles the mode and marks the session unsaved' \
+  '2 chords below 1/3, 4 below 2/3, then 8 up to the grid size at 100%' \
+  'one chord per cell' \
+  'single-note lead line' \
+  'one-cell notes at most one per cell' \
+  'pitched from the scale in **C2–B3 (MIDI 36–59)**' \
+  'At zero density one note is still guaranteed on the first' \
+  'notes held past a narrower bar' \
+  'written for the device and the mode' \
+  "the mode key's tip names the current mode and what a click switches to" \
+  'step line on the 303 and sampler, slice pattern on the CHOPPER' \
+  'on the sampler `REPEAT RANDOM` rolls the step line, matching `NOW`'; do
+  grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
+done
+gone 'two, four or eight' "the guide gives chord density the old two/four/eight stop"
+gone 'a chord progression on the roll faces' "the guide calls every roll face a chord progression"
+gone 'one step in two by default' "the guide gives every density dial the old step-face default"
+gone 'chord progression on a PolySampler' "the guide says a chord progression without the MONO/POLY choice"
+gone_re 'session-wide (density|scale|RANDOM)' "the guide calls DENSITY, SCALE or mode session-wide"
+gone 'old session-wide values are migrated' "the guide migrates old session-wide RANDOM values"
+gone 'The mode key is **face-only**' "the guide calls the mode key face-only again"
+gone 'The mode key is face-only' "the guide calls the mode key face-only again"
+gone 'mode key is face-only and not MIDI-learnable' "the guide calls the mode key unlearnable"
+gone 'mode key is face-only with no learn target' "the guide calls the mode key face-only and unlearnable"
+gone 'mode key has no `LEARN` target' "the guide gives the mode key no learn target"
+gone_re 'mode key (is|remains) (face-only|not (MIDI-)?learnable)' "the guide calls the mode key unlearnable"
+gone 'clicks during a learn session change nothing' "the guide says learn clicks on the RANDOM box do nothing"
+gone '`DENSITY`, `SCALE`, `NOW` and `MONO`/`POLY`' "the guide lists the RANDOM box as unlearnable"
+gone '`DENSITY`, `SCALE`, `NOW`, the `MONO`/`POLY` mode key' "the guide lists the RANDOM box as unlearnable"
+gone '`DENSITY`, `SCALE`, `NOW` and `REPEAT RANDOM`' "the guide lists the RANDOM box as unlearnable"
+gone 'The `DENSITY` dial, `BARS` picker and `RESET` are not learnable' "the guide says the CHOPPER RANDOM box cannot be taught"
+# Phase 61 plan 03: every control in the RANDOM box is MIDI-learnable as a device-scoped PATTERN MAPPINGS target —
+# REPEAT RANDOM, BARS, NOW, DENSITY, SCALE and the POLY/MONO mode key (ROLL MODE) — with the CHOPPER's AMOUNT already
+# its own target, its REPEAT RANDOM face teaching the shared target, and an older saved chopper repeat binding still
+# applying as CHOPPER REPEAT. Shipped templates are unchanged; a learn click picks instead of acting. Positive pins read
+# the flattened book, and the gone guards above keep the retired face-only and unlearnable claims out.
+for fact in \
+  'Every control in the `RANDOM` box is learnable' \
+  'Every control in the `RANDOM` box is a device-scoped target' \
+  'The mode key is MIDI-learnable as the device-scoped `ROLL MODE` toggle' \
+  'labelled `ROLL MODE` in the mapping browser' \
+  '`NOW` is a trigger' \
+  "rolls the bound device's pattern at once" \
+  '`CHOPPER REPEAT`' \
+  'No shipped template maps any `RANDOM` box control' \
+  'a click in a learn session picks the target instead of changing the control'; do
+  grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
+done
 echo "guide: ok"

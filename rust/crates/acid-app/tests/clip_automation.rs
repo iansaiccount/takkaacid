@@ -373,8 +373,6 @@ fn mixer_volume_envelope_changes_gain_while_atomic_stays_manual() {
 #[test]
 fn persistence_round_trips_clip_envelopes_and_remaps_banks() {
     let mut state = SavedState::default();
-    state.version = SAVE_VERSION;
-    state.devices = vec![persist::SavedDevice::from_mirror(&state)];
     state.devices[0].clip_automation = vec![SavedClipEnvelopes {
         slot: 0,
         envelopes: vec![envelope(
@@ -469,7 +467,6 @@ fn persistence_round_trips_clip_envelopes_and_remaps_banks() {
 #[test]
 fn malformed_document_clip_envelopes_are_repaired() {
     let mut state = SavedState::default();
-    state.devices = vec![persist::SavedDevice::from_mirror(&state)];
     state.devices[0].clip_automation = vec![
         SavedClipEnvelopes {
             slot: 70,

@@ -43,7 +43,20 @@ width as that selector. `PATTERN`'s `REVERSE` is this device's direction and is 
 
 **`RANDOM`** holds the random controls: its top row carries **`REPEAT RANDOM`** and its **`BARS`** picker, and its bottom
 row is right-aligned: **`NOW`** under `REPEAT RANDOM` at the same key height, with the **`DENSITY`** and **scale** dials
-(`AMOUNT` on a CHOPPER) in equal cells to its right, leaving the part under the `RANDOM` heading open.
+(`AMOUNT` on a CHOPPER) in equal cells to its right. **Each device keeps its own `RANDOM` settings**: `DENSITY`, `SCALE`
+and the mode are stored with the device, so two machines can roll differently; a new device starts on `50%`, `CHROM`
+and `POLY`. On the five chord-generating faces (`POLYSAMPLER`, `FM`, `JUNO`, `TX81Z` and `RE-PLAYER`) a small mode key
+sits at the bottom-left of the heading column under the `RANDOM` title, reading `POLY` (unlit, the default) or `MONO`
+(lit); clicking it toggles the mode and marks the session unsaved. There is no mode key on `ACID`, `SAMPLER`, `DRUMS` or
+`CHOPPER`. The mode key is MIDI-learnable as the device-scoped `ROLL MODE` toggle, and every control in the `RANDOM` box
+is learnable as a device-scoped target under `PATTERN MAPPINGS`: `REPEAT RANDOM` and the mode key (`ROLL MODE` in the
+mapping browser) are toggles, `BARS` and `SCALE` are selectors with pickup (a CC sets the position, a Note steps to the
+next entry), `DENSITY` is a dial with pickup, and `NOW` is a trigger that rolls the bound device's pattern at once from
+that device's own `DENSITY`, `SCALE` and mode — on the selected device the face follows, disarms a pending `CLEAR` and
+cancels step entry, while an explicit `DEV n` binding rolls without switching focus; either marks the session unsaved.
+The CHOPPER's bottom-right cell is `AMOUNT`, already learnable as its own target, and its `REPEAT RANDOM` face teaches the
+shared target while an older saved chopper binding still applies, labelled `CHOPPER REPEAT` in the mapping browser. No
+shipped template maps any of them, and a click in a learn session picks the target instead of changing the control.
 
 The sampler and FM machine put their `ADSR`, `LFO1` and `LFO2` boxes in the row beneath their tone dials. Each shared LFO
 box is effect-style: its title inside the top-left corner, the shape and destination keys on the left under the heading,
@@ -66,8 +79,11 @@ keyboard, **`Shift+N`** toggles `REPEAT RANDOM` on the focused non-drum device.
 
 Every `BARS`-th bar wrap, `REPEAT RANDOM` rolls the **live** pattern and the bars in between play unchanged:
 
-- On the 303, the sampler, the PolySampler, FM, Juno, TX81Z and RE-PLAYER it draws a fresh pattern from the same `DENSITY`
-  and `SCALE` dials `NOW` uses — a step line on the 303 and sampler, a chord progression on the roll faces.
+- On the 303, the sampler, the PolySampler, FM, Juno, TX81Z and RE-PLAYER it draws a fresh pattern from that device's
+  `DENSITY` and `SCALE`: a step line on the 303, and on the sampler `REPEAT RANDOM` rolls the step line, matching `NOW`.
+  On the PolySampler, FM, Juno, TX81Z and RE-PLAYER it writes a chord progression in `POLY` or a single-note lead line in
+  `MONO`. Every device follows its own saved `DENSITY`, `SCALE` and mode, so one machine can roll chords while another
+  rolls a lead line.
 - On the CHOPPER it re-chops the slice triggers with **`AMOUNT`**: each step, with probability `AMOUNT`, gets a fresh
   coin-flip gate and a random slice from the slice notes, and otherwise keeps its gate and slice. `AMOUNT` at zero moves
   nothing; at the far right every step re-rolls every `BARS` bars. The chopper's `RESET` sits in `PATTERN`'s heading
@@ -116,28 +132,54 @@ thing until the transport follow-up ([`09-playing`](09-playing.md)).
 ## `NOW`, with its DENSITY and its SCALE
 
 The bottom row of the `RANDOM` box is right-aligned: **`NOW`** on the left under `REPEAT RANDOM`, at the same key
-height, then the **density** dial and the **scale** dial in equal cells to its right.
+height, then the **density** dial and the **scale** dial in equal cells to its right. Each device keeps its own
+`DENSITY`, `SCALE` and mode: a new device starts on `50%`, `CHROM` and `POLY`, and changing either dial or the mode marks
+the session unsaved and is saved with that device. An older song file has no per-device `RANDOM` settings: every device
+opens on those defaults (`50%`, `CHROM`, `POLY`), and old session-wide values are not migrated.
 
-- **`NOW`** fills the pattern with a fresh line drawn from those two settings. It is the old `RANDOM` button with a new caption.
-  From the keyboard, **`Shift+R`** rerolls it with the same density and scale and disarms a pending `CLEAR`.
-- **The middle dial** prints a percentage: the **density**, one step in two by default. It decides how many of the bar's
-  steps sound (or, on a CHOPPER, how full the fresh slice pattern is when `NOW` is pressed).
+- **`NOW`** fills the pattern with a fresh line drawn from this device's two dials and, on the five chord faces, its
+  mode. It is the old `RANDOM` button with a new caption. From the keyboard, **`Shift+R`** rerolls it with the same
+  device density, scale and mode and disarms a pending `CLEAR`.
+- **The middle dial** prints a percentage: the **density**, half full by default. It decides how full the bar is: on the
+  303 and the sampler how many steps sound (0 leaves one guaranteed step, 100% sounds every step); on a CHOPPER how full
+  the fresh slice pattern is when `NOW` is pressed; on the five chord faces it follows the **POLY**/**MONO** rules below.
 - **The right dial** prints the **scale** it is on, from `CHROM` to `MAJ PEN`, and snaps to one of six faces like the wave
-  switch does: chromatic, major, minor, dorian, minor pentatonic, major pentatonic. On a **CHOPPER** this cell holds the
-  `AMOUNT` dial instead, because its slices are not scale-based.
+  switch does: chromatic, major, minor, dorian, minor pentatonic, major pentatonic. On chord faces it chooses the
+  progression's harmony in `POLY` and the lead line's pitch set in `MONO`. On a **CHOPPER** this cell holds the `AMOUNT`
+  dial instead, because its slices are not scale-based.
 
 What `NOW` keeps is the point: a reroll throws away the gates and the notes and **keeps each step's accent, slide and
 velocity**, so the phrasing you put in survives while the tune changes underneath it. It also guarantees at least one step
 sounds, even at zero density — a jump start that lands on silence is not a jump start.
 
-On a **PolySampler**, **FM**, **Juno**, **TX81Z** or **RE-PLAYER**, `NOW` writes a **chord progression** instead: triads
-drawn from the scale dial and voiced smoothly across the bar, with **DENSITY** choosing two, four or eight chords across
-the bar. The step half of the pattern is left untouched, and at least one chord always lands. The `OCT` selector
-transposes the notes too, and `CLEAR` empties them with the steps
-([`27-the-poly-sampler`](27-the-poly-sampler.md), [`28-the-fm-machine`](28-the-fm-machine.md)).
+On a **PolySampler**, **FM**, **Juno**, **TX81Z** or **RE-PLAYER**, the mode key at the bottom-left of the `RANDOM` box
+chooses between two rolls, and `NOW` and `REPEAT RANDOM` both follow it. The key reads `POLY` (unlit, the default) or
+`MONO` (lit), and toggling it marks the session unsaved:
 
-A CHOPPER's `NOW` writes one-cell slice notes instead, drawn only from the slice rows ([`36-the-chopper`](36-the-chopper.md)).
-Every roll is a brand-new line, so there is no undo. Save first if what you have is worth keeping.
+- **`POLY`** writes a **chord progression**: triads drawn from the scale dial and voiced smoothly across the bar. The
+  **`DENSITY`** curve is **2 chords below 1/3, 4 below 2/3, then 8 up to the grid size at 100%**, so full density writes
+  one chord per cell. The step half of the pattern is left untouched, and at least one chord always lands.
+- **`MONO`** writes a **single-note lead line**: one-cell notes at most one per cell, each cell sounding with probability
+  `DENSITY`, pitched from the scale in **C2–B3 (MIDI 36–59)**. At zero density one note is still guaranteed on the first
+  cell, and at 100% every grid cell holds a note. The step half is left untouched, and notes held past a narrower bar are
+  left alone.
+
+The mode is per device and saved with it, so one machine can roll chords while another rolls a lead line. The mode key
+is learnable as the device-scoped `ROLL MODE` toggle (no shipped template maps it), along with `REPEAT RANDOM`, `BARS`,
+`NOW`, `DENSITY` and `SCALE`; a learned `NOW` trigger rolls this device's pattern at once in its own mode, `DENSITY` and
+`SCALE`, updating the face and giving way to a pending `CLEAR` and step entry when this device is the selected one, while
+an explicit binding to another machine rolls that one without moving the focus. The `OCT` selector transposes the notes
+too, and `CLEAR` empties them with
+the steps ([`27-the-poly-sampler`](27-the-poly-sampler.md), [`28-the-fm-machine`](28-the-fm-machine.md)).
+
+A CHOPPER's `NOW` writes one-cell slice notes instead, drawn only from the slice rows, as full as this device's `DENSITY`
+says ([`36-the-chopper`](36-the-chopper.md)). Every roll is a brand-new line, so there is no undo. Save first if what
+you have is worth keeping.
+
+The hover tips for `NOW`, `DENSITY`, `SCALE`, `REPEAT RANDOM` and the mode key are written for the device and the mode:
+step line on the 303 and sampler, slice pattern on the CHOPPER, and on the five chord faces a chord progression in `POLY`
+(up to one chord per grid cell at full density) or a single-note lead line in `MONO`; the mode key's tip names the
+current mode and what a click switches to.
 
 ## The row while the line runs
 

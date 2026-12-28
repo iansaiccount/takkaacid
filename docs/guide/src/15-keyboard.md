@@ -41,7 +41,7 @@ are:
 | Shortcut | Control |
 |---|---|
 | `Shift+C` | `CLEAR` — first press arms, second clears |
-| `Shift+R` | `NOW` — generate a random pattern now |
+| `Shift+R` | `NOW` — generate a random pattern now with the focused device's density, scale and mode |
 | `Shift+I` | `GRID` |
 | `Shift+V` | `REVERSE` the displayed device |
 | `Shift+L` | toggle the sticky `LEARN` session |

@@ -67,7 +67,14 @@ and the focused band's six knobs, two switches and `ON`, each either for the foc
 `RESTART`, the CHOPPER's `STRETCH`, `SPEED`, `REPEAT RANDOM` and `AMOUNT` (its `QUALITY` key is face-only and not learnable), all the sampler-family machines' LFOs — each LFO's six controls, including the `ON`/`OFF` switch as a toggle appended after `RETRIG` at saved-target index 5, with no shipped template mapping it — and their amp-envelope dials, and the selected drum voice's dials, filter,
 hit and mute can all be taught too. The timeline's drawn lane arm icons,
 the deck's `RECORD`, `BACK` and `FWD` keys, and the `PERFORMANCE` rows for `RECORD`, `ARM NOTE`, `ARM AUTO`, `BAR BACK` and
-`BAR FORWARD` can be taught too.
+`BAR FORWARD` can be taught too. Every control in the `RANDOM` box is learnable as a device-scoped `PATTERN MAPPINGS`
+target: `REPEAT RANDOM` and the `POLY`/`MONO` mode key (labelled `ROLL MODE` in the mapping browser) are toggles,
+`BARS` (1–16) and `SCALE` (the six scales) are selectors with pickup, `DENSITY` is a dial with pickup, and `NOW` is a
+trigger that rolls the bound device's pattern at once from that device's own `DENSITY`, `SCALE` and mode (on the selected
+device the face follows, disarms a pending `CLEAR` and cancels step entry; an explicit `DEV n` binding rolls without
+switching focus; either marks the session unsaved). No shipped template maps any of them, and a click in a learn session
+picks the target instead of changing the control. The CHOPPER's bottom-right cell is `AMOUNT`, already learnable as its
+own target, and an older saved chopper repeat binding still applies, labelled `CHOPPER REPEAT` in the mapping browser.
 A face pick names its current machine; a `FOCUSED` device-scoped target follows the automation chain — every locked
 device — when one is set, else the selected strip, while an explicit `DEV n` target stays on that machine. Both locks can
 be taught with `LEARN`, and neither is saved with the session or a rack file.
@@ -81,6 +88,16 @@ be taught with `LEARN`, and neither is saved with the session or a rack file.
 | click `KEY LOCK` | put that device in the keyboard chain: every locked device hears notes from every open port and the computer keyboard, overriding `NOTE FOCUS` and its `PORTS`/`CHANNEL` filters (not `CTRL ONLY`); a normal click isolates that device (or clears it when it is the only one locked), and `Shift`-click adds it to the chain or removes only that device when it is already in it |
 | click `AUTO LOCK` | put that device in the automation chain: `FOCUSED` device-scoped mappings drive every locked device while explicit `DEV n` mappings and rack/global targets stay on their own; a normal click isolates that device (or clears it when it is the only one locked), and `Shift`-click adds it to the chain or removes only that device when it is already in it |
 | drag | move the machine to another slot; the panel follows it |
+
+**On the `RANDOM` box**
+
+| Gesture | What it does |
+|---|---|
+| drag `DENSITY` | how full `NOW` makes the pattern, saved with the device and launching at `50%`: on the 303 and sampler the chance each step sounds; on a CHOPPER how full the fresh slice pattern is; on the five chord faces in `POLY`, 2 chords below 1/3, 4 below 2/3, then 8 up to the grid size at 100% (one chord per cell), and in `MONO` the chance each grid cell holds a note, 0 leaving one guaranteed note and 100% putting a note on every cell |
+| drag `SCALE` | which notes `NOW` may use, rooted on C, from `CHROM` to `MAJ PEN`, saved with the device and launching on `CHROM`; on chord faces it chooses the progression's harmony in `POLY` and the lead line's pitch set in `MONO` |
+| click `NOW` | roll a fresh pattern from this device's `DENSITY`, `SCALE` and mode: a step line on the 303 and sampler, one-cell slice notes from the slice rows on a CHOPPER, and on the five chord faces a chord progression in `POLY` or a single-note lead line in `MONO`; each step's accent, slide and velocity stay |
+| click `REPEAT RANDOM` | roll the live pattern from this device's `DENSITY`, `SCALE` and mode every `BARS` bars, off at launch; on the sampler it rolls the step line matching `NOW`, and on the CHOPPER it re-chops by `AMOUNT`; turning it off commits the evolved pattern into the bank like a hand edit |
+| click the mode key (`POLY` / `MONO`) | on the five chord faces only, toggle between `POLY` chords (up to one chord per grid cell at full `DENSITY`) and `MONO` single-note lead lines (one-cell notes in C2–B3, MIDI 36–59, at most one per cell); it reads `POLY` unlit at launch and `MONO` lit, is learnable as the device-scoped `ROLL MODE` toggle (no shipped template maps it), is saved with the device, and a click marks the session unsaved; `ACID`, `SAMPLER`, `DRUMS` and `CHOPPER` have no mode key |
 
 **On a sampler**
 
@@ -212,7 +229,7 @@ effect tails and sets the transport to stopped immediately; nothing needs dismis
 | `up` / `down` | note up / down a step on an acid device; on a drum device, the previous / next voice, repeating while held |
 | `shift+up` / `shift+down` | tempo, one BPM (and they repeat while held) |
 | `shift+C` | clear the pattern: first press arms `CLEAR?`, second clears |
-| `shift+R` | generate a random pattern now (the `NOW` key) with the density and scale |
+| `shift+R` | generate a random pattern now (the `NOW` key) with the focused device's density, scale and mode |
 | `shift+I` | cycle the grid |
 | `shift+V` | reverse the displayed device at the next bar |
 | `shift+L` | toggle the sticky `LEARN` session |
@@ -240,7 +257,10 @@ transpose selector in its top row, and the face's own keys in its bottom row (`S
 `STRETCH`/`QUALITY` on a RE-PLAYER); `PATTERN` holds the small `CLEAR` key (and the CHOPPER's `RESET` beside it) in its
 heading column, the `GRID` and `OCT` selectors in its top row, and `SHUFFLE` and `REVERSE` in its bottom row; the bordered
 `RANDOM` box holds `REPEAT RANDOM` and `BARS` in its top row and `NOW`, `DENSITY` and the scale dial (or `AMOUNT` on a
-CHOPPER) in its bottom row. The transport row is unchanged for now: `REVERSE`, `TRANS -`, the transpose's readout,
+CHOPPER) in its bottom row, plus the per-device `MONO`/`POLY` mode key at the bottom-left under the heading on the five
+chord-generating faces (`POLY` unlit at launch, `MONO` lit, learnable as the device-scoped `ROLL MODE` toggle; `ACID`,
+`SAMPLER`, `DRUMS` and `CHOPPER` have none). Each device keeps its own `DENSITY`, `SCALE` and mode, saved with it; a new device starts on `50%`,
+`CHROM` and `POLY`. The transport row is unchanged for now: `REVERSE`, `TRANS -`, the transpose's readout,
 `TRANS +`, `GRID` and the grid's readout, then `LEARN`, in the bottom row (so until the drums and transport follow-up,
 those controls appear in both their new box and the transport row on non-drum faces). `SAVE` `BANKS` `STEP` `COPY` `PASTE`
 `ROLL` `MIX` in the switch row
@@ -333,7 +353,7 @@ grid's sixteen rows are `KICK`, `SNR`, `RIM`, `CLAP`, `CHH`, `OHH`, `LOT`, `MID`
 `CLV`, `SHK`, one per voice top to bottom, and one cell per step: a click strikes, `SHIFT`-click accents, a click on the
 label selects the voice and `SHIFT`-click on the label mutes it. The letter that presses a control is underlined on it — `H`
 on `HIT`, `L`, `B` and `P` under the filter's sides — and each of those nine controls explains itself on hover. `OCT`, `CLEAR`,
-the `RANDOM` box — `NOW`, `DENSITY`, the scale — is not on that face, `STEP` lights and writes nothing there, and the machine takes no
+the `RANDOM` box — `NOW`, `DENSITY`, the scale and the mode key — is not on that face, `STEP` lights and writes nothing there, and the machine takes no
 note from the computer keyboard — a MIDI note strikes the voice at its General MIDI percussion number
 ([`22-the-drum-machine`](22-the-drum-machine.md#the-midi-note-map) has the table).
 
@@ -350,7 +370,9 @@ row is the shared three-box one: `DEVICE` on the left holds the patch heading an
 and the `STRETCH` key (off at launch, reading `TAPE`; lit, reading `STRETCH`) with its `QUALITY` key (`LIVE` lit at launch)
 immediately right of it in its bottom row; `PATTERN` in the middle holds the small `CLEAR` key, the `GRID` and `OCT`
 selectors and `SHUFFLE` and `REVERSE`; the bordered `RANDOM` box sits at the right, its top row `REPEAT RANDOM` and `BARS`
-and its bottom row `NOW`, `DENSITY` and the scale dial.
+and its bottom row `NOW`, `DENSITY` and the scale dial. Each device keeps its own `DENSITY` and `SCALE` (a sampler
+starts on `50%` and `CHROM`); there is no `MONO`/`POLY` mode key on this face, `REPEAT RANDOM` rolls the step line
+matching `NOW`, and a session written before the per-device settings existed opens on those defaults.
 On the sampler the patch's **name** —
 `SAMPLER INIT` on a fresh one — sits in `DEVICE`'s top row. The
 step row under them is the acid's, because a sampler plays the same `Pattern`, and the patch card is your own patches (each
@@ -375,7 +397,10 @@ swaps the five middle bands for the roll — a 24-row, two-octave pitch view of 
 the `LEN` selector, a gutter of note names, whole-cell note blocks, a right-edge resize handle, a playhead wash and the
 gestures listed above. `ROLL` and `MIX` are mutually exclusive faces; clicking the mini preview also opens the roll. A note
 lasts its length in whole grid cells; notes are held past a narrower grid and counted on the `GRID` status line; `NOW`
-rolls length-1 notes and leaves the step half alone. Step entry needs `ROLL` open: a held chord waits for the last note to
+and `REPEAT RANDOM` follow this device's `MONO`/`POLY` mode key (`POLY` unlit at launch, `MONO` lit, learnable as the
+device-scoped `ROLL MODE` toggle, each device keeping its own `DENSITY`, `SCALE` and mode): in `POLY` a chord progression — 2 chords below 1/3,
+4 below 2/3, then 8 up to the grid size at 100% (one chord per cell) — and in `MONO` a single-note lead line in C2–B3
+(MIDI 36–59), one note per cell at most; both leave the step half alone and keep notes held past a narrower bar. Step entry needs `ROLL` open: a held chord waits for the last note to
 be released and writes once at the captured column, with `LEN`'s length clipped to the bar and one walk of `STEP` if `STEP`
 is on; a card, closing the roll, a device or pattern change, or focus lost cancels the pending chord. `Ctrl+Z` undoes the
 last edit in the current roll session; closing the roll clears that history.
@@ -390,7 +415,7 @@ before a file is loaded, `MISSING` when a saved sample cannot be found or decode
 bottom row holds the `REPITCH`, `RESTART`, `STRETCH` and `QUALITY` toggle keys in equal cells; `REPITCH` and `RESTART` are
 lit at launch, `STRETCH` starts dark (reading `TAPE` while off and `STRETCH` while lit) and `QUALITY` is `LIVE` lit.
 `PATTERN` in the middle holds small `CLEAR`, the `GRID` and `OCT` selectors, `SHUFFLE` and `REVERSE`, and the bordered
-`RANDOM` box is at the right (`REPEAT RANDOM` and `BARS` on top, `NOW`, `DENSITY` and `SCALE` below). Clicking the heading opens the
+`RANDOM` box is at the right (`REPEAT RANDOM` and `BARS` on top, `NOW`, `DENSITY` and `SCALE` below, with the per-device `POLY`/`MONO` mode key bottom-left under the heading, `POLY` unlit at launch and `MONO` lit, learnable as the device-scoped `ROLL MODE` toggle; each device keeps its own `DENSITY`, `SCALE` and mode). Clicking the heading opens the
 `SAMPLE` card: a whole-sample waveform with a draggable start line, a `START` seconds field, `LOAD`, `NORM STD`, `NORM MAX` and `CLOSE`; edits apply
 live, `LOAD` opens the sample browser, and invalid start text says `that is not a time in seconds`. The sample heading and
 card are not learnable; `START`, `REPITCH`, `RESTART` and `STRETCH` are (the shared `STRETCH MODE` target), while the face-only `QUALITY` key is not. Its roll is the shared one (above) with the `NOTE LEN` field
@@ -414,13 +439,14 @@ found or decoded, else the break's name. `DEVICE`'s bottom row holds the `SPEED`
 `QUALITY` key (`HI-Q` dark at launch; `LIVE` lit). `PATTERN` in the middle holds the small `CLEAR` key with the chopper's
 `RESET` beside it in the heading column, the `GRID` and `OCT` selectors, `SHUFFLE` and `REVERSE`; the bordered `RANDOM`
 box at the right has `REPEAT RANDOM` and `BARS` in its top row and `NOW`, `DENSITY` and `AMOUNT` in its bottom row where
-other faces keep `CHROM`. Clicking
+other faces keep `CHROM`; there is no `MONO`/`POLY` mode key on a CHOPPER, its `DENSITY` launches at `50%` and is saved
+with the device, and its `AMOUNT` launches at 25%. Clicking
 the heading opens the `BREAK` card: a whole-break waveform with draggable `START` and `END` lines, the two seconds fields,
 `LOAD`, `BANKS` and `CLOSE`; edits apply live and re-slice at once, `LOAD` opens the sample browser, and invalid marker
 text says `that is not a time in seconds`. `BANKS` opens the `BREAK BANKS` picker: a `BANK:` selector over the nine
 bundled genre banks `Funk`, `Hip-Hop`, `Jungle/DnB`, `Breakbeat`, `House`, `Techno`, `Dub`, `IDM` and `Rock` (eight breaks
 each), then `YOUR BREAKS`, with `IMPORT BREAK`, `PREV`/`NEXT`, `PAGE n / m` and `CLOSE`. The break heading, card and picker
-are not learnable; `STRETCH`, `SPEED`, `REPEAT RANDOM` and `AMOUNT` are, as are both LFO boxes' six controls including the `ON`/`OFF` toggle at saved-target index 5, while the face-only `QUALITY` key is not. Its
+are not learnable; `STRETCH`, `SPEED`, `REPEAT RANDOM` and `AMOUNT` are, as are both LFO boxes' six controls including the `ON`/`OFF` toggle at saved-target index 5, and so is the rest of the `RANDOM` box (`BARS`, `NOW` and `DENSITY` as the shared device-scoped targets; `REPEAT RANDOM` teaches the shared target and an older saved chopper binding still applies as `CHOPPER REPEAT`), while the face-only `QUALITY` key is not. Its
 roll is the shared one (above), limited to the slice
 rows; slice `i` is MIDI `36 + i` and a note plays its section without changing pitch; `SPEED` repitches the break (`HALF`
 an octave down, `DOUBLE` an octave up) at note-on when the mode key reads `SPEED`, and with it on `STRETCH` they change
@@ -433,7 +459,7 @@ already sounding. The sample players have their own face-only `QUALITY` key (see
 **The FM machine's face.** `FM` is the fifth kind: the six tone dials (`TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`,
 `ACCENT`) and `ALGO` in the seventh cell as a digital display with up/down keys choosing one of the thirty-two algorithms (click the display or its keys, then `up`/`down` cycle them); the tone row sits above one row of three effect-style boxes — **`ADSR`** first (`ATTACK`, `DECAY`, `SUSTAIN` and `RELEASE`), then **`LFO1`** and **`LFO2`** — whose amp envelope launches neutral (0 ms attack/release, 100 % sustain) so the DX7 envelopes stay in charge until `ATTACK`, `SUSTAIN` or `RELEASE` moves; each LFO box has its six controls (shape and destination keys on the left, `RATE`/`DEPTH`/`RETRIG` dials, `ON`/`OFF` switch on the right); the shared three-box performance row is below: `DEVICE` on the left holds the patch heading (`FM INIT` at first) and the
 `TR` transpose selector in its top row (no face keys in its bottom row), `PATTERN` in the middle holds the small `CLEAR`
-key, the `GRID` and `OCT` selectors, `SHUFFLE` and `REVERSE`, and the bordered `RANDOM` box is at the right. Clicking
+key, the `GRID` and `OCT` selectors, `SHUFFLE` and `REVERSE`, and the bordered `RANDOM` box is at the right (`REPEAT RANDOM` and `BARS` on top, `NOW`, `DENSITY` and `SCALE` below, with the per-device `POLY`/`MONO` mode key bottom-left under the heading, `POLY` unlit at launch and `MONO` lit, learnable as the device-scoped `ROLL MODE` toggle; each device keeps its own `DENSITY`, `SCALE` and mode). Clicking
 the heading opens the `FM PATCH` card: the bank selector (`BANK: TakkaAcid` at first) and `IMPORT SYSEX` in the title row,
 then the selected bank's voices, with `PREV`/`NEXT` paging, a `PAGE n / m` readout and `CLOSE` at the foot. The bank menu
 lists `TakkaAcid`, `Master (EU/JP)`, `Keyboard & Plucked`, `Orchestral & Percussive`, `Synth, Complex & Effects`,
@@ -540,7 +566,7 @@ flat store; the RE-PLAYER's `LOAD` starts on the sounds store when there is one,
 | `$TAKKA_ACID_DATA_DIR` | the whole data directory, when that variable is set |
 | `$XDG_DATA_HOME/takka-acid` | otherwise, this |
 | `~/.local/share/takka-acid` | or this, when `XDG_DATA_HOME` is unset too |
-| `state.json` | the session: **every device** — its kind, name, colour, ports, channel, patterns, patch, kit and swing — plus the rack's tempo, the panel's switches, the MIDI choice, the **mix** — every machine's pan, sends and reverb, and the rack's master and shared reverb — and the rack's **performance map** (active template layers or `CUSTOM`, note focus, each layer's port match and resolved bindings, with each binding's controller source). Device 1 is also written in the old flat fields, so an older build still opens it |
+| `state.json` | the session: **every device** — its kind, name, colour, ports, channel, patterns, patch, kit, swing and `RANDOM` settings (`DENSITY`, `SCALE` and mode) — plus the rack's tempo, the panel's switches, the MIDI choice, the **mix** — every machine's pan, sends and reverb, and the rack's master and shared reverb — and the rack's **performance map** (active template layers or `CUSTOM`, note focus, each layer's port match and resolved bindings, with each binding's controller source). It is written in one current format; an older file missing fields loads on their defaults (per-device `RANDOM` settings default to `50%`, `CHROM` and `POLY`, and old session-wide values are not migrated) |
 | `songs/<name>.json` | one file per named song; the name is the file name |
 | `banks/<name>.json` | one file per saved pattern bank: its sixty-four patterns and the machine it was written from. That kind is a warning, not a check — a bank from another machine loads and plays nothing, and the status line says so |
 | `kits/<name>/` | a kit: its `kit.json` and one `<VOICE>.wav` per sampled voice. The three that ship are compiled into the app and have no folder here; a kit is written when a session that plays an edited one is saved |

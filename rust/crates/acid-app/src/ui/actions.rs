@@ -10,9 +10,11 @@ use std::time::Instant;
 
 use acid_core::pattern::{Grid, Pattern};
 
-use crate::device::DeviceKind;
+use crate::device::{DeviceKind, RollFace};
 use crate::state::SharedState;
+use crate::ui::randomise::RandomMode;
 
+use super::scale::Scale;
 use super::{PanelState, clear, learn, mapping_card, randomise, transport};
 
 /// One CLEAR press: arm on the first press, empty the pattern on the second inside the window.
@@ -32,6 +34,43 @@ pub fn clear(state: &mut PanelState, shared: &SharedState, now: Instant) {
     }
 }
 
+/// The pattern one `NOW` press writes for `kind`: the randomiser that face uses, at the device's density, scale and
+/// `MONO`/`POLY` mode.
+fn roll_for(
+    kind: DeviceKind,
+    pattern: Pattern,
+    seed: u64,
+    density: f32,
+    scale: Scale,
+    mode: RandomMode,
+) -> Pattern {
+    match kind.roll_face() {
+        RollFace::Slices => {
+            randomise::randomised_slices(pattern, seed, density, pattern.grid.steps_per_bar())
+        }
+        RollFace::Steps | RollFace::NoBox => randomise::randomised(pattern, seed, density, scale),
+        RollFace::Chords => match mode {
+            RandomMode::Poly => randomise::randomised_chords(pattern, seed, density, scale),
+            RandomMode::Mono => randomise::randomised_mono(pattern, seed, density, scale),
+        },
+    }
+}
+
+/// Roll a fresh pattern for `shared` from `seed`, using that device's own kind, density, scale and roll mode.
+///
+/// The one randomise rule shared by the face's `NOW` key and a learned MIDI `NOW` trigger: the seed is a parameter so a
+/// test can replay a roll, and the caller owns publishing the result.
+pub fn randomise_shared(shared: &SharedState, seed: u64) -> Pattern {
+    roll_for(
+        shared.kind,
+        *shared.pattern(),
+        seed,
+        shared.random_density(),
+        shared.random_scale(),
+        shared.random_mode(),
+    )
+}
+
 /// RANDOM: roll a fresh pattern from the clock's seed, then disarm a pending CLEAR.
 pub fn randomise(state: &mut PanelState, shared: &SharedState) {
     // Seeded from the clock: a randomiser that repeats is a bug, and the seed is there for the tests.
@@ -39,24 +78,7 @@ pub fn randomise(state: &mut PanelState, shared: &SharedState) {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|elapsed| elapsed.as_nanos() as u64)
         .unwrap_or(1);
-    let rolled = match state.showing_kind() {
-        DeviceKind::Chopper => randomise::randomised_slices(
-            *state.pattern,
-            seed,
-            state.density,
-            state.pattern.grid.steps_per_bar(),
-        ),
-        DeviceKind::Acid | DeviceKind::Drums | DeviceKind::Sampler => {
-            randomise::randomised(*state.pattern, seed, state.density, state.scale)
-        }
-        DeviceKind::PolySampler
-        | DeviceKind::Fm
-        | DeviceKind::Juno
-        | DeviceKind::Tx81z
-        | DeviceKind::RePlayer => {
-            randomise::randomised_chords(*state.pattern, seed, state.density, state.scale)
-        }
-    };
+    let rolled = randomise_shared(shared, seed);
     state.pattern = Arc::new(rolled);
     shared.set_pattern(Arc::clone(&state.pattern));
     super::roll::cancel_step_entry(state);
@@ -196,4 +218,64 @@ pub fn learn_toggle(state: &mut PanelState) {
         learn::Step::Choosing | learn::Step::Listening(_) => learn::Step::Idle,
     };
     learn::cancel(&state.performance);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use acid_core::pattern::Grid;
+
+    #[test]
+    fn each_kind_and_mode_rolls_with_its_own_randomiser() {
+        let pattern = Pattern::empty();
+        let (seed, density, scale) = (42, 0.75, Scale::Minor);
+        for kind in DeviceKind::ALL {
+            for mode in RandomMode::ALL {
+                let rolled = roll_for(kind, pattern, seed, density, scale, mode);
+                let expected = match kind {
+                    DeviceKind::Chopper => randomise::randomised_slices(
+                        pattern,
+                        seed,
+                        density,
+                        pattern.grid.steps_per_bar(),
+                    ),
+                    DeviceKind::Acid | DeviceKind::Drums | DeviceKind::Sampler => {
+                        randomise::randomised(pattern, seed, density, scale)
+                    }
+                    DeviceKind::PolySampler
+                    | DeviceKind::Fm
+                    | DeviceKind::Juno
+                    | DeviceKind::Tx81z
+                    | DeviceKind::RePlayer => match mode {
+                        RandomMode::Poly => {
+                            randomise::randomised_chords(pattern, seed, density, scale)
+                        }
+                        RandomMode::Mono => {
+                            randomise::randomised_mono(pattern, seed, density, scale)
+                        }
+                    },
+                };
+                assert_eq!(rolled, expected, "{kind:?} in {mode:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn chord_faces_roll_chords_in_poly_and_a_mono_line_in_mono() {
+        let pattern = Pattern::empty_in(Grid::Sixteenth);
+        for kind in DeviceKind::ALL {
+            if !kind.random_chords() {
+                continue;
+            }
+            let poly = roll_for(kind, pattern, 42, 1.0, Scale::Major, RandomMode::Poly);
+            let mono = roll_for(kind, pattern, 42, 1.0, Scale::Major, RandomMode::Mono);
+            assert_ne!(poly, mono, "{kind:?}: the mode must choose the randomiser");
+            assert!(poly.note_count() >= 3, "{kind:?}: POLY writes chords");
+            assert_eq!(
+                mono.note_count(),
+                pattern.len(),
+                "{kind:?}: MONO writes one note per cell at full density"
+            );
+        }
+    }
 }

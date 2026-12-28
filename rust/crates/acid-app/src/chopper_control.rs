@@ -108,6 +108,9 @@ impl ChopperControl {
     }
 
     /// The performance target this control teaches on `device`.
+    ///
+    /// `RepeatRandom`'s face now teaches the shared `RandomBoxControl::RepeatRandom` target; its own target remains for
+    /// saved maps and older bindings.
     pub fn learn_target(self, device: DeviceScope) -> PerformanceTarget {
         PerformanceTarget::Chopper {
             device,

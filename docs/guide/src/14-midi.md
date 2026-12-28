@@ -73,7 +73,17 @@ tone dials, `ZONE`, `ALGO`, both LFOs' six controls each (the `ON`/`OFF` switch 
 eleven factory CCs ([`20-reference`](20-reference.md) lists them). Any control can be re-taught, and a row in the settings
 card's `PERFORMANCE` section teaches an action that has no face key. The strip cell's `S` and the mixer's `SOLO` are both
 learnable and teach the same `SOLO` target for that strip; the `KEY LOCK` and `AUTO LOCK` keys on a cell and on the mixer
-teach the `KEY LOCK` and `AUTO LOCK` targets for that strip. No shipped template maps either lock.
+teach the `KEY LOCK` and `AUTO LOCK` targets for that strip. No shipped template maps either lock. Every control in the `RANDOM` box is learnable too, device-scoped and listed under
+`PATTERN MAPPINGS`: `REPEAT RANDOM` and the `POLY`/`MONO` mode key (labelled `ROLL MODE` in the mapping browser) are
+toggles, `BARS` (1–16) and `SCALE` (the six scales) are selectors with pickup — a CC sets the position and a Note steps
+to the next entry — `DENSITY` is a dial with pickup, and `NOW` is a trigger. A learned `NOW` rolls the bound device's
+pattern at once from that device's own `DENSITY`, `SCALE` and mode: on the selected device the panel follows the roll, the
+step selection clamps, a pending `CLEAR` disarms and a pending step-entry chord cancels, while an explicit `DEV n` binding
+rolls that device without moving the focus or the face; either marks the session unsaved, and repeated triggers roll fresh
+patterns. The CHOPPER's bottom-right cell is `AMOUNT`, already learnable as its own target, and its `REPEAT RANDOM` face
+teaches the shared target; an older saved chopper binding still applies, labelled `CHOPPER REPEAT` in the mapping browser.
+No shipped template maps any `RANDOM` box control, and a click in a learn session picks the target instead of changing the
+control.
 
 `LEARN` is a sticky session:
 
@@ -84,7 +94,7 @@ teach the `KEY LOCK` and `AUTO LOCK` targets for that strip. No shipped template
 2. Click any learnable face or mixer control, or click an action row in `PERFORMANCE`. Its face changes to **`MOVE`**, and
    only that control keeps its outline (the mapped colour if it was already mapped) while it waits.
 3. Move a fader, turn a knob, or press a button/pad on the controller. A dial accepts a CC only; a toggle or action accepts
-   a CC or a Note; a selector — `PATTERN`, `ZONE`, `ALGO`, drum filter/voice, LFO shape/destination — accepts either, with a
+   a CC or a Note; a selector — `PATTERN`, `ZONE`, `ALGO`, `BARS`, `SCALE`, drum filter/voice, LFO shape/destination — accepts either, with a
    CC setting it by position and a Note cycling to the next entry. The rack remembers the input and the channel it arrived
    on, and the layer that took it becomes **`CUSTOM`** (the heading shows `CUSTOM` beside any other active templates).
 
@@ -119,8 +129,9 @@ controller layer, in layer then map order. Its header shows `MAP: <template(s) o
 The **section dropdown** in the title row works like the FM patch card's bank selector. Click it to choose `ALL MAPPINGS`,
 `DEVICE MAPPINGS`, `PATTERN MAPPINGS`, `MIXER MAPPINGS` or `TRANSPORT MAPPINGS`. Choosing a section filters the rows and
 resets the scroll to the top; a click outside the menu closes the menu, not the card. Device holds the machine's tone,
-drum, amp-envelope, `ZONE`, `ALGO` and LFO controls; Pattern holds `PATTERN`, pattern slots/next/prev, `OCT`, `TRANS`, `REVERSE`, `STEP`
-and `SWING`; Mixer holds faders, pan, sends, pre/post, mute, solo, the two locks, master and effects; Transport holds play/pause/stop/panic,
+drum, amp-envelope, `ZONE`, `ALGO` and LFO controls; Pattern holds `PATTERN`, pattern slots/next/prev, `OCT`, `TRANS`, `REVERSE`, `STEP`,
+`SWING` and the `RANDOM` box controls — `REPEAT RANDOM`, `BARS`, `NOW`, `DENSITY`, `SCALE` and `ROLL MODE`, plus an old
+chopper repeat binding labelled `CHOPPER REPEAT`; Mixer holds faders, pan, sends, pre/post, mute, solo, the two locks, master and effects; Transport holds play/pause/stop/panic,
 tempo, focus/selection, `NOTE FOCUS` and the `ROLL`/`MIX` face switches.
 
 Each row has a `SOURCE` controller column, then the input (`CC 74 CH 1`, `NOTE 36 CH 2`, or `ANY` for a channel-less

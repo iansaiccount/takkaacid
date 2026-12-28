@@ -32,7 +32,8 @@ The `PATTERN` box holds the small `CLEAR` key and the chopper's `RESET` key besi
 and `OCT` selectors in its top row, and `SHUFFLE` and `REVERSE` in its bottom row. `RESET` puts the pattern back to the
 whole break in order. The bordered `RANDOM` box sits at the right of the band — one LFO box wide and two LFO boxes high —
 with `REPEAT RANDOM` and `BARS` in its top row and `NOW`, `DENSITY` and `AMOUNT` in its bottom row (where other faces keep
-the scale dial). The mini preview and the switch row are the roll family's: `ROLL` opens the roll, `NOW` rolls a
+the scale dial). There is no `MONO`/`POLY` mode key on a CHOPPER: its `NOW` always rolls slices, as full as this device's
+`DENSITY` (50% at launch) says, while `AMOUNT` (25% at launch) sets how much each `REPEAT RANDOM` roll changes. The mini preview and the switch row are the roll family's: `ROLL` opens the roll, `NOW` rolls a
 fresh pattern of one-cell slice notes (always from the slice
 rows, never the scale or a chord), `GRID`, copy and paste all work, and the MIDI effects are not offered on a chopper's
 track because its notes are slice triggers, not pitches.
@@ -182,16 +183,21 @@ next start while it still runs, so a slice held across the loop is not struck ag
 ## Learning
 
 `STRETCH`, `SPEED`, `REPEAT RANDOM` and `AMOUNT` are learnable as device-scoped targets: `STRETCH` and `REPEAT RANDOM`
-are toggles, `SPEED` takes a CC as a three-detent selector with pickup, and `AMOUNT` is a dial. The two shared LFO boxes'
-six controls are learnable as on the sampler, including the `ON`/`OFF` toggle appended after `RETRIG` at saved-target index
-5. The shipped controller
+are toggles, `SPEED` takes a CC as a three-detent selector with pickup, and `AMOUNT` is a dial. The rest of the `RANDOM`
+box is learnable too: `BARS` is a selector over `1`–`16` with pickup, `DENSITY` is a dial with pickup and `NOW` is a
+trigger that re-chops the bound chopper's live pattern at once from its own `DENSITY`. `REPEAT RANDOM` teaches the shared
+`REPEAT RANDOM` target, and an older saved chopper binding still applies under the distinct `CHOPPER REPEAT` label in the
+mapping browser. The two shared LFO boxes' six controls are learnable as on the sampler, including the `ON`/`OFF` toggle
+appended after `RETRIG` at saved-target index 5. The shipped controller
 templates do not map the new controls, so teach them with `LEARN`
-([`14-midi`](14-midi.md)). The `BARS` picker and `RESET` are not learnable, and neither are the break heading, the break card, the break-bank picker or the face-only `QUALITY` key.
+([`14-midi`](14-midi.md)). `RESET` is not learnable, and neither are the break
+heading, the break card, the break-bank picker or the face-only `QUALITY` key; there is no `MONO`/`POLY` mode key on this
+face.
 
 ## What a session keeps
 
 The session file holds each chopper's break name, its `START` and `END` markers, its `SPEED`, its `STRETCH` key, its
-`QUALITY` key, its `REPEAT RANDOM` key, `BARS` and `AMOUNT`, and its two LFOs (including each LFO's `ON`/`OFF` switch, old
+`QUALITY` key, its `DENSITY`, its `REPEAT RANDOM` key, `BARS` and `AMOUNT`, and its two LFOs (including each LFO's `ON`/`OFF` switch, old
 sessions opening both on), with its kind and the rest of the
 device's settings. A session saved before the `QUALITY` key existed opens on `HI-Q`. A missing break at load leaves
 the device silent with `MISSING` on its heading; the other machines in the rack and the chopper's own pattern are

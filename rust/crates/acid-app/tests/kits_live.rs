@@ -218,7 +218,7 @@ fn editing_a_factory_voice_copies_the_kit_under_a_free_name() {
     // And the session names the copy: the kit travels as a name, so a restart comes back to this one.
     let saved = persist::shared_to_saved(&shared, PatternBank::factory());
     assert_eq!(
-        saved.kit.as_deref(),
+        saved.devices[0].kit.as_deref(),
         Some("808 (2)"),
         "the session names the copy, not the kit it came from"
     );

@@ -18,20 +18,20 @@ fn a_hand_edited_file_is_clamped_into_range() {
     let dir = tempfile::tempdir().unwrap();
     let mut bad = SavedState {
         bpm: 9_000.0,
-        swing: 4.0,
         ..Default::default()
     };
-    bad.knobs.cutoff = 3.5;
-    bad.knobs.waveform = 7;
+    bad.devices[0].swing = 4.0;
+    bad.devices[0].knobs.cutoff = 3.5;
+    bad.devices[0].knobs.waveform = 7;
     save(dir.path(), &bad).unwrap();
     let mut loaded = load_or_default(dir.path());
     sanitize(&mut loaded);
     assert_eq!(loaded.bpm, acid_core::timing::MAX_BPM);
-    assert_eq!(loaded.swing, 1.0);
-    assert!((loaded.knobs.cutoff - 1.0).abs() < 1e-6);
+    assert_eq!(loaded.devices[0].swing, 1.0);
+    assert!((loaded.devices[0].knobs.cutoff - 1.0).abs() < 1e-6);
     // Four faces, not two: the switch's index is clipped to the last wave the build has.
     assert_eq!(
-        loaded.knobs.waveform,
+        loaded.devices[0].knobs.waveform,
         (acid_core::oscillator::Waveform::ALL.len() - 1) as u8
     );
 }
@@ -51,7 +51,7 @@ fn recovery_snapshot_round_trips_without_touching_state_and_clears_idempotently(
         bpm: 133.0,
         ..Default::default()
     };
-    state.knobs.cutoff = 0.35;
+    state.devices[0].knobs.cutoff = 0.35;
     save_recovery(dir.path(), &state).unwrap();
     assert!(
         acid_app::persist::load(dir.path()).unwrap().is_none(),
@@ -59,23 +59,23 @@ fn recovery_snapshot_round_trips_without_touching_state_and_clears_idempotently(
     );
     let loaded = load_recovery(dir.path()).unwrap().unwrap();
     assert!((loaded.bpm - 133.0).abs() < 1e-6);
-    assert!((loaded.knobs.cutoff - 0.35).abs() < 1e-6);
+    assert!((loaded.devices[0].knobs.cutoff - 0.35).abs() < 1e-6);
     clear_recovery(dir.path()).unwrap();
     assert!(load_recovery(dir.path()).is_none());
     clear_recovery(dir.path()).unwrap();
 }
 
 #[test]
-fn recovery_snapshot_is_sanitized_and_upgraded_like_the_session_file() {
+fn recovery_snapshot_is_sanitized_like_the_session_file() {
     let dir = tempfile::tempdir().unwrap();
     let mut old = SavedState {
         version: 9,
         bpm: 9_000.0,
-        swing: 4.0,
         ..Default::default()
     };
-    old.knobs.cutoff = 3.5;
-    old.knobs.waveform = 7;
+    old.devices[0].swing = 4.0;
+    old.devices[0].knobs.cutoff = 3.5;
+    old.devices[0].knobs.waveform = 7;
     std::fs::write(
         dir.path().join("recovery.json"),
         serde_json::to_vec(&old).unwrap(),
@@ -84,10 +84,10 @@ fn recovery_snapshot_is_sanitized_and_upgraded_like_the_session_file() {
     let loaded = load_recovery(dir.path()).unwrap().unwrap();
     assert_eq!(loaded.version, SAVE_VERSION);
     assert_eq!(loaded.bpm, acid_core::timing::MAX_BPM);
-    assert_eq!(loaded.swing, 1.0);
-    assert!((loaded.knobs.cutoff - 1.0).abs() < 1e-6);
+    assert_eq!(loaded.devices[0].swing, 1.0);
+    assert!((loaded.devices[0].knobs.cutoff - 1.0).abs() < 1e-6);
     assert_eq!(
-        loaded.knobs.waveform,
+        loaded.devices[0].knobs.waveform,
         (acid_core::oscillator::Waveform::ALL.len() - 1) as u8
     );
 }
@@ -119,11 +119,11 @@ fn what_the_app_saves_is_what_it_restores() {
         bpm: 121.0,
         ..Default::default()
     };
-    saved.knobs.resonance = 0.66;
+    saved.devices[0].knobs.resonance = 0.66;
     save(dir.path(), &saved).unwrap();
     let back = load_or_default(dir.path());
     assert!((back.bpm - 121.0).abs() < 1e-6);
-    assert!((back.knobs.resonance - 0.66).abs() < 1e-6);
+    assert!((back.devices[0].knobs.resonance - 0.66).abs() < 1e-6);
 
     // The console's positions take the same road — a rack out, a document on disk, a rack back — which is the one `main`
     // travels. A mixer that forgot them would reopen every song with every fader at unity and every send shut.

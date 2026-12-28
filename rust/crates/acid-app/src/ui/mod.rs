@@ -443,14 +443,12 @@ pub struct PanelState {
     pub settings: settings::Settings,
     /// Set by the card, consumed by `main` on the next frame.
     pub settings_request: Option<settings::Request>,
-    /// How full a randomise fills the pattern, `0.0..=1.0`.
-    pub density: f32,
-    /// The scale a randomise draws from.
-    pub scale: scale::Scale,
-    /// The SCALE knob's own position: the hand owns it while it is on the knob, and the panel snaps the scale from it
-    /// when the hand lets go. Anything that sets `scale` from outside — a song load, a restart — must set this too, or
-    /// the next frame snaps the scale back to where the knob was; [`PanelState::set_scale`] is the way to do it.
-    pub scale_knob: f32,
+    /// The SCALE knob's position while a drag is in flight, `0.0..=1.0`; `None` at rest, when the focused device's
+    /// `SharedState` is the one truth for the scale and the knob sits on its detent. `draw_panel` clears it when the
+    /// panel switches devices, because the position belongs to the device that was being turned; once the hand lets go,
+    /// the position snaps to a detent, is written to `SharedState`, and the field rests again. Keeping it out of
+    /// [`PanelEdit`] is what keeps it temporary instead of a second per-device copy of the scale.
+    pub scale_knob: Option<f32>,
     /// The strip: one cell per device, and which of them is on the panel. `main` fills it from the rack every frame, the
     /// way `pattern` is filled from the device's state, because the panel paints and never owns the list.
     pub strip: strip::Strip,
@@ -669,9 +667,7 @@ impl Default for PanelState {
             settings_open: false,
             settings: settings::Settings::default(),
             settings_request: None,
-            density: randomise::DEFAULT_DENSITY,
-            scale: scale::Scale::default(),
-            scale_knob: scale::scale_position(scale::Scale::default()),
+            scale_knob: None,
             strip: strip::Strip::default(),
             strip_drag: None,
             // The rack's mirror: empty until `main` fills it, which is what a panel built by a test sees too. The global mix is
@@ -1059,20 +1055,6 @@ impl PanelState {
             .map(|(text, _)| text.as_str())
     }
 
-    /// Adopt a scale and put the knob where it belongs.
-    ///
-    /// Two fields, one setting: while the hand is off the SCALE knob the panel snaps the scale from the knob's position,
-    /// so setting one without the other would be undone on the next frame.
-    pub fn set_scale(&mut self, scale: scale::Scale) {
-        self.scale = scale;
-        self.scale_knob = scale::scale_position(scale);
-    }
-
-    /// Adopt a randomise density, clamped to the knob's travel.
-    pub fn set_density(&mut self, density: f32) {
-        self.density = density.clamp(0.0, 1.0);
-    }
-
     /// What kind of machine the strip says is on the panel.
     ///
     /// `main` owns the rack and fills the strip each frame, so this is a reading of that mirror — the panel may be a frame
@@ -1139,9 +1121,6 @@ pub struct PanelEdit {
     pub placed: Vec<egui::Key>,
     pub last_pitch: Pitch,
     pub last_octave: i8,
-    pub density: f32,
-    pub scale: scale::Scale,
-    pub scale_knob: f32,
 }
 
 impl PanelEdit {
@@ -1167,9 +1146,6 @@ impl PanelState {
             placed: self.placed.clone(),
             last_pitch: self.last_pitch,
             last_octave: self.last_octave,
-            density: self.density,
-            scale: self.scale,
-            scale_knob: self.scale_knob,
         }
     }
 
@@ -1185,9 +1161,6 @@ impl PanelState {
         self.placed = edit.placed;
         self.last_pitch = edit.last_pitch;
         self.last_octave = edit.last_octave;
-        self.density = edit.density;
-        self.scale = edit.scale;
-        self.scale_knob = edit.scale_knob;
         self.end_roll_session();
         self.lfo_retrig_dragging = None;
     }
@@ -1253,6 +1226,9 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             },
         };
         state.load_edit(arriving);
+        // The scale knob's transient drag position belongs to the device that was on the panel; the arriving device
+        // starts at rest on its own `SharedState` scale.
+        state.scale_knob = None;
     }
     let window = ui.max_rect();
     let roll_open = kind.has_roll() && state.roll && !state.mixer;

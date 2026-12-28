@@ -27,8 +27,11 @@ use crate::juno_knobs::{JunoKnob, chorus, set_chorus, set_wave, wave};
 use crate::knobs::Knob;
 use crate::lfo_control::{LfoControl, dest_at_on, dest_count_on, dest_position_on};
 use crate::midi::message::MidiEvent;
+use crate::random_control::RandomBoxControl;
+use crate::repeat_random_control::{BARS_COUNT, MIN_BARS};
 use crate::replayer_control::RePlayerControl;
 use crate::state::{ALGO_COUNT, Pickup, SharedState, TX81Z_ALGO_COUNT};
+use crate::ui::scale::Scale;
 
 /// The most bindings one map may hold. The lookup is a linear scan over at most this many entries on the MIDI thread.
 pub const MAX_BINDINGS: usize = 256;
@@ -392,6 +395,11 @@ pub enum PerformanceTarget {
     Stretch {
         device: DeviceScope,
     },
+    /// One control in the `RANDOM` box: `REPEAT RANDOM`, `BARS`, `NOW`, `DENSITY`, `SCALE` or the roll-mode key.
+    RandomBox {
+        device: DeviceScope,
+        control: RandomBoxControl,
+    },
 
     EffectKnob {
         scope: EffectScope,
@@ -527,7 +535,8 @@ impl PerformanceTarget {
             | PerformanceTarget::RePlayer { .. }
             | PerformanceTarget::Chopper { .. }
             | PerformanceTarget::Stretch { .. } => MappingSection::Device,
-            PerformanceTarget::Swing { .. }
+            PerformanceTarget::RandomBox { .. }
+            | PerformanceTarget::Swing { .. }
             | PerformanceTarget::Pattern { .. }
             | PerformanceTarget::PatternNext { .. }
             | PerformanceTarget::PatternPrev { .. }
@@ -608,6 +617,10 @@ impl PerformanceTarget {
                 control: ChopperControl::Amount,
                 ..
             }
+            | PerformanceTarget::RandomBox {
+                control: RandomBoxControl::Density,
+                ..
+            }
             | PerformanceTarget::EffectKnob { .. }
             | PerformanceTarget::Tempo
             | PerformanceTarget::MasterVolume => TargetKind::Dial,
@@ -626,6 +639,10 @@ impl PerformanceTarget {
             }
             | PerformanceTarget::Chopper {
                 control: ChopperControl::Speed,
+                ..
+            }
+            | PerformanceTarget::RandomBox {
+                control: RandomBoxControl::Bars | RandomBoxControl::Scale,
                 ..
             } => TargetKind::Selector,
             PerformanceTarget::JunoChorus { .. }
@@ -648,6 +665,10 @@ impl PerformanceTarget {
                 ..
             }
             | PerformanceTarget::Stretch { .. }
+            | PerformanceTarget::RandomBox {
+                control: RandomBoxControl::RepeatRandom | RandomBoxControl::Mode,
+                ..
+            }
             | PerformanceTarget::Lfo {
                 control: LfoControl::On,
                 ..
@@ -679,7 +700,11 @@ impl PerformanceTarget {
             | PerformanceTarget::MixFace
             | PerformanceTarget::Record
             | PerformanceTarget::BarBack
-            | PerformanceTarget::BarForward => TargetKind::Trigger,
+            | PerformanceTarget::BarForward
+            | PerformanceTarget::RandomBox {
+                control: RandomBoxControl::Now,
+                ..
+            } => TargetKind::Trigger,
         }
     }
 
@@ -721,6 +746,11 @@ impl PerformanceTarget {
             }
             | PerformanceTarget::Chopper {
                 control: ChopperControl::Speed | ChopperControl::Amount,
+                ..
+            }
+            | PerformanceTarget::RandomBox {
+                control:
+                    RandomBoxControl::Bars | RandomBoxControl::Scale | RandomBoxControl::Density,
                 ..
             }
             | PerformanceTarget::EffectKnob { .. }
@@ -773,6 +803,11 @@ impl PerformanceTarget {
                 ..
             }
             | PerformanceTarget::Stretch { .. }
+            | PerformanceTarget::RandomBox {
+                control:
+                    RandomBoxControl::RepeatRandom | RandomBoxControl::Mode | RandomBoxControl::Now,
+                ..
+            }
             | PerformanceTarget::Lfo {
                 control: LfoControl::On,
                 ..
@@ -812,6 +847,7 @@ impl PerformanceTarget {
             | PerformanceTarget::RePlayer { device, .. }
             | PerformanceTarget::Chopper { device, .. }
             | PerformanceTarget::Stretch { device }
+            | PerformanceTarget::RandomBox { device, .. }
             | PerformanceTarget::PatternNext { device }
             | PerformanceTarget::PatternPrev { device }
             | PerformanceTarget::PatternSlot { device, .. }
@@ -908,10 +944,19 @@ impl PerformanceTarget {
                 device,
             ),
             PerformanceTarget::RePlayer { device, control } => scoped(control.label(), device),
-            PerformanceTarget::Chopper { device, control } => scoped(control.label(), device),
+            PerformanceTarget::Chopper { device, control } => scoped(
+                match control {
+                    ChopperControl::Speed | ChopperControl::Amount | ChopperControl::Stretch => {
+                        control.label()
+                    }
+                    ChopperControl::RepeatRandom => "CHOPPER REPEAT",
+                },
+                device,
+            ),
             PerformanceTarget::Stretch { device } => {
                 scoped(crate::sample_stretch_control::target_label(), device)
             }
+            PerformanceTarget::RandomBox { device, control } => scoped(control.label(), device),
             PerformanceTarget::EffectKnob { scope, index } => {
                 effect_scope_label(scope, &format!("KNOB {}", usize::from(index) + 1))
             }
@@ -988,6 +1033,7 @@ impl PerformanceTarget {
             | PerformanceTarget::RePlayer { device, .. }
             | PerformanceTarget::Chopper { device, .. }
             | PerformanceTarget::Stretch { device }
+            | PerformanceTarget::RandomBox { device, .. }
             | PerformanceTarget::PatternNext { device }
             | PerformanceTarget::PatternPrev { device }
             | PerformanceTarget::PatternSlot { device, .. }
@@ -1128,17 +1174,6 @@ impl LegacySlot {
             LegacySlot::Swing => PerformanceTarget::Swing { device },
         }
     }
-}
-
-/// The legacy factory CCs in [`LegacySlot::ALL`] order.
-pub const fn legacy_factory_ccs() -> [u8; 11] {
-    let mut ccs = [0u8; 11];
-    let mut index = 0;
-    while index < LegacySlot::ALL.len() {
-        ccs[index] = LegacySlot::ALL[index].cc();
-        index += 1;
-    }
-    ccs
 }
 
 /// One binding: which input, what it drives, and which controller source it came from (for the browser's source column).
@@ -1533,6 +1568,10 @@ fn concrete_target(
         P::Stretch { device } => P::Stretch {
             device: concrete_device(device, focused),
         },
+        P::RandomBox { device, control } => P::RandomBox {
+            device: concrete_device(device, focused),
+            control,
+        },
         P::EffectKnob { scope, index } => P::EffectKnob {
             scope: concrete_effect_scope(scope, focused, focus),
             index,
@@ -1723,6 +1762,7 @@ pub struct Requests {
     pub bar_forward: bool,
     pub arm_note: Option<DeviceScope>,
     pub arm_auto: Option<DeviceScope>,
+    pub randomise: Option<DeviceScope>,
 }
 
 const REQ_PLAY: u64 = 1 << 0;
@@ -1838,6 +1878,7 @@ pub struct PerformanceState {
     effect_request: AtomicU8,
     arm_note_request: AtomicUsize,
     arm_auto_request: AtomicUsize,
+    randomise_request: AtomicUsize,
 }
 
 impl Default for PerformanceState {
@@ -1875,6 +1916,7 @@ impl PerformanceState {
             effect_request: AtomicU8::new(u8::MAX),
             arm_note_request: AtomicUsize::new(REQ_NONE),
             arm_auto_request: AtomicUsize::new(REQ_NONE),
+            randomise_request: AtomicUsize::new(REQ_NONE),
         }
     }
 
@@ -2355,6 +2397,7 @@ impl PerformanceState {
         let effect_index = self.effect_request.swap(u8::MAX, Ordering::Relaxed);
         let arm_note = self.arm_note_request.swap(REQ_NONE, Ordering::Relaxed);
         let arm_auto = self.arm_auto_request.swap(REQ_NONE, Ordering::Relaxed);
+        let randomise = self.randomise_request.swap(REQ_NONE, Ordering::Relaxed);
         Requests {
             play: bits & REQ_PLAY != 0,
             pause: bits & REQ_PAUSE != 0,
@@ -2379,6 +2422,7 @@ impl PerformanceState {
             bar_forward: bits & REQ_BAR_FORWARD != 0,
             arm_note: decode_scope(arm_note),
             arm_auto: decode_scope(arm_auto),
+            randomise: decode_scope(randomise),
         }
     }
 
@@ -2724,6 +2768,14 @@ fn selector_len(state: &PerformanceState, bus: &BusState, target: PerformanceTar
             .map(|shared| algo_count(shared.kind))
             .unwrap_or(ALGO_COUNT),
         PerformanceTarget::JunoWave { .. } => Wave::ALL.len(),
+        PerformanceTarget::RandomBox { control, .. } => match control {
+            RandomBoxControl::Bars => BARS_COUNT,
+            RandomBoxControl::Scale => Scale::ALL.len(),
+            RandomBoxControl::RepeatRandom
+            | RandomBoxControl::Now
+            | RandomBoxControl::Density
+            | RandomBoxControl::Mode => 1,
+        },
         PerformanceTarget::Lfo {
             control: LfoControl::Shape,
             ..
@@ -2929,6 +2981,30 @@ fn target_current(
                 0.0
             }
         }),
+        PerformanceTarget::RandomBox { device, control } => resolve_device(state, bus, device)
+            .and_then(|shared| match control {
+                RandomBoxControl::RepeatRandom => {
+                    Some(if shared.repeat_random() { 1.0 } else { 0.0 })
+                }
+                RandomBoxControl::Bars => Some(selector_zone(
+                    shared
+                        .repeat_random_bars()
+                        .saturating_sub(MIN_BARS)
+                        .min(BARS_COUNT - 1),
+                    BARS_COUNT,
+                )),
+                RandomBoxControl::Now => None,
+                RandomBoxControl::Density => Some(shared.random_density()),
+                RandomBoxControl::Scale => Some(selector_zone(
+                    shared.random_scale().index(),
+                    Scale::ALL.len(),
+                )),
+                RandomBoxControl::Mode => Some(if shared.random_mode().mono() {
+                    1.0
+                } else {
+                    0.0
+                }),
+            }),
         PerformanceTarget::EffectKnob { scope, index } => {
             let index = usize::from(index);
             match resolve_effect_scope(state, bus, scope)? {
@@ -3198,6 +3274,7 @@ fn apply_dial(
         | PerformanceTarget::RePlayer { .. }
         | PerformanceTarget::Chopper { .. }
         | PerformanceTarget::Stretch { .. }
+        | PerformanceTarget::RandomBox { .. }
         | PerformanceTarget::Volume { .. }
         | PerformanceTarget::Swing { .. }
         | PerformanceTarget::Pan { .. }
@@ -3357,6 +3434,16 @@ fn apply_dial(
             for_each_device(state, bus, device, |shared| match control {
                 ChopperControl::Amount => shared.set_chopper_amount(knob),
                 ChopperControl::Speed | ChopperControl::RepeatRandom | ChopperControl::Stretch => {}
+            });
+        }
+        PerformanceTarget::RandomBox { device, control } => {
+            for_each_device(state, bus, device, |shared| match control {
+                RandomBoxControl::Density => shared.set_random_density(knob),
+                RandomBoxControl::RepeatRandom
+                | RandomBoxControl::Bars
+                | RandomBoxControl::Now
+                | RandomBoxControl::Scale
+                | RandomBoxControl::Mode => {}
             });
         }
         PerformanceTarget::EffectKnob { scope, index } => {
@@ -3546,6 +3633,29 @@ fn selector_next_index(
             }
             ChopperControl::RepeatRandom | ChopperControl::Amount | ChopperControl::Stretch => None,
         },
+        PerformanceTarget::RandomBox { device, control } => match control {
+            RandomBoxControl::Bars => {
+                let current = resolve_device(state, bus, device)
+                    .map(|shared| {
+                        shared
+                            .repeat_random_bars()
+                            .saturating_sub(MIN_BARS)
+                            .min(BARS_COUNT - 1)
+                    })
+                    .unwrap_or(0);
+                Some((current + 1) % len)
+            }
+            RandomBoxControl::Scale => {
+                let current = resolve_device(state, bus, device)
+                    .map(|shared| shared.random_scale().index())
+                    .unwrap_or(0);
+                Some((current + 1) % len)
+            }
+            RandomBoxControl::RepeatRandom
+            | RandomBoxControl::Now
+            | RandomBoxControl::Density
+            | RandomBoxControl::Mode => None,
+        },
         PerformanceTarget::Lfo {
             control: LfoControl::Dest,
             ..
@@ -3672,6 +3782,20 @@ fn apply_selector_index(
                 }
                 ChopperControl::RepeatRandom | ChopperControl::Amount | ChopperControl::Stretch => {
                 }
+            });
+        }
+        PerformanceTarget::RandomBox { device, control } => {
+            for_each_device(state, bus, device, |shared| match control {
+                RandomBoxControl::Bars => {
+                    shared.set_repeat_random_bars(index.min(BARS_COUNT - 1) + MIN_BARS)
+                }
+                RandomBoxControl::Scale => {
+                    shared.set_random_scale(Scale::ALL[index.min(Scale::ALL.len() - 1)])
+                }
+                RandomBoxControl::RepeatRandom
+                | RandomBoxControl::Now
+                | RandomBoxControl::Density
+                | RandomBoxControl::Mode => {}
             });
         }
         PerformanceTarget::Knob { .. }
@@ -3875,6 +3999,23 @@ fn apply_button(state: &PerformanceState, bus: &BusState, target: PerformanceTar
                 crate::sample_stretch_control::publish(shared, !on);
             });
         }
+        PerformanceTarget::RandomBox { device, control } => match control {
+            RandomBoxControl::RepeatRandom => {
+                for_each_device(state, bus, device, |shared| {
+                    let on = shared.repeat_random();
+                    shared.set_repeat_random(!on);
+                });
+            }
+            RandomBoxControl::Mode => {
+                for_each_device(state, bus, device, |shared| {
+                    shared.set_random_mode(shared.random_mode().other());
+                });
+            }
+            RandomBoxControl::Now => {
+                PerformanceState::request_scope(&state.randomise_request, device);
+            }
+            RandomBoxControl::Bars | RandomBoxControl::Density | RandomBoxControl::Scale => {}
+        },
         PerformanceTarget::Lfo {
             device,
             lfo,
@@ -4260,6 +4401,12 @@ mod tests {
                 device: DeviceScope::Device(2),
             },
         ]);
+        for control in RandomBoxControl::ALL {
+            targets.push(PerformanceTarget::RandomBox {
+                device: DeviceScope::Focused,
+                control,
+            });
+        }
         for target in &targets {
             let label = target.label();
             if matches!(
@@ -4275,6 +4422,10 @@ mod tests {
                     }
                     | PerformanceTarget::Chopper {
                         control: ChopperControl::Speed,
+                        ..
+                    }
+                    | PerformanceTarget::RandomBox {
+                        control: RandomBoxControl::Bars | RandomBoxControl::Scale,
                         ..
                     }
             ) {
@@ -5093,6 +5244,66 @@ mod tests {
     }
 
     #[test]
+    fn random_box_now_raises_a_scope_request_and_toggles_flip_the_device() {
+        let bus = bus_with(1);
+        let perf = PerformanceState::new();
+        perf.set_focus_device(bus.numbers[0]);
+        let shared = &bus.slots[0];
+        perf.install(PerformanceMap {
+            template: None,
+            port_match: None,
+            note_focus: false,
+            bindings: vec![
+                Binding {
+                    input: MidiInput::Cc {
+                        channel: None,
+                        cc: 31,
+                    },
+                    target: PerformanceTarget::RandomBox {
+                        device: DeviceScope::Device(1),
+                        control: RandomBoxControl::Now,
+                    },
+                    source: None,
+                },
+                Binding {
+                    input: MidiInput::Cc {
+                        channel: None,
+                        cc: 32,
+                    },
+                    target: PerformanceTarget::RandomBox {
+                        device: DeviceScope::Focused,
+                        control: RandomBoxControl::Mode,
+                    },
+                    source: None,
+                },
+            ],
+        });
+
+        assert!(apply(&perf, &bus, "p", cc(0, 31, 127)));
+        assert_eq!(perf.take_requests().randomise, Some(DeviceScope::Device(1)));
+        assert_eq!(
+            perf.take_requests(),
+            Requests::default(),
+            "the drain clears the randomise cell"
+        );
+        assert!(apply(&perf, &bus, "p", cc(0, 31, 0)));
+        assert_eq!(perf.take_requests().randomise, None);
+        assert!(apply(&perf, &bus, "p", cc(0, 31, 127)));
+        assert_eq!(
+            perf.take_requests().randomise,
+            Some(DeviceScope::Device(1)),
+            "a second press raises the request again"
+        );
+
+        let mode = shared.random_mode();
+        assert!(apply(&perf, &bus, "p", cc(0, 32, 127)));
+        assert_eq!(shared.random_mode(), mode.other());
+        assert!(apply(&perf, &bus, "p", cc(0, 32, 0)));
+        assert!(apply(&perf, &bus, "p", cc(0, 32, 127)));
+        assert_eq!(shared.random_mode(), mode);
+    }
+
+    #[test]
     fn learn_accepts_cc_for_dials_and_cc_or_note_for_buttons_and_replaces_both_ends() {
         let bus = bus_with(1);
         let perf = PerformanceState::new();
@@ -5161,26 +5372,6 @@ mod tests {
             cc: 20,
         };
         assert!(map.target_for_input(old_input) != Some(PerformanceTarget::Play));
-    }
-
-    #[test]
-    fn v29_maps_migrate_to_explicit_device_targets_and_collapse_tempo_duplicates() {
-        let mut saved = crate::persist::SavedState {
-            version: 29,
-            ..Default::default()
-        };
-        saved.devices.clear();
-        // Sanitize/upgrade are tested more fully in persist; here pin the map-level result.
-        let migrated = crate::persist::migrate_v29_performance(&saved);
-        assert_eq!(
-            migrated
-                .bindings
-                .iter()
-                .filter(|b| matches!(b.target, PerformanceTarget::Tempo))
-                .count(),
-            1,
-            "four identical tempo maps collapse to one"
-        );
     }
 
     #[test]

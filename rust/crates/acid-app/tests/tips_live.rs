@@ -200,7 +200,7 @@ fn knob_tooltips_show_their_current_value() {
         seen.iter().any(|line| line.contains("Value: 50%")),
         "SHUFFLE shows its percentage: {seen:?}"
     );
-    panel.density = 0.75;
+    shared.set_random_density(0.75);
     let density = acid_app::ui::layout::control_rect(
         acid_app::ui::random_box::layout(&l, DeviceKind::Acid).density,
     )
@@ -303,5 +303,164 @@ fn knob_tooltips_show_their_current_value() {
     assert!(
         !none.iter().any(|line| line.contains("Value:")),
         "tooltips off must hide values: {none:?}"
+    );
+}
+
+#[test]
+fn the_random_box_tooltips_follow_the_device_and_roll_mode() {
+    use acid_app::device::DeviceKind;
+    use acid_app::ui::layout::{control_rect, layout};
+    use acid_app::ui::random_box;
+    use acid_app::ui::randomise::RandomMode;
+
+    let screen_rect = screen();
+    let l = layout(screen_rect);
+    let density_at = |b: random_box::RandomBoxLayout| control_rect(b.density).center();
+    let tip_at = |panel: &mut PanelState, shared: &SharedState, at: eframe::egui::Pos2| {
+        hover(&Context::default(), panel, shared, screen_rect, at).join("\n")
+    };
+
+    for kind in [
+        DeviceKind::PolySampler,
+        DeviceKind::Fm,
+        DeviceKind::Juno,
+        DeviceKind::Tx81z,
+        DeviceKind::RePlayer,
+    ] {
+        let (mut panel, shared) = face(kind);
+        let b = random_box::layout(&l, kind);
+        let poly_now = tip_at(&mut panel, &shared, b.now.center());
+        let poly_density = tip_at(&mut panel, &shared, density_at(b));
+        let poly_repeat = tip_at(&mut panel, &shared, b.repeat_random.center());
+        let poly_mode = tip_at(&mut panel, &shared, b.mode.center());
+        assert!(
+            poly_now.contains("chord progression"),
+            "{kind:?}: POLY NOW tip: {poly_now:?}"
+        );
+        assert!(
+            poly_density.contains("chord") && poly_density.contains("grid"),
+            "{kind:?}: POLY DENSITY tip: {poly_density:?}"
+        );
+        assert!(
+            !poly_density.contains("two, four or eight"),
+            "{kind:?}: stale chord wording: {poly_density:?}"
+        );
+        assert!(
+            poly_density.contains("Value:"),
+            "{kind:?}: DENSITY tip keeps its value line: {poly_density:?}"
+        );
+        assert!(
+            poly_repeat.contains("chord"),
+            "{kind:?}: POLY REPEAT RANDOM tip: {poly_repeat:?}"
+        );
+        assert!(
+            poly_mode.contains("POLY")
+                && poly_mode.contains("MONO")
+                && poly_mode.contains("Click to switch to MONO"),
+            "{kind:?}: POLY mode tip: {poly_mode:?}"
+        );
+        for tip in [&poly_now, &poly_density, &poly_repeat, &poly_mode] {
+            for line in tip.lines().filter(|line| !line.contains('\u{2026}')) {
+                assert!(
+                    line.is_ascii(),
+                    "{kind:?}: non-ASCII painted line: {line:?}"
+                );
+            }
+        }
+
+        shared.set_random_mode(RandomMode::Mono);
+        let mono_now = tip_at(&mut panel, &shared, b.now.center());
+        let mono_density = tip_at(&mut panel, &shared, density_at(b));
+        let mono_repeat = tip_at(&mut panel, &shared, b.repeat_random.center());
+        let mono_mode = tip_at(&mut panel, &shared, b.mode.center());
+        assert!(
+            mono_now.contains("lead line"),
+            "{kind:?}: MONO NOW tip: {mono_now:?}"
+        );
+        assert!(
+            !mono_now.contains("chord progression"),
+            "{kind:?}: MONO NOW tip still mentions chords: {mono_now:?}"
+        );
+        assert!(
+            mono_density.contains("lead line"),
+            "{kind:?}: MONO DENSITY tip: {mono_density:?}"
+        );
+        assert!(
+            mono_repeat.contains("lead line"),
+            "{kind:?}: MONO REPEAT RANDOM tip: {mono_repeat:?}"
+        );
+        assert!(
+            mono_mode.contains("MONO")
+                && mono_mode.contains("POLY")
+                && mono_mode.contains("Click to switch to POLY"),
+            "{kind:?}: MONO mode tip: {mono_mode:?}"
+        );
+        assert_ne!(poly_now, mono_now, "{kind:?}: NOW tip follows the mode");
+        assert_ne!(
+            poly_density, mono_density,
+            "{kind:?}: DENSITY tip follows the mode"
+        );
+        assert_ne!(
+            poly_repeat, mono_repeat,
+            "{kind:?}: REPEAT RANDOM tip follows the mode"
+        );
+    }
+
+    for kind in [DeviceKind::Acid, DeviceKind::Sampler] {
+        let (mut panel, shared) = face(kind);
+        let b = random_box::layout(&l, kind);
+        let now = tip_at(&mut panel, &shared, b.now.center());
+        let density = tip_at(&mut panel, &shared, density_at(b));
+        let repeat = tip_at(&mut panel, &shared, b.repeat_random.center());
+        assert!(
+            now.contains("NOW") && now.contains("step"),
+            "{kind:?}: step NOW tip: {now:?}"
+        );
+        assert!(
+            density.contains("DENSITY") && density.contains("step"),
+            "{kind:?}: step DENSITY tip: {density:?}"
+        );
+        assert!(
+            repeat.contains("REPEAT RANDOM") && repeat.contains("step"),
+            "{kind:?}: step REPEAT RANDOM tip: {repeat:?}"
+        );
+        assert!(
+            !now.contains("chord progression")
+                && !now.contains("lead line")
+                && !now.contains("slice"),
+            "{kind:?}: step NOW tip mentions another face: {now:?}"
+        );
+        for tip in [&now, &density, &repeat] {
+            for line in tip.lines().filter(|line| !line.contains('\u{2026}')) {
+                assert!(
+                    line.is_ascii(),
+                    "{kind:?}: non-ASCII painted line: {line:?}"
+                );
+            }
+        }
+    }
+
+    let (mut panel, shared) = face(DeviceKind::Chopper);
+    let b = random_box::layout(&l, DeviceKind::Chopper);
+    let now = tip_at(&mut panel, &shared, b.now.center());
+    let density = tip_at(&mut panel, &shared, density_at(b));
+    let repeat = tip_at(&mut panel, &shared, b.repeat_random.center());
+    let amount = tip_at(&mut panel, &shared, control_rect(b.scale).center());
+    assert!(now.contains("slice"), "CHOPPER NOW tip: {now:?}");
+    assert!(
+        density.contains("slice"),
+        "CHOPPER DENSITY tip: {density:?}"
+    );
+    assert!(
+        repeat.contains("slice") && repeat.contains("AMOUNT"),
+        "CHOPPER REPEAT RANDOM tip: {repeat:?}"
+    );
+    assert!(
+        amount.contains("AMOUNT") && amount.contains("RANDOM box"),
+        "CHOPPER AMOUNT tip is unchanged: {amount:?}"
+    );
+    assert!(
+        !amount.contains("SCALE"),
+        "CHOPPER's scale cell is AMOUNT, not SCALE: {amount:?}"
     );
 }

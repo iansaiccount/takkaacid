@@ -7,6 +7,8 @@
 pub const MIN_BARS: usize = 1;
 /// The longest cadence: sixteen bars.
 pub const MAX_BARS: usize = 16;
+/// How many cadence positions `BARS` has: one through sixteen.
+pub const BARS_COUNT: usize = MAX_BARS - MIN_BARS + 1;
 /// The cadence a fresh device and a pre-v48 document start on.
 pub const DEFAULT_BARS: usize = MIN_BARS;
 
@@ -17,7 +19,7 @@ pub fn bars_clamped(bars: usize) -> usize {
 
 /// The cadence one step from `bars`, wrapping at both ends of `1..=16`.
 pub fn bars_next(bars: usize, delta: i8) -> usize {
-    let span = (MAX_BARS - MIN_BARS + 1) as i64;
+    let span = BARS_COUNT as i64;
     let offset = (bars_clamped(bars) - MIN_BARS) as i64;
     (MIN_BARS as i64 + (offset + i64::from(delta)).rem_euclid(span)) as usize
 }

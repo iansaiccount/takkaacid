@@ -354,6 +354,54 @@ fn a_chopper_control_can_be_learned() {
 }
 
 #[test]
+fn a_random_box_control_can_be_learned() {
+    use acid_app::random_control::RandomBoxControl;
+
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        performance: Arc::new(PerformanceState::new()),
+        ..PanelState::default()
+    };
+    for (slot, control) in RandomBoxControl::ALL.into_iter().enumerate() {
+        let target = control.learn_target(DeviceScope::Device(1));
+        assert_eq!(
+            target,
+            PerformanceTarget::RandomBox {
+                device: DeviceScope::Device(1),
+                control,
+            },
+            "{control:?} teaches its own RANDOM box target"
+        );
+        panel.learn = acid_app::ui::learn::choose(target, &panel.performance);
+        assert!(
+            panel.performance.learning(),
+            "{control:?} must start listening when picked"
+        );
+        let cc = 70 + slot as u8;
+        send_cc(&shared, &panel.performance, cc, 64);
+        run_in(&ctx, screen(), &mut panel, &shared, vec![]);
+        assert_eq!(
+            panel.performance.map().input_for_target(target),
+            Some(MidiInput::Cc {
+                channel: Some(0),
+                cc,
+            }),
+            "{control:?} did not bind the arriving CC"
+        );
+        assert_eq!(
+            panel.learn,
+            Step::Choosing,
+            "the sticky session returns to Choosing after a bind"
+        );
+        assert!(
+            !panel.performance.learning(),
+            "MIDI capture stops until the next pick"
+        );
+    }
+}
+
+#[test]
 fn no_shipped_template_binds_a_chopper_control() {
     use acid_app::midi::templates::{TemplateTarget, templates};
 

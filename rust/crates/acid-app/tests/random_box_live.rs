@@ -4,7 +4,9 @@
 use acid_app::device::DeviceKind;
 use acid_app::state::SharedState;
 use acid_app::ui::layout::{self, layout, scale};
-use acid_app::ui::{PanelState, arrow_selector, boxed, device_box, pattern_box, random_box, theme};
+use acid_app::ui::{
+    PanelState, arrow_selector, boxed, device_box, panel, pattern_box, random_box, theme, transport,
+};
 use eframe::egui::{Context, Event, Modifiers, Pos2, Rect, vec2};
 
 mod common;
@@ -76,6 +78,7 @@ fn the_random_box_is_one_lfo_box_wide_and_two_tall_on_every_non_drum_face() {
             assert_eq!(b.now, Rect::NOTHING);
             assert_eq!(b.density, Rect::NOTHING);
             assert_eq!(b.scale, Rect::NOTHING);
+            assert_eq!(b.mode, Rect::NOTHING, "{kind:?} has no mode key");
 
             let (mut panel, shared) = face(kind);
             let ctx = Context::default();
@@ -126,6 +129,41 @@ fn the_random_box_is_one_lfo_box_wide_and_two_tall_on_every_non_drum_face() {
         assert!(b.outer.contains_rect(b.now));
         assert!(b.outer.contains_rect(b.density));
         assert!(b.outer.contains_rect(b.scale));
+        let lfo_extras = boxed::rects(rows.lfo[0].area).extras[0];
+        if kind.random_chords() {
+            assert!(
+                (b.mode.width() - lfo_extras.width()).abs() < 0.01,
+                "{kind:?}: the mode key is not the LFO spare key's width"
+            );
+            assert!(
+                (b.mode.height() - lfo_extras.height()).abs() < 0.01,
+                "{kind:?}: the mode key is not the LFO spare key's height"
+            );
+            assert!(
+                (b.mode.left() - b.heading.left()).abs() < 0.01,
+                "{kind:?}: the mode key is not at the heading column's left"
+            );
+            assert!(
+                (b.outer.bottom()
+                    - b.mode.bottom()
+                    - (rows.lfo[0].area.bottom() - lfo_extras.bottom()))
+                .abs()
+                    < 0.01,
+                "{kind:?}: the mode key does not share the LFO spare key's bottom inset"
+            );
+            assert!(
+                b.outer.contains_rect(b.mode) && b.heading.contains_rect(b.mode),
+                "{kind:?}: the mode key escapes the RANDOM box or its heading column"
+            );
+            assert!(
+                !b.mode.intersects(b.now)
+                    && !b.mode.intersects(b.density)
+                    && !b.mode.intersects(b.scale),
+                "{kind:?}: the mode key overlaps the bottom row"
+            );
+        } else {
+            assert_eq!(b.mode, Rect::NOTHING, "{kind:?} has no mode key");
+        }
         for row in [
             [b.heading, b.repeat_random, b.bars],
             [b.now, b.density, b.scale],
@@ -211,6 +249,36 @@ fn the_random_box_is_one_lfo_box_wide_and_two_tall_on_every_non_drum_face() {
                 text == wanted && cell.contains_rect(*rect) && rect.center().y <= cell.bottom()
             })
         };
+        if kind.random_chords() {
+            assert!(
+                !title_rect.intersects(b.mode),
+                "{kind:?}: the RANDOM title overlaps the mode key"
+            );
+            assert!(
+                centre_in(b.mode, "POLY"),
+                "{kind:?}: the mode key does not paint POLY at launch"
+            );
+            assert!(
+                !placed
+                    .iter()
+                    .any(|(rect, text)| { text == "MONO" && b.outer.intersects(*rect) }),
+                "{kind:?}: MONO is painted before the key is switched"
+            );
+            assert!(
+                !painted_rects(&output).iter().any(|(rect, colour)| {
+                    *colour == theme::BLACK.led_on
+                        && (rect.center() - b.mode.center()).length() < 1.0
+                }),
+                "{kind:?}: the POLY mode key is lit at launch"
+            );
+        } else {
+            assert!(
+                !placed
+                    .iter()
+                    .any(|(_, text)| text == "POLY" || text == "MONO"),
+                "{kind:?}: a non-chord face paints a roll mode caption"
+            );
+        }
         assert!(
             centre_in(b.repeat_random, "REPEAT RANDOM"),
             "{kind:?}: REPEAT RANDOM is not in its top-row cell"
@@ -241,7 +309,7 @@ fn the_random_box_is_one_lfo_box_wide_and_two_tall_on_every_non_drum_face() {
             | DeviceKind::Juno
             | DeviceKind::Tx81z
             | DeviceKind::RePlayer => assert!(
-                centre_in(b.scale, panel.scale.name()),
+                centre_in(b.scale, shared.random_scale().name()),
                 "{kind:?}: the scale caption is not in its bottom-row cell"
             ),
             DeviceKind::Drums => unreachable!(),
@@ -297,6 +365,32 @@ fn the_random_box_fits_its_band_and_clears_its_neighbours_at_every_scale() {
                 (b.outer.width() - rows.lfo[0].area.width()).abs() < 0.01,
                 "{kind:?} at {window:?}: box is not one LFO box wide"
             );
+            let lfo_extras = boxed::rects(rows.lfo[0].area).extras[0];
+            if kind.random_chords() {
+                assert!(
+                    b.outer.contains_rect(b.mode) && b.heading.contains_rect(b.mode),
+                    "{kind:?} at {window:?}: mode key escapes the RANDOM box or heading column"
+                );
+                assert!(
+                    (b.mode.width() - lfo_extras.width()).abs() < 0.05
+                        && (b.mode.height() - lfo_extras.height()).abs() < 0.05,
+                    "{kind:?} at {window:?}: mode key is not the LFO spare key's size"
+                );
+                assert!(
+                    !b.mode.intersects(b.now)
+                        && !b.mode.intersects(b.density)
+                        && !b.mode.intersects(b.scale)
+                        && !b.mode.intersects(device.outer)
+                        && !b.mode.intersects(pattern.outer),
+                    "{kind:?} at {window:?}: mode key overlaps another control or box"
+                );
+            } else {
+                assert_eq!(
+                    b.mode,
+                    Rect::NOTHING,
+                    "{kind:?} at {window:?}: no mode key on non-chord faces"
+                );
+            }
             assert!(
                 (b.outer.height()
                     - 2.0 * boxed::BOX_HEIGHT * band.height() / layout::PERFORM_BAND_HEIGHT)
@@ -355,6 +449,81 @@ fn the_random_box_fits_its_band_and_clears_its_neighbours_at_every_scale() {
             }
         }
     }
+}
+
+#[test]
+fn the_mode_key_follows_the_focused_chord_devices_own_mode() {
+    use acid_app::device::Scheme;
+    use acid_app::ui::randomise::RandomMode;
+    use acid_app::ui::strip::StripCell;
+
+    let screen_rect = design_screen();
+    let l = layout(screen_rect);
+    let first = SharedState::for_kind(DeviceKind::Fm);
+    let second = SharedState::for_kind(DeviceKind::Juno);
+    first.set_random_mode(RandomMode::Poly);
+    second.set_random_mode(RandomMode::Mono);
+    let cell = |number: usize, kind: DeviceKind, name: &str| StripCell {
+        name: name.to_owned(),
+        kind,
+        number,
+        scheme: Scheme::Black,
+        running: false,
+        muted: false,
+        key_locked: false,
+        auto_locked: false,
+    };
+    let mut panel = PanelState::default();
+    panel.strip.cells = vec![
+        cell(1, DeviceKind::Fm, "FM 1"),
+        cell(2, DeviceKind::Juno, "JUNO 2"),
+    ];
+    panel.strip.selected = 0;
+    let ctx = Context::default();
+    let fm = random_box::layout(&l, DeviceKind::Fm);
+    let juno = random_box::layout(&l, DeviceKind::Juno);
+    let mode_caption =
+        |frame: &eframe::egui::FullOutput, b: &random_box::RandomBoxLayout, label: &str| {
+            painted_text_rects(frame)
+                .iter()
+                .any(|(rect, text)| text == label && b.mode.expand(1.0).contains_rect(*rect))
+        };
+
+    let frame = run_frame(&ctx, screen_rect, &mut panel, &first, vec![]);
+    assert!(
+        mode_caption(&frame, &fm, "POLY"),
+        "the first chord device paints its own POLY caption"
+    );
+
+    panel.strip.selected = 1;
+    let frame = run_frame(&ctx, screen_rect, &mut panel, &second, vec![]);
+    assert!(
+        mode_caption(&frame, &juno, "MONO"),
+        "the arriving chord device paints its own MONO caption"
+    );
+    assert!(
+        framed_rect_lit(&frame, &juno.mode),
+        "the arriving device's MONO mode key is lit"
+    );
+
+    panel.strip.selected = 0;
+    let frame = run_frame(&ctx, screen_rect, &mut panel, &first, vec![]);
+    assert!(
+        mode_caption(&frame, &fm, "POLY"),
+        "switching back restores the first device's POLY caption"
+    );
+    assert!(
+        !framed_rect_lit(&frame, &fm.mode),
+        "switching back leaves the first device's POLY mode key dark"
+    );
+}
+
+fn framed_rect_lit(frame: &eframe::egui::FullOutput, mode: &Rect) -> bool {
+    painted_rects(frame).iter().any(|(rect, colour)| {
+        *colour == theme::BLACK.led_on
+            && (rect.center() - mode.center()).length() < 1.0
+            && (rect.width() - mode.width()).abs() < 1.0
+    })
 }
 
 #[test]
@@ -421,13 +590,13 @@ fn repeat_random_and_bars_work_from_their_box_cells() {
 }
 
 #[test]
-fn the_box_dials_write_and_publish_density_and_scale() {
+fn the_box_dials_write_the_focused_devices_density_and_scale() {
     let screen_rect = design_screen();
     let (mut panel, shared) = face(DeviceKind::Acid);
     let ctx = Context::default();
     let b = random_box::layout(&layout(screen_rect), DeviceKind::Acid);
 
-    let before_density = panel.density;
+    let before_density = shared.random_density();
     panel.dirty = false;
     drag(
         &ctx,
@@ -438,17 +607,12 @@ fn the_box_dials_write_and_publish_density_and_scale() {
         30.0,
     );
     assert!(
-        panel.density > before_density,
-        "the DENSITY dial in the box turns up"
+        shared.random_density() > before_density,
+        "the DENSITY dial in the box turns the device up"
     );
     assert!(panel.dirty);
-    run_in(&ctx, screen_rect, &mut panel, &shared, vec![]);
-    assert!(
-        (shared.repeat_random_density() - panel.density).abs() < 1e-6,
-        "the box publishes DENSITY into the device"
-    );
 
-    let before_scale = panel.scale;
+    let before_scale = shared.random_scale();
     panel.dirty = false;
     drag(
         &ctx,
@@ -458,13 +622,116 @@ fn the_box_dials_write_and_publish_density_and_scale() {
         b.scale.center(),
         30.0,
     );
-    assert_ne!(panel.scale, before_scale, "the SCALE dial in the box turns");
+    assert_ne!(
+        shared.random_scale(),
+        before_scale,
+        "the SCALE dial in the box turns the device"
+    );
     assert!(panel.dirty);
-    run_in(&ctx, screen_rect, &mut panel, &shared, vec![]);
+    assert!(
+        panel.scale_knob.is_none(),
+        "once the hand lets go the knob rests on the device's snapped scale"
+    );
+}
+
+#[test]
+fn the_box_dials_read_and_write_the_focused_devices_state() {
+    use acid_app::device::Scheme;
+    use acid_app::ui::strip::StripCell;
+
+    let screen_rect = design_screen();
+    let first = SharedState::for_kind(DeviceKind::Acid);
+    let second = SharedState::for_kind(DeviceKind::Acid);
+    first.set_random_density(0.25);
+    first.set_random_scale(acid_app::ui::scale::Scale::Minor);
+    second.set_random_density(0.75);
+    second.set_random_scale(acid_app::ui::scale::Scale::Dorian);
+    let cell = |number: usize| StripCell {
+        name: format!("ACID {number}"),
+        kind: DeviceKind::Acid,
+        number,
+        scheme: Scheme::Black,
+        running: false,
+        muted: false,
+        key_locked: false,
+        auto_locked: false,
+    };
+    let mut panel = PanelState::default();
+    panel.strip.cells = vec![cell(1), cell(2)];
+    panel.strip.selected = 0;
+    let ctx = Context::default();
+    let b = random_box::layout(&layout(screen_rect), DeviceKind::Acid);
+
+    let frame = run_frame(&ctx, screen_rect, &mut panel, &first, vec![]);
+    let texts = painted_text(&frame);
+    assert!(
+        texts.iter().any(|line| line == "25%"),
+        "the first device's density is on the dial: {texts:?}"
+    );
+    assert!(
+        texts.iter().any(|line| line == "MINOR"),
+        "the first device's scale is on the dial: {texts:?}"
+    );
+
+    drag(
+        &ctx,
+        screen_rect,
+        &mut panel,
+        &first,
+        b.density.center(),
+        20.0,
+    );
+    assert!(
+        first.random_density() > 0.25,
+        "the DENSITY dial turns the focused device"
+    );
+    assert!(
+        (second.random_density() - 0.75).abs() < 1e-6,
+        "the other device's density stays put"
+    );
+
+    // Switch devices: the dials read the arriving device's own state and the scale knob starts at rest.
+    panel.strip.selected = 1;
+    let frame = run_frame(&ctx, screen_rect, &mut panel, &second, vec![]);
+    let texts = painted_text(&frame);
+    assert!(
+        texts.iter().any(|line| line == "75%"),
+        "the second device's density is on the dial: {texts:?}"
+    );
+    assert!(
+        texts.iter().any(|line| line == "DORIAN"),
+        "the second device's scale is on the dial: {texts:?}"
+    );
+    assert!(
+        panel.scale_knob.is_none(),
+        "the arriving device's scale knob starts at rest"
+    );
+
+    drag(
+        &ctx,
+        screen_rect,
+        &mut panel,
+        &second,
+        b.scale.center(),
+        20.0,
+    );
+    assert_ne!(
+        second.random_scale(),
+        acid_app::ui::scale::Scale::Dorian,
+        "the SCALE dial turns the focused device"
+    );
     assert_eq!(
-        shared.repeat_random_scale(),
-        panel.scale,
-        "the box publishes SCALE into the device"
+        first.random_scale(),
+        acid_app::ui::scale::Scale::Minor,
+        "the other device's scale stays put"
+    );
+
+    panel.strip.selected = 0;
+    let frame = run_frame(&ctx, screen_rect, &mut panel, &first, vec![]);
+    let texts = painted_text(&frame);
+    assert!(
+        texts.iter().any(|line| line == "MINOR"),
+        "the first device kept its own scale: {texts:?}"
     );
 }
 
@@ -581,4 +848,455 @@ fn the_chopper_amount_dial_in_the_box_still_learns_and_changes_state() {
         (shared.chopper_amount() - before).abs() > 0.01,
         "turning AMOUNT changes the chopper's amount"
     );
+}
+
+#[test]
+fn the_roll_mode_caption_fits_its_key_at_every_scale() {
+    for window in [
+        Rect::from_min_size(Pos2::ZERO, vec2(700.0, 400.0)),
+        Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * 0.65),
+        design_screen(),
+        Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * 1.6),
+    ] {
+        let l = layout(window);
+        for kind in [
+            DeviceKind::PolySampler,
+            DeviceKind::Fm,
+            DeviceKind::Juno,
+            DeviceKind::Tx81z,
+            DeviceKind::RePlayer,
+        ] {
+            let (mut panel, shared) = face(kind);
+            let ctx = Context::default();
+            let output = run_frame(&ctx, window, &mut panel, &shared, vec![]);
+            let b = random_box::layout(&l, kind);
+            let placed = painted_text_rects(&output);
+            assert!(
+                placed
+                    .iter()
+                    .any(|(rect, text)| text == "POLY" && b.mode.expand(1.0).contains_rect(*rect)),
+                "{kind:?} at {window:?}: POLY does not fit the mode key {:?}: {placed:?}",
+                b.mode
+            );
+        }
+    }
+}
+
+#[test]
+fn the_roll_mode_key_appears_only_on_the_chord_faces_and_toggles_the_devices_mode() {
+    use acid_app::ui::randomise::RandomMode;
+
+    let screen_rect = design_screen();
+    let l = layout(screen_rect);
+    for kind in DeviceKind::ALL {
+        let (mut panel, shared) = face(kind);
+        let ctx = Context::default();
+        let b = random_box::layout(&l, kind);
+        let output = run_frame(&ctx, screen_rect, &mut panel, &shared, vec![]);
+        let texts = painted_text(&output);
+        if !kind.random_chords() {
+            assert_eq!(b.mode, Rect::NOTHING, "{kind:?}: no mode key");
+            assert!(
+                !texts.iter().any(|text| text == "POLY" || text == "MONO"),
+                "{kind:?}: paints no roll mode caption: {texts:?}"
+            );
+            continue;
+        }
+        assert_ne!(b.mode, Rect::NOTHING, "{kind:?}: mode key rect is empty");
+        assert_eq!(
+            shared.random_mode(),
+            RandomMode::Poly,
+            "{kind:?}: launches POLY"
+        );
+        assert!(
+            painted_text_rects(&output)
+                .iter()
+                .any(|(rect, text)| { text == "POLY" && b.mode.expand(1.0).contains_rect(*rect) }),
+            "{kind:?}: the mode key does not paint POLY at launch"
+        );
+        assert!(
+            painted_rects(&output).iter().any(|(rect, colour)| {
+                *colour == theme::BLACK.key_face
+                    && (rect.center() - b.mode.center()).length() < 1.0
+                    && (rect.width() - b.mode.width()).abs() < 1.0
+            }),
+            "{kind:?}: the POLY mode key is not dark at launch"
+        );
+        assert!(
+            !painted_rects(&output).iter().any(|(rect, colour)| {
+                *colour == theme::BLACK.led_on && (rect.center() - b.mode.center()).length() < 1.0
+            }),
+            "{kind:?}: the POLY mode key is lit at launch"
+        );
+
+        let poly_seen = hover(&ctx, &mut panel, &shared, screen_rect, b.mode.center());
+        let poly_tip = poly_seen.join(" ");
+        assert!(
+            poly_tip.contains("POLY")
+                && poly_tip.contains("MONO")
+                && poly_tip.contains("Click to switch to MONO"),
+            "{kind:?}: POLY mode tip: {poly_tip:?}"
+        );
+        assert!(
+            poly_seen
+                .iter()
+                .filter(|line| line.contains("In POLY") || line.as_str() == "POLY")
+                .all(|line| line.is_ascii()),
+            "{kind:?}: non-ASCII mode tip: {poly_seen:?}"
+        );
+
+        panel.dirty = false;
+        click_in(
+            &ctx,
+            screen_rect,
+            &mut panel,
+            &shared,
+            b.mode.center(),
+            Modifiers::default(),
+        );
+        assert_eq!(
+            shared.random_mode(),
+            RandomMode::Mono,
+            "{kind:?}: clicking the key switches to MONO"
+        );
+        assert!(
+            panel.dirty,
+            "{kind:?}: switching mode marks the session dirty"
+        );
+        let output = run_frame(&ctx, screen_rect, &mut panel, &shared, vec![]);
+        assert!(
+            painted_text_rects(&output)
+                .iter()
+                .any(|(rect, text)| { text == "MONO" && b.mode.expand(1.0).contains_rect(*rect) }),
+            "{kind:?}: the mode key does not paint MONO when lit"
+        );
+        assert!(
+            painted_rects(&output).iter().any(|(rect, colour)| {
+                *colour == theme::BLACK.led_on
+                    && (rect.center() - b.mode.center()).length() < 1.0
+                    && (rect.width() - b.mode.width()).abs() < 1.0
+            }),
+            "{kind:?}: the MONO mode key is not lit"
+        );
+        let mono_tip = hover(&ctx, &mut panel, &shared, screen_rect, b.mode.center()).join(" ");
+        assert!(
+            mono_tip.contains("MONO")
+                && mono_tip.contains("POLY")
+                && mono_tip.contains("Click to switch to POLY"),
+            "{kind:?}: MONO mode tip: {mono_tip:?}"
+        );
+
+        panel.dirty = false;
+        click_in(
+            &ctx,
+            screen_rect,
+            &mut panel,
+            &shared,
+            b.mode.center(),
+            Modifiers::default(),
+        );
+        assert_eq!(
+            shared.random_mode(),
+            RandomMode::Poly,
+            "{kind:?}: clicking the key again returns to POLY"
+        );
+        assert!(
+            panel.dirty,
+            "{kind:?}: switching back marks the session dirty"
+        );
+    }
+}
+
+#[test]
+fn the_roll_mode_key_wears_a_learn_outline_picks_its_target_and_does_not_toggle_while_choosing() {
+    use acid_app::midi::performance::{Binding, MidiInput, PerformanceMap};
+    use acid_app::random_control::RandomBoxControl;
+    use acid_app::ui::learn::Step;
+    use acid_app::ui::randomise::RandomMode;
+
+    let screen_rect = design_screen();
+    let l = layout(screen_rect);
+    let s = scale(screen_rect);
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
+    let ctx = Context::default();
+    let b = random_box::layout(&l, DeviceKind::PolySampler);
+    let target_colour = theme::palette(acid_app::device::Scheme::Black).learn_target;
+    let target = RandomBoxControl::Mode.learn_target(panel.face_device());
+
+    panel.learn = Step::Choosing;
+    let frame = run_frame(
+        &ctx,
+        screen_rect,
+        &mut panel,
+        &shared,
+        vec![Event::PointerMoved(b.mode.center())],
+    );
+    let bounds = panel::learn_highlight_bounds(b.mode, s);
+    assert!(
+        painted_strokes(&frame).iter().any(|(drawn, stroke)| {
+            stroke.color == target_colour
+                && (drawn.center() - bounds.center()).length() < 1.0
+                && (drawn.width() - bounds.width()).abs() < 1.0
+                && (drawn.height() - bounds.height()).abs() < 1.0
+        }),
+        "the mode key wears a learn outline while choosing"
+    );
+
+    // With the target mapped, the dynamic mode tip names the controller during learn.
+    panel.performance.install(PerformanceMap {
+        template: Some("X".to_string()),
+        port_match: None,
+        note_focus: false,
+        bindings: vec![Binding {
+            input: MidiInput::Cc {
+                channel: None,
+                cc: 33,
+            },
+            target,
+            source: Some("X".to_string()),
+        }],
+    });
+    let _ = hover(&ctx, &mut panel, &shared, screen_rect, b.mode.center());
+    let tip = hover(&ctx, &mut panel, &shared, screen_rect, b.mode.center()).join(" ");
+    assert!(
+        tip.contains("In POLY") && tip.contains("Mapped: X (CC 33 ANY)"),
+        "the mode key tooltip keeps its dynamic words and mapped detail: {tip:?}"
+    );
+
+    panel.dirty = false;
+    click_in(
+        &ctx,
+        screen_rect,
+        &mut panel,
+        &shared,
+        b.mode.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(
+        panel.learn,
+        Step::Listening(target),
+        "clicking the mode key during LEARN picks its target"
+    );
+    assert!(
+        panel.performance.learning(),
+        "picking the mode key starts listening for a controller"
+    );
+    assert_eq!(
+        shared.random_mode(),
+        RandomMode::Poly,
+        "clicking the mode key during LEARN changes no mode"
+    );
+    assert!(
+        !panel.dirty,
+        "clicking the mode key during LEARN marks nothing dirty"
+    );
+}
+
+#[test]
+fn every_random_box_control_wears_a_learn_outline_and_picks_without_acting() {
+    use acid_app::midi::performance::PerformanceTarget;
+    use acid_app::random_control::RandomBoxControl;
+    use acid_app::ui::learn::{self, Step};
+    use acid_app::ui::randomise::RandomMode;
+
+    let screen_rect = design_screen();
+    let l = layout(screen_rect);
+    let s = scale(screen_rect);
+    let target_colour = theme::palette(acid_app::device::Scheme::Black).learn_target;
+    let ctx = Context::default();
+
+    // Generic controls on ACID: REPEAT RANDOM, BARS (both arrow keys), NOW, DENSITY and SCALE.
+    let (mut panel, shared) = face(DeviceKind::Acid);
+    let b = random_box::layout(&l, DeviceKind::Acid);
+    let selector = arrow_selector::layout(b.bars);
+    let controls: Vec<(RandomBoxControl, Rect, f32)> = vec![
+        (RandomBoxControl::RepeatRandom, b.repeat_random, s),
+        (
+            RandomBoxControl::Bars,
+            selector.up,
+            transport::key_scale(selector.up),
+        ),
+        (
+            RandomBoxControl::Bars,
+            selector.down,
+            transport::key_scale(selector.down),
+        ),
+        (RandomBoxControl::Now, b.now, s),
+        (RandomBoxControl::Density, b.density, s),
+        (RandomBoxControl::Scale, b.scale, s),
+    ];
+    let pattern_before = shared.pattern();
+    for (control, rect, rect_scale) in controls {
+        let target = control.learn_target(panel.face_device());
+        learn::cancel(&panel.performance);
+        panel.learn = Step::Choosing;
+        let frame = run_frame(
+            &ctx,
+            screen_rect,
+            &mut panel,
+            &shared,
+            vec![Event::PointerMoved(rect.center())],
+        );
+        let bounds = panel::learn_highlight_bounds(rect, rect_scale);
+        assert!(
+            painted_strokes(&frame).iter().any(|(drawn, stroke)| {
+                stroke.color == target_colour
+                    && (drawn.center() - bounds.center()).length() < 1.0
+                    && (drawn.width() - bounds.width()).abs() < 1.0
+                    && (drawn.height() - bounds.height()).abs() < 1.0
+            }),
+            "{control:?} at {rect:?} wears a learn outline while choosing"
+        );
+        panel.dirty = false;
+        click_in(
+            &ctx,
+            screen_rect,
+            &mut panel,
+            &shared,
+            rect.center(),
+            Modifiers::default(),
+        );
+        assert_eq!(
+            panel.learn,
+            Step::Listening(target),
+            "{control:?} picks its RANDOM box target"
+        );
+        assert!(
+            panel.performance.learning(),
+            "{control:?} starts listening for a controller"
+        );
+        assert!(
+            !shared.repeat_random(),
+            "{control:?}: the learn click did not toggle REPEAT RANDOM"
+        );
+        assert_eq!(
+            shared.repeat_random_bars(),
+            1,
+            "{control:?}: the learn click did not step BARS"
+        );
+        assert_eq!(
+            *shared.pattern(),
+            *pattern_before,
+            "{control:?}: the learn click did not roll the pattern"
+        );
+        assert!(
+            (shared.random_density() - 0.5).abs() < 1e-6,
+            "{control:?}: the learn click did not turn DENSITY"
+        );
+        assert_eq!(
+            shared.random_scale(),
+            acid_app::ui::scale::Scale::Chromatic,
+            "{control:?}: the learn click did not turn SCALE"
+        );
+        assert!(
+            !panel.dirty,
+            "{control:?}: a learn pick marks nothing dirty"
+        );
+        assert!(matches!(target, PerformanceTarget::RandomBox { .. }));
+    }
+
+    // The roll-mode key on a chord face is its own learnable control.
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
+    let chord = random_box::layout(&l, DeviceKind::PolySampler);
+    let target = RandomBoxControl::Mode.learn_target(panel.face_device());
+    panel.learn = Step::Choosing;
+    panel.dirty = false;
+    click_in(
+        &ctx,
+        screen_rect,
+        &mut panel,
+        &shared,
+        chord.mode.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(panel.learn, Step::Listening(target));
+    assert_eq!(shared.random_mode(), RandomMode::Poly);
+    assert!(!panel.dirty);
+}
+
+#[test]
+fn random_box_hover_keeps_dynamic_tips_and_mapped_detail_during_learn() {
+    use acid_app::midi::performance::{Binding, MidiInput, PerformanceMap, PerformanceTarget};
+    use acid_app::random_control::RandomBoxControl;
+    use acid_app::ui::learn::Step;
+
+    let screen_rect = design_screen();
+    let l = layout(screen_rect);
+    let ctx = Context::default();
+    let (mut panel, shared) = face(DeviceKind::Acid);
+    let b = random_box::layout(&l, DeviceKind::Acid);
+    let selector = arrow_selector::layout(b.bars);
+    let device = panel.face_device();
+    let entries = [
+        (
+            RandomBoxControl::RepeatRandom,
+            41u8,
+            b.repeat_random.center(),
+            "step pattern",
+        ),
+        (
+            RandomBoxControl::Bars,
+            42,
+            selector.up.center(),
+            "How many bars",
+        ),
+        (
+            RandomBoxControl::Bars,
+            42,
+            selector.display.center(),
+            "How many bars",
+        ),
+        (
+            RandomBoxControl::Now,
+            43,
+            b.now.center(),
+            "Generate a random step pattern",
+        ),
+        (
+            RandomBoxControl::Density,
+            44,
+            b.density.center(),
+            "How full NOW",
+        ),
+        (
+            RandomBoxControl::Scale,
+            45,
+            b.scale.center(),
+            "Which notes NOW",
+        ),
+    ];
+    panel.performance.install(PerformanceMap {
+        template: Some("X".to_string()),
+        port_match: None,
+        note_focus: false,
+        bindings: RandomBoxControl::ALL
+            .into_iter()
+            .enumerate()
+            .filter(|(_, control)| !matches!(control, RandomBoxControl::Mode))
+            .map(|(index, control)| Binding {
+                input: MidiInput::Cc {
+                    channel: None,
+                    cc: 41 + index as u8,
+                },
+                target: control.learn_target(device),
+                source: Some("X".to_string()),
+            })
+            .collect(),
+    });
+    panel.learn = Step::Choosing;
+    for (control, cc, at, words) in entries {
+        let target = PerformanceTarget::RandomBox { device, control };
+        let _ = hover(&ctx, &mut panel, &shared, screen_rect, at);
+        let seen = hover(&ctx, &mut panel, &shared, screen_rect, at).join(" ");
+        assert!(
+            seen.contains(words),
+            "{control:?} keeps its dynamic tip: {seen:?}"
+        );
+        let mapped = format!("Mapped: X (CC {cc} ANY)");
+        assert!(
+            seen.contains(&mapped),
+            "{control:?} shows mapped detail ({mapped}): {seen:?}"
+        );
+        assert_eq!(target.label(), format!("DEV 1 {}", control.label()));
+    }
 }

@@ -154,18 +154,13 @@ fn the_last_device_cannot_go_and_the_cap_holds() {
 
 #[test]
 fn a_rack_from_a_saved_session_is_the_session_it_was() {
-    let saved = persist::SavedState {
-        bank: PatternBank::factory(),
-        knobs: persist::Knobs {
-            cutoff: 0.25,
-            ..Default::default()
-        },
-        ..Default::default()
-    };
+    let mut saved = persist::SavedState::default();
+    saved.devices[0].bank = PatternBank::factory();
+    saved.devices[0].knobs.cutoff = 0.25;
     let rack = Rack::from_saved(&saved);
     assert_eq!(rack.devices().len(), 1);
     assert!((rack.state().cutoff.get() - 0.25).abs() < 1e-6);
-    assert_eq!(rack.bank().current(), saved.bank.current());
+    assert_eq!(rack.bank().current(), saved.devices[0].bank.current());
 }
 #[test]
 fn a_device_number_is_never_reused() {
@@ -985,7 +980,7 @@ fn a_reordered_rack_saves_and_reopens_in_its_new_order() {
 fn a_saved_devices_virtual_through_filter_loads_as_all_ports() {
     use acid_app::midi::route::{InputFilter, Ports};
     let mut saved = acid_app::persist::SavedState::default();
-    let mut device = acid_app::persist::SavedDevice::from_mirror(&saved);
+    let mut device = acid_app::persist::SavedDevice::default();
     device.inputs.ports = Ports::Named(vec!["Midi Through:Midi Through Port-0 14:0".into()]);
     let mut silent = device.clone();
     silent.number = 2;

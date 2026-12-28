@@ -143,6 +143,17 @@ pub fn hover(
     hover_with(response, state, control, target, None);
 }
 
+/// Attach a computed tip's help with its mapped-controller detail, when a learn is running.
+pub fn hover_tip(
+    response: &eframe::egui::Response,
+    state: &PanelState,
+    control: tips::Tip,
+    target: PerformanceTarget,
+) {
+    let detail = mapped_detail(state, target);
+    tips::hover_tip_with(response, state.help(), control, detail.as_deref());
+}
+
 /// A knob's help with its value and, during learn, the mapped-controller detail, plus an optional surface detail line.
 pub fn hover_with_value(
     response: &eframe::egui::Response,
@@ -165,6 +176,18 @@ pub fn hover_value(
     value: impl FnOnce() -> String,
 ) {
     hover_with_value(response, state, control, target, None, value);
+}
+
+/// A computed knob tip's help with its value and, during learn, the mapped-controller detail.
+pub fn hover_tip_value(
+    response: &eframe::egui::Response,
+    state: &PanelState,
+    control: tips::Tip,
+    target: PerformanceTarget,
+    value: impl FnOnce() -> String,
+) {
+    let detail = mapped_detail(state, target);
+    tips::hover_tip_with_value(response, state.help(), control, detail.as_deref(), value);
 }
 
 /// Stop listening. The performance state must be told too, or the MIDI thread keeps swallowing inputs.

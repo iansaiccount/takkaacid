@@ -6,6 +6,7 @@ use acid_app::ui::PanelState;
 use acid_app::ui::layout::layout;
 use acid_app::ui::pattern_box;
 use acid_app::ui::random_box;
+use acid_app::ui::randomise::RandomMode;
 use acid_core::pattern::{Grid, Pattern, Step};
 use acid_core::pitch::Pitch;
 use eframe::egui::{Context, Event, Modifiers, Pos2, vec2};
@@ -157,7 +158,10 @@ fn the_density_knob_sets_how_full_a_roll_is() {
     let ctx = Context::default();
     let shared = lit_shared();
     let mut panel = PanelState::default();
-    assert_eq!(panel.density, acid_app::ui::randomise::DEFAULT_DENSITY);
+    assert_eq!(
+        shared.random_density(),
+        acid_app::ui::randomise::DEFAULT_DENSITY
+    );
 
     drag(
         &ctx,
@@ -167,31 +171,35 @@ fn the_density_knob_sets_how_full_a_roll_is() {
         30.0,
     );
     assert!(
-        panel.density > 0.5,
+        shared.random_density() > 0.5,
         "the knob should have turned up: {}",
-        panel.density
+        shared.random_density()
     );
     assert!(panel.dirty);
 
     // Dense enough to fill the pattern: every step sounds.
-    panel.density = 1.0;
+    shared.set_random_density(1.0);
     click(&ctx, &mut panel, &shared, now_centre());
     assert!(shared.pattern().iter().all(|step| step.on));
 }
 
 #[test]
 fn the_scale_knob_snaps_to_a_catalogue_entry() {
-    use acid_app::ui::scale::{Scale, scale_position};
+    use acid_app::ui::scale::Scale;
 
     let ctx = Context::default();
     let shared = lit_shared();
     let mut panel = PanelState::default();
-    assert_eq!(panel.scale, Scale::Chromatic);
+    assert_eq!(shared.random_scale(), Scale::Chromatic);
 
     drag(&ctx, &mut panel, &shared, box_layout().scale.center(), 30.0);
-    assert_ne!(panel.scale, Scale::Chromatic, "the knob should have moved");
-    // The face rests on a detent, never between two scales.
-    assert_eq!(panel.scale_knob, scale_position(panel.scale));
+    assert_ne!(
+        shared.random_scale(),
+        Scale::Chromatic,
+        "the knob should have moved"
+    );
+    // The face rests on a detent, never between two scales; the transient drag position is cleared on release.
+    assert!(panel.scale_knob.is_none());
     assert!(panel.dirty);
 }
 
@@ -202,9 +210,9 @@ fn randomise_obeys_the_density_and_scale() {
     let ctx = Context::default();
     let shared = lit_shared();
     let mut panel = PanelState::default();
-    // Both setters keep the knob and the setting in step; setting the field alone is undone on the next frame.
-    panel.set_density(0.0);
-    panel.set_scale(Scale::MinorPentatonic);
+    // The action reads the focused device's own density and scale.
+    shared.set_random_density(0.0);
+    shared.set_random_scale(Scale::MinorPentatonic);
 
     click(&ctx, &mut panel, &shared, now_centre());
     let after = shared.pattern();
@@ -220,6 +228,84 @@ fn randomise_obeys_the_density_and_scale() {
             .contains(&sounding[0].pitch.semitones()),
         "the roll strayed outside the chosen scale"
     );
+}
+
+#[test]
+fn now_on_a_chord_face_follows_the_device_mode() {
+    use acid_app::ui::scale::Scale;
+
+    for kind in [
+        DeviceKind::PolySampler,
+        DeviceKind::Fm,
+        DeviceKind::Juno,
+        DeviceKind::Tx81z,
+        DeviceKind::RePlayer,
+    ] {
+        let ctx = Context::default();
+        let (mut panel, shared) = face(kind);
+        let at = random_box::layout(&layout(screen()), kind).now.center();
+        run_on(&ctx, &mut panel, &shared, vec![]);
+        shared.set_random_density(1.0);
+        shared.set_random_scale(Scale::Chromatic);
+        shared.set_random_mode(RandomMode::Mono);
+
+        let before_steps = shared.pattern().steps;
+        click(&ctx, &mut panel, &shared, at);
+        let mono = *shared.pattern();
+        assert_eq!(
+            mono.steps, before_steps,
+            "{kind:?}: MONO leaves the step half alone"
+        );
+        assert_eq!(
+            mono.note_count(),
+            mono.len(),
+            "{kind:?}: MONO writes one note per cell at full density"
+        );
+        let mut starts = std::collections::BTreeSet::new();
+        for note in mono.notes() {
+            assert_eq!(note.length, 1, "{kind:?}: MONO notes are one cell");
+            assert!(
+                (36..=59).contains(&note.midi()),
+                "{kind:?}: MONO wrote MIDI {} outside C2-B3",
+                note.midi()
+            );
+            assert!(note.audible(), "{kind:?}: MONO wrote a silent note");
+            assert!(
+                starts.insert(note.start),
+                "{kind:?}: two MONO notes start on cell {}",
+                note.start
+            );
+        }
+        assert_eq!(starts.len(), mono.len(), "{kind:?}: every cell sounds");
+
+        shared.set_random_mode(RandomMode::Poly);
+        click(&ctx, &mut panel, &shared, at);
+        let poly = *shared.pattern();
+        assert_eq!(
+            poly.steps, before_steps,
+            "{kind:?}: POLY leaves the step half alone"
+        );
+        assert_eq!(
+            poly.note_count(),
+            3 * poly.len(),
+            "{kind:?}: POLY writes a triad per cell at full density"
+        );
+        for cell in 0..poly.len() {
+            let chord: Vec<_> = poly
+                .notes()
+                .filter(|note| usize::from(note.start) == cell)
+                .collect();
+            assert_eq!(chord.len(), 3, "{kind:?}: cell {cell} is not a triad");
+            assert!(
+                chord.iter().all(|note| note.length == 1),
+                "{kind:?}: cell {cell}'s chord does not fill the cell"
+            );
+            assert!(
+                chord.iter().all(|note| note.audible()),
+                "{kind:?}: cell {cell} wrote a silent chord tone"
+            );
+        }
+    }
 }
 
 #[test]
