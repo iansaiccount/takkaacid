@@ -98,8 +98,8 @@ with pickup, `DENSITY` is a dial with pickup and `NOW` is a trigger that rolls t
 `DENSITY`, `SCALE` and mode. The shipped templates do not map the amp dials, the LFO controls or the `RANDOM` box, so
 learn them with `LEARN`.
 
-The Juno-106 ([`31-the-juno-106`](31-the-juno-106.md)) is the warm-analog cousin: where the FM machine puts a DX7
-operator sum through the 303's tone stage, the Juno has its own DCO, cascaded-OTA filter and chorus.
+The JUNIOR ([`31-the-junior`](31-the-junior.md)) is the warm-analog cousin: where the FM machine puts a DX7
+operator sum through the 303's tone stage, the JUNIOR has its own DCO, cascaded-OTA filter and chorus.
 
-The TX81Z ([`32-the-tx81z`](32-the-tx81z.md)) is its four-operator sibling on the same tone stage, with eight
+The TEXZY ([`32-the-texzy`](32-the-texzy.md)) is its four-operator sibling on the same tone stage, with eight
 selectable operator waveforms and eight algorithms.
