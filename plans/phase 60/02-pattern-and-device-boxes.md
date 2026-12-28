@@ -156,69 +156,79 @@ technical debt.
 
 ---
 
-### Task 2: The PATTERN box (octave cluster, CLEAR, CHOPPER RESET, SHUFFLE, REVERSE)
+### Task 2: PATTERN and DEVICE modules; switch ACID, FM, TX81Z and JUNO to the three-box band
 
 **Files:**
-- Create: `rust/crates/acid-app/src/ui/pattern_box.rs`
-- Modify: `rust/crates/acid-app/src/ui/{row_perform.rs, random_box.rs, layout.rs, mod.rs, row_repeat_random.rs, chopper_panel.rs}`, delete `ui/perform.rs`
-- Test: `rust/crates/acid-app/tests/{perform_live,pattern_box_live,random_box_live,repeat_random_live,chopper_live,sampler_live,poly_sampler_live,clear_live,learn_live,panel_layout,face_groups_live}.rs`, `ui/layout.rs`/`ui/pattern_box.rs` unit tests
+- Create: `rust/crates/acid-app/src/ui/pattern_box.rs`, `rust/crates/acid-app/src/ui/device_box.rs`
+- Modify: `rust/crates/acid-app/src/ui/{row_perform.rs, random_box.rs, layout.rs, mod.rs, fm_panel.rs, tx81z_panel.rs, juno_panel.rs}`, `ui/mod.rs` acid path
+- Test: new `tests/pattern_box_live.rs`, `tests/device_box_live.rs`; update `rust/crates/acid-app/tests/{fm_live, tx81z_live, juno_live, panel_layout, face_groups_live, learn_live, performance_complete_live, transport_live}.rs`; unit tests in `pattern_box.rs`/`device_box.rs`
 
 **Interfaces:**
-- Consumes: `section_box::section(Column::Pattern)`, `section_box::cells`, `controls::switch_key`, `random_box::perform_knob`, `actions::{clear, reverse}`, `clear::is_armed/disarm`, `learn::outline/pick/hover_value`, `tips::{Clear, ChopperReset, OctaveDown, OctaveUp, Shuffle, Reverse}`.
-- Produces: `pattern_box::layout(&PanelLayout, DeviceKind) -> PatternBoxLayout` (empty on DRUMS), `pattern_box::draw(...)`; `panel`/`row_perform` draw PATTERN box and no left cluster; `Chopper::reset_cell` / `row_repeat_random::reset_cell` report the PATTERN `spares[1]` rect (or are replaced by `pattern_box` accessor and callers updated).
+- Consumes: `section_box::section(Column::Pattern)`, `section_box::section(Column::Device)`, `section_box::cells`, `arrow_selector::{layout, paint_arrow, paint_well}`, `controls::switch_key`, `random_box::perform_knob`, `actions::{clear, reverse}`, `clear::is_armed/disarm`, `learn::outline/pick/hover_value`, `tips::{Clear, ChopperReset, OctaveDown, OctaveUp, Shuffle, Reverse, TransposeUp, TransposeDown}`, `transport::Request::Transpose`, `fm_panel::draw_heading`, `tx81z_panel::draw_heading`, `juno_panel::draw_heading`.
+- Produces: `pattern_box::{PatternBoxLayout, layout(&PanelLayout, DeviceKind), draw(...)}` (empty on DRUMS); `device_box::{DeviceBoxLayout, layout(&PanelLayout, DeviceKind), top_cells(&DeviceBoxLayout, count), draw(...)}` (empty on DRUMS): `outer, heading, patch, top_keys, trans, trans_up, trans_down, trans_display`; `row_perform::draw` draws the new three-box path for `Acid | Fm | Juno | Tx81z` and keeps the old left-cluster/RANDOM path for `Sampler | PolySampler | Chopper | RePlayer` until Task 3 (old `ui::perform`/`patch_cell` stay alive for those faces).
 
-- [ ] **Step 1: Failing tests.** New/update tests: on every non-drum face the PATTERN box is painted at column 1 (border
-  `boxed::outline`, title `PATTERN` top-left), `DRUMS` has none; `CLEAR` key sits in `spares[0]` (bottom-left heading
-  slot, same geometry as LFO SHAPE), CHOPPER `RESET` in `spares[1]` (only on CHOPPER, same as LFO DEST), clears/reset
-  still work (CHOPPER reset no longer drawn by `random_box`); `OCT -` / octave readout / `OCT +` sit in
-  `cells(main_top, 3)`, transposition + readout + CLEAR disarm still work; `SHUFFLE` dial in `cells(main_bottom, 2)[0]`
-  still writes/publishes swing; `REVERSE` key in `cells(main_bottom, 2)[1]` (42 high, centred) toggles
-  `shared.is_reversed()`/`actions::reverse` and is learnable as `PerformanceTarget::Reverse` with id `pattern-reverse`;
-  learn targets OctaveDown/OctaveUp/Swing still pick/listen; fit at 700×400/0.65×/1.0×/1.6×; transport row still draws
-  its old `reverse` cell (transport unchanged).
+- [ ] **Step 1: Failing tests.** New/update tests for the switched faces (`Acid`, `Fm`, `Juno`, `Tx81z`): PATTERN box
+  painted at column 1 (`boxed::outline`, title `PATTERN` top-left), `DRUMS` none; `CLEAR` key in `spares[0]`
+  (bottom-left heading slot, same geometry as LFO SHAPE) clears with the same two-click arm; `OCT -` / octave readout
+  / `OCT +` sit in `cells(main_top, 3)` and transpose/readout/CLEAR-disarm still work; `SHUFFLE` dial in
+  `cells(main_bottom, 2)[0]` writes/publishes swing; `REVERSE` key in `cells(main_bottom, 2)[1]` (42 high, centred)
+  toggles `shared.is_reversed()`/`actions::reverse`, is learnable as `PerformanceTarget::Reverse` with id
+  `pattern-reverse`; learn targets OctaveDown/OctaveUp/Swing still pick/listen. DEVICE box at column 0 (title `DEVICE`),
+  312×112, aligned under ADSR: on FM/TX81Z/JUNO the patch heading button sits bottom-left in the heading column
+  (heading-column width × 42, centred in bottom row) and opens the same patch card; on ACID there is no heading; the
+  transpose selector is BARS-style right-aligned `100 × 42` in the bottom row: up arrow +1 / down -1 through
+  `Request::Transpose`, well shows signed value (`+0` dim at zero, accent otherwise) and `TRANS`, arrows learn
+  `TransposeUp`/`TransposeDown` with ids `device-transpose-up`/`-down`; fit and no overlap at 700×400/0.65×/1.0×/1.6×;
+  transport row still draws its old `reverse`, `transpose-down`, readout, `transpose-up`, `grid`, `learn` unchanged on
+  all faces (incl. DRUMS); unswitched faces (sampler/poly/chopper/replayer) keep their old performance band and tests
+  green.
 - [ ] **Step 2: Run and confirm failure.**
-- [ ] **Step 3: Implement.** `pattern_box` drawing as in the spec/layout; move CHOPPER RESET out of `random_box` into
-  `pattern_box`; rewrite `row_perform::draw` to call the box draws (PATTERN + RANDOM; DEVICE frame arrives in Task 3);
-  delete `ui/perform.rs` and `layout::perform_cells`; `PanelLayout.perform` becomes area-only (or remove `.cells`);
-  update panel callers/tests that used `perform::Perform` to the new `pattern_box` cells (keep id strings `octave-down`,
-  `octave-up`, `clear-pattern`, `shuffle`, `reset-pattern`; new `pattern-reverse`). Transport row untouched.
+- [ ] **Step 3: Implement.** `pattern_box` drawing as in the spec/layout (heading/title, spares CLEAR/RESET geometry
+  with RESET only on CHOPPER — CHOPPER still on old path this task so `random_box` keeps drawing RESET until Task 3;
+  top octave cells; bottom SHUFFLE dial + REVERSE key). `device_box` layout (heading title, patch rect = heading column
+  width × 42 centred in `main_bottom` left at `inner.left()`, `top_cells(count)` across `main_top`, trans selector rect
+  right-aligned `layout::BARS_WIDTH` × 42 centred in `main_bottom`) + draw (border, title, transpose selector with
+  `arrow_selector` geometry/painting: well paints signed semitones left + `TRANS` right dim; arrows carry learn
+  outline/pick + tips TransposeUp/Down and dispatch `Request::Transpose`). `row_perform::draw`: exhaustive match on
+  `state.showing_kind()` — new three-box path (`device_box::draw`, `pattern_box::draw`, `random_box::draw`) for
+  `Acid | Fm | Juno | Tx81z`, old left-cluster + `random_box::draw` path for `Sampler | PolySampler | Chopper | RePlayer`
+  (DRUMS never reaches row_perform). FM/TX81Z/JUNO heading draws receive `device_box::layout(...).patch`; Acid draws no
+  heading. Keep `row_transport.rs` and `drum_panel.rs` untouched; ids `octave-down`, `octave-up`, `clear-pattern`,
+  `shuffle`, `pattern-reverse`, `device-transpose-up`/`-down`.
 - [ ] **Step 4: Run gates** from `rust/`.
-- [ ] **Step 5: Commit** (`Add the PATTERN box`).
+- [ ] **Step 5: Commit** (`Add PATTERN and DEVICE boxes on the acid, FM, TX81Z and Juno faces`).
 
 ---
 
-### Task 3: The DEVICE box, face controls and the BARS-style transpose selector
+### Task 3: Switch the rich faces (SAMPLER, POLYSAMPLER, CHOPPER, RE-PLAYER) and remove the old performance-band code
 
 **Files:**
-- Create: `rust/crates/acid-app/src/ui/device_box.rs`
-- Modify: `rust/crates/acid-app/src/ui/{row_perform.rs, layout.rs, sampler_panel.rs, sample_stretch.rs, replayer_panel.rs, chopper_panel.rs, fm_panel.rs, tx81z_panel.rs, juno_panel.rs, break_card.rs, row_repeat_random.rs, mod.rs}`
-- Test: new `tests/device_box_live.rs`; update `rust/crates/acid-app/tests/{sampler_live, poly_sampler_live, replayer_live, chopper_live, fm_live, tx81z_live, juno_live, acid_live/panel_layout, transport_live, learn_live, performance_complete_live, random_box_live, face_groups_live}.rs`; unit tests in `device_box.rs`/`arrow_selector.rs`
+- Modify: `rust/crates/acid-app/src/ui/{row_perform.rs, layout.rs, sampler_panel.rs, sample_stretch.rs, replayer_panel.rs, chopper_panel.rs, break_card.rs, row_repeat_random.rs, random_box.rs, mod.rs}`; delete `ui/perform.rs`
+- Test: update `rust/crates/acid-app/tests/{sampler_live, poly_sampler_live, replayer_live, chopper_live, perform_live, random_box_live, repeat_random_live, clear_live, face_groups_live, learn_live, performance_complete_live, panel_layout}.rs`; extend `pattern_box_live.rs`/`device_box_live.rs` for the rich faces
 
 **Interfaces:**
-- Consumes: `section_box::section(Column::Device)`, `section_box::cells`, `arrow_selector`, `controls::switch_key`, face heading draws (`sampler_panel::draw_heading`, `break_card::draw_heading`, `replayer_panel::draw_heading`, `fm_panel::draw_heading`, `tx81z_panel::draw_heading`, `juno_panel::draw_heading`), `sample_stretch::draw`/`draw_quality`, `replayer_panel::draw_keys`, `transport::Request::Transpose`.
-- Produces: `device_box::layout(&PanelLayout, DeviceKind) -> DeviceBoxLayout` (empty on DRUMS): `outer, heading, patch, main_top, main_bottom, trans, trans_up, trans_down, trans_display`; `device_box::top_cells(&DeviceBoxLayout, count) -> Vec<Rect>`; `device_box::draw(...)` draws border/title/transpose selector; face cell helpers (`stretch_cell`, `quality_cell`, `heading_cell`, `repitch_rect`, `restart_rect`) delegate to it.
+- Consumes: `pattern_box::layout`/`draw`, `device_box::layout`/`draw`/`top_cells` from Task 2, face heading/key draws (`sampler_panel::draw_heading`, `break_card::draw_heading`, `replayer_panel::draw_heading`, `sample_stretch::draw`/`draw_quality`, `replayer_panel::draw_keys`, `chopper_panel::draw_stretch`/`draw_quality`).
+- Produces: all non-drum faces on the three-box band; old performance-band pieces removed (`ui::perform`, `layout::perform_cells`, `layout::patch_cell`, `row_repeat_random` upper-row cell helpers, `row_perform` old path); CHOPPER RESET drawn from `pattern_box` spare slot 1 and removed from `random_box`; face cell helpers delegate to `device_box` cells.
 
-- [ ] **Step 1: Failing tests.** `device_box_live`/unit: on every non-drum face the DEVICE box is at column 0 (border
-  `boxed::outline`, title `DEVICE`), 312×112, aligned under ADSR, `DRUMS` none; on SAMPLER/POLYSAMPLER/CHOPPER the
-  patch/sample/break heading button sits bottom-left in the heading column (opens its existing card) and `STRETCH`/
-  `QUALITY` in `top_cells(2)` work and learn as before; on RE-PLAYER heading button + `REPITCH`/`RESTART`/`STRETCH`/
-  `QUALITY` in `top_cells(4)` work/learn; on FM/TX81Z/JUNO heading button + transpose selector only; on ACID transpose
-  selector only (no heading); transpose selector is BARS-style right-aligned `100 × 42` in bottom row: up arrow adds
-  +1 / down -1 through `Request::Transpose` (not a direct write), well shows signed value (`+0` dim at zero, accent
-  otherwise) and `TRANS`, learn outline/pick/listen and CC drive `TransposeUp`/`TransposeDown`, new ids
-  `device-transpose-up`/`-down`; fit and no overlap at 700×400/0.65×/1.0×/1.6×; transport row's `transpose-down`,
-  readout, `transpose-up`, `reverse`, `grid`, `learn` still drawn and unchanged on every face (incl. DRUMS).
+- [ ] **Step 1: Failing tests.** Extend the Task 2 tests to `Sampler`/`PolySampler`/`Chopper`/`RePlayer`: PATTERN box
+  on each; CHOPPER `RESET` in `spares[1]` (and no longer drawn by `random_box`), other faces no RESET; DEVICE box on each;
+  patch/sample/break heading button in DEVICE heading column opens its existing card; `STRETCH`/`QUALITY` in
+  `device_box::top_cells(2)` on sampler/poly/chopper, `REPITCH`/`RESTART`/`STRETCH`/`QUALITY` in `top_cells(4)` on
+  re-player, working and learnable as before; transpose selector works/learns as in Task 2; fit/no-overlap at
+  700×400/0.65×/1.0×/1.6×; DRUMS none; transport row unchanged; update old tests that used `perform::Perform`,
+  `perform_cells`, `patch_cell`, `row_repeat_random::{stretch_cell,quality_cell,reset_cell}` etc. to the box cells.
 - [ ] **Step 2: Run and confirm failure.**
-- [ ] **Step 3: Implement.** `device_box` layout/draw + transpose selector (reuse `arrow_selector`; display well paints
-  signed semitones and `TRANS`; arrows use `switch_key`? — use the same arrow-key painting/`key_face`/`paint_arrow`
-  path as BARS, with learn highlight/pick + `tips::Control::TransposeUp`/`Down`; click sets
-  `state.transport_request = Some(transport::Request::Transpose(±1))` when not learning, picks the target when
-  learning; well reads `shared.transpose()`). Move face heading/key cells to `device_box` layout via existing public
-  helpers; remove `layout::patch_cell`, `row_repeat_random::{stretch_cell,quality_cell,reset_cell}` (or keep thin
-  delegates where public callers/tests use them — no dead `pub`); `row_perform::draw` draws DEVICE frame/transpose,
-  PATTERN, RANDOM. Leave `row_transport.rs` byte-for-byte behaviour unchanged; `drum_panel` untouched.
+- [ ] **Step 3: Implement.** Switch `row_perform::draw` to always draw DEVICE + PATTERN + RANDOM for non-drums (remove
+  old left-cluster branch); move CHOPPER RESET drawing out of `random_box` into `pattern_box`; change face heading/key
+  helpers (`sampler_panel::heading_cell`, `break_card::heading_cell`, `replayer_panel::heading_cell`,
+  `sample_stretch::{stretch_cell,quality_cell}`, `chopper_panel::{stretch_cell,quality_cell,reset_cell}`,
+  `replayer_panel::{repitch_rect,restart_rect,stretch_rect,quality_rect}`, `layout::patch_cell`) to delegate to
+  `device_box`/`pattern_box` cells or update their callers/tests; delete `ui::perform` and `layout::{perform_cells,
+  patch_cell}` and `row_repeat_random` if empty (remove module export), simplify `PanelLayout.perform` to the shared row
+  `area`; keep existing egui ids for moved controls (new only `pattern-reverse`, `device-transpose-up`/`-down`); leave
+  `row_transport.rs` and `drum_panel.rs` untouched.
 - [ ] **Step 4: Run gates** from `rust/`.
-- [ ] **Step 5: Commit** (`Add the DEVICE box and BARS-style transpose selector`).
+- [ ] **Step 5: Commit** (`Switch the remaining faces to the PATTERN and DEVICE boxes`).
 
 ---
 
@@ -286,7 +296,11 @@ technical debt.
   `layout.rs` (`box_columns` vs knob band); `tests/random_box_live.rs` unchanged and green. Gates: `cargo nextest run
   --workspace` (2861 passed, 1 skipped), clippy `-D warnings`, `cargo fmt --check` all green. Commit:
   `Extract shared section-box geometry and arrow selector`.
-- **Task 2 (PATTERN box)** — not started.
-- **Task 3 (DEVICE box + transpose selector)** — not started.
+- **Task 2 (PATTERN/DEVICE modules + switch ACID, FM, TX81Z, JUNO)** — not started.
+- **Task 3 (Switch SAMPLER/POLYSAMPLER/CHOPPER/RE-PLAYER, remove old band)** — not started.
+- **Ruling (task split):** Tasks 2–3 split along the simple/rich face seam so every commit keeps gates green: Task 2 builds
+  both box modules and switches Acid/FM/TX81Z/Juno (old left-cluster path stays alive for the rich faces); Task 3
+  switches Sampler/PolySampler/Chopper/RePlayer, moves CHOPPER RESET to PATTERN and removes the old performance-band
+  code.
 - **Task 4 (Guide, pins, help, screenshots)** — not started (screenshots blocked on player check).
 - **Task 5 (Review, fixes, PR)** — not started.
