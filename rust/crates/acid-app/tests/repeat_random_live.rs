@@ -607,11 +607,9 @@ fn the_repeat_random_cluster_fits_the_random_box_at_every_scale() {
                 let reset = pattern_box::layout(&l, kind).reset;
                 let amount = b.scale;
                 let spare = section_box::section(&l, section_box::Column::Pattern).spares[1];
-                assert!(
-                    (reset.left() - spare.left() - 4.0 * factor).abs() < 0.05
-                        && (reset.width() - spare.width()).abs() < 0.05
-                        && (reset.height() - spare.height()).abs() < 0.05,
-                    "CHOPPER at {factor}x: RESET is the PATTERN box's second spare, nudged right"
+                assert_eq!(
+                    reset, spare,
+                    "CHOPPER at {factor}x: RESET is the PATTERN box's second spare"
                 );
                 assert!(
                     pattern_box::layout(&l, kind).outer.contains_rect(reset),

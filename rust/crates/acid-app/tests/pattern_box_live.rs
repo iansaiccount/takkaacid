@@ -141,15 +141,11 @@ fn the_pattern_box_is_painted_in_the_middle_column_and_absent_on_drums() {
 }
 
 #[test]
-fn clear_sits_in_the_first_spare_slot_nudged_right_and_takes_two_clicks() {
+fn clear_sits_in_the_first_spare_slot_and_takes_two_clicks() {
     let l = layout(design_screen());
     let b = pattern_box::layout(&l, DeviceKind::Acid);
     let s = section_box::section(&l, Column::Pattern);
-    assert!((b.clear.left() - s.spares[0].left() - 4.0).abs() < 0.05);
-    assert!((b.clear.width() - s.spares[0].width()).abs() < 0.05);
-    assert!((b.clear.height() - s.spares[0].height()).abs() < 0.05);
-    assert!(s.heading.contains_rect(b.clear));
-    assert!(b.clear.left() > s.spares[0].left() && b.clear.right() < s.heading.right());
+    assert_eq!(b.clear, s.spares[0]);
     let lfo = boxed::rects(ui_layout::knob_rows(l.knobs.area).lfo[0].area).extras[0];
     assert!((b.clear.width() - lfo.width()).abs() < 0.05);
     assert!((b.clear.height() - lfo.height()).abs() < 0.05);
@@ -465,13 +461,7 @@ fn chopper_reset_is_in_the_pattern_box_second_spare_and_only_chopper_paints_it()
     let l = layout(design_screen());
     let b = pattern_box::layout(&l, DeviceKind::Chopper);
     let s = section_box::section(&l, Column::Pattern);
-    assert!(
-        (b.reset.left() - s.spares[1].left() - 4.0).abs() < 0.05,
-        "CHOPPER RESET is the DEST spare slot, nudged right with CLEAR"
-    );
-    assert!((b.reset.width() - s.spares[1].width()).abs() < 0.05);
-    assert!((b.reset.height() - s.spares[1].height()).abs() < 0.05);
-    assert!(s.heading.contains_rect(b.reset));
+    assert_eq!(b.reset, s.spares[1], "CHOPPER RESET is the DEST spare slot");
     assert!((b.reset.left() - b.clear.right() - theme::GAP).abs() < 0.05);
     assert!(!b.reset.intersects(b.clear));
     let random = random_box::layout(&l, DeviceKind::Chopper);
@@ -539,34 +529,6 @@ fn chopper_reset_is_in_the_pattern_box_second_spare_and_only_chopper_paints_it()
                 .iter()
                 .any(|(_, text)| text == "RESET"),
             "{kind:?}: only the CHOPPER paints RESET"
-        );
-    }
-}
-
-#[test]
-fn unlit_small_boxed_keys_wear_a_one_pixel_outline() {
-    let ctx = Context::default();
-    let l = layout(design_screen());
-    for (kind, rect) in [
-        (
-            DeviceKind::Acid,
-            pattern_box::layout(&l, DeviceKind::Acid).clear,
-        ),
-        (
-            DeviceKind::Chopper,
-            pattern_box::layout(&l, DeviceKind::Chopper).reset,
-        ),
-    ] {
-        let (mut panel, shared) = face(kind);
-        let output = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
-        assert!(
-            painted_strokes(&output).iter().any(|(drawn, stroke)| {
-                stroke.width == 1.0
-                    && stroke.color == theme::BLACK.silkscreen_dim
-                    && (drawn.min - rect.min).length() < 0.5
-                    && (drawn.max - rect.max).length() < 0.5
-            }),
-            "{kind:?}: the unlit spare key wears a 1 px silkscreen edge"
         );
     }
 }

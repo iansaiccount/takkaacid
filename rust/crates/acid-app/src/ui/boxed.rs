@@ -254,8 +254,7 @@ pub fn paint_knob(
     );
 }
 
-/// Paint one boxed key, lit or unlit, with its caption fitted to the key's width. A lit key is the amber slab; an unlit
-/// key keeps its face and wears a 1 px silkscreen edge so it still reads as a key on the dark panel.
+/// Paint one boxed key, lit or unlit, with its caption fitted to the key's width.
 pub fn paint_key(
     painter: &Painter,
     rect: Rect,
@@ -286,14 +285,6 @@ pub fn paint_key_revealed(
             palette.key_face
         },
     );
-    if !lit {
-        painter.rect_stroke(
-            rect,
-            theme::KEY_CORNER * scale,
-            palette.silkscreen_stroke(1.0),
-            egui::StrokeKind::Inside,
-        );
-    }
     let font = fitted_font(
         painter,
         caption,

@@ -361,8 +361,7 @@ fn the_sample_face_keys_fit_at_every_scale() {
             );
         }
 
-        // The CHOPPER's STRETCH and QUALITY share the same two key cells; RESET is the PATTERN box's second spare,
-        // nudged right with CLEAR.
+        // The CHOPPER's STRETCH and QUALITY share the same two key cells; RESET is the PATTERN box's second spare.
         let kind = DeviceKind::Chopper;
         let device = device_box::layout(&l, kind);
         let cells = device_box::key_cells(&device, 2);
@@ -372,10 +371,7 @@ fn the_sample_face_keys_fit_at_every_scale() {
         assert_eq!(chopper_quality, cells[1], "CHOPPER at {factor}x");
         let chopper_reset = chopper_panel::reset_cell(&l, kind);
         let spare = section_box::section(&l, section_box::Column::Pattern).spares[1];
-        let unit = band.height() / acid_app::ui::layout::PERFORM_BAND_HEIGHT;
-        assert!((chopper_reset.left() - spare.left() - 4.0 * unit).abs() < 0.05);
-        assert!((chopper_reset.width() - spare.width()).abs() < 0.05);
-        assert!((chopper_reset.height() - spare.height()).abs() < 0.05);
+        assert_eq!(chopper_reset, spare);
         let pattern = pattern_box::layout(&l, kind);
         let random = random_box::layout(&l, kind);
         assert!(
