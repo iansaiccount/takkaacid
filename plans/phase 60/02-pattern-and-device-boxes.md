@@ -334,6 +334,19 @@ technical debt.
   `learn_live`, `break_banks_live`, `face_groups_live`, `panel_layout` and `shortcuts_live`. Gates: `cargo nextest run
   --workspace` (2882 passed, 1 skipped), clippy `-D warnings`, `cargo fmt --check` all green. Commit:
   `Switch the remaining faces to the PATTERN and DEVICE boxes`.
+- **Player review adjustments (three-box band)** — done: `PATTERN`'s `CLEAR` and CHOPPER `RESET` nudged 4 design px right of the
+  spare slot's left wall (`pattern_box::SPARE_INSET`, still one `GAP` apart and inside the heading column); unlit small boxed keys
+  wear a 1 px inside `silkscreen_stroke(1.0)` outline at `KEY_CORNER` radius (`boxed::paint_key_revealed`, lit keys unchanged);
+  `DEVICE` rows swapped — the top row (`main_top`, 42 high) holds the patch/sample/break heading button from `main_top.left()` to
+  one `GAP` left of the right-aligned `BARS_WIDTH` transpose selector, and the bottom row (`main_bottom`) holds the face's keys
+  through renamed `device_box::key_cells` (full cell width, 42 high, centred vertically), with all callers, docs and geometry tests
+  updated; transpose well label shortened from `TRANS` to `TR`. Tests: new `pattern_box_live`
+  `unlit_small_boxed_keys_wear_a_one_pixel_outline` plus updated `pattern_box`/`device_box`/`layout` unit tests and
+  `pattern_box_live`, `device_box_live`, `panel_layout`, `chopper_live`, `replayer_live`, `sampler_live`, `poly_sampler_live`,
+  `random_box_live`, `repeat_random_live` geometry/click expectations. No guide, help or screenshot changes yet (player checks the
+  layout before screenshots). Gates: `cargo nextest run --workspace` (2883 passed, 1 skipped), clippy `-D warnings`,
+  `cargo fmt --check` all green. Commit: `5e24204` (`Nudge CLEAR, outline unselected small keys, reorder DEVICE rows and shorten
+  TRANS`).
 - **Ruling (task split):** Tasks 2–3 split along the simple/rich face seam so every commit keeps gates green: Task 2 builds
   both box modules and switches Acid/FM/TX81Z/Juno (old left-cluster path stays alive for the rich faces); Task 3
   switches Sampler/PolySampler/Chopper/RePlayer, moves CHOPPER RESET to PATTERN and removes the old performance-band
