@@ -168,18 +168,18 @@ takka_first}`; `ceazy_banks::{CEAZY_BANK = "ceazy", TAKKA_TITLE = "TakkaCeazy", 
 resolve, has_voice, missing_notice_with, imported_voice_name}`; `persist::SavedCeazyBank { name: String, voices:
 Vec<PackedCeazyVoice> }` (serde, no version move). `fill_if_silent_with` comes in Task 3b once state fields exist.
 
-- [ ] **Step 1: Failing tests.** `tests/ceazy_patches.rs`: 32 distinct ASCII names, `CEAZY INIT` first, `RAVE
+- [x] **Step 1: Failing tests.** `tests/ceazy_patches.rs`: 32 distinct ASCII names, `CEAZY INIT` first, `RAVE
   ORGAN` present, every voice compiles to a `CeazyPatch` and is original data; `tests/ceazy_banks.rs`: `banks(&[])`
   has 11 built-ins in order (`TakkaCeazy` + 10 named banks) with exact voice counts (32, 70, 22, 3, 10, 10, 11, 2,
   39, 55, 10), every bank parses and the 232 SynthLib voices round-trip raw bytes, names count equals voices,
   `METAL BASS 1` is in `Bass`, `CREDITS.md` mentions SynthLib and the documented exception, resolve/missing-notice
   behaviour and imported `VOICE nn` names. Run tests — FAIL.
-- [ ] **Step 2: Implement** the 32-voice original `TakkaCeazy` bank (including `CEAZY INIT`, `RAVE ORGAN` modelled
+- [x] **Step 2: Implement** the 32-voice original `TakkaCeazy` bank (including `CEAZY INIT`, `RAVE ORGAN` modelled
   on CZ-101 factory #6 `ELEC. ORGAN` — two-line detuned organ — and original bass/keys/pad/lead/bell/FX voices;
   no SynthLib or Casio bytes), the bank catalogue including the ten `.syx`/`.names` files and provenance doc, and
   `SavedCeazyBank`.
-- [ ] **Step 3: Run gates** from `rust/`: nextest, clippy, fmt check green.
-- [ ] **Step 4: Update Progress** and commit — `feat(app): CEAZY starter and bundled bank catalogue`.
+- [x] **Step 3: Run gates** from `rust/`: nextest, clippy, fmt check green.
+- [x] **Step 4: Update Progress** and commit — `feat(app): CEAZY starter and bundled bank catalogue`.
 
 ### Task 3b: `DeviceKind::Ceazy`, state, renderer and save file (acid-app)
 
@@ -365,4 +365,33 @@ clear); add `img/README.md` row + picture-session line; kill every app/Xvfb star
   warp, ring/noise paired-only, ADSR seed vs moved override on both lines, release retirement, idle/panic silence and
   stereo/pan, wrapper and token release) and `tests/ceazy_no_alloc.rs` (oscillator, vibrato, machine and wrapper render
   allocate nothing). **Gates (from `rust/`):** `cargo nextest run --workspace` 2914 passed / 1 skipped;
+  `cargo clippy --workspace --all-targets -- -D warnings` green; `cargo fmt --check` green. No app/Xvfb launched.
+
+
+- **Task 3a — done (2026-12-28).** Added the CEAZY starter bank and bundled bank catalogue
+  (`rust/crates/acid-app/src/ceazy_patches.rs`, `ceazy_banks.rs`; registered both in `src/lib.rs`; added only
+  `persist::SavedCeazyBank` to `src/persist.rs`; staged the ten `ceazy_banks/*.{syx,names}` files and `CREDITS.md`;
+  tests `tests/ceazy_patches.rs`, `tests/ceazy_banks.rs`), commit `feat(app): CEAZY starter and bundled bank catalogue`.
+  **What landed:** 32 original `TakkaCeazy` voices authored as a typed `CeazyVoiceSpec` table compiled through the
+  `CeazyPatch` setters, with `CEAZY INIT` equal to `default_patch()` and `RAVE ORGAN` a `1+1'` detuned Square
+  two-line organ with vibrato (modelled on CZ-101 preset #6 `ELEC. ORGAN`); the bank catalogue with
+  `CEAZY_BANK = "ceazy"` / `TAKKA_TITLE = "TakkaCeazy"`, the ten SynthLib banks in order
+  (`bass` 70, `lead` 22, `organ` 3, `keys-pluck` 10, `bells-mallets` 10, `pads-strings` 11, `brass-horns` 2,
+  `drums-percussion` 39, `sound-fx` 55, `user-misc` 10), `banks`, `resolve`, `has_voice`,
+  `missing_notice_with`, `imported_voice_name` (`VOICE nn`), and `SavedCeazyBank` serde. No `SAVE_VERSION`,
+  `DeviceKind`, state or renderer change (Task 3b scope untouched).
+  **Rulings/notes recorded:** `banks(&[])` lists 11 built-in banks; only the `.names` sidecars name the SynthLib
+  voices (`METAL BASS 1` is the 9th in `bass`), and the two downloaded non-`0x60` program slots in `bass.syx` /
+  `pads-strings.syx` are canonicalised only at the message program byte by `encode_single_voice` while all 128
+  logical voice bytes and every other message byte round-trip exactly (asserted per voice for all 232). The
+  authored `TakkaCeazy` bank shares no 128-byte voice with any SynthLib bank (asserted), and `CREDITS.md`/module
+  doc state SynthLib provenance, owner-directed documented exception and not-CC0 status. `RAVE ORGAN` uses
+  `LineSelect::OnePlusOne`, `detune_fine = 10`, Square on both lines and vibrato depth 12.
+  **Tests:** `tests/ceazy_patches.rs` (6: 32 unique ASCII names with `CEAZY INIT` first and `RAVE ORGAN` present,
+  init equals `default_patch()`, `RAVE ORGAN` organ shape, packed round-trips, timbre span across all line
+  selects/waveforms/modulations/vibrato shapes/octaves plus non-silent machine render for all 32, provenance
+  prose) and `tests/ceazy_banks.rs` (10: 11-bank order/counts/names, all 232 voices parse and round-trip raw
+  bytes and resolve by name, `METAL BASS 1` in `bass`, starter/SynthLib byte disjointness, starter and unknown
+  resolution/fallback notice, imported `VOICE nn` naming/shadowing, `SavedCeazyBank` JSON round-trip, provenance
+  prose and `CREDITS.md` facts). **Gates (from `rust/`):** `cargo nextest run --workspace` 2930 passed / 1 skipped;
   `cargo clippy --workspace --all-targets -- -D warnings` green; `cargo fmt --check` green. No app/Xvfb launched.

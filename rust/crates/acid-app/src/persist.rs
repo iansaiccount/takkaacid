@@ -4769,6 +4769,13 @@ pub struct SavedTx81zBank {
     pub voices: Vec<PackedTexzyVoice>,
 }
 
+/// One imported CEAZY SysEx bank as stored under `<data>/ceazy/<name>.json`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedCeazyBank {
+    pub name: String,
+    pub voices: Vec<acid_core::ceazy::PackedCeazyVoice>,
+}
+
 /// Why importing a Juno-106 `.syx` file failed.
 #[derive(Debug)]
 pub enum JunoImportError {

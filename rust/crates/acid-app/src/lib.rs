@@ -3,6 +3,8 @@ pub mod arrangement;
 pub mod audio;
 pub mod automation;
 pub mod break_banks;
+pub mod ceazy_banks;
+pub mod ceazy_patches;
 pub mod chopper_control;
 pub mod chopper_stretch;
 pub mod clipboard;
