@@ -238,8 +238,8 @@ does nothing for `CardAnswer::ImportSysex` until Task 5 (the TX81Z Task 4 preced
 - [x] **Step 2: Implement** catalogues, tips, face drawing over `layout::knob_rows`/`boxed`/`row_env`/`stepper`,
   heading, patch-card adapter and request handling; replace Task 3's interim face/selector arms; wire every face
   match/selector id; update existing picker/face-group/learn-highlight expectations for the tenth kind.
-- [ ] **Step 3: Run gates** — nextest, clippy, fmt check green.
-- [ ] **Step 4: Update Progress** and commit — `feat(ui): CEAZY curated face and patch browser`.
+- [x] **Step 3: Run gates** — nextest, clippy, fmt check green.
+- [x] **Step 4: Update Progress** and commit — `feat(ui): CEAZY curated face and patch browser`.
 
 ### Task 5: CEAZY SysEx import and user banks (acid-app)
 
@@ -293,10 +293,10 @@ clear); add `img/README.md` row + picture-session line; kill every app/Xvfb star
 
 **Files:** any file findings require; this plan's `## Progress`.
 
-- [ ] **Step 1: Review.** Dispatch a fresh read-only strong-tier reviewer with the design's and this plan's
+- [x] **Step 1: Review.** Dispatch a fresh read-only strong-tier reviewer with the design's and this plan's
   Files/Interfaces blocks and the branch diff against the baseline (`main` once the stacked baseline PR #111
   lands; otherwise the phase-62 baseline commit `1408bf3`, noted in Progress). It reports; it does not edit.
-- [ ] **Step 2: Act on findings.** Fix every Critical/Important finding and every executable Minor; record
+- [x] **Step 2: Act on findings.** Fix every Critical/Important finding and every executable Minor; record
   dispositions (including any stood ruling and its cost) in Progress; re-run all gates and the guide check.
 - [ ] **Step 3: Commit, push and open the PR** (never push to `main`) after gates are green; record PR URL in
   Progress.
@@ -525,3 +525,50 @@ clear); add `img/README.md` row + picture-session line; kill every app/Xvfb star
   was present to disturb).
   **Gates:** `./docs/guide/check.sh` (from repo root) — `guide: ok`; from `rust/`: `cargo nextest run --workspace` 2970
   passed / 1 skipped, `cargo clippy --workspace --all-targets -- -D warnings` green, `cargo fmt --check` green.
+
+- **Task 7 — review and fix pass done (2026-12-28); push/PR step left for the parent.** Fresh read-only reviewer
+  judged the diff against baseline `1408bf3` at HEAD `32b9a47` (report in `.superpowers/sdd/task-7-review-report.md`,
+  not persisted by the read-only child); verdict **BLOCK** with 4 Important and 5 Minor findings. All nine are settled
+  in commit `f7bbb62` (`fix: address CEAZY branch review findings`) plus this plan update:
+  1. **Important — truncated SysEx header panic (fixed).** `parse_sysex` now resolves the message length and checks
+     `remaining < message_len` before reading the program byte, so `[F0,44,00,00,70,20]` returns
+     `SysexError::WrongLength` instead of indexing past the message; regression cases for 5-, 6- and 7-byte truncated
+     headers added to `malformed_messages_are_rejected` in `tests/ceazy_sysex.rs`.
+  2. **Important — NOISE static one-shot pitch jump (fixed).** `CeazyVoice::tick` now re-evaluates the xorshift
+     noise bit every 8 samples (`noise_counter & 7 == 0`), matching MAME's uPD933 cadence and the plan/guide wording.
+     `ring_and_noise_modulate_only_in_paired_modes` now also renders a fixed +32-semitone detune and asserts the
+     noise render differs from both `Off` (constant 0) and that fixed detune (constant +32), proving the modulation
+     varies over time; paired-only behaviour is still asserted (`1`/`2` modes unchanged).
+  3. **Important — face frames rewrote out-of-range `DETUNE OCT` (fixed).** `CeazyKnob::publish` now compares the
+     clamped current value (`current.min(field.max) == target`) so an untouched display-out-of-range field (a real
+     dump's octave 7) is never re-published; live test
+     `an_out_of_range_detune_octave_survives_a_face_frame_until_the_dial_turns` loads an octave-7 voice, asserts its
+     `to_packed()` bytes are unchanged after a frame, and asserts a dial turn still writes octave 1.
+  4. **Important — CEAZY controls stayed live during LEARN (fixed).** `ui/ceazy_panel.rs` now reads
+     `learn::active(state.learn)`: dials draw with a scratch position and skip publish/dirty, `LINE` ignores stepper
+     deltas, and `RING`/`NOISE`/`DOWN`/`UP` ignore clicks while learning. Live test
+     `the_ceazy_face_controls_are_inert_while_learning` drags every dial, clicks `LINE` up/down and every key in
+     `Step::Choosing`, asserting the patch bytes are unchanged, `dirty` stays false and the learn step stays
+     `Choosing` (mirrors the JUNIOR/CHOPPER non-learnable pattern).
+  5. **Minor — duplicated active-line key-follow mapping (fixed).** `ceazy_knobs.rs` now has one
+     `active_key_follow` reader and one `set_active_key_follow` writer — both matching `LineSelect` in one place —
+     used by the `DCA KEY` and `DCW KEY` `Field` arms.
+  6. **Minor — two `EnvelopeKind` enums (fixed).** `patch.rs` now imports `super::env::EnvelopeKind`; its private
+     duplicate is deleted. No behaviour change.
+  7. **Minor — stale comments/provenance (fixed).** `patch.rs`'s `CEAZY INIT` doc comment now says DCA holds at the
+     sustain step and releases to silence at the end step (DCW still full open, DCO at base pitch); `CREDITS.md`
+     no longer names a non-existent `libraries.json` — it says the multi-valued source tags were used to curate the
+     grouping and are not shipped. **Ruling:** do not ship `libraries.json`; the raw tag dump lives only in the
+     gitignored `.superpowers/ceazy-libraries/libraries/` scratch, and no bank `.syx`/`.names` bytes changed. Cost if
+     wrong: re-sorting by the original tags later needs them re-fetched, not read from the repo.
+  8. **Minor — plan bookkeeping (fixed).** Task 4 Steps 3 and 4 ticked above.
+  9. **Minor — untested voice-stealing claim (fixed).** New `a_full_pool_steals_the_quietest_voice_then_the_oldest`
+     in `tests/ceazy_machine.rs` settles eight notes, asserts the quietest velocity's note is the one replaced by the
+     ninth, and asserts the oldest note is replaced when all levels tie (via `is_held`), matching the engine policy and
+     `docs/guide/src/37-the-ceazy.md`.
+  **Tests added/strengthened:** `tests/ceazy_sysex.rs` (3 truncated-header cases), `tests/ceazy_machine.rs` (noise
+  variation against fixed +32 detune; new quietest-then-oldest stealing test), `tests/ceazy_live.rs` (+2: out-of-range
+  detune octave preservation, LEARN inertness). **Gates after fixes:** from `rust/`, `cargo nextest run --workspace`
+  2973 passed / 1 skipped, `cargo clippy --workspace --all-targets -- -D warnings` green, `cargo fmt --check` green;
+  from the repo root `./docs/guide/check.sh` — `guide: ok`. No app or Xvfb launched; no bank data bytes touched.
+  **Task 7 Step 3 (push and open the PR)** remains for the parent.
