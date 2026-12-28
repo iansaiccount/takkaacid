@@ -1789,6 +1789,19 @@ impl TakkaApp {
             } else {
                 Vec::new()
             };
+            let ceazy_banks_needed = self.panel.patch_card.refresh
+                || self.rack.devices().iter().any(|device| {
+                    matches!(device.kind(), device::DeviceKind::Ceazy)
+                        && device
+                            .state
+                            .want_ceazy_patch()
+                            .is_some_and(|want| device.state.ceazy_voice().as_ref() != Some(&want))
+                });
+            let ceazy_banks = if ceazy_banks_needed {
+                acid_app::persist::list_ceazy_banks(&acid_app::persist::data_dir())
+            } else {
+                Vec::new()
+            };
             // A vocoder's modulator is a name in the file and a WAV in the store: the frame that knows the rate is the one
             // that can decode it. A missing sample is a notice and a silent modulator, never a failed load.
             for slot in &self.rack.global_arc().slots {
@@ -1810,7 +1823,7 @@ impl TakkaApp {
                 acid_app::fm_banks::fill_if_silent_with(&device.state, &fm_banks);
                 acid_app::junior_banks::fill_if_silent_with(&device.state, &junior_banks);
                 acid_app::texzy_banks::fill_if_silent_with(&device.state, &texzy_banks);
-                acid_app::ceazy_banks::fill_if_silent_with(&device.state, &[]);
+                acid_app::ceazy_banks::fill_if_silent_with(&device.state, &ceazy_banks);
                 if let Some(voice) = device.state.want_fm_patch()
                     && device.state.fm_voice().as_ref() != Some(&voice)
                     && let Some(words) = acid_app::fm_banks::missing_notice_with(&voice, &fm_banks)
@@ -1836,7 +1849,8 @@ impl TakkaApp {
                 }
                 if let Some(voice) = device.state.want_ceazy_patch()
                     && device.state.ceazy_voice().as_ref() != Some(&voice)
-                    && let Some(words) = acid_app::ceazy_banks::missing_notice_with(&voice, &[])
+                    && let Some(words) =
+                        acid_app::ceazy_banks::missing_notice_with(&voice, &ceazy_banks)
                 {
                     said = Some(words);
                     device.state.set_want_ceazy_patch(None);
@@ -1934,7 +1948,10 @@ impl TakkaApp {
                     let banks = acid_app::persist::list_texzy_banks(&acid_app::persist::data_dir());
                     acid_app::texzy_banks::banks(&banks)
                 }
-                device::DeviceKind::Ceazy => acid_app::ceazy_banks::banks(&[]),
+                device::DeviceKind::Ceazy => {
+                    let banks = acid_app::persist::list_ceazy_banks(&acid_app::persist::data_dir());
+                    acid_app::ceazy_banks::banks(&banks)
+                }
             };
             self.panel.patch_card.banks = banks;
         }
@@ -3116,8 +3133,8 @@ impl TakkaApp {
                 }
             }
             device::Request::SetCeazyPatch(voice) => {
-                // Task 5 adds the imported CEAZY user banks here; until then only the built-in banks resolve.
-                let imported: Vec<acid_app::persist::SavedCeazyBank> = Vec::new();
+                let dir = acid_app::persist::data_dir();
+                let imported = acid_app::persist::list_ceazy_banks(&dir);
                 let (identity, patch) = acid_app::ceazy_banks::resolve(Some(&voice), &imported);
                 if let Some(words) = acid_app::ceazy_banks::missing_notice_with(&voice, &imported) {
                     self.notice(words);
@@ -3142,6 +3159,25 @@ impl TakkaApp {
                             self.panel.patch_card.refresh = true;
                             self.notice(format!(
                                 "imported {} TEXZY voices from {}",
+                                bank.voices.len(),
+                                bank.name
+                            ));
+                        }
+                        Err(error) => self.notice(format!("could not import SysEx: {error}")),
+                    }
+                }
+            }
+            device::Request::ImportCeazySysex => {
+                let picked = rfd::FileDialog::new()
+                    .add_filter("Casio CZ SysEx", &["syx"])
+                    .pick_file();
+                if let Some(path) = picked {
+                    let dir = acid_app::persist::data_dir();
+                    match acid_app::persist::import_ceazy_sysex(&dir, &path) {
+                        Ok(bank) => {
+                            self.panel.patch_card.refresh = true;
+                            self.notice(format!(
+                                "imported {} CEAZY voices from {}",
                                 bank.voices.len(),
                                 bank.name
                             ));

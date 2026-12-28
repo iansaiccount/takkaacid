@@ -258,13 +258,13 @@ Roland/Yamaha); `list_ceazy_banks(data_dir) -> Vec<SavedCeazyBank>` sorted by na
 main uses `ceazy_banks::banks(&list_ceazy_banks(&dir))` for card resolution/refresh and shows `imported N CEAZY
 voices from <bank>` notice.
 
-- [ ] **Step 1: Failing tests** for import success (single patch 264/263, concatenated bank), taken-name landing
+- [x] **Step 1: Failing tests** for import success (single patch 264/263, concatenated bank), taken-name landing
   (`name 2`), wrong-format rejection leaving no file, list order, user voices named `VOICE 01`…, card showing
   imported bank and resolving its voice; run — FAIL.
-- [ ] **Step 2: Implement** persist import/list/error/dir, directory scanning (JSON), Request variant and main
+- [x] **Step 2: Implement** persist import/list/error/dir, directory scanning (JSON), Request variant and main
   dialog/drain/refresh/notice; wire the card adapter to list imported banks.
-- [ ] **Step 3: Run gates** — nextest, clippy, fmt check green.
-- [ ] **Step 4: Update Progress** and commit — `feat(app): import CZ SysEx banks for CEAZY`.
+- [x] **Step 3: Run gates** — nextest, clippy, fmt check green.
+- [x] **Step 4: Update Progress** and commit — `feat(app): import CZ SysEx banks for CEAZY`.
 
 ### Task 6: Guide page, reference, pins and screenshot (docs)
 
@@ -466,4 +466,25 @@ clear); add `img/README.md` row + picture-session line; kill every app/Xvfb star
   mappings, key follow, wave/octave/vibrato/detune quantisation, RING/NOISE/DOWN/UP rules, value text) and `tips` unit
   tests (CEAZY controls distinct ASCII titles and one mapping per dial/key). **Gates (from `rust/`):**
   `cargo nextest run --workspace` 2966 passed / 1 skipped; `cargo clippy --workspace --all-targets -- -D warnings`
+  green; `cargo fmt --check` green. No app/Xvfb launched.
+
+- **Task 5 — done (2026-12-28).** Added CEAZY SysEx import and user banks (commit
+  `feat(app): import CZ SysEx banks for CEAZY`). **What landed:** `persist::{CeazyImportError (Read/Parsed/Name/Write),
+  ceazy_banks_dir (<data>/ceazy), import_ceazy_sysex, list_ceazy_banks}` mirroring the FM/JUNIOR/TEXZY seam — reads the
+  `.syx`, parses through `acid_core::ceazy::parse_sysex` (263/264 single, concatenated banks; Roland/Yamaha/truncated/bad
+  nibbles rejected), folds the stem with `patch_library::name_from_stem`, lands beside a taken name (`name 2`…), writes
+  `<name>.json` atomically and never overwrites; `Request::ImportCeazySysex`; `ui/mod.rs` maps
+  `CardAnswer::ImportSysex` to that request (explicit full match, no `_` arm); `main` opens the `Casio CZ SysEx` `.syx`
+  dialog, imports, refreshes the card and shows `imported N CEAZY voices from <bank>` (or the error notice); `main`'s
+  CEAZY patch-card refresh, `SetCeazyPatch` resolution/missing notice and per-frame bank fill now all use
+  `persist::list_ceazy_banks(&data_dir)`. The panel adapter's fallback list stays `ceazy_banks::banks(&[])` until `main`
+  refreshes it, matching the FM/JUNIOR/TEXZY adapters. No bundled bank data, guide or screenshot files changed.
+  **Rulings/notes recorded:** `list_ceazy_banks` scans `<data>/ceazy/*.json` and sorts by bank name; imported voices resolve
+  through the existing `VOICE nn` position naming; the per-frame bank load follows the other synths' `*_banks_needed`
+  guard (card refresh or a pending CEAZY voice mismatch) so an idle CEAZY device does not rescan the folder every frame.
+  **Tests:** `tests/ceazy_banks.rs` (+3: 264/263 single and concatenated import round-trip with name sanitising and
+  taken-name landing `MY LEAD 2`, listing order with user-bank card keys and `VOICE 02` resolution, and foreign/manufacturer
+  /truncated/broken rejection writing nothing); `tests/ceazy_live.rs` (IMPORT SYSEX now emits `ImportCeazySysex`; new test
+  shows an imported bank in the card, plays `VOICE 01`, and resolves its packed bytes). **Gates (from `rust/`):**
+  `cargo nextest run --workspace` 2970 passed / 1 skipped; `cargo clippy --workspace --all-targets -- -D warnings`
   green; `cargo fmt --check` green. No app/Xvfb launched.

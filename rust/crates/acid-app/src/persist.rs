@@ -5014,3 +5014,85 @@ pub fn list_texzy_banks(data_dir: &Path) -> Vec<SavedTx81zBank> {
     banks.sort_by(|a, b| a.name.cmp(&b.name));
     banks
 }
+
+/// Why importing a Casio CZ `.syx` file failed.
+#[derive(Debug)]
+pub enum CeazyImportError {
+    Read(std::io::Error),
+    Parsed(acid_core::ceazy::SysexError),
+    Name,
+    Write(std::io::Error),
+}
+
+impl std::fmt::Display for CeazyImportError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            CeazyImportError::Read(error) => write!(f, "could not read the file: {error}"),
+            CeazyImportError::Parsed(error) => write!(f, "{error}"),
+            CeazyImportError::Name => write!(f, "the file name has no usable bank name"),
+            CeazyImportError::Write(error) => {
+                write!(f, "could not save the imported bank: {error}")
+            }
+        }
+    }
+}
+impl std::error::Error for CeazyImportError {}
+
+/// The directory imported CEAZY banks live in, `<data>/ceazy`.
+pub fn ceazy_banks_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join("ceazy")
+}
+
+fn unique_ceazy_bank_name(dir: &Path, wanted: &str) -> String {
+    let mut candidate = wanted.to_string();
+    let mut number = 2usize;
+    while dir.join(format!("{candidate}.json")).exists() {
+        candidate = format!("{wanted} {number}");
+        number += 1;
+    }
+    candidate
+}
+
+/// Import a Casio CZ `.syx` file into the user CEAZY bank folder. A taken name lands beside it; nothing is overwritten.
+pub fn import_ceazy_sysex(
+    data_dir: &Path,
+    source: &Path,
+) -> Result<SavedCeazyBank, CeazyImportError> {
+    let bytes = std::fs::read(source).map_err(CeazyImportError::Read)?;
+    let parsed = acid_core::ceazy::parse_sysex(&bytes).map_err(CeazyImportError::Parsed)?;
+    let stem = source
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .and_then(crate::patch_library::name_from_stem)
+        .ok_or(CeazyImportError::Name)?;
+    let dir = ceazy_banks_dir(data_dir);
+    std::fs::create_dir_all(&dir).map_err(CeazyImportError::Write)?;
+    let name = unique_ceazy_bank_name(&dir, &stem);
+    let bank = SavedCeazyBank {
+        name: name.clone(),
+        voices: parsed.voices,
+    };
+    let bytes = serde_json::to_vec_pretty(&bank)
+        .map_err(|error| CeazyImportError::Write(std::io::Error::other(error)))?;
+    write_atomic(&dir.join(format!("{name}.json")), &bytes)
+        .map_err(|error| CeazyImportError::Write(std::io::Error::other(error)))?;
+    Ok(bank)
+}
+
+/// Every stored user CEAZY bank, ordered by name.
+pub fn list_ceazy_banks(data_dir: &Path) -> Vec<SavedCeazyBank> {
+    let dir = ceazy_banks_dir(data_dir);
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut banks: Vec<SavedCeazyBank> = entries
+        .filter_map(|entry| entry.ok())
+        .filter(|entry| entry.path().extension().and_then(|e| e.to_str()) == Some("json"))
+        .filter_map(|entry| {
+            let bytes = std::fs::read(entry.path()).ok()?;
+            serde_json::from_slice(&bytes).ok()
+        })
+        .collect();
+    banks.sort_by(|a, b| a.name.cmp(&b.name));
+    banks
+}

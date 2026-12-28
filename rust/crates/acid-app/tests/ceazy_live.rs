@@ -6,6 +6,7 @@ use acid_app::ceazy_banks::{self, CeazyVoice};
 use acid_app::ceazy_knobs::{CeazyKey, CeazyKnob, Group};
 use acid_app::ceazy_patches;
 use acid_app::device::{DeviceKind, Request};
+use acid_app::persist::SavedCeazyBank;
 use acid_app::state::SharedState;
 use acid_app::ui::device_box;
 use acid_app::ui::device_card;
@@ -606,17 +607,64 @@ fn the_ceazy_heading_opens_the_card_with_eleven_banks_and_answers_play() {
         ceazy_patches::takka_names()[1]
     );
 
-    // IMPORT SYSEX has no request seam until Task 5, so it answers nothing yet.
+    // IMPORT SYSEX opens the CEAZY `.syx` file dialog through main's request seam.
     panel.device_request = None;
     panel.patch_card.open = true;
     panel.patch_card.bank = ceazy_banks::CEAZY_BANK.to_string();
     panel.patch_card.bank_open = false;
     run_in(&ctx, design_screen(), &mut panel, &shared, vec![]);
     click_design(&ctx, &mut panel, &shared, import_rect(area, s).center());
+    assert_eq!(panel.device_request, Some(Request::ImportCeazySysex));
+}
+
+#[test]
+fn an_imported_ceazy_bank_appears_in_the_card_and_plays_its_voice() {
+    let (mut panel, shared) = face(DeviceKind::Ceazy);
+    let packed = ceazy_patches::takka_voice("RAVE ORGAN")
+        .unwrap()
+        .to_packed();
+    let imported = SavedCeazyBank {
+        name: "MY CZ".to_string(),
+        voices: vec![packed],
+    };
+    panel.patch_card.banks = ceazy_banks::banks(std::slice::from_ref(&imported));
+    let ctx = Context::default();
+    run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    click_design(&ctx, &mut panel, &shared, heading_centre());
+    assert!(panel.patch_card.open);
+
+    panel.patch_card.bank = "user:MY CZ".to_string();
+    panel.patch_card.bank_open = false;
+    let output = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    let rendered = painted_text(&output);
     assert!(
-        panel.device_request.is_none(),
-        "IMPORT SYSEX does nothing until the Task 5 import seam"
+        rendered.iter().any(|text| text.contains("BANK: MY CZ")),
+        "the card shows the imported bank: {rendered:?}"
     );
+    assert!(
+        rendered.iter().any(|text| text == "VOICE 01"),
+        "the imported bank lists its position-named voice: {rendered:?}"
+    );
+
+    let (area, s) = card_area();
+    let rows = card_rows(area, s);
+    panel.device_request = None;
+    click_design(&ctx, &mut panel, &shared, rows.rows[0].center());
+    assert!(!panel.patch_card.open);
+    let voice = match panel.device_request.clone() {
+        Some(Request::SetCeazyPatch(voice)) => voice,
+        other => panic!("an imported row asks to play its voice: {other:?}"),
+    };
+    assert_eq!(voice.bank, "user:MY CZ");
+    assert_eq!(voice.name, "VOICE 01");
+
+    // `main`'s half: resolve the imported voice from the user bank and publish it.
+    let (identity, patch) = ceazy_banks::resolve(Some(&voice), std::slice::from_ref(&imported));
+    assert_eq!(identity, voice);
+    assert_eq!(patch.name, "VOICE 01");
+    assert_eq!(patch.to_packed(), packed);
+    shared.set_ceazy_patch(patch, identity);
+    assert_eq!(shared.ceazy_patch().expect("patch").name, "VOICE 01");
 }
 
 #[test]

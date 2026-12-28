@@ -7,7 +7,7 @@ use acid_app::ceazy_banks::{
 };
 use acid_app::ceazy_patches;
 use acid_app::persist::SavedCeazyBank;
-use acid_core::ceazy::{default_patch, encode_single_voice, parse_sysex};
+use acid_core::ceazy::{default_patch, encode_bank, encode_single_voice, parse_sysex};
 use std::collections::BTreeSet;
 
 const BUILT_INS: [(&str, &str, &[u8], &str, usize); 10] = [
@@ -416,4 +416,146 @@ fn filling_a_ceazy_voice_preserves_a_moved_amp_env() {
     assert_eq!(state.want_ceazy_patch(), Some(missing));
     assert_eq!(state.amp_env(), moved);
     assert!(!fill_if_silent_with(&state, &[]));
+}
+
+fn to_263(message: &[u8; 264]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(263);
+    out.extend_from_slice(&message[..5]);
+    out.push(0x30);
+    out.extend_from_slice(&message[7..263]);
+    out.push(0xF7);
+    assert_eq!(out.len(), 263);
+    out
+}
+
+#[test]
+fn importing_a_ceazy_syx_round_trips_single_263_and_concatenated_banks() {
+    let voice = ceazy_patches::takka_voice("RAVE ORGAN")
+        .unwrap()
+        .to_packed();
+    let source_dir = tempfile::tempdir().unwrap();
+    let data_dir = tempfile::tempdir().unwrap();
+
+    let single = source_dir.path().join("my lead!.syx");
+    std::fs::write(&single, encode_single_voice(&voice)).unwrap();
+    let first = acid_app::persist::import_ceazy_sysex(data_dir.path(), &single)
+        .expect("a 264-byte single dump imports");
+    assert_eq!(first.name, "MY LEAD");
+    assert_eq!(first.voices, vec![voice]);
+    assert!(acid_app::persist::ceazy_banks_dir(data_dir.path()).exists());
+    assert_eq!(
+        acid_app::persist::list_ceazy_banks(data_dir.path()),
+        vec![first.clone()]
+    );
+
+    let second = acid_app::persist::import_ceazy_sysex(data_dir.path(), &single)
+        .expect("a taken name lands beside it");
+    assert_eq!(second.name, "MY LEAD 2");
+    assert_eq!(second.voices, vec![voice]);
+    assert_eq!(
+        acid_app::persist::list_ceazy_banks(data_dir.path()).len(),
+        2
+    );
+
+    // A 263-byte dump-from-CZ message carries the same voice.
+    let from_cz = source_dir.path().join("FromCz.syx");
+    std::fs::write(&from_cz, to_263(&encode_single_voice(&voice))).unwrap();
+    let third = acid_app::persist::import_ceazy_sysex(data_dir.path(), &from_cz)
+        .expect("a 263-byte dump imports");
+    assert_eq!(third.name, "FROMCZ");
+    assert_eq!(third.voices, vec![voice]);
+
+    // Concatenated single-voice messages land in one bank in order.
+    let voices: Vec<_> = ["RAVE ORGAN", "GLASS EP", "SUB BASS"]
+        .into_iter()
+        .map(|name| ceazy_patches::takka_voice(name).unwrap().to_packed())
+        .collect();
+    let bank_path = source_dir.path().join("MyBank.syx");
+    std::fs::write(&bank_path, encode_bank(&voices)).unwrap();
+    let bank = acid_app::persist::import_ceazy_sysex(data_dir.path(), &bank_path)
+        .expect("a concatenated bank imports");
+    assert_eq!(bank.name, "MYBANK");
+    assert_eq!(bank.voices, voices);
+    assert_eq!(
+        acid_app::persist::list_ceazy_banks(data_dir.path()).len(),
+        4
+    );
+}
+
+#[test]
+fn ceazy_imports_list_by_name_and_resolve_voice_positions() {
+    let source_dir = tempfile::tempdir().unwrap();
+    let data_dir = tempfile::tempdir().unwrap();
+    let voices: Vec<_> = ["RAVE ORGAN", "SUB BASS"]
+        .into_iter()
+        .map(|name| ceazy_patches::takka_voice(name).unwrap().to_packed())
+        .collect();
+
+    for stem in ["Zeta", "Alpha"] {
+        let source = source_dir.path().join(format!("{stem}.syx"));
+        std::fs::write(&source, encode_bank(&voices)).unwrap();
+        acid_app::persist::import_ceazy_sysex(data_dir.path(), &source).expect("imports");
+    }
+    let listed = acid_app::persist::list_ceazy_banks(data_dir.path());
+    let names: Vec<&str> = listed.iter().map(|bank| bank.name.as_str()).collect();
+    assert_eq!(names, ["ALPHA", "ZETA"]);
+
+    let imported = std::slice::from_ref(&listed[0]);
+    let want = CeazyVoice {
+        bank: "user:ALPHA".to_string(),
+        name: "VOICE 02".to_string(),
+    };
+    assert!(has_voice(&want, imported));
+    let (identity, patch) = resolve(Some(&want), imported);
+    assert_eq!(identity, want);
+    assert_eq!(patch.name, "VOICE 02");
+    assert_eq!(patch.to_packed(), voices[1]);
+
+    let listed_card = banks(&listed);
+    assert_eq!(listed_card.len(), 13);
+    assert_eq!(listed_card[11].key, "user:ALPHA");
+    assert_eq!(listed_card[11].voices, vec!["VOICE 01", "VOICE 02"]);
+    assert_eq!(listed_card[12].key, "user:ZETA");
+}
+
+#[test]
+fn a_foreign_or_malformed_ceazy_syx_reports_an_error_and_writes_nothing() {
+    let source_dir = tempfile::tempdir().unwrap();
+    let data_dir = tempfile::tempdir().unwrap();
+
+    // Roland (0x41) and Yamaha (0x43) headers are rejected, never cross-parsed.
+    let good = encode_single_voice(&ceazy_patches::takka_first().to_packed());
+    for (name, manufacturer) in [("roland", 0x41u8), ("yamaha", 0x43u8)] {
+        let mut foreign = good;
+        foreign[1] = manufacturer;
+        let source = source_dir.path().join(format!("{name}.syx"));
+        std::fs::write(&source, foreign).unwrap();
+        assert!(
+            matches!(
+                acid_app::persist::import_ceazy_sysex(data_dir.path(), &source),
+                Err(acid_app::persist::CeazyImportError::Parsed(
+                    acid_core::ceazy::SysexError::WrongManufacturer
+                ))
+            ),
+            "{name} is rejected as a foreign manufacturer"
+        );
+    }
+
+    let truncated = source_dir.path().join("truncated.syx");
+    std::fs::write(&truncated, &good[..263]).unwrap();
+    assert!(
+        acid_app::persist::import_ceazy_sysex(data_dir.path(), &truncated).is_err(),
+        "a truncated message is rejected"
+    );
+
+    let broken = source_dir.path().join("broken.syx");
+    std::fs::write(&broken, [0x01, 0x02, 0x03, 0x04]).unwrap();
+    assert!(acid_app::persist::import_ceazy_sysex(data_dir.path(), &broken).is_err());
+
+    assert!(acid_app::persist::list_ceazy_banks(data_dir.path()).is_empty());
+    assert!(
+        !acid_app::persist::ceazy_banks_dir(data_dir.path())
+            .read_dir()
+            .is_ok_and(|mut dir| dir.next().is_some())
+    );
 }

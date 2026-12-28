@@ -2137,7 +2137,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
                 state.device_request = Some(crate::device::Request::SetCeazyPatch(voice));
             }
             ceazy_panel::CardAnswer::ImportSysex => {
-                // Task 5 wires the CEAZY SysEx import seam; until then the card's button answers nothing.
+                state.device_request = Some(crate::device::Request::ImportCeazySysex);
             }
         }
     }
