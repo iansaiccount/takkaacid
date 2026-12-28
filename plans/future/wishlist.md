@@ -71,23 +71,6 @@ knobs, or a row per voice with the voice's own pre/post, which is the sane simpl
 
 ## The machine
 
-### A `HI-Q`/`LIVE` quality choice for the pitched sample players' `STRETCH`
-
-The CHOPPER's `STRETCH` round added a `QUALITY` key with `HI-Q` (Signalsmith Stretch pre-rendered on the UI thread) and
-`LIVE` (per-voice WSOLA in the audio callback). The pitched sample players — `SAMPLER`, `POLYSAMPLER` and `RE-PLAYER` —
-already run `LIVE` WSOLA behind their shared `STRETCH` control; a later phase may give them the same quality choice.
-The player's ruling while planning phase 58: "add this to the CHOPPER for now; the next phase may be to apply it to all
-the players."
-
-**Why not now.** The CHOPPER's slices are fixed and small while a pitched player has arbitrary samples, keys, zones and
-long files; an offline `HI-Q` rendering for them is a different design (what is pre-rendered, keyed on what, how large,
-how it coexists with live pitch/tempo), not a copy of the CHOPPER's whole-break rendition. Phase 58 stays CHOPPER-only.
-
-**What would have to move.** The shared `STRETCH` control/state gains a quality choice (saved per player, with
-`SAVE_VERSION` bump) and the `Voice`/machine selection picks a prepared `HI-Q` path instead of the live WSOLA engine;
-the CHOPPER's `QUALITY` key is the face precedent, and whatever `HI-Q` means for arbitrary keys/samples has to be
-designed and ear-checked by the player first.
-
 ### A rate change must not undo the player's mutes
 
 Re-decoding every drum device's kit at a new sample rate (`main`'s rate-change arm) goes through `load_kit_now`, which is a **load** and calls
@@ -126,18 +109,6 @@ fade it costs is 10 ms of a hit that was just pressed. The test that would see i
 (which is when the snap fires, and which `the_volume_knob_sets_a_drum_devices_level` is not — its rack is playing), a `HIT` requested in the
 block the knob moves, and the hit's opening level compared against its settled one.
 
-### A drum voice takes no controller, so `LEARN` has half a face on one
-
-`LEARN` is on every face, `VOLUME` answers it on both, and a drum machine's seven dials, filter key and `HIT` do not: there is no
-`midi::cc::CcTarget` for a drum voice (the spec's non-goal), so pressing `LEARN` on a drum face and clicking a dial picks nothing. The dials
-now stand still while it is choosing — a drag used to turn the voice and, on a factory kit, copy the whole kit under a free name — but the key
-still reads as if the face could be taught.
-
-**What would have to move.** Either a `CcTarget` per voice (a filled extension of `midi::cc`, a mapping from `Drum` to a controller number,
-and the renderer reading sixteen more CCs — the round that also gives the machine MIDI pads), or hiding `LEARN` on a drum face the way the
-303's rows are hidden, which is a face change and therefore the player's call. Until then the page says which of the two it is (page 22:
-"`LEARN` has nothing to teach here").
-
 ### The retired `Arc<Kit>` is freed on the audio thread
 
 `audio::renderer`'s module doc names it: when a kit is swapped, the mixer's copy of the old `Arc<Kit>` drops its last reference during the
@@ -156,21 +127,6 @@ duplicating mono to every channel.
 
 
 ## The song
-
-### The arrangement — a song that says what plays when
-
-Decided by the player while phase 5 was being planned: in future a song carries an **arrangement** — a sequence of sections over bars, each
-naming a bank and a pattern, so the rack plays a tune rather than one pattern repeated. It is the "whole song like a normal DAW" the player
-asked for, and the half of it the song document cannot hold yet: phase 5's song is the rack *saved*, this is the rack *composed*.
-
-**Why not now.** Nothing in the engine sequences patterns over time. `pattern_swap::swap_now` advances one device's current pattern within its
-own bank at the bar, and that is the only thing that changes a pattern; there is no section, no timeline, and no face with room to show one —
-the tape deck's row is full and the step row is the editor.
-
-**What would have to move.** An `Arrangement` in `acid-core` — sections of N bars, each a bank and a pattern — and the clock asking it which
-pattern to play at the bar instead of the device's own index; `pattern_swap` is the seam. A face to write and see it, which is the expensive
-part and the player's to decide. And an `arrangement` field on `SavedState`, which is a `SAVE_VERSION` bump. Whether it takes a phase number,
-and where it sits in the queue, is the player's to say.
 
 ### A global transport, with racks under it
 
