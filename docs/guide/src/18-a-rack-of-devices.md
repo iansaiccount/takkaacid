@@ -55,7 +55,8 @@ Each device is a whole machine, not a subset of one:
   eight banks of eight;
 - its own **seven knobs** and volume;
 - its own **shuffle**, its own octave transpose (`OCT` selector), its own transpose selector (`TR`) and grid selector,
-  and its own `RANDOM` box — `NOW`, `DENSITY` and `SCALE`;
+  and its own `RANDOM` settings — `NOW`, `DENSITY`, `SCALE` and, on the five chord-generating kinds, the `MONO`/`POLY`
+  mode key;
 - its own **MIDI inputs** — which of the open ports it hears, on which channel, and whether it plays notes or only answers
   controllers (that is its card's business, [`19-a-devices-card`](19-a-devices-card.md));
 - its own **name**, and its own **colour**.

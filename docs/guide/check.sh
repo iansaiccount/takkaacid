@@ -978,4 +978,41 @@ gone 'a small `-` and `+` stacked' "the guide gives the tempo its old minus and 
 gone 'small, stacked `-` and `+`' "the guide gives the tempo its old minus and plus keys"
 gone 'upper row' "the guide describes the old performance-band upper row"
 gone 'open middle' "the guide puts a control back in the open middle"
+# Phase 61: DENSITY, SCALE and the MONO/POLY mode are per device; the mode key sits bottom-left in the RANDOM box on the
+# five chord-generating faces only, face-only and not learnable; POLY chords ramp 2/4 then 8 to the grid size, MONO
+# writes a single-note lead line; tooltips follow device and mode; the sampler's REPEAT RANDOM rolls steps like NOW; old
+# songs open every device on the defaults with no migration. Positive pins read the flattened book; gone guards keep the
+# retired session-wide and chord-only wording out.
+for fact in \
+  'Each device keeps its own `RANDOM` settings' \
+  'a new device starts on `50%`, `CHROM` and `POLY`' \
+  'every device opens on `50%`, `CHROM` and `POLY`' \
+  'old session-wide values are not migrated' \
+  'per-device `RANDOM` settings default to `50%`, `CHROM` and `POLY`' \
+  'sits at the bottom-left of the heading column under the `RANDOM` title' \
+  'reading `POLY` (unlit, the default) or `MONO` (lit)' \
+  'On the five chord-generating faces (`POLYSAMPLER`, `FM`, `JUNO`, `TX81Z` and `RE-PLAYER`)' \
+  'There is no mode key on `ACID`, `SAMPLER`, `DRUMS` or `CHOPPER`' \
+  'The mode key is **face-only**: no MIDI `LEARN` target, no saved-target byte and no shipped-template entry' \
+  'clicks during a learn session change nothing' \
+  'toggles the mode and marks the session unsaved' \
+  '2 chords below 1/3, 4 below 2/3, then 8 up to the grid size at 100%' \
+  'one chord per cell' \
+  'single-note lead line' \
+  'one-cell notes at most one per cell' \
+  'pitched from the scale in **C2–B3 (MIDI 36–59)**' \
+  'At zero density one note is still guaranteed on the first' \
+  'notes held past a narrower bar' \
+  'written for the device and the mode' \
+  "the mode key's tip names the current mode and what a click switches to" \
+  'step line on the 303 and sampler, slice pattern on the CHOPPER' \
+  'on the sampler `REPEAT RANDOM` rolls the step line, matching `NOW`'; do
+  grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
+done
+gone 'two, four or eight' "the guide gives chord density the old two/four/eight stop"
+gone 'a chord progression on the roll faces' "the guide calls every roll face a chord progression"
+gone 'one step in two by default' "the guide gives every density dial the old step-face default"
+gone 'chord progression on a PolySampler' "the guide says a chord progression without the MONO/POLY choice"
+gone_re 'session-wide (density|scale|RANDOM)' "the guide calls DENSITY, SCALE or mode session-wide"
+gone 'old session-wide values are migrated' "the guide migrates old session-wide RANDOM values"
 echo "guide: ok"

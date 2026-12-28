@@ -14,7 +14,11 @@ same stem lands beside as `-2`. The edit card's `NORM STD` and `NORM MAX` keys r
 
 Everything about the sound is the sampler's: the six tone dials, the one row of three effect boxes beneath them (`ADSR` first, then `LFO1` and `LFO2`; the `ADSR` box has `ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`), the digital `ZONE` selector, each LFO box effect-style with its shape and destination keys on the left under the heading, `RATE`, `DEPTH` and `RETRIG` dials across the middle and an `ON`/`OFF` switch on the right, the boxes' destination routes (seven on LFO 2; `LFO 2` on LFO 1 only, moving LFO 2's rate from LFO 1), the patch box and edit
 card (including the two-column sample browser behind `NEW PATCH FROM A SAMPLE` and the patch card's headphone audition button),
-the performance row, the mixer strip, the effects and the device card all work identically. The `STRETCH` key sits at the
+the performance row, the mixer strip, the effects and the device card all work identically. Its `RANDOM` box carries its
+own per-device `DENSITY` and `SCALE` (launching on `50%` and `CHROM`) and a `MONO`/`POLY` mode key at the bottom-left
+under the heading: `POLY` (unlit, the default) writes chord progressions and `MONO` (lit) writes single-note lead lines;
+the mode key is face-only and not MIDI-learnable, saved with the device, and a session written before it existed opens on
+`POLY`. The `STRETCH` key sits at the
 left of the `DEVICE` box's bottom row, off at launch and reading `TAPE` while dark (`STRETCH` while lit), and works exactly as on the sampler: off, pitch and speed move together like a
 tape; on, the keyboard, `TUNING`, `TRANS`, glide and the pitch LFO set pitch while the session tempo sets duration
 relative to the default `130` BPM, so a 1/16th sample at `130` BPM stays a 1/16th at every tempo, and `STRETCH` is sampled
@@ -121,8 +125,13 @@ and release rings on after the note's length ends — a long release lets one ch
   they stay in the pattern and silent, and widening the grid plays them again. The status line counts those notes held for
   a note face, exactly as it counts held steps for a step face, and `LEN` clamps to a length the new bar allows
   ([`23-pattern-grids`](23-pattern-grids.md)).
-- **`NOW`** writes a chord progression from the `DENSITY` and `SCALE` dials in the `RANDOM` box: triads with smooth voice-leading, two,
-  four or eight chords across the bar, at least one always landing, leaving the step half of the pattern untouched. `CLEAR` empties the notes as well as the steps and
+- **`NOW`** writes from the `RANDOM` box's per-device `DENSITY` and `SCALE` dials and its `MONO`/`POLY` mode key. In
+  **`POLY`** (the default, unlit) it writes a **chord progression**: triads with smooth voice-leading, **2 chords below
+  1/3, 4 below 2/3, then 8 up to the grid size at 100%** (one chord per cell), at least one always landing. In **`MONO`**
+  (lit) it writes a **single-note lead line**: one-cell notes at most one per cell, pitched from the scale in C2–B3
+  (MIDI 36–59), as full as `DENSITY` says, at least one note guaranteed and 100% putting a note on every cell. Both leave
+  the step half of the pattern untouched and keep notes held past a narrower bar; `REPEAT RANDOM` follows the same mode
+  and dials. `CLEAR` empties the notes as well as the steps and
   still asks twice; the `OCT` selector transposes the notes with the rest of the pattern
   ([`10-performance-row`](10-performance-row.md)).
 - **Copy and paste** carry the whole pattern — notes, note lengths, steps and grid. Pasting a pattern with no notes onto a
@@ -131,6 +140,6 @@ and release rings on after the note's length ends — a long release lets one ch
   ([`21-copy-and-paste`](21-copy-and-paste.md)).
 - The **bank, song and rack** files keep notes and step lengths with the pattern; a pattern written before notes existed
   opens with none and every step length at one.
-- **Learning.** The face's six dials, the four amp-envelope dials, `ZONE`, the `STRETCH` toggle and both LFOs teach explicit device targets as on the sampler; each LFO has six learnable controls, including the `ON`/`OFF` toggle appended after `RETRIG` at saved-target index 5, and the `QUALITY` key is face-only and not learnable. The shared keys that carry a target teach theirs too — the `OCT` selector's arrows, `SHUFFLE`, `REVERSE`, `STEP`, `ROLL`, `MIX` and the CHOPPER's `REPEAT RANDOM`; `NOW`, `CLEAR` and the `GRID` selector have no target
-  ([`14-midi`](14-midi.md)). `STRETCH` is the shared device-scoped `STRETCH MODE` target
+- **Learning.** The face's six dials, the four amp-envelope dials, `ZONE`, the `STRETCH` toggle and both LFOs teach explicit device targets as on the sampler; each LFO has six learnable controls, including the `ON`/`OFF` toggle appended after `RETRIG` at saved-target index 5, and the `QUALITY` key is face-only and not learnable. The shared keys that carry a target teach theirs too — the `OCT` selector's arrows, `SHUFFLE`, `REVERSE`, `STEP`, `ROLL`, `MIX` and the CHOPPER's `REPEAT RANDOM`; `DENSITY`, `SCALE`, `NOW`, the `MONO`/`POLY` mode key, `CLEAR` and the `GRID` selector have no target
+  ([`14-midi`](14-midi.md)). The mode key is face-only with no learn target, saved-target byte or template entry. `STRETCH` is the shared device-scoped `STRETCH MODE` target
   (`SAMPLER`, `POLYSAMPLER` and `RE-PLAYER`).

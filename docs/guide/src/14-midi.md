@@ -73,7 +73,9 @@ tone dials, `ZONE`, `ALGO`, both LFOs' six controls each (the `ON`/`OFF` switch 
 eleven factory CCs ([`20-reference`](20-reference.md) lists them). Any control can be re-taught, and a row in the settings
 card's `PERFORMANCE` section teaches an action that has no face key. The strip cell's `S` and the mixer's `SOLO` are both
 learnable and teach the same `SOLO` target for that strip; the `KEY LOCK` and `AUTO LOCK` keys on a cell and on the mixer
-teach the `KEY LOCK` and `AUTO LOCK` targets for that strip. No shipped template maps either lock.
+teach the `KEY LOCK` and `AUTO LOCK` targets for that strip. No shipped template maps either lock. The `RANDOM` box's
+`DENSITY`, `SCALE`, `NOW` and `MONO`/`POLY` mode key are face-only and not learnable: the mode key has no `LEARN` target,
+no saved-target byte and no shipped-template entry, and clicks during a learn session change nothing.
 
 `LEARN` is a sticky session:
 

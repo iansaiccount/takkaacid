@@ -72,7 +72,11 @@ dial under `GRID` and the **`REVERSE`** key under `OCT`, the key the same width 
 **`RANDOM`** holds **`REPEAT RANDOM`** and **`BARS`** in its top row on the same inset visual band as an LFO box's dials
 (7 design px below the top edge, 42 design px tall), and its bottom row is right-aligned: **`NOW`** (generate a random
 pattern now) under `REPEAT RANDOM` at the same key height, with **`DENSITY`** and the **scale** dial (`AMOUNT` on a
-CHOPPER) in equal cells to its right — the last printing the scale it is sitting on (`CHROM` for chromatic).
+CHOPPER) in equal cells to its right — the last printing the scale it is sitting on (`CHROM` for chromatic). Each device
+keeps its own `DENSITY`, `SCALE` and mode, saved with it; a new device starts on `50%`, `CHROM` and `POLY`. On the five
+chord-generating faces (`POLYSAMPLER`, `FM`, `JUNO`, `TX81Z` and `RE-PLAYER`) a small mode key sits at the bottom-left
+of the heading column under the `RANDOM` title, reading `POLY` (unlit, the default) or `MONO` (lit); it is face-only and
+not MIDI-learnable, and `ACID`, `SAMPLER`, `DRUMS` and `CHOPPER` have no mode key.
 
 A sampler and FM machine put their `ADSR`, `LFO1` and `LFO2` boxes in the row beneath their tone dials, `ADSR` first like
 the mixer's three effect boxes ([`26-the-sampler`](26-the-sampler.md)); each LFO box puts its shape and destination keys

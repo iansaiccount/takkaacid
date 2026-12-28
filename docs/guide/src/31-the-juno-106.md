@@ -27,7 +27,9 @@ Beneath the tone row sit the same three effect-style boxes as the other pitched 
 The patch select button sits at the left of the `DEVICE` box's top row, with the `TR` transpose selector to its right, and
 shows the playing voice's name (`JUNO INIT` at first). The rest of the row is the shared three-box one
 ([`10-performance-row`](10-performance-row.md)): `PATTERN` in the middle and `RANDOM` at the right, with no face keys in
-`DEVICE`'s bottom row on the Juno.
+`DEVICE`'s bottom row on the Juno. The `RANDOM` box holds `REPEAT RANDOM` and `BARS` on top and `NOW`, `DENSITY` and
+`SCALE` below, with the per-device `MONO`/`POLY` mode key at the bottom-left under the heading (`POLY` unlit at launch,
+`MONO` lit); each device keeps its own `DENSITY`, `SCALE` and mode, and the key is face-only and not MIDI-learnable.
 
 ## Voices and the patch card
 
@@ -53,8 +55,10 @@ each Juno device's bank and voice with the rest of the rack.
 
 A Juno machine is a poly pitched track: chords, the `ROLL` piano roll, the mini preview, `STEP` entry, `NOW`, `GRID`,
 copy and paste, and the MIDI effects work as they do on a `POLYSAMPLER`
-([`27-the-poly-sampler`](27-the-poly-sampler.md), [`25-the-effects`](25-the-effects.md)). Six voices sound at once; a
-seventh steals the quietest voice, oldest on a tie.
+([`27-the-poly-sampler`](27-the-poly-sampler.md), [`25-the-effects`](25-the-effects.md)). `NOW` and `REPEAT RANDOM`
+follow this device's mode key: a chord progression in `POLY` (2 chords below 1/3, 4 below 2/3, then 8 up to the grid size
+at 100%) or a single-note lead line in `MONO` (one note per cell at most, in C2–B3), from its `DENSITY` and `SCALE`.
+Six voices sound at once; a seventh steals the quietest voice, oldest on a tie.
 
 The Juno has no tone stage borrowed from the 303: its patch is the one source for the oscillator, filter, LFO and
 chorus. Choosing a voice seeds the `ADSR` box from that voice's attack, decay, sustain and release, so the box shows
@@ -64,7 +68,8 @@ Juno's own box — the shared effect-style `LFO1`/`LFO2` boxes and their `ON`/`O
 
 The twelve dials (`PWM`, `SUB`, `NOISE`, `CUT OFF`, `RES`, `ENV`, `RATE`, `DELAY`, `TO DCO`, `TO VCF`, `KEY TRACK` and
 `LEVEL`), the `WAVE` selector and the `CHORUS I`/`CHORUS II` keys are learnable as explicit device targets. `WAVE` is a
-selector, so a CC chooses a waveform and a Note cycles to the next one ([`14-midi`](14-midi.md)). The shipped templates do
+selector, so a CC chooses a waveform and a Note cycles to the next one ([`14-midi`](14-midi.md)). The `RANDOM` box's
+`DENSITY`, `SCALE`, `NOW` and `MONO`/`POLY` mode key are face-only and not learnable. The shipped templates do
 not map the Juno's controls, so learn them with `LEARN`.
 
 The TX81Z ([`32-the-tx81z`](32-the-tx81z.md)) fills the digital-FM slot beside the Juno: four operators, eight

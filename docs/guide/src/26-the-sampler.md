@@ -135,9 +135,9 @@ where your hand left it whichever machine is on the panel ([`10-performance-row`
 |---|---|
 | `OCT` selector | transposes the sampler's pattern an octave down or up — the notes are rewritten, and a save keeps them |
 | `CLEAR` | empties the bar on the second click, the same two-click rule as the 303's |
-| `NOW` | rolls a fresh line from the `DENSITY` and `SCALE` dials in the `RANDOM` box, keeping each step's accent, slide and velocity |
+| `NOW` | rolls a fresh step line from this device's `DENSITY` and `SCALE` dials in the `RANDOM` box, keeping each step's accent, slide and velocity; `REPEAT RANDOM` rolls the step line too, matching `NOW` |
 | `SHUFFLE` | the sampler's own swing, the same clock the 303 keeps |
-| `DENSITY` / `SCALE` | the two dials `NOW` draws from: how full the bar is, and which six-note scale it stays in |
+| `DENSITY` / `SCALE` | the two dials `NOW` and `REPEAT RANDOM` draw from: how full the bar is, and which six-note scale it stays in; each device keeps its own values, launching on `50%` and `CHROM` |
 
 A sampler plays the same `Pattern` the 303 does and takes notes from the same keyboard, so all of it means what it means on the acid.
 The `PATTERN` box in the middle holds the small `CLEAR` key in its heading column, the `GRID` and `OCT` selectors in its top
@@ -145,8 +145,10 @@ row, and `SHUFFLE` and `REVERSE` in its bottom row. The `DEVICE` box on the left
 transpose selector in its top row, with the `STRETCH` key (off at launch, reading `TAPE`; lit and reading `STRETCH` when
 on) and its `QUALITY` key immediately right of it (`LIVE` lit at launch) in its bottom row. At the right sits the bordered
 **`RANDOM` box**, one LFO box wide and two LFO boxes high, with `REPEAT RANDOM` and `BARS` in its top row and `NOW`,
-`DENSITY` and `SCALE` in its bottom row. The sampler's `ADSR`, `LFO1` and `LFO2` boxes sit in the row beneath its tone
-dials ([`10-performance-row`](10-performance-row.md)).
+`DENSITY` and `SCALE` in its bottom row. Each device keeps its own `DENSITY` and `SCALE`, saved with it; a sampler has no
+`MONO`/`POLY` mode key, and a session written before the per-device settings existed opens on `50%` and `CHROM`. The
+sampler's `ADSR`, `LFO1` and `LFO2` boxes sit in the row beneath its tone dials
+([`10-performance-row`](10-performance-row.md)).
 
 ## `STRETCH` and `QUALITY`: tempo sets duration, pitch follows the keys
 
@@ -215,7 +217,8 @@ chords ([`14-midi`](14-midi.md)). Velocity and the step's accent reach the level
 The six tone dials, the four amp-envelope dials (`ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`), `ZONE`, the `STRETCH` toggle and both LFO boxes' six controls are learnable with `LEARN`. `RATE`, `DEPTH`, `RETRIG` and the amp dials are
 dials and accept a CC only; `ZONE`, `SHAPE` and `DEST` are selectors, so a CC chooses a position and a Note cycles to the
 next entry (LFO 2 destination cycles through its allowed list); the LFO `ON`/`OFF` switch is a toggle, appended after `RETRIG` at saved-target index 5, while `STRETCH` is a toggle labelled `STRETCH MODE` in the mapping browser. Each binding names this machine's explicit device target
-([`14-midi`](14-midi.md)). The `QUALITY` key is face-only and not learnable.
+([`14-midi`](14-midi.md)). The `QUALITY` key is face-only and not learnable, as are the `RANDOM` box's `DENSITY`,
+`SCALE`, `NOW` and `REPEAT RANDOM`.
 The shipped templates do not map the amp-envelope dials, `STRETCH` or the LFO controls; teach them with `LEARN`.
 
 ## The sixteen

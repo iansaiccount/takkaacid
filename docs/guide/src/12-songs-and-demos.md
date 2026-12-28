@@ -110,7 +110,8 @@ A rack load brings the machines back as the file wrote them: every machine comes
 
 ## One song, the whole rack
 
-A song is the rack: every machine's kind, name, colour, ports, channel, role, patterns, patch, kit's name and shuffle, plus the
+A song is the rack: every machine's kind, name, colour, ports, channel, role, patterns, patch, kit's name, shuffle and its own
+`RANDOM` settings (`DENSITY`, `SCALE` and mode), plus the
 rack's performance map (active template layers or `CUSTOM`, note focus, each layer's port match and resolved bindings) and
 its own mix. A save therefore keeps a second, third or
 fourth machine as it keeps the first, and a restart brings all of them back in the order they were in
