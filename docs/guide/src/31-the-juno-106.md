@@ -24,9 +24,10 @@ Beneath the tone row sit the same three effect-style boxes as the other pitched 
 - **`VCF`** — `TO VCF` (the LFO's depth on the filter), `KEY TRACK` and `LEVEL` (the VCA), with the two chorus keys
   `CHORUS I` and `CHORUS II` stacked at the right. Both keys unlit mean the chorus is off; clicking a lit key clears it.
 
-The patch select button sits in the open middle of the shared performance row, between `SHUFFLE` and the `RANDOM` box, and
-shows the playing voice's name (`JUNO INIT` at first). The rest of the row is the shared one
-([`10-performance-row`](10-performance-row.md)).
+The patch select button sits at the left of the `DEVICE` box's top row, with the `TR` transpose selector to its right, and
+shows the playing voice's name (`JUNO INIT` at first). The rest of the row is the shared three-box one
+([`10-performance-row`](10-performance-row.md)): `PATTERN` in the middle and `RANDOM` at the right, with no face keys in
+`DEVICE`'s bottom row on the Juno.
 
 ## Voices and the patch card
 

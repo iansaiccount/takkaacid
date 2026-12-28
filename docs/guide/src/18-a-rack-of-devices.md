@@ -54,7 +54,8 @@ Each device is a whole machine, not a subset of one:
 - **its own bar of steps** — sixteen, twelve or thirty-two, at the pattern's own grid — and its own **sixty-four patterns** in
   eight banks of eight;
 - its own **seven knobs** and volume;
-- its own **shuffle**, its own octave transpose, its own `RANDOM` box — `NOW`, `DENSITY` and `SCALE`;
+- its own **shuffle**, its own octave transpose (`OCT` selector), its own transpose selector (`TR`) and grid selector,
+  and its own `RANDOM` box — `NOW`, `DENSITY` and `SCALE`;
 - its own **MIDI inputs** — which of the open ports it hears, on which channel, and whether it plays notes or only answers
   controllers (that is its card's business, [`19-a-devices-card`](19-a-devices-card.md));
 - its own **name**, and its own **colour**.

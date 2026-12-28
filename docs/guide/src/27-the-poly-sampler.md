@@ -15,7 +15,7 @@ same stem lands beside as `-2`. The edit card's `NORM STD` and `NORM MAX` keys r
 Everything about the sound is the sampler's: the six tone dials, the one row of three effect boxes beneath them (`ADSR` first, then `LFO1` and `LFO2`; the `ADSR` box has `ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`), the digital `ZONE` selector, each LFO box effect-style with its shape and destination keys on the left under the heading, `RATE`, `DEPTH` and `RETRIG` dials across the middle and an `ON`/`OFF` switch on the right, the boxes' destination routes (seven on LFO 2; `LFO 2` on LFO 1 only, moving LFO 2's rate from LFO 1), the patch box and edit
 card (including the two-column sample browser behind `NEW PATCH FROM A SAMPLE` and the patch card's headphone audition button),
 the performance row, the mixer strip, the effects and the device card all work identically. The `STRETCH` key sits at the
-far left of its upper row, off at launch and reading `TAPE` while dark (`STRETCH` while lit), and works exactly as on the sampler: off, pitch and speed move together like a
+left of the `DEVICE` box's bottom row, off at launch and reading `TAPE` while dark (`STRETCH` while lit), and works exactly as on the sampler: off, pitch and speed move together like a
 tape; on, the keyboard, `TUNING`, `TRANS`, glide and the pitch LFO set pitch while the session tempo sets duration
 relative to the default `130` BPM, so a 1/16th sample at `130` BPM stays a 1/16th at every tempo, and `STRETCH` is sampled
 at note-on ([`26-the-sampler`](26-the-sampler.md)). Its `QUALITY` key sits immediately right of `STRETCH`, launching on
@@ -62,7 +62,7 @@ Each note is a block starting at its column and stretching across its length, on
 in the accent colour, and the selected note has an outline and a brighter handle at its right edge. A note lasts **whole grid
 cells**: one cell is the shortest, and its length may run past the end of the bar. A note that passes the bar is drawn to the
 bar's right edge with a small triangle **continuation marker** there, and `NOTE LEN` holds its exact length. Notes outside
-the machine's playable range are kept in the pattern but hidden in the two-octave view, so `OCT -` and `OCT +` can take a line
+the machine's playable range are kept in the pattern but hidden in the two-octave view, so the `OCT` selector can take a line
 out of range and bring it back.
 
 ### Gestures on the roll
@@ -117,13 +117,13 @@ and release rings on after the note's length ends — a long release lets one ch
 
 ## The roll and the rest of the panel
 
-- **`GRID`** cycles the same three grids. A narrower grid **holds** the notes whose start column falls outside the new bar:
+- **`GRID`** (the `PATTERN` box's selector, or the transport row's `GRID` cycle) steps through the same three grids. A narrower grid **holds** the notes whose start column falls outside the new bar:
   they stay in the pattern and silent, and widening the grid plays them again. The status line counts those notes held for
   a note face, exactly as it counts held steps for a step face, and `LEN` clamps to a length the new bar allows
   ([`23-pattern-grids`](23-pattern-grids.md)).
 - **`NOW`** writes a chord progression from the `DENSITY` and `SCALE` dials in the `RANDOM` box: triads with smooth voice-leading, two,
   four or eight chords across the bar, at least one always landing, leaving the step half of the pattern untouched. `CLEAR` empties the notes as well as the steps and
-  still asks twice; `OCT -` / `OCT +` transpose the notes with the rest of the pattern
+  still asks twice; the `OCT` selector transposes the notes with the rest of the pattern
   ([`10-performance-row`](10-performance-row.md)).
 - **Copy and paste** carry the whole pattern — notes, note lengths, steps and grid. Pasting a pattern with no notes onto a
   `POLYSAMPLER` converts its sounding steps into notes at their columns, carrying pitch, velocity, accent and length
@@ -131,6 +131,6 @@ and release rings on after the note's length ends — a long release lets one ch
   ([`21-copy-and-paste`](21-copy-and-paste.md)).
 - The **bank, song and rack** files keep notes and step lengths with the pattern; a pattern written before notes existed
   opens with none and every step length at one.
-- **Learning.** The face's six dials, the four amp-envelope dials, `ZONE`, the `STRETCH` toggle and both LFOs teach explicit device targets as on the sampler; each LFO has six learnable controls, including the `ON`/`OFF` toggle appended after `RETRIG` at saved-target index 5, and the `QUALITY` key is face-only and not learnable. The shared keys that carry a target teach theirs too — `OCT -/+`, `SHUFFLE`, `REVERSE`, `STEP`, `ROLL`, `MIX` and the CHOPPER's `REPEAT RANDOM`; `NOW`, `CLEAR` and `GRID` have no target
+- **Learning.** The face's six dials, the four amp-envelope dials, `ZONE`, the `STRETCH` toggle and both LFOs teach explicit device targets as on the sampler; each LFO has six learnable controls, including the `ON`/`OFF` toggle appended after `RETRIG` at saved-target index 5, and the `QUALITY` key is face-only and not learnable. The shared keys that carry a target teach theirs too — the `OCT` selector's arrows, `SHUFFLE`, `REVERSE`, `STEP`, `ROLL`, `MIX` and the CHOPPER's `REPEAT RANDOM`; `NOW`, `CLEAR` and the `GRID` selector have no target
   ([`14-midi`](14-midi.md)). `STRETCH` is the shared device-scoped `STRETCH MODE` target
   (`SAMPLER`, `POLYSAMPLER` and `RE-PLAYER`).

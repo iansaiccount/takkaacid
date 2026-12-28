@@ -13,7 +13,7 @@ This page is the order to check things in.
 5. **What does the settings card say?** `F2`, and look at the words to the right of `SOUND OUT`. Healthy, they read
    something like `48 kHz - Default Audio Device`. If they begin `failed:` the audio stream is not running and nothing
    else matters until it is.
-6. **Are the notes inside the instrument's range?** `OCT -` or `OCT +` pressed a few times too often walks a line out of
+6. **Are the notes inside the instrument's range?** The `OCT` selector's arrows pressed a few times too often walk a line out of
    what the voice can play, and those steps go quiet.
 
 ## The stream failed

@@ -4,39 +4,58 @@ The row between the knobs and the step keys is what you reach for **while the li
 to touch mid-bar, and all of it can be heard without stopping.
 
 **Every machine that plays a pattern has this row, in the same place.** The 303, the sampler, the PolySampler, FM, Juno,
-TX81Z, RE-PLAYER and CHOPPER draw it on their bands' bottom row, at the same cells, so it is the acid's row wherever a hand
-reaches for it. A drum machine is the exception and has no performance row at all: it has no pattern of pitches to transpose
-or roll, so its `SHUFFLE` sits in its own row above the grid, and it has no `RANDOM` box. The shared row itself is in the
-same place on every face, with `SHUFFLE` in the left cluster and the bordered `RANDOM` box at the right
+TX81Z, RE-PLAYER and CHOPPER draw the same three bordered sections — **`DEVICE`** on the left, **`PATTERN`** in the middle
+and **`RANDOM`** on the right — aligned with the knob band's three boxes (`ADSR`, `LFO1` and `LFO2`), so a control is
+where your hand left it whichever of those faces is on the panel. A drum machine is the exception and has none of the three
+boxes: its face is unchanged for now and its `SHUFFLE` still sits in its own row above the grid
 ([`26-the-sampler`](26-the-sampler.md), [`27-the-poly-sampler`](27-the-poly-sampler.md)).
 
-The band is 112 design px tall: a 44 px upper row for the face's own keys, a 6 px gap, and the 62 px shared row below. The
-right of the band holds the **`RANDOM` box** — one LFO box wide and two LFO boxes high (312 × 112 design px), flush with
-the band's top, bottom and right wall. Its title `RANDOM` sits in the top-left corner; the top row holds `REPEAT RANDOM`
-and its `BARS` picker, inset below the box's top edge and sized on the same visual band as an LFO box's dials (`7` design
-px down, `42` design px tall), and its bottom row is right-aligned: **`NOW`** sits under `REPEAT RANDOM` at the same key
-height, with the **`DENSITY`** and **scale** dials (`AMOUNT` on a CHOPPER) in equal cells to its right, leaving the part
-under the `RANDOM` heading open. The left cluster keeps `OCT -`, the octave well, `OCT +`, `CLEAR` and `SHUFFLE`, and the open middle between
-it and the box holds the face's heading (the sampler's patch select, the FM or Juno bank, the RE-PLAYER sample name, the
-CHOPPER break name). `DRUMS` has no `RANDOM` box.
+The band is **112 design px** tall and each section is **one LFO box wide and two LFO boxes high (312 × 112 design px)**,
+flush with the band. Each title is in its section's top-left corner, the heading column down the left side; the controls
+sit in two rows: a top row 42 design px tall inset 7 design px below the box's top edge (the same visual band as an LFO
+box's dials), and the 62 px shared row at the bottom.
 
-The face's own keys sit in the upper row to the left of the box: the RE-PLAYER keeps its `REPITCH`, `RESTART` and
-`STRETCH` keys at the left of that row with its `QUALITY` key fourth, and the sampler, PolySampler and CHOPPER put their `STRETCH` key
-(or `SPEED`/`STRETCH` mode key) at the far left; the CHOPPER also puts its `QUALITY` key immediately right of that mode key
-(`HI-Q` dark at launch, `LIVE` lit), and the sampler and PolySampler put theirs immediately right of their `STRETCH` key
-(`LIVE` lit at launch) — these `QUALITY` keys are face-only and not learnable, and `DRUMS` has none — and the CHOPPER puts
-its `RESET` key immediately left of the `RANDOM` box. The sampler and FM machine put their `ADSR`, `LFO1` and `LFO2` boxes
-in the row beneath their tone dials, and the sampler's patch select sits in the open middle of the shared row. Each shared
-LFO box is effect-style: its title inside the top-left corner, the shape and destination keys on the left under the
-heading, the `RATE`, `DEPTH` and `RETRIG` dials across the middle, and an `ON`/`OFF` switch on the right (`ON` lit at
-launch; off gives zero modulation while the phase keeps running, and turning it back on resumes from the same point). On
-the `SAMPLER`, `POLYSAMPLER` and `RE-PLAYER` the `STRETCH` key starts dark with tape-style playback; lit, the keyboard sets
-pitch while the session tempo sets duration relative to the default `130` BPM, so a 1/16th sample stays a 1/16th at every
-tempo. The key reads `TAPE` while it is off at launch and `STRETCH` while it is lit. The `QUALITY` key beside it starts on `LIVE` (lit), the lighter default engine in use; `HI-Q` (dark) is the spectral
-engine whose main benefit is strings and pads and which can have a performance hit (more CPU per sounding voice, and
-~0.6 MB of spectral workspace reserved per voice even while `LIVE` plays); with `STRETCH` off both play tape, and
-`QUALITY` is sampled at note-on, not learnable and saved
-([`26-the-sampler`](26-the-sampler.md), [`35-the-re-player`](35-the-re-player.md)).
+**`DEVICE`** holds the device's own controls. Its top row carries, on the faces that have one, the patch/sample/break
+heading button (the card door: the sampler's or PolySampler's patch name, the FM, Juno or TX81Z voice name, the RE-PLAYER's
+sample name, the CHOPPER's break name) on the left, and on every non-drum face the BARS-style **transpose selector** at the
+right: two stacked arrow keys beside a recessed well showing the signed semitone count (`+0`, `-2`, …) and `TR`. The arrows
+step this device's transpose one semitone up or down; they are learnable as the transpose up/down targets. On `ACID` there
+is no heading, so only the selector sits there. The bottom row carries the face's own keys in equal cells:
+**`STRETCH`** and **`QUALITY`** on `SAMPLER`, `POLYSAMPLER` and `CHOPPER`; **`REPITCH`**, **`RESTART`**, **`STRETCH`** and
+**`QUALITY`** (its `QUALITY` key fourth) on `RE-PLAYER`; nothing on `FM`, `JUNO`, `TX81Z` and `ACID`. On the pitched sample players the stretch key
+starts dark with tape-style playback; lit, the keyboard sets pitch while the session tempo sets duration relative to the
+default `130` BPM, so a 1/16th sample stays a 1/16th at every tempo. The key reads `TAPE` while it is off at launch and
+`STRETCH` while it is lit. The `QUALITY` key beside it starts on `LIVE` (lit), the lighter default engine in use; `HI-Q`
+(dark) is the spectral engine whose main benefit is strings and pads and which can have a performance hit (more CPU per
+sounding voice, and ~0.6 MB of spectral workspace reserved per voice even while `LIVE` plays); with `STRETCH` off both play
+tape, and `QUALITY` is sampled at note-on, not learnable and saved
+([`26-the-sampler`](26-the-sampler.md), [`35-the-re-player`](35-the-re-player.md)). The CHOPPER's mode key reads `SPEED`
+while off (the launch state) and `STRETCH` while lit, and the CHOPPER also puts its `QUALITY` key immediately right of that mode key (`HI-Q` dark at launch, `LIVE` lit); these `QUALITY` keys are face-only and not learnable, and `DRUMS` has none.
+
+**`PATTERN`** holds the pattern's own controls. In the heading column at the bottom left sits a small **`CLEAR`** key,
+still two clicks to empty the pattern (`Shift+C`), with the CHOPPER's **`RESET`** beside it in the second spare slot. Its
+top row has two BARS-style selectors side by side. On the left, **`GRID`**: two stacked arrow keys and a well showing the
+pattern's grid (`1/16`, `1/32` or `1/8T`) and `GRID`; the arrows step and wrap through the three grids, and it is a pattern
+edit, not learnable. On the right, **`OCT`**: two stacked arrow keys and a well showing the pattern's signed median octave
+(`+0` for silence) and `OCT`; the arrows transpose the whole pattern an octave down or up and are learnable as octave
+down/up. The bottom row holds the **`SHUFFLE`** dial under `GRID` and the **`REVERSE`** key under `OCT`, the key the same
+width as that selector. `PATTERN`'s `REVERSE` is this device's direction and is learnable as the reverse target.
+
+**`RANDOM`** holds the random controls: its top row carries **`REPEAT RANDOM`** and its **`BARS`** picker, and its bottom
+row is right-aligned: **`NOW`** under `REPEAT RANDOM` at the same key height, with the **`DENSITY`** and **scale** dials
+(`AMOUNT` on a CHOPPER) in equal cells to its right, leaving the part under the `RANDOM` heading open.
+
+The sampler and FM machine put their `ADSR`, `LFO1` and `LFO2` boxes in the row beneath their tone dials. Each shared LFO
+box is effect-style: its title inside the top-left corner, the shape and destination keys on the left under the heading,
+the `RATE`, `DEPTH` and `RETRIG` dials across the middle, and an `ON`/`OFF` switch on the right (`ON` lit at launch; off
+gives zero modulation while the phase keeps running, and turning it back on resumes from the same point).
+
+**The transport row below is unchanged for now.** On every face, `DRUMS` included, it still draws its old `REVERSE`,
+`TRANS -`, transpose readout, `TRANS +`, `GRID`, grid readout and `LEARN`. So until the drums and transport row follow,
+non-drum faces carry the moved controls in both places: `REVERSE` in `PATTERN` and in the transport row; the transpose as
+the BARS-style `TR` selector in `DEVICE` and as `TRANS -` / readout / `TRANS +` in the transport row; and the grid as the
+`GRID` selector in `PATTERN` and as `GRID` and its readout in the transport row. Both copies drive the same value, so
+either one moves the device or the pattern.
 
 ## `REPEAT RANDOM` and `BARS`
 
@@ -51,9 +70,8 @@ Every `BARS`-th bar wrap, `REPEAT RANDOM` rolls the **live** pattern and the bar
   and `SCALE` dials `NOW` uses — a step line on the 303 and sampler, a chord progression on the roll faces.
 - On the CHOPPER it re-chops the slice triggers with **`AMOUNT`**: each step, with probability `AMOUNT`, gets a fresh
   coin-flip gate and a random slice from the slice notes, and otherwise keeps its gate and slice. `AMOUNT` at zero moves
-  nothing; at the far right every step re-rolls every `BARS` bars. The chopper's `RESET` key sits outside the `RANDOM` box,
-  immediately to its left in the upper row, and restores the whole break in order, with the `SPEED`/`STRETCH` mode key at
-  the far left of that row and its `QUALITY` key beside it.
+  nothing; at the far right every step re-rolls every `BARS` bars. The chopper's `RESET` sits in `PATTERN`'s heading
+  column beside `CLEAR` and restores the whole break in order.
 
 While `REPEAT RANDOM` is on the stored bank pattern is never touched: the roll publishes a new live pattern through the
 same channel `NOW` uses, which is what the audio callback plays and what song record and clip automation read. Turning
@@ -61,24 +79,39 @@ same channel `NOW` uses, which is what the audio callback plays and what song re
 publish registers with the record controller, so `UNDO RECORD` still reaches the pattern before a pass. Arming record on
 the song timeline ([`30-song-and-timeline`](30-song-and-timeline.md)) captures the evolution into the timeline.
 
-## `OCT -` and `OCT +`
+## `OCT` — the octave selector
 
-Transpose the whole pattern an octave down or up. This is not a temporary shift: the notes themselves are rewritten, so
-the song name turns amber and a save keeps the new register. While the line runs, the steps you have not reached yet play in the
-new octave; a step already triggered keeps the note it played.
+The `OCT` selector at the right of `PATTERN`'s top row transposes the whole pattern an octave down or up: its two stacked
+arrow keys step it one octave each way. This is not a temporary shift: the notes themselves are rewritten, so the song name
+turns amber and a save keeps the new register. While the line runs, the steps you have not reached yet play in the new
+octave; a step already triggered keeps the note it played.
 
-Between `OCT -` and `OCT +` a small non-clickable well shows the pattern's current octave as a signed number (`+0` for
-silence); it moves by one each time the keys transpose the pattern.
+Its recessed value well shows the pattern's current octave as a signed number (`+0` for silence); it moves by one each time
+the arrows transpose the pattern. Neither arrow stops at the edge of the range. Walk a line far enough up or down and its
+notes fall outside what the voice can play: those steps go quiet, because a note the instrument cannot sound is a rest.
+Walking back the same number of octaves brings them back.
 
-Neither key stops at the edge of the range. Walk a line far enough up or down and its notes fall outside what the voice
-can play: those steps go quiet, because a note the instrument cannot sound is a rest. `OCT -` the same number of times
-brings them back.
+## `GRID` — the grid selector
+
+The `GRID` selector at the left of `PATTERN`'s top row steps the pattern's grid through `1/16`, `1/32` and `1/8T`, wrapping
+at the ends. Its well shows the grid's name and `GRID`, dim at `1/16` and lit otherwise. A grid change is a **pattern
+edit**: the pattern changes at once, the step row changes shape with it, and the session is marked unsaved, because the
+grid is part of the pattern and travels into the save file and the clipboard with it
+([`23-pattern-grids`](23-pattern-grids.md)). The transport row's old `GRID` key still cycles the same grid until the
+transport follow-up; `Shift+I` cycles it forward from the keyboard.
 
 ## `SHUFFLE`
 
-The swing knob, in the left cluster. At zero the steps are even; turned up, the pairs lean — the first of each pair long, the second
-short, and the pair still exactly two steps, so the bar is always the same length. It is the one knob on the row you can
-sweep and hear immediately, which is why it lives here rather than with the tone knobs.
+The swing knob, in the bottom row of `PATTERN` under the `GRID` selector. At zero the steps are even; turned up, the pairs
+lean — the first of each pair long, the second short, and the pair still exactly two steps, so the bar is always the same
+length. It is the one knob on the row you can sweep and hear immediately, which is why it lives here rather than with the
+tone knobs.
+
+## `REVERSE`
+
+The `REVERSE` key in the bottom row of `PATTERN` under the `OCT` selector toggles this device's direction; it is lit while
+the device runs backwards, and it is learnable as the reverse target. The transport row's old `REVERSE` does the same
+thing until the transport follow-up ([`09-playing`](09-playing.md)).
 
 ## `NOW`, with its DENSITY and its SCALE
 
@@ -99,8 +132,8 @@ sounds, even at zero density — a jump start that lands on silence is not a jum
 
 On a **PolySampler**, **FM**, **Juno**, **TX81Z** or **RE-PLAYER**, `NOW` writes a **chord progression** instead: triads
 drawn from the scale dial and voiced smoothly across the bar, with **DENSITY** choosing two, four or eight chords across
-the bar. The step half of the pattern is left untouched, and at least one chord always lands. `OCT -` and `OCT +`
-transpose the notes too, and `CLEAR` empties them with the steps
+the bar. The step half of the pattern is left untouched, and at least one chord always lands. The `OCT` selector
+transposes the notes too, and `CLEAR` empties them with the steps
 ([`27-the-poly-sampler`](27-the-poly-sampler.md), [`28-the-fm-machine`](28-the-fm-machine.md)).
 
 A CHOPPER's `NOW` writes one-cell slice notes instead, drawn only from the slice rows ([`36-the-chopper`](36-the-chopper.md)).
@@ -108,19 +141,19 @@ Every roll is a brand-new line, so there is no undo. Save first if what you have
 
 ## The row while the line runs
 
-All three groups work with the transport running, and that is how they are meant to be used: octave the second bar, roll
-a new line for the break, nudge the shuffle until the steps sit where you want them. Holding `shift` reveals the
-shortcut letter on every button that has one — underlined where the caption contains it, appended where it does not, as
-`NOW R` on `NOW` — `CLEAR` (`Shift+C`), `NOW` (`Shift+R`), `REPEAT RANDOM` (`Shift+N`) and the transport row's keys
+All of it works with the transport running, and that is how it is meant to be used: octave the second bar, roll a new line
+for the break, nudge the shuffle until the steps sit where you want them. Holding `shift` reveals the shortcut letter on
+every button that has one — underlined where the caption contains it, appended where it does not, as `NOW R` on `NOW` —
+`CLEAR` (`Shift+C`), `NOW` (`Shift+R`), `REPEAT RANDOM` (`Shift+N`), `GRID` (`Shift+I`) and the transport row's keys
 ([`15-keyboard`](15-keyboard.md)).
 
 ## `CLEAR`
 
-The row's only destructive key, and it asks twice: the first click arms it and the key itself says `CLEAR?`, the second
-empties the bar's steps — and on a PolySampler its notes with them. **`Shift+C`** is the same arm-then-clear key from the
-keyboard: the first press prints `CLEAR?` and the second empties the bar. An arm goes stale after a couple of seconds, and anything
-that changes the pattern — a step, an octave move, a `NOW`, a pattern switch — disarms it, so the second click always means
-the empty you were just asked about. [`08-writing-steps`](08-writing-steps.md) covers it beside the step keys, which is where
-it began.
+`PATTERN`'s only destructive key, in its heading column, and it asks twice: the first click arms it and the key itself says
+`CLEAR?`, the second empties the bar's steps — and on a PolySampler its notes with them. **`Shift+C`** is the same
+arm-then-clear key from the keyboard: the first press prints `CLEAR?` and the second empties the bar. An arm goes stale
+after a couple of seconds, and anything that changes the pattern — a step, an octave move, a `NOW`, a pattern switch —
+disarms it, so the second click always means the empty you were just asked about.
+[`08-writing-steps`](08-writing-steps.md) covers it beside the step keys, which is where it began.
 
 [`11-the-bank`](11-the-bank.md) is where the patterns live.

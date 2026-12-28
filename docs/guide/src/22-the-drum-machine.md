@@ -163,6 +163,7 @@ A note plays the voice rather than writing a step — `enter`, a click on a cell
   letter writes a note. A controller teaches the selected voice's controls above, and MIDI notes play the kit on the General
   MIDI percussion numbers in [the note map above](#the-midi-note-map).
 - **No step row, no performance row.** The grid's columns are the steps, and `OCT`, `CLEAR`, `NOW`, the density and the
-  scale are the 303's; there is no `RANDOM` box on this face. `BANK`, `PATTERN`, `COPY`, `PASTE`, `SAVE`, `BANKS`, `STEP` and `SONG` keep their places on the switches row.
+  scale are the 303's; there is no `RANDOM` box on this face, nor the `DEVICE` or `PATTERN` boxes of the other faces — the
+  drum face is unchanged for now (technical debt for a following round). `BANK`, `PATTERN`, `COPY`, `PASTE`, `SAVE`, `BANKS`, `STEP` and `SONG` keep their places on the switches row.
 - **No layering.** A second strike on the same voice retriggers it rather than stacking a second copy; beyond that, a hat's
   choke group — the closed hat cuts the open one — is how the pair sounds like one hi-hat.

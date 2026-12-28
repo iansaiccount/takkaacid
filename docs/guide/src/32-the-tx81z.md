@@ -21,10 +21,11 @@ Beneath the tone row sit the same three effect-style boxes as the FM machine ([`
 **`ADSR`** first, with `ATTACK`, `DECAY`, `SUSTAIN` and `RELEASE`, then **`LFO1`** and **`LFO2`**, each titled inside
 the box with its shape and destination keys on the left under the heading, its `RATE`, `DEPTH` and `RETRIG` dials across the
 middle and its `ON`/`OFF` switch on the right (`ON` lit at launch; off gives zero modulation while the phase keeps running,
-and it is saved with the device, old sessions opening it `ON`). The patch select button sits in the open middle of the
-shared performance row, between `SHUFFLE` and the `RANDOM` box, and shows the playing voice's name (`TX81Z INIT` at first).
-The rest of the row is the shared one ([`10-performance-row`](10-performance-row.md)), with the bordered `RANDOM` box at the
-right (`REPEAT RANDOM` and `BARS` on top, `NOW`, `DENSITY` and `SCALE` below).
+and it is saved with the device, old sessions opening it `ON`). The patch select button sits at the left of the `DEVICE`
+box's top row, with the `TR` transpose selector to its right, and shows the playing voice's name (`TX81Z INIT` at first).
+The rest of the row is the shared three-box one ([`10-performance-row`](10-performance-row.md)): `PATTERN` in the middle
+and the bordered `RANDOM` box at the right (`REPEAT RANDOM` and `BARS` on top, `NOW`, `DENSITY` and `SCALE` below), with
+no face keys in `DEVICE`'s bottom row on the TX81Z.
 
 ## The amp envelope
 
@@ -41,7 +42,7 @@ fade. The amp envelope belongs to the machine, not the patch: choosing a voice l
 
 ## Voices and the patch card
 
-Click the patch heading (`TX81Z INIT` at first, in the open middle of the shared performance row) to open the
+Click the patch heading (`TX81Z INIT` at first, in the `DEVICE` box's top row) to open the
 `TX81Z PATCH` card. Its title row has the bank selector (`BANK: TakkaTX81Z` at first) and `IMPORT SYSEX`. Five built-in
 banks
 ship. `TakkaTX81Z` is a self-authored 32-voice starter bank written for this project — its data is original, not

@@ -25,7 +25,7 @@ live keys feed them exactly as the 303's do ([`25-the-effects`](25-the-effects.m
 
 ## The patch box
 
-Sixteen patches ship, and the name of the one playing is printed where the 303 keeps its `OCT -` cell. Click it and the patch card
+Sixteen patches ship, and the name of the one playing is printed on the heading button in the top row of the `DEVICE` box. Click it and the patch card
 opens: your own first, under `NEW PATCH FROM A SAMPLE`, then a row for each of the sixteen, with the playing one lit — exactly as an
 effect's heading opens its picker ([`25-the-effects`](25-the-effects.md) is that card). The card shows one page of rows at a time;
 `PREV` and `NEXT` turn pages and the `PAGE n / m` readout says where you are, while the wheel still scrolls a row at a time.
@@ -94,8 +94,8 @@ on the left under the heading in the effect row's spare key cells, a **`RATE`** 
 dial across the middle, and an **`ON`/`OFF` switch** in the right-hand key column like an effect's `ON` key. The shape and
 destination keys print what they are set to — `PITCH`, `SINE` on a machine nobody has routed — the `RETRIG` caption prints
 `RETRIG OFF` or `RETRIG 4`, the `ON`/`OFF` switch reads `ON` lit at launch and `OFF` dark when clicked off, and each control
-explains itself on hover. The patch select button sits in the open middle of the shared performance row, between `SHUFFLE`
-and the `RANDOM` box, clear of every shared control.
+explains itself on hover. The patch select button sits at the left of the `DEVICE` box's top row, with the `TR` transpose
+selector to its right.
 
 | Cell | What it is |
 |---|---|
@@ -128,29 +128,29 @@ saved before the switch existed opens both on. A patch pick does not touch them.
 
 ## The performance row
 
-Under the LFOs, on the band's bottom row, is the **same row the 303 has** — the same left cluster of `OCT -`, the octave
-well, `OCT +`, `CLEAR` and `SHUFFLE` in the same place, and the same bordered `RANDOM` box at the right, so a button is
+Under the LFOs are the **same three bordered sections the 303 has** — `DEVICE`, `PATTERN` and `RANDOM` — so a button is
 where your hand left it whichever machine is on the panel ([`10-performance-row`](10-performance-row.md) is what each one does):
 
 | Control | What it does on a sampler |
 |---|---|
-| `OCT -` / `OCT +` | transposes the sampler's pattern an octave down or up — the notes are rewritten, and a save keeps them |
+| `OCT` selector | transposes the sampler's pattern an octave down or up — the notes are rewritten, and a save keeps them |
 | `CLEAR` | empties the bar on the second click, the same two-click rule as the 303's |
 | `NOW` | rolls a fresh line from the `DENSITY` and `SCALE` dials in the `RANDOM` box, keeping each step's accent, slide and velocity |
 | `SHUFFLE` | the sampler's own swing, the same clock the 303 keeps |
 | `DENSITY` / `SCALE` | the two dials `NOW` draws from: how full the bar is, and which six-note scale it stays in |
 
 A sampler plays the same `Pattern` the 303 does and takes notes from the same keyboard, so all of it means what it means on the acid.
-The band has two rows: the upper row carries the `STRETCH` key at the far left (off at launch, reading `TAPE`; lit and
-reading `STRETCH` when on) with its `QUALITY` key immediately right of it (`LIVE` lit at launch); at the right sits the bordered **`RANDOM` box**, one LFO
-box wide and two LFO boxes high, with `REPEAT RANDOM` and `BARS` in its top row and `NOW`, `DENSITY` and `SCALE` in its
-bottom row. The shared row below holds the controls above on the left, with the patch select in the open middle between
-that cluster and the box. The sampler's `ADSR`, `LFO1` and `LFO2` boxes sit in the row beneath its tone dials
-([`10-performance-row`](10-performance-row.md)).
+The `PATTERN` box in the middle holds the small `CLEAR` key in its heading column, the `GRID` and `OCT` selectors in its top
+row, and `SHUFFLE` and `REVERSE` in its bottom row. The `DEVICE` box on the left holds the patch heading and the `TR`
+transpose selector in its top row, with the `STRETCH` key (off at launch, reading `TAPE`; lit and reading `STRETCH` when
+on) and its `QUALITY` key immediately right of it (`LIVE` lit at launch) in its bottom row. At the right sits the bordered
+**`RANDOM` box**, one LFO box wide and two LFO boxes high, with `REPEAT RANDOM` and `BARS` in its top row and `NOW`,
+`DENSITY` and `SCALE` in its bottom row. The sampler's `ADSR`, `LFO1` and `LFO2` boxes sit in the row beneath its tone
+dials ([`10-performance-row`](10-performance-row.md)).
 
 ## `STRETCH` and `QUALITY`: tempo sets duration, pitch follows the keys
 
-The `STRETCH` key sits at the far left of the performance band's upper row. It launches off, reading `TAPE` while dark,
+The `STRETCH` key sits at the left of the `DEVICE` box's bottom row. It launches off, reading `TAPE` while dark,
 and clicking it toggles it (the key reads `STRETCH` and is lit when it is on) and marks the session unsaved. It is saved with the device.
 
 - **With `STRETCH` off** (the key reads `TAPE`) the sampler plays like a tape: the keyboard's pitch and the recording's playback speed move together,
@@ -197,7 +197,7 @@ key works as it always did and `DRUMS` is unaffected.
 ## The bar, the pattern and the keys
 
 A sampler plays the **same `Pattern`** the 303 does, so the step row under the LFOs is the acid's own editor: click a step, drag it,
-`SHIFT` for an accent, `alt` for a slide, `COPY` and `PASTE`, `REVERSE`, `TRANS +-`, `GRID`, the banks and the demos all work
+`SHIFT` for an accent, `alt` for a slide, `COPY` and `PASTE`, `REVERSE`, the `TR` transpose selector, `GRID`, the banks and the demos all work
 ([`08-writing-steps`](08-writing-steps.md), [`10-performance-row`](10-performance-row.md)). What a slide does is different, and it is
 the whole reason this machine is built on the 303: **a `SLIDE` step glides the recording's pitch** — the tape bending between two notes — and with `STRETCH` on, that
 glide bends pitch while duration follows tempo, instead of jumping to the next pitch.

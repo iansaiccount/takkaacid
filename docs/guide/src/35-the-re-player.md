@@ -18,11 +18,13 @@ The first six cells of the tone row are the 303's dials — `TUNING`, `CUT OFF`,
 sampler's captions, including the LFO dials' `RETRIG`; each LFO box has its shape and destination keys on the left under the
 heading, `RATE`, `DEPTH` and `RETRIG` across the middle, and an `ON`/`OFF` switch on the right (`ON` lit at launch; off
 gives zero modulation while its phase keeps running, and it is saved with the device, old sessions opening it `ON`). Below
-those is the shared performance row ([`10-performance-row`](10-performance-row.md)), with the sample heading in its open
-middle. The band's upper row holds the `REPITCH`, `RESTART`, `STRETCH` and `QUALITY` keys at the left; `REPITCH` and
-`RESTART` are lit at launch, `STRETCH` starts dark reading `TAPE` and `QUALITY` is `LIVE` lit. At the right is the bordered `RANDOM` box,
-one LFO box wide and two LFO boxes high: `REPEAT RANDOM` and `BARS` in its top row, and `NOW`, `DENSITY` and `SCALE` in its
-bottom row. `ROLL` in the switch row opens the roll, exactly as on the
+those is the shared three-box performance row ([`10-performance-row`](10-performance-row.md)): `DEVICE` on the left,
+`PATTERN` in the middle and `RANDOM` at the right. The `DEVICE` box's top row holds the sample heading at the left and the
+`TR` transpose selector at the right; its bottom row holds the `REPITCH`, `RESTART`, `STRETCH` and `QUALITY` keys in equal
+cells; `REPITCH` and `RESTART` are lit at launch, `STRETCH` starts dark reading `TAPE` and `QUALITY` is `LIVE` lit. The
+`PATTERN` box holds the small `CLEAR` key, the `GRID` and `OCT` selectors, `SHUFFLE` and `REVERSE`. At the right is the
+bordered `RANDOM` box, one LFO box wide and two LFO boxes high: `REPEAT RANDOM` and `BARS` in its top row, and `NOW`,
+`DENSITY` and `SCALE` in its bottom row. `ROLL` in the switch row opens the roll, exactly as on the
 other rolled faces; the mixer strip, effects, MIDI effects, pattern, bank and song all work as they do on a pitched track.
 
 ## One voice, one sample
@@ -40,8 +42,9 @@ the dial is dimmed and the card's field reads `0.000` and cannot be edited.
 
 **`REPITCH` defaults on**: C3 (MIDI 48) plays the sample at its native speed, and each semitone above or below changes its
 speed, an octave up at C4. With `REPITCH` off, every key plays the sample at its native speed, though it still passes
-through the tone filter, so cutoff, resonance and the filter envelope remain audible. The per-device `TRANS -` / `TRANS +`
-transpose shifts playback pitch in both modes, and the tone `TUNING` dial does as it does on every sampler. With `REPITCH`
+through the tone filter, so cutoff, resonance and the filter envelope remain audible. The per-device `TR`
+transpose selector shifts playback pitch in both modes (the transport row's `TRANS -` / `TRANS +` still does the same),
+and the tone `TUNING` dial does as it does on every sampler. With `REPITCH`
 on and `STRETCH` on, these keyboard changes set pitch only and leave duration to the session tempo (below).
 
 **`RESTART` defaults on**: every new note starts again at `START` and restarts the amp and filter envelopes. With `RESTART`
@@ -72,7 +75,7 @@ saved with the session, and a session written before the key existed opens with 
 duration; `REPITCH` on + `STRETCH` off is the launch default, a chromatic tape where the keyboard and speed move together
 and the tempo does nothing.
 
-**`QUALITY`** is the fourth key in the band's upper row, right of `STRETCH`, and chooses how `STRETCH` stretches while
+**`QUALITY`** is the fourth key in the `DEVICE` box's bottom row, right of `STRETCH`, and chooses how `STRETCH` stretches while
 it is on. It launches on **`LIVE`** (lit) and clicking it toggles to **`HI-Q`** (dark) and back, marking the session
 unsaved. It is saved with the session, and a session written before the key existed opens on `LIVE`. With `STRETCH`
 off, both settings play the same tape path, and a note at exact identity (root key, `130` BPM, no modulation) sounds
@@ -98,7 +101,7 @@ key works as it always did and `DRUMS` is unaffected.
 
 ## The sample card
 
-The sample heading in the shared performance row prints the loaded sample's name; `NO SAMPLE` means nothing has ever been
+The sample heading in the `DEVICE` box's top row prints the loaded sample's name; `NO SAMPLE` means nothing has ever been
 loaded, and `MISSING` means a saved sample file could not be found or decoded (the machine keeps the silence and puts one
 notice on the status line, and keeps the name so a later save remembers it). Click the heading to open the **sample card**:
 

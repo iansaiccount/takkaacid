@@ -15,10 +15,11 @@ FM machine. The tone row sits a little higher to make room for one row of three 
 first, then **`LFO1`** and **`LFO2`**. Each LFO box is titled inside the box, with its shape and destination keys on the left
 under the heading, its `RATE`, `DEPTH` and `RETRIG` dials across the middle, and its `ON`/`OFF` switch on the right (`ON`
 lit at launch; off gives zero modulation while the phase keeps running, and it is saved with the device, old sessions
-opening it `ON`). The patch select button sits in the open middle of the shared performance row, between `SHUFFLE` and the
-`RANDOM` box. The performance row is the shared one ([`10-performance-row`](10-performance-row.md)): `OCT -`, the octave
-well, `OCT +`, `CLEAR` and `SHUFFLE` are on the left, and the bordered `RANDOM` box at the right holds `REPEAT RANDOM` and
-`BARS` in its top row and `NOW`, `DENSITY` (`50%`) and `SCALE` (`CHROM`) in its bottom row.
+opening it `ON`). The patch select button sits at the left of the `DEVICE` box's top row, with the `TR` transpose selector
+to its right. The performance row is the shared three-box one ([`10-performance-row`](10-performance-row.md)): `DEVICE` on
+the left (its patch heading and `TR` selector on top; no face keys on the FM machine), `PATTERN` in the middle (small
+`CLEAR`, the `GRID` and `OCT` selectors, `SHUFFLE` and `REVERSE`), and the bordered `RANDOM` box at the right holding
+`REPEAT RANDOM` and `BARS` in its top row and `NOW`, `DENSITY` (`50%`) and `SCALE` (`CHROM`) in its bottom row.
 
 The **amp envelope** is the first box in that row: `ATTACK`, `DECAY` and `SUSTAIN` across its middle and `RELEASE` in its
 right-hand column.
@@ -38,7 +39,7 @@ row where you put it.
 
 ## Voices and the patch card
 
-Click the patch heading (`FM INIT` at first, in the open middle of the shared performance row) to open the `FM PATCH` card. Its title row has the bank selector (`BANK:
+Click the patch heading (`FM INIT` at first, in the `DEVICE` box's top row) to open the `FM PATCH` card. Its title row has the bank selector (`BANK:
 TakkaAcid` at first) and `IMPORT SYSEX`. Clicking the bank selector opens a menu of the twenty-one built-in banks, in this
 order:
 

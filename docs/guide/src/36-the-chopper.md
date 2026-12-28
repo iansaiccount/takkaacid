@@ -1,13 +1,14 @@
 # The chopper
 
-![The CHOPPER's face: the six tone dials and SPEED reading NORM, the effect-style ADSR, LFO1 and LFO2 boxes with their ON switches, the break heading reading funky-drummer in the open middle, the SPEED mode key and the dark HI-Q quality key at the left of the upper row, RESET immediately left of the bordered RANDOM box (REPEAT RANDOM and BARS on top, NOW, DENSITY and AMOUNT below)](img/chopper-face.png)
+![The CHOPPER's face: the six tone dials and SPEED reading NORM, the effect-style ADSR, LFO1 and LFO2 boxes with their ON switches, the three-box performance band with the break heading reading funky-drummer and the TR selector in the DEVICE box over the SPEED mode and dark HI-Q quality keys, the PATTERN box with CLEAR and RESET beside the GRID and OCT selectors over SHUFFLE and REVERSE, and the RANDOM box (REPEAT RANDOM and BARS on top, NOW, DENSITY and AMOUNT below)](img/chopper-face.png)
 
 A ninth kind of device: **`CHOPPER`** is a breakbeat slicer. It holds one break, cuts it into one section per grid
 step, and plays a section when a note reaches the machine. Add one with `+` on the strip and pick `CHOPPER`
 ([`18-a-rack-of-devices`](18-a-rack-of-devices.md)); it arrives as `CHOPPER n` with no break loaded at all, so it is
 silent and its break heading reads `NO BREAK` until you load a break or pick one from the break banks.
 A new chopper opens on the whole break in order — slice 1 on cell 1, slice 2 on cell 2, and so on — and `RESET`
-restores that same in-order pattern, so a chopper always has a playable default.
+(in the `PATTERN` box's heading column beside `CLEAR`) restores that same in-order pattern, so a chopper always has a
+playable default.
 
 It is the sampler family with its zone map replaced by a **slice table** and its pitch tracking replaced by a `SPEED`
 multiplier, a `SPEED`/`STRETCH` mode key, a `QUALITY` key and the session tempo: the 303's tone dials, the `ADSR` amp envelope, both LFOs,
@@ -23,14 +24,15 @@ Beneath the tone row sit the three effect-style boxes (`ADSR`, `LFO1` and `LFO2`
 the LFO dials' `RETRIG`; each LFO box has its shape and destination keys on the left under the heading, `RATE`, `DEPTH`
 and `RETRIG` across the middle, and an `ON`/`OFF` switch on the right (`ON` lit at launch; off gives zero modulation while
 its phase keeps running, and it is saved with the device, old sessions opening it `ON`). Below those is the shared
-performance row ([`10-performance-row`](10-performance-row.md)) with the break heading in its open middle. The band's upper
-row holds the `SPEED`/`STRETCH` mode key at the far left — reading `SPEED` when tape-style repitch is on and `STRETCH` when
-pitch-preserving stretch is on — with the `QUALITY` key immediately to its right, reading `HI-Q` dark at launch and
-`LIVE` lit when clicked; the `QUALITY` key chooses the stretch quality and has no effect while `STRETCH` is off. The
-bordered `RANDOM` box sits at the right of the band — one LFO box wide and two LFO boxes high — with `REPEAT RANDOM` and
-`BARS` in its top row and `NOW`, `DENSITY` and `AMOUNT` in its bottom row (where other faces keep the scale dial). The
-chopper's `RESET` key sits outside the box, immediately to its left in the upper row, and puts the pattern back to the
-whole break in order. The mini preview and the switch row are the roll family's: `ROLL` opens the roll, `NOW` rolls a
+performance row ([`10-performance-row`](10-performance-row.md)): `DEVICE` on the left, `PATTERN` in the middle and
+`RANDOM` on the right. The `DEVICE` box's top row holds the break heading at the left and the `TR` transpose selector at the
+right; its bottom row holds the `SPEED`/`STRETCH` mode key at the far left — reading `SPEED` when tape-style repitch is on
+and `STRETCH` when pitch-preserving stretch is on — with the `QUALITY` key immediately to its right, reading `HI-Q` dark at launch and `LIVE` lit when clicked; the `QUALITY` key chooses the stretch quality and has no effect while `STRETCH` is off.
+The `PATTERN` box holds the small `CLEAR` key and the chopper's `RESET` key beside it in the heading column, the `GRID`
+and `OCT` selectors in its top row, and `SHUFFLE` and `REVERSE` in its bottom row. `RESET` puts the pattern back to the
+whole break in order. The bordered `RANDOM` box sits at the right of the band — one LFO box wide and two LFO boxes high —
+with `REPEAT RANDOM` and `BARS` in its top row and `NOW`, `DENSITY` and `AMOUNT` in its bottom row (where other faces keep
+the scale dial). The mini preview and the switch row are the roll family's: `ROLL` opens the roll, `NOW` rolls a
 fresh pattern of one-cell slice notes (always from the slice
 rows, never the scale or a chord), `GRID`, copy and paste all work, and the MIDI effects are not offered on a chopper's
 track because its notes are slice triggers, not pitches.
@@ -53,20 +55,20 @@ no reverse and no sustain loop.
 ## `SPEED`, `STRETCH`, `QUALITY` and the tempo
 
 The `SPEED` selector plays the break at one of three absolute rates — `HALF` is `0.5`, `NORM` is `1` and `DOUBLE` is
-`2` — and the mode key in the band's upper row reads `SPEED` when it is off (the launch state) and `STRETCH` when it is
-on. The session tempo is extra: it scales every rate relative to the app's default `130` BPM.
+`2` — and the mode key in the `DEVICE` box's bottom row reads `SPEED` when it is off (the launch state) and `STRETCH` when
+it is on. The session tempo is extra: it scales every rate relative to the app's default `130` BPM.
 
 - in **`SPEED`** mode the rates are tape-style repitch: at the default tempo **`HALF`** plays at half speed, an octave
   down, **`NORM`** plays at the break's own speed, the launch detent, and **`DOUBLE`** plays at double speed, an octave
   up; raising the tempo speeds the break up further and raises its pitch, lowering it slows and lowers it;
 - in **`STRETCH`** mode the rates are pitch-preserving: **`HALF`** plays a slice over twice the time at the same pitch,
   **`NORM`** plays the break at its own speed and pitch, and **`DOUBLE`** plays it over half the time at the same pitch;
-  the tempo also changes duration without changing pitch — raising it shortens each slice — while `TRANS -`/`TRANS +`
-  and the tone `TUNING` dial shift the pitch without changing the duration.
+  the tempo also changes duration without changing pitch — raising it shortens each slice — while the `TR` transpose
+  selector and the tone `TUNING` dial shift the pitch without changing the duration.
 
 At the default tempo `NORM` plays the break at its own speed, so triggering slice `i` on cell `i` plays the break back
-in time. The tone `TUNING` dial and the device's per-device `TRANS -` / `TRANS +` transpose shift the pitch in every
-mode, as on the sampler family.
+in time. The tone `TUNING` dial and the device's per-device `TR` transpose selector shift the pitch in every
+mode, as on the sampler family (the transport row's `TRANS -` / `TRANS +` does the same until the transport follow-up).
 
 With `STRETCH` off, both `QUALITY` settings play the same tape-style `SPEED` path. With `STRETCH` on, the `QUALITY` key
 immediately right of the mode key chooses how the pitch-preserving stretch is done: **`HI-Q`** (the launch default) or
@@ -124,7 +126,7 @@ pass.
 
 ## The break card
 
-The break heading in the shared performance row prints the loaded break's name; `NO BREAK` means nothing has ever been
+The break heading in the `DEVICE` box's top row prints the loaded break's name; `NO BREAK` means nothing has ever been
 loaded, and `MISSING` means a saved break file could not be found or decoded (the machine keeps the silence, names the
 problem on the status line, and keeps the name so a later save remembers it). Click the heading to open the **break
 card**, titled `BREAK`:

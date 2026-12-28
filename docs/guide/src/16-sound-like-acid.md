@@ -19,7 +19,7 @@ A line written low with the cutoff low goes muddy; the same line an octave up wi
 So `TUNING` and `CUT OFF` are one decision made twice: if a phrase disappears when you drop it an octave, the answer is
 usually to open the cutoff a little rather than to move the notes back up.
 
-The same is true of the octave keys: `OCT +` an octave with the filter untouched is a brighter line, not just a higher one.
+The same is true of the octave selector: the `OCT` up arrow an octave with the filter untouched is a brighter line, not just a higher one.
 
 ## A short decay and a lot of env mod
 
@@ -58,7 +58,7 @@ writing the whole thing on a limping grid and hoping it settles.
 ## Three faults to listen for
 
 - **It sounds thin.** Resonance is doing the work but the cutoff is too high — cut off down.
-- **It sounds muddy.** The notes are low and the filter is low — open the cutoff, or `OCT +`.
+- **It sounds muddy.** The notes are low and the filter is low — open the cutoff, or nudge `OCT` up an octave.
 - **It sounds flat, all one note.** Env mod or decay is doing nothing: one of them is at zero, and the accent isn't
   reaching the line.
 
