@@ -299,8 +299,7 @@ fn clicking_the_session_name_opens_the_bank_browser() {
     let run = |panel: &mut PanelState, events: Vec<Event>| {
         drop(run_frame(&ctx, screen(), panel, &shared, events));
     };
-    let click = |panel: &mut PanelState| {
-        let at = label.center();
+    let click_at = |panel: &mut PanelState, at: eframe::egui::Pos2| {
         let button = |pressed: bool| Event::PointerButton {
             pos: at,
             button: PointerButton::Primary,
@@ -312,15 +311,16 @@ fn clicking_the_session_name_opens_the_bank_browser() {
         run(panel, vec![button(false)]);
     };
 
-    click(&mut panel);
+    click_at(&mut panel, label.center());
     assert!(
         panel.songs.card.is_some(),
         "the name opens the bank browser"
     );
 
-    click(&mut panel);
+    // The card covers the face; a click in the window margin outside it dismisses through the shield, like the BANKS key.
+    click_at(&mut panel, eframe::egui::Pos2::new(4.0, 4.0));
     assert!(
         panel.songs.card.is_none(),
-        "and a second click closes it, like the BANKS key"
+        "and a click outside closes it, like the BANKS key"
     );
 }

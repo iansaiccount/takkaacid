@@ -285,6 +285,41 @@ mod tests {
     }
 
     #[test]
+    fn the_bands_clear_the_corner_screws() {
+        use crate::ui::theme;
+        for size in [
+            theme::DESIGN_SIZE * 0.65,
+            theme::DESIGN_SIZE,
+            theme::DESIGN_SIZE * 1.6,
+        ] {
+            let window = Rect::from_min_size(Pos2::ZERO, size);
+            let l = layout::layout(window);
+            let scale = l.panel.width() / theme::DESIGN_SIZE.x;
+            let radius = theme::SCREW_RADIUS * scale;
+            let screws: Vec<Rect> = screw_positions(l.panel)
+                .into_iter()
+                .map(|pos| Rect::from_center_size(pos, egui::vec2(radius * 2.0, radius * 2.0)))
+                .collect();
+            for band in [
+                l.strip,
+                l.top,
+                l.knobs.area,
+                l.perform_top.union(l.perform),
+                l.steps,
+                l.switches,
+                l.transport,
+            ] {
+                for screw in &screws {
+                    assert!(
+                        !band.intersects(*screw),
+                        "a band overlaps a corner screw at {size:?}: {band:?} / {screw:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn top_strip_regions_are_ordered_left_to_right() {
         let l = layout::layout(Rect::from_min_size(Pos2::ZERO, egui::vec2(980.0, 560.0)));
         let volume = volume_knob_rect(l.top);

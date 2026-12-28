@@ -74,7 +74,7 @@ fn the_panel_never_overlaps_itself_at_any_reasonable_size() {
 /// split the same way.
 #[test]
 fn the_performance_band_keeps_the_shared_row_at_the_bottom() {
-    let band = Rect::from_min_max(Pos2::new(16.0, 322.0), Pos2::new(964.0, 434.0));
+    let band = Rect::from_min_max(Pos2::new(16.0, 327.0), Pos2::new(964.0, 439.0));
     let rows = perform_rows(band);
     assert!(band.contains_rect(rows.top) && band.contains_rect(rows.shared));
     assert!(!rows.top.intersects(rows.shared), "the two rows overlap");

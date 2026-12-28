@@ -126,8 +126,8 @@ mod tests {
             assert!((s.outer.left() - left).abs() < 0.05, "{column:?} left");
             assert!((s.outer.right() - right).abs() < 0.05, "{column:?} right");
             assert!((s.outer.width() - 312.0).abs() < 0.05, "{column:?} width");
-            assert!((s.outer.top() - 322.0).abs() < 0.05, "{column:?} top");
-            assert!((s.outer.bottom() - 434.0).abs() < 0.05, "{column:?} bottom");
+            assert!((s.outer.top() - 327.0).abs() < 0.05, "{column:?} top");
+            assert!((s.outer.bottom() - 439.0).abs() < 0.05, "{column:?} bottom");
             assert!((s.outer.height() - 112.0).abs() < 0.05, "{column:?} height");
             assert!(
                 (s.outer.left() - columns[index].left()).abs() < 0.05

@@ -63,25 +63,26 @@ pub struct PanelLayout {
     pub transport: Rect,
 }
 
-/// The six bands in **design pixels**, top to bottom: 80..136, 146..310, 322..434, 444..524, 536..590, 600..644 on a
+/// The six bands in **design pixels**, top to bottom: 87..143, 151..315, 327..439, 449..529, 541..595, 605..649 on a
 /// 670-tall panel.
 ///
-/// The strip band above them is 62 design px (two rows). The knob band is 164 (102 tone + 6 gap + 56 effect boxes) and
-/// the performance band is 112 (44 upper row + 6 gap + 62 shared row) so the `RANDOM` box is exactly two LFO boxes tall
-/// and flush with it. The steps, switches and transport bands are unchanged: the six bands and their gaps still end at
-/// 644.
+/// The strip band above them is 62 design px (two rows) at 21..83. The whole content is inset 10 design px inside the
+/// engraved frame and clear of the corner screws: 5 px lower than the original layout, plus 2 px more on the top row.
+/// The knob band is 164 (102 tone + 6 gap + 56 effect boxes) and the performance band is 112 (44 upper row + 6 gap + 62
+/// shared row) so the `RANDOM` box is exactly two LFO boxes tall and flush with it. The six bands and their gaps end at
+/// 649.
 ///
 /// Pixels, not fractions, because this is the source: [`BANDS`] is these over the panel's height, and the heights a face
 /// outside this module scales from ([`KNOB_BAND_HEIGHT`], [`PERFORM_BAND_HEIGHT`], [`STEP_BAND_HEIGHT`]) are differences
 /// of these pairs. A hand-kept second copy of one of them goes stale silently — the mixer had one, and the drum face's
 /// dial band was a *fraction* of the knob band's height, so shortening the band shortened its dials by 18 %.
 const BANDS_PX: [(f32, f32); 6] = [
-    (80.0, 136.0),
-    (146.0, 310.0),
-    (322.0, 434.0),
-    (444.0, 524.0),
-    (536.0, 590.0),
-    (600.0, 644.0),
+    (87.0, 143.0),
+    (151.0, 315.0),
+    (327.0, 439.0),
+    (449.0, 529.0),
+    (541.0, 595.0),
+    (605.0, 649.0),
 ];
 
 /// The panel's design height, which is what the bands are fractions of.
@@ -112,7 +113,7 @@ pub const SWITCH_BAND_HEIGHT: f32 = BANDS_PX[4].1 - BANDS_PX[4].0;
 /// The strip band, as fractions of the panel height: the 62 px above the top strip, two 30 px rows and the 2 px gap
 /// between them. Its own constant rather than a seventh `BANDS` entry — `BANDS` is the six bands `paint_panel` walks, and a
 /// seventh would change what "every band" means to every test that loops over it.
-const STRIP_BAND: (f32, f32) = (16.0 / 670.0, 78.0 / 670.0);
+const STRIP_BAND: (f32, f32) = (21.0 / 670.0, 83.0 / 670.0);
 
 /// Design height of the strip band: the unit the two-row slot grid scales from.
 pub const STRIP_BAND_HEIGHT: f32 = 62.0;
@@ -687,7 +688,7 @@ mod strip_tests {
     use super::*;
 
     #[test]
-    fn the_strip_sits_above_the_top_strip_and_the_bands_still_end_at_644() {
+    fn the_strip_sits_above_the_top_strip_and_the_bands_still_end_at_649() {
         let window = Rect::from_min_size(Pos2::ZERO, egui::vec2(980.0, 670.0));
         let l = layout(window);
         assert!(l.strip.top() < l.top.top(), "the strip is the first band");
@@ -715,8 +716,8 @@ mod strip_tests {
             );
         }
         assert!(
-            (l.transport.bottom() - l.panel.top() - 644.0).abs() < 1.5,
-            "the bands and their gaps still end at 644: {}",
+            (l.transport.bottom() - l.panel.top() - 649.0).abs() < 1.5,
+            "the bands and their gaps still end at 649: {}",
             l.transport.bottom() - l.panel.top()
         );
         assert!(
@@ -731,12 +732,12 @@ mod strip_tests {
         let l = layout(window);
         let top = l.panel.top();
         for (name, band, design_top, design_bottom) in [
-            ("top", l.top, 80.0, 136.0),
-            ("knobs", l.knobs.area, 146.0, 310.0),
-            ("perform", l.perform_top.union(l.perform), 322.0, 434.0),
-            ("steps", l.steps, 444.0, 524.0),
-            ("switches", l.switches, 536.0, 590.0),
-            ("transport", l.transport, 600.0, 644.0),
+            ("top", l.top, 87.0, 143.0),
+            ("knobs", l.knobs.area, 151.0, 315.0),
+            ("perform", l.perform_top.union(l.perform), 327.0, 439.0),
+            ("steps", l.steps, 449.0, 529.0),
+            ("switches", l.switches, 541.0, 595.0),
+            ("transport", l.transport, 605.0, 649.0),
         ] {
             assert!(
                 (band.top() - top - design_top).abs() < 0.01
