@@ -471,6 +471,26 @@ fn note_release_runs_to_the_end_step_and_retires_the_voice() {
 }
 
 #[test]
+fn fresh_init_patch_note_releases_to_silence_and_retires() {
+    let mut machine = CeazyMachine::new(SR, Arc::new(default_patch()));
+    machine.note_on(57, 0.9);
+    let held = render(&mut machine, 0.1);
+    assert_eq!(machine.sounding(), 1);
+    assert!(rms(&held[held.len() - 4_800..]) > 0.01, "held note sounds");
+    machine.note_off(57);
+    let released = render(&mut machine, 0.6);
+    assert_eq!(
+        machine.sounding(),
+        0,
+        "CEAZY INIT's DCA release runs to silence and retires the voice"
+    );
+    assert!(
+        rms(&released[released.len() - 4_800..]) < 1e-3,
+        "released tail is silent"
+    );
+}
+
+#[test]
 fn render_is_finite_and_silent_when_idle_or_after_panic() {
     let patch = patch_with(|patch| patch.set_line_select(LineSelect::OnePlusOne));
     let mut machine = CeazyMachine::new(SR, Arc::clone(&patch));

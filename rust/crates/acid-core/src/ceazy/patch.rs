@@ -1359,8 +1359,20 @@ pub fn default_patch() -> CeazyPatch {
         falling: false,
         sustain: false,
     };
+    // Hold full level at step 7 while the key is down, then release to silence at step 8 so key-off
+    // finishes the voice instead of droning on a full-level end step.
+    let hold = Step {
+        sustain: true,
+        ..open
+    };
+    let release = Step {
+        rate: 70,
+        level: 0,
+        falling: true,
+        sustain: false,
+    };
     let dca = StepEnvelope {
-        steps: [open; 8],
+        steps: [open, open, open, open, open, open, hold, release],
         end_step: 8,
     };
     let dcw = StepEnvelope {

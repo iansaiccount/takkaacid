@@ -488,7 +488,7 @@ fn the_init_patch_names_itself_and_packs_as_a_valid_voice() {
             attack: 0.0,
             decay: 0.0,
             sustain: 1.0,
-            release: 0.0,
+            release: 1.0 - 70.0 / 99.0,
         }
     );
 }

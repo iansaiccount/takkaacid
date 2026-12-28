@@ -80,11 +80,32 @@ const fn env(end_step: u8, steps: [Step; 8]) -> StepEnvelope {
 
 const REST: Step = fall(0, 0);
 
-/// The full-open envelope `CEAZY INIT` holds until key release.
+/// The full-open DCW envelope `CEAZY INIT` holds.
 const OPEN: StepEnvelope = StepEnvelope {
     steps: [step(99, 99); 8],
     end_step: 8,
 };
+
+/// The `CEAZY INIT` DCA envelope: full level held at step 7, then step 8 falls to silence so
+/// releasing the key retires the voice instead of droning.
+const INIT_DCA: StepEnvelope = env(
+    8,
+    [
+        step(99, 99),
+        step(99, 99),
+        step(99, 99),
+        step(99, 99),
+        step(99, 99),
+        step(99, 99),
+        Step {
+            rate: 99,
+            level: 99,
+            falling: false,
+            sustain: true,
+        },
+        fall(70, 0),
+    ],
+);
 
 /// The flat DCO envelope `CEAZY INIT` holds at base pitch.
 const FLAT: StepEnvelope = StepEnvelope {
@@ -199,10 +220,10 @@ const BASE: CeazyVoiceSpec = CeazyVoiceSpec {
     line1_dcw_key: 0,
     line2_dca_key: 0,
     line2_dcw_key: 0,
-    line1_dca: OPEN,
+    line1_dca: INIT_DCA,
     line1_dcw: OPEN,
     line1_dco: FLAT,
-    line2_dca: OPEN,
+    line2_dca: INIT_DCA,
     line2_dcw: OPEN,
     line2_dco: FLAT,
 };
