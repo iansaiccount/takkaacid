@@ -343,3 +343,77 @@ fn the_credit_file_records_the_synthlib_provenance_and_exception() {
         assert!(credits.contains(needle), "CREDITS.md missing {needle}");
     }
 }
+
+#[test]
+fn a_fresh_ceazy_device_seeds_its_amp_env_from_ceazy_init() {
+    use acid_app::ceazy_banks::fill_if_silent_with;
+    use acid_app::device::DeviceKind;
+    use acid_app::state::SharedState;
+
+    let state = SharedState::for_kind(DeviceKind::Ceazy);
+    assert_eq!(state.ceazy_patch().expect("seeded").name, "CEAZY INIT");
+    assert_eq!(state.ceazy_voice(), Some(CeazyVoice::takka("CEAZY INIT")));
+    assert_eq!(state.want_ceazy_patch(), None);
+    assert_eq!(
+        state.amp_env(),
+        ceazy_patches::takka_first().amp_env(),
+        "a fresh CEAZY seeds the shared ADSR box from CEAZY INIT's line-1 DCA projection"
+    );
+    assert!(!fill_if_silent_with(&state, &[]));
+    assert_eq!(state.amp_env(), ceazy_patches::takka_first().amp_env());
+    assert_eq!(state.ceazy_voice(), Some(CeazyVoice::takka("CEAZY INIT")));
+}
+
+#[test]
+fn picking_a_ceazy_voice_seeds_the_amp_env_from_that_voice() {
+    use acid_app::device::DeviceKind;
+    use acid_app::state::SharedState;
+
+    let state = SharedState::for_kind(DeviceKind::Ceazy);
+    let want = CeazyVoice::takka("RAVE ORGAN");
+    let (identity, patch) = resolve(Some(&want), &[]);
+    let expected = patch.amp_env();
+    assert_ne!(expected, state.amp_env(), "RAVE ORGAN has its own seed");
+    state.set_ceazy_patch(patch, identity);
+    assert_eq!(state.ceazy_voice(), Some(want));
+    assert_eq!(state.amp_env(), expected);
+}
+
+#[test]
+fn filling_a_ceazy_voice_preserves_a_moved_amp_env() {
+    use acid_app::ceazy_banks::fill_if_silent_with;
+    use acid_app::device::DeviceKind;
+    use acid_app::state::SharedState;
+    use acid_core::adsr::AmpEnvSettings;
+
+    let state = SharedState::for_kind(DeviceKind::Ceazy);
+    let moved = AmpEnvSettings {
+        attack: 0.25,
+        decay: 0.75,
+        sustain: 0.4,
+        release: 0.6,
+    }
+    .clamped();
+    state.set_amp_env(moved);
+
+    let want = CeazyVoice::takka("RAVE ORGAN");
+    state.set_want_ceazy_patch(Some(want.clone()));
+    assert!(fill_if_silent_with(&state, &[]));
+    assert_eq!(state.ceazy_voice(), Some(want));
+    assert_eq!(state.ceazy_patch().expect("resolved").name, "RAVE ORGAN");
+    assert_eq!(
+        state.amp_env(),
+        moved,
+        "resolving a saved voice preserves the device's moved ADSR box"
+    );
+    assert!(!fill_if_silent_with(&state, &[]));
+
+    // A missing voice falls back to `CEAZY INIT`, keeps its want pending, and still preserves the moved box.
+    let missing = CeazyVoice::takka("MISSING VOICE");
+    state.set_want_ceazy_patch(Some(missing.clone()));
+    assert!(fill_if_silent_with(&state, &[]));
+    assert_eq!(state.ceazy_patch().expect("fallback").name, "CEAZY INIT");
+    assert_eq!(state.want_ceazy_patch(), Some(missing));
+    assert_eq!(state.amp_env(), moved);
+    assert!(!fill_if_silent_with(&state, &[]));
+}

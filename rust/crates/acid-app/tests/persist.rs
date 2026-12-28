@@ -801,14 +801,14 @@ fn sanitize_trims_bounds_and_deduplicates_binding_sources() {
 /// handle. Pinning it here makes an accidental bump fail the suite instead of passing every test that compares a file
 /// against `SAVE_VERSION` itself.
 #[test]
-fn the_save_version_is_pinned_at_fifty_six() {
-    assert_eq!(SAVE_VERSION, 56, "a bump is a format change");
+fn the_save_version_is_pinned_at_fifty_seven() {
+    assert_eq!(SAVE_VERSION, 57, "a bump is a format change");
 
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &SavedState::default()).unwrap();
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(
-        text.contains("\"version\": 56"),
+        text.contains("\"version\": 57"),
         "the document names the version it was written in"
     );
     assert!(
@@ -1951,6 +1951,7 @@ fn a_saved_device(number: usize, name: &str, kind: &str) -> SavedDevice {
         fm: Default::default(),
         junior: Default::default(),
         texzy: Default::default(),
+        ceazy: Default::default(),
         replayer: acid_app::persist::SavedRePlayer {
             sample: Some(format!("sound-{number}.wav")),
             start: 0.25 * number as f32,
@@ -3745,6 +3746,118 @@ fn the_texzy_half_is_appended_after_junior() {
 }
 
 #[test]
+fn a_ceazy_device_round_trips_its_kind_caption_and_init_voice() {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let index = rack.add(DeviceKind::Ceazy).expect("room for CEAZY");
+    let saved = rack_to_saved(&rack);
+    assert_eq!(saved.devices[index].kind, "CEAZY");
+    assert_eq!(
+        saved.devices[index].ceazy.bank,
+        acid_app::ceazy_banks::CEAZY_BANK
+    );
+    assert_eq!(
+        saved.devices[index].ceazy.patch.as_deref(),
+        Some("CEAZY INIT"),
+        "a fresh CEAZY saves its seeded init voice name"
+    );
+    let rebuilt = Rack::from_saved(&saved);
+    let rebuilt_state = &rebuilt.devices()[index].state;
+    assert_eq!(rebuilt_state.kind, DeviceKind::Ceazy);
+    assert_eq!(
+        rebuilt_state.ceazy_patch().expect("seeded").name,
+        "CEAZY INIT"
+    );
+    assert_eq!(
+        rebuilt_state.ceazy_voice().map(|voice| voice.name),
+        Some("CEAZY INIT".to_string())
+    );
+    assert_eq!(
+        rebuilt_state.amp_env(),
+        acid_app::ceazy_patches::takka_first().amp_env(),
+        "a rebuilt fresh CEAZY starts equal to CEAZY INIT's ADSR seed"
+    );
+}
+
+#[test]
+fn a_ceazy_device_round_trips_patch_bank_and_moved_amp_env() {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let index = rack.add(DeviceKind::Ceazy).expect("room for CEAZY");
+    let state = Arc::clone(&rack.devices()[index].state);
+    let name = acid_app::ceazy_patches::takka_names()[1];
+    state.set_want_ceazy_patch(Some(acid_app::ceazy_banks::CeazyVoice::takka(name)));
+    assert!(acid_app::ceazy_banks::fill_if_silent_with(&state, &[]));
+    let moved = acid_core::adsr::AmpEnvSettings {
+        attack: 0.2,
+        decay: 0.8,
+        sustain: 0.45,
+        release: 0.65,
+    }
+    .clamped();
+    state.set_amp_env(moved);
+    let saved = rack_to_saved(&rack);
+    let ceazy = saved.devices[index].clone();
+    assert_eq!(ceazy.kind, "CEAZY");
+    assert_eq!(ceazy.ceazy.patch.as_deref(), Some(name));
+    assert_eq!(ceazy.ceazy.bank, acid_app::ceazy_banks::CEAZY_BANK);
+    assert_eq!(
+        ceazy.amp_env,
+        Some(acid_app::persist::SavedAmpEnv::from_settings(moved)),
+        "the moved ADSR box is saved in amp_env"
+    );
+
+    let rebuilt = Rack::from_saved(&saved);
+    let rebuilt_state = &rebuilt.devices()[index].state;
+    assert_eq!(rebuilt_state.kind, DeviceKind::Ceazy);
+    assert_eq!(rebuilt_state.amp_env(), moved);
+    assert_eq!(
+        rebuilt_state.want_ceazy_patch(),
+        Some(acid_app::ceazy_banks::CeazyVoice::takka(name))
+    );
+    assert!(acid_app::ceazy_banks::fill_if_silent_with(
+        rebuilt_state,
+        &[]
+    ));
+    assert_eq!(rebuilt_state.ceazy_patch().expect("resolved").name, name);
+    assert_eq!(
+        rebuilt_state.ceazy_voice(),
+        Some(acid_app::ceazy_banks::CeazyVoice::takka(name))
+    );
+    assert_eq!(
+        rebuilt_state.amp_env(),
+        moved,
+        "fill_if_silent_with resolving the saved voice preserves the moved ADSR box"
+    );
+}
+
+#[test]
+fn the_ceazy_half_is_appended_after_random() {
+    let saved = rack_to_saved(&Rack::from_saved(&SavedState::default()));
+    let text = serde_json::to_string(&saved).unwrap();
+    let random = text.find("\"random\"").unwrap();
+    let ceazy = text.find("\"ceazy\"").unwrap();
+    assert!(
+        random < ceazy,
+        "ceazy is appended after random so older builds read the prefix unchanged"
+    );
+    assert!(
+        text.contains("\"ceazy\":{\"patch\":null,\"bank\":\"ceazy\"}"),
+        "the default ceazy half names its default bank: {text}"
+    );
+}
+
+#[test]
+fn a_ceazy_device_without_the_field_loads_as_the_default_bank() {
+    let mut value = serde_json::to_value(SavedDevice::default()).unwrap();
+    value
+        .as_object_mut()
+        .expect("a saved device object")
+        .remove("ceazy");
+    let device: SavedDevice = serde_json::from_value(value).expect("older device loads");
+    assert_eq!(device.ceazy.patch, None);
+    assert_eq!(device.ceazy.bank, "ceazy");
+}
+
+#[test]
 fn arrangement_round_trips_through_a_song() {
     let dir = tempfile::tempdir().unwrap();
     let mut saved = SavedState::default();
@@ -4102,7 +4215,7 @@ fn a_sample_already_in_the_vocoder_store_is_reused_not_copied() {
 
 #[test]
 fn a_robot_slot_and_its_sample_name_survive_save_and_load() {
-    assert_eq!(SAVE_VERSION, 56, "the save version is pinned at 56");
+    assert_eq!(SAVE_VERSION, 57, "the save version is pinned at 57");
     let data = tempfile::tempdir().unwrap();
     let dir = tempfile::tempdir().unwrap();
     let source = data.path().join("phrase.wav");
@@ -4903,7 +5016,7 @@ fn the_replayer_half_round_trips_and_keeps_long_notes() {
         Some(300),
         "the widened note length survives the load half"
     );
-    assert_eq!(SAVE_VERSION, 56);
+    assert_eq!(SAVE_VERSION, 57);
 
     let text = serde_json::to_string(&saved).unwrap();
     assert!(

@@ -15,6 +15,7 @@
 //! so the retired `Arc<Kit>` really is freed on the audio thread (`Machine::Drums`'s `kit`), and `tests/no_alloc.rs` cannot
 //! see it — that counter counts allocations, and a free is not one.
 
+use acid_core::ceazy::{Ceazy, CeazyPatch};
 use acid_core::chopper::Chopper;
 use acid_core::fm::{Fm, FmPatch};
 use acid_core::junior::{Junior, JuniorPatch};
@@ -124,6 +125,11 @@ enum Machine {
         texzy: Box<Texzy>,
         patch: Arc<TexzyPatch>,
     },
+    /// The CEAZY two-line phase-distortion machine and the patch last handed to it.
+    Ceazy {
+        ceazy: Box<Ceazy>,
+        patch: Arc<CeazyPatch>,
+    },
     /// The RE-PLAYER and the sound last handed to it.
     ///
     /// `sound` is the last `Arc<RePlayerSound>` given to `replayer`: an unchanged sound costs one refcount compare per
@@ -230,6 +236,17 @@ impl Machine {
                     break_held: None,
                 }
             }
+            DeviceKind::Ceazy => {
+                let patch = state
+                    .ceazy_patch()
+                    .unwrap_or_else(crate::ceazy_patches::takka_first);
+                let mut ceazy = Ceazy::new(sample_rate, Arc::clone(&patch));
+                ceazy.set_pattern(pattern);
+                Machine::Ceazy {
+                    ceazy: Box::new(ceazy),
+                    patch,
+                }
+            }
         }
     }
 
@@ -244,6 +261,7 @@ impl Machine {
             Machine::Texzy { texzy, .. } => texzy.set_pattern(pattern),
             Machine::RePlayer { replayer, .. } => replayer.set_pattern(pattern),
             Machine::Chopper { chopper, .. } => chopper.set_pattern(pattern),
+            Machine::Ceazy { ceazy, .. } => ceazy.set_pattern(pattern),
         }
     }
     fn set_pattern_at_bar(&mut self, pattern: Arc<Pattern>) {
@@ -257,6 +275,7 @@ impl Machine {
             Machine::Texzy { texzy, .. } => texzy.set_pattern_at_bar(pattern),
             Machine::RePlayer { replayer, .. } => replayer.set_pattern_at_bar(pattern),
             Machine::Chopper { chopper, .. } => chopper.set_pattern_at_bar(pattern),
+            Machine::Ceazy { ceazy, .. } => ceazy.set_pattern_at_bar(pattern),
         }
     }
 
@@ -272,6 +291,7 @@ impl Machine {
             Machine::Texzy { texzy, .. } => texzy.set_reverse(reversed),
             Machine::RePlayer { replayer, .. } => replayer.set_reverse(reversed),
             Machine::Chopper { chopper, .. } => chopper.set_reverse(reversed),
+            Machine::Ceazy { ceazy, .. } => ceazy.set_reverse(reversed),
         }
     }
 
@@ -287,6 +307,7 @@ impl Machine {
             Machine::Texzy { texzy, .. } => texzy.set_transpose(semitones),
             Machine::RePlayer { replayer, .. } => replayer.set_transpose(semitones),
             Machine::Chopper { chopper, .. } => chopper.set_transpose(semitones),
+            Machine::Ceazy { ceazy, .. } => ceazy.set_transpose(semitones),
         }
     }
 
@@ -302,6 +323,7 @@ impl Machine {
             Machine::Texzy { texzy, .. } => texzy.start(),
             Machine::RePlayer { replayer, .. } => replayer.start(),
             Machine::Chopper { chopper, .. } => chopper.start(),
+            Machine::Ceazy { ceazy, .. } => ceazy.start(),
         }
     }
 
@@ -317,6 +339,7 @@ impl Machine {
             Machine::Texzy { texzy, .. } => texzy.start_later(step, silence),
             Machine::RePlayer { replayer, .. } => replayer.start_later(step, silence),
             Machine::Chopper { chopper, .. } => chopper.start_later(step, silence),
+            Machine::Ceazy { ceazy, .. } => ceazy.start_later(step, silence),
         }
     }
 
@@ -332,6 +355,7 @@ impl Machine {
             Machine::Texzy { texzy, .. } => texzy.pause(),
             Machine::RePlayer { replayer, .. } => replayer.pause(),
             Machine::Chopper { chopper, .. } => chopper.pause(),
+            Machine::Ceazy { ceazy, .. } => ceazy.pause(),
         }
     }
 
@@ -347,6 +371,7 @@ impl Machine {
             Machine::Texzy { texzy, .. } => texzy.resume(),
             Machine::RePlayer { replayer, .. } => replayer.resume(),
             Machine::Chopper { chopper, .. } => chopper.resume(),
+            Machine::Ceazy { ceazy, .. } => ceazy.resume(),
         }
     }
 
@@ -362,6 +387,7 @@ impl Machine {
             Machine::Texzy { texzy, .. } => texzy.stop(),
             Machine::RePlayer { replayer, .. } => replayer.stop(),
             Machine::Chopper { chopper, .. } => chopper.stop(),
+            Machine::Ceazy { ceazy, .. } => ceazy.stop(),
         }
     }
 
@@ -376,6 +402,7 @@ impl Machine {
             Machine::Texzy { texzy, .. } => texzy.position(),
             Machine::RePlayer { replayer, .. } => replayer.position(),
             Machine::Chopper { chopper, .. } => chopper.position(),
+            Machine::Ceazy { ceazy, .. } => ceazy.position(),
         }
     }
 
@@ -390,6 +417,7 @@ impl Machine {
             Machine::Texzy { texzy, .. } => texzy.bar_line(),
             Machine::RePlayer { replayer, .. } => replayer.bar_line(),
             Machine::Chopper { chopper, .. } => chopper.bar_line(),
+            Machine::Ceazy { ceazy, .. } => ceazy.bar_line(),
         }
     }
 
@@ -406,6 +434,7 @@ impl Machine {
             Machine::Texzy { texzy, .. } => texzy.is_reverse(),
             Machine::RePlayer { replayer, .. } => replayer.is_reverse(),
             Machine::Chopper { chopper, .. } => chopper.is_reverse(),
+            Machine::Ceazy { ceazy, .. } => ceazy.is_reverse(),
         }
     }
 
@@ -417,6 +446,7 @@ impl Machine {
             | Machine::Fm { .. }
             | Machine::Junior { .. }
             | Machine::Texzy { .. }
+            | Machine::Ceazy { .. }
             | Machine::RePlayer { .. }
             | Machine::Chopper { .. } => None,
             Machine::Sampler { sampler, .. } => Some(sampler.as_ref()),
@@ -443,6 +473,7 @@ impl Machine {
             Machine::Fm { fm, .. } => fm.sounding() == 0,
             Machine::Junior { junior, .. } => junior.sounding() == 0,
             Machine::Texzy { texzy, .. } => texzy.sounding() == 0,
+            Machine::Ceazy { ceazy, .. } => ceazy.sounding() == 0,
             Machine::RePlayer { replayer, .. } => replayer.sounding() == 0,
             Machine::Chopper { chopper, .. } => chopper.sounding() == 0,
         }
@@ -461,6 +492,7 @@ impl Machine {
             Machine::Fm { fm, .. } => fm.pan(),
             Machine::Junior { junior, .. } => junior.pan(),
             Machine::Texzy { texzy, .. } => texzy.pan(),
+            Machine::Ceazy { ceazy, .. } => ceazy.pan(),
             Machine::RePlayer { replayer, .. } => replayer.pan(),
             Machine::Chopper { chopper, .. } => chopper.pan(),
         }
@@ -477,6 +509,7 @@ impl Machine {
             Machine::Texzy { texzy, .. } => texzy.set_midi_fx(slots),
             Machine::RePlayer { replayer, .. } => replayer.set_midi_fx(slots),
             Machine::Chopper { chopper, .. } => chopper.set_midi_fx(slots),
+            Machine::Ceazy { ceazy, .. } => ceazy.set_midi_fx(slots),
         }
     }
 
@@ -493,6 +526,7 @@ impl Machine {
             Machine::Fm { fm, .. } => fm.midi_note_on(note, velocity, accent),
             Machine::Junior { junior, .. } => junior.midi_note_on(note, velocity, accent),
             Machine::Texzy { texzy, .. } => texzy.midi_note_on(note, velocity, accent),
+            Machine::Ceazy { ceazy, .. } => ceazy.midi_note_on(note, velocity, accent),
             Machine::RePlayer { replayer, .. } => replayer.midi_note_on(note, velocity, accent),
             Machine::Chopper { chopper, .. } => chopper.midi_note_on(note, velocity, accent),
         }
@@ -508,6 +542,7 @@ impl Machine {
             Machine::Fm { fm, .. } => fm.panic(),
             Machine::Junior { junior, .. } => junior.panic(),
             Machine::Texzy { texzy, .. } => texzy.panic(),
+            Machine::Ceazy { ceazy, .. } => ceazy.panic(),
             Machine::RePlayer { replayer, .. } => replayer.panic(),
             Machine::Chopper { chopper, .. } => chopper.panic(),
         }
@@ -522,6 +557,7 @@ impl Machine {
             Machine::Fm { fm, .. } => fm.midi_note_off(note),
             Machine::Junior { junior, .. } => junior.midi_note_off(note),
             Machine::Texzy { texzy, .. } => texzy.midi_note_off(note),
+            Machine::Ceazy { ceazy, .. } => ceazy.midi_note_off(note),
             Machine::RePlayer { replayer, .. } => replayer.midi_note_off(note),
             Machine::Chopper { chopper, .. } => chopper.midi_note_off(note),
         }
@@ -894,6 +930,7 @@ impl AudioRenderer {
         self.service_fm(&params);
         self.service_junior(&params);
         self.service_texzy(&params);
+        self.service_ceazy(&params);
         self.service_replayer(&params);
         self.service_chopper(&params);
 
@@ -958,6 +995,7 @@ impl AudioRenderer {
                 Machine::Fm { fm, .. } => fm.render(chunk),
                 Machine::Junior { junior, .. } => junior.render(chunk),
                 Machine::Texzy { texzy, .. } => texzy.render(chunk),
+                Machine::Ceazy { ceazy, .. } => ceazy.render(chunk),
                 Machine::RePlayer { replayer, .. } => replayer.render(chunk),
                 Machine::Chopper { chopper, .. } => chopper.render(chunk),
             }
@@ -1065,6 +1103,10 @@ impl AudioRenderer {
                 texzy.set_bpm(params.tempo_bpm);
                 texzy.set_swing(params.swing);
             }
+            Machine::Ceazy { ceazy, .. } => {
+                ceazy.set_bpm(params.tempo_bpm);
+                ceazy.set_swing(params.swing);
+            }
             Machine::RePlayer { replayer, .. } => {
                 replayer.set_bpm(params.tempo_bpm);
                 replayer.set_swing(params.swing);
@@ -1091,6 +1133,7 @@ impl AudioRenderer {
             | Machine::Fm { .. }
             | Machine::Junior { .. }
             | Machine::Texzy { .. }
+            | Machine::Ceazy { .. }
             | Machine::RePlayer { .. }
             | Machine::Chopper { .. } => return,
             Machine::Drums { drums, kit, .. } => (drums, kit),
@@ -1192,6 +1235,9 @@ impl AudioRenderer {
             Machine::Texzy { texzy, .. } => {
                 follow_state_keys_poly(texzy.as_mut(), &self.state);
             }
+            Machine::Ceazy { ceazy, .. } => {
+                follow_state_keys_poly(ceazy.as_mut(), &self.state);
+            }
             Machine::RePlayer { replayer, .. } => {
                 follow_state_keys_poly(replayer.as_mut(), &self.state);
             }
@@ -1221,6 +1267,7 @@ impl AudioRenderer {
             | Machine::Fm { .. }
             | Machine::Junior { .. }
             | Machine::Texzy { .. }
+            | Machine::Ceazy { .. }
             | Machine::RePlayer { .. } => true,
             // The CHOPPER's notes are slice triggers, not pitches: nothing for a MIDI effect to transform.
             Machine::Drums { .. } | Machine::Chopper { .. } => false,
@@ -1284,6 +1331,7 @@ impl AudioRenderer {
                 | Machine::Fm { .. }
                 | Machine::Junior { .. }
                 | Machine::Texzy { .. }
+                | Machine::Ceazy { .. }
                 | Machine::RePlayer { .. }
                 | Machine::Chopper { .. } => {
                     return;
@@ -1323,6 +1371,7 @@ impl AudioRenderer {
             | Machine::PolySampler { .. }
             | Machine::Junior { .. }
             | Machine::Texzy { .. }
+            | Machine::Ceazy { .. }
             | Machine::RePlayer { .. }
             | Machine::Chopper { .. } => return,
             Machine::Fm { fm, patch } => (fm, patch),
@@ -1351,6 +1400,7 @@ impl AudioRenderer {
             | Machine::PolySampler { .. }
             | Machine::Fm { .. }
             | Machine::Texzy { .. }
+            | Machine::Ceazy { .. }
             | Machine::RePlayer { .. }
             | Machine::Chopper { .. } => return,
             Machine::Junior { junior, patch } => (junior, patch),
@@ -1378,6 +1428,7 @@ impl AudioRenderer {
             | Machine::PolySampler { .. }
             | Machine::Fm { .. }
             | Machine::Junior { .. }
+            | Machine::Ceazy { .. }
             | Machine::RePlayer { .. }
             | Machine::Chopper { .. } => return,
             Machine::Texzy { texzy, patch } => (texzy, patch),
@@ -1397,6 +1448,37 @@ impl AudioRenderer {
         texzy.set_params(tone_of(params), params.lfos, params.texzy_algo);
     }
 
+    /// The CEAZY machine's own per-block state: the patch the panel published and the shared ADSR.
+    ///
+    /// Like `service_junior` it pushes `set_patch` and `set_amp_env` only: the CEAZY machine has no 303 tone stage or rack
+    /// LFOs, so there is no `set_params` to call.
+    fn service_ceazy(&mut self, params: &Parameters) {
+        let (ceazy, patch) = match &mut self.machine {
+            Machine::Acid(_)
+            | Machine::Drums { .. }
+            | Machine::Sampler { .. }
+            | Machine::PolySampler { .. }
+            | Machine::Fm { .. }
+            | Machine::Junior { .. }
+            | Machine::Texzy { .. }
+            | Machine::RePlayer { .. }
+            | Machine::Chopper { .. } => return,
+            Machine::Ceazy { ceazy, patch } => (ceazy, patch),
+        };
+        if let Some(latest) = self.state.ceazy_patch()
+            && !Arc::ptr_eq(patch, &latest)
+        {
+            ceazy.set_patch(Arc::clone(&latest));
+            *patch = latest;
+            self.notes_stale = true;
+            if self.fx_active {
+                self.fx_prev_len = 0;
+                self.fx_live_stale = true;
+            }
+        }
+        ceazy.set_amp_env(params.amp_env);
+    }
+
     /// The RE-PLAYER's own per-block state: the published sound, `START`, `REPITCH`, `RESTART`, `STRETCH` and the shared
     /// tone/LFO/ADSR.
     ///
@@ -1411,6 +1493,7 @@ impl AudioRenderer {
             | Machine::Fm { .. }
             | Machine::Junior { .. }
             | Machine::Texzy { .. }
+            | Machine::Ceazy { .. }
             | Machine::Chopper { .. } => return,
             Machine::RePlayer { replayer, sound } => (replayer, sound),
         };
@@ -1462,6 +1545,7 @@ impl AudioRenderer {
             | Machine::Fm { .. }
             | Machine::Junior { .. }
             | Machine::Texzy { .. }
+            | Machine::Ceazy { .. }
             | Machine::RePlayer { .. } => return,
             Machine::Chopper {
                 chopper,
@@ -1735,6 +1819,21 @@ impl PolyKeys for Texzy {
     }
     fn held_into(&self, out: &mut [u8]) -> usize {
         Texzy::held_into(self, out)
+    }
+}
+
+impl PolyKeys for Ceazy {
+    fn note_on(&mut self, midi: u8, velocity: f32) {
+        Ceazy::note_on(self, midi, velocity);
+    }
+    fn note_off(&mut self, midi: u8) {
+        Ceazy::note_off(self, midi);
+    }
+    fn is_held(&self, midi: u8) -> bool {
+        Ceazy::is_held(self, midi)
+    }
+    fn held_into(&self, out: &mut [u8]) -> usize {
+        Ceazy::held_into(self, out)
     }
 }
 

@@ -1277,7 +1277,7 @@ fn the_picker_offers_the_sampler_and_its_row_asks_for_one() {
 }
 
 #[test]
-fn the_picker_offers_nine_kinds_and_the_poly_sampler_row_asks_for_one() {
+fn the_picker_offers_ten_kinds_and_the_poly_sampler_row_asks_for_one() {
     let state = SharedState::new();
     let mut panel = panel_of(&[("ACID 1", true, false)]);
     panel.strip.selected = 0;
@@ -1288,10 +1288,10 @@ fn the_picker_offers_nine_kinds_and_the_poly_sampler_row_asks_for_one() {
     let s = acid_app::ui::layout::scale(screen());
     let area = acid_app::ui::device_card::picker_rect(layout(screen()).panel, s);
     let rows = acid_app::ui::device_card::picker_rows(area, s);
-    assert_eq!(rows.kinds.len(), 9, "the picker offers nine kinds");
+    assert_eq!(rows.kinds.len(), 10, "the picker offers ten kinds");
     assert_eq!(
         acid_app::device::DeviceKind::ALL.len(),
-        9,
+        10,
         "one row per kind, derived from the catalogue"
     );
     let row = acid_app::device::DeviceKind::ALL
@@ -1441,11 +1441,11 @@ fn the_eighth_device_kind_is_the_re_player() {
     use acid_app::device::{Device, DeviceKind, Rack};
     use acid_app::persist::SavedState;
 
-    assert_eq!(DeviceKind::ALL.len(), 9, "nine kinds in the picker");
+    assert_eq!(DeviceKind::ALL.len(), 10, "ten kinds in the picker");
     assert_eq!(
-        DeviceKind::ALL[DeviceKind::ALL.len() - 2],
+        DeviceKind::ALL[DeviceKind::ALL.len() - 3],
         DeviceKind::RePlayer,
-        "RE-PLAYER sits just before the CHOPPER in picker order"
+        "RE-PLAYER sits two before CEAZY, just before the CHOPPER, in picker order"
     );
     assert_eq!(DeviceKind::RePlayer.name(), "RE-PLAYER");
     assert_eq!(
@@ -1467,7 +1467,8 @@ fn the_eighth_device_kind_is_the_re_player() {
             | DeviceKind::PolySampler
             | DeviceKind::Fm
             | DeviceKind::Junior
-            | DeviceKind::Texzy => {
+            | DeviceKind::Texzy
+            | DeviceKind::Ceazy => {
                 assert!(!kind.has_sample(), "{kind:?} has no stored sample reload");
             }
         }
@@ -1489,18 +1490,18 @@ fn the_eighth_device_kind_is_the_re_player() {
     assert_eq!(device.kind(), DeviceKind::RePlayer);
 }
 
-/// The CHOPPER is the ninth kind: last in picker order, with a roll, two LFOs and a sample reload, and no kit,
-/// patch or MIDI-effect transforms.
+/// The CHOPPER is the ninth kind: with a roll, two LFOs and a sample reload, and no kit, patch or MIDI-effect
+/// transforms.
 #[test]
 fn the_ninth_device_kind_is_the_chopper() {
     use acid_app::device::{Device, DeviceKind, Rack};
     use acid_app::persist::SavedState;
 
-    assert_eq!(DeviceKind::ALL.len(), 9, "nine kinds in the picker");
+    assert_eq!(DeviceKind::ALL.len(), 10, "ten kinds in the picker");
     assert_eq!(
-        DeviceKind::ALL.last(),
-        Some(&DeviceKind::Chopper),
-        "CHOPPER is last in picker order"
+        DeviceKind::ALL[DeviceKind::ALL.len() - 2],
+        DeviceKind::Chopper,
+        "CHOPPER sits just before CEAZY in picker order"
     );
     assert_eq!(DeviceKind::Chopper.name(), "CHOPPER");
     assert_eq!(DeviceKind::from_name("CHOPPER"), Some(DeviceKind::Chopper));
@@ -1522,4 +1523,60 @@ fn the_ninth_device_kind_is_the_chopper() {
     let device = Device::new(DeviceKind::Chopper, 3);
     assert_eq!(device.name, "CHOPPER 3");
     assert_eq!(device.kind(), DeviceKind::Chopper);
+}
+
+/// The CEAZY is the tenth kind: last in picker order, a chord-roll face seeded on `CEAZY INIT` with the shared
+/// `ADSR` box equal to its DCA seed, no rack LFOs, no kit/patch/sample, and MIDI-effect transforms accepted.
+#[test]
+fn the_tenth_device_kind_is_the_ceazy() {
+    use acid_app::device::{Device, DeviceKind, Rack};
+    use acid_app::persist::SavedState;
+
+    assert_eq!(DeviceKind::ALL.len(), 10, "ten kinds in the picker");
+    assert_eq!(
+        DeviceKind::ALL.last(),
+        Some(&DeviceKind::Ceazy),
+        "CEAZY is last in picker order"
+    );
+    assert_eq!(DeviceKind::Ceazy.name(), "CEAZY");
+    assert_eq!(DeviceKind::from_name("CEAZY"), Some(DeviceKind::Ceazy));
+    assert!(!DeviceKind::Ceazy.has_kit());
+    assert!(!DeviceKind::Ceazy.has_patch());
+    assert!(!DeviceKind::Ceazy.has_sample());
+    assert_eq!(DeviceKind::Ceazy.patch_folder(), None);
+    assert!(DeviceKind::Ceazy.has_roll());
+    assert_eq!(
+        DeviceKind::Ceazy.roll_face(),
+        acid_app::device::RollFace::Chords
+    );
+    assert!(!DeviceKind::Ceazy.has_lfos());
+    assert!(DeviceKind::Ceazy.accepts_midi_fx());
+    assert!(DeviceKind::Ceazy.enabled(0));
+    assert!(!DeviceKind::Ceazy.enabled(acid_app::device::MAX_DEVICES));
+
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let index = rack.add(DeviceKind::Ceazy).expect("room for CEAZY");
+    assert_eq!(rack.devices()[index].name, "CEAZY 2");
+    assert_eq!(rack.devices()[index].kind(), DeviceKind::Ceazy);
+
+    let device = Device::new(DeviceKind::Ceazy, 3);
+    assert_eq!(device.name, "CEAZY 3");
+    assert_eq!(device.kind(), DeviceKind::Ceazy);
+    assert_eq!(
+        device.state.ceazy_patch().expect("seeded").name,
+        "CEAZY INIT"
+    );
+    assert_eq!(
+        device.state.ceazy_voice().map(|voice| voice.name),
+        Some("CEAZY INIT".to_string())
+    );
+    assert_eq!(
+        device.state.amp_env(),
+        acid_app::ceazy_patches::takka_first().amp_env(),
+        "a fresh CEAZY seeds the shared ADSR box from CEAZY INIT"
+    );
+    assert!(
+        device.state.pattern().notes().next().is_some(),
+        "CEAZY opens on roll notes"
+    );
 }

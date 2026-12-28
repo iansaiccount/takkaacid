@@ -180,7 +180,7 @@ fn the_patch_heading_sits_in_the_top_row_and_opens_the_card() {
             DeviceKind::Chopper => {
                 assert!(panel.chopper_card, "the heading opens the break card");
             }
-            DeviceKind::Acid | DeviceKind::Drums => unreachable!(),
+            DeviceKind::Acid | DeviceKind::Drums | DeviceKind::Ceazy => unreachable!(),
         }
     }
 
@@ -479,6 +479,10 @@ fn the_device_box_fits_at_every_scale_and_clears_its_neighbours() {
                 DeviceKind::Acid => assert!(
                     !placed.iter().any(|(rect, _)| b.patch.contains_rect(*rect)),
                     "the acid paints no heading in the DEVICE patch cell"
+                ),
+                DeviceKind::Ceazy => assert!(
+                    !placed.iter().any(|(rect, _)| b.patch.contains_rect(*rect)),
+                    "the interim CEAZY face paints no patch heading until Task 4"
                 ),
                 DeviceKind::RePlayer => {
                     assert!(

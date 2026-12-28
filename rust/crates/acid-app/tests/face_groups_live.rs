@@ -424,6 +424,7 @@ fn the_patch_select_sits_between_the_performance_clusters_and_opens_the_card() {
             | DeviceKind::Drums
             | DeviceKind::PolySampler
             | DeviceKind::Texzy
+            | DeviceKind::Ceazy
             | DeviceKind::RePlayer
             | DeviceKind::Chopper => unreachable!(),
         }

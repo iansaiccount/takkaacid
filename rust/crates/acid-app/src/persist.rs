@@ -27,6 +27,7 @@ use acid_core::voice::{
 use anyhow::{Context, Result, anyhow};
 use serde::{Deserialize, Serialize};
 
+use crate::ceazy_banks::{CEAZY_BANK, CeazyVoice};
 use crate::device::{Device, DeviceKind, MAX_DEVICES, Rack, Scheme};
 use crate::effects::{EffectKind, Routing};
 use crate::fm_banks::{FmVoice, TAKKA_BANK};
@@ -190,6 +191,9 @@ pub struct SavedDevice {
     /// This device's `RANDOM` box settings: density, scale and chord/lead mode.
     #[serde(default)]
     pub random: SavedRandom,
+    /// The CEAZY machine's own half: selected bank-qualified voice, defaulting to `CEAZY INIT`.
+    #[serde(default)]
+    pub ceazy: SavedCeazy,
 }
 
 /// A device's four amp-envelope knob positions.
@@ -271,6 +275,30 @@ impl Default for SavedJunior {
         Self {
             patch: None,
             bank: default_junior_bank(),
+        }
+    }
+}
+
+/// A CEAZY machine's own half of a document.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedCeazy {
+    /// Selected voice name; `None` is `CEAZY INIT`, the starter bank's first voice.
+    #[serde(default)]
+    pub patch: Option<String>,
+    /// The bank key (`ceazy`, a bundled bank key, or `user:<name>`); defaults to `ceazy`.
+    #[serde(default = "default_ceazy_bank")]
+    pub bank: String,
+}
+
+fn default_ceazy_bank() -> String {
+    CEAZY_BANK.to_string()
+}
+
+impl Default for SavedCeazy {
+    fn default() -> Self {
+        Self {
+            patch: None,
+            bank: default_ceazy_bank(),
         }
     }
 }
@@ -743,14 +771,16 @@ impl Default for SavedDevice {
             chopper: SavedChopper::default(),
             repeat_random: SavedRepeatRandom::default(),
             random: SavedRandom::default(),
+            ceazy: SavedCeazy::default(),
         }
     }
 }
 
 /// The save-file format this build writes. Documents with a smaller `version` load with serde defaults for missing
 /// fields; documents written by a newer build are refused cleanly. `55` appended `SavedTarget::RandomBox`; `56` renamed
-/// the `JUNO`/`TX81Z` kinds and their saved device halves to `JUNIOR`/`TEXZY` (`junior`/`texzy`), with no legacy aliases.
-pub const SAVE_VERSION: u32 = 56;
+/// the `JUNO`/`TX81Z` kinds and their saved device halves to `JUNIOR`/`TEXZY` (`junior`/`texzy`), with no legacy aliases;
+/// `57` appended `SavedDevice::ceazy` (the CEAZY machine's defaulting bank-qualified voice), with no legacy aliases.
+pub const SAVE_VERSION: u32 = 57;
 /// Everything that survives a restart.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -1873,6 +1903,7 @@ fn apply_device(saved: &SavedDevice, shared: &SharedState) {
     apply_fm(&saved.fm, shared);
     apply_junior(&saved.junior, shared);
     apply_texzy(&saved.texzy, shared);
+    apply_ceazy(&saved.ceazy, shared);
     apply_replayer(&saved.replayer, shared);
     apply_chopper(&saved.chopper, shared);
     apply_repeat_random(&saved.repeat_random, shared);
@@ -2048,6 +2079,7 @@ pub fn saved_device_from(device: &Device) -> SavedDevice {
         amp_env: saved_amp_env(&device.state),
         junior: saved_junior(&device.state),
         texzy: saved_texzy(&device.state),
+        ceazy: saved_ceazy(&device.state),
         replayer: saved_replayer(&device.state),
         chopper: saved_chopper(&device.state),
         repeat_random: saved_repeat_random(&device.state),
@@ -2063,6 +2095,7 @@ fn saved_amp_env(shared: &SharedState) -> Option<SavedAmpEnv> {
         | DeviceKind::Fm
         | DeviceKind::Junior
         | DeviceKind::Texzy
+        | DeviceKind::Ceazy
         | DeviceKind::RePlayer
         | DeviceKind::Chopper => Some(SavedAmpEnv::from_settings(shared.amp_env())),
         DeviceKind::Acid | DeviceKind::Drums => None,
@@ -2091,6 +2124,7 @@ fn saved_sampler(shared: &SharedState) -> SavedSampler {
             | DeviceKind::Fm
             | DeviceKind::Junior
             | DeviceKind::Texzy
+            | DeviceKind::Ceazy
             | DeviceKind::RePlayer
             | DeviceKind::Chopper => crate::state::DEFAULT_STRETCH,
         },
@@ -2101,6 +2135,7 @@ fn saved_sampler(shared: &SharedState) -> SavedSampler {
             | DeviceKind::Fm
             | DeviceKind::Junior
             | DeviceKind::Texzy
+            | DeviceKind::Ceazy
             | DeviceKind::RePlayer
             | DeviceKind::Chopper => crate::state::DEFAULT_SAMPLE_LIVE,
         },
@@ -2199,6 +2234,34 @@ fn apply_texzy(saved: &SavedTexzy, shared: &SharedState) {
     shared.mark_texzy_algo_saved();
 }
 
+/// A CEAZY machine's own half: its selected voice (bank and name).
+fn saved_ceazy(shared: &SharedState) -> SavedCeazy {
+    let voice = shared.ceazy_voice().or_else(|| shared.want_ceazy_patch());
+    SavedCeazy {
+        patch: shared
+            .ceazy_patch()
+            .map(|patch| patch.name.clone())
+            .filter(|name| !name.is_empty())
+            .or_else(|| voice.as_ref().map(|voice| voice.name.clone())),
+        bank: voice
+            .map(|voice| voice.bank)
+            .unwrap_or_else(default_ceazy_bank),
+    }
+}
+
+/// The CEAZY half of a load: ask for the bank-qualified voice (resolved on the UI thread).
+fn apply_ceazy(saved: &SavedCeazy, shared: &SharedState) {
+    let bank = if saved.bank.is_empty() {
+        CEAZY_BANK.to_string()
+    } else {
+        saved.bank.clone()
+    };
+    shared.set_want_ceazy_patch(saved.patch.as_ref().map(|name| CeazyVoice {
+        bank,
+        name: name.clone(),
+    }));
+}
+
 /// A RE-PLAYER's own half: the stored sample's name, `START`, both switches and both LFOs.
 ///
 /// The sample itself is not decoded here — a `SharedState` cannot decode a WAV and the rate is only known when the stream
@@ -2224,6 +2287,7 @@ fn saved_replayer(shared: &SharedState) -> SavedRePlayer {
             | DeviceKind::Fm
             | DeviceKind::Junior
             | DeviceKind::Texzy
+            | DeviceKind::Ceazy
             | DeviceKind::Chopper => crate::state::DEFAULT_STRETCH,
         },
         stretch_live: match shared.kind {
@@ -2235,6 +2299,7 @@ fn saved_replayer(shared: &SharedState) -> SavedRePlayer {
             | DeviceKind::Fm
             | DeviceKind::Junior
             | DeviceKind::Texzy
+            | DeviceKind::Ceazy
             | DeviceKind::Chopper => crate::state::DEFAULT_SAMPLE_LIVE,
         },
     }
@@ -2254,6 +2319,7 @@ fn apply_replayer(saved: &SavedRePlayer, shared: &SharedState) {
         | DeviceKind::Fm
         | DeviceKind::Junior
         | DeviceKind::Texzy
+        | DeviceKind::Ceazy
         | DeviceKind::Chopper => return,
     }
     shared.set_want_replayer_sound(saved.sample.clone());
@@ -2290,6 +2356,7 @@ fn saved_chopper(shared: &SharedState) -> SavedChopper {
         | DeviceKind::Fm
         | DeviceKind::Junior
         | DeviceKind::Texzy
+        | DeviceKind::Ceazy
         | DeviceKind::RePlayer => (
             false,
             default_repeat_random_bars(),
@@ -2325,6 +2392,7 @@ fn saved_repeat_random(shared: &SharedState) -> SavedRepeatRandom {
         | DeviceKind::Fm
         | DeviceKind::Junior
         | DeviceKind::Texzy
+        | DeviceKind::Ceazy
         | DeviceKind::RePlayer => SavedRepeatRandom {
             on: shared.repeat_random(),
             bars: shared.repeat_random_bars() as u8,
@@ -2377,6 +2445,7 @@ fn apply_chopper(saved: &SavedChopper, shared: &SharedState) {
         | DeviceKind::Fm
         | DeviceKind::Junior
         | DeviceKind::Texzy
+        | DeviceKind::Ceazy
         | DeviceKind::RePlayer => return,
     }
     let name = saved.break_name.clone();
@@ -2410,6 +2479,7 @@ fn apply_repeat_random(saved: &SavedRepeatRandom, shared: &SharedState) {
         | DeviceKind::Fm
         | DeviceKind::Junior
         | DeviceKind::Texzy
+        | DeviceKind::Ceazy
         | DeviceKind::RePlayer => {
             shared.set_repeat_random(saved.on);
             shared.set_repeat_random_bars(usize::from(saved.bars));
@@ -2437,6 +2507,7 @@ fn apply_sampler(saved: &SavedSampler, shared: &SharedState) {
         | DeviceKind::Fm
         | DeviceKind::Junior
         | DeviceKind::Texzy
+        | DeviceKind::Ceazy
         | DeviceKind::RePlayer
         | DeviceKind::Chopper => {}
     }
@@ -2481,6 +2552,7 @@ pub fn shared_to_saved(shared: &SharedState, bank: PatternBank) -> SavedState {
         amp_env: saved_amp_env(shared),
         junior: saved_junior(shared),
         texzy: saved_texzy(shared),
+        ceazy: saved_ceazy(shared),
         replayer: saved_replayer(shared),
         chopper: saved_chopper(shared),
         repeat_random: saved_repeat_random(shared),
@@ -2901,6 +2973,7 @@ fn sanitize_amp_env(env: &mut SavedAmpEnv, kind: DeviceKind) {
         | DeviceKind::PolySampler
         | DeviceKind::RePlayer
         | DeviceKind::Chopper => AmpEnvSettings::sampler_launch(),
+        DeviceKind::Ceazy => crate::ceazy_patches::takka_first().amp_env(),
         DeviceKind::Fm
         | DeviceKind::Texzy
         | DeviceKind::Acid
@@ -2946,6 +3019,7 @@ fn sanitize_devices(state: &mut SavedState) {
             | DeviceKind::Fm
             | DeviceKind::Junior
             | DeviceKind::Texzy
+            | DeviceKind::Ceazy
             | DeviceKind::RePlayer
             | DeviceKind::Chopper => {
                 if let Some(env) = &mut device.amp_env {
@@ -4225,6 +4299,7 @@ pub fn fill_replayer_samples(rack: &Rack, rate: f32, data_dir: &Path) -> Vec<Str
             | DeviceKind::Fm
             | DeviceKind::Junior
             | DeviceKind::Texzy
+            | DeviceKind::Ceazy
             | DeviceKind::Chopper => continue,
         }
         let Some(name) = device.state.want_replayer_sound() else {
@@ -4261,6 +4336,7 @@ pub fn republish_replayer_samples(rack: &Rack, rate: f32, data_dir: &Path) -> Ve
             | DeviceKind::Fm
             | DeviceKind::Junior
             | DeviceKind::Texzy
+            | DeviceKind::Ceazy
             | DeviceKind::Chopper => continue,
         }
         let Some(name) = device
@@ -4469,6 +4545,7 @@ pub fn fill_chopper_breaks(rack: &Rack, rate: f32, data_dir: &Path) -> Vec<Strin
             | DeviceKind::Fm
             | DeviceKind::Junior
             | DeviceKind::Texzy
+            | DeviceKind::Ceazy
             | DeviceKind::RePlayer => continue,
         }
         let Some(name) = device.state.want_chopper_break() else {
@@ -4511,6 +4588,7 @@ pub fn republish_chopper_breaks(rack: &Rack, rate: f32, data_dir: &Path) -> Vec<
             | DeviceKind::Fm
             | DeviceKind::Junior
             | DeviceKind::Texzy
+            | DeviceKind::Ceazy
             | DeviceKind::RePlayer => continue,
         }
         let brk = device.state.chopper_break();

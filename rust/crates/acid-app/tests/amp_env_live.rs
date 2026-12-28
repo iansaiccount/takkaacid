@@ -260,6 +260,7 @@ fn acid_and_drum_faces_have_no_amp_env_row() {
             | DeviceKind::Fm
             | DeviceKind::Junior
             | DeviceKind::Texzy
+            | DeviceKind::Ceazy
             | DeviceKind::RePlayer
             | DeviceKind::Chopper => unreachable!(),
         }

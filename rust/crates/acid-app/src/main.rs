@@ -1007,6 +1007,8 @@ impl TakkaApp {
             }),
             device::DeviceKind::RePlayer => false,
             device::DeviceKind::Chopper => false,
+            // Interim until Task 4 gives CEAZY its LINE selector focus id.
+            device::DeviceKind::Ceazy => false,
         } && !self.panel.a_card_is_up();
         let timeline = self.panel.timeline;
         let presses = ctx.input_mut(|input| {
@@ -1484,6 +1486,7 @@ impl TakkaApp {
                         | device::DeviceKind::Fm
                         | device::DeviceKind::Junior
                         | device::DeviceKind::Texzy
+                        | device::DeviceKind::Ceazy
                         | device::DeviceKind::RePlayer
                         | device::DeviceKind::Chopper => {
                             if let Some(demo) = demo::songs().into_iter().nth(index) {
@@ -1804,6 +1807,7 @@ impl TakkaApp {
                 acid_app::fm_banks::fill_if_silent_with(&device.state, &fm_banks);
                 acid_app::junior_banks::fill_if_silent_with(&device.state, &junior_banks);
                 acid_app::texzy_banks::fill_if_silent_with(&device.state, &texzy_banks);
+                acid_app::ceazy_banks::fill_if_silent_with(&device.state, &[]);
                 if let Some(voice) = device.state.want_fm_patch()
                     && device.state.fm_voice().as_ref() != Some(&voice)
                     && let Some(words) = acid_app::fm_banks::missing_notice_with(&voice, &fm_banks)
@@ -1826,6 +1830,13 @@ impl TakkaApp {
                 {
                     said = Some(words);
                     device.state.set_want_texzy_patch(None);
+                }
+                if let Some(voice) = device.state.want_ceazy_patch()
+                    && device.state.ceazy_voice().as_ref() != Some(&voice)
+                    && let Some(words) = acid_app::ceazy_banks::missing_notice_with(&voice, &[])
+                {
+                    said = Some(words);
+                    device.state.set_want_ceazy_patch(None);
                 }
                 // The open draft is what this machine plays: `fill_if_silent` would resolve the saved name and
                 // overwrite the draft's published preview, especially after a provisional rename.
@@ -1920,6 +1931,8 @@ impl TakkaApp {
                     let banks = acid_app::persist::list_texzy_banks(&acid_app::persist::data_dir());
                     acid_app::texzy_banks::banks(&banks)
                 }
+                // Interim until Task 4 adds the CEAZY patch card adapter.
+                device::DeviceKind::Ceazy => Vec::new(),
             };
             self.panel.patch_card.banks = banks;
         }

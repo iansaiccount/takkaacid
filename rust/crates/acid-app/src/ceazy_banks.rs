@@ -264,3 +264,37 @@ pub fn missing_notice_with(want: &CeazyVoice, imported: &[SavedCeazyBank]) -> Op
         ))
     }
 }
+
+/// Fill one CEAZY device against the built-in and imported banks.
+///
+/// Resolving a saved or wanted voice preserves the device's already-applied `amp_env` (the loaded
+/// `SavedDevice.amp_env`), so a moved ADSR box survives save/load; `set_ceazy_patch`'s own seed is
+/// for the player's pick path.
+pub fn fill_if_silent_with(state: &crate::state::SharedState, imported: &[SavedCeazyBank]) -> bool {
+    if !matches!(state.kind, crate::device::DeviceKind::Ceazy) {
+        return false;
+    }
+    let wanted = state.want_ceazy_patch();
+    let default = default_voice();
+    let desired = wanted.clone().unwrap_or_else(|| default.clone());
+    if let Some(current) = state.ceazy_voice() {
+        if current == desired {
+            return false;
+        }
+        if wanted.is_some() && !has_voice(&desired, imported) && current == default {
+            return false;
+        }
+    }
+    let known = wanted.is_none()
+        || wanted
+            .as_ref()
+            .is_some_and(|voice| has_voice(voice, imported));
+    let (identity, patch) = resolve(wanted.as_ref(), imported);
+    let amp_env = state.amp_env();
+    state.set_ceazy_patch(patch, identity.clone());
+    state.set_amp_env(amp_env);
+    if known && wanted.is_some() && wanted.as_ref() != Some(&identity) {
+        state.set_want_ceazy_patch(Some(identity));
+    }
+    true
+}

@@ -64,6 +64,8 @@ pub fn read_knobs(state: &mut PanelState, shared: &SharedState, kind: DeviceKind
                 state.junior_knobs[knob.index()] = knob.read(shared);
             }
         }
+        // Interim until Task 4 adds the CEAZY knob catalogue: its face draws no dials yet, so nothing is read.
+        DeviceKind::Ceazy => {}
         DeviceKind::Drums => {}
     }
     match kind {
@@ -72,6 +74,7 @@ pub fn read_knobs(state: &mut PanelState, shared: &SharedState, kind: DeviceKind
         | DeviceKind::Fm
         | DeviceKind::Junior
         | DeviceKind::Texzy
+        | DeviceKind::Ceazy
         | DeviceKind::RePlayer
         | DeviceKind::Chopper => {
             for control in AmpEnvControl::ALL {
@@ -198,6 +201,7 @@ pub fn step_row(
                         | DeviceKind::Fm
                         | DeviceKind::Junior
                         | DeviceKind::Texzy
+                        | DeviceKind::Ceazy
                         | DeviceKind::RePlayer
                         | DeviceKind::Chopper => false,
                     };
@@ -263,6 +267,7 @@ pub fn step_row(
                 | DeviceKind::Fm
                 | DeviceKind::Junior
                 | DeviceKind::Texzy
+                | DeviceKind::Ceazy
                 | DeviceKind::RePlayer
                 | DeviceKind::Chopper => false,
             };
@@ -289,6 +294,7 @@ pub fn step_row(
         | crate::device::DeviceKind::Fm
         | crate::device::DeviceKind::Junior
         | crate::device::DeviceKind::Texzy
+        | crate::device::DeviceKind::Ceazy
         | crate::device::DeviceKind::RePlayer
         | crate::device::DeviceKind::Chopper => {
             super::roll::preview(state, shared, ui, l.steps, s, p);

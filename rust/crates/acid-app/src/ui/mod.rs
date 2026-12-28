@@ -739,6 +739,8 @@ pub fn selector_id(kind: crate::device::DeviceKind) -> Option<&'static str> {
         crate::device::DeviceKind::Texzy => Some(texzy_panel::ALGO_SELECTOR_ID),
         crate::device::DeviceKind::RePlayer => None,
         crate::device::DeviceKind::Chopper => Some(chopper_panel::SPEED_SELECTOR_ID),
+        // Interim until Task 4 gives the CEAZY face its `LINE` selector.
+        crate::device::DeviceKind::Ceazy => None,
     }
 }
 
@@ -1273,6 +1275,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             | crate::device::DeviceKind::Fm
             | crate::device::DeviceKind::Junior
             | crate::device::DeviceKind::Texzy
+            | crate::device::DeviceKind::Ceazy
             | crate::device::DeviceKind::RePlayer
             | crate::device::DeviceKind::Chopper => {
                 if !roll_open || state.a_card_is_up() {
@@ -1357,6 +1360,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         | crate::device::DeviceKind::Fm
         | crate::device::DeviceKind::Junior
         | crate::device::DeviceKind::Texzy
+        | crate::device::DeviceKind::Ceazy
         | crate::device::DeviceKind::RePlayer
         | crate::device::DeviceKind::Chopper => {}
     }
@@ -1566,6 +1570,10 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             }
             crate::device::DeviceKind::Chopper => {
                 chopper_panel::draw(state, shared, ui, &l, s, p);
+            }
+            // Interim until Task 4 adds the curated CEAZY face: draw only the shared performance boxes, no fake controls.
+            crate::device::DeviceKind::Ceazy => {
+                row_perform::draw(state, shared, ui, &l, s, p);
             }
         }
     }
@@ -2252,6 +2260,7 @@ fn kind_answers_keys(kind: crate::device::DeviceKind) -> bool {
         | crate::device::DeviceKind::Fm
         | crate::device::DeviceKind::Junior
         | crate::device::DeviceKind::Texzy
+        | crate::device::DeviceKind::Ceazy
         | crate::device::DeviceKind::RePlayer
         | crate::device::DeviceKind::Chopper => true,
         crate::device::DeviceKind::Drums => false,
@@ -2377,6 +2386,7 @@ fn walk_after_release(state: &mut PanelState, kind: crate::device::DeviceKind, k
         | crate::device::DeviceKind::Fm
         | crate::device::DeviceKind::Junior
         | crate::device::DeviceKind::Texzy
+        | crate::device::DeviceKind::Ceazy
         | crate::device::DeviceKind::RePlayer
         | crate::device::DeviceKind::Chopper => {
             if state.roll && !state.mixer && !state.a_card_is_up() {
@@ -2456,6 +2466,7 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
         | crate::device::DeviceKind::Fm
         | crate::device::DeviceKind::Junior
         | crate::device::DeviceKind::Texzy
+        | crate::device::DeviceKind::Ceazy
         | crate::device::DeviceKind::RePlayer
         | crate::device::DeviceKind::Chopper => state.roll && !state.mixer,
         crate::device::DeviceKind::Acid | crate::device::DeviceKind::Sampler => true,
@@ -2511,6 +2522,7 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
                                     | crate::device::DeviceKind::Fm
                                     | crate::device::DeviceKind::Junior
                                     | crate::device::DeviceKind::Texzy
+                                    | crate::device::DeviceKind::Ceazy
                                     | crate::device::DeviceKind::RePlayer
                                     | crate::device::DeviceKind::Chopper => {
                                         roll::step_press(
@@ -2591,6 +2603,7 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
                             | crate::device::DeviceKind::Fm
                             | crate::device::DeviceKind::Junior
                             | crate::device::DeviceKind::Texzy
+                            | crate::device::DeviceKind::Ceazy
                             | crate::device::DeviceKind::RePlayer
                             | crate::device::DeviceKind::Chopper => {
                                 roll::apply_key(roll::KeyAction::Delete, state, shared);
@@ -2874,6 +2887,7 @@ mod tests {
             Some(texzy_panel::ALGO_SELECTOR_ID)
         );
         assert_eq!(selector_id(crate::device::DeviceKind::Drums), None);
+        assert_eq!(selector_id(crate::device::DeviceKind::Ceazy), None);
         assert_eq!(
             selector_id(crate::device::DeviceKind::Chopper),
             Some(chopper_panel::SPEED_SELECTOR_ID),

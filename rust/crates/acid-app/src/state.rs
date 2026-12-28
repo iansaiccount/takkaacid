@@ -8,6 +8,7 @@ use std::sync::atomic::{
 };
 use std::sync::{Arc, Mutex};
 
+use crate::ceazy_banks::CeazyVoice;
 use crate::device::DeviceKind;
 use crate::drum_dial::Dial;
 use crate::effects::{EffectKind, Routing};
@@ -693,7 +694,8 @@ pub fn default_stretch_live(kind: DeviceKind) -> bool {
         | DeviceKind::Drums
         | DeviceKind::Fm
         | DeviceKind::Junior
-        | DeviceKind::Texzy => false,
+        | DeviceKind::Texzy
+        | DeviceKind::Ceazy => false,
     }
 }
 
@@ -874,6 +876,12 @@ pub struct SharedState {
     want_texzy_patch: Mutex<Option<TexzyVoice>>,
     /// The bank-qualified TEXZY voice last published into `texzy_patch`; saved documents keep its bank.
     texzy_voice: Mutex<Option<TexzyVoice>>,
+    /// The CEAZY patch a `DeviceKind::Ceazy` device plays (the CEAZY voice is its own patch, like FM's, Junior's and TEXZY's).
+    pub ceazy_patch: ArcSwapOption<acid_core::ceazy::CeazyPatch>,
+    /// The CEAZY voice this device is meant to play, by bank and name, until the UI thread resolves it.
+    want_ceazy_patch: Mutex<Option<CeazyVoice>>,
+    /// The bank-qualified CEAZY voice last published into `ceazy_patch`; saved documents keep its bank.
+    ceazy_voice: Mutex<Option<CeazyVoice>>,
     /// The RE-PLAYER's one sample, named and length-stamped. `None` until a file is loaded: a new device is silent.
     replayer: ArcSwapOption<RePlayerSound>,
     /// The sample name this device is meant to play, until the frame that knows the rate decodes it.
@@ -996,6 +1004,8 @@ impl SharedState {
             | DeviceKind::PolySampler
             | DeviceKind::RePlayer
             | DeviceKind::Chopper => AmpEnvSettings::sampler_launch(),
+            // A fresh CEAZY device starts equal to `CEAZY INIT`'s seed so its 8-step DCA envelope plays from frame one.
+            DeviceKind::Ceazy => crate::ceazy_patches::takka_first().amp_env(),
             DeviceKind::Fm
             | DeviceKind::Texzy
             | DeviceKind::Acid
@@ -1018,7 +1028,8 @@ impl SharedState {
             | DeviceKind::Fm
             | DeviceKind::Texzy
             | DeviceKind::RePlayer
-            | DeviceKind::Chopper => (ArcSwapOption::empty(), None),
+            | DeviceKind::Chopper
+            | DeviceKind::Ceazy => (ArcSwapOption::empty(), None),
         };
         // A TEXZY device opens on its init voice, as a Junior opens on `JUNIOR INIT`: its patch is code, so a machine added
         // from the picker is audible at once. Every other kind starts with no TEXZY patch at all.
@@ -1034,6 +1045,25 @@ impl SharedState {
             | DeviceKind::PolySampler
             | DeviceKind::Fm
             | DeviceKind::Junior
+            | DeviceKind::RePlayer
+            | DeviceKind::Chopper
+            | DeviceKind::Ceazy => (ArcSwapOption::empty(), None),
+        };
+        // A CEAZY device opens on the starter bank's first voice (`CEAZY INIT`), as a Junior opens on `JUNIOR INIT` and a
+        // TEXZY on `TEXZY INIT`: its patch is code, so a machine added from the picker is audible at once.
+        let (ceazy_patch, ceazy_voice) = match kind {
+            DeviceKind::Ceazy => {
+                let patch = crate::ceazy_patches::takka_first();
+                let voice = CeazyVoice::takka(patch.name.clone());
+                (ArcSwapOption::new(Some(patch)), Some(voice))
+            }
+            DeviceKind::Acid
+            | DeviceKind::Drums
+            | DeviceKind::Sampler
+            | DeviceKind::PolySampler
+            | DeviceKind::Fm
+            | DeviceKind::Junior
+            | DeviceKind::Texzy
             | DeviceKind::RePlayer
             | DeviceKind::Chopper => (ArcSwapOption::empty(), None),
         };
@@ -1091,6 +1121,9 @@ impl SharedState {
             texzy_patch,
             want_texzy_patch: Mutex::new(None),
             texzy_voice: Mutex::new(texzy_voice),
+            ceazy_patch,
+            want_ceazy_patch: Mutex::new(None),
+            ceazy_voice: Mutex::new(ceazy_voice),
             replayer: ArcSwapOption::empty(),
             want_replayer_sound: Mutex::new(None),
             replayer_start: AtomicF32::new(0.0),
@@ -1497,6 +1530,59 @@ impl SharedState {
     pub fn set_texzy_algo(&self, algo: u8) {
         self.texzy_algo
             .store(algo.min((TEXZY_ALGO_COUNT - 1) as u8), Ordering::Relaxed);
+    }
+
+    /// The CEAZY patch a CEAZY device plays, if one has been resolved.
+    pub fn ceazy_patch(&self) -> Option<Arc<acid_core::ceazy::CeazyPatch>> {
+        self.ceazy_patch.load_full()
+    }
+
+    /// The bank-qualified CEAZY voice a document or a pick asked for.
+    pub fn want_ceazy_patch(&self) -> Option<CeazyVoice> {
+        self.want_ceazy_patch
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
+    /// The bank-qualified CEAZY voice last published into `ceazy_patch`.
+    pub fn ceazy_voice(&self) -> Option<CeazyVoice> {
+        self.ceazy_voice
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
+    /// Ask for a CEAZY voice by bank and name; `None` means the first built-in voice.
+    pub fn set_want_ceazy_patch(&self, voice: Option<CeazyVoice>) {
+        *self
+            .want_ceazy_patch
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = voice;
+    }
+
+    /// Publish a resolved CEAZY voice and its bank-qualified identity together, seeding the shared `ADSR` box from the
+    /// resolved patch's line-1 DCA envelope — the pick path. A saved-voice resolve in `fill_if_silent_with` preserves the
+    /// device's already-applied `amp_env` instead.
+    pub fn set_ceazy_patch(&self, patch: Arc<acid_core::ceazy::CeazyPatch>, voice: CeazyVoice) {
+        self.amp_env.set(patch.amp_env());
+        self.ceazy_patch.store(Some(patch));
+        *self
+            .ceazy_voice
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(voice);
+    }
+
+    /// Edit the live CEAZY patch and publish a fresh `Arc` so the audio thread adopts it.
+    ///
+    /// Keep the voice identity: a turn of a dial changes the sound, not which bank voice is loaded.
+    pub fn edit_ceazy(&self, edit: impl FnOnce(&mut acid_core::ceazy::CeazyPatch)) {
+        let mut patch = match self.ceazy_patch() {
+            Some(patch) => (*patch).clone(),
+            None => acid_core::ceazy::default_patch(),
+        };
+        edit(&mut patch);
+        self.ceazy_patch.store(Some(Arc::new(patch)));
     }
 
     /// The RE-PLAYER's published sound, read like [`SharedState::patch`]: one owned `Arc` out of the swap, so the audio
@@ -2307,7 +2393,8 @@ mod tests {
             | DeviceKind::Junior
             | DeviceKind::Texzy
             | DeviceKind::RePlayer
-            | DeviceKind::Chopper => true,
+            | DeviceKind::Chopper
+            | DeviceKind::Ceazy => true,
         }) {
             let state = SharedState::for_kind(kind);
             assert!(

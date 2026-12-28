@@ -399,6 +399,7 @@ fn bar_edit_works_for_every_device_kind() {
             | DeviceKind::Fm
             | DeviceKind::Junior
             | DeviceKind::Texzy
+            | DeviceKind::Ceazy
             | DeviceKind::RePlayer
             | DeviceKind::Chopper => {
                 let mut p = Pattern::empty_in(Grid::Sixteenth);

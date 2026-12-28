@@ -196,17 +196,17 @@ ceazy_voice, set_want_ceazy_patch, set_ceazy_patch, edit_ceazy}`; `Machine::Ceaz
 `persist::{SavedCeazy { patch: Option<String>, bank: String }, default "ceazy", apply/save/sanitise,
 SAVE_VERSION = 57}`; main resolution loop calls `ceazy_banks::fill_if_silent_with`.
 
-- [ ] **Step 1: Failing tests.** Persist tests pin `SAVE_VERSION = 57`, `SavedDevice` field `ceazy` (appended
+- [x] **Step 1: Failing tests.** Persist tests pin `SAVE_VERSION = 57`, `SavedDevice` field `ceazy` (appended
   after `random`), save/load round-trip, fresh Ceazy device `amp_env` equals `CEAZY INIT`'s `amp_env()`,
   `fill_if_silent_with` preserves a moved `amp_env` on saved-voice resolution; picker/device tests expect ten
   kinds. Run tests — FAIL.
-- [ ] **Step 2: Implement** `DeviceKind::Ceazy` and all exhaustive arms, state seeding (`amp_env` seeded from
+- [x] **Step 2: Implement** `DeviceKind::Ceazy` and all exhaustive arms, state seeding (`amp_env` seeded from
   `CEAZY INIT`) and accessors/edit helper, renderer `Machine::Ceazy`/`service_ceazy`, `ceazy_banks::fill_if_silent_with`
   with the moved-env preservation ruling, `SavedCeazy` + version bump + apply/save/sanitise, main fill loop. As the
   TX81Z round did in its Task 3, the face draw, selector id and main selector-focus arms are explicit minimal interim
   arms (no fake face controls) until Task 4 replaces them.
-- [ ] **Step 3: Run gates** from `rust/`: nextest, clippy, fmt check; fix all existing enum/count/persist test pins.
-- [ ] **Step 4: Update Progress** and commit — `feat(app): CEAZY device kind and save half`.
+- [x] **Step 3: Run gates** from `rust/`: nextest, clippy, fmt check; fix all existing enum/count/persist test pins.
+- [x] **Step 4: Update Progress** and commit — `feat(app): CEAZY device kind and save half`.
 
 ### Task 4: Curated CEAZY face, knob catalogue, tips and patch card (acid-app)
 
@@ -395,3 +395,36 @@ clear); add `img/README.md` row + picture-session line; kill every app/Xvfb star
   resolution/fallback notice, imported `VOICE nn` naming/shadowing, `SavedCeazyBank` JSON round-trip, provenance
   prose and `CREDITS.md` facts). **Gates (from `rust/`):** `cargo nextest run --workspace` 2930 passed / 1 skipped;
   `cargo clippy --workspace --all-targets -- -D warnings` green; `cargo fmt --check` green. No app/Xvfb launched.
+
+- **Task 3b — done (2026-12-28).** Added `DeviceKind::Ceazy`, its state/renderer/save wiring and bank fill in acid-app
+  (commit `feat(app): CEAZY device kind and save half`), preceded by the supervisor-approved core fix commit `60a553c`
+  (`fix(core): CEAZY INIT releases to silence`). **What landed:** `DeviceKind::Ceazy` is the tenth kind (caption `CEAZY`,
+  `has_kit`/`has_patch`/`has_sample` false, `has_roll` true, `roll_face` `Chords`, `has_lfos` false, `accepts_midi_fx`
+  true, `patch_folder` None) with explicit arms at every `DeviceKind`/`Machine` match across `device.rs`, `state.rs`,
+  `audio/renderer.rs`, `persist.rs`, `main.rs`, `ui/*`, `midi/performance.rs`, `demo_render.rs`, `record.rs` and the
+  sample/stretch helpers; `SharedState` gains the seeded `ceazy_patch`/`ceazy_voice` pair, `want_ceazy_patch`,
+  `set_want_ceazy_patch`, `set_ceazy_patch` (seeds the shared `ADSR` box from the resolved patch), `edit_ceazy`, and a
+  fresh Ceazy device seeds `amp_env` from `CEAZY INIT`; `ceazy_banks::fill_if_silent_with` resolves saved/wanted voices
+  while snapshotting and preserving the device's applied `amp_env` (moved ADSR survives save/load); renderer gains
+  `Machine::Ceazy` + `service_ceazy` (`set_patch` + `set_amp_env` only, following JUNIOR); `persist` gains
+  `SavedCeazy { patch, bank }` appended after `random` with default bank `"ceazy"`, `SAVE_VERSION` 56 → 57, apply/save/
+  sanitise/amp-env support; `main` runs `ceazy_banks::fill_if_silent_with(&state, &[])` in the device fill loop, emits
+  the missing-voice notice, and its patch-card refresh returns empty until Task 5; interim face draw calls
+  `row_perform::draw` only (no fake tone controls), `selector_id(Ceazy) = None` and main selector focus is `false` until
+  Task 4.
+  **Ruling recorded during the task (supervisor-approved):** the Task 3b renderer integration test exposed that Task 1/2's
+  `CEAZY INIT` DCA envelope (full-open through end step 8) made a released note drone forever because
+  `CeazyVoice::is_finished` requires `dca.value() < 1e-3`; fixed in the data rather than changing `is_finished` semantics:
+  `CEAZY INIT` now holds full level at a sustain step 7 and step 8 falls to level 0 (`falling: true`, rate 70), in both
+  `acid-core::ceazy::default_patch` and `ceazy_patches::BASE`; `amp_env()` now seeds `(0, 0, 1, 0.293)` (release nonzero),
+  with a core regression test `fresh_init_patch_note_releases_to_silence_and_retires` and the init-seed expectation
+  updated. A fresh Ceazy save writes its seeded voice name `CEAZY INIT` (like JUNIOR/TEXZY), while a field-less document
+  loads `patch: None`, bank `"ceazy"`.
+  **Tests:** `tests/ceazy_banks.rs` (+3: fresh seed, pick seeds, moved-env preserved through fill/fallback),
+  `tests/persist.rs` (version pinned at 57 and `ceazy` JSON field, round-trip init voice/fresh seed, patch/bank/moved
+  `amp_env` round-trip and preservation through fill, field appended after `random`, field-less default, `a_saved_device`
+  updated), `tests/devices_live.rs` (ten kinds, picker counts/order, new `the_tenth_device_kind_is_the_ceazy`), and the
+  kind-match/count/helper updates in `amp_env_live`, `device_box_live`, `face_groups_live`, `performance`, `rack_recall`,
+  `random_box_live`, `renderer`, `repeat_random_live`, `song_edit`. **Gates (from `rust/`):**
+  `cargo nextest run --workspace` 2939 passed / 1 skipped; `cargo clippy --workspace --all-targets -- -D warnings`
+  green; `cargo fmt --check` green. No app/Xvfb launched.

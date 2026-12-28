@@ -31,9 +31,9 @@ pub const MAX_DEVICES: usize = 8;
 
 /// What a device is, in the catalogue the picker reads.
 ///
-/// Nine entries today — the bass, the drum machine, the sampler, the polyphonic sampler, the FM machine, the JUNIOR,
-/// the TEXZY, the RE-PLAYER and the CHOPPER — and `match`es over it are written out in full on purpose: a tenth kind has
-/// to fail to compile wherever a decision is owed.
+/// Ten entries today — the bass, the drum machine, the sampler, the polyphonic sampler, the FM machine, the JUNIOR,
+/// the TEXZY, the RE-PLAYER, the CHOPPER and the CEAZY — and `match`es over it are written out in full on purpose: an
+/// eleventh kind has to fail to compile wherever a decision is owed.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum DeviceKind {
     /// The 303 clone: one voice, one bank, one shuffle.
@@ -54,6 +54,8 @@ pub enum DeviceKind {
     RePlayer,
     /// The CHOPPER: one break sliced per grid step and played on the sampler's ten-voice pool, triggered by note.
     Chopper,
+    /// The CEAZY: a Casio CZ-101 style phase-distortion poly, with two lines and eight waveforms.
+    Ceazy,
 }
 
 /// Which kind of roll a face's RANDOM box writes, which its hover help names. `NoBox` is the drum machine, which has
@@ -68,7 +70,7 @@ pub enum RollFace {
 
 impl DeviceKind {
     /// Every kind the picker offers, in the order it offers them.
-    pub const ALL: [DeviceKind; 9] = [
+    pub const ALL: [DeviceKind; 10] = [
         DeviceKind::Acid,
         DeviceKind::Drums,
         DeviceKind::Sampler,
@@ -78,6 +80,7 @@ impl DeviceKind {
         DeviceKind::Texzy,
         DeviceKind::RePlayer,
         DeviceKind::Chopper,
+        DeviceKind::Ceazy,
     ];
 
     /// The kind `name` names, by the caption `name()` spells — the one mapping between a catalogue entry and the word a file
@@ -101,6 +104,7 @@ impl DeviceKind {
             DeviceKind::Texzy => "TEXZY",
             DeviceKind::RePlayer => "RE-PLAYER",
             DeviceKind::Chopper => "CHOPPER",
+            DeviceKind::Ceazy => "CEAZY",
         }
     }
 
@@ -119,6 +123,7 @@ impl DeviceKind {
             DeviceKind::Texzy => false,
             DeviceKind::RePlayer => false,
             DeviceKind::Chopper => false,
+            DeviceKind::Ceazy => false,
         }
     }
 
@@ -137,6 +142,7 @@ impl DeviceKind {
             DeviceKind::Texzy => false,
             DeviceKind::RePlayer => false,
             DeviceKind::Chopper => false,
+            DeviceKind::Ceazy => false,
         }
     }
 
@@ -155,6 +161,7 @@ impl DeviceKind {
             DeviceKind::Texzy => None,
             DeviceKind::RePlayer => None,
             DeviceKind::Chopper => None,
+            DeviceKind::Ceazy => None,
         }
     }
 
@@ -171,6 +178,7 @@ impl DeviceKind {
             DeviceKind::Texzy => true,
             DeviceKind::RePlayer => true,
             DeviceKind::Chopper => true,
+            DeviceKind::Ceazy => true,
         }
     }
 
@@ -184,7 +192,8 @@ impl DeviceKind {
             | DeviceKind::Fm
             | DeviceKind::Junior
             | DeviceKind::Texzy
-            | DeviceKind::RePlayer => RollFace::Chords,
+            | DeviceKind::RePlayer
+            | DeviceKind::Ceazy => RollFace::Chords,
             DeviceKind::Drums => RollFace::NoBox,
         }
     }
@@ -211,6 +220,7 @@ impl DeviceKind {
             DeviceKind::Texzy => true,
             DeviceKind::RePlayer => true,
             DeviceKind::Chopper => true,
+            DeviceKind::Ceazy => false,
         }
     }
 
@@ -226,6 +236,7 @@ impl DeviceKind {
             DeviceKind::Texzy => true,
             DeviceKind::RePlayer => true,
             DeviceKind::Chopper => false,
+            DeviceKind::Ceazy => true,
         }
     }
 
@@ -245,6 +256,7 @@ impl DeviceKind {
             DeviceKind::Texzy => false,
             DeviceKind::RePlayer => true,
             DeviceKind::Chopper => true,
+            DeviceKind::Ceazy => false,
         }
     }
 
@@ -263,7 +275,8 @@ impl DeviceKind {
             | DeviceKind::Junior
             | DeviceKind::Texzy
             | DeviceKind::RePlayer
-            | DeviceKind::Chopper => count < MAX_DEVICES,
+            | DeviceKind::Chopper
+            | DeviceKind::Ceazy => count < MAX_DEVICES,
         }
     }
 }
@@ -463,7 +476,8 @@ impl Device {
             | DeviceKind::Fm
             | DeviceKind::Junior
             | DeviceKind::Texzy
-            | DeviceKind::RePlayer => acid_core::factory::starter().notes_from_steps(),
+            | DeviceKind::RePlayer
+            | DeviceKind::Ceazy => acid_core::factory::starter().notes_from_steps(),
         }
     }
 
@@ -1741,14 +1755,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_chord_randomising_kinds_are_exactly_the_five_roll_faces() {
+    fn the_chord_randomising_kinds_are_exactly_the_roll_faces() {
         for kind in DeviceKind::ALL {
             let expected = match kind {
                 DeviceKind::PolySampler
                 | DeviceKind::Fm
                 | DeviceKind::Junior
                 | DeviceKind::Texzy
-                | DeviceKind::RePlayer => true,
+                | DeviceKind::RePlayer
+                | DeviceKind::Ceazy => true,
                 DeviceKind::Acid
                 | DeviceKind::Drums
                 | DeviceKind::Sampler
