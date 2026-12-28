@@ -967,20 +967,27 @@ mod alignment_tests {
                 face.diameter
             );
         }
-        for cell in [
-            pattern.octave_down,
-            pattern.octave_readout,
-            pattern.octave_up,
-        ] {
+        for cell in [pattern.clear, pattern.octave_selector, pattern.reverse] {
             assert!(
-                (cell.height() - pattern.octave_down.height()).abs() < 0.01,
-                "the octave row is one height"
+                (cell.height() - 42.0).abs() < 0.01,
+                "PATTERN key height: {}",
+                cell.height()
+            );
+            assert!(
+                pattern.outer.contains_rect(cell),
+                "a PATTERN key escapes the box: {cell:?}"
             );
         }
-        assert!(
-            (pattern.reverse.height() - pattern.octave_down.height()).abs() < 0.01,
-            "REVERSE matches the top row's key height"
-        );
+        for cell in [
+            pattern.octave_up,
+            pattern.octave_down,
+            pattern.octave_display,
+        ] {
+            assert!(
+                pattern.octave_selector.contains_rect(cell),
+                "an octave selector part escapes its cell: {cell:?}"
+            );
+        }
         assert!(
             (box_rect.now.height() - box_rect.repeat_random.height()).abs() < 0.01,
             "NOW is the same height as REPEAT RANDOM: {} vs {}",

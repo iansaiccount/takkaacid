@@ -223,15 +223,17 @@ fn randomise_obeys_the_density_and_scale() {
 }
 
 #[test]
-fn the_octave_readout_sits_between_the_keys_and_follows_the_pattern() {
+fn the_octave_well_sits_right_of_the_arrows_and_follows_the_pattern() {
     let ctx = Context::default();
     let shared = lit_shared();
     let mut panel = PanelState::default();
     let b = pattern_box::layout(&layout(screen()), DeviceKind::Acid);
     let down = b.octave_down;
-    let readout = b.octave_readout;
+    let readout = b.octave_display;
     let up = b.octave_up;
-    assert!(down.right() <= readout.left() && readout.right() <= up.left());
+    assert_eq!(down.left(), up.left(), "the arrows share a column");
+    assert!(!down.intersects(up), "the arrows are stacked");
+    assert!(down.right() <= readout.left() && up.right() <= readout.left());
 
     let output = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
     let text = painted_text(&output);

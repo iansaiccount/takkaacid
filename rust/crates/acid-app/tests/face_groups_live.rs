@@ -344,9 +344,9 @@ fn pattern_keys_are_42px_and_switches_are_44px() {
     let l = layout(design_screen());
     let pattern = pattern_box::layout(&l, DeviceKind::Sampler);
     for cell in [
-        pattern.octave_down,
-        pattern.octave_readout,
-        pattern.octave_up,
+        pattern.clear,
+        pattern.octave_selector,
+        pattern.octave_display,
         pattern.reverse,
     ] {
         assert!(
@@ -355,10 +355,12 @@ fn pattern_keys_are_42px_and_switches_are_44px() {
             cell.height()
         );
     }
-    assert!(
-        (pattern.clear.height() - 14.0).abs() < 0.01,
-        "CLEAR is a heading spare key"
-    );
+    for cell in [pattern.octave_up, pattern.octave_down] {
+        assert!(
+            pattern.octave_selector.contains_rect(cell),
+            "an octave arrow sits inside the selector"
+        );
+    }
     let b = random_box::layout(&l, DeviceKind::Sampler);
     assert!(
         (b.now.height() - b.repeat_random.height()).abs() < 0.01,
@@ -434,7 +436,7 @@ fn the_juno_face_paints_its_patch_heading_and_the_performance_row() {
         patch.contains_rect(heading),
         "the Juno patch heading {heading:?} sits in the shared patch cell {patch:?}"
     );
-    for label in ["OCT -", "OCT +", "CLEAR"] {
+    for label in ["OCT", "CLEAR"] {
         assert!(
             texts.iter().any(|text| text == label),
             "the performance row paints {label}: {texts:?}"

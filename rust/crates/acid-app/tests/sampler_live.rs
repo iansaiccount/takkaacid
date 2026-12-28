@@ -657,8 +657,9 @@ fn the_sampler_face_fits_the_smallest_window() {
     assert!(!device.outer.intersects(pattern.outer));
     for cell in [
         pattern.clear,
+        pattern.octave_selector,
         pattern.octave_down,
-        pattern.octave_readout,
+        pattern.octave_display,
         pattern.octave_up,
         pattern.shuffle,
         pattern.reverse,
@@ -877,8 +878,9 @@ fn shuffle_turns_at_each_faces_placed_control_and_shared_cells_fit_the_rich_face
     let device = device_box::layout(&l, DeviceKind::Sampler);
     for cell in [
         pattern.clear,
+        pattern.octave_selector,
         pattern.octave_down,
-        pattern.octave_readout,
+        pattern.octave_display,
         pattern.octave_up,
         pattern.shuffle,
         pattern.reverse,
@@ -938,8 +940,8 @@ fn a_303s_top_row_paints_the_three_boxes_and_repeat_random() {
         "RANDOM",
         "REPEAT RANDOM",
         "BARS",
-        "OCT -",
-        "OCT +",
+        "OCT",
+        "+0",
     ] {
         assert!(
             painted.iter().any(|line| line == legend),
