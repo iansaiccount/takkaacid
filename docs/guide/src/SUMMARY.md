@@ -24,6 +24,7 @@
 - [The robot voice](34-the-robot-voice.md)
 - [The re-player](35-the-re-player.md)
 - [The chopper](36-the-chopper.md)
+- [The CEAZY](37-the-ceazy.md)
 - [The mixer](24-the-mixer.md)
 - [The effects](25-the-effects.md)
 

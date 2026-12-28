@@ -283,11 +283,11 @@ wording and `check.sh` pin move from five to six faces (`CEAZY` added); new posi
 recipe (`TAKKA_ACID_DATA_DIR` fresh, 2000×1400 display, window 1960×1340, pointer parked, capture after notices
 clear); add `img/README.md` row + picture-session line; kill every app/Xvfb started.
 
-- [ ] **Step 1: Write the page and update cross-references/reference/pins.** Build the app if needed for the
+- [x] **Step 1: Write the page and update cross-references/reference/pins.** Build the app if needed for the
   screenshot; run `./docs/guide/check.sh` — FAIL until pins/page/picture exist, then implement until green.
-- [ ] **Step 2: Take the fresh screenshot** with the documented recipe, verify display/window geometry, add
+- [x] **Step 2: Take the fresh screenshot** with the documented recipe, verify display/window geometry, add
   metadata row, re-run `./docs/guide/check.sh` — green. Confirm no `takka-acid` or owned `Xvfb` remains.
-- [ ] **Step 3: Commit** — `docs(guide): document CEAZY`.
+- [x] **Step 3: Commit** — `docs(guide): document CEAZY`.
 
 ### Task 7: Branch review, fixes and pull request
 
@@ -488,3 +488,40 @@ clear); add `img/README.md` row + picture-session line; kill every app/Xvfb star
   shows an imported bank in the card, plays `VOICE 01`, and resolves its packed bytes). **Gates (from `rust/`):**
   `cargo nextest run --workspace` 2970 passed / 1 skipped; `cargo clippy --workspace --all-targets -- -D warnings`
   green; `cargo fmt --check` green. No app/Xvfb launched.
+
+- **Task 6 — done (2026-12-28).** Added the CEAZY guide page, reference/kind/chord-face updates, `check.sh` pins and
+  screenshots (commit `docs(guide): document CEAZY`). **What landed:** `docs/guide/src/37-the-ceazy.md` documenting the
+  curated face (`LINE`, `VIB RATE/DEPTH/DELAY/WAVE`, active-line `DCA KEY`/`DCW KEY`, the shared `ADSR` DCA-macro seed
+  and both-line override surviving save/load, the `WAVE` box with `WAVE 1`/`WAVE 2`/`OCTAVE` and stored-but-paired-only
+  `RING`/`NOISE`, the `DETUNE` box with `OCT`/`NOTE`/`FINE` and `DOWN`/`UP`, patch-only 8-step DCA/DCW/DCO envelopes,
+  second waveform/window and line-2 key follow), the eight waveforms, two-line 8/4-voice engine with quietest-voice
+  stealing, no filter/chorus/velocity-to-tone/key split and mono output, `TakkaCeazy` (32 original voices, `CEAZY INIT`,
+  `RAVE ORGAN` modelled on CZ-101 factory preset #6 `ELEC. ORGAN` and the rave-record inspiration), the ten bundled
+  SynthLib banks with contributor/`CREDITS.md` provenance and the owner-directed documented exception (explicitly not CC0
+  and not a Casio factory bank), and `IMPORT SYSEX` (263/264-byte forms, 256 nibbles low-then-high, no checksum,
+  concatenated banks, rejection of other manufacturers/truncation/bad nibbles, no names → `VOICE 01`…, taken-name
+  landing, `<data>/ceazy/<name>.json`, notices). It states plainly that MIDI learn for the Ceazy-specific controls is
+  deferred and not yet offered, that its twelve dials, four keys, `LINE` selector and patch card are not learnable and
+  unmapped in shipped templates, and that the shared `ADSR` box keeps the ordinary amp-envelope targets and the shared
+  `RANDOM` box its usual device-scoped targets.
+  **Other guide edits:** `SUMMARY.md` Part II line; `20-reference.md` tenth kind, `CEAZY` face paragraph, picker/roll/switch
+  lists, chord-face wording and `ceazy/<name>.json` files row; `02-install.md` `ceazy/` store bullet; `05-the-three-cards`,
+  `18-a-rack-of-devices` picker lists and tenth-kind link; chord-face count moved from five to six across `04-the-face`,
+  `10-performance-row`, `18-a-rack-of-devices`, `20-reference`, `29-performance-templates`; `14-midi` CEAZY learn
+  deferral; roll-face lists gained CEAZY in `20-reference`, `23-pattern-grids`, `27-the-poly-sampler`,
+  `35-the-re-player`; `25-the-effects` pitched-track MIDI-effect list; `01-what-it-is` kind count.
+  **Pins (`docs/guide/check.sh`):** page-37 positive facts for every caption/control/bank/import/provenance/learn-deferred
+  phrase; book-wide `37-the-ceazy`, `ceazy/<name>.json`, tenth kind, six chord faces; page presence for CEAZY in 18/05/20/02
+  and the reference CEAZY face; chord-face pin moved from five to six; gone guards against nine kinds, five chord faces,
+  old CHOPPER-only picker/roll lists, CC0/community/factory-bank claims and learnable-CEAZY claims.
+  **Screenshots:** fresh `Xvfb :634 -screen 0 2000x1400x24` (`getdisplaygeometry` `2000 1400` before launch;
+  `getwindowgeometry` `1960x1340` at `WINIT_X11_SCALE_FACTOR=2` software GL), fresh empty
+  `TAKKA_ACID_DATA_DIR=/tmp/takka-guide-63-ceazy`, pointer parked at 1990,1390 before grabs, `import -window` uncropped.
+  The debug app was launched and `+` at 1898,104 opened the ten-kind picker (`picker.png` retaken, rows at
+  980,448…880 ending in `CEAZY`); clicking `CEAZY` at 980,880 and waiting ten seconds for the add notice gave the new
+  `ceazy-face.png`. `img/README.md` gained the phase-63 picture-session line, the `ceazy-face.png` row and the
+  `picker.png` retake note plus updated row description. The debug app PID 1355314 and `Xvfb :634` PID 1355210 were
+  killed by exact PID; `pgrep` confirmed no `takka-acid` or `Xvfb` of this session remained (no pre-existing instance
+  was present to disturb).
+  **Gates:** `./docs/guide/check.sh` (from repo root) — `guide: ok`; from `rust/`: `cargo nextest run --workspace` 2970
+  passed / 1 skipped, `cargo clippy --workspace --all-targets -- -D warnings` green, `cargo fmt --check` green.

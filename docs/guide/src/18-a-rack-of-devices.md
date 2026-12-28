@@ -37,11 +37,12 @@ playing, at its own tempo, with its own pattern.
 ## Adding one
 
 `+` at the right end of the strip asks what kind of device to add — a picker opens with the kinds there are, `ACID`, `DRUMS`,
-`SAMPLER`, `POLYSAMPLER`, `FM`, `JUNIOR`, `TEXZY`, `RE-PLAYER` and `CHOPPER` — and a click puts the new machine last in the strip and on the
+`SAMPLER`, `POLYSAMPLER`, `FM`, `JUNIOR`, `TEXZY`, `RE-PLAYER`, `CHOPPER` and `CEAZY` — and a click puts the new machine last in the strip and on the
 panel. [`22-the-drum-machine`](22-the-drum-machine.md) is what the second kind does, [`26-the-sampler`](26-the-sampler.md) the
 third, [`27-the-poly-sampler`](27-the-poly-sampler.md) the fourth, [`28-the-fm-machine`](28-the-fm-machine.md) the fifth,
 [`31-the-junior`](31-the-junior.md) the sixth, [`32-the-texzy`](32-the-texzy.md) the seventh,
-[`35-the-re-player`](35-the-re-player.md) the eighth and [`36-the-chopper`](36-the-chopper.md) the ninth; they all share the
+[`35-the-re-player`](35-the-re-player.md) the eighth, [`36-the-chopper`](36-the-chopper.md) the ninth and
+[`37-the-ceazy`](37-the-ceazy.md) the tenth; they all share the
 strip, the transport and the bar, and nothing else about them is the same.
 
 Click the row and the device is there, last in the strip and on the panel. At eight devices the row greys out; the key still
@@ -55,7 +56,7 @@ Each device is a whole machine, not a subset of one:
   eight banks of eight;
 - its own **seven knobs** and volume;
 - its own **shuffle**, its own octave transpose (`OCT` selector), its own transpose selector (`TR`) and grid selector,
-  and its own `RANDOM` settings — `NOW`, `DENSITY`, `SCALE` and, on the five chord-generating kinds, the `MONO`/`POLY`
+  and its own `RANDOM` settings — `NOW`, `DENSITY`, `SCALE` and, on the six chord-generating kinds, the `MONO`/`POLY`
   mode key;
 - its own **MIDI inputs** — which of the open ports it hears, on which channel, and whether it plays notes or only answers
   controllers (that is its card's business, [`19-a-devices-card`](19-a-devices-card.md));

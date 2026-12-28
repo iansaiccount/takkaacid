@@ -67,6 +67,9 @@ not set. What is in there:
 - `breaks/` — the `CHOPPER`'s imported breaks, one `<name>.wav` per break: the whole file decoded to mono,
   normalised to a peak of `0.89`. A taken name lands beside as `<name>-2`, an identical re-import reuses the name in place,
   and the bundled factory breaks need no folder ([`36-the-chopper`](36-the-chopper.md)).
+- `ceazy/` — the `CEAZY`'s imported user banks, one `<name>.json` per bank: named after the imported `.syx` file and
+  landing beside a taken name as `<name> 2`; the bundled `TakkaCeazy` and SynthLib banks live inside the app
+  ([`37-the-ceazy`](37-the-ceazy.md)).
 - `vocoder/` — the vocoder's sample store, flat: one file per sample, reused in place when a file already there is
   imported again ([`33-the-vocoder`](33-the-vocoder.md)).
 

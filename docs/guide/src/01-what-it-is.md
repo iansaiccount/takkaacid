@@ -11,7 +11,7 @@ eight** — `A1` through `H8` — so a whole night of lines fits in one session.
 
 One window can hold **eight** of those machines. The strip above the panel is the rack: a cell per device, the one you are
 editing outlined, each with its own patterns, its own sound, its own name and its own colour. Nothing about writing a line
-changes with five machine kinds rather than one — you are always editing the device the strip has selected — and
+changes with ten machine kinds rather than one — you are always editing the device the strip has selected — and
 [`18-a-rack-of-devices`](18-a-rack-of-devices.md) is where the rack itself is explained.
 
 ## The four things that make the sound

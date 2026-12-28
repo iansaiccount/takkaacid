@@ -706,8 +706,8 @@ done
 for chopper_page in src/18-a-rack-of-devices.md src/05-the-three-cards.md src/20-reference.md src/02-install.md; do
   grep -qF '`CHOPPER`' "$chopper_page" || { echo "$chopper_page omits the CHOPPER"; exit 1; }
 done
-grep -qF '`CHOPPER` — and a click puts the new machine' src/18-a-rack-of-devices.md || {
-  echo "page 18 picker list omits CHOPPER"; exit 1;
+grep -qF '`CHOPPER` and `CEAZY` — and a click puts the new machine' src/18-a-rack-of-devices.md || {
+  echo "page 18 picker list omits CHOPPER/CEAZY"; exit 1;
 }
 grep -qF '[`36-the-chopper`](36-the-chopper.md) the ninth' src/18-a-rack-of-devices.md || {
   echo "page 18 does not link the ninth kind"; exit 1;
@@ -717,6 +717,8 @@ gone '`35-the-re-player` the eighth; they all share' "the rack page drops the ni
 gone '`RE-PLAYER`. At eight devices' "the guide lists the picker without CHOPPER"
 gone '`TEXZY`, `RE-PLAYER`), and `CLOSE`' "the reference picker list omits CHOPPER"
 gone '`TEXZY` and `RE-PLAYER` —' "the roll face list omits CHOPPER"
+gone '`TEXZY`, `RE-PLAYER`, `CHOPPER`), and `CLOSE`' "the reference picker list omits CEAZY"
+gone '`TEXZY` and `RE-PLAYER` faces, which share the roll' "the roll page omits CEAZY"
 gone '`TEXZY` or `RE-PLAYER`)**' "the reference roll heading omits CHOPPER"
 gone '`TEXZY` and `RE-PLAYER` faces, which share the roll' "the roll page omits CHOPPER"
 gone_re 'eight kinds' "the guide counts the device kinds short again"
@@ -993,7 +995,7 @@ gone 'small, stacked `-` and `+`' "the guide gives the tempo its old minus and p
 gone 'upper row' "the guide describes the old performance-band upper row"
 gone 'open middle' "the guide puts a control back in the open middle"
 # Phase 61: DENSITY, SCALE and the MONO/POLY mode are per device; the mode key sits bottom-left in the RANDOM box on the
-# five chord-generating faces only; POLY chords ramp 2/4 then 8 to the grid size, MONO writes a single-note lead line;
+# six chord-generating faces only; POLY chords ramp 2/4 then 8 to the grid size, MONO writes a single-note lead line;
 # tooltips follow device and mode; the sampler's REPEAT RANDOM rolls steps like NOW; old songs open every device on the
 # defaults with no migration. Positive pins read the flattened book; gone guards keep the retired session-wide,
 # chord-only, face-only and unlearnable wording out.
@@ -1005,7 +1007,7 @@ for fact in \
   'per-device `RANDOM` settings default to `50%`, `CHROM` and `POLY`' \
   'sits at the bottom-left of the heading column under the `RANDOM` title' \
   'reading `POLY` (unlit, the default) or `MONO` (lit)' \
-  'On the five chord-generating faces (`POLYSAMPLER`, `FM`, `JUNIOR`, `TEXZY` and `RE-PLAYER`)' \
+  'On the six chord-generating faces (`POLYSAMPLER`, `FM`, `JUNIOR`, `TEXZY`, `RE-PLAYER` and `CEAZY`)' \
   'There is no mode key on `ACID`, `SAMPLER`, `DRUMS` or `CHOPPER`' \
   'toggles the mode and marks the session unsaved' \
   '2 chords below 1/3, 4 below 2/3, then 8 up to the grid size at 100%' \
@@ -1055,4 +1057,53 @@ for fact in \
   'a click in a learn session picks the target instead of changing the control'; do
   grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
 done
+
+# Phase 63: the CEAZY is the tenth device kind — a phase-distortion poly inspired by the Casio CZ-101/CZ-1000, with two
+# lines, eight waveforms, a curated face, a self-authored TakkaCeazy starter bank including RAVE ORGAN, ten bundled
+# SynthLib banks under a documented exception (not CC0 and not a Casio factory bank) and CZ SysEx import. The chord-face
+# count moved from five to six, MIDI learn for the Ceazy-specific controls is deferred, and the gone guards keep the
+# retired five-face, factory/CC0 and learnable claims out.
+for ceazy in '`CEAZY`' 'tenth kind of device' '`CEAZY INIT`' '`CEAZY PATCH`' '`TakkaCeazy`' '`RAVE ORGAN`' \
+              'CZ-101 factory' '`ELEC. ORGAN`' '32-voice starter bank' \
+              '`LINE`' '`VIB RATE`' '`VIB DEPTH`' '`VIB DELAY`' '`VIB WAVE`' '`DCA KEY`' '`DCW KEY`' \
+              '`ATTACK`' '`DECAY`' '`SUSTAIN`' '`RELEASE`' '`WAVE 1`' '`WAVE 2`' '`OCTAVE`' '`RING`' '`NOISE`' \
+              '`DETUNE`' '`OCT`' '`NOTE`' '`FINE`' '`DOWN`' '`UP`' \
+              '`SAW`' '`SQUARE`' '`PULSE`' '`DOUBLE SINE`' '`SAW PULSE`' '`RESONANCE 1`' '`RESONANCE 2`' '`RESONANCE 3`' \
+              'eight voices' 'four voices' 'paired modes' 'patch-only' 'no filter' 'no chorus' 'no key split' \
+              '`Bass`' '`Lead`' '`Organ`' '`Keys & Pluck`' '`Bells & Mallets`' '`Pads & Strings`' '`Brass & Horns`' \
+              '`Drums & Percussion`' '`Sound FX`' '`User & Misc`' '232 voices' 'SynthLib' 'contributor' \
+              'documented exception' 'not CC0' 'not a Casio factory bank' 'CREDITS.md' '`.names`' \
+              '`IMPORT SYSEX`' '264-byte dump-to-CZ' '263-byte dump-from-CZ' '256 nibble bytes' 'low nibble first then high' \
+              'no checksum' 'concatenated' '`VOICE 01`' '<data>/ceazy/<name>.json' '`MY LEAD 2`' \
+              'not learnable' 'deferred and not yet offered' 'no shipped controller template maps them' \
+              '`AMP ATTACK`'; do
+  grep -qF -- "$ceazy" <(tr '\n' ' ' < src/37-the-ceazy.md) || { echo "page 37 lost the CEAZY fact: $ceazy"; exit 1; }
+done
+for ceazy_book in '`37-the-ceazy`' '`ceazy/<name>.json`' 'tenth kind' 'a tenth' \
+                   'six chord-generating' 'offered on the six chord-generating faces' '`CEAZY`'; do
+  grep -qF -- "$ceazy_book" "$flat" || { echo "the guide never says: $ceazy_book"; exit 1; }
+done
+for ceazy_page in src/18-a-rack-of-devices.md src/05-the-three-cards.md src/20-reference.md src/02-install.md; do
+  grep -qF '`CEAZY`' "$ceazy_page" || { echo "$ceazy_page omits the CEAZY"; exit 1; }
+done
+grep -qF '`CHOPPER` and `CEAZY` — and a click puts the new machine' src/18-a-rack-of-devices.md || {
+  echo "page 18 picker list omits CEAZY"; exit 1;
+}
+grep -qF '[`37-the-ceazy`](37-the-ceazy.md) the tenth' src/18-a-rack-of-devices.md || {
+  echo "page 18 does not link the tenth kind"; exit 1;
+}
+grep -qF '**The CEAZY'"'"'s face.**' src/20-reference.md || { echo "page 20 lost the CEAZY face"; exit 1; }
+grep -qF '`CEAZY` is the tenth kind' src/20-reference.md || { echo "page 20 does not call CEAZY the tenth kind"; exit 1; }
+grep -qF '`ceazy/<name>.json`' src/20-reference.md || { echo "page 20 files table omits ceazy banks"; exit 1; }
+grep -qF '`ceazy/`' src/02-install.md || { echo "page 2 omits the ceazy bank folder"; exit 1; }
+gone_re 'nine kinds' "the guide counts the device kinds short again"
+gone_re 'five chord' "the guide counts the chord-generating faces short again"
+gone 'a CC0 CZ bank exists' "the guide claims a CC0 CZ bank exists"
+gone 'bundles a community CZ bank' "the guide says a community CZ bank ships"
+gone 'bundles a Casio factory bank' "the guide says a Casio factory bank ships"
+gone 'the SynthLib banks are CC0' "the guide labels the SynthLib banks CC0"
+gone 'CEAZY dials are learnable' "the guide claims CEAZY dials are learnable"
+gone 'CEAZY keys are learnable' "the guide claims CEAZY keys are learnable"
+gone 'CEAZY controls are learnable' "the guide claims CEAZY controls are learnable"
+gone 'CEAZY-specific controls are learnable' "the guide claims CEAZY-specific controls are learnable"
 echo "guide: ok"
