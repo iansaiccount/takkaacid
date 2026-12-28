@@ -1,10 +1,11 @@
 //! A pure-Rust per-voice live stretch engine: decouples a sample's duration (tempo) from its pitch.
 //!
 //! The engine sits behind the [`LiveStretch`] seam so another algorithm can drop in later. `Wsola` is
-//! the only implementation this round: fixed-length grains overlap-added with complementary Hann
-//! windows, a WSOLA similarity search around each grain's nominal start, and per-sample pitch
-//! integration inside a grain. Every buffer is allocated in [`Wsola::new`]; [`LiveStretch::reset`]
-//! and [`LiveStretch::next_sample`] allocate nothing and never lock.
+//! the granular implementation: fixed-length grains overlap-added with complementary Hann windows, a
+//! WSOLA similarity search around each grain's nominal start, and per-sample pitch integration inside
+//! a grain. `HiqStretch` (in `hi_q_stretch.rs`) is the spectral implementation. Every buffer is
+//! allocated in [`Wsola::new`]; [`LiveStretch::reset`] and [`LiveStretch::next_sample`] allocate nothing
+//! and never lock.
 
 use crate::sampler::Region;
 use crate::timing::{DEFAULT_BPM, clamp_bpm};

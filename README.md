@@ -216,7 +216,7 @@ is for building from source.
 | Needed | Why |
 |---|---|
 | Rust 1.85 or newer (workspace edition 2024; the repo pins 1.99.1 in `rust-toolchain.toml`) | builds it |
-| A C++ compiler (part of `build-essential`) | builds the `cc` shim around the vendored Signalsmith Stretch headers behind the CHOPPER's `STRETCH` |
+| A C++ compiler (part of `build-essential`) | builds the `cc` shim around the vendored Signalsmith Stretch headers behind the CHOPPER's offline `HI-Q` `STRETCH` (the pitched sample players' `HI-Q` is pure Rust) |
 | `build-essential` and `pkg-config` | linking |
 | `libasound2-dev` (the ALSA headers) | the audio and MIDI crates talk to ALSA directly |
 | A Wayland or X11 session | egui needs a surface to draw on |
@@ -335,6 +335,12 @@ Signalsmith Linear headers it builds on. Their headers and MIT licence files liv
 [`rust/crates/acid-core/third_party/signalsmith/`](rust/crates/acid-core/third_party/signalsmith/)
 (`LICENSE-stretch.txt` and `signalsmith-linear/LICENSE-linear.txt`); the small C++ shim that wraps Stretch is compiled by
 `cc`, so a C++ compiler is required to build from source.
+
+The pitched sample players' `HI-Q` spectral `STRETCH` engine is
+[`audio-stretch`](https://github.com/neodsp/audio-stretch) 0.1.0, an **MIT**-licensed pure-Rust port of Signalsmith
+Stretch 1.3.2. Its FFT comes from `rustfft` (MIT OR Apache-2.0) and the `num-complex` and `num-traits` crates (MIT OR
+Apache-2.0); every one is compatible with the project's licence, and no C++ runs on that path. The C++ shim stays for the
+CHOPPER's offline `HI-Q` rendering.
 
 ## Credits
 

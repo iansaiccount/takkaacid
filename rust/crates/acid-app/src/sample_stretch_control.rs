@@ -2,11 +2,13 @@
 //!
 //! One control concept for all three faces: the caption `STRETCH`, its hover help, the one shared state flag it reads and
 //! publishes, the one device-scoped learn target it teaches, and a stable face id per kind. The faces and the performance
-//! map therefore cannot disagree about which control is which.
+//! map therefore cannot disagree about which control is which. The sibling `QUALITY` key's tips and face ids live here
+//! too, though its captions and state live in the shared `StretchQuality` catalogue.
 
 use crate::device::DeviceKind;
 use crate::midi::performance::{DeviceScope, PerformanceTarget};
 use crate::state::SharedState;
+use crate::stretch_quality::StretchQuality;
 use crate::ui::tips;
 
 /// The caption printed on the face.
@@ -25,6 +27,15 @@ pub fn target_label() -> &'static str {
 /// The hover help for the pitched sample players' `STRETCH` key.
 pub fn tip() -> tips::Control {
     tips::Control::SampleStretch
+}
+
+/// The hover help for the pitched sample players' `QUALITY` key: the sample players' own titles, distinct from the
+/// CHOPPER's quality tips.
+pub fn quality_tip(quality: StretchQuality) -> tips::Control {
+    match quality {
+        StretchQuality::HiQ => tips::Control::SampleQualityHiQ,
+        StretchQuality::Live => tips::Control::SampleQualityLive,
+    }
 }
 
 /// Whether the device's shared `STRETCH` flag is on.
@@ -51,6 +62,24 @@ pub fn control_id(kind: DeviceKind) -> Option<&'static str> {
         DeviceKind::Sampler => Some("sampler-stretch"),
         DeviceKind::PolySampler => Some("poly-sampler-stretch"),
         DeviceKind::RePlayer => Some("replayer-stretch"),
+        DeviceKind::Acid
+        | DeviceKind::Drums
+        | DeviceKind::Fm
+        | DeviceKind::Juno
+        | DeviceKind::Tx81z
+        | DeviceKind::Chopper => None,
+    }
+}
+
+/// The stable egui id for the `QUALITY` key on `kind`'s face, or `None` for a kind that never draws this key.
+///
+/// The three sample-player faces each have their own id so a drag or click is routed by the face it started on; the
+/// other kinds have no id because they cannot draw the key.
+pub fn quality_control_id(kind: DeviceKind) -> Option<&'static str> {
+    match kind {
+        DeviceKind::Sampler => Some("sampler-quality"),
+        DeviceKind::PolySampler => Some("poly-sampler-quality"),
+        DeviceKind::RePlayer => Some("replayer-quality"),
         DeviceKind::Acid
         | DeviceKind::Drums
         | DeviceKind::Fm
@@ -135,5 +164,66 @@ mod tests {
         three.sort_unstable();
         three.dedup();
         assert_eq!(three.len(), 3, "each face has its own id");
+    }
+    #[test]
+    fn quality_tips_map_to_the_two_sample_quality_controls() {
+        use crate::stretch_quality::StretchQuality;
+        let hi_q = quality_tip(StretchQuality::HiQ);
+        let live = quality_tip(StretchQuality::Live);
+        assert_eq!(hi_q, tips::Control::SampleQualityHiQ);
+        assert_eq!(live, tips::Control::SampleQualityLive);
+        for (quality, control) in [(StretchQuality::HiQ, hi_q), (StretchQuality::Live, live)] {
+            let tip = control.tip();
+            assert!(
+                tip.title.is_ascii(),
+                "{quality:?} title is ASCII: {}",
+                tip.title
+            );
+            assert!(tip.what.is_ascii(), "{quality:?} text is ASCII");
+            assert!(
+                tip.what.split_whitespace().count() >= 3,
+                "{quality:?} says too little"
+            );
+        }
+        assert_ne!(
+            hi_q.tip().title,
+            live.tip().title,
+            "the two sample quality controls have distinct titles"
+        );
+        // Distinct from the CHOPPER's quality titles too.
+        for control in [
+            crate::chopper_control::quality_tip(StretchQuality::HiQ),
+            crate::chopper_control::quality_tip(StretchQuality::Live),
+        ] {
+            assert_ne!(hi_q.tip().title, control.tip().title);
+            assert_ne!(live.tip().title, control.tip().title);
+        }
+    }
+
+    #[test]
+    fn quality_control_ids_are_stable_ascii_and_per_kind() {
+        let mut three = Vec::new();
+        for kind in DeviceKind::ALL {
+            let expected = match kind {
+                DeviceKind::Sampler => Some("sampler-quality"),
+                DeviceKind::PolySampler => Some("poly-sampler-quality"),
+                DeviceKind::RePlayer => Some("replayer-quality"),
+                DeviceKind::Acid
+                | DeviceKind::Drums
+                | DeviceKind::Fm
+                | DeviceKind::Juno
+                | DeviceKind::Tx81z
+                | DeviceKind::Chopper => None,
+            };
+            assert_eq!(quality_control_id(kind), expected, "{kind:?} face id");
+            if let Some(id) = quality_control_id(kind) {
+                assert!(!id.is_empty(), "{kind:?} has a face id");
+                assert!(id.is_ascii(), "{kind:?} face id is ASCII");
+                three.push(id);
+            }
+        }
+        three.sort_unstable();
+        three.dedup();
+        assert_eq!(three.len(), 3, "each face has its own quality id");
     }
 }

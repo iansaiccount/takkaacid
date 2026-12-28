@@ -14,6 +14,7 @@ pub mod eq;
 pub mod factory;
 pub mod filter;
 pub mod fm;
+pub mod hi_q_stretch;
 pub mod juno;
 pub mod lfo;
 pub mod limiter;

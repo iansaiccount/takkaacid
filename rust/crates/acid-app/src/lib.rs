@@ -37,6 +37,7 @@ pub mod sampler_patches;
 pub mod song;
 pub mod song_edit;
 pub mod state;
+pub mod stretch_quality;
 pub mod trace;
 pub mod tx81z_banks;
 pub mod tx81z_patches;

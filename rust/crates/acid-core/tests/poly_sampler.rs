@@ -917,3 +917,80 @@ fn stretch_chord_voices_end_together_at_different_pitches() {
         "stretched chord voices end together: low {low_end}, high {high_end}"
     );
 }
+
+fn poly_stretch_machine() -> PolySampler {
+    let mut machine = PolySampler::new(SR, Arc::new(stretch_patch()));
+    machine.set_params(open_tone(), [flat(), flat()], 0);
+    machine.set_bpm(130.0);
+    machine.set_stretch(true);
+    machine
+}
+
+#[test]
+fn hi_q_poly_sampler_plays_a_chord() {
+    let mut chord = poly_stretch_machine();
+    chord.set_live(false);
+    chord.note_on(C3, 1.0);
+    chord.note_on(C4 + 12, 1.0);
+    let mut buf = vec![0.0f32; 36_000];
+    chord.render(&mut buf);
+    assert!(buf.iter().all(|value| value.is_finite()));
+    let early = &buf[4_000..12_000];
+    assert!(
+        amplitude_at(early, 300.0) > 0.05,
+        "the low chord note sounds at 300 Hz, got {}",
+        amplitude_at(early, 300.0)
+    );
+    assert!(
+        amplitude_at(early, 1_200.0) > 0.05,
+        "the high chord note sounds at 1200 Hz, got {}",
+        amplitude_at(early, 1_200.0)
+    );
+    let low_end = last_audible_at(&buf, 300.0);
+    let high_end = last_audible_at(&buf, 1_200.0);
+    assert!(low_end > 12_000, "the low voice sounds, end {low_end}");
+    assert!(high_end > 12_000, "the high voice sounds, end {high_end}");
+    assert!(
+        low_end.abs_diff(high_end) <= 960,
+        "HI-Q chord voices end together: low {low_end}, high {high_end}"
+    );
+
+    // Quality sampled at note-on mid-chord: sounding voices keep LIVE after the toggle.
+    let render_chord = |toggle: bool| -> Vec<f32> {
+        let mut machine = poly_stretch_machine();
+        machine.set_live(true);
+        machine.note_on(C3, 1.0);
+        machine.note_on(C4 + 12, 1.0);
+        let mut out = vec![0.0f32; 6_000];
+        machine.render(&mut out);
+        if toggle {
+            machine.set_live(false);
+        }
+        let mut rest = vec![0.0f32; 30_000];
+        machine.render(&mut rest);
+        out.extend_from_slice(&rest);
+        out
+    };
+    let steady = render_chord(false);
+    let toggled = render_chord(true);
+    assert_eq!(
+        steady, toggled,
+        "sounding chord voices keep the quality they were struck with"
+    );
+
+    // A note struck after the toggle uses HI-Q.
+    let mut after = poly_stretch_machine();
+    after.set_live(false);
+    after.note_on(C4 + 12, 1.0);
+    let mut after_buf = vec![0.0f32; 36_000];
+    after.render(&mut after_buf);
+    let hz = dominant_hz(&after_buf[4_000..12_000], SR);
+    assert!(
+        (hz - 1_200.0).abs() < 60.0,
+        "the new HI-Q note plays 1200 Hz, got {hz}"
+    );
+    assert!(
+        after_buf.as_slice() != &steady[..36_000],
+        "the new note used the new HI-Q quality"
+    );
+}

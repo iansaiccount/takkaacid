@@ -1,8 +1,11 @@
-//! The shared `STRETCH` key on the three pitched sample-player faces: `SAMPLER`, `POLYSAMPLER` and `RE-PLAYER`.
+//! The shared `STRETCH` and `QUALITY` keys on the three pitched sample-player faces: `SAMPLER`, `POLYSAMPLER` and
+//! `RE-PLAYER`.
 //!
-//! The key draws, explains, highlights for MIDI learn and toggles through `crate::sample_stretch_control`, so all three
-//! faces share one caption, tip, state flag and performance target; only the cell it is drawn in differs between the
-//! sampler faces' left cell and the RE-PLAYER's third switch slot.
+//! `STRETCH` draws, explains, highlights for MIDI learn and toggles through `crate::sample_stretch_control`, so all
+//! three faces share one caption, tip, state flag and performance target; only the cell it is drawn in differs between
+//! the sampler faces' left cell and the RE-PLAYER's third switch slot. `QUALITY` sits immediately right of `STRETCH`
+//! on every face, reads the shared `StretchQuality` state, is lit while `LIVE` is selected and is face-only: it is not
+//! MIDI-learnable, so it wears no learn outline and a click while choosing a learn target does nothing.
 
 use std::sync::Arc;
 
@@ -10,12 +13,19 @@ use eframe::egui::{Rect, Ui};
 
 use crate::sample_stretch_control;
 use crate::state::SharedState;
+use crate::stretch_quality::StretchQuality;
 
 use super::{PanelState, controls, layout, learn, panel, theme};
 
 /// The shared `STRETCH` key cell: the left side of the performance band's upper row, scaled like the CHOPPER's key.
 pub fn stretch_cell(l: &layout::PanelLayout, s: f32) -> Rect {
     super::row_repeat_random::stretch_cell(l, s)
+}
+
+/// The shared `QUALITY` key cell: immediately right of `STRETCH` in the performance band's upper row, scaled like the
+/// CHOPPER's key.
+pub fn quality_cell(l: &layout::PanelLayout, s: f32) -> Rect {
+    super::row_repeat_random::quality_cell(l, s)
 }
 
 /// Draw the shared `STRETCH` key at `rect`: its learn outline, face, hover help, learn pick and toggle.
@@ -63,4 +73,47 @@ pub fn draw(
         sample_stretch_control::publish(shared, !lit);
         state.dirty = true;
     }
+}
+
+/// Draw the shared `QUALITY` key at `rect`: its face, hover help and toggle.
+///
+/// The key reads the one shared `StretchQuality` state and is lit while `LIVE` is selected. It is face-only and not
+/// MIDI-learnable, so it wears no learn outline, a click during a learn session picks nothing and changes nothing,
+/// and otherwise it publishes the other quality and marks the session unsaved.
+pub fn draw_quality(
+    state: &mut PanelState,
+    shared: &SharedState,
+    ui: &mut Ui,
+    rect: Rect,
+    _s: f32,
+    p: &theme::Palette,
+    learning: bool,
+) {
+    let kind = state.showing_kind();
+    let Some(id) = sample_stretch_control::quality_control_id(kind) else {
+        return;
+    };
+    let quality = StretchQuality::read(shared);
+    let lit = match quality {
+        StretchQuality::HiQ => false,
+        StretchQuality::Live => true,
+    };
+    let clicked = controls::switch_key(
+        ui,
+        state,
+        controls::Key {
+            id,
+            rect,
+            label: quality.label(),
+            lit,
+            control: sample_stretch_control::quality_tip(quality),
+            target: None,
+        },
+        p,
+    );
+    if !clicked || learning {
+        return;
+    }
+    quality.other().publish(shared);
+    state.dirty = true;
 }

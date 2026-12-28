@@ -672,8 +672,24 @@ pub const DEFAULT_CHOPPER_AMOUNT: f32 = 0.25;
 pub const DEFAULT_STRETCH: bool = false;
 /// The CHOPPER's launch value for `STRETCH`, aliased to the shared sample-player flag.
 pub const DEFAULT_CHOPPER_STRETCH: bool = DEFAULT_STRETCH;
+/// The pitched sample players' launch stretch quality: `true` is `LIVE` (WSOLA), so existing sessions keep today's sound.
+pub const DEFAULT_SAMPLE_LIVE: bool = true;
 /// The CHOPPER's launch quality: `false` is `HI-Q` (the prepared Signalsmith rendition), `true` is `LIVE` (WSOLA).
 pub const DEFAULT_CHOPPER_LIVE: bool = false;
+
+/// The launch stretch quality for `kind`: `LIVE` on the three pitched sample players, `HI-Q` on the CHOPPER, and
+/// `HI-Q` (false) on every kind that has no `STRETCH` quality.
+pub fn default_stretch_live(kind: DeviceKind) -> bool {
+    match kind {
+        DeviceKind::Sampler | DeviceKind::PolySampler | DeviceKind::RePlayer => DEFAULT_SAMPLE_LIVE,
+        DeviceKind::Chopper => DEFAULT_CHOPPER_LIVE,
+        DeviceKind::Acid
+        | DeviceKind::Drums
+        | DeviceKind::Fm
+        | DeviceKind::Juno
+        | DeviceKind::Tx81z => false,
+    }
+}
 
 /// One CHOPPER break: its name, its decoded samples, the bar markers in seconds and the prepared stretch rendition.
 ///
@@ -870,9 +886,10 @@ pub struct SharedState {
     pub chopper_speed: AtomicU8,
     /// Whether pitch-preserving `STRETCH` is on for this device's sample player (or the CHOPPER); off by default.
     pub stretch: AtomicBool,
-    /// Whether the CHOPPER's `STRETCH` uses the live WSOLA engine (`true`) or the prepared Signalsmith rendition
-    /// (`false`, `HI-Q`); `HI-Q` by default.
-    pub chopper_live: AtomicBool,
+    /// Whether this device's `STRETCH` uses the live WSOLA engine (`true`, `LIVE`) or the spectral/prepared `HI-Q`
+    /// engine (`false`). `LIVE` by default on the three pitched sample players and `HI-Q` on the CHOPPER; initialised
+    /// from [`default_stretch_live`].
+    pub stretch_live: AtomicBool,
     /// Whether `REPEAT RANDOM` re-rolls the pattern each regeneration bar; off by default.
     pub repeat_random: AtomicBool,
     /// `REPEAT RANDOM`'s `BARS` cadence: how many bars pass between `REPEAT RANDOM`'s rolls, 1..=16, one by default.
@@ -1075,7 +1092,7 @@ impl SharedState {
             want_chopper_break: Mutex::new(None),
             chopper_speed: AtomicU8::new(DEFAULT_CHOPPER_SPEED),
             stretch: AtomicBool::new(DEFAULT_STRETCH),
-            chopper_live: AtomicBool::new(DEFAULT_CHOPPER_LIVE),
+            stretch_live: AtomicBool::new(default_stretch_live(kind)),
             repeat_random: AtomicBool::new(false),
             repeat_random_bars: AtomicU8::new(repeat_random_control::DEFAULT_BARS as u8),
             repeat_random_density: AtomicF32::new(crate::ui::randomise::DEFAULT_DENSITY),
@@ -1649,15 +1666,26 @@ impl SharedState {
         self.set_stretch(on);
     }
 
+    /// Whether this device's `STRETCH` uses the `LIVE` WSOLA engine (`true`) or the spectral/prepared `HI-Q` engine
+    /// (`false`). `LIVE` by default on the sample players and `HI-Q` on the CHOPPER.
+    pub fn stretch_live(&self) -> bool {
+        self.stretch_live.load(Ordering::Relaxed)
+    }
+
+    /// Switch this device's `STRETCH` quality: `true` is `LIVE`, `false` is `HI-Q`.
+    pub fn set_stretch_live(&self, live: bool) {
+        self.stretch_live.store(live, Ordering::Relaxed);
+    }
+
     /// Whether the CHOPPER's `STRETCH` uses the `LIVE` WSOLA engine (`true`) or the `HI-Q` prepared Signalsmith
-    /// rendition (`false`).
+    /// rendition (`false`); the CHOPPER's name for [`SharedState::stretch_live`].
     pub fn chopper_live(&self) -> bool {
-        self.chopper_live.load(Ordering::Relaxed)
+        self.stretch_live()
     }
 
     /// Switch the CHOPPER's `STRETCH` quality: `true` is `LIVE`, `false` is `HI-Q`.
     pub fn set_chopper_live(&self, live: bool) {
-        self.chopper_live.store(live, Ordering::Relaxed);
+        self.set_stretch_live(live);
     }
 
     /// Whether `REPEAT RANDOM` re-rolls the pattern each regeneration bar.

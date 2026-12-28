@@ -789,8 +789,8 @@ done
 # Phase 58: the CHOPPER's STRETCH quality key chooses HI-Q (the default, Signalsmith Stretch prepared on the UI thread
 # with tape-speed fallback until ready, note-on tempo/SPEED and live TUNING/TRANS repitch) or LIVE (per-voice WSOLA in
 # the audio callback, no pre-render or extra copy, live tempo/SPEED/TUNING/TRANS/pitch LFO on a sounding slice). STRETCH
-# and QUALITY are sampled at note-on; the key is face-only and not learnable, not on the sample players, and a session
-# saved before it existed opens on HI-Q. Page 36 pins the facts, the reference/face/performance pages pin the key, and
+# and QUALITY are sampled at note-on; the key is face-only and not learnable, and a session saved before it existed
+# opens on HI-Q. Page 36 pins the facts, the reference/face/performance pages pin the key, and
 # the gone guards keep the retired universal note-on snapshot and "STRETCH always pre-renders" claims out.
 for quality in '`QUALITY` key immediately to its right' '`HI-Q` dark at launch' \
                'With `STRETCH` off, both `QUALITY` settings play the same tape-style `SPEED` path' \
@@ -819,4 +819,89 @@ grep -qF '`QUALITY` key' src/10-performance-row.md || { echo "page 10 omits the 
 gone 'changing any of them affects the next note' "the guide gives the CHOPPER one note-on snapshot in both qualities"
 gone '`SPEED`, the mode key and the tempo are sampled at note-on' "the guide samples CHOPPER SPEED and tempo at note-on in both qualities"
 gone 'With `STRETCH` on, the app prepares a pitch-preserving rendering' "the guide says STRETCH always pre-renders on the UI thread"
+# Phase 59: the three pitched sample players (`SAMPLER`, `POLYSAMPLER`, `RE-PLAYER`) gained a `QUALITY` key beside
+# `STRETCH` choosing LIVE (the launch default and lighter engine in use, WSOLA per sounding voice in the audio callback)
+# or HI-Q (a spectral engine per sounding voice, whose main benefit is strings and pads and which can have a performance
+# hit of CPU and ~0.6 MB of reserved spectral workspace per voice even while LIVE plays, so LIVE does not save memory;
+# short percussive one-shots may not benefit). QUALITY is sampled at note-on, saved, face-only and not MIDI-learnable;
+# old sessions open LIVE; CHOPPER and DRUMS are unaffected. Page 26 pins every fact; pages 27 and 35 pin the key and
+# wording too; the reference/face/performance pages pin the presence and the non-learnability; the gone guards keep the
+# retired "the sample players have no quality key / run only WSOLA" claims out.
+for quality in '`QUALITY` sits immediately right of `STRETCH`' \
+               'launches on **`LIVE`** (lit)' 'toggles to **`HI-Q`** (dark)' \
+               'It is saved with the device' \
+               'a session written before the key existed opens on `LIVE`' \
+               'With `STRETCH` off, both settings play the same tape path' \
+               'sounds essentially the same in either' \
+               '**`LIVE`** (the launch default, lit) is the lighter engine in use' \
+               '**`HI-Q`** (dark) runs a spectral stretch engine' \
+               'the main benefit is for strings and pads' 'held notes and loops' \
+               'about 8–11 dB lower sideband energy than `LIVE`' \
+               'Short percussive one-shots may not benefit' \
+               "the spectral engine's 120 ms" \
+               '**The performance hit.** `HI-Q` can cost more CPU than `LIVE`' \
+               'especially with many voices or chords' \
+               'reserved per sample-player voice for the life of the voice' \
+               'about 0.6 MB per voice, roughly 6 MB for a ten-voice sampler' \
+               'whether `LIVE` or `HI-Q` is selected' 'so `LIVE` does not save memory' \
+               'it is only the lighter choice in use' \
+               'Use `LIVE` when light or dense live playing matters' \
+               '`QUALITY` is sampled at note-on like `STRETCH`' \
+               'It is face-only and not MIDI-learnable' \
+               'Only `SAMPLER`, `POLYSAMPLER` and `RE-PLAYER` have this `QUALITY` key' \
+               '`DRUMS` is unaffected'; do
+  grep -qF -- "$quality" <(tr '\n' ' ' < src/26-the-sampler.md | tr -s ' ') || { echo "page 26 lost the sample-player quality fact: $quality"; exit 1; }
+done
+for quality in 'launching on `LIVE` (lit)' 'toggling to `HI-Q` (dark)' \
+               'the default and lighter engine in use' \
+               'main benefit is for strings and pads' 'performance hit' \
+               'more CPU per sounding voice' 'about 0.6 MB of spectral' \
+               'even while `LIVE` plays' '`LIVE` does not save memory' \
+               'Short percussive one-shots may not benefit' \
+               'with `STRETCH` off both play tape' 'at identity' \
+               'sampled at note-on' 'not MIDI-learnable' 'saved with the session' \
+               'session written before the key existed opens on `LIVE`' \
+               '`DRUMS` is unaffected'; do
+  grep -qF -- "$quality" <(tr '\n' ' ' < src/27-the-poly-sampler.md | tr -s ' ') || { echo "page 27 lost the sample-player quality fact: $quality"; exit 1; }
+done
+for quality in '**`QUALITY`** is the fourth key' 'launches on **`LIVE`** (lit)' \
+               'toggles to **`HI-Q`** (dark)' \
+               'the main benefit is for strings and pads' 'held notes and loops' \
+               'about 8–11 dB lower sideband energy than `LIVE`' \
+               'Short percussive one-shots may not benefit' \
+               '**The performance hit.** `HI-Q` can cost more CPU than `LIVE`' \
+               'about 0.6 MB per voice' 'so `LIVE` does not save memory' \
+               'Use `LIVE` when light live playing matters' \
+               '`QUALITY` is sampled at note-on like `STRETCH`' \
+               'It is face-only and not MIDI-learnable' 'saved with the session' \
+               'session written before the key existed opens on `LIVE`' \
+               '`DRUMS` is unaffected'; do
+  grep -qF -- "$quality" <(tr '\n' ' ' < src/35-the-re-player.md | tr -s ' ') || { echo "page 35 lost the sample-player quality fact: $quality"; exit 1; }
+done
+for quality_page in 'with its `QUALITY` key (`LIVE` lit at launch) immediately right of it' \
+                    '`REPITCH`, `RESTART`, `STRETCH` and `QUALITY` toggle keys' \
+                    'while the face-only `QUALITY` key is not' \
+                    'The sample players have their own face-only `QUALITY` key' \
+                    'the `QUALITY` keys beside it on those faces are face-only and not learnable'; do
+  grep -qF -- "$quality_page" <(tr '\n' ' ' < src/20-reference.md | tr -s ' ') || { echo "page 20 lost the sample-player quality fact: $quality_page"; exit 1; }
+done
+grep -qF 'face-only and not learnable, separate from the sample players' <(tr '\n' ' ' < src/20-reference.md | tr -s ' ') || {
+  echo "page 20 still says the CHOPPER quality is not on the sample players"; exit 1;
+}
+for quality_face in 'with its `QUALITY` key (`LIVE` lit at launch) immediately right of that' \
+                    '`REPITCH`/`RESTART`/`STRETCH` at the left on a RE-PLAYER with its `QUALITY` key fourth' \
+                    'with its `QUALITY` key (`LIVE` lit at launch) right beside it'; do
+  grep -qF -- "$quality_face" <(tr '\n' ' ' < src/04-the-face.md | tr -s ' ') || { echo "page 04 lost the sample-player quality fact: $quality_face"; exit 1; }
+done
+for quality_perf in 'with its `QUALITY` key fourth' \
+                    'the sampler and PolySampler put theirs immediately right of their `STRETCH` key (`LIVE` lit at launch)' \
+                    'these `QUALITY` keys are face-only and not learnable, and `DRUMS` has none' \
+                    'The `QUALITY` key beside it starts on `LIVE` (lit), the lighter default engine in use'; do
+  grep -qF -- "$quality_perf" <(tr '\n' ' ' < src/10-performance-row.md | tr -s ' ') || { echo "page 10 lost the sample-player quality fact: $quality_perf"; exit 1; }
+done
+gone 'The sample players have no quality key' "the guide says the sample players have no QUALITY key"
+gone 'runs only the live WSOLA engine' "the guide says the sample players' STRETCH runs only WSOLA"
+gone 'is not on the sample players' "the guide says the sample players have no quality choice"
+gone 'not on the sample players' "the guide says the sample players have no quality choice"
+gone 'the sample players'"'"' face-only, not learnable `QUALITY` keys' "the reference lists the sample players' QUALITY keys inside the learnable sentence"
 echo "guide: ok"

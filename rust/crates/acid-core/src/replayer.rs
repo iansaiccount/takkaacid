@@ -59,7 +59,12 @@ impl RePlayerMachine {
         let mut machine = Self {
             sample: Arc::clone(&empty),
             sample_rate,
-            voice: Voice::sample(sample_rate, Arc::clone(&empty), root_hz, Region::whole(0)),
+            voice: Voice::sample_with_hi_q(
+                sample_rate,
+                Arc::clone(&empty),
+                root_hz,
+                Region::whole(0),
+            ),
             playing_sample: empty,
             root_hz,
             playing_midi: None,
@@ -116,6 +121,12 @@ impl RePlayerMachine {
     /// Live `STRETCH` request: new notes sample it, a sounding note keeps the mode it was struck with.
     pub fn set_stretch(&mut self, on: bool) {
         self.voice.set_stretch(on);
+    }
+
+    /// Live stretch quality (`true` = `LIVE` WSOLA, `false` = `HI-Q` spectral): new notes sample it,
+    /// a sounding note keeps the quality it was struck with.
+    pub fn set_live(&mut self, live: bool) {
+        self.voice.set_live(live);
     }
 
     /// Session tempo in BPM for live stretch: the voice follows it as a speed relative to the 130 BPM launch tempo.
@@ -533,6 +544,12 @@ impl RePlayer {
     /// Live `STRETCH` request: new notes sample it, a sounding note keeps the mode it was struck with.
     pub fn set_stretch(&mut self, on: bool) {
         self.player.machine.set_stretch(on);
+    }
+
+    /// Live stretch quality (`true` = `LIVE` WSOLA, `false` = `HI-Q` spectral): new notes sample it,
+    /// a sounding note keeps the quality it was struck with.
+    pub fn set_live(&mut self, live: bool) {
+        self.player.machine.set_live(live);
     }
 
     /// Set the machine's ADSR amp envelope.

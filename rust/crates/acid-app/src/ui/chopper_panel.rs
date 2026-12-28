@@ -5,17 +5,18 @@
 //! It is the sampler/RE-PLAYER panel family: the tone dials are `crate::knobs::Knob`'s six (the sampler's tone is the
 //! 303's tone, and the chopper's too), and the `ADSR` and LFO boxes are the shared `row_env`/`row_lfo` rows. The controls
 //! the chopper adds of its own — `SPEED`, `REPEAT RANDOM`, `AMOUNT` and `STRETCH` — live in `crate::chopper_control`'s
-//! catalogue, so the face and the performance map read one list; the face-only `QUALITY` key reads `ChopperQuality`
-//! from the same module and is not learnable.
+//! catalogue, so the face and the performance map read one list; the face-only `QUALITY` key reads the shared
+//! `StretchQuality` catalogue and the CHOPPER's own tips from `chopper_control`, and is not learnable.
 
 use std::sync::Arc;
 
 use eframe::egui::{self, Align2, Rect, Ui};
 
 use crate::chopper_control::{
-    ChopperControl, ChopperQuality, SPEED_CAPTIONS, speed_caption, speed_position, speed_step,
+    ChopperControl, SPEED_CAPTIONS, quality_tip, speed_caption, speed_position, speed_step,
 };
 use crate::state::SharedState;
+use crate::stretch_quality::StretchQuality;
 
 use super::{
     PanelState, break_card, controls, knob, layout, learn, panel, row_env, row_lfo, row_perform,
@@ -210,7 +211,7 @@ fn draw_quality(
     s: f32,
     p: &theme::Palette,
 ) {
-    let quality = ChopperQuality::read(shared);
+    let quality = StretchQuality::read(shared);
     let rect = quality_cell(l, s);
     let learning = learn::active(state.learn);
     let clicked = controls::switch_key(
@@ -220,8 +221,8 @@ fn draw_quality(
             id: "chopper-quality",
             rect,
             label: quality.label(),
-            lit: matches!(quality, ChopperQuality::Live),
-            control: quality.tip(),
+            lit: matches!(quality, StretchQuality::Live),
+            control: quality_tip(quality),
             target: None,
         },
         p,

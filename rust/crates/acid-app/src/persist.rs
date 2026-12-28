@@ -335,6 +335,10 @@ pub struct SavedRePlayer {
     /// Whether `STRETCH` decouples pitch from duration; off by default, appended after `lfos` in version 50.
     #[serde(default)]
     pub stretch: bool,
+    /// Whether `STRETCH` uses the `LIVE` WSOLA engine (`true`) or the `HI-Q` spectral engine (`false`); `LIVE` by
+    /// default, appended after `stretch` in version 52. A version-51 document opens `LIVE`.
+    #[serde(default = "default_sample_live")]
+    pub stretch_live: bool,
 }
 
 impl Default for SavedRePlayer {
@@ -346,6 +350,7 @@ impl Default for SavedRePlayer {
             restart: true,
             lfos: std::array::from_fn(|_| SavedLfo::default()),
             stretch: crate::state::DEFAULT_STRETCH,
+            stretch_live: crate::state::DEFAULT_SAMPLE_LIVE,
         }
     }
 }
@@ -423,6 +428,12 @@ fn default_repeat_random_bars() -> u8 {
     crate::repeat_random_control::DEFAULT_BARS as u8
 }
 
+/// The launch stretch quality of the pitched sample players: `LIVE`, what a version-51 document without the field
+/// opens on.
+fn default_sample_live() -> bool {
+    crate::state::DEFAULT_SAMPLE_LIVE
+}
+
 impl Default for SavedChopper {
     fn default() -> Self {
         Self {
@@ -445,7 +456,7 @@ impl Default for SavedChopper {
 /// The six tone knobs are **not** here: they are the device's own `knobs`, which every machine writes and `apply_device`
 /// pours. The sampler's tone *is* the 303's tone, so a second copy of six floats in this struct would be a second answer to
 /// "where is CUTOFF", free to disagree with the first.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SavedSampler {
     /// The patch's **name**, never its samples: a factory patch is code, and a document carries the word a player picks by.
     /// `None` is the first patch, the same meaning `SavedDevice::kit`'s `None` has for the default kit.
@@ -460,6 +471,22 @@ pub struct SavedSampler {
     /// Whether `STRETCH` decouples pitch from duration; off by default, appended after `lfos` in version 50.
     #[serde(default)]
     pub stretch: bool,
+    /// Whether `STRETCH` uses the `LIVE` WSOLA engine (`true`) or the `HI-Q` spectral engine (`false`); `LIVE` by
+    /// default, appended after `stretch` in version 52. A version-51 document opens `LIVE`.
+    #[serde(default = "default_sample_live")]
+    pub stretch_live: bool,
+}
+
+impl Default for SavedSampler {
+    fn default() -> Self {
+        Self {
+            patch: None,
+            zone: 0,
+            lfos: std::array::from_fn(|_| SavedLfo::default()),
+            stretch: crate::state::DEFAULT_STRETCH,
+            stretch_live: crate::state::DEFAULT_SAMPLE_LIVE,
+        }
+    }
 }
 
 /// One LFO's five numbers, in the shape the face and the machine both use.
@@ -1016,7 +1043,10 @@ impl SavedDevice {
 /// stretch bindings.
 /// **51** appended `SavedChopper::stretch_live` for the CHOPPER's `STRETCH` quality; a version-50 document opens
 /// `HI-Q` (`stretch_live` false) with its `STRETCH` flag unchanged.
-pub const SAVE_VERSION: u32 = 51;
+/// **52** appended `SavedSampler::stretch_live` and `SavedRePlayer::stretch_live` for the three pitched sample
+/// players' `STRETCH` quality; a version-51 document opens `LIVE` (`stretch_live` true) with its `STRETCH` flags
+/// unchanged, and the CHOPPER's own version-51 `stretch_live` keeps its meaning and `HI-Q` default.
+pub const SAVE_VERSION: u32 = 52;
 
 /// Version 37 changed the default filter: in older files an empty `PORTS` list meant "a device just added", which
 /// now hears every port. Turn those old empty lists into `Ports::All`; a version 37 empty list stays explicit silence.
@@ -2819,6 +2849,16 @@ fn saved_sampler(shared: &SharedState) -> SavedSampler {
             | DeviceKind::RePlayer
             | DeviceKind::Chopper => crate::state::DEFAULT_STRETCH,
         },
+        stretch_live: match shared.kind {
+            DeviceKind::Sampler | DeviceKind::PolySampler => shared.stretch_live(),
+            DeviceKind::Acid
+            | DeviceKind::Drums
+            | DeviceKind::Fm
+            | DeviceKind::Juno
+            | DeviceKind::Tx81z
+            | DeviceKind::RePlayer
+            | DeviceKind::Chopper => crate::state::DEFAULT_SAMPLE_LIVE,
+        },
         // A zone list is not written: a user patch's zones are its **folder's** document, and this one holds the name that
         // folder is called. The field this comment used to sit on is gone.
     }
@@ -2941,6 +2981,17 @@ fn saved_replayer(shared: &SharedState) -> SavedRePlayer {
             | DeviceKind::Tx81z
             | DeviceKind::Chopper => crate::state::DEFAULT_STRETCH,
         },
+        stretch_live: match shared.kind {
+            DeviceKind::RePlayer => shared.stretch_live(),
+            DeviceKind::Acid
+            | DeviceKind::Drums
+            | DeviceKind::Sampler
+            | DeviceKind::PolySampler
+            | DeviceKind::Fm
+            | DeviceKind::Juno
+            | DeviceKind::Tx81z
+            | DeviceKind::Chopper => crate::state::DEFAULT_SAMPLE_LIVE,
+        },
     }
 }
 
@@ -2965,6 +3016,7 @@ fn apply_replayer(saved: &SavedRePlayer, shared: &SharedState) {
     shared.set_replayer_repitch(saved.repitch);
     shared.set_replayer_restart(saved.restart);
     shared.set_stretch(saved.stretch);
+    shared.set_stretch_live(saved.stretch_live);
     for (index, lfo) in saved.lfos.iter().enumerate() {
         shared.set_lfo(index, lfo.into());
     }
@@ -3097,9 +3149,13 @@ fn apply_repeat_random(saved: &SavedRepeatRandom, shared: &SharedState) {
 fn apply_sampler(saved: &SavedSampler, shared: &SharedState) {
     shared.set_want_patch(saved.patch.clone());
     shared.set_zone(saved.zone);
-    // Only the two pitched sampler kinds own this flag; a chopper keeps its own STRETCH in `apply_chopper`.
+    // Only the two pitched sampler kinds own these flags; a chopper keeps its own STRETCH and quality in
+    // `apply_chopper`, and a replayer keeps them in `apply_replayer`.
     match shared.kind {
-        DeviceKind::Sampler | DeviceKind::PolySampler => shared.set_stretch(saved.stretch),
+        DeviceKind::Sampler | DeviceKind::PolySampler => {
+            shared.set_stretch(saved.stretch);
+            shared.set_stretch_live(saved.stretch_live);
+        }
         DeviceKind::Acid
         | DeviceKind::Drums
         | DeviceKind::Fm

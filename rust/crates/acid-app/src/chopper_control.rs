@@ -7,11 +7,13 @@
 //! The catalogue order is the saved-target byte order, not the face order: `Stretch` is appended after `Amount` so the
 //! saved bytes for `Speed`, `RepeatRandom` and `Amount` keep their meaning.
 //!
-//! `QUALITY` is a face-only two-state control beside `STRETCH`, not a `ChopperControl`: it has its own small catalogue
-//! for its captions, state read/write and tips, and no learn target or saved-target byte.
+//! `QUALITY` is a face-only two-state control beside `STRETCH`, not a `ChopperControl`: it shares the
+//! [`StretchQuality`] catalogue for its captions, state read/write and toggle, has no learn target or saved-target
+//! byte, and owns only its family-specific hover help through [`quality_tip`].
 
 use crate::midi::performance::{DeviceScope, PerformanceTarget};
 use crate::state::SharedState;
+use crate::stretch_quality::StretchQuality;
 use crate::ui::tips;
 
 /// The three captions the `SPEED` stepper shows, in detent order: `0 = HALF`, `1 = NORM`, `2 = DOUBLE`.
@@ -32,61 +34,12 @@ pub fn speed_caption(position: f32) -> &'static str {
     SPEED_CAPTIONS[speed_step(position)]
 }
 
-/// The CHOPPER's stretch `QUALITY` key: `HI-Q` (prepared Signalsmith Stretch) or `LIVE` (per-voice WSOLA).
-///
-/// A face-only catalogue, not a `ChopperControl`: it has no learn target and no saved-target byte. The order is `HiQ`,
-/// then `Live`, and every decision over it is written out with no wildcard arm.
-#[derive(Copy, Clone, Debug)]
-pub enum ChopperQuality {
-    /// Prepared Signalsmith Stretch on the UI thread: the existing `STRETCH` sound and fallback.
-    HiQ,
-    /// Per-voice WSOLA in the audio callback: live tempo and controls on a sounding slice.
-    Live,
-}
-
-impl ChopperQuality {
-    /// Every quality, in face order: `HI-Q`, then `LIVE`.
-    pub const ALL: [ChopperQuality; 2] = [ChopperQuality::HiQ, ChopperQuality::Live];
-
-    /// The caption printed on the key: `HI-Q` or `LIVE`.
-    pub fn label(self) -> &'static str {
-        match self {
-            ChopperQuality::HiQ => "HI-Q",
-            ChopperQuality::Live => "LIVE",
-        }
-    }
-
-    /// Its hover help.
-    pub fn tip(self) -> tips::Control {
-        match self {
-            ChopperQuality::HiQ => tips::Control::ChopperQualityHiQ,
-            ChopperQuality::Live => tips::Control::ChopperQualityLive,
-        }
-    }
-
-    /// The quality the shared state currently holds: `HI-Q` unless `LIVE` is selected.
-    pub fn read(shared: &SharedState) -> Self {
-        if shared.chopper_live() {
-            ChopperQuality::Live
-        } else {
-            ChopperQuality::HiQ
-        }
-    }
-
-    /// Publish this quality to the atomic that owns it.
-    pub fn publish(self, shared: &SharedState) {
-        match self {
-            ChopperQuality::HiQ => shared.set_chopper_live(false),
-            ChopperQuality::Live => shared.set_chopper_live(true),
-        }
-    }
-
-    /// The other quality: what a click switches to.
-    pub fn other(self) -> Self {
-        match self {
-            ChopperQuality::HiQ => ChopperQuality::Live,
-            ChopperQuality::Live => ChopperQuality::HiQ,
-        }
+/// The hover help for the CHOPPER's stretch `QUALITY` key: its own `HI-Q`/`LIVE` tips, distinct from the sample
+/// players' quality tips.
+pub fn quality_tip(quality: StretchQuality) -> tips::Control {
+    match quality {
+        StretchQuality::HiQ => tips::Control::ChopperQualityHiQ,
+        StretchQuality::Live => tips::Control::ChopperQualityLive,
     }
 }
 
@@ -222,6 +175,7 @@ impl ChopperControl {
 mod tests {
     use super::*;
     use crate::device::DeviceKind;
+    use crate::stretch_quality::StretchQuality;
 
     #[test]
     fn every_control_is_in_all_once_and_its_index_is_derived() {
@@ -338,10 +292,21 @@ mod tests {
 
     #[test]
     fn quality_catalogue_has_two_ascii_captions() {
-        let labels: Vec<&str> = ChopperQuality::ALL.iter().map(|q| q.label()).collect();
+        let labels: Vec<&str> = StretchQuality::ALL
+            .iter()
+            .map(|quality| quality.label())
+            .collect();
         assert_eq!(labels, ["HI-Q", "LIVE"]);
-        for quality in ChopperQuality::ALL {
+        for quality in StretchQuality::ALL {
             assert!(quality.label().is_ascii(), "{quality:?} label is not ASCII");
+            let tip = quality_tip(quality);
+            assert!(matches!(
+                (quality, tip),
+                (StretchQuality::HiQ, tips::Control::ChopperQualityHiQ)
+                    | (StretchQuality::Live, tips::Control::ChopperQualityLive)
+            ));
+            assert!(tip.tip().title.is_ascii(), "{quality:?} tip title is ASCII");
+            assert!(tip.tip().what.is_ascii(), "{quality:?} tip text is ASCII");
         }
     }
 
@@ -349,28 +314,31 @@ mod tests {
     fn quality_reads_and_publishes_the_state() {
         let shared = SharedState::for_kind(DeviceKind::Chopper);
         assert!(
-            matches!(ChopperQuality::read(&shared), ChopperQuality::HiQ),
+            matches!(StretchQuality::read(&shared), StretchQuality::HiQ),
             "quality launches on HI-Q"
         );
+        assert!(!shared.stretch_live());
         assert!(!shared.chopper_live());
 
-        ChopperQuality::Live.publish(&shared);
-        assert!(shared.chopper_live(), "publishing LIVE sets the flag");
+        StretchQuality::Live.publish(&shared);
+        assert!(shared.stretch_live(), "publishing LIVE sets the flag");
+        assert!(shared.chopper_live(), "the wrapper reads the same field");
         assert!(matches!(
-            ChopperQuality::read(&shared),
-            ChopperQuality::Live
+            StretchQuality::read(&shared),
+            StretchQuality::Live
         ));
 
-        ChopperQuality::HiQ.publish(&shared);
-        assert!(!shared.chopper_live(), "publishing HI-Q clears the flag");
-        assert!(matches!(ChopperQuality::read(&shared), ChopperQuality::HiQ));
+        StretchQuality::HiQ.publish(&shared);
+        assert!(!shared.stretch_live(), "publishing HI-Q clears the flag");
+        assert!(!shared.chopper_live());
+        assert!(matches!(StretchQuality::read(&shared), StretchQuality::HiQ));
 
         assert!(
-            matches!(ChopperQuality::HiQ.other(), ChopperQuality::Live),
+            matches!(StretchQuality::HiQ.other(), StretchQuality::Live),
             "HI-Q's other state is LIVE"
         );
         assert!(
-            matches!(ChopperQuality::Live.other(), ChopperQuality::HiQ),
+            matches!(StretchQuality::Live.other(), StretchQuality::HiQ),
             "LIVE's other state is HI-Q"
         );
     }
@@ -379,7 +347,7 @@ mod tests {
     fn quality_is_not_a_learnable_chopper_control() {
         let labels: Vec<&str> = ChopperControl::ALL.iter().map(|c| c.label()).collect();
         assert_eq!(labels, ["SPEED", "REPEAT RANDOM", "AMOUNT", "STRETCH"]);
-        for quality in ChopperQuality::ALL {
+        for quality in StretchQuality::ALL {
             assert!(
                 !labels.contains(&quality.label()),
                 "{quality:?} is not a learnable chopper control"

@@ -289,7 +289,9 @@ catalogue! {
     ChopperStretch => Tip { title: "STRETCH", what: "STRETCH mode: SPEED and tempo change the break's duration while its pitch stays put; TRANS and TUNING shift the pitch without changing duration. The QUALITY key beside it chooses HI-Q or LIVE. Click to switch to tape-style SPEED.", shortcut: None },
     ChopperQualityHiQ => Tip { title: "HI-Q", what: "HI-Q stretch quality: the break is prepared with Signalsmith on the UI thread for the best sound, so tempo and SPEED changes apply to the next note and notes take the tape-speed fallback until the rendering is ready. Click to switch to LIVE.", shortcut: None },
     ChopperQualityLive => Tip { title: "LIVE", what: "LIVE stretch quality: each sounding voice runs the WSOLA stretch engine in the audio callback, with no pre-render or extra copy, so tempo, SPEED, TUNING, TRANS and the pitch LFO move a slice already sounding. Click to switch to HI-Q.", shortcut: None },
-    SampleStretch => Tip { title: "STRETCH MODE", what: "When on, tempo sets the sample's duration while the keyboard, TUNING and transpose set its pitch, so a 1/16th sample stays a 1/16th at every tempo. With STRETCH off the sample plays like tape: pitch and speed move together.", shortcut: None },
+    SampleQualityHiQ => Tip { title: "HI-Q STRETCH", what: "HI-Q stretch quality: a spectral stretch engine per sounding voice, with the main benefit for sustained strings and pads. The performance hit is more CPU per sounding voice and reserved memory: a spectral workspace per sample-player voice (~0.6 MB each, ~6 MB for a ten-voice sampler) even while LIVE plays; short percussive one-shots may not benefit. With STRETCH off the sample plays as tape in either quality. Click to switch to LIVE.", shortcut: None },
+    SampleQualityLive => Tip { title: "LIVE STRETCH", what: "LIVE stretch quality: the default and lighter-in-use WSOLA stretch engine per voice in the audio callback. The spectral workspace memory is still reserved per sample-player voice once the option exists (~0.6 MB each), so pick HI-Q when strings and pads matter more than CPU. With STRETCH off the sample plays as tape in either quality. Click to switch to HI-Q.", shortcut: None },
+    SampleStretch => Tip { title: "STRETCH MODE", what: "When on, tempo sets the sample's duration while the keyboard, TUNING and transpose set its pitch, so a 1/16th sample stays a 1/16th at every tempo. The QUALITY key beside it picks LIVE or HI-Q; with STRETCH off the sample plays like tape in either quality: pitch and speed move together.", shortcut: None },
     ChopperSpeedMode => Tip { title: "SPEED MODE", what: "Tape-style SPEED mode: SPEED and the tempo repitch the break like a tape, so the note you play picks the slice rather than its pitch. Click to switch to STRETCH.", shortcut: None },
     RepeatRandom => Tip { title: "REPEAT RANDOM", what: "When on, every BARS bars re-rolls the live pattern: the CHOPPER re-chops slices by AMOUNT, and the 303 and roll faces draw a fresh pattern from DENSITY and SCALE. Bars in between play unchanged. Turning it off commits the evolved pattern like a hand edit, so it saves.", shortcut: Some("shift+N: toggle REPEAT RANDOM") },
     RepeatRandomBars => Tip { title: "BARS", what: "How many bars pass between REPEAT RANDOM's rolls: one fires every bar, sixteen every sixteenth. Click the arrows to step from 1 to 16.", shortcut: None },
@@ -1136,6 +1138,64 @@ mod tests {
     }
 
     #[test]
+    fn the_sample_quality_tips_describe_strings_pads_and_the_performance_hit() {
+        let hi_q = Control::SampleQualityHiQ.tip();
+        let live = Control::SampleQualityLive.tip();
+        for control in [Control::SampleQualityHiQ, Control::SampleQualityLive] {
+            let tip = control.tip();
+            assert!(tip.title.is_ascii(), "{control:?} title is ASCII");
+            assert!(tip.what.is_ascii(), "{control:?} text is ASCII");
+            assert!(
+                tip.what.split_whitespace().count() >= 3,
+                "{control:?} says too little: {}",
+                tip.what
+            );
+            for other in Control::ALL {
+                if matches!(
+                    other,
+                    Control::SampleQualityHiQ | Control::SampleQualityLive
+                ) {
+                    continue;
+                }
+                assert_ne!(
+                    tip.title,
+                    other.tip().title,
+                    "{control:?} title is distinct from {other:?}"
+                );
+            }
+        }
+        assert_ne!(
+            hi_q.title, live.title,
+            "the two sample quality tips have distinct titles"
+        );
+        for word in ["strings", "pads", "performance", "Click to switch to LIVE"] {
+            assert!(
+                hi_q.what.contains(word),
+                "the HI-Q tip says {word:?}: {}",
+                hi_q.what
+            );
+        }
+        for word in [
+            "default",
+            "lighter",
+            "strings",
+            "pads",
+            "Click to switch to HI-Q",
+        ] {
+            assert!(
+                live.what.contains(word),
+                "the LIVE tip says {word:?}: {}",
+                live.what
+            );
+        }
+        assert!(
+            Control::SampleStretch.tip().what.contains("QUALITY"),
+            "the sample STRETCH tip names the QUALITY key: {}",
+            Control::SampleStretch.tip().what
+        );
+    }
+
+    #[test]
     fn the_sample_stretch_tip_describes_tempo_duration_and_keyboard_pitch() {
         let tip = Control::SampleStretch.tip();
         assert_eq!(tip.title, "STRETCH MODE");
@@ -1153,6 +1213,7 @@ mod tests {
             "pitch",
             "keyboard",
             "STRETCH off",
+            "QUALITY",
         ] {
             assert!(
                 tip.what.contains(word),

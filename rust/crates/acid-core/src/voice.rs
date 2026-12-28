@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use crate::envelope::Envelope;
 use crate::filter::LadderFilter;
+use crate::hi_q_stretch::HiqStretch;
 use crate::live_stretch::{LiveStretch, SampleWindow, Wsola};
 use crate::oscillator::{Oscillator, Waveform};
 use crate::param;
@@ -67,7 +68,7 @@ pub const DEFAULT_ENV_MOD_KNOB: f32 = 0.5;
 
 /// What a voice reads: the 303's oscillator, or a sample and the ratio the note gives it.
 ///
-/// Private on purpose. A [`Voice`] is built by [`Voice::oscillator`] or [`Voice::sample`], so nothing outside this file
+/// Private on purpose. A [`Voice`] is built by [`Voice::oscillator`], [`Voice::sample`] or [`Voice::sample_with_hi_q`], so nothing outside this file
 /// needs to know which one it holds — everything else about the voice, from the glide to the filter to the accent pulse, is
 /// the same either way.
 enum Source {
@@ -114,7 +115,15 @@ impl Source {
                 {
                     let tempo_speed = stretch.tempo_speed;
                     let window = SampleWindow::new(sample, *region, *fade);
-                    let out = stretch.engine.next_sample(&window, tempo_speed, *ratio);
+                    // `active_live` was sampled at note-on; a voice with no spectral engine (CHOPPER,
+                    // `Voice::sample`) always falls back to WSOLA.
+                    let out = if stretch.active_live {
+                        stretch.engine.next_sample(&window, tempo_speed, *ratio)
+                    } else if let Some(hi_q) = stretch.hi_q_engine.as_mut() {
+                        hi_q.next_sample(&window, tempo_speed, *ratio)
+                    } else {
+                        stretch.engine.next_sample(&window, tempo_speed, *ratio)
+                    };
                     stretch.finished = out.finished;
                     return out.sample;
                 }
@@ -156,20 +165,45 @@ impl Source {
     }
 }
 
-/// The live-stretch state a sample voice owns: its WSOLA workspace, the player's request, the mode
-/// the sounding note was struck with, live tempo speed, and whether a stretched one-shot has ended.
+/// The live-stretch state a sample voice owns: its WSOLA workspace (and optional spectral workspace),
+/// the player's requests, the mode and quality the sounding note was struck with, live tempo speed,
+/// and whether a stretched one-shot has ended.
 struct StretchState {
-    /// The preallocated engine behind the `LiveStretch` seam: another algorithm is a drop-in here.
+    /// The preallocated WSOLA engine behind the `LiveStretch` seam.
     engine: Box<dyn LiveStretch>,
+    /// The preallocated spectral `HI-Q` engine; absent on a WSOLA-only voice (CHOPPER and `Voice::sample`).
+    hi_q_engine: Option<Box<dyn LiveStretch>>,
     requested: bool,
     active: bool,
+    /// Live quality request: `true` = `LIVE` (WSOLA), the launch default; `false` = `HI-Q`.
+    requested_live: bool,
+    /// Quality the sounding note was struck with; sampled at note-on alongside `active`.
+    active_live: bool,
     tempo_speed: f32,
     finished: bool,
 }
 
-/// The one factory point that picks the live-stretch engine a sample voice is built with.
+impl StretchState {
+    /// Reset the engine the current note selected, so the next note in either quality starts clean.
+    fn reset_selected(&mut self) {
+        if !self.active_live
+            && let Some(hi_q) = self.hi_q_engine.as_mut()
+        {
+            hi_q.reset();
+        } else {
+            self.engine.reset();
+        }
+    }
+}
+
+/// The one factory point that picks the WSOLA engine a sample voice is built with.
 fn stretch_engine(sample_rate: f32) -> Box<dyn LiveStretch> {
     Box::new(Wsola::new(sample_rate))
+}
+
+/// The spectral engine a sample voice is built with when it may play `HI-Q`.
+fn hi_q_stretch_engine(sample_rate: f32) -> Box<dyn LiveStretch> {
+    Box::new(HiqStretch::new(sample_rate))
 }
 
 pub struct Voice {
@@ -239,7 +273,7 @@ impl Voice {
     /// the 303's slide, heard on a recording.
     pub fn sample(sample_rate: f32, sample: Arc<[f32]>, root_hz: f32, region: Region) -> Self {
         let region = region.clamped(sample.len());
-        Self::launch(
+        Self::launch_with_hi_q(
             sample_rate,
             Source::Sample {
                 sample,
@@ -249,6 +283,32 @@ impl Voice {
                 region,
                 fade: FADE_SECONDS * sample_rate,
             },
+            false,
+        )
+    }
+
+    /// A sample voice that can play either stretch quality: the WSOLA engine plus the preallocated
+    /// spectral `HI-Q` engine. The pitched sample players build their voices this way; CHOPPER's
+    /// offline `HI-Q` needs no spectral workspace, so its pool and plain [`Voice::sample`] stay
+    /// WSOLA-only.
+    pub fn sample_with_hi_q(
+        sample_rate: f32,
+        sample: Arc<[f32]>,
+        root_hz: f32,
+        region: Region,
+    ) -> Self {
+        let region = region.clamped(sample.len());
+        Self::launch_with_hi_q(
+            sample_rate,
+            Source::Sample {
+                sample,
+                position: region.start,
+                ratio: 1.0,
+                root_hz: root_hz.max(1.0),
+                region,
+                fade: FADE_SECONDS * sample_rate,
+            },
+            true,
         )
     }
 
@@ -272,6 +332,15 @@ impl Voice {
     pub fn set_stretch(&mut self, on: bool) {
         if let Some(stretch) = &mut self.stretch {
             stretch.requested = on;
+        }
+    }
+
+    /// Live stretch quality request (`true` = `LIVE` WSOLA, `false` = `HI-Q` spectral). A note
+    /// samples it at note-on; a sounding note keeps the quality it was struck with. A WSOLA-only
+    /// voice has no spectral engine and always plays `LIVE`.
+    pub fn set_live(&mut self, live: bool) {
+        if let Some(stretch) = &mut self.stretch {
+            stretch.requested_live = live;
         }
     }
 
@@ -315,6 +384,10 @@ impl Voice {
     }
 
     fn launch(sample_rate: f32, source: Source) -> Self {
+        Self::launch_with_hi_q(sample_rate, source, false)
+    }
+
+    fn launch_with_hi_q(sample_rate: f32, source: Source, with_hi_q: bool) -> Self {
         let mut amp_env = Envelope::new(sample_rate);
         amp_env.set_attack_ms(LEGACY_ATTACK_MS);
         amp_env.set_sustain(LEGACY_SUSTAIN);
@@ -323,8 +396,11 @@ impl Voice {
 
         let stretch = matches!(&source, Source::Sample { .. }).then(|| StretchState {
             engine: stretch_engine(sample_rate),
+            hi_q_engine: with_hi_q.then(|| hi_q_stretch_engine(sample_rate)),
             requested: false,
             active: false,
+            requested_live: true,
+            active_live: true,
             tempo_speed: 1.0,
             finished: false,
         });
@@ -387,11 +463,13 @@ impl Voice {
     /// as it did before velocity existed; ACCENT stays a separate boost on top.
     pub fn note_at(&mut self, hz: f32, accent: bool, velocity: u8) {
         self.apply_note(hz, accent, velocity);
-        // The sounding note samples the stretch request here; a later toggle does not change it.
+        // The sounding note samples the stretch and quality requests here; later toggles do not
+        // change it. Only the selected engine is reset.
         if let Some(stretch) = &mut self.stretch {
             stretch.active = stretch.requested;
+            stretch.active_live = stretch.requested_live;
             stretch.finished = false;
-            stretch.engine.reset();
+            stretch.reset_selected();
         }
         // A struck note starts its file from the top; on the oscillator this is nothing to do.
         self.source.retrigger();
@@ -530,6 +608,9 @@ impl Voice {
         }
         if let Some(stretch) = &mut self.stretch {
             stretch.engine.reset();
+            if let Some(hi_q) = stretch.hi_q_engine.as_mut() {
+                hi_q.reset();
+            }
             stretch.finished = false;
         }
     }
@@ -555,6 +636,14 @@ impl Voice {
             }
             Source::Oscillator(_) => false,
         }
+    }
+
+    /// Whether this voice preallocated the spectral `HI-Q` engine (tests only).
+    #[cfg(test)]
+    pub(crate) fn has_hi_q_engine(&self) -> bool {
+        self.stretch
+            .as_ref()
+            .is_some_and(|stretch| stretch.hi_q_engine.is_some())
     }
 
     /// The amp envelope's level right now, `0.0..=1.0` — what this voice is doing, for a pool choosing which one to steal.
@@ -829,6 +918,15 @@ mod tests {
         );
         let oscillator = Voice::new(48_000.0);
         assert!(!oscillator.sample_finished());
+    }
+
+    #[test]
+    fn sample_voice_hi_q_engine_follows_the_constructor() {
+        let source = ramp(480);
+        let wsola_only = Voice::sample(48_000.0, Arc::clone(&source), 440.0, Region::whole(480));
+        assert!(!wsola_only.has_hi_q_engine());
+        let both = Voice::sample_with_hi_q(48_000.0, source, 440.0, Region::whole(480));
+        assert!(both.has_hi_q_engine());
     }
 
     #[test]

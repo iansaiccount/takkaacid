@@ -4569,3 +4569,330 @@ fn a_sample_stretch_control_can_be_learned_from_the_face() {
         "STRETCH's hover help titles it STRETCH MODE: {tip:?}"
     );
 }
+
+#[test]
+fn the_sampler_face_has_a_quality_key() {
+    let (mut panel, shared) = a_sampler();
+    let ctx = Context::default();
+    let screen = screen();
+    let l = layout(screen);
+    let s = scale(screen);
+    let quality = sample_stretch::quality_cell(&l, s);
+    let stretch = sample_stretch::stretch_cell(&l, s);
+    let repeat = row_repeat_random::repeat_random_rect(&l, s);
+    let bars = row_repeat_random::bars_cell(DeviceKind::Sampler, &l, s);
+
+    assert!(
+        l.perform_top.contains_rect(quality),
+        "QUALITY sits in the performance band's upper row: {quality:?}"
+    );
+    assert!(
+        quality.left() >= stretch.right() && !quality.intersects(stretch),
+        "QUALITY sits immediately right of STRETCH: {quality:?} vs {stretch:?}"
+    );
+    assert!(
+        !quality.intersects(repeat) && !quality.intersects(bars),
+        "QUALITY sits left of the right REPEAT RANDOM/BARS cluster"
+    );
+    assert!(
+        !quality.intersects(l.perform.area),
+        "the upper row is clear of the shared performance row"
+    );
+    assert_eq!(
+        sample_stretch_control::quality_control_id(DeviceKind::Sampler),
+        Some("sampler-quality"),
+        "the sampler quality key keeps its stable face id"
+    );
+
+    let frame = run_frame(&ctx, screen, &mut panel, &shared, vec![]);
+    let text = painted_text(&frame);
+    assert!(
+        text.iter().any(|line| line == "LIVE"),
+        "the sampler face paints LIVE: {text:?}"
+    );
+    assert!(
+        !text.iter().any(|line| line == "HI-Q"),
+        "HI-Q is not painted while LIVE is selected: {text:?}"
+    );
+    let palette = theme::palette(Scheme::Black);
+    let colour_of = |frame: &FullOutput, label: &str| {
+        painted_text_colours(frame)
+            .into_iter()
+            .find(|(text, _)| text == label)
+            .unwrap_or_else(|| panic!("{label} painted"))
+            .1
+    };
+    assert_eq!(
+        colour_of(&frame, "LIVE"),
+        palette.lit_ink,
+        "LIVE is lit at launch"
+    );
+    assert!(shared.stretch_live(), "the sample player launches LIVE");
+
+    let live_tip = hover(&ctx, &mut panel, &shared, screen, quality.center()).join(" ");
+    for word in [
+        "LIVE STRETCH",
+        "default",
+        "lighter",
+        "strings",
+        "pads",
+        "Click to switch to HI-Q",
+    ] {
+        assert!(
+            live_tip.contains(word),
+            "the LIVE tooltip says {word:?}: {live_tip:?}"
+        );
+    }
+
+    panel.dirty = false;
+    click_in(
+        &ctx,
+        screen,
+        &mut panel,
+        &shared,
+        quality.center(),
+        Modifiers::NONE,
+    );
+    assert!(!shared.stretch_live(), "clicking QUALITY switches to HI-Q");
+    assert!(panel.dirty, "switching QUALITY marks the session unsaved");
+    let hi = run_frame(&ctx, screen, &mut panel, &shared, vec![]);
+    let hi_text = painted_text(&hi);
+    assert!(
+        hi_text.iter().any(|line| line == "HI-Q"),
+        "the sampler face paints HI-Q after the click: {hi_text:?}"
+    );
+    assert!(
+        !hi_text.iter().any(|line| line == "LIVE"),
+        "LIVE is not painted while HI-Q is selected: {hi_text:?}"
+    );
+    assert_eq!(
+        painted_text_colours(&hi)
+            .into_iter()
+            .find(|(text, _)| text == "HI-Q")
+            .expect("HI-Q painted")
+            .1,
+        palette.silkscreen,
+        "HI-Q is dark"
+    );
+    let hi_tip = hover(&ctx, &mut panel, &shared, screen, quality.center()).join(" ");
+    for word in [
+        "HI-Q STRETCH",
+        "strings",
+        "pads",
+        "performance",
+        "Click to switch to LIVE",
+    ] {
+        assert!(
+            hi_tip.contains(word),
+            "the HI-Q tooltip says {word:?}: {hi_tip:?}"
+        );
+    }
+
+    panel.dirty = false;
+    click_in(
+        &ctx,
+        screen,
+        &mut panel,
+        &shared,
+        quality.center(),
+        Modifiers::NONE,
+    );
+    assert!(
+        shared.stretch_live(),
+        "clicking QUALITY again returns to LIVE"
+    );
+    assert!(panel.dirty, "switching back marks the session unsaved");
+}
+
+#[test]
+fn the_sampler_quality_key_is_not_learnable() {
+    use acid_app::chopper_control::ChopperControl;
+
+    let (mut panel, shared) = a_sampler();
+    let ctx = Context::default();
+    let screen = screen();
+    let l = layout(screen);
+    let s = scale(screen);
+    let quality = sample_stretch::quality_cell(&l, s);
+    let target_colour = theme::palette(Scheme::Black).learn_target;
+
+    assert_eq!(
+        ChopperControl::ALL.len(),
+        4,
+        "quality adds no learnable chopper control"
+    );
+
+    acid_app::ui::learn::cancel(&panel.performance);
+    panel.learn = acid_app::ui::learn::Step::Choosing;
+    let frame = run_frame(
+        &ctx,
+        screen,
+        &mut panel,
+        &shared,
+        vec![Event::PointerMoved(quality.center())],
+    );
+    let bounds = panel::learn_highlight_bounds(quality, s);
+    assert!(
+        !painted_strokes(&frame).iter().any(|(drawn, stroke)| {
+            stroke.color == target_colour
+                && (drawn.center() - bounds.center()).length() < 1.0
+                && (drawn.width() - bounds.width()).abs() < 1.0
+                && (drawn.height() - bounds.height()).abs() < 1.0
+        }),
+        "the quality key wears no learn outline while choosing"
+    );
+    click_in(
+        &ctx,
+        screen,
+        &mut panel,
+        &shared,
+        quality.center(),
+        Modifiers::NONE,
+    );
+    assert_eq!(
+        panel.learn,
+        acid_app::ui::learn::Step::Choosing,
+        "clicking the quality key does not pick a learn target"
+    );
+    assert!(
+        !panel.performance.learning(),
+        "the quality key does not start listening for a controller"
+    );
+    assert!(
+        shared.stretch_live(),
+        "clicking the quality key during LEARN changes nothing"
+    );
+}
+
+// The live audio path with HI-Q selected: the renderer passes the shared quality to the machine.
+
+#[test]
+fn hi_q_sampler_renders_stretched_audio_through_the_renderer() {
+    let render = |live: bool| {
+        let shared = stretch_sampler_shared(DeviceKind::Sampler, true, 130.0);
+        shared.set_stretch_live(live);
+        shared.notes.press(72);
+        render_audio(&shared, 36_000)
+    };
+    let live = render(true);
+    let hi_q = render(false);
+    for (name, buf) in [("LIVE", &live), ("HI-Q", &hi_q)] {
+        assert!(
+            buf.iter().all(|value| value.is_finite()),
+            "{name} output is finite"
+        );
+        let hz = pitch_of(buf);
+        assert!(
+            (hz - 1_200.0).abs() < 60.0,
+            "{name} plays the octave-up 1200 Hz, got {hz}"
+        );
+        let len = last_audible(buf, 1e-3);
+        assert!(
+            len.abs_diff(24_000) <= 2_500,
+            "{name} keeps the stretched duration, got {len}"
+        );
+    }
+    assert!(
+        hi_q.iter().any(|value| value.abs() > 0.05),
+        "HI-Q produces audible audio through the renderer"
+    );
+    assert!(
+        hi_q != live,
+        "HI-Q renders through the spectral engine, not WSOLA"
+    );
+}
+
+/// A 1 s pad-like chord (220, 277.18 and 329.63 Hz, four harmonics each) rooted at middle C.
+fn renderer_pad_partials() -> Vec<f32> {
+    [220.0f32, 277.18, 329.63]
+        .iter()
+        .flat_map(|fundamental| (1..=4).map(move |harmonic| fundamental * harmonic as f32))
+        .collect()
+}
+
+fn renderer_pad_patch() -> acid_core::sampler::Patch {
+    let partials = renderer_pad_partials();
+    let sample: Arc<[f32]> = (0..common::AUDIO_RATE as usize)
+        .map(|i| {
+            let t = i as f32 / common::AUDIO_RATE;
+            let mut value = 0.0f32;
+            for &hz in &partials {
+                value += (std::f32::consts::TAU * hz * t).sin();
+            }
+            value / partials.len() as f32
+        })
+        .collect::<Vec<_>>()
+        .into();
+    acid_core::sampler::Patch {
+        name: "PAD".to_string(),
+        zones: vec![acid_core::sampler::Zone {
+            sample,
+            root_hz: acid_core::pitch::midi_to_hz(60.0),
+            key_low: 0,
+            key_high: 127,
+            level: 1.0,
+            region: Region::whole(common::AUDIO_RATE as usize),
+        }],
+        launch: Tone {
+            tuning: 0.5,
+            cutoff: 1.0,
+            resonance: 0.0,
+            env_mod: 0.0,
+            decay: 1.0,
+            accent: 0.0,
+        },
+    }
+}
+
+/// RMS of what remains after removing the best fit at each partial, relative to the buffer's own RMS.
+fn out_of_partial_energy(buf: &[f32], partials: &[f32]) -> f32 {
+    let mut residual = buf.to_vec();
+    for &hz in partials {
+        let (mut re, mut im) = (0.0f64, 0.0f64);
+        for (index, &sample) in residual.iter().enumerate() {
+            let phase = std::f64::consts::TAU * f64::from(hz) * index as f64
+                / f64::from(common::AUDIO_RATE);
+            re += f64::from(sample) * phase.cos();
+            im += f64::from(sample) * phase.sin();
+        }
+        let scale = 2.0 / residual.len() as f64;
+        let cosine = re * scale;
+        let sine = im * scale;
+        for (index, sample) in residual.iter_mut().enumerate() {
+            let phase = std::f64::consts::TAU * f64::from(hz) * index as f64
+                / f64::from(common::AUDIO_RATE);
+            *sample -= (cosine * phase.cos() + sine * phase.sin()) as f32;
+        }
+    }
+    let rms = |samples: &[f32]| -> f32 {
+        let sum: f64 = samples.iter().map(|s| f64::from(*s) * f64::from(*s)).sum();
+        (sum / samples.len().max(1) as f64).sqrt() as f32
+    };
+    rms(&residual) / rms(buf).max(1e-6)
+}
+
+#[test]
+fn hi_q_sampler_has_lower_stretch_artifacts_than_live_through_the_renderer() {
+    let partials = renderer_pad_partials();
+    let artifact = |live: bool| {
+        let shared = SharedState::for_kind(DeviceKind::Sampler);
+        open_sampler_window(&shared);
+        shared.tempo_bpm.set(65.0);
+        shared.set_stretch(true);
+        shared.set_stretch_live(live);
+        shared.set_patch(Arc::new(renderer_pad_patch()));
+        shared.notes.press(60);
+        let buf = render_audio(&shared, 60_000);
+        out_of_partial_energy(&buf[8_000..23_360], &partials)
+    };
+    let live = artifact(true);
+    let hi_q = artifact(false);
+    assert!(
+        live > 0.05 && hi_q > 0.0,
+        "both engines produce measurable energy: LIVE {live}, HI-Q {hi_q}"
+    );
+    assert!(
+        hi_q < live * 0.5,
+        "HI-Q has lower out-of-band artifact energy through the renderer: HI-Q {hi_q}, LIVE {live}"
+    );
+}

@@ -1,5 +1,5 @@
-//! The sampler's face: the six tone dials and `ZONE`, the two LFOs' row, the shared `STRETCH` key, and the patch heading
-//! that opens the card.
+//! The sampler's face: the six tone dials and `ZONE`, the two LFOs' row, the shared `STRETCH` and `QUALITY` keys, and
+//! the patch heading that opens the card.
 //! Its LFO controls come from the shared `lfo_control` catalogue.
 //!
 //! The 303's rows are not reused. `row_knobs` is the *acid's* — it walks `Knob::ALL` and draws the `WAVEFORM` switch, which a
@@ -837,12 +837,21 @@ pub(super) fn draw(
     // A sampler plays the same `Pattern` and takes notes from the same keyboard, so `OCT -`/`OCT +`, `CLEAR`, `RANDOM`, `SHUFFLE`,
     // `DENSITY` and `SCALE` already mean something here; what it lacked was a row to draw them in.
     row_perform::draw(state, shared, ui, l, s, p);
-    // The band's upper row keeps its left cell for the shared `STRETCH` key.
+    // The band's upper row keeps its left cells for the shared `STRETCH` and `QUALITY` keys.
     sample_stretch::draw(
         state,
         shared,
         ui,
         sample_stretch::stretch_cell(l, s),
+        s,
+        p,
+        learning,
+    );
+    sample_stretch::draw_quality(
+        state,
+        shared,
+        ui,
+        sample_stretch::quality_cell(l, s),
         s,
         p,
         learning,

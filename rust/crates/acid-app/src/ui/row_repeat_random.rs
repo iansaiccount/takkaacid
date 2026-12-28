@@ -2,8 +2,8 @@
 //! key to their left; the CHOPPER's `AMOUNT` dial lives in the shared row's `SCALE` cell.
 //!
 //! The cluster is right-aligned inside `l.perform_top` so the left side stays open for the CHOPPER's and the pitched
-//! sample players' `STRETCH` key, the CHOPPER's `QUALITY` key beside it, and for RE-PLAYER's `REPITCH`/`RESTART`
-//! keys. The toggle sits in the same place on
+//! sample players' `STRETCH` and `QUALITY` keys, and for RE-PLAYER's `REPITCH`/`RESTART` keys. The toggle sits in the
+//! same place on
 //! every non-drum face, `BARS` is its right-hand neighbour, the chopper's `RESET` is the left-hand neighbour, and the
 //! shared right cluster is aligned under it. DRUMS has no upper-row cluster.
 
@@ -21,7 +21,8 @@ use super::{PanelState, controls, layout, learn, panel, stepper, theme, tips, tr
 /// Design width of the `STRETCH` key at the left of the upper row, shared by the CHOPPER and the pitched sample players.
 const STRETCH_KEY_WIDTH: f32 = 104.0;
 
-/// Design width of the CHOPPER's `QUALITY` key, immediately right of `STRETCH`.
+/// Design width of the `QUALITY` key shared by the CHOPPER and the pitched sample players, immediately right of
+/// `STRETCH`.
 const QUALITY_KEY_WIDTH: f32 = 104.0;
 
 /// The `STRETCH` key cell: the left side of the performance band's upper row, shared by the CHOPPER and the pitched
@@ -33,8 +34,8 @@ pub fn stretch_cell(l: &layout::PanelLayout, _s: f32) -> Rect {
     Rect::from_min_size(Pos2::new(row.left(), row.top()), vec2(width, row.height()))
 }
 
-/// The CHOPPER's `QUALITY` key cell: immediately right of `STRETCH` in the performance band's upper row, one
-/// `UPPER_GAP` away and clamped inside the row at small scales.
+/// The `QUALITY` key cell shared by the CHOPPER and the pitched sample players: immediately right of `STRETCH` in the
+/// performance band's upper row, one `UPPER_GAP` away and clamped inside the row at small scales.
 pub fn quality_cell(l: &layout::PanelLayout, s: f32) -> Rect {
     let row = l.perform_top;
     let unit = (row.height() / layout::PERFORM_TOP_ROW_HEIGHT).max(0.0);

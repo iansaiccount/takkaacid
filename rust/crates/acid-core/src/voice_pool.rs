@@ -48,6 +48,9 @@ pub(crate) struct VoicePool {
     amp_env_explicit: bool,
     /// The live stretch toggle last given, re-stated into every voice; new notes sample it.
     stretch: bool,
+    /// The stretch quality (`true` = `LIVE` WSOLA, `false` = `HI-Q` spectral) last given, re-stated
+    /// into every voice; new notes sample it.
+    live: bool,
     /// The session tempo speed last given, re-stated into every voice; sounding stretched notes follow it.
     tempo_speed: f32,
 }
@@ -57,16 +60,25 @@ impl VoicePool {
     ///
     /// A voice is born pointed at silence: a note re-points it at its sample before anything is heard, so the pool is
     /// allocated once, here, and never again.
-    pub(crate) fn new(sample_rate: f32, tone: Tone, amp_env: AmpEnvSettings) -> Self {
+    pub(crate) fn new(sample_rate: f32, tone: Tone, amp_env: AmpEnvSettings, hi_q: bool) -> Self {
         let empty: Arc<[f32]> = Arc::from(Vec::new());
         let mut pool = Self {
             voices: std::array::from_fn(|_| {
-                Voice::sample(
-                    sample_rate,
-                    Arc::clone(&empty),
-                    SILENT_ROOT_HZ,
-                    Region::whole(0),
-                )
+                if hi_q {
+                    Voice::sample_with_hi_q(
+                        sample_rate,
+                        Arc::clone(&empty),
+                        SILENT_ROOT_HZ,
+                        Region::whole(0),
+                    )
+                } else {
+                    Voice::sample(
+                        sample_rate,
+                        Arc::clone(&empty),
+                        SILENT_ROOT_HZ,
+                        Region::whole(0),
+                    )
+                }
             }),
             notes: [None; VOICES],
             owners: [None; VOICES],
@@ -81,6 +93,7 @@ impl VoicePool {
             amp_env,
             amp_env_explicit: false,
             stretch: false,
+            live: true,
             tempo_speed: 1.0,
         };
         pool.apply_settings();
@@ -127,6 +140,12 @@ impl VoicePool {
     /// Live `STRETCH` request, stored and re-stated into all ten voices by [`Self::apply_settings`].
     pub(crate) fn set_stretch(&mut self, on: bool) {
         self.stretch = on;
+        self.apply_settings();
+    }
+
+    /// Live stretch quality, stored and re-stated into all ten voices; new notes sample it.
+    pub(crate) fn set_live(&mut self, live: bool) {
+        self.live = live;
         self.apply_settings();
     }
 
@@ -235,6 +254,15 @@ impl VoicePool {
     /// How many voices are still sounding — what a face shows and what a test can see the pool by.
     pub(crate) fn sounding(&self) -> usize {
         self.voices.iter().filter(|voice| voice.is_active()).count()
+    }
+
+    /// How many voices preallocated the spectral `HI-Q` engine (tests only).
+    #[cfg(test)]
+    pub(crate) fn hi_q_engine_count(&self) -> usize {
+        self.voices
+            .iter()
+            .filter(|voice| voice.has_hi_q_engine())
+            .count()
     }
 
     /// Whether a keyboard key holds `midi`: a sequence note is not a keyboard key.
@@ -371,6 +399,7 @@ impl VoicePool {
         }
         let amp_env = self.amp_env;
         let stretch = self.stretch;
+        let live = self.live;
         let tempo_speed = self.tempo_speed;
         for voice in &mut self.voices {
             // The rack's transpose is on top of the TUNING knob, so both land in one place: the voice's own tuning.
@@ -383,6 +412,7 @@ impl VoicePool {
             voice.set_amp_env(amp_env);
             voice.set_accent_knob(accent);
             voice.set_stretch(stretch);
+            voice.set_live(live);
             voice.set_tempo_speed(tempo_speed);
         }
         for (lfo, setting) in self.lfos.iter_mut().zip(self.lfo_settings) {
@@ -416,5 +446,28 @@ impl VoicePool {
             // `Amp` swings around unity, so a tremolo at full depth dips to half rather than cutting the note.
             *slot = sum * (1.0 + modulation.amp);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn voice_pool_builds_hi_q_engines_only_when_asked() {
+        let sampler = VoicePool::new(
+            48_000.0,
+            Tone::LAUNCH,
+            AmpEnvSettings::sampler_launch(),
+            true,
+        );
+        assert_eq!(sampler.hi_q_engine_count(), VOICES);
+        let wsola_only = VoicePool::new(
+            48_000.0,
+            Tone::LAUNCH,
+            AmpEnvSettings::sampler_launch(),
+            false,
+        );
+        assert_eq!(wsola_only.hi_q_engine_count(), 0);
     }
 }
