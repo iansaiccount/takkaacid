@@ -116,7 +116,7 @@ Research: `.superpowers/cz101-research.md`; bank provenance: `ceazy_banks/CREDIT
 Vec<PackedCeazyVoice> }`; `parse_sysex(&[u8]) -> Result<ImportedCeazyVoices, SysexError>`;
 `encode_single_voice(&PackedCeazyVoice) -> [u8; 264]`; `encode_bank(&[PackedCeazyVoice]) -> Vec<u8>`.
 
-- [ ] **Step 1: Failing tests.** Write `tests/ceazy_voice.rs` with the real `METAL_BASS_1.syx` bytes (264-byte
+- [x] **Step 1: Failing tests.** Write `tests/ceazy_voice.rs` with the real `METAL_BASS_1.syx` bytes (264-byte
   fixture pinned as a test constant with source comment: synthlib.com patch `cz-metal-bass-1-cz-1000`, contributor
   Neutrikk) asserting the documented parameter sheet: `LineSelect::OnePlusTwo`, octave `+1`, detune direction down,
   oct/semitone/fine `1/0/2`, triangle vibrato with zero delay/rate/depth, line 1 Double Sine, key follows 8/6,
@@ -124,12 +124,12 @@ Vec<PackedCeazyVoice> }`; `parse_sysex(&[u8]) -> Result<ImportedCeazyVoices, Sys
   bytes. Write `tests/ceazy_sysex.rs` for 264-byte and 263-byte forms, a concatenated two-voice bank, nibble
   decode/encode, rejection of non-`F0`/wrong manufacturer (Roland/Yamaha)/wrong length/nibble > `0x0f`, and
   `default_patch()` name `CEAZY INIT`. Run `cargo test -p acid-core --test ceazy_voice --test ceazy_sysex` — FAIL.
-- [ ] **Step 2: Pin and implement the codec.** Write the 128-byte offset map and rate/level/vibrato/detune/key-
+- [x] **Step 2: Pin and implement the codec.** Write the 128-byte offset map and rate/level/vibrato/detune/key-
   follow tables in `patch.rs`/`sysex.rs` from the fetched specs/MAME record; implement nibble unpack/pack, message
   framing (accept 263 `0x30` and 264 `0x20`, canonical encode uses `0x20` slot `0x60`), raw-preserving patch
   accessors/setters, and `amp_env()` (line 1 DCA projection per builder-check ruling).
-- [ ] **Step 3: Run tests** — PASS; `cargo test -p acid-core` green.
-- [ ] **Step 4: Commit** — `feat(core): CZ-101 voice format and SysEx codec for CEAZY`.
+- [x] **Step 3: Run tests** — PASS; `cargo test -p acid-core` green.
+- [x] **Step 4: Commit** — `feat(core): CZ-101 voice format and SysEx codec for CEAZY`.
 
 ### Task 2: CEAZY phase-distortion engine and poly machine (acid-core)
 
@@ -290,3 +290,36 @@ clear); add `img/README.md` row + picture-session line; kill every app/Xvfb star
   plan written; branch `phase-63-ceazy` created from `phase-62-rename-junior-texzy` (`1408bf3`; baseline PR #111
   stacked — rebase/compare once it merges); the 232 SynthLib patches were downloaded into 10 categorised banks
   under `rust/crates/acid-app/ceazy_banks/` with `CREDITS.md`; no implementation code written yet — begin Task 1.
+
+- **Task 1 — done (2026-12-28).** Added `acid-core::ceazy` (`patch.rs`, `sysex.rs`, `mod.rs`; registered in `lib.rs`),
+  commit `b9145ab`. **What landed:** `PATCH_LEN` 128, `PackedCeazyVoice`, `CeazyPatch` with raw-byte-preserving
+  accessors/setters, `LineSelect`/`Modulation`/`VibratoWave`/`Waveform` catalogues (`ALL`/`index`/`from_index`/`name`),
+  `Step`/`StepEnvelope`, `amp_env()`, `default_patch()` (`CEAZY INIT`), `SysexError`, `ImportedCeazyVoices`,
+  `parse_sysex` (263/264 single or concatenated), `encode_single_voice` (264 canonical, program `0x60`), `encode_bank`.
+  **Rulings recorded while pinning the format against CZ.sysex.txt, CZ101_SYSEX_FORMAT.md, Kasploosh machine values,
+  MAME upd933.cpp, and the real SynthLib `METAL_BASS_1` sheet/dump:**
+  - Detune fine is the documented 6-bit nibble field stored left-shifted by two (`0x08` = fine 2, `0xFC` = fine 60); real
+    SynthLib/VirtualCZ dumps carry all fine bytes as multiples of four and the sheet reads `METAL_BASS_1`'s `0x08` as 2.
+  - Vibrato delay/rate/depth groups are three bytes `[value, low, high]` (the published tables print `[value, high, low]`);
+    values 25..99 are the published tables in data order and 0..24 the published pattern; the printed delay row 87 first
+    byte `67` is a typo for `57` and is corrected so encode/decode agree. Decode reads the value byte.
+  - Envelope encodings follow Kasploosh: DCA rate 0..119 -> 99 (above 99 extends to 106), DCA level 0 or value+28; DCW
+    rate byte+8; DCO level has the `0x40..0x43` gap. These reproduce the whole `METAL_BASS_1` sheet (including DCA
+    levels 85/95). `Step::sustain` is level bit 7 for all kinds (DCW's sustain mark; carried verbatim on DCA/DCO so a
+    decoded step re-encodes).
+  - Key follow decodes from the xMV table byte: every real SynthLib sheet matches the table value even where some dumps
+    leave the redundant xMD first byte undefined (`Analog bass 2` etc.); setters write both bytes. Unknown table bytes
+    decode 0; raw bytes stay untouched.
+  - Linear waveforms use code 0/1/2/4/5; Resonance I/II/III are waveform code 6 with the 3-bit window bits 1/2/3
+    (window = waveform byte 1 bit 0 + byte 2 bits 7:6, per MAME's uPD933 register view). Modulation is byte 2 bits 5:3
+    (4 = ring, 3 = noise); undocumented combinations (real dumps have 2 and 7) decode `Off` with bytes preserved. Line 2's
+    modulation bits are stored but ignored and not exposed. `Step`/`StepEnvelope` live in `patch.rs` for Task 2 to use.
+  - `amp_env()` seeds from line 1's DCA envelope (inverted rates for attack/decay/release, sustain/end level); the
+    `CEAZY INIT` default has `(0, 0, 1, 0)` and open full-level DCA/DCW / flat DCO 8-step envelopes.
+  - `parse_sysex` accepts strict concatenations of 263/264 messages (no gaps); canonical encode uses command `0x20` and
+    program `0x60`, so the 232 prepared SynthLib voices all round-trip their 128 logical bytes byte-for-byte while the two
+    messages with non-`0x60` program slots (`bass.syx`, `pads-strings.syx`) canonicalise only that slot byte.
+  **Tests:** `tests/ceazy_voice.rs` (12) and `tests/ceazy_sysex.rs` (7) pin offsets, envelope/vibrato/detune/key-follow
+  encodings, the `METAL_BASS_1` sheet and dump, 263/264/concatenated parsing, nibble order, malformed/foreign rejection,
+  raw round-trips and `CEAZY INIT`. **Gates (from `rust/`):** `cargo nextest run --workspace` 2900 passed / 1 skipped;
+  `cargo clippy --workspace --all-targets -- -D warnings` green; `cargo fmt --check` green. No app/Xvfb launched.
