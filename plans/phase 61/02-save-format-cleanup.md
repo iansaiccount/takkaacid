@@ -101,4 +101,4 @@ and `Rack::from_saved` handles an empty `devices` list with a default device.
 
 - **Planning** — done: player ruled whole save-format cleanup as a separate task; keep one current format with
   defaults, old songs load without crashing.
-- **Task 1 (Save-format cleanup)** — not started.
+- **Task 1 (Save-format cleanup)** — done (commit `f40f324`): deleted `SavedState::upgraded`, all `upgrade_*`/`migrate_*` functions, legacy fields (`cc_map`, top-level `bank`/`knobs`/`swing`/`kit`, legacy reverb/delay/knob/target forms), `LEGACY_FACTORY_CC`/`legacy_factory_ccs`, and old-version migration tests/fixture; `SavedDevice`/`SavedState` have serde defaults (empty `devices` builds default Acid in `sanitize`/`Rack::from_saved`), derived current `SavedTarget` serde, and short current-format docs. Added old-JSON-safe/default-device/legacy-target-clean-error tests. Guide migration claims on pages 12/17/20/24/25 updated with gone guards; `./docs/guide/check.sh` ok. Gates: `cargo nextest run --workspace` 2865 passed/1 skipped, `cargo clippy --workspace --all-targets -- -D warnings` green, `cargo fmt --check` green.
