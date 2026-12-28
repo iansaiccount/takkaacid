@@ -1097,8 +1097,8 @@ fn the_performance_map_sanitizes_duplicates_missing_devices_and_bounds() {
             sampler: Default::default(),
             muted: false,
             fm: Default::default(),
-            juno: Default::default(),
-            tx81z: Default::default(),
+            junior: Default::default(),
+            texzy: Default::default(),
             replayer: Default::default(),
             chopper: Default::default(),
             repeat_random: Default::default(),
@@ -1614,8 +1614,8 @@ fn sanitize_clamps_new_scopes_and_drops_missing_explicit_devices() {
             sampler: Default::default(),
             muted: false,
             fm: Default::default(),
-            juno: Default::default(),
-            tx81z: Default::default(),
+            junior: Default::default(),
+            texzy: Default::default(),
             replayer: Default::default(),
             chopper: Default::default(),
             repeat_random: Default::default(),
@@ -2824,12 +2824,12 @@ fn selectors_are_absolute_on_cc_and_cycle_on_note_and_drive_their_state() {
     assert_eq!(shared.drum_voice(), Drum::ALL[0]);
 }
 
-/// The `Algo` target is device-scoped, so a TX81Z device steps its own `tx81z_algo` over the TX81Z's eight algorithms
+/// The `Algo` target is device-scoped, so a TEXZY device steps its own `texzy_algo` over the TEXZY's eight algorithms
 /// rather than the DX7's thirty-two; the FM device beside it keeps its own selector untouched.
 #[test]
-fn algo_dispatch_routes_a_tx81z_device_to_its_own_selector() {
+fn algo_dispatch_routes_a_texzy_device_to_its_own_selector() {
     let mut rack = Rack::from_saved(&SavedState::default());
-    let index = must(rack.add(DeviceKind::Tx81z), "room for a TX81Z");
+    let index = must(rack.add(DeviceKind::Texzy), "room for a TEXZY");
     for i in 0..rack.devices().len() {
         rack.set_inputs(i, InputFilter::everything());
     }
@@ -2855,20 +2855,20 @@ fn algo_dispatch_routes_a_tx81z_device_to_its_own_selector() {
     );
     rack.performance().set_focus_device(number);
 
-    // Full CC is the last of the TX81Z's eight algorithms, not the FM's thirty-second. The first message meets the
+    // Full CC is the last of the TEXZY's eight algorithms, not the FM's thirty-second. The first message meets the
     // selector at its launch position (0) so pickup engages, as a hand would.
     assert!(apply_cc(&rack, "p", 0, 3, 0));
     assert!(apply_cc(&rack, "p", 0, 3, 127));
-    assert_eq!(shared.tx81z_algo(), 7);
+    assert_eq!(shared.texzy_algo(), 7);
     assert_eq!(fm.fm_algo(), 0, "the acid's selector is untouched");
     assert!(apply_cc(&rack, "p", 0, 3, 0));
-    assert_eq!(shared.tx81z_algo(), 0);
-    // The focused target resolves the same TX81Z device and stops at eight.
+    assert_eq!(shared.texzy_algo(), 0);
+    // The focused target resolves the same TEXZY device and stops at eight.
     assert!(apply_cc(&rack, "p", 0, 4, 0));
     assert!(apply_cc(&rack, "p", 0, 4, 127));
-    assert_eq!(shared.tx81z_algo(), 7, "eight algorithms, not thirty-two");
+    assert_eq!(shared.texzy_algo(), 7, "eight algorithms, not thirty-two");
 
-    // A note press cycles the selector and wraps within the TX81Z's eight.
+    // A note press cycles the selector and wraps within the TEXZY's eight.
     cc_map(
         &rack,
         vec![(
@@ -2894,7 +2894,7 @@ fn algo_dispatch_routes_a_tx81z_device_to_its_own_selector() {
         }],
     });
     let bus = rack.hold();
-    shared.set_tx81z_algo(7);
+    shared.set_texzy_algo(7);
     assert!(performance::apply(
         rack.performance(),
         &bus,
@@ -2906,7 +2906,7 @@ fn algo_dispatch_routes_a_tx81z_device_to_its_own_selector() {
         }
     ));
     assert_eq!(
-        shared.tx81z_algo(),
+        shared.texzy_algo(),
         0,
         "cycles past the eighth back to the first"
     );

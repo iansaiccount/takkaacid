@@ -11,10 +11,10 @@ use std::sync::{Arc, Mutex};
 use crate::device::DeviceKind;
 use crate::drum_dial::Dial;
 use crate::effects::{EffectKind, Routing};
-use crate::juno_banks::JunoVoice;
+use crate::junior_banks::JuniorVoice;
 use crate::notes::NoteQueue;
 use crate::repeat_random_control;
-use crate::tx81z_banks::Tx81zVoice;
+use crate::texzy_banks::TexzyVoice;
 use crate::ui::randomise::RandomMode;
 use crate::ui::scale::Scale;
 
@@ -24,7 +24,7 @@ use crate::amp_env::AmpEnvControl;
 use acid_core::adsr::AmpEnvSettings;
 use acid_core::drums::{Drum, FilterKind, Kit, default_kit};
 use acid_core::engine::DEFAULT_TUNING_KNOB;
-use acid_core::juno::JunoPatch;
+use acid_core::junior::JuniorPatch;
 use acid_core::lfo::{Dest, Setting, Shape, clamp_retrigger};
 use acid_core::oscillator::Waveform;
 use acid_core::pattern::{Grid, Pattern, Step};
@@ -40,8 +40,8 @@ pub const DEFAULT_BPM: f32 = 130.0;
 /// How many DX7 algorithms the `ALGO` selector chooses, derived from the core's routing table.
 pub const ALGO_COUNT: usize = acid_core::fm::ALGORITHMS.len();
 
-/// How many TX81Z algorithms the TX81Z `ALGO` selector chooses, derived from the core's routing table.
-pub const TX81Z_ALGO_COUNT: usize = acid_core::tx81z::ALGORITHMS.len();
+/// How many TEXZY algorithms the TEXZY `ALGO` selector chooses, derived from the core's routing table.
+pub const TEXZY_ALGO_COUNT: usize = acid_core::texzy::ALGORITHMS.len();
 
 /// Packs a drum edit mailbox: bit 63 valid, then the captured voice and the value/kind.
 const DRUM_REQUEST_VALID: u64 = 1 << 63;
@@ -354,8 +354,8 @@ pub struct Parameters {
     pub transpose: i32,
     /// The FM machine's `ALGO` selector, `0..31`.
     pub fm_algo: u8,
-    /// The TX81Z machine's `ALGO` selector, `0..7`.
-    pub tx81z_algo: u8,
+    /// The TEXZY machine's `ALGO` selector, `0..7`.
+    pub texzy_algo: u8,
     /// The machine's ADSR amp envelope, in knob positions.
     pub amp_env: AmpEnvSettings,
 }
@@ -692,8 +692,8 @@ pub fn default_stretch_live(kind: DeviceKind) -> bool {
         DeviceKind::Acid
         | DeviceKind::Drums
         | DeviceKind::Fm
-        | DeviceKind::Juno
-        | DeviceKind::Tx81z => false,
+        | DeviceKind::Junior
+        | DeviceKind::Texzy => false,
     }
 }
 
@@ -862,18 +862,18 @@ pub struct SharedState {
     want_fm_patch: Mutex<Option<crate::fm_banks::FmVoice>>,
     /// The bank-qualified FM voice last published into `fm_patch`; saved documents keep its bank.
     fm_voice: Mutex<Option<crate::fm_banks::FmVoice>>,
-    /// The Juno patch a `DeviceKind::Juno` device plays (the Juno voice is its own patch, like FM's).
-    pub juno_patch: ArcSwapOption<JunoPatch>,
-    /// The Juno voice this device is meant to play, by bank and name, until the UI thread resolves it.
-    want_juno_patch: Mutex<Option<JunoVoice>>,
-    /// The bank-qualified Juno voice last published into `juno_patch`; saved documents keep its bank.
-    juno_voice: Mutex<Option<JunoVoice>>,
-    /// The TX81Z patch a `DeviceKind::Tx81z` device plays (the TX81Z voice is its own patch, like FM's and Juno's).
-    pub tx81z_patch: ArcSwapOption<acid_core::tx81z::Tx81zPatch>,
-    /// The TX81Z voice this device is meant to play, by bank and name, until the UI thread resolves it.
-    want_tx81z_patch: Mutex<Option<Tx81zVoice>>,
-    /// The bank-qualified TX81Z voice last published into `tx81z_patch`; saved documents keep its bank.
-    tx81z_voice: Mutex<Option<Tx81zVoice>>,
+    /// The Junior patch a `DeviceKind::Junior` device plays (the Junior voice is its own patch, like FM's).
+    pub junior_patch: ArcSwapOption<JuniorPatch>,
+    /// The Junior voice this device is meant to play, by bank and name, until the UI thread resolves it.
+    want_junior_patch: Mutex<Option<JuniorVoice>>,
+    /// The bank-qualified Junior voice last published into `junior_patch`; saved documents keep its bank.
+    junior_voice: Mutex<Option<JuniorVoice>>,
+    /// The TEXZY patch a `DeviceKind::Texzy` device plays (the TEXZY voice is its own patch, like FM's and Junior's).
+    pub texzy_patch: ArcSwapOption<acid_core::texzy::TexzyPatch>,
+    /// The TEXZY voice this device is meant to play, by bank and name, until the UI thread resolves it.
+    want_texzy_patch: Mutex<Option<TexzyVoice>>,
+    /// The bank-qualified TEXZY voice last published into `texzy_patch`; saved documents keep its bank.
+    texzy_voice: Mutex<Option<TexzyVoice>>,
     /// The RE-PLAYER's one sample, named and length-stamped. `None` until a file is loaded: a new device is silent.
     replayer: ArcSwapOption<RePlayerSound>,
     /// The sample name this device is meant to play, until the frame that knows the rate decodes it.
@@ -912,10 +912,10 @@ pub struct SharedState {
     pub fm_algo: AtomicU8,
     /// Set by a saved-document load until the voice is resolved: the file's `ALGO` wins over the voice's stored algorithm.
     fm_algo_saved: AtomicBool,
-    /// The TX81Z machine's `ALGO` selector, `0..7`.
-    pub tx81z_algo: AtomicU8,
-    /// Set by a saved-document load until the TX81Z voice is resolved.
-    tx81z_algo_saved: AtomicBool,
+    /// The TEXZY machine's `ALGO` selector, `0..7`.
+    pub texzy_algo: AtomicU8,
+    /// Set by a saved-document load until the TEXZY voice is resolved.
+    texzy_algo_saved: AtomicBool,
     /// The patch this device is **meant** to be playing, by name, until the frame that knows the sample rate compiles it.
     ///
     /// A `Mutex` rather than an atomic because it holds a word: a document pours the name it carried here, and `main`'s
@@ -997,18 +997,18 @@ impl SharedState {
             | DeviceKind::RePlayer
             | DeviceKind::Chopper => AmpEnvSettings::sampler_launch(),
             DeviceKind::Fm
-            | DeviceKind::Tx81z
+            | DeviceKind::Texzy
             | DeviceKind::Acid
             | DeviceKind::Drums
-            | DeviceKind::Juno => AmpEnvSettings::fm_launch(),
+            | DeviceKind::Junior => AmpEnvSettings::fm_launch(),
         };
-        // A Juno device opens on the self-authored starter bank's first voice (`JUNO INIT`), so a machine added from the
+        // A Junior device opens on the self-authored starter bank's first voice (`JUNIOR INIT`), so a machine added from the
         // picker is audible at once: its patch is code, unlike a sampler's or a drum machine's, which wait for a frame
-        // that knows the sample rate. Every other kind starts with no Juno patch at all.
-        let (juno_patch, juno_voice) = match kind {
-            DeviceKind::Juno => {
-                let patch = crate::juno_patches::takka_first();
-                let voice = JunoVoice::takka(patch.name.clone());
+        // that knows the sample rate. Every other kind starts with no Junior patch at all.
+        let (junior_patch, junior_voice) = match kind {
+            DeviceKind::Junior => {
+                let patch = crate::junior_patches::takka_first();
+                let voice = JuniorVoice::takka(patch.name.clone());
                 (ArcSwapOption::new(Some(patch)), Some(voice))
             }
             DeviceKind::Acid
@@ -1016,16 +1016,16 @@ impl SharedState {
             | DeviceKind::Sampler
             | DeviceKind::PolySampler
             | DeviceKind::Fm
-            | DeviceKind::Tx81z
+            | DeviceKind::Texzy
             | DeviceKind::RePlayer
             | DeviceKind::Chopper => (ArcSwapOption::empty(), None),
         };
-        // A TX81Z device opens on its init voice, as a Juno opens on `JUNO INIT`: its patch is code, so a machine added
-        // from the picker is audible at once. Every other kind starts with no TX81Z patch at all.
-        let (tx81z_patch, tx81z_voice) = match kind {
-            DeviceKind::Tx81z => {
-                let patch = Arc::new(acid_core::tx81z::default_patch());
-                let voice = Tx81zVoice::takka(patch.name.clone());
+        // A TEXZY device opens on its init voice, as a Junior opens on `JUNIOR INIT`: its patch is code, so a machine added
+        // from the picker is audible at once. Every other kind starts with no TEXZY patch at all.
+        let (texzy_patch, texzy_voice) = match kind {
+            DeviceKind::Texzy => {
+                let patch = Arc::new(acid_core::texzy::default_patch());
+                let voice = TexzyVoice::takka(patch.name.clone());
                 (ArcSwapOption::new(Some(patch)), Some(voice))
             }
             DeviceKind::Acid
@@ -1033,7 +1033,7 @@ impl SharedState {
             | DeviceKind::Sampler
             | DeviceKind::PolySampler
             | DeviceKind::Fm
-            | DeviceKind::Juno
+            | DeviceKind::Junior
             | DeviceKind::RePlayer
             | DeviceKind::Chopper => (ArcSwapOption::empty(), None),
         };
@@ -1085,12 +1085,12 @@ impl SharedState {
             fm_patch: ArcSwapOption::empty(),
             want_fm_patch: Mutex::new(None),
             fm_voice: Mutex::new(None),
-            juno_patch,
-            want_juno_patch: Mutex::new(None),
-            juno_voice: Mutex::new(juno_voice),
-            tx81z_patch,
-            want_tx81z_patch: Mutex::new(None),
-            tx81z_voice: Mutex::new(tx81z_voice),
+            junior_patch,
+            want_junior_patch: Mutex::new(None),
+            junior_voice: Mutex::new(junior_voice),
+            texzy_patch,
+            want_texzy_patch: Mutex::new(None),
+            texzy_voice: Mutex::new(texzy_voice),
             replayer: ArcSwapOption::empty(),
             want_replayer_sound: Mutex::new(None),
             replayer_start: AtomicF32::new(0.0),
@@ -1109,8 +1109,8 @@ impl SharedState {
             chopper_amount: AtomicF32::new(DEFAULT_CHOPPER_AMOUNT),
             fm_algo: AtomicU8::new(0),
             fm_algo_saved: AtomicBool::new(false),
-            tx81z_algo: AtomicU8::new(0),
-            tx81z_algo_saved: AtomicBool::new(false),
+            texzy_algo: AtomicU8::new(0),
+            texzy_algo_saved: AtomicBool::new(false),
             // Nothing named yet: a device added from the picker opens on the first patch.
             want_patch: Mutex::new(None),
             // Flat, pitch-routed and no depth: a machine nobody has routed anything on is not modulated.
@@ -1257,7 +1257,7 @@ impl SharedState {
                 self.slots[index].kind().midi_setting(&self.slots[index])
             }),
             fm_algo: self.fm_algo(),
-            tx81z_algo: self.tx81z_algo(),
+            texzy_algo: self.texzy_algo(),
             amp_env: self.amp_env.get(),
         }
     }
@@ -1438,65 +1438,65 @@ impl SharedState {
             .store(algo.min((ALGO_COUNT - 1) as u8), Ordering::Relaxed);
     }
 
-    /// The TX81Z patch a TX81Z device plays, if one has been resolved.
-    pub fn tx81z_patch(&self) -> Option<Arc<acid_core::tx81z::Tx81zPatch>> {
-        self.tx81z_patch.load_full()
+    /// The TEXZY patch a TEXZY device plays, if one has been resolved.
+    pub fn texzy_patch(&self) -> Option<Arc<acid_core::texzy::TexzyPatch>> {
+        self.texzy_patch.load_full()
     }
 
-    /// The bank-qualified TX81Z voice a document or a pick asked for.
-    pub fn want_tx81z_patch(&self) -> Option<Tx81zVoice> {
-        self.want_tx81z_patch
+    /// The bank-qualified TEXZY voice a document or a pick asked for.
+    pub fn want_texzy_patch(&self) -> Option<TexzyVoice> {
+        self.want_texzy_patch
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .clone()
     }
 
-    /// The bank-qualified TX81Z voice last published into `tx81z_patch`.
-    pub fn tx81z_voice(&self) -> Option<Tx81zVoice> {
-        self.tx81z_voice
+    /// The bank-qualified TEXZY voice last published into `texzy_patch`.
+    pub fn texzy_voice(&self) -> Option<TexzyVoice> {
+        self.texzy_voice
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .clone()
     }
 
-    /// Mark the current `tx81z_algo` as a saved-file override, so resolving the saved voice does not overwrite it.
-    pub fn mark_tx81z_algo_saved(&self) {
-        self.tx81z_algo_saved.store(true, Ordering::Release);
+    /// Mark the current `texzy_algo` as a saved-file override, so resolving the saved voice does not overwrite it.
+    pub fn mark_texzy_algo_saved(&self) {
+        self.texzy_algo_saved.store(true, Ordering::Release);
     }
 
     /// Consume the saved-override marker: true once after a load, false otherwise.
-    pub fn take_tx81z_algo_saved(&self) -> bool {
-        self.tx81z_algo_saved.swap(false, Ordering::AcqRel)
+    pub fn take_texzy_algo_saved(&self) -> bool {
+        self.texzy_algo_saved.swap(false, Ordering::AcqRel)
     }
 
-    /// Ask for a TX81Z voice by bank and name; `None` means the first built-in voice.
-    pub fn set_want_tx81z_patch(&self, voice: Option<Tx81zVoice>) {
+    /// Ask for a TEXZY voice by bank and name; `None` means the first built-in voice.
+    pub fn set_want_texzy_patch(&self, voice: Option<TexzyVoice>) {
         *self
-            .want_tx81z_patch
+            .want_texzy_patch
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = voice;
     }
 
-    /// Publish a resolved TX81Z voice and its bank-qualified identity together.
-    pub fn set_tx81z_patch(&self, patch: Arc<acid_core::tx81z::Tx81zPatch>, voice: Tx81zVoice) {
-        self.tx81z_patch.store(Some(patch));
+    /// Publish a resolved TEXZY voice and its bank-qualified identity together.
+    pub fn set_texzy_patch(&self, patch: Arc<acid_core::texzy::TexzyPatch>, voice: TexzyVoice) {
+        self.texzy_patch.store(Some(patch));
         *self
-            .tx81z_voice
+            .texzy_voice
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(voice);
     }
 
-    /// The TX81Z `ALGO` selector value, `0..TX81Z_ALGO_COUNT`.
-    pub fn tx81z_algo(&self) -> u8 {
-        self.tx81z_algo
+    /// The TEXZY `ALGO` selector value, `0..TEXZY_ALGO_COUNT`.
+    pub fn texzy_algo(&self) -> u8 {
+        self.texzy_algo
             .load(Ordering::Relaxed)
-            .min((TX81Z_ALGO_COUNT - 1) as u8)
+            .min((TEXZY_ALGO_COUNT - 1) as u8)
     }
 
-    /// Set the TX81Z `ALGO` selector, clamped to `0..TX81Z_ALGO_COUNT`.
-    pub fn set_tx81z_algo(&self, algo: u8) {
-        self.tx81z_algo
-            .store(algo.min((TX81Z_ALGO_COUNT - 1) as u8), Ordering::Relaxed);
+    /// Set the TEXZY `ALGO` selector, clamped to `0..TEXZY_ALGO_COUNT`.
+    pub fn set_texzy_algo(&self, algo: u8) {
+        self.texzy_algo
+            .store(algo.min((TEXZY_ALGO_COUNT - 1) as u8), Ordering::Relaxed);
     }
 
     /// The RE-PLAYER's published sound, read like [`SharedState::patch`]: one owned `Arc` out of the swap, so the audio
@@ -1772,59 +1772,59 @@ impl SharedState {
         self.chopper_amount.set(amount);
     }
 
-    /// The Juno patch a Juno device plays, if one has been resolved.
-    pub fn juno_patch(&self) -> Option<Arc<JunoPatch>> {
-        self.juno_patch.load_full()
+    /// The Junior patch a Junior device plays, if one has been resolved.
+    pub fn junior_patch(&self) -> Option<Arc<JuniorPatch>> {
+        self.junior_patch.load_full()
     }
 
-    /// The bank-qualified Juno voice a document or a pick asked for.
-    pub fn want_juno_patch(&self) -> Option<JunoVoice> {
-        self.want_juno_patch
+    /// The bank-qualified Junior voice a document or a pick asked for.
+    pub fn want_junior_patch(&self) -> Option<JuniorVoice> {
+        self.want_junior_patch
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .clone()
     }
 
-    /// The bank-qualified Juno voice last published into `juno_patch`.
-    pub fn juno_voice(&self) -> Option<JunoVoice> {
-        self.juno_voice
+    /// The bank-qualified Junior voice last published into `junior_patch`.
+    pub fn junior_voice(&self) -> Option<JuniorVoice> {
+        self.junior_voice
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .clone()
     }
 
-    /// Ask for a Juno voice by bank and name; `None` means the first built-in voice.
-    pub fn set_want_juno_patch(&self, voice: Option<JunoVoice>) {
+    /// Ask for a Junior voice by bank and name; `None` means the first built-in voice.
+    pub fn set_want_junior_patch(&self, voice: Option<JuniorVoice>) {
         *self
-            .want_juno_patch
+            .want_junior_patch
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = voice;
     }
 
-    /// Publish a resolved Juno patch and its bank-qualified identity together.
-    pub fn set_juno_patch(&self, patch: Arc<JunoPatch>, voice: JunoVoice) {
+    /// Publish a resolved Junior patch and its bank-qualified identity together.
+    pub fn set_junior_patch(&self, patch: Arc<JuniorPatch>, voice: JuniorVoice) {
         // Loading a voice moves the shared `ADSR` box to the envelope that voice launches on — the same seed the
         // engine applies from the patch — so the box shows the voice's own attack/decay/sustain/release and the
         // machine hears it. A dial turn afterwards is the live override, as `adopt_patch` seeds the tone knobs.
         self.amp_env.set(patch.amp_env());
-        self.juno_patch.store(Some(patch));
+        self.junior_patch.store(Some(patch));
         *self
-            .juno_voice
+            .junior_voice
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(voice);
     }
 
-    /// Edit the live Juno patch and publish a fresh `Arc` so the audio thread adopts it.
+    /// Edit the live Junior patch and publish a fresh `Arc` so the audio thread adopts it.
     ///
     /// Keep the voice identity: a turn of a dial changes the sound, not which bank voice is loaded. Callers compare the
     /// value first — a frame that turns nothing must not re-seed the engine's voices.
-    pub fn edit_juno(&self, edit: impl FnOnce(&mut JunoPatch)) {
-        let mut patch = match self.juno_patch() {
+    pub fn edit_junior(&self, edit: impl FnOnce(&mut JuniorPatch)) {
+        let mut patch = match self.junior_patch() {
             Some(patch) => (*patch).clone(),
-            None => acid_core::juno::default_patch(),
+            None => acid_core::junior::default_patch(),
         };
         edit(&mut patch);
-        self.juno_patch.store(Some(Arc::new(patch)));
+        self.junior_patch.store(Some(Arc::new(patch)));
     }
 
     /// Publish a whole patch, and nothing else — the **reload** path, for the rate change that re-decodes every device's
@@ -2304,8 +2304,8 @@ mod tests {
             | DeviceKind::Sampler
             | DeviceKind::PolySampler
             | DeviceKind::Fm
-            | DeviceKind::Juno
-            | DeviceKind::Tx81z
+            | DeviceKind::Junior
+            | DeviceKind::Texzy
             | DeviceKind::RePlayer
             | DeviceKind::Chopper => true,
         }) {

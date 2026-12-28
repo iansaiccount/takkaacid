@@ -14,12 +14,12 @@ use acid_core::bank::PatternBank;
 use acid_core::drums::{Drum, FilterKind, Kit, default_kit};
 use acid_core::engine::{DEFAULT_TUNING_KNOB, DEFAULT_VOLUME_KNOB};
 use acid_core::fm::{PackedVoice, sysex};
-use acid_core::juno::PackedJunoVoice;
+use acid_core::junior::PackedJuniorVoice;
 use acid_core::lfo::{Dest, Setting, Shape, clamp_retrigger};
 use acid_core::oscillator::Waveform;
 use acid_core::sampler::LFOS;
+use acid_core::texzy::PackedTexzyVoice;
 use acid_core::timing::DEFAULT_BPM;
-use acid_core::tx81z::PackedTx81zVoice;
 use acid_core::voice::{
     DEFAULT_ACCENT_KNOB, DEFAULT_CUTOFF_KNOB, DEFAULT_DECAY_KNOB, DEFAULT_ENV_MOD_KNOB,
     DEFAULT_RESONANCE_KNOB,
@@ -30,7 +30,7 @@ use serde::{Deserialize, Serialize};
 use crate::device::{Device, DeviceKind, MAX_DEVICES, Rack, Scheme};
 use crate::effects::{EffectKind, Routing};
 use crate::fm_banks::{FmVoice, TAKKA_BANK};
-use crate::juno_banks::{JUNO_BANK, JunoVoice};
+use crate::junior_banks::{JUNIOR_BANK, JuniorVoice};
 use crate::knobs::Knob;
 use crate::midi::performance::{
     Binding, DeviceScope, EffectFocus, EffectScope, MAX_BINDINGS, MAX_LAYERS, MidiInput,
@@ -39,7 +39,7 @@ use crate::midi::performance::{
 use crate::midi::route::{Channel, Ports, Role};
 use crate::normalise::Normalise;
 use crate::state::{ALGO_COUNT, AtomicF32, EffectSlot, SharedState, a_live_source};
-use crate::tx81z_banks::{TX81Z_BANK, Tx81zVoice};
+use crate::texzy_banks::{TEXZY_BANK, TexzyVoice};
 
 /// Directory name under the data home.
 pub const APP_DIR: &str = "takka-acid";
@@ -170,12 +170,12 @@ pub struct SavedDevice {
     /// The machine's ADSR amp envelope; only the machines whose faces carry one write it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub amp_env: Option<SavedAmpEnv>,
-    /// The Juno machine's own half: selected bank-qualified voice, defaulting to `JUNO INIT`.
+    /// The Junior machine's own half: selected bank-qualified voice, defaulting to `JUNIOR INIT`.
     #[serde(default)]
-    pub juno: SavedJuno,
-    /// The TX81Z machine's own half: selected bank-qualified voice and `ALGO` override, defaulting to `TX81Z INIT`.
+    pub junior: SavedJunior,
+    /// The TEXZY machine's own half: selected bank-qualified voice and `ALGO` override, defaulting to `TEXZY INIT`.
     #[serde(default)]
-    pub tx81z: SavedTx81z,
+    pub texzy: SavedTexzy,
     /// The RE-PLAYER's own half: the stored sample's name, `START`, `REPITCH`, `RESTART` and both LFOs.
     #[serde(default)]
     pub replayer: SavedRePlayer,
@@ -251,54 +251,54 @@ impl Default for SavedFm {
     }
 }
 
-/// A Juno-106 machine's own half of a document.
+/// A JUNIOR machine's own half of a document.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct SavedJuno {
-    /// Selected voice name; `None` is `JUNO INIT`, the starter bank's first voice.
+pub struct SavedJunior {
+    /// Selected voice name; `None` is `JUNIOR INIT`, the starter bank's first voice.
     #[serde(default)]
     pub patch: Option<String>,
-    /// The bank key (`juno` or `user:<name>`); defaults to `juno`.
-    #[serde(default = "default_juno_bank")]
+    /// The bank key (`junior` or `user:<name>`); defaults to `junior`.
+    #[serde(default = "default_junior_bank")]
     pub bank: String,
 }
 
-fn default_juno_bank() -> String {
-    JUNO_BANK.to_string()
+fn default_junior_bank() -> String {
+    JUNIOR_BANK.to_string()
 }
 
-impl Default for SavedJuno {
+impl Default for SavedJunior {
     fn default() -> Self {
         Self {
             patch: None,
-            bank: default_juno_bank(),
+            bank: default_junior_bank(),
         }
     }
 }
 
-/// A TX81Z machine's own half of a document.
+/// A TEXZY machine's own half of a document.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct SavedTx81z {
-    /// Selected voice name; `None` is `TX81Z INIT`, the starter bank's first voice.
+pub struct SavedTexzy {
+    /// Selected voice name; `None` is `TEXZY INIT`, the starter bank's first voice.
     #[serde(default)]
     pub patch: Option<String>,
     /// The `ALGO` override, `0..8`.
     #[serde(default)]
     pub algo: u8,
-    /// The bank key (`tx81z`, `factory-a`…`factory-d`, or `user:<name>`); defaults to `tx81z`.
-    #[serde(default = "default_tx81z_bank")]
+    /// The bank key (`texzy`, `factory-a`…`factory-d`, or `user:<name>`); defaults to `texzy`.
+    #[serde(default = "default_texzy_bank")]
     pub bank: String,
 }
 
-fn default_tx81z_bank() -> String {
-    TX81Z_BANK.to_string()
+fn default_texzy_bank() -> String {
+    TEXZY_BANK.to_string()
 }
 
-impl Default for SavedTx81z {
+impl Default for SavedTexzy {
     fn default() -> Self {
         Self {
             patch: None,
             algo: 0,
-            bank: default_tx81z_bank(),
+            bank: default_texzy_bank(),
         }
     }
 }
@@ -737,8 +737,8 @@ impl Default for SavedDevice {
             fm: SavedFm::default(),
             clip_automation: Vec::new(),
             amp_env: None,
-            juno: SavedJuno::default(),
-            tx81z: SavedTx81z::default(),
+            junior: SavedJunior::default(),
+            texzy: SavedTexzy::default(),
             replayer: SavedRePlayer::default(),
             chopper: SavedChopper::default(),
             repeat_random: SavedRepeatRandom::default(),
@@ -748,8 +748,9 @@ impl Default for SavedDevice {
 }
 
 /// The save-file format this build writes. Documents with a smaller `version` load with serde defaults for missing
-/// fields; documents written by a newer build are refused cleanly. `55` appended `SavedTarget::RandomBox`.
-pub const SAVE_VERSION: u32 = 55;
+/// fields; documents written by a newer build are refused cleanly. `55` appended `SavedTarget::RandomBox`; `56` renamed
+/// the `JUNO`/`TX81Z` kinds and their saved device halves to `JUNIOR`/`TEXZY` (`junior`/`texzy`), with no legacy aliases.
+pub const SAVE_VERSION: u32 = 56;
 /// Everything that survives a restart.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -906,14 +907,14 @@ pub enum SavedTarget {
     Algo {
         device: SavedDeviceScope,
     },
-    JunoKnob {
+    JuniorKnob {
         device: SavedDeviceScope,
         knob: u8,
     },
-    JunoWave {
+    JuniorWave {
         device: SavedDeviceScope,
     },
-    JunoChorus {
+    JuniorChorus {
         device: SavedDeviceScope,
     },
     AmpEnv {
@@ -1152,14 +1153,14 @@ fn saved_target(target: PerformanceTarget) -> SavedTarget {
         P::Algo { device } => S::Algo {
             device: saved_scope(device),
         },
-        P::JunoKnob { device, knob } => S::JunoKnob {
+        P::JuniorKnob { device, knob } => S::JuniorKnob {
             device: saved_scope(device),
             knob: knob.index() as u8,
         },
-        P::JunoWave { device } => S::JunoWave {
+        P::JuniorWave { device } => S::JuniorWave {
             device: saved_scope(device),
         },
-        P::JunoChorus { device } => S::JunoChorus {
+        P::JuniorChorus { device } => S::JuniorChorus {
             device: saved_scope(device),
         },
         P::AmpEnv { device, control } => S::AmpEnv {
@@ -1321,14 +1322,14 @@ fn live_target(target: SavedTarget) -> Option<PerformanceTarget> {
         S::Algo { device } => P::Algo {
             device: live_scope(device),
         },
-        S::JunoKnob { device, knob } => P::JunoKnob {
+        S::JuniorKnob { device, knob } => P::JuniorKnob {
             device: live_scope(device),
-            knob: crate::juno_knobs::JunoKnob::from_index(usize::from(knob)),
+            knob: crate::junior_knobs::JuniorKnob::from_index(usize::from(knob)),
         },
-        S::JunoWave { device } => P::JunoWave {
+        S::JuniorWave { device } => P::JuniorWave {
             device: live_scope(device),
         },
-        S::JunoChorus { device } => P::JunoChorus {
+        S::JuniorChorus { device } => P::JuniorChorus {
             device: live_scope(device),
         },
         S::AmpEnv { device, control } => P::AmpEnv {
@@ -1870,8 +1871,8 @@ fn apply_device(saved: &SavedDevice, shared: &SharedState) {
     // A machine of another kind reads none of them, and the defaults are what it gets.
     apply_sampler(&saved.sampler, shared);
     apply_fm(&saved.fm, shared);
-    apply_juno(&saved.juno, shared);
-    apply_tx81z(&saved.tx81z, shared);
+    apply_junior(&saved.junior, shared);
+    apply_texzy(&saved.texzy, shared);
     apply_replayer(&saved.replayer, shared);
     apply_chopper(&saved.chopper, shared);
     apply_repeat_random(&saved.repeat_random, shared);
@@ -2045,8 +2046,8 @@ pub fn saved_device_from(device: &Device) -> SavedDevice {
             })
             .collect(),
         amp_env: saved_amp_env(&device.state),
-        juno: saved_juno(&device.state),
-        tx81z: saved_tx81z(&device.state),
+        junior: saved_junior(&device.state),
+        texzy: saved_texzy(&device.state),
         replayer: saved_replayer(&device.state),
         chopper: saved_chopper(&device.state),
         repeat_random: saved_repeat_random(&device.state),
@@ -2060,8 +2061,8 @@ fn saved_amp_env(shared: &SharedState) -> Option<SavedAmpEnv> {
         DeviceKind::Sampler
         | DeviceKind::PolySampler
         | DeviceKind::Fm
-        | DeviceKind::Juno
-        | DeviceKind::Tx81z
+        | DeviceKind::Junior
+        | DeviceKind::Texzy
         | DeviceKind::RePlayer
         | DeviceKind::Chopper => Some(SavedAmpEnv::from_settings(shared.amp_env())),
         DeviceKind::Acid | DeviceKind::Drums => None,
@@ -2088,8 +2089,8 @@ fn saved_sampler(shared: &SharedState) -> SavedSampler {
             DeviceKind::Acid
             | DeviceKind::Drums
             | DeviceKind::Fm
-            | DeviceKind::Juno
-            | DeviceKind::Tx81z
+            | DeviceKind::Junior
+            | DeviceKind::Texzy
             | DeviceKind::RePlayer
             | DeviceKind::Chopper => crate::state::DEFAULT_STRETCH,
         },
@@ -2098,8 +2099,8 @@ fn saved_sampler(shared: &SharedState) -> SavedSampler {
             DeviceKind::Acid
             | DeviceKind::Drums
             | DeviceKind::Fm
-            | DeviceKind::Juno
-            | DeviceKind::Tx81z
+            | DeviceKind::Junior
+            | DeviceKind::Texzy
             | DeviceKind::RePlayer
             | DeviceKind::Chopper => crate::state::DEFAULT_SAMPLE_LIVE,
         },
@@ -2139,63 +2140,63 @@ fn apply_fm(saved: &SavedFm, shared: &SharedState) {
     shared.mark_fm_algo_saved();
 }
 
-/// A Juno machine's own half: its selected voice (bank and name).
-fn saved_juno(shared: &SharedState) -> SavedJuno {
-    let voice = shared.juno_voice().or_else(|| shared.want_juno_patch());
-    SavedJuno {
+/// A Junior machine's own half: its selected voice (bank and name).
+fn saved_junior(shared: &SharedState) -> SavedJunior {
+    let voice = shared.junior_voice().or_else(|| shared.want_junior_patch());
+    SavedJunior {
         patch: shared
-            .juno_patch()
+            .junior_patch()
             .map(|patch| patch.name.clone())
             .filter(|name| !name.is_empty())
             .or_else(|| voice.as_ref().map(|voice| voice.name.clone())),
         bank: voice
             .map(|voice| voice.bank)
-            .unwrap_or_else(default_juno_bank),
+            .unwrap_or_else(default_junior_bank),
     }
 }
 
-/// The Juno half of a load: ask for the bank-qualified voice (resolved on the UI thread).
-fn apply_juno(saved: &SavedJuno, shared: &SharedState) {
+/// The Junior half of a load: ask for the bank-qualified voice (resolved on the UI thread).
+fn apply_junior(saved: &SavedJunior, shared: &SharedState) {
     let bank = if saved.bank.is_empty() {
-        JUNO_BANK.to_string()
+        JUNIOR_BANK.to_string()
     } else {
         saved.bank.clone()
     };
-    shared.set_want_juno_patch(saved.patch.as_ref().map(|name| JunoVoice {
+    shared.set_want_junior_patch(saved.patch.as_ref().map(|name| JuniorVoice {
         bank,
         name: name.clone(),
     }));
 }
 
-/// A TX81Z machine's own half: its selected voice (bank and name) and `ALGO` override.
-fn saved_tx81z(shared: &SharedState) -> SavedTx81z {
-    let voice = shared.tx81z_voice().or_else(|| shared.want_tx81z_patch());
-    SavedTx81z {
+/// A TEXZY machine's own half: its selected voice (bank and name) and `ALGO` override.
+fn saved_texzy(shared: &SharedState) -> SavedTexzy {
+    let voice = shared.texzy_voice().or_else(|| shared.want_texzy_patch());
+    SavedTexzy {
         patch: shared
-            .tx81z_patch()
+            .texzy_patch()
             .map(|patch| patch.name.clone())
             .filter(|name| !name.is_empty())
             .or_else(|| voice.as_ref().map(|voice| voice.name.clone())),
-        algo: shared.tx81z_algo(),
+        algo: shared.texzy_algo(),
         bank: voice
             .map(|voice| voice.bank)
-            .unwrap_or_else(default_tx81z_bank),
+            .unwrap_or_else(default_texzy_bank),
     }
 }
 
-/// The TX81Z half of a load: ask for the bank-qualified voice (resolved on the UI thread) and keep the saved `ALGO`.
-fn apply_tx81z(saved: &SavedTx81z, shared: &SharedState) {
+/// The TEXZY half of a load: ask for the bank-qualified voice (resolved on the UI thread) and keep the saved `ALGO`.
+fn apply_texzy(saved: &SavedTexzy, shared: &SharedState) {
     let bank = if saved.bank.is_empty() {
-        TX81Z_BANK.to_string()
+        TEXZY_BANK.to_string()
     } else {
         saved.bank.clone()
     };
-    shared.set_want_tx81z_patch(saved.patch.as_ref().map(|name| Tx81zVoice {
+    shared.set_want_texzy_patch(saved.patch.as_ref().map(|name| TexzyVoice {
         bank,
         name: name.clone(),
     }));
-    shared.set_tx81z_algo(saved.algo);
-    shared.mark_tx81z_algo_saved();
+    shared.set_texzy_algo(saved.algo);
+    shared.mark_texzy_algo_saved();
 }
 
 /// A RE-PLAYER's own half: the stored sample's name, `START`, both switches and both LFOs.
@@ -2221,8 +2222,8 @@ fn saved_replayer(shared: &SharedState) -> SavedRePlayer {
             | DeviceKind::Sampler
             | DeviceKind::PolySampler
             | DeviceKind::Fm
-            | DeviceKind::Juno
-            | DeviceKind::Tx81z
+            | DeviceKind::Junior
+            | DeviceKind::Texzy
             | DeviceKind::Chopper => crate::state::DEFAULT_STRETCH,
         },
         stretch_live: match shared.kind {
@@ -2232,8 +2233,8 @@ fn saved_replayer(shared: &SharedState) -> SavedRePlayer {
             | DeviceKind::Sampler
             | DeviceKind::PolySampler
             | DeviceKind::Fm
-            | DeviceKind::Juno
-            | DeviceKind::Tx81z
+            | DeviceKind::Junior
+            | DeviceKind::Texzy
             | DeviceKind::Chopper => crate::state::DEFAULT_SAMPLE_LIVE,
         },
     }
@@ -2251,8 +2252,8 @@ fn apply_replayer(saved: &SavedRePlayer, shared: &SharedState) {
         | DeviceKind::Sampler
         | DeviceKind::PolySampler
         | DeviceKind::Fm
-        | DeviceKind::Juno
-        | DeviceKind::Tx81z
+        | DeviceKind::Junior
+        | DeviceKind::Texzy
         | DeviceKind::Chopper => return,
     }
     shared.set_want_replayer_sound(saved.sample.clone());
@@ -2287,8 +2288,8 @@ fn saved_chopper(shared: &SharedState) -> SavedChopper {
         | DeviceKind::Sampler
         | DeviceKind::PolySampler
         | DeviceKind::Fm
-        | DeviceKind::Juno
-        | DeviceKind::Tx81z
+        | DeviceKind::Junior
+        | DeviceKind::Texzy
         | DeviceKind::RePlayer => (
             false,
             default_repeat_random_bars(),
@@ -2322,8 +2323,8 @@ fn saved_repeat_random(shared: &SharedState) -> SavedRepeatRandom {
         | DeviceKind::Sampler
         | DeviceKind::PolySampler
         | DeviceKind::Fm
-        | DeviceKind::Juno
-        | DeviceKind::Tx81z
+        | DeviceKind::Junior
+        | DeviceKind::Texzy
         | DeviceKind::RePlayer => SavedRepeatRandom {
             on: shared.repeat_random(),
             bars: shared.repeat_random_bars() as u8,
@@ -2374,8 +2375,8 @@ fn apply_chopper(saved: &SavedChopper, shared: &SharedState) {
         | DeviceKind::Sampler
         | DeviceKind::PolySampler
         | DeviceKind::Fm
-        | DeviceKind::Juno
-        | DeviceKind::Tx81z
+        | DeviceKind::Junior
+        | DeviceKind::Texzy
         | DeviceKind::RePlayer => return,
     }
     let name = saved.break_name.clone();
@@ -2407,8 +2408,8 @@ fn apply_repeat_random(saved: &SavedRepeatRandom, shared: &SharedState) {
         | DeviceKind::Sampler
         | DeviceKind::PolySampler
         | DeviceKind::Fm
-        | DeviceKind::Juno
-        | DeviceKind::Tx81z
+        | DeviceKind::Junior
+        | DeviceKind::Texzy
         | DeviceKind::RePlayer => {
             shared.set_repeat_random(saved.on);
             shared.set_repeat_random_bars(usize::from(saved.bars));
@@ -2434,8 +2435,8 @@ fn apply_sampler(saved: &SavedSampler, shared: &SharedState) {
         DeviceKind::Acid
         | DeviceKind::Drums
         | DeviceKind::Fm
-        | DeviceKind::Juno
-        | DeviceKind::Tx81z
+        | DeviceKind::Junior
+        | DeviceKind::Texzy
         | DeviceKind::RePlayer
         | DeviceKind::Chopper => {}
     }
@@ -2478,8 +2479,8 @@ pub fn shared_to_saved(shared: &SharedState, bank: PatternBank) -> SavedState {
         fm: saved_fm(shared),
         clip_automation: Vec::new(),
         amp_env: saved_amp_env(shared),
-        juno: saved_juno(shared),
-        tx81z: saved_tx81z(shared),
+        junior: saved_junior(shared),
+        texzy: saved_texzy(shared),
         replayer: saved_replayer(shared),
         chopper: saved_chopper(shared),
         repeat_random: saved_repeat_random(shared),
@@ -2901,10 +2902,10 @@ fn sanitize_amp_env(env: &mut SavedAmpEnv, kind: DeviceKind) {
         | DeviceKind::RePlayer
         | DeviceKind::Chopper => AmpEnvSettings::sampler_launch(),
         DeviceKind::Fm
-        | DeviceKind::Tx81z
+        | DeviceKind::Texzy
         | DeviceKind::Acid
         | DeviceKind::Drums
-        | DeviceKind::Juno => AmpEnvSettings::fm_launch(),
+        | DeviceKind::Junior => AmpEnvSettings::fm_launch(),
     };
     env.attack = sane(env.attack, 0.0, 1.0, fallback.attack);
     env.decay = sane(env.decay, 0.0, 1.0, fallback.decay);
@@ -2943,8 +2944,8 @@ fn sanitize_devices(state: &mut SavedState) {
             DeviceKind::Sampler
             | DeviceKind::PolySampler
             | DeviceKind::Fm
-            | DeviceKind::Juno
-            | DeviceKind::Tx81z
+            | DeviceKind::Junior
+            | DeviceKind::Texzy
             | DeviceKind::RePlayer
             | DeviceKind::Chopper => {
                 if let Some(env) = &mut device.amp_env {
@@ -3876,8 +3877,8 @@ pub fn load_vocoder_sample(
     crate::decoder::decode_any(&bytes, sample_rate)
 }
 
-/// The folder under the data directory where the vocoder's modulator samples live, one file each — the `fm`, `juno` and
-/// `tx81z` subdir pattern.
+/// The folder under the data directory where the vocoder's modulator samples live, one file each — the `fm`, `junior` and
+/// `texzy` subdir pattern.
 pub const VOCODER_DIR: &str = "vocoder";
 
 /// Where vocoder modulator samples live for this run: `<data>/vocoder`.
@@ -4222,8 +4223,8 @@ pub fn fill_replayer_samples(rack: &Rack, rate: f32, data_dir: &Path) -> Vec<Str
             | DeviceKind::Sampler
             | DeviceKind::PolySampler
             | DeviceKind::Fm
-            | DeviceKind::Juno
-            | DeviceKind::Tx81z
+            | DeviceKind::Junior
+            | DeviceKind::Texzy
             | DeviceKind::Chopper => continue,
         }
         let Some(name) = device.state.want_replayer_sound() else {
@@ -4258,8 +4259,8 @@ pub fn republish_replayer_samples(rack: &Rack, rate: f32, data_dir: &Path) -> Ve
             | DeviceKind::Sampler
             | DeviceKind::PolySampler
             | DeviceKind::Fm
-            | DeviceKind::Juno
-            | DeviceKind::Tx81z
+            | DeviceKind::Junior
+            | DeviceKind::Texzy
             | DeviceKind::Chopper => continue,
         }
         let Some(name) = device
@@ -4466,8 +4467,8 @@ pub fn fill_chopper_breaks(rack: &Rack, rate: f32, data_dir: &Path) -> Vec<Strin
             | DeviceKind::Sampler
             | DeviceKind::PolySampler
             | DeviceKind::Fm
-            | DeviceKind::Juno
-            | DeviceKind::Tx81z
+            | DeviceKind::Junior
+            | DeviceKind::Texzy
             | DeviceKind::RePlayer => continue,
         }
         let Some(name) = device.state.want_chopper_break() else {
@@ -4508,8 +4509,8 @@ pub fn republish_chopper_breaks(rack: &Rack, rate: f32, data_dir: &Path) -> Vec<
             | DeviceKind::Sampler
             | DeviceKind::PolySampler
             | DeviceKind::Fm
-            | DeviceKind::Juno
-            | DeviceKind::Tx81z
+            | DeviceKind::Junior
+            | DeviceKind::Texzy
             | DeviceKind::RePlayer => continue,
         }
         let brk = device.state.chopper_break();
@@ -4758,21 +4759,21 @@ pub fn list_fm_banks(data_dir: &Path) -> Vec<SavedFmBank> {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SavedJunoBank {
     pub name: String,
-    pub voices: Vec<PackedJunoVoice>,
+    pub voices: Vec<PackedJuniorVoice>,
 }
 
 /// One imported TX81Z SysEx bank as stored under `<data>/tx81z/<name>.json`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SavedTx81zBank {
     pub name: String,
-    pub voices: Vec<PackedTx81zVoice>,
+    pub voices: Vec<PackedTexzyVoice>,
 }
 
 /// Why importing a Juno-106 `.syx` file failed.
 #[derive(Debug)]
 pub enum JunoImportError {
     Read(std::io::Error),
-    Parsed(acid_core::juno::SysexError),
+    Parsed(acid_core::junior::SysexError),
     Name,
     Write(std::io::Error),
 }
@@ -4791,7 +4792,7 @@ impl std::fmt::Display for JunoImportError {
 }
 impl std::error::Error for JunoImportError {}
 
-/// The directory imported Juno banks live in.
+/// The directory imported Juno-106 banks live in, `<data>/juno`.
 pub fn juno_banks_dir(data_dir: &Path) -> PathBuf {
     data_dir.join("juno")
 }
@@ -4806,10 +4807,10 @@ fn unique_juno_bank_name(dir: &Path, wanted: &str) -> String {
     candidate
 }
 
-/// Import a Juno-106 `.syx` file into the user Juno bank folder. A taken name lands beside it; nothing is overwritten.
+/// Import a Juno-106 `.syx` file into the user JUNIOR bank folder. A taken name lands beside it; nothing is overwritten.
 pub fn import_juno_sysex(data_dir: &Path, source: &Path) -> Result<SavedJunoBank, JunoImportError> {
     let bytes = std::fs::read(source).map_err(JunoImportError::Read)?;
-    let parsed = acid_core::juno::parse_sysex(&bytes).map_err(JunoImportError::Parsed)?;
+    let parsed = acid_core::junior::parse_sysex(&bytes).map_err(JunoImportError::Parsed)?;
     let stem = source
         .file_stem()
         .and_then(|stem| stem.to_str())
@@ -4829,8 +4830,8 @@ pub fn import_juno_sysex(data_dir: &Path, source: &Path) -> Result<SavedJunoBank
     Ok(bank)
 }
 
-/// Every stored user Juno bank, ordered by name.
-pub fn list_juno_banks(data_dir: &Path) -> Vec<SavedJunoBank> {
+/// Every stored user JUNIOR bank, ordered by name.
+pub fn list_junior_banks(data_dir: &Path) -> Vec<SavedJunoBank> {
     let dir = juno_banks_dir(data_dir);
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Vec::new();
@@ -4851,7 +4852,7 @@ pub fn list_juno_banks(data_dir: &Path) -> Vec<SavedJunoBank> {
 #[derive(Debug)]
 pub enum Tx81zImportError {
     Read(std::io::Error),
-    Parsed(acid_core::tx81z::SysexError),
+    Parsed(acid_core::texzy::SysexError),
     Name,
     Write(std::io::Error),
 }
@@ -4870,7 +4871,7 @@ impl std::fmt::Display for Tx81zImportError {
 }
 impl std::error::Error for Tx81zImportError {}
 
-/// The directory imported TX81Z banks live in.
+/// The directory imported TX81Z banks live in, `<data>/tx81z`.
 pub fn tx81z_banks_dir(data_dir: &Path) -> PathBuf {
     data_dir.join("tx81z")
 }
@@ -4885,13 +4886,13 @@ fn unique_tx81z_bank_name(dir: &Path, wanted: &str) -> String {
     candidate
 }
 
-/// Import a TX81Z `.syx` bank into the user TX81Z bank folder. A taken name lands beside it; nothing is overwritten.
+/// Import a TX81Z `.syx` bank into the user TEXZY bank folder. A taken name lands beside it; nothing is overwritten.
 pub fn import_tx81z_sysex(
     data_dir: &Path,
     source: &Path,
 ) -> Result<SavedTx81zBank, Tx81zImportError> {
     let bytes = std::fs::read(source).map_err(Tx81zImportError::Read)?;
-    let parsed = acid_core::tx81z::parse_sysex(&bytes).map_err(Tx81zImportError::Parsed)?;
+    let parsed = acid_core::texzy::parse_sysex(&bytes).map_err(Tx81zImportError::Parsed)?;
     let stem = source
         .file_stem()
         .and_then(|stem| stem.to_str())
@@ -4911,8 +4912,8 @@ pub fn import_tx81z_sysex(
     Ok(bank)
 }
 
-/// Every stored user TX81Z bank, ordered by name.
-pub fn list_tx81z_banks(data_dir: &Path) -> Vec<SavedTx81zBank> {
+/// Every stored user TEXZY bank, ordered by name.
+pub fn list_texzy_banks(data_dir: &Path) -> Vec<SavedTx81zBank> {
     let dir = tx81z_banks_dir(data_dir);
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Vec::new();

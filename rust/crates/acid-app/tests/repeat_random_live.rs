@@ -34,8 +34,8 @@ fn rack_with(kind: DeviceKind, start: Pattern) -> (Rack, usize) {
         | DeviceKind::Sampler
         | DeviceKind::PolySampler
         | DeviceKind::Fm
-        | DeviceKind::Juno
-        | DeviceKind::Tx81z
+        | DeviceKind::Junior
+        | DeviceKind::Texzy
         | DeviceKind::RePlayer
         | DeviceKind::Chopper => rack.add(kind).expect("room for the device"),
     };
@@ -69,8 +69,8 @@ fn expected_roll(
         DeviceKind::Acid | DeviceKind::Sampler => randomise::randomised(live, seed, density, scale),
         DeviceKind::PolySampler
         | DeviceKind::Fm
-        | DeviceKind::Juno
-        | DeviceKind::Tx81z
+        | DeviceKind::Junior
+        | DeviceKind::Texzy
         | DeviceKind::RePlayer => match mode {
             RandomMode::Poly => randomise::randomised_chords(live, seed, density, scale),
             RandomMode::Mono => randomise::randomised_mono(live, seed, density, scale),
@@ -187,8 +187,8 @@ fn every_non_drum_kind_rerolls_at_a_bar_wrap_with_its_randomiser() {
             }
             DeviceKind::PolySampler
             | DeviceKind::Fm
-            | DeviceKind::Juno
-            | DeviceKind::Tx81z
+            | DeviceKind::Junior
+            | DeviceKind::Texzy
             | DeviceKind::RePlayer => {
                 let rolled = published.expect("a roll face publishes at the bar wrap");
                 assert_eq!(
@@ -211,8 +211,8 @@ fn chord_kinds_reroll_chords_or_mono_from_their_own_mode() {
     for kind in [
         DeviceKind::PolySampler,
         DeviceKind::Fm,
-        DeviceKind::Juno,
-        DeviceKind::Tx81z,
+        DeviceKind::Junior,
+        DeviceKind::Texzy,
         DeviceKind::RePlayer,
     ] {
         for mode in RandomMode::ALL {
@@ -613,8 +613,8 @@ fn every_non_drum_kind_paints_repeat_random_and_bars() {
             | DeviceKind::Sampler
             | DeviceKind::PolySampler
             | DeviceKind::Fm
-            | DeviceKind::Juno
-            | DeviceKind::Tx81z
+            | DeviceKind::Junior
+            | DeviceKind::Texzy
             | DeviceKind::RePlayer => {
                 assert!(
                     has("REPEAT RANDOM"),
@@ -644,8 +644,8 @@ fn the_repeat_random_cluster_fits_the_random_box_at_every_scale() {
                 | DeviceKind::Sampler
                 | DeviceKind::PolySampler
                 | DeviceKind::Fm
-                | DeviceKind::Juno
-                | DeviceKind::Tx81z
+                | DeviceKind::Junior
+                | DeviceKind::Texzy
                 | DeviceKind::RePlayer
                 | DeviceKind::Chopper => {}
             }

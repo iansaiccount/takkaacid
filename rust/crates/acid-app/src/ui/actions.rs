@@ -244,8 +244,8 @@ mod tests {
                     }
                     DeviceKind::PolySampler
                     | DeviceKind::Fm
-                    | DeviceKind::Juno
-                    | DeviceKind::Tx81z
+                    | DeviceKind::Junior
+                    | DeviceKind::Texzy
                     | DeviceKind::RePlayer => match mode {
                         RandomMode::Poly => {
                             randomise::randomised_chords(pattern, seed, density, scale)

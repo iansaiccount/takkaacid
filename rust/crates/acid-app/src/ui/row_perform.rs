@@ -24,8 +24,8 @@ pub(super) fn draw(
         | DeviceKind::Sampler
         | DeviceKind::PolySampler
         | DeviceKind::Fm
-        | DeviceKind::Juno
-        | DeviceKind::Tx81z
+        | DeviceKind::Junior
+        | DeviceKind::Texzy
         | DeviceKind::RePlayer
         | DeviceKind::Chopper => {
             device_box::draw(state, shared, ui, l, s, p);

@@ -1373,62 +1373,65 @@ fn a_poly_sampler_is_renamed_duplicated_coloured_routed_and_removed() {
     assert_eq!(rack.devices().len(), 2);
 }
 
-/// The Juno kind's predicates and its seeded init voice. A new Juno device is audible at once on `JUNO INIT`, reads
+/// The Junior kind's predicates and its seeded init voice. A new Junior device is audible at once on `JUNIOR INIT`, reads
 /// notes like the other roll faces, and has neither a kit nor a sample patch nor the two rack LFOs.
 #[test]
-fn a_juno_device_is_a_poly_roll_face_on_its_init_voice() {
+fn a_junior_device_is_a_poly_roll_face_on_its_init_voice() {
     use acid_app::device::{Device, DeviceKind};
 
-    assert_eq!(DeviceKind::Juno.name(), "JUNO");
-    assert!(DeviceKind::Juno.has_roll());
-    assert!(DeviceKind::Juno.accepts_midi_fx());
-    assert!(!DeviceKind::Juno.has_lfos());
-    assert!(!DeviceKind::Juno.has_patch());
-    assert!(!DeviceKind::Juno.has_kit());
+    assert_eq!(DeviceKind::Junior.name(), "JUNIOR");
+    assert!(DeviceKind::Junior.has_roll());
+    assert!(DeviceKind::Junior.accepts_midi_fx());
+    assert!(!DeviceKind::Junior.has_lfos());
+    assert!(!DeviceKind::Junior.has_patch());
+    assert!(!DeviceKind::Junior.has_kit());
 
-    let device = Device::new(DeviceKind::Juno, 3);
-    assert_eq!(device.name, "JUNO 3");
-    assert_eq!(device.kind(), DeviceKind::Juno);
-    assert_eq!(device.state.juno_patch().expect("seeded").name, "JUNO INIT");
+    let device = Device::new(DeviceKind::Junior, 3);
+    assert_eq!(device.name, "JUNIOR 3");
+    assert_eq!(device.kind(), DeviceKind::Junior);
     assert_eq!(
-        device.state.juno_voice().map(|voice| voice.name),
-        Some("JUNO INIT".to_string())
+        device.state.junior_patch().expect("seeded").name,
+        "JUNIOR INIT"
+    );
+    assert_eq!(
+        device.state.junior_voice().map(|voice| voice.name),
+        Some("JUNIOR INIT".to_string())
     );
     assert!(
         device.state.pattern().notes().next().is_some(),
-        "Juno opens on roll notes"
+        "Junior opens on roll notes"
     );
 }
 
-/// The TX81Z kind's predicates and its seeded init voice. A new TX81Z device is audible at once on `TX81Z INIT`, reads
+/// The TEXZY kind's predicates and its seeded init voice. A new TEXZY device is audible at once on `TEXZY INIT`, reads
 /// notes like the other roll faces, carries the FM output stage's two rack LFOs, and has neither a kit nor a sample patch.
 #[test]
-fn a_tx81z_device_is_a_poly_roll_face_on_its_init_voice() {
+fn a_texzy_device_is_a_poly_roll_face_on_its_init_voice() {
     use acid_app::device::{Device, DeviceKind};
 
-    assert_eq!(DeviceKind::Tx81z.name(), "TX81Z");
-    assert!(DeviceKind::Tx81z.has_roll());
-    assert!(DeviceKind::Tx81z.accepts_midi_fx());
-    assert!(DeviceKind::Tx81z.has_lfos());
-    assert!(!DeviceKind::Tx81z.has_patch());
-    assert!(!DeviceKind::Tx81z.has_kit());
-    assert!(DeviceKind::Tx81z.enabled(0));
-    assert!(!DeviceKind::Tx81z.enabled(acid_app::device::MAX_DEVICES));
+    assert_eq!(DeviceKind::Texzy.name(), "TEXZY");
+    assert!(DeviceKind::Texzy.has_roll());
+    assert!(DeviceKind::Texzy.accepts_midi_fx());
+    assert!(DeviceKind::Texzy.has_lfos());
+    assert!(!DeviceKind::Texzy.has_patch());
+    assert!(!DeviceKind::Texzy.has_kit());
+    assert!(DeviceKind::Texzy.enabled(0));
+    assert!(!DeviceKind::Texzy.enabled(acid_app::device::MAX_DEVICES));
 
-    let device = Device::new(DeviceKind::Tx81z, 3);
-    assert_eq!(device.name, "TX81Z 3");
-    assert_eq!(device.kind(), DeviceKind::Tx81z);
+    let device = Device::new(DeviceKind::Texzy, 3);
+    assert_eq!(device.name, "TEXZY 3");
+    assert_eq!(device.kind(), DeviceKind::Texzy);
     assert_eq!(
-        device.state.tx81z_patch().expect("seeded").name,
-        "TX81Z INIT"
+        device.state.texzy_patch().expect("seeded").name,
+        "TEXZY INIT"
     );
     assert_eq!(
-        device.state.tx81z_voice().map(|voice| voice.name),
-        Some("TX81Z INIT".to_string())
+        device.state.texzy_voice().map(|voice| voice.name),
+        Some("TEXZY INIT".to_string())
     );
     assert!(
         device.state.pattern().notes().next().is_some(),
-        "TX81Z opens on roll notes"
+        "TEXZY opens on roll notes"
     );
 }
 
@@ -1463,8 +1466,8 @@ fn the_eighth_device_kind_is_the_re_player() {
             | DeviceKind::Sampler
             | DeviceKind::PolySampler
             | DeviceKind::Fm
-            | DeviceKind::Juno
-            | DeviceKind::Tx81z => {
+            | DeviceKind::Junior
+            | DeviceKind::Texzy => {
                 assert!(!kind.has_sample(), "{kind:?} has no stored sample reload");
             }
         }

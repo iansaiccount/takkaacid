@@ -1100,8 +1100,8 @@ mod tests {
                     | DeviceKind::Sampler
                     | DeviceKind::PolySampler
                     | DeviceKind::Fm
-                    | DeviceKind::Juno
-                    | DeviceKind::Tx81z
+                    | DeviceKind::Junior
+                    | DeviceKind::Texzy
                     | DeviceKind::RePlayer
                     | DeviceKind::Chopper => assert!(
                         laid.kit.is_none(),

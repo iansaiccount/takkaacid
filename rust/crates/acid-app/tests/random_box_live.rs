@@ -20,8 +20,8 @@ fn has_random_box(kind: DeviceKind) -> bool {
         | DeviceKind::Sampler
         | DeviceKind::PolySampler
         | DeviceKind::Fm
-        | DeviceKind::Juno
-        | DeviceKind::Tx81z
+        | DeviceKind::Junior
+        | DeviceKind::Texzy
         | DeviceKind::RePlayer
         | DeviceKind::Chopper => true,
     }
@@ -306,8 +306,8 @@ fn the_random_box_is_one_lfo_box_wide_and_two_tall_on_every_non_drum_face() {
             | DeviceKind::Sampler
             | DeviceKind::PolySampler
             | DeviceKind::Fm
-            | DeviceKind::Juno
-            | DeviceKind::Tx81z
+            | DeviceKind::Junior
+            | DeviceKind::Texzy
             | DeviceKind::RePlayer => assert!(
                 centre_in(b.scale, shared.random_scale().name()),
                 "{kind:?}: the scale caption is not in its bottom-row cell"
@@ -405,8 +405,8 @@ fn the_random_box_fits_its_band_and_clears_its_neighbours_at_every_scale() {
                 | DeviceKind::Sampler
                 | DeviceKind::PolySampler
                 | DeviceKind::Fm
-                | DeviceKind::Juno
-                | DeviceKind::Tx81z
+                | DeviceKind::Junior
+                | DeviceKind::Texzy
                 | DeviceKind::RePlayer => {}
                 DeviceKind::Chopper => {
                     let reset = pattern_box::layout(&l, kind).reset;
@@ -442,8 +442,8 @@ fn the_random_box_fits_its_band_and_clears_its_neighbours_at_every_scale() {
                 | DeviceKind::Sampler
                 | DeviceKind::PolySampler
                 | DeviceKind::Fm
-                | DeviceKind::Juno
-                | DeviceKind::Tx81z
+                | DeviceKind::Junior
+                | DeviceKind::Texzy
                 | DeviceKind::Chopper => {}
                 DeviceKind::Drums => unreachable!(),
             }
@@ -460,7 +460,7 @@ fn the_mode_key_follows_the_focused_chord_devices_own_mode() {
     let screen_rect = design_screen();
     let l = layout(screen_rect);
     let first = SharedState::for_kind(DeviceKind::Fm);
-    let second = SharedState::for_kind(DeviceKind::Juno);
+    let second = SharedState::for_kind(DeviceKind::Junior);
     first.set_random_mode(RandomMode::Poly);
     second.set_random_mode(RandomMode::Mono);
     let cell = |number: usize, kind: DeviceKind, name: &str| StripCell {
@@ -476,12 +476,12 @@ fn the_mode_key_follows_the_focused_chord_devices_own_mode() {
     let mut panel = PanelState::default();
     panel.strip.cells = vec![
         cell(1, DeviceKind::Fm, "FM 1"),
-        cell(2, DeviceKind::Juno, "JUNO 2"),
+        cell(2, DeviceKind::Junior, "JUNIOR 2"),
     ];
     panel.strip.selected = 0;
     let ctx = Context::default();
     let fm = random_box::layout(&l, DeviceKind::Fm);
-    let juno = random_box::layout(&l, DeviceKind::Juno);
+    let junior = random_box::layout(&l, DeviceKind::Junior);
     let mode_caption =
         |frame: &eframe::egui::FullOutput, b: &random_box::RandomBoxLayout, label: &str| {
             painted_text_rects(frame)
@@ -498,11 +498,11 @@ fn the_mode_key_follows_the_focused_chord_devices_own_mode() {
     panel.strip.selected = 1;
     let frame = run_frame(&ctx, screen_rect, &mut panel, &second, vec![]);
     assert!(
-        mode_caption(&frame, &juno, "MONO"),
+        mode_caption(&frame, &junior, "MONO"),
         "the arriving chord device paints its own MONO caption"
     );
     assert!(
-        framed_rect_lit(&frame, &juno.mode),
+        framed_rect_lit(&frame, &junior.mode),
         "the arriving device's MONO mode key is lit"
     );
 
@@ -862,8 +862,8 @@ fn the_roll_mode_caption_fits_its_key_at_every_scale() {
         for kind in [
             DeviceKind::PolySampler,
             DeviceKind::Fm,
-            DeviceKind::Juno,
-            DeviceKind::Tx81z,
+            DeviceKind::Junior,
+            DeviceKind::Texzy,
             DeviceKind::RePlayer,
         ] {
             let (mut panel, shared) = face(kind);

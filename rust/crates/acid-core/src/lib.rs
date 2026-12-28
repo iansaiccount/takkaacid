@@ -15,7 +15,7 @@ pub mod factory;
 pub mod filter;
 pub mod fm;
 pub mod hi_q_stretch;
-pub mod juno;
+pub mod junior;
 pub mod lfo;
 pub mod limiter;
 pub mod live_stretch;
@@ -29,8 +29,8 @@ pub mod sampler;
 pub mod sequencer;
 pub mod stretch;
 pub mod timing;
-// TX81Z engine: fixed-point core follows the same Apache-2.0 MSFA reference as `fm` (see `NOTICE`).
-pub mod tx81z;
+// TEXZY engine: fixed-point core follows the same Apache-2.0 MSFA reference as `fm` (see `NOTICE`).
+pub mod texzy;
 pub mod voice;
 pub(crate) mod voice_pool;
 

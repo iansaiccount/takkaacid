@@ -1,7 +1,7 @@
 //! Shipped controller templates: catalogue shape, slot placement, the APC40 generation maps, and save/load.
 
 use acid_app::device::{DeviceKind, Rack};
-use acid_app::juno_knobs::{self, JunoKnob};
+use acid_app::junior_knobs::{self, JuniorKnob};
 use acid_app::midi::message::MidiEvent;
 use acid_app::midi::performance::{
     self, Binding, DeviceScope, EffectFocus, EffectScope, MidiInput, PerformanceMap,
@@ -10,7 +10,7 @@ use acid_app::midi::performance::{
 use acid_app::midi::route::Router;
 use acid_app::midi::templates::{self, TemplateTarget};
 use acid_app::persist;
-use acid_core::juno::{Chorus, Wave};
+use acid_core::junior::{Chorus, Wave};
 
 fn template_target(name: &str, input: MidiInput) -> TemplateTarget {
     let template = templates::by_name(name).unwrap();
@@ -1433,55 +1433,55 @@ fn two_active_templates_survive_a_save_and_load_and_focus_only_the_keyboard_port
     );
 }
 
-/// A hand-written template carrying the three Juno target helpers, the shape a future shipped Juno row would take.
-static JUNO_PROBE_BINDINGS: [templates::TemplateBinding; 3] = [
+/// A hand-written template carrying the three Junior target helpers, the shape a future shipped Junior row would take.
+static JUNIOR_PROBE_BINDINGS: [templates::TemplateBinding; 3] = [
     templates::TemplateBinding {
-        control: "JUNO CUT OFF",
+        control: "JUNIOR CUT OFF",
         input: MidiInput::Cc {
             channel: None,
             cc: 16,
         },
-        target: TemplateTarget::Direct(templates::focused_juno_knob(JunoKnob::Cutoff)),
+        target: TemplateTarget::Direct(templates::focused_junior_knob(JuniorKnob::Cutoff)),
     },
     templates::TemplateBinding {
-        control: "JUNO WAVE",
+        control: "JUNIOR WAVE",
         input: MidiInput::Cc {
             channel: None,
             cc: 17,
         },
-        target: TemplateTarget::Direct(templates::focused_juno_wave()),
+        target: TemplateTarget::Direct(templates::focused_junior_wave()),
     },
     templates::TemplateBinding {
-        control: "JUNO CHORUS",
+        control: "JUNIOR CHORUS",
         input: MidiInput::Cc {
             channel: None,
             cc: 18,
         },
-        target: TemplateTarget::Direct(templates::focused_juno_chorus()),
+        target: TemplateTarget::Direct(templates::focused_junior_chorus()),
     },
 ];
 
-static JUNO_PROBE_TEMPLATE: templates::ControllerTemplate = templates::ControllerTemplate {
-    name: "JUNO PROBE",
-    port_match: Some("JUNOPROBE"),
+static JUNIOR_PROBE_TEMPLATE: templates::ControllerTemplate = templates::ControllerTemplate {
+    name: "JUNIOR PROBE",
+    port_match: Some("JUNIORPROBE"),
     note_focus: false,
-    bindings: &JUNO_PROBE_BINDINGS,
+    bindings: &JUNIOR_PROBE_BINDINGS,
 };
 
 #[test]
-fn juno_targets_apply_to_the_focused_juno_and_drive_its_patch() {
+fn junior_targets_apply_to_the_focused_junior_and_drive_its_patch() {
     let mut rack = Rack::from_saved(&persist::SavedState::default());
-    let juno = rack.add(DeviceKind::Juno).unwrap();
-    let number = rack.devices()[juno].number;
+    let junior = rack.add(DeviceKind::Junior).unwrap();
+    let number = rack.devices()[junior].number;
     rack.performance().set_focus_device(number);
-    assert!(rack.apply_template(&JUNO_PROBE_TEMPLATE));
+    assert!(rack.apply_template(&JUNIOR_PROBE_TEMPLATE));
 
     // The Direct rows keep the focused scope, so dispatch follows the selected device.
     let map = rack.performance().map();
     for target in [
-        templates::focused_juno_knob(JunoKnob::Cutoff),
-        templates::focused_juno_wave(),
-        templates::focused_juno_chorus(),
+        templates::focused_junior_knob(JuniorKnob::Cutoff),
+        templates::focused_junior_wave(),
+        templates::focused_junior_chorus(),
     ] {
         assert!(
             map.binding_for_target(target).is_some(),
@@ -1489,11 +1489,17 @@ fn juno_targets_apply_to_the_focused_juno_and_drive_its_patch() {
         );
     }
 
-    // Sweeping the dial reaches the focused Juno's patch; the wave selector steps to PULSE; chorus toggles on press.
-    sweep(&rack, "JUNOPROBE", 0, 16);
-    assert_eq!(JunoKnob::Cutoff.read(&rack.devices()[juno].state), 1.0);
-    sweep(&rack, "JUNOPROBE", 0, 17);
-    assert_eq!(juno_knobs::wave(&rack.devices()[juno].state), Wave::Pulse);
-    assert!(apply_on_port(&rack, "JUNOPROBE", cc(0, 18, 127)));
-    assert_eq!(juno_knobs::chorus(&rack.devices()[juno].state), Chorus::One);
+    // Sweeping the dial reaches the focused Junior's patch; the wave selector steps to PULSE; chorus toggles on press.
+    sweep(&rack, "JUNIORPROBE", 0, 16);
+    assert_eq!(JuniorKnob::Cutoff.read(&rack.devices()[junior].state), 1.0);
+    sweep(&rack, "JUNIORPROBE", 0, 17);
+    assert_eq!(
+        junior_knobs::wave(&rack.devices()[junior].state),
+        Wave::Pulse
+    );
+    assert!(apply_on_port(&rack, "JUNIORPROBE", cc(0, 18, 127)));
+    assert_eq!(
+        junior_knobs::chorus(&rack.devices()[junior].state),
+        Chorus::One
+    );
 }

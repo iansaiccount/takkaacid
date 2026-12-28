@@ -989,9 +989,9 @@ impl TakkaApp {
                     panel_ui::sampler_panel::ZONE_SELECTOR_ID,
                 ))
             }),
-            device::DeviceKind::Juno => ctx.memory(|memory| {
+            device::DeviceKind::Junior => ctx.memory(|memory| {
                 memory.has_focus(panel_ui::stepper::focus_id(
-                    panel_ui::juno_panel::WAVE_SELECTOR_ID,
+                    panel_ui::junior_panel::WAVE_SELECTOR_ID,
                 ))
             }),
             device::DeviceKind::Acid => ctx.memory(|memory| {
@@ -1000,9 +1000,9 @@ impl TakkaApp {
                 ))
             }),
             device::DeviceKind::Drums => false,
-            device::DeviceKind::Tx81z => ctx.memory(|memory| {
+            device::DeviceKind::Texzy => ctx.memory(|memory| {
                 memory.has_focus(panel_ui::stepper::focus_id(
-                    panel_ui::tx81z_panel::ALGO_SELECTOR_ID,
+                    panel_ui::texzy_panel::ALGO_SELECTOR_ID,
                 ))
             }),
             device::DeviceKind::RePlayer => false,
@@ -1482,8 +1482,8 @@ impl TakkaApp {
                         | device::DeviceKind::Sampler
                         | device::DeviceKind::PolySampler
                         | device::DeviceKind::Fm
-                        | device::DeviceKind::Juno
-                        | device::DeviceKind::Tx81z
+                        | device::DeviceKind::Junior
+                        | device::DeviceKind::Texzy
                         | device::DeviceKind::RePlayer
                         | device::DeviceKind::Chopper => {
                             if let Some(demo) = demo::songs().into_iter().nth(index) {
@@ -1757,29 +1757,29 @@ impl TakkaApp {
             } else {
                 Vec::new()
             };
-            let juno_banks_needed = self.panel.patch_card.refresh
+            let junior_banks_needed = self.panel.patch_card.refresh
                 || self.rack.devices().iter().any(|device| {
-                    matches!(device.kind(), device::DeviceKind::Juno)
+                    matches!(device.kind(), device::DeviceKind::Junior)
                         && device
                             .state
-                            .want_juno_patch()
-                            .is_some_and(|want| device.state.juno_voice().as_ref() != Some(&want))
+                            .want_junior_patch()
+                            .is_some_and(|want| device.state.junior_voice().as_ref() != Some(&want))
                 });
-            let juno_banks = if juno_banks_needed {
-                acid_app::persist::list_juno_banks(&acid_app::persist::data_dir())
+            let junior_banks = if junior_banks_needed {
+                acid_app::persist::list_junior_banks(&acid_app::persist::data_dir())
             } else {
                 Vec::new()
             };
-            let tx81z_banks_needed = self.panel.patch_card.refresh
+            let texzy_banks_needed = self.panel.patch_card.refresh
                 || self.rack.devices().iter().any(|device| {
-                    matches!(device.kind(), device::DeviceKind::Tx81z)
+                    matches!(device.kind(), device::DeviceKind::Texzy)
                         && device
                             .state
-                            .want_tx81z_patch()
-                            .is_some_and(|want| device.state.tx81z_voice().as_ref() != Some(&want))
+                            .want_texzy_patch()
+                            .is_some_and(|want| device.state.texzy_voice().as_ref() != Some(&want))
                 });
-            let tx81z_banks = if tx81z_banks_needed {
-                acid_app::persist::list_tx81z_banks(&acid_app::persist::data_dir())
+            let texzy_banks = if texzy_banks_needed {
+                acid_app::persist::list_texzy_banks(&acid_app::persist::data_dir())
             } else {
                 Vec::new()
             };
@@ -1802,8 +1802,8 @@ impl TakkaApp {
                 }
                 acid_app::kits::fill_if_silent(&device.state, rate);
                 acid_app::fm_banks::fill_if_silent_with(&device.state, &fm_banks);
-                acid_app::juno_banks::fill_if_silent_with(&device.state, &juno_banks);
-                acid_app::tx81z_banks::fill_if_silent_with(&device.state, &tx81z_banks);
+                acid_app::junior_banks::fill_if_silent_with(&device.state, &junior_banks);
+                acid_app::texzy_banks::fill_if_silent_with(&device.state, &texzy_banks);
                 if let Some(voice) = device.state.want_fm_patch()
                     && device.state.fm_voice().as_ref() != Some(&voice)
                     && let Some(words) = acid_app::fm_banks::missing_notice_with(&voice, &fm_banks)
@@ -1811,21 +1811,21 @@ impl TakkaApp {
                     said = Some(words);
                     device.state.set_want_fm_patch(None);
                 }
-                if let Some(voice) = device.state.want_juno_patch()
-                    && device.state.juno_voice().as_ref() != Some(&voice)
+                if let Some(voice) = device.state.want_junior_patch()
+                    && device.state.junior_voice().as_ref() != Some(&voice)
                     && let Some(words) =
-                        acid_app::juno_banks::missing_notice_with(&voice, &juno_banks)
+                        acid_app::junior_banks::missing_notice_with(&voice, &junior_banks)
                 {
                     said = Some(words);
-                    device.state.set_want_juno_patch(None);
+                    device.state.set_want_junior_patch(None);
                 }
-                if let Some(voice) = device.state.want_tx81z_patch()
-                    && device.state.tx81z_voice().as_ref() != Some(&voice)
+                if let Some(voice) = device.state.want_texzy_patch()
+                    && device.state.texzy_voice().as_ref() != Some(&voice)
                     && let Some(words) =
-                        acid_app::tx81z_banks::missing_notice_with(&voice, &tx81z_banks)
+                        acid_app::texzy_banks::missing_notice_with(&voice, &texzy_banks)
                 {
                     said = Some(words);
-                    device.state.set_want_tx81z_patch(None);
+                    device.state.set_want_texzy_patch(None);
                 }
                 // The open draft is what this machine plays: `fill_if_silent` would resolve the saved name and
                 // overwrite the draft's published preview, especially after a provisional rename.
@@ -1898,9 +1898,10 @@ impl TakkaApp {
         if self.panel.patch_card.refresh {
             self.panel.patch_card.refresh = false;
             let banks = match self.panel.showing_kind() {
-                device::DeviceKind::Juno => {
-                    let banks = acid_app::persist::list_juno_banks(&acid_app::persist::data_dir());
-                    acid_app::juno_banks::banks(&banks)
+                device::DeviceKind::Junior => {
+                    let banks =
+                        acid_app::persist::list_junior_banks(&acid_app::persist::data_dir());
+                    acid_app::junior_banks::banks(&banks)
                 }
                 device::DeviceKind::Chopper => {
                     let breaks = acid_app::persist::list_breaks(&acid_app::persist::data_dir());
@@ -1915,9 +1916,9 @@ impl TakkaApp {
                     let banks = acid_app::persist::list_fm_banks(&acid_app::persist::data_dir());
                     acid_app::fm_banks::banks(&banks)
                 }
-                device::DeviceKind::Tx81z => {
-                    let banks = acid_app::persist::list_tx81z_banks(&acid_app::persist::data_dir());
-                    acid_app::tx81z_banks::banks(&banks)
+                device::DeviceKind::Texzy => {
+                    let banks = acid_app::persist::list_texzy_banks(&acid_app::persist::data_dir());
+                    acid_app::texzy_banks::banks(&banks)
                 }
             };
             self.panel.patch_card.banks = banks;
@@ -3049,16 +3050,16 @@ impl TakkaApp {
                     }
                 }
             }
-            device::Request::SetJunoPatch(voice) => {
+            device::Request::SetJuniorPatch(voice) => {
                 let dir = acid_app::persist::data_dir();
-                let banks = acid_app::persist::list_juno_banks(&dir);
-                let (identity, patch) = acid_app::juno_banks::resolve(Some(&voice), &banks);
+                let banks = acid_app::persist::list_junior_banks(&dir);
+                let (identity, patch) = acid_app::junior_banks::resolve(Some(&voice), &banks);
                 let device = self.rack.device();
-                if matches!(device.kind(), device::DeviceKind::Juno) {
+                if matches!(device.kind(), device::DeviceKind::Junior) {
                     // Keep the requested identity pending: if its bank vanished after the card was built, the next fill
-                    // sees the mismatch against the published voice, falls back to JUNO INIT and raises the notice.
-                    device.state.set_want_juno_patch(Some(voice));
-                    device.state.set_juno_patch(patch, identity);
+                    // sees the mismatch against the published voice, falls back to JUNIOR INIT and raises the notice.
+                    device.state.set_want_junior_patch(Some(voice));
+                    device.state.set_junior_patch(patch, identity);
                     self.panel.dirty = true;
                 }
             }
@@ -3072,7 +3073,7 @@ impl TakkaApp {
                         Ok(bank) => {
                             self.panel.patch_card.refresh = true;
                             self.notice(format!(
-                                "imported {} Juno voices from {}",
+                                "imported {} Junior voices from {}",
                                 bank.voices.len(),
                                 bank.name
                             ));
@@ -3081,21 +3082,21 @@ impl TakkaApp {
                     }
                 }
             }
-            device::Request::SetTx81zPatch(voice) => {
+            device::Request::SetTexzyPatch(voice) => {
                 let dir = acid_app::persist::data_dir();
-                let banks = acid_app::persist::list_tx81z_banks(&dir);
-                let (identity, patch) = acid_app::tx81z_banks::resolve(Some(&voice), &banks);
+                let banks = acid_app::persist::list_texzy_banks(&dir);
+                let (identity, patch) = acid_app::texzy_banks::resolve(Some(&voice), &banks);
                 let algo = patch.algorithm;
-                if let Some(words) = acid_app::tx81z_banks::missing_notice_with(&voice, &banks) {
+                if let Some(words) = acid_app::texzy_banks::missing_notice_with(&voice, &banks) {
                     self.notice(words);
                 }
                 let device = self.rack.device();
-                if matches!(device.kind(), device::DeviceKind::Tx81z) {
+                if matches!(device.kind(), device::DeviceKind::Texzy) {
                     // Keep the requested identity pending: if its bank vanished after the card was built, the next fill
-                    // sees the mismatch against the published voice, falls back to TX81Z INIT and raises the notice.
-                    device.state.set_want_tx81z_patch(Some(voice));
-                    device.state.set_tx81z_patch(patch, identity);
-                    device.state.set_tx81z_algo(algo);
+                    // sees the mismatch against the published voice, falls back to TEXZY INIT and raises the notice.
+                    device.state.set_want_texzy_patch(Some(voice));
+                    device.state.set_texzy_patch(patch, identity);
+                    device.state.set_texzy_algo(algo);
                     self.panel.dirty = true;
                 }
             }
@@ -3109,7 +3110,7 @@ impl TakkaApp {
                         Ok(bank) => {
                             self.panel.patch_card.refresh = true;
                             self.notice(format!(
-                                "imported {} TX81Z voices from {}",
+                                "imported {} TEXZY voices from {}",
                                 bank.voices.len(),
                                 bank.name
                             ));

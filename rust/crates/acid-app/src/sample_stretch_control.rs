@@ -74,8 +74,8 @@ pub fn control_id(kind: DeviceKind) -> Option<&'static str> {
         DeviceKind::Acid
         | DeviceKind::Drums
         | DeviceKind::Fm
-        | DeviceKind::Juno
-        | DeviceKind::Tx81z
+        | DeviceKind::Junior
+        | DeviceKind::Texzy
         | DeviceKind::Chopper => None,
     }
 }
@@ -92,8 +92,8 @@ pub fn quality_control_id(kind: DeviceKind) -> Option<&'static str> {
         DeviceKind::Acid
         | DeviceKind::Drums
         | DeviceKind::Fm
-        | DeviceKind::Juno
-        | DeviceKind::Tx81z
+        | DeviceKind::Junior
+        | DeviceKind::Texzy
         | DeviceKind::Chopper => None,
     }
 }
@@ -163,8 +163,8 @@ mod tests {
                 DeviceKind::Acid
                 | DeviceKind::Drums
                 | DeviceKind::Fm
-                | DeviceKind::Juno
-                | DeviceKind::Tx81z
+                | DeviceKind::Junior
+                | DeviceKind::Texzy
                 | DeviceKind::Chopper => None,
             };
             assert_eq!(control_id(kind), expected, "{kind:?} face id");
@@ -224,8 +224,8 @@ mod tests {
                 DeviceKind::Acid
                 | DeviceKind::Drums
                 | DeviceKind::Fm
-                | DeviceKind::Juno
-                | DeviceKind::Tx81z
+                | DeviceKind::Junior
+                | DeviceKind::Texzy
                 | DeviceKind::Chopper => None,
             };
             assert_eq!(quality_control_id(kind), expected, "{kind:?} face id");
