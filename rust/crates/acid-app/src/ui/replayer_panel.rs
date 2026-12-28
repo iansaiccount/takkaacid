@@ -1,23 +1,20 @@
 //! The RE-PLAYER's face: the six tone dials and `START`, `ADSR`, both LFO boxes, the shared performance row, the
-//! sample heading and card, and the `REPITCH`/`RESTART`/`STRETCH`/`QUALITY` keys in the performance band's upper row.
+//! sample heading and card, and the `REPITCH`/`RESTART`/`STRETCH`/`QUALITY` keys in the DEVICE box's bottom row.
 
 use std::path::Path;
 use std::sync::Arc;
 
 use eframe::egui::{self, Align2, Pos2, Rect, Ui, vec2};
 
+use crate::device::DeviceKind;
 use crate::normalise::Normalise;
 use crate::replayer_control::RePlayerControl;
 use crate::state::SharedState;
 
 use super::{
-    PanelState, controls, knob, layout, learn, modal, panel, row_env, row_lfo, row_perform,
-    sample_stretch, sampler_panel, text, theme, tips, transport,
+    PanelState, controls, device_box, knob, layout, learn, modal, panel, row_env, row_lfo,
+    row_perform, sample_stretch, sampler_panel, text, theme, tips, transport,
 };
-
-/// The width of one `REPITCH`/`RESTART`/`STRETCH`/`QUALITY` key in design pixels, and the gap between them.
-const KEY_WIDTH: f32 = 96.0;
-const KEY_GAP: f32 = 6.0;
 
 /// Sample card proportions, in design pixels: the patch card's corners and padding, with room for the waveform.
 const CARD_WIDTH: f32 = 0.62;
@@ -45,12 +42,12 @@ fn control_id(control: RePlayerControl) -> &'static str {
     }
 }
 
-/// The sample heading's cell in the open middle of the shared performance row.
-pub fn heading_cell(perform_area: Rect) -> Rect {
-    sampler_panel::heading_cell(perform_area)
+/// The sample heading's cell: the DEVICE box's top-row heading button.
+pub fn heading_cell(l: &layout::PanelLayout, kind: DeviceKind) -> Rect {
+    sampler_panel::heading_cell(l, kind)
 }
 
-/// The shared `STRETCH` key's slot in the upper row: after the catalogue's switch controls.
+/// The shared `STRETCH` key's slot in the DEVICE box's bottom row: after the catalogue's switch controls.
 fn stretch_slot() -> usize {
     RePlayerControl::ALL
         .iter()
@@ -63,23 +60,14 @@ fn quality_slot() -> usize {
     stretch_slot() + 1
 }
 
-/// How many switch keys share the performance band's upper row: the catalogue's switches, `STRETCH` and `QUALITY`.
-fn switch_count() -> f32 {
-    quality_slot() as f32 + 1.0
+/// How many switch keys share the DEVICE box's bottom row: the catalogue's switches, `STRETCH` and `QUALITY`.
+fn switch_count() -> usize {
+    quality_slot() + 1
 }
 
-/// The rect of one fixed switch slot in the performance band's upper row.
-fn switch_slot_rect(l: &layout::PanelLayout, s: f32, slot: usize) -> Rect {
-    let row = l.perform_top;
-    let gap = KEY_GAP * s;
-    let count = switch_count();
-    let width = (KEY_WIDTH * s)
-        .min((row.width() - gap * (count - 1.0)) / count)
-        .max(1.0);
-    Rect::from_min_size(
-        Pos2::new(row.left() + slot as f32 * (width + gap), row.top()),
-        vec2(width, row.height()),
-    )
+/// The rect of one fixed switch slot in the DEVICE box's bottom row.
+fn switch_slot_rect(l: &layout::PanelLayout, kind: DeviceKind, slot: usize) -> Rect {
+    device_box::key_cells(&device_box::layout(l, kind), switch_count())[slot]
 }
 
 /// Which switch slot a `RePlayerControl` occupies: the non-dial controls before it in `RePlayerControl::ALL`.
@@ -90,37 +78,34 @@ fn control_slot(control: RePlayerControl) -> usize {
         .count()
 }
 
-/// The rect of one of the catalogue's switch keys in the performance band's upper row.
-///
-/// The shared `STRETCH` key occupies the slot after the catalogue's switches, so adding a fourth switch widens the row
-/// rather than renumbering the keys already there.
-fn key_rect(l: &layout::PanelLayout, s: f32, control: RePlayerControl) -> Rect {
+/// The rect of one of the catalogue's switch keys in the DEVICE box's bottom row.
+fn key_rect(l: &layout::PanelLayout, kind: DeviceKind, control: RePlayerControl) -> Rect {
     match control {
         RePlayerControl::Start => Rect::NOTHING,
         RePlayerControl::Repitch | RePlayerControl::Restart => {
-            switch_slot_rect(l, s, control_slot(control))
+            switch_slot_rect(l, kind, control_slot(control))
         }
     }
 }
 
-/// The `REPITCH` key's rect in the performance band's upper row.
-pub fn repitch_rect(l: &layout::PanelLayout, s: f32) -> Rect {
-    key_rect(l, s, RePlayerControl::Repitch)
+/// The `REPITCH` key's rect in the DEVICE box's bottom row.
+pub fn repitch_rect(l: &layout::PanelLayout, kind: DeviceKind) -> Rect {
+    key_rect(l, kind, RePlayerControl::Repitch)
 }
 
-/// The `RESTART` key's rect in the performance band's upper row.
-pub fn restart_rect(l: &layout::PanelLayout, s: f32) -> Rect {
-    key_rect(l, s, RePlayerControl::Restart)
+/// The `RESTART` key's rect in the DEVICE box's bottom row.
+pub fn restart_rect(l: &layout::PanelLayout, kind: DeviceKind) -> Rect {
+    key_rect(l, kind, RePlayerControl::Restart)
 }
 
-/// The shared `STRETCH` key's rect: the third switch slot after `REPITCH` and `RESTART` in the upper row.
-pub fn stretch_rect(l: &layout::PanelLayout, s: f32) -> Rect {
-    switch_slot_rect(l, s, stretch_slot())
+/// The shared `STRETCH` key's rect: the third switch slot after `REPITCH` and `RESTART`.
+pub fn stretch_rect(l: &layout::PanelLayout, kind: DeviceKind) -> Rect {
+    switch_slot_rect(l, kind, stretch_slot())
 }
 
-/// The shared `QUALITY` key's rect: the fourth switch slot, immediately right of `STRETCH` in the upper row.
-pub fn quality_rect(l: &layout::PanelLayout, s: f32) -> Rect {
-    switch_slot_rect(l, s, quality_slot())
+/// The shared `QUALITY` key's rect: the fourth switch slot, immediately right of `STRETCH`.
+pub fn quality_rect(l: &layout::PanelLayout, kind: DeviceKind) -> Rect {
+    switch_slot_rect(l, kind, quality_slot())
 }
 
 /// The sample card's rect inside `panel`: centred, as wide as its waveform wants, and no taller than a card.
@@ -301,7 +286,7 @@ pub(super) fn draw(
     }
     draw_start(state, shared, ui, l, s, p, device, learning, &performance);
     row_env::draw(state, shared, ui, l, s, p, "replayer-amp-knob");
-    let heading = heading_cell(l.perform.area);
+    let heading = heading_cell(l, state.showing_kind());
     draw_heading(state, shared, ui, heading, s, p);
     row_lfo::draw(state, shared, ui, l, s, p, "replayer-lfo");
     row_perform::draw(state, shared, ui, l, s, p);
@@ -389,11 +374,12 @@ fn draw_keys(
     learning: bool,
     performance: &Arc<crate::midi::performance::PerformanceState>,
 ) {
+    let kind = state.showing_kind();
     for control in RePlayerControl::ALL
         .into_iter()
         .filter(|control| !control.is_dial())
     {
-        let rect = key_rect(l, s, control);
+        let rect = key_rect(l, kind, control);
         let target = control.learn_target(device);
         let lit = match control {
             RePlayerControl::Repitch => shared.replayer_repitch(),
@@ -435,8 +421,8 @@ fn draw_keys(
             }
         }
     }
-    sample_stretch::draw(state, shared, ui, stretch_rect(l, s), s, p, learning);
-    sample_stretch::draw_quality(state, shared, ui, quality_rect(l, s), s, p, learning);
+    sample_stretch::draw(state, shared, ui, stretch_rect(l, kind), s, p, learning);
+    sample_stretch::draw_quality(state, shared, ui, quality_rect(l, kind), s, p, learning);
 }
 
 /// What the sample heading says: the loaded sample's name, `MISSING` when a saved name has no audio behind it, and

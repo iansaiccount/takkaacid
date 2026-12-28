@@ -1836,6 +1836,7 @@ mod tests {
             dest: Dest::Pan,
             depth: 1.0,
             retrigger: steps,
+            on: true,
         }
     }
 
@@ -1925,6 +1926,167 @@ mod tests {
         player.render(&mut vec![0.0f32; 4_800]);
         assert_eq!(player.machine.sounding(), 0);
         assert_eq!(player.machine.held().count(), 0);
+    }
+
+    fn audible_patch() -> Arc<Patch> {
+        let sample: Arc<[f32]> = Arc::from(
+            (0..4_800)
+                .map(|i| (std::f32::consts::TAU * 220.0 * i as f32 / 48_000.0).sin() * 0.5)
+                .collect::<Vec<f32>>(),
+        );
+        Arc::new(Patch {
+            name: "AUDIBLE".to_string(),
+            zones: vec![Zone {
+                sample,
+                root_hz: 440.0,
+                key_low: 0,
+                key_high: 127,
+                level: 1.0,
+                region: Region::whole(4_800),
+            }],
+            launch: Tone::LAUNCH,
+        })
+    }
+
+    fn render_sampler_lfo(setting: Setting) -> Vec<f32> {
+        let mut machine = SamplerMachine::new(48_000.0, audible_patch());
+        machine.set_params(Tone::LAUNCH, [setting, Setting::default()], 0);
+        machine.note_on(69, 1.0);
+        let mut out = vec![0.0f32; 2_048];
+        machine.render(&mut out);
+        out
+    }
+
+    #[test]
+    fn an_off_lfo_leaves_the_sampler_unmodulated_and_turning_it_on_restores_modulation() {
+        for dest in [Dest::Pitch, Dest::Cutoff] {
+            let off = Setting {
+                rate: 0.8,
+                shape: crate::lfo::Shape::Saw,
+                dest,
+                depth: 1.0,
+                retrigger: 0,
+                on: false,
+            };
+            let baseline = Setting { depth: 0.0, ..off };
+
+            let mut machine = SamplerMachine::new(48_000.0, audible_patch());
+            machine.set_params(Tone::LAUNCH, [off, Setting::default()], 0);
+            machine.note_on(69, 1.0);
+            let mut first = vec![0.0f32; 2_048];
+            machine.render(&mut first);
+            assert_eq!(
+                first,
+                render_sampler_lfo(baseline),
+                "{dest:?}: an off LFO renders exactly the unmodulated sound"
+            );
+
+            machine.set_params(
+                Tone::LAUNCH,
+                [Setting { on: true, ..off }, Setting::default()],
+                0,
+            );
+            let mut second = vec![0.0f32; 2_048];
+            machine.render(&mut second);
+
+            let mut unmodulated = SamplerMachine::new(48_000.0, audible_patch());
+            unmodulated.set_params(Tone::LAUNCH, [baseline, Setting::default()], 0);
+            unmodulated.note_on(69, 1.0);
+            let mut reference = vec![0.0f32; 4_096];
+            unmodulated.render(&mut reference);
+            assert!(
+                second
+                    .iter()
+                    .zip(&reference[2_048..])
+                    .any(|(a, b)| (a - b).abs() > 1e-4),
+                "{dest:?}: turning the LFO on restores modulation"
+            );
+        }
+
+        // PAN is the mixer's destination, not part of the mono voice sum: read the machine's pan request instead.
+        let pan_off = Setting {
+            rate: 0.8,
+            shape: crate::lfo::Shape::Saw,
+            dest: Dest::Pan,
+            depth: 1.0,
+            retrigger: 0,
+            on: false,
+        };
+        let pan_baseline = Setting {
+            depth: 0.0,
+            ..pan_off
+        };
+        let mut panned = SamplerMachine::new(48_000.0, audible_patch());
+        let mut buf = vec![0.0f32; 2_048];
+        panned.set_params(Tone::LAUNCH, [pan_baseline, Setting::default()], 0);
+        panned.note_on(69, 1.0);
+        panned.render(&mut buf);
+        let baseline_pan = panned.pan();
+        let mut panned_off = SamplerMachine::new(48_000.0, audible_patch());
+        panned_off.set_params(Tone::LAUNCH, [pan_off, Setting::default()], 0);
+        panned_off.note_on(69, 1.0);
+        panned_off.render(&mut buf);
+        assert_eq!(
+            panned_off.pan(),
+            baseline_pan,
+            "an off PAN LFO matches the depth-zero pan baseline"
+        );
+        panned_off.set_params(
+            Tone::LAUNCH,
+            [
+                Setting {
+                    on: true,
+                    ..pan_off
+                },
+                Setting::default(),
+            ],
+            0,
+        );
+        panned_off.render(&mut buf);
+        assert!(
+            (panned_off.pan() - baseline_pan).abs() > 1e-4,
+            "turning the PAN LFO on restores pan modulation"
+        );
+    }
+
+    #[test]
+    fn an_off_lfo_one_puts_no_offset_on_lfo_two_rate() {
+        let routed = Setting {
+            rate: 0.8,
+            shape: crate::lfo::Shape::Saw,
+            dest: Dest::Lfo2Rate,
+            depth: 1.0,
+            retrigger: 0,
+            on: false,
+        };
+        let not_routed = Setting {
+            dest: Dest::Pitch,
+            ..routed
+        };
+        let lfo2 = Setting {
+            rate: 0.5,
+            shape: crate::lfo::Shape::Sine,
+            dest: Dest::Amp,
+            depth: 1.0,
+            retrigger: 0,
+            on: true,
+        };
+        let mut routed_machine = SamplerMachine::new(48_000.0, audible_patch());
+        routed_machine.set_params(Tone::LAUNCH, [routed, lfo2], 0);
+        routed_machine.note_on(69, 1.0);
+        let mut routed_out = vec![0.0f32; 2_048];
+        routed_machine.render(&mut routed_out);
+
+        let mut plain_machine = SamplerMachine::new(48_000.0, audible_patch());
+        plain_machine.set_params(Tone::LAUNCH, [not_routed, lfo2], 0);
+        plain_machine.note_on(69, 1.0);
+        let mut plain_out = vec![0.0f32; 2_048];
+        plain_machine.render(&mut plain_out);
+
+        assert_eq!(
+            routed_out, plain_out,
+            "with LFO 1 off, routing it at LFO 2's rate must not offset LFO 2"
+        );
     }
 
     #[test]

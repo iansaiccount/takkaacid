@@ -188,11 +188,10 @@ pub fn tape_cells(top: Rect) -> [Rect; TAPE_COUNT] {
     cells
 }
 
-/// The tempo section: one plate holding the number and the two nudge keys, stacked with `+` above `−` at its left.
+/// The tempo section's three cells: the nudge-down arrow, the readout well and the nudge-up arrow.
 ///
-/// The pair used to flank the number, one on each side, and at the band's left edge of the deck they read as two loose keys
-/// rather than as the tempo's. Stacked inside the section they cannot: the two half-band keys add up to the section's own
-/// height, and the plate behind all three says they belong together.
+/// The two arrow keys are stacked in half-band cells at the left of the well (`+`/up above `−`/down), like every other
+/// up/down selector; no plate surrounds the section.
 pub fn tempo_stepper_cells(top: Rect) -> [Rect; TEMPO_STEPPER_CELLS] {
     // Each key is half the band, so the pair is exactly the section's height.
     let half = (top.height() * 0.5).max(1.0);
@@ -205,15 +204,6 @@ pub fn tempo_stepper_cells(top: Rect) -> [Rect; TEMPO_STEPPER_CELLS] {
     let up = Rect::from_min_size(Pos2::new(x, top.top()), egui::vec2(half, half));
     let down = Rect::from_min_size(Pos2::new(x, top.bottom() - half), egui::vec2(half, half));
     [down, well, up]
-}
-
-/// The plate the three share: the pair and the number, with a little air around them.
-pub fn tempo_section_rect(top: Rect) -> Rect {
-    let cells = tempo_stepper_cells(top);
-    Rect::from_min_max(
-        Pos2::new(cells[2].left() - 2.0 * top.height() / 56.0, top.top()),
-        Pos2::new(cells[1].right(), top.bottom()),
-    )
 }
 
 /// The pattern display well: the band's right wall, where it has always been.
@@ -276,14 +266,6 @@ pub fn paint_panel(painter: &Painter, layout: &PanelLayout, p: &theme::Palette) 
         theme::legend(20.0 * s),
         p.silkscreen,
     );
-    // A thin rule closing off the top strip, so the knobs sit under a line like silkscreen does.
-    painter.line_segment(
-        [
-            Pos2::new(layout.top.left(), layout.top.bottom()),
-            Pos2::new(layout.top.right(), layout.top.bottom()),
-        ],
-        p.silkscreen_stroke(1.0 * s),
-    );
 }
 
 #[cfg(test)]
@@ -299,6 +281,41 @@ mod tests {
         assert!(screws.iter().all(|p| panel.contains(*p)));
         assert!(screws[0].x < panel.center().x && screws[0].y < panel.center().y);
         assert!(screws[3].x > panel.center().x && screws[3].y > panel.center().y);
+    }
+
+    #[test]
+    fn the_bands_clear_the_corner_screws() {
+        use crate::ui::theme;
+        for size in [
+            theme::DESIGN_SIZE * 0.65,
+            theme::DESIGN_SIZE,
+            theme::DESIGN_SIZE * 1.6,
+        ] {
+            let window = Rect::from_min_size(Pos2::ZERO, size);
+            let l = layout::layout(window);
+            let scale = l.panel.width() / theme::DESIGN_SIZE.x;
+            let radius = theme::SCREW_RADIUS * scale;
+            let screws: Vec<Rect> = screw_positions(l.panel)
+                .into_iter()
+                .map(|pos| Rect::from_center_size(pos, egui::vec2(radius * 2.0, radius * 2.0)))
+                .collect();
+            for band in [
+                l.strip,
+                l.top,
+                l.knobs.area,
+                l.perform_top.union(l.perform),
+                l.steps,
+                l.switches,
+                l.transport,
+            ] {
+                for screw in &screws {
+                    assert!(
+                        !band.intersects(*screw),
+                        "a band overlaps a corner screw at {size:?}: {band:?} / {screw:?}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]

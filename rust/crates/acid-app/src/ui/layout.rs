@@ -16,35 +16,16 @@ use super::{boxed, theme};
 pub const KNOB_COUNT: usize = crate::knobs::Knob::ALL.len();
 /// Controls in the amp-envelope row under the tone row: the catalogue's length.
 pub const AMP_ENV_COUNT: usize = crate::amp_env::AmpEnvControl::ALL.len();
-/// Controls in the performance row: the played keys on the left, the dials on the right.
-///
-/// Both counts are the catalogue's (`ui::perform`), so a control added there widens its own cluster instead of quietly joining
-/// the other one.
-pub const PERFORM_COUNT: usize = super::perform::Perform::ALL.len();
-/// Its left group: octave down, octave up, clear and shuffle — the things played while the pattern runs.
-pub const PERFORM_LEFT: usize = super::perform::Perform::LEFT.len();
-/// Its right group: the controls (randomise, density, scale) that shape the next roll.
-pub const PERFORM_RIGHT: usize = super::perform::Perform::RIGHT.len();
-/// How wide a left-cluster performance cell is, as a multiple of the row's height: enough for a knob and its caption,
-/// tight enough that the cluster reads as one group.
-const PERFORM_CELL_WIDTH: f32 = 1.35;
 /// Design height of the shared performance row, the bottom row of the band on every face.
 pub const PERFORM_ROW_HEIGHT: f32 = 62.0;
-/// Design height of the performance band: a 30 px upper row, the 6 px gap and the 62 px shared row.
-pub const PERFORM_BAND_HEIGHT: f32 = 98.0;
-/// Design widths of the upper-row cluster and the gap between its cells, in design pixels. The shared right cluster
-/// derives its alignment from these, so `RANDOM` sits under `REPEAT RANDOM` and `SCALE` (or the CHOPPER's `AMOUNT`)
-/// ends at `BARS`'s right wall.
-pub const UPPER_GAP: f32 = theme::GAP;
+/// Design widths of the upper-row cells, in design pixels. The `RANDOM` box derives its top-row cells from these so
+/// `REPEAT RANDOM` and `BARS` fit the box.
 pub const REPEAT_RANDOM_WIDTH: f32 = 132.0;
 pub const BARS_WIDTH: f32 = 100.0;
-pub const RESET_WIDTH: f32 = 104.0;
 /// Design height of the upper row above the shared performance row.
 pub const PERFORM_TOP_ROW_HEIGHT: f32 = PERFORM_BAND_HEIGHT - PERFORM_ROW_HEIGHT - theme::GAP;
 /// Design height of a rectangular key: the same as the transport row's bottom keys.
 pub const BUTTON_HEIGHT: f32 = 44.0;
-/// Design width of the patch select button in the shared performance row's open middle.
-const PATCH_WIDTH: f32 = 98.7;
 
 /// One control row: the band it occupies and one cell per control.
 pub struct Row {
@@ -60,8 +41,9 @@ pub struct KnobRows {
     pub lfo: [Row; LFOS],
 }
 
-/// Design heights of the two split rows, in the knob band's 176 design pixels; the gap between them is `theme::GAP`.
-const TONE_ROW_HEIGHT: f32 = 102.0;
+/// Design height of the tone row in the knob band's 164 design pixels: the band less the gap below it and the
+/// effect-box row (`boxed::BOX_HEIGHT`).
+const TONE_ROW_HEIGHT: f32 = KNOB_BAND_HEIGHT - theme::GAP - boxed::BOX_HEIGHT;
 
 /// Where every region of the panel sits, in window coordinates.
 pub struct PanelLayout {
@@ -72,33 +54,35 @@ pub struct PanelLayout {
     /// The knob band: `area` is the full band, and `cells` is its **top tone row** — the seven cells the acid's tone
     /// dials share with the other faces' tone rows.
     pub knobs: Row,
-    /// The **shared** performance row: octave down/up, clear, randomise, shuffle, density and scale — the same rects on every face, on
-    /// the performance band's bottom row, so a shared button sits in the same place whichever machine is on the panel.
-    pub perform: Row,
-    /// The performance band's top row: the shared upper-row cluster (`REPEAT RANDOM` and `BARS`) sits here.
+    /// The performance band's bottom row, shared by the three section boxes' main area.
+    pub perform: Rect,
+    /// The performance band's top row, carrying the faces' upper-row keys and the CHOPPER's `RESET`.
     pub perform_top: Rect,
     pub steps: Rect,
     pub switches: Rect,
     pub transport: Rect,
 }
 
-/// The six bands in **design pixels**, top to bottom: 78..134, 146..322, 334..432, 444..524, 536..590, 600..644 on a 670-tall panel.
+/// The six bands in **design pixels**, top to bottom: 87..143, 151..315, 327..439, 449..529, 541..595, 605..649 on a
+/// 670-tall panel.
 ///
-/// The strip band above them grew from 30 to 62 design px for the two-row device strip, and the performance band shrank
-/// from 130 to 98 so the shared row keeps its 62 px at the bottom and the upper row becomes 30 px. The knob band
-/// stays 176, and the steps, switches and transport bands are unchanged: the six bands and their gaps still end at 644.
+/// The strip band above them is 62 design px (two rows) at 21..83. The whole content is inset 10 design px inside the
+/// engraved frame and clear of the corner screws: 5 px lower than the original layout, plus 2 px more on the top row.
+/// The knob band is 164 (102 tone + 6 gap + 56 effect boxes) and the performance band is 112 (44 upper row + 6 gap + 62
+/// shared row) so the `RANDOM` box is exactly two LFO boxes tall and flush with it. The six bands and their gaps end at
+/// 649.
 ///
-/// Pixels, not fractions, because this is the source: [`BANDS`] is these over the panel's height, and the heights a face outside this
-/// module scales from ([`KNOB_BAND_HEIGHT`], [`STEP_BAND_HEIGHT`]) are differences of these pairs. A hand-kept second copy of one of
-/// them goes stale silently — the mixer had one, and the drum face's dial band was a *fraction* of the knob band's height, so shortening
-/// the band shortened its dials by 18 %.
+/// Pixels, not fractions, because this is the source: [`BANDS`] is these over the panel's height, and the heights a face
+/// outside this module scales from ([`KNOB_BAND_HEIGHT`], [`PERFORM_BAND_HEIGHT`], [`STEP_BAND_HEIGHT`]) are differences
+/// of these pairs. A hand-kept second copy of one of them goes stale silently — the mixer had one, and the drum face's
+/// dial band was a *fraction* of the knob band's height, so shortening the band shortened its dials by 18 %.
 const BANDS_PX: [(f32, f32); 6] = [
-    (78.0, 134.0),
-    (146.0, 322.0),
-    (334.0, 432.0),
-    (444.0, 524.0),
-    (536.0, 590.0),
-    (600.0, 644.0),
+    (87.0, 143.0),
+    (151.0, 315.0),
+    (327.0, 439.0),
+    (449.0, 529.0),
+    (541.0, 595.0),
+    (605.0, 649.0),
 ];
 
 /// The panel's design height, which is what the bands are fractions of.
@@ -117,6 +101,9 @@ const BANDS: [(f32, f32); 6] = [
 /// The knob band's design height: what the mixer scales from, and what caps a dial's diameter at the design size.
 pub const KNOB_BAND_HEIGHT: f32 = BANDS_PX[1].1 - BANDS_PX[1].0;
 
+/// Design height of the performance band: a 44 px upper row, the 6 px gap and the 62 px shared row.
+pub const PERFORM_BAND_HEIGHT: f32 = BANDS_PX[2].1 - BANDS_PX[2].0;
+
 /// The step band's design height: what a step key's own scale is a fraction of.
 pub const STEP_BAND_HEIGHT: f32 = BANDS_PX[3].1 - BANDS_PX[3].0;
 
@@ -126,7 +113,7 @@ pub const SWITCH_BAND_HEIGHT: f32 = BANDS_PX[4].1 - BANDS_PX[4].0;
 /// The strip band, as fractions of the panel height: the 62 px above the top strip, two 30 px rows and the 2 px gap
 /// between them. Its own constant rather than a seventh `BANDS` entry — `BANDS` is the six bands `paint_panel` walks, and a
 /// seventh would change what "every band" means to every test that loops over it.
-const STRIP_BAND: (f32, f32) = (16.0 / 670.0, 78.0 / 670.0);
+const STRIP_BAND: (f32, f32) = (21.0 / 670.0, 83.0 / 670.0);
 
 /// Design height of the strip band: the unit the two-row slot grid scales from.
 pub const STRIP_BAND_HEIGHT: f32 = 62.0;
@@ -173,10 +160,7 @@ pub fn layout(window: Rect) -> PanelLayout {
             area: knobs_area,
             cells: tone.cells,
         },
-        perform: Row {
-            area: rows.shared,
-            cells: perform_cells(rows.shared),
-        },
+        perform: rows.shared,
         perform_top: rows.top,
         steps: band(3),
         switches: band(4),
@@ -198,14 +182,12 @@ pub fn knob_rows(area: Rect) -> KnobRows {
     let env_band = Rect::from_min_max(Pos2::new(area.left(), tone_area.bottom() + gap), area.max);
     let box_height = (boxed::BOX_HEIGHT * unit).min(env_band.height());
     let box_top = env_band.top() + (env_band.height() - box_height) * 0.5;
-    let box_width = boxed::column_width(env_band.width()).min(env_band.width());
+    let columns = box_columns(env_band);
     let box_cell = |index: usize| {
+        let column = columns[index];
         Rect::from_min_size(
-            Pos2::new(
-                env_band.left() + index as f32 * (box_width + theme::GAP),
-                box_top,
-            ),
-            egui::vec2(box_width, box_height),
+            Pos2::new(column.left(), box_top),
+            egui::vec2(column.width(), box_height),
         )
     };
     let env_group = box_cell(0);
@@ -234,11 +216,12 @@ pub fn knob_rows(area: Rect) -> KnobRows {
                 cells: LfoControl::ALL
                     .iter()
                     .map(|which| match which {
-                        LfoControl::Shape => box_rects.keys[0],
-                        LfoControl::Dest => box_rects.keys[1],
+                        LfoControl::Shape => box_rects.extras[0],
+                        LfoControl::Dest => box_rects.extras[1],
                         LfoControl::Rate => box_rects.knobs[0],
                         LfoControl::Depth => box_rects.knobs[1],
                         LfoControl::Retrig => box_rects.knobs[2],
+                        LfoControl::On => box_rects.key,
                     })
                     .collect(),
             }
@@ -411,22 +394,6 @@ pub fn knob_cells(area: Rect, count: usize) -> Vec<Rect> {
         .collect()
 }
 
-/// The patch select's cell: the open middle of the shared performance row, between the left and right clusters.
-/// Three full-width ADSR/LFO boxes leave no room for it in the box row, so it sits in the gap the performance row already
-/// has; no shared control moves.
-pub fn patch_cell(perform: Rect) -> Rect {
-    let cells = perform_cells(perform);
-    let left_end = cells[PERFORM_LEFT - 1].right();
-    let right_start = cells[PERFORM_LEFT].left();
-    let unit = (perform.height() / PERFORM_ROW_HEIGHT).max(0.0);
-    let width = (PATCH_WIDTH * unit).min((right_start - left_end).max(0.0));
-    let height = (BUTTON_HEIGHT * unit).min(perform.height());
-    Rect::from_center_size(
-        Pos2::new((left_end + right_start) * 0.5, perform.center().y),
-        egui::vec2(width, height),
-    )
-}
-
 /// A centred key rect inside a cell of a row whose design band is `design_band_height`: keys share the transport
 /// row's 44 design-px height at every scale.
 pub fn control_rect_in(cell: Rect, design_band_height: f32) -> Rect {
@@ -446,16 +413,15 @@ pub fn control_rect(cell: Rect) -> Rect {
 
 /// The performance band's two rows: the shared row on the **bottom**, and the row above it.
 ///
-/// The shared row is the bottom one on every face, because the player reads a shared button by its place: `SHUFFLE` must be where
-/// `SHUFFLE` was whichever machine is on the panel. The row above carries the shared `REPEAT RANDOM` and `BARS` cluster,
-/// right-aligned on every non-drum face.
+/// The shared row is the bottom one on every face, because the player reads a shared button by its place: the section
+/// boxes' bottom rows all sit on it. The row above carries the boxes' dial band and the faces' own keys.
 pub struct PerformRows {
     pub top: Rect,
     pub shared: Rect,
 }
 
 /// Split the performance band into its two rows: the shared row keeps its 62 design px at the bottom and the upper row
-/// takes the rest of the 98 px band above the gap.
+/// takes the remaining 44 px of the 112 px band above the gap.
 ///
 /// Both vertical measurements are design pixels scaled by the band's own unit (`area.height() / PERFORM_BAND_HEIGHT`),
 /// not raw window pixels, so the split holds at 0.65×, 1.0× and 1.6×. The shared row snaps to the band's own bottom so
@@ -478,49 +444,16 @@ pub fn perform_rows(area: Rect) -> PerformRows {
     }
 }
 
-/// The performance row: played keys on the left and RANDOM/DENSITY/SCALE against the right wall, with open face between.
-///
-/// The left cluster is octave down, readout, octave up, clear and shuffle; the right cluster is aligned under the upper
-/// row — RANDOM below REPEAT RANDOM, the last dial ending at BARS's right wall, and equal cells one gap apart so DENSITY
-/// sits evenly between them. Cells are full row height so the small face can centre its 42 px dial and 10 px caption;
-/// keys draw in [`control_rect`]'s 44 px middle.
-pub fn perform_cells(area: Rect) -> Vec<Rect> {
-    let unit = (area.height() / PERFORM_ROW_HEIGHT).max(0.0);
-    let gap = theme::GAP * unit;
-    let roomy = area.height() * PERFORM_CELL_WIDTH;
-    let squeeze = (area.width() - gap * (PERFORM_COUNT as f32 + 2.0)) / PERFORM_COUNT as f32;
-    let width = roomy.min(squeeze).max(0.0);
-    let stride = width + gap;
-
-    let cell = |left: f32| {
-        Rect::from_min_max(
+/// The three equal box columns across `area`, matching the knob band's `ADSR` / `LFO1` / `LFO2` placement.
+pub fn box_columns(area: Rect) -> [Rect; 3] {
+    let width = boxed::column_width(area.width()).min(area.width());
+    std::array::from_fn(|index| {
+        let left = area.left() + index as f32 * (width + theme::GAP);
+        Rect::from_min_size(
             Pos2::new(left, area.top()),
-            Pos2::new(left + width, area.bottom()),
+            egui::vec2(width, area.height()),
         )
-    };
-
-    let mut cells = Vec::with_capacity(PERFORM_COUNT);
-    for index in 0..PERFORM_LEFT {
-        cells.push(cell(area.left() + index as f32 * stride));
-    }
-    let repeat_center = area.right() - (BARS_WIDTH + UPPER_GAP + REPEAT_RANDOM_WIDTH * 0.5) * unit;
-    let right_width = ((area.right() - repeat_center - gap * 2.0) / 2.5).max(0.0);
-    let right_total = right_width * PERFORM_RIGHT as f32 + gap * (PERFORM_RIGHT as f32 - 1.0);
-    let right_start = (area.right() - right_total).max(area.left());
-    let right_stride = right_width + gap;
-    for index in 0..PERFORM_RIGHT {
-        let left = right_start + index as f32 * right_stride;
-        let right = if index + 1 == PERFORM_RIGHT {
-            area.right()
-        } else {
-            left + right_width
-        };
-        cells.push(Rect::from_min_max(
-            Pos2::new(left, area.top()),
-            Pos2::new(right, area.bottom()),
-        ));
-    }
-    cells
+    })
 }
 
 /// One keycap cell per step of the bar, across the step band: twelve keys at `1/8T`, sixteen at `1/16`, thirty-two at
@@ -549,14 +482,14 @@ mod tests {
         ] {
             let l = layout(Rect::from_min_size(Pos2::ZERO, size));
             assert!(l.top.bottom() <= l.knobs.area.top() + 0.01);
-            assert!(l.knobs.area.bottom() <= l.perform.area.top() + 0.01);
-            assert!(l.perform.area.bottom() <= l.steps.top() + 0.01);
+            assert!(l.knobs.area.bottom() <= l.perform.top() + 0.01);
+            assert!(l.perform.bottom() <= l.steps.top() + 0.01);
             assert!(l.steps.bottom() <= l.switches.top() + 0.01);
             assert!(l.switches.bottom() <= l.transport.top() + 0.01);
             for r in [
                 l.top,
                 l.knobs.area,
-                l.perform.area,
+                l.perform,
                 l.steps,
                 l.switches,
                 l.transport,
@@ -584,7 +517,7 @@ mod tests {
             for (name, band) in [
                 ("top", l.top),
                 ("knobs", l.knobs.area),
-                ("perform", l.perform.area),
+                ("perform", l.perform),
                 ("steps", l.steps),
                 ("switches", l.switches),
                 ("transport", l.transport),
@@ -600,14 +533,9 @@ mod tests {
     #[test]
     fn the_performance_row_sits_between_the_knobs_and_the_steps() {
         let l = layout(Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE));
-        assert_eq!(l.perform.cells.len(), PERFORM_COUNT);
-        assert!(l.perform.area.top() >= l.knobs.area.bottom());
-        assert!(l.perform.area.bottom() <= l.steps.top());
-        for cell in &l.perform.cells {
-            assert!(l.perform.area.contains_rect(*cell));
-            // Tall enough to hold a knob and its caption at 1x.
-            assert!(cell.height() >= 40.0, "row too shallow: {}", cell.height());
-        }
+        assert!((l.perform.height() - PERFORM_ROW_HEIGHT).abs() < 0.01);
+        assert!(l.perform.top() >= l.knobs.area.bottom());
+        assert!(l.perform.bottom() <= l.steps.top());
         // The step keys are the step band's full height, and deep enough for a note and its number to read: phase 15 took 24 px from
         // them to pay for the performance band's second row (the player's call), so this is a floor rather than the old 104.
         let keys = step_cells(l.steps, Grid::Sixteenth.steps_per_bar());
@@ -620,44 +548,46 @@ mod tests {
     }
 
     #[test]
-    fn the_performance_row_is_two_clusters_against_each_wall() {
+    fn the_performance_row_is_the_shared_bottom_row_of_the_three_sections() {
         let l = layout(Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE));
-        assert_eq!(l.perform.cells.len(), PERFORM_LEFT + PERFORM_RIGHT);
-
-        let between = |a: Rect, b: Rect| b.left() - a.right();
-        let inside = between(l.perform.cells[0], l.perform.cells[1]);
-        let split = between(
-            l.perform.cells[PERFORM_LEFT - 1],
-            l.perform.cells[PERFORM_LEFT],
-        );
-        // Inside a cluster the cells sit one gap apart; between the clusters there is most of the row.
+        let band = l.perform_top.union(l.perform);
+        let rows = perform_rows(band);
+        assert_eq!(l.perform, rows.shared);
         assert!(
-            (inside - theme::GAP).abs() < 0.01,
-            "cells in a cluster should be one gap apart: {inside}"
+            (rows.shared.top() - l.perform_top.bottom() - theme::GAP).abs() < 0.01,
+            "the top and shared rows are one gap apart"
         );
-        assert!(
-            split > l.perform.area.width() / 4.0 && split > inside * 4.0,
-            "the clusters should be far apart: {split} of {}",
-            l.perform.area.width()
-        );
-
-        assert!((l.perform.cells[0].left() - l.perform.area.left()).abs() < 0.01);
-        assert!(
-            (l.perform.cells[PERFORM_COUNT - 1].right() - l.perform.area.right()).abs() < 0.01,
-            "the right cluster should reach the right wall"
-        );
-        for cell in &l.perform.cells {
-            assert!(l.perform.area.contains_rect(*cell));
+        let columns = box_columns(band);
+        let sections = [
+            crate::ui::device_box::layout(&l, crate::device::DeviceKind::Acid).outer,
+            crate::ui::pattern_box::layout(&l, crate::device::DeviceKind::Acid).outer,
+            crate::ui::random_box::layout(&l, crate::device::DeviceKind::Acid).outer,
+        ];
+        for (column, section) in columns.into_iter().zip(sections) {
+            assert!(
+                column.contains_rect(section),
+                "a section escapes its column: {section:?} vs {column:?}"
+            );
         }
-        for group in [
-            &l.perform.cells[..PERFORM_LEFT],
-            &l.perform.cells[PERFORM_LEFT..],
-        ] {
-            let width = group[0].width();
-            assert!(group.iter().all(|cell| (cell.width() - width).abs() < 0.5));
-        }
-        // A cluster is a knob's worth of room, not a third of the panel each.
-        assert!(l.perform.cells[0].width() < l.perform.area.width() / 4.0);
+        let box_rect = crate::ui::random_box::layout(&l, crate::device::DeviceKind::Acid);
+        assert!(
+            (box_rect.outer.width() - 312.0).abs() < 0.01,
+            "RANDOM box width at design: {}",
+            box_rect.outer.width()
+        );
+        assert!(
+            (box_rect.outer.height() - 112.0).abs() < 0.01,
+            "RANDOM box height at design: {}",
+            box_rect.outer.height()
+        );
+        assert!(
+            (box_rect.outer.left() - 652.0).abs() < 0.01,
+            "RANDOM box left edge at design: {}",
+            box_rect.outer.left()
+        );
+        assert!((box_rect.outer.right() - l.perform.right()).abs() < 0.01);
+        assert!((box_rect.outer.top() - l.perform_top.top()).abs() < 0.01);
+        assert!((box_rect.outer.bottom() - l.perform.bottom()).abs() < 0.01);
     }
     #[test]
     fn seven_knobs_are_evenly_spaced_and_sixteen_keys_fit() {
@@ -758,7 +688,7 @@ mod strip_tests {
     use super::*;
 
     #[test]
-    fn the_strip_sits_above_the_top_strip_and_the_bands_still_end_at_644() {
+    fn the_strip_sits_above_the_top_strip_and_the_bands_still_end_at_649() {
         let window = Rect::from_min_size(Pos2::ZERO, egui::vec2(980.0, 670.0));
         let l = layout(window);
         assert!(l.strip.top() < l.top.top(), "the strip is the first band");
@@ -767,14 +697,14 @@ mod strip_tests {
             "the strip is 62 design px: {}",
             l.strip.height()
         );
-        // The strip grew to two 30 px rows, paid for by the performance band's empty upper row: the shared row keeps its
-        // 62 px at the bottom and the upper row is 30 px with the 6 px gap. Knobs, steps, switches and transport are as
-        // phase 15 left them, and the face still ends where it ended.
+        // The strip grew to two 30 px rows, the knob band settled at 164 (102 tone + 6 gap + 56 boxes) and the
+        // performance band at 112 (44 top + 6 gap + 62 shared). Steps, switches and transport are unchanged, and the
+        // face still ends where it ended.
         for (band, height) in [
             (l.top, 56.0),
-            (l.knobs.area, 176.0),
-            (l.perform_top, 30.0),
-            (l.perform.area, 62.0),
+            (l.knobs.area, 164.0),
+            (l.perform_top, 44.0),
+            (l.perform, 62.0),
             (l.steps, 80.0),
             (l.switches, 54.0),
             (l.transport, 44.0),
@@ -786,14 +716,41 @@ mod strip_tests {
             );
         }
         assert!(
-            (l.transport.bottom() - l.panel.top() - 644.0).abs() < 1.5,
-            "the bands and their gaps still end at 644: {}",
+            (l.transport.bottom() - l.panel.top() - 649.0).abs() < 1.5,
+            "the bands and their gaps still end at 649: {}",
             l.transport.bottom() - l.panel.top()
         );
         assert!(
             l.transport.bottom() < l.panel.bottom(),
             "the bottom margin survives"
         );
+    }
+
+    #[test]
+    fn the_six_bands_sit_at_their_design_pixel_positions() {
+        let window = Rect::from_min_size(Pos2::ZERO, egui::vec2(980.0, 670.0));
+        let l = layout(window);
+        let top = l.panel.top();
+        for (name, band, design_top, design_bottom) in [
+            ("top", l.top, 87.0, 143.0),
+            ("knobs", l.knobs.area, 151.0, 315.0),
+            ("perform", l.perform_top.union(l.perform), 327.0, 439.0),
+            ("steps", l.steps, 449.0, 529.0),
+            ("switches", l.switches, 541.0, 595.0),
+            ("transport", l.transport, 605.0, 649.0),
+        ] {
+            assert!(
+                (band.top() - top - design_top).abs() < 0.01
+                    && (band.bottom() - top - design_bottom).abs() < 0.01,
+                "{name} band sits at {:.1}..{:.1}, not {design_top}..{design_bottom}",
+                band.top() - top,
+                band.bottom() - top
+            );
+        }
+        assert!((KNOB_BAND_HEIGHT - 164.0).abs() < 0.01);
+        assert!((PERFORM_BAND_HEIGHT - 112.0).abs() < 0.01);
+        assert!((PERFORM_TOP_ROW_HEIGHT - 44.0).abs() < 0.01);
+        assert!((PERFORM_ROW_HEIGHT - 62.0).abs() < 0.01);
     }
 
     #[test]
@@ -855,14 +812,14 @@ mod strip_tests {
         for scale in [0.65, 1.0, 1.6] {
             let window = Rect::from_min_size(Pos2::ZERO, egui::vec2(980.0, 670.0) * scale);
             let l = layout(window);
-            let rows = perform_rows(l.perform_top.union(l.perform.area));
+            let rows = perform_rows(l.perform_top.union(l.perform));
             assert!(
                 (rows.shared.height() - PERFORM_ROW_HEIGHT * scale).abs() < 0.05,
                 "shared row at {scale}x: {}",
                 rows.shared.height()
             );
             assert!(
-                (rows.top.height() - 30.0 * scale).abs() < 0.05,
+                (rows.top.height() - PERFORM_TOP_ROW_HEIGHT * scale).abs() < 0.05,
                 "top row at {scale}x: {}",
                 rows.top.height()
             );
@@ -870,7 +827,7 @@ mod strip_tests {
                 (rows.shared.top() - rows.top.bottom() - theme::GAP * scale).abs() < 0.05,
                 "rows one gap apart at {scale}x"
             );
-            assert!((rows.shared.bottom() - l.perform.area.bottom()).abs() < 0.01);
+            assert!((rows.shared.bottom() - l.perform.bottom()).abs() < 0.01);
         }
     }
 }
@@ -879,32 +836,30 @@ mod strip_tests {
 mod alignment_tests {
     use super::*;
     use crate::ui::knob;
-    use crate::ui::perform::{self, Perform};
     use crate::ui::sampler_panel::LfoControl;
 
     #[test]
-    fn the_patch_select_sits_between_the_performance_clusters() {
+    fn the_patch_cell_shares_the_device_box_top_row_with_the_transpose_selector() {
         let l = layout(Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE));
-        let cells = perform_cells(l.perform.area);
-        let left_end = cells[PERFORM_LEFT - 1].right();
-        let right_start = cells[PERFORM_LEFT].left();
-        let patch = patch_cell(l.perform.area);
-        assert!(
-            patch.left() > left_end + 0.01,
-            "patch select overlaps left cluster"
-        );
-        assert!(
-            patch.right() < right_start - 0.01,
-            "patch select overlaps right cluster"
-        );
-        assert!((patch.height() - 44.0).abs() < 0.01);
-        assert!((patch.center().y - l.perform.area.center().y).abs() < 0.01);
-        assert!(l.perform.area.contains_rect(patch));
-        // Every shared control keeps its cell; the patch select sits in the gap none of them occupy.
-        assert!(
-            cells.iter().all(|cell| !cell.intersects(patch)),
-            "patch select overlaps a performance control"
-        );
+        for kind in crate::device::DeviceKind::ALL {
+            let device = crate::ui::device_box::layout(&l, kind);
+            let pattern = crate::ui::pattern_box::layout(&l, kind);
+            let random = crate::ui::random_box::layout(&l, kind);
+            if matches!(kind, crate::device::DeviceKind::Drums) {
+                assert_eq!(device.outer, Rect::NOTHING);
+                continue;
+            }
+            let patch = device.patch;
+            assert!(device.outer.contains_rect(patch), "{kind:?}");
+            assert!(patch.left() >= device.main_top.left());
+            assert!((patch.top() - device.main_top.top()).abs() < 0.01);
+            assert!((patch.height() - device.main_top.height()).abs() < 0.01);
+            assert!((device.trans.left() - patch.right() - theme::GAP).abs() < 0.01);
+            assert!(!patch.intersects(device.trans));
+            assert!(!patch.intersects(pattern.outer));
+            assert!(!patch.intersects(random.outer));
+            assert!((patch.center().y - device.main_top.center().y).abs() < 0.01);
+        }
     }
 
     #[test]
@@ -915,8 +870,14 @@ mod alignment_tests {
         for (index, cell) in boxes.into_iter().enumerate() {
             assert!((cell.width() - 312.0).abs() < 0.01, "box {index} width");
             assert!((cell.height() - 56.0).abs() < 0.01, "box {index} height");
-            assert!((cell.top() - (rows.tone.area.bottom() + theme::GAP + 6.0)).abs() < 0.01);
-            assert!((l.knobs.area.bottom() - cell.bottom() - 6.0).abs() < 0.01);
+            assert!(
+                (cell.top() - (rows.tone.area.bottom() + theme::GAP)).abs() < 0.01,
+                "box row starts one gap under the tone row"
+            );
+            assert!(
+                (l.knobs.area.bottom() - cell.bottom()).abs() < 0.01,
+                "box row fills the knob band's bottom exactly"
+            );
             assert!(l.knobs.area.contains_rect(cell));
         }
         assert!((boxes[0].left() - l.knobs.area.left()).abs() < 0.01);
@@ -948,97 +909,176 @@ mod alignment_tests {
         for (lfo, row) in rows.lfo.iter().enumerate() {
             let box_rects = crate::ui::boxed::rects(row.area);
             let cell = |which: LfoControl| row.cells[which.index()];
-            assert_eq!(cell(LfoControl::Shape), box_rects.keys[0], "LFO {lfo}");
-            assert_eq!(cell(LfoControl::Dest), box_rects.keys[1], "LFO {lfo}");
+            assert_eq!(cell(LfoControl::Shape), box_rects.extras[0], "LFO {lfo}");
+            assert_eq!(cell(LfoControl::Dest), box_rects.extras[1], "LFO {lfo}");
             assert_eq!(cell(LfoControl::Rate), box_rects.knobs[0], "LFO {lfo}");
             assert_eq!(cell(LfoControl::Depth), box_rects.knobs[1], "LFO {lfo}");
             assert_eq!(cell(LfoControl::Retrig), box_rects.knobs[2], "LFO {lfo}");
-            assert!(cell(LfoControl::Shape).center().x < cell(LfoControl::Dest).center().x + 0.01);
-            assert!(cell(LfoControl::Shape).bottom() <= cell(LfoControl::Dest).top());
+            assert_eq!(cell(LfoControl::On), box_rects.key, "LFO {lfo}");
+            assert!(
+                cell(LfoControl::Shape) != box_rects.keys[0]
+                    && cell(LfoControl::Dest) != box_rects.keys[1],
+                "the LFO keys no longer use the stacked right column"
+            );
+            assert!(cell(LfoControl::Shape).center().x < cell(LfoControl::Dest).center().x);
             assert!(cell(LfoControl::Rate).center().x < cell(LfoControl::Depth).center().x);
             assert!(cell(LfoControl::Depth).center().x < cell(LfoControl::Retrig).center().x);
-            assert!(cell(LfoControl::Retrig).right() < cell(LfoControl::Shape).left());
+            assert!(cell(LfoControl::Retrig).right() < cell(LfoControl::On).left());
             for which in LfoControl::ALL {
                 assert!(row.area.contains_rect(cell(which)));
+                assert!(box_rects.inner.contains_rect(cell(which)));
                 assert!(l.knobs.area.contains_rect(cell(which)));
             }
         }
     }
 
     #[test]
-    fn the_performance_keys_are_44px_and_dials_stay_42px() {
+    fn the_lfo_cells_fit_their_box_at_every_scale() {
+        for factor in [0.65, 1.0, 1.6] {
+            let window = Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * factor);
+            let l = layout(window);
+            let rows = knob_rows(l.knobs.area);
+            for row in &rows.lfo {
+                let box_rects = crate::ui::boxed::rects(row.area);
+                assert_eq!(row.cells.len(), LfoControl::ALL.len());
+                for which in LfoControl::ALL {
+                    let cell = row.cells[which.index()];
+                    assert!(row.area.contains_rect(cell), "{which:?} at {factor}x");
+                    assert!(
+                        box_rects.inner.contains_rect(cell),
+                        "{which:?} escapes the box at {factor}x: {cell:?} in {:?}",
+                        box_rects.inner
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_pattern_dials_stay_42px_and_its_top_keys_are_the_dial_band() {
         let l = layout(Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE));
-        for which in [Perform::Shuffle, Perform::Density, Perform::Scale] {
-            let cell = perform::cell(l.perform.area, which);
+        let box_rect = crate::ui::random_box::layout(&l, crate::device::DeviceKind::Acid);
+        let pattern = crate::ui::pattern_box::layout(&l, crate::device::DeviceKind::Acid);
+        for cell in [pattern.shuffle, box_rect.density, box_rect.scale] {
             let face = knob::small_face(cell, l.knobs.area.height(), 1.0);
             assert!(
                 (face.diameter - 42.0).abs() < 0.01,
-                "{which:?}: {}",
+                "small dial diameter: {}",
                 face.diameter
             );
-            assert!((control_rect(cell).height() - 44.0).abs() < 0.01);
         }
-        for which in [
-            Perform::OctaveDown,
-            Perform::OctaveReadout,
-            Perform::OctaveUp,
-            Perform::Clear,
-            Perform::Randomise,
+        for cell in [
+            pattern.grid_selector,
+            pattern.octave_selector,
+            pattern.reverse,
         ] {
-            let cell = perform::cell(l.perform.area, which);
             assert!(
-                (control_rect(cell).height() - 44.0).abs() < 0.01,
-                "{which:?}"
+                (cell.height() - 42.0).abs() < 0.01,
+                "PATTERN key height: {}",
+                cell.height()
+            );
+            assert!(
+                pattern.outer.contains_rect(cell),
+                "a PATTERN key escapes the box: {cell:?}"
             );
         }
-        assert_eq!(
-            Perform::LEFT,
-            [
-                Perform::OctaveDown,
-                Perform::OctaveReadout,
-                Perform::OctaveUp,
-                Perform::Clear,
-                Perform::Shuffle
-            ]
+        for cell in [pattern.grid_up, pattern.grid_down, pattern.grid_display] {
+            assert!(
+                pattern.grid_selector.contains_rect(cell),
+                "a grid selector part escapes its cell: {cell:?}"
+            );
+        }
+        for cell in [
+            pattern.octave_up,
+            pattern.octave_down,
+            pattern.octave_display,
+        ] {
+            assert!(
+                pattern.octave_selector.contains_rect(cell),
+                "an octave selector part escapes its cell: {cell:?}"
+            );
+        }
+        assert!(
+            (pattern.clear.height() - 14.0).abs() < 0.01,
+            "CLEAR is a heading spare key: {}",
+            pattern.clear.height()
         );
-        assert_eq!(
-            Perform::RIGHT,
-            [Perform::Randomise, Perform::Density, Perform::Scale]
+        assert!(
+            (box_rect.now.height() - box_rect.repeat_random.height()).abs() < 0.01,
+            "NOW is the same height as REPEAT RANDOM: {} vs {}",
+            box_rect.now.height(),
+            box_rect.repeat_random.height()
         );
     }
 
     #[test]
-    fn the_shared_right_cluster_aligns_with_the_upper_row_cluster() {
+    fn the_random_box_aligns_with_the_band_and_the_lfo_row_at_every_scale() {
         for factor in [0.5, 0.65, 1.0, 1.6, 2.0] {
             let window = Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * factor);
             let l = layout(window);
-            let s = scale(window);
-            let randomise = perform::cell(l.perform.area, Perform::Randomise);
-            let density = perform::cell(l.perform.area, Perform::Density);
-            let scale_cell = perform::cell(l.perform.area, Perform::Scale);
-            let repeat = crate::ui::row_repeat_random::repeat_random_rect(&l, s);
-            let bars =
-                crate::ui::row_repeat_random::bars_cell(crate::device::DeviceKind::Acid, &l, s);
+            let b = crate::ui::random_box::layout(&l, crate::device::DeviceKind::Acid);
+            let rows = knob_rows(l.knobs.area);
             assert!(
-                (randomise.center().x - repeat.center().x).abs() < 0.01,
-                "RANDOM is not centred under REPEAT RANDOM at {factor}x"
+                (b.outer.width() - rows.lfo[0].area.width()).abs() < 0.01,
+                "RANDOM box is not one LFO box wide at {factor}x"
             );
-            assert!(
-                (scale_cell.right() - bars.right()).abs() < 0.01,
-                "SCALE does not end at the BARS right wall at {factor}x"
-            );
-            let widths = [randomise.width(), density.width(), scale_cell.width()];
+            assert!((b.outer.right() - l.perform.right()).abs() < 0.01);
+            assert!((b.outer.top() - l.perform_top.top()).abs() < 0.01);
+            assert!((b.outer.bottom() - l.perform.bottom()).abs() < 0.01);
+            for top_cell in [b.repeat_random, b.bars] {
+                assert!(
+                    l.perform_top.union(l.perform).contains_rect(top_cell),
+                    "top-row cell escapes the performance band at {factor}x"
+                );
+                assert!(
+                    (top_cell.top() - b.outer.top() - boxed::DIAL_INSET * factor).abs() < 0.01,
+                    "top-row cell is not on the LFO dial inset at {factor}x"
+                );
+                assert!(
+                    (top_cell.height() - boxed::DIAL_BAND_HEIGHT * factor).abs() < 0.01,
+                    "top-row cell is not the LFO dial band height at {factor}x"
+                );
+                assert!(
+                    top_cell.bottom() <= l.perform.top() + 0.01,
+                    "top-row cell reaches the shared row at {factor}x"
+                );
+            }
+            for cell in [b.now, b.density, b.scale] {
+                assert!(
+                    l.perform.contains_rect(cell),
+                    "bottom row cell escapes the shared row at {factor}x: {cell:?}"
+                );
+            }
+            let widths = [b.now.width(), b.density.width(), b.scale.width()];
             assert!(
                 (widths[0] - widths[1]).abs() < 0.01 && (widths[1] - widths[2]).abs() < 0.01,
-                "the right cluster cells are not equal width at {factor}x: {widths:?}"
+                "the bottom row cells are not equal width at {factor}x: {widths:?}"
             );
             let gaps = [
-                density.left() - randomise.right(),
-                scale_cell.left() - density.right(),
+                b.density.left() - b.now.right(),
+                b.scale.left() - b.density.right(),
             ];
             assert!(
                 (gaps[0] - gaps[1]).abs() < 0.01,
-                "DENSITY and SCALE are not spread evenly at {factor}x: {gaps:?}"
+                "bottom-row cells are not evenly spaced at {factor}x: {gaps:?}"
+            );
+            assert!(
+                (b.now.left() - b.repeat_random.left()).abs() < 0.001,
+                "the bottom row starts under REPEAT RANDOM at {factor}x: {} vs {}",
+                b.now.left(),
+                b.repeat_random.left()
+            );
+            assert!(
+                (b.scale.right() - b.bars.right()).abs() < 0.01,
+                "the bottom row ends at the BARS wall at {factor}x"
+            );
+            assert!(
+                (b.now.height() - b.repeat_random.height()).abs() < 0.01,
+                "NOW is the same height as REPEAT RANDOM at {factor}x"
+            );
+            assert!(
+                (b.now.center().y - l.perform.center().y).abs() < 0.01,
+                "NOW is centred in the bottom row at {factor}x"
             );
         }
     }
@@ -1058,5 +1098,48 @@ mod alignment_tests {
                 assert!(tone.diameter < cell.width());
             }
         }
+    }
+
+    #[test]
+    fn box_columns_place_three_boxes_under_the_knob_band_columns() {
+        for factor in [0.65, 1.0, 1.6] {
+            let window = Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * factor);
+            let l = layout(window);
+            let band = l.perform_top.union(l.perform);
+            let columns = box_columns(band);
+            let rows = knob_rows(l.knobs.area);
+            let boxes = [rows.env.area, rows.lfo[0].area, rows.lfo[1].area];
+            for (index, column) in columns.into_iter().enumerate() {
+                assert!(
+                    (column.left() - boxes[index].left()).abs() < 0.05,
+                    "column {index} left at {factor}x"
+                );
+                assert!(
+                    (column.width() - boxes[index].width()).abs() < 0.05,
+                    "column {index} width at {factor}x"
+                );
+                assert!((column.top() - band.top()).abs() < 0.05);
+                assert!((column.bottom() - band.bottom()).abs() < 0.05);
+            }
+            for pair in columns.windows(2) {
+                assert!(
+                    (pair[1].left() - pair[0].right() - theme::GAP).abs() < 0.05,
+                    "columns one gap apart at {factor}x"
+                );
+                assert!(!pair[0].intersects(pair[1]));
+            }
+            assert!((columns[2].right() - band.right()).abs() < 0.05);
+        }
+        let l = layout(Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE));
+        let band = l.perform_top.union(l.perform);
+        let columns = box_columns(band);
+        assert!((columns[0].left() - 16.0).abs() < 0.05);
+        assert!((columns[1].left() - 334.0).abs() < 0.05);
+        assert!((columns[2].left() - 652.0).abs() < 0.05);
+        assert!(
+            columns
+                .iter()
+                .all(|column| (column.width() - 312.0).abs() < 0.05)
+        );
     }
 }

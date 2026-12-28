@@ -3910,6 +3910,7 @@ fn a_pan_routed_lfo_moves_the_sampler_across_the_bus() {
             dest: Dest::Pan,
             depth: 1.0,
             retrigger: 0,
+            on: true,
         },
     );
 

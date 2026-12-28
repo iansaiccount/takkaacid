@@ -213,6 +213,36 @@ fn fm_tone_stage_and_rack_lfos_apply_after_the_operator_sum() {
 }
 
 #[test]
+fn an_off_lfo_matches_the_depth_zero_fm_baseline() {
+    let p = patch("algo01_ratio");
+    let off = Setting {
+        rate: 0.8,
+        shape: Shape::Saw,
+        dest: Dest::Cutoff,
+        depth: 1.0,
+        retrigger: 0,
+        on: false,
+    };
+    let baseline = Setting { depth: 0.0, ..off };
+    let render = |setting: Setting| {
+        let mut m = machine(p.clone());
+        m.set_params(Tone::LAUNCH, [setting, Setting::default()], p.algorithm);
+        m.note_on(60, 0.9);
+        render_seconds(&mut m, 0.05)
+    };
+    assert_eq!(
+        render(off),
+        render(baseline),
+        "an off LFO renders exactly the depth-zero FM baseline"
+    );
+    assert_ne!(
+        render(Setting { on: true, ..off }),
+        render(baseline),
+        "turning the FM LFO on restores modulation"
+    );
+}
+
+#[test]
 fn fm_pattern_and_live_notes_play_through_poly_player_and_midi_fx() {
     let p = patch("algo01_ratio");
     let mut fm = Fm::new(48_000.0, p.clone());
@@ -620,6 +650,7 @@ fn fm_active_amp_env_decay_follows_the_decay_lfo() {
                     dest: Dest::Decay,
                     depth: 1.0,
                     retrigger: 0,
+                    on: true,
                 },
                 Setting::default(),
             ]

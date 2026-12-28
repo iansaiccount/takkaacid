@@ -15,11 +15,16 @@ are the patch-and-zone machines; `RE-PLAYER` is the player for a single long rec
 
 The first six cells of the tone row are the 303's dials — `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY` and
 `ACCENT` — and the seventh is `START`. Beneath them sit the three effect-style boxes (`ADSR`, `LFO1` and `LFO2`) with the
-sampler's captions, including the LFO dials' `RETRIG`. Below those is the shared performance row
-([`10-performance-row`](10-performance-row.md)), with the sample heading in its open middle. The band's upper row holds the
-`REPITCH`, `RESTART`, `STRETCH` and `QUALITY` keys at the left; `REPITCH` and `RESTART` are lit at launch, `STRETCH`
-starts dark and `QUALITY` is `LIVE` lit.
-`REPEAT RANDOM` and `BARS` share that upper row at the right, aligned with the shared row's `RANDOM`, density and scale dials beneath them. `ROLL` in the switch row opens the roll, exactly as on the
+sampler's captions, including the LFO dials' `RETRIG`; each LFO box has its shape and destination keys on the left under the
+heading, `RATE`, `DEPTH` and `RETRIG` across the middle, and an `ON`/`OFF` switch on the right (`ON` lit at launch; off
+gives zero modulation while its phase keeps running, and it is saved with the device, old sessions opening it `ON`). Below
+those is the shared three-box performance row ([`10-performance-row`](10-performance-row.md)): `DEVICE` on the left,
+`PATTERN` in the middle and `RANDOM` at the right. The `DEVICE` box's top row holds the sample heading at the left and the
+`TR` transpose selector at the right; its bottom row holds the `REPITCH`, `RESTART`, `STRETCH` and `QUALITY` keys in equal
+cells; `REPITCH` and `RESTART` are lit at launch, `STRETCH` starts dark reading `TAPE` and `QUALITY` is `LIVE` lit. The
+`PATTERN` box holds the small `CLEAR` key, the `GRID` and `OCT` selectors, `SHUFFLE` and `REVERSE`. At the right is the
+bordered `RANDOM` box, one LFO box wide and two LFO boxes high: `REPEAT RANDOM` and `BARS` in its top row, and `NOW`,
+`DENSITY` and `SCALE` in its bottom row. `ROLL` in the switch row opens the roll, exactly as on the
 other rolled faces; the mixer strip, effects, MIDI effects, pattern, bank and song all work as they do on a pitched track.
 
 ## One voice, one sample
@@ -37,16 +42,17 @@ the dial is dimmed and the card's field reads `0.000` and cannot be edited.
 
 **`REPITCH` defaults on**: C3 (MIDI 48) plays the sample at its native speed, and each semitone above or below changes its
 speed, an octave up at C4. With `REPITCH` off, every key plays the sample at its native speed, though it still passes
-through the tone filter, so cutoff, resonance and the filter envelope remain audible. The per-device `TRANS -` / `TRANS +`
-transpose shifts playback pitch in both modes, and the tone `TUNING` dial does as it does on every sampler. With `REPITCH`
+through the tone filter, so cutoff, resonance and the filter envelope remain audible. The per-device `TR`
+transpose selector shifts playback pitch in both modes (the transport row's `TRANS -` / `TRANS +` still does the same),
+and the tone `TUNING` dial does as it does on every sampler. With `REPITCH`
 on and `STRETCH` on, these keyboard changes set pitch only and leave duration to the session tempo (below).
 
 **`RESTART` defaults on**: every new note starts again at `START` and restarts the amp and filter envelopes. With `RESTART`
 off, a new note while the voice is still held and the sample is still advancing keeps its read position, retunes when
 `REPITCH` is on and restarts the amp and filter envelopes. If the voice is idle, already released (a release tail does not count), or its sample has reached the end, the note starts at `START` as usual.
 
-**`STRETCH` starts off** and clicking it toggles it (the key is lit when it is on) and marks the session unsaved. With
-`STRETCH` off the machine plays like a tape: the keyboard's pitch and the sample's playback speed move together, and the
+**`STRETCH` starts off**, reading `TAPE`; clicking it toggles it (the key reads `STRETCH` and is lit when it is on) and
+marks the session unsaved. With `STRETCH` off the machine plays like a tape: the keyboard's pitch and the sample's playback speed move together, and the
 session tempo does not alter the sample's read rate.
 
 With **`STRETCH` on**, pitch and duration are independent. The duration follows the session tempo relative to the default
@@ -56,14 +62,20 @@ repitching it. The keyboard (when `REPITCH` is on), `TUNING`, `TRANS`, glide and
 the duration. `STRETCH` is sampled at note-on: a sounding note keeps the mode it was struck with until the next note. It is
 saved with the session, and a session written before the key existed opens with `STRETCH` off.
 
-`STRETCH` and `REPITCH` are separate switches, and with `STRETCH` on they combine like this:
+`STRETCH` and `REPITCH` are separate switches, and the four combinations sound like this:
 
-- **`REPITCH` on + `STRETCH` on** — keys change pitch only, an octave up at C4 as before, `TUNING` and `TRANS` still
-  shift pitch, and duration follows the session tempo.
-- **`REPITCH` off + `STRETCH` on** — every key stays at the sample's native pitch (only `TUNING` and `TRANS` move the
-  pitch), while duration still follows the tempo relative to `130` BPM.
+| `REPITCH` | `STRETCH` | What you hear |
+|---|---|---|
+| on | off (launch default) | Chromatic tape: each key plays the sample faster or slower and higher or lower (C3 native, an octave up at C4); the session tempo is ignored. |
+| off | off | Fixed tape: every key plays the recording at its native pitch and speed, whatever note triggers it; the tempo is ignored, while `TUNING` and `TRANS` still shift it like tape. |
+| on | on | Keys change pitch only (an octave up at C4); duration follows the session tempo relative to `130` BPM. |
+| off | on | Every key stays at the sample's native pitch; duration still follows the session tempo, while `TUNING` and `TRANS` still move pitch. |
 
-**`QUALITY`** is the fourth key in the band's upper row, right of `STRETCH`, and chooses how `STRETCH` stretches while
+`REPITCH` off + `STRETCH` on is the combination that holds the sample at its native pitch while the tempo drives
+duration; `REPITCH` on + `STRETCH` off is the launch default, a chromatic tape where the keyboard and speed move together
+and the tempo does nothing.
+
+**`QUALITY`** is the fourth key in the `DEVICE` box's bottom row, right of `STRETCH`, and chooses how `STRETCH` stretches while
 it is on. It launches on **`LIVE`** (lit) and clicking it toggles to **`HI-Q`** (dark) and back, marking the session
 unsaved. It is saved with the session, and a session written before the key existed opens on `LIVE`. With `STRETCH`
 off, both settings play the same tape path, and a note at exact identity (root key, `130` BPM, no modulation) sounds
@@ -89,7 +101,7 @@ key works as it always did and `DRUMS` is unaffected.
 
 ## The sample card
 
-The sample heading in the shared performance row prints the loaded sample's name; `NO SAMPLE` means nothing has ever been
+The sample heading in the `DEVICE` box's top row prints the loaded sample's name; `NO SAMPLE` means nothing has ever been
 loaded, and `MISSING` means a saved sample file could not be found or decoded (the machine keeps the silence and puts one
 notice on the status line, and keeps the name so a later save remembers it). Click the heading to open the **sample card**:
 
@@ -134,7 +146,8 @@ on all roll faces — `POLYSAMPLER`, `FM`, `JUNO`, `TX81Z`, `RE-PLAYER` and `CHO
 
 ## Learning
 
-The six tone dials, the `ADSR` dials, the LFO controls, and the device's `START`, `REPITCH`, `RESTART` and `STRETCH` are
+The six tone dials, the `ADSR` dials, the LFO controls (all six on each LFO, including the `ON`/`OFF` toggle appended after
+`RETRIG` at saved-target index 5), and the device's `START`, `REPITCH`, `RESTART` and `STRETCH` are
 learnable as device-scoped targets, like the sampler's `ZONE` and LFO controls. The `QUALITY` key is face-only and not
 learnable. `START` is a dial and accepts a CC;
 `REPITCH`, `RESTART` and `STRETCH` are toggles. `STRETCH` is one shared device-scoped target across the `SAMPLER`,

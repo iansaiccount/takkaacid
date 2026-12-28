@@ -13,7 +13,7 @@ use acid_app::ui::dispatch::{self, Handled};
 use acid_app::ui::learn::Step;
 use acid_app::ui::shortcuts::{self, Shortcut};
 use acid_app::ui::strip::StripCell;
-use acid_app::ui::{PanelState, layout, perform, row_repeat_random, switches, theme, transport};
+use acid_app::ui::{PanelState, layout, pattern_box, random_box, switches, theme, transport};
 use acid_core::bank::PatternBank;
 use acid_core::pattern::{Grid, Pattern, Step as PatternStep};
 use acid_core::pitch::Pitch;
@@ -63,7 +63,7 @@ fn shift_c_still_arms_and_clears_and_shares_the_buttons_path() {
         ..PanelState::default()
     };
     let l = layout::layout(design_screen());
-    let clear_centre = perform::cell(l.perform.area, perform::Perform::Clear).center();
+    let clear_centre = pattern_box::layout(&l, DeviceKind::Acid).clear.center();
 
     // The button arms, and the shortcut clears the same pending CLEAR.
     click_in(
@@ -485,22 +485,15 @@ fn holding_shift_reveals_each_shortcuts_letter_and_release_returns_the_legend() 
     let l = layout::layout(design_screen());
     let s = layout::scale(design_screen());
     let palette = theme::palette(Scheme::Black);
+    let b = random_box::layout(&l, DeviceKind::PolySampler);
     let cases = [
         (
-            layout::control_rect(perform::cell(l.perform.area, perform::Perform::Clear)),
+            pattern_box::layout(&l, DeviceKind::PolySampler).clear,
             "CLEAR",
             'C',
         ),
-        (
-            layout::control_rect(perform::cell(l.perform.area, perform::Perform::Randomise)),
-            "RANDOM",
-            'R',
-        ),
-        (
-            row_repeat_random::repeat_random_rect(&l, s),
-            "REPEAT RANDOM",
-            'N',
-        ),
+        (b.now, "NOW R", 'R'),
+        (b.repeat_random, "REPEAT RANDOM", 'N'),
         (
             transport::cell(l.transport, transport::Cell::Grid),
             "GRID",
@@ -623,7 +616,7 @@ fn holding_shift_reveals_each_shortcuts_letter_and_release_returns_the_legend() 
     );
     let armed = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
     let painted = lines(&armed);
-    let clear = layout::control_rect(perform::cell(l.perform.area, perform::Perform::Clear));
+    let clear = pattern_box::layout(&l, DeviceKind::PolySampler).clear;
     assert!(
         has_underline(
             &ctx,
@@ -716,7 +709,7 @@ fn holding_ctrl_reveals_ctrl_shortcut_letters_and_release_returns_the_legend() {
         );
     }
     // A Shift chord's letter is not lit by Ctrl.
-    let clear = perform::cell(l.perform.area, perform::Perform::Clear);
+    let clear = pattern_box::layout(&l, DeviceKind::PolySampler).clear;
     assert!(
         !has_underline(
             &ctx,

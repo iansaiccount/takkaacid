@@ -5,9 +5,9 @@
 //! that says which keys exist, in which order, and whether each is wired — and the layout's `TAPE_COUNT` derives from it, so a
 //! seventh key is a variant and a cell, never a second positional list.
 
-use eframe::egui::{self, Pos2, Rect, Shape, Stroke, StrokeKind};
+use eframe::egui::{self, Pos2, Rect, Shape, Stroke};
 
-use super::{learn, panel, theme, tips, transport};
+use super::{arrow_selector, learn, panel, theme, tips, transport};
 use crate::midi::performance::PerformanceTarget;
 use crate::state::SharedState;
 use eframe::egui::Ui;
@@ -127,48 +127,15 @@ pub fn draw(
     }
 
     let stepper = panel::tempo_stepper_cells(top);
-    // One plate behind the pair and the number: the tempo is a section, not three keys that happen to be near each other.
-    // An outline, not a fill: the number is painted by the display code before this runs, and a plate would bury it. The
-    // stroke is what says the pair and the number are one section.
-    ui.painter().rect_stroke(
-        panel::tempo_section_rect(top),
-        3.0 * scale,
-        p.silkscreen_stroke(scale),
-        StrokeKind::Inside,
-    );
-    for (which, rect) in [(0usize, stepper[0]), (2usize, stepper[2])] {
+    for (which, rect, up) in [(0usize, stepper[0], false), (2usize, stepper[2], true)] {
         let id = if which == 0 {
             "tape-tempo-down"
         } else {
             "tape-tempo-up"
         };
         let response = ui.interact(rect, ui.scope_id().with(id), egui::Sense::click());
-        let painter = ui.painter();
-        // The stepper's two keys are keys: the same face and the same radius as the deck's, drawn in the caller's palette.
-        theme::key_face(painter, rect, scale, false, p);
-        // A `−` and a `+` drawn as bars: two characters this face may not use, so they are strokes.
-        let thick = 1.6 * scale;
-        let arm = rect.width() * 0.28;
-        painter.line_segment(
-            [
-                Pos2::new(rect.center().x - arm, rect.center().y),
-                Pos2::new(rect.center().x + arm, rect.center().y),
-            ],
-            Stroke::new(thick, p.silkscreen),
-        );
-        if which == 2 {
-            painter.line_segment(
-                [
-                    Pos2::new(rect.center().x, rect.center().y - arm),
-                    Pos2::new(rect.center().x, rect.center().y + arm),
-                ],
-                Stroke::new(thick, p.silkscreen),
-            );
-        }
-        if response.hovered() {
-            theme::key_ring(painter, rect, scale, false, p);
-            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-        }
+        // The stacked arrow keys wear the same face and arrow as every other up/down selector.
+        arrow_selector::paint_arrow(ui.painter(), rect, up, response.hovered(), scale, p);
         let target = if which == 0 {
             PerformanceTarget::TempoDown
         } else {

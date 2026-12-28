@@ -16,8 +16,8 @@ use acid_app::state::{AtomicF32, AudioStatus, DEFAULT_BPM, SharedState};
 use acid_app::ui::layout::{layout, roll_area, scale};
 use acid_app::ui::strip::StripCell;
 use acid_app::ui::{
-    PanelState, break_card, chopper_panel, dispatch, edit, knob, learn, panel, randomise, roll,
-    stepper, theme,
+    PanelState, break_card, chopper_panel, device_box, dispatch, edit, knob, learn, panel,
+    pattern_box, random_box, randomise, roll, stepper, theme,
 };
 use acid_app::wav;
 use acid_core::adsr::AmpEnvSettings;
@@ -415,7 +415,7 @@ fn the_break_card_sets_bar_markers_and_reslices() {
     // CLOSE puts the card away; the heading opens it again; Escape closes it.
     click(&ctx, &mut panel, &shared, card.close.center());
     assert!(!panel.chopper_card, "CLOSE dismisses the card");
-    let heading = break_card::heading_cell(l.perform.area);
+    let heading = break_card::heading_cell(&l, DeviceKind::Chopper);
     click(&ctx, &mut panel, &shared, heading.center());
     assert!(panel.chopper_card, "the break heading opens the card");
     assert!(
@@ -645,10 +645,12 @@ fn the_chopper_face_draws_its_dials_speed_adsr_lfos_and_keys() {
         "LFO1",
         "LFO2",
         "NO BREAK",
+        "RANDOM",
         "REPEAT RANDOM",
         "AMOUNT",
         "BARS",
         "RESET",
+        "NOW",
     ] {
         assert!(
             text.iter().any(|line| line == wanted),
@@ -663,30 +665,44 @@ fn the_chopper_face_draws_its_dials_speed_adsr_lfos_and_keys() {
         );
     }
 
-    // `SPEED` is the seventh tone cell; `STRETCH` and `QUALITY` sit at the left of the upper row, while `RESET`,
-    // `REPEAT RANDOM` and `BARS` share its right cluster and `AMOUNT` sits in the shared row's `SCALE` cell where the
-    // other faces keep `CHROM`. The geometry holds at every layout scale.
+    // `SPEED` is the seventh tone cell; `STRETCH` and `QUALITY` fill the DEVICE box's two bottom-row key cells, while
+    // `RESET` is the PATTERN box's second spare key and `REPEAT RANDOM`/`BARS` share the RANDOM box's top row;
+    // `AMOUNT` sits in the shared row's `SCALE` cell where the other faces keep `CHROM`. The geometry holds at every
+    // layout scale.
     for window in [screen(), design_screen()] {
         let l = layout(window);
         let s = scale(window);
         let speed = chopper_panel::speed_cell(&l);
         assert!(l.knobs.area.contains_rect(speed));
-        let stretch = chopper_panel::stretch_cell(&l, s);
-        let quality = chopper_panel::quality_cell(&l, s);
+        let device = device_box::layout(&l, DeviceKind::Chopper);
+        let keys = device_box::key_cells(&device, 2);
+        let stretch = chopper_panel::stretch_cell(&l, DeviceKind::Chopper);
+        let quality = chopper_panel::quality_cell(&l, DeviceKind::Chopper);
         let repeat = chopper_panel::repeat_random_rect(&l, s);
-        let reset = chopper_panel::reset_cell(&l, s);
+        let reset = chopper_panel::reset_cell(&l, DeviceKind::Chopper);
         let bars = chopper_panel::bars_cell(&l, s);
         let amount = chopper_panel::amount_cell(&l, s);
-        for (name, rect) in [
-            ("MODE", stretch),
-            ("QUALITY", quality),
-            ("REPEAT RANDOM", repeat),
-            ("RESET", reset),
-            ("BARS", bars),
-        ] {
+        let pattern = pattern_box::layout(&l, DeviceKind::Chopper);
+        let random = random_box::layout(&l, DeviceKind::Chopper);
+        assert_eq!(stretch, keys[0], "STRETCH is the first DEVICE key cell");
+        assert_eq!(quality, keys[1], "QUALITY is the second DEVICE key cell");
+        assert!(
+            device.outer.contains_rect(stretch) && device.outer.contains_rect(quality),
+            "STRETCH and QUALITY sit inside the DEVICE box"
+        );
+        assert_eq!(
+            reset,
+            pattern_box::layout(&l, DeviceKind::Chopper).reset,
+            "RESET is the PATTERN box's second spare"
+        );
+        assert!(
+            pattern.outer.contains_rect(reset),
+            "RESET sits inside the PATTERN box: {reset:?}"
+        );
+        for (name, rect) in [("REPEAT RANDOM", repeat), ("BARS", bars)] {
             assert!(
-                l.perform_top.contains_rect(rect),
-                "{name} sits in the upper row: {rect:?}"
+                random.outer.contains_rect(rect),
+                "{name} stays in the RANDOM box: {rect:?}"
             );
         }
         assert!(
@@ -702,38 +718,31 @@ fn the_chopper_face_draws_its_dials_speed_adsr_lfos_and_keys() {
             "QUALITY and STRETCH do not overlap"
         );
         assert!(
-            stretch.right() <= reset.left(),
-            "STRETCH sits left of RESET without overlapping"
+            !stretch.intersects(reset) && !quality.intersects(reset),
+            "STRETCH and QUALITY are clear of RESET"
         );
         assert!(
             !stretch.intersects(repeat) && !stretch.intersects(bars),
             "STRETCH is clear of the right-hand cluster"
         );
         assert!(
-            !quality.intersects(reset) && !quality.intersects(repeat) && !quality.intersects(bars),
+            !quality.intersects(repeat) && !quality.intersects(bars),
             "QUALITY is clear of the right-hand cluster"
-        );
-        assert!(
-            !repeat.intersects(reset),
-            "REPEAT RANDOM and RESET do not overlap"
         );
         assert!(
             !repeat.intersects(bars),
             "REPEAT RANDOM and BARS do not overlap"
         );
-        assert!(!reset.intersects(bars), "RESET and BARS do not overlap");
         assert!(
-            !stretch.intersects(l.perform.area)
-                && !quality.intersects(l.perform.area)
-                && !repeat.intersects(l.perform.area)
-                && !reset.intersects(l.perform.area)
-                && !bars.intersects(l.perform.area),
-            "the upper row is clear of the shared performance row"
+            device.main_bottom.contains_rect(stretch)
+                && device.main_bottom.contains_rect(quality)
+                && !repeat.intersects(l.perform)
+                && !bars.intersects(l.perform),
+            "STRETCH/QUALITY sit in the DEVICE bottom row and REPEAT RANDOM/BARS clear the shared row"
         );
         assert_eq!(
-            amount,
-            acid_app::ui::perform::cell(l.perform.area, acid_app::ui::perform::Perform::Scale),
-            "AMOUNT sits in the shared row's SCALE cell"
+            amount, random.scale,
+            "AMOUNT sits in the RANDOM box's scale cell"
         );
     }
     assert_eq!(
@@ -826,8 +835,7 @@ fn the_chopper_face_has_a_stretch_key() {
     let (mut panel, shared) = a_chopper();
     let ctx = Context::default();
     let l = layout(screen());
-    let s = scale(screen());
-    let stretch = chopper_panel::stretch_cell(&l, s);
+    let stretch = chopper_panel::stretch_cell(&l, DeviceKind::Chopper);
 
     let frame = paint(&ctx, &mut panel, &shared);
     let text = painted_text(&frame);
@@ -885,8 +893,7 @@ fn the_chopper_face_has_a_quality_key() {
     let (mut panel, shared) = a_chopper();
     let ctx = Context::default();
     let l = layout(screen());
-    let s = scale(screen());
-    let quality = chopper_panel::quality_cell(&l, s);
+    let quality = chopper_panel::quality_cell(&l, DeviceKind::Chopper);
     assert!(matches!(StretchQuality::read(&shared), StretchQuality::HiQ));
 
     let frame = paint(&ctx, &mut panel, &shared);
@@ -952,7 +959,7 @@ fn the_chopper_quality_key_is_not_learnable() {
     let screen = design_screen();
     let l = layout(screen);
     let s = scale(screen);
-    let quality = chopper_panel::quality_cell(&l, s);
+    let quality = chopper_panel::quality_cell(&l, DeviceKind::Chopper);
     let target_colour = theme::palette(Scheme::Black).learn_target;
 
     assert_eq!(
@@ -1426,7 +1433,7 @@ fn a_chopper_control_can_be_learned_from_the_face() {
             ChopperControl::Speed => chopper_panel::speed_cell(&l),
             ChopperControl::RepeatRandom => chopper_panel::repeat_random_rect(&l, s),
             ChopperControl::Amount => chopper_panel::amount_cell(&l, s),
-            ChopperControl::Stretch => chopper_panel::stretch_cell(&l, s),
+            ChopperControl::Stretch => chopper_panel::stretch_cell(&l, DeviceKind::Chopper),
         };
         learn::cancel(&panel.performance);
         panel.learn = Step::Choosing;
@@ -2124,8 +2131,7 @@ fn reset_on_a_chopper_restores_the_break_playing_in_order() {
     panel.pattern = shared.pattern();
 
     let l = layout(screen());
-    let s = scale(screen());
-    let reset_rect = chopper_panel::reset_cell(&l, s);
+    let reset_rect = chopper_panel::reset_cell(&l, DeviceKind::Chopper);
     click(&ctx, &mut panel, &shared, reset_rect.center());
 
     assert_eq!(

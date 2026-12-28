@@ -96,6 +96,7 @@ pub fn flat() -> Setting {
         dest: Dest::Amp,
         depth: 0.0,
         retrigger: 0,
+        on: true,
     }
 }
 

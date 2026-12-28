@@ -170,16 +170,8 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, s: f32, p: &
     if area.height() <= 0.0 {
         return;
     }
-    // The shelf: a recessed well with a hairline under it, so the strip reads as sitting above the face rather than as
-    // part of the top strip.
-    {
-        let painter = ui.painter();
-        painter.rect_filled(area, 4.0 * s, p.well);
-        painter.line_segment(
-            [area.left_bottom(), area.right_bottom()],
-            p.silkscreen_stroke(s),
-        );
-    }
+    // The shelf: a recessed well, so the strip reads as sitting above the face rather than as part of the top strip.
+    ui.painter().rect_filled(area, 4.0 * s, p.well);
 
     let font = theme::legend(11.0 * s);
     let learning = learn::active(state.learn);

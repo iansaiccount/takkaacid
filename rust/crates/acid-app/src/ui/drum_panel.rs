@@ -19,12 +19,13 @@ use crate::state::SharedState;
 
 use super::{PanelState, kits, knob, layout, theme, tips, transport};
 
-/// The slice of the 303's knob band the dials take: the rest goes to the grid. 0.46 of the 176 px band is 80.96 px,
-/// which keeps the dial diameter at ~63 px now that the caption row above them is gone, and leaves the grid ~297 px —
+/// The slice of the 303's knob band the dials take: the rest goes to the grid. 0.46 of the 164 px band is 75.44 px,
+/// which keeps the dial diameter at ~58.8 px now that the caption row above them is gone, and leaves the grid ~303 px —
 /// above its 8 px hit floor at 0.65×.
 ///
 /// **A fraction on purpose, and it costs the dials.** Phase 15 shortened the knob band 216 → 176 to pay for the performance band's second
-/// row, so the drum's voice dials (and the three keys beside them) went from 77.8 px to 63.4 — 18 % smaller. A fixed design height was
+/// row, and phase 60 shortened it again, 176 → 164, to align the performance band with the RANDOM box; the drum's voice
+/// dials (and the three keys beside them) went from 77.8 px to 63.4 px and then to ~58.8 px. A fixed design height was
 /// tried instead and made the grid 291 px tall, which puts a grid cell at 7.6 px on the 0.65× face: below the 8 px
 /// `the_grid_stays_hittable_at_both_scale_extremes` floor. A drum grid a finger cannot hit is worse than a dial a fifth smaller, so the
 /// dials pay.
@@ -776,11 +777,11 @@ mod tests {
         for cell in &cells {
             assert!(band.contains_rect(*cell), "a dial escapes the dial band");
         }
-        // 0.46 of the 176 px knob band is 80.96 px: the dial diameter stays ~63 px and the grid keeps ~297 px.
-        assert!((band.height() - 176.0 * 0.46).abs() < 0.01);
+        // 0.46 of the 164 px knob band leaves the grid the rest of the middle bands.
+        assert!((band.height() - layout::KNOB_BAND_HEIGHT * DIAL_BAND).abs() < 0.01);
         let grid = grid_area(&l);
         assert!(
-            (grid.height() - 297.0).abs() < 1.0,
+            (grid.height() - (l.steps.bottom() - band.bottom())).abs() < 0.01,
             "the grid is {} px tall",
             grid.height()
         );

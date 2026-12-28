@@ -88,6 +88,19 @@ impl Grid {
             Grid::EighthTriplet => Grid::Sixteenth,
         }
     }
+
+    /// The previous grid the arrow steps back to: `next`'s reverse, wrapping from sixteenths round to eighth-note
+    /// triplets.
+    ///
+    /// A full `match` with no `_` arm, so a fourth grid added to the catalogue fails to compile here until someone says
+    /// where the arrow reaches it.
+    pub fn previous(self) -> Grid {
+        match self {
+            Grid::Sixteenth => Grid::EighthTriplet,
+            Grid::ThirtySecond => Grid::Sixteenth,
+            Grid::EighthTriplet => Grid::ThirtySecond,
+        }
+    }
 }
 
 #[cfg(feature = "serde")]

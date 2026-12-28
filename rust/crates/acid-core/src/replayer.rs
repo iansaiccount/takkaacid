@@ -782,6 +782,7 @@ mod tests {
             dest: Dest::Amp,
             depth: 1.0,
             retrigger: steps,
+            on: true,
         }
     }
 

@@ -107,7 +107,7 @@ fn the_strip_cell_says_it_drags_as_well_as_clicks() {
 
     let help = seen
         .iter()
-        .find(|text| text.contains("DEVICE"))
+        .find(|text| text.contains("Drag"))
         .unwrap_or_else(|| panic!("the strip cell showed no help; painted: {seen:?}"));
     assert!(help.contains("Click"), "the click is not named: {help:?}");
     assert!(help.contains("Drag"), "the drag is not named: {help:?}");
@@ -152,7 +152,7 @@ fn knob_tooltips_show_their_current_value() {
     use acid_app::knobs::Knob;
     use acid_app::ui::fm_panel;
     use acid_app::ui::layout::layout;
-    use acid_app::ui::perform;
+    use acid_app::ui::pattern_box;
     use acid_app::ui::sampler_panel;
     use acid_app::ui::strip::StripCell;
 
@@ -193,7 +193,7 @@ fn knob_tooltips_show_their_current_value() {
     assert_ne!(before, after, "moving CUT OFF changes its tooltip value");
 
     // SHUFFLE and DENSITY.
-    let shuffle = perform::cell(l.perform.area, perform::Perform::Shuffle).center();
+    let shuffle = pattern_box::layout(&l, DeviceKind::Acid).shuffle.center();
     shared.swing.set(0.5);
     let seen = hover(&ctx, &mut panel, &shared, screen(), shuffle);
     assert!(
@@ -201,7 +201,10 @@ fn knob_tooltips_show_their_current_value() {
         "SHUFFLE shows its percentage: {seen:?}"
     );
     panel.density = 0.75;
-    let density = perform::cell(l.perform.area, perform::Perform::Density).center();
+    let density = acid_app::ui::layout::control_rect(
+        acid_app::ui::random_box::layout(&l, DeviceKind::Acid).density,
+    )
+    .center();
     let seen = hover(&ctx, &mut panel, &shared, screen(), density);
     assert!(
         seen.iter().any(|line| line.contains("Value: 75%")),

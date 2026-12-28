@@ -1,9 +1,9 @@
 //! The shared `STRETCH` and `QUALITY` keys on the three pitched sample-player faces: `SAMPLER`, `POLYSAMPLER` and
 //! `RE-PLAYER`.
 //!
-//! `STRETCH` draws, explains, highlights for MIDI learn and toggles through `crate::sample_stretch_control`, so all
-//! three faces share one caption, tip, state flag and performance target; only the cell it is drawn in differs between
-//! the sampler faces' left cell and the RE-PLAYER's third switch slot. `QUALITY` sits immediately right of `STRETCH`
+//! The shared mode key (`TAPE` while off, `STRETCH` while on) draws, explains, highlights for MIDI learn and toggles
+//! through `crate::sample_stretch_control`, so all three faces share one caption, tip, state flag and performance target;
+//! only the cell it is drawn in differs between the sampler faces' first key cell and the RE-PLAYER's third key cell. `QUALITY` sits immediately right of `STRETCH`
 //! on every face, reads the shared `StretchQuality` state, is lit while `LIVE` is selected and is face-only: it is not
 //! MIDI-learnable, so it wears no learn outline and a click while choosing a learn target does nothing.
 
@@ -11,21 +11,22 @@ use std::sync::Arc;
 
 use eframe::egui::{Rect, Ui};
 
+use crate::device::DeviceKind;
 use crate::sample_stretch_control;
 use crate::state::SharedState;
 use crate::stretch_quality::StretchQuality;
 
-use super::{PanelState, controls, layout, learn, panel, theme};
+use super::{PanelState, controls, device_box, layout, learn, panel, theme};
 
-/// The shared `STRETCH` key cell: the left side of the performance band's upper row, scaled like the CHOPPER's key.
-pub fn stretch_cell(l: &layout::PanelLayout, s: f32) -> Rect {
-    super::row_repeat_random::stretch_cell(l, s)
+/// The shared `STRETCH` key cell: the first of the DEVICE box's two bottom-row key cells.
+pub fn stretch_cell(l: &layout::PanelLayout, kind: DeviceKind) -> Rect {
+    device_box::key_cells(&device_box::layout(l, kind), 2)[0]
 }
 
-/// The shared `QUALITY` key cell: immediately right of `STRETCH` in the performance band's upper row, scaled like the
-/// CHOPPER's key.
-pub fn quality_cell(l: &layout::PanelLayout, s: f32) -> Rect {
-    super::row_repeat_random::quality_cell(l, s)
+/// The shared `QUALITY` key cell: the second of the DEVICE box's two bottom-row key cells, immediately right of
+/// `STRETCH`.
+pub fn quality_cell(l: &layout::PanelLayout, kind: DeviceKind) -> Rect {
+    device_box::key_cells(&device_box::layout(l, kind), 2)[1]
 }
 
 /// Draw the shared `STRETCH` key at `rect`: its learn outline, face, hover help, learn pick and toggle.
@@ -56,7 +57,7 @@ pub fn draw(
         controls::Key {
             id,
             rect,
-            label: sample_stretch_control::LABEL,
+            label: sample_stretch_control::label(lit),
             lit,
             control: sample_stretch_control::tip(),
             target: Some(target),

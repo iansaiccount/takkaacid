@@ -1,0 +1,913 @@
+//! The `PATTERN` box in the performance band, driven through `draw_panel` on every non-drum face.
+//!
+//! The box sits under `LFO1`, holds the grid selector (`GRID` arrows and value well) beside the octave selector (`OCT`)
+//! across its top row and `SHUFFLE`/`REVERSE` across its bottom row, with `CLEAR` in its first heading spare slot and the
+//! CHOPPER's `RESET` in its second; `DRUMS` has none.
+
+use std::sync::Arc;
+
+use acid_app::device::{DeviceKind, Scheme};
+use acid_app::midi::performance::{DeviceScope, PerformanceTarget};
+use acid_app::state::SharedState;
+use acid_app::ui::layout::layout;
+use acid_app::ui::learn::Step;
+use acid_app::ui::section_box::{self, Column};
+use acid_app::ui::{
+    PanelState, arrow_selector, layout as ui_layout, pattern_box, random_box, theme, transport,
+};
+use acid_core::pattern::{Grid, Note, Pattern, Step as PatternStep};
+use acid_core::pitch::Pitch;
+use eframe::egui::{Context, Modifiers, Pos2, Rect};
+
+mod common;
+use common::*;
+
+/// Every non-drum face draws the three-box band.
+const NON_DRUM: [DeviceKind; 8] = [
+    DeviceKind::Acid,
+    DeviceKind::Sampler,
+    DeviceKind::PolySampler,
+    DeviceKind::Fm,
+    DeviceKind::Juno,
+    DeviceKind::Tx81z,
+    DeviceKind::RePlayer,
+    DeviceKind::Chopper,
+];
+
+/// A pattern whose sounding note is at octave +1, in each face's own half of `Pattern`.
+fn pattern_at_octave_one(kind: DeviceKind) -> Pattern {
+    let mut pattern = Pattern::empty_in(Grid::Sixteenth);
+    if kind.has_roll() {
+        pattern
+            .add_note(Note::new(Pitch::C, 1, 100, false, 0, 4))
+            .unwrap();
+    } else {
+        pattern.steps[0] = PatternStep::note(Pitch::C, 1);
+    }
+    pattern
+}
+
+/// The centre of the transport row's `LEARN` key.
+fn learn_centre() -> Pos2 {
+    transport::cell(layout(design_screen()).transport, transport::Cell::Learn).center()
+}
+
+fn start_choosing(ctx: &Context, panel: &mut PanelState, shared: &SharedState) {
+    assert_eq!(panel.learn, Step::Idle);
+    click_in(
+        ctx,
+        design_screen(),
+        panel,
+        shared,
+        learn_centre(),
+        Modifiers::default(),
+    );
+    assert_eq!(panel.learn, Step::Choosing);
+}
+
+fn stop_learn(ctx: &Context, panel: &mut PanelState, shared: &SharedState) {
+    click_in(
+        ctx,
+        design_screen(),
+        panel,
+        shared,
+        learn_centre(),
+        Modifiers::default(),
+    );
+    assert_eq!(panel.learn, Step::Idle);
+}
+
+fn centre_in(placed: &[(Rect, String)], cell: Rect, wanted: &str) -> bool {
+    placed
+        .iter()
+        .any(|(rect, text)| text == wanted && cell.expand(1.0).contains_rect(*rect))
+}
+
+#[test]
+fn the_pattern_box_is_painted_in_the_middle_column_and_absent_on_drums() {
+    let l = layout(design_screen());
+    let border = theme::BLACK.silkscreen.gamma_multiply(0.7);
+    for kind in NON_DRUM {
+        let (mut panel, shared) = face(kind);
+        let ctx = Context::default();
+        let output = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+        let b = pattern_box::layout(&l, kind);
+        let s = section_box::section(&l, Column::Pattern);
+        assert_eq!(b.outer, s.outer);
+        assert!((b.outer.left() - 334.0).abs() < 0.05);
+        assert!((b.outer.right() - 646.0).abs() < 0.05);
+        assert!(
+            painted_strokes(&output).iter().any(|(rect, stroke)| {
+                stroke.color == border
+                    && (rect.min - b.outer.min).length() < 0.5
+                    && (rect.max - b.outer.max).length() < 0.5
+            }),
+            "{kind:?}: no border painted at the PATTERN box"
+        );
+        let placed = painted_text_rects(&output);
+        let title = placed
+            .iter()
+            .find(|(rect, text)| text == "PATTERN" && b.heading.contains_rect(*rect))
+            .map(|(rect, _)| *rect)
+            .unwrap_or_else(|| panic!("{kind:?}: no PATTERN title in the box heading"));
+        assert!(
+            title.center().x < b.outer.center().x && title.center().y < b.outer.center().y,
+            "{kind:?}: PATTERN title is not in the top-left corner"
+        );
+    }
+
+    let (mut panel, shared) = face(DeviceKind::Drums);
+    let ctx = Context::default();
+    let output = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    assert_eq!(
+        pattern_box::layout(&l, DeviceKind::Drums).outer,
+        Rect::NOTHING
+    );
+    let s = section_box::section(&l, Column::Pattern);
+    let placed = painted_text_rects(&output);
+    assert!(
+        !placed
+            .iter()
+            .any(|(rect, text)| text == "PATTERN" && s.outer.intersects(*rect)),
+        "DRUMS paints no PATTERN box title"
+    );
+    assert!(
+        !painted_strokes(&output).iter().any(|(rect, stroke)| {
+            stroke.color == border
+                && (rect.min - s.outer.min).length() < 0.5
+                && (rect.max - s.outer.max).length() < 0.5
+        }),
+        "DRUMS paints no PATTERN border"
+    );
+}
+
+#[test]
+fn clear_sits_in_the_first_spare_slot_and_takes_two_clicks() {
+    let l = layout(design_screen());
+    let b = pattern_box::layout(&l, DeviceKind::Acid);
+    let s = section_box::section(&l, Column::Pattern);
+    assert_eq!(b.clear, s.spares[0], "CLEAR is the SHAPE spare slot");
+    let lfo = acid_app::ui::boxed::rects(ui_layout::knob_rows(l.knobs.area).lfo[0].area).extras[0];
+    assert!((b.clear.width() - lfo.width()).abs() < 0.05);
+    assert!((b.clear.height() - lfo.height()).abs() < 0.05);
+    assert!(s.heading.contains_rect(b.clear), "CLEAR is a heading spare");
+
+    for kind in NON_DRUM {
+        let (mut panel, shared) = face(kind);
+        shared.set_pattern(Arc::new(pattern_at_octave_one(kind)));
+        let ctx = Context::default();
+        click_in(
+            &ctx,
+            design_screen(),
+            &mut panel,
+            &shared,
+            b.clear.center(),
+            Modifiers::default(),
+        );
+        assert!(panel.clear_armed_at.is_some(), "{kind:?}: first click arms");
+        let pattern = shared.pattern();
+        assert!(
+            pattern.steps.iter().any(|step| step.on) || pattern.note_count() > 0,
+            "{kind:?}: one click must not empty the pattern"
+        );
+        let output = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+        let placed = painted_text_rects(&output);
+        assert!(
+            centre_in(&placed, b.clear, "CLEAR?"),
+            "{kind:?}: the armed key says CLEAR?"
+        );
+
+        click_in(
+            &ctx,
+            design_screen(),
+            &mut panel,
+            &shared,
+            b.clear.center(),
+            Modifiers::default(),
+        );
+        assert!(
+            shared.pattern().steps.iter().all(|step| !step.on),
+            "{kind:?}: second click empties the steps"
+        );
+        assert_eq!(
+            shared.pattern().note_count(),
+            0,
+            "{kind:?}: second click empties the notes"
+        );
+        assert!(panel.clear_armed_at.is_none(), "{kind:?}: and disarms");
+        assert!(panel.dirty, "{kind:?}: clearing dirties the session");
+    }
+
+    // Held Shift reveals CLEAR's shortcut letter as the small key's underline; releasing it clears the mark.
+    let (mut panel, shared) = face(DeviceKind::Acid);
+    let ctx = Context::default();
+    let palette = theme::palette(Scheme::Black);
+    let plain = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    assert!(
+        !underline_in(&plain, b.clear, palette.led_accent),
+        "CLEAR wears no mnemonic without Shift"
+    );
+    let shifted = run_frame(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![eframe::egui::Event::ModifiersChanged(Modifiers {
+            shift: true,
+            ..Modifiers::default()
+        })],
+    );
+    assert!(
+        underline_in(&shifted, b.clear, palette.led_accent),
+        "CLEAR underlines its C while Shift is held"
+    );
+}
+
+/// Whether the frame drew a horizontal mnemonic line inside `rect` in `ink`.
+fn underline_in(output: &eframe::egui::FullOutput, rect: Rect, ink: eframe::egui::Color32) -> bool {
+    fn walk(shape: &eframe::egui::Shape, rect: Rect, ink: eframe::egui::Color32) -> bool {
+        match shape {
+            eframe::egui::Shape::LineSegment { points, stroke } => {
+                stroke.color == ink
+                    && rect.contains(points[0])
+                    && rect.contains(points[1])
+                    && (points[0].y - points[1].y).abs() < 0.01
+            }
+            eframe::egui::Shape::Vec(shapes) => shapes.iter().any(|shape| walk(shape, rect, ink)),
+            _ => false,
+        }
+    }
+    output
+        .shapes
+        .iter()
+        .any(|clipped| walk(&clipped.shape, rect, ink))
+}
+
+#[test]
+fn the_octave_selector_transposes_and_the_well_tracks_the_median_note() {
+    let l = layout(design_screen());
+    let b = pattern_box::layout(&l, DeviceKind::Acid);
+    let s = section_box::section(&l, Column::Pattern);
+    let top = section_box::cells(s.main_top, 2);
+    assert_eq!(b.grid_selector, top[0]);
+    assert_eq!(b.octave_selector, top[1]);
+    let arrows = arrow_selector::layout(b.octave_selector);
+    assert_eq!(b.octave_up, arrows.up);
+    assert_eq!(b.octave_down, arrows.down);
+    assert_eq!(b.octave_display, arrows.display);
+
+    for kind in NON_DRUM {
+        let (mut panel, shared) = face(kind);
+        shared.set_pattern(Arc::new(pattern_at_octave_one(kind)));
+        let ctx = Context::default();
+        let output = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+        let placed = painted_text_rects(&output);
+        assert!(
+            centre_in(&placed, b.octave_display, "OCT"),
+            "{kind:?}: the well carries the OCT caption"
+        );
+        assert!(
+            centre_in(&placed, b.octave_display, "+1"),
+            "{kind:?}: the well shows the pattern's median octave: {placed:?}"
+        );
+
+        // An octave move changes the pattern, so an armed CLEAR is spent.
+        panel.clear_armed_at = Some(std::time::Instant::now());
+        click_in(
+            &ctx,
+            design_screen(),
+            &mut panel,
+            &shared,
+            b.octave_up.center(),
+            Modifiers::default(),
+        );
+        assert!(
+            panel.clear_armed_at.is_none(),
+            "{kind:?}: moving the octave disarms CLEAR"
+        );
+        let output = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+        let placed = painted_text_rects(&output);
+        assert!(
+            centre_in(&placed, b.octave_display, "+2"),
+            "{kind:?}: the well follows the transposed pattern: {placed:?}"
+        );
+        assert!(panel.dirty, "{kind:?}: transposing dirties the session");
+
+        click_in(
+            &ctx,
+            design_screen(),
+            &mut panel,
+            &shared,
+            b.octave_down.center(),
+            Modifiers::default(),
+        );
+        let output = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+        let placed = painted_text_rects(&output);
+        assert!(
+            centre_in(&placed, b.octave_display, "+1"),
+            "{kind:?}: moving back restores the readout"
+        );
+    }
+}
+
+#[test]
+fn shuffle_is_in_the_bottom_row_and_writes_the_swing() {
+    let l = layout(design_screen());
+    let b = pattern_box::layout(&l, DeviceKind::Acid);
+    let s = section_box::section(&l, Column::Pattern);
+    assert_eq!(b.shuffle, section_box::cells(s.main_bottom, 2)[0]);
+    assert_eq!(b.shuffle.left(), b.grid_selector.left());
+    assert_eq!(b.shuffle.right(), b.grid_selector.right());
+
+    for kind in NON_DRUM {
+        let (mut panel, shared) = face(kind);
+        let ctx = Context::default();
+        assert_eq!(shared.swing.get(), 0.0);
+        let at = b.shuffle.center();
+        run_in(&ctx, design_screen(), &mut panel, &shared, vec![]);
+        run_in(
+            &ctx,
+            design_screen(),
+            &mut panel,
+            &shared,
+            vec![
+                eframe::egui::Event::PointerMoved(at),
+                press(at, Modifiers::default()),
+            ],
+        );
+        run_in(
+            &ctx,
+            design_screen(),
+            &mut panel,
+            &shared,
+            vec![eframe::egui::Event::PointerMoved(
+                at - eframe::egui::vec2(0.0, 30.0),
+            )],
+        );
+        assert!(
+            shared.swing.get() > 0.0,
+            "{kind:?}: SHUFFLE in the PATTERN box did not turn the swing"
+        );
+        assert!(panel.dirty, "{kind:?}: turning SHUFFLE dirties the session");
+    }
+}
+
+#[test]
+fn reverse_is_in_the_bottom_row_and_toggles_the_direction() {
+    let l = layout(design_screen());
+    let b = pattern_box::layout(&l, DeviceKind::Acid);
+    let s = section_box::section(&l, Column::Pattern);
+    let bottom = section_box::cells(s.main_bottom, 2);
+    assert_eq!(b.reverse.left(), bottom[1].left());
+    assert!((b.reverse.width() - bottom[1].width()).abs() < 0.05);
+    assert!((b.reverse.height() - s.main_top.height()).abs() < 0.05);
+    assert!((b.reverse.center().y - s.main_bottom.center().y).abs() < 0.05);
+    assert_eq!(
+        b.reverse.width(),
+        b.octave_selector.width(),
+        "REVERSE matches the octave selector's width exactly"
+    );
+    assert!(
+        (b.grid_selector.width() - b.octave_selector.width()).abs() < 0.05,
+        "GRID and OCT share the top row's cells"
+    );
+    assert_eq!(
+        b.shuffle.left(),
+        b.grid_selector.left(),
+        "SHUFFLE sits under GRID"
+    );
+
+    for kind in NON_DRUM {
+        let (mut panel, shared) = face(kind);
+        let ctx = Context::default();
+        let _ = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+        click_in(
+            &ctx,
+            design_screen(),
+            &mut panel,
+            &shared,
+            b.reverse.center(),
+            Modifiers::default(),
+        );
+        assert_eq!(
+            panel.transport_request,
+            Some(transport::Request::Reverse(true)),
+            "{kind:?}: REVERSE asks the rack to run backwards"
+        );
+        assert!(
+            !shared.is_reversed(),
+            "{kind:?}: REVERSE must not write the device itself"
+        );
+        assert!(!panel.dirty, "{kind:?}: direction is not saved");
+
+        shared.set_reversed(true);
+        let output = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+        assert!(
+            painted_rects(&output).iter().any(|(rect, colour)| {
+                *colour == theme::BLACK.panel_raised
+                    && (rect.center() - b.reverse.center()).length() < 1.0
+                    && (rect.width() - b.reverse.width()).abs() < 1.0
+            }),
+            "{kind:?}: the REVERSE key is lit from the device's direction"
+        );
+    }
+}
+
+#[test]
+fn the_octave_keys_shuffle_and_reverse_pick_their_learn_targets() {
+    let l = layout(design_screen());
+    let b = pattern_box::layout(&l, DeviceKind::Acid);
+    let device = DeviceScope::Device(1);
+    let (mut panel, shared) = face(DeviceKind::Acid);
+    let ctx = Context::default();
+    let _ = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+
+    for (cell, target) in [
+        (b.octave_down, PerformanceTarget::OctaveDown { device }),
+        (b.octave_up, PerformanceTarget::OctaveUp { device }),
+        (b.shuffle, PerformanceTarget::Swing { device }),
+        (b.reverse, PerformanceTarget::Reverse { device }),
+    ] {
+        start_choosing(&ctx, &mut panel, &shared);
+        let before = *shared.pattern();
+        let swing = shared.swing.get();
+        panel.transport_request = None;
+        click_in(
+            &ctx,
+            design_screen(),
+            &mut panel,
+            &shared,
+            cell.center(),
+            Modifiers::default(),
+        );
+        assert_eq!(
+            panel.learn,
+            Step::Listening(target),
+            "a click in learn mode picks {target:?}"
+        );
+        assert_eq!(*shared.pattern(), before, "picking does not act");
+        assert_eq!(
+            shared.swing.get(),
+            swing,
+            "picking SHUFFLE does not turn it"
+        );
+        assert_eq!(
+            panel.transport_request, None,
+            "picking REVERSE does not ask for a direction"
+        );
+        stop_learn(&ctx, &mut panel, &shared);
+    }
+}
+
+#[test]
+fn the_grid_selector_steps_the_grid_each_way_and_the_well_shows_it() {
+    let l = layout(design_screen());
+    let b = pattern_box::layout(&l, DeviceKind::Acid);
+    let s = section_box::section(&l, Column::Pattern);
+    let top = section_box::cells(s.main_top, 2);
+    assert_eq!(b.grid_selector, top[0]);
+    let arrows = arrow_selector::layout(b.grid_selector);
+    assert_eq!(b.grid_up, arrows.up);
+    assert_eq!(b.grid_down, arrows.down);
+    assert_eq!(b.grid_display, arrows.display);
+    let palette = theme::palette(Scheme::Black);
+
+    // One face walks the catalogue both ways, wraps in both directions, and keeps the mirror, shared bar, dirty flag and
+    // status line in step.
+    let ctx = Context::default();
+    let (mut panel, shared) = face(DeviceKind::Acid);
+    let first = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    assert!(
+        centre_in(&painted_text_rects(&first), b.grid_display, "1/16"),
+        "the well shows sixteenths on a fresh pattern"
+    );
+    assert!(
+        painted_text_colours(&first)
+            .iter()
+            .any(|(text, colour)| text == "1/16" && *colour == palette.silkscreen_dim),
+        "1/16 is the dim default grid"
+    );
+
+    panel.clear_armed_at = Some(std::time::Instant::now());
+    panel.dirty = false;
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        b.grid_up.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(panel.pattern.grid, Grid::ThirtySecond);
+    assert_eq!(shared.pattern().grid, Grid::ThirtySecond);
+    assert!(
+        panel.clear_armed_at.is_none(),
+        "a grid step spends an armed CLEAR"
+    );
+    assert!(panel.dirty, "a grid step is a change to save");
+    assert_eq!(
+        panel.notice.as_ref().map(|(said, _)| said.as_str()),
+        Some("16 TO 32 STEPS")
+    );
+    let second = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    assert!(centre_in(
+        &painted_text_rects(&second),
+        b.grid_display,
+        "1/32"
+    ));
+    assert!(
+        painted_text_colours(&second)
+            .iter()
+            .any(|(text, colour)| text == "1/32" && *colour == palette.led_accent),
+        "off the plain grid, the value turns to the accent ink"
+    );
+
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        b.grid_up.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(panel.pattern.grid, Grid::EighthTriplet);
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        b.grid_up.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(
+        panel.pattern.grid,
+        Grid::Sixteenth,
+        "the up arrow wraps after triplets"
+    );
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        b.grid_down.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(
+        panel.pattern.grid,
+        Grid::EighthTriplet,
+        "the down arrow wraps from sixteenths to triplets"
+    );
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        b.grid_down.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(panel.pattern.grid, Grid::ThirtySecond);
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        b.grid_down.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(panel.pattern.grid, Grid::Sixteenth);
+
+    // The down arrow shares the transport key's grid change: a shorter bar counts the steps it rests and clamps the
+    // selection into the bar that arrives.
+    let mut steps = [PatternStep::rest(); acid_core::pattern::PATTERN_SLOTS];
+    steps[5] = PatternStep::note(Pitch::A, 1);
+    steps[20] = PatternStep::note(Pitch::C, 2);
+    shared.set_pattern(Arc::new(Pattern::from_steps_in(Grid::ThirtySecond, steps)));
+    panel.pattern = shared.pattern();
+    panel.selected = 20;
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        b.grid_down.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(
+        panel.pattern.grid,
+        Grid::Sixteenth,
+        "down steps from thirty-seconds to sixteenths"
+    );
+    assert!(
+        panel.pattern.steps[20].on,
+        "the step outside the shorter bar is held, not destroyed"
+    );
+    assert_eq!(
+        panel.notice.as_ref().map(|(said, _)| said.as_str()),
+        Some("32 TO 16 STEPS, 1 HELD")
+    );
+    assert_eq!(
+        panel.selected, 15,
+        "the selection is pulled into the arriving bar"
+    );
+
+    // Every other non-drum face draws the same selector and its arrows step the grid there too.
+    for kind in NON_DRUM {
+        if matches!(kind, DeviceKind::Acid) {
+            continue;
+        }
+        let (mut panel, shared) = face(kind);
+        let ctx = Context::default();
+        let _ = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+        click_in(
+            &ctx,
+            design_screen(),
+            &mut panel,
+            &shared,
+            b.grid_up.center(),
+            Modifiers::default(),
+        );
+        assert_eq!(shared.pattern().grid, Grid::ThirtySecond, "{kind:?}");
+        click_in(
+            &ctx,
+            design_screen(),
+            &mut panel,
+            &shared,
+            b.grid_down.center(),
+            Modifiers::default(),
+        );
+        assert_eq!(shared.pattern().grid, Grid::Sixteenth, "{kind:?}");
+    }
+
+    // The transport row's own GRID key and well are untouched alongside the new selector until the drums follow-up.
+    let (mut panel, shared) = face(DeviceKind::Acid);
+    let output = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    let placed = painted_text_rects(&output);
+    assert!(centre_in(
+        &placed,
+        transport::cell(l.transport, transport::Cell::Grid),
+        "GRID"
+    ));
+    assert!(centre_in(
+        &placed,
+        transport::cell(l.transport, transport::Cell::GridWell),
+        "1/16"
+    ));
+}
+
+#[test]
+fn the_grid_arrows_are_not_learnable_and_show_their_tip() {
+    let l = layout(design_screen());
+    let b = pattern_box::layout(&l, DeviceKind::Acid);
+    let (mut panel, shared) = face(DeviceKind::Acid);
+    let ctx = Context::default();
+    let _ = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+
+    // Hovering either arrow explains the grid.
+    for rect in [b.grid_up, b.grid_down] {
+        let seen = hover(&ctx, &mut panel, &shared, design_screen(), rect.center());
+        assert!(
+            seen.iter()
+                .any(|text| text.contains("Sets this pattern's grid")),
+            "no GRID tip over {rect:?}: {seen:?}"
+        );
+    }
+
+    // While LEARN is choosing a control, both arrows do nothing: GRID is not a learn target.
+    start_choosing(&ctx, &mut panel, &shared);
+    let before = *shared.pattern();
+    for rect in [b.grid_up, b.grid_down] {
+        click_in(
+            &ctx,
+            design_screen(),
+            &mut panel,
+            &shared,
+            rect.center(),
+            Modifiers::default(),
+        );
+        assert_eq!(panel.learn, Step::Choosing, "GRID arrows are not learnable");
+        assert_eq!(
+            *shared.pattern(),
+            before,
+            "and they act on nothing while learning"
+        );
+    }
+
+    // Nor do they act while listening for a picked target.
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        b.octave_up.center(),
+        Modifiers::default(),
+    );
+    assert!(matches!(
+        panel.learn,
+        Step::Listening(PerformanceTarget::OctaveUp { .. })
+    ));
+    for rect in [b.grid_up, b.grid_down] {
+        click_in(
+            &ctx,
+            design_screen(),
+            &mut panel,
+            &shared,
+            rect.center(),
+            Modifiers::default(),
+        );
+        assert_eq!(
+            *shared.pattern(),
+            before,
+            "a listening session ignores the GRID arrows"
+        );
+    }
+    stop_learn(&ctx, &mut panel, &shared);
+}
+
+#[test]
+fn the_grid_well_fits_its_value_and_caption_at_every_scale() {
+    let ctx = Context::default();
+    for factor in [0.65, 1.0, 1.6] {
+        let window = Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * factor);
+        let l = layout(window);
+        let b = pattern_box::layout(&l, DeviceKind::Acid);
+        let well = b.grid_display;
+        let (mut panel, shared) = face(DeviceKind::Acid);
+        let output = run_frame(&ctx, window, &mut panel, &shared, vec![]);
+        let placed = painted_text_rects(&output);
+        let find = |wanted: &str| {
+            placed
+                .iter()
+                .find(|(rect, text)| text == wanted && well.contains_rect(*rect))
+                .map(|(rect, _)| *rect)
+                .unwrap_or_else(|| {
+                    panic!("at {factor}x the GRID well painted no {wanted:?}: {placed:?}")
+                })
+        };
+        let value = find("1/16");
+        let caption = find("GRID");
+        assert!(
+            well.contains_rect(value),
+            "at {factor}x the 1/16 value escapes the well: {value:?} in {well:?}"
+        );
+        assert!(
+            well.contains_rect(caption),
+            "at {factor}x the GRID caption escapes the well: {caption:?} in {well:?}"
+        );
+        assert!(
+            !value.intersects(caption),
+            "at {factor}x the value and caption overlap: {value:?} and {caption:?}"
+        );
+    }
+}
+
+#[test]
+fn the_pattern_box_fits_at_every_scale_and_its_controls_stay_inside_it() {
+    let ctx = Context::default();
+    for window in [
+        Rect::from_min_size(Pos2::ZERO, eframe::egui::vec2(700.0, 400.0)),
+        Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * 0.65),
+        design_screen(),
+        Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * 1.6),
+    ] {
+        let l = layout(window);
+        let band = l.perform_top.union(l.perform);
+        let rows = ui_layout::knob_rows(l.knobs.area);
+        for kind in NON_DRUM {
+            let b = pattern_box::layout(&l, kind);
+            assert!(
+                band.contains_rect(b.outer),
+                "{kind:?} at {window:?}: the box escapes the performance band"
+            );
+            assert!(
+                (b.outer.left() - rows.lfo[0].area.left()).abs() < 0.05
+                    && (b.outer.width() - rows.lfo[0].area.width()).abs() < 0.05,
+                "{kind:?} at {window:?}: the box does not sit under LFO1"
+            );
+            for rect in [
+                b.clear,
+                b.reset,
+                b.grid_selector,
+                b.grid_down,
+                b.grid_display,
+                b.grid_up,
+                b.octave_selector,
+                b.octave_down,
+                b.octave_display,
+                b.octave_up,
+                b.shuffle,
+                b.reverse,
+            ] {
+                assert!(
+                    b.outer.contains_rect(rect),
+                    "{kind:?} at {window:?}: a control escapes the box: {rect:?}"
+                );
+            }
+            assert!(!b.shuffle.intersects(b.reverse));
+            assert_eq!(b.reverse.width(), b.octave_selector.width());
+            assert!((b.grid_selector.width() - b.octave_selector.width()).abs() < 0.05);
+            let other = ui_layout::box_columns(band)[0];
+            assert!(
+                !b.outer.intersects(other),
+                "{kind:?} at {window:?}: the PATTERN box overlaps the DEVICE column"
+            );
+
+            let (mut panel, shared) = face(kind);
+            let output = run_frame(&ctx, window, &mut panel, &shared, vec![]);
+            let placed = painted_text_rects(&output);
+            for (cell, label) in [
+                (b.heading, "PATTERN"),
+                (b.clear, "CLEAR"),
+                (b.grid_display, "GRID"),
+                (b.grid_display, "1/16"),
+                (b.octave_display, "OCT"),
+                (b.octave_display, "+0"),
+                (b.shuffle, "SHUFFLE"),
+                (b.reverse, "REVERSE"),
+            ] {
+                assert!(
+                    centre_in(&placed, cell, label),
+                    "{kind:?} at {window:?}: {label} does not fit its cell {cell:?}: {placed:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn chopper_reset_is_in_the_pattern_box_second_spare_and_only_chopper_paints_it() {
+    let l = layout(design_screen());
+    let b = pattern_box::layout(&l, DeviceKind::Chopper);
+    let s = section_box::section(&l, Column::Pattern);
+    assert_eq!(b.reset, s.spares[1], "CHOPPER RESET is the DEST spare slot");
+    assert!((b.reset.left() - s.spares[0].right() - theme::GAP).abs() < 0.05);
+    assert!(!b.reset.intersects(s.spares[0]));
+    assert_eq!(b.clear, s.spares[0]);
+    assert!(!b.reset.intersects(b.clear));
+    let random = random_box::layout(&l, DeviceKind::Chopper);
+    assert!(
+        !random.outer.contains_rect(b.reset),
+        "RESET is not inside the RANDOM box"
+    );
+    assert!(!b.reset.intersects(random.outer));
+
+    let ctx = Context::default();
+    let (mut panel, shared) = face(DeviceKind::Chopper);
+    let mut scrambled = Pattern::empty_in(Grid::Sixteenth);
+    scrambled
+        .add_note(Note::new(Pitch::C, 3, 100, false, 2, 1))
+        .unwrap();
+    shared.set_pattern(Arc::new(scrambled));
+    panel.pattern = shared.pattern();
+    panel.clear_armed_at = Some(std::time::Instant::now());
+    panel.dirty = false;
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        b.reset.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(
+        *shared.pattern(),
+        acid_core::chopper::play_in_order(Grid::Sixteenth),
+        "RESET restores the whole break in order"
+    );
+    assert!(panel.dirty, "RESET dirties the session");
+    assert!(panel.clear_armed_at.is_none(), "RESET disarms CLEAR");
+
+    // CHOPPER paints RESET once, inside the PATTERN box; the other faces paint none of it.
+    let output = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    let placed = painted_text_rects(&output);
+    let resets: Vec<Rect> = placed
+        .iter()
+        .filter(|(_, text)| text == "RESET")
+        .map(|(rect, _)| *rect)
+        .collect();
+    assert_eq!(resets.len(), 1, "CHOPPER paints exactly one RESET key");
+    assert!(
+        b.reset.expand(1.0).contains_rect(resets[0]),
+        "RESET is painted in the PATTERN box's second spare: {:?}",
+        resets[0]
+    );
+    assert!(
+        !placed
+            .iter()
+            .any(|(rect, text)| text == "RESET" && random.outer.intersects(*rect)),
+        "random_box paints no RESET"
+    );
+
+    for kind in NON_DRUM {
+        if matches!(kind, DeviceKind::Chopper) {
+            continue;
+        }
+        let (mut panel, shared) = face(kind);
+        let output = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+        assert!(
+            !painted_text_rects(&output)
+                .iter()
+                .any(|(_, text)| text == "RESET"),
+            "{kind:?}: only the CHOPPER paints RESET"
+        );
+    }
+}

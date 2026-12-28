@@ -10,12 +10,13 @@ use eframe::egui::{Context, Modifiers, Pos2};
 mod common;
 use common::*;
 
-/// CLEAR sits at the left cluster's end, beside the octave keys: asked for by name from the row's catalogue.
+/// CLEAR sits in the `PATTERN` box's first heading spare slot: asked for by name from the box's layout.
 fn clear_centre() -> Pos2 {
-    acid_app::ui::perform::cell(
-        acid_app::ui::layout::layout(screen()).perform.area,
-        acid_app::ui::perform::Perform::Clear,
+    acid_app::ui::pattern_box::layout(
+        &acid_app::ui::layout::layout(screen()),
+        acid_app::device::DeviceKind::Acid,
     )
+    .clear
     .center()
 }
 
@@ -124,17 +125,13 @@ fn a_click_on_the_panel_elsewhere_leaves_the_pattern_alone() {
 #[test]
 fn the_clear_button_sits_where_the_layout_says() {
     // Cheap guard for the harness: a button outside the window could never be clicked.
-    let cell = acid_app::ui::perform::cell(
-        acid_app::ui::layout::layout(screen()).perform.area,
-        acid_app::ui::perform::Perform::Clear,
-    );
+    let layout = acid_app::ui::layout::layout(screen());
+    let b = acid_app::ui::pattern_box::layout(&layout, acid_app::device::DeviceKind::Acid);
+    let cell = b.clear;
     assert!(screen().contains_rect(cell));
     assert!(
-        acid_app::ui::layout::layout(screen())
-            .perform
-            .area
-            .contains_rect(cell),
-        "CLEAR belongs to the performance row now"
+        b.outer.contains_rect(cell),
+        "CLEAR belongs to the PATTERN box now"
     );
 }
 
@@ -159,11 +156,10 @@ fn a_roll_disarms_an_armed_clear() {
         "the first click arms it"
     );
 
-    let randomise = acid_app::ui::perform::cell(
-        acid_app::ui::layout::layout(screen()).perform.area,
-        acid_app::ui::perform::Perform::Randomise,
-    )
-    .center();
+    let l = acid_app::ui::layout::layout(screen());
+    let randomise = acid_app::ui::random_box::layout(&l, acid_app::device::DeviceKind::Acid)
+        .now
+        .center();
     click_with(&ctx, &mut panel, &shared, randomise, Modifiers::default());
     assert!(
         !acid_app::ui::clear::is_armed(panel.clear_armed_at, now),

@@ -375,10 +375,10 @@ impl Parameters {
     }
 }
 
-/// One LFO's five controls, as atomics: the panel writes them and the audio thread reads them once per block.
+/// One LFO's six controls, as atomics: the panel writes them and the audio thread reads them once per block.
 ///
-/// A struct rather than five parallel arrays on [`SharedState`], so "which shape is LFO 1's" is one field of one value
-/// and a re-statement of the five cannot mix two LFOs' numbers. [`crate::state::SharedState::lfo`] is the only reader.
+/// A struct rather than six parallel arrays on [`SharedState`], so "which shape is LFO 1's" is one field of one value
+/// and a re-statement of the six cannot mix two LFOs' numbers. [`crate::state::SharedState::lfo`] is the only reader.
 #[derive(Debug)]
 pub struct LfoParams {
     rate: AtomicF32,
@@ -389,6 +389,8 @@ pub struct LfoParams {
     depth: AtomicF32,
     /// Whole clock steps between phase resets; `RETRIGGER_OFF` is free-running.
     retrigger: AtomicU8,
+    /// Whether this LFO modulates anything; off zeroes its output while its phase keeps running.
+    on: AtomicBool,
 }
 
 impl LfoParams {
@@ -399,10 +401,11 @@ impl LfoParams {
             dest: AtomicU8::new(setting.dest.index() as u8),
             depth: AtomicF32::new(setting.depth),
             retrigger: AtomicU8::new(clamp_retrigger(setting.retrigger)),
+            on: AtomicBool::new(setting.on),
         }
     }
 
-    /// The five controls, as the machine takes them. The catalogue owns both byte fields, so a file from a newer build
+    /// The six controls, as the machine takes them. The catalogue owns both byte fields, so a file from a newer build
     /// naming a shape or a destination this one does not have reads as the catalogue's last entry rather than panicking.
     fn get(&self) -> Setting {
         Setting {
@@ -411,6 +414,7 @@ impl LfoParams {
             dest: Dest::from_index(usize::from(self.dest.load(Ordering::Relaxed))),
             depth: self.depth.get(),
             retrigger: clamp_retrigger(self.retrigger.load(Ordering::Relaxed)),
+            on: self.on.load(Ordering::Relaxed),
         }
     }
 
@@ -423,6 +427,7 @@ impl LfoParams {
         self.depth.set(setting.depth);
         self.retrigger
             .store(clamp_retrigger(setting.retrigger), Ordering::Relaxed);
+        self.on.store(setting.on, Ordering::Relaxed);
     }
 }
 
@@ -917,7 +922,7 @@ pub struct SharedState {
     want_patch: Mutex<Option<String>>,
     /// The sampler's `ZONE` selector: which zone a key outside the patch's map falls back to. Read by no other kind.
     pub zone: AtomicU8,
-    /// The sampler's two LFOs, in `RATE`/`SHAPE`/`DEST`/`DEPTH`/`RETRIG` order. Read by no other kind, and flat until a hand routes one.
+    /// The sampler's two LFOs, in `RATE`/`SHAPE`/`DEST`/`DEPTH`/`RETRIG`/`ON` order. Read by no other kind, and flat (but on) until a hand routes one.
     pub lfos: [LfoParams; LFOS],
     /// Which voices start silent, in catalogue order: bit `Drum::index()` set means that voice is muted. `Kit::mute_mask` and
     /// `Kit::mute_mask` packs it, so the state and the kit cannot disagree about which voice a bit names; the mask is never
@@ -1852,6 +1857,18 @@ impl SharedState {
         self.lfos[index.min(LFOS - 1)].get()
     }
 
+    /// Whether one of the sampler's two LFOs is on. An index past the end reads the last, as the catalogue does.
+    pub fn lfo_on(&self, index: usize) -> bool {
+        self.lfos[index.min(LFOS - 1)].on.load(Ordering::Relaxed)
+    }
+
+    /// Switch one of the sampler's two LFOs on or off. Off zeroes its output while its phase keeps running.
+    pub fn set_lfo_on(&self, index: usize, on: bool) {
+        self.lfos[index.min(LFOS - 1)]
+            .on
+            .store(on, Ordering::Relaxed);
+    }
+
     /// Point one field of one of the sampler's two LFOs, leaving the other four alone: a learned controller writes
     /// only its own field, so a concurrent hand edit cannot be clobbered by a stale five-field snapshot.
     pub fn set_lfo_rate(&self, index: usize, rate: f32) {
@@ -2607,5 +2624,27 @@ mod tests {
                 .is_none(),
             "the table refuses when full"
         );
+    }
+
+    #[test]
+    fn lfos_start_on_and_round_trip_their_switch() {
+        let state = SharedState::new();
+        for index in 0..LFOS {
+            assert!(state.lfo_on(index), "LFO {index} starts on");
+            assert!(state.lfo(index).on, "LFO {index} reports on");
+        }
+
+        state.set_lfo_on(0, false);
+        assert!(!state.lfo_on(0));
+        assert!(!state.lfo(0).on, "lfo(0).on reflects the switch");
+        assert!(state.lfo_on(1), "the other LFO is untouched");
+        state.set_lfo_on(0, true);
+        assert!(state.lfo_on(0));
+
+        let mut setting = state.lfo(0);
+        setting.on = false;
+        state.set_lfo(0, setting);
+        assert!(!state.lfo_on(0), "set_lfo writes the on flag");
+        assert!(!state.lfo(0).on);
     }
 }

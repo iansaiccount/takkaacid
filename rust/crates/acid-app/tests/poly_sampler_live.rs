@@ -6,12 +6,14 @@ use acid_app::clipboard::{self, Clip};
 use acid_app::device::{DeviceKind, Request, Scheme, Transport};
 use acid_app::state::SharedState;
 use acid_app::ui::layout::{layout, roll_area, scale};
-use acid_app::ui::row_repeat_random;
+use acid_app::ui::random_box;
 use acid_app::ui::sample_stretch;
 use acid_app::ui::strip::StripCell;
 use acid_app::ui::switches::{self, Switch};
 use acid_app::ui::theme;
-use acid_app::ui::{PanelState, dispatch, drum_panel, edit, panel, perform, roll, transport};
+use acid_app::ui::{
+    PanelState, device_box, dispatch, drum_panel, edit, panel, pattern_box, roll, transport,
+};
 use acid_core::bank::PatternBank;
 use acid_core::pattern::{DEFAULT_VELOCITY, Grid, Note, PATTERN_SLOTS, Pattern, Step};
 use acid_core::pitch::{NOTE_HIGH, Pitch};
@@ -1066,7 +1068,7 @@ fn random_on_a_poly_sampler_writes_a_chord_progression() {
     panel.clear_armed_at = Some(std::time::Instant::now());
 
     let l = layout(screen());
-    let at = perform::cell(l.perform.area, perform::Perform::Randomise).center();
+    let at = random_box::layout(&l, DeviceKind::PolySampler).now.center();
     click(&ctx, &mut panel, &shared, at);
 
     let after = *shared.pattern();
@@ -1115,7 +1117,9 @@ fn oct_transposes_the_roll_notes() {
     let before = *shared.pattern().notes().next().expect("a note");
     let l = layout(screen());
 
-    let up = perform::cell(l.perform.area, perform::Perform::OctaveUp).center();
+    let up = pattern_box::layout(&l, DeviceKind::PolySampler)
+        .octave_up
+        .center();
     click(&ctx, &mut panel, &shared, up);
     let lifted = *shared.pattern().notes().next().expect("a note");
     assert_eq!(lifted.midi(), before.midi() + 12);
@@ -1125,7 +1129,9 @@ fn oct_transposes_the_roll_notes() {
         "transposing moves the pitch, not where or how long the note is"
     );
 
-    let down = perform::cell(l.perform.area, perform::Perform::OctaveDown).center();
+    let down = pattern_box::layout(&l, DeviceKind::PolySampler)
+        .octave_down
+        .center();
     click(&ctx, &mut panel, &shared, down);
     let back = *shared.pattern().notes().next().expect("a note");
     assert_eq!(back, before, "OCT - brings it back");
@@ -1142,7 +1148,9 @@ fn clear_empties_poly_notes_on_the_second_click() {
         .expect("room");
     shared.set_pattern(Arc::new(source));
     let l = layout(screen());
-    let at = perform::cell(l.perform.area, perform::Perform::Clear).center();
+    let at = pattern_box::layout(&l, DeviceKind::PolySampler)
+        .clear
+        .center();
 
     click(&ctx, &mut panel, &shared, at);
     assert_eq!(
@@ -2673,29 +2681,30 @@ fn the_poly_sampler_face_has_a_stretch_key() {
     let (mut panel, shared) = face(DeviceKind::PolySampler);
     let ctx = Context::default();
     let l = layout(screen());
-    let s = scale(screen());
-    let stretch = sample_stretch::stretch_cell(&l, s);
-    let repeat = row_repeat_random::repeat_random_rect(&l, s);
-    let bars = row_repeat_random::bars_cell(DeviceKind::PolySampler, &l, s);
+    let stretch = sample_stretch::stretch_cell(&l, DeviceKind::PolySampler);
+    let device = device_box::layout(&l, DeviceKind::PolySampler);
+    let top = device_box::key_cells(&device, 2);
+    let b = random_box::layout(&l, DeviceKind::PolySampler);
 
+    assert_eq!(stretch, top[0], "STRETCH is the first DEVICE key cell");
     assert!(
-        l.perform_top.contains_rect(stretch),
-        "STRETCH sits in the performance band's upper row: {stretch:?}"
+        device.outer.contains_rect(stretch),
+        "STRETCH sits inside the DEVICE box: {stretch:?}"
     );
     assert!(
-        stretch.right() <= repeat.left() && !stretch.intersects(bars),
-        "STRETCH sits left of the right REPEAT RANDOM/BARS cluster"
-    );
-    assert!(
-        !stretch.intersects(l.perform.area),
-        "the upper row is clear of the shared performance row"
+        !stretch.intersects(b.outer) && device.main_bottom.contains_rect(stretch),
+        "STRETCH clears the RANDOM box and sits in the DEVICE bottom row"
     );
 
     let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
     let text = painted_text(&frame);
     assert!(
-        text.iter().any(|line| line == "STRETCH"),
-        "the poly sampler face paints STRETCH: {text:?}"
+        text.iter().any(|line| line == "TAPE"),
+        "the poly sampler face paints TAPE while STRETCH is off: {text:?}"
+    );
+    assert!(
+        !text.iter().any(|line| line == "STRETCH"),
+        "the poly sampler face does not paint STRETCH while it is off: {text:?}"
     );
     let palette = theme::palette(Scheme::Black);
     let colour_of = |frame: &FullOutput, label: &str| {
@@ -2706,9 +2715,9 @@ fn the_poly_sampler_face_has_a_stretch_key() {
             .1
     };
     assert_eq!(
-        colour_of(&frame, "STRETCH"),
+        colour_of(&frame, "TAPE"),
         palette.silkscreen,
-        "STRETCH is unlit at launch"
+        "TAPE is unlit at launch"
     );
 
     assert!(!shared.stretch(), "STRETCH is off at launch");
@@ -2717,6 +2726,15 @@ fn the_poly_sampler_face_has_a_stretch_key() {
     assert!(shared.stretch(), "clicking STRETCH turns it on");
     assert!(panel.dirty, "toggling STRETCH marks the session unsaved");
     let lit = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let lit_text = painted_text(&lit);
+    assert!(
+        lit_text.iter().any(|line| line == "STRETCH"),
+        "the poly sampler face paints STRETCH while it is on: {lit_text:?}"
+    );
+    assert!(
+        !lit_text.iter().any(|line| line == "TAPE"),
+        "the poly sampler face no longer paints TAPE while STRETCH is on: {lit_text:?}"
+    );
     assert_eq!(
         colour_of(&lit, "STRETCH"),
         palette.lit_ink,
@@ -2737,27 +2755,24 @@ fn the_poly_sampler_face_has_a_quality_key() {
     let ctx = Context::default();
     let screen = screen();
     let l = layout(screen);
-    let s = scale(screen);
-    let quality = sample_stretch::quality_cell(&l, s);
-    let stretch = sample_stretch::stretch_cell(&l, s);
-    let repeat = row_repeat_random::repeat_random_rect(&l, s);
-    let bars = row_repeat_random::bars_cell(DeviceKind::PolySampler, &l, s);
+    let quality = sample_stretch::quality_cell(&l, DeviceKind::PolySampler);
+    let stretch = sample_stretch::stretch_cell(&l, DeviceKind::PolySampler);
+    let device = device_box::layout(&l, DeviceKind::PolySampler);
+    let top = device_box::key_cells(&device, 2);
+    let b = random_box::layout(&l, DeviceKind::PolySampler);
 
+    assert_eq!(quality, top[1], "QUALITY is the second DEVICE key cell");
     assert!(
-        l.perform_top.contains_rect(quality),
-        "QUALITY sits in the performance band's upper row: {quality:?}"
+        device.outer.contains_rect(quality),
+        "QUALITY sits inside the DEVICE box: {quality:?}"
     );
     assert!(
         quality.left() >= stretch.right() && !quality.intersects(stretch),
         "QUALITY sits immediately right of STRETCH: {quality:?} vs {stretch:?}"
     );
     assert!(
-        !quality.intersects(repeat) && !quality.intersects(bars),
-        "QUALITY sits left of the right REPEAT RANDOM/BARS cluster"
-    );
-    assert!(
-        !quality.intersects(l.perform.area),
-        "the upper row is clear of the shared performance row"
+        !quality.intersects(b.outer) && device.main_bottom.contains_rect(quality),
+        "QUALITY clears the RANDOM box and sits in the DEVICE bottom row"
     );
     assert_eq!(
         acid_app::sample_stretch_control::quality_control_id(DeviceKind::PolySampler),
@@ -2874,7 +2889,7 @@ fn the_poly_sampler_quality_key_is_not_learnable() {
     let screen = screen();
     let l = layout(screen);
     let s = scale(screen);
-    let quality = sample_stretch::quality_cell(&l, s);
+    let quality = sample_stretch::quality_cell(&l, DeviceKind::PolySampler);
     let target_colour = theme::palette(Scheme::Black).learn_target;
 
     assert_eq!(

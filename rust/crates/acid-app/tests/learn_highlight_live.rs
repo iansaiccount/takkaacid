@@ -3,13 +3,14 @@
 //! egui hands back every shape it painted, so a colour that only a learn draws can be counted from a test: nothing else on
 //! the panel uses it, which is the point of choosing it.
 
+use acid_app::device::DeviceKind;
 use acid_app::knobs::Knob;
 use acid_app::midi::performance::{
     Binding, DeviceScope, MidiInput, PerformanceMap, PerformanceTarget,
 };
 use acid_app::state::SharedState;
 use acid_app::ui::layout::layout;
-use acid_app::ui::perform;
+use acid_app::ui::pattern_box;
 use acid_app::ui::theme;
 use acid_app::ui::transport;
 use acid_app::ui::{PanelState, panel};
@@ -98,7 +99,9 @@ fn every_teachable_control_wears_a_learn_outline_while_choosing() {
 
     let output = run(&mut panel, &shared, vec![vec![]]);
     // The factory map already binds the seven tone knobs, VOLUME, TEMPO, PATTERN and SHUFFLE: eleven mapped controls wear
-    // the mapped cue; the remaining sixteen controls (including the deck's RECORD/BACK/FORWARD keys) wear the pick cue.
+    // the mapped cue; the remaining nineteen controls wear the pick cue — including the `REVERSE` and transpose targets
+    // that sit both in their new box and on the still-unchanged transport row (deliberate duplication until the drums
+    // follow-up, so those targets outline in both places).
     assert_eq!(
         mapped_strokes(&output),
         11,
@@ -106,12 +109,12 @@ fn every_teachable_control_wears_a_learn_outline_while_choosing() {
     );
     assert_eq!(
         learn_strokes(&output),
-        16,
+        19,
         "expected every unmapped teachable control to wear the pick outline"
     );
     assert_eq!(
         learn_strokes(&output) + mapped_strokes(&output),
-        27,
+        30,
         "expected every teachable control to be outlined"
     );
 }
@@ -263,8 +266,8 @@ fn picking_an_unmapped_control_keeps_the_pick_colour_while_listening() {
     let output = run(&mut panel, &shared, vec![vec![]]);
     assert_eq!(
         learn_strokes(&output),
-        1,
-        "the unmapped target keeps the pick-colour border"
+        2,
+        "the unmapped target keeps its pick-colour border in both the PATTERN box and the transport row"
     );
     assert_eq!(mapped_strokes(&output), 0);
 }
@@ -292,7 +295,7 @@ fn hovering_a_mapped_key_in_learn_mode_uses_the_shared_key_tooltip() {
     run(&mut panel, &shared, click(learn_centre()));
     assert_eq!(panel.learn, acid_app::ui::learn::Step::Choosing);
     let l = layout(design_screen());
-    let key = perform::cell(l.perform.area, perform::Perform::OctaveUp).center();
+    let key = pattern_box::layout(&l, DeviceKind::Acid).octave_up.center();
     let _ = hover(&ctx, &mut panel, &shared, screen(), key);
     let seen = hover(&ctx, &mut panel, &shared, screen(), key);
     assert!(

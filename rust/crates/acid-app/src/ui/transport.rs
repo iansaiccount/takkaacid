@@ -255,14 +255,12 @@ pub fn transport_button_revealed(
     p: &theme::Palette,
     revealed_mnemonic: Option<char>,
 ) -> Response {
+    let font = key_caption_font(ui.painter(), rect, label, key_font(rect));
     transport_button_at_font(
         ui,
         id,
         rect,
-        KeyCaption {
-            label,
-            font: key_font(rect),
-        },
+        KeyCaption { label, font },
         lit,
         p,
         None,

@@ -198,6 +198,76 @@ fn sampler_face_highlights_and_learns_dials_zone_and_lfo_controls() {
 }
 
 #[test]
+fn sampler_face_learns_lfo_on_and_a_cc_toggles_the_switch() {
+    let ctx = Context::default();
+    let shared = SharedState::for_kind(DeviceKind::Sampler);
+    let mut panel = face_panel(DeviceKind::Sampler, 1);
+    let performance = Arc::clone(&panel.performance);
+    let bus = bus_for(&shared, &performance);
+    let l = layout::layout(design_screen());
+    run_in(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        learn_cell(),
+        Modifiers::default(),
+    );
+    assert!(matches!(panel.learn, Step::Choosing));
+    let on_cell = sampler_panel::lfo_cell(l.knobs.area, 0, acid_app::lfo_control::LfoControl::On);
+    let output = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    let s = acid_app::ui::layout::scale(design_screen());
+    let outline = on_cell.expand(2.5 * s);
+    assert!(
+        painted_strokes(&output).iter().any(|(rect, stroke)| {
+            stroke.color == theme::BLACK.learn_target
+                && (rect.min - outline.min).length() < 0.6
+                && (rect.max - outline.max).length() < 0.6
+        }),
+        "the LFO ON key paints a learn outline"
+    );
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        on_cell.center(),
+        Modifiers::default(),
+    );
+    let target = PerformanceTarget::Lfo {
+        device: DeviceScope::Device(1),
+        lfo: 0,
+        control: acid_app::lfo_control::LfoControl::On,
+    };
+    assert_eq!(panel.learn, Step::Listening(target));
+
+    let cc = |value| {
+        performance::apply(
+            &performance,
+            &bus,
+            "controller",
+            MidiEvent::ControlChange {
+                channel: 0,
+                cc: 41,
+                value,
+            },
+        );
+    };
+    cc(90);
+    run_in(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    assert_eq!(panel.learn, Step::Choosing, "sticky session stays live");
+    assert!(shared.lfo_on(0), "capturing the CC does not toggle yet");
+    cc(0);
+    cc(127);
+    assert!(!shared.lfo_on(0), "a CC press edge switches LFO 1 off");
+    assert!(shared.lfo_on(1), "only LFO 1 moves");
+    cc(0);
+    cc(127);
+    assert!(shared.lfo_on(0), "the next press edge switches it back on");
+}
+
+#[test]
 fn fm_face_learns_algo_and_lfo_shape_and_dest() {
     let ctx = Context::default();
     let shared = SharedState::for_kind(DeviceKind::Fm);

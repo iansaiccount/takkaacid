@@ -1272,6 +1272,78 @@ fn saved_amp_env_control_bytes_are_pinned() {
 }
 
 #[test]
+fn saved_lfo_control_bytes_are_pinned_and_on_is_a_toggle() {
+    use acid_app::midi::performance::TargetKind;
+    use acid_app::persist::{SavedDeviceScope, SavedTarget};
+
+    for (control, byte) in [
+        (LfoControl::Shape, 0u8),
+        (LfoControl::Dest, 1),
+        (LfoControl::Rate, 2),
+        (LfoControl::Depth, 3),
+        (LfoControl::Retrig, 4),
+        (LfoControl::On, 5),
+    ] {
+        let target = PerformanceTarget::Lfo {
+            device: DeviceScope::Focused,
+            lfo: 0,
+            control,
+        };
+        let saved = persist::saved_performance_from_map(&PerformanceMap {
+            template: None,
+            port_match: None,
+            note_focus: false,
+            bindings: vec![Binding {
+                input: MidiInput::Cc {
+                    channel: None,
+                    cc: 0,
+                },
+                target,
+                source: None,
+            }],
+        });
+        assert_eq!(
+            saved.bindings[0].target,
+            SavedTarget::Lfo {
+                device: SavedDeviceScope::Focused,
+                lfo: 0,
+                control: byte,
+            },
+            "saved LFO control bytes must not move when controls are added: {control:?}"
+        );
+        let json = must(serde_json::to_vec(&saved), "serialize LFO map");
+        let loaded: SavedPerformance = must(serde_json::from_slice(&json), "read LFO map");
+        assert_eq!(
+            persist::performance_from_saved(&loaded).bindings[0].target,
+            target,
+            "the LFO target round-trips through the save file"
+        );
+    }
+    let on = PerformanceTarget::Lfo {
+        device: DeviceScope::Focused,
+        lfo: 0,
+        control: LfoControl::On,
+    };
+    assert_eq!(on.kind(), TargetKind::Toggle);
+    assert_eq!(on.label(), "LFO 1 ON");
+    assert!(on.label().is_ascii());
+    assert!(!on.takes_pickup());
+    for template in acid_app::midi::templates::templates() {
+        for binding in template.bindings {
+            let target = match binding.target {
+                acid_app::midi::templates::TemplateTarget::Direct(target)
+                | acid_app::midi::templates::TemplateTarget::TrackAt { target, .. } => target,
+            };
+            assert!(
+                !matches!(target, PerformanceTarget::Lfo { .. }),
+                "shipped template {:?} must not bind an LFO control",
+                template.name
+            );
+        }
+    }
+}
+
+#[test]
 fn saved_target_indices_are_the_catalogue_indices() {
     use acid_app::midi::performance::{EffectFocus, PerformanceMap};
     use acid_app::persist::SavedTarget;
@@ -1815,7 +1887,7 @@ fn sanitize_clamps_new_scopes_and_drops_missing_explicit_devices() {
         PerformanceTarget::Lfo {
             device: DeviceScope::Device(1),
             lfo: 1,
-            control: acid_app::lfo_control::LfoControl::Retrig,
+            control: acid_app::lfo_control::LfoControl::On,
         }
     );
     let Some(dial) = map.bindings.iter().find(|binding| {

@@ -1,9 +1,10 @@
 //! The pitched sample players' shared `STRETCH` key: `SAMPLER`, `POLYSAMPLER` and `RE-PLAYER`.
 //!
-//! One control concept for all three faces: the caption `STRETCH`, its hover help, the one shared state flag it reads and
-//! publishes, the one device-scoped learn target it teaches, and a stable face id per kind. The faces and the performance
-//! map therefore cannot disagree about which control is which. The sibling `QUALITY` key's tips and face ids live here
-//! too, though its captions and state live in the shared `StretchQuality` catalogue.
+//! One control concept for all three faces: the mode key caption (`TAPE` while off, `STRETCH` while on), its hover help,
+//! the one shared state flag it reads and publishes, the one device-scoped learn target it teaches, and a stable face id
+//! per kind. The faces and the performance map therefore cannot disagree about which control is which. The sibling
+//! `QUALITY` key's tips and face ids live here too, though its captions and state live in the shared `StretchQuality`
+//! catalogue.
 
 use crate::device::DeviceKind;
 use crate::midi::performance::{DeviceScope, PerformanceTarget};
@@ -11,11 +12,19 @@ use crate::state::SharedState;
 use crate::stretch_quality::StretchQuality;
 use crate::ui::tips;
 
-/// The caption printed on the face.
+/// The caption printed on the face while the key is off (tape-style playback).
+pub const LABEL_TAPE: &str = "TAPE";
+
+/// The caption printed on the face while the key is on (pitch-preserving stretch).
+pub const LABEL_STRETCH: &str = "STRETCH";
+
+/// The caption printed on the face for the shared mode key: `TAPE` while off, `STRETCH` while lit.
 ///
 /// The mapping and learn browser uses [`target_label`] (`STRETCH MODE`) instead, so it does not collide with
 /// `CHOPPER`'s `STRETCH` key.
-pub const LABEL: &str = "STRETCH";
+pub fn label(on: bool) -> &'static str {
+    if on { LABEL_STRETCH } else { LABEL_TAPE }
+}
 
 /// The mapping and learn browser's label for the shared `STRETCH` target, distinct from `CHOPPER`'s `STRETCH`.
 ///
@@ -98,8 +107,12 @@ mod tests {
 
     #[test]
     fn label_and_tip_title_are_stretch_and_ascii() {
-        assert_eq!(LABEL, "STRETCH");
-        assert!(LABEL.is_ascii());
+        assert_eq!(LABEL_TAPE, "TAPE");
+        assert_eq!(LABEL_STRETCH, "STRETCH");
+        assert_eq!(label(false), "TAPE", "off reads TAPE");
+        assert_eq!(label(true), "STRETCH", "on reads STRETCH");
+        assert!(label(false).is_ascii());
+        assert!(label(true).is_ascii());
         assert_eq!(target_label(), "STRETCH MODE");
         let tip = tip().tip();
         assert_eq!(

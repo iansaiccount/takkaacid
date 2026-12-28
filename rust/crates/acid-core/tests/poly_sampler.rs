@@ -672,6 +672,7 @@ fn a_poly_sampler_lfo_resets_on_the_retrigger_steps() {
         dest: Dest::Pan,
         depth: 1.0,
         retrigger: 4,
+        on: true,
     };
     sampler.set_params(open_tone(), [pan_lfo, flat()], 0);
     sampler.start();
@@ -692,6 +693,7 @@ fn a_poly_sampler_resume_re_arms_the_retrigger() {
         dest: Dest::Pan,
         depth: 1.0,
         retrigger: 4,
+        on: true,
     };
     let mut sampler = at_150();
     sampler.set_params(open_tone(), [pan_lfo, flat()], 0);
@@ -754,6 +756,7 @@ fn new_destinations_and_lfo_two_rate_are_audible_on_a_chord() {
                 dest,
                 depth: 1.0,
                 retrigger: 0,
+                on: true,
             },
             flat(),
         ]);
@@ -771,6 +774,7 @@ fn new_destinations_and_lfo_two_rate_are_audible_on_a_chord() {
         dest: Dest::Amp,
         depth: 1.0,
         retrigger: 0,
+        on: true,
     };
     let routed = render([
         Setting {
@@ -779,6 +783,7 @@ fn new_destinations_and_lfo_two_rate_are_audible_on_a_chord() {
             dest: Dest::Lfo2Rate,
             depth: 1.0,
             retrigger: 0,
+            on: true,
         },
         lfo2_amp,
     ]);
@@ -789,6 +794,7 @@ fn new_destinations_and_lfo_two_rate_are_audible_on_a_chord() {
             dest: Dest::Lfo2Rate,
             depth: 0.0,
             retrigger: 0,
+            on: true,
         },
         lfo2_amp,
     ]);

@@ -8,11 +8,11 @@
 //! dials' storage: they are `crate::knobs::Knob`'s six, because the sampler's tone is the 303's tone. Naming them again in a
 //! `SamplerKnob` enum would be the renaming second list `AGENTS.md`'s sixth rule forbids.
 //!
-//! **The ADSR/LFO boxes share the row beneath the tone row, and the patch heading sits in the shared performance row.**
+//! **The ADSR/LFO boxes share the row beneath the tone row, and the patch heading sits in the DEVICE box.**
 //! The knob band has seven tone cells (six dials and `ZONE`) above three full-width effect boxes — `ADSR`, `LFO1`,
-//! `LFO2` — like the three columns of the mixer's effects band. The patch select has no room in that full-width row,
-//! so it takes the open middle of the shared performance row, between the left and right clusters; the shared controls
-//! themselves stay in the same place on every face.
+//! `LFO2` — like the three columns of the mixer's effects band. The patch select takes the top row of the `DEVICE`
+//! section beneath `ADSR`, beside the transpose selector, while the shared controls stay in the same place on every
+//! face.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -21,6 +21,7 @@ use eframe::egui::{Rect, Ui};
 
 use acid_core::sampler::{Loop, Region};
 
+use crate::device::DeviceKind;
 use crate::knobs::{Kind, Knob};
 use crate::normalise::Normalise;
 use crate::patch_library;
@@ -28,8 +29,8 @@ use crate::sampler_patches;
 use crate::state::{AudioStatus, SharedState};
 
 use super::{
-    PanelState, display, knob, layout, learn, panel, row_env, row_lfo, row_perform, sample_stretch,
-    stepper, text, theme, tips, transport,
+    PanelState, device_box, display, knob, layout, learn, panel, row_env, row_lfo, row_perform,
+    sample_stretch, stepper, text, theme, tips, transport,
 };
 
 use super::randomise::Rng;
@@ -41,9 +42,9 @@ pub const ZONE_SELECTOR_ID: &str = "sampler-zone";
 // re-exported here for the callers and tests that name it through the face.
 pub use crate::lfo_control::LfoControl;
 
-/// The patch heading's cell in the open middle of the shared performance row.
-pub fn heading_cell(perform_area: Rect) -> Rect {
-    layout::patch_cell(perform_area)
+/// The patch heading's cell: the DEVICE box's top-row heading button.
+pub fn heading_cell(l: &layout::PanelLayout, kind: DeviceKind) -> Rect {
+    device_box::layout(l, kind).patch
 }
 
 /// The cell of one control of one LFO, derived from the knob band that holds the ADSR/LFO box row and the catalogue.
@@ -827,22 +828,20 @@ pub(super) fn draw(
     draw_zone(state, shared, ui, l, s, p);
     row_env::draw(state, shared, ui, l, s, p, "sampler-amp-knob");
 
-    // The ADSR/LFO boxes share the row under the tone dials; the patch heading sits in the open middle of the shared
-    // performance row, between its left and right clusters.
-    let area = l.perform.area;
-    let heading = heading_cell(area);
+    // The ADSR/LFO boxes share the row under the tone dials; the patch heading sits in the DEVICE box's heading column.
+    let kind = state.showing_kind();
+    let heading = heading_cell(l, kind);
     draw_heading(state, shared, ui, heading, s, p);
     row_lfo::draw(state, shared, ui, l, s, p, "sampler-lfo");
-    // The shared performance row, in the band's bottom row: the acid's own row, drawn by the acid's own function, over the same rects.
-    // A sampler plays the same `Pattern` and takes notes from the same keyboard, so `OCT -`/`OCT +`, `CLEAR`, `RANDOM`, `SHUFFLE`,
-    // `DENSITY` and `SCALE` already mean something here; what it lacked was a row to draw them in.
+    // The three performance sections: A sampler plays the same `Pattern` and takes notes from the same keyboard, so
+    // `OCT -`/`OCT +`, `CLEAR`, `RANDOM`, `SHUFFLE`, `DENSITY` and `SCALE` already mean something here.
     row_perform::draw(state, shared, ui, l, s, p);
-    // The band's upper row keeps its left cells for the shared `STRETCH` and `QUALITY` keys.
+    // The DEVICE box's top row holds the shared `STRETCH` and `QUALITY` keys.
     sample_stretch::draw(
         state,
         shared,
         ui,
-        sample_stretch::stretch_cell(l, s),
+        sample_stretch::stretch_cell(l, kind),
         s,
         p,
         learning,
@@ -851,7 +850,7 @@ pub(super) fn draw(
         state,
         shared,
         ui,
-        sample_stretch::quality_cell(l, s),
+        sample_stretch::quality_cell(l, kind),
         s,
         p,
         learning,

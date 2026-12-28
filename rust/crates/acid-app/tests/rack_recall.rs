@@ -97,6 +97,7 @@ fn a_saved_device(
                     dest: 3,
                     depth: 0.8,
                     retrigger: 12,
+                    on: true,
                 },
                 SavedLfo::default(),
             ],

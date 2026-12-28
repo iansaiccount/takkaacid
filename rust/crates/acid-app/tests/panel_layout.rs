@@ -26,7 +26,7 @@ fn the_panel_never_overlaps_itself_at_any_reasonable_size() {
         let bands = [
             l.top,
             l.knobs.area,
-            l.perform.area,
+            l.perform,
             l.steps,
             l.switches,
             l.transport,
@@ -69,12 +69,12 @@ fn the_panel_never_overlaps_itself_at_any_reasonable_size() {
         }
     }
 }
-/// The performance band keeps the shared controls on its **bottom** row at the full 62 design px, and the empty upper
-/// row takes the remaining 30 px above the 6 px gap. Both scale with the band's own design height, so 0.65× and 1.6×
+/// The performance band keeps the shared controls on its **bottom** row at the full 62 design px, and the upper
+/// row takes the remaining 44 px above the 6 px gap. Both scale with the band's own design height, so 0.65× and 1.6×
 /// split the same way.
 #[test]
 fn the_performance_band_keeps_the_shared_row_at_the_bottom() {
-    let band = Rect::from_min_max(Pos2::new(16.0, 334.0), Pos2::new(964.0, 432.0));
+    let band = Rect::from_min_max(Pos2::new(16.0, 327.0), Pos2::new(964.0, 439.0));
     let rows = perform_rows(band);
     assert!(band.contains_rect(rows.top) && band.contains_rect(rows.shared));
     assert!(!rows.top.intersects(rows.shared), "the two rows overlap");
@@ -91,8 +91,8 @@ fn the_performance_band_keeps_the_shared_row_at_the_bottom() {
         rows.shared.height()
     );
     assert!(
-        (rows.top.height() - 30.0).abs() < 0.01,
-        "the upper row is 30 design px: {}",
+        (rows.top.height() - 44.0).abs() < 0.01,
+        "the upper row is 44 design px: {}",
         rows.top.height()
     );
     assert!(
@@ -102,14 +102,14 @@ fn the_performance_band_keeps_the_shared_row_at_the_bottom() {
 
     for scale in [0.65, 1.6] {
         let l = layout(Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * scale));
-        let rows = perform_rows(l.perform_top.union(l.perform.area));
+        let rows = perform_rows(l.perform_top.union(l.perform));
         assert!(
             (rows.shared.height() - 62.0 * scale).abs() < 0.05,
             "the shared row scales at {scale}x: {}",
             rows.shared.height()
         );
         assert!(
-            (rows.top.height() - 30.0 * scale).abs() < 0.05,
+            (rows.top.height() - 44.0 * scale).abs() < 0.05,
             "the upper row scales at {scale}x: {}",
             rows.top.height()
         );
@@ -125,15 +125,15 @@ fn the_layout_gives_the_shared_row_the_bottom_of_the_band() {
     for (w, h) in [(700.0, 400.0), (980.0, 670.0), (1920.0, 1080.0)] {
         let l = layout(Rect::from_min_size(Pos2::ZERO, egui::vec2(w, h)));
         assert!(
-            l.perform.area.top() > l.perform_top.top(),
+            l.perform.top() > l.perform_top.top(),
             "the shared row is below the band's top row at {w}x{h}"
         );
         assert!(
-            !l.perform_top.intersects(l.perform.area),
+            !l.perform_top.intersects(l.perform),
             "the band's two rows overlap at {w}x{h}"
         );
         assert!(
-            l.perform_top.bottom() <= l.perform.area.top(),
+            l.perform_top.bottom() <= l.perform.top(),
             "the top row reaches into the shared row at {w}x{h}"
         );
     }
@@ -165,7 +165,7 @@ fn roll_area_is_the_five_middle_bands() {
         assert!((roll.bottom() - l.steps.bottom()).abs() < 0.01);
         assert!(roll.contains_rect(l.knobs.area));
         assert!(roll.contains_rect(l.perform_top));
-        assert!(roll.contains_rect(l.perform.area));
+        assert!(roll.contains_rect(l.perform));
         assert!(roll.contains_rect(l.steps));
         assert!(!roll.intersects(l.top));
         assert!(!roll.intersects(l.switches));
@@ -310,14 +310,17 @@ fn the_acid_tone_row_sits_in_the_shared_top_row_at_every_scale() {
                 "the acid performance row stays below the tone row at {scale}x"
             );
         }
-        assert!(l.perform.area.top() > l.knobs.cells[0].bottom());
+        assert!(l.perform.top() > l.knobs.cells[0].bottom());
     }
 }
 
 #[test]
 fn the_sample_face_keys_fit_at_every_scale() {
     use acid_app::device::DeviceKind;
-    use acid_app::ui::{chopper_panel, replayer_panel, row_repeat_random, sample_stretch};
+    use acid_app::ui::{
+        chopper_panel, device_box, pattern_box, random_box, replayer_panel, sample_stretch,
+        section_box,
+    };
 
     for window in [
         Rect::from_min_size(Pos2::ZERO, egui::vec2(700.0, 400.0)),
@@ -326,95 +329,78 @@ fn the_sample_face_keys_fit_at_every_scale() {
         Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * 1.6),
     ] {
         let l = layout(window);
-        let s = acid_app::ui::layout::scale(window);
         let factor = window.width() / theme::DESIGN_SIZE.x;
+        let band = l.perform_top.union(l.perform);
 
-        // THE SAMPLER AND POLY-SAMPLER share the left cell of the performance band's upper row.
-        let stretch = sample_stretch::stretch_cell(&l, s);
-        assert!(
-            l.perform_top.contains_rect(stretch),
-            "sampler STRETCH fits the upper row at {factor}x: {stretch:?}"
-        );
-        assert!(
-            !stretch.intersects(l.perform.area),
-            "sampler STRETCH clears the shared row at {factor}x"
-        );
+        // THE SAMPLER AND POLY-SAMPLER keep `STRETCH` and `QUALITY` in the DEVICE box's two bottom-row key cells.
         for kind in [DeviceKind::Sampler, DeviceKind::PolySampler] {
+            let device = device_box::layout(&l, kind);
+            let cells = device_box::key_cells(&device, 2);
+            let stretch = sample_stretch::stretch_cell(&l, kind);
+            let quality = sample_stretch::quality_cell(&l, kind);
+            assert_eq!(stretch, cells[0], "{kind:?} at {factor}x");
+            assert_eq!(quality, cells[1], "{kind:?} at {factor}x");
             assert!(
-                !stretch.intersects(row_repeat_random::repeat_random_rect(&l, s))
-                    && !stretch.intersects(row_repeat_random::bars_cell(kind, &l, s)),
-                "sampler STRETCH clears the right cluster at {factor}x"
+                device.outer.contains_rect(stretch) && device.outer.contains_rect(quality),
+                "{kind:?} at {factor}x: a key escapes the DEVICE box"
             );
-        }
-        let quality = sample_stretch::quality_cell(&l, s);
-        assert!(
-            l.perform_top.contains_rect(quality),
-            "sampler QUALITY fits the upper row at {factor}x: {quality:?}"
-        );
-        assert!(
-            !quality.intersects(l.perform.area),
-            "sampler QUALITY clears the shared row at {factor}x"
-        );
-        assert!(
-            quality.left() >= stretch.right() && !quality.intersects(stretch),
-            "sampler QUALITY sits immediately right of STRETCH at {factor}x: {quality:?} vs {stretch:?}"
-        );
-        for kind in [DeviceKind::Sampler, DeviceKind::PolySampler] {
             assert!(
-                !quality.intersects(row_repeat_random::repeat_random_rect(&l, s))
-                    && !quality.intersects(row_repeat_random::bars_cell(kind, &l, s)),
-                "sampler QUALITY clears the right cluster at {factor}x"
+                !stretch.intersects(quality)
+                    && quality.left() >= stretch.right()
+                    && device.main_bottom.contains_rect(stretch)
+                    && device.main_bottom.contains_rect(quality),
+                "{kind:?} at {factor}x: STRETCH/QUALITY overlap or escape the DEVICE bottom row"
+            );
+            let pattern = pattern_box::layout(&l, kind);
+            let random = random_box::layout(&l, kind);
+            assert!(
+                band.contains_rect(device.outer)
+                    && !device.outer.intersects(pattern.outer)
+                    && !device.outer.intersects(random.outer),
+                "{kind:?} at {factor}x: the DEVICE box escapes or overlaps a neighbour"
             );
         }
 
-        // The CHOPPER's STRETCH and QUALITY keys fit left of its right cluster without overlapping each other.
-        let chopper_stretch = chopper_panel::stretch_cell(&l, s);
-        let chopper_quality = chopper_panel::quality_cell(&l, s);
-        let chopper_repeat = row_repeat_random::repeat_random_rect(&l, s);
-        let chopper_reset = row_repeat_random::reset_cell(&l, s);
-        let chopper_bars = row_repeat_random::bars_cell(DeviceKind::Chopper, &l, s);
-        for (label, rect) in [("STRETCH", chopper_stretch), ("QUALITY", chopper_quality)] {
-            assert!(
-                l.perform_top.contains_rect(rect),
-                "CHOPPER {label} fits the upper row at {factor}x: {rect:?}"
-            );
-            assert!(
-                !rect.intersects(l.perform.area),
-                "CHOPPER {label} clears the shared row at {factor}x"
-            );
-            assert!(
-                !rect.intersects(chopper_repeat)
-                    && !rect.intersects(chopper_reset)
-                    && !rect.intersects(chopper_bars),
-                "CHOPPER {label} clears the right cluster at {factor}x"
-            );
-        }
+        // The CHOPPER's STRETCH and QUALITY share the same two key cells; RESET is the PATTERN box's second spare.
+        let kind = DeviceKind::Chopper;
+        let device = device_box::layout(&l, kind);
+        let cells = device_box::key_cells(&device, 2);
+        let chopper_stretch = chopper_panel::stretch_cell(&l, kind);
+        let chopper_quality = chopper_panel::quality_cell(&l, kind);
+        assert_eq!(chopper_stretch, cells[0], "CHOPPER at {factor}x");
+        assert_eq!(chopper_quality, cells[1], "CHOPPER at {factor}x");
+        let chopper_reset = chopper_panel::reset_cell(&l, kind);
+        let spare = section_box::section(&l, section_box::Column::Pattern).spares[1];
+        assert_eq!(chopper_reset, spare);
+        let pattern = pattern_box::layout(&l, kind);
+        let random = random_box::layout(&l, kind);
         assert!(
-            !chopper_stretch.intersects(chopper_quality),
-            "CHOPPER STRETCH and QUALITY do not overlap at {factor}x"
+            pattern.outer.contains_rect(chopper_reset)
+                && !chopper_reset.intersects(device.outer)
+                && !chopper_reset.intersects(random.outer)
+                && band.contains_rect(chopper_reset),
+            "CHOPPER RESET at {factor}x: escapes the PATTERN box or overlaps a neighbour"
         );
 
-        // The RE-PLAYER's four upper-row keys fit left of the right cluster without overlapping each other.
+        // The RE-PLAYER's four keys fill the DEVICE box's `key_cells(4)` in order.
+        let kind = DeviceKind::RePlayer;
+        let device = device_box::layout(&l, kind);
+        let cells = device_box::key_cells(&device, 4);
         let keys = [
-            ("REPITCH", replayer_panel::repitch_rect(&l, s)),
-            ("RESTART", replayer_panel::restart_rect(&l, s)),
-            ("STRETCH", replayer_panel::stretch_rect(&l, s)),
-            ("QUALITY", replayer_panel::quality_rect(&l, s)),
+            ("REPITCH", replayer_panel::repitch_rect(&l, kind)),
+            ("RESTART", replayer_panel::restart_rect(&l, kind)),
+            ("STRETCH", replayer_panel::stretch_rect(&l, kind)),
+            ("QUALITY", replayer_panel::quality_rect(&l, kind)),
         ];
-        let repeat = row_repeat_random::repeat_random_rect(&l, s);
-        let bars = row_repeat_random::bars_cell(DeviceKind::RePlayer, &l, s);
         for (index, (label, rect)) in keys.iter().enumerate() {
+            assert_eq!(*rect, cells[index], "RE-PLAYER {label} at {factor}x");
             assert!(
-                l.perform_top.contains_rect(*rect),
-                "RE-PLAYER {label} fits the upper row at {factor}x: {rect:?}"
+                device.outer.contains_rect(*rect),
+                "RE-PLAYER {label} escapes the DEVICE box at {factor}x: {rect:?}"
             );
             assert!(
-                !rect.intersects(l.perform.area),
-                "RE-PLAYER {label} clears the shared row at {factor}x"
-            );
-            assert!(
-                !rect.intersects(repeat) && !rect.intersects(bars),
-                "RE-PLAYER {label} clears the right cluster at {factor}x"
+                device.main_bottom.contains_rect(*rect),
+                "RE-PLAYER {label} escapes the DEVICE bottom row at {factor}x: {rect:?}"
             );
             for (other_label, other) in keys.iter().skip(index + 1) {
                 assert!(
@@ -423,5 +409,7 @@ fn the_sample_face_keys_fit_at_every_scale() {
                 );
             }
         }
+        assert!(!device.outer.intersects(pattern_box::layout(&l, kind).outer));
+        assert!(!device.outer.intersects(random_box::layout(&l, kind).outer));
     }
 }

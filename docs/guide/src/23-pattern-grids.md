@@ -14,13 +14,15 @@ long as each other. That is what keeps every machine in a rack on the same bar �
 still land their downbeats together, and a device joining a running rack still waits for the same bar.
 
 ## The key
-In the transport row, beside the transpose pair: **`GRID`** and, next to it, the grid the pattern is on — `1/16`, `1/32`
-or `1/8T`.
+In the top row of the **`PATTERN`** box (the middle box of the performance band): the **`GRID`** selector — two stacked
+arrow keys and a well showing the grid the pattern is on (`1/16`, `1/32` or `1/8T`) and `GRID`.
 
-Press `GRID` to cycle the three. It is a **pattern edit**, not a transport setting: the pattern changes at once, the
-row changes shape with it — sixteen keys, or twelve, or thirty-two — and the session is marked unsaved, because the grid
-is part of the pattern and travels into the save file and the clipboard with it. The readout is dim at `1/16` and lit
-otherwise, so "this pattern is not on the plain grid" is visible at a glance.
+The arrows step and wrap through the three. The transport row's old `GRID` key and readout, beside the transpose pair, are
+still there for now and cycle the same grid forward until the transport follow-up. A grid change is a **pattern edit**, not
+a transport setting: the pattern changes at once, the row changes shape with it — sixteen keys, or twelve, or
+thirty-two — and the session is marked unsaved, because the grid is part of the pattern and travels into the save file and
+the clipboard with it. Both wells are dim at `1/16` and lit otherwise, so "this pattern is not on the plain grid" is
+visible at a glance.
 
 ## What a press does to the steps outside the new bar
 
@@ -57,7 +59,7 @@ thirty-two columns wide and a `1/8T` one twelve, framed on the beats of its own 
 
 - **`CLEAR` keeps the grid.** It empties the bar; it does not leave it. A `1/32` pattern stays thirty-two steps long. On a
   PolySampler it empties the notes with the steps.
-- **`RANDOM` keeps the grid**, and rolls only the notes or steps the bar holds.
+- **`NOW` keeps the grid**, and rolls only the notes or steps the bar holds.
 - **The bank and the song keep each pattern's grid**, pattern by pattern, so one bank can hold a sixteenth line next to a
   triplet one.
 - **The clipboard carries it**: a copied pattern takes its grid with it, which is why a build older than this one refuses

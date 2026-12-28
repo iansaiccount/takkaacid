@@ -1091,6 +1091,39 @@ mod tests {
     }
 
     #[test]
+    fn an_off_lfo_matches_the_depth_zero_tx81z_baseline() {
+        let patch = Arc::new(audible_patch());
+        let algo = patch.algorithm;
+        let render = |setting: Setting| {
+            let mut machine = Tx81zMachine::new(44_100.0, patch.clone());
+            machine.set_params(Tone::LAUNCH, [setting, Setting::default()], algo);
+            machine.note_on(69, 0.9);
+            let mut out = vec![0.0f32; 2_048];
+            machine.render(&mut out);
+            out
+        };
+        let off = Setting {
+            rate: 0.8,
+            shape: crate::lfo::Shape::Saw,
+            dest: Dest::Cutoff,
+            depth: 1.0,
+            retrigger: 0,
+            on: false,
+        };
+        let baseline = Setting { depth: 0.0, ..off };
+        assert_eq!(
+            render(off),
+            render(baseline),
+            "an off LFO renders exactly the depth-zero TX81Z baseline"
+        );
+        assert_ne!(
+            render(Setting { on: true, ..off }),
+            render(baseline),
+            "turning the TX81Z LFO on restores modulation"
+        );
+    }
+
+    #[test]
     fn machine_starts_and_releases_a_note() {
         let mut machine = Tx81zMachine::new(44_100.0, Arc::new(audible_patch()));
         assert_eq!(machine.sounding(), 0);

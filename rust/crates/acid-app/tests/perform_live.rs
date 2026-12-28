@@ -1,9 +1,11 @@
 //! The performance row: octave transpose, shuffle and randomise, driven through the panel.
 
+use acid_app::device::DeviceKind;
 use acid_app::state::SharedState;
 use acid_app::ui::PanelState;
 use acid_app::ui::layout::layout;
-use acid_app::ui::perform;
+use acid_app::ui::pattern_box;
+use acid_app::ui::random_box;
 use acid_core::pattern::{Grid, Pattern, Step};
 use acid_core::pitch::Pitch;
 use eframe::egui::{Context, Event, Modifiers, Pos2, vec2};
@@ -11,9 +13,19 @@ use eframe::egui::{Context, Event, Modifiers, Pos2, vec2};
 mod common;
 use common::*;
 
-/// The rect of one control in the performance row, asked for by name.
-fn cell(which: perform::Perform) -> Pos2 {
-    perform::cell(layout(screen()).perform.area, which).center()
+/// The `PATTERN` box on the default acid face.
+fn pattern() -> pattern_box::PatternBoxLayout {
+    pattern_box::layout(&layout(screen()), DeviceKind::Acid)
+}
+
+/// The `RANDOM` box on the default acid face.
+fn box_layout() -> random_box::RandomBoxLayout {
+    random_box::layout(&layout(screen()), DeviceKind::Acid)
+}
+
+/// The centre of the box's `NOW` key.
+fn now_centre() -> Pos2 {
+    box_layout().now.center()
 }
 
 fn lit_shared() -> std::sync::Arc<SharedState> {
@@ -32,7 +44,7 @@ fn the_octave_keys_move_the_whole_pattern_and_back() {
     let before = shared.pattern();
     let midi_before = before.steps[0].midi();
 
-    click(&ctx, &mut panel, &shared, cell(perform::Perform::OctaveUp));
+    click(&ctx, &mut panel, &shared, pattern().octave_up.center());
     assert_eq!(shared.pattern().steps[0].midi(), midi_before + 12);
     assert_eq!(
         panel.pattern.steps[0].midi(),
@@ -41,12 +53,7 @@ fn the_octave_keys_move_the_whole_pattern_and_back() {
     );
     assert!(panel.dirty, "a transposed pattern is worth saving");
 
-    click(
-        &ctx,
-        &mut panel,
-        &shared,
-        cell(perform::Perform::OctaveDown),
-    );
+    click(&ctx, &mut panel, &shared, pattern().octave_down.center());
     assert_eq!(shared.pattern().steps, before.steps, "and back is exact");
 }
 
@@ -55,7 +62,7 @@ fn the_shuffle_knob_writes_the_swing_the_clock_uses() {
     let ctx = Context::default();
     let shared = lit_shared();
     let mut panel = PanelState::default();
-    let at = cell(perform::Perform::Shuffle);
+    let at = pattern().shuffle.center();
     assert_eq!(shared.swing.get(), 0.0);
 
     // A hand on the knob: a warm-up frame, the press, then the move.
@@ -85,7 +92,7 @@ fn randomise_rerolls_the_whole_pattern() {
     let mut panel = PanelState::default();
     let before = shared.pattern();
 
-    click(&ctx, &mut panel, &shared, cell(perform::Perform::Randomise));
+    click(&ctx, &mut panel, &shared, now_centre());
     let after = shared.pattern();
 
     assert_ne!(after, before, "nothing was randomised");
@@ -116,30 +123,18 @@ fn an_empty_pattern_survives_the_octave_keys() {
     let shared = SharedState::new();
     let mut panel = PanelState::default();
 
-    click(&ctx, &mut panel, &shared, cell(perform::Perform::OctaveUp));
+    click(&ctx, &mut panel, &shared, pattern().octave_up.center());
     assert!(
         shared.pattern().steps.iter().all(|step| !step.on),
         "an empty pattern stays silent"
     );
 
-    click(
-        &ctx,
-        &mut panel,
-        &shared,
-        cell(perform::Perform::OctaveDown),
-    );
+    click(&ctx, &mut panel, &shared, pattern().octave_down.center());
     assert_eq!(*shared.pattern(), Pattern::empty());
 }
 
 /// Drag a knob in a performance cell: a warm-up frame, the press, then the move.
-fn drag(
-    ctx: &Context,
-    panel: &mut PanelState,
-    shared: &SharedState,
-    which: perform::Perform,
-    dy: f32,
-) {
-    let at = cell(which);
+fn drag(ctx: &Context, panel: &mut PanelState, shared: &SharedState, at: Pos2, dy: f32) {
     run_on(ctx, panel, shared, vec![]);
     run_on(
         ctx,
@@ -164,7 +159,13 @@ fn the_density_knob_sets_how_full_a_roll_is() {
     let mut panel = PanelState::default();
     assert_eq!(panel.density, acid_app::ui::randomise::DEFAULT_DENSITY);
 
-    drag(&ctx, &mut panel, &shared, perform::Perform::Density, 30.0);
+    drag(
+        &ctx,
+        &mut panel,
+        &shared,
+        box_layout().density.center(),
+        30.0,
+    );
     assert!(
         panel.density > 0.5,
         "the knob should have turned up: {}",
@@ -174,7 +175,7 @@ fn the_density_knob_sets_how_full_a_roll_is() {
 
     // Dense enough to fill the pattern: every step sounds.
     panel.density = 1.0;
-    click(&ctx, &mut panel, &shared, cell(perform::Perform::Randomise));
+    click(&ctx, &mut panel, &shared, now_centre());
     assert!(shared.pattern().iter().all(|step| step.on));
 }
 
@@ -187,7 +188,7 @@ fn the_scale_knob_snaps_to_a_catalogue_entry() {
     let mut panel = PanelState::default();
     assert_eq!(panel.scale, Scale::Chromatic);
 
-    drag(&ctx, &mut panel, &shared, perform::Perform::Scale, 30.0);
+    drag(&ctx, &mut panel, &shared, box_layout().scale.center(), 30.0);
     assert_ne!(panel.scale, Scale::Chromatic, "the knob should have moved");
     // The face rests on a detent, never between two scales.
     assert_eq!(panel.scale_knob, scale_position(panel.scale));
@@ -205,7 +206,7 @@ fn randomise_obeys_the_density_and_scale() {
     panel.set_density(0.0);
     panel.set_scale(Scale::MinorPentatonic);
 
-    click(&ctx, &mut panel, &shared, cell(perform::Perform::Randomise));
+    click(&ctx, &mut panel, &shared, now_centre());
     let after = shared.pattern();
     let sounding: Vec<_> = after.steps.iter().filter(|step| step.on).collect();
     assert_eq!(
@@ -222,15 +223,17 @@ fn randomise_obeys_the_density_and_scale() {
 }
 
 #[test]
-fn the_octave_readout_sits_between_the_keys_and_follows_the_pattern() {
+fn the_octave_well_sits_right_of_the_arrows_and_follows_the_pattern() {
     let ctx = Context::default();
     let shared = lit_shared();
     let mut panel = PanelState::default();
-    let area = layout(screen()).perform.area;
-    let down = perform::cell(area, perform::Perform::OctaveDown);
-    let readout = perform::cell(area, perform::Perform::OctaveReadout);
-    let up = perform::cell(area, perform::Perform::OctaveUp);
-    assert!(down.right() <= readout.left() && readout.right() <= up.left());
+    let b = pattern_box::layout(&layout(screen()), DeviceKind::Acid);
+    let down = b.octave_down;
+    let readout = b.octave_display;
+    let up = b.octave_up;
+    assert_eq!(down.left(), up.left(), "the arrows share a column");
+    assert!(!down.intersects(up), "the arrows are stacked");
+    assert!(down.right() <= readout.left() && up.right() <= readout.left());
 
     let output = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
     let text = painted_text(&output);
@@ -247,5 +250,5 @@ fn the_octave_readout_sits_between_the_keys_and_follows_the_pattern() {
     let before = *shared.pattern();
     click(&ctx, &mut panel, &shared, readout.center());
     assert_eq!(*shared.pattern(), before);
-    assert_eq!(perform::octave_value(&Pattern::empty(), false), None);
+    assert_eq!(pattern_box::octave_value(&Pattern::empty(), false), None);
 }

@@ -11,7 +11,7 @@ const SR: f32 = 48_000.0;
 
 fn sine_at(rate_knob: f32, samples: usize) -> f32 {
     let mut lfo = Lfo::new(SR);
-    lfo.set(rate_knob, Shape::Sine, Dest::Amp, 1.0);
+    lfo.set(rate_knob, Shape::Sine, Dest::Amp, 1.0, true);
     let mut buf = vec![0.0f32; samples];
     lfo.advance(&mut buf);
     lfo.value()
@@ -21,7 +21,7 @@ fn sine_at(rate_knob: f32, samples: usize) -> f32 {
 fn every_shape_stays_inside_its_range() {
     for shape in Shape::ALL {
         let mut lfo = Lfo::new(SR);
-        lfo.set(0.5, shape, Dest::Amp, 1.0);
+        lfo.set(0.5, shape, Dest::Amp, 1.0, true);
         // Three seconds at this rate is nearly two full cycles, so every shape must reach both of its ends.
         let mut buf = vec![0.0f32; (SR * 3.0) as usize];
         lfo.advance(&mut buf);
@@ -48,7 +48,7 @@ fn a_sine_crosses_zero_twice_per_cycle() {
     let hz = param::lfo_rate_hz(rate_knob);
     let seconds = 10.0;
     let mut lfo = Lfo::new(SR);
-    lfo.set(rate_knob, Shape::Sine, Dest::Amp, 1.0);
+    lfo.set(rate_knob, Shape::Sine, Dest::Amp, 1.0, true);
     let mut buf = vec![0.0f32; (SR * seconds) as usize];
     lfo.advance(&mut buf);
 

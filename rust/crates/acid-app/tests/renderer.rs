@@ -269,6 +269,7 @@ fn a_poly_sampler_gets_its_patch_plays_a_chord_and_reports_its_mix_state() {
             dest: Dest::Pan,
             depth: 1.0,
             retrigger: 0,
+            on: true,
         },
     );
     let mut sweep = vec![0.0f32; 24_000];

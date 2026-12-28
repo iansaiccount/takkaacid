@@ -24,9 +24,10 @@ Beneath the tone row sit the same three effect-style boxes as the other pitched 
 - **`VCF`** — `TO VCF` (the LFO's depth on the filter), `KEY TRACK` and `LEVEL` (the VCA), with the two chorus keys
   `CHORUS I` and `CHORUS II` stacked at the right. Both keys unlit mean the chorus is off; clicking a lit key clears it.
 
-The patch select button sits in the open middle of the shared performance row, between `SHUFFLE` and `RANDOM`, and
-shows the playing voice's name (`JUNO INIT` at first). The rest of the row is the shared one
-([`10-performance-row`](10-performance-row.md)).
+The patch select button sits at the left of the `DEVICE` box's top row, with the `TR` transpose selector to its right, and
+shows the playing voice's name (`JUNO INIT` at first). The rest of the row is the shared three-box one
+([`10-performance-row`](10-performance-row.md)): `PATTERN` in the middle and `RANDOM` at the right, with no face keys in
+`DEVICE`'s bottom row on the Juno.
 
 ## Voices and the patch card
 
@@ -50,7 +51,7 @@ each Juno device's bank and voice with the rest of the rack.
 
 ## Playing and programming
 
-A Juno machine is a poly pitched track: chords, the `ROLL` piano roll, the mini preview, `STEP` entry, `RANDOM`, `GRID`,
+A Juno machine is a poly pitched track: chords, the `ROLL` piano roll, the mini preview, `STEP` entry, `NOW`, `GRID`,
 copy and paste, and the MIDI effects work as they do on a `POLYSAMPLER`
 ([`27-the-poly-sampler`](27-the-poly-sampler.md), [`25-the-effects`](25-the-effects.md)). Six voices sound at once; a
 seventh steals the quietest voice, oldest on a tie.
@@ -58,7 +59,8 @@ seventh steals the quietest voice, oldest on a tie.
 The Juno has no tone stage borrowed from the 303: its patch is the one source for the oscillator, filter, LFO and
 chorus. Choosing a voice seeds the `ADSR` box from that voice's attack, decay, sustain and release, so the box shows
 the voice's own envelope; moving the box is then the live envelope, and the voice's stored values reapply next time you
-choose it. The rack's two LFOs are not offered on this face; the patch's `LFO` box owns its rate and delay.
+choose it. The rack's two LFOs are not offered on this face; the patch's `LFO` box owns its rate and delay, and it is the
+Juno's own box — the shared effect-style `LFO1`/`LFO2` boxes and their `ON`/`OFF` switch are not on this face.
 
 The twelve dials (`PWM`, `SUB`, `NOISE`, `CUT OFF`, `RES`, `ENV`, `RATE`, `DELAY`, `TO DCO`, `TO VCF`, `KEY TRACK` and
 `LEVEL`), the `WAVE` selector and the `CHORUS I`/`CHORUS II` keys are learnable as explicit device targets. `WAVE` is a

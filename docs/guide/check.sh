@@ -174,8 +174,8 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'send shut, every pan centred and the master at unity' 'clip lamp' \
             'SAMPLER' 'SAMPLER INIT' 'ZONE' 'RATE' 'DEPTH' 'the destination key' 'the shape key' \
             'amp envelope' 'amp-envelope' 'ATTACK' 'SUSTAIN' 'RELEASE' 'ADSR' 'LFO1' 'LFO2' '44 px' 'holds the held DX7 source' \
-            'effect-style' 'the same size as one effects row' 'stacked at the right end' 'in the right-hand column' \
-            '`ADSR` first, then `LFO1` and `LFO2`' 'one full-width row' 'open middle of the shared performance row' \
+            'effect-style' 'the same size as one effects row' 'on the left under the heading' 'in the right-hand column' \
+            '`ADSR` first, then `LFO1` and `LFO2`' 'one full-width row' 'three bordered sections' \
             'AMP ATTACK' 'AMP DECAY' 'AMP SUSTAIN' 'AMP RELEASE' \
             'shipped templates do not map' 'the VCA is bypassed' \
             'neutral' 'VCA' 'the amp row' 'one row of three effect-style boxes' \
@@ -185,7 +185,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'the tape bending between two notes' 'run free' \
             'Eight instruments across twenty-nine recordings' \
             'the sixteen' 'Where the sounds come from' \
-            'same row the 303 has' 'the band'"'"'s bottom row' 'the band'"'"'s top row' \
+            'same three bordered sections the 303 has' \
             'transposes the sampler'"'"'s pattern' \
             '`POLYSAMPLER`' 'the `ROLL` key' '`ROLL`' \
             '`FM`' '`FM INIT`' '`ALGO`' '`IMPORT SYSEX`' 'six-operator' 'thirty-two' \
@@ -204,7 +204,6 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'collect a held chord at the captured column' 'write it once when the last note is released' \
             'RETRIG' 'RETRIG OFF' 'RETRIG 4' \
             'A retrigger count longer than the pattern keeps going across a pattern change and can restart partway into the next pattern.' \
-            'in the same place' 'Every non-drum face uses that upper row' \
             'has this row, in the same place' \
             'Your own samples' 'NEW PATCH FROM A SAMPLE' 'ADD A ZONE' 'DELETE' \
             'The file can be a WAV, an MP3, a FLAC, an OGG or an M4A' 'a patch is a folder of WAVs' \
@@ -608,7 +607,7 @@ for fact in 'One window can hold **eight machines**' 'two rows of four' 'EMPTY S
             'Ctrl+1..8' 'Eight machines is the limit' \
             'Eight devices saved are eight devices after a restart' \
             'nine columns of 100 design px' '234 design px tall' 'two rows of two' \
-            'The 378 pixels' 'the shared row keeps 62 design px at the bottom and the upper row is 30' \
+            'The 356 pixels' '62 px shared row' \
             '`DEVICE 1..8`' 'still cover the first four devices' \
             '`Kit: <name>`' '`Kit: 808`' 'no caption above its dials' 'no longer prints the kit'; do
   grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
@@ -653,10 +652,7 @@ gone 'clears the chain when the device is already in it' "the guide clears a who
 # Phase 54: REPEAT RANDOM on every non-drum face, BARS 1..16, chopper AMOUNT in the SCALE cell with RESET in the upper
 # row, the shared right cluster aligned under the upper-row cluster, and Shift+N toggling REPEAT RANDOM. The gone guards
 # keep the retired empty upper row, per-bar drift and AMOUNT-in-the-upper-row claims out.
-for fact in 'Every non-drum face carries `REPEAT RANDOM` and `BARS`' \
-            'whole number from `1` to `16`' '`Shift+N`' \
-            '`RANDOM` sits directly below `REPEAT RANDOM`' 'aligned under the upper row' \
-            '`AMOUNT` dial sits in that `SCALE` cell' '`RESET` key at the left of `REPEAT RANDOM`'; do
+for fact in 'whole number from `1` to `16`' '`Shift+N`' 'there is no `RANDOM` box on this face'; do
   grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
 done
 gone 'upper row is empty on every face' "the guide leaves the performance band's upper row empty"
@@ -731,7 +727,7 @@ gone 'Time-stretching is not in this machine yet' "the guide says the CHOPPER ca
 # On the RE-PLAYER `REPITCH` and `STRETCH` are separate switches. The key is learnable as one shared device-scoped
 # `STRETCH MODE` target. The gone guards keep the retired "pitched sample players cannot time-stretch / pitch and speed
 # are always coupled" claims out.
-for fact in '`STRETCH` key at the far left' \
+for fact in '`STRETCH` key sits at the left' \
             'duration follows the session tempo relative to the default `130` BPM' \
             'a 1/16th sample at `130` BPM stays a 1/16th' \
             '`STRETCH` is sampled at note-on' \
@@ -747,13 +743,13 @@ done
 for page in src/26-the-sampler.md src/27-the-poly-sampler.md src/35-the-re-player.md src/20-reference.md src/04-the-face.md src/10-performance-row.md; do
   grep -qF 'STRETCH' "$page" || { echo "$page omits the pitched sample-player STRETCH key"; exit 1; }
 done
-for fact in 'the sampler'"'"'s and PolySampler'"'"'s `STRETCH` key at the far left (off at launch)' \
-            '`REPITCH`/`RESTART`/`STRETCH` at the left on a RE-PLAYER' \
-            'its `STRETCH` key at the far left of the band'"'"'s upper row (off at launch)'; do
+for fact in 'its patch select in the top row of the `DEVICE` box' \
+            '`STRETCH` key in that box'"'"'s bottom row (off at launch)' \
+            '`REPITCH`, `RESTART`, `STRETCH` and `QUALITY` on `RE-PLAYER`'; do
   grep -qF -- "$fact" "$flat" || { echo "page 04 lost the sample-player STRETCH wording: $fact"; exit 1; }
 done
-for fact in 'the RE-PLAYER keeps its `REPITCH`, `RESTART` and `STRETCH` keys at the left of that row' \
-            'the `STRETCH` key starts dark with tape-style playback; lit, the keyboard sets pitch while'; do
+for fact in 'bottom row carries the face'"'"'s own keys in equal cells' \
+            'starts dark with tape-style playback; lit, the keyboard sets pitch while'; do
   grep -qF -- "$fact" "$flat" || { echo "page 10 lost the sample-player STRETCH wording: $fact"; exit 1; }
 done
 for fact in 'on, the keyboard sets pitch while the session tempo sets duration relative to the default `130` BPM, so a 1/16th sample stays a 1/16th at every tempo, sampled at note-on' \
@@ -761,7 +757,7 @@ for fact in 'on, the keyboard sets pitch while the session tempo sets duration r
             'and the keyboard sets pitch only: `REPITCH` on changes pitch with duration still following tempo, while'; do
   grep -qF -- "$fact" "$flat" || { echo "page 20 lost the sample-player STRETCH wording: $fact"; exit 1; }
 done
-for fact in '`STRETCH` key at the far left' 'duration follows the session tempo relative to the default `130` BPM' 'a 1/16th sample at `130` BPM stays a 1/16th'; do
+for fact in '`STRETCH` key sits at the left of the `DEVICE` box'"'"'s bottom row' 'duration follows the session tempo relative to the default `130` BPM' 'a 1/16th sample at `130` BPM stays a 1/16th'; do
   grep -qF -- "$fact" src/26-the-sampler.md || { echo "page 26 lost the STRETCH rule: $fact"; exit 1; }
 done
 for fact in '`REPITCH` off + `STRETCH` on' '`STRETCH MODE`' 'a session written before the key existed opens with `STRETCH` off'; do
@@ -888,13 +884,13 @@ done
 grep -qF 'face-only and not learnable, separate from the sample players' <(tr '\n' ' ' < src/20-reference.md | tr -s ' ') || {
   echo "page 20 still says the CHOPPER quality is not on the sample players"; exit 1;
 }
-for quality_face in 'with its `QUALITY` key (`LIVE` lit at launch) immediately right of that' \
-                    '`REPITCH`/`RESTART`/`STRETCH` at the left on a RE-PLAYER with its `QUALITY` key fourth' \
-                    'with its `QUALITY` key (`LIVE` lit at launch) right beside it'; do
+for quality_face in 'with its `QUALITY` key (`LIVE` lit at launch) immediately right of it' \
+                    '`REPITCH`, `RESTART`, `STRETCH` and `QUALITY` on `RE-PLAYER`' \
+                    'The `QUALITY` key is face-only and not learnable'; do
   grep -qF -- "$quality_face" <(tr '\n' ' ' < src/04-the-face.md | tr -s ' ') || { echo "page 04 lost the sample-player quality fact: $quality_face"; exit 1; }
 done
-for quality_perf in 'with its `QUALITY` key fourth' \
-                    'the sampler and PolySampler put theirs immediately right of their `STRETCH` key (`LIVE` lit at launch)' \
+for quality_perf in 'its `QUALITY` key fourth' \
+                    'The CHOPPER'"'"'s mode key reads `SPEED` while off (the launch state) and `STRETCH` while lit' \
                     'these `QUALITY` keys are face-only and not learnable, and `DRUMS` has none' \
                     'The `QUALITY` key beside it starts on `LIVE` (lit), the lighter default engine in use'; do
   grep -qF -- "$quality_perf" <(tr '\n' ' ' < src/10-performance-row.md | tr -s ' ') || { echo "page 10 lost the sample-player quality fact: $quality_perf"; exit 1; }
@@ -904,4 +900,76 @@ gone 'runs only the live WSOLA engine' "the guide says the sample players' STRET
 gone 'is not on the sample players' "the guide says the sample players have no quality choice"
 gone 'not on the sample players' "the guide says the sample players have no quality choice"
 gone 'the sample players'"'"' face-only, not learnable `QUALITY` keys' "the reference lists the sample players' QUALITY keys inside the learnable sentence"
+# Phase 60: the shared LFO boxes became effect-style rows with an `ON`/`OFF` switch on the right and shape/destination keys
+# on the left, and the random controls moved into a bordered two-LFO-high `RANDOM` box with the old `RANDOM` button renamed
+# `NOW`. The `ON`/`OFF` switch is learnable as a toggle appended after `RETRIG` at saved-target index 5, with shipped
+# templates unchanged; Juno's own LFO box and the DRUMS face are exceptions. The gone guards keep the old placement out.
+for box in 'the bordered `RANDOM` box' 'one LFO box wide' 'two LFO boxes high' \
+           '`REPEAT RANDOM` and `BARS`' '`NOW`, `DENSITY` and `SCALE`' \
+           '`NOW`, `DENSITY` and `AMOUNT` in its bottom row' \
+           'old `RANDOM` button with a new caption' '`Shift+R`' \
+           'shape and destination keys on the left under the heading' \
+           '`ON`/`OFF` switch on the right' '`ON` lit at launch' \
+           'zero modulation while the phase keeps running' 'old sessions opening it `ON`' \
+           'saved-target index 5' 'no shipped template mapping it' \
+           'the shared effect-style `LFO1`/`LFO2` boxes and their `ON`/`OFF` switch are not on this face'; do
+  grep -qF -- "$box" "$flat" || { echo "the guide never says: $box"; exit 1; }
+done
+gone '`RANDOM` sits directly below `REPEAT RANDOM`' "the guide puts RANDOM back under REPEAT RANDOM in the old right cluster"
+gone 'aligned under the upper row' "the guide aligns a shared right cluster under the upper row again"
+gone '`RESET` key at the left of `REPEAT RANDOM`' "the guide puts RESET at the left of REPEAT RANDOM again"
+gone 'stacked at the right end' "the guide stacks the LFO shape and destination keys at the right again"
+gone 'the LFO boxes with their stacked shape and destination keys' "the guide stacks the LFO keys at the right again"
+gone '98 px band' "the guide gives the performance band its old 98 px height"
+gone 'is 30, with the 6 px gap' "the guide gives the performance band its old 30 px upper row"
+gone_re 'LFO boxes?.{0,24}five controls|both LFOs.{0,24}five controls' "the guide counts five LFO controls instead of six"
+
+# Phase 60 plan 02: the non-drum performance band became three matching 312 x 112 bordered boxes — DEVICE under ADSR,
+# PATTERN under LFO1 and RANDOM under LFO2. PATTERN holds CLEAR (and the CHOPPER's RESET) in the spare-key slots, the
+# BARS-style GRID and OCT selectors in its top row, and SHUFFLE and REVERSE in its bottom row. DEVICE holds the
+# patch/sample/break heading and the BARS-style TR selector in its top row and the face keys in its bottom row. The
+# transport row and DRUMS are unchanged for now (temporary duplication of REVERSE/transpose/grid and no boxes on DRUMS).
+# The top band moved down clear of the corner screws and dropped its top/bottom rules; the tempo nudge keys are arrow
+# keys. The gone guards keep the old left-cluster/open-middle/upper-row placement and the stale captions out.
+for fact in 'three bordered sections' '`DEVICE` on the left' '`PATTERN` in the middle' '`RANDOM` on the right' \
+            '`DEVICE` under `ADSR`' '`PATTERN` under `LFO1`' '`RANDOM` under `LFO2`' \
+            'one LFO box wide' 'two LFO boxes high' '312 × 112 design px' \
+            'a BARS-style' 'transpose selector' 'signed semitone count' '`TR` selector' \
+            'two BARS-style selectors' '`GRID` selector' '`OCT` selector' '`GRID`' '`OCT`' \
+            'on the left, whose arrows step the pattern through `1/16`, `1/32` and `1/8T`' 'on the right, whose arrows move the whole line an octave down or up' \
+            'signed median octave' '`SHUFFLE`' '`REVERSE`' \
+            '`CLEAR` key' 'two clicks, `Shift+C`' '`RESET` beside it in the second spare slot' \
+            '`TAPE` while off and `STRETCH` while lit' '`TAPE` while dark and `STRETCH` while lit' \
+            '`STRETCH` key sits at the left of the `DEVICE` box' \
+            '`REPITCH` off + `STRETCH` on' '`REPITCH` | `STRETCH`' 'Chromatic tape' 'Fixed tape' \
+            'transport row below is unchanged for now' \
+            'non-drum faces carry the moved controls in both places' \
+            'temporarily show `REVERSE` twice' \
+            '`DRUMS` has no performance band and none of the three boxes' \
+            'its face is unchanged for now' 'technical debt' \
+            'two stacked arrow keys' 'no plate border around the stepper' \
+            'clear of the corner' 'no rule above or below it'; do
+  grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
+done
+for fact in '`REPITCH` | `STRETCH` | What you hear' 'off + `STRETCH` on is the combination that holds the sample at its native pitch' \
+            'every key plays the recording at its native pitch and speed' 'Keys change pitch only'; do
+  grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
+done
+gone 'open middle of the shared performance row' "the guide puts the patch select back in the open middle"
+gone 'the band'"'"'s upper row carries the `STRETCH` key' "the guide puts the STRETCH key back in a band upper row"
+gone 'the band'"'"'s upper row (off at launch)' "the guide puts the STRETCH key back in a band upper row"
+gone 'keeps its `REPITCH`, `RESTART` and' "the guide puts the RE-PLAYER keys back at the left of an upper row"
+gone 'at the far left of the performance band'"'"'s upper row' "the guide puts STRETCH back at the far left of the band"
+gone 'immediately left of the `RANDOM` box' "the guide puts RESET left of the RANDOM box again"
+gone '`DRUMS` has no `RANDOM` box' "the guide leaves DRUMS out of the three-box statement"
+gone '`OCT -`' "the guide names a retired OCT key"
+gone '`OCT +`' "the guide names a retired OCT key"
+gone 'the band'"'"'s bottom row holds' "the guide describes the old shared bottom row again"
+gone 'the band'"'"'s top row holds' "the guide describes the old upper row again"
+gone 'Every non-drum face has the box' "the guide says every non-drum face has only the RANDOM box"
+gone 'a 44 px upper row' "the guide gives the band the old 44 px upper row"
+gone 'a small `-` and `+` stacked' "the guide gives the tempo its old minus and plus keys"
+gone 'small, stacked `-` and `+`' "the guide gives the tempo its old minus and plus keys"
+gone 'upper row' "the guide describes the old performance-band upper row"
+gone 'open middle' "the guide puts a control back in the open middle"
 echo "guide: ok"

@@ -13,9 +13,10 @@ use acid_app::patch_library;
 use acid_app::sample_stretch_control;
 use acid_app::sampler_patches;
 use acid_app::state::{AudioStatus, SharedState};
+use acid_app::ui::device_box;
 use acid_app::ui::layout::{layout, scale};
-use acid_app::ui::perform::{self, Perform};
-use acid_app::ui::row_repeat_random;
+use acid_app::ui::pattern_box;
+use acid_app::ui::random_box;
 use acid_app::ui::sample_browser;
 use acid_app::ui::sample_stretch;
 use acid_app::ui::sampler_panel::{self, LfoControl, dials};
@@ -128,15 +129,35 @@ fn the_lfo_row_writes_shape_and_destination() {
 }
 
 #[test]
-fn the_lfo_row_runs_three_dials_then_stacks_shape_above_dest() {
+fn the_lfo_row_puts_shape_and_dest_left_dials_in_the_middle_and_on_right() {
     let band = layout(screen()).knobs.area;
+    let rows = acid_app::ui::layout::knob_rows(band);
     for lfo in 0..acid_core::sampler::LFOS {
+        let box_rects = acid_app::ui::boxed::rects(rows.lfo[lfo].area);
         let rect = |which| sampler_panel::lfo_cell(band, lfo, which);
         let rate = rect(LfoControl::Rate);
         let depth = rect(LfoControl::Depth);
         let retrig = rect(LfoControl::Retrig);
         let shape = rect(LfoControl::Shape);
         let dest = rect(LfoControl::Dest);
+        let on = rect(LfoControl::On);
+        assert_eq!(
+            shape, box_rects.extras[0],
+            "LFO {lfo}: shape in the heading's first extra"
+        );
+        assert_eq!(
+            dest, box_rects.extras[1],
+            "LFO {lfo}: dest in the heading's second extra"
+        );
+        assert_eq!(on, box_rects.key, "LFO {lfo}: on/off in the right-hand key");
+        assert!(
+            shape.center().x < dest.center().x,
+            "LFO {lfo}: shape left of dest"
+        );
+        assert!(
+            dest.right() < rate.left(),
+            "LFO {lfo}: keys left of the dials"
+        );
         assert!(
             rate.center().x < depth.center().x,
             "LFO {lfo}: rate left of depth"
@@ -146,14 +167,13 @@ fn the_lfo_row_runs_three_dials_then_stacks_shape_above_dest() {
             "LFO {lfo}: depth left of retrig"
         );
         assert!(
-            retrig.right() < shape.left(),
-            "LFO {lfo}: dials left of the keys"
+            retrig.right() < on.left(),
+            "LFO {lfo}: dials left of the ON key"
         );
         assert!(
-            (shape.center().x - dest.center().x).abs() < 0.01,
-            "LFO {lfo}: keys stacked in one column"
+            shape != box_rects.keys[0] && dest != box_rects.keys[1],
+            "LFO {lfo}: the keys no longer use the stacked right column"
         );
-        assert!(shape.bottom() <= dest.top(), "LFO {lfo}: shape above dest");
     }
 }
 
@@ -486,7 +506,7 @@ fn the_patch_heading_opens_the_list_and_a_row_asks_for_it() {
         painted_text(&painted)
     );
 
-    let heading = sampler_panel::heading_cell(layout(screen()).perform.area);
+    let heading = sampler_panel::heading_cell(&layout(screen()), DeviceKind::Sampler);
     click(&ctx, &mut panel, &shared, heading.center());
     assert!(panel.sampler_card, "the heading opened the card");
 
@@ -576,6 +596,7 @@ fn a_patch_hands_over_its_launch_and_leaves_the_lfos_alone() {
         dest: Dest::Cutoff,
         depth: 0.6,
         retrigger: 0,
+        on: true,
     };
     shared.set_lfo(1, routed);
     shared.volume.set(0.42);
@@ -621,30 +642,39 @@ fn the_sampler_face_fits_the_smallest_window() {
             );
         }
     }
-    let patch = acid_app::ui::layout::patch_cell(l.perform.area);
+    let band = l.perform_top.union(l.perform);
+    let device = device_box::layout(&l, DeviceKind::Sampler);
+    let pattern = pattern_box::layout(&l, DeviceKind::Sampler);
+    let patch = device.patch;
     assert!(
-        l.perform.area.contains_rect(patch),
-        "patch select escapes the shared row at 0.65x: {patch:?}"
+        band.contains_rect(device.outer) && band.contains_rect(pattern.outer),
+        "a performance box escapes the band at 0.65x"
     );
-    // The performance band's two rows: the shared row's cells inside it and clear of the patch select and empty top row.
-    for which in Perform::ALL {
-        let cell = perform::cell(l.perform.area, which);
+    assert!(
+        device.outer.contains_rect(patch),
+        "patch select escapes the DEVICE box at 0.65x: {patch:?}"
+    );
+    assert!(!device.outer.intersects(pattern.outer));
+    for cell in [
+        pattern.clear,
+        pattern.grid_selector,
+        pattern.grid_down,
+        pattern.grid_display,
+        pattern.grid_up,
+        pattern.octave_selector,
+        pattern.octave_down,
+        pattern.octave_display,
+        pattern.octave_up,
+        pattern.shuffle,
+        pattern.reverse,
+    ] {
         assert!(
-            l.perform.area.contains_rect(cell),
-            "{which:?} escapes the shared row at 0.65x: {cell:?} in {:?}",
-            l.perform.area
-        );
-        assert!(
-            !cell.intersects(patch),
-            "{which:?} overlaps the patch select"
-        );
-        assert!(
-            !l.perform_top.intersects(cell),
-            "{which:?} reaches into the empty top row at 0.65x"
+            pattern.outer.contains_rect(cell),
+            "a PATTERN control escapes its box at 0.65x: {cell:?}"
         );
     }
     assert!(
-        !l.perform_top.intersects(l.perform.area),
+        !l.perform_top.intersects(l.perform),
         "the band's two rows overlap at 0.65x"
     );
 
@@ -667,7 +697,7 @@ fn the_sampler_face_fits_the_smallest_window() {
     let (mut panel, shared) = a_sampler();
     let ctx = Context::default();
     drop(run_frame(&ctx, window, &mut panel, &shared, vec![]));
-    let heading = sampler_panel::heading_cell(l.perform.area);
+    let heading = sampler_panel::heading_cell(&l, DeviceKind::Sampler);
     click_in(
         &ctx,
         window,
@@ -707,9 +737,9 @@ fn the_sampler_face_fits_the_smallest_window() {
     )
 }
 
-/// The centre of one shared control — the acid's row geometry, which the sampler now draws over as well.
-fn shared_cell(which: Perform) -> Pos2 {
-    perform::cell(layout(screen()).perform.area, which).center()
+/// The sampler's `PATTERN` box at the test's window.
+fn pattern() -> pattern_box::PatternBoxLayout {
+    pattern_box::layout(&layout(screen()), DeviceKind::Sampler)
 }
 
 /// A sampler whose pattern has four notes in it, so a transpose or a roll has something to act on.
@@ -746,13 +776,13 @@ fn the_octave_keys_transpose_a_samplers_pattern() {
     let ctx = Context::default();
     let before = shared.pattern().steps[0].midi();
 
-    click(&ctx, &mut panel, &shared, shared_cell(Perform::OctaveUp));
+    click(&ctx, &mut panel, &shared, pattern().octave_up.center());
     assert_eq!(
         shared.pattern().steps[0].midi(),
         before + 12,
         "OCT + transposes the sampler's pattern an octave up"
     );
-    click(&ctx, &mut panel, &shared, shared_cell(Perform::OctaveDown));
+    click(&ctx, &mut panel, &shared, pattern().octave_down.center());
     assert_eq!(
         shared.pattern().steps[0].midi(),
         before,
@@ -766,7 +796,9 @@ fn randomise_rolls_a_samplers_pattern() {
     let ctx = Context::default();
     let before = shared.pattern();
 
-    click(&ctx, &mut panel, &shared, shared_cell(Perform::Randomise));
+    let l = layout(screen());
+    let at = random_box::layout(&l, DeviceKind::Sampler).now.center();
+    click(&ctx, &mut panel, &shared, at);
     let after = shared.pattern();
     assert_ne!(
         after.steps, before.steps,
@@ -783,7 +815,7 @@ fn randomise_rolls_a_samplers_pattern() {
 fn clear_empties_a_samplers_pattern_on_the_second_click() {
     let (mut panel, shared) = a_sampler_with_notes();
     let ctx = Context::default();
-    let at = shared_cell(Perform::Clear);
+    let at = pattern().clear.center();
 
     click(&ctx, &mut panel, &shared, at);
     assert!(panel.clear_armed_at.is_some(), "the first click arms");
@@ -806,13 +838,7 @@ fn the_shuffle_knob_turns_on_a_sampler() {
     let ctx = Context::default();
     assert_eq!(shared.swing.get(), 0.0);
 
-    turn(
-        &ctx,
-        &mut panel,
-        &shared,
-        shared_cell(Perform::Shuffle),
-        30.0,
-    );
+    turn(&ctx, &mut panel, &shared, pattern().shuffle.center(), 30.0);
     assert!(
         shared.swing.get() > 0.0,
         "the sampler's own swing should turn"
@@ -820,58 +846,71 @@ fn the_shuffle_knob_turns_on_a_sampler() {
 }
 
 #[test]
-fn every_shared_control_lands_in_the_same_place_on_both_faces() {
-    // The player's rule: a shared button is read by its place. Both faces draw `row_perform` over `layout.perform`, so the same
-    // screen point is `SHUFFLE` — and every other shared control — whichever machine is on the panel. Proven end to end: the same
-    // drag turns the swing on a 303 and on a sampler.
-    for (mut panel, shared) in [
-        (PanelState::default(), SharedState::new()),
-        a_sampler_with_notes(),
-    ] {
-        let ctx = Context::default();
-        assert_eq!(shared.swing.get(), 0.0);
-        turn(
-            &ctx,
-            &mut panel,
-            &shared,
-            shared_cell(Perform::Shuffle),
-            30.0,
-        );
-        assert!(
-            shared.swing.get() > 0.0,
-            "SHUFFLE at {:?} did nothing on {:?}",
-            shared_cell(Perform::Shuffle),
-            panel.showing_kind()
-        );
-    }
-
-    // And structurally: every shared cell is inside the shared row and clear of the band's top row, which is the sampler's LFOs.
+fn shuffle_turns_at_each_faces_placed_control_and_shared_cells_fit_the_rich_faces() {
+    // The acid now draws SHUFFLE in the PATTERN box; the sampler still draws the old left cluster. Proven end to end:
+    // the drag on each face's own SHUFFLE turns the swing.
     let l = layout(screen());
-    for which in Perform::ALL {
-        let cell = perform::cell(l.perform.area, which);
-        assert!(
-            l.perform.area.contains_rect(cell),
-            "{which:?} escapes the shared row"
-        );
-        assert!(
-            !l.perform_top.intersects(cell),
-            "{which:?} reaches into the band's top row"
-        );
+    let ctx = Context::default();
+    let (mut acid_panel, acid_shared) = (PanelState::default(), SharedState::new());
+    turn(
+        &ctx,
+        &mut acid_panel,
+        &acid_shared,
+        pattern_box::layout(&l, DeviceKind::Acid).shuffle.center(),
+        30.0,
+    );
+    assert!(
+        acid_shared.swing.get() > 0.0,
+        "SHUFFLE in the PATTERN box turns the acid's swing"
+    );
+
+    let (mut sampler_panel, sampler_shared) = a_sampler_with_notes();
+    turn(
+        &ctx,
+        &mut sampler_panel,
+        &sampler_shared,
+        pattern().shuffle.center(),
+        30.0,
+    );
+    assert!(
+        sampler_shared.swing.get() > 0.0,
+        "the sampler's own swing should turn"
+    );
+
+    // And structurally on the rich faces: every PATTERN control is inside its box and clear of the DEVICE box.
+    let pattern = pattern_box::layout(&l, DeviceKind::Sampler);
+    let device = device_box::layout(&l, DeviceKind::Sampler);
+    for cell in [
+        pattern.clear,
+        pattern.grid_selector,
+        pattern.grid_down,
+        pattern.grid_display,
+        pattern.grid_up,
+        pattern.octave_selector,
+        pattern.octave_down,
+        pattern.octave_display,
+        pattern.octave_up,
+        pattern.shuffle,
+        pattern.reverse,
+    ] {
+        assert!(pattern.outer.contains_rect(cell));
+        assert!(!cell.intersects(device.outer));
     }
 }
 
 #[test]
-fn a_303s_click_in_the_open_top_row_does_nothing() {
-    // The row above the shared one holds the right-aligned REPEAT RANDOM cluster and the faces' own left keys; on a 303
-    // the middle is open, and a click there must do nothing rather than land on a control nobody drew.
+fn a_303s_click_in_the_empty_patch_cell_does_nothing() {
+    // The acid's DEVICE top row holds no patch heading left of the transpose selector, so a click in that open cell
+    // must do nothing rather than land on a control nobody drew.
+    let l = layout(screen());
     let shared = SharedState::new();
     let mut panel = PanelState::default();
     let ctx = Context::default();
-    let band = layout(screen()).perform_top;
+    let at = device_box::layout(&l, DeviceKind::Acid).patch.center();
     let pattern = shared.pattern();
     let octave = shared.octave.load(std::sync::atomic::Ordering::Relaxed);
 
-    click(&ctx, &mut panel, &shared, band.center());
+    click(&ctx, &mut panel, &shared, at);
     assert_eq!(
         shared.pattern(),
         pattern,
@@ -882,13 +921,17 @@ fn a_303s_click_in_the_open_top_row_does_nothing() {
         octave,
         "a click in the reserved row changed the octave"
     );
+    assert_eq!(
+        panel.transport_request, None,
+        "a click in the empty patch cell did not step the transpose"
+    );
     assert!(!panel.dirty, "a click in the reserved row is not an edit");
 }
 
 #[test]
-fn a_303s_top_row_paints_only_its_repeat_random_cluster() {
-    // The band's top row used to be reserved on a 303; it now carries the same right-aligned REPEAT RANDOM and BARS cluster
-    // as every other non-drum face, and nothing else.
+fn a_303s_top_row_paints_the_three_boxes_and_repeat_random() {
+    // The band's top row carries the three box titles, the PATTERN octave row, the DEVICE transpose selector and the
+    // right-aligned REPEAT RANDOM/BARS cluster; no face's own heading (the acid has none) and no AMOUNT.
     let shared = SharedState::new();
     let mut panel = PanelState::default();
     let ctx = Context::default();
@@ -899,23 +942,23 @@ fn a_303s_top_row_paints_only_its_repeat_random_cluster() {
         .filter(|(rect, _)| rect.intersects(band))
         .map(|(_, text)| text)
         .collect();
-    assert!(
-        painted.iter().any(|line| line == "REPEAT RANDOM"),
-        "the 303's top row paints REPEAT RANDOM: {painted:?}"
-    );
-    assert!(
-        painted.iter().any(|line| line == "BARS"),
-        "the 303's top row paints BARS: {painted:?}"
-    );
+    for legend in [
+        "DEVICE",
+        "PATTERN",
+        "RANDOM",
+        "REPEAT RANDOM",
+        "BARS",
+        "OCT",
+        "+0",
+    ] {
+        assert!(
+            painted.iter().any(|line| line == legend),
+            "the 303's top row paints {legend}: {painted:?}"
+        );
+    }
     assert!(
         !painted.iter().any(|line| line == "AMOUNT"),
         "the 303's top row has no AMOUNT: {painted:?}"
-    );
-    assert!(
-        painted
-            .iter()
-            .all(|line| line == "REPEAT RANDOM" || line == "BARS" || line == "1"),
-        "the 303's top row paints nothing outside its cluster: {painted:?}"
     );
     assert!(
         painted.iter().all(|line| line.is_ascii()),
@@ -4449,29 +4492,30 @@ fn the_sampler_face_has_a_stretch_key() {
     let (mut panel, shared) = a_sampler();
     let ctx = Context::default();
     let l = layout(screen());
-    let s = scale(screen());
-    let stretch = sample_stretch::stretch_cell(&l, s);
-    let repeat = row_repeat_random::repeat_random_rect(&l, s);
-    let bars = row_repeat_random::bars_cell(DeviceKind::Sampler, &l, s);
+    let stretch = sample_stretch::stretch_cell(&l, DeviceKind::Sampler);
+    let device = device_box::layout(&l, DeviceKind::Sampler);
+    let top = device_box::key_cells(&device, 2);
+    let b = random_box::layout(&l, DeviceKind::Sampler);
 
+    assert_eq!(stretch, top[0], "STRETCH is the first DEVICE key cell");
     assert!(
-        l.perform_top.contains_rect(stretch),
-        "STRETCH sits in the performance band's upper row: {stretch:?}"
+        device.outer.contains_rect(stretch),
+        "STRETCH sits inside the DEVICE box: {stretch:?}"
     );
     assert!(
-        stretch.right() <= repeat.left() && !stretch.intersects(bars),
-        "STRETCH sits left of the right REPEAT RANDOM/BARS cluster"
-    );
-    assert!(
-        !stretch.intersects(l.perform.area),
-        "the upper row is clear of the shared performance row"
+        !stretch.intersects(b.outer) && device.main_bottom.contains_rect(stretch),
+        "STRETCH clears the RANDOM box and sits in the DEVICE bottom row"
     );
 
     let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
     let text = painted_text(&frame);
     assert!(
-        text.iter().any(|line| line == "STRETCH"),
-        "the sampler face paints STRETCH: {text:?}"
+        text.iter().any(|line| line == "TAPE"),
+        "the sampler face paints TAPE while STRETCH is off: {text:?}"
+    );
+    assert!(
+        !text.iter().any(|line| line == "STRETCH"),
+        "the sampler face does not paint STRETCH while it is off: {text:?}"
     );
     let palette = theme::palette(Scheme::Black);
     let colour_of = |frame: &FullOutput, label: &str| {
@@ -4482,9 +4526,9 @@ fn the_sampler_face_has_a_stretch_key() {
             .1
     };
     assert_eq!(
-        colour_of(&frame, "STRETCH"),
+        colour_of(&frame, "TAPE"),
         palette.silkscreen,
-        "STRETCH is unlit at launch"
+        "TAPE is unlit at launch"
     );
 
     assert!(!shared.stretch(), "STRETCH is off at launch");
@@ -4493,6 +4537,15 @@ fn the_sampler_face_has_a_stretch_key() {
     assert!(shared.stretch(), "clicking STRETCH turns it on");
     assert!(panel.dirty, "toggling STRETCH marks the session unsaved");
     let lit = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let lit_text = painted_text(&lit);
+    assert!(
+        lit_text.iter().any(|line| line == "STRETCH"),
+        "the sampler face paints STRETCH while it is on: {lit_text:?}"
+    );
+    assert!(
+        !lit_text.iter().any(|line| line == "TAPE"),
+        "the sampler face no longer paints TAPE while STRETCH is on: {lit_text:?}"
+    );
     assert_eq!(
         colour_of(&lit, "STRETCH"),
         palette.lit_ink,
@@ -4521,7 +4574,7 @@ fn a_sample_stretch_control_can_be_learned_from_the_face() {
         PerformanceTarget::Stretch { device },
         "the face teaches the shared device-scoped STRETCH target"
     );
-    let stretch = sample_stretch::stretch_cell(&l, s);
+    let stretch = sample_stretch::stretch_cell(&l, DeviceKind::Sampler);
     let target_colour = theme::palette(Scheme::Black).learn_target;
 
     acid_app::ui::learn::cancel(&panel.performance);
@@ -4576,27 +4629,24 @@ fn the_sampler_face_has_a_quality_key() {
     let ctx = Context::default();
     let screen = screen();
     let l = layout(screen);
-    let s = scale(screen);
-    let quality = sample_stretch::quality_cell(&l, s);
-    let stretch = sample_stretch::stretch_cell(&l, s);
-    let repeat = row_repeat_random::repeat_random_rect(&l, s);
-    let bars = row_repeat_random::bars_cell(DeviceKind::Sampler, &l, s);
+    let quality = sample_stretch::quality_cell(&l, DeviceKind::Sampler);
+    let stretch = sample_stretch::stretch_cell(&l, DeviceKind::Sampler);
+    let device = device_box::layout(&l, DeviceKind::Sampler);
+    let top = device_box::key_cells(&device, 2);
+    let b = random_box::layout(&l, DeviceKind::Sampler);
 
+    assert_eq!(quality, top[1], "QUALITY is the second DEVICE key cell");
     assert!(
-        l.perform_top.contains_rect(quality),
-        "QUALITY sits in the performance band's upper row: {quality:?}"
+        device.outer.contains_rect(quality),
+        "QUALITY sits inside the DEVICE box: {quality:?}"
     );
     assert!(
         quality.left() >= stretch.right() && !quality.intersects(stretch),
         "QUALITY sits immediately right of STRETCH: {quality:?} vs {stretch:?}"
     );
     assert!(
-        !quality.intersects(repeat) && !quality.intersects(bars),
-        "QUALITY sits left of the right REPEAT RANDOM/BARS cluster"
-    );
-    assert!(
-        !quality.intersects(l.perform.area),
-        "the upper row is clear of the shared performance row"
+        !quality.intersects(b.outer) && device.main_bottom.contains_rect(quality),
+        "QUALITY clears the RANDOM box and sits in the DEVICE bottom row"
     );
     assert_eq!(
         sample_stretch_control::quality_control_id(DeviceKind::Sampler),
@@ -4713,7 +4763,7 @@ fn the_sampler_quality_key_is_not_learnable() {
     let screen = screen();
     let l = layout(screen);
     let s = scale(screen);
-    let quality = sample_stretch::quality_cell(&l, s);
+    let quality = sample_stretch::quality_cell(&l, DeviceKind::Sampler);
     let target_colour = theme::palette(Scheme::Black).learn_target;
 
     assert_eq!(

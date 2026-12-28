@@ -8,7 +8,7 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use acid_core::pattern::Pattern;
+use acid_core::pattern::{Grid, Pattern};
 
 use crate::device::DeviceKind;
 use crate::state::SharedState;
@@ -72,12 +72,24 @@ pub fn repeat_random(state: &mut PanelState, shared: &SharedState) {
     state.dirty = true;
 }
 
-/// GRID: cycle the displayed pattern's grid, count what the shorter bar drops, and keep the mirror and roll history in step.
+/// GRID: cycle the displayed pattern's grid forward through `Grid::ALL`, count what the shorter bar drops, and keep the
+/// mirror and roll history in step.
 pub fn grid(state: &mut PanelState, shared: &SharedState) {
+    apply_grid(state, shared, shared.pattern().grid.next());
+}
+
+/// GRID back: step the displayed pattern's grid to the previous entry in `Grid::ALL`, the PATTERN box's down arrow.
+pub fn grid_previous(state: &mut PanelState, shared: &SharedState) {
+    apply_grid(state, shared, shared.pattern().grid.previous());
+}
+
+/// Put the displayed pattern on `next`, counting what the change drops and keeping the mirror, roll history, selection
+/// and armed CLEAR in step. One writer so the transport-row key, the shortcut and the PATTERN selector's arrows cannot
+/// drift apart.
+fn apply_grid(state: &mut PanelState, shared: &SharedState, next: Grid) {
     // What the press costs is counted on the pattern that is going, before it goes: the shorter bar rests the steps
     // it cannot hold, and the status line says how many of them had sound.
     let before = shared.pattern();
-    let next = before.grid.next();
     let note_face = state.showing_kind().has_roll();
     let held = if note_face {
         before.held_notes_beyond(next)

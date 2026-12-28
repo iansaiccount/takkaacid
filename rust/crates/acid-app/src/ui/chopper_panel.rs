@@ -1,6 +1,7 @@
 //! The CHOPPER's face: the six tone dials and `SPEED`, the `ADSR`/`LFO1`/`LFO2` boxes, the break heading, the shared
-//! performance row whose upper row draws `STRETCH` and `QUALITY` at the left and `RESET`, `REPEAT RANDOM` and `BARS`
-//! at the right, with `AMOUNT` in the shared row's `SCALE` cell, and no `ZONE`/`PATCH` or patch card.
+//! performance row with `STRETCH` and `QUALITY` in the `DEVICE` box, the bordered `RANDOM` box at the right holding
+//! `REPEAT RANDOM`, `BARS` and `AMOUNT` with `NOW` and `DENSITY`, and `RESET` in the `PATTERN` box; no
+//! `ZONE`/`PATCH` or patch card.
 //!
 //! It is the sampler/RE-PLAYER panel family: the tone dials are `crate::knobs::Knob`'s six (the sampler's tone is the
 //! 303's tone, and the chopper's too), and the `ADSR` and LFO boxes are the shared `row_env`/`row_lfo` rows. The controls
@@ -15,6 +16,7 @@ use eframe::egui::{self, Align2, Rect, Ui};
 use crate::chopper_control::{
     ChopperControl, SPEED_CAPTIONS, quality_tip, speed_caption, speed_position, speed_step,
 };
+use crate::device::DeviceKind;
 use crate::state::SharedState;
 use crate::stretch_quality::StretchQuality;
 
@@ -46,39 +48,38 @@ pub fn speed_cell(l: &layout::PanelLayout) -> Rect {
     sampler_panel::tone_cells(l)[sampler_panel::dials().count()]
 }
 
-/// The CHOPPER's `STRETCH` key cell: the left side of the performance band's upper row.
-pub fn stretch_cell(l: &layout::PanelLayout, s: f32) -> Rect {
-    super::row_repeat_random::stretch_cell(l, s)
+/// The CHOPPER's `STRETCH` key cell: the first of the DEVICE box's two bottom-row key cells.
+pub fn stretch_cell(l: &layout::PanelLayout, kind: DeviceKind) -> Rect {
+    super::sample_stretch::stretch_cell(l, kind)
 }
 
-/// The CHOPPER's `QUALITY` key cell: immediately right of `STRETCH` in the upper row.
-pub fn quality_cell(l: &layout::PanelLayout, s: f32) -> Rect {
-    super::row_repeat_random::quality_cell(l, s)
+/// The CHOPPER's `QUALITY` key cell: the second of the DEVICE box's two bottom-row key cells.
+pub fn quality_cell(l: &layout::PanelLayout, kind: DeviceKind) -> Rect {
+    super::sample_stretch::quality_cell(l, kind)
 }
 
-/// The CHOPPER's `REPEAT RANDOM` key rect, delegated to the shared upper-row cluster so existing tests keep naming it.
-pub fn repeat_random_rect(l: &layout::PanelLayout, s: f32) -> Rect {
-    super::row_repeat_random::repeat_random_rect(l, s)
+/// The CHOPPER's `REPEAT RANDOM` key rect in its `RANDOM` box.
+pub fn repeat_random_rect(l: &layout::PanelLayout, _s: f32) -> Rect {
+    super::random_box::layout(l, crate::device::DeviceKind::Chopper).repeat_random
 }
 
-/// The CHOPPER's `RESET` key cell in the upper-row cluster.
-pub fn reset_cell(l: &layout::PanelLayout, s: f32) -> Rect {
-    super::row_repeat_random::reset_cell(l, s)
+/// The CHOPPER's `RESET` key cell: the `PATTERN` box's second heading spare slot.
+pub fn reset_cell(l: &layout::PanelLayout, kind: DeviceKind) -> Rect {
+    super::pattern_box::layout(l, kind).reset
 }
 
-/// The CHOPPER's `AMOUNT` dial cell: the shared performance row's `SCALE` cell, where other faces keep `CHROM`.
+/// The CHOPPER's `AMOUNT` dial cell in the `RANDOM` box's scale cell.
 pub fn amount_cell(l: &layout::PanelLayout, _s: f32) -> Rect {
-    super::perform::cell(l.perform.area, super::perform::Perform::Scale)
+    super::random_box::layout(l, crate::device::DeviceKind::Chopper).scale
 }
 
-/// The CHOPPER's `BARS` stepper cell, delegated to the shared upper-row cluster.
-pub fn bars_cell(l: &layout::PanelLayout, s: f32) -> Rect {
-    super::row_repeat_random::bars_cell(crate::device::DeviceKind::Chopper, l, s)
+/// The CHOPPER's `BARS` stepper cell in its `RANDOM` box.
+pub fn bars_cell(l: &layout::PanelLayout, _s: f32) -> Rect {
+    super::random_box::layout(l, crate::device::DeviceKind::Chopper).bars
 }
 
 /// Draw the CHOPPER's face: the tone row (six dials and `SPEED`), the `ADSR` and LFO boxes, the break heading and the
-/// shared performance row, with `RESET`, `REPEAT RANDOM` and `BARS` in the band's upper row and `AMOUNT` in the shared
-/// row's `SCALE` cell.
+/// three performance boxes with `RESET` in the `PATTERN` box.
 pub(super) fn draw(
     state: &mut PanelState,
     shared: &SharedState,
@@ -148,7 +149,7 @@ pub(super) fn draw(
     row_lfo::draw(state, shared, ui, l, s, p, "chopper-lfo");
     row_perform::draw(state, shared, ui, l, s, p);
     draw_stretch(state, shared, ui, l, s, p);
-    draw_quality(state, shared, ui, l, s, p);
+    draw_quality(state, shared, ui, l, p);
 }
 
 /// The `STRETCH` toggle key in the performance band's left side: lit when `SPEED` keeps pitch while changing duration.
@@ -162,7 +163,7 @@ fn draw_stretch(
 ) {
     let control = ChopperControl::Stretch;
     let lit = shared.chopper_stretch();
-    let rect = stretch_cell(l, s);
+    let rect = stretch_cell(l, state.showing_kind());
     let learning = learn::active(state.learn);
     let target = control.learn_target(state.face_device());
     if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
@@ -208,11 +209,10 @@ fn draw_quality(
     shared: &SharedState,
     ui: &mut Ui,
     l: &layout::PanelLayout,
-    s: f32,
     p: &theme::Palette,
 ) {
     let quality = StretchQuality::read(shared);
-    let rect = quality_cell(l, s);
+    let rect = quality_cell(l, state.showing_kind());
     let learning = learn::active(state.learn);
     let clicked = controls::switch_key(
         ui,

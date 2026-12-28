@@ -7,13 +7,13 @@ This page is the order to check things in.
 
 1. **Is the line running?** `PLAY` lit, `PAUSE` dark. `SPACE` plays and pauses; `STOP` puts the bar back at the top.
 2. **Does the pattern have notes?** A pattern of rests is silent and looks almost the same as a pattern — the keycaps
-   print `--` and their LEDs are dark. Press `RANDOM` and see whether a line comes back; `CLEAR` cannot help: it empties a pattern, it does not fill one.
+   print `--` and their LEDs are dark. Press `NOW` and see whether a line comes back; `CLEAR` cannot help: it empties a pattern, it does not fill one.
 3. **Is the filter shut?** Cutoff at the bottom with a sine wave is a very quiet machine. Turn `CUT OFF` up.
 4. **Is the volume down?** The knob in the top-left corner, not one of the row.
 5. **What does the settings card say?** `F2`, and look at the words to the right of `SOUND OUT`. Healthy, they read
    something like `48 kHz - Default Audio Device`. If they begin `failed:` the audio stream is not running and nothing
    else matters until it is.
-6. **Are the notes inside the instrument's range?** `OCT -` or `OCT +` pressed a few times too often walks a line out of
+6. **Are the notes inside the instrument's range?** The `OCT` selector's arrows pressed a few times too often walk a line out of
    what the voice can play, and those steps go quiet.
 
 ## The stream failed

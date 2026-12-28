@@ -1,17 +1,18 @@
-//! The FM machine's face: the six tone dials and `ALGO`, the ADSR/LFO box row, and the patch heading in the shared
-//! performance row that opens the card.
+//! The FM machine's face: the six tone dials and `ALGO`, the ADSR/LFO box row, and the patch heading in the DEVICE
+//! box that opens the card.
 
 use eframe::egui::{Rect, Ui};
 
+use crate::device::DeviceKind;
 use crate::fm_banks;
 use crate::fm_patches;
 use crate::knobs::Knob;
 use crate::state::{ALGO_COUNT, SharedState};
 
-use super::sampler_panel::{dials, heading_cell};
+use super::sampler_panel::dials;
 use super::{
-    PanelState, display, knob, layout, learn, panel, row_env, row_lfo, row_perform, stepper, text,
-    theme, tips, transport,
+    PanelState, device_box, display, knob, layout, learn, panel, row_env, row_lfo, row_perform,
+    stepper, text, theme, tips, transport,
 };
 
 /// The `ALGO` selector's stable interaction/focus id.
@@ -34,8 +35,8 @@ fn patch_name(shared: &SharedState) -> String {
 fn tone_knob_id(slot_index: usize) -> egui::Id {
     egui::Id::unique(("fm-knob", slot_index))
 }
-/// Draw the FM face: six tone dials and `ALGO`, the ADSR/LFO box row, and the shared performance row with the patch heading
-/// in its open middle.
+/// Draw the FM face: six tone dials and `ALGO`, the ADSR/LFO box row, and the performance row with the patch heading in
+/// the `DEVICE` box.
 pub(super) fn draw(
     state: &mut PanelState,
     shared: &SharedState,
@@ -102,8 +103,7 @@ pub(super) fn draw(
     draw_algo(state, shared, ui, l, s, p);
     row_env::draw(state, shared, ui, l, s, p, "fm-amp-knob");
 
-    let area = l.perform.area;
-    let heading = heading_cell(area);
+    let heading = device_box::layout(l, DeviceKind::Fm).patch;
     draw_heading(state, shared, ui, heading, s, p);
     row_lfo::draw(state, shared, ui, l, s, p, "fm-lfo");
     row_perform::draw(state, shared, ui, l, s, p);

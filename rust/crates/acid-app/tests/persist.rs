@@ -902,14 +902,14 @@ fn sanitize_trims_bounds_and_deduplicates_binding_sources() {
 /// A newer version is refused by [`acid_app::persist::checked_version`] with its version number; this pin still moves with
 /// every migration.
 #[test]
-fn the_save_version_is_pinned_at_fifty_two() {
-    assert_eq!(SAVE_VERSION, 52, "a bump is a migration, not an edit");
+fn the_save_version_is_pinned_at_fifty_three() {
+    assert_eq!(SAVE_VERSION, 53, "a bump is a migration, not an edit");
 
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &SavedState::default()).unwrap();
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(
-        text.contains("\"version\": 52"),
+        text.contains("\"version\": 53"),
         "the document names the version it was written in"
     );
     // The slot's sample name is appended after its switches, so a version-42 build reads its prefix unchanged.
@@ -1218,6 +1218,7 @@ fn a_v24_document_opens_with_lfo_retrigger_off() {
             dest: Dest::Amp,
             depth: 0.65,
             retrigger: 4,
+            on: true,
         },
     );
     let mut saved = rack_to_saved(&rack);
@@ -1299,6 +1300,7 @@ fn a_v25_document_opens_with_its_lfo_destinations_unchanged() {
             dest: Dest::Cutoff,
             depth: 0.8,
             retrigger: 2,
+            on: true,
         },
     );
     rack.devices()[index].state.set_lfo(
@@ -1309,6 +1311,7 @@ fn a_v25_document_opens_with_its_lfo_destinations_unchanged() {
             dest: Dest::Pan,
             depth: 0.9,
             retrigger: 0,
+            on: true,
         },
     );
     let mut value = serde_json::to_value(rack_to_saved(&rack)).unwrap();
@@ -1358,6 +1361,7 @@ fn new_lfo_destinations_round_trip_through_a_document() {
                 dest,
                 depth: 0.8,
                 retrigger: 0,
+                on: true,
             },
         );
         let json = serde_json::to_string(&rack_to_saved(&rack)).expect("saves");
@@ -1383,6 +1387,7 @@ fn new_lfo_destinations_round_trip_through_a_document() {
                 dest,
                 depth: 0.7,
                 retrigger: 0,
+                on: true,
             },
         );
         let json = serde_json::to_string(&rack_to_saved(&rack)).expect("saves");
@@ -1431,6 +1436,7 @@ fn a_saved_second_lfo_on_lfo_two_falls_back_to_pitch() {
             dest: Dest::Amp,
             depth: 0.5,
             retrigger: 0,
+            on: true,
         },
     );
     rack.devices()[index].state.set_lfo(
@@ -1441,6 +1447,7 @@ fn a_saved_second_lfo_on_lfo_two_falls_back_to_pitch() {
             dest: Dest::Amp,
             depth: 0.5,
             retrigger: 0,
+            on: true,
         },
     );
     let mut value = serde_json::to_value(rack_to_saved(&rack)).unwrap();
@@ -1578,6 +1585,7 @@ fn a_poly_sampler_song_rack_and_bank_round_trip() {
             dest: Dest::Amp,
             depth: 0.65,
             retrigger: 0,
+            on: true,
         },
     );
     state.set_lfo(
@@ -1588,6 +1596,7 @@ fn a_poly_sampler_song_rack_and_bank_round_trip() {
             dest: Dest::Pitch,
             depth: 0.4,
             retrigger: 0,
+            on: true,
         },
     );
     let mut pattern = Pattern::empty();
@@ -1608,6 +1617,7 @@ fn a_poly_sampler_song_rack_and_bank_round_trip() {
             dest: Dest::Cutoff,
             depth: 0.3,
             retrigger: 0,
+            on: true,
         },
     );
 
@@ -1831,6 +1841,7 @@ fn a_sampler_survives_a_round_trip() {
             dest: Dest::Amp,
             depth: 0.65,
             retrigger: 4,
+            on: true,
         },
     );
     state.set_lfo(
@@ -1841,6 +1852,7 @@ fn a_sampler_survives_a_round_trip() {
             dest: Dest::Pitch,
             depth: 0.4,
             retrigger: 20,
+            on: true,
         },
     );
 
@@ -2722,6 +2734,7 @@ fn a_saved_device(number: usize, name: &str, kind: &str) -> SavedDevice {
                     dest: Dest::Amp.index() as u8,
                     depth: 0.6,
                     retrigger: 4,
+                    on: true,
                 },
                 SavedLfo::default(),
             ],
@@ -2743,6 +2756,7 @@ fn a_saved_device(number: usize, name: &str, kind: &str) -> SavedDevice {
                     dest: Dest::Cutoff.index() as u8,
                     depth: 0.5,
                     retrigger: 8,
+                    on: true,
                 },
                 SavedLfo::default(),
             ],
@@ -2797,6 +2811,7 @@ fn a_saved_device(number: usize, name: &str, kind: &str) -> SavedDevice {
                         dest: Dest::Pan.index() as u8,
                         depth: 0.75,
                         retrigger: 12,
+                        on: true,
                     },
                     SavedLfo::default(),
                 ],
@@ -5826,7 +5841,7 @@ fn a_sample_already_in_the_vocoder_store_is_reused_not_copied() {
 
 #[test]
 fn a_robot_slot_and_its_sample_name_survive_save_and_load() {
-    assert_eq!(SAVE_VERSION, 52, "the save version is pinned at 52");
+    assert_eq!(SAVE_VERSION, 53, "the save version is pinned at 53");
     let data = tempfile::tempdir().unwrap();
     let dir = tempfile::tempdir().unwrap();
     let source = data.path().join("phrase.wav");
@@ -6638,6 +6653,7 @@ fn a_version_46_round_trip_keeps_the_replayer_half_and_long_notes() {
             dest: Dest::Amp,
             depth: 0.8,
             retrigger: 7,
+            on: true,
         },
     );
     state.set_lfo(
@@ -6648,6 +6664,7 @@ fn a_version_46_round_trip_keeps_the_replayer_half_and_long_notes() {
             dest: Dest::Cutoff,
             depth: 0.4,
             retrigger: 0,
+            on: true,
         },
     );
     let mut pattern = Pattern::empty();
@@ -6695,7 +6712,7 @@ fn a_version_46_round_trip_keeps_the_replayer_half_and_long_notes() {
         Some(300),
         "the widened note length survives the load half"
     );
-    assert_eq!(SAVE_VERSION, 52);
+    assert_eq!(SAVE_VERSION, 53);
 
     let text = serde_json::to_string(&saved).unwrap();
     assert!(
@@ -6917,6 +6934,7 @@ fn the_v49_chopper_round_trips_stretch() {
             dest: Dest::Amp,
             depth: 0.8,
             retrigger: 7,
+            on: true,
         },
     );
     state.set_lfo(
@@ -6927,6 +6945,7 @@ fn the_v49_chopper_round_trips_stretch() {
             dest: Dest::Cutoff,
             depth: 0.4,
             retrigger: 4,
+            on: true,
         },
     );
 
@@ -7776,6 +7795,7 @@ fn a_saved_chopper_gets_no_replayer_fields() {
             dest: Dest::Amp.index() as u8,
             depth: 0.9,
             retrigger: 5,
+            on: true,
         }),
     };
     saved.chopper = SavedChopper {
@@ -7795,6 +7815,7 @@ fn a_saved_chopper_gets_no_replayer_fields() {
                 dest: Dest::Cutoff.index() as u8,
                 depth: 0.5,
                 retrigger: 8,
+                on: true,
             },
             SavedLfo::default(),
         ],
@@ -7838,7 +7859,134 @@ fn a_saved_chopper_gets_no_replayer_fields() {
     assert!(state.replayer_restart());
 }
 
+/// A version-52 document has no `on` on any saved LFO. It opens at the current version with every LFO on, and the
+/// rebuilt state's LFOs are on too.
 #[test]
-fn the_save_version_is_fifty_two() {
-    assert_eq!(SAVE_VERSION, 52, "a bump is a migration, not an edit");
+fn a_v52_document_opens_with_lfos_on() {
+    use acid_core::lfo::Setting;
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let sampler = rack.add(DeviceKind::Sampler).expect("a sampler fits");
+    let off = Setting {
+        on: false,
+        ..Setting::default()
+    };
+    rack.devices()[sampler].state.set_lfo(0, off);
+    rack.devices()[sampler].state.set_lfo(1, off);
+    let mut value = serde_json::to_value(rack_to_saved(&rack)).unwrap();
+    fn strip_lfo_on(value: &mut serde_json::Value, removed: &mut usize) {
+        match value {
+            serde_json::Value::Object(map) => {
+                if map.contains_key("retrigger") && map.remove("on").is_some() {
+                    *removed += 1;
+                }
+                for child in map.values_mut() {
+                    strip_lfo_on(child, removed);
+                }
+            }
+            serde_json::Value::Array(items) => {
+                for item in items {
+                    strip_lfo_on(item, removed);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut removed = 0;
+    strip_lfo_on(&mut value, &mut removed);
+    assert!(removed > 0, "the fixture removes `on` from saved LFOs");
+    value["version"] = serde_json::json!(52);
+    std::fs::write(
+        dir.path().join("state.json"),
+        serde_json::to_vec(&value).unwrap(),
+    )
+    .unwrap();
+
+    let opened = load_or_default(dir.path());
+    assert_eq!(
+        opened.version, SAVE_VERSION,
+        "loading upgrades a v52 file to {SAVE_VERSION}"
+    );
+    assert!(
+        opened.devices.iter().all(|device| device
+            .sampler
+            .lfos
+            .iter()
+            .chain(&device.replayer.lfos)
+            .chain(&device.chopper.lfos)
+            .all(|lfo| lfo.on)),
+        "a v52 file opens with every LFO on"
+    );
+    let rebuilt = Rack::from_saved(&opened);
+    assert!(
+        rebuilt.devices().iter().all(|device| {
+            (0..acid_core::sampler::LFOS).all(|index| device.state.lfo_on(index))
+        }),
+        "every rebuilt LFO is on"
+    );
+    assert!(rebuilt.devices()[sampler].state.lfo(0).on);
+}
+
+/// A version-53 document round-trips the LFO on switch for the sampler, chopper and RE-PLAYER kinds, and writes `on`
+/// after `retrigger` so a version-52 build reads its prefix unchanged.
+#[test]
+fn the_v53_lfos_round_trip_on() {
+    use acid_core::lfo::Setting;
+
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let sampler = rack.add(DeviceKind::Sampler).expect("room for SAMPLER");
+    let chopper = rack.add(DeviceKind::Chopper).expect("room for CHOPPER");
+    let replayer = rack.add(DeviceKind::RePlayer).expect("room for RE-PLAYER");
+    for index in [sampler, chopper, replayer] {
+        rack.devices()[index].state.set_lfo(
+            0,
+            Setting {
+                on: false,
+                ..Setting::default()
+            },
+        );
+    }
+
+    let saved = rack_to_saved(&rack);
+    assert_eq!(saved.version, SAVE_VERSION);
+    for (index, lfos) in [
+        (sampler, &saved.devices[sampler].sampler.lfos[..]),
+        (chopper, &saved.devices[chopper].chopper.lfos[..]),
+        (replayer, &saved.devices[replayer].replayer.lfos[..]),
+    ] {
+        assert!(!lfos[0].on, "LFO 1's off survives on device {index}");
+        assert!(lfos[1].on, "LFO 2 stays on for device {index}");
+        let text = serde_json::to_string(&lfos[0]).unwrap();
+        assert!(
+            text.find("\"retrigger\"").unwrap() < text.find("\"on\"").unwrap(),
+            "`on` is appended after `retrigger`: {text}"
+        );
+    }
+
+    let round_tripped: SavedState =
+        serde_json::from_str(&serde_json::to_string(&saved).unwrap()).unwrap();
+    let rebuilt = Rack::from_saved(&round_tripped);
+    for index in [sampler, chopper, replayer] {
+        let state = &rebuilt.devices()[index].state;
+        assert!(
+            !state.lfo_on(0),
+            "LFO 1 stays off on {}",
+            round_tripped.devices[index].kind
+        );
+        assert!(!state.lfo(0).on);
+        assert!(state.lfo_on(1), "LFO 2 stays on");
+    }
+}
+
+/// The file's default LFO is the machine's default LFO, switch included.
+#[test]
+fn saved_lfo_default_matches_setting_default() {
+    use acid_core::lfo::Setting;
+
+    assert!(SavedLfo::default().on, "a default saved LFO is on");
+    let from_setting: SavedLfo = Setting::default().into();
+    assert_eq!(SavedLfo::default(), from_setting);
+    let back: Setting = (&SavedLfo::default()).into();
+    assert_eq!(back, Setting::default());
 }
