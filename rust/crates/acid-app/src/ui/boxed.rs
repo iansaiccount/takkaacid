@@ -149,9 +149,10 @@ pub fn rects(cell: Rect) -> Rects {
     }
 }
 
-/// The thin line round a boxed row (strip, master, mixer band or LFO/ADSR box).
+/// The thin line round a boxed row (strip, master, mixer band or LFO/ADSR box): 1 design px, floored at 1 px
+/// at small scales.
 pub fn outline(painter: &Painter, rect: Rect, scale: f32, palette: &theme::Palette) {
-    let width = (1.5 * scale).max(1.0);
+    let width = scale.max(1.0);
     painter.rect_stroke(
         rect,
         0.0,
