@@ -1,6 +1,6 @@
 # The chopper
 
-![The CHOPPER's face: the six tone dials and SPEED reading NORM, the ADSR, LFO1 and LFO2 boxes, the break heading reading funky-drummer, the SPEED mode key, RESET, REPEAT RANDOM and BARS above the shared performance row, and AMOUNT in its SCALE cell](img/chopper-face.png)
+![The CHOPPER's face: the six tone dials and SPEED reading NORM, the ADSR, LFO1 and LFO2 boxes, the break heading reading funky-drummer, the SPEED mode key and the dark HI-Q quality key, RESET, REPEAT RANDOM and BARS above the shared performance row, and AMOUNT in its SCALE cell](img/chopper-face.png)
 
 A ninth kind of device: **`CHOPPER`** is a breakbeat slicer. It holds one break, cuts it into one section per grid
 step, and plays a section when a note reaches the machine. Add one with `+` on the strip and pick `CHOPPER`
@@ -10,7 +10,7 @@ A new chopper opens on the whole break in order — slice 1 on cell 1, slice 2 o
 restores that same in-order pattern, so a chopper always has a playable default.
 
 It is the sampler family with its zone map replaced by a **slice table** and its pitch tracking replaced by a `SPEED`
-multiplier, a `SPEED`/`STRETCH` mode key and the session tempo: the 303's tone dials, the `ADSR` amp envelope, both LFOs,
+multiplier, a `SPEED`/`STRETCH` mode key, a `QUALITY` key and the session tempo: the 303's tone dials, the `ADSR` amp envelope, both LFOs,
 the shared `ROLL` piano roll, the mixer strip and the two audio effect slots work as they do on a pitched track. There
 is no `ZONE`, no patch folder and no key range, and a note never changes the break's pitch.
 
@@ -23,7 +23,9 @@ Beneath the tone row sit the three effect-style boxes (`ADSR`, `LFO1` and `LFO2`
 the LFO dials' `RETRIG`. Below those is the shared performance row
 ([`10-performance-row`](10-performance-row.md)) with the break heading in its open middle. The band's upper row holds the
 `SPEED`/`STRETCH` mode key at the far left — reading `SPEED` when tape-style repitch is on and `STRETCH` when
-pitch-preserving stretch is on — and the `RESET` key at the left of `REPEAT RANDOM` and `BARS`; the chopper drops the shared
+pitch-preserving stretch is on — with the `QUALITY` key immediately to its right, reading `HI-Q` dark at launch and
+`LIVE` lit when clicked; the `QUALITY` key chooses the stretch quality and has no effect while `STRETCH` is off. To the
+right sit the `RESET` key at the left of `REPEAT RANDOM` and `BARS`; the chopper drops the shared
 row's `CHROM` scale, and its `AMOUNT` dial sits in that `SCALE` cell instead (aligned with the other faces' scale dial,
 whose right edge meets `BARS`'s right wall). `RESET` puts the pattern back to the whole break in order. The mini preview and the switch row are
 the roll family's: `ROLL` opens the roll, `RANDOM` rolls a fresh pattern of one-cell slice notes (always from the slice
@@ -45,7 +47,7 @@ it shares the sampler's ten-voice pool, so a slice's tail rings past its cell wh
 region ends at the next slice boundary (the last at `END`), the `ADSR` release fades its tail, and there is no loop,
 no reverse and no sustain loop.
 
-## `SPEED`, `STRETCH` and the tempo
+## `SPEED`, `STRETCH`, `QUALITY` and the tempo
 
 The `SPEED` selector plays the break at one of three absolute rates — `HALF` is `0.5`, `NORM` is `1` and `DOUBLE` is
 `2` — and the mode key in the band's upper row reads `SPEED` when it is off (the launch state) and `STRETCH` when it is
@@ -60,16 +62,41 @@ on. The session tempo is extra: it scales every rate relative to the app's defau
   and the tone `TUNING` dial shift the pitch without changing the duration.
 
 At the default tempo `NORM` plays the break at its own speed, so triggering slice `i` on cell `i` plays the break back
-in time. `SPEED`, the mode key and the tempo are sampled at note-on: changing any of them affects the next note, not one
-already sounding, and a sounding slice keeps the mode and speed it was struck with. The tone `TUNING` dial and the
-device's per-device `TRANS -` / `TRANS +` transpose shift the pitch in every mode, as on the sampler family.
+in time. The tone `TUNING` dial and the device's per-device `TRANS -` / `TRANS +` transpose shift the pitch in every
+mode, as on the sampler family.
 
-With `STRETCH` on, the app prepares a pitch-preserving rendering of the whole break for the current `SPEED`, tempo,
+With `STRETCH` off, both `QUALITY` settings play the same tape-style `SPEED` path. With `STRETCH` on, the `QUALITY` key
+immediately right of the mode key chooses how the pitch-preserving stretch is done: **`HI-Q`** (the launch default) or
+**`LIVE`**. The two are a trade, not one strictly better than the other:
+
+| | `HI-Q` (default) | `LIVE` |
+| --- | --- | --- |
+| engine | Signalsmith Stretch, spectral, prepared offline | WSOLA granular, per voice in the audio callback |
+| sound | best quality; the existing `STRETCH` sound | good live quality; granular on hard transients and extreme rates |
+| work | a whole-break render on the UI thread on a break, tempo, `SPEED`, `TUNING` or `TRANS` change; the audio callback reads the prepared samples | the audio callback only, per sounding voice; no UI render and no extra sample copy |
+| ready | may fall back to tape speed until the rendering is prepared | immediate: no pre-render and no fallback |
+| while sounding | tempo and `SPEED` changes affect the next note; `TUNING`, `TRANS` and the pitch LFO repitch the sounding slice, drifting its duration slightly; automated `TUNING` falls back to tape speed | live tempo, `SPEED`, `TUNING`, `TRANS` and pitch-LFO changes move the slice already sounding; pitch changes leave duration to tempo |
+| memory | an extra stretched copy of the break (up to twice the break at `HALF`) | a tiny preallocated per-voice workspace |
+
+`STRETCH` and the `QUALITY` key are sampled at note-on: a sounding slice keeps the mode and quality it was struck with,
+and a new note sees the current state.
+
+In `HI-Q`, `SPEED` and the tempo are sampled at note-on too: changing either affects the next note, while `TUNING`,
+`TRANS` and the pitch LFO keep acting on the sounding voice as on the sampler family, repitching it and drifting its
+duration slightly. The app prepares a pitch-preserving rendering of the whole break for the current `SPEED`, tempo,
 `TUNING` and `TRANS` on the fly. Until it is ready — the first note after the mode key is set to `STRETCH`, or right
 after the break, the audio rate, the tempo or one of those controls changes — a note falls back to tape speed rather than
 going silent. Moving the break's `START` and `END` markers keeps the prepared rendering, changing the tempo or `SPEED`
 refreshes it, and switching back to `SPEED` leaves the detent untouched. Automating `TUNING` on a CHOPPER is the one
 exception: the prepared rendering follows the dial's manual position, so automating `TUNING` falls back to tape speed.
+
+In `LIVE`, each struck voice runs the WSOLA stretch engine in the audio callback on the original break, with no
+pre-rendered copy and nothing to wait for, so there is no fallback. A slice plays its span at the rate `SPEED` and the
+tempo set, at the pitch `TUNING`, `TRANS` and the pitch LFO set; live tempo, `SPEED`, `TUNING`, `TRANS` and pitch-LFO
+changes move a slice already sounding, with a `SPEED` or tempo change lengthening or shortening it at the same pitch and
+a pitch change leaving its duration to tempo. While `LIVE` is selected the app prepares no `HI-Q` rendering; a rendering
+already prepared stays in place, and if the break or a key changed during `LIVE`, switching back to `HI-Q` re-renders on
+the next try and notes fall back to tape speed until it is ready.
 
 ## `REPEAT RANDOM`, `BARS` and `AMOUNT`
 
@@ -151,11 +178,12 @@ next start while it still runs, so a slice held across the loop is not struck ag
 `STRETCH`, `SPEED`, `REPEAT RANDOM` and `AMOUNT` are learnable as device-scoped targets: `STRETCH` and `REPEAT RANDOM`
 are toggles, `SPEED` takes a CC as a three-detent selector with pickup, and `AMOUNT` is a dial. The shipped controller
 templates do not map the new controls, so teach them with `LEARN`
-([`14-midi`](14-midi.md)). The `BARS` picker and `RESET` are not learnable, and neither are the break heading, the break card or the break-bank picker.
+([`14-midi`](14-midi.md)). The `BARS` picker and `RESET` are not learnable, and neither are the break heading, the break card, the break-bank picker or the face-only `QUALITY` key.
 
 ## What a session keeps
 
 The session file holds each chopper's break name, its `START` and `END` markers, its `SPEED`, its `STRETCH` key, its
-`REPEAT RANDOM` key, `BARS` and `AMOUNT`, and its two LFOs, with its kind and the rest of the device's settings. A missing break at load leaves
+`QUALITY` key, its `REPEAT RANDOM` key, `BARS` and `AMOUNT`, and its two LFOs, with its kind and the rest of the
+device's settings. A session saved before the `QUALITY` key existed opens on `HI-Q`. A missing break at load leaves
 the device silent with `MISSING` on its heading; the other machines in the rack and the chopper's own pattern are
 untouched.

@@ -71,6 +71,23 @@ knobs, or a row per voice with the voice's own pre/post, which is the sane simpl
 
 ## The machine
 
+### A `HI-Q`/`LIVE` quality choice for the pitched sample players' `STRETCH`
+
+The CHOPPER's `STRETCH` round added a `QUALITY` key with `HI-Q` (Signalsmith Stretch pre-rendered on the UI thread) and
+`LIVE` (per-voice WSOLA in the audio callback). The pitched sample players — `SAMPLER`, `POLYSAMPLER` and `RE-PLAYER` —
+already run `LIVE` WSOLA behind their shared `STRETCH` control; a later phase may give them the same quality choice.
+The player's ruling while planning phase 58: "add this to the CHOPPER for now; the next phase may be to apply it to all
+the players."
+
+**Why not now.** The CHOPPER's slices are fixed and small while a pitched player has arbitrary samples, keys, zones and
+long files; an offline `HI-Q` rendering for them is a different design (what is pre-rendered, keyed on what, how large,
+how it coexists with live pitch/tempo), not a copy of the CHOPPER's whole-break rendition. Phase 58 stays CHOPPER-only.
+
+**What would have to move.** The shared `STRETCH` control/state gains a quality choice (saved per player, with
+`SAVE_VERSION` bump) and the `Voice`/machine selection picks a prepared `HI-Q` path instead of the live WSOLA engine;
+the CHOPPER's `QUALITY` key is the face precedent, and whatever `HI-Q` means for arbitrary keys/samples has to be
+designed and ear-checked by the player first.
+
 ### A rate change must not undo the player's mutes
 
 Re-decoding every drum device's kit at a new sample rate (`main`'s rate-change arm) goes through `load_kit_now`, which is a **load** and calls

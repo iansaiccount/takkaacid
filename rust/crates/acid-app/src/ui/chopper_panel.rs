@@ -1,18 +1,19 @@
 //! The CHOPPER's face: the six tone dials and `SPEED`, the `ADSR`/`LFO1`/`LFO2` boxes, the break heading, the shared
-//! performance row whose upper row draws `STRETCH` at the left and `RESET`, `REPEAT RANDOM` and `BARS` at the right,
-//! with `AMOUNT` in the shared row's `SCALE` cell, and no `ZONE`/`PATCH` or patch card.
+//! performance row whose upper row draws `STRETCH` and `QUALITY` at the left and `RESET`, `REPEAT RANDOM` and `BARS`
+//! at the right, with `AMOUNT` in the shared row's `SCALE` cell, and no `ZONE`/`PATCH` or patch card.
 //!
 //! It is the sampler/RE-PLAYER panel family: the tone dials are `crate::knobs::Knob`'s six (the sampler's tone is the
 //! 303's tone, and the chopper's too), and the `ADSR` and LFO boxes are the shared `row_env`/`row_lfo` rows. The controls
 //! the chopper adds of its own — `SPEED`, `REPEAT RANDOM`, `AMOUNT` and `STRETCH` — live in `crate::chopper_control`'s
-//! catalogue, so the face and the performance map read one list.
+//! catalogue, so the face and the performance map read one list; the face-only `QUALITY` key reads `ChopperQuality`
+//! from the same module and is not learnable.
 
 use std::sync::Arc;
 
 use eframe::egui::{self, Align2, Rect, Ui};
 
 use crate::chopper_control::{
-    ChopperControl, SPEED_CAPTIONS, speed_caption, speed_position, speed_step,
+    ChopperControl, ChopperQuality, SPEED_CAPTIONS, speed_caption, speed_position, speed_step,
 };
 use crate::state::SharedState;
 
@@ -47,6 +48,11 @@ pub fn speed_cell(l: &layout::PanelLayout) -> Rect {
 /// The CHOPPER's `STRETCH` key cell: the left side of the performance band's upper row.
 pub fn stretch_cell(l: &layout::PanelLayout, s: f32) -> Rect {
     super::row_repeat_random::stretch_cell(l, s)
+}
+
+/// The CHOPPER's `QUALITY` key cell: immediately right of `STRETCH` in the upper row.
+pub fn quality_cell(l: &layout::PanelLayout, s: f32) -> Rect {
+    super::row_repeat_random::quality_cell(l, s)
 }
 
 /// The CHOPPER's `REPEAT RANDOM` key rect, delegated to the shared upper-row cluster so existing tests keep naming it.
@@ -141,6 +147,7 @@ pub(super) fn draw(
     row_lfo::draw(state, shared, ui, l, s, p, "chopper-lfo");
     row_perform::draw(state, shared, ui, l, s, p);
     draw_stretch(state, shared, ui, l, s, p);
+    draw_quality(state, shared, ui, l, s, p);
 }
 
 /// The `STRETCH` toggle key in the performance band's left side: lit when `SPEED` keeps pitch while changing duration.
@@ -189,6 +196,38 @@ fn draw_stretch(
         learn::pick(state, &performance, target);
     } else {
         control.publish(shared, if lit { 0.0 } else { 1.0 });
+        state.dirty = true;
+    }
+}
+
+/// The `QUALITY` key beside `STRETCH`: `HI-Q` dark by default, `LIVE` lit when live stretch is selected. It is
+/// face-only and not MIDI-learnable, so it wears no learn outline and a click during LEARN picks nothing.
+fn draw_quality(
+    state: &mut PanelState,
+    shared: &SharedState,
+    ui: &mut Ui,
+    l: &layout::PanelLayout,
+    s: f32,
+    p: &theme::Palette,
+) {
+    let quality = ChopperQuality::read(shared);
+    let rect = quality_cell(l, s);
+    let learning = learn::active(state.learn);
+    let clicked = controls::switch_key(
+        ui,
+        state,
+        controls::Key {
+            id: "chopper-quality",
+            rect,
+            label: quality.label(),
+            lit: matches!(quality, ChopperQuality::Live),
+            control: quality.tip(),
+            target: None,
+        },
+        p,
+    );
+    if clicked && !learning {
+        quality.other().publish(shared);
         state.dirty = true;
     }
 }

@@ -786,4 +786,37 @@ for sweep in 'files in `vocoder/` that no slot in the session names are removed'
              'the sweep reads only the session being saved'; do
   grep -qF -- "$sweep" src/20-reference.md || { echo "page 20 lost the Phase 57 sweep fact: $sweep"; exit 1; }
 done
+# Phase 58: the CHOPPER's STRETCH quality key chooses HI-Q (the default, Signalsmith Stretch prepared on the UI thread
+# with tape-speed fallback until ready, note-on tempo/SPEED and live TUNING/TRANS repitch) or LIVE (per-voice WSOLA in
+# the audio callback, no pre-render or extra copy, live tempo/SPEED/TUNING/TRANS/pitch LFO on a sounding slice). STRETCH
+# and QUALITY are sampled at note-on; the key is face-only and not learnable, not on the sample players, and a session
+# saved before it existed opens on HI-Q. Page 36 pins the facts, the reference/face/performance pages pin the key, and
+# the gone guards keep the retired universal note-on snapshot and "STRETCH always pre-renders" claims out.
+for quality in '`QUALITY` key immediately to its right' '`HI-Q` dark at launch' \
+               'With `STRETCH` off, both `QUALITY` settings play the same tape-style `SPEED` path' \
+               '**`HI-Q`** (the launch default)' 'Signalsmith Stretch, spectral, prepared offline' \
+               'WSOLA granular, per voice in the audio callback' 'a whole-break render on the UI thread' \
+               'may fall back to tape speed until the rendering is prepared' \
+               'immediate: no pre-render and no fallback' \
+               'live tempo, `SPEED`, `TUNING`, `TRANS` and pitch-LFO changes move the slice already sounding' \
+               'an extra stretched copy of the break (up to twice the break at `HALF`)' \
+               'a tiny preallocated per-voice workspace' \
+               '`STRETCH` and the `QUALITY` key are sampled at note-on' \
+               'In `LIVE`, each struck voice runs the WSOLA stretch engine in the audio callback' \
+               'switching back to `HI-Q` re-renders on' \
+               'A session saved before the `QUALITY` key existed opens on `HI-Q`.' \
+               'the face-only `QUALITY` key'; do
+  grep -qF -- "$quality" src/36-the-chopper.md || { echo "page 36 lost the CHOPPER quality fact: $quality"; exit 1; }
+done
+for quality_page in 'click `QUALITY`' 'its `QUALITY` key is face-only and not learnable'; do
+  grep -qF -- "$quality_page" src/20-reference.md || { echo "page 20 lost the CHOPPER quality fact: $quality_page"; exit 1; }
+done
+for quality_page in 'its `QUALITY` key (`HI-Q` dark at' 'the CHOPPER also puts its `QUALITY` key immediately right of that mode key'; do
+  grep -qF -- "$quality_page" "$flat" || { echo "the guide never says: $quality_page"; exit 1; }
+done
+grep -qF '`QUALITY` key' src/04-the-face.md || { echo "page 04 omits the CHOPPER QUALITY key"; exit 1; }
+grep -qF '`QUALITY` key' src/10-performance-row.md || { echo "page 10 omits the CHOPPER QUALITY key"; exit 1; }
+gone 'changing any of them affects the next note' "the guide gives the CHOPPER one note-on snapshot in both qualities"
+gone '`SPEED`, the mode key and the tempo are sampled at note-on' "the guide samples CHOPPER SPEED and tempo at note-on in both qualities"
+gone 'With `STRETCH` on, the app prepares a pitch-preserving rendering' "the guide says STRETCH always pre-renders on the UI thread"
 echo "guide: ok"

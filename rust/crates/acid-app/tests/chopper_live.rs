@@ -663,57 +663,79 @@ fn the_chopper_face_draws_its_dials_speed_adsr_lfos_and_keys() {
         );
     }
 
-    // `SPEED` is the seventh tone cell; `RESET`, `REPEAT RANDOM` and `BARS` share the upper row, while `AMOUNT` sits
-    // in the shared row's `SCALE` cell where the other faces keep `CHROM`.
-    let l = layout(screen());
-    let s = scale(screen());
-    let speed = chopper_panel::speed_cell(&l);
-    assert!(l.knobs.area.contains_rect(speed));
-    let stretch = chopper_panel::stretch_cell(&l, s);
-    let repeat = chopper_panel::repeat_random_rect(&l, s);
-    let reset = chopper_panel::reset_cell(&l, s);
-    let bars = chopper_panel::bars_cell(&l, s);
-    let amount = chopper_panel::amount_cell(&l, s);
-    for (name, rect) in [
-        ("MODE", stretch),
-        ("REPEAT RANDOM", repeat),
-        ("RESET", reset),
-        ("BARS", bars),
-    ] {
+    // `SPEED` is the seventh tone cell; `STRETCH` and `QUALITY` sit at the left of the upper row, while `RESET`,
+    // `REPEAT RANDOM` and `BARS` share its right cluster and `AMOUNT` sits in the shared row's `SCALE` cell where the
+    // other faces keep `CHROM`. The geometry holds at every layout scale.
+    for window in [screen(), design_screen()] {
+        let l = layout(window);
+        let s = scale(window);
+        let speed = chopper_panel::speed_cell(&l);
+        assert!(l.knobs.area.contains_rect(speed));
+        let stretch = chopper_panel::stretch_cell(&l, s);
+        let quality = chopper_panel::quality_cell(&l, s);
+        let repeat = chopper_panel::repeat_random_rect(&l, s);
+        let reset = chopper_panel::reset_cell(&l, s);
+        let bars = chopper_panel::bars_cell(&l, s);
+        let amount = chopper_panel::amount_cell(&l, s);
+        for (name, rect) in [
+            ("MODE", stretch),
+            ("QUALITY", quality),
+            ("REPEAT RANDOM", repeat),
+            ("RESET", reset),
+            ("BARS", bars),
+        ] {
+            assert!(
+                l.perform_top.contains_rect(rect),
+                "{name} sits in the upper row: {rect:?}"
+            );
+        }
         assert!(
-            l.perform_top.contains_rect(rect),
-            "{name} sits in the upper row: {rect:?}"
+            quality.width() > 0.0,
+            "QUALITY keeps a positive width: {quality:?}"
+        );
+        assert!(
+            quality.left() >= stretch.right(),
+            "QUALITY starts at or right of STRETCH: {quality:?} vs {stretch:?}"
+        );
+        assert!(
+            !quality.intersects(stretch),
+            "QUALITY and STRETCH do not overlap"
+        );
+        assert!(
+            stretch.right() <= reset.left(),
+            "STRETCH sits left of RESET without overlapping"
+        );
+        assert!(
+            !stretch.intersects(repeat) && !stretch.intersects(bars),
+            "STRETCH is clear of the right-hand cluster"
+        );
+        assert!(
+            !quality.intersects(reset) && !quality.intersects(repeat) && !quality.intersects(bars),
+            "QUALITY is clear of the right-hand cluster"
+        );
+        assert!(
+            !repeat.intersects(reset),
+            "REPEAT RANDOM and RESET do not overlap"
+        );
+        assert!(
+            !repeat.intersects(bars),
+            "REPEAT RANDOM and BARS do not overlap"
+        );
+        assert!(!reset.intersects(bars), "RESET and BARS do not overlap");
+        assert!(
+            !stretch.intersects(l.perform.area)
+                && !quality.intersects(l.perform.area)
+                && !repeat.intersects(l.perform.area)
+                && !reset.intersects(l.perform.area)
+                && !bars.intersects(l.perform.area),
+            "the upper row is clear of the shared performance row"
+        );
+        assert_eq!(
+            amount,
+            acid_app::ui::perform::cell(l.perform.area, acid_app::ui::perform::Perform::Scale),
+            "AMOUNT sits in the shared row's SCALE cell"
         );
     }
-    assert!(
-        stretch.right() <= reset.left(),
-        "STRETCH sits left of RESET without overlapping"
-    );
-    assert!(
-        !stretch.intersects(repeat) && !stretch.intersects(bars),
-        "STRETCH is clear of the right-hand cluster"
-    );
-    assert!(
-        !repeat.intersects(reset),
-        "REPEAT RANDOM and RESET do not overlap"
-    );
-    assert!(
-        !repeat.intersects(bars),
-        "REPEAT RANDOM and BARS do not overlap"
-    );
-    assert!(!reset.intersects(bars), "RESET and BARS do not overlap");
-    assert!(
-        !stretch.intersects(l.perform.area)
-            && !repeat.intersects(l.perform.area)
-            && !reset.intersects(l.perform.area)
-            && !bars.intersects(l.perform.area),
-        "the upper row is clear of the shared performance row"
-    );
-    assert_eq!(
-        amount,
-        acid_app::ui::perform::cell(l.perform.area, acid_app::ui::perform::Perform::Scale),
-        "AMOUNT sits in the shared row's SCALE cell"
-    );
     assert_eq!(
         acid_app::ui::selector_id(DeviceKind::Chopper),
         Some(chopper_panel::SPEED_SELECTOR_ID),
@@ -853,6 +875,130 @@ fn the_chopper_face_has_a_stretch_key() {
     assert!(
         on.contains("STRETCH") && on.contains("Click to switch to tape-style SPEED"),
         "the mode key's on tooltip describes STRETCH mode and the switch: {on:?}"
+    );
+}
+
+#[test]
+fn the_chopper_face_has_a_quality_key() {
+    use acid_app::chopper_control::ChopperQuality;
+
+    let (mut panel, shared) = a_chopper();
+    let ctx = Context::default();
+    let l = layout(screen());
+    let s = scale(screen());
+    let quality = chopper_panel::quality_cell(&l, s);
+    assert!(matches!(ChopperQuality::read(&shared), ChopperQuality::HiQ));
+
+    let frame = paint(&ctx, &mut panel, &shared);
+    let text = painted_text(&frame);
+    assert!(
+        text.iter().any(|line| line == "HI-Q"),
+        "the quality key reads HI-Q at launch: {text:?}"
+    );
+    assert!(
+        !text.iter().any(|line| line == "LIVE"),
+        "LIVE is not painted at launch: {text:?}"
+    );
+    assert!(!shared.chopper_live(), "quality launches on HI-Q");
+    run_on(&ctx, &mut panel, &shared, vec![]);
+
+    panel.dirty = false;
+    click(&ctx, &mut panel, &shared, quality.center());
+    assert!(
+        shared.chopper_live(),
+        "clicking the quality key switches to LIVE"
+    );
+    assert!(panel.dirty, "switching quality marks the session unsaved");
+    let text = painted_text(&paint(&ctx, &mut panel, &shared));
+    assert!(
+        text.iter().any(|line| line == "LIVE"),
+        "the quality key reads LIVE when lit: {text:?}"
+    );
+    assert!(
+        !text.iter().any(|line| line == "HI-Q"),
+        "HI-Q is not painted while LIVE: {text:?}"
+    );
+
+    let live_tip = hover(&ctx, &mut panel, &shared, screen(), quality.center()).join(" ");
+    assert!(
+        live_tip.contains("LIVE") && live_tip.contains("Click to switch to HI-Q"),
+        "the lit key's tooltip describes LIVE and the switch: {live_tip:?}"
+    );
+
+    click(&ctx, &mut panel, &shared, quality.center());
+    assert!(
+        !shared.chopper_live(),
+        "clicking the quality key again returns to HI-Q"
+    );
+    let text = painted_text(&paint(&ctx, &mut panel, &shared));
+    assert!(
+        text.iter().any(|line| line == "HI-Q"),
+        "the quality key reads HI-Q again: {text:?}"
+    );
+    let dark_tip = hover(&ctx, &mut panel, &shared, screen(), quality.center()).join(" ");
+    assert!(
+        dark_tip.contains("HI-Q") && dark_tip.contains("Click to switch to LIVE"),
+        "the dark key's tooltip describes HI-Q and the switch: {dark_tip:?}"
+    );
+}
+
+#[test]
+fn the_chopper_quality_key_is_not_learnable() {
+    use acid_app::chopper_control::ChopperControl;
+    use acid_app::ui::learn::Step;
+
+    let (mut panel, shared) = a_chopper();
+    let ctx = Context::default();
+    let screen = design_screen();
+    let l = layout(screen);
+    let s = scale(screen);
+    let quality = chopper_panel::quality_cell(&l, s);
+    let target_colour = theme::palette(Scheme::Black).learn_target;
+
+    assert_eq!(
+        ChopperControl::ALL.len(),
+        4,
+        "quality adds no learnable chopper control"
+    );
+
+    panel.learn = Step::Choosing;
+    let frame = run_frame(
+        &ctx,
+        screen,
+        &mut panel,
+        &shared,
+        vec![Event::PointerMoved(quality.center())],
+    );
+    let bounds = panel::learn_highlight_bounds(quality, s);
+    assert!(
+        !painted_strokes(&frame).iter().any(|(drawn, stroke)| {
+            stroke.color == target_colour
+                && (drawn.center() - bounds.center()).length() < 1.0
+                && (drawn.width() - bounds.width()).abs() < 1.0
+                && (drawn.height() - bounds.height()).abs() < 1.0
+        }),
+        "the quality key wears no learn outline"
+    );
+    click_in(
+        &ctx,
+        screen,
+        &mut panel,
+        &shared,
+        quality.center(),
+        Modifiers::NONE,
+    );
+    assert_eq!(
+        panel.learn,
+        Step::Choosing,
+        "clicking the quality key does not pick a learn target"
+    );
+    assert!(
+        !panel.performance.learning(),
+        "the quality key does not start listening for a controller"
+    );
+    assert!(
+        !shared.chopper_live(),
+        "clicking the quality key during LEARN changes nothing"
     );
 }
 
@@ -1986,5 +2132,153 @@ fn reset_on_a_chopper_restores_the_break_playing_in_order() {
         *shared.pattern(),
         acid_core::chopper::play_in_order(Grid::Sixteenth),
         "RESET restores the whole break in order"
+    );
+}
+
+#[test]
+fn a_live_chopper_prepares_no_rendition() {
+    let len = (0.5 * RATE) as usize;
+    let sample: Arc<[f32]> = (0..len)
+        .map(|i| (std::f32::consts::TAU * 600.0 * i as f32 / RATE).sin() * 0.5)
+        .collect::<Vec<_>>()
+        .into();
+
+    let mut rack = Rack::from_saved(&persist::SavedState::default());
+    let index = rack.add(DeviceKind::Chopper).expect("room for a CHOPPER");
+    let shared = Arc::clone(&rack.devices()[index].state);
+    shared.set_chopper_break("tone.wav".to_string(), sample, 0.0, 0.5);
+    shared.set_chopper_stretch(true);
+    shared.set_chopper_live(true);
+
+    assert!(
+        !chopper_stretch::pump(&rack, RATE),
+        "a LIVE chopper prepares no rendition"
+    );
+    assert!(
+        shared.chopper_break().stretch.is_none(),
+        "no rendition is attached while LIVE is selected"
+    );
+
+    // Switching to HI-Q prepares the rendition.
+    shared.set_chopper_live(false);
+    assert!(
+        chopper_stretch::pump(&rack, RATE),
+        "HI-Q prepares the rendition"
+    );
+    let prepared = shared
+        .chopper_break()
+        .stretch
+        .clone()
+        .expect("the break carries its rendition");
+
+    // Switching back to LIVE leaves the matching rendition attached and prepares nothing.
+    shared.set_chopper_live(true);
+    assert!(
+        !chopper_stretch::pump(&rack, RATE),
+        "LIVE skips preparing even with a rendition attached"
+    );
+    let kept = shared
+        .chopper_break()
+        .stretch
+        .clone()
+        .expect("the prepared rendition stays attached");
+    assert!(
+        Arc::ptr_eq(&prepared, &kept),
+        "the previously prepared rendition stays attached in LIVE"
+    );
+
+    // Back to HI-Q at the same key: the rendition already matches.
+    shared.set_chopper_live(false);
+    assert!(
+        !chopper_stretch::pump(&rack, RATE),
+        "a matching rendition is not recomputed"
+    );
+}
+
+#[test]
+fn live_mode_plays_half_speed_at_the_breaks_own_pitch() {
+    let shared = chopper_playing_a_600hz_break(0, true);
+    shared.set_chopper_live(true);
+    assert!(
+        !chopper_stretch::prepare(&shared, RATE),
+        "a LIVE chopper prepares no rendition"
+    );
+    assert!(
+        shared.chopper_break().stretch.is_none(),
+        "the break has no prepared rendition in LIVE"
+    );
+
+    let live = render_chopper(&shared, 7_000);
+    let hz = dominant_hz(&live[100..1_300], RATE);
+    assert!(
+        (hz - 600.0).abs() < 20.0,
+        "LIVE HALF keeps the break's own 600 Hz pitch, got {hz}"
+    );
+    assert!(
+        rms(&live[100..5_400]) > 0.1,
+        "LIVE HALF plays its twice-long slice, got {}",
+        rms(&live[100..5_400])
+    );
+    assert!(
+        rms(&live[6_600..7_000]) < 0.005,
+        "LIVE HALF ends at the doubled slice boundary, got {}",
+        rms(&live[6_600..7_000])
+    );
+}
+
+#[test]
+fn live_mode_follows_automated_tuning_without_changing_duration() {
+    use acid_app::automation::{AutomationPoint, AutomationTarget, ClipEnvelope, Curve};
+    use acid_app::knobs::Knob;
+
+    // A 2 s break on the 1/16 grid: slice 0 is 6000 samples, so the tuned run has room to reach its tail.
+    let shared = chopper_playing_long_600hz_break(1, true, 2.0);
+    shared.set_chopper_live(true);
+    let mut renderer = AudioRenderer::new(RATE, 1, Arc::clone(&shared), 256);
+    renderer.set_device_number(1);
+
+    // The slice starts at the break's own 600 Hz with the manual TUNING knob at rest.
+    let mut out = vec![0.0f32; 7_000];
+    renderer.render_into(&mut out[..1_500]);
+    let before = dominant_hz(&out[100..1_300], RATE);
+    assert!(
+        (before - 600.0).abs() < 20.0,
+        "the LIVE slice starts at the break's 600 Hz pitch, got {before}"
+    );
+
+    // Automated TUNING drives the sounding slice to the top (+12 st) without touching the manual knob.
+    let manual = shared.tuning.get();
+    shared.set_clip_envelopes(vec![ClipEnvelope {
+        target: AutomationTarget::Knob {
+            device: 1,
+            knob: Knob::Tuning,
+        },
+        points: vec![AutomationPoint {
+            tick: 0,
+            value: 1.0,
+            curve: Curve::Hold,
+        }],
+    }]);
+    renderer.render_into(&mut out[1_500..]);
+
+    assert!(
+        (shared.tuning.get() - manual).abs() < 1e-6,
+        "automation leaves the manual TUNING atomic alone, got {}",
+        shared.tuning.get()
+    );
+    let after = dominant_hz(&out[1_900..3_200], RATE);
+    assert!(
+        (after - 1_200.0).abs() < 50.0,
+        "automated TUNING at the top raises the sounding LIVE slice to 1200 Hz, got {after}"
+    );
+    assert!(
+        rms(&out[4_500..5_400]) > 0.05,
+        "automated TUNING leaves the LIVE slice sounding to its original boundary, got {}",
+        rms(&out[4_500..5_400])
+    );
+    assert!(
+        rms(&out[6_200..7_000]) < 0.005,
+        "automated TUNING leaves the LIVE slice ending at its original boundary, got {}",
+        rms(&out[6_200..7_000])
     );
 }

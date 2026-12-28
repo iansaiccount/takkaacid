@@ -13,6 +13,7 @@ use acid_core::chopper::{
 use acid_core::lfo::Setting;
 use acid_core::pattern::{DEFAULT_VELOCITY, Grid, Note, Pattern};
 use acid_core::pitch::Pitch;
+use acid_core::sampler::Tone;
 use acid_core::stretch::stretch_offline;
 
 mod common;
@@ -876,5 +877,373 @@ fn stretch_mode_tuning_pitches_without_changing_duration() {
         "TUNING leaves STRETCH's duration at the NORM slice: {} then {}",
         rms(&out[2_400..2_900]),
         rms(&out[3_600..4_000])
+    );
+}
+
+#[test]
+fn live_stretch_keeps_pitch_while_speed_changes_duration() {
+    let sample = sine(TONE_HZ, 1.0);
+    let render_at = |speed: u8| {
+        let mut machine = chopper_machine(Arc::clone(&sample), 0.0, 1.0, Grid::Sixteenth, speed);
+        machine.set_stretch(true);
+        machine.set_live(true);
+        machine.note_on(SLICE_BASE, 1.0);
+        render_machine(&mut machine, 7_000)
+    };
+    let half = render_at(0);
+    let norm = render_at(1);
+    let double = render_at(2);
+
+    let half_hz = dominant_hz(&half[100..1_300], SR);
+    let norm_hz = dominant_hz(&norm[100..1_300], SR);
+    let double_hz = dominant_hz(&double[100..1_300], SR);
+    assert!(
+        (half_hz - TONE_HZ).abs() < 20.0,
+        "LIVE HALF keeps the break's 600 Hz pitch, got {half_hz}"
+    );
+    assert!(
+        (norm_hz - TONE_HZ).abs() < 20.0,
+        "LIVE NORM plays the break at its native pitch, got {norm_hz}"
+    );
+    assert!(
+        (double_hz - TONE_HZ).abs() < 20.0,
+        "LIVE DOUBLE keeps the break's 600 Hz pitch, got {double_hz}"
+    );
+    assert!(
+        rms(&half[3_600..5_400]) > 0.1,
+        "LIVE HALF still sounds past the NORM boundary, got {}",
+        rms(&half[3_600..5_400])
+    );
+    assert!(
+        rms(&half[6_600..7_000]) < 0.005,
+        "LIVE HALF ends at twice the NORM slice, got {}",
+        rms(&half[6_600..7_000])
+    );
+    assert!(
+        rms(&double[100..1_000]) > 0.1,
+        "LIVE DOUBLE plays inside the slice, got {}",
+        rms(&double[100..1_000])
+    );
+    assert!(
+        rms(&double[1_800..2_400]) < 0.005,
+        "LIVE DOUBLE finishes the slice in half the time, got {}",
+        rms(&double[1_800..2_400])
+    );
+    assert!(
+        rms(&norm[3_600..5_400]) < 0.005,
+        "LIVE NORM ends at the 3000-sample slice boundary, got {}",
+        rms(&norm[3_600..5_400])
+    );
+}
+
+#[test]
+fn live_stretch_follows_tempo_and_speed_while_sounding() {
+    let sample = sine(TONE_HZ, 1.0);
+    let default_bpm = acid_core::timing::DEFAULT_BPM;
+    // A LIVE NORM slice at default tempo ends at its 3000-sample boundary.
+    let mut unchanged = chopper_machine(Arc::clone(&sample), 0.0, 1.0, Grid::Sixteenth, 1);
+    unchanged.set_stretch(true);
+    unchanged.set_live(true);
+    unchanged.note_on(SLICE_BASE, 1.0);
+    let norm = render_machine(&mut unchanged, 7_000);
+    assert!(
+        rms(&norm[2_200..2_800]) > 0.1,
+        "the unchanged NORM run still sounds inside its slice, got {}",
+        rms(&norm[2_200..2_800])
+    );
+    assert!(
+        rms(&norm[3_600..5_400]) < 0.005,
+        "the unchanged NORM run ends at 3000, got {}",
+        rms(&norm[3_600..5_400])
+    );
+
+    // Doubling the tempo 1000 samples in finishes the remaining 2000 source samples at output 2000.
+    let mut faster = chopper_machine(Arc::clone(&sample), 0.0, 1.0, Grid::Sixteenth, 1);
+    faster.set_stretch(true);
+    faster.set_live(true);
+    faster.note_on(SLICE_BASE, 1.0);
+    let mut faster_out = render_machine(&mut faster, 1_000);
+    faster.set_bpm(default_bpm * 2.0);
+    faster_out.extend_from_slice(&render_machine(&mut faster, 6_000));
+    let held_hz = dominant_hz(&faster_out[800..1_900], SR);
+    assert!(
+        (held_hz - TONE_HZ).abs() < 20.0,
+        "a mid-slice tempo change keeps the LIVE slice's pitch, got {held_hz}"
+    );
+    assert!(
+        rms(&faster_out[2_200..3_000]) < 0.005,
+        "a mid-slice tempo change finishes the sounding LIVE slice early, got {}",
+        rms(&faster_out[2_200..3_000])
+    );
+    assert!(
+        rms(&faster_out[3_200..4_000]) < 0.005,
+        "the sounding LIVE slice is silent after the doubled tempo ends it, got {}",
+        rms(&faster_out[3_200..4_000])
+    );
+    assert!(
+        rms(&norm[2_200..2_800]) > 0.1,
+        "the unchanged NORM run still sounds where the doubled one has ended, got {}",
+        rms(&norm[2_200..2_800])
+    );
+
+    // Switching SPEED to HALF 1000 samples in stretches the remaining 2000 source samples to output 5000.
+    let mut slower = chopper_machine(Arc::clone(&sample), 0.0, 1.0, Grid::Sixteenth, 1);
+    slower.set_stretch(true);
+    slower.set_live(true);
+    slower.note_on(SLICE_BASE, 1.0);
+    let mut slower_out = render_machine(&mut slower, 1_000);
+    slower.set_params(open_tone(), [Setting::default(); 2], 0);
+    slower_out.extend_from_slice(&render_machine(&mut slower, 6_000));
+    let half_hz = dominant_hz(&slower_out[2_000..3_300], SR);
+    assert!(
+        (half_hz - TONE_HZ).abs() < 20.0,
+        "a mid-slice HALF switch keeps the LIVE slice's pitch, got {half_hz}"
+    );
+    assert!(
+        rms(&slower_out[4_000..4_800]) > 0.1,
+        "a mid-slice HALF switch keeps the sounding LIVE slice going past the NORM end, got {}",
+        rms(&slower_out[4_000..4_800])
+    );
+    assert!(
+        rms(&norm[4_000..5_000]) < 0.005,
+        "the unchanged NORM run has ended by where the slowed one still sounds, got {}",
+        rms(&norm[4_000..5_000])
+    );
+}
+
+#[test]
+fn live_stretch_follows_tuning_and_transpose_without_changing_duration() {
+    // 2 s break, 1/16 grid: slice 0 spans 6000 samples.
+    let sample = sine(TONE_HZ, 2.0);
+    let transpose_run = || {
+        let mut machine = chopper_machine(Arc::clone(&sample), 0.0, 2.0, Grid::Sixteenth, 1);
+        machine.set_stretch(true);
+        machine.set_live(true);
+        machine.note_on(SLICE_BASE, 1.0);
+        let early = render_machine(&mut machine, 1_000);
+        assert!(
+            amplitude_at(&early[100..900], TONE_HZ) > 0.1,
+            "before TRANS the LIVE slice plays 600 Hz"
+        );
+        machine.set_transpose(12);
+        let mut out = early;
+        out.extend_from_slice(&render_machine(&mut machine, 6_000));
+        out
+    };
+    let transposed = transpose_run();
+    let after = dominant_hz(&transposed[1_400..2_700], SR);
+    assert!(
+        (after - 2.0 * TONE_HZ).abs() < 50.0,
+        "TRANS +12 raises the sounding LIVE slice to 1200 Hz, got {after}"
+    );
+    assert!(
+        rms(&transposed[4_500..5_400]) > 0.05,
+        "TRANS leaves the LIVE slice sounding to its original boundary, got {}",
+        rms(&transposed[4_500..5_400])
+    );
+    assert!(
+        rms(&transposed[6_200..7_000]) < 0.005,
+        "TRANS leaves the LIVE slice ending at its original boundary, got {}",
+        rms(&transposed[6_200..7_000])
+    );
+
+    let tuning_run = || {
+        let mut machine = chopper_machine(Arc::clone(&sample), 0.0, 2.0, Grid::Sixteenth, 1);
+        machine.set_stretch(true);
+        machine.set_live(true);
+        machine.note_on(SLICE_BASE, 1.0);
+        let early = render_machine(&mut machine, 1_000);
+        assert!(
+            amplitude_at(&early[100..900], TONE_HZ) > 0.1,
+            "before TUNING the LIVE slice plays 600 Hz"
+        );
+        machine.set_params(
+            Tone {
+                tuning: 1.0,
+                ..open_tone()
+            },
+            [Setting::default(); 2],
+            1,
+        );
+        let mut out = early;
+        out.extend_from_slice(&render_machine(&mut machine, 6_000));
+        out
+    };
+    let tuned = tuning_run();
+    let after = dominant_hz(&tuned[1_400..2_700], SR);
+    assert!(
+        (after - 2.0 * TONE_HZ).abs() < 50.0,
+        "TUNING at the top raises the sounding LIVE slice to 1200 Hz, got {after}"
+    );
+    assert!(
+        rms(&tuned[4_500..5_400]) > 0.05,
+        "TUNING leaves the LIVE slice sounding to its original boundary, got {}",
+        rms(&tuned[4_500..5_400])
+    );
+    assert!(
+        rms(&tuned[6_200..7_000]) < 0.005,
+        "TUNING leaves the LIVE slice ending at its original boundary, got {}",
+        rms(&tuned[6_200..7_000])
+    );
+}
+
+#[test]
+fn hi_q_stretch_keeps_note_on_tempo_snapshot_and_repitches_live() {
+    let sample = sine(TONE_HZ, 1.0);
+    let default_bpm = acid_core::timing::DEFAULT_BPM;
+    // HI-Q struck at NORM/default tempo: later tempo and SPEED changes only affect the next note.
+    let mut machine = chopper_machine(Arc::clone(&sample), 0.0, 1.0, Grid::Sixteenth, 1);
+    machine.set_stretched(Some(stretched_for(&sample, 1)));
+    machine.set_stretch(true);
+    machine.set_live(false);
+    machine.note_on(SLICE_BASE, 1.0);
+    let mut out = render_machine(&mut machine, 1_000);
+    machine.set_bpm(default_bpm * 2.0);
+    machine.set_params(open_tone(), [Setting::default(); 2], 0);
+    out.extend_from_slice(&render_machine(&mut machine, 6_000));
+    assert!(
+        rms(&out[2_200..2_800]) > 0.1,
+        "HI-Q keeps its note-on tempo/SPEED slice sounding to the NORM boundary, got {}",
+        rms(&out[2_200..2_800])
+    );
+    assert!(
+        rms(&out[3_600..5_400]) < 0.005,
+        "HI-Q keeps its note-on tempo/SPEED snapshot, got {}",
+        rms(&out[3_600..5_400])
+    );
+
+    // HI-Q still repitches a sounding slice live on TRANS, over the prepared rendition.
+    let long = sine(TONE_HZ, 2.0);
+    let mut repitched = chopper_machine(Arc::clone(&long), 0.0, 2.0, Grid::Sixteenth, 1);
+    repitched.set_stretched(Some(stretched_for(&long, 1)));
+    repitched.set_stretch(true);
+    repitched.set_live(false);
+    repitched.note_on(SLICE_BASE, 1.0);
+    let mut out = render_machine(&mut repitched, 1_000);
+    repitched.set_transpose(12);
+    out.extend_from_slice(&render_machine(&mut repitched, 3_000));
+    let after = dominant_hz(&out[1_200..2_400], SR);
+    assert!(
+        (after - 2.0 * TONE_HZ).abs() < 50.0,
+        "HI-Q still repitches a sounding slice on TRANS, got {after}"
+    );
+}
+
+#[test]
+fn stretch_and_quality_are_sampled_at_note_on() {
+    let sample = sine(TONE_HZ, 1.0);
+    // Uninterrupted LIVE HALF reference.
+    let mut reference = chopper_machine(Arc::clone(&sample), 0.0, 1.0, Grid::Sixteenth, 0);
+    reference.set_stretch(true);
+    reference.set_live(true);
+    reference.note_on(SLICE_BASE, 1.0);
+    let expected = render_machine(&mut reference, 7_000);
+
+    // The sounding slice keeps LIVE HALF even after the machine switches to tape.
+    let mut machine = chopper_machine(Arc::clone(&sample), 0.0, 1.0, Grid::Sixteenth, 0);
+    machine.set_stretch(true);
+    machine.set_live(true);
+    machine.note_on(SLICE_BASE, 1.0);
+    let mut out = render_machine(&mut machine, 1_000);
+    machine.set_live(false);
+    machine.set_stretch(false);
+    out.extend_from_slice(&render_machine(&mut machine, 6_000));
+    assert_eq!(
+        out, expected,
+        "the sounding note keeps the mode and quality it was struck with"
+    );
+    let held_hz = dominant_hz(&out[100..1_300], SR);
+    assert!(
+        (held_hz - TONE_HZ).abs() < 20.0,
+        "the held note stayed at the break's pitch, got {held_hz}"
+    );
+
+    // The next note sees the new tape HALF state.
+    machine.note_on(SLICE_BASE, 1.0);
+    let next = render_machine(&mut machine, 7_000);
+    let next_hz = dominant_hz(&next[100..1_300], SR);
+    assert!(
+        (next_hz - TONE_HZ / 2.0).abs() < 20.0,
+        "the next note plays the new tape HALF state, got {next_hz}"
+    );
+
+    // LIVE needs no prepared rendition: HALF still keeps the break's pitch.
+    let mut live = chopper_machine(Arc::clone(&sample), 0.0, 1.0, Grid::Sixteenth, 0);
+    live.set_stretch(true);
+    live.set_live(true);
+    live.note_on(SLICE_BASE, 1.0);
+    let out = render_machine(&mut live, 7_000);
+    let hz = dominant_hz(&out[100..1_300], SR);
+    assert!(
+        (hz - TONE_HZ).abs() < 20.0,
+        "LIVE with no prepared rendition still plays HALF at the break's pitch, got {hz}"
+    );
+    assert!(
+        rms(&out[3_600..5_400]) > 0.1,
+        "LIVE HALF plays without a prepared rendition, got {}",
+        rms(&out[3_600..5_400])
+    );
+
+    // HI-Q with no prepared rendition falls back to tape speed.
+    let mut hi_q = chopper_machine(Arc::clone(&sample), 0.0, 1.0, Grid::Sixteenth, 0);
+    hi_q.set_stretch(true);
+    hi_q.set_live(false);
+    hi_q.note_on(SLICE_BASE, 1.0);
+    let out = render_machine(&mut hi_q, 7_000);
+    let hz = dominant_hz(&out[100..1_300], SR);
+    assert!(
+        (hz - TONE_HZ / 2.0).abs() < 20.0,
+        "HI-Q with no prepared rendition falls back to tape pitch, got {hz}"
+    );
+}
+
+#[test]
+fn live_stretch_handles_empty_and_short_breaks_without_panicking() {
+    // An empty machine has no slices: the note starts nothing and the render is finite silence.
+    let mut empty = ChopperMachine::new(SR);
+    empty.set_params(open_tone(), [Setting::default(); 2], 1);
+    empty.set_amp_env(flat_env());
+    empty.set_stretch(true);
+    empty.set_live(true);
+    empty.note_on(SLICE_BASE, 1.0);
+    let out = render_machine(&mut empty, 1_000);
+    assert!(out.iter().all(|sample| sample.is_finite()));
+    assert_eq!(rms(&out), 0.0, "an empty LIVE break is silent");
+
+    // A break only a handful of samples long still renders finite sound.
+    let short: Arc<[f32]> = (0..128)
+        .map(|i| (core::f32::consts::TAU * TONE_HZ * i as f32 / SR).sin())
+        .collect::<Vec<_>>()
+        .into();
+    let mut tiny = chopper_machine(Arc::clone(&short), 0.0, 128.0 / SR, Grid::Sixteenth, 1);
+    tiny.set_stretch(true);
+    tiny.set_live(true);
+    tiny.note_on(SLICE_BASE, 1.0);
+    let out = render_machine(&mut tiny, 2_000);
+    assert!(out.iter().all(|sample| sample.is_finite()));
+    assert!(
+        rms(&out) > 0.0,
+        "a tiny LIVE slice still renders sound, got {}",
+        rms(&out)
+    );
+    assert!(
+        rms(&out[400..]) < 0.005,
+        "a tiny LIVE slice finishes its one-shot instead of sounding forever, got {}",
+        rms(&out[400..])
+    );
+
+    // The Chopper wrapper exposes the same LIVE switch.
+    let mut chopper = chopper_with_break();
+    chopper.set_pattern(Arc::new(play_in_order(Grid::Sixteenth)));
+    chopper.set_stretch(true);
+    chopper.set_live(true);
+    chopper.start();
+    let mut out = vec![0.0f32; 4_000];
+    chopper.render(&mut out);
+    assert!(out.iter().all(|sample| sample.is_finite()));
+    assert!(
+        rms(&out) > 0.01,
+        "a LIVE chopper plays through the wrapper, got {}",
+        rms(&out)
     );
 }

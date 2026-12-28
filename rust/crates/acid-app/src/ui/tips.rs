@@ -286,7 +286,9 @@ catalogue! {
     ChopperEndField => Tip { title: "BAR END TIME", what: "Where the bar ends in the break, in seconds. Type a value and press Enter or leave the field; an invalid or out-of-range value is refused with a notice.", shortcut: None },
     ChopperWave => Tip { title: "BREAK WAVE", what: "The whole break drawn left to right. Drag the START and END lines to set the bar's span directly on the waveform; each clamps to the other marker and the break's length.", shortcut: None },
     ChopperSpeed => Tip { title: "SPEED", what: "How fast the slices play: HALF, NORM and DOUBLE. With STRETCH off, SPEED and the tempo repitch the break like a tape, so the note you play picks the slice rather than its pitch; with STRETCH on they change duration at the same pitch.", shortcut: None },
-    ChopperStretch => Tip { title: "STRETCH", what: "STRETCH mode: SPEED and tempo change the break's duration while its pitch stays put; TRANS and TUNING shift the pitch without changing duration. Click to switch to tape-style SPEED.", shortcut: None },
+    ChopperStretch => Tip { title: "STRETCH", what: "STRETCH mode: SPEED and tempo change the break's duration while its pitch stays put; TRANS and TUNING shift the pitch without changing duration. The QUALITY key beside it chooses HI-Q or LIVE. Click to switch to tape-style SPEED.", shortcut: None },
+    ChopperQualityHiQ => Tip { title: "HI-Q", what: "HI-Q stretch quality: the break is prepared with Signalsmith on the UI thread for the best sound, so tempo and SPEED changes apply to the next note and notes take the tape-speed fallback until the rendering is ready. Click to switch to LIVE.", shortcut: None },
+    ChopperQualityLive => Tip { title: "LIVE", what: "LIVE stretch quality: each sounding voice runs the WSOLA stretch engine in the audio callback, with no pre-render or extra copy, so tempo, SPEED, TUNING, TRANS and the pitch LFO move a slice already sounding. Click to switch to HI-Q.", shortcut: None },
     SampleStretch => Tip { title: "STRETCH MODE", what: "When on, tempo sets the sample's duration while the keyboard, TUNING and transpose set its pitch, so a 1/16th sample stays a 1/16th at every tempo. With STRETCH off the sample plays like tape: pitch and speed move together.", shortcut: None },
     ChopperSpeedMode => Tip { title: "SPEED MODE", what: "Tape-style SPEED mode: SPEED and the tempo repitch the break like a tape, so the note you play picks the slice rather than its pitch. Click to switch to STRETCH.", shortcut: None },
     RepeatRandom => Tip { title: "REPEAT RANDOM", what: "When on, every BARS bars re-rolls the live pattern: the CHOPPER re-chops slices by AMOUNT, and the 303 and roll faces draw a fresh pattern from DENSITY and SCALE. Bars in between play unchanged. Turning it off commits the evolved pattern like a hand edit, so it saves.", shortcut: Some("shift+N: toggle REPEAT RANDOM") },
@@ -1078,6 +1080,43 @@ mod tests {
             speed_mode.what.contains("Click to switch to STRETCH"),
             "{}",
             speed_mode.what
+        );
+    }
+
+    #[test]
+    fn the_chopper_quality_tips_describe_live_and_hi_q() {
+        let hi_q = Control::ChopperQualityHiQ.tip();
+        assert_eq!(hi_q.title, "HI-Q");
+        assert!(hi_q.title.is_ascii() && hi_q.what.is_ascii());
+        assert!(hi_q.what.split_whitespace().count() >= 3);
+        assert!(
+            hi_q.what.contains("Click to switch to LIVE"),
+            "{}",
+            hi_q.what
+        );
+        assert!(
+            hi_q.what.contains("Signalsmith") || hi_q.what.contains("prepared"),
+            "{}",
+            hi_q.what
+        );
+        assert!(hi_q.what.contains("fallback"), "{}", hi_q.what);
+
+        let live = Control::ChopperQualityLive.tip();
+        assert_eq!(live.title, "LIVE");
+        assert!(live.title.is_ascii() && live.what.is_ascii());
+        assert!(live.what.split_whitespace().count() >= 3);
+        assert!(
+            live.what.contains("Click to switch to HI-Q"),
+            "{}",
+            live.what
+        );
+        assert!(live.what.contains("WSOLA"), "{}", live.what);
+        assert!(live.what.contains("audio callback"), "{}", live.what);
+
+        assert!(
+            Control::ChopperStretch.tip().what.contains("QUALITY"),
+            "the STRETCH tip names the quality key: {}",
+            Control::ChopperStretch.tip().what
         );
     }
 

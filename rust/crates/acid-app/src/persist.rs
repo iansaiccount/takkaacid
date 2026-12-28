@@ -405,6 +405,10 @@ pub struct SavedChopper {
     /// Whether `STRETCH` keeps pitch while `SPEED` changes duration; off by default, appended after `bars` in version 49.
     #[serde(default)]
     pub stretch: bool,
+    /// Whether `STRETCH` uses the `LIVE` WSOLA engine (`true`) or the `HI-Q` prepared rendition (`false`);
+    /// `HI-Q` (false) by default, appended after `stretch` in version 51.
+    #[serde(default)]
+    pub stretch_live: bool,
 }
 
 fn default_chopper_speed() -> u8 {
@@ -431,6 +435,7 @@ impl Default for SavedChopper {
             lfos: std::array::from_fn(|_| SavedLfo::default()),
             bars: default_repeat_random_bars(),
             stretch: crate::state::DEFAULT_CHOPPER_STRETCH,
+            stretch_live: crate::state::DEFAULT_CHOPPER_LIVE,
         }
     }
 }
@@ -1009,7 +1014,9 @@ impl SavedDevice {
 /// **50** appended `SavedSampler::stretch` and `SavedRePlayer::stretch` for the pitched sample players and the shared
 /// `SavedTarget::Stretch` learn target; a version-49 document opens with every sample player's `STRETCH` off and no
 /// stretch bindings.
-pub const SAVE_VERSION: u32 = 50;
+/// **51** appended `SavedChopper::stretch_live` for the CHOPPER's `STRETCH` quality; a version-50 document opens
+/// `HI-Q` (`stretch_live` false) with its `STRETCH` flag unchanged.
+pub const SAVE_VERSION: u32 = 51;
 
 /// Version 37 changed the default filter: in older files an empty `PORTS` list meant "a device just added", which
 /// now hears every port. Turn those old empty lists into `Ports::All`; a version 37 empty list stays explicit silence.
@@ -2963,8 +2970,8 @@ fn apply_replayer(saved: &SavedRePlayer, shared: &SharedState) {
     }
 }
 
-/// A CHOPPER's own half: the break's name, bar markers, `SPEED`, `REPEAT RANDOM`, `AMOUNT`, both LFOs, `BARS` and
-/// `STRETCH`.
+/// A CHOPPER's own half: the break's name, bar markers, `SPEED`, `REPEAT RANDOM`, `AMOUNT`, both LFOs, `BARS`,
+/// `STRETCH` and its quality (`stretch_live`).
 ///
 /// The break itself is not decoded here — a `SharedState` cannot decode a WAV and the rate is only known when the stream
 /// opens — so the name waits in [`SharedState::want_chopper_break`] for the frame that knows the rate. The break is
@@ -2972,11 +2979,12 @@ fn apply_replayer(saved: &SavedRePlayer, shared: &SharedState) {
 /// means the whole sample, resolved once the duration is.
 fn saved_chopper(shared: &SharedState) -> SavedChopper {
     let brk = shared.chopper_break();
-    let (repeat_random, bars, stretch) = match shared.kind {
+    let (repeat_random, bars, stretch, stretch_live) = match shared.kind {
         DeviceKind::Chopper => (
             shared.repeat_random(),
             shared.repeat_random_bars() as u8,
             shared.chopper_stretch(),
+            shared.chopper_live(),
         ),
         DeviceKind::Acid
         | DeviceKind::Drums
@@ -2989,6 +2997,7 @@ fn saved_chopper(shared: &SharedState) -> SavedChopper {
             false,
             default_repeat_random_bars(),
             crate::state::DEFAULT_CHOPPER_STRETCH,
+            crate::state::DEFAULT_CHOPPER_LIVE,
         ),
     };
     SavedChopper {
@@ -3003,6 +3012,7 @@ fn saved_chopper(shared: &SharedState) -> SavedChopper {
         lfos: std::array::from_fn(|index| shared.lfo(index).into()),
         bars,
         stretch,
+        stretch_live,
     }
 }
 
@@ -3026,7 +3036,7 @@ fn saved_repeat_random(shared: &SharedState) -> SavedRepeatRandom {
 }
 
 /// The CHOPPER half of a load: ask for the break by name (decoded where the rate is known) and land the markers,
-/// `SPEED`, `REPEAT RANDOM`, `AMOUNT`, both LFOs, `BARS` and `STRETCH` now.
+/// `SPEED`, `REPEAT RANDOM`, `AMOUNT`, both LFOs, `BARS`, `STRETCH` and its quality now.
 fn apply_chopper(saved: &SavedChopper, shared: &SharedState) {
     // Only a CHOPPER reads this half; the other machines' LFOs live in `apply_sampler` (or `apply_replayer`), and
     // applying a chopper's flat copy here would overwrite an edited document's LFOs.
@@ -3054,6 +3064,7 @@ fn apply_chopper(saved: &SavedChopper, shared: &SharedState) {
     shared.set_repeat_random_bars(usize::from(saved.bars));
     shared.set_chopper_amount(saved.amount);
     shared.set_chopper_stretch(saved.stretch);
+    shared.set_chopper_live(saved.stretch_live);
     for (index, lfo) in saved.lfos.iter().enumerate() {
         shared.set_lfo(index, lfo.into());
     }

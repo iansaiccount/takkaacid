@@ -317,7 +317,7 @@ fn the_acid_tone_row_sits_in_the_shared_top_row_at_every_scale() {
 #[test]
 fn the_sample_face_keys_fit_at_every_scale() {
     use acid_app::device::DeviceKind;
-    use acid_app::ui::{replayer_panel, row_repeat_random, sample_stretch};
+    use acid_app::ui::{chopper_panel, replayer_panel, row_repeat_random, sample_stretch};
 
     for window in [
         Rect::from_min_size(Pos2::ZERO, egui::vec2(700.0, 400.0)),
@@ -346,6 +346,33 @@ fn the_sample_face_keys_fit_at_every_scale() {
                 "sampler STRETCH clears the right cluster at {factor}x"
             );
         }
+
+        // The CHOPPER's STRETCH and QUALITY keys fit left of its right cluster without overlapping each other.
+        let chopper_stretch = chopper_panel::stretch_cell(&l, s);
+        let chopper_quality = chopper_panel::quality_cell(&l, s);
+        let chopper_repeat = row_repeat_random::repeat_random_rect(&l, s);
+        let chopper_reset = row_repeat_random::reset_cell(&l, s);
+        let chopper_bars = row_repeat_random::bars_cell(DeviceKind::Chopper, &l, s);
+        for (label, rect) in [("STRETCH", chopper_stretch), ("QUALITY", chopper_quality)] {
+            assert!(
+                l.perform_top.contains_rect(rect),
+                "CHOPPER {label} fits the upper row at {factor}x: {rect:?}"
+            );
+            assert!(
+                !rect.intersects(l.perform.area),
+                "CHOPPER {label} clears the shared row at {factor}x"
+            );
+            assert!(
+                !rect.intersects(chopper_repeat)
+                    && !rect.intersects(chopper_reset)
+                    && !rect.intersects(chopper_bars),
+                "CHOPPER {label} clears the right cluster at {factor}x"
+            );
+        }
+        assert!(
+            !chopper_stretch.intersects(chopper_quality),
+            "CHOPPER STRETCH and QUALITY do not overlap at {factor}x"
+        );
 
         // The RE-PLAYER's three upper-row keys fit left of the right cluster without overlapping each other.
         let keys = [
