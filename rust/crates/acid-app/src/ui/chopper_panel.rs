@@ -1,6 +1,7 @@
 //! The CHOPPER's face: the six tone dials and `SPEED`, the `ADSR`/`LFO1`/`LFO2` boxes, the break heading, the shared
-//! performance row whose upper row draws `STRETCH` and `QUALITY` at the left and `RESET`, `REPEAT RANDOM` and `BARS`
-//! at the right, with `AMOUNT` in the shared row's `SCALE` cell, and no `ZONE`/`PATCH` or patch card.
+//! performance row with `STRETCH` and `QUALITY` at the upper left, the bordered `RANDOM` box at the right holding
+//! `REPEAT RANDOM`, `BARS` and `AMOUNT` with `NOW` and `DENSITY`, and `RESET` immediately left of the box; no
+//! `ZONE`/`PATCH` or patch card.
 //!
 //! It is the sampler/RE-PLAYER panel family: the tone dials are `crate::knobs::Knob`'s six (the sampler's tone is the
 //! 303's tone, and the chopper's too), and the `ADSR` and LFO boxes are the shared `row_env`/`row_lfo` rows. The controls
@@ -56,29 +57,28 @@ pub fn quality_cell(l: &layout::PanelLayout, s: f32) -> Rect {
     super::row_repeat_random::quality_cell(l, s)
 }
 
-/// The CHOPPER's `REPEAT RANDOM` key rect, delegated to the shared upper-row cluster so existing tests keep naming it.
-pub fn repeat_random_rect(l: &layout::PanelLayout, s: f32) -> Rect {
-    super::row_repeat_random::repeat_random_rect(l, s)
+/// The CHOPPER's `REPEAT RANDOM` key rect in its `RANDOM` box.
+pub fn repeat_random_rect(l: &layout::PanelLayout, _s: f32) -> Rect {
+    super::random_box::layout(l, crate::device::DeviceKind::Chopper).repeat_random
 }
 
-/// The CHOPPER's `RESET` key cell in the upper-row cluster.
+/// The CHOPPER's `RESET` key cell, outside and immediately left of the `RANDOM` box.
 pub fn reset_cell(l: &layout::PanelLayout, s: f32) -> Rect {
     super::row_repeat_random::reset_cell(l, s)
 }
 
-/// The CHOPPER's `AMOUNT` dial cell: the shared performance row's `SCALE` cell, where other faces keep `CHROM`.
+/// The CHOPPER's `AMOUNT` dial cell in the `RANDOM` box's scale cell.
 pub fn amount_cell(l: &layout::PanelLayout, _s: f32) -> Rect {
-    super::perform::cell(l.perform.area, super::perform::Perform::Scale)
+    super::random_box::layout(l, crate::device::DeviceKind::Chopper).scale
 }
 
-/// The CHOPPER's `BARS` stepper cell, delegated to the shared upper-row cluster.
-pub fn bars_cell(l: &layout::PanelLayout, s: f32) -> Rect {
-    super::row_repeat_random::bars_cell(crate::device::DeviceKind::Chopper, l, s)
+/// The CHOPPER's `BARS` stepper cell in its `RANDOM` box.
+pub fn bars_cell(l: &layout::PanelLayout, _s: f32) -> Rect {
+    super::random_box::layout(l, crate::device::DeviceKind::Chopper).bars
 }
 
 /// Draw the CHOPPER's face: the tone row (six dials and `SPEED`), the `ADSR` and LFO boxes, the break heading and the
-/// shared performance row, with `RESET`, `REPEAT RANDOM` and `BARS` in the band's upper row and `AMOUNT` in the shared
-/// row's `SCALE` cell.
+/// shared performance row with the `RANDOM` box at the right and `RESET` just left of it.
 pub(super) fn draw(
     state: &mut PanelState,
     shared: &SharedState,

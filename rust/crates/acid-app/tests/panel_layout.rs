@@ -69,12 +69,12 @@ fn the_panel_never_overlaps_itself_at_any_reasonable_size() {
         }
     }
 }
-/// The performance band keeps the shared controls on its **bottom** row at the full 62 design px, and the empty upper
-/// row takes the remaining 30 px above the 6 px gap. Both scale with the band's own design height, so 0.65× and 1.6×
+/// The performance band keeps the shared controls on its **bottom** row at the full 62 design px, and the upper
+/// row takes the remaining 44 px above the 6 px gap. Both scale with the band's own design height, so 0.65× and 1.6×
 /// split the same way.
 #[test]
 fn the_performance_band_keeps_the_shared_row_at_the_bottom() {
-    let band = Rect::from_min_max(Pos2::new(16.0, 334.0), Pos2::new(964.0, 432.0));
+    let band = Rect::from_min_max(Pos2::new(16.0, 322.0), Pos2::new(964.0, 434.0));
     let rows = perform_rows(band);
     assert!(band.contains_rect(rows.top) && band.contains_rect(rows.shared));
     assert!(!rows.top.intersects(rows.shared), "the two rows overlap");
@@ -91,8 +91,8 @@ fn the_performance_band_keeps_the_shared_row_at_the_bottom() {
         rows.shared.height()
     );
     assert!(
-        (rows.top.height() - 30.0).abs() < 0.01,
-        "the upper row is 30 design px: {}",
+        (rows.top.height() - 44.0).abs() < 0.01,
+        "the upper row is 44 design px: {}",
         rows.top.height()
     );
     assert!(
@@ -109,7 +109,7 @@ fn the_performance_band_keeps_the_shared_row_at_the_bottom() {
             rows.shared.height()
         );
         assert!(
-            (rows.top.height() - 30.0 * scale).abs() < 0.05,
+            (rows.top.height() - 44.0 * scale).abs() < 0.05,
             "the upper row scales at {scale}x: {}",
             rows.top.height()
         );
@@ -317,7 +317,9 @@ fn the_acid_tone_row_sits_in_the_shared_top_row_at_every_scale() {
 #[test]
 fn the_sample_face_keys_fit_at_every_scale() {
     use acid_app::device::DeviceKind;
-    use acid_app::ui::{chopper_panel, replayer_panel, row_repeat_random, sample_stretch};
+    use acid_app::ui::{
+        chopper_panel, random_box, replayer_panel, row_repeat_random, sample_stretch,
+    };
 
     for window in [
         Rect::from_min_size(Pos2::ZERO, egui::vec2(700.0, 400.0)),
@@ -340,10 +342,12 @@ fn the_sample_face_keys_fit_at_every_scale() {
             "sampler STRETCH clears the shared row at {factor}x"
         );
         for kind in [DeviceKind::Sampler, DeviceKind::PolySampler] {
+            let b = random_box::layout(&l, kind);
             assert!(
-                !stretch.intersects(row_repeat_random::repeat_random_rect(&l, s))
-                    && !stretch.intersects(row_repeat_random::bars_cell(kind, &l, s)),
-                "sampler STRETCH clears the right cluster at {factor}x"
+                !stretch.intersects(b.repeat_random)
+                    && !stretch.intersects(b.bars)
+                    && !stretch.intersects(b.outer),
+                "sampler STRETCH clears the RANDOM box at {factor}x"
             );
         }
         let quality = sample_stretch::quality_cell(&l, s);
@@ -360,19 +364,22 @@ fn the_sample_face_keys_fit_at_every_scale() {
             "sampler QUALITY sits immediately right of STRETCH at {factor}x: {quality:?} vs {stretch:?}"
         );
         for kind in [DeviceKind::Sampler, DeviceKind::PolySampler] {
+            let b = random_box::layout(&l, kind);
             assert!(
-                !quality.intersects(row_repeat_random::repeat_random_rect(&l, s))
-                    && !quality.intersects(row_repeat_random::bars_cell(kind, &l, s)),
-                "sampler QUALITY clears the right cluster at {factor}x"
+                !quality.intersects(b.repeat_random)
+                    && !quality.intersects(b.bars)
+                    && !quality.intersects(b.outer),
+                "sampler QUALITY clears the RANDOM box at {factor}x"
             );
         }
 
         // The CHOPPER's STRETCH and QUALITY keys fit left of its right cluster without overlapping each other.
         let chopper_stretch = chopper_panel::stretch_cell(&l, s);
         let chopper_quality = chopper_panel::quality_cell(&l, s);
-        let chopper_repeat = row_repeat_random::repeat_random_rect(&l, s);
+        let chopper_box = random_box::layout(&l, DeviceKind::Chopper);
+        let chopper_repeat = chopper_box.repeat_random;
         let chopper_reset = row_repeat_random::reset_cell(&l, s);
-        let chopper_bars = row_repeat_random::bars_cell(DeviceKind::Chopper, &l, s);
+        let chopper_bars = chopper_box.bars;
         for (label, rect) in [("STRETCH", chopper_stretch), ("QUALITY", chopper_quality)] {
             assert!(
                 l.perform_top.contains_rect(rect),
@@ -385,13 +392,18 @@ fn the_sample_face_keys_fit_at_every_scale() {
             assert!(
                 !rect.intersects(chopper_repeat)
                     && !rect.intersects(chopper_reset)
-                    && !rect.intersects(chopper_bars),
-                "CHOPPER {label} clears the right cluster at {factor}x"
+                    && !rect.intersects(chopper_bars)
+                    && !rect.intersects(chopper_box.outer),
+                "CHOPPER {label} clears the RANDOM box at {factor}x"
             );
         }
         assert!(
             !chopper_stretch.intersects(chopper_quality),
             "CHOPPER STRETCH and QUALITY do not overlap at {factor}x"
+        );
+        assert!(
+            chopper_reset.right() <= chopper_box.outer.left() + 0.01,
+            "CHOPPER RESET stays left of the RANDOM box at {factor}x"
         );
 
         // The RE-PLAYER's four upper-row keys fit left of the right cluster without overlapping each other.
@@ -401,8 +413,9 @@ fn the_sample_face_keys_fit_at_every_scale() {
             ("STRETCH", replayer_panel::stretch_rect(&l, s)),
             ("QUALITY", replayer_panel::quality_rect(&l, s)),
         ];
-        let repeat = row_repeat_random::repeat_random_rect(&l, s);
-        let bars = row_repeat_random::bars_cell(DeviceKind::RePlayer, &l, s);
+        let replayer_box = random_box::layout(&l, DeviceKind::RePlayer);
+        let repeat = replayer_box.repeat_random;
+        let bars = replayer_box.bars;
         for (index, (label, rect)) in keys.iter().enumerate() {
             assert!(
                 l.perform_top.contains_rect(*rect),
@@ -413,8 +426,10 @@ fn the_sample_face_keys_fit_at_every_scale() {
                 "RE-PLAYER {label} clears the shared row at {factor}x"
             );
             assert!(
-                !rect.intersects(repeat) && !rect.intersects(bars),
-                "RE-PLAYER {label} clears the right cluster at {factor}x"
+                !rect.intersects(repeat)
+                    && !rect.intersects(bars)
+                    && !rect.intersects(replayer_box.outer),
+                "RE-PLAYER {label} clears the RANDOM box at {factor}x"
             );
             for (other_label, other) in keys.iter().skip(index + 1) {
                 assert!(

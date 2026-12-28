@@ -1045,7 +1045,9 @@ fn a_drum_device_does_not_draw_the_303_rows() {
     let mut panel = drum_panel_state();
 
     let painted = painted_text(&paint(&ctx, &mut panel, &shared));
-    for gone in ["OCT -", "OCT +", "RANDOM", "CLEAR", "ENV MOD", "ACCENT"] {
+    for gone in [
+        "OCT -", "OCT +", "RANDOM", "NOW", "CLEAR", "ENV MOD", "ACCENT",
+    ] {
         assert!(
             !painted.iter().any(|text| text == gone),
             "{gone} is a 303-only control and must be gone, not inert: {painted:?}"
@@ -1070,7 +1072,11 @@ fn a_drum_device_does_not_draw_the_303_rows() {
     let mut acid = acid_panel_state();
     let painted = painted_text(&paint(&ctx, &mut acid, &shared));
     assert!(painted.iter().any(|text| text == "ENV MOD"));
-    assert!(painted.iter().any(|text| text == "RANDOM"));
+    assert!(painted.iter().any(|text| text == "NOW"));
+    assert!(
+        painted.iter().any(|text| text == "RANDOM"),
+        "the RANDOM section heading is painted"
+    );
     assert_eq!(
         painted.iter().filter(|text| *text == "--").count(),
         Grid::Sixteenth.steps_per_bar(),
@@ -2070,21 +2076,26 @@ fn every_drum_control_explains_itself() {
 
 #[test]
 fn the_voice_dials_keep_their_size_and_the_grid_keeps_its_floor() {
-    // Phase 15 shortened the knob band, and the dial row is a fraction of it, so the dials are smaller than they were
-    // (77.8 -> 63.4 px). Dropping the caption keeps the dial diameter at ~63 px and hands the grid ~297 px; the grid still
-    // clears its 8 px hit floor at 0.65x.
+    // Phases 15 and 60 shortened the knob band, and the dial row is a fraction of it, so the dials are smaller than they
+    // were (77.8 -> 58.8 px). Dropping the caption keeps the dial diameter near 59 px and hands the grid ~303 px; the grid
+    // still clears its 8 px hit floor at 0.65x.
     let l = layout(screen());
     let cell = drum_panel::dial_cells(&l)[0];
     let diameter = cell.width().min(cell.height() * 0.78);
     assert!(
-        diameter >= 60.0,
-        "the voice dials are {diameter} px across, under the 60 px floor: the dial row is {} px",
+        diameter >= 58.0,
+        "the voice dials are {diameter} px across, under the 58 px floor: the dial row is {} px",
         drum_panel::dial_area(&l).height()
     );
     let row = drum_panel::dial_area(&l);
     assert!(
         drum_panel::grid_area(&l).top() >= row.bottom() - 0.01,
         "the grid starts inside the dial row"
+    );
+    assert!(
+        (drum_panel::grid_area(&l).height() - (l.steps.bottom() - row.bottom())).abs() < 0.01,
+        "the grid fills the middle bands below the dial row: {} px",
+        drum_panel::grid_area(&l).height()
     );
     assert!(
         drum_panel::grid_area(&l).height() >= 296.0,

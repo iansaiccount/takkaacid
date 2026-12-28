@@ -685,8 +685,10 @@ fn fm_random_generates_a_chord_progression() {
     shared.set_pattern(Arc::new(Pattern::empty()));
     run_on(&ctx, &mut panel, &shared, vec![]);
     let l = layout(screen());
-    let at = acid_app::ui::perform::cell(l.perform.area, acid_app::ui::perform::Perform::Randomise)
-        .center();
+    let at = acid_app::ui::layout::control_rect(
+        acid_app::ui::random_box::layout(&l, DeviceKind::Fm).now,
+    )
+    .center();
     click(&ctx, &mut panel, &shared, at);
     let after = *shared.pattern();
     assert!(

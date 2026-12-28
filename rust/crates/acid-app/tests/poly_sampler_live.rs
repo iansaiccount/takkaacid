@@ -6,7 +6,7 @@ use acid_app::clipboard::{self, Clip};
 use acid_app::device::{DeviceKind, Request, Scheme, Transport};
 use acid_app::state::SharedState;
 use acid_app::ui::layout::{layout, roll_area, scale};
-use acid_app::ui::row_repeat_random;
+use acid_app::ui::random_box;
 use acid_app::ui::sample_stretch;
 use acid_app::ui::strip::StripCell;
 use acid_app::ui::switches::{self, Switch};
@@ -1066,7 +1066,9 @@ fn random_on_a_poly_sampler_writes_a_chord_progression() {
     panel.clear_armed_at = Some(std::time::Instant::now());
 
     let l = layout(screen());
-    let at = perform::cell(l.perform.area, perform::Perform::Randomise).center();
+    let at =
+        acid_app::ui::layout::control_rect(random_box::layout(&l, DeviceKind::PolySampler).now)
+            .center();
     click(&ctx, &mut panel, &shared, at);
 
     let after = *shared.pattern();
@@ -2675,8 +2677,9 @@ fn the_poly_sampler_face_has_a_stretch_key() {
     let l = layout(screen());
     let s = scale(screen());
     let stretch = sample_stretch::stretch_cell(&l, s);
-    let repeat = row_repeat_random::repeat_random_rect(&l, s);
-    let bars = row_repeat_random::bars_cell(DeviceKind::PolySampler, &l, s);
+    let b = random_box::layout(&l, DeviceKind::PolySampler);
+    let repeat = b.repeat_random;
+    let bars = b.bars;
 
     assert!(
         l.perform_top.contains_rect(stretch),
@@ -2740,8 +2743,9 @@ fn the_poly_sampler_face_has_a_quality_key() {
     let s = scale(screen);
     let quality = sample_stretch::quality_cell(&l, s);
     let stretch = sample_stretch::stretch_cell(&l, s);
-    let repeat = row_repeat_random::repeat_random_rect(&l, s);
-    let bars = row_repeat_random::bars_cell(DeviceKind::PolySampler, &l, s);
+    let b = random_box::layout(&l, DeviceKind::PolySampler);
+    let repeat = b.repeat_random;
+    let bars = b.bars;
 
     assert!(
         l.perform_top.contains_rect(quality),

@@ -201,7 +201,10 @@ fn knob_tooltips_show_their_current_value() {
         "SHUFFLE shows its percentage: {seen:?}"
     );
     panel.density = 0.75;
-    let density = perform::cell(l.perform.area, perform::Perform::Density).center();
+    let density = acid_app::ui::layout::control_rect(
+        acid_app::ui::random_box::layout(&l, DeviceKind::Acid).density,
+    )
+    .center();
     let seen = hover(&ctx, &mut panel, &shared, screen(), density);
     assert!(
         seen.iter().any(|line| line.contains("Value: 75%")),

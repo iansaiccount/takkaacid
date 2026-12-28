@@ -11,7 +11,7 @@ use acid_app::repeat_random::{Runner, commit};
 use acid_app::ui::layout::{layout, scale};
 use acid_app::ui::scale::Scale;
 use acid_app::ui::strip::StripCell;
-use acid_app::ui::{PanelState, perform, randomise, replayer_panel, row_repeat_random, theme};
+use acid_app::ui::{PanelState, random_box, randomise, replayer_panel, row_repeat_random, theme};
 use acid_core::chopper::SLICE_BASE;
 use acid_core::pattern::{DEFAULT_VELOCITY, Grid, Note, Pattern};
 use acid_core::pitch::Pitch;
@@ -548,19 +548,17 @@ fn every_non_drum_kind_paints_repeat_random_and_bars() {
 }
 
 #[test]
-fn the_repeat_random_cluster_fits_the_upper_row_at_every_scale() {
+fn the_repeat_random_cluster_fits_the_random_box_at_every_scale() {
     for factor in [0.65f32, 1.0, 1.6] {
         let window = Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * factor);
         let l = layout(window);
         let s = scale(window);
         for kind in DeviceKind::ALL {
-            let (repeat, bars) = match kind {
+            let b = random_box::layout(&l, kind);
+            match kind {
                 DeviceKind::Drums => {
-                    assert_eq!(
-                        row_repeat_random::bars_cell(kind, &l, s),
-                        Rect::NOTHING,
-                        "DRUMS has no BARS cell"
-                    );
+                    assert_eq!(b.outer, Rect::NOTHING, "DRUMS has no RANDOM box");
+                    assert_eq!(b.bars, Rect::NOTHING, "DRUMS has no BARS cell");
                     continue;
                 }
                 DeviceKind::Acid
@@ -570,14 +568,16 @@ fn the_repeat_random_cluster_fits_the_upper_row_at_every_scale() {
                 | DeviceKind::Juno
                 | DeviceKind::Tx81z
                 | DeviceKind::RePlayer
-                | DeviceKind::Chopper => (
-                    row_repeat_random::repeat_random_rect(&l, s),
-                    row_repeat_random::bars_cell(kind, &l, s),
-                ),
-            };
+                | DeviceKind::Chopper => {}
+            }
+            let (repeat, bars) = (b.repeat_random, b.bars);
+            assert!(
+                b.outer.contains_rect(repeat) && b.outer.contains_rect(bars),
+                "{kind:?} at {factor}x: cluster escapes the RANDOM box: {repeat:?}, {bars:?}"
+            );
             assert!(
                 l.perform_top.contains_rect(repeat) && l.perform_top.contains_rect(bars),
-                "{kind:?} at {factor}x: cluster escapes the upper row: {repeat:?}, {bars:?}"
+                "{kind:?} at {factor}x: cluster escapes the upper row"
             );
             assert!(
                 !repeat.intersects(bars),
@@ -589,14 +589,20 @@ fn the_repeat_random_cluster_fits_the_upper_row_at_every_scale() {
             );
             if let DeviceKind::Chopper = kind {
                 let reset = row_repeat_random::reset_cell(&l, s);
-                let amount = perform::cell(l.perform.area, perform::Perform::Scale);
+                let amount = b.scale;
                 assert!(
                     l.perform_top.contains_rect(reset),
                     "CHOPPER at {factor}x: RESET escapes the upper row: {reset:?}"
                 );
                 assert!(
-                    !reset.intersects(repeat) && !reset.intersects(bars),
-                    "CHOPPER at {factor}x: RESET overlaps the cluster"
+                    reset.right() <= b.outer.left() + 0.01,
+                    "CHOPPER at {factor}x: RESET is not left of the RANDOM box"
+                );
+                assert!(
+                    !reset.intersects(b.outer)
+                        && !reset.intersects(repeat)
+                        && !reset.intersects(bars),
+                    "CHOPPER at {factor}x: RESET overlaps the box or cluster"
                 );
                 assert!(
                     !reset.intersects(l.perform.area),
@@ -612,7 +618,9 @@ fn the_repeat_random_cluster_fits_the_upper_row_at_every_scale() {
                 let restart = replayer_panel::restart_rect(&l, s);
                 for (name, key) in [("REPITCH", repitch), ("RESTART", restart)] {
                     assert!(
-                        !repeat.intersects(key) && !bars.intersects(key),
+                        !repeat.intersects(key)
+                            && !bars.intersects(key)
+                            && !b.outer.intersects(key),
                         "RePlayer at {factor}x: cluster overlaps {name}"
                     );
                 }
@@ -627,8 +635,8 @@ fn the_repeat_random_toggle_and_bars_stepper_drive_state_on_every_face() {
         let (mut panel, shared) = face(kind);
         let ctx = Context::default();
         let l = layout(screen());
-        let s = scale(screen());
-        let toggle = row_repeat_random::repeat_random_rect(&l, s);
+        let b = random_box::layout(&l, kind);
+        let toggle = b.repeat_random;
         run_on(&ctx, &mut panel, &shared, vec![]);
         assert!(
             !shared.repeat_random(),
@@ -661,12 +669,13 @@ fn the_repeat_random_toggle_and_bars_stepper_drive_state_on_every_face() {
         let ctx = Context::default();
         let l = layout(screen());
         let s = scale(screen());
-        let cell = row_repeat_random::bars_cell(kind, &l, s);
+        let b = random_box::layout(&l, kind);
+        let cell = b.bars;
         assert!(
-            (cell.height() - row_repeat_random::repeat_random_rect(&l, s).height()).abs() < 0.01,
+            (cell.height() - b.repeat_random.height()).abs() < 0.01,
             "{kind:?}: BARS is the same height as the REPEAT RANDOM button"
         );
-        let selector = row_repeat_random::bars_layout(cell, s);
+        let selector = random_box::bars_layout(cell, s);
         assert!(
             (selector.display.height() - cell.height()).abs() < 0.01,
             "{kind:?}: the BARS well fills the button height"

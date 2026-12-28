@@ -13,7 +13,7 @@ use acid_app::ui::dispatch::{self, Handled};
 use acid_app::ui::learn::Step;
 use acid_app::ui::shortcuts::{self, Shortcut};
 use acid_app::ui::strip::StripCell;
-use acid_app::ui::{PanelState, layout, perform, row_repeat_random, switches, theme, transport};
+use acid_app::ui::{PanelState, layout, perform, random_box, switches, theme, transport};
 use acid_core::bank::PatternBank;
 use acid_core::pattern::{Grid, Pattern, Step as PatternStep};
 use acid_core::pitch::Pitch;
@@ -485,22 +485,15 @@ fn holding_shift_reveals_each_shortcuts_letter_and_release_returns_the_legend() 
     let l = layout::layout(design_screen());
     let s = layout::scale(design_screen());
     let palette = theme::palette(Scheme::Black);
+    let b = random_box::layout(&l, DeviceKind::PolySampler);
     let cases = [
         (
             layout::control_rect(perform::cell(l.perform.area, perform::Perform::Clear)),
             "CLEAR",
             'C',
         ),
-        (
-            layout::control_rect(perform::cell(l.perform.area, perform::Perform::Randomise)),
-            "RANDOM",
-            'R',
-        ),
-        (
-            row_repeat_random::repeat_random_rect(&l, s),
-            "REPEAT RANDOM",
-            'N',
-        ),
+        (layout::control_rect(b.now), "NOW R", 'R'),
+        (b.repeat_random, "REPEAT RANDOM", 'N'),
         (
             transport::cell(l.transport, transport::Cell::Grid),
             "GRID",

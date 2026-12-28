@@ -1,0 +1,551 @@
+//! The bordered `RANDOM` section in the performance band: its geometry, its painted legs and its controls,
+//! driven through `draw_panel`.
+
+use acid_app::device::DeviceKind;
+use acid_app::state::SharedState;
+use acid_app::ui::layout::{self, layout, patch_cell, scale};
+use acid_app::ui::{PanelState, boxed, random_box, row_repeat_random, theme};
+use eframe::egui::{Context, Event, Modifiers, Pos2, Rect, vec2};
+
+mod common;
+use common::*;
+
+/// Whether this kind has the shared `RANDOM` box: every face except the drum machine.
+fn has_random_box(kind: DeviceKind) -> bool {
+    match kind {
+        DeviceKind::Drums => false,
+        DeviceKind::Acid
+        | DeviceKind::Sampler
+        | DeviceKind::PolySampler
+        | DeviceKind::Fm
+        | DeviceKind::Juno
+        | DeviceKind::Tx81z
+        | DeviceKind::RePlayer
+        | DeviceKind::Chopper => true,
+    }
+}
+
+fn frame_at(
+    ctx: &Context,
+    screen_rect: Rect,
+    panel: &mut PanelState,
+    shared: &SharedState,
+) -> eframe::egui::FullOutput {
+    run_frame(ctx, screen_rect, panel, shared, vec![])
+}
+
+fn drag(
+    ctx: &Context,
+    screen_rect: Rect,
+    panel: &mut PanelState,
+    shared: &SharedState,
+    at: Pos2,
+    dy: f32,
+) {
+    run_in(ctx, screen_rect, panel, shared, vec![]);
+    run_in(
+        ctx,
+        screen_rect,
+        panel,
+        shared,
+        vec![Event::PointerMoved(at), press(at, Modifiers::default())],
+    );
+    run_in(
+        ctx,
+        screen_rect,
+        panel,
+        shared,
+        vec![Event::PointerMoved(at - vec2(0.0, dy))],
+    );
+    run_in(ctx, screen_rect, panel, shared, vec![release(at)]);
+}
+
+#[test]
+fn the_random_box_is_one_lfo_box_wide_and_two_tall_on_every_non_drum_face() {
+    let screen_rect = design_screen();
+    let l = layout(screen_rect);
+    let rows = layout::knob_rows(l.knobs.area);
+    let lfo_width = rows.lfo[0].area.width();
+    for kind in DeviceKind::ALL {
+        let b = random_box::layout(&l, kind);
+        if !has_random_box(kind) {
+            assert_eq!(b.outer, Rect::NOTHING, "{kind:?} has no RANDOM box");
+            assert_eq!(b.heading, Rect::NOTHING);
+            assert_eq!(b.repeat_random, Rect::NOTHING);
+            assert_eq!(b.bars, Rect::NOTHING);
+            assert_eq!(b.now, Rect::NOTHING);
+            assert_eq!(b.density, Rect::NOTHING);
+            assert_eq!(b.scale, Rect::NOTHING);
+
+            let (mut panel, shared) = face(kind);
+            let ctx = Context::default();
+            let output = frame_at(&ctx, screen_rect, &mut panel, &shared);
+            let texts = painted_text(&output);
+            for absent in ["RANDOM", "NOW", "REPEAT RANDOM", "BARS"] {
+                assert!(
+                    !texts.iter().any(|line| line == absent),
+                    "{kind:?} paints no {absent:?}: {texts:?}"
+                );
+            }
+            continue;
+        }
+
+        assert!(
+            (b.outer.width() - lfo_width).abs() < 0.01,
+            "{kind:?}: box width {} is not one LFO box wide ({lfo_width})",
+            b.outer.width()
+        );
+        assert!(
+            (b.outer.width() - boxed::column_width(l.perform.area.width())).abs() < 0.01,
+            "{kind:?}: box width is not the derived column width"
+        );
+        assert!(
+            (b.outer.height() - 2.0 * boxed::BOX_HEIGHT).abs() < 0.01,
+            "{kind:?}: box height {} is not two LFO boxes tall",
+            b.outer.height()
+        );
+        assert!(
+            (b.outer.width() - 312.0).abs() < 0.01,
+            "{kind:?}: box width at design is {}",
+            b.outer.width()
+        );
+        assert!((b.outer.right() - l.perform.area.right()).abs() < 0.01);
+        assert!((b.outer.top() - l.perform_top.top()).abs() < 0.01);
+        assert!((b.outer.bottom() - l.perform.area.bottom()).abs() < 0.01);
+        assert!(
+            (b.outer.left() - 652.0).abs() < 0.01,
+            "{kind:?}: box left is {} not 652 design px",
+            b.outer.left()
+        );
+        assert!(l.perform_top.union(l.perform.area).contains_rect(b.outer));
+
+        // The cells sit in the two rows and clear of each other and the border.
+        assert!(b.outer.contains_rect(b.heading));
+        assert!(b.outer.contains_rect(b.repeat_random));
+        assert!(b.outer.contains_rect(b.bars));
+        assert!(b.outer.contains_rect(b.now));
+        assert!(b.outer.contains_rect(b.density));
+        assert!(b.outer.contains_rect(b.scale));
+        for row in [
+            [b.heading, b.repeat_random, b.bars],
+            [b.now, b.density, b.scale],
+        ] {
+            for pair in row.windows(2) {
+                assert!(!pair[0].intersects(pair[1]), "{kind:?}: row cells overlap");
+            }
+        }
+        assert!(b.repeat_random.bottom() < b.now.top());
+        assert!(b.bars.bottom() < b.now.top());
+
+        // The painted face: border at the outer rect, title top-left, rows labelled.
+        let (mut panel, shared) = face(kind);
+        let ctx = Context::default();
+        let output = frame_at(&ctx, screen_rect, &mut panel, &shared);
+        let border = theme::BLACK.silkscreen.gamma_multiply(0.7);
+        assert!(
+            painted_strokes(&output).iter().any(|(rect, stroke)| {
+                stroke.color == border
+                    && (rect.min - b.outer.min).length() < 0.5
+                    && (rect.max - b.outer.max).length() < 0.5
+            }),
+            "{kind:?}: no border painted at the RANDOM box"
+        );
+
+        let placed = painted_text_rects(&output);
+        let title_rect = placed
+            .iter()
+            .find(|(_, text)| text == "RANDOM")
+            .map(|(rect, _)| *rect)
+            .unwrap_or_else(|| panic!("{kind:?}: no RANDOM heading painted"));
+        assert!(
+            b.outer.contains_rect(title_rect),
+            "{kind:?}: RANDOM title {title_rect:?} escapes the box {:?}",
+            b.outer
+        );
+        assert!(
+            title_rect.center().x < b.outer.center().x
+                && title_rect.center().y < b.outer.center().y,
+            "{kind:?}: RANDOM title is not in the top-left corner"
+        );
+        assert_eq!(
+            placed.iter().filter(|(_, text)| text == "RANDOM").count(),
+            1,
+            "{kind:?}: there is one RANDOM heading and no old RANDOM button caption"
+        );
+
+        let centre_in = |cell: Rect, wanted: &str| {
+            placed.iter().any(|(rect, text)| {
+                text == wanted && cell.contains_rect(*rect) && rect.center().y <= cell.bottom()
+            })
+        };
+        assert!(
+            centre_in(b.repeat_random, "REPEAT RANDOM"),
+            "{kind:?}: REPEAT RANDOM is not in its top-row cell"
+        );
+        assert!(
+            centre_in(b.bars, "BARS"),
+            "{kind:?}: BARS is not in its top-row cell"
+        );
+        assert!(
+            centre_in(b.now, "NOW"),
+            "{kind:?}: NOW is not in its bottom-row cell"
+        );
+        assert!(
+            placed
+                .iter()
+                .any(|(rect, text)| { b.density.contains_rect(*rect) && text.ends_with('%') }),
+            "{kind:?}: the density dial's value is not in its bottom-row cell"
+        );
+        match kind {
+            DeviceKind::Chopper => assert!(
+                centre_in(b.scale, "AMOUNT"),
+                "CHOPPER: AMOUNT is not in the box's scale cell"
+            ),
+            DeviceKind::Acid
+            | DeviceKind::Sampler
+            | DeviceKind::PolySampler
+            | DeviceKind::Fm
+            | DeviceKind::Juno
+            | DeviceKind::Tx81z
+            | DeviceKind::RePlayer => assert!(
+                centre_in(b.scale, panel.scale.name()),
+                "{kind:?}: the scale caption is not in its bottom-row cell"
+            ),
+            DeviceKind::Drums => unreachable!(),
+        }
+        let in_box: Vec<String> = placed
+            .iter()
+            .filter(|(rect, _)| b.outer.intersects(*rect))
+            .map(|(_, text)| text.clone())
+            .collect();
+        assert!(
+            in_box.iter().all(|line| line.is_ascii()),
+            "{kind:?}: the RANDOM box paints a non-ASCII line: {in_box:?}"
+        );
+    }
+}
+
+#[test]
+fn the_random_box_fits_its_band_and_clears_its_neighbours_at_every_scale() {
+    for window in [
+        Rect::from_min_size(Pos2::ZERO, vec2(700.0, 400.0)),
+        Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * 0.65),
+        design_screen(),
+        Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * 1.6),
+    ] {
+        let l = layout(window);
+        let s = scale(window);
+        let rows = layout::knob_rows(l.knobs.area);
+        let band = l.perform_top.union(l.perform.area);
+        let left_cells = layout::perform_cells(l.perform.area);
+        let patch = patch_cell(l.perform.area);
+        assert!(l.perform.area.contains_rect(patch));
+        for kind in DeviceKind::ALL {
+            let b = random_box::layout(&l, kind);
+            if !has_random_box(kind) {
+                assert_eq!(b.outer, Rect::NOTHING);
+                continue;
+            }
+            assert!(
+                band.contains_rect(b.outer),
+                "{kind:?} at {window:?}: box escapes the performance band"
+            );
+            assert!((b.outer.right() - band.right()).abs() < 0.01);
+            assert!((b.outer.top() - band.top()).abs() < 0.01);
+            assert!((b.outer.bottom() - band.bottom()).abs() < 0.01);
+            assert!(
+                (b.outer.width() - rows.lfo[0].area.width()).abs() < 0.01,
+                "{kind:?} at {window:?}: box is not one LFO box wide"
+            );
+            assert!(
+                (b.outer.height()
+                    - 2.0 * boxed::BOX_HEIGHT * band.height() / layout::PERFORM_BAND_HEIGHT)
+                    .abs()
+                    < 0.05,
+                "{kind:?} at {window:?}: box is not two LFO boxes tall"
+            );
+            for cell in &left_cells {
+                assert!(
+                    !cell.intersects(b.outer),
+                    "{kind:?} at {window:?}: a left-cluster cell reaches the RANDOM box"
+                );
+            }
+            assert!(
+                patch.left() > left_cells[layout::PERFORM_LEFT - 1].right()
+                    && patch.right() < b.outer.left(),
+                "{kind:?} at {window:?}: the patch select is not between the left cluster and the box"
+            );
+            assert!(!patch.intersects(b.outer));
+            for cell in &left_cells {
+                assert!(!cell.intersects(patch));
+            }
+            match kind {
+                DeviceKind::Acid
+                | DeviceKind::Sampler
+                | DeviceKind::PolySampler
+                | DeviceKind::Fm
+                | DeviceKind::Juno
+                | DeviceKind::Tx81z
+                | DeviceKind::RePlayer => {}
+                DeviceKind::Chopper => {
+                    let reset = row_repeat_random::reset_cell(&l, s);
+                    assert!(
+                        l.perform_top.contains_rect(reset),
+                        "CHOPPER at {window:?}: RESET escapes the upper row"
+                    );
+                    assert!(
+                        reset.right() <= b.outer.left() + 0.01,
+                        "CHOPPER at {window:?}: RESET is not left of the RANDOM box"
+                    );
+                    assert!(!reset.intersects(b.outer));
+                }
+                DeviceKind::Drums => unreachable!(),
+            }
+            if matches!(kind, DeviceKind::Sampler | DeviceKind::PolySampler) {
+                let stretch = acid_app::ui::sample_stretch::stretch_cell(&l, s);
+                let quality = acid_app::ui::sample_stretch::quality_cell(&l, s);
+                assert!(
+                    !stretch.intersects(b.outer) && !quality.intersects(b.outer),
+                    "{kind:?} at {window:?}: STRETCH/QUALITY overlap the RANDOM box"
+                );
+            }
+            match kind {
+                DeviceKind::RePlayer => {
+                    for key in [
+                        acid_app::ui::replayer_panel::repitch_rect(&l, s),
+                        acid_app::ui::replayer_panel::restart_rect(&l, s),
+                    ] {
+                        assert!(!key.intersects(b.outer));
+                    }
+                }
+                DeviceKind::Acid
+                | DeviceKind::Sampler
+                | DeviceKind::PolySampler
+                | DeviceKind::Fm
+                | DeviceKind::Juno
+                | DeviceKind::Tx81z
+                | DeviceKind::Chopper => {}
+                DeviceKind::Drums => unreachable!(),
+            }
+        }
+    }
+}
+
+#[test]
+fn clicking_now_rerolls_the_pattern_on_acid_sampler_and_chopper() {
+    for kind in [DeviceKind::Acid, DeviceKind::Sampler, DeviceKind::Chopper] {
+        let (mut panel, shared) = face(kind);
+        let ctx = Context::default();
+        let screen_rect = design_screen();
+        let b = random_box::layout(&layout(screen_rect), kind);
+        let before = shared.pattern();
+        panel.dirty = false;
+        click_in(
+            &ctx,
+            screen_rect,
+            &mut panel,
+            &shared,
+            layout::control_rect(b.now).center(),
+            Modifiers::default(),
+        );
+        assert_ne!(
+            shared.pattern(),
+            before,
+            "{kind:?}: NOW rolls a fresh pattern"
+        );
+        assert!(panel.dirty, "{kind:?}: NOW marks the session unsaved");
+    }
+}
+
+#[test]
+fn repeat_random_and_bars_work_from_their_box_cells() {
+    for kind in [DeviceKind::Acid, DeviceKind::Sampler] {
+        let (mut panel, shared) = face(kind);
+        let ctx = Context::default();
+        let screen_rect = design_screen();
+        let b = random_box::layout(&layout(screen_rect), kind);
+        run_in(&ctx, screen_rect, &mut panel, &shared, vec![]);
+        assert!(!shared.repeat_random());
+        click_in(
+            &ctx,
+            screen_rect,
+            &mut panel,
+            &shared,
+            b.repeat_random.center(),
+            Modifiers::default(),
+        );
+        assert!(
+            shared.repeat_random(),
+            "{kind:?}: REPEAT RANDOM toggles from its box cell"
+        );
+        assert!(panel.dirty);
+
+        let selector = random_box::bars_layout(b.bars, scale(screen_rect));
+        assert_eq!(shared.repeat_random_bars(), 1);
+        click_in(
+            &ctx,
+            screen_rect,
+            &mut panel,
+            &shared,
+            selector.up.center(),
+            Modifiers::default(),
+        );
+        assert_eq!(shared.repeat_random_bars(), 2);
+    }
+}
+
+#[test]
+fn the_box_dials_write_and_publish_density_and_scale() {
+    let screen_rect = design_screen();
+    let (mut panel, shared) = face(DeviceKind::Acid);
+    let ctx = Context::default();
+    let b = random_box::layout(&layout(screen_rect), DeviceKind::Acid);
+
+    let before_density = panel.density;
+    panel.dirty = false;
+    drag(
+        &ctx,
+        screen_rect,
+        &mut panel,
+        &shared,
+        b.density.center(),
+        30.0,
+    );
+    assert!(
+        panel.density > before_density,
+        "the DENSITY dial in the box turns up"
+    );
+    assert!(panel.dirty);
+    run_in(&ctx, screen_rect, &mut panel, &shared, vec![]);
+    assert!(
+        (shared.repeat_random_density() - panel.density).abs() < 1e-6,
+        "the box publishes DENSITY into the device"
+    );
+
+    let before_scale = panel.scale;
+    panel.dirty = false;
+    drag(
+        &ctx,
+        screen_rect,
+        &mut panel,
+        &shared,
+        b.scale.center(),
+        30.0,
+    );
+    assert_ne!(panel.scale, before_scale, "the SCALE dial in the box turns");
+    assert!(panel.dirty);
+    run_in(&ctx, screen_rect, &mut panel, &shared, vec![]);
+    assert_eq!(
+        shared.repeat_random_scale(),
+        panel.scale,
+        "the box publishes SCALE into the device"
+    );
+}
+
+#[test]
+fn the_chopper_reset_sits_left_of_the_box_and_resets_the_break() {
+    use acid_core::pattern::Grid;
+
+    let screen_rect = design_screen();
+    let l = layout(screen_rect);
+    let s = scale(screen_rect);
+    let b = random_box::layout(&l, DeviceKind::Chopper);
+    let reset = row_repeat_random::reset_cell(&l, s);
+    assert!(
+        reset.right() <= b.outer.left(),
+        "CHOPPER RESET stays outside and left of the RANDOM box"
+    );
+    assert!(!reset.intersects(b.outer));
+
+    let (mut panel, shared) = face(DeviceKind::Chopper);
+    let ctx = Context::default();
+    let mut scrambled = acid_core::pattern::Pattern::empty_in(Grid::Sixteenth);
+    scrambled.add_note(acid_core::pattern::Note::new(
+        acid_core::pitch::Pitch::C,
+        3,
+        100,
+        false,
+        2,
+        1,
+    ));
+    shared.set_pattern(std::sync::Arc::new(scrambled));
+    panel.pattern = shared.pattern();
+    click_in(
+        &ctx,
+        screen_rect,
+        &mut panel,
+        &shared,
+        reset.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(
+        *shared.pattern(),
+        acid_core::chopper::play_in_order(Grid::Sixteenth),
+        "RESET restores the whole break in order"
+    );
+}
+
+#[test]
+fn the_chopper_amount_dial_in_the_box_still_learns_and_changes_state() {
+    use acid_app::chopper_control::ChopperControl;
+    use acid_app::ui::learn::Step;
+    use acid_app::ui::panel;
+
+    let screen_rect = design_screen();
+    let l = layout(screen_rect);
+    let s = scale(screen_rect);
+    let b = random_box::layout(&l, DeviceKind::Chopper);
+    let target_colour = theme::palette(acid_app::device::Scheme::Black).learn_target;
+
+    let (mut panel, shared) = face(DeviceKind::Chopper);
+    let ctx = Context::default();
+    let target = ChopperControl::Amount.learn_target(panel.face_device());
+    panel.learn = Step::Choosing;
+    let frame = run_frame(
+        &ctx,
+        screen_rect,
+        &mut panel,
+        &shared,
+        vec![Event::PointerMoved(b.scale.center())],
+    );
+    let bounds = panel::learn_highlight_bounds(b.scale, s);
+    assert!(
+        painted_strokes(&frame).iter().any(|(drawn, stroke)| {
+            stroke.color == target_colour
+                && (drawn.center() - bounds.center()).length() < 1.0
+                && (drawn.width() - bounds.width()).abs() < 1.0
+                && (drawn.height() - bounds.height()).abs() < 1.0
+        }),
+        "CHOPPER AMOUNT wears its learn outline in the RANDOM box"
+    );
+    click_in(
+        &ctx,
+        screen_rect,
+        &mut panel,
+        &shared,
+        b.scale.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(
+        panel.learn,
+        Step::Listening(target),
+        "clicking AMOUNT in the box picks its learn target"
+    );
+    acid_app::ui::learn::cancel(&panel.performance);
+    panel.learn = Step::Idle;
+
+    // And the dial writes the shared AMOUNT.
+    let before = shared.chopper_amount();
+    drag(
+        &ctx,
+        screen_rect,
+        &mut panel,
+        &shared,
+        b.scale.center(),
+        45.0,
+    );
+    assert!(
+        (shared.chopper_amount() - before).abs() > 0.01,
+        "turning AMOUNT changes the chopper's amount"
+    );
+}

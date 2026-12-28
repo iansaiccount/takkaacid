@@ -160,9 +160,9 @@ catalogue! {
     OctaveDown => Tip { title: "OCT -", what: "Moves the whole pattern an octave down. Notes below the range play as rests.", shortcut: None },
     OctaveUp => Tip { title: "OCT +", what: "Moves the whole pattern an octave up. Notes above the range play as rests.", shortcut: None },
     Shuffle => Tip { title: "SHUFFLE", what: "Pushes every second step late as the knob comes up. LEARN can give it a controller.", shortcut: None },
-    Randomise => Tip { title: "RANDOM", what: "Rerolls the pattern: a line on the 303 and sampler, a chord progression on a PolySampler or FM machine. Accents and slides stay.", shortcut: Some("shift+R: reroll the pattern") },
-    Density => Tip { title: "DENSITY", what: "How full RANDOM makes a pattern: sparse at the left, dense at the right. On a roll face it chooses between two, four or eight chords across the bar.", shortcut: None },
-    Scale => Tip { title: "SCALE", what: "Which notes RANDOM may use, rooted on C. Turning it never changes the pattern in front of you.", shortcut: None },
+    Randomise => Tip { title: "NOW", what: "Generate a random pattern now: a line on the 303 and sampler, a chord progression on a PolySampler or FM machine. Accents and slides stay.", shortcut: Some("shift+R: generate a random pattern now") },
+    Density => Tip { title: "DENSITY", what: "How full NOW makes a pattern: sparse at the left, dense at the right. On a roll face it chooses between two, four or eight chords across the bar.", shortcut: None },
+    Scale => Tip { title: "SCALE", what: "Which notes NOW may use, rooted on C. Turning it never changes the pattern in front of you.", shortcut: None },
     /// The BPM readout.
     Tempo => Tip { title: "TEMPO", what: "How fast the sequencer runs, in BPM. Click it while LEARN is picking to teach a controller.", shortcut: Some("shift+up / down arrow: one BPM faster or slower") },
     Pattern => Tip { title: "PATTERN", what: "Which pattern is playing, bank and slot. Click it while LEARN is picking to teach a controller; the swap waits for the bar.", shortcut: Some("shift + left / right arrow: the previous or next pattern, at once") },
@@ -293,9 +293,9 @@ catalogue! {
     SampleQualityLive => Tip { title: "LIVE STRETCH", what: "LIVE stretch quality: the default and lighter-in-use WSOLA stretch engine per voice in the audio callback. The spectral workspace memory is still reserved per sample-player voice once the option exists (~0.6 MB each), so pick HI-Q when strings and pads matter more than CPU. With STRETCH off the sample plays as tape in either quality. Click to switch to HI-Q.", shortcut: None },
     SampleStretch => Tip { title: "STRETCH MODE", what: "When on, tempo sets the sample's duration while the keyboard, TUNING and transpose set its pitch, so a 1/16th sample stays a 1/16th at every tempo. The QUALITY key beside it picks LIVE or HI-Q; with STRETCH off the sample plays like tape in either quality: pitch and speed move together.", shortcut: None },
     ChopperSpeedMode => Tip { title: "SPEED MODE", what: "Tape-style SPEED mode: SPEED and the tempo repitch the break like a tape, so the note you play picks the slice rather than its pitch. Click to switch to STRETCH.", shortcut: None },
-    RepeatRandom => Tip { title: "REPEAT RANDOM", what: "When on, every BARS bars re-rolls the live pattern: the CHOPPER re-chops slices by AMOUNT, and the 303 and roll faces draw a fresh pattern from DENSITY and SCALE. Bars in between play unchanged. Turning it off commits the evolved pattern like a hand edit, so it saves.", shortcut: Some("shift+N: toggle REPEAT RANDOM") },
+    RepeatRandom => Tip { title: "REPEAT RANDOM", what: "When on, every BARS bars re-rolls the live pattern: the CHOPPER re-chops slices by AMOUNT, and the 303 and roll faces roll a fresh pattern from the RANDOM box's DENSITY and SCALE. Bars in between play unchanged. Turning it off commits the evolved pattern like a hand edit, so it saves.", shortcut: Some("shift+N: toggle REPEAT RANDOM") },
     RepeatRandomBars => Tip { title: "BARS", what: "How many bars pass between REPEAT RANDOM's rolls: one fires every bar, sixteen every sixteenth. Click the arrows to step from 1 to 16.", shortcut: None },
-    ChopperAmount => Tip { title: "AMOUNT", what: "How much REPEAT RANDOM changes when it fires: at the left nothing moves, at the right every step re-rolls its slice and gate.", shortcut: None },
+    ChopperAmount => Tip { title: "AMOUNT", what: "How much the RANDOM box's REPEAT RANDOM changes when it fires: at the left nothing moves, at the right every step re-rolls its slice and gate.", shortcut: None },
     ChopperReset => Tip { title: "RESET PATTERN", what: "Puts the pattern back to the whole break playing in order: slice 1 on cell 1, slice 2 on cell 2, and so on.", shortcut: None },
     BreakBank => Tip { title: "BREAK BANK", what: "Chooses which bank the break picker lists: one of the nine bundled genre banks, or your own breaks imported into the breaks store. Factory banks are read-only.", shortcut: None },
     BreakChoice => Tip { title: "BREAK CHOICE", what: "One break in the chosen bank. Clicking it loads the break's samples and bar markers into this CHOPPER and marks the song unsaved.", shortcut: None },
@@ -1120,6 +1120,30 @@ mod tests {
             "the STRETCH tip names the quality key: {}",
             Control::ChopperStretch.tip().what
         );
+    }
+
+    #[test]
+    fn the_now_tip_names_the_renamed_button() {
+        let now = Control::Randomise.tip();
+        assert_eq!(now.title, "NOW");
+        assert!(now.title.is_ascii() && now.what.is_ascii());
+        assert!(
+            now.what
+                .to_lowercase()
+                .contains("generate a random pattern now"),
+            "{}",
+            now.what
+        );
+        assert_eq!(now.shortcut, Some("shift+R: generate a random pattern now"));
+        for control in [Control::Density, Control::Scale] {
+            assert!(
+                control.tip().what.contains("NOW"),
+                "{control:?} should name NOW: {}",
+                control.tip().what
+            );
+        }
+        assert!(Control::RepeatRandom.tip().what.contains("RANDOM box"));
+        assert!(Control::ChopperAmount.tip().what.contains("RANDOM box"));
     }
 
     #[test]

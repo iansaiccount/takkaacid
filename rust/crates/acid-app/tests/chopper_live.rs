@@ -16,8 +16,8 @@ use acid_app::state::{AtomicF32, AudioStatus, DEFAULT_BPM, SharedState};
 use acid_app::ui::layout::{layout, roll_area, scale};
 use acid_app::ui::strip::StripCell;
 use acid_app::ui::{
-    PanelState, break_card, chopper_panel, dispatch, edit, knob, learn, panel, randomise, roll,
-    stepper, theme,
+    PanelState, break_card, chopper_panel, dispatch, edit, knob, learn, panel, random_box,
+    randomise, roll, stepper, theme,
 };
 use acid_app::wav;
 use acid_core::adsr::AmpEnvSettings;
@@ -645,10 +645,12 @@ fn the_chopper_face_draws_its_dials_speed_adsr_lfos_and_keys() {
         "LFO1",
         "LFO2",
         "NO BREAK",
+        "RANDOM",
         "REPEAT RANDOM",
         "AMOUNT",
         "BARS",
         "RESET",
+        "NOW",
     ] {
         assert!(
             text.iter().any(|line| line == wanted),
@@ -732,8 +734,8 @@ fn the_chopper_face_draws_its_dials_speed_adsr_lfos_and_keys() {
         );
         assert_eq!(
             amount,
-            acid_app::ui::perform::cell(l.perform.area, acid_app::ui::perform::Perform::Scale),
-            "AMOUNT sits in the shared row's SCALE cell"
+            random_box::layout(&l, DeviceKind::Chopper).scale,
+            "AMOUNT sits in the RANDOM box's scale cell"
         );
     }
     assert_eq!(

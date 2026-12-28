@@ -1,18 +1,19 @@
-//! The performance row: the controls in it, and the two clusters they hang off.
+//! The performance row: the controls in its left cluster, read by name.
 //!
 //! The row was a positional list — `l.perform.cells[..]` destructured into seven names in the drawing, and three test files
-//! that clicked `cells[2]`, `cells[3]` and `cells[4]` with a comment saying which control that was. A comment does not fail when
-//! a control is inserted, so this is the name instead, and the row's two cluster counts are read off the catalogue rather than
-//! kept beside it.
+//! that clicked `cells[2]`, `cells[3]` and `cells[4]` with a comment saying which control that was. A comment does not fail
+//! when a control is inserted, so this is the name instead, and the row's cluster count is read off the catalogue rather
+//! than kept beside it.
 //!
-//! The split is part of the catalogue and not of the geometry: which controls are *played* and which *shape the next roll* is a
-//! fact about the row, and `layout::perform_cells` should not have to know a control's name to count a cluster.
+//! The split is part of the catalogue and not of the geometry: which controls sit in the played left cluster is a fact
+//! about the row, and `layout::perform_cells` should not have to know a control's name to count it. The randomise,
+//! density and scale controls moved into the `RANDOM` box (`ui::random_box`).
 
 use eframe::egui::Rect;
 
 use super::layout;
 
-/// One control in the performance row, in drawing order: the played keys on the left, the right cluster on the right.
+/// One control in the performance row's left cluster, in drawing order.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum Perform {
     OctaveDown,
@@ -20,14 +21,11 @@ pub enum Perform {
     OctaveReadout,
     OctaveUp,
     Clear,
-    Randomise,
     Shuffle,
-    Density,
-    Scale,
 }
 
 impl Perform {
-    /// The left cluster: the things played while the pattern runs, including shuffle in the old randomise slot.
+    /// The left cluster: the things played while the pattern runs.
     pub const LEFT: [Perform; 5] = [
         Perform::OctaveDown,
         Perform::OctaveReadout,
@@ -36,22 +34,13 @@ impl Perform {
         Perform::Shuffle,
     ];
 
-    /// The right cluster: the controls that shape the next roll, with randomise in the old shuffle slot.
-    pub const RIGHT: [Perform; 3] = [Perform::Randomise, Perform::Density, Perform::Scale];
-
-    /// Every control, in drawing order: `LEFT` then `RIGHT`.
-    ///
-    /// Written out rather than built from the two arrays at compile time — a const concatenation reads worse than the test that
-    /// pins the two together, and the test is `the_left_cluster_is_the_played_keys_and_the_right_the_dials`.
-    pub const ALL: [Perform; 8] = [
+    /// Every control, in drawing order: the left cluster is the whole row.
+    pub const ALL: [Perform; 5] = [
         Perform::OctaveDown,
         Perform::OctaveReadout,
         Perform::OctaveUp,
         Perform::Clear,
         Perform::Shuffle,
-        Perform::Randomise,
-        Perform::Density,
-        Perform::Scale,
     ];
 
     /// Where the control sits in the row.
@@ -60,19 +49,6 @@ impl Perform {
             .iter()
             .position(|control| *control == self)
             .expect("every control is in ALL")
-    }
-
-    /// Whether this control hangs off the row's left wall. Written out rather than read off `index()`: two hand-kept facts
-    /// that could disagree are worse than one, and a match here fails to compile when a control is added.
-    pub fn in_the_left_cluster(self) -> bool {
-        match self {
-            Perform::OctaveDown
-            | Perform::OctaveReadout
-            | Perform::OctaveUp
-            | Perform::Clear
-            | Perform::Shuffle => true,
-            Perform::Randomise | Perform::Density | Perform::Scale => false,
-        }
     }
 }
 
@@ -110,10 +86,11 @@ pub fn octave_value(pattern: &acid_core::pattern::Pattern, note_face: bool) -> O
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ui::theme;
     use eframe::egui::Pos2;
     use eframe::egui::vec2;
 
-    /// The performance band at the design size: 980 wide less the 16 px side inset, 62 tall.
+    /// The shared performance row at the design size: 980 wide less the 16 px side inset, 62 tall.
     fn area() -> Rect {
         Rect::from_min_size(Pos2::ZERO, vec2(948.0, 62.0))
     }
@@ -152,51 +129,43 @@ mod tests {
             assert!(area().contains_rect(*rect), "{index} escapes the row");
             if index > 0 {
                 assert!(
-                    cells[index - 1].right() <= rect.left() + 0.01,
-                    "{index} overlaps"
+                    (rect.left() - cells[index - 1].right() - theme::GAP).abs() < 0.01,
+                    "{index} is not one gap right of its neighbour"
                 );
             }
         }
-        // The two clusters hang off their own walls, so the break between them is wider than the gap inside them — that
-        // break is the row's whole shape.
-        let inside = cells[1].left() - cells[0].right();
-        let between = cells[Perform::LEFT.len()].left() - cells[Perform::LEFT.len() - 1].right();
+        assert!((cells[0].left() - area().left()).abs() < 0.01);
         assert!(
-            between > inside + 1.0,
-            "the clusters must read as two groups: {inside} inside, {between} between"
+            cells[cells.len() - 1].right() < area().right() - area().width() / 4.0,
+            "the left cluster leaves the middle and the RANDOM box open"
         );
+        let width = cells[0].width();
+        assert!(cells.iter().all(|cell| (cell.width() - width).abs() < 0.5));
+        assert!(cells[0].width() < area().width() / 4.0);
     }
 
     #[test]
-    fn the_left_cluster_is_the_played_keys_and_the_right_the_dials() {
-        // `ALL` is `LEFT` then `RIGHT`: a control added to one cluster and not to the other fails here rather than drawing
-        // in the wrong group.
+    fn the_catalogue_is_the_five_left_cluster_controls() {
+        assert_eq!(Perform::ALL, Perform::LEFT);
+        assert_eq!(
+            Perform::ALL,
+            [
+                Perform::OctaveDown,
+                Perform::OctaveReadout,
+                Perform::OctaveUp,
+                Perform::Clear,
+                Perform::Shuffle,
+            ]
+        );
         for (index, control) in Perform::ALL.iter().enumerate() {
-            let side = if index < Perform::LEFT.len() {
-                Perform::LEFT[index]
-            } else {
-                Perform::RIGHT[index - Perform::LEFT.len()]
-            };
-            assert_eq!(*control, side, "ALL is LEFT then RIGHT at {index}");
-            assert_eq!(
-                control.in_the_left_cluster(),
-                index < Perform::LEFT.len(),
-                "{control:?} is on the wrong side of the break"
-            );
+            assert_eq!(control.index(), index);
+            assert_eq!(cell(area(), *control), layout::perform_cells(area())[index]);
         }
-        // And the geometry hears the catalogue's counts: one falsifiable line, because the three `layout::PERFORM_*` constants
-        // *are* these arrays' lengths and comparing them would restate the derivation rather than test it.
+        // The geometry hears the catalogue's length: one cell per left-cluster control.
         assert_eq!(
             layout::perform_cells(area()).len(),
             Perform::ALL.len(),
-            "the row draws one cell per control"
+            "the row draws one cell per left-cluster control"
         );
-    }
-    #[test]
-    fn shuffle_is_in_the_left_cluster_and_randomise_leads_the_right_cluster() {
-        assert_eq!(Perform::LEFT.last(), Some(&Perform::Shuffle));
-        assert_eq!(Perform::RIGHT.first(), Some(&Perform::Randomise));
-        assert!(Perform::Shuffle.in_the_left_cluster());
-        assert!(!Perform::Randomise.in_the_left_cluster());
     }
 }

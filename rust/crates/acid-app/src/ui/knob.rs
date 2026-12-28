@@ -371,14 +371,12 @@ mod tests {
     fn the_performance_small_face_is_42px_at_design_and_fits_its_cell_at_65_percent() {
         for (window, s) in [(theme::DESIGN_SIZE, 1.0), (theme::DESIGN_SIZE * 0.65, 0.65)] {
             let l = layout::layout(Rect::from_min_size(Pos2::ZERO, window));
-            let mut cells = Vec::new();
-            for which in [
-                crate::ui::perform::Perform::Shuffle,
-                crate::ui::perform::Perform::Density,
-                crate::ui::perform::Perform::Scale,
-            ] {
-                cells.push(crate::ui::perform::cell(l.perform.area, which));
-            }
+            let box_rect = crate::ui::random_box::layout(&l, crate::device::DeviceKind::Acid);
+            let cells = vec![
+                crate::ui::perform::cell(l.perform.area, crate::ui::perform::Perform::Shuffle),
+                box_rect.density,
+                box_rect.scale,
+            ];
             for cell in cells {
                 let face = small_face(cell, l.knobs.area.height(), s);
                 assert!(cell.contains_rect(face.rect), "{face:?} escapes {cell:?}");

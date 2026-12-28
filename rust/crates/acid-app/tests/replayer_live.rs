@@ -12,7 +12,7 @@ use acid_app::sample_stretch_control;
 use acid_app::state::SharedState;
 use acid_app::ui::layout::{layout, scale};
 use acid_app::ui::learn::Step;
-use acid_app::ui::row_repeat_random;
+use acid_app::ui::random_box;
 use acid_app::ui::sampler_panel;
 use acid_app::ui::theme;
 use acid_app::ui::{self, PanelState, SampleDoor, dispatch, panel, replayer_panel};
@@ -945,8 +945,9 @@ fn the_replayer_face_has_a_stretch_key() {
     let repitch = replayer_panel::repitch_rect(&l, s);
     let restart = replayer_panel::restart_rect(&l, s);
     let stretch = replayer_panel::stretch_rect(&l, s);
-    let repeat = row_repeat_random::repeat_random_rect(&l, s);
-    let bars = row_repeat_random::bars_cell(DeviceKind::RePlayer, &l, s);
+    let b = random_box::layout(&l, DeviceKind::RePlayer);
+    let repeat = b.repeat_random;
+    let bars = b.bars;
 
     for (label, rect) in [
         ("REPITCH", repitch),
@@ -1106,8 +1107,9 @@ fn the_replayer_face_has_a_quality_key() {
     let restart = replayer_panel::restart_rect(&l, s);
     let stretch = replayer_panel::stretch_rect(&l, s);
     let quality = replayer_panel::quality_rect(&l, s);
-    let repeat = row_repeat_random::repeat_random_rect(&l, s);
-    let bars = row_repeat_random::bars_cell(DeviceKind::RePlayer, &l, s);
+    let b = random_box::layout(&l, DeviceKind::RePlayer);
+    let repeat = b.repeat_random;
+    let bars = b.bars;
 
     let keys = [
         ("REPITCH", repitch),

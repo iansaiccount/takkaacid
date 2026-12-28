@@ -6,6 +6,7 @@ use acid_app::state::SharedState;
 use acid_app::ui::PanelState;
 use acid_app::ui::layout::{control_rect, knob_rows, layout, patch_cell};
 use acid_app::ui::perform::{self, Perform};
+use acid_app::ui::random_box;
 use acid_app::ui::theme;
 use eframe::egui::{Context, FullOutput, Modifiers};
 
@@ -74,7 +75,13 @@ fn the_box_borders_are_drawn_at_their_layout_boxes() {
     let output = frame(&ctx, &mut panel, &shared);
     let l = layout(design_screen());
     let rows = knob_rows(l.knobs.area);
-    let expected = [rows.env.area, rows.lfo[0].area, rows.lfo[1].area];
+    let random_box_rect = random_box::layout(&l, DeviceKind::Sampler).outer;
+    let expected = [
+        rows.env.area,
+        rows.lfo[0].area,
+        rows.lfo[1].area,
+        random_box_rect,
+    ];
     let strokes = painted_strokes(&output);
     let border = theme::BLACK.silkscreen.gamma_multiply(0.7);
     for target in expected {
@@ -87,37 +94,34 @@ fn the_box_borders_are_drawn_at_their_layout_boxes() {
             "no border painted at {target:?}"
         );
     }
-    // The right performance cluster has no border now that AUTO is gone.
-    let randomise = perform::cell(l.perform.area, Perform::Randomise);
-    let right = perform::cell(l.perform.area, Perform::Scale);
+    // The RANDOM box is the only bordered performance-band section now.
+    let random_box_rect = random_box::layout(&l, DeviceKind::Sampler).outer;
     assert!(
-        !strokes.iter().any(|(rect, stroke)| {
+        strokes.iter().any(|(rect, stroke)| {
             stroke.color == border
-                && (rect.top() - l.perform.area.top()).abs() < 0.5
-                && (rect.bottom() - l.perform.area.bottom()).abs() < 0.5
-                && rect.left() <= randomise.left()
-                && rect.right() >= right.right()
-                && (rect.width() - 3.0 * right.width()).abs() < 30.0
+                && (rect.min - random_box_rect.min).length() < 0.5
+                && (rect.max - random_box_rect.max).length() < 0.5
         }),
-        "a group border should not surround the right cluster"
+        "the RANDOM box border is painted at its outer rect"
     );
 }
 
 #[test]
-fn shuffle_is_on_the_left_and_randomise_on_the_right() {
+fn shuffle_is_on_the_left_and_now_sits_in_the_random_box() {
     let (mut panel, shared) = face(DeviceKind::Sampler);
     let ctx = Context::default();
     let _ = frame(&ctx, &mut panel, &shared);
     let l = layout(design_screen());
     let shuffle = perform::cell(l.perform.area, Perform::Shuffle);
-    let randomise = perform::cell(l.perform.area, Perform::Randomise);
+    let b = random_box::layout(&l, DeviceKind::Sampler);
+    let now = b.now;
     assert!(
-        shuffle.right() < randomise.left(),
-        "SHUFFLE belongs to the left cluster and RANDOM to the right"
+        shuffle.right() < b.outer.left(),
+        "SHUFFLE belongs to the left cluster and the RANDOM box to the right"
     );
     assert!(
-        (randomise.height() - l.perform.area.height()).abs() < 0.01,
-        "controls still share the row-height cell for the small face"
+        (now.height() - l.perform.area.height()).abs() < 0.01,
+        "box controls share the row-height cell for the small face"
     );
 
     // The shuffle cell still writes the shared swing atomic.
@@ -132,20 +136,20 @@ fn shuffle_is_on_the_left_and_randomise_on_the_right() {
     );
     assert!((shared.swing.get() - before).abs() > 0.02);
 
-    // The RANDOM cell on the right still rolls the pattern.
+    // The box's NOW key still rolls the pattern.
     let before = *shared.pattern();
     click_in(
         &ctx,
         design_screen(),
         &mut panel,
         &shared,
-        control_rect(randomise).center(),
+        control_rect(now).center(),
         Modifiers::default(),
     );
     assert_ne!(
         *shared.pattern(),
         before,
-        "RANDOM on the right rolls the pattern"
+        "NOW in the RANDOM box rolls the pattern"
     );
 }
 
@@ -162,6 +166,11 @@ fn rectangular_keys_are_44px_on_the_performance_and_switch_rows() {
             "{which:?} key height"
         );
     }
+    let now = random_box::layout(&l, DeviceKind::Sampler).now;
+    assert!(
+        (control_rect(now).height() - 44.0).abs() < 0.01,
+        "NOW key height"
+    );
     for switch in acid_app::ui::switches::shown(DeviceKind::Sampler) {
         let rect = acid_app::ui::switches::cell(DeviceKind::Sampler, l.switches, switch);
         assert!((rect.height() - 44.0).abs() < 0.01, "{switch:?} key height");
@@ -177,9 +186,14 @@ fn the_patch_select_sits_between_the_performance_clusters_and_opens_the_card() {
         let l = layout(design_screen());
         let patch = patch_cell(l.perform.area);
         let cells = acid_app::ui::layout::perform_cells(l.perform.area);
+        let b = random_box::layout(&l, kind);
         assert!(
             cells.iter().all(|cell| !cell.intersects(patch)),
             "{kind:?}: patch select overlaps a performance control"
+        );
+        assert!(
+            patch.right() < b.outer.left() && !patch.intersects(b.outer),
+            "{kind:?}: patch select overlaps the RANDOM box"
         );
         click_in(
             &ctx,

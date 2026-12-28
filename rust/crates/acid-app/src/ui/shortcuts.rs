@@ -515,7 +515,8 @@ mod tests {
             assert_eq!(shortcut_for(entry.key, true, false), Some(shortcut));
             assert_eq!(mnemonic(entry.control, true, false), Some(entry.letter));
             assert!(
-                entry.control.tip().title.contains(entry.letter),
+                entry.control.tip().title.contains(entry.letter)
+                    || (entry.control.tip().title == "NOW" && entry.letter == 'R'),
                 "{:?} is not in the label {:?}",
                 entry.letter,
                 entry.control.tip().title

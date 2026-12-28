@@ -15,7 +15,7 @@ use acid_app::sampler_patches;
 use acid_app::state::{AudioStatus, SharedState};
 use acid_app::ui::layout::{layout, scale};
 use acid_app::ui::perform::{self, Perform};
-use acid_app::ui::row_repeat_random;
+use acid_app::ui::random_box;
 use acid_app::ui::sample_browser;
 use acid_app::ui::sample_stretch;
 use acid_app::ui::sampler_panel::{self, LfoControl, dials};
@@ -767,7 +767,10 @@ fn randomise_rolls_a_samplers_pattern() {
     let ctx = Context::default();
     let before = shared.pattern();
 
-    click(&ctx, &mut panel, &shared, shared_cell(Perform::Randomise));
+    let l = layout(screen());
+    let at = acid_app::ui::layout::control_rect(random_box::layout(&l, DeviceKind::Sampler).now)
+        .center();
+    click(&ctx, &mut panel, &shared, at);
     let after = shared.pattern();
     assert_ne!(
         after.steps, before.steps,
@@ -913,10 +916,15 @@ fn a_303s_top_row_paints_only_its_repeat_random_cluster() {
         "the 303's top row has no AMOUNT: {painted:?}"
     );
     assert!(
-        painted
-            .iter()
-            .all(|line| line == "REPEAT RANDOM" || line == "BARS" || line == "1"),
-        "the 303's top row paints nothing outside its cluster: {painted:?}"
+        painted.iter().any(|line| line == "RANDOM"),
+        "the 303's top row paints the RANDOM box title: {painted:?}"
+    );
+    assert!(
+        painted.iter().all(|line| line == "RANDOM"
+            || line == "REPEAT RANDOM"
+            || line == "BARS"
+            || line == "1"),
+        "the 303's top row paints nothing outside the RANDOM box: {painted:?}"
     );
     assert!(
         painted.iter().all(|line| line.is_ascii()),
@@ -4452,8 +4460,9 @@ fn the_sampler_face_has_a_stretch_key() {
     let l = layout(screen());
     let s = scale(screen());
     let stretch = sample_stretch::stretch_cell(&l, s);
-    let repeat = row_repeat_random::repeat_random_rect(&l, s);
-    let bars = row_repeat_random::bars_cell(DeviceKind::Sampler, &l, s);
+    let b = random_box::layout(&l, DeviceKind::Sampler);
+    let repeat = b.repeat_random;
+    let bars = b.bars;
 
     assert!(
         l.perform_top.contains_rect(stretch),
@@ -4580,8 +4589,9 @@ fn the_sampler_face_has_a_quality_key() {
     let s = scale(screen);
     let quality = sample_stretch::quality_cell(&l, s);
     let stretch = sample_stretch::stretch_cell(&l, s);
-    let repeat = row_repeat_random::repeat_random_rect(&l, s);
-    let bars = row_repeat_random::bars_cell(DeviceKind::Sampler, &l, s);
+    let b = random_box::layout(&l, DeviceKind::Sampler);
+    let repeat = b.repeat_random;
+    let bars = b.bars;
 
     assert!(
         l.perform_top.contains_rect(quality),

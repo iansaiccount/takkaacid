@@ -32,6 +32,7 @@ pub mod patch_card;
 pub mod pattern_swap;
 pub mod perform;
 pub mod performance;
+pub mod random_box;
 pub mod randomise;
 pub mod replayer_panel;
 pub mod roll;

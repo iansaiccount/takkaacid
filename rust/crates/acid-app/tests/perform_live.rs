@@ -1,9 +1,11 @@
 //! The performance row: octave transpose, shuffle and randomise, driven through the panel.
 
+use acid_app::device::DeviceKind;
 use acid_app::state::SharedState;
 use acid_app::ui::PanelState;
-use acid_app::ui::layout::layout;
+use acid_app::ui::layout::{control_rect, layout};
 use acid_app::ui::perform;
+use acid_app::ui::random_box;
 use acid_core::pattern::{Grid, Pattern, Step};
 use acid_core::pitch::Pitch;
 use eframe::egui::{Context, Event, Modifiers, Pos2, vec2};
@@ -11,9 +13,19 @@ use eframe::egui::{Context, Event, Modifiers, Pos2, vec2};
 mod common;
 use common::*;
 
-/// The rect of one control in the performance row, asked for by name.
+/// The centre of one control in the performance row's left cluster, asked for by name.
 fn cell(which: perform::Perform) -> Pos2 {
     perform::cell(layout(screen()).perform.area, which).center()
+}
+
+/// The `RANDOM` box on the default acid face.
+fn box_layout() -> random_box::RandomBoxLayout {
+    random_box::layout(&layout(screen()), DeviceKind::Acid)
+}
+
+/// The centre of the box's `NOW` key.
+fn now_centre() -> Pos2 {
+    control_rect(box_layout().now).center()
 }
 
 fn lit_shared() -> std::sync::Arc<SharedState> {
@@ -85,7 +97,7 @@ fn randomise_rerolls_the_whole_pattern() {
     let mut panel = PanelState::default();
     let before = shared.pattern();
 
-    click(&ctx, &mut panel, &shared, cell(perform::Perform::Randomise));
+    click(&ctx, &mut panel, &shared, now_centre());
     let after = shared.pattern();
 
     assert_ne!(after, before, "nothing was randomised");
@@ -132,14 +144,7 @@ fn an_empty_pattern_survives_the_octave_keys() {
 }
 
 /// Drag a knob in a performance cell: a warm-up frame, the press, then the move.
-fn drag(
-    ctx: &Context,
-    panel: &mut PanelState,
-    shared: &SharedState,
-    which: perform::Perform,
-    dy: f32,
-) {
-    let at = cell(which);
+fn drag(ctx: &Context, panel: &mut PanelState, shared: &SharedState, at: Pos2, dy: f32) {
     run_on(ctx, panel, shared, vec![]);
     run_on(
         ctx,
@@ -164,7 +169,13 @@ fn the_density_knob_sets_how_full_a_roll_is() {
     let mut panel = PanelState::default();
     assert_eq!(panel.density, acid_app::ui::randomise::DEFAULT_DENSITY);
 
-    drag(&ctx, &mut panel, &shared, perform::Perform::Density, 30.0);
+    drag(
+        &ctx,
+        &mut panel,
+        &shared,
+        box_layout().density.center(),
+        30.0,
+    );
     assert!(
         panel.density > 0.5,
         "the knob should have turned up: {}",
@@ -174,7 +185,7 @@ fn the_density_knob_sets_how_full_a_roll_is() {
 
     // Dense enough to fill the pattern: every step sounds.
     panel.density = 1.0;
-    click(&ctx, &mut panel, &shared, cell(perform::Perform::Randomise));
+    click(&ctx, &mut panel, &shared, now_centre());
     assert!(shared.pattern().iter().all(|step| step.on));
 }
 
@@ -187,7 +198,7 @@ fn the_scale_knob_snaps_to_a_catalogue_entry() {
     let mut panel = PanelState::default();
     assert_eq!(panel.scale, Scale::Chromatic);
 
-    drag(&ctx, &mut panel, &shared, perform::Perform::Scale, 30.0);
+    drag(&ctx, &mut panel, &shared, box_layout().scale.center(), 30.0);
     assert_ne!(panel.scale, Scale::Chromatic, "the knob should have moved");
     // The face rests on a detent, never between two scales.
     assert_eq!(panel.scale_knob, scale_position(panel.scale));
@@ -205,7 +216,7 @@ fn randomise_obeys_the_density_and_scale() {
     panel.set_density(0.0);
     panel.set_scale(Scale::MinorPentatonic);
 
-    click(&ctx, &mut panel, &shared, cell(perform::Perform::Randomise));
+    click(&ctx, &mut panel, &shared, now_centre());
     let after = shared.pattern();
     let sounding: Vec<_> = after.steps.iter().filter(|step| step.on).collect();
     assert_eq!(

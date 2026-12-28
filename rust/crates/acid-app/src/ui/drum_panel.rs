@@ -776,11 +776,11 @@ mod tests {
         for cell in &cells {
             assert!(band.contains_rect(*cell), "a dial escapes the dial band");
         }
-        // 0.46 of the 176 px knob band is 80.96 px: the dial diameter stays ~63 px and the grid keeps ~297 px.
-        assert!((band.height() - 176.0 * 0.46).abs() < 0.01);
+        // 0.46 of the 164 px knob band leaves the grid the rest of the middle bands.
+        assert!((band.height() - layout::KNOB_BAND_HEIGHT * DIAL_BAND).abs() < 0.01);
         let grid = grid_area(&l);
         assert!(
-            (grid.height() - 297.0).abs() < 1.0,
+            (grid.height() - (l.steps.bottom() - band.bottom())).abs() < 0.01,
             "the grid is {} px tall",
             grid.height()
         );

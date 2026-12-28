@@ -159,9 +159,9 @@ fn a_roll_disarms_an_armed_clear() {
         "the first click arms it"
     );
 
-    let randomise = acid_app::ui::perform::cell(
-        acid_app::ui::layout::layout(screen()).perform.area,
-        acid_app::ui::perform::Perform::Randomise,
+    let l = acid_app::ui::layout::layout(screen());
+    let randomise = acid_app::ui::layout::control_rect(
+        acid_app::ui::random_box::layout(&l, acid_app::device::DeviceKind::Acid).now,
     )
     .center();
     click_with(&ctx, &mut panel, &shared, randomise, Modifiers::default());
