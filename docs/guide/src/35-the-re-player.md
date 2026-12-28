@@ -20,7 +20,7 @@ heading, `RATE`, `DEPTH` and `RETRIG` across the middle, and an `ON`/`OFF` switc
 gives zero modulation while its phase keeps running, and it is saved with the device, old sessions opening it `ON`). Below
 those is the shared performance row ([`10-performance-row`](10-performance-row.md)), with the sample heading in its open
 middle. The band's upper row holds the `REPITCH`, `RESTART`, `STRETCH` and `QUALITY` keys at the left; `REPITCH` and
-`RESTART` are lit at launch, `STRETCH` starts dark and `QUALITY` is `LIVE` lit. At the right is the bordered `RANDOM` box,
+`RESTART` are lit at launch, `STRETCH` starts dark reading `TAPE` and `QUALITY` is `LIVE` lit. At the right is the bordered `RANDOM` box,
 one LFO box wide and two LFO boxes high: `REPEAT RANDOM` and `BARS` in its top row, and `NOW`, `DENSITY` and `SCALE` in its
 bottom row. `ROLL` in the switch row opens the roll, exactly as on the
 other rolled faces; the mixer strip, effects, MIDI effects, pattern, bank and song all work as they do on a pitched track.
@@ -48,8 +48,8 @@ on and `STRETCH` on, these keyboard changes set pitch only and leave duration to
 off, a new note while the voice is still held and the sample is still advancing keeps its read position, retunes when
 `REPITCH` is on and restarts the amp and filter envelopes. If the voice is idle, already released (a release tail does not count), or its sample has reached the end, the note starts at `START` as usual.
 
-**`STRETCH` starts off** and clicking it toggles it (the key is lit when it is on) and marks the session unsaved. With
-`STRETCH` off the machine plays like a tape: the keyboard's pitch and the sample's playback speed move together, and the
+**`STRETCH` starts off**, reading `TAPE`; clicking it toggles it (the key reads `STRETCH` and is lit when it is on) and
+marks the session unsaved. With `STRETCH` off the machine plays like a tape: the keyboard's pitch and the sample's playback speed move together, and the
 session tempo does not alter the sample's read rate.
 
 With **`STRETCH` on**, pitch and duration are independent. The duration follows the session tempo relative to the default
@@ -59,12 +59,18 @@ repitching it. The keyboard (when `REPITCH` is on), `TUNING`, `TRANS`, glide and
 the duration. `STRETCH` is sampled at note-on: a sounding note keeps the mode it was struck with until the next note. It is
 saved with the session, and a session written before the key existed opens with `STRETCH` off.
 
-`STRETCH` and `REPITCH` are separate switches, and with `STRETCH` on they combine like this:
+`STRETCH` and `REPITCH` are separate switches, and the four combinations sound like this:
 
-- **`REPITCH` on + `STRETCH` on** — keys change pitch only, an octave up at C4 as before, `TUNING` and `TRANS` still
-  shift pitch, and duration follows the session tempo.
-- **`REPITCH` off + `STRETCH` on** — every key stays at the sample's native pitch (only `TUNING` and `TRANS` move the
-  pitch), while duration still follows the tempo relative to `130` BPM.
+| `REPITCH` | `STRETCH` | What you hear |
+|---|---|---|
+| on | off (launch default) | Chromatic tape: each key plays the sample faster or slower and higher or lower (C3 native, an octave up at C4); the session tempo is ignored. |
+| off | off | Fixed tape: every key plays the recording at its native pitch and speed, whatever note triggers it; the tempo is ignored, while `TUNING` and `TRANS` still shift it like tape. |
+| on | on | Keys change pitch only (an octave up at C4); duration follows the session tempo relative to `130` BPM. |
+| off | on | Every key stays at the sample's native pitch; duration still follows the session tempo, while `TUNING` and `TRANS` still move pitch. |
+
+`REPITCH` off + `STRETCH` on is the combination that holds the sample at its native pitch while the tempo drives
+duration; `REPITCH` on + `STRETCH` off is the launch default, a chromatic tape where the keyboard and speed move together
+and the tempo does nothing.
 
 **`QUALITY`** is the fourth key in the band's upper row, right of `STRETCH`, and chooses how `STRETCH` stretches while
 it is on. It launches on **`LIVE`** (lit) and clicking it toggles to **`HI-Q`** (dark) and back, marking the session

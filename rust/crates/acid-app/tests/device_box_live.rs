@@ -463,7 +463,7 @@ fn the_device_box_fits_at_every_scale_and_clears_its_neighbours() {
                         "{kind:?} at {window:?}: the patch heading does not fit its cell"
                     );
                     let cells = device_box::key_cells(&b, 2);
-                    for (cell, label) in [(cells[0], "STRETCH"), (cells[1], "LIVE")] {
+                    for (cell, label) in [(cells[0], "TAPE"), (cells[1], "LIVE")] {
                         assert!(
                             centre_in(&placed, cell, label),
                             "{kind:?} at {window:?}: {label} does not fit its key cell {cell:?}"
@@ -491,7 +491,7 @@ fn the_device_box_fits_at_every_scale_and_clears_its_neighbours() {
                     for (cell, label) in [
                         (cells[0], "REPITCH"),
                         (cells[1], "RESTART"),
-                        (cells[2], "STRETCH"),
+                        (cells[2], "TAPE"),
                         (cells[3], "LIVE"),
                     ] {
                         assert!(

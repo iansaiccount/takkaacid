@@ -141,8 +141,8 @@ where your hand left it whichever machine is on the panel ([`10-performance-row`
 | `DENSITY` / `SCALE` | the two dials `NOW` draws from: how full the bar is, and which six-note scale it stays in |
 
 A sampler plays the same `Pattern` the 303 does and takes notes from the same keyboard, so all of it means what it means on the acid.
-The band has two rows: the upper row carries the `STRETCH` key at the far left (off at launch, so it reads dark) with
-its `QUALITY` key immediately right of it (`LIVE` lit at launch); at the right sits the bordered **`RANDOM` box**, one LFO
+The band has two rows: the upper row carries the `STRETCH` key at the far left (off at launch, reading `TAPE`; lit and
+reading `STRETCH` when on) with its `QUALITY` key immediately right of it (`LIVE` lit at launch); at the right sits the bordered **`RANDOM` box**, one LFO
 box wide and two LFO boxes high, with `REPEAT RANDOM` and `BARS` in its top row and `NOW`, `DENSITY` and `SCALE` in its
 bottom row. The shared row below holds the controls above on the left, with the patch select in the open middle between
 that cluster and the box. The sampler's `ADSR`, `LFO1` and `LFO2` boxes sit in the row beneath its tone dials
@@ -150,12 +150,12 @@ that cluster and the box. The sampler's `ADSR`, `LFO1` and `LFO2` boxes sit in t
 
 ## `STRETCH` and `QUALITY`: tempo sets duration, pitch follows the keys
 
-The `STRETCH` key sits at the far left of the performance band's upper row. It launches off, and clicking it toggles it
-(the key is lit when it is on) and marks the session unsaved. It is saved with the device.
+The `STRETCH` key sits at the far left of the performance band's upper row. It launches off, reading `TAPE` while dark,
+and clicking it toggles it (the key reads `STRETCH` and is lit when it is on) and marks the session unsaved. It is saved with the device.
 
-- **With `STRETCH` off** the sampler plays like a tape: the keyboard's pitch and the recording's playback speed move together,
+- **With `STRETCH` off** (the key reads `TAPE`) the sampler plays like a tape: the keyboard's pitch and the recording's playback speed move together,
   and the session tempo does not alter the recording's read rate.
-- **With `STRETCH` on** pitch and duration are independent. The keyboard — plus `TUNING`, `TRANS`, glide and the pitch
+- **With `STRETCH` on** (the key reads `STRETCH`) pitch and duration are independent. The keyboard — plus `TUNING`, `TRANS`, glide and the pitch
   LFO — sets pitch without changing duration, while the **duration follows the session tempo relative to the default `130` BPM**:
   output length is the source region's span divided by `bpm / 130`, so a 1/16th sample at `130` BPM stays a 1/16th at
   every tempo; raising tempo shortens the sample at the same pitch, even for a note already sounding, and lowering it

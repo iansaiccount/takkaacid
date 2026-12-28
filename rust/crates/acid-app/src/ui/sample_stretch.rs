@@ -1,9 +1,9 @@
 //! The shared `STRETCH` and `QUALITY` keys on the three pitched sample-player faces: `SAMPLER`, `POLYSAMPLER` and
 //! `RE-PLAYER`.
 //!
-//! `STRETCH` draws, explains, highlights for MIDI learn and toggles through `crate::sample_stretch_control`, so all
-//! three faces share one caption, tip, state flag and performance target; only the cell it is drawn in differs between
-//! the sampler faces' first key cell and the RE-PLAYER's third key cell. `QUALITY` sits immediately right of `STRETCH`
+//! The shared mode key (`TAPE` while off, `STRETCH` while on) draws, explains, highlights for MIDI learn and toggles
+//! through `crate::sample_stretch_control`, so all three faces share one caption, tip, state flag and performance target;
+//! only the cell it is drawn in differs between the sampler faces' first key cell and the RE-PLAYER's third key cell. `QUALITY` sits immediately right of `STRETCH`
 //! on every face, reads the shared `StretchQuality` state, is lit while `LIVE` is selected and is face-only: it is not
 //! MIDI-learnable, so it wears no learn outline and a click while choosing a learn target does nothing.
 
@@ -57,7 +57,7 @@ pub fn draw(
         controls::Key {
             id,
             rect,
-            label: sample_stretch_control::LABEL,
+            label: sample_stretch_control::label(lit),
             lit,
             control: sample_stretch_control::tip(),
             target: Some(target),

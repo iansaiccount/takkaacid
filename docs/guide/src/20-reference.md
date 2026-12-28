@@ -87,7 +87,7 @@ be taught with `LEARN`, and neither is saved with the session or a rack file.
 | Gesture | What it does |
 |---|---|
 | drag a dial | that tone knob — `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`, `ACCENT` |
-| click `STRETCH` | toggle pitch-preserving stretch, off at launch (dark) and lit when on; off, the keyboard's pitch and the sample's playback speed move together like a tape and the tempo does not alter the read rate; on, the keyboard sets pitch while the session tempo sets duration relative to the default `130` BPM, so a 1/16th sample stays a 1/16th at every tempo, sampled at note-on so live tempo changes adjust a sounding note at the same pitch |
+| click `TAPE` / `STRETCH` | toggle pitch-preserving stretch, labelled `TAPE` while off at launch (dark) and `STRETCH` while on (lit); off, the keyboard's pitch and the sample's playback speed move together like a tape and the tempo does not alter the read rate; on, the keyboard sets pitch while the session tempo sets duration relative to the default `130` BPM, so a 1/16th sample stays a 1/16th at every tempo, sampled at note-on so live tempo changes adjust a sounding note at the same pitch |
 | click `QUALITY` | choose how `STRETCH` stretches while it is on: `LIVE` (lit at launch, the default) is the lighter engine in use; `HI-Q` (dark) is a spectral engine whose main benefit is for strings and pads, with a performance hit (more CPU per sounding voice, especially with many voices or chords; about 0.6 MB of spectral workspace reserved per sample-player voice, roughly 6 MB for a ten-voice sampler, even while `LIVE` plays, so `LIVE` does not save memory); short percussive one-shots may not benefit; with `STRETCH` off both play tape; sampled at note-on, face-only and not learnable, saved with the session, and a session written before the key existed opens on `LIVE` |
 | drag a dial in the amp row | that amp-envelope control — `ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE` |
 | click `ZONE`'s up/down keys | pick which of the patch's zones sounds for a key that reaches none of them; each click steps one zone and wraps at the ends, and a one-zone patch stays at `01` |
@@ -140,7 +140,7 @@ be taught with `LEARN`, and neither is saved with the session or a rack file.
 | click `NORM MAX` in the sample card | rewrite the stored sound in place, peak-normalising to `0.89` then lifting a quiet recording to an RMS of `0.25` under that ceiling; an already-loud recording is unchanged from `STD`; with no sample loaded the keys do nothing |
 | click `REPITCH` | key tracking on or off; lit is on (the launch state), so C3 plays native speed and semitones shift speed |
 | click `RESTART` | restart every new note at `START` or not; lit is on (the launch state), so unlit carries a held, advancing voice on from where it is |
-| click `STRETCH` | toggle pitch-preserving stretch, off at launch (dark) and lit when on; with `STRETCH` on duration follows the session tempo relative to the default `130` BPM while pitch stays independent — `REPITCH` on makes keys change pitch only, `REPITCH` off keeps every key at the sample's native pitch (only `TUNING`/`TRANS` move it), and duration follows tempo in either state; sampled at note-on |
+| click `TAPE` / `STRETCH` | toggle pitch-preserving stretch, labelled `TAPE` while off at launch (dark) and `STRETCH` while on (lit); with `STRETCH` on duration follows the session tempo relative to the default `130` BPM while pitch stays independent — `REPITCH` on makes keys change pitch only, `REPITCH` off keeps every key at the sample's native pitch (only `TUNING`/`TRANS` move it), and duration follows tempo in either state; sampled at note-on |
 | click `QUALITY` | choose how `STRETCH` stretches while it is on: `LIVE` (lit at launch, the default) is the lighter engine in use; `HI-Q` (dark) is a spectral engine whose main benefit is for strings and pads, with a performance hit (more CPU for the sounding voice; about 0.6 MB of spectral workspace reserved per sample-player voice even while `LIVE` plays, so `LIVE` does not save memory); short percussive one-shots may not benefit; with `STRETCH` off both play tape; sampled at note-on, face-only and not learnable, saved with the session, and a session written before the key existed opens on `LIVE` |
 
 **On a CHOPPER**
@@ -340,7 +340,7 @@ key prints `SINE`, `TRI`, `SQR` or `SAW`, the destination key prints `PITCH`, `C
 `DECAY` or, on LFO 1 only, `LFO 2`, and the `RETRIG` caption prints `RETRIG OFF` or `RETRIG 4`; the shape and destination
 keys are lit when off their first entry, `ON` is lit at launch and `OFF` is dark (zero modulation while the phase keeps
 running), and the switches are saved with the device, old sessions opening them `ON`. The performance band above the step
-row has **two rows**: the upper row carries the `STRETCH` key at the far left (off at launch) with its `QUALITY` key (`LIVE`
+row has **two rows**: the upper row carries the `STRETCH` key at the far left (off at launch, reading `TAPE`; lit, reading `STRETCH`) with its `QUALITY` key (`LIVE`
 lit at launch) immediately right of it; the bordered `RANDOM` box sits at the right, its top row `REPEAT RANDOM` and `BARS`
 and its bottom row `NOW`, `DENSITY` and the scale dial; the shared row's left cluster holds the 303's own controls — `OCT -`,
 `OCT +`, `CLEAR`, `SHUFFLE` — at the same cells the 303 draws them in, with the patch name in the open middle between them
@@ -363,7 +363,7 @@ outside discard it, while a click inside the card does nothing. A factory patch 
 keys explain themselves on hover, and `EDIT`/`RENAME`/`CANCEL`/`SAVE`/`PREVIEW` name the card's own keys. A sampler's
 device card carries no `KIT` row.
 
-**The PolySampler's face.** `POLYSAMPLER` is the fourth kind: the sampler's dials, its `ADSR` box, patch box, LFOs, `STRETCH` and `QUALITY` keys, performance row and
+**The PolySampler's face.** `POLYSAMPLER` is the fourth kind: the sampler's dials, its `ADSR` box, patch box, LFOs, `STRETCH` (reading `TAPE` while off and `STRETCH` while lit) and `QUALITY` keys, performance row and
 mixer strip, with a mini preview of the bar's notes in place of the step row and a **`ROLL`** key in the switch row. `ROLL`
 swaps the five middle bands for the roll — a 24-row, two-octave pitch view of the whole bar below a compact header with
 the `LEN` selector, a gutter of note names, whole-cell note blocks, a right-edge resize handle, a playhead wash and the
@@ -381,7 +381,7 @@ the sampler's captions, including `RETRIG`, the shape and destination keys on th
 and `RETRIG` across the middle and an `ON`/`OFF` switch on the right (`ON` lit at launch). The shared performance row holds
 the sample heading in its open middle — `NO SAMPLE` before a file is loaded, `MISSING` when a saved sample cannot be found
 or decoded, else the sample's name — and the band's upper row holds the `REPITCH`, `RESTART`, `STRETCH` and `QUALITY`
-toggle keys at the left; `REPITCH` and `RESTART` are lit at launch, `STRETCH` starts dark and `QUALITY` is `LIVE` lit, with
+toggle keys at the left; `REPITCH` and `RESTART` are lit at launch, `STRETCH` starts dark (reading `TAPE` while off and `STRETCH` while lit) and `QUALITY` is `LIVE` lit, with
 the bordered `RANDOM` box at the right (`REPEAT RANDOM` and `BARS` on top, `NOW`, `DENSITY` and `SCALE` below). Clicking the heading opens the
 `SAMPLE` card: a whole-sample waveform with a draggable start line, a `START` seconds field, `LOAD`, `NORM STD`, `NORM MAX` and `CLOSE`; edits apply
 live, `LOAD` opens the sample browser, and invalid start text says `that is not a time in seconds`. The sample heading and

@@ -58,7 +58,8 @@ carries `REPEAT RANDOM` and `BARS` on the same inset visual band as an LFO box's
 same key height, with `DENSITY` and the scale dial (`AMOUNT` on a CHOPPER) in equal cells to its right. Every non-drum face has the box; `DRUMS` has no performance row and no `RANDOM` box. The upper row
 left of the box holds each face's own keys: the CHOPPER's `SPEED`/`STRETCH` mode key at the far left with its `QUALITY` key
 (`HI-Q` dark at launch, `LIVE` lit) immediately right of it and its `RESET` key immediately left of the `RANDOM` box; the
-sampler's and PolySampler's `STRETCH` key at the far left (off at launch) with its `QUALITY` key (`LIVE` lit at launch)
+sampler's and PolySampler's `STRETCH` key at the far left (off at launch), reading `TAPE` while off and `STRETCH` while
+lit, with its `QUALITY` key (`LIVE` lit at launch)
 immediately right of that; and `REPITCH`/`RESTART`/`STRETCH` at the left on a RE-PLAYER with its `QUALITY` key fourth. A
 sampler and FM machine put their `ADSR`, `LFO1` and `LFO2` boxes in the row beneath their tone dials, `ADSR` first like the
 mixer's three effect boxes ([`26-the-sampler`](26-the-sampler.md)); each shared LFO box puts its shape and destination keys
@@ -115,7 +116,7 @@ the theme — a drum machine wears a `COLOUR` like any device. [`22-the-drum-mac
 same step row and switches, one row of three effect-style boxes beneath its tone dials — `ADSR` first, then `LFO1` and
 `LFO2`, each LFO box with its shape and destination keys on the left under the heading, `RATE`, `DEPTH` and `RETRIG`
 across the middle and an `ON`/`OFF` switch on the right (`ON` lit at launch) — its `STRETCH` key at the far left of the
-band's upper row (off at launch) with its `QUALITY` key (`LIVE` lit at launch) right beside it, its patch select in the open
+band's upper row (off at launch), reading `TAPE` while dark and `STRETCH` while lit, with its `QUALITY` key (`LIVE` lit at launch) right beside it, its patch select in the open
 middle of the shared performance row, the `RANDOM` box at the band's right, and the 303's own left cluster under them
 ([`26-the-sampler`](26-the-sampler.md)).
 

@@ -32,7 +32,7 @@ heading, the `RATE`, `DEPTH` and `RETRIG` dials across the middle, and an `ON`/`
 launch; off gives zero modulation while the phase keeps running, and turning it back on resumes from the same point). On
 the `SAMPLER`, `POLYSAMPLER` and `RE-PLAYER` the `STRETCH` key starts dark with tape-style playback; lit, the keyboard sets
 pitch while the session tempo sets duration relative to the default `130` BPM, so a 1/16th sample stays a 1/16th at every
-tempo. The `QUALITY` key beside it starts on `LIVE` (lit), the lighter default engine in use; `HI-Q` (dark) is the spectral
+tempo. The key reads `TAPE` while it is off at launch and `STRETCH` while it is lit. The `QUALITY` key beside it starts on `LIVE` (lit), the lighter default engine in use; `HI-Q` (dark) is the spectral
 engine whose main benefit is strings and pads and which can have a performance hit (more CPU per sounding voice, and
 ~0.6 MB of spectral workspace reserved per voice even while `LIVE` plays); with `STRETCH` off both play tape, and
 `QUALITY` is sampled at note-on, not learnable and saved

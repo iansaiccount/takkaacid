@@ -981,8 +981,12 @@ fn the_replayer_face_has_a_stretch_key() {
     let frame = run_frame(&ctx, screen, &mut panel, &shared, vec![]);
     let text = painted_text(&frame);
     assert!(
-        text.iter().any(|line| line == "STRETCH"),
-        "the RE-PLAYER face paints STRETCH: {text:?}"
+        text.iter().any(|line| line == "TAPE"),
+        "the RE-PLAYER face paints TAPE while STRETCH is off: {text:?}"
+    );
+    assert!(
+        !text.iter().any(|line| line == "STRETCH"),
+        "the RE-PLAYER face does not paint STRETCH while it is off: {text:?}"
     );
     let palette = theme::palette(Scheme::Black);
     let colour_of = |frame: &FullOutput, label: &str| {
@@ -993,9 +997,9 @@ fn the_replayer_face_has_a_stretch_key() {
             .1
     };
     assert_eq!(
-        colour_of(&frame, "STRETCH"),
+        colour_of(&frame, "TAPE"),
         palette.silkscreen,
-        "STRETCH is unlit at launch"
+        "TAPE is unlit at launch"
     );
 
     assert!(!shared.stretch(), "STRETCH is off at launch");
@@ -1011,6 +1015,15 @@ fn the_replayer_face_has_a_stretch_key() {
     assert!(shared.stretch(), "clicking STRETCH turns it on");
     assert!(panel.dirty, "toggling STRETCH marks the session unsaved");
     let lit = run_frame(&ctx, screen, &mut panel, &shared, vec![]);
+    let lit_text = painted_text(&lit);
+    assert!(
+        lit_text.iter().any(|line| line == "STRETCH"),
+        "the RE-PLAYER face paints STRETCH while it is on: {lit_text:?}"
+    );
+    assert!(
+        !lit_text.iter().any(|line| line == "TAPE"),
+        "the RE-PLAYER face no longer paints TAPE while STRETCH is on: {lit_text:?}"
+    );
     assert_eq!(
         colour_of(&lit, "STRETCH"),
         palette.lit_ink,

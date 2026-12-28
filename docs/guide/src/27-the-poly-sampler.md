@@ -15,7 +15,7 @@ same stem lands beside as `-2`. The edit card's `NORM STD` and `NORM MAX` keys r
 Everything about the sound is the sampler's: the six tone dials, the one row of three effect boxes beneath them (`ADSR` first, then `LFO1` and `LFO2`; the `ADSR` box has `ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`), the digital `ZONE` selector, each LFO box effect-style with its shape and destination keys on the left under the heading, `RATE`, `DEPTH` and `RETRIG` dials across the middle and an `ON`/`OFF` switch on the right, the boxes' destination routes (seven on LFO 2; `LFO 2` on LFO 1 only, moving LFO 2's rate from LFO 1), the patch box and edit
 card (including the two-column sample browser behind `NEW PATCH FROM A SAMPLE` and the patch card's headphone audition button),
 the performance row, the mixer strip, the effects and the device card all work identically. The `STRETCH` key sits at the
-far left of its upper row, off at launch, and works exactly as on the sampler: off, pitch and speed move together like a
+far left of its upper row, off at launch and reading `TAPE` while dark (`STRETCH` while lit), and works exactly as on the sampler: off, pitch and speed move together like a
 tape; on, the keyboard, `TUNING`, `TRANS`, glide and the pitch LFO set pitch while the session tempo sets duration
 relative to the default `130` BPM, so a 1/16th sample at `130` BPM stays a 1/16th at every tempo, and `STRETCH` is sampled
 at note-on ([`26-the-sampler`](26-the-sampler.md)). Its `QUALITY` key sits immediately right of `STRETCH`, launching on
