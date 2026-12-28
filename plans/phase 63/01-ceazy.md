@@ -156,38 +156,57 @@ PD oscillator/window/resonance types, vibrato, and `Ceazy`/`CeazyMachine` exposi
 - [x] **Step 3: Run tests** — PASS; `cargo test -p acid-core` green.
 - [x] **Step 4: Commit** — `feat(core): CEAZY phase-distortion engine and two-line machine`.
 
-### Task 3: `DeviceKind::Ceazy`, plumbing, save file and starter/SynthLib banks (acid-app)
+### Task 3a: Self-authored starter bank and bundled bank catalogue (acid-app)
 
 **Files:** Create `rust/crates/acid-app/src/ceazy_patches.rs`, `src/ceazy_banks.rs`; add the
 `ceazy_banks/{bass,lead,organ,keys-pluck,bells-mallets,pads-strings,brass-horns,drums-percussion,sound-fx,user-misc}.{syx,names}`
-and `CREDITS.md` files (already present untracked); Modify `src/device.rs`, `src/state.rs`,
-`src/audio/renderer.rs`, `src/persist.rs`, `src/main.rs`, `src/lib.rs`, and every exhaustive `DeviceKind` match
-(`ui/*`, `midi/performance.rs`, `demo_render.rs`, `record.rs`, …); Tests `tests/ceazy_patches.rs`,
-`tests/ceazy_banks.rs`, update `tests/persist.rs` and kind-count/device tests.
+and `CREDITS.md` files (already present untracked); Modify `src/lib.rs`, `src/persist.rs` (only the
+`SavedCeazyBank` struct, no save-version change yet); Tests `tests/ceazy_patches.rs`, `tests/ceazy_banks.rs`.
+
+**Interfaces:** Produces `ceazy_patches::{CEAZY_COUNT = 32, takka_names, is_takka, takka_voice, takka_first_name,
+takka_first}`; `ceazy_banks::{CEAZY_BANK = "ceazy", TAKKA_TITLE = "TakkaCeazy", CeazyVoice, takka_bank, banks,
+resolve, has_voice, missing_notice_with, imported_voice_name}`; `persist::SavedCeazyBank { name: String, voices:
+Vec<PackedCeazyVoice> }` (serde, no version move). `fill_if_silent_with` comes in Task 3b once state fields exist.
+
+- [ ] **Step 1: Failing tests.** `tests/ceazy_patches.rs`: 32 distinct ASCII names, `CEAZY INIT` first, `RAVE
+  ORGAN` present, every voice compiles to a `CeazyPatch` and is original data; `tests/ceazy_banks.rs`: `banks(&[])`
+  has 11 built-ins in order (`TakkaCeazy` + 10 named banks) with exact voice counts (32, 70, 22, 3, 10, 10, 11, 2,
+  39, 55, 10), every bank parses and the 232 SynthLib voices round-trip raw bytes, names count equals voices,
+  `METAL BASS 1` is in `Bass`, `CREDITS.md` mentions SynthLib and the documented exception, resolve/missing-notice
+  behaviour and imported `VOICE nn` names. Run tests — FAIL.
+- [ ] **Step 2: Implement** the 32-voice original `TakkaCeazy` bank (including `CEAZY INIT`, `RAVE ORGAN` modelled
+  on CZ-101 factory #6 `ELEC. ORGAN` — two-line detuned organ — and original bass/keys/pad/lead/bell/FX voices;
+  no SynthLib or Casio bytes), the bank catalogue including the ten `.syx`/`.names` files and provenance doc, and
+  `SavedCeazyBank`.
+- [ ] **Step 3: Run gates** from `rust/`: nextest, clippy, fmt check green.
+- [ ] **Step 4: Update Progress** and commit — `feat(app): CEAZY starter and bundled bank catalogue`.
+
+### Task 3b: `DeviceKind::Ceazy`, state, renderer and save file (acid-app)
+
+**Files:** Modify `ceazy_banks.rs` (add `fill_if_silent_with`), `src/device.rs`, `src/state.rs`,
+`src/audio/renderer.rs`, `src/persist.rs` (`SavedCeazy`, `SAVE_VERSION = 57`, apply/save/sanitise), `src/main.rs`,
+and every exhaustive `DeviceKind` match (`ui/*`, `midi/performance.rs`, `demo_render.rs`, `record.rs`, …); Tests
+`tests/ceazy_banks.rs` (fill/seed/moved-env), update `tests/persist.rs` and kind-count/device tests.
 
 **Interfaces:** Produces `DeviceKind::Ceazy` (`ALL: [DeviceKind; 10]`, caption `CEAZY`, `has_kit`/`has_patch`/
 `has_sample`: false, `has_roll`: true, `roll_face`: `RollFace::Chords`, `has_lfos`: false, `accepts_midi_fx`: true,
-`patch_folder`: `None`); `ceazy_patches::{CEAZY_COUNT = 32, takka_names, is_takka, takka_voice, takka_first_name,
-takka_first}`; `ceazy_banks::{CEAZY_BANK = "ceazy", TAKKA_TITLE = "TakkaCeazy", CeazyVoice, takka_bank, banks,
-resolve, has_voice, missing_notice_with, fill_if_silent_with, imported_voice_name}`; `SharedState::{ceazy_patch,
-want_ceazy_patch, ceazy_voice, set_want_ceazy_patch, set_ceazy_patch, edit_ceazy}`; `Machine::Ceazy { ceazy,
-patch }` + `service_ceazy`; `persist::{SavedCeazy { patch: Option<String>, bank: String }, default "ceazy",
-apply/save/sanitise, SAVE_VERSION = 57}`; main resolution loop calls `ceazy_banks::fill_if_silent_with`.
+`patch_folder`: `None`); `ceazy_banks::fill_if_silent_with`; `SharedState::{ceazy_patch, want_ceazy_patch,
+ceazy_voice, set_want_ceazy_patch, set_ceazy_patch, edit_ceazy}`; `Machine::Ceazy { ceazy, patch }` +
+`service_ceazy` (follow `service_junior`: `set_patch` + `set_amp_env` only — `Junior` has no `set_params`);
+`persist::{SavedCeazy { patch: Option<String>, bank: String }, default "ceazy", apply/save/sanitise,
+SAVE_VERSION = 57}`; main resolution loop calls `ceazy_banks::fill_if_silent_with`.
 
-- [ ] **Step 1: Failing tests.** `tests/ceazy_patches.rs`: 32 distinct ASCII names, `CEAZY INIT` first, `RAVE
-  ORGAN` present, every voice compiles and is original data; `tests/ceazy_banks.rs`: `banks(&[])` has 11 built-ins in
-  order (`TakkaCeazy` + 10 named banks) with exact voice counts (32, 70, 22, 3, 10, 10, 11, 2, 39, 55, 10), every
-  bank parses/round-trips, names count equals voices, `METAL BASS 1` in `Bass`, `CREDITS.md` mentions SynthLib and
-  the documented exception, resolve/missing-notice/fill behaviour; persist tests pin `SAVE_VERSION = 57`,
-  `SavedDevice` field `ceazy`, save/load round-trip, fresh Ceazy device amp_env equals `CEAZY INIT`'s `amp_env()`,
-  `fill_if_silent_with` preserves a moved amp_env on saved-voice resolution. Run tests — FAIL.
-- [ ] **Step 2: Implement** the starter bank (author 32 original CZ voices; `RAVE ORGAN` modelled on factory #6
-  `ELEC. ORGAN` — two-line detuned organ), the bank catalogue (include the ten `.syx`/`.names` files, provenance
-  doc + CREDITS checks), `DeviceKind::Ceazy` and all exhaustive arms, state/renderer/save plumbing, default seeding
-  and the fill preservation ruling. As the TX81Z round did in its Task 3, the face draw, selector id and main
-  selector-focus arms are explicit minimal interim arms (no fake face controls) until Task 4 replaces them.
+- [ ] **Step 1: Failing tests.** Persist tests pin `SAVE_VERSION = 57`, `SavedDevice` field `ceazy` (appended
+  after `random`), save/load round-trip, fresh Ceazy device `amp_env` equals `CEAZY INIT`'s `amp_env()`,
+  `fill_if_silent_with` preserves a moved `amp_env` on saved-voice resolution; picker/device tests expect ten
+  kinds. Run tests — FAIL.
+- [ ] **Step 2: Implement** `DeviceKind::Ceazy` and all exhaustive arms, state seeding (`amp_env` seeded from
+  `CEAZY INIT`) and accessors/edit helper, renderer `Machine::Ceazy`/`service_ceazy`, `ceazy_banks::fill_if_silent_with`
+  with the moved-env preservation ruling, `SavedCeazy` + version bump + apply/save/sanitise, main fill loop. As the
+  TX81Z round did in its Task 3, the face draw, selector id and main selector-focus arms are explicit minimal interim
+  arms (no fake face controls) until Task 4 replaces them.
 - [ ] **Step 3: Run gates** from `rust/`: nextest, clippy, fmt check; fix all existing enum/count/persist test pins.
-- [ ] **Step 4: Update Progress** and commit — `feat(app): CEAZY device kind, save half and bundled banks`.
+- [ ] **Step 4: Update Progress** and commit — `feat(app): CEAZY device kind and save half`.
 
 ### Task 4: Curated CEAZY face, knob catalogue, tips and patch card (acid-app)
 
