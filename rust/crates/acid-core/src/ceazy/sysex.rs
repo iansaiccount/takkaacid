@@ -122,14 +122,15 @@ pub fn parse_sysex(bytes: &[u8]) -> Result<ImportedCeazyVoices, SysexError> {
         if message[2] != 0x00 || message[3] != 0x00 || message[4] & 0xf0 != CHANNEL_MASK {
             return Err(SysexError::UnsupportedFormat);
         }
-        let (message_len, data_start, program) = match message[5] {
-            COMMAND_DUMP_TO_CZ => (MESSAGE_LEN_TO_CZ, 7usize, Some(message[6])),
-            COMMAND_DUMP_FROM_CZ => (MESSAGE_LEN_FROM_CZ, 6usize, None),
+        let (message_len, data_start, has_program) = match message[5] {
+            COMMAND_DUMP_TO_CZ => (MESSAGE_LEN_TO_CZ, 7usize, true),
+            COMMAND_DUMP_FROM_CZ => (MESSAGE_LEN_FROM_CZ, 6usize, false),
             _ => return Err(SysexError::UnsupportedFormat),
         };
         if remaining < message_len {
             return Err(SysexError::WrongLength);
         }
+        let program = if has_program { Some(message[6]) } else { None };
         if let Some(program) = program
             && program >= 0x80
         {

@@ -334,7 +334,8 @@ impl CeazyVoice {
         let base_note = f32::from(self.note) + transpose as f32;
         let vibrato = self.vibrato.next();
 
-        if self.noise_counter == 0 {
+        // The uPD933 re-evaluates its noise-driven pitch bit every eight samples.
+        if self.noise_counter & 7 == 0 {
             let mut state = self.noise_state;
             state ^= state << 13;
             state ^= state >> 17;

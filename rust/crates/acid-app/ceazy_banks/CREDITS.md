@@ -15,8 +15,8 @@ sidecars carry the display names (CZ SysEx does not store voice names).
   contributor recorded for every voice below.
 - **Category mapping:** the source tags are multi-valued mood/type tags (59 of them). The ten banks
   below are a curated one-bank-per-voice grouping: Bass, Lead, Organ, Keys & Pluck, Bells & Mallets,
-  Pads & Strings, Brass & Horns, Drums & Percussion, Sound FX, and User & Misc. The original tags are
-  kept in `libraries.json` for re-sorting.
+  Pads & Strings, Brass & Horns, Drums & Percussion, Sound FX, and User & Misc. The original multi-valued
+  source tags were used to curate this grouping and are not shipped with these banks.
 - **SysEx normalisation:** one source download was the 263-byte dump-from-CZ form; it was converted to
   the 264-byte dump-to-CZ form (command `0x20`, program slot `0x60`) so every bank file holds uniform
   264-byte messages.

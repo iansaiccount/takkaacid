@@ -128,33 +128,13 @@ impl CeazyKnob {
                 max: (VibratoWave::ALL.len() - 1) as u8,
             },
             CeazyKnob::DcaKey => Field {
-                get: |patch| match patch.line_select() {
-                    LineSelect::Two => patch.line2_dca_key_follow(),
-                    LineSelect::One | LineSelect::OnePlusOne | LineSelect::OnePlusTwo => {
-                        patch.line1_dca_key_follow()
-                    }
-                },
-                set: |patch, value| match patch.line_select() {
-                    LineSelect::Two => patch.set_line2_dca_key_follow(value),
-                    LineSelect::One | LineSelect::OnePlusOne | LineSelect::OnePlusTwo => {
-                        patch.set_line1_dca_key_follow(value)
-                    }
-                },
+                get: |patch| active_key_follow(patch).0,
+                set: |patch, value| set_active_key_follow(patch, Some(value), None),
                 max: 9,
             },
             CeazyKnob::DcwKey => Field {
-                get: |patch| match patch.line_select() {
-                    LineSelect::Two => patch.line2_dcw_key_follow(),
-                    LineSelect::One | LineSelect::OnePlusOne | LineSelect::OnePlusTwo => {
-                        patch.line1_dcw_key_follow()
-                    }
-                },
-                set: |patch, value| match patch.line_select() {
-                    LineSelect::Two => patch.set_line2_dcw_key_follow(value),
-                    LineSelect::One | LineSelect::OnePlusOne | LineSelect::OnePlusTwo => {
-                        patch.set_line1_dcw_key_follow(value)
-                    }
-                },
+                get: |patch| active_key_follow(patch).1,
+                set: |patch, value| set_active_key_follow(patch, None, Some(value)),
                 max: 9,
             },
             CeazyKnob::Wave1 => Field {
@@ -231,7 +211,9 @@ impl CeazyKnob {
     }
 
     /// Publish a position to this dial's patch field. A position that quantises to the value already there does nothing,
-    /// so a face republishing every frame never re-seeds the engine.
+    /// so a face republishing every frame never re-seeds the engine. An untouched value outside the dial's display range
+    /// (a real dump's detune octave above the manual's 3) compares as its clamped position, so it is rewritten only when
+    /// the player actually turns the dial.
     pub fn publish(self, shared: &SharedState, position: f32) {
         let field = self.field();
         let target = quantise(position, field.max);
@@ -239,10 +221,43 @@ impl CeazyKnob {
             Some(patch) => (field.get)(&patch),
             None => (field.get)(&acid_core::ceazy::default_patch()),
         };
-        if current == target {
+        if current.min(field.max) == target {
             return;
         }
         shared.edit_ceazy(|patch| (field.set)(patch, target));
+    }
+}
+
+/// Read the active line's `(DCA, DCW)` key follow: line 2 in [`LineSelect::Two`], line 1 in the paired modes. One
+/// mapping for both key-follow dials, so the active-line ruling lives in one place.
+fn active_key_follow(patch: &CeazyPatch) -> (u8, u8) {
+    match patch.line_select() {
+        LineSelect::Two => (patch.line2_dca_key_follow(), patch.line2_dcw_key_follow()),
+        LineSelect::One | LineSelect::OnePlusOne | LineSelect::OnePlusTwo => {
+            (patch.line1_dca_key_follow(), patch.line1_dcw_key_follow())
+        }
+    }
+}
+
+/// Set one of the active line's key-follow fields, using [`active_key_follow`]'s same active-line rule.
+fn set_active_key_follow(patch: &mut CeazyPatch, dca: Option<u8>, dcw: Option<u8>) {
+    match patch.line_select() {
+        LineSelect::Two => {
+            if let Some(value) = dca {
+                patch.set_line2_dca_key_follow(value);
+            }
+            if let Some(value) = dcw {
+                patch.set_line2_dcw_key_follow(value);
+            }
+        }
+        LineSelect::One | LineSelect::OnePlusOne | LineSelect::OnePlusTwo => {
+            if let Some(value) = dca {
+                patch.set_line1_dca_key_follow(value);
+            }
+            if let Some(value) = dcw {
+                patch.set_line1_dcw_key_follow(value);
+            }
+        }
     }
 }
 

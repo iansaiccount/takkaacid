@@ -50,6 +50,7 @@
 //! 1 (saw), 2 (triangle) or 3 (trapezoid). Line 2's modulation bits are stored
 //! but ignored by the hardware, so only line 1's modulation setting is exposed.
 
+use super::env::EnvelopeKind;
 use crate::adsr::AmpEnvSettings;
 
 /// The length of a CEAZY voice in logical bytes, before the SysEx nibble
@@ -683,14 +684,6 @@ impl StepEnvelope {
         }
         self.end_step.clamp(1, 8)
     }
-}
-
-/// Which of the three CZ envelope encodings a group uses.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-enum EnvelopeKind {
-    Dca,
-    Dcw,
-    Dco,
 }
 
 fn decode_rate(raw: u8, kind: EnvelopeKind) -> u8 {
@@ -1328,8 +1321,10 @@ impl CeazyPatch {
     }
 }
 
-/// The `CEAZY INIT` voice: a plain audible sawtooth patch whose DCA and DCW
-/// envelopes hold full open and whose DCO envelope stays at base pitch.
+/// The `CEAZY INIT` voice: a plain audible sawtooth patch whose DCA envelope
+/// holds full level at the sustain step and releases to silence at the end
+/// step, whose DCW envelope holds full open and whose DCO envelope stays at
+/// base pitch.
 pub fn default_patch() -> CeazyPatch {
     let mut patch = CeazyPatch::from_packed(&PackedCeazyVoice([0; PATCH_LEN]));
     patch.name = "CEAZY INIT".to_string();

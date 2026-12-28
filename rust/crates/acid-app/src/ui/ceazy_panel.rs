@@ -16,8 +16,8 @@ use crate::device::DeviceKind;
 use crate::state::SharedState;
 
 use super::{
-    PanelState, arrow_selector, boxed, device_box, knob, layout, row_env, row_perform, stepper,
-    text, theme, tips, transport,
+    PanelState, arrow_selector, boxed, device_box, knob, layout, learn, row_env, row_perform,
+    stepper, text, theme, tips, transport,
 };
 
 /// The `LINE` selector's stable interaction/focus id.
@@ -72,6 +72,7 @@ fn draw_tone(
 ) {
     let rows = layout::knob_rows(l.knobs.area);
     let band_height = l.knobs.area.height();
+    let learning = learn::active(state.learn);
     let mut cell_index = 0usize;
     for knob_of in CeazyKnob::ALL {
         match knob_of.group() {
@@ -88,11 +89,17 @@ fn draw_tone(
         let diameter = tone.diameter;
         let mut cell_ui = ui.new_child(egui::UiBuilder::new().max_rect(tone.rect));
         cell_ui.set_clip_rect(cell);
+        let mut scratch = before;
+        let value = if learning {
+            &mut scratch
+        } else {
+            &mut state.ceazy_knobs[index]
+        };
         let response = knob::knob(
             &mut cell_ui,
             dial_id(index),
             knob_of.caption(),
-            &mut state.ceazy_knobs[index],
+            value,
             diameter,
             p,
         );
@@ -102,6 +109,9 @@ fn draw_tone(
             tips::Control::for_ceazy_knob(knob_of),
             || knob_of.value_text(knob_of.read(shared)),
         );
+        if learning {
+            continue;
+        }
         knob_of.publish(shared, state.ceazy_knobs[index]);
         if state.ceazy_knobs[index] != before {
             state.dirty = true;
@@ -118,6 +128,7 @@ fn draw_line(
     p: &theme::Palette,
 ) {
     let cell = line_cell(l);
+    let learning = learn::active(state.learn);
     let before = shared
         .ceazy_patch()
         .map(|patch| patch.line_select())
@@ -140,6 +151,9 @@ fn draw_line(
             arrow_selector::paint_well(painter, rect, before.name(), p.text, "", s, p);
         },
     );
+    if learning {
+        return;
+    }
     if let Some(delta) = delta {
         let next = LineSelect::from_index(stepper::stepped(
             before.index(),
@@ -172,6 +186,7 @@ fn draw_box(
     let box_rects = boxed::rects(section);
     boxed::outline(ui.painter(), section, s, p);
     boxed::heading(ui.painter(), box_rects.heading, title, "", s, p);
+    let learning = learn::active(state.learn);
     let mut dial_index = 0usize;
     for knob_of in CeazyKnob::ALL {
         match (knob_of.group(), group) {
@@ -186,21 +201,22 @@ fn draw_box(
         dial_index += 1;
         let index = knob_of.index();
         let before = state.ceazy_knobs[index];
-        let response = boxed::dial(
-            ui,
-            cell,
-            dial_id(index),
-            knob_of.caption(),
-            &mut state.ceazy_knobs[index],
-            s,
-            p,
-        );
+        let mut scratch = before;
+        let value = if learning {
+            &mut scratch
+        } else {
+            &mut state.ceazy_knobs[index]
+        };
+        let response = boxed::dial(ui, cell, dial_id(index), knob_of.caption(), value, s, p);
         tips::hover_value(
             &response,
             state.help(),
             tips::Control::for_ceazy_knob(knob_of),
             || knob_of.value_text(knob_of.read(shared)),
         );
+        if learning {
+            continue;
+        }
         knob_of.publish(shared, state.ceazy_knobs[index]);
         if state.ceazy_knobs[index] != before {
             state.dirty = true;
@@ -218,6 +234,7 @@ fn draw_keys(
     s: f32,
     p: &theme::Palette,
 ) {
+    let learning = learn::active(state.learn);
     let mut key_index = 0usize;
     for key_of in CeazyKey::ALL {
         match (key_of.group(), group) {
@@ -245,7 +262,7 @@ fn draw_keys(
             state.help(),
             tips::Control::for_ceazy_key(key_of),
         );
-        if response.clicked() && key_of.publish(shared) {
+        if !learning && response.clicked() && key_of.publish(shared) {
             state.dirty = true;
         }
     }

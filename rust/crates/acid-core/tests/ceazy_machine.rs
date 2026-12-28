@@ -356,11 +356,23 @@ fn ring_and_noise_modulate_only_in_paired_modes() {
         machine.note_on(57, 0.9);
         render(&mut machine, 0.15)
     };
+    // Noise is MAME's two-state pitch modulation (0 or +32 semitones) changed every eight samples. A noise render
+    // that stayed at either value would equal `off` (always 0) or this fixed +32 semitone detune (always 1), so
+    // differing from both proves the modulation varies over time rather than jumping once at note-on.
+    let static_plus_32 = |line_select: LineSelect| {
+        let mut patch = (*build(line_select, Modulation::Off)).clone();
+        patch.set_detune_octave(2);
+        patch.set_detune_note(8);
+        let mut machine = CeazyMachine::new(SR, Arc::new(patch));
+        machine.note_on(57, 0.9);
+        render(&mut machine, 0.15)
+    };
 
     for line_select in [LineSelect::OnePlusOne, LineSelect::OnePlusTwo] {
         let off = render_mode(line_select, Modulation::Off);
         let ring = render_mode(line_select, Modulation::Ring);
         let noise = render_mode(line_select, Modulation::Noise);
+        let fixed = static_plus_32(line_select);
         let diff =
             |a: &[f32], b: &[f32]| rms(&a.iter().zip(b).map(|(x, y)| x - y).collect::<Vec<_>>());
         assert!(diff(&off, &ring) > 1e-3, "{line_select:?} ring is audible");
@@ -371,6 +383,10 @@ fn ring_and_noise_modulate_only_in_paired_modes() {
         assert!(
             diff(&ring, &noise) > 1e-3,
             "{line_select:?} ring and noise differ"
+        );
+        assert!(
+            diff(&noise, &fixed) > 1e-3,
+            "{line_select:?} noise is not a fixed +32-semitone jump"
         );
     }
 
@@ -549,4 +565,45 @@ fn second_waveform_pairing_uses_both_waves() {
     let distance = normalised_distance(&spectrum(&first, 80), &spectrum(&paired, 80));
     assert!(distance > 0.02, "the second waveform changes the sound");
     assert!(rms(&paired) > 0.02);
+}
+
+#[test]
+fn a_full_pool_steals_the_quietest_voice_then_the_oldest() {
+    // The default CEAZY INIT DCA reaches its sustain hold within a few hundred samples, so after a short settle
+    // each held voice's level is its velocity.
+    let patch = patch_with(|_| {});
+    let notes = 60..68;
+    let quiet = 62;
+    let mut machine = CeazyMachine::new(SR, Arc::clone(&patch));
+    for note in notes.clone() {
+        machine.note_on(note, if note == quiet { 0.15 } else { 0.8 });
+    }
+    let mut settle = vec![0.0f32; 1024];
+    machine.render(&mut settle);
+    machine.note_on(72, 0.8);
+    assert!(
+        !machine.is_held(quiet),
+        "the quietest voice is the one stolen"
+    );
+    for note in notes.clone().filter(|note| *note != quiet) {
+        assert!(machine.is_held(note), "note {note} stays held");
+    }
+    assert!(machine.is_held(72), "the new note sounds");
+
+    // With every level equal, the oldest note is the one replaced.
+    let mut machine = CeazyMachine::new(SR, Arc::clone(&patch));
+    for note in notes.clone() {
+        machine.note_on(note, 0.8);
+    }
+    let mut settle = vec![0.0f32; 1024];
+    machine.render(&mut settle);
+    machine.note_on(72, 0.8);
+    assert_eq!(machine.held().count(), 8);
+    assert!(
+        !machine.is_held(60),
+        "with equal levels the oldest note is stolen"
+    );
+    for note in 61..68 {
+        assert!(machine.is_held(note), "note {note} stays held");
+    }
 }

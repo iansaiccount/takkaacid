@@ -107,6 +107,19 @@ fn malformed_messages_are_rejected() {
     assert_eq!(parse_sysex(&[]), Err(SysexError::Empty));
     assert_eq!(parse_sysex(&[0x01, 0x02, 0x03]), Err(SysexError::NotSysex));
     assert_eq!(parse_sysex(&[0xF0]), Err(SysexError::WrongLength));
+    // A header cut off before the program byte is rejected, never read past the end.
+    assert_eq!(
+        parse_sysex(&[0xF0, 0x44, 0x00, 0x00, 0x70]),
+        Err(SysexError::WrongLength)
+    );
+    assert_eq!(
+        parse_sysex(&[0xF0, 0x44, 0x00, 0x00, 0x70, 0x20]),
+        Err(SysexError::WrongLength)
+    );
+    assert_eq!(
+        parse_sysex(&[0xF0, 0x44, 0x00, 0x00, 0x70, 0x20, 0x60]),
+        Err(SysexError::WrongLength)
+    );
 
     for manufacturer in [0x41u8, 0x43] {
         let mut wrong = good;

@@ -691,3 +691,71 @@ fn no_learn_target_label_or_template_row_mentions_ceazy_controls() {
         }
     }
 }
+
+#[test]
+fn an_out_of_range_detune_octave_survives_a_face_frame_until_the_dial_turns() {
+    let (mut panel, shared) = face(DeviceKind::Ceazy);
+    let ctx = Context::default();
+    let voice = CeazyVoice::takka("CEAZY INIT");
+    let (identity, patch) = ceazy_banks::resolve(Some(&voice), &[]);
+    let mut patch = (*patch).clone();
+    // Real SynthLib dumps carry detune octaves above the manual's 3.
+    patch.set_detune_octave(7);
+    let packed = patch.to_packed();
+    shared.set_ceazy_patch(std::sync::Arc::new(patch), identity);
+    run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    assert_eq!(
+        shared.ceazy_patch().expect("patch").to_packed(),
+        packed,
+        "an untouched face frame never rewrites an out-of-range detune octave"
+    );
+    set_dial(&ctx, &mut panel, &shared, CeazyKnob::DetuneOct, 0.3);
+    assert_eq!(shared.ceazy_patch().expect("patch").detune_octave(), 1);
+}
+
+#[test]
+fn the_ceazy_face_controls_are_inert_while_learning() {
+    use acid_app::ui::learn::Step;
+
+    let (mut panel, shared) = face(DeviceKind::Ceazy);
+    let ctx = Context::default();
+    run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    panel.learn = Step::Choosing;
+    panel.dirty = false;
+    let l = layout(design_screen());
+    let before = shared.ceazy_patch().expect("patch").to_packed();
+
+    for knob_of in CeazyKnob::ALL {
+        let target = if knob_of.read(&shared) < 0.5 {
+            1.0
+        } else {
+            0.0
+        };
+        set_dial(&ctx, &mut panel, &shared, knob_of, target);
+    }
+    let stepper_layout = stepper::layout_in(
+        ceazy_panel::line_cell(&l),
+        l.knobs.area.height(),
+        scale(design_screen()),
+    );
+    click_design(&ctx, &mut panel, &shared, stepper_layout.up.center());
+    click_design(&ctx, &mut panel, &shared, stepper_layout.down.center());
+    for key_of in CeazyKey::ALL {
+        click_design(&ctx, &mut panel, &shared, key_cell(&l, key_of).center());
+    }
+
+    assert_eq!(
+        panel.learn,
+        Step::Choosing,
+        "a CEAZY click picks no learn target"
+    );
+    assert_eq!(
+        shared.ceazy_patch().expect("patch").to_packed(),
+        before,
+        "no CEAZY control changes the patch during LEARN"
+    );
+    assert!(
+        !panel.dirty,
+        "CEAZY controls do not mark the session dirty during LEARN"
+    );
+}
