@@ -506,6 +506,28 @@ pub fn hover_tip_with(response: &Response, wants_help: bool, tip: Tip, detail: O
     }
 }
 
+/// Attach a computed tip's help with a surface detail line and its current value on a `Value: ...` line. Nothing is
+/// formatted when help is off.
+pub fn hover_tip_with_value(
+    response: &Response,
+    wants_help: bool,
+    tip: Tip,
+    detail: Option<&str>,
+    value: impl FnOnce() -> String,
+) {
+    if !wants_help {
+        return;
+    }
+    let line = format!("Value: {}", value());
+    let combined = match detail.filter(|line| !line.is_empty()) {
+        Some(detail) => format!("{detail}\n{line}"),
+        None => line,
+    };
+    response
+        .clone()
+        .on_hover_text(tip.text_with(Some(&combined)));
+}
+
 /// Attach a computed tip's help with its current value on a `Value: ...` line. Nothing is formatted when help is off.
 pub fn hover_tip_value(
     response: &Response,
@@ -513,11 +535,7 @@ pub fn hover_tip_value(
     tip: Tip,
     value: impl FnOnce() -> String,
 ) {
-    if !wants_help {
-        return;
-    }
-    let line = format!("Value: {}", value());
-    response.clone().on_hover_text(tip.text_with(Some(&line)));
+    hover_tip_with_value(response, wants_help, tip, None, value);
 }
 
 /// Which kind of roll a face's RANDOM box writes, which its hover help names. `NoBox` is the drum machine, which has

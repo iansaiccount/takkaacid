@@ -3476,7 +3476,7 @@ fn chopper_targets_are_in_the_device_section() {
             ChopperControl::RepeatRandom,
             TargetKind::Toggle,
             false,
-            "REPEAT RANDOM",
+            "CHOPPER REPEAT",
         ),
         (ChopperControl::Amount, TargetKind::Dial, true, "AMOUNT"),
         (
@@ -3719,4 +3719,261 @@ fn no_shipped_template_binds_stretch() {
             );
         }
     }
+}
+
+#[test]
+fn random_box_targets_are_pattern_section_device_scoped_and_label_distinct() {
+    use acid_app::random_control::RandomBoxControl;
+
+    for (control, kind, takes_pickup, label) in [
+        (
+            RandomBoxControl::RepeatRandom,
+            TargetKind::Toggle,
+            false,
+            "REPEAT RANDOM",
+        ),
+        (RandomBoxControl::Bars, TargetKind::Selector, true, "BARS"),
+        (RandomBoxControl::Now, TargetKind::Trigger, false, "NOW"),
+        (RandomBoxControl::Density, TargetKind::Dial, true, "DENSITY"),
+        (RandomBoxControl::Scale, TargetKind::Selector, true, "SCALE"),
+        (
+            RandomBoxControl::Mode,
+            TargetKind::Toggle,
+            false,
+            "ROLL MODE",
+        ),
+    ] {
+        let focused = PerformanceTarget::RandomBox {
+            device: DeviceScope::Focused,
+            control,
+        };
+        assert_eq!(focused.label(), label);
+        assert_eq!(
+            PerformanceTarget::RandomBox {
+                device: DeviceScope::Device(2),
+                control,
+            }
+            .label(),
+            format!("DEV 2 {label}")
+        );
+        assert_eq!(focused.mapping_label(|_| None), format!("FOCUSED {label}"));
+        assert!(matches!(focused.section(), MappingSection::Pattern));
+        assert_eq!(focused.kind(), kind);
+        assert_eq!(focused.takes_pickup(), takes_pickup);
+        assert_eq!(
+            focused.device_scope(EffectFocus::TrackFx0),
+            Some(DeviceScope::Focused)
+        );
+    }
+
+    // The shared REPEAT RANDOM target is distinct from the old CHOPPER REPEAT target it superseded.
+    assert_ne!(
+        PerformanceTarget::RandomBox {
+            device: DeviceScope::Focused,
+            control: RandomBoxControl::RepeatRandom,
+        }
+        .label(),
+        PerformanceTarget::Chopper {
+            device: DeviceScope::Focused,
+            control: acid_app::chopper_control::ChopperControl::RepeatRandom,
+        }
+        .label()
+    );
+}
+
+#[test]
+fn no_shipped_template_binds_a_random_box_control() {
+    use acid_app::midi::templates::TemplateTarget;
+    for template in templates::templates() {
+        for binding in template.bindings {
+            let target = match binding.target {
+                TemplateTarget::Direct(target) | TemplateTarget::TrackAt { target, .. } => target,
+            };
+            assert!(
+                !matches!(target, PerformanceTarget::RandomBox { .. }),
+                "{} must not bind a RANDOM box control",
+                template.name
+            );
+        }
+    }
+}
+
+#[test]
+fn random_box_targets_learn_from_cc_and_note_and_drive_their_device() {
+    use acid_app::random_control::RandomBoxControl;
+    use acid_app::ui::scale::Scale;
+
+    let rack = two_device_rack();
+    let number = rack.devices()[1].number;
+    let shared = std::sync::Arc::clone(&rack.devices()[1].state);
+    let target = |control| PerformanceTarget::RandomBox {
+        device: DeviceScope::Device(number),
+        control,
+    };
+
+    // REPEAT RANDOM is a toggle: the press edge flips it and releasing does not.
+    let repeat = target(RandomBoxControl::RepeatRandom);
+    cc_map(&rack, vec![(10, repeat)]);
+    assert!(!shared.repeat_random());
+    assert!(apply_cc(&rack, "any", 0, 10, 127));
+    assert!(shared.repeat_random());
+    let _ = apply_cc(&rack, "any", 0, 10, 0);
+    assert!(shared.repeat_random());
+    assert!(apply_cc(&rack, "any", 0, 10, 127));
+    assert!(!shared.repeat_random());
+
+    // Mode is a toggle on the press edge too.
+    let mode = target(RandomBoxControl::Mode);
+    cc_map(&rack, vec![(11, mode)]);
+    assert_eq!(
+        shared.random_mode(),
+        acid_app::ui::randomise::RandomMode::Poly
+    );
+    assert!(apply_cc(&rack, "any", 0, 11, 127));
+    assert_eq!(
+        shared.random_mode(),
+        acid_app::ui::randomise::RandomMode::Mono
+    );
+    let _ = apply_cc(&rack, "any", 0, 11, 0);
+    assert_eq!(
+        shared.random_mode(),
+        acid_app::ui::randomise::RandomMode::Mono
+    );
+    assert!(apply_cc(&rack, "any", 0, 11, 127));
+    assert_eq!(
+        shared.random_mode(),
+        acid_app::ui::randomise::RandomMode::Poly
+    );
+
+    // BARS is a 16-entry selector: a CC that jumps without pickup is ignored, a sweep takes it, and a note cycles.
+    let bars = target(RandomBoxControl::Bars);
+    cc_map(&rack, vec![(12, bars)]);
+    assert_eq!(shared.repeat_random_bars(), 1);
+    assert!(apply_cc(&rack, "any", 0, 12, 127));
+    assert_eq!(
+        shared.repeat_random_bars(),
+        1,
+        "pickup waits for the controller"
+    );
+    assert!(apply_cc(&rack, "any", 0, 12, 0));
+    assert_eq!(shared.repeat_random_bars(), 1, "the sweep meets BARS 1");
+    assert!(apply_cc(&rack, "any", 0, 12, 24));
+    assert_eq!(shared.repeat_random_bars(), 4, "CC 24 selects entry 3");
+    let bus = rack.hold();
+    let note = |pressed| {
+        if pressed {
+            MidiEvent::NoteOn {
+                channel: 0,
+                note: 60,
+                velocity: 100,
+            }
+        } else {
+            MidiEvent::NoteOff {
+                channel: 0,
+                note: 60,
+            }
+        }
+    };
+    install_note(&rack, 60, bars);
+    assert!(performance::apply(
+        rack.performance(),
+        &bus,
+        "any",
+        note(true)
+    ));
+    assert_eq!(
+        shared.repeat_random_bars(),
+        5,
+        "a Note press steps BARS forward"
+    );
+    let _ = performance::apply(rack.performance(), &bus, "any", note(false));
+    assert_eq!(shared.repeat_random_bars(), 5);
+    assert!(performance::apply(
+        rack.performance(),
+        &bus,
+        "any",
+        note(true)
+    ));
+    assert_eq!(shared.repeat_random_bars(), 6);
+    let _ = performance::apply(rack.performance(), &bus, "any", note(false));
+
+    // SCALE is a 6-entry selector: the same pickup rule, and a note steps to the next scale.
+    let scale = target(RandomBoxControl::Scale);
+    cc_map(&rack, vec![(13, scale)]);
+    assert_eq!(shared.random_scale(), Scale::Chromatic);
+    assert!(apply_cc(&rack, "any", 0, 13, 127));
+    assert_eq!(
+        shared.random_scale(),
+        Scale::Chromatic,
+        "pickup waits for the controller"
+    );
+    assert!(apply_cc(&rack, "any", 0, 13, 0));
+    assert_eq!(shared.random_scale(), Scale::Chromatic);
+    assert!(apply_cc(&rack, "any", 0, 13, 43));
+    assert_eq!(shared.random_scale(), Scale::Minor, "CC 43 selects entry 2");
+    install_note(&rack, 60, scale);
+    assert!(performance::apply(
+        rack.performance(),
+        &bus,
+        "any",
+        note(true)
+    ));
+    assert_eq!(
+        shared.random_scale(),
+        Scale::Dorian,
+        "a Note press steps SCALE forward"
+    );
+    let _ = performance::apply(rack.performance(), &bus, "any", note(false));
+
+    // DENSITY is a dial: the same pickup rule, absolute 0..1.
+    let density = target(RandomBoxControl::Density);
+    cc_map(&rack, vec![(14, density)]);
+    assert!((shared.random_density() - 0.5).abs() < 1e-6);
+    assert!(apply_cc(&rack, "any", 0, 14, 0));
+    assert!(
+        (shared.random_density() - 0.5).abs() < 1e-6,
+        "a controller that has not met DENSITY leaves it alone"
+    );
+    assert!(apply_cc(&rack, "any", 0, 14, 127));
+    assert!((shared.random_density() - 1.0).abs() < 1e-6);
+    assert!(apply_cc(&rack, "any", 0, 14, 64));
+    assert!((shared.random_density() - 64.0 / 127.0).abs() < 1e-4);
+
+    // NOW is a one-shot trigger request for the bound device's scope.
+    let now = target(RandomBoxControl::Now);
+    cc_map(&rack, vec![(15, now)]);
+    let _ = rack.performance().take_requests();
+    assert!(apply_cc(&rack, "any", 0, 15, 127));
+    assert_eq!(
+        rack.performance().take_requests().randomise,
+        Some(DeviceScope::Device(number))
+    );
+    let _ = apply_cc(&rack, "any", 0, 15, 0);
+    assert_eq!(
+        rack.performance().take_requests().randomise,
+        None,
+        "the release does not fire NOW"
+    );
+    assert!(apply_cc(&rack, "any", 0, 15, 127));
+    assert_eq!(
+        rack.performance().take_requests().randomise,
+        Some(DeviceScope::Device(number)),
+        "a second press fires NOW again"
+    );
+}
+
+fn install_note(rack: &Rack, note: u8, target: PerformanceTarget) {
+    rack.performance().install(PerformanceMap {
+        template: None,
+        port_match: None,
+        note_focus: false,
+        bindings: vec![Binding {
+            input: MidiInput::Note {
+                channel: None,
+                note,
+            },
+            target,
+            source: None,
+        }],
+    });
 }

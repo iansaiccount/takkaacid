@@ -1428,7 +1428,14 @@ fn a_chopper_control_can_be_learned_from_the_face() {
     let target_colour = theme::palette(Scheme::Black).learn_target;
 
     for control in ChopperControl::ALL {
-        let target = control.learn_target(device);
+        let target = match control {
+            ChopperControl::RepeatRandom => {
+                acid_app::random_control::RandomBoxControl::RepeatRandom.learn_target(device)
+            }
+            ChopperControl::Speed | ChopperControl::Amount | ChopperControl::Stretch => {
+                control.learn_target(device)
+            }
+        };
         let rect = match control {
             ChopperControl::Speed => chopper_panel::speed_cell(&l),
             ChopperControl::RepeatRandom => chopper_panel::repeat_random_rect(&l, s),
@@ -1454,7 +1461,19 @@ fn a_chopper_control_can_be_learned_from_the_face() {
             }),
             "{control:?} wears its learn outline while choosing"
         );
-        assert_eq!(target, PerformanceTarget::Chopper { device, control });
+        let expected = match control {
+            ChopperControl::RepeatRandom => PerformanceTarget::RandomBox {
+                device,
+                control: acid_app::random_control::RandomBoxControl::RepeatRandom,
+            },
+            ChopperControl::Speed | ChopperControl::Amount | ChopperControl::Stretch => {
+                PerformanceTarget::Chopper { device, control }
+            }
+        };
+        assert_eq!(
+            target, expected,
+            "{control:?} teaches its target on the CHOPPER face"
+        );
         click_in(
             &ctx,
             screen,

@@ -801,14 +801,14 @@ fn sanitize_trims_bounds_and_deduplicates_binding_sources() {
 /// handle. Pinning it here makes an accidental bump fail the suite instead of passing every test that compares a file
 /// against `SAVE_VERSION` itself.
 #[test]
-fn the_save_version_is_pinned_at_fifty_four() {
-    assert_eq!(SAVE_VERSION, 54, "a bump is a format change");
+fn the_save_version_is_pinned_at_fifty_five() {
+    assert_eq!(SAVE_VERSION, 55, "a bump is a format change");
 
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &SavedState::default()).unwrap();
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(
-        text.contains("\"version\": 54"),
+        text.contains("\"version\": 55"),
         "the document names the version it was written in"
     );
     assert!(
@@ -4100,7 +4100,7 @@ fn a_sample_already_in_the_vocoder_store_is_reused_not_copied() {
 
 #[test]
 fn a_robot_slot_and_its_sample_name_survive_save_and_load() {
-    assert_eq!(SAVE_VERSION, 54, "the save version is pinned at 54");
+    assert_eq!(SAVE_VERSION, 55, "the save version is pinned at 55");
     let data = tempfile::tempdir().unwrap();
     let dir = tempfile::tempdir().unwrap();
     let source = data.path().join("phrase.wav");
@@ -4901,7 +4901,7 @@ fn the_replayer_half_round_trips_and_keeps_long_notes() {
         Some(300),
         "the widened note length survives the load half"
     );
-    assert_eq!(SAVE_VERSION, 54);
+    assert_eq!(SAVE_VERSION, 55);
 
     let text = serde_json::to_string(&saved).unwrap();
     assert!(
@@ -5463,6 +5463,137 @@ fn the_stretch_target_round_trips_and_leaves_older_target_bytes_pinned() {
     );
 }
 
+/// The RANDOM box's learnable controls round-trip per device, pin their control byte order, clamp a stray byte, and
+/// leave the old CHOPPER REPEAT target loadable and applicable with a distinct label.
+#[test]
+fn the_random_box_targets_round_trip_pin_their_bytes_and_keep_chopper_repeat_loadable() {
+    use acid_app::chopper_control::ChopperControl;
+    use acid_app::midi::message::MidiEvent;
+    use acid_app::midi::performance::{
+        Binding, DeviceScope, MidiInput, PerformanceMap, PerformanceTarget,
+    };
+    use acid_app::persist::{SavedDeviceScope, SavedPerformance, SavedTarget};
+    use acid_app::random_control::RandomBoxControl;
+
+    assert_eq!(
+        serde_json::to_string(&SavedTarget::RandomBox {
+            device: SavedDeviceScope::Focused,
+            control: 0,
+        })
+        .unwrap(),
+        r#"{"RandomBox":{"device":"Focused","control":0}}"#,
+        "the appended target is written by name after STRETCH"
+    );
+
+    for (control, byte) in [
+        (RandomBoxControl::RepeatRandom, 0u8),
+        (RandomBoxControl::Bars, 1),
+        (RandomBoxControl::Now, 2),
+        (RandomBoxControl::Density, 3),
+        (RandomBoxControl::Scale, 4),
+        (RandomBoxControl::Mode, 5),
+    ] {
+        for (device, saved_device) in [
+            (DeviceScope::Focused, SavedDeviceScope::Focused),
+            (DeviceScope::Device(2), SavedDeviceScope::Device(2)),
+        ] {
+            let target = PerformanceTarget::RandomBox { device, control };
+            let saved = saved_performance_from_map(&PerformanceMap {
+                template: None,
+                port_match: None,
+                note_focus: false,
+                bindings: vec![Binding {
+                    input: MidiInput::Cc {
+                        channel: None,
+                        cc: 0,
+                    },
+                    target,
+                    source: None,
+                }],
+            });
+            assert_eq!(
+                saved.bindings[0].target,
+                SavedTarget::RandomBox {
+                    device: saved_device,
+                    control: byte,
+                },
+                "saved RANDOM control bytes keep their order: {control:?}"
+            );
+            let json = serde_json::to_vec(&saved).unwrap();
+            let loaded: SavedPerformance = serde_json::from_slice(&json).unwrap();
+            assert_eq!(
+                performance_from_saved(&loaded).bindings[0].target,
+                target,
+                "the RANDOM box target round-trips through the save file"
+            );
+        }
+    }
+
+    // A control byte past the catalogue clamps to the last control rather than refusing the file.
+    let clamped: SavedPerformance = serde_json::from_value(serde_json::json!({
+        "bindings": [{
+            "input": { "kind": "cc", "channel": null, "cc": 1 },
+            "target": { "RandomBox": { "device": "Focused", "control": 99 } }
+        }]
+    }))
+    .unwrap();
+    assert_eq!(
+        performance_from_saved(&clamped).bindings[0].target,
+        PerformanceTarget::RandomBox {
+            device: DeviceScope::Focused,
+            control: RandomBoxControl::Mode,
+        }
+    );
+
+    // An older save's CHOPPER REPEAT target still decodes, still toggles REPEAT RANDOM, and reads distinctly from the
+    // shared RANDOM box REPEAT RANDOM target.
+    let old: SavedPerformance = serde_json::from_value(serde_json::json!({
+        "bindings": [{
+            "input": { "kind": "cc", "channel": null, "cc": 2 },
+            "target": { "Chopper": { "device": "Focused", "control": 1 } }
+        }]
+    }))
+    .unwrap();
+    let live = performance_from_saved(&old);
+    let old_target = live.bindings[0].target;
+    assert_eq!(
+        old_target,
+        PerformanceTarget::Chopper {
+            device: DeviceScope::Focused,
+            control: ChopperControl::RepeatRandom,
+        }
+    );
+    assert_eq!(old_target.label(), "CHOPPER REPEAT");
+    assert_eq!(old_target.mapping_label(|_| None), "FOCUSED CHOPPER REPEAT");
+    assert_ne!(
+        old_target.label(),
+        PerformanceTarget::RandomBox {
+            device: DeviceScope::Focused,
+            control: RandomBoxControl::RepeatRandom,
+        }
+        .label()
+    );
+    let mut rack = Rack::from_saved(&SavedState::default());
+    rack.set_inputs(0, InputFilter::everything());
+    rack.performance().install(live);
+    let shared = Arc::clone(&rack.devices()[0].state);
+    let bus = rack.hold();
+    assert!(acid_app::midi::performance::apply(
+        rack.performance(),
+        &bus,
+        "any",
+        MidiEvent::ControlChange {
+            channel: 0,
+            cc: 2,
+            value: 127,
+        }
+    ));
+    assert!(
+        shared.repeat_random(),
+        "the old CHOPPER REPEAT binding still toggles REPEAT RANDOM"
+    );
+}
+
 /// The generic `REPEAT RANDOM` half round-trips on the base `SavedDevice.repeat_random` fields for a non-chopper kind:
 /// `on` and `bars` survive, and the per-device `RANDOM` dials travel in their own `random` block.
 #[test]
@@ -5793,7 +5924,7 @@ fn a_document_with_empty_devices_yields_a_default_acid_device() {
 #[test]
 fn legacy_target_shapes_are_refused_cleanly() {
     let legacy = serde_json::json!({
-        "version": 54,
+        "version": 55,
         "bpm": 120.0,
         "devices": [],
         "performance": {
@@ -5819,8 +5950,8 @@ fn legacy_target_shapes_are_refused_cleanly() {
 fn malformed_old_data_is_a_clean_error_and_opens_a_demo() {
     for bytes in [
         &b"not json at all"[..],
-        &b"{\"version\": 54, \"devices\": \"not a list\"}"[..],
-        &b"{\"version\": 54, \"devices\": [{\"number\": \"one\"}]}"[..],
+        &b"{\"version\": 55, \"devices\": \"not a list\"}"[..],
+        &b"{\"version\": 55, \"devices\": [{\"number\": \"one\"}]}"[..],
     ] {
         let result = acid_app::persist::load_document(bytes, std::path::Path::new("broken.json"));
         assert!(
@@ -5831,7 +5962,7 @@ fn malformed_old_data_is_a_clean_error_and_opens_a_demo() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(
         dir.path().join("state.json"),
-        b"{\"version\": 54, \"devices\": []}",
+        b"{\"version\": 55, \"devices\": []}",
     )
     .unwrap();
     let opened = open(dir.path());

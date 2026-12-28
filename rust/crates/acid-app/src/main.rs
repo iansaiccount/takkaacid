@@ -406,6 +406,11 @@ fn apply_performance_requests(
     if let Some(scope) = requests.pattern_prev {
         apply_pattern(scope, PatternChoice::Prev);
     }
+    if let Some(scope) = requests.randomise
+        && let Some(index) = request_device_index(rack, scope)
+    {
+        apply_randomise(rack, panel, index, roll_seed());
+    }
     switched
 }
 
@@ -413,6 +418,29 @@ enum PatternChoice {
     Slot(usize),
     Next,
     Prev,
+}
+
+/// Roll a fresh pattern for the device at `index` with `seed`, mirroring and disarming the face when that device is the
+/// selected one. Kept free so a test can drive the drain with a chosen seed and no audio device or window.
+fn apply_randomise(
+    rack: &mut device::Rack,
+    panel: &mut panel_ui::PanelState,
+    index: usize,
+    seed: u64,
+) {
+    let selected = rack.selected() == index;
+    let rolled = Arc::new(panel_ui::actions::randomise_shared(
+        &rack.devices()[index].state,
+        seed,
+    ));
+    rack.devices()[index].state.set_pattern(Arc::clone(&rolled));
+    if selected {
+        panel.pattern = Arc::clone(&rolled);
+        panel.selected = panel.selected.min(panel.pattern.len().saturating_sub(1));
+        panel_ui::clear::disarm(panel);
+        panel_ui::roll::cancel_step_entry(panel);
+    }
+    panel.dirty = true;
 }
 
 /// Transpose each device's pattern by its accumulated learned octave steps, mirroring and disarming the face when the
@@ -4371,6 +4399,153 @@ mod tests {
         assert_eq!(timed_action(true, false, false), TimedAction::Recovery);
         assert_eq!(timed_action(true, true, true), TimedAction::Recovery);
         assert_eq!(timed_action(true, false, true), TimedAction::Recovery);
+    }
+
+    #[test]
+    fn randomise_requests_roll_the_bound_device_and_mirror_only_the_selected_face() {
+        use acid_app::device::{DeviceKind, Rack};
+        use acid_app::midi::performance::{DeviceScope, Requests};
+        use acid_core::pattern::Grid;
+
+        let mut rack = Rack::from_saved(&acid_app::persist::SavedState::default());
+        rack.add(DeviceKind::Acid).unwrap();
+        let second = rack.devices()[1].number;
+        let empty = Arc::new(acid_core::pattern::Pattern::empty_in(Grid::Sixteenth));
+        for device in rack.devices() {
+            device.state.set_pattern(Arc::clone(&empty));
+        }
+        let mut panel = acid_app::ui::PanelState {
+            pattern: Arc::clone(&empty),
+            selected: 99,
+            clear_armed_at: Some(std::time::Instant::now()),
+            roll_entry: Some(acid_app::ui::roll::StepEntry {
+                at: 0,
+                notes: Vec::new(),
+            }),
+            ..Default::default()
+        };
+        panel.dirty = false;
+
+        // A focused request rolls the selected device and mirrors it onto the face.
+        let switched = super::apply_performance_requests(
+            &mut rack,
+            &mut panel,
+            Requests {
+                randomise: Some(DeviceScope::Focused),
+                ..Default::default()
+            },
+        );
+        assert!(!switched);
+        assert_ne!(
+            *rack.devices()[0].state.pattern(),
+            *empty,
+            "the selected device received a fresh roll"
+        );
+        assert_eq!(
+            *rack.devices()[1].state.pattern(),
+            *empty,
+            "the other device was not rolled"
+        );
+        assert_eq!(
+            *panel.pattern,
+            *rack.devices()[0].state.pattern(),
+            "the face shows the rolled pattern"
+        );
+        assert!(
+            panel.selected < panel.pattern.len(),
+            "the step border is clamped into the rolled pattern"
+        );
+        assert!(
+            panel.clear_armed_at.is_none(),
+            "a focused roll disarms a pending CLEAR"
+        );
+        assert!(
+            panel.roll_entry.is_none(),
+            "a focused roll cancels a pending step-entry chord"
+        );
+        assert!(panel.dirty, "a focused roll marks the session unsaved");
+
+        // An explicit unselected device rolls on its own without moving the panel or focus.
+        let first_before = *rack.devices()[0].state.pattern();
+        let second_before = *rack.devices()[1].state.pattern();
+        panel.dirty = false;
+        panel.clear_armed_at = Some(std::time::Instant::now());
+        let switched = super::apply_performance_requests(
+            &mut rack,
+            &mut panel,
+            Requests {
+                randomise: Some(DeviceScope::Device(second)),
+                ..Default::default()
+            },
+        );
+        assert!(!switched);
+        assert_eq!(
+            *rack.devices()[0].state.pattern(),
+            first_before,
+            "the selected device stays put"
+        );
+        assert_ne!(
+            *rack.devices()[1].state.pattern(),
+            second_before,
+            "the named device rolled"
+        );
+        assert_eq!(
+            *panel.pattern, first_before,
+            "the face keeps showing the selected device's pattern"
+        );
+        assert_eq!(rack.selected(), 0, "focus does not switch");
+        assert!(
+            panel.clear_armed_at.is_some(),
+            "an unselected roll does not disarm the face's CLEAR"
+        );
+        assert!(
+            panel.dirty,
+            "an unselected roll still marks the session unsaved"
+        );
+
+        // A request for a device that is gone changes nothing.
+        panel.dirty = false;
+        let _ = super::apply_performance_requests(
+            &mut rack,
+            &mut panel,
+            Requests {
+                randomise: Some(DeviceScope::Device(999)),
+                ..Default::default()
+            },
+        );
+        assert!(!panel.dirty);
+    }
+
+    #[test]
+    fn a_seeded_roll_is_deterministic_and_a_different_seed_rolls_fresh() {
+        use acid_app::device::{DeviceKind, Rack};
+        use acid_core::pattern::{Grid, Pattern};
+
+        let mut rack = Rack::from_saved(&acid_app::persist::SavedState::default());
+        rack.add(DeviceKind::Acid).unwrap();
+        let mut panel = acid_app::ui::PanelState::default();
+        let empty = Pattern::empty_in(Grid::Sixteenth);
+
+        rack.devices()[0].state.set_pattern(Arc::new(empty));
+        super::apply_randomise(&mut rack, &mut panel, 0, 7);
+        let first = *rack.devices()[0].state.pattern();
+        assert_ne!(first, empty);
+
+        rack.devices()[0].state.set_pattern(Arc::new(empty));
+        super::apply_randomise(&mut rack, &mut panel, 0, 7);
+        assert_eq!(
+            *rack.devices()[0].state.pattern(),
+            first,
+            "the same seed reproduces the roll"
+        );
+
+        rack.devices()[0].state.set_pattern(Arc::new(empty));
+        super::apply_randomise(&mut rack, &mut panel, 0, 8);
+        assert_ne!(
+            *rack.devices()[0].state.pattern(),
+            first,
+            "a fresh seed rolls a different pattern"
+        );
     }
 
     #[test]

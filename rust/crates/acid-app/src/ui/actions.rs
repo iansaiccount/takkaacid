@@ -62,6 +62,21 @@ fn roll_for(
     }
 }
 
+/// Roll a fresh pattern for `shared` from `seed`, using that device's own kind, density, scale and roll mode.
+///
+/// The one randomise rule shared by the face's `NOW` key and a learned MIDI `NOW` trigger: the seed is a parameter so a
+/// test can replay a roll, and the caller owns publishing the result.
+pub fn randomise_shared(shared: &SharedState, seed: u64) -> Pattern {
+    roll_for(
+        shared.kind,
+        *shared.pattern(),
+        seed,
+        shared.random_density(),
+        shared.random_scale(),
+        shared.random_mode(),
+    )
+}
+
 /// RANDOM: roll a fresh pattern from the clock's seed, then disarm a pending CLEAR.
 pub fn randomise(state: &mut PanelState, shared: &SharedState) {
     // Seeded from the clock: a randomiser that repeats is a bug, and the seed is there for the tests.
@@ -69,16 +84,7 @@ pub fn randomise(state: &mut PanelState, shared: &SharedState) {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|elapsed| elapsed.as_nanos() as u64)
         .unwrap_or(1);
-    let density = shared.random_density();
-    let scale = shared.random_scale();
-    let rolled = roll_for(
-        state.showing_kind(),
-        *state.pattern,
-        seed,
-        density,
-        scale,
-        shared.random_mode(),
-    );
+    let rolled = randomise_shared(shared, seed);
     state.pattern = Arc::new(rolled);
     shared.set_pattern(Arc::clone(&state.pattern));
     super::roll::cancel_step_entry(state);

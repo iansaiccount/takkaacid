@@ -5,7 +5,7 @@ use acid_app::device::DeviceKind;
 use acid_app::state::SharedState;
 use acid_app::ui::layout::{self, layout, scale};
 use acid_app::ui::{
-    PanelState, arrow_selector, boxed, device_box, panel, pattern_box, random_box, theme,
+    PanelState, arrow_selector, boxed, device_box, panel, pattern_box, random_box, theme, transport,
 };
 use eframe::egui::{Context, Event, Modifiers, Pos2, Rect, vec2};
 
@@ -933,7 +933,9 @@ fn the_roll_mode_key_appears_only_on_the_chord_faces_and_toggles_the_devices_mod
 }
 
 #[test]
-fn the_roll_mode_key_is_face_only_and_ignores_learn() {
+fn the_roll_mode_key_wears_a_learn_outline_picks_its_target_and_does_not_toggle_while_choosing() {
+    use acid_app::midi::performance::{Binding, MidiInput, PerformanceMap};
+    use acid_app::random_control::RandomBoxControl;
     use acid_app::ui::learn::Step;
     use acid_app::ui::randomise::RandomMode;
 
@@ -944,6 +946,7 @@ fn the_roll_mode_key_is_face_only_and_ignores_learn() {
     let ctx = Context::default();
     let b = random_box::layout(&l, DeviceKind::PolySampler);
     let target_colour = theme::palette(acid_app::device::Scheme::Black).learn_target;
+    let target = RandomBoxControl::Mode.learn_target(panel.face_device());
 
     panel.learn = Step::Choosing;
     let frame = run_frame(
@@ -955,14 +958,36 @@ fn the_roll_mode_key_is_face_only_and_ignores_learn() {
     );
     let bounds = panel::learn_highlight_bounds(b.mode, s);
     assert!(
-        !painted_strokes(&frame).iter().any(|(drawn, stroke)| {
+        painted_strokes(&frame).iter().any(|(drawn, stroke)| {
             stroke.color == target_colour
                 && (drawn.center() - bounds.center()).length() < 1.0
                 && (drawn.width() - bounds.width()).abs() < 1.0
                 && (drawn.height() - bounds.height()).abs() < 1.0
         }),
-        "the mode key wears no learn outline"
+        "the mode key wears a learn outline while choosing"
     );
+
+    // With the target mapped, the dynamic mode tip names the controller during learn.
+    panel.performance.install(PerformanceMap {
+        template: Some("X".to_string()),
+        port_match: None,
+        note_focus: false,
+        bindings: vec![Binding {
+            input: MidiInput::Cc {
+                channel: None,
+                cc: 33,
+            },
+            target,
+            source: Some("X".to_string()),
+        }],
+    });
+    let _ = hover(&ctx, &mut panel, &shared, screen_rect, b.mode.center());
+    let tip = hover(&ctx, &mut panel, &shared, screen_rect, b.mode.center()).join(" ");
+    assert!(
+        tip.contains("In POLY") && tip.contains("Mapped: X (CC 33 ANY)"),
+        "the mode key tooltip keeps its dynamic words and mapped detail: {tip:?}"
+    );
+
     panel.dirty = false;
     click_in(
         &ctx,
@@ -974,12 +999,12 @@ fn the_roll_mode_key_is_face_only_and_ignores_learn() {
     );
     assert_eq!(
         panel.learn,
-        Step::Choosing,
-        "clicking the mode key during LEARN does not pick a target"
+        Step::Listening(target),
+        "clicking the mode key during LEARN picks its target"
     );
     assert!(
-        !panel.performance.learning(),
-        "the mode key does not start listening for a controller"
+        panel.performance.learning(),
+        "picking the mode key starts listening for a controller"
     );
     assert_eq!(
         shared.random_mode(),
@@ -990,4 +1015,213 @@ fn the_roll_mode_key_is_face_only_and_ignores_learn() {
         !panel.dirty,
         "clicking the mode key during LEARN marks nothing dirty"
     );
+}
+
+#[test]
+fn every_random_box_control_wears_a_learn_outline_and_picks_without_acting() {
+    use acid_app::midi::performance::PerformanceTarget;
+    use acid_app::random_control::RandomBoxControl;
+    use acid_app::ui::learn::{self, Step};
+    use acid_app::ui::randomise::RandomMode;
+
+    let screen_rect = design_screen();
+    let l = layout(screen_rect);
+    let s = scale(screen_rect);
+    let target_colour = theme::palette(acid_app::device::Scheme::Black).learn_target;
+    let ctx = Context::default();
+
+    // Generic controls on ACID: REPEAT RANDOM, BARS (both arrow keys), NOW, DENSITY and SCALE.
+    let (mut panel, shared) = face(DeviceKind::Acid);
+    let b = random_box::layout(&l, DeviceKind::Acid);
+    let selector = arrow_selector::layout(b.bars);
+    let controls: Vec<(RandomBoxControl, Rect, f32)> = vec![
+        (RandomBoxControl::RepeatRandom, b.repeat_random, s),
+        (
+            RandomBoxControl::Bars,
+            selector.up,
+            transport::key_scale(selector.up),
+        ),
+        (
+            RandomBoxControl::Bars,
+            selector.down,
+            transport::key_scale(selector.down),
+        ),
+        (RandomBoxControl::Now, b.now, s),
+        (RandomBoxControl::Density, b.density, s),
+        (RandomBoxControl::Scale, b.scale, s),
+    ];
+    let pattern_before = shared.pattern();
+    for (control, rect, rect_scale) in controls {
+        let target = control.learn_target(panel.face_device());
+        learn::cancel(&panel.performance);
+        panel.learn = Step::Choosing;
+        let frame = run_frame(
+            &ctx,
+            screen_rect,
+            &mut panel,
+            &shared,
+            vec![Event::PointerMoved(rect.center())],
+        );
+        let bounds = panel::learn_highlight_bounds(rect, rect_scale);
+        assert!(
+            painted_strokes(&frame).iter().any(|(drawn, stroke)| {
+                stroke.color == target_colour
+                    && (drawn.center() - bounds.center()).length() < 1.0
+                    && (drawn.width() - bounds.width()).abs() < 1.0
+                    && (drawn.height() - bounds.height()).abs() < 1.0
+            }),
+            "{control:?} at {rect:?} wears a learn outline while choosing"
+        );
+        panel.dirty = false;
+        click_in(
+            &ctx,
+            screen_rect,
+            &mut panel,
+            &shared,
+            rect.center(),
+            Modifiers::default(),
+        );
+        assert_eq!(
+            panel.learn,
+            Step::Listening(target),
+            "{control:?} picks its RANDOM box target"
+        );
+        assert!(
+            panel.performance.learning(),
+            "{control:?} starts listening for a controller"
+        );
+        assert!(
+            !shared.repeat_random(),
+            "{control:?}: the learn click did not toggle REPEAT RANDOM"
+        );
+        assert_eq!(
+            shared.repeat_random_bars(),
+            1,
+            "{control:?}: the learn click did not step BARS"
+        );
+        assert_eq!(
+            *shared.pattern(),
+            *pattern_before,
+            "{control:?}: the learn click did not roll the pattern"
+        );
+        assert!(
+            (shared.random_density() - 0.5).abs() < 1e-6,
+            "{control:?}: the learn click did not turn DENSITY"
+        );
+        assert_eq!(
+            shared.random_scale(),
+            acid_app::ui::scale::Scale::Chromatic,
+            "{control:?}: the learn click did not turn SCALE"
+        );
+        assert!(
+            !panel.dirty,
+            "{control:?}: a learn pick marks nothing dirty"
+        );
+        assert!(matches!(target, PerformanceTarget::RandomBox { .. }));
+    }
+
+    // The roll-mode key on a chord face is its own learnable control.
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
+    let chord = random_box::layout(&l, DeviceKind::PolySampler);
+    let target = RandomBoxControl::Mode.learn_target(panel.face_device());
+    panel.learn = Step::Choosing;
+    panel.dirty = false;
+    click_in(
+        &ctx,
+        screen_rect,
+        &mut panel,
+        &shared,
+        chord.mode.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(panel.learn, Step::Listening(target));
+    assert_eq!(shared.random_mode(), RandomMode::Poly);
+    assert!(!panel.dirty);
+}
+
+#[test]
+fn random_box_hover_keeps_dynamic_tips_and_mapped_detail_during_learn() {
+    use acid_app::midi::performance::{Binding, MidiInput, PerformanceMap, PerformanceTarget};
+    use acid_app::random_control::RandomBoxControl;
+    use acid_app::ui::learn::Step;
+
+    let screen_rect = design_screen();
+    let l = layout(screen_rect);
+    let ctx = Context::default();
+    let (mut panel, shared) = face(DeviceKind::Acid);
+    let b = random_box::layout(&l, DeviceKind::Acid);
+    let selector = arrow_selector::layout(b.bars);
+    let device = panel.face_device();
+    let entries = [
+        (
+            RandomBoxControl::RepeatRandom,
+            41u8,
+            b.repeat_random.center(),
+            "step pattern",
+        ),
+        (
+            RandomBoxControl::Bars,
+            42,
+            selector.up.center(),
+            "How many bars",
+        ),
+        (
+            RandomBoxControl::Bars,
+            42,
+            selector.display.center(),
+            "How many bars",
+        ),
+        (
+            RandomBoxControl::Now,
+            43,
+            b.now.center(),
+            "Generate a random step pattern",
+        ),
+        (
+            RandomBoxControl::Density,
+            44,
+            b.density.center(),
+            "How full NOW",
+        ),
+        (
+            RandomBoxControl::Scale,
+            45,
+            b.scale.center(),
+            "Which notes NOW",
+        ),
+    ];
+    panel.performance.install(PerformanceMap {
+        template: Some("X".to_string()),
+        port_match: None,
+        note_focus: false,
+        bindings: RandomBoxControl::ALL
+            .into_iter()
+            .enumerate()
+            .filter(|(_, control)| !matches!(control, RandomBoxControl::Mode))
+            .map(|(index, control)| Binding {
+                input: MidiInput::Cc {
+                    channel: None,
+                    cc: 41 + index as u8,
+                },
+                target: control.learn_target(device),
+                source: Some("X".to_string()),
+            })
+            .collect(),
+    });
+    panel.learn = Step::Choosing;
+    for (control, cc, at, words) in entries {
+        let target = PerformanceTarget::RandomBox { device, control };
+        let _ = hover(&ctx, &mut panel, &shared, screen_rect, at);
+        let seen = hover(&ctx, &mut panel, &shared, screen_rect, at).join(" ");
+        assert!(
+            seen.contains(words),
+            "{control:?} keeps its dynamic tip: {seen:?}"
+        );
+        let mapped = format!("Mapped: X (CC {cc} ANY)");
+        assert!(
+            seen.contains(&mapped),
+            "{control:?} shows mapped detail ({mapped}): {seen:?}"
+        );
+        assert_eq!(target.label(), format!("DEV 1 {}", control.label()));
+    }
 }

@@ -748,8 +748,8 @@ impl Default for SavedDevice {
 }
 
 /// The save-file format this build writes. Documents with a smaller `version` load with serde defaults for missing
-/// fields; documents written by a newer build are refused cleanly.
-pub const SAVE_VERSION: u32 = 54;
+/// fields; documents written by a newer build are refused cleanly. `55` appended `SavedTarget::RandomBox`.
+pub const SAVE_VERSION: u32 = 55;
 /// Everything that survives a restart.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -999,6 +999,10 @@ pub enum SavedTarget {
     Stretch {
         device: SavedDeviceScope,
     },
+    RandomBox {
+        device: SavedDeviceScope,
+        control: u8,
+    },
 }
 
 /// One binding in the saved performance map. `source` is the optional controller name shown by the mapping browser; when
@@ -1245,6 +1249,10 @@ fn saved_target(target: PerformanceTarget) -> SavedTarget {
         P::Stretch { device } => S::Stretch {
             device: saved_scope(device),
         },
+        P::RandomBox { device, control } => S::RandomBox {
+            device: saved_scope(device),
+            control: control.index() as u8,
+        },
     }
 }
 
@@ -1409,6 +1417,10 @@ fn live_target(target: SavedTarget) -> Option<PerformanceTarget> {
         S::NoteFocus => P::NoteFocus,
         S::Stretch { device } => P::Stretch {
             device: live_scope(device),
+        },
+        S::RandomBox { device, control } => P::RandomBox {
+            device: live_scope(device),
+            control: crate::random_control::RandomBoxControl::from_index(usize::from(control)),
         },
     })
 }
