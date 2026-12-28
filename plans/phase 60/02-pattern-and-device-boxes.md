@@ -347,6 +347,14 @@ technical debt.
   layout before screenshots). Gates: `cargo nextest run --workspace` (2883 passed, 1 skipped), clippy `-D warnings`,
   `cargo fmt --check` all green. Commit: `5e24204` (`Nudge CLEAR, outline unselected small keys, reorder DEVICE rows and shorten
   TRANS`).
+- **Player correction (second review)** — done: the player reverted the two visual nudges — **unlit small-key outlines
+  removed** from `boxed::paint_key_revealed` (the dark-black theme needed none; other themes already read fine) and
+  **`CLEAR`/CHOPPER `RESET` back at the original spare slots** inside the `PATTERN` box (the 4 px inset removed;
+  `pattern_box` layout/tests again assert `clear == spares[0]` and `reset == spares[1]`); the `DEVICE` row swap
+  (patch name right of title + `TR` transpose selector on top, face keys in the bottom row) and `TRANS`→`TR` label stay.
+  Tests updated (`pattern_box` unit tests, `pattern_box_live`, `random_box_live`, `repeat_random_live`, `panel_layout`;
+  the one-pixel-outline test removed). Gates: `cargo nextest run --workspace` (2882 passed, 1 skipped), clippy
+  `-D warnings`, `cargo fmt --check` green. Commit: `3b025b8` (`Revert unlit key outlines and CLEAR nudge`).
 - **Ruling (task split):** Tasks 2–3 split along the simple/rich face seam so every commit keeps gates green: Task 2 builds
   both box modules and switches Acid/FM/TX81Z/Juno (old left-cluster path stays alive for the rich faces); Task 3
   switches Sampler/PolySampler/Chopper/RePlayer, moves CHOPPER RESET to PATTERN and removes the old performance-band
