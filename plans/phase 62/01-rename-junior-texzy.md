@@ -81,7 +81,7 @@ legacy save aliases (phase 61's no-backwards-compat ruling).
   `JUNIOR`/`TEXZY`, and `SAVE_VERSION` 55 → 56 with its doc comment; no legacy aliases. All unit/live/persist/MIDI/
   import tests updated, with SAVE_VERSION pins at 56. Gates: `cargo nextest run --workspace` (2880 passed, 1 skipped),
   `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check` all green. Commit `2e01a95` (81 files).
-- **Task 2 (Guide, compatibility docs, pins and screenshots)** — guide/pins half done: guide pages renamed
+- **Task 2 (Guide, compatibility docs, pins and screenshots)** — done: guide pages renamed
   `31-the-juno-106.md` → `31-the-junior.md` and `32-the-tx81z.md` → `32-the-texzy.md`, images renamed
   `juno-face.png` → `junior-face.png` and `tx81z-face.png` → `texzy-face.png` (old pixels carried until the screenshot
   worker retakes them), `SUMMARY.md`, cross-page links and image references updated, and current `img/README.md` rows
@@ -98,3 +98,10 @@ legacy save aliases (phase 61's no-backwards-compat ruling).
   and a phase-62 picture-session line were updated; the cards/strip/mapping/mixer pictures were checked and carry no
   retired captions. `./docs/guide/check.sh` green. Commit `cb1695c`; every debug app and `Xvfb` killed by exact PID,
   no processes left.
+- **Task 3 (Review, fixes and PR)** — done: fresh read-only strong-tier reviewer read the full branch diff against `main` before fixes: **OK with notes** (no Critical, 1 Important, 4 Minor). Findings and dispositions (commit `3a0c825`):
+  - **Important 1 (player-visible `Junior` casing in prose/notices)** — fixed: `ui/tips.rs` bodies now say `JUNIOR's` / `The JUNIOR patch` / `JUNIOR card`; `junior_banks::missing_notice_with` says `JUNIOR voice …`; `main` import notice says `imported N JUNIOR voices`; `tests/junior_banks.rs` asserts the notice names `JUNIOR`.
+  - **Minor 2 (over-eager comment renames of original-device/spec references)** — fixed: restored `tx81z.csd` in `texzy/wave.rs`, TX81Z firmware references in `texzy/mod.rs` and `texzy/patch.rs`, and `receiving Juno-106`/`Juno librarian` in `junior/sysex.rs`.
+  - **Minor 3 (guide repeats original-device names outside the first compatibility paragraph)** — ruled allowed as compatibility/provenance prose per plan Task 2's wording ("explicit compatibility/inspiration sentences"); no guide change.
+  - **Minor 4 (no explicit pre-56 open-safety/no-alias test)** — fixed: added `a_pre_rename_document_opens_safely_without_legacy_aliases` in `tests/persist.rs` (version-55 document with `JUNO`/`juno` and `TX81Z`/`tx81z` opens, sanitizes to the default `ACID` machine, and ignores the old halves) and added `"juno":`/`"tx81z":` to `the_current_file_writes_no_legacy_fields`.
+  - **Minor 5 (file-dialog filter labels `Juno-106 SysEx`/`TX81Z SysEx`)** — ruled allowed compatibility/import text matching the tooltip prose and import boundary; no code change.
+  Gates after fixes: `cargo nextest run --workspace` (2881 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`, `./docs/guide/check.sh` (`guide: ok`) all green. PR: https://github.com/iansaiccount/takkaacid/pull/111.
