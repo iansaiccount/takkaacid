@@ -239,6 +239,7 @@ fn now_on_a_chord_face_follows_the_device_mode() {
         DeviceKind::Fm,
         DeviceKind::Junior,
         DeviceKind::Texzy,
+        DeviceKind::Ceazy,
         DeviceKind::RePlayer,
     ] {
         let ctx = Context::default();

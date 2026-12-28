@@ -6,6 +6,7 @@ pub mod banks;
 pub mod boxed;
 pub mod break_card;
 pub mod break_picker;
+pub mod ceazy_panel;
 pub mod chopper_panel;
 pub mod clear;
 pub mod controls;
@@ -314,6 +315,8 @@ pub struct PanelState {
     pub knobs: [f32; Knob::ALL.len()],
     /// The twelve Junior dial positions, in `JuniorKnob::ALL` order, mirrored from the Junior patch.
     pub junior_knobs: [f32; crate::junior_knobs::JuniorKnob::ALL.len()],
+    /// The twelve CEAZY dial positions, in `CeazyKnob::ALL` order, mirrored from the CEAZY patch.
+    pub ceazy_knobs: [f32; crate::ceazy_knobs::CeazyKnob::ALL.len()],
     /// The four amp-envelope positions, left to right, mirrored from the selected machine's state.
     pub amp_env: [f32; crate::amp_env::AmpEnvControl::ALL.len()],
     /// The pattern to draw in the step row.
@@ -612,6 +615,7 @@ impl Default for PanelState {
         Self {
             knobs: [0.5; Knob::ALL.len()],
             junior_knobs: [0.5; crate::junior_knobs::JuniorKnob::ALL.len()],
+            ceazy_knobs: [0.5; crate::ceazy_knobs::CeazyKnob::ALL.len()],
             amp_env: [0.0; crate::amp_env::AmpEnvControl::ALL.len()],
             pattern: Arc::new(Pattern::empty()),
             pattern_id: PatternId { bank: 0, number: 0 },
@@ -739,8 +743,7 @@ pub fn selector_id(kind: crate::device::DeviceKind) -> Option<&'static str> {
         crate::device::DeviceKind::Texzy => Some(texzy_panel::ALGO_SELECTOR_ID),
         crate::device::DeviceKind::RePlayer => None,
         crate::device::DeviceKind::Chopper => Some(chopper_panel::SPEED_SELECTOR_ID),
-        // Interim until Task 4 gives the CEAZY face its `LINE` selector.
-        crate::device::DeviceKind::Ceazy => None,
+        crate::device::DeviceKind::Ceazy => Some(ceazy_panel::LINE_SELECTOR_ID),
     }
 }
 
@@ -1571,9 +1574,8 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             crate::device::DeviceKind::Chopper => {
                 chopper_panel::draw(state, shared, ui, &l, s, p);
             }
-            // Interim until Task 4 adds the curated CEAZY face: draw only the shared performance boxes, no fake controls.
             crate::device::DeviceKind::Ceazy => {
-                row_perform::draw(state, shared, ui, &l, s, p);
+                ceazy_panel::draw(state, shared, ui, &l, s, p);
             }
         }
     }
@@ -2123,6 +2125,19 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             }
             texzy_panel::CardAnswer::ImportSysex => {
                 state.device_request = Some(crate::device::Request::ImportTx81zSysex);
+            }
+        }
+    }
+    // The CEAZY card is the CEAZY machine's, over the same shared card state and geometry.
+    if matches!(state.showing_kind(), crate::device::DeviceKind::Ceazy)
+        && let Some(answer) = ceazy_panel::patch_card(ui, state, shared, l.panel, s)
+    {
+        match answer {
+            ceazy_panel::CardAnswer::Play(voice) => {
+                state.device_request = Some(crate::device::Request::SetCeazyPatch(voice));
+            }
+            ceazy_panel::CardAnswer::ImportSysex => {
+                // Task 5 wires the CEAZY SysEx import seam; until then the card's button answers nothing.
             }
         }
     }
@@ -2887,7 +2902,10 @@ mod tests {
             Some(texzy_panel::ALGO_SELECTOR_ID)
         );
         assert_eq!(selector_id(crate::device::DeviceKind::Drums), None);
-        assert_eq!(selector_id(crate::device::DeviceKind::Ceazy), None);
+        assert_eq!(
+            selector_id(crate::device::DeviceKind::Ceazy),
+            Some(ceazy_panel::LINE_SELECTOR_ID)
+        );
         assert_eq!(
             selector_id(crate::device::DeviceKind::Chopper),
             Some(chopper_panel::SPEED_SELECTOR_ID),

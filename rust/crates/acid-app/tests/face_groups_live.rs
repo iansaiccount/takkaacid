@@ -387,7 +387,12 @@ fn pattern_keys_are_42px_and_switches_are_44px() {
 
 #[test]
 fn the_patch_select_sits_between_the_performance_clusters_and_opens_the_card() {
-    for kind in [DeviceKind::Sampler, DeviceKind::Fm, DeviceKind::Junior] {
+    for kind in [
+        DeviceKind::Sampler,
+        DeviceKind::Fm,
+        DeviceKind::Junior,
+        DeviceKind::Ceazy,
+    ] {
         let (mut panel, shared) = face(kind);
         let ctx = Context::default();
         let _ = frame(&ctx, &mut panel, &shared);
@@ -420,11 +425,11 @@ fn the_patch_select_sits_between_the_performance_clusters_and_opens_the_card() {
             DeviceKind::Sampler => assert!(panel.sampler_card, "sampler patch card opens"),
             DeviceKind::Fm => assert!(panel.patch_card.open, "FM patch card opens"),
             DeviceKind::Junior => assert!(panel.patch_card.open, "Junior patch card opens"),
+            DeviceKind::Ceazy => assert!(panel.patch_card.open, "CEAZY patch card opens"),
             DeviceKind::Acid
             | DeviceKind::Drums
             | DeviceKind::PolySampler
             | DeviceKind::Texzy
-            | DeviceKind::Ceazy
             | DeviceKind::RePlayer
             | DeviceKind::Chopper => unreachable!(),
         }

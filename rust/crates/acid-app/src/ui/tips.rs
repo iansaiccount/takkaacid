@@ -388,6 +388,28 @@ catalogue! {
     TexzyPatch => Tip { title: "TEXZY PATCH", what: "The TEXZY voice this machine plays. A click opens the card: choose a bank, then one of its voices.", shortcut: None },
     TexzyBank => Tip { title: "TEXZY BANK", what: "Chooses which bank the TEXZY card lists: TakkaTexzy, the self-authored starter bank, or a bank imported from SysEx.", shortcut: None },
     TexzyImportSysex => Tip { title: "TEXZY IMPORT SYSEX", what: "Loads a TX81Z SysEx file from disk and adds its bank after the starter bank.", shortcut: None },
+    /// The CEAZY face's own controls: twelve dials, four keys, the `LINE` selector, the patch heading and its card. Every
+    /// title is `CEAZY ...` because none of these controls is the 303's, so the catalogue cannot share its words.
+    CeazyVibRate => Tip { title: "CEAZY VIB RATE", what: "How fast the vibrato moves the pitch: slow at the left, a fast waver at the right.", shortcut: None },
+    CeazyVibDepth => Tip { title: "CEAZY VIB DEPTH", what: "How far the vibrato bends the pitch: off at the left, a wide waver at the right.", shortcut: None },
+    CeazyVibDelay => Tip { title: "CEAZY VIB DELAY", what: "How long after a note starts the vibrato fades in: short for immediate vibrato, long for a late swell.", shortcut: None },
+    CeazyVibWave => Tip { title: "CEAZY VIB WAVE", what: "Chooses the vibrato's shape: triangle, saw up, saw down or square.", shortcut: None },
+    CeazyDcaKey => Tip { title: "CEAZY DCA KEY", what: "How much the active line's DCA envelope speeds up on higher notes: line 2 in mode 2, otherwise line 1.", shortcut: None },
+    CeazyDcwKey => Tip { title: "CEAZY DCW KEY", what: "How much the active line's DCW phase bend follows the keyboard: line 2 in mode 2, otherwise line 1.", shortcut: None },
+    CeazyWave1 => Tip { title: "CEAZY WAVE 1", what: "Line 1's waveform: saw, square, pulse, double sine, saw pulse or one of the three resonances.", shortcut: None },
+    CeazyWave2 => Tip { title: "CEAZY WAVE 2", what: "Line 2's waveform: the same eight choices as line 1, heard in the paired line modes.", shortcut: None },
+    CeazyOctave => Tip { title: "CEAZY OCTAVE", what: "Shifts the whole voice one octave down, off or up.", shortcut: None },
+    CeazyDetuneOct => Tip { title: "CEAZY DETUNE OCT", what: "Detunes the paired line by whole octaves, from none up to three.", shortcut: None },
+    CeazyDetuneNote => Tip { title: "CEAZY DETUNE NOTE", what: "Detunes the paired line by semitones within its octave, from 0 to 11.", shortcut: None },
+    CeazyDetuneFine => Tip { title: "CEAZY DETUNE FINE", what: "Fine detune for the paired line, in 1/60-semitone steps up to a full semitone.", shortcut: None },
+    CeazyLine => Tip { title: "CEAZY LINE", what: "Chooses which lines play: 1, 2, 1+1' (line 1 with a detuned copy) or 1+2' (line 1 with detuned line 2). Click the well or its arrows, then up and down step through them, wrapping at the ends.", shortcut: None },
+    CeazyRing => Tip { title: "CEAZY RING", what: "Turns ring modulation on or off. The key lights while RING is stored; it is heard only in the paired line modes and never switches LINE.", shortcut: None },
+    CeazyNoise => Tip { title: "CEAZY NOISE", what: "Turns noise modulation on or off. The key lights while NOISE is stored; it is heard only in the paired line modes and never switches LINE.", shortcut: None },
+    CeazyDetuneDown => Tip { title: "CEAZY DETUNE DOWN", what: "Detunes the paired line downwards; clicking DOWN lights it and turns UP off.", shortcut: None },
+    CeazyDetuneUp => Tip { title: "CEAZY DETUNE UP", what: "Detunes the paired line upwards; clicking UP lights it and turns DOWN off.", shortcut: None },
+    CeazyPatch => Tip { title: "CEAZY PATCH", what: "The CEAZY voice this machine plays. A click opens the card: choose a bank, then one of its voices.", shortcut: None },
+    CeazyBank => Tip { title: "CEAZY BANK", what: "Chooses which bank the CEAZY card lists: TakkaCeazy, the ten bundled SynthLib banks, or a bank imported from SysEx.", shortcut: None },
+    CeazyImportSysex => Tip { title: "CEAZY IMPORT SYSEX", what: "Loads a Casio CZ SysEx file from disk and adds its bank after the bundled banks.", shortcut: None },
 }
 
 impl Control {
@@ -423,6 +445,39 @@ impl Control {
             JuniorKnob::ToVcf => Control::JuniorToVcf,
             JuniorKnob::KeyTrack => Control::JuniorKeyTrack,
             JuniorKnob::Level => Control::JuniorLevel,
+        }
+    }
+
+    /// The help for one of the CEAZY's twelve dials, beside [`Control::for_knob`] and for its reason: the catalogue names
+    /// no view type, and the arms are written out so a dial added to the face fails to compile here.
+    pub fn for_ceazy_knob(knob: crate::ceazy_knobs::CeazyKnob) -> Control {
+        use crate::ceazy_knobs::CeazyKnob;
+
+        match knob {
+            CeazyKnob::VibRate => Control::CeazyVibRate,
+            CeazyKnob::VibDepth => Control::CeazyVibDepth,
+            CeazyKnob::VibDelay => Control::CeazyVibDelay,
+            CeazyKnob::VibWave => Control::CeazyVibWave,
+            CeazyKnob::DcaKey => Control::CeazyDcaKey,
+            CeazyKnob::DcwKey => Control::CeazyDcwKey,
+            CeazyKnob::Wave1 => Control::CeazyWave1,
+            CeazyKnob::Wave2 => Control::CeazyWave2,
+            CeazyKnob::Octave => Control::CeazyOctave,
+            CeazyKnob::DetuneOct => Control::CeazyDetuneOct,
+            CeazyKnob::DetuneNote => Control::CeazyDetuneNote,
+            CeazyKnob::DetuneFine => Control::CeazyDetuneFine,
+        }
+    }
+
+    /// The help for one of the CEAZY's four box keys, written out for the same reason as the dials.
+    pub fn for_ceazy_key(key: crate::ceazy_knobs::CeazyKey) -> Control {
+        use crate::ceazy_knobs::CeazyKey;
+
+        match key {
+            CeazyKey::Ring => Control::CeazyRing,
+            CeazyKey::Noise => Control::CeazyNoise,
+            CeazyKey::DetuneDown => Control::CeazyDetuneDown,
+            CeazyKey::DetuneUp => Control::CeazyDetuneUp,
         }
     }
 
@@ -813,6 +868,64 @@ mod tests {
                 tip.title.starts_with("TEXZY "),
                 "{control:?} should name the TEXZY it belongs to"
             );
+        }
+    }
+
+    #[test]
+    fn the_ceazy_controls_explain_themselves() {
+        assert_eq!(Control::CeazyLine.tip().title, "CEAZY LINE");
+        assert_eq!(Control::CeazyPatch.tip().title, "CEAZY PATCH");
+        assert_eq!(Control::CeazyBank.tip().title, "CEAZY BANK");
+        assert_eq!(Control::CeazyImportSysex.tip().title, "CEAZY IMPORT SYSEX");
+        for control in [
+            Control::CeazyLine,
+            Control::CeazyRing,
+            Control::CeazyNoise,
+            Control::CeazyDetuneDown,
+            Control::CeazyDetuneUp,
+            Control::CeazyPatch,
+            Control::CeazyBank,
+            Control::CeazyImportSysex,
+            Control::CeazyVibRate,
+            Control::CeazyWave1,
+            Control::CeazyDetuneFine,
+        ] {
+            let tip = control.tip();
+            assert!(tip.what.split_whitespace().count() >= 3, "{control:?}");
+            assert!(tip.title.is_ascii(), "{control:?} title is not ASCII");
+            assert!(tip.what.is_ascii(), "{control:?} text is not ASCII");
+            assert!(
+                tip.title.starts_with("CEAZY "),
+                "{control:?} should name the CEAZY it belongs to"
+            );
+        }
+        let mapped: Vec<&str> = crate::ceazy_knobs::CeazyKnob::ALL
+            .iter()
+            .map(|knob| Control::for_ceazy_knob(*knob).tip().title)
+            .collect();
+        assert_eq!(mapped.len(), crate::ceazy_knobs::CeazyKnob::ALL.len());
+        for (slot, knob) in crate::ceazy_knobs::CeazyKnob::ALL.iter().enumerate() {
+            for other in &crate::ceazy_knobs::CeazyKnob::ALL[slot + 1..] {
+                assert_ne!(
+                    Control::for_ceazy_knob(*knob),
+                    Control::for_ceazy_knob(*other),
+                    "{knob:?} and {other:?} drive one control"
+                );
+            }
+        }
+        let keyed: Vec<&str> = crate::ceazy_knobs::CeazyKey::ALL
+            .iter()
+            .map(|key| Control::for_ceazy_key(*key).tip().title)
+            .collect();
+        assert_eq!(keyed.len(), crate::ceazy_knobs::CeazyKey::ALL.len());
+        for (slot, key) in crate::ceazy_knobs::CeazyKey::ALL.iter().enumerate() {
+            for other in &crate::ceazy_knobs::CeazyKey::ALL[slot + 1..] {
+                assert_ne!(
+                    Control::for_ceazy_key(*key),
+                    Control::for_ceazy_key(*other),
+                    "{key:?} and {other:?} drive one control"
+                );
+            }
         }
     }
 

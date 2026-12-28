@@ -868,6 +868,7 @@ fn the_roll_mode_caption_fits_its_key_at_every_scale() {
             DeviceKind::Fm,
             DeviceKind::Junior,
             DeviceKind::Texzy,
+            DeviceKind::Ceazy,
             DeviceKind::RePlayer,
         ] {
             let (mut panel, shared) = face(kind);

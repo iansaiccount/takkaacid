@@ -64,8 +64,13 @@ pub fn read_knobs(state: &mut PanelState, shared: &SharedState, kind: DeviceKind
                 state.junior_knobs[knob.index()] = knob.read(shared);
             }
         }
-        // Interim until Task 4 adds the CEAZY knob catalogue: its face draws no dials yet, so nothing is read.
-        DeviceKind::Ceazy => {}
+        // The CEAZY dials are its own catalogue, not the 303's six — they drive the playing `CeazyPatch`, so they read into
+        // their own slots and leave `state.knobs` alone.
+        DeviceKind::Ceazy => {
+            for knob in crate::ceazy_knobs::CeazyKnob::ALL {
+                state.ceazy_knobs[knob.index()] = knob.read(shared);
+            }
+        }
         DeviceKind::Drums => {}
     }
     match kind {

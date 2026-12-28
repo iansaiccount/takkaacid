@@ -226,7 +226,7 @@ the voice and publishes `set_ceazy_patch`; `ui/mod.rs` maps `CardAnswer::Play` t
 does nothing for `CardAnswer::ImportSysex` until Task 5 (the TX81Z Task 4 precedent — no `_` arm). No new
 `PerformanceTarget` variants; shared `row_env` keeps its existing `AmpEnv` target; no template changes.
 
-- [ ] **Step 1: Failing tests.** `tests/ceazy_live.rs` drives `draw_panel` through `tests/common/mod.rs`: picker
+- [x] **Step 1: Failing tests.** `tests/ceazy_live.rs` drives `draw_panel` through `tests/common/mod.rs`: picker
   lists ten kinds with `CEAZY`; face draws the captions; each of the 12 dials publishes its patch field (including
   active-line key follow in `LineSelect::Two`); `LINE` steps/wraps 1→2→1+1'→1+2'; `RING`/`NOISE` set/clear the
   modulation bits and stay stored in single-line modes; `DOWN`/`UP` set detune direction; `WAVE 1/2` quantise over
@@ -235,7 +235,7 @@ does nothing for `CardAnswer::ImportSysex` until Task 5 (the TX81Z Task 4 preced
   patch card showing `BANK: TakkaCeazy` and 11 banks; clicking a voice emits `SetCeazyPatch`; no new learn target
   labels/template rows mention CEAZY controls. Add unit tests for `CeazyKnob`/`CeazyKey` catalogue
   order/captions/mappings and tips distinct titles/ASCII. Run — FAIL.
-- [ ] **Step 2: Implement** catalogues, tips, face drawing over `layout::knob_rows`/`boxed`/`row_env`/`stepper`,
+- [x] **Step 2: Implement** catalogues, tips, face drawing over `layout::knob_rows`/`boxed`/`row_env`/`stepper`,
   heading, patch-card adapter and request handling; replace Task 3's interim face/selector arms; wire every face
   match/selector id; update existing picker/face-group/learn-highlight expectations for the tenth kind.
 - [ ] **Step 3: Run gates** — nextest, clippy, fmt check green.
@@ -427,4 +427,43 @@ clear); add `img/README.md` row + picture-session line; kill every app/Xvfb star
   kind-match/count/helper updates in `amp_env_live`, `device_box_live`, `face_groups_live`, `performance`, `rack_recall`,
   `random_box_live`, `renderer`, `repeat_random_live`, `song_edit`. **Gates (from `rust/`):**
   `cargo nextest run --workspace` 2939 passed / 1 skipped; `cargo clippy --workspace --all-targets -- -D warnings`
+  green; `cargo fmt --check` green. No app/Xvfb launched.
+
+- **Task 4 — done (2026-12-28).** Added the curated CEAZY face, dial/key catalogues, tips and shared patch-card adapter
+  (`src/ceazy_knobs.rs`, `src/ui/ceazy_panel.rs`; registered in `src/lib.rs`/`src/ui/mod.rs`; `PanelState::ceazy_knobs`
+  and `face.rs` reads; `ui/mod.rs` face/selector/card call; `device.rs` `Request::SetCeazyPatch`; `main.rs`
+  selector-focus, card refresh and `SetCeazyPatch` handler; `ui/tips.rs` 20 new controls plus `for_ceazy_knob`/
+  `for_ceazy_key`; tests `tests/ceazy_live.rs` plus non-drum/chord-face list updates in `device_box_live`,
+  `face_groups_live`, `pattern_box_live`, `perform_live`, `tips_live`, `random_box_live`), commit
+  `feat(ui): CEAZY curated face and patch browser`.
+  **What landed:** `CeazyKnob` (12 dials: six Tone + three Wave + three Detune) with derived `ALL`/`index`/`from_index`,
+  group/caption, one discrete `Field` mapping per dial, and one `CeazyKey` catalogue (`Ring`, `Noise`, `DetuneDown`,
+  `DetuneUp`) with lit/read and click/publish rules; the face draws the six tone dials, `LINE` selector in cell 7
+  (`LINE_SELECTOR_ID = "ceazy-line"`, stepper id, well painted with the shared well painter for the `1+1'`/`1+2'`
+  glyphs), shared `row_env` ADSR box, `WAVE` box (three dials + stacked RING/NOISE keys) and `DETUNE` box (three dials +
+  stacked DOWN/UP keys) over `knob_rows`/`boxed`, the patch heading in `device_box::layout(Ceazy).patch`, and the
+  shared card adapter (`CEAZY PATCH`, `IMPORT SYSEX`, `CeazyBank`/`CeazyPatch`/`CeazyImportSysex` tips). egui ids are
+  `("ceazy-knob", slot)`, `("ceazy-key", key.index())` and `"ceazy-line"`. `ui/mod.rs` maps `CardAnswer::Play` to
+  `Request::SetCeazyPatch` and explicitly no-ops `CardAnswer::ImportSysex` until Task 5 (full match, no `_` arm); `main`
+  resolves `SetCeazyPatch` against built-in banks (empty imported list until Task 5), publishes `set_ceazy_patch`, shows
+  the missing-voice notice and marks dirty; main selector focus recognises `LINE_SELECTOR_ID`; card refresh uses
+  `ceazy_banks::banks(&[])`.
+  **Rulings/notes recorded:** `DCA KEY`/`DCW KEY` read/write line 2 only in `LineSelect::Two` and line 1 in `One` and
+  both paired modes (one full match, no `==`); `WAVE 1/2` quantise to the eight `Waveform::ALL` entries via
+  `round(position * 7)`, `OCTAVE` to `-1/0/+1`, detune `OCT`/`NOTE`/`FINE` to `0..3`, `0..11`, `0..60` (manual ranges;
+  a loaded voice outside a dial's display range clamps on read and publishes the dial range on touch); `RING`/`NOISE`
+  toggle their stored modulation bits with the other off and never touch `LINE` (audible only in paired modes), while
+  `DOWN`/`UP` set one detune direction; dials/keys/selector have no learn targets and no new `PerformanceTarget` variants
+  or template rows; the shared `ADSR` box keeps its existing `AmpEnv` target and live DCA-macro behaviour. The CEAZY
+  card adapter resets any other synth's bank list to `ceazy_banks::banks(&[])` and the card list has 11 banks
+  (`TakkaCeazy` + ten bundled). No app/Xvfb launched.
+  **Tests:** `tests/ceazy_live.rs` (13: ten-kind picker and CEAZY row click; face captions/patch heading; all 12 dials
+  publish/read back only their own field and dirty; active-line key follow in `Two` and `OnePlusTwo`; `LINE` steps/wraps
+  and arrows/selector id; RING/NOISE stored/cleared in `One`/`Two` without switching line; DOWN/UP direction; WAVE 1/2
+  quantise across all eight waveforms; OCTAVE -1/0/+1; OCT/NOTE/FINE ranges; shared ADSR seed/override-bytes-untouched/
+  reload seed; heading opens card showing `BANK: TakkaCeazy`, 11 banks, bank menu, voice click emits `SetCeazyPatch`,
+  IMPORT no-op until Task 5; no template row/label mentions CEAZY), `ceazy_knobs` unit tests (catalogue order/captions/
+  mappings, key follow, wave/octave/vibrato/detune quantisation, RING/NOISE/DOWN/UP rules, value text) and `tips` unit
+  tests (CEAZY controls distinct ASCII titles and one mapping per dial/key). **Gates (from `rust/`):**
+  `cargo nextest run --workspace` 2966 passed / 1 skipped; `cargo clippy --workspace --all-targets -- -D warnings`
   green; `cargo fmt --check` green. No app/Xvfb launched.

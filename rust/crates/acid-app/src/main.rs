@@ -1007,8 +1007,11 @@ impl TakkaApp {
             }),
             device::DeviceKind::RePlayer => false,
             device::DeviceKind::Chopper => false,
-            // Interim until Task 4 gives CEAZY its LINE selector focus id.
-            device::DeviceKind::Ceazy => false,
+            device::DeviceKind::Ceazy => ctx.memory(|memory| {
+                memory.has_focus(panel_ui::stepper::focus_id(
+                    panel_ui::ceazy_panel::LINE_SELECTOR_ID,
+                ))
+            }),
         } && !self.panel.a_card_is_up();
         let timeline = self.panel.timeline;
         let presses = ctx.input_mut(|input| {
@@ -1931,8 +1934,7 @@ impl TakkaApp {
                     let banks = acid_app::persist::list_texzy_banks(&acid_app::persist::data_dir());
                     acid_app::texzy_banks::banks(&banks)
                 }
-                // Interim until Task 4 adds the CEAZY patch card adapter.
-                device::DeviceKind::Ceazy => Vec::new(),
+                device::DeviceKind::Ceazy => acid_app::ceazy_banks::banks(&[]),
             };
             self.panel.patch_card.banks = banks;
         }
@@ -3110,6 +3112,22 @@ impl TakkaApp {
                     device.state.set_want_texzy_patch(Some(voice));
                     device.state.set_texzy_patch(patch, identity);
                     device.state.set_texzy_algo(algo);
+                    self.panel.dirty = true;
+                }
+            }
+            device::Request::SetCeazyPatch(voice) => {
+                // Task 5 adds the imported CEAZY user banks here; until then only the built-in banks resolve.
+                let imported: Vec<acid_app::persist::SavedCeazyBank> = Vec::new();
+                let (identity, patch) = acid_app::ceazy_banks::resolve(Some(&voice), &imported);
+                if let Some(words) = acid_app::ceazy_banks::missing_notice_with(&voice, &imported) {
+                    self.notice(words);
+                }
+                let device = self.rack.device();
+                if matches!(device.kind(), device::DeviceKind::Ceazy) {
+                    // Keep the requested identity pending: if its bank vanished after the card was built, the next fill
+                    // sees the mismatch against the published voice, falls back to CEAZY INIT and raises the notice.
+                    device.state.set_want_ceazy_patch(Some(voice));
+                    device.state.set_ceazy_patch(patch, identity);
                     self.panel.dirty = true;
                 }
             }

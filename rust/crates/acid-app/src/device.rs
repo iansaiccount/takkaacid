@@ -776,6 +776,8 @@ pub enum Request {
     SetTexzyPatch(crate::texzy_banks::TexzyVoice),
     /// Open the TX81Z `.syx` file dialog for the selected TEXZY device's card.
     ImportTx81zSysex,
+    /// Play this bank-qualified CEAZY voice on the selected CEAZY device.
+    SetCeazyPatch(crate::ceazy_banks::CeazyVoice),
     /// Play the named break from the named bank (a factory genre key, or the user bank) on the selected CHOPPER. A name
     /// and a bank rather than bytes, because resolving and decoding needs the sample rate, which is `main`'s.
     SetChopperBreak { bank: String, name: String },
