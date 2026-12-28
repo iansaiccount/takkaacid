@@ -40,7 +40,7 @@ shortcuts are:
 | Shortcut | Control |
 |---|---|
 | `Shift+C` | `CLEAR` — first press arms, second clears |
-| `Shift+R` | `RANDOM` |
+| `Shift+R` | `NOW` — generate a random pattern now |
 | `Shift+I` | `GRID` |
 | `Shift+V` | `REVERSE` the displayed device |
 | `Shift+L` | toggle the sticky `LEARN` session |
@@ -58,7 +58,7 @@ shortcuts are:
 No shortcut uses a musical note key or an octave key: the note letters and `Z`/`X` still play, write or move the
 keyboard's octave as above. Face and navigation shortcuts are refused while a card is up or a learn session is active,
 matching the face buttons; `Shift+L` and `Escape` stay available, and the transport, tempo, pattern, help, settings and
-device shortcuts keep their card rules. `Shift+C` still arms and clears, `Shift+R` rerolls, `Shift+N` toggles `REPEAT RANDOM`, `Shift+I` cycles the grid and
+device shortcuts keep their card rules. `Shift+C` still arms and clears, `Shift+R` generates a random pattern now (`NOW`), `Shift+N` toggles `REPEAT RANDOM`, `Shift+I` cycles the grid and
 disarms `CLEAR`, and `ROLL`/`MIX` close the other face and end the roll session as the buttons do. `Shift+?` opens help.
 
 Holding **`ctrl`** reveals the `Ctrl` shortcut letter: the `C` on `COPY`, the `S` on `SAVE`, and the `V` on `PASTE` —

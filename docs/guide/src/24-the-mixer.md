@@ -7,7 +7,7 @@ row and the step keys for it, and `MIX` again puts them back. **`Shift+Tab`** do
 up: a card takes the key first. Everything above and below stays where it is: the song's name, the tempo, the pattern and the
 transport are still there while you mix.
 
-The 378 pixels the three bands took — the knob row, the performance row and the step keys — hold the console instead: one
+The 356 pixels the three bands took — the 164 px knob row, the 112 px performance row and the 80 px step keys — hold the console instead: one
 **channel strip** per machine in the rack, a **master** column pinned to the panel's right edge, and, under them, the
 **effects band**: three columns — two effect **slots** and the `EQ` ([`25-the-effects`](25-the-effects.md)).
 

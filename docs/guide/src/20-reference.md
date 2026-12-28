@@ -64,7 +64,7 @@ and the focused band's six knobs, two switches and `ON`, each either for the foc
 (`DEV n <name>`, `TRACK FX 1`, `GLOBAL EQ` and so on). The face's tone dials, `SWING`, `PATTERN`, octave, transpose and
 `REVERSE`, the sampler's and polysampler's `ZONE`, the `STRETCH` toggle shared by the sampler, PolySampler and RE-PLAYER
 (the `STRETCH MODE` target; the `QUALITY` keys beside it on those faces are face-only and not learnable), the FM machine's `ALGO`, the RE-PLAYER's `START`, `REPITCH` and
-`RESTART`, the CHOPPER's `STRETCH`, `SPEED`, `REPEAT RANDOM` and `AMOUNT` (its `QUALITY` key is face-only and not learnable), all the sampler-family machines' LFOs and their amp-envelope dials, and the selected drum voice's dials, filter,
+`RESTART`, the CHOPPER's `STRETCH`, `SPEED`, `REPEAT RANDOM` and `AMOUNT` (its `QUALITY` key is face-only and not learnable), all the sampler-family machines' LFOs — each LFO's six controls, including the `ON`/`OFF` switch as a toggle appended after `RETRIG` at saved-target index 5, with no shipped template mapping it — and their amp-envelope dials, and the selected drum voice's dials, filter,
 hit and mute can all be taught too. The timeline's drawn lane arm icons,
 the deck's `RECORD`, `BACK` and `FWD` keys, and the `PERFORMANCE` rows for `RECORD`, `ARM NOTE`, `ARM AUTO`, `BAR BACK` and
 `BAR FORWARD` can be taught too.
@@ -120,11 +120,12 @@ be taught with `LEARN`, and neither is saved with the session or a rack file.
 | click `CANCEL` | discard the whole draft, remove any WAV staged by `+ ADD A ZONE`, restore the saved patch, and close the card |
 | type in `NOTE`, hold `PREVIEW` | play the typed note name or MIDI number through the published draft while held; releasing stops it. Enter in the field does the same while held and keeps focus |
 | click `CLOSE` | close the edit card and discard the draft; `Escape` and a click outside do the same, while a click on a non-control part of the card does nothing |
-| click the destination key | cycle that LFO's destination: `PITCH`, `CUTOFF`, `AMP`, `PAN`, `RESO`, `ENV MOD` and `DECAY`, plus `LFO 2` on LFO 1 only — the key prints the one it is on |
+| click the destination key (left, under the heading) | cycle that LFO's destination: `PITCH`, `CUTOFF`, `AMP`, `PAN`, `RESO`, `ENV MOD` and `DECAY`, plus `LFO 2` on LFO 1 only — the key prints the one it is on |
 | drag `RATE` | that LFO's speed |
-| click the shape key | cycle that LFO's shape: `SINE`, `TRI`, `SQR`, `SAW` — the key prints the one it is on |
+| click the shape key (left, under the heading) | cycle that LFO's shape: `SINE`, `TRI`, `SQR`, `SAW` — the key prints the one it is on |
 | drag `DEPTH` | how far that LFO moves its destination |
 | drag `RETRIG` | restart this LFO every 1–64 clock steps, or `OFF` at the bottom of the sweep to run free; the count keeps going across pattern changes |
+| click `ON` / `OFF` (right) | switch that LFO on or off: `ON` is lit at launch; off is dark and outputs zero modulation while the phase keeps running, and clicking back to `ON` resumes from the same point in the cycle |
 
 **On a RE-PLAYER**
 
@@ -150,6 +151,7 @@ be taught with `LEARN`, and neither is saved with the session or a rack file.
 | click `QUALITY` | choose how `STRETCH` stretches: `HI-Q` (dark at launch, the default) prepares Signalsmith Stretch on the UI thread for the best sound, with tape-speed fallback until ready, note-on tempo/`SPEED` and live `TUNING`/`TRANS` repitch; `LIVE` (lit) runs per-voice WSOLA in the audio callback with no pre-render or extra copy, and live tempo/`SPEED`/`TUNING`/`TRANS`/pitch-LFO changes move a slice already sounding; no effect while `STRETCH` is off; face-only and not learnable, separate from the sample players' own `QUALITY` key |
 | click `SPEED`'s up/down keys | step the break's absolute playback rate through `HALF`, `NORM` and `DOUBLE`, wrapping at the ends; at the default 130 BPM `HALF` is 0.5, `NORM` 1 and `DOUBLE` 2; the session tempo scales every rate on top, so raising it repitches the break in `SPEED` mode and shortens it at the same pitch in `STRETCH` mode |
 | drag `AMOUNT` | how much `REPEAT RANDOM` changes every `BARS` bars: at the left nothing moves, at the right every step re-rolls its gate and slice |
+| click `NOW` | roll a fresh pattern of one-cell slice notes from the slice rows, keeping each step's accent, slide and velocity |
 | click `REPEAT RANDOM` | re-chop the live pattern's slice triggers every `BARS` bars; off at launch, and turning it off commits the evolved pattern into the bank like a hand edit |
 | click `BARS`'s up/down keys | step the cadence one bar at a time through `1`–`16`, wrapping at both ends; the well prints the number with `BARS` right-aligned |
 | click `RESET` | put the pattern back to the whole break playing in order |
@@ -210,7 +212,7 @@ effect tails and sets the transport to stopped immediately; nothing needs dismis
 | `up` / `down` | note up / down a step on an acid device; on a drum device, the previous / next voice, repeating while held |
 | `shift+up` / `shift+down` | tempo, one BPM (and they repeat while held) |
 | `shift+C` | clear the pattern: first press arms `CLEAR?`, second clears |
-| `shift+R` | reroll the pattern with the density and scale |
+| `shift+R` | generate a random pattern now (the `NOW` key) with the density and scale |
 | `shift+I` | cycle the grid |
 | `shift+V` | reverse the displayed device at the next bar |
 | `shift+L` | toggle the sticky `LEARN` session |
@@ -233,8 +235,9 @@ effect tails and sets the transport to stopped immediately; nothing needs dismis
 | `escape` | close the bar editor back to the timeline, the topmost card — the sample browser, the sidechain card, the effect picker, the device picker, the device card, the kit browser, the mapping card (cancelling its listen first), settings, help, the bank browser — then give up on a `LEARN` |
 
 **The panel's own keys:** `REVERSE`, `TRANS -`, the transpose's readout, `TRANS +`, `GRID` and the grid's readout, then `LEARN`, in the
-bottom row; `OCT -` [octave well] `OCT +` `CLEAR` `SHUFFLE` in the performance row's left cluster, with `RANDOM`, density and
-the scale dial (or `AMOUNT` on a CHOPPER) at its right, aligned under the upper row's `REPEAT RANDOM` and `BARS`; `SAVE` `BANKS` `STEP` `COPY` `PASTE` `ROLL` `MIX` in the switch row
+bottom row; `OCT -` [octave well] `OCT +` `CLEAR` `SHUFFLE` in the performance row's left cluster, with the bordered
+`RANDOM` box at the right holding `REPEAT RANDOM` and `BARS` in its top row and `NOW`, `DENSITY` and the scale dial (or
+`AMOUNT` on a CHOPPER) in its bottom row; `SAVE` `BANKS` `STEP` `COPY` `PASTE` `ROLL` `MIX` in the switch row
 (`BANK` and `PATTERN` are engraved and do nothing yet; `ROLL` appears on a `POLYSAMPLER`, `FM`, `JUNO`, `TX81Z`,
 `RE-PLAYER` and `CHOPPER`). The timeline's `SNAP`, `TOUCH`/`LATCH`, `LANE` and `ENV` keys open its automation lane editor and clip-envelope view.
 **The strip above the panel:** two rows of four slots. A filled slot is a cell — a click selects that device, its `S` solos it,
@@ -324,20 +327,24 @@ grid's sixteen rows are `KICK`, `SNR`, `RIM`, `CLAP`, `CHH`, `OHH`, `LOT`, `MID`
 `CLV`, `SHK`, one per voice top to bottom, and one cell per step: a click strikes, `SHIFT`-click accents, a click on the
 label selects the voice and `SHIFT`-click on the label mutes it. The letter that presses a control is underlined on it — `H`
 on `HIT`, `L`, `B` and `P` under the filter's sides — and each of those nine controls explains itself on hover. `OCT`, `CLEAR`,
-`RANDOM` and the density and scale dials are not on that face, `STEP` lights and writes nothing there, and the machine takes no
+the `RANDOM` box — `NOW`, `DENSITY`, the scale — is not on that face, `STEP` lights and writes nothing there, and the machine takes no
 note from the computer keyboard — a MIDI note strikes the voice at its General MIDI percussion number
 ([`22-the-drum-machine`](22-the-drum-machine.md#the-midi-note-map) has the table).
 
 **The sampler's face.** `SAMPLER` is the device; its six tone dials are `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`, `ACCENT`
 in the upper knob row, with one row of three effect-style boxes beneath them — **`ADSR`** first (`ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`),
 then **`LFO1`** and **`LFO2`** — and the seventh cell is the digital `ZONE` selector with up/down keys (click it or its arrows, then
-`up`/`down` cycle the zones). Each LFO box has its shape and destination keys stacked at the right end and `RATE`, `DEPTH` and
-`RETRIG` dials across the middle. The shape key prints
-`SINE`, `TRI`, `SQR` or `SAW`, the destination key prints `PITCH`, `CUTOFF`, `AMP`, `PAN`, `RESO`, `ENV MOD`, `DECAY` or, on LFO 1 only, `LFO 2`, and the `RETRIG` caption prints `RETRIG OFF` or `RETRIG 4`; a key is lit when it is off its
-first entry. The performance band above the step row has **two rows**: the upper row carries the `STRETCH` key at the far left (off at
-launch) with its `QUALITY` key (`LIVE` lit at launch) immediately right of it, and `REPEAT RANDOM` and `BARS` at the right, as every non-drum face does; the shared row below holds the
-303's own controls — `OCT -`, `OCT +`, `CLEAR`, `RANDOM`, `SHUFFLE`, the density and the scale — at the same cells the 303 draws
-them in, aligned under that cluster: `RANDOM` sits under `REPEAT RANDOM`, and the scale's right edge ends at `BARS`'s wall.
+`up`/`down` cycle the zones). Each LFO box has its title in the top-left corner, its shape and destination keys on the left
+under the heading, `RATE`, `DEPTH` and `RETRIG` dials across the middle, and an `ON`/`OFF` switch on the right. The shape
+key prints `SINE`, `TRI`, `SQR` or `SAW`, the destination key prints `PITCH`, `CUTOFF`, `AMP`, `PAN`, `RESO`, `ENV MOD`,
+`DECAY` or, on LFO 1 only, `LFO 2`, and the `RETRIG` caption prints `RETRIG OFF` or `RETRIG 4`; the shape and destination
+keys are lit when off their first entry, `ON` is lit at launch and `OFF` is dark (zero modulation while the phase keeps
+running), and the switches are saved with the device, old sessions opening them `ON`. The performance band above the step
+row has **two rows**: the upper row carries the `STRETCH` key at the far left (off at launch) with its `QUALITY` key (`LIVE`
+lit at launch) immediately right of it; the bordered `RANDOM` box sits at the right, its top row `REPEAT RANDOM` and `BARS`
+and its bottom row `NOW`, `DENSITY` and the scale dial; the shared row's left cluster holds the 303's own controls — `OCT -`,
+`OCT +`, `CLEAR`, `SHUFFLE` — at the same cells the 303 draws them in, with the patch name in the open middle between them
+and the box.
 On the sampler the patch's **name** —
 `SAMPLER INIT` on a fresh one — sits in their open middle. The
 step row under them is the acid's, because a sampler plays the same `Pattern`, and the patch card is your own patches (each
@@ -361,7 +368,7 @@ mixer strip, with a mini preview of the bar's notes in place of the step row and
 swaps the five middle bands for the roll — a 24-row, two-octave pitch view of the whole bar below a compact header with
 the `LEN` selector, a gutter of note names, whole-cell note blocks, a right-edge resize handle, a playhead wash and the
 gestures listed above. `ROLL` and `MIX` are mutually exclusive faces; clicking the mini preview also opens the roll. A note
-lasts its length in whole grid cells; notes are held past a narrower grid and counted on the `GRID` status line; `RANDOM`
+lasts its length in whole grid cells; notes are held past a narrower grid and counted on the `GRID` status line; `NOW`
 rolls length-1 notes and leaves the step half alone. Step entry needs `ROLL` open: a held chord waits for the last note to
 be released and writes once at the captured column, with `LEN`'s length clipped to the bar and one walk of `STEP` if `STEP`
 is on; a card, closing the roll, a device or pattern change, or focus lost cancels the pending chord. `Ctrl+Z` undoes the
@@ -369,11 +376,13 @@ last edit in the current roll session; closing the roll clears that history.
 
 **The RE-PLAYER's face.** `RE-PLAYER` is the eighth kind: one monophonic voice over one sample, with no `ZONE` and no patch
 box. The first six tone cells are `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY` and `ACCENT`; the seventh is the
-`START` dial, in seconds (dim and unwritable with no sample). Below are the `ADSR`, `LFO1` and `LFO2` boxes with the
-sampler's captions, including `RETRIG`. The shared performance row holds the sample heading in its open middle — `NO SAMPLE`
-before a file is loaded, `MISSING` when a saved sample cannot be found or decoded, else the sample's name — and the band's
-upper row holds the `REPITCH`, `RESTART`, `STRETCH` and `QUALITY` toggle keys at the left; `REPITCH` and `RESTART` are lit at
-launch, `STRETCH` starts dark and `QUALITY` is `LIVE` lit, with `REPEAT RANDOM` and `BARS` at the right. Clicking the heading opens the
+`START` dial, in seconds (dim and unwritable with no sample). Below are the effect-style `ADSR`, `LFO1` and `LFO2` boxes with
+the sampler's captions, including `RETRIG`, the shape and destination keys on the left under the heading, `RATE`, `DEPTH`
+and `RETRIG` across the middle and an `ON`/`OFF` switch on the right (`ON` lit at launch). The shared performance row holds
+the sample heading in its open middle — `NO SAMPLE` before a file is loaded, `MISSING` when a saved sample cannot be found
+or decoded, else the sample's name — and the band's upper row holds the `REPITCH`, `RESTART`, `STRETCH` and `QUALITY`
+toggle keys at the left; `REPITCH` and `RESTART` are lit at launch, `STRETCH` starts dark and `QUALITY` is `LIVE` lit, with
+the bordered `RANDOM` box at the right (`REPEAT RANDOM` and `BARS` on top, `NOW`, `DENSITY` and `SCALE` below). Clicking the heading opens the
 `SAMPLE` card: a whole-sample waveform with a draggable start line, a `START` seconds field, `LOAD`, `NORM STD`, `NORM MAX` and `CLOSE`; edits apply
 live, `LOAD` opens the sample browser, and invalid start text says `that is not a time in seconds`. The sample heading and
 card are not learnable; `START`, `REPITCH`, `RESTART` and `STRETCH` are (the shared `STRETCH MODE` target), while the face-only `QUALITY` key is not. Its roll is the shared one (above) with the `NOTE LEN` field
@@ -389,15 +398,19 @@ strings and pads and which can have a performance hit of more CPU and reserved p
 **The CHOPPER's face.** `CHOPPER` is the ninth kind: one break cut into one section per grid step, with no `ZONE` and no
 patch box. The first six tone cells are `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY` and `ACCENT`; the seventh is
 the `SPEED` selector, a well reading `HALF`, `NORM` or `DOUBLE` with up/down keys beside it (`NORM` at launch). Below are
-the `ADSR`, `LFO1` and `LFO2` boxes with the sampler's captions, including `RETRIG`. The shared performance row holds the
-break heading in its open middle — `NO BREAK` before a break is loaded, `MISSING` when a saved break cannot be found or
-decoded, else the break's name — and `AMOUNT` in its `SCALE` cell where other faces keep `CHROM`; the band's upper row holds the `SPEED`/`STRETCH` mode key at the left, then its `QUALITY` key (`HI-Q` dark at launch; `LIVE` lit), then `RESET`, `REPEAT RANDOM` and `BARS`. Clicking
+the effect-style `ADSR`, `LFO1` and `LFO2` boxes with the sampler's captions, including `RETRIG`, the shape and destination
+keys on the left under the heading, `RATE`, `DEPTH` and `RETRIG` across the middle and an `ON`/`OFF` switch on the right
+(`ON` lit at launch). The shared performance row holds the break heading in its open middle — `NO BREAK` before a break is
+loaded, `MISSING` when a saved break cannot be found or decoded, else the break's name — with the left cluster `OCT -`,
+`OCT +`, `CLEAR` and `SHUFFLE`. The band's upper row holds the `SPEED`/`STRETCH` mode key at the left, then its `QUALITY`
+key (`HI-Q` dark at launch; `LIVE` lit), then `RESET` immediately left of the bordered `RANDOM` box, whose top row holds
+`REPEAT RANDOM` and `BARS` and whose bottom row holds `NOW`, `DENSITY` and `AMOUNT` where other faces keep `CHROM`. Clicking
 the heading opens the `BREAK` card: a whole-break waveform with draggable `START` and `END` lines, the two seconds fields,
 `LOAD`, `BANKS` and `CLOSE`; edits apply live and re-slice at once, `LOAD` opens the sample browser, and invalid marker
 text says `that is not a time in seconds`. `BANKS` opens the `BREAK BANKS` picker: a `BANK:` selector over the nine
 bundled genre banks `Funk`, `Hip-Hop`, `Jungle/DnB`, `Breakbeat`, `House`, `Techno`, `Dub`, `IDM` and `Rock` (eight breaks
 each), then `YOUR BREAKS`, with `IMPORT BREAK`, `PREV`/`NEXT`, `PAGE n / m` and `CLOSE`. The break heading, card and picker
-are not learnable; `STRETCH`, `SPEED`, `REPEAT RANDOM` and `AMOUNT` are, while the face-only `QUALITY` key is not. Its
+are not learnable; `STRETCH`, `SPEED`, `REPEAT RANDOM` and `AMOUNT` are, as are both LFO boxes' six controls including the `ON`/`OFF` toggle at saved-target index 5, while the face-only `QUALITY` key is not. Its
 roll is the shared one (above), limited to the slice
 rows; slice `i` is MIDI `36 + i` and a note plays its section without changing pitch; `SPEED` repitches the break (`HALF`
 an octave down, `DOUBLE` an octave up) at note-on when the mode key reads `SPEED`, and with it on `STRETCH` they change
@@ -408,7 +421,7 @@ fallback until a rendering is ready, while in `LIVE` tempo, `SPEED`, `TUNING`, `
 already sounding. The sample players have their own face-only `QUALITY` key (see above): `LIVE` is the launch default and lighter engine in use, `HI-Q` is spectral with strings and pads as its main benefit and a performance hit of more CPU per sounding voice plus reserved spectral workspace per sample-player voice (~0.6 MB even while `LIVE` plays), sampled at note-on, not learnable, saved, and a session written before the key existed opens on `LIVE`; `DRUMS` is unaffected. `REPEAT RANDOM` re-chops the live pattern's slice triggers every `BARS` bars (1–16, stepped one bar at a time by its up/down keys, with `Shift+N` toggling it) using `AMOUNT` as the per-step probability on each cadence roll and playing the bars between unchanged, leaving the stored bank pattern untouched.
 
 **The FM machine's face.** `FM` is the fifth kind: the six tone dials (`TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`,
-`ACCENT`) and `ALGO` in the seventh cell as a digital display with up/down keys choosing one of the thirty-two algorithms (click the display or its keys, then `up`/`down` cycle them); the tone row sits above one row of three effect-style boxes — **`ADSR`** first (`ATTACK`, `DECAY`, `SUSTAIN` and `RELEASE`), then **`LFO1`** and **`LFO2`** — whose amp envelope launches neutral (0 ms attack/release, 100 % sustain) so the DX7 envelopes stay in charge until `ATTACK`, `SUSTAIN` or `RELEASE` moves; each LFO box has its five controls; the shared performance row is below, with the patch heading (`FM INIT` at
+`ACCENT`) and `ALGO` in the seventh cell as a digital display with up/down keys choosing one of the thirty-two algorithms (click the display or its keys, then `up`/`down` cycle them); the tone row sits above one row of three effect-style boxes — **`ADSR`** first (`ATTACK`, `DECAY`, `SUSTAIN` and `RELEASE`), then **`LFO1`** and **`LFO2`** — whose amp envelope launches neutral (0 ms attack/release, 100 % sustain) so the DX7 envelopes stay in charge until `ATTACK`, `SUSTAIN` or `RELEASE` moves; each LFO box has its six controls (shape and destination keys on the left, `RATE`/`DEPTH`/`RETRIG` dials, `ON`/`OFF` switch on the right); the shared performance row is below, with the patch heading (`FM INIT` at
 first) in its open middle. Clicking
 the heading opens the `FM PATCH` card: the bank selector (`BANK: TakkaAcid` at first) and `IMPORT SYSEX` in the title row,
 then the selected bank's voices, with `PREV`/`NEXT` paging, a `PAGE n / m` readout and `CLOSE` at the foot. The bank menu
@@ -418,7 +431,7 @@ choosing a bank keeps the card open and resets to page 1, while choosing a voice
 `IMPORT SYSEX` opens a `.syx` file picker. When imported banks overflow the menu, the menu pages with its own `PREV`/`NEXT`,
 `PAGE n / m` and wheel. There
 is no `ZONE`, sample, waveform or trim control on FM. The piano roll (including its `LEN` header and wait-for-last-release
-chord step entry), mini preview, `STEP` entry, `RANDOM`, `GRID`, copy and paste, MIDI effects and mixer strip work as on a
+chord step entry), mini preview, `STEP` entry, `NOW`, `GRID`, copy and paste, MIDI effects and mixer strip work as on a
 `POLYSAMPLER` (above). `ALGO`'s up and down keys explain themselves;
 the patch heading, bank selector and card rows explain themselves as `FM PATCH`, `FM BANK` and `IMPORT SYSEX`. The eight
 factory banks are CC0 1.0 Universal data credited to Yamaha Black Boxes.

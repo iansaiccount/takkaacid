@@ -174,7 +174,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'send shut, every pan centred and the master at unity' 'clip lamp' \
             'SAMPLER' 'SAMPLER INIT' 'ZONE' 'RATE' 'DEPTH' 'the destination key' 'the shape key' \
             'amp envelope' 'amp-envelope' 'ATTACK' 'SUSTAIN' 'RELEASE' 'ADSR' 'LFO1' 'LFO2' '44 px' 'holds the held DX7 source' \
-            'effect-style' 'the same size as one effects row' 'stacked at the right end' 'in the right-hand column' \
+            'effect-style' 'the same size as one effects row' 'on the left under the heading' 'in the right-hand column' \
             '`ADSR` first, then `LFO1` and `LFO2`' 'one full-width row' 'open middle of the shared performance row' \
             'AMP ATTACK' 'AMP DECAY' 'AMP SUSTAIN' 'AMP RELEASE' \
             'shipped templates do not map' 'the VCA is bypassed' \
@@ -204,7 +204,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'collect a held chord at the captured column' 'write it once when the last note is released' \
             'RETRIG' 'RETRIG OFF' 'RETRIG 4' \
             'A retrigger count longer than the pattern keeps going across a pattern change and can restart partway into the next pattern.' \
-            'in the same place' 'Every non-drum face uses that upper row' \
+            'in the same place' 'Every non-drum face has the box' 'a 44 px upper row' \
             'has this row, in the same place' \
             'Your own samples' 'NEW PATCH FROM A SAMPLE' 'ADD A ZONE' 'DELETE' \
             'The file can be a WAV, an MP3, a FLAC, an OGG or an M4A' 'a patch is a folder of WAVs' \
@@ -608,7 +608,7 @@ for fact in 'One window can hold **eight machines**' 'two rows of four' 'EMPTY S
             'Ctrl+1..8' 'Eight machines is the limit' \
             'Eight devices saved are eight devices after a restart' \
             'nine columns of 100 design px' '234 design px tall' 'two rows of two' \
-            'The 378 pixels' 'the shared row keeps 62 design px at the bottom and the upper row is 30' \
+            'The 356 pixels' '62 px shared row' \
             '`DEVICE 1..8`' 'still cover the first four devices' \
             '`Kit: <name>`' '`Kit: 808`' 'no caption above its dials' 'no longer prints the kit'; do
   grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
@@ -653,10 +653,7 @@ gone 'clears the chain when the device is already in it' "the guide clears a who
 # Phase 54: REPEAT RANDOM on every non-drum face, BARS 1..16, chopper AMOUNT in the SCALE cell with RESET in the upper
 # row, the shared right cluster aligned under the upper-row cluster, and Shift+N toggling REPEAT RANDOM. The gone guards
 # keep the retired empty upper row, per-bar drift and AMOUNT-in-the-upper-row claims out.
-for fact in 'Every non-drum face carries `REPEAT RANDOM` and `BARS`' \
-            'whole number from `1` to `16`' '`Shift+N`' \
-            '`RANDOM` sits directly below `REPEAT RANDOM`' 'aligned under the upper row' \
-            '`AMOUNT` dial sits in that `SCALE` cell' '`RESET` key at the left of `REPEAT RANDOM`'; do
+for fact in 'whole number from `1` to `16`' '`Shift+N`' 'there is no `RANDOM` box on this face'; do
   grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
 done
 gone 'upper row is empty on every face' "the guide leaves the performance band's upper row empty"
@@ -904,4 +901,28 @@ gone 'runs only the live WSOLA engine' "the guide says the sample players' STRET
 gone 'is not on the sample players' "the guide says the sample players have no quality choice"
 gone 'not on the sample players' "the guide says the sample players have no quality choice"
 gone 'the sample players'"'"' face-only, not learnable `QUALITY` keys' "the reference lists the sample players' QUALITY keys inside the learnable sentence"
+# Phase 60: the shared LFO boxes became effect-style rows with an `ON`/`OFF` switch on the right and shape/destination keys
+# on the left, and the random controls moved into a bordered two-LFO-high `RANDOM` box with the old `RANDOM` button renamed
+# `NOW`. The `ON`/`OFF` switch is learnable as a toggle appended after `RETRIG` at saved-target index 5, with shipped
+# templates unchanged; Juno's own LFO box and the DRUMS face are exceptions. The gone guards keep the old placement out.
+for box in 'the bordered `RANDOM` box' 'one LFO box wide' 'two LFO boxes high' \
+           '`REPEAT RANDOM` and `BARS`' '`NOW`, `DENSITY` and `SCALE`' \
+           '`NOW`, `DENSITY` and `AMOUNT` in its bottom row' \
+           'immediately left of the `RANDOM` box' '`DRUMS` has no `RANDOM` box' \
+           'old `RANDOM` button with a new caption' '`Shift+R`' \
+           'shape and destination keys on the left under the heading' \
+           '`ON`/`OFF` switch on the right' '`ON` lit at launch' \
+           'zero modulation while the phase keeps running' 'old sessions opening it `ON`' \
+           'saved-target index 5' 'no shipped template mapping it' \
+           'the shared effect-style `LFO1`/`LFO2` boxes and their `ON`/`OFF` switch are not on this face'; do
+  grep -qF -- "$box" "$flat" || { echo "the guide never says: $box"; exit 1; }
+done
+gone '`RANDOM` sits directly below `REPEAT RANDOM`' "the guide puts RANDOM back under REPEAT RANDOM in the old right cluster"
+gone 'aligned under the upper row' "the guide aligns a shared right cluster under the upper row again"
+gone '`RESET` key at the left of `REPEAT RANDOM`' "the guide puts RESET at the left of REPEAT RANDOM again"
+gone 'stacked at the right end' "the guide stacks the LFO shape and destination keys at the right again"
+gone 'the LFO boxes with their stacked shape and destination keys' "the guide stacks the LFO keys at the right again"
+gone '98 px band' "the guide gives the performance band its old 98 px height"
+gone 'is 30, with the 6 px gap' "the guide gives the performance band its old 30 px upper row"
+gone_re 'LFO boxes?.{0,24}five controls|both LFOs.{0,24}five controls' "the guide counts five LFO controls instead of six"
 echo "guide: ok"

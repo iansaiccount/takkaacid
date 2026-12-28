@@ -14,7 +14,7 @@ tone section in front of the recordings instead of an oscillator.
 ## The grid
 
 The grid is the editor. On a drum machine it takes the bottom of the knob band and the whole of the performance and step
-bands the 303 uses — **one row per voice, one cell per step** — and the seven dials keep the top of the knob band (about 81
+bands the 303 uses — **one row per voice, one cell per step** — and the seven dials keep the top of the knob band (about 75
 design px of it), with the grid starting directly under them. Its sixteen rows are the sixteen sounds, top to bottom:
 
 | | | | |
@@ -162,7 +162,7 @@ A note plays the voice rather than writing a step — `enter`, a click on a cell
   voices and `left`/`right` between its steps; `enter` writes that voice into that step and `shift+enter` accents it, and no
   letter writes a note. A controller teaches the selected voice's controls above, and MIDI notes play the kit on the General
   MIDI percussion numbers in [the note map above](#the-midi-note-map).
-- **No step row, no performance row.** The grid's columns are the steps, and `OCT`, `CLEAR`, `RANDOM`, the density and the
-  scale are the 303's. `BANK`, `PATTERN`, `COPY`, `PASTE`, `SAVE`, `BANKS`, `STEP` and `SONG` keep their places on the switches row.
+- **No step row, no performance row.** The grid's columns are the steps, and `OCT`, `CLEAR`, `NOW`, the density and the
+  scale are the 303's; there is no `RANDOM` box on this face. `BANK`, `PATTERN`, `COPY`, `PASTE`, `SAVE`, `BANKS`, `STEP` and `SONG` keep their places on the switches row.
 - **No layering.** A second strike on the same voice retriggers it rather than stacking a second copy; beyond that, a hat's
   choke group — the closed hat cuts the open one — is how the pair sounds like one hi-hat.

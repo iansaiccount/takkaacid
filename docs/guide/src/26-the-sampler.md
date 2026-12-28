@@ -90,19 +90,21 @@ through the release tail, and stopping or `PANIC` release or cut the voices the 
 
 `ADSR`, `LFO1` and `LFO2` fill one full-width row beneath the tone dials — the same three-column row as an effects band in
 `MIX`, with `ADSR` first. Each LFO box has its title inside the top-left corner, a **shape key** and a **destination key**
-stacked at the right end — shape above destination, like an effect row's `ON`/`SEND` keys — and a **`RATE`** dial, a
-**`DEPTH`** dial and a **`RETRIG`** dial across the middle. The two keys print what they are set to — `PITCH`, `SINE` on a
-machine nobody has routed — the `RETRIG` caption prints `RETRIG OFF` or `RETRIG 4`, and each control explains itself on
-hover. The patch select button sits in the open middle of the shared performance row, between `SHUFFLE` and `RANDOM`, clear
-of every shared control.
+on the left under the heading in the effect row's spare key cells, a **`RATE`** dial, a **`DEPTH`** dial and a **`RETRIG`**
+dial across the middle, and an **`ON`/`OFF` switch** in the right-hand key column like an effect's `ON` key. The shape and
+destination keys print what they are set to — `PITCH`, `SINE` on a machine nobody has routed — the `RETRIG` caption prints
+`RETRIG OFF` or `RETRIG 4`, the `ON`/`OFF` switch reads `ON` lit at launch and `OFF` dark when clicked off, and each control
+explains itself on hover. The patch select button sits in the open middle of the shared performance row, between `SHUFFLE`
+and the `RANDOM` box, clear of every shared control.
 
 | Cell | What it is |
 |---|---|
-| the shape key | a click cycles `SINE`, `TRI`, `SQR`, `SAW` |
-| the destination key | a click cycles the destinations this LFO can choose: `PITCH`, `CUTOFF`, `AMP`, `PAN`, `RESO`, `ENV MOD` and `DECAY`, plus `LFO 2` on LFO 1 only — the one thing this LFO moves |
+| the shape key (left) | a click cycles `SINE`, `TRI`, `SQR`, `SAW` |
+| the destination key (left) | a click cycles the destinations this LFO can choose: `PITCH`, `CUTOFF`, `AMP`, `PAN`, `RESO`, `ENV MOD` and `DECAY`, plus `LFO 2` on LFO 1 only — the one thing this LFO moves |
 | `RATE` | how fast it moves it, from a slow swell to a shimmer |
 | `DEPTH` | how far it moves it, in that destination's own unit |
 | `RETRIG` | restart the phase every 1–64 clock steps, or `RETRIG OFF` at the bottom of the dial to run free |
+| `ON` / `OFF` | switch this LFO on or off: `ON` is lit at launch; off gives zero modulation whatever the depth or route, while the phase keeps running, so turning it back on resumes from the same point in the cycle |
 
 At full depth `PITCH` bends ±12 semitones, `CUTOFF` sweeps ±4 octaves, `AMP` swings the level by ±0.5 and `PAN` throws the voice
 across the image — which the mixer applies, because a device is mono ([`24-the-mixer`](24-the-mixer.md)). `RESO`, `ENV MOD` and `DECAY`
@@ -110,8 +112,9 @@ each move half of their knob's travel (`DECAY` moves both the tone and amp decay
 LFO 1's route into the second LFO's speed, so the two LFOs can cross-modulate — a slow filter sweep under a faster tremolo that speeds
 up and slows down — and LFO 2's own key cycles the seven voice and filter destinations without ever offering `LFO 2`. Both LFOs **run free** by
 default: they are not retriggered by a note, so a pad and its shimmer keep their own phases, and turning `RATE` moves the shape rather than
-restarting it. A key is lit when it is off its first entry — `PITCH` for the destination, `SINE` for the shape — so a machine nobody has
-routed shows both keys dark, which is the flat LFO.
+restarting it. The shape and destination keys are lit when they are off their first entry — `PITCH` for the destination,
+`SINE` for the shape — so a machine nobody has routed shows both keys dark, which is the flat LFO; the `ON`/`OFF` switch is
+lit when the LFO is on.
 
 The `RETRIG` dial makes that optional. At `OFF`, nothing changes. At `N`, from 1 to 64 clock steps, the phase restarts on step 1
 and then every `N` clock steps — `RETRIG 4` resets on steps 1, 5, 9, 13 and so on. The count belongs to the LFO, not to the
@@ -120,26 +123,30 @@ pattern. A retrigger count longer than the pattern keeps going across a pattern 
 retriggered LFO restarts on the first resumed step (while `RETRIG OFF` simply carries on). The dial snaps to whole steps on release,
 and wheel or double-click does the same; each LFO has its own dial.
 
-Like `VOLUME`, both LFOs belong to the device and are saved with it. A patch pick does not touch them.
+Like `VOLUME`, both LFOs belong to the device and are saved with it, including each LFO's `ON`/`OFF` switch; a session
+saved before the switch existed opens both on. A patch pick does not touch them.
 
 ## The performance row
 
-Under the LFOs, on the band's bottom row, is the **same row the 303 has** — the same seven cells in the same place, so a button is
+Under the LFOs, on the band's bottom row, is the **same row the 303 has** — the same left cluster of `OCT -`, the octave
+well, `OCT +`, `CLEAR` and `SHUFFLE` in the same place, and the same bordered `RANDOM` box at the right, so a button is
 where your hand left it whichever machine is on the panel ([`10-performance-row`](10-performance-row.md) is what each one does):
 
 | Control | What it does on a sampler |
 |---|---|
 | `OCT -` / `OCT +` | transposes the sampler's pattern an octave down or up — the notes are rewritten, and a save keeps them |
 | `CLEAR` | empties the bar on the second click, the same two-click rule as the 303's |
-| `RANDOM` | rolls a fresh line from the density and scale dials beside it, keeping each step's accent, slide and velocity |
+| `NOW` | rolls a fresh line from the `DENSITY` and `SCALE` dials in the `RANDOM` box, keeping each step's accent, slide and velocity |
 | `SHUFFLE` | the sampler's own swing, the same clock the 303 keeps |
-| density / scale | the two dials `RANDOM` draws from: how full the bar is, and which six-note scale it stays in |
+| `DENSITY` / `SCALE` | the two dials `NOW` draws from: how full the bar is, and which six-note scale it stays in |
 
 A sampler plays the same `Pattern` the 303 does and takes notes from the same keyboard, so all of it means what it means on the acid.
 The band has two rows: the upper row carries the `STRETCH` key at the far left (off at launch, so it reads dark) with
-its `QUALITY` key immediately right of it (`LIVE` lit at launch), and `REPEAT RANDOM` and `BARS` on the right (the same
-cluster every non-drum face has); the shared row below holds the controls above. The sampler's `ADSR`, `LFO1` and `LFO2` boxes sit in the row beneath its tone
-dials ([`10-performance-row`](10-performance-row.md)).
+its `QUALITY` key immediately right of it (`LIVE` lit at launch); at the right sits the bordered **`RANDOM` box**, one LFO
+box wide and two LFO boxes high, with `REPEAT RANDOM` and `BARS` in its top row and `NOW`, `DENSITY` and `SCALE` in its
+bottom row. The shared row below holds the controls above on the left, with the patch select in the open middle between
+that cluster and the box. The sampler's `ADSR`, `LFO1` and `LFO2` boxes sit in the row beneath its tone dials
+([`10-performance-row`](10-performance-row.md)).
 
 ## `STRETCH` and `QUALITY`: tempo sets duration, pitch follows the keys
 
@@ -205,11 +212,11 @@ chords ([`14-midi`](14-midi.md)). Velocity and the step's accent reach the level
 
 ## Learning a control
 
-The six tone dials, the four amp-envelope dials (`ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`), `ZONE`, the `STRETCH` toggle and both LFO boxes' five controls are learnable with `LEARN`. `RATE`, `DEPTH`, `RETRIG` and the amp dials are
+The six tone dials, the four amp-envelope dials (`ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`), `ZONE`, the `STRETCH` toggle and both LFO boxes' six controls are learnable with `LEARN`. `RATE`, `DEPTH`, `RETRIG` and the amp dials are
 dials and accept a CC only; `ZONE`, `SHAPE` and `DEST` are selectors, so a CC chooses a position and a Note cycles to the
-next entry (LFO 2 destination cycles through its allowed list), while `STRETCH` is a toggle labelled `STRETCH MODE` in the mapping browser. Each binding names this machine's explicit device target
+next entry (LFO 2 destination cycles through its allowed list); the LFO `ON`/`OFF` switch is a toggle, appended after `RETRIG` at saved-target index 5, while `STRETCH` is a toggle labelled `STRETCH MODE` in the mapping browser. Each binding names this machine's explicit device target
 ([`14-midi`](14-midi.md)). The `QUALITY` key is face-only and not learnable.
-The shipped templates do not map the amp-envelope dials or `STRETCH`; teach them with `LEARN`.
+The shipped templates do not map the amp-envelope dials, `STRETCH` or the LFO controls; teach them with `LEARN`.
 
 ## The sixteen
 

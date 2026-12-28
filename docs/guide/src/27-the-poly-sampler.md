@@ -12,7 +12,7 @@ identical audio already in that same folder is reused rather than copied beside,
 second time writes nothing; a second `NEW PATCH FROM A SAMPLE` lands beside as `NAME (2)`; only different audio under the
 same stem lands beside as `-2`. The edit card's `NORM STD` and `NORM MAX` keys rewrite the selected zone's stored WAV **in place**, with no copy or rename: `STD` peak-normalises the kept ten-second slice to `0.89`, while `MAX` peak-normalises to `0.89` then lifts a quiet body to an RMS of `0.25` under that ceiling, leaving an already-loud slice unchanged from `STD` ([`26-the-sampler`](26-the-sampler.md)).
 
-Everything about the sound is the sampler's: the six tone dials, the one row of three effect boxes beneath them (`ADSR` first, then `LFO1` and `LFO2`; the `ADSR` box has `ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`), the digital `ZONE` selector, the LFO boxes with their stacked shape and destination keys, `RATE`, `DEPTH` and `RETRIG` dials and their destination keys' routes (seven on LFO 2; `LFO 2` on LFO 1 only, moving LFO 2's rate from LFO 1), the patch box and edit
+Everything about the sound is the sampler's: the six tone dials, the one row of three effect boxes beneath them (`ADSR` first, then `LFO1` and `LFO2`; the `ADSR` box has `ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`), the digital `ZONE` selector, each LFO box effect-style with its shape and destination keys on the left under the heading, `RATE`, `DEPTH` and `RETRIG` dials across the middle and an `ON`/`OFF` switch on the right, the boxes' destination routes (seven on LFO 2; `LFO 2` on LFO 1 only, moving LFO 2's rate from LFO 1), the patch box and edit
 card (including the two-column sample browser behind `NEW PATCH FROM A SAMPLE` and the patch card's headphone audition button),
 the performance row, the mixer strip, the effects and the device card all work identically. The `STRETCH` key sits at the
 far left of its upper row, off at launch, and works exactly as on the sampler: off, pitch and speed move together like a
@@ -121,7 +121,7 @@ and release rings on after the note's length ends — a long release lets one ch
   they stay in the pattern and silent, and widening the grid plays them again. The status line counts those notes held for
   a note face, exactly as it counts held steps for a step face, and `LEN` clamps to a length the new bar allows
   ([`23-pattern-grids`](23-pattern-grids.md)).
-- **`RANDOM`** writes a chord progression from the density and scale dials: triads with smooth voice-leading, two,
+- **`NOW`** writes a chord progression from the `DENSITY` and `SCALE` dials in the `RANDOM` box: triads with smooth voice-leading, two,
   four or eight chords across the bar, at least one always landing, leaving the step half of the pattern untouched. `CLEAR` empties the notes as well as the steps and
   still asks twice; `OCT -` / `OCT +` transpose the notes with the rest of the pattern
   ([`10-performance-row`](10-performance-row.md)).
@@ -131,7 +131,6 @@ and release rings on after the note's length ends — a long release lets one ch
   ([`21-copy-and-paste`](21-copy-and-paste.md)).
 - The **bank, song and rack** files keep notes and step lengths with the pattern; a pattern written before notes existed
   opens with none and every step length at one.
-- **Learning.** The face's six dials, the four amp-envelope dials, `ZONE`, the `STRETCH` toggle and both LFOs teach explicit device targets as on the sampler; the `QUALITY` key is face-only and not learnable; the shared
-  performance and transport keys (`OCT -/+`, `RANDOM`, `CLEAR`, `GRID`, `REVERSE`, `LEARN`, `STEP`, `ROLL`, `MIX`)
-  teach their own targets too ([`14-midi`](14-midi.md)). `STRETCH` is the shared device-scoped `STRETCH MODE` target
+- **Learning.** The face's six dials, the four amp-envelope dials, `ZONE`, the `STRETCH` toggle and both LFOs teach explicit device targets as on the sampler; each LFO has six learnable controls, including the `ON`/`OFF` toggle appended after `RETRIG` at saved-target index 5, and the `QUALITY` key is face-only and not learnable. The shared keys that carry a target teach theirs too — `OCT -/+`, `SHUFFLE`, `REVERSE`, `STEP`, `ROLL`, `MIX` and the CHOPPER's `REPEAT RANDOM`; `NOW`, `CLEAR` and `GRID` have no target
+  ([`14-midi`](14-midi.md)). `STRETCH` is the shared device-scoped `STRETCH MODE` target
   (`SAMPLER`, `POLYSAMPLER` and `RE-PLAYER`).

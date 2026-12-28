@@ -1,6 +1,6 @@
 # The chopper
 
-![The CHOPPER's face: the six tone dials and SPEED reading NORM, the ADSR, LFO1 and LFO2 boxes, the break heading reading funky-drummer, the SPEED mode key and the dark HI-Q quality key, RESET, REPEAT RANDOM and BARS above the shared performance row, and AMOUNT in its SCALE cell](img/chopper-face.png)
+![The CHOPPER's face: the six tone dials and SPEED reading NORM, the effect-style ADSR, LFO1 and LFO2 boxes with their ON switches, the break heading reading funky-drummer in the open middle, the SPEED mode key and the dark HI-Q quality key at the left of the upper row, RESET immediately left of the bordered RANDOM box (REPEAT RANDOM and BARS on top, NOW, DENSITY and AMOUNT below)](img/chopper-face.png)
 
 A ninth kind of device: **`CHOPPER`** is a breakbeat slicer. It holds one break, cuts it into one section per grid
 step, and plays a section when a note reaches the machine. Add one with `+` on the strip and pick `CHOPPER`
@@ -20,15 +20,18 @@ The first six cells of the tone row are the 303's dials — `TUNING`, `CUT OFF`,
 `ACCENT`. The seventh is the **`SPEED`** selector: a well that prints the current detent with a pair of stacked up/down
 keys beside it, stepping and wrapping through `HALF`, `NORM` and `DOUBLE`; it launches on `NORM`.
 Beneath the tone row sit the three effect-style boxes (`ADSR`, `LFO1` and `LFO2`) with the sampler's captions, including
-the LFO dials' `RETRIG`. Below those is the shared performance row
-([`10-performance-row`](10-performance-row.md)) with the break heading in its open middle. The band's upper row holds the
-`SPEED`/`STRETCH` mode key at the far left — reading `SPEED` when tape-style repitch is on and `STRETCH` when
+the LFO dials' `RETRIG`; each LFO box has its shape and destination keys on the left under the heading, `RATE`, `DEPTH`
+and `RETRIG` across the middle, and an `ON`/`OFF` switch on the right (`ON` lit at launch; off gives zero modulation while
+its phase keeps running, and it is saved with the device, old sessions opening it `ON`). Below those is the shared
+performance row ([`10-performance-row`](10-performance-row.md)) with the break heading in its open middle. The band's upper
+row holds the `SPEED`/`STRETCH` mode key at the far left — reading `SPEED` when tape-style repitch is on and `STRETCH` when
 pitch-preserving stretch is on — with the `QUALITY` key immediately to its right, reading `HI-Q` dark at launch and
-`LIVE` lit when clicked; the `QUALITY` key chooses the stretch quality and has no effect while `STRETCH` is off. To the
-right sit the `RESET` key at the left of `REPEAT RANDOM` and `BARS`; the chopper drops the shared
-row's `CHROM` scale, and its `AMOUNT` dial sits in that `SCALE` cell instead (aligned with the other faces' scale dial,
-whose right edge meets `BARS`'s right wall). `RESET` puts the pattern back to the whole break in order. The mini preview and the switch row are
-the roll family's: `ROLL` opens the roll, `RANDOM` rolls a fresh pattern of one-cell slice notes (always from the slice
+`LIVE` lit when clicked; the `QUALITY` key chooses the stretch quality and has no effect while `STRETCH` is off. The
+bordered `RANDOM` box sits at the right of the band — one LFO box wide and two LFO boxes high — with `REPEAT RANDOM` and
+`BARS` in its top row and `NOW`, `DENSITY` and `AMOUNT` in its bottom row (where other faces keep the scale dial). The
+chopper's `RESET` key sits outside the box, immediately to its left in the upper row, and puts the pattern back to the
+whole break in order. The mini preview and the switch row are the roll family's: `ROLL` opens the roll, `NOW` rolls a
+fresh pattern of one-cell slice notes (always from the slice
 rows, never the scale or a chord), `GRID`, copy and paste all work, and the MIDI effects are not offered on a chopper's
 track because its notes are slice triggers, not pitches.
 
@@ -100,9 +103,10 @@ the next try and notes fall back to tape speed until it is ready.
 
 ## `REPEAT RANDOM`, `BARS` and `AMOUNT`
 
-**`REPEAT RANDOM`** is a live mode, off at launch, with **`BARS`** in the upper row beside it. `BARS` is a small picker
-whose well shows a whole number from `1` to `16` with the word `BARS` right-aligned inside it; its stacked up/down keys
-step one bar at a time and wrap at both ends. **`AMOUNT`** says how much each roll changes, from nothing at the left to
+**`REPEAT RANDOM`** is a live mode, off at launch, in the top row of the `RANDOM` box with **`BARS`** beside it. `BARS` is a
+small picker whose well shows a whole number from `1` to `16` with the word `BARS` right-aligned inside it; its stacked
+up/down keys step one bar at a time and wrap at both ends. **`AMOUNT`** sits in the box's bottom row, next to `NOW` and
+`DENSITY`, and says how much each roll changes, from nothing at the left to
 everything at the right (it launches at 25%). Every `BARS`-th bar wrap the machine re-rolls the **live** pattern: each step,
 with probability `AMOUNT`, gets a fresh coin-flip gate and a random slice from the slice notes, and otherwise keeps its gate
 and slice. With `AMOUNT` at zero nothing moves; at the far right every step re-rolls every `BARS` bars; a low amount walks
@@ -112,7 +116,7 @@ notes held outside a narrower bar are left alone. From the keyboard, **`Shift+N`
 chopper (and every other non-drum face).
 
 While on, the re-roll never touches the stored bank pattern: it publishes a new live pattern through the same channel the
-`RANDOM` key uses, which is the pattern the audio callback plays and the one song record and clip automation read. Arm
+`NOW` key uses, which is the pattern the audio callback plays and the one song record and clip automation read. Arm
 record on the song timeline ([`30-song-and-timeline`](30-song-and-timeline.md)) to capture the evolution into the
 timeline. Turning `REPEAT RANDOM` off stops the roll and commits the evolved pattern into the bank like a hand edit, so
 it saves; a re-roll publish registers with the record controller, so `UNDO RECORD` still reaches the pattern before a
@@ -176,14 +180,17 @@ next start while it still runs, so a slice held across the loop is not struck ag
 ## Learning
 
 `STRETCH`, `SPEED`, `REPEAT RANDOM` and `AMOUNT` are learnable as device-scoped targets: `STRETCH` and `REPEAT RANDOM`
-are toggles, `SPEED` takes a CC as a three-detent selector with pickup, and `AMOUNT` is a dial. The shipped controller
+are toggles, `SPEED` takes a CC as a three-detent selector with pickup, and `AMOUNT` is a dial. The two shared LFO boxes'
+six controls are learnable as on the sampler, including the `ON`/`OFF` toggle appended after `RETRIG` at saved-target index
+5. The shipped controller
 templates do not map the new controls, so teach them with `LEARN`
 ([`14-midi`](14-midi.md)). The `BARS` picker and `RESET` are not learnable, and neither are the break heading, the break card, the break-bank picker or the face-only `QUALITY` key.
 
 ## What a session keeps
 
 The session file holds each chopper's break name, its `START` and `END` markers, its `SPEED`, its `STRETCH` key, its
-`QUALITY` key, its `REPEAT RANDOM` key, `BARS` and `AMOUNT`, and its two LFOs, with its kind and the rest of the
+`QUALITY` key, its `REPEAT RANDOM` key, `BARS` and `AMOUNT`, and its two LFOs (including each LFO's `ON`/`OFF` switch, old
+sessions opening both on), with its kind and the rest of the
 device's settings. A session saved before the `QUALITY` key existed opens on `HI-Q`. A missing break at load leaves
 the device silent with `MISSING` on its heading; the other machines in the rack and the chopper's own pattern are
 untouched.

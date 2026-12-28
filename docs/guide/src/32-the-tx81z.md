@@ -19,10 +19,12 @@ frequency ratio or fixed frequency, its level and envelope — live in the patch
 
 Beneath the tone row sit the same three effect-style boxes as the FM machine ([`28-the-fm-machine`](28-the-fm-machine.md)):
 **`ADSR`** first, with `ATTACK`, `DECAY`, `SUSTAIN` and `RELEASE`, then **`LFO1`** and **`LFO2`**, each titled inside
-the box with its shape and destination keys stacked at the right and its `RATE`, `DEPTH` and `RETRIG` dials across the
-middle. The patch select button sits in the open middle of the shared performance row, between `SHUFFLE` and `RANDOM`,
-and shows the playing voice's name (`TX81Z INIT` at first). The rest of the row is the shared one
-([`10-performance-row`](10-performance-row.md)).
+the box with its shape and destination keys on the left under the heading, its `RATE`, `DEPTH` and `RETRIG` dials across the
+middle and its `ON`/`OFF` switch on the right (`ON` lit at launch; off gives zero modulation while the phase keeps running,
+and it is saved with the device, old sessions opening it `ON`). The patch select button sits in the open middle of the
+shared performance row, between `SHUFFLE` and the `RANDOM` box, and shows the playing voice's name (`TX81Z INIT` at first).
+The rest of the row is the shared one ([`10-performance-row`](10-performance-row.md)), with the bordered `RANDOM` box at the
+right (`REPEAT RANDOM` and `BARS` on top, `NOW`, `DENSITY` and `SCALE` below).
 
 ## The amp envelope
 
@@ -60,17 +62,18 @@ notice. Save version 42 keeps each TX81Z device's bank, voice name and `ALGO` po
 
 ## Playing and programming
 
-A TX81Z machine is a poly pitched track: chords, the `ROLL` piano roll, the mini preview, `STEP` entry, `RANDOM`,
+A TX81Z machine is a poly pitched track: chords, the `ROLL` piano roll, the mini preview, `STEP` entry, `NOW`,
 `GRID`, copy and paste, and the MIDI effects work as they do on a `POLYSAMPLER`
 ([`27-the-poly-sampler`](27-the-poly-sampler.md), [`25-the-effects`](25-the-effects.md)). Eight voices sound at once; a
 ninth steals the quietest voice, oldest on a tie. At the neutral amp-envelope launch the TX81Z operator envelopes own
 the note lifetime, so a voice rings until its envelopes finish instead of being cut by a sampler envelope; moving the
 amp envelope adds the post-FM VCA on top. The rack's two LFOs add performance modulation too.
 
-The six tone dials, `ALGO`, both LFO boxes' five controls and the four amp-envelope dials are learnable as explicit
+The six tone dials, `ALGO`, both LFO boxes' six controls and the four amp-envelope dials are learnable as explicit
 device targets. `ALGO` is a selector, so a CC chooses an algorithm and a Note cycles to the next one; the LFO controls
-and amp dials follow the sampler's dial/selector rules ([`14-midi`](14-midi.md)). The shipped templates do not map
-`ALGO` or the amp dials, so learn them with `LEARN`.
+and amp dials follow the sampler's dial/selector/toggle rules, with the `ON`/`OFF` switch a toggle appended after `RETRIG`
+at saved-target index 5 ([`14-midi`](14-midi.md)). The shipped templates do not map `ALGO`, the amp dials or the LFO
+controls, so learn them with `LEARN`.
 
 The FM machine ([`28-the-fm-machine`](28-the-fm-machine.md)) is its six-operator DX7 sibling on the same tone stage;
 the Juno-106 ([`31-the-juno-106`](31-the-juno-106.md)) is the warm-analog cousin.

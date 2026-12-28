@@ -44,23 +44,28 @@ row reads as one strip with no dial crowding its neighbour. [`06-the-knobs`](06-
 ## The performance row
 
 The things you reach for while the line is running: **`OCT -`** and **`OCT +`** to move the whole line an octave,
-**`CLEAR`** to empty the pattern (in two clicks), the **`SHUFFLE`** knob, and **`RANDOM`** with the density and scale
-knobs at the right — the last printing the scale it is sitting on (`CHROM` for chromatic).
+**`CLEAR`** to empty the pattern (in two clicks), the **`SHUFFLE`** knob, and a bordered **`RANDOM`** section at the right
+holding **`NOW`** (generate a random pattern now) with the **`DENSITY`** and **`SCALE`** dials in its bottom row — the
+last printing the scale it is sitting on (`CHROM` for chromatic).
 [`10-performance-row`](10-performance-row.md) is that page.
 
-The row sits on the **bottom** of the 98 px band it shares: the shared row keeps 62 design px at the bottom and the upper row
-is 30, with the 6 px gap between them. Every non-drum face uses that upper row: `REPEAT RANDOM` and `BARS` at the right,
-`RESET` to their left, the CHOPPER's `SPEED`/`STRETCH` mode key at the far left with its `QUALITY` key (`HI-Q` dark at
-launch, `LIVE` lit) immediately right of it, the sampler's and PolySampler's
-`STRETCH` key at the far left (off at launch) with its `QUALITY` key (`LIVE` lit at launch) immediately right of that,
-and `REPITCH`/`RESTART`/`STRETCH` at the left on a RE-PLAYER with its `QUALITY` key fourth. The shared row's right cluster is
-aligned under it — `RANDOM` directly below `REPEAT RANDOM`, the density and the last dial spread evenly to the right with its
-right edge at `BARS`; on a CHOPPER that last dial is `AMOUNT` instead of `CHROM`. A sampler and FM
-machine put their `ADSR`, `LFO1` and `LFO2` boxes in the row beneath
-their tone dials, `ADSR` first like the mixer's three effect boxes ([`26-the-sampler`](26-the-sampler.md)); the sampler's
-patch select sits in the open middle of the shared performance row. The shared row itself is in the same place on every
-machine, with `SHUFFLE` in the left cluster and `RANDOM`, density and scale at the right. The performance-row and switch-row
-keys use the same compact 44 px height as the bottom transport row; the dials and their captions keep their own height.
+The band is **112 design px** tall: an upper row of face keys 44 px high, a 6 px gap, and the **62 px shared row** at the
+bottom, whose left cluster holds `OCT -`, the octave well, `OCT +`, `CLEAR` and `SHUFFLE` exactly where the 303 has them.
+The right of the band is the bordered **`RANDOM`** box — **one LFO box wide (312 design px) and two LFO boxes high (112)**,
+flush with the band's right wall and its top and bottom. Its title `RANDOM` is in the top-left corner; its **top row**
+carries `REPEAT RANDOM` and `BARS`, and its **bottom row** is three equal cells: `NOW`, `DENSITY` and the scale dial
+(`AMOUNT` on a CHOPPER). Every non-drum face has the box; `DRUMS` has no performance row and no `RANDOM` box. The upper row
+left of the box holds each face's own keys: the CHOPPER's `SPEED`/`STRETCH` mode key at the far left with its `QUALITY` key
+(`HI-Q` dark at launch, `LIVE` lit) immediately right of it and its `RESET` key immediately left of the `RANDOM` box; the
+sampler's and PolySampler's `STRETCH` key at the far left (off at launch) with its `QUALITY` key (`LIVE` lit at launch)
+immediately right of that; and `REPITCH`/`RESTART`/`STRETCH` at the left on a RE-PLAYER with its `QUALITY` key fourth. A
+sampler and FM machine put their `ADSR`, `LFO1` and `LFO2` boxes in the row beneath their tone dials, `ADSR` first like the
+mixer's three effect boxes ([`26-the-sampler`](26-the-sampler.md)); each shared LFO box puts its shape and destination keys
+on the left under the heading, `RATE`, `DEPTH` and `RETRIG` across the middle, and an `ON`/`OFF` switch on the right (`ON`
+lit at launch; off gives zero modulation while the phase keeps running, and turning it back on resumes). The sampler's patch
+select sits in the open middle of the shared performance row, between the left cluster and the `RANDOM` box. The
+performance-row and switch-row keys use the same compact 44 px height as the bottom transport row; the dials and their
+captions keep their own height.
 
 ## The step row
 
@@ -107,9 +112,10 @@ the theme — a drum machine wears a `COLOUR` like any device. [`22-the-drum-mac
 
 **A `SAMPLER` is the third face**, and the nearest to the 303's: the same six tone knobs plus the digital `ZONE` selector in place of the waveform switch, the
 same step row and switches, one row of three effect-style boxes beneath its tone dials — `ADSR` first, then `LFO1` and
-`LFO2` — its `STRETCH` key at the far left of the band's upper row (off at launch) with its `QUALITY` key (`LIVE` lit at
-launch) right beside it, its patch select in the open middle of
-the shared performance row, and the 303's own performance row under them
+`LFO2`, each LFO box with its shape and destination keys on the left under the heading, `RATE`, `DEPTH` and `RETRIG`
+across the middle and an `ON`/`OFF` switch on the right (`ON` lit at launch) — its `STRETCH` key at the far left of the
+band's upper row (off at launch) with its `QUALITY` key (`LIVE` lit at launch) right beside it, its patch select in the open
+middle of the shared performance row, the `RANDOM` box at the band's right, and the 303's own left cluster under them
 ([`26-the-sampler`](26-the-sampler.md)).
 
 ## The panel is one piece, and it scales

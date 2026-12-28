@@ -95,8 +95,9 @@ mute toggles that voice's mute bit; `HIT` auditions it. A channel-routed control
 reaches that machine's own selected voice.
 
 **Sampler and FM.** `ZONE` and `ALGO` are selectors over the patch's zones and over algorithms 0..=31; `LFO 1`/`LFO 2`
-follow both machines' `RATE` and `DEPTH` dials, `RETRIG`, and the `SHAPE`/`DEST` selectors (LFO 2's destination cycles
-through its allowed list). The six tone dials are the ordinary `Knob` targets. The sampler, polysampler and FM machines also
+follow both machines' `RATE` and `DEPTH` dials, `RETRIG`, the `SHAPE`/`DEST` selectors (LFO 2's destination cycles
+through its allowed list), and the `ON`/`OFF` toggle appended after `RETRIG` at saved-target index 5. The six tone dials are
+the ordinary `Knob` targets, and none of the shipped templates maps the LFO controls. The sampler, polysampler and FM machines also
 teach their four amp-envelope dials as `AMP ATTACK`, `AMP DECAY`, `AMP SUSTAIN` and `AMP RELEASE` (each an explicit amp
 target with pickup); the shipped templates do not map them, so learn them with `LEARN`.
 

@@ -57,7 +57,7 @@ thirty-two columns wide and a `1/8T` one twelve, framed on the beats of its own 
 
 - **`CLEAR` keeps the grid.** It empties the bar; it does not leave it. A `1/32` pattern stays thirty-two steps long. On a
   PolySampler it empties the notes with the steps.
-- **`RANDOM` keeps the grid**, and rolls only the notes or steps the bar holds.
+- **`NOW` keeps the grid**, and rolls only the notes or steps the bar holds.
 - **The bank and the song keep each pattern's grid**, pattern by pattern, so one bank can hold a sixteenth line next to a
   triplet one.
 - **The clipboard carries it**: a copied pattern takes its grid with it, which is why a build older than this one refuses

@@ -67,7 +67,7 @@ that number, and a note outside the table is ignored. The table is on [`22-the-d
 The rack's performance map is a list of MIDI inputs and what they drive — a focused or explicit machine's knobs, strip,
 sends, mute, solo, pattern, octave and transpose; the focused or explicit effect/EQ row's knobs, switches and `ON`; the master and
 tempo; the drum machine's selected-voice dials, filter, `HIT`, voice selector and voice mute; the sampler and FM machines'
-tone dials, `ZONE`, `ALGO`, both LFOs and the four amp-envelope dials (`ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`); and every selection, transport and mode action. A new session starts with the
+tone dials, `ZONE`, `ALGO`, both LFOs' six controls each (the `ON`/`OFF` switch is a toggle appended after `RETRIG` at saved-target index 5) and the four amp-envelope dials (`ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`); and every selection, transport and mode action. A new session starts with the
 eleven factory CCs ([`20-reference`](20-reference.md) lists them). Any control can be re-taught, and a row in the settings
 card's `PERFORMANCE` section teaches an action that has no face key. The strip cell's `S` and the mixer's `SOLO` are both
 learnable and teach the same `SOLO` target for that strip; the `KEY LOCK` and `AUTO LOCK` keys on a cell and on the mixer
