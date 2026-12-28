@@ -16,7 +16,6 @@ use acid_app::state::{AudioStatus, SharedState};
 use acid_app::ui::device_box;
 use acid_app::ui::layout::{layout, scale};
 use acid_app::ui::pattern_box;
-use acid_app::ui::perform::{self, Perform};
 use acid_app::ui::random_box;
 use acid_app::ui::sample_browser;
 use acid_app::ui::sample_stretch;
@@ -507,7 +506,7 @@ fn the_patch_heading_opens_the_list_and_a_row_asks_for_it() {
         painted_text(&painted)
     );
 
-    let heading = sampler_panel::heading_cell(layout(screen()).perform.area);
+    let heading = sampler_panel::heading_cell(&layout(screen()), DeviceKind::Sampler);
     click(&ctx, &mut panel, &shared, heading.center());
     assert!(panel.sampler_card, "the heading opened the card");
 
@@ -643,30 +642,34 @@ fn the_sampler_face_fits_the_smallest_window() {
             );
         }
     }
-    let patch = acid_app::ui::layout::patch_cell(l.perform.area);
+    let band = l.perform_top.union(l.perform);
+    let device = device_box::layout(&l, DeviceKind::Sampler);
+    let pattern = pattern_box::layout(&l, DeviceKind::Sampler);
+    let patch = device.patch;
     assert!(
-        l.perform.area.contains_rect(patch),
-        "patch select escapes the shared row at 0.65x: {patch:?}"
+        band.contains_rect(device.outer) && band.contains_rect(pattern.outer),
+        "a performance box escapes the band at 0.65x"
     );
-    // The performance band's two rows: the shared row's cells inside it and clear of the patch select and empty top row.
-    for which in Perform::ALL {
-        let cell = perform::cell(l.perform.area, which);
+    assert!(
+        device.outer.contains_rect(patch),
+        "patch select escapes the DEVICE box at 0.65x: {patch:?}"
+    );
+    assert!(!device.outer.intersects(pattern.outer));
+    for cell in [
+        pattern.clear,
+        pattern.octave_down,
+        pattern.octave_readout,
+        pattern.octave_up,
+        pattern.shuffle,
+        pattern.reverse,
+    ] {
         assert!(
-            l.perform.area.contains_rect(cell),
-            "{which:?} escapes the shared row at 0.65x: {cell:?} in {:?}",
-            l.perform.area
-        );
-        assert!(
-            !cell.intersects(patch),
-            "{which:?} overlaps the patch select"
-        );
-        assert!(
-            !l.perform_top.intersects(cell),
-            "{which:?} reaches into the empty top row at 0.65x"
+            pattern.outer.contains_rect(cell),
+            "a PATTERN control escapes its box at 0.65x: {cell:?}"
         );
     }
     assert!(
-        !l.perform_top.intersects(l.perform.area),
+        !l.perform_top.intersects(l.perform),
         "the band's two rows overlap at 0.65x"
     );
 
@@ -689,7 +692,7 @@ fn the_sampler_face_fits_the_smallest_window() {
     let (mut panel, shared) = a_sampler();
     let ctx = Context::default();
     drop(run_frame(&ctx, window, &mut panel, &shared, vec![]));
-    let heading = sampler_panel::heading_cell(l.perform.area);
+    let heading = sampler_panel::heading_cell(&l, DeviceKind::Sampler);
     click_in(
         &ctx,
         window,
@@ -729,9 +732,9 @@ fn the_sampler_face_fits_the_smallest_window() {
     )
 }
 
-/// The centre of one shared control — the acid's row geometry, which the sampler now draws over as well.
-fn shared_cell(which: Perform) -> Pos2 {
-    perform::cell(layout(screen()).perform.area, which).center()
+/// The sampler's `PATTERN` box at the test's window.
+fn pattern() -> pattern_box::PatternBoxLayout {
+    pattern_box::layout(&layout(screen()), DeviceKind::Sampler)
 }
 
 /// A sampler whose pattern has four notes in it, so a transpose or a roll has something to act on.
@@ -768,13 +771,13 @@ fn the_octave_keys_transpose_a_samplers_pattern() {
     let ctx = Context::default();
     let before = shared.pattern().steps[0].midi();
 
-    click(&ctx, &mut panel, &shared, shared_cell(Perform::OctaveUp));
+    click(&ctx, &mut panel, &shared, pattern().octave_up.center());
     assert_eq!(
         shared.pattern().steps[0].midi(),
         before + 12,
         "OCT + transposes the sampler's pattern an octave up"
     );
-    click(&ctx, &mut panel, &shared, shared_cell(Perform::OctaveDown));
+    click(&ctx, &mut panel, &shared, pattern().octave_down.center());
     assert_eq!(
         shared.pattern().steps[0].midi(),
         before,
@@ -807,7 +810,7 @@ fn randomise_rolls_a_samplers_pattern() {
 fn clear_empties_a_samplers_pattern_on_the_second_click() {
     let (mut panel, shared) = a_sampler_with_notes();
     let ctx = Context::default();
-    let at = shared_cell(Perform::Clear);
+    let at = pattern().clear.center();
 
     click(&ctx, &mut panel, &shared, at);
     assert!(panel.clear_armed_at.is_some(), "the first click arms");
@@ -830,13 +833,7 @@ fn the_shuffle_knob_turns_on_a_sampler() {
     let ctx = Context::default();
     assert_eq!(shared.swing.get(), 0.0);
 
-    turn(
-        &ctx,
-        &mut panel,
-        &shared,
-        shared_cell(Perform::Shuffle),
-        30.0,
-    );
+    turn(&ctx, &mut panel, &shared, pattern().shuffle.center(), 30.0);
     assert!(
         shared.swing.get() > 0.0,
         "the sampler's own swing should turn"
@@ -867,7 +864,7 @@ fn shuffle_turns_at_each_faces_placed_control_and_shared_cells_fit_the_rich_face
         &ctx,
         &mut sampler_panel,
         &sampler_shared,
-        shared_cell(Perform::Shuffle),
+        pattern().shuffle.center(),
         30.0,
     );
     assert!(
@@ -875,18 +872,19 @@ fn shuffle_turns_at_each_faces_placed_control_and_shared_cells_fit_the_rich_face
         "the sampler's own swing should turn"
     );
 
-    // And structurally on the rich faces: every old left-cluster cell is inside the shared row and clear of the band's
-    // top row, which is the sampler's LFOs.
-    for which in Perform::ALL {
-        let cell = perform::cell(l.perform.area, which);
-        assert!(
-            l.perform.area.contains_rect(cell),
-            "{which:?} escapes the shared row"
-        );
-        assert!(
-            !l.perform_top.intersects(cell),
-            "{which:?} reaches into the band's top row"
-        );
+    // And structurally on the rich faces: every PATTERN control is inside its box and clear of the DEVICE box.
+    let pattern = pattern_box::layout(&l, DeviceKind::Sampler);
+    let device = device_box::layout(&l, DeviceKind::Sampler);
+    for cell in [
+        pattern.clear,
+        pattern.octave_down,
+        pattern.octave_readout,
+        pattern.octave_up,
+        pattern.shuffle,
+        pattern.reverse,
+    ] {
+        assert!(pattern.outer.contains_rect(cell));
+        assert!(!cell.intersects(device.outer));
     }
 }
 
@@ -4480,23 +4478,19 @@ fn the_sampler_face_has_a_stretch_key() {
     let (mut panel, shared) = a_sampler();
     let ctx = Context::default();
     let l = layout(screen());
-    let s = scale(screen());
-    let stretch = sample_stretch::stretch_cell(&l, s);
+    let stretch = sample_stretch::stretch_cell(&l, DeviceKind::Sampler);
+    let device = device_box::layout(&l, DeviceKind::Sampler);
+    let top = device_box::top_cells(&device, 2);
     let b = random_box::layout(&l, DeviceKind::Sampler);
-    let repeat = b.repeat_random;
-    let bars = b.bars;
 
+    assert_eq!(stretch, top[0], "STRETCH is the first DEVICE top cell");
     assert!(
-        l.perform_top.contains_rect(stretch),
-        "STRETCH sits in the performance band's upper row: {stretch:?}"
+        device.outer.contains_rect(stretch),
+        "STRETCH sits inside the DEVICE box: {stretch:?}"
     );
     assert!(
-        stretch.right() <= repeat.left() && !stretch.intersects(bars),
-        "STRETCH sits left of the right REPEAT RANDOM/BARS cluster"
-    );
-    assert!(
-        !stretch.intersects(l.perform.area),
-        "the upper row is clear of the shared performance row"
+        !stretch.intersects(b.outer) && !stretch.intersects(l.perform),
+        "STRETCH clears the RANDOM box and the shared row"
     );
 
     let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
@@ -4553,7 +4547,7 @@ fn a_sample_stretch_control_can_be_learned_from_the_face() {
         PerformanceTarget::Stretch { device },
         "the face teaches the shared device-scoped STRETCH target"
     );
-    let stretch = sample_stretch::stretch_cell(&l, s);
+    let stretch = sample_stretch::stretch_cell(&l, DeviceKind::Sampler);
     let target_colour = theme::palette(Scheme::Black).learn_target;
 
     acid_app::ui::learn::cancel(&panel.performance);
@@ -4608,28 +4602,24 @@ fn the_sampler_face_has_a_quality_key() {
     let ctx = Context::default();
     let screen = screen();
     let l = layout(screen);
-    let s = scale(screen);
-    let quality = sample_stretch::quality_cell(&l, s);
-    let stretch = sample_stretch::stretch_cell(&l, s);
+    let quality = sample_stretch::quality_cell(&l, DeviceKind::Sampler);
+    let stretch = sample_stretch::stretch_cell(&l, DeviceKind::Sampler);
+    let device = device_box::layout(&l, DeviceKind::Sampler);
+    let top = device_box::top_cells(&device, 2);
     let b = random_box::layout(&l, DeviceKind::Sampler);
-    let repeat = b.repeat_random;
-    let bars = b.bars;
 
+    assert_eq!(quality, top[1], "QUALITY is the second DEVICE top cell");
     assert!(
-        l.perform_top.contains_rect(quality),
-        "QUALITY sits in the performance band's upper row: {quality:?}"
+        device.outer.contains_rect(quality),
+        "QUALITY sits inside the DEVICE box: {quality:?}"
     );
     assert!(
         quality.left() >= stretch.right() && !quality.intersects(stretch),
         "QUALITY sits immediately right of STRETCH: {quality:?} vs {stretch:?}"
     );
     assert!(
-        !quality.intersects(repeat) && !quality.intersects(bars),
-        "QUALITY sits left of the right REPEAT RANDOM/BARS cluster"
-    );
-    assert!(
-        !quality.intersects(l.perform.area),
-        "the upper row is clear of the shared performance row"
+        !quality.intersects(b.outer) && !quality.intersects(l.perform),
+        "QUALITY clears the RANDOM box and the shared row"
     );
     assert_eq!(
         sample_stretch_control::quality_control_id(DeviceKind::Sampler),
@@ -4746,7 +4736,7 @@ fn the_sampler_quality_key_is_not_learnable() {
     let screen = screen();
     let l = layout(screen);
     let s = scale(screen);
-    let quality = sample_stretch::quality_cell(&l, s);
+    let quality = sample_stretch::quality_cell(&l, DeviceKind::Sampler);
     let target_colour = theme::palette(Scheme::Black).learn_target;
 
     assert_eq!(

@@ -9,7 +9,7 @@ use acid_app::midi::performance::{
 use acid_app::midi::route::InputFilter;
 use acid_app::sample_stretch_control;
 use acid_app::state::SharedState;
-use acid_app::ui::layout::{layout, scale};
+use acid_app::ui::layout::layout;
 use acid_app::ui::learn::Step;
 use acid_app::ui::pattern_box;
 use acid_app::ui::replayer_panel;
@@ -416,7 +416,6 @@ fn sample_stretch_toggles_from_a_learned_cc_and_note() {
     let ctx = Context::default();
     let window = screen();
     let l = layout(window);
-    let s = scale(window);
 
     // SAMPLER: learn a CC from the face; the CC's press edge toggles STRETCH.
     let (mut panel, shared) = face(DeviceKind::Sampler);
@@ -428,7 +427,7 @@ fn sample_stretch_toggles_from_a_learned_cc_and_note() {
         &ctx,
         &mut panel,
         &shared,
-        sample_stretch::stretch_cell(&l, s).center(),
+        sample_stretch::stretch_cell(&l, DeviceKind::Sampler).center(),
     );
     assert_eq!(
         panel.learn,
@@ -468,7 +467,7 @@ fn sample_stretch_toggles_from_a_learned_cc_and_note() {
         &ctx,
         &mut panel,
         &shared,
-        replayer_panel::stretch_rect(&l, s).center(),
+        replayer_panel::stretch_rect(&l, DeviceKind::RePlayer).center(),
     );
     assert_eq!(
         panel.learn,

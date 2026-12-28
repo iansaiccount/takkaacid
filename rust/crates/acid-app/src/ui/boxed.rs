@@ -263,6 +263,19 @@ pub fn paint_key(
     scale: f32,
     palette: &theme::Palette,
 ) {
+    paint_key_revealed(painter, rect, caption, lit, scale, palette, None);
+}
+
+/// The same key with its held-modifier mnemonic underline when a shortcut letter is revealed.
+pub fn paint_key_revealed(
+    painter: &Painter,
+    rect: Rect,
+    caption: &str,
+    lit: bool,
+    scale: f32,
+    palette: &theme::Palette,
+    mnemonic: Option<char>,
+) {
     painter.rect_filled(
         rect,
         theme::KEY_CORNER * scale,
@@ -278,17 +291,29 @@ pub fn paint_key(
         FontId::monospace(9.0 * scale),
         rect.width().max(0.0),
     );
-    painter.text(
-        rect.center(),
-        Align2::CENTER_CENTER,
-        caption,
-        font,
-        if lit {
-            palette.lit_ink
-        } else {
-            palette.raised_ink
-        },
-    );
+    let colour = if lit {
+        palette.lit_ink
+    } else {
+        palette.raised_ink
+    };
+    match mnemonic {
+        Some(letter) if caption.contains(letter) => super::text::with_mnemonic(
+            painter,
+            rect,
+            caption,
+            font,
+            colour,
+            letter,
+            if lit {
+                palette.lit_ink
+            } else {
+                palette.led_accent
+            },
+        ),
+        _ => {
+            painter.text(rect.center(), Align2::CENTER_CENTER, caption, font, colour);
+        }
+    }
 }
 
 /// A boxed dial with the face's ordinary dial gestures: vertical drag (shift = fine), wheel, double-click to centre.

@@ -3,8 +3,8 @@
 
 use acid_app::device::DeviceKind;
 use acid_app::state::SharedState;
-use acid_app::ui::layout::{self, layout, patch_cell, scale};
-use acid_app::ui::{PanelState, boxed, random_box, row_repeat_random, theme};
+use acid_app::ui::layout::{self, layout, scale};
+use acid_app::ui::{PanelState, boxed, device_box, pattern_box, random_box, theme};
 use eframe::egui::{Context, Event, Modifiers, Pos2, Rect, vec2};
 
 mod common;
@@ -23,6 +23,11 @@ fn has_random_box(kind: DeviceKind) -> bool {
         | DeviceKind::RePlayer
         | DeviceKind::Chopper => true,
     }
+}
+
+/// The `PATTERN` section's second heading spare slot, where the CHOPPER's `RESET` sits.
+fn section_spare_second(l: &acid_app::ui::layout::PanelLayout) -> Rect {
+    acid_app::ui::section_box::section(l, acid_app::ui::section_box::Column::Pattern).spares[1]
 }
 
 fn frame_at(
@@ -96,7 +101,7 @@ fn the_random_box_is_one_lfo_box_wide_and_two_tall_on_every_non_drum_face() {
             b.outer.width()
         );
         assert!(
-            (b.outer.width() - boxed::column_width(l.perform.area.width())).abs() < 0.01,
+            (b.outer.width() - boxed::column_width(l.perform.width())).abs() < 0.01,
             "{kind:?}: box width is not the derived column width"
         );
         assert!(
@@ -109,15 +114,15 @@ fn the_random_box_is_one_lfo_box_wide_and_two_tall_on_every_non_drum_face() {
             "{kind:?}: box width at design is {}",
             b.outer.width()
         );
-        assert!((b.outer.right() - l.perform.area.right()).abs() < 0.01);
+        assert!((b.outer.right() - l.perform.right()).abs() < 0.01);
         assert!((b.outer.top() - l.perform_top.top()).abs() < 0.01);
-        assert!((b.outer.bottom() - l.perform.area.bottom()).abs() < 0.01);
+        assert!((b.outer.bottom() - l.perform.bottom()).abs() < 0.01);
         assert!(
             (b.outer.left() - 652.0).abs() < 0.01,
             "{kind:?}: box left is {} not 652 design px",
             b.outer.left()
         );
-        assert!(l.perform_top.union(l.perform.area).contains_rect(b.outer));
+        assert!(l.perform_top.union(l.perform).contains_rect(b.outer));
 
         // The cells sit in the two rows and clear of each other and the border.
         assert!(b.outer.contains_rect(b.heading));
@@ -267,18 +272,25 @@ fn the_random_box_fits_its_band_and_clears_its_neighbours_at_every_scale() {
         Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * 1.6),
     ] {
         let l = layout(window);
-        let s = scale(window);
         let rows = layout::knob_rows(l.knobs.area);
-        let band = l.perform_top.union(l.perform.area);
-        let left_cells = layout::perform_cells(l.perform.area);
-        let patch = patch_cell(l.perform.area);
-        assert!(l.perform.area.contains_rect(patch));
+        let band = l.perform_top.union(l.perform);
         for kind in DeviceKind::ALL {
             let b = random_box::layout(&l, kind);
             if !has_random_box(kind) {
                 assert_eq!(b.outer, Rect::NOTHING);
                 continue;
             }
+            let device = device_box::layout(&l, kind);
+            let pattern = pattern_box::layout(&l, kind);
+            let patch = device.patch;
+            assert!(band.contains_rect(device.outer));
+            assert!(band.contains_rect(pattern.outer));
+            assert!(!pattern.outer.intersects(b.outer));
+            assert!(!device.outer.intersects(b.outer));
+            assert!(
+                pattern.outer.contains_rect(pattern.octave_down)
+                    && pattern.outer.contains_rect(pattern.reverse)
+            );
             assert!(
                 band.contains_rect(b.outer),
                 "{kind:?} at {window:?}: box escapes the performance band"
@@ -297,21 +309,8 @@ fn the_random_box_fits_its_band_and_clears_its_neighbours_at_every_scale() {
                     < 0.05,
                 "{kind:?} at {window:?}: box is not two LFO boxes tall"
             );
-            for cell in &left_cells {
-                assert!(
-                    !cell.intersects(b.outer),
-                    "{kind:?} at {window:?}: a left-cluster cell reaches the RANDOM box"
-                );
-            }
-            assert!(
-                patch.left() > left_cells[layout::PERFORM_COUNT - 1].right()
-                    && patch.right() < b.outer.left(),
-                "{kind:?} at {window:?}: the patch select is not between the left cluster and the box"
-            );
             assert!(!patch.intersects(b.outer));
-            for cell in &left_cells {
-                assert!(!cell.intersects(patch));
-            }
+            assert!(!patch.intersects(pattern.outer));
             match kind {
                 DeviceKind::Acid
                 | DeviceKind::Sampler
@@ -321,22 +320,21 @@ fn the_random_box_fits_its_band_and_clears_its_neighbours_at_every_scale() {
                 | DeviceKind::Tx81z
                 | DeviceKind::RePlayer => {}
                 DeviceKind::Chopper => {
-                    let reset = row_repeat_random::reset_cell(&l, s);
+                    let reset = pattern_box::layout(&l, kind).reset;
                     assert!(
-                        l.perform_top.contains_rect(reset),
-                        "CHOPPER at {window:?}: RESET escapes the upper row"
+                        pattern.outer.contains_rect(reset),
+                        "CHOPPER at {window:?}: RESET escapes the PATTERN box"
                     );
                     assert!(
-                        reset.right() <= b.outer.left() + 0.01,
-                        "CHOPPER at {window:?}: RESET is not left of the RANDOM box"
+                        !reset.intersects(b.outer),
+                        "CHOPPER at {window:?}: RESET reaches the RANDOM box"
                     );
-                    assert!(!reset.intersects(b.outer));
                 }
                 DeviceKind::Drums => unreachable!(),
             }
             if matches!(kind, DeviceKind::Sampler | DeviceKind::PolySampler) {
-                let stretch = acid_app::ui::sample_stretch::stretch_cell(&l, s);
-                let quality = acid_app::ui::sample_stretch::quality_cell(&l, s);
+                let stretch = acid_app::ui::sample_stretch::stretch_cell(&l, kind);
+                let quality = acid_app::ui::sample_stretch::quality_cell(&l, kind);
                 assert!(
                     !stretch.intersects(b.outer) && !quality.intersects(b.outer),
                     "{kind:?} at {window:?}: STRETCH/QUALITY overlap the RANDOM box"
@@ -345,8 +343,8 @@ fn the_random_box_fits_its_band_and_clears_its_neighbours_at_every_scale() {
             match kind {
                 DeviceKind::RePlayer => {
                     for key in [
-                        acid_app::ui::replayer_panel::repitch_rect(&l, s),
-                        acid_app::ui::replayer_panel::restart_rect(&l, s),
+                        acid_app::ui::replayer_panel::repitch_rect(&l, kind),
+                        acid_app::ui::replayer_panel::restart_rect(&l, kind),
                     ] {
                         assert!(!key.intersects(b.outer));
                     }
@@ -476,17 +474,23 @@ fn the_box_dials_write_and_publish_density_and_scale() {
 }
 
 #[test]
-fn the_chopper_reset_sits_left_of_the_box_and_resets_the_break() {
+fn the_chopper_reset_sits_in_the_pattern_box_and_resets_the_break() {
     use acid_core::pattern::Grid;
 
     let screen_rect = design_screen();
     let l = layout(screen_rect);
-    let s = scale(screen_rect);
     let b = random_box::layout(&l, DeviceKind::Chopper);
-    let reset = row_repeat_random::reset_cell(&l, s);
+    let pattern = pattern_box::layout(&l, DeviceKind::Chopper);
+    let reset = pattern.reset;
+    assert_eq!(reset, pattern_box::layout(&l, DeviceKind::Chopper).reset);
     assert!(
-        reset.right() <= b.outer.left(),
-        "CHOPPER RESET stays outside and left of the RANDOM box"
+        pattern.outer.contains_rect(reset),
+        "CHOPPER RESET lives in the PATTERN box"
+    );
+    assert_eq!(
+        reset,
+        section_spare_second(&l),
+        "CHOPPER RESET is the PATTERN box's second heading spare"
     );
     assert!(!reset.intersects(b.outer));
 

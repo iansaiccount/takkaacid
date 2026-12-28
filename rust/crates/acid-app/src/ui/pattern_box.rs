@@ -15,7 +15,7 @@ use crate::state::SharedState;
 
 use super::controls::{Key, learn_pick, switch_key};
 use super::{
-    PanelState, actions, boxed, clear, layout, learn, panel, perform, random_box, section_box,
+    PanelState, actions, boxed, clear, layout, learn, panel, random_box, section_box, shortcuts,
     theme, tips, transport,
 };
 
@@ -212,13 +212,15 @@ fn draw_clear(
         ui.scope_id().with("clear-pattern"),
         egui::Sense::click(),
     );
-    boxed::paint_key(
+    let (shift, ctrl) = ui.input(|input| (input.modifiers.shift, input.modifiers.ctrl));
+    boxed::paint_key_revealed(
         ui.painter(),
         rect,
         if armed { "CLEAR?" } else { "CLEAR" },
         armed,
         s,
         p,
+        shortcuts::mnemonic(tips::Control::Clear, shift, ctrl),
     );
     if response.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
@@ -258,6 +260,32 @@ fn draw_reset(
     }
 }
 
+/// The pattern's current octave, as the readout between `OCT -` and `OCT +` shows it: the octave of the median
+/// sounding note (the live notes on a roll face, the sounding steps on a step face), or `None` for silence.
+pub fn octave_value(pattern: &acid_core::pattern::Pattern, note_face: bool) -> Option<i8> {
+    let mut midis: Vec<i32> = if note_face {
+        pattern
+            .notes()
+            .filter(|note| usize::from(note.start) < pattern.len())
+            .map(acid_core::pattern::Note::midi)
+            .collect()
+    } else {
+        pattern
+            .steps
+            .iter()
+            .take(pattern.len())
+            .filter(|step| step.on)
+            .map(|step| step.midi())
+            .collect()
+    };
+    if midis.is_empty() {
+        return None;
+    }
+    midis.sort_unstable();
+    let middle = midis[midis.len() / 2];
+    Some(((middle - 12).div_euclid(12)).clamp(i32::from(i8::MIN), i32::from(i8::MAX)) as i8)
+}
+
 /// Paint the octave well: the median sounding note's octave, centred and dim when the pattern is silent.
 fn draw_octave_well(ui: &mut Ui, well: Rect, state: &PanelState, p: &theme::Palette) {
     let scale = transport::key_scale(well);
@@ -269,7 +297,7 @@ fn draw_octave_well(ui: &mut Ui, well: Rect, state: &PanelState, p: &theme::Pale
         p.silkscreen_stroke(scale),
         egui::StrokeKind::Inside,
     );
-    let octave = perform::octave_value(&state.pattern, state.showing_kind().has_roll());
+    let octave = octave_value(&state.pattern, state.showing_kind().has_roll());
     painter.text(
         well.center(),
         Align2::CENTER_CENTER,
@@ -420,5 +448,32 @@ mod tests {
             }
             assert!(!b.shuffle.intersects(b.reverse));
         }
+    }
+
+    #[test]
+    fn octave_value_reads_the_median_sounding_note_and_ignores_held_notes() {
+        use acid_core::pattern::{Grid, Note, Pattern};
+        use acid_core::pitch::Pitch;
+        let mut notes = Pattern::empty_in(Grid::Sixteenth);
+        notes
+            .add_note(Note::new(Pitch::C, 2, 100, false, 0, 4))
+            .unwrap();
+        notes
+            .add_note(Note::new(Pitch::E, 2, 100, false, 0, 4))
+            .unwrap();
+        notes
+            .add_note(Note::new(Pitch::G, 2, 100, false, 0, 4))
+            .unwrap();
+        assert_eq!(octave_value(&notes, true), Some(2));
+        assert_eq!(octave_value(&Pattern::empty(), true), None);
+        // A note held outside the bar does not affect the readout.
+        let mut narrow = Pattern::empty_in(Grid::EighthTriplet);
+        narrow
+            .add_note(Note::new(Pitch::C, 2, 100, false, 0, 3))
+            .unwrap();
+        narrow
+            .add_note(Note::new(Pitch::C, 5, 100, false, 20, 2))
+            .unwrap();
+        assert_eq!(octave_value(&narrow, true), Some(2));
     }
 }

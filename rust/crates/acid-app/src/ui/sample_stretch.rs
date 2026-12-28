@@ -11,21 +11,21 @@ use std::sync::Arc;
 
 use eframe::egui::{Rect, Ui};
 
+use crate::device::DeviceKind;
 use crate::sample_stretch_control;
 use crate::state::SharedState;
 use crate::stretch_quality::StretchQuality;
 
-use super::{PanelState, controls, layout, learn, panel, theme};
+use super::{PanelState, controls, device_box, layout, learn, panel, theme};
 
-/// The shared `STRETCH` key cell: the left side of the performance band's upper row, scaled like the CHOPPER's key.
-pub fn stretch_cell(l: &layout::PanelLayout, s: f32) -> Rect {
-    super::row_repeat_random::stretch_cell(l, s)
+/// The shared `STRETCH` key cell: the first of the DEVICE box's two top-row cells.
+pub fn stretch_cell(l: &layout::PanelLayout, kind: DeviceKind) -> Rect {
+    device_box::top_cells(&device_box::layout(l, kind), 2)[0]
 }
 
-/// The shared `QUALITY` key cell: immediately right of `STRETCH` in the performance band's upper row, scaled like the
-/// CHOPPER's key.
-pub fn quality_cell(l: &layout::PanelLayout, s: f32) -> Rect {
-    super::row_repeat_random::quality_cell(l, s)
+/// The shared `QUALITY` key cell: the second of the DEVICE box's two top-row cells, immediately right of `STRETCH`.
+pub fn quality_cell(l: &layout::PanelLayout, kind: DeviceKind) -> Rect {
+    device_box::top_cells(&device_box::layout(l, kind), 2)[1]
 }
 
 /// Draw the shared `STRETCH` key at `rect`: its learn outline, face, hover help, learn pick and toggle.

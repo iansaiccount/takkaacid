@@ -143,7 +143,7 @@ fn open_picker(ctx: &Context, panel: &mut PanelState, shared: &SharedState) {
         ctx,
         panel,
         shared,
-        break_card::heading_cell(l.perform.area).center(),
+        break_card::heading_cell(&l, DeviceKind::Chopper).center(),
     );
     assert!(panel.chopper_card, "the heading opens the break card");
     run_on(ctx, panel, shared, vec![]);

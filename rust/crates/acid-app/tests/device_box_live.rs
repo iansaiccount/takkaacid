@@ -1,4 +1,4 @@
-//! The `DEVICE` box and its BARS-style transpose selector, driven through `draw_panel` on the switched faces.
+//! The `DEVICE` box and its BARS-style transpose selector, driven through `draw_panel` on every non-drum face.
 //!
 //! The box sits under `ADSR`, holds the face's heading button in its left bottom corner (on the faces that have one)
 //! and the transpose selector right-aligned in the bottom row; `DRUMS` has none and the transport row keeps its old
@@ -18,11 +18,16 @@ use eframe::egui::{Context, Modifiers, Pos2, Rect};
 mod common;
 use common::*;
 
-const SWITCHED: [DeviceKind; 4] = [
+/// Every non-drum face draws the three-box band.
+const NON_DRUM: [DeviceKind; 8] = [
     DeviceKind::Acid,
+    DeviceKind::Sampler,
+    DeviceKind::PolySampler,
     DeviceKind::Fm,
     DeviceKind::Juno,
     DeviceKind::Tx81z,
+    DeviceKind::RePlayer,
+    DeviceKind::Chopper,
 ];
 
 fn learn_centre() -> Pos2 {
@@ -64,7 +69,7 @@ fn centre_in(placed: &[(Rect, String)], cell: Rect, wanted: &str) -> bool {
 fn the_device_box_is_painted_in_the_left_column_and_absent_on_drums() {
     let l = layout(design_screen());
     let border = theme::BLACK.silkscreen.gamma_multiply(0.7);
-    for kind in SWITCHED {
+    for kind in NON_DRUM {
         let (mut panel, shared) = face(kind);
         let ctx = Context::default();
         let output = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
@@ -126,7 +131,15 @@ fn the_patch_heading_sits_in_the_heading_column_and_opens_the_card() {
     assert!((b.patch.height() - s.main_top.height()).abs() < 0.05);
     assert!((b.patch.center().y - s.main_bottom.center().y).abs() < 0.05);
 
-    for kind in [DeviceKind::Fm, DeviceKind::Juno, DeviceKind::Tx81z] {
+    for kind in [
+        DeviceKind::Sampler,
+        DeviceKind::PolySampler,
+        DeviceKind::Fm,
+        DeviceKind::Juno,
+        DeviceKind::Tx81z,
+        DeviceKind::RePlayer,
+        DeviceKind::Chopper,
+    ] {
         let (mut panel, shared) = face(kind);
         let ctx = Context::default();
         let b = device_box::layout(&l, kind);
@@ -136,7 +149,7 @@ fn the_patch_heading_sits_in_the_heading_column_and_opens_the_card() {
             placed
                 .iter()
                 .any(|(rect, _)| b.patch.expand(1.0).contains_rect(*rect)),
-            "{kind:?}: the patch heading paints its name inside the patch cell"
+            "{kind:?}: the patch/sample/break heading paints its name inside the patch cell"
         );
         click_in(
             &ctx,
@@ -146,11 +159,28 @@ fn the_patch_heading_sits_in_the_heading_column_and_opens_the_card() {
             b.patch.center(),
             Modifiers::default(),
         );
-        assert!(
-            panel.patch_card.open,
-            "{kind:?}: the DEVICE patch heading opens the patch card"
-        );
-        assert_eq!(panel.patch_card.scroll, 0);
+        match kind {
+            DeviceKind::Sampler | DeviceKind::PolySampler => {
+                assert!(
+                    panel.sampler_card,
+                    "{kind:?}: the heading opens the sampler card"
+                );
+            }
+            DeviceKind::Fm | DeviceKind::Juno | DeviceKind::Tx81z => {
+                assert!(
+                    panel.patch_card.open,
+                    "{kind:?}: the heading opens the patch card"
+                );
+                assert_eq!(panel.patch_card.scroll, 0);
+            }
+            DeviceKind::RePlayer => {
+                assert!(panel.replayer_card, "the heading opens the sample card");
+            }
+            DeviceKind::Chopper => {
+                assert!(panel.chopper_card, "the heading opens the break card");
+            }
+            DeviceKind::Acid | DeviceKind::Drums => unreachable!(),
+        }
     }
 
     // The acid has no heading button there: the cell is open and a click on it opens nothing.
@@ -181,7 +211,7 @@ fn the_patch_heading_sits_in_the_heading_column_and_opens_the_card() {
 fn the_transpose_selector_is_right_aligned_in_the_bottom_row() {
     let l = layout(design_screen());
     let s = section_box::section(&l, Column::Device);
-    for kind in SWITCHED {
+    for kind in NON_DRUM {
         let b = device_box::layout(&l, kind);
         assert!(
             (b.trans.width() - 100.0).abs() < 0.05,
@@ -202,7 +232,7 @@ fn the_transpose_selector_is_right_aligned_in_the_bottom_row() {
 fn the_transpose_well_shows_the_signed_value_and_the_arrows_dispatch_requests() {
     let l = layout(design_screen());
     let b = device_box::layout(&l, DeviceKind::Acid);
-    for kind in SWITCHED {
+    for kind in NON_DRUM {
         let (mut panel, shared) = face(kind);
         let ctx = Context::default();
         let output = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
@@ -373,9 +403,9 @@ fn the_device_box_fits_at_every_scale_and_clears_its_neighbours() {
         Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * 1.6),
     ] {
         let l = layout(window);
-        let band = l.perform_top.union(l.perform.area);
+        let band = l.perform_top.union(l.perform);
         let rows = acid_app::ui::layout::knob_rows(l.knobs.area);
-        for kind in SWITCHED {
+        for kind in NON_DRUM {
             let b = device_box::layout(&l, kind);
             assert!(
                 band.contains_rect(b.outer),
@@ -421,6 +451,21 @@ fn the_device_box_fits_at_every_scale_and_clears_its_neighbours() {
                 );
             }
             match kind {
+                DeviceKind::Sampler | DeviceKind::PolySampler => {
+                    assert!(
+                        placed
+                            .iter()
+                            .any(|(rect, _)| b.patch.expand(1.0).contains_rect(*rect)),
+                        "{kind:?} at {window:?}: the patch heading does not fit its cell"
+                    );
+                    let cells = device_box::top_cells(&b, 2);
+                    for (cell, label) in [(cells[0], "STRETCH"), (cells[1], "LIVE")] {
+                        assert!(
+                            centre_in(&placed, cell, label),
+                            "{kind:?} at {window:?}: {label} does not fit its top cell {cell:?}"
+                        );
+                    }
+                }
                 DeviceKind::Fm | DeviceKind::Juno | DeviceKind::Tx81z => assert!(
                     placed
                         .iter()
@@ -431,11 +476,42 @@ fn the_device_box_fits_at_every_scale_and_clears_its_neighbours() {
                     !placed.iter().any(|(rect, _)| b.patch.contains_rect(*rect)),
                     "the acid paints no heading in the DEVICE patch cell"
                 ),
-                DeviceKind::Drums
-                | DeviceKind::Sampler
-                | DeviceKind::PolySampler
-                | DeviceKind::RePlayer
-                | DeviceKind::Chopper => unreachable!(),
+                DeviceKind::RePlayer => {
+                    assert!(
+                        placed
+                            .iter()
+                            .any(|(rect, _)| b.patch.expand(1.0).contains_rect(*rect)),
+                        "RE-PLAYER at {window:?}: the sample heading does not fit its cell"
+                    );
+                    let cells = device_box::top_cells(&b, 4);
+                    for (cell, label) in [
+                        (cells[0], "REPITCH"),
+                        (cells[1], "RESTART"),
+                        (cells[2], "STRETCH"),
+                        (cells[3], "LIVE"),
+                    ] {
+                        assert!(
+                            centre_in(&placed, cell, label),
+                            "RE-PLAYER at {window:?}: {label} does not fit its top cell {cell:?}"
+                        );
+                    }
+                }
+                DeviceKind::Chopper => {
+                    assert!(
+                        placed
+                            .iter()
+                            .any(|(rect, _)| b.patch.expand(1.0).contains_rect(*rect)),
+                        "CHOPPER at {window:?}: the break heading does not fit its cell"
+                    );
+                    let cells = device_box::top_cells(&b, 2);
+                    for (cell, label) in [(cells[0], "SPEED"), (cells[1], "HI-Q")] {
+                        assert!(
+                            centre_in(&placed, cell, label),
+                            "CHOPPER at {window:?}: {label} does not fit its top cell {cell:?}"
+                        );
+                    }
+                }
+                DeviceKind::Drums => unreachable!(),
             }
         }
     }
@@ -444,13 +520,7 @@ fn the_device_box_fits_at_every_scale_and_clears_its_neighbours() {
 #[test]
 fn the_transport_row_keeps_its_old_cells_on_every_face() {
     let l = layout(design_screen());
-    for kind in [
-        DeviceKind::Acid,
-        DeviceKind::Fm,
-        DeviceKind::Juno,
-        DeviceKind::Tx81z,
-        DeviceKind::Drums,
-    ] {
+    for kind in DeviceKind::ALL {
         let (mut panel, shared) = face(kind);
         let ctx = Context::default();
         let output = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
@@ -471,4 +541,255 @@ fn the_transport_row_keeps_its_old_cells_on_every_face() {
             );
         }
     }
+}
+
+#[test]
+fn sampler_and_poly_sampler_stretch_and_quality_work_and_learn_from_device_top_cells() {
+    let l = layout(design_screen());
+    let device = DeviceScope::Device(1);
+    let ctx = Context::default();
+    for kind in [DeviceKind::Sampler, DeviceKind::PolySampler] {
+        let b = device_box::layout(&l, kind);
+        let cells = device_box::top_cells(&b, 2);
+        assert_eq!(
+            cells[0],
+            acid_app::ui::sample_stretch::stretch_cell(&l, kind)
+        );
+        assert_eq!(
+            cells[1],
+            acid_app::ui::sample_stretch::quality_cell(&l, kind)
+        );
+
+        let (mut panel, shared) = face(kind);
+        run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+        assert!(!shared.stretch(), "{kind:?}: STRETCH starts off");
+        click_in(
+            &ctx,
+            design_screen(),
+            &mut panel,
+            &shared,
+            cells[0].center(),
+            Modifiers::default(),
+        );
+        assert!(
+            shared.stretch(),
+            "{kind:?}: STRETCH toggles from its DEVICE cell"
+        );
+        click_in(
+            &ctx,
+            design_screen(),
+            &mut panel,
+            &shared,
+            cells[0].center(),
+            Modifiers::default(),
+        );
+        assert!(!shared.stretch(), "{kind:?}: STRETCH toggles back");
+
+        let live = shared.stretch_live();
+        click_in(
+            &ctx,
+            design_screen(),
+            &mut panel,
+            &shared,
+            cells[1].center(),
+            Modifiers::default(),
+        );
+        assert_eq!(
+            shared.stretch_live(),
+            !live,
+            "{kind:?}: QUALITY toggles from its DEVICE cell"
+        );
+
+        start_choosing(&ctx, &mut panel, &shared);
+        click_in(
+            &ctx,
+            design_screen(),
+            &mut panel,
+            &shared,
+            cells[0].center(),
+            Modifiers::default(),
+        );
+        assert_eq!(
+            panel.learn,
+            Step::Listening(PerformanceTarget::Stretch { device }),
+            "{kind:?}: STRETCH learns its shared target from the DEVICE cell"
+        );
+        stop_learn(&ctx, &mut panel, &shared);
+    }
+}
+
+#[test]
+fn chopper_keys_work_and_learn_from_device_top_cells() {
+    use acid_app::chopper_control::ChopperControl;
+    use acid_app::ui::chopper_panel;
+
+    let l = layout(design_screen());
+    let device = DeviceScope::Device(1);
+    let ctx = Context::default();
+    let kind = DeviceKind::Chopper;
+    let b = device_box::layout(&l, kind);
+    let cells = device_box::top_cells(&b, 2);
+    assert_eq!(cells[0], chopper_panel::stretch_cell(&l, kind));
+    assert_eq!(cells[1], chopper_panel::quality_cell(&l, kind));
+
+    let (mut panel, shared) = face(kind);
+    run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    assert!(!shared.chopper_stretch(), "CHOPPER STRETCH starts off");
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        cells[0].center(),
+        Modifiers::default(),
+    );
+    assert!(
+        shared.chopper_stretch(),
+        "STRETCH toggles from its DEVICE cell"
+    );
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        cells[0].center(),
+        Modifiers::default(),
+    );
+    assert!(!shared.chopper_stretch(), "STRETCH toggles back");
+
+    assert!(!shared.chopper_live(), "CHOPPER quality starts on HI-Q");
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        cells[1].center(),
+        Modifiers::default(),
+    );
+    assert!(
+        shared.chopper_live(),
+        "QUALITY toggles from its DEVICE cell"
+    );
+
+    start_choosing(&ctx, &mut panel, &shared);
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        cells[0].center(),
+        Modifiers::default(),
+    );
+    assert_eq!(
+        panel.learn,
+        Step::Listening(ChopperControl::Stretch.learn_target(device)),
+        "CHOPPER STRETCH learns its target from the DEVICE cell"
+    );
+    stop_learn(&ctx, &mut panel, &shared);
+}
+
+#[test]
+fn replayer_keys_work_and_learn_from_device_top_cells() {
+    use acid_app::replayer_control::RePlayerControl;
+    use acid_app::ui::replayer_panel;
+
+    let l = layout(design_screen());
+    let device = DeviceScope::Device(1);
+    let ctx = Context::default();
+    let kind = DeviceKind::RePlayer;
+    let b = device_box::layout(&l, kind);
+    let cells = device_box::top_cells(&b, 4);
+    assert_eq!(cells[0], replayer_panel::repitch_rect(&l, kind));
+    assert_eq!(cells[1], replayer_panel::restart_rect(&l, kind));
+    assert_eq!(cells[2], replayer_panel::stretch_rect(&l, kind));
+    assert_eq!(cells[3], replayer_panel::quality_rect(&l, kind));
+
+    let (mut panel, shared) = face(kind);
+    run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    assert!(shared.replayer_repitch(), "REPITCH starts lit");
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        cells[0].center(),
+        Modifiers::default(),
+    );
+    assert!(
+        !shared.replayer_repitch(),
+        "REPITCH toggles from its DEVICE cell"
+    );
+    assert!(shared.replayer_restart(), "RESTART starts lit");
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        cells[1].center(),
+        Modifiers::default(),
+    );
+    assert!(
+        !shared.replayer_restart(),
+        "RESTART toggles from its DEVICE cell"
+    );
+    assert!(!shared.stretch(), "STRETCH starts off");
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        cells[2].center(),
+        Modifiers::default(),
+    );
+    assert!(shared.stretch(), "STRETCH toggles from its DEVICE cell");
+    let live = shared.stretch_live();
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        cells[3].center(),
+        Modifiers::default(),
+    );
+    assert_eq!(
+        shared.stretch_live(),
+        !live,
+        "QUALITY toggles from its DEVICE cell"
+    );
+
+    for (cell, control) in [
+        (cells[0], RePlayerControl::Repitch),
+        (cells[1], RePlayerControl::Restart),
+    ] {
+        start_choosing(&ctx, &mut panel, &shared);
+        click_in(
+            &ctx,
+            design_screen(),
+            &mut panel,
+            &shared,
+            cell.center(),
+            Modifiers::default(),
+        );
+        assert_eq!(
+            panel.learn,
+            Step::Listening(control.learn_target(device)),
+            "RE-PLAYER {control:?} learns from its DEVICE cell"
+        );
+        stop_learn(&ctx, &mut panel, &shared);
+    }
+    start_choosing(&ctx, &mut panel, &shared);
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        cells[2].center(),
+        Modifiers::default(),
+    );
+    assert_eq!(
+        panel.learn,
+        Step::Listening(PerformanceTarget::Stretch { device }),
+        "RE-PLAYER STRETCH learns the shared target"
+    );
+    stop_learn(&ctx, &mut panel, &shared);
 }

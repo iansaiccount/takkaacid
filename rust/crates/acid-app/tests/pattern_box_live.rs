@@ -1,4 +1,4 @@
-//! The `PATTERN` box in the performance band, driven through `draw_panel` on the switched faces.
+//! The `PATTERN` box in the performance band, driven through `draw_panel` on every non-drum face.
 //!
 //! The box sits under `LFO1`, holds `CLEAR` in its first heading spare slot, `OCT -`/well/`OCT +` across its top row
 //! and `SHUFFLE`/`REVERSE` across its bottom row; `DRUMS` has none.
@@ -11,7 +11,9 @@ use acid_app::state::SharedState;
 use acid_app::ui::layout::layout;
 use acid_app::ui::learn::Step;
 use acid_app::ui::section_box::{self, Column};
-use acid_app::ui::{PanelState, boxed, layout as ui_layout, pattern_box, theme, transport};
+use acid_app::ui::{
+    PanelState, boxed, layout as ui_layout, pattern_box, random_box, theme, transport,
+};
 use acid_core::pattern::{Grid, Note, Pattern, Step as PatternStep};
 use acid_core::pitch::Pitch;
 use eframe::egui::{Context, Modifiers, Pos2, Rect};
@@ -19,12 +21,16 @@ use eframe::egui::{Context, Modifiers, Pos2, Rect};
 mod common;
 use common::*;
 
-/// The faces switched to the three-box band in this task.
-const SWITCHED: [DeviceKind; 4] = [
+/// Every non-drum face draws the three-box band.
+const NON_DRUM: [DeviceKind; 8] = [
     DeviceKind::Acid,
+    DeviceKind::Sampler,
+    DeviceKind::PolySampler,
     DeviceKind::Fm,
     DeviceKind::Juno,
     DeviceKind::Tx81z,
+    DeviceKind::RePlayer,
+    DeviceKind::Chopper,
 ];
 
 /// A pattern whose sounding note is at octave +1, in each face's own half of `Pattern`.
@@ -80,7 +86,7 @@ fn centre_in(placed: &[(Rect, String)], cell: Rect, wanted: &str) -> bool {
 fn the_pattern_box_is_painted_in_the_middle_column_and_absent_on_drums() {
     let l = layout(design_screen());
     let border = theme::BLACK.silkscreen.gamma_multiply(0.7);
-    for kind in SWITCHED {
+    for kind in NON_DRUM {
         let (mut panel, shared) = face(kind);
         let ctx = Context::default();
         let output = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
@@ -144,7 +150,7 @@ fn clear_sits_in_the_first_spare_slot_and_takes_two_clicks() {
     assert!((b.clear.width() - lfo.width()).abs() < 0.05);
     assert!((b.clear.height() - lfo.height()).abs() < 0.05);
 
-    for kind in SWITCHED {
+    for kind in NON_DRUM {
         let (mut panel, shared) = face(kind);
         shared.set_pattern(Arc::new(pattern_at_octave_one(kind)));
         let ctx = Context::default();
@@ -201,7 +207,7 @@ fn the_octave_cells_transpose_and_the_readout_tracks_the_median_note() {
     assert_eq!(b.octave_readout, top[1]);
     assert_eq!(b.octave_up, top[2]);
 
-    for kind in SWITCHED {
+    for kind in NON_DRUM {
         let (mut panel, shared) = face(kind);
         shared.set_pattern(Arc::new(pattern_at_octave_one(kind)));
         let ctx = Context::default();
@@ -260,7 +266,7 @@ fn shuffle_is_in_the_bottom_row_and_writes_the_swing() {
     let s = section_box::section(&l, Column::Pattern);
     assert_eq!(b.shuffle, section_box::cells(s.main_bottom, 2)[0]);
 
-    for kind in SWITCHED {
+    for kind in NON_DRUM {
         let (mut panel, shared) = face(kind);
         let ctx = Context::default();
         assert_eq!(shared.swing.get(), 0.0);
@@ -304,7 +310,7 @@ fn reverse_is_in_the_bottom_row_and_toggles_the_direction() {
     assert!((b.reverse.height() - s.main_top.height()).abs() < 0.05);
     assert!((b.reverse.center().y - s.main_bottom.center().y).abs() < 0.05);
 
-    for kind in SWITCHED {
+    for kind in NON_DRUM {
         let (mut panel, shared) = face(kind);
         let ctx = Context::default();
         let _ = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
@@ -396,9 +402,9 @@ fn the_pattern_box_fits_at_every_scale_and_its_controls_stay_inside_it() {
         Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * 1.6),
     ] {
         let l = layout(window);
-        let band = l.perform_top.union(l.perform.area);
+        let band = l.perform_top.union(l.perform);
         let rows = ui_layout::knob_rows(l.knobs.area);
-        for kind in SWITCHED {
+        for kind in NON_DRUM {
             let b = pattern_box::layout(&l, kind);
             assert!(
                 band.contains_rect(b.outer),
@@ -447,5 +453,81 @@ fn the_pattern_box_fits_at_every_scale_and_its_controls_stay_inside_it() {
                 );
             }
         }
+    }
+}
+
+#[test]
+fn chopper_reset_is_in_the_pattern_box_second_spare_and_only_chopper_paints_it() {
+    let l = layout(design_screen());
+    let b = pattern_box::layout(&l, DeviceKind::Chopper);
+    let s = section_box::section(&l, Column::Pattern);
+    assert_eq!(b.reset, s.spares[1], "CHOPPER RESET is the DEST spare slot");
+    assert!(!b.reset.intersects(b.clear));
+    let random = random_box::layout(&l, DeviceKind::Chopper);
+    assert!(
+        !random.outer.contains_rect(b.reset),
+        "RESET is not inside the RANDOM box"
+    );
+    assert!(!b.reset.intersects(random.outer));
+
+    let ctx = Context::default();
+    let (mut panel, shared) = face(DeviceKind::Chopper);
+    let mut scrambled = Pattern::empty_in(Grid::Sixteenth);
+    scrambled
+        .add_note(Note::new(Pitch::C, 3, 100, false, 2, 1))
+        .unwrap();
+    shared.set_pattern(Arc::new(scrambled));
+    panel.pattern = shared.pattern();
+    panel.clear_armed_at = Some(std::time::Instant::now());
+    panel.dirty = false;
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        b.reset.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(
+        *shared.pattern(),
+        acid_core::chopper::play_in_order(Grid::Sixteenth),
+        "RESET restores the whole break in order"
+    );
+    assert!(panel.dirty, "RESET dirties the session");
+    assert!(panel.clear_armed_at.is_none(), "RESET disarms CLEAR");
+
+    // CHOPPER paints RESET once, inside the PATTERN box; the other faces paint none of it.
+    let output = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    let placed = painted_text_rects(&output);
+    let resets: Vec<Rect> = placed
+        .iter()
+        .filter(|(_, text)| text == "RESET")
+        .map(|(rect, _)| *rect)
+        .collect();
+    assert_eq!(resets.len(), 1, "CHOPPER paints exactly one RESET key");
+    assert!(
+        b.reset.expand(1.0).contains_rect(resets[0]),
+        "RESET is painted in the PATTERN box's second spare: {:?}",
+        resets[0]
+    );
+    assert!(
+        !placed
+            .iter()
+            .any(|(rect, text)| text == "RESET" && random.outer.intersects(*rect)),
+        "random_box paints no RESET"
+    );
+
+    for kind in NON_DRUM {
+        if matches!(kind, DeviceKind::Chopper) {
+            continue;
+        }
+        let (mut panel, shared) = face(kind);
+        let output = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+        assert!(
+            !painted_text_rects(&output)
+                .iter()
+                .any(|(_, text)| text == "RESET"),
+            "{kind:?}: only the CHOPPER paints RESET"
+        );
     }
 }

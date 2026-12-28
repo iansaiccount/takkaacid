@@ -316,7 +316,24 @@ technical debt.
   now include those duplicate outlines — deliberate temporary duplication). Gates: `cargo nextest run --workspace`
   (2880 passed, 1 skipped), clippy `-D warnings`, `cargo fmt --check` all green. Commit:
   `Add PATTERN and DEVICE boxes on the acid, FM, TX81Z and Juno faces`.
-- **Task 3 (Switch SAMPLER/POLYSAMPLER/CHOPPER/RE-PLAYER, remove old band)** — not started.
+- **Task 3 (Switch SAMPLER/POLYSAMPLER/CHOPPER/RE-PLAYER, remove old band)** — done: `row_perform::draw` now draws
+  `device_box` + `pattern_box` + `random_box` for every non-drum face (exhaustive match, `Drums => {}`), with the old
+  left-cluster branch removed. CHOPPER `RESET` is removed from `random_box` and drawn only by `pattern_box` in spare slot 1;
+  `chopper_panel::reset_cell` delegates to `pattern_box::layout(l, kind).reset`. Rich faces switched: sampler/poly patch
+  heading and `STRETCH`/`QUALITY` come from `device_box::layout(...).patch` and `top_cells(2)`; CHOPPER break heading,
+  `STRETCH`/`QUALITY` and `RESET` likewise; RE-PLAYER sample heading and `REPITCH`/`RESTART`/`STRETCH`/`QUALITY` map to
+  `top_cells(4)` in order. `layout::perform` is now the shared-row `Rect`; `perform_cells`, `patch_cell`, `PERFORM_COUNT`,
+  `PERFORM_CELL_WIDTH`, `UPPER_GAP`, `RESET_WIDTH`, `PATCH_WIDTH`, `ui::perform` (`octave_value` moved to `pattern_box`) and
+  `ui::row_repeat_random` are deleted, and `layout`/`knob` unit tests pin the new box layouts. `boxed::paint_key_revealed`
+  keeps CLEAR's held-modifier mnemonic underline, and `transport_button_revealed` fits overflowing captions so the four
+  RE-PLAYER keys fit their narrower cells at 0.65x/700x400. Tests: `pattern_box_live` and `device_box_live` extended to all
+  eight non-drum faces (PATTERN/DEVICE geometry/titles, CLEAR two-click, CHOPPER RESET once in PATTERN spare[1] and never in
+  RANDOM, heading buttons open each rich face's card, STRETCH/QUALITY and RE-PLAYER keys work and learn from the top cells,
+  fit/no overlap at 700x400/0.65x/1.0x/1.6x, DRUMS none, transport row old cells on every face); updated
+  `perform_live`, `random_box_live`, `repeat_random_live`, `chopper_live`, `sampler_live`, `poly_sampler_live`, `replayer_live`,
+  `learn_live`, `break_banks_live`, `face_groups_live`, `panel_layout` and `shortcuts_live`. Gates: `cargo nextest run
+  --workspace` (2882 passed, 1 skipped), clippy `-D warnings`, `cargo fmt --check` all green. Commit:
+  `Switch the remaining faces to the PATTERN and DEVICE boxes`.
 - **Ruling (task split):** Tasks 2–3 split along the simple/rich face seam so every commit keeps gates green: Task 2 builds
   both box modules and switches Acid/FM/TX81Z/Juno (old left-cluster path stays alive for the rich faces); Task 3
   switches Sampler/PolySampler/Chopper/RePlayer, moves CHOPPER RESET to PATTERN and removes the old performance-band

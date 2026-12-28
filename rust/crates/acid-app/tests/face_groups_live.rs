@@ -5,11 +5,8 @@ use acid_app::device::DeviceKind;
 use acid_app::lfo_control::LfoControl;
 use acid_app::state::SharedState;
 use acid_app::ui::PanelState;
-use acid_app::ui::device_box;
-use acid_app::ui::layout::{control_rect, knob_rows, layout, patch_cell};
-use acid_app::ui::perform::{self, Perform};
-use acid_app::ui::random_box;
-use acid_app::ui::theme;
+use acid_app::ui::layout::{knob_rows, layout};
+use acid_app::ui::{device_box, pattern_box, random_box, theme};
 use eframe::egui::{Context, FullOutput, Modifiers};
 
 mod common;
@@ -289,24 +286,24 @@ fn the_box_borders_are_drawn_at_their_layout_boxes() {
 }
 
 #[test]
-fn shuffle_is_on_the_left_and_now_sits_in_the_random_box() {
+fn shuffle_is_in_the_pattern_box_and_now_sits_in_the_random_box() {
     let (mut panel, shared) = face(DeviceKind::Sampler);
     let ctx = Context::default();
     let _ = frame(&ctx, &mut panel, &shared);
     let l = layout(design_screen());
-    let shuffle = perform::cell(l.perform.area, Perform::Shuffle);
+    let shuffle = pattern_box::layout(&l, DeviceKind::Sampler).shuffle;
     let b = random_box::layout(&l, DeviceKind::Sampler);
     let now = b.now;
     assert!(
         shuffle.right() < b.outer.left(),
-        "SHUFFLE belongs to the left cluster and the RANDOM box to the right"
+        "SHUFFLE belongs to the PATTERN box and the RANDOM box to the right"
     );
     assert!(
         (now.height() - b.repeat_random.height()).abs() < 0.01,
         "NOW is the same height as REPEAT RANDOM"
     );
     assert!(
-        (now.center().y - l.perform.area.center().y).abs() < 0.01,
+        (now.center().y - l.perform.center().y).abs() < 0.01,
         "NOW is centred in the shared row"
     );
 
@@ -340,18 +337,28 @@ fn shuffle_is_on_the_left_and_now_sits_in_the_random_box() {
 }
 
 #[test]
-fn rectangular_keys_are_44px_on_the_performance_and_switch_rows() {
+fn pattern_keys_are_42px_and_switches_are_44px() {
     let (mut panel, shared) = face(DeviceKind::Sampler);
     let ctx = Context::default();
     let _ = frame(&ctx, &mut panel, &shared);
     let l = layout(design_screen());
-    for which in Perform::ALL {
-        let cell = perform::cell(l.perform.area, which);
+    let pattern = pattern_box::layout(&l, DeviceKind::Sampler);
+    for cell in [
+        pattern.octave_down,
+        pattern.octave_readout,
+        pattern.octave_up,
+        pattern.reverse,
+    ] {
         assert!(
-            (control_rect(cell).height() - 44.0).abs() < 0.01,
-            "{which:?} key height"
+            (cell.height() - 42.0).abs() < 0.01,
+            "PATTERN top-row key height: {}",
+            cell.height()
         );
     }
+    assert!(
+        (pattern.clear.height() - 14.0).abs() < 0.01,
+        "CLEAR is a heading spare key"
+    );
     let b = random_box::layout(&l, DeviceKind::Sampler);
     assert!(
         (b.now.height() - b.repeat_random.height()).abs() < 0.01,
@@ -370,42 +377,22 @@ fn the_patch_select_sits_between_the_performance_clusters_and_opens_the_card() {
         let ctx = Context::default();
         let _ = frame(&ctx, &mut panel, &shared);
         let l = layout(design_screen());
-        let patch = match kind {
-            DeviceKind::Sampler => {
-                let patch = patch_cell(l.perform.area);
-                let cells = acid_app::ui::layout::perform_cells(l.perform.area);
-                let b = random_box::layout(&l, kind);
-                assert!(
-                    cells.iter().all(|cell| !cell.intersects(patch)),
-                    "{kind:?}: patch select overlaps a performance control"
-                );
-                assert!(
-                    patch.right() < b.outer.left() && !patch.intersects(b.outer),
-                    "{kind:?}: patch select overlaps the RANDOM box"
-                );
-                patch
-            }
-            DeviceKind::Fm | DeviceKind::Juno => {
-                let b = device_box::layout(&l, kind);
-                let patch = b.patch;
-                let random = random_box::layout(&l, kind);
-                assert!(
-                    b.outer.contains_rect(patch),
-                    "{kind:?}: patch select escapes the DEVICE box"
-                );
-                assert!(
-                    !patch.intersects(random.outer),
-                    "{kind:?}: patch select overlaps the RANDOM box"
-                );
-                patch
-            }
-            DeviceKind::Acid
-            | DeviceKind::Drums
-            | DeviceKind::PolySampler
-            | DeviceKind::Tx81z
-            | DeviceKind::RePlayer
-            | DeviceKind::Chopper => unreachable!(),
-        };
+        let b = device_box::layout(&l, kind);
+        let patch = b.patch;
+        let random = random_box::layout(&l, kind);
+        let pattern = pattern_box::layout(&l, kind);
+        assert!(
+            b.outer.contains_rect(patch),
+            "{kind:?}: patch select escapes the DEVICE box"
+        );
+        assert!(
+            !patch.intersects(random.outer),
+            "{kind:?}: patch select overlaps the RANDOM box"
+        );
+        assert!(
+            !patch.intersects(pattern.outer),
+            "{kind:?}: patch select overlaps the PATTERN box"
+        );
         click_in(
             &ctx,
             design_screen(),

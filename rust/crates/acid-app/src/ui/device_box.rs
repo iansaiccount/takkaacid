@@ -63,7 +63,7 @@ pub fn layout(l: &layout::PanelLayout, kind: DeviceKind) -> DeviceBoxLayout {
         | DeviceKind::RePlayer
         | DeviceKind::Chopper => {
             let section = section_box::section(l, section_box::Column::Device);
-            let band = l.perform_top.union(l.perform.area);
+            let band = l.perform_top.union(l.perform);
             let unit = (band.height() / layout::PERFORM_BAND_HEIGHT).max(0.0);
             let key_height = section.main_top.height();
             let row_center = section.main_bottom.center().y;
@@ -205,7 +205,7 @@ mod tests {
             let l = layout::layout(window(factor));
             let b = layout(&l, DeviceKind::Acid);
             let s = section_box::section(&l, section_box::Column::Device);
-            let band = l.perform_top.union(l.perform.area);
+            let band = l.perform_top.union(l.perform);
             let unit = band.height() / layout::PERFORM_BAND_HEIGHT;
             assert!((b.patch.left() - s.inner.left()).abs() < 0.05);
             assert!((b.patch.width() - s.heading.width()).abs() < 0.05);

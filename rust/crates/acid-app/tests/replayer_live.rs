@@ -12,10 +12,10 @@ use acid_app::sample_stretch_control;
 use acid_app::state::SharedState;
 use acid_app::ui::layout::{layout, scale};
 use acid_app::ui::learn::Step;
-use acid_app::ui::random_box;
 use acid_app::ui::sampler_panel;
 use acid_app::ui::theme;
 use acid_app::ui::{self, PanelState, SampleDoor, dispatch, panel, replayer_panel};
+use acid_app::ui::{device_box, random_box};
 use acid_app::wav;
 use acid_core::analysis::dominant_hz;
 use eframe::egui::{Context, Event, FullOutput, Key, Modifiers, Pos2, vec2};
@@ -105,21 +105,20 @@ fn clicking_repitch_and_restart_toggles_their_atomics_and_dirty() {
     let ctx = Context::default();
     run(&ctx, &mut panel, &shared);
     let l = layout(screen());
-    let s = scale(screen());
-    let repitch = replayer_panel::repitch_rect(&l, s);
-    let restart = replayer_panel::restart_rect(&l, s);
+    let repitch = replayer_panel::repitch_rect(&l, DeviceKind::RePlayer);
+    let restart = replayer_panel::restart_rect(&l, DeviceKind::RePlayer);
+    let device = device_box::layout(&l, DeviceKind::RePlayer);
+    let top = device_box::top_cells(&device, 4);
+    assert_eq!(repitch, top[0], "REPITCH is the first DEVICE top cell");
+    assert_eq!(restart, top[1], "RESTART is the second DEVICE top cell");
     assert!(
-        l.perform_top.contains_rect(repitch),
-        "REPITCH sits in the performance band's upper row: {repitch:?}"
-    );
-    assert!(
-        l.perform_top.contains_rect(restart),
-        "RESTART sits in the performance band's upper row: {restart:?}"
+        device.outer.contains_rect(repitch) && device.outer.contains_rect(restart),
+        "REPITCH and RESTART sit inside the DEVICE box"
     );
     assert!(!repitch.intersects(restart), "the two keys do not overlap");
     assert!(
-        !repitch.intersects(l.perform.area) && !restart.intersects(l.perform.area),
-        "the upper row is clear of the shared performance row"
+        !repitch.intersects(l.perform) && !restart.intersects(l.perform),
+        "the keys clear the shared performance row"
     );
 
     panel.dirty = false;
@@ -154,7 +153,7 @@ fn the_start_dial_and_sample_card_write_the_same_start_value() {
     );
 
     // The heading opens the sample card.
-    let heading = replayer_panel::heading_cell(l.perform.area);
+    let heading = replayer_panel::heading_cell(&l, DeviceKind::RePlayer);
     click(&ctx, &mut panel, &shared, heading.center());
     assert!(panel.replayer_card, "the sample heading opens the card");
 
@@ -261,7 +260,7 @@ fn the_sample_card_has_a_waveform_and_start_handle() {
     let ctx = Context::default();
     let l = layout(screen());
     let s = scale(screen());
-    let heading = replayer_panel::heading_cell(l.perform.area);
+    let heading = replayer_panel::heading_cell(&l, DeviceKind::RePlayer);
     click(&ctx, &mut panel, &shared, heading.center());
     assert!(panel.replayer_card);
 
@@ -422,8 +421,8 @@ fn a_replayer_control_can_be_learned_from_the_face() {
         let target = control.learn_target(device);
         let rect = match control {
             RePlayerControl::Start => start_cell,
-            RePlayerControl::Repitch => replayer_panel::repitch_rect(&l, s),
-            RePlayerControl::Restart => replayer_panel::restart_rect(&l, s),
+            RePlayerControl::Repitch => replayer_panel::repitch_rect(&l, DeviceKind::RePlayer),
+            RePlayerControl::Restart => replayer_panel::restart_rect(&l, DeviceKind::RePlayer),
         };
         ui::learn::cancel(&panel.performance);
         panel.learn = Step::Choosing;
@@ -610,7 +609,7 @@ fn sample_card_normalise_keys_send_their_mode_and_do_nothing_empty() {
     let ctx = Context::default();
     let l = layout(screen());
     let s = scale(screen());
-    let heading = replayer_panel::heading_cell(l.perform.area);
+    let heading = replayer_panel::heading_cell(&l, DeviceKind::RePlayer);
     click(&ctx, &mut panel, &shared, heading.center());
     assert!(panel.replayer_card, "the card opens");
     let card = replayer_panel::sample_card_layout(l.panel, s);
@@ -811,7 +810,7 @@ fn learn_mode_does_not_swallow_the_sample_cards_normalise_keys() {
     let ctx = Context::default();
     let l = layout(screen());
     let s = scale(screen());
-    let heading = replayer_panel::heading_cell(l.perform.area);
+    let heading = replayer_panel::heading_cell(&l, DeviceKind::RePlayer);
     click(&ctx, &mut panel, &shared, heading.center());
     let card = replayer_panel::sample_card_layout(l.panel, s);
     let device = panel.face_device_number();
@@ -941,31 +940,31 @@ fn the_replayer_face_has_a_stretch_key() {
     let ctx = Context::default();
     let screen = design_screen();
     let l = layout(screen);
-    let s = scale(screen);
-    let repitch = replayer_panel::repitch_rect(&l, s);
-    let restart = replayer_panel::restart_rect(&l, s);
-    let stretch = replayer_panel::stretch_rect(&l, s);
+    let repitch = replayer_panel::repitch_rect(&l, DeviceKind::RePlayer);
+    let restart = replayer_panel::restart_rect(&l, DeviceKind::RePlayer);
+    let stretch = replayer_panel::stretch_rect(&l, DeviceKind::RePlayer);
+    let device = device_box::layout(&l, DeviceKind::RePlayer);
+    let top = device_box::top_cells(&device, 4);
     let b = random_box::layout(&l, DeviceKind::RePlayer);
-    let repeat = b.repeat_random;
-    let bars = b.bars;
 
-    for (label, rect) in [
+    for (slot, (label, rect)) in [
         ("REPITCH", repitch),
         ("RESTART", restart),
         ("STRETCH", stretch),
-    ] {
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        assert_eq!(rect, top[slot], "{label} is DEVICE top cell {slot}");
         assert!(
-            l.perform_top.contains_rect(rect),
-            "{label} sits in the performance band's upper row: {rect:?}"
+            device.outer.contains_rect(rect),
+            "{label} sits inside the DEVICE box: {rect:?}"
         );
         assert!(
-            !rect.intersects(l.perform.area),
+            !rect.intersects(l.perform),
             "{label} clears the shared performance row"
         );
-        assert!(
-            !rect.intersects(repeat) && !rect.intersects(bars),
-            "{label} clears the right REPEAT RANDOM/BARS cluster"
-        );
+        assert!(!rect.intersects(b.outer), "{label} clears the RANDOM box");
     }
     for (a_label, a, b_label, b) in [
         ("REPITCH", repitch, "RESTART", restart),
@@ -1047,7 +1046,7 @@ fn the_replayer_stretch_can_be_learned_from_the_face() {
         PerformanceTarget::Stretch { device },
         "the RE-PLAYER teaches the shared device-scoped STRETCH target"
     );
-    let stretch = replayer_panel::stretch_rect(&l, s);
+    let stretch = replayer_panel::stretch_rect(&l, DeviceKind::RePlayer);
     let target_colour = theme::palette(Scheme::Black).learn_target;
 
     ui::learn::cancel(&panel.performance);
@@ -1102,14 +1101,13 @@ fn the_replayer_face_has_a_quality_key() {
     let ctx = Context::default();
     let screen = design_screen();
     let l = layout(screen);
-    let s = scale(screen);
-    let repitch = replayer_panel::repitch_rect(&l, s);
-    let restart = replayer_panel::restart_rect(&l, s);
-    let stretch = replayer_panel::stretch_rect(&l, s);
-    let quality = replayer_panel::quality_rect(&l, s);
+    let repitch = replayer_panel::repitch_rect(&l, DeviceKind::RePlayer);
+    let restart = replayer_panel::restart_rect(&l, DeviceKind::RePlayer);
+    let stretch = replayer_panel::stretch_rect(&l, DeviceKind::RePlayer);
+    let quality = replayer_panel::quality_rect(&l, DeviceKind::RePlayer);
+    let device = device_box::layout(&l, DeviceKind::RePlayer);
+    let top = device_box::top_cells(&device, 4);
     let b = random_box::layout(&l, DeviceKind::RePlayer);
-    let repeat = b.repeat_random;
-    let bars = b.bars;
 
     let keys = [
         ("REPITCH", repitch),
@@ -1118,18 +1116,16 @@ fn the_replayer_face_has_a_quality_key() {
         ("QUALITY", quality),
     ];
     for (index, (label, rect)) in keys.iter().enumerate() {
+        assert_eq!(*rect, top[index], "{label} is DEVICE top cell {index}");
         assert!(
-            l.perform_top.contains_rect(*rect),
-            "{label} sits in the performance band's upper row: {rect:?}"
+            device.outer.contains_rect(*rect),
+            "{label} sits inside the DEVICE box: {rect:?}"
         );
         assert!(
-            !rect.intersects(l.perform.area),
+            !rect.intersects(l.perform),
             "{label} clears the shared performance row"
         );
-        assert!(
-            !rect.intersects(repeat) && !rect.intersects(bars),
-            "{label} clears the right REPEAT RANDOM/BARS cluster"
-        );
+        assert!(!rect.intersects(b.outer), "{label} clears the RANDOM box");
         for (other_label, other) in keys.iter().skip(index + 1) {
             assert!(
                 !rect.intersects(*other),
@@ -1258,7 +1254,7 @@ fn the_replayer_quality_key_is_not_learnable() {
     let screen = design_screen();
     let l = layout(screen);
     let s = scale(screen);
-    let quality = replayer_panel::quality_rect(&l, s);
+    let quality = replayer_panel::quality_rect(&l, DeviceKind::RePlayer);
     let target_colour = theme::palette(Scheme::Black).learn_target;
 
     assert_eq!(

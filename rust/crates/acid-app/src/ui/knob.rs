@@ -373,7 +373,7 @@ mod tests {
             let l = layout::layout(Rect::from_min_size(Pos2::ZERO, window));
             let box_rect = crate::ui::random_box::layout(&l, crate::device::DeviceKind::Acid);
             let cells = vec![
-                crate::ui::perform::cell(l.perform.area, crate::ui::perform::Perform::Shuffle),
+                crate::ui::pattern_box::layout(&l, crate::device::DeviceKind::Acid).shuffle,
                 box_rect.density,
                 box_rect.scale,
             ];

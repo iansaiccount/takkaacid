@@ -3,7 +3,7 @@
 //! One LFO box wide and two LFO boxes tall, right-aligned in the performance band and flush with it:
 //! `REPEAT RANDOM` and `BARS` across its top row on the same inset visual band as an LFO box's dials, and the
 //! right-aligned bottom row holding `NOW` (under `REPEAT RANDOM`, the same height), `DENSITY` and the scale dial
-//! (CHOPPER's `AMOUNT`). `DRUMS` has no section. The CHOPPER's `RESET` stays outside, immediately left of the box.
+//! (CHOPPER's `AMOUNT`). `DRUMS` has no section; the CHOPPER's `RESET` lives in the `PATTERN` box.
 
 use std::sync::Arc;
 
@@ -65,7 +65,7 @@ pub fn layout(l: &layout::PanelLayout, kind: DeviceKind) -> RandomBoxLayout {
         | DeviceKind::RePlayer
         | DeviceKind::Chopper => {
             let section = section_box::section(l, section_box::Column::Random);
-            let band = l.perform_top.union(l.perform.area);
+            let band = l.perform_top.union(l.perform);
             let unit = (band.height() / layout::PERFORM_BAND_HEIGHT).max(0.0);
             let gap = theme::GAP * unit;
             let repeat_width = layout::REPEAT_RANDOM_WIDTH * unit;
@@ -129,7 +129,6 @@ pub(super) fn draw(
     match kind {
         DeviceKind::Drums => return,
         DeviceKind::Chopper => {
-            draw_reset(state, shared, ui, l, s, p);
             draw_chopper_toggle(state, shared, ui, b.repeat_random, s, p);
         }
         DeviceKind::Acid
@@ -170,7 +169,7 @@ pub(super) fn draw(
 
     // SCALE snaps on release, never mid-drag: a frame-by-frame snap pulls the position back onto the detent it
     // started from, and a slow drag could never cross a midpoint. A chopper has no scale — its RANDOM rolls slice
-    // notes — so the scale cell is the chopper's AMOUNT dial instead, while its RESET key lives in the upper row.
+    // notes — so the scale cell is the chopper's AMOUNT dial instead, while its RESET key lives in the PATTERN box.
     match kind {
         DeviceKind::Chopper => {
             draw_chopper_amount(state, shared, ui, b.scale, band_height, s, p);
@@ -238,39 +237,6 @@ pub(super) fn draw(
     ) && !learning
     {
         super::actions::randomise(state, shared);
-    }
-}
-
-/// The CHOPPER's `RESET` key, outside and immediately left of the `RANDOM` box.
-fn draw_reset(
-    state: &mut PanelState,
-    shared: &SharedState,
-    ui: &mut Ui,
-    l: &layout::PanelLayout,
-    s: f32,
-    p: &theme::Palette,
-) {
-    let learning = learn::active(state.learn);
-    let rect = super::row_repeat_random::reset_cell(l, s);
-    let clicked = controls::switch_key(
-        ui,
-        state,
-        controls::Key {
-            id: "reset-pattern",
-            rect,
-            label: "RESET",
-            lit: false,
-            control: tips::Control::ChopperReset,
-            target: None,
-        },
-        p,
-    );
-    if clicked && !learning {
-        let reset = Arc::new(acid_core::chopper::play_in_order(shared.pattern().grid));
-        shared.set_pattern(Arc::clone(&reset));
-        state.pattern = reset;
-        state.dirty = true;
-        super::clear::disarm(state);
     }
 }
 

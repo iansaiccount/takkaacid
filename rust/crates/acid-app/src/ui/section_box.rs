@@ -49,7 +49,7 @@ pub struct Section {
 
 /// Lay out one section inside the performance band.
 pub fn section(l: &layout::PanelLayout, column: Column) -> Section {
-    let band = l.perform_top.union(l.perform.area);
+    let band = l.perform_top.union(l.perform);
     let unit = (band.height() / layout::PERFORM_BAND_HEIGHT).max(0.0);
     let gap = theme::GAP * unit;
     let columns = layout::box_columns(band);
@@ -159,7 +159,7 @@ mod tests {
                     "{column:?} at {factor}x"
                 );
                 assert!(
-                    (s.outer.bottom() - l.perform.area.bottom()).abs() < 0.05,
+                    (s.outer.bottom() - l.perform.bottom()).abs() < 0.05,
                     "{column:?} at {factor}x"
                 );
                 let pad = boxed::PAD * unit;
@@ -251,7 +251,7 @@ mod tests {
     fn the_main_top_is_the_lfo_dial_band_and_the_main_bottom_is_the_shared_row() {
         for factor in [0.65, 1.0, 1.6] {
             let l = layout::layout(window(factor));
-            let band = l.perform_top.union(l.perform.area);
+            let band = l.perform_top.union(l.perform);
             let rows = layout::perform_rows(band);
             for column in Column::ALL {
                 let s = section(&l, column);
