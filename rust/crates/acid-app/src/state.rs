@@ -15,6 +15,7 @@ use crate::juno_banks::JunoVoice;
 use crate::notes::NoteQueue;
 use crate::repeat_random_control;
 use crate::tx81z_banks::Tx81zVoice;
+use crate::ui::randomise::RandomMode;
 use crate::ui::scale::Scale;
 
 pub use acid_core::chopper::ChopperStretch;
@@ -899,10 +900,12 @@ pub struct SharedState {
     pub repeat_random: AtomicBool,
     /// `REPEAT RANDOM`'s `BARS` cadence: how many bars pass between `REPEAT RANDOM`'s rolls, 1..=16, one by default.
     pub repeat_random_bars: AtomicU8,
-    /// The density `REPEAT RANDOM` draws fresh patterns at, `0.0..=1.0`; one half by default.
-    pub repeat_random_density: AtomicF32,
-    /// The scale `REPEAT RANDOM` draws from, as a `ui::scale::Scale` index; `0` (`CHROM`) by default.
-    pub repeat_random_scale: AtomicU8,
+    /// The density this device's `RANDOM` box draws patterns at, `0.0..=1.0`; one half by default.
+    pub random_density: AtomicF32,
+    /// The scale this device's `RANDOM` box draws from, as a `ui::scale::Scale` index; `0` (`CHROM`) by default.
+    pub random_scale: AtomicU8,
+    /// This device's roll mode, as a `ui::randomise::RandomMode` index; `POLY` by default.
+    pub random_mode: AtomicU8,
     /// The per-step mutation probability of the CHOPPER's `REPEAT RANDOM`, `0.0..=1.0`; a quarter by default.
     pub chopper_amount: AtomicF32,
     /// The FM machine's `ALGO` selector, `0..31`.
@@ -1100,8 +1103,9 @@ impl SharedState {
             stretch_live: AtomicBool::new(default_stretch_live(kind)),
             repeat_random: AtomicBool::new(false),
             repeat_random_bars: AtomicU8::new(repeat_random_control::DEFAULT_BARS as u8),
-            repeat_random_density: AtomicF32::new(crate::ui::randomise::DEFAULT_DENSITY),
-            repeat_random_scale: AtomicU8::new(Scale::Chromatic.index() as u8),
+            random_density: AtomicF32::new(crate::ui::randomise::DEFAULT_DENSITY),
+            random_scale: AtomicU8::new(Scale::Chromatic.index() as u8),
+            random_mode: AtomicU8::new(RandomMode::Poly.index() as u8),
             chopper_amount: AtomicF32::new(DEFAULT_CHOPPER_AMOUNT),
             fm_algo: AtomicU8::new(0),
             fm_algo_saved: AtomicBool::new(false),
@@ -1715,32 +1719,42 @@ impl SharedState {
             .store(clamped as u8, Ordering::Relaxed);
     }
 
-    /// The density `REPEAT RANDOM` draws fresh patterns at, `0.0..=1.0`.
-    pub fn repeat_random_density(&self) -> f32 {
-        self.repeat_random_density.get()
+    /// The density this device's `RANDOM` box draws at, `0.0..=1.0`.
+    pub fn random_density(&self) -> f32 {
+        self.random_density.get()
     }
 
-    /// Set the `REPEAT RANDOM` density, clamped to `0.0..=1.0`; a non-finite number lands on the launch default.
-    pub fn set_repeat_random_density(&self, density: f32) {
+    /// Set this device's `RANDOM` density, clamped to `0.0..=1.0`; a non-finite number lands on the launch default.
+    pub fn set_random_density(&self, density: f32) {
         let density = if density.is_finite() {
             density.clamp(0.0, 1.0)
         } else {
             crate::ui::randomise::DEFAULT_DENSITY
         };
-        self.repeat_random_density.set(density);
+        self.random_density.set(density);
     }
 
-    /// The scale `REPEAT RANDOM` draws from. A byte past the catalogue reads as the last entry, as the catalogue does.
-    pub fn repeat_random_scale(&self) -> Scale {
-        Scale::from_index(usize::from(
-            self.repeat_random_scale.load(Ordering::Relaxed),
-        ))
+    /// The scale this device's `RANDOM` box draws from. A byte past the catalogue reads as the last entry, as the
+    /// catalogue does.
+    pub fn random_scale(&self) -> Scale {
+        Scale::from_index(usize::from(self.random_scale.load(Ordering::Relaxed)))
     }
 
-    /// Set the scale `REPEAT RANDOM` draws from.
-    pub fn set_repeat_random_scale(&self, scale: Scale) {
-        self.repeat_random_scale
+    /// Set the scale this device's `RANDOM` box draws from.
+    pub fn set_random_scale(&self, scale: Scale) {
+        self.random_scale
             .store(scale.index() as u8, Ordering::Relaxed);
+    }
+
+    /// This device's roll mode. A byte past the catalogue reads as the last entry, as the catalogue does.
+    pub fn random_mode(&self) -> RandomMode {
+        RandomMode::from_index(usize::from(self.random_mode.load(Ordering::Relaxed)))
+    }
+
+    /// Set this device's roll mode.
+    pub fn set_random_mode(&self, mode: RandomMode) {
+        self.random_mode
+            .store(mode.index() as u8, Ordering::Relaxed);
     }
 
     /// The per-step mutation probability of the CHOPPER's `REPEAT RANDOM`, `0.0..=1.0`.
@@ -2283,7 +2297,7 @@ mod tests {
     }
 
     #[test]
-    fn repeat_random_defaults_and_setters_follow_the_catalogue() {
+    fn repeat_random_defaults_and_bars_follow_the_catalogue() {
         for kind in DeviceKind::ALL.into_iter().filter(|kind| match kind {
             DeviceKind::Drums => false,
             DeviceKind::Acid
@@ -2301,15 +2315,6 @@ mod tests {
                 "{kind:?} starts with REPEAT RANDOM off"
             );
             assert_eq!(state.repeat_random_bars(), 1, "{kind:?} starts at BARS 1");
-            assert!(
-                (state.repeat_random_density() - 0.5).abs() < 1e-6,
-                "{kind:?} starts at density 0.5"
-            );
-            assert_eq!(
-                state.repeat_random_scale(),
-                Scale::Chromatic,
-                "{kind:?} starts on CHROM"
-            );
         }
 
         let state = SharedState::new();
@@ -2336,29 +2341,81 @@ mod tests {
                 "bars {bars} clamps to {expected}"
             );
         }
+    }
 
-        state.set_repeat_random_density(1.5);
-        assert_eq!(state.repeat_random_density(), 1.0);
-        state.set_repeat_random_density(-0.5);
-        assert_eq!(state.repeat_random_density(), 0.0);
-        state.set_repeat_random_density(f32::NAN);
+    /// The `RANDOM` box's dials and mode are per device, default to half-full `CHROM` `POLY`, and one device's edits
+    /// never move another's.
+    #[test]
+    fn random_settings_are_per_device_and_follow_their_catalogues() {
+        use crate::ui::randomise::{DEFAULT_DENSITY, RandomMode};
+
+        for kind in DeviceKind::ALL {
+            let state = SharedState::for_kind(kind);
+            assert!(
+                (state.random_density() - DEFAULT_DENSITY).abs() < 1e-6,
+                "{kind:?} starts at density 0.5"
+            );
+            assert_eq!(
+                state.random_scale(),
+                Scale::Chromatic,
+                "{kind:?} starts on CHROM"
+            );
+            assert_eq!(
+                state.random_mode(),
+                RandomMode::Poly,
+                "{kind:?} starts in POLY"
+            );
+        }
+
+        let state = SharedState::new();
+        state.set_random_density(1.5);
+        assert_eq!(state.random_density(), 1.0);
+        state.set_random_density(-0.5);
+        assert_eq!(state.random_density(), 0.0);
+        state.set_random_density(f32::NAN);
         assert!(
-            (state.repeat_random_density() - 0.5).abs() < 1e-6,
+            (state.random_density() - DEFAULT_DENSITY).abs() < 1e-6,
             "a non-finite density lands on the launch default"
         );
-        state.set_repeat_random_density(0.25);
-        assert_eq!(state.repeat_random_density(), 0.25);
+        state.set_random_density(0.25);
+        assert_eq!(state.random_density(), 0.25);
 
         for scale in Scale::ALL {
-            state.set_repeat_random_scale(scale);
-            assert_eq!(state.repeat_random_scale(), scale);
+            state.set_random_scale(scale);
+            assert_eq!(state.random_scale(), scale);
         }
-        state.repeat_random_scale.store(99, Ordering::Relaxed);
+        state.random_scale.store(99, Ordering::Relaxed);
         assert_eq!(
-            state.repeat_random_scale(),
+            state.random_scale(),
             Scale::ALL[Scale::ALL.len() - 1],
             "a raw scale index past the catalogue clamps to the last"
         );
+
+        for mode in RandomMode::ALL {
+            state.set_random_mode(mode);
+            assert_eq!(state.random_mode(), mode);
+        }
+        state.random_mode.store(99, Ordering::Relaxed);
+        assert_eq!(
+            state.random_mode(),
+            RandomMode::ALL[RandomMode::ALL.len() - 1],
+            "a raw mode index past the catalogue clamps to the last"
+        );
+
+        let first = SharedState::new();
+        let second = SharedState::new();
+        first.set_random_density(0.75);
+        first.set_random_scale(Scale::Minor);
+        first.set_random_mode(RandomMode::Mono);
+        assert!((first.random_density() - 0.75).abs() < 1e-6);
+        assert_eq!(first.random_scale(), Scale::Minor);
+        assert_eq!(first.random_mode(), RandomMode::Mono);
+        assert!(
+            (second.random_density() - DEFAULT_DENSITY).abs() < 1e-6,
+            "one device's density does not touch another's"
+        );
+        assert_eq!(second.random_scale(), Scale::Chromatic);
+        assert_eq!(second.random_mode(), RandomMode::Poly);
     }
 
     /// A fresh device is audible, and the mask it starts with agrees with the kit it holds. What this cannot show: the default

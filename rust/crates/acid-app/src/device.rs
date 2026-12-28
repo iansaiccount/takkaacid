@@ -164,6 +164,22 @@ impl DeviceKind {
         }
     }
 
+    /// Whether this kind's roll is a chord progression (`NOW` and `REPEAT RANDOM`), which is also the set of kinds that
+    /// offer the `MONO`/`POLY` mode key. Written out for the reason [`DeviceKind::has_kit`] is: a kind added here must say
+    /// whether its roll writes chords rather than quietly taking the `false` arm.
+    pub fn random_chords(self) -> bool {
+        match self {
+            DeviceKind::PolySampler
+            | DeviceKind::Fm
+            | DeviceKind::Juno
+            | DeviceKind::Tx81z
+            | DeviceKind::RePlayer => true,
+            DeviceKind::Acid | DeviceKind::Drums | DeviceKind::Sampler | DeviceKind::Chopper => {
+                false
+            }
+        }
+    }
+
     /// Whether this kind's face and machine carry the two rack LFOs. Written out for the same
     /// reason as `has_kit`.
     pub fn has_lfos(self) -> bool {
@@ -1714,6 +1730,24 @@ impl Rack {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_chord_randomising_kinds_are_exactly_the_five_roll_faces() {
+        for kind in DeviceKind::ALL {
+            let expected = match kind {
+                DeviceKind::PolySampler
+                | DeviceKind::Fm
+                | DeviceKind::Juno
+                | DeviceKind::Tx81z
+                | DeviceKind::RePlayer => true,
+                DeviceKind::Acid
+                | DeviceKind::Drums
+                | DeviceKind::Sampler
+                | DeviceKind::Chopper => false,
+            };
+            assert_eq!(kind.random_chords(), expected, "{kind:?}");
+        }
+    }
 
     #[test]
     fn chain_after_click_pins_every_transition() {

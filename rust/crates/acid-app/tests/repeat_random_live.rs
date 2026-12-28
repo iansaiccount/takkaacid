@@ -125,8 +125,8 @@ fn every_non_drum_kind_rerolls_at_a_bar_wrap_with_its_randomiser() {
         let state = &rack.devices()[index].state;
         state.set_transport(Transport::Playing);
         state.set_repeat_random(true);
-        state.set_repeat_random_density(0.75);
-        state.set_repeat_random_scale(Scale::Minor);
+        state.set_random_density(0.75);
+        state.set_random_scale(Scale::Minor);
         state.set_chopper_amount(1.0);
         let mut runner = Runner::new();
         let published = run_bar(&rack, index, &mut runner, 42);
@@ -153,8 +153,8 @@ fn every_non_drum_kind_rerolls_at_a_bar_wrap_with_its_randomiser() {
                 let chromatic = &chromatic_rack.devices()[chromatic_index].state;
                 chromatic.set_transport(Transport::Playing);
                 chromatic.set_repeat_random(true);
-                chromatic.set_repeat_random_density(0.75);
-                chromatic.set_repeat_random_scale(Scale::Chromatic);
+                chromatic.set_random_density(0.75);
+                chromatic.set_random_scale(Scale::Chromatic);
                 let mut chromatic_runner = Runner::new();
                 let chromatic_roll =
                     run_bar(&chromatic_rack, chromatic_index, &mut chromatic_runner, 42)
@@ -232,7 +232,7 @@ fn bank_is_untouched_while_on_and_committed_on_untick() {
         let state = Arc::clone(&rack.devices()[index].state);
         state.set_transport(Transport::Playing);
         state.set_repeat_random(true);
-        state.set_repeat_random_density(0.75);
+        state.set_random_density(0.75);
         let mut runner = Runner::new();
         for seed in 1..=3u64 {
             assert!(
@@ -296,8 +296,8 @@ fn bars_regenerates_every_n_bars_and_resets_its_counter() {
         state.set_transport(Transport::Playing);
         state.set_repeat_random(true);
         state.set_repeat_random_bars(4);
-        state.set_repeat_random_density(0.75);
-        state.set_repeat_random_scale(Scale::Minor);
+        state.set_random_density(0.75);
+        state.set_random_scale(Scale::Minor);
         assert_eq!(state.repeat_random_bars(), 4);
         let mut runner = Runner::new();
         for bar in 1..=8u64 {
@@ -393,7 +393,7 @@ fn chopper_bars_cadence_and_amount_apply_every_n_bars() {
         state.set_transport(Transport::Playing);
         state.set_repeat_random(true);
         state.set_repeat_random_bars(1);
-        state.set_repeat_random_density(0.75);
+        state.set_random_density(0.75);
         state.set_chopper_amount(amount);
         let mut runner = Runner::new();
         let published = run_bar(&rack, index, &mut runner, 9).expect("BARS 1 publishes");
@@ -454,7 +454,7 @@ fn rerolls_do_not_double_fire_on_a_held_last_step() {
 }
 
 #[test]
-fn density_and_scale_controls_are_mirrored_from_the_panel() {
+fn density_and_scale_live_on_the_device_and_the_runner_follows_them() {
     for kind in [DeviceKind::Acid, DeviceKind::Sampler] {
         let start = start_pattern();
         let (rack, index) = rack_with(kind, start);
@@ -462,29 +462,23 @@ fn density_and_scale_controls_are_mirrored_from_the_panel() {
         let mut panel = focused_panel(&rack, index);
         let ctx = Context::default();
 
-        // The first frame focuses the device and fills its editor slot; the dials are then changed on the face, as a
-        // player does on a face that is already up, and the next frame publishes them to the device.
+        // A frame draws the face from the device's own density and scale and leaves them where they were.
         run_on(&ctx, &mut panel, &shared, vec![]);
-        shared.set_repeat_random_density(0.1);
-        shared.set_repeat_random_scale(Scale::Chromatic);
-        panel.set_density(0.75);
-        panel.set_scale(Scale::Minor);
+        shared.set_random_density(0.75);
+        shared.set_random_scale(Scale::Minor);
         run_on(&ctx, &mut panel, &shared, vec![]);
         assert!(
-            (shared.repeat_random_density() - 0.75).abs() < 1e-6,
-            "{kind:?}: a frame mirrors the panel's density into the device"
+            (shared.random_density() - 0.75).abs() < 1e-6,
+            "{kind:?}: drawing the face does not overwrite the device's density"
         );
         assert_eq!(
-            shared.repeat_random_scale(),
+            shared.random_scale(),
             Scale::Minor,
-            "{kind:?}: a frame mirrors the panel's scale into the device"
+            "{kind:?}: drawing the face does not overwrite the device's scale"
         );
 
-        // A dial changed on the panel is mirrored on the next frame, and the runner's roll follows the mirrored values.
-        panel.set_density(0.25);
-        run_on(&ctx, &mut panel, &shared, vec![]);
-        assert!((shared.repeat_random_density() - 0.25).abs() < 1e-6);
-
+        // The runner's roll reads the device's own values, and a change on the device is picked up without the panel.
+        shared.set_random_density(0.25);
         shared.set_transport(Transport::Playing);
         shared.set_repeat_random(true);
         let mut runner = Runner::new();
@@ -492,7 +486,7 @@ fn density_and_scale_controls_are_mirrored_from_the_panel() {
         assert_eq!(
             *published,
             expected_roll(kind, start, 5, 0.25, Scale::Minor),
-            "{kind:?}: the roll follows the mirrored density and scale"
+            "{kind:?}: the roll follows the device's density and scale"
         );
     }
 }

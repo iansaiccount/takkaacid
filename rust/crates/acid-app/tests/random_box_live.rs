@@ -241,7 +241,7 @@ fn the_random_box_is_one_lfo_box_wide_and_two_tall_on_every_non_drum_face() {
             | DeviceKind::Juno
             | DeviceKind::Tx81z
             | DeviceKind::RePlayer => assert!(
-                centre_in(b.scale, panel.scale.name()),
+                centre_in(b.scale, shared.random_scale().name()),
                 "{kind:?}: the scale caption is not in its bottom-row cell"
             ),
             DeviceKind::Drums => unreachable!(),
@@ -421,13 +421,13 @@ fn repeat_random_and_bars_work_from_their_box_cells() {
 }
 
 #[test]
-fn the_box_dials_write_and_publish_density_and_scale() {
+fn the_box_dials_write_the_focused_devices_density_and_scale() {
     let screen_rect = design_screen();
     let (mut panel, shared) = face(DeviceKind::Acid);
     let ctx = Context::default();
     let b = random_box::layout(&layout(screen_rect), DeviceKind::Acid);
 
-    let before_density = panel.density;
+    let before_density = shared.random_density();
     panel.dirty = false;
     drag(
         &ctx,
@@ -438,17 +438,12 @@ fn the_box_dials_write_and_publish_density_and_scale() {
         30.0,
     );
     assert!(
-        panel.density > before_density,
-        "the DENSITY dial in the box turns up"
+        shared.random_density() > before_density,
+        "the DENSITY dial in the box turns the device up"
     );
     assert!(panel.dirty);
-    run_in(&ctx, screen_rect, &mut panel, &shared, vec![]);
-    assert!(
-        (shared.repeat_random_density() - panel.density).abs() < 1e-6,
-        "the box publishes DENSITY into the device"
-    );
 
-    let before_scale = panel.scale;
+    let before_scale = shared.random_scale();
     panel.dirty = false;
     drag(
         &ctx,
@@ -458,13 +453,116 @@ fn the_box_dials_write_and_publish_density_and_scale() {
         b.scale.center(),
         30.0,
     );
-    assert_ne!(panel.scale, before_scale, "the SCALE dial in the box turns");
+    assert_ne!(
+        shared.random_scale(),
+        before_scale,
+        "the SCALE dial in the box turns the device"
+    );
     assert!(panel.dirty);
-    run_in(&ctx, screen_rect, &mut panel, &shared, vec![]);
+    assert!(
+        panel.scale_knob.is_none(),
+        "once the hand lets go the knob rests on the device's snapped scale"
+    );
+}
+
+#[test]
+fn the_box_dials_read_and_write_the_focused_devices_state() {
+    use acid_app::device::Scheme;
+    use acid_app::ui::strip::StripCell;
+
+    let screen_rect = design_screen();
+    let first = SharedState::for_kind(DeviceKind::Acid);
+    let second = SharedState::for_kind(DeviceKind::Acid);
+    first.set_random_density(0.25);
+    first.set_random_scale(acid_app::ui::scale::Scale::Minor);
+    second.set_random_density(0.75);
+    second.set_random_scale(acid_app::ui::scale::Scale::Dorian);
+    let cell = |number: usize| StripCell {
+        name: format!("ACID {number}"),
+        kind: DeviceKind::Acid,
+        number,
+        scheme: Scheme::Black,
+        running: false,
+        muted: false,
+        key_locked: false,
+        auto_locked: false,
+    };
+    let mut panel = PanelState::default();
+    panel.strip.cells = vec![cell(1), cell(2)];
+    panel.strip.selected = 0;
+    let ctx = Context::default();
+    let b = random_box::layout(&layout(screen_rect), DeviceKind::Acid);
+
+    let frame = run_frame(&ctx, screen_rect, &mut panel, &first, vec![]);
+    let texts = painted_text(&frame);
+    assert!(
+        texts.iter().any(|line| line == "25%"),
+        "the first device's density is on the dial: {texts:?}"
+    );
+    assert!(
+        texts.iter().any(|line| line == "MINOR"),
+        "the first device's scale is on the dial: {texts:?}"
+    );
+
+    drag(
+        &ctx,
+        screen_rect,
+        &mut panel,
+        &first,
+        b.density.center(),
+        20.0,
+    );
+    assert!(
+        first.random_density() > 0.25,
+        "the DENSITY dial turns the focused device"
+    );
+    assert!(
+        (second.random_density() - 0.75).abs() < 1e-6,
+        "the other device's density stays put"
+    );
+
+    // Switch devices: the dials read the arriving device's own state and the scale knob starts at rest.
+    panel.strip.selected = 1;
+    let frame = run_frame(&ctx, screen_rect, &mut panel, &second, vec![]);
+    let texts = painted_text(&frame);
+    assert!(
+        texts.iter().any(|line| line == "75%"),
+        "the second device's density is on the dial: {texts:?}"
+    );
+    assert!(
+        texts.iter().any(|line| line == "DORIAN"),
+        "the second device's scale is on the dial: {texts:?}"
+    );
+    assert!(
+        panel.scale_knob.is_none(),
+        "the arriving device's scale knob starts at rest"
+    );
+
+    drag(
+        &ctx,
+        screen_rect,
+        &mut panel,
+        &second,
+        b.scale.center(),
+        20.0,
+    );
+    assert_ne!(
+        second.random_scale(),
+        acid_app::ui::scale::Scale::Dorian,
+        "the SCALE dial turns the focused device"
+    );
     assert_eq!(
-        shared.repeat_random_scale(),
-        panel.scale,
-        "the box publishes SCALE into the device"
+        first.random_scale(),
+        acid_app::ui::scale::Scale::Minor,
+        "the other device's scale stays put"
+    );
+
+    panel.strip.selected = 0;
+    let frame = run_frame(&ctx, screen_rect, &mut panel, &first, vec![]);
+    let texts = painted_text(&frame);
+    assert!(
+        texts.iter().any(|line| line == "MINOR"),
+        "the first device kept its own scale: {texts:?}"
     );
 }
 

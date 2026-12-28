@@ -157,7 +157,10 @@ fn the_density_knob_sets_how_full_a_roll_is() {
     let ctx = Context::default();
     let shared = lit_shared();
     let mut panel = PanelState::default();
-    assert_eq!(panel.density, acid_app::ui::randomise::DEFAULT_DENSITY);
+    assert_eq!(
+        shared.random_density(),
+        acid_app::ui::randomise::DEFAULT_DENSITY
+    );
 
     drag(
         &ctx,
@@ -167,31 +170,35 @@ fn the_density_knob_sets_how_full_a_roll_is() {
         30.0,
     );
     assert!(
-        panel.density > 0.5,
+        shared.random_density() > 0.5,
         "the knob should have turned up: {}",
-        panel.density
+        shared.random_density()
     );
     assert!(panel.dirty);
 
     // Dense enough to fill the pattern: every step sounds.
-    panel.density = 1.0;
+    shared.set_random_density(1.0);
     click(&ctx, &mut panel, &shared, now_centre());
     assert!(shared.pattern().iter().all(|step| step.on));
 }
 
 #[test]
 fn the_scale_knob_snaps_to_a_catalogue_entry() {
-    use acid_app::ui::scale::{Scale, scale_position};
+    use acid_app::ui::scale::Scale;
 
     let ctx = Context::default();
     let shared = lit_shared();
     let mut panel = PanelState::default();
-    assert_eq!(panel.scale, Scale::Chromatic);
+    assert_eq!(shared.random_scale(), Scale::Chromatic);
 
     drag(&ctx, &mut panel, &shared, box_layout().scale.center(), 30.0);
-    assert_ne!(panel.scale, Scale::Chromatic, "the knob should have moved");
-    // The face rests on a detent, never between two scales.
-    assert_eq!(panel.scale_knob, scale_position(panel.scale));
+    assert_ne!(
+        shared.random_scale(),
+        Scale::Chromatic,
+        "the knob should have moved"
+    );
+    // The face rests on a detent, never between two scales; the transient drag position is cleared on release.
+    assert!(panel.scale_knob.is_none());
     assert!(panel.dirty);
 }
 
@@ -202,9 +209,9 @@ fn randomise_obeys_the_density_and_scale() {
     let ctx = Context::default();
     let shared = lit_shared();
     let mut panel = PanelState::default();
-    // Both setters keep the knob and the setting in step; setting the field alone is undone on the next frame.
-    panel.set_density(0.0);
-    panel.set_scale(Scale::MinorPentatonic);
+    // The action reads the focused device's own density and scale.
+    shared.set_random_density(0.0);
+    shared.set_random_scale(Scale::MinorPentatonic);
 
     click(&ctx, &mut panel, &shared, now_centre());
     let after = shared.pattern();

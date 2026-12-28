@@ -39,22 +39,24 @@ pub fn randomise(state: &mut PanelState, shared: &SharedState) {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|elapsed| elapsed.as_nanos() as u64)
         .unwrap_or(1);
+    let density = shared.random_density();
+    let scale = shared.random_scale();
     let rolled = match state.showing_kind() {
         DeviceKind::Chopper => randomise::randomised_slices(
             *state.pattern,
             seed,
-            state.density,
+            density,
             state.pattern.grid.steps_per_bar(),
         ),
         DeviceKind::Acid | DeviceKind::Drums | DeviceKind::Sampler => {
-            randomise::randomised(*state.pattern, seed, state.density, state.scale)
+            randomise::randomised(*state.pattern, seed, density, scale)
         }
         DeviceKind::PolySampler
         | DeviceKind::Fm
         | DeviceKind::Juno
         | DeviceKind::Tx81z
         | DeviceKind::RePlayer => {
-            randomise::randomised_chords(*state.pattern, seed, state.density, state.scale)
+            randomise::randomised_chords(*state.pattern, seed, density, scale)
         }
     };
     state.pattern = Arc::new(rolled);

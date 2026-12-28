@@ -883,8 +883,8 @@ fn song_record_captures_the_rerolled_chord_pattern() {
         device.bank.replace(device.bank.current(), start);
         device.state.set_pattern(Arc::new(start));
         device.state.set_repeat_random(true);
-        device.state.set_repeat_random_density(0.75);
-        device.state.set_repeat_random_scale(Scale::Minor);
+        device.state.set_random_density(0.75);
+        device.state.set_random_scale(Scale::Minor);
     }
     let bank = *rack.devices()[index].bank.current_pattern();
 
@@ -945,8 +945,8 @@ fn repeat_random_chord_rerolls_do_not_clear_record_undo() {
         device.bank.replace(device.bank.current(), start);
         device.state.set_pattern(Arc::new(start));
         device.state.set_repeat_random(true);
-        device.state.set_repeat_random_density(0.75);
-        device.state.set_repeat_random_scale(Scale::Minor);
+        device.state.set_random_density(0.75);
+        device.state.set_random_scale(Scale::Minor);
     }
 
     rack.song_runtime().publish_playhead(0);

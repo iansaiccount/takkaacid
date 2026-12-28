@@ -138,9 +138,10 @@ pub(super) fn draw(
     }
     draw_bars(kind, state, shared, ui, b, s, p);
 
-    // DENSITY is how much of the pattern a roll fills: 0 leaves the one guaranteed step, 1 fills every step.
-    let before_density = state.density;
-    let mut density = state.density;
+    // DENSITY is how much of the pattern a roll fills: 0 leaves the one guaranteed step, 1 fills every step. It lives
+    // on the focused device's `SharedState`, so the dial reads and writes that device directly.
+    let before_density = shared.random_density();
+    let mut density = before_density;
     let caption = format!("{:.0}%", density.clamp(0.0, 1.0) * 100.0);
     let response = perform_knob(
         ui,
@@ -156,8 +157,9 @@ pub(super) fn draw(
         format!("{:.0}%", density.clamp(0.0, 1.0) * 100.0)
     });
     if !learning {
-        state.density = density.clamp(0.0, 1.0);
-        if state.density != before_density {
+        let next = density.clamp(0.0, 1.0);
+        if next != before_density {
+            shared.set_random_density(next);
             state.dirty = true;
         }
     }
@@ -177,14 +179,19 @@ pub(super) fn draw(
         | DeviceKind::Juno
         | DeviceKind::Tx81z
         | DeviceKind::RePlayer => {
-            let mut position = state.scale_knob;
+            // At rest the knob sits on the device's own scale; while a drag is in flight the transient position lives in
+            // `PanelState::scale_knob` so the knob can travel between detents. The scale is only published once the hand
+            // lets go (or the wheel/double-click moves it), snapped to a catalogue entry.
+            let current = shared.random_scale();
+            let resting = scale::scale_position(current);
+            let mut position = state.scale_knob.unwrap_or(resting);
             let response = perform_knob(
                 ui,
                 b.scale,
                 band_height,
                 s,
                 "scale",
-                state.scale.name(),
+                current.name(),
                 &mut position,
                 p,
             );
@@ -192,29 +199,22 @@ pub(super) fn draw(
                 scale::scale_from_position(position).name().to_string()
             });
             if !learning {
-                state.scale_knob = position.clamp(0.0, 1.0);
-                if !response.dragged() {
-                    state.scale_knob = snap_to_detent(
-                        state.scale_knob,
+                if response.dragged() {
+                    state.scale_knob = Some(position.clamp(0.0, 1.0));
+                } else if state.scale_knob.is_some() || (position - resting).abs() > f32::EPSILON {
+                    let snapped = scale::scale_from_position(snap_to_detent(
+                        position.clamp(0.0, 1.0),
                         scale::scale_from_position,
                         scale::scale_position,
-                    );
-                    let snapped = scale::scale_from_position(state.scale_knob);
-                    if snapped != state.scale {
-                        state.scale = snapped;
+                    ));
+                    state.scale_knob = None;
+                    if snapped.index() != current.index() {
+                        shared.set_random_scale(snapped);
                         state.dirty = true;
                     }
                 }
             }
         }
-    }
-
-    // The `REPEAT RANDOM` runner reads the focused device's `SharedState`, not the panel, so the panel publishes its
-    // DENSITY and SCALE into the device each frame (not while a learn is choosing, which turns a scratch value). A knob
-    // move or a focus switch then reaches the device before the next frame's pump.
-    if !learning {
-        shared.set_repeat_random_density(state.density);
-        shared.set_repeat_random_scale(state.scale);
     }
 
     if controls::switch_key(

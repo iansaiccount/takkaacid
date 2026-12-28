@@ -200,7 +200,7 @@ fn knob_tooltips_show_their_current_value() {
         seen.iter().any(|line| line.contains("Value: 50%")),
         "SHUFFLE shows its percentage: {seen:?}"
     );
-    panel.density = 0.75;
+    shared.set_random_density(0.75);
     let density = acid_app::ui::layout::control_rect(
         acid_app::ui::random_box::layout(&l, DeviceKind::Acid).density,
     )

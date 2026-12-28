@@ -201,6 +201,10 @@ pub struct SavedDevice {
     /// for a chopper and ignored on load.
     #[serde(default)]
     pub repeat_random: SavedRepeatRandom,
+    /// This device's `RANDOM` box settings: density, scale and chord/lead mode. Appended after `repeat_random` in
+    /// version 54; absent in a version-53 document, which opens every device on `50%`/`CHROM`/`POLY`.
+    #[serde(default)]
+    pub random: SavedRandom,
 }
 
 /// A device's four amp-envelope knob positions, appended after `clip_automation` in version 39.
@@ -373,6 +377,33 @@ impl Default for SavedRepeatRandom {
         Self {
             on: false,
             bars: default_repeat_random_bars(),
+        }
+    }
+}
+
+/// One device's `RANDOM` box settings: how full a roll fills the pattern, the scale it draws from, and whether the five
+/// chord-generating kinds write a single-note lead line instead of chords. Appended after `SavedDevice::repeat_random`
+/// in version 54; absent in a version-53 document, which opens every device at 50%, `CHROM` and `POLY`.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedRandom {
+    /// How full a roll fills a pattern, `0.0..=1.0`; one half by default.
+    #[serde(default = "default_random_density")]
+    pub density: f32,
+    /// The scale a roll draws from, as a `ui::scale::Scale` index; `0` (`CHROM`) by default.
+    #[serde(default)]
+    pub scale: u8,
+    /// Whether the chord-generating kinds write a single-note lead line (`MONO`, true) rather than chords (`POLY`,
+    /// false); false by default.
+    #[serde(default)]
+    pub mono: bool,
+}
+
+impl Default for SavedRandom {
+    fn default() -> Self {
+        Self {
+            density: default_random_density(),
+            scale: 0,
+            mono: false,
         }
     }
 }
@@ -968,6 +999,7 @@ impl SavedDevice {
             replayer: SavedRePlayer::default(),
             chopper: SavedChopper::default(),
             repeat_random: SavedRepeatRandom::default(),
+            random: SavedRandom::default(),
         }
     }
 }
@@ -1052,7 +1084,9 @@ impl SavedDevice {
 /// players' `STRETCH` quality; a version-51 document opens `LIVE` (`stretch_live` true) with its `STRETCH` flags
 /// unchanged, and the CHOPPER's own version-51 `stretch_live` keeps its meaning and `HI-Q` default.
 /// **53** appended `SavedLfo::on`; a version-52 document opens LFOs on.
-pub const SAVE_VERSION: u32 = 53;
+/// **54** appended `SavedDevice::random` (per-device `DENSITY`/`SCALE`/`MODE`); a version-53 document opens every device
+/// at density 50%, `CHROM`, `POLY`.
+pub const SAVE_VERSION: u32 = 54;
 
 /// Version 37 changed the default filter: in older files an empty `PORTS` list meant "a device just added", which
 /// now hears every port. Turn those old empty lists into `Ports::All`; a version 37 empty list stays explicit silence.
@@ -1148,12 +1182,6 @@ pub struct SavedState {
     /// Whether hovering a control explains it. On for a file that predates the field: help should not have to be found.
     #[serde(default = "default_true")]
     pub tooltips: bool,
-    /// How full RANDOM fills a pattern, `0.0..=1.0`. Panel-side like the TIPS switch, so `main` carries it.
-    #[serde(default = "default_density")]
-    pub density: f32,
-    /// The scale RANDOM draws from, as a `ui::scale::Scale` index.
-    #[serde(default)]
-    pub scale: u8,
     /// Whether the session writes itself when it changes. Off unless the player turns it on: saving is a decision, and an
     /// autosave that silently overwrites the song you were about to discard is exactly the surprise this avoids.
     #[serde(default)]
@@ -2273,8 +2301,8 @@ fn default_true() -> bool {
     true
 }
 
-/// A file from before the density knob fills patterns half full, which is where the randomiser started.
-fn default_density() -> f32 {
+/// A device whose saved `RANDOM` block has no density fills patterns half full, which is where the randomiser started.
+fn default_random_density() -> f32 {
     crate::ui::randomise::DEFAULT_DENSITY
 }
 
@@ -2292,8 +2320,6 @@ impl Default for SavedState {
             performance: SavedPerformance::default(),
             arrangement: crate::arrangement::Arrangement::default(),
             tooltips: true,
-            density: default_density(),
-            scale: 0,
             autosave: false,
             eco: false,
             kit: None,
@@ -2635,6 +2661,7 @@ fn apply_device(saved: &SavedDevice, shared: &SharedState) {
     apply_replayer(&saved.replayer, shared);
     apply_chopper(&saved.chopper, shared);
     apply_repeat_random(&saved.repeat_random, shared);
+    apply_random(&saved.random, shared);
     if let Some(env) = saved.amp_env {
         shared.set_amp_env(env.settings());
     }
@@ -2813,6 +2840,7 @@ pub fn saved_device_from(device: &Device) -> SavedDevice {
         replayer: saved_replayer(&device.state),
         chopper: saved_chopper(&device.state),
         repeat_random: saved_repeat_random(&device.state),
+        random: saved_random(&device.state),
     }
 }
 
@@ -3093,6 +3121,37 @@ fn saved_repeat_random(shared: &SharedState) -> SavedRepeatRandom {
     }
 }
 
+/// One device's `RANDOM` settings, read off its atomics.
+fn saved_random(shared: &SharedState) -> SavedRandom {
+    SavedRandom {
+        density: shared.random_density(),
+        scale: shared.random_scale().index() as u8,
+        mono: shared.random_mode().mono(),
+    }
+}
+
+/// The `RANDOM` box half of a load: this device's density, scale and mode.
+fn apply_random(saved: &SavedRandom, shared: &SharedState) {
+    shared.set_random_density(saved.density);
+    shared.set_random_scale(crate::ui::scale::Scale::from_index(usize::from(
+        saved.scale,
+    )));
+    shared.set_random_mode(crate::ui::randomise::RandomMode::from_mono(saved.mono));
+}
+
+/// Repair a hand-edited device `RANDOM` block: clamp the density into `0..=1` (a non-finite value lands on the launch
+/// default) and clamp the scale index to the catalogue.
+fn sanitize_random(random: &mut SavedRandom) {
+    random.density = if random.density.is_finite() {
+        random.density.clamp(0.0, 1.0)
+    } else {
+        default_random_density()
+    };
+    random.scale = random
+        .scale
+        .min((crate::ui::scale::Scale::ALL.len() - 1) as u8);
+}
+
 /// The CHOPPER half of a load: ask for the break by name (decoded where the rate is known) and land the markers,
 /// `SPEED`, `REPEAT RANDOM`, `AMOUNT`, both LFOs, `BARS`, `STRETCH` and its quality now.
 fn apply_chopper(saved: &SavedChopper, shared: &SharedState) {
@@ -3207,11 +3266,8 @@ pub fn shared_to_saved(shared: &SharedState, bank: PatternBank) -> SavedState {
         cc_map: Vec::new(),
         performance: SavedPerformance::default(),
         arrangement: crate::arrangement::Arrangement::default(),
-        // The hover-help switch and the randomise dials live with the panel, not the shared state; `main` fills them in
-        // like the MIDI choice.
+        // The hover-help switch lives with the panel, not the shared state; `main` fills it in like the MIDI choice.
         tooltips: true,
-        density: crate::ui::randomise::DEFAULT_DENSITY,
-        scale: 0,
         autosave: false,
         eco: false,
         // The kit the drawn device plays. Read from the kit itself, so a session names the kit it was saved with.
@@ -3366,10 +3422,6 @@ pub fn sanitize(state: &mut SavedState) {
     state.bpm = acid_core::timing::clamp_bpm(state.bpm);
     state.swing = state.swing.clamp(0.0, 1.0);
     sanitize_knobs(&mut state.knobs);
-    state.density = state.density.clamp(0.0, 1.0);
-    state.scale = state
-        .scale
-        .min((crate::ui::scale::Scale::ALL.len() - 1) as u8);
     sanitize_map(&mut state.cc_map);
     // A hand-edited file can hold fewer patterns than the box has. Every accessor assumes the full catalogue, and `get`
     // is on the audio path, so the bank is repaired before anything reads it.
@@ -3725,6 +3777,7 @@ fn sanitize_devices(state: &mut SavedState, old_kinds: bool, version: u32) {
         sanitize_sampler(&mut device.sampler);
         sanitize_chopper(&mut device.chopper);
         sanitize_repeat_random(&mut device.repeat_random);
+        sanitize_random(&mut device.random);
         match kind {
             DeviceKind::Acid | DeviceKind::Drums => device.amp_env = None,
             DeviceKind::Sampler

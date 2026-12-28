@@ -143,13 +143,11 @@ fn publish(state: &SharedState, number: usize, rolled: Pattern) -> Action {
 /// The pattern a cadence bar rolls: the CHOPPER's slice mutation at `AMOUNT`, or a fresh pattern drawn from the device's
 /// mirrored `DENSITY` (and `SCALE` where the roll uses it).
 fn regenerate(live: Pattern, seed: u64, roll: Roll, state: &SharedState) -> Pattern {
-    let density = state.repeat_random_density();
+    let density = state.random_density();
     match roll {
         Roll::Slices => randomise::rerolled_slices(live, seed, state.chopper_amount(), live.len()),
-        Roll::Steps => randomise::randomised(live, seed, density, state.repeat_random_scale()),
-        Roll::Chords => {
-            randomise::randomised_chords(live, seed, density, state.repeat_random_scale())
-        }
+        Roll::Steps => randomise::randomised(live, seed, density, state.random_scale()),
+        Roll::Chords => randomise::randomised_chords(live, seed, density, state.random_scale()),
     }
 }
 

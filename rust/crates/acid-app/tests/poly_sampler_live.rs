@@ -1063,8 +1063,8 @@ fn random_on_a_poly_sampler_writes_a_chord_progression() {
     shared.set_pattern(Arc::new(source));
     // The first frame focuses the device and loads its default editor, so the dials are set after that frame.
     let _ = paint(&ctx, &mut panel, &shared);
-    panel.density = 1.0;
-    panel.scale = acid_app::ui::scale::Scale::Chromatic;
+    shared.set_random_density(1.0);
+    shared.set_random_scale(acid_app::ui::scale::Scale::Chromatic);
     panel.clear_armed_at = Some(std::time::Instant::now());
 
     let l = layout(screen());

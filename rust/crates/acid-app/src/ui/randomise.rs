@@ -16,6 +16,51 @@ use acid_core::pitch::{NOTE_HIGH, NOTE_LOW, Pitch, step_midi};
 /// hear the shuffle.
 pub const DEFAULT_DENSITY: f32 = 0.5;
 
+/// Whether a roll face's randomiser writes a chord progression (`Poly`) or a single-note lead line (`Mono`).
+///
+/// Only the five chord-generating kinds offer the choice; the setting lives on every device's state so a document has one
+/// shape per device.
+#[derive(Copy, Clone, PartialEq, Eq, Debug, Default)]
+pub enum RandomMode {
+    #[default]
+    Poly,
+    Mono,
+}
+
+impl RandomMode {
+    /// Every mode, in the order the catalogue stores them; `POLY` is the launch default.
+    pub const ALL: [RandomMode; 2] = [RandomMode::Poly, RandomMode::Mono];
+
+    /// Where this mode sits in [`Self::ALL`]; the device's atomic and the saved `mono` flag both derive from it.
+    pub fn index(self) -> usize {
+        Self::ALL
+            .iter()
+            .position(|mode| *mode == self)
+            .expect("every mode is in ALL")
+    }
+
+    /// The mode at `index`, clamped: a raw byte past the catalogue reads as the last entry.
+    pub fn from_index(index: usize) -> Self {
+        Self::ALL[index.min(Self::ALL.len() - 1)]
+    }
+
+    /// The saved `mono` boolean: `true` only for [`RandomMode::Mono`].
+    pub fn mono(self) -> bool {
+        match self {
+            RandomMode::Poly => false,
+            RandomMode::Mono => true,
+        }
+    }
+
+    /// The mode a saved `mono` boolean names.
+    pub fn from_mono(mono: bool) -> Self {
+        match mono {
+            false => RandomMode::Poly,
+            true => RandomMode::Mono,
+        }
+    }
+}
+
 /// A whole new pattern: which steps sound, and what they play.
 pub fn randomised(pattern: Pattern, seed: u64, density: f32, scale: Scale) -> Pattern {
     let mut rng = Rng::new(seed);
@@ -782,6 +827,26 @@ mod tests {
                     (pair[1] - pair[0]).abs()
                 );
             }
+        }
+    }
+
+    #[test]
+    fn random_mode_is_a_catalogue_with_poly_as_its_default() {
+        assert_eq!(RandomMode::default(), RandomMode::Poly);
+        assert_eq!(RandomMode::ALL.len(), 2);
+        for (index, mode) in RandomMode::ALL.iter().enumerate() {
+            assert_eq!(mode.index(), index, "{mode:?} is at its own index");
+            assert_eq!(RandomMode::from_index(index), *mode);
+        }
+        assert_eq!(
+            RandomMode::from_index(99),
+            *RandomMode::ALL.last().unwrap(),
+            "an index past the catalogue clamps to the last"
+        );
+        assert!(!RandomMode::Poly.mono());
+        assert!(RandomMode::Mono.mono());
+        for mode in RandomMode::ALL {
+            assert_eq!(RandomMode::from_mono(mode.mono()), mode);
         }
     }
 

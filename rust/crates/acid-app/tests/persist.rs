@@ -12,8 +12,8 @@ use acid_app::persist::{
     session_song_file,
 };
 use acid_app::persist::{
-    ENV_DATA_DIR, Knobs, SAVE_VERSION, SavedDevice, SavedInputs, SavedRepeatRandom, SavedSlot,
-    SavedState, data_dir, load, load_or_default, open, performance_from_saved,
+    ENV_DATA_DIR, Knobs, SAVE_VERSION, SavedDevice, SavedInputs, SavedRandom, SavedRepeatRandom,
+    SavedSlot, SavedState, data_dir, load, load_or_default, open, performance_from_saved,
     performance_layers_from_saved, rack_to_saved, sanitize, save, saved_performance_from_map,
     saved_to_shared, shared_to_saved, unopened_ports, wanted_kits,
 };
@@ -256,6 +256,7 @@ fn the_performance_map_round_trips_and_legacy_cc_map_writes_empty() {
         clip_automation: Vec::new(),
         amp_env: None,
         repeat_random: Default::default(),
+        random: Default::default(),
     }];
     legacy.cc_map = legacy.devices[0].cc_map.clone();
     save(dir.path(), &legacy).unwrap();
@@ -573,59 +574,216 @@ fn the_hover_help_switch_round_trips_and_an_old_file_gets_it_on() {
 }
 
 #[test]
-fn the_randomise_dials_round_trip_and_an_old_file_gets_the_defaults() {
+fn per_device_random_settings_round_trip_through_a_rack_document() {
+    use acid_app::ui::randomise::RandomMode;
+
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let mut indices = vec![0usize];
+    for kind in [
+        DeviceKind::Sampler,
+        DeviceKind::Chopper,
+        DeviceKind::RePlayer,
+        DeviceKind::PolySampler,
+        DeviceKind::Fm,
+        DeviceKind::Juno,
+        DeviceKind::Tx81z,
+    ] {
+        indices.push(rack.add(kind).expect("room for the device"));
+    }
+    let settings = [
+        (0.1f32, Scale::Major, RandomMode::Mono),
+        (0.2, Scale::Minor, RandomMode::Poly),
+        (0.3, Scale::Dorian, RandomMode::Mono),
+        (0.4, Scale::MinorPentatonic, RandomMode::Poly),
+        (0.5, Scale::MajorPentatonic, RandomMode::Mono),
+        (0.6, Scale::Chromatic, RandomMode::Poly),
+        (0.7, Scale::Minor, RandomMode::Mono),
+        (0.8, Scale::Dorian, RandomMode::Poly),
+    ];
+    for (index, (density, scale, mode)) in indices.iter().zip(settings) {
+        let state = &rack.devices()[*index].state;
+        state.set_random_density(density);
+        state.set_random_scale(scale);
+        state.set_random_mode(mode);
+    }
+
+    let saved = rack_to_saved(&rack);
+    for (position, (density, scale, mode)) in settings.iter().enumerate() {
+        assert_eq!(
+            saved.devices[position].random,
+            SavedRandom {
+                density: *density,
+                scale: scale.index() as u8,
+                mono: mode.mono(),
+            },
+            "device {position} writes its own density, scale and mode"
+        );
+    }
+
     let dir = tempfile::tempdir().unwrap();
-    save(
-        dir.path(),
-        &SavedState {
-            density: 0.25,
-            scale: 3,
-            ..Default::default()
-        },
-    )
-    .unwrap();
-    let loaded = load(dir.path()).unwrap().unwrap();
-    assert!((loaded.density - 0.25).abs() < 1e-6, "density survives");
-    assert_eq!(loaded.scale, 3, "the scale survives");
-
-    // A file from before the dials existed gets a half-full chromatic roll, which is where the button started.
-    let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
-    let mut legacy: serde_json::Value = serde_json::from_str(&text).unwrap();
-    let object = legacy.as_object_mut().unwrap();
-    object.remove("density");
-    object.remove("scale");
-    std::fs::write(
-        dir.path().join("state.json"),
-        serde_json::to_vec(&legacy).unwrap(),
-    )
-    .unwrap();
-
-    let loaded = acid_app::persist::load_or_default(dir.path());
-    assert!((loaded.density - acid_app::ui::randomise::DEFAULT_DENSITY).abs() < 1e-6);
-    assert_eq!(loaded.scale, 0, "chromatic");
+    save(dir.path(), &saved).unwrap();
+    let loaded = load_or_default(dir.path());
+    let rebuilt = Rack::from_saved(&loaded);
+    for (position, (density, scale, mode)) in settings.into_iter().enumerate() {
+        let state = &rebuilt.devices()[position].state;
+        assert!(
+            (state.random_density() - density).abs() < 1e-6,
+            "device {position}: density {density} survives the file"
+        );
+        assert_eq!(
+            state.random_scale(),
+            scale,
+            "device {position}: scale survives the file"
+        );
+        assert_eq!(
+            state.random_mode(),
+            mode,
+            "device {position}: mode survives the file"
+        );
+    }
 }
 
 #[test]
-fn a_hand_edited_density_and_scale_are_clamped_into_range() {
+fn saved_random_fields_follow_repeat_random_and_no_session_density_remains() {
+    use acid_app::ui::randomise::RandomMode;
+
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let index = rack.add(DeviceKind::Sampler).expect("room for a sampler");
+    let state = &rack.devices()[index].state;
+    state.set_random_density(0.25);
+    state.set_random_scale(Scale::Dorian);
+    state.set_random_mode(RandomMode::Mono);
+
+    let saved = rack_to_saved(&rack);
+    let device_text = serde_json::to_string(&saved.devices[index]).unwrap();
+    let repeat_random = device_text
+        .find("\"repeat_random\"")
+        .expect("repeat_random is written");
+    let random = device_text.find("\"random\"").expect("random is written");
+    assert!(
+        repeat_random < random,
+        "random is appended after repeat_random: {device_text}"
+    );
+    let tail = &device_text[random..];
+    let density = tail.find("\"density\"").expect("density is written");
+    let scale = tail.find("\"scale\"").expect("scale is written");
+    let mono = tail.find("\"mono\"").expect("mono is written");
+    assert!(density < scale, "density comes before scale");
+    assert!(scale < mono, "scale comes before mono");
+
+    let value = serde_json::to_value(&saved).unwrap();
+    let object = value.as_object().unwrap();
+    assert!(
+        !object.contains_key("density"),
+        "the session document no longer carries a density"
+    );
+    assert!(
+        !object.contains_key("scale"),
+        "the session document no longer carries a scale"
+    );
+}
+
+#[test]
+fn a_document_without_random_fields_opens_every_device_on_the_defaults() {
+    use acid_app::ui::randomise::RandomMode;
+
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let sampler = rack.add(DeviceKind::Sampler).expect("room for a sampler");
+    {
+        let state = &rack.devices()[sampler].state;
+        state.set_random_density(0.9);
+        state.set_random_scale(Scale::Minor);
+        state.set_random_mode(RandomMode::Mono);
+    }
+    let mut value = serde_json::to_value(rack_to_saved(&rack)).unwrap();
+    value["version"] = serde_json::json!(53);
+    for device in value["devices"].as_array_mut().unwrap() {
+        device.as_object_mut().unwrap().remove("random");
+    }
     let dir = tempfile::tempdir().unwrap();
-    save(dir.path(), &SavedState::default()).unwrap();
-    let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
-    let mut wild: serde_json::Value = serde_json::from_str(&text).unwrap();
-    let object = wild.as_object_mut().unwrap();
-    object.insert("density".to_string(), serde_json::json!(7.5));
-    object.insert("scale".to_string(), serde_json::json!(200));
     std::fs::write(
         dir.path().join("state.json"),
-        serde_json::to_vec(&wild).unwrap(),
+        serde_json::to_vec(&value).unwrap(),
     )
     .unwrap();
 
-    let loaded = acid_app::persist::load_or_default(dir.path());
-    assert_eq!(loaded.density, 1.0);
-    assert_eq!(
-        loaded.scale as usize,
-        acid_app::ui::scale::Scale::ALL.len() - 1
+    let opened = load_or_default(dir.path());
+    assert_eq!(opened.version, SAVE_VERSION);
+    for device in &opened.devices {
+        assert_eq!(
+            device.random,
+            SavedRandom::default(),
+            "{} opens on the per-device RANDOM defaults",
+            device.name
+        );
+    }
+    let rebuilt = Rack::from_saved(&opened);
+    for device in rebuilt.devices() {
+        assert!((device.state.random_density() - 0.5).abs() < 1e-6);
+        assert_eq!(device.state.random_scale(), Scale::Chromatic);
+        assert_eq!(device.state.random_mode(), RandomMode::Poly);
+    }
+}
+
+#[test]
+fn missing_random_subfields_default_independently() {
+    let rack = Rack::from_saved(&SavedState::default());
+    let state = &rack.devices()[0].state;
+    state.set_random_density(0.25);
+    state.set_random_scale(Scale::Dorian);
+    state.set_random_mode(acid_app::ui::randomise::RandomMode::Mono);
+    let full = serde_json::to_value(rack_to_saved(&rack)).unwrap();
+
+    for field in ["density", "scale", "mono"] {
+        let mut value = full.clone();
+        for device in value["devices"].as_array_mut().unwrap() {
+            device["random"].as_object_mut().unwrap().remove(field);
+        }
+        let saved: SavedState = serde_json::from_value(value).unwrap();
+        let random = saved.devices[0].random;
+        match field {
+            "density" => {
+                assert!((random.density - 0.5).abs() < 1e-6, "density defaults");
+                assert_eq!(random.scale, Scale::Dorian.index() as u8);
+                assert!(random.mono, "mono survives");
+            }
+            "scale" => {
+                assert!((random.density - 0.25).abs() < 1e-6);
+                assert_eq!(random.scale, 0, "scale defaults to CHROM");
+                assert!(random.mono);
+            }
+            "mono" => {
+                assert!((random.density - 0.25).abs() < 1e-6);
+                assert_eq!(random.scale, Scale::Dorian.index() as u8);
+                assert!(!random.mono, "mono defaults to POLY");
+            }
+            other => panic!("unexpected field {other}"),
+        }
+    }
+}
+
+#[test]
+fn sanitize_repairs_random_settings() {
+    let mut state = SavedState::default();
+    state.devices = vec![a_saved_device(1, "ACID 1", "ACID")];
+    state.devices[0].random = SavedRandom {
+        density: 7.5,
+        scale: 200,
+        mono: true,
+    };
+    sanitize(&mut state);
+    assert_eq!(state.devices[0].random.density, 1.0);
+    assert_eq!(state.devices[0].random.scale as usize, Scale::ALL.len() - 1);
+    assert!(state.devices[0].random.mono, "mono stays a bool");
+
+    state.devices[0].random.density = f32::NAN;
+    state.devices[0].random.scale = 0;
+    sanitize(&mut state);
+    assert!(
+        (state.devices[0].random.density - 0.5).abs() < 1e-6,
+        "a non-finite density lands on the launch default"
     );
+    assert_eq!(state.devices[0].random.scale, 0);
 }
 
 #[test]
@@ -902,14 +1060,14 @@ fn sanitize_trims_bounds_and_deduplicates_binding_sources() {
 /// A newer version is refused by [`acid_app::persist::checked_version`] with its version number; this pin still moves with
 /// every migration.
 #[test]
-fn the_save_version_is_pinned_at_fifty_three() {
-    assert_eq!(SAVE_VERSION, 53, "a bump is a migration, not an edit");
+fn the_save_version_is_pinned_at_fifty_four() {
+    assert_eq!(SAVE_VERSION, 54, "a bump is a migration, not an edit");
 
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &SavedState::default()).unwrap();
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(
-        text.contains("\"version\": 53"),
+        text.contains("\"version\": 54"),
         "the document names the version it was written in"
     );
     // The slot's sample name is appended after its switches, so a version-42 build reads its prefix unchanged.
@@ -2824,6 +2982,11 @@ fn a_saved_device(number: usize, name: &str, kind: &str) -> SavedDevice {
         repeat_random: acid_app::persist::SavedRepeatRandom {
             on: number.is_multiple_of(2),
             bars: (number + 1).min(16) as u8,
+        },
+        random: acid_app::persist::SavedRandom {
+            density: (number % 10) as f32 / 10.0,
+            scale: (number % 6) as u8,
+            mono: number.is_multiple_of(2),
         },
     }
 }
@@ -5841,7 +6004,7 @@ fn a_sample_already_in_the_vocoder_store_is_reused_not_copied() {
 
 #[test]
 fn a_robot_slot_and_its_sample_name_survive_save_and_load() {
-    assert_eq!(SAVE_VERSION, 53, "the save version is pinned at 53");
+    assert_eq!(SAVE_VERSION, 54, "the save version is pinned at 54");
     let data = tempfile::tempdir().unwrap();
     let dir = tempfile::tempdir().unwrap();
     let source = data.path().join("phrase.wav");
@@ -6712,7 +6875,7 @@ fn a_version_46_round_trip_keeps_the_replayer_half_and_long_notes() {
         Some(300),
         "the widened note length survives the load half"
     );
-    assert_eq!(SAVE_VERSION, 53);
+    assert_eq!(SAVE_VERSION, 54);
 
     let text = serde_json::to_string(&saved).unwrap();
     assert!(
@@ -7617,7 +7780,7 @@ fn the_stretch_target_round_trips_and_leaves_older_target_bytes_pinned() {
 }
 
 /// The generic `REPEAT RANDOM` half round-trips on the base `SavedDevice.repeat_random` fields for a non-chopper kind:
-/// `on` and `bars` survive, while the mirrored density and scale are not saved per device and reload at their defaults.
+/// `on` and `bars` survive, and the per-device `RANDOM` dials travel in their own `random` block.
 #[test]
 fn repeat_random_round_trips_on_the_base_half_for_non_chopper_kinds() {
     let mut rack = Rack::from_saved(&SavedState::default());
@@ -7627,8 +7790,8 @@ fn repeat_random_round_trips_on_the_base_half_for_non_chopper_kinds() {
         let state = &rack.devices()[index].state;
         state.set_repeat_random(true);
         state.set_repeat_random_bars(4);
-        state.set_repeat_random_density(0.75);
-        state.set_repeat_random_scale(Scale::Minor);
+        state.set_random_density(0.75);
+        state.set_random_scale(Scale::Minor);
     }
 
     for &index in &indices {
@@ -7667,13 +7830,15 @@ fn repeat_random_round_trips_on_the_base_half_for_non_chopper_kinds() {
             saved.kind
         );
         assert!(
-            (rebuilt.repeat_random_density() - 0.5).abs() < 1e-6,
-            "density is not part of the saved per-device half"
+            (rebuilt.random_density() - 0.75).abs() < 1e-6,
+            "{} reloads its own density",
+            saved.kind
         );
         assert_eq!(
-            rebuilt.repeat_random_scale(),
-            Scale::Chromatic,
-            "scale is not part of the saved per-device half"
+            rebuilt.random_scale(),
+            Scale::Minor,
+            "{} reloads its own scale",
+            saved.kind
         );
     }
 }

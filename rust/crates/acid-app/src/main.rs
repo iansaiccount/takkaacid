@@ -157,10 +157,6 @@ fn main() -> eframe::Result {
     let saved_eco = saved.eco;
     let eco = Arc::new(std::sync::atomic::AtomicBool::new(saved_eco));
     let eco_for_mixer = Arc::clone(&eco);
-    // The randomise dials are panel state too, so they travel the same way.
-    let saved_density = saved.density.clamp(0.0, 1.0);
-    let saved_scale = panel_ui::scale::Scale::from_index(saved.scale as usize);
-    seed_repeat_random_dials(&rack, saved_density, saved_scale);
     // Every drum machine's kit, by device index: the name is not resolved to samples until there is a running device to say
     // what rate to decode at. *Which* machines want one is `persist`'s answer, because it is a property of the document.
     let saved_kits: Vec<(usize, String)> = persist::wanted_kits(&saved);
@@ -202,13 +198,10 @@ fn main() -> eframe::Result {
                 },
                 // A first run or a recovered crash has nothing on disk, so the lamp says "keep me" until the player does.
                 dirty: first_run || recovered,
-                // The hover-help switch and the randomise dials the last session was left with.
+                // The hover-help switch the last session was left with.
                 tooltips: saved_tooltips,
                 autosave: saved_autosave,
                 eco: saved_eco,
-                density: saved_density,
-                scale: saved_scale,
-                scale_knob: panel_ui::scale::scale_position(saved_scale),
                 performance: rack.performance_arc(),
                 ..Default::default()
             };
@@ -487,16 +480,6 @@ fn roll_seed() -> u64 {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|elapsed| elapsed.as_nanos() as u64)
         .unwrap_or(1)
-}
-
-/// Publish the session's randomise dials into every device's mirrored `REPEAT RANDOM` controls, so a machine that is not on
-/// the face still rolls with the session's `DENSITY` and `SCALE`. The face keeps the focused device current frame by frame;
-/// this seeds the rack whenever the panel's dials are set from a document instead.
-fn seed_repeat_random_dials(rack: &device::Rack, density: f32, scale: panel_ui::scale::Scale) {
-    for device in rack.devices() {
-        device.state.set_repeat_random_density(density);
-        device.state.set_repeat_random_scale(scale);
-    }
 }
 
 /// Apply a change of the eco flag — the panel's own and the one the mixer factory reads — and say whether the stream has to be
@@ -1518,15 +1501,6 @@ impl TakkaApp {
                                 self.panel.tooltips = demo.state.tooltips;
                                 self.panel.autosave = demo.state.autosave;
                                 self.set_eco(demo.state.eco);
-                                self.panel.set_density(demo.state.density);
-                                self.panel.set_scale(panel_ui::scale::Scale::from_index(
-                                    demo.state.scale as usize,
-                                ));
-                                seed_repeat_random_dials(
-                                    &self.rack,
-                                    self.panel.density,
-                                    self.panel.scale,
-                                );
                             }
                         }
                         device::DeviceKind::Drums => {
@@ -3408,10 +3382,6 @@ impl TakkaApp {
         self.panel.tooltips = saved.tooltips;
         self.panel.autosave = saved.autosave;
         self.set_eco(saved.eco);
-        self.panel.set_density(saved.density);
-        self.panel
-            .set_scale(panel_ui::scale::Scale::from_index(saved.scale as usize));
-        seed_repeat_random_dials(&self.rack, self.panel.density, self.panel.scale);
         if let Some(port) = saved.midi_input.clone() {
             // Added to the set rather than replacing it: the file names one port, and dropping the player's other
             // controllers because a song remembered one of them would be a surprise.
@@ -3677,8 +3647,6 @@ impl TakkaApp {
         saved.tooltips = self.panel.tooltips;
         saved.autosave = self.panel.autosave;
         saved.eco = self.panel.eco;
-        saved.density = self.panel.density;
-        saved.scale = self.panel.scale.index() as u8;
         saved
     }
 

@@ -109,6 +109,7 @@ fn a_saved_device(
         replayer: Default::default(),
         chopper: Default::default(),
         repeat_random: Default::default(),
+        random: Default::default(),
         clip_automation: Vec::new(),
         amp_env: None,
     }
