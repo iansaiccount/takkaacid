@@ -141,9 +141,14 @@ fn a_new_song_starts_from_the_starter_phrase_and_nothing_else() {
         song.version, SAVE_VERSION,
         "a new song is written in today's format"
     );
-    assert_eq!(*song.bank.get(0), acid_core::factory::starter());
+    assert_eq!(*song.devices[0].bank.get(0), acid_core::factory::starter());
     assert!(
-        song.bank.get(1).steps.iter().all(|step| !step.on),
+        song.devices[0]
+            .bank
+            .get(1)
+            .steps
+            .iter()
+            .all(|step| !step.on),
         "only the first pattern carries notes"
     );
     assert!((song.bpm - acid_core::timing::DEFAULT_BPM).abs() < 1e-6);
@@ -195,7 +200,7 @@ fn a_free_name_is_the_wanted_one_or_a_numbered_neighbour() {
 }
 
 #[test]
-fn the_performance_map_round_trips_and_legacy_cc_map_writes_empty() {
+fn the_performance_map_round_trips_through_json() {
     use acid_app::midi::performance::{DeviceScope, MidiInput, PerformanceTarget};
 
     let dir = tempfile::tempdir().unwrap();
@@ -226,67 +231,7 @@ fn the_performance_map_round_trips_and_legacy_cc_map_writes_empty() {
         }),
         "a learned rig survives a restart"
     );
-    assert!(
-        loaded.cc_map.is_empty(),
-        "v30 writes the legacy flat map empty"
-    );
-
-    // A v29 file with a learned value migrates to explicit device targets and keeps the learned CC.
-    let mut legacy = SavedState::default();
-    legacy.version = 29;
-    legacy.devices = vec![acid_app::persist::SavedDevice {
-        number: 1,
-        name: "ACID 1".to_string(),
-        kind: "ACID".to_string(),
-        scheme: "BLACK".to_string(),
-        inputs: SavedInputs::everything(),
-        bank: PatternBank::factory(),
-        knobs: Knobs::default(),
-        swing: 0.0,
-        cc_map: vec![20, 3, 22, 71, 76, 75, 5, 7, 72, 21, 73],
-        kit: None,
-        mix: Default::default(),
-        sampler: Default::default(),
-        muted: false,
-        fm: Default::default(),
-        juno: Default::default(),
-        tx81z: Default::default(),
-        replayer: Default::default(),
-        chopper: Default::default(),
-        clip_automation: Vec::new(),
-        amp_env: None,
-        repeat_random: Default::default(),
-        random: Default::default(),
-    }];
-    legacy.cc_map = legacy.devices[0].cc_map.clone();
-    save(dir.path(), &legacy).unwrap();
-    let mut loaded = load(dir.path()).unwrap().unwrap();
-    sanitize(&mut loaded);
-    let loaded = loaded.upgraded();
-    let map = performance_from_saved(&loaded.performance);
-    assert_eq!(
-        map.input_for_target(PerformanceTarget::Knob {
-            device: DeviceScope::Device(1),
-            knob: acid_app::knobs::Knob::Cutoff,
-        }),
-        Some(MidiInput::Cc {
-            channel: None,
-            cc: 22
-        }),
-        "a v29 learned value keeps its CC"
-    );
-    assert_eq!(
-        loaded
-            .performance
-            .bindings
-            .iter()
-            .filter(|binding| binding.target == acid_app::persist::SavedTarget::Tempo)
-            .count(),
-        1,
-        "the tempo map collapses to one rack binding"
-    );
 }
-
 #[test]
 fn a_map_learned_after_a_template_saves_and_reloads_as_custom() {
     use acid_app::midi::performance::{MidiInput, PerformanceTarget};
@@ -304,7 +249,7 @@ fn a_map_learned_after_a_template_saves_and_reloads_as_custom() {
     let saved = rack_to_saved(&rack);
     assert_eq!(saved.performance.template, None);
     save(dir.path(), &saved).unwrap();
-    let loaded = sanitize_and_upgrade(load(dir.path()).unwrap().unwrap());
+    let loaded = sanitized(load(dir.path()).unwrap().unwrap());
     assert_eq!(loaded.performance.template, None);
     let map = performance_from_saved(&loaded.performance);
     assert_eq!(
@@ -316,148 +261,9 @@ fn a_map_learned_after_a_template_saves_and_reloads_as_custom() {
     );
 }
 
-fn sanitize_and_upgrade(mut state: SavedState) -> SavedState {
+fn sanitized(mut state: SavedState) -> SavedState {
     sanitize(&mut state);
-    state.upgraded()
-}
-
-#[test]
-fn a_map_from_before_the_waveform_knob_keeps_every_fader_it_had() {
-    // Seven entries is a map written when the switch could not be taught. The waveform's controller is prefixed and
-    // nothing else moves: a fader that taught CUT OFF must still be CUT OFF after the upgrade.
-    let dir = tempfile::tempdir().unwrap();
-    save(dir.path(), &SavedState::default()).unwrap();
-    let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
-    let mut legacy: serde_json::Value = serde_json::from_str(&text).unwrap();
-    let object = legacy.as_object_mut().unwrap();
-    object.insert("version".to_string(), serde_json::json!(4));
-    object.insert(
-        "cc_map".to_string(),
-        serde_json::json!([10, 11, 12, 13, 14, 15, 16]),
-    );
-    std::fs::write(
-        dir.path().join("state.json"),
-        serde_json::to_vec(&legacy).unwrap(),
-    )
-    .unwrap();
-
-    // `load_or_default` is what the app runs at startup, and it is where the migration happens.
-    let loaded = acid_app::persist::load_or_default(dir.path());
-    assert!(loaded.cc_map.is_empty(), "v30 saves the legacy map empty");
-    let map = performance_from_saved(&loaded.performance);
-    let input = |knob| {
-        map.input_for_target(acid_app::midi::performance::PerformanceTarget::Knob {
-            device: acid_app::midi::performance::DeviceScope::Device(1),
-            knob,
-        })
-    };
-    assert_eq!(
-        input(acid_app::knobs::Knob::Waveform),
-        Some(acid_app::midi::performance::MidiInput::Cc {
-            channel: None,
-            cc: 20
-        }),
-        "the switch gains its controller"
-    );
-    assert_eq!(
-        input(acid_app::knobs::Knob::Cutoff),
-        Some(acid_app::midi::performance::MidiInput::Cc {
-            channel: None,
-            cc: 11
-        }),
-        "the learned cutoff keeps its slot"
-    );
-    assert_eq!(loaded.version, SAVE_VERSION);
-}
-
-#[test]
-fn a_map_from_before_the_pattern_selector_keeps_every_learned_fader() {
-    // Eight entries is a map from the build before the pattern selector and the learnable tempo: both are appended, so
-    // nothing that already had a slot may move.
-    let dir = tempfile::tempdir().unwrap();
-    save(dir.path(), &SavedState::default()).unwrap();
-    let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
-    let mut legacy: serde_json::Value = serde_json::from_str(&text).unwrap();
-    let object = legacy.as_object_mut().unwrap();
-    object.insert("version".to_string(), serde_json::json!(5));
-    object.insert(
-        "cc_map".to_string(),
-        serde_json::json!([30, 31, 32, 33, 34, 35, 36, 37]),
-    );
-    std::fs::write(
-        dir.path().join("state.json"),
-        serde_json::to_vec(&legacy).unwrap(),
-    )
-    .unwrap();
-
-    let loaded = acid_app::persist::load_or_default(dir.path());
-    let map = performance_from_saved(&loaded.performance);
-    assert_eq!(
-        map.input_for_target(acid_app::midi::performance::PerformanceTarget::Tempo),
-        Some(acid_app::midi::performance::MidiInput::Cc {
-            channel: None,
-            cc: 72
-        }),
-        "tempo is appended and reaches the rack"
-    );
-    assert_eq!(
-        map.input_for_target(acid_app::midi::performance::PerformanceTarget::Knob {
-            device: acid_app::midi::performance::DeviceScope::Device(1),
-            knob: acid_app::knobs::Knob::Cutoff,
-        }),
-        Some(acid_app::midi::performance::MidiInput::Cc {
-            channel: None,
-            cc: 32
-        }),
-        "the eight learned faders stay put"
-    );
-    assert_eq!(loaded.version, SAVE_VERSION);
-}
-
-#[test]
-fn a_map_from_before_the_shuffle_knob_keeps_every_fader_it_had() {
-    // Ten entries is a map from the build before the shuffle could be taught. Swing is appended at slot ten, so every
-    // existing controller keeps its knob and a rig that already drove the shuffle keeps driving it.
-    let dir = tempfile::tempdir().unwrap();
-    save(dir.path(), &SavedState::default()).unwrap();
-    let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
-    let mut legacy: serde_json::Value = serde_json::from_str(&text).unwrap();
-    let object = legacy.as_object_mut().unwrap();
-    object.insert("version".to_string(), serde_json::json!(7));
-    object.insert(
-        "cc_map".to_string(),
-        serde_json::json!([40, 41, 42, 43, 44, 45, 46, 47, 48, 49]),
-    );
-    std::fs::write(
-        dir.path().join("state.json"),
-        serde_json::to_vec(&legacy).unwrap(),
-    )
-    .unwrap();
-
-    let loaded = acid_app::persist::load_or_default(dir.path());
-    let map = performance_from_saved(&loaded.performance);
-    assert_eq!(
-        map.input_for_target(acid_app::midi::performance::PerformanceTarget::Swing {
-            device: acid_app::midi::performance::DeviceScope::Device(1),
-        }),
-        Some(acid_app::midi::performance::MidiInput::Cc {
-            channel: None,
-            cc: 73
-        }),
-        "the shuffle gains its controller"
-    );
-    assert_eq!(
-        map.input_for_target(acid_app::midi::performance::PerformanceTarget::Knob {
-            device: acid_app::midi::performance::DeviceScope::Device(1),
-            knob: acid_app::knobs::Knob::Accent,
-        }),
-        Some(acid_app::midi::performance::MidiInput::Cc {
-            channel: None,
-            cc: 46
-        }),
-        "every learned fader keeps its slot"
-    );
-    assert_eq!(loaded.version, SAVE_VERSION);
+    state
 }
 
 #[test]
@@ -465,16 +271,11 @@ fn every_wave_survives_a_round_trip() {
     // The switch used to be clipped to two faces on load, which turned SINE and TRIANGLE into SQUARE.
     let dir = tempfile::tempdir().unwrap();
     for wave in acid_core::oscillator::Waveform::ALL {
-        let saved = SavedState {
-            knobs: Knobs {
-                waveform: wave.index() as u8,
-                ..Knobs::default()
-            },
-            ..Default::default()
-        };
+        let mut saved = SavedState::default();
+        saved.devices[0].knobs.waveform = wave.index() as u8;
         save(dir.path(), &saved).unwrap();
         assert_eq!(
-            load(dir.path()).unwrap().unwrap().knobs.waveform,
+            load(dir.path()).unwrap().unwrap().devices[0].knobs.waveform,
             wave.index() as u8,
             "{wave:?} came back as another wave"
         );
@@ -492,18 +293,18 @@ fn state_round_trips_through_json() {
     let dir = tempfile::tempdir().unwrap();
     let mut saved = SavedState {
         bpm: 143.0,
-        swing: 0.25,
         ..Default::default()
     };
-    saved.knobs.cutoff = 0.42;
-    saved.bank.select(5);
+    saved.devices[0].swing = 0.25;
+    saved.devices[0].knobs.cutoff = 0.42;
+    saved.devices[0].bank.select(5);
     save(dir.path(), &saved).unwrap();
 
     let back = load(dir.path()).unwrap().expect("state.json should exist");
     assert!((back.bpm - 143.0).abs() < 1e-6);
-    assert!((back.swing - 0.25).abs() < 1e-6);
-    assert!((back.knobs.cutoff - 0.42).abs() < 1e-6);
-    assert_eq!(back.bank.current(), 5);
+    assert!((back.devices[0].swing - 0.25).abs() < 1e-6);
+    assert!((back.devices[0].knobs.cutoff - 0.42).abs() < 1e-6);
+    assert_eq!(back.devices[0].bank.current(), 5);
 }
 
 #[test]
@@ -787,12 +588,12 @@ fn sanitize_repairs_random_settings() {
 }
 
 #[test]
-fn a_saved_file_names_its_version_and_an_old_one_upgrades_to_it() {
+fn a_saved_file_names_its_version_and_missing_ones_open_current() {
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &SavedState::default()).unwrap();
     assert_eq!(load(dir.path()).unwrap().unwrap().version, SAVE_VERSION);
 
-    // A file written before the field existed: it loads, and comes back versioned.
+    // A file written before the field existed loads and opens current.
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     let mut legacy: serde_json::Value = serde_json::from_str(&text).unwrap();
     legacy.as_object_mut().unwrap().remove("version");
@@ -803,38 +604,14 @@ fn a_saved_file_names_its_version_and_an_old_one_upgrades_to_it() {
     .unwrap();
     let old = load(dir.path()).unwrap().unwrap();
     assert_eq!(old.version, 0, "no field, no version");
-    let upgraded = acid_app::persist::load_or_default(dir.path());
-    assert_eq!(upgraded.version, SAVE_VERSION, "loading upgrades it");
+    let opened = acid_app::persist::load_or_default(dir.path());
+    assert_eq!(
+        opened.version, SAVE_VERSION,
+        "opening stamps the current version"
+    );
 }
-
 #[test]
-fn a_v31_performance_block_loads_as_one_layer_and_multi_layers_round_trip() {
-    // A v31 file has no `extra_layers`; its primary fields are one layer, unchanged by the v32 reader.
-    let mut rack = Rack::from_saved(&SavedState::default());
-    rack.apply_template(acid_app::midi::templates::by_name("E-MU Xboard25").unwrap());
-    let saved = rack_to_saved(&rack);
-    let mut value = serde_json::to_value(&saved).unwrap();
-    value["version"] = serde_json::json!(31);
-    value["performance"]
-        .as_object_mut()
-        .unwrap()
-        .remove("extra_layers");
-    let dir = tempfile::tempdir().unwrap();
-    std::fs::write(
-        dir.path().join("state.json"),
-        serde_json::to_vec(&value).unwrap(),
-    )
-    .unwrap();
-    let opened = open(dir.path()).state;
-    assert_eq!(opened.version, SAVE_VERSION, "a v31 file upgrades to 33");
-    assert!(opened.performance.extra_layers.is_empty());
-    let layers = performance_layers_from_saved(&opened.performance);
-    assert_eq!(layers.len(), 1);
-    assert_eq!(layers[0].template.as_deref(), Some("E-MU Xboard25"));
-    assert_eq!(layers[0].port_match.as_deref(), Some("Xboard25"));
-    assert!(!layers[0].bindings.is_empty());
-
-    // A multi-layer document must carry `extra_layers` through JSON serde, not only through the Rust struct.
+fn performance_layers_round_trip_through_json() {
     let mut multi = Rack::from_saved(&SavedState::default());
     multi.apply_template(acid_app::midi::templates::by_name("Akai APC40 Mk1").unwrap());
     multi.apply_template(acid_app::midi::templates::by_name("E-MU Xboard25").unwrap());
@@ -856,7 +633,6 @@ fn a_v31_performance_block_loads_as_one_layer_and_multi_layers_round_trip() {
         vec![Some("Akai APC40 Mk1"), Some("E-MU Xboard25")]
     );
 }
-
 #[test]
 fn sanitize_repairs_and_caps_extra_performance_layers() {
     use acid_app::midi::performance::MAX_LAYERS;
@@ -949,7 +725,7 @@ fn sanitize_repairs_and_caps_extra_performance_layers() {
 }
 
 #[test]
-fn controller_sources_load_from_v32_without_one_and_round_trip_in_v33() {
+fn controller_sources_round_trip_through_save_and_load() {
     let mut rack = Rack::from_saved(&SavedState::default());
     rack.apply_template(acid_app::midi::templates::by_name("E-MU Xboard25").unwrap());
     let saved = rack_to_saved(&rack);
@@ -963,7 +739,7 @@ fn controller_sources_load_from_v32_without_one_and_round_trip_in_v33() {
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(
         text.contains("\"source\": \"E-MU Xboard25\""),
-        "v33 writes the source field"
+        "the source field is written into the file"
     );
     let loaded =
         performance_layers_from_saved(&load(dir.path()).unwrap().expect("state loads").performance);
@@ -971,40 +747,7 @@ fn controller_sources_load_from_v32_without_one_and_round_trip_in_v33() {
         loaded[0].bindings[0].source.as_deref(),
         Some("E-MU Xboard25")
     );
-
-    // A v32 file has no per-binding source: it loads silently with None and the layer fallback still names the controller.
-    let mut value = serde_json::to_value(&saved).unwrap();
-    value["version"] = serde_json::json!(32);
-    if let Some(bindings) = value["performance"]["bindings"].as_array_mut() {
-        for binding in bindings {
-            binding.as_object_mut().unwrap().remove("source");
-        }
-    }
-    let dir = tempfile::tempdir().unwrap();
-    std::fs::write(
-        dir.path().join("state.json"),
-        serde_json::to_vec(&value).unwrap(),
-    )
-    .unwrap();
-    let opened = open(dir.path()).state;
-    assert_eq!(opened.version, SAVE_VERSION, "v32 upgrades to 33");
-    let layers = performance_layers_from_saved(&opened.performance);
-    assert_eq!(layers.len(), 1);
-    assert_eq!(layers[0].template.as_deref(), Some("E-MU Xboard25"));
-    assert!(
-        layers[0]
-            .bindings
-            .iter()
-            .all(|binding| binding.source.is_none()),
-        "a v32 file has no stored source"
-    );
-    assert_eq!(
-        layers[0].bindings[0].source_label(&layers[0]),
-        "E-MU Xboard25",
-        "the card falls back to the layer's template for an old file"
-    );
 }
-
 #[test]
 fn sanitize_trims_bounds_and_deduplicates_binding_sources() {
     use acid_app::persist::{SavedBinding, SavedInput, SavedPerformance, SavedTarget};
@@ -1054,14 +797,12 @@ fn sanitize_trims_bounds_and_deduplicates_binding_sources() {
     );
 }
 
-/// The version number is part of the file's contract, not housekeeping: it is what a later build reads to know a document
-/// it cannot handle, and what a reader of a diff sees to know a migration was meant. Pinning the number here is what makes
-/// an accidental bump fail the suite instead of passing every test that compares a file against `SAVE_VERSION` itself.
-/// A newer version is refused by [`acid_app::persist::checked_version`] with its version number; this pin still moves with
-/// every migration.
+/// The version number is part of the file's contract: it is what a later build reads to know a document it cannot
+/// handle. Pinning it here makes an accidental bump fail the suite instead of passing every test that compares a file
+/// against `SAVE_VERSION` itself.
 #[test]
 fn the_save_version_is_pinned_at_fifty_four() {
-    assert_eq!(SAVE_VERSION, 54, "a bump is a migration, not an edit");
+    assert_eq!(SAVE_VERSION, 54, "a bump is a format change");
 
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &SavedState::default()).unwrap();
@@ -1070,7 +811,6 @@ fn the_save_version_is_pinned_at_fifty_four() {
         text.contains("\"version\": 54"),
         "the document names the version it was written in"
     );
-    // The slot's sample name is appended after its switches, so a version-42 build reads its prefix unchanged.
     assert!(
         text.contains("\"sample\": null"),
         "a slot with no vocoder sample writes the field absent-as-null"
@@ -1079,24 +819,29 @@ fn the_save_version_is_pinned_at_fifty_four() {
         text.find("\"switches\"").unwrap() < text.find("\"sample\"").unwrap(),
         "the sample name comes after the switches inside a slot"
     );
-    // `devices` is appended after every field a version-11 build knows, so its prefix — `kit` included — still reads.
-    assert!(
-        text.find("\"kit\"").unwrap() < text.find("\"devices\"").unwrap(),
-        "the device list comes after the flat mirror, and a session with no kit still names one"
-    );
-    // The rack's mix is appended after the device list, so a version-14 build reads every field it knows in the order it wrote
-    // them and a version-15 file is its own prefix plus one field.
     assert!(
         text.find("\"devices\"").unwrap() < text.find("\"global\"").unwrap(),
         "the rack's mix comes after the device list"
     );
     assert!(
         text.find("\"global\"").unwrap() < text.find("\"performance\"").unwrap(),
-        "the rack's performance map is appended after the rack's mix"
+        "the rack's performance map comes after the rack's mix"
     );
     assert!(
-        text.contains("\"devices\": []"),
-        "one device is the empty list: the mirror above is the machine, and `sanitize` builds it back from there"
+        text.find("\"performance\"").unwrap() < text.find("\"arrangement\"").unwrap(),
+        "the arrangement comes after the performance map"
+    );
+    assert!(
+        text.contains("\"devices\": ["),
+        "the current document carries its rack device list"
+    );
+    assert!(
+        !text.contains("\"cc_map\""),
+        "no legacy controller map is written"
+    );
+    assert!(
+        text.find("\"random\"").unwrap() > text.find("\"repeat_random\"").unwrap(),
+        "per-device RANDOM settings follow repeat_random"
     );
 }
 
@@ -1152,58 +897,6 @@ fn the_lock_targets_round_trip_through_the_save_file() {
         round.bindings.iter().map(|b| b.target).collect::<Vec<_>>(),
         targets
     );
-}
-
-#[test]
-fn a_v43_document_opens_with_no_lock_bindings() {
-    use acid_app::midi::performance::{PerformanceMap, PerformanceTarget};
-    let dir = tempfile::tempdir().unwrap();
-    let mut saved = SavedState::default();
-    saved.version = 43;
-    saved.performance = saved_performance_from_map(&PerformanceMap::default());
-    save(dir.path(), &saved).unwrap();
-    let opened = load_or_default(dir.path());
-    assert_eq!(opened.version, SAVE_VERSION);
-    let map = performance_from_saved(&opened.performance);
-    assert!(!map.bindings.is_empty(), "its bindings still load");
-    assert!(
-        map.bindings.iter().all(|binding| !matches!(
-            binding.target,
-            PerformanceTarget::KeyboardLock { .. } | PerformanceTarget::AutomationLock { .. }
-        )),
-        "a v43 document carries no lock bindings"
-    );
-}
-
-/// A version-44 document still opens in this build: eight devices is a new capacity, not a new shape for the four
-/// machines an older file carries.
-#[test]
-fn a_v44_document_still_opens_with_its_four_devices() {
-    let mut rack = Rack::from_saved(&SavedState::default());
-    for (index, name) in ["ONE", "TWO", "THREE", "FOUR"].iter().enumerate() {
-        if index > 0 {
-            rack.add(DeviceKind::Acid).expect("room for four");
-        }
-        rack.rename(index, name);
-    }
-    let mut saved = rack_to_saved(&rack);
-    saved.version = 44;
-    let dir = tempfile::tempdir().unwrap();
-    save(dir.path(), &saved).unwrap();
-
-    let loaded = load(dir.path()).unwrap().expect("a v44 file loads");
-    assert_eq!(loaded.version, 44, "the file keeps the version it wrote");
-    let opened = acid_app::persist::open(dir.path());
-    assert_eq!(opened.refused, None);
-    assert!(!opened.first_run);
-    assert_eq!(opened.state.version, SAVE_VERSION);
-    let names: Vec<&str> = opened
-        .state
-        .devices
-        .iter()
-        .map(|device| device.name.as_str())
-        .collect();
-    assert_eq!(names, ["ONE", "TWO", "THREE", "FOUR"]);
 }
 
 /// Eight machines survive the save file whole, in order, with their numbers and colours, and a reloaded rack holds all
@@ -1268,164 +961,6 @@ fn eight_devices_round_trip_through_the_save_file() {
 }
 
 #[test]
-fn a_v36_device_with_an_empty_port_list_upgrades_to_all_ports() {
-    use acid_app::midi::route::{Channel, Ports, Role};
-    let mut state = SavedState::default();
-    state.version = 36;
-    let mut empty = SavedDevice::from_mirror(&state);
-    empty.inputs = SavedInputs {
-        ports: Ports::Named(Vec::new()),
-        channel: Channel::All,
-        role: Role::PlayAndControl,
-    };
-    let mut named = empty.clone();
-    named.number = 2;
-    named.inputs.ports = Ports::Named(vec!["Xboard".into()]);
-    state.devices = vec![empty, named];
-    let upgraded = state.upgraded();
-    assert_eq!(upgraded.version, SAVE_VERSION);
-    assert_eq!(upgraded.devices[0].inputs.ports, Ports::All);
-    assert_eq!(
-        upgraded.devices[1].inputs.ports,
-        Ports::Named(vec!["Xboard".into()])
-    );
-
-    // A current-version explicit empty list stays silent.
-    let mut current = SavedState::default();
-    current.version = SAVE_VERSION;
-    let mut silent = SavedDevice::from_mirror(&current);
-    silent.inputs.ports = Ports::Named(Vec::new());
-    current.devices = vec![silent];
-    let upgraded = current.upgraded();
-    assert_eq!(upgraded.devices[0].inputs.ports, Ports::Named(Vec::new()));
-    let rack = Rack::from_saved(&upgraded);
-    assert_eq!(rack.inputs(0), Some(&InputFilter::silent()));
-    assert!(!rack.inputs(0).unwrap().hears("Xboard", 0));
-}
-
-#[test]
-fn a_v36_rack_document_upgrades_its_empty_ports_to_all() {
-    let rack = Rack::from_saved(&SavedState::default());
-    let mut document = RackDocument::of(&rack);
-    document.version = 36;
-    document.devices[0].inputs.ports = Ports::Named(Vec::new());
-    let dir = tempfile::tempdir().unwrap();
-    save_rack(dir.path(), "Old Rack", &document).unwrap();
-    let loaded = load_rack(dir.path(), "Old Rack").unwrap();
-    assert_eq!(loaded.version, SAVE_VERSION);
-    assert_eq!(loaded.devices[0].inputs.ports, Ports::All);
-}
-
-#[test]
-fn a_v37_rack_document_shifts_its_midi_effect_kinds() {
-    let mut rack = Rack::from_saved(&SavedState::default());
-    let sampler = rack.add(DeviceKind::Sampler).expect("a sampler fits");
-    let mut document = RackDocument::of(&rack);
-    document.version = 37;
-    document.devices[0].mix.slots[0].kind = 7;
-    document.devices[0].mix.slots[1].kind = 8;
-    document.devices[sampler].mix.slots[0].kind = 9;
-    let dir = tempfile::tempdir().unwrap();
-    save_rack(dir.path(), "Old Rack", &document).unwrap();
-
-    let loaded = load_rack(dir.path(), "Old Rack").unwrap();
-    assert_eq!(loaded.version, SAVE_VERSION);
-    assert_eq!(
-        loaded.devices[0].mix.slots[0].kind,
-        EffectKind::MidiDelay.index() as u8
-    );
-    assert_eq!(
-        loaded.devices[0].mix.slots[1].kind,
-        EffectKind::Chord.index() as u8
-    );
-    assert_eq!(
-        loaded.devices[sampler].mix.slots[0].kind,
-        EffectKind::Arpeggiator.index() as u8
-    );
-
-    let recalled = loaded.into_saved();
-    let rebuilt = Rack::from_saved(&recalled);
-    assert_eq!(
-        rebuilt.devices()[0].state.slots[0].kind(),
-        EffectKind::MidiDelay
-    );
-    assert_eq!(
-        rebuilt.devices()[0].state.slots[1].kind(),
-        EffectKind::Chord
-    );
-    assert_eq!(
-        rebuilt.devices()[sampler].state.slots[0].kind(),
-        EffectKind::Arpeggiator
-    );
-}
-
-/// A version-24 document has no `retrigger` field on either LFO. It opens at the current version with every retrigger `OFF`.
-#[test]
-fn a_v24_document_opens_with_lfo_retrigger_off() {
-    use acid_app::device::DeviceKind;
-    use acid_core::lfo::{Dest, Setting, Shape};
-
-    let dir = tempfile::tempdir().unwrap();
-    let mut rack = Rack::from_saved(&SavedState::default());
-    let index = rack.add(DeviceKind::Sampler).expect("a sampler fits");
-    rack.devices()[index].state.set_lfo(
-        0,
-        Setting {
-            rate: 0.7,
-            shape: Shape::Square,
-            dest: Dest::Amp,
-            depth: 0.65,
-            retrigger: 4,
-            on: true,
-        },
-    );
-    let mut saved = rack_to_saved(&rack);
-    saved.version = 24;
-    let mut value = serde_json::to_value(&saved).unwrap();
-    fn strip_retrigger(value: &mut serde_json::Value, removed: &mut usize) {
-        match value {
-            serde_json::Value::Object(map) => {
-                if map.remove("retrigger").is_some() {
-                    *removed += 1;
-                }
-                for child in map.values_mut() {
-                    strip_retrigger(child, removed);
-                }
-            }
-            serde_json::Value::Array(items) => {
-                for item in items {
-                    strip_retrigger(item, removed);
-                }
-            }
-            _ => {}
-        }
-    }
-    let mut removed = 0;
-    strip_retrigger(&mut value, &mut removed);
-    assert!(
-        removed > 0,
-        "the fixture removes the retrigger field from saved LFOs"
-    );
-    value["version"] = serde_json::json!(24);
-    std::fs::write(
-        dir.path().join("state.json"),
-        serde_json::to_vec(&value).unwrap(),
-    )
-    .unwrap();
-
-    let opened = load_or_default(dir.path());
-    assert_eq!(opened.version, SAVE_VERSION, "loading upgrades it to 29");
-    assert!(
-        opened
-            .devices
-            .iter()
-            .flat_map(|device| device.sampler.lfos.iter())
-            .all(|lfo| lfo.retrigger == 0),
-        "a v24 file opens with every LFO retrigger off"
-    );
-}
-
-#[test]
 fn an_over_large_saved_retrigger_clamps_to_sixty_four() {
     use acid_app::persist::SavedLfo;
     use acid_core::lfo::{RETRIGGER_MAX, Setting};
@@ -1438,66 +973,6 @@ fn an_over_large_saved_retrigger_clamps_to_sixty_four() {
     assert_eq!(
         setting.retrigger, RETRIGGER_MAX,
         "a saved count past the catalogue clamps to its top"
-    );
-}
-
-/// A version-25 document saved the four original destination indices. Opening it at the current version keeps each byte's meaning.
-#[test]
-fn a_v25_document_opens_with_its_lfo_destinations_unchanged() {
-    use acid_app::device::DeviceKind;
-    use acid_core::lfo::{Dest, Setting, Shape};
-
-    let dir = tempfile::tempdir().unwrap();
-    let mut rack = Rack::from_saved(&SavedState::default());
-    let index = rack.add(DeviceKind::Sampler).expect("a sampler fits");
-    rack.devices()[index].state.set_lfo(
-        0,
-        Setting {
-            rate: 0.6,
-            shape: Shape::Triangle,
-            dest: Dest::Cutoff,
-            depth: 0.8,
-            retrigger: 2,
-            on: true,
-        },
-    );
-    rack.devices()[index].state.set_lfo(
-        1,
-        Setting {
-            rate: 0.3,
-            shape: Shape::Saw,
-            dest: Dest::Pan,
-            depth: 0.9,
-            retrigger: 0,
-            on: true,
-        },
-    );
-    let mut value = serde_json::to_value(rack_to_saved(&rack)).unwrap();
-    value["version"] = serde_json::json!(25);
-    std::fs::write(
-        dir.path().join("state.json"),
-        serde_json::to_vec(&value).unwrap(),
-    )
-    .unwrap();
-
-    let opened = load_or_default(dir.path());
-    assert_eq!(
-        opened.version, SAVE_VERSION,
-        "loading a v25 file upgrades to the current version"
-    );
-    let lfos = &opened.devices[index].sampler.lfos;
-    assert_eq!(lfos[0].dest, Dest::Cutoff.index() as u8);
-    assert_eq!(lfos[1].dest, Dest::Pan.index() as u8);
-    assert!((lfos[0].depth - 0.8).abs() < 1e-6);
-    assert!((lfos[1].depth - 0.9).abs() < 1e-6);
-    let rebuilt = Rack::from_saved(&opened);
-    assert_eq!(
-        rebuilt.devices()[index].state.lfo(0).dest.index(),
-        Dest::Cutoff.index()
-    );
-    assert_eq!(
-        rebuilt.devices()[index].state.lfo(1).dest.index(),
-        Dest::Pan.index()
     );
 }
 
@@ -1579,7 +1054,7 @@ fn an_over_large_saved_destination_clamps_to_the_catalogue() {
 
 /// A hand-edited second LFO naming `LFO 2` opens as `PITCH`, while the first LFO keeps the route.
 #[test]
-fn a_saved_second_lfo_on_lfo_two_falls_back_to_pitch() {
+fn a_second_lfo_on_lfo_two_falls_back_to_pitch() {
     use acid_app::device::DeviceKind;
     use acid_core::lfo::{Dest, Setting, Shape};
 
@@ -1639,77 +1114,6 @@ fn a_saved_second_lfo_on_lfo_two_falls_back_to_pitch() {
         rebuilt.devices()[index].state.lfo(0).dest.index(),
         Dest::Lfo2Rate.index(),
         "LFO 1's over-large saved destination clamps to the catalogue's end"
-    );
-}
-
-/// A version-23 document has neither `Pattern.notes` nor `Step.length`. It opens at the current version with no notes and every
-/// step length one.
-#[test]
-fn a_v23_document_opens_with_no_notes_and_length_one() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut state = SavedState {
-        version: 23,
-        ..Default::default()
-    };
-    let mut pattern = *state.bank.get(0);
-    pattern.steps[0] = acid_core::pattern::Step {
-        length: 4,
-        ..acid_core::pattern::Step::note(Pitch::C, 3)
-    };
-    pattern
-        .add_note(acid_core::pattern::Note::new(Pitch::C, 3, 127, false, 2, 2))
-        .expect("a note");
-    state.bank.replace(0, pattern);
-    let mut value = serde_json::to_value(&state).unwrap();
-
-    fn strip(value: &mut serde_json::Value, notes: &mut usize, lengths: &mut usize) {
-        match value {
-            serde_json::Value::Object(map) => {
-                if map.remove("notes").is_some() {
-                    *notes += 1;
-                }
-                if let Some(serde_json::Value::Array(steps)) = map.get_mut("steps") {
-                    for step in steps {
-                        if let Some(step) = step.as_object_mut()
-                            && step.remove("length").is_some()
-                        {
-                            *lengths += 1;
-                        }
-                    }
-                }
-                for child in map.values_mut() {
-                    strip(child, notes, lengths);
-                }
-            }
-            serde_json::Value::Array(items) => {
-                for item in items {
-                    strip(item, notes, lengths);
-                }
-            }
-            _ => {}
-        }
-    }
-    let (mut removed_notes, mut removed_lengths) = (0, 0);
-    strip(&mut value, &mut removed_notes, &mut removed_lengths);
-    assert!(removed_notes > 0, "the fixture removes the notes field");
-    assert!(
-        removed_lengths > 0,
-        "the fixture removes a non-default length"
-    );
-    value["version"] = serde_json::json!(23);
-    std::fs::write(
-        dir.path().join("state.json"),
-        serde_json::to_vec(&value).unwrap(),
-    )
-    .unwrap();
-
-    let opened = load_or_default(dir.path());
-    assert_eq!(opened.version, SAVE_VERSION, "loading upgrades it to 29");
-    let first = opened.bank.get(0);
-    assert_eq!(first.notes().count(), 0, "a v23 file opens with no notes");
-    assert!(
-        first.steps.iter().all(|step| step.length == 1),
-        "every step length defaults to one"
     );
 }
 
@@ -1875,105 +1279,6 @@ fn every_devices_mute_round_trips_through_a_song() {
     let again = Rack::from_saved(&load_song(dir.path(), "Muted").unwrap());
     assert!(again.devices()[0].state.is_muted());
     assert!(!again.devices()[second].state.is_muted());
-}
-
-/// A version-22 song has no `muted` on any device. It opens at version 23 with every machine audible, because an absent
-/// bool is false.
-#[test]
-fn a_v22_song_without_muted_opens_every_device_unmuted() {
-    let dir = tempfile::tempdir().unwrap();
-    let state = SavedState {
-        devices: vec![
-            a_saved_device(1, "BASS", "ACID"),
-            a_saved_device(2, "DRUMS", "DRUMS"),
-        ],
-        ..SavedState::default()
-    };
-    let mut value = serde_json::to_value(&state).unwrap();
-    value["version"] = serde_json::json!(22);
-    for device in value["devices"].as_array_mut().unwrap() {
-        let removed = device.as_object_mut().unwrap().remove("muted");
-        assert!(
-            removed.is_some(),
-            "the device writes the field this test removes"
-        );
-    }
-    std::fs::write(
-        dir.path().join("state.json"),
-        serde_json::to_vec(&value).unwrap(),
-    )
-    .unwrap();
-    let opened = open(dir.path());
-    assert!(!opened.first_run, "a v22 song is readable");
-    assert_eq!(
-        opened.state.version, SAVE_VERSION,
-        "loading upgrades it to today's version"
-    );
-    assert_eq!(opened.state.devices.len(), 2);
-    for device in &opened.state.devices {
-        assert!(
-            !device.muted,
-            "an absent muted field is false: a v22 song opens unmuted"
-        );
-    }
-}
-
-/// A version-20 document has no `sampler` on any device. It must open exactly as it was — every field it does carry, and a
-/// sampler half that is the default, which is what "every sampler field is `#[serde(default)]`" buys.
-///
-/// The bytes are what is tested, not a struct: a struct that already has the field would pass whatever the reader did.
-#[test]
-fn a_v20_document_opens_with_no_samplers() {
-    let device = a_saved_device(1, "BASS", "ACID");
-    let mut value = serde_json::to_value(&device).expect("a device serializes");
-    // Exactly the edit a v20 file is: the one field this version added, gone.
-    let removed = value
-        .as_object_mut()
-        .expect("a device is an object")
-        .remove("sampler");
-    assert!(removed.is_some(), "the field this test removes must exist");
-
-    let back: SavedDevice = serde_json::from_value(value).expect("a v20 device must still read");
-    assert_eq!(back.name, "BASS");
-    assert_eq!(back.kind, "ACID");
-    assert_eq!(
-        back.knobs.cutoff, device.knobs.cutoff,
-        "every old field reads"
-    );
-    assert_eq!(
-        back.sampler,
-        SavedSampler::default(),
-        "an absent sampler half is the default: no patch, zone 0 and both LFOs flat"
-    );
-    assert!(back.sampler.patch.is_none(), "and no patch named");
-}
-
-#[test]
-fn a_v21_document_opens_as_it_was() {
-    // A version-21 sampler carried a `zones` array — always empty, since the field shipped before there was anything to
-    // put in it. Version 22 moved a player's zones into the patch's own folder, so the key is simply gone; a file that
-    // still writes it must open with its patch, its `ZONE` and its LFOs exactly as it left them.
-    let mut device = a_saved_device(1, "KEYS", "SAMPLER");
-    device.sampler.patch = Some("SAMPLER INIT".to_string());
-    device.sampler.zone = 1;
-    let mut value = serde_json::to_value(&device).expect("a device serializes");
-    let sampler = value
-        .as_object_mut()
-        .expect("a device is an object")
-        .get_mut("sampler")
-        .expect("a sampler device writes its half")
-        .as_object_mut()
-        .expect("the half is an object");
-    assert!(
-        !sampler.contains_key("zones"),
-        "22 does not write the field it dropped"
-    );
-    sampler.insert("zones".to_string(), serde_json::json!([]));
-
-    let back: SavedDevice = serde_json::from_value(value).expect("a v21 device must still read");
-    assert_eq!(back.sampler.patch.as_deref(), Some("SAMPLER INIT"));
-    assert_eq!(back.sampler.zone, 1, "the ZONE knob survives");
-    assert_eq!(back.sampler, device.sampler, "nothing else moved");
 }
 
 /// A sampler's four facts — the patch by name, the zone, both LFOs and the tone the hand left — come back from a file.
@@ -2155,10 +1460,9 @@ fn a_zone_index_past_the_patch_is_clamped() {
 /// saved session on `POST` — the tap the player did not choose. The `#[serde(alias)]` is the whole guard, so this is the test that
 /// holds it, in both directions.
 #[test]
-fn the_send_tap_is_written_as_sends_pre_and_a_version_16_name_still_reads() {
+fn the_send_tap_is_written_as_sends_pre_and_round_trips() {
     let dir = tempfile::tempdir().unwrap();
     let mut state = SavedState::default();
-    state.devices = vec![SavedDevice::from_mirror(&state)];
     state.devices[0].mix.sends_pre = true;
     save(dir.path(), &state).unwrap();
 
@@ -2168,37 +1472,22 @@ fn the_send_tap_is_written_as_sends_pre_and_a_version_16_name_still_reads() {
         "the field is written under the name the Rust field has: {}",
         &text[..text.len().min(200)]
     );
-    assert!(
-        !text.contains("\"verb_pre\""),
-        "and the version-16 name is not written any more"
-    );
-    // And it reads back, and the old name reads in: a document that says `verb_pre` opens on the same tap.
     let back = load(dir.path()).unwrap().unwrap();
     assert!(back.devices[0].mix.sends_pre, "the tap survives a save");
-    let old = std::fs::read_to_string(dir.path().join("state.json"))
-        .unwrap()
-        .replace("\"sends_pre\"", "\"verb_pre\"");
-    std::fs::write(dir.path().join("state.json"), old).unwrap();
-    let back = load(dir.path()).unwrap().unwrap();
-    assert!(
-        back.devices[0].mix.sends_pre,
-        "a version-16 document still says where its tap is"
-    );
 }
-
 /// A pattern's grid travels with it: a thirty-second bar writes thirty-two steps and says which grid they are on.
 #[test]
 fn a_thirty_second_pattern_writes_thirty_two_steps() {
     let dir = tempfile::tempdir().unwrap();
     let mut written = SavedState::default();
-    written
+    written.devices[0]
         .bank
         .replace(0, Pattern::empty_in(Grid::ThirtySecond));
     save(dir.path(), &written).unwrap();
 
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     let document: serde_json::Value = serde_json::from_str(&text).unwrap();
-    let pattern = &document["bank"]["patterns"][0];
+    let pattern = &document["devices"][0]["bank"]["patterns"][0];
     assert_eq!(pattern["grid"], "1/32");
     assert_eq!(
         pattern["steps"].as_array().unwrap().len(),
@@ -2208,105 +1497,21 @@ fn a_thirty_second_pattern_writes_thirty_two_steps() {
 
     let loaded = load(dir.path())
         .expect("a file this build wrote is readable")
-        .expect("the file is on disk")
-        .upgraded();
-    assert_eq!(loaded.bank.get(0).grid, Grid::ThirtySecond);
-    assert_eq!(loaded.bank.get(0).len(), 32);
-}
-
-/// The version-12 shape: a sixteenth pattern whose step list is sixteen entries and which has no `grid` field at all.
-/// That is what an older build wrote, and the sentence the round's risk note rests on is that this build still reads it.
-#[test]
-fn a_version_twelve_pattern_shape_still_reads() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut written = SavedState::default();
-    written
-        .bank
-        .replace(0, Pattern::from_steps([Step::note(Pitch::A, 1); 16]));
-    save(dir.path(), &written).unwrap();
-
-    let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
-    let mut document: serde_json::Value = serde_json::from_str(&text).unwrap();
-    let pattern = document["bank"]["patterns"][0]
-        .as_object_mut()
-        .expect("a pattern is an object");
-    assert_eq!(
-        pattern["steps"].as_array().unwrap().len(),
-        16,
-        "a sixteenth bar writes sixteen steps, not thirty-two"
-    );
-    assert!(
-        pattern.remove("grid").is_some(),
-        "this build writes the grid, so an older one would not"
-    );
-    std::fs::write(
-        dir.path().join("state.json"),
-        serde_json::to_vec(&document).unwrap(),
-    )
-    .unwrap();
-
-    let loaded = load(dir.path())
-        .expect("a version-12 shape is readable")
         .expect("the file is on disk");
-    let pattern = loaded.bank.get(0);
-    assert_eq!(
-        pattern.grid,
-        Grid::Sixteenth,
-        "no grid means the grid every version-12 file was on"
-    );
-    assert_eq!(pattern.len(), 16);
-    assert!(pattern.steps[0].on, "the sixteen steps came through");
-}
-
-/// The kit's name is appended after every field a version-10 file has, so such a file still reads: its prefix is unchanged
-/// and the one field it never wrote arrives as `None` — "no kit", which is what a session saved before the drum machine had.
-#[test]
-fn a_version_ten_file_upgrades_with_no_kit() {
-    let dir = tempfile::tempdir().unwrap();
-    // A value this build does not default to, so a file that was refused and replaced cannot pass by looking like one.
-    let written = SavedState {
-        bpm: 138.0,
-        ..SavedState::default()
-    };
-    save(dir.path(), &written).unwrap();
-
-    let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
-    let mut legacy: serde_json::Value = serde_json::from_str(&text).unwrap();
-    legacy["version"] = serde_json::json!(10);
-    assert!(
-        legacy.as_object_mut().unwrap().remove("kit").is_some(),
-        "the field this build appends is the one a version-10 file never had"
-    );
-    std::fs::write(
-        dir.path().join("state.json"),
-        serde_json::to_vec(&legacy).unwrap(),
-    )
-    .unwrap();
-
-    let loaded = acid_app::persist::load(dir.path()).unwrap().unwrap();
-    assert_eq!(loaded.version, 10, "the file says what it is");
-    assert_eq!(loaded.kit, None, "a version-10 file names no kit");
-    let upgraded = loaded.upgraded();
-    assert_eq!(upgraded.version, SAVE_VERSION);
-    assert_eq!(upgraded.kit, None, "and upgrading invents nothing");
-    assert!(
-        (upgraded.bpm - 138.0).abs() < 1e-6,
-        "the rest of the document came through"
-    );
+    assert_eq!(loaded.devices[0].bank.get(0).grid, Grid::ThirtySecond);
+    assert_eq!(loaded.devices[0].bank.get(0).len(), 32);
 }
 
 /// The kit's name is the drum machine's one addition to the session: a device that loaded a kit must come back playing it.
 #[test]
 fn a_saved_session_names_the_kit_its_device_plays() {
     let dir = tempfile::tempdir().unwrap();
-    let state = SavedState {
-        kit: Some("Acoustic (2)".to_string()),
-        ..SavedState::default()
-    };
+    let mut state = SavedState::default();
+    state.devices[0].kit = Some("Acoustic (2)".to_string());
     save(dir.path(), &state).unwrap();
     let loaded = acid_app::persist::load(dir.path()).unwrap().unwrap();
     assert_eq!(
-        loaded.kit.as_deref(),
+        loaded.devices[0].kit.as_deref(),
         Some("Acoustic (2)"),
         "the kit a session names is the kit it comes back with"
     );
@@ -2319,7 +1524,7 @@ fn a_session_still_on_the_default_kit_names_no_kit() {
     let shared = acid_app::persist::saved_to_shared(&SavedState::default());
     let saved = shared_to_saved(&shared, PatternBank::factory());
     assert_eq!(
-        saved.kit, None,
+        saved.devices[0].kit, None,
         "a device on the default kit has no kit to name"
     );
 
@@ -2328,94 +1533,9 @@ fn a_session_still_on_the_default_kit_names_no_kit() {
     shared.set_kit(std::sync::Arc::new(kit));
     let saved = shared_to_saved(&shared, PatternBank::factory());
     assert_eq!(
-        saved.kit.as_deref(),
+        saved.devices[0].kit.as_deref(),
         Some("Acoustic (2)"),
         "and a device on a loaded kit names it"
-    );
-}
-
-/// Remove a step's drum masks from a document, wherever the steps are: this is the shape a version-9 file has, since no
-/// step then carried a mask at all. Answers how many keys it took out, so a test cannot pass on a document that never had
-/// them.
-fn strip_drum_masks(value: &mut serde_json::Value) -> usize {
-    match value {
-        serde_json::Value::Object(fields) => {
-            let mut removed = 0;
-            // One name per mask a step carries, and a seventeenth voice would be a third: a mask this list does not know
-            // would stay in the "version 9" document and the count below would keep passing.
-            for key in ["hits", "accents"] {
-                if fields.remove(key).is_some() {
-                    removed += 1;
-                }
-            }
-            removed + fields.values_mut().map(strip_drum_masks).sum::<usize>()
-        }
-        serde_json::Value::Array(items) => items.iter_mut().map(strip_drum_masks).sum(),
-        _ => 0,
-    }
-}
-
-#[test]
-fn a_version_nine_file_upgrades_with_empty_drum_masks() {
-    // Version 9 is the build before the drum machine: not one step names `hits` or `accents`. Such a file has to upgrade
-    // rather than be refused, arrive with every mask zeroed — a bit left set would strike a voice the player never
-    // struck — and give the 303's phrase back byte for byte.
-    let dir = tempfile::tempdir().unwrap();
-    // A value this build does not default to, so a file that was refused and replaced by a fresh session cannot pass the
-    // round trip below by looking like the one that was written.
-    let written = SavedState {
-        bpm: 137.0,
-        ..SavedState::default()
-    };
-    save(dir.path(), &written).unwrap();
-
-    let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
-    let mut legacy: serde_json::Value = serde_json::from_str(&text).unwrap();
-    legacy
-        .as_object_mut()
-        .unwrap()
-        .insert("version".to_string(), serde_json::json!(9));
-    let stripped = strip_drum_masks(&mut legacy);
-    assert_eq!(
-        stripped,
-        written.bank.pattern_count() * Grid::Sixteenth.steps_per_bar() * 2,
-        "every step of every pattern lost both masks"
-    );
-    std::fs::write(
-        dir.path().join("state.json"),
-        serde_json::to_vec(&legacy).unwrap(),
-    )
-    .unwrap();
-
-    // Read it the way `open` does — `load`, then `upgraded` — and not through `load_or_default`, whose "a broken file means
-    // start again" fallback would answer with a fresh session and let this test pass on a file that was never understood.
-    let version_nine = acid_app::persist::load(dir.path())
-        .expect("a version-9 file is readable")
-        .expect("the file is on disk");
-    let loaded = version_nine.upgraded();
-    assert_eq!(
-        loaded.version, SAVE_VERSION,
-        "loading stamps it with this build's version"
-    );
-    assert!(
-        (loaded.bpm - 137.0).abs() < 1e-6,
-        "the file's own session came back, not the defaults a refused file falls back to"
-    );
-    for slot in 0..loaded.bank.pattern_count() {
-        for step in &loaded.bank.get(slot).steps {
-            assert_eq!(
-                (step.hits, step.accents),
-                (0, 0),
-                "pattern {slot} came back carrying a drum"
-            );
-        }
-    }
-    let mut expected = written.clone();
-    expected.performance = loaded.performance.clone();
-    assert_eq!(
-        serde_json::to_vec(&loaded).unwrap(),
-        serde_json::to_vec(&expected).unwrap(),
-        "the 303's steps come back byte for byte"
     );
 }
 
@@ -2429,15 +1549,16 @@ fn a_drum_step_survives_the_save_file() {
     steps[3].hit(Drum::Kick, false);
     steps[3].hit(Drum::Snare, true);
     steps[7].hit(Drum::Cowbell, true);
-    written.bank.replace(0, Pattern::from_steps(steps));
+    written.devices[0]
+        .bank
+        .replace(0, Pattern::from_steps(steps));
     save(dir.path(), &written).unwrap();
 
     let loaded = acid_app::persist::load(dir.path())
         .expect("a file this build wrote is readable")
-        .expect("the file is on disk")
-        .upgraded();
+        .expect("the file is on disk");
 
-    let struck = loaded.bank.get(0).steps[3];
+    let struck = loaded.devices[0].bank.get(0).steps[3];
     assert!(struck.on, "the step sounds because voices hit it");
     assert!(struck.is_hit(Drum::Kick));
     assert!(
@@ -2448,7 +1569,7 @@ fn a_drum_step_survives_the_save_file() {
     assert!(struck.is_accented(Drum::Snare), "an accent survived");
     assert!(!struck.is_hit(Drum::Cowbell), "step 4 is another step's");
 
-    let later = loaded.bank.get(0).steps[7];
+    let later = loaded.devices[0].bank.get(0).steps[7];
     assert!(later.is_hit(Drum::Cowbell) && later.is_accented(Drum::Cowbell));
     let mut expected = written.clone();
     expected.performance = loaded.performance.clone();
@@ -2457,58 +1578,6 @@ fn a_drum_step_survives_the_save_file() {
         serde_json::to_vec(&expected).unwrap(),
         "the masks come back byte for byte"
     );
-}
-
-#[test]
-fn a_file_from_before_the_lattice_moved_keeps_its_sound() {
-    // Version 2 and older were written when the panel's `C0` was A1: the same note is spelled 21 semitones higher now.
-    // Loading one must shift every step, or every saved pattern would drop by a twelfth and a half.
-    let dir = tempfile::tempdir().unwrap();
-    // A file an older build would have written: version 2, before the lattice moved.
-    let mut saved = SavedState {
-        version: 2,
-        ..SavedState::default()
-    };
-    let mut steps = [Step::rest(); 16];
-    // The launcher's old spelling: D#0, which sounded 65.4 Hz.
-    steps[0] = Step::note(Pitch::DSharp, 0);
-    saved.bank.replace(0, Pattern::from_steps(steps));
-    save(dir.path(), &saved).unwrap();
-
-    // `load_or_default` is what the app runs at startup, and it is where the migration happens.
-    let loaded = acid_app::persist::load_or_default(dir.path());
-    let step = loaded.bank.get(0).steps[0];
-
-    assert_eq!(
-        loaded.version, SAVE_VERSION,
-        "stamped with this build's version"
-    );
-    assert!(
-        (step.hz() - 65.41).abs() < 0.5,
-        "the note kept its frequency: {} Hz",
-        step.hz()
-    );
-    assert_eq!(
-        (step.pitch, step.octave_offset),
-        (Pitch::C, 2),
-        "and is spelled on the new lattice"
-    );
-}
-
-#[test]
-fn a_file_from_this_build_is_not_shifted_again() {
-    // The migration must be a one-time step: a version-3 file loads exactly as it was written.
-    let dir = tempfile::tempdir().unwrap();
-    let mut saved = SavedState::default();
-    let mut steps = [Step::rest(); 16];
-    steps[0] = Step::note(Pitch::C, 3);
-    saved.bank.replace(0, Pattern::from_steps(steps));
-    save(dir.path(), &saved).unwrap();
-
-    let loaded = load(dir.path()).unwrap().unwrap();
-    let step = loaded.bank.get(0).steps[0];
-    assert_eq!((step.pitch, step.octave_offset), (Pitch::C, 3));
-    assert!((step.hz() - 130.81).abs() < 0.5, "C3, untouched");
 }
 
 #[test]
@@ -2530,12 +1599,10 @@ fn save_is_atomic_and_leaves_no_temp_file() {
 #[test]
 fn a_save_writes_one_file_and_leaves_no_pattern_directory() {
     let dir = tempfile::tempdir().unwrap();
-    let mut saved = SavedState {
-        bank: acid_core::bank::PatternBank::new_empty(),
-        ..Default::default()
-    };
-    saved.bank.select(3);
-    saved
+    let mut saved = SavedState::default();
+    saved.devices[0].bank = acid_core::bank::PatternBank::new_empty();
+    saved.devices[0].bank.select(3);
+    saved.devices[0]
         .bank
         .replace(3, Pattern::from_steps([Step::note(Pitch::A, 0); 16]));
     save(dir.path(), &saved).unwrap();
@@ -2558,9 +1625,9 @@ fn the_shared_state_survives_a_save_and_restore() {
         bpm: 155.0,
         ..Default::default()
     };
-    saved.knobs.cutoff = 0.7;
-    saved.knobs.waveform = 1;
-    saved
+    saved.devices[0].knobs.cutoff = 0.7;
+    saved.devices[0].knobs.waveform = 1;
+    saved.devices[0]
         .bank
         .replace(0, Pattern::from_steps([Step::note(Pitch::C, 0); 16]));
 
@@ -2570,12 +1637,12 @@ fn the_shared_state_survives_a_save_and_restore() {
     assert_eq!(shared.waveform(), acid_core::oscillator::Waveform::Square);
     assert!(shared.pattern().steps[0].on);
 
-    let back = shared_to_saved(&shared, SavedState::default().bank);
+    let back = shared_to_saved(&shared, SavedState::default().devices[0].bank.clone());
     assert!((back.bpm - 155.0).abs() < 1e-6);
-    assert!((back.knobs.cutoff - 0.7).abs() < 1e-6);
-    assert_eq!(back.knobs.waveform, 1);
+    assert!((back.devices[0].knobs.cutoff - 0.7).abs() < 1e-6);
+    assert_eq!(back.devices[0].knobs.waveform, 1);
     assert!(
-        back.bank.get(0).steps[0].on,
+        back.devices[0].bank.get(0).steps[0].on,
         "the current pattern is captured"
     );
 }
@@ -2605,7 +1672,7 @@ fn the_knob_order_the_file_saves_is_the_panel_order() {
 /// The rewrite must not move a byte of the file. The struct on the left is built through the catalogue; the one on the
 /// right is the hand-written literal this build used before, and is what an older file on disk looks like.
 #[test]
-fn a_file_written_by_this_build_is_the_file_the_old_build_wrote() {
+fn the_file_knobs_are_in_the_catalogue_order() {
     use acid_app::ui::waveform_position;
     use acid_core::oscillator::Waveform;
 
@@ -2668,15 +1735,15 @@ fn the_file_and_the_shared_state_agree_knob_for_knob() {
         "the shared state did not take the positions"
     );
 
-    let saved = shared_to_saved(&shared, SavedState::default().bank);
+    let saved = shared_to_saved(&shared, SavedState::default().devices[0].bank.clone());
     assert_eq!(
-        saved.knobs.positions(),
+        saved.devices[0].knobs.positions(),
         positions,
         "the file lost a knob or moved it"
     );
 
     let back = saved_to_shared(&saved);
-    for (knob, position) in Knob::ALL.iter().zip(saved.knobs.positions()) {
+    for (knob, position) in Knob::ALL.iter().zip(saved.devices[0].knobs.positions()) {
         assert!(
             (knob.read(&back) - position).abs() < 1e-6,
             "{knob:?} came back as {}",
@@ -2747,14 +1814,22 @@ fn a_first_run_opens_on_a_demo_under_a_new_name() {
     let saved = opened.state;
     assert_eq!(saved.song.as_deref(), Some("New song"));
     assert!(
-        saved.bank.get(0).steps.iter().any(|step| step.on),
+        saved.devices[0]
+            .bank
+            .get(0)
+            .steps
+            .iter()
+            .any(|step| step.on),
         "the opening demo plays something"
     );
 
     save(dir.path(), &saved).unwrap();
     let again = open(dir.path());
     assert!(!again.first_run, "a written session is not a first run");
-    assert_eq!(again.state.bank.get(0), saved.bank.get(0));
+    assert_eq!(
+        again.state.devices[0].bank.get(0),
+        saved.devices[0].bank.get(0)
+    );
 }
 
 /// A song can leave the library and come back: the export is the library format, so the import is a plain copy in.
@@ -2872,7 +1947,6 @@ fn a_saved_device(number: usize, name: &str, kind: &str) -> SavedDevice {
             ..Knobs::default()
         },
         swing: 0.1 * number as f32,
-        cc_map: Vec::new(),
         kit: (kind == "DRUMS").then(|| "808".to_string()),
         fm: Default::default(),
         juno: Default::default(),
@@ -2952,7 +2026,6 @@ fn a_saved_device(number: usize, name: &str, kind: &str) -> SavedDevice {
             eq_low: 0.7,
             eq_mid: 0.3,
             eq_high: 0.9,
-            ..acid_app::persist::Mix::default()
         },
         // A sampler's half, set to something a default would not produce: a named patch and a routed LFO. The `zone` is 0
         // because `SAMPLER INIT` is one zone wide and a load clamps anything else to it.
@@ -2994,7 +2067,7 @@ fn a_saved_device(number: usize, name: &str, kind: &str) -> SavedDevice {
 #[test]
 fn a_three_device_song_round_trips_every_field() {
     let dir = tempfile::tempdir().unwrap();
-    let mut state = SavedState {
+    let state = SavedState {
         devices: vec![
             a_saved_device(1, "BASS", "ACID"),
             a_saved_device(2, "DRUMS", "DRUMS"),
@@ -3002,63 +2075,15 @@ fn a_three_device_song_round_trips_every_field() {
         ],
         ..SavedState::default()
     };
-    // The mirror is deliberately **stale**: every flat field disagrees with device 1, so a rewrite that skips one is caught
-    // rather than passing because it happened to be right already.
-    state.bank = PatternBank::new_empty();
-    state.knobs.cutoff = 0.9;
-    state.swing = 0.9;
-    state.cc_map = Vec::new();
-    state.kit = Some("909".to_string());
     save(dir.path(), &state).unwrap();
     let mut loaded = load(dir.path()).unwrap().unwrap();
     sanitize(&mut loaded);
-    let loaded = loaded.upgraded();
 
     assert_eq!(
         meaning(&loaded.devices),
         meaning(&state.devices),
         "every field of every device"
     );
-    // The flat fields are device 1's mirror, which is the machine a version-11 build can read.
-    let first = &loaded.devices[0];
-    assert_eq!(loaded.bank, first.bank, "the mirror's bank");
-    assert_eq!(loaded.knobs, first.knobs, "the mirror's patch");
-    assert_eq!(loaded.swing, first.swing, "the mirror's shuffle");
-    assert_eq!(loaded.cc_map, first.cc_map, "the mirror's learned rig");
-    assert_eq!(loaded.kit, first.kit, "the mirror's kit");
-}
-
-/// Write the file a version-11 build would have written, with `devices` absent and `kit` set to whatever the caller says.
-fn write_a_version_eleven_file(dir: &std::path::Path, kit: serde_json::Value) {
-    let mut value = serde_json::to_value(SavedState::default()).unwrap();
-    let object = value.as_object_mut().unwrap();
-    object.remove("devices");
-    object.insert("version".to_string(), serde_json::json!(11));
-    object.insert("kit".to_string(), kit);
-    std::fs::write(dir.join("state.json"), serde_json::to_vec(&value).unwrap()).unwrap();
-}
-
-#[test]
-fn a_version_eleven_file_is_one_device_and_its_kit_names_the_kind() {
-    // A version-11 file records no kind at all, so the kit it names is the only evidence there is: only a machine that has a
-    // kit ever writes one.
-    let drums = tempfile::tempdir().unwrap();
-    write_a_version_eleven_file(drums.path(), serde_json::json!("808"));
-    let opened = open(drums.path());
-    assert!(
-        !opened.first_run,
-        "the file is readable, so this is not a first run"
-    );
-    let loaded = opened.state;
-    assert_eq!(loaded.devices.len(), 1);
-    assert_eq!(loaded.devices[0].kind, "DRUMS");
-    assert_eq!(loaded.devices[0].kit.as_deref(), Some("808"));
-
-    let acid = tempfile::tempdir().unwrap();
-    write_a_version_eleven_file(acid.path(), serde_json::Value::Null);
-    let loaded = open(acid.path()).state;
-    assert_eq!(loaded.devices.len(), 1);
-    assert_eq!(loaded.devices[0].kind, "ACID");
 }
 
 /// A save writes the pattern the engine is playing, not the copy the bank last stashed. A step typed into the editor lives in
@@ -3081,12 +2106,8 @@ fn a_save_carries_the_pattern_being_edited() {
 
     let saved = rack_to_saved(&rack);
     assert!(
-        saved.bank.get(0).steps[index].on,
-        "the mirror carries the edit"
-    );
-    assert!(
         saved.devices[0].bank.get(0).steps[index].on,
-        "and every device in the list does too"
+        "the device in the list carries the edit"
     );
 }
 #[test]
@@ -3111,7 +2132,6 @@ fn sanitize_repairs_a_devices_list() {
     };
     state.devices[0].scheme = "CHROME".to_string();
     state.devices[0].swing = 3.0;
-    state.devices[0].cc_map = vec![0u8; 99];
     sanitize(&mut state);
 
     assert_eq!(state.devices.len(), MAX_DEVICES, "the ninth is dropped");
@@ -3129,10 +2149,6 @@ fn sanitize_repairs_a_devices_list() {
         "an unknown theme is BLACK"
     );
     assert_eq!(state.devices[0].swing, 1.0, "swing is a 0..=1 position");
-    assert!(
-        state.devices[0].cc_map.is_empty(),
-        "a v30 document writes the legacy per-device map empty"
-    );
     let numbers: Vec<usize> = state.devices.iter().map(|one| one.number).collect();
     let mut distinct = numbers.clone();
     distinct.sort_unstable();
@@ -3141,7 +2157,7 @@ fn sanitize_repairs_a_devices_list() {
 }
 
 #[test]
-fn a_rack_of_two_devices_snapshots_both_and_mirrors_the_first() {
+fn a_rack_of_two_devices_snapshots_both() {
     let mut rack = Rack::from_saved(&SavedState::default());
     rack.rename(0, "BASS");
     rack.set_scheme(0, Scheme::VinylNoir);
@@ -3162,10 +2178,6 @@ fn a_rack_of_two_devices_snapshots_both_and_mirrors_the_first() {
         saved.devices[0].swing, 0.4,
         "a machine's shuffle is its own"
     );
-    assert!(
-        saved.devices[0].cc_map.is_empty(),
-        "a v30 device has no legacy per-device map"
-    );
     assert_eq!(saved.devices[1].name, "KIT");
     assert_eq!(saved.devices[1].kind, "DRUMS");
     assert_eq!(saved.devices[1].scheme, "FESTIVAL CITRUS");
@@ -3176,13 +2188,6 @@ fn a_rack_of_two_devices_snapshots_both_and_mirrors_the_first() {
         "a device that hears nothing says so"
     );
     assert_eq!(saved.bpm, 133.0);
-    // The mirror is device 1, so a build that knows version 11 reads the machine this one calls BASS.
-    let first = &saved.devices[0];
-    assert_eq!(saved.bank, first.bank);
-    assert_eq!(saved.knobs, first.knobs);
-    assert_eq!(saved.swing, first.swing);
-    assert_eq!(saved.cc_map, first.cc_map);
-    assert_eq!(saved.kit, first.kit);
 }
 
 #[test]
@@ -3536,20 +2541,10 @@ fn a_rack_document(devices: Vec<SavedDevice>) -> RackDocument {
         // A rack's own mix: the master and the shared reverb, at numbers a default would not produce.
         global: acid_app::persist::GlobalMix {
             master: 0.75,
-            reverb_on: true,
-            reverb_size: 0.4,
-            reverb_damp: 0.6,
-            reverb_predelay: 0.15,
             eq_on: true,
             eq_low: 0.2,
             eq_mid: 0.8,
             eq_high: 0.4,
-            delay_on: true,
-            delay_time: 0.6,
-            delay_free: false,
-            delay_feedback: 0.7,
-            delay_tone: 0.15,
-            delay_pingpong: false,
             ..acid_app::persist::GlobalMix::default()
         },
         performance: Default::default(),
@@ -3611,33 +2606,6 @@ fn a_rack_file_holds_the_machines_and_nothing_else() {
         keys,
         ["devices", "global", "performance", "version"],
         "a rack document is the machines, the rack's own mix, its performance map and the format: no tempo, song or panel state"
-    );
-}
-
-#[test]
-fn a_version_29_rack_document_migrates_its_legacy_cc_map() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut device = a_saved_device(1, "BASS", "ACID");
-    device.cc_map = vec![20, 3, 22, 71, 76, 75, 5, 7, 72, 21, 73];
-    let mut document = a_rack_document(vec![device]);
-    document.version = 29;
-    document.performance = Default::default();
-    save_rack(dir.path(), "Old", &document).unwrap();
-    let loaded = load_rack(dir.path(), "Old").unwrap();
-    let saved = loaded.into_saved();
-    let rack = Rack::from_saved(&saved);
-    assert_eq!(
-        rack.performance().map().input_for_target(
-            acid_app::midi::performance::PerformanceTarget::Knob {
-                device: acid_app::midi::performance::DeviceScope::Device(1),
-                knob: acid_app::knobs::Knob::Cutoff,
-            }
-        ),
-        Some(acid_app::midi::performance::MidiInput::Cc {
-            channel: Some(1),
-            cc: 22,
-        }),
-        "a pre-v30 rack file keeps its learned controller on migration"
     );
 }
 
@@ -3756,218 +2724,9 @@ fn a_rack_name_must_be_a_name_and_not_a_path() {
     );
 }
 
-/// A file written before the mixer loads at exactly the sound it has today: every send at zero, pan centred, master at unity.
-///
-/// The bytes are the ones a version-14 build wrote — the document this suite already pins — with the version rewritten and the
-/// two new fields removed, so a reader can see the fields really are absent rather than defaulted by the fixture.
-#[test]
-fn a_v14_file_loads_at_todays_sound_and_a_v15_mix_round_trips() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut written = SavedState::default();
-    written.devices = vec![SavedDevice::from_mirror(&written)];
-    save(dir.path(), &written).unwrap();
-
-    let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
-    let mut legacy: serde_json::Value = serde_json::from_str(&text).unwrap();
-    legacy["version"] = serde_json::json!(14);
-    legacy.as_object_mut().unwrap().remove("global");
-    for device in legacy["devices"].as_array_mut().unwrap() {
-        device.as_object_mut().unwrap().remove("mix");
-    }
-    std::fs::write(
-        dir.path().join("state.json"),
-        serde_json::to_vec(&legacy).unwrap(),
-    )
-    .unwrap();
-
-    let opened = acid_app::persist::load_or_default(dir.path());
-    assert_eq!(opened.version, SAVE_VERSION, "loading upgrades it");
-    assert_eq!(
-        opened.global,
-        acid_app::persist::GlobalMix::default(),
-        "master unity, both reverbs off"
-    );
-    assert_eq!(
-        opened.devices[0].mix,
-        acid_app::persist::Mix::default(),
-        "sends shut, pan centred"
-    );
-    assert!(!opened.eco, "eco is off for a file that predates it");
-
-    // A **version-15** file: this build's own bytes with the effects' fields taken out and the version rewritten, which is what
-    // a session written before this round really is. Every new field is absent, so every one loads at its default — flat bands,
-    // both delays off, both sends shut.
-    // Written again first: the leg above replaced the file with the version-14 shape, and this one starts from the bytes *this*
-    // build writes. The mix is **non-default on purpose**: the assertion below is that removing the effect fields leaves the
-    // defaults, and if a field were added later and not removed, its non-default value would be what is left and the leg would
-    // fail — which is the whole point of writing values rather than nothing.
-    written.devices[0].mix = acid_app::persist::Mix {
-        // The twelve this round added, and only those: every older field stays at its own default, because a version-15 file
-        // *has* them and the v14 leg above wrote them at default. A thirteenth effect field added later would keep its value
-        // here and the assertion below would fail, which is the point of putting values in rather than leaving them out.
-        global_delay_send: 0.5,
-        eq_on: true,
-        eq_low: 0.75,
-        eq_mid: 0.25,
-        eq_high: 0.5,
-        delay_send: 0.5,
-        delay_on: true,
-        delay_time: 0.25,
-        delay_free: true,
-        delay_feedback: 0.75,
-        delay_tone: 0.25,
-        delay_pingpong: true,
-        ..acid_app::persist::Mix::default()
-    };
-    written.global = acid_app::persist::GlobalMix {
-        eq_on: true,
-        eq_low: 0.5,
-        eq_mid: 0.75,
-        eq_high: 0.25,
-        delay_on: true,
-        delay_time: 0.75,
-        delay_free: true,
-        delay_feedback: 0.5,
-        delay_tone: 0.75,
-        delay_pingpong: true,
-        ..acid_app::persist::GlobalMix::default()
-    };
-    save(dir.path(), &written).unwrap();
-    let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
-    let mut v15: serde_json::Value = serde_json::from_str(&text).unwrap();
-    v15["version"] = serde_json::json!(15);
-    // Every field this round added, by name; a name an object does not have is simply not removed.
-    const EFFECT_FIELDS: [&str; 12] = [
-        "eq_on",
-        "eq_low",
-        "eq_mid",
-        "eq_high",
-        "delay_send",
-        "global_delay_send",
-        "delay_on",
-        "delay_time",
-        "delay_free",
-        "delay_feedback",
-        "delay_tone",
-        "delay_pingpong",
-    ];
-    let strip_mixes = v15["devices"]
-        .as_array_mut()
-        .unwrap()
-        .iter_mut()
-        .map(|device| device["mix"].as_object_mut().unwrap())
-        .collect::<Vec<_>>();
-    for object in strip_mixes {
-        for field in EFFECT_FIELDS {
-            object.remove(field);
-        }
-    }
-    let rack_mix = v15["global"].as_object_mut().unwrap();
-    for field in EFFECT_FIELDS {
-        rack_mix.remove(field);
-    }
-    std::fs::write(
-        dir.path().join("state.json"),
-        serde_json::to_vec(&v15).unwrap(),
-    )
-    .unwrap();
-    let upgraded = acid_app::persist::load_or_default(dir.path());
-    assert_eq!(upgraded.version, SAVE_VERSION, "a v15 file opens at 16");
-    assert_eq!(
-        upgraded.devices[0].mix,
-        acid_app::persist::Mix::default(),
-        "flat bands, both delays off and both sends shut — and every field this build adds was one of the removed ones"
-    );
-    assert_eq!(upgraded.global, acid_app::persist::GlobalMix::default());
-
-    // And the panel's eco switch round-trips like the other two switches about the machine.
-    let dir = tempfile::tempdir().unwrap();
-    let sw = SavedState {
-        eco: true,
-        ..SavedState::default()
-    };
-    save(dir.path(), &sw).unwrap();
-    assert!(
-        load(dir.path()).unwrap().unwrap().eco,
-        "eco survives a save"
-    );
-
-    // And the mix this build writes comes back field for field.
-    let mut saved = SavedState::default();
-    saved.devices = vec![SavedDevice::from_mirror(&saved)];
-    saved.devices[0].mix = acid_app::persist::Mix {
-        pan: -0.5,
-        sends: [0.75, 0.5],
-        global_sends: [0.25, 0.3],
-        sends_pre: true,
-        slots: [
-            acid_app::persist::SavedSlot {
-                kind: 0,
-                routing: Routing::Insert.index() as u8,
-                sidechain: 0,
-                key_pre: false,
-                on: true,
-                knobs: [0.9, 0.1, 0.4, 0.0, 0.0, 0.0],
-                switches: [false, false],
-                sample: None,
-            },
-            acid_app::persist::SavedSlot {
-                kind: 1,
-                routing: Routing::Send.index() as u8,
-                sidechain: 0,
-                key_pre: false,
-                on: true,
-                knobs: [0.25, 0.6, 0.4, 0.0, 0.0, 0.0],
-                switches: [false, true],
-                sample: None,
-            },
-        ],
-        eq_on: true,
-        eq_low: 0.6,
-        eq_mid: 0.4,
-        eq_high: 0.8,
-        ..acid_app::persist::Mix::default()
-    };
-    saved.global = acid_app::persist::GlobalMix {
-        master: 0.6,
-        slots: [
-            acid_app::persist::SavedSlot {
-                kind: 0,
-                routing: Routing::Send.index() as u8,
-                sidechain: 0,
-                key_pre: false,
-                on: true,
-                knobs: [0.3, 0.2, 0.8, 0.0, 0.0, 0.0],
-                switches: [false, false],
-                sample: None,
-            },
-            acid_app::persist::SavedSlot {
-                kind: 1,
-                routing: Routing::Send.index() as u8,
-                sidechain: 0,
-                key_pre: false,
-                on: true,
-                knobs: [0.45, 0.65, 0.35, 0.0, 0.0, 0.0],
-                switches: [true, false],
-                sample: None,
-            },
-        ],
-        eq_on: true,
-        eq_low: 0.3,
-        eq_mid: 0.7,
-        eq_high: 0.5,
-        ..acid_app::persist::GlobalMix::default()
-    };
-    save(dir.path(), &saved).unwrap();
-    let back = load(dir.path()).unwrap().unwrap();
-    assert_eq!(back.devices[0].mix, saved.devices[0].mix);
-    assert_eq!(back.global, saved.global);
-}
-
 #[test]
 fn sanitize_clamps_a_wild_mix() {
     let mut state = SavedState::default();
-    state.devices = vec![SavedDevice::from_mirror(&state)];
     state.devices[0].mix = acid_app::persist::Mix {
         pan: 9.0,
         sends: [-2.0, 12.0],
@@ -3999,7 +2758,6 @@ fn sanitize_clamps_a_wild_mix() {
         eq_low: -4.0,
         eq_mid: 7.0,
         eq_high: f32::NAN,
-        ..acid_app::persist::Mix::default()
     };
     state.global = acid_app::persist::GlobalMix {
         master: 4.0,
@@ -4029,7 +2787,6 @@ fn sanitize_clamps_a_wild_mix() {
         eq_low: 4.0,
         eq_mid: -2.0,
         eq_high: f32::NAN,
-        ..acid_app::persist::GlobalMix::default()
     };
     sanitize(&mut state);
 
@@ -4210,109 +2967,14 @@ fn solo_is_not_saved_and_a_manual_mute_survives_while_solo_is_on() {
     assert!(!rebuilt.devices()[1].state.solo_active());
 }
 
-/// The version-16 document this round has to read back exactly: a real build's own bytes, frozen before the slots existed
-/// (`tests/fixtures/session_v16.json`, written by the pre-refactor code and never edited since).
-const SESSION_V16: &str = include_str!("fixtures/session_v16.json");
-
-fn load_the_v16_session() -> SavedState {
-    let document: serde_json::Value =
-        serde_json::from_str(SESSION_V16).expect("the frozen document parses");
-    assert_eq!(
-        document["version"], 16,
-        "the fixture is the version-16 build's own bytes"
-    );
-    let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("state.json"), SESSION_V16).unwrap();
-    load_or_default(dir.path())
-}
-
-#[test]
-fn a_v16_song_opens_on_the_same_two_effects() {
-    // The one thing a player loses if this is wrong: the song they wrote on Thursday opens on a different room and a different
-    // echo, and nothing on the face says so.
-    let opened = load_the_v16_session();
-    let slot = |kind: EffectKind, on: bool, knobs: [f32; 6], switches: [bool; 2]| SavedSlot {
-        kind: kind.index() as u8,
-        routing: Routing::Send.index() as u8,
-        sidechain: 0,
-        key_pre: false,
-        on,
-        knobs,
-        switches,
-        sample: None,
-    };
-
-    let track = &opened.devices[0];
-    assert_eq!(
-        track.mix.slots,
-        [
-            slot(
-                EffectKind::Reverb,
-                true,
-                [0.75, 0.25, 0.5, 0.0, 0.0, 0.0],
-                [false, false]
-            ),
-            slot(
-                EffectKind::Delay,
-                true,
-                [0.25, 0.65, 0.35, 0.0, 0.0, 0.0],
-                [true, true]
-            ),
-        ],
-        "SIZE/DAMP/PRE-DLY and TIME/FDBK/TONE, with FREE and PING lit"
-    );
-    assert_eq!(
-        track.mix.sends,
-        [0.3, 0.4],
-        "the strip's two taps: into its own room, then into its own echo"
-    );
-    assert_eq!(
-        track.mix.global_sends,
-        [0.2, 0.6],
-        "and its two sends to the rack, folded out of two scalar names"
-    );
-
-    let rack = &opened.global;
-    assert_eq!(
-        rack.slots,
-        [
-            slot(
-                EffectKind::Reverb,
-                true,
-                [0.6, 0.4, 0.1, 0.0, 0.0, 0.0],
-                [false, false]
-            ),
-            slot(
-                EffectKind::Delay,
-                true,
-                [0.5, 0.5, 0.5, 0.0, 0.0, 0.0],
-                [false, false]
-            ),
-        ]
-    );
-    assert_eq!(
-        (rack.master, rack.eq_on),
-        (0.8, true),
-        "the master and the EQ were not effect fields"
-    );
-    assert_eq!(
-        opened.version, SAVE_VERSION,
-        "it is written back as this build's version"
-    );
-}
-
-/// What a value says to the file: the fields this build writes. The legacy effect fields are read-only, so a comparison that
-/// included them would fail on a value no document ever carried.
+/// What a value says to the file: the fields this build writes.
 fn meaning<T: serde::Serialize>(value: &T) -> serde_json::Value {
     serde_json::to_value(value).expect("a value the file would carry")
 }
 
 #[test]
-fn a_v17_document_never_writes_the_legacy_fields() {
-    // The legacy fields are read-only: a build that wrote them back would keep a second answer alive in every file it saved,
-    // and the next migration would have two histories to reconcile.
-    let mut state = SavedState::default();
-    state.devices = vec![SavedDevice::from_mirror(&state)];
+fn the_current_file_writes_no_legacy_fields() {
+    let state = SavedState::default();
     let text = serde_json::to_string(&state).unwrap();
     for legacy in [
         "reverb_on",
@@ -4328,12 +2990,13 @@ fn a_v17_document_never_writes_the_legacy_fields() {
         "verb_send",
         "delay_send",
         "verb_pre",
+        "cc_map",
     ] {
-        assert!(!text.contains(legacy), "{legacy} is read-only now");
+        assert!(!text.contains(legacy), "{legacy} is not written");
     }
     // The two scalar rack sends are prefixes of the arrays that replaced them, so they are checked as keys.
     for legacy in ["\"global_send\":", "\"global_delay_send\":"] {
-        assert!(!text.contains(legacy), "{legacy} is read-only now");
+        assert!(!text.contains(legacy), "{legacy} is not written");
     }
     assert!(
         text.contains("\"slots\"")
@@ -4342,12 +3005,10 @@ fn a_v17_document_never_writes_the_legacy_fields() {
         "and the slots are what it writes"
     );
 }
-
 #[test]
 fn the_slots_survive_a_round_trip() {
     // A song saved by this build comes back the same, whichever kind each slot holds and whatever the knobs say.
     let mut state = SavedState::default();
-    state.devices = vec![SavedDevice::from_mirror(&state)];
     state.devices[0].mix.slots[0] = SavedSlot {
         kind: EffectKind::Delay.index() as u8,
         routing: Routing::Insert.index() as u8,
@@ -4382,53 +3043,11 @@ fn the_slots_survive_a_round_trip() {
 }
 
 #[test]
-fn a_three_knob_slot_document_pads_to_six() {
-    // A version-39 (and every slot-bearing version before) wrote three knobs per slot; the lenient reader pads the missing
-    // three with `0.0`, which is exactly what the three inert knobs of every kind that existed then launch at. The three real
-    // positions keep their meaning, so an existing song opens at the sound it had.
-    let mut state = SavedState::default();
-    state.devices = vec![SavedDevice::from_mirror(&state)];
-    state.devices[0].mix.slots[0] = SavedSlot {
-        kind: EffectKind::Delay.index() as u8,
-        routing: Routing::Insert.index() as u8,
-        sidechain: 0,
-        key_pre: false,
-        on: true,
-        knobs: [0.25, 0.65, 0.35, 0.0, 0.0, 0.0],
-        switches: [true, true],
-        sample: None,
-    };
-    let dir = tempfile::tempdir().unwrap();
-    save(dir.path(), &state).unwrap();
-
-    // Rewrite the document as a version-39 file whose slot holds a three-element knobs array — the shape a build before this
-    // round wrote. The array is shortened in the JSON, not in the struct, so the read is the real migration.
-    let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
-    let mut document: serde_json::Value = serde_json::from_str(&text).unwrap();
-    document["version"] = serde_json::json!(39);
-    document["devices"][0]["mix"]["slots"][0]["knobs"] = serde_json::json!([0.25, 0.65, 0.35]);
-    std::fs::write(
-        dir.path().join("state.json"),
-        serde_json::to_vec(&document).unwrap(),
-    )
-    .unwrap();
-
-    let opened = load_or_default(dir.path());
-    assert_eq!(opened.version, SAVE_VERSION, "the v39 file upgrades to 41");
-    assert_eq!(
-        opened.devices[0].mix.slots[0].knobs,
-        [0.25, 0.65, 0.35, 0.0, 0.0, 0.0],
-        "the three real positions keep their meaning and the three inert ones read 0"
-    );
-}
-
-#[test]
 fn a_slot_kind_past_the_catalogue_lands_on_that_rows_own_kind() {
     // A hand-edited or corrupted document may hold any byte. `EffectKind::from_index` clamps a 200 to the last kind, but the row
     // it is on decides the repair: slot 1 is a room's row and slot 2 an echo's, so a wild byte cannot silently turn a strip's room
     // into a crusher. The repaired index is written back, so the next save is honest about what is playing.
-    let mut state = SavedState::default();
-    state.devices = vec![SavedDevice::from_mirror(&state)];
+    let state = SavedState::default();
     let mut document = serde_json::to_value(&state).expect("the default session serialises");
     document["devices"][0]["mix"]["slots"][0]["kind"] = serde_json::json!(200);
     document["devices"][0]["mix"]["slots"][1]["kind"] = serde_json::json!(200);
@@ -4453,37 +3072,8 @@ fn a_slot_kind_past_the_catalogue_lands_on_that_rows_own_kind() {
 }
 
 #[test]
-fn a_v17_document_opens_with_every_slot_sending() {
-    // The routing is new at 18, and a song written at 17 never had one: it must open sending, which is what it was.
-    let mut state = SavedState::default();
-    state.devices = vec![SavedDevice::from_mirror(&state)];
-    let mut document = serde_json::to_value(&state).expect("a document");
-    document["version"] = serde_json::json!(17);
-    document["devices"][0]["mix"]["slots"][0]
-        .as_object_mut()
-        .expect("a slot")
-        .remove("routing");
-    let dir = tempfile::tempdir().unwrap();
-    std::fs::write(
-        dir.path().join("state.json"),
-        serde_json::to_vec(&document).unwrap(),
-    )
-    .unwrap();
-    let opened = load_or_default(dir.path());
-    for slot in opened.devices[0]
-        .mix
-        .slots
-        .iter()
-        .chain(&opened.global.slots)
-    {
-        assert_eq!(slot.routing, Routing::Send.index() as u8);
-    }
-}
-
-#[test]
 fn a_wild_routing_byte_is_a_send() {
-    let mut state = SavedState::default();
-    state.devices = vec![SavedDevice::from_mirror(&state)];
+    let state = SavedState::default();
     let mut document = serde_json::to_value(&state).expect("a document");
     document["devices"][0]["mix"]["slots"][0]["routing"] = serde_json::json!(200);
     let dir = tempfile::tempdir().unwrap();
@@ -4503,8 +3093,7 @@ fn a_wild_routing_byte_is_a_send() {
 fn a_rack_slot_never_inserts() {
     // The rack's two slots are fed by every strip's global send; they have no channel to sit in, so a file is repaired rather than
     // honoured.
-    let mut state = SavedState::default();
-    state.devices = vec![SavedDevice::from_mirror(&state)];
+    let state = SavedState::default();
     let mut document = serde_json::to_value(&state).expect("a document");
     document["global"]["slots"][0]["routing"] = serde_json::json!(Routing::Insert.index());
     let dir = tempfile::tempdir().unwrap();
@@ -4524,49 +3113,13 @@ fn devices(numbered: &[usize]) -> SavedState {
     state.devices = numbered
         .iter()
         .map(|number| {
-            let mut device = SavedDevice::from_mirror(&state);
+            let mut device = SavedDevice::default();
             device.number = *number;
             device.name = format!("ACID {number}");
             device
         })
         .collect();
     state
-}
-
-#[test]
-fn a_v18_document_opens_with_every_sidechain_self() {
-    // The field is new at 19, and a song written at 18 never had one: every slot opens as a compressor of its own strip.
-    let state = devices(&[1]);
-    let mut document = serde_json::to_value(&state).expect("a document");
-    document["version"] = serde_json::json!(18);
-    for half in 0..2 {
-        let slots = if half == 0 {
-            &mut document["devices"][0]["mix"]["slots"]
-        } else {
-            &mut document["global"]["slots"]
-        };
-        for index in 0..2 {
-            slots[index]
-                .as_object_mut()
-                .expect("a slot")
-                .remove("sidechain");
-        }
-    }
-    let dir = tempfile::tempdir().unwrap();
-    std::fs::write(
-        dir.path().join("state.json"),
-        serde_json::to_vec(&document).unwrap(),
-    )
-    .unwrap();
-    let opened = load_or_default(dir.path());
-    for slot in opened.devices[0]
-        .mix
-        .slots
-        .iter()
-        .chain(&opened.global.slots)
-    {
-        assert_eq!(slot.sidechain, 0, "a v18 song has no keys in it");
-    }
 }
 
 #[test]
@@ -4582,28 +3135,6 @@ fn a_sidechain_survives_a_round_trip() {
     assert_eq!(
         opened.global.slots[0].sidechain, 1,
         "the rack may name any track"
-    );
-}
-
-#[test]
-fn a_v19_document_opens_with_every_key_post() {
-    // Version 19 had one tap: post-fader. An absent field has to mean that, or every saved song becomes a ducking one.
-    let mut document = serde_json::to_value(devices(&[1, 2])).expect("a document");
-    document["version"] = serde_json::json!(19);
-    document["devices"][0]["mix"]["slots"][0]
-        .as_object_mut()
-        .expect("a slot")
-        .remove("key_pre");
-    let dir = tempfile::tempdir().unwrap();
-    std::fs::write(
-        dir.path().join("state.json"),
-        serde_json::to_vec(&document).unwrap(),
-    )
-    .unwrap();
-    let opened = load_or_default(dir.path());
-    assert!(
-        !opened.devices[0].mix.slots[0].key_pre,
-        "a version-19 slot keys post-fader"
     );
 }
 
@@ -4709,58 +3240,6 @@ fn a_device_numbered_zero_is_repaired_so_zero_is_only_self() {
     assert_eq!(
         opened.devices[0].mix.slots[0].sidechain, 0,
         "and `0` still means SELF"
-    );
-}
-
-#[test]
-fn a_v26_document_opens_with_its_audio_slots_unchanged() {
-    let dir = tempfile::tempdir().unwrap();
-    let rack = Rack::from_saved(&SavedState::default());
-    let state = Arc::clone(&rack.device().state);
-    state.slots[0].set_kind(EffectKind::Drive);
-    state.slots[0].set_on(true);
-    state.slots[0].set_knob(0, 0.7);
-    state.slots[1].set_kind(EffectKind::Chorus);
-    state.slots[1].set_on(true);
-    state.slots[1].set_knob(1, 0.4);
-    let global = rack.global_arc();
-    global.slots[0].set_kind(EffectKind::Phaser);
-    global.slots[0].set_on(true);
-    global.slots[1].set_kind(EffectKind::Crush);
-    global.slots[1].set_on(true);
-
-    let mut saved = rack_to_saved(&rack);
-    saved.version = 26;
-    save(dir.path(), &saved).unwrap();
-    let opened = load_or_default(dir.path());
-    assert_eq!(opened.version, SAVE_VERSION, "a v26 file opens at 29");
-    assert_eq!(
-        opened.devices[0].mix.slots[0].kind,
-        EffectKind::Drive.index() as u8
-    );
-    assert_eq!(
-        opened.devices[0].mix.slots[1].kind,
-        EffectKind::Chorus.index() as u8
-    );
-    assert!(opened.devices[0].mix.slots[0].on);
-    assert!((opened.devices[0].mix.slots[0].knobs[0] - 0.7).abs() < 1e-6);
-    assert_eq!(
-        opened.global.slots[0].kind,
-        EffectKind::Phaser.index() as u8
-    );
-    assert_eq!(opened.global.slots[1].kind, EffectKind::Crush.index() as u8);
-    assert_eq!(
-        EffectKind::DEFAULT_SLOTS,
-        [EffectKind::Reverb, EffectKind::Delay]
-    );
-    let rebuilt = Rack::from_saved(&opened);
-    assert_eq!(
-        rebuilt.devices()[0].state.slots[0].kind(),
-        EffectKind::Drive
-    );
-    assert_eq!(
-        rebuilt.devices()[0].state.slots[1].kind(),
-        EffectKind::Chorus
     );
 }
 
@@ -4875,97 +3354,6 @@ fn a_saved_global_or_drum_midi_kind_is_repaired_to_audio() {
 }
 
 #[test]
-fn the_old_effect_kind_indices_are_pinned() {
-    let old = [
-        EffectKind::Reverb,
-        EffectKind::Delay,
-        EffectKind::Chorus,
-        EffectKind::Drive,
-        EffectKind::Phaser,
-        EffectKind::Crush,
-        EffectKind::Compressor,
-    ];
-    for (byte, kind) in old.into_iter().enumerate() {
-        assert_eq!(kind.index(), byte, "{kind:?}");
-        assert_eq!(EffectKind::from_index(byte as u8), kind);
-    }
-    assert_eq!(EffectKind::Pump.index(), 7);
-    assert_eq!(EffectKind::MidiDelay.index(), 8);
-    assert_eq!(EffectKind::Chord.index(), 9);
-    assert_eq!(EffectKind::Arpeggiator.index(), 10);
-}
-
-#[test]
-fn a_v37_document_shifts_its_midi_effect_kinds() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut rack = Rack::from_saved(&SavedState::default());
-    let sampler = rack.add(DeviceKind::Sampler).expect("a sampler fits");
-    let third = rack.add(DeviceKind::Acid).expect("a third device fits");
-    let mut saved = rack_to_saved(&rack);
-    saved.version = 37;
-    saved.devices[0].mix.slots[0].kind = 7;
-    saved.devices[0].mix.slots[1].kind = 8;
-    saved.devices[sampler].mix.slots[0].kind = 9;
-    saved.devices[sampler].mix.slots[1].kind = 6;
-    saved.devices[third].mix.slots[0].kind = 6;
-    saved.devices[third].mix.slots[1].kind = 10;
-    saved.global.slots[0].kind = 7;
-    saved.global.slots[1].kind = 9;
-    save(dir.path(), &saved).unwrap();
-
-    let opened = load_or_default(dir.path());
-    assert_eq!(opened.version, SAVE_VERSION);
-    assert_eq!(
-        opened.devices[0].mix.slots[0].kind,
-        EffectKind::MidiDelay.index() as u8
-    );
-    assert_eq!(
-        opened.devices[0].mix.slots[1].kind,
-        EffectKind::Chord.index() as u8
-    );
-    assert_eq!(
-        opened.devices[sampler].mix.slots[0].kind,
-        EffectKind::Arpeggiator.index() as u8
-    );
-    assert_eq!(
-        opened.devices[sampler].mix.slots[1].kind,
-        EffectKind::Compressor.index() as u8,
-        "an audio kind that did not move keeps its index"
-    );
-    assert_eq!(
-        opened.devices[third].mix.slots[0].kind,
-        EffectKind::Compressor.index() as u8
-    );
-    assert_eq!(
-        opened.devices[third].mix.slots[1].kind,
-        EffectKind::Delay.index() as u8,
-        "an index beyond the v37 catalogue is repaired to that slot's default"
-    );
-    assert_eq!(
-        opened.global.slots[0].kind,
-        EffectKind::MidiDelay.index() as u8
-    );
-    assert_eq!(
-        opened.global.slots[1].kind,
-        EffectKind::Arpeggiator.index() as u8
-    );
-
-    let rebuilt = Rack::from_saved(&opened);
-    assert_eq!(
-        rebuilt.devices()[0].state.slots[0].kind(),
-        EffectKind::MidiDelay
-    );
-    assert_eq!(
-        rebuilt.devices()[0].state.slots[1].kind(),
-        EffectKind::Chord
-    );
-    assert_eq!(
-        rebuilt.devices()[sampler].state.slots[0].kind(),
-        EffectKind::Arpeggiator
-    );
-}
-
-#[test]
 fn a_pump_slot_round_trips_through_save_and_load() {
     let dir = tempfile::tempdir().unwrap();
     let rack = Rack::from_saved(&SavedState::default());
@@ -4995,20 +3383,6 @@ fn a_pump_slot_round_trips_through_save_and_load() {
             slot.knob(index)
         );
     }
-}
-
-#[test]
-fn a_v27_document_opens_with_its_devices_unchanged() {
-    let dir = tempfile::tempdir().unwrap();
-    let rack = Rack::from_saved(&SavedState::default());
-    let mut saved = rack_to_saved(&rack);
-    saved.version = 27;
-    save(dir.path(), &saved).unwrap();
-    let opened = load_or_default(dir.path());
-    assert_eq!(opened.version, SAVE_VERSION, "a v27 file opens at 29");
-    assert_eq!(opened.devices.len(), saved.devices.len());
-    assert_eq!(opened.devices[0].kind, saved.devices[0].kind);
-    assert_eq!(opened.devices[0].fm, acid_app::persist::SavedFm::default());
 }
 
 #[test]
@@ -5116,31 +3490,6 @@ fn an_unknown_fm_patch_name_falls_back_to_fm_init_with_a_notice() {
 }
 
 #[test]
-fn a_version_28_document_gives_an_fm_device_the_takka_bank() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut rack = Rack::from_saved(&SavedState::default());
-    let index = rack.add(DeviceKind::Fm).expect("room for FM");
-    let state = Arc::clone(&rack.devices()[index].state);
-    state.set_want_fm_patch(Some(acid_app::fm_banks::FmVoice::takka("GLASS EP")));
-    assert!(acid_app::fm_banks::fill_if_silent_with(&state, &[]));
-    let mut saved = rack_to_saved(&rack);
-    let mut object = serde_json::to_value(&saved).unwrap();
-    object["version"] = serde_json::json!(28);
-    let fm = &mut object["devices"][index]["fm"];
-    fm.as_object_mut().unwrap().remove("bank");
-    saved = serde_json::from_value(object).unwrap();
-    std::fs::write(
-        dir.path().join("state.json"),
-        serde_json::to_vec(&saved).unwrap(),
-    )
-    .unwrap();
-    let opened = acid_app::persist::load_or_default(dir.path());
-    assert_eq!(opened.version, SAVE_VERSION);
-    assert_eq!(opened.devices[index].fm.bank, "takka");
-    assert_eq!(opened.devices[index].fm.patch.as_deref(), Some("GLASS EP"));
-}
-
-#[test]
 fn an_fm_bank_voice_and_algo_override_round_trip() {
     let mut rack = Rack::from_saved(&SavedState::default());
     let index = rack.add(DeviceKind::Fm).expect("room for FM");
@@ -5200,47 +3549,6 @@ fn duplicate_fm_voice_names_keep_their_banks_through_save_and_load() {
     assert!(acid_app::fm_banks::fill_if_silent_with(rebuilt_state, &[]));
     assert_eq!(rebuilt_state.fm_voice(), Some(rom3a));
     assert_ne!(rebuilt_state.fm_patch().unwrap().to_packed(), first_packed);
-}
-
-#[test]
-fn a_version_28_imported_voice_resolves_by_name_through_a_rack_load() {
-    let mut packed = acid_app::fm_patches::takka_first().to_packed();
-    packed.0[118..128].fill(b' ');
-    packed.0[118..128].copy_from_slice(b"USER VOICE");
-    let imported = acid_app::persist::SavedFmBank {
-        name: "MY BANK".to_string(),
-        voices: vec![packed],
-    };
-    let mut saved = SavedState::default();
-    let mut device = a_saved_device(2, "FM 2", "FM");
-    device.fm = acid_app::persist::SavedFm {
-        patch: Some("USER VOICE".to_string()),
-        algo: 12,
-        bank: "takka".to_string(),
-    };
-    saved.devices.push(device);
-    let rebuilt = Rack::from_saved(&saved);
-    let state = rebuilt
-        .devices()
-        .iter()
-        .find(|d| matches!(d.kind(), DeviceKind::Fm))
-        .unwrap();
-    assert_eq!(
-        state.state.want_fm_patch(),
-        Some(acid_app::fm_banks::FmVoice::takka("USER VOICE"))
-    );
-    assert!(acid_app::fm_banks::fill_if_silent_with(
-        &state.state,
-        std::slice::from_ref(&imported)
-    ));
-    let normalized = acid_app::fm_banks::FmVoice {
-        bank: "user:MY BANK".to_string(),
-        name: "USER VOICE".to_string(),
-    };
-    assert_eq!(state.state.fm_voice(), Some(normalized.clone()));
-    assert_eq!(state.state.want_fm_patch(), Some(normalized));
-    assert_eq!(state.state.fm_patch().unwrap().name, "USER VOICE");
-    assert_eq!(state.state.fm_algo(), 12);
 }
 
 #[test]
@@ -5326,34 +3634,6 @@ fn an_imported_juno_voice_keeps_its_bank_through_save_and_load() {
         std::slice::from_ref(&imported)
     ));
     assert_eq!(rebuilt_state.juno_voice(), Some(voice));
-}
-
-#[test]
-fn a_version_40_document_opens_with_the_juno_default_half() {
-    let dir = tempfile::tempdir().unwrap();
-    let rack = Rack::from_saved(&SavedState::default());
-    let mut saved = rack_to_saved(&rack);
-    let mut object = serde_json::to_value(&saved).unwrap();
-    object["version"] = serde_json::json!(40);
-    for device in object["devices"].as_array_mut().unwrap() {
-        device.as_object_mut().unwrap().remove("juno");
-    }
-    saved = serde_json::from_value(object).unwrap();
-    std::fs::write(
-        dir.path().join("state.json"),
-        serde_json::to_vec(&saved).unwrap(),
-    )
-    .unwrap();
-
-    let opened = acid_app::persist::load_or_default(dir.path());
-    assert_eq!(opened.version, SAVE_VERSION);
-    assert_eq!(
-        opened.devices[0].juno,
-        acid_app::persist::SavedJuno::default(),
-        "an absent Juno half is the first voice in the starter bank"
-    );
-    assert_eq!(opened.devices[0].juno.bank, acid_app::juno_banks::JUNO_BANK);
-    assert_eq!(opened.devices[0].juno.patch, None);
 }
 
 #[test]
@@ -5447,38 +3727,6 @@ fn an_imported_tx81z_voice_keeps_its_bank_through_save_and_load() {
 }
 
 #[test]
-fn a_version_41_document_opens_with_the_tx81z_default_half() {
-    let dir = tempfile::tempdir().unwrap();
-    let rack = Rack::from_saved(&SavedState::default());
-    let mut saved = rack_to_saved(&rack);
-    let mut object = serde_json::to_value(&saved).unwrap();
-    object["version"] = serde_json::json!(41);
-    for device in object["devices"].as_array_mut().unwrap() {
-        device.as_object_mut().unwrap().remove("tx81z");
-    }
-    saved = serde_json::from_value(object).unwrap();
-    std::fs::write(
-        dir.path().join("state.json"),
-        serde_json::to_vec(&saved).unwrap(),
-    )
-    .unwrap();
-
-    let opened = acid_app::persist::load_or_default(dir.path());
-    assert_eq!(opened.version, SAVE_VERSION);
-    assert_eq!(
-        opened.devices[0].tx81z,
-        acid_app::persist::SavedTx81z::default(),
-        "an absent TX81Z half is the first voice in the starter bank"
-    );
-    assert_eq!(
-        opened.devices[0].tx81z.bank,
-        acid_app::tx81z_banks::TX81Z_BANK
-    );
-    assert_eq!(opened.devices[0].tx81z.patch, None);
-    assert_eq!(opened.devices[0].tx81z.algo, 0);
-}
-
-#[test]
 fn the_tx81z_half_is_appended_after_juno() {
     let mut rack = Rack::from_saved(&SavedState::default());
     rack.add(DeviceKind::Tx81z).expect("room for TX81Z");
@@ -5495,23 +3743,8 @@ fn the_tx81z_half_is_appended_after_juno() {
 }
 
 #[test]
-fn a_v33_file_opens_with_an_empty_arrangement_and_arrangement_round_trips() {
+fn arrangement_round_trips_through_a_song() {
     let dir = tempfile::tempdir().unwrap();
-    let mut value = serde_json::to_value(SavedState::default()).unwrap();
-    value["version"] = serde_json::json!(33);
-    value.as_object_mut().unwrap().remove("arrangement");
-    std::fs::write(
-        dir.path().join("state.json"),
-        serde_json::to_vec(&value).unwrap(),
-    )
-    .unwrap();
-    let loaded = load_or_default(dir.path());
-    assert_eq!(loaded.version, SAVE_VERSION);
-    assert_eq!(
-        loaded.arrangement,
-        acid_app::arrangement::Arrangement::default()
-    );
-
     let mut saved = SavedState::default();
     let mut arrangement = acid_app::arrangement::Arrangement::default();
     assert!(arrangement.place_bank(1, 0, acid_core::pattern::PatternId { bank: 0, number: 1 }));
@@ -5604,127 +3837,18 @@ fn a_rack_document_writes_an_empty_arrangement_and_a_song_load_restores_it() {
 }
 
 #[test]
-fn a_v38_document_migrates_sampler_fm_and_poly_amp_env() {
-    use acid_app::device::DeviceKind;
-    use acid_core::adsr::AmpEnvSettings;
-    use acid_core::sampler::Tone;
-    let dir = tempfile::tempdir().unwrap();
-    let mut rack = Rack::from_saved(&SavedState::default());
-    let sampler = rack.add(DeviceKind::Sampler).expect("room for sampler");
-    let poly = rack.add(DeviceKind::PolySampler).expect("room for poly");
-    let fm = rack.add(DeviceKind::Fm).expect("room for fm");
-    rack.devices()[sampler].state.decay.set(0.72);
-    rack.devices()[poly].state.decay.set(0.18);
-    let mut saved = rack_to_saved(&rack);
-    saved.version = 38;
-    for device in &mut saved.devices {
-        device.amp_env = None;
-    }
-    save(dir.path(), &saved).unwrap();
-
-    let opened = load_or_default(dir.path());
-    assert_eq!(opened.version, SAVE_VERSION);
-    let sampler_env = opened.devices[sampler]
-        .amp_env
-        .expect("sampler gets a migrated amp env");
-    assert!(
-        (sampler_env.decay - 0.72).abs() < 1e-6,
-        "decay follows the old DECAY"
-    );
-    let expected_sampler = AmpEnvSettings::legacy_sampler(0.72).mapped();
-    assert_eq!(
-        sampler_env.attack,
-        AmpEnvSettings::legacy_sampler(0.72).attack
-    );
-    assert_eq!(sampler_env.sustain, expected_sampler.sustain);
-    assert_eq!(
-        sampler_env.release,
-        AmpEnvSettings::legacy_sampler(0.72).release
-    );
-
-    let poly_env = opened.devices[poly]
-        .amp_env
-        .expect("poly sampler gets a migrated amp env");
-    assert!((poly_env.decay - 0.18).abs() < 1e-6);
-    let fm_env = opened.devices[fm].amp_env.expect("fm gets neutral");
-    assert!(fm_env.settings().is_fm_neutral());
-    assert!(
-        opened
-            .devices
-            .iter()
-            .any(|device| device.kind == "ACID" && device.amp_env.is_none()),
-        "acid keeps omitting the block"
-    );
-
-    let rebuilt = Rack::from_saved(&opened);
-    assert_eq!(
-        rebuilt.devices()[sampler].state.amp_env(),
-        AmpEnvSettings::legacy_sampler(0.72)
-    );
-    assert_eq!(
-        rebuilt.devices()[poly].state.amp_env(),
-        AmpEnvSettings::legacy_sampler(0.18)
-    );
-    assert!(rebuilt.devices()[fm].state.amp_env().is_fm_neutral());
-    let _ = Tone::LAUNCH;
-}
-
-#[test]
-fn a_v38_rack_document_migrates_sampler_amp_env() {
-    use acid_app::device::DeviceKind;
-    use acid_core::adsr::AmpEnvSettings;
-    let dir = tempfile::tempdir().unwrap();
-    let mut rack = Rack::from_saved(&SavedState::default());
-    let sampler = rack.add(DeviceKind::Sampler).expect("room for sampler");
-    rack.devices()[sampler].state.decay.set(0.72);
-    let mut document = RackDocument::of(&rack);
-    document.version = 38;
-    for device in &mut document.devices {
-        device.amp_env = None;
-    }
-    save_rack(dir.path(), "Old Rack", &document).unwrap();
-
-    let loaded = load_rack(dir.path(), "Old Rack").unwrap();
-    assert_eq!(loaded.version, SAVE_VERSION);
-    let migrated = loaded.devices[sampler]
-        .amp_env
-        .expect("a v38 rack sampler gets the legacy amp envelope");
-    assert!(
-        (migrated.decay - 0.72).abs() < 1e-6,
-        "rack migration seeds amp DECAY from the old tone DECAY"
-    );
-    let rebuilt = Rack::from_saved(&loaded.into_saved());
-    assert_eq!(
-        rebuilt.devices()[sampler].state.amp_env(),
-        AmpEnvSettings::legacy_sampler(0.72),
-        "the recalled rack sampler keeps its old envelope"
-    );
-
-    let direct = Rack::from_saved(&document.into_saved());
-    assert_eq!(
-        direct.devices()[sampler].state.amp_env(),
-        AmpEnvSettings::legacy_sampler(0.72),
-        "into_saved also migrates a directly handed unmigrated rack document"
-    );
-}
-
-#[test]
-fn a_v38_document_and_sanitize_keep_drums_without_amp_env() {
+fn sanitize_keeps_drums_without_amp_env() {
     use acid_app::device::DeviceKind;
     use acid_app::persist::SavedAmpEnv;
     let dir = tempfile::tempdir().unwrap();
     let mut rack = Rack::from_saved(&SavedState::default());
     let drums = rack.add(DeviceKind::Drums).expect("room for drums");
-    let mut saved = rack_to_saved(&rack);
-    saved.version = 38;
-    for device in &mut saved.devices {
-        device.amp_env = None;
-    }
+    let saved = rack_to_saved(&rack);
     save(dir.path(), &saved).unwrap();
     let opened = load_or_default(dir.path());
     assert!(
         opened.devices[drums].amp_env.is_none(),
-        "drums omits the amp-envelope block on migration"
+        "drums omit the amp-envelope block"
     );
 
     let mut hand = saved;
@@ -5740,34 +3864,6 @@ fn a_v38_document_and_sanitize_keep_drums_without_amp_env() {
         "drums drops a hand-edited amp-envelope block on sanitize"
     );
 }
-
-#[test]
-fn a_v39_sampler_without_amp_env_falls_back_to_launch() {
-    use acid_app::device::DeviceKind;
-    use acid_core::adsr::AmpEnvSettings;
-    let dir = tempfile::tempdir().unwrap();
-    let mut rack = Rack::from_saved(&SavedState::default());
-    let sampler = rack.add(DeviceKind::Sampler).expect("room for sampler");
-    let fm = rack.add(DeviceKind::Fm).expect("room for fm");
-    let mut saved = rack_to_saved(&rack);
-    saved.version = 39;
-    saved.devices[sampler].amp_env = None;
-    saved.devices[fm].amp_env = None;
-    save(dir.path(), &saved).unwrap();
-    let opened = load_or_default(dir.path());
-    assert_eq!(
-        opened.devices[sampler].amp_env.unwrap().settings(),
-        AmpEnvSettings::sampler_launch()
-    );
-    assert!(
-        opened.devices[fm]
-            .amp_env
-            .unwrap()
-            .settings()
-            .is_fm_neutral()
-    );
-}
-
 #[test]
 fn amp_env_round_trips_and_sanitizes() {
     use acid_app::device::DeviceKind;
@@ -6065,7 +4161,6 @@ fn a_robot_slot_and_its_sample_name_survive_save_and_load() {
 fn a_missing_vocoder_sample_loads_silent_with_a_notice() {
     let data = tempfile::tempdir().unwrap();
     let mut state = SavedState::default();
-    state.devices = vec![SavedDevice::from_mirror(&state)];
     state.devices[0].mix.slots[0].kind = EffectKind::Vocoder.index() as u8;
     state.devices[0].mix.slots[0].sample = Some("Gone".to_string());
     let dir = tempfile::tempdir().unwrap();
@@ -6093,40 +4188,6 @@ fn a_missing_vocoder_sample_loads_silent_with_a_notice() {
         shared.slots[0].sample_name().is_none(),
         "the dead name is forgotten so the next save writes what is heard"
     );
-}
-
-#[test]
-fn a_version_42_document_opens_with_no_vocoder_sample() {
-    let dir = tempfile::tempdir().unwrap();
-    let rack = Rack::from_saved(&SavedState::default());
-    let mut saved = rack_to_saved(&rack);
-    let mut object = serde_json::to_value(&saved).unwrap();
-    object["version"] = serde_json::json!(42);
-    for device in object["devices"].as_array_mut().unwrap() {
-        for slot in device["mix"]["slots"].as_array_mut().unwrap() {
-            slot.as_object_mut().unwrap().remove("sample");
-        }
-    }
-    for slot in object["global"]["slots"].as_array_mut().unwrap() {
-        slot.as_object_mut().unwrap().remove("sample");
-    }
-    saved = serde_json::from_value(object).unwrap();
-    std::fs::write(
-        dir.path().join("state.json"),
-        serde_json::to_vec(&saved).unwrap(),
-    )
-    .unwrap();
-
-    let opened = load_or_default(dir.path());
-    assert_eq!(opened.version, SAVE_VERSION);
-    for device in &opened.devices {
-        for slot in &device.mix.slots {
-            assert_eq!(slot.sample, None, "an absent sample is no sample");
-        }
-    }
-    for slot in &opened.global.slots {
-        assert_eq!(slot.sample, None, "and the rack slots too");
-    }
 }
 
 #[test]
@@ -6761,42 +4822,7 @@ fn import_sound_rejects_empty_or_undecodable_audio() {
 }
 
 #[test]
-fn a_version_45_document_opens_with_the_default_replayer_half() {
-    use acid_app::persist::SavedRePlayer;
-
-    let dir = tempfile::tempdir().unwrap();
-    let rack = Rack::from_saved(&SavedState::default());
-    let saved = rack_to_saved(&rack);
-    let mut object = serde_json::to_value(&saved).unwrap();
-    object["version"] = serde_json::json!(45);
-    for device in object["devices"].as_array_mut().unwrap() {
-        device.as_object_mut().unwrap().remove("replayer");
-    }
-    std::fs::write(
-        dir.path().join("state.json"),
-        serde_json::to_vec(&object).unwrap(),
-    )
-    .unwrap();
-
-    let opened = acid_app::persist::load_or_default(dir.path());
-    assert_eq!(opened.version, SAVE_VERSION);
-    assert_eq!(
-        opened.devices[0].replayer,
-        SavedRePlayer::default(),
-        "an absent RE-PLAYER half is the defaults"
-    );
-    assert_eq!(opened.devices[0].replayer.sample, None);
-    assert_eq!(opened.devices[0].replayer.start, 0.0);
-    assert!(opened.devices[0].replayer.repitch);
-    assert!(opened.devices[0].replayer.restart);
-    for lfo in &opened.devices[0].replayer.lfos {
-        assert_eq!(lfo.depth, 0.0, "the LFOs are flat by default");
-        assert_eq!(lfo.retrigger, 0, "the LFOs are free-running by default");
-    }
-}
-
-#[test]
-fn a_version_46_round_trip_keeps_the_replayer_half_and_long_notes() {
+fn the_replayer_half_round_trips_and_keeps_long_notes() {
     use acid_core::lfo::Setting;
     use acid_core::pattern::Note;
 
@@ -7027,56 +5053,11 @@ fn republish_replayer_samples_reloads_at_a_new_rate() {
     );
 }
 
-/// A version-46 document has no `chopper` block, and it opens as the machine the chopper defaults to: no break, both
-/// markers at zero (the whole sample), `SPEED` on `NORM`, `REPEAT RANDOM` off, `AMOUNT` 0.25 and both LFOs flat.
-#[test]
-fn a_v46_document_opens_with_the_default_chopper_half() {
-    use acid_app::persist::SavedChopper;
-
-    let dir = tempfile::tempdir().unwrap();
-    let rack = Rack::from_saved(&SavedState::default());
-    let saved = rack_to_saved(&rack);
-    let mut object = serde_json::to_value(&saved).unwrap();
-    object["version"] = serde_json::json!(46);
-    for device in object["devices"].as_array_mut().unwrap() {
-        device.as_object_mut().unwrap().remove("chopper");
-    }
-    std::fs::write(
-        dir.path().join("state.json"),
-        serde_json::to_vec(&object).unwrap(),
-    )
-    .unwrap();
-
-    let opened = acid_app::persist::load_or_default(dir.path());
-    assert_eq!(
-        opened.version, SAVE_VERSION,
-        "loading upgrades it to {SAVE_VERSION}"
-    );
-    let chopper = &opened.devices[0].chopper;
-    assert_eq!(chopper.break_name, None, "no break");
-    assert_eq!(chopper.bar_start, 0.0);
-    assert_eq!(chopper.bar_end, 0.0, "0.0 means the whole sample");
-    assert_eq!(chopper.speed, 1, "NORM");
-    assert!(!chopper.repeat_random, "REPEAT RANDOM is off by default");
-    assert_eq!(chopper.amount, 0.25, "AMOUNT is 0.25 by default");
-    assert_eq!(chopper.bars, 1, "BARS is 1 by default");
-    assert!(!chopper.stretch, "STRETCH is off by default");
-    assert_eq!(
-        *chopper,
-        SavedChopper::default(),
-        "an absent CHOPPER half is the defaults"
-    );
-    for lfo in &chopper.lfos {
-        assert_eq!(lfo.depth, 0.0, "the LFOs are flat by default");
-        assert_eq!(lfo.retrigger, 0, "the LFOs are free-running by default");
-    }
-}
-
 /// The CHOPPER half round-trips at version 49: the break's name, both bar markers, `SPEED`, `REPEAT RANDOM`, `AMOUNT`,
 /// both LFOs, `BARS` and `STRETCH` survive a save and a load, and the half is appended after the RE-PLAYER half so a
 /// version-46 build reads its prefix unchanged.
 #[test]
-fn the_v49_chopper_round_trips_stretch() {
+fn the_chopper_round_trips_stretch() {
     use acid_core::lfo::Setting;
 
     let mut rack = Rack::from_saved(&SavedState::default());
@@ -7172,134 +5153,10 @@ fn the_v49_chopper_round_trips_stretch() {
     );
 }
 
-/// A version-48 document has no `SavedChopper::stretch`: it opens at the current version with `STRETCH` off.
-#[test]
-fn a_v48_chopper_opens_with_stretch_off() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut rack = Rack::from_saved(&SavedState::default());
-    let chopper = rack.add(DeviceKind::Chopper).expect("room for CHOPPER");
-    rack.devices()[chopper].state.set_chopper_stretch(true);
-    let saved = rack_to_saved(&rack);
-    let mut object = serde_json::to_value(&saved).unwrap();
-    object["version"] = serde_json::json!(48);
-    let mut removed_stretch = 0;
-    for device in object["devices"].as_array_mut().unwrap() {
-        if device["chopper"]
-            .as_object_mut()
-            .unwrap()
-            .remove("stretch")
-            .is_some()
-        {
-            removed_stretch += 1;
-        }
-    }
-    assert_eq!(
-        removed_stretch, 2,
-        "the fixture removes STRETCH from every chopper half"
-    );
-    std::fs::write(
-        dir.path().join("state.json"),
-        serde_json::to_vec(&object).unwrap(),
-    )
-    .unwrap();
-
-    let opened = acid_app::persist::load_or_default(dir.path());
-    assert_eq!(
-        opened.version, SAVE_VERSION,
-        "a v48 document upgrades to 49"
-    );
-    for device in &opened.devices {
-        assert!(!device.chopper.stretch, "an absent STRETCH opens off");
-    }
-    let rebuilt = saved_device_to_shared(
-        &opened.devices[chopper],
-        Arc::new(AtomicF32::new(DEFAULT_BPM)),
-    );
-    assert!(
-        !rebuilt.chopper_stretch(),
-        "the replayed CHOPPER opens with STRETCH off"
-    );
-}
-
-/// A version-49 document has no `SavedSampler::stretch` or `SavedRePlayer::stretch`: it opens at the current version
-/// with `STRETCH` off on every sample-player face.
-#[test]
-fn a_v49_sampler_and_replayer_open_with_stretch_off() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut rack = Rack::from_saved(&SavedState::default());
-    let sampler = rack.add(DeviceKind::Sampler).expect("room for SAMPLER");
-    let replayer = rack.add(DeviceKind::RePlayer).expect("room for RE-PLAYER");
-    rack.devices()[sampler].state.set_stretch(true);
-    rack.devices()[replayer].state.set_stretch(true);
-    let saved = rack_to_saved(&rack);
-    let mut object = serde_json::to_value(&saved).unwrap();
-    object["version"] = serde_json::json!(49);
-    let mut removed_sampler = 0;
-    let mut removed_replayer = 0;
-    for device in object["devices"].as_array_mut().unwrap() {
-        if device["sampler"]
-            .as_object_mut()
-            .unwrap()
-            .remove("stretch")
-            .is_some()
-        {
-            removed_sampler += 1;
-        }
-        if device["replayer"]
-            .as_object_mut()
-            .unwrap()
-            .remove("stretch")
-            .is_some()
-        {
-            removed_replayer += 1;
-        }
-    }
-    assert_eq!(
-        removed_sampler, 3,
-        "the fixture removes STRETCH from every sampler half"
-    );
-    assert_eq!(
-        removed_replayer, 3,
-        "the fixture removes STRETCH from every replayer half"
-    );
-    std::fs::write(
-        dir.path().join("state.json"),
-        serde_json::to_vec(&object).unwrap(),
-    )
-    .unwrap();
-
-    let opened = acid_app::persist::load_or_default(dir.path());
-    assert_eq!(
-        opened.version, SAVE_VERSION,
-        "a v49 document upgrades to {}",
-        SAVE_VERSION
-    );
-    for device in &opened.devices {
-        assert!(
-            !device.sampler.stretch,
-            "an absent sampler STRETCH opens off"
-        );
-        assert!(
-            !device.replayer.stretch,
-            "an absent replayer STRETCH opens off"
-        );
-    }
-    for index in [sampler, replayer] {
-        let rebuilt = saved_device_to_shared(
-            &opened.devices[index],
-            Arc::new(AtomicF32::new(DEFAULT_BPM)),
-        );
-        assert!(
-            !rebuilt.stretch(),
-            "the replayed sample player opens with STRETCH off"
-        );
-    }
-}
-
 /// The sample-player `STRETCH` flag round-trips at version 50 for `SAMPLER`, `POLYSAMPLER` and `RE-PLAYER`, is written on
 /// `SavedSampler` and `SavedRePlayer` after `lfos`, and only those kinds write or read it.
 #[test]
-fn the_v50_sampler_and_replayer_round_trip_stretch() {
+fn the_sampler_and_replayer_round_trip_stretch() {
     let mut rack = Rack::from_saved(&SavedState::default());
     let sampler = rack.add(DeviceKind::Sampler).expect("room for SAMPLER");
     let poly = rack
@@ -7379,67 +5236,10 @@ fn the_v50_sampler_and_replayer_round_trip_stretch() {
     );
 }
 
-/// A version-50 document has no `SavedChopper::stretch_live`: it opens at the current version with the quality at
-/// `HI-Q` (false) while its `STRETCH` flag is kept.
-#[test]
-fn a_v50_chopper_opens_with_hi_q() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut rack = Rack::from_saved(&SavedState::default());
-    let chopper = rack.add(DeviceKind::Chopper).expect("room for CHOPPER");
-    rack.devices()[chopper].state.set_chopper_stretch(true);
-    rack.devices()[chopper].state.set_chopper_live(true);
-    let saved = rack_to_saved(&rack);
-    let mut object = serde_json::to_value(&saved).unwrap();
-    object["version"] = serde_json::json!(50);
-    let mut removed = 0;
-    for device in object["devices"].as_array_mut().unwrap() {
-        if device["chopper"]
-            .as_object_mut()
-            .unwrap()
-            .remove("stretch_live")
-            .is_some()
-        {
-            removed += 1;
-        }
-    }
-    assert_eq!(
-        removed, 2,
-        "the fixture removes stretch_live from every chopper half"
-    );
-    std::fs::write(
-        dir.path().join("state.json"),
-        serde_json::to_vec(&object).unwrap(),
-    )
-    .unwrap();
-
-    let opened = acid_app::persist::load_or_default(dir.path());
-    assert_eq!(
-        opened.version, SAVE_VERSION,
-        "a v50 document upgrades to 52"
-    );
-    assert!(
-        opened.devices[chopper].chopper.stretch,
-        "STRETCH opens on from the v50 document"
-    );
-    assert!(
-        !opened.devices[chopper].chopper.stretch_live,
-        "an absent stretch_live opens HI-Q"
-    );
-    let rebuilt = saved_device_to_shared(
-        &opened.devices[chopper],
-        Arc::new(AtomicF32::new(DEFAULT_BPM)),
-    );
-    assert!(rebuilt.chopper_stretch(), "STRETCH reloads on the chopper");
-    assert!(
-        !rebuilt.chopper_live(),
-        "the replayed CHOPPER opens with HI-Q"
-    );
-}
-
 /// The CHOPPER quality flag round-trips at version 51: `stretch_live` is written on the chopper half after `stretch`
 /// for a CHOPPER only, and the other kinds leave their chopper half's copy false.
 #[test]
-fn the_v51_chopper_round_trips_stretch_live() {
+fn the_chopper_round_trips_stretch_live() {
     let mut rack = Rack::from_saved(&SavedState::default());
     let chopper = rack.add(DeviceKind::Chopper).expect("room for CHOPPER");
     let sampler = rack.add(DeviceKind::Sampler).expect("room for SAMPLER");
@@ -7487,127 +5287,11 @@ fn the_v51_chopper_round_trips_stretch_live() {
     );
 }
 
-/// A version-51 document has no `SavedSampler::stretch_live` or `SavedRePlayer::stretch_live`: the three pitched sample
-/// players open at the current version with `LIVE` (true) while the CHOPPER's v51 `stretch_live` still loads its saved
-/// value.
-#[test]
-fn a_v51_sampler_and_replayer_open_with_live() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut rack = Rack::from_saved(&SavedState::default());
-    let sampler = rack.add(DeviceKind::Sampler).expect("room for SAMPLER");
-    let poly = rack
-        .add(DeviceKind::PolySampler)
-        .expect("room for POLYSAMPLER");
-    let replayer = rack.add(DeviceKind::RePlayer).expect("room for RE-PLAYER");
-    let chopper = rack.add(DeviceKind::Chopper).expect("room for CHOPPER");
-    for index in [sampler, poly, replayer] {
-        rack.devices()[index].state.set_stretch(true);
-        rack.devices()[index].state.set_stretch_live(false);
-    }
-    rack.devices()[chopper].state.set_chopper_stretch(true);
-    rack.devices()[chopper].state.set_chopper_live(true);
-
-    let saved = rack_to_saved(&rack);
-    let mut object = serde_json::to_value(&saved).unwrap();
-    object["version"] = serde_json::json!(51);
-    let mut removed_sampler = 0;
-    let mut removed_replayer = 0;
-    for device in object["devices"].as_array_mut().unwrap() {
-        if device["sampler"]
-            .as_object_mut()
-            .unwrap()
-            .remove("stretch_live")
-            .is_some()
-        {
-            removed_sampler += 1;
-        }
-        if device["replayer"]
-            .as_object_mut()
-            .unwrap()
-            .remove("stretch_live")
-            .is_some()
-        {
-            removed_replayer += 1;
-        }
-    }
-    assert_eq!(
-        removed_sampler,
-        saved.devices.len(),
-        "the fixture removes stretch_live from every sampler half"
-    );
-    assert_eq!(
-        removed_replayer,
-        saved.devices.len(),
-        "the fixture removes stretch_live from every replayer half"
-    );
-    assert!(
-        object["devices"][chopper]["chopper"]["stretch_live"]
-            .as_bool()
-            .unwrap(),
-        "the CHOPPER's own v51 stretch_live is kept"
-    );
-    std::fs::write(
-        dir.path().join("state.json"),
-        serde_json::to_vec(&object).unwrap(),
-    )
-    .unwrap();
-
-    let opened = acid_app::persist::load_or_default(dir.path());
-    assert_eq!(opened.version, SAVE_VERSION);
-    for index in [sampler, poly] {
-        assert!(
-            opened.devices[index].sampler.stretch,
-            "STRETCH opens on from the v51 document"
-        );
-        assert!(
-            opened.devices[index].sampler.stretch_live,
-            "an absent sampler stretch_live opens LIVE"
-        );
-    }
-    assert!(
-        opened.devices[replayer].replayer.stretch,
-        "the RE-PLAYER's STRETCH opens on from the v51 document"
-    );
-    assert!(
-        opened.devices[replayer].replayer.stretch_live,
-        "an absent replayer stretch_live opens LIVE"
-    );
-    for index in [sampler, poly, replayer] {
-        let rebuilt = saved_device_to_shared(
-            &opened.devices[index],
-            Arc::new(AtomicF32::new(DEFAULT_BPM)),
-        );
-        assert!(
-            rebuilt.stretch(),
-            "STRETCH reloads on {}",
-            opened.devices[index].kind
-        );
-        assert!(
-            rebuilt.stretch_live(),
-            "the replayed sample player opens LIVE"
-        );
-    }
-    assert!(
-        opened.devices[chopper].chopper.stretch,
-        "the CHOPPER keeps its saved STRETCH"
-    );
-    assert!(
-        opened.devices[chopper].chopper.stretch_live,
-        "the CHOPPER keeps its saved LIVE quality"
-    );
-    let rebuilt_chopper = saved_device_to_shared(
-        &opened.devices[chopper],
-        Arc::new(AtomicF32::new(DEFAULT_BPM)),
-    );
-    assert!(rebuilt_chopper.chopper_stretch());
-    assert!(rebuilt_chopper.chopper_live());
-}
-
 /// The three pitched sample players' `STRETCH` quality round-trips at version 52: `stretch_live` is written after
 /// `stretch` on `SavedSampler` and `SavedRePlayer` for their kinds, the other kinds write the default `LIVE`, and the
 /// CHOPPER's own `stretch_live` in its half keeps its version-51 meaning.
 #[test]
-fn the_v52_sampler_and_replayer_round_trip_stretch_live() {
+fn the_sampler_and_replayer_round_trip_stretch_live() {
     let mut rack = Rack::from_saved(&SavedState::default());
     let sampler = rack.add(DeviceKind::Sampler).expect("room for SAMPLER");
     let poly = rack
@@ -7843,81 +5527,10 @@ fn repeat_random_round_trips_on_the_base_half_for_non_chopper_kinds() {
     }
 }
 
-/// A version-47 document has no base `SavedDevice::repeat_random` and no `SavedChopper::bars`: it opens at the current
-/// version with the base flag off and `BARS` 1, while the chopper's own v47 `repeat_random` still loads.
-#[test]
-fn a_v47_document_opens_with_repeat_random_off_and_bars_one() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut rack = Rack::from_saved(&SavedState::default());
-    let chopper = rack.add(DeviceKind::Chopper).expect("room for CHOPPER");
-    for index in [0usize, chopper] {
-        let state = &rack.devices()[index].state;
-        state.set_repeat_random(true);
-        state.set_repeat_random_bars(8);
-    }
-
-    let saved = rack_to_saved(&rack);
-    let mut object = serde_json::to_value(&saved).unwrap();
-    object["version"] = serde_json::json!(47);
-    let mut removed_repeat_random = 0;
-    let mut removed_chopper_bars = 0;
-    for device in object["devices"].as_array_mut().unwrap() {
-        if device
-            .as_object_mut()
-            .unwrap()
-            .remove("repeat_random")
-            .is_some()
-        {
-            removed_repeat_random += 1;
-        }
-        if device["chopper"]
-            .as_object_mut()
-            .unwrap()
-            .remove("bars")
-            .is_some()
-        {
-            removed_chopper_bars += 1;
-        }
-    }
-    assert_eq!(
-        removed_repeat_random, 2,
-        "the fixture removes the base repeat-random field from every device"
-    );
-    assert_eq!(
-        removed_chopper_bars, 2,
-        "a v47 chopper half had no BARS field either"
-    );
-    std::fs::write(
-        dir.path().join("state.json"),
-        serde_json::to_vec(&object).unwrap(),
-    )
-    .unwrap();
-
-    let opened = acid_app::persist::load_or_default(dir.path());
-    assert_eq!(
-        opened.version, SAVE_VERSION,
-        "a v47 document upgrades to 49"
-    );
-    for device in &opened.devices {
-        assert_eq!(
-            device.repeat_random,
-            SavedRepeatRandom::default(),
-            "an absent base repeat-random half opens off with BARS 1"
-        );
-        assert!(!device.repeat_random.on);
-        assert_eq!(device.repeat_random.bars, 1);
-        assert_eq!(device.chopper.bars, 1, "an absent chopper BARS opens on 1");
-    }
-    assert!(
-        opened.devices[chopper].chopper.repeat_random,
-        "the chopper half's v47 flag still loads"
-    );
-}
-
 #[test]
 fn sanitize_clamps_hand_edited_repeat_random_bars() {
     let mut state = SavedState::default();
-    let mut device = SavedDevice::from_mirror(&state);
+    let mut device = SavedDevice::default();
     device.repeat_random.bars = 3;
     device.chopper.bars = 12;
     state.devices = vec![device];
@@ -8024,79 +5637,10 @@ fn a_saved_chopper_gets_no_replayer_fields() {
     assert!(state.replayer_restart());
 }
 
-/// A version-52 document has no `on` on any saved LFO. It opens at the current version with every LFO on, and the
-/// rebuilt state's LFOs are on too.
-#[test]
-fn a_v52_document_opens_with_lfos_on() {
-    use acid_core::lfo::Setting;
-
-    let dir = tempfile::tempdir().unwrap();
-    let mut rack = Rack::from_saved(&SavedState::default());
-    let sampler = rack.add(DeviceKind::Sampler).expect("a sampler fits");
-    let off = Setting {
-        on: false,
-        ..Setting::default()
-    };
-    rack.devices()[sampler].state.set_lfo(0, off);
-    rack.devices()[sampler].state.set_lfo(1, off);
-    let mut value = serde_json::to_value(rack_to_saved(&rack)).unwrap();
-    fn strip_lfo_on(value: &mut serde_json::Value, removed: &mut usize) {
-        match value {
-            serde_json::Value::Object(map) => {
-                if map.contains_key("retrigger") && map.remove("on").is_some() {
-                    *removed += 1;
-                }
-                for child in map.values_mut() {
-                    strip_lfo_on(child, removed);
-                }
-            }
-            serde_json::Value::Array(items) => {
-                for item in items {
-                    strip_lfo_on(item, removed);
-                }
-            }
-            _ => {}
-        }
-    }
-    let mut removed = 0;
-    strip_lfo_on(&mut value, &mut removed);
-    assert!(removed > 0, "the fixture removes `on` from saved LFOs");
-    value["version"] = serde_json::json!(52);
-    std::fs::write(
-        dir.path().join("state.json"),
-        serde_json::to_vec(&value).unwrap(),
-    )
-    .unwrap();
-
-    let opened = load_or_default(dir.path());
-    assert_eq!(
-        opened.version, SAVE_VERSION,
-        "loading upgrades a v52 file to {SAVE_VERSION}"
-    );
-    assert!(
-        opened.devices.iter().all(|device| device
-            .sampler
-            .lfos
-            .iter()
-            .chain(&device.replayer.lfos)
-            .chain(&device.chopper.lfos)
-            .all(|lfo| lfo.on)),
-        "a v52 file opens with every LFO on"
-    );
-    let rebuilt = Rack::from_saved(&opened);
-    assert!(
-        rebuilt.devices().iter().all(|device| {
-            (0..acid_core::sampler::LFOS).all(|index| device.state.lfo_on(index))
-        }),
-        "every rebuilt LFO is on"
-    );
-    assert!(rebuilt.devices()[sampler].state.lfo(0).on);
-}
-
 /// A version-53 document round-trips the LFO on switch for the sampler, chopper and RE-PLAYER kinds, and writes `on`
 /// after `retrigger` so a version-52 build reads its prefix unchanged.
 #[test]
-fn the_v53_lfos_round_trip_on() {
+fn the_lfos_round_trip_on() {
     use acid_core::lfo::Setting;
 
     let mut rack = Rack::from_saved(&SavedState::default());
@@ -8154,4 +5698,144 @@ fn saved_lfo_default_matches_setting_default() {
     assert_eq!(SavedLfo::default(), from_setting);
     let back: Setting = (&SavedLfo::default()).into();
     assert_eq!(back, Setting::default());
+}
+
+/// An old or stripped document is read with serde defaults: removed fields are ignored, absent modern fields default,
+/// and an empty device list becomes one usable default 303.
+#[test]
+fn a_stripped_old_document_loads_with_defaults_and_ignores_legacy_fields() {
+    let legacy = serde_json::json!({
+        "version": 14,
+        "bpm": 130.0,
+        "bank": "a flat mirror this build no longer reads",
+        "knobs": { "cutoff": 0.9, "waveform": 2 },
+        "swing": 0.5,
+        "kit": "808",
+        "cc_map": [20, 3, 22],
+        "density": 0.8,
+        "scale": 3,
+        "reverb_on": true,
+        "reverb_size": 0.4,
+        "delay_on": true,
+        "delay_time": 0.6,
+        "verb_pre": true,
+        "devices": [],
+        "global": {
+            "master": 0.8,
+            "reverb_on": true,
+            "delay_feedback": 0.9
+        }
+    });
+    let bytes = serde_json::to_vec(&legacy).unwrap();
+    let path = std::path::Path::new("old-state.json");
+    let mut state = acid_app::persist::load_document(&bytes, path).expect("old fields are ignored");
+    sanitize(&mut state);
+
+    assert_eq!(state.version, SAVE_VERSION);
+    assert!((state.bpm - 130.0).abs() < 1e-6);
+    assert_eq!(
+        state.devices.len(),
+        1,
+        "empty devices becomes one default machine"
+    );
+    assert_eq!(state.devices[0].kind, "ACID");
+    assert_eq!(state.devices[0].name, "ACID 1");
+    assert_eq!(state.devices[0].kit, None);
+    assert_eq!(state.devices[0].knobs, Knobs::default());
+    assert_eq!(state.devices[0].mix, acid_app::persist::Mix::default());
+    assert!((state.global.master - 0.8).abs() < 1e-6);
+    assert_eq!(state.devices[0].bank, PatternBank::factory());
+
+    let rack = Rack::from_saved(&state);
+    assert_eq!(rack.devices().len(), 1);
+    assert_eq!(rack.device().kind(), DeviceKind::Acid);
+    assert!(rack.state().pattern().steps.iter().any(|step| step.on));
+}
+
+/// The smallest old document with only a version and tempo still opens on a safe default rack.
+#[test]
+fn a_tempo_only_document_opens_safely() {
+    let bytes = br#"{"version": 0, "bpm": 120.0}"#;
+    let mut state =
+        acid_app::persist::load_document(bytes, std::path::Path::new("minimal.json")).unwrap();
+    sanitize(&mut state);
+    assert_eq!(state.version, SAVE_VERSION);
+    assert_eq!(state.devices.len(), 1);
+    assert_eq!(state.devices[0].kind, "ACID");
+    let rack = Rack::from_saved(&state);
+    assert_eq!(rack.devices().len(), 1);
+    assert_eq!(rack.device().kind(), DeviceKind::Acid);
+}
+
+/// An empty `devices` list from a very old flat file builds the default single Acid device everywhere: directly in
+/// `Rack::from_saved`, through `sanitize`, and into shared state, with no panic.
+#[test]
+fn a_document_with_empty_devices_yields_a_default_acid_device() {
+    let mut state = SavedState {
+        devices: Vec::new(),
+        ..SavedState::default()
+    };
+    let rack = Rack::from_saved(&state);
+    assert_eq!(rack.devices().len(), 1);
+    assert_eq!(rack.device().kind(), DeviceKind::Acid);
+    assert_eq!(rack.device().number, 1);
+    assert!(rack.state().pattern().steps.iter().any(|step| step.on));
+    let shared = saved_to_shared(&state);
+    assert!(shared.pattern().steps.iter().any(|step| step.on));
+
+    sanitize(&mut state);
+    assert_eq!(state.devices.len(), 1);
+    assert_eq!(state.devices[0].kind, "ACID");
+    assert_eq!(state.devices[0].bank, PatternBank::factory());
+}
+
+/// Legacy target shapes are not migrated: a document carrying one is a clean parse error, never a panic.
+#[test]
+fn legacy_target_shapes_are_refused_cleanly() {
+    let legacy = serde_json::json!({
+        "version": 54,
+        "bpm": 120.0,
+        "devices": [],
+        "performance": {
+            "bindings": [
+                {
+                    "input": { "kind": "cc", "channel": null, "cc": 1 },
+                    "target": "EffectOn"
+                }
+            ]
+        }
+    });
+    let bytes = serde_json::to_vec(&legacy).unwrap();
+    let result =
+        acid_app::persist::load_document(&bytes, std::path::Path::new("legacy-target.json"));
+    assert!(
+        matches!(result, Err(acid_app::persist::LoadError::Other(_))),
+        "a legacy target shape is a clean error"
+    );
+}
+
+/// Malformed data returns a clean `LoadError` and never panics; `open` falls back to a demo and says so.
+#[test]
+fn malformed_old_data_is_a_clean_error_and_opens_a_demo() {
+    for bytes in [
+        &b"not json at all"[..],
+        &b"{\"version\": 54, \"devices\": \"not a list\"}"[..],
+        &b"{\"version\": 54, \"devices\": [{\"number\": \"one\"}]}"[..],
+    ] {
+        let result = acid_app::persist::load_document(bytes, std::path::Path::new("broken.json"));
+        assert!(
+            matches!(result, Err(acid_app::persist::LoadError::Other(_))),
+            "malformed data must be a clean error"
+        );
+    }
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("state.json"),
+        b"{\"version\": 54, \"devices\": []}",
+    )
+    .unwrap();
+    let opened = open(dir.path());
+    assert!(!opened.first_run);
+    assert_eq!(opened.state.devices.len(), 1);
+    assert_eq!(opened.state.devices[0].kind, "ACID");
 }

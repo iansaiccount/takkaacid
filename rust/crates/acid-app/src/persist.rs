@@ -33,8 +33,8 @@ use crate::fm_banks::{FmVoice, TAKKA_BANK};
 use crate::juno_banks::{JUNO_BANK, JunoVoice};
 use crate::knobs::Knob;
 use crate::midi::performance::{
-    Binding, DeviceScope, EffectFocus, EffectScope, LegacySlot, MAX_BINDINGS, MAX_LAYERS,
-    MidiInput, PerformanceMap, PerformanceTarget,
+    Binding, DeviceScope, EffectFocus, EffectScope, MAX_BINDINGS, MAX_LAYERS, MidiInput,
+    PerformanceMap, PerformanceTarget,
 };
 use crate::midi::route::{Channel, Ports, Role};
 use crate::normalise::Normalise;
@@ -137,6 +137,7 @@ pub struct SavedClipEnvelopes {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct SavedDevice {
     /// Stable for the device's life, and never reused; the rack's next number is one above the highest it reads.
     pub number: usize,
@@ -148,66 +149,50 @@ pub struct SavedDevice {
     pub knobs: Knobs,
     /// The panel's `SHUFFLE`, which is each machine's own.
     pub swing: f32,
-    /// The legacy per-device controller map, kept only so v29 files deserialize. A v30 save writes it empty.
-    #[serde(default)]
-    pub cc_map: Vec<u8>,
     /// The kit a drum machine plays, by name. `None` is the default kit, which is what an acid device always holds.
     pub kit: Option<String>,
-    /// Where this machine sits in the mix. Absent in a file written before the mixer, and every field of it defaults to the
-    /// position a machine has when nobody has moved anything — so a version-14 song loads at exactly the sound it had.
+    /// Where this machine sits in the mix; every field defaults to the position of a machine nobody has moved.
     #[serde(default)]
     pub mix: Mix,
-    /// The sampler's own half: the patch it plays, its `ZONE` knob, its two LFOs, and the zones a player brought in.
-    ///
-    /// Appended after `mix` so a build that knows version 20 reads the prefix it wrote and ignores this one word; every field
-    /// inside defaults too, so an absent half is a `SAMPLER INIT` patch, `ZONE` at zero and both LFOs flat — exactly the
-    /// machine a version-20 build could not have had.
+    /// The sampler's own half: the patch it plays, its `ZONE` knob and both LFOs. Every field defaults to a
+    /// `SAMPLER INIT` patch, `ZONE` at zero and flat LFOs.
     #[serde(default)]
     pub sampler: SavedSampler,
-    /// Whether the player muted this machine. Appended after `sampler`, and absent in a version-22 file, which reads as
-    /// `false`: a song written before mute was saved opens with every machine audible.
+    /// Whether the player muted this machine; false by default.
     #[serde(default)]
     pub muted: bool,
     /// The FM machine's own half: selected DX7 voice name and `ALGO` override.
     #[serde(default)]
     pub fm: SavedFm,
-    /// One-bar clip envelopes per bank slot; absent in v35 files, which open with none.
+    /// One-bar clip envelopes per bank slot; empty by default.
     #[serde(default)]
     pub clip_automation: Vec<SavedClipEnvelopes>,
-    /// The machine's ADSR amp envelope. Absent in files written before version 39 and on acid/drum devices; a v38
-    /// sampler/poly device migrates to the legacy envelope and an FM device to its neutral pass-through.
+    /// The machine's ADSR amp envelope; only the machines whose faces carry one write it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub amp_env: Option<SavedAmpEnv>,
-    /// The Juno machine's own half: selected bank-qualified voice. Absent in files written before version 41, which open
-    /// on the self-authored bank's first voice (`JUNO INIT`).
+    /// The Juno machine's own half: selected bank-qualified voice, defaulting to `JUNO INIT`.
     #[serde(default)]
     pub juno: SavedJuno,
-    /// The TX81Z machine's own half: selected bank-qualified voice and `ALGO` override. Absent in files written before
-    /// version 42, which open on the self-authored bank's first voice (`TX81Z INIT`) with `ALGO` at zero.
+    /// The TX81Z machine's own half: selected bank-qualified voice and `ALGO` override, defaulting to `TX81Z INIT`.
     #[serde(default)]
     pub tx81z: SavedTx81z,
-    /// The RE-PLAYER's own half: the stored sample's name, `START`, `REPITCH`, `RESTART` and both LFOs. Absent in files
-    /// written before version 46, which open with no sample, `START` at zero, both switches on and flat LFOs.
+    /// The RE-PLAYER's own half: the stored sample's name, `START`, `REPITCH`, `RESTART` and both LFOs.
     #[serde(default)]
     pub replayer: SavedRePlayer,
     /// The CHOPPER's own half: the break's name, its bar markers, `SPEED`, `REPEAT RANDOM`, `AMOUNT` and both LFOs.
-    /// Absent in files written before version 47, which open with no break, markers at zero (the whole sample), `NORM`,
-    /// repeat-random off, `AMOUNT` 0.25 and flat LFOs.
     #[serde(default)]
     pub chopper: SavedChopper,
     /// `REPEAT RANDOM` for every kind but the chopper: whether the pattern re-rolls and the `BARS` cadence between
-    /// regenerations. Appended after `chopper` in version 48, absent in a version-47 document, which opens with it off and
-    /// `BARS` one. The chopper keeps its own `repeat_random` and `bars` in `chopper`; this half is written as the default
-    /// for a chopper and ignored on load.
+    /// regenerations. The chopper keeps its own `repeat_random` and `bars` in `chopper`; this half is written as the
+    /// default for a chopper and ignored on load.
     #[serde(default)]
     pub repeat_random: SavedRepeatRandom,
-    /// This device's `RANDOM` box settings: density, scale and chord/lead mode. Appended after `repeat_random` in
-    /// version 54; absent in a version-53 document, which opens every device on `50%`/`CHROM`/`POLY`.
+    /// This device's `RANDOM` box settings: density, scale and chord/lead mode.
     #[serde(default)]
     pub random: SavedRandom,
 }
 
-/// A device's four amp-envelope knob positions, appended after `clip_automation` in version 39.
+/// A device's four amp-envelope knob positions.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SavedAmpEnv {
     pub attack: f32,
@@ -247,7 +232,7 @@ pub struct SavedFm {
     /// The `ALGO` override, `0..31`.
     #[serde(default)]
     pub algo: u8,
-    /// The bank key (`takka`, `rom1a`…`rom4b`, or `user:<name>`); absent in a v28 file reads as `takka`.
+    /// The bank key (`takka`, `rom1a`…`rom4b`, or `user:<name>`); defaults to `takka`.
     #[serde(default = "default_fm_bank")]
     pub bank: String,
 }
@@ -272,7 +257,7 @@ pub struct SavedJuno {
     /// Selected voice name; `None` is `JUNO INIT`, the starter bank's first voice.
     #[serde(default)]
     pub patch: Option<String>,
-    /// The bank key (`juno` or `user:<name>`); absent in a pre-41 file reads as `juno`.
+    /// The bank key (`juno` or `user:<name>`); defaults to `juno`.
     #[serde(default = "default_juno_bank")]
     pub bank: String,
 }
@@ -299,7 +284,7 @@ pub struct SavedTx81z {
     /// The `ALGO` override, `0..8`.
     #[serde(default)]
     pub algo: u8,
-    /// The bank key (`tx81z`, `factory-a`…`factory-d`, or `user:<name>`); absent in a pre-42 file reads as `tx81z`.
+    /// The bank key (`tx81z`, `factory-a`…`factory-d`, or `user:<name>`); defaults to `tx81z`.
     #[serde(default = "default_tx81z_bank")]
     pub bank: String,
 }
@@ -336,11 +321,10 @@ pub struct SavedRePlayer {
     /// Both LFOs, in `sampler::LFOS` order, flat by default.
     #[serde(default)]
     pub lfos: [SavedLfo; LFOS],
-    /// Whether `STRETCH` decouples pitch from duration; off by default, appended after `lfos` in version 50.
+    /// Whether `STRETCH` decouples pitch from duration; off by default.
     #[serde(default)]
     pub stretch: bool,
-    /// Whether `STRETCH` uses the `LIVE` WSOLA engine (`true`) or the `HI-Q` spectral engine (`false`); `LIVE` by
-    /// default, appended after `stretch` in version 52. A version-51 document opens `LIVE`.
+    /// Whether `STRETCH` uses the `LIVE` WSOLA engine (`true`) or the `HI-Q` spectral engine (`false`); `LIVE` by default.
     #[serde(default = "default_sample_live")]
     pub stretch_live: bool,
 }
@@ -360,8 +344,7 @@ impl Default for SavedRePlayer {
 }
 
 /// `REPEAT RANDOM` for every kind but the chopper: whether the pattern re-rolls at each regeneration bar, and the
-/// `BARS` cadence between whole-pattern regenerations. Appended after `SavedDevice::chopper` in version 48; absent in a
-/// version-47 document, which opens with `REPEAT RANDOM` off and `BARS` one.
+/// `BARS` cadence between whole-pattern regenerations.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SavedRepeatRandom {
     /// `REPEAT RANDOM`, off by default.
@@ -382,8 +365,7 @@ impl Default for SavedRepeatRandom {
 }
 
 /// One device's `RANDOM` box settings: how full a roll fills the pattern, the scale it draws from, and whether the five
-/// chord-generating kinds write a single-note lead line instead of chords. Appended after `SavedDevice::repeat_random`
-/// in version 54; absent in a version-53 document, which opens every device at 50%, `CHROM` and `POLY`.
+/// chord-generating kinds write a single-note lead line instead of chords.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SavedRandom {
     /// How full a roll fills a pattern, `0.0..=1.0`; one half by default.
@@ -435,14 +417,14 @@ pub struct SavedChopper {
     /// Both LFOs, in `sampler::LFOS` order, flat by default.
     #[serde(default)]
     pub lfos: [SavedLfo; LFOS],
-    /// The `BARS` cadence; one by default, appended after `lfos` in version 48.
+    /// The `BARS` cadence; one by default.
     #[serde(default = "default_repeat_random_bars")]
     pub bars: u8,
-    /// Whether `STRETCH` keeps pitch while `SPEED` changes duration; off by default, appended after `bars` in version 49.
+    /// Whether `STRETCH` keeps pitch while `SPEED` changes duration; off by default.
     #[serde(default)]
     pub stretch: bool,
     /// Whether `STRETCH` uses the `LIVE` WSOLA engine (`true`) or the `HI-Q` prepared rendition (`false`);
-    /// `HI-Q` (false) by default, appended after `stretch` in version 51.
+    /// `HI-Q` (false) by default.
     #[serde(default)]
     pub stretch_live: bool,
 }
@@ -459,8 +441,7 @@ fn default_repeat_random_bars() -> u8 {
     crate::repeat_random_control::DEFAULT_BARS as u8
 }
 
-/// The launch stretch quality of the pitched sample players: `LIVE`, what a version-51 document without the field
-/// opens on.
+/// The launch stretch quality of the pitched sample players: `LIVE`.
 fn default_sample_live() -> bool {
     crate::state::DEFAULT_SAMPLE_LIVE
 }
@@ -499,11 +480,10 @@ pub struct SavedSampler {
     /// Both LFOs, in `sampler::LFOS` order.
     #[serde(default)]
     pub lfos: [SavedLfo; LFOS],
-    /// Whether `STRETCH` decouples pitch from duration; off by default, appended after `lfos` in version 50.
+    /// Whether `STRETCH` decouples pitch from duration; off by default.
     #[serde(default)]
     pub stretch: bool,
-    /// Whether `STRETCH` uses the `LIVE` WSOLA engine (`true`) or the `HI-Q` spectral engine (`false`); `LIVE` by
-    /// default, appended after `stretch` in version 52. A version-51 document opens `LIVE`.
+    /// Whether `STRETCH` uses the `LIVE` WSOLA engine (`true`) or the `HI-Q` spectral engine (`false`); `LIVE` by default.
     #[serde(default = "default_sample_live")]
     pub stretch_live: bool,
 }
@@ -538,7 +518,7 @@ pub struct SavedLfo {
     /// Clock steps between LFO phase resets; `0` is `OFF` (free-running), the rest clamp to `RETRIGGER_MAX`.
     #[serde(default)]
     pub retrigger: u8,
-    /// Whether this LFO modulates anything; on by default, and appended after `retrigger` in version 53.
+    /// Whether this LFO modulates anything; on by default.
     #[serde(default = "default_true")]
     pub on: bool,
 }
@@ -578,27 +558,6 @@ impl From<&SavedLfo> for Setting {
     }
 }
 
-/// The version-16 launch values, for the legacy effect fields: a document older than them has none, and a `f32`'s default is
-/// zero, which would fold that song into a room with `SIZE` at nothing and an echo at no time at all.
-fn legacy_reverb_size() -> f32 {
-    0.5
-}
-fn legacy_reverb_damp() -> f32 {
-    0.5
-}
-fn legacy_delay_time() -> f32 {
-    acid_core::delay::position_of(
-        acid_core::delay::Division::Quarter,
-        &acid_core::delay::Division::ALL,
-    )
-}
-fn legacy_delay_feedback() -> f32 {
-    0.4
-}
-fn legacy_delay_tone() -> f32 {
-    0.6
-}
-
 /// One effect slot, as the file stores it: what it is, whether it is on, and its five controls.
 ///
 /// The kind is an index into `EffectKind`'s catalogue rather than a name, which is why that catalogue's order is a save-file
@@ -607,27 +566,23 @@ fn legacy_delay_tone() -> f32 {
 #[serde(default)]
 pub struct SavedSlot {
     pub kind: u8,
-    /// Where the slot sits, as its index in `Routing::ALL`. **0 is `SEND`**, which is what every slot was before this field existed
-    /// and therefore what an absent field has to mean: a version-17 song has no routing at all, and `#[serde(default)]`'s zero is the
-    /// console it was written on.
+    /// Where the slot sits, as its index in `Routing::ALL`; **0 is `SEND`**, the default.
     pub routing: u8,
     /// The **device number** a compressor's detector listens to, or `0` for `SELF`: its own sound, and every slot's default.
     ///
     /// A number rather than a rack position, because positions move when a device is dragged and numbers never do. A number that names
     /// nothing, or that names the slot's own device, is repaired to `0` on load — see `state::a_live_source`.
     pub sidechain: usize,
-    /// Where that key is taken from the source track: `false` is **after** its fader — the tap version 19 shipped, and therefore what an
-    /// absent field has to mean — and `true` is before the fader. Neither tap sees the mute, so a muted source still keys.
+    /// Where that key is taken from the source track: `false` is **after** its fader (the default) and `true` is before
+    /// the fader. Neither tap sees the mute, so a muted source still keys.
     pub key_pre: bool,
     pub on: bool,
-    /// The slot's six knob positions. A version-39 and earlier document wrote three; the lenient reader [`deserialize_six_knobs`]
-    /// pads the missing three with `0.0`, which is exactly what the three inert knobs of every existing kind launch at.
-    #[serde(deserialize_with = "deserialize_six_knobs")]
+    /// The slot's six knob positions.
     pub knobs: [f32; 6],
     pub switches: [bool; 2],
     /// The **name** of a `VOCODER` or `ROBOT` slot's modulator sample in the `<data>/vocoder` store, never its samples: the
     /// file is copied beside the store's other samples when it is loaded, and a document carries the word the store knows it
-    /// by. An absent field — a version-42 and earlier document — reads as `None`, which is a vocoder with a silent modulator.
+    /// by. Absent reads as `None`, which is a vocoder with a silent modulator.
     pub sample: Option<String>,
 }
 
@@ -661,68 +616,6 @@ impl Default for SavedSlot {
     }
 }
 
-/// Read a slot's six knobs from a document that may hold fewer: a version-39 and earlier file wrote three, and the three this
-/// build added are inert (`0.0` launch) on every kind that existed then, so padding with `0.0` is the file's own meaning, not
-/// a guess. Longer arrays are cut to six rather than refused — a hand-edit past the end is the same repair `sanitize_slot` does.
-fn deserialize_six_knobs<'de, D>(deserializer: D) -> Result<[f32; 6], D::Error>
-where
-    D: serde::Deserializer<'de>,
-{
-    let values = Vec::<f32>::deserialize(deserializer)?;
-    let mut knobs = [0.0f32; 6];
-    for (index, value) in values.into_iter().take(6).enumerate() {
-        knobs[index] = value;
-    }
-    Ok(knobs)
-}
-
-impl Mix {
-    /// Fold a **version-16** document's bespoke effect fields onto the two slots. Only an old document has them — this build
-    /// writes none of them — so this runs once, on load, and the slots take the sound the song had: the room it was, above the
-    /// echo it was, with the same sends into each.
-    fn fold_legacy_effects(&mut self) {
-        self.slots[0] = SavedSlot {
-            kind: EffectKind::Reverb.index() as u8,
-            // A version-16 document has no routing: it was all sends, and it plays as all sends.
-            routing: Routing::Send.index() as u8,
-            sidechain: 0,
-            key_pre: false,
-            on: self.reverb_on,
-            knobs: [
-                self.reverb_size,
-                self.reverb_damp,
-                self.reverb_predelay,
-                0.0,
-                0.0,
-                0.0,
-            ],
-            switches: [false, false],
-            sample: None,
-        };
-        // `FREE` and `PING` were the delay's two spare keys, which are the slot's two switches: the row keeps its shape, and the
-        // meanings land where the face already showed them.
-        self.slots[1] = SavedSlot {
-            kind: EffectKind::Delay.index() as u8,
-            routing: Routing::Send.index() as u8,
-            sidechain: 0,
-            key_pre: false,
-            on: self.delay_on,
-            knobs: [
-                self.delay_time,
-                self.delay_feedback,
-                self.delay_tone,
-                0.0,
-                0.0,
-                0.0,
-            ],
-            switches: [self.delay_free, self.delay_pingpong],
-            sample: None,
-        };
-        self.sends = [self.verb_send, self.delay_send];
-        self.global_sends = [self.global_send, self.global_delay_send];
-    }
-}
-
 /// One machine's place in the mix, as the file stores it.
 ///
 /// The fader is **not** here: a strip's level is the machine's own `VOLUME`, written in `knobs`, and a second copy of it would be
@@ -732,8 +625,7 @@ impl Mix {
 pub struct Mix {
     /// `-1` hard left … `+1` hard right; centre is unity in both channels.
     pub pan: f32,
-    /// This machine's two effect slots, in the band's order. A version-16 document has `reverb_*` and `delay_*` instead, which
-    /// `fold_legacy_effects` reads into these two and never writes back.
+    /// This machine's two effect slots, in the band's order.
     pub slots: [SavedSlot; 2],
     /// `0…1` into each of this machine's own slots, taken where the strip's `sends_pre` says. A slot's effect is fully wet, so
     /// the send *is* that effect's mix.
@@ -743,10 +635,6 @@ pub struct Mix {
     /// Whether **this strip's sends** are taken before its fader and after its mute (`true`) or after both (`false`). One switch
     /// for every send the strip has: `PRE` is *before the fader*, so a fader move does not take a send with it, and *after the
     /// mute*, because a muted strip is a strip nobody hears and it feeds nothing.
-    ///
-    /// The wire name is `sends_pre` from version 17; a version-16 document called it `verb_pre`, from when the pair governed the
-    /// reverb send alone, and the alias is what still lets that file read.
-    #[serde(alias = "verb_pre")]
     pub sends_pre: bool,
     /// The strip's EQ: whether it is on, and its three gains as knob positions, `0.5` being 0 dB and the launch position, so a
     /// session that has never touched them is filtered by nothing.
@@ -754,47 +642,13 @@ pub struct Mix {
     pub eq_low: f32,
     pub eq_mid: f32,
     pub eq_high: f32,
-    /// The version-16 effect fields, kept **read-only**: a document written before the picker has no slots, and these are what
-    /// the migration folds into them. `skip_serializing` is the point — this build never writes them, so a saved song says one
-    /// thing per question and the next migration has one history to reconcile.
-    #[serde(default, skip_serializing)]
-    pub reverb_on: bool,
-    #[serde(default = "legacy_reverb_size", skip_serializing)]
-    pub reverb_size: f32,
-    #[serde(default = "legacy_reverb_damp", skip_serializing)]
-    pub reverb_damp: f32,
-    #[serde(default, skip_serializing)]
-    pub reverb_predelay: f32,
-    #[serde(default, skip_serializing)]
-    pub delay_on: bool,
-    #[serde(default = "legacy_delay_time", skip_serializing)]
-    pub delay_time: f32,
-    #[serde(default, skip_serializing)]
-    pub delay_free: bool,
-    #[serde(default = "legacy_delay_feedback", skip_serializing)]
-    pub delay_feedback: f32,
-    #[serde(default = "legacy_delay_tone", skip_serializing)]
-    pub delay_tone: f32,
-    #[serde(default, skip_serializing)]
-    pub delay_pingpong: bool,
-    #[serde(default, skip_serializing)]
-    pub verb_send: f32,
-    #[serde(default, skip_serializing)]
-    pub delay_send: f32,
-    #[serde(default, skip_serializing)]
-    pub global_send: f32,
-    #[serde(default, skip_serializing)]
-    pub global_delay_send: f32,
 }
 
 impl Default for Mix {
     /// The mix a machine that has never been moved has: sends shut, pan centred, its two slots at their launch positions and
     /// switched off. These are the numbers `SharedState::new` gives a device — both read them from `EffectKind`, so a default
-    /// changed in one place cannot quietly change the sound of every song written before the mixer — and
-    /// `the_files_defaults_are_the_launch_position` pins the two together.
-    ///
-    /// The legacy fields are left at their type's default: nothing this build writes has them, and only a version-16 document
-    /// fills them, so a `Mix` in memory says one thing about the effects.
+    /// changed in one place cannot quietly change the sound of every song — and `the_files_defaults_are_the_launch_position`
+    /// pins the two together.
     fn default() -> Self {
         Self {
             pan: 0.0,
@@ -806,38 +660,19 @@ impl Default for Mix {
             eq_low: 0.5,
             eq_mid: 0.5,
             eq_high: 0.5,
-            // The version-16 launch values, because a document older than the slots folds onto these: the room it opens on is
-            // `SIZE`/`DAMP`/`PRE-DELAY` at 0.5/0.5/0, and the echo at a quarter note, `FDBK` 0.4 and `TONE` 0.6.
-            reverb_on: false,
-            reverb_size: 0.5,
-            reverb_damp: 0.5,
-            reverb_predelay: 0.0,
-            delay_on: false,
-            delay_time: acid_core::delay::position_of(
-                acid_core::delay::Division::Quarter,
-                &acid_core::delay::Division::ALL,
-            ),
-            delay_free: false,
-            delay_feedback: 0.4,
-            delay_tone: 0.6,
-            delay_pingpong: false,
-            verb_send: 0.0,
-            delay_send: 0.0,
-            global_send: 0.0,
-            global_delay_send: 0.0,
         }
     }
 }
 
-/// The rack's own mix: the master fader and the one shared reverb. Belongs to no device, so it travels on the document rather
-/// than on a `SavedDevice`, and a rack document carries it too — a rack is a console's worth of positions.
+/// The rack's own mix: the master fader and the rack's two effect slots. Belongs to no device, so it travels on the
+/// document rather than on a `SavedDevice`, and a rack document carries it too — a rack is a console's worth of positions.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct GlobalMix {
     /// `0…1`, unity at `1.0`; one gain over both channels, applied before the ceiling.
     pub master: f32,
-    /// The rack's two effect slots, in the band's order. Every strip's send for a slot goes into that one instance, so a second
-    /// strip in the rack's room is a louder room, not a second one.
+    /// The rack's two effect slots, in the band's order. Every strip's send for a slot goes into that one instance, so a
+    /// second strip in the rack's room is a louder room, not a second one.
     pub slots: [SavedSlot; 2],
     /// The rack's EQ: whether it is on, and its three gains as knob positions. It sits **after every return and before the
     /// master fader**, so it is the master's tone and shapes the rooms and the echoes; the fader and the ceiling stay the last
@@ -846,33 +681,10 @@ pub struct GlobalMix {
     pub eq_low: f32,
     pub eq_mid: f32,
     pub eq_high: f32,
-    /// The version-16 rack fields, read-only, exactly as a strip's: a document written before the picker has no slots and these
-    /// are what the migration folds into them.
-    #[serde(default, skip_serializing)]
-    pub reverb_on: bool,
-    #[serde(default = "legacy_reverb_size", skip_serializing)]
-    pub reverb_size: f32,
-    #[serde(default = "legacy_reverb_damp", skip_serializing)]
-    pub reverb_damp: f32,
-    #[serde(default, skip_serializing)]
-    pub reverb_predelay: f32,
-    #[serde(default, skip_serializing)]
-    pub delay_on: bool,
-    #[serde(default = "legacy_delay_time", skip_serializing)]
-    pub delay_time: f32,
-    #[serde(default, skip_serializing)]
-    pub delay_free: bool,
-    #[serde(default = "legacy_delay_feedback", skip_serializing)]
-    pub delay_feedback: f32,
-    #[serde(default = "legacy_delay_tone", skip_serializing)]
-    pub delay_tone: f32,
-    #[serde(default, skip_serializing)]
-    pub delay_pingpong: bool,
 }
 
 impl Default for GlobalMix {
-    /// Master at unity and both of the rack's slots at their launch positions, switched off: the rack a version-14 session opens
-    /// on. The legacy fields keep their type's default, as a strip's do.
+    /// Master at unity and both of the rack's slots at their launch positions, switched off: the rack a new session opens on.
     fn default() -> Self {
         Self {
             master: 1.0,
@@ -881,61 +693,7 @@ impl Default for GlobalMix {
             eq_low: 0.5,
             eq_mid: 0.5,
             eq_high: 0.5,
-            // The version-16 launch values, for the same reason a strip's are: a document older than the slots folds onto them.
-            reverb_on: false,
-            reverb_size: 0.5,
-            reverb_damp: 0.5,
-            reverb_predelay: 0.0,
-            delay_on: false,
-            delay_time: acid_core::delay::position_of(
-                acid_core::delay::Division::Quarter,
-                &acid_core::delay::Division::ALL,
-            ),
-            delay_free: false,
-            delay_feedback: 0.4,
-            delay_tone: 0.6,
-            delay_pingpong: false,
         }
-    }
-}
-
-/// The rack's read of a version-16 document, folded onto its two slots exactly as a strip's is.
-impl GlobalMix {
-    fn fold_legacy_effects(&mut self) {
-        self.slots[0] = SavedSlot {
-            kind: EffectKind::Reverb.index() as u8,
-            routing: Routing::Send.index() as u8,
-            sidechain: 0,
-            key_pre: false,
-            on: self.reverb_on,
-            knobs: [
-                self.reverb_size,
-                self.reverb_damp,
-                self.reverb_predelay,
-                0.0,
-                0.0,
-                0.0,
-            ],
-            switches: [false, false],
-            sample: None,
-        };
-        self.slots[1] = SavedSlot {
-            kind: EffectKind::Delay.index() as u8,
-            routing: Routing::Send.index() as u8,
-            sidechain: 0,
-            key_pre: false,
-            on: self.delay_on,
-            knobs: [
-                self.delay_time,
-                self.delay_feedback,
-                self.delay_tone,
-                0.0,
-                0.0,
-                0.0,
-            ],
-            switches: [self.delay_free, self.delay_pingpong],
-            sample: None,
-        };
     }
 }
 
@@ -949,8 +707,7 @@ pub struct SavedInputs {
 }
 
 impl SavedInputs {
-    /// The factory filter: every port, every channel, notes and controllers. What a device has when the file says nothing,
-    /// which is what a version-11 session does — it never saved one.
+    /// The factory filter: every port, every channel, notes and controllers — what a device has when the file says nothing.
     pub fn everything() -> Self {
         Self {
             ports: Ports::All,
@@ -960,38 +717,24 @@ impl SavedInputs {
     }
 }
 
-impl SavedDevice {
-    /// The one machine a version-11 file describes, repaired from its flat mirror.
-    ///
-    /// Its **kind is inferred**, because a version-11 file records none: `DRUMS` when the file names a kit — only a machine
-    /// with a kit ever writes a kit name — and `ACID` otherwise. A drum device that never left the `Init` kit cannot be
-    /// recovered and opens as an acid; the file does not say, and a different guess would be worse than an honest one.
-    pub fn from_mirror(state: &SavedState) -> SavedDevice {
-        let kind = if state.kit.is_some() {
-            DeviceKind::Drums
-        } else {
-            DeviceKind::Acid
-        };
-        SavedDevice {
+impl Default for SavedDevice {
+    /// A default machine: the factory 303 with its factory bank and default knobs, on every input port.
+    fn default() -> Self {
+        let kind = DeviceKind::Acid;
+        Self {
             number: 1,
             name: Device::default_name(kind, 1),
             kind: kind.name().to_string(),
             scheme: Scheme::default().name().to_string(),
             inputs: SavedInputs::everything(),
-            bank: state.bank.clone(),
-            knobs: state.knobs,
-            swing: state.swing,
-            cc_map: state.cc_map.clone(),
-            // The flat mirror is device 1's legacy map only for a pre-v30 document; v30 writes the rack map.
-            kit: state.kit.clone(),
-            // The flat mirror a version-11 file writes has no mix, so a device rebuilt from it arrives where the mixer's
-            // defaults put it. A file that carries a device list carries its mix on the device.
+            bank: PatternBank::factory(),
+            knobs: Knobs::default(),
+            swing: 0.0,
+            kit: None,
             mix: Mix::default(),
-            // A version-11 file predates the sampler too, so its half is the default: no patch named, `ZONE` at zero.
             sampler: SavedSampler::default(),
-            fm: SavedFm::default(),
-            // A version-11 file predates the mute field too, and an absent bool is false.
             muted: false,
+            fm: SavedFm::default(),
             clip_automation: Vec::new(),
             amp_env: None,
             juno: SavedJuno::default(),
@@ -1004,170 +747,17 @@ impl SavedDevice {
     }
 }
 
-/// **24** added `Pattern.notes`, `Step.length` and the `POLYSAMPLER` kind: a note table beside the steps, a whole-cell
-/// note length that defaults to 1 and is omitted when 1, and a fourth machine reusing the saved `sampler` half.
-/// **23** added `SavedDevice::muted` — each machine's mute. The field is appended and defaults to `false`, so a
-/// version-22 song opens with every device unmuted. Rack documents write and read it `false` (a recall still starts
-/// every machine unmuted), while songs and the session keep it.
-/// The save-file format this build writes. A file without the field is version 0 and is upgraded on load.
-/// **29** added `SavedFm::bank`, the bank key that qualifies the saved FM voice; a version-28 file reads it as `takka`
-/// (with an imported voice still found by name for compatibility). **28** added the FM machine's `SavedDevice::fm`
-/// block: a version-27 document opens with no FM devices and every
-/// existing device unchanged.
-/// **33** added `SavedBinding::source`, the controller name shown in the mapping browser; a v32 file reads with no
-/// source and the card falls back to the layer's template or port match. **32** added `SavedPerformance::extra_layers`
-/// so several controller templates can be active; a v31 file reads with the old primary fields as its one layer and no
-/// extra layers. **30** added the rack-level `SavedState::performance`
-/// map and a `SAVE_VERSION = 30` migration from v29's per-device eleven-CC maps; the legacy `cc_map` fields remain for
-/// reading older files and are written empty. A v30 document also carries the map in a rack document.
-/// **27** added the three MIDI effect kinds in track slots: a version-26 document keeps its audio kinds and their indices
-/// 0..6 unchanged, and a MIDI kind saved on a `GLOBAL` slot or a `DRUMS` track slot is repaired to that slot's default
-/// audio kind.
-///
-/// **26** added four LFO destinations — `RESO`, `ENV MOD`, `DECAY` and LFO 1's `LFO 2` rate route: a version-25 document
-/// keeps its four existing destination indices 0..3 unchanged, and a second LFO saved on `LFO 2` falls back to `PITCH`.
-/// **25** added each LFO's `retrigger` step count: a version-24 document opens with every LFO retrigger `OFF`, which is
-/// the free-running behaviour it had.
-/// **24** added `Pattern.notes` and `Step.length`: a version-23 document opens with no notes and every step length one.
-/// **22** moved a player's zones out of the document and into the patch's own folder under `<data>/patches`: a session
-/// stores the **name** of the patch it plays, and `SavedSampler::zones` — which shipped empty at 21 — is gone. A version-21
-/// document opens with every sampler on the patch it named, which is the state 22 can express.
-/// **21** added `SavedDevice::sampler` — a sampler's patch by name, its `ZONE` and both LFOs.
-/// player's own zones. Every field of it defaults, so a version-20 document opens with no sampler on any device and every
-/// other device exactly as it was. **20** added a slot's key tap (`SavedSlot::key_pre`): a version-19 document has one tap,
-/// the post-fader one, and an absent field opens there. **19** added the sidechain's source; **18** the routing; **17**
-/// `sends_pre` (with `verb_pre` still read as its alias).
-/// **34** added `SavedState::arrangement`: a version-33 file opens with an empty arrangement.
-/// **35** added song and rack automation lanes (`TrackArrangement.automation`,
-/// `Arrangement.rack_automation`); a version-34 file opens with no lanes, and rack documents write the default empty arrangement.
-/// **36** added clip envelopes on `SavedDevice`/`BankDocument` and `OwnedClip::envelopes`; a v35 file
-/// opens with no clip automation.
-/// **37** made a machine hear every open port by default; a version-36 device whose `PORTS` was the old empty
-/// default upgrades to `PORTS: All`, while a version-37 empty list stays an explicit silence.
-/// **38** inserted `PUMP` at effect-kind index 7 and moved the MIDI effects from 7..=9 to 8..=10; a version-37 document
-/// shifts every saved slot's stored MIDI-effect kind forward one, keeping `MidiDelay`, `Chord` and `Arpeggiator`.
-/// **39** appended an optional `SavedDevice::amp_env` block for the sampler, poly-sampler and FM ADSR: a version-38
-/// sampler/poly device migrates its amp decay from its saved tone `DECAY` with the old fixed attack/sustain/release,
-/// an FM device migrates to the neutral pass-through, and acid/drum devices omit the block.
-/// **40** widened `SavedSlot::knobs` from three to six: a version-39 document's three-element array is read through
-/// [`deserialize_six_knobs`], which pads the three inert knobs with `0.0` — their launch value on every kind that existed then.
-/// **41** appended `SavedDevice::juno` (the Juno-106 machine's selected bank-qualified voice) and the Juno performance
-/// targets; a version-40 document reads `juno` as the starter bank's first voice, and its saved bindings decode unchanged.
-/// **42** appended `SavedDevice::tx81z` (the TX81Z machine's selected bank-qualified voice and `ALGO` override); a
-/// version-41 document reads `tx81z` as the starter bank's first voice with `ALGO` at zero.
-/// **43** appended `SavedSlot::sample`, the vocoder modulator's name in the `<data>/vocoder` sample store; a version-42
-/// document opens with no vocoder sample, which is the silent modulator the `SELF` default already plays.
-/// **44** appended the `KeyboardLock` and `AutomationLock` performance targets (`SavedTarget::KeyboardLock`,
-/// `SavedTarget::AutomationLock`); a version-43 document has no lock bindings, so it opens with both locks unset.
-/// **45** widened the rack from four devices to eight; a version-44 document still opens, and the bump makes a build
-/// pinned at 44 refuse a file carrying devices 5–8 instead of silently truncating them.
-/// **46** added the `RE-PLAYER` kind and appended `SavedDevice::replayer` (the stored sample's name, `START`, `REPITCH`,
-/// `RESTART` and both LFOs); a version-45 document opens with the defaults (no sample, start 0, both switches on, flat
-/// LFOs). It also widened a roll note's length to `u16`, so a v46 file with a >255-cell note is refused by an older build
-/// through this version check, and appended the `START`, `REPITCH` and `RESTART` learnable targets
-/// (`SavedTarget::RePlayer`); a version-45 document has no re-player bindings and opens with none.
-/// **47** added the `CHOPPER` kind and appended `SavedDevice::chopper` (the break's name, its `START`/`END` markers,
-/// `SPEED`, `REPEAT RANDOM`, `AMOUNT` and both LFOs); a version-46 document opens with the defaults (no break, markers
-/// at zero — the whole sample — `NORM`, repeat-random off, `AMOUNT` 0.25, flat LFOs). It also appended the `SPEED`,
-/// `REPEAT RANDOM` and `AMOUNT` learnable targets (`SavedTarget::Chopper`); a version-46 document has no chopper
-/// bindings and opens with none.
-/// **48** appended `SavedDevice::repeat_random` (`on` and `bars`) for every non-chopper kind and `SavedChopper::bars`;
-/// a version-47 document opens with `REPEAT RANDOM` off and `BARS` 1 on every kind, while the chopper's half keeps its
-/// existing `repeat_random` and `amount`.
-/// **49** appended `SavedChopper::stretch` for the CHOPPER; a version-48 document opens with `STRETCH` off.
-/// **50** appended `SavedSampler::stretch` and `SavedRePlayer::stretch` for the pitched sample players and the shared
-/// `SavedTarget::Stretch` learn target; a version-49 document opens with every sample player's `STRETCH` off and no
-/// stretch bindings.
-/// **51** appended `SavedChopper::stretch_live` for the CHOPPER's `STRETCH` quality; a version-50 document opens
-/// `HI-Q` (`stretch_live` false) with its `STRETCH` flag unchanged.
-/// **52** appended `SavedSampler::stretch_live` and `SavedRePlayer::stretch_live` for the three pitched sample
-/// players' `STRETCH` quality; a version-51 document opens `LIVE` (`stretch_live` true) with its `STRETCH` flags
-/// unchanged, and the CHOPPER's own version-51 `stretch_live` keeps its meaning and `HI-Q` default.
-/// **53** appended `SavedLfo::on`; a version-52 document opens LFOs on.
-/// **54** appended `SavedDevice::random` (per-device `DENSITY`/`SCALE`/`MODE`); a version-53 document opens every device
-/// at density 50%, `CHROM`, `POLY`.
+/// The save-file format this build writes. Documents with a smaller `version` load with serde defaults for missing
+/// fields; documents written by a newer build are refused cleanly.
 pub const SAVE_VERSION: u32 = 54;
-
-/// Version 37 changed the default filter: in older files an empty `PORTS` list meant "a device just added", which
-/// now hears every port. Turn those old empty lists into `Ports::All`; a version 37 empty list stays explicit silence.
-fn upgrade_midi_inputs(version: u32, devices: &mut [SavedDevice]) {
-    if version < 37 {
-        for device in devices {
-            if matches!(&device.inputs.ports, Ports::Named(names) if names.is_empty()) {
-                device.inputs.ports = Ports::All;
-            }
-        }
-    }
-}
-
-/// The effect kind an index meant in a document written before version 38: the audio kinds 0..=6 never moved, and from
-/// version 27 the MIDI kinds sat at 7..=9. Anything else was not a kind in that build and the caller repairs it.
-fn old_effect_kind(version: u32, index: u8) -> Option<EffectKind> {
-    match index {
-        0..=6 => Some(EffectKind::from_index(index)),
-        7 if version >= 27 => Some(EffectKind::MidiDelay),
-        8 if version >= 27 => Some(EffectKind::Chord),
-        9 if version >= 27 => Some(EffectKind::Arpeggiator),
-        _ => None,
-    }
-}
-
-/// Version 38 inserted `PUMP` at index 7, moving `MidiDelay`/`Chord`/`Arpeggiator` from 7..=9 to 8..=10. Shift every saved
-/// slot's old MIDI-effect index forward one so a v37 document keeps the effect it had.
-fn upgrade_effect_kinds(version: u32, devices: &mut [SavedDevice], global: &mut GlobalMix) {
-    if !(27..38).contains(&version) {
-        return;
-    }
-    let shift = |slot: &mut SavedSlot| {
-        if (7..=9).contains(&slot.kind) {
-            slot.kind += 1;
-        }
-    };
-    for device in devices {
-        for slot in &mut device.mix.slots {
-            shift(slot);
-        }
-    }
-    for slot in &mut global.slots {
-        shift(slot);
-    }
-}
-
-/// Version 39 added the optional amp-envelope block. A document that predates it keeps the old sampler envelope
-/// (attack/release at the old fixed positions, sustain 35%, decay from the saved tone `DECAY`) and neutral FM; a
-/// version-39 document missing the field falls back to that kind's launch. Acid and drums stay without the block.
-fn upgrade_amp_env(version: u32, devices: &mut [SavedDevice]) {
-    for device in devices {
-        if device.amp_env.is_some() {
-            continue;
-        }
-        let kind = DeviceKind::from_name(&device.kind).unwrap_or(DeviceKind::Acid);
-        device.amp_env = match kind {
-            DeviceKind::Sampler
-            | DeviceKind::PolySampler
-            | DeviceKind::RePlayer
-            | DeviceKind::Chopper => Some(SavedAmpEnv::from_settings(if version < 39 {
-                AmpEnvSettings::legacy_sampler(device.knobs.decay)
-            } else {
-                AmpEnvSettings::sampler_launch()
-            })),
-            DeviceKind::Fm | DeviceKind::Juno | DeviceKind::Tx81z => {
-                Some(SavedAmpEnv::from_settings(AmpEnvSettings::fm_launch()))
-            }
-            DeviceKind::Acid | DeviceKind::Drums => None,
-        };
-    }
-}
 /// Everything that survives a restart.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct SavedState {
-    /// The format this file was written in; `0` means it predates the field.
+    /// The format this file was written in.
     #[serde(default)]
     pub version: u32,
-    pub bank: PatternBank,
-    pub knobs: Knobs,
     pub bpm: f32,
-    pub swing: f32,
     /// One MIDI input name, kept for the frozen save format: the first port the session had open, or `None` when it had
     /// none. It cannot say "none on purpose" apart from "nothing chosen yet", so a session that closed every port opens one
     /// again on the next launch — the save-a-list round is where that gets a field.
@@ -1176,9 +766,6 @@ pub struct SavedState {
     /// The named song this session is working on, if any; `None` until it is first saved by name.
     #[serde(default)]
     pub song: Option<String>,
-    /// The legacy flat controller map, kept only so v29 files deserialize. A v30 save writes it empty.
-    #[serde(default)]
-    pub cc_map: Vec<u8>,
     /// Whether hovering a control explains it. On for a file that predates the field: help should not have to be found.
     #[serde(default = "default_true")]
     pub tooltips: bool,
@@ -1190,36 +777,16 @@ pub struct SavedState {
     /// *before* the rack's first mixer, so a session opened in eco never allocates the bigger lines at all.
     #[serde(default)]
     pub eco: bool,
-    /// The kit this device plays, by name. Absent means the default kit, which a session written before the drum machine
-    /// has and which a drum device that never picked one keeps.
-    ///
-    /// **`main` is what loads it, not `apply_saved`**: decoding a kit needs the rate the running device plays at, and the
-    /// kit is a folder of WAVs rather than a field of this document. It is appended after every other field, as the drum
-    /// masks were appended to `Step`, so a version-10 file's prefix still reads.
-    #[serde(default)]
-    pub kit: Option<String>,
-    /// Every machine in the rack, in rack order, with device 1 also written above as this document's flat fields. A file
-    /// written before this field existed has none, and `sanitize` rebuilds one device from the mirror, so an older song loads
-    /// as a one-device song and a newer file still names the machine an older build can read. Appended last, after `kit`, so
-    /// a version-11 file's prefix is byte for byte what it was.
-    #[serde(default)]
+    /// Every machine in the rack, in rack order. A document with no machines loads as one default 303.
     pub devices: Vec<SavedDevice>,
-    /// The rack's own mix: the master fader and the one shared reverb. Appended after `devices`, so a version-14 build reads
-    /// every field it knows in the order it wrote them and a version-15 file is that prefix plus this one. Absent means the
-    /// defaults — master at unity and the shared reverb off — which is the rack a song written before the mixer opened on.
-    #[serde(default)]
+    /// The rack's own mix: the master fader and the shared reverb slots.
     pub global: GlobalMix,
-    /// The rack-level performance map. Appended after `global`; a v29 file has no block and is migrated by
-    /// `SavedState::upgraded`.
-    #[serde(default)]
+    /// The rack-level performance map.
     pub performance: SavedPerformance,
-    /// The song arrangement: per-device clip lanes and the loop region. Absent in a version-33 file.
-    #[serde(default)]
+    /// The song arrangement: per-device clip lanes and the loop region.
     pub arrangement: crate::arrangement::Arrangement,
 }
 
-/// The legacy factory MIDI mapping, in the old eleven-slot order: seven tone knobs, volume, tempo, pattern, swing.
-pub const LEGACY_FACTORY_CC: [u8; 11] = crate::midi::performance::legacy_factory_ccs();
 /// One machine or rack input, as the file stores it.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -1275,10 +842,8 @@ fn live_effect_scope(scope: SavedEffectScope) -> EffectScope {
     }
 }
 
-/// One performance target, serialized exhaustively. The v31 shape is what this build writes; a v30 file's old
-/// `EffectKnob(index)`, `EffectOn`, unscoped `Reverse`/`Transpose*`/`Pattern*` forms deserialize into the explicit
-/// `Focused` scope forms, so an old document opens without a migration table of its own.
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize)]
+/// One performance target, serialized exhaustively in its current shape.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SavedTarget {
     Knob {
         device: SavedDeviceScope,
@@ -1436,249 +1001,8 @@ pub enum SavedTarget {
     },
 }
 
-fn json_field<T: serde::de::DeserializeOwned>(
-    payload: &serde_json::Value,
-    key: &str,
-) -> std::result::Result<T, String> {
-    let got = payload
-        .get(key)
-        .ok_or_else(|| format!("missing field {key}"))?;
-    serde_json::from_value(got.clone()).map_err(|error| error.to_string())
-}
-
-fn saved_target_from_value(value: serde_json::Value) -> std::result::Result<SavedTarget, String> {
-    use SavedTarget as S;
-    match value {
-        serde_json::Value::String(name) => match name.as_str() {
-            "Tempo" => Ok(S::Tempo),
-            "TempoDown" => Ok(S::TempoDown),
-            "TempoUp" => Ok(S::TempoUp),
-            "MasterVolume" => Ok(S::MasterVolume),
-            "FocusNext" => Ok(S::FocusNext),
-            "FocusPrev" => Ok(S::FocusPrev),
-            "EffectNext" => Ok(S::EffectNext),
-            "EffectPrev" => Ok(S::EffectPrev),
-            "Play" => Ok(S::Play),
-            "Pause" => Ok(S::Pause),
-            "Stop" => Ok(S::Stop),
-            "Panic" => Ok(S::Panic),
-            // v30 unit forms became explicit `Focused` scopes in v31.
-            "Reverse" => Ok(S::Reverse {
-                device: SavedDeviceScope::Focused,
-            }),
-            "TransposeUp" => Ok(S::TransposeUp {
-                device: SavedDeviceScope::Focused,
-            }),
-            "TransposeDown" => Ok(S::TransposeDown {
-                device: SavedDeviceScope::Focused,
-            }),
-            "PatternNext" => Ok(S::PatternNext {
-                device: SavedDeviceScope::Focused,
-            }),
-            "PatternPrev" => Ok(S::PatternPrev {
-                device: SavedDeviceScope::Focused,
-            }),
-            "EffectOn" => Ok(S::EffectOn {
-                scope: SavedEffectScope::Focused,
-            }),
-            "StepMode" => Ok(S::StepMode),
-            "RollFace" => Ok(S::RollFace),
-            "MixFace" => Ok(S::MixFace),
-            "NoteFocus" => Ok(S::NoteFocus),
-            "Record" => Ok(S::Record),
-            "BarBack" => Ok(S::BarBack),
-            "BarForward" => Ok(S::BarForward),
-            other => Err(format!("unknown saved target {other}")),
-        },
-        serde_json::Value::Object(map) if map.len() == 1 => {
-            let (name, payload) = map.into_iter().next().expect("one entry");
-            let device =
-                |payload: &serde_json::Value| json_field::<SavedDeviceScope>(payload, "device");
-            match name.as_str() {
-                "Knob" => Ok(S::Knob {
-                    device: device(&payload)?,
-                    knob: json_field(&payload, "knob")?,
-                }),
-                "Volume" => Ok(S::Volume {
-                    device: device(&payload)?,
-                }),
-                "Swing" => Ok(S::Swing {
-                    device: device(&payload)?,
-                }),
-                "Pattern" => Ok(S::Pattern {
-                    device: device(&payload)?,
-                }),
-                "Pan" => Ok(S::Pan {
-                    device: device(&payload)?,
-                }),
-                "Send" => Ok(S::Send {
-                    device: device(&payload)?,
-                    slot: json_field(&payload, "slot")?,
-                }),
-                "GlobalSend" => Ok(S::GlobalSend {
-                    device: device(&payload)?,
-                    slot: json_field(&payload, "slot")?,
-                }),
-                "SendPre" => Ok(S::SendPre {
-                    device: device(&payload)?,
-                }),
-                "Solo" => Ok(S::Solo {
-                    device: device(&payload)?,
-                }),
-                "Mute" => Ok(S::Mute {
-                    device: device(&payload)?,
-                }),
-                "KeyboardLock" => Ok(S::KeyboardLock {
-                    device: device(&payload)?,
-                }),
-                "AutomationLock" => Ok(S::AutomationLock {
-                    device: device(&payload)?,
-                }),
-                "DrumDial" => Ok(S::DrumDial {
-                    device: device(&payload)?,
-                    dial: json_field(&payload, "dial")?,
-                }),
-                "DrumFilter" => Ok(S::DrumFilter {
-                    device: device(&payload)?,
-                }),
-                "DrumHit" => Ok(S::DrumHit {
-                    device: device(&payload)?,
-                }),
-                "DrumVoice" => Ok(S::DrumVoice {
-                    device: device(&payload)?,
-                }),
-                "DrumVoiceMute" => Ok(S::DrumVoiceMute {
-                    device: device(&payload)?,
-                }),
-                "Zone" => Ok(S::Zone {
-                    device: device(&payload)?,
-                }),
-                "Algo" => Ok(S::Algo {
-                    device: device(&payload)?,
-                }),
-                "AmpEnv" => Ok(S::AmpEnv {
-                    device: device(&payload)?,
-                    control: json_field(&payload, "control")?,
-                }),
-                "Lfo" => Ok(S::Lfo {
-                    device: device(&payload)?,
-                    lfo: json_field(&payload, "lfo")?,
-                    control: json_field(&payload, "control")?,
-                }),
-                "RePlayer" => Ok(S::RePlayer {
-                    device: device(&payload)?,
-                    control: json_field(&payload, "control")?,
-                }),
-                "Chopper" => Ok(S::Chopper {
-                    device: device(&payload)?,
-                    control: json_field(&payload, "control")?,
-                }),
-                // v30 wrote a bare index; v31 writes `{scope, index}`.
-                "EffectKnob" => {
-                    if let Some(index) = payload.as_u64() {
-                        Ok(S::EffectKnob {
-                            scope: SavedEffectScope::Focused,
-                            index: index.min(255) as u8,
-                        })
-                    } else {
-                        Ok(S::EffectKnob {
-                            scope: json_field(&payload, "scope")?,
-                            index: json_field(&payload, "index")?,
-                        })
-                    }
-                }
-                "EffectSwitch" => {
-                    if let Some(index) = payload.as_u64() {
-                        Ok(S::EffectSwitch {
-                            scope: SavedEffectScope::Focused,
-                            index: index.min(255) as u8,
-                        })
-                    } else {
-                        Ok(S::EffectSwitch {
-                            scope: json_field(&payload, "scope")?,
-                            index: json_field(&payload, "index")?,
-                        })
-                    }
-                }
-                "EffectOn" => Ok(S::EffectOn {
-                    scope: json_field(&payload, "scope")?,
-                }),
-                "FocusDevice" => {
-                    if let Some(slot) = payload.as_u64() {
-                        Ok(S::FocusDevice(slot as usize))
-                    } else {
-                        Ok(S::FocusDevice(json_field(&payload, "slot")?))
-                    }
-                }
-                "FocusEffect" => {
-                    if let Some(index) = payload.as_u64() {
-                        Ok(S::FocusEffect(index.min(255) as u8))
-                    } else {
-                        Ok(S::FocusEffect(json_field(&payload, "index")?))
-                    }
-                }
-                "PatternNext" => Ok(S::PatternNext {
-                    device: device(&payload)?,
-                }),
-                "PatternPrev" => Ok(S::PatternPrev {
-                    device: device(&payload)?,
-                }),
-                "PatternSlot" => {
-                    if let Some(slot) = payload.as_u64() {
-                        Ok(S::PatternSlot {
-                            device: SavedDeviceScope::Focused,
-                            slot: slot as usize,
-                        })
-                    } else {
-                        Ok(S::PatternSlot {
-                            device: device(&payload)?,
-                            slot: json_field(&payload, "slot")?,
-                        })
-                    }
-                }
-                "Reverse" => Ok(S::Reverse {
-                    device: device(&payload)?,
-                }),
-                "TransposeUp" => Ok(S::TransposeUp {
-                    device: device(&payload)?,
-                }),
-                "TransposeDown" => Ok(S::TransposeDown {
-                    device: device(&payload)?,
-                }),
-                "OctaveUp" => Ok(S::OctaveUp {
-                    device: device(&payload)?,
-                }),
-                "OctaveDown" => Ok(S::OctaveDown {
-                    device: device(&payload)?,
-                }),
-                "ArmNote" => Ok(S::ArmNote {
-                    device: device(&payload)?,
-                }),
-                "ArmAuto" => Ok(S::ArmAuto {
-                    device: device(&payload)?,
-                }),
-                "Stretch" => Ok(S::Stretch {
-                    device: device(&payload)?,
-                }),
-                other => Err(format!("unknown saved target {other}")),
-            }
-        }
-        _ => Err("not a saved target".to_string()),
-    }
-}
-
-impl<'de> Deserialize<'de> for SavedTarget {
-    fn deserialize<D>(deserializer: D) -> std::result::Result<Self, D::Error>
-    where
-        D: serde::Deserializer<'de>,
-    {
-        let value = serde_json::Value::deserialize(deserializer)?;
-        saved_target_from_value(value).map_err(serde::de::Error::custom)
-    }
-}
-
-/// One binding in the saved performance map. `source` is the controller name shown by the mapping browser; it is
-/// optional so v31/v32 files load without one and the UI falls back to the layer's template/port match.
+/// One binding in the saved performance map. `source` is the optional controller name shown by the mapping browser; when
+/// absent the UI falls back to the layer's template or port match.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SavedBinding {
     pub input: SavedInput,
@@ -1688,8 +1012,8 @@ pub struct SavedBinding {
 }
 
 /// One controller layer in `SavedPerformance::extra_layers`. A multi-layer save writes every layer here (including the
-/// first); the primary fields mirror the first layer for older readers, and `performance_layers_from_saved` reads only
-/// `extra_layers` when it is non-empty.
+/// first); the primary fields mirror the first layer, and `performance_layers_from_saved` reads only `extra_layers` when
+/// it is non-empty.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SavedPerformanceLayer {
     #[serde(default)]
@@ -1702,8 +1026,8 @@ pub struct SavedPerformanceLayer {
     pub bindings: Vec<SavedBinding>,
 }
 
-/// The rack's performance map as the file stores it. The legacy fields above are the first layer (or the only layer of a
-/// v31 file); `extra_layers` holds every layer of a multi-controller map.
+/// The rack's performance map as the file stores it. The primary fields are the first layer (or the only layer of a
+/// single-controller map); `extra_layers` holds every layer of a multi-controller map.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SavedPerformance {
     #[serde(default)]
@@ -1719,8 +1043,7 @@ pub struct SavedPerformance {
 }
 
 impl Default for SavedPerformance {
-    /// A new session opens with the factory focused CC pairing. A v29 document missing this block is migrated by
-    /// `SavedState::upgraded` before anyone reads it as a v30+ map.
+    /// A new session opens with the factory focused CC pairing.
     fn default() -> Self {
         saved_performance_from_map(&PerformanceMap::default())
     }
@@ -2238,64 +1561,6 @@ pub fn performance_from_saved(saved: &SavedPerformance) -> PerformanceMap {
     }
 }
 
-/// Migrate a v29 per-device map into one rack-level map.
-///
-/// Knobs, volume, swing and pattern become explicit-device targets for each device that had a map; tempo becomes one
-/// rack binding; duplicate tempo inputs from identical default maps collapse to one. A single-channel device filter's
-/// channel travels as the binding's channel, otherwise the binding matches any channel.
-pub fn migrate_v29_performance(saved: &SavedState) -> PerformanceMap {
-    let mirror;
-    let devices: &[SavedDevice] = if saved.devices.is_empty() {
-        mirror = SavedDevice::from_mirror(saved);
-        std::slice::from_ref(&mirror)
-    } else {
-        &saved.devices
-    };
-    let mut map = PerformanceMap {
-        template: None,
-        port_match: None,
-        note_focus: false,
-        bindings: Vec::new(),
-    };
-    let mut tempo_seen = false;
-    for device in devices {
-        let legacy = if device.cc_map.is_empty() {
-            LEGACY_FACTORY_CC.to_vec()
-        } else {
-            device.cc_map.clone()
-        };
-        let channel = match device.inputs.channel {
-            Channel::All => None,
-            Channel::One(one) => Some(one),
-        };
-        let scope = DeviceScope::Device(device.number);
-        for (slot, cc) in legacy.iter().take(LEGACY_FACTORY_CC.len()).enumerate() {
-            let Some(kind) = LegacySlot::ALL.get(slot) else {
-                continue;
-            };
-            let target = kind.target(scope);
-            if matches!(target, PerformanceTarget::Tempo) {
-                if tempo_seen {
-                    continue;
-                }
-                tempo_seen = true;
-            }
-            map.bindings.push(Binding {
-                input: MidiInput::Cc {
-                    channel,
-                    cc: (*cc).min(127),
-                },
-                target,
-                source: None,
-            });
-            if map.bindings.len() >= MAX_BINDINGS {
-                return map;
-            }
-        }
-    }
-    map
-}
-
 /// Hover help defaults on: a player should not have to find the switch to be told what things do.
 fn default_true() -> bool {
     true
@@ -2310,76 +1575,17 @@ impl Default for SavedState {
     fn default() -> Self {
         Self {
             version: SAVE_VERSION,
-            bank: PatternBank::factory(),
-            knobs: Knobs::default(),
             bpm: DEFAULT_BPM,
-            swing: 0.0,
             midi_input: None,
             song: None,
-            cc_map: Vec::new(),
-            performance: SavedPerformance::default(),
-            arrangement: crate::arrangement::Arrangement::default(),
             tooltips: true,
             autosave: false,
             eco: false,
-            kit: None,
-            // One device is the empty list: the mirror above *is* that device, and `sanitize` builds it back from there.
-            devices: Vec::new(),
-            // A new session's master is at unity and both reverbs are off, which is the rack the mixer face opens on.
+            devices: vec![SavedDevice::default()],
             global: GlobalMix::default(),
+            performance: SavedPerformance::default(),
+            arrangement: crate::arrangement::Arrangement::default(),
         }
-    }
-}
-
-impl SavedState {
-    /// Bring a file from an older build up to this one.
-    ///
-    /// Version 2 and older were written when the pitch lattice was rooted at MIDI 33; it is rooted at MIDI 12 now, so the
-    /// same note is spelled 21 semitones higher. Shifting every step keeps the music exactly as it sounded — the
-    /// alternative would drop every saved pattern by a twelfth and a half.
-    ///
-    /// Version 9 and older predate the drum machine's masks: `serde`'s defaults zero them, which is what a pattern written
-    /// before a voice existed should say — nothing struck. A bump with nothing to rewrite still bumps, because a build that
-    /// knows 9 must not read a 10 as its own.
-    pub fn upgraded(mut self) -> Self {
-        let original = self.version;
-        if self.version < 3 {
-            self.bank.map_patterns(|pattern| pattern.transposed(21));
-        }
-        // Version 29 and older had one eleven-CC map per device. Version 30 collapses that into the rack's one
-        // performance map and leaves the legacy fields empty on the way out.
-        if self.version < 30 {
-            // Version 4 and older were written before the waveform knob could be taught: its controller goes at the front
-            // of the map, and every learned fader keeps the slot — and the knob — it had.
-            if self.version < 5 {
-                self.cc_map.insert(0, LEGACY_FACTORY_CC[0]);
-            }
-            // Version 5 and older predate the pattern selector and the learnable tempo. Both are appended, in slot order,
-            // so again nothing that already had a slot moves.
-            while self.cc_map.len() < LEGACY_FACTORY_CC.len() {
-                let slot = self.cc_map.len();
-                self.cc_map.push(LEGACY_FACTORY_CC[slot]);
-            }
-            // A flat pre-rack document's mirror device was built from this map before the slot upgrades above; bring it
-            // forward so v29 migration reads the repaired pairing rather than the pre-upgrade copy.
-            if original < 12 && !self.devices.is_empty() {
-                self.devices[0].cc_map.clone_from(&self.cc_map);
-            }
-            let map = migrate_v29_performance(&self);
-            self.performance = saved_performance_from_map(&map);
-            self.cc_map.clear();
-            for device in &mut self.devices {
-                device.cc_map.clear();
-            }
-        }
-        // Version 12 is the rack document. A file written before it has no `devices`, which `sanitize` has already rebuilt
-        // from the mirror, and a file written since carries the mirror too. Nothing to rewrite — the bump exists so that a
-        // build which knows 11 does not read a 12 as its own.
-        upgrade_midi_inputs(original, &mut self.devices);
-        upgrade_effect_kinds(original, &mut self.devices, &mut self.global);
-        upgrade_amp_env(original, &mut self.devices);
-        self.version = SAVE_VERSION;
-        self
     }
 }
 
@@ -2495,7 +1701,7 @@ pub fn load_recovery(dir: &Path) -> Option<std::result::Result<SavedState, LoadE
     };
     Some(load_document(&bytes, &path).map(|mut state| {
         sanitize(&mut state);
-        state.upgraded()
+        state
     }))
 }
 
@@ -2603,7 +1809,7 @@ pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
 /// Build the shared state the app runs on from a saved document: device 1's machine.
 pub fn saved_to_shared(state: &SavedState) -> Arc<SharedState> {
     let shared = SharedState::new();
-    let mut bank = state.bank.clone();
+    let mut bank = PatternBank::factory();
     apply_saved(state, &shared, &mut bank);
     shared
 }
@@ -2633,13 +1839,9 @@ pub fn saved_device_to_shared_with_song(
 /// Device 1's half only — a document with a list is poured one device at a time by `Rack::replace_from_saved`, which owns the
 /// rack. A document with no list is the document itself: the mirror is the machine.
 pub fn apply_saved(state: &SavedState, shared: &SharedState, bank: &mut PatternBank) {
-    *bank = state.bank.clone();
     shared.tempo_bpm.set(state.bpm);
-    let device = state
-        .devices
-        .first()
-        .cloned()
-        .unwrap_or_else(|| SavedDevice::from_mirror(state));
+    let device = state.devices.first().cloned().unwrap_or_default();
+    *bank = device.bank.clone();
     apply_device(&device, shared);
     publish_pattern(bank, shared);
 }
@@ -2701,8 +1903,6 @@ pub fn mix_from(shared: &SharedState) -> Mix {
         eq_low: shared.eq_low.get(),
         eq_mid: shared.eq_mid.get(),
         eq_high: shared.eq_high.get(),
-        // The legacy fields stay at their default: they are a version-16 document's, read on load and never written.
-        ..Mix::default()
     }
 }
 
@@ -2782,7 +1982,6 @@ pub fn global_mix_from(global: &crate::device::GlobalMix) -> GlobalMix {
         eq_low: global.eq_low.get(),
         eq_mid: global.eq_mid.get(),
         eq_high: global.eq_high.get(),
-        ..GlobalMix::default()
     }
 }
 
@@ -2816,7 +2015,6 @@ pub fn saved_device_from(device: &Device) -> SavedDevice {
         bank: bank_with_live_pattern(&device.bank, &device.state),
         knobs,
         swing,
-        cc_map: Vec::new(),
         // A device still on the default kit has no name to write, and an absent field is what "the default kit" means.
         kit: Some(device.state.kit().name.clone())
             .filter(|name| name != acid_core::drums::DEFAULT_KIT_NAME),
@@ -3246,38 +2444,48 @@ fn bank_with_live_pattern(bank: &PatternBank, shared: &SharedState) -> PatternBa
     bank
 }
 
-/// Capture the running state for saving. The bank comes from `bank`, so callers keep the other 63 patterns.
-///
-/// A **one-device** document: the flat fields are the machine and `devices` is empty, which `sanitize` turns back into a
-/// list. A whole rack comes from [`rack_to_saved`], and that is what `main` saves.
+/// Capture the running state for saving as a one-device document. A whole rack comes from [`rack_to_saved`], and that
+/// is what `main` saves.
 pub fn shared_to_saved(shared: &SharedState, bank: PatternBank) -> SavedState {
     let (knobs, swing) = saved_fields(shared);
     let bank = bank_with_live_pattern(&bank, shared);
-    SavedState {
-        version: SAVE_VERSION,
+    let device = SavedDevice {
+        number: 1,
+        name: Device::default_name(shared.kind, 1),
+        kind: shared.kind.name().to_string(),
+        scheme: Scheme::default().name().to_string(),
+        inputs: SavedInputs::everything(),
         bank,
         knobs,
-        bpm: shared.tempo_bpm.get(),
         swing,
-        // The MIDI choice lives with the app, not with the shared state; `main` fills it in before saving.
+        kit: Some(shared.kit().name.clone())
+            .filter(|name| name != acid_core::drums::DEFAULT_KIT_NAME),
+        mix: mix_from(shared),
+        sampler: saved_sampler(shared),
+        muted: shared.is_muted(),
+        fm: saved_fm(shared),
+        clip_automation: Vec::new(),
+        amp_env: saved_amp_env(shared),
+        juno: saved_juno(shared),
+        tx81z: saved_tx81z(shared),
+        replayer: saved_replayer(shared),
+        chopper: saved_chopper(shared),
+        repeat_random: saved_repeat_random(shared),
+        random: saved_random(shared),
+    };
+    SavedState {
+        version: SAVE_VERSION,
+        bpm: shared.tempo_bpm.get(),
         midi_input: None,
         // Which named song is loaded; `main` fills it in, like the MIDI choice.
         song: None,
-        cc_map: Vec::new(),
         performance: SavedPerformance::default(),
         arrangement: crate::arrangement::Arrangement::default(),
         // The hover-help switch lives with the panel, not the shared state; `main` fills it in like the MIDI choice.
         tooltips: true,
         autosave: false,
         eco: false,
-        // The kit the drawn device plays. Read from the kit itself, so a session names the kit it was saved with.
-        kit: Some(shared.kit().name.clone())
-            .filter(|name| name != acid_core::drums::DEFAULT_KIT_NAME),
-        // One device is the empty list: the mirror above is the machine, and a reader turns it into a list.
-        // One device is the empty list: the mirror above is the machine, and a reader turns it into a list. That document has no
-        // field for a mix — the flat mirror is the frozen shape an older build reads — so a caller that wants the console's
-        // positions uses `rack_to_saved`, which is what `main` saves. See the plan's ruling T10a.
-        devices: Vec::new(),
+        devices: vec![device],
         // Nothing here knows a rack, and the rack's mix is the rack's: a session's own is written by `rack_to_saved`.
         global: GlobalMix::default(),
     }
@@ -3322,8 +2530,7 @@ pub fn unopened_ports(state: &SavedState, open: &[String]) -> Vec<String> {
     missing
 }
 
-/// A whole rack, as the file stores it: every machine, and device 1 written down a second time as the flat mirror an older
-/// build reads.
+/// A whole rack, as the file stores it: every machine and the rack's own mix.
 pub fn rack_to_saved(rack: &Rack) -> SavedState {
     let layers = rack.performance().layers();
     let note_focus = rack.performance().note_focus();
@@ -3334,7 +2541,7 @@ pub fn rack_to_saved(rack: &Rack) -> SavedState {
         performance: saved_performance_from_layers(&layers, note_focus),
         ..SavedState::default()
     };
-    // One rule for the mirror: a document leaving this build is repaired by the same function as one arriving.
+    // A document leaving this build is repaired by the same function as one arriving.
     sanitize(&mut saved);
     saved.bpm = rack.tempo_bpm();
     saved.performance.note_focus = rack.performance().note_focus();
@@ -3359,7 +2566,7 @@ pub fn open(dir: &Path) -> Opened {
         Ok(Some(mut state)) => {
             sanitize(&mut state);
             Opened {
-                state: state.upgraded(),
+                state,
                 first_run: false,
                 refused: None,
             }
@@ -3398,9 +2605,9 @@ pub fn load_or_default(dir: &Path) -> SavedState {
     match load(dir) {
         Ok(Some(mut state)) => {
             sanitize(&mut state);
-            state.upgraded()
+            state
         }
-        Ok(None) => SavedState::default(), // already the current version
+        Ok(None) => SavedState::default(),
         Err(error) => {
             eprintln!("takka-acid: ignoring unreadable save file: {error}");
             SavedState::default()
@@ -3416,29 +2623,13 @@ pub fn song_exists(dir: &Path, name: &str) -> bool {
 /// Clamp everything a hand-edited file could get wrong, so an edited JSON can never build an invalid
 /// engine.
 pub fn sanitize(state: &mut SavedState) {
-    // Before the clamps, because the fold produces the values the clamps then check: a document written before the picker has its
-    // effects in fourteen bespoke fields per strip and none in the slots.
-    migrate_effects(state);
+    state.version = SAVE_VERSION;
     state.bpm = acid_core::timing::clamp_bpm(state.bpm);
-    state.swing = state.swing.clamp(0.0, 1.0);
-    sanitize_knobs(&mut state.knobs);
-    sanitize_map(&mut state.cc_map);
-    // A hand-edited file can hold fewer patterns than the box has. Every accessor assumes the full catalogue, and `get`
-    // is on the audio path, so the bank is repaired before anything reads it.
-    state.bank.normalise();
-    let old_kinds = state.version < 38;
-    let version = state.version;
-    sanitize_global_mix(&mut state.global, old_kinds, version);
-    sanitize_devices(state, old_kinds, version);
+    sanitize_global_mix(&mut state.global);
+    sanitize_devices(state);
     let arrangement_numbers: Vec<usize> =
         state.devices.iter().map(|device| device.number).collect();
     state.arrangement.sanitize(&arrangement_numbers);
-    if state.version >= 30 {
-        state.cc_map.clear();
-        for device in &mut state.devices {
-            device.cc_map.clear();
-        }
-    }
     for device in &mut state.devices {
         let live = [device.number];
         device
@@ -3470,28 +2661,14 @@ pub fn sanitize(state: &mut SavedState) {
     }
 }
 
-/// Bring a document written before the picker forward: its bespoke effect fields are folded onto the two slots.
-///
-/// The version decides, not the presence of the fields: this build marks them `skip_serializing`, so a document it wrote has none
-/// of them and is left exactly as it is. Only a document older than 17 is read through them.
-fn migrate_effects(state: &mut SavedState) {
-    if state.version >= 17 {
-        return;
-    }
-    for device in &mut state.devices {
-        device.mix.fold_legacy_effects();
-    }
-    state.global.fold_legacy_effects();
-}
-
 /// Every level the console has is a `0…1` position except `pan`, which is a side: `-1` hard left, `+1` hard right.
 ///
 /// A NaN becomes the field's default rather than a silent mute — a hand-edited file that says `NaN` asked for a knob nobody
 /// turned, not for silence, and a NaN in an atomic is a value the panel's own arithmetic would carry into every frame.
-fn sanitize_global_mix(global: &mut GlobalMix, old_kinds: bool, version: u32) {
+fn sanitize_global_mix(global: &mut GlobalMix) {
     global.master = sane(global.master, 0.0, 1.0, 1.0);
     for (index, slot) in global.slots.iter_mut().enumerate() {
-        sanitize_slot(slot, EffectKind::DEFAULT_SLOTS[index], old_kinds, version);
+        sanitize_slot(slot, EffectKind::DEFAULT_SLOTS[index], false);
         // The rack's two slots have no channel: every strip's global send arrives here at the master, so an `INSERT` on one of them
         // has nowhere to sit. A file that says otherwise is repaired to `SEND` rather than honoured, and `mixer::render_rack` reads
         // no routing at all — the guard the audio path cannot forget is the one on the file.
@@ -3503,7 +2680,7 @@ fn sanitize_global_mix(global: &mut GlobalMix, old_kinds: bool, version: u32) {
 }
 
 /// One strip's half of the same pass.
-fn sanitize_device_mix(mix: &mut Mix, kind: DeviceKind, old_kinds: bool, version: u32) {
+fn sanitize_device_mix(mix: &mut Mix, kind: DeviceKind) {
     mix.pan = sane(mix.pan, -1.0, 1.0, 0.0);
     mix.sends[0] = sane(mix.sends[0], 0.0, 1.0, 0.0);
     mix.sends[1] = sane(mix.sends[1], 0.0, 1.0, 0.0);
@@ -3512,19 +2689,9 @@ fn sanitize_device_mix(mix: &mut Mix, kind: DeviceKind, old_kinds: bool, version
     mix.eq_low = sane(mix.eq_low, 0.0, 1.0, 0.5);
     mix.eq_mid = sane(mix.eq_mid, 0.0, 1.0, 0.5);
     mix.eq_high = sane(mix.eq_high, 0.0, 1.0, 0.5);
-    let allow_midi = kind.accepts_midi_fx() || old_kinds;
-    sanitize_slot(
-        &mut mix.slots[0],
-        EffectKind::DEFAULT_SLOTS[0],
-        allow_midi,
-        version,
-    );
-    sanitize_slot(
-        &mut mix.slots[1],
-        EffectKind::DEFAULT_SLOTS[1],
-        allow_midi,
-        version,
-    );
+    let allow_midi = kind.accepts_midi_fx();
+    sanitize_slot(&mut mix.slots[0], EffectKind::DEFAULT_SLOTS[0], allow_midi);
+    sanitize_slot(&mut mix.slots[1], EffectKind::DEFAULT_SLOTS[1], allow_midi);
 }
 
 /// One slot, brought back inside what its kind can mean.
@@ -3533,17 +2700,12 @@ fn sanitize_device_mix(mix: &mut Mix, kind: DeviceKind, old_kinds: bool, version
 /// lands on the wrong kind rather than on the end of the catalogue, so a corrupt byte cannot silently turn a strip's room into an
 /// echo. The three positions are `0…1` like every level here, except where a kind narrows one — a delay's `FDBK` stops at
 /// `delay::MAX_FEEDBACK`, because a feedback above it is not a louder echo but a growing one, and a file may not ask for that.
-fn sanitize_slot(slot: &mut SavedSlot, fallback: EffectKind, allow_midi: bool, version: u32) {
+fn sanitize_slot(slot: &mut SavedSlot, fallback: EffectKind, allow_midi: bool) {
     // A routing byte past the catalogue is a `SEND`, and the repair is written back so the next save is honest: `Routing::from_index`
     // owns that rule, and this line only puts the answer in the file.
     slot.routing = Routing::from_index(slot.routing).index() as u8;
-    // An older document's kind byte is read through that build's catalogue, so an index that did not exist then is repaired
-    // rather than landing on whatever this build happens to have at that position.
-    let parsed = if version < 38 {
-        old_effect_kind(version, slot.kind)
-    } else {
-        (usize::from(slot.kind) < EffectKind::ALL.len()).then(|| EffectKind::from_index(slot.kind))
-    };
+    let parsed =
+        (usize::from(slot.kind) < EffectKind::ALL.len()).then(|| EffectKind::from_index(slot.kind));
     let kind = match parsed {
         Some(kind) if allow_midi || !kind.is_midi() => kind,
         _ => {
@@ -3607,18 +2769,6 @@ fn sanitize_knobs(knobs: &mut Knobs) {
     knobs.decay = knobs.decay.clamp(0.0, 1.0);
     knobs.accent = knobs.accent.clamp(0.0, 1.0);
     knobs.volume = knobs.volume.clamp(0.0, 1.0);
-}
-
-/// A map written by a build with more learnable knobs than this one cannot be honoured slot for slot, and guessing which
-/// controller belonged to which knob would be worse than the factory pairing.
-fn sanitize_map(map: &mut Vec<u8>) {
-    if map.len() > LEGACY_FACTORY_CC.len() {
-        *map = LEGACY_FACTORY_CC.to_vec();
-    }
-
-    for cc in map.iter_mut() {
-        *cc = (*cc).min(127);
-    }
 }
 
 /// The device a target names explicitly, if any. Used by `sanitize_performance` to drop bindings to devices that are gone.
@@ -3750,13 +2900,11 @@ fn sanitize_amp_env(env: &mut SavedAmpEnv, kind: DeviceKind) {
     env.release = sane(env.release, 0.0, 1.0, fallback.release);
 }
 
-/// The device list and the flat fields are one thing seen twice: the list is the rack, and the flat fields are device 1's
-/// mirror, which is how a build that knows version 11 still opens a version-12 song. Repairing one from the other, in one
-/// function, is what keeps a file this build writes from disagreeing with itself.
-fn sanitize_devices(state: &mut SavedState, old_kinds: bool, version: u32) {
-    // A version-11 file has no list at all; the mirror is the machine it describes.
+/// Repair the rack's machines: missing ones become a default 303, captions and ranges are clamped, numbers and names
+/// are made distinct.
+fn sanitize_devices(state: &mut SavedState) {
     if state.devices.is_empty() {
-        state.devices.push(SavedDevice::from_mirror(state));
+        state.devices.push(SavedDevice::default());
     }
     // The strip shows eight slots, so the first eight are the ones that can be played; a ninth is a file that grew.
     state.devices.truncate(MAX_DEVICES);
@@ -3771,8 +2919,8 @@ fn sanitize_devices(state: &mut SavedState, old_kinds: bool, version: u32) {
         device.swing = device.swing.clamp(0.0, 1.0);
         sanitize_knobs(&mut device.knobs);
         let kind = DeviceKind::from_name(&device.kind).unwrap_or(DeviceKind::Acid);
-        sanitize_device_mix(&mut device.mix, kind, old_kinds, version);
-        sanitize_map(&mut device.cc_map);
+        sanitize_device_mix(&mut device.mix, kind);
+        // An unknown patch name is kept for the loader to resolve, and a `ZONE` past the patch's count is the last one.
         // The sampler's half: a name nobody ships is the first patch, and a `ZONE` past the patch's count is the last one.
         sanitize_sampler(&mut device.sampler);
         sanitize_chopper(&mut device.chopper);
@@ -3826,15 +2974,6 @@ fn sanitize_devices(state: &mut SavedState, old_kinds: bool, version: u32) {
         taken.push(name.clone());
         device.name = name;
     }
-    // The mirror last, so one rule owns the equality. A file this build writes carries device 1 twice, identically.
-    let Some(first) = state.devices.first().cloned() else {
-        return;
-    };
-    state.bank = first.bank;
-    state.knobs = first.knobs;
-    state.swing = first.swing;
-    state.cc_map = first.cc_map;
-    state.kit = first.kit;
 }
 
 /// Where named songs live: one file each, under the data directory.
@@ -3985,14 +3124,14 @@ pub fn save_song(dir: &Path, name: &str, state: &SavedState) -> Result<()> {
     Library::SONGS.save(dir, name, &state)
 }
 
-/// Read a named song back, upgrading it like the session file.
+/// Read a named song back and sanitise it like the session file.
 pub fn load_song(dir: &Path, name: &str) -> Result<SavedState> {
     let path = Library::SONGS.path(dir, name);
     let bytes = Library::SONGS.bytes(dir, name)?;
     let mut state = load_document(&bytes, &path).map_err(anyhow::Error::new)?;
     // A song is a save file like any other, and it may be hand-edited: sanitise before anyone reads its bank.
     sanitize(&mut state);
-    Ok(state.upgraded())
+    Ok(state)
 }
 
 /// Remove a saved song. The name is validated first, so a stray one can never point out of the songs directory.
@@ -4038,13 +3177,12 @@ pub fn export_song(to: &Path, state: &SavedState) -> Result<()> {
 
 /// Copy a song from a path the player chose into the library, and answer the name it landed under.
 ///
-/// A song is a save file like any other and may be hand-edited, so it is sanitised and upgraded before it is written; a
+/// A song is a save file like any other and may be hand-edited, so it is sanitised before it is written; a
 /// file that is not a song is refused before anything touches the library.
 pub fn import_song(from: &Path, dir: &Path) -> Result<String> {
     let bytes = std::fs::read(from).with_context(|| format!("reading {}", from.display()))?;
     let mut state = load_document(&bytes, from).map_err(anyhow::Error::new)?;
     sanitize(&mut state);
-    let state = state.upgraded();
 
     let stem = from
         .file_stem()
@@ -4292,23 +3430,18 @@ impl RackDocument {
         }
     }
 
-    /// The state a rack load's rack half takes: the machines, and the flat mirror `sanitize` rebuilds from them. The `bpm`
-    /// left in it is nobody's — `Rack::replace_devices_from` does not read it.
+    /// The state a rack load's rack half takes: the machines, the rack's mix and the performance map. The `bpm` left in it
+    /// is nobody's — `Rack::replace_devices_from` does not read it.
     pub fn into_saved(&self) -> SavedState {
         // A rack recall starts every machine unmuted, so the field is cleared before `sanitize` and the pour.
         let mut devices = self.devices.clone();
         for device in &mut devices {
             device.muted = false;
         }
-        let mut global = self.global.clone();
-        // `load_rack` already migrated and stamped the document; a caller handing over an unmigrated one still gets the
-        // effect-kind shift before `sanitize` reads the new catalogue.
-        upgrade_effect_kinds(self.version, &mut devices, &mut global);
-        upgrade_amp_env(self.version, &mut devices);
         let mut state = SavedState {
             devices,
             // The rack's mix travels with it: a load that forgot the master would reopen every rack at unity.
-            global,
+            global: self.global.clone(),
             performance: self.performance.clone(),
             ..SavedState::default()
         };
@@ -4341,20 +3474,6 @@ pub fn load_rack(dir: &Path, name: &str) -> std::result::Result<RackDocument, Lo
     let mut document: RackDocument = serde_json::from_slice(&bytes)
         .with_context(|| format!("parsing {}", path.display()))
         .map_err(LoadError::Other)?;
-    let original = document.version;
-    if original < 30 {
-        let legacy = SavedState {
-            version: original,
-            devices: document.devices.clone(),
-            ..SavedState::default()
-        };
-        document.performance = saved_performance_from_map(&migrate_v29_performance(&legacy));
-    }
-    // The number is still stamped: a bump with nothing to rewrite still bumps, so a build that knows the next version
-    // does not read this one as its own.
-    upgrade_midi_inputs(original, &mut document.devices);
-    upgrade_effect_kinds(original, &mut document.devices, &mut document.global);
-    upgrade_amp_env(original, &mut document.devices);
     document.version = SAVE_VERSION;
     Ok(document)
 }
@@ -5490,11 +4609,9 @@ fn write_file(path: &Path, bytes: &[u8]) -> Result<(), KitError> {
 pub fn new_song() -> SavedState {
     let mut bank = PatternBank::new_empty();
     bank.replace(0, acid_core::factory::starter());
-    SavedState {
-        version: SAVE_VERSION,
-        bank,
-        ..SavedState::default()
-    }
+    let mut state = SavedState::default();
+    state.devices[0].bank = bank;
+    state
 }
 /// How long the panel may stay dirty before it is written.
 pub const AUTOSAVE_INTERVAL: std::time::Duration = std::time::Duration::from_secs(2);

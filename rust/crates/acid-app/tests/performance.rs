@@ -1092,7 +1092,6 @@ fn the_performance_map_sanitizes_duplicates_missing_devices_and_bounds() {
             bank: acid_core::bank::PatternBank::factory(),
             knobs: persist::Knobs::default(),
             swing: 0.0,
-            cc_map: Vec::new(),
             kit: None,
             mix: Default::default(),
             sampler: Default::default(),
@@ -1397,101 +1396,8 @@ fn saved_target_indices_are_the_catalogue_indices() {
 }
 
 #[test]
-fn v29_maps_migrate_and_a_v30_map_round_trips_every_target() {
-    use acid_app::persist::{migrate_v29_performance, saved_performance_from_map};
-    let legacy = SavedState {
-        version: 29,
-        devices: vec![
-            persist::SavedDevice {
-                number: 1,
-                name: "ONE".to_string(),
-                kind: "ACID".to_string(),
-                scheme: "BLACK".to_string(),
-                inputs: persist::SavedInputs {
-                    ports: Ports::All,
-                    channel: Channel::One(2),
-                    role: Role::PlayAndControl,
-                },
-                bank: acid_core::bank::PatternBank::factory(),
-                knobs: persist::Knobs::default(),
-                swing: 0.0,
-                cc_map: vec![20, 3, 22, 71, 76, 75, 5, 7, 72, 21, 73],
-                kit: None,
-                mix: Default::default(),
-                sampler: Default::default(),
-                muted: false,
-                fm: Default::default(),
-                juno: Default::default(),
-                tx81z: Default::default(),
-                replayer: Default::default(),
-                chopper: Default::default(),
-                repeat_random: Default::default(),
-                random: Default::default(),
-                clip_automation: Vec::new(),
-                amp_env: None,
-            },
-            persist::SavedDevice {
-                number: 2,
-                name: "TWO".to_string(),
-                kind: "ACID".to_string(),
-                scheme: "BLACK".to_string(),
-                inputs: persist::SavedInputs::everything(),
-                bank: acid_core::bank::PatternBank::factory(),
-                knobs: persist::Knobs::default(),
-                swing: 0.0,
-                cc_map: vec![20, 3, 74, 71, 76, 75, 5, 7, 72, 21, 73],
-                kit: None,
-                mix: Default::default(),
-                sampler: Default::default(),
-                muted: false,
-                fm: Default::default(),
-                juno: Default::default(),
-                tx81z: Default::default(),
-                replayer: Default::default(),
-                chopper: Default::default(),
-                repeat_random: Default::default(),
-                random: Default::default(),
-                clip_automation: Vec::new(),
-                amp_env: None,
-            },
-        ],
-        ..Default::default()
-    };
-    let migrated = migrate_v29_performance(&legacy);
-    assert_eq!(
-        migrated
-            .bindings
-            .iter()
-            .filter(|binding| binding.target == PerformanceTarget::Tempo)
-            .count(),
-        1,
-        "the identical tempo maps collapse to one"
-    );
-    assert_eq!(
-        migrated.input_for_target(PerformanceTarget::Knob {
-            device: DeviceScope::Device(1),
-            knob: acid_app::knobs::Knob::Cutoff
-        }),
-        Some(MidiInput::Cc {
-            channel: Some(2),
-            cc: 22
-        }),
-        "the single-channel filter's channel travels with the migrated binding"
-    );
-    assert_eq!(
-        migrated.input_for_target(PerformanceTarget::Knob {
-            device: DeviceScope::Device(2),
-            knob: acid_app::knobs::Knob::Cutoff
-        }),
-        Some(MidiInput::Cc {
-            channel: None,
-            cc: 74
-        })
-    );
-    assert!(!migrated.note_focus);
-    assert_eq!(migrated.template, None);
-    assert_eq!(migrated.port_match, None);
-
+fn a_map_round_trips_every_target_through_json() {
+    use acid_app::persist::saved_performance_from_map;
     // Round trip every target variant through JSON.
     let targets = vec![
         PerformanceTarget::Knob {
@@ -1692,82 +1598,6 @@ fn v29_maps_migrate_and_a_v30_map_round_trips_every_target() {
 }
 
 #[test]
-fn a_v30_saved_target_converts_to_v31_focused_scopes() {
-    // The JSON a v30 build wrote: bare EffectKnob/EffectSwitch indexes, unit EffectOn, unscoped Reverse/Transpose/
-    // PatternNext/PatternPrev/PatternSlot. They must open as the explicit `Focused` scope forms without a panic.
-    let json = r#"
-        [
-          {"input":{"kind":"cc","channel":null,"cc":1},"target":{"EffectKnob":2}},
-          {"input":{"kind":"cc","channel":null,"cc":2},"target":{"EffectSwitch":1}},
-          {"input":{"kind":"cc","channel":null,"cc":3},"target":"EffectOn"},
-          {"input":{"kind":"cc","channel":null,"cc":4},"target":"Reverse"},
-          {"input":{"kind":"cc","channel":null,"cc":5},"target":"TransposeUp"},
-          {"input":{"kind":"cc","channel":null,"cc":6},"target":"TransposeDown"},
-          {"input":{"kind":"cc","channel":null,"cc":7},"target":"PatternNext"},
-          {"input":{"kind":"cc","channel":null,"cc":8},"target":"PatternPrev"},
-          {"input":{"kind":"cc","channel":null,"cc":9},"target":{"PatternSlot":6}}
-        ]
-    "#;
-    let bindings: Vec<SavedBinding> = must(serde_json::from_str(json), "parse v30 bindings");
-    let saved = SavedPerformance {
-        template: Some("old".to_string()),
-        port_match: None,
-        note_focus: false,
-        bindings,
-        extra_layers: Vec::new(),
-    };
-    let map = persist::performance_from_saved(&saved);
-    let targets: Vec<PerformanceTarget> =
-        map.bindings.iter().map(|binding| binding.target).collect();
-    assert_eq!(
-        targets,
-        vec![
-            PerformanceTarget::EffectKnob {
-                scope: EffectScope::Focused,
-                index: 2
-            },
-            PerformanceTarget::EffectSwitch {
-                scope: EffectScope::Focused,
-                index: 1
-            },
-            PerformanceTarget::EffectOn {
-                scope: EffectScope::Focused
-            },
-            PerformanceTarget::Reverse {
-                device: DeviceScope::Focused
-            },
-            PerformanceTarget::TransposeUp {
-                device: DeviceScope::Focused
-            },
-            PerformanceTarget::TransposeDown {
-                device: DeviceScope::Focused
-            },
-            PerformanceTarget::PatternNext {
-                device: DeviceScope::Focused
-            },
-            PerformanceTarget::PatternPrev {
-                device: DeviceScope::Focused
-            },
-            PerformanceTarget::PatternSlot {
-                device: DeviceScope::Focused,
-                slot: 6
-            },
-        ]
-    );
-
-    let state = SavedState {
-        version: 30,
-        performance: persist::saved_performance_from_map(&map),
-        ..Default::default()
-    };
-    let upgraded = state.clone().upgraded();
-    assert_eq!(upgraded.version, persist::SAVE_VERSION);
-    let round = persist::performance_from_saved(&upgraded.performance);
-    assert_eq!(round.bindings, map.bindings);
-    let _ = state.performance.bindings.len();
-}
-
-#[test]
 fn sanitize_clamps_new_scopes_and_drops_missing_explicit_devices() {
     let mut state = SavedState {
         devices: vec![persist::SavedDevice {
@@ -1779,7 +1609,6 @@ fn sanitize_clamps_new_scopes_and_drops_missing_explicit_devices() {
             bank: acid_core::bank::PatternBank::factory(),
             knobs: persist::Knobs::default(),
             swing: 0.0,
-            cc_map: Vec::new(),
             kit: None,
             mix: Default::default(),
             sampler: Default::default(),
@@ -2012,43 +1841,6 @@ fn a_midi_note_focus_toggle_saves_and_reloads() {
     assert!(saved.performance.note_focus, "save reads the live atomic");
     let loaded = Rack::from_saved(&saved);
     assert!(loaded.performance().note_focus());
-}
-
-#[test]
-fn v29_flat_maps_migrate_through_upgrade_and_direct_rack_load() {
-    let saved = SavedState {
-        version: 29,
-        cc_map: vec![20, 3, 22, 71, 76, 75, 5, 7, 72, 21, 73],
-        ..Default::default()
-    };
-    let mut upgraded = saved.clone();
-    persist::sanitize(&mut upgraded);
-    let via_upgrade = upgraded.upgraded();
-    let map = persist::performance_from_saved(&via_upgrade.performance);
-    assert_eq!(
-        map.input_for_target(PerformanceTarget::Knob {
-            device: DeviceScope::Device(1),
-            knob: acid_app::knobs::Knob::Cutoff,
-        }),
-        Some(MidiInput::Cc {
-            channel: None,
-            cc: 22
-        })
-    );
-    let rack = Rack::from_saved(&saved);
-    assert_eq!(
-        rack.performance()
-            .map()
-            .input_for_target(PerformanceTarget::Knob {
-                device: DeviceScope::Device(1),
-                knob: acid_app::knobs::Knob::Cutoff,
-            }),
-        Some(MidiInput::Cc {
-            channel: None,
-            cc: 22
-        }),
-        "Rack::from_saved migrates a v29 document that was not upgraded first"
-    );
 }
 
 fn filtered_rack(filters: [InputFilter; 2]) -> Rack {

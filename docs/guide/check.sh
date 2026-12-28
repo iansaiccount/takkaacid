@@ -45,6 +45,12 @@ gone() { ! grep -qF -- "$1" "$flat" || { echo "$2"; exit 1; }; }
 gone_re() { ! grep -qE -- "$1" "$flat" || { echo "$2"; exit 1; }; }
 
 gone 'saved on exit and 2 s after a change' "the guide repeats the stale save line"
+gone 'this build upgrades it' "the guide says older save files are upgraded"
+gone 'Device 1 is also written in the old flat fields' "the guide says the old flat mirror is still written"
+gone 'written in the older flat shape' "the guide says the old flat mirror is still written"
+gone 'saved MIDI kinds shift forward one on load' "the guide says old effect kinds are shifted on load"
+gone 'at exactly the settings it had' "the guide says a pre-picker song keeps its bespoke effect settings"
+gone 'which is the same sound again' "the guide says a pre-picker song keeps its exact old sound"
 gone 'saved on exit' "the guide still says the session saves on exit"
 gone 'the session is written when you close the app' "the guide says closing writes the session"
 gone 'only the exit save always happens' "the guide says exit always saves"

@@ -158,7 +158,7 @@ fn a_demos_wave_comes_from_the_catalogues_own_mapping() {
     let mut demos = demo::songs();
     let mut demo = demos.remove(0);
     for index in 0..=Waveform::ALL.len() + 2 {
-        demo.state.knobs.waveform = index as u8;
+        demo.state.devices[0].knobs.waveform = index as u8;
         assert_eq!(
             demo_render::engine_for(&demo).waveform(),
             Waveform::from_index(index),

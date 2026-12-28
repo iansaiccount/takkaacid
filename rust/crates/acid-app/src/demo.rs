@@ -73,7 +73,7 @@ pub fn load_drum_bank(rack: &mut crate::device::Rack, index: usize) -> Option<&'
     device.load_bank(bank_of(&demo.drums));
     // The shuffle is the device's own, like the 303's — a song sets it from the same field — and a drum machine is built
     // at 0.0, so without this the blues demo arrives straight rather than as the shuffle it was written to be.
-    device.state.swing.set(demo.state.swing);
+    device.state.swing.set(demo.state.devices[0].swing);
     Some(demo.name)
 }
 
@@ -117,15 +117,16 @@ fn song(bpm: f32, swing: f32, knobs: Knobs, main: Pattern, fill: Pattern) -> Sav
     for (slot, pattern) in variations(main, fill).iter().enumerate() {
         bank.replace(slot, *pattern);
     }
-    SavedState {
+    let mut state = SavedState {
         version: SAVE_VERSION,
-        bank,
-        knobs,
         bpm,
-        swing,
         song: None,
         ..SavedState::default()
-    }
+    };
+    state.devices[0].bank = bank;
+    state.devices[0].knobs = knobs;
+    state.devices[0].swing = swing;
+    state
 }
 
 /// Eight variations from two authored lines: each line as written, the same an octave either way, and a sparser reading
@@ -770,7 +771,9 @@ mod tests {
 
     /// Every demo's eight patterns, by slot.
     fn bank(demo: &Demo) -> Vec<Pattern> {
-        (0..8).map(|slot| *demo.state.bank.get(slot)).collect()
+        (0..8)
+            .map(|slot| *demo.state.devices[0].bank.get(slot))
+            .collect()
     }
 
     #[test]
@@ -827,7 +830,10 @@ mod tests {
 
     #[test]
     fn every_demo_is_a_line_and_a_drum_bank() {
-        let firsts: Vec<Pattern> = songs().iter().map(|demo| *demo.state.bank.get(0)).collect();
+        let firsts: Vec<Pattern> = songs()
+            .iter()
+            .map(|demo| *demo.state.devices[0].bank.get(0))
+            .collect();
         for (a, first) in firsts.iter().enumerate() {
             for second in firsts.iter().skip(a + 1) {
                 assert_ne!(first, second, "two demos start from the same phrase");
@@ -846,24 +852,24 @@ mod tests {
                 demo.name
             );
             assert!(
-                (0.0..=1.0).contains(&state.swing),
+                (0.0..=1.0).contains(&state.devices[0].swing),
                 "{} swings out of range",
                 demo.name
             );
             assert!(
-                state.knobs.waveform <= 3,
+                state.devices[0].knobs.waveform <= 3,
                 "{} names a wave that is not there",
                 demo.name
             );
-            assert!((0.0..=1.0).contains(&state.knobs.resonance));
+            assert!((0.0..=1.0).contains(&state.devices[0].knobs.resonance));
             assert_eq!(state.song, None, "{} claims a file", demo.name);
         }
         // Two demos on the same patch would make the genre list a lie.
         for (a, first) in demos.iter().enumerate() {
             for second in demos.iter().skip(a + 1) {
                 assert_ne!(
-                    (first.state.knobs, first.state.bpm),
-                    (second.state.knobs, second.state.bpm),
+                    (first.state.devices[0].knobs, first.state.bpm),
+                    (second.state.devices[0].knobs, second.state.bpm),
                     "{} and {} play the same patch",
                     first.name,
                     second.name
@@ -877,8 +883,8 @@ mod tests {
         let seeded = seed();
         assert_eq!(seeded.song.as_deref(), Some(NEW_SONG));
         assert_eq!(
-            seeded.bank.get(0),
-            songs()[0].state.bank.get(0),
+            seeded.devices[0].bank.get(0),
+            songs()[0].state.devices[0].bank.get(0),
             "the seed is the first demo"
         );
         assert_eq!(songs()[0].name, "Slow Acid");

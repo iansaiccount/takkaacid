@@ -185,7 +185,10 @@ fn a_demo_arrives_on_a_drum_machine_as_patterns_a_shuffle_and_keeps_the_tempo() 
     // The groove's shuffle travels with the drum bank, but the tempo is the session's: loading patterns into one
     // machine must not retune the 303s beside it.
     assert_eq!(rack.tempo_bpm(), existing_tempo);
-    assert_eq!(rack.device().state.snapshot().swing, funk.state.swing);
+    assert_eq!(
+        rack.device().state.snapshot().swing,
+        funk.state.devices[0].swing
+    );
     // A bank is patterns only: the kit and every tone knob a hand set are still there.
     assert!(Arc::ptr_eq(&kit, &rack.device().state.kit()));
     assert_eq!(rack.device().state.kit().name, "Mine");
@@ -213,7 +216,10 @@ fn a_demo_arrives_on_a_drum_machine_as_patterns_a_shuffle_and_keeps_the_tempo() 
     assert_eq!(demo::load_drum_bank(&mut rack, 7), None);
     assert_eq!(rack.device().bank.get(0), bank.get(0));
     assert_eq!(rack.tempo_bpm(), existing_tempo);
-    assert_eq!(rack.device().state.snapshot().swing, funk.state.swing);
+    assert_eq!(
+        rack.device().state.snapshot().swing,
+        funk.state.devices[0].swing
+    );
     assert_eq!(rack.device().state.pattern_index(), 0);
 }
 
@@ -226,12 +232,15 @@ fn the_two_new_demos_are_on_the_other_two_grids() {
     let jazz = songs.get(5).expect("the sixth demo");
     assert_eq!(jazz.name, "Acid Jazz");
     assert_eq!(jazz.state.bpm, 140.0);
-    assert_eq!(jazz.state.swing, 0.0, "the triplet grid is the swing");
-    assert_eq!(jazz.state.bank.get(0).grid, Grid::EighthTriplet);
-    assert_eq!(jazz.state.bank.get(0).len(), 12);
+    assert_eq!(
+        jazz.state.devices[0].swing, 0.0,
+        "the triplet grid is the swing"
+    );
+    assert_eq!(jazz.state.devices[0].bank.get(0).grid, Grid::EighthTriplet);
+    assert_eq!(jazz.state.devices[0].bank.get(0).len(), 12);
     for slot in 0..PATTERNS_PER_BANK {
         assert_eq!(
-            jazz.state.bank.get(slot).grid,
+            jazz.state.devices[0].bank.get(slot).grid,
             Grid::EighthTriplet,
             "Acid Jazz A{} is not a triplet bar",
             slot + 1
@@ -252,11 +261,11 @@ fn the_two_new_demos_are_on_the_other_two_grids() {
     let fast = songs.get(6).expect("the seventh demo");
     assert_eq!(fast.name, "Fast Acid");
     assert_eq!(fast.state.bpm, 152.0);
-    assert_eq!(fast.state.bank.get(0).grid, Grid::ThirtySecond);
-    assert_eq!(fast.state.bank.get(0).len(), 32);
+    assert_eq!(fast.state.devices[0].bank.get(0).grid, Grid::ThirtySecond);
+    assert_eq!(fast.state.devices[0].bank.get(0).len(), 32);
     for slot in 0..PATTERNS_PER_BANK {
         assert_eq!(
-            fast.state.bank.get(slot).grid,
+            fast.state.devices[0].bank.get(slot).grid,
             Grid::ThirtySecond,
             "Fast Acid A{} is not a thirty-second bar",
             slot + 1

@@ -123,7 +123,7 @@ fn rack_of(demo: &Demo, drums_only: bool) -> Rack {
     let drums = rack.devices().last().expect("a machine").state.clone();
     kits::fill_if_silent(&drums, SAMPLE_RATE);
     // A drum device has a shuffle of its own, and a demo written with one is not the demo straight.
-    drums.swing.set(demo.state.swing);
+    drums.swing.set(demo.state.devices[0].swing);
     rack.publish();
     rack.set_transport(Transport::Playing);
     rack
@@ -139,7 +139,7 @@ fn render_rack(rack: &Rack, demo: &Demo) -> Rendered {
     let mut per_pattern = Vec::new();
 
     for slot in 0..8 {
-        let line: Pattern = *demo.state.bank.get(slot);
+        let line: Pattern = *demo.state.devices[0].bank.get(slot);
         let groove: Pattern = demo.drums[slot];
         for device in rack.devices() {
             match device.kind() {
@@ -192,7 +192,7 @@ pub fn bar_samples(bpm: f32) -> usize {
 }
 
 pub fn engine_for(demo: &Demo) -> Engine {
-    let knobs = &demo.state.knobs;
+    let knobs = &demo.state.devices[0].knobs;
     let mut engine = Engine::new(SAMPLE_RATE);
     // One mapping for a stored wave index: the catalogue's own, which is what a panel, a recall and a load all read it through.
     engine.set_waveform(Waveform::from_index(usize::from(knobs.waveform)));
@@ -203,7 +203,7 @@ pub fn engine_for(demo: &Demo) -> Engine {
     engine.set_decay(knobs.decay);
     engine.set_accent(knobs.accent);
     engine.set_bpm(demo.state.bpm);
-    engine.set_swing(demo.state.swing);
+    engine.set_swing(demo.state.devices[0].swing);
     engine.start();
     engine
 }

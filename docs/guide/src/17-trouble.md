@@ -96,4 +96,5 @@ you are running, the app refuses to read it: it opens a demo, says which version
 the file exactly as it is — an autosave will not touch it, and `SAVE` writes only when you choose to.
 
 Nothing is lost. Open the session with the newer build, or copy the file somewhere safe first and start a new session
-here. A file from an *older* build is read as it always was: this build upgrades it and saves it in the current format.
+here. A file from an *older* build still loads: fields it does not carry use their defaults, fields this build no longer
+knows are ignored, and the next save writes the current format.

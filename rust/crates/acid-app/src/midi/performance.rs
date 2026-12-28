@@ -1130,17 +1130,6 @@ impl LegacySlot {
     }
 }
 
-/// The legacy factory CCs in [`LegacySlot::ALL`] order.
-pub const fn legacy_factory_ccs() -> [u8; 11] {
-    let mut ccs = [0u8; 11];
-    let mut index = 0;
-    while index < LegacySlot::ALL.len() {
-        ccs[index] = LegacySlot::ALL[index].cc();
-        index += 1;
-    }
-    ccs
-}
-
 /// One binding: which input, what it drives, and which controller source it came from (for the browser's source column).
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Binding {
@@ -5161,26 +5150,6 @@ mod tests {
             cc: 20,
         };
         assert!(map.target_for_input(old_input) != Some(PerformanceTarget::Play));
-    }
-
-    #[test]
-    fn v29_maps_migrate_to_explicit_device_targets_and_collapse_tempo_duplicates() {
-        let mut saved = crate::persist::SavedState {
-            version: 29,
-            ..Default::default()
-        };
-        saved.devices.clear();
-        // Sanitize/upgrade are tested more fully in persist; here pin the map-level result.
-        let migrated = crate::persist::migrate_v29_performance(&saved);
-        assert_eq!(
-            migrated
-                .bindings
-                .iter()
-                .filter(|b| matches!(b.target, PerformanceTarget::Tempo))
-                .count(),
-            1,
-            "four identical tempo maps collapse to one"
-        );
     }
 
     #[test]

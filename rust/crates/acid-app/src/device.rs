@@ -879,9 +879,7 @@ impl Rack {
         self.song_runtime().publish_compiled(compiled);
     }
 
-    /// The session's rack: every machine the file carries, at the tempo it was saved at. A document that has not been through
-    /// `sanitize` — a default one, or a test's — describes its single machine in the flat fields, which is the one device
-    /// `SavedDevice::from_mirror` builds.
+    /// The session's rack: every machine the file carries, at the tempo it was saved at.
     pub fn from_saved(saved: &crate::persist::SavedState) -> Self {
         let tempo_bpm = Arc::new(AtomicF32::new(clamp_bpm(saved.bpm)));
         let song_runtime = SongRuntime::new();
@@ -979,14 +977,15 @@ impl Rack {
         tempo: &Arc<AtomicF32>,
         song: &Arc<SongRuntime>,
     ) -> Vec<Device> {
-        let mirror;
-        let described: &[crate::persist::SavedDevice] = if saved.devices.is_empty() {
-            mirror = crate::persist::SavedDevice::from_mirror(saved);
-            std::slice::from_ref(&mirror)
-        } else {
-            &saved.devices
-        };
-        described
+        if saved.devices.is_empty() {
+            return vec![Self::device_from_saved(
+                &crate::persist::SavedDevice::default(),
+                tempo,
+                song,
+            )];
+        }
+        saved
+            .devices
             .iter()
             .map(|one| Self::device_from_saved(one, tempo, song))
             .collect()
@@ -1612,17 +1611,8 @@ impl TemplateSource for &String {
 }
 
 fn install_saved_performance(state: &PerformanceState, saved: &crate::persist::SavedState) {
-    let layers = if saved.version < 30 {
-        vec![crate::persist::migrate_v29_performance(saved)]
-    } else {
-        crate::persist::performance_layers_from_saved(&saved.performance)
-    };
-    let note_focus = if saved.version < 30 {
-        layers.iter().any(|layer| layer.note_focus)
-    } else {
-        saved.performance.note_focus
-    };
-    state.install_layers_with_note_focus(layers, note_focus);
+    let layers = crate::persist::performance_layers_from_saved(&saved.performance);
+    state.install_layers_with_note_focus(layers, saved.performance.note_focus);
 }
 
 /// Resolve a template target's focused scope to the device number a slot holds.
