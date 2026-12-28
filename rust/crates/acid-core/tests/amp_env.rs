@@ -256,6 +256,7 @@ fn explicit_legacy_settings_match_the_old_sampler_path_bit_for_bit() {
             dest: Dest::Decay,
             depth: 0.7,
             retrigger: 0,
+            on: true,
         },
         flat(),
     ];

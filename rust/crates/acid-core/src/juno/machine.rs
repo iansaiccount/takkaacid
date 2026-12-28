@@ -207,6 +207,7 @@ impl JunoMachine {
             Shape::Triangle,
             Dest::Pitch,
             0.0,
+            true,
         );
         self.lfo_delay_seconds =
             (f32::from(patch.lfo_delay) / 127.0) * MAX_LFO_DELAY_SECONDS * self.sample_rate;

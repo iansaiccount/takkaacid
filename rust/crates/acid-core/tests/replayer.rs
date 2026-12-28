@@ -409,6 +409,7 @@ fn lfo_and_amp_envelope_reuse_the_sampler_routes() {
             dest: Dest::Amp,
             depth: 1.0,
             retrigger: 0,
+            on: true,
         },
         flat(),
     ]);
@@ -434,6 +435,7 @@ fn lfo_and_amp_envelope_reuse_the_sampler_routes() {
                 dest: Dest::Pitch,
                 depth: 1.0,
                 retrigger: 0,
+                on: true,
             },
             flat(),
         ],
@@ -477,6 +479,7 @@ fn a_pan_lfo_is_read_and_clamped() {
         dest: Dest::Pan,
         depth: 1.0,
         retrigger: 0,
+        on: true,
     };
     let mut one = [0.0f32; 1];
 

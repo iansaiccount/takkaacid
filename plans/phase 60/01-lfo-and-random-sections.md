@@ -316,7 +316,7 @@ new ON/OFF key to `boxed::rects.key`, drawn by `row_lfo`; `LfoControl::On` is ap
 - **Planning** — done: design written on branch `phase-60-lfo-random-sections` from `main`; player clarified RANDOM
   box height = 2 × LFO panel height (112 design px); open ruling LFO ON/OFF learnability pending (proposed learnable
   `LfoControl::On`, templates unchanged).
-- **Task 1 (LFO on/off + save v53)** — not started.
+- **Task 1 (LFO on/off + save v53)** — done: added `Setting.on` (default true) and `Lfo.on`; while off, `tick`/`tick_with_rate_offset` advance the phase and return 0.0, `value()` returns 0.0, `retrigger()` reports 0.0, and turning on resumes at the current phase without a reset; `Lfo::set` now takes the flag and `Setting::apply_to` carries it; every `Setting`/`SavedLfo` literal updated. `SharedState::LfoParams.on: AtomicBool` (default true, included in `get`/`set`), plus `SharedState::lfo_on(index)`/`set_lfo_on(index, bool)`. `persist.rs`: `SAVE_VERSION = 53` with migration comment (`SavedLfo::on` appended after `retrigger`, serde default true), conversions updated. Tests added: `setting_default_is_on`, `an_off_lfo_outputs_zero_while_its_phase_advances`, `apply_to_carries_on` (lfo.rs); `lfos_start_on_and_round_trip_their_switch` (state.rs); `a_v52_document_opens_with_lfos_on`, `the_v53_lfos_round_trip_on`, `saved_lfo_default_matches_setting_default` (persist.rs); version pins moved to 53. Gates: `cargo nextest run --workspace` (2831 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check` green. Commit `fa668a7`.
 - **Task 2 (Band reflow + RANDOM box + NOW)** — not started.
 - **Task 3 (Effect-style LFO boxes + ON/OFF key)** — not started.
 - **Task 4 (Guide, pins, screenshots, help)** — not started.

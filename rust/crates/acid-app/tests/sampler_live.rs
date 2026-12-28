@@ -576,6 +576,7 @@ fn a_patch_hands_over_its_launch_and_leaves_the_lfos_alone() {
         dest: Dest::Cutoff,
         depth: 0.6,
         retrigger: 0,
+        on: true,
     };
     shared.set_lfo(1, routed);
     shared.volume.set(0.42);

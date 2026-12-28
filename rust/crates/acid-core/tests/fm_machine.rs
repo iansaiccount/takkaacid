@@ -620,6 +620,7 @@ fn fm_active_amp_env_decay_follows_the_decay_lfo() {
                     dest: Dest::Decay,
                     depth: 1.0,
                     retrigger: 0,
+                    on: true,
                 },
                 Setting::default(),
             ]

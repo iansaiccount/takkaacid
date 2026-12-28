@@ -76,6 +76,7 @@ fn pan_lfo(retrigger: u8) -> Setting {
         dest: Dest::Pan,
         depth: 1.0,
         retrigger,
+        on: true,
     }
 }
 
@@ -359,6 +360,7 @@ fn an_lfo_on_the_pitch_bends_the_note() {
                     dest: Dest::Pitch,
                     depth,
                     retrigger: 0,
+                    on: true,
                 },
                 flat(),
             ],
@@ -406,6 +408,7 @@ fn an_lfo_on_the_amp_swings_the_level() {
             dest: Dest::Amp,
             depth: 1.0,
             retrigger: 0,
+            on: true,
         },
         flat(),
     ]);
@@ -444,6 +447,7 @@ fn an_lfo_on_the_cutoff_swings_the_brightness() {
             dest: Dest::Cutoff,
             depth: 1.0,
             retrigger: 0,
+            on: true,
         },
         flat(),
     ]);
@@ -474,6 +478,7 @@ fn an_lfo_on_the_pan_is_the_mixers_and_changes_nothing_here() {
                     dest,
                     depth,
                     retrigger: 0,
+                    on: true,
                 },
                 flat(),
             ],
@@ -518,6 +523,7 @@ fn an_lfo_on_resonance_sweeps_the_filter_peak() {
             dest: Dest::Resonance,
             depth: 1.0,
             retrigger: 0,
+            on: true,
         },
         flat(),
     ]);
@@ -555,6 +561,7 @@ fn an_lfo_on_env_mod_sweeps_the_filter_envelope() {
             dest: Dest::EnvMod,
             depth: 1.0,
             retrigger: 0,
+            on: true,
         },
         flat(),
     ]);
@@ -579,6 +586,7 @@ fn an_lfo_on_env_mod_sweeps_the_filter_envelope() {
             dest: Dest::EnvMod,
             depth: 0.0,
             retrigger: 0,
+            on: true,
         },
         flat(),
     ]);
@@ -612,6 +620,7 @@ fn an_lfo_on_decay_swings_the_env_tail() {
             dest: Dest::Decay,
             depth: 1.0,
             retrigger: 0,
+            on: true,
         },
         flat(),
     ]);
@@ -635,6 +644,7 @@ fn lfo_one_moves_lfo_two_rate() {
         dest: Dest::Pan,
         depth: 1.0,
         retrigger: 0,
+        on: true,
     };
     // Count LFO 2's upward pan crossings with LFO 1 either not routed or routed at full depth into LFO 2's rate.
     let cycles = |lfo1_dest: Dest, lfo1_depth: f32| {
@@ -648,6 +658,7 @@ fn lfo_one_moves_lfo_two_rate() {
                     dest: lfo1_dest,
                     depth: lfo1_depth,
                     retrigger: 0,
+                    on: true,
                 },
                 lfo_two,
             ],
@@ -694,6 +705,7 @@ fn lfo_one_moves_lfo_two_rate() {
         dest: Dest::Lfo2Rate,
         depth: 1.0,
         retrigger: 0,
+        on: true,
     };
     let (with_ignored, ignored_pan) = render(ignored);
     let (flat_out, flat_pan) = render(flat());
@@ -1846,6 +1858,7 @@ fn a_stretched_note_follows_an_lfo_on_pitch_without_changing_duration() {
         dest: Dest::Pitch,
         depth,
         retrigger: 0,
+        on: true,
     };
     let render = |depth: f32| {
         let mut machine = SamplerMachine::new(SR, Arc::new(stretch_patch(Region::whole(0))));

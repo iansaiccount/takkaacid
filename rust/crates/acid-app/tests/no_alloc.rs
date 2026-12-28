@@ -355,6 +355,7 @@ fn the_sampler_and_midi_fx_allocate_nothing_in_the_mix_path() {
             dest: Dest::Lfo2Rate,
             depth: 1.0,
             retrigger: 4,
+            on: true,
         },
     );
     sampler.set_lfo(
@@ -365,6 +366,7 @@ fn the_sampler_and_midi_fx_allocate_nothing_in_the_mix_path() {
             dest: Dest::Resonance,
             depth: 1.0,
             retrigger: 0,
+            on: true,
         },
     );
     sampler.set_amp_env(AmpEnvSettings {

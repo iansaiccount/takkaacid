@@ -1836,6 +1836,7 @@ mod tests {
             dest: Dest::Pan,
             depth: 1.0,
             retrigger: steps,
+            on: true,
         }
     }
 

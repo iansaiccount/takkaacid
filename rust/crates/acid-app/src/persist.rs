@@ -489,7 +489,7 @@ impl Default for SavedSampler {
     }
 }
 
-/// One LFO's five numbers, in the shape the face and the machine both use.
+/// One LFO's six fields, in the shape the face and the machine both use.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SavedLfo {
     /// The `RATE` knob, `0.0..=1.0`.
@@ -507,12 +507,15 @@ pub struct SavedLfo {
     /// Clock steps between LFO phase resets; `0` is `OFF` (free-running), the rest clamp to `RETRIGGER_MAX`.
     #[serde(default)]
     pub retrigger: u8,
+    /// Whether this LFO modulates anything; on by default, and appended after `retrigger` in version 53.
+    #[serde(default = "default_true")]
+    pub on: bool,
 }
 
 impl Default for SavedLfo {
-    /// Flat, and the same five numbers [`Setting::default`] gives a machine nobody has routed: the sine, to `PITCH`, at no
-    /// depth and no retrigger. Written *from* that default rather than derived beside it, so "no LFOs in the document" and
-    /// "the machine's own default" cannot drift into two answers.
+    /// Flat and on, and the same six fields [`Setting::default`] gives a machine nobody has routed: the sine, to `PITCH`,
+    /// at no depth, no retrigger and on. Written *from* that default rather than derived beside it, so "no LFOs in the
+    /// document" and "the machine's own default" cannot drift into two answers.
     fn default() -> Self {
         Setting::default().into()
     }
@@ -526,6 +529,7 @@ impl From<Setting> for SavedLfo {
             dest: setting.dest.index() as u8,
             depth: setting.depth,
             retrigger: clamp_retrigger(setting.retrigger),
+            on: setting.on,
         }
     }
 }
@@ -538,6 +542,7 @@ impl From<&SavedLfo> for Setting {
             dest: Dest::from_index(usize::from(saved.dest)),
             depth: saved.depth.clamp(0.0, 1.0),
             retrigger: clamp_retrigger(saved.retrigger),
+            on: saved.on,
         }
     }
 }
@@ -1046,7 +1051,8 @@ impl SavedDevice {
 /// **52** appended `SavedSampler::stretch_live` and `SavedRePlayer::stretch_live` for the three pitched sample
 /// players' `STRETCH` quality; a version-51 document opens `LIVE` (`stretch_live` true) with its `STRETCH` flags
 /// unchanged, and the CHOPPER's own version-51 `stretch_live` keeps its meaning and `HI-Q` default.
-pub const SAVE_VERSION: u32 = 52;
+/// **53** appended `SavedLfo::on`; a version-52 document opens LFOs on.
+pub const SAVE_VERSION: u32 = 53;
 
 /// Version 37 changed the default filter: in older files an empty `PORTS` list meant "a device just added", which
 /// now hears every port. Turn those old empty lists into `Ports::All`; a version 37 empty list stays explicit silence.
