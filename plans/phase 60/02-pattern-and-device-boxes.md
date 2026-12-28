@@ -378,5 +378,24 @@ technical debt.
   changed to a click in the window margin outside the card so it still tests shield dismissal. Gates:
   `cargo nextest run --workspace` (2883 passed, 1 skipped), clippy `-D warnings`, `cargo fmt --check`,
   `./docs/guide/check.sh` all green. Commit: `4342903` (`Move the content down five pixels clear of the corner screws`).
+- **Player layout refinement (fifth review: PATTERN top row)** — done: the PATTERN box's top row is now two equal cells
+  from `cells(main_top, 2)` — `CLEAR` on the left as a normal 42-high `controls::switch_key` key (id `clear-pattern`,
+  `CLEAR`/`CLEAR?`, lit while armed, `Control::Clear`, `target: None`, same two-click `actions::clear`) and the new BARS-style
+  **octave selector** on the right (`arrow_selector::layout` in `PatternBoxLayout.octave_selector` with `octave_up`/
+  `octave_down` stacked arrows ids `octave-up`/`octave-down`, learn outline/pick for `OctaveUp`/`OctaveDown`, tips
+  `OctaveUp`/`OctaveDown`, clicking transposes `state.pattern.transposed(12 * delta)` and disarms CLEAR; value well
+  `octave_display` paints signed median octave `{:+}` dim at `+0` else `led_accent`, caption `OCT`, via
+  `arrow_selector::paint_well`). The bottom row is `cells(main_bottom, 2)` — `SHUFFLE` under `CLEAR` and `REVERSE` at the
+  top-row 42 height centred vertically, full cell width, so `REVERSE.width() == octave_selector.width()` exactly (the DEVICE
+  `TR`/`HI-Q` pairing); CHOPPER `RESET` stays in `spares[1]`. Old three-cell `OCT -`/well/`OCT +` layout and old
+  `boxed::paint_key_revealed` CLEAR draw removed (`paint_key_revealed` still used by `paint_key`). Tests: `pattern_box` unit
+  geometry (two-cell rows at 0.65x/1.0x/1.6x, arrows+well inside selector, exact REVERSE/selector width, SHUFFLE under
+  CLEAR, RESET == spares[1]) and updated `pattern_box_live` (CLEAR two-click, OCT selector transpose/readout/CLEAR disarm,
+  learn pick/listen, SHUFFLE/REVERSE unchanged, fit at 700x400/0.65x/1.0x/1.6x with `OCT`/`+0` in the well, DRUMS none,
+  CHOPPER RESET), plus `layout` unit test, `face_groups_live`, `sampler_live` (top-row text now `OCT`/`+0`), `perform_live`,
+  `clear_live` comment. Transport row untouched (its old cells still covered by `device_box_live`); no guide/help/screenshot
+  changes. Gates: `cargo nextest run --workspace` (2883 passed, 1 skipped), clippy `-D warnings`, `cargo fmt --check`,
+  `./docs/guide/check.sh` (`guide: ok`) all green. Commit: `7cf7a45` (`Combine the PATTERN octave selector and move CLEAR
+  beside it`).
 - **Task 4 (Guide, pins, help, screenshots)** — not started (screenshots blocked on player check).
 - **Task 5 (Review, fixes, PR)** — not started.
