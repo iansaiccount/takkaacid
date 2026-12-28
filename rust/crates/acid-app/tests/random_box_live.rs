@@ -25,11 +25,6 @@ fn has_random_box(kind: DeviceKind) -> bool {
     }
 }
 
-/// The `PATTERN` section's second heading spare slot, where the CHOPPER's `RESET` sits.
-fn section_spare_second(l: &acid_app::ui::layout::PanelLayout) -> Rect {
-    acid_app::ui::section_box::section(l, acid_app::ui::section_box::Column::Pattern).spares[1]
-}
-
 fn frame_at(
     ctx: &Context,
     screen_rect: Rect,
@@ -487,10 +482,13 @@ fn the_chopper_reset_sits_in_the_pattern_box_and_resets_the_break() {
         pattern.outer.contains_rect(reset),
         "CHOPPER RESET lives in the PATTERN box"
     );
-    assert_eq!(
-        reset,
-        section_spare_second(&l),
-        "CHOPPER RESET is the PATTERN box's second heading spare"
+    let spare = acid_app::ui::section_box::section(&l, acid_app::ui::section_box::Column::Pattern)
+        .spares[1];
+    assert!(
+        (reset.left() - spare.left() - 4.0).abs() < 0.05
+            && (reset.width() - spare.width()).abs() < 0.05
+            && (reset.height() - spare.height()).abs() < 0.05,
+        "CHOPPER RESET is the PATTERN box's second heading spare, nudged right"
     );
     assert!(!reset.intersects(b.outer));
 

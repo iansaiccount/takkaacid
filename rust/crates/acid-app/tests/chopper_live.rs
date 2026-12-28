@@ -665,7 +665,7 @@ fn the_chopper_face_draws_its_dials_speed_adsr_lfos_and_keys() {
         );
     }
 
-    // `SPEED` is the seventh tone cell; `STRETCH` and `QUALITY` fill the DEVICE box's two top-row cells, while
+    // `SPEED` is the seventh tone cell; `STRETCH` and `QUALITY` fill the DEVICE box's two bottom-row key cells, while
     // `RESET` is the PATTERN box's second spare key and `REPEAT RANDOM`/`BARS` share the RANDOM box's top row;
     // `AMOUNT` sits in the shared row's `SCALE` cell where the other faces keep `CHROM`. The geometry holds at every
     // layout scale.
@@ -675,7 +675,7 @@ fn the_chopper_face_draws_its_dials_speed_adsr_lfos_and_keys() {
         let speed = chopper_panel::speed_cell(&l);
         assert!(l.knobs.area.contains_rect(speed));
         let device = device_box::layout(&l, DeviceKind::Chopper);
-        let top = device_box::top_cells(&device, 2);
+        let keys = device_box::key_cells(&device, 2);
         let stretch = chopper_panel::stretch_cell(&l, DeviceKind::Chopper);
         let quality = chopper_panel::quality_cell(&l, DeviceKind::Chopper);
         let repeat = chopper_panel::repeat_random_rect(&l, s);
@@ -684,8 +684,8 @@ fn the_chopper_face_draws_its_dials_speed_adsr_lfos_and_keys() {
         let amount = chopper_panel::amount_cell(&l, s);
         let pattern = pattern_box::layout(&l, DeviceKind::Chopper);
         let random = random_box::layout(&l, DeviceKind::Chopper);
-        assert_eq!(stretch, top[0], "STRETCH is the first DEVICE top cell");
-        assert_eq!(quality, top[1], "QUALITY is the second DEVICE top cell");
+        assert_eq!(stretch, keys[0], "STRETCH is the first DEVICE key cell");
+        assert_eq!(quality, keys[1], "QUALITY is the second DEVICE key cell");
         assert!(
             device.outer.contains_rect(stretch) && device.outer.contains_rect(quality),
             "STRETCH and QUALITY sit inside the DEVICE box"
@@ -734,11 +734,11 @@ fn the_chopper_face_draws_its_dials_speed_adsr_lfos_and_keys() {
             "REPEAT RANDOM and BARS do not overlap"
         );
         assert!(
-            !stretch.intersects(l.perform)
-                && !quality.intersects(l.perform)
+            device.main_bottom.contains_rect(stretch)
+                && device.main_bottom.contains_rect(quality)
                 && !repeat.intersects(l.perform)
                 && !bars.intersects(l.perform),
-            "the top-row keys are clear of the shared performance row"
+            "STRETCH/QUALITY sit in the DEVICE bottom row and REPEAT RANDOM/BARS clear the shared row"
         );
         assert_eq!(
             amount, random.scale,

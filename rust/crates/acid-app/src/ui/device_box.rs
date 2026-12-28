@@ -1,9 +1,9 @@
 //! The bordered `DEVICE` section in the performance band.
 //!
-//! One knob-column wide and two LFO boxes tall, directly under `ADSR`: the heading column carries the box title and,
-//! on the faces that have one, the patch/sample/break heading button in the bottom row; the top row is where the
-//! face's own keys sit; the bottom row holds the BARS-style transpose selector, right-aligned to the inner wall. `DRUMS`
-//! has no section.
+//! One knob-column wide and two LFO boxes tall, directly under `ADSR`: the heading column carries only the box title
+//! and spares none of the main area. The top row holds, on the faces that have one, the patch/sample/break heading
+//! button on the left and the BARS-style transpose selector right-aligned to the inner wall; the bottom row holds the
+//! face's own keys (`STRETCH`/`QUALITY`, `REPITCH`/`RESTART`, ...) in equal cells. `DRUMS` has no section.
 
 use std::sync::Arc;
 
@@ -47,10 +47,11 @@ fn empty() -> DeviceBoxLayout {
 
 /// Lay the `DEVICE` section out inside the performance band for `kind`.
 ///
-/// The box is the left-hand column of the performance band's three sections (under `ADSR`). The patch/sample/break
-/// heading cell is the heading column's width at the top row's 42 design-px key height, left at the inner wall and
-/// centred in the bottom row; the transpose selector is `layout::BARS_WIDTH` wide at the same height, right-aligned to
-/// the inner wall and centred in the bottom row. `DRUMS` gets an empty layout.
+/// The box is the left-hand column of the performance band's three sections (under `ADSR`). The top row carries the
+/// patch/sample/break heading cell left-aligned at [`Section::main_top`](section_box::Section::main_top)'s left edge,
+/// filling the space up to the transpose selector, and the transpose selector at `layout::BARS_WIDTH` wide,
+/// right-aligned to the inner wall; both are the top row's 42 design-px key height. The bottom row carries the face's
+/// own keys, which [`key_cells`] lays out. `DRUMS` gets an empty layout.
 pub fn layout(l: &layout::PanelLayout, kind: DeviceKind) -> DeviceBoxLayout {
     match kind {
         DeviceKind::Drums => empty(),
@@ -65,19 +66,19 @@ pub fn layout(l: &layout::PanelLayout, kind: DeviceKind) -> DeviceBoxLayout {
             let section = section_box::section(l, section_box::Column::Device);
             let band = l.perform_top.union(l.perform);
             let unit = (band.height() / layout::PERFORM_BAND_HEIGHT).max(0.0);
+            let gap = theme::GAP * unit;
             let key_height = section.main_top.height();
-            let row_center = section.main_bottom.center().y;
-            let patch = Rect::from_min_size(
-                Pos2::new(section.inner.left(), row_center - key_height * 0.5),
-                vec2(section.heading.width(), key_height),
-            );
             let trans_width = layout::BARS_WIDTH * unit;
             let trans = Rect::from_min_size(
-                Pos2::new(
-                    section.inner.right() - trans_width,
-                    row_center - key_height * 0.5,
-                ),
+                Pos2::new(section.inner.right() - trans_width, section.main_top.top()),
                 vec2(trans_width, key_height),
+            );
+            let patch = Rect::from_min_size(
+                Pos2::new(section.main_top.left(), section.main_top.top()),
+                vec2(
+                    (section.main_top.width() - trans_width - gap).max(0.0),
+                    key_height,
+                ),
             );
             let arrows = arrow_selector::layout(trans);
             DeviceBoxLayout {
@@ -95,15 +96,27 @@ pub fn layout(l: &layout::PanelLayout, kind: DeviceKind) -> DeviceBoxLayout {
     }
 }
 
-/// Split the box's top row into `count` equal cells for the face's own keys.
-pub fn top_cells(b: &DeviceBoxLayout, count: usize) -> Vec<Rect> {
-    section_box::cells(b.main_top, count)
+/// The rects of `count` face keys in the box's bottom row: equal cells split by [`section_box::cells`], each key the
+/// cell's full width at the top row's 42 design-px key height and centred vertically in the row (the same key style as
+/// `PATTERN`'s `REVERSE` and `RANDOM`'s `NOW`).
+pub fn key_cells(b: &DeviceBoxLayout, count: usize) -> Vec<Rect> {
+    let key_height = b.main_top.height();
+    let centre = b.main_bottom.center().y;
+    section_box::cells(b.main_bottom, count)
+        .into_iter()
+        .map(|cell| {
+            Rect::from_min_max(
+                Pos2::new(cell.left(), centre - key_height * 0.5),
+                Pos2::new(cell.right(), centre + key_height * 0.5),
+            )
+        })
+        .collect()
 }
 
 /// Draw the `DEVICE` box for the face on the panel: border, title and the transpose selector.
 ///
-/// The face panels draw their own heading button and keys into [`layout`]'s `patch` and [`top_cells`]; on the acid,
-/// which has neither, only the frame and the transpose selector are drawn.
+/// The face panels draw their own heading button and keys into [`layout`]'s `patch` and [`key_cells`]; on the acid,
+/// which has no heading, only the frame and the transpose selector are drawn.
 pub(super) fn draw(
     state: &mut PanelState,
     shared: &SharedState,
@@ -168,7 +181,7 @@ pub(super) fn draw(
         b.trans_display,
         &format!("{semitones:+}"),
         colour,
-        "TRANS",
+        "TR",
         s,
         p,
     );
@@ -200,21 +213,27 @@ mod tests {
     }
 
     #[test]
-    fn the_patch_cell_and_transpose_selector_sit_in_the_bottom_row_at_every_scale() {
+    fn the_patch_cell_and_transpose_selector_share_the_top_row_at_every_scale() {
         for factor in [0.65, 1.0, 1.6] {
             let l = layout::layout(window(factor));
             let b = layout(&l, DeviceKind::Acid);
             let s = section_box::section(&l, section_box::Column::Device);
             let band = l.perform_top.union(l.perform);
             let unit = band.height() / layout::PERFORM_BAND_HEIGHT;
-            assert!((b.patch.left() - s.inner.left()).abs() < 0.05);
-            assert!((b.patch.width() - s.heading.width()).abs() < 0.05);
+            let gap = theme::GAP * unit;
+            assert!((b.patch.left() - s.main_top.left()).abs() < 0.05);
+            assert!((b.patch.top() - s.main_top.top()).abs() < 0.05);
             assert!((b.patch.height() - s.main_top.height()).abs() < 0.05);
-            assert!((b.patch.center().y - s.main_bottom.center().y).abs() < 0.05);
+            assert!((b.patch.center().y - s.main_top.center().y).abs() < 0.05);
+            assert!(
+                (b.patch.width() - (s.main_top.width() - layout::BARS_WIDTH * unit - gap)).abs()
+                    < 0.05
+            );
             assert!((b.trans.width() - layout::BARS_WIDTH * unit).abs() < 0.05);
             assert!((b.trans.height() - s.main_top.height()).abs() < 0.05);
             assert!((b.trans.right() - s.inner.right()).abs() < 0.05);
-            assert!((b.trans.center().y - s.main_bottom.center().y).abs() < 0.05);
+            assert!((b.trans.top() - s.main_top.top()).abs() < 0.05);
+            assert!((b.trans.left() - b.patch.right() - gap).abs() < 0.05);
             let arrows = arrow_selector::layout(b.trans);
             assert_eq!(b.trans_up, arrows.up);
             assert_eq!(b.trans_down, arrows.down);
@@ -230,21 +249,25 @@ mod tests {
     }
 
     #[test]
-    fn top_cells_split_the_top_row_into_equal_cells() {
+    fn key_cells_split_the_bottom_row_into_equal_42px_keys_centred_in_it() {
         let l = layout::layout(window(1.0));
         let b = layout(&l, DeviceKind::Acid);
-        assert!(top_cells(&b, 0).is_empty());
+        assert!(key_cells(&b, 0).is_empty());
         for count in [2, 4] {
-            let cells = top_cells(&b, count);
-            assert_eq!(cells.len(), count);
-            assert_eq!(cells, section_box::cells(b.main_top, count));
-            assert!((cells[0].left() - b.main_top.left()).abs() < 0.05);
-            assert!((cells[count - 1].right() - b.main_top.right()).abs() < 0.05);
-            for pair in cells.windows(2) {
-                assert!(!pair[0].intersects(pair[1]));
+            let keys = key_cells(&b, count);
+            let cells = section_box::cells(b.main_bottom, count);
+            assert_eq!(keys.len(), count);
+            for (key, cell) in keys.iter().zip(&cells) {
+                assert!((key.left() - cell.left()).abs() < 0.05);
+                assert!((key.right() - cell.right()).abs() < 0.05);
+                assert!((key.height() - b.main_top.height()).abs() < 0.05);
+                assert!((key.center().y - b.main_bottom.center().y).abs() < 0.05);
+                assert!(b.main_bottom.contains_rect(*key));
             }
-            for cell in cells {
-                assert!(b.main_top.contains_rect(cell));
+            assert!((keys[0].left() - b.main_bottom.left()).abs() < 0.05);
+            assert!((keys[count - 1].right() - b.main_bottom.right()).abs() < 0.05);
+            for pair in keys.windows(2) {
+                assert!(!pair[0].intersects(pair[1]));
             }
         }
     }

@@ -2683,17 +2683,17 @@ fn the_poly_sampler_face_has_a_stretch_key() {
     let l = layout(screen());
     let stretch = sample_stretch::stretch_cell(&l, DeviceKind::PolySampler);
     let device = device_box::layout(&l, DeviceKind::PolySampler);
-    let top = device_box::top_cells(&device, 2);
+    let top = device_box::key_cells(&device, 2);
     let b = random_box::layout(&l, DeviceKind::PolySampler);
 
-    assert_eq!(stretch, top[0], "STRETCH is the first DEVICE top cell");
+    assert_eq!(stretch, top[0], "STRETCH is the first DEVICE key cell");
     assert!(
         device.outer.contains_rect(stretch),
         "STRETCH sits inside the DEVICE box: {stretch:?}"
     );
     assert!(
-        !stretch.intersects(b.outer) && !stretch.intersects(l.perform),
-        "STRETCH clears the RANDOM box and the shared row"
+        !stretch.intersects(b.outer) && device.main_bottom.contains_rect(stretch),
+        "STRETCH clears the RANDOM box and sits in the DEVICE bottom row"
     );
 
     let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
@@ -2745,10 +2745,10 @@ fn the_poly_sampler_face_has_a_quality_key() {
     let quality = sample_stretch::quality_cell(&l, DeviceKind::PolySampler);
     let stretch = sample_stretch::stretch_cell(&l, DeviceKind::PolySampler);
     let device = device_box::layout(&l, DeviceKind::PolySampler);
-    let top = device_box::top_cells(&device, 2);
+    let top = device_box::key_cells(&device, 2);
     let b = random_box::layout(&l, DeviceKind::PolySampler);
 
-    assert_eq!(quality, top[1], "QUALITY is the second DEVICE top cell");
+    assert_eq!(quality, top[1], "QUALITY is the second DEVICE key cell");
     assert!(
         device.outer.contains_rect(quality),
         "QUALITY sits inside the DEVICE box: {quality:?}"
@@ -2758,8 +2758,8 @@ fn the_poly_sampler_face_has_a_quality_key() {
         "QUALITY sits immediately right of STRETCH: {quality:?} vs {stretch:?}"
     );
     assert!(
-        !quality.intersects(b.outer) && !quality.intersects(l.perform),
-        "QUALITY clears the RANDOM box and the shared row"
+        !quality.intersects(b.outer) && device.main_bottom.contains_rect(quality),
+        "QUALITY clears the RANDOM box and sits in the DEVICE bottom row"
     );
     assert_eq!(
         acid_app::sample_stretch_control::quality_control_id(DeviceKind::PolySampler),

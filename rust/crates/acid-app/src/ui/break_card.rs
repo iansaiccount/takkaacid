@@ -31,7 +31,7 @@ const HANDLE_GRAB: f32 = 12.0;
 /// The rate the waveform maths falls back on when the audio stream has not published one yet.
 const FALLBACK_RATE: f32 = 48_000.0;
 
-/// The break heading's cell: the DEVICE box's heading-column button.
+/// The break heading's cell: the DEVICE box's top-row heading button.
 pub fn heading_cell(l: &super::layout::PanelLayout, kind: DeviceKind) -> Rect {
     sampler_panel::heading_cell(l, kind)
 }
@@ -74,8 +74,8 @@ fn heading_text(shared: &SharedState) -> String {
     }
 }
 
-/// Draw the CHOPPER's break heading in the open middle of the shared performance row: the break's name
-/// or state, and the door to the break card.
+/// Draw the CHOPPER's break heading in its `DEVICE` box cell: the break's name or state, and the door to the break
+/// card.
 pub(super) fn draw_heading(
     state: &mut PanelState,
     shared: &SharedState,

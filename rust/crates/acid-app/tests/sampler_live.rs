@@ -889,14 +889,14 @@ fn shuffle_turns_at_each_faces_placed_control_and_shared_cells_fit_the_rich_face
 }
 
 #[test]
-fn a_303s_click_in_the_open_top_row_does_nothing() {
-    // The acid's DEVICE top row holds none of the face's own keys (its transpose selector is in the bottom row), so a
-    // click there must do nothing rather than land on a control nobody drew.
+fn a_303s_click_in_the_empty_patch_cell_does_nothing() {
+    // The acid's DEVICE top row holds no patch heading left of the transpose selector, so a click in that open cell
+    // must do nothing rather than land on a control nobody drew.
     let l = layout(screen());
     let shared = SharedState::new();
     let mut panel = PanelState::default();
     let ctx = Context::default();
-    let at = device_box::layout(&l, DeviceKind::Acid).main_top.center();
+    let at = device_box::layout(&l, DeviceKind::Acid).patch.center();
     let pattern = shared.pattern();
     let octave = shared.octave.load(std::sync::atomic::Ordering::Relaxed);
 
@@ -911,13 +911,17 @@ fn a_303s_click_in_the_open_top_row_does_nothing() {
         octave,
         "a click in the reserved row changed the octave"
     );
+    assert_eq!(
+        panel.transport_request, None,
+        "a click in the empty patch cell did not step the transpose"
+    );
     assert!(!panel.dirty, "a click in the reserved row is not an edit");
 }
 
 #[test]
 fn a_303s_top_row_paints_the_three_boxes_and_repeat_random() {
-    // The band's top row carries the three box titles, the PATTERN octave row and the right-aligned REPEAT RANDOM/BARS
-    // cluster; no face's own top-row keys (the acid has none) and no AMOUNT.
+    // The band's top row carries the three box titles, the PATTERN octave row, the DEVICE transpose selector and the
+    // right-aligned REPEAT RANDOM/BARS cluster; no face's own heading (the acid has none) and no AMOUNT.
     let shared = SharedState::new();
     let mut panel = PanelState::default();
     let ctx = Context::default();
@@ -4480,17 +4484,17 @@ fn the_sampler_face_has_a_stretch_key() {
     let l = layout(screen());
     let stretch = sample_stretch::stretch_cell(&l, DeviceKind::Sampler);
     let device = device_box::layout(&l, DeviceKind::Sampler);
-    let top = device_box::top_cells(&device, 2);
+    let top = device_box::key_cells(&device, 2);
     let b = random_box::layout(&l, DeviceKind::Sampler);
 
-    assert_eq!(stretch, top[0], "STRETCH is the first DEVICE top cell");
+    assert_eq!(stretch, top[0], "STRETCH is the first DEVICE key cell");
     assert!(
         device.outer.contains_rect(stretch),
         "STRETCH sits inside the DEVICE box: {stretch:?}"
     );
     assert!(
-        !stretch.intersects(b.outer) && !stretch.intersects(l.perform),
-        "STRETCH clears the RANDOM box and the shared row"
+        !stretch.intersects(b.outer) && device.main_bottom.contains_rect(stretch),
+        "STRETCH clears the RANDOM box and sits in the DEVICE bottom row"
     );
 
     let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
@@ -4605,10 +4609,10 @@ fn the_sampler_face_has_a_quality_key() {
     let quality = sample_stretch::quality_cell(&l, DeviceKind::Sampler);
     let stretch = sample_stretch::stretch_cell(&l, DeviceKind::Sampler);
     let device = device_box::layout(&l, DeviceKind::Sampler);
-    let top = device_box::top_cells(&device, 2);
+    let top = device_box::key_cells(&device, 2);
     let b = random_box::layout(&l, DeviceKind::Sampler);
 
-    assert_eq!(quality, top[1], "QUALITY is the second DEVICE top cell");
+    assert_eq!(quality, top[1], "QUALITY is the second DEVICE key cell");
     assert!(
         device.outer.contains_rect(quality),
         "QUALITY sits inside the DEVICE box: {quality:?}"
@@ -4618,8 +4622,8 @@ fn the_sampler_face_has_a_quality_key() {
         "QUALITY sits immediately right of STRETCH: {quality:?} vs {stretch:?}"
     );
     assert!(
-        !quality.intersects(b.outer) && !quality.intersects(l.perform),
-        "QUALITY clears the RANDOM box and the shared row"
+        !quality.intersects(b.outer) && device.main_bottom.contains_rect(quality),
+        "QUALITY clears the RANDOM box and sits in the DEVICE bottom row"
     );
     assert_eq!(
         sample_stretch_control::quality_control_id(DeviceKind::Sampler),

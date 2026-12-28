@@ -1,8 +1,8 @@
 //! The `DEVICE` box and its BARS-style transpose selector, driven through `draw_panel` on every non-drum face.
 //!
-//! The box sits under `ADSR`, holds the face's heading button in its left bottom corner (on the faces that have one)
-//! and the transpose selector right-aligned in the bottom row; `DRUMS` has none and the transport row keeps its old
-//! transpose and reverse cells.
+//! The box sits under `ADSR`; its top row holds the face's heading button on the left (on the faces that have one) and
+//! the transpose selector right-aligned, and its bottom row holds the face's own keys; `DRUMS` has none and the
+//! transport row keeps its old transpose and reverse cells.
 
 use acid_app::device::DeviceKind;
 use acid_app::midi::performance::{DeviceScope, PerformanceTarget};
@@ -122,14 +122,15 @@ fn the_device_box_is_painted_in_the_left_column_and_absent_on_drums() {
 }
 
 #[test]
-fn the_patch_heading_sits_in_the_heading_column_and_opens_the_card() {
+fn the_patch_heading_sits_in_the_top_row_and_opens_the_card() {
     let l = layout(design_screen());
     let s = section_box::section(&l, Column::Device);
     let b = device_box::layout(&l, DeviceKind::Fm);
-    assert_eq!(b.patch.left(), s.inner.left());
-    assert!((b.patch.width() - s.heading.width()).abs() < 0.05);
+    assert!((b.patch.left() - s.main_top.left()).abs() < 0.05);
+    assert!((b.patch.top() - s.main_top.top()).abs() < 0.05);
     assert!((b.patch.height() - s.main_top.height()).abs() < 0.05);
-    assert!((b.patch.center().y - s.main_bottom.center().y).abs() < 0.05);
+    assert!((b.patch.center().y - s.main_top.center().y).abs() < 0.05);
+    assert!((b.patch.right() - b.trans.left() + acid_app::ui::theme::GAP).abs() < 0.05);
 
     for kind in [
         DeviceKind::Sampler,
@@ -208,7 +209,7 @@ fn the_patch_heading_sits_in_the_heading_column_and_opens_the_card() {
 }
 
 #[test]
-fn the_transpose_selector_is_right_aligned_in_the_bottom_row() {
+fn the_transpose_selector_is_right_aligned_in_the_top_row() {
     let l = layout(design_screen());
     let s = section_box::section(&l, Column::Device);
     for kind in NON_DRUM {
@@ -219,7 +220,8 @@ fn the_transpose_selector_is_right_aligned_in_the_bottom_row() {
         );
         assert!((b.trans.height() - s.main_top.height()).abs() < 0.05);
         assert!((b.trans.right() - s.inner.right()).abs() < 0.05);
-        assert!((b.trans.center().y - s.main_bottom.center().y).abs() < 0.05);
+        assert!((b.trans.top() - s.main_top.top()).abs() < 0.05);
+        assert!((b.trans.center().y - s.main_top.center().y).abs() < 0.05);
         let arrows = arrow_selector::layout(b.trans);
         assert_eq!(b.trans_up, arrows.up);
         assert_eq!(b.trans_down, arrows.down);
@@ -242,8 +244,8 @@ fn the_transpose_well_shows_the_signed_value_and_the_arrows_dispatch_requests() 
             "{kind:?}: the well prints the signed value at zero"
         );
         assert!(
-            centre_in(&placed, b.trans_display, "TRANS"),
-            "{kind:?}: the well prints TRANS"
+            centre_in(&placed, b.trans_display, "TR"),
+            "{kind:?}: the well prints TR"
         );
         let colours = painted_text_colours(&output);
         assert!(
@@ -255,8 +257,8 @@ fn the_transpose_well_shows_the_signed_value_and_the_arrows_dispatch_requests() 
         assert!(
             colours
                 .iter()
-                .any(|(text, colour)| text == "TRANS" && *colour == theme::BLACK.silkscreen_dim),
-            "{kind:?}: TRANS is dim"
+                .any(|(text, colour)| text == "TR" && *colour == theme::BLACK.silkscreen_dim),
+            "{kind:?}: TR is dim"
         );
 
         shared.set_transpose(2);
@@ -431,6 +433,8 @@ fn the_device_box_fits_at_every_scale_and_clears_its_neighbours() {
                     "{kind:?} at {window:?}: a control escapes the box: {rect:?}"
                 );
             }
+            assert!((b.patch.top() - b.main_top.top()).abs() < 0.05);
+            assert!((b.trans.top() - b.main_top.top()).abs() < 0.05);
             assert!(!b.patch.intersects(b.trans));
             assert!(!b.trans_up.intersects(b.trans_down));
             assert!(!b.trans_up.intersects(b.trans_display));
@@ -442,7 +446,7 @@ fn the_device_box_fits_at_every_scale_and_clears_its_neighbours() {
             let placed = painted_text_rects(&output);
             for (cell, label) in [
                 (b.heading, "DEVICE"),
-                (b.trans_display, "TRANS"),
+                (b.trans_display, "TR"),
                 (b.trans_display, "+0"),
             ] {
                 assert!(
@@ -458,11 +462,11 @@ fn the_device_box_fits_at_every_scale_and_clears_its_neighbours() {
                             .any(|(rect, _)| b.patch.expand(1.0).contains_rect(*rect)),
                         "{kind:?} at {window:?}: the patch heading does not fit its cell"
                     );
-                    let cells = device_box::top_cells(&b, 2);
+                    let cells = device_box::key_cells(&b, 2);
                     for (cell, label) in [(cells[0], "STRETCH"), (cells[1], "LIVE")] {
                         assert!(
                             centre_in(&placed, cell, label),
-                            "{kind:?} at {window:?}: {label} does not fit its top cell {cell:?}"
+                            "{kind:?} at {window:?}: {label} does not fit its key cell {cell:?}"
                         );
                     }
                 }
@@ -483,7 +487,7 @@ fn the_device_box_fits_at_every_scale_and_clears_its_neighbours() {
                             .any(|(rect, _)| b.patch.expand(1.0).contains_rect(*rect)),
                         "RE-PLAYER at {window:?}: the sample heading does not fit its cell"
                     );
-                    let cells = device_box::top_cells(&b, 4);
+                    let cells = device_box::key_cells(&b, 4);
                     for (cell, label) in [
                         (cells[0], "REPITCH"),
                         (cells[1], "RESTART"),
@@ -492,7 +496,7 @@ fn the_device_box_fits_at_every_scale_and_clears_its_neighbours() {
                     ] {
                         assert!(
                             centre_in(&placed, cell, label),
-                            "RE-PLAYER at {window:?}: {label} does not fit its top cell {cell:?}"
+                            "RE-PLAYER at {window:?}: {label} does not fit its key cell {cell:?}"
                         );
                     }
                 }
@@ -503,11 +507,11 @@ fn the_device_box_fits_at_every_scale_and_clears_its_neighbours() {
                             .any(|(rect, _)| b.patch.expand(1.0).contains_rect(*rect)),
                         "CHOPPER at {window:?}: the break heading does not fit its cell"
                     );
-                    let cells = device_box::top_cells(&b, 2);
+                    let cells = device_box::key_cells(&b, 2);
                     for (cell, label) in [(cells[0], "SPEED"), (cells[1], "HI-Q")] {
                         assert!(
                             centre_in(&placed, cell, label),
-                            "CHOPPER at {window:?}: {label} does not fit its top cell {cell:?}"
+                            "CHOPPER at {window:?}: {label} does not fit its key cell {cell:?}"
                         );
                     }
                 }
@@ -544,13 +548,13 @@ fn the_transport_row_keeps_its_old_cells_on_every_face() {
 }
 
 #[test]
-fn sampler_and_poly_sampler_stretch_and_quality_work_and_learn_from_device_top_cells() {
+fn sampler_and_poly_sampler_stretch_and_quality_work_and_learn_from_device_key_cells() {
     let l = layout(design_screen());
     let device = DeviceScope::Device(1);
     let ctx = Context::default();
     for kind in [DeviceKind::Sampler, DeviceKind::PolySampler] {
         let b = device_box::layout(&l, kind);
-        let cells = device_box::top_cells(&b, 2);
+        let cells = device_box::key_cells(&b, 2);
         assert_eq!(
             cells[0],
             acid_app::ui::sample_stretch::stretch_cell(&l, kind)
@@ -619,7 +623,7 @@ fn sampler_and_poly_sampler_stretch_and_quality_work_and_learn_from_device_top_c
 }
 
 #[test]
-fn chopper_keys_work_and_learn_from_device_top_cells() {
+fn chopper_keys_work_and_learn_from_device_key_cells() {
     use acid_app::chopper_control::ChopperControl;
     use acid_app::ui::chopper_panel;
 
@@ -628,7 +632,7 @@ fn chopper_keys_work_and_learn_from_device_top_cells() {
     let ctx = Context::default();
     let kind = DeviceKind::Chopper;
     let b = device_box::layout(&l, kind);
-    let cells = device_box::top_cells(&b, 2);
+    let cells = device_box::key_cells(&b, 2);
     assert_eq!(cells[0], chopper_panel::stretch_cell(&l, kind));
     assert_eq!(cells[1], chopper_panel::quality_cell(&l, kind));
 
@@ -689,7 +693,7 @@ fn chopper_keys_work_and_learn_from_device_top_cells() {
 }
 
 #[test]
-fn replayer_keys_work_and_learn_from_device_top_cells() {
+fn replayer_keys_work_and_learn_from_device_key_cells() {
     use acid_app::replayer_control::RePlayerControl;
     use acid_app::ui::replayer_panel;
 
@@ -698,7 +702,7 @@ fn replayer_keys_work_and_learn_from_device_top_cells() {
     let ctx = Context::default();
     let kind = DeviceKind::RePlayer;
     let b = device_box::layout(&l, kind);
-    let cells = device_box::top_cells(&b, 4);
+    let cells = device_box::key_cells(&b, 4);
     assert_eq!(cells[0], replayer_panel::repitch_rect(&l, kind));
     assert_eq!(cells[1], replayer_panel::restart_rect(&l, kind));
     assert_eq!(cells[2], replayer_panel::stretch_rect(&l, kind));

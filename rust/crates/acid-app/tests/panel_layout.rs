@@ -332,10 +332,10 @@ fn the_sample_face_keys_fit_at_every_scale() {
         let factor = window.width() / theme::DESIGN_SIZE.x;
         let band = l.perform_top.union(l.perform);
 
-        // THE SAMPLER AND POLY-SAMPLER keep `STRETCH` and `QUALITY` in the DEVICE box's two top-row cells.
+        // THE SAMPLER AND POLY-SAMPLER keep `STRETCH` and `QUALITY` in the DEVICE box's two bottom-row key cells.
         for kind in [DeviceKind::Sampler, DeviceKind::PolySampler] {
             let device = device_box::layout(&l, kind);
-            let cells = device_box::top_cells(&device, 2);
+            let cells = device_box::key_cells(&device, 2);
             let stretch = sample_stretch::stretch_cell(&l, kind);
             let quality = sample_stretch::quality_cell(&l, kind);
             assert_eq!(stretch, cells[0], "{kind:?} at {factor}x");
@@ -347,9 +347,9 @@ fn the_sample_face_keys_fit_at_every_scale() {
             assert!(
                 !stretch.intersects(quality)
                     && quality.left() >= stretch.right()
-                    && !stretch.intersects(l.perform)
-                    && !quality.intersects(l.perform),
-                "{kind:?} at {factor}x: STRETCH/QUALITY overlap or reach the shared row"
+                    && device.main_bottom.contains_rect(stretch)
+                    && device.main_bottom.contains_rect(quality),
+                "{kind:?} at {factor}x: STRETCH/QUALITY overlap or escape the DEVICE bottom row"
             );
             let pattern = pattern_box::layout(&l, kind);
             let random = random_box::layout(&l, kind);
@@ -361,20 +361,21 @@ fn the_sample_face_keys_fit_at_every_scale() {
             );
         }
 
-        // The CHOPPER's STRETCH and QUALITY share the same two cells; RESET is the PATTERN box's second spare.
+        // The CHOPPER's STRETCH and QUALITY share the same two key cells; RESET is the PATTERN box's second spare,
+        // nudged right with CLEAR.
         let kind = DeviceKind::Chopper;
         let device = device_box::layout(&l, kind);
-        let cells = device_box::top_cells(&device, 2);
+        let cells = device_box::key_cells(&device, 2);
         let chopper_stretch = chopper_panel::stretch_cell(&l, kind);
         let chopper_quality = chopper_panel::quality_cell(&l, kind);
         assert_eq!(chopper_stretch, cells[0], "CHOPPER at {factor}x");
         assert_eq!(chopper_quality, cells[1], "CHOPPER at {factor}x");
         let chopper_reset = chopper_panel::reset_cell(&l, kind);
-        assert_eq!(
-            chopper_reset,
-            section_box::section(&l, section_box::Column::Pattern).spares[1],
-            "CHOPPER RESET at {factor}x"
-        );
+        let spare = section_box::section(&l, section_box::Column::Pattern).spares[1];
+        let unit = band.height() / acid_app::ui::layout::PERFORM_BAND_HEIGHT;
+        assert!((chopper_reset.left() - spare.left() - 4.0 * unit).abs() < 0.05);
+        assert!((chopper_reset.width() - spare.width()).abs() < 0.05);
+        assert!((chopper_reset.height() - spare.height()).abs() < 0.05);
         let pattern = pattern_box::layout(&l, kind);
         let random = random_box::layout(&l, kind);
         assert!(
@@ -385,10 +386,10 @@ fn the_sample_face_keys_fit_at_every_scale() {
             "CHOPPER RESET at {factor}x: escapes the PATTERN box or overlaps a neighbour"
         );
 
-        // The RE-PLAYER's four keys fill the DEVICE box's `top_cells(4)` in order.
+        // The RE-PLAYER's four keys fill the DEVICE box's `key_cells(4)` in order.
         let kind = DeviceKind::RePlayer;
         let device = device_box::layout(&l, kind);
-        let cells = device_box::top_cells(&device, 4);
+        let cells = device_box::key_cells(&device, 4);
         let keys = [
             ("REPITCH", replayer_panel::repitch_rect(&l, kind)),
             ("RESTART", replayer_panel::restart_rect(&l, kind)),
@@ -400,6 +401,10 @@ fn the_sample_face_keys_fit_at_every_scale() {
             assert!(
                 device.outer.contains_rect(*rect),
                 "RE-PLAYER {label} escapes the DEVICE box at {factor}x: {rect:?}"
+            );
+            assert!(
+                device.main_bottom.contains_rect(*rect),
+                "RE-PLAYER {label} escapes the DEVICE bottom row at {factor}x: {rect:?}"
             );
             for (other_label, other) in keys.iter().skip(index + 1) {
                 assert!(

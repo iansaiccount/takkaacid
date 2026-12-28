@@ -838,7 +838,7 @@ mod alignment_tests {
     use crate::ui::sampler_panel::LfoControl;
 
     #[test]
-    fn the_patch_cell_lives_in_the_device_box_heading_column() {
+    fn the_patch_cell_shares_the_device_box_top_row_with_the_transpose_selector() {
         let l = layout(Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE));
         for kind in crate::device::DeviceKind::ALL {
             let device = crate::ui::device_box::layout(&l, kind);
@@ -850,11 +850,14 @@ mod alignment_tests {
             }
             let patch = device.patch;
             assert!(device.outer.contains_rect(patch), "{kind:?}");
-            assert!(patch.left() >= device.heading.left());
-            assert!(patch.right() <= device.heading.right());
+            assert!(patch.left() >= device.main_top.left());
+            assert!((patch.top() - device.main_top.top()).abs() < 0.01);
+            assert!((patch.height() - device.main_top.height()).abs() < 0.01);
+            assert!((device.trans.left() - patch.right() - theme::GAP).abs() < 0.01);
+            assert!(!patch.intersects(device.trans));
             assert!(!patch.intersects(pattern.outer));
             assert!(!patch.intersects(random.outer));
-            assert!((patch.center().y - device.main_bottom.center().y).abs() < 0.01);
+            assert!((patch.center().y - device.main_top.center().y).abs() < 0.01);
         }
     }
 

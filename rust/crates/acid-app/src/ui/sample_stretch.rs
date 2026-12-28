@@ -3,7 +3,7 @@
 //!
 //! `STRETCH` draws, explains, highlights for MIDI learn and toggles through `crate::sample_stretch_control`, so all
 //! three faces share one caption, tip, state flag and performance target; only the cell it is drawn in differs between
-//! the sampler faces' left cell and the RE-PLAYER's third switch slot. `QUALITY` sits immediately right of `STRETCH`
+//! the sampler faces' first key cell and the RE-PLAYER's third key cell. `QUALITY` sits immediately right of `STRETCH`
 //! on every face, reads the shared `StretchQuality` state, is lit while `LIVE` is selected and is face-only: it is not
 //! MIDI-learnable, so it wears no learn outline and a click while choosing a learn target does nothing.
 
@@ -18,14 +18,15 @@ use crate::stretch_quality::StretchQuality;
 
 use super::{PanelState, controls, device_box, layout, learn, panel, theme};
 
-/// The shared `STRETCH` key cell: the first of the DEVICE box's two top-row cells.
+/// The shared `STRETCH` key cell: the first of the DEVICE box's two bottom-row key cells.
 pub fn stretch_cell(l: &layout::PanelLayout, kind: DeviceKind) -> Rect {
-    device_box::top_cells(&device_box::layout(l, kind), 2)[0]
+    device_box::key_cells(&device_box::layout(l, kind), 2)[0]
 }
 
-/// The shared `QUALITY` key cell: the second of the DEVICE box's two top-row cells, immediately right of `STRETCH`.
+/// The shared `QUALITY` key cell: the second of the DEVICE box's two bottom-row key cells, immediately right of
+/// `STRETCH`.
 pub fn quality_cell(l: &layout::PanelLayout, kind: DeviceKind) -> Rect {
-    device_box::top_cells(&device_box::layout(l, kind), 2)[1]
+    device_box::key_cells(&device_box::layout(l, kind), 2)[1]
 }
 
 /// Draw the shared `STRETCH` key at `rect`: its learn outline, face, hover help, learn pick and toggle.

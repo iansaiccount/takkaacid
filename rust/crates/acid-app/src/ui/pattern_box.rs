@@ -19,6 +19,10 @@ use super::{
     theme, tips, transport,
 };
 
+/// Design inset of `CLEAR` (and the CHOPPER's `RESET`) from the heading column's left wall: the spare keys sit a few
+/// pixels right of the scrollwork so they clear the title's stroke, and shift together so their gap holds.
+const SPARE_INSET: f32 = 4.0;
+
 /// The `PATTERN` box's geometry, in window pixels. Every field is `Rect::NOTHING` on `DRUMS`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PatternBoxLayout {
@@ -50,9 +54,9 @@ fn empty() -> PatternBoxLayout {
 /// Lay the `PATTERN` section out inside the performance band for `kind`.
 ///
 /// The box is the middle column of the performance band's three sections (under `LFO1`). `CLEAR` and `RESET` are the
-/// heading column's two spare keys; the top row is three equal cells across the dial band; the bottom row is two equal
-/// cells across the shared row with `REVERSE` at the top row's 42 design-px key height, centred. `DRUMS` gets an empty
-/// layout.
+/// heading column's two spare keys, nudged right by [`SPARE_INSET`]; the top row is three equal cells across the dial
+/// band; the bottom row is two equal cells across the shared row with `REVERSE` at the top row's 42 design-px key
+/// height, centred. `DRUMS` gets an empty layout.
 pub fn layout(l: &layout::PanelLayout, kind: DeviceKind) -> PatternBoxLayout {
     match kind {
         DeviceKind::Drums => empty(),
@@ -65,6 +69,9 @@ pub fn layout(l: &layout::PanelLayout, kind: DeviceKind) -> PatternBoxLayout {
         | DeviceKind::RePlayer
         | DeviceKind::Chopper => {
             let section = section_box::section(l, section_box::Column::Pattern);
+            let band = l.perform_top.union(l.perform);
+            let unit = (band.height() / layout::PERFORM_BAND_HEIGHT).max(0.0);
+            let inset = SPARE_INSET * unit;
             let top = section_box::cells(section.main_top, 3);
             let bottom = section_box::cells(section.main_bottom, 2);
             let key_height = section.main_top.height();
@@ -78,8 +85,8 @@ pub fn layout(l: &layout::PanelLayout, kind: DeviceKind) -> PatternBoxLayout {
             PatternBoxLayout {
                 outer: section.outer,
                 heading: section.heading,
-                clear: section.spares[0],
-                reset: section.spares[1],
+                clear: section.spares[0].translate(vec2(inset, 0.0)),
+                reset: section.spares[1].translate(vec2(inset, 0.0)),
                 octave_down: top[0],
                 octave_readout: top[1],
                 octave_up: top[2],
@@ -194,7 +201,8 @@ pub(super) fn draw(
     );
 }
 
-/// `CLEAR` in the heading column's first spare slot: a small key like an LFO's `SHAPE`, still two clicks to empty.
+/// `CLEAR` in the heading column's first spare slot, nudged right of the wall: a small key like an LFO's `SHAPE`, still
+/// two clicks to empty.
 #[allow(clippy::too_many_arguments)]
 fn draw_clear(
     state: &mut PanelState,
@@ -231,7 +239,7 @@ fn draw_clear(
     }
 }
 
-/// The CHOPPER's `RESET` in the heading column's second spare slot, beside `CLEAR`.
+/// The CHOPPER's `RESET` in the heading column's second spare slot, beside `CLEAR` and shifted with it.
 fn draw_reset(
     state: &mut PanelState,
     shared: &SharedState,
@@ -408,8 +416,13 @@ mod tests {
         let s = section_box::section(&l, section_box::Column::Pattern);
         assert_eq!(b.outer, s.outer);
         assert_eq!(b.heading, s.heading);
-        assert_eq!(b.clear, s.spares[0]);
-        assert_eq!(b.reset, s.spares[1]);
+        let inset = SPARE_INSET;
+        assert!((b.clear.left() - s.spares[0].left() - inset).abs() < 0.05);
+        assert!((b.reset.left() - s.spares[1].left() - inset).abs() < 0.05);
+        assert!((b.clear.width() - s.spares[0].width()).abs() < 0.05);
+        assert!((b.reset.width() - s.spares[1].width()).abs() < 0.05);
+        assert!((b.reset.left() - b.clear.right() - theme::GAP).abs() < 0.05);
+        assert!(s.heading.contains_rect(b.reset));
         assert!((b.outer.width() - 312.0).abs() < 0.05);
         assert!((b.outer.height() - 112.0).abs() < 0.05);
         assert_eq!(layout(&l, DeviceKind::Drums).outer, Rect::NOTHING);
@@ -447,6 +460,12 @@ mod tests {
                 );
             }
             assert!(!b.shuffle.intersects(b.reverse));
+            let unit = s.outer.height() / layout::PERFORM_BAND_HEIGHT;
+            assert!(
+                (b.clear.left() - s.spares[0].left() - SPARE_INSET * unit).abs() < 0.05,
+                "the spare inset scales with the band at {factor}x"
+            );
+            assert!(s.heading.contains_rect(b.clear) && s.heading.contains_rect(b.reset));
         }
     }
 

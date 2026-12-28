@@ -108,17 +108,17 @@ fn clicking_repitch_and_restart_toggles_their_atomics_and_dirty() {
     let repitch = replayer_panel::repitch_rect(&l, DeviceKind::RePlayer);
     let restart = replayer_panel::restart_rect(&l, DeviceKind::RePlayer);
     let device = device_box::layout(&l, DeviceKind::RePlayer);
-    let top = device_box::top_cells(&device, 4);
-    assert_eq!(repitch, top[0], "REPITCH is the first DEVICE top cell");
-    assert_eq!(restart, top[1], "RESTART is the second DEVICE top cell");
+    let top = device_box::key_cells(&device, 4);
+    assert_eq!(repitch, top[0], "REPITCH is the first DEVICE key cell");
+    assert_eq!(restart, top[1], "RESTART is the second DEVICE key cell");
     assert!(
         device.outer.contains_rect(repitch) && device.outer.contains_rect(restart),
         "REPITCH and RESTART sit inside the DEVICE box"
     );
     assert!(!repitch.intersects(restart), "the two keys do not overlap");
     assert!(
-        !repitch.intersects(l.perform) && !restart.intersects(l.perform),
-        "the keys clear the shared performance row"
+        device.main_bottom.contains_rect(repitch) && device.main_bottom.contains_rect(restart),
+        "the keys sit in the DEVICE box's bottom row"
     );
 
     panel.dirty = false;
@@ -944,7 +944,7 @@ fn the_replayer_face_has_a_stretch_key() {
     let restart = replayer_panel::restart_rect(&l, DeviceKind::RePlayer);
     let stretch = replayer_panel::stretch_rect(&l, DeviceKind::RePlayer);
     let device = device_box::layout(&l, DeviceKind::RePlayer);
-    let top = device_box::top_cells(&device, 4);
+    let top = device_box::key_cells(&device, 4);
     let b = random_box::layout(&l, DeviceKind::RePlayer);
 
     for (slot, (label, rect)) in [
@@ -955,14 +955,14 @@ fn the_replayer_face_has_a_stretch_key() {
     .into_iter()
     .enumerate()
     {
-        assert_eq!(rect, top[slot], "{label} is DEVICE top cell {slot}");
+        assert_eq!(rect, top[slot], "{label} is DEVICE key cell {slot}");
         assert!(
             device.outer.contains_rect(rect),
             "{label} sits inside the DEVICE box: {rect:?}"
         );
         assert!(
-            !rect.intersects(l.perform),
-            "{label} clears the shared performance row"
+            device.main_bottom.contains_rect(rect),
+            "{label} sits in the DEVICE box's bottom row"
         );
         assert!(!rect.intersects(b.outer), "{label} clears the RANDOM box");
     }
@@ -1106,7 +1106,7 @@ fn the_replayer_face_has_a_quality_key() {
     let stretch = replayer_panel::stretch_rect(&l, DeviceKind::RePlayer);
     let quality = replayer_panel::quality_rect(&l, DeviceKind::RePlayer);
     let device = device_box::layout(&l, DeviceKind::RePlayer);
-    let top = device_box::top_cells(&device, 4);
+    let top = device_box::key_cells(&device, 4);
     let b = random_box::layout(&l, DeviceKind::RePlayer);
 
     let keys = [
@@ -1116,14 +1116,14 @@ fn the_replayer_face_has_a_quality_key() {
         ("QUALITY", quality),
     ];
     for (index, (label, rect)) in keys.iter().enumerate() {
-        assert_eq!(*rect, top[index], "{label} is DEVICE top cell {index}");
+        assert_eq!(*rect, top[index], "{label} is DEVICE key cell {index}");
         assert!(
             device.outer.contains_rect(*rect),
             "{label} sits inside the DEVICE box: {rect:?}"
         );
         assert!(
-            !rect.intersects(l.perform),
-            "{label} clears the shared performance row"
+            device.main_bottom.contains_rect(*rect),
+            "{label} sits in the DEVICE box's bottom row"
         );
         assert!(!rect.intersects(b.outer), "{label} clears the RANDOM box");
         for (other_label, other) in keys.iter().skip(index + 1) {

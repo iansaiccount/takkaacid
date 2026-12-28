@@ -48,12 +48,12 @@ pub fn speed_cell(l: &layout::PanelLayout) -> Rect {
     sampler_panel::tone_cells(l)[sampler_panel::dials().count()]
 }
 
-/// The CHOPPER's `STRETCH` key cell: the first of the DEVICE box's two top-row cells.
+/// The CHOPPER's `STRETCH` key cell: the first of the DEVICE box's two bottom-row key cells.
 pub fn stretch_cell(l: &layout::PanelLayout, kind: DeviceKind) -> Rect {
     super::sample_stretch::stretch_cell(l, kind)
 }
 
-/// The CHOPPER's `QUALITY` key cell: the second of the DEVICE box's two top-row cells.
+/// The CHOPPER's `QUALITY` key cell: the second of the DEVICE box's two bottom-row key cells.
 pub fn quality_cell(l: &layout::PanelLayout, kind: DeviceKind) -> Rect {
     super::sample_stretch::quality_cell(l, kind)
 }

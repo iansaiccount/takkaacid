@@ -1,5 +1,5 @@
 //! The RE-PLAYER's face: the six tone dials and `START`, `ADSR`, both LFO boxes, the shared performance row, the
-//! sample heading and card, and the `REPITCH`/`RESTART`/`STRETCH`/`QUALITY` keys in the performance band's upper row.
+//! sample heading and card, and the `REPITCH`/`RESTART`/`STRETCH`/`QUALITY` keys in the DEVICE box's bottom row.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -42,12 +42,12 @@ fn control_id(control: RePlayerControl) -> &'static str {
     }
 }
 
-/// The sample heading's cell: the DEVICE box's heading-column button.
+/// The sample heading's cell: the DEVICE box's top-row heading button.
 pub fn heading_cell(l: &layout::PanelLayout, kind: DeviceKind) -> Rect {
     sampler_panel::heading_cell(l, kind)
 }
 
-/// The shared `STRETCH` key's slot in the upper row: after the catalogue's switch controls.
+/// The shared `STRETCH` key's slot in the DEVICE box's bottom row: after the catalogue's switch controls.
 fn stretch_slot() -> usize {
     RePlayerControl::ALL
         .iter()
@@ -60,14 +60,14 @@ fn quality_slot() -> usize {
     stretch_slot() + 1
 }
 
-/// How many switch keys share the DEVICE box's top row: the catalogue's switches, `STRETCH` and `QUALITY`.
+/// How many switch keys share the DEVICE box's bottom row: the catalogue's switches, `STRETCH` and `QUALITY`.
 fn switch_count() -> usize {
     quality_slot() + 1
 }
 
-/// The rect of one fixed switch slot in the DEVICE box's top row.
+/// The rect of one fixed switch slot in the DEVICE box's bottom row.
 fn switch_slot_rect(l: &layout::PanelLayout, kind: DeviceKind, slot: usize) -> Rect {
-    device_box::top_cells(&device_box::layout(l, kind), switch_count())[slot]
+    device_box::key_cells(&device_box::layout(l, kind), switch_count())[slot]
 }
 
 /// Which switch slot a `RePlayerControl` occupies: the non-dial controls before it in `RePlayerControl::ALL`.
@@ -78,7 +78,7 @@ fn control_slot(control: RePlayerControl) -> usize {
         .count()
 }
 
-/// The rect of one of the catalogue's switch keys in the DEVICE box's top row.
+/// The rect of one of the catalogue's switch keys in the DEVICE box's bottom row.
 fn key_rect(l: &layout::PanelLayout, kind: DeviceKind, control: RePlayerControl) -> Rect {
     match control {
         RePlayerControl::Start => Rect::NOTHING,
@@ -88,12 +88,12 @@ fn key_rect(l: &layout::PanelLayout, kind: DeviceKind, control: RePlayerControl)
     }
 }
 
-/// The `REPITCH` key's rect in the DEVICE box's top row.
+/// The `REPITCH` key's rect in the DEVICE box's bottom row.
 pub fn repitch_rect(l: &layout::PanelLayout, kind: DeviceKind) -> Rect {
     key_rect(l, kind, RePlayerControl::Repitch)
 }
 
-/// The `RESTART` key's rect in the DEVICE box's top row.
+/// The `RESTART` key's rect in the DEVICE box's bottom row.
 pub fn restart_rect(l: &layout::PanelLayout, kind: DeviceKind) -> Rect {
     key_rect(l, kind, RePlayerControl::Restart)
 }

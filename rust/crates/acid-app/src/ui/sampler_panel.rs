@@ -8,11 +8,11 @@
 //! dials' storage: they are `crate::knobs::Knob`'s six, because the sampler's tone is the 303's tone. Naming them again in a
 //! `SamplerKnob` enum would be the renaming second list `AGENTS.md`'s sixth rule forbids.
 //!
-//! **The ADSR/LFO boxes share the row beneath the tone row, and the patch heading sits in the shared performance row.**
+//! **The ADSR/LFO boxes share the row beneath the tone row, and the patch heading sits in the DEVICE box.**
 //! The knob band has seven tone cells (six dials and `ZONE`) above three full-width effect boxes — `ADSR`, `LFO1`,
-//! `LFO2` — like the three columns of the mixer's effects band. The patch select has no room in that full-width row,
-//! so it takes the open middle of the shared performance row, between the left and right clusters; the shared controls
-//! themselves stay in the same place on every face.
+//! `LFO2` — like the three columns of the mixer's effects band. The patch select takes the top row of the `DEVICE`
+//! section beneath `ADSR`, beside the transpose selector, while the shared controls stay in the same place on every
+//! face.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -42,7 +42,7 @@ pub const ZONE_SELECTOR_ID: &str = "sampler-zone";
 // re-exported here for the callers and tests that name it through the face.
 pub use crate::lfo_control::LfoControl;
 
-/// The patch heading's cell: the DEVICE box's heading-column button.
+/// The patch heading's cell: the DEVICE box's top-row heading button.
 pub fn heading_cell(l: &layout::PanelLayout, kind: DeviceKind) -> Rect {
     device_box::layout(l, kind).patch
 }
