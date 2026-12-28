@@ -472,6 +472,37 @@ fn lfo_and_amp_envelope_reuse_the_sampler_routes() {
 }
 
 #[test]
+fn an_off_lfo_matches_the_depth_zero_replayer_baseline() {
+    let render = |setting: Setting| {
+        let mut machine = replayer_with(sine(440.0, 2.0));
+        machine.set_params(open_tone(), [setting, flat()], 0.0, true, true);
+        machine.note_on(C3, 1.0);
+        render(&mut machine, 0.1)
+    };
+    for dest in [Dest::Pitch, Dest::Amp] {
+        let off = Setting {
+            rate: 0.85,
+            shape: Shape::Sine,
+            dest,
+            depth: 1.0,
+            retrigger: 0,
+            on: false,
+        };
+        let baseline = Setting { depth: 0.0, ..off };
+        assert_eq!(
+            render(off),
+            render(baseline),
+            "{dest:?}: an off LFO renders exactly the depth-zero RE-PLAYER baseline"
+        );
+        assert_ne!(
+            render(Setting { on: true, ..off }),
+            render(baseline),
+            "{dest:?}: turning the RE-PLAYER LFO on restores modulation"
+        );
+    }
+}
+
+#[test]
 fn a_pan_lfo_is_read_and_clamped() {
     let pan_lfo = Setting {
         rate: 0.5,

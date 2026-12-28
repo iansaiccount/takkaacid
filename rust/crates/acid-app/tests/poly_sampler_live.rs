@@ -1066,9 +1066,7 @@ fn random_on_a_poly_sampler_writes_a_chord_progression() {
     panel.clear_armed_at = Some(std::time::Instant::now());
 
     let l = layout(screen());
-    let at =
-        acid_app::ui::layout::control_rect(random_box::layout(&l, DeviceKind::PolySampler).now)
-            .center();
+    let at = random_box::layout(&l, DeviceKind::PolySampler).now.center();
     click(&ctx, &mut panel, &shared, at);
 
     let after = *shared.pattern();

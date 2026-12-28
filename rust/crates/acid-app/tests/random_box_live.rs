@@ -136,6 +136,39 @@ fn the_random_box_is_one_lfo_box_wide_and_two_tall_on_every_non_drum_face() {
         }
         assert!(b.repeat_random.bottom() < b.now.top());
         assert!(b.bars.bottom() < b.now.top());
+        assert!(
+            (b.now.left() - b.repeat_random.left()).abs() < 0.01,
+            "{kind:?}: NOW is not under REPEAT RANDOM"
+        );
+        assert!(
+            (b.now.height() - b.repeat_random.height()).abs() < 0.01,
+            "{kind:?}: NOW is not the height of REPEAT RANDOM"
+        );
+        assert!(
+            (b.repeat_random.top() - b.outer.top() - boxed::DIAL_INSET).abs() < 0.01,
+            "{kind:?}: REPEAT RANDOM is not inset from the box top like an LFO dial"
+        );
+        assert!(
+            (b.repeat_random.height() - boxed::DIAL_BAND_HEIGHT).abs() < 0.01,
+            "{kind:?}: REPEAT RANDOM is not the LFO dial band height"
+        );
+        assert!(
+            (b.bars.top() - b.repeat_random.top()).abs() < 0.01
+                && (b.bars.height() - b.repeat_random.height()).abs() < 0.01,
+            "{kind:?}: BARS is not on the same top-row band as REPEAT RANDOM"
+        );
+        let selector = random_box::bars_layout(b.bars, scale(screen_rect));
+        for piece in [selector.up, selector.down, selector.display] {
+            assert!(
+                b.bars.contains_rect(piece),
+                "{kind:?}: a BARS arrow/display escapes its cell: {piece:?} in {:?}",
+                b.bars
+            );
+        }
+        assert!(
+            (b.scale.right() - b.bars.right()).abs() < 0.01,
+            "{kind:?}: the bottom row is not flush with the box's inner right wall"
+        );
 
         // The painted face: border at the outer rect, title top-left, rows labelled.
         let (mut panel, shared) = face(kind);
@@ -271,7 +304,7 @@ fn the_random_box_fits_its_band_and_clears_its_neighbours_at_every_scale() {
                 );
             }
             assert!(
-                patch.left() > left_cells[layout::PERFORM_LEFT - 1].right()
+                patch.left() > left_cells[layout::PERFORM_COUNT - 1].right()
                     && patch.right() < b.outer.left(),
                 "{kind:?} at {window:?}: the patch select is not between the left cluster and the box"
             );
@@ -345,7 +378,7 @@ fn clicking_now_rerolls_the_pattern_on_acid_sampler_and_chopper() {
             screen_rect,
             &mut panel,
             &shared,
-            layout::control_rect(b.now).center(),
+            b.now.center(),
             Modifiers::default(),
         );
         assert_ne!(

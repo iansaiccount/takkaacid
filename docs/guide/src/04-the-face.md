@@ -53,8 +53,9 @@ The band is **112 design px** tall: an upper row of face keys 44 px high, a 6 px
 bottom, whose left cluster holds `OCT -`, the octave well, `OCT +`, `CLEAR` and `SHUFFLE` exactly where the 303 has them.
 The right of the band is the bordered **`RANDOM`** box — **one LFO box wide (312 design px) and two LFO boxes high (112)**,
 flush with the band's right wall and its top and bottom. Its title `RANDOM` is in the top-left corner; its **top row**
-carries `REPEAT RANDOM` and `BARS`, and its **bottom row** is three equal cells: `NOW`, `DENSITY` and the scale dial
-(`AMOUNT` on a CHOPPER). Every non-drum face has the box; `DRUMS` has no performance row and no `RANDOM` box. The upper row
+carries `REPEAT RANDOM` and `BARS` on the same inset visual band as an LFO box's dials (7 design px below the top edge,
+42 design px tall), and its **bottom row** is right-aligned: `NOW` sits under `REPEAT RANDOM` at the
+same key height, with `DENSITY` and the scale dial (`AMOUNT` on a CHOPPER) in equal cells to its right. Every non-drum face has the box; `DRUMS` has no performance row and no `RANDOM` box. The upper row
 left of the box holds each face's own keys: the CHOPPER's `SPEED`/`STRETCH` mode key at the far left with its `QUALITY` key
 (`HI-Q` dark at launch, `LIVE` lit) immediately right of it and its `RESET` key immediately left of the `RANDOM` box; the
 sampler's and PolySampler's `STRETCH` key at the far left (off at launch) with its `QUALITY` key (`LIVE` lit at launch)

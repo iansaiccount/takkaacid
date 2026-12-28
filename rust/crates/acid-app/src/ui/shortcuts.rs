@@ -41,7 +41,7 @@ pub enum Shortcut {
     ToggleHelp,
     /// CLEAR's arm-then-clear path.
     Clear,
-    /// RANDOM's reroll.
+    /// NOW's reroll (the old `RANDOM` button).
     Randomise,
     /// REPEAT RANDOM's live re-roll toggle.
     RepeatRandom,
@@ -514,6 +514,8 @@ mod tests {
             shortcuts.push(shortcut);
             assert_eq!(shortcut_for(entry.key, true, false), Some(shortcut));
             assert_eq!(mnemonic(entry.control, true, false), Some(entry.letter));
+            // Most captions spell their shortcut letter; `NOW` does not contain `R`, so the face appends it
+            // beside the caption while Shift is held (`NOW R`) and the tip title stays just the caption.
             assert!(
                 entry.control.tip().title.contains(entry.letter)
                     || (entry.control.tip().title == "NOW" && entry.letter == 'R'),

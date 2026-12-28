@@ -18,8 +18,9 @@ use crate::state::SharedState;
 
 use super::{PanelState, boxed, layout, learn, panel, theme};
 
-/// Draw both LFO boxes in the row beneath the tone dials, each with its outline, title, dials and stacked keys.
-/// They share that row with `ADSR` (the row's first box).
+/// Draw both LFO boxes in the row beneath the tone dials, each with its outline, title, the shape/destination keys in
+/// the left extras, the dials across the middle and the `ON`/`OFF` key on the right. They share that row with `ADSR`
+/// (the row's first box).
 pub(super) fn draw(
     state: &mut PanelState,
     shared: &SharedState,

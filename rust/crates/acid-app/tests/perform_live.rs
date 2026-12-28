@@ -3,7 +3,7 @@
 use acid_app::device::DeviceKind;
 use acid_app::state::SharedState;
 use acid_app::ui::PanelState;
-use acid_app::ui::layout::{control_rect, layout};
+use acid_app::ui::layout::layout;
 use acid_app::ui::perform;
 use acid_app::ui::random_box;
 use acid_core::pattern::{Grid, Pattern, Step};
@@ -25,7 +25,7 @@ fn box_layout() -> random_box::RandomBoxLayout {
 
 /// The centre of the box's `NOW` key.
 fn now_centre() -> Pos2 {
-    control_rect(box_layout().now).center()
+    box_layout().now.center()
 }
 
 fn lit_shared() -> std::sync::Arc<SharedState> {

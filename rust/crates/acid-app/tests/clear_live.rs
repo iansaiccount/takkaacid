@@ -160,10 +160,9 @@ fn a_roll_disarms_an_armed_clear() {
     );
 
     let l = acid_app::ui::layout::layout(screen());
-    let randomise = acid_app::ui::layout::control_rect(
-        acid_app::ui::random_box::layout(&l, acid_app::device::DeviceKind::Acid).now,
-    )
-    .center();
+    let randomise = acid_app::ui::random_box::layout(&l, acid_app::device::DeviceKind::Acid)
+        .now
+        .center();
     click_with(&ctx, &mut panel, &shared, randomise, Modifiers::default());
     assert!(
         !acid_app::ui::clear::is_armed(panel.clear_armed_at, now),

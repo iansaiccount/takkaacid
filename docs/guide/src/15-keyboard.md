@@ -34,8 +34,9 @@ before it can sound on another ([`18-a-rack-of-devices`](18-a-rack-of-devices.md
 
 ## Shift shortcuts
 
-Holding **`shift`** reveals the shortcut letter underlined on each face button that has one. The face and navigation
-shortcuts are:
+Holding **`shift`** reveals the shortcut letter on each face button that has one — underlined where the caption
+contains it, or appended beside the caption where it does not (`NOW` shows `NOW R`). The face and navigation shortcuts
+are:
 
 | Shortcut | Control |
 |---|---|

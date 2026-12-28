@@ -11,7 +11,9 @@ use acid_app::repeat_random::{Runner, commit};
 use acid_app::ui::layout::{layout, scale};
 use acid_app::ui::scale::Scale;
 use acid_app::ui::strip::StripCell;
-use acid_app::ui::{PanelState, random_box, randomise, replayer_panel, row_repeat_random, theme};
+use acid_app::ui::{
+    PanelState, boxed, random_box, randomise, replayer_panel, row_repeat_random, theme,
+};
 use acid_core::chopper::SLICE_BASE;
 use acid_core::pattern::{DEFAULT_VELOCITY, Grid, Note, Pattern};
 use acid_core::pitch::Pitch;
@@ -575,9 +577,24 @@ fn the_repeat_random_cluster_fits_the_random_box_at_every_scale() {
                 b.outer.contains_rect(repeat) && b.outer.contains_rect(bars),
                 "{kind:?} at {factor}x: cluster escapes the RANDOM box: {repeat:?}, {bars:?}"
             );
+            for top_cell in [repeat, bars] {
+                assert!(
+                    l.perform_top.union(l.perform.area).contains_rect(top_cell),
+                    "{kind:?} at {factor}x: cluster escapes the performance band"
+                );
+                assert!(
+                    (top_cell.top() - b.outer.top() - boxed::DIAL_INSET * factor).abs() < 0.01,
+                    "{kind:?} at {factor}x: cluster is not on the LFO dial inset"
+                );
+                assert!(
+                    (top_cell.height() - boxed::DIAL_BAND_HEIGHT * factor).abs() < 0.01,
+                    "{kind:?} at {factor}x: cluster is not the LFO dial band height"
+                );
+            }
             assert!(
-                l.perform_top.contains_rect(repeat) && l.perform_top.contains_rect(bars),
-                "{kind:?} at {factor}x: cluster escapes the upper row"
+                repeat.bottom() <= l.perform.area.top() + 0.01
+                    && bars.bottom() <= l.perform.area.top() + 0.01,
+                "{kind:?} at {factor}x: cluster reaches the shared row"
             );
             assert!(
                 !repeat.intersects(bars),

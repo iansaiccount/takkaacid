@@ -18,8 +18,6 @@ pub const KNOB_COUNT: usize = crate::knobs::Knob::ALL.len();
 pub const AMP_ENV_COUNT: usize = crate::amp_env::AmpEnvControl::ALL.len();
 /// Controls in the performance row's left cluster: the played keys, read from the catalogue (`ui::perform`).
 pub const PERFORM_COUNT: usize = super::perform::Perform::ALL.len();
-/// The left cluster: octave down, readout, octave up, clear and shuffle — the things played while the pattern runs.
-pub const PERFORM_LEFT: usize = super::perform::Perform::LEFT.len();
 /// How wide a left-cluster performance cell is, as a multiple of the row's height: enough for a knob and its caption,
 /// tight enough that the cluster reads as one group.
 const PERFORM_CELL_WIDTH: f32 = 1.35;
@@ -52,9 +50,9 @@ pub struct KnobRows {
     pub lfo: [Row; LFOS],
 }
 
-/// Design height of the tone row in the knob band's 164 design pixels; the gap below it is `theme::GAP` and the
-/// effect-box row fills the remaining 56.
-const TONE_ROW_HEIGHT: f32 = 102.0;
+/// Design height of the tone row in the knob band's 164 design pixels: the band less the gap below it and the
+/// effect-box row (`boxed::BOX_HEIGHT`).
+const TONE_ROW_HEIGHT: f32 = KNOB_BAND_HEIGHT - theme::GAP - boxed::BOX_HEIGHT;
 
 /// Where every region of the panel sits, in window coordinates.
 pub struct PanelLayout {
@@ -415,7 +413,7 @@ pub fn knob_cells(area: Rect, count: usize) -> Vec<Rect> {
 /// performance row already has; no shared control moves.
 pub fn patch_cell(perform: Rect) -> Rect {
     let cells = perform_cells(perform);
-    let left_end = cells[PERFORM_LEFT - 1].right();
+    let left_end = cells[PERFORM_COUNT - 1].right();
     let box_left = perform.right() - boxed::column_width(perform.width());
     let right_start = box_left.max(left_end);
     let unit = (perform.height() / PERFORM_ROW_HEIGHT).max(0.0);
@@ -599,7 +597,6 @@ mod tests {
     #[test]
     fn the_performance_row_is_a_five_cell_left_cluster_beside_the_random_box() {
         let l = layout(Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE));
-        assert_eq!(l.perform.cells.len(), PERFORM_LEFT);
         assert_eq!(l.perform.cells.len(), PERFORM_COUNT);
         assert_eq!(PERFORM_COUNT, 5);
 
@@ -643,14 +640,14 @@ mod tests {
         assert!((box_rect.outer.top() - l.perform_top.top()).abs() < 0.01);
         assert!((box_rect.outer.bottom() - l.perform.area.bottom()).abs() < 0.01);
         assert!(
-            l.perform.cells[PERFORM_LEFT - 1].right() < box_rect.outer.left(),
+            l.perform.cells[PERFORM_COUNT - 1].right() < box_rect.outer.left(),
             "the left cluster is clear of the RANDOM box"
         );
 
         let patch = patch_cell(l.perform.area);
         assert!((patch.height() - 44.0).abs() < 0.01);
         assert!((patch.center().y - l.perform.area.center().y).abs() < 0.01);
-        assert!(patch.left() > l.perform.cells[PERFORM_LEFT - 1].right());
+        assert!(patch.left() > l.perform.cells[PERFORM_COUNT - 1].right());
         assert!(patch.right() < box_rect.outer.left());
         assert!(l.perform.area.contains_rect(patch));
         for cell in &l.perform.cells {
@@ -912,7 +909,7 @@ mod alignment_tests {
     fn the_patch_select_sits_between_the_performance_clusters() {
         let l = layout(Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE));
         let cells = perform_cells(l.perform.area);
-        let left_end = cells[PERFORM_LEFT - 1].right();
+        let left_end = cells[PERFORM_COUNT - 1].right();
         let box_rect = crate::ui::random_box::layout(&l, crate::device::DeviceKind::Acid);
         let right_start = box_rect.outer.left();
         let patch = patch_cell(l.perform.area);
@@ -1049,7 +1046,6 @@ mod alignment_tests {
             perform::cell(l.perform.area, Perform::OctaveReadout),
             perform::cell(l.perform.area, Perform::OctaveUp),
             perform::cell(l.perform.area, Perform::Clear),
-            box_rect.now,
         ] {
             assert!(
                 (control_rect(cell).height() - 44.0).abs() < 0.01,
@@ -1057,8 +1053,14 @@ mod alignment_tests {
                 control_rect(cell).height()
             );
         }
+        assert!(
+            (box_rect.now.height() - box_rect.repeat_random.height()).abs() < 0.01,
+            "NOW is the same height as REPEAT RANDOM: {} vs {}",
+            box_rect.now.height(),
+            box_rect.repeat_random.height()
+        );
         assert_eq!(
-            Perform::LEFT,
+            Perform::ALL,
             [
                 Perform::OctaveDown,
                 Perform::OctaveReadout,
@@ -1067,7 +1069,6 @@ mod alignment_tests {
                 Perform::Shuffle
             ]
         );
-        assert_eq!(Perform::ALL, Perform::LEFT);
     }
 
     #[test]
@@ -1084,10 +1085,24 @@ mod alignment_tests {
             assert!((b.outer.right() - l.perform.area.right()).abs() < 0.01);
             assert!((b.outer.top() - l.perform_top.top()).abs() < 0.01);
             assert!((b.outer.bottom() - l.perform.area.bottom()).abs() < 0.01);
-            assert!(
-                l.perform_top.contains_rect(b.repeat_random) && l.perform_top.contains_rect(b.bars),
-                "top row cells stay in the upper row at {factor}x"
-            );
+            for top_cell in [b.repeat_random, b.bars] {
+                assert!(
+                    l.perform_top.union(l.perform.area).contains_rect(top_cell),
+                    "top-row cell escapes the performance band at {factor}x"
+                );
+                assert!(
+                    (top_cell.top() - b.outer.top() - boxed::DIAL_INSET * factor).abs() < 0.01,
+                    "top-row cell is not on the LFO dial inset at {factor}x"
+                );
+                assert!(
+                    (top_cell.height() - boxed::DIAL_BAND_HEIGHT * factor).abs() < 0.01,
+                    "top-row cell is not the LFO dial band height at {factor}x"
+                );
+                assert!(
+                    top_cell.bottom() <= l.perform.area.top() + 0.01,
+                    "top-row cell reaches the shared row at {factor}x"
+                );
+            }
             for cell in [b.now, b.density, b.scale] {
                 assert!(
                     l.perform.area.contains_rect(cell),
@@ -1108,8 +1123,22 @@ mod alignment_tests {
                 "bottom-row cells are not evenly spaced at {factor}x: {gaps:?}"
             );
             assert!(
+                (b.now.left() - b.repeat_random.left()).abs() < 0.001,
+                "the bottom row starts under REPEAT RANDOM at {factor}x: {} vs {}",
+                b.now.left(),
+                b.repeat_random.left()
+            );
+            assert!(
                 (b.scale.right() - b.bars.right()).abs() < 0.01,
                 "the bottom row ends at the BARS wall at {factor}x"
+            );
+            assert!(
+                (b.now.height() - b.repeat_random.height()).abs() < 0.01,
+                "NOW is the same height as REPEAT RANDOM at {factor}x"
+            );
+            assert!(
+                (b.now.center().y - l.perform.area.center().y).abs() < 0.01,
+                "NOW is centred in the bottom row at {factor}x"
             );
         }
     }

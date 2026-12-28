@@ -56,10 +56,14 @@ Two face changes the player asked for:
   design), height `2 * boxed::BOX_HEIGHT` (112 at design), vertically flush with the performance band. Border uses
   `boxed::outline`, title `RANDOM` in the top-left heading corner (`boxed::heading` style). Inside, aligned to the
   band's two rows:
-  - top row (44 high): title `RANDOM` at left (~58 design px), `REPEAT RANDOM` key, `BARS` stepper; all inside the
-    box with small padding/gaps and fitted fonts.
-  - bottom row (62 high): `NOW` key, `DENSITY` dial, scale dial (or `AMOUNT` on the CHOPPER), three equal cells with
-    `NOW` drawn as the 44 px key and dials as the small face.
+  - top row: title `RANDOM` at left (~58 design px) at the box's inner top, and `REPEAT RANDOM` key and `BARS`
+    stepper on the same inset visual band as an LFO box's dials — `DIAL_INSET` (`PAD + KNOB_DROP` = 7 design px) below
+    the box's outer top, `DIAL_BAND_HEIGHT` (`BOX_HEIGHT - 2 * DIAL_INSET` = 42 design px) tall — so the keys clear the
+    border like the LFO dials; all inside the box with small padding/gaps and fitted fonts.
+  - bottom row (62 high): **right-aligned** from `REPEAT RANDOM`'s left edge to the box's inner right wall, leaving the
+    part under the `RANDOM` heading open; three equal cells `NOW` key, `DENSITY` dial, scale dial (or `AMOUNT` on the
+    CHOPPER). `NOW` is the same key height as `REPEAT RANDOM` (centred in its bottom-row cell); the dials sit as the
+    small face. Its left edge lines up with `REPEAT RANDOM`'s.
   - The existing `RESET` key on the CHOPPER stays outside the box in the upper row, immediately left of it.
 - **Shared performance row:** the left cluster (`OCT -`, octave well, `OCT +`, `CLEAR`, `SHUFFLE`) keeps its cells
   and left positions; the right cluster moves into the RANDOM box's bottom row. `Perform` catalogue shrinks to the

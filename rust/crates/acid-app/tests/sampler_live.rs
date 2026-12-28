@@ -787,8 +787,7 @@ fn randomise_rolls_a_samplers_pattern() {
     let before = shared.pattern();
 
     let l = layout(screen());
-    let at = acid_app::ui::layout::control_rect(random_box::layout(&l, DeviceKind::Sampler).now)
-        .center();
+    let at = random_box::layout(&l, DeviceKind::Sampler).now.center();
     click(&ctx, &mut panel, &shared, at);
     let after = shared.pattern();
     assert_ne!(

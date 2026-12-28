@@ -492,7 +492,7 @@ fn holding_shift_reveals_each_shortcuts_letter_and_release_returns_the_legend() 
             "CLEAR",
             'C',
         ),
-        (layout::control_rect(b.now), "NOW R", 'R'),
+        (b.now, "NOW R", 'R'),
         (b.repeat_random, "REPEAT RANDOM", 'N'),
         (
             transport::cell(l.transport, transport::Cell::Grid),

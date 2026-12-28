@@ -25,16 +25,7 @@ pub enum Perform {
 }
 
 impl Perform {
-    /// The left cluster: the things played while the pattern runs.
-    pub const LEFT: [Perform; 5] = [
-        Perform::OctaveDown,
-        Perform::OctaveReadout,
-        Perform::OctaveUp,
-        Perform::Clear,
-        Perform::Shuffle,
-    ];
-
-    /// Every control, in drawing order: the left cluster is the whole row.
+    /// Every control, in drawing order: the row's whole left cluster.
     pub const ALL: [Perform; 5] = [
         Perform::OctaveDown,
         Perform::OctaveReadout,
@@ -146,7 +137,6 @@ mod tests {
 
     #[test]
     fn the_catalogue_is_the_five_left_cluster_controls() {
-        assert_eq!(Perform::ALL, Perform::LEFT);
         assert_eq!(
             Perform::ALL,
             [

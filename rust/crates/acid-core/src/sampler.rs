@@ -2002,6 +2002,51 @@ mod tests {
                 "{dest:?}: turning the LFO on restores modulation"
             );
         }
+
+        // PAN is the mixer's destination, not part of the mono voice sum: read the machine's pan request instead.
+        let pan_off = Setting {
+            rate: 0.8,
+            shape: crate::lfo::Shape::Saw,
+            dest: Dest::Pan,
+            depth: 1.0,
+            retrigger: 0,
+            on: false,
+        };
+        let pan_baseline = Setting {
+            depth: 0.0,
+            ..pan_off
+        };
+        let mut panned = SamplerMachine::new(48_000.0, audible_patch());
+        let mut buf = vec![0.0f32; 2_048];
+        panned.set_params(Tone::LAUNCH, [pan_baseline, Setting::default()], 0);
+        panned.note_on(69, 1.0);
+        panned.render(&mut buf);
+        let baseline_pan = panned.pan();
+        let mut panned_off = SamplerMachine::new(48_000.0, audible_patch());
+        panned_off.set_params(Tone::LAUNCH, [pan_off, Setting::default()], 0);
+        panned_off.note_on(69, 1.0);
+        panned_off.render(&mut buf);
+        assert_eq!(
+            panned_off.pan(),
+            baseline_pan,
+            "an off PAN LFO matches the depth-zero pan baseline"
+        );
+        panned_off.set_params(
+            Tone::LAUNCH,
+            [
+                Setting {
+                    on: true,
+                    ..pan_off
+                },
+                Setting::default(),
+            ],
+            0,
+        );
+        panned_off.render(&mut buf);
+        assert!(
+            (panned_off.pan() - baseline_pan).abs() > 1e-4,
+            "turning the PAN LFO on restores pan modulation"
+        );
     }
 
     #[test]

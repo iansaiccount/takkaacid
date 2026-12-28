@@ -301,8 +301,12 @@ fn shuffle_is_on_the_left_and_now_sits_in_the_random_box() {
         "SHUFFLE belongs to the left cluster and the RANDOM box to the right"
     );
     assert!(
-        (now.height() - l.perform.area.height()).abs() < 0.01,
-        "box controls share the row-height cell for the small face"
+        (now.height() - b.repeat_random.height()).abs() < 0.01,
+        "NOW is the same height as REPEAT RANDOM"
+    );
+    assert!(
+        (now.center().y - l.perform.area.center().y).abs() < 0.01,
+        "NOW is centred in the shared row"
     );
 
     // The shuffle cell still writes the shared swing atomic.
@@ -324,7 +328,7 @@ fn shuffle_is_on_the_left_and_now_sits_in_the_random_box() {
         design_screen(),
         &mut panel,
         &shared,
-        control_rect(now).center(),
+        now.center(),
         Modifiers::default(),
     );
     assert_ne!(
@@ -347,10 +351,10 @@ fn rectangular_keys_are_44px_on_the_performance_and_switch_rows() {
             "{which:?} key height"
         );
     }
-    let now = random_box::layout(&l, DeviceKind::Sampler).now;
+    let b = random_box::layout(&l, DeviceKind::Sampler);
     assert!(
-        (control_rect(now).height() - 44.0).abs() < 0.01,
-        "NOW key height"
+        (b.now.height() - b.repeat_random.height()).abs() < 0.01,
+        "NOW key matches REPEAT RANDOM's height"
     );
     for switch in acid_app::ui::switches::shown(DeviceKind::Sampler) {
         let rect = acid_app::ui::switches::cell(DeviceKind::Sampler, l.switches, switch);

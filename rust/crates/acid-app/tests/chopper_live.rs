@@ -679,16 +679,20 @@ fn the_chopper_face_draws_its_dials_speed_adsr_lfos_and_keys() {
         let reset = chopper_panel::reset_cell(&l, s);
         let bars = chopper_panel::bars_cell(&l, s);
         let amount = chopper_panel::amount_cell(&l, s);
-        for (name, rect) in [
-            ("MODE", stretch),
-            ("QUALITY", quality),
-            ("REPEAT RANDOM", repeat),
-            ("RESET", reset),
-            ("BARS", bars),
-        ] {
+        for (name, rect) in [("MODE", stretch), ("QUALITY", quality), ("RESET", reset)] {
             assert!(
                 l.perform_top.contains_rect(rect),
                 "{name} sits in the upper row: {rect:?}"
+            );
+        }
+        for (name, rect) in [("REPEAT RANDOM", repeat), ("BARS", bars)] {
+            assert!(
+                l.perform_top.union(l.perform.area).contains_rect(rect),
+                "{name} stays in the performance band: {rect:?}"
+            );
+            assert!(
+                rect.bottom() <= l.perform.area.top() + 0.01,
+                "{name} clears the shared row: {rect:?}"
             );
         }
         assert!(

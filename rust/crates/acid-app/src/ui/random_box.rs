@@ -1,8 +1,9 @@
 //! The bordered `RANDOM` section in the performance band.
 //!
 //! One LFO box wide and two LFO boxes tall, right-aligned in the performance band and flush with it:
-//! `REPEAT RANDOM` and `BARS` across its top row, `NOW`, `DENSITY` and the scale dial (CHOPPER's `AMOUNT`) across
-//! its bottom row. `DRUMS` has no section. The CHOPPER's `RESET` stays outside, immediately left of the box.
+//! `REPEAT RANDOM` and `BARS` across its top row on the same inset visual band as an LFO box's dials, and the
+//! right-aligned bottom row holding `NOW` (under `REPEAT RANDOM`, the same height), `DENSITY` and the scale dial
+//! (CHOPPER's `AMOUNT`). `DRUMS` has no section. The CHOPPER's `RESET` stays outside, immediately left of the box.
 
 use std::sync::Arc;
 
@@ -21,7 +22,9 @@ use super::{
 
 /// A single column-width boxed section's geometry, in window pixels.
 ///
-/// `outer` is the bordered box; the rest are the cells the controls are drawn in. `outer` is an empty rect on `DRUMS`.
+/// `outer` is the bordered box; the rest are the key or cell rect each control is drawn in. `now` is the `NOW`
+/// key rect — the same height as `repeat_random`, centred in the bottom row's first cell — while `density` and
+/// `scale` are their cells. `outer` is an empty rect on `DRUMS`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RandomBoxLayout {
     pub outer: Rect,
@@ -80,46 +83,61 @@ pub fn layout(l: &layout::PanelLayout, kind: DeviceKind) -> RandomBoxLayout {
             let inner = outer.shrink(pad);
             let gap = theme::GAP * unit;
 
-            let top_bottom = layout::perform_rows(band).top.bottom();
+            let rows = layout::perform_rows(band);
             let top_row = Rect::from_min_max(
                 Pos2::new(inner.left(), inner.top()),
-                Pos2::new(inner.right(), top_bottom.max(inner.top())),
+                Pos2::new(inner.right(), rows.top.bottom().max(inner.top())),
             );
             let repeat_width = layout::REPEAT_RANDOM_WIDTH * unit;
             let bars_width = layout::BARS_WIDTH * unit;
             let heading_width = (inner.width() - repeat_width - bars_width - 2.0 * gap).max(0.0);
             let heading = Rect::from_min_size(top_row.min, vec2(heading_width, top_row.height()));
+            // The top-row keys share an LFO box's dial visual band: inset the same distance from the box's top edge
+            // and the same height, so they clear the border like the LFO dials do. The heading stays at `inner.top`.
+            let box_unit = (outer.height() / (2.0 * boxed::BOX_HEIGHT)).max(0.0);
+            let top_band = boxed::dial_band(Rect::from_min_size(
+                outer.min,
+                vec2(outer.width(), boxed::BOX_HEIGHT * box_unit),
+            ));
             let repeat_random = Rect::from_min_size(
-                Pos2::new(heading.right() + gap, top_row.top()),
-                vec2(repeat_width, top_row.height()),
+                Pos2::new(heading.right() + gap, top_band.top()),
+                vec2(repeat_width, top_band.height()),
             );
             let bars = Rect::from_min_size(
-                Pos2::new(repeat_random.right() + gap, top_row.top()),
-                vec2(bars_width, top_row.height()),
+                Pos2::new(repeat_random.right() + gap, top_band.top()),
+                vec2(bars_width, top_band.height()),
             );
 
-            let bottom_top = outer.top() + (layout::PERFORM_TOP_ROW_HEIGHT + theme::GAP) * unit;
+            // The bottom row is right-aligned with the top row, starting under REPEAT RANDOM and ending at the
+            // box's inner right wall, so the part under the RANDOM heading stays open.
             let bottom = Rect::from_min_max(
-                Pos2::new(inner.left(), bottom_top),
-                Pos2::new(inner.right(), outer.bottom()),
+                Pos2::new(repeat_random.left(), rows.shared.top()),
+                Pos2::new(inner.right(), rows.shared.bottom()),
             );
-            let cell_width = ((inner.width() - 2.0 * gap) / 3.0).max(0.0);
+            let cell_width = ((inner.right() - repeat_random.left() - 2.0 * gap) / 3.0).max(0.0);
             let cell = |index: usize| {
                 Rect::from_min_size(
                     Pos2::new(
-                        inner.left() + index as f32 * (cell_width + gap),
+                        repeat_random.left() + index as f32 * (cell_width + gap),
                         bottom.top(),
                     ),
                     vec2(cell_width, bottom.height()),
                 )
             };
+            // NOW is a key the height of REPEAT RANDOM, centred in its bottom-row cell.
+            let now_cell = cell(0);
+            let now_height = repeat_random.height();
+            let now = Rect::from_min_size(
+                Pos2::new(now_cell.left(), bottom.center().y - now_height * 0.5),
+                vec2(cell_width, now_height),
+            );
 
             RandomBoxLayout {
                 outer,
                 heading,
                 repeat_random,
                 bars,
-                now: cell(0),
+                now,
                 density: cell(1),
                 scale: cell(2),
             }
@@ -266,7 +284,7 @@ pub(super) fn draw(
         state,
         controls::Key {
             id: "randomise",
-            rect: layout::control_rect(b.now),
+            rect: b.now,
             label: "NOW",
             lit: false,
             control: tips::Control::Randomise,

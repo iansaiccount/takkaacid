@@ -13,8 +13,10 @@ same place on every face, with `SHUFFLE` in the left cluster and the bordered `R
 The band is 112 design px tall: a 44 px upper row for the face's own keys, a 6 px gap, and the 62 px shared row below. The
 right of the band holds the **`RANDOM` box** — one LFO box wide and two LFO boxes high (312 × 112 design px), flush with
 the band's top, bottom and right wall. Its title `RANDOM` sits in the top-left corner; the top row holds `REPEAT RANDOM`
-and its `BARS` picker, and the bottom row is three equal cells: **`NOW`**, **`DENSITY`** and the **scale** dial (`AMOUNT`
-on a CHOPPER). The left cluster keeps `OCT -`, the octave well, `OCT +`, `CLEAR` and `SHUFFLE`, and the open middle between
+and its `BARS` picker, inset below the box's top edge and sized on the same visual band as an LFO box's dials (`7` design
+px down, `42` design px tall), and its bottom row is right-aligned: **`NOW`** sits under `REPEAT RANDOM` at the same key
+height, with the **`DENSITY`** and **scale** dials (`AMOUNT` on a CHOPPER) in equal cells to its right, leaving the part
+under the `RANDOM` heading open. The left cluster keeps `OCT -`, the octave well, `OCT +`, `CLEAR` and `SHUFFLE`, and the open middle between
 it and the box holds the face's heading (the sampler's patch select, the FM or Juno bank, the RE-PLAYER sample name, the
 CHOPPER break name). `DRUMS` has no `RANDOM` box.
 
@@ -80,8 +82,8 @@ sweep and hear immediately, which is why it lives here rather than with the tone
 
 ## `NOW`, with its DENSITY and its SCALE
 
-Three cells make the bottom row of the `RANDOM` box: **`NOW`** on the left, the **density** dial in the middle and the
-**scale** dial on the right.
+The bottom row of the `RANDOM` box is right-aligned: **`NOW`** on the left under `REPEAT RANDOM`, at the same key
+height, then the **density** dial and the **scale** dial in equal cells to its right.
 
 - **`NOW`** fills the pattern with a fresh line drawn from those two settings. It is the old `RANDOM` button with a new caption.
   From the keyboard, **`Shift+R`** rerolls it with the same density and scale and disarms a pending `CLEAR`.
@@ -107,9 +109,10 @@ Every roll is a brand-new line, so there is no undo. Save first if what you have
 ## The row while the line runs
 
 All three groups work with the transport running, and that is how they are meant to be used: octave the second bar, roll
-a new line for the break, nudge the shuffle until the steps sit where you want them. Holding `shift` underlines the
-shortcut letter on every button that has one — `CLEAR` (`Shift+C`), `NOW` (`Shift+R`), `REPEAT RANDOM` (`Shift+N`) and the
-transport row's keys ([`15-keyboard`](15-keyboard.md)).
+a new line for the break, nudge the shuffle until the steps sit where you want them. Holding `shift` reveals the
+shortcut letter on every button that has one — underlined where the caption contains it, appended where it does not, as
+`NOW R` on `NOW` — `CLEAR` (`Shift+C`), `NOW` (`Shift+R`), `REPEAT RANDOM` (`Shift+N`) and the transport row's keys
+([`15-keyboard`](15-keyboard.md)).
 
 ## `CLEAR`
 

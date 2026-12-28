@@ -20,6 +20,10 @@ const KEY_WIDTH: f32 = 38.0;
 const KEY_INSET: f32 = 2.0;
 /// Design distance of a dial's circle below the top of its cell.
 const KNOB_DROP: f32 = 4.0;
+/// Design inset of a boxed row's dial visual band from its top and bottom outer edges: `PAD + KNOB_DROP` (7).
+pub const DIAL_INSET: f32 = PAD + KNOB_DROP;
+/// Design height of that visual band inside one boxed row: `BOX_HEIGHT - 2 * DIAL_INSET` (42).
+pub const DIAL_BAND_HEIGHT: f32 = BOX_HEIGHT - 2.0 * DIAL_INSET;
 /// Design gap between a dial's circle and its caption.
 const LABEL_GAP: f32 = 8.0;
 /// Design inset of the heading text from its rect.
@@ -51,6 +55,17 @@ pub struct Rects {
     /// The three small keys under the heading (delay's `FREE`/`PING`, compressor's `FAST`/`SC`/`1/2`,
     /// vocoder's `SOURCE`/`MOD`). Split three ways so a kind that needs a page key beside two keys still fits.
     pub extras: [Rect; 3],
+}
+
+/// The vertical visual band of a boxed row's dials inside `cell`, keeping its horizontal extent. `cell` is one box
+/// tall (`BOX_HEIGHT` at design), so the [`DIAL_INSET`] margin scales with it.
+pub fn dial_band(cell: Rect) -> Rect {
+    let unit = cell.height() / BOX_HEIGHT;
+    let inset = DIAL_INSET * unit;
+    Rect::from_min_max(
+        Pos2::new(cell.left(), cell.top() + inset),
+        Pos2::new(cell.right(), cell.bottom() - inset),
+    )
 }
 
 /// Lay out one boxed row inside `cell`. The arithmetic is the mixer effects band's own, so every box is the same size
@@ -320,6 +335,18 @@ mod tests {
         assert!(r.extras.iter().all(|extra| r.inner.contains_rect(*extra)));
         assert!(r.right.contains_rect(r.key));
         assert!(r.right.contains_rect(r.keys[0]) && r.right.contains_rect(r.keys[1]));
+    }
+
+    #[test]
+    fn the_dial_visual_band_is_inset_from_the_box_top_and_bottom() {
+        let cell = Rect::from_min_size(Pos2::ZERO, egui::vec2(312.0, BOX_HEIGHT));
+        let band = dial_band(cell);
+        assert!((DIAL_INSET - 7.0).abs() < 0.01);
+        assert!((DIAL_BAND_HEIGHT - 42.0).abs() < 0.01);
+        assert!((band.top() - DIAL_INSET).abs() < 0.01);
+        assert!((band.bottom() - (BOX_HEIGHT - DIAL_INSET)).abs() < 0.01);
+        assert!((band.height() - DIAL_BAND_HEIGHT).abs() < 0.01);
+        assert!((band.width() - cell.width()).abs() < 0.01);
     }
 
     #[test]
