@@ -657,6 +657,10 @@ fn the_sampler_face_fits_the_smallest_window() {
     assert!(!device.outer.intersects(pattern.outer));
     for cell in [
         pattern.clear,
+        pattern.grid_selector,
+        pattern.grid_down,
+        pattern.grid_display,
+        pattern.grid_up,
         pattern.octave_selector,
         pattern.octave_down,
         pattern.octave_display,
@@ -878,6 +882,10 @@ fn shuffle_turns_at_each_faces_placed_control_and_shared_cells_fit_the_rich_face
     let device = device_box::layout(&l, DeviceKind::Sampler);
     for cell in [
         pattern.clear,
+        pattern.grid_selector,
+        pattern.grid_down,
+        pattern.grid_display,
+        pattern.grid_up,
         pattern.octave_selector,
         pattern.octave_down,
         pattern.octave_display,

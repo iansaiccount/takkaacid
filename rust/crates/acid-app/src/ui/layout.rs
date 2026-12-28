@@ -967,7 +967,11 @@ mod alignment_tests {
                 face.diameter
             );
         }
-        for cell in [pattern.clear, pattern.octave_selector, pattern.reverse] {
+        for cell in [
+            pattern.grid_selector,
+            pattern.octave_selector,
+            pattern.reverse,
+        ] {
             assert!(
                 (cell.height() - 42.0).abs() < 0.01,
                 "PATTERN key height: {}",
@@ -976,6 +980,12 @@ mod alignment_tests {
             assert!(
                 pattern.outer.contains_rect(cell),
                 "a PATTERN key escapes the box: {cell:?}"
+            );
+        }
+        for cell in [pattern.grid_up, pattern.grid_down, pattern.grid_display] {
+            assert!(
+                pattern.grid_selector.contains_rect(cell),
+                "a grid selector part escapes its cell: {cell:?}"
             );
         }
         for cell in [
@@ -988,6 +998,11 @@ mod alignment_tests {
                 "an octave selector part escapes its cell: {cell:?}"
             );
         }
+        assert!(
+            (pattern.clear.height() - 14.0).abs() < 0.01,
+            "CLEAR is a heading spare key: {}",
+            pattern.clear.height()
+        );
         assert!(
             (box_rect.now.height() - box_rect.repeat_random.height()).abs() < 0.01,
             "NOW is the same height as REPEAT RANDOM: {} vs {}",

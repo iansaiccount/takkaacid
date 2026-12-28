@@ -229,6 +229,19 @@ fn the_grid_key_cycles_the_catalogue() {
     assert_eq!(Grid::EighthTriplet.next(), Grid::Sixteenth);
 }
 
+/// The selector's down arrow walks the same catalogue backwards and wraps opposite the key's cycle, so a step back
+/// undoes a step forward from every grid.
+#[test]
+fn the_grid_arrow_steps_the_catalogue_backwards() {
+    assert_eq!(Grid::Sixteenth.previous(), Grid::EighthTriplet);
+    assert_eq!(Grid::ThirtySecond.previous(), Grid::Sixteenth);
+    assert_eq!(Grid::EighthTriplet.previous(), Grid::ThirtySecond);
+    for grid in Grid::ALL {
+        assert_eq!(grid.next().previous(), grid);
+        assert_eq!(grid.previous().next(), grid);
+    }
+}
+
 /// A press to a narrower grid rests whatever falls outside the new bar, and the status line counts what that cost in
 /// steps that *sounded*, not slots that stopped being drawn — a rest that falls outside has cost the player nothing.
 #[test]

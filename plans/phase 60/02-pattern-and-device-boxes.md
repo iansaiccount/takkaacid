@@ -411,5 +411,30 @@ technical debt.
   `cargo nextest run --workspace` (2883 passed, 1 skipped), clippy `-D warnings`, `cargo fmt --check`,
   `./docs/guide/check.sh` (`guide: ok`) all green. Commit: `193cee2` (`Label the samplers' stretch-off mode TAPE and
   document the REPITCH/STRETCH matrix`).
+- **Player layout refinement (sixth review: PATTERN grid selector)** — done: the player asked to turn the grid
+  control into a BARS/OCT-style selector in the PATTERN box where CLEAR had been, and move CLEAR back to the small
+  bottom-left key. PATTERN's top row is still `cells(main_top, 2)`: left cell is now the **grid selector**
+  (`PatternBoxLayout.{grid_selector, grid_up, grid_down, grid_display}` via `arrow_selector::layout`, arrow ids
+  `pattern-grid-up`/`pattern-grid-down`, tips `Control::Grid` on arrows and well, **not learnable** — no outline/pick and
+  clicks ignored while learning), right cell is the unchanged octave selector. The grid well paints `state.pattern.grid.name()`
+  (`1/16`/`1/32`/`1/8T`) and caption `GRID`, dim at `Sixteenth` and `led_accent` otherwise. `CLEAR` is back in
+  `section.spares[0]` as the old small `boxed::paint_key_revealed` key (id `clear-pattern`, `CLEAR`/`CLEAR?`, lit=armed,
+  `shortcuts::mnemonic(Control::Clear, shift, ctrl)`, two-click `actions::clear`); CHOPPER `RESET` stays `spares[1]`.
+  Bottom row unchanged except SHUFFLE now sits under the GRID selector and `REVERSE.width() == octave_selector.width() ==
+  grid_selector.width()`. Grid changes have one implementation: `actions::apply_grid` private behind `actions::grid`
+  (next) and `actions::grid_previous` (down); `acid-core` gained an exhaustive `Grid::previous()` wrapping `Grid::ALL`
+  backwards with inverse tests. `arrow_selector::paint_well` now measures value+caption and shrinks both together when they
+  overflow the padded well width (gap `2 * unit`); TR/OCT already fit and are unchanged, BARS measured ~4.8 px over its
+  padded width and now fits cleanly, and GRID fits at 0.65x/1.0x/1.6x. The transport row's old `GRID` key and well are
+  untouched (temporary duplicate with the PATTERN selector, same technical debt as the transpose/reverse copies). Tests:
+  `pattern_box` unit geometry (two top selectors, grid arrows/well inside, REVERSE/OCT/GRID equal widths, SHUFFLE under
+  GRID, CLEAR == spares[0], RESET == spares[1]); `acid-core` `Grid::previous` inverse/cycle test; `pattern_box_live`
+  (CLEAR small spare at spares[0] two-click + Shift mnemonic underline, GRID selector arrows step/wrap/notice/held/dirty/
+  disarm, well value+accent colour, non-learnable + tip no action while choosing/listening, value+caption fit no overlap at
+  0.65x/1.0x/1.6x, fit/no overlap at 700x400/0.65x/1.0x/1.6x, transport-row GRID/well unchanged, CHOPPER RESET, DRUMS
+  none); updated `layout`, `face_groups_live`, `sampler_live`, `clear_live` and `grid_live` comments. No guide/help/
+  screenshot changes. Gates: `cargo nextest run --workspace` (2887 passed, 1 skipped), clippy `-D warnings`,
+  `cargo fmt --check`, `./docs/guide/check.sh` (`guide: ok`) all green. Commit:
+  `Add the PATTERN GRID selector and restore CLEAR as the small spare key`.
 - **Task 4 (Guide, pins, help, screenshots)** — not started (screenshots blocked on player check).
 - **Task 5 (Review, fixes, PR)** — not started.

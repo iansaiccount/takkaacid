@@ -60,7 +60,7 @@ fn grid_key() -> Pos2 {
     transport::cell(layout(screen()).transport, Cell::Grid).center()
 }
 
-/// The CLEAR key, from the performance row's catalogue.
+/// The CLEAR key, from the PATTERN box's heading spare slot.
 fn clear_key() -> Pos2 {
     pattern_box::layout(&layout(screen()), DeviceKind::Acid)
         .clear

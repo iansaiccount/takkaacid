@@ -1,7 +1,7 @@
 //! The BARS-style arrow selector shared by `RANDOM`'s `BARS` cadence picker and `DEVICE`'s transpose selector:
 //! two stacked arrow keys on the left and a recessed value well on the right, all the cell's height.
 
-use eframe::egui::{self, Align2, Color32, Painter, Pos2, Rect, vec2};
+use eframe::egui::{self, Align2, Color32, FontId, Painter, Pos2, Rect, vec2};
 
 use super::{boxed, stepper, theme};
 
@@ -49,7 +49,43 @@ pub fn paint_arrow(
     }
 }
 
-/// Paint the selector's recessed value well: `value` left-aligned in `value_color`, `caption` right-aligned dim.
+/// The width the painter gives `text` at `font`.
+fn advance(painter: &Painter, text: &str, font: &FontId) -> f32 {
+    painter
+        .layout_no_wrap(text.to_string(), font.clone(), Color32::PLACEHOLDER)
+        .rect
+        .width()
+}
+
+/// The font that fits `value` and `caption` side by side across `available`, shrinking both together only when the base
+/// font would make them collide. One font keeps the pair on the same baseline and weight, and a pair that already fits
+/// keeps the base font untouched so the BARS/TR/OCT wells look exactly as they did.
+fn well_font(
+    painter: &Painter,
+    value: &str,
+    caption: &str,
+    base: FontId,
+    available: f32,
+    gap: f32,
+) -> FontId {
+    let width = advance(painter, value, &base) + advance(painter, caption, &base);
+    if width <= available || width <= 0.0 || available <= 0.0 {
+        return base;
+    }
+    let room = (available - gap).max(0.0);
+    let mut size = (base.size * room / width).max(1.0);
+    let mut font = FontId::new(size, base.family.clone());
+    // The proportional advance is not exactly linear in size, so re-measure once and settle the residual.
+    let measured = advance(painter, value, &font) + advance(painter, caption, &font);
+    if measured > room && measured > 0.0 {
+        size = (size * room / measured).max(1.0);
+        font = FontId::new(size, base.family);
+    }
+    font
+}
+
+/// Paint the selector's recessed value well: `value` left-aligned in `value_color`, `caption` right-aligned dim. Both
+/// shrink together when a long pair (like `1/16` and `GRID`) would otherwise overlap across the well.
 #[allow(clippy::too_many_arguments)]
 pub fn paint_well(
     painter: &Painter,
@@ -67,9 +103,17 @@ pub fn paint_well(
         p.silkscreen_stroke(scale),
         egui::StrokeKind::Inside,
     );
-    let font = theme::legend((rect.height() * 0.45).max(8.0 * scale));
+    let base = theme::legend((rect.height() * 0.45).max(8.0 * scale));
     let unit = (rect.height() / boxed::DIAL_BAND_HEIGHT).max(0.0);
     let pad = 6.0 * unit;
+    let font = well_font(
+        painter,
+        value,
+        caption,
+        base,
+        rect.width() - 2.0 * pad,
+        2.0 * unit,
+    );
     painter.text(
         Pos2::new(rect.left() + pad, rect.center().y),
         Align2::LEFT_CENTER,

@@ -1,13 +1,15 @@
 //! The bordered `PATTERN` section in the performance band.
 //!
-//! One knob-column wide and two LFO boxes tall, directly under `LFO1`: the heading column carries the title and the
-//! CHOPPER's `RESET` in the spare slot the LFO boxes keep `DEST` in, the top row holds `CLEAR` beside the BARS-style
-//! octave selector (`OCT` arrows and value well), and the bottom row holds the `SHUFFLE` dial and the `REVERSE` key.
-//! `DRUMS` has no section.
+//! One knob-column wide and two LFO boxes tall, directly under `LFO1`: the heading column carries the title, `CLEAR` in
+//! the spare slot the LFO boxes keep `SHAPE` in and the CHOPPER's `RESET` in `DEST`'s; the top row holds the BARS-style
+//! grid selector (`GRID` arrows and value well) beside the octave selector (`OCT`), and the bottom row holds the
+//! `SHUFFLE` dial and the `REVERSE` key. `DRUMS` has no section.
 
 use std::sync::Arc;
 
 use eframe::egui::{self, Pos2, Rect, Ui, vec2};
+
+use acid_core::pattern::Grid;
 
 use crate::device::DeviceKind;
 use crate::midi;
@@ -16,7 +18,7 @@ use crate::state::SharedState;
 use super::controls::{Key, learn_pick, switch_key};
 use super::{
     PanelState, actions, arrow_selector, boxed, clear, layout, learn, panel, random_box,
-    section_box, theme, tips, transport,
+    section_box, shortcuts, theme, tips, transport,
 };
 
 /// The `PATTERN` box's geometry, in window pixels. Every field is `Rect::NOTHING` on `DRUMS`.
@@ -26,6 +28,10 @@ pub struct PatternBoxLayout {
     pub heading: Rect,
     pub clear: Rect,
     pub reset: Rect,
+    pub grid_selector: Rect,
+    pub grid_down: Rect,
+    pub grid_display: Rect,
+    pub grid_up: Rect,
     pub octave_selector: Rect,
     pub octave_down: Rect,
     pub octave_display: Rect,
@@ -40,6 +46,10 @@ fn empty() -> PatternBoxLayout {
         heading: Rect::NOTHING,
         clear: Rect::NOTHING,
         reset: Rect::NOTHING,
+        grid_selector: Rect::NOTHING,
+        grid_down: Rect::NOTHING,
+        grid_display: Rect::NOTHING,
+        grid_up: Rect::NOTHING,
         octave_selector: Rect::NOTHING,
         octave_down: Rect::NOTHING,
         octave_display: Rect::NOTHING,
@@ -52,9 +62,10 @@ fn empty() -> PatternBoxLayout {
 /// Lay the `PATTERN` section out inside the performance band for `kind`.
 ///
 /// The box is the middle column of the performance band's three sections (under `LFO1`). Both rows split the main area
-/// into two equal cells: the top row holds `CLEAR` and the octave selector (two stacked arrow keys and a value well),
-/// and the bottom row holds the `SHUFFLE` dial cell and `REVERSE` at the top row's 42 design-px key height, centred. The
-/// CHOPPER's `RESET` stays in the heading column's second spare key. `DRUMS` gets an empty layout.
+/// into two equal cells: the top row holds the grid selector under `SHUFFLE` and the octave selector under `REVERSE`,
+/// each two stacked arrow keys and a value well; the bottom row holds the `SHUFFLE` dial cell and `REVERSE` at the top
+/// row's 42 design-px key height, centred. `CLEAR` sits in the heading column's first spare key and the CHOPPER's
+/// `RESET` in the second. `DRUMS` gets an empty layout.
 pub fn layout(l: &layout::PanelLayout, kind: DeviceKind) -> PatternBoxLayout {
     match kind {
         DeviceKind::Drums => empty(),
@@ -77,16 +88,21 @@ pub fn layout(l: &layout::PanelLayout, kind: DeviceKind) -> PatternBoxLayout {
                 ),
                 vec2(bottom[1].width(), key_height),
             );
-            let arrows = arrow_selector::layout(top[1]);
+            let grid_arrows = arrow_selector::layout(top[0]);
+            let octave_arrows = arrow_selector::layout(top[1]);
             PatternBoxLayout {
                 outer: section.outer,
                 heading: section.heading,
-                clear: top[0],
+                clear: section.spares[0],
                 reset: section.spares[1],
+                grid_selector: top[0],
+                grid_down: grid_arrows.down,
+                grid_display: grid_arrows.display,
+                grid_up: grid_arrows.up,
                 octave_selector: top[1],
-                octave_down: arrows.down,
-                octave_display: arrows.display,
-                octave_up: arrows.up,
+                octave_down: octave_arrows.down,
+                octave_display: octave_arrows.display,
+                octave_up: octave_arrows.up,
                 shuffle: bottom[0],
                 reverse,
             }
@@ -116,11 +132,12 @@ pub(super) fn draw(
     let performance = Arc::clone(&state.performance);
     let now = std::time::Instant::now();
 
-    draw_clear(state, shared, ui, b.clear, p, learning, now);
+    draw_clear(state, shared, ui, b.clear, s, p, learning, now);
     if matches!(kind, DeviceKind::Chopper) {
         draw_reset(state, shared, ui, b.reset, s, p, learning);
     }
 
+    draw_grid_selector(state, shared, ui, &b, s, p, learning);
     draw_octave_selector(state, shared, ui, &b, s, p, device, learning, &performance);
 
     draw_shuffle(
@@ -148,31 +165,39 @@ pub(super) fn draw(
     );
 }
 
-/// `CLEAR` in the top row's left cell: a normal key, still two clicks to empty and still disarmed by any edit.
+/// `CLEAR` in the heading column's first spare slot: a small key like an LFO's `SHAPE`, still two clicks to empty.
+#[allow(clippy::too_many_arguments)]
 fn draw_clear(
     state: &mut PanelState,
     shared: &SharedState,
     ui: &mut Ui,
     rect: Rect,
+    s: f32,
     p: &theme::Palette,
     learning: bool,
     now: std::time::Instant,
 ) {
     let armed = clear::is_armed(state.clear_armed_at, now);
-    if switch_key(
-        ui,
-        state,
-        Key {
-            id: "clear-pattern",
-            rect,
-            label: if armed { "CLEAR?" } else { "CLEAR" },
-            lit: armed,
-            control: tips::Control::Clear,
-            target: None,
-        },
+    let response = ui.interact(
+        rect,
+        ui.scope_id().with("clear-pattern"),
+        egui::Sense::click(),
+    );
+    let (shift, ctrl) = ui.input(|input| (input.modifiers.shift, input.modifiers.ctrl));
+    boxed::paint_key_revealed(
+        ui.painter(),
+        rect,
+        if armed { "CLEAR?" } else { "CLEAR" },
+        armed,
+        s,
         p,
-    ) && !learning
-    {
+        shortcuts::mnemonic(tips::Control::Clear, shift, ctrl),
+    );
+    if response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    tips::hover(&response, state.help(), tips::Control::Clear);
+    if response.clicked() && !learning {
         actions::clear(state, shared, now);
     }
 }
@@ -230,6 +255,55 @@ pub fn octave_value(pattern: &acid_core::pattern::Pattern, note_face: bool) -> O
     midis.sort_unstable();
     let middle = midis[midis.len() / 2];
     Some(((middle - 12).div_euclid(12)).clamp(i32::from(i8::MIN), i32::from(i8::MAX)) as i8)
+}
+
+/// The BARS-style grid selector: two stacked arrow keys (`GRID` forward/back, not learnable) and the value well.
+fn draw_grid_selector(
+    state: &mut PanelState,
+    shared: &SharedState,
+    ui: &mut Ui,
+    b: &PatternBoxLayout,
+    s: f32,
+    p: &theme::Palette,
+    learning: bool,
+) {
+    for (rect, id, up, forward) in [
+        (b.grid_up, "pattern-grid-up", true, true),
+        (b.grid_down, "pattern-grid-down", false, false),
+    ] {
+        let response = ui.interact(rect, ui.scope_id().with(id), egui::Sense::click());
+        let scale = transport::key_scale(rect);
+        arrow_selector::paint_arrow(ui.painter(), rect, up, response.hovered(), scale, p);
+        tips::hover(&response, state.help(), tips::Control::Grid);
+        if response.clicked() && !learning {
+            if forward {
+                actions::grid(state, shared);
+            } else {
+                actions::grid_previous(state, shared);
+            }
+        }
+    }
+
+    let grid = state.pattern.grid;
+    let colour = match grid {
+        Grid::Sixteenth => p.silkscreen_dim,
+        Grid::ThirtySecond | Grid::EighthTriplet => p.led_accent,
+    };
+    let display = ui.interact(
+        b.grid_display,
+        ui.scope_id().with("pattern-grid-display"),
+        egui::Sense::hover(),
+    );
+    tips::hover(&display, state.help(), tips::Control::Grid);
+    arrow_selector::paint_well(
+        ui.painter(),
+        b.grid_display,
+        grid.name(),
+        colour,
+        "GRID",
+        s,
+        p,
+    );
 }
 
 /// The BARS-style octave selector: two stacked arrow keys (`OCT +`/`OCT -`, learnable) and the value well.
@@ -397,10 +471,9 @@ mod tests {
         let l = layout::layout(window(1.0));
         let b = layout(&l, DeviceKind::Acid);
         let s = section_box::section(&l, section_box::Column::Pattern);
-        let top = section_box::cells(s.main_top, 2);
         assert_eq!(b.outer, s.outer);
         assert_eq!(b.heading, s.heading);
-        assert_eq!(b.clear, top[0]);
+        assert_eq!(b.clear, s.spares[0]);
         assert_eq!(b.reset, s.spares[1]);
         assert!((b.outer.width() - 312.0).abs() < 0.05);
         assert!((b.outer.height() - 112.0).abs() < 0.05);
@@ -409,14 +482,21 @@ mod tests {
     }
 
     #[test]
-    fn clear_and_the_octave_selector_are_the_top_row_and_shuffle_and_reverse_the_bottom_row() {
+    fn grid_and_octave_selectors_are_the_top_row_and_shuffle_and_reverse_the_bottom_row() {
         for factor in [0.65, 1.0, 1.6] {
             let l = layout::layout(window(factor));
             let b = layout(&l, DeviceKind::Acid);
             let s = section_box::section(&l, section_box::Column::Pattern);
             let top = section_box::cells(s.main_top, 2);
-            assert_eq!(b.clear, top[0]);
+            assert_eq!(b.grid_selector, top[0]);
             assert_eq!(b.octave_selector, top[1]);
+            let grid_arrows = arrow_selector::layout(b.grid_selector);
+            assert_eq!(b.grid_up, grid_arrows.up);
+            assert_eq!(b.grid_down, grid_arrows.down);
+            assert_eq!(b.grid_display, grid_arrows.display);
+            assert!(b.grid_selector.contains_rect(b.grid_up));
+            assert!(b.grid_selector.contains_rect(b.grid_down));
+            assert!(b.grid_selector.contains_rect(b.grid_display));
             let arrows = arrow_selector::layout(b.octave_selector);
             assert_eq!(b.octave_up, arrows.up);
             assert_eq!(b.octave_down, arrows.down);
@@ -430,17 +510,24 @@ mod tests {
             assert!((b.reverse.width() - bottom[1].width()).abs() < 0.05);
             assert!((b.reverse.height() - s.main_top.height()).abs() < 0.05);
             assert!((b.reverse.center().y - s.main_bottom.center().y).abs() < 0.05);
-            // Both rows split the same x range into equal cells: REVERSE is exactly as wide as the octave selector
-            // (as DEVICE's HI-Q/LIVE pair is to its TR selector), and SHUFFLE sits directly under CLEAR.
-            assert_eq!(b.reverse.width(), b.octave_selector.width());
-            assert_eq!(b.clear.left(), b.shuffle.left());
-            assert_eq!(b.clear.right(), b.shuffle.right());
-            assert!((b.clear.height() - s.main_top.height()).abs() < 0.05);
-            assert!(!s.heading.intersects(b.clear));
+            // Both rows split the same x range into equal cells: REVERSE, OCT and GRID are all exactly as wide as each
+            // other, and SHUFFLE sits directly under the GRID selector.
+            assert!((b.reverse.width() - b.octave_selector.width()).abs() < 0.05);
+            assert!((b.grid_selector.width() - b.octave_selector.width()).abs() < 0.05);
+            assert!((b.grid_selector.left() - b.shuffle.left()).abs() < 0.05);
+            assert!((b.grid_selector.right() - b.shuffle.right()).abs() < 0.05);
+            assert!((b.clear.height() - s.spares[0].height()).abs() < 0.05);
+            assert!((b.clear.height() - 14.0 * factor).abs() < 0.05);
+            assert!(s.heading.contains_rect(b.clear));
             assert!(s.heading.contains_rect(b.reset));
+            assert_eq!(b.reset, s.spares[1]);
             for rect in [
                 b.clear,
                 b.reset,
+                b.grid_selector,
+                b.grid_down,
+                b.grid_display,
+                b.grid_up,
                 b.octave_selector,
                 b.octave_down,
                 b.octave_display,
@@ -453,7 +540,8 @@ mod tests {
                     "a PATTERN control escapes its box at {factor}x: {rect:?}"
                 );
             }
-            assert!(!b.clear.intersects(b.octave_selector));
+            assert!(!b.clear.intersects(b.grid_selector));
+            assert!(!b.grid_selector.intersects(b.octave_selector));
             assert!(!b.shuffle.intersects(b.reverse));
         }
     }
