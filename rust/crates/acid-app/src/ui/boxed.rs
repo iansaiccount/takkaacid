@@ -47,17 +47,29 @@ pub fn heading_width(inner_width: f32) -> f32 {
     inner_width * HEADING_FRACTION
 }
 
+/// The width of one of the three spare keys under a heading column `heading_width` wide.
+pub fn spare_width(heading_width: f32) -> f32 {
+    ((heading_width - 2.0 * theme::GAP) / 3.0).max(0.0)
+}
+
+/// One spare key at `index` of three under a heading whose left edge is `left` and whose width is `heading_width`,
+/// for a box whose outer rect is `outer` and whose design unit is `unit`.
+///
+/// [`spare_keys`] builds its three from this, and a box that draws only one spare key at the same size and inset (the
+/// RANDOM box's MONO/POLY key) calls it with the heading width it shares with an LFO box.
+pub fn spare_key(outer: Rect, left: f32, heading_width: f32, unit: f32, index: usize) -> Rect {
+    let height = SPARE_HEIGHT * unit;
+    let width = spare_width(heading_width);
+    let bottom = outer.bottom() - SPARE_BOTTOM_INSET * unit;
+    let top = bottom - height;
+    let x = left + index as f32 * (width + theme::GAP);
+    Rect::from_min_max(Pos2::new(x, top), Pos2::new(x + width, bottom))
+}
+
 /// The three small spare keys at the bottom-left of a box's heading column, for a box whose outer rect is `outer`,
 /// whose heading column is `heading` and whose design unit is `unit`.
 pub fn spare_keys(outer: Rect, heading: Rect, unit: f32) -> [Rect; 3] {
-    let height = SPARE_HEIGHT * unit;
-    let width = ((heading.width() - 2.0 * theme::GAP) / 3.0).max(0.0);
-    let bottom = outer.bottom() - SPARE_BOTTOM_INSET * unit;
-    let top = bottom - height;
-    std::array::from_fn(|index| {
-        let x = heading.left() + index as f32 * (width + theme::GAP);
-        Rect::from_min_max(Pos2::new(x, top), Pos2::new(x + width, bottom))
-    })
+    std::array::from_fn(|index| spare_key(outer, heading.left(), heading.width(), unit, index))
 }
 
 /// The furniture of one boxed control row.

@@ -7,6 +7,10 @@
 
 use eframe::egui::Response;
 
+use crate::device::DeviceKind;
+
+use super::randomise::RandomMode;
+
 /// What a control does, and the key that does the same thing.
 ///
 /// `shortcut` is `None` for anything with no key: the knobs are drag-and-wheel only, and inventing a key for them would
@@ -160,8 +164,8 @@ catalogue! {
     OctaveDown => Tip { title: "OCT -", what: "Moves the whole pattern an octave down. Notes below the range play as rests.", shortcut: None },
     OctaveUp => Tip { title: "OCT +", what: "Moves the whole pattern an octave up. Notes above the range play as rests.", shortcut: None },
     Shuffle => Tip { title: "SHUFFLE", what: "Pushes every second step late as the knob comes up. LEARN can give it a controller.", shortcut: None },
-    Randomise => Tip { title: "NOW", what: "Generate a random pattern now: a line on the 303 and sampler, a chord progression on a PolySampler or FM machine. Accents and slides stay.", shortcut: Some("shift+R: generate a random pattern now") },
-    Density => Tip { title: "DENSITY", what: "How full NOW makes a pattern: sparse at the left, dense at the right. On a roll face it chooses between two, four or eight chords across the bar.", shortcut: None },
+    Randomise => Tip { title: "NOW", what: "Generate a random pattern now: steps on the 303 and sampler, slices on the CHOPPER, and on the roll faces a chord progression in POLY or a single-note lead line in MONO. Accents and slides stay.", shortcut: Some("shift+R: generate a random pattern now") },
+    Density => Tip { title: "DENSITY", what: "How full NOW makes a pattern: sparse at the left, dense at the right. On a roll face in POLY it runs from a couple of chords up to one per grid cell; in MONO it sets how many cells hold a note.", shortcut: None },
     Scale => Tip { title: "SCALE", what: "Which notes NOW may use, rooted on C. Turning it never changes the pattern in front of you.", shortcut: None },
     /// The BPM readout.
     Tempo => Tip { title: "TEMPO", what: "How fast the sequencer runs, in BPM. Click it while LEARN is picking to teach a controller.", shortcut: Some("shift+up / down arrow: one BPM faster or slower") },
@@ -294,7 +298,7 @@ catalogue! {
     SampleQualityLive => Tip { title: "LIVE STRETCH", what: "LIVE stretch quality: the default and lighter-in-use WSOLA stretch engine per voice in the audio callback. The spectral workspace memory is still reserved per sample-player voice once the option exists (~0.6 MB each), so pick HI-Q when strings and pads matter more than CPU. With STRETCH off the sample plays as tape in either quality. Click to switch to HI-Q.", shortcut: None },
     SampleStretch => Tip { title: "STRETCH MODE", what: "When on, tempo sets the sample's duration while the keyboard, TUNING and transpose set its pitch, so a 1/16th sample stays a 1/16th at every tempo. The key reads TAPE while off and STRETCH while lit. The QUALITY key beside it picks LIVE or HI-Q; with STRETCH off the sample plays like tape in either quality: pitch and speed move together.", shortcut: None },
     ChopperSpeedMode => Tip { title: "SPEED MODE", what: "Tape-style SPEED mode: SPEED and the tempo repitch the break like a tape, so the note you play picks the slice rather than its pitch. Click to switch to STRETCH.", shortcut: None },
-    RepeatRandom => Tip { title: "REPEAT RANDOM", what: "When on, every BARS bars re-rolls the live pattern: the CHOPPER re-chops slices by AMOUNT, and the 303 and roll faces roll a fresh pattern from the RANDOM box's DENSITY and SCALE. Bars in between play unchanged. Turning it off commits the evolved pattern like a hand edit, so it saves.", shortcut: Some("shift+N: toggle REPEAT RANDOM") },
+    RepeatRandom => Tip { title: "REPEAT RANDOM", what: "When on, every BARS bars re-rolls the live pattern: the CHOPPER re-chops slices by AMOUNT, and the 303, sampler and roll faces roll a fresh pattern from the RANDOM box's DENSITY and SCALE, chords or a lead line by the roll mode. Bars in between play unchanged. Turning it off commits the evolved pattern like a hand edit, so it saves.", shortcut: Some("shift+N: toggle REPEAT RANDOM") },
     RepeatRandomBars => Tip { title: "BARS", what: "How many bars pass between REPEAT RANDOM's rolls: one fires every bar, sixteen every sixteenth. Click the arrows to step from 1 to 16.", shortcut: None },
     ChopperAmount => Tip { title: "AMOUNT", what: "How much the RANDOM box's REPEAT RANDOM changes when it fires: at the left nothing moves, at the right every step re-rolls its slice and gate.", shortcut: None },
     ChopperReset => Tip { title: "RESET PATTERN", what: "Puts the pattern back to the whole break playing in order: slice 1 on cell 1, slice 2 on cell 2, and so on.", shortcut: None },
@@ -489,6 +493,195 @@ pub fn hover(response: &Response, wants_help: bool, control: Control) {
     hover_with(response, wants_help, control, None);
 }
 
+/// Attach a computed tip's help to its response, if the player wants help: for controls whose words depend on the
+/// device or on a mode rather than on the one static catalogue entry.
+pub fn hover_tip(response: &Response, wants_help: bool, tip: Tip) {
+    hover_tip_with(response, wants_help, tip, None);
+}
+
+/// The same, with one computed line — see [`Tip::text_with`].
+pub fn hover_tip_with(response: &Response, wants_help: bool, tip: Tip, detail: Option<&str>) {
+    if wants_help {
+        response.clone().on_hover_text(tip.text_with(detail));
+    }
+}
+
+/// Attach a computed tip's help with its current value on a `Value: ...` line. Nothing is formatted when help is off.
+pub fn hover_tip_value(
+    response: &Response,
+    wants_help: bool,
+    tip: Tip,
+    value: impl FnOnce() -> String,
+) {
+    if !wants_help {
+        return;
+    }
+    let line = format!("Value: {}", value());
+    response.clone().on_hover_text(tip.text_with(Some(&line)));
+}
+
+/// Which kind of roll a face's RANDOM box writes, which its hover help names. `NoBox` is the drum machine, which has
+/// no RANDOM box; its builders fall back to the generic catalogue words.
+#[derive(Copy, Clone)]
+enum RollFace {
+    Steps,
+    Slices,
+    Chords,
+    NoBox,
+}
+
+/// The one mapping from a device kind to the roll its RANDOM box makes. Written out in full so a kind added to the
+/// catalogue must say which words its RANDOM controls wear.
+fn roll_face(kind: DeviceKind) -> RollFace {
+    match kind {
+        DeviceKind::Acid | DeviceKind::Sampler => RollFace::Steps,
+        DeviceKind::Chopper => RollFace::Slices,
+        DeviceKind::PolySampler
+        | DeviceKind::Fm
+        | DeviceKind::Juno
+        | DeviceKind::Tx81z
+        | DeviceKind::RePlayer => RollFace::Chords,
+        DeviceKind::Drums => RollFace::NoBox,
+    }
+}
+
+fn now_tip(what: &'static str) -> Tip {
+    Tip {
+        title: "NOW",
+        what,
+        shortcut: Control::Randomise.tip().shortcut,
+    }
+}
+
+fn density_tip(what: &'static str) -> Tip {
+    Tip {
+        title: "DENSITY",
+        what,
+        shortcut: Control::Density.tip().shortcut,
+    }
+}
+
+fn scale_tip(what: &'static str) -> Tip {
+    Tip {
+        title: "SCALE",
+        what,
+        shortcut: Control::Scale.tip().shortcut,
+    }
+}
+
+fn repeat_tip(what: &'static str) -> Tip {
+    Tip {
+        title: "REPEAT RANDOM",
+        what,
+        shortcut: Control::RepeatRandom.tip().shortcut,
+    }
+}
+
+/// The `NOW` key's words for `kind` in `mode`: steps, slices, a chord progression or a single-note lead line.
+pub fn random_now_tip(kind: DeviceKind, mode: RandomMode) -> Tip {
+    let what = match roll_face(kind) {
+        RollFace::Steps => {
+            "Generate a random step pattern now: which steps sound and what note each plays, in the SCALE's notes. Accents and slides stay."
+        }
+        RollFace::Slices => {
+            "Generate a random slice pattern now: which cells trigger a slice and which slice each plays, as full as DENSITY says. Accents and slides stay."
+        }
+        RollFace::Chords => match mode {
+            RandomMode::Poly => {
+                "Generate a chord progression now: fresh chords in the SCALE's notes, up to one chord per grid cell at full DENSITY. Accents and slides stay."
+            }
+            RandomMode::Mono => {
+                "Generate a single-note lead line now: one note per cell at most, in the SCALE's notes, as full as DENSITY says. Accents and slides stay."
+            }
+        },
+        RollFace::NoBox => return Control::Randomise.tip(),
+    };
+    now_tip(what)
+}
+
+/// The `DENSITY` dial's words for `kind` in `mode`: how full the roll is, what full means on that face.
+pub fn random_density_tip(kind: DeviceKind, mode: RandomMode) -> Tip {
+    let what = match roll_face(kind) {
+        RollFace::Steps => {
+            "How full NOW makes a step pattern: sparse at the left, dense at the right; 0 leaves one guaranteed step and 100% sounds every step."
+        }
+        RollFace::Slices => {
+            "How full NOW and REPEAT RANDOM make a slice pattern: sparse at the left, dense at the right; 0 leaves one guaranteed slice and 100% triggers every cell."
+        }
+        RollFace::Chords => match mode {
+            RandomMode::Poly => {
+                "How full NOW makes a chord progression in POLY: sparse at the left, dense at the right. Low settings give 2 or 4 chords; from there the count climbs to one chord per grid cell at 100%."
+            }
+            RandomMode::Mono => {
+                "How full NOW makes a single-note lead line in MONO: sparse at the left, dense at the right; 0 leaves one guaranteed note and 100% puts a note on every grid cell."
+            }
+        },
+        RollFace::NoBox => return Control::Density.tip(),
+    };
+    density_tip(what)
+}
+
+/// The `SCALE` dial's words for `kind` in `mode`: which notes the roll may use.
+pub fn random_scale_tip(kind: DeviceKind, mode: RandomMode) -> Tip {
+    let what = match roll_face(kind) {
+        RollFace::Steps => {
+            "Which notes NOW may use for the step line, rooted on C. Turning it never changes the pattern in front of you."
+        }
+        RollFace::Slices => {
+            "The CHOPPER has no SCALE dial: its RANDOM box's third cell holds AMOUNT."
+        }
+        RollFace::Chords => match mode {
+            RandomMode::Poly => {
+                "Which notes NOW may use for the chord progression, rooted on C. Turning it never changes the pattern in front of you."
+            }
+            RandomMode::Mono => {
+                "Which notes NOW may use for the single-note lead line, rooted on C. Turning it never changes the pattern in front of you."
+            }
+        },
+        RollFace::NoBox => return Control::Scale.tip(),
+    };
+    scale_tip(what)
+}
+
+/// The `REPEAT RANDOM` key's words for `kind` in `mode`: what each bar wrap re-rolls on that face.
+pub fn repeat_random_tip(kind: DeviceKind, mode: RandomMode) -> Tip {
+    let what = match roll_face(kind) {
+        RollFace::Steps => {
+            "When on, every BARS bars re-rolls the live step pattern from the RANDOM box's DENSITY and SCALE. Bars in between play unchanged. Turning it off commits the evolved pattern like a hand edit, so it saves."
+        }
+        RollFace::Slices => {
+            "When on, every BARS bars re-chops the live pattern's slices by AMOUNT. Bars in between play unchanged. Turning it off commits the evolved pattern like a hand edit, so it saves."
+        }
+        RollFace::Chords => match mode {
+            RandomMode::Poly => {
+                "When on, every BARS bars re-rolls the live chord progression from the RANDOM box's DENSITY and SCALE. Bars in between play unchanged. Turning it off commits the evolved pattern like a hand edit, so it saves."
+            }
+            RandomMode::Mono => {
+                "When on, every BARS bars re-rolls the live single-note lead line from the RANDOM box's DENSITY and SCALE. Bars in between play unchanged. Turning it off commits the evolved pattern like a hand edit, so it saves."
+            }
+        },
+        RollFace::NoBox => return Control::RepeatRandom.tip(),
+    };
+    repeat_tip(what)
+}
+
+/// The MONO/POLY key's words for its current `mode`: what that mode writes and what a click switches to.
+pub fn roll_mode_tip(mode: RandomMode) -> Tip {
+    let what = match mode {
+        RandomMode::Poly => {
+            "In POLY, NOW and REPEAT RANDOM write a chord progression, up to one chord per grid cell at full DENSITY. Click to switch to MONO for a single-note lead line."
+        }
+        RandomMode::Mono => {
+            "In MONO, NOW and REPEAT RANDOM write a single-note lead line, one note per cell at most. Click to switch to POLY for chord progressions up to the grid size."
+        }
+    };
+    Tip {
+        title: mode.label(),
+        what,
+        shortcut: None,
+    }
+}
+
 /// The same, with one computed line — see [`text_with`].
 pub fn hover_with(response: &Response, wants_help: bool, control: Control, detail: Option<&str>) {
     if let Some(text) = text_with(wants_help, control, detail) {
@@ -496,7 +689,7 @@ pub fn hover_with(response: &Response, wants_help: bool, control: Control, detai
     }
 }
 
-/// Attach a knob's help with its current value on a `Value: …` line. Nothing is formatted when help is off.
+/// Attach a knob's help with its current value on a `Value: ...` line. Nothing is formatted when help is off.
 pub fn hover_value(
     response: &Response,
     wants_help: bool,
@@ -1265,6 +1458,155 @@ mod tests {
                 tip.what
             );
         }
+    }
+
+    #[test]
+    fn the_random_box_tips_follow_device_and_mode() {
+        use crate::device::DeviceKind;
+        use crate::ui::randomise::RandomMode;
+
+        for kind in DeviceKind::ALL {
+            for mode in RandomMode::ALL {
+                for tip in [
+                    random_now_tip(kind, mode),
+                    random_density_tip(kind, mode),
+                    random_scale_tip(kind, mode),
+                    repeat_random_tip(kind, mode),
+                ] {
+                    assert!(tip.title.is_ascii(), "{kind:?} {mode:?}: {tip:?}");
+                    assert!(tip.what.is_ascii(), "{kind:?} {mode:?}: {tip:?}");
+                    assert!(
+                        tip.what.split_whitespace().count() >= 3,
+                        "{kind:?} {mode:?}: {tip:?}"
+                    );
+                    assert!(!tip.what.contains("two, four or eight"));
+                    assert!(!tip.what.contains("Polysampler"));
+                }
+            }
+        }
+
+        for kind in [
+            DeviceKind::PolySampler,
+            DeviceKind::Fm,
+            DeviceKind::Juno,
+            DeviceKind::Tx81z,
+            DeviceKind::RePlayer,
+        ] {
+            let poly_now = random_now_tip(kind, RandomMode::Poly);
+            let mono_now = random_now_tip(kind, RandomMode::Mono);
+            assert!(
+                poly_now.what.contains("chord progression"),
+                "{kind:?}: {poly_now:?}"
+            );
+            assert!(
+                mono_now.what.contains("lead line"),
+                "{kind:?}: {mono_now:?}"
+            );
+            assert_ne!(poly_now.what, mono_now.what);
+
+            let poly_density = random_density_tip(kind, RandomMode::Poly);
+            let mono_density = random_density_tip(kind, RandomMode::Mono);
+            assert!(
+                poly_density.what.contains("chord") && poly_density.what.contains("grid"),
+                "{kind:?}: {poly_density:?}"
+            );
+            assert!(
+                mono_density.what.contains("lead line"),
+                "{kind:?}: {mono_density:?}"
+            );
+            assert_ne!(poly_density.what, mono_density.what);
+
+            let poly_repeat = repeat_random_tip(kind, RandomMode::Poly);
+            let mono_repeat = repeat_random_tip(kind, RandomMode::Mono);
+            assert!(
+                poly_repeat.what.contains("chord"),
+                "{kind:?}: {poly_repeat:?}"
+            );
+            assert!(
+                mono_repeat.what.contains("lead line"),
+                "{kind:?}: {mono_repeat:?}"
+            );
+            assert_ne!(poly_repeat.what, mono_repeat.what);
+        }
+
+        for kind in [DeviceKind::Acid, DeviceKind::Sampler] {
+            assert!(random_now_tip(kind, RandomMode::Poly).what.contains("step"));
+            assert!(
+                random_density_tip(kind, RandomMode::Poly)
+                    .what
+                    .contains("step")
+            );
+            assert!(
+                repeat_random_tip(kind, RandomMode::Poly)
+                    .what
+                    .contains("step")
+            );
+            for mode in RandomMode::ALL {
+                assert!(
+                    !random_now_tip(kind, mode)
+                        .what
+                        .contains("chord progression")
+                );
+                assert!(!random_now_tip(kind, mode).what.contains("lead line"));
+            }
+        }
+
+        let chopper_now = random_now_tip(DeviceKind::Chopper, RandomMode::Poly);
+        assert!(chopper_now.what.contains("slice"), "{chopper_now:?}");
+        assert!(
+            random_density_tip(DeviceKind::Chopper, RandomMode::Poly)
+                .what
+                .contains("slice")
+        );
+        let chopper_repeat = repeat_random_tip(DeviceKind::Chopper, RandomMode::Poly);
+        assert!(
+            chopper_repeat.what.contains("slice") && chopper_repeat.what.contains("AMOUNT"),
+            "{chopper_repeat:?}"
+        );
+        for kind in [DeviceKind::Acid, DeviceKind::Sampler] {
+            let tip = random_scale_tip(kind, RandomMode::Poly);
+            assert!(tip.what.contains("NOW"), "{kind:?}: {tip:?}");
+        }
+
+        for mode in RandomMode::ALL {
+            let tip = roll_mode_tip(mode);
+            assert!(tip.title.is_ascii() && tip.what.is_ascii());
+            assert!(
+                tip.what.split_whitespace().count() >= 3,
+                "{mode:?}: {tip:?}"
+            );
+            assert!(
+                tip.what.contains("POLY")
+                    && tip.what.contains("MONO")
+                    && tip.what.contains("Click to switch"),
+                "{mode:?}: {tip:?}"
+            );
+        }
+        let poly_mode = roll_mode_tip(RandomMode::Poly);
+        let mono_mode = roll_mode_tip(RandomMode::Mono);
+        assert_ne!(poly_mode.title, mono_mode.title);
+        assert_ne!(poly_mode.what, mono_mode.what);
+
+        let mut titles: Vec<&str> = vec![
+            Control::Randomise.tip().title,
+            Control::Density.tip().title,
+            Control::Scale.tip().title,
+            Control::RepeatRandom.tip().title,
+            poly_mode.title,
+            mono_mode.title,
+        ];
+        titles.sort_unstable();
+        titles.dedup();
+        assert_eq!(
+            titles.len(),
+            6,
+            "the RANDOM box's tooltip titles are distinct: {titles:?}"
+        );
+
+        assert!(!Control::Density.tip().what.contains("two, four or eight"));
+        assert!(Control::Randomise.tip().what.contains("MONO"));
+        assert!(Control::RepeatRandom.tip().what.contains("roll mode"));
+        assert!(Control::ChopperAmount.tip().what.contains("RANDOM box"));
     }
 
     #[test]

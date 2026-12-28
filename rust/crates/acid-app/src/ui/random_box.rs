@@ -25,7 +25,8 @@ use super::{
 ///
 /// `outer` is the bordered box; the rest are the key or cell rect each control is drawn in. `now` is the `NOW`
 /// key rect — the same height as `repeat_random`, centred in the bottom row's first cell — while `density` and
-/// `scale` are their cells. `outer` is an empty rect on `DRUMS`.
+/// `scale` are their cells. `mode` is the MONO/POLY key at the bottom-left of the heading column, empty on the faces
+/// that do not roll chords and on `DRUMS`. `outer` is an empty rect on `DRUMS`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RandomBoxLayout {
     pub outer: Rect,
@@ -35,6 +36,7 @@ pub struct RandomBoxLayout {
     pub now: Rect,
     pub density: Rect,
     pub scale: Rect,
+    pub mode: Rect,
 }
 
 fn empty() -> RandomBoxLayout {
@@ -46,6 +48,7 @@ fn empty() -> RandomBoxLayout {
         now: Rect::NOTHING,
         density: Rect::NOTHING,
         scale: Rect::NOTHING,
+        mode: Rect::NOTHING,
     }
 }
 
@@ -88,6 +91,21 @@ pub fn layout(l: &layout::PanelLayout, kind: DeviceKind) -> RandomBoxLayout {
                 ),
                 vec2(now_cell.width(), now_height),
             );
+            let mode = if kind.random_chords() {
+                // The mode key sits on the same baseline and has the same size as an LFO box's wave-selector spare
+                // key: a spare key split from an LFO heading column (the RANDOM box shares an LFO box's width), placed
+                // at the RANDOM heading column's bottom-left.
+                let heading_width = boxed::heading_width(section.inner.width());
+                boxed::spare_key(
+                    section.outer,
+                    section.heading.left(),
+                    heading_width,
+                    unit,
+                    0,
+                )
+            } else {
+                Rect::NOTHING
+            };
             RandomBoxLayout {
                 outer: section.outer,
                 heading: section.heading,
@@ -96,6 +114,7 @@ pub fn layout(l: &layout::PanelLayout, kind: DeviceKind) -> RandomBoxLayout {
                 now,
                 density: bottom_cells[1],
                 scale: bottom_cells[2],
+                mode,
             }
         }
     }
@@ -120,6 +139,9 @@ pub(super) fn draw(
 
     boxed::outline(ui.painter(), b.outer, s, p);
     boxed::heading(ui.painter(), b.heading, "RANDOM", "", s, p);
+    if b.mode != Rect::NOTHING {
+        draw_roll_mode_key(state, shared, ui, b.mode, s, p);
+    }
 
     match kind {
         DeviceKind::Drums => return,
@@ -133,7 +155,7 @@ pub(super) fn draw(
         | DeviceKind::Juno
         | DeviceKind::Tx81z
         | DeviceKind::RePlayer => {
-            draw_generic_toggle(state, shared, ui, b.repeat_random, p);
+            draw_generic_toggle(state, shared, ui, b.repeat_random, kind, p);
         }
     }
     draw_bars(kind, state, shared, ui, b, s, p);
@@ -153,9 +175,12 @@ pub(super) fn draw(
         &mut density,
         p,
     );
-    tips::hover_value(&response, state.help(), tips::Control::Density, || {
-        format!("{:.0}%", density.clamp(0.0, 1.0) * 100.0)
-    });
+    tips::hover_tip_value(
+        &response,
+        state.help(),
+        tips::random_density_tip(kind, shared.random_mode()),
+        || format!("{:.0}%", density.clamp(0.0, 1.0) * 100.0),
+    );
     if !learning {
         let next = density.clamp(0.0, 1.0);
         if next != before_density {
@@ -195,9 +220,12 @@ pub(super) fn draw(
                 &mut position,
                 p,
             );
-            tips::hover_value(&response, state.help(), tips::Control::Scale, || {
-                scale::scale_from_position(position).name().to_string()
-            });
+            tips::hover_tip_value(
+                &response,
+                state.help(),
+                tips::random_scale_tip(kind, shared.random_mode()),
+                || scale::scale_from_position(position).name().to_string(),
+            );
             if !learning {
                 if response.dragged() {
                     state.scale_knob = Some(position.clamp(0.0, 1.0));
@@ -217,7 +245,7 @@ pub(super) fn draw(
         }
     }
 
-    if controls::switch_key(
+    if controls::switch_key_tip(
         ui,
         state,
         controls::Key {
@@ -228,10 +256,38 @@ pub(super) fn draw(
             control: tips::Control::Randomise,
             target: None,
         },
+        tips::random_now_tip(kind, shared.random_mode()),
         p,
     ) && !learning
     {
         super::actions::randomise(state, shared);
+    }
+}
+
+/// The MONO/POLY roll-mode key: face-only (no MIDI learn target or outline), bottom-left of the RANDOM heading
+/// column on the five chord-generating faces. `POLY` is the default and unlit; `MONO` is lit.
+fn draw_roll_mode_key(
+    state: &mut PanelState,
+    shared: &SharedState,
+    ui: &mut Ui,
+    rect: Rect,
+    s: f32,
+    p: &theme::Palette,
+) {
+    let mode = shared.random_mode();
+    let response = ui.interact(
+        rect,
+        ui.scope_id().with("random-mode"),
+        egui::Sense::click(),
+    );
+    boxed::paint_key(ui.painter(), rect, mode.label(), mode.lit(), s, p);
+    if response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    tips::hover_tip(&response, state.help(), tips::roll_mode_tip(mode));
+    if response.clicked() && !learn::active(state.learn) {
+        shared.set_random_mode(mode.other());
+        state.dirty = true;
     }
 }
 
@@ -251,7 +307,7 @@ fn draw_chopper_toggle(
     if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
         panel::learn_highlight(ui.painter(), rect, s, p, outline);
     }
-    let clicked = controls::switch_key(
+    let clicked = controls::switch_key_tip(
         ui,
         state,
         controls::Key {
@@ -262,6 +318,7 @@ fn draw_chopper_toggle(
             control: control.tip(),
             target: Some(target),
         },
+        tips::repeat_random_tip(DeviceKind::Chopper, shared.random_mode()),
         p,
     );
     if !clicked {
@@ -282,11 +339,12 @@ fn draw_generic_toggle(
     shared: &SharedState,
     ui: &mut Ui,
     rect: Rect,
+    kind: DeviceKind,
     p: &theme::Palette,
 ) {
     let lit = shared.repeat_random();
     let learning = learn::active(state.learn);
-    let clicked = controls::switch_key(
+    let clicked = controls::switch_key_tip(
         ui,
         state,
         controls::Key {
@@ -297,6 +355,7 @@ fn draw_generic_toggle(
             control: tips::Control::RepeatRandom,
             target: None,
         },
+        tips::repeat_random_tip(kind, shared.random_mode()),
         p,
     );
     if clicked && !learning {

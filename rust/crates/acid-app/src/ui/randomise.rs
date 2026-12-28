@@ -52,6 +52,30 @@ impl RandomMode {
         }
     }
 
+    /// The caption printed on the face key: `POLY` or `MONO`.
+    pub fn label(self) -> &'static str {
+        match self {
+            RandomMode::Poly => "POLY",
+            RandomMode::Mono => "MONO",
+        }
+    }
+
+    /// Whether the face key is lit: `MONO` is the non-default mode, so it lights like an LFO's shape key.
+    pub fn lit(self) -> bool {
+        match self {
+            RandomMode::Poly => false,
+            RandomMode::Mono => true,
+        }
+    }
+
+    /// The other mode, which a click on the face key selects.
+    pub fn other(self) -> Self {
+        match self {
+            RandomMode::Poly => RandomMode::Mono,
+            RandomMode::Mono => RandomMode::Poly,
+        }
+    }
+
     /// The mode a saved `mono` boolean names.
     pub fn from_mono(mono: bool) -> Self {
         match mono {
@@ -1011,7 +1035,16 @@ mod tests {
         assert!(RandomMode::Mono.mono());
         for mode in RandomMode::ALL {
             assert_eq!(RandomMode::from_mono(mode.mono()), mode);
+            assert_eq!(mode.lit(), mode.mono());
+            assert!(mode.label().is_ascii());
+            assert!(!mode.label().is_empty());
         }
+        assert_eq!(RandomMode::Poly.label(), "POLY");
+        assert_eq!(RandomMode::Mono.label(), "MONO");
+        assert!(!RandomMode::Poly.lit());
+        assert!(RandomMode::Mono.lit());
+        assert_eq!(RandomMode::Poly.other(), RandomMode::Mono);
+        assert_eq!(RandomMode::Mono.other(), RandomMode::Poly);
     }
 
     #[test]

@@ -66,6 +66,19 @@ pub(super) fn switch_key(
     key: Key<'_>,
     p: &theme::Palette,
 ) -> bool {
+    let tip = key.control.tip();
+    switch_key_tip(ui, state, key, tip, p)
+}
+
+/// As [`switch_key`], but with a computed tip instead of the catalogue's static one: for controls whose words follow
+/// the device or a mode. The key still wears its mnemonic and learnable-target rules from `key`.
+pub(super) fn switch_key_tip(
+    ui: &mut egui::Ui,
+    state: &PanelState,
+    key: Key<'_>,
+    tip: tips::Tip,
+    p: &theme::Palette,
+) -> bool {
     let (shift, ctrl) = ui.input(|input| (input.modifiers.shift, input.modifiers.ctrl));
     let revealed = shortcuts::mnemonic(key.control, shift, ctrl);
     let label = match revealed {
@@ -86,8 +99,11 @@ pub(super) fn switch_key(
     );
     let clicked = response.clicked();
     match key.target {
-        Some(target) => learn::hover(&response, state, key.control, target),
-        None => tips::hover(&response, state.help(), key.control),
+        Some(target) => {
+            let detail = learn::mapped_detail(state, target);
+            tips::hover_tip_with(&response, state.help(), tip, detail.as_deref());
+        }
+        None => tips::hover_tip(&response, state.help(), tip),
     }
     clicked
 }

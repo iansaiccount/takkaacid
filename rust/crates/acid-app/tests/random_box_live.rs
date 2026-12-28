@@ -4,7 +4,9 @@
 use acid_app::device::DeviceKind;
 use acid_app::state::SharedState;
 use acid_app::ui::layout::{self, layout, scale};
-use acid_app::ui::{PanelState, arrow_selector, boxed, device_box, pattern_box, random_box, theme};
+use acid_app::ui::{
+    PanelState, arrow_selector, boxed, device_box, panel, pattern_box, random_box, theme,
+};
 use eframe::egui::{Context, Event, Modifiers, Pos2, Rect, vec2};
 
 mod common;
@@ -76,6 +78,7 @@ fn the_random_box_is_one_lfo_box_wide_and_two_tall_on_every_non_drum_face() {
             assert_eq!(b.now, Rect::NOTHING);
             assert_eq!(b.density, Rect::NOTHING);
             assert_eq!(b.scale, Rect::NOTHING);
+            assert_eq!(b.mode, Rect::NOTHING, "{kind:?} has no mode key");
 
             let (mut panel, shared) = face(kind);
             let ctx = Context::default();
@@ -126,6 +129,41 @@ fn the_random_box_is_one_lfo_box_wide_and_two_tall_on_every_non_drum_face() {
         assert!(b.outer.contains_rect(b.now));
         assert!(b.outer.contains_rect(b.density));
         assert!(b.outer.contains_rect(b.scale));
+        let lfo_extras = boxed::rects(rows.lfo[0].area).extras[0];
+        if kind.random_chords() {
+            assert!(
+                (b.mode.width() - lfo_extras.width()).abs() < 0.01,
+                "{kind:?}: the mode key is not the LFO spare key's width"
+            );
+            assert!(
+                (b.mode.height() - lfo_extras.height()).abs() < 0.01,
+                "{kind:?}: the mode key is not the LFO spare key's height"
+            );
+            assert!(
+                (b.mode.left() - b.heading.left()).abs() < 0.01,
+                "{kind:?}: the mode key is not at the heading column's left"
+            );
+            assert!(
+                (b.outer.bottom()
+                    - b.mode.bottom()
+                    - (rows.lfo[0].area.bottom() - lfo_extras.bottom()))
+                .abs()
+                    < 0.01,
+                "{kind:?}: the mode key does not share the LFO spare key's bottom inset"
+            );
+            assert!(
+                b.outer.contains_rect(b.mode) && b.heading.contains_rect(b.mode),
+                "{kind:?}: the mode key escapes the RANDOM box or its heading column"
+            );
+            assert!(
+                !b.mode.intersects(b.now)
+                    && !b.mode.intersects(b.density)
+                    && !b.mode.intersects(b.scale),
+                "{kind:?}: the mode key overlaps the bottom row"
+            );
+        } else {
+            assert_eq!(b.mode, Rect::NOTHING, "{kind:?} has no mode key");
+        }
         for row in [
             [b.heading, b.repeat_random, b.bars],
             [b.now, b.density, b.scale],
@@ -211,6 +249,36 @@ fn the_random_box_is_one_lfo_box_wide_and_two_tall_on_every_non_drum_face() {
                 text == wanted && cell.contains_rect(*rect) && rect.center().y <= cell.bottom()
             })
         };
+        if kind.random_chords() {
+            assert!(
+                !title_rect.intersects(b.mode),
+                "{kind:?}: the RANDOM title overlaps the mode key"
+            );
+            assert!(
+                centre_in(b.mode, "POLY"),
+                "{kind:?}: the mode key does not paint POLY at launch"
+            );
+            assert!(
+                !placed
+                    .iter()
+                    .any(|(rect, text)| { text == "MONO" && b.outer.intersects(*rect) }),
+                "{kind:?}: MONO is painted before the key is switched"
+            );
+            assert!(
+                !painted_rects(&output).iter().any(|(rect, colour)| {
+                    *colour == theme::BLACK.led_on
+                        && (rect.center() - b.mode.center()).length() < 1.0
+                }),
+                "{kind:?}: the POLY mode key is lit at launch"
+            );
+        } else {
+            assert!(
+                !placed
+                    .iter()
+                    .any(|(_, text)| text == "POLY" || text == "MONO"),
+                "{kind:?}: a non-chord face paints a roll mode caption"
+            );
+        }
         assert!(
             centre_in(b.repeat_random, "REPEAT RANDOM"),
             "{kind:?}: REPEAT RANDOM is not in its top-row cell"
@@ -297,6 +365,32 @@ fn the_random_box_fits_its_band_and_clears_its_neighbours_at_every_scale() {
                 (b.outer.width() - rows.lfo[0].area.width()).abs() < 0.01,
                 "{kind:?} at {window:?}: box is not one LFO box wide"
             );
+            let lfo_extras = boxed::rects(rows.lfo[0].area).extras[0];
+            if kind.random_chords() {
+                assert!(
+                    b.outer.contains_rect(b.mode) && b.heading.contains_rect(b.mode),
+                    "{kind:?} at {window:?}: mode key escapes the RANDOM box or heading column"
+                );
+                assert!(
+                    (b.mode.width() - lfo_extras.width()).abs() < 0.05
+                        && (b.mode.height() - lfo_extras.height()).abs() < 0.05,
+                    "{kind:?} at {window:?}: mode key is not the LFO spare key's size"
+                );
+                assert!(
+                    !b.mode.intersects(b.now)
+                        && !b.mode.intersects(b.density)
+                        && !b.mode.intersects(b.scale)
+                        && !b.mode.intersects(device.outer)
+                        && !b.mode.intersects(pattern.outer),
+                    "{kind:?} at {window:?}: mode key overlaps another control or box"
+                );
+            } else {
+                assert_eq!(
+                    b.mode,
+                    Rect::NOTHING,
+                    "{kind:?} at {window:?}: no mode key on non-chord faces"
+                );
+            }
             assert!(
                 (b.outer.height()
                     - 2.0 * boxed::BOX_HEIGHT * band.height() / layout::PERFORM_BAND_HEIGHT)
@@ -678,5 +772,222 @@ fn the_chopper_amount_dial_in_the_box_still_learns_and_changes_state() {
     assert!(
         (shared.chopper_amount() - before).abs() > 0.01,
         "turning AMOUNT changes the chopper's amount"
+    );
+}
+
+#[test]
+fn the_roll_mode_caption_fits_its_key_at_every_scale() {
+    for window in [
+        Rect::from_min_size(Pos2::ZERO, vec2(700.0, 400.0)),
+        Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * 0.65),
+        design_screen(),
+        Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * 1.6),
+    ] {
+        let l = layout(window);
+        for kind in [
+            DeviceKind::PolySampler,
+            DeviceKind::Fm,
+            DeviceKind::Juno,
+            DeviceKind::Tx81z,
+            DeviceKind::RePlayer,
+        ] {
+            let (mut panel, shared) = face(kind);
+            let ctx = Context::default();
+            let output = run_frame(&ctx, window, &mut panel, &shared, vec![]);
+            let b = random_box::layout(&l, kind);
+            let placed = painted_text_rects(&output);
+            assert!(
+                placed
+                    .iter()
+                    .any(|(rect, text)| text == "POLY" && b.mode.expand(1.0).contains_rect(*rect)),
+                "{kind:?} at {window:?}: POLY does not fit the mode key {:?}: {placed:?}",
+                b.mode
+            );
+        }
+    }
+}
+
+#[test]
+fn the_roll_mode_key_appears_only_on_the_chord_faces_and_toggles_the_devices_mode() {
+    use acid_app::ui::randomise::RandomMode;
+
+    let screen_rect = design_screen();
+    let l = layout(screen_rect);
+    for kind in DeviceKind::ALL {
+        let (mut panel, shared) = face(kind);
+        let ctx = Context::default();
+        let b = random_box::layout(&l, kind);
+        let output = run_frame(&ctx, screen_rect, &mut panel, &shared, vec![]);
+        let texts = painted_text(&output);
+        if !kind.random_chords() {
+            assert_eq!(b.mode, Rect::NOTHING, "{kind:?}: no mode key");
+            assert!(
+                !texts.iter().any(|text| text == "POLY" || text == "MONO"),
+                "{kind:?}: paints no roll mode caption: {texts:?}"
+            );
+            continue;
+        }
+        assert_ne!(b.mode, Rect::NOTHING, "{kind:?}: mode key rect is empty");
+        assert_eq!(
+            shared.random_mode(),
+            RandomMode::Poly,
+            "{kind:?}: launches POLY"
+        );
+        assert!(
+            painted_text_rects(&output)
+                .iter()
+                .any(|(rect, text)| { text == "POLY" && b.mode.expand(1.0).contains_rect(*rect) }),
+            "{kind:?}: the mode key does not paint POLY at launch"
+        );
+        assert!(
+            painted_rects(&output).iter().any(|(rect, colour)| {
+                *colour == theme::BLACK.key_face
+                    && (rect.center() - b.mode.center()).length() < 1.0
+                    && (rect.width() - b.mode.width()).abs() < 1.0
+            }),
+            "{kind:?}: the POLY mode key is not dark at launch"
+        );
+        assert!(
+            !painted_rects(&output).iter().any(|(rect, colour)| {
+                *colour == theme::BLACK.led_on && (rect.center() - b.mode.center()).length() < 1.0
+            }),
+            "{kind:?}: the POLY mode key is lit at launch"
+        );
+
+        let poly_seen = hover(&ctx, &mut panel, &shared, screen_rect, b.mode.center());
+        let poly_tip = poly_seen.join(" ");
+        assert!(
+            poly_tip.contains("POLY")
+                && poly_tip.contains("MONO")
+                && poly_tip.contains("Click to switch to MONO"),
+            "{kind:?}: POLY mode tip: {poly_tip:?}"
+        );
+        assert!(
+            poly_seen
+                .iter()
+                .filter(|line| line.contains("In POLY") || line.as_str() == "POLY")
+                .all(|line| line.is_ascii()),
+            "{kind:?}: non-ASCII mode tip: {poly_seen:?}"
+        );
+
+        panel.dirty = false;
+        click_in(
+            &ctx,
+            screen_rect,
+            &mut panel,
+            &shared,
+            b.mode.center(),
+            Modifiers::default(),
+        );
+        assert_eq!(
+            shared.random_mode(),
+            RandomMode::Mono,
+            "{kind:?}: clicking the key switches to MONO"
+        );
+        assert!(
+            panel.dirty,
+            "{kind:?}: switching mode marks the session dirty"
+        );
+        let output = run_frame(&ctx, screen_rect, &mut panel, &shared, vec![]);
+        assert!(
+            painted_text_rects(&output)
+                .iter()
+                .any(|(rect, text)| { text == "MONO" && b.mode.expand(1.0).contains_rect(*rect) }),
+            "{kind:?}: the mode key does not paint MONO when lit"
+        );
+        assert!(
+            painted_rects(&output).iter().any(|(rect, colour)| {
+                *colour == theme::BLACK.led_on
+                    && (rect.center() - b.mode.center()).length() < 1.0
+                    && (rect.width() - b.mode.width()).abs() < 1.0
+            }),
+            "{kind:?}: the MONO mode key is not lit"
+        );
+        let mono_tip = hover(&ctx, &mut panel, &shared, screen_rect, b.mode.center()).join(" ");
+        assert!(
+            mono_tip.contains("MONO")
+                && mono_tip.contains("POLY")
+                && mono_tip.contains("Click to switch to POLY"),
+            "{kind:?}: MONO mode tip: {mono_tip:?}"
+        );
+
+        panel.dirty = false;
+        click_in(
+            &ctx,
+            screen_rect,
+            &mut panel,
+            &shared,
+            b.mode.center(),
+            Modifiers::default(),
+        );
+        assert_eq!(
+            shared.random_mode(),
+            RandomMode::Poly,
+            "{kind:?}: clicking the key again returns to POLY"
+        );
+        assert!(
+            panel.dirty,
+            "{kind:?}: switching back marks the session dirty"
+        );
+    }
+}
+
+#[test]
+fn the_roll_mode_key_is_face_only_and_ignores_learn() {
+    use acid_app::ui::learn::Step;
+    use acid_app::ui::randomise::RandomMode;
+
+    let screen_rect = design_screen();
+    let l = layout(screen_rect);
+    let s = scale(screen_rect);
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
+    let ctx = Context::default();
+    let b = random_box::layout(&l, DeviceKind::PolySampler);
+    let target_colour = theme::palette(acid_app::device::Scheme::Black).learn_target;
+
+    panel.learn = Step::Choosing;
+    let frame = run_frame(
+        &ctx,
+        screen_rect,
+        &mut panel,
+        &shared,
+        vec![Event::PointerMoved(b.mode.center())],
+    );
+    let bounds = panel::learn_highlight_bounds(b.mode, s);
+    assert!(
+        !painted_strokes(&frame).iter().any(|(drawn, stroke)| {
+            stroke.color == target_colour
+                && (drawn.center() - bounds.center()).length() < 1.0
+                && (drawn.width() - bounds.width()).abs() < 1.0
+                && (drawn.height() - bounds.height()).abs() < 1.0
+        }),
+        "the mode key wears no learn outline"
+    );
+    panel.dirty = false;
+    click_in(
+        &ctx,
+        screen_rect,
+        &mut panel,
+        &shared,
+        b.mode.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(
+        panel.learn,
+        Step::Choosing,
+        "clicking the mode key during LEARN does not pick a target"
+    );
+    assert!(
+        !panel.performance.learning(),
+        "the mode key does not start listening for a controller"
+    );
+    assert_eq!(
+        shared.random_mode(),
+        RandomMode::Poly,
+        "clicking the mode key during LEARN changes no mode"
+    );
+    assert!(
+        !panel.dirty,
+        "clicking the mode key during LEARN marks nothing dirty"
     );
 }
