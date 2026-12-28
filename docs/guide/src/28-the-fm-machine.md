@@ -20,8 +20,8 @@ to its right. The performance row is the shared three-box one ([`10-performance-
 the left (its patch heading and `TR` selector on top; no face keys on the FM machine), `PATTERN` in the middle (small
 `CLEAR`, the `GRID` and `OCT` selectors, `SHUFFLE` and `REVERSE`), and the bordered `RANDOM` box at the right holding
 `REPEAT RANDOM` and `BARS` in its top row, `NOW`, `DENSITY` (`50%`) and `SCALE` (`CHROM`) in its bottom row, and the
-per-device `MONO`/`POLY` mode key at the bottom-left under the heading (`POLY` unlit at launch, `MONO` lit); the mode key
-is face-only and not MIDI-learnable, and each device keeps its own `DENSITY`, `SCALE` and mode.
+per-device `MONO`/`POLY` mode key at the bottom-left under the heading (`POLY` unlit at launch, `MONO` lit), learnable as
+the device-scoped `ROLL MODE` toggle; each device keeps its own `DENSITY`, `SCALE` and mode.
 
 The **amp envelope** is the first box in that row: `ATTACK`, `DECAY` and `SUSTAIN` across its middle and `RELEASE` in its
 right-hand column.
@@ -92,9 +92,11 @@ add performance modulation too.
 The six tone dials, `ALGO`, both LFO boxes' six controls and the four amp-envelope dials are learnable as explicit device
 targets. `ALGO` is a selector, so a CC chooses an algorithm and a Note cycles to the next one; the LFO controls and amp dials
 follow the sampler's dial/selector/toggle rules, with the `ON`/`OFF` switch a toggle appended after `RETRIG` at saved-target
-index 5 ([`14-midi`](14-midi.md)). The `RANDOM` box's `DENSITY`, `SCALE`, `NOW` and `MONO`/`POLY` mode key are face-only
-and not learnable. The shipped templates do not map the amp dials or the LFO controls, so learn them with
-`LEARN`.
+index 5 ([`14-midi`](14-midi.md)). Every control in the `RANDOM` box is learnable as a device-scoped target: `REPEAT RANDOM`
+and the `MONO`/`POLY` mode key (labelled `ROLL MODE` in the mapping browser) are toggles, `BARS` and `SCALE` are selectors
+with pickup, `DENSITY` is a dial with pickup and `NOW` is a trigger that rolls this device's pattern at once from its own
+`DENSITY`, `SCALE` and mode. The shipped templates do not map the amp dials, the LFO controls or the `RANDOM` box, so
+learn them with `LEARN`.
 
 The Juno-106 ([`31-the-juno-106`](31-the-juno-106.md)) is the warm-analog cousin: where the FM machine puts a DX7
 operator sum through the 303's tone stage, the Juno has its own DCO, cascaded-OTA filter and chorus.

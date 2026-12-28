@@ -48,8 +48,15 @@ and the mode are stored with the device, so two machines can roll differently; a
 and `POLY`. On the five chord-generating faces (`POLYSAMPLER`, `FM`, `JUNO`, `TX81Z` and `RE-PLAYER`) a small mode key
 sits at the bottom-left of the heading column under the `RANDOM` title, reading `POLY` (unlit, the default) or `MONO`
 (lit); clicking it toggles the mode and marks the session unsaved. There is no mode key on `ACID`, `SAMPLER`, `DRUMS` or
-`CHOPPER`. The mode key is **face-only**: no MIDI `LEARN` target, no saved-target byte and no shipped-template entry, and
-clicks during a learn session change nothing.
+`CHOPPER`. The mode key is MIDI-learnable as the device-scoped `ROLL MODE` toggle, and every control in the `RANDOM` box
+is learnable as a device-scoped target under `PATTERN MAPPINGS`: `REPEAT RANDOM` and the mode key (`ROLL MODE` in the
+mapping browser) are toggles, `BARS` and `SCALE` are selectors with pickup (a CC sets the position, a Note steps to the
+next entry), `DENSITY` is a dial with pickup, and `NOW` is a trigger that rolls the bound device's pattern at once from
+that device's own `DENSITY`, `SCALE` and mode — on the selected device the face follows, disarms a pending `CLEAR` and
+cancels step entry, while an explicit `DEV n` binding rolls without switching focus; either marks the session unsaved.
+The CHOPPER's bottom-right cell is `AMOUNT`, already learnable as its own target, and its `REPEAT RANDOM` face teaches the
+shared target while an older saved chopper binding still applies, labelled `CHOPPER REPEAT` in the mapping browser. No
+shipped template maps any of them, and a click in a learn session picks the target instead of changing the control.
 
 The sampler and FM machine put their `ADSR`, `LFO1` and `LFO2` boxes in the row beneath their tone dials. Each shared LFO
 box is effect-style: its title inside the top-left corner, the shape and destination keys on the left under the heading,
@@ -158,8 +165,11 @@ chooses between two rolls, and `NOW` and `REPEAT RANDOM` both follow it. The key
   left alone.
 
 The mode is per device and saved with it, so one machine can roll chords while another rolls a lead line. The mode key
-is face-only and not MIDI-learnable: it has no `LEARN` target, no saved-target byte and no shipped-template entry, and
-clicks during a learn session change nothing. The `OCT` selector transposes the notes too, and `CLEAR` empties them with
+is learnable as the device-scoped `ROLL MODE` toggle (no shipped template maps it), along with `REPEAT RANDOM`, `BARS`,
+`NOW`, `DENSITY` and `SCALE`; a learned `NOW` trigger rolls this device's pattern at once in its own mode, `DENSITY` and
+`SCALE`, updating the face and giving way to a pending `CLEAR` and step entry when this device is the selected one, while
+an explicit binding to another machine rolls that one without moving the focus. The `OCT` selector transposes the notes
+too, and `CLEAR` empties them with
 the steps ([`27-the-poly-sampler`](27-the-poly-sampler.md), [`28-the-fm-machine`](28-the-fm-machine.md)).
 
 A CHOPPER's `NOW` writes one-cell slice notes instead, drawn only from the slice rows, as full as this device's `DENSITY`

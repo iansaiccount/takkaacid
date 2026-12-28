@@ -183,11 +183,14 @@ next start while it still runs, so a slice held across the loop is not struck ag
 ## Learning
 
 `STRETCH`, `SPEED`, `REPEAT RANDOM` and `AMOUNT` are learnable as device-scoped targets: `STRETCH` and `REPEAT RANDOM`
-are toggles, `SPEED` takes a CC as a three-detent selector with pickup, and `AMOUNT` is a dial. The two shared LFO boxes'
-six controls are learnable as on the sampler, including the `ON`/`OFF` toggle appended after `RETRIG` at saved-target index
-5. The shipped controller
+are toggles, `SPEED` takes a CC as a three-detent selector with pickup, and `AMOUNT` is a dial. The rest of the `RANDOM`
+box is learnable too: `BARS` is a selector over `1`–`16` with pickup, `DENSITY` is a dial with pickup and `NOW` is a
+trigger that re-chops the bound chopper's live pattern at once from its own `DENSITY`. `REPEAT RANDOM` teaches the shared
+`REPEAT RANDOM` target, and an older saved chopper binding still applies under the distinct `CHOPPER REPEAT` label in the
+mapping browser. The two shared LFO boxes' six controls are learnable as on the sampler, including the `ON`/`OFF` toggle
+appended after `RETRIG` at saved-target index 5. The shipped controller
 templates do not map the new controls, so teach them with `LEARN`
-([`14-midi`](14-midi.md)). The `DENSITY` dial, `BARS` picker and `RESET` are not learnable, and neither are the break
+([`14-midi`](14-midi.md)). `RESET` is not learnable, and neither are the break
 heading, the break card, the break-bank picker or the face-only `QUALITY` key; there is no `MONO`/`POLY` mode key on this
 face.
 

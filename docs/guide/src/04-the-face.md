@@ -75,8 +75,10 @@ pattern now) under `REPEAT RANDOM` at the same key height, with **`DENSITY`** an
 CHOPPER) in equal cells to its right — the last printing the scale it is sitting on (`CHROM` for chromatic). Each device
 keeps its own `DENSITY`, `SCALE` and mode, saved with it; a new device starts on `50%`, `CHROM` and `POLY`. On the five
 chord-generating faces (`POLYSAMPLER`, `FM`, `JUNO`, `TX81Z` and `RE-PLAYER`) a small mode key sits at the bottom-left
-of the heading column under the `RANDOM` title, reading `POLY` (unlit, the default) or `MONO` (lit); it is face-only and
-not MIDI-learnable, and `ACID`, `SAMPLER`, `DRUMS` and `CHOPPER` have no mode key.
+of the heading column under the `RANDOM` title, reading `POLY` (unlit, the default) or `MONO` (lit); it is MIDI-learnable
+as the device-scoped `ROLL MODE` toggle, and `ACID`, `SAMPLER`, `DRUMS` and `CHOPPER` have no mode key. Every `RANDOM` box
+control is learnable as a device-scoped target: `REPEAT RANDOM` and the mode key are toggles, `BARS` and `SCALE` are
+selectors, `DENSITY` is a dial, and `NOW` is a trigger; no shipped template maps them.
 
 A sampler and FM machine put their `ADSR`, `LFO1` and `LFO2` boxes in the row beneath their tone dials, `ADSR` first like
 the mixer's three effect boxes ([`26-the-sampler`](26-the-sampler.md)); each LFO box puts its shape and destination keys

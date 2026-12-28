@@ -17,7 +17,7 @@ card (including the two-column sample browser behind `NEW PATCH FROM A SAMPLE` a
 the performance row, the mixer strip, the effects and the device card all work identically. Its `RANDOM` box carries its
 own per-device `DENSITY` and `SCALE` (launching on `50%` and `CHROM`) and a `MONO`/`POLY` mode key at the bottom-left
 under the heading: `POLY` (unlit, the default) writes chord progressions and `MONO` (lit) writes single-note lead lines;
-the mode key is face-only and not MIDI-learnable, saved with the device, and a session written before it existed opens on
+the mode key is saved with the device, learnable as the device-scoped `ROLL MODE` toggle, and a session written before it existed opens on
 `POLY`. The `STRETCH` key sits at the
 left of the `DEVICE` box's bottom row, off at launch and reading `TAPE` while dark (`STRETCH` while lit), and works exactly as on the sampler: off, pitch and speed move together like a
 tape; on, the keyboard, `TUNING`, `TRANS`, glide and the pitch LFO set pitch while the session tempo sets duration
@@ -140,6 +140,6 @@ and release rings on after the note's length ends — a long release lets one ch
   ([`21-copy-and-paste`](21-copy-and-paste.md)).
 - The **bank, song and rack** files keep notes and step lengths with the pattern; a pattern written before notes existed
   opens with none and every step length at one.
-- **Learning.** The face's six dials, the four amp-envelope dials, `ZONE`, the `STRETCH` toggle and both LFOs teach explicit device targets as on the sampler; each LFO has six learnable controls, including the `ON`/`OFF` toggle appended after `RETRIG` at saved-target index 5, and the `QUALITY` key is face-only and not learnable. The shared keys that carry a target teach theirs too — the `OCT` selector's arrows, `SHUFFLE`, `REVERSE`, `STEP`, `ROLL`, `MIX` and the CHOPPER's `REPEAT RANDOM`; `DENSITY`, `SCALE`, `NOW`, the `MONO`/`POLY` mode key, `CLEAR` and the `GRID` selector have no target
-  ([`14-midi`](14-midi.md)). The mode key is face-only with no learn target, saved-target byte or template entry. `STRETCH` is the shared device-scoped `STRETCH MODE` target
+- **Learning.** The face's six dials, the four amp-envelope dials, `ZONE`, the `STRETCH` toggle and both LFOs teach explicit device targets as on the sampler; each LFO has six learnable controls, including the `ON`/`OFF` toggle appended after `RETRIG` at saved-target index 5, and the `QUALITY` key is face-only and not learnable. The shared keys that carry a target teach theirs too — the `OCT` selector's arrows, `SHUFFLE`, `REVERSE`, `STEP`, `ROLL` and `MIX` — and every control in the `RANDOM` box is learnable as a device-scoped target: `REPEAT RANDOM` and the `MONO`/`POLY` mode key (labelled `ROLL MODE` in the mapping browser) are toggles, `BARS` and `SCALE` are selectors with pickup, `DENSITY` is a dial with pickup and `NOW` is a trigger that rolls this device's pattern at once from its own `DENSITY`, `SCALE` and mode; `CLEAR` and the `GRID` selector have no target
+  ([`14-midi`](14-midi.md)). No shipped template maps the `RANDOM` box controls, and a click in a learn session picks the target instead of changing the control. `STRETCH` is the shared device-scoped `STRETCH MODE` target
   (`SAMPLER`, `POLYSAMPLER` and `RE-PLAYER`).

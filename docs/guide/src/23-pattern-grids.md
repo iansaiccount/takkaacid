@@ -60,7 +60,7 @@ thirty-two columns wide and a `1/8T` one twelve, framed on the beats of its own 
 - **`CLEAR` keeps the grid.** It empties the bar; it does not leave it. A `1/32` pattern stays thirty-two steps long. On a
   PolySampler it empties the notes with the steps.
 - **`NOW` keeps the grid**, and rolls only the notes or steps the bar holds; the grid also sets the top of chord and
-  lead-line `DENSITY`, so at 100% one chord or lead note lands on every cell.
+  lead-line `DENSITY`, so at 100% one chord or lead note lands on every cell. A learned `NOW` trigger rolls by the same rule.
 - **The bank and the song keep each pattern's grid**, pattern by pattern, so one bank can hold a sixteenth line next to a
   triplet one.
 - **The clipboard carries it**: a copied pattern takes its grid with it, which is why a build older than this one refuses

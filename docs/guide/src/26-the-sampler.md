@@ -217,9 +217,12 @@ chords ([`14-midi`](14-midi.md)). Velocity and the step's accent reach the level
 The six tone dials, the four amp-envelope dials (`ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`), `ZONE`, the `STRETCH` toggle and both LFO boxes' six controls are learnable with `LEARN`. `RATE`, `DEPTH`, `RETRIG` and the amp dials are
 dials and accept a CC only; `ZONE`, `SHAPE` and `DEST` are selectors, so a CC chooses a position and a Note cycles to the
 next entry (LFO 2 destination cycles through its allowed list); the LFO `ON`/`OFF` switch is a toggle, appended after `RETRIG` at saved-target index 5, while `STRETCH` is a toggle labelled `STRETCH MODE` in the mapping browser. Each binding names this machine's explicit device target
-([`14-midi`](14-midi.md)). The `QUALITY` key is face-only and not learnable, as are the `RANDOM` box's `DENSITY`,
-`SCALE`, `NOW` and `REPEAT RANDOM`.
-The shipped templates do not map the amp-envelope dials, `STRETCH` or the LFO controls; teach them with `LEARN`.
+([`14-midi`](14-midi.md)). The `QUALITY` key is face-only and not learnable. Every control in the `RANDOM` box is
+learnable as a device-scoped target: `REPEAT RANDOM` is a toggle, `BARS` and `SCALE` are selectors with pickup, `DENSITY`
+is a dial with pickup, and `NOW` is a trigger that rolls this device's step line at once from its own `DENSITY` and
+`SCALE`, updating the face and disarming a pending `CLEAR` when this sampler is the selected device and marking the
+session unsaved (an explicit binding to another device rolls it without switching focus).
+The shipped templates do not map the amp-envelope dials, `STRETCH`, the LFO controls or the `RANDOM` box; teach them with `LEARN`.
 
 ## The sixteen
 

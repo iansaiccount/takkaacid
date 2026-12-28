@@ -29,7 +29,7 @@ shows the playing voice's name (`JUNO INIT` at first). The rest of the row is th
 ([`10-performance-row`](10-performance-row.md)): `PATTERN` in the middle and `RANDOM` at the right, with no face keys in
 `DEVICE`'s bottom row on the Juno. The `RANDOM` box holds `REPEAT RANDOM` and `BARS` on top and `NOW`, `DENSITY` and
 `SCALE` below, with the per-device `MONO`/`POLY` mode key at the bottom-left under the heading (`POLY` unlit at launch,
-`MONO` lit); each device keeps its own `DENSITY`, `SCALE` and mode, and the key is face-only and not MIDI-learnable.
+`MONO` lit); each device keeps its own `DENSITY`, `SCALE` and mode, and the key is learnable as the device-scoped `ROLL MODE` toggle.
 
 ## Voices and the patch card
 
@@ -68,9 +68,11 @@ Juno's own box — the shared effect-style `LFO1`/`LFO2` boxes and their `ON`/`O
 
 The twelve dials (`PWM`, `SUB`, `NOISE`, `CUT OFF`, `RES`, `ENV`, `RATE`, `DELAY`, `TO DCO`, `TO VCF`, `KEY TRACK` and
 `LEVEL`), the `WAVE` selector and the `CHORUS I`/`CHORUS II` keys are learnable as explicit device targets. `WAVE` is a
-selector, so a CC chooses a waveform and a Note cycles to the next one ([`14-midi`](14-midi.md)). The `RANDOM` box's
-`DENSITY`, `SCALE`, `NOW` and `MONO`/`POLY` mode key are face-only and not learnable. The shipped templates do
-not map the Juno's controls, so learn them with `LEARN`.
+selector, so a CC chooses a waveform and a Note cycles to the next one ([`14-midi`](14-midi.md)). Every control in the
+`RANDOM` box is learnable as a device-scoped target: `REPEAT RANDOM` and the `MONO`/`POLY` mode key (labelled `ROLL MODE`
+in the mapping browser) are toggles, `BARS` and `SCALE` are selectors with pickup, `DENSITY` is a dial with pickup and
+`NOW` is a trigger that rolls this device's pattern at once from its own `DENSITY`, `SCALE` and mode. The shipped
+templates do not map the Juno's controls or the `RANDOM` box, so learn them with `LEARN`.
 
 The TX81Z ([`32-the-tx81z`](32-the-tx81z.md)) fills the digital-FM slot beside the Juno: four operators, eight
 selectable operator waveforms and eight algorithms on the FM machine's 303 tone stage.

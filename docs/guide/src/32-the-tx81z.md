@@ -25,9 +25,9 @@ and it is saved with the device, old sessions opening it `ON`). The patch select
 box's top row, with the `TR` transpose selector to its right, and shows the playing voice's name (`TX81Z INIT` at first).
 The rest of the row is the shared three-box one ([`10-performance-row`](10-performance-row.md)): `PATTERN` in the middle
 and the bordered `RANDOM` box at the right (`REPEAT RANDOM` and `BARS` on top, `NOW`, `DENSITY` and `SCALE` below, and the
-per-device `MONO`/`POLY` mode key at the bottom-left under the heading: `POLY` unlit at launch, `MONO` lit, face-only and
-not MIDI-learnable; each device keeps its own `DENSITY`, `SCALE` and mode), with no face keys in `DEVICE`'s bottom row on
-the TX81Z.
+per-device `MONO`/`POLY` mode key at the bottom-left under the heading: `POLY` unlit at launch, `MONO` lit, learnable as
+the device-scoped `ROLL MODE` toggle; each device keeps its own `DENSITY`, `SCALE` and mode), with no face keys in
+`DEVICE`'s bottom row on the TX81Z.
 
 ## The amp envelope
 
@@ -77,9 +77,11 @@ amp envelope adds the post-FM VCA on top. The rack's two LFOs add performance mo
 The six tone dials, `ALGO`, both LFO boxes' six controls and the four amp-envelope dials are learnable as explicit
 device targets. `ALGO` is a selector, so a CC chooses an algorithm and a Note cycles to the next one; the LFO controls
 and amp dials follow the sampler's dial/selector/toggle rules, with the `ON`/`OFF` switch a toggle appended after `RETRIG`
-at saved-target index 5 ([`14-midi`](14-midi.md)). The `RANDOM` box's `DENSITY`, `SCALE`, `NOW` and `MONO`/`POLY` mode
-key are face-only and not learnable. The shipped templates do not map `ALGO`, the amp dials or the LFO
-controls, so learn them with `LEARN`.
+at saved-target index 5 ([`14-midi`](14-midi.md)). Every control in the `RANDOM` box is learnable as a device-scoped
+target: `REPEAT RANDOM` and the `MONO`/`POLY` mode key (labelled `ROLL MODE` in the mapping browser) are toggles, `BARS`
+and `SCALE` are selectors with pickup, `DENSITY` is a dial with pickup and `NOW` is a trigger that rolls this device's
+pattern at once from its own `DENSITY`, `SCALE` and mode. The shipped templates do not map `ALGO`, the amp dials, the LFO
+controls or the `RANDOM` box, so learn them with `LEARN`.
 
 The FM machine ([`28-the-fm-machine`](28-the-fm-machine.md)) is its six-operator DX7 sibling on the same tone stage;
 the Juno-106 ([`31-the-juno-106`](31-the-juno-106.md)) is the warm-analog cousin.
