@@ -6,7 +6,7 @@
 //! the crate. The seven remaining waveforms are generated from the Yamaha
 //! TX81Z Owner's Manual "Waveform Harmonic Content" (p. 50), whose table gives
 //! each partial's amplitude as a percentage of the fundamental. The Csound
-//! `texzy.csd` f-tables were read as a cross-check of which partials each
+//! `tx81z.csd` f-tables were read as a cross-check of which partials each
 //! waveform contains.
 //!
 //! One manual misprint is ruled on here: W2 ("Odd partials") is printed with

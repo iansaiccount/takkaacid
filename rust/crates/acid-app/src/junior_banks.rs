@@ -42,7 +42,7 @@ impl JuniorVoice {
     }
 }
 
-/// The display name of an imported Junior voice: the SysEx carries none, so the card names each by its 1-based position
+/// The display name of an imported JUNIOR voice: the SysEx carries none, so the card names each by its 1-based position
 /// in the bank.
 pub fn imported_voice_name(index: usize) -> String {
     format!("VOICE {:02}", index + 1)
@@ -202,7 +202,7 @@ pub fn missing_notice_with(want: &JuniorVoice, imported: &[SavedJunoBank]) -> Op
         None
     } else {
         Some(format!(
-            "Junior voice {} not found; playing {}",
+            "JUNIOR voice {} not found; playing {}",
             want.name,
             junior_patches::takka_first_name()
         ))

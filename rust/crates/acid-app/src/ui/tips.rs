@@ -364,11 +364,11 @@ catalogue! {
     AmpSustain => Tip { title: "AMP SUSTAIN", what: "The level the amp envelope holds while a note is held, as a percentage of full level.", shortcut: None },
     AmpRelease => Tip { title: "AMP RELEASE", what: "How long the amp envelope takes to fade to silence after a note is released.", shortcut: None },
     /// The JUNIOR face's own controls. Every title is `JUNIOR ...` because the 303's `CUT OFF`, `RESONANCE` and `DECAY`
-    /// are the ladder's and the Junior's filter is not, so the catalogue cannot share those words.
+    /// are the ladder's and the JUNIOR's filter is not, so the catalogue cannot share those words.
     JuniorPwm => Tip { title: "JUNIOR PWM", what: "The DCO pulse's width: how far the PULSE wave sits from a square, which changes its tone.", shortcut: None },
     JuniorSub => Tip { title: "JUNIOR SUB", what: "How much of the sub-oscillator, one octave below the note, is mixed in for weight.", shortcut: None },
     JuniorNoise => Tip { title: "JUNIOR NOISE", what: "How much white noise is mixed into the oscillator: at the top it is a hiss instead of a pitch.", shortcut: None },
-    JuniorCutoff => Tip { title: "JUNIOR CUT OFF", what: "Where the Junior's low-pass filter starts to close: low is dark and muffled, high is open.", shortcut: None },
+    JuniorCutoff => Tip { title: "JUNIOR CUT OFF", what: "Where the JUNIOR's low-pass filter starts to close: low is dark and muffled, high is open.", shortcut: None },
     JuniorRes => Tip { title: "JUNIOR RES", what: "How hard the filter rings at its cut-off. High values whistle and thin the bass.", shortcut: None },
     JuniorEnv => Tip { title: "JUNIOR ENV", what: "How far the envelope sweeps the filter's cut-off on every note.", shortcut: None },
     JuniorLfoRate => Tip { title: "JUNIOR RATE", what: "How fast the patch's LFO moves; it bends the pitch and the filter together.", shortcut: None },
@@ -376,11 +376,11 @@ catalogue! {
     JuniorToDco => Tip { title: "JUNIOR TO DCO", what: "How far the LFO bends the oscillator's pitch.", shortcut: None },
     JuniorToVcf => Tip { title: "JUNIOR TO VCF", what: "How far the LFO sweeps the filter's cut-off.", shortcut: None },
     JuniorKeyTrack => Tip { title: "JUNIOR KEY TRACK", what: "How much the filter's cut-off follows the keyboard, so high notes stay as bright as low ones.", shortcut: None },
-    JuniorLevel => Tip { title: "JUNIOR LEVEL", what: "The Junior's VCA level: how loud the patch speaks before the strip fader.", shortcut: None },
+    JuniorLevel => Tip { title: "JUNIOR LEVEL", what: "The JUNIOR's VCA level: how loud the patch speaks before the strip fader.", shortcut: None },
     JuniorWave => Tip { title: "JUNIOR WAVE", what: "Chooses the oscillator's waveform, SAW or PULSE. Click the well or its arrows, then the up and down keys step through them, wrapping at the ends.", shortcut: None },
-    JuniorChorus => Tip { title: "JUNIOR CHORUS", what: "Switches the Junior's stereo chorus: CHORUS I or CHORUS II adds a slow shimmer, and clicking the lit key again turns it off.", shortcut: None },
-    JuniorPatch => Tip { title: "JUNIOR PATCH", what: "The Junior patch this machine plays. A click opens the card: choose a bank, then one of its voices.", shortcut: None },
-    JuniorBank => Tip { title: "JUNIOR BANK", what: "Chooses which bank the Junior card lists: TakkaJunior, the self-authored starter bank, or a bank imported from SysEx.", shortcut: None },
+    JuniorChorus => Tip { title: "JUNIOR CHORUS", what: "Switches the JUNIOR's stereo chorus: CHORUS I or CHORUS II adds a slow shimmer, and clicking the lit key again turns it off.", shortcut: None },
+    JuniorPatch => Tip { title: "JUNIOR PATCH", what: "The JUNIOR patch this machine plays. A click opens the card: choose a bank, then one of its voices.", shortcut: None },
+    JuniorBank => Tip { title: "JUNIOR BANK", what: "Chooses which bank the JUNIOR card lists: TakkaJunior, the self-authored starter bank, or a bank imported from SysEx.", shortcut: None },
     JuniorImportSysex => Tip { title: "JUNIOR IMPORT SYSEX", what: "Loads a Juno-106 single-patch or librarian SysEx file from disk and adds its bank after the starter bank.", shortcut: None },
     /// The TEXZY face's own controls: its `ALGO` selector, the patch heading and its card. The six dials borrow the 303's
     /// entries, because they are the same knobs on the same atomics.

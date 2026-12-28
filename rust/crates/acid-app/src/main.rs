@@ -3073,7 +3073,7 @@ impl TakkaApp {
                         Ok(bank) => {
                             self.panel.patch_card.refresh = true;
                             self.notice(format!(
-                                "imported {} Junior voices from {}",
+                                "imported {} JUNIOR voices from {}",
                                 bank.voices.len(),
                                 bank.name
                             ));

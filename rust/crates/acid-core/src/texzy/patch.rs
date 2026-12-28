@@ -2,7 +2,7 @@
 //! VMEM wire layouts.
 //!
 //! The byte offsets are pinned from the Yamaha TX81Z Owner's Manual, "System
-//! Exclusive Data Format" (pp. 67-75), and cross-checked against the TEXZY
+//! Exclusive Data Format" (pp. 67-75), and cross-checked against the TX81Z
 //! firmware's `LOAD_VOICE` and `SEND_SYSEX_VMEM` routines and the factory bank
 //! in `acid-app/texzy_banks/tx81z-factory-d.syx`.
 //!

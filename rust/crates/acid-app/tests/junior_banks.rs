@@ -98,7 +98,10 @@ fn an_imported_voice_resolves_by_its_position_in_the_bank() {
         assert_eq!(patch.name, "JUNIOR INIT");
     }
     let notice = missing_notice_with(&JuniorVoice::takka("MISSING"), imported).expect("notice");
-    assert!(notice.contains("MISSING"), "{notice}");
+    assert!(
+        notice.contains("JUNIOR") && notice.contains("MISSING"),
+        "{notice}"
+    );
     assert!(missing_notice_with(&fallback, imported).is_none());
 }
 

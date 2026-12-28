@@ -10,7 +10,7 @@
 //!
 //! `0x30` is the patch/bank-change message type, `0n` is the MIDI channel minus
 //! one, and `pp` is the patch number (0..=63 bank A, 64..=127 bank B) which a
-//! receiving Junior ignores. The `0x32` message type is the separate single-control
+//! receiving Juno-106 ignores. The `0x32` message type is the separate single-control
 //! change (`F0 41 32 0n cc vv F7`), not a patch dump. There is no checksum.
 
 use super::patch::{PATCH_LEN, PackedJuniorVoice};
@@ -87,7 +87,7 @@ fn parse_message(chunk: &[u8]) -> Result<PackedJuniorVoice, SysexError> {
 }
 
 /// Parse one Juno-106 single-patch dump, or a file of concatenated single-patch
-/// dumps (how a Junior librarian stores a bank: the Juno-106 has no bank dump).
+/// dumps (how a Juno librarian stores a bank: the Juno-106 has no bank dump).
 pub fn parse_sysex(bytes: &[u8]) -> Result<ImportedJunoVoices, SysexError> {
     if bytes.is_empty() {
         return Err(SysexError::Empty);

@@ -2991,6 +2991,8 @@ fn the_current_file_writes_no_legacy_fields() {
         "delay_send",
         "verb_pre",
         "cc_map",
+        "\"juno\":",
+        "\"tx81z\":",
     ] {
         assert!(!text.contains(legacy), "{legacy} is not written");
     }
@@ -5881,6 +5883,57 @@ fn a_stripped_old_document_loads_with_defaults_and_ignores_legacy_fields() {
     assert_eq!(rack.devices().len(), 1);
     assert_eq!(rack.device().kind(), DeviceKind::Acid);
     assert!(rack.state().pattern().steps.iter().any(|step| step.on));
+}
+
+/// A document from before the rename opens safely: its retired kind words become the default machine and its old
+/// `juno`/`tx81z` halves are ignored, because there are no legacy aliases (phase 61's whole-format ruling).
+#[test]
+fn a_pre_rename_document_opens_safely_without_legacy_aliases() {
+    let old_device = |kind: &str, new_key: &str, old_key: &str, old_half: serde_json::Value| {
+        let mut device = serde_json::to_value(SavedDevice::default()).unwrap();
+        device["kind"] = serde_json::json!(kind);
+        let fields = device.as_object_mut().expect("a saved device object");
+        fields.remove(new_key);
+        fields.insert(old_key.to_string(), old_half);
+        device
+    };
+    let mut legacy = serde_json::to_value(SavedState::default()).unwrap();
+    legacy["version"] = serde_json::json!(55);
+    legacy["devices"] = serde_json::json!([
+        old_device(
+            "JUNO",
+            "junior",
+            "juno",
+            serde_json::json!({"patch": "JUNO INIT", "bank": "juno"})
+        ),
+        old_device(
+            "TX81Z",
+            "texzy",
+            "tx81z",
+            serde_json::json!({"patch": "TX81Z INIT", "algo": 3, "bank": "tx81z"})
+        )
+    ]);
+    let bytes = serde_json::to_vec(&legacy).unwrap();
+    let mut saved = acid_app::persist::load_document(&bytes, std::path::Path::new("v55.json"))
+        .expect("a pre-rename document opens safely");
+    sanitize(&mut saved);
+    assert_eq!(saved.devices.len(), 2);
+    for device in &saved.devices {
+        assert_eq!(
+            device.kind, "ACID",
+            "a retired kind falls back to the default device"
+        );
+        assert_eq!(
+            device.junior,
+            Default::default(),
+            "the old juno half is ignored"
+        );
+        assert_eq!(
+            device.texzy,
+            Default::default(),
+            "the old tx81z half is ignored"
+        );
+    }
 }
 
 /// The smallest old document with only a version and tempo still opens on a safe default rack.

@@ -3,7 +3,7 @@
 //! four-operator core with its eight algorithms, and the polyphonic machine.
 //!
 //! The byte layouts are pinned from the Yamaha TX81Z Owner's Manual, "System
-//! Exclusive Data Format" (pp. 67-75), and cross-checked against the TEXZY
+//! Exclusive Data Format" (pp. 67-75), and cross-checked against the TX81Z
 //! firmware's `LOAD_VOICE`/`SEND_SYSEX_VMEM` routines (raybellis/TX81Z) and
 //! the factory bank in `acid-app/texzy_banks/tx81z-factory-d.syx`. The
 //! engine's fixed-point scaffolding follows the same Apache-2.0 MSFA-derived
