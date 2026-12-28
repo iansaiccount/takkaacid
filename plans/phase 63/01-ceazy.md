@@ -142,19 +142,19 @@ PD oscillator/window/resonance types, vibrato, and `Ceazy`/`CeazyMachine` exposi
 `set_transpose`, patterns/transport, `midi_note_on/off`, `note_on/off`, `panic`, `render`, `render_stereo`,
 `sounding`, `pan`, `set_midi_fx`). `NOTICE` records MAME `upd933.cpp` BSD-3 attribution.
 
-- [ ] **Step 1: Failing tests.** Write `tests/ceazy_machine.rs`: 8 single-line notes vs 4 paired notes with
+- [x] **Step 1: Failing tests.** Write `tests/ceazy_machine.rs`: 8 single-line notes vs 4 paired notes with
   stealing/sounding counts; all 8 waveform spectra distinct (DFT/rms bins, no silent wave); DCW 0 vs 99 spectrum
   difference; each envelope holds at its sustain point and releases after key-off to its end step, key-follow
   shortens; detune changes line-1'/2' pitch; vibrato warps pitch; ring/noise modulation active only in paired
   modes; `set_amp_env` == seed plays the original 8-step DCA envelope, moved override changes both lines; render
   produces finite non-zero audio and silent output when idle/after panic. Write `tests/ceazy_no_alloc.rs` following
   the `junior_no_alloc.rs` pattern (allocation counter around blocked rendering, no lock). Run tests — FAIL.
-- [ ] **Step 2: Implement the engine.** `env.rs` 8-step rate/level engine (sustain/end/direction/units/key
+- [x] **Step 2: Implement the engine.** `env.rs` 8-step rate/level engine (sustain/end/direction/units/key
   follow), `pd.rs` cosine phase-remap waves + windows/resonances + two-waveform pairing + DCW clamp, deterministic
   noise/ring, `vibrato.rs` 4 shapes with delay/rate/depth; `machine.rs` 8 voice slots / paired 4-note line modes,
   `PolyPlayer`/`PolySurface` reuse, DCA macro override semantics, no allocations in render. Record MAME attribution.
-- [ ] **Step 3: Run tests** — PASS; `cargo test -p acid-core` green.
-- [ ] **Step 4: Commit** — `feat(core): CEAZY phase-distortion engine and two-line machine`.
+- [x] **Step 3: Run tests** — PASS; `cargo test -p acid-core` green.
+- [x] **Step 4: Commit** — `feat(core): CEAZY phase-distortion engine and two-line machine`.
 
 ### Task 3: `DeviceKind::Ceazy`, plumbing, save file and starter/SynthLib banks (acid-app)
 
@@ -322,4 +322,28 @@ clear); add `img/README.md` row + picture-session line; kill every app/Xvfb star
   **Tests:** `tests/ceazy_voice.rs` (12) and `tests/ceazy_sysex.rs` (7) pin offsets, envelope/vibrato/detune/key-follow
   encodings, the `METAL_BASS_1` sheet and dump, 263/264/concatenated parsing, nibble order, malformed/foreign rejection,
   raw round-trips and `CEAZY INIT`. **Gates (from `rust/`):** `cargo nextest run --workspace` 2900 passed / 1 skipped;
+  `cargo clippy --workspace --all-targets -- -D warnings` green; `cargo fmt --check` green. No app/Xvfb launched.
+
+- **Task 2 — done (2026-12-28).** Added the CEAZY engine (`ceazy/{env,pd,vibrato,machine}.rs`; re-exported from
+  `ceazy/mod.rs`, MAME BSD-3 attribution added to `rust/crates/acid-core/NOTICE`), commit `795a046`. **What landed:**
+  `PdOscillator` with the uPD933 transfer functions for the five bent waveforms, the three windowed-synchronised
+  resonance waves, first/second waveform pairing (12-bit phase counter, second wave on the high bit) and the
+  pitch-dependent DCW clamp (`1 - min(1, freq / 5000)`); `EnvelopeRunner` reusing `Step`/`StepEnvelope` for
+  DCA/DCW/DCO 8-step envelopes with sustain/end/direction, DCO 6.25-cent vs two-semitone units, `dca_rate_scale`
+  and `dcw_effect_scale` key-follow; `VibratoLfo` (4 shapes, delay/rate/depth); `CeazyMachine`/`Ceazy` with 8
+  single-line slots or 4 paired slots, detune on line 1'/2', ring/noise modulation in paired modes only, deterministic
+  xorshift noise, mono `render_stereo`, and the same wrapper/`PolySurface`/`PolyPlayer` surface as `Junior`; the
+  shared-ADSR macro plays both lines' full 8-step DCA while equal to `CeazyPatch::amp_env()` and overrides both lines
+  with the shared ADSR once moved. No allocations in render (MAME transfer math and envelope rates are stack-only).
+  **Rulings recorded:** the plan/design interface listed `set_params`, but like `Junior` (and per the no-303-tone-stage
+  non-goal) the CEAZY machine exposes no `set_params` — it has no tone stage or rack LFOs to receive; Task 3's
+  `service_ceazy` follows `service_junior` (`set_patch` + `set_amp_env` only). Noise modulation uses MAME's pitch
+  modulation by noise (0 or +32 semitones, updated every 8 samples from a per-voice xorshift seed) and ring multiplies
+  the second line by the first; both are ignored in `1`/`2` modes. DCW key follow scales the DCW amount (higher keys
+  approach sine), DCA key follow scales the rate (higher keys shorten), and DCO level 66 is 12 semitones.
+  **Tests:** `tests/ceazy_machine.rs` (13: 8/4 polyphony + stealing, distinct 8-wave spectra and DCW bend/clamp,
+  waveform pairing, envelope sustain/release/key-follow/DCO units, detune in 1+1'/1+2', vibrato shapes/delay/pitch
+  warp, ring/noise paired-only, ADSR seed vs moved override on both lines, release retirement, idle/panic silence and
+  stereo/pan, wrapper and token release) and `tests/ceazy_no_alloc.rs` (oscillator, vibrato, machine and wrapper render
+  allocate nothing). **Gates (from `rust/`):** `cargo nextest run --workspace` 2914 passed / 1 skipped;
   `cargo clippy --workspace --all-targets -- -D warnings` green; `cargo fmt --check` green. No app/Xvfb launched.
