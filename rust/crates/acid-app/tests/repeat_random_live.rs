@@ -1,6 +1,6 @@
-//! `REPEAT RANDOM` on every non-drum kind: every `BARS` bars rolls the live pattern from the device's mirrored `DENSITY`
-//! and `SCALE`, or the CHOPPER's slices through `AMOUNT`; the bars in between play unchanged and the face keeps the focused
-//! device's mirror current.
+//! `REPEAT RANDOM` on every non-drum kind: every `BARS` bars rolls the live pattern from the device's mirrored `DENSITY`,
+//! `SCALE` and `MONO`/`POLY` mode, or the CHOPPER's slices through `AMOUNT`; the bars in between play unchanged and the
+//! face keeps the focused device's mirror current.
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -9,6 +9,7 @@ use acid_app::device::{DeviceKind, Rack, Transport};
 use acid_app::persist::SavedState;
 use acid_app::repeat_random::{Runner, commit};
 use acid_app::ui::layout::layout;
+use acid_app::ui::randomise::RandomMode;
 use acid_app::ui::scale::Scale;
 use acid_app::ui::strip::StripCell;
 use acid_app::ui::{
@@ -55,22 +56,25 @@ fn start_pattern() -> Pattern {
     pattern
 }
 
-/// The whole fresh pattern a cadence bar publishes for `kind`, drawn from the mirrored `density` and `scale`.
+/// The whole fresh pattern a cadence bar publishes for `kind`, drawn from the mirrored `density`, `scale` and `mode`.
 fn expected_roll(
     kind: DeviceKind,
     live: Pattern,
     seed: u64,
     density: f32,
     scale: Scale,
+    mode: RandomMode,
 ) -> Pattern {
     match kind {
-        DeviceKind::Acid => randomise::randomised(live, seed, density, scale),
-        DeviceKind::Sampler
-        | DeviceKind::PolySampler
+        DeviceKind::Acid | DeviceKind::Sampler => randomise::randomised(live, seed, density, scale),
+        DeviceKind::PolySampler
         | DeviceKind::Fm
         | DeviceKind::Juno
         | DeviceKind::Tx81z
-        | DeviceKind::RePlayer => randomise::randomised_chords(live, seed, density, scale),
+        | DeviceKind::RePlayer => match mode {
+            RandomMode::Poly => randomise::randomised_chords(live, seed, density, scale),
+            RandomMode::Mono => randomise::randomised_mono(live, seed, density, scale),
+        },
         DeviceKind::Chopper => {
             panic!(
                 "Chopper rolls slices at AMOUNT; see chopper_bars_cadence_and_amount_apply_every_n_bars"
@@ -135,12 +139,12 @@ fn every_non_drum_kind_rerolls_at_a_bar_wrap_with_its_randomiser() {
                 assert!(published.is_none(), "Drums publishes nothing");
                 assert_eq!(*state.pattern(), start, "Drums keeps its pattern");
             }
-            DeviceKind::Acid => {
-                let rolled = published.expect("Acid publishes at the bar wrap");
+            DeviceKind::Acid | DeviceKind::Sampler => {
+                let rolled = published.expect("a step face publishes at the bar wrap");
                 assert_eq!(
                     *rolled,
                     randomise::randomised(start, 42, 0.75, Scale::Minor),
-                    "Acid uses the step randomiser at the mirrored density and scale"
+                    "{kind:?} uses the step randomiser at the mirrored density and scale"
                 );
                 assert_eq!(
                     *state.pattern(),
@@ -181,8 +185,7 @@ fn every_non_drum_kind_rerolls_at_a_bar_wrap_with_its_randomiser() {
                     "the live pattern is the published roll"
                 );
             }
-            DeviceKind::Sampler
-            | DeviceKind::PolySampler
+            DeviceKind::PolySampler
             | DeviceKind::Fm
             | DeviceKind::Juno
             | DeviceKind::Tx81z
@@ -200,6 +203,86 @@ fn every_non_drum_kind_rerolls_at_a_bar_wrap_with_its_randomiser() {
                 );
             }
         }
+    }
+}
+
+#[test]
+fn chord_kinds_reroll_chords_or_mono_from_their_own_mode() {
+    for kind in [
+        DeviceKind::PolySampler,
+        DeviceKind::Fm,
+        DeviceKind::Juno,
+        DeviceKind::Tx81z,
+        DeviceKind::RePlayer,
+    ] {
+        for mode in RandomMode::ALL {
+            let start = start_pattern();
+            let (rack, index) = rack_with(kind, start);
+            let state = &rack.devices()[index].state;
+            state.set_transport(Transport::Playing);
+            state.set_repeat_random(true);
+            state.set_random_density(0.75);
+            state.set_random_scale(Scale::Minor);
+            state.set_random_mode(mode);
+            let mut runner = Runner::new();
+            let published = run_bar(&rack, index, &mut runner, 42).expect("the bar wrap publishes");
+            let expected = match mode {
+                RandomMode::Poly => randomise::randomised_chords(start, 42, 0.75, Scale::Minor),
+                RandomMode::Mono => randomise::randomised_mono(start, 42, 0.75, Scale::Minor),
+            };
+            assert_eq!(*published, expected, "{kind:?} in {mode:?}");
+            assert_eq!(
+                *state.pattern(),
+                *published,
+                "{kind:?} publishes its roll live"
+            );
+        }
+    }
+}
+
+#[test]
+fn repeat_random_reads_each_devices_own_mode() {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    rack.set_tempo_bpm(120.0);
+    let start = start_pattern();
+    let mut devices = Vec::new();
+    for (kind, mode) in [
+        (DeviceKind::PolySampler, RandomMode::Poly),
+        (DeviceKind::Fm, RandomMode::Mono),
+    ] {
+        let index = rack.add(kind).expect("room for the device");
+        devices.push((index, mode));
+    }
+    let mut numbers = Vec::new();
+    for (index, mode) in devices {
+        let device = rack.device_mut_at(index).expect("index in range");
+        device.bank.replace(device.bank.current(), start);
+        device.state.set_pattern(Arc::new(start));
+        device.state.set_repeat_random(true);
+        device.state.set_random_density(0.75);
+        device.state.set_random_scale(Scale::Minor);
+        device.state.set_random_mode(mode);
+        device.state.set_transport(Transport::Playing);
+        numbers.push((device.number, mode));
+    }
+    let mut runner = Runner::new();
+    let mut published = std::collections::BTreeMap::new();
+    for step in 0..start.len() {
+        for device in rack.devices() {
+            device.state.position.store(step, Ordering::Relaxed);
+        }
+        for (number, pattern) in runner.pump(&rack, 42).published {
+            published.insert(number, pattern);
+        }
+    }
+    assert_eq!(published.len(), numbers.len(), "both devices rolled");
+    for (number, mode) in numbers {
+        let rolled = published.get(&number).expect("each device publishes");
+        let expected = match mode {
+            RandomMode::Poly => randomise::randomised_chords(start, 42, 0.75, Scale::Minor),
+            RandomMode::Mono => randomise::randomised_mono(start, 42, 0.75, Scale::Minor),
+        };
+        assert_eq!(**rolled, expected, "device {number} in {mode:?}");
     }
 }
 
@@ -308,7 +391,7 @@ fn bars_regenerates_every_n_bars_and_resets_its_counter() {
                     published.unwrap_or_else(|| panic!("{kind:?} regenerates on bar {bar}"));
                 assert_eq!(
                     *rolled,
-                    expected_roll(kind, before, bar, 0.75, Scale::Minor),
+                    expected_roll(kind, before, bar, 0.75, Scale::Minor, state.random_mode()),
                     "{kind:?}: bar {bar} is a regeneration"
                 );
             } else {
@@ -485,7 +568,7 @@ fn density_and_scale_live_on_the_device_and_the_runner_follows_them() {
         let published = run_bar(&rack, index, &mut runner, 5).expect("the bar wrap publishes");
         assert_eq!(
             *published,
-            expected_roll(kind, start, 5, 0.25, Scale::Minor),
+            expected_roll(kind, start, 5, 0.25, Scale::Minor, shared.random_mode()),
             "{kind:?}: the roll follows the device's density and scale"
         );
     }

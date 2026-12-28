@@ -863,9 +863,9 @@ fn repeat_random_rerolls_do_not_clear_record_undo() {
 }
 
 /// A SAMPLER's live `REPEAT RANDOM` evolution reaches the song record, because record reads the published live pattern and
-/// not the stored bank slot; the bar roll is the chord randomiser the roll face uses.
+/// not the stored bank slot; the bar roll is the step randomiser the sampler face uses.
 #[test]
-fn song_record_captures_the_rerolled_chord_pattern() {
+fn song_record_captures_the_rerolled_step_pattern() {
     let mut rack = rack();
     let index = rack.add(DeviceKind::Sampler).expect("room for a sampler");
     let number = rack.devices()[index].number;
@@ -893,7 +893,7 @@ fn song_record_captures_the_rerolled_chord_pattern() {
     controller.pump(&mut rack, &mut panel);
     assert_eq!(panel.record.phase, Phase::Recording);
 
-    // One bar runs to its wrap, and the chord re-roll publishes a new live pattern.
+    // One bar runs to its wrap, and the step re-roll publishes a new live pattern.
     let state = &rack.devices()[index].state;
     for step in 0..state.pattern().len() {
         state.position.store(step, Ordering::Relaxed);
@@ -902,8 +902,8 @@ fn song_record_captures_the_rerolled_chord_pattern() {
     let rolled = *state.pattern();
     assert_eq!(
         rolled,
-        acid_app::ui::randomise::randomised_chords(start, 42, 0.75, Scale::Minor),
-        "the bar wrap published the chord roll the face uses"
+        acid_app::ui::randomise::randomised(start, 42, 0.75, Scale::Minor),
+        "the bar wrap published the step roll the face uses"
     );
     assert_ne!(rolled, bank, "the re-roll moved the live pattern");
     controller.pump(&mut rack, &mut panel);
@@ -925,9 +925,9 @@ fn song_record_captures_the_rerolled_chord_pattern() {
 }
 
 /// A non-chopper `REPEAT RANDOM` re-roll is not a manual edit either: it is registered with the record controller, so the
-/// record-undo stack survives the chord roll and `UNDO RECORD` stays available after a pass recorded with the key on.
+/// record-undo stack survives the re-roll and `UNDO RECORD` stays available after a pass recorded with the key on.
 #[test]
-fn repeat_random_chord_rerolls_do_not_clear_record_undo() {
+fn repeat_random_step_rerolls_do_not_clear_record_undo() {
     let mut rack = rack();
     let index = rack.add(DeviceKind::Sampler).expect("room for a sampler");
     let number = rack.devices()[index].number;
@@ -961,7 +961,7 @@ fn repeat_random_chord_rerolls_do_not_clear_record_undo() {
         "the pass pushed a record-undo entry"
     );
 
-    // Run a bar to its wrap: the chord re-roll publishes the rolled live pattern and registers it as the controller's own
+    // Run a bar to its wrap: the re-roll publishes the rolled live pattern and registers it as the controller's own
     // publish, the way `main`'s frame does. The undo stack must survive.
     let steps = rack.devices()[index].state.pattern().len();
     let mut rolls = 0;

@@ -107,11 +107,66 @@ const PROGRESSIONS: [[usize; 4]; 8] = [
 /// Two-chord cadences for a sparse bar.
 const CADENCES: [[usize; 2]; 4] = [[0, 4], [0, 3], [0, 5], [0, 1]];
 
+/// A whole new single-note lead line for a roll face in `MONO`: the bar's live notes are replaced by one-cell notes
+/// drawn from the density and scale dials in the roll's home register (C2-B3, MIDI 36..=59).
+///
+/// Each cell in `0..pattern.len()` sounds with probability `density`, taking a pitch from [`Scale::members`]; at
+/// least one note always lands, on the first cell when nothing else did. Notes are single-cell and non-overlapping,
+/// and the step half of the pattern and notes held outside a narrower bar are left alone.
+pub fn randomised_mono(pattern: Pattern, seed: u64, density: f32, scale: Scale) -> Pattern {
+    let mut rng = Rng::new(seed);
+    // A thousand ticks give the knob enough resolution that 25% does not quietly become 20%.
+    let chance = (density.clamp(0.0, 1.0) * 1000.0).round() as u64;
+    let members = scale.members();
+    let len = pattern.len();
+    let mut next = pattern;
+    // A fresh roll: clear the bar's notes, keep notes held outside a narrower grid (as `randomised_chords` does).
+    for slot in &mut next.notes {
+        if slot.is_some_and(|note| usize::from(note.start) < len) {
+            *slot = None;
+        }
+    }
+    for at in 0..len {
+        if rng.below(1000) >= chance {
+            continue;
+        }
+        let member = members[rng.below(members.len() as u64) as usize];
+        let octave = rng.below(2) as u8;
+        let midi = 36 + octave * 12 + member;
+        let (pitch, octave_offset) = super::edit::from_midi_note(midi);
+        next.add_note(Note::new(
+            pitch,
+            octave_offset,
+            DEFAULT_VELOCITY,
+            false,
+            at as u8,
+            1,
+        ));
+    }
+    // A jump start that lands on silence is not a jump start: one note always sounds, whatever the density says.
+    if !next.notes().any(|note| usize::from(note.start) < len) {
+        let member = members[rng.below(members.len() as u64) as usize];
+        let octave = rng.below(2) as u8;
+        let midi = 36 + octave * 12 + member;
+        let (pitch, octave_offset) = super::edit::from_midi_note(midi);
+        next.add_note(Note::new(
+            pitch,
+            octave_offset,
+            DEFAULT_VELOCITY,
+            false,
+            0,
+            1,
+        ));
+    }
+    next
+}
+
 /// A whole new chord roll for a PolySampler/FM bar: the live notes are replaced by a chord progression drawn from
 /// the density and scale dials.
 ///
-/// Sparse bars hold two long chords, medium bars four and dense bars eight, each chord filling a contiguous slice of
-/// the bar from column 0 to the bar's end. Each chord is a diatonic triad from [`Scale::harmony_members`], voiced near
+/// Bars below two thirds hold two long chords below one third and four above it; from two thirds the count ramps to
+/// the bar's own length, so full density writes one chord per cell. Each chord fills a contiguous slice of the bar
+/// from column 0 to the bar's end. Each chord is a diatonic triad from [`Scale::harmony_members`], voiced near
 /// middle C and shifted to the inversion closest to the previous chord's centre. The step half of the pattern and
 /// notes held outside a narrower bar are left alone. At least one chord always lands.
 pub fn randomised_chords(pattern: Pattern, seed: u64, density: f32, scale: Scale) -> Pattern {
@@ -123,7 +178,9 @@ pub fn randomised_chords(pattern: Pattern, seed: u64, density: f32, scale: Scale
     } else if density < 2.0 / 3.0 {
         4
     } else {
-        8
+        let base = 8.min(len.max(1));
+        let t = ((density - 2.0 / 3.0) / (1.0 / 3.0)).clamp(0.0, 1.0);
+        base + (t * (len.max(1) - base) as f32).round() as usize
     };
     let chord_count = wanted_chords.min(len).max(1);
     let degrees: Vec<usize> = if chord_count == 1 {
@@ -432,17 +489,33 @@ mod tests {
 
     #[test]
     fn every_random_note_is_inside_the_range() {
-        // Both registers matter: a pattern low in the range can take any pitch class, one at the top cannot — the octave
-        // clamp is what stops a randomise from writing notes that would be drawn but never heard.
+        // Both registers matter: a pattern low in the range can take any pitch class, one at the top cannot; the octave
+        // clamp is what stops a randomise from writing notes that would be drawn but never heard. Roll every grid,
+        // scale and density, and both registers, on every seed.
         let mut top = [Step::rest(); 16];
         for step in &mut top {
             *step = Step::note(Pitch::A, 5);
         }
-        for source in [pattern(), Pattern::from_steps(top)] {
-            for seed in 0..64 {
-                let after = randomised(source, seed, DEFAULT_DENSITY, Scale::Chromatic);
-                for step in after.steps.iter().filter(|step| step.on) {
-                    assert!(step.audible(), "seed {seed} wrote a silent note: {step:?}");
+        for grid in Grid::ALL {
+            let sources = [pattern().with_grid(grid), Pattern::from_steps_in(grid, top)];
+            for source in sources {
+                for scale in Scale::ALL {
+                    for seed in 0..16 {
+                        for density in [0.0, 0.25, 0.5, 0.75, 1.0] {
+                            let after = randomised(source, seed, density, scale);
+                            for step in after.steps[..after.len()].iter().filter(|step| step.on) {
+                                let midi = step.midi();
+                                assert!(
+                                    (NOTE_LOW..=NOTE_HIGH).contains(&midi),
+                                    "{grid:?} {scale:?} seed {seed} density {density}: MIDI {midi} outside {NOTE_LOW}..={NOTE_HIGH}"
+                                );
+                                assert!(
+                                    step.audible(),
+                                    "seed {seed} wrote a silent note: {step:?}"
+                                );
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -616,6 +689,11 @@ mod tests {
                         grid.name()
                     );
                     assert!(
+                        (NOTE_LOW..=NOTE_HIGH).contains(&midi) && note.audible(),
+                        "{}: seed {seed} rolled a silent slice note: {note:?}",
+                        grid.name()
+                    );
+                    assert!(
                         usize::from(note.start) < n,
                         "{}: seed {seed} started a trigger outside the bar",
                         grid.name()
@@ -728,61 +806,147 @@ mod tests {
             "medium: four chords"
         );
         assert_eq!(
-            count_chords(21, 1.0, Scale::Chromatic),
+            count_chords(21, 2.0 / 3.0, Scale::Chromatic),
             8,
-            "dense: eight chords"
+            "from two thirds: eight chords"
+        );
+        assert_eq!(
+            count_chords(21, 1.0, Scale::Chromatic),
+            pattern().len(),
+            "full density fills the grid with one chord per cell"
         );
     }
 
     #[test]
-    fn randomised_chords_tiles_the_bar_with_three_note_chords_in_scale() {
-        let source = pattern();
-        for scale in Scale::ALL {
-            for seed in 0..12 {
-                for density in [0.0, 0.25, 0.5, 0.9, 1.0] {
-                    let after = randomised_chords(source, seed, density, scale);
-                    assert_eq!(
-                        after.steps, source.steps,
-                        "a chord roll leaves the steps alone"
+    fn randomised_chords_density_curve_reaches_the_grid_and_clamps() {
+        let count = |source: Pattern, seed: u64, density: f32| {
+            let after = randomised_chords(source, seed, density, Scale::Major);
+            let mut starts: Vec<u8> = after.notes().map(|note| note.start).collect();
+            starts.sort_unstable();
+            starts.dedup();
+            starts.len()
+        };
+        for grid in Grid::ALL {
+            let len = grid.steps_per_bar();
+            let source = Pattern::empty_in(grid);
+            assert_eq!(count(source, 21, 0.0), 2, "{grid:?}: sparse tier");
+            assert_eq!(count(source, 21, 0.2), 2, "{grid:?}: below one third");
+            assert_eq!(count(source, 21, 0.5), 4, "{grid:?}: medium tier");
+            assert_eq!(
+                count(source, 21, 2.0 / 3.0),
+                8,
+                "{grid:?}: eight chords from two thirds"
+            );
+            assert_eq!(count(source, 21, 1.0), len, "{grid:?}: one chord per cell");
+            assert_eq!(count(source, 21, 2.0), len, "{grid:?}: clamps above 1");
+            assert_eq!(count(source, 21, -1.0), 2, "{grid:?}: clamps below 0");
+            for seed in 0..8 {
+                let mut previous = 0;
+                for density in [0.0, 0.2, 1.0 / 3.0, 0.5, 2.0 / 3.0, 0.75, 0.9, 1.0] {
+                    let chords = count(source, seed, density);
+                    assert!(
+                        (1..=len).contains(&chords),
+                        "{grid:?} seed {seed} density {density}: {chords} chords in a {len}-cell bar"
                     );
-                    assert_eq!(after.grid, source.grid, "the grid is kept");
-                    let len = after.len();
-                    let mut by_start: std::collections::BTreeMap<u8, Vec<Note>> =
-                        std::collections::BTreeMap::new();
-                    for note in after.notes() {
-                        assert!(usize::from(note.start) < len, "a chord starts in the bar");
-                        assert!(note.length >= 1, "every chord holds at least one cell");
-                        assert_eq!(note.velocity, DEFAULT_VELOCITY);
-                        assert!(!note.accent);
-                        assert!(
-                            note.audible(),
-                            "seed {seed}, {scale:?}: wrote silent note {note:?}"
-                        );
-                        assert!(
-                            scale.members().contains(&note.pitch.semitones()),
-                            "seed {seed}, {scale:?}: {} left the scale",
-                            note.pitch.semitones()
-                        );
-                        by_start.entry(note.start).or_default().push(*note);
-                    }
-                    assert!(!by_start.is_empty(), "at least one chord lands");
-                    let mut expected_start = 0usize;
-                    for (start, notes) in &by_start {
+                    assert!(
+                        chords >= previous,
+                        "{grid:?} seed {seed}: chord count fell at density {density}"
+                    );
+                    previous = chords;
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn randomised_chords_at_full_density_fills_every_cell_within_max_notes() {
+        use acid_core::pattern::MAX_NOTES;
+
+        for grid in Grid::ALL {
+            let len = grid.steps_per_bar();
+            let after = randomised_chords(Pattern::empty_in(grid), 21, 1.0, Scale::Major);
+            assert!(
+                after.note_count() <= MAX_NOTES,
+                "{grid:?}: {} notes overflow MAX_NOTES",
+                after.note_count()
+            );
+            assert_eq!(
+                after.note_count(),
+                3 * len,
+                "{grid:?}: one triad per cell at full density"
+            );
+            for at in 0..len {
+                let chord: Vec<_> = after
+                    .notes()
+                    .filter(|note| usize::from(note.start) == at)
+                    .collect();
+                assert_eq!(
+                    chord.len(),
+                    3,
+                    "{grid:?}: cell {at} holds {} notes, not a triad",
+                    chord.len()
+                );
+                assert!(
+                    chord.iter().all(|note| note.length == 1),
+                    "{grid:?}: cell {at}'s chord does not fill one cell"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn randomised_chords_tiles_the_bar_with_three_note_chords_in_scale() {
+        let base = pattern();
+        for grid in Grid::ALL {
+            let source = base.with_grid(grid);
+            for scale in Scale::ALL {
+                for seed in 0..12 {
+                    for density in [0.0, 0.25, 0.5, 0.9, 1.0] {
+                        let after = randomised_chords(source, seed, density, scale);
                         assert_eq!(
-                            usize::from(*start),
-                            expected_start,
-                            "chords tile from column 0"
+                            after.steps, source.steps,
+                            "a chord roll leaves the steps alone"
                         );
-                        assert_eq!(notes.len(), 3, "every chord is a triad");
-                        let length = notes[0].length;
-                        assert!(notes.iter().all(|note| note.length == length));
-                        expected_start += usize::from(length);
-                        let mut midis: Vec<i32> = notes.iter().map(Note::midi).collect();
-                        midis.sort_unstable();
-                        midis.dedup();
-                        assert_eq!(midis.len(), 3, "chord tones are distinct");
+                        assert_eq!(after.grid, source.grid, "the grid is kept");
+                        let len = after.len();
+                        let mut by_start: std::collections::BTreeMap<u8, Vec<Note>> =
+                            std::collections::BTreeMap::new();
+                        for note in after.notes() {
+                            let midi = note.midi();
+                            assert!(usize::from(note.start) < len, "a chord starts in the bar");
+                            assert!(note.length >= 1, "every chord holds at least one cell");
+                            assert_eq!(note.velocity, DEFAULT_VELOCITY);
+                            assert!(!note.accent);
+                            assert!(
+                                (NOTE_LOW..=NOTE_HIGH).contains(&midi) && note.audible(),
+                                "{grid:?}, seed {seed}, {scale:?}: voicing MIDI {midi} is out of range"
+                            );
+                            assert!(
+                                scale.members().contains(&note.pitch.semitones()),
+                                "{grid:?}, seed {seed}, {scale:?}: {} left the scale",
+                                note.pitch.semitones()
+                            );
+                            by_start.entry(note.start).or_default().push(*note);
+                        }
+                        assert!(!by_start.is_empty(), "at least one chord lands");
+                        let mut expected_start = 0usize;
+                        for (start, notes) in &by_start {
+                            assert_eq!(
+                                usize::from(*start),
+                                expected_start,
+                                "chords tile from column 0"
+                            );
+                            assert_eq!(notes.len(), 3, "every chord is a triad");
+                            let length = notes[0].length;
+                            assert!(notes.iter().all(|note| note.length == length));
+                            expected_start += usize::from(length);
+                            let mut midis: Vec<i32> = notes.iter().map(Note::midi).collect();
+                            midis.sort_unstable();
+                            midis.dedup();
+                            assert_eq!(midis.len(), 3, "chord tones are distinct");
+                        }
+                        assert_eq!(expected_start, len, "the chords fill the bar");
                     }
-                    assert_eq!(expected_start, len, "the chords fill the bar");
                 }
             }
         }
@@ -851,6 +1015,147 @@ mod tests {
     }
 
     #[test]
+    fn randomised_mono_is_deterministic_and_honours_density_and_scale() {
+        let base = randomised_mono(pattern(), 42, 0.5, Scale::Chromatic);
+        assert_eq!(
+            base,
+            randomised_mono(pattern(), 42, 0.5, Scale::Chromatic),
+            "the same seed and settings give the same line"
+        );
+        assert_ne!(
+            base,
+            randomised_mono(pattern(), 43, 0.5, Scale::Chromatic),
+            "different seeds should vary the roll"
+        );
+        assert_ne!(
+            randomised_mono(pattern(), 42, 0.5, Scale::Chromatic),
+            randomised_mono(pattern(), 42, 0.5, Scale::Minor),
+            "the scale shapes the line"
+        );
+        assert_ne!(
+            randomised_mono(pattern(), 42, 0.5, Scale::Chromatic),
+            randomised_mono(pattern(), 42, 0.75, Scale::Chromatic),
+            "the density shapes the line"
+        );
+    }
+
+    #[test]
+    fn randomised_mono_writes_one_cell_non_overlapping_notes_in_scale_and_range() {
+        let source = pattern();
+        for grid in Grid::ALL {
+            let source = source.with_grid(grid);
+            for scale in Scale::ALL {
+                for seed in 0..24 {
+                    for density in [0.0, 0.35, 0.5, 1.0] {
+                        let after = randomised_mono(source, seed, density, scale);
+                        assert_eq!(after.grid, grid, "the grid is kept");
+                        assert_eq!(after.len(), source.len(), "the bar length is kept");
+                        assert_eq!(after.steps, source.steps, "the step half is untouched");
+                        let mut starts = std::collections::BTreeSet::new();
+                        let mut count = 0usize;
+                        for note in after
+                            .notes()
+                            .filter(|note| usize::from(note.start) < after.len())
+                        {
+                            assert_eq!(
+                                note.length, 1,
+                                "seed {seed}: mono note spans cells: {note:?}"
+                            );
+                            assert_eq!(note.velocity, DEFAULT_VELOCITY);
+                            assert!(!note.accent);
+                            assert!(note.audible(), "seed {seed}: wrote silent note {note:?}");
+                            let midi = note.midi();
+                            assert!(
+                                (NOTE_LOW..=NOTE_HIGH).contains(&midi),
+                                "seed {seed}: MIDI {midi} outside {NOTE_LOW}..={NOTE_HIGH}"
+                            );
+                            assert!(
+                                (36..=59).contains(&midi),
+                                "seed {seed}: MIDI {midi} outside C2-B3"
+                            );
+                            assert!(
+                                scale.members().contains(&note.pitch.semitones()),
+                                "seed {seed}, {scale:?}: {} left the scale",
+                                note.pitch.semitones()
+                            );
+                            assert!(
+                                starts.insert(note.start),
+                                "seed {seed}: two notes start on cell {}",
+                                note.start
+                            );
+                            count += 1;
+                        }
+                        assert!(count >= 1, "density {density}: at least one note lands");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn randomised_mono_density_sets_how_many_cells_sound() {
+        let len = pattern().len();
+        let count = |density: f32| {
+            randomised_mono(pattern(), 21, density, Scale::Chromatic)
+                .notes()
+                .filter(|note| usize::from(note.start) < len)
+                .count()
+        };
+        assert_eq!(count(0.0), 1, "the guaranteed note, and nothing else");
+        let zero = randomised_mono(pattern(), 21, 0.0, Scale::Chromatic);
+        let note = zero.notes().next().expect("a guaranteed note");
+        assert_eq!(note.start, 0, "the guaranteed note sits on the first cell");
+        assert_eq!(count(1.0), len, "every cell sounds");
+        let full = randomised_mono(pattern(), 21, 1.0, Scale::Chromatic);
+        for at in 0..len {
+            assert!(
+                full.notes().any(|note| usize::from(note.start) == at),
+                "cell {at} is silent at full density"
+            );
+        }
+        assert!(count(0.25) < count(0.5), "a thinner setting is thinner");
+        assert!(count(0.5) < count(0.75));
+    }
+
+    #[test]
+    fn randomised_mono_keeps_held_notes_outside_a_narrow_bar() {
+        let mut wide = Pattern::empty_in(Grid::ThirtySecond);
+        wide.add_note(Note::new(Pitch::C, 2, 100, false, 20, 2))
+            .expect("room for a note");
+        let narrow = wide.with_grid(Grid::EighthTriplet);
+        let after = randomised_mono(narrow, 5, 0.5, Scale::Major);
+        assert!(
+            after
+                .notes()
+                .any(|note| note.start == 20 && note.midi() == 36 && note.length == 2),
+            "a held note outside the bar must survive"
+        );
+        for note in after
+            .notes()
+            .filter(|note| usize::from(note.start) < after.len())
+        {
+            assert_eq!(note.length, 1, "in-bar notes are single-cell");
+        }
+    }
+
+    #[test]
+    fn randomised_mono_from_an_empty_pattern_comes_back_with_a_note() {
+        for grid in Grid::ALL {
+            for density in [0.0, 0.5, 1.0] {
+                let after =
+                    randomised_mono(Pattern::empty_in(grid), 11, density, Scale::MinorPentatonic);
+                assert_eq!(after.grid, grid, "the grid is kept");
+                assert!(
+                    after
+                        .notes()
+                        .any(|note| usize::from(note.start) < after.len()),
+                    "{grid:?} at {density}: still silent"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn randomised_slices_fills_one_cell_slice_notes_in_range() {
         for grid in Grid::ALL {
             let source = Pattern::empty_in(grid);
@@ -865,7 +1170,12 @@ mod tests {
                             "a note starts in the bar"
                         );
                         assert_eq!(note.length, 1, "every slice note is one cell");
-                        let slice = note.midi() - i32::from(SLICE_BASE);
+                        let midi = note.midi();
+                        assert!(
+                            (NOTE_LOW..=NOTE_HIGH).contains(&midi) && note.audible(),
+                            "seed {seed}: wrote silent slice note {note:?}"
+                        );
+                        let slice = midi - i32::from(SLICE_BASE);
                         assert!(
                             (0..n as i32).contains(&slice),
                             "seed {seed}: slice {slice} outside 0..{n}"

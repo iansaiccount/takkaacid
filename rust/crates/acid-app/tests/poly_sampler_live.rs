@@ -1076,20 +1076,25 @@ fn random_on_a_poly_sampler_writes_a_chord_progression() {
         after.steps, source.steps,
         "RANDOM on a PolySampler leaves the step half untouched"
     );
-    assert!(
-        after.note_count() >= 6,
-        "full density writes a chord progression, not one note"
+    assert_eq!(
+        after.note_count(),
+        3 * after.len(),
+        "full density writes a triad on every cell"
     );
     let mut starts: Vec<u8> = after.notes().map(|note| note.start).collect();
     starts.sort_unstable();
     starts.dedup();
-    assert!(starts.len() >= 2, "a progression has several chords");
+    assert_eq!(
+        starts.len(),
+        after.len(),
+        "full density fills the grid with one chord per cell"
+    );
     for start in &starts {
         let chord: Vec<_> = after.notes().filter(|note| note.start == *start).collect();
         assert_eq!(chord.len(), 3, "each chord has three notes");
         assert!(
-            chord.iter().all(|note| note.length > 1),
-            "chords hold whole cells"
+            chord.iter().all(|note| note.length == 1),
+            "a cell-wide chord fills its cell"
         );
     }
     for note in after.notes() {

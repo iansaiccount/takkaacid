@@ -3,10 +3,10 @@
 //! A live mode: every `BARS`-th bar wrap the UI thread re-rolls the live pattern copy and publishes it, so the audio thread
 //! reads the new snapshot and song record captures the evolution on the timeline. The CHOPPER re-chops slices with its
 //! `AMOUNT` mutation; every other kind draws a whole fresh pattern through its own randomiser — `randomised` on the step
-//! face, `randomised_chords` on a roll face — from the device's mirrored `DENSITY` and `SCALE`. Every bar in between plays
-//! the pattern unchanged. The roll runs on the UI thread, exactly like the RANDOMISE key, so the audio path still allocates
-//! nothing. The stored bank pattern is never written; turning the key off stops the roll and leaves the evolved pattern in
-//! place to keep or record.
+//! face, `randomised_chords` in `POLY` or `randomised_mono` in `MONO` on a roll face — from the device's own `DENSITY`,
+//! `SCALE` and mode. Every bar in between plays the pattern unchanged. The roll runs on the UI thread, exactly like the
+//! RANDOMISE key, so the audio path still allocates nothing. The stored bank pattern is never written; turning the key off
+//! stops the roll and leaves the evolved pattern in place to keep or record.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -40,7 +40,7 @@ enum Roll {
     Slices,
     /// The step face's roll: `randomised`.
     Steps,
-    /// The roll faces' chord roll: `randomised_chords`.
+    /// The roll faces' roll: `randomised_chords` in `POLY`, `randomised_mono` in `MONO`.
     Chords,
 }
 
@@ -75,9 +75,10 @@ impl Runner {
                 // Drum hits are not scale-based and the grid has no room for the controls this round.
                 DeviceKind::Drums => None,
                 DeviceKind::Chopper => self.pump_device(device, seed, Roll::Slices),
-                DeviceKind::Acid => self.pump_device(device, seed, Roll::Steps),
-                DeviceKind::Sampler
-                | DeviceKind::PolySampler
+                DeviceKind::Acid | DeviceKind::Sampler => {
+                    self.pump_device(device, seed, Roll::Steps)
+                }
+                DeviceKind::PolySampler
                 | DeviceKind::Fm
                 | DeviceKind::Juno
                 | DeviceKind::Tx81z
@@ -141,13 +142,20 @@ fn publish(state: &SharedState, number: usize, rolled: Pattern) -> Action {
 }
 
 /// The pattern a cadence bar rolls: the CHOPPER's slice mutation at `AMOUNT`, or a fresh pattern drawn from the device's
-/// mirrored `DENSITY` (and `SCALE` where the roll uses it).
+/// own `DENSITY`, `SCALE` and roll mode.
 fn regenerate(live: Pattern, seed: u64, roll: Roll, state: &SharedState) -> Pattern {
     let density = state.random_density();
     match roll {
         Roll::Slices => randomise::rerolled_slices(live, seed, state.chopper_amount(), live.len()),
         Roll::Steps => randomise::randomised(live, seed, density, state.random_scale()),
-        Roll::Chords => randomise::randomised_chords(live, seed, density, state.random_scale()),
+        Roll::Chords => match state.random_mode() {
+            randomise::RandomMode::Poly => {
+                randomise::randomised_chords(live, seed, density, state.random_scale())
+            }
+            randomise::RandomMode::Mono => {
+                randomise::randomised_mono(live, seed, density, state.random_scale())
+            }
+        },
     }
 }
 

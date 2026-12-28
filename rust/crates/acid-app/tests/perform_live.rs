@@ -6,6 +6,7 @@ use acid_app::ui::PanelState;
 use acid_app::ui::layout::layout;
 use acid_app::ui::pattern_box;
 use acid_app::ui::random_box;
+use acid_app::ui::randomise::RandomMode;
 use acid_core::pattern::{Grid, Pattern, Step};
 use acid_core::pitch::Pitch;
 use eframe::egui::{Context, Event, Modifiers, Pos2, vec2};
@@ -227,6 +228,84 @@ fn randomise_obeys_the_density_and_scale() {
             .contains(&sounding[0].pitch.semitones()),
         "the roll strayed outside the chosen scale"
     );
+}
+
+#[test]
+fn now_on_a_chord_face_follows_the_device_mode() {
+    use acid_app::ui::scale::Scale;
+
+    for kind in [
+        DeviceKind::PolySampler,
+        DeviceKind::Fm,
+        DeviceKind::Juno,
+        DeviceKind::Tx81z,
+        DeviceKind::RePlayer,
+    ] {
+        let ctx = Context::default();
+        let (mut panel, shared) = face(kind);
+        let at = random_box::layout(&layout(screen()), kind).now.center();
+        run_on(&ctx, &mut panel, &shared, vec![]);
+        shared.set_random_density(1.0);
+        shared.set_random_scale(Scale::Chromatic);
+        shared.set_random_mode(RandomMode::Mono);
+
+        let before_steps = shared.pattern().steps;
+        click(&ctx, &mut panel, &shared, at);
+        let mono = *shared.pattern();
+        assert_eq!(
+            mono.steps, before_steps,
+            "{kind:?}: MONO leaves the step half alone"
+        );
+        assert_eq!(
+            mono.note_count(),
+            mono.len(),
+            "{kind:?}: MONO writes one note per cell at full density"
+        );
+        let mut starts = std::collections::BTreeSet::new();
+        for note in mono.notes() {
+            assert_eq!(note.length, 1, "{kind:?}: MONO notes are one cell");
+            assert!(
+                (36..=59).contains(&note.midi()),
+                "{kind:?}: MONO wrote MIDI {} outside C2-B3",
+                note.midi()
+            );
+            assert!(note.audible(), "{kind:?}: MONO wrote a silent note");
+            assert!(
+                starts.insert(note.start),
+                "{kind:?}: two MONO notes start on cell {}",
+                note.start
+            );
+        }
+        assert_eq!(starts.len(), mono.len(), "{kind:?}: every cell sounds");
+
+        shared.set_random_mode(RandomMode::Poly);
+        click(&ctx, &mut panel, &shared, at);
+        let poly = *shared.pattern();
+        assert_eq!(
+            poly.steps, before_steps,
+            "{kind:?}: POLY leaves the step half alone"
+        );
+        assert_eq!(
+            poly.note_count(),
+            3 * poly.len(),
+            "{kind:?}: POLY writes a triad per cell at full density"
+        );
+        for cell in 0..poly.len() {
+            let chord: Vec<_> = poly
+                .notes()
+                .filter(|note| usize::from(note.start) == cell)
+                .collect();
+            assert_eq!(chord.len(), 3, "{kind:?}: cell {cell} is not a triad");
+            assert!(
+                chord.iter().all(|note| note.length == 1),
+                "{kind:?}: cell {cell}'s chord does not fill the cell"
+            );
+            assert!(
+                chord.iter().all(|note| note.audible()),
+                "{kind:?}: cell {cell} wrote a silent chord tone"
+            );
+        }
+    }
 }
 
 #[test]
