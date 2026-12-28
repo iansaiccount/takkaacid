@@ -9,7 +9,11 @@ the LFO/ADSR boxes fill their row exactly and tone dials keep their size.
 
 - [`01-lfo-and-random-sections.md`](01-lfo-and-random-sections.md) — LFO on/off state/save v53, band geometry and the
   RANDOM box/NOW rename, the effect-style LFO boxes and ON/OFF key, guide/pins/screenshots, and the branch review.
-- The binding design is `docs/superpowers/specs/2026-12-27-lfo-and-random-sections-design.md`.
+- [`02-pattern-and-device-boxes.md`](02-pattern-and-device-boxes.md) — the follow-on three-box performance band (`DEVICE`
+  under ADSR, `PATTERN` under LFO1, `RANDOM` under LFO2), the BARS-style transpose selector, guide/pins/screenshots and
+  the branch review; the transport row and `DRUMS` are left untouched for now as recorded technical debt.
+- The binding designs are `docs/superpowers/specs/2026-12-27-lfo-and-random-sections-design.md` and
+  `docs/superpowers/specs/2026-12-28-pattern-and-device-boxes-design.md`.
 
 **Open player ruling:** the new LFO `ON`/`OFF` key is a new face control, so before it is coded the executor asks
 whether it should be MIDI-learnable (proposed: yes, `LfoControl::On` appended after `Retrig`, shipped templates

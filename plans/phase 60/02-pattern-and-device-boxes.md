@@ -1,0 +1,283 @@
+# The PATTERN and DEVICE boxes, and the BARS-style transpose selector — implementation plan
+
+> **For agentic workers:** AGENTS.md says one task per fresh subagent; the parent is the orchestrator. Update this plan's
+> `## Progress` at the end of every task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Turn the non-drum performance band into three matching bordered sections — `DEVICE` on the left (under `ADSR`),
+`PATTERN` in the middle (under `LFO1`) and `RANDOM` on the right (under `LFO2`), each 312 × 112 design px — moving the
+octave cluster, `CLEAR`, `SHUFFLE` and `REVERSE` into `PATTERN` (with `CLEAR`/CHOPPER `RESET` in the LFO `SHAPE`/`DEST`
+spare-key slots) and the patch/sample/break heading, the face's own keys and a new BARS-style transpose arrow selector
+into `DEVICE`. Leave `DRUMS` and the transport row exactly as they are for now (transport row keeps its old
+`REVERSE`/`TRANS -`/readout/`TRANS +` cells alongside the new box copies until the drums follow-up).
+
+**Architecture:** `ui::section_box` owns the shared 312 × 112 section geometry (`Section`, `Column`, `cells`), aligned with
+the knob band's three columns via a shared `layout::box_columns`; `ui::arrow_selector` owns the two-arrow + value-well
+geometry/painting shared by `BARS` and the new `TRANS` selector; `ui::random_box`, `ui::pattern_box` and `ui::device_box`
+are thin users. `layout::perform_cells`/`ui::perform`/`row_perform`'s old left cluster and `layout::patch_cell`/old
+upper-row helpers are removed and their callers delegate to the new box layouts. `DRUMS` keeps its old path as recorded
+technical debt.
+
+**Tech Stack:** Rust workspace (`acid-core`, `acid-app`), egui live-panel tests, mdBook guide and screenshot recipe.
+
+**Spec:** `docs/superpowers/specs/2026-12-28-pattern-and-device-boxes-design.md`
+
+## Global Constraints
+
+- `DRUMS` face and the transport row are **unchanged** (no cell, id, read, paint or logic change). Temporary duplication
+  is deliberate: transport row still draws `REVERSE`, `TRANS -`, readout, `TRANS +`, `GRID`, grid well, `LEARN`; PATTERN
+  adds its own `REVERSE` (`pattern-reverse` id) and DEVICE adds its own transpose arrows (`device-transpose-up`/`-down`
+  ids). `REVERSE` / `TRANS` learn targets may outline in both places until the drums/transport follow-up; record in
+  Progress.
+- Three boxes are 312 × 112 design px each, at the knob band's column x/width (under ADSR / LFO1 / LFO2), flush with the
+  performance band (`322..434`): border `boxed::outline`, title `boxed::heading`, top-row key band = `boxed::dial_band`
+  (7 inset, 42 high), bottom row = shared row top..outer bottom (50..112, 62 high).
+- PATTERN: title `PATTERN`; `CLEAR` = heading-column spare slot 0, CHOPPER `RESET` = spare slot 1 (same small-key cells
+  as LFO `SHAPE`/`DEST`); top `cells(main_top, 3)` = `OCT -`, octave readout well, `OCT +`; bottom `cells(main_bottom, 2)`
+  = `SHUFFLE` dial cell and `REVERSE` key (key height = 42, centred). No `PATTERN` box on DRUMS.
+- DEVICE: title `DEVICE`; patch/sample/break heading button = heading-column width × 42, centred vertically in bottom
+  row (absent on `ACID`); top `cells(main_top, count)` = face keys (count 2: `STRETCH`,`QUALITY` on
+  SAMPLER/POLYSAMPLER/CHOPPER; count 4: `REPITCH`,`RESTART`,`STRETCH`,`QUALITY` on RE-PLAYER; count 0 on
+  FM/JUNO/TX81Z/ACID); bottom = transpose selector right-aligned, width `layout::BARS_WIDTH` (100), height 42, centred
+  vertically: BARS-style two stacked arrow keys + value well showing signed semitones (`+0`, `-2`, …) and `TRANS`;
+  arrows dispatch `state.transport_request = Some(transport::Request::Transpose(±1))` when not learning and pick
+  `TransposeUp`/`TransposeDown` when learning; existing learn targets/bytes and tips unchanged; no DEVICE box on DRUMS.
+- No change to LFO boxes, RANDOM controls' behaviour (`NOW`/`DENSITY`/`SCALE`/`AMOUNT`/`REPEAT RANDOM`/`BARS`), other
+  control behaviours, patch/sample/break cards, mixer, switch rows, state, save format (no bump), MIDI learn targets,
+  saved-target bytes or shipped templates; no audio-engine change.
+- One catalogue per kind; no `_` arm on a catalogue enum, no `==` on a catalogue enum, no dead `pub fn`, no second
+  hand-kept list, derived constants (no magic numbers beside catalogues), stable egui ids for existing controls.
+  Reuse `section_box` / `arrow_selector` / `boxed` helpers rather than duplicating geometry.
+- Guide pages, `docs/guide/check.sh` pins/gone guards, help-card 64-char budget decision, and screenshots retaken
+  **only after the player checks the new layout** (the player explicitly asked to be consulted before screenshots).
+  Kill any `takka-acid`/our `Xvfb`.
+- Gates from `rust/` after every Rust task: `cargo nextest run --workspace`, `cargo clippy --workspace --all-targets --
+  -D warnings`, `cargo fmt --check`; docs task runs `./docs/guide/check.sh`.
+- Never push to `main`; one PR on branch `phase-60-lfo-random-sections` at the end with a fresh read-only reviewer.
+
+## Rulings recorded for this phase
+
+1. Three boxes `DEVICE`/`PATTERN`/`RANDOM`, each 312 × 112, aligned under `ADSR`/`LFO1`/`LFO2`.
+2. PATTERN contains `OCT -`, octave readout, `OCT +`, `SHUFFLE`, `REVERSE`, plus `CLEAR` in the LFO `SHAPE` spare slot
+   and CHOPPER `RESET` in the `DEST` spare slot.
+3. DEVICE contains the patch/sample/break heading button, the face's own keys, and a BARS-style transpose arrow selector
+   replacing the big TRANS buttons/readout inside the box; `TRANSPOSE` arrows keep `TransposeUp`/`TransposeDown` targets.
+4. Transport row stays exactly as-is for now (two lots of transpose controls and the old REVERSE copy remain);
+   `DRUMS` stays exactly as-is for now — both recorded as technical debt for the next round.
+5. Shared code: `ui::section_box` + `ui::arrow_selector` + `layout::box_columns`; remove old performance-band middle
+   pieces (`perform`, `perform_cells`, `patch_cell`, `row_repeat_random` upper-row helpers).
+
+## Review Focus
+
+1. **Box geometry & alignment:** all three boxes 312 × 112 at design, x/width match ADSR/LFO1/LFO2 at 0.65×/1.0×/1.6×;
+   title/spares/top-row/bottom-row insets; fit at 700×400 with no overlap or clipped text; `DRUMS` paints none.
+2. **PATTERN interactions & learn:** OCT-/OCT+ transpose and disarm CLEAR, readout reflects median note; CLEAR still
+   double-click-arms; SHUFFLE still writes `shared.swing`; REVERSE toggles `shared.is_reversed()` and action; CHOPPER
+   RESET resets pattern and stays in PATTERN spare slot 1 (not RANDOM); learn targets (`OctaveDown`, `OctaveUp`,
+   `Swing`, `Reverse`) unchanged; transport-row copies unchanged.
+3. **DEVICE contents & transpose selector:** each face's heading button opens its existing card; STRETCH/QUALITY and
+   REPITCH/RESTART work/learn as before from new cells; FM/JUNO/TX81Z/ACID show only their applicable content; TRANS
+   arrows step ±1 via `Request::Transpose` (not direct writes), well shows signed value and `TRANS`, arrows learn
+   `TransposeUp`/`TransposeDown`; transport-row transpose/readout still present and unchanged.
+4. **Reuse & conventions:** no duplicate geometry; no `_`/`==` on catalogue enums; no dead `pub fn`; stable ids for moved
+   controls, new ids only for duplicated PATTERN reverse and DEVICE transpose arrows; `DRUMS` untouched.
+5. **Docs/pins/screenshots:** guide truthfully describes the three boxes, temporary transport-row duplication and the
+   drums exception; pins/gone guards green; help-card decision recorded; screenshots retaken after player approval with
+   the recipe and `img/README.md` updated; no stray processes.
+
+## Files and Interfaces
+
+- Create `rust/crates/acid-app/src/ui/section_box.rs` — shared 312 × 112 section geometry:
+  ```rust
+  pub enum Column { Device, Pattern, Random }
+  pub struct Section { pub outer: Rect, pub inner: Rect, pub heading: Rect, pub spares: [Rect; 3],
+      pub main_top: Rect, pub main_bottom: Rect }
+  pub fn section(l: &layout::PanelLayout, column: Column) -> Section; // drums not consulted; callers skip
+  pub fn cells(area: Rect, count: usize) -> Vec<Rect>;
+  ```
+- Create `rust/crates/acid-app/src/ui/arrow_selector.rs` — `ArrowLayout { up, down, display }`,
+  `pub fn layout(cell: Rect) -> ArrowLayout`, plus shared painting helpers (arrow keys + value well), used by BARS and
+  TRANS.
+- Modify `rust/crates/acid-app/src/ui/layout.rs` — add `pub fn box_columns(area: Rect) -> [Rect; 3]` (used by
+  `knob_rows` and section boxes); remove `perform_cells`/`patch_cell`; `PanelLayout.perform` keeps its shared row
+  `area` (no cells).
+- Modify `rust/crates/acid-app/src/ui/boxed.rs` — expose `heading_width` / `DIAL_INSET` / `DIAL_BAND_HEIGHT` as needed
+  (existing `dial_band` stays) so section geometry derives from boxed rather than duplicating constants.
+- Create `rust/crates/acid-app/src/ui/pattern_box.rs` — `PatternBoxLayout { outer, heading, clear, reset, octave_down,
+  octave_readout, octave_up, shuffle, reverse }`, `layout(&PanelLayout, DeviceKind) -> PatternBoxLayout`, `draw(...)`.
+- Create `rust/crates/acid-app/src/ui/device_box.rs` — `DeviceBoxLayout { outer, heading, patch, trans, trans_up,
+  trans_down, trans_display }` (plus `top_keys: [Rect; 4]` or `cells`), `layout(&PanelLayout, DeviceKind)`,
+  `top_cells(&DeviceBoxLayout, count) -> Vec<Rect>`, `draw_frame(...)` / `draw_transpose(...)` (or one `draw` that draws
+  frame, title and transpose selector).
+- Modify `rust/crates/acid-app/src/ui/random_box.rs` — use `section_box` + `arrow_selector`; remove `RESET` drawing and
+  `draw_reset`; keep ids/geometry/behaviour.
+- Delete `rust/crates/acid-app/src/ui/perform.rs`; rewrite `rust/crates/acid-app/src/ui/row_perform.rs` as the section
+  row orchestrator drawing the three boxes (DEVICE frame/transpose, PATTERN, RANDOM) and keeping no old left-cluster
+  drawing; update `ui/mod.rs` exports/draw paths.
+- Modify face panels/helpers only where their cells move: `ui/sampler_panel.rs`, `ui/fm_panel.rs`, `ui/tx81z_panel.rs`,
+  `ui/juno_panel.rs`, `ui/replayer_panel.rs`, `ui/chopper_panel.rs`, `ui/sample_stretch.rs`, `ui/break_card.rs`,
+  `ui/row_repeat_random.rs` (removed or reduced to nothing), `ui/row_transport.rs` **unchanged**.
+- Tests: `rust/crates/acid-app/tests/{panel_layout,perform_live,random_box_live,repeat_random_live,chopper_live,
+  sampler_live,poly_sampler_live,replayer_live,fm_live,juno_live,tx81z_live,drum_live,face_groups_live,learn_live,
+  performance_complete_live,transport_live}.rs` (as applicable), new `pattern_box_live.rs` / `device_box_live.rs` (or
+  folded into existing files), `layout.rs`/`section_box.rs`/`arrow_selector.rs` unit tests.
+- Docs: `docs/superpowers/specs/2026-12-28-pattern-and-device-boxes-design.md`, guide pages and `docs/guide/check.sh`,
+  `docs/guide/src/img/README.md` and affected screenshots; `plans/phase 60/00-phase-60.md` and plan Progress.
+
+---
+
+### Task 1: Shared section-box geometry and arrow selector (RANDOM refactor)
+
+**Files:**
+- Create: `rust/crates/acid-app/src/ui/section_box.rs`, `rust/crates/acid-app/src/ui/arrow_selector.rs`
+- Modify: `rust/crates/acid-app/src/ui/{layout.rs, boxed.rs, random_box.rs, mod.rs}`
+- Test: `rust/crates/acid-app/src/ui/{section_box.rs, arrow_selector.rs, layout.rs}`, `tests/random_box_live.rs`
+
+**Interfaces:**
+- Consumes: existing `boxed::{column_width, dial_band, rects, outline, heading}`, `layout::{PanelLayout, perform_rows, BARS_WIDTH, REPEAT_RANDOM_WIDTH, PERFORM_BAND_HEIGHT}`, `random_box::layout`/`draw`.
+- Produces: `section_box::{Column, Section, section, cells}`; `arrow_selector::{ArrowLayout, layout, paint...}`; `layout::box_columns(area) -> [Rect; 3]`; `boxed::heading_width`.
+
+- [ ] **Step 1: Failing tests.** In `section_box.rs` unit tests: three `box_columns`/`section` outer rects are 312×112 at
+  design (`16..328`, `334..646`, `652..964`, y `322..434`), match `knob_rows` ADSR/LFO boxes' x/width at 0.65×/1.0×/1.6×,
+  `inner` is inset 3, `spares` match LFO extras geometry (3 slots, 14 high, bottom inset 4), `main_top` is the dial band
+  (7..49 relative), `main_bottom` is y 50..112, `cells(area, n)` splits equally with the gap. In `arrow_selector.rs`:
+  BARS-style layout yields two stacked arrows (`24` wide, 2 gap) and a display well to the right for a 100×42 cell, at
+  0.65×/1.0×/1.6×. Existing `random_box_live` tests stay green unchanged (same geometry/behaviour).
+- [ ] **Step 2: Run and confirm failure.**
+- [ ] **Step 3: Implement.** `layout::box_columns` reproduces `knob_rows` box placement and `knob_rows` uses it;
+  `section_box::section` computes `Section` from the performance band + column (heading width per box:
+  `boxed::heading_width` for Device/Pattern, derived for Random — pass/compute inside; expose what the later tasks
+  need); `section_box::cells`; `arrow_selector` owns the arrow+well layout and painting used by `random_box::draw_bars`
+  (and later TRANS); refactor `random_box::layout`/`draw` to use `section_box`/`arrow_selector` with identical
+  rects/ids/behaviour (RandomBoxLayout fields preserved or mapped; tests unchanged except new unit tests). Leave
+  CHOPPER RESET in `random_box` until Task 2.
+- [ ] **Step 4: Run gates** from `rust/`: `cargo nextest run --workspace`, `cargo clippy --workspace --all-targets -- -D
+  warnings`, `cargo fmt --check`. All green.
+- [ ] **Step 5: Commit** (`Extract shared section-box geometry and arrow selector`).
+
+---
+
+### Task 2: The PATTERN box (octave cluster, CLEAR, CHOPPER RESET, SHUFFLE, REVERSE)
+
+**Files:**
+- Create: `rust/crates/acid-app/src/ui/pattern_box.rs`
+- Modify: `rust/crates/acid-app/src/ui/{row_perform.rs, random_box.rs, layout.rs, mod.rs, row_repeat_random.rs, chopper_panel.rs}`, delete `ui/perform.rs`
+- Test: `rust/crates/acid-app/tests/{perform_live,pattern_box_live,random_box_live,repeat_random_live,chopper_live,sampler_live,poly_sampler_live,clear_live,learn_live,panel_layout,face_groups_live}.rs`, `ui/layout.rs`/`ui/pattern_box.rs` unit tests
+
+**Interfaces:**
+- Consumes: `section_box::section(Column::Pattern)`, `section_box::cells`, `controls::switch_key`, `random_box::perform_knob`, `actions::{clear, reverse}`, `clear::is_armed/disarm`, `learn::outline/pick/hover_value`, `tips::{Clear, ChopperReset, OctaveDown, OctaveUp, Shuffle, Reverse}`.
+- Produces: `pattern_box::layout(&PanelLayout, DeviceKind) -> PatternBoxLayout` (empty on DRUMS), `pattern_box::draw(...)`; `panel`/`row_perform` draw PATTERN box and no left cluster; `Chopper::reset_cell` / `row_repeat_random::reset_cell` report the PATTERN `spares[1]` rect (or are replaced by `pattern_box` accessor and callers updated).
+
+- [ ] **Step 1: Failing tests.** New/update tests: on every non-drum face the PATTERN box is painted at column 1 (border
+  `boxed::outline`, title `PATTERN` top-left), `DRUMS` has none; `CLEAR` key sits in `spares[0]` (bottom-left heading
+  slot, same geometry as LFO SHAPE), CHOPPER `RESET` in `spares[1]` (only on CHOPPER, same as LFO DEST), clears/reset
+  still work (CHOPPER reset no longer drawn by `random_box`); `OCT -` / octave readout / `OCT +` sit in
+  `cells(main_top, 3)`, transposition + readout + CLEAR disarm still work; `SHUFFLE` dial in `cells(main_bottom, 2)[0]`
+  still writes/publishes swing; `REVERSE` key in `cells(main_bottom, 2)[1]` (42 high, centred) toggles
+  `shared.is_reversed()`/`actions::reverse` and is learnable as `PerformanceTarget::Reverse` with id `pattern-reverse`;
+  learn targets OctaveDown/OctaveUp/Swing still pick/listen; fit at 700×400/0.65×/1.0×/1.6×; transport row still draws
+  its old `reverse` cell (transport unchanged).
+- [ ] **Step 2: Run and confirm failure.**
+- [ ] **Step 3: Implement.** `pattern_box` drawing as in the spec/layout; move CHOPPER RESET out of `random_box` into
+  `pattern_box`; rewrite `row_perform::draw` to call the box draws (PATTERN + RANDOM; DEVICE frame arrives in Task 3);
+  delete `ui/perform.rs` and `layout::perform_cells`; `PanelLayout.perform` becomes area-only (or remove `.cells`);
+  update panel callers/tests that used `perform::Perform` to the new `pattern_box` cells (keep id strings `octave-down`,
+  `octave-up`, `clear-pattern`, `shuffle`, `reset-pattern`; new `pattern-reverse`). Transport row untouched.
+- [ ] **Step 4: Run gates** from `rust/`.
+- [ ] **Step 5: Commit** (`Add the PATTERN box`).
+
+---
+
+### Task 3: The DEVICE box, face controls and the BARS-style transpose selector
+
+**Files:**
+- Create: `rust/crates/acid-app/src/ui/device_box.rs`
+- Modify: `rust/crates/acid-app/src/ui/{row_perform.rs, layout.rs, sampler_panel.rs, sample_stretch.rs, replayer_panel.rs, chopper_panel.rs, fm_panel.rs, tx81z_panel.rs, juno_panel.rs, break_card.rs, row_repeat_random.rs, mod.rs}`
+- Test: new `tests/device_box_live.rs`; update `rust/crates/acid-app/tests/{sampler_live, poly_sampler_live, replayer_live, chopper_live, fm_live, tx81z_live, juno_live, acid_live/panel_layout, transport_live, learn_live, performance_complete_live, random_box_live, face_groups_live}.rs`; unit tests in `device_box.rs`/`arrow_selector.rs`
+
+**Interfaces:**
+- Consumes: `section_box::section(Column::Device)`, `section_box::cells`, `arrow_selector`, `controls::switch_key`, face heading draws (`sampler_panel::draw_heading`, `break_card::draw_heading`, `replayer_panel::draw_heading`, `fm_panel::draw_heading`, `tx81z_panel::draw_heading`, `juno_panel::draw_heading`), `sample_stretch::draw`/`draw_quality`, `replayer_panel::draw_keys`, `transport::Request::Transpose`.
+- Produces: `device_box::layout(&PanelLayout, DeviceKind) -> DeviceBoxLayout` (empty on DRUMS): `outer, heading, patch, main_top, main_bottom, trans, trans_up, trans_down, trans_display`; `device_box::top_cells(&DeviceBoxLayout, count) -> Vec<Rect>`; `device_box::draw(...)` draws border/title/transpose selector; face cell helpers (`stretch_cell`, `quality_cell`, `heading_cell`, `repitch_rect`, `restart_rect`) delegate to it.
+
+- [ ] **Step 1: Failing tests.** `device_box_live`/unit: on every non-drum face the DEVICE box is at column 0 (border
+  `boxed::outline`, title `DEVICE`), 312×112, aligned under ADSR, `DRUMS` none; on SAMPLER/POLYSAMPLER/CHOPPER the
+  patch/sample/break heading button sits bottom-left in the heading column (opens its existing card) and `STRETCH`/
+  `QUALITY` in `top_cells(2)` work and learn as before; on RE-PLAYER heading button + `REPITCH`/`RESTART`/`STRETCH`/
+  `QUALITY` in `top_cells(4)` work/learn; on FM/TX81Z/JUNO heading button + transpose selector only; on ACID transpose
+  selector only (no heading); transpose selector is BARS-style right-aligned `100 × 42` in bottom row: up arrow adds
+  +1 / down -1 through `Request::Transpose` (not a direct write), well shows signed value (`+0` dim at zero, accent
+  otherwise) and `TRANS`, learn outline/pick/listen and CC drive `TransposeUp`/`TransposeDown`, new ids
+  `device-transpose-up`/`-down`; fit and no overlap at 700×400/0.65×/1.0×/1.6×; transport row's `transpose-down`,
+  readout, `transpose-up`, `reverse`, `grid`, `learn` still drawn and unchanged on every face (incl. DRUMS).
+- [ ] **Step 2: Run and confirm failure.**
+- [ ] **Step 3: Implement.** `device_box` layout/draw + transpose selector (reuse `arrow_selector`; display well paints
+  signed semitones and `TRANS`; arrows use `switch_key`? — use the same arrow-key painting/`key_face`/`paint_arrow`
+  path as BARS, with learn highlight/pick + `tips::Control::TransposeUp`/`Down`; click sets
+  `state.transport_request = Some(transport::Request::Transpose(±1))` when not learning, picks the target when
+  learning; well reads `shared.transpose()`). Move face heading/key cells to `device_box` layout via existing public
+  helpers; remove `layout::patch_cell`, `row_repeat_random::{stretch_cell,quality_cell,reset_cell}` (or keep thin
+  delegates where public callers/tests use them — no dead `pub`); `row_perform::draw` draws DEVICE frame/transpose,
+  PATTERN, RANDOM. Leave `row_transport.rs` byte-for-byte behaviour unchanged; `drum_panel` untouched.
+- [ ] **Step 4: Run gates** from `rust/`.
+- [ ] **Step 5: Commit** (`Add the DEVICE box and BARS-style transpose selector`).
+
+---
+
+### Task 4: Guide, pins, help-card decision and screenshots (after player check)
+
+**Files:**
+- Modify: guide pages (`04-the-face.md`, `10-performance-row.md`, `18-a-rack-of-devices.md`, `20-reference.md`,
+  `26-the-sampler.md`, `27-the-poly-sampler.md`, `28-the-fm-machine.md`, `31-the-juno-106.md`, `32-the-tx81z.md`,
+  `35-the-re-player.md`, `36-the-chopper.md`, `22-the-drum-machine.md`, `14-midi.md`, `15-keyboard.md`, any other
+  page describing performance-row placement), `docs/guide/check.sh`, `docs/guide/src/img/README.md`,
+  `rust/crates/acid-app/src/ui/help.rs` only if 64-char budget allows.
+- Retake (after player says go): affected face screenshots (`first-sound`, `running`, `sampler-face`, `sampler-lfo`,
+  `poly-face`, `re-player-face`, `chopper-face`, `fm-face`, `juno-face`, `tx81z-face`, `drum-face`)
+  `help-card.png` only if help lines change.
+
+**Interfaces:**
+- Consumes: Tasks 1–3 behaviour; design wording; player's approval to take screenshots.
+- Produces: updated guide/pins/screenshots/help decision.
+
+- [ ] **Step 1: Edit the guide** for the `DEVICE`/`PATTERN`/`RANDOM` three-box band, PATTERN placement of
+  `OCT -`/readout/`OCT +`/`SHUFFLE`/`REVERSE`/`CLEAR` (and CHOPPER `RESET`), DEVICE contents per face, BARS-style
+  `TRANS` arrows/well, temporary transport-row duplication (two lots of transpose controls and old `REVERSE` copy), and
+  DRUMS unchanged (technical debt); update `docs/guide/check.sh` pins/gone guards; run `./docs/guide/check.sh` →
+  `guide: ok`.
+- [ ] **Step 2: Help-card decision** check 64-char line budget; edit only if fits; record decision in Progress.
+- [ ] **Step 3: Screenshots — ONLY after the player has checked the new layout** (the parent asks the player first, then
+  sets this checkbox/steers). Follow `img/README.md`/AGENTS recipe: free Xvfb display verified ≥ 2000×1400, fresh data
+  dir, `WINIT_X11_SCALE_FACTOR=2`, verify window 1960×1340, grab each affected face/state, add a phase-60b picture
+  session line and update rows, kill exact app/Xvfb PIDs and verify none remain.
+- [ ] **Step 4: Run `./docs/guide/check.sh`** (`guide: ok`) and cargo gates if any Rust file changed.
+- [ ] **Step 5: Commit** (`Document the PATTERN and DEVICE boxes and transpose selector`).
+
+---
+
+### Task 5: Branch review, fixes and pull request
+
+**Files:**
+- Modify any file findings require; update `## Progress`.
+
+**Interfaces:**
+- Consumes: whole `origin/main...HEAD` diff (plan 01 + plan 02), both designs, AGENTS.md.
+
+- [ ] **Step 1: Fresh read-only reviewer** (strong tier) on saved branch diff + specs/plans/AGENTS; report only.
+- [ ] **Step 2: Act on findings**, re-run cargo gates + `./docs/guide/check.sh`, record dispositions; re-dispatch if review
+  invalid.
+- [ ] **Step 3: Round review** if fixes non-trivial; confirm no Critical/Important.
+- [ ] **Step 4: Push branch and open PR against `main`**; record PR link; verify no processes left.
+
+---
+
+## Progress
+
+- **Planning** — done: player approved the three-box design (`DEVICE` under ADSR, `PATTERN` under LFO1, `RANDOM` under
+  LFO2; `CLEAR`/CHOPPER `RESET` in LFO `SHAPE`/`DEST` spare slots; BARS-style transpose selector with arrows+value well
+  keeping existing `TransposeUp`/`TransposeDown` learn targets; transport row left untouched so both the new selector
+  and old transport-row transpose/reverse copies exist for now; `DRUMS` left untouched as technical debt for the next
+  round). Design: `docs/superpowers/specs/2026-12-28-pattern-and-device-boxes-design.md`.
+- **Task 1 (Shared section geometry + arrow selector)** — not started.
+- **Task 2 (PATTERN box)** — not started.
+- **Task 3 (DEVICE box + transpose selector)** — not started.
+- **Task 4 (Guide, pins, help, screenshots)** — not started (screenshots blocked on player check).
+- **Task 5 (Review, fixes, PR)** — not started.
