@@ -397,5 +397,19 @@ technical debt.
   changes. Gates: `cargo nextest run --workspace` (2883 passed, 1 skipped), clippy `-D warnings`, `cargo fmt --check`,
   `./docs/guide/check.sh` (`guide: ok`) all green. Commit: `7cf7a45` (`Combine the PATTERN octave selector and move CLEAR
   beside it`).
+- **Player request (sampler stretch key caption + REPITCH/STRETCH matrix)** — done: on the pitched sample players
+  (`SAMPLER`, `POLYSAMPLER`, `RE-PLAYER`) the shared stretch toggle key now reads `TAPE` while off (dark) and `STRETCH`
+  while on (lit), matching the CHOPPER's `SPEED`/`STRETCH` mode-key pattern without changing CHOPPER:
+  `sample_stretch_control` gained `LABEL_TAPE`/`LABEL_STRETCH` + `label(on: bool)` (keeping `target_label()` =
+  `STRETCH MODE`, ids and behaviour unchanged) and `ui::sample_stretch::draw` uses it; the `SampleStretch` hover tip now
+  notes the key reads `TAPE` while off. Guide pages 04, 10, 20, 26, 27 and 35 updated to state the `TAPE`/`STRETCH`
+  captions, and page 35's two-bullet stretch-on list replaced with the four-combination `REPITCH` x `STRETCH` table in
+  plain English (launch default chromatic tape, fixed tape, keys pitch-only, native pitch with tempo duration). Tests:
+  `sample_stretch_control` unit tests for `label(false)`/`label(true)`; `sampler_live`, `poly_sampler_live`,
+  `replayer_live` now assert launch `TAPE` silkscreen, lit `STRETCH` after click and no `TAPE` while on;
+  `device_box_live` fit/legend labels now `TAPE` for the sample players and RE-PLAYER (CHOPPER stays `SPEED`). Gates:
+  `cargo nextest run --workspace` (2883 passed, 1 skipped), clippy `-D warnings`, `cargo fmt --check`,
+  `./docs/guide/check.sh` (`guide: ok`) all green. Commit: `193cee2` (`Label the samplers' stretch-off mode TAPE and
+  document the REPITCH/STRETCH matrix`).
 - **Task 4 (Guide, pins, help, screenshots)** — not started (screenshots blocked on player check).
 - **Task 5 (Review, fixes, PR)** — not started.
