@@ -1,0 +1,69 @@
+# Plan 01 — Rename JUNO to JUNIOR and TX81Z to TEXZY
+
+**Goal:** remove the brand names `JUNO` and `TX81Z` from the app's names and code, renaming the kinds, faces,
+files, modules, types, functions, tests and current guide, while retaining SysEx-compatibility import names/paths
+and documenting the original-device inspiration.
+
+**Design:** [`docs/superpowers/specs/2026-12-29-rename-junior-texzy-design.md`](../../docs/superpowers/specs/2026-12-29-rename-junior-texzy-design.md).
+
+**Non-goals:** no sound/DSP changes, no new controls, no `FM` rename, no rewrite of historical plans/specs, no
+legacy save aliases (phase 61's no-backwards-compat ruling).
+
+## Tasks
+
+### Task 1 — Core and app rename
+
+**Files:** `rust/crates/acid-core/src/juno/**` → `junior/**`, `src/tx81z/**` → `texzy/**`, core tests, and
+`rust/crates/acid-app/src/**`, `tests/**`, `Cargo` module declarations.
+
+- Rename `acid_core::juno` → `acid_core::junior` and `acid_core::tx81z` → `acid_core::texzy`; rename all
+  Juno/Tx81z types/constants/functions/modules and their files (`JunoPatch`/`JuniorPatch`, `Tx81zPatch`/`TexzyPatch`,
+  `JunoMachine`/`JuniorMachine`, `Tx81zMachine`/`TexzyMachine`, `JunoChorus`, `JunoKnob`, `JunoVoice`, etc.).
+- Rename `acid-app` source modules/files (`juno_banks.rs`, `juno_knobs.rs`, `juno_patches.rs`, `ui/juno_panel.rs`
+  and TX81Z twins) and tests (`tests/juno_*` → `tests/junior_*`, `tests/tx81z_*` → `tests/texzy_*`, core test
+  files similarly), plus the bundled bank data folders (`juno_banks/` → `junior_banks/`,
+  `tx81z_banks/` → `texzy_banks/`) while keeping the original-device `.syx` filenames and credits.
+- Keep the explicit import boundary names/paths from the design: `import_juno_sysex`, `import_tx81z_sysex`,
+  `JunoImportError`, `Tx81zImportError`, `SavedJunoBank`, `SavedTx81zBank`, `juno_banks_dir`, `tx81z_banks_dir`,
+  `unique_juno_bank_name`, `unique_tx81z_bank_name`, `Request::ImportJunoSysex`/`ImportTx81zSysex`,
+  `ImportedJunoVoices`/`ImportedTx81zVoices`, and `<data>/juno`/`<data>/tx81z` import folders.
+- Rename UI captions and strings: `JUNO`→`JUNIOR`, `TX81Z`→`TEXZY`, `TakkaJuno`→`TakkaJunior`,
+  `TakkaTX81Z`→`TakkaTexzy`, `JUNO INIT`→`JUNIOR INIT`, `TX81Z INIT`→`TEXZY INIT`, tooltips/titles and
+  `juno-wave` id/const names. Keep compatibility prose in tooltips naming Juno-106/TX81Z where it describes
+  imported SysEx.
+- Rename saved format: `SavedJuno`→`SavedJunior`, `SavedTx81z`→`SavedTexzy`, `SavedDevice` field names
+  `juno`/`tx81z`→`junior`/`texzy`, bank keys `"junior"`/`"texzy"`, kind captions `JUNIOR`/`TEXZY`, and bump
+  `SAVE_VERSION` from 55 to 56 with its doc comment. Update persist byte/field/round-trip pins.
+- Update all unit/live tests, import tests, MIDI templates/learn labels/metrics and `tests/common` helpers.
+- Run gates from `rust/`: `cargo nextest run --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`,
+  `cargo fmt --check`.
+
+### Task 2 — Guide, compatibility docs, pins and screenshots
+
+**Files:** `docs/guide/src/**`, `docs/guide/check.sh`, `docs/guide/src/img/**`, plans phase 62 progress.
+
+- Rename guide pages `31-the-juno-106.md` → `31-the-junior.md`, `32-the-tx81z.md` → `32-the-texzy.md`; update
+  `SUMMARY.md`, all cross-page links and references; rename image files `juno-face.png` → `junior-face.png`,
+  `tx81z-face.png` → `texzy-face.png` and update every reference.
+- Rewrite current guide prose, labels, example names and pins to `JUNIOR`/`TEXZY`; keep original brand names
+  only in explicit compatibility/inspiration sentences (e.g. "inspired by the sound of the Roland Juno-106",
+  "compatible with Juno-106 SysEx banks", "inspired by the Yamaha TX81Z", "compatible with TX81Z VCED/ACED/VMEM
+  SysEx banks"). Update guide fact pins and gone guards.
+- Retake all screenshots whose visible text changes (at least `junior-face.png`, `texzy-face.png`, `picker.png`,
+  and any bank/strip/mapping pictures showing the old names) using the documented fresh-Xvfb recipe; update
+  `docs/guide/src/img/README.md` rows and add the phase-62 session line; kill every app/Xvfb started.
+- Run `./docs/guide/check.sh` from the repo root and re-run workspace gates if any Rust changed.
+
+### Task 3 — Review, fixes and pull request
+
+**Files:** any file findings require; plan progress.
+
+- Dispatch a fresh read-only strong-tier reviewer with the plan's Files/Interfaces/design and the branch diff
+  against `main`; no Critical/Important findings may remain.
+- Apply findings, record dispositions in `## Progress`, run all gates, push the branch and open a PR against
+  `main` (never push to `main`).
+
+## Progress
+
+- **Planning** — done: scope and import-boundary ruling recorded in the design doc and this plan; branch
+  `phase-62-rename-junior-texzy` created from merged `origin/main` (`ddb8f5f`, PR #110).
