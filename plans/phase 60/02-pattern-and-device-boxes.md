@@ -436,5 +436,11 @@ technical debt.
   screenshot changes. Gates: `cargo nextest run --workspace` (2887 passed, 1 skipped), clippy `-D warnings`,
   `cargo fmt --check`, `./docs/guide/check.sh` (`guide: ok`) all green. Commit: `7b56ef9` (`Add the PATTERN GRID
   selector and restore CLEAR as the small spare key`).
+- **Player border thinning (fifth review)** — done: `boxed::outline` (the one shared border for the mixer effect rows and
+  blocks, LFO/ADSR boxes, Juno's own LFO/VCF boxes and the DEVICE/PATTERN/RANDOM sections) changed from
+  `(1.5 * scale).max(1.0)` (1.5 design px / 3 physical px at 2×) to `scale.max(1.0)` (1 design px / 2 physical px at
+  2×, floored at 1 px at small scales; 1.6 px at 1.6×). No other border value changed; gates `cargo nextest run
+  --workspace` (2887 passed, 1 skipped), clippy `-D warnings`, `cargo fmt --check`, `./docs/guide/check.sh` all green.
+  Commit: `cfca97e` (`Thin the shared boxed outline to one design pixel`).
 - **Task 4 (Guide, pins, help, screenshots)** — not started (screenshots blocked on player check).
 - **Task 5 (Review, fixes, PR)** — not started.
