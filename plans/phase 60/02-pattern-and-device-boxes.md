@@ -359,5 +359,14 @@ technical debt.
   both box modules and switches Acid/FM/TX81Z/Juno (old left-cluster path stays alive for the rich faces); Task 3
   switches Sampler/PolySampler/Chopper/RePlayer, moves CHOPPER RESET to PATTERN and removes the old performance-band
   code.
+- **Player top-row tweaks (third review)** — done: in the top band (logo/deck/tempo), the extra outline plate around the
+  tempo stepper was removed (`tape.rs` no longer strokes `panel::tempo_section_rect`; that helper deleted) and the two
+  tempo nudge keys now paint with the shared `arrow_selector::paint_arrow` (up/down triangle faces like BARS/TRANS)
+  instead of drawn +/− bars; the whole top band moved down 2 design px (`BANDS_PX[0]` 78..134 → 80..136; knobs band
+  unchanged at 146..310) and its top/bottom hairline borders were removed (the strip shelf hairline in `strip.rs` and
+  the closing rule under the top strip in `panel.rs::paint_panel`). Layout pins updated. No changes to other bands,
+  transport row, tempo ids/targets/behaviour, guides or screenshots. Gates: `cargo nextest run --workspace` (2882 passed,
+  1 skipped), clippy `-D warnings`, `cargo fmt --check`, `./docs/guide/check.sh` all green. Commit: `afa1bb9`
+  (`Simplify the top row and move it down two pixels`).
 - **Task 4 (Guide, pins, help, screenshots)** — not started (screenshots blocked on player check).
 - **Task 5 (Review, fixes, PR)** — not started.
