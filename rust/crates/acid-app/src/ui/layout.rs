@@ -232,11 +232,12 @@ pub fn knob_rows(area: Rect) -> KnobRows {
                 cells: LfoControl::ALL
                     .iter()
                     .map(|which| match which {
-                        LfoControl::Shape => box_rects.keys[0],
-                        LfoControl::Dest => box_rects.keys[1],
+                        LfoControl::Shape => box_rects.extras[0],
+                        LfoControl::Dest => box_rects.extras[1],
                         LfoControl::Rate => box_rects.knobs[0],
                         LfoControl::Depth => box_rects.knobs[1],
                         LfoControl::Retrig => box_rects.knobs[2],
+                        LfoControl::On => box_rects.key,
                     })
                     .collect(),
             }
@@ -981,19 +982,47 @@ mod alignment_tests {
         for (lfo, row) in rows.lfo.iter().enumerate() {
             let box_rects = crate::ui::boxed::rects(row.area);
             let cell = |which: LfoControl| row.cells[which.index()];
-            assert_eq!(cell(LfoControl::Shape), box_rects.keys[0], "LFO {lfo}");
-            assert_eq!(cell(LfoControl::Dest), box_rects.keys[1], "LFO {lfo}");
+            assert_eq!(cell(LfoControl::Shape), box_rects.extras[0], "LFO {lfo}");
+            assert_eq!(cell(LfoControl::Dest), box_rects.extras[1], "LFO {lfo}");
             assert_eq!(cell(LfoControl::Rate), box_rects.knobs[0], "LFO {lfo}");
             assert_eq!(cell(LfoControl::Depth), box_rects.knobs[1], "LFO {lfo}");
             assert_eq!(cell(LfoControl::Retrig), box_rects.knobs[2], "LFO {lfo}");
-            assert!(cell(LfoControl::Shape).center().x < cell(LfoControl::Dest).center().x + 0.01);
-            assert!(cell(LfoControl::Shape).bottom() <= cell(LfoControl::Dest).top());
+            assert_eq!(cell(LfoControl::On), box_rects.key, "LFO {lfo}");
+            assert!(
+                cell(LfoControl::Shape) != box_rects.keys[0]
+                    && cell(LfoControl::Dest) != box_rects.keys[1],
+                "the LFO keys no longer use the stacked right column"
+            );
+            assert!(cell(LfoControl::Shape).center().x < cell(LfoControl::Dest).center().x);
             assert!(cell(LfoControl::Rate).center().x < cell(LfoControl::Depth).center().x);
             assert!(cell(LfoControl::Depth).center().x < cell(LfoControl::Retrig).center().x);
-            assert!(cell(LfoControl::Retrig).right() < cell(LfoControl::Shape).left());
+            assert!(cell(LfoControl::Retrig).right() < cell(LfoControl::On).left());
             for which in LfoControl::ALL {
                 assert!(row.area.contains_rect(cell(which)));
+                assert!(box_rects.inner.contains_rect(cell(which)));
                 assert!(l.knobs.area.contains_rect(cell(which)));
+            }
+        }
+    }
+
+    #[test]
+    fn the_lfo_cells_fit_their_box_at_every_scale() {
+        for factor in [0.65, 1.0, 1.6] {
+            let window = Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * factor);
+            let l = layout(window);
+            let rows = knob_rows(l.knobs.area);
+            for row in &rows.lfo {
+                let box_rects = crate::ui::boxed::rects(row.area);
+                assert_eq!(row.cells.len(), LfoControl::ALL.len());
+                for which in LfoControl::ALL {
+                    let cell = row.cells[which.index()];
+                    assert!(row.area.contains_rect(cell), "{which:?} at {factor}x");
+                    assert!(
+                        box_rects.inner.contains_rect(cell),
+                        "{which:?} escapes the box at {factor}x: {cell:?} in {:?}",
+                        box_rects.inner
+                    );
+                }
             }
         }
     }

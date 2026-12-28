@@ -2,6 +2,7 @@
 //! `draw_panel`.
 
 use acid_app::device::DeviceKind;
+use acid_app::lfo_control::LfoControl;
 use acid_app::state::SharedState;
 use acid_app::ui::PanelState;
 use acid_app::ui::layout::{control_rect, knob_rows, layout, patch_cell};
@@ -17,9 +18,18 @@ fn frame(ctx: &Context, panel: &mut PanelState, shared: &SharedState) -> FullOut
     run_frame(ctx, design_screen(), panel, shared, vec![])
 }
 
+const LFO_FACES: [DeviceKind; 6] = [
+    DeviceKind::Sampler,
+    DeviceKind::PolySampler,
+    DeviceKind::RePlayer,
+    DeviceKind::Chopper,
+    DeviceKind::Fm,
+    DeviceKind::Tx81z,
+];
+
 #[test]
 fn the_adrs_and_lfo_groups_paint_their_legends_on_the_right_faces() {
-    for kind in [DeviceKind::Sampler, DeviceKind::PolySampler, DeviceKind::Fm] {
+    for kind in LFO_FACES {
         let (mut panel, shared) = face(kind);
         let output = frame(&Context::default(), &mut panel, &shared);
         let texts = painted_text(&output);
@@ -58,11 +68,182 @@ fn the_adrs_and_lfo_groups_paint_their_legends_on_the_right_faces() {
 
     for kind in [DeviceKind::Acid, DeviceKind::Drums] {
         let (mut panel, shared) = face(kind);
-        let texts = painted_text(&frame(&Context::default(), &mut panel, &shared));
+        let output = frame(&Context::default(), &mut panel, &shared);
+        let texts = painted_text(&output);
         for legend in ["ADSR", "LFO1", "LFO2", "AUTO"] {
             assert!(
                 !texts.iter().any(|text| text == legend),
                 "{kind:?} should not paint {legend}"
+            );
+        }
+        let l = layout(design_screen());
+        let rows = knob_rows(l.knobs.area);
+        let placed = painted_text_rects(&output);
+        for row in &rows.lfo {
+            assert!(
+                !placed.iter().any(|(rect, text)| {
+                    (text == "ON" || text == "OFF") && row.area.expand(1.0).contains_rect(*rect)
+                }),
+                "{kind:?} should paint no shared LFO ON/OFF key"
+            );
+        }
+    }
+}
+
+#[test]
+fn every_lfo_face_paints_the_on_key_and_toggles_it() {
+    let l = layout(design_screen());
+    let rows = knob_rows(l.knobs.area);
+    for kind in LFO_FACES {
+        let (mut panel, shared) = face(kind);
+        let ctx = Context::default();
+        let first = frame(&ctx, &mut panel, &shared);
+        for lfo in 0..acid_core::sampler::LFOS {
+            let cell = rows.lfo[lfo].cells[LfoControl::On.index()];
+            assert!(shared.lfo_on(lfo), "{kind:?}: LFO {lfo} starts on");
+            assert!(
+                painted_text_rects(&first)
+                    .iter()
+                    .any(|(rect, text)| { text == "ON" && cell.expand(1.0).contains_rect(*rect) }),
+                "{kind:?}: LFO {lfo} key paints ON at launch"
+            );
+            assert!(
+                painted_rects(&first).iter().any(|(rect, colour)| {
+                    *colour == theme::BLACK.led_on
+                        && (rect.center() - cell.center()).length() < 1.0
+                        && (rect.width() - cell.width()).abs() < 1.0
+                }),
+                "{kind:?}: LFO {lfo} ON key is lit at launch"
+            );
+
+            panel.dirty = false;
+            click_in(
+                &ctx,
+                design_screen(),
+                &mut panel,
+                &shared,
+                cell.center(),
+                Modifiers::default(),
+            );
+            assert!(
+                !shared.lfo_on(lfo),
+                "{kind:?}: clicking ON switches LFO {lfo} off"
+            );
+            assert!(
+                panel.dirty,
+                "{kind:?}: toggling LFO {lfo} marks the session dirty"
+            );
+
+            let off = frame(&ctx, &mut panel, &shared);
+            assert!(
+                painted_text_rects(&off)
+                    .iter()
+                    .any(|(rect, text)| { text == "OFF" && cell.expand(1.0).contains_rect(*rect) }),
+                "{kind:?}: LFO {lfo} key paints OFF when off"
+            );
+            assert!(
+                painted_rects(&off).iter().any(|(rect, colour)| {
+                    *colour == theme::BLACK.key_face
+                        && (rect.center() - cell.center()).length() < 1.0
+                        && (rect.width() - cell.width()).abs() < 1.0
+                }),
+                "{kind:?}: LFO {lfo} OFF key is dark"
+            );
+            assert!(
+                !painted_rects(&off).iter().any(|(rect, colour)| {
+                    *colour == theme::BLACK.led_on && (rect.center() - cell.center()).length() < 1.0
+                }),
+                "{kind:?}: LFO {lfo} OFF key is not lit"
+            );
+
+            click_in(
+                &ctx,
+                design_screen(),
+                &mut panel,
+                &shared,
+                cell.center(),
+                Modifiers::default(),
+            );
+            assert!(
+                shared.lfo_on(lfo),
+                "{kind:?}: clicking OFF switches LFO {lfo} back on"
+            );
+            let back = frame(&ctx, &mut panel, &shared);
+            assert!(
+                painted_text_rects(&back)
+                    .iter()
+                    .any(|(rect, text)| { text == "ON" && cell.expand(1.0).contains_rect(*rect) }),
+                "{kind:?}: LFO {lfo} key paints ON again"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_lfo_on_key_explains_off_and_the_running_phase_on_every_face() {
+    let l = layout(design_screen());
+    let cell = knob_rows(l.knobs.area).lfo[0].cells[LfoControl::On.index()];
+    for kind in LFO_FACES {
+        let (mut panel, shared) = face(kind);
+        let ctx = Context::default();
+        let _ = frame(&ctx, &mut panel, &shared);
+        let seen = hover(&ctx, &mut panel, &shared, design_screen(), cell.center());
+        let tip: Vec<&String> = seen.iter().filter(|text| text.contains("LFO ON")).collect();
+        assert!(
+            !tip.is_empty(),
+            "{kind:?}: the ON key's tooltip title is missing: {seen:?}"
+        );
+        let words = tip
+            .iter()
+            .map(|text| text.as_str())
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert!(
+            words.contains("off")
+                && words.contains("modulation")
+                && words.contains("phase")
+                && words.contains("keeps running"),
+            "{kind:?}: the ON key's tooltip describes on/off, zero modulation and the running phase: {words}"
+        );
+        for line in tip {
+            assert!(line.is_ascii(), "{kind:?}: tooltip has non-ASCII: {line}");
+        }
+    }
+}
+
+#[test]
+fn the_lfo_key_captions_fit_their_cells_at_every_scale() {
+    for factor in [0.65, 1.0, 1.6] {
+        let window = eframe::egui::Rect::from_min_size(
+            eframe::egui::Pos2::ZERO,
+            theme::DESIGN_SIZE * factor,
+        );
+        let l = layout(window);
+        let rows = knob_rows(l.knobs.area);
+        let (mut panel, shared) = face(DeviceKind::Sampler);
+        let ctx = Context::default();
+        let output = run_frame(&ctx, window, &mut panel, &shared, vec![]);
+        let painted = painted_text_rects(&output);
+        for lfo in 0..acid_core::sampler::LFOS {
+            for (which, caption) in [
+                (LfoControl::Shape, shared.lfo(lfo).shape.name()),
+                (LfoControl::Dest, shared.lfo(lfo).dest.name()),
+                (LfoControl::On, "ON"),
+            ] {
+                let cell = rows.lfo[lfo].cells[which.index()];
+                assert!(
+                    painted.iter().any(|(rect, text)| {
+                        text == caption && cell.expand(1.0).contains_rect(*rect)
+                    }),
+                    "{which:?} caption {caption:?} does not fit {cell:?} at {factor}x: {painted:?}"
+                );
+            }
+            let retrig = rows.lfo[lfo].cells[LfoControl::Retrig.index()];
+            assert!(
+                painted.iter().any(|(rect, text)| {
+                    text.starts_with("RETRIG") && retrig.expand(1.0).contains_rect(*rect)
+                }),
+                "the RETRIG caption does not fit {retrig:?} at {factor}x"
             );
         }
     }

@@ -1,4 +1,4 @@
-//! The five controls of one LFO, shared by the sampler and FM faces, their tips and the performance map.
+//! The six controls of one LFO, shared by the sampler and FM faces, their tips and the performance map.
 
 use acid_core::lfo::Dest;
 
@@ -6,7 +6,7 @@ use crate::ui::tips;
 
 /// One control of one LFO, in the order the row draws them.
 ///
-/// A catalogue, with its order derived and every `match` over it written out: a sixth control would fail to compile in the two
+/// A catalogue, with its order derived and every `match` over it written out: a seventh control would fail to compile in the two
 /// places that decide what it is — whether it is a dial and what its help says. Each variant's discriminant is its stable
 /// egui id suffix, kept from the row's first order so moving cells does not rename a drag's id; `ALL` is the visual order.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
@@ -21,19 +21,22 @@ pub enum LfoControl {
     Depth = 3,
     /// The retrigger detent dial: `OFF` or `1..=RETRIGGER_MAX` clock steps.
     Retrig = 4,
+    /// The on/off switch: while off the LFO outputs zero modulation and its phase keeps running.
+    On = 5,
 }
 
 impl LfoControl {
     /// Every control of one LFO, in the order the row draws them.
-    pub const ALL: [LfoControl; 5] = [
+    pub const ALL: [LfoControl; 6] = [
         LfoControl::Shape,
         LfoControl::Dest,
         LfoControl::Rate,
         LfoControl::Depth,
         LfoControl::Retrig,
+        LfoControl::On,
     ];
 
-    /// Where this control sits inside an LFO's five cells.
+    /// Where this control sits inside an LFO's six cells.
     pub fn index(self) -> usize {
         Self::ALL
             .iter()
@@ -46,7 +49,7 @@ impl LfoControl {
         Self::ALL[index.min(Self::ALL.len() - 1)]
     }
 
-    /// The caption printed under the cell: the row's five words, the same for both LFOs.
+    /// The caption printed under the cell: the row's six words, the same for both LFOs.
     pub fn label(self) -> &'static str {
         match self {
             LfoControl::Shape => "SHAPE",
@@ -54,13 +57,14 @@ impl LfoControl {
             LfoControl::Rate => "RATE",
             LfoControl::Depth => "DEPTH",
             LfoControl::Retrig => "RETRIG",
+            LfoControl::On => "ON",
         }
     }
 
     /// Whether this control is a dial. Written out, so a control added here says what it is.
     pub fn is_dial(self) -> bool {
         match self {
-            LfoControl::Dest | LfoControl::Shape => false,
+            LfoControl::Dest | LfoControl::Shape | LfoControl::On => false,
             LfoControl::Rate | LfoControl::Depth | LfoControl::Retrig => true,
         }
     }
@@ -73,6 +77,7 @@ impl LfoControl {
             LfoControl::Rate => tips::Control::SamplerLfoRate,
             LfoControl::Depth => tips::Control::SamplerLfoDepth,
             LfoControl::Retrig => tips::Control::SamplerLfoRetrig,
+            LfoControl::On => tips::Control::SamplerLfoOn,
         }
     }
 }
@@ -128,6 +133,25 @@ mod tests {
         for (index, control) in LfoControl::ALL.into_iter().enumerate() {
             assert_eq!(control.index(), index);
             assert_eq!(LfoControl::from_index(index), control);
+        }
+    }
+
+    #[test]
+    fn on_is_appended_after_retrig_with_a_stable_index_and_help() {
+        assert_eq!(LfoControl::ALL.len(), 6);
+        assert_eq!(LfoControl::On.index(), 5);
+        assert_eq!(LfoControl::from_index(5), LfoControl::On);
+        assert_eq!(LfoControl::On.label(), "ON");
+        assert!(!LfoControl::On.is_dial());
+        assert_eq!(LfoControl::On.tip(), tips::Control::SamplerLfoOn);
+        for (control, index) in [
+            (LfoControl::Shape, 0usize),
+            (LfoControl::Dest, 1),
+            (LfoControl::Rate, 2),
+            (LfoControl::Depth, 3),
+            (LfoControl::Retrig, 4),
+        ] {
+            assert_eq!(control.index(), index, "{control:?} keeps its saved index");
         }
     }
 

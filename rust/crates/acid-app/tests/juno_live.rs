@@ -96,6 +96,46 @@ fn the_six_tone_dials_follow_a_drag() {
 }
 
 #[test]
+fn juno_paints_its_own_lfo_box_without_shared_lfo_on_keys() {
+    let (mut panel, shared) = face(DeviceKind::Juno);
+    let ctx = Context::default();
+    let output = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    let l = layout(design_screen());
+    let rows = knob_rows(l.knobs.area);
+    let placed = painted_text_rects(&output);
+    for lfo in 0..acid_core::sampler::LFOS {
+        let cell = rows.lfo[lfo].cells[acid_app::lfo_control::LfoControl::On.index()];
+        assert!(
+            !placed.iter().any(|(rect, text)| {
+                (text == "ON" || text == "OFF") && cell.expand(1.0).contains_rect(*rect)
+            }),
+            "Juno's own LFO/VCF boxes paint no shared LFO ON/OFF key"
+        );
+    }
+    let cell = rows.lfo[0].cells[acid_app::lfo_control::LfoControl::On.index()];
+    let before_on = shared.lfo_on(0);
+    let before = shared.lfo(0);
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        cell.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(
+        shared.lfo_on(0),
+        before_on,
+        "Juno's box ignores the shared ON cell"
+    );
+    assert_eq!(
+        shared.lfo(0),
+        before,
+        "Juno's box leaves the shared LFO alone"
+    );
+}
+
+#[test]
 fn the_lfo_and_vcf_box_dials_write_their_patch_fields() {
     let (mut panel, shared) = a_juno();
     let ctx = Context::default();

@@ -128,15 +128,35 @@ fn the_lfo_row_writes_shape_and_destination() {
 }
 
 #[test]
-fn the_lfo_row_runs_three_dials_then_stacks_shape_above_dest() {
+fn the_lfo_row_puts_shape_and_dest_left_dials_in_the_middle_and_on_right() {
     let band = layout(screen()).knobs.area;
+    let rows = acid_app::ui::layout::knob_rows(band);
     for lfo in 0..acid_core::sampler::LFOS {
+        let box_rects = acid_app::ui::boxed::rects(rows.lfo[lfo].area);
         let rect = |which| sampler_panel::lfo_cell(band, lfo, which);
         let rate = rect(LfoControl::Rate);
         let depth = rect(LfoControl::Depth);
         let retrig = rect(LfoControl::Retrig);
         let shape = rect(LfoControl::Shape);
         let dest = rect(LfoControl::Dest);
+        let on = rect(LfoControl::On);
+        assert_eq!(
+            shape, box_rects.extras[0],
+            "LFO {lfo}: shape in the heading's first extra"
+        );
+        assert_eq!(
+            dest, box_rects.extras[1],
+            "LFO {lfo}: dest in the heading's second extra"
+        );
+        assert_eq!(on, box_rects.key, "LFO {lfo}: on/off in the right-hand key");
+        assert!(
+            shape.center().x < dest.center().x,
+            "LFO {lfo}: shape left of dest"
+        );
+        assert!(
+            dest.right() < rate.left(),
+            "LFO {lfo}: keys left of the dials"
+        );
         assert!(
             rate.center().x < depth.center().x,
             "LFO {lfo}: rate left of depth"
@@ -146,14 +166,13 @@ fn the_lfo_row_runs_three_dials_then_stacks_shape_above_dest() {
             "LFO {lfo}: depth left of retrig"
         );
         assert!(
-            retrig.right() < shape.left(),
-            "LFO {lfo}: dials left of the keys"
+            retrig.right() < on.left(),
+            "LFO {lfo}: dials left of the ON key"
         );
         assert!(
-            (shape.center().x - dest.center().x).abs() < 0.01,
-            "LFO {lfo}: keys stacked in one column"
+            shape != box_rects.keys[0] && dest != box_rects.keys[1],
+            "LFO {lfo}: the keys no longer use the stacked right column"
         );
-        assert!(shape.bottom() <= dest.top(), "LFO {lfo}: shape above dest");
     }
 }
 

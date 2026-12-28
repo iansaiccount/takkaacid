@@ -265,6 +265,7 @@ catalogue! {
     SamplerLfoShape => Tip { title: "LFO SHAPE", what: "The shape this LFO sweeps: sine, triangle, square or saw. A click takes the next one.", shortcut: None },
     SamplerLfoDepth => Tip { title: "LFO DEPTH", what: "How far this LFO moves its destination. Each destination has its own idea of all the way: an octave either side of the pitch, four octaves of cut-off, half the level or hard left to hard right, half the resonance, env-mod or decay travel, or half LFO 2's rate travel.", shortcut: None },
     SamplerLfoRetrig => Tip { title: "RETRIG", what: "Restarts this LFO every N clock steps: at step 1 and again on steps N+1, 2N+1 and so on. OFF lets it run free; the count keeps going across pattern changes.", shortcut: None },
+    SamplerLfoOn => Tip { title: "LFO ON", what: "Switches this LFO on or off. While off it outputs no modulation, whatever its depth or route; its phase keeps running, so switching it back on resumes from the same point in the cycle.", shortcut: None },
     /// The edit card: the pencil on an owned patch row, its keys and the zone editor's doors.
     SamplerEdit => Tip { title: "EDIT", what: "Opens the edit card for this patch of yours: rename it, edit its zones' root, level and key range, and trim the selected zone on its wave.", shortcut: None },
     SamplerRename => Tip { title: "RENAME", what: "Types a new name for this patch. Enter or clicking elsewhere in the card folds it into the draft; a taken name lands beside it as (2). SAVE moves the folder and document together; clicking outside or closing throws a pending rename away.", shortcut: None },
@@ -988,6 +989,25 @@ mod tests {
             !rename.what.contains("clicking away lands it"),
             "clicking away no longer lands the rename: {}",
             rename.what
+        );
+    }
+
+    #[test]
+    fn the_lfo_on_tip_explains_off_and_the_running_phase() {
+        let on = Control::SamplerLfoOn.tip();
+        assert_eq!(on.title, "LFO ON");
+        assert!(on.title.is_ascii() && on.what.is_ascii());
+        assert!(on.what.contains("off") && on.what.contains("on"));
+        assert!(on.what.contains("modulation"), "{}", on.what);
+        assert!(on.what.contains("phase"), "{}", on.what);
+        assert!(on.what.contains("keeps running"), "{}", on.what);
+        assert_eq!(
+            Control::ALL
+                .iter()
+                .filter(|control| control.tip().title == "LFO ON")
+                .count(),
+            1,
+            "the LFO ON title is its own"
         );
     }
 

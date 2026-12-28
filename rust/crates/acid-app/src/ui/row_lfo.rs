@@ -1,9 +1,9 @@
 //! The two LFO boxes on the sampler, poly-sampler and FM faces.
 //!
-//! Each LFO is one effect-sized box with its title (`LFO1`, `LFO2`) inside the top-left corner, three small dials
-//! (`RATE`, `DEPTH`, `RETRIG`) across the middle and the stacked shape and destination keys at the right end.
-//! `id_prefix` keeps the egui ids distinct between the sampler and FM faces (`sampler-lfo` / `fm-lfo`), so moving the
-//! row never renames a drag.
+//! Each LFO is one effect-sized box with its title (`LFO1`, `LFO2`) inside the top-left corner, the shape and
+//! destination keys in the heading's spare cells on the left, three small dials (`RATE`, `DEPTH`, `RETRIG`) across
+//! the middle, and the `ON`/`OFF` key on the right like an effect's switch. `id_prefix` keeps the egui ids distinct
+//! between the sampler and FM faces (`sampler-lfo` / `fm-lfo`), so moving the row never renames a drag.
 
 use std::sync::Arc;
 
@@ -41,6 +41,7 @@ pub(super) fn draw(
         boxed::outline(ui.painter(), section, s, p);
         boxed::heading(ui.painter(), box_rects.heading, &title, "", s, p);
         let setting = shared.lfo(lfo);
+        let on = setting.on;
         for which in LfoControl::ALL {
             let cell = rows.lfo[lfo].cells[which.index()];
             // The discriminant is the stable id suffix: a visual reorder must not rename the control's egui id.
@@ -197,7 +198,7 @@ pub(super) fn draw(
                             }
                         }
                     }
-                    LfoControl::Dest | LfoControl::Shape => continue,
+                    LfoControl::Dest | LfoControl::Shape | LfoControl::On => continue,
                 }
                 continue;
             }
@@ -211,6 +212,7 @@ pub(super) fn draw(
                     setting.shape.name(),
                     setting.shape.index() != Shape::ALL[0].index(),
                 ),
+                LfoControl::On => (if on { "ON" } else { "OFF" }, on),
                 LfoControl::Rate | LfoControl::Depth | LfoControl::Retrig => continue,
             };
             let response = ui.interact(cell, ui.scope_id().with(id.as_str()), egui::Sense::click());
@@ -229,6 +231,10 @@ pub(super) fn draw(
                         }
                         LfoControl::Shape => {
                             shared.set_lfo_shape(lfo, next(&Shape::ALL, setting.shape.index()));
+                            state.dirty = true;
+                        }
+                        LfoControl::On => {
+                            shared.set_lfo_on(lfo, !on);
                             state.dirty = true;
                         }
                         LfoControl::Rate | LfoControl::Depth | LfoControl::Retrig => {}

@@ -648,6 +648,10 @@ impl PerformanceTarget {
                 ..
             }
             | PerformanceTarget::Stretch { .. }
+            | PerformanceTarget::Lfo {
+                control: LfoControl::On,
+                ..
+            }
             | PerformanceTarget::NoteFocus => TargetKind::Toggle,
             PerformanceTarget::DrumHit { .. }
             | PerformanceTarget::TempoDown
@@ -702,7 +706,15 @@ impl PerformanceTarget {
             | PerformanceTarget::DrumVoice { .. }
             | PerformanceTarget::Zone { .. }
             | PerformanceTarget::Algo { .. }
-            | PerformanceTarget::Lfo { .. }
+            | PerformanceTarget::Lfo {
+                control:
+                    LfoControl::Shape
+                    | LfoControl::Dest
+                    | LfoControl::Rate
+                    | LfoControl::Depth
+                    | LfoControl::Retrig,
+                ..
+            }
             | PerformanceTarget::RePlayer {
                 control: RePlayerControl::Start,
                 ..
@@ -761,6 +773,10 @@ impl PerformanceTarget {
                 ..
             }
             | PerformanceTarget::Stretch { .. }
+            | PerformanceTarget::Lfo {
+                control: LfoControl::On,
+                ..
+            }
             | PerformanceTarget::NoteFocus => false,
         }
     }
@@ -2738,7 +2754,7 @@ fn selector_len(state: &PerformanceState, bus: &BusState, target: PerformanceTar
         | PerformanceTarget::DrumHit { .. }
         | PerformanceTarget::DrumVoiceMute { .. }
         | PerformanceTarget::Lfo {
-            control: LfoControl::Rate | LfoControl::Depth | LfoControl::Retrig,
+            control: LfoControl::Rate | LfoControl::Depth | LfoControl::Retrig | LfoControl::On,
             ..
         }
         | PerformanceTarget::EffectKnob { .. }
@@ -2862,6 +2878,13 @@ fn target_current(
                     dest_position_on(lfo_idx, setting.dest),
                     dest_count_on(lfo_idx),
                 ),
+                LfoControl::On => {
+                    if setting.on {
+                        1.0
+                    } else {
+                        0.0
+                    }
+                }
             }
         }),
         PerformanceTarget::RePlayer { device, control } => {
@@ -3314,7 +3337,7 @@ fn apply_dial(
                 LfoControl::Retrig => {
                     shared.set_lfo_retrigger(lfo, acid_core::lfo::retrigger_from_position(knob));
                 }
-                LfoControl::Shape | LfoControl::Dest => {}
+                LfoControl::Shape | LfoControl::Dest | LfoControl::On => {}
             });
         }
         PerformanceTarget::RePlayer { device, control } => {
@@ -3548,7 +3571,7 @@ fn selector_next_index(
         | PerformanceTarget::DrumHit { .. }
         | PerformanceTarget::DrumVoiceMute { .. }
         | PerformanceTarget::Lfo {
-            control: LfoControl::Rate | LfoControl::Depth | LfoControl::Retrig,
+            control: LfoControl::Rate | LfoControl::Depth | LfoControl::Retrig | LfoControl::On,
             ..
         }
         | PerformanceTarget::EffectKnob { .. }
@@ -3639,7 +3662,7 @@ fn apply_selector_index(
                     let dest = dest_at_on(lfo_idx, index);
                     shared.set_lfo_dest(lfo_idx, dest);
                 }
-                LfoControl::Rate | LfoControl::Depth | LfoControl::Retrig => {}
+                LfoControl::Rate | LfoControl::Depth | LfoControl::Retrig | LfoControl::On => {}
             });
         }
         PerformanceTarget::Chopper { device, control } => {
@@ -3852,6 +3875,24 @@ fn apply_button(state: &PerformanceState, bus: &BusState, target: PerformanceTar
                 crate::sample_stretch_control::publish(shared, !on);
             });
         }
+        PerformanceTarget::Lfo {
+            device,
+            lfo,
+            control,
+        } => {
+            let lfo = usize::from(lfo).min(LFOS - 1);
+            for_each_device(state, bus, device, |shared| match control {
+                LfoControl::On => {
+                    let on = shared.lfo_on(lfo);
+                    shared.set_lfo_on(lfo, !on);
+                }
+                LfoControl::Shape
+                | LfoControl::Dest
+                | LfoControl::Rate
+                | LfoControl::Depth
+                | LfoControl::Retrig => {}
+            });
+        }
         PerformanceTarget::NoteFocus => {
             // MIDI thread: update the live atomic only, never clone the map. The UI thread publishes it to the map and save.
             let now = state.note_focus();
@@ -3976,7 +4017,6 @@ fn apply_button(state: &PerformanceState, bus: &BusState, target: PerformanceTar
         | PerformanceTarget::DrumVoice { .. }
         | PerformanceTarget::Zone { .. }
         | PerformanceTarget::Algo { .. }
-        | PerformanceTarget::Lfo { .. }
         | PerformanceTarget::AmpEnv { .. }
         | PerformanceTarget::EffectKnob { .. }
         | PerformanceTarget::Tempo
