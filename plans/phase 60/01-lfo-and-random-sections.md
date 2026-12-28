@@ -180,8 +180,8 @@ new ON/OFF key to `boxed::rects.key`, drawn by `row_lfo`; `LfoControl::On` is ap
 - [ ] **Step 1: Write/update failing tests**:
   - `layout.rs` unit tests: band heights/positions (knobs 164 at 146..310, perform 112 at 322..434, top row 44, shared
     row 62, steps unchanged), `perform_cells` has 5 left cells, `patch_cell` sits between left cluster and RANDOM box,
-    RANDOM box is 312×112 at design and equals left-aligned? right wall; `knob_rows` LFO cells mapping (via Task 3
-    geometry or now).
+    RANDOM box is 312×112 at design and flush with the band's right wall (left edge 652 in the 948 px content area);
+    `knob_rows` LFO cells mapping (via Task 3 geometry or now).
   - `random_box`/live tests: `the_random_box_is_one_lfo_box_wide_and_two_tall` for every non-drum face (width equals
     `rows.lfo[0].area.width()` / `boxed::column_width`, height equals `2*boxed::BOX_HEIGHT`); border painted at outer
     rect; title `RANDOM` inside top-left; top row contains `REPEAT RANDOM` and `BARS`, bottom row contains `NOW`,
