@@ -368,5 +368,15 @@ technical debt.
   transport row, tempo ids/targets/behaviour, guides or screenshots. Gates: `cargo nextest run --workspace` (2882 passed,
   1 skipped), clippy `-D warnings`, `cargo fmt --check`, `./docs/guide/check.sh` all green. Commit: `afa1bb9`
   (`Simplify the top row and move it down two pixels`).
+- **Player layout nudge (fourth review)** — done: the top band moved down another 2 design px, and the whole content
+  (strip band through bottom transport row) shifted down 5 design px so nothing overlaps the four corner screws:
+  strip `21..83`, bands now top `87..143`, knobs `151..315`, perform `327..439`, steps `449..529`, switches `541..595`,
+  transport `605..649` (heights and gaps unchanged except strip→top gap 4 and top→knobs gap 8 from the top-row extra
+  2 px; content now sits 10 design px inside the engraved frame top and bottom, 1 px clear of the screw circles).
+  Layout/section-box pins and `panel_layout` updated; new `panel::tests::the_bands_clear_the_corner_screws` test pins
+  no band/screw overlap at 0.65×/1.0×/1.6×; `notice_live`'s second click on the session name (now over the song card)
+  changed to a click in the window margin outside the card so it still tests shield dismissal. Gates:
+  `cargo nextest run --workspace` (2883 passed, 1 skipped), clippy `-D warnings`, `cargo fmt --check`,
+  `./docs/guide/check.sh` all green. Commit: `4342903` (`Move the content down five pixels clear of the corner screws`).
 - **Task 4 (Guide, pins, help, screenshots)** — not started (screenshots blocked on player check).
 - **Task 5 (Review, fixes, PR)** — not started.
