@@ -298,7 +298,7 @@ clear); add `img/README.md` row + picture-session line; kill every app/Xvfb star
   lands; otherwise the phase-62 baseline commit `1408bf3`, noted in Progress). It reports; it does not edit.
 - [x] **Step 2: Act on findings.** Fix every Critical/Important finding and every executable Minor; record
   dispositions (including any stood ruling and its cost) in Progress; re-run all gates and the guide check.
-- [ ] **Step 3: Commit, push and open the PR** (never push to `main`) after gates are green; record PR URL in
+- [x] **Step 3: Commit, push and open the PR** (never push to `main`) after gates are green; record PR URL in
   Progress.
 
 ## Progress
@@ -571,4 +571,12 @@ clear); add `img/README.md` row + picture-session line; kill every app/Xvfb star
   detune octave preservation, LEARN inertness). **Gates after fixes:** from `rust/`, `cargo nextest run --workspace`
   2973 passed / 1 skipped, `cargo clippy --workspace --all-targets -- -D warnings` green, `cargo fmt --check` green;
   from the repo root `./docs/guide/check.sh` — `guide: ok`. No app or Xvfb launched; no bank data bytes touched.
-  **Task 7 Step 3 (push and open the PR)** remains for the parent.
+  **Task 7 Step 3 (push and open the PR):** the phase-62 baseline PR #111 merged while this round ran; the branch was
+rebased onto merged `origin/main` `0e5aa31b` (tree-identical to phase-62 tip `1408bf3`) so the PR contains only
+phase-63 changes, verified all gates green again (`2973 passed / 1 skipped`, clippy, fmt, `guide: ok`), pushed
+`phase-63-ceazy`, and opened **PR #112** — https://github.com/iansaiccount/takkaacid/pull/112.
+The short commit hashes recorded earlier in this Progress are the pre-rebase phase-62-based commits; after the
+rebase their branch equivalents are `8e94b8c9` (task 1 codec), `1dd51484` (task 1 progress), `1aafba32` (task 2
+engine), `9f7394e3` (task 2 progress), `8d0b8750` (task 3a), `73c2a983` (CEAZY INIT fix), `807287d5` (task 3b),
+`73e0f43d` (task 4), `8fbeed2a` (task 5), `26903128` (task 6), `57a6f1e8` (review fixes), `1c6a24b4` (this plan
+update).
