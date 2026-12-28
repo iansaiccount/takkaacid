@@ -131,6 +131,23 @@ const PROGRESSIONS: [[usize; 4]; 8] = [
 /// Two-chord cadences for a sparse bar.
 const CADENCES: [[usize; 2]; 4] = [[0, 4], [0, 3], [0, 5], [0, 1]];
 
+/// Put one rolled note into the table, keeping notes held outside a narrower bar when there is room. When the table is
+/// full, a held note outside the bar makes way; if none is left, the last slot does — the guarantee that a roll is never
+/// silent must not fail because unrelated held notes filled the table.
+fn place_note(pattern: &mut Pattern, note: Note, len: usize) {
+    if pattern.add_note(note).is_some() {
+        return;
+    }
+    let slot = pattern
+        .notes
+        .iter()
+        .position(|slot| slot.is_some_and(|held| usize::from(held.start) >= len))
+        .or_else(|| pattern.notes.iter().rposition(Option::is_some));
+    if let Some(slot) = slot {
+        pattern.set_note(slot, Some(note));
+    }
+}
+
 /// A whole new single-note lead line for a roll face in `MONO`: the bar's live notes are replaced by one-cell notes
 /// drawn from the density and scale dials in the roll's home register (C2-B3, MIDI 36..=59).
 ///
@@ -158,14 +175,11 @@ pub fn randomised_mono(pattern: Pattern, seed: u64, density: f32, scale: Scale) 
         let octave = rng.below(2) as u8;
         let midi = 36 + octave * 12 + member;
         let (pitch, octave_offset) = super::edit::from_midi_note(midi);
-        next.add_note(Note::new(
-            pitch,
-            octave_offset,
-            DEFAULT_VELOCITY,
-            false,
-            at as u8,
-            1,
-        ));
+        place_note(
+            &mut next,
+            Note::new(pitch, octave_offset, DEFAULT_VELOCITY, false, at as u8, 1),
+            len,
+        );
     }
     // A jump start that lands on silence is not a jump start: one note always sounds, whatever the density says.
     if !next.notes().any(|note| usize::from(note.start) < len) {
@@ -173,14 +187,11 @@ pub fn randomised_mono(pattern: Pattern, seed: u64, density: f32, scale: Scale) 
         let octave = rng.below(2) as u8;
         let midi = 36 + octave * 12 + member;
         let (pitch, octave_offset) = super::edit::from_midi_note(midi);
-        next.add_note(Note::new(
-            pitch,
-            octave_offset,
-            DEFAULT_VELOCITY,
-            false,
-            0,
-            1,
-        ));
+        place_note(
+            &mut next,
+            Note::new(pitch, octave_offset, DEFAULT_VELOCITY, false, 0, 1),
+            len,
+        );
     }
     next
 }
@@ -283,11 +294,7 @@ pub fn randomised_chords(pattern: Pattern, seed: u64, density: f32, scale: Scale
         }
     }
     for note in made.into_iter() {
-        if next.add_note(note).is_none()
-            && let Some(slot) = next.notes.iter().rposition(Option::is_some)
-        {
-            next.set_note(slot, Some(note));
-        }
+        place_note(&mut next, note, len);
     }
     next
 }
@@ -1168,6 +1175,36 @@ mod tests {
             .filter(|note| usize::from(note.start) < after.len())
         {
             assert_eq!(note.length, 1, "in-bar notes are single-cell");
+        }
+    }
+
+    #[test]
+    fn randomised_mono_lands_even_when_the_note_table_is_full_of_held_notes() {
+        let mut full = Pattern::empty_in(Grid::ThirtySecond);
+        for index in 0..acid_core::pattern::MAX_NOTES {
+            full.add_note(Note::new(
+                Pitch::C,
+                2,
+                100,
+                false,
+                20 + (index % 12) as u8,
+                1,
+            ))
+            .expect("fills the table with held notes");
+        }
+        let narrow = full.with_grid(Grid::EighthTriplet);
+        let zero = randomised_mono(narrow, 7, 0.0, Scale::Chromatic);
+        assert!(
+            zero.notes().any(|note| note.start == 0),
+            "the guaranteed note lands even when the table is full"
+        );
+        let one = randomised_mono(narrow, 7, 1.0, Scale::Chromatic);
+        for at in 0..one.len() as u8 {
+            assert!(
+                one.notes()
+                    .any(|note| note.start == at && usize::from(note.start) < one.len()),
+                "cell {at} is silent at full density with a full table"
+            );
         }
     }
 

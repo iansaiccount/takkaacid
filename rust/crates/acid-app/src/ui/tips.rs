@@ -7,7 +7,7 @@
 
 use eframe::egui::Response;
 
-use crate::device::DeviceKind;
+use crate::device::{DeviceKind, RollFace};
 
 use super::randomise::RandomMode;
 
@@ -528,41 +528,6 @@ pub fn hover_tip_with_value(
         .on_hover_text(tip.text_with(Some(&combined)));
 }
 
-/// Attach a computed tip's help with its current value on a `Value: ...` line. Nothing is formatted when help is off.
-pub fn hover_tip_value(
-    response: &Response,
-    wants_help: bool,
-    tip: Tip,
-    value: impl FnOnce() -> String,
-) {
-    hover_tip_with_value(response, wants_help, tip, None, value);
-}
-
-/// Which kind of roll a face's RANDOM box writes, which its hover help names. `NoBox` is the drum machine, which has
-/// no RANDOM box; its builders fall back to the generic catalogue words.
-#[derive(Copy, Clone)]
-enum RollFace {
-    Steps,
-    Slices,
-    Chords,
-    NoBox,
-}
-
-/// The one mapping from a device kind to the roll its RANDOM box makes. Written out in full so a kind added to the
-/// catalogue must say which words its RANDOM controls wear.
-fn roll_face(kind: DeviceKind) -> RollFace {
-    match kind {
-        DeviceKind::Acid | DeviceKind::Sampler => RollFace::Steps,
-        DeviceKind::Chopper => RollFace::Slices,
-        DeviceKind::PolySampler
-        | DeviceKind::Fm
-        | DeviceKind::Juno
-        | DeviceKind::Tx81z
-        | DeviceKind::RePlayer => RollFace::Chords,
-        DeviceKind::Drums => RollFace::NoBox,
-    }
-}
-
 fn now_tip(what: &'static str) -> Tip {
     Tip {
         title: "NOW",
@@ -597,7 +562,7 @@ fn repeat_tip(what: &'static str) -> Tip {
 
 /// The `NOW` key's words for `kind` in `mode`: steps, slices, a chord progression or a single-note lead line.
 pub fn random_now_tip(kind: DeviceKind, mode: RandomMode) -> Tip {
-    let what = match roll_face(kind) {
+    let what = match kind.roll_face() {
         RollFace::Steps => {
             "Generate a random step pattern now: which steps sound and what note each plays, in the SCALE's notes. Accents and slides stay."
         }
@@ -619,7 +584,7 @@ pub fn random_now_tip(kind: DeviceKind, mode: RandomMode) -> Tip {
 
 /// The `DENSITY` dial's words for `kind` in `mode`: how full the roll is, what full means on that face.
 pub fn random_density_tip(kind: DeviceKind, mode: RandomMode) -> Tip {
-    let what = match roll_face(kind) {
+    let what = match kind.roll_face() {
         RollFace::Steps => {
             "How full NOW makes a step pattern: sparse at the left, dense at the right; 0 leaves one guaranteed step and 100% sounds every step."
         }
@@ -641,7 +606,7 @@ pub fn random_density_tip(kind: DeviceKind, mode: RandomMode) -> Tip {
 
 /// The `SCALE` dial's words for `kind` in `mode`: which notes the roll may use.
 pub fn random_scale_tip(kind: DeviceKind, mode: RandomMode) -> Tip {
-    let what = match roll_face(kind) {
+    let what = match kind.roll_face() {
         RollFace::Steps => {
             "Which notes NOW may use for the step line, rooted on C. Turning it never changes the pattern in front of you."
         }
@@ -663,7 +628,7 @@ pub fn random_scale_tip(kind: DeviceKind, mode: RandomMode) -> Tip {
 
 /// The `REPEAT RANDOM` key's words for `kind` in `mode`: what each bar wrap re-rolls on that face.
 pub fn repeat_random_tip(kind: DeviceKind, mode: RandomMode) -> Tip {
-    let what = match roll_face(kind) {
+    let what = match kind.roll_face() {
         RollFace::Steps => {
             "When on, every BARS bars re-rolls the live step pattern from the RANDOM box's DENSITY and SCALE. Bars in between play unchanged. Turning it off commits the evolved pattern like a hand edit, so it saves."
         }

@@ -1849,7 +1849,7 @@ pub fn saved_device_to_shared_with_song(
 /// navigates. Loading a song uses this, so a load and a restart cannot disagree about what a field means.
 ///
 /// Device 1's half only — a document with a list is poured one device at a time by `Rack::replace_from_saved`, which owns the
-/// rack. A document with no list is the document itself: the mirror is the machine.
+/// rack. A document with an empty list is poured as the default device.
 pub fn apply_saved(state: &SavedState, shared: &SharedState, bank: &mut PatternBank) {
     shared.tempo_bpm.set(state.bpm);
     let device = state.devices.first().cloned().unwrap_or_default();

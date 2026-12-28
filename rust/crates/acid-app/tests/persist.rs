@@ -81,7 +81,7 @@ fn songs_round_trip_and_are_listed() {
     assert_eq!(back.song.as_deref(), Some("Acid 1"));
     assert_eq!(
         back.version, SAVE_VERSION,
-        "songs are upgraded like the session file"
+        "songs carry the current format version like the session file"
     );
 
     // A name that cannot be a file is refused rather than written somewhere surprising.

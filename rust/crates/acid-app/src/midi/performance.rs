@@ -2999,7 +2999,11 @@ fn target_current(
                     shared.random_scale().index(),
                     Scale::ALL.len(),
                 )),
-                RandomBoxControl::Mode => Some(if shared.random_mode().lit() { 1.0 } else { 0.0 }),
+                RandomBoxControl::Mode => Some(if shared.random_mode().mono() {
+                    1.0
+                } else {
+                    0.0
+                }),
             }),
         PerformanceTarget::EffectKnob { scope, index } => {
             let index = usize::from(index);

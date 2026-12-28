@@ -452,6 +452,81 @@ fn the_random_box_fits_its_band_and_clears_its_neighbours_at_every_scale() {
 }
 
 #[test]
+fn the_mode_key_follows_the_focused_chord_devices_own_mode() {
+    use acid_app::device::Scheme;
+    use acid_app::ui::randomise::RandomMode;
+    use acid_app::ui::strip::StripCell;
+
+    let screen_rect = design_screen();
+    let l = layout(screen_rect);
+    let first = SharedState::for_kind(DeviceKind::Fm);
+    let second = SharedState::for_kind(DeviceKind::Juno);
+    first.set_random_mode(RandomMode::Poly);
+    second.set_random_mode(RandomMode::Mono);
+    let cell = |number: usize, kind: DeviceKind, name: &str| StripCell {
+        name: name.to_owned(),
+        kind,
+        number,
+        scheme: Scheme::Black,
+        running: false,
+        muted: false,
+        key_locked: false,
+        auto_locked: false,
+    };
+    let mut panel = PanelState::default();
+    panel.strip.cells = vec![
+        cell(1, DeviceKind::Fm, "FM 1"),
+        cell(2, DeviceKind::Juno, "JUNO 2"),
+    ];
+    panel.strip.selected = 0;
+    let ctx = Context::default();
+    let fm = random_box::layout(&l, DeviceKind::Fm);
+    let juno = random_box::layout(&l, DeviceKind::Juno);
+    let mode_caption =
+        |frame: &eframe::egui::FullOutput, b: &random_box::RandomBoxLayout, label: &str| {
+            painted_text_rects(frame)
+                .iter()
+                .any(|(rect, text)| text == label && b.mode.expand(1.0).contains_rect(*rect))
+        };
+
+    let frame = run_frame(&ctx, screen_rect, &mut panel, &first, vec![]);
+    assert!(
+        mode_caption(&frame, &fm, "POLY"),
+        "the first chord device paints its own POLY caption"
+    );
+
+    panel.strip.selected = 1;
+    let frame = run_frame(&ctx, screen_rect, &mut panel, &second, vec![]);
+    assert!(
+        mode_caption(&frame, &juno, "MONO"),
+        "the arriving chord device paints its own MONO caption"
+    );
+    assert!(
+        framed_rect_lit(&frame, &juno.mode),
+        "the arriving device's MONO mode key is lit"
+    );
+
+    panel.strip.selected = 0;
+    let frame = run_frame(&ctx, screen_rect, &mut panel, &first, vec![]);
+    assert!(
+        mode_caption(&frame, &fm, "POLY"),
+        "switching back restores the first device's POLY caption"
+    );
+    assert!(
+        !framed_rect_lit(&frame, &fm.mode),
+        "switching back leaves the first device's POLY mode key dark"
+    );
+}
+
+fn framed_rect_lit(frame: &eframe::egui::FullOutput, mode: &Rect) -> bool {
+    painted_rects(frame).iter().any(|(rect, colour)| {
+        *colour == theme::BLACK.led_on
+            && (rect.center() - mode.center()).length() < 1.0
+            && (rect.width() - mode.width()).abs() < 1.0
+    })
+}
+
+#[test]
 fn clicking_now_rerolls_the_pattern_on_acid_sampler_and_chopper() {
     for kind in [DeviceKind::Acid, DeviceKind::Sampler, DeviceKind::Chopper] {
         let (mut panel, shared) = face(kind);

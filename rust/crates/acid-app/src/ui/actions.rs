@@ -10,7 +10,7 @@ use std::time::Instant;
 
 use acid_core::pattern::{Grid, Pattern};
 
-use crate::device::DeviceKind;
+use crate::device::{DeviceKind, RollFace};
 use crate::state::SharedState;
 use crate::ui::randomise::RandomMode;
 
@@ -44,18 +44,12 @@ fn roll_for(
     scale: Scale,
     mode: RandomMode,
 ) -> Pattern {
-    match kind {
-        DeviceKind::Chopper => {
+    match kind.roll_face() {
+        RollFace::Slices => {
             randomise::randomised_slices(pattern, seed, density, pattern.grid.steps_per_bar())
         }
-        DeviceKind::Acid | DeviceKind::Drums | DeviceKind::Sampler => {
-            randomise::randomised(pattern, seed, density, scale)
-        }
-        DeviceKind::PolySampler
-        | DeviceKind::Fm
-        | DeviceKind::Juno
-        | DeviceKind::Tx81z
-        | DeviceKind::RePlayer => match mode {
+        RollFace::Steps | RollFace::NoBox => randomise::randomised(pattern, seed, density, scale),
+        RollFace::Chords => match mode {
             RandomMode::Poly => randomise::randomised_chords(pattern, seed, density, scale),
             RandomMode::Mono => randomise::randomised_mono(pattern, seed, density, scale),
         },

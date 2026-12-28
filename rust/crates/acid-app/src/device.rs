@@ -56,6 +56,16 @@ pub enum DeviceKind {
     Chopper,
 }
 
+/// Which kind of roll a face's RANDOM box writes, which its hover help names. `NoBox` is the drum machine, which has
+/// no RANDOM box; its builders fall back to the generic catalogue words.
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub enum RollFace {
+    Steps,
+    Slices,
+    Chords,
+    NoBox,
+}
+
 impl DeviceKind {
     /// Every kind the picker offers, in the order it offers them.
     pub const ALL: [DeviceKind; 9] = [
@@ -164,19 +174,27 @@ impl DeviceKind {
         }
     }
 
-    /// Whether this kind's roll is a chord progression (`NOW` and `REPEAT RANDOM`), which is also the set of kinds that
-    /// offer the `MONO`/`POLY` mode key. Written out for the reason [`DeviceKind::has_kit`] is: a kind added here must say
-    /// whether its roll writes chords rather than quietly taking the `false` arm.
-    pub fn random_chords(self) -> bool {
+    /// What kind of roll this kind's RANDOM box writes: the one mapping that decides `random_chords`, the randomiser
+    /// `NOW` and `REPEAT RANDOM` call, and the RANDOM box's hover words. Written out in full so a new kind must answer.
+    pub fn roll_face(self) -> RollFace {
         match self {
+            DeviceKind::Acid | DeviceKind::Sampler => RollFace::Steps,
+            DeviceKind::Chopper => RollFace::Slices,
             DeviceKind::PolySampler
             | DeviceKind::Fm
             | DeviceKind::Juno
             | DeviceKind::Tx81z
-            | DeviceKind::RePlayer => true,
-            DeviceKind::Acid | DeviceKind::Drums | DeviceKind::Sampler | DeviceKind::Chopper => {
-                false
-            }
+            | DeviceKind::RePlayer => RollFace::Chords,
+            DeviceKind::Drums => RollFace::NoBox,
+        }
+    }
+
+    /// Whether this kind's roll is a chord progression (`NOW` and `REPEAT RANDOM`), which is also the set of kinds that
+    /// offer the `MONO`/`POLY` mode key. Derived from [`DeviceKind::roll_face`], so the two cannot drift.
+    pub fn random_chords(self) -> bool {
+        match self.roll_face() {
+            RollFace::Chords => true,
+            RollFace::Steps | RollFace::Slices | RollFace::NoBox => false,
         }
     }
 
