@@ -194,14 +194,12 @@ pub fn knob_rows(area: Rect) -> KnobRows {
     let env_band = Rect::from_min_max(Pos2::new(area.left(), tone_area.bottom() + gap), area.max);
     let box_height = (boxed::BOX_HEIGHT * unit).min(env_band.height());
     let box_top = env_band.top() + (env_band.height() - box_height) * 0.5;
-    let box_width = boxed::column_width(env_band.width()).min(env_band.width());
+    let columns = box_columns(env_band);
     let box_cell = |index: usize| {
+        let column = columns[index];
         Rect::from_min_size(
-            Pos2::new(
-                env_band.left() + index as f32 * (box_width + theme::GAP),
-                box_top,
-            ),
-            egui::vec2(box_width, box_height),
+            Pos2::new(column.left(), box_top),
+            egui::vec2(column.width(), box_height),
         )
     };
     let env_group = box_cell(0);
@@ -473,6 +471,18 @@ pub fn perform_rows(area: Rect) -> PerformRows {
             Pos2::new(area.right(), area.bottom()),
         ),
     }
+}
+
+/// The three equal box columns across `area`, matching the knob band's `ADSR` / `LFO1` / `LFO2` placement.
+pub fn box_columns(area: Rect) -> [Rect; 3] {
+    let width = boxed::column_width(area.width()).min(area.width());
+    std::array::from_fn(|index| {
+        let left = area.left() + index as f32 * (width + theme::GAP);
+        Rect::from_min_size(
+            Pos2::new(left, area.top()),
+            egui::vec2(width, area.height()),
+        )
+    })
 }
 
 /// The performance row's left cluster: octave down, readout, octave up, clear and shuffle, hung off the left wall.
@@ -1158,5 +1168,48 @@ mod alignment_tests {
                 assert!(tone.diameter < cell.width());
             }
         }
+    }
+
+    #[test]
+    fn box_columns_place_three_boxes_under_the_knob_band_columns() {
+        for factor in [0.65, 1.0, 1.6] {
+            let window = Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * factor);
+            let l = layout(window);
+            let band = l.perform_top.union(l.perform.area);
+            let columns = box_columns(band);
+            let rows = knob_rows(l.knobs.area);
+            let boxes = [rows.env.area, rows.lfo[0].area, rows.lfo[1].area];
+            for (index, column) in columns.into_iter().enumerate() {
+                assert!(
+                    (column.left() - boxes[index].left()).abs() < 0.05,
+                    "column {index} left at {factor}x"
+                );
+                assert!(
+                    (column.width() - boxes[index].width()).abs() < 0.05,
+                    "column {index} width at {factor}x"
+                );
+                assert!((column.top() - band.top()).abs() < 0.05);
+                assert!((column.bottom() - band.bottom()).abs() < 0.05);
+            }
+            for pair in columns.windows(2) {
+                assert!(
+                    (pair[1].left() - pair[0].right() - theme::GAP).abs() < 0.05,
+                    "columns one gap apart at {factor}x"
+                );
+                assert!(!pair[0].intersects(pair[1]));
+            }
+            assert!((columns[2].right() - band.right()).abs() < 0.05);
+        }
+        let l = layout(Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE));
+        let band = l.perform_top.union(l.perform.area);
+        let columns = box_columns(band);
+        assert!((columns[0].left() - 16.0).abs() < 0.05);
+        assert!((columns[1].left() - 334.0).abs() < 0.05);
+        assert!((columns[2].left() - 652.0).abs() < 0.05);
+        assert!(
+            columns
+                .iter()
+                .all(|column| (column.width() - 312.0).abs() < 0.05)
+        );
     }
 }

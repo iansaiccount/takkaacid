@@ -276,7 +276,16 @@ technical debt.
   keeping existing `TransposeUp`/`TransposeDown` learn targets; transport row left untouched so both the new selector
   and old transport-row transpose/reverse copies exist for now; `DRUMS` left untouched as technical debt for the next
   round). Design: `docs/superpowers/specs/2026-12-28-pattern-and-device-boxes-design.md`.
-- **Task 1 (Shared section geometry + arrow selector)** — not started.
+- **Task 1 (Shared section geometry + arrow selector)** — done: `ui::section_box` (`Column`, `Section`, `section`, `cells`),
+  `ui::arrow_selector` (`ArrowLayout`, `layout`, `paint_arrow`, `paint_well`), `layout::box_columns` shared by `knob_rows`,
+  `boxed::{heading_width, spare_keys, PAD}`; `random_box::layout`/`draw_bars` now use them with the same ids and behaviour
+  (RESET still in `random_box`; `RandomBoxLayout.heading` now maps to the full-height `Section.heading`, title paint
+  unchanged; arrow geometry uses `DIAL_BAND_HEIGHT` so a 42-high cell gives the spec's 24-wide keys, previously 44-based).
+  Tests: unit tests in `section_box.rs` (312×112 alignment at 0.65×/1.0×/1.6×, insets, spares vs LFO extras, dial-band
+  `main_top`, shared-row `main_bottom`, `cells` split), `arrow_selector.rs` (100×42 layout at 0.65×/1.0×/1.6×),
+  `layout.rs` (`box_columns` vs knob band); `tests/random_box_live.rs` unchanged and green. Gates: `cargo nextest run
+  --workspace` (2861 passed, 1 skipped), clippy `-D warnings`, `cargo fmt --check` all green. Commit:
+  `Extract shared section-box geometry and arrow selector`.
 - **Task 2 (PATTERN box)** — not started.
 - **Task 3 (DEVICE box + transpose selector)** — not started.
 - **Task 4 (Guide, pins, help, screenshots)** — not started (screenshots blocked on player check).

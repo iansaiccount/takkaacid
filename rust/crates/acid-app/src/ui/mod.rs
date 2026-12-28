@@ -1,6 +1,7 @@
 // The palette and layout constants are the panel's vocabulary: they are introduced here and consumed
 // from Phase 06 onwards, so the dead-code lint is waived for the module rather than per constant.
 pub mod actions;
+pub mod arrow_selector;
 pub mod banks;
 pub mod boxed;
 pub mod break_card;
@@ -46,6 +47,7 @@ pub mod sample_browser;
 pub mod sample_stretch;
 pub mod sampler_panel;
 pub mod scale;
+pub mod section_box;
 pub mod selection;
 pub mod settings;
 pub mod shortcuts;

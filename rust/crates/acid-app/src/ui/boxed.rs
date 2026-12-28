@@ -11,7 +11,7 @@ use super::{knob, text, theme};
 /// Design height of one boxed row; the mixer's band rows and the LFO/ADSR boxes share it.
 pub const BOX_HEIGHT: f32 = 56.0;
 /// Design inset of a box's content from its outline.
-const PAD: f32 = 3.0;
+pub const PAD: f32 = 3.0;
 /// The heading's share of the inner width.
 const HEADING_FRACTION: f32 = 0.30;
 /// Design width of the right-hand key/dial column.
@@ -20,6 +20,8 @@ const KEY_WIDTH: f32 = 38.0;
 const KEY_INSET: f32 = 2.0;
 /// Design distance of a dial's circle below the top of its cell.
 const KNOB_DROP: f32 = 4.0;
+/// Design radius slack of a boxed dial inside its cell.
+const KNOB_RADIUS_INSET: f32 = 10.0;
 /// Design inset of a boxed row's dial visual band from its top and bottom outer edges: `PAD + KNOB_DROP` (7).
 pub const DIAL_INSET: f32 = PAD + KNOB_DROP;
 /// Design height of that visual band inside one boxed row: `BOX_HEIGHT - 2 * DIAL_INSET` (42).
@@ -30,10 +32,32 @@ const LABEL_GAP: f32 = 8.0;
 const HEADING_INSET: f32 = 2.0;
 /// Design height of the spare keys under the heading (delay/compressor/vocoder).
 const SPARE_HEIGHT: f32 = 14.0;
+/// Design inset of the spare keys' bottom edge from the box's outer bottom, derived from the dial baseline the
+/// mixer and LFO boxes place their spares on.
+const SPARE_BOTTOM_INSET: f32 =
+    PAD - KNOB_DROP + 2.0 * KNOB_RADIUS_INSET - LABEL_GAP - SPARE_HEIGHT / 2.0;
 
 /// The width of one of three equal columns across `area_width`, with the mixer's column gap.
 pub fn column_width(area_width: f32) -> f32 {
     (area_width - 2.0 * theme::GAP) / 3.0
+}
+
+/// The width of a box's heading column inside an inner width.
+pub fn heading_width(inner_width: f32) -> f32 {
+    inner_width * HEADING_FRACTION
+}
+
+/// The three small spare keys at the bottom-left of a box's heading column, for a box whose outer rect is `outer`,
+/// whose heading column is `heading` and whose design unit is `unit`.
+pub fn spare_keys(outer: Rect, heading: Rect, unit: f32) -> [Rect; 3] {
+    let height = SPARE_HEIGHT * unit;
+    let width = ((heading.width() - 2.0 * theme::GAP) / 3.0).max(0.0);
+    let bottom = outer.bottom() - SPARE_BOTTOM_INSET * unit;
+    let top = bottom - height;
+    std::array::from_fn(|index| {
+        let x = heading.left() + index as f32 * (width + theme::GAP);
+        Rect::from_min_max(Pos2::new(x, top), Pos2::new(x + width, bottom))
+    })
 }
 
 /// The furniture of one boxed control row.
@@ -74,25 +98,12 @@ pub fn rects(cell: Rect) -> Rects {
     let unit = cell.height() / BOX_HEIGHT;
     let inner = cell.shrink(PAD * unit);
     let content_right = inner.right() - KEY_INSET * unit;
-    let heading_width = inner.width() * HEADING_FRACTION;
+    let heading_width = heading_width(inner.width());
     let key_width = KEY_WIDTH * unit;
     let heading = Rect::from_min_max(
         inner.min,
         Pos2::new(inner.left() + heading_width, inner.bottom()),
     );
-    // `theme::GAP` is the mixer's shared column/cell gap, in design pixels (matching `band_rects`).
-    let spare_height = SPARE_HEIGHT * unit;
-    let spare_width = (heading_width - 2.0 * theme::GAP) / 3.0;
-    let radius = (inner.height() * 0.5 - 10.0 * unit).max(4.0 * unit);
-    let label_y = inner.top() + KNOB_DROP * unit + 2.0 * radius + LABEL_GAP * unit;
-    let spare_top = label_y - spare_height / 2.0;
-    let spare = |index: usize| {
-        let x = inner.left() + index as f32 * (spare_width + theme::GAP);
-        Rect::from_min_max(
-            Pos2::new(x, spare_top),
-            Pos2::new(x + spare_width, spare_top + spare_height),
-        )
-    };
     let key_height = (inner.height() - 5.0 * unit) / 2.0;
     let key_top = inner.top() + 2.0 * unit;
     let keys = [
@@ -134,7 +145,7 @@ pub fn rects(cell: Rect) -> Rects {
         keys,
         key,
         right,
-        extras: [spare(0), spare(1), spare(2)],
+        extras: spare_keys(cell, heading, unit),
     }
 }
 
@@ -220,7 +231,7 @@ pub fn paint_knob(
     scale: f32,
     palette: &theme::Palette,
 ) {
-    let radius = (rect.height() * 0.5 - 10.0 * scale).max(4.0);
+    let radius = (rect.height() * 0.5 - KNOB_RADIUS_INSET * scale).max(4.0);
     let centre = Pos2::new(rect.center().x, rect.top() + KNOB_DROP * scale + radius);
     painter.circle_filled(centre, radius, palette.panel_raised);
     painter.circle_stroke(centre, radius, Stroke::new(1.0, palette.silkscreen_dim));

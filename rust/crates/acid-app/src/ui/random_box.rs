@@ -7,7 +7,7 @@
 
 use std::sync::Arc;
 
-use eframe::egui::{self, Align2, Pos2, Rect, Ui, vec2};
+use eframe::egui::{self, Pos2, Rect, Ui, vec2};
 
 use crate::chopper_control::ChopperControl;
 use crate::device::DeviceKind;
@@ -17,7 +17,8 @@ use crate::state::SharedState;
 
 use super::controls;
 use super::{
-    PanelState, boxed, knob, layout, learn, panel, scale, stepper, theme, tips, transport,
+    PanelState, arrow_selector, boxed, knob, layout, learn, panel, scale, section_box, theme, tips,
+    transport,
 };
 
 /// A single column-width boxed section's geometry, in window pixels.
@@ -36,14 +37,6 @@ pub struct RandomBoxLayout {
     pub scale: Rect,
 }
 
-/// The parts of a `BARS` cell: the two stacked arrow keys and the value well, all full cell height.
-#[derive(Clone, Copy, Debug)]
-pub struct BarsLayout {
-    pub up: Rect,
-    pub down: Rect,
-    pub display: Rect,
-}
-
 fn empty() -> RandomBoxLayout {
     RandomBoxLayout {
         outer: Rect::NOTHING,
@@ -58,8 +51,8 @@ fn empty() -> RandomBoxLayout {
 
 /// Lay the `RANDOM` section out inside the performance band for `kind`.
 ///
-/// The box is right-aligned and flush with the band's top and bottom: width `boxed::column_width` and height
-/// `2 * boxed::BOX_HEIGHT` at the design size (312 × 112 design px). `DRUMS` gets an empty layout.
+/// The box is the right-hand column of the performance band's three sections: width `boxed::column_width` and height
+/// two LFO boxes at the design size (312 × 112 design px). `DRUMS` gets an empty layout.
 pub fn layout(l: &layout::PanelLayout, kind: DeviceKind) -> RandomBoxLayout {
     match kind {
         DeviceKind::Drums => empty(),
@@ -71,95 +64,46 @@ pub fn layout(l: &layout::PanelLayout, kind: DeviceKind) -> RandomBoxLayout {
         | DeviceKind::Tx81z
         | DeviceKind::RePlayer
         | DeviceKind::Chopper => {
+            let section = section_box::section(l, section_box::Column::Random);
             let band = l.perform_top.union(l.perform.area);
             let unit = (band.height() / layout::PERFORM_BAND_HEIGHT).max(0.0);
-            let width = boxed::column_width(band.width()).min(band.width());
-            let height = (2.0 * boxed::BOX_HEIGHT * unit).min(band.height());
-            let outer = Rect::from_min_max(
-                Pos2::new(band.right() - width, band.top()),
-                Pos2::new(band.right(), band.top() + height),
-            );
-            let pad = 3.0 * unit;
-            let inner = outer.shrink(pad);
             let gap = theme::GAP * unit;
-
-            let rows = layout::perform_rows(band);
-            let top_row = Rect::from_min_max(
-                Pos2::new(inner.left(), inner.top()),
-                Pos2::new(inner.right(), rows.top.bottom().max(inner.top())),
-            );
             let repeat_width = layout::REPEAT_RANDOM_WIDTH * unit;
             let bars_width = layout::BARS_WIDTH * unit;
-            let heading_width = (inner.width() - repeat_width - bars_width - 2.0 * gap).max(0.0);
-            let heading = Rect::from_min_size(top_row.min, vec2(heading_width, top_row.height()));
-            // The top-row keys share an LFO box's dial visual band: inset the same distance from the box's top edge
-            // and the same height, so they clear the border like the LFO dials do. The heading stays at `inner.top`.
-            let box_unit = (outer.height() / (2.0 * boxed::BOX_HEIGHT)).max(0.0);
-            let top_band = boxed::dial_band(Rect::from_min_size(
-                outer.min,
-                vec2(outer.width(), boxed::BOX_HEIGHT * box_unit),
-            ));
             let repeat_random = Rect::from_min_size(
-                Pos2::new(heading.right() + gap, top_band.top()),
-                vec2(repeat_width, top_band.height()),
+                Pos2::new(section.main_top.left(), section.main_top.top()),
+                vec2(repeat_width, section.main_top.height()),
             );
             let bars = Rect::from_min_size(
-                Pos2::new(repeat_random.right() + gap, top_band.top()),
-                vec2(bars_width, top_band.height()),
+                Pos2::new(repeat_random.right() + gap, section.main_top.top()),
+                vec2(bars_width, section.main_top.height()),
             );
-
-            // The bottom row is right-aligned with the top row, starting under REPEAT RANDOM and ending at the
-            // box's inner right wall, so the part under the RANDOM heading stays open.
-            let bottom = Rect::from_min_max(
-                Pos2::new(repeat_random.left(), rows.shared.top()),
-                Pos2::new(inner.right(), rows.shared.bottom()),
-            );
-            let cell_width = ((inner.right() - repeat_random.left() - 2.0 * gap) / 3.0).max(0.0);
-            let cell = |index: usize| {
-                Rect::from_min_size(
-                    Pos2::new(
-                        repeat_random.left() + index as f32 * (cell_width + gap),
-                        bottom.top(),
-                    ),
-                    vec2(cell_width, bottom.height()),
-                )
-            };
-            // NOW is a key the height of REPEAT RANDOM, centred in its bottom-row cell.
-            let now_cell = cell(0);
+            let bottom_cells = section_box::cells(section.main_bottom, 3);
+            let now_cell = bottom_cells[0];
             let now_height = repeat_random.height();
             let now = Rect::from_min_size(
-                Pos2::new(now_cell.left(), bottom.center().y - now_height * 0.5),
-                vec2(cell_width, now_height),
+                Pos2::new(
+                    now_cell.left(),
+                    section.main_bottom.center().y - now_height * 0.5,
+                ),
+                vec2(now_cell.width(), now_height),
             );
-
             RandomBoxLayout {
-                outer,
-                heading,
+                outer: section.outer,
+                heading: section.heading,
                 repeat_random,
                 bars,
                 now,
-                density: cell(1),
-                scale: cell(2),
+                density: bottom_cells[1],
+                scale: bottom_cells[2],
             }
         }
     }
 }
 
 /// Lay the `BARS` arrows and value well across the full height of the box's `BARS` cell.
-pub fn bars_layout(cell: Rect, _s: f32) -> BarsLayout {
-    let unit = (cell.height() / layout::PERFORM_TOP_ROW_HEIGHT).max(0.0);
-    let key_w = (24.0 * unit).min(cell.width() * 0.35).max(1.0);
-    let gap = 2.0 * unit;
-    let half = ((cell.height() - gap) / 2.0).max(1.0);
-    let up = Rect::from_min_size(Pos2::new(cell.left(), cell.top()), vec2(key_w, half));
-    let down_top = cell.top() + half + gap;
-    let down = Rect::from_min_size(
-        Pos2::new(cell.left(), down_top),
-        vec2(key_w, (cell.bottom() - down_top).max(1.0)),
-    );
-    let display_left = (cell.left() + key_w + gap).min(cell.right());
-    let display = Rect::from_min_max(Pos2::new(display_left, cell.top()), cell.max);
-    BarsLayout { up, down, display }
+pub fn bars_layout(cell: Rect, _s: f32) -> arrow_selector::ArrowLayout {
+    arrow_selector::layout(cell)
 }
 
 /// Draw the `RANDOM` box for the face on the panel: border, title, both rows and their controls.
@@ -422,28 +366,20 @@ fn draw_bars(
         | DeviceKind::Chopper => b.bars,
     };
     let bars = shared.repeat_random_bars();
-    let layout = bars_layout(cell, s);
+    let selector = arrow_selector::layout(cell);
     let mut delta = None;
-    for (which, rect, up) in [(1i8, layout.up, true), (-1i8, layout.down, false)] {
+    for (which, rect, up) in [(1i8, selector.up, true), (-1i8, selector.down, false)] {
         let key_id = format!("repeat-random-bars-{}", if up { "up" } else { "down" });
         let response = ui.interact(rect, ui.scope_id().with(key_id), egui::Sense::CLICK);
         let scale = transport::key_scale(rect);
-        {
-            let painter = ui.painter();
-            theme::key_face(painter, rect, scale, false, p);
-            stepper::paint_arrow(painter, rect, up, p.silkscreen);
-            if response.hovered() {
-                theme::key_ring(painter, rect, scale, false, p);
-                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-            }
-        }
+        arrow_selector::paint_arrow(ui.painter(), rect, up, response.hovered(), scale, p);
         tips::hover(&response, state.help(), tips::Control::RepeatRandomBars);
         if response.clicked() {
             delta = Some(which);
         }
     }
     let display_response = ui.interact(
-        layout.display,
+        selector.display,
         ui.scope_id().with("repeat-random-bars-display"),
         egui::Sense::hover(),
     );
@@ -455,7 +391,15 @@ fn draw_bars(
     if display_response.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
-    paint_bars(ui.painter(), layout.display, bars, s, p);
+    arrow_selector::paint_well(
+        ui.painter(),
+        selector.display,
+        &bars.to_string(),
+        p.silkscreen,
+        "BARS",
+        s,
+        p,
+    );
     let Some(delta) = delta else {
         return;
     };
@@ -464,34 +408,6 @@ fn draw_bars(
         shared.set_repeat_random_bars(next_bars);
         state.dirty = true;
     }
-}
-
-/// Paint the `BARS` well: the current cadence on the left and the word `BARS` right-aligned inside the same display.
-fn paint_bars(painter: &egui::Painter, rect: Rect, bars: usize, s: f32, p: &theme::Palette) {
-    painter.rect_filled(rect, 3.0 * s, p.well);
-    painter.rect_stroke(
-        rect,
-        3.0 * s,
-        p.silkscreen_stroke(s),
-        egui::StrokeKind::Inside,
-    );
-    let font = theme::legend((rect.height() * 0.45).max(8.0 * s));
-    let unit = (rect.height() / layout::PERFORM_TOP_ROW_HEIGHT).max(0.0);
-    let pad = 6.0 * unit;
-    painter.text(
-        Pos2::new(rect.left() + pad, rect.center().y),
-        Align2::LEFT_CENTER,
-        bars.to_string(),
-        font.clone(),
-        p.silkscreen,
-    );
-    painter.text(
-        Pos2::new(rect.right() - pad, rect.center().y),
-        Align2::RIGHT_CENTER,
-        "BARS",
-        font,
-        p.silkscreen_dim,
-    );
 }
 
 /// The CHOPPER's `AMOUNT` dial in the RANDOM box's scale cell, where every other face keeps the scale.
