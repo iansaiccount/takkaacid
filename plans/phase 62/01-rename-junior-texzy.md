@@ -90,4 +90,11 @@ legacy save aliases (phase 61's no-backwards-compat ruling).
   compatibility stated on the JUNIOR page (Roland Juno-106; single-patch/librarian banks via `IMPORT SYSEX`) and the
   TEXZY page (Yamaha TX81Z; VCED/ACED/VMEM, factory banks A–D and user imports). `docs/guide/check.sh` pins and gone
   guards updated for the new names plus stale `JUNO`/`TX81Z` captions, links and image filenames; `./docs/guide/check.sh`
-  green. Commit `a7f81e2`. Screenshot retakes remain for the separate worker.
+  green. Commit `a7f81e2`. Screenshot half done: inspected the current pictures and retook the three whose pixels
+  still showed retired captions — `picker.png`, `junior-face.png` and `texzy-face.png` — on fresh `Xvfb` displays
+  `:331`/`:332`/`:333` (`getdisplaygeometry` `2000 1400`, window `1960x1340`, `WINIT_X11_SCALE_FACTOR=2` software GL,
+  pointer parked at 1990,1390) with fresh empty `/tmp/takka-guide-62-*` data dirs, `+` at 1898,104 and picker rows
+  `980,712` (`JUNIOR`) / `980,760` (`TEXZY`), ten seconds for the add-notice to clear. `img/README.md` current rows
+  and a phase-62 picture-session line were updated; the cards/strip/mapping/mixer pictures were checked and carry no
+  retired captions. `./docs/guide/check.sh` green. Commit `cb1695c`; every debug app and `Xvfb` killed by exact PID,
+  no processes left.
