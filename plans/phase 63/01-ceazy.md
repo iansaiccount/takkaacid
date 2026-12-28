@@ -1,0 +1,292 @@
+# Plan 01 — CEAZY: a CZ-101 style phase-distortion machine
+
+> **For agentic workers:** AGENTS.md says one task per fresh subagent; the parent is the orchestrator. Update this
+> plan's `## Progress` at the end of the task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** add the tenth device kind `CEAZY` — a functional phase-distortion engine with two lines, eight waveforms,
+eight-step envelopes and the curated shared-shape face, a self-authored `TakkaCeazy` starter bank with `RAVE ORGAN`,
+the ten categorised SynthLib banks, `IMPORT SYSEX`, the save-file half (`SAVE_VERSION` 57), tests and guide.
+
+**Architecture:** a new `acid-core::ceazy` module holds the packed 128-byte voice + SysEx codec and the
+functional PD engine (cosine-table phase remap, windows/resonance, 8-step envelopes, 2-line/4-or-8-voice
+machine reusing `PolyPlayer`/`PolySurface`). `acid-app` gains `DeviceKind::Ceazy`, its state/renderer/persist/bank
+wiring, `ceazy_knobs`/`ui/ceazy_panel` over the shared face primitives, the shared patch card adapter, and the
+import seam. No new MIDI learn targets or templates.
+
+**Tech Stack:** Rust workspace (`acid-core`, `acid-app`), egui/eframe live tests (`tests/*_live.rs`), mdBook guide
+and the screenshot recipe.
+
+**Spec:** [`docs/superpowers/specs/2026-12-28-ceazy-design.md`](../../docs/superpowers/specs/2026-12-28-ceazy-design.md).
+Research: `.superpowers/cz101-research.md`; bank provenance: `ceazy_banks/CREDITS.md`.
+
+## Global Constraints
+
+- **Accuracy Option A:** functional float phase distortion at the output sample rate, using the manual and
+  MAME's BSD-3 `upd933.cpp` behaviour/tables as numeric reference only. No bit-accurate chip stream, no Casio ROM
+  data, no GPL code (`pdsynth`, `cosmo-pd`); add MAME attribution to `rust/crates/acid-core/NOTICE`.
+- **Names:** device caption `CEAZY`; neutral product captions; Casio CZ-101/CZ-101/CZ-1000 names only in
+  compatibility/provenance prose (guide, CREDITS, file-dialog/import help). No 303 `Knob` catalogue or 303 tone
+  stage on the CEAZY face/engine; no filter/chorus/velocity/aftertouch/key split.
+- **Catalogue rules:** one catalogue per control kind, `ALL`/`index`/`from_index` derived, no `_` arms on catalogue
+  enums, no `==` on catalogue enums, one field mapping per control, no hand-kept position lists, no new test harness.
+- **SysEx:** manufacturer `0x44`, 264-byte dump-to-CZ and 263-byte dump-from-CZ accepted, 128 logical bytes =
+  256 nibble bytes (low then high), no checksum, banks are concatenated single-voice messages; never cross-parse
+  Roland/Yamaha formats. Raw bytes round-trip exactly for every voice (all 232 SynthLib patches).
+- **Face:** curated shared shape — tone row (six dials + `LINE` selector), shared `ADSR` DCA macro box, `WAVE` box
+  (3 dials + `RING`/`NOISE` keys), `DETUNE` box (3 dials + `DOWN`/`UP` keys). Deep 8-step envelopes and second
+  waveform/window are patch-only. Tooltips/help ASCII, distinct titles; no font glyphs.
+- **Builder-check rulings (recorded in the design):**
+  - `DCA KEY`/`DCW KEY` read/write the active line: line 2 when `LineSelect::Two`, otherwise line 1 (paired modes
+    edit line 1; line 2 key-follow stays patch-only).
+  - `amp_env()` seeds the shared box from line 1's DCA envelope; while the box equals that seed both lines play
+    their own full 8-step DCA envelopes; moving an ADSR dial applies the ADSR-shaped override to both lines' DCA
+    envelopes until another voice is loaded.
+  - A fresh CEAZY device seeds `amp_env` from `CEAZY INIT`'s `amp_env()`; `set_ceazy_patch` seeds on pick;
+    `fill_if_silent_with` resolving a saved voice preserves the device's already-applied `amp_env` so a moved
+    box survives save/load without adding a `SavedCeazy` field or changing other machines' load path.
+  - `RING`/`NOISE` always read/write modulation bits and never auto-switch `LINE`; bits are stored but audible
+    only in `1+1'`/`1+2'`, as tooltip/guide say.
+- **MIDI learn:** deferred — no new `PerformanceTarget` variants or shipped template rows for Ceazy controls; the
+  shared `ADSR` box keeps its existing device-scoped `AmpEnv` target. Ask the player after the synth is built.
+- **Banks:** `TakkaCeazy` is 32 original voices written for takka-acid (`CEAZY INIT` first, `RAVE ORGAN` modelled
+  on CZ-101 preset #6 `ELEC. ORGAN`); the 10 SynthLib banks ship under the recorded owner-directed documented
+  exception in `ceazy_banks/CREDITS.md` (source URL + contributor per voice); no SynthLib bytes inside `TakkaCeazy`.
+- **Save file:** `SavedDevice.ceazy` appended after `random`; `SAVE_VERSION` 56 → 57 with doc-comment note, no
+  legacy aliases; `tests/persist.rs` pins updated.
+- **Gates after every code task** from `rust/`: `cargo nextest run --workspace`,
+  `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`; from the repo root when the guide
+  moves: `./docs/guide/check.sh`. Kill every app/Xvfb you start (`pkill -x takka-acid`; exact Xvfb PID).
+
+## Review Focus
+
+1. **Per-line semantics and ADSR preservation:** key-follow dials edit only the active line; an imported voice's
+   two 8-step DCA envelopes both play unchanged until an ADSR dial moves; moving the box overrides both lines and
+   survives save/load; a fresh device's box equals `CEAZY INIT`'s seed from frame one. Raw bytes for untouched
+   fields must round-trip exactly.
+2. **SysEx integrity:** every one of the 232 SynthLib voices round-trips through parse→encode byte-for-byte; 263-
+   and 264-byte messages both parse; concatenated banks parse; truncated/wrong-nibble/other-manufacturer input is
+   rejected; user imports land beside a taken name and never overwrite.
+3. **Engine & face correctness:** all 8 documented waveforms distinct and audible; 8 single-line vs 4 paired voices
+   with voice stealing; ring/noise only audible in paired modes; detune/vibrato/key-follow behave; no allocation on
+   the render path; no 303 tone stage/captions; every face control maps one field and the `LINE`/`WAVE`/`RING`/
+   `NOISE`/`DOWN`/`UP` controls write/read what they say; shared patch card reused with no second browser; no
+   MIDI-learn targets/templates added for Ceazy controls.
+4. **Catalogue/plumbing discipline:** every `DeviceKind` match has an explicit `Ceazy` arm (no `_`/fallback lies);
+   one catalogue per control; no brand names in new UI captions beyond compatibility/provenance prose; `SAVE_VERSION`
+   is 57 and old pins updated only where the format/kind-count changes.
+5. **Banks/provenance/guide:** `TakkaCeazy` contains 32 original voices including `CEAZY INIT` and `RAVE ORGAN`;
+   all 11 built-in banks parse with matching `.names` counts and `METAL BASS 1` is in `Bass`; `CREDITS.md` records
+   SynthLib/contributors/exception; guide page/reference/pins/screenshot updated, including the chord-face count.
+
+## Files and Interfaces
+
+- **acid-core:** `src/ceazy/{mod,patch,sysex,env,pd,vibrato,machine}.rs`; `src/lib.rs`; `NOTICE`; tests
+  `tests/ceazy_voice.rs`, `tests/ceazy_sysex.rs`, `tests/ceazy_machine.rs`, `tests/ceazy_no_alloc.rs`.
+  Produces `CeazyPatch`, `PackedCeazyVoice`, `Waveform`, `LineSelect`, `Modulation`, `VibratoWave`, `Step`,
+  `StepEnvelope`, `Ceazy`, `CeazyMachine`, `SysexError`, `ImportedCeazyVoices`, `parse_sysex`,
+  `encode_single_voice`, `encode_bank`, `default_patch`.
+- **acid-app:** new `src/ceazy_patches.rs`, `src/ceazy_banks.rs`, `src/ceazy_knobs.rs`, `src/ui/ceazy_panel.rs`,
+  `ceazy_banks/{*.syx,*.names,CREDITS.md}`; modified `src/device.rs`, `src/state.rs`, `src/audio/renderer.rs`,
+  `src/persist.rs`, `src/main.rs`, `src/lib.rs`, `src/ui/{mod,face,dispatch,tips,device_card,switches,banks}.rs`,
+  `src/midi/performance.rs` (compile arms only), `src/demo_render.rs`/`record.rs` as exhaustive arms require;
+  tests `tests/ceazy_patches.rs`, `tests/ceazy_banks.rs`, `tests/ceazy_live.rs`, version/kind-count updates in
+  existing tests.
+- **Guide:** `docs/guide/src/37-the-ceazy.md`, `img/ceazy-face.png`; `SUMMARY.md`, `20-reference.md`,
+  `img/README.md`, `check.sh` and any chord-face/RANDOM wording pages.
+- **Shared patterns:** `junior_banks.rs`/`texzy_banks.rs` (catalogue/resolve/fill/import), `junior_knobs.rs` +
+  `ui/junior_panel.rs` (catalogue/face/card), `junior_patches.rs`/`texzy_patches.rs` (starter bank), `persist.rs`
+  (`SavedJunior`/`SavedTexzy`, import seam), `state.rs` (`*_patch`/`want_*`/`*_voice`, `set_*_patch`), renderer
+  `Machine` + `service_*`, `ui/patch_card.rs` (shared browser), `ui/tips.rs` (`Control`, `for_*_knob`),
+  `tests/common/mod.rs` (live harness).
+
+---
+
+### Task 1: CEAZY patch model and SysEx codec (acid-core)
+
+**Files:** Create `rust/crates/acid-core/src/ceazy/mod.rs`, `patch.rs`, `sysex.rs`; Modify `rust/crates/acid-core/src/lib.rs`; Tests `rust/crates/acid-core/tests/ceazy_voice.rs`, `tests/ceazy_sysex.rs`.
+
+**Interfaces:** Produces `pub const PATCH_LEN: usize = 128`; `pub struct PackedCeazyVoice(pub [u8; 128])`
+(Copy/Clone/Debug/PartialEq/Eq/Default, serde bytes optional feature like `PackedJuniorVoice`);
+`pub struct CeazyPatch { /* raw bytes + name source of truth */ pub name: String }` with `from_packed`, `to_packed`,
+`default_patch()`, typed accessors/setters for line select, octave, detune (direction/oct/note/fine), vibrato
+(wave/delay/rate/depth), line 1/2 waveform (first/second, modulation/window fields), DCA/DCW key follow, DCA/DCW/DCO
+8-step envelopes/end/sustain, and `amp_env() -> AmpEnvSettings`; enums `LineSelect`, `Modulation`, `VibratoWave`,
+`Waveform` (8 documented waves, `ALL`/`index`/`from_index`/`name`); `SysexError` variants
+`Empty`/`NotSysex`/`WrongLength`/`WrongManufacturer`/`UnsupportedFormat`/`Nibble`; `ImportedCeazyVoices { voices:
+Vec<PackedCeazyVoice> }`; `parse_sysex(&[u8]) -> Result<ImportedCeazyVoices, SysexError>`;
+`encode_single_voice(&PackedCeazyVoice) -> [u8; 264]`; `encode_bank(&[PackedCeazyVoice]) -> Vec<u8>`.
+
+- [ ] **Step 1: Failing tests.** Write `tests/ceazy_voice.rs` with the real `METAL_BASS_1.syx` bytes (264-byte
+  fixture pinned as a test constant with source comment: synthlib.com patch `cz-metal-bass-1-cz-1000`, contributor
+  Neutrikk) asserting the documented parameter sheet: `LineSelect::OnePlusTwo`, octave `+1`, detune direction down,
+  oct/semitone/fine `1/0/2`, triangle vibrato with zero delay/rate/depth, line 1 Double Sine, key follows 8/6,
+  waveform pair Line 2 Pulse + Square, and the pinned envelope step values; assert `to_packed()` equals the fixture
+  bytes. Write `tests/ceazy_sysex.rs` for 264-byte and 263-byte forms, a concatenated two-voice bank, nibble
+  decode/encode, rejection of non-`F0`/wrong manufacturer (Roland/Yamaha)/wrong length/nibble > `0x0f`, and
+  `default_patch()` name `CEAZY INIT`. Run `cargo test -p acid-core --test ceazy_voice --test ceazy_sysex` — FAIL.
+- [ ] **Step 2: Pin and implement the codec.** Write the 128-byte offset map and rate/level/vibrato/detune/key-
+  follow tables in `patch.rs`/`sysex.rs` from the fetched specs/MAME record; implement nibble unpack/pack, message
+  framing (accept 263 `0x30` and 264 `0x20`, canonical encode uses `0x20` slot `0x60`), raw-preserving patch
+  accessors/setters, and `amp_env()` (line 1 DCA projection per builder-check ruling).
+- [ ] **Step 3: Run tests** — PASS; `cargo test -p acid-core` green.
+- [ ] **Step 4: Commit** — `feat(core): CZ-101 voice format and SysEx codec for CEAZY`.
+
+### Task 2: CEAZY phase-distortion engine and poly machine (acid-core)
+
+**Files:** Create `rust/crates/acid-core/src/ceazy/env.rs`, `pd.rs`, `vibrato.rs`, `machine.rs`; Modify
+`ceazy/mod.rs`, `src/lib.rs`, `NOTICE`; Tests `tests/ceazy_machine.rs`, `tests/ceazy_no_alloc.rs`.
+
+**Interfaces:** Produces `StepEnvelope`/`Step` (8 rate/level steps, sustain/end/direction, DCO units),
+PD oscillator/window/resonance types, vibrato, and `Ceazy`/`CeazyMachine` exposing the same machine surface as
+`Junior` (`new(sample_rate, Arc<CeazyPatch>)`, `set_patch`, `set_amp_env(AmpEnvSettings)`, `set_params`,
+`set_transpose`, patterns/transport, `midi_note_on/off`, `note_on/off`, `panic`, `render`, `render_stereo`,
+`sounding`, `pan`, `set_midi_fx`). `NOTICE` records MAME `upd933.cpp` BSD-3 attribution.
+
+- [ ] **Step 1: Failing tests.** Write `tests/ceazy_machine.rs`: 8 single-line notes vs 4 paired notes with
+  stealing/sounding counts; all 8 waveform spectra distinct (DFT/rms bins, no silent wave); DCW 0 vs 99 spectrum
+  difference; each envelope holds at its sustain point and releases after key-off to its end step, key-follow
+  shortens; detune changes line-1'/2' pitch; vibrato warps pitch; ring/noise modulation active only in paired
+  modes; `set_amp_env` == seed plays the original 8-step DCA envelope, moved override changes both lines; render
+  produces finite non-zero audio and silent output when idle/after panic. Write `tests/ceazy_no_alloc.rs` following
+  the `junior_no_alloc.rs` pattern (allocation counter around blocked rendering, no lock). Run tests — FAIL.
+- [ ] **Step 2: Implement the engine.** `env.rs` 8-step rate/level engine (sustain/end/direction/units/key
+  follow), `pd.rs` cosine phase-remap waves + windows/resonances + two-waveform pairing + DCW clamp, deterministic
+  noise/ring, `vibrato.rs` 4 shapes with delay/rate/depth; `machine.rs` 8 voice slots / paired 4-note line modes,
+  `PolyPlayer`/`PolySurface` reuse, DCA macro override semantics, no allocations in render. Record MAME attribution.
+- [ ] **Step 3: Run tests** — PASS; `cargo test -p acid-core` green.
+- [ ] **Step 4: Commit** — `feat(core): CEAZY phase-distortion engine and two-line machine`.
+
+### Task 3: `DeviceKind::Ceazy`, plumbing, save file and starter/SynthLib banks (acid-app)
+
+**Files:** Create `rust/crates/acid-app/src/ceazy_patches.rs`, `src/ceazy_banks.rs`; add the
+`ceazy_banks/{bass,lead,organ,keys-pluck,bells-mallets,pads-strings,brass-horns,drums-percussion,sound-fx,user-misc}.{syx,names}`
+and `CREDITS.md` files (already present untracked); Modify `src/device.rs`, `src/state.rs`,
+`src/audio/renderer.rs`, `src/persist.rs`, `src/main.rs`, `src/lib.rs`, and every exhaustive `DeviceKind` match
+(`ui/*`, `midi/performance.rs`, `demo_render.rs`, `record.rs`, …); Tests `tests/ceazy_patches.rs`,
+`tests/ceazy_banks.rs`, update `tests/persist.rs` and kind-count/device tests.
+
+**Interfaces:** Produces `DeviceKind::Ceazy` (`ALL: [DeviceKind; 10]`, caption `CEAZY`, `has_kit`/`has_patch`/
+`has_sample`: false, `has_roll`: true, `roll_face`: `RollFace::Chords`, `has_lfos`: false, `accepts_midi_fx`: true,
+`patch_folder`: `None`); `ceazy_patches::{CEAZY_COUNT = 32, takka_names, is_takka, takka_voice, takka_first_name,
+takka_first}`; `ceazy_banks::{CEAZY_BANK = "ceazy", TAKKA_TITLE = "TakkaCeazy", CeazyVoice, takka_bank, banks,
+resolve, has_voice, missing_notice_with, fill_if_silent_with, imported_voice_name}`; `SharedState::{ceazy_patch,
+want_ceazy_patch, ceazy_voice, set_want_ceazy_patch, set_ceazy_patch, edit_ceazy}`; `Machine::Ceazy { ceazy,
+patch }` + `service_ceazy`; `persist::{SavedCeazy { patch: Option<String>, bank: String }, default "ceazy",
+apply/save/sanitise, SAVE_VERSION = 57}`; main resolution loop calls `ceazy_banks::fill_if_silent_with`.
+
+- [ ] **Step 1: Failing tests.** `tests/ceazy_patches.rs`: 32 distinct ASCII names, `CEAZY INIT` first, `RAVE
+  ORGAN` present, every voice compiles and is original data; `tests/ceazy_banks.rs`: `banks(&[])` has 11 built-ins in
+  order (`TakkaCeazy` + 10 named banks) with exact voice counts (32, 70, 22, 3, 10, 10, 11, 2, 39, 55, 10), every
+  bank parses/round-trips, names count equals voices, `METAL BASS 1` in `Bass`, `CREDITS.md` mentions SynthLib and
+  the documented exception, resolve/missing-notice/fill behaviour; persist tests pin `SAVE_VERSION = 57`,
+  `SavedDevice` field `ceazy`, save/load round-trip, fresh Ceazy device amp_env equals `CEAZY INIT`'s `amp_env()`,
+  `fill_if_silent_with` preserves a moved amp_env on saved-voice resolution. Run tests — FAIL.
+- [ ] **Step 2: Implement** the starter bank (author 32 original CZ voices; `RAVE ORGAN` modelled on factory #6
+  `ELEC. ORGAN` — two-line detuned organ), the bank catalogue (include the ten `.syx`/`.names` files, provenance
+  doc + CREDITS checks), `DeviceKind::Ceazy` and all exhaustive arms, state/renderer/save plumbing, default seeding
+  and the fill preservation ruling. As the TX81Z round did in its Task 3, the face draw, selector id and main
+  selector-focus arms are explicit minimal interim arms (no fake face controls) until Task 4 replaces them.
+- [ ] **Step 3: Run gates** from `rust/`: nextest, clippy, fmt check; fix all existing enum/count/persist test pins.
+- [ ] **Step 4: Update Progress** and commit — `feat(app): CEAZY device kind, save half and bundled banks`.
+
+### Task 4: Curated CEAZY face, knob catalogue, tips and patch card (acid-app)
+
+**Files:** Create `src/ceazy_knobs.rs`, `src/ui/ceazy_panel.rs`; Modify `src/device.rs`
+(`Request::SetCeazyPatch`), `src/ui/{mod,face,dispatch,tips,device_card,switches,banks}.rs`, `src/main.rs`,
+`src/state.rs` if a patch edit helper is needed, `src/midi/performance.rs` compile arms only; Tests
+`tests/ceazy_live.rs` and existing face/learn/picker tests that enumerate faces.
+
+**Interfaces:** Produces `CeazyKnob` catalogue (12 dials: Tone `VibRate`, `VibDepth`, `VibDelay`, `VibWave`, `DcaKey`,
+`DcwKey`; Wave box `Wave1`, `Wave2`, `Octave`; Detune box `DetuneOct`, `DetuneNote`, `DetuneFine`; `ALL`/`index`/
+`from_index`/`group`/`caption`/`read`/`publish`/`value_text`), `CeazyKey` catalogue (`Ring`, `Noise`, `DetuneDown`,
+`DetuneUp` with read/publish/set rules), `ui/ceazy_panel::{LINE_SELECTOR_ID = "ceazy-line", line_cell, draw,
+patch_card, CardAnswer::{Play(CeazyVoice), ImportSysex}}`; tips `Control::{CeazyLine, CeazyRing, CeazyNoise,
+CeazyDetuneDown, CeazyDetuneUp, CeazyPatch, CeazyBank, CeazyImportSysex, ...}` + `Control::for_ceazy_knob` (one
+mapping); egui ids `("ceazy-knob", slot)` and `"ceazy-line"`; `Request::SetCeazyPatch(CeazyVoice)`; main resolves
+the voice and publishes `set_ceazy_patch`; `ui/mod.rs` maps `CardAnswer::Play` to `SetCeazyPatch` and explicitly
+does nothing for `CardAnswer::ImportSysex` until Task 5 (the TX81Z Task 4 precedent — no `_` arm). No new
+`PerformanceTarget` variants; shared `row_env` keeps its existing `AmpEnv` target; no template changes.
+
+- [ ] **Step 1: Failing tests.** `tests/ceazy_live.rs` drives `draw_panel` through `tests/common/mod.rs`: picker
+  lists ten kinds with `CEAZY`; face draws the captions; each of the 12 dials publishes its patch field (including
+  active-line key follow in `LineSelect::Two`); `LINE` steps/wraps 1→2→1+1'→1+2'; `RING`/`NOISE` set/clear the
+  modulation bits and stay stored in single-line modes; `DOWN`/`UP` set detune direction; `WAVE 1/2` quantise over
+  the 8 waveforms; `OCTAVE` steps −1/0/+1; `OCT`/`NOTE`/`FINE` detune fields; shared ADSR box seeds from a loaded
+  voice and moving it overrides both lines' DCA while another voice reload restores the seed; heading opens the
+  patch card showing `BANK: TakkaCeazy` and 11 banks; clicking a voice emits `SetCeazyPatch`; no new learn target
+  labels/template rows mention CEAZY controls. Add unit tests for `CeazyKnob`/`CeazyKey` catalogue
+  order/captions/mappings and tips distinct titles/ASCII. Run — FAIL.
+- [ ] **Step 2: Implement** catalogues, tips, face drawing over `layout::knob_rows`/`boxed`/`row_env`/`stepper`,
+  heading, patch-card adapter and request handling; replace Task 3's interim face/selector arms; wire every face
+  match/selector id; update existing picker/face-group/learn-highlight expectations for the tenth kind.
+- [ ] **Step 3: Run gates** — nextest, clippy, fmt check green.
+- [ ] **Step 4: Update Progress** and commit — `feat(ui): CEAZY curated face and patch browser`.
+
+### Task 5: CEAZY SysEx import and user banks (acid-app)
+
+**Files:** Modify `src/persist.rs` (`SavedCeazyBank`, `CeazyImportError`, `ceazy_banks_dir`,
+`import_ceazy_sysex`, `list_ceazy_banks`), `src/device.rs` (`Request::ImportCeazySysex`), `src/main.rs` (file
+dialog `Casio CZ SysEx` filter, import handler, notices, bank refresh), `src/ui/ceazy_panel.rs`/`ui/mod.rs` card
+answer mapping if not completed in Task 4; Tests `tests/ceazy_banks.rs` (import round-trip/non-overwrite/name
+sanitising/cross-format reject/listing order), `tests/ceazy_live.rs` (IMPORT SYSEX button emits request; imported
+bank appears in card), `tests/persist.rs` where the import seam is mirrored.
+
+**Interfaces:** Produces `SavedCeazyBank { name: String, voices: Vec<PackedCeazyVoice> }`; `CeazyImportError`
+(`Read`/`Parsed(SysexError)`/`Name`/`Write` with Display); `ceazy_banks_dir(data_dir) -> PathBuf` = `<data>/ceazy`;
+`import_ceazy_sysex(data_dir: &Path, source: &Path) -> Result<SavedCeazyBank, CeazyImportError>` (atomic write,
+unique name beside taken names, never overwrite, accepts 263/264 single & concatenated banks, rejects
+Roland/Yamaha); `list_ceazy_banks(data_dir) -> Vec<SavedCeazyBank>` sorted by name; `Request::ImportCeazySysex`;
+main uses `ceazy_banks::banks(&list_ceazy_banks(&dir))` for card resolution/refresh and shows `imported N CEAZY
+voices from <bank>` notice.
+
+- [ ] **Step 1: Failing tests** for import success (single patch 264/263, concatenated bank), taken-name landing
+  (`name 2`), wrong-format rejection leaving no file, list order, user voices named `VOICE 01`…, card showing
+  imported bank and resolving its voice; run — FAIL.
+- [ ] **Step 2: Implement** persist import/list/error/dir, directory scanning (JSON), Request variant and main
+  dialog/drain/refresh/notice; wire the card adapter to list imported banks.
+- [ ] **Step 3: Run gates** — nextest, clippy, fmt check green.
+- [ ] **Step 4: Update Progress** and commit — `feat(app): import CZ SysEx banks for CEAZY`.
+
+### Task 6: Guide page, reference, pins and screenshot (docs)
+
+**Files:** Create `docs/guide/src/37-the-ceazy.md`, `docs/guide/src/img/ceazy-face.png`; Modify
+`docs/guide/src/SUMMARY.md`, `20-reference.md`, `img/README.md`, `docs/guide/check.sh`, and any current guide page
+that enumerates chord-generating faces or the ninth kind; update `plans/phase 63/01-ceazy.md` Progress.
+
+**Interfaces:** Guide page documents CEAZY's curated controls (`LINE`, `VIB *`, `DCA KEY`/`DCW KEY` active-line
+rule, `WAVE 1/2`, `OCTAVE`, `RING`/`NOISE` paired-mode behaviour, `DETUNE OCT/NOTE/FINE`, `DOWN`/`UP`, shared
+`ADSR` DCA macro, patch-only envelopes), the 8 waveforms/2 lines/8-or-4 voices, `TakkaCeazy` incl. `RAVE ORGAN`
+and CZ-101 preset #6 inspiration, the 10 SynthLib banks with CREDITS/provenance + documented exception, and
+`IMPORT SYSEX` (263/264-byte, nibble encoding, no checksum, bank concatenation, no names → `VOICE nn`); notes MIDI
+learn for Ceazy controls is not yet offered (deferred). Reference page updates kind count/description; chord-face
+wording and `check.sh` pin move from five to six faces (`CEAZY` added); new positive/gone pins for CEAZY,
+`TakkaCeazy`, `RAVE ORGAN`, bank names, import facts and no Casio factory/CC0 claim. Screenshot via the fresh-Xvfb
+recipe (`TAKKA_ACID_DATA_DIR` fresh, 2000×1400 display, window 1960×1340, pointer parked, capture after notices
+clear); add `img/README.md` row + picture-session line; kill every app/Xvfb started.
+
+- [ ] **Step 1: Write the page and update cross-references/reference/pins.** Build the app if needed for the
+  screenshot; run `./docs/guide/check.sh` — FAIL until pins/page/picture exist, then implement until green.
+- [ ] **Step 2: Take the fresh screenshot** with the documented recipe, verify display/window geometry, add
+  metadata row, re-run `./docs/guide/check.sh` — green. Confirm no `takka-acid` or owned `Xvfb` remains.
+- [ ] **Step 3: Commit** — `docs(guide): document CEAZY`.
+
+### Task 7: Branch review, fixes and pull request
+
+**Files:** any file findings require; this plan's `## Progress`.
+
+- [ ] **Step 1: Review.** Dispatch a fresh read-only strong-tier reviewer with the design's and this plan's
+  Files/Interfaces blocks and the branch diff against the baseline (`main` once the stacked baseline PR #111
+  lands; otherwise the phase-62 baseline commit `1408bf3`, noted in Progress). It reports; it does not edit.
+- [ ] **Step 2: Act on findings.** Fix every Critical/Important finding and every executable Minor; record
+  dispositions (including any stood ruling and its cost) in Progress; re-run all gates and the guide check.
+- [ ] **Step 3: Commit, push and open the PR** (never push to `main`) after gates are green; record PR URL in
+  Progress.
+
+## Progress
+
+- **Planning** — done (2026-12-28): design `docs/superpowers/specs/2026-12-28-ceazy-design.md` written; fresh
+  builder-check findings ruled in the design (active-line key follow, line-1 DCA seed + both-line override, moved
+  ADSR surviving save/load without a new `SavedCeazy` field, RING/NOISE inert-but-stored in single-line modes);
+  plan written; branch `phase-63-ceazy` created from `phase-62-rename-junior-texzy` (`1408bf3`; baseline PR #111
+  stacked — rebase/compare once it merges); the 232 SynthLib patches were downloaded into 10 categorised banks
+  under `rust/crates/acid-app/ceazy_banks/` with `CREDITS.md`; no implementation code written yet — begin Task 1.
