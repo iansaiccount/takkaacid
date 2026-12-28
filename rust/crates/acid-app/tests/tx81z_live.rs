@@ -7,14 +7,22 @@ use acid_app::device::{DeviceKind, Request};
 use acid_app::state::{SharedState, TX81Z_ALGO_COUNT};
 use acid_app::tx81z_banks;
 use acid_app::tx81z_patches;
+use acid_app::ui::device_box;
 use acid_app::ui::layout::{knob_rows, layout, scale};
 use acid_app::ui::patch_card::{bank_rect, import_rect};
-use acid_app::ui::sampler_panel::{card_rect, card_rows, dials, heading_cell};
+use acid_app::ui::sampler_panel::{card_rect, card_rows, dials};
 use acid_app::ui::{PanelState, stepper, tx81z_panel};
 use eframe::egui::{Context, Key, Modifiers};
 
 mod common;
 use common::*;
+
+/// The centre of the patch heading in the `DEVICE` box.
+fn heading_centre() -> eframe::egui::Pos2 {
+    device_box::layout(&layout(screen()), DeviceKind::Tx81z)
+        .patch
+        .center()
+}
 
 fn a_tx81z() -> (PanelState, Arc<SharedState>) {
     face(DeviceKind::Tx81z)
@@ -123,8 +131,7 @@ fn the_tx81z_heading_opens_the_card_and_shows_the_starter_bank() {
     let (mut panel, shared) = a_tx81z();
     let ctx = Context::default();
     run_on(&ctx, &mut panel, &shared, vec![]);
-    let band = layout(screen()).perform.area;
-    click(&ctx, &mut panel, &shared, heading_cell(band).center());
+    click(&ctx, &mut panel, &shared, heading_centre());
     assert!(
         panel.patch_card.open,
         "the heading opens the TX81Z patch card"
@@ -158,8 +165,7 @@ fn the_tx81z_card_rows_answer_play_and_import() {
     let (mut panel, shared) = a_tx81z();
     let ctx = Context::default();
     run_on(&ctx, &mut panel, &shared, vec![]);
-    let band = layout(screen()).perform.area;
-    click(&ctx, &mut panel, &shared, heading_cell(band).center());
+    click(&ctx, &mut panel, &shared, heading_centre());
     assert!(panel.patch_card.open);
     let area = card_rect(common::panel(), scale_of());
     let s = scale_of();

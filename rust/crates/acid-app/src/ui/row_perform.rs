@@ -1,19 +1,52 @@
-//! The performance row's left cluster: `OCT -`, the octave well, `OCT +`, `CLEAR` and `SHUFFLE`.
+//! The performance row: the `DEVICE`, `PATTERN` and `RANDOM` sections, or the old left cluster on the rich faces.
 //!
-//! The randomise, density and scale controls live in the `RANDOM` box (`ui::random_box`), drawn beside the cluster.
+//! The switched faces (`ACID`, `FM`, `JUNO`, `TX81Z`) draw the three bordered sections. The sampler, poly-sampler,
+//! chopper and re-player keep the old left cluster beside the `RANDOM` box until they are moved; `DRUMS` never reaches
+//! this row.
 
 use std::sync::Arc;
 
 use eframe::egui;
 
+use crate::device::DeviceKind;
 use crate::midi;
 use crate::state::SharedState;
 
 use super::controls::{Key, learn_pick, switch_key};
-use super::{PanelState, layout, learn, panel, perform, random_box, theme, tips, transport};
+use super::{
+    PanelState, device_box, layout, learn, panel, pattern_box, perform, random_box, theme, tips,
+    transport,
+};
 
-/// Draw the performance row: the left cluster, then the `RANDOM` box.
+/// Draw the performance row: the three boxes on the switched faces, the old left cluster and `RANDOM` box on the rest.
 pub(super) fn draw(
+    state: &mut PanelState,
+    shared: &SharedState,
+    ui: &mut egui::Ui,
+    l: &layout::PanelLayout,
+    s: f32,
+    p: &theme::Palette,
+) {
+    match state.showing_kind() {
+        DeviceKind::Acid | DeviceKind::Fm | DeviceKind::Juno | DeviceKind::Tx81z => {
+            device_box::draw(state, shared, ui, l, s, p);
+            pattern_box::draw(state, shared, ui, l, s, p);
+            random_box::draw(state, shared, ui, l, s, p);
+        }
+        DeviceKind::Sampler
+        | DeviceKind::PolySampler
+        | DeviceKind::Chopper
+        | DeviceKind::RePlayer => {
+            draw_old_left_cluster(state, shared, ui, l, s, p);
+            random_box::draw(state, shared, ui, l, s, p);
+        }
+        DeviceKind::Drums => {}
+    }
+}
+
+/// The old left cluster (`OCT -`, octave well, `OCT +`, `CLEAR`, `SHUFFLE`), kept for the rich faces until they move
+/// onto the `PATTERN` box.
+fn draw_old_left_cluster(
     state: &mut PanelState,
     shared: &SharedState,
     ui: &mut egui::Ui,
@@ -170,6 +203,4 @@ pub(super) fn draw(
         shared.swing.set(swing.clamp(0.0, 1.0));
         state.dirty = true;
     }
-
-    random_box::draw(state, shared, ui, l, s, p);
 }

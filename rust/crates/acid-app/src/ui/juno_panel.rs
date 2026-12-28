@@ -1,5 +1,5 @@
 //! The Juno-106 machine's face: the six Juno tone dials and `WAVE`, the shared `ADSR` box, the Juno-captioned `LFO`
-//! and `VCF` boxes, and the patch heading in the shared performance row.
+//! and `VCF` boxes, and the patch heading in the DEVICE box.
 //!
 //! The layout is the shared pitched shape (`layout::knob_rows`, `boxed` and `row_env`), but every dial's identity,
 //! caption, tooltip, learn target and patch field comes from `crate::juno_knobs`, so the face cannot disagree with the
@@ -11,16 +11,17 @@ use eframe::egui::{Rect, Ui};
 
 use acid_core::juno::{Chorus, Wave};
 
+use crate::device::DeviceKind;
+
 use crate::juno_banks;
 use crate::juno_knobs::{self, Group, JunoKnob};
 use crate::juno_patches;
 use crate::midi::performance::PerformanceTarget;
 use crate::state::SharedState;
 
-use super::sampler_panel::heading_cell;
 use super::{
-    PanelState, boxed, knob, layout, learn, panel, row_env, row_perform, stepper, text, theme,
-    tips, transport, wave_picture,
+    PanelState, boxed, device_box, knob, layout, learn, panel, row_env, row_perform, stepper, text,
+    theme, tips, transport, wave_picture,
 };
 
 /// The `WAVE` selector's stable interaction/focus id.
@@ -45,8 +46,8 @@ fn patch_name(shared: &SharedState) -> String {
         .unwrap_or_else(|| juno_patches::takka_first_name().to_string())
 }
 
-/// Draw the Juno face: the tone row, the two boxes and the shared performance row with the patch heading in its open
-/// middle.
+/// Draw the Juno face: the tone row, the two boxes and the performance row with the patch heading in the `DEVICE`
+/// box.
 pub(super) fn draw(
     state: &mut PanelState,
     shared: &SharedState,
@@ -61,7 +62,7 @@ pub(super) fn draw(
     row_env::draw(state, shared, ui, l, s, p, "juno-amp-knob");
     draw_box(state, shared, ui, l, Group::Lfo, s, p);
     draw_box(state, shared, ui, l, Group::Vcf, s, p);
-    let heading = heading_cell(l.perform.area);
+    let heading = device_box::layout(l, DeviceKind::Juno).patch;
     draw_heading(state, shared, ui, heading, s, p);
     row_perform::draw(state, shared, ui, l, s, p);
 }

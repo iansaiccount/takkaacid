@@ -13,7 +13,9 @@ use acid_app::ui::dispatch::{self, Handled};
 use acid_app::ui::learn::Step;
 use acid_app::ui::shortcuts::{self, Shortcut};
 use acid_app::ui::strip::StripCell;
-use acid_app::ui::{PanelState, layout, perform, random_box, switches, theme, transport};
+use acid_app::ui::{
+    PanelState, layout, pattern_box, perform, random_box, switches, theme, transport,
+};
 use acid_core::bank::PatternBank;
 use acid_core::pattern::{Grid, Pattern, Step as PatternStep};
 use acid_core::pitch::Pitch;
@@ -63,7 +65,7 @@ fn shift_c_still_arms_and_clears_and_shares_the_buttons_path() {
         ..PanelState::default()
     };
     let l = layout::layout(design_screen());
-    let clear_centre = perform::cell(l.perform.area, perform::Perform::Clear).center();
+    let clear_centre = pattern_box::layout(&l, DeviceKind::Acid).clear.center();
 
     // The button arms, and the shortcut clears the same pending CLEAR.
     click_in(

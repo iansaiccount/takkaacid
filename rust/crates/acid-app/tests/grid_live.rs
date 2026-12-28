@@ -8,10 +8,10 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use acid_app::audio::renderer::AudioRenderer;
-use acid_app::device::{Scheme, Transport};
+use acid_app::device::{DeviceKind, Scheme, Transport};
 use acid_app::state::SharedState;
 use acid_app::ui::layout::{layout, step_cells};
-use acid_app::ui::perform::{self, Perform};
+use acid_app::ui::pattern_box;
 use acid_app::ui::strip::StripCell;
 use acid_app::ui::transport::{self, Cell};
 use acid_app::ui::{PanelState, theme};
@@ -62,7 +62,9 @@ fn grid_key() -> Pos2 {
 
 /// The CLEAR key, from the performance row's catalogue.
 fn clear_key() -> Pos2 {
-    perform::cell(layout(screen()).perform.area, Perform::Clear).center()
+    pattern_box::layout(&layout(screen()), DeviceKind::Acid)
+        .clear
+        .center()
 }
 
 /// The panel showing one acid device: `main` fills the strip from the rack, so this is the same mirror it would fill.

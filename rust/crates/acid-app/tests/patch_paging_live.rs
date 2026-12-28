@@ -5,8 +5,9 @@ use acid_app::fm_patches;
 use acid_app::sampler_patches;
 use acid_app::state::SharedState;
 use acid_app::ui::PanelState;
+use acid_app::ui::device_box;
 use acid_app::ui::layout::{layout, scale};
-use acid_app::ui::sampler_panel::{card_rect, card_rows, heading_cell, page_count};
+use acid_app::ui::sampler_panel::{card_rect, card_rows, page_count};
 use eframe::egui::Context;
 
 mod common;
@@ -21,8 +22,8 @@ fn fm_card_pages_through_every_takka_voice_and_back() {
     let (mut panel, shared) = face(DeviceKind::Fm);
     let ctx = Context::default();
     run_on(&ctx, &mut panel, &shared, vec![]);
-    let band = layout(screen()).perform.area;
-    click(&ctx, &mut panel, &shared, heading_cell(band).center());
+    let heading = device_box::layout(&layout(screen()), DeviceKind::Fm).patch;
+    click(&ctx, &mut panel, &shared, heading.center());
     assert!(panel.patch_card.open);
 
     let s = scale(screen());

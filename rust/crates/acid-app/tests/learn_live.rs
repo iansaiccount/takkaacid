@@ -11,7 +11,7 @@ use acid_app::sample_stretch_control;
 use acid_app::state::SharedState;
 use acid_app::ui::layout::{layout, scale};
 use acid_app::ui::learn::Step;
-use acid_app::ui::perform;
+use acid_app::ui::pattern_box;
 use acid_app::ui::replayer_panel;
 use acid_app::ui::sample_stretch;
 use acid_app::ui::switches;
@@ -250,7 +250,9 @@ fn clicking_the_shuffle_knob_while_choosing_asks_for_a_shuffle_fader() {
     let ctx = Context::default();
     let shared = SharedState::new();
     let mut panel = PanelState::default();
-    let shuffle = perform::cell(layout(screen()).perform.area, perform::Perform::Shuffle).center();
+    let shuffle = pattern_box::layout(&layout(screen()), DeviceKind::Acid)
+        .shuffle
+        .center();
 
     click(&ctx, &mut panel, &shared, shuffle);
     assert_eq!(panel.learn, Step::Idle);
@@ -276,7 +278,9 @@ fn the_shuffle_knob_stays_on_the_panel_while_a_learn_is_choosing() {
     click(&ctx, &mut panel, &shared, learn_centre());
     assert_eq!(panel.learn, Step::Choosing);
 
-    let at = perform::cell(layout(screen()).perform.area, perform::Perform::Shuffle).center();
+    let at = pattern_box::layout(&layout(screen()), DeviceKind::Acid)
+        .shuffle
+        .center();
     let output = run_frame(
         &ctx,
         screen(),

@@ -1,5 +1,5 @@
 //! The TX81Z machine's face: the six tone dials and `ALGO` over eight, the ADSR/LFO box row, and the patch heading in
-//! the shared performance row that opens the card.
+//! the DEVICE box that opens the card.
 //!
 //! This is the FM face with the selector clamped to the TX81Z's eight algorithms and its own patch-card adapter; see
 //! `plans/phase 43/04-tx81z.md` (Option A). The six dials genuinely are the 303's filter/VCA controls — the output stage
@@ -7,14 +7,15 @@
 
 use eframe::egui::{Rect, Ui};
 
+use crate::device::DeviceKind;
 use crate::knobs::Knob;
 use crate::state::{SharedState, TX81Z_ALGO_COUNT};
 use crate::tx81z_banks;
 
-use super::sampler_panel::{dials, heading_cell};
+use super::sampler_panel::dials;
 use super::{
-    PanelState, display, knob, layout, learn, panel, row_env, row_lfo, row_perform, stepper, text,
-    theme, tips, transport,
+    PanelState, device_box, display, knob, layout, learn, panel, row_env, row_lfo, row_perform,
+    stepper, text, theme, tips, transport,
 };
 
 /// The `ALGO` selector's stable interaction/focus id.
@@ -38,8 +39,8 @@ fn tone_knob_id(slot_index: usize) -> egui::Id {
     egui::Id::unique(("tx81z-knob", slot_index))
 }
 
-/// Draw the TX81Z face: six tone dials and `ALGO`, the ADSR/LFO box row, and the shared performance row with the patch
-/// heading in its open middle.
+/// Draw the TX81Z face: six tone dials and `ALGO`, the ADSR/LFO box row, and the performance row with the patch heading
+/// in the `DEVICE` box.
 pub(super) fn draw(
     state: &mut PanelState,
     shared: &SharedState,
@@ -106,8 +107,7 @@ pub(super) fn draw(
     draw_algo(state, shared, ui, l, s, p);
     row_env::draw(state, shared, ui, l, s, p, "tx81z-amp-knob");
 
-    let area = l.perform.area;
-    let heading = heading_cell(area);
+    let heading = device_box::layout(l, DeviceKind::Tx81z).patch;
     draw_heading(state, shared, ui, heading, s, p);
     row_lfo::draw(state, shared, ui, l, s, p, "tx81z-lfo");
     row_perform::draw(state, shared, ui, l, s, p);

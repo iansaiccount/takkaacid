@@ -15,7 +15,7 @@ use acid_app::state::SharedState;
 use acid_app::ui::performance as card;
 use acid_app::ui::settings;
 use acid_app::ui::strip::StripCell;
-use acid_app::ui::{PanelState, dispatch, layout, perform, switches, theme, transport};
+use acid_app::ui::{PanelState, dispatch, layout, pattern_box, switches, theme, transport};
 use acid_core::pattern::Grid;
 use eframe::egui::{Context, Modifiers, Pos2};
 
@@ -327,7 +327,9 @@ fn controls_are_guarded_for_the_whole_session_and_clicking_another_switches_the_
     ));
 
     // A non-learnable face control is guarded while listening.
-    let clear = perform::cell(layout.perform.area, perform::Perform::Clear).center();
+    let clear = pattern_box::layout(&layout, DeviceKind::Acid)
+        .clear
+        .center();
     click_in(
         &ctx,
         design_screen(),
@@ -343,7 +345,9 @@ fn controls_are_guarded_for_the_whole_session_and_clicking_another_switches_the_
     assert_eq!(shared.pattern().len(), before.len());
 
     // A learnable control switches the pending pick without performing its action.
-    let octave_up = perform::cell(layout.perform.area, perform::Perform::OctaveUp).center();
+    let octave_up = pattern_box::layout(&layout, DeviceKind::Acid)
+        .octave_up
+        .center();
     click_in(
         &ctx,
         design_screen(),

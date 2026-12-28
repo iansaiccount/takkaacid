@@ -4,6 +4,7 @@ use acid_app::device::DeviceKind;
 use acid_app::state::SharedState;
 use acid_app::ui::PanelState;
 use acid_app::ui::layout::layout;
+use acid_app::ui::pattern_box;
 use acid_app::ui::perform;
 use acid_app::ui::random_box;
 use acid_core::pattern::{Grid, Pattern, Step};
@@ -13,9 +14,17 @@ use eframe::egui::{Context, Event, Modifiers, Pos2, vec2};
 mod common;
 use common::*;
 
-/// The centre of one control in the performance row's left cluster, asked for by name.
+/// The centre of one control in the `PATTERN` box, asked for by name.
 fn cell(which: perform::Perform) -> Pos2 {
-    perform::cell(layout(screen()).perform.area, which).center()
+    let b = pattern_box::layout(&layout(screen()), DeviceKind::Acid);
+    match which {
+        perform::Perform::OctaveDown => b.octave_down,
+        perform::Perform::OctaveReadout => b.octave_readout,
+        perform::Perform::OctaveUp => b.octave_up,
+        perform::Perform::Clear => b.clear,
+        perform::Perform::Shuffle => b.shuffle,
+    }
+    .center()
 }
 
 /// The `RANDOM` box on the default acid face.
@@ -237,10 +246,10 @@ fn the_octave_readout_sits_between_the_keys_and_follows_the_pattern() {
     let ctx = Context::default();
     let shared = lit_shared();
     let mut panel = PanelState::default();
-    let area = layout(screen()).perform.area;
-    let down = perform::cell(area, perform::Perform::OctaveDown);
-    let readout = perform::cell(area, perform::Perform::OctaveReadout);
-    let up = perform::cell(area, perform::Perform::OctaveUp);
+    let b = pattern_box::layout(&layout(screen()), DeviceKind::Acid);
+    let down = b.octave_down;
+    let readout = b.octave_readout;
+    let up = b.octave_up;
     assert!(down.right() <= readout.left() && readout.right() <= up.left());
 
     let output = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);

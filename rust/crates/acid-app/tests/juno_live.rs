@@ -10,15 +10,23 @@ use acid_app::juno_knobs::{self, Group, JunoKnob};
 use acid_app::juno_patches;
 use acid_app::persist::SavedJunoBank;
 use acid_app::state::SharedState;
+use acid_app::ui::device_box;
 use acid_app::ui::layout::{knob_rows, layout, scale};
 use acid_app::ui::patch_card::{bank_menu_rect, bank_option_rect, bank_rect, import_rect};
-use acid_app::ui::sampler_panel::{card_rect, card_rows, heading_cell};
+use acid_app::ui::sampler_panel::{card_rect, card_rows};
 use acid_app::ui::{PanelState, boxed, juno_panel, stepper};
 use acid_core::juno::{Chorus, Wave};
 use eframe::egui::{Context, Event, Key, Modifiers, Pos2};
 
 mod common;
 use common::*;
+
+/// The centre of the patch heading in the `DEVICE` box.
+fn heading_centre() -> eframe::egui::Pos2 {
+    device_box::layout(&layout(screen()), DeviceKind::Juno)
+        .patch
+        .center()
+}
 
 fn a_juno() -> (PanelState, Arc<SharedState>) {
     face(DeviceKind::Juno)
@@ -248,8 +256,7 @@ fn the_juno_heading_opens_the_card_and_its_rows_answer_requests() {
     let (mut panel, shared) = a_juno();
     let ctx = Context::default();
     run_on(&ctx, &mut panel, &shared, vec![]);
-    let band = layout(screen()).perform.area;
-    click(&ctx, &mut panel, &shared, heading_cell(band).center());
+    click(&ctx, &mut panel, &shared, heading_centre());
     assert!(
         panel.patch_card.open,
         "the heading opens the Juno patch card"
@@ -298,8 +305,7 @@ fn an_imported_juno_bank_plays_its_voice() {
     }]);
     let ctx = Context::default();
     run_on(&ctx, &mut panel, &shared, vec![]);
-    let band = layout(screen()).perform.area;
-    click(&ctx, &mut panel, &shared, heading_cell(band).center());
+    click(&ctx, &mut panel, &shared, heading_centre());
     let area = card_rect(common::panel(), scale_of());
     let s = scale_of();
     click(&ctx, &mut panel, &shared, bank_rect(area, s).center());

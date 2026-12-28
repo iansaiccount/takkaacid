@@ -5,6 +5,7 @@ use acid_app::device::DeviceKind;
 use acid_app::lfo_control::LfoControl;
 use acid_app::state::SharedState;
 use acid_app::ui::PanelState;
+use acid_app::ui::device_box;
 use acid_app::ui::layout::{control_rect, knob_rows, layout, patch_cell};
 use acid_app::ui::perform::{self, Perform};
 use acid_app::ui::random_box;
@@ -369,17 +370,42 @@ fn the_patch_select_sits_between_the_performance_clusters_and_opens_the_card() {
         let ctx = Context::default();
         let _ = frame(&ctx, &mut panel, &shared);
         let l = layout(design_screen());
-        let patch = patch_cell(l.perform.area);
-        let cells = acid_app::ui::layout::perform_cells(l.perform.area);
-        let b = random_box::layout(&l, kind);
-        assert!(
-            cells.iter().all(|cell| !cell.intersects(patch)),
-            "{kind:?}: patch select overlaps a performance control"
-        );
-        assert!(
-            patch.right() < b.outer.left() && !patch.intersects(b.outer),
-            "{kind:?}: patch select overlaps the RANDOM box"
-        );
+        let patch = match kind {
+            DeviceKind::Sampler => {
+                let patch = patch_cell(l.perform.area);
+                let cells = acid_app::ui::layout::perform_cells(l.perform.area);
+                let b = random_box::layout(&l, kind);
+                assert!(
+                    cells.iter().all(|cell| !cell.intersects(patch)),
+                    "{kind:?}: patch select overlaps a performance control"
+                );
+                assert!(
+                    patch.right() < b.outer.left() && !patch.intersects(b.outer),
+                    "{kind:?}: patch select overlaps the RANDOM box"
+                );
+                patch
+            }
+            DeviceKind::Fm | DeviceKind::Juno => {
+                let b = device_box::layout(&l, kind);
+                let patch = b.patch;
+                let random = random_box::layout(&l, kind);
+                assert!(
+                    b.outer.contains_rect(patch),
+                    "{kind:?}: patch select escapes the DEVICE box"
+                );
+                assert!(
+                    !patch.intersects(random.outer),
+                    "{kind:?}: patch select overlaps the RANDOM box"
+                );
+                patch
+            }
+            DeviceKind::Acid
+            | DeviceKind::Drums
+            | DeviceKind::PolySampler
+            | DeviceKind::Tx81z
+            | DeviceKind::RePlayer
+            | DeviceKind::Chopper => unreachable!(),
+        };
         click_in(
             &ctx,
             design_screen(),
@@ -411,7 +437,7 @@ fn the_juno_face_paints_its_patch_heading_and_the_performance_row() {
     let texts = painted_text(&output);
     let placed = painted_text_rects(&output);
     let l = layout(design_screen());
-    let patch = patch_cell(l.perform.area);
+    let patch = device_box::layout(&l, DeviceKind::Juno).patch;
     let heading = placed
         .iter()
         .find(|(_, text)| text == "JUNO INIT")

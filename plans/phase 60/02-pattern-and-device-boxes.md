@@ -296,7 +296,26 @@ technical debt.
   `layout.rs` (`box_columns` vs knob band); `tests/random_box_live.rs` unchanged and green. Gates: `cargo nextest run
   --workspace` (2861 passed, 1 skipped), clippy `-D warnings`, `cargo fmt --check` all green. Commit:
   `Extract shared section-box geometry and arrow selector`.
-- **Task 2 (PATTERN/DEVICE modules + switch ACID, FM, TX81Z, JUNO)** — not started.
+- **Task 2 (PATTERN/DEVICE modules + switch ACID, FM, TX81Z, JUNO)** — done: `ui::pattern_box`
+  (`PatternBoxLayout`, `layout`, `draw`) and `ui::device_box` (`DeviceBoxLayout`, `layout`, `top_cells`, `draw`) built
+  on `section_box`/`arrow_selector`/`boxed`; `row_perform::draw` matches `showing_kind()` exhaustively — three boxes on
+  `Acid | Fm | Juno | Tx81z`, the old left cluster + `RANDOM` box on `Sampler | PolySampler | Chopper | RePlayer`, nothing
+  on `Drums`. FM/TX81Z/JUNO heading buttons draw into `device_box::layout(l, kind).patch`; ACID draws only the DEVICE
+  frame and transpose selector. PATTERN holds `CLEAR` (id `clear-pattern`, two-click armed small key), `OCT -`/well/
+  `OCT +` (`octave-down`/`octave-up`), `SHUFFLE` (id `shuffle`) and `REVERSE` (new id `pattern-reverse`); DEVICE holds the
+  BARS-style transpose selector with new ids `device-transpose-up`/`device-transpose-down`, well `{:+}` + `TRANS`,
+  `Request::Transpose(±1)` on click and `TransposeUp`/`TransposeDown` learn picks. `random_box` still draws CHOPPER
+  `RESET` (rich faces stay on the old path); `row_transport`/drum face untouched. Tests: new `tests/pattern_box_live.rs`
+  and `tests/device_box_live.rs` (geometry/borders/titles, CLEAR/RESET spare slot, octave/readout/disarm, shuffle,
+  reverse + lit/request, learn pick/listen and outlines, patch heading opens cards, transpose well/arrows, fit and no
+  overlap at 700×400/0.65×/1.0×/1.6×, DRUMS none, transport row old cells on every face), unit tests in both modules,
+  plus updates to `fm_live`, `tx81z_live`, `juno_live`, `patch_paging_live`, `face_groups_live`, `learn_live`,
+  `learn_highlight_live`, `perform_live`, `clear_live`, `grid_live`, `shortcuts_live`, `sticky_learn_live`, `tips_live`,
+  `sampler_live` acid-face assertions. Note: `REVERSE` / `TransposeUp` / `TransposeDown` learn targets outline in both
+  their new box and the unchanged transport row until the drums/transport follow-up (so `learn_highlight_live`'s counts
+  now include those duplicate outlines — deliberate temporary duplication). Gates: `cargo nextest run --workspace`
+  (2880 passed, 1 skipped), clippy `-D warnings`, `cargo fmt --check` all green. Commit:
+  `Add PATTERN and DEVICE boxes on the acid, FM, TX81Z and Juno faces`.
 - **Task 3 (Switch SAMPLER/POLYSAMPLER/CHOPPER/RE-PLAYER, remove old band)** — not started.
 - **Ruling (task split):** Tasks 2–3 split along the simple/rich face seam so every commit keeps gates green: Task 2 builds
   both box modules and switches Acid/FM/TX81Z/Juno (old left-cluster path stays alive for the rich faces); Task 3

@@ -13,7 +13,9 @@ use acid_app::patch_library;
 use acid_app::sample_stretch_control;
 use acid_app::sampler_patches;
 use acid_app::state::{AudioStatus, SharedState};
+use acid_app::ui::device_box;
 use acid_app::ui::layout::{layout, scale};
+use acid_app::ui::pattern_box;
 use acid_app::ui::perform::{self, Perform};
 use acid_app::ui::random_box;
 use acid_app::ui::sample_browser;
@@ -842,33 +844,39 @@ fn the_shuffle_knob_turns_on_a_sampler() {
 }
 
 #[test]
-fn every_shared_control_lands_in_the_same_place_on_both_faces() {
-    // The player's rule: a shared button is read by its place. Both faces draw `row_perform` over `layout.perform`, so the same
-    // screen point is `SHUFFLE` — and every other shared control — whichever machine is on the panel. Proven end to end: the same
-    // drag turns the swing on a 303 and on a sampler.
-    for (mut panel, shared) in [
-        (PanelState::default(), SharedState::new()),
-        a_sampler_with_notes(),
-    ] {
-        let ctx = Context::default();
-        assert_eq!(shared.swing.get(), 0.0);
-        turn(
-            &ctx,
-            &mut panel,
-            &shared,
-            shared_cell(Perform::Shuffle),
-            30.0,
-        );
-        assert!(
-            shared.swing.get() > 0.0,
-            "SHUFFLE at {:?} did nothing on {:?}",
-            shared_cell(Perform::Shuffle),
-            panel.showing_kind()
-        );
-    }
-
-    // And structurally: every shared cell is inside the shared row and clear of the band's top row, which is the sampler's LFOs.
+fn shuffle_turns_at_each_faces_placed_control_and_shared_cells_fit_the_rich_faces() {
+    // The acid now draws SHUFFLE in the PATTERN box; the sampler still draws the old left cluster. Proven end to end:
+    // the drag on each face's own SHUFFLE turns the swing.
     let l = layout(screen());
+    let ctx = Context::default();
+    let (mut acid_panel, acid_shared) = (PanelState::default(), SharedState::new());
+    turn(
+        &ctx,
+        &mut acid_panel,
+        &acid_shared,
+        pattern_box::layout(&l, DeviceKind::Acid).shuffle.center(),
+        30.0,
+    );
+    assert!(
+        acid_shared.swing.get() > 0.0,
+        "SHUFFLE in the PATTERN box turns the acid's swing"
+    );
+
+    let (mut sampler_panel, sampler_shared) = a_sampler_with_notes();
+    turn(
+        &ctx,
+        &mut sampler_panel,
+        &sampler_shared,
+        shared_cell(Perform::Shuffle),
+        30.0,
+    );
+    assert!(
+        sampler_shared.swing.get() > 0.0,
+        "the sampler's own swing should turn"
+    );
+
+    // And structurally on the rich faces: every old left-cluster cell is inside the shared row and clear of the band's
+    // top row, which is the sampler's LFOs.
     for which in Perform::ALL {
         let cell = perform::cell(l.perform.area, which);
         assert!(
@@ -884,16 +892,17 @@ fn every_shared_control_lands_in_the_same_place_on_both_faces() {
 
 #[test]
 fn a_303s_click_in_the_open_top_row_does_nothing() {
-    // The row above the shared one holds the right-aligned REPEAT RANDOM cluster and the faces' own left keys; on a 303
-    // the middle is open, and a click there must do nothing rather than land on a control nobody drew.
+    // The acid's DEVICE top row holds none of the face's own keys (its transpose selector is in the bottom row), so a
+    // click there must do nothing rather than land on a control nobody drew.
+    let l = layout(screen());
     let shared = SharedState::new();
     let mut panel = PanelState::default();
     let ctx = Context::default();
-    let band = layout(screen()).perform_top;
+    let at = device_box::layout(&l, DeviceKind::Acid).main_top.center();
     let pattern = shared.pattern();
     let octave = shared.octave.load(std::sync::atomic::Ordering::Relaxed);
 
-    click(&ctx, &mut panel, &shared, band.center());
+    click(&ctx, &mut panel, &shared, at);
     assert_eq!(
         shared.pattern(),
         pattern,
@@ -908,9 +917,9 @@ fn a_303s_click_in_the_open_top_row_does_nothing() {
 }
 
 #[test]
-fn a_303s_top_row_paints_only_its_repeat_random_cluster() {
-    // The band's top row used to be reserved on a 303; it now carries the same right-aligned REPEAT RANDOM and BARS cluster
-    // as every other non-drum face, and nothing else.
+fn a_303s_top_row_paints_the_three_boxes_and_repeat_random() {
+    // The band's top row carries the three box titles, the PATTERN octave row and the right-aligned REPEAT RANDOM/BARS
+    // cluster; no face's own top-row keys (the acid has none) and no AMOUNT.
     let shared = SharedState::new();
     let mut panel = PanelState::default();
     let ctx = Context::default();
@@ -921,28 +930,23 @@ fn a_303s_top_row_paints_only_its_repeat_random_cluster() {
         .filter(|(rect, _)| rect.intersects(band))
         .map(|(_, text)| text)
         .collect();
-    assert!(
-        painted.iter().any(|line| line == "REPEAT RANDOM"),
-        "the 303's top row paints REPEAT RANDOM: {painted:?}"
-    );
-    assert!(
-        painted.iter().any(|line| line == "BARS"),
-        "the 303's top row paints BARS: {painted:?}"
-    );
+    for legend in [
+        "DEVICE",
+        "PATTERN",
+        "RANDOM",
+        "REPEAT RANDOM",
+        "BARS",
+        "OCT -",
+        "OCT +",
+    ] {
+        assert!(
+            painted.iter().any(|line| line == legend),
+            "the 303's top row paints {legend}: {painted:?}"
+        );
+    }
     assert!(
         !painted.iter().any(|line| line == "AMOUNT"),
         "the 303's top row has no AMOUNT: {painted:?}"
-    );
-    assert!(
-        painted.iter().any(|line| line == "RANDOM"),
-        "the 303's top row paints the RANDOM box title: {painted:?}"
-    );
-    assert!(
-        painted.iter().all(|line| line == "RANDOM"
-            || line == "REPEAT RANDOM"
-            || line == "BARS"
-            || line == "1"),
-        "the 303's top row paints nothing outside the RANDOM box: {painted:?}"
     );
     assert!(
         painted.iter().all(|line| line.is_ascii()),
