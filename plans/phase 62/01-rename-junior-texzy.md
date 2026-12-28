@@ -67,3 +67,17 @@ legacy save aliases (phase 61's no-backwards-compat ruling).
 
 - **Planning** — done: scope and import-boundary ruling recorded in the design doc and this plan; branch
   `phase-62-rename-junior-texzy` created from merged `origin/main` (`ddb8f5f`, PR #110).
+- **Task 1 (Core and app rename)** — done: `acid_core::juno` → `acid_core::junior` and `acid_core::tx81z` →
+  `acid_core::texzy` with all Juno/Tx81z types, constants, functions, modules and tests renamed (`JUNIOR`/`TEXZY`
+  captions, `TakkaJunior`/`TakkaTexzy`, `JUNIOR INIT`/`TEXZY INIT`; `DeviceKind::Junior`/`Texzy`), app modules/files
+  (`junior_banks.rs`, `junior_knobs.rs`, `junior_patches.rs`, `ui/junior_panel.rs` and TEXZY twins), integration tests
+  (`tests/junior_*`, `tests/texzy_*`, core `tests/junior_*`) and bundled bank folders (`juno_banks/` → `junior_banks/`,
+  `tx81z_banks/` → `texzy_banks/`). Import boundary kept as designed: `import_juno_sysex`/`import_tx81z_sysex`,
+  `JunoImportError`/`Tx81zImportError`, `SavedJunoBank`/`SavedTx81zBank`, `juno_banks_dir`/`tx81z_banks_dir`,
+  `unique_juno_bank_name`/`unique_tx81z_bank_name`, `ImportJunoSysex`/`ImportTx81zSysex`,
+  `ImportedJunoVoices`/`ImportedTx81zVoices`, `<data>/juno` and `<data>/tx81z` folders, and the original-device `.syx`
+  filenames and CREDITS provenance (originals named only in compatibility/provenance prose). Saved format renamed to
+  `SavedJunior`/`SavedTexzy`, `SavedDevice` fields `junior`/`texzy`, bank keys/defaults `junior`/`texzy`, kind captions
+  `JUNIOR`/`TEXZY`, and `SAVE_VERSION` 55 → 56 with its doc comment; no legacy aliases. All unit/live/persist/MIDI/
+  import tests updated, with SAVE_VERSION pins at 56. Gates: `cargo nextest run --workspace` (2880 passed, 1 skipped),
+  `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check` all green. Commit `2e01a95` (81 files).
