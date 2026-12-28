@@ -90,8 +90,8 @@ pub fn range(kind: DeviceKind, grid: Grid, low: i32) -> RollRange {
         | DeviceKind::PolySampler
         | DeviceKind::Drums
         | DeviceKind::Fm
-        | DeviceKind::Juno
-        | DeviceKind::Tx81z
+        | DeviceKind::Junior
+        | DeviceKind::Texzy
         | DeviceKind::RePlayer => RollRange::full(low),
     }
 }
@@ -1696,8 +1696,8 @@ mod tests {
             DeviceKind::PolySampler,
             DeviceKind::Drums,
             DeviceKind::Fm,
-            DeviceKind::Juno,
-            DeviceKind::Tx81z,
+            DeviceKind::Junior,
+            DeviceKind::Texzy,
             DeviceKind::RePlayer,
         ] {
             assert_eq!(

@@ -386,8 +386,8 @@ fn per_device_random_settings_round_trip_through_a_rack_document() {
         DeviceKind::RePlayer,
         DeviceKind::PolySampler,
         DeviceKind::Fm,
-        DeviceKind::Juno,
-        DeviceKind::Tx81z,
+        DeviceKind::Junior,
+        DeviceKind::Texzy,
     ] {
         indices.push(rack.add(kind).expect("room for the device"));
     }
@@ -801,14 +801,14 @@ fn sanitize_trims_bounds_and_deduplicates_binding_sources() {
 /// handle. Pinning it here makes an accidental bump fail the suite instead of passing every test that compares a file
 /// against `SAVE_VERSION` itself.
 #[test]
-fn the_save_version_is_pinned_at_fifty_five() {
-    assert_eq!(SAVE_VERSION, 55, "a bump is a format change");
+fn the_save_version_is_pinned_at_fifty_six() {
+    assert_eq!(SAVE_VERSION, 56, "a bump is a format change");
 
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &SavedState::default()).unwrap();
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(
-        text.contains("\"version\": 55"),
+        text.contains("\"version\": 56"),
         "the document names the version it was written in"
     );
     assert!(
@@ -1949,8 +1949,8 @@ fn a_saved_device(number: usize, name: &str, kind: &str) -> SavedDevice {
         swing: 0.1 * number as f32,
         kit: (kind == "DRUMS").then(|| "808".to_string()),
         fm: Default::default(),
-        juno: Default::default(),
-        tx81z: Default::default(),
+        junior: Default::default(),
+        texzy: Default::default(),
         replayer: acid_app::persist::SavedRePlayer {
             sample: Some(format!("sound-{number}.wav")),
             start: 0.25 * number as f32,
@@ -2991,6 +2991,8 @@ fn the_current_file_writes_no_legacy_fields() {
         "delay_send",
         "verb_pre",
         "cc_map",
+        "\"juno\":",
+        "\"tx81z\":",
     ] {
         assert!(!text.contains(legacy), "{legacy} is not written");
     }
@@ -3552,193 +3554,193 @@ fn duplicate_fm_voice_names_keep_their_banks_through_save_and_load() {
 }
 
 #[test]
-fn a_juno_device_round_trips_kind_patch_and_bank() {
+fn a_junior_device_round_trips_kind_patch_and_bank() {
     let mut rack = Rack::from_saved(&SavedState::default());
-    let index = rack.add(DeviceKind::Juno).expect("room for Juno");
+    let index = rack.add(DeviceKind::Junior).expect("room for Junior");
     let state = Arc::clone(&rack.devices()[index].state);
-    let name = acid_app::juno_patches::takka_names()[1];
-    state.set_want_juno_patch(Some(acid_app::juno_banks::JunoVoice::takka(name)));
-    assert!(acid_app::juno_banks::fill_if_silent_with(&state, &[]));
+    let name = acid_app::junior_patches::takka_names()[1];
+    state.set_want_junior_patch(Some(acid_app::junior_banks::JuniorVoice::takka(name)));
+    assert!(acid_app::junior_banks::fill_if_silent_with(&state, &[]));
     let saved = rack_to_saved(&rack);
-    let juno = saved.devices[index].clone();
-    assert_eq!(juno.kind, "JUNO");
-    assert_eq!(juno.juno.patch.as_deref(), Some(name));
-    assert_eq!(juno.juno.bank, acid_app::juno_banks::JUNO_BANK);
+    let junior = saved.devices[index].clone();
+    assert_eq!(junior.kind, "JUNIOR");
+    assert_eq!(junior.junior.patch.as_deref(), Some(name));
+    assert_eq!(junior.junior.bank, acid_app::junior_banks::JUNIOR_BANK);
     let rebuilt = Rack::from_saved(&saved);
     let rebuilt_state = &rebuilt.devices()[index].state;
-    assert_eq!(rebuilt_state.kind, DeviceKind::Juno);
+    assert_eq!(rebuilt_state.kind, DeviceKind::Junior);
     assert_eq!(
-        rebuilt_state.want_juno_patch(),
-        Some(acid_app::juno_banks::JunoVoice::takka(name))
+        rebuilt_state.want_junior_patch(),
+        Some(acid_app::junior_banks::JuniorVoice::takka(name))
     );
-    assert!(acid_app::juno_banks::fill_if_silent_with(
+    assert!(acid_app::junior_banks::fill_if_silent_with(
         rebuilt_state,
         &[]
     ));
-    assert_eq!(rebuilt_state.juno_patch().unwrap().name, name);
+    assert_eq!(rebuilt_state.junior_patch().unwrap().name, name);
     assert_eq!(
-        rebuilt_state.juno_voice(),
-        Some(acid_app::juno_banks::JunoVoice::takka(name))
+        rebuilt_state.junior_voice(),
+        Some(acid_app::junior_banks::JuniorVoice::takka(name))
     );
 }
 
 #[test]
-fn a_tx81z_device_round_trips_its_kind_caption_and_init_voice() {
+fn a_texzy_device_round_trips_its_kind_caption_and_init_voice() {
     let mut rack = Rack::from_saved(&SavedState::default());
-    let index = rack.add(DeviceKind::Tx81z).expect("room for TX81Z");
+    let index = rack.add(DeviceKind::Texzy).expect("room for TEXZY");
     let saved = rack_to_saved(&rack);
-    assert_eq!(saved.devices[index].kind, "TX81Z");
+    assert_eq!(saved.devices[index].kind, "TEXZY");
     let rebuilt = Rack::from_saved(&saved);
     let rebuilt_state = &rebuilt.devices()[index].state;
-    assert_eq!(rebuilt_state.kind, DeviceKind::Tx81z);
+    assert_eq!(rebuilt_state.kind, DeviceKind::Texzy);
     assert_eq!(
-        rebuilt_state.tx81z_patch().expect("seeded").name,
-        "TX81Z INIT"
+        rebuilt_state.texzy_patch().expect("seeded").name,
+        "TEXZY INIT"
     );
     assert_eq!(
-        rebuilt_state.tx81z_voice().map(|voice| voice.name),
-        Some("TX81Z INIT".to_string())
+        rebuilt_state.texzy_voice().map(|voice| voice.name),
+        Some("TEXZY INIT".to_string())
     );
 }
 
 #[test]
-fn an_imported_juno_voice_keeps_its_bank_through_save_and_load() {
+fn an_imported_junior_voice_keeps_its_bank_through_save_and_load() {
     let imported = acid_app::persist::SavedJunoBank {
-        name: "MY JUNO".to_string(),
-        voices: vec![acid_app::juno_patches::takka_first().to_packed()],
+        name: "MY JUNIOR".to_string(),
+        voices: vec![acid_app::junior_patches::takka_first().to_packed()],
     };
     let mut rack = Rack::from_saved(&SavedState::default());
-    let index = rack.add(DeviceKind::Juno).expect("room for Juno");
+    let index = rack.add(DeviceKind::Junior).expect("room for Junior");
     let state = Arc::clone(&rack.devices()[index].state);
-    let voice = acid_app::juno_banks::JunoVoice {
-        bank: "user:MY JUNO".to_string(),
-        name: acid_app::juno_banks::imported_voice_name(0),
+    let voice = acid_app::junior_banks::JuniorVoice {
+        bank: "user:MY JUNIOR".to_string(),
+        name: acid_app::junior_banks::imported_voice_name(0),
     };
-    state.set_want_juno_patch(Some(voice.clone()));
-    assert!(acid_app::juno_banks::fill_if_silent_with(
+    state.set_want_junior_patch(Some(voice.clone()));
+    assert!(acid_app::junior_banks::fill_if_silent_with(
         &state,
         std::slice::from_ref(&imported)
     ));
     let saved = rack_to_saved(&rack);
-    assert_eq!(saved.devices[index].juno.bank, "user:MY JUNO");
+    assert_eq!(saved.devices[index].junior.bank, "user:MY JUNIOR");
     assert_eq!(
-        saved.devices[index].juno.patch.as_deref(),
-        Some(acid_app::juno_banks::imported_voice_name(0).as_str())
+        saved.devices[index].junior.patch.as_deref(),
+        Some(acid_app::junior_banks::imported_voice_name(0).as_str())
     );
 
     let rebuilt = Rack::from_saved(&saved);
     let rebuilt_state = &rebuilt.devices()[index].state;
-    assert_eq!(rebuilt_state.want_juno_patch(), Some(voice.clone()));
-    assert!(acid_app::juno_banks::fill_if_silent_with(
+    assert_eq!(rebuilt_state.want_junior_patch(), Some(voice.clone()));
+    assert!(acid_app::junior_banks::fill_if_silent_with(
         rebuilt_state,
         std::slice::from_ref(&imported)
     ));
-    assert_eq!(rebuilt_state.juno_voice(), Some(voice));
+    assert_eq!(rebuilt_state.junior_voice(), Some(voice));
 }
 
 #[test]
-fn the_juno_half_is_appended_after_amp_env() {
+fn the_junior_half_is_appended_after_amp_env() {
     let mut rack = Rack::from_saved(&SavedState::default());
-    rack.add(DeviceKind::Juno).expect("room for Juno");
+    rack.add(DeviceKind::Junior).expect("room for Junior");
     let saved = rack_to_saved(&rack);
     let text = serde_json::to_string(&saved).unwrap();
-    let juno_device = text.find("\"kind\":\"JUNO\"").unwrap();
-    let device = &text[juno_device..];
+    let junior_device = text.find("\"kind\":\"JUNIOR\"").unwrap();
+    let device = &text[junior_device..];
     let amp_env = device.find("\"amp_env\"").unwrap();
-    let juno = device.find("\"juno\"").unwrap();
+    let junior = device.find("\"junior\"").unwrap();
     assert!(
-        amp_env < juno,
-        "juno is appended after amp_env so older builds read the prefix unchanged"
+        amp_env < junior,
+        "junior is appended after amp_env so older builds read the prefix unchanged"
     );
 }
 
 #[test]
-fn a_tx81z_device_round_trips_patch_bank_and_algo() {
+fn a_texzy_device_round_trips_patch_bank_and_algo() {
     let mut rack = Rack::from_saved(&SavedState::default());
-    let index = rack.add(DeviceKind::Tx81z).expect("room for TX81Z");
+    let index = rack.add(DeviceKind::Texzy).expect("room for TEXZY");
     let state = Arc::clone(&rack.devices()[index].state);
-    let name = acid_app::tx81z_patches::takka_names()[1];
-    state.set_want_tx81z_patch(Some(acid_app::tx81z_banks::Tx81zVoice::takka(name)));
-    assert!(acid_app::tx81z_banks::fill_if_silent_with(&state, &[]));
-    state.set_tx81z_algo(5);
+    let name = acid_app::texzy_patches::takka_names()[1];
+    state.set_want_texzy_patch(Some(acid_app::texzy_banks::TexzyVoice::takka(name)));
+    assert!(acid_app::texzy_banks::fill_if_silent_with(&state, &[]));
+    state.set_texzy_algo(5);
     let saved = rack_to_saved(&rack);
-    let tx81z = saved.devices[index].clone();
-    assert_eq!(tx81z.kind, "TX81Z");
-    assert_eq!(tx81z.tx81z.patch.as_deref(), Some(name));
-    assert_eq!(tx81z.tx81z.bank, acid_app::tx81z_banks::TX81Z_BANK);
-    assert_eq!(tx81z.tx81z.algo, 5);
+    let texzy = saved.devices[index].clone();
+    assert_eq!(texzy.kind, "TEXZY");
+    assert_eq!(texzy.texzy.patch.as_deref(), Some(name));
+    assert_eq!(texzy.texzy.bank, acid_app::texzy_banks::TEXZY_BANK);
+    assert_eq!(texzy.texzy.algo, 5);
 
     let rebuilt = Rack::from_saved(&saved);
     let rebuilt_state = &rebuilt.devices()[index].state;
-    assert_eq!(rebuilt_state.kind, DeviceKind::Tx81z);
+    assert_eq!(rebuilt_state.kind, DeviceKind::Texzy);
     assert_eq!(
-        rebuilt_state.want_tx81z_patch(),
-        Some(acid_app::tx81z_banks::Tx81zVoice::takka(name))
+        rebuilt_state.want_texzy_patch(),
+        Some(acid_app::texzy_banks::TexzyVoice::takka(name))
     );
-    assert!(acid_app::tx81z_banks::fill_if_silent_with(
+    assert!(acid_app::texzy_banks::fill_if_silent_with(
         rebuilt_state,
         &[]
     ));
-    assert_eq!(rebuilt_state.tx81z_patch().unwrap().name, name);
+    assert_eq!(rebuilt_state.texzy_patch().unwrap().name, name);
     assert_eq!(
-        rebuilt_state.tx81z_voice(),
-        Some(acid_app::tx81z_banks::Tx81zVoice::takka(name))
+        rebuilt_state.texzy_voice(),
+        Some(acid_app::texzy_banks::TexzyVoice::takka(name))
     );
     assert_eq!(
-        rebuilt_state.tx81z_algo(),
+        rebuilt_state.texzy_algo(),
         5,
-        "resolving the saved TX81Z voice keeps the saved ALGO override"
+        "resolving the saved TEXZY voice keeps the saved ALGO override"
     );
 }
 
 #[test]
-fn an_imported_tx81z_voice_keeps_its_bank_through_save_and_load() {
+fn an_imported_texzy_voice_keeps_its_bank_through_save_and_load() {
     let imported = acid_app::persist::SavedTx81zBank {
         name: "MY TX".to_string(),
-        voices: vec![acid_app::tx81z_patches::takka_first().to_packed()],
+        voices: vec![acid_app::texzy_patches::takka_first().to_packed()],
     };
     let mut rack = Rack::from_saved(&SavedState::default());
-    let index = rack.add(DeviceKind::Tx81z).expect("room for TX81Z");
+    let index = rack.add(DeviceKind::Texzy).expect("room for TEXZY");
     let state = Arc::clone(&rack.devices()[index].state);
-    let voice = acid_app::tx81z_banks::Tx81zVoice {
+    let voice = acid_app::texzy_banks::TexzyVoice {
         bank: "user:MY TX".to_string(),
-        name: "TX81Z INIT".to_string(),
+        name: "TEXZY INIT".to_string(),
     };
-    state.set_want_tx81z_patch(Some(voice.clone()));
-    assert!(acid_app::tx81z_banks::fill_if_silent_with(
+    state.set_want_texzy_patch(Some(voice.clone()));
+    assert!(acid_app::texzy_banks::fill_if_silent_with(
         &state,
         std::slice::from_ref(&imported)
     ));
     let saved = rack_to_saved(&rack);
-    assert_eq!(saved.devices[index].tx81z.bank, "user:MY TX");
+    assert_eq!(saved.devices[index].texzy.bank, "user:MY TX");
     assert_eq!(
-        saved.devices[index].tx81z.patch.as_deref(),
-        Some("TX81Z INIT")
+        saved.devices[index].texzy.patch.as_deref(),
+        Some("TEXZY INIT")
     );
 
     let rebuilt = Rack::from_saved(&saved);
     let rebuilt_state = &rebuilt.devices()[index].state;
-    assert_eq!(rebuilt_state.want_tx81z_patch(), Some(voice.clone()));
-    assert!(acid_app::tx81z_banks::fill_if_silent_with(
+    assert_eq!(rebuilt_state.want_texzy_patch(), Some(voice.clone()));
+    assert!(acid_app::texzy_banks::fill_if_silent_with(
         rebuilt_state,
         std::slice::from_ref(&imported)
     ));
-    assert_eq!(rebuilt_state.tx81z_voice(), Some(voice));
+    assert_eq!(rebuilt_state.texzy_voice(), Some(voice));
 }
 
 #[test]
-fn the_tx81z_half_is_appended_after_juno() {
+fn the_texzy_half_is_appended_after_junior() {
     let mut rack = Rack::from_saved(&SavedState::default());
-    rack.add(DeviceKind::Tx81z).expect("room for TX81Z");
+    rack.add(DeviceKind::Texzy).expect("room for TEXZY");
     let saved = rack_to_saved(&rack);
     let text = serde_json::to_string(&saved).unwrap();
-    let tx81z_device = text.find("\"kind\":\"TX81Z\"").unwrap();
-    let device = &text[tx81z_device..];
-    let juno = device.find("\"juno\"").unwrap();
-    let tx81z = device.find("\"tx81z\"").unwrap();
+    let texzy_device = text.find("\"kind\":\"TEXZY\"").unwrap();
+    let device = &text[texzy_device..];
+    let junior = device.find("\"junior\"").unwrap();
+    let texzy = device.find("\"texzy\"").unwrap();
     assert!(
-        juno < tx81z,
-        "tx81z is appended after juno so older builds read the prefix unchanged"
+        junior < texzy,
+        "texzy is appended after junior so older builds read the prefix unchanged"
     );
 }
 
@@ -4100,7 +4102,7 @@ fn a_sample_already_in_the_vocoder_store_is_reused_not_copied() {
 
 #[test]
 fn a_robot_slot_and_its_sample_name_survive_save_and_load() {
-    assert_eq!(SAVE_VERSION, 55, "the save version is pinned at 55");
+    assert_eq!(SAVE_VERSION, 56, "the save version is pinned at 56");
     let data = tempfile::tempdir().unwrap();
     let dir = tempfile::tempdir().unwrap();
     let source = data.path().join("phrase.wav");
@@ -4901,12 +4903,12 @@ fn the_replayer_half_round_trips_and_keeps_long_notes() {
         Some(300),
         "the widened note length survives the load half"
     );
-    assert_eq!(SAVE_VERSION, 55);
+    assert_eq!(SAVE_VERSION, 56);
 
     let text = serde_json::to_string(&saved).unwrap();
     assert!(
-        text.find("\"tx81z\"").unwrap() < text.find("\"replayer\"").unwrap(),
-        "the replayer half is appended after tx81z"
+        text.find("\"texzy\"").unwrap() < text.find("\"replayer\"").unwrap(),
+        "the replayer half is appended after texzy"
     );
 }
 
@@ -5881,6 +5883,57 @@ fn a_stripped_old_document_loads_with_defaults_and_ignores_legacy_fields() {
     assert_eq!(rack.devices().len(), 1);
     assert_eq!(rack.device().kind(), DeviceKind::Acid);
     assert!(rack.state().pattern().steps.iter().any(|step| step.on));
+}
+
+/// A document from before the rename opens safely: its retired kind words become the default machine and its old
+/// `juno`/`tx81z` halves are ignored, because there are no legacy aliases (phase 61's whole-format ruling).
+#[test]
+fn a_pre_rename_document_opens_safely_without_legacy_aliases() {
+    let old_device = |kind: &str, new_key: &str, old_key: &str, old_half: serde_json::Value| {
+        let mut device = serde_json::to_value(SavedDevice::default()).unwrap();
+        device["kind"] = serde_json::json!(kind);
+        let fields = device.as_object_mut().expect("a saved device object");
+        fields.remove(new_key);
+        fields.insert(old_key.to_string(), old_half);
+        device
+    };
+    let mut legacy = serde_json::to_value(SavedState::default()).unwrap();
+    legacy["version"] = serde_json::json!(55);
+    legacy["devices"] = serde_json::json!([
+        old_device(
+            "JUNO",
+            "junior",
+            "juno",
+            serde_json::json!({"patch": "JUNO INIT", "bank": "juno"})
+        ),
+        old_device(
+            "TX81Z",
+            "texzy",
+            "tx81z",
+            serde_json::json!({"patch": "TX81Z INIT", "algo": 3, "bank": "tx81z"})
+        )
+    ]);
+    let bytes = serde_json::to_vec(&legacy).unwrap();
+    let mut saved = acid_app::persist::load_document(&bytes, std::path::Path::new("v55.json"))
+        .expect("a pre-rename document opens safely");
+    sanitize(&mut saved);
+    assert_eq!(saved.devices.len(), 2);
+    for device in &saved.devices {
+        assert_eq!(
+            device.kind, "ACID",
+            "a retired kind falls back to the default device"
+        );
+        assert_eq!(
+            device.junior,
+            Default::default(),
+            "the old juno half is ignored"
+        );
+        assert_eq!(
+            device.texzy,
+            Default::default(),
+            "the old tx81z half is ignored"
+        );
+    }
 }
 
 /// The smallest old document with only a version and tempo still opens on a safe default rack.

@@ -31,8 +31,8 @@ pub const MAX_DEVICES: usize = 8;
 
 /// What a device is, in the catalogue the picker reads.
 ///
-/// Nine entries today — the bass, the drum machine, the sampler, the polyphonic sampler, the FM machine, the Juno-106,
-/// the TX81Z, the RE-PLAYER and the CHOPPER — and `match`es over it are written out in full on purpose: a tenth kind has
+/// Nine entries today — the bass, the drum machine, the sampler, the polyphonic sampler, the FM machine, the JUNIOR,
+/// the TEXZY, the RE-PLAYER and the CHOPPER — and `match`es over it are written out in full on purpose: a tenth kind has
 /// to fail to compile wherever a decision is owed.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum DeviceKind {
@@ -46,10 +46,10 @@ pub enum DeviceKind {
     PolySampler,
     /// The DX7-style six-operator FM machine, with the sampler's piano roll and the shared tone stage.
     Fm,
-    /// The Juno-106-style subtractive-analog poly: DCO, cascaded-OTA filter, chorus.
-    Juno,
-    /// The TX81Z-style four-operator FM machine, with the FM face and a piano roll.
-    Tx81z,
+    /// The JUNIOR-style subtractive-analog poly: DCO, cascaded-OTA filter, chorus.
+    Junior,
+    /// The TEXZY-style four-operator FM machine, with the FM face and a piano roll.
+    Texzy,
     /// The RE-PLAYER: one voice over one long sample, with the sampler's tone and two LFOs and a piano roll.
     RePlayer,
     /// The CHOPPER: one break sliced per grid step and played on the sampler's ten-voice pool, triggered by note.
@@ -74,8 +74,8 @@ impl DeviceKind {
         DeviceKind::Sampler,
         DeviceKind::PolySampler,
         DeviceKind::Fm,
-        DeviceKind::Juno,
-        DeviceKind::Tx81z,
+        DeviceKind::Junior,
+        DeviceKind::Texzy,
         DeviceKind::RePlayer,
         DeviceKind::Chopper,
     ];
@@ -97,8 +97,8 @@ impl DeviceKind {
             DeviceKind::Sampler => "SAMPLER",
             DeviceKind::PolySampler => "POLYSAMPLER",
             DeviceKind::Fm => "FM",
-            DeviceKind::Juno => "JUNO",
-            DeviceKind::Tx81z => "TX81Z",
+            DeviceKind::Junior => "JUNIOR",
+            DeviceKind::Texzy => "TEXZY",
             DeviceKind::RePlayer => "RE-PLAYER",
             DeviceKind::Chopper => "CHOPPER",
         }
@@ -115,8 +115,8 @@ impl DeviceKind {
             DeviceKind::Sampler => false,
             DeviceKind::PolySampler => false,
             DeviceKind::Fm => false,
-            DeviceKind::Juno => false,
-            DeviceKind::Tx81z => false,
+            DeviceKind::Junior => false,
+            DeviceKind::Texzy => false,
             DeviceKind::RePlayer => false,
             DeviceKind::Chopper => false,
         }
@@ -133,8 +133,8 @@ impl DeviceKind {
             DeviceKind::Sampler => true,
             DeviceKind::PolySampler => true,
             DeviceKind::Fm => false,
-            DeviceKind::Juno => false,
-            DeviceKind::Tx81z => false,
+            DeviceKind::Junior => false,
+            DeviceKind::Texzy => false,
             DeviceKind::RePlayer => false,
             DeviceKind::Chopper => false,
         }
@@ -151,8 +151,8 @@ impl DeviceKind {
             DeviceKind::Sampler => Some("SAMPLER"),
             DeviceKind::PolySampler => Some("POLYSAMPLER"),
             DeviceKind::Fm => None,
-            DeviceKind::Juno => None,
-            DeviceKind::Tx81z => None,
+            DeviceKind::Junior => None,
+            DeviceKind::Texzy => None,
             DeviceKind::RePlayer => None,
             DeviceKind::Chopper => None,
         }
@@ -167,8 +167,8 @@ impl DeviceKind {
             DeviceKind::Sampler => false,
             DeviceKind::PolySampler => true,
             DeviceKind::Fm => true,
-            DeviceKind::Juno => true,
-            DeviceKind::Tx81z => true,
+            DeviceKind::Junior => true,
+            DeviceKind::Texzy => true,
             DeviceKind::RePlayer => true,
             DeviceKind::Chopper => true,
         }
@@ -182,8 +182,8 @@ impl DeviceKind {
             DeviceKind::Chopper => RollFace::Slices,
             DeviceKind::PolySampler
             | DeviceKind::Fm
-            | DeviceKind::Juno
-            | DeviceKind::Tx81z
+            | DeviceKind::Junior
+            | DeviceKind::Texzy
             | DeviceKind::RePlayer => RollFace::Chords,
             DeviceKind::Drums => RollFace::NoBox,
         }
@@ -207,8 +207,8 @@ impl DeviceKind {
             DeviceKind::Sampler => true,
             DeviceKind::PolySampler => true,
             DeviceKind::Fm => true,
-            DeviceKind::Juno => false,
-            DeviceKind::Tx81z => true,
+            DeviceKind::Junior => false,
+            DeviceKind::Texzy => true,
             DeviceKind::RePlayer => true,
             DeviceKind::Chopper => true,
         }
@@ -222,8 +222,8 @@ impl DeviceKind {
             DeviceKind::Sampler => true,
             DeviceKind::PolySampler => true,
             DeviceKind::Fm => true,
-            DeviceKind::Juno => true,
-            DeviceKind::Tx81z => true,
+            DeviceKind::Junior => true,
+            DeviceKind::Texzy => true,
             DeviceKind::RePlayer => true,
             DeviceKind::Chopper => false,
         }
@@ -241,8 +241,8 @@ impl DeviceKind {
             DeviceKind::Sampler => false,
             DeviceKind::PolySampler => false,
             DeviceKind::Fm => false,
-            DeviceKind::Juno => false,
-            DeviceKind::Tx81z => false,
+            DeviceKind::Junior => false,
+            DeviceKind::Texzy => false,
             DeviceKind::RePlayer => true,
             DeviceKind::Chopper => true,
         }
@@ -260,8 +260,8 @@ impl DeviceKind {
             | DeviceKind::Sampler
             | DeviceKind::PolySampler
             | DeviceKind::Fm
-            | DeviceKind::Juno
-            | DeviceKind::Tx81z
+            | DeviceKind::Junior
+            | DeviceKind::Texzy
             | DeviceKind::RePlayer
             | DeviceKind::Chopper => count < MAX_DEVICES,
         }
@@ -461,8 +461,8 @@ impl Device {
             DeviceKind::Sampler
             | DeviceKind::PolySampler
             | DeviceKind::Fm
-            | DeviceKind::Juno
-            | DeviceKind::Tx81z
+            | DeviceKind::Junior
+            | DeviceKind::Texzy
             | DeviceKind::RePlayer => acid_core::factory::starter().notes_from_steps(),
         }
     }
@@ -754,13 +754,13 @@ pub enum Request {
     SetFmPatch(crate::fm_banks::FmVoice),
     /// Open the DX7 `.syx` file dialog for the selected FM device's card.
     ImportFmSysex,
-    /// Play this bank-qualified Juno voice on the selected Juno device.
-    SetJunoPatch(crate::juno_banks::JunoVoice),
-    /// Open the Juno-106 `.syx` file dialog for the selected Juno device's card.
+    /// Play this bank-qualified Junior voice on the selected Junior device.
+    SetJuniorPatch(crate::junior_banks::JuniorVoice),
+    /// Open the Juno-106 `.syx` file dialog for the selected Junior device's card.
     ImportJunoSysex,
-    /// Play this bank-qualified TX81Z voice on the selected TX81Z device.
-    SetTx81zPatch(crate::tx81z_banks::Tx81zVoice),
-    /// Open the TX81Z `.syx` file dialog for the selected TX81Z device's card.
+    /// Play this bank-qualified TEXZY voice on the selected TEXZY device.
+    SetTexzyPatch(crate::texzy_banks::TexzyVoice),
+    /// Open the TX81Z `.syx` file dialog for the selected TEXZY device's card.
     ImportTx81zSysex,
     /// Play the named break from the named bank (a factory genre key, or the user bank) on the selected CHOPPER. A name
     /// and a bank rather than bytes, because resolving and decoding needs the sample rate, which is `main`'s.
@@ -1657,9 +1657,9 @@ fn place_on_device(target: PerformanceTarget, number: usize) -> PerformanceTarge
         P::DrumVoiceMute { .. } => P::DrumVoiceMute { device },
         P::Zone { .. } => P::Zone { device },
         P::Algo { .. } => P::Algo { device },
-        P::JunoKnob { knob, .. } => P::JunoKnob { device, knob },
-        P::JunoWave { .. } => P::JunoWave { device },
-        P::JunoChorus { .. } => P::JunoChorus { device },
+        P::JuniorKnob { knob, .. } => P::JuniorKnob { device, knob },
+        P::JuniorWave { .. } => P::JuniorWave { device },
+        P::JuniorChorus { .. } => P::JuniorChorus { device },
         P::AmpEnv { control, .. } => P::AmpEnv { device, control },
         P::Lfo {
             device: _,
@@ -1746,8 +1746,8 @@ mod tests {
             let expected = match kind {
                 DeviceKind::PolySampler
                 | DeviceKind::Fm
-                | DeviceKind::Juno
-                | DeviceKind::Tx81z
+                | DeviceKind::Junior
+                | DeviceKind::Texzy
                 | DeviceKind::RePlayer => true,
                 DeviceKind::Acid
                 | DeviceKind::Drums
@@ -1901,39 +1901,39 @@ mod tests {
     }
 
     #[test]
-    fn place_on_device_resolves_juno_targets_to_the_given_device_number() {
+    fn place_on_device_resolves_junior_targets_to_the_given_device_number() {
         assert_eq!(
             place_on_device(
-                PerformanceTarget::JunoKnob {
+                PerformanceTarget::JuniorKnob {
                     device: DeviceScope::Focused,
-                    knob: crate::juno_knobs::JunoKnob::Cutoff,
+                    knob: crate::junior_knobs::JuniorKnob::Cutoff,
                 },
                 3,
             ),
-            PerformanceTarget::JunoKnob {
+            PerformanceTarget::JuniorKnob {
                 device: DeviceScope::Device(3),
-                knob: crate::juno_knobs::JunoKnob::Cutoff,
+                knob: crate::junior_knobs::JuniorKnob::Cutoff,
             }
         );
         assert_eq!(
             place_on_device(
-                PerformanceTarget::JunoWave {
+                PerformanceTarget::JuniorWave {
                     device: DeviceScope::Focused,
                 },
                 3,
             ),
-            PerformanceTarget::JunoWave {
+            PerformanceTarget::JuniorWave {
                 device: DeviceScope::Device(3),
             }
         );
         assert_eq!(
             place_on_device(
-                PerformanceTarget::JunoChorus {
+                PerformanceTarget::JuniorChorus {
                     device: DeviceScope::Focused,
                 },
                 3,
             ),
-            PerformanceTarget::JunoChorus {
+            PerformanceTarget::JuniorChorus {
                 device: DeviceScope::Device(3),
             }
         );

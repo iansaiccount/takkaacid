@@ -351,29 +351,43 @@ done
 for heading in 'E-MU Xboard25' 'Korg nanoKONTROL2' 'Akai MPK mini' 'Akai APC40 Mk1' 'Akai APC40 Mk2' 'Traktor Kontrol F1' 'GENERIC 8K/8P'; do
   grep -qF -- "## \`$heading\`" src/29-performance-templates.md || { echo "templates page lost section: $heading"; exit 1; }
 done
-# Page 31 is the Juno-106: the machine's caption and self-authored bank, its tone dials, its `WAVE` selector, the
-# `LFO`/`VCF` box captions and the chorus keys are the facts the machine is. Each must stay printed on that page.
-for juno in '`JUNO`' '`JUNO INIT`' '`JUNO PATCH`' '`TakkaJuno`' 'self-authored 32-voice starter bank' \
-            '`Factory`' '`Accordion`' '`Xylophone`' '128 presets' \
-            '`PWM`' '`SUB`' '`NOISE`' '`CUT OFF`' '`RES`' '`ENV`' '`WAVE`' '`SAW`' '`PULSE`' \
-            '`TO DCO`' '`TO VCF`' '`KEY TRACK`' '`LEVEL`' '`CHORUS I`' '`CHORUS II`'; do
-  grep -qF -- "$juno" src/31-the-juno-106.md || { echo "page 31 lost the Juno fact: $juno"; exit 1; }
+# Page 31 is the JUNIOR: the machine's caption and self-authored bank, its original-device inspiration and SysEx
+# compatibility, its tone dials, its `WAVE` selector, the `LFO`/`VCF` box captions and the chorus keys are the facts the
+# machine is. Each must stay printed on that page.
+for junior in '`JUNIOR`' '`JUNIOR INIT`' '`JUNIOR PATCH`' '`TakkaJunior`' 'self-authored 32-voice starter bank' \
+              'inspired by the sound of the Roland Juno-106' \
+              'compatible with Juno-106 single-patch and librarian SysEx banks imported through `IMPORT SYSEX`' \
+              '`Factory`' '`Accordion`' '`Xylophone`' '128 presets' \
+              '`PWM`' '`SUB`' '`NOISE`' '`CUT OFF`' '`RES`' '`ENV`' '`WAVE`' '`SAW`' '`PULSE`' \
+              '`TO DCO`' '`TO VCF`' '`KEY TRACK`' '`LEVEL`' '`CHORUS I`' '`CHORUS II`'; do
+  grep -qF -- "$junior" src/31-the-junior.md || { echo "page 31 lost the JUNIOR fact: $junior"; exit 1; }
 done
-# No community or CC0 Juno bank ships; a rewrite may not claim one is bundled.
+# No community or CC0 Juno-106 bank ships; a rewrite may not claim one is bundled.
 gone 'a CC0 Juno bank exists' "the guide claims a CC0 Juno bank exists"
 gone 'bundles a community Juno bank' "the guide says a community Juno bank ships"
-# Page 32 is the TX81Z: the machine's caption and self-authored bank, its shared FM face's six dials, the eight-step
-# `ALGO` selector, the ADSR/LFO boxes and the four factory banks are the facts the machine is. Each must stay printed on
-# that page.
-for tx81z in '`TX81Z`' '`TX81Z INIT`' '`TX81Z PATCH`' '`TakkaTX81Z`' 'self-authored 32-voice starter bank' \
+# Page 32 is the TEXZY: the machine's caption and self-authored bank, its original-device inspiration and SysEx
+# compatibility, its shared FM face's six dials, the eight-step `ALGO` selector, the ADSR/LFO boxes and the four factory
+# banks are the facts the machine is. Each must stay printed on that page.
+for texzy in '`TEXZY`' '`TEXZY INIT`' '`TEXZY PATCH`' '`TakkaTexzy`' 'self-authored 32-voice starter bank' \
+             'inspired by the sound of the Yamaha TX81Z' \
+             'compatible with TX81Z VCED/ACED/VMEM SysEx' \
+             'four factory banks A–D' 'user-imported 32-voice VMEM banks' \
              '`Factory A`' '`Factory B`' '`Factory C`' '`Factory D`' '128 presets' \
              '`ALGO`' '`TUNING`' '`CUT OFF`' '`RESONANCE`' '`ENV MOD`' '`DECAY`' '`ACCENT`' \
              '`ADSR`' '`LFO1`' '`LFO2`' '`IMPORT SYSEX`'; do
-  grep -qF -- "$tx81z" src/32-the-tx81z.md || { echo "page 32 lost the TX81Z fact: $tx81z"; exit 1; }
+  grep -qF -- "$texzy" src/32-the-texzy.md || { echo "page 32 lost the TEXZY fact: $texzy"; exit 1; }
 done
 # No community or CC0 TX81Z bank ships; a rewrite may not claim one is bundled.
 gone 'a CC0 TX81Z bank exists' "the guide claims a CC0 TX81Z bank exists"
 gone 'bundles a community TX81Z bank' "the guide says a community TX81Z bank ships"
+# Phase 62 renamed the device kinds and their guide pages and images; no page may go back to the retired UI captions,
+# bank titles, init voice names, patch-card titles, links or image paths. Compatibility prose may still name the
+# original devices (Juno-106, TX81Z), which is why only the retired UI spellings and file paths are guarded here.
+for retired in '`JUNO`' '`JUNO INIT`' '`JUNO PATCH`' '`TakkaJuno`' '`TX81Z`' '`TX81Z INIT`' '`TX81Z PATCH`' '`TakkaTX81Z`' \
+               'JUNO INIT' 'TX81Z INIT' 'JUNO PATCH' 'TX81Z PATCH' 'TakkaJuno' 'TakkaTX81Z' \
+               '31-the-juno-106' '32-the-tx81z' 'juno-face.png' 'tx81z-face.png'; do
+  gone "$retired" "the guide names a retired JUNO/TX81Z caption, link or picture: $retired"
+done
 # Page 33 is the vocoder: the kind's caption, its three dial captions (`MIX`, `SHIFT`, `RELEASE`), the `SOURCE`
 # key, the `MOD` door and the two modulator sources (`DEVICE`, `SAMPLE`; `SELF` is `DEVICE` with no track picked, from
 # the device list) are the facts the kind is, and the looped whole-file sample and the band bank are the behaviour the
@@ -698,13 +712,13 @@ grep -qF '`CHOPPER` — and a click puts the new machine' src/18-a-rack-of-devic
 grep -qF '[`36-the-chopper`](36-the-chopper.md) the ninth' src/18-a-rack-of-devices.md || {
   echo "page 18 does not link the ninth kind"; exit 1;
 }
-gone '`TX81Z` and `RE-PLAYER` — and a click' "the guide lists the picker without CHOPPER"
+gone '`TEXZY` and `RE-PLAYER` — and a click' "the guide lists the picker without CHOPPER"
 gone '`35-the-re-player` the eighth; they all share' "the rack page drops the ninth kind"
 gone '`RE-PLAYER`. At eight devices' "the guide lists the picker without CHOPPER"
-gone '`TX81Z`, `RE-PLAYER`), and `CLOSE`' "the reference picker list omits CHOPPER"
-gone '`TX81Z` and `RE-PLAYER` —' "the roll face list omits CHOPPER"
-gone '`TX81Z` or `RE-PLAYER`)**' "the reference roll heading omits CHOPPER"
-gone '`TX81Z` and `RE-PLAYER` faces, which share the roll' "the roll page omits CHOPPER"
+gone '`TEXZY`, `RE-PLAYER`), and `CLOSE`' "the reference picker list omits CHOPPER"
+gone '`TEXZY` and `RE-PLAYER` —' "the roll face list omits CHOPPER"
+gone '`TEXZY` or `RE-PLAYER`)**' "the reference roll heading omits CHOPPER"
+gone '`TEXZY` and `RE-PLAYER` faces, which share the roll' "the roll page omits CHOPPER"
 gone_re 'eight kinds' "the guide counts the device kinds short again"
 # Phase 55: the CHOPPER's STRETCH key switches SPEED's HALF/NORM/DOUBLE detents between tape repitch and
 # pitch-preserving duration change, with the session tempo extra relative to the default 130 BPM. Page 36 pins the key,
@@ -909,7 +923,7 @@ gone 'the sample players'"'"' face-only, not learnable `QUALITY` keys' "the refe
 # Phase 60: the shared LFO boxes became effect-style rows with an `ON`/`OFF` switch on the right and shape/destination keys
 # on the left, and the random controls moved into a bordered two-LFO-high `RANDOM` box with the old `RANDOM` button renamed
 # `NOW`. The `ON`/`OFF` switch is learnable as a toggle appended after `RETRIG` at saved-target index 5, with shipped
-# templates unchanged; Juno's own LFO box and the DRUMS face are exceptions. The gone guards keep the old placement out.
+# templates unchanged; JUNIOR's own LFO box and the DRUMS face are exceptions. The gone guards keep the old placement out.
 for box in 'the bordered `RANDOM` box' 'one LFO box wide' 'two LFO boxes high' \
            '`REPEAT RANDOM` and `BARS`' '`NOW`, `DENSITY` and `SCALE`' \
            '`NOW`, `DENSITY` and `AMOUNT` in its bottom row' \
@@ -991,7 +1005,7 @@ for fact in \
   'per-device `RANDOM` settings default to `50%`, `CHROM` and `POLY`' \
   'sits at the bottom-left of the heading column under the `RANDOM` title' \
   'reading `POLY` (unlit, the default) or `MONO` (lit)' \
-  'On the five chord-generating faces (`POLYSAMPLER`, `FM`, `JUNO`, `TX81Z` and `RE-PLAYER`)' \
+  'On the five chord-generating faces (`POLYSAMPLER`, `FM`, `JUNIOR`, `TEXZY` and `RE-PLAYER`)' \
   'There is no mode key on `ACID`, `SAMPLER`, `DRUMS` or `CHOPPER`' \
   'toggles the mode and marks the session unsaved' \
   '2 chords below 1/3, 4 below 2/3, then 8 up to the grid size at 100%' \

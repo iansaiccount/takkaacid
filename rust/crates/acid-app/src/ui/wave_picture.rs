@@ -1,9 +1,9 @@
-//! A wave's shape drawn as a small polyline, for the `WAVEFORM` (acid) and `WAVE` (Juno) selectors.
+//! A wave's shape drawn as a small polyline, for the `WAVEFORM` (acid) and `WAVE` (Junior) selectors.
 //!
 //! The picture is the wave's own shape as an egui polyline, never a font glyph. Each catalogue maps to its glyphs in
 //! one `match` written out in full; the saw is the one shape both machines share, so its points are a single constant.
 
-use acid_core::juno::Wave;
+use acid_core::junior::Wave;
 use acid_core::oscillator::Waveform;
 use eframe::egui::{Color32, Painter, Pos2, Rect, Shape, Stroke};
 
@@ -19,7 +19,7 @@ const SQUARE: &[(f32, f32)] = &[
     (1.0, 0.90),
 ];
 
-/// A pulse: a narrow high duty, the Juno's square.
+/// A pulse: a narrow high duty, the Junior's square.
 const PULSE: &[(f32, f32)] = &[
     (0.0, 0.90),
     (0.26, 0.90),
@@ -76,7 +76,7 @@ pub fn draw_waveform(painter: &Painter, rect: Rect, wave: Waveform, ink: Color32
     stroke_points(painter, rect, points, ink, width);
 }
 
-/// Draw one Juno DCO wave's shape.
+/// Draw one Junior DCO wave's shape.
 pub fn draw_wave(painter: &Painter, rect: Rect, wave: Wave, ink: Color32, width: f32) {
     let points = match wave {
         Wave::Saw => SAW,

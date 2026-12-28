@@ -178,7 +178,7 @@ be taught with `LEARN`, and neither is saved with the session or a rack file.
 | click `LOAD` in the break card | open the sample browser on the break door; its `LOAD` decodes the whole chosen file, normalises it to `0.89`, stores it under `<data>/breaks/<name>.wav` and reopens the break card |
 | click `BANKS` in the break card | open the `BREAK BANKS` picker: a `BANK:` selector over nine bundled genre banks of eight breaks each, then `YOUR BREAKS`, with `IMPORT BREAK`, `PREV`/`NEXT`, `PAGE n / m` and `CLOSE`; a click loads the break's audio, markers and default grid and marks the song unsaved |
 
-**On the roll (a `POLYSAMPLER`, `FM`, `JUNO`, `TX81Z`, `RE-PLAYER` or `CHOPPER`)**
+**On the roll (a `POLYSAMPLER`, `FM`, `JUNIOR`, `TEXZY`, `RE-PLAYER` or `CHOPPER`)**
 
 | Gesture | What it does |
 |---|---|
@@ -264,7 +264,7 @@ chord-generating faces (`POLY` unlit at launch, `MONO` lit, learnable as the dev
 `TRANS +`, `GRID` and the grid's readout, then `LEARN`, in the bottom row (so until the drums and transport follow-up,
 those controls appear in both their new box and the transport row on non-drum faces). `SAVE` `BANKS` `STEP` `COPY` `PASTE`
 `ROLL` `MIX` in the switch row
-(`BANK` and `PATTERN` are engraved and do nothing yet; `ROLL` appears on a `POLYSAMPLER`, `FM`, `JUNO`, `TX81Z`,
+(`BANK` and `PATTERN` are engraved and do nothing yet; `ROLL` appears on a `POLYSAMPLER`, `FM`, `JUNIOR`, `TEXZY`,
 `RE-PLAYER` and `CHOPPER`). The timeline's `SNAP`, `TOUCH`/`LATCH`, `LANE` and `ENV` keys open its automation lane editor and clip-envelope view.
 **The strip above the panel:** two rows of four slots. A filled slot is a cell — a click selects that device, its `S` solos it,
 its `M` mutes it, its `KEY LOCK` and `AUTO LOCK` icon keys add it to the keyboard or automation chain, and dragging it moves it in
@@ -341,7 +341,7 @@ and tempo wells at the right.
 machine's, and the name of the kit it plays), `MUTE OFF` / `MUTE ON`, `REMOVE`, `DUPLICATE`, `CLOSE`. Each of these keys except the `NAME` field explains itself on hover, and
 `REMOVE`'s hint names the machine it would take out.
 
-**The picker.** `ADD DEVICE`, a row per kind (`ACID`, `DRUMS`, `SAMPLER`, `POLYSAMPLER`, `FM`, `JUNO`, `TX81Z`, `RE-PLAYER`, `CHOPPER`), and `CLOSE`; a row's hint names the kind it would add.
+**The picker.** `ADD DEVICE`, a row per kind (`ACID`, `DRUMS`, `SAMPLER`, `POLYSAMPLER`, `FM`, `JUNIOR`, `TEXZY`, `RE-PLAYER`, `CHOPPER`), and `CLOSE`; a row's hint names the kind it would add.
 
 **The drum machine's face.** `DRUMS` is the device; its seven dials are the selected voice's — `ATTACK`, `DECAY`, `SUSTAIN`,
 `RELEASE`, `CUT OFF`, `RESONANCE`, `TUNE` — with the three-way key `LP | BP | HP` beside them, `HIT` to audition that voice,

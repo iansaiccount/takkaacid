@@ -89,8 +89,8 @@ pub fn pump(rack: &Rack, sample_rate: f32) -> bool {
             | DeviceKind::Sampler
             | DeviceKind::PolySampler
             | DeviceKind::Fm
-            | DeviceKind::Juno
-            | DeviceKind::Tx81z
+            | DeviceKind::Junior
+            | DeviceKind::Texzy
             | DeviceKind::RePlayer => {}
         }
     }

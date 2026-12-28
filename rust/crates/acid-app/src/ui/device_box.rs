@@ -59,8 +59,8 @@ pub fn layout(l: &layout::PanelLayout, kind: DeviceKind) -> DeviceBoxLayout {
         | DeviceKind::Sampler
         | DeviceKind::PolySampler
         | DeviceKind::Fm
-        | DeviceKind::Juno
-        | DeviceKind::Tx81z
+        | DeviceKind::Junior
+        | DeviceKind::Texzy
         | DeviceKind::RePlayer
         | DeviceKind::Chopper => {
             let section = section_box::section(l, section_box::Column::Device);

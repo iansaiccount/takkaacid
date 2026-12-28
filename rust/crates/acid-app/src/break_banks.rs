@@ -1,6 +1,6 @@
 //! The CHOPPER's factory break banks: nine genre banks of eight breaks each, and the picker's catalogue.
 //!
-//! The table mirrors the synth bank catalogues (`juno_banks`, `fm_banks`, `tx81z_banks`): the factory banks come first
+//! The table mirrors the synth bank catalogues (`junior_banks`, `fm_banks`, `texzy_banks`): the factory banks come first
 //! in a fixed order, and the player's own breaks — the WAVs under `<data>/breaks/` — are listed after them as one user
 //! bank. A factory break is named by its plain name and its genre bank; a saved CHOPPER stores just that name, and
 //! [`crate::persist::load_break`] resolves a factory name back to its bundled bytes, so selecting one never copies it

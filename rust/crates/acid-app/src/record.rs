@@ -177,8 +177,8 @@ fn poly_note_fits(kind: DeviceKind, pattern: &Pattern, event: RecordEvent) -> bo
             kind,
             DeviceKind::PolySampler
                 | DeviceKind::Fm
-                | DeviceKind::Juno
-                | DeviceKind::Tx81z
+                | DeviceKind::Junior
+                | DeviceKind::Texzy
                 | DeviceKind::Chopper
         )
     {
@@ -235,8 +235,8 @@ pub fn apply_note_event(
             // MIDI number names, which is how the roll face and the slice machine read the same trigger.
             DeviceKind::PolySampler
             | DeviceKind::Fm
-            | DeviceKind::Juno
-            | DeviceKind::Tx81z
+            | DeviceKind::Junior
+            | DeviceKind::Texzy
             | DeviceKind::RePlayer
             | DeviceKind::Chopper => {
                 let (pitch, octave) = pitch_pair(event.note);
@@ -285,8 +285,8 @@ pub fn apply_note_event(
             }
             DeviceKind::PolySampler
             | DeviceKind::Fm
-            | DeviceKind::Juno
-            | DeviceKind::Tx81z
+            | DeviceKind::Junior
+            | DeviceKind::Texzy
             | DeviceKind::RePlayer
             | DeviceKind::Chopper => {
                 if let Some(slot) = note.slot
@@ -330,8 +330,8 @@ pub fn close_pending(
             }
             DeviceKind::PolySampler
             | DeviceKind::Fm
-            | DeviceKind::Juno
-            | DeviceKind::Tx81z
+            | DeviceKind::Junior
+            | DeviceKind::Texzy
             | DeviceKind::RePlayer
             | DeviceKind::Chopper => {
                 if let Some(slot) = pending_note.slot

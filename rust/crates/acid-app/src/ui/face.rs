@@ -48,7 +48,7 @@ pub fn read_knobs(state: &mut PanelState, shared: &SharedState, kind: DeviceKind
         | DeviceKind::Sampler
         | DeviceKind::PolySampler
         | DeviceKind::Fm
-        | DeviceKind::Tx81z
+        | DeviceKind::Texzy
         | DeviceKind::RePlayer
         | DeviceKind::Chopper => {
             for knob in Knob::ALL {
@@ -57,11 +57,11 @@ pub fn read_knobs(state: &mut PanelState, shared: &SharedState, kind: DeviceKind
                 }
             }
         }
-        // The Juno's dials are its own catalogue, not the 303's six — they drive the playing `JunoPatch`, so they read
+        // The Junior's dials are its own catalogue, not the 303's six — they drive the playing `JuniorPatch`, so they read
         // into their own slots and leave `state.knobs` alone.
-        DeviceKind::Juno => {
-            for knob in crate::juno_knobs::JunoKnob::ALL {
-                state.juno_knobs[knob.index()] = knob.read(shared);
+        DeviceKind::Junior => {
+            for knob in crate::junior_knobs::JuniorKnob::ALL {
+                state.junior_knobs[knob.index()] = knob.read(shared);
             }
         }
         DeviceKind::Drums => {}
@@ -70,8 +70,8 @@ pub fn read_knobs(state: &mut PanelState, shared: &SharedState, kind: DeviceKind
         DeviceKind::Sampler
         | DeviceKind::PolySampler
         | DeviceKind::Fm
-        | DeviceKind::Juno
-        | DeviceKind::Tx81z
+        | DeviceKind::Junior
+        | DeviceKind::Texzy
         | DeviceKind::RePlayer
         | DeviceKind::Chopper => {
             for control in AmpEnvControl::ALL {
@@ -196,8 +196,8 @@ pub fn step_row(
                         | DeviceKind::Drums
                         | DeviceKind::PolySampler
                         | DeviceKind::Fm
-                        | DeviceKind::Juno
-                        | DeviceKind::Tx81z
+                        | DeviceKind::Junior
+                        | DeviceKind::Texzy
                         | DeviceKind::RePlayer
                         | DeviceKind::Chopper => false,
                     };
@@ -261,8 +261,8 @@ pub fn step_row(
                 | DeviceKind::Drums
                 | DeviceKind::PolySampler
                 | DeviceKind::Fm
-                | DeviceKind::Juno
-                | DeviceKind::Tx81z
+                | DeviceKind::Junior
+                | DeviceKind::Texzy
                 | DeviceKind::RePlayer
                 | DeviceKind::Chopper => false,
             };
@@ -287,8 +287,8 @@ pub fn step_row(
         // The poly sampler's step band is the roll's read-only mini preview; clicking it opens the roll.
         crate::device::DeviceKind::PolySampler
         | crate::device::DeviceKind::Fm
-        | crate::device::DeviceKind::Juno
-        | crate::device::DeviceKind::Tx81z
+        | crate::device::DeviceKind::Junior
+        | crate::device::DeviceKind::Texzy
         | crate::device::DeviceKind::RePlayer
         | crate::device::DeviceKind::Chopper => {
             super::roll::preview(state, shared, ui, l.steps, s, p);

@@ -148,8 +148,8 @@ fn render_rack(rack: &Rack, demo: &Demo) -> Rendered {
                 // The poly sampler's roll reads notes, so the demo's steps are converted through the one conversion.
                 DeviceKind::PolySampler
                 | DeviceKind::Fm
-                | DeviceKind::Juno
-                | DeviceKind::Tx81z
+                | DeviceKind::Junior
+                | DeviceKind::Texzy
                 | DeviceKind::RePlayer
                 | DeviceKind::Chopper => {
                     device.state.set_pattern(Arc::new(line.notes_from_steps()))

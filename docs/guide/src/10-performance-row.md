@@ -3,8 +3,8 @@
 The row between the knobs and the step keys is what you reach for **while the line is running**. Everything on it is safe
 to touch mid-bar, and all of it can be heard without stopping.
 
-**Every machine that plays a pattern has this row, in the same place.** The 303, the sampler, the PolySampler, FM, Juno,
-TX81Z, RE-PLAYER and CHOPPER draw the same three bordered sections — **`DEVICE`** on the left, **`PATTERN`** in the middle
+**Every machine that plays a pattern has this row, in the same place.** The 303, the sampler, the PolySampler, FM, JUNIOR,
+TEXZY, RE-PLAYER and CHOPPER draw the same three bordered sections — **`DEVICE`** on the left, **`PATTERN`** in the middle
 and **`RANDOM`** on the right — aligned with the knob band's three boxes (`ADSR`, `LFO1` and `LFO2`), so a control is
 where your hand left it whichever of those faces is on the panel. A drum machine is the exception and has none of the three
 boxes: its face is unchanged for now and its `SHUFFLE` still sits in its own row above the grid
@@ -16,13 +16,13 @@ sit in two rows: a top row 42 design px tall inset 7 design px below the box's t
 box's dials), and the 62 px shared row at the bottom.
 
 **`DEVICE`** holds the device's own controls. Its top row carries, on the faces that have one, the patch/sample/break
-heading button (the card door: the sampler's or PolySampler's patch name, the FM, Juno or TX81Z voice name, the RE-PLAYER's
+heading button (the card door: the sampler's or PolySampler's patch name, the FM, JUNIOR or TEXZY voice name, the RE-PLAYER's
 sample name, the CHOPPER's break name) on the left, and on every non-drum face the BARS-style **transpose selector** at the
 right: two stacked arrow keys beside a recessed well showing the signed semitone count (`+0`, `-2`, …) and `TR`. The arrows
 step this device's transpose one semitone up or down; they are learnable as the transpose up/down targets. On `ACID` there
 is no heading, so only the selector sits there. The bottom row carries the face's own keys in equal cells:
 **`STRETCH`** and **`QUALITY`** on `SAMPLER`, `POLYSAMPLER` and `CHOPPER`; **`REPITCH`**, **`RESTART`**, **`STRETCH`** and
-**`QUALITY`** (its `QUALITY` key fourth) on `RE-PLAYER`; nothing on `FM`, `JUNO`, `TX81Z` and `ACID`. On the pitched sample players the stretch key
+**`QUALITY`** (its `QUALITY` key fourth) on `RE-PLAYER`; nothing on `FM`, `JUNIOR`, `TEXZY` and `ACID`. On the pitched sample players the stretch key
 starts dark with tape-style playback; lit, the keyboard sets pitch while the session tempo sets duration relative to the
 default `130` BPM, so a 1/16th sample stays a 1/16th at every tempo. The key reads `TAPE` while it is off at launch and
 `STRETCH` while it is lit. The `QUALITY` key beside it starts on `LIVE` (lit), the lighter default engine in use; `HI-Q`
@@ -45,7 +45,7 @@ width as that selector. `PATTERN`'s `REVERSE` is this device's direction and is 
 row is right-aligned: **`NOW`** under `REPEAT RANDOM` at the same key height, with the **`DENSITY`** and **scale** dials
 (`AMOUNT` on a CHOPPER) in equal cells to its right. **Each device keeps its own `RANDOM` settings**: `DENSITY`, `SCALE`
 and the mode are stored with the device, so two machines can roll differently; a new device starts on `50%`, `CHROM`
-and `POLY`. On the five chord-generating faces (`POLYSAMPLER`, `FM`, `JUNO`, `TX81Z` and `RE-PLAYER`) a small mode key
+and `POLY`. On the five chord-generating faces (`POLYSAMPLER`, `FM`, `JUNIOR`, `TEXZY` and `RE-PLAYER`) a small mode key
 sits at the bottom-left of the heading column under the `RANDOM` title, reading `POLY` (unlit, the default) or `MONO`
 (lit); clicking it toggles the mode and marks the session unsaved. There is no mode key on `ACID`, `SAMPLER`, `DRUMS` or
 `CHOPPER`. The mode key is MIDI-learnable as the device-scoped `ROLL MODE` toggle, and every control in the `RANDOM` box
@@ -79,9 +79,9 @@ keyboard, **`Shift+N`** toggles `REPEAT RANDOM` on the focused non-drum device.
 
 Every `BARS`-th bar wrap, `REPEAT RANDOM` rolls the **live** pattern and the bars in between play unchanged:
 
-- On the 303, the sampler, the PolySampler, FM, Juno, TX81Z and RE-PLAYER it draws a fresh pattern from that device's
+- On the 303, the sampler, the PolySampler, FM, JUNIOR, TEXZY and RE-PLAYER it draws a fresh pattern from that device's
   `DENSITY` and `SCALE`: a step line on the 303, and on the sampler `REPEAT RANDOM` rolls the step line, matching `NOW`.
-  On the PolySampler, FM, Juno, TX81Z and RE-PLAYER it writes a chord progression in `POLY` or a single-note lead line in
+  On the PolySampler, FM, JUNIOR, TEXZY and RE-PLAYER it writes a chord progression in `POLY` or a single-note lead line in
   `MONO`. Every device follows its own saved `DENSITY`, `SCALE` and mode, so one machine can roll chords while another
   rolls a lead line.
 - On the CHOPPER it re-chops the slice triggers with **`AMOUNT`**: each step, with probability `AMOUNT`, gets a fresh
@@ -152,7 +152,7 @@ What `NOW` keeps is the point: a reroll throws away the gates and the notes and 
 velocity**, so the phrasing you put in survives while the tune changes underneath it. It also guarantees at least one step
 sounds, even at zero density — a jump start that lands on silence is not a jump start.
 
-On a **PolySampler**, **FM**, **Juno**, **TX81Z** or **RE-PLAYER**, the mode key at the bottom-left of the `RANDOM` box
+On a **PolySampler**, **FM**, **JUNIOR**, **TEXZY** or **RE-PLAYER**, the mode key at the bottom-left of the `RANDOM` box
 chooses between two rolls, and `NOW` and `REPEAT RANDOM` both follow it. The key reads `POLY` (unlit, the default) or
 `MONO` (lit), and toggling it marks the session unsaved:
 

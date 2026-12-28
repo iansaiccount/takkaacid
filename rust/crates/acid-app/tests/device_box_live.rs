@@ -24,8 +24,8 @@ const NON_DRUM: [DeviceKind; 8] = [
     DeviceKind::Sampler,
     DeviceKind::PolySampler,
     DeviceKind::Fm,
-    DeviceKind::Juno,
-    DeviceKind::Tx81z,
+    DeviceKind::Junior,
+    DeviceKind::Texzy,
     DeviceKind::RePlayer,
     DeviceKind::Chopper,
 ];
@@ -136,8 +136,8 @@ fn the_patch_heading_sits_in_the_top_row_and_opens_the_card() {
         DeviceKind::Sampler,
         DeviceKind::PolySampler,
         DeviceKind::Fm,
-        DeviceKind::Juno,
-        DeviceKind::Tx81z,
+        DeviceKind::Junior,
+        DeviceKind::Texzy,
         DeviceKind::RePlayer,
         DeviceKind::Chopper,
     ] {
@@ -167,7 +167,7 @@ fn the_patch_heading_sits_in_the_top_row_and_opens_the_card() {
                     "{kind:?}: the heading opens the sampler card"
                 );
             }
-            DeviceKind::Fm | DeviceKind::Juno | DeviceKind::Tx81z => {
+            DeviceKind::Fm | DeviceKind::Junior | DeviceKind::Texzy => {
                 assert!(
                     panel.patch_card.open,
                     "{kind:?}: the heading opens the patch card"
@@ -470,7 +470,7 @@ fn the_device_box_fits_at_every_scale_and_clears_its_neighbours() {
                         );
                     }
                 }
-                DeviceKind::Fm | DeviceKind::Juno | DeviceKind::Tx81z => assert!(
+                DeviceKind::Fm | DeviceKind::Junior | DeviceKind::Texzy => assert!(
                     placed
                         .iter()
                         .any(|(rect, _)| b.patch.expand(1.0).contains_rect(*rect)),

@@ -397,8 +397,8 @@ fn bar_edit_works_for_every_device_kind() {
             }
             DeviceKind::PolySampler
             | DeviceKind::Fm
-            | DeviceKind::Juno
-            | DeviceKind::Tx81z
+            | DeviceKind::Junior
+            | DeviceKind::Texzy
             | DeviceKind::RePlayer
             | DeviceKind::Chopper => {
                 let mut p = Pattern::empty_in(Grid::Sixteenth);

@@ -237,8 +237,8 @@ fn now_on_a_chord_face_follows_the_device_mode() {
     for kind in [
         DeviceKind::PolySampler,
         DeviceKind::Fm,
-        DeviceKind::Juno,
-        DeviceKind::Tx81z,
+        DeviceKind::Junior,
+        DeviceKind::Texzy,
         DeviceKind::RePlayer,
     ] {
         let ctx = Context::default();

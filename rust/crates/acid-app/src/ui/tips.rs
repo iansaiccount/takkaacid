@@ -363,31 +363,31 @@ catalogue! {
     AmpDecay => Tip { title: "AMP DECAY", what: "How long the amp envelope takes to fall from its peak to the sustain level.", shortcut: None },
     AmpSustain => Tip { title: "AMP SUSTAIN", what: "The level the amp envelope holds while a note is held, as a percentage of full level.", shortcut: None },
     AmpRelease => Tip { title: "AMP RELEASE", what: "How long the amp envelope takes to fade to silence after a note is released.", shortcut: None },
-    /// The Juno-106 face's own controls. Every title is `JUNO ...` because the 303's `CUT OFF`, `RESONANCE` and `DECAY`
-    /// are the ladder's and the Juno's filter is not, so the catalogue cannot share those words.
-    JunoPwm => Tip { title: "JUNO PWM", what: "The DCO pulse's width: how far the PULSE wave sits from a square, which changes its tone.", shortcut: None },
-    JunoSub => Tip { title: "JUNO SUB", what: "How much of the sub-oscillator, one octave below the note, is mixed in for weight.", shortcut: None },
-    JunoNoise => Tip { title: "JUNO NOISE", what: "How much white noise is mixed into the oscillator: at the top it is a hiss instead of a pitch.", shortcut: None },
-    JunoCutoff => Tip { title: "JUNO CUT OFF", what: "Where the Juno's low-pass filter starts to close: low is dark and muffled, high is open.", shortcut: None },
-    JunoRes => Tip { title: "JUNO RES", what: "How hard the filter rings at its cut-off. High values whistle and thin the bass.", shortcut: None },
-    JunoEnv => Tip { title: "JUNO ENV", what: "How far the envelope sweeps the filter's cut-off on every note.", shortcut: None },
-    JunoLfoRate => Tip { title: "JUNO RATE", what: "How fast the patch's LFO moves; it bends the pitch and the filter together.", shortcut: None },
-    JunoLfoDelay => Tip { title: "JUNO DELAY", what: "How long after a note starts the LFO fades in: short for immediate vibrato, long for a swell.", shortcut: None },
-    JunoToDco => Tip { title: "JUNO TO DCO", what: "How far the LFO bends the oscillator's pitch.", shortcut: None },
-    JunoToVcf => Tip { title: "JUNO TO VCF", what: "How far the LFO sweeps the filter's cut-off.", shortcut: None },
-    JunoKeyTrack => Tip { title: "JUNO KEY TRACK", what: "How much the filter's cut-off follows the keyboard, so high notes stay as bright as low ones.", shortcut: None },
-    JunoLevel => Tip { title: "JUNO LEVEL", what: "The Juno's VCA level: how loud the patch speaks before the strip fader.", shortcut: None },
-    JunoWave => Tip { title: "JUNO WAVE", what: "Chooses the oscillator's waveform, SAW or PULSE. Click the well or its arrows, then the up and down keys step through them, wrapping at the ends.", shortcut: None },
-    JunoChorus => Tip { title: "JUNO CHORUS", what: "Switches the Juno's stereo chorus: CHORUS I or CHORUS II adds a slow shimmer, and clicking the lit key again turns it off.", shortcut: None },
-    JunoPatch => Tip { title: "JUNO PATCH", what: "The Juno patch this machine plays. A click opens the card: choose a bank, then one of its voices.", shortcut: None },
-    JunoBank => Tip { title: "JUNO BANK", what: "Chooses which bank the Juno card lists: TakkaJuno, the self-authored starter bank, or a bank imported from SysEx.", shortcut: None },
-    JunoImportSysex => Tip { title: "JUNO IMPORT SYSEX", what: "Loads a Juno-106 single-patch or librarian SysEx file from disk and adds its bank after the starter bank.", shortcut: None },
-    /// The TX81Z face's own controls: its `ALGO` selector, the patch heading and its card. The six dials borrow the 303's
+    /// The JUNIOR face's own controls. Every title is `JUNIOR ...` because the 303's `CUT OFF`, `RESONANCE` and `DECAY`
+    /// are the ladder's and the JUNIOR's filter is not, so the catalogue cannot share those words.
+    JuniorPwm => Tip { title: "JUNIOR PWM", what: "The DCO pulse's width: how far the PULSE wave sits from a square, which changes its tone.", shortcut: None },
+    JuniorSub => Tip { title: "JUNIOR SUB", what: "How much of the sub-oscillator, one octave below the note, is mixed in for weight.", shortcut: None },
+    JuniorNoise => Tip { title: "JUNIOR NOISE", what: "How much white noise is mixed into the oscillator: at the top it is a hiss instead of a pitch.", shortcut: None },
+    JuniorCutoff => Tip { title: "JUNIOR CUT OFF", what: "Where the JUNIOR's low-pass filter starts to close: low is dark and muffled, high is open.", shortcut: None },
+    JuniorRes => Tip { title: "JUNIOR RES", what: "How hard the filter rings at its cut-off. High values whistle and thin the bass.", shortcut: None },
+    JuniorEnv => Tip { title: "JUNIOR ENV", what: "How far the envelope sweeps the filter's cut-off on every note.", shortcut: None },
+    JuniorLfoRate => Tip { title: "JUNIOR RATE", what: "How fast the patch's LFO moves; it bends the pitch and the filter together.", shortcut: None },
+    JuniorLfoDelay => Tip { title: "JUNIOR DELAY", what: "How long after a note starts the LFO fades in: short for immediate vibrato, long for a swell.", shortcut: None },
+    JuniorToDco => Tip { title: "JUNIOR TO DCO", what: "How far the LFO bends the oscillator's pitch.", shortcut: None },
+    JuniorToVcf => Tip { title: "JUNIOR TO VCF", what: "How far the LFO sweeps the filter's cut-off.", shortcut: None },
+    JuniorKeyTrack => Tip { title: "JUNIOR KEY TRACK", what: "How much the filter's cut-off follows the keyboard, so high notes stay as bright as low ones.", shortcut: None },
+    JuniorLevel => Tip { title: "JUNIOR LEVEL", what: "The JUNIOR's VCA level: how loud the patch speaks before the strip fader.", shortcut: None },
+    JuniorWave => Tip { title: "JUNIOR WAVE", what: "Chooses the oscillator's waveform, SAW or PULSE. Click the well or its arrows, then the up and down keys step through them, wrapping at the ends.", shortcut: None },
+    JuniorChorus => Tip { title: "JUNIOR CHORUS", what: "Switches the JUNIOR's stereo chorus: CHORUS I or CHORUS II adds a slow shimmer, and clicking the lit key again turns it off.", shortcut: None },
+    JuniorPatch => Tip { title: "JUNIOR PATCH", what: "The JUNIOR patch this machine plays. A click opens the card: choose a bank, then one of its voices.", shortcut: None },
+    JuniorBank => Tip { title: "JUNIOR BANK", what: "Chooses which bank the JUNIOR card lists: TakkaJunior, the self-authored starter bank, or a bank imported from SysEx.", shortcut: None },
+    JuniorImportSysex => Tip { title: "JUNIOR IMPORT SYSEX", what: "Loads a Juno-106 single-patch or librarian SysEx file from disk and adds its bank after the starter bank.", shortcut: None },
+    /// The TEXZY face's own controls: its `ALGO` selector, the patch heading and its card. The six dials borrow the 303's
     /// entries, because they are the same knobs on the same atomics.
-    Tx81zAlgo => Tip { title: "TX81Z ALGO", what: "Chooses which of the eight TX81Z algorithms wires the four operators together. Click the well or its arrows, then the up and down keys step through them one at a time, wrapping at the ends.", shortcut: None },
-    Tx81zPatch => Tip { title: "TX81Z PATCH", what: "The TX81Z voice this machine plays. A click opens the card: choose a bank, then one of its voices.", shortcut: None },
-    Tx81zBank => Tip { title: "TX81Z BANK", what: "Chooses which bank the TX81Z card lists: TakkaTX81Z, the self-authored starter bank, or a bank imported from SysEx.", shortcut: None },
-    Tx81zImportSysex => Tip { title: "TX81Z IMPORT SYSEX", what: "Loads a TX81Z SysEx file from disk and adds its bank after the starter bank.", shortcut: None },
+    TexzyAlgo => Tip { title: "TEXZY ALGO", what: "Chooses which of the eight TEXZY algorithms wires the four operators together. Click the well or its arrows, then the up and down keys step through them one at a time, wrapping at the ends.", shortcut: None },
+    TexzyPatch => Tip { title: "TEXZY PATCH", what: "The TEXZY voice this machine plays. A click opens the card: choose a bank, then one of its voices.", shortcut: None },
+    TexzyBank => Tip { title: "TEXZY BANK", what: "Chooses which bank the TEXZY card lists: TakkaTexzy, the self-authored starter bank, or a bank imported from SysEx.", shortcut: None },
+    TexzyImportSysex => Tip { title: "TEXZY IMPORT SYSEX", what: "Loads a TX81Z SysEx file from disk and adds its bank after the starter bank.", shortcut: None },
 }
 
 impl Control {
@@ -405,24 +405,24 @@ impl Control {
         }
     }
 
-    /// The help for one of the Juno's twelve dials, beside [`Control::for_knob`] and for its reason: the catalogue names no
+    /// The help for one of the Junior's twelve dials, beside [`Control::for_knob`] and for its reason: the catalogue names no
     /// view type, and the arms are written out so a dial added to the face fails to compile here.
-    pub fn for_juno_knob(knob: crate::juno_knobs::JunoKnob) -> Control {
-        use crate::juno_knobs::JunoKnob;
+    pub fn for_junior_knob(knob: crate::junior_knobs::JuniorKnob) -> Control {
+        use crate::junior_knobs::JuniorKnob;
 
         match knob {
-            JunoKnob::Pwm => Control::JunoPwm,
-            JunoKnob::Sub => Control::JunoSub,
-            JunoKnob::Noise => Control::JunoNoise,
-            JunoKnob::Cutoff => Control::JunoCutoff,
-            JunoKnob::Res => Control::JunoRes,
-            JunoKnob::Env => Control::JunoEnv,
-            JunoKnob::LfoRate => Control::JunoLfoRate,
-            JunoKnob::LfoDelay => Control::JunoLfoDelay,
-            JunoKnob::ToDco => Control::JunoToDco,
-            JunoKnob::ToVcf => Control::JunoToVcf,
-            JunoKnob::KeyTrack => Control::JunoKeyTrack,
-            JunoKnob::Level => Control::JunoLevel,
+            JuniorKnob::Pwm => Control::JuniorPwm,
+            JuniorKnob::Sub => Control::JuniorSub,
+            JuniorKnob::Noise => Control::JuniorNoise,
+            JuniorKnob::Cutoff => Control::JuniorCutoff,
+            JuniorKnob::Res => Control::JuniorRes,
+            JuniorKnob::Env => Control::JuniorEnv,
+            JuniorKnob::LfoRate => Control::JuniorLfoRate,
+            JuniorKnob::LfoDelay => Control::JuniorLfoDelay,
+            JuniorKnob::ToDco => Control::JuniorToDco,
+            JuniorKnob::ToVcf => Control::JuniorToVcf,
+            JuniorKnob::KeyTrack => Control::JuniorKeyTrack,
+            JuniorKnob::Level => Control::JuniorLevel,
         }
     }
 
@@ -754,38 +754,41 @@ mod tests {
     }
 
     #[test]
-    fn the_juno_controls_explain_themselves() {
-        assert_eq!(Control::JunoWave.tip().title, "JUNO WAVE");
-        assert_eq!(Control::JunoChorus.tip().title, "JUNO CHORUS");
-        assert_eq!(Control::JunoPatch.tip().title, "JUNO PATCH");
-        assert_eq!(Control::JunoBank.tip().title, "JUNO BANK");
-        assert_eq!(Control::JunoImportSysex.tip().title, "JUNO IMPORT SYSEX");
+    fn the_junior_controls_explain_themselves() {
+        assert_eq!(Control::JuniorWave.tip().title, "JUNIOR WAVE");
+        assert_eq!(Control::JuniorChorus.tip().title, "JUNIOR CHORUS");
+        assert_eq!(Control::JuniorPatch.tip().title, "JUNIOR PATCH");
+        assert_eq!(Control::JuniorBank.tip().title, "JUNIOR BANK");
+        assert_eq!(
+            Control::JuniorImportSysex.tip().title,
+            "JUNIOR IMPORT SYSEX"
+        );
         for control in [
-            Control::JunoWave,
-            Control::JunoChorus,
-            Control::JunoPatch,
-            Control::JunoBank,
-            Control::JunoImportSysex,
-            Control::JunoPwm,
-            Control::JunoCutoff,
+            Control::JuniorWave,
+            Control::JuniorChorus,
+            Control::JuniorPatch,
+            Control::JuniorBank,
+            Control::JuniorImportSysex,
+            Control::JuniorPwm,
+            Control::JuniorCutoff,
         ] {
             let tip = control.tip();
             assert!(tip.what.split_whitespace().count() >= 3, "{control:?}");
             assert!(
-                tip.title.starts_with("JUNO "),
-                "{control:?} should name the Juno it belongs to"
+                tip.title.starts_with("JUNIOR "),
+                "{control:?} should name the Junior it belongs to"
             );
         }
-        let mapped: Vec<&str> = crate::juno_knobs::JunoKnob::ALL
+        let mapped: Vec<&str> = crate::junior_knobs::JuniorKnob::ALL
             .iter()
-            .map(|knob| Control::for_juno_knob(*knob).tip().title)
+            .map(|knob| Control::for_junior_knob(*knob).tip().title)
             .collect();
-        assert_eq!(mapped.len(), crate::juno_knobs::JunoKnob::ALL.len());
-        for (slot, knob) in crate::juno_knobs::JunoKnob::ALL.iter().enumerate() {
-            for other in &crate::juno_knobs::JunoKnob::ALL[slot + 1..] {
+        assert_eq!(mapped.len(), crate::junior_knobs::JuniorKnob::ALL.len());
+        for (slot, knob) in crate::junior_knobs::JuniorKnob::ALL.iter().enumerate() {
+            for other in &crate::junior_knobs::JuniorKnob::ALL[slot + 1..] {
                 assert_ne!(
-                    Control::for_juno_knob(*knob),
-                    Control::for_juno_knob(*other),
+                    Control::for_junior_knob(*knob),
+                    Control::for_junior_knob(*other),
                     "{knob:?} and {other:?} drive one control"
                 );
             }
@@ -793,22 +796,22 @@ mod tests {
     }
 
     #[test]
-    fn the_tx81z_controls_explain_themselves() {
-        assert_eq!(Control::Tx81zAlgo.tip().title, "TX81Z ALGO");
-        assert_eq!(Control::Tx81zPatch.tip().title, "TX81Z PATCH");
-        assert_eq!(Control::Tx81zBank.tip().title, "TX81Z BANK");
-        assert_eq!(Control::Tx81zImportSysex.tip().title, "TX81Z IMPORT SYSEX");
+    fn the_texzy_controls_explain_themselves() {
+        assert_eq!(Control::TexzyAlgo.tip().title, "TEXZY ALGO");
+        assert_eq!(Control::TexzyPatch.tip().title, "TEXZY PATCH");
+        assert_eq!(Control::TexzyBank.tip().title, "TEXZY BANK");
+        assert_eq!(Control::TexzyImportSysex.tip().title, "TEXZY IMPORT SYSEX");
         for control in [
-            Control::Tx81zAlgo,
-            Control::Tx81zPatch,
-            Control::Tx81zBank,
-            Control::Tx81zImportSysex,
+            Control::TexzyAlgo,
+            Control::TexzyPatch,
+            Control::TexzyBank,
+            Control::TexzyImportSysex,
         ] {
             let tip = control.tip();
             assert!(tip.what.split_whitespace().count() >= 3, "{control:?}");
             assert!(
-                tip.title.starts_with("TX81Z "),
-                "{control:?} should name the TX81Z it belongs to"
+                tip.title.starts_with("TEXZY "),
+                "{control:?} should name the TEXZY it belongs to"
             );
         }
     }
@@ -1471,8 +1474,8 @@ mod tests {
         for kind in [
             DeviceKind::PolySampler,
             DeviceKind::Fm,
-            DeviceKind::Juno,
-            DeviceKind::Tx81z,
+            DeviceKind::Junior,
+            DeviceKind::Texzy,
             DeviceKind::RePlayer,
         ] {
             let poly_now = random_now_tip(kind, RandomMode::Poly);

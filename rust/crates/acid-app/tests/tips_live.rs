@@ -323,8 +323,8 @@ fn the_random_box_tooltips_follow_the_device_and_roll_mode() {
     for kind in [
         DeviceKind::PolySampler,
         DeviceKind::Fm,
-        DeviceKind::Juno,
-        DeviceKind::Tx81z,
+        DeviceKind::Junior,
+        DeviceKind::Texzy,
         DeviceKind::RePlayer,
     ] {
         let (mut panel, shared) = face(kind);

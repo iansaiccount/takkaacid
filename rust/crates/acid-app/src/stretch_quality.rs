@@ -84,8 +84,8 @@ mod tests {
                 | DeviceKind::Acid
                 | DeviceKind::Drums
                 | DeviceKind::Fm
-                | DeviceKind::Juno
-                | DeviceKind::Tx81z => false,
+                | DeviceKind::Junior
+                | DeviceKind::Texzy => false,
             };
             assert_eq!(shared.stretch_live(), live, "{kind:?} launch quality");
             match StretchQuality::read(&shared) {
