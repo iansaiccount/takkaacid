@@ -434,7 +434,7 @@ technical debt.
   0.65x/1.0x/1.6x, fit/no overlap at 700x400/0.65x/1.0x/1.6x, transport-row GRID/well unchanged, CHOPPER RESET, DRUMS
   none); updated `layout`, `face_groups_live`, `sampler_live`, `clear_live` and `grid_live` comments. No guide/help/
   screenshot changes. Gates: `cargo nextest run --workspace` (2887 passed, 1 skipped), clippy `-D warnings`,
-  `cargo fmt --check`, `./docs/guide/check.sh` (`guide: ok`) all green. Commit:
-  `Add the PATTERN GRID selector and restore CLEAR as the small spare key`.
+  `cargo fmt --check`, `./docs/guide/check.sh` (`guide: ok`) all green. Commit: `7b56ef9` (`Add the PATTERN GRID
+  selector and restore CLEAR as the small spare key`).
 - **Task 4 (Guide, pins, help, screenshots)** — not started (screenshots blocked on player check).
 - **Task 5 (Review, fixes, PR)** — not started.
