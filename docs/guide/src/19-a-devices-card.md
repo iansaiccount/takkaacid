@@ -63,12 +63,13 @@ The theme is saved with the device: the rack comes back wearing the colours it w
 ## The kit
 
 A drum machine's card carries one row an acid device's does not: `KIT`, with the name of the kit that device plays; the same
-name is the hover line on that device's strip cell and mixer strip (`Kit: 808`). A click opens the kit browser — the banks card's sibling, with the kits that ship under `FACTORY`, the player's own under `MY KITS`,
+name is the hover line on that device's strip cell and mixer strip (`Kit: 808`) and the kit picker in the top row of the
+face's `DEVICE` box. A click on either opens the kit browser — the banks card's sibling, with the kits that ship under `FACTORY`, the player's own under `MY KITS`,
 and `IMPORT` and `CLOSE` along the bottom ([`22-the-drum-machine`](22-the-drum-machine.md) is the drum machine itself). A
 click on a row loads that kit into the device; while the kit has edits that are not saved, the first click asks and the
 second one loads, the same two-click rule as loading over an unsaved song.
 The three that ship — `808`, `909` and `Acoustic` — are **read-only**, and every row of them says so. Their samples are
-compiled into the app, so there is no folder to change. Editing a voice of one — a dial or the filter key — copies the whole
+compiled into the app, so there is no folder to change. Editing a voice of one — a dial or the filter picker — copies the whole
 kit under the first free name (`808 (2)`), once, and it is the copy that is edited from then on. The copy is written when the
 session is saved, beside the name the save file keeps, so a restart comes back to the kit you made rather than to the one it
 came from.

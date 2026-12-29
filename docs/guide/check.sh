@@ -138,7 +138,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             '`KIT`' '`MY KITS`' 'Acoustic' \
             'the whole repair' \
             'the next play carries on from there' 'tape deck' 'writes as you go' 'DRUMS' \
-            'drum bank' 'KICK' 'LP | BP | HP' 'drum machine' 'General MIDI percussion' \
+            'drum bank' 'KICK' '`FLT`' 'drum machine' 'General MIDI percussion' \
             'walk it up and down the grid' 'strikes the selected voice' \
             'move the selected step' 'writes the selected voice into it' \
             '`l`, `b` and `p`' 'control is underlined on it' 'stopped or running' \
@@ -629,7 +629,7 @@ for fact in 'One window can hold **eight machines**' 'two rows of four' 'EMPTY S
             'nine columns of 100 design px' '234 design px tall' 'two rows of two' \
             'The 356 pixels' '62 px shared row' \
             '`DEVICE 1..8`' 'still cover the first four devices' \
-            '`Kit: <name>`' '`Kit: 808`' 'no caption above its dials' 'no longer prints the kit'; do
+            '`Kit: <name>`' '`Kit: 808`' 'no caption above its dials' 'The face prints no kit name'; do
   grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
 done
 gone 'One window can hold **four machines**' "the guide caps the rack at four machines"
@@ -672,7 +672,7 @@ gone 'clears the chain when the device is already in it' "the guide clears a who
 # Phase 54: REPEAT RANDOM on every non-drum face, BARS 1..16, chopper AMOUNT in the SCALE cell with RESET in the upper
 # row, the shared right cluster aligned under the upper-row cluster, and Shift+N toggling REPEAT RANDOM. The gone guards
 # keep the retired empty upper row, per-bar drift and AMOUNT-in-the-upper-row claims out.
-for fact in 'whole number from `1` to `16`' '`Shift+N`' 'there is no `RANDOM` box on this face'; do
+for fact in 'whole number from `1` to `16`' '`Shift+N`' 'every machine including `DRUMS`'; do
   grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
 done
 gone 'upper row is empty on every face' "the guide leaves the performance band's upper row empty"
@@ -960,15 +960,10 @@ for fact in 'three bordered sections' '`DEVICE` on the left' '`PATTERN` in the m
             'two BARS-style selectors' '`GRID` selector' '`OCT` selector' '`GRID`' '`OCT`' \
             'on the left, whose arrows step the pattern through `1/16`, `1/32` and `1/8T`' 'on the right, whose arrows move the whole line an octave down or up' \
             'signed median octave' '`SHUFFLE`' '`REVERSE`' \
-            '`CLEAR` key' 'two clicks, `Shift+C`' '`RESET` beside it in the second spare slot' \
+            '`CLEAR` key' 'two clicks, `Shift+C`' '`RESET` in the third spare' \
             '`TAPE` while off and `STRETCH` while lit' '`TAPE` while dark and `STRETCH` while lit' \
             '`STRETCH` key sits at the left of the `DEVICE` box' \
             '`REPITCH` off + `STRETCH` on' '`REPITCH` | `STRETCH`' 'Chromatic tape' 'Fixed tape' \
-            'transport row below is unchanged for now' \
-            'non-drum faces carry the moved controls in both places' \
-            'temporarily show `REVERSE` twice' \
-            '`DRUMS` has no performance band and none of the three boxes' \
-            'its face is unchanged for now' 'technical debt' \
             'two stacked arrow keys' 'no plate border around the stepper' \
             'clear of the corner' 'no rule above or below it'; do
   grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
@@ -994,6 +989,42 @@ gone 'a small `-` and `+` stacked' "the guide gives the tempo its old minus and 
 gone 'small, stacked `-` and `+`' "the guide gives the tempo its old minus and plus keys"
 gone 'upper row' "the guide describes the old performance-band upper row"
 gone 'open middle' "the guide puts a control back in the open middle"
+# Phase 65: the old switches and transport rows became one 32 px bottom action row of seven keys on every face, COPY and
+# PASTE moved into the PATTERN box's heading spares, SHUFFLE/CLEAR/REVERSE into its bottom row, the scale dial became a
+# sixteen-scale arrow picker, and the drum machine gained the three performance boxes, the kit picker, the filter picker,
+# mapped-voice SWAP mode and STEP entry from GM drum notes. The gone guards keep the retired rows, six-scale dial, drum
+# filter key, empty-drum-face and STEP-writes-nothing claims out.
+for fact in '`BANKS`, `SAVE`, `MIX`, `ROLL`, `STEP`, `LEARN`, `SONG`' \
+            '`ROLL` is greyed out and inert on `ACID`, `SAMPLER` and `DRUMS`' \
+            '`COPY` and `PASTE` in its heading spares' \
+            '`SHUFFLE`, `CLEAR` and `REVERSE` in its bottom row' \
+            '`SCALE` picker a two-arrow selector wrapping sixteen scales' \
+            '`CHROM`, `MAJOR`, `MINOR`, `DORIAN`, `MIN PEN`, `MAJ PEN`, `PHRYG`, `LYDIAN`, `MIXO`, `LOCRIAN`, `HARMIN`, `MELMIN`, `PHR DOM`, `BLUES`, `WHOLE` and `DIMIN`' \
+            '112 design px band above the bottom action row' \
+            'ten design px above' \
+            'kit picker showing the current kit name' \
+            'dim caption `FLT`' \
+            'two-arrow selector wrapping `LP`, `BP` and `HP`' \
+            '`DENSITY` is dimmed and face-inert while `SWAP` is lit' \
+            '`STEP` works on the drums through MIDI' \
+            'runtime state, not saved, and a song or device load resets it' \
+            '`SWAP` and `SWAP RESET`'; do
+  grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
+done
+gone_re 'switch(es)? row|switch-row|transport row' "the guide describes a retired bottom row"
+gone 'scale dial' "the guide calls the scale an arrow picker a dial"
+gone 'six scales' "the guide counts the scales short again"
+gone 'six faces' "the guide counts the scales short again"
+gone 'six-note scale' "the guide counts the scales short again"
+gone '`LP | BP | HP`' "the guide puts the drum filter back on the retired three-way key"
+gone '`STEP` lights and writes nothing' "the guide says STEP writes nothing on the drums"
+gone 'there is no `RANDOM` box on this face' "the guide leaves the drum machine out of the three-box row"
+gone 'temporarily show `REVERSE` twice' "the guide says the moved controls appear twice"
+gone 'the transport row is unchanged for now' "the guide keeps the old transport row"
+gone 'its face is unchanged for now' "the guide leaves the drum face unchanged"
+gone 'technical debt' "the guide leaves the drum face as technical debt"
+gone '`RESET` beside it in the second spare slot' "the guide puts the CHOPPER RESET back in the second spare"
+gone 'no longer prints the kit' "the guide says the kit name left the face"
 # Phase 61: DENSITY, SCALE and the MONO/POLY mode are per device; the mode key sits bottom-left in the RANDOM box on the
 # six chord-generating faces only; POLY chords ramp 2/4 then 8 to the grid size, MONO writes a single-note lead line;
 # tooltips follow device and mode; the sampler's REPEAT RANDOM rolls steps like NOW; old songs open every device on the

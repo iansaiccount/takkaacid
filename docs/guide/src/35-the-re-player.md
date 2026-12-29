@@ -22,13 +22,14 @@ those is the shared three-box performance row ([`10-performance-row`](10-perform
 `PATTERN` in the middle and `RANDOM` at the right. The `DEVICE` box's top row holds the sample heading at the left and the
 `TR` transpose selector at the right; its bottom row holds the `REPITCH`, `RESTART`, `STRETCH` and `QUALITY` keys in equal
 cells; `REPITCH` and `RESTART` are lit at launch, `STRETCH` starts dark reading `TAPE` and `QUALITY` is `LIVE` lit. The
-`PATTERN` box holds the small `CLEAR` key, the `GRID` and `OCT` selectors, `SHUFFLE` and `REVERSE`. At the right is the
+`PATTERN` box holds `COPY` and `PASTE` in its heading spares, the `GRID` and `OCT` selectors on top, and `SHUFFLE`, `CLEAR`
+and `REVERSE` in its bottom row. At the right is the
 bordered `RANDOM` box, one LFO box wide and two LFO boxes high: `REPEAT RANDOM` and `BARS` in its top row, `NOW`,
-`DENSITY` and `SCALE` in its bottom row, and the per-device `MONO`/`POLY` mode key at the bottom-left under the heading
+`DENSITY` and the `SCALE` picker in its bottom row, and the per-device `MONO`/`POLY` mode key at the bottom-left under the heading
 (`POLY` unlit at launch, `MONO` lit; learnable as the device-scoped `ROLL MODE` toggle). Each device keeps its own `DENSITY`, `SCALE` and
 mode; `NOW` and `REPEAT RANDOM` write a chord progression in `POLY` (2 chords below 1/3, 4 below 2/3, then 8 up to the
 grid size at 100%) or a single-note lead line in `MONO` (one note per cell at most, in C2–B3), leaving the step half and
-notes held past a narrower bar alone. `ROLL` in the switch row opens the roll, exactly as on the
+notes held past a narrower bar alone. `ROLL` in the bottom action row opens the roll, exactly as on the
 other rolled faces; the mixer strip, effects, MIDI effects, pattern, bank and song all work as they do on a pitched track.
 
 ## One voice, one sample
@@ -47,7 +48,7 @@ the dial is dimmed and the card's field reads `0.000` and cannot be edited.
 **`REPITCH` defaults on**: C3 (MIDI 48) plays the sample at its native speed, and each semitone above or below changes its
 speed, an octave up at C4. With `REPITCH` off, every key plays the sample at its native speed, though it still passes
 through the tone filter, so cutoff, resonance and the filter envelope remain audible. The per-device `TR`
-transpose selector shifts playback pitch in both modes (the transport row's `TRANS -` / `TRANS +` still does the same),
+transpose selector shifts playback pitch in both modes,
 and the tone `TUNING` dial does as it does on every sampler. With `REPITCH`
 on and `STRETCH` on, these keyboard changes set pitch only and leave duration to the session tempo (below).
 
@@ -154,7 +155,7 @@ The six tone dials, the `ADSR` dials, the LFO controls (all six on each LFO, inc
 `RETRIG` at saved-target index 5), and the device's `START`, `REPITCH`, `RESTART` and `STRETCH` are
 learnable as device-scoped targets, like the sampler's `ZONE` and LFO controls. The `QUALITY` key is face-only and not
 learnable. Every control in the `RANDOM` box is learnable as a device-scoped target: `REPEAT RANDOM` and the `MONO`/`POLY`
-mode key (labelled `ROLL MODE` in the mapping browser) are toggles, `BARS` and `SCALE` are selectors with pickup, `DENSITY`
+mode key (labelled `ROLL MODE` in the mapping browser) are toggles, `BARS` and `SCALE` (the sixteen scales) are selectors with pickup, `DENSITY`
 is a dial with pickup and `NOW` is a trigger that rolls this device's pattern at once from its own `DENSITY`, `SCALE` and
 mode. `START` is a dial and accepts a CC;
 `REPITCH`, `RESTART` and `STRETCH` are toggles. `STRETCH` is one shared device-scoped target across the `SAMPLER`,

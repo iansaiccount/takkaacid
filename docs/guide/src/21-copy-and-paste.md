@@ -4,7 +4,9 @@
 
 ![The status line saying "pasted A1 into A2"](img/clipboard-notice.png)
 
-The **`PASTE`** key in the switch row uses the same paste path: it is lit and clickable only while the clipboard holds a
+The **`COPY`** and **`PASTE`** keys sit in the `PATTERN` box's heading column on the non-drum faces and the drum face
+alike; `COPY` writes what `Ctrl+C` writes and wears an inner collar while the clipboard holds the pattern on screen.
+**`PASTE`** uses the same paste path: it is lit and clickable only while the clipboard holds a
 pattern this build can paste, and greyed out and unclickable when the clipboard is empty or holds something else.
 
 ## What a copy takes

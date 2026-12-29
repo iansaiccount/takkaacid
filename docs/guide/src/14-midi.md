@@ -54,8 +54,10 @@ A note from the keyboard plays the voice with its own **velocity**. Two rules de
 
 - **Nothing held:** the note plays over the pattern and changes nothing. This is how you jam against a running line.
 - **`STEP` on, or `shift` held:** the note is written into the selected step, with the velocity it arrived with — and a
-  hard enough hit marks the step **accented** as well. With `STEP` on, each note you play also walks the selection on, so
-  a keyboard player can type a line the way the computer keyboard does.
+  hard enough hit marks the step **accented** as well. With `STEP` on, the selection walks on too (on a drum machine the
+  walk is on the note's release), so a keyboard player can type a line the way the computer keyboard does. On a drum
+  machine a GM drum note writes its voice's hit into the selected step, and with `STEP` off or a card up the note only
+  plays live; on the roll faces a held chord waits for the last release and walks once then.
 
 There is one voice, and the MIDI keyboard and the computer keyboard share it. The last note wins; releasing the computer
 keys closes the gate, which also ends a MIDI note that was sounding. **A drum machine maps incoming notes to its sixteen
@@ -66,9 +68,9 @@ that number, and a note outside the table is ignored. The table is on [`22-the-d
 
 The rack's performance map is a list of MIDI inputs and what they drive — a focused or explicit machine's knobs, strip,
 sends, mute, solo, pattern, octave and transpose; the focused or explicit effect/EQ row's knobs, switches and `ON`; the master and
-tempo; the drum machine's selected-voice dials, filter, `HIT`, voice selector and voice mute; the `TR` transpose arrows
-and the transport row's `TRANS -` / `TRANS +` teach the same transpose targets and outline in both places until the
-transport follow-up; the sampler and FM machines'
+tempo; the drum machine's selected-voice dials, filter picker, `HIT`, voice selector, voice mute, its `SWAP` key and its
+`RESET` key (`SWAP RESET` in the mapping browser) (the kit picker is a door, not learnable, like the other heading buttons); the `TR` transpose arrows
+(as the `TR` selector in `DEVICE`) teach the transpose targets; the sampler and FM machines'
 tone dials, `ZONE`, `ALGO`, both LFOs' six controls each (the `ON`/`OFF` switch is a toggle appended after `RETRIG` at saved-target index 5) and the four amp-envelope dials (`ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`); and every selection, transport and mode action. On a CEAZY, the machine's own dials, its four box keys, the `LINE` selector
 and the patch heading and card are not learnable in this round, and on a CORGY its own dials, pickers, four box keys and
 patch card are not learnable either: MIDI learn for the Ceazy- and Corgy-specific controls is deferred and not yet
@@ -78,8 +80,9 @@ eleven factory CCs ([`20-reference`](20-reference.md) lists them). Any control c
 card's `PERFORMANCE` section teaches an action that has no face key. The strip cell's `S` and the mixer's `SOLO` are both
 learnable and teach the same `SOLO` target for that strip; the `KEY LOCK` and `AUTO LOCK` keys on a cell and on the mixer
 teach the `KEY LOCK` and `AUTO LOCK` targets for that strip. No shipped template maps either lock. Every control in the `RANDOM` box is learnable too, device-scoped and listed under
-`PATTERN MAPPINGS`: `REPEAT RANDOM` and the `POLY`/`MONO` mode key (labelled `ROLL MODE` in the mapping browser) are
-toggles, `BARS` (1–16) and `SCALE` (the six scales) are selectors with pickup — a CC sets the position and a Note steps
+`PATTERN MAPPINGS`: `REPEAT RANDOM`, the `POLY`/`MONO` mode key (labelled `ROLL MODE` in the mapping browser) and the
+drum machine's `SWAP` are toggles, `SWAP RESET` is a trigger, `BARS` (1–16) and `SCALE` (the sixteen scales) are
+selectors with pickup — a CC sets the position and a Note steps
 to the next entry — `DENSITY` is a dial with pickup, and `NOW` is a trigger. A learned `NOW` rolls the bound device's
 pattern at once from that device's own `DENSITY`, `SCALE` and mode: on the selected device the panel follows the roll, the
 step selection clamps, a pending `CLEAR` disarms and a pending step-entry chord cancels, while an explicit `DEV n` binding
@@ -134,7 +137,7 @@ The **section dropdown** in the title row works like the FM patch card's bank se
 `DEVICE MAPPINGS`, `PATTERN MAPPINGS`, `MIXER MAPPINGS` or `TRANSPORT MAPPINGS`. Choosing a section filters the rows and
 resets the scroll to the top; a click outside the menu closes the menu, not the card. Device holds the machine's tone,
 drum, amp-envelope, `ZONE`, `ALGO` and LFO controls; Pattern holds `PATTERN`, pattern slots/next/prev, `OCT`, `TRANS`, `REVERSE`, `STEP`,
-`SWING` and the `RANDOM` box controls — `REPEAT RANDOM`, `BARS`, `NOW`, `DENSITY`, `SCALE` and `ROLL MODE`, plus an old
+`SWING` and the `RANDOM` box controls — `REPEAT RANDOM`, `BARS`, `NOW`, `DENSITY`, `SCALE`, `ROLL MODE` and the drums' `SWAP` and `SWAP RESET`, plus an old
 chopper repeat binding labelled `CHOPPER REPEAT`; Mixer holds faders, pan, sends, pre/post, mute, solo, the two locks, master and effects; Transport holds play/pause/stop/panic,
 tempo, focus/selection, `NOTE FOCUS` and the `ROLL`/`MIX` face switches.
 

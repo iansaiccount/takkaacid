@@ -28,12 +28,12 @@ performance row ([`10-performance-row`](10-performance-row.md)): `DEVICE` on the
 `RANDOM` on the right. The `DEVICE` box's top row holds the break heading at the left and the `TR` transpose selector at the
 right; its bottom row holds the `SPEED`/`STRETCH` mode key at the far left — reading `SPEED` when tape-style repitch is on
 and `STRETCH` when pitch-preserving stretch is on — with the `QUALITY` key immediately to its right, reading `HI-Q` dark at launch and `LIVE` lit when clicked; the `QUALITY` key chooses the stretch quality and has no effect while `STRETCH` is off.
-The `PATTERN` box holds the small `CLEAR` key and the chopper's `RESET` key beside it in the heading column, the `GRID`
-and `OCT` selectors in its top row, and `SHUFFLE` and `REVERSE` in its bottom row. `RESET` puts the pattern back to the
-whole break in order. The bordered `RANDOM` box sits at the right of the band — one LFO box wide and two LFO boxes high —
-with `REPEAT RANDOM` and `BARS` in its top row and `NOW`, `DENSITY` and `AMOUNT` in its bottom row (where other faces keep
-the scale dial). There is no `MONO`/`POLY` mode key on a CHOPPER: its `NOW` always rolls slices, as full as this device's
-`DENSITY` (50% at launch) says, while `AMOUNT` (25% at launch) sets how much each `REPEAT RANDOM` roll changes. The mini preview and the switch row are the roll family's: `ROLL` opens the roll, `NOW` rolls a
+The `PATTERN` box holds `COPY` and `PASTE` in its heading spares, with the chopper's `RESET` key in the third spare, the
+`GRID` and `OCT` selectors in its top row, and `SHUFFLE`, `CLEAR` and `REVERSE` in its bottom row. `RESET` puts the pattern
+back to the whole break in order. The bordered `RANDOM` box sits at the right of the band — one LFO box wide and two LFO
+boxes high — with `REPEAT RANDOM` and `BARS` in its top row and `NOW`, `DENSITY` and `AMOUNT` in its bottom row (where
+other faces keep the `SCALE` picker). There is no `MONO`/`POLY` mode key on a CHOPPER: its `NOW` always rolls slices, as full as this device's
+`DENSITY` (50% at launch) says, while `AMOUNT` (25% at launch) sets how much each `REPEAT RANDOM` roll changes. The mini preview and the bottom action row are the roll family's: `ROLL` opens the roll, `NOW` rolls a
 fresh pattern of one-cell slice notes (always from the slice
 rows, never the scale or a chord), `GRID`, copy and paste all work, and the MIDI effects are not offered on a chopper's
 track because its notes are slice triggers, not pitches.
@@ -69,7 +69,7 @@ it is on. The session tempo is extra: it scales every rate relative to the app's
 
 At the default tempo `NORM` plays the break at its own speed, so triggering slice `i` on cell `i` plays the break back
 in time. The tone `TUNING` dial and the device's per-device `TR` transpose selector shift the pitch in every
-mode, as on the sampler family (the transport row's `TRANS -` / `TRANS +` does the same until the transport follow-up).
+mode, as on the sampler family.
 
 With `STRETCH` off, both `QUALITY` settings play the same tape-style `SPEED` path. With `STRETCH` on, the `QUALITY` key
 immediately right of the mode key chooses how the pitch-preserving stretch is done: **`HI-Q`** (the launch default) or
@@ -116,7 +116,7 @@ and slice. With `AMOUNT` at zero nothing moves; at the far right every step re-r
 the pattern gradually every `BARS` bars instead of jumping, and the bars between play unchanged. The rolled slice is always
 one of the slices on the grid, never a note outside them; an accent or velocity on a kept note stays with it, and
 notes held outside a narrower bar are left alone. From the keyboard, **`Shift+N`** toggles `REPEAT RANDOM` on the focused
-chopper (and every other non-drum face).
+device (the drums included).
 
 While on, the re-roll never touches the stored bank pattern: it publishes a new live pattern through the same channel the
 `NOW` key uses, which is the pattern the audio callback plays and the one song record and clip automation read. Arm

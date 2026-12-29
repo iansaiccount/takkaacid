@@ -447,5 +447,17 @@ guide and screenshot recipe.
   `tests/drum_live.rs`'s keyboard/note-queue test renamed and reworded for the drum-only keyboard and unknown notes. Gates
   green: `cargo nextest run --workspace` (3134 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings`,
   `cargo fmt --check`. Guide/tips prose stays for Task 7.
-- [ ] Task 7 — guide, pins, screenshots (after player layout check).
+- [ ] Task 7 — guide, pins, screenshots: Step 1 (guide prose and `docs/guide/check.sh` pins/gone guards) done — updated
+  `04-the-face`, `05-the-three-cards`, `09-playing`, `10-performance-row`, `11-the-bank`, `12-songs-and-demos`, `14-midi`,
+  `15-keyboard`, `18-a-rack-of-devices`, `19-a-devices-card`, `20-reference`, `21-copy-and-paste`, `22-the-drum-machine`,
+  `23-pattern-grids`, `24-the-mixer`, `26-the-sampler`, `27-the-poly-sampler`, `28-the-fm-machine`, `29-performance-templates`,
+  `30-song-and-timeline`, `35-the-re-player`, `36-the-chopper`, `37-the-ceazy` and `38-the-corgy` for the bottom action row,
+  PATTERN copy/paste/clear/reverse/shuffle, the sixteen-scale arrow picker, the drum boxes/kit picker/filter picker/SWAP/
+  RESET/hit rolls/STEP entry and the drum SWAP runtime state; `check.sh` updated for the retired rows, filter key, six-scale
+  dial and drum-face claims and pins the new facts. Help-card budget ruling: `ui/help.rs` stays unchanged — `HELP_LINE_MAX`
+  remains 64 characters and the card still has under one pixel of slack at 0.65× height (phase 60's measurement), so
+  SWAP/RESET and the kit picker are documented on the hover tips and in the guide rather than new card lines. Screenshots
+  (Step 2) and `img/README.md` row updates are pending the player's layout approval; no `takka-acid` or `Xvfb` was started.
+  `./docs/guide/check.sh` green; `cargo nextest run --workspace` (3134 passed, 1 skipped), `cargo clippy --workspace
+  --all-targets -- -D warnings`, `cargo fmt --check`.
 - [ ] Task 8 — branch review, fixes, PR.

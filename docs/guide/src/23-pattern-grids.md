@@ -17,8 +17,8 @@ still land their downbeats together, and a device joining a running rack still w
 In the top row of the **`PATTERN`** box (the middle box of the performance band): the **`GRID`** selector — two stacked
 arrow keys and a well showing the grid the pattern is on (`1/16`, `1/32` or `1/8T`) and `GRID`.
 
-The arrows step and wrap through the three. The transport row's old `GRID` key and readout, beside the transpose pair, are
-still there for now and cycle the same grid forward until the transport follow-up. A grid change is a **pattern edit**, not
+The arrows step and wrap through the three. On a drum machine the `GRID` selector spans the whole top row of its `PATTERN`
+box and there is no `OCT` selector beside it. A grid change is a **pattern edit**, not
 a transport setting: the pattern changes at once, the row changes shape with it — sixteen keys, or twelve, or
 thirty-two — and the session is marked unsaved, because the grid is part of the pattern and travels into the save file and
 the clipboard with it. Both wells are dim at `1/16` and lit otherwise, so "this pattern is not on the plain grid" is

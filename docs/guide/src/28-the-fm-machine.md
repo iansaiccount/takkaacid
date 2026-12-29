@@ -17,9 +17,10 @@ under the heading, its `RATE`, `DEPTH` and `RETRIG` dials across the middle, and
 lit at launch; off gives zero modulation while the phase keeps running, and it is saved with the device, old sessions
 opening it `ON`). The patch select button sits at the left of the `DEVICE` box's top row, with the `TR` transpose selector
 to its right. The performance row is the shared three-box one ([`10-performance-row`](10-performance-row.md)): `DEVICE` on
-the left (its patch heading and `TR` selector on top; no face keys on the FM machine), `PATTERN` in the middle (small
-`CLEAR`, the `GRID` and `OCT` selectors, `SHUFFLE` and `REVERSE`), and the bordered `RANDOM` box at the right holding
-`REPEAT RANDOM` and `BARS` in its top row, `NOW`, `DENSITY` (`50%`) and `SCALE` (`CHROM`) in its bottom row, and the
+the left (its patch heading and `TR` selector on top; no face keys on the FM machine), `PATTERN` in the middle (`COPY`
+and `PASTE` in its heading spares, the `GRID` and `OCT` selectors on top, `SHUFFLE`, `CLEAR` and `REVERSE` below), and the
+bordered `RANDOM` box at the right holding
+`REPEAT RANDOM` and `BARS` in its top row, `NOW`, `DENSITY` (`50%`) and the `SCALE` picker (`CHROM`) in its bottom row, and the
 per-device `MONO`/`POLY` mode key at the bottom-left under the heading (`POLY` unlit at launch, `MONO` lit), learnable as
 the device-scoped `ROLL MODE` toggle; each device keeps its own `DENSITY`, `SCALE` and mode.
 

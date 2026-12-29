@@ -56,8 +56,8 @@ Each device is a whole machine, not a subset of one:
   eight banks of eight;
 - its own **seven knobs** and volume;
 - its own **shuffle**, its own octave transpose (`OCT` selector), its own transpose selector (`TR`) and grid selector,
-  and its own `RANDOM` settings — `NOW`, `DENSITY`, `SCALE` and, on the seven chord-generating kinds, the `MONO`/`POLY`
-  mode key;
+  and its own `RANDOM` settings — `NOW`, `DENSITY`, `SCALE` (or the drum machine's `SWAP` and `RESET`) and, on the seven
+  chord-generating kinds, the `MONO`/`POLY` mode key;
 - its own **MIDI inputs** — which of the open ports it hears, on which channel, and whether it plays notes or only answers
   controllers (that is its card's business, [`19-a-devices-card`](19-a-devices-card.md));
 - its own **name**, and its own **colour**.
@@ -145,7 +145,7 @@ into any session: the `RACKS` chip on `BANKS` saves one, lists the ones you have
 ([`12-songs-and-demos`](12-songs-and-demos.md#what-each-kind-of-row-does) is the row, and the strip beside it).
 
 How the machines sit together — each one's level, where it is in the image, and how much of it goes into a reverb — is
-the mixing console's: `MIX` on the switch row ([`24-the-mixer`](24-the-mixer.md)). A rack file carries those positions with
+the mixing console's: `MIX` in the bottom action row ([`24-the-mixer`](24-the-mixer.md)). A rack file carries those positions with
 it, so recalling one recalls the mix as well as the machines.
 
 Hovering a cell's name explains the cell — click to put that machine on the panel, drag to move it in the rack — and its

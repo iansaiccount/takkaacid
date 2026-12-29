@@ -101,9 +101,10 @@ the ordinary `Knob` targets, and none of the shipped templates maps the LFO cont
 teach their four amp-envelope dials as `AMP ATTACK`, `AMP DECAY`, `AMP SUSTAIN` and `AMP RELEASE` (each an explicit amp
 target with pickup); the shipped templates do not map them, so learn them with `LEARN`.
 
-**`RANDOM` box.** Every control in the `RANDOM` box is a device-scoped target in `PATTERN MAPPINGS`: `REPEAT RANDOM` and
-the `POLY`/`MONO` mode key (`ROLL MODE` in the mapping browser, offered on the seven chord-generating faces) are toggles;
-`BARS` (1–16) and `SCALE` (the six scales) are selectors with pickup, a CC setting the position and a Note stepping to the
+**`RANDOM` box.** Every control in the `RANDOM` box is a device-scoped target in `PATTERN MAPPINGS`: `REPEAT RANDOM`, the
+`POLY`/`MONO` mode key (`ROLL MODE` in the mapping browser, offered on the seven chord-generating faces) and the drum
+machine's `SWAP` are toggles; the drums' `SWAP RESET` is a trigger;
+`BARS` (1–16) and `SCALE` (the sixteen scales) are selectors with pickup, a CC setting the position and a Note stepping to the
 next entry; `DENSITY` is a dial with pickup; and `NOW` is a trigger that rolls the bound device's pattern at once from
 that device's own `DENSITY`, `SCALE` and mode — on the selected device the face follows, clamps its step selection, disarms
 a pending `CLEAR` and cancels step entry, while an explicit `DEV n` binding rolls that device without moving the focus or
