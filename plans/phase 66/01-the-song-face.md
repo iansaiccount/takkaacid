@@ -513,4 +513,13 @@ git commit -m "docs: guide for the song face layout and inline automation"
   the automation picker card, but the `ENV` picker uses the same `auto_picker_key`; it now draws the same opaque
   card over the lanes so its keys are not painted over bare lanes, while its `CLIP ENVELOPE` title stays on the
   strip panel. No Task 3 work done.
-- [ ] Task 3 — guide prose and pins.
+- [x] Task 3 — guide prose and pins. Updated `docs/guide/src/30-song-and-timeline.md`: the intro now describes the face
+  filling the middle of the panel, always all eight lane slots at a fixed height, the `RACK` row as its own lane with
+  its `AUTO` arm, the taller clip selection band, the inline automation/clip-envelope strip that never hides the track
+  list and the picker card over the lanes; the `## Automation` and `## Clip envelopes` sections describe the strip and
+  card (including the lane-list window and the no-clip case) while keeping every existing pinned word. Added the five
+  new pins to the Song fact list in `docs/guide/check.sh` (`all eight lane slots`, `fixed height`, `` `RACK` row is
+  its own lane ``, `never hide the track list`, `picker card`); no pins removed, no screenshot or `img/README.md`
+  change. Verified against `rust/crates/acid-app/src/ui/timeline.rs`. Evidence: `./docs/guide/check.sh` -> `guide: ok`;
+  `cargo nextest run --workspace` (3157 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings`,
+  `cargo fmt --check` all green. No Rust code changed; Task 3 complete.
