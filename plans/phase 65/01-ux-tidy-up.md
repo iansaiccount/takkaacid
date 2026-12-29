@@ -358,7 +358,12 @@ guide and screenshot recipe.
   lit); player rulings recorded above.
 - [x] Plan written (2026-12-29), phase 65 overview created, drum step sequencer revisit added to
   `plans/future/wishlist.md`.
-- [ ] Task 1 — scale catalogue and RANDOM scale picker.
+- [x] Task 1 — scale catalogue and RANDOM scale picker: `Scale` grew to 16 entries (ten appended after
+  `MajorPentatonic`, saved bytes 0..15 pinned, `harmony_members` exhaustive); `RandomBoxLayout::scale_picker` is the
+  42-design-px arrow selector (`random-scale-up`/`random-scale-down`/`random-scale-display`) wrapping all 16 scales;
+  `PanelState::scale_knob`, `scale_position`/`scale_from_position` and the `snap_to_detent` plumbing removed. Tests in
+  `ui/scale.rs`, `tests/random_box_live.rs`, `tests/perform_live.rs`, `tests/performance.rs`, `tests/persist.rs`;
+  gates green: `cargo nextest run --workspace` (3091 passed, 1 skipped), clippy `-D warnings`, `cargo fmt --check`.
 - [ ] Task 2 — bottom action row, layout bands, PATTERN box actions.
 - [ ] Task 3 — drum boxes, dial row, filter picker, kit picker, SWAP/RESET keys.
 - [ ] Task 4 — drum SWAP mapping engine, labels and face resolution.

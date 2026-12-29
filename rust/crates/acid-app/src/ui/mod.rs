@@ -449,12 +449,6 @@ pub struct PanelState {
     pub settings: settings::Settings,
     /// Set by the card, consumed by `main` on the next frame.
     pub settings_request: Option<settings::Request>,
-    /// The SCALE knob's position while a drag is in flight, `0.0..=1.0`; `None` at rest, when the focused device's
-    /// `SharedState` is the one truth for the scale and the knob sits on its detent. `draw_panel` clears it when the
-    /// panel switches devices, because the position belongs to the device that was being turned; once the hand lets go,
-    /// the position snaps to a detent, is written to `SharedState`, and the field rests again. Keeping it out of
-    /// [`PanelEdit`] is what keeps it temporary instead of a second per-device copy of the scale.
-    pub scale_knob: Option<f32>,
     /// The strip: one cell per device, and which of them is on the panel. `main` fills it from the rack every frame, the
     /// way `pattern` is filled from the device's state, because the panel paints and never owns the list.
     pub strip: strip::Strip,
@@ -675,7 +669,6 @@ impl Default for PanelState {
             settings_open: false,
             settings: settings::Settings::default(),
             settings_request: None,
-            scale_knob: None,
             strip: strip::Strip::default(),
             strip_drag: None,
             // The rack's mirror: empty until `main` fills it, which is what a panel built by a test sees too. The global mix is
@@ -1242,9 +1235,6 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             },
         };
         state.load_edit(arriving);
-        // The scale knob's transient drag position belongs to the device that was on the panel; the arriving device
-        // starts at rest on its own `SharedState` scale.
-        state.scale_knob = None;
     }
     let window = ui.max_rect();
     let roll_open = kind.has_roll() && state.roll && !state.mixer;

@@ -3901,7 +3901,7 @@ fn random_box_targets_learn_from_cc_and_note_and_drive_their_device() {
     assert_eq!(shared.repeat_random_bars(), 6);
     let _ = performance::apply(rack.performance(), &bus, "any", note(false));
 
-    // SCALE is a 6-entry selector: the same pickup rule, and a note steps to the next scale.
+    // SCALE is a 16-entry selector: the same pickup rule, and a note steps to the next scale, wrapping past the last.
     let scale = target(RandomBoxControl::Scale);
     cc_map(&rack, vec![(13, scale)]);
     assert_eq!(shared.random_scale(), Scale::Chromatic);
@@ -3914,7 +3914,11 @@ fn random_box_targets_learn_from_cc_and_note_and_drive_their_device() {
     assert!(apply_cc(&rack, "any", 0, 13, 0));
     assert_eq!(shared.random_scale(), Scale::Chromatic);
     assert!(apply_cc(&rack, "any", 0, 13, 43));
-    assert_eq!(shared.random_scale(), Scale::Minor, "CC 43 selects entry 2");
+    assert_eq!(
+        shared.random_scale(),
+        Scale::MajorPentatonic,
+        "CC 43 selects entry 5 of the sixteen-entry catalogue"
+    );
     install_note(&rack, 60, scale);
     assert!(performance::apply(
         rack.performance(),
@@ -3924,8 +3928,22 @@ fn random_box_targets_learn_from_cc_and_note_and_drive_their_device() {
     ));
     assert_eq!(
         shared.random_scale(),
-        Scale::Dorian,
+        Scale::Phrygian,
         "a Note press steps SCALE forward"
+    );
+    let _ = performance::apply(rack.performance(), &bus, "any", note(false));
+
+    shared.set_random_scale(Scale::HalfWholeDiminished);
+    assert!(performance::apply(
+        rack.performance(),
+        &bus,
+        "any",
+        note(true)
+    ));
+    assert_eq!(
+        shared.random_scale(),
+        Scale::Chromatic,
+        "a Note press steps past the last scale back to the first"
     );
     let _ = performance::apply(rack.performance(), &bus, "any", note(false));
 

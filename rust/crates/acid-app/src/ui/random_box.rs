@@ -2,7 +2,7 @@
 //!
 //! One LFO box wide and two LFO boxes tall, right-aligned in the performance band and flush with it:
 //! `REPEAT RANDOM` and `BARS` across its top row on the same inset visual band as an LFO box's dials, and the
-//! right-aligned bottom row holding `NOW` (under `REPEAT RANDOM`, the same height), `DENSITY` and the scale dial
+//! right-aligned bottom row holding `NOW` (under `REPEAT RANDOM`, the same height), `DENSITY` and the scale picker
 //! (CHOPPER's `AMOUNT`). `DRUMS` has no section; the CHOPPER's `RESET` lives in the `PATTERN` box.
 
 use std::sync::Arc;
@@ -11,7 +11,6 @@ use eframe::egui::{self, Pos2, Rect, Ui, vec2};
 
 use crate::chopper_control::ChopperControl;
 use crate::device::DeviceKind;
-use crate::knobs::snap_to_detent;
 use crate::random_control::RandomBoxControl;
 use crate::repeat_random_control;
 use crate::state::SharedState;
@@ -26,8 +25,10 @@ use super::{
 ///
 /// `outer` is the bordered box; the rest are the key or cell rect each control is drawn in. `now` is the `NOW`
 /// key rect — the same height as `repeat_random`, centred in the bottom row's first cell — while `density` and
-/// `scale` are their cells. `mode` is the MONO/POLY key at the bottom-left of the heading column, empty on the faces
-/// that do not roll chords and on `DRUMS`. `outer` is an empty rect on `DRUMS`.
+/// `scale` are their cells. `scale_picker` is the 42-design-px-high arrow selector centred in the `scale` cell,
+/// empty on the CHOPPER (whose `AMOUNT` dial fills the cell) and on `DRUMS`. `mode` is the MONO/POLY key at the
+/// bottom-left of the heading column, empty on the faces that do not roll chords and on `DRUMS`. `outer` is an empty
+/// rect on `DRUMS`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RandomBoxLayout {
     pub outer: Rect,
@@ -37,6 +38,7 @@ pub struct RandomBoxLayout {
     pub now: Rect,
     pub density: Rect,
     pub scale: Rect,
+    pub scale_picker: Rect,
     pub mode: Rect,
 }
 
@@ -49,6 +51,7 @@ fn empty() -> RandomBoxLayout {
         now: Rect::NOTHING,
         density: Rect::NOTHING,
         scale: Rect::NOTHING,
+        scale_picker: Rect::NOTHING,
         mode: Rect::NOTHING,
     }
 }
@@ -85,6 +88,25 @@ pub fn layout(l: &layout::PanelLayout, kind: DeviceKind) -> RandomBoxLayout {
                 vec2(bars_width, section.main_top.height()),
             );
             let bottom_cells = section_box::cells(section.main_bottom, 3);
+            let scale_cell = bottom_cells[2];
+            let scale_picker = match kind {
+                DeviceKind::Drums | DeviceKind::Chopper => Rect::NOTHING,
+                DeviceKind::Acid
+                | DeviceKind::Sampler
+                | DeviceKind::PolySampler
+                | DeviceKind::Fm
+                | DeviceKind::Junior
+                | DeviceKind::Texzy
+                | DeviceKind::Ceazy
+                | DeviceKind::Corgy
+                | DeviceKind::RePlayer => {
+                    let height = (boxed::DIAL_BAND_HEIGHT * unit).min(scale_cell.height());
+                    Rect::from_min_size(
+                        Pos2::new(scale_cell.left(), scale_cell.center().y - height * 0.5),
+                        vec2(scale_cell.width(), height),
+                    )
+                }
+            };
             let now_cell = bottom_cells[0];
             let now_height = repeat_random.height();
             let now = Rect::from_min_size(
@@ -116,7 +138,8 @@ pub fn layout(l: &layout::PanelLayout, kind: DeviceKind) -> RandomBoxLayout {
                 bars,
                 now,
                 density: bottom_cells[1],
-                scale: bottom_cells[2],
+                scale: scale_cell,
+                scale_picker,
                 mode,
             }
         }
@@ -216,15 +239,14 @@ pub(super) fn draw(
         }
     }
 
-    // SCALE snaps on release, never mid-drag: a frame-by-frame snap pulls the position back onto the detent it
-    // started from, and a slow drag could never cross a midpoint. A chopper has no scale — its RANDOM rolls slice
-    // notes — so the scale cell is the chopper's AMOUNT dial instead, while its RESET key lives in the PATTERN box.
+    // A chopper has no scale — its RANDOM rolls slice notes — so its scale cell is the AMOUNT dial instead, while its
+    // RESET key lives in the PATTERN box. Drums have no scale or RANDOM box at all.
     match kind {
         DeviceKind::Chopper => {
             draw_chopper_amount(state, shared, ui, b.scale, band_height, s, p);
         }
+        DeviceKind::Drums => {}
         DeviceKind::Acid
-        | DeviceKind::Drums
         | DeviceKind::Sampler
         | DeviceKind::PolySampler
         | DeviceKind::Fm
@@ -233,61 +255,7 @@ pub(super) fn draw(
         | DeviceKind::Ceazy
         | DeviceKind::Corgy
         | DeviceKind::RePlayer => {
-            // At rest the knob sits on the device's own scale; while a drag is in flight the transient position lives in
-            // `PanelState::scale_knob` so the knob can travel between detents. The scale is only published once the hand
-            // lets go (or the wheel/double-click moves it), snapped to a catalogue entry.
-            let scale_target = RandomBoxControl::Scale.learn_target(face);
-            let current = shared.random_scale();
-            let resting = scale::scale_position(current);
-            let mut position = if learning {
-                resting
-            } else {
-                state.scale_knob.unwrap_or(resting)
-            };
-            let response = perform_knob(
-                ui,
-                b.scale,
-                band_height,
-                s,
-                "scale",
-                current.name(),
-                &mut position,
-                p,
-            );
-            learn::hover_tip_value(
-                &response,
-                state,
-                tips::random_scale_tip(kind, shared.random_mode()),
-                scale_target,
-                || scale::scale_from_position(position).name().to_string(),
-            );
-            if let Some(outline) = learn::outline(state.learn, &state.performance, scale_target) {
-                panel::learn_highlight(ui.painter(), b.scale, s, p, outline);
-            }
-            if learning {
-                let performance = Arc::clone(&state.performance);
-                controls::learn_pick(
-                    ui,
-                    state,
-                    &performance,
-                    "learn-random-scale",
-                    b.scale,
-                    scale_target,
-                );
-            } else if response.dragged() {
-                state.scale_knob = Some(position.clamp(0.0, 1.0));
-            } else if state.scale_knob.is_some() || (position - resting).abs() > f32::EPSILON {
-                let snapped = scale::scale_from_position(snap_to_detent(
-                    position.clamp(0.0, 1.0),
-                    scale::scale_from_position,
-                    scale::scale_position,
-                ));
-                state.scale_knob = None;
-                if snapped.index() != current.index() {
-                    shared.set_random_scale(snapped);
-                    state.dirty = true;
-                }
-            }
+            draw_scale_picker(kind, state, shared, ui, b, s, p);
         }
     }
 
@@ -315,6 +283,72 @@ pub(super) fn draw(
         } else {
             super::actions::randomise(state, shared);
         }
+    }
+}
+
+/// The `SCALE` picker: two stacked arrow keys stepping through `Scale::ALL` with wrapping ends and a value well
+/// showing the scale's short name and the `SCALE` caption. Learnable as `RandomBox { control: Scale }`.
+fn draw_scale_picker(
+    kind: DeviceKind,
+    state: &mut PanelState,
+    shared: &SharedState,
+    ui: &mut Ui,
+    b: RandomBoxLayout,
+    s: f32,
+    p: &theme::Palette,
+) {
+    let current = shared.random_scale();
+    let selector = arrow_selector::layout(b.scale_picker);
+    let target = RandomBoxControl::Scale.learn_target(state.face_device());
+    let learning = learn::active(state.learn);
+    let performance = Arc::clone(&state.performance);
+    let tip = tips::random_scale_tip(kind, shared.random_mode());
+    let mut delta = None;
+    for (step, rect, up, key_id) in [
+        (1i8, selector.up, true, "random-scale-up"),
+        (-1i8, selector.down, false, "random-scale-down"),
+    ] {
+        let response = ui.interact(rect, ui.scope_id().with(key_id), egui::Sense::CLICK);
+        let scale = transport::key_scale(rect);
+        arrow_selector::paint_arrow(ui.painter(), rect, up, response.hovered(), scale, p);
+        learn::hover_tip(&response, state, tip, target);
+        if response.clicked() {
+            if learning {
+                learn::pick(state, &performance, target);
+            } else {
+                delta = Some(step);
+            }
+        }
+    }
+    let display_response = ui.interact(
+        selector.display,
+        ui.scope_id().with("random-scale-display"),
+        egui::Sense::hover(),
+    );
+    learn::hover_tip(&display_response, state, tip, target);
+    if display_response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    arrow_selector::paint_well(
+        ui.painter(),
+        selector.display,
+        current.name(),
+        p.silkscreen,
+        "SCALE",
+        s,
+        p,
+    );
+    if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
+        panel::learn_highlight(ui.painter(), b.scale_picker, s, p, outline);
+    }
+    let Some(delta) = delta else {
+        return;
+    };
+    let len = scale::Scale::ALL.len() as isize;
+    let next_index = (current.index() as isize + isize::from(delta)).rem_euclid(len) as usize;
+    if next_index != current.index() {
+        shared.set_random_scale(scale::Scale::ALL[next_index]);
+        state.dirty = true;
     }
 }
 

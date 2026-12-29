@@ -80,6 +80,7 @@ fn the_random_box_is_one_lfo_box_wide_and_two_tall_on_every_non_drum_face() {
             assert_eq!(b.now, Rect::NOTHING);
             assert_eq!(b.density, Rect::NOTHING);
             assert_eq!(b.scale, Rect::NOTHING);
+            assert_eq!(b.scale_picker, Rect::NOTHING);
             assert_eq!(b.mode, Rect::NOTHING, "{kind:?} has no mode key");
 
             let (mut panel, shared) = face(kind);
@@ -131,6 +132,12 @@ fn the_random_box_is_one_lfo_box_wide_and_two_tall_on_every_non_drum_face() {
         assert!(b.outer.contains_rect(b.now));
         assert!(b.outer.contains_rect(b.density));
         assert!(b.outer.contains_rect(b.scale));
+        assert!(
+            b.scale_picker == Rect::NOTHING || b.scale.contains_rect(b.scale_picker),
+            "{kind:?}: the scale picker escapes its cell: {:?} in {:?}",
+            b.scale_picker,
+            b.scale
+        );
         let lfo_extras = boxed::rects(rows.lfo[0].area).extras[0];
         if kind.random_chords() {
             assert!(
@@ -300,10 +307,13 @@ fn the_random_box_is_one_lfo_box_wide_and_two_tall_on_every_non_drum_face() {
             "{kind:?}: the density dial's value is not in its bottom-row cell"
         );
         match kind {
-            DeviceKind::Chopper => assert!(
-                centre_in(b.scale, "AMOUNT"),
-                "CHOPPER: AMOUNT is not in the box's scale cell"
-            ),
+            DeviceKind::Chopper => {
+                assert_eq!(b.scale_picker, Rect::NOTHING);
+                assert!(
+                    centre_in(b.scale, "AMOUNT"),
+                    "CHOPPER: AMOUNT is not in the box's scale cell"
+                );
+            }
             DeviceKind::Acid
             | DeviceKind::Sampler
             | DeviceKind::PolySampler
@@ -312,10 +322,18 @@ fn the_random_box_is_one_lfo_box_wide_and_two_tall_on_every_non_drum_face() {
             | DeviceKind::Texzy
             | DeviceKind::Ceazy
             | DeviceKind::Corgy
-            | DeviceKind::RePlayer => assert!(
-                centre_in(b.scale, shared.random_scale().name()),
-                "{kind:?}: the scale caption is not in its bottom-row cell"
-            ),
+            | DeviceKind::RePlayer => {
+                assert!(
+                    centre_in(b.scale, shared.random_scale().name()),
+                    "{kind:?}: the scale name is not in its bottom-row cell"
+                );
+                assert!(
+                    placed.iter().any(|(rect, text)| {
+                        text == "SCALE" && b.scale_picker.contains_rect(*rect)
+                    }),
+                    "{kind:?}: the SCALE caption is not in the picker well"
+                );
+            }
             DeviceKind::Drums => unreachable!(),
         }
         let in_box: Vec<String> = placed
@@ -598,11 +616,12 @@ fn repeat_random_and_bars_work_from_their_box_cells() {
 }
 
 #[test]
-fn the_box_dials_write_the_focused_devices_density_and_scale() {
+fn the_box_controls_write_the_focused_devices_density_and_scale() {
     let screen_rect = design_screen();
     let (mut panel, shared) = face(DeviceKind::Acid);
     let ctx = Context::default();
     let b = random_box::layout(&layout(screen_rect), DeviceKind::Acid);
+    let scale_selector = arrow_selector::layout(b.scale_picker);
 
     let before_density = shared.random_density();
     panel.dirty = false;
@@ -622,24 +641,20 @@ fn the_box_dials_write_the_focused_devices_density_and_scale() {
 
     let before_scale = shared.random_scale();
     panel.dirty = false;
-    drag(
+    click_in(
         &ctx,
         screen_rect,
         &mut panel,
         &shared,
-        b.scale.center(),
-        30.0,
+        scale_selector.up.center(),
+        Modifiers::default(),
     );
     assert_ne!(
         shared.random_scale(),
         before_scale,
-        "the SCALE dial in the box turns the device"
+        "the SCALE picker in the box steps the device forward"
     );
     assert!(panel.dirty);
-    assert!(
-        panel.scale_knob.is_none(),
-        "once the hand lets go the knob rests on the device's snapped scale"
-    );
 }
 
 #[test]
@@ -669,6 +684,7 @@ fn the_box_dials_read_and_write_the_focused_devices_state() {
     panel.strip.selected = 0;
     let ctx = Context::default();
     let b = random_box::layout(&layout(screen_rect), DeviceKind::Acid);
+    let scale_selector = arrow_selector::layout(b.scale_picker);
 
     let frame = run_frame(&ctx, screen_rect, &mut panel, &first, vec![]);
     let texts = painted_text(&frame);
@@ -698,7 +714,7 @@ fn the_box_dials_read_and_write_the_focused_devices_state() {
         "the other device's density stays put"
     );
 
-    // Switch devices: the dials read the arriving device's own state and the scale knob starts at rest.
+    // Switch devices: the dials and picker read the arriving device's own state.
     panel.strip.selected = 1;
     let frame = run_frame(&ctx, screen_rect, &mut panel, &second, vec![]);
     let texts = painted_text(&frame);
@@ -710,23 +726,19 @@ fn the_box_dials_read_and_write_the_focused_devices_state() {
         texts.iter().any(|line| line == "DORIAN"),
         "the second device's scale is on the dial: {texts:?}"
     );
-    assert!(
-        panel.scale_knob.is_none(),
-        "the arriving device's scale knob starts at rest"
-    );
 
-    drag(
+    click_in(
         &ctx,
         screen_rect,
         &mut panel,
         &second,
-        b.scale.center(),
-        20.0,
+        scale_selector.up.center(),
+        Modifiers::default(),
     );
     assert_ne!(
         second.random_scale(),
         acid_app::ui::scale::Scale::Dorian,
-        "the SCALE dial turns the focused device"
+        "the SCALE picker steps the focused device"
     );
     assert_eq!(
         first.random_scale(),
@@ -1119,24 +1131,37 @@ fn every_random_box_control_wears_a_learn_outline_and_picks_without_acting() {
     let (mut panel, shared) = face(DeviceKind::Acid);
     let b = random_box::layout(&l, DeviceKind::Acid);
     let selector = arrow_selector::layout(b.bars);
-    let controls: Vec<(RandomBoxControl, Rect, f32)> = vec![
-        (RandomBoxControl::RepeatRandom, b.repeat_random, s),
+    let scale_selector = arrow_selector::layout(b.scale_picker);
+    let controls: Vec<(RandomBoxControl, Rect, f32, Pos2)> = vec![
+        (
+            RandomBoxControl::RepeatRandom,
+            b.repeat_random,
+            s,
+            b.repeat_random.center(),
+        ),
         (
             RandomBoxControl::Bars,
             selector.up,
             transport::key_scale(selector.up),
+            selector.up.center(),
         ),
         (
             RandomBoxControl::Bars,
             selector.down,
             transport::key_scale(selector.down),
+            selector.down.center(),
         ),
-        (RandomBoxControl::Now, b.now, s),
-        (RandomBoxControl::Density, b.density, s),
-        (RandomBoxControl::Scale, b.scale, s),
+        (RandomBoxControl::Now, b.now, s, b.now.center()),
+        (RandomBoxControl::Density, b.density, s, b.density.center()),
+        (
+            RandomBoxControl::Scale,
+            b.scale_picker,
+            s,
+            scale_selector.up.center(),
+        ),
     ];
     let pattern_before = shared.pattern();
-    for (control, rect, rect_scale) in controls {
+    for (control, rect, rect_scale, at) in controls {
         let target = control.learn_target(panel.face_device());
         learn::cancel(&panel.performance);
         panel.learn = Step::Choosing;
@@ -1163,7 +1188,7 @@ fn every_random_box_control_wears_a_learn_outline_and_picks_without_acting() {
             screen_rect,
             &mut panel,
             &shared,
-            rect.center(),
+            at,
             Modifiers::default(),
         );
         assert_eq!(
@@ -1271,7 +1296,7 @@ fn random_box_hover_keeps_dynamic_tips_and_mapped_detail_during_learn() {
         (
             RandomBoxControl::Scale,
             45,
-            b.scale.center(),
+            b.scale_picker.center(),
             "Which notes NOW",
         ),
     ];
@@ -1308,5 +1333,178 @@ fn random_box_hover_keeps_dynamic_tips_and_mapped_detail_during_learn() {
             "{control:?} shows mapped detail ({mapped}): {seen:?}"
         );
         assert_eq!(target.label(), format!("DEV 1 {}", control.label()));
+    }
+}
+
+#[test]
+fn the_scale_picker_is_a_42_design_px_arrow_selector_in_the_scale_cell_at_every_scale() {
+    for window in [
+        Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * 0.65),
+        design_screen(),
+        Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * 1.6),
+    ] {
+        let l = layout(window);
+        let band = l.perform_top.union(l.perform);
+        let unit = band.height() / layout::PERFORM_BAND_HEIGHT;
+        for kind in DeviceKind::ALL {
+            let b = random_box::layout(&l, kind);
+            match kind {
+                DeviceKind::Drums | DeviceKind::Chopper => {
+                    assert_eq!(
+                        b.scale_picker,
+                        Rect::NOTHING,
+                        "{kind:?} at {window:?}: has no scale picker"
+                    );
+                }
+                DeviceKind::Acid
+                | DeviceKind::Sampler
+                | DeviceKind::PolySampler
+                | DeviceKind::Fm
+                | DeviceKind::Junior
+                | DeviceKind::Texzy
+                | DeviceKind::Ceazy
+                | DeviceKind::Corgy
+                | DeviceKind::RePlayer => {
+                    assert!(
+                        (b.scale_picker.height() - 42.0 * unit).abs() < 0.05,
+                        "{kind:?} at {window:?}: the scale picker is {} high, not 42 design px",
+                        b.scale_picker.height()
+                    );
+                    assert!(
+                        (b.scale_picker.width() - b.scale.width()).abs() < 0.05,
+                        "{kind:?} at {window:?}: the scale picker is not the cell's full width"
+                    );
+                    assert!(
+                        (b.scale_picker.left() - b.scale.left()).abs() < 0.05
+                            && (b.scale_picker.right() - b.scale.right()).abs() < 0.05,
+                        "{kind:?} at {window:?}: the scale picker is not flush with its cell"
+                    );
+                    assert!(
+                        (b.scale_picker.center().y - b.scale.center().y).abs() < 0.05,
+                        "{kind:?} at {window:?}: the scale picker is not centred in its cell"
+                    );
+                    assert!(b.scale.contains_rect(b.scale_picker));
+                    let selector = arrow_selector::layout(b.scale_picker);
+                    for piece in [selector.up, selector.down, selector.display] {
+                        assert!(
+                            b.scale_picker.contains_rect(piece),
+                            "{kind:?} at {window:?}: a scale arrow/well escapes the picker"
+                        );
+                    }
+                    assert!(!selector.up.intersects(selector.down));
+                    assert!(!selector.up.intersects(selector.display));
+                    assert!(!selector.down.intersects(selector.display));
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn the_scale_arrows_step_through_all_sixteen_scales_and_wrap() {
+    use acid_app::ui::scale::Scale;
+
+    let screen_rect = design_screen();
+    let (mut panel, shared) = face(DeviceKind::Acid);
+    let ctx = Context::default();
+    let b = random_box::layout(&layout(screen_rect), DeviceKind::Acid);
+    let selector = arrow_selector::layout(b.scale_picker);
+    run_in(&ctx, screen_rect, &mut panel, &shared, vec![]);
+
+    assert_eq!(shared.random_scale(), Scale::Chromatic);
+    for (step, expected) in Scale::ALL
+        .iter()
+        .cycle()
+        .skip(1)
+        .take(Scale::ALL.len())
+        .enumerate()
+    {
+        panel.dirty = false;
+        click_in(
+            &ctx,
+            screen_rect,
+            &mut panel,
+            &shared,
+            selector.up.center(),
+            Modifiers::default(),
+        );
+        assert_eq!(
+            shared.random_scale(),
+            *expected,
+            "up step {step} lands on the next catalogue entry"
+        );
+        assert!(panel.dirty, "up step {step} marks the session dirty");
+    }
+    assert_eq!(
+        shared.random_scale(),
+        Scale::Chromatic,
+        "stepping up through every scale wraps back to CHROM"
+    );
+
+    panel.dirty = false;
+    click_in(
+        &ctx,
+        screen_rect,
+        &mut panel,
+        &shared,
+        selector.down.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(
+        shared.random_scale(),
+        Scale::HalfWholeDiminished,
+        "down from CHROM wraps to the last entry"
+    );
+    assert!(panel.dirty);
+    click_in(
+        &ctx,
+        screen_rect,
+        &mut panel,
+        &shared,
+        selector.down.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(
+        shared.random_scale(),
+        Scale::ALL[Scale::ALL.len() - 2],
+        "a second down steps to the previous entry"
+    );
+}
+
+#[test]
+fn the_scale_well_paints_the_scale_name_and_the_scale_caption() {
+    use acid_app::ui::scale::Scale;
+
+    let screen_rect = design_screen();
+    for kind in [
+        DeviceKind::Acid,
+        DeviceKind::Sampler,
+        DeviceKind::PolySampler,
+        DeviceKind::Fm,
+        DeviceKind::Junior,
+        DeviceKind::Texzy,
+        DeviceKind::Ceazy,
+        DeviceKind::Corgy,
+        DeviceKind::RePlayer,
+    ] {
+        let (mut panel, shared) = face(kind);
+        let ctx = Context::default();
+        let b = random_box::layout(&layout(screen_rect), kind);
+        shared.set_random_scale(Scale::Blues);
+        let output = run_frame(&ctx, screen_rect, &mut panel, &shared, vec![]);
+        let placed = painted_text_rects(&output);
+        let well = arrow_selector::layout(b.scale_picker).display;
+        assert!(
+            placed
+                .iter()
+                .any(|(rect, text)| text == "BLUES" && well.contains_rect(*rect)),
+            "{kind:?}: the scale name is not painted in the picker well: {placed:?}"
+        );
+        assert!(
+            placed
+                .iter()
+                .any(|(rect, text)| text == "SCALE" && well.contains_rect(*rect)),
+            "{kind:?}: the SCALE caption is not painted in the picker well: {placed:?}"
+        );
     }
 }

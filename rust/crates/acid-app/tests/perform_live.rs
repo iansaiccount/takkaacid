@@ -184,7 +184,7 @@ fn the_density_knob_sets_how_full_a_roll_is() {
 }
 
 #[test]
-fn the_scale_knob_snaps_to_a_catalogue_entry() {
+fn the_scale_picker_steps_to_a_catalogue_entry() {
     use acid_app::ui::scale::Scale;
 
     let ctx = Context::default();
@@ -192,14 +192,13 @@ fn the_scale_knob_snaps_to_a_catalogue_entry() {
     let mut panel = PanelState::default();
     assert_eq!(shared.random_scale(), Scale::Chromatic);
 
-    drag(&ctx, &mut panel, &shared, box_layout().scale.center(), 30.0);
+    let selector = acid_app::ui::arrow_selector::layout(box_layout().scale_picker);
+    click(&ctx, &mut panel, &shared, selector.up.center());
     assert_ne!(
         shared.random_scale(),
         Scale::Chromatic,
-        "the knob should have moved"
+        "the picker should have stepped"
     );
-    // The face rests on a detent, never between two scales; the transient drag position is cleared on release.
-    assert!(panel.scale_knob.is_none());
     assert!(panel.dirty);
 }
 

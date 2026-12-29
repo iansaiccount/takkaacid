@@ -585,6 +585,63 @@ fn sanitize_repairs_random_settings() {
         "a non-finite density lands on the launch default"
     );
     assert_eq!(state.devices[0].random.scale, 0);
+
+    state.devices[0].random.scale = 15;
+    sanitize(&mut state);
+    assert_eq!(
+        state.devices[0].random.scale, 15,
+        "the last scale byte survives sanitize"
+    );
+
+    state.devices[0].random.scale = 16;
+    sanitize(&mut state);
+    assert_eq!(
+        state.devices[0].random.scale, 15,
+        "the first byte past the catalogue clamps to the last scale"
+    );
+}
+
+#[test]
+fn every_saved_scale_byte_maps_back_to_its_scale_and_round_trips() {
+    let mut state = SavedState::default();
+    state.devices = vec![a_saved_device(1, "ACID 1", "ACID")];
+    for (byte, expected) in [
+        (0u8, Scale::Chromatic),
+        (1, Scale::Major),
+        (2, Scale::Minor),
+        (3, Scale::Dorian),
+        (4, Scale::MinorPentatonic),
+        (5, Scale::MajorPentatonic),
+        (6, Scale::Phrygian),
+        (7, Scale::Lydian),
+        (8, Scale::Mixolydian),
+        (9, Scale::Locrian),
+        (10, Scale::HarmonicMinor),
+        (11, Scale::MelodicMinor),
+        (12, Scale::PhrygianDominant),
+        (13, Scale::Blues),
+        (14, Scale::WholeTone),
+        (15, Scale::HalfWholeDiminished),
+    ] {
+        state.devices[0].random.scale = byte;
+        let rack = Rack::from_saved(&state);
+        assert_eq!(
+            rack.devices()[0].state.random_scale(),
+            expected,
+            "saved scale byte {byte}"
+        );
+    }
+
+    let rack = Rack::from_saved(&state);
+    for scale in Scale::ALL {
+        rack.devices()[0].state.set_random_scale(scale);
+        let saved = rack_to_saved(&rack);
+        assert_eq!(
+            saved.devices[0].random.scale as usize,
+            scale.index(),
+            "{scale:?} writes its catalogue byte"
+        );
+    }
 }
 
 #[test]
