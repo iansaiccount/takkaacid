@@ -152,7 +152,7 @@ bank: Arc<CorgyBank>)`, `set_patch`, `set_bank`, `set_amp_env(AmpEnvSettings)`, 
 is_reverse`, `midi_note_on/off`, `note_on/off`, `panic`, `note_off_all`, `sounding`, `pan` (0.0), `set_midi_fx`,
 `render`, `render_stereo`, `held_into`, `strike`, `release_note`, `token_active`, and `impl PolySurface`.
 
-- [ ] **Step 1: Failing tests.** `tests/corgy_machine.rs`: single mode 16 notes vs double 8 notes with
+- [x] **Step 1: Failing tests.** `tests/corgy_machine.rs`: single mode 16 notes vs double 8 notes with
   quietest/oldest stealing and `sounding` counts; two oscillators sound in double with detune/interval/octave
   shifting pitch (FFT/zero-crossing/rms bins); OSC2 delay start delays the second oscillator; non-resonant VDF
   cutoff lowers high-frequency energy, VDF EG sweeps cutoff, keyboard track/velocity change brightness; VDA EG
@@ -161,12 +161,12 @@ is_reverse`, `midi_note_on/off`, `note_on/off`, `panic`, `note_off_all`, `soundi
   sync/osc enables behave; mono assignment last-note and hold keeps notes after note-off; render finite non-zero
   audio, silent when idle/after panic; drums-mode raw byte falls back to single oscillator. `tests/corgy_no_alloc.rs`
   following `ceazy_no_alloc.rs` (allocation counter around blocked rendering, no lock). Run tests — FAIL.
-- [ ] **Step 2: Implement** engine: sample playback (zones, interpolation, loop), pitch generation, non-resonant
+- [x] **Step 2: Implement** engine: sample playback (zones, interpolation, loop), pitch generation, non-resonant
   2-pole LPF, 6-stage VDF/VDA envelopes, pitch EG, pitch/VDF MGs with delay/key sync/osc enables, velocity and
   keyboard tracking, OSC2 delay start, mono/hold, single 16 / double 8 allocation/stealing, shared ADSR override
   semantics, no allocations in render. Reuse `PolyPlayer`/`PolySurface` for the rack wrapper.
-- [ ] **Step 3: Run tests** — PASS; `cargo test -p acid-core` green.
-- [ ] **Step 4: Commit** — `feat(core): CORGY AI synthesis engine and poly machine`.
+- [x] **Step 3: Run tests** — PASS; `cargo test -p acid-core` green.
+- [x] **Step 4: Commit** — `feat(core): CORGY AI synthesis engine and poly machine`.
 
 ### Task 3: Self-authored starter bank, sample bank and bank catalogue (acid-app)
 
@@ -341,7 +341,11 @@ PIDs, leave none running); add `img/README.md` row + picture-session line.
   licence on SysexDB #1491); not bundled/committed, import seam supports player-supplied all-data dumps instead.
 - [x] Task 1 — core program model + SysEx codec (tests/corgy_program.rs + tests/corgy_sysex.rs, 22 tests;
   `cargo nextest run --workspace`, clippy and fmt check green)
-- [ ] Task 2 — core AI engine + poly machine
+- [x] Task 2 — core AI engine + poly machine (tests/corgy_machine.rs + tests/corgy_no_alloc.rs, 17 tests: 16 engine
+  tests covering 16/8-voice pools and stealing, two oscillators octave/interval/detune/delay, non-resonant VDF
+  cutoff/EG/key-track/velocity, 6-stage VDA EG, shared ADSR seed vs override, pitch/VDF MG delay/key-sync/osc enables,
+  mono/hold, drums fallback and the `Corgy` wrapper; no-alloc test; `cargo nextest run --workspace` (3023 passed),
+  clippy and fmt check green)
 - [ ] Task 3 — starter bank + sample bank + catalogue
 - [ ] Task 4 — device kind/state/renderer/save file
 - [ ] Task 5 — curated face + patch card

@@ -5,10 +5,14 @@
 //! [`sysex`] the 7-in-8 Korg framing for program, all-program and all-data
 //! dumps.
 
+pub mod engine;
+pub mod machine;
 pub mod multisound;
 pub mod program;
 pub mod sysex;
 
+pub use engine::CorgyBank;
+pub use machine::{Corgy, CorgyMachine};
 pub use multisound::Multisound;
 pub use program::{
     CorgyPatch, MgWave, Octave, OscMode, Oscillator, PROGRAM_LEN, PackedCorgyProgram, default_patch,
