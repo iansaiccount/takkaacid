@@ -32,7 +32,10 @@ they sound essentially the same. `QUALITY` is sampled at note-on, is saved with 
 and a session written before the key existed opens on `LIVE`. Only `SAMPLER`, `POLYSAMPLER` and `RE-PLAYER` have it; the
 CHOPPER has its own key and `DRUMS` is unaffected. What differs is the
 pattern: a `POLYSAMPLER` plays **notes** with a start, a duration in whole grid cells, a pitch, a velocity and an accent, and
-its middle band shows a mini preview of those notes instead of the step row. The `ROLL` key switches the knob and step bands to the
+its middle band shows a mini preview of those notes instead of the step row. That mini preview is the taller band: it starts
+ten design px below the knob band's effect boxes and ends ten design px above the three performance boxes, so the gaps
+above and below it are equal; the monophonic step row keeps its shorter band, and filling that space on those faces
+belongs to the next phase. The `ROLL` key switches the knob and step bands to the
 full roll, leaving the three performance boxes visible below it; click the mini preview and it opens the roll too. `ROLL`
 and `MIX` are alternative faces: opening one closes the other, and the `ROLL` key is lit while the roll is up. The `ROLL` key also appears on the `FM`, `JUNIOR`, `TEXZY`, `RE-PLAYER`, `CHOPPER`, `CEAZY` and `CORGY` faces, which share the roll ([`28-the-fm-machine`](28-the-fm-machine.md), [`31-the-junior`](31-the-junior.md), [`32-the-texzy`](32-the-texzy.md), [`35-the-re-player`](35-the-re-player.md), [`36-the-chopper`](36-the-chopper.md), [`37-the-ceazy`](37-the-ceazy.md), [`38-the-corgy`](38-the-corgy.md)).
 

@@ -260,7 +260,9 @@ effect tails and sets the transport to stopped immediately; nothing needs dismis
 
 **The panel's own keys:** the performance band has three bordered sections — `DEVICE` on the left, `PATTERN` in the middle
 and `RANDOM` on the right — on every face, in a 112 design px band above the bottom action row, with the step row and mini
-roll ending ten design px above it and a drum machine's grid doing the same. `DEVICE` holds the patch/sample/break heading button (on faces with one) — or,
+roll ending ten design px above it and a drum machine's grid doing the same. On a roll face the mini preview is taller,
+starting ten design px below the knob band's effect boxes so the gaps above and below it are equal; the monophonic step row
+keeps its shorter band. `DEVICE` holds the patch/sample/break heading button (on faces with one) — or,
 on `DRUMS`, the kit picker showing the current kit name and opening the kit browser, which is not learnable — and the
 BARS-style `TR` transpose selector in its top row, and the face's own keys in its bottom row (`STRETCH`/`QUALITY`, or
 `REPITCH`/`RESTART`/`STRETCH`/`QUALITY` on a RE-PLAYER; none on `DRUMS`); `PATTERN` holds `COPY` and `PASTE` in its
@@ -410,7 +412,9 @@ keys explain themselves on hover, and `EDIT`/`RENAME`/`CANCEL`/`SAVE`/`PREVIEW` 
 device card carries no `KIT` row.
 
 **The PolySampler's face.** `POLYSAMPLER` is the fourth kind: the sampler's dials, its `ADSR` box, patch box, LFOs, `STRETCH` (reading `TAPE` while off and `STRETCH` while lit) and `QUALITY` keys, three-box performance row and
-mixer strip, with a mini preview of the bar's notes in place of the step row and a **`ROLL`** key in the bottom action row. `ROLL`
+mixer strip, with a mini preview of the bar's notes in place of the step row and a **`ROLL`** key in the bottom action row.
+The mini preview fills the taller band from ten design px below the knob band's effect boxes to ten design px above the
+three performance boxes. `ROLL`
 swaps the knob and step bands for the roll — a 24-row, two-octave pitch view of the whole bar below a compact header with
 the `LEN` selector, a gutter of note names, whole-cell note blocks, a right-edge resize handle, a playhead wash and the
 gestures listed above — and leaves the three performance boxes visible and interactive below it. `ROLL` and `MIX` are mutually exclusive faces; clicking the mini preview also opens the roll. A note

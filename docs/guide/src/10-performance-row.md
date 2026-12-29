@@ -9,7 +9,9 @@ and **`RANDOM`** on the right — aligned with the knob band's three boxes (`ADS
 where your hand left it whichever of those faces is on the panel. On every face the three boxes sit in a 112
 design px band above the bottom action row; the keyboard and mini piano roll end ten design px above it, and so does the
 drum machine's grid ([`22-the-drum-machine`](22-the-drum-machine.md), [`26-the-sampler`](26-the-sampler.md),
-[`27-the-poly-sampler`](27-the-poly-sampler.md)).
+[`27-the-poly-sampler`](27-the-poly-sampler.md)). On a roll face the mini piano roll is the taller band: it starts ten
+design px below the knob band's effect boxes, so the gaps above and below it are equal; the monophonic step keyboard keeps
+its shorter band, and filling that space on those faces belongs to the next phase.
 
 The band is **112 design px** tall and each section is **one LFO box wide and two LFO boxes high (312 × 112 design px)**,
 flush with the band. Each title is in its section's top-left corner, the heading column down the left side; the controls

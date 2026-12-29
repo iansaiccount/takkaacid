@@ -5,7 +5,7 @@ use std::sync::Arc;
 use acid_app::clipboard::{self, Clip};
 use acid_app::device::{DeviceKind, Request, Scheme, Transport};
 use acid_app::state::SharedState;
-use acid_app::ui::layout::{layout, roll_area, scale};
+use acid_app::ui::layout::{drum_boxes, layout, roll_area, roll_preview_band, scale, step_cells};
 use acid_app::ui::random_box;
 use acid_app::ui::sample_stretch;
 use acid_app::ui::strip::StripCell;
@@ -279,6 +279,61 @@ fn the_face_without_roll_draws_the_preview_and_no_step_keys() {
             .any(|(rect, text)| l.steps.contains(rect.center())
                 && text.chars().all(|c| c.is_ascii_digit())),
         "the mini preview has no step numbers"
+    );
+}
+
+#[test]
+fn the_mini_preview_fills_the_band_between_the_knobs_and_the_boxes_with_equal_gaps() {
+    let ctx = Context::default();
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
+    shared.set_pattern(note_pattern());
+    let output = paint(&ctx, &mut panel, &shared);
+    let l = layout(screen());
+    let factor = l.panel.height() / theme::DESIGN_SIZE.y;
+    let preview = roll_preview_band(&l);
+    let top_gap = (preview.top() - l.knobs.area.bottom()) / factor;
+    let bottom_gap = (drum_boxes(&l).top() - preview.bottom()) / factor;
+    assert!((top_gap - 10.0).abs() < 0.05, "preview top gap: {top_gap}");
+    assert!(
+        (bottom_gap - 10.0).abs() < 0.05,
+        "preview bottom gap: {bottom_gap}"
+    );
+    assert!(
+        (top_gap - bottom_gap).abs() < 0.05,
+        "the preview's top and bottom gaps differ: {top_gap} vs {bottom_gap}"
+    );
+    assert!((preview.height() / factor - 164.0).abs() < 0.05);
+    assert!((preview.left() - l.knobs.area.left()).abs() < 0.01);
+    assert!((preview.right() - l.knobs.area.right()).abs() < 0.01);
+    assert!(
+        painted_rects(&output)
+            .iter()
+            .any(|(rect, colour)| *colour == theme::BLACK.well && *rect == preview),
+        "the preview paints its well over the full taller band"
+    );
+
+    // The monophonic step keyboard keeps the shorter `l.steps` band.
+    let (mut mono, mono_shared) = face(DeviceKind::Sampler);
+    let mono_output = paint(&ctx, &mut mono, &mono_shared);
+    let cells = step_cells(l.steps, mono.pattern.len());
+    let keycaps = painted_rects(&mono_output)
+        .iter()
+        .filter(|(rect, colour)| {
+            *colour == theme::BLACK.white_key && cells.iter().any(|cell| cell.contains_rect(*rect))
+        })
+        .count();
+    assert_eq!(
+        keycaps,
+        cells.len(),
+        "the mono step keyboard draws one keycap per step inside l.steps"
+    );
+    assert!(
+        !painted_rects(&mono_output).iter().any(|(rect, colour)| {
+            *colour == theme::BLACK.white_key
+                && rect.center().y > preview.top()
+                && rect.center().y < l.steps.top()
+        }),
+        "no mono step key reaches into the taller preview band above l.steps"
     );
 }
 

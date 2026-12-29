@@ -1280,7 +1280,15 @@ for fact in \
   'the boxes stay visible and interactive while the roll is open' \
   'Below the mini preview is the shared three-box performance row' \
   'Below the mini preview is the shared performance row' \
-  'The heading spares of the large `DEVICE`, `PATTERN` and `RANDOM` boxes sit on the bottom-row key line instead'; do
+  'The heading spares of the large `DEVICE`, `PATTERN` and `RANDOM` boxes sit on the bottom-row key line instead' \
+  'the gaps above and below it are equal' \
+  'the monophonic step keyboard keeps its shorter band' \
+  'filling that space there belongs to the next phase' \
+  'filling that space on those faces belongs to the next phase' \
+  'the monophonic step row keeps its shorter band' \
+  'That mini preview is the taller band: it starts ten design px below the knob band' \
+  'The mini preview fills the taller band from ten design px below the knob band' \
+  'On a roll face the mini preview is taller, starting ten design px below the knob band'; do
   grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
 done
 gone 'shorter band of their own' "the guide puts the boxes in a shorter band of their own"
@@ -1299,4 +1307,5 @@ gone 'Below those is the shared' "the guide puts the boxes directly under the LF
 gone 'hides the three boxes' "the guide says the expanded roll hides the three boxes"
 gone 'hides the boxes' "the guide says the expanded roll hides the boxes"
 gone 'the boxes disappear' "the guide says the boxes disappear with the roll open"
+gone 'puts a mini preview of its notes in that same band' "the guide puts the roll preview in the shorter step band"
 echo "guide: ok"

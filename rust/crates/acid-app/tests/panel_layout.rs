@@ -7,7 +7,8 @@
 
 use acid_app::ui::layout::{
     KNOB_BAND_HEIGHT, MIXER_STRIP_HEIGHT, box_columns, drum_boxes, knob_rows, layout, master_cell,
-    mixer_areas, mixer_column_width, mixer_strip_cells, perform_rows, roll_area, step_cells,
+    mixer_areas, mixer_column_width, mixer_strip_cells, perform_rows, roll_area, roll_preview_band,
+    step_cells,
 };
 use acid_app::ui::theme;
 use egui::{Pos2, Rect};
@@ -196,6 +197,53 @@ fn knob_hit_targets_stay_usable_at_the_smallest_size() {
             .iter()
             .all(|r| r.width() >= 40.0 && r.height() >= 40.0)
     );
+}
+
+/// The roll face's mini preview fills the band from ten design px below the knob band to ten design px above the three
+/// boxes, at the full content width and every scale, while the monophonic step keyboard keeps the shorter step band.
+#[test]
+fn the_roll_preview_band_fills_the_space_above_the_boxes_with_equal_gaps() {
+    for window in [
+        Rect::from_min_size(Pos2::ZERO, egui::vec2(700.0, 400.0)),
+        Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * 0.65),
+        Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE),
+        Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * 1.6),
+    ] {
+        let l = layout(window);
+        let factor = l.panel.height() / theme::DESIGN_SIZE.y;
+        let preview = roll_preview_band(&l);
+        let top = |rect: Rect| (rect.top() - l.panel.top()) / factor;
+        let bottom = |rect: Rect| (rect.bottom() - l.panel.top()) / factor;
+        assert!((preview.left() - l.knobs.area.left()).abs() < 0.01);
+        assert!((preview.right() - l.knobs.area.right()).abs() < 0.01);
+        assert!(
+            (top(preview) - 325.0).abs() < 0.5,
+            "preview top at {factor}x"
+        );
+        assert!(
+            (bottom(preview) - 489.0).abs() < 0.5,
+            "preview bottom at {factor}x"
+        );
+        assert!((preview.height() - 164.0 * factor).abs() < 0.05);
+        let top_gap = (preview.top() - l.knobs.area.bottom()) / factor;
+        let bottom_gap = (drum_boxes(&l).top() - preview.bottom()) / factor;
+        assert!(
+            (top_gap - 10.0).abs() < 0.05,
+            "preview top gap at {factor}x"
+        );
+        assert!(
+            (bottom_gap - 10.0).abs() < 0.05,
+            "preview bottom gap at {factor}x"
+        );
+        assert!(
+            (top_gap - bottom_gap).abs() < 0.05,
+            "preview gaps differ at {factor}x: {top_gap} vs {bottom_gap}"
+        );
+        assert!(preview.contains_rect(l.steps));
+        assert!((l.steps.height() - 80.0 * factor).abs() < 0.05);
+        assert!(!preview.intersects(drum_boxes(&l)));
+        assert!(!preview.intersects(l.actions));
+    }
 }
 
 /// The roll takes over the knob and step bands at both ends of the scale clamp, stopping above the three boxes so

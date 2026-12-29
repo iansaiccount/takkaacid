@@ -111,7 +111,7 @@ LFO1 etc.. We will work on what needs to appear for the monophonic synths there 
   design); update guide prose/pins for the taller preview and the equal gaps (monophonic keyboard unchanged until the
   next phase). No screenshots until the player approves.
 
-- [ ] **Task 4:** Add `layout::roll_preview_band`, use it for `roll::preview` on roll faces, update tests and guide
+- [x] **Task 4:** Add `layout::roll_preview_band`, use it for `roll::preview` on roll faces, update tests and guide
   pins/prose; run gates + guide check; update Progress; commit `feat(ui): make the mini piano roll fill the space above
   the boxes`.
 ## Non-goals
@@ -169,5 +169,20 @@ LFO1 etc.. We will work on what needs to appear for the monophonic synths there 
   `cargo nextest run --workspace` 3146 passed (1 skipped); `cargo clippy --workspace --all-targets -- -D warnings`
   clean; `cargo fmt --check` clean. No code, screenshots or `img/README.md` touched; player check-in still open before
   retaking photos.
-- [ ] Task 4 — taller mini piano roll preview for roll faces; monophonic keyboard unchanged until next phase; player
+- [x] Task 4 — taller mini piano roll preview for roll faces; monophonic keyboard unchanged until next phase; player
   check-in still open before photos.
+  `layout::roll_preview_band(l)` returns the full content width from `l.knobs.area.bottom() + gap` to
+  `l.steps.bottom()`, where `gap = drum_boxes(l).top() - l.steps.bottom()` (10 design px; y `325..489`, 164 design px
+  tall at design), giving equal 10 design px gaps above and below at 0.65x/1.0x/1.6x. `face::step_row` passes
+  `roll_preview_band(l)` to `roll::preview` on all roll faces; mono step keys keep `l.steps` (`409..489`, 80 design px)
+  and `roll_area` stays `151..489` with the boxes visible. Tests added: `layout::strip_tests::
+  the_roll_preview_band_sits_ten_design_px_below_the_knobs_and_above_the_boxes` (0.65x/1.0x/1.6x),
+  `tests/panel_layout::the_roll_preview_band_fills_the_space_above_the_boxes_with_equal_gaps` (including 700x400),
+  and `tests/poly_sampler_live::the_mini_preview_fills_the_band_between_the_knobs_and_the_boxes_with_equal_gaps`
+  (painted preview well equals the band, equal top/bottom gaps, mono Sampler keycaps stay inside `l.steps`). Guide
+  prose updated in `04-the-face.md`, `10-performance-row.md`, `27-the-poly-sampler.md` and `20-reference.md` for the
+  taller preview, equal gaps, unchanged monophonic keyboard space recorded as next phase; `docs/guide/check.sh` gained
+  8 positive pins for those claims and a gone guard for the preview sharing the shorter step band. Evidence:
+  `./docs/guide/check.sh` -> `guide: ok`; `cargo nextest run --workspace` 3149 passed (1 skipped);
+  `cargo clippy --workspace --all-targets -- -D warnings` clean; `cargo fmt --check` clean. No screenshots or
+  `img/README.md` touched; player check-in still open before photos.

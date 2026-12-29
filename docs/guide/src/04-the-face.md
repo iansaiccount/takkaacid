@@ -60,8 +60,10 @@ really glide into the next step. A slide whose next step is a rest keeps the bar
 nothing for it to glide into.
 
 The step row sits in the band above the three performance boxes and ends ten design px above them. A roll face puts a mini
-preview of its notes in that same band; opening the roll expands the editor over the knob and step bands and leaves the
-three performance boxes visible and interactive below it.
+preview of its notes in a taller band: it starts ten design px below the knob row's effect boxes and ends ten design px
+above the three performance boxes, so the gaps above and below it are equal. The monophonic step keyboard keeps its shorter
+band, and filling that space there belongs to the next phase. Opening the roll expands the editor over the knob and step
+bands and leaves the three performance boxes visible and interactive below it.
 
 ## The performance row
 

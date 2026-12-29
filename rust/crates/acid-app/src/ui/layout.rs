@@ -294,6 +294,18 @@ pub fn roll_area(l: &PanelLayout) -> Rect {
     )
 }
 
+/// The mini piano roll preview on the roll faces: full content width, from one gap below the knob band to the bottom of
+/// the step band (y `325..489` at the design size, 164 design px tall), so its top gap to the effect-box row and its
+/// bottom gap to the three performance boxes are the same ten design px. The monophonic step keyboard keeps the shorter
+/// [`PanelLayout::steps`] band (`409..489`).
+pub fn roll_preview_band(l: &PanelLayout) -> Rect {
+    let gap = drum_boxes(l).top() - l.steps.bottom();
+    Rect::from_min_max(
+        Pos2::new(l.knobs.area.left(), l.knobs.area.bottom() + gap),
+        Pos2::new(l.knobs.area.right(), l.steps.bottom()),
+    )
+}
+
 /// The mixer, in design pixels: one column per device plus a master across the face, and two rows of reverb controls under them.
 /// The strips are 322 px tall and the band 136 px, four pixels apart, with the band ending four pixels above the action row.
 pub const MIXER_STRIP_HEIGHT: f32 =
@@ -838,6 +850,35 @@ mod strip_tests {
         assert!((PERFORM_TOP_ROW_HEIGHT - 44.0).abs() < 0.01);
         assert!((PERFORM_ROW_HEIGHT - 62.0).abs() < 0.01);
         assert!((ACTION_BAND_HEIGHT - 32.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn the_roll_preview_band_sits_ten_design_px_below_the_knobs_and_above_the_boxes() {
+        for factor in [0.65, 1.0, 1.6] {
+            let window = Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * factor);
+            let l = layout(window);
+            let preview = roll_preview_band(&l);
+            assert!((preview.left() - l.knobs.area.left()).abs() < 0.01);
+            assert!((preview.right() - l.knobs.area.right()).abs() < 0.01);
+            assert!(preview.contains_rect(l.steps));
+            assert!((preview.top() - l.knobs.area.bottom() - 10.0 * factor).abs() < 0.05);
+            assert!((drum_boxes(&l).top() - preview.bottom() - 10.0 * factor).abs() < 0.05);
+            assert!(
+                (preview.height() - 164.0 * factor).abs() < 0.05,
+                "preview height at {factor}x: {}",
+                preview.height()
+            );
+            let top = (preview.top() - l.panel.top()) / factor;
+            let bottom = (preview.bottom() - l.panel.top()) / factor;
+            assert!((top - 325.0).abs() < 0.5, "preview top at {factor}x: {top}");
+            assert!(
+                (bottom - 489.0).abs() < 0.5,
+                "preview bottom at {factor}x: {bottom}"
+            );
+            assert!((l.steps.height() - 80.0 * factor).abs() < 0.05);
+            assert!(!preview.intersects(drum_boxes(&l)));
+            assert!(!preview.intersects(l.actions));
+        }
     }
 
     #[test]
