@@ -120,7 +120,7 @@ the other strip controls.
 
 Beneath `SOLO` and `MUTE` sit two small icon keys, the keyboard lock and the automation lock, drawn as shapes rather than
 letters. They are the same two locks as the strip cell's keys above the panel
-([`18-a-rack-of-devices`](18-a-rack-of-devices.md)) and follow the same click rule as `S` and `M`: a normal click
+([`18-a-rack-of-devices`](18-a-rack-of-devices.md)) and follow the same click rule as `S`: a normal click
 isolates that strip in the chain, or clears it when it is the only device in it, and a `Shift`-click adds it to the
 chain, or removes only that strip when it is already in it. Membership follows device numbers, so reordering the rack keeps the
 chain on the same machines and removing one member leaves the rest. `KEY LOCK` pins notes from every open MIDI port and

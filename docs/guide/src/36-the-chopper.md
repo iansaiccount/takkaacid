@@ -1,6 +1,6 @@
 # The chopper
 
-![The CHOPPER's face: the six tone dials and SPEED reading NORM, the effect-style ADSR, LFO1 and LFO2 boxes with their ON switches, the three-box performance band with the break heading reading funky-drummer and the TR selector in the DEVICE box over the SPEED mode and dark HI-Q quality keys, the PATTERN box with CLEAR and RESET beside the GRID and OCT selectors over SHUFFLE and REVERSE, and the RANDOM box (REPEAT RANDOM and BARS on top, NOW, DENSITY and AMOUNT below)](img/chopper-face.png)
+![The CHOPPER's face: the six tone dials and SPEED reading NORM, the effect-style ADSR, LFO1 and LFO2 boxes with their ON switches, the three-box performance band with the break heading reading funky-drummer and the TR selector in the DEVICE box over the SPEED mode and dark HI-Q quality keys, the PATTERN box with COPY and PASTE in its heading spares and its RESET in the third spare, the GRID and OCT selectors in its top row and SHUFFLE, CLEAR and REVERSE in its bottom row, the mini preview above the three boxes, and the RANDOM box (REPEAT RANDOM and BARS on top, NOW, DENSITY and AMOUNT below)](img/chopper-face.png)
 
 A ninth kind of device: **`CHOPPER`** is a breakbeat slicer. It holds one break, cuts it into one section per grid
 step, and plays a section when a note reaches the machine. Add one with `+` on the strip and pick `CHOPPER`

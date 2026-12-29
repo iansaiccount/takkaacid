@@ -465,26 +465,27 @@ guide and screenshot recipe.
   machine faces); all fresh-data Xvfb sessions at 2000×1400 with window 1960×1340, pointer parked, exact app/Xvfb PIDs
   killed and `pgrep` confirmed no owned processes; `./docs/guide/check.sh` green after each pass.
 - [ ] Task 8 — branch review, fixes, PR.
-- [ ] Player layout feedback (2026-12-29): the COPY/PASTE spare-key style was requested throughout the other boxes'
+- [x] Player layout feedback (2026-12-29): the COPY/PASTE spare-key style was requested throughout the other boxes'
   bottom-left keys, with the keys made a little bigger for the hard-to-read font; tracked in
-  [`02-spare-key-style.md`](02-spare-key-style.md). Screenshots stay on hold until the player approves the layout.
-- [ ] Player layout feedback (2026-12-29, second pass): drop the seven-segment halo font for the normal face font in the
+  [`02-spare-key-style.md`](02-spare-key-style.md); done in `a9fe1338` and `aecf8572`.
+- [x] Player layout feedback (2026-12-29, second pass): drop the seven-segment halo font for the normal face font in the
   pattern/tempo readouts and every `ZONE`/`ALGO`/`LEN` display well, and match the drum filter selector's height to the
-  voice dials; tracked in [`03-display-font-and-drum-filter.md`](03-display-font-and-drum-filter.md).
-- [ ] Player layout feedback (2026-12-29, third pass): larger value-well fonts, `PTN`/`BPM` captions in the pattern and
+  voice dials; tracked in [`03-display-font-and-drum-filter.md`](03-display-font-and-drum-filter.md); done in
+  `abf76fd1` and `57e7afdb`.
+- [x] Player layout feedback (2026-12-29, third pass): larger value-well fonts, `PTN`/`BPM` captions in the pattern and
   tempo wells, and one picker value-ink scheme (accent values, dim neutral `TR`/`OCT` zero and dim captions); tracked in
-  [`04-well-font-and-colours.md`](04-well-font-and-colours.md).
-- [ ] Player layout feedback (2026-12-29, fourth pass): in the mix view, lower the effects/EQ band to an 8 px gap above
+  [`04-well-font-and-colours.md`](04-well-font-and-colours.md); done in `1c2d269d` and `c01ca9d6`.
+- [x] Player layout feedback (2026-12-29, fourth pass): in the mix view, lower the effects/EQ band to an 8 px gap above
   the bottom action row, move the strip bottom to keep the 8 px gap, and grow the fader/meter row with the rows below
-  pushed down; tracked in [`05-mixer-layout.md`](05-mixer-layout.md).
-- [ ] Player layout feedback (2026-12-29, fifth pass): match the mixer strip's bottom lock-key inset to the effects-box
+  pushed down; tracked in [`05-mixer-layout.md`](05-mixer-layout.md); done in `8f0ce32e`.
+- [x] Player layout feedback (2026-12-29, fifth pass): match the mixer strip's bottom lock-key inset to the effects-box
   spare-key inset, enlarge the four send knobs using the freed space, and trim the mixer's bottom gaps a little further
-  to make the sends bigger; tracked in [`06-mixer-send-knobs.md`](06-mixer-send-knobs.md).
-- [ ] Player layout feedback (2026-12-29, sixth pass): mute click toggles only that strip and Shift+mute isolates it
+  to make the sends bigger; tracked in [`06-mixer-send-knobs.md`](06-mixer-send-knobs.md); done in `7c206b79`.
+- [x] Player layout feedback (2026-12-29, sixth pass): mute click toggles only that strip and Shift+mute isolates it
   (unmutes the other muted strips); solo stays normal-isolate / Shift-adds; tracked in
-  [`07-mute-solo-clicks.md`](07-mute-solo-clicks.md).
-- [ ] Player layout feedback (2026-12-29, seventh pass): keep `DEVICE`/`PATTERN`/`RANDOM` always at the drum band,
+  [`07-mute-solo-clicks.md`](07-mute-solo-clicks.md); done in `4230b444`.
+- [x] Player layout feedback (2026-12-29, seventh pass): keep `DEVICE`/`PATTERN`/`RANDOM` always at the drum band,
   move the keyboard/mini piano roll up above them, keep the boxes visible when the roll editor is expanded, and align
   the large boxes' spare-key bottoms with the bottom-row large keys; tracked in
-  [`08-boxes-bottom-and-roll-visible.md`](08-boxes-bottom-and-roll-visible.md). Screenshots are kept and will be retaken
-  after the player checks in/approves the new layout.
+  [`08-boxes-bottom-and-roll-visible.md`](08-boxes-bottom-and-roll-visible.md); done in `5881d125`, `671e2786` and
+  `7453858d`, with the screenshots retaken in `3a297276` and `d55cba5d`.

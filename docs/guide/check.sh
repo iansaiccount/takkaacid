@@ -148,7 +148,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'drum bank' 'KICK' '`FLT`' 'drum machine' 'General MIDI percussion' \
             'walk it up and down the grid' 'strikes the selected voice' \
             'move the selected step' 'writes the selected voice into it' \
-            '`l`, `b` and `p`' 'control is underlined on it' 'stopped or running' \
+            '`l`, `b` and `p`' '`H` on `HIT`' 'tooltip names the `l`, `b` and `p` keys' 'stopped or running' \
             'moves **the device on the panel**' \
             'the step that sounds, not the step the clock is on' \
             'runs the column right to left with the pattern' \
@@ -696,6 +696,7 @@ gone 'a normal click isolates that strip (or unmutes it when it is the only mute
 gone 'the same mute as the cell'"'"'s `M`, said in full: a normal click isolates that device' "the card describes the retired mute click"
 gone 'a normal click on the strip'"'"'s solo or mute chain, since MIDI has no Shift' "the guide says MIDI mute is a normal-chain click"
 gone 'clicked with the same rule as `M`' "the guide says the locks share mute's click rule"
+gone 'same click rule as `S` and `M`' "the guide says the locks share mute's inverted click rule"
 # Phase 54: REPEAT RANDOM on every non-drum face, BARS 1..16, chopper AMOUNT in the SCALE cell with RESET in the upper
 # row, the shared right cluster aligned under the upper-row cluster, and Shift+N toggling REPEAT RANDOM. The gone guards
 # keep the retired empty upper row, per-bar drift and AMOUNT-in-the-upper-row claims out.
@@ -1074,6 +1075,7 @@ gone 'its face is unchanged for now' "the guide leaves the drum face unchanged"
 gone 'technical debt' "the guide leaves the drum face as technical debt"
 gone '`RESET` beside it in the second spare slot' "the guide puts the CHOPPER RESET back in the second spare"
 gone 'no longer prints the kit' "the guide says the kit name left the face"
+gone 'the letter that presses a control is underlined on it, so the face says its own keys' "the guide says the drum filter's l/b/p letters are underlined on the face"
 # Phase 61: DENSITY, SCALE and the MONO/POLY mode are per device; the mode key sits bottom-left in the RANDOM box on the
 # six chord-generating faces only; POLY chords ramp 2/4 then 8 to the grid size, MONO writes a single-note lead line;
 # tooltips follow device and mode; the sampler's REPEAT RANDOM rolls steps like NOW; old songs open every device on the
