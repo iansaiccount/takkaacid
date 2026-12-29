@@ -7,7 +7,7 @@ the tone knobs, the performance row and the step keys for it, and `MIX` again pu
 up: a card takes the key first. Everything above and below stays where it is: the song's name, the tempo, the pattern and the
 transport are still there while you mix.
 
-The console spans from the top of the knob row to **eight design px above the bottom action row**: one
+The console spans from the top of the knob row to **four design px above the bottom action row**: one
 **channel strip** per machine in the rack, a **master** column pinned to the panel's right edge, and, under them, the
 **effects band**: three columns — two effect **slots** and the `EQ` ([`25-the-effects`](25-the-effects.md)).
 
@@ -27,10 +27,11 @@ Each strip is the machine the strip band already has, seen from the bus end:
 - **`SOLO`** and **`MUTE`**, side by side at the foot of the strip;
 - **two icon lock keys** beneath them, the keyboard lock (its tip reads `KEY LOCK`) and the automation lock (`AUTO LOCK`), drawn as shapes rather than letters.
 
-A strip is **314 design px tall**. Its name sits at the top; the fader and the meter share one row — 156 design px of
+A strip is **322 design px tall**. Its name sits at the top; the fader and the meter share one row — 156 design px of
 travel, the meter beside the fader; `PAN` sits beside them on the strip's right; the four sends are **two rows of two** —
-`TRK1`/`GLB1` over `TRK2`/`GLB2` — and the key rows are compact at the foot: `PRE`/`POST`, then `SOLO`/`MUTE`, then the
-two lock keys.
+`TRK1`/`GLB1` over `TRK2`/`GLB2` — each cell 39 design px tall so the send knobs are larger; and the key rows are
+compact at the foot: `PRE`/`POST`, then `SOLO`/`MUTE`, then the two lock keys, which sit the same four design px above
+the strip bottom border as the spare keys of an effects box.
 
 Clicking anywhere else on a strip **selects that machine** for the panel — the same click the strip band's cell takes — so
 the lit cell above and the console can never disagree about which machine you are looking at.

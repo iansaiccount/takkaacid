@@ -54,7 +54,7 @@ All rows are design pixels scaled by the strip unit (`strip.height() / MIXER_STR
 
 ## Task list
 
-- [ ] **Task 1:** Expose `boxed::SPARE_BOTTOM_INSET`, set `MIXER_GAP` 4, grow the strip to 322 and the send cells to 39
+- [x] **Task 1:** Expose `boxed::SPARE_BOTTOM_INSET`, set `MIXER_GAP` 4, grow the strip to 322 and the send cells to 39
   with the bottom rows at 4 px inset; update tests and guide prose/pins; run all gates + guide check; update Progress;
   commit `feat(ui): enlarge the mixer send knobs and use the bottom strip inset`.
 
@@ -66,4 +66,18 @@ All rows are design pixels scaled by the strip unit (`strip.height() / MIXER_STR
 
 ## Progress
 
-- [ ] Task 1 — larger mixer send knobs, 4 px lock inset and 322 px strip.
+- [x] Task 1 — larger mixer send knobs, 4 px lock inset and 322 px strip.
+  - `boxed::SPARE_BOTTOM_INSET` is now `pub`; `layout::MIXER_GAP` is `4.0` so `MIXER_STRIP_HEIGHT` derives to `322`
+    (design strips `151..473`, band `477..613`, both gaps `4`).
+  - `mixer_panel::strip_rects` rows are now sends `188..227` / `227..266` (39 design px cells), `PRE`/`POST`
+    `270..284`, `SOLO`/`MUTE` `288..302`, and `KEY LOCK`/`AUTO LOCK` ending `boxed::SPARE_BOTTOM_INSET` (4 px) above the
+    strip bottom (`306..318`).
+  - `ui/mixer_panel.rs` tests pin the new row table, send cell height 39 and the lock-row bottom inset;
+    `tests/panel_layout.rs` pins `MIXER_STRIP_HEIGHT == 322`, strips `151..473`, band `477..613` and both 4 px gaps at
+    0.65×/1.0×/1.6×; `tests/mixer_live.rs` expects 39 px send cells.
+  - Guide: `24-the-mixer.md` states four design px above the action row, a 322 design px strip, 39 design px send
+    cells and the lock row's 4 px inset; `20-reference.md` says 322 design px; `check.sh` pins the new facts and guards
+    the retired 8 px gap / 314 px height.
+  - Evidence: `./docs/guide/check.sh` ok; `cargo nextest run --workspace` 3140 passed, 1 skipped;
+    `cargo clippy --workspace --all-targets -- -D warnings` clean; `cargo fmt --check` clean. No screenshots or
+    `img/README.md` changes.

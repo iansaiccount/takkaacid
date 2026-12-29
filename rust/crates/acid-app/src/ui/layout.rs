@@ -302,13 +302,13 @@ pub fn roll_area(l: &PanelLayout) -> Rect {
 }
 
 /// The mixer, in design pixels: one column per device plus a master across the face, and two rows of reverb controls under them.
-/// The strips are 314 px tall and the band 136 px, eight pixels apart, with the band ending eight pixels above the action row.
+/// The strips are 322 px tall and the band 136 px, four pixels apart, with the band ending four pixels above the action row.
 pub const MIXER_STRIP_HEIGHT: f32 =
     BANDS_PX[4].0 - BANDS_PX[1].0 - MIXER_BAND_HEIGHT - 2.0 * MIXER_GAP;
 /// The reverb band under the strips.
 pub const MIXER_BAND_HEIGHT: f32 = 136.0;
 /// The space between the strips and the band, so the two read as sections rather than one field.
-const MIXER_GAP: f32 = 8.0;
+const MIXER_GAP: f32 = 4.0;
 /// What the mixer scales with: the knob band's design height, derived rather than kept beside it. A stale copy here is invisible —
 /// every mixer test derives its unit from the rect it is handed — so the one source is [`KNOB_BAND_HEIGHT`].
 const MIXER_UNIT_HEIGHT: f32 = KNOB_BAND_HEIGHT;
@@ -327,8 +327,8 @@ impl MixerAreas {
     }
 }
 
-/// The mixer's two regions, laid out from the panel's bands: the strips start at the knob band's top and end eight design px
-/// above the band, and the band ends eight design px above the action row.
+/// The mixer's two regions, laid out from the panel's bands: the strips start at the knob band's top and end four design px
+/// above the band, and the band ends four design px above the action row.
 pub fn mixer_areas(l: &PanelLayout) -> MixerAreas {
     let knobs = l.knobs.area;
     // One design pixel in window pixels: the ratio of the knob band to its design height. Everything in the mixer is a design

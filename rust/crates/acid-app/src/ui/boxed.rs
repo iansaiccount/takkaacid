@@ -34,7 +34,7 @@ const HEADING_INSET: f32 = 2.0;
 const SPARE_HEIGHT: f32 = 18.0;
 /// Design inset of the spare keys' bottom edge from the box's outer bottom: `PAD + 1.0` (4), which keeps them inside
 /// the inner edge and clear of the heading text while the spare's height grows upward.
-const SPARE_BOTTOM_INSET: f32 = PAD + 1.0;
+pub const SPARE_BOTTOM_INSET: f32 = PAD + 1.0;
 /// Design size of a boxed key's proportional legend.
 const KEY_LEGEND_SIZE: f32 = 10.0;
 

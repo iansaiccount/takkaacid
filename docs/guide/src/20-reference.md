@@ -548,7 +548,7 @@ the patch heading, bank selector and card rows explain themselves as `FM PATCH`,
 factory banks are CC0 1.0 Universal data credited to Yamaha Black Boxes.
 
 **The mixer**, which `MIX` or `Shift+Tab` swaps the knobs, the performance row and the step keys for: a column per machine, then the master, then the effects
-band. A strip is 314 design px tall and prints its machine's **name**, its **fader** and its **meter** on one row, **`PAN`**
+band. A strip is 322 design px tall and prints its machine's **name**, its **fader** and its **meter** on one row, **`PAN`**
 beside the fader, the four send knobs in two rows of two — **`TRK1`** / **`GLB1`** over **`TRK2`** / **`GLB2`** — the tap pair
 **`PRE`** / **`POST`**, **`MUTE ON`** / **`MUTE OFF`**, and **`SOLO ON`** / **`SOLO OFF`**, with the two lock keys beneath them
 whose tips read `KEY LOCK` and `AUTO LOCK`. The column at the

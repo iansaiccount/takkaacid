@@ -633,8 +633,8 @@ gone 'peak-normalised to `0.89`' "the guide says an import is only peak-normalis
 for fact in 'One window can hold **eight machines**' 'two rows of four' 'EMPTY SLOT' \
             'Ctrl+1..8' 'Eight machines is the limit' \
             'Eight devices saved are eight devices after a restart' \
-            'nine columns of 100 design px' '314 design px tall' 'two rows of two' \
-            'eight design px above the bottom action row' '156 design px' '62 px shared row' \
+            'nine columns of 100 design px' '322 design px tall' 'two rows of two' \
+            'four design px above the bottom action row' '156 design px' '62 px shared row' \
             '`DEVICE 1..8`' 'still cover the first four devices' \
             '`Kit: <name>`' '`Kit: 808`' 'no caption above its dials' 'The face prints no kit name'; do
   grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
@@ -652,6 +652,9 @@ gone_re 'Ctrl\+1[^A-Za-z0-9]{0,8}Ctrl\+4' "the guide stops the keyboard device s
 gone 'strips four wide' "the guide lays the console out four wide"
 gone '406 pixels' "the guide gives the console the old 406 px"
 gone '234 design px tall' "the guide gives the mixer strip its retired 234 px height"
+gone '314 design px tall' "the guide gives the mixer strip its retired 314 px height"
+gone 'eight design px above the bottom action row' "the guide puts the console back eight design px above the action row"
+gone 'eight pixels apart' "the guide puts the mixer gaps back at eight pixels"
 gone 'The 356 pixels' "the guide gives the console the retired 356 px span"
 gone 'KIT 808' "the guide prints the retired drum kit caption"
 gone 'in dim silk at the right-hand end' "the guide puts the kit caption back over the drum dials"
@@ -1013,6 +1016,13 @@ for fact in 'The value is in the accent ink' 'the caption is the dim silk' \
   grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
 done
 gone 'dim at `1/16` and lit' "the guide gives GRID the old dim/lit ink instead of the accent ink"
+# Phase 65 plan 06: the mixer strip's lock row uses the boxed effects boxes' 4 px bottom inset, and the four send cells
+# grew to 39 design px tall two-row cells while the strip grew to 322 design px.
+for mixer in '39 design px tall' \
+             'the two lock keys, which sit the same four design px above the strip bottom border as the spare keys of an effects box'; do
+  grep -qF -- "$mixer" "$flat" || { echo "the guide never says: $mixer"; exit 1; }
+done
+gone '28 px row' "the guide gives the mixer send cells their retired 28 px height"
 # Phase 65: the old switches and transport rows became one 32 px bottom action row of seven keys on every face, COPY and
 # PASTE moved into the PATTERN box's heading spares, SHUFFLE/CLEAR/REVERSE into its bottom row, the scale dial became a
 # sixteen-scale arrow picker, and the drum machine gained the three performance boxes, the kit picker, the filter picker,

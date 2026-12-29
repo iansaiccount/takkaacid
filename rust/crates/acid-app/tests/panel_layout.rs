@@ -224,7 +224,7 @@ fn roll_area_is_the_five_middle_bands() {
 #[test]
 fn the_mixer_scales_with_the_knob_band_it_is_drawn_over() {
     // A stale `MIXER_UNIT_HEIGHT` is invisible: every mixer test derives its unit from the rect it is handed. The strips start at
-    // the knob band's top and end 8 design px above the band; the band ends 8 design px above the action row. The strip height is
+    // the knob band's top and end 4 design px above the band; the band ends 4 design px above the action row. The strip height is
     // derived from the bands and the two gaps, so the design constant and the layout cannot disagree.
     for factor in [0.65, 1.0, 1.6] {
         let window = Rect::from_min_size(Pos2::ZERO, acid_app::ui::theme::DESIGN_SIZE * factor);
@@ -239,21 +239,21 @@ fn the_mixer_scales_with_the_knob_band_it_is_drawn_over() {
             "the mixer's strips are {} design px at {factor}x, not {MIXER_STRIP_HEIGHT}",
             areas.strips.height() / factor
         );
-        assert!(near(MIXER_STRIP_HEIGHT, 314.0));
+        assert!(near(MIXER_STRIP_HEIGHT, 322.0));
         assert!(near(top(areas.strips), 151.0), "strips top at {factor}x");
         assert!(
-            near(bottom(areas.strips), 465.0),
+            near(bottom(areas.strips), 473.0),
             "strips bottom at {factor}x"
         );
-        assert!(near(top(areas.band), 473.0), "band top at {factor}x");
-        assert!(near(bottom(areas.band), 609.0), "band bottom at {factor}x");
+        assert!(near(top(areas.band), 477.0), "band top at {factor}x");
+        assert!(near(bottom(areas.band), 613.0), "band bottom at {factor}x");
         assert!(
-            near((areas.band.top() - areas.strips.bottom()) / factor, 8.0),
-            "the band sits 8 design px below the strips at {factor}x"
+            near((areas.band.top() - areas.strips.bottom()) / factor, 4.0),
+            "the band sits 4 design px below the strips at {factor}x"
         );
         assert!(
-            near((l.actions.top() - areas.band.bottom()) / factor, 8.0),
-            "the band ends 8 design px above the action row at {factor}x"
+            near((l.actions.top() - areas.band.bottom()) / factor, 4.0),
+            "the band ends 4 design px above the action row at {factor}x"
         );
         assert!(near(areas.band.width(), l.knobs.area.width()));
         assert!(near(areas.band.left(), l.knobs.area.left()));

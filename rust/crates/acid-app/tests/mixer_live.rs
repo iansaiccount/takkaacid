@@ -1235,8 +1235,8 @@ fn a_strip_has_four_sends_in_two_rows() {
         "every send sits inside its strip: {sends:?}"
     );
     assert!(
-        (sends[0].height() - 28.0).abs() < 0.5,
-        "each send cell is the 28 px row: {}",
+        (sends[0].height() - 39.0).abs() < 0.5,
+        "each send cell is the 39 px row: {}",
         sends[0].height()
     );
     // Two rows of two: TRK1 beside GLB1, TRK2 beside GLB2 under them.
