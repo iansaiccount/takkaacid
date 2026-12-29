@@ -1256,6 +1256,7 @@ fn lane_names_wear_their_own_device_theme() {
 
     panel.timeline_view.selected_device = Some(2);
     timeline::mirror(&rack, &mut panel.timeline_view);
+    panel.scheme = acid_app::device::Scheme::FestivalCitrus;
     let out = frame_events(&ctx, &mut panel, &shared, vec![]);
     let (_, _, selected_ink) = painted_text_inks(&out)
         .into_iter()
@@ -1283,7 +1284,8 @@ fn lane_names_wear_their_own_device_theme() {
     );
     assert!(
         painted_rects(&out).iter().any(|(rect, fill)| {
-            rect.contains(first_chip.center())
+            (rect.min - first_chip.min).length() <= 0.01
+                && (rect.max - first_chip.max).length() <= 0.01
                 && *fill == acid_app::ui::theme::palette(acid_app::device::Scheme::Black).panel
         }),
         "selecting lane 2 repainted lane 1's name chip"

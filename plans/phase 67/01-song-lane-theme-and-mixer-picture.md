@@ -281,3 +281,8 @@ git commit -m "docs: retake the song face with six themed devices"
   the selected device's own accent because `main` mirrors `panel.scheme` from the selected device; a later cleanup could use
   `lp.led_accent` directly. Re-ran gates: `cargo nextest run --workspace` (3163 passed, 1 skipped), clippy `-D warnings`,
   `cargo fmt --check`, `./docs/guide/check.sh` → `guide: ok`.
+- Scoped re-review of `dfcc7caf` confirmed the README date and flagged the lane-1 chip-fill assertion as tautological
+  (the full-lanes background matched) with `panel.scheme` still `Black` for the selected-lane frame. Fixed in `HEAD`:
+  `panel.scheme = FestivalCitrus` mirrors the real selection alongside `timeline::mirror`, and the chip assertion compares
+  the rect's min/max to `first_chip` within 0.01. Re-ran gates: 3163 passed, 1 skipped; clippy `-D warnings`,
+  `cargo fmt --check`, `./docs/guide/check.sh` → `guide: ok`.
