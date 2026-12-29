@@ -2,22 +2,24 @@
 //!
 //! One knob-column wide and two LFO boxes tall, directly under `ADSR`: the heading column carries only the box title
 //! and spares none of the main area. The top row holds, on the faces that have one, the patch/sample/break heading
-//! button on the left and the BARS-style transpose selector right-aligned to the inner wall; the bottom row holds the
-//! face's own keys (`STRETCH`/`QUALITY`, `REPITCH`/`RESTART`, ...) in equal cells. `DRUMS` has no section.
+//! button on the left and the BARS-style transpose selector right-aligned to the inner wall; on `DRUMS` the left cell is
+//! the kit picker and the box lives in [`layout::drum_boxes`]. The bottom row holds the face's own keys
+//! (`STRETCH`/`QUALITY`, `REPITCH`/`RESTART`, ...) in equal cells; `DRUMS` has none.
 
 use std::sync::Arc;
 
-use eframe::egui::{self, Pos2, Rect, Ui, vec2};
+use eframe::egui::{self, Align2, Pos2, Rect, Ui, vec2};
 
 use crate::device::DeviceKind;
 use crate::midi;
 use crate::state::SharedState;
 
 use super::{
-    PanelState, arrow_selector, boxed, layout, learn, panel, section_box, theme, tips, transport,
+    PanelState, arrow_selector, boxed, kits, layout, learn, panel, section_box, text, theme, tips,
+    transport,
 };
 
-/// The `DEVICE` box's geometry, in window pixels. Every field is `Rect::NOTHING` on `DRUMS`.
+/// The `DEVICE` box's geometry, in window pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DeviceBoxLayout {
     pub outer: Rect,
@@ -31,30 +33,16 @@ pub struct DeviceBoxLayout {
     pub trans_display: Rect,
 }
 
-fn empty() -> DeviceBoxLayout {
-    DeviceBoxLayout {
-        outer: Rect::NOTHING,
-        heading: Rect::NOTHING,
-        patch: Rect::NOTHING,
-        main_top: Rect::NOTHING,
-        main_bottom: Rect::NOTHING,
-        trans: Rect::NOTHING,
-        trans_up: Rect::NOTHING,
-        trans_down: Rect::NOTHING,
-        trans_display: Rect::NOTHING,
-    }
-}
-
-/// Lay the `DEVICE` section out inside the performance band for `kind`.
+/// Lay the `DEVICE` section out for `kind`.
 ///
-/// The box is the left-hand column of the performance band's three sections (under `ADSR`). The top row carries the
-/// patch/sample/break heading cell left-aligned at [`Section::main_top`](section_box::Section::main_top)'s left edge,
-/// filling the space up to the transpose selector, and the transpose selector at `layout::BARS_WIDTH` wide,
-/// right-aligned to the inner wall; both are the top row's 42 design-px key height. The bottom row carries the face's
-/// own keys, which [`key_cells`] lays out. `DRUMS` gets an empty layout.
+/// The box is the left-hand column of the three sections (under `ADSR`), laid out in the performance band on the other
+/// faces and in [`layout::drum_boxes`] on `DRUMS`. The top row carries the patch/sample/break/kit heading cell
+/// left-aligned at [`Section::main_top`](section_box::Section::main_top)'s left edge, filling the space up to the
+/// transpose selector, and the transpose selector at `layout::BARS_WIDTH` wide, right-aligned to the inner wall; both
+/// are the top row's 42 design-px key height. The bottom row carries the face's own keys, which [`key_cells`] lays out.
 pub fn layout(l: &layout::PanelLayout, kind: DeviceKind) -> DeviceBoxLayout {
-    match kind {
-        DeviceKind::Drums => empty(),
+    let band = match kind {
+        DeviceKind::Drums => layout::drum_boxes(l),
         DeviceKind::Acid
         | DeviceKind::Sampler
         | DeviceKind::PolySampler
@@ -64,37 +52,35 @@ pub fn layout(l: &layout::PanelLayout, kind: DeviceKind) -> DeviceBoxLayout {
         | DeviceKind::Ceazy
         | DeviceKind::Corgy
         | DeviceKind::RePlayer
-        | DeviceKind::Chopper => {
-            let section = section_box::section(l, section_box::Column::Device);
-            let band = l.perform_top.union(l.perform);
-            let unit = (band.height() / layout::PERFORM_BAND_HEIGHT).max(0.0);
-            let gap = theme::GAP * unit;
-            let key_height = section.main_top.height();
-            let trans_width = layout::BARS_WIDTH * unit;
-            let trans = Rect::from_min_size(
-                Pos2::new(section.inner.right() - trans_width, section.main_top.top()),
-                vec2(trans_width, key_height),
-            );
-            let patch = Rect::from_min_size(
-                Pos2::new(section.main_top.left(), section.main_top.top()),
-                vec2(
-                    (section.main_top.width() - trans_width - gap).max(0.0),
-                    key_height,
-                ),
-            );
-            let arrows = arrow_selector::layout(trans);
-            DeviceBoxLayout {
-                outer: section.outer,
-                heading: section.heading,
-                patch,
-                main_top: section.main_top,
-                main_bottom: section.main_bottom,
-                trans,
-                trans_up: arrows.up,
-                trans_down: arrows.down,
-                trans_display: arrows.display,
-            }
-        }
+        | DeviceKind::Chopper => l.perform_top.union(l.perform),
+    };
+    let section = section_box::section_in(band, section_box::Column::Device);
+    let unit = (band.height() / layout::PERFORM_BAND_HEIGHT).max(0.0);
+    let gap = theme::GAP * unit;
+    let key_height = section.main_top.height();
+    let trans_width = layout::BARS_WIDTH * unit;
+    let trans = Rect::from_min_size(
+        Pos2::new(section.inner.right() - trans_width, section.main_top.top()),
+        vec2(trans_width, key_height),
+    );
+    let patch = Rect::from_min_size(
+        Pos2::new(section.main_top.left(), section.main_top.top()),
+        vec2(
+            (section.main_top.width() - trans_width - gap).max(0.0),
+            key_height,
+        ),
+    );
+    let arrows = arrow_selector::layout(trans);
+    DeviceBoxLayout {
+        outer: section.outer,
+        heading: section.heading,
+        patch,
+        main_top: section.main_top,
+        main_bottom: section.main_bottom,
+        trans,
+        trans_up: arrows.up,
+        trans_down: arrows.down,
+        trans_display: arrows.display,
     }
 }
 
@@ -129,11 +115,12 @@ pub(super) fn draw(
 ) {
     let kind = state.showing_kind();
     let b = layout(l, kind);
-    if b.outer == Rect::NOTHING {
-        return;
-    }
     boxed::outline(ui.painter(), b.outer, s, p);
     boxed::heading(ui.painter(), b.heading, "DEVICE", "", s, p);
+
+    if matches!(kind, DeviceKind::Drums) {
+        draw_kit_picker(state, shared, ui, b.patch, s, p);
+    }
 
     let device = state.face_device();
     let learning = learn::active(state.learn);
@@ -189,6 +176,45 @@ pub(super) fn draw(
     );
 }
 
+/// The drum machine's kit picker in the top-left cell: the kit name, and a click that opens the kit browser. Like the
+/// other faces' patch/sample/break heading buttons it is a door, not a learnable control.
+fn draw_kit_picker(
+    state: &mut PanelState,
+    shared: &SharedState,
+    ui: &mut Ui,
+    cell: Rect,
+    s: f32,
+    p: &theme::Palette,
+) {
+    let name = shared.kit().name.clone();
+    let font = theme::legend(11.0 * s);
+    let name = text::fit(ui.painter(), &name, font.clone(), cell.width() - 12.0 * s);
+    theme::key_face(ui.painter(), cell, transport::key_scale(cell), false, p);
+    ui.painter().text(
+        cell.center(),
+        Align2::CENTER_CENTER,
+        &name,
+        font,
+        p.silkscreen,
+    );
+    let clicked = ui
+        .interact(
+            cell,
+            ui.scope_id().with("drum-kit-picker"),
+            egui::Sense::click(),
+        )
+        .clicked();
+    let response = ui.interact(
+        cell,
+        ui.scope_id().with("drum-kit-tip"),
+        egui::Sense::hover(),
+    );
+    tips::hover(&response, state.help(), tips::Control::DeviceKit);
+    if clicked {
+        kits::open(state);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -200,7 +226,7 @@ mod tests {
     }
 
     #[test]
-    fn the_device_box_is_the_left_column_and_empty_on_drums() {
+    fn the_device_box_is_the_left_column_and_lives_in_the_drum_band_on_drums() {
         let l = layout::layout(window(1.0));
         let b = layout(&l, DeviceKind::Acid);
         let s = section_box::section(&l, section_box::Column::Device);
@@ -210,8 +236,17 @@ mod tests {
         assert_eq!(b.main_bottom, s.main_bottom);
         assert!((b.outer.width() - 312.0).abs() < 0.05);
         assert!((b.outer.height() - 112.0).abs() < 0.05);
-        assert_eq!(layout(&l, DeviceKind::Drums).outer, Rect::NOTHING);
-        assert_eq!(layout(&l, DeviceKind::Drums), empty());
+        let drums = layout(&l, DeviceKind::Drums);
+        let drum_section =
+            section_box::section_in(layout::drum_boxes(&l), section_box::Column::Device);
+        assert_eq!(drums.outer, drum_section.outer);
+        assert!((drums.outer.left() - 16.0).abs() < 0.05);
+        assert!((drums.outer.top() - 499.0).abs() < 0.05);
+        assert!((drums.outer.bottom() - 611.0).abs() < 0.05);
+        assert!((drums.outer.width() - 312.0).abs() < 0.05);
+        assert!(drums.outer.contains_rect(drums.patch));
+        assert!(drums.outer.contains_rect(drums.trans));
+        assert!(!drums.patch.intersects(drums.trans));
     }
 
     #[test]

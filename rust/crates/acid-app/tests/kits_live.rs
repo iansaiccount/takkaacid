@@ -76,7 +76,12 @@ fn the_kit_browser_lists_the_factory_kits_first() {
     let (mut panel, shared) = drum_panel_state(names, default_name());
     let ctx = Context::default();
     let output = run(&ctx, &mut panel, &shared, vec![]);
-    let said = painted_text(&output);
+    let card = kits::card_rect(layout(screen()).panel, scale(screen()));
+    let said: Vec<String> = painted_text_rects(&output)
+        .into_iter()
+        .filter(|(rect, _)| card.contains_rect(*rect))
+        .map(|(_, line)| line)
+        .collect();
 
     assert!(
         said.iter().any(|line| line == "KITS"),
@@ -96,7 +101,12 @@ fn the_kit_browser_lists_the_factory_kits_first() {
         );
     }
     assert!(said.iter().any(|line| line.starts_with("My Kit")));
-    let at = |needle: &str| said.iter().position(|line| line.starts_with(needle));
+    // The face behind the card names its own kit in the DEVICE box; the card's rows start after the card's heading.
+    let card_text = &said[said
+        .iter()
+        .position(|line| line == "KITS")
+        .expect("the card's heading")..];
+    let at = |needle: &str| card_text.iter().position(|line| line.starts_with(needle));
     assert!(
         at(factory_names().last().unwrap()) < at("My Kit"),
         "a factory kit is listed above the player's own"

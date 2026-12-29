@@ -9,16 +9,19 @@ use std::sync::atomic::Ordering;
 
 use acid_app::device::{DeviceKind, Scheme};
 use acid_app::knobs::Knob;
+use acid_app::midi::performance::{DeviceScope, PerformanceTarget};
 use acid_app::midi::route::InputFilter;
 use acid_app::state::SharedState;
 use acid_app::ui::PanelState;
 use acid_app::ui::dispatch::{self, Handled, KeyPress};
 use acid_app::ui::drum_panel::{self, Dial, DrumKey};
 use acid_app::ui::layout::{layout, scale};
+use acid_app::ui::learn::Step as LearnStep;
 use acid_app::ui::shortcuts::Shortcut;
 use acid_app::ui::strip::StripCell;
 use acid_app::ui::theme::{self, DESIGN_SIZE};
 use acid_app::ui::tips;
+use acid_app::ui::{arrow_selector, device_box, pattern_box};
 use acid_core::bank::PatternBank;
 use acid_core::drums::{Drum, FilterKind, KitVoice};
 use acid_core::pattern::{Grid, Pattern, Step};
@@ -114,6 +117,12 @@ fn click_at_design(
     mods: Modifiers,
 ) {
     click_in(ctx, screen(), panel, shared, at, mods);
+}
+
+/// The filter picker's up or down arrow at the design size.
+fn filter_arrow(up: bool) -> Pos2 {
+    let arrows = arrow_selector::layout(drum_panel::filter_selector(&layout(screen())));
+    if up { arrows.up } else { arrows.down }.center()
 }
 /// The panel showing one drum device: `main` fills the strip from the rack, so this is the same mirror it would fill.
 fn drum_panel_state() -> PanelState {
@@ -229,18 +238,27 @@ fn fill_at(filled: &[(Rect, egui::Color32)], rect: Rect) -> Option<egui::Color32
 }
 
 #[test]
-fn the_face_prints_no_kit_caption_and_the_card_still_names_the_kit() {
-    // The kit name moved off the dial band and into the device hover tip and the card's `KIT` row; the face no longer prints
-    // a `KIT ...` caption over its dials. The selected voice's row label stays, so the face still says what is selected.
+fn the_face_names_the_kit_in_the_device_box_and_the_card_still_names_it() {
+    // The kit picker in the DEVICE box's patch cell names the kit the machine plays, and the card's `KIT` row still names
+    // it too. The face does not print a `KIT ...` caption over the dials.
     let ctx = Context::default();
     let shared = SharedState::new();
     let mut panel = drum_panel_state();
     panel.kit_names.insert(1, shared.kit().name.clone());
-
+    let fresh = shared.kit().name.clone();
+    let placed = painted_text_rects(&paint(&ctx, &mut panel, &shared));
+    let l = layout(screen());
+    let picker = device_box::layout(&l, DeviceKind::Drums).patch;
+    assert!(
+        placed
+            .iter()
+            .any(|(rect, text)| text == &fresh && picker.expand(1.0).contains_rect(*rect)),
+        "the kit picker shows the current kit {fresh:?}: {placed:?}"
+    );
     let painted = painted_text(&paint(&ctx, &mut panel, &shared));
     assert!(
         !painted.iter().any(|text| text.starts_with("KIT ")),
-        "a fresh drum machine still paints a kit caption: {painted:?}"
+        "the face paints a KIT caption: {painted:?}"
     );
     assert!(
         painted.iter().any(|text| text == "KICK"),
@@ -254,13 +272,15 @@ fn the_face_prints_no_kit_caption_and_the_card_still_names_the_kit() {
     let name = kit.name.clone();
     shared.adopt_kit(kit);
     panel.kit_names.insert(1, name.clone());
-    let painted = painted_text(&paint(&ctx, &mut panel, &shared));
+    let placed = painted_text_rects(&paint(&ctx, &mut panel, &shared));
     assert!(
-        !painted.iter().any(|text| text.starts_with("KIT ")),
-        "the face prints the kit's name over the dials: {painted:?}"
+        placed
+            .iter()
+            .any(|(rect, text)| text == &name && picker.expand(1.0).contains_rect(*rect)),
+        "the kit picker follows the adopted kit {name:?}: {placed:?}"
     );
 
-    // The kit's name is not lost: the card's `KIT` row still names the kit the device plays.
+    // The card's `KIT` row still names the kit the device plays.
     panel.device_card.open = Some(0);
     panel.device_card.offer(
         "DRUMS 1",
@@ -833,7 +853,7 @@ fn a_learn_in_progress_turns_no_drum_dial() {
         &ctx,
         &mut panel,
         &shared,
-        drum_panel::filter_cell(&layout(screen()), FilterKind::Band).center(),
+        filter_arrow(true),
         Modifiers::default(),
     );
     assert_eq!(
@@ -844,7 +864,9 @@ fn a_learn_in_progress_turns_no_drum_dial() {
 
     // ...and the drum `SHUFFLE`, which *can* be taught: it picks the controller instead of turning the swing.
     let swing = shared.swing.get();
-    let shuffle = drum_panel::key_cell(&layout(screen()), DrumKey::Shuffle).center();
+    let shuffle = pattern_box::layout(&layout(screen()), DeviceKind::Drums)
+        .shuffle
+        .center();
     run(
         &ctx,
         screen(),
@@ -896,43 +918,110 @@ fn a_learn_in_progress_turns_no_drum_dial() {
 }
 
 #[test]
-fn the_filter_key_sets_the_voices_filter() {
+fn the_filter_picker_cycles_wraps_and_shows_its_label_and_caption() {
     let ctx = Context::default();
     let shared = SharedState::new();
     let mut panel = drum_panel_state();
+    shared.set_drum_voice(Drum::Kick);
     let l = layout(screen());
+    let selector = arrow_selector::layout(drum_panel::filter_selector(&l));
 
-    click_at_design(
-        &ctx,
-        &mut panel,
-        &shared,
-        drum_panel::filter_cell(&l, FilterKind::Band).center(),
-        Modifiers::default(),
-    );
-    assert_eq!(
-        shared.kit().voices[Drum::Kick.index()].filter,
-        FilterKind::Band
-    );
-
-    click_at_design(
-        &ctx,
-        &mut panel,
-        &shared,
-        drum_panel::filter_cell(&l, FilterKind::High).center(),
-        Modifiers::default(),
-    );
-    assert_eq!(
-        shared.kit().voices[Drum::Kick.index()].filter,
-        FilterKind::High
-    );
-    // The key prints its three faces, each on its own segment.
-    let painted = painted_text(&paint(&ctx, &mut panel, &shared));
-    for kind in FilterKind::ALL {
-        assert!(
-            painted.iter().any(|text| text == kind.label()),
-            "the {kind:?} segment is not printed: {painted:?}"
+    // The picker starts on the voice's filter; up steps LP -> BP -> HP -> LP, wrapping.
+    let start = shared.kit().voices[Drum::Kick.index()].filter;
+    let mut expected = start;
+    for _ in 0..FilterKind::ALL.len() {
+        expected = FilterKind::ALL[(expected.index() + 1) % FilterKind::ALL.len()];
+        click_at_design(
+            &ctx,
+            &mut panel,
+            &shared,
+            selector.up.center(),
+            Modifiers::default(),
+        );
+        assert_eq!(
+            shared.kit().voices[Drum::Kick.index()].filter,
+            expected,
+            "up steps to the next filter side"
         );
     }
+    assert_eq!(
+        shared.kit().voices[Drum::Kick.index()].filter,
+        start,
+        "stepping through every side wraps back to the start"
+    );
+    // Down steps the other way and wraps too.
+    click_at_design(
+        &ctx,
+        &mut panel,
+        &shared,
+        selector.down.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(
+        shared.kit().voices[Drum::Kick.index()].filter,
+        FilterKind::ALL[(start.index() + FilterKind::ALL.len() - 1) % FilterKind::ALL.len()],
+        "down from the start wraps to the last side"
+    );
+    // The value well prints the current label and its caption.
+    let current = shared.kit().voices[Drum::Kick.index()].filter;
+    let placed = painted_text_rects(&paint(&ctx, &mut panel, &shared));
+    assert!(
+        placed.iter().any(|(rect, text)| text == current.label()
+            && selector.display.expand(1.0).contains_rect(*rect)),
+        "the well shows the current filter label: {placed:?}"
+    );
+    assert!(
+        placed
+            .iter()
+            .any(|(rect, text)| text == "FLT" && selector.display.expand(1.0).contains_rect(*rect)),
+        "the well shows the FLT caption: {placed:?}"
+    );
+}
+
+#[test]
+fn the_filter_picker_wears_a_learn_outline_and_picks_its_target() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = drum_panel_state();
+    shared.set_drum_voice(Drum::Kick);
+    let l = layout(screen());
+    let picker = drum_panel::filter_selector(&l);
+    let arrows = arrow_selector::layout(picker);
+    panel.learn = LearnStep::Choosing;
+
+    let painted = paint(&ctx, &mut panel, &shared);
+    let palette = theme::palette(Scheme::Black);
+    let bounds = acid_app::ui::panel::learn_highlight_bounds(picker, 1.0);
+    assert!(
+        strokes_with_ink(&painted).iter().any(|(rect, stroke)| {
+            stroke.color == palette.learn_target
+                && (rect.min - bounds.min).length() < 1.0
+                && (rect.max - bounds.max).length() < 1.0
+        }),
+        "the filter selector wears its learn outline"
+    );
+
+    let before = shared.kit().voices[Drum::Kick.index()].filter;
+    click_at_design(
+        &ctx,
+        &mut panel,
+        &shared,
+        arrows.up.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(
+        panel.learn,
+        LearnStep::Listening(PerformanceTarget::DrumFilter {
+            device: DeviceScope::Device(1),
+        }),
+        "clicking the filter arrow while choosing picks DrumFilter"
+    );
+    assert_eq!(
+        shared.kit().voices[Drum::Kick.index()].filter,
+        before,
+        "picking the filter target does not switch the voice's filter"
+    );
+    panel.learn = LearnStep::Idle;
 }
 
 #[test]
@@ -978,7 +1067,7 @@ fn l_b_and_p_choose_the_filter_side() {
         &ctx,
         &mut clicked,
         &shared,
-        drum_panel::filter_cell(&layout(screen()), FilterKind::Low).center(),
+        filter_arrow(true),
         Modifiers::default(),
     );
     assert_eq!(
@@ -1046,7 +1135,7 @@ fn a_drum_device_does_not_draw_the_303_rows() {
 
     let painted = painted_text(&paint(&ctx, &mut panel, &shared));
     for gone in [
-        "OCT -", "OCT +", "RANDOM", "NOW", "CLEAR", "ENV MOD", "ACCENT",
+        "OCT -", "OCT +", "ENV MOD", "ACCENT", "SCALE", "POLY", "MONO", "AMOUNT",
     ] {
         assert!(
             !painted.iter().any(|text| text == gone),
@@ -1152,7 +1241,7 @@ fn the_shuffle_dial_writes_the_devices_swing() {
     let shared = SharedState::new();
     let mut panel = drum_panel_state();
     let l = layout(screen());
-    let shuffle = drum_panel::key_cell(&l, DrumKey::Shuffle).center();
+    let shuffle = pattern_box::layout(&l, DeviceKind::Drums).shuffle.center();
     assert_eq!(shared.swing.get(), 0.0);
 
     run(
@@ -1893,19 +1982,17 @@ fn lines(output: &FullOutput) -> Vec<(Pos2, Pos2, egui::Stroke)> {
 }
 
 #[test]
-fn the_hit_and_the_filter_carry_underlines() {
+fn the_hit_carries_its_underline() {
     // The letter that presses a key is underlined on it, so the face's keyboard can be learned by eye. The mark is an egui
     // line in the palette's ink — not a glyph, and not a literal colour — and it sits under that one glyph, which is what
-    // makes it the mnemonic rather than a line across the key.
+    // makes it the mnemonic rather than a line across the key. The filter letters live in its tooltip now that the filter is
+    // an arrow picker.
     let ctx = Context::default();
     let shared = SharedState::new();
     let mut panel = drum_panel_state();
     let l = layout(screen());
-    let s = scale(screen());
     let painted = lines(&paint(&ctx, &mut panel, &shared));
     let palette = theme::palette(Scheme::Black);
-    // The selected voice's own side is the lit one, so the three segments do not all print in the same ink.
-    let lit = shared.kit().voices[panel.drum.selected.index()].filter;
 
     // The mark the frame paints under the `letter` of `label`, if its glyph's own box has one in `ink`: nothing else in the
     // frame satisfies the box, which is what makes the mark the mnemonic rather than a line that happens to be there.
@@ -1952,7 +2039,7 @@ fn the_hit_and_the_filter_carry_underlines() {
     };
 
     let hit = drum_panel::key_cell(&l, DrumKey::Hit);
-    let mut cases = vec![(
+    let cases = [(
         hit,
         "HIT",
         'H',
@@ -1960,30 +2047,6 @@ fn the_hit_and_the_filter_carry_underlines() {
         palette.silkscreen,
         theme::palette(Scheme::ChoirPastel).silkscreen,
     )];
-    // The letter each segment presses is stated here rather than read off the label: `HP` prints an `H` its mark must not
-    // underline, so a test that took the head of the label would agree with the very bug this pins.
-    for (kind, letter) in [
-        (FilterKind::Low, 'L'),
-        (FilterKind::Band, 'B'),
-        (FilterKind::High, 'P'),
-    ] {
-        cases.push((
-            drum_panel::filter_cell(&l, kind),
-            kind.label(),
-            letter,
-            theme::legend(11.0 * s),
-            if kind == lit {
-                palette.lit_ink
-            } else {
-                palette.silkscreen
-            },
-            if kind == lit {
-                theme::palette(Scheme::ChoirPastel).lit_ink
-            } else {
-                theme::palette(Scheme::ChoirPastel).silkscreen
-            },
-        ));
-    }
 
     for (rect, label, letter, font, ink, _) in &cases {
         let (start, end) =
@@ -1998,7 +2061,7 @@ fn the_hit_and_the_filter_carry_underlines() {
         );
     }
 
-    // The same marks in the other scheme, looked for in that scheme's own ink. A literal copy of the black scheme's ink
+    // The same mark in the other scheme, looked for in that scheme's own ink. A literal copy of the black scheme's ink
     // passes the loop above and fails here — which is the check, because the whole frame is full of other lines (the tempo
     // stepper's `-` and `+`) and an `any line in the palette` walk would pass with no underline at all.
     panel.scheme = Scheme::ChoirPastel;
@@ -2016,8 +2079,6 @@ fn the_hit_and_the_filter_carry_underlines() {
     }
 }
 
-/// The drum face's nine controls each say what they do on hover: the seven dials, the three-way filter key and `HIT`. The text
-/// is `ui::tips`' one table, so a control added to the face without an entry cannot be hovered into silence.
 #[test]
 fn every_drum_control_explains_itself() {
     let l = layout(screen());
@@ -2030,13 +2091,11 @@ fn every_drum_control_explains_itself() {
             )
         })
         .collect();
-    // One tip for the filter key, not one per segment: it is one three-way control, and its words name all three sides.
-    for kind in FilterKind::ALL {
-        cases.push((
-            drum_panel::filter_cell(&l, kind),
-            tips::Control::for_drum_key(DrumKey::Filter),
-        ));
-    }
+    // One tip for the filter picker: arrows, well and all share one control, and its words name all three sides.
+    cases.push((
+        drum_panel::filter_selector(&l),
+        tips::Control::for_drum_key(DrumKey::Filter),
+    ));
     cases.push((
         drum_panel::key_cell(&l, DrumKey::Hit),
         tips::Control::for_drum_key(DrumKey::Hit),
@@ -2077,10 +2136,13 @@ fn every_drum_control_explains_itself() {
 #[test]
 fn the_voice_dials_keep_their_size_and_the_grid_keeps_its_floor() {
     // Phases 15 and 60 shortened the knob band, and the dial row is a fraction of it, so the dials are smaller than they
-    // were (77.8 -> 58.8 px). Dropping the caption keeps the dial diameter near 59 px and hands the grid ~303 px; the grid
-    // still clears its 8 px hit floor at 0.65x.
+    // were (77.8 -> 58.8 px). Dropping the caption keeps the dial diameter near 59 px and hands the grid ~263 px above the
+    // three box band; the grid still clears its 8 px hit floor at 0.65x.
     let l = layout(screen());
-    let cell = drum_panel::dial_cells(&l)[0];
+    let cells = drum_panel::dial_cells(&l);
+    assert_eq!(cells.len(), Knob::ALL.len() + DrumKey::ALL.len());
+    assert_eq!(cells.len(), 9);
+    let cell = cells[0];
     let diameter = cell.width().min(cell.height() * 0.78);
     assert!(
         diameter >= 58.0,
@@ -2092,14 +2154,20 @@ fn the_voice_dials_keep_their_size_and_the_grid_keeps_its_floor() {
         drum_panel::grid_area(&l).top() >= row.bottom() - 0.01,
         "the grid starts inside the dial row"
     );
+    let boxes = acid_app::ui::layout::drum_boxes(&l);
     assert!(
-        (drum_panel::grid_area(&l).height() - (l.steps.bottom() - row.bottom())).abs() < 0.01,
-        "the grid fills the middle bands below the dial row: {} px",
+        (drum_panel::grid_area(&l).bottom() - (boxes.top() - 10.0)).abs() < 0.01,
+        "the grid ends ten px above the drum box band: {}",
+        drum_panel::grid_area(&l).bottom()
+    );
+    assert!(
+        (drum_panel::grid_area(&l).height() - (boxes.top() - 10.0 - row.bottom())).abs() < 0.01,
+        "the grid fills the space below the dial row to ten px above the boxes: {} px",
         drum_panel::grid_area(&l).height()
     );
     assert!(
-        drum_panel::grid_area(&l).height() >= 296.0,
-        "the grid lost its height after the caption went: {} px",
+        (drum_panel::grid_area(&l).height() - 262.56).abs() < 0.1,
+        "the grid should be ~262.6 px tall: {} px",
         drum_panel::grid_area(&l).height()
     );
     let small = layout(Rect::from_min_size(Pos2::ZERO, DESIGN_SIZE * 0.65));

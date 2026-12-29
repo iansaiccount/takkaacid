@@ -1557,9 +1557,11 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
                 sampler_panel::draw(state, shared, ui, &l, s, p);
             }
             crate::device::DeviceKind::Drums => {
-                // The dials, the filter key, SHUFFLE, HIT and the grid replace the knob, performance and step rows: on a drum
-                // device the 303's rows are gone, not inert.
+                // The dials, the filter picker, HIT and the grid replace the knob, performance and step rows: on a drum
+                // device the 303's rows are gone, not inert. Its three performance boxes sit in their own band above the
+                // action row.
                 drum_panel::draw(state, shared, ui, &l, s, p);
+                row_perform::draw(state, shared, ui, &l, s, p);
             }
             crate::device::DeviceKind::Fm => {
                 fm_panel::draw(state, shared, ui, &l, s, p);

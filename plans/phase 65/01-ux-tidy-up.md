@@ -384,7 +384,24 @@ guide and screenshot recipe.
   footer, so a click on the face's `BANKS` key while the card is open hits the card; the card is modal and closes via its
   own controls or a click elsewhere (tests updated accordingly). Gates green: `cargo nextest run --workspace`
   (3092 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`.
-- [ ] Task 3 — drum boxes, dial row, filter picker, kit picker, SWAP/RESET keys.
+- [x] Task 3 — drum boxes, dial row, filter picker, kit picker, SWAP/RESET keys: `layout::drum_boxes` is the
+  112-design-px band at `499..611` (`l.actions.top() - 6*unit`), `section_box::section_in` lays the three boxes in it,
+  `RowPerform` draws all three on drums, and `DeviceBoxLayout`/`PatternBoxLayout`/`RandomBoxLayout` have drum arms (kit
+  picker + `TR`; full-width `GRID`, no `OCT`, `SHUFFLE`/`CLEAR`/`REVERSE`/`COPY`/`PASTE` on hits; `REPEAT RANDOM`/`BARS`/
+  `NOW`/`DENSITY`/`SWAP`/`RESET` with no scale or mode). `DrumKey::ALL` is `[Filter, Hit]` (9 dial cells, no `SHUFFLE`
+  in the dial row) and the filter is a 42-design-px wrapping arrow selector (`drum-filter-up`/`drum-filter-down`/
+  `drum-filter-display`, well `LP`/`BP`/`HP` + `FLT`, `DrumFilter` learn target, `L`/`B`/`P` keys kept). Grid ends ten
+  design px above the drum box band (`489`, ~262.6 px tall, cells > 8 px at 0.65×). `SharedState` gained runtime-only
+  `drum_swap: AtomicU64` and `drum_swap_mode: AtomicBool` with identity default and `drum_mapping`/`set_drum_mapping`/
+  `reset_drum_swap`/`drum_swap_mode`/`set_drum_swap_mode`; `SWAP` toggles the mode lit without dirtying and `RESET`
+  restores identity without dirtying, leaving `SWAP` set. Ruling: clicking drum `NOW` is a no-op this task so it cannot
+  fall through to the 303 step randomiser before Task 5 wires `RollFace::Hits`; `SWAP`/`RESET` tips and learn targets,
+  hit rolls and the disabled `DENSITY` treatment stay in Task 5. Tests added/updated in `ui/layout.rs`,
+  `ui/section_box.rs`, `ui/device_box.rs`, `ui/pattern_box.rs`, `ui/drum_panel.rs`, `src/state.rs`,
+  `tests/panel_layout.rs`, `tests/drum_live.rs`, `tests/pattern_box_live.rs`, `tests/device_box_live.rs`,
+  `tests/random_box_live.rs`, `tests/repeat_random_live.rs`, `tests/performance_complete_live.rs`, `tests/kits_live.rs`.
+  Gates green: `cargo nextest run --workspace` (3100 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D
+  warnings`, `cargo fmt --check`.
 - [ ] Task 4 — drum SWAP mapping engine, labels and face resolution.
 - [ ] Task 5 — drum hit rolls, REPEAT RANDOM/NOW wiring, learn targets and disabled DENSITY.
 - [ ] Task 6 — STEP entry on drums.

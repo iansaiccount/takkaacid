@@ -1,8 +1,9 @@
-//! The `PATTERN` box in the performance band, driven through `draw_panel` on every non-drum face.
+//! The `PATTERN` box in the performance band, driven through `draw_panel` on every face.
 //!
-//! The box sits under `LFO1`, holds the grid selector (`GRID` arrows and value well) beside the octave selector (`OCT`)
-//! across its top row and the `SHUFFLE` strip beside `CLEAR` and `REVERSE` across its bottom row, with `COPY` and
-//! `PASTE` in its first two heading spare slots and the CHOPPER's `RESET` in its third; `DRUMS` has none.
+//! On the non-drum faces the box sits under `LFO1`, holds the grid selector (`GRID` arrows and value well) beside the
+//! octave selector (`OCT`) across its top row and the `SHUFFLE` strip beside `CLEAR` and `REVERSE` across its bottom
+//! row, with `COPY` and `PASTE` in its first two heading spare slots and the CHOPPER's `RESET` in its third. On `DRUMS`
+//! the box sits in the drum box band, the grid selector spans the top row (no `OCT`), and the actions edit hit masks.
 
 use std::sync::Arc;
 
@@ -16,6 +17,7 @@ use acid_app::ui::{
     PanelState, arrow_selector, bottom_row, layout as ui_layout, pattern_box, random_box, theme,
     transport,
 };
+use acid_core::drums::Drum;
 use acid_core::pattern::{Grid, Note, Pattern, Step as PatternStep};
 use acid_core::pitch::Pitch;
 use eframe::egui::{Context, Modifiers, Pos2, Rect};
@@ -122,25 +124,36 @@ fn the_pattern_box_is_painted_in_the_middle_column_and_absent_on_drums() {
     let (mut panel, shared) = face(DeviceKind::Drums);
     let ctx = Context::default();
     let output = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
-    assert_eq!(
-        pattern_box::layout(&l, DeviceKind::Drums).outer,
-        Rect::NOTHING
+    let b = pattern_box::layout(&l, DeviceKind::Drums);
+    let s = section_box::section_in(acid_app::ui::layout::drum_boxes(&l), Column::Pattern);
+    assert_eq!(b.outer, s.outer);
+    assert!((b.outer.left() - 334.0).abs() < 0.05);
+    assert!((b.outer.right() - 646.0).abs() < 0.05);
+    assert!((b.outer.top() - 499.0).abs() < 0.05);
+    assert!((b.outer.bottom() - 611.0).abs() < 0.05);
+    assert!(
+        painted_strokes(&output).iter().any(|(rect, stroke)| {
+            stroke.color == border
+                && (rect.min - b.outer.min).length() < 0.5
+                && (rect.max - b.outer.max).length() < 0.5
+        }),
+        "DRUMS paints the PATTERN border in the drum band"
     );
-    let s = section_box::section(&l, Column::Pattern);
     let placed = painted_text_rects(&output);
+    let title = placed
+        .iter()
+        .find(|(rect, text)| text == "PATTERN" && b.heading.contains_rect(*rect))
+        .map(|(rect, _)| *rect)
+        .unwrap_or_else(|| panic!("DRUMS: no PATTERN title in the box heading"));
+    assert!(
+        title.center().x < b.outer.center().x && title.center().y < b.outer.center().y,
+        "DRUMS: PATTERN title is not in the top-left corner"
+    );
     assert!(
         !placed
             .iter()
-            .any(|(rect, text)| text == "PATTERN" && s.outer.intersects(*rect)),
-        "DRUMS paints no PATTERN box title"
-    );
-    assert!(
-        !painted_strokes(&output).iter().any(|(rect, stroke)| {
-            stroke.color == border
-                && (rect.min - s.outer.min).length() < 0.5
-                && (rect.max - s.outer.max).length() < 0.5
-        }),
-        "DRUMS paints no PATTERN border"
+            .any(|(rect, text)| text == "OCT" && b.outer.intersects(*rect)),
+        "DRUMS: no OCT caption in the PATTERN box"
     );
 }
 
@@ -1053,4 +1066,153 @@ fn chopper_reset_is_in_the_pattern_box_second_spare_and_only_chopper_paints_it()
             "{kind:?}: only the CHOPPER paints RESET"
         );
     }
+}
+
+#[test]
+fn the_drum_pattern_box_spans_its_top_row_and_edits_hit_masks() {
+    let l = layout(design_screen());
+    let b = pattern_box::layout(&l, DeviceKind::Drums);
+    let s = section_box::section_in(acid_app::ui::layout::drum_boxes(&l), Column::Pattern);
+    assert_eq!(b.copy, s.spares[0], "COPY is the first heading spare");
+    assert_eq!(b.paste, s.spares[1], "PASTE is the second heading spare");
+    assert_eq!(b.grid_selector, s.main_top, "GRID spans the full top row");
+    assert_eq!(
+        b.octave_selector,
+        Rect::NOTHING,
+        "DRUMS has no OCT selector"
+    );
+    assert_eq!(b.octave_up, Rect::NOTHING);
+    assert_eq!(b.octave_down, Rect::NOTHING);
+    assert_eq!(b.octave_display, Rect::NOTHING);
+    assert_eq!(
+        b.shuffle.left(),
+        b.grid_selector.left(),
+        "SHUFFLE's dial edge starts at GRID's left edge"
+    );
+    assert!(b.outer.contains_rect(b.clear));
+    assert!(b.outer.contains_rect(b.reverse));
+
+    let (mut panel, shared) = face(DeviceKind::Drums);
+    let mut pattern = Pattern::empty_in(Grid::Sixteenth);
+    pattern.steps[0].hit(Drum::Kick, false);
+    pattern.steps[0].hit(Drum::Snare, true);
+    shared.set_pattern(Arc::new(pattern));
+    let ctx = Context::default();
+    let output = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    let placed = painted_text_rects(&output);
+    for (cell, label) in [
+        (b.heading, "PATTERN"),
+        (b.copy, "COPY"),
+        (b.paste, "PASTE"),
+        (b.clear, "CLEAR"),
+        (b.reverse, "REVERSE"),
+        (b.grid_display, "GRID"),
+        (b.grid_display, "1/16"),
+    ] {
+        assert!(
+            centre_in(&placed, cell, label),
+            "DRUMS: {label} does not fit its cell {cell:?}: {placed:?}"
+        );
+    }
+    assert!(
+        !placed
+            .iter()
+            .any(|(rect, text)| text == "OCT" && b.outer.intersects(*rect)),
+        "DRUMS paints no OCT caption: {placed:?}"
+    );
+
+    // COPY encodes the hit masks and accents, and makes PASTE available.
+    let _ = click_at(&ctx, &mut panel, &shared, b.copy.center());
+    assert!(panel.clipboard_has_pattern, "COPY makes PASTE available");
+    assert_eq!(
+        panel.notice.as_ref().map(|(said, _)| said.as_str()),
+        Some("copied A1")
+    );
+    let text = panel
+        .copy_text
+        .as_ref()
+        .expect("copy_text cached")
+        .2
+        .clone();
+    match acid_app::clipboard::decode(&text).expect("a clipboard payload") {
+        acid_app::clipboard::Clip::Pattern {
+            pattern: copied,
+            from,
+        } => {
+            assert_eq!(from.as_deref(), Some("A1"));
+            assert!(copied.steps[0].is_hit(Drum::Kick));
+            assert!(
+                copied.steps[0].is_accented(Drum::Snare),
+                "the clipboard carries the hit accents"
+            );
+        }
+    }
+    let _ = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    let pasted = click_at(&ctx, &mut panel, &shared, b.paste.center());
+    assert!(
+        asked_for_paste(&pasted),
+        "PASTE requests a paste once the clipboard holds a pattern"
+    );
+
+    // CLEAR still takes two clicks and empties the hit masks.
+    let _ = click_at(&ctx, &mut panel, &shared, b.clear.center());
+    assert!(panel.clear_armed_at.is_some(), "first CLEAR click arms");
+    assert!(
+        Drum::ALL
+            .iter()
+            .any(|drum| shared.pattern().steps[0].is_hit(*drum)),
+        "one click does not empty the grid"
+    );
+    let _ = click_at(&ctx, &mut panel, &shared, b.clear.center());
+    assert!(
+        !shared
+            .pattern()
+            .steps
+            .iter()
+            .any(|step| Drum::ALL.iter().any(|drum| step.is_hit(*drum))),
+        "second CLEAR click empties every hit"
+    );
+
+    // REVERSE asks the rack for the drum device's direction.
+    panel.transport_request = None;
+    let _ = click_at(&ctx, &mut panel, &shared, b.reverse.center());
+    assert_eq!(
+        panel.transport_request,
+        Some(transport::Request::Reverse(true)),
+        "REVERSE asks the rack to run the drum machine backwards"
+    );
+
+    // SHUFFLE turns the device's swing from inside the PATTERN box.
+    let at = b.shuffle.center();
+    run_in(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    run_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![
+            eframe::egui::Event::PointerMoved(at),
+            press(at, Modifiers::default()),
+        ],
+    );
+    run_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![eframe::egui::Event::PointerMoved(
+            at - eframe::egui::vec2(0.0, 30.0),
+        )],
+    );
+    run_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![release(at - eframe::egui::vec2(0.0, 30.0))],
+    );
+    assert!(
+        shared.swing.get() > 0.0,
+        "SHUFFLE in the drum PATTERN box moves the device's swing"
+    );
 }

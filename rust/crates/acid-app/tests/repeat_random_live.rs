@@ -583,15 +583,27 @@ fn density_and_scale_live_on_the_device_and_the_runner_follows_them() {
 }
 
 #[test]
-fn every_non_drum_kind_paints_repeat_random_and_bars() {
+fn every_kind_paints_repeat_random_and_bars() {
     for kind in DeviceKind::ALL {
         let (mut panel, shared) = face(kind);
         let ctx = Context::default();
         let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
-        let of_band = layout(screen()).perform_top;
+        let band = match kind {
+            DeviceKind::Drums => acid_app::ui::layout::drum_boxes(&layout(screen())),
+            DeviceKind::Acid
+            | DeviceKind::Sampler
+            | DeviceKind::PolySampler
+            | DeviceKind::Fm
+            | DeviceKind::Junior
+            | DeviceKind::Texzy
+            | DeviceKind::Ceazy
+            | DeviceKind::Corgy
+            | DeviceKind::RePlayer
+            | DeviceKind::Chopper => layout(screen()).perform_top,
+        };
         let top_row: Vec<String> = painted_text_rects(&frame)
             .into_iter()
-            .filter(|(rect, _)| rect.intersects(of_band))
+            .filter(|(rect, _)| rect.intersects(band))
             .map(|(_, line)| line)
             .collect();
         assert!(
@@ -602,12 +614,9 @@ fn every_non_drum_kind_paints_repeat_random_and_bars() {
         let has = |wanted: &str| text.iter().any(|line| line == wanted);
         match kind {
             DeviceKind::Drums => {
-                assert!(
-                    !has("REPEAT RANDOM"),
-                    "DRUMS paints no REPEAT RANDOM: {text:?}"
-                );
-                assert!(!has("BARS"), "DRUMS paints no BARS: {text:?}");
-                assert!(!has("AMOUNT"), "DRUMS paints no AMOUNT: {text:?}");
+                assert!(has("REPEAT RANDOM"), "DRUMS paints REPEAT RANDOM: {text:?}");
+                assert!(has("BARS"), "DRUMS paints BARS: {text:?}");
+                assert!(!has("AMOUNT"), "DRUMS must not paint AMOUNT: {text:?}");
             }
             DeviceKind::Chopper => {
                 assert!(
@@ -644,12 +653,8 @@ fn the_repeat_random_cluster_fits_the_random_box_at_every_scale() {
         let l = layout(window);
         for kind in DeviceKind::ALL {
             let b = random_box::layout(&l, kind);
-            match kind {
-                DeviceKind::Drums => {
-                    assert_eq!(b.outer, Rect::NOTHING, "DRUMS has no RANDOM box");
-                    assert_eq!(b.bars, Rect::NOTHING, "DRUMS has no BARS cell");
-                    continue;
-                }
+            let band = match kind {
+                DeviceKind::Drums => acid_app::ui::layout::drum_boxes(&l),
                 DeviceKind::Acid
                 | DeviceKind::Sampler
                 | DeviceKind::PolySampler
@@ -659,8 +664,9 @@ fn the_repeat_random_cluster_fits_the_random_box_at_every_scale() {
                 | DeviceKind::Ceazy
                 | DeviceKind::Corgy
                 | DeviceKind::RePlayer
-                | DeviceKind::Chopper => {}
-            }
+                | DeviceKind::Chopper => l.perform_top.union(l.perform),
+            };
+            let rows = acid_app::ui::layout::perform_rows(band);
             let (repeat, bars) = (b.repeat_random, b.bars);
             assert!(
                 b.outer.contains_rect(repeat) && b.outer.contains_rect(bars),
@@ -668,7 +674,7 @@ fn the_repeat_random_cluster_fits_the_random_box_at_every_scale() {
             );
             for top_cell in [repeat, bars] {
                 assert!(
-                    l.perform_top.union(l.perform).contains_rect(top_cell),
+                    band.contains_rect(top_cell),
                     "{kind:?} at {factor}x: cluster escapes the performance band"
                 );
                 assert!(
@@ -681,8 +687,8 @@ fn the_repeat_random_cluster_fits_the_random_box_at_every_scale() {
                 );
             }
             assert!(
-                repeat.bottom() <= l.perform.top() + 0.01
-                    && bars.bottom() <= l.perform.top() + 0.01,
+                repeat.bottom() <= rows.shared.top() + 0.01
+                    && bars.bottom() <= rows.shared.top() + 0.01,
                 "{kind:?} at {factor}x: cluster reaches the shared row"
             );
             assert!(

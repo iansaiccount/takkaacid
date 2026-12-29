@@ -275,6 +275,23 @@ pub fn strip_cells(area: Rect) -> Vec<Rect> {
         .collect()
 }
 
+/// Design height of the drum face's three-box band: two LFO boxes tall, the same as the performance band.
+pub const DRUM_BOXES_HEIGHT: f32 = 2.0 * boxed::BOX_HEIGHT;
+
+/// The drum face's three-box band: content width, [`DRUM_BOXES_HEIGHT`] design px tall, sitting the gap above the
+/// action row and ending six design px above it (y `499..611` at the design size).
+///
+/// The drum grid ends ten design px above this band; the non-drum faces keep the performance band and leave the space
+/// between the step band and the action row clear.
+pub fn drum_boxes(l: &PanelLayout) -> Rect {
+    let unit = (l.actions.height() / ACTION_BAND_HEIGHT).max(0.0);
+    let bottom = l.actions.top() - theme::GAP * unit;
+    Rect::from_min_max(
+        Pos2::new(l.actions.left(), bottom - DRUM_BOXES_HEIGHT * unit),
+        Pos2::new(l.actions.right(), bottom),
+    )
+}
+
 /// The five middle bands the roll and the console both take over: from the top of the knob band to the bottom of the
 /// step band, at the panel's inset width. No band moves; the top strip and the action row stay where they are.
 pub fn roll_area(l: &PanelLayout) -> Rect {
@@ -661,6 +678,49 @@ mod tests {
     }
 
     #[test]
+    fn the_drum_boxes_band_is_112_high_at_499_to_611_and_clears_the_action_row() {
+        for factor in [0.65, 1.0, 1.6] {
+            let window = Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * factor);
+            let l = layout(window);
+            let band = drum_boxes(&l);
+            assert!(
+                (band.height() - 112.0 * factor).abs() < 0.05,
+                "drum boxes height at {factor}x: {}",
+                band.height()
+            );
+            assert!(
+                ((band.top() - l.panel.top()) / factor - 499.0).abs() < 0.5,
+                "drum boxes top at {factor}x: {}",
+                (band.top() - l.panel.top()) / factor
+            );
+            assert!(
+                ((band.bottom() - l.panel.top()) / factor - 611.0).abs() < 0.5,
+                "drum boxes bottom at {factor}x: {}",
+                (band.bottom() - l.panel.top()) / factor
+            );
+            assert!((band.left() - l.actions.left()).abs() < 0.01);
+            assert!((band.right() - l.actions.right()).abs() < 0.01);
+            assert!(!band.intersects(l.actions));
+            assert!(band.top() > l.steps.top());
+            let columns = box_columns(band);
+            assert!(
+                columns
+                    .iter()
+                    .all(|column| (column.width() - columns[0].width()).abs() < 0.01),
+                "drum columns are equal width at {factor}x"
+            );
+            if (factor - 1.0).abs() < 0.001 {
+                assert!(
+                    columns
+                        .iter()
+                        .all(|column| (column.width() - 312.0).abs() < 0.05),
+                    "drum columns are 312 design px wide at the design size"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn the_actions_band_is_32px_high_and_ends_at_649_at_every_scale() {
         for scale in [0.65, 1.0, 1.6] {
             let window = Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * scale);
@@ -852,10 +912,6 @@ mod alignment_tests {
             let device = crate::ui::device_box::layout(&l, kind);
             let pattern = crate::ui::pattern_box::layout(&l, kind);
             let random = crate::ui::random_box::layout(&l, kind);
-            if matches!(kind, crate::device::DeviceKind::Drums) {
-                assert_eq!(device.outer, Rect::NOTHING);
-                continue;
-            }
             let patch = device.patch;
             assert!(device.outer.contains_rect(patch), "{kind:?}");
             assert!(patch.left() >= device.main_top.left());

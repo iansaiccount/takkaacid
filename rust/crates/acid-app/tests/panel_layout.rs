@@ -6,8 +6,8 @@
 //! against the step row.
 
 use acid_app::ui::layout::{
-    KNOB_BAND_HEIGHT, MIXER_STRIP_HEIGHT, layout, master_cell, mixer_areas, mixer_column_width,
-    mixer_strip_cells, perform_rows, roll_area, step_cells,
+    KNOB_BAND_HEIGHT, MIXER_STRIP_HEIGHT, box_columns, drum_boxes, knob_rows, layout, master_cell,
+    mixer_areas, mixer_column_width, mixer_strip_cells, perform_rows, roll_area, step_cells,
 };
 use acid_app::ui::theme;
 use egui::{Pos2, Rect};
@@ -458,5 +458,71 @@ fn the_sample_face_keys_fit_at_every_scale() {
         }
         assert!(!device.outer.intersects(pattern_box::layout(&l, kind).outer));
         assert!(!device.outer.intersects(random_box::layout(&l, kind).outer));
+    }
+}
+
+/// The drum face's three-box band: 112 design px tall at `499..611`, the gap above the 32 px action row, over the same
+/// three columns as the knob band, and clear of the frame and corner screws at every scale and at the smallest window.
+#[test]
+fn the_drum_boxes_band_sits_above_the_action_row_and_clears_the_frame() {
+    fn check(l: &acid_app::ui::layout::PanelLayout, label: &str) {
+        let scale = l.panel.height() / theme::DESIGN_SIZE.y;
+        let band = drum_boxes(l);
+        assert!(
+            (band.height() - 112.0 * scale).abs() < 0.05,
+            "{label}: drum boxes height {}",
+            band.height()
+        );
+        assert!(
+            ((band.top() - l.panel.top()) / scale - 499.0).abs() < 0.5,
+            "{label}: drum boxes top {}",
+            (band.top() - l.panel.top()) / scale
+        );
+        assert!(
+            ((band.bottom() - l.panel.top()) / scale - 611.0).abs() < 0.5,
+            "{label}: drum boxes bottom {}",
+            (band.bottom() - l.panel.top()) / scale
+        );
+        assert!(
+            (l.actions.top() - band.bottom() - theme::GAP * scale).abs() < 0.05,
+            "{label}: the drum boxes sit one gap above the action row"
+        );
+        assert!((band.left() - l.actions.left()).abs() < 0.01);
+        assert!((band.right() - l.actions.right()).abs() < 0.01);
+        assert!(!band.intersects(l.actions));
+        let [_, inner] = acid_app::ui::panel::frame_lines(l.panel);
+        assert!(
+            inner.contains_rect(band),
+            "{label}: drum boxes bleed past the frame"
+        );
+        let radius = theme::SCREW_RADIUS * (l.panel.width() / theme::DESIGN_SIZE.x);
+        for pos in acid_app::ui::panel::screw_positions(l.panel) {
+            let screw = Rect::from_center_size(pos, egui::vec2(radius * 2.0, radius * 2.0));
+            assert!(
+                !band.intersects(screw),
+                "{label}: drum boxes overlap a corner screw"
+            );
+        }
+        let rows = knob_rows(l.knobs.area);
+        let columns = box_columns(band);
+        for (column, knob_box) in
+            columns
+                .into_iter()
+                .zip([rows.env.area, rows.lfo[0].area, rows.lfo[1].area])
+        {
+            assert!(
+                (column.left() - knob_box.left()).abs() < 0.05
+                    && (column.width() - knob_box.width()).abs() < 0.05,
+                "{label}: a drum box column does not align with its knob-band box"
+            );
+        }
+    }
+    check(
+        &layout(Rect::from_min_size(Pos2::ZERO, egui::vec2(700.0, 400.0))),
+        "700x400",
+    );
+    for scale in [0.65, 1.0, 1.6] {
+        let window = Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * scale);
+        check(&layout(window), &format!("{scale}x"));
     }
 }

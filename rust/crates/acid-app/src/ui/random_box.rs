@@ -3,7 +3,9 @@
 //! One LFO box wide and two LFO boxes tall, right-aligned in the performance band and flush with it:
 //! `REPEAT RANDOM` and `BARS` across its top row on the same inset visual band as an LFO box's dials, and the
 //! right-aligned bottom row holding `NOW` (under `REPEAT RANDOM`, the same height), `DENSITY` and the scale picker
-//! (CHOPPER's `AMOUNT`). `DRUMS` has no section; the CHOPPER's `RESET` lives in the `PATTERN` box.
+//! (CHOPPER's `AMOUNT`). On `DRUMS` the box lives in [`layout::drum_boxes`] and the bottom-right cell holds `SWAP`
+//! with a `RESET` spare key in the heading column; there is no scale picker or roll-mode key. The CHOPPER's `RESET`
+//! lives in the `PATTERN` box.
 
 use std::sync::Arc;
 
@@ -27,8 +29,9 @@ use super::{
 /// key rect — the same height as `repeat_random`, centred in the bottom row's first cell — while `density` and
 /// `scale` are their cells. `scale_picker` is the 42-design-px-high arrow selector centred in the `scale` cell,
 /// empty on the CHOPPER (whose `AMOUNT` dial fills the cell) and on `DRUMS`. `mode` is the MONO/POLY key at the
-/// bottom-left of the heading column, empty on the faces that do not roll chords and on `DRUMS`. `outer` is an empty
-/// rect on `DRUMS`.
+/// bottom-left of the heading column, empty on the faces that do not roll chords and on `DRUMS`; `swap` is the
+/// 42-design-px-high `SWAP` key in the bottom-right cell on `DRUMS` (empty elsewhere) and `swap_reset` is that face's
+/// heading spare key.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RandomBoxLayout {
     pub outer: Rect,
@@ -40,29 +43,18 @@ pub struct RandomBoxLayout {
     pub scale: Rect,
     pub scale_picker: Rect,
     pub mode: Rect,
+    pub swap: Rect,
+    pub swap_reset: Rect,
 }
 
-fn empty() -> RandomBoxLayout {
-    RandomBoxLayout {
-        outer: Rect::NOTHING,
-        heading: Rect::NOTHING,
-        repeat_random: Rect::NOTHING,
-        bars: Rect::NOTHING,
-        now: Rect::NOTHING,
-        density: Rect::NOTHING,
-        scale: Rect::NOTHING,
-        scale_picker: Rect::NOTHING,
-        mode: Rect::NOTHING,
-    }
-}
-
-/// Lay the `RANDOM` section out inside the performance band for `kind`.
+/// Lay the `RANDOM` section out for `kind`.
 ///
-/// The box is the right-hand column of the performance band's three sections: width `boxed::column_width` and height
-/// two LFO boxes at the design size (312 × 112 design px). `DRUMS` gets an empty layout.
+/// The box is the right-hand column of the three sections: width `boxed::column_width` and height two LFO boxes at the
+/// design size (312 × 112 design px), laid out in the performance band on the other faces and in
+/// [`layout::drum_boxes`] on `DRUMS`.
 pub fn layout(l: &layout::PanelLayout, kind: DeviceKind) -> RandomBoxLayout {
-    match kind {
-        DeviceKind::Drums => empty(),
+    let band = match kind {
+        DeviceKind::Drums => layout::drum_boxes(l),
         DeviceKind::Acid
         | DeviceKind::Sampler
         | DeviceKind::PolySampler
@@ -72,77 +64,118 @@ pub fn layout(l: &layout::PanelLayout, kind: DeviceKind) -> RandomBoxLayout {
         | DeviceKind::Ceazy
         | DeviceKind::Corgy
         | DeviceKind::RePlayer
-        | DeviceKind::Chopper => {
-            let section = section_box::section(l, section_box::Column::Random);
-            let band = l.perform_top.union(l.perform);
-            let unit = (band.height() / layout::PERFORM_BAND_HEIGHT).max(0.0);
-            let gap = theme::GAP * unit;
-            let repeat_width = layout::REPEAT_RANDOM_WIDTH * unit;
-            let bars_width = layout::BARS_WIDTH * unit;
-            let repeat_random = Rect::from_min_size(
-                Pos2::new(section.main_top.left(), section.main_top.top()),
-                vec2(repeat_width, section.main_top.height()),
-            );
-            let bars = Rect::from_min_size(
-                Pos2::new(repeat_random.right() + gap, section.main_top.top()),
-                vec2(bars_width, section.main_top.height()),
-            );
-            let bottom_cells = section_box::cells(section.main_bottom, 3);
-            let scale_cell = bottom_cells[2];
-            let scale_picker = match kind {
-                DeviceKind::Drums | DeviceKind::Chopper => Rect::NOTHING,
-                DeviceKind::Acid
-                | DeviceKind::Sampler
-                | DeviceKind::PolySampler
-                | DeviceKind::Fm
-                | DeviceKind::Junior
-                | DeviceKind::Texzy
-                | DeviceKind::Ceazy
-                | DeviceKind::Corgy
-                | DeviceKind::RePlayer => {
-                    let height = (boxed::DIAL_BAND_HEIGHT * unit).min(scale_cell.height());
-                    Rect::from_min_size(
-                        Pos2::new(scale_cell.left(), scale_cell.center().y - height * 0.5),
-                        vec2(scale_cell.width(), height),
-                    )
-                }
-            };
-            let now_cell = bottom_cells[0];
-            let now_height = repeat_random.height();
-            let now = Rect::from_min_size(
-                Pos2::new(
-                    now_cell.left(),
-                    section.main_bottom.center().y - now_height * 0.5,
-                ),
-                vec2(now_cell.width(), now_height),
-            );
-            let mode = if kind.random_chords() {
-                // The mode key sits on the same baseline and has the same size as an LFO box's wave-selector spare
-                // key: a spare key split from an LFO heading column (the RANDOM box shares an LFO box's width), placed
-                // at the RANDOM heading column's bottom-left.
-                let heading_width = boxed::heading_width(section.inner.width());
-                boxed::spare_key(
-                    section.outer,
-                    section.heading.left(),
-                    heading_width,
-                    unit,
-                    0,
-                )
-            } else {
-                Rect::NOTHING
-            };
-            RandomBoxLayout {
-                outer: section.outer,
-                heading: section.heading,
-                repeat_random,
-                bars,
-                now,
-                density: bottom_cells[1],
-                scale: scale_cell,
-                scale_picker,
-                mode,
-            }
+        | DeviceKind::Chopper => l.perform_top.union(l.perform),
+    };
+    let section = section_box::section_in(band, section_box::Column::Random);
+    let unit = (band.height() / layout::PERFORM_BAND_HEIGHT).max(0.0);
+    let gap = theme::GAP * unit;
+    let repeat_width = layout::REPEAT_RANDOM_WIDTH * unit;
+    let bars_width = layout::BARS_WIDTH * unit;
+    let repeat_random = Rect::from_min_size(
+        Pos2::new(section.main_top.left(), section.main_top.top()),
+        vec2(repeat_width, section.main_top.height()),
+    );
+    let bars = Rect::from_min_size(
+        Pos2::new(repeat_random.right() + gap, section.main_top.top()),
+        vec2(bars_width, section.main_top.height()),
+    );
+    let bottom_cells = section_box::cells(section.main_bottom, 3);
+    let scale_cell = bottom_cells[2];
+    let scale_picker = match kind {
+        DeviceKind::Drums | DeviceKind::Chopper => Rect::NOTHING,
+        DeviceKind::Acid
+        | DeviceKind::Sampler
+        | DeviceKind::PolySampler
+        | DeviceKind::Fm
+        | DeviceKind::Junior
+        | DeviceKind::Texzy
+        | DeviceKind::Ceazy
+        | DeviceKind::Corgy
+        | DeviceKind::RePlayer => {
+            let height = (boxed::DIAL_BAND_HEIGHT * unit).min(scale_cell.height());
+            Rect::from_min_size(
+                Pos2::new(scale_cell.left(), scale_cell.center().y - height * 0.5),
+                vec2(scale_cell.width(), height),
+            )
         }
+    };
+    let now_cell = bottom_cells[0];
+    let now_height = repeat_random.height();
+    let now = Rect::from_min_size(
+        Pos2::new(
+            now_cell.left(),
+            section.main_bottom.center().y - now_height * 0.5,
+        ),
+        vec2(now_cell.width(), now_height),
+    );
+    let swap = match kind {
+        DeviceKind::Drums => Rect::from_min_size(
+            Pos2::new(
+                scale_cell.left(),
+                section.main_bottom.center().y - now_height * 0.5,
+            ),
+            vec2(scale_cell.width(), now_height),
+        ),
+        DeviceKind::Acid
+        | DeviceKind::Chopper
+        | DeviceKind::Sampler
+        | DeviceKind::PolySampler
+        | DeviceKind::Fm
+        | DeviceKind::Junior
+        | DeviceKind::Texzy
+        | DeviceKind::Ceazy
+        | DeviceKind::Corgy
+        | DeviceKind::RePlayer => Rect::NOTHING,
+    };
+    let mode = if kind.random_chords() {
+        // The mode key sits on the same baseline and has the same size as an LFO box's wave-selector spare
+        // key: a spare key split from an LFO heading column (the RANDOM box shares an LFO box's width), placed
+        // at the RANDOM heading column's bottom-left.
+        let heading_width = boxed::heading_width(section.inner.width());
+        boxed::spare_key(
+            section.outer,
+            section.heading.left(),
+            heading_width,
+            unit,
+            0,
+        )
+    } else {
+        Rect::NOTHING
+    };
+    let swap_reset = match kind {
+        DeviceKind::Drums => {
+            let heading_width = boxed::heading_width(section.inner.width());
+            boxed::spare_key(
+                section.outer,
+                section.heading.left(),
+                heading_width,
+                unit,
+                0,
+            )
+        }
+        DeviceKind::Acid
+        | DeviceKind::Chopper
+        | DeviceKind::Sampler
+        | DeviceKind::PolySampler
+        | DeviceKind::Fm
+        | DeviceKind::Junior
+        | DeviceKind::Texzy
+        | DeviceKind::Ceazy
+        | DeviceKind::Corgy
+        | DeviceKind::RePlayer => Rect::NOTHING,
+    };
+    RandomBoxLayout {
+        outer: section.outer,
+        heading: section.heading,
+        repeat_random,
+        bars,
+        now,
+        density: bottom_cells[1],
+        scale: scale_cell,
+        scale_picker,
+        mode,
+        swap,
+        swap_reset,
     }
 }
 
@@ -157,9 +190,6 @@ pub(super) fn draw(
 ) {
     let kind = state.showing_kind();
     let b = layout(l, kind);
-    if b.outer == Rect::NOTHING {
-        return;
-    }
     let band_height = l.knobs.area.height();
     let learning = learn::active(state.learn);
     let face = state.face_device();
@@ -169,9 +199,14 @@ pub(super) fn draw(
     if b.mode != Rect::NOTHING {
         draw_roll_mode_key(state, shared, ui, b.mode, s, p);
     }
+    if b.swap_reset != Rect::NOTHING {
+        draw_swap_reset(state, shared, ui, b.swap_reset, s, p);
+    }
 
     match kind {
-        DeviceKind::Drums => return,
+        DeviceKind::Drums => {
+            draw_generic_toggle(state, shared, ui, b.repeat_random, kind, s, p);
+        }
         DeviceKind::Chopper => {
             draw_chopper_toggle(state, shared, ui, b.repeat_random, s, p);
         }
@@ -245,7 +280,9 @@ pub(super) fn draw(
         DeviceKind::Chopper => {
             draw_chopper_amount(state, shared, ui, b.scale, band_height, s, p);
         }
-        DeviceKind::Drums => {}
+        DeviceKind::Drums => {
+            draw_swap_key(state, shared, ui, b.swap, s, p);
+        }
         DeviceKind::Acid
         | DeviceKind::Sampler
         | DeviceKind::PolySampler
@@ -280,9 +317,60 @@ pub(super) fn draw(
         if learning {
             let performance = Arc::clone(&state.performance);
             learn::pick(state, &performance, now_target);
-        } else {
+        } else if !matches!(kind, DeviceKind::Drums) {
+            // The drum machine's hit roll and SWAP branch are wired by the follow-up task; until then clicking NOW must
+            // not fall through to the 303's step randomiser.
             super::actions::randomise(state, shared);
         }
+    }
+}
+
+/// The `SWAP` mode key on `DRUMS`: lit while swap mode is on, and a click toggles the device's runtime mode without
+/// dirtying the session. Learned as `RandomBox { control: Swap }` in the follow-up task.
+fn draw_swap_key(
+    state: &mut PanelState,
+    shared: &SharedState,
+    ui: &mut Ui,
+    rect: Rect,
+    s: f32,
+    p: &theme::Palette,
+) {
+    let lit = shared.drum_swap_mode();
+    let response = ui.interact(
+        rect,
+        ui.scope_id().with("random-swap"),
+        egui::Sense::click(),
+    );
+    boxed::paint_key(ui.painter(), rect, "SWAP", lit, s, p);
+    if response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    if response.clicked() && !learn::active(state.learn) {
+        shared.set_drum_swap_mode(!lit);
+    }
+}
+
+/// The drum machine's `RESET` spare key: restores the identity voice mapping and leaves swap mode as set, without
+/// dirtying the session.
+fn draw_swap_reset(
+    state: &mut PanelState,
+    shared: &SharedState,
+    ui: &mut Ui,
+    rect: Rect,
+    s: f32,
+    p: &theme::Palette,
+) {
+    let response = ui.interact(
+        rect,
+        ui.scope_id().with("random-swap-reset"),
+        egui::Sense::click(),
+    );
+    boxed::paint_key(ui.painter(), rect, "RESET", false, s, p);
+    if response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    if response.clicked() && !learn::active(state.learn) {
+        shared.reset_drum_swap();
     }
 }
 
@@ -484,8 +572,8 @@ fn draw_bars(
     p: &theme::Palette,
 ) {
     let cell = match kind {
-        DeviceKind::Drums => return,
-        DeviceKind::Acid
+        DeviceKind::Drums
+        | DeviceKind::Acid
         | DeviceKind::Sampler
         | DeviceKind::PolySampler
         | DeviceKind::Fm

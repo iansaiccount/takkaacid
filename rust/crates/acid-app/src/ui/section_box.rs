@@ -1,8 +1,8 @@
 //! The shared geometry of the performance band's three bordered sections: `DEVICE`, `PATTERN` and `RANDOM`.
 //!
-//! Each section is one knob-column wide and two LFO boxes tall (312 × 112 design px), flush with the performance band
-//! and aligned under `ADSR` / `LFO1` / `LFO2` through [`layout::box_columns`]. The geometry is pure and does not consult
-//! the device kind: `DRUMS` keeps its old face, and its callers skip these sections themselves.
+//! Each section is one knob-column wide and two LFO boxes tall (312 × 112 design px), aligned under `ADSR` / `LFO1` /
+//! `LFO2` through [`layout::box_columns`]. Non-drum faces lay the row out in the performance band; `DRUMS` lays the same
+//! geometry out in [`layout::drum_boxes`].
 
 use eframe::egui::{Pos2, Rect, vec2};
 
@@ -49,7 +49,12 @@ pub struct Section {
 
 /// Lay out one section inside the performance band.
 pub fn section(l: &layout::PanelLayout, column: Column) -> Section {
-    let band = l.perform_top.union(l.perform);
+    section_in(l.perform_top.union(l.perform), column)
+}
+
+/// Lay out one section inside `band`, a rectangle one performance band tall: the three columns derive their widths and
+/// rows from the band's own height, so the drum face's band can hand the same geometry to the three boxes.
+pub fn section_in(band: Rect, column: Column) -> Section {
     let unit = (band.height() / layout::PERFORM_BAND_HEIGHT).max(0.0);
     let gap = theme::GAP * unit;
     let columns = layout::box_columns(band);
@@ -296,6 +301,26 @@ mod tests {
                 assert!(s.outer.contains_rect(s.main_bottom));
                 assert!(!s.main_top.intersects(s.main_bottom));
             }
+        }
+    }
+
+    #[test]
+    fn section_in_lays_the_boxes_out_in_the_drum_band() {
+        let l = layout::layout(window(1.0));
+        let band = layout::drum_boxes(&l);
+        let expected = [(16.0, 328.0), (334.0, 646.0), (652.0, 964.0)];
+        for (index, column) in Column::ALL.into_iter().enumerate() {
+            let s = section_in(band, column);
+            let (left, right) = expected[index];
+            assert!((s.outer.left() - left).abs() < 0.05, "{column:?} left");
+            assert!((s.outer.right() - right).abs() < 0.05, "{column:?} right");
+            assert!((s.outer.width() - 312.0).abs() < 0.05, "{column:?} width");
+            assert!((s.outer.top() - 499.0).abs() < 0.05, "{column:?} top");
+            assert!((s.outer.bottom() - 611.0).abs() < 0.05, "{column:?} bottom");
+            assert!((s.outer.height() - 112.0).abs() < 0.05, "{column:?} height");
+            assert!(s.outer.contains_rect(s.main_top));
+            assert!(s.outer.contains_rect(s.main_bottom));
+            assert!(!s.main_top.intersects(s.main_bottom));
         }
     }
 

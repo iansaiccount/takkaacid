@@ -103,23 +103,30 @@ fn the_device_box_is_painted_in_the_left_column_and_absent_on_drums() {
     let (mut panel, shared) = face(DeviceKind::Drums);
     let ctx = Context::default();
     let output = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
-    assert_eq!(
-        device_box::layout(&l, DeviceKind::Drums).outer,
-        Rect::NOTHING
-    );
-    let s = section_box::section(&l, Column::Device);
-    let placed = painted_text_rects(&output);
+    let b = device_box::layout(&l, DeviceKind::Drums);
+    let s = section_box::section_in(acid_app::ui::layout::drum_boxes(&l), Column::Device);
+    assert_eq!(b.outer, s.outer);
+    assert!((b.outer.left() - 16.0).abs() < 0.05);
+    assert!((b.outer.right() - 328.0).abs() < 0.05);
+    assert!((b.outer.top() - 499.0).abs() < 0.05);
+    assert!((b.outer.bottom() - 611.0).abs() < 0.05);
     assert!(
-        !placed.iter().any(|(_, text)| text == "DEVICE"),
-        "DRUMS paints no DEVICE title"
-    );
-    assert!(
-        !painted_strokes(&output).iter().any(|(rect, stroke)| {
+        painted_strokes(&output).iter().any(|(rect, stroke)| {
             stroke.color == border
-                && (rect.min - s.outer.min).length() < 0.5
-                && (rect.max - s.outer.max).length() < 0.5
+                && (rect.min - b.outer.min).length() < 0.5
+                && (rect.max - b.outer.max).length() < 0.5
         }),
-        "DRUMS paints no DEVICE border"
+        "DRUMS paints the DEVICE border in the drum band"
+    );
+    let placed = painted_text_rects(&output);
+    let title = placed
+        .iter()
+        .find(|(rect, text)| text == "DEVICE" && b.heading.contains_rect(*rect))
+        .map(|(rect, _)| *rect)
+        .unwrap_or_else(|| panic!("DRUMS: no DEVICE title in the box heading"));
+    assert!(
+        title.center().x < b.outer.center().x && title.center().y < b.outer.center().y,
+        "DRUMS: DEVICE title is not in the top-left corner"
     );
 }
 
@@ -782,6 +789,109 @@ fn replayer_keys_work_and_learn_from_device_key_cells() {
         panel.learn,
         Step::Listening(PerformanceTarget::Stretch { device }),
         "RE-PLAYER STRETCH learns the shared target"
+    );
+    stop_learn(&ctx, &mut panel, &shared);
+}
+
+#[test]
+fn the_drum_device_box_carries_the_kit_picker_and_transpose_selector() {
+    let l = layout(design_screen());
+    let b = device_box::layout(&l, DeviceKind::Drums);
+    let ctx = Context::default();
+    let (mut panel, shared) = face(DeviceKind::Drums);
+    let name = shared.kit().name.clone();
+    let output = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    let placed = painted_text_rects(&output);
+    assert!(
+        placed
+            .iter()
+            .any(|(rect, text)| text == &name && b.patch.expand(1.0).contains_rect(*rect)),
+        "the kit picker shows the current kit {name:?}: {placed:?}"
+    );
+    assert!(
+        placed
+            .iter()
+            .any(|(rect, text)| text == "TR" && b.trans_display.expand(1.0).contains_rect(*rect)),
+        "the TR well is painted: {placed:?}"
+    );
+
+    // The kit picker opens the kit browser.
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        b.patch.center(),
+        Modifiers::default(),
+    );
+    assert!(
+        panel.kits.open,
+        "clicking the kit picker opens the kit browser"
+    );
+
+    // It is not learnable: a click while choosing picks nothing.
+    panel.kits.open = false;
+    start_choosing(&ctx, &mut panel, &shared);
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        b.patch.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(
+        panel.learn,
+        Step::Choosing,
+        "the kit picker is not a learn target"
+    );
+    panel.kits.open = false;
+    stop_learn(&ctx, &mut panel, &shared);
+
+    // The transpose arrows work and still pick TransposeUp/Down in learn mode.
+    panel.transport_request = None;
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        b.trans_up.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(
+        panel.transport_request,
+        Some(transport::Request::Transpose(1)),
+        "the drum TR up arrow moves the device a semitone"
+    );
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        b.trans_down.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(
+        panel.transport_request,
+        Some(transport::Request::Transpose(-1)),
+        "the drum TR down arrow moves the device down a semitone"
+    );
+
+    start_choosing(&ctx, &mut panel, &shared);
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        b.trans_up.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(
+        panel.learn,
+        Step::Listening(PerformanceTarget::TransposeUp {
+            device: DeviceScope::Device(1),
+        }),
+        "the drum TR up arrow teaches TransposeUp"
     );
     stop_learn(&ctx, &mut panel, &shared);
 }

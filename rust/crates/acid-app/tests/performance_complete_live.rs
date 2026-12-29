@@ -13,6 +13,7 @@ use acid_app::midi::performance::{
 use acid_app::midi::route::InputFilter;
 use acid_app::persist::SavedState;
 use acid_app::state::SharedState;
+use acid_app::ui::arrow_selector;
 use acid_app::ui::drum_panel::{self, Dial};
 use acid_app::ui::fm_panel;
 use acid_app::ui::learn::Step;
@@ -23,7 +24,7 @@ use acid_app::ui::strip::StripCell;
 use acid_app::ui::{
     PanelState, bottom_row, device_box, dispatch, layout, pattern_box, settings, tape, theme,
 };
-use acid_core::drums::{Drum, FilterKind};
+use acid_core::drums::Drum;
 use acid_core::lfo::{Dest, Shape};
 use eframe::egui::{Context, Key, Modifiers, Pos2};
 
@@ -384,7 +385,9 @@ fn drum_face_learns_selected_voice_controls_and_syncs_the_shared_voice() {
         })
     );
 
-    let filter = drum_panel::filter_cell(&l, FilterKind::Band).center();
+    let filter = arrow_selector::layout(drum_panel::filter_selector(&l))
+        .up
+        .center();
     let before_filter = shared.kit().voices[Drum::Snare.index()].filter;
     click_in(
         &ctx,
@@ -454,7 +457,7 @@ fn drum_face_learns_selected_voice_controls_and_syncs_the_shared_voice() {
             device: DeviceScope::Device(1),
         })
     );
-    let shuffle = drum_panel::key_cell(&l, drum_panel::DrumKey::Shuffle).center();
+    let shuffle = pattern_box::layout(&l, DeviceKind::Drums).shuffle.center();
     click_in(
         &ctx,
         design_screen(),

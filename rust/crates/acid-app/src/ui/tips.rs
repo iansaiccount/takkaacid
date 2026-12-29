@@ -212,7 +212,7 @@ catalogue! {
     Copy => Tip { title: "COPY", what: "Copies the pattern on the panel to the clipboard as text, so it can go into another slot, another device, or another window.", shortcut: Some("CTRL+C") },
     /// The row's PASTE: whatever pattern the clipboard holds onto the pattern on the panel.
     Paste => Tip { title: "PASTE", what: "Pastes the clipboard's pattern into the pattern on the panel. A pattern is text, so this works across windows. Live only while the clipboard holds a pattern.", shortcut: Some("CTRL+V") },
-    /// The drum face's seven dials, the three-way filter key and `HIT` — the same slots the 303 spends on its knobs and keys,
+    /// The drum face's seven dials, the filter picker and `HIT` — the same slots the 303 spends on its knobs and keys,
     /// carrying the selected voice's words instead of the 303's; the titles are `VOICE …` because `CUT OFF`, `RESONANCE` and
     /// `DECAY` are already the 303's knobs' names.
     DrumAttack => Tip { title: "VOICE ATTACK", what: "How fast the voice reaches full level after a hit.", shortcut: None },
@@ -576,7 +576,6 @@ impl Control {
 
         match key {
             DrumKey::Filter => Control::DrumFilter,
-            DrumKey::Shuffle => Control::Shuffle,
             DrumKey::Hit => Control::DrumHit,
         }
     }
@@ -1249,7 +1248,6 @@ mod tests {
             Control::for_drum_key(DrumKey::Filter).tip().title,
             "VOICE FILTER"
         );
-        assert_eq!(Control::for_drum_key(DrumKey::Shuffle), Control::Shuffle);
         assert_eq!(Control::for_drum_key(DrumKey::Hit).tip().title, "HIT");
 
         // Every drum control is one of the nine, so no dial or key can be left wearing the 303's words.

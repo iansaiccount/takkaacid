@@ -4,7 +4,8 @@
 //! `PASTE` in the spare slots the LFO boxes keep `SHAPE` and `DEST` in, and the CHOPPER's `RESET` in the third spare;
 //! the top row holds the BARS-style grid selector (`GRID` arrows and value well) beside the octave selector (`OCT`),
 //! and the bottom row holds the `SHUFFLE` strip aligned to the grid selector's left edge beside the `CLEAR` and
-//! `REVERSE` keys. `DRUMS` has no section.
+//! `REVERSE` keys. On `DRUMS` the box lives in [`layout::drum_boxes`], the grid selector spans the whole top row and
+//! there is no octave selector; `SHUFFLE`, `CLEAR`, `REVERSE`, `COPY` and `PASTE` work on the hit masks.
 
 use std::sync::Arc;
 
@@ -22,7 +23,8 @@ use super::{
     section_box, theme, tips, transport,
 };
 
-/// The `PATTERN` box's geometry, in window pixels. Every field is `Rect::NOTHING` on `DRUMS`.
+/// The `PATTERN` box's geometry, in window pixels. On `DRUMS` the octave selector's fields are `Rect::NOTHING` and the
+/// grid selector spans the top row.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PatternBoxLayout {
     pub outer: Rect,
@@ -43,38 +45,32 @@ pub struct PatternBoxLayout {
     pub reverse: Rect,
 }
 
-fn empty() -> PatternBoxLayout {
-    PatternBoxLayout {
-        outer: Rect::NOTHING,
-        heading: Rect::NOTHING,
-        copy: Rect::NOTHING,
-        paste: Rect::NOTHING,
-        clear: Rect::NOTHING,
-        reset: Rect::NOTHING,
-        grid_selector: Rect::NOTHING,
-        grid_down: Rect::NOTHING,
-        grid_display: Rect::NOTHING,
-        grid_up: Rect::NOTHING,
-        octave_selector: Rect::NOTHING,
-        octave_down: Rect::NOTHING,
-        octave_display: Rect::NOTHING,
-        octave_up: Rect::NOTHING,
-        shuffle: Rect::NOTHING,
-        reverse: Rect::NOTHING,
-    }
-}
-
-/// Lay the `PATTERN` section out inside the performance band for `kind`.
+/// Lay the `PATTERN` section out for `kind`.
 ///
-/// The box is the middle column of the performance band's three sections (under `LFO1`). The top row holds the grid
-/// selector and the octave selector, each two stacked arrow keys and a value well, split from the main area into two
-/// equal cells. The bottom row holds the 42 design-px-wide `SHUFFLE` strip at the main area's left edge — its dial face
-/// shares the `GRID` selector's left edge — and `CLEAR` and `REVERSE` share the remaining width in two equal 42 design-px
-/// tall keys. `COPY` and `PASTE` sit in the heading column's first two spare keys, and the CHOPPER's `RESET` in the
-/// third. `DRUMS` gets an empty layout.
+/// The box is the middle column of the three sections (under `LFO1`), laid out in the performance band on the other
+/// faces and in [`layout::drum_boxes`] on `DRUMS`. The top row holds the grid selector and the octave selector, each
+/// two stacked arrow keys and a value well, split from the main area into two equal cells; on `DRUMS` the grid selector
+/// takes the whole row and the octave selector is `Rect::NOTHING`. The bottom row holds the 42 design-px-wide `SHUFFLE`
+/// strip at the main area's left edge — its dial face shares the `GRID` selector's left edge — and `CLEAR` and
+/// `REVERSE` share the remaining width in two equal 42 design-px tall keys. `COPY` and `PASTE` sit in the heading
+/// column's first two spare keys, and the CHOPPER's `RESET` in the third.
 pub fn layout(l: &layout::PanelLayout, kind: DeviceKind) -> PatternBoxLayout {
-    match kind {
-        DeviceKind::Drums => empty(),
+    let band = match kind {
+        DeviceKind::Drums => layout::drum_boxes(l),
+        DeviceKind::Acid
+        | DeviceKind::Sampler
+        | DeviceKind::PolySampler
+        | DeviceKind::Fm
+        | DeviceKind::Junior
+        | DeviceKind::Texzy
+        | DeviceKind::Ceazy
+        | DeviceKind::Corgy
+        | DeviceKind::RePlayer
+        | DeviceKind::Chopper => l.perform_top.union(l.perform),
+    };
+    let section = section_box::section_in(band, section_box::Column::Pattern);
+    let (grid_selector, octave_selector) = match kind {
+        DeviceKind::Drums => (section.main_top, Rect::NOTHING),
         DeviceKind::Acid
         | DeviceKind::Sampler
         | DeviceKind::PolySampler
@@ -85,51 +81,55 @@ pub fn layout(l: &layout::PanelLayout, kind: DeviceKind) -> PatternBoxLayout {
         | DeviceKind::Corgy
         | DeviceKind::RePlayer
         | DeviceKind::Chopper => {
-            let section = section_box::section(l, section_box::Column::Pattern);
             let top = section_box::cells(section.main_top, 2);
-            let key_height = section.main_top.height();
-            let unit =
-                (l.perform_top.union(l.perform).height() / layout::PERFORM_BAND_HEIGHT).max(0.0);
-            let gap = theme::GAP * unit;
-            let shuffle = Rect::from_min_max(
-                section.main_bottom.min,
-                Pos2::new(
-                    section.main_bottom.left() + key_height,
-                    section.main_bottom.bottom(),
-                ),
-            );
-            let key_width = ((section.main_bottom.width() - key_height - 2.0 * gap) / 2.0).max(0.0);
-            let key = |index: usize| {
-                let left = shuffle.right() + gap + index as f32 * (key_width + gap);
-                Rect::from_min_max(
-                    Pos2::new(left, section.main_bottom.center().y - key_height * 0.5),
-                    Pos2::new(
-                        left + key_width,
-                        section.main_bottom.center().y + key_height * 0.5,
-                    ),
-                )
-            };
-            let grid_arrows = arrow_selector::layout(top[0]);
-            let octave_arrows = arrow_selector::layout(top[1]);
-            PatternBoxLayout {
-                outer: section.outer,
-                heading: section.heading,
-                copy: section.spares[0],
-                paste: section.spares[1],
-                clear: key(0),
-                reset: section.spares[2],
-                grid_selector: top[0],
-                grid_down: grid_arrows.down,
-                grid_display: grid_arrows.display,
-                grid_up: grid_arrows.up,
-                octave_selector: top[1],
-                octave_down: octave_arrows.down,
-                octave_display: octave_arrows.display,
-                octave_up: octave_arrows.up,
-                shuffle,
-                reverse: key(1),
-            }
+            (top[0], top[1])
         }
+    };
+    let key_height = section.main_top.height();
+    let unit = (band.height() / layout::PERFORM_BAND_HEIGHT).max(0.0);
+    let gap = theme::GAP * unit;
+    let shuffle = Rect::from_min_max(
+        section.main_bottom.min,
+        Pos2::new(
+            section.main_bottom.left() + key_height,
+            section.main_bottom.bottom(),
+        ),
+    );
+    let key_width = ((section.main_bottom.width() - key_height - 2.0 * gap) / 2.0).max(0.0);
+    let key = |index: usize| {
+        let left = shuffle.right() + gap + index as f32 * (key_width + gap);
+        Rect::from_min_max(
+            Pos2::new(left, section.main_bottom.center().y - key_height * 0.5),
+            Pos2::new(
+                left + key_width,
+                section.main_bottom.center().y + key_height * 0.5,
+            ),
+        )
+    };
+    let grid_arrows = arrow_selector::layout(grid_selector);
+    let (octave_up, octave_down, octave_display) = if octave_selector == Rect::NOTHING {
+        (Rect::NOTHING, Rect::NOTHING, Rect::NOTHING)
+    } else {
+        let arrows = arrow_selector::layout(octave_selector);
+        (arrows.up, arrows.down, arrows.display)
+    };
+    PatternBoxLayout {
+        outer: section.outer,
+        heading: section.heading,
+        copy: section.spares[0],
+        paste: section.spares[1],
+        clear: key(0),
+        reset: section.spares[2],
+        grid_selector,
+        grid_down: grid_arrows.down,
+        grid_display: grid_arrows.display,
+        grid_up: grid_arrows.up,
+        octave_selector,
+        octave_down,
+        octave_display,
+        octave_up,
+        shuffle,
+        reverse: key(1),
     }
 }
 
@@ -144,9 +144,6 @@ pub(super) fn draw(
 ) {
     let kind = state.showing_kind();
     let b = layout(l, kind);
-    if b.outer == Rect::NOTHING {
-        return;
-    }
     boxed::outline(ui.painter(), b.outer, s, p);
     boxed::heading(ui.painter(), b.heading, "PATTERN", "", s, p);
 
@@ -163,7 +160,9 @@ pub(super) fn draw(
     draw_clear(state, shared, ui, b.clear, p, learning, now);
 
     draw_grid_selector(state, shared, ui, &b, s, p, learning);
-    draw_octave_selector(state, shared, ui, &b, s, p, device, learning, &performance);
+    if b.octave_selector != Rect::NOTHING {
+        draw_octave_selector(state, shared, ui, &b, s, p, device, learning, &performance);
+    }
 
     draw_shuffle(
         state,
@@ -586,7 +585,7 @@ mod tests {
     }
 
     #[test]
-    fn the_pattern_box_is_the_middle_column_and_empty_on_drums() {
+    fn the_pattern_box_is_the_middle_column_and_lives_in_the_drum_band_on_drums() {
         let l = layout::layout(window(1.0));
         let b = layout(&l, DeviceKind::Acid);
         let s = section_box::section(&l, section_box::Column::Pattern);
@@ -599,8 +598,25 @@ mod tests {
         assert!((b.reverse.height() - s.main_top.height()).abs() < 0.05);
         assert!((b.outer.width() - 312.0).abs() < 0.05);
         assert!((b.outer.height() - 112.0).abs() < 0.05);
-        assert_eq!(layout(&l, DeviceKind::Drums).outer, Rect::NOTHING);
-        assert_eq!(layout(&l, DeviceKind::Drums), empty());
+        let drums = layout(&l, DeviceKind::Drums);
+        let drum_section =
+            section_box::section_in(layout::drum_boxes(&l), section_box::Column::Pattern);
+        assert_eq!(drums.outer, drum_section.outer);
+        assert!((drums.outer.left() - 334.0).abs() < 0.05);
+        assert!((drums.outer.top() - 499.0).abs() < 0.05);
+        assert!((drums.outer.bottom() - 611.0).abs() < 0.05);
+        assert_eq!(drums.grid_selector, drum_section.main_top);
+        assert_eq!(drums.octave_selector, Rect::NOTHING);
+        assert_eq!(drums.octave_up, Rect::NOTHING);
+        assert_eq!(drums.octave_down, Rect::NOTHING);
+        assert_eq!(drums.octave_display, Rect::NOTHING);
+        assert!((drums.shuffle.left() - drums.grid_selector.left()).abs() < 0.05);
+        assert_eq!(drums.copy, drum_section.spares[0]);
+        assert_eq!(drums.paste, drum_section.spares[1]);
+        assert!(drums.outer.contains_rect(drums.grid_selector));
+        assert!(drums.outer.contains_rect(drums.shuffle));
+        assert!(drums.outer.contains_rect(drums.clear));
+        assert!(drums.outer.contains_rect(drums.reverse));
     }
 
     #[test]
