@@ -436,6 +436,16 @@ guide and screenshot recipe.
   `tests/tips_live.rs`, `tests/shortcuts_live.rs` and `main.rs` (learned NOW). Gates green:
   `cargo nextest run --workspace` (3125 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings`,
   `cargo fmt --check`.
-- [ ] Task 6 — STEP entry on drums.
+- [x] Task 6 — STEP entry on drums: `PanelState::pending_drum_step: Option<u8>` (transient, carried in `PanelEdit` beside
+  `placed`) tracks the GM drum note that last wrote a step; the `DeviceKind::Drums` arm of the waiting-note drain writes
+  `Drum::from_midi_note`'s voice through `drum_panel::place_hit` while `editing` (`step_mode` or Shift, card-modal), sets
+  the hit with the accent from `midi::message::is_accent`, mirrors the pattern, marks dirty and disarms `CLEAR`, and walks
+  the selection with `selection::walk` on the matching note-off while `step_mode` is lit; unknown notes and non-editing
+  notes are ignored, a card opening clears the pending note, and the 303 MIDI arm is unchanged (it still walks on note-on).
+  Tests: nine drum cases in `tests/step_mode_live.rs` (GM write/walk, soft plain hit, STEP off no write, STEP toggled off
+  before release, release without entry, unknown note, mismatched release, card refusal, CLEAR disarm) and
+  `tests/drum_live.rs`'s keyboard/note-queue test renamed and reworded for the drum-only keyboard and unknown notes. Gates
+  green: `cargo nextest run --workspace` (3134 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings`,
+  `cargo fmt --check`. Guide/tips prose stays for Task 7.
 - [ ] Task 7 — guide, pins, screenshots (after player layout check).
 - [ ] Task 8 — branch review, fixes, PR.

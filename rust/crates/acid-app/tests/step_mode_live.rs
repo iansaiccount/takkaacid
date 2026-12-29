@@ -1,9 +1,11 @@
 //! Step mode and note placement: a note typed on a keyboard writes the selected step, and step mode walks on.
 
+use acid_app::device::DeviceKind;
 use acid_app::state::SharedState;
 use acid_app::ui::PanelState;
 use acid_app::ui::bottom_row;
 use acid_app::ui::layout::{layout, step_cells};
+use acid_core::drums::Drum;
 use acid_core::pattern::{Grid, Pattern, Step};
 use acid_core::pitch::Pitch;
 use eframe::egui::{Context, Event, Key, Modifiers, Pos2};
@@ -174,6 +176,206 @@ fn midi_note(shared: &SharedState, note: u8, velocity: u8) {
     assert!(
         shared.waiting.push_release(note),
         "the queue has room for the release"
+    );
+}
+
+/// Publish a MIDI note-on alone, so a drum step-entry test can hold the note for a later release.
+fn drum_note_on(shared: &SharedState, note: u8, velocity: u8) {
+    shared.midi_accent.store(
+        acid_app::midi::message::is_accent(velocity),
+        Ordering::Relaxed,
+    );
+    shared.notes.press(note);
+    assert!(shared.waiting.push(note, velocity), "the queue has room");
+}
+
+/// Publish the matching MIDI note-off.
+fn drum_note_off(shared: &SharedState, note: u8) {
+    shared.notes.release(note);
+    assert!(
+        shared.waiting.push_release(note),
+        "the queue has room for the release"
+    );
+}
+
+/// The drum face with a painted frame behind it: the first frame loads the editor slot and resets `step_mode` to the
+/// slot's default, so a test that sets it before painting would lose it.
+fn drum_face(ctx: &Context) -> (PanelState, Arc<SharedState>) {
+    let (mut panel, shared) = face(DeviceKind::Drums);
+    run_on(ctx, &mut panel, &shared, vec![]);
+    (panel, shared)
+}
+
+#[test]
+fn drum_step_mode_writes_a_gm_note_and_walks_on_release() {
+    let ctx = Context::default();
+    let (mut panel, shared) = drum_face(&ctx);
+    panel.selected = 2;
+
+    click(&ctx, &mut panel, &shared, step_centre());
+    assert!(panel.step_mode, "STEP turns step mode on for a drum face");
+
+    // 38 is the snare: the note lands on step 3 and the border stays until the note is released.
+    drum_note_on(&shared, 38, 110);
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    let step = shared.pattern().steps[2];
+    assert!(step.is_hit(Drum::Snare), "the GM note's voice landed");
+    assert!(step.is_accented(Drum::Snare), "a hard hit accents it");
+    assert!(panel.dirty, "a step write is a save the session owes");
+    assert_eq!(panel.selected, 2, "a held note has not walked yet");
+    assert_eq!(
+        panel.pattern.steps[2], step,
+        "the face mirror was updated with the write"
+    );
+
+    drum_note_off(&shared, 38);
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    assert_eq!(panel.selected, 3, "the release walked to the next step");
+}
+
+#[test]
+fn a_soft_drum_midi_note_writes_a_plain_hit() {
+    let ctx = Context::default();
+    let (mut panel, shared) = drum_face(&ctx);
+    panel.step_mode = true;
+
+    drum_note_on(&shared, 36, 30);
+    run_on(&ctx, &mut panel, &shared, vec![]);
+
+    let step = shared.pattern().steps[0];
+    assert!(step.is_hit(Drum::Kick), "36 is the kick");
+    assert!(!step.is_accented(Drum::Kick), "a soft note is plain");
+}
+
+#[test]
+fn drum_midi_notes_without_step_mode_do_not_write() {
+    let ctx = Context::default();
+    let (mut panel, shared) = drum_face(&ctx);
+    let before = shared.pattern();
+    assert!(!panel.step_mode);
+
+    drum_note_on(&shared, 36, 110);
+    drum_note_off(&shared, 36);
+    run_on(&ctx, &mut panel, &shared, vec![]);
+
+    assert_eq!(
+        shared.pattern(),
+        before,
+        "STEP off plays live notes and writes no hit"
+    );
+    assert!(!panel.dirty, "and marks nothing for saving");
+    assert_eq!(panel.selected, 0, "and walks nothing");
+    assert!(shared.waiting.is_empty(), "the queue was still drained");
+}
+
+#[test]
+fn a_drum_note_does_not_walk_after_step_mode_is_turned_off() {
+    let ctx = Context::default();
+    let (mut panel, shared) = drum_face(&ctx);
+    panel.step_mode = true;
+
+    drum_note_on(&shared, 36, 110);
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    assert!(shared.pattern().steps[0].is_hit(Drum::Kick));
+
+    panel.step_mode = false;
+    drum_note_off(&shared, 36);
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    assert_eq!(
+        panel.selected, 0,
+        "STEP was off on the release, so the border stayed put"
+    );
+}
+
+#[test]
+fn a_drum_release_without_an_entry_does_not_walk() {
+    let ctx = Context::default();
+    let (mut panel, shared) = drum_face(&ctx);
+    panel.selected = 4;
+    panel.step_mode = true;
+
+    drum_note_off(&shared, 36);
+    run_on(&ctx, &mut panel, &shared, vec![]);
+
+    assert_eq!(panel.selected, 4, "nothing was entered, so nothing walks");
+    assert!(!panel.dirty);
+}
+
+#[test]
+fn an_unknown_midi_note_writes_no_drum_step() {
+    let ctx = Context::default();
+    let (mut panel, shared) = drum_face(&ctx);
+    let before = shared.pattern();
+    panel.selected = 1;
+    panel.step_mode = true;
+
+    // 60 is middle C, outside the GM percussion table.
+    drum_note_on(&shared, 60, 100);
+    drum_note_off(&shared, 60);
+    run_on(&ctx, &mut panel, &shared, vec![]);
+
+    assert_eq!(shared.pattern(), before, "an unknown note is ignored");
+    assert!(!panel.dirty);
+    assert_eq!(panel.selected, 1, "and it does not walk");
+}
+
+#[test]
+fn a_release_for_another_note_leaves_the_drum_entry_pending() {
+    let ctx = Context::default();
+    let (mut panel, shared) = drum_face(&ctx);
+    panel.step_mode = true;
+
+    drum_note_on(&shared, 38, 100);
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    drum_note_off(&shared, 36);
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    assert_eq!(
+        panel.selected, 0,
+        "the release was for a different note, so it walked nothing"
+    );
+
+    drum_note_off(&shared, 38);
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    assert_eq!(panel.selected, 1, "the matching release walked");
+}
+
+#[test]
+fn a_card_refuses_drum_midi_step_entry() {
+    let ctx = Context::default();
+    let (mut panel, shared) = drum_face(&ctx);
+    let before = shared.pattern();
+    panel.selected = 2;
+    panel.step_mode = true;
+    panel.help_visible = true;
+
+    drum_note_on(&shared, 38, 110);
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    assert_eq!(shared.pattern(), before, "a card is modal for the note");
+    assert!(!panel.dirty);
+
+    panel.help_visible = false;
+    drum_note_off(&shared, 38);
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    assert_eq!(
+        panel.selected, 2,
+        "the dropped note was never recorded, so its release walks nothing"
+    );
+}
+
+#[test]
+fn a_drum_midi_step_entry_disarms_a_pending_clear() {
+    let ctx = Context::default();
+    let (mut panel, shared) = drum_face(&ctx);
+    panel.step_mode = true;
+    panel.clear_armed_at = Some(std::time::Instant::now());
+
+    drum_note_on(&shared, 36, 110);
+    run_on(&ctx, &mut panel, &shared, vec![]);
+
+    assert!(shared.pattern().steps[0].is_hit(Drum::Kick));
+    assert!(
+        panel.clear_armed_at.is_none(),
+        "a step write makes a pending CLEAR stale"
     );
 }
 

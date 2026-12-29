@@ -1284,9 +1284,10 @@ fn the_shuffle_dial_writes_the_devices_swing() {
 ///
 /// Trap 4 of the handover: `CLEAR`, `RANDOM`, the octave keys and the step shortcuts all run per device in `main`, and the
 /// note paths run inside `draw_panel`, so removing the rows alone would leave every one of them writing 303 fields into a
-/// drum pattern.
+/// drum pattern. A GM drum note with `STEP` lit is the drum face's `STEP` entry (see `tests/step_mode_live.rs`); the
+/// computer keyboard stays MIDI-only and a note outside the GM table is ignored.
 #[test]
-fn a_drum_device_ignores_the_keyboard_and_the_note_queue() {
+fn a_drum_device_ignores_the_keyboard_and_unknown_midi_notes() {
     let ctx = Context::default();
     let shared = SharedState::new();
     let mut panel = drum_panel_state();
@@ -1325,7 +1326,7 @@ fn a_drum_device_ignores_the_keyboard_and_the_note_queue() {
     assert_eq!(
         shared.pattern().steps,
         before.steps,
-        "a drum face's keyboard and MIDI notes write nothing"
+        "a drum face's keyboard and unknown MIDI notes write nothing"
     );
     assert!(
         shared.waiting.is_empty(),

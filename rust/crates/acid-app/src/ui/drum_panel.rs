@@ -158,6 +158,28 @@ pub fn strike_step(
     super::clear::disarm(state);
 }
 
+/// Write a GM drum step-entry hit into `step`: the note names the voice to strike, so a repeated note writes the same hit
+/// rather than taking it off, and a step holding sixteen voices keeps the others.
+///
+/// This is the MIDI step-entry writer beside [`strike_step`]: it reads the pattern from `SharedState` as it is this
+/// instant, mirrors it for the face, marks the session dirty and disarms a pending `CLEAR`, the rule every pattern edit
+/// keeps. The drain in `ui::mod` owns the editing and `STEP` guards, as it does for the 303's MIDI arm.
+pub fn place_hit(
+    state: &mut PanelState,
+    shared: &SharedState,
+    step: usize,
+    drum: Drum,
+    accented: bool,
+) {
+    let index = step.min(shared.pattern().len() - 1);
+    let mut updated = shared.pattern().steps[index];
+    updated.hit(drum, accented);
+    shared.set_step(index, updated);
+    state.pattern = shared.pattern();
+    state.dirty = true;
+    super::clear::disarm(state);
+}
+
 /// The voice the selected trigger row plays under the current SWAP mapping.
 ///
 /// `drum_voice` keeps naming the trigger row so the grid highlight and the `DrumVoice` selector stay anchored to it;

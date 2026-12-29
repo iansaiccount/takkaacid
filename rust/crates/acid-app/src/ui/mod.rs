@@ -70,6 +70,7 @@ pub mod wave_picture;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use acid_core::drums::Drum;
 use acid_core::pattern::{Pattern, PatternId};
 use acid_core::timing::DEFAULT_BPM;
 
@@ -424,6 +425,9 @@ pub struct PanelState {
     /// The keys that have written a step and not been released yet. A press for a key that is already here is a repeat
     /// however egui labelled it, so it writes nothing; the release is what walks the border on.
     pub placed: Vec<egui::Key>,
+    /// The GM drum MIDI note that last wrote a drum step and has not been released yet: its release walks the border while
+    /// `STEP` is lit. Transient, never saved, and the MIDI counterpart of `placed`.
+    pub pending_drum_step: Option<u8>,
     /// The computer keyboard's keys currently down, each with the device it was played on. Transient and rack-wide, not
     /// part of a device's [`PanelEdit`]: a lock or selection change must still know which device to release.
     pub held_keys: Vec<HeldKey>,
@@ -660,6 +664,7 @@ impl Default for PanelState {
             lfo_retrig_knob: [0.0; acid_core::sampler::LFOS],
             lfo_retrig_dragging: None,
             placed: Vec::new(),
+            pending_drum_step: None,
             held_keys: Vec::new(),
             tooltips: true,
             autosave: false,
@@ -1127,6 +1132,7 @@ pub struct PanelEdit {
     pub roll_selected: Option<usize>,
     pub roll_step_length: u8,
     pub placed: Vec<egui::Key>,
+    pub pending_drum_step: Option<u8>,
     pub last_pitch: Pitch,
     pub last_octave: i8,
 }
@@ -1152,6 +1158,7 @@ impl PanelState {
             roll_selected: self.roll_selected,
             roll_step_length: self.roll_step_length,
             placed: self.placed.clone(),
+            pending_drum_step: self.pending_drum_step,
             last_pitch: self.last_pitch,
             last_octave: self.last_octave,
         }
@@ -1167,6 +1174,7 @@ impl PanelState {
         self.roll_selected = edit.roll_selected;
         self.roll_step_length = edit.roll_step_length;
         self.placed = edit.placed;
+        self.pending_drum_step = edit.pending_drum_step;
         self.last_pitch = edit.last_pitch;
         self.last_octave = edit.last_octave;
         self.end_roll_session();
@@ -1269,10 +1277,15 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     // A card over the face is modal: a note that would land in a step nobody can see is drained and dropped, not placed.
     let editing =
         (state.step_mode || ui.input(|input| input.modifiers.shift)) && !state.a_card_is_up();
+    // A card over the face is modal for the held drum note too: a card that opens while a drum note is down drops the
+    // pending step entry, so its release cannot walk a step the player cannot see.
+    if state.a_card_is_up() {
+        state.pending_drum_step = None;
+    }
     let roll_editing = editing && roll_open && kind.has_roll();
     while let Some(waiting) = shared.waiting.pop() {
-        // The queue is drained for every kind — a note that arrived while a drum device was on the panel must not be placed
-        // later — but only the 303 and samplers write it into a step. A drum device's MIDI notes are a later round.
+        // The queue is drained for every kind — a note that arrived while a device was not on the panel must not be placed
+        // later — and only the 303, the samplers and the drum machine's `STEP` write it into a step.
         match kind {
             crate::device::DeviceKind::PolySampler
             | crate::device::DeviceKind::Fm
@@ -1327,7 +1340,40 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
                     selection::walk(state, count);
                 }
             }
-            crate::device::DeviceKind::Drums => {}
+            crate::device::DeviceKind::Drums => {
+                // `STEP` on the drum face: a GM percussion note writes its voice into the selected step and the matching
+                // release walks the border while `STEP` is lit, so one press is one hit. A note outside the table is
+                // ignored, and with `STEP` off (or a card up) the note only plays live as before.
+                if waiting.on {
+                    if !editing {
+                        continue;
+                    }
+                    let Some(drum) = Drum::from_midi_note(waiting.note) else {
+                        continue;
+                    };
+                    let accented = midi::message::is_accent(waiting.velocity);
+                    crate::trace::note("place midi", || {
+                        format!(
+                            "note {} velocity {} -> {} on step {}",
+                            waiting.note,
+                            waiting.velocity,
+                            drum.label(),
+                            state.selected + 1
+                        )
+                    });
+                    drum_panel::place_hit(state, shared, state.selected, drum, accented);
+                    state.pending_drum_step = Some(waiting.note);
+                } else {
+                    let pending = state.pending_drum_step == Some(waiting.note);
+                    if pending {
+                        state.pending_drum_step = None;
+                    }
+                    if pending && state.step_mode {
+                        let count = state.pattern.len();
+                        selection::walk(state, count);
+                    }
+                }
+            }
         }
     }
     if state.roll_entry.is_some()
