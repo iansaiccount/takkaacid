@@ -220,7 +220,7 @@ pub fn heading(
 
 /// Shrink a caption's font just enough to fit `max_width`, never cutting it with an ellipsis: an LFO key such as
 /// `ENV MOD` and an effect caption such as `PRE-DLY` stay whole words at any narrow box.
-fn fitted_font(painter: &Painter, label: &str, font: FontId, max_width: f32) -> FontId {
+pub(super) fn fitted_font(painter: &Painter, label: &str, font: FontId, max_width: f32) -> FontId {
     if max_width <= 0.0 {
         return font;
     }

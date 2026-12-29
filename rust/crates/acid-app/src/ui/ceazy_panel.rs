@@ -1,16 +1,15 @@
-//! The CEAZY machine's face: three tone dials and the `VIB WAVE`, `DCA KEY`, `DCW KEY` and `LINE` selectors, the
-//! shared `ADSR` box, the `WAVE` and `DETUNE` boxes, and the patch heading in the DEVICE box that opens the shared card.
+//! The CEAZY machine's face: three tone dials and the `VIB WAVE`, `DCA KEY`, `DCW KEY` and `LINE` pickers, the shared
+//! `ADSR` box, the `WAVE` box with `WAVE 1`, `WAVE 2` and `OCTAVE` pickers, the `DETUNE` box with `OCT` and `NOTE`
+//! pickers and the `FINE` dial, and the patch heading in the DEVICE box that opens the shared card.
 //!
-//! Every dial, key, caption and patch field comes from `crate::ceazy_knobs`, so the face cannot disagree with the patch;
-//! the deep 8-step envelopes and the second waveform/window stay patch-only. The face borrows the shared pitched shape
-//! (`layout::knob_rows`, `boxed`, `row_env`, `stepper`) and the shared card adapter, with no second browser.
+//! Every dial, picker, key, caption and patch field comes from `crate::ceazy_knobs`, so the face cannot disagree with
+//! the patch; the deep 8-step envelopes and the second waveform/window stay patch-only. The face borrows the shared
+//! pitched shape (`layout::knob_rows`, `boxed`, `row_env`, `stepper`) and the shared card adapter, with no second browser.
 
 use eframe::egui::{Rect, Ui};
 
-use acid_core::ceazy::{LineSelect, VibratoWave};
-
 use crate::ceazy_banks;
-use crate::ceazy_knobs::{self, CeazyKey, CeazyKnob, Group, KEY_FOLLOW_MAX};
+use crate::ceazy_knobs::{CeazyKey, CeazyKnob, CeazyPicker, Group};
 use crate::ceazy_patches;
 use crate::device::DeviceKind;
 use crate::state::SharedState;
@@ -54,6 +53,49 @@ fn dial_id(slot: usize) -> egui::Id {
     egui::Id::unique(("ceazy-knob", slot))
 }
 
+/// The stable interaction/focus id of one CEAZY picker. The tone-row ids are the public constants; box pickers are
+/// not keyboard-focusable, but their ids still keep their click state stable.
+fn picker_id(picker: CeazyPicker) -> &'static str {
+    match picker {
+        CeazyPicker::VibWave => VIB_WAVE_SELECTOR_ID,
+        CeazyPicker::DcaKey => DCA_KEY_SELECTOR_ID,
+        CeazyPicker::DcwKey => DCW_KEY_SELECTOR_ID,
+        CeazyPicker::Line => LINE_SELECTOR_ID,
+        CeazyPicker::Wave1 => "ceazy-wave-1",
+        CeazyPicker::Wave2 => "ceazy-wave-2",
+        CeazyPicker::Octave => "ceazy-octave",
+        CeazyPicker::DetuneOct => "ceazy-detune-oct",
+        CeazyPicker::DetuneNote => "ceazy-detune-note",
+    }
+}
+
+/// The cell a box picker occupies inside its box's knob band.
+fn box_picker_cell(l: &layout::PanelLayout, picker: CeazyPicker) -> Rect {
+    let rows = layout::knob_rows(l.knobs.area);
+    let area = match picker.group() {
+        Group::Wave => rows.lfo[0].area,
+        Group::Detune => rows.lfo[1].area,
+        Group::Tone => unreachable!("tone-row pickers are not drawn in a box"),
+    };
+    let rects = boxed::rects(area);
+    rects.knobs[picker.slot()]
+}
+
+/// The interactive area of a box picker: the cell above its caption row.
+fn box_picker_area(cell: Rect, s: f32) -> Rect {
+    let bottom = (cell.bottom() - 16.0 * s).max(cell.top() + 1.0);
+    Rect::from_min_max(cell.min, egui::pos2(cell.max.x, bottom))
+}
+
+/// The arrow/well layout of one box picker, for the live tests to click its arrows and well.
+pub fn box_picker_layout(
+    l: &layout::PanelLayout,
+    picker: CeazyPicker,
+    s: f32,
+) -> arrow_selector::ArrowLayout {
+    arrow_selector::layout(box_picker_area(box_picker_cell(l, picker), s))
+}
+
 /// The name the heading shows: the CEAZY patch playing, or the starter bank's first voice while none is resolved.
 fn patch_name(shared: &SharedState) -> String {
     shared
@@ -74,10 +116,7 @@ pub(super) fn draw(
     p: &theme::Palette,
 ) {
     draw_tone(state, shared, ui, l, s, p);
-    draw_vib_wave(state, shared, ui, l, s, p);
-    draw_key_follow(state, shared, ui, l, s, p, false);
-    draw_key_follow(state, shared, ui, l, s, p, true);
-    draw_line(state, shared, ui, l, s, p);
+    draw_tone_pickers(state, shared, ui, l, s, p);
     row_env::draw(state, shared, ui, l, s, p, "ceazy-amp-knob");
     draw_box(state, shared, ui, l, Group::Wave, s, p);
     draw_box(state, shared, ui, l, Group::Detune, s, p);
@@ -143,7 +182,8 @@ fn draw_tone(
     }
 }
 
-fn draw_vib_wave(
+/// The four tone-row pickers, after the three tone dials.
+fn draw_tone_pickers(
     state: &mut PanelState,
     shared: &SharedState,
     ui: &mut Ui,
@@ -151,77 +191,32 @@ fn draw_vib_wave(
     s: f32,
     p: &theme::Palette,
 ) {
-    let cell = vib_wave_cell(l);
-    let learning = learn::active(state.learn);
-    let before = shared
-        .ceazy_patch()
-        .map(|patch| patch.vibrato_wave())
-        .unwrap_or_else(|| acid_core::ceazy::default_patch().vibrato_wave());
-    let delta = stepper::draw(
-        ui,
-        state,
-        s,
-        p,
-        stepper::Selector {
-            cell,
-            band_height: l.knobs.area.height(),
-            id: VIB_WAVE_SELECTOR_ID,
-            caption: "VIB WAVE",
-            control: tips::Control::CeazyVibWave,
-            target: None,
-        },
-        || format!("Vibrato wave {}", before.name()),
-        |painter, rect| {
-            arrow_selector::paint_well(painter, rect, before.name(), p.text, "", s, p);
-        },
-    );
-    if learning {
-        return;
-    }
-    if let Some(delta) = delta {
-        let next = VibratoWave::from_index(stepper::stepped(
-            before.index(),
-            delta,
-            VibratoWave::ALL.len(),
-        ));
-        if next.index() != before.index() {
-            shared.edit_ceazy(|patch| patch.set_vibrato_wave(next));
-            state.dirty = true;
+    for picker in CeazyPicker::ALL {
+        if !matches!(picker.group(), Group::Tone) {
+            continue;
         }
+        draw_tone_picker(state, shared, ui, l, picker, s, p);
     }
 }
 
-fn draw_key_follow(
+fn draw_tone_picker(
     state: &mut PanelState,
     shared: &SharedState,
     ui: &mut Ui,
     l: &layout::PanelLayout,
+    picker: CeazyPicker,
     s: f32,
     p: &theme::Palette,
-    dcw: bool,
 ) {
-    let (cell, id, caption, control) = if dcw {
-        (
-            dcw_key_cell(l),
-            DCW_KEY_SELECTOR_ID,
-            "DCW KEY",
-            tips::Control::CeazyDcwKey,
-        )
-    } else {
-        (
-            dca_key_cell(l),
-            DCA_KEY_SELECTOR_ID,
-            "DCA KEY",
-            tips::Control::CeazyDcaKey,
-        )
-    };
+    let rows = layout::knob_rows(l.knobs.area);
+    let tone_dials = CeazyKnob::ALL
+        .iter()
+        .filter(|knob| matches!(knob.group(), Group::Tone))
+        .count();
+    let cell = rows.tone.cells[tone_dials + picker.slot()];
+    let band_height = l.knobs.area.height();
     let learning = learn::active(state.learn);
-    let before = if dcw {
-        ceazy_knobs::dcw_key_follow(shared)
-    } else {
-        ceazy_knobs::dca_key_follow(shared)
-    };
-    let value_text = format!("{caption} {before}");
+    let shown = picker.well_text(shared);
     let delta = stepper::draw(
         ui,
         state,
@@ -229,81 +224,95 @@ fn draw_key_follow(
         p,
         stepper::Selector {
             cell,
-            band_height: l.knobs.area.height(),
-            id,
-            caption,
-            control,
+            band_height,
+            id: picker_id(picker),
+            caption: picker.caption(),
+            control: tips::Control::for_ceazy_picker(picker),
             target: None,
         },
-        || value_text.clone(),
+        || format!("{} {}", picker.caption(), picker.value_text(shared)),
         |painter, rect| {
-            arrow_selector::paint_well(painter, rect, &before.to_string(), p.text, "", s, p);
+            arrow_selector::paint_well(painter, rect, &shown, p.text, "", s, p);
         },
     );
     if learning {
         return;
     }
-    if let Some(delta) = delta {
-        let next =
-            stepper::stepped(usize::from(before), delta, usize::from(KEY_FOLLOW_MAX) + 1) as u8;
-        if next != before {
-            let changed = if dcw {
-                ceazy_knobs::publish_dcw_key_follow(shared, next)
-            } else {
-                ceazy_knobs::publish_dca_key_follow(shared, next)
-            };
-            if changed {
-                state.dirty = true;
-            }
-        }
+    if let Some(delta) = delta
+        && picker.step(shared, delta)
+    {
+        state.dirty = true;
     }
 }
 
-fn draw_line(
+/// One compact box picker: the same stacked arrow keys and recessed well as the tone-row selectors, fitted into a
+/// box knob cell with its caption on the box's caption baseline.
+fn draw_box_picker(
     state: &mut PanelState,
     shared: &SharedState,
     ui: &mut Ui,
-    l: &layout::PanelLayout,
+    cell: Rect,
+    picker: CeazyPicker,
     s: f32,
     p: &theme::Palette,
 ) {
-    let cell = line_cell(l);
     let learning = learn::active(state.learn);
-    let before = shared
-        .ceazy_patch()
-        .map(|patch| patch.line_select())
-        .unwrap_or_else(|| acid_core::ceazy::default_patch().line_select());
-    let delta = stepper::draw(
-        ui,
-        state,
-        s,
-        p,
-        stepper::Selector {
-            cell,
-            band_height: l.knobs.area.height(),
-            id: LINE_SELECTOR_ID,
-            caption: "LINE",
-            control: tips::Control::CeazyLine,
-            target: None,
-        },
-        || format!("Line {}", before.name()),
-        |painter, rect| {
-            arrow_selector::paint_well(painter, rect, before.name(), p.text, "", s, p);
-        },
+    let selector = arrow_selector::layout(box_picker_area(cell, s));
+    let control = tips::Control::for_ceazy_picker(picker);
+    let shown = picker.well_text(shared);
+    let detail = picker.value_text(shared);
+    let id = picker_id(picker);
+    let mut delta = None;
+    for (which, rect, up) in [(1i8, selector.up, true), (-1i8, selector.down, false)] {
+        let response = ui.interact(
+            rect,
+            egui::Id::unique((id, if up { "up" } else { "down" })),
+            egui::Sense::click(),
+        );
+        arrow_selector::paint_arrow(
+            ui.painter(),
+            rect,
+            up,
+            response.hovered(),
+            transport::key_scale(rect),
+            p,
+        );
+        tips::hover_value(&response, state.help(), control, || detail.clone());
+        if response.clicked() && !learning {
+            delta = Some(which);
+        }
+    }
+    let display_response = ui.interact(
+        selector.display,
+        egui::Id::unique((id, "display")),
+        egui::Sense::hover(),
+    );
+    tips::hover_value(&display_response, state.help(), control, || detail.clone());
+    if display_response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    arrow_selector::paint_well(ui.painter(), selector.display, &shown, p.text, "", s, p);
+    let caption = picker.caption();
+    let font = boxed::fitted_font(
+        ui.painter(),
+        caption,
+        egui::FontId::monospace(9.0 * s),
+        cell.width(),
+    );
+    ui.painter().text(
+        egui::pos2(cell.center().x, cell.bottom() - 8.0 * s),
+        egui::Align2::CENTER_CENTER,
+        caption,
+        font,
+        p.silkscreen,
     );
     if learning {
         return;
     }
-    if let Some(delta) = delta {
-        let next = LineSelect::from_index(stepper::stepped(
-            before.index(),
-            delta,
-            LineSelect::ALL.len(),
-        ));
-        if next.index() != before.index() {
-            shared.edit_ceazy(|patch| patch.set_line_select(next));
-            state.dirty = true;
-        }
+    if let Some(delta) = delta
+        && picker.step(shared, delta)
+    {
+        state.dirty = true;
     }
 }
 
@@ -327,18 +336,37 @@ fn draw_box(
     boxed::outline(ui.painter(), section, s, p);
     boxed::heading(ui.painter(), box_rects.heading, title, "", s, p);
     let learning = learn::active(state.learn);
-    let mut dial_index = 0usize;
-    for knob_of in CeazyKnob::ALL {
-        match (knob_of.group(), group) {
-            (Group::Wave, Group::Wave) | (Group::Detune, Group::Detune) => {}
+    let mut slot = 0usize;
+    for picker in CeazyPicker::ALL {
+        let belongs = match (picker.group(), group) {
+            (Group::Wave, Group::Wave) | (Group::Detune, Group::Detune) => true,
             (Group::Tone, Group::Tone | Group::Wave | Group::Detune)
             | (Group::Wave, Group::Tone | Group::Detune)
-            | (Group::Detune, Group::Tone | Group::Wave) => continue,
+            | (Group::Detune, Group::Tone | Group::Wave) => false,
+        };
+        if !belongs {
+            continue;
         }
-        let Some(cell) = box_rects.knobs.get(dial_index).copied() else {
+        let Some(cell) = box_rects.knobs.get(slot).copied() else {
             break;
         };
-        dial_index += 1;
+        slot += 1;
+        draw_box_picker(state, shared, ui, cell, picker, s, p);
+    }
+    for knob_of in CeazyKnob::ALL {
+        let belongs = match (knob_of.group(), group) {
+            (Group::Wave, Group::Wave) | (Group::Detune, Group::Detune) => true,
+            (Group::Tone, Group::Tone | Group::Wave | Group::Detune)
+            | (Group::Wave, Group::Tone | Group::Detune)
+            | (Group::Detune, Group::Tone | Group::Wave) => false,
+        };
+        if !belongs {
+            continue;
+        }
+        let Some(cell) = box_rects.knobs.get(slot).copied() else {
+            break;
+        };
+        slot += 1;
         let index = knob_of.index();
         let before = state.ceazy_knobs[index];
         let mut scratch = before;
@@ -555,5 +583,28 @@ mod tests {
         assert_eq!(dca_key_cell(&l), cells[cells.len() - 3]);
         assert_eq!(dcw_key_cell(&l), cells[cells.len() - 2]);
         assert_eq!(line_cell(&l), cells[cells.len() - 1]);
+    }
+
+    #[test]
+    fn the_box_pickers_sit_in_their_boxes_with_stable_ids() {
+        let l = layout::layout(Rect::from_min_size(egui::Pos2::ZERO, theme::DESIGN_SIZE));
+        let rows = layout::knob_rows(l.knobs.area);
+        let wave = boxed::rects(rows.lfo[0].area).knobs;
+        for (picker, slot) in [
+            (CeazyPicker::Wave1, 0),
+            (CeazyPicker::Wave2, 1),
+            (CeazyPicker::Octave, 2),
+        ] {
+            assert_eq!(box_picker_cell(&l, picker), wave[slot]);
+        }
+        let detune = boxed::rects(rows.lfo[1].area).knobs;
+        for (picker, slot) in [(CeazyPicker::DetuneOct, 0), (CeazyPicker::DetuneNote, 1)] {
+            assert_eq!(box_picker_cell(&l, picker), detune[slot]);
+        }
+        assert_eq!(picker_id(CeazyPicker::Wave1), "ceazy-wave-1");
+        assert_eq!(picker_id(CeazyPicker::Wave2), "ceazy-wave-2");
+        assert_eq!(picker_id(CeazyPicker::Octave), "ceazy-octave");
+        assert_eq!(picker_id(CeazyPicker::DetuneOct), "ceazy-detune-oct");
+        assert_eq!(picker_id(CeazyPicker::DetuneNote), "ceazy-detune-note");
     }
 }

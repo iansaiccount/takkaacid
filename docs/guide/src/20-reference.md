@@ -75,7 +75,7 @@ device the face follows, disarms a pending `CLEAR` and cancels step entry; an ex
 switching focus; either marks the session unsaved). No shipped template maps any of them, and a click in a learn session
 picks the target instead of changing the control. The CHOPPER's bottom-right cell is `AMOUNT`, already learnable as its
 own target, and an older saved chopper repeat binding still applies, labelled `CHOPPER REPEAT` in the mapping browser.
-On a CEAZY the machine's own twelve dials, four box keys, `LINE` selector and patch card are not learnable: MIDI learn
+On a CEAZY the machine's own four dials, nine pickers, four box keys and patch card are not learnable: MIDI learn
 for the Ceazy-specific controls is deferred and not yet offered, and no shipped template maps them; the shared `ADSR`
 box keeps its ordinary amp-envelope targets and the shared `RANDOM` box its usual device-scoped targets.
 A face pick names its current machine; a `FOCUSED` device-scoped target follows the automation chain — every locked
@@ -465,9 +465,10 @@ and no key split, and a mono output. Its three tone dials are `VIB RATE`, `VIB D
 cells are pickers: `VIB WAVE` cycling `TRIANGLE`, `SAW UP`, `SAW DOWN` and `SQUARE`, `DCA KEY` and `DCW KEY` cycling
 `0` to `9`, and `LINE` cycling `1`, `2`, `1+1'` and `1+2'` (`1` and `2` play eight voices, the paired `1+1'` and `1+2'`
 four). `DCA KEY` and `DCW KEY` act on line 2 in mode `2`, otherwise line 1, and line 2's own key follow is patch-only.
-Beneath are the shared `ADSR` box, the `WAVE` box (`WAVE 1`, `WAVE 2`, `OCTAVE` and stacked
+Beneath are the shared `ADSR` box, the `WAVE` box (three arrow pickers `WAVE 1`, `WAVE 2`, `OCTAVE` and stacked
 `RING`/`NOISE` keys, whose modulation bits are stored always and heard only in the paired modes) and the `DETUNE` box
-(`OCT`, `NOTE`, `FINE` and stacked `DOWN`/`UP` keys, applied to the second line in the paired modes); the eight waveforms
+(arrow pickers `OCT` and `NOTE`, the `FINE` dial and stacked `DOWN`/`UP` keys, applied to the second line in the paired
+modes); the eight waveforms
 are `SAW`, `SQUARE`, `PULSE`, `DOUBLE SINE`, `SAW PULSE`, `RESONANCE 1`, `RESONANCE 2` and `RESONANCE 3`. The shared
 `ADSR` box seeds from line 1's DCA envelope: while it equals the seed both lines play their own 8-step DCA envelopes;
 moving it overrides both lines' DCA envelopes until another voice is loaded, and a moved box survives save/load. The deep
@@ -483,7 +484,7 @@ exception recorded in `rust/crates/acid-app/ceazy_banks/CREDITS.md`, not CC0 and
 `IMPORT SYSEX` accepts 264-byte dump-to-CZ and 263-byte dump-from-CZ messages (128 logical bytes as 256 nibble bytes,
 low nibble first then high, no checksum; banks are concatenated messages), rejects other manufacturers, truncated messages
 and bad nibbles, stores atomically under `<data>/ceazy/<name>.json`, lands beside a taken name, and names imported voices
-by position (`VOICE 01`…). The CEAZY's own dials, keys, `LINE` selector and patch card are not learnable: MIDI learn for
+by position (`VOICE 01`…). The CEAZY's own dials, pickers, keys and patch card are not learnable: MIDI learn for
 the Ceazy-specific controls is deferred and not yet offered, and no shipped template maps them; the shared `ADSR` box
 keeps its ordinary amp-envelope targets and the shared `RANDOM` box its usual targets. Its roll is the shared one (above).
 

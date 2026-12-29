@@ -1,10 +1,9 @@
-//! The CEAZY face, driven through `draw_panel`: the nine dials, the `VIB WAVE`, `DCA KEY`, `DCW KEY` and `LINE`
-//! selectors, the `WAVE` and `DETUNE` boxes, the shared `ADSR` box, the patch heading and shared card, and the picker's
-//! tenth kind.
+//! The CEAZY face, driven through `draw_panel`: the four dials, the nine pickers, the `WAVE` and `DETUNE` boxes, the
+//! shared `ADSR` box, the patch heading and shared card, and the picker's tenth kind.
 
 use acid_app::amp_env::AmpEnvControl;
 use acid_app::ceazy_banks::{self, CeazyVoice};
-use acid_app::ceazy_knobs::{CeazyKey, CeazyKnob, Group};
+use acid_app::ceazy_knobs::{CeazyKey, CeazyKnob, CeazyPicker, Group};
 use acid_app::ceazy_patches;
 use acid_app::device::{DeviceKind, Request};
 use acid_app::persist::SavedCeazyBank;
@@ -68,15 +67,45 @@ fn card_area() -> (Rect, f32) {
 fn dial_cell(l: &acid_app::ui::layout::PanelLayout, knob_of: CeazyKnob) -> Rect {
     let rows = knob_rows(l.knobs.area);
     let group = knob_of.group();
-    let slot = CeazyKnob::ALL
-        .iter()
-        .filter(|knob| knob.group() == group)
-        .position(|knob| *knob == knob_of)
-        .expect("every dial is in its group");
+    let slot = match group {
+        Group::Tone => CeazyKnob::ALL
+            .iter()
+            .filter(|knob| matches!(knob.group(), Group::Tone))
+            .position(|knob| *knob == knob_of)
+            .expect("every tone dial is in its group"),
+        Group::Wave => unreachable!("no CEAZY dial is in the WAVE box"),
+        Group::Detune => {
+            let pickers = CeazyPicker::ALL
+                .iter()
+                .filter(|picker| matches!(picker.group(), Group::Detune))
+                .count();
+            let dials = CeazyKnob::ALL
+                .iter()
+                .filter(|knob| matches!(knob.group(), Group::Detune))
+                .position(|knob| *knob == knob_of)
+                .expect("every detune dial is in its group");
+            pickers + dials
+        }
+    };
     match group {
         Group::Tone => rows.tone.cells[slot],
-        Group::Wave => boxed::rects(rows.lfo[0].area).knobs[slot],
+        Group::Wave => unreachable!("no CEAZY dial is in the WAVE box"),
         Group::Detune => boxed::rects(rows.lfo[1].area).knobs[slot],
+    }
+}
+
+fn picker_cell(l: &acid_app::ui::layout::PanelLayout, picker: CeazyPicker) -> Rect {
+    let rows = knob_rows(l.knobs.area);
+    match picker.group() {
+        Group::Tone => {
+            let dials = CeazyKnob::ALL
+                .iter()
+                .filter(|knob| matches!(knob.group(), Group::Tone))
+                .count();
+            rows.tone.cells[dials + picker.slot()]
+        }
+        Group::Wave => boxed::rects(rows.lfo[0].area).knobs[picker.slot()],
+        Group::Detune => boxed::rects(rows.lfo[1].area).knobs[picker.slot()],
     }
 }
 
@@ -229,7 +258,7 @@ fn the_ceazy_face_paints_its_captions_and_patch_heading() {
 }
 
 #[test]
-fn the_nine_dials_write_their_fields_and_read_back() {
+fn the_four_dials_write_their_fields_and_read_back() {
     for knob_of in CeazyKnob::ALL {
         let (mut panel, shared) = face(DeviceKind::Ceazy);
         let ctx = Context::default();
@@ -501,68 +530,104 @@ fn the_down_and_up_keys_set_one_detune_direction() {
 }
 
 #[test]
-fn the_wave_dials_quantise_over_the_eight_waveforms() {
-    for knob_of in [CeazyKnob::Wave1, CeazyKnob::Wave2] {
+fn the_wave_pickers_cycle_through_the_eight_waveforms_and_wrap() {
+    for picker in [CeazyPicker::Wave1, CeazyPicker::Wave2] {
         let (mut panel, shared) = face(DeviceKind::Ceazy);
         let ctx = Context::default();
         run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
-        let max = (Waveform::ALL.len() - 1) as f32;
-        for index in 0..Waveform::ALL.len() {
-            set_dial(&ctx, &mut panel, &shared, knob_of, index as f32 / max);
+        let l = layout(design_screen());
+        let keys = ceazy_panel::box_picker_layout(&l, picker, scale(design_screen()));
+        let wave_of = |shared: &SharedState| -> Waveform {
             let patch = shared.ceazy_patch().expect("patch");
-            let actual = match knob_of {
-                CeazyKnob::Wave1 => patch.line1_first_wave(),
-                CeazyKnob::Wave2 => patch.line2_first_wave(),
-                CeazyKnob::VibRate
-                | CeazyKnob::VibDepth
-                | CeazyKnob::VibDelay
-                | CeazyKnob::Octave
-                | CeazyKnob::DetuneOct
-                | CeazyKnob::DetuneNote
-                | CeazyKnob::DetuneFine => unreachable!("not a wave dial"),
-            };
-            assert_eq!(actual.index(), index, "{knob_of:?} at index {index}");
-            assert!(
-                (knob_of.read(&shared) - index as f32 / max).abs() < 1e-6,
-                "{knob_of:?} reads back at the wrong position"
-            );
+            match picker {
+                CeazyPicker::Wave1 => patch.line1_first_wave(),
+                CeazyPicker::Wave2 => patch.line2_first_wave(),
+                CeazyPicker::VibWave
+                | CeazyPicker::DcaKey
+                | CeazyPicker::DcwKey
+                | CeazyPicker::Line
+                | CeazyPicker::Octave
+                | CeazyPicker::DetuneOct
+                | CeazyPicker::DetuneNote => unreachable!("not a box wave picker"),
+            }
+        };
+        let start = Waveform::ALL
+            .iter()
+            .position(|wave| *wave == wave_of(&shared))
+            .expect("current waveform is in ALL");
+        for step in 1..=Waveform::ALL.len() {
+            click_design(&ctx, &mut panel, &shared, keys.up.center());
+            let expected = Waveform::ALL[(start + step) % Waveform::ALL.len()];
+            assert_eq!(wave_of(&shared), expected, "{picker:?} up step {step}");
         }
-    }
-}
-
-#[test]
-fn the_octave_dial_steps_down_off_and_up() {
-    let (mut panel, shared) = face(DeviceKind::Ceazy);
-    let ctx = Context::default();
-    run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
-    for (position, expected) in [(0.0, -1), (0.5, 0), (1.0, 1)] {
-        set_dial(&ctx, &mut panel, &shared, CeazyKnob::Octave, position);
-        assert_eq!(
-            shared.ceazy_patch().expect("patch").octave(),
-            expected,
-            "OCTAVE at {position}"
+        click_design(&ctx, &mut panel, &shared, keys.down.center());
+        let wrapped = Waveform::ALL[(start + Waveform::ALL.len() - 1) % Waveform::ALL.len()];
+        assert_eq!(wave_of(&shared), wrapped, "{picker:?} down wraps");
+        assert!(
+            panel.dirty,
+            "{picker:?} marks the session dirty when it steps"
         );
     }
 }
 
 #[test]
-fn the_detune_oct_note_and_fine_dials_set_their_fields() {
+fn the_octave_picker_steps_down_off_and_up() {
     let (mut panel, shared) = face(DeviceKind::Ceazy);
     let ctx = Context::default();
     run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
-    set_dial(&ctx, &mut panel, &shared, CeazyKnob::DetuneOct, 1.0);
-    set_dial(&ctx, &mut panel, &shared, CeazyKnob::DetuneNote, 1.0);
+    let l = layout(design_screen());
+    let keys = ceazy_panel::box_picker_layout(&l, CeazyPicker::Octave, scale(design_screen()));
+    let mut seen = vec![shared.ceazy_patch().expect("patch").octave()];
+    for _ in 0..3 {
+        click_design(&ctx, &mut panel, &shared, keys.up.center());
+        let octave = shared.ceazy_patch().expect("patch").octave();
+        seen.push(octave);
+    }
+    assert!(
+        seen.contains(&-1) && seen.contains(&0) && seen.contains(&1),
+        "OCTAVE cycles through -1, 0 and +1: {seen:?}"
+    );
+    let before = *seen.last().expect("last octave");
+    click_design(&ctx, &mut panel, &shared, keys.up.center());
+    let expected_up = if before == 1 { -1 } else { before + 1 };
+    assert_eq!(
+        shared.ceazy_patch().expect("patch").octave(),
+        expected_up,
+        "OCTAVE up wraps from +1 to -1"
+    );
+    click_design(&ctx, &mut panel, &shared, keys.down.center());
+    assert_eq!(
+        shared.ceazy_patch().expect("patch").octave(),
+        before,
+        "OCTAVE down steps back"
+    );
+}
+
+#[test]
+fn the_detune_oct_note_pickers_and_fine_dial_set_their_fields() {
+    let (mut panel, shared) = face(DeviceKind::Ceazy);
+    let ctx = Context::default();
+    run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    let l = layout(design_screen());
+    let oct = ceazy_panel::box_picker_layout(&l, CeazyPicker::DetuneOct, scale(design_screen()));
+    let note = ceazy_panel::box_picker_layout(&l, CeazyPicker::DetuneNote, scale(design_screen()));
+    for _ in 0..3 {
+        click_design(&ctx, &mut panel, &shared, oct.up.center());
+    }
+    for _ in 0..11 {
+        click_design(&ctx, &mut panel, &shared, note.up.center());
+    }
     set_dial(&ctx, &mut panel, &shared, CeazyKnob::DetuneFine, 1.0);
     let patch = shared.ceazy_patch().expect("patch");
     assert_eq!(patch.detune_octave(), 3);
     assert_eq!(patch.detune_note(), 11);
     assert_eq!(patch.detune_fine(), 60);
-    set_dial(&ctx, &mut panel, &shared, CeazyKnob::DetuneOct, 0.0);
-    set_dial(&ctx, &mut panel, &shared, CeazyKnob::DetuneNote, 0.0);
+    click_design(&ctx, &mut panel, &shared, oct.up.center());
+    click_design(&ctx, &mut panel, &shared, note.up.center());
     set_dial(&ctx, &mut panel, &shared, CeazyKnob::DetuneFine, 0.0);
     let patch = shared.ceazy_patch().expect("patch");
-    assert_eq!(patch.detune_octave(), 0);
-    assert_eq!(patch.detune_note(), 0);
+    assert_eq!(patch.detune_octave(), 0, "OCT wraps");
+    assert_eq!(patch.detune_note(), 0, "NOTE wraps");
     assert_eq!(patch.detune_fine(), 0);
 }
 
@@ -768,7 +833,7 @@ fn no_learn_target_label_or_template_row_mentions_ceazy_controls() {
 }
 
 #[test]
-fn an_out_of_range_detune_octave_survives_a_face_frame_until_the_dial_turns() {
+fn an_out_of_range_detune_octave_survives_a_face_frame_until_the_picker_steps() {
     let (mut panel, shared) = face(DeviceKind::Ceazy);
     let ctx = Context::default();
     let voice = CeazyVoice::takka("CEAZY INIT");
@@ -784,8 +849,10 @@ fn an_out_of_range_detune_octave_survives_a_face_frame_until_the_dial_turns() {
         packed,
         "an untouched face frame never rewrites an out-of-range detune octave"
     );
-    set_dial(&ctx, &mut panel, &shared, CeazyKnob::DetuneOct, 0.3);
-    assert_eq!(shared.ceazy_patch().expect("patch").detune_octave(), 1);
+    let l = layout(design_screen());
+    let oct = ceazy_panel::box_picker_layout(&l, CeazyPicker::DetuneOct, scale(design_screen()));
+    click_design(&ctx, &mut panel, &shared, oct.up.center());
+    assert_eq!(shared.ceazy_patch().expect("patch").detune_octave(), 0);
 }
 
 #[test]
@@ -808,26 +875,25 @@ fn the_ceazy_face_controls_are_inert_while_learning() {
         };
         set_dial(&ctx, &mut panel, &shared, knob_of, target);
     }
-    let stepper_layout = stepper::layout_in(
-        ceazy_panel::line_cell(&l),
-        l.knobs.area.height(),
-        scale(design_screen()),
-    );
-    click_design(&ctx, &mut panel, &shared, stepper_layout.up.center());
-    click_design(&ctx, &mut panel, &shared, stepper_layout.down.center());
-    let vib_wave_layout = stepper::layout_in(
-        ceazy_panel::vib_wave_cell(&l),
-        l.knobs.area.height(),
-        scale(design_screen()),
-    );
-    click_design(&ctx, &mut panel, &shared, vib_wave_layout.up.center());
-    click_design(&ctx, &mut panel, &shared, vib_wave_layout.down.center());
-    click_design(&ctx, &mut panel, &shared, vib_wave_layout.display.center());
-    for cell in [ceazy_panel::dca_key_cell(&l), ceazy_panel::dcw_key_cell(&l)] {
-        let layout = stepper::layout_in(cell, l.knobs.area.height(), scale(design_screen()));
-        click_design(&ctx, &mut panel, &shared, layout.up.center());
-        click_design(&ctx, &mut panel, &shared, layout.down.center());
-        click_design(&ctx, &mut panel, &shared, layout.display.center());
+    for picker in CeazyPicker::ALL {
+        match picker.group() {
+            Group::Tone => {
+                let layout = stepper::layout_in(
+                    picker_cell(&l, picker),
+                    l.knobs.area.height(),
+                    scale(design_screen()),
+                );
+                click_design(&ctx, &mut panel, &shared, layout.up.center());
+                click_design(&ctx, &mut panel, &shared, layout.down.center());
+                click_design(&ctx, &mut panel, &shared, layout.display.center());
+            }
+            Group::Wave | Group::Detune => {
+                let layout = ceazy_panel::box_picker_layout(&l, picker, scale(design_screen()));
+                click_design(&ctx, &mut panel, &shared, layout.up.center());
+                click_design(&ctx, &mut panel, &shared, layout.down.center());
+                click_design(&ctx, &mut panel, &shared, layout.display.center());
+            }
+        }
     }
     for key_of in CeazyKey::ALL {
         click_design(&ctx, &mut panel, &shared, key_cell(&l, key_of).center());

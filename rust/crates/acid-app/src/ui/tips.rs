@@ -388,20 +388,19 @@ catalogue! {
     TexzyPatch => Tip { title: "TEXZY PATCH", what: "The TEXZY voice this machine plays. A click opens the card: choose a bank, then one of its voices.", shortcut: None },
     TexzyBank => Tip { title: "TEXZY BANK", what: "Chooses which bank the TEXZY card lists: TakkaTexzy, the self-authored starter bank, or a bank imported from SysEx.", shortcut: None },
     TexzyImportSysex => Tip { title: "TEXZY IMPORT SYSEX", what: "Loads a TX81Z SysEx file from disk and adds its bank after the starter bank.", shortcut: None },
-    /// The CEAZY face's own controls: nine dials, four keys, the `VIB WAVE`, `DCA KEY`, `DCW KEY` and `LINE` selectors,
-    /// the patch heading and its card. Every title is `CEAZY ...` because none of these controls is the 303's, so the
-    /// catalogue cannot share its words.
+    /// The CEAZY face's own controls: four dials, nine pickers, four keys, the patch heading and its card. Every title
+    /// is `CEAZY ...` because none of these controls is the 303's, so the catalogue cannot share its words.
     CeazyVibRate => Tip { title: "CEAZY VIB RATE", what: "How fast the vibrato moves the pitch: slow at the left, a fast waver at the right.", shortcut: None },
     CeazyVibDepth => Tip { title: "CEAZY VIB DEPTH", what: "How far the vibrato bends the pitch: off at the left, a wide waver at the right.", shortcut: None },
     CeazyVibDelay => Tip { title: "CEAZY VIB DELAY", what: "How long after a note starts the vibrato fades in: short for immediate vibrato, long for a late swell.", shortcut: None },
     CeazyVibWave => Tip { title: "CEAZY VIB WAVE", what: "Chooses the vibrato's shape: triangle, saw up, saw down or square. Click the well or its arrows, then up and down step through them, wrapping at the ends; audible when VIB DEPTH is above zero.", shortcut: None },
     CeazyDcaKey => Tip { title: "CEAZY DCA KEY", what: "Chooses how much the active line's DCA envelope speeds up on higher notes, 0 to 9: line 2 in mode 2, otherwise line 1. Click the well or its arrows, then up and down step through them, wrapping at the ends.", shortcut: None },
     CeazyDcwKey => Tip { title: "CEAZY DCW KEY", what: "Chooses how much the active line's DCW phase bend follows the keyboard, 0 to 9: line 2 in mode 2, otherwise line 1. Click the well or its arrows, then up and down step through them, wrapping at the ends.", shortcut: None },
-    CeazyWave1 => Tip { title: "CEAZY WAVE 1", what: "Line 1's waveform: saw, square, pulse, double sine, saw pulse or one of the three resonances.", shortcut: None },
-    CeazyWave2 => Tip { title: "CEAZY WAVE 2", what: "Line 2's waveform: the same eight choices as line 1, heard in the paired line modes.", shortcut: None },
-    CeazyOctave => Tip { title: "CEAZY OCTAVE", what: "Shifts the whole voice one octave down, off or up.", shortcut: None },
-    CeazyDetuneOct => Tip { title: "CEAZY DETUNE OCT", what: "Detunes the paired line by whole octaves, from none up to three.", shortcut: None },
-    CeazyDetuneNote => Tip { title: "CEAZY DETUNE NOTE", what: "Detunes the paired line by semitones within its octave, from 0 to 11.", shortcut: None },
+    CeazyWave1 => Tip { title: "CEAZY WAVE 1", what: "Line 1's waveform: saw, square, pulse, double sine, saw pulse or one of the three resonances. Click the well or its arrows to step through them, wrapping at the ends.", shortcut: None },
+    CeazyWave2 => Tip { title: "CEAZY WAVE 2", what: "Line 2's waveform: the same eight choices as line 1, heard in the paired line modes. Click the well or its arrows to step through them, wrapping at the ends.", shortcut: None },
+    CeazyOctave => Tip { title: "CEAZY OCTAVE", what: "Shifts the whole voice one octave down, off or up. Click the well or its arrows to step through them, wrapping at the ends.", shortcut: None },
+    CeazyDetuneOct => Tip { title: "CEAZY DETUNE OCT", what: "Detunes the paired line by whole octaves, from none up to three. Click the well or its arrows to step through them, wrapping at the ends.", shortcut: None },
+    CeazyDetuneNote => Tip { title: "CEAZY DETUNE NOTE", what: "Detunes the paired line by semitones within its octave, from 0 to 11. Click the well or its arrows to step through them, wrapping at the ends.", shortcut: None },
     CeazyDetuneFine => Tip { title: "CEAZY DETUNE FINE", what: "Fine detune for the paired line, in 1/60-semitone steps up to a full semitone.", shortcut: None },
     CeazyLine => Tip { title: "CEAZY LINE", what: "Chooses which lines play: 1, 2, 1+1' (line 1 with a detuned copy) or 1+2' (line 1 with detuned line 2). Click the well or its arrows, then up and down step through them, wrapping at the ends.", shortcut: None },
     CeazyRing => Tip { title: "CEAZY RING", what: "Turns ring modulation on or off. The key lights while RING is stored; it is heard only in the paired line modes and never switches LINE.", shortcut: None },
@@ -449,7 +448,7 @@ impl Control {
         }
     }
 
-    /// The help for one of the CEAZY's nine dials, beside [`Control::for_knob`] and for its reason: the catalogue names
+    /// The help for one of the CEAZY's four dials, beside [`Control::for_knob`] and for its reason: the catalogue names
     /// no view type, and the arms are written out so a dial added to the face fails to compile here.
     pub fn for_ceazy_knob(knob: crate::ceazy_knobs::CeazyKnob) -> Control {
         use crate::ceazy_knobs::CeazyKnob;
@@ -458,12 +457,24 @@ impl Control {
             CeazyKnob::VibRate => Control::CeazyVibRate,
             CeazyKnob::VibDepth => Control::CeazyVibDepth,
             CeazyKnob::VibDelay => Control::CeazyVibDelay,
-            CeazyKnob::Wave1 => Control::CeazyWave1,
-            CeazyKnob::Wave2 => Control::CeazyWave2,
-            CeazyKnob::Octave => Control::CeazyOctave,
-            CeazyKnob::DetuneOct => Control::CeazyDetuneOct,
-            CeazyKnob::DetuneNote => Control::CeazyDetuneNote,
             CeazyKnob::DetuneFine => Control::CeazyDetuneFine,
+        }
+    }
+
+    /// The help for one of the CEAZY's nine pickers, written out for the same reason as the dials.
+    pub fn for_ceazy_picker(picker: crate::ceazy_knobs::CeazyPicker) -> Control {
+        use crate::ceazy_knobs::CeazyPicker;
+
+        match picker {
+            CeazyPicker::VibWave => Control::CeazyVibWave,
+            CeazyPicker::DcaKey => Control::CeazyDcaKey,
+            CeazyPicker::DcwKey => Control::CeazyDcwKey,
+            CeazyPicker::Line => Control::CeazyLine,
+            CeazyPicker::Wave1 => Control::CeazyWave1,
+            CeazyPicker::Wave2 => Control::CeazyWave2,
+            CeazyPicker::Octave => Control::CeazyOctave,
+            CeazyPicker::DetuneOct => Control::CeazyDetuneOct,
+            CeazyPicker::DetuneNote => Control::CeazyDetuneNote,
         }
     }
 

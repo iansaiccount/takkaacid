@@ -633,3 +633,26 @@ update).
   retaken (fresh `Xvfb :648`) and `img/README.md` row/session updated.
 - **Gates:** `cargo nextest run --workspace` 2978 passed / 1 skipped, `cargo clippy --workspace --all-targets -- -D
   warnings`, `cargo fmt --check`, `./docs/guide/check.sh` (`guide: ok`).
+
+## Post-review face fix — WAVE and DETUNE discrete controls are pickers
+
+- **Ask:** the player found the `WAVE` and `DETUNE` controls hard to turn like dials; the only dial that still moved
+  easily was `FINE`. Make the discrete controls arrow pickers and keep `FINE` as the only dial in `DETUNE`.
+- **Fix:** `CeazyKnob` now holds four dials (three tone: `VIB RATE`, `VIB DEPTH`, `VIB DELAY`; one box: `FINE`).
+  A new `CeazyPicker` catalogue in `ceazy_knobs.rs` owns the nine pickers in face order: the tone row's four
+  (`VIB WAVE`, `DCA KEY`, `DCW KEY`, `LINE`) plus five compact box pickers in `WAVE` (`WAVE 1`, `WAVE 2`, `OCTAVE`)
+  and `DETUNE` (`OCT`, `NOTE`). Each picker exposes caption, group/slot, count, current stop, well text (short waveform
+  abbreviations for box cells, full names in tooltips), tooltip value, and wrapping `step`, with the active-line rule
+  for key follow and the out-of-range detune-octave preservation kept. `ui/ceazy_panel.rs` draws the four tone pickers
+  with the shared `stepper` and the five box pickers as compact arrow keys plus well in their box cells, with captions
+  on the box caption baseline; `FINE` remains the `boxed::dial` in `DETUNE`'s third cell. `ui::selector_ids` stays the
+  four focusable tone picker ids; box pickers are click-only, and their stable egui ids are pinned in a panel unit test.
+  `tips::Control::for_ceazy_picker` maps all nine pickers exhaustively and the box picker tips explain the arrows;
+  `ceazy_live.rs` covers the new picker clicks/wraps, the four-dial wheel moves, active-line key follow, LEARN
+  inertness, and out-of-range detune-octave preservation. Guide page 37, reference page 20, `docs/guide/check.sh` pins
+  and `img/README.md` were updated; `ceazy-face.png` was retaken on fresh `Xvfb :650` (fresh empty
+  `TAKKA_ACID_DATA_DIR=/tmp/takka-guide-63-wave-detune`, geometry `2000 1400` / `1960x1340`, pointer parked at
+  1990,1390, uncropped).
+- **Gates:** `cargo nextest run --workspace` 2983 passed / 1 skipped, `cargo clippy --workspace --all-targets -- -D
+  warnings`, `cargo fmt --check`, `./docs/guide/check.sh` (`guide: ok`). No app or Xvfb left running by this session
+  (only the pre-existing user release app remained).

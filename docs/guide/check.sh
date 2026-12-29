@@ -1071,6 +1071,7 @@ for ceazy in '`CEAZY`' 'tenth kind of device' '`CEAZY INIT`' '`CEAZY PATCH`' '`T
               'heard when `VIB DEPTH` is above zero' \
               '`ATTACK`' '`DECAY`' '`SUSTAIN`' '`RELEASE`' '`WAVE 1`' '`WAVE 2`' '`OCTAVE`' '`RING`' '`NOISE`' \
               '`DETUNE`' '`OCT`' '`NOTE`' '`FINE`' '`DOWN`' '`UP`' \
+              'holds three arrow pickers' '`FINE` is the only dial' 'nine pickers' \
               '`SAW`' '`SQUARE`' '`PULSE`' '`DOUBLE SINE`' '`SAW PULSE`' '`RESONANCE 1`' '`RESONANCE 2`' '`RESONANCE 3`' \
               'eight voices' 'four voices' 'paired modes' 'patch-only' 'no filter' 'no chorus' 'no key split' \
               '`Bass`' '`Lead`' '`Organ`' '`Keys & Pluck`' '`Bells & Mallets`' '`Pads & Strings`' '`Brass & Horns`' \

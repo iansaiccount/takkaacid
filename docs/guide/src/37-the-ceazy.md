@@ -1,6 +1,6 @@
 # The CEAZY
 
-![The CEAZY's face: the three tone dials, the VIB WAVE selector reading TRIANGLE, the DCA KEY and DCW KEY selectors reading 0 and the LINE selector reading 1, the ADSR, WAVE and DETUNE boxes, the three-box performance band with the CEAZY INIT heading and the POLY mode key, the mini preview and the switch row with ROLL](img/ceazy-face.png)
+![The CEAZY's face: the three tone dials, the VIB WAVE, DCA KEY, DCW KEY and LINE pickers, the ADSR, WAVE and DETUNE boxes with WAVE 1, WAVE 2, OCTAVE, OCT and NOTE pickers and the FINE dial, the three-box performance band with the CEAZY INIT heading and the POLY mode key, the mini preview and the switch row with ROLL](img/ceazy-face.png)
 
 A tenth kind of device: **`CEAZY`** is a phase-distortion poly synth with two lines, eight waveforms, eight-step
 rate/level envelopes and a vibrato LFO. It is inspired by the Casio CZ-101/CZ-1000: a cosine oscillator bent in phase by
@@ -32,19 +32,22 @@ Beneath the tone row sit three bordered boxes: `ADSR`, `WAVE` and `DETUNE`.
   8-step DCA envelopes untouched. Moving any `ADSR` dial overrides both lines' DCA envelopes with the ADSR shape until
   you choose another voice — the stored 8-step bytes are not rewritten. A moved box survives saving and loading the
   session.
-- **`WAVE`** holds the dials `WAVE 1`, `WAVE 2` and `OCTAVE`, with two stacked keys `RING` and `NOISE` at the right.
-  `WAVE 1` and `WAVE 2` choose line 1's and line 2's primary waveform from the eight: `SAW`, `SQUARE`, `PULSE`,
-  `DOUBLE SINE`, `SAW PULSE`, `RESONANCE 1`, `RESONANCE 2` and `RESONANCE 3`. `WAVE 2` is heard when line 2 plays (`2`
-  and `1+2'`); in `1+1'` the second line is a detuned copy of line 1. `OCTAVE` steps `-1`, `0` or `+1`, shifting the
-  whole voice an octave. `RING` and `NOISE` are the modulation setting: both off means off, and clicking one sets it and
-  clears the other. The keys always read and write the patch's modulation bits and never switch `LINE`; the bits stay
-  stored when `LINE` is `1` or `2`, but ring and noise are audible only in the paired modes `1+1'` and `1+2'`, and
-  switching back brings their effect back. `RING` multiplies the second line by the first; `NOISE` adds coarse
-  noise-driven pitch jumps to the second line.
-- **`DETUNE`** holds the `OCT`, `NOTE` and `FINE` dials, with stacked `DOWN` and `UP` keys at the right. `OCT` detunes
-  the second line by 0 to 3 whole octaves, `NOTE` by 0 to 11 semitones in the octave, and `FINE` by 0 to 60
-  sixtieth-semitone steps; the `DOWN` and `UP` keys choose the direction — clicking one lights it and turns the other
-  off. The detune applies to the second line in the paired modes (`1+1'` and `1+2'`) and has no effect in `1` or `2`.
+- **`WAVE`** holds three arrow pickers `WAVE 1`, `WAVE 2` and `OCTAVE`, with two stacked keys `RING` and `NOISE` at the
+  right. Each picker has stacked up/down keys beside a well: click either arrow to step and wrap through its choices. The
+  compact wells show `SAW`, `SQR`, `PULSE`, `2SIN`, `SAWP` and `RES 1` to `RES 3` for the eight waveforms, with the full
+  name in the hover tooltip. `WAVE 1` and `WAVE 2` choose line 1's and line 2's primary waveform from the eight: `SAW`,
+  `SQUARE`, `PULSE`, `DOUBLE SINE`, `SAW PULSE`, `RESONANCE 1`, `RESONANCE 2` and `RESONANCE 3`. `WAVE 2` is heard when
+  line 2 plays (`2` and `1+2'`); in `1+1'` the second line is a detuned copy of line 1. `OCTAVE` steps `-1`, `0` or
+  `+1`, shifting the whole voice an octave. `RING` and `NOISE` are the modulation setting: both off means off, and
+  clicking one sets it and clears the other. The keys always read and write the patch's modulation bits and never switch
+  `LINE`; the bits stay stored when `LINE` is `1` or `2`, but ring and noise are audible only in the paired modes `1+1'`
+  and `1+2'`, and switching back brings their effect back. `RING` multiplies the second line by the first; `NOISE` adds
+  coarse noise-driven pitch jumps to the second line.
+- **`DETUNE`** holds the arrow pickers `OCT` and `NOTE` and the `FINE` dial, with stacked `DOWN` and `UP` keys at the
+  right; `FINE` is the only dial there. Click the picker arrows to step `OCT` through 0 to 3 whole octaves and `NOTE`
+  through 0 to 11 semitones in the octave, wrapping at the ends; `FINE` is a dial from 0 to 60 sixtieth-semitone steps.
+  The `DOWN` and `UP` keys choose the direction — clicking one lights it and turns the other off. The detune applies to
+  the second line in the paired modes (`1+1'` and `1+2'`) and has no effect in `1` or `2`.
 
 The patch heading sits at the left of the `DEVICE` box's top row with the `TR` transpose selector to its right, and prints
 the playing voice's name (`CEAZY INIT` at first). `DEVICE`'s bottom row has no face keys on the CEAZY, as on the FM,
@@ -131,8 +134,9 @@ at 100%) or a single-note lead line in `MONO` (one note per cell at most, in C2�
 
 The shared `ADSR` box keeps its ordinary amp-envelope targets (`AMP ATTACK`, `AMP DECAY`, `AMP SUSTAIN` and
 `AMP RELEASE`), and the shared `RANDOM` box, `TR`, `SHUFFLE`, `REVERSE`, `OCT`, `STEP`, `ROLL` and `MIX` keep their
-usual device-scoped targets on a CEAZY as on the other pitched faces. The CEAZY's own twelve dials, its four box keys
-(`RING`, `NOISE`, `DOWN`, `UP`), the `LINE` selector and the patch heading, bank selector, card rows and `IMPORT SYSEX`
+usual device-scoped targets on a CEAZY as on the other pitched faces. The CEAZY's own four dials and nine pickers
+(`VIB WAVE`, `DCA KEY`, `DCW KEY`, `LINE`, `WAVE 1`, `WAVE 2`, `OCTAVE`, `OCT`, `NOTE`), its four box keys
+(`RING`, `NOISE`, `DOWN`, `UP`), the patch heading, bank selector, card rows and `IMPORT SYSEX`
 are **not learnable**: MIDI learn for the Ceazy-specific controls is deferred and not yet offered in this round, and no
 shipped controller template maps them. Teach the shared targets with `LEARN` as on any other face
 ([`14-midi`](14-midi.md)).
