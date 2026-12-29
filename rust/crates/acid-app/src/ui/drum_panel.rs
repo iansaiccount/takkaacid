@@ -648,7 +648,7 @@ fn draw_dials(
         ui.painter(),
         arrows.display,
         current.label(),
-        p.silkscreen,
+        arrow_selector::value_ink(true, p),
         "FLT",
         s,
         p,

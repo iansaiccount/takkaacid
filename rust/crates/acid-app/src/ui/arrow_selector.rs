@@ -49,6 +49,15 @@ pub fn paint_arrow(
     }
 }
 
+/// The ink a well prints its value in: the accent while the control is changed or active, the dim silk at neutral.
+pub fn value_ink(changed: bool, p: &theme::Palette) -> Color32 {
+    if changed {
+        p.led_accent
+    } else {
+        p.silkscreen_dim
+    }
+}
+
 /// The width the painter gives `text` at `font`.
 fn advance(painter: &Painter, text: &str, font: &FontId) -> f32 {
     painter
@@ -135,6 +144,13 @@ mod tests {
     use super::*;
     use crate::ui::boxed;
     use eframe::egui::{Pos2, Rect, vec2};
+
+    #[test]
+    fn value_ink_is_the_accent_when_changed_and_the_dim_silk_at_neutral() {
+        let p = &theme::BLACK;
+        assert_eq!(value_ink(true, p), p.led_accent);
+        assert_eq!(value_ink(false, p), p.silkscreen_dim);
+    }
 
     #[test]
     fn the_selector_is_two_stacked_arrows_and_a_value_well_at_every_scale() {

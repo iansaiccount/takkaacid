@@ -13,31 +13,6 @@ use common::*;
 // This file's window is the design size: the readouts are read off the picture at the size a screenshot is taken at.
 use common::design_screen as screen;
 
-type PaintedText = (Rect, String);
-type PaintedColour = (String, Color32);
-
-/// Every painted text with where it landed and the colour it was drawn in. The readouts are proportional text now: a
-/// well with no text in it is blank.
-fn texts(
-    ctx: &Context,
-    panel: &mut PanelState,
-    shared: &SharedState,
-) -> (Vec<PaintedText>, Vec<PaintedColour>) {
-    let output = run_frame(ctx, screen(), panel, shared, Vec::new());
-    (painted_text_rects(&output), painted_text_colours(&output))
-}
-
-/// The colour `word` was painted in, checked to be painted exactly once.
-fn colour_of(colours: &[(String, Color32)], word: &str) -> Color32 {
-    let found: Vec<&Color32> = colours
-        .iter()
-        .filter(|(text, _)| text == word)
-        .map(|(_, colour)| colour)
-        .collect();
-    assert_eq!(found.len(), 1, "{word:?} painted once: {colours:?}");
-    *found[0]
-}
-
 #[test]
 fn the_tempo_well_holds_a_number() {
     let shared = SharedState::new();
@@ -47,23 +22,27 @@ fn the_tempo_well_holds_a_number() {
     let well = panel::tempo_display_rect(top);
     let expected = display::format_tempo(DEFAULT_BPM);
 
-    let (said, colours) = texts(&ctx, &mut panel, &shared);
-    let inside: Vec<&(Rect, String)> = said
+    let output = run_frame(&ctx, screen(), &mut panel, &shared, Vec::new());
+    let inks = painted_text_inks(&output);
+    let inside: Vec<&(Rect, String, Color32)> = inks
         .iter()
-        .filter(|(at, _)| well.contains(at.center()))
+        .filter(|(at, _, _)| well.contains(at.center()))
         .collect();
     assert!(
-        inside.iter().any(|(_, what)| *what == expected),
-        "the tempo well at {well:?} does not hold {expected:?}; it holds {inside:?}; the whole band painted: {said:?}"
+        inside.iter().any(|(_, what, _)| *what == expected),
+        "the tempo well at {well:?} does not hold {expected:?}; it holds {inside:?}; the whole band painted: {inks:?}"
     );
     assert!(
-        inside.iter().any(|(_, what)| what == "BPM"),
-        "the tempo well at {well:?} does not carry its BPM caption; it holds {inside:?}"
+        inside
+            .iter()
+            .any(|(_, what, ink)| what == "BPM" && *ink == theme::BLACK.silkscreen_dim),
+        "the tempo well at {well:?} does not carry its BPM caption in the dim silk; it holds {inside:?}"
     );
-    assert_eq!(
-        colour_of(&colours, "BPM"),
-        theme::BLACK.silkscreen_dim,
-        "the BPM caption is the dim silk"
+    assert!(
+        inside
+            .iter()
+            .any(|(_, what, ink)| *what == expected && *ink == theme::BLACK.led_accent),
+        "the tempo value is in the accent ink: {inside:?}"
     );
 }
 
@@ -76,22 +55,26 @@ fn the_pattern_well_holds_its_name() {
     let well = panel::pattern_display_rect(top);
     let expected = display::format_pattern(PatternId { bank: 0, number: 0 });
 
-    let (said, colours) = texts(&ctx, &mut panel, &shared);
-    let inside: Vec<&(Rect, String)> = said
+    let output = run_frame(&ctx, screen(), &mut panel, &shared, Vec::new());
+    let inks = painted_text_inks(&output);
+    let inside: Vec<&(Rect, String, Color32)> = inks
         .iter()
-        .filter(|(at, _)| well.contains(at.center()))
+        .filter(|(at, _, _)| well.contains(at.center()))
         .collect();
     assert!(
-        inside.iter().any(|(_, what)| *what == expected),
-        "the pattern well at {well:?} does not hold {expected:?}; it holds {inside:?}; painted: {said:?}"
+        inside.iter().any(|(_, what, _)| *what == expected),
+        "the pattern well at {well:?} does not hold {expected:?}; it holds {inside:?}; painted: {inks:?}"
     );
     assert!(
-        inside.iter().any(|(_, what)| what == "PTN"),
-        "the pattern well at {well:?} does not carry its PTN caption; it holds {inside:?}"
+        inside
+            .iter()
+            .any(|(_, what, ink)| what == "PTN" && *ink == theme::BLACK.silkscreen_dim),
+        "the pattern well at {well:?} does not carry its PTN caption in the dim silk; it holds {inside:?}"
     );
-    assert_eq!(
-        colour_of(&colours, "PTN"),
-        theme::BLACK.silkscreen_dim,
-        "the PTN caption is the dim silk"
+    assert!(
+        inside
+            .iter()
+            .any(|(_, what, ink)| *what == expected && *ink == theme::BLACK.led_accent),
+        "the pattern value is in the accent ink: {inside:?}"
     );
 }

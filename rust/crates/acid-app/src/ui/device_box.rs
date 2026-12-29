@@ -160,11 +160,7 @@ pub(super) fn draw(
     }
 
     let semitones = shared.transpose();
-    let colour = if semitones == 0 {
-        p.silkscreen_dim
-    } else {
-        p.led_accent
-    };
+    let colour = arrow_selector::value_ink(semitones != 0, p);
     arrow_selector::paint_well(
         ui.painter(),
         b.trans_display,

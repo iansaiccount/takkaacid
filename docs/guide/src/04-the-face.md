@@ -34,6 +34,7 @@ adds another. [`18-a-rack-of-devices`](18-a-rack-of-devices.md) is that page.
 - **Two readouts** at the right: the pattern that is playing (`A1` … `H8`) beside a dim `PTN` caption, and the tempo
   in BPM beside a dim `BPM` caption. Both are recessed wells painted in the normal face font — the value at the left,
   its caption at the right — and both answer the pointer: hover one and it says what it is.
+  The value is in the accent ink; the caption is the dim silk.
 
 The top band has no rule above or below it, and its controls sit clear of the corner screws.
 
@@ -99,6 +100,11 @@ captions keep their own height.
 On `DRUMS` the three boxes sit in a shorter band of their own above the bottom action row — the ground the retired bottom
 rows gave up — and the grid ends ten design px above them. The same three sections, the `GRID` selector and the
 drum `SWAP`/`RESET` pair are all there, with the drum `DEVICE` box holding the kit picker and `TR`.
+
+In every recessed value well the value is printed in the accent ink and its caption in the dim silk. A control at its
+neutral setting dims its value to the dim silk instead — `+0` on `TR` or `OCT` (and `OCT` on silence), and `1/16` on
+`GRID` — while every other value — a moved `GRID`, `BARS`, `SCALE`, the drum filter and the Corgy/Ceazy pickers — wears
+the accent ink.
 
 ## The step row
 

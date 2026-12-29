@@ -1600,6 +1600,45 @@ fn the_scale_well_paints_the_scale_name_and_the_scale_caption() {
                 .any(|(rect, text)| text == "SCALE" && well.contains_rect(*rect)),
             "{kind:?}: the SCALE caption is not painted in the picker well: {placed:?}"
         );
+        let inks = painted_text_inks(&output);
+        assert!(
+            inks.iter().any(|(rect, text, ink)| text == "BLUES"
+                && *ink == theme::BLACK.led_accent
+                && well.contains_rect(*rect)),
+            "{kind:?}: the scale value is in the accent ink: {inks:?}"
+        );
+        assert!(
+            inks.iter().any(|(rect, text, ink)| text == "SCALE"
+                && *ink == theme::BLACK.silkscreen_dim
+                && well.contains_rect(*rect)),
+            "{kind:?}: the SCALE caption is the dim silk: {inks:?}"
+        );
+    }
+}
+
+#[test]
+fn the_bars_well_paints_its_value_in_the_accent_ink_and_its_caption_dim() {
+    let screen_rect = design_screen();
+    for kind in DeviceKind::ALL {
+        let (mut panel, shared) = face(kind);
+        let ctx = Context::default();
+        let b = random_box::layout(&layout(screen_rect), kind);
+        let output = frame_at(&ctx, screen_rect, &mut panel, &shared);
+        let well = arrow_selector::layout(b.bars).display;
+        let value = shared.repeat_random_bars().to_string();
+        let inks = painted_text_inks(&output);
+        assert!(
+            inks.iter().any(|(rect, text, ink)| *text == value
+                && *ink == theme::BLACK.led_accent
+                && well.contains_rect(*rect)),
+            "{kind:?}: the BARS value is in the accent ink: {inks:?}"
+        );
+        assert!(
+            inks.iter().any(|(rect, text, ink)| text == "BARS"
+                && *ink == theme::BLACK.silkscreen_dim
+                && well.contains_rect(*rect)),
+            "{kind:?}: the BARS caption is the dim silk: {inks:?}"
+        );
     }
 }
 

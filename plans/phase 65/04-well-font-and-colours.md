@@ -77,7 +77,7 @@ rule, and `BARS` (and the other pickers) must use the accent ink.
 - [x] **Task 1:** Raise well font sizing to 60 % in `arrow_selector::paint_well` and `display::paint_display`, add the
   `caption` parameter with `PTN`/`BPM` on the top readouts, update tests and the guide caption pin; run gates + guide
   check; update Progress; commit `feat(ui): larger well legends and PTN/BPM readout captions`.
-- [ ] **Task 2:** Add `arrow_selector::value_ink` and apply the accent/dim value-ink scheme to every picker and display
+- [x] **Task 2:** Add `arrow_selector::value_ink` and apply the accent/dim value-ink scheme to every picker and display
   well (`TR`, `GRID`, `OCT`, `BARS`, `SCALE`, drum filter, Corgy/Ceazy pickers, readout/stepper display wells), update
   tests and guide pins; run gates + guide check; update Progress; commit
   `fix(ui): unify picker value ink and dim the neutral octave`.
@@ -106,4 +106,21 @@ rule, and `BARS` (and the other pickers) must use the accent ink.
   `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`; from repo root
   `./docs/guide/check.sh` (guide: ok). No screenshots taken, `img/README.md` untouched, no `takka-acid` or `Xvfb`
   launched.
-- [ ] Task 2 — unified picker value ink and neutral octave dimming.
+- [x] Task 2 — unified picker value ink and neutral octave dimming.
+  Added `arrow_selector::value_ink(changed, p)`: `led_accent` when changed/active, `silkscreen_dim` at neutral. Applied it
+  to `DEVICE` `TR` (changed = `semitones != 0`), `PATTERN` `GRID` (exhaustive match: `1/16` dim, the other grids accent),
+  `PATTERN` `OCT` (changed = `octave.is_some_and(|value| value != 0)`, so `+0`/silence is dim and a moved octave is
+  accent), `RANDOM` `BARS` and `SCALE`, the drum `FLT` filter well, both Corgy and both Ceazy picker wells (always accent),
+  and `display::paint_display` values in both the captioned and centred paths (captions stay `silkscreen_dim`).
+  Tests: `ui/arrow_selector.rs` pins `value_ink(true)`/`value_ink(false)`; `ui/display.rs` now expects `led_accent` for
+  both value paths; `tests/common/mod.rs` gained `painted_text_inks` (rect + text + colour) so well assertions check ink
+  in place; `tests/displays_live.rs` asserts `PTN`/`BPM` values accent and captions dim; `tests/pattern_box_live.rs`
+  asserts `GRID` `1/16` dim, `GRID` caption dim, `1/32` accent, and `OCT` `+0`/silence dim with `+1` accent;
+  `tests/random_box_live.rs` asserts `SCALE` and `BARS` values accent and captions dim; `tests/drum_live.rs` asserts the
+  filter label accent and `FLT` caption dim. Guide: `04-the-face.md` adds the readout/value-ink rule and the neutral
+  dims; `10-performance-row.md` updates the `OCT` and `GRID` ink rules; `23-pattern-grids.md` replaces its old
+  dim-at-`1/16`-and-lit sentence with the same accent/dim rule (the new gone guard caught it); `check.sh` pins the
+  value-ink facts and guards the retired `dim at 1/16 and lit` wording. Gates green from `rust/`:
+  `cargo nextest run --workspace` (3140 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings`,
+  `cargo fmt --check`; from repo root `./docs/guide/check.sh` (guide: ok). No screenshots, `img/README.md` untouched, no
+  `takka-acid` or `Xvfb` launched.

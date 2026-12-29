@@ -36,7 +36,15 @@ pub fn paint_display(
 ) {
     let value = text.trim();
     if !caption.is_empty() {
-        super::arrow_selector::paint_well(painter, rect, value, p.text, caption, scale, p);
+        super::arrow_selector::paint_well(
+            painter,
+            rect,
+            value,
+            super::arrow_selector::value_ink(true, p),
+            caption,
+            scale,
+            p,
+        );
         return;
     }
     painter.rect_filled(rect, 3.0 * scale, p.well);
@@ -49,7 +57,13 @@ pub fn paint_display(
     let base = theme::legend((rect.height() * 0.60).max(8.0 * scale));
     let pad = 4.0 * scale;
     let font = super::boxed::fitted_font(painter, value, base, rect.width() - 2.0 * pad);
-    painter.text(rect.center(), Align2::CENTER_CENTER, value, font, p.text);
+    painter.text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        value,
+        font,
+        super::arrow_selector::value_ink(true, p),
+    );
 }
 #[cfg(test)]
 mod tests {
@@ -135,7 +149,7 @@ mod tests {
             (font.size - well.height() * 0.60).abs() < 0.1,
             "legend size at 60 % of the well: {font:?}"
         );
-        assert_eq!(*color, palette.text);
+        assert_eq!(*color, palette.led_accent);
         assert!(
             (bounds.center() - well.center()).length() < 0.5,
             "the value is centred in the well: {bounds:?} vs {well:?}"
@@ -172,7 +186,7 @@ mod tests {
             "legend size at 60 % of the well: {value_font:?}"
         );
         assert_eq!(caption_font.size, value_font.size, "the pair shares a font");
-        assert_eq!(*value_color, palette.text);
+        assert_eq!(*value_color, palette.led_accent);
         assert_eq!(*caption_color, palette.silkscreen_dim);
         assert!(
             value_bounds.left() >= well.left() && value_bounds.right() < caption_bounds.left(),

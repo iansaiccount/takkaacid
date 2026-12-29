@@ -962,9 +962,10 @@ fn the_filter_picker_cycles_wraps_and_shows_its_label_and_caption() {
         FilterKind::ALL[(start.index() + FilterKind::ALL.len() - 1) % FilterKind::ALL.len()],
         "down from the start wraps to the last side"
     );
-    // The value well prints the current label and its caption.
+    // The value well prints the current label in the accent ink and its caption in the dim silk.
     let current = shared.kit().voices[Drum::Kick.index()].filter;
-    let placed = painted_text_rects(&paint(&ctx, &mut panel, &shared));
+    let output = paint(&ctx, &mut panel, &shared);
+    let placed = painted_text_rects(&output);
     assert!(
         placed.iter().any(|(rect, text)| text == current.label()
             && selector.display.expand(1.0).contains_rect(*rect)),
@@ -975,6 +976,19 @@ fn the_filter_picker_cycles_wraps_and_shows_its_label_and_caption() {
             .iter()
             .any(|(rect, text)| text == "FLT" && selector.display.expand(1.0).contains_rect(*rect)),
         "the well shows the FLT caption: {placed:?}"
+    );
+    let inks = painted_text_inks(&output);
+    assert!(
+        inks.iter().any(|(rect, text, ink)| text == current.label()
+            && *ink == theme::palette(Scheme::Black).led_accent
+            && selector.display.expand(1.0).contains_rect(*rect)),
+        "the filter value is in the accent ink: {inks:?}"
+    );
+    assert!(
+        inks.iter().any(|(rect, text, ink)| text == "FLT"
+            && *ink == theme::palette(Scheme::Black).silkscreen_dim
+            && selector.display.expand(1.0).contains_rect(*rect)),
+        "the FLT caption is the dim silk: {inks:?}"
     );
 }
 

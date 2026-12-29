@@ -1001,6 +1001,16 @@ gone 'open middle' "the guide puts a control back in the open middle"
 for fact in 'dim `PTN` caption' 'dim `BPM` caption' 'the value at the left' 'its caption at the right'; do
   grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
 done
+# Phase 65 plan 04 Task 2: the picker value ink scheme — accent values, neutral values dimmed, dim captions.
+for fact in 'The value is in the accent ink' 'the caption is the dim silk' \
+            'In every recessed value well the value is printed in the accent ink and its caption in the dim silk' \
+            'A control at its neutral setting dims its value to the dim silk instead' \
+            '`+0` on `TR` or `OCT`' '`1/16` on `GRID`' 'wears the accent ink' \
+            'the value is in the dim silk at `+0` or on silence and in the accent ink once the pattern is moved' \
+            '`1/16` is in the dim silk and `1/32`/`1/8T` are in the accent ink'; do
+  grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
+done
+gone 'dim at `1/16` and lit' "the guide gives GRID the old dim/lit ink instead of the accent ink"
 # Phase 65: the old switches and transport rows became one 32 px bottom action row of seven keys on every face, COPY and
 # PASTE moved into the PATTERN box's heading spares, SHUFFLE/CLEAR/REVERSE into its bottom row, the scale dial became a
 # sixteen-scale arrow picker, and the drum machine gained the three performance boxes, the kit picker, the filter picker,

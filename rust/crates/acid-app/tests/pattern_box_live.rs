@@ -422,6 +422,7 @@ fn copy_and_paste_are_the_first_two_spares_with_copy_text_collar_and_notice() {
 
 #[test]
 fn the_octave_selector_transposes_and_the_well_tracks_the_median_note() {
+    let palette = theme::palette(Scheme::Black);
     let l = layout(design_screen());
     let b = pattern_box::layout(&l, DeviceKind::Acid);
     let s = section_box::section(&l, Column::Pattern);
@@ -435,8 +436,29 @@ fn the_octave_selector_transposes_and_the_well_tracks_the_median_note() {
 
     for kind in NON_DRUM {
         let (mut panel, shared) = face(kind);
-        shared.set_pattern(Arc::new(pattern_at_octave_one(kind)));
         let ctx = Context::default();
+        shared.set_pattern(Arc::new(Pattern::empty_in(Grid::Sixteenth)));
+        let silent = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+        let placed = painted_text_rects(&silent);
+        assert!(
+            centre_in(&placed, b.octave_display, "+0"),
+            "{kind:?}: silence prints the neutral octave: {placed:?}"
+        );
+        let inks = painted_text_inks(&silent);
+        assert!(
+            inks.iter().any(|(rect, text, ink)| text == "+0"
+                && *ink == palette.silkscreen_dim
+                && b.octave_display.contains_rect(*rect)),
+            "{kind:?}: the neutral octave is dim: {inks:?}"
+        );
+        assert!(
+            inks.iter().any(|(rect, text, ink)| text == "OCT"
+                && *ink == palette.silkscreen_dim
+                && b.octave_display.contains_rect(*rect)),
+            "{kind:?}: the OCT caption is dim: {inks:?}"
+        );
+
+        shared.set_pattern(Arc::new(pattern_at_octave_one(kind)));
         let output = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
         let placed = painted_text_rects(&output);
         assert!(
@@ -446,6 +468,13 @@ fn the_octave_selector_transposes_and_the_well_tracks_the_median_note() {
         assert!(
             centre_in(&placed, b.octave_display, "+1"),
             "{kind:?}: the well shows the pattern's median octave: {placed:?}"
+        );
+        let inks = painted_text_inks(&output);
+        assert!(
+            inks.iter().any(|(rect, text, ink)| text == "+1"
+                && *ink == palette.led_accent
+                && b.octave_display.contains_rect(*rect)),
+            "{kind:?}: a moved octave is the accent ink: {inks:?}"
         );
 
         // An octave move changes the pattern, so an armed CLEAR is spent.
@@ -656,15 +685,23 @@ fn the_grid_selector_steps_the_grid_each_way_and_the_well_shows_it() {
     let ctx = Context::default();
     let (mut panel, shared) = face(DeviceKind::Acid);
     let first = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    let inks = painted_text_inks(&first);
     assert!(
-        centre_in(&painted_text_rects(&first), b.grid_display, "1/16"),
-        "the well shows sixteenths on a fresh pattern"
+        inks.iter()
+            .any(|(rect, text, _)| text == "1/16" && b.grid_display.contains_rect(*rect)),
+        "the well shows sixteenths on a fresh pattern: {inks:?}"
     );
     assert!(
-        painted_text_colours(&first)
-            .iter()
-            .any(|(text, colour)| text == "1/16" && *colour == palette.silkscreen_dim),
-        "1/16 is the dim default grid"
+        inks.iter().any(|(rect, text, ink)| text == "1/16"
+            && *ink == palette.silkscreen_dim
+            && b.grid_display.contains_rect(*rect)),
+        "1/16 is the dim default grid: {inks:?}"
+    );
+    assert!(
+        inks.iter().any(|(rect, text, ink)| text == "GRID"
+            && *ink == palette.silkscreen_dim
+            && b.grid_display.contains_rect(*rect)),
+        "the GRID caption is dim in the well: {inks:?}"
     );
 
     panel.clear_armed_at = Some(std::time::Instant::now());
@@ -694,11 +731,12 @@ fn the_grid_selector_steps_the_grid_each_way_and_the_well_shows_it() {
         b.grid_display,
         "1/32"
     ));
+    let inks = painted_text_inks(&second);
     assert!(
-        painted_text_colours(&second)
-            .iter()
-            .any(|(text, colour)| text == "1/32" && *colour == palette.led_accent),
-        "off the plain grid, the value turns to the accent ink"
+        inks.iter().any(|(rect, text, ink)| text == "1/32"
+            && *ink == palette.led_accent
+            && b.grid_display.contains_rect(*rect)),
+        "off the plain grid, the value turns to the accent ink: {inks:?}"
     );
 
     click_in(

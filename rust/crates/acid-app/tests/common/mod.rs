@@ -444,6 +444,28 @@ pub fn painted_text_colours(output: &eframe::egui::FullOutput) -> Vec<(String, C
     }
     out
 }
+/// Every piece of text one frame painted, with where it landed and the colour it was drawn in, tooltips included.
+pub fn painted_text_inks(
+    output: &eframe::egui::FullOutput,
+) -> Vec<(eframe::egui::Rect, String, Color32)> {
+    fn walk(shape: &eframe::egui::Shape, out: &mut Vec<(eframe::egui::Rect, String, Color32)>) {
+        match shape {
+            eframe::egui::Shape::Text(text) => out.push((
+                text.galley.rect.translate(text.pos.to_vec2()),
+                text.galley.text().to_string(),
+                text.fallback_color,
+            )),
+            eframe::egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| walk(shape, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for clipped in &output.shapes {
+        walk(&clipped.shape, &mut out);
+    }
+    out
+}
+
 /// Every filled rectangle one frame painted, with its colour and its rect: the walker for a control that hears nothing back,
 /// like a meter, which is a picture of an atomic rather than a thing that answers a click.
 pub fn painted_rects(

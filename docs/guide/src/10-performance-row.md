@@ -121,7 +121,8 @@ its whole top row. This is not a temporary shift: the notes themselves are rewri
 turns amber and a save keeps the new register. While the line runs, the steps you have not reached yet play in the new
 octave; a step already triggered keeps the note it played.
 
-Its recessed value well shows the pattern's current octave as a signed number (`+0` for silence); it moves by one each time
+Its recessed value well shows the pattern's current octave as a signed number (`+0` for silence); the value is in the dim
+silk at `+0` or on silence and in the accent ink once the pattern is moved. It moves by one each time
 the arrows transpose the pattern. Neither arrow stops at the edge of the range. Walk a line far enough up or down and its
 notes fall outside what the voice can play: those steps go quiet, because a note the instrument cannot sound is a rest.
 Walking back the same number of octaves brings them back.
@@ -129,8 +130,8 @@ Walking back the same number of octaves brings them back.
 ## `GRID` — the grid selector
 
 The `GRID` selector at the left of `PATTERN`'s top row steps the pattern's grid through `1/16`, `1/32` and `1/8T`, wrapping
-at the ends. On `DRUMS` it spans the whole top row. Its well shows the grid's name and `GRID`, dim at `1/16` and lit
-otherwise. A grid change is a **pattern
+at the ends. On `DRUMS` it spans the whole top row. Its well shows the grid's name and `GRID`; `1/16` is in the dim silk
+and `1/32`/`1/8T` are in the accent ink. A grid change is a **pattern
 edit**: the pattern changes at once, the step row changes shape with it, and the session is marked unsaved, because the
 grid is part of the pattern and travels into the save file and the clipboard with it
 ([`23-pattern-grids`](23-pattern-grids.md)). `Shift+I` cycles it forward from the keyboard.

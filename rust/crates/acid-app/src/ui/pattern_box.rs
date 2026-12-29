@@ -411,8 +411,8 @@ fn draw_grid_selector(
 
     let grid = state.pattern.grid;
     let colour = match grid {
-        Grid::Sixteenth => p.silkscreen_dim,
-        Grid::ThirtySecond | Grid::EighthTriplet => p.led_accent,
+        Grid::Sixteenth => arrow_selector::value_ink(false, p),
+        Grid::ThirtySecond | Grid::EighthTriplet => arrow_selector::value_ink(true, p),
     };
     let display = ui.interact(
         b.grid_display,
@@ -485,11 +485,7 @@ fn draw_octave_selector(
     }
 
     let octave = octave_value(&state.pattern, state.showing_kind().has_roll());
-    let colour = if octave.is_none() {
-        p.silkscreen_dim
-    } else {
-        p.led_accent
-    };
+    let colour = arrow_selector::value_ink(octave.is_some_and(|value| value != 0), p);
     arrow_selector::paint_well(
         ui.painter(),
         b.octave_display,
