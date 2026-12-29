@@ -18,4 +18,5 @@ The full design and builder-check rulings are in
 [`docs/superpowers/specs/2026-12-29-ux-tidy-up-design.md`](../../docs/superpowers/specs/2026-12-29-ux-tidy-up-design.md).
 
 Take [`01-ux-tidy-up.md`](01-ux-tidy-up.md) next; its follow-up is
-[`02-spare-key-style.md`](02-spare-key-style.md) and [`03-display-font-and-drum-filter.md`](03-display-font-and-drum-filter.md).
+[`02-spare-key-style.md`](02-spare-key-style.md), [`03-display-font-and-drum-filter.md`](03-display-font-and-drum-filter.md)
+and [`04-well-font-and-colours.md`](04-well-font-and-colours.md).

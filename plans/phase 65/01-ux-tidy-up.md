@@ -467,3 +467,6 @@ guide and screenshot recipe.
 - [ ] Player layout feedback (2026-12-29, second pass): drop the seven-segment halo font for the normal face font in the
   pattern/tempo readouts and every `ZONE`/`ALGO`/`LEN` display well, and match the drum filter selector's height to the
   voice dials; tracked in [`03-display-font-and-drum-filter.md`](03-display-font-and-drum-filter.md).
+- [ ] Player layout feedback (2026-12-29, third pass): larger value-well fonts, `PTN`/`BPM` captions in the pattern and
+  tempo wells, and one picker value-ink scheme (accent values, dim neutral `TR`/`OCT` zero and dim captions); tracked in
+  [`04-well-font-and-colours.md`](04-well-font-and-colours.md).
