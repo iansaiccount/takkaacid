@@ -699,6 +699,26 @@ fn normalise(mut data: Vec<f32>) -> Arc<[f32]> {
     data.into()
 }
 
+/// Give a CORGY device its sample bank, compiled at `rate`. Answers whether it published a new bank.
+///
+/// A CORGY state cannot decode a WAV or synthesise PCM: the rate is only known when the stream opens, so a device added
+/// from the picker arrives without a bank and `main` asks for it on the first frame, and again on a rate change. The
+/// bank is cached per rate and the state holds one `Arc`, so an unchanged rate is a pointer compare and nothing else.
+pub fn fill_bank(state: &crate::state::SharedState, rate: f32) -> bool {
+    if !matches!(state.kind, crate::device::DeviceKind::Corgy) {
+        return false;
+    }
+    let compiled = bank(rate);
+    if state
+        .corgy_bank()
+        .is_some_and(|held| Arc::ptr_eq(&held, &compiled))
+    {
+        return false;
+    }
+    state.set_corgy_bank(compiled);
+    true
+}
+
 /// The whole 48-multisound bank at `rate`, cached per rate.
 ///
 /// Decoding about fifty WAVs and synthesising the procedural multisounds is UI-thread work: the audio

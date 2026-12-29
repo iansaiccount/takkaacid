@@ -1,8 +1,8 @@
 //! The CORGY bank catalogue, sample bank and imported-bank naming.
 
 use acid_app::corgy_banks::{
-    CORGY_BANK, CorgyVoice, TAKKA_TITLE, banks, has_voice, imported_voice_names,
-    missing_notice_with, resolve, takka_bank,
+    CORGY_BANK, CorgyVoice, TAKKA_TITLE, banks, fill_if_silent_with, has_voice,
+    imported_voice_names, missing_notice_with, resolve, takka_bank,
 };
 use acid_app::corgy_patches;
 use acid_app::corgy_samples;
@@ -276,4 +276,94 @@ fn a_saved_corgy_bank_round_trips_through_json() {
     let json = serde_json::to_string(&bank).expect("serialises");
     let restored: SavedCorgyBank = serde_json::from_str(&json).expect("deserialises");
     assert_eq!(restored, bank);
+}
+
+#[test]
+fn a_fresh_corgy_device_seeds_its_amp_env_from_corgy_init() {
+    use acid_app::device::DeviceKind;
+    use acid_app::state::SharedState;
+
+    let state = SharedState::for_kind(DeviceKind::Corgy);
+    assert_eq!(state.corgy_patch().expect("seeded").name, "CORGY INIT");
+    assert_eq!(state.corgy_voice(), Some(CorgyVoice::takka("CORGY INIT")));
+    assert_eq!(state.want_corgy_patch(), None);
+    assert_eq!(
+        state.amp_env(),
+        corgy_patches::takka_first().amp_env(),
+        "a fresh CORGY seeds the shared ADSR box from CORGY INIT's OSC1 VDA EG"
+    );
+    assert!(!fill_if_silent_with(&state, &[]));
+    assert_eq!(state.amp_env(), corgy_patches::takka_first().amp_env());
+    assert_eq!(state.corgy_voice(), Some(CorgyVoice::takka("CORGY INIT")));
+
+    // A non-CORGY state is never filled by the CORGY bank resolver.
+    let acid = SharedState::for_kind(DeviceKind::Acid);
+    assert!(!fill_if_silent_with(&acid, &[]));
+}
+
+#[test]
+fn filling_a_corgy_voice_preserves_a_moved_amp_env() {
+    use acid_app::device::DeviceKind;
+    use acid_app::state::SharedState;
+    use acid_core::adsr::AmpEnvSettings;
+
+    let state = SharedState::for_kind(DeviceKind::Corgy);
+    let moved = AmpEnvSettings {
+        attack: 0.25,
+        decay: 0.75,
+        sustain: 0.4,
+        release: 0.6,
+    }
+    .clamped();
+    state.set_amp_env(moved);
+
+    let want = CorgyVoice::takka("HOUSE ORG");
+    state.set_want_corgy_patch(Some(want.clone()));
+    assert!(fill_if_silent_with(&state, &[]));
+    assert_eq!(state.corgy_voice(), Some(want));
+    assert_eq!(state.corgy_patch().expect("resolved").name, "HOUSE ORG");
+    assert_eq!(
+        state.amp_env(),
+        moved,
+        "resolving a saved voice preserves the device's moved ADSR box"
+    );
+    assert!(!fill_if_silent_with(&state, &[]));
+
+    // A missing voice falls back to `CORGY INIT`, keeps its want pending, and still preserves the moved box.
+    let missing = CorgyVoice::takka("MISSING VOICE");
+    state.set_want_corgy_patch(Some(missing.clone()));
+    assert!(fill_if_silent_with(&state, &[]));
+    assert_eq!(state.corgy_patch().expect("fallback").name, "CORGY INIT");
+    assert_eq!(state.want_corgy_patch(), Some(missing));
+    assert_eq!(state.amp_env(), moved);
+    assert!(!fill_if_silent_with(&state, &[]));
+}
+
+#[test]
+fn the_corgy_bank_fills_when_the_rate_arrives() {
+    use acid_app::device::DeviceKind;
+    use acid_app::state::SharedState;
+
+    let state = SharedState::for_kind(DeviceKind::Corgy);
+    assert!(
+        state.corgy_bank().is_none(),
+        "a fresh CORGY waits for the rate"
+    );
+    assert!(corgy_samples::fill_bank(&state, 48_000.0));
+    let first = state.corgy_bank().expect("filled");
+    assert!(
+        !corgy_samples::fill_bank(&state, 48_000.0),
+        "same rate is a no-op"
+    );
+    assert!(Arc::ptr_eq(&first, &state.corgy_bank().expect("held")));
+    assert!(corgy_samples::fill_bank(&state, 44_100.0));
+    let second = state.corgy_bank().expect("refilled");
+    assert!(
+        !Arc::ptr_eq(&first, &second),
+        "a new rate compiles a new bank"
+    );
+
+    let acid = SharedState::for_kind(DeviceKind::Acid);
+    assert!(!corgy_samples::fill_bank(&acid, 48_000.0));
+    assert!(acid.corgy_bank().is_none());
 }

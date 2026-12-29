@@ -93,6 +93,7 @@ pub fn range(kind: DeviceKind, grid: Grid, low: i32) -> RollRange {
         | DeviceKind::Junior
         | DeviceKind::Texzy
         | DeviceKind::Ceazy
+        | DeviceKind::Corgy
         | DeviceKind::RePlayer => RollRange::full(low),
     }
 }

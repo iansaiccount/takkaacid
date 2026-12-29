@@ -20,7 +20,7 @@ pub enum RandomBoxControl {
     Density,
     /// The `SCALE` dial on the non-chopper faces: which notes a roll may use.
     Scale,
-    /// The `POLY`/`MONO` roll-mode key on the five chord-generating faces.
+    /// The `POLY`/`MONO` roll-mode key on the seven chord-generating faces.
     Mode,
 }
 

@@ -801,14 +801,14 @@ fn sanitize_trims_bounds_and_deduplicates_binding_sources() {
 /// handle. Pinning it here makes an accidental bump fail the suite instead of passing every test that compares a file
 /// against `SAVE_VERSION` itself.
 #[test]
-fn the_save_version_is_pinned_at_fifty_seven() {
-    assert_eq!(SAVE_VERSION, 57, "a bump is a format change");
+fn the_save_version_is_pinned_at_fifty_eight() {
+    assert_eq!(SAVE_VERSION, 58, "a bump is a format change");
 
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &SavedState::default()).unwrap();
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(
-        text.contains("\"version\": 57"),
+        text.contains("\"version\": 58"),
         "the document names the version it was written in"
     );
     assert!(
@@ -1952,6 +1952,7 @@ fn a_saved_device(number: usize, name: &str, kind: &str) -> SavedDevice {
         junior: Default::default(),
         texzy: Default::default(),
         ceazy: Default::default(),
+        corgy: Default::default(),
         replayer: acid_app::persist::SavedRePlayer {
             sample: Some(format!("sound-{number}.wav")),
             start: 0.25 * number as f32,
@@ -3858,6 +3859,118 @@ fn a_ceazy_device_without_the_field_loads_as_the_default_bank() {
 }
 
 #[test]
+fn a_corgy_device_round_trips_its_kind_caption_and_init_voice() {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let index = rack.add(DeviceKind::Corgy).expect("room for CORGY");
+    let saved = rack_to_saved(&rack);
+    assert_eq!(saved.devices[index].kind, "CORGY");
+    assert_eq!(
+        saved.devices[index].corgy.bank,
+        acid_app::corgy_banks::CORGY_BANK
+    );
+    assert_eq!(
+        saved.devices[index].corgy.patch.as_deref(),
+        Some("CORGY INIT"),
+        "a fresh CORGY saves its seeded init voice name"
+    );
+    let rebuilt = Rack::from_saved(&saved);
+    let rebuilt_state = &rebuilt.devices()[index].state;
+    assert_eq!(rebuilt_state.kind, DeviceKind::Corgy);
+    assert_eq!(
+        rebuilt_state.corgy_patch().expect("seeded").name,
+        "CORGY INIT"
+    );
+    assert_eq!(
+        rebuilt_state.corgy_voice().map(|voice| voice.name),
+        Some("CORGY INIT".to_string())
+    );
+    assert_eq!(
+        rebuilt_state.amp_env(),
+        acid_app::corgy_patches::takka_first().amp_env(),
+        "a rebuilt fresh CORGY starts equal to CORGY INIT's ADSR seed"
+    );
+}
+
+#[test]
+fn a_corgy_device_round_trips_patch_bank_and_moved_amp_env() {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let index = rack.add(DeviceKind::Corgy).expect("room for CORGY");
+    let state = Arc::clone(&rack.devices()[index].state);
+    let name = acid_app::corgy_patches::takka_names()[1];
+    state.set_want_corgy_patch(Some(acid_app::corgy_banks::CorgyVoice::takka(name)));
+    assert!(acid_app::corgy_banks::fill_if_silent_with(&state, &[]));
+    let moved = acid_core::adsr::AmpEnvSettings {
+        attack: 0.2,
+        decay: 0.8,
+        sustain: 0.45,
+        release: 0.65,
+    }
+    .clamped();
+    state.set_amp_env(moved);
+    let saved = rack_to_saved(&rack);
+    let corgy = saved.devices[index].clone();
+    assert_eq!(corgy.kind, "CORGY");
+    assert_eq!(corgy.corgy.patch.as_deref(), Some(name));
+    assert_eq!(corgy.corgy.bank, acid_app::corgy_banks::CORGY_BANK);
+    assert_eq!(
+        corgy.amp_env,
+        Some(acid_app::persist::SavedAmpEnv::from_settings(moved)),
+        "the moved ADSR box is saved in amp_env"
+    );
+
+    let rebuilt = Rack::from_saved(&saved);
+    let rebuilt_state = &rebuilt.devices()[index].state;
+    assert_eq!(rebuilt_state.kind, DeviceKind::Corgy);
+    assert_eq!(rebuilt_state.amp_env(), moved);
+    assert_eq!(
+        rebuilt_state.want_corgy_patch(),
+        Some(acid_app::corgy_banks::CorgyVoice::takka(name))
+    );
+    assert!(acid_app::corgy_banks::fill_if_silent_with(
+        rebuilt_state,
+        &[]
+    ));
+    assert_eq!(rebuilt_state.corgy_patch().expect("resolved").name, name);
+    assert_eq!(
+        rebuilt_state.corgy_voice(),
+        Some(acid_app::corgy_banks::CorgyVoice::takka(name))
+    );
+    assert_eq!(
+        rebuilt_state.amp_env(),
+        moved,
+        "fill_if_silent_with resolving the saved voice preserves the moved ADSR box"
+    );
+}
+
+#[test]
+fn the_corgy_half_is_appended_after_ceazy() {
+    let saved = rack_to_saved(&Rack::from_saved(&SavedState::default()));
+    let text = serde_json::to_string(&saved).unwrap();
+    let ceazy = text.find("\"ceazy\"").unwrap();
+    let corgy = text.find("\"corgy\"").unwrap();
+    assert!(
+        ceazy < corgy,
+        "corgy is appended after ceazy so older builds read the prefix unchanged"
+    );
+    assert!(
+        text.contains("\"corgy\":{\"patch\":null,\"bank\":\"corgy\"}"),
+        "the default corgy half names its default bank: {text}"
+    );
+}
+
+#[test]
+fn a_corgy_device_without_the_field_loads_as_the_default_bank() {
+    let mut value = serde_json::to_value(SavedDevice::default()).unwrap();
+    value
+        .as_object_mut()
+        .expect("a saved device object")
+        .remove("corgy");
+    let device: SavedDevice = serde_json::from_value(value).expect("older device loads");
+    assert_eq!(device.corgy.patch, None);
+    assert_eq!(device.corgy.bank, "corgy");
+}
+
+#[test]
 fn arrangement_round_trips_through_a_song() {
     let dir = tempfile::tempdir().unwrap();
     let mut saved = SavedState::default();
@@ -4215,7 +4328,7 @@ fn a_sample_already_in_the_vocoder_store_is_reused_not_copied() {
 
 #[test]
 fn a_robot_slot_and_its_sample_name_survive_save_and_load() {
-    assert_eq!(SAVE_VERSION, 57, "the save version is pinned at 57");
+    assert_eq!(SAVE_VERSION, 58, "the save version is pinned at 58");
     let data = tempfile::tempdir().unwrap();
     let dir = tempfile::tempdir().unwrap();
     let source = data.path().join("phrase.wav");
@@ -5016,7 +5129,7 @@ fn the_replayer_half_round_trips_and_keeps_long_notes() {
         Some(300),
         "the widened note length survives the load half"
     );
-    assert_eq!(SAVE_VERSION, 57);
+    assert_eq!(SAVE_VERSION, 58);
 
     let text = serde_json::to_string(&saved).unwrap();
     assert!(

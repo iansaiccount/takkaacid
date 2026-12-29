@@ -23,6 +23,7 @@ fn has_random_box(kind: DeviceKind) -> bool {
         | DeviceKind::Junior
         | DeviceKind::Texzy
         | DeviceKind::Ceazy
+        | DeviceKind::Corgy
         | DeviceKind::RePlayer
         | DeviceKind::Chopper => true,
     }
@@ -310,6 +311,7 @@ fn the_random_box_is_one_lfo_box_wide_and_two_tall_on_every_non_drum_face() {
             | DeviceKind::Junior
             | DeviceKind::Texzy
             | DeviceKind::Ceazy
+            | DeviceKind::Corgy
             | DeviceKind::RePlayer => assert!(
                 centre_in(b.scale, shared.random_scale().name()),
                 "{kind:?}: the scale caption is not in its bottom-row cell"
@@ -410,6 +412,7 @@ fn the_random_box_fits_its_band_and_clears_its_neighbours_at_every_scale() {
                 | DeviceKind::Junior
                 | DeviceKind::Texzy
                 | DeviceKind::Ceazy
+                | DeviceKind::Corgy
                 | DeviceKind::RePlayer => {}
                 DeviceKind::Chopper => {
                     let reset = pattern_box::layout(&l, kind).reset;
@@ -448,6 +451,7 @@ fn the_random_box_fits_its_band_and_clears_its_neighbours_at_every_scale() {
                 | DeviceKind::Junior
                 | DeviceKind::Texzy
                 | DeviceKind::Ceazy
+                | DeviceKind::Corgy
                 | DeviceKind::Chopper => {}
                 DeviceKind::Drums => unreachable!(),
             }
@@ -869,6 +873,7 @@ fn the_roll_mode_caption_fits_its_key_at_every_scale() {
             DeviceKind::Junior,
             DeviceKind::Texzy,
             DeviceKind::Ceazy,
+            DeviceKind::Corgy,
             DeviceKind::RePlayer,
         ] {
             let (mut panel, shared) = face(kind);

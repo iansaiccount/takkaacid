@@ -1103,6 +1103,7 @@ mod tests {
                     | DeviceKind::Junior
                     | DeviceKind::Texzy
                     | DeviceKind::Ceazy
+                    | DeviceKind::Corgy
                     | DeviceKind::RePlayer
                     | DeviceKind::Chopper => assert!(
                         laid.kit.is_none(),

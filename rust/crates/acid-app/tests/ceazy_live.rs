@@ -183,9 +183,9 @@ fn assert_box_shows(panel: &PanelState, settings: AmpEnvSettings) {
 }
 
 #[test]
-fn the_picker_offers_ten_kinds_including_ceazy() {
-    assert_eq!(DeviceKind::ALL.len(), 10, "ten kinds in the picker");
-    assert_eq!(DeviceKind::ALL.last(), Some(&DeviceKind::Ceazy));
+fn the_picker_offers_eleven_kinds_including_ceazy_and_corgy() {
+    assert_eq!(DeviceKind::ALL.len(), 11, "eleven kinds in the picker");
+    assert_eq!(DeviceKind::ALL.last(), Some(&DeviceKind::Corgy));
     let (mut panel, shared) = face(DeviceKind::Acid);
     panel.device_picker.open = true;
     let ctx = Context::default();
@@ -194,6 +194,10 @@ fn the_picker_offers_ten_kinds_including_ceazy() {
     assert!(
         texts.iter().any(|text| text == "CEAZY"),
         "the picker paints the CEAZY row: {texts:?}"
+    );
+    assert!(
+        texts.iter().any(|text| text == "CORGY"),
+        "the picker paints the CORGY row: {texts:?}"
     );
     let s = scale(design_screen());
     let area = device_card::picker_rect(layout(design_screen()).panel, s);

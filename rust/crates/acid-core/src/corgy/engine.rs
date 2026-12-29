@@ -40,6 +40,7 @@ const MAX_CUTOFF_HZ: f32 = 18_000.0;
 const KBD_TRACK_SCALE: f32 = 1.5;
 
 /// The decoded sample bank: one zone list per catalogue multisound.
+#[derive(Debug)]
 pub struct CorgyBank {
     multisounds: [Vec<Zone>; Multisound::ALL.len()],
 }

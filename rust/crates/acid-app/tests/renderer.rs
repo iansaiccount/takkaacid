@@ -588,6 +588,17 @@ fn every_machine_uses_the_rack_tempo_and_swing() {
                     .expect("room for the test note");
                 s.set_pattern(Arc::new(pattern));
             }
+            DeviceKind::Corgy => {
+                assert!(
+                    acid_app::corgy_samples::fill_bank(&s, RATE),
+                    "the CORGY sample bank fills at the test rate"
+                );
+                let mut pattern = Pattern::empty();
+                pattern
+                    .add_note(Note::new(Pitch::A, 0, 127, false, at as u8, 1))
+                    .expect("room for the test note");
+                s.set_pattern(Arc::new(pattern));
+            }
             DeviceKind::RePlayer => {
                 let sample: Arc<[f32]> = Arc::from(vec![1.0f32; 2_400]);
                 s.set_replayer_sound("TEST".into(), sample, 2_400.0 / RATE);
@@ -727,6 +738,14 @@ fn roll_machine_midi_delay_uses_the_rack_tempo() {
                     .expect("room for the test note");
                 Arc::new(pattern)
             }
+            DeviceKind::Corgy => {
+                assert!(acid_app::corgy_samples::fill_bank(&s, RATE));
+                let mut pattern = Pattern::empty();
+                pattern
+                    .add_note(Note::new(Pitch::A, 0, 127, false, 0, 1))
+                    .expect("room for the test note");
+                Arc::new(pattern)
+            }
             DeviceKind::RePlayer => {
                 let sample: Arc<[f32]> = Arc::from(vec![1.0f32; 2_400]);
                 s.set_replayer_sound("TEST".into(), sample, 2_400.0 / RATE);
@@ -836,7 +855,9 @@ fn shared_state_initialises_and_renderer_carries_the_amp_env() {
             // A Junior, TEXZY or CEAZY state is seeded with its init voice, so there is nothing to fill before a note can
             // sound.
             DeviceKind::Junior | DeviceKind::Texzy | DeviceKind::Ceazy => {}
-            DeviceKind::Acid | DeviceKind::Drums | DeviceKind::Chopper => unreachable!(),
+            DeviceKind::Acid | DeviceKind::Drums | DeviceKind::Corgy | DeviceKind::Chopper => {
+                unreachable!()
+            }
         }
         s.set_amp_env(env);
         s.notes.press(60);

@@ -71,6 +71,8 @@ pub fn read_knobs(state: &mut PanelState, shared: &SharedState, kind: DeviceKind
                 state.ceazy_knobs[knob.index()] = knob.read(shared);
             }
         }
+        // Interim CORGY face: no tone dials until Task 5 adds its own catalogue.
+        DeviceKind::Corgy => {}
         DeviceKind::Drums => {}
     }
     match kind {
@@ -80,6 +82,7 @@ pub fn read_knobs(state: &mut PanelState, shared: &SharedState, kind: DeviceKind
         | DeviceKind::Junior
         | DeviceKind::Texzy
         | DeviceKind::Ceazy
+        | DeviceKind::Corgy
         | DeviceKind::RePlayer
         | DeviceKind::Chopper => {
             for control in AmpEnvControl::ALL {
@@ -207,6 +210,7 @@ pub fn step_row(
                         | DeviceKind::Junior
                         | DeviceKind::Texzy
                         | DeviceKind::Ceazy
+                        | DeviceKind::Corgy
                         | DeviceKind::RePlayer
                         | DeviceKind::Chopper => false,
                     };
@@ -273,6 +277,7 @@ pub fn step_row(
                 | DeviceKind::Junior
                 | DeviceKind::Texzy
                 | DeviceKind::Ceazy
+                | DeviceKind::Corgy
                 | DeviceKind::RePlayer
                 | DeviceKind::Chopper => false,
             };
@@ -300,6 +305,7 @@ pub fn step_row(
         | crate::device::DeviceKind::Junior
         | crate::device::DeviceKind::Texzy
         | crate::device::DeviceKind::Ceazy
+        | crate::device::DeviceKind::Corgy
         | crate::device::DeviceKind::RePlayer
         | crate::device::DeviceKind::Chopper => {
             super::roll::preview(state, shared, ui, l.steps, s, p);

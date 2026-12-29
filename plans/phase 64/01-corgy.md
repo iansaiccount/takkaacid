@@ -220,16 +220,16 @@ SAVE_VERSION = 58}`; fresh CORGY seeds `amp_env` from `corgy_patches::takka_firs
 `corgy_samples::fill_bank` wherever sampler/replayer samples are filled/reloaded on rate change and calls
 `corgy_banks::fill_if_silent_with` in the bank fill loop.
 
-- [ ] **Step 1: Failing tests.** Persist tests pin `SAVE_VERSION = 58`, `SavedDevice` field `corgy` appended after
+- [x] **Step 1: Failing tests.** Persist tests pin `SAVE_VERSION = 58`, `SavedDevice` field `corgy` appended after
   `ceazy`, save/load round-trip, fresh CORGY `amp_env` equals `CORGY INIT`'s `amp_env()`, `fill_if_silent_with`
   preserves a moved `amp_env`; picker/device tests expect eleven kinds; bank fill when rate arrives. Run tests —
   FAIL.
-- [ ] **Step 2: Implement** `DeviceKind::Corgy` and every exhaustive arm, state fields/seed/accessors/edit helper,
+- [x] **Step 2: Implement** `DeviceKind::Corgy` and every exhaustive arm, state fields/seed/accessors/edit helper,
   renderer `Machine::Corgy`/`service_corgy`/`PolyKeys`, `SavedCorgy` + version bump + apply/save/sanitise, main
   fill/bank resolution/rate reload, and explicit minimal interim face/selector arms (no fake face controls) until
   Task 5 replaces them.
-- [ ] **Step 3: Run gates** from `rust/`: nextest, clippy, fmt check; fix all existing enum/count/persist pins.
-- [ ] **Step 4: Update Progress** and commit — `feat(app): CORGY device kind and save half`.
+- [x] **Step 3: Run gates** from `rust/`: nextest, clippy, fmt check; fix all existing enum/count/persist pins.
+- [x] **Step 4: Update Progress** and commit — `feat(app): CORGY device kind and save half`.
 
 ### Task 5: Curated CORGY face, knob catalogue, tips and patch card (acid-app)
 
@@ -356,7 +356,12 @@ PIDs, leave none running); add `img/README.md` row + picture-session line.
   and `fill_bank` deferred to Task 4 because `SharedState` has no CORGY fields yet. `cargo nextest run --workspace`
   (3035 passed, 1 skipped), clippy and fmt check green; `kits::factory_voice_bytes` added to expose the CC0 808 bytes
   without repeating paths)
-- [ ] Task 4 — device kind/state/renderer/save file
+- [x] Task 4 — device kind/state/renderer/save file (`DeviceKind::Corgy` appended after CEAZY, 11 kinds, chord face;
+  `SharedState` CORGY patch/voice/bank fields and accessors with `CORGY INIT` amp_env seed; `Machine::Corgy` +
+  `service_corgy` + `PolyKeys`; `SavedCorgy`, `SAVE_VERSION` 58, apply/save/sanitise; `corgy_samples::fill_bank` and
+  `corgy_banks::fill_if_silent_with` wired in `main`; interim Corgy face/selector arms; persist/bank/kind-count tests
+  updated, new CORGY round-trip/moved-env/bank-fill tests; `cargo nextest run --workspace` (3043 passed, 1 skipped),
+  `cargo clippy --workspace --all-targets -- -D warnings` and `cargo fmt --check` green)
 - [ ] Task 5 — curated face + patch card
 - [ ] Task 6 — SysEx import + user banks
 - [ ] Task 7 — guide/reference/pins/screenshot

@@ -1459,6 +1459,7 @@ impl TakkaApp {
                         | device::DeviceKind::Junior
                         | device::DeviceKind::Texzy
                         | device::DeviceKind::Ceazy
+                        | device::DeviceKind::Corgy
                         | device::DeviceKind::RePlayer
                         | device::DeviceKind::Chopper => {
                             if let Some(demo) = demo::songs().into_iter().nth(index) {
@@ -1771,6 +1772,9 @@ impl TakkaApp {
             } else {
                 Vec::new()
             };
+            // Imported CORGY banks arrive in the same `corgy/*.json` folder; until the import seam's listing lands, the
+            // resolver sees the self-authored `TakkaCorgy` bank alone.
+            let corgy_banks: Vec<acid_app::persist::SavedCorgyBank> = Vec::new();
             // A vocoder's modulator is a name in the file and a WAV in the store: the frame that knows the rate is the one
             // that can decode it. A missing sample is a notice and a silent modulator, never a failed load.
             for slot in &self.rack.global_arc().slots {
@@ -1789,10 +1793,12 @@ impl TakkaApp {
                     }
                 }
                 acid_app::kits::fill_if_silent(&device.state, rate);
+                acid_app::corgy_samples::fill_bank(&device.state, rate);
                 acid_app::fm_banks::fill_if_silent_with(&device.state, &fm_banks);
                 acid_app::junior_banks::fill_if_silent_with(&device.state, &junior_banks);
                 acid_app::texzy_banks::fill_if_silent_with(&device.state, &texzy_banks);
                 acid_app::ceazy_banks::fill_if_silent_with(&device.state, &ceazy_banks);
+                acid_app::corgy_banks::fill_if_silent_with(&device.state, &corgy_banks);
                 if let Some(voice) = device.state.want_fm_patch()
                     && device.state.fm_voice().as_ref() != Some(&voice)
                     && let Some(words) = acid_app::fm_banks::missing_notice_with(&voice, &fm_banks)
@@ -1823,6 +1829,14 @@ impl TakkaApp {
                 {
                     said = Some(words);
                     device.state.set_want_ceazy_patch(None);
+                }
+                if let Some(voice) = device.state.want_corgy_patch()
+                    && device.state.corgy_voice().as_ref() != Some(&voice)
+                    && let Some(words) =
+                        acid_app::corgy_banks::missing_notice_with(&voice, &corgy_banks)
+                {
+                    said = Some(words);
+                    device.state.set_want_corgy_patch(None);
                 }
                 // The open draft is what this machine plays: `fill_if_silent` would resolve the saved name and
                 // overwrite the draft's published preview, especially after a provisional rename.
@@ -1920,6 +1934,10 @@ impl TakkaApp {
                 device::DeviceKind::Ceazy => {
                     let banks = acid_app::persist::list_ceazy_banks(&acid_app::persist::data_dir());
                     acid_app::ceazy_banks::banks(&banks)
+                }
+                device::DeviceKind::Corgy => {
+                    let banks: Vec<acid_app::persist::SavedCorgyBank> = Vec::new();
+                    acid_app::corgy_banks::banks(&banks)
                 }
             };
             self.panel.patch_card.banks = banks;

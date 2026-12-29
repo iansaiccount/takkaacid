@@ -23,7 +23,7 @@ mod common;
 use common::*;
 
 /// Every non-drum face draws the three-box band.
-const NON_DRUM: [DeviceKind; 9] = [
+const NON_DRUM: [DeviceKind; 10] = [
     DeviceKind::Acid,
     DeviceKind::Sampler,
     DeviceKind::PolySampler,
@@ -33,6 +33,7 @@ const NON_DRUM: [DeviceKind; 9] = [
     DeviceKind::Ceazy,
     DeviceKind::RePlayer,
     DeviceKind::Chopper,
+    DeviceKind::Corgy,
 ];
 
 /// A pattern whose sounding note is at octave +1, in each face's own half of `Pattern`.

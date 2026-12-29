@@ -87,6 +87,7 @@ mod tests {
                 | DeviceKind::Junior
                 | DeviceKind::Texzy
                 | DeviceKind::Ceazy => false,
+                DeviceKind::Corgy => false,
             };
             assert_eq!(shared.stretch_live(), live, "{kind:?} launch quality");
             match StretchQuality::read(&shared) {
