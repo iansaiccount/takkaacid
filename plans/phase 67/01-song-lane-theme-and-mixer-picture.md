@@ -141,11 +141,11 @@ git commit -m "feat(ui): paint song lane names in their own device theme"
 - Consumes: the screenshot recipe in `AGENTS.md` (Xvfb, `WINIT_X11_SCALE_FACTOR=2`, fresh `TAKKA_ACID_DATA_DIR`, `xdotool`, `import`).
 - Produces: the mixer-picture population rule in `AGENTS.md`; a retaken `img/mixer.png`; updated `img/README.md` row and session note.
 
-- [ ] **Step 1: Add the rule to AGENTS.md**
+- [x] **Step 1: Add the rule to AGENTS.md**
 
 Under `## Documentation` → `Taking screenshots`, before `**Check the display before you trust a grab.**`, add a short rule: when a screenshot is of the mixer screen (`mixer.png` or any picture showing the mixer strips), populate the rack with **at least six different devices** and a **few different themes** before the grab; a first-run single-device console does not show the strips or theme colours. Keep the wording consistent with the rest of `AGENTS.md`.
 
-- [ ] **Step 2: Retake `mixer.png` with six devices and several themes**
+- [x] **Step 2: Retake `mixer.png` with six devices and several themes**
 
 Follow the screenshot recipe in `AGENTS.md` exactly:
 - Build `cargo build -p acid-app --bin takka-acid`; choose a free Xvfb display, start `Xvfb :N -screen 0 2000x1400x24`, verify `DISPLAY=:N xdotool getdisplaygeometry` says `2000 1400` before launching the app.
@@ -156,16 +156,16 @@ Follow the screenshot recipe in `AGENTS.md` exactly:
 - Park the pointer at `1990,1390`, wait for any notice to clear, verify `xdotool getwindowgeometry` says `1960x1340`, grab `import -window <id> docs/guide/src/img/mixer.png` uncropped.
 - Kill the app and Xvfb by exact PID; `pgrep -x takka-acid` and `pgrep -a Xvfb` must show nothing started by the session.
 
-- [ ] **Step 3: Update `docs/guide/src/img/README.md`**
+- [x] **Step 3: Update `docs/guide/src/img/README.md`**
 
 Update the `img/mixer.png` row: retake date (2026-12-29 or current date), the described state (six devices with their kinds/names, the themes, four empty channels to the right of the six? mention the actual six filled strips and remaining empty boxes, `MASTER` at the right wall, the effects band and `MIX` lit), and the exact command/drive (fresh directory, clicks, display/window geometry, pointer park). Add/update a matching session note if that is the file's pattern. Keep every existing row.
 
-- [ ] **Step 4: Run the guide check and gates**
+- [x] **Step 4: Run the guide check and gates**
 
 Run from the repo root: `./docs/guide/check.sh` — must print `guide: ok`.
 Run from `rust`: `cargo nextest run --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check` — all green.
 
-- [ ] **Step 5: Update Progress and commit**
+- [x] **Step 5: Update Progress and commit**
 
 Add a Task 2 entry to `## Progress` with evidence (picture population, geometry check, guide check), then:
 
@@ -196,4 +196,20 @@ git commit -m "docs: record the mixer picture population rule and retake mixer.p
     pin `"device's own theme colour"` added to `check.sh`. `./docs/guide/check.sh` → `guide: ok`.
   - Gates: `cargo nextest run --workspace` (3163 passed, 1 skipped),
     `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`, all green.
-- [ ] Task 2 — AGENTS.md mixer screenshot rule and six-device themed `mixer.png`.
+- [x] Task 2 — AGENTS.md mixer screenshot rule and six-device themed `mixer.png`.
+  - `AGENTS.md` adds the mixer-screenshot population rule under `## Documentation` → Taking screenshots, before
+    `**Check the display before you trust a grab.**`: a mixer-screen picture (or any picture showing the mixer strips)
+    needs at least six different devices and a few different themes populated before the grab.
+  - `docs/guide/src/img/mixer.png` retaken 2026-12-30 on fresh `Xvfb :670` (`getdisplaygeometry` `2000 1400`,
+    `getwindowgeometry` `1960x1340`) with fresh empty `TAKKA_ACID_DATA_DIR=/tmp/takka-guide-67-mixer`:
+    `+` → `DRUMS 2`, `SAMPLER 3`, `POLYSAMPLER 4`, `FM 5`, `JUNIOR 6`; themes set via each device card's `COLOUR`
+    row to `FESTIVAL CITRUS` (ACID 1), `SYNTH NEON` (DRUMS 2), `JAZZ LOUNGE` (SAMPLER 3), `LO FI RAIN`
+    (POLYSAMPLER 4), `VINYL NOIR` (FM 5) and `CHOIR PASTEL` (JUNIOR 6); `ACID 1` selected, `MIX` at 707,1266,
+    pointer parked at 1990,1390, `import -window` uncropped. Picture shows six filled strips and two dark empty
+    boxes, `MASTER` pinned right, the effects band naming `ACID 1`, `MIX` lit, and six distinct top-strip cell
+    colours. Rect coordinates came from a throwaway `examples/print_rects.rs`, deleted afterwards.
+  - `docs/guide/src/img/README.md`: `img/mixer.png` row state and drive updated and the phase-67 session note added.
+  - Guide check: `./docs/guide/check.sh` → `guide: ok`. Gates: `cargo nextest run --workspace` (3163 passed, 1 skipped),
+    `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`, all green. Pre-existing release
+    `takka-acid` instance (PID 28055) left untouched; only the debug app and `Xvfb :670` started by the session
+    were killed by exact PID. No Rust source files changed.
