@@ -464,3 +464,6 @@ guide and screenshot recipe.
 - [ ] Player layout feedback (2026-12-29): the COPY/PASTE spare-key style was requested throughout the other boxes'
   bottom-left keys, with the keys made a little bigger for the hard-to-read font; tracked in
   [`02-spare-key-style.md`](02-spare-key-style.md). Screenshots stay on hold until the player approves the layout.
+- [ ] Player layout feedback (2026-12-29, second pass): drop the seven-segment halo font for the normal face font in the
+  pattern/tempo readouts and every `ZONE`/`ALGO`/`LEN` display well, and match the drum filter selector's height to the
+  voice dials; tracked in [`03-display-font-and-drum-filter.md`](03-display-font-and-drum-filter.md).
