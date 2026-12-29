@@ -74,8 +74,10 @@ together.
 
 `M` on a cell silences that device without stopping it: the fade is 10 ms — a hundredth of a second, too short to hear as a
 fade and long enough not to click — and the sequencer keeps running underneath. Unmute a bar later and it is where it would
-have been. Mute is a chain. A normal click on `M` isolates that device: it leaves just that device muted, or unmutes it when it
-is the only muted one. A `Shift`-click adds the device to the mute chain, or removes only that device when it is already in it.
+have been. Mute is a chain, but clicked the other way round from solo and the locks: a normal click on `M` toggles only that
+device's mute, muting it without changing any other muted device, or unmuting it and leaving the rest muted. A `Shift`-click on
+`M` isolates that device: it mutes that device and unmutes every other muted device, or clears it when it is the only muted
+one.
 
 ## Solo, not mute
 
@@ -89,8 +91,8 @@ state, not saved with the session or a rack file, and it suspends mute automatio
 ## Two locks
 
 Each cell has two more icon keys left of `S`: the keyboard lock, whose tip reads `KEY LOCK`, and the automation lock,
-`AUTO LOCK`. They are drawn as shapes rather than letters. Each is a chain of devices, clicked with the same rule as `M`
-and `S`: a normal click on a cell's key isolates that device in the chain, or clears the chain when it is the only device
+`AUTO LOCK`. They are drawn as shapes rather than letters. Each is a chain of devices, clicked with the same rule as `S`:
+a normal click on a cell's key isolates that device in the chain, or clears the chain when it is the only device
 in it, and a `Shift`-click adds it to the chain, or removes only that device when it is already in it. Both keys are live
 performance state, not saved with the session or a rack file. Membership follows the device number rather than its slot,
 so reordering the rack keeps the chain on the same machines; removing one device drops it from both chains and leaves the

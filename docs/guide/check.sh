@@ -510,7 +510,7 @@ for lock in 'KEY LOCK' 'AUTO LOCK' \
             '`FOCUSED` mappings follow the chain, explicit and rack targets do not' \
             'overrides both `NOTE FOCUS` and each locked device'"'"'s `PORTS`' \
             'the computer keyboard only auditions on every locked pitched device' \
-            'Each is a chain of devices, clicked with the same rule as `M`' \
+            'Each is a chain of devices, clicked with the same rule as `S`' \
             'a `Shift`-click adds it to the chain, or removes only that device when it is already in it' \
             'Membership follows the device number rather than its slot' \
             'removing one device drops it from both chains and leaves the rest' \
@@ -662,17 +662,22 @@ gone 'KIT Init` on the face' "the guide puts Init back on the drum face"
 gone 'name is printed above the dials' "the guide prints the voice name above the drum dials"
 gone 'one cell per device' "the guide describes the retired one-row strip"
 # Phase 49: mute and solo are chains of devices on the strip, mixer and card, and the single-solo claims are gone. The
-# normal-click isolates / Shift-click adds-or-clears rule is pinned on every page that offers the control; MIDI presses are
-# normal clicks because MIDI has no Shift modifier.
+# solo and lock chain rule (normal click isolates / Shift-click adds-or-clears) is pinned on every page that offers the
+# control; MIDI presses are normal clicks because MIDI has no Shift modifier. Phase 65 inverted mute's rule: a normal
+# click toggles only that device and a Shift-click isolates it, so the mute pins carry that wording and the retired
+# mute-isolates / Shift-adds-to-the-mute-chain sentences are gone.
 for chain in 'Mute is a chain' 'Solo is a chain too' 'both are chains' \
-             'A normal click on `M` isolates that device' 'A `Shift`-click adds the device to the mute chain' \
+             'a normal click on `M` toggles only that device'"'"'s mute' \
+             'A `Shift`-click on `M` isolates that device' \
              'a normal click on `S` isolates that device' 'a `Shift`-click adds a device to the solo chain' \
              'A normal click on `SOLO` isolates that strip' 'a `Shift`-click adds a strip to the solo chain' \
-             'A normal click on `MUTE` isolates that strip' 'a `Shift`-click adds a strip to the mute chain' \
-             'the same mute as the cell'"'"'s `M`, said in full: a normal click isolates that device' \
+             'a normal click on `MUTE` toggles only that strip'"'"'s mute' \
+             'a `Shift`-click isolates it, muting that strip and unmuting every other muted strip' \
+             'the same mute as the cell'"'"'s `M`, said in full: a normal click toggles only that device'"'"'s mute' \
              'a normal click isolates that device (or clears it when it is the only one soloed)' \
-             'a normal click isolates that strip (or unmutes it when it is the only muted one)' \
-             'a normal click on the strip'"'"'s solo or mute chain, since MIDI has no Shift' \
+             'a normal click isolates that strip (or clears it when it is the only one soloed)' \
+             'a normal click on the strip'"'"'s solo chain isolates that strip, while a normal click on its mute chain toggles only that strip, since MIDI has no Shift' \
+             'without changing any other muted device' \
              'removes only that device when it is already in it' \
              'removes only that strip when it is already in it' \
              'every manual mute returns exactly as it was'; do
@@ -681,6 +686,16 @@ done
 gone 'Only one device can be soloed at a time' "the guide says only one device can be soloed"
 gone 'Only one strip can be soloed' "the guide says only one strip can be soloed"
 gone 'clears the chain when the device is already in it' "the guide clears a whole chain on a Shift-click"
+gone 'A normal click on `M` isolates that device' "the guide says a normal mute click isolates the device"
+gone 'A `Shift`-click adds the device to the mute chain' "the guide says Shift adds a device to the mute chain"
+gone 'A normal click on `MUTE` isolates that strip' "the guide says a normal mute click isolates the strip"
+gone 'a `Shift`-click adds a strip to the mute chain' "the guide says Shift adds a strip to the mute chain"
+gone 'a `Shift`-click adds it to the mute chain' "the guide says Shift adds to the mute chain"
+gone 'a normal click isolates that device (or unmutes it when it is the only muted one)' "the guide says a normal mute click isolates the device"
+gone 'a normal click isolates that strip (or unmutes it when it is the only muted one)' "the guide says a normal mute click isolates the strip"
+gone 'the same mute as the cell'"'"'s `M`, said in full: a normal click isolates that device' "the card describes the retired mute click"
+gone 'a normal click on the strip'"'"'s solo or mute chain, since MIDI has no Shift' "the guide says MIDI mute is a normal-chain click"
+gone 'clicked with the same rule as `M`' "the guide says the locks share mute's click rule"
 # Phase 54: REPEAT RANDOM on every non-drum face, BARS 1..16, chopper AMOUNT in the SCALE cell with RESET in the upper
 # row, the shared right cluster aligned under the upper-row cluster, and Shift+N toggling REPEAT RANDOM. The gone guards
 # keep the retired empty upper row, per-bar drift and AMOUNT-in-the-upper-row claims out.

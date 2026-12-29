@@ -76,7 +76,8 @@ selector snaps into one of the eight pattern zones and waits for the bar like ev
 
 **Mixer strip.** `PAN`, `SEND 1` / `SEND 2` (the strip's own effect sends), `GLOBAL SEND 1` / `GLOBAL SEND 2` (the rack's
 shared slots), `SEND PRE` (toggle between pre-fader and post-fader sends), `SOLO` and `MUTE` (a normal click on the strip's solo
-or mute chain, since MIDI has no Shift) act on the focused machine's strip; `KEY LOCK` and `AUTO LOCK` toggle the keyboard or automation lock for the
+chain isolates that strip, while a normal click on its mute chain toggles only that strip, since MIDI has no Shift) act on the
+focused machine's strip; `KEY LOCK` and `AUTO LOCK` toggle the keyboard or automation lock for the
 target's device. No shipped template maps either lock: learn them with `LEARN`. A track cued by position in a template (`TrackAt`) is resolved to the device number sitting in that rack
 slot when the template is applied, and that number is what the saved map keeps.
 

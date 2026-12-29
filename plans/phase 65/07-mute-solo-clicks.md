@@ -65,7 +65,7 @@ The lock chains (`KEY LOCK`/`AUTO LOCK`) are untouched (normal isolates, Shift a
 
 ## Task list
 
-- [ ] **Task 1:** Add `mute_after_click`, invert mute's click/Shift rule, apply the normal mute rule to MIDI, update tips,
+- [x] **Task 1:** Add `mute_after_click`, invert mute's click/Shift rule, apply the normal mute rule to MIDI, update tips,
   tests and guide prose/pins/gone guards; run all gates + guide check; update Progress; commit
   `fix(ui): mute toggles one strip and Shift-click isolates it`.
 
@@ -77,4 +77,12 @@ The lock chains (`KEY LOCK`/`AUTO LOCK`) are untouched (normal isolates, Shift a
 
 ## Progress
 
-- [ ] Task 1 — mute toggles one strip; Shift-click isolates it; solo unchanged.
+- [x] Task 1 — mute toggles one strip; Shift-click isolates it; solo unchanged. Added `device::mute_after_click` and its
+  transition table (normal toggles only the clicked device, Shift isolates or clears a single mute); `click_mute` now uses
+  it while `click_solo`, `click_keyboard_lock` and `click_automation_lock` stay on `chain_after_click`. `PerformanceTarget::Mute`
+  uses `mute_after_click(..., false)` so a MIDI press toggles only the pressed device; `Solo` still isolates. Updated
+  `tips::Control::MixMute` and `DeviceMute`, the Phase 49 mixer test (`tests/mixer.rs`), the MIDI test
+  (`tests/performance.rs`, renamed `midi_solo_and_mute_follow_their_normal_click_rules`), and the guide prose in pages
+  18, 19, 20, 24 and 29 with the Phase 49 pins and Phase 65 gone guards in `docs/guide/check.sh`. Evidence:
+  `cargo nextest run --workspace` (3141 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings`,
+  `cargo fmt --check`, `./docs/guide/check.sh` (guide: ok). No screenshots per plan.

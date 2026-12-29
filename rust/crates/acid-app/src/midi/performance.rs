@@ -21,7 +21,7 @@ use arc_swap::ArcSwap;
 
 use crate::amp_env::AmpEnvControl;
 use crate::chopper_control::{ChopperControl, SPEED_CAPTIONS, speed_position};
-use crate::device::{BusState, DeviceKind, GlobalMix, chain_after_click};
+use crate::device::{BusState, DeviceKind, GlobalMix, chain_after_click, mute_after_click};
 use crate::drum_dial::Dial;
 use crate::junior_knobs::{JuniorKnob, chorus, set_chorus, set_wave, wave};
 use crate::knobs::Knob;
@@ -3933,7 +3933,9 @@ fn apply_button(state: &PerformanceState, bus: &BusState, target: PerformanceTar
                 .filter(|(slot, _)| slot.is_muted())
                 .map(|(_, number)| *number)
                 .collect();
-            let next = chain_after_click(&current, number, false);
+            // MIDI has no Shift, so a MUTE press is always the normal mute click: it toggles only the pressed
+            // device and leaves every other muted device as it was.
+            let next = mute_after_click(&current, number, false);
             for (slot, slot_number) in bus.slots.iter().zip(&bus.numbers) {
                 slot.set_mute(next.contains(slot_number));
             }
