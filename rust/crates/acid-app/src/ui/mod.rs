@@ -1589,7 +1589,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     // not the selected device's, so a drum device and a 303 show the same console.
     let roll_open = kind.has_roll() && state.roll && !state.mixer && !state.timeline;
     if state.timeline {
-        timeline::draw(ui, state, shared, layout::roll_area(&l), s, p);
+        timeline::draw(ui, state, shared, layout::timeline_area(&l), s, p);
     } else if state.mixer {
         let areas = layout::mixer_areas(&l);
         mixer_panel::draw(ui, state, areas, s, *p);

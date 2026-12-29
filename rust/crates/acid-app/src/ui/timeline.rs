@@ -14,7 +14,8 @@ use super::{PanelState, layout, text, theme, tips};
 
 const HEADER_H: f32 = 46.0;
 const RULER_H: f32 = 20.0;
-const BAND_H: f32 = 26.0;
+const BAND_H: f32 = 32.0;
+const RACK_H: f32 = 26.0;
 const PAD: f32 = 6.0;
 const LABEL_W: f32 = 150.0;
 const BAR_W: f32 = 56.0;
@@ -435,9 +436,9 @@ pub fn apply(rack: &mut Rack, panel: &mut PanelState, request: Request) -> bool 
     }
 }
 
-/// The five middle bands the timeline face takes over.
+/// The song face's area, delegated to the panel layout.
 pub fn timeline_area(layout: &layout::PanelLayout) -> Rect {
-    layout::roll_area(layout)
+    layout::timeline_area(layout)
 }
 
 fn inner(area: Rect, s: f32) -> Rect {
@@ -471,11 +472,11 @@ pub fn band_rect(area: Rect, s: f32) -> Rect {
 
 pub fn lanes_rect(area: Rect, s: f32) -> Rect {
     let ruler = ruler_rect(area, s);
-    let band = band_rect(area, s);
+    let rack = rack_row_rect(area, s);
     let inner = inner(area, s);
     Rect::from_min_max(
         Pos2::new(inner.left(), ruler.bottom()),
-        Pos2::new(inner.right(), band.top().max(ruler.bottom())),
+        Pos2::new(inner.right(), rack.top().max(ruler.bottom())),
     )
 }
 
@@ -607,11 +608,14 @@ pub fn env_cell(area: Rect, s: f32) -> Rect {
 }
 
 pub fn rack_row_rect(area: Rect, s: f32) -> Rect {
-    let lanes = lanes_rect(area, s);
-    let height = (22.0 * s).min(lanes.height() * 0.25).max(1.0);
+    let band = band_rect(area, s);
+    let inner = inner(area, s);
+    let height = (RACK_H * s)
+        .min((band.top() - inner.top()).max(0.0))
+        .max(1.0);
     Rect::from_min_max(
-        Pos2::new(lanes.left(), lanes.bottom() - height),
-        Pos2::new(lanes.right(), lanes.bottom()),
+        Pos2::new(inner.left(), band.top() - height),
+        Pos2::new(inner.right(), band.top()),
     )
 }
 
@@ -752,9 +756,13 @@ fn lane_arm_width() -> f32 {
     32.0
 }
 
+fn lane_arm_height(lane: Rect, s: f32) -> f32 {
+    ((lane.height() - 6.0 * s).min(28.0 * s)).max(1.0)
+}
+
 pub fn lane_note_cell(lane: Rect, s: f32) -> Rect {
     let w = lane_arm_width() * s;
-    let h = (lane.height() - 4.0 * s).max(1.0);
+    let h = lane_arm_height(lane, s);
     let auto = lane_auto_cell(lane, s);
     let left = auto.left() - KEY_GAP * s - w;
     Rect::from_min_size(Pos2::new(left, lane.center().y - h * 0.5), vec2(w, h))
@@ -762,7 +770,7 @@ pub fn lane_note_cell(lane: Rect, s: f32) -> Rect {
 
 pub fn lane_auto_cell(lane: Rect, s: f32) -> Rect {
     let w = lane_arm_width() * s;
-    let h = (lane.height() - 4.0 * s).max(1.0);
+    let h = lane_arm_height(lane, s);
     let right = lane.left() + label_width(s) - 2.0 * s;
     Rect::from_min_size(Pos2::new(right - w, lane.center().y - h * 0.5), vec2(w, h))
 }
@@ -793,14 +801,13 @@ pub fn bar_rect(area: Rect, s: f32, bar: u32, scroll: u32) -> Rect {
     )
 }
 
-pub fn lane_rect(area: Rect, s: f32, index: usize, count: usize) -> Rect {
+pub fn lane_rect(area: Rect, s: f32, index: usize) -> Rect {
     let lanes = lanes_rect(area, s);
-    let count = count.max(1);
-    let height = lanes.height() / count as f32;
+    let height = lanes.height() / crate::device::MAX_DEVICES as f32;
     let top = lanes.top() + index as f32 * height;
     Rect::from_min_max(
         Pos2::new(lanes.left(), top),
-        Pos2::new(lanes.right(), top + height),
+        Pos2::new(lanes.right(), (top + height).min(lanes.bottom())),
     )
 }
 
@@ -1093,6 +1100,14 @@ pub fn draw(
         Stroke::new(1.0 * s, p.silkscreen_dim),
         StrokeKind::Inside,
     );
+    let divider_x = run_left(area, s);
+    painter.line_segment(
+        [
+            Pos2::new(divider_x, ruler.bottom()),
+            Pos2::new(divider_x, rack_row_rect(area, s).bottom()),
+        ],
+        Stroke::new(1.0 * s, p.silkscreen_dim.gamma_multiply(0.6)),
+    );
     if arrangement.loop_on {
         let x0 = bar_x(area, s, arrangement.loop_in, scroll);
         let x1 = bar_x(area, s, arrangement.loop_out, scroll);
@@ -1197,10 +1212,9 @@ pub fn draw(
     }
 
     // Lanes and clip blocks.
-    let lane_count = view.lanes.len();
     let mut block_texts: Vec<(Rect, String, bool, bool)> = Vec::new();
     for (lane_index, lane) in view.lanes.iter().enumerate() {
-        let rect = lane_rect(area, s, lane_index, lane_count);
+        let rect = lane_rect(area, s, lane_index);
         let selected = panel_view(state).selected_device == Some(lane.device);
         painter.rect_stroke(
             rect,
@@ -1294,7 +1308,7 @@ pub fn draw(
         };
         for (index, placement) in track.placements.iter().enumerate() {
             let rect = clip_rect(area, s, placement, scroll);
-            let lane_box = lane_rect(area, s, lane_index, lane_count);
+            let lane_box = lane_rect(area, s, lane_index);
             let full_rect = Rect::from_min_max(
                 Pos2::new(rect.left(), lane_box.top() + 3.0 * s),
                 Pos2::new(rect.right(), lane_box.bottom() - 3.0 * s),

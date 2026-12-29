@@ -482,6 +482,16 @@ git commit -m "docs: guide for the song face layout and inline automation"
 - [x] Design approved by the player ("Yep" to the inline-lane layout and keeping the linear timeline); design doc
   [`docs/superpowers/specs/2026-12-29-song-view-layout-design.md`](../../docs/superpowers/specs/2026-12-29-song-view-layout-design.md)
   committed on branch `phase-66-song-view` (`d45fe65`).
-- [ ] Task 1 — expanded Song face, eight fixed lanes, rack lane and clearer band.
+- [x] Task 1 — expanded Song face, eight fixed lanes, rack lane and clearer band. Implemented `layout::timeline_area`
+  `(16,151)..(964,611)` design and wired the Song draw to it; `BAND_H = 32`, `RACK_H = 26`, rack row as its own lane above
+  the band, fixed eight `MAX_DEVICES` slots in `lane_rect(area, s, index)`, arm keys capped at `min(lane-6,28)*s`, and
+  the header divider line. Evidence: `panel_layout::timeline_area_covers_the_knob_step_and_performance_bands` and
+  `timeline_live::eight_devices_paint_and_select_their_eight_lanes` added; updated geometry plus all `lane_rect` callers in
+  `timeline_live.rs`, `record_live.rs`, `bar_edit_live.rs`. Gates: `cargo nextest run --workspace` (3154 passed, 1 skipped),
+  `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check` all green. Ruling (supervisor): the plan's
+  test assertions `!lanes.intersects(rack)` / `!rack.intersects(band)` / `!eighth.intersects(rack)` conflict with the
+  contiguous design rows because egui `Rect::intersects` counts touching edges; kept the exact design geometry and changed
+  those to non-overlap-by-height checks (`intersect(...).height() <= 0.01`) beside the `<= top + 0.01` checks. No Task 2/3
+  work done.
 - [ ] Task 2 — inline automation/clip-envelope strip and picker card.
 - [ ] Task 3 — guide prose and pins.

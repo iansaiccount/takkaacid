@@ -8,7 +8,7 @@
 use acid_app::ui::layout::{
     KNOB_BAND_HEIGHT, MIXER_STRIP_HEIGHT, box_columns, drum_boxes, knob_rows, layout, master_cell,
     mixer_areas, mixer_column_width, mixer_strip_cells, perform_rows, roll_area, roll_preview_band,
-    step_cells,
+    step_cells, timeline_area,
 };
 use acid_app::ui::theme;
 use egui::{Pos2, Rect};
@@ -63,6 +63,26 @@ fn the_panel_never_overlaps_itself_at_any_reasonable_size() {
         }
     }
 }
+#[test]
+fn timeline_area_covers_the_knob_step_and_performance_bands() {
+    for (w, h) in [
+        (700.0, 400.0),
+        (980.0, 670.0),
+        (1280.0, 720.0),
+        (1920.0, 1080.0),
+    ] {
+        let l = layout(Rect::from_min_size(Pos2::ZERO, egui::vec2(w, h)));
+        let scale = l.panel.height() / acid_app::ui::theme::DESIGN_SIZE.y;
+        let a = timeline_area(&l);
+        assert!((a.top() - l.knobs.area.top()).abs() < 0.01);
+        assert!((a.bottom() - drum_boxes(&l).bottom()).abs() < 0.01);
+        assert!((l.actions.top() - a.bottom() - 6.0 * scale).abs() < 0.05);
+        assert!((a.left() - l.knobs.area.left()).abs() < 0.01);
+        assert!((a.right() - l.knobs.area.right()).abs() < 0.01);
+        assert!(!a.intersects(l.actions));
+    }
+}
+
 /// The bottom action band is 32 design px tall, ends at 649 and clears the frame and corner screws at every scale and
 /// at the smallest window the panel draws.
 #[test]
