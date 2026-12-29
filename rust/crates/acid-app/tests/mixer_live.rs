@@ -54,12 +54,17 @@ fn drag_knob(
 
 /// The mixer's geometry at the design size.
 fn strips_area() -> eframe::egui::Rect {
-    layout::mixer_areas(layout::layout(design_screen()).knobs.area).strips
+    layout::mixer_areas(&layout::layout(design_screen())).strips
 }
 
 /// The reverb band's geometry, likewise at the design size.
 fn upper_band() -> eframe::egui::Rect {
-    layout::mixer_areas(layout::layout(design_screen()).knobs.area).band
+    layout::mixer_areas(&layout::layout(design_screen())).band
+}
+
+/// The console's card anchor: the strips and band together, which the effect picker and sidechain card centre on.
+fn card_panel() -> eframe::egui::Rect {
+    layout::mixer_areas(&layout::layout(design_screen())).card_panel()
 }
 
 #[test]
@@ -242,7 +247,7 @@ fn a_fader_drag_writes_the_volume_the_knob_writes() {
     let area = strips_area();
     let fader = ui::mixer_panel::strip_rects(area, 1)[0].fader.center();
     let before = shared.volume.get();
-    // Up is louder, which is what a fader means: a 40 px pull up over a track a little under 200 px is a fifth of the travel.
+    // Up is louder, which is what a fader means: a 40 px pull up over a 156 px track is a quarter of the travel.
     drag_knob(&ctx, design_screen(), &mut panel, &shared, fader, -40.0);
     assert!(
         shared.volume.get() > before,
@@ -297,7 +302,7 @@ fn the_master_fader_drag_writes_the_global_master() {
     assert_eq!(global.master.get(), 1.0, "the master opens at unity");
     let master = layout::master_cell(strips_area());
     let cap = ui::mixer_panel::master_fader_rect(master, 1.0).center();
-    // 40 px over the fader's 76 px of travel is over half the range.
+    // 40 px over the fader's 156 px of travel is a quarter of the range.
     drag_knob(&ctx, design_screen(), &mut panel, &shared, cap, 40.0);
     assert!(
         global.master.get() < 0.9,
@@ -1468,7 +1473,7 @@ fn the_band_and_the_four_sends_still_work_at_the_smallest_window() {
         ui::theme::DESIGN_SIZE.y * 0.65,
     );
     let small = eframe::egui::Rect::from_min_size(eframe::egui::Pos2::ZERO, window);
-    let areas = layout::mixer_areas(layout::layout(small).knobs.area);
+    let areas = layout::mixer_areas(&layout::layout(small));
 
     let band = ui::mixer_panel::band_rects(areas.band);
     for (index, column) in band.columns.iter().enumerate() {
@@ -1629,7 +1634,7 @@ fn a_send_knob_turns_at_the_smallest_window() {
             ui::theme::DESIGN_SIZE.y * 0.65,
         ),
     );
-    let areas = layout::mixer_areas(layout::layout(window).knobs.area);
+    let areas = layout::mixer_areas(&layout::layout(window));
     let strips = ui::mixer_panel::strip_rects(areas.strips, 1);
     let strip = &strips[0];
 
@@ -1725,7 +1730,7 @@ fn the_heading_opens_the_picker_and_a_row_sets_that_rows_kind() {
     // clicks is the layout the face drew — target and all.
     let target = panel.effect_picker.expect("the card is open");
     let rows = ui::effect_picker::picker_rows(
-        ui::effect_picker::picker_rect(upper_band(), 1.0, target, DeviceKind::Acid, None),
+        ui::effect_picker::picker_rect(card_panel(), 1.0, target, DeviceKind::Acid, None),
         1.0,
         target,
         DeviceKind::Acid,
@@ -1810,7 +1815,7 @@ fn the_effect_pickers_close_key_puts_it_away() {
     };
     let target = panel.effect_picker.expect("the card is open");
     let rows = ui::effect_picker::picker_rows(
-        ui::effect_picker::picker_rect(upper_band(), 1.0, target, DeviceKind::Acid, None),
+        ui::effect_picker::picker_rect(card_panel(), 1.0, target, DeviceKind::Acid, None),
         1.0,
         target,
         DeviceKind::Acid,
@@ -1894,7 +1899,7 @@ fn the_four_send_cells_are_named_for_their_slots() {
         states: vec![Arc::clone(&shared)],
         ..PanelState::default()
     };
-    let strip = layout::mixer_areas(layout::layout(design_screen()).knobs.area).strips;
+    let strip = layout::mixer_areas(&layout::layout(design_screen())).strips;
     let rects = &ui::mixer_panel::strip_rects(strip, 1)[0];
     for (at, title) in [
         (rects.verb.center(), "TRK1"),
@@ -1911,7 +1916,7 @@ fn the_four_send_cells_are_named_for_their_slots() {
 fn the_pre_and_post_keys_are_the_same_size() {
     // `PRE` and `POST` are one switch drawn twice, and a pair reads as a pair only if the two keys are the same size. The row gave
     // `PRE` one send cell and `POST` the whole rest of the strip, so the pair looked like a key and a bar.
-    let strip = layout::mixer_areas(layout::layout(design_screen()).knobs.area).strips;
+    let strip = layout::mixer_areas(&layout::layout(design_screen())).strips;
     let strips = ui::mixer_panel::strip_rects(strip, 1);
     let rects = &strips[0];
     assert!(
@@ -1953,7 +1958,7 @@ fn the_effect_pickers_rows_say_what_each_kind_is() {
     };
     let target = panel.effect_picker.expect("the card is open");
     let rows = ui::effect_picker::picker_rows(
-        ui::effect_picker::picker_rect(upper_band(), 1.0, target, DeviceKind::Acid, None),
+        ui::effect_picker::picker_rect(card_panel(), 1.0, target, DeviceKind::Acid, None),
         1.0,
         target,
         DeviceKind::Acid,
@@ -2032,7 +2037,7 @@ fn every_channel_and_every_band_cell_wears_a_line() {
         states: vec![Arc::clone(&shared)],
         ..PanelState::default()
     };
-    let areas = layout::mixer_areas(layout::layout(design_screen()).knobs.area);
+    let areas = layout::mixer_areas(&layout::layout(design_screen()));
     let strokes = common::painted_strokes(&run_frame(
         &ctx,
         design_screen(),
@@ -2092,7 +2097,7 @@ fn every_channel_and_every_band_cell_wears_a_line() {
         ..PanelState::default()
     };
     let strokes = common::painted_strokes(&run_frame(&ctx, small, &mut panel, &shared, vec![]));
-    let small_areas = layout::mixer_areas(layout::layout(small).knobs.area);
+    let small_areas = layout::mixer_areas(&layout::layout(small));
     let strip = ui::mixer_panel::strip_rects(small_areas.strips, 1)[0].strip;
     let width = strokes
         .iter()
@@ -2154,12 +2159,13 @@ fn the_effect_picker_lands_inside_the_smallest_window() {
         ),
     );
     let s = ui::layout::scale(small);
-    let areas = layout::mixer_areas(layout::layout(small).knobs.area);
+    let areas = layout::mixer_areas(&layout::layout(small));
     let target = ui::SlotTarget {
         slot: 0,
         global: false,
     };
-    let card = ui::effect_picker::picker_rect(areas.band, s, target, DeviceKind::Acid, None);
+    let card =
+        ui::effect_picker::picker_rect(areas.card_panel(), s, target, DeviceKind::Acid, None);
     assert!(
         small.contains_rect(card),
         "the card must fit the window it draws in: {card:?} in {small:?}"
@@ -2179,7 +2185,8 @@ fn the_effect_picker_lands_inside_the_smallest_window() {
         slot: 1,
         global: true,
     };
-    let rack_card = ui::effect_picker::picker_rect(areas.band, s, rack, DeviceKind::Acid, None);
+    let rack_card =
+        ui::effect_picker::picker_rect(areas.card_panel(), s, rack, DeviceKind::Acid, None);
     assert!(small.contains_rect(rack_card), "{rack_card:?}");
     assert!(
         rack_card.height() < card.height(),
@@ -2889,7 +2896,7 @@ fn the_picker_offers_every_kind_on_a_pitched_track() {
         global: false,
     };
     let rows = ui::effect_picker::picker_rows(
-        ui::effect_picker::picker_rect(upper_band(), 1.0, target, DeviceKind::Acid, None),
+        ui::effect_picker::picker_rect(card_panel(), 1.0, target, DeviceKind::Acid, None),
         1.0,
         target,
         DeviceKind::Acid,
@@ -3017,7 +3024,7 @@ fn picking_a_track_keys_the_compressor_and_lights_sc() {
     };
     panel.sidechain_picker = Some(target);
     let rows = ui::sidechain_card::picker_rows(
-        ui::sidechain_card::picker_rect(upper_band(), 1.0, 3),
+        ui::sidechain_card::picker_rect(card_panel(), 1.0, 3),
         1.0,
         3,
     );
@@ -3052,7 +3059,7 @@ fn picking_self_unkeys_it() {
         global: false,
     });
     let rows = ui::sidechain_card::picker_rows(
-        ui::sidechain_card::picker_rect(upper_band(), 1.0, 3),
+        ui::sidechain_card::picker_rect(card_panel(), 1.0, 3),
         1.0,
         3,
     );
@@ -3094,8 +3101,8 @@ fn the_sidechain_card_fits_the_smallest_window() {
         ),
     );
     let s = ui::layout::scale(small);
-    let areas = layout::mixer_areas(layout::layout(small).knobs.area);
-    let card = ui::sidechain_card::picker_rect(areas.band, s, 4);
+    let areas = layout::mixer_areas(&layout::layout(small));
+    let card = ui::sidechain_card::picker_rect(areas.card_panel(), s, 4);
     assert!(
         small.contains_rect(card),
         "the card must fit the window: {card:?} in {small:?}"
@@ -3167,7 +3174,7 @@ fn the_card_writes_the_key_tap_and_stays_open() {
         global: false,
     });
     let rows = ui::sidechain_card::picker_rows(
-        ui::sidechain_card::picker_rect(upper_band(), 1.0, 3),
+        ui::sidechain_card::picker_rect(card_panel(), 1.0, 3),
         1.0,
         3,
     );
@@ -3209,7 +3216,7 @@ fn the_card_writes_the_key_tap_and_stays_open() {
     )
     .len();
     let global_rows = ui::sidechain_card::picker_rows(
-        ui::sidechain_card::picker_rect(upper_band(), 1.0, wide),
+        ui::sidechain_card::picker_rect(card_panel(), 1.0, wide),
         1.0,
         wide,
     );
@@ -3243,7 +3250,7 @@ fn the_pre_key_is_lit_from_the_byte() {
         global: false,
     });
     let rows = ui::sidechain_card::picker_rows(
-        ui::sidechain_card::picker_rect(upper_band(), 1.0, 3),
+        ui::sidechain_card::picker_rect(card_panel(), 1.0, 3),
         1.0,
         3,
     );
@@ -3298,7 +3305,7 @@ fn the_pre_key_is_lit_from_the_byte() {
 #[test]
 fn the_picker_lists_midi_kinds_on_pitched_tracks_only() {
     use acid_app::ui::effect_picker::{offered, picker_rect, picker_rows};
-    let band = upper_band();
+    let band = card_panel();
     let track = ui::SlotTarget {
         slot: 0,
         global: false,

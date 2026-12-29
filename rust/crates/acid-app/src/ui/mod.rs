@@ -1588,7 +1588,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     if state.timeline {
         timeline::draw(ui, state, shared, layout::roll_area(&l), s, p);
     } else if state.mixer {
-        let areas = layout::mixer_areas(l.knobs.area);
+        let areas = layout::mixer_areas(&l);
         mixer_panel::draw(ui, state, areas, s, *p);
     } else if roll_open {
         roll::draw(state, shared, ui, layout::roll_area(&l), s, p);
@@ -1858,7 +1858,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     // band rather than the whole face, so the heading it was opened from is behind it. The sidechain card is painted after it and is the
     // first thing Escape gives up (`dispatch::escape`).
     let target = state.effect_picker;
-    if let Some(kind) = effect_picker::draw(ui, state, layout::mixer_areas(l.knobs.area).band, s)
+    if let Some(kind) = effect_picker::draw(ui, state, layout::mixer_areas(&l).card_panel(), s)
         && let Some(slot) = target.and_then(|target| target.slot(state))
     {
         // A pick is a change of character, not a reset: the knobs stay where they are, and the mixer cuts the outgoing effect's
@@ -2029,7 +2029,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     // The sidechain card stands over the same band and answers a row: like the picker, it is painted after everything else, and it is
     // the card Escape gives up before the picker under it.
     let sidechain_target = state.sidechain_picker;
-    if let Some(source) = sidechain_card::draw(ui, state, layout::mixer_areas(l.knobs.area).band, s)
+    if let Some(source) = sidechain_card::draw(ui, state, layout::mixer_areas(&l).card_panel(), s)
         && let Some(slot) = sidechain_target.and_then(|target| target.slot(state))
     {
         // A row is the answer: the source's device number, or `0` for `SELF` — one byte, which is also the `SC` key's light.

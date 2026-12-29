@@ -62,7 +62,7 @@ All numbers are design pixels scaled by the panel's band unit (`knobs.area.heigh
 
 ## Task list
 
-- [ ] **Task 1:** Implement the layout/strip-row change, `card_panel` modal anchoring, all test updates and guide
+- [x] **Task 1:** Implement the layout/strip-row change, `card_panel` modal anchoring, all test updates and guide
   prose/pins; run all gates + guide check; update Progress; commit
   `feat(ui): lower the mixer effects band and lengthen the strip faders`.
 
@@ -75,4 +75,16 @@ All numbers are design pixels scaled by the panel's band unit (`knobs.area.heigh
 
 ## Progress
 
-- [ ] Task 1 — lowered mixer effects band, longer strip fader and shifted key rows.
+- [x] Task 1 — lowered mixer effects band, longer strip fader and shifted key rows.
+  - `layout::mixer_areas(&PanelLayout)` now places the 136 design px band 8 px above `actions.top()` (design `473..609`)
+    and the strips from `knobs.area.top()` to 8 px above the band (design `151..465`); `MIXER_STRIP_HEIGHT` is derived as
+    `BANDS_PX[4].0 - BANDS_PX[1].0 - MIXER_BAND_HEIGHT - 2.0 * MIXER_GAP` = 314. `MixerAreas::card_panel()` is
+    `strips.union(band)` and the effect picker/sidechain card call sites and tests anchor to it.
+  - `mixer_panel` strip rows: fader/meter `26..182` (156 px), `TRK1`/`GLB1` `188..216`, `TRK2`/`GLB2` `216..244`,
+    `PRE`/`POST` `248..262`, `SOLO`/`MUTE` `266..280`, locks `284..296`; `PAN` `24..84` unchanged.
+  - `tests/panel_layout.rs::the_mixer_scales_with_the_knob_band_it_is_drawn_over` now checks 314 px strips at
+    `151..465`, band `473..609`, 8 px gaps to both the strips and the action row, band width, and `card_panel` at
+    `0.65×`/`1.0×`/`1.6×`; `mixer_panel` row tests updated; guide prose/pins and gone guards updated in
+    `24-the-mixer.md`, `20-reference.md`, `check.sh`.
+  - Evidence: `cargo nextest run --workspace` 3140 passed, 1 skipped; `cargo clippy --workspace --all-targets -- -D warnings`
+    clean; `cargo fmt --check` clean; `./docs/guide/check.sh` ok. No screenshots or `img/README.md` changes, per plan.

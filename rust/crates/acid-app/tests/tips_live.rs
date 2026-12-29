@@ -128,8 +128,7 @@ fn the_midi_effect_row_answers_the_pointer() {
         ..PanelState::default()
     };
     let band = acid_app::ui::mixer_panel::band_rects(
-        acid_app::ui::layout::mixer_areas(acid_app::ui::layout::layout(design_screen()).knobs.area)
-            .band,
+        acid_app::ui::layout::mixer_areas(&acid_app::ui::layout::layout(design_screen())).band,
     );
     let column = acid_app::ui::mixer_panel::Column::Slot(0).index();
     let at = band.columns[column][0].heading.center();

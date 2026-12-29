@@ -1420,8 +1420,7 @@ fn a_poly_sampler_mutes_and_pans_in_the_mixer() {
     };
     let screen = design_screen();
     let l = layout(screen);
-    let strips =
-        mixer_panel::strip_rects(acid_app::ui::layout::mixer_areas(l.knobs.area).strips, 1);
+    let strips = mixer_panel::strip_rects(acid_app::ui::layout::mixer_areas(&l).strips, 1);
     let strip = &strips[0];
 
     click_in(

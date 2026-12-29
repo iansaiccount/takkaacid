@@ -581,8 +581,8 @@ fn mixer_strip_and_band_teach_explicit_device_and_scope_targets() {
     let mut panel = two_device_mixer();
     let shared = SharedState::new();
     let l = layout::layout(design_screen());
-    let strips = layout::mixer_areas(l.knobs.area).strips;
-    let band = layout::mixer_areas(l.knobs.area).band;
+    let strips = layout::mixer_areas(&l).strips;
+    let band = layout::mixer_areas(&l).band;
 
     click_in(
         &ctx,

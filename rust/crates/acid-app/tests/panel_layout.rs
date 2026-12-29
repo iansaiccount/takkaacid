@@ -223,26 +223,46 @@ fn roll_area_is_the_five_middle_bands() {
 
 #[test]
 fn the_mixer_scales_with_the_knob_band_it_is_drawn_over() {
-    // A stale `MIXER_UNIT_HEIGHT` is invisible: every mixer test derives its unit from the rect it is handed. At the design size the
-    // strips must be their own design height, which is only true while the constant and the knob band agree.
-    let l = layout(Rect::from_min_size(
-        Pos2::ZERO,
-        acid_app::ui::theme::DESIGN_SIZE,
-    ));
-    let areas = mixer_areas(l.knobs.area);
-    assert!((l.knobs.area.height() - KNOB_BAND_HEIGHT).abs() < 0.01);
-    assert!(
-        (areas.strips.height() - MIXER_STRIP_HEIGHT).abs() < 0.01,
-        "the mixer's strips are {} px at the design size, not {MIXER_STRIP_HEIGHT}",
-        areas.strips.height()
-    );
-    // The console's 234 px strips, 8 px gap and 136 px effects band fill the roll area's 378 px exactly.
-    assert!(
-        (areas.band.bottom() - l.steps.bottom()).abs() < 0.01,
-        "the mixer's band ends where the steps begin: {} vs {}",
-        areas.band.bottom(),
-        l.steps.bottom()
-    );
+    // A stale `MIXER_UNIT_HEIGHT` is invisible: every mixer test derives its unit from the rect it is handed. The strips start at
+    // the knob band's top and end 8 design px above the band; the band ends 8 design px above the action row. The strip height is
+    // derived from the bands and the two gaps, so the design constant and the layout cannot disagree.
+    for factor in [0.65, 1.0, 1.6] {
+        let window = Rect::from_min_size(Pos2::ZERO, acid_app::ui::theme::DESIGN_SIZE * factor);
+        let l = layout(window);
+        let areas = mixer_areas(&l);
+        let near = |value: f32, expected: f32| (value - expected).abs() < 0.1;
+        let top = |rect: Rect| (rect.top() - l.panel.top()) / factor;
+        let bottom = |rect: Rect| (rect.bottom() - l.panel.top()) / factor;
+        assert!(near(l.knobs.area.height() / factor, KNOB_BAND_HEIGHT));
+        assert!(
+            near(areas.strips.height() / factor, MIXER_STRIP_HEIGHT),
+            "the mixer's strips are {} design px at {factor}x, not {MIXER_STRIP_HEIGHT}",
+            areas.strips.height() / factor
+        );
+        assert!(near(MIXER_STRIP_HEIGHT, 314.0));
+        assert!(near(top(areas.strips), 151.0), "strips top at {factor}x");
+        assert!(
+            near(bottom(areas.strips), 465.0),
+            "strips bottom at {factor}x"
+        );
+        assert!(near(top(areas.band), 473.0), "band top at {factor}x");
+        assert!(near(bottom(areas.band), 609.0), "band bottom at {factor}x");
+        assert!(
+            near((areas.band.top() - areas.strips.bottom()) / factor, 8.0),
+            "the band sits 8 design px below the strips at {factor}x"
+        );
+        assert!(
+            near((l.actions.top() - areas.band.bottom()) / factor, 8.0),
+            "the band ends 8 design px above the action row at {factor}x"
+        );
+        assert!(near(areas.band.width(), l.knobs.area.width()));
+        assert!(near(areas.band.left(), l.knobs.area.left()));
+        let card = areas.card_panel();
+        assert!(near(card.top(), areas.strips.top()));
+        assert!(near(card.bottom(), areas.band.bottom()));
+        assert!(near(card.left(), areas.strips.left()));
+        assert!(near(card.right(), areas.strips.right()));
+    }
 }
 
 /// The console is `MAX_DEVICES + 1` columns — one per channel plus the master — with `MAX_DEVICES` gaps between them, and the
@@ -255,7 +275,7 @@ fn the_mixer_columns_are_derived_from_max_devices() {
         Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * 1.6),
     ] {
         let l = layout(window);
-        let areas = mixer_areas(l.knobs.area);
+        let areas = mixer_areas(&l);
         assert!(
             areas.band.top() > areas.strips.bottom(),
             "the effects band stays below the strips"

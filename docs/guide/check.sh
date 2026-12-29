@@ -633,8 +633,8 @@ gone 'peak-normalised to `0.89`' "the guide says an import is only peak-normalis
 for fact in 'One window can hold **eight machines**' 'two rows of four' 'EMPTY SLOT' \
             'Ctrl+1..8' 'Eight machines is the limit' \
             'Eight devices saved are eight devices after a restart' \
-            'nine columns of 100 design px' '234 design px tall' 'two rows of two' \
-            'The 356 pixels' '62 px shared row' \
+            'nine columns of 100 design px' '314 design px tall' 'two rows of two' \
+            'eight design px above the bottom action row' '156 design px' '62 px shared row' \
             '`DEVICE 1..8`' 'still cover the first four devices' \
             '`Kit: <name>`' '`Kit: 808`' 'no caption above its dials' 'The face prints no kit name'; do
   grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
@@ -651,6 +651,8 @@ gone 'What the rack gives you is four' "the guide gives the rack four voices"
 gone_re 'Ctrl\+1[^A-Za-z0-9]{0,8}Ctrl\+4' "the guide stops the keyboard device shortcuts at Ctrl+4"
 gone 'strips four wide' "the guide lays the console out four wide"
 gone '406 pixels' "the guide gives the console the old 406 px"
+gone '234 design px tall' "the guide gives the mixer strip its retired 234 px height"
+gone 'The 356 pixels' "the guide gives the console the retired 356 px span"
 gone 'KIT 808' "the guide prints the retired drum kit caption"
 gone 'in dim silk at the right-hand end' "the guide puts the kit caption back over the drum dials"
 gone 'KIT Init` on the face' "the guide puts Init back on the drum face"

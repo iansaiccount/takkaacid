@@ -40,11 +40,11 @@ fn cc_event(channel: u8, cc: u8, value: u8) -> MidiEvent {
 }
 
 fn strips_area() -> Rect {
-    layout::mixer_areas(layout::layout(design_screen()).knobs.area).strips
+    layout::mixer_areas(&layout::layout(design_screen())).strips
 }
 
 fn band_area() -> Rect {
-    layout::mixer_areas(layout::layout(design_screen()).knobs.area).band
+    layout::mixer_areas(&layout::layout(design_screen())).band
 }
 
 fn mixer_panel(shared: &Arc<SharedState>, neighbour: &Arc<SharedState>) -> PanelState {

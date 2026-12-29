@@ -21,7 +21,12 @@ use eframe::egui::{Context, Event, Modifiers, Pos2, Rect};
 
 /// The mixer band's geometry at the design size, where 56 px is 56 px.
 fn upper_band() -> Rect {
-    ui::layout::mixer_areas(ui::layout::layout(design_screen()).knobs.area).band
+    ui::layout::mixer_areas(&ui::layout::layout(design_screen())).band
+}
+
+/// The console's card anchor: the strips and band together, which the effect picker centres on.
+fn card_panel() -> Rect {
+    ui::layout::mixer_areas(&ui::layout::layout(design_screen())).card_panel()
 }
 
 /// The three knob cells and the two spare keys of the first slot's track row.
@@ -151,7 +156,7 @@ fn the_robot_is_picked_from_the_effect_picker_after_the_vocoder() {
     );
     let target = panel.effect_picker.expect("the heading opened the picker");
     let rows = ui::effect_picker::picker_rows(
-        ui::effect_picker::picker_rect(upper_band(), 1.0, target, DeviceKind::Acid, None),
+        ui::effect_picker::picker_rect(card_panel(), 1.0, target, DeviceKind::Acid, None),
         1.0,
         target,
         DeviceKind::Acid,

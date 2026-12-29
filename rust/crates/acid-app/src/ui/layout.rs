@@ -302,8 +302,9 @@ pub fn roll_area(l: &PanelLayout) -> Rect {
 }
 
 /// The mixer, in design pixels: one column per device plus a master across the face, and two rows of reverb controls under them.
-/// The strips are 234 px tall and the band 136 px, eight pixels apart.
-pub const MIXER_STRIP_HEIGHT: f32 = 234.0;
+/// The strips are 314 px tall and the band 136 px, eight pixels apart, with the band ending eight pixels above the action row.
+pub const MIXER_STRIP_HEIGHT: f32 =
+    BANDS_PX[4].0 - BANDS_PX[1].0 - MIXER_BAND_HEIGHT - 2.0 * MIXER_GAP;
 /// The reverb band under the strips.
 pub const MIXER_BAND_HEIGHT: f32 = 136.0;
 /// The space between the strips and the band, so the two read as sections rather than one field.
@@ -318,21 +319,30 @@ pub struct MixerAreas {
     pub band: Rect,
 }
 
-/// The mixer's two regions, laid out from the band the knob row occupies — the top of the middle bands the mixer takes over.
-pub fn mixer_areas(knobs: Rect) -> MixerAreas {
+impl MixerAreas {
+    /// The area the modal effect picker and sidechain card anchor to: the console's strips and band together, so a card is
+    /// centred on the console and still fits the smallest window after the band sits above the action row.
+    pub fn card_panel(&self) -> Rect {
+        self.strips.union(self.band)
+    }
+}
+
+/// The mixer's two regions, laid out from the panel's bands: the strips start at the knob band's top and end eight design px
+/// above the band, and the band ends eight design px above the action row.
+pub fn mixer_areas(l: &PanelLayout) -> MixerAreas {
+    let knobs = l.knobs.area;
     // One design pixel in window pixels: the ratio of the knob band to its design height. Everything in the mixer is a design
     // measurement, so a window that halves the face halves the mixer with it.
     let unit = knobs.height() / MIXER_UNIT_HEIGHT;
+    let band_bottom = l.actions.top() - MIXER_GAP * unit;
+    let band_top = band_bottom - MIXER_BAND_HEIGHT * unit;
     let strips = Rect::from_min_max(
         knobs.min,
-        Pos2::new(knobs.right(), knobs.top() + MIXER_STRIP_HEIGHT * unit),
+        Pos2::new(knobs.right(), band_top - MIXER_GAP * unit),
     );
     let band = Rect::from_min_max(
-        Pos2::new(knobs.left(), strips.bottom() + MIXER_GAP * unit),
-        Pos2::new(
-            knobs.right(),
-            strips.bottom() + (MIXER_GAP + MIXER_BAND_HEIGHT) * unit,
-        ),
+        Pos2::new(knobs.left(), band_top),
+        Pos2::new(knobs.right(), band_bottom),
     );
     MixerAreas { strips, band }
 }
@@ -647,7 +657,7 @@ mod tests {
         for scale in [0.65, 1.0, 1.6] {
             let window = Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * scale);
             let l = layout(window);
-            let areas = mixer_areas(l.knobs.area);
+            let areas = mixer_areas(&l);
             let unit = areas.strips.height() / MIXER_STRIP_HEIGHT;
             let max = crate::device::MAX_DEVICES;
             let expected =
