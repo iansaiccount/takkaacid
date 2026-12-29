@@ -93,6 +93,27 @@
   boxes and spare alignment; run `./docs/guide/check.sh` + gates; update Progress; commit
   `docs: guide and pins for the bottom boxes layout`. Then check in with the player before retaking screenshots.
 
+## Player follow-up — taller mini piano roll
+
+The player asked after Task 3: "the mini piano roll should be taller now (piano roll before we click it). It should
+expand so the bottom border distance from the DEVICE, PATTERN etc should match the top border distance to the ADSR,
+LFO1 etc.. We will work on what needs to appear for the monophonic synths there in the next phase."
+
+- Keep `l.steps` at `409..489` (80 px) for the monophonic acid/sampler step keyboard; the monophonic space is next
+  phase's work.
+- Add `layout::roll_preview_band(l) -> Rect` for the roll faces' mini preview: full content width, from
+  `l.knobs.area.bottom() + gap` to `l.steps.bottom()`, where `gap = drum_boxes(l).top() - l.steps.bottom()` (10 design
+  px). At design that is `y 325..489` (164 px tall): its bottom gap to the boxes (`499 - 489 = 10`) equals its top gap
+  to the ADSR/LFO box row (`325 - 315 = 10`). It scales with the band unit at 0.65×/1.6×.
+- `face::step_row` calls `roll::preview` with `roll_preview_band(l)` instead of `l.steps` on the roll faces; mono
+  step keys keep `l.steps`. The expanded roll editor `roll_area` stays `151..489` and the boxes stay visible.
+- Update `layout`/panel tests and a live roll test for the preview geometry (equal 10 px top/bottom gaps, height 164 at
+  design); update guide prose/pins for the taller preview and the equal gaps (monophonic keyboard unchanged until the
+  next phase). No screenshots until the player approves.
+
+- [ ] **Task 4:** Add `layout::roll_preview_band`, use it for `roll::preview` on roll faces, update tests and guide
+  pins/prose; run gates + guide check; update Progress; commit `feat(ui): make the mini piano roll fill the space above
+  the boxes`.
 ## Non-goals
 
 - No panel/window size change, no mixer/timeline layout change, no change to box internals or controls beyond the band
@@ -148,3 +169,5 @@
   `cargo nextest run --workspace` 3146 passed (1 skipped); `cargo clippy --workspace --all-targets -- -D warnings`
   clean; `cargo fmt --check` clean. No code, screenshots or `img/README.md` touched; player check-in still open before
   retaking photos.
+- [ ] Task 4 — taller mini piano roll preview for roll faces; monophonic keyboard unchanged until next phase; player
+  check-in still open before photos.
