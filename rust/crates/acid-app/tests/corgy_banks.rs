@@ -1,0 +1,279 @@
+//! The CORGY bank catalogue, sample bank and imported-bank naming.
+
+use acid_app::corgy_banks::{
+    CORGY_BANK, CorgyVoice, TAKKA_TITLE, banks, has_voice, imported_voice_names,
+    missing_notice_with, resolve, takka_bank,
+};
+use acid_app::corgy_patches;
+use acid_app::corgy_samples;
+use acid_app::persist::SavedCorgyBank;
+use acid_core::corgy::{CorgyMachine, Multisound, PROGRAM_LEN, PackedCorgyProgram, default_patch};
+use std::sync::Arc;
+
+fn named_program(name: &str) -> PackedCorgyProgram {
+    let mut patch = default_patch();
+    patch.set_program_name(name);
+    patch.to_packed()
+}
+
+fn raw_named(bytes: &[u8]) -> PackedCorgyProgram {
+    let mut raw = [0u8; PROGRAM_LEN];
+    for (slot, byte) in raw.iter_mut().zip(bytes) {
+        *slot = *byte;
+    }
+    PackedCorgyProgram(raw)
+}
+
+#[test]
+fn the_sample_bank_compiles_at_both_rates_and_covers_every_multisound() {
+    for rate in [44_100.0_f32, 48_000.0_f32] {
+        let bank = corgy_samples::bank(rate);
+        for sound in Multisound::ALL {
+            let zones = bank.zones(sound);
+            assert!(!zones.is_empty(), "{} has no zones", sound.name());
+            for midi in 0..=127u8 {
+                assert!(
+                    zones.iter().any(|zone| zone.covers(midi)),
+                    "{} does not cover MIDI {midi} at {rate}",
+                    sound.name()
+                );
+            }
+            for zone in zones {
+                assert!(
+                    !zone.sample.is_empty(),
+                    "{} has an empty zone",
+                    sound.name()
+                );
+                assert!(zone.root_hz.is_finite() && zone.root_hz > 0.0);
+                assert!(zone.key_low <= zone.key_high);
+                assert!(zone.level.is_finite() && zone.level > 0.0);
+                let len = zone.sample.len() as f32;
+                assert!(zone.region.start >= 0.0 && zone.region.end <= len);
+                assert!(zone.region.start < zone.region.end);
+                if let Some(loop_region) = zone.region.sustain {
+                    assert!(loop_region.start >= 0.0 && loop_region.end <= len);
+                    assert!(loop_region.start < loop_region.end);
+                }
+            }
+        }
+
+        for sustained in [
+            Multisound::Organ1,
+            Multisound::Organ2,
+            Multisound::Strings,
+            Multisound::Flute,
+            Multisound::SquareWave,
+            Multisound::SawWave,
+            Multisound::Pulse25,
+            Multisound::Brass1,
+            Multisound::Choir,
+        ] {
+            assert!(
+                bank.zones(sustained).iter().any(|zone| zone.looped()),
+                "{} should loop",
+                sustained.name()
+            );
+        }
+        for struck in [
+            Multisound::APiano,
+            Multisound::Kick,
+            Multisound::Bell,
+            Multisound::Guitar1,
+        ] {
+            assert!(
+                bank.zones(struck).iter().all(|zone| !zone.looped()),
+                "{} should be one-shot",
+                struck.name()
+            );
+        }
+    }
+}
+
+#[test]
+fn every_multisound_renders_non_silent_at_c4() {
+    let rate = 48_000.0;
+    let bank = corgy_samples::bank(rate);
+    for sound in Multisound::ALL {
+        let mut patch = default_patch();
+        patch.set_osc1_multisound(sound.m1_slot());
+        let mut machine = CorgyMachine::new(rate, Arc::new(patch), Arc::clone(&bank));
+        machine.note_on(60, 1.0);
+        let mut out = vec![0.0f32; 4_096];
+        machine.render(&mut out);
+        let peak = out
+            .iter()
+            .fold(0.0f32, |peak, sample| peak.max(sample.abs()));
+        assert!(
+            peak > 1e-4,
+            "{} rendered silence at C4 (peak {peak})",
+            sound.name()
+        );
+    }
+}
+
+#[test]
+fn the_credit_file_records_provenance_and_the_non_affiliation_disclaimer() {
+    let credits = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/corgy_banks/CREDITS.md"
+    ))
+    .expect("CREDITS.md exists");
+    for needle in [
+        "self-authored",
+        "procedural",
+        "CC0",
+        "VCSL",
+        "Versilian Community Sample Library",
+        "https://github.com/sgossner/vcsl",
+        "Sonic Pi",
+        "https://github.com/smpldsnds/sonic-pi-samples",
+        "kits/CREDITS.md",
+        "Korg",
+        "M1",
+        "not affiliated",
+        "ROM",
+        "factory",
+        "player-supplied",
+        "organ-low",
+        "rhodes-mid",
+        "glass-bell-low",
+        "808/KICK.wav",
+        "808/SHK.wav",
+    ] {
+        assert!(credits.contains(needle), "CREDITS.md missing {needle}");
+    }
+}
+
+#[test]
+fn the_starter_bank_is_first_and_imported_banks_follow() {
+    let listed = banks(&[]);
+    assert_eq!(listed.len(), 1);
+    let starter = takka_bank();
+    assert_eq!(starter, listed[0]);
+    assert_eq!(starter.key, CORGY_BANK);
+    assert_eq!(starter.key, "corgy");
+    assert_eq!(starter.title, TAKKA_TITLE);
+    assert_eq!(starter.title, "TakkaCorgy");
+    assert_eq!(starter.voices.len(), corgy_patches::CORGY_COUNT);
+    assert_eq!(starter.voices.len(), 32);
+    let expected: Vec<String> = corgy_patches::takka_names()
+        .into_iter()
+        .map(String::from)
+        .collect();
+    assert_eq!(starter.voices, expected);
+    assert_eq!(starter.voices[0], "CORGY INIT");
+
+    let imported = vec![SavedCorgyBank {
+        name: "MY BANK".to_string(),
+        voices: vec![named_program("MY LEAD"), named_program("MY BASS")],
+    }];
+    let listed = banks(&imported);
+    assert_eq!(listed.len(), 2);
+    assert_eq!(listed[1].key, "user:MY BANK");
+    assert_eq!(listed[1].title, "MY BANK");
+    assert_eq!(listed[1].voices, vec!["MY LEAD", "MY BASS"]);
+}
+
+#[test]
+fn imported_voice_names_sanitise_fall_back_and_dedupe() {
+    let programs = vec![
+        named_program("MY LEAD"),
+        raw_named(b"  MY  BAND"),
+        raw_named(&[0x01, b'X', 0x02]),
+        raw_named(b"          "),
+        named_program("MY LEAD"),
+        named_program("MY LEAD"),
+    ];
+    let names = imported_voice_names(&programs);
+    assert_eq!(
+        names,
+        vec![
+            "MY LEAD".to_string(),
+            "MY BAND".to_string(),
+            "X".to_string(),
+            "VOICE 04".to_string(),
+            "MY LEAD 2".to_string(),
+            "MY LEAD 3".to_string(),
+        ]
+    );
+}
+
+#[test]
+fn voices_resolve_by_bank_and_name_with_missing_fallback() {
+    let lead = named_program("MY LEAD");
+    let lead2 = named_program("MY LEAD");
+    let bank = SavedCorgyBank {
+        name: "MY BANK".to_string(),
+        voices: vec![lead, lead2],
+    };
+    let imported = std::slice::from_ref(&bank);
+
+    let want = CorgyVoice::takka("HOUSE ORG");
+    assert!(has_voice(&want, &[]));
+    let (identity, patch) = resolve(Some(&want), &[]);
+    assert_eq!(identity, want);
+    assert_eq!(patch.name, "HOUSE ORG");
+    assert_eq!(*patch, corgy_patches::takka_voice("HOUSE ORG").unwrap());
+    assert!(missing_notice_with(&want, &[]).is_none());
+
+    let user = CorgyVoice {
+        bank: "user:MY BANK".to_string(),
+        name: "MY LEAD 2".to_string(),
+    };
+    assert!(has_voice(&user, imported));
+    let (identity, patch) = resolve(Some(&user), imported);
+    assert_eq!(identity, user);
+    assert_eq!(patch.name, "MY LEAD 2");
+    assert_eq!(patch.program_name(), "MY LEAD");
+    assert_eq!(patch.to_packed(), lead2);
+
+    let missing = CorgyVoice {
+        bank: "user:MY BANK".to_string(),
+        name: "NO SUCH".to_string(),
+    };
+    assert!(!has_voice(&missing, imported));
+    let (identity, patch) = resolve(Some(&missing), imported);
+    assert_eq!(identity, CorgyVoice::takka("CORGY INIT"));
+    assert_eq!(*patch, default_patch());
+    let notice = missing_notice_with(&missing, imported).expect("notice");
+    assert!(notice.contains("NO SUCH"), "{notice}");
+    assert!(notice.contains("CORGY INIT"), "{notice}");
+
+    let unknown_bank = CorgyVoice {
+        bank: "missing-bank".to_string(),
+        name: "MY LEAD".to_string(),
+    };
+    assert!(!has_voice(&unknown_bank, imported));
+
+    // An imported bank named like the built-in key cannot shadow TakkaCorgy.
+    let shadow = SavedCorgyBank {
+        name: "corgy".to_string(),
+        voices: vec![named_program("MY LEAD")],
+    };
+    let listed = banks(std::slice::from_ref(&shadow));
+    assert_eq!(listed.len(), 2);
+    assert_eq!(listed[1].key, "user:corgy");
+    let (identity, _) = resolve(
+        Some(&CorgyVoice::takka("HOUSE ORG")),
+        std::slice::from_ref(&shadow),
+    );
+    assert_eq!(identity, CorgyVoice::takka("HOUSE ORG"));
+
+    let (no_want, patch) = resolve(None, imported);
+    assert_eq!(no_want, CorgyVoice::takka("CORGY INIT"));
+    assert_eq!(*patch, default_patch());
+}
+
+#[test]
+fn a_saved_corgy_bank_round_trips_through_json() {
+    let bank = SavedCorgyBank {
+        name: "MY BANK".to_string(),
+        voices: vec![
+            named_program("MY LEAD"),
+            corgy_patches::takka_first().to_packed(),
+        ],
+    };
+    let json = serde_json::to_string(&bank).expect("serialises");
+    let restored: SavedCorgyBank = serde_json::from_str(&json).expect("deserialises");
+    assert_eq!(restored, bank);
+}

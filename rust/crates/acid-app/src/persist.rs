@@ -4854,6 +4854,13 @@ pub struct SavedCeazyBank {
     pub voices: Vec<acid_core::ceazy::PackedCeazyVoice>,
 }
 
+/// One imported CORGY SysEx bank as stored under `<data>/corgy/<name>.json`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedCorgyBank {
+    pub name: String,
+    pub voices: Vec<acid_core::corgy::PackedCorgyProgram>,
+}
+
 /// Why importing a Juno-106 `.syx` file failed.
 #[derive(Debug)]
 pub enum JunoImportError {

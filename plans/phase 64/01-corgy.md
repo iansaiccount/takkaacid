@@ -184,20 +184,23 @@ fill_if_silent_with}`; `persist::SavedCorgyBank { name: String, voices: Vec<Pack
 `banks(&[])` has `TakkaCorgy` + imported user banks; imported voice display names use sanitised unique program
 names with `VOICE nn` fallback.
 
-- [ ] **Step 1: Failing tests.** `tests/corgy_patches.rs`: 32 distinct <=10-char ASCII names, `CORGY INIT` first,
+- [x] **Step 1: Failing tests.** `tests/corgy_patches.rs`: 32 distinct <=10-char ASCII names, `CORGY INIT` first,
   `HOUSE ORG`, `PIANO STAB`, `STARFIELD` present; every program compiles to `CorgyPatch` in M1 layout with valid
   mapped multisound slots/ranges and bytes-name equal to display name; original data (no Korg factory byte
   signatures). `tests/corgy_banks.rs`: 48 multisounds compile at 44.1k and 48k, every one has zones covering MIDI
   0..=127 and renders non-silent at C4; all CC0 sources/self-authored statement and non-affiliation present in
   `CREDITS.md`; banks list/order/resolve/missing-notice/imported unique names and dedupe; `SavedCorgyBank` serde
   round-trip. Run tests — FAIL.
-- [ ] **Step 2: Implement** `corgy_samples` (reuse existing CC0 `sampler_patches::POOL` recordings and the CC0 808
-  kit samples; procedural self-authored PCM waves for the remaining multisounds; loop/root/key ranges),
-  `TakkaCorgy` 32 original programs in the 143-byte layout, `corgy_banks` catalogue/resolve/imported naming/
-  `fill_if_silent_with` amp_env preservation, `SavedCorgyBank`, `corgy_banks/CREDITS.md` (self-authored samples and
-  CC0 VCSL/Sonic Pi attribution + source URLs, no Korg ROM/factory data, Korg/M1 trademark disclaimer).
-- [ ] **Step 3: Run gates** from `rust/`: nextest, clippy, fmt check green.
-- [ ] **Step 4: Update Progress** and commit — `feat(app): CORGY starter bank, sample bank and catalogue`.
+- [x] **Step 2: Implement** `corgy_samples` (reuse existing CC0 `sampler_patches::POOL` recordings and the CC0 808
+  kit samples through a new `kits::factory_voice_bytes`; procedural self-authored PCM waves for the remaining
+  multisounds; loop/root/key ranges), `TakkaCorgy` 32 original programs in the 143-byte layout, `corgy_banks`
+  catalogue/resolve/imported naming, `SavedCorgyBank`, `corgy_banks/CREDITS.md` (self-authored samples and CC0
+  VCSL/Sonic Pi attribution + source URLs, no Korg ROM/factory data, Korg/M1 trademark disclaimer). Task 3 ruling:
+  `SharedState` has no CORGY fields until Task 4, so `corgy_banks::fill_if_silent_with` and
+  `corgy_samples::fill_bank(shared, rate)` are deferred to Task 4; Task 3 exports `corgy_samples::bank(rate)`, the
+  `corgy_banks` catalogue and the `TakkaCorgy` helpers, with no state accessors.
+- [x] **Step 3: Run gates** from `rust/`: nextest, clippy, fmt check green.
+- [x] **Step 4: Update Progress** and commit — `feat(app): CORGY starter bank, sample bank and catalogue`.
 
 ### Task 4: `DeviceKind::Corgy`, state, renderer and save file (acid-app)
 
@@ -346,7 +349,13 @@ PIDs, leave none running); add `img/README.md` row + picture-session line.
   cutoff/EG/key-track/velocity, 6-stage VDA EG, shared ADSR seed vs override, pitch/VDF MG delay/key-sync/osc enables,
   mono/hold, drums fallback and the `Corgy` wrapper; no-alloc test; `cargo nextest run --workspace` (3023 passed),
   clippy and fmt check green)
-- [ ] Task 3 — starter bank + sample bank + catalogue
+- [x] Task 3 — starter bank + sample bank + catalogue (tests/corgy_patches.rs + tests/corgy_banks.rs, 12 tests:
+  32 original `TakkaCorgy` programs incl. `HOUSE ORG`/`PIANO STAB`/`STARFIELD`; 48-multisound hybrid CC0 + procedural
+  bank compiling at 44.1k/48k, covering 0..=127 and non-silent at C4; imported name sanitising/fallback/dedupe;
+  resolve/missing notices; `SavedCorgyBank` JSON round-trip; CREDITS provenance/disclaimer. Ruling: `fill_if_silent_with`
+  and `fill_bank` deferred to Task 4 because `SharedState` has no CORGY fields yet. `cargo nextest run --workspace`
+  (3035 passed, 1 skipped), clippy and fmt check green; `kits::factory_voice_bytes` added to expose the CC0 808 bytes
+  without repeating paths)
 - [ ] Task 4 — device kind/state/renderer/save file
 - [ ] Task 5 — curated face + patch card
 - [ ] Task 6 — SysEx import + user banks
