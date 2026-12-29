@@ -323,7 +323,7 @@ PIDs, leave none running); add `img/README.md` row + picture-session line.
   Files/Interfaces blocks and the branch diff against `main` (`ecf073df` baseline). It reports; it does not edit.
 - [x] **Step 2: Act on findings.** Fix every Critical/Important finding and every executable Minor; record
   dispositions in Progress; run `graphify update .`; re-run all gates and the guide check.
-- [ ] **Step 3: Commit, push and open the PR** (never push to `main`) after gates are green; record PR URL in
+- [x] **Step 3: Commit, push and open the PR** (never push to `main`) after gates are green; record PR URL in
   Progress; confirm no owned `takka-acid`/`Xvfb` remains.
 
 ## Non-goals
@@ -373,7 +373,7 @@ PIDs, leave none running); add `img/README.md` row + picture-session line.
   bank in card and resolves); uncommitted local check of 1491.syx yields 100 programs; `cargo nextest run --workspace`
   (3080 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings` and `cargo fmt --check` green)
 - [x] Task 7 — guide/reference/pins/screenshot (`docs/guide/src/38-the-corgy.md` added with CORGY's face, patch-only deep parameters, single/double 16/8 voices, non-resonant VDF, 6-stage EGs, pitch/VDF MGs, `TakkaCorgy`, hybrid sample-bank provenance/CREDITS and non-affiliation disclaimer, `IMPORT SYSEX` (0x40/0x4C/0x50, 7-in-8, unique fallback names), save version 58 and deferred MIDI learn; `SUMMARY.md`, `01-what-it-is.md`, `02-install.md`, `04-the-face.md`, `05-the-three-cards.md`, `10-performance-row.md`, `14-midi.md`, `18-a-rack-of-devices.md`, `20-reference.md`, `23-pattern-grids.md`, `25-the-effects.md`, `27-the-poly-sampler.md`, `29-performance-templates.md`, `35-the-re-player.md` updated for the eleventh kind and seven chord faces; `check.sh` pins moved 10->11 kinds and six->seven chord faces with CORGY positive/gone guards; fresh `Xvfb :710` session on empty `/tmp/takka-guide-64-corgy` (`getdisplaygeometry` `2000 1400`, window `1960x1340`) retook `img/picker.png` (eleven rows ending `CORGY`) and added `img/corgy-face.png` at 980,904, pointer parked, uncropped; `img/README.md` rows and picture-session line updated; app PID 2619058 and Xvfb PID 2619025 killed, no owned process remains; `./docs/guide/check.sh` green; `cargo nextest run --workspace` (3080 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings` and `cargo fmt --check` green)
-- [ ] Task 8 — review, fixes, PR. Branch review (read-only reviewer, diff vs `main` `ecf073df`) findings and
+- [x] Task 8 — review, fixes, PR. Branch review (read-only reviewer, diff vs `main` `ecf073df`) findings and
   dispositions:
   - P1 `engine.rs` `CorVoice::set_override` (`set_amp_env`) resurrected a released voice and sustained forever when
     any ADSR dial moved during its release tail; fixed to gate the override on only while held (`owner.is_some()`),
@@ -396,4 +396,5 @@ PIDs, leave none running); add `img/README.md` row + picture-session line.
   - Reviewer process note: gates are to be rerun after acting on findings. Re-ran `cargo nextest run --workspace`
     (3085 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`, and
     `./docs/guide/check.sh` (all green); `graphify update .` run (no tracked graph changes). Commit
-    `fix(corgy): address branch review findings`; not pushed, PR not yet opened.
+    `fix(corgy): address branch review findings`; branch pushed and PR opened at
+    https://github.com/iansaiccount/takkaacid/pull/113 (working tree clean; no owned `takka-acid`/`Xvfb` processes remain).
