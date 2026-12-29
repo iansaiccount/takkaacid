@@ -290,6 +290,11 @@ mod tests {
                 assert!((key.height() - b.main_top.height()).abs() < 0.05);
                 assert!((key.center().y - b.main_bottom.center().y).abs() < 0.05);
                 assert!(b.main_bottom.contains_rect(*key));
+                assert!(
+                    (b.outer.bottom() - key.bottom() - section_box::SPARE_BOTTOM_INSET).abs()
+                        < 0.05,
+                    "the face keys bottom on the section spare line"
+                );
             }
             assert!((keys[0].left() - b.main_bottom.left()).abs() < 0.05);
             assert!((keys[count - 1].right() - b.main_bottom.right()).abs() < 0.05);

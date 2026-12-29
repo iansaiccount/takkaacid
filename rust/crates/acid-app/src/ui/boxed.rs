@@ -32,8 +32,10 @@ const LABEL_GAP: f32 = 8.0;
 const HEADING_INSET: f32 = 2.0;
 /// Design height of the spare keys under the heading (delay/compressor/vocoder).
 const SPARE_HEIGHT: f32 = 18.0;
-/// Design inset of the spare keys' bottom edge from the box's outer bottom: `PAD + 1.0` (4), which keeps them inside
-/// the inner edge and clear of the heading text while the spare's height grows upward.
+/// Design inset of the spare keys' bottom edge from the box's outer bottom for a mixer effects row or an LFO/ADSR box:
+/// `PAD + 1.0` (4), which keeps them inside the inner edge and clear of the heading text while the spare's height
+/// grows upward. The performance band's section boxes align their spares to the bottom row instead (a 10 design px
+/// inset), passing that to [`spare_key_at`]/[`spare_keys_at`].
 pub const SPARE_BOTTOM_INSET: f32 = PAD + 1.0;
 /// Design size of a boxed key's proportional legend.
 const KEY_LEGEND_SIZE: f32 = 10.0;
@@ -54,23 +56,46 @@ pub fn spare_width(heading_width: f32) -> f32 {
 }
 
 /// One spare key at `index` of three under a heading whose left edge is `left` and whose width is `heading_width`,
-/// for a box whose outer rect is `outer` and whose design unit is `unit`.
+/// for a box whose outer rect is `outer` and whose design unit is `unit`, bottoming `bottom_inset` design px above
+/// `outer.bottom()`.
 ///
-/// [`spare_keys`] builds its three from this, and a box that draws only one spare key at the same size and inset (the
-/// RANDOM box's MONO/POLY key) calls it with the heading width it shares with an LFO box.
-pub fn spare_key(outer: Rect, left: f32, heading_width: f32, unit: f32, index: usize) -> Rect {
+/// [`spare_keys_at`] builds its three from this, and a box that draws only one spare key at the same size (the RANDOM
+/// box's MONO/POLY key) calls it with the heading width it shares with an LFO box.
+pub fn spare_key_at(
+    outer: Rect,
+    left: f32,
+    heading_width: f32,
+    unit: f32,
+    index: usize,
+    bottom_inset: f32,
+) -> Rect {
     let height = SPARE_HEIGHT * unit;
     let width = spare_width(heading_width);
-    let bottom = outer.bottom() - SPARE_BOTTOM_INSET * unit;
+    let bottom = outer.bottom() - bottom_inset * unit;
     let top = bottom - height;
     let x = left + index as f32 * (width + theme::GAP);
     Rect::from_min_max(Pos2::new(x, top), Pos2::new(x + width, bottom))
 }
 
 /// The three small spare keys at the bottom-left of a box's heading column, for a box whose outer rect is `outer`,
-/// whose heading column is `heading` and whose design unit is `unit`.
-pub fn spare_keys(outer: Rect, heading: Rect, unit: f32) -> [Rect; 3] {
-    std::array::from_fn(|index| spare_key(outer, heading.left(), heading.width(), unit, index))
+/// whose heading column is `heading` and whose design unit is `unit`, bottoming `bottom_inset` design px above
+/// `outer.bottom()`.
+pub fn spare_keys_at(outer: Rect, heading: Rect, unit: f32, bottom_inset: f32) -> [Rect; 3] {
+    std::array::from_fn(|index| {
+        spare_key_at(
+            outer,
+            heading.left(),
+            heading.width(),
+            unit,
+            index,
+            bottom_inset,
+        )
+    })
+}
+
+/// The three small spare keys of an effects row or an LFO/ADSR box, at [`SPARE_BOTTOM_INSET`].
+fn spare_keys(outer: Rect, heading: Rect, unit: f32) -> [Rect; 3] {
+    spare_keys_at(outer, heading, unit, SPARE_BOTTOM_INSET)
 }
 
 /// The furniture of one boxed control row.
@@ -506,7 +531,14 @@ mod tests {
             );
             let heading = rects(outer).heading;
             for index in 0..3 {
-                let key = spare_key(outer, heading.left(), heading.width(), unit, index);
+                let key = spare_key_at(
+                    outer,
+                    heading.left(),
+                    heading.width(),
+                    unit,
+                    index,
+                    SPARE_BOTTOM_INSET,
+                );
                 assert!((key.height() - SPARE_HEIGHT * unit).abs() < 0.01);
                 assert!(
                     (outer.bottom() - key.bottom() - 4.0 * unit).abs() < 0.01,
@@ -520,6 +552,26 @@ mod tests {
             if (unit - 1.0).abs() < 0.001 {
                 let width = spare_width(heading.width());
                 assert!((width - 26.6).abs() < 0.05, "spare width {width}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_spare_key_bottoms_the_requested_design_inset_above_the_box() {
+        for unit in [0.65, 1.0, 1.6] {
+            let outer = Rect::from_min_size(
+                Pos2::new(10.0, 20.0),
+                egui::vec2(312.0 * unit, BOX_HEIGHT * unit),
+            );
+            let heading = rects(outer).heading;
+            for inset in [4.0, 10.0] {
+                for key in spare_keys_at(outer, heading, unit, inset) {
+                    assert!((key.height() - SPARE_HEIGHT * unit).abs() < 0.01);
+                    assert!(
+                        (outer.bottom() - key.bottom() - inset * unit).abs() < 0.01,
+                        "the spare bottoms {inset} design px above the box at {unit}x"
+                    );
+                }
             }
         }
     }

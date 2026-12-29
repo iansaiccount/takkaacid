@@ -115,16 +115,17 @@ pub fn layout(l: &layout::PanelLayout, kind: DeviceKind) -> RandomBoxLayout {
         | DeviceKind::RePlayer => Rect::NOTHING,
     };
     let mode = if kind.random_chords() {
-        // The mode key sits on the same baseline and has the same size as an LFO box's wave-selector spare
-        // key: a spare key split from an LFO heading column (the RANDOM box shares an LFO box's width), placed
-        // at the RANDOM heading column's bottom-left.
+        // The mode key has the same size as an LFO box's wave-selector spare key: a spare key split from an LFO
+        // heading column (the RANDOM box shares an LFO box's width), bottoming on the section's spare line so it
+        // aligns with the bottom row's `NOW`.
         let heading_width = boxed::heading_width(section.inner.width());
-        boxed::spare_key(
+        boxed::spare_key_at(
             section.outer,
             section.heading.left(),
             heading_width,
             unit,
             0,
+            section_box::SPARE_BOTTOM_INSET,
         )
     } else {
         Rect::NOTHING
@@ -132,12 +133,13 @@ pub fn layout(l: &layout::PanelLayout, kind: DeviceKind) -> RandomBoxLayout {
     let swap_reset = match kind {
         DeviceKind::Drums => {
             let heading_width = boxed::heading_width(section.inner.width());
-            boxed::spare_key(
+            boxed::spare_key_at(
                 section.outer,
                 section.heading.left(),
                 heading_width,
                 unit,
                 0,
+                section_box::SPARE_BOTTOM_INSET,
             )
         }
         DeviceKind::Acid

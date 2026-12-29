@@ -118,12 +118,17 @@ fn the_random_box_is_one_lfo_box_wide_and_two_tall_on_every_face() {
                 "{kind:?}: the mode key is not at the heading column's left"
             );
             assert!(
-                (b.outer.bottom()
-                    - b.mode.bottom()
-                    - (rows.lfo[0].area.bottom() - lfo_extras.bottom()))
-                .abs()
+                (rows.lfo[0].area.bottom() - lfo_extras.bottom() - boxed::SPARE_BOTTOM_INSET).abs()
                     < 0.01,
-                "{kind:?}: the mode key does not share the LFO spare key's bottom inset"
+                "{kind:?}: the LFO spare keeps its 4 design px bottom inset"
+            );
+            assert!(
+                (b.mode.bottom() - b.now.bottom()).abs() < 0.01,
+                "{kind:?}: the mode key does not bottom-align with NOW"
+            );
+            assert!(
+                (b.mode.bottom() - (b.outer.bottom() - 10.0)).abs() < 0.01,
+                "{kind:?}: the mode key's bottom is not 10 design px above the box"
             );
             assert!(
                 b.outer.contains_rect(b.mode) && b.heading.contains_rect(b.mode),
@@ -161,6 +166,10 @@ fn the_random_box_is_one_lfo_box_wide_and_two_tall_on_every_face() {
                     (b.swap_reset.width() - lfo_extras.width()).abs() < 0.01
                         && (b.swap_reset.height() - lfo_extras.height()).abs() < 0.01,
                     "DRUMS: RESET is not the LFO spare key's size"
+                );
+                assert!(
+                    (b.swap_reset.bottom() - b.swap.bottom()).abs() < 0.01,
+                    "DRUMS: RESET does not bottom-align with SWAP"
                 );
                 assert!(
                     !b.swap.intersects(b.now)
@@ -429,6 +438,10 @@ fn the_random_box_fits_its_band_and_clears_its_neighbours_at_every_scale() {
                     "{kind:?} at {window:?}: mode key is not the LFO spare key's size"
                 );
                 assert!(
+                    (b.mode.bottom() - b.now.bottom()).abs() < 0.05,
+                    "{kind:?} at {window:?}: mode key does not bottom-align with NOW"
+                );
+                assert!(
                     !b.mode.intersects(b.now)
                         && !b.mode.intersects(b.density)
                         && !b.mode.intersects(b.scale)
@@ -474,6 +487,10 @@ fn the_random_box_fits_its_band_and_clears_its_neighbours_at_every_scale() {
                         (b.swap_reset.width() - lfo_extras.width()).abs() < 0.05
                             && (b.swap_reset.height() - lfo_extras.height()).abs() < 0.05,
                         "DRUMS at {window:?}: RESET is not the LFO spare key's size"
+                    );
+                    assert!(
+                        (b.swap_reset.bottom() - b.swap.bottom()).abs() < 0.05,
+                        "DRUMS at {window:?}: RESET does not bottom-align with SWAP"
                     );
                     assert!(
                         !b.swap.intersects(b.now) && !b.swap.intersects(b.density),

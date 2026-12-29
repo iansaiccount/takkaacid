@@ -30,6 +30,11 @@ impl Column {
     }
 }
 
+/// Design inset of a section's spare keys from its outer bottom: the bottom row's large keys are 42 design px tall
+/// centred in the 62 px shared row, so their bottom sits `(PERFORM_ROW_HEIGHT - DIAL_BAND_HEIGHT) / 2` (10) above the
+/// outer bottom, and the heading spares share that line.
+pub const SPARE_BOTTOM_INSET: f32 = (layout::PERFORM_ROW_HEIGHT - boxed::DIAL_BAND_HEIGHT) / 2.0;
+
 /// The furniture of one section.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Section {
@@ -77,7 +82,7 @@ pub fn section_in(band: Rect, column: Column) -> Section {
         inner.min,
         Pos2::new(inner.left() + heading_width, inner.bottom()),
     );
-    let spares = boxed::spare_keys(outer, heading, unit);
+    let spares = boxed::spare_keys_at(outer, heading, unit, SPARE_BOTTOM_INSET);
     let box_unit = (outer.height() / (2.0 * boxed::BOX_HEIGHT)).max(0.0);
     let top_band = boxed::dial_band(Rect::from_min_size(
         outer.min,
@@ -216,8 +221,14 @@ mod tests {
                     "{column:?}: spare height"
                 );
                 assert!(
-                    (s.outer.bottom() - spare.bottom() - 4.0).abs() < 0.05,
-                    "{column:?}: spare bottom inset"
+                    (s.outer.bottom() - spare.bottom() - SPARE_BOTTOM_INSET).abs() < 0.05,
+                    "{column:?}: spare bottom inset is 10 design px"
+                );
+                // The bottom row's 42 px keys are centred in the 62 px shared row, so the spares bottom on their line.
+                let key_bottom = s.main_bottom.center().y + s.main_top.height() * 0.5;
+                assert!(
+                    (spare.bottom() - key_bottom).abs() < 0.05,
+                    "{column:?}: spare bottom aligns with the bottom-row key"
                 );
             }
             let width = (s.heading.width() - 2.0 * theme::GAP) / 3.0;
@@ -245,12 +256,18 @@ mod tests {
                         "{column:?}: spare height vs LFO"
                     );
                     assert!(
+                        (rows.lfo[0].area.bottom() - extra.bottom() - boxed::SPARE_BOTTOM_INSET)
+                            .abs()
+                            < 0.05,
+                        "{column:?}: the LFO spare keeps its 4 design px bottom inset"
+                    );
+                    assert!(
                         (s.outer.bottom()
                             - spare.bottom()
                             - (rows.lfo[0].area.bottom() - extra.bottom()))
                         .abs()
-                            < 0.05,
-                        "{column:?}: spare bottom inset vs LFO"
+                            > 1.5,
+                        "{column:?}: the section spare no longer shares the LFO's inset"
                     );
                 }
                 assert!(
@@ -258,6 +275,28 @@ mod tests {
                         < 0.05,
                     "{column:?}: heading column matches the LFO heading"
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn the_spares_align_with_the_bottom_row_keys_at_every_scale() {
+        assert!((SPARE_BOTTOM_INSET - 10.0).abs() < 0.01);
+        for factor in [0.65, 1.0, 1.6] {
+            let l = layout::layout(window(factor));
+            let band = l.perform_top.union(l.perform);
+            let rows = layout::perform_rows(band);
+            for column in Column::ALL {
+                let s = section(&l, column);
+                let unit = band.height() / layout::PERFORM_BAND_HEIGHT;
+                let key_height = boxed::DIAL_BAND_HEIGHT * unit;
+                let key_bottom = rows.shared.center().y + key_height * 0.5;
+                for spare in s.spares {
+                    assert!(
+                        (spare.bottom() - key_bottom).abs() < 0.05,
+                        "{column:?} at {factor}x: spare bottom vs bottom-row key"
+                    );
+                }
             }
         }
     }

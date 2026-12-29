@@ -86,7 +86,7 @@
 - [x] **Task 1:** Reflow layout bands (steps up, boxes always at drum band), make box layouts unconditional, draw
   `row_perform` in the roll-open branch; update all layout/face tests and add the roll-open boxes test; run gates;
   update Progress; commit `feat(ui): place the performance boxes at the drum band on every face`.
-- [ ] **Task 2:** Align the large boxes' spare-key bottoms with the bottom-row large keys (10 design px inset in
+- [x] **Task 2:** Align the large boxes' spare-key bottoms with the bottom-row large keys (10 design px inset in
   section boxes/random box, effect/mixer spares stay 4); update tests; run gates; update Progress; commit
   `fix(ui): align section spare keys with the bottom row keys`.
 - [ ] **Task 3:** Update guide prose and `docs/guide/check.sh` pins/gone guards for the new band positions, roll-open
@@ -116,5 +116,18 @@
   click GRID directly. Evidence: `cargo nextest run --workspace` 3143 passed (1 skipped);
   `cargo clippy --workspace --all-targets -- -D warnings` clean; `cargo fmt --check` clean. No spare-key alignment
   (Task 2), guide prose/pins (Task 3) or screenshots touched.
-- [ ] Task 2 — large-box spare keys align bottom with bottom-row large keys.
+- [x] Task 2 — large-box spare keys align bottom with bottom-row large keys.
+  `boxed` gained `spare_key_at`/`spare_keys_at` (a bottom-inset design-px parameter); `spare_keys` is now private
+  and keeps `boxed::SPARE_BOTTOM_INSET` (4) for the effect/LFO/mixer spares and the mixer lock row.
+  `section_box::SPARE_BOTTOM_INSET` is `(PERFORM_ROW_HEIGHT - DIAL_BAND_HEIGHT) / 2` = 10; `section_in` spares and
+  `random_box`'s mode/SWAP RESET keys use it, so COPY/PASTE/CHOPPER RESET, mode/SWAP RESET/drum RESET bottom-align with
+  CLEAR/REVERSE, NOW/SWAP and the device face keys (width 26.6, height 18 unchanged). Tests updated: `boxed`
+  (`a_spare_key_bottoms_the_requested_design_inset_above_the_box`), `section_box` (spare inset 10, alignment with the
+  bottom-row key line, new `the_spares_align_with_the_bottom_row_keys_at_every_scale`, LFO extras still 4), `device_box`
+  (`key_cells` bottom on the section line), `tests/pattern_box_live` (inset 10/top 40 and COPY/PASTE/RESET bottom ==
+  CLEAR/REVERSE bottom), `tests/random_box_live` (mode bottom == NOW, RESET bottom == SWAP, LFO spare inset 4),
+  `tests/device_box_live` (new `the_device_face_keys_bottom_align_with_the_section_spares_and_the_bottom_row` pinning
+  device keys at `outer.bottom - 10` and the LFO spare inset 4 at 0.65x/1.0x/1.6x). Evidence:
+  `cargo nextest run --workspace` 3146 passed (1 skipped); `cargo clippy --workspace --all-targets -- -D warnings`
+  clean; `cargo fmt --check` clean. No guide prose/pins (Task 3) or screenshots touched.
 - [ ] Task 3 — guide prose/pins updated; player check-in before photos.

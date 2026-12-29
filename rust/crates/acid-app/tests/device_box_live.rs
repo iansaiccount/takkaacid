@@ -897,3 +897,50 @@ fn the_drum_device_box_carries_the_kit_picker_and_transpose_selector() {
     );
     stop_learn(&ctx, &mut panel, &shared);
 }
+
+#[test]
+fn the_device_face_keys_bottom_align_with_the_section_spares_and_the_bottom_row() {
+    for factor in [0.65, 1.0, 1.6] {
+        let screen = Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * factor);
+        let l = layout(screen);
+        let band = acid_app::ui::layout::drum_boxes(&l);
+        let unit = band.height() / acid_app::ui::layout::PERFORM_BAND_HEIGHT;
+        let spare = section_box::section_in(band, Column::Pattern).spares[0];
+        let lfo_extras =
+            acid_app::ui::boxed::rects(acid_app::ui::layout::knob_rows(l.knobs.area).lfo[0].area)
+                .extras[0];
+        assert!(
+            (lfo_extras.height() - 18.0 * unit).abs() < 0.05,
+            "the LFO spare keeps its 18 design px height at {factor}x"
+        );
+        let lfo_box = acid_app::ui::layout::knob_rows(l.knobs.area).lfo[0].area;
+        assert!(
+            (lfo_box.bottom() - lfo_extras.bottom() - 4.0 * unit).abs() < 0.05,
+            "the LFO spare keeps its 4 design px bottom inset at {factor}x"
+        );
+        assert!(
+            (lfo_extras.height() - spare.height()).abs() < 0.05,
+            "the section spare keeps the same 18 px height as the LFO spare at {factor}x"
+        );
+        for (kind, count) in [
+            (DeviceKind::Sampler, 2),
+            (DeviceKind::PolySampler, 2),
+            (DeviceKind::RePlayer, 4),
+            (DeviceKind::Chopper, 2),
+        ] {
+            let b = device_box::layout(&l, kind);
+            for key in device_box::key_cells(&b, count) {
+                assert!(
+                    (key.bottom() - (b.outer.bottom() - 10.0 * unit)).abs() < 0.05,
+                    "{kind:?} at {factor}x: device key bottom {} is not 10 design px above the outer bottom {}",
+                    key.bottom(),
+                    b.outer.bottom()
+                );
+                assert!(
+                    (key.bottom() - spare.bottom()).abs() < 0.05,
+                    "{kind:?} at {factor}x: device key bottom does not align with the section spare"
+                );
+            }
+        }
+    }
+}

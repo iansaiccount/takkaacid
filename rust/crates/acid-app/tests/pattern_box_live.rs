@@ -313,6 +313,15 @@ fn copy_and_paste_are_the_first_two_spares_with_copy_text_collar_and_notice() {
         assert!(s.inner.contains_rect(b.paste));
         assert!((b.copy.width() - lfo[0].width()).abs() < 0.05);
         assert!((b.copy.height() - lfo[0].height()).abs() < 0.05);
+        for spare in [b.copy, b.paste, b.reset] {
+            assert!(
+                (spare.bottom() - b.clear.bottom()).abs() < 0.05
+                    && (spare.bottom() - b.reverse.bottom()).abs() < 0.05,
+                "{kind:?}: the spare does not bottom-align with CLEAR/REVERSE: {:?} vs {:?}",
+                spare,
+                b.clear
+            );
+        }
     }
     assert!(
         (b.copy.width() - 26.6).abs() < 0.1,
@@ -325,13 +334,13 @@ fn copy_and_paste_are_the_first_two_spares_with_copy_text_collar_and_notice() {
         b.copy.height()
     );
     assert!(
-        (b.outer.bottom() - b.copy.bottom() - 4.0).abs() < 0.1,
-        "spare bottom inset stays 4: {}",
+        (b.outer.bottom() - b.copy.bottom() - 10.0).abs() < 0.1,
+        "spare bottom inset is 10: {}",
         b.outer.bottom() - b.copy.bottom()
     );
     assert!(
-        (b.outer.bottom() - b.copy.top() - 22.0).abs() < 0.1,
-        "spare grows upward to top 34: {}",
+        (b.outer.bottom() - b.copy.top() - 28.0).abs() < 0.1,
+        "spare grows upward to top 40: {}",
         b.outer.bottom() - b.copy.top()
     );
 
