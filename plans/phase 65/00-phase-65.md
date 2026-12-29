@@ -17,4 +17,5 @@ and walks on release; the drum step sequencer revisit is in `plans/future/wishli
 The full design and builder-check rulings are in
 [`docs/superpowers/specs/2026-12-29-ux-tidy-up-design.md`](../../docs/superpowers/specs/2026-12-29-ux-tidy-up-design.md).
 
-Take [`01-ux-tidy-up.md`](01-ux-tidy-up.md) next.
+Take [`01-ux-tidy-up.md`](01-ux-tidy-up.md) next; its follow-up is
+[`02-spare-key-style.md`](02-spare-key-style.md).

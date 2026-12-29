@@ -461,3 +461,6 @@ guide and screenshot recipe.
   `./docs/guide/check.sh` green; `cargo nextest run --workspace` (3134 passed, 1 skipped), `cargo clippy --workspace
   --all-targets -- -D warnings`, `cargo fmt --check`.
 - [ ] Task 8 — branch review, fixes, PR.
+- [ ] Player layout feedback (2026-12-29): the COPY/PASTE spare-key style was requested throughout the other boxes'
+  bottom-left keys, with the keys made a little bigger for the hard-to-read font; tracked in
+  [`02-spare-key-style.md`](02-spare-key-style.md). Screenshots stay on hold until the player approves the layout.
