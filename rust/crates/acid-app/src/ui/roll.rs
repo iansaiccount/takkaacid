@@ -941,6 +941,7 @@ fn draw_length_header(
         painter,
         rects.display,
         &format!("{:02}", state.roll_step_length),
+        "",
         s,
         p,
     );

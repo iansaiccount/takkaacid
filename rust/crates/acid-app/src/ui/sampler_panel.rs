@@ -891,7 +891,7 @@ fn draw_zone(
             target: Some(target),
         },
         || zone_value_text(shared),
-        |painter, rect| display::paint_display(painter, rect, &text, s, p),
+        |painter, rect| display::paint_display(painter, rect, &text, "", s, p),
     );
     if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
         panel::learn_highlight(ui.painter(), cell, s, p, outline);

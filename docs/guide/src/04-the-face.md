@@ -31,8 +31,9 @@ adds another. [`18-a-rack-of-devices`](18-a-rack-of-devices.md) is that page.
   the page for them.
 - **The tempo stepper** beside the pattern readout: two stacked arrow keys (up and down, like the other arrow selectors)
   at the number's left, one BPM a press, with the number in its own recessed well and no plate border around the stepper.
-- **Two readouts** at the right: the pattern that is playing (`A1` … `H8`), and the tempo in BPM. Both are recessed
-  wells painted in the normal face font, and both answer the pointer: hover one and it says what it is.
+- **Two readouts** at the right: the pattern that is playing (`A1` … `H8`) beside a dim `PTN` caption, and the tempo
+  in BPM beside a dim `BPM` caption. Both are recessed wells painted in the normal face font — the value at the left,
+  its caption at the right — and both answer the pointer: hover one and it says what it is.
 
 The top band has no rule above or below it, and its controls sit clear of the corner screws.
 

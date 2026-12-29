@@ -1426,6 +1426,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         ui.painter(),
         panel::pattern_display_rect(l.top),
         &display::format_pattern(state.pattern_id),
+        "PTN",
         s,
         p,
     );
@@ -1433,6 +1434,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         ui.painter(),
         panel::tempo_display_rect(l.top),
         &display::format_tempo(state.tempo),
+        "BPM",
         s,
         p,
     );

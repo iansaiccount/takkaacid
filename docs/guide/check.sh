@@ -996,6 +996,11 @@ gone 'a small `-` and `+` stacked' "the guide gives the tempo its old minus and 
 gone 'small, stacked `-` and `+`' "the guide gives the tempo its old minus and plus keys"
 gone 'upper row' "the guide describes the old performance-band upper row"
 gone 'open middle' "the guide puts a control back in the open middle"
+# Phase 65 plan 04: the pattern and tempo readouts carry dim captions inside their wells — `PTN` beside the pattern id and
+# `BPM` beside the tempo number, value left and caption right — at the larger well legend size.
+for fact in 'dim `PTN` caption' 'dim `BPM` caption' 'the value at the left' 'its caption at the right'; do
+  grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
+done
 # Phase 65: the old switches and transport rows became one 32 px bottom action row of seven keys on every face, COPY and
 # PASTE moved into the PATTERN box's heading spares, SHUFFLE/CLEAR/REVERSE into its bottom row, the scale dial became a
 # sixteen-scale arrow picker, and the drum machine gained the three performance boxes, the kit picker, the filter picker,

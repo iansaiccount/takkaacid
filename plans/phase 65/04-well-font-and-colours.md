@@ -74,7 +74,7 @@ rule, and `BARS` (and the other pickers) must use the accent ink.
 
 ## Task list
 
-- [ ] **Task 1:** Raise well font sizing to 60 % in `arrow_selector::paint_well` and `display::paint_display`, add the
+- [x] **Task 1:** Raise well font sizing to 60 % in `arrow_selector::paint_well` and `display::paint_display`, add the
   `caption` parameter with `PTN`/`BPM` on the top readouts, update tests and the guide caption pin; run gates + guide
   check; update Progress; commit `feat(ui): larger well legends and PTN/BPM readout captions`.
 - [ ] **Task 2:** Add `arrow_selector::value_ink` and apply the accent/dim value-ink scheme to every picker and display
@@ -91,5 +91,19 @@ rule, and `BARS` (and the other pickers) must use the accent ink.
 
 ## Progress
 
-- [ ] Task 1 — larger well legends and PTN/BPM captions.
+- [x] Task 1 — larger well legends and PTN/BPM captions.
+  `arrow_selector::paint_well` and `display::paint_display` now size their base legend at 60 % of the well height (floor
+  `8.0 * scale` unchanged). `display::paint_display` takes `caption: &str`: non-empty trims the value and delegates to
+  `arrow_selector::paint_well` (value left in `p.text`, dim caption right, fitted together); empty keeps the centred value
+  in the same well at the larger font. `ui/mod.rs` passes `"PTN"` for the pattern readout and `"BPM"` for tempo;
+  sampler/PolySampler `ZONE`, FM/TEXZY `ALGO` and roll `LEN` pass `""`. Value colours are unchanged (plan Task 2 owns
+  the accent/dim scheme). Stale comments in `display.rs` and `arrow_selector.rs` updated. Tests: `ui/display.rs` asserts
+  60 % size for the centred empty-caption well and value-left/dim-caption-right in a shared 60 % font for a captioned
+  well; `tests/displays_live.rs` asserts the tempo well holds `130` and `BPM` (dim silk) and the pattern well holds `A1`
+  and `PTN` (dim silk). Guide: `04-the-face.md` readouts carry the dim `PTN`/`BPM` captions, value left and caption
+  right; `check.sh` pins the `dim PTN caption` and `dim BPM caption` phrases, `the value at the left` and
+  `its caption at the right`. Gates green from `rust/`: `cargo nextest run --workspace` (3138 passed, 1 skipped),
+  `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`; from repo root
+  `./docs/guide/check.sh` (guide: ok). No screenshots taken, `img/README.md` untouched, no `takka-acid` or `Xvfb`
+  launched.
 - [ ] Task 2 — unified picker value ink and neutral octave dimming.

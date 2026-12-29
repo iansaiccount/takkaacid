@@ -1,4 +1,4 @@
-//! The readout well: pattern id and tempo in the normal proportional face font.
+//! The readout well: pattern id and tempo in the normal proportional face font, with an optional dim caption.
 
 use acid_core::pattern::PatternId;
 use acid_core::timing::clamp_bpm;
@@ -17,14 +17,28 @@ pub fn format_tempo(bpm: f32) -> String {
     format!("{bpm:>3}")
 }
 
-/// The same digits, for call sites that want to reason about the label: the unit is *silkscreened beside*
-/// the window, never squeezed into its three characters.
+/// The same digits, for call sites that want to reason about the label: the unit is silkscreened inside the well as its
+/// dim caption, never squeezed into its three characters.
 pub fn format_tempo_with_unit(bpm: f32) -> String {
     format_tempo(bpm)
 }
 
-/// Paint `text` centred in a recessed well, in the normal proportional legend font fitted to the well's width.
-pub fn paint_display(painter: &Painter, rect: Rect, text: &str, scale: f32, p: &theme::Palette) {
+/// Paint `text` in a recessed well, in the normal proportional legend font fitted to the well's width. A non-empty
+/// `caption` is painted right-aligned in the dim silk, with the value left-aligned beside it through
+/// [`super::arrow_selector::paint_well`]; an empty caption keeps the value centred in the same well.
+pub fn paint_display(
+    painter: &Painter,
+    rect: Rect,
+    text: &str,
+    caption: &str,
+    scale: f32,
+    p: &theme::Palette,
+) {
+    let value = text.trim();
+    if !caption.is_empty() {
+        super::arrow_selector::paint_well(painter, rect, value, p.text, caption, scale, p);
+        return;
+    }
     painter.rect_filled(rect, 3.0 * scale, p.well);
     painter.rect_stroke(
         rect,
@@ -32,8 +46,7 @@ pub fn paint_display(painter: &Painter, rect: Rect, text: &str, scale: f32, p: &
         p.silkscreen_stroke(scale),
         egui::StrokeKind::Inside,
     );
-    let value = text.trim();
-    let base = theme::legend((rect.height() * 0.45).max(8.0 * scale));
+    let base = theme::legend((rect.height() * 0.60).max(8.0 * scale));
     let pad = 4.0 * scale;
     let font = super::boxed::fitted_font(painter, value, base, rect.width() - 2.0 * pad);
     painter.text(rect.center(), Align2::CENTER_CENTER, value, font, p.text);
@@ -61,22 +74,21 @@ mod tests {
         assert_eq!(format_pattern(PatternId { bank: 7, number: 7 }), "H8");
     }
 
-    /// The well paints its trimmed value once, as a proportional text shape centred in the well, with no bar shapes beyond
-    /// the well's own fill and outline.
-    #[test]
-    fn paint_display_paints_the_trimmed_value_as_centred_proportional_text() {
-        let well = Rect::from_min_size(Pos2::new(10.0, 20.0), egui::vec2(90.0, 36.0));
+    type PaintedText = (String, egui::FontId, egui::Color32, Rect);
+
+    /// Paint `text`/`caption` through a fresh egui context twice, so the second frame has real glyph metrics, and return
+    /// every text shape as `(text, font, colour, bounds)` plus every rect shape's rect.
+    fn paint(well: Rect, text: &str, caption: &str) -> (Vec<PaintedText>, Vec<Rect>) {
         let palette = &theme::BLACK;
         let mut painted = Vec::new();
-        // Two frames: the first warms egui's fonts, so the second has real glyph metrics for the fitted font.
         for _ in 0..2 {
             let ctx = egui::Context::default();
             let mut output = ctx.run_ui(
                 egui::RawInput {
-                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(200.0, 200.0))),
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(400.0, 200.0))),
                     ..Default::default()
                 },
-                |ui| paint_display(ui.painter(), well, " 99", 1.0, palette),
+                |ui| paint_display(ui.painter(), well, text, caption, 1.0, palette),
             );
             output.textures_delta.clear();
             painted = output
@@ -87,11 +99,7 @@ mod tests {
         }
         let mut texts = Vec::new();
         let mut others = Vec::new();
-        fn walk(
-            shape: &egui::Shape,
-            texts: &mut Vec<(String, egui::FontId, egui::Color32, Rect)>,
-            others: &mut Vec<Rect>,
-        ) {
+        fn walk(shape: &egui::Shape, texts: &mut Vec<PaintedText>, others: &mut Vec<Rect>) {
             match shape {
                 egui::Shape::Text(text) => texts.push((
                     text.galley.text().to_string(),
@@ -109,13 +117,23 @@ mod tests {
         for shape in &painted {
             walk(shape, &mut texts, &mut others);
         }
+        (texts, others)
+    }
+
+    /// With no caption the well paints its trimmed value centred, as one proportional text shape, with no bar shapes
+    /// beyond the well's own fill and outline.
+    #[test]
+    fn paint_display_paints_the_trimmed_value_as_centred_proportional_text() {
+        let well = Rect::from_min_size(Pos2::new(10.0, 20.0), egui::vec2(90.0, 36.0));
+        let palette = &theme::BLACK;
+        let (texts, others) = paint(well, " 99", "");
         assert_eq!(texts.len(), 1, "one value is painted: {texts:?}");
         let (value, font, color, bounds) = &texts[0];
         assert_eq!(value, "99", "the tempo's padding is trimmed");
         assert_eq!(font.family, egui::FontFamily::Proportional);
         assert!(
-            (font.size - well.height() * 0.45).abs() < 0.1,
-            "legend size at 45 % of the well: {font:?}"
+            (font.size - well.height() * 0.60).abs() < 0.1,
+            "legend size at 60 % of the well: {font:?}"
         );
         assert_eq!(*color, palette.text);
         assert!(
@@ -125,6 +143,49 @@ mod tests {
         assert!(
             bounds.width() <= well.width(),
             "the fitted value stays inside the well: {bounds:?} vs {well:?}"
+        );
+        assert!(
+            others.iter().all(|rect| *rect == well),
+            "only the well's own fill and outline are rect shapes: {others:?}"
+        );
+    }
+
+    /// A captioned well delegates to the arrow selector's well painter: the trimmed value sits left in the value ink and
+    /// the caption sits right in the dim silk, both at the same 60 % legend size.
+    #[test]
+    fn paint_display_with_a_caption_paints_value_left_and_dim_caption_right() {
+        let well = Rect::from_min_size(Pos2::new(10.0, 20.0), egui::vec2(140.0, 36.0));
+        let palette = &theme::BLACK;
+        let (texts, others) = paint(well, " A1", "PTN");
+        assert_eq!(
+            texts.len(),
+            2,
+            "a value and a caption are painted: {texts:?}"
+        );
+        let (value, value_font, value_color, value_bounds) = &texts[0];
+        let (caption, caption_font, caption_color, caption_bounds) = &texts[1];
+        assert_eq!(value, "A1");
+        assert_eq!(caption, "PTN");
+        assert_eq!(value_font.family, egui::FontFamily::Proportional);
+        assert!(
+            (value_font.size - well.height() * 0.60).abs() < 0.1,
+            "legend size at 60 % of the well: {value_font:?}"
+        );
+        assert_eq!(caption_font.size, value_font.size, "the pair shares a font");
+        assert_eq!(*value_color, palette.text);
+        assert_eq!(*caption_color, palette.silkscreen_dim);
+        assert!(
+            value_bounds.left() >= well.left() && value_bounds.right() < caption_bounds.left(),
+            "the value is left of the caption: {value_bounds:?} vs {caption_bounds:?}"
+        );
+        assert!(
+            caption_bounds.right() <= well.right(),
+            "the caption stays inside the well: {caption_bounds:?} vs {well:?}"
+        );
+        assert!(
+            (value_bounds.left() - well.left()).abs() > 1.0
+                && (well.right() - caption_bounds.right()).abs() > 1.0,
+            "both leave the well's padding: {value_bounds:?}, {caption_bounds:?} vs {well:?}"
         );
         assert!(
             others.iter().all(|rect| *rect == well),

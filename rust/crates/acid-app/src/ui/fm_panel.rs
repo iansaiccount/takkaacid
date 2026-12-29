@@ -137,7 +137,7 @@ fn draw_algo(
             target: Some(target),
         },
         || format!("Algorithm {} of {}", usize::from(before) + 1, ALGO_COUNT),
-        |painter, rect| display::paint_display(painter, rect, &text, s, p),
+        |painter, rect| display::paint_display(painter, rect, &text, "", s, p),
     );
     if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
         panel::learn_highlight(ui.painter(), cell, s, p, outline);
