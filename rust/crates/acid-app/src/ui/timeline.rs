@@ -748,7 +748,7 @@ pub fn auto_picker_key(area: Rect, s: f32, index: usize, total: usize) -> Rect {
     )
 }
 
-fn auto_visible_rows(area: Rect, s: f32) -> usize {
+pub fn auto_visible_rows(area: Rect, s: f32) -> usize {
     let panel = auto_panel_rect(area, s);
     (((panel.height() - AUTO_LIST_HEAD_H * s) / (AUTO_ROW_STRIDE * s)).floor() as usize).max(1)
 }
@@ -876,8 +876,10 @@ fn auto_editor_open(state: &PanelState, arrangement: &Arrangement) -> bool {
         .selected_device
         .or_else(|| view.lanes.first().map(|lane| lane.device));
     if view.env_view {
-        return device
-            .is_some_and(|device| arrangement.clip_ref_at(device, view.selected_bar).is_some());
+        return !view.env_picker_open
+            && device.is_some_and(|device| {
+                arrangement.clip_ref_at(device, view.selected_bar).is_some()
+            });
     }
     let owner = if view.selected_rack { None } else { device };
     let empty = match owner {
@@ -886,7 +888,7 @@ fn auto_editor_open(state: &PanelState, arrangement: &Arrangement) -> bool {
             .is_none_or(|track| track.automation.is_empty()),
         None => arrangement.rack_automation.is_empty(),
     };
-    !empty
+    !view.picker_open && !empty
 }
 
 /// Paint the timeline face. A control that asks `main` for something stores it on

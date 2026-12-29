@@ -514,31 +514,85 @@ fn env_view_keeps_tracks_painted_and_does_not_open_without_a_clip() {
     let a = area();
     let scale = s();
     let lanes = timeline::lanes_rect(a, scale);
-    assert_eq!(timeline::tracks_rect(a, scale, false), lanes);
-    let eighth = timeline::lane_rect(a, scale, 7, false);
-    assert!((eighth.height() - lanes.height() / 8.0).abs() < 0.05);
-    assert!(eighth.bottom() <= timeline::rack_row_rect(a, scale).top() + 0.01);
+    let full_eighth = timeline::lane_rect(a, scale, 7, false);
+    let placed = painted_text_rects(&out);
+    let label = placed
+        .iter()
+        .find(|(rect, text)| {
+            text.starts_with("ACID 8")
+                && rect.center().y > lanes.top()
+                && rect.center().y < lanes.bottom()
+        })
+        .unwrap_or_else(|| panic!("ACID 8 lane label missing: {placed:?}"));
+    assert!(
+        (label.0.center().y - full_eighth.center().y).abs() < 0.5,
+        "ACID 8 label is not at the full-height slot centre: {:?} vs {:?}",
+        label.0.center(),
+        full_eighth.center()
+    );
+    let pos = Pos2::new(
+        timeline::run_left(a, scale) + timeline::bar_width(scale) * 0.5,
+        full_eighth.center().y,
+    );
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        pos,
+        Modifiers::default(),
+    );
+    assert_eq!(panel.timeline_view.selected_device, Some(8));
 }
 
 #[test]
 fn env_picker_card_paints_the_clip_envelope_title() {
-    let (rack, mut panel, ctx, _edit) = env_setup();
+    let (mut rack, mut panel, ctx, _edit) = env_setup();
+    while rack.devices().len() < 8 {
+        rack.add(acid_app::device::DeviceKind::Acid)
+            .expect("room for eight");
+    }
     let shared = rack.state_arc();
     panel.timeline_view.env_view = true;
     panel.timeline_view.env_picker_open = true;
     fill(&rack, &mut panel);
     let out = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
-    let texts = painted_text(&out).join(" | ");
-    assert!(texts.contains("ACID 1 CLIP ENVELOPE"), "{texts}");
+    let texts = painted_text(&out);
+    let joined = texts.join(" | ");
+    assert!(joined.contains("ACID 1 CLIP ENVELOPE"), "{joined}");
+    let titles = texts
+        .iter()
+        .filter(|text| text.contains("CLIP ENVELOPE"))
+        .count();
+    assert_eq!(
+        titles, 1,
+        "CLIP ENVELOPE painted {titles} times; the strip panel must not paint under the card: {joined}"
+    );
     let a = area();
     let scale = s();
+    let lanes = timeline::lanes_rect(a, scale);
     let positions = painted_text_positions(&out);
     assert!(
         positions
             .iter()
-            .any(|(text, pos)| text.contains("CLIP ENVELOPE")
-                && pos.y < timeline::lanes_rect(a, scale).center().y),
+            .any(|(text, pos)| text.contains("CLIP ENVELOPE") && pos.y < lanes.center().y),
         "CLIP ENVELOPE title is not in the picker card header: {positions:?}"
+    );
+    let full_eighth = timeline::lane_rect(a, scale, 7, false);
+    let placed = painted_text_rects(&out);
+    let label = placed
+        .iter()
+        .find(|(rect, text)| {
+            text.starts_with("ACID 8")
+                && rect.center().y > lanes.top()
+                && rect.center().y < lanes.bottom()
+        })
+        .unwrap_or_else(|| panic!("ACID 8 lane label missing: {placed:?}"));
+    assert!(
+        (label.0.center().y - full_eighth.center().y).abs() < 0.5,
+        "ACID 8 label is not at the full-height slot centre: {:?} vs {:?}",
+        label.0.center(),
+        full_eighth.center()
     );
 }
 
@@ -581,8 +635,7 @@ fn the_clip_envelope_list_windows_to_the_selected_lane() {
     assert!(!texts.contains("ACID 1 CUT OFF"), "{texts}");
     let a = area();
     let scale = s();
-    let visible = ((timeline::auto_panel_rect(a, scale).height() - 24.0 * scale) / (20.0 * scale))
-        .floor() as usize;
+    let visible = timeline::auto_visible_rows(a, scale);
     assert!(visible >= 2);
     let first_shown = 4usize.saturating_sub(visible - 1);
     click_in(

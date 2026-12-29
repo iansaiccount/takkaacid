@@ -531,13 +531,15 @@ git commit -m "docs: guide for the song face layout and inline automation"
 Branch review (`phase 66`, `3c7cb080..259b4cdb`) found no Critical issues, two Important (I-1, I-2) and eight
 Minor (M-1..M-8); all applied in `fix(ui): keep lanes fixed under the picker and title the clip-envelope card`.
 
-- **I-1 — the `LANE` picker shrank the eight lanes.** `auto_editor_open` no longer ORs `view.picker_open`; it
-  is the automation/clip-envelope predicate only. Ruling: this steps away from the plan's Interfaces line
-  (`open when view.picker_open || !lanes.is_empty()`), because the lanes are fixed-height (only an open strip
-  shortens `tracks_rect`), `picker_card_rect` is centred in `lanes_rect` and needs no shortened lane region,
-  and the spec and guide both promise eight fixed slots. Cost if wrong: on a track whose automation lanes
-  are already open, opening the picker still shortens the lanes while the card is up (the picker branch
-  suppresses the strip). Test: `automation_live::lane_picker_does_not_shrink_the_eight_lanes`.
+- **I-1 — the `LANE` picker shrank the eight lanes.** `auto_editor_open` no longer ORs `view.picker_open`
+  into the open condition; lanes are full height exactly when no strip is drawn. (The first-round fix left
+  the automation branch returning `!empty` and the env branch returning `has_clip`, which still shortened
+  the lanes under either picker when its strip would have been drawn; corrected in the second review round
+  below.) Ruling: the lanes are fixed-height, `picker_card_rect` is centred in `lanes_rect` and needs no
+  shortened lane region, and the spec and guide both promise eight fixed slots. Tests:
+  `automation_live::lane_picker_does_not_shrink_the_eight_lanes` (no automation),
+  `automation_live::lane_picker_with_automation_keeps_the_lanes_full_height` (automation present), and
+  `clip_automation_live::env_picker_card_paints_the_clip_envelope_title` (env picker on a clip bar).
 - **I-2 — the `ENV` picker card was untitled and covered the strip's `CLIP ENVELOPE` title.** The env picker
   branch now paints the existing `{prefix} CLIP ENVELOPE` title in the card header and skips the strip panel
   while the picker is open, mirroring the automation card; the Task 2 ruling above is corrected. No new face
@@ -555,8 +557,8 @@ Minor (M-1..M-8); all applied in `fix(ui): keep lanes fixed under the picker and
   visible-row count and clicks a windowed row asserting `selected_lane` changes; added
   `clip_automation_live::the_clip_envelope_list_windows_to_the_selected_lane` for the clip-envelope list.
 - **M-5 — full-height lanes on a no-clip bar.** `clip_automation_live::env_view_keeps_tracks_painted_and_
-  does_not_open_without_a_clip` now asserts `tracks_rect(a, s, false) == lanes_rect(a, s)` and the eighth
-  lane keeps full height.
+  does_not_open_without_a_clip` covers the no-clip bar; its first-round height assertions were tautological
+  and were replaced with rendered-frame observations in the second review round below.
 - **M-6 — fewer than eight devices.** Added `timeline_live::fewer_than_eight_devices_show_only_their_lanes_
   and_ignore_other_slots` (two devices: no `ACID 3` text, clicking slot 5 leaves `selected_device` unchanged).
 - **M-7 — stale 34-target figure.** Corrected to 37 targets in the spec and this plan (Review Focus and
@@ -566,3 +568,40 @@ Minor (M-1..M-8); all applied in `fix(ui): keep lanes fixed under the picker and
 
 Gates after fixes: `cargo nextest run --workspace` (3161 passed, 1 skipped), `cargo clippy --workspace
 --all-targets -- -D warnings`, `cargo fmt --check`, `./docs/guide/check.sh` (`guide: ok`) all green.
+
+## Second review fixes
+
+Scoped re-review of `27388a65` found two P1s (P1-1, P1-2) and two P2s (P2-1, P2-2); all applied in
+`fix(ui): keep lanes full height under either picker card`.
+
+- **P1-1 — the lanes still shrank under either picker when its strip would have been drawn.**
+  `auto_editor_open` now requires the matching picker closed: env branch
+  `!view.env_picker_open && clip_ref_at(device, selected_bar).is_some()`, automation branch
+  `!view.picker_open && !empty`. Ruling: this supersedes the first-round I-1 wording, which only removed the
+  `picker_open` OR; the strip is suppressed while the card is up (both the `LANE` and `ENV` picker branches
+  paint the card in place of the strip), so lanes are now full height exactly when no strip is drawn —
+  including the `LANE` picker on a track with automation present and the `ENV` picker open on a clip bar.
+  Cost if wrong: none identified; the card is still centred in `lanes_rect` and the extra lane height is
+  exposed only when no strip exists.
+- **P1-2 — the I-1/M-5 height assertions were tautological.** Rewrote them to observe the rendered frame:
+  `painted_text_rects` asserts the `ACID 8` lane label sits at the full-height slot centre, and a click at
+  `lane_rect(a, s, 7, false).center()` with eight devices asserts `selected_device == Some(8)`. Covered:
+  `LANE` picker with automation present
+  (`automation_live::lane_picker_with_automation_keeps_the_lanes_full_height`), `LANE` picker with no
+  automation (`automation_live::lane_picker_does_not_shrink_the_eight_lanes`), `ENV` view no-clip
+  (`clip_automation_live::env_view_keeps_tracks_painted_and_does_not_open_without_a_clip`), and `ENV`
+  picker on a clip bar (`clip_automation_live::env_picker_card_paints_the_clip_envelope_title`). Pre-fix
+  check: the two picker-on-strip cases failed on `27388a65` (`ACID 8` label at y 444.2 vs full-height
+  526.8; 10 passed, 2 failed), then passed 12/12 with the fix.
+- **P2-1 — restated geometry constants in tests.** `auto_visible_rows` is now `pub`, called by
+  `automation_live::the_lane_list_windows_to_the_selected_lane` and
+  `clip_automation_live::the_clip_envelope_list_windows_to_the_selected_lane`; the duplicated 24/20
+  visible-row formula and the literal `20.0 * scale` lane threshold are gone (the strip test derives slot
+  height from `MAX_DEVICES`).
+- **P2-2 — strip title could paint under the env picker card.**
+  `clip_automation_live::env_picker_card_paints_the_clip_envelope_title` now asserts exactly one
+  `CLIP ENVELOPE` occurrence.
+
+Gates after second-round fixes: `cargo nextest run --workspace` (3162 passed, 1 skipped), `cargo clippy
+--workspace --all-targets -- -D warnings`, `cargo fmt --check`, `./docs/guide/check.sh` (`guide: ok`) all
+green.
