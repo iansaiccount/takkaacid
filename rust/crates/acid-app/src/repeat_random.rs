@@ -1,12 +1,14 @@
-//! `REPEAT RANDOM`: the live per-bar re-roll on every non-drum device.
+//! `REPEAT RANDOM`: the live per-bar re-roll on every device.
 //!
 //! A live mode: every `BARS`-th bar wrap the UI thread re-rolls the live pattern copy and publishes it, so the audio thread
 //! reads the new snapshot and song record captures the evolution on the timeline. The CHOPPER re-chops slices with its
 //! `AMOUNT` mutation; every other kind draws a whole fresh pattern through its own randomiser — `randomised` on the step
-//! face, `randomised_chords` in `POLY` or `randomised_mono` in `MONO` on a roll face — from the device's own `DENSITY`,
-//! `SCALE` and mode. Every bar in between plays the pattern unchanged. The roll runs on the UI thread, exactly like the
-//! RANDOMISE key, so the audio path still allocates nothing. The stored bank pattern is never written; turning the key off
-//! stops the roll and leaves the evolved pattern in place to keep or record.
+//! face, `randomised_chords` in `POLY` or `randomised_mono` in `MONO` on a roll face, and `randomised_hits` on the drum
+//! machine — from the device's own `DENSITY`, `SCALE` and mode. On the drum machine with `SWAP` lit, each cadence
+//! reshuffles the voice mapping instead and leaves the pattern alone. Every bar in between plays the pattern unchanged.
+//! The roll runs on the UI thread, exactly like the RANDOMISE key, so the audio path still allocates nothing. The stored
+//! bank pattern is never written; turning the key off stops the roll and leaves the evolved pattern in place to keep or
+//! record.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -42,6 +44,8 @@ enum Roll {
     Steps,
     /// The roll faces' roll: `randomised_chords` in `POLY`, `randomised_mono` in `MONO`.
     Chords,
+    /// The drum machine's hit roll: `randomised_hits`, or a mapping reshuffle when `SWAP` is lit.
+    Hits,
 }
 
 /// What one device's turn asked for.
@@ -72,11 +76,10 @@ impl Runner {
         let mut pump = Pump::default();
         for device in rack.devices() {
             let action = match device.kind().roll_face() {
-                // Drum hits are not scale-based and the grid has no room for the controls this round.
-                RollFace::NoBox => None,
                 RollFace::Slices => self.pump_device(device, seed, Roll::Slices),
                 RollFace::Steps => self.pump_device(device, seed, Roll::Steps),
                 RollFace::Chords => self.pump_device(device, seed, Roll::Chords),
+                RollFace::Hits => self.pump_device(device, seed, Roll::Hits),
             };
             match action {
                 Some(Action::Publish(number, pattern)) => pump.published.push((number, pattern)),
@@ -87,8 +90,9 @@ impl Runner {
         pump
     }
 
-    /// One non-drum device's turn: the live pattern follows the key and the bar line, and the bank is only read. At every
-    /// `BARS`-th bar wrap the device rolls the live pattern; the bars between play unchanged.
+    /// One device's turn: the live pattern follows the key and the bar line, and the bank is only read. At every
+    /// `BARS`-th bar wrap the device rolls the live pattern; the bars between play unchanged. A drum device with `SWAP`
+    /// lit reshuffles its mapping at the cadence and leaves the pattern alone.
     /// Answers with the exact `Arc<Pattern>` it published, or a commit on untick.
     fn pump_device(&mut self, device: &Device, seed: u64, roll: Roll) -> Option<Action> {
         let state = &device.state;
@@ -123,6 +127,10 @@ impl Runner {
             return None;
         }
         memory.bars_run = 0;
+        if matches!(roll, Roll::Hits) && state.drum_swap_mode() {
+            state.set_drum_mapping(randomise::shuffled_mapping(seed));
+            return None;
+        }
         let rolled = regenerate(*live, seed, roll, state);
         Some(publish(state, device.number, rolled))
     }
@@ -135,8 +143,8 @@ fn publish(state: &SharedState, number: usize, rolled: Pattern) -> Action {
     Action::Publish(number, arc)
 }
 
-/// The pattern a cadence bar rolls: the CHOPPER's slice mutation at `AMOUNT`, or a fresh pattern drawn from the device's
-/// own `DENSITY`, `SCALE` and roll mode.
+/// The pattern a cadence bar rolls: the CHOPPER's slice mutation at `AMOUNT`, a fresh pattern drawn from the device's
+/// own `DENSITY`, `SCALE` and roll mode, or the drum machine's hit roll at `DENSITY`.
 fn regenerate(live: Pattern, seed: u64, roll: Roll, state: &SharedState) -> Pattern {
     let density = state.random_density();
     match roll {
@@ -150,6 +158,7 @@ fn regenerate(live: Pattern, seed: u64, roll: Roll, state: &SharedState) -> Patt
                 randomise::randomised_mono(live, seed, density, state.random_scale())
             }
         },
+        Roll::Hits => randomise::randomised_hits(live, seed, density),
     }
 }
 

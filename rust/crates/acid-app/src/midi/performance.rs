@@ -667,7 +667,8 @@ impl PerformanceTarget {
             }
             | PerformanceTarget::Stretch { .. }
             | PerformanceTarget::RandomBox {
-                control: RandomBoxControl::RepeatRandom | RandomBoxControl::Mode,
+                control:
+                    RandomBoxControl::RepeatRandom | RandomBoxControl::Mode | RandomBoxControl::Swap,
                 ..
             }
             | PerformanceTarget::Lfo {
@@ -703,7 +704,7 @@ impl PerformanceTarget {
             | PerformanceTarget::BarBack
             | PerformanceTarget::BarForward
             | PerformanceTarget::RandomBox {
-                control: RandomBoxControl::Now,
+                control: RandomBoxControl::Now | RandomBoxControl::SwapReset,
                 ..
             } => TargetKind::Trigger,
         }
@@ -806,7 +807,11 @@ impl PerformanceTarget {
             | PerformanceTarget::Stretch { .. }
             | PerformanceTarget::RandomBox {
                 control:
-                    RandomBoxControl::RepeatRandom | RandomBoxControl::Mode | RandomBoxControl::Now,
+                    RandomBoxControl::RepeatRandom
+                    | RandomBoxControl::Mode
+                    | RandomBoxControl::Now
+                    | RandomBoxControl::Swap
+                    | RandomBoxControl::SwapReset,
                 ..
             }
             | PerformanceTarget::Lfo {
@@ -2781,7 +2786,9 @@ fn selector_len(state: &PerformanceState, bus: &BusState, target: PerformanceTar
             RandomBoxControl::RepeatRandom
             | RandomBoxControl::Now
             | RandomBoxControl::Density
-            | RandomBoxControl::Mode => 1,
+            | RandomBoxControl::Mode
+            | RandomBoxControl::Swap
+            | RandomBoxControl::SwapReset => 1,
         },
         PerformanceTarget::Lfo {
             control: LfoControl::Shape,
@@ -3011,6 +3018,20 @@ fn target_current(
                 } else {
                     0.0
                 }),
+                RandomBoxControl::Swap => match shared.kind {
+                    DeviceKind::Drums => Some(if shared.drum_swap_mode() { 1.0 } else { 0.0 }),
+                    DeviceKind::Acid
+                    | DeviceKind::Sampler
+                    | DeviceKind::PolySampler
+                    | DeviceKind::Fm
+                    | DeviceKind::Junior
+                    | DeviceKind::Texzy
+                    | DeviceKind::RePlayer
+                    | DeviceKind::Chopper
+                    | DeviceKind::Ceazy
+                    | DeviceKind::Corgy => None,
+                },
+                RandomBoxControl::SwapReset => None,
             }),
         PerformanceTarget::EffectKnob { scope, index } => {
             let index = usize::from(index);
@@ -3450,7 +3471,9 @@ fn apply_dial(
                 | RandomBoxControl::Bars
                 | RandomBoxControl::Now
                 | RandomBoxControl::Scale
-                | RandomBoxControl::Mode => {}
+                | RandomBoxControl::Mode
+                | RandomBoxControl::Swap
+                | RandomBoxControl::SwapReset => {}
             });
         }
         PerformanceTarget::EffectKnob { scope, index } => {
@@ -3661,7 +3684,9 @@ fn selector_next_index(
             RandomBoxControl::RepeatRandom
             | RandomBoxControl::Now
             | RandomBoxControl::Density
-            | RandomBoxControl::Mode => None,
+            | RandomBoxControl::Mode
+            | RandomBoxControl::Swap
+            | RandomBoxControl::SwapReset => None,
         },
         PerformanceTarget::Lfo {
             control: LfoControl::Dest,
@@ -3802,7 +3827,9 @@ fn apply_selector_index(
                 RandomBoxControl::RepeatRandom
                 | RandomBoxControl::Now
                 | RandomBoxControl::Density
-                | RandomBoxControl::Mode => {}
+                | RandomBoxControl::Mode
+                | RandomBoxControl::Swap
+                | RandomBoxControl::SwapReset => {}
             });
         }
         PerformanceTarget::Knob { .. }
@@ -4020,6 +4047,36 @@ fn apply_button(state: &PerformanceState, bus: &BusState, target: PerformanceTar
             }
             RandomBoxControl::Now => {
                 PerformanceState::request_scope(&state.randomise_request, device);
+            }
+            RandomBoxControl::Swap => {
+                for_each_device(state, bus, device, |shared| match shared.kind {
+                    DeviceKind::Drums => shared.set_drum_swap_mode(!shared.drum_swap_mode()),
+                    DeviceKind::Acid
+                    | DeviceKind::Sampler
+                    | DeviceKind::PolySampler
+                    | DeviceKind::Fm
+                    | DeviceKind::Junior
+                    | DeviceKind::Texzy
+                    | DeviceKind::RePlayer
+                    | DeviceKind::Chopper
+                    | DeviceKind::Ceazy
+                    | DeviceKind::Corgy => {}
+                });
+            }
+            RandomBoxControl::SwapReset => {
+                for_each_device(state, bus, device, |shared| match shared.kind {
+                    DeviceKind::Drums => shared.reset_drum_swap(),
+                    DeviceKind::Acid
+                    | DeviceKind::Sampler
+                    | DeviceKind::PolySampler
+                    | DeviceKind::Fm
+                    | DeviceKind::Junior
+                    | DeviceKind::Texzy
+                    | DeviceKind::RePlayer
+                    | DeviceKind::Chopper
+                    | DeviceKind::Ceazy
+                    | DeviceKind::Corgy => {}
+                });
             }
             RandomBoxControl::Bars | RandomBoxControl::Density | RandomBoxControl::Scale => {}
         },

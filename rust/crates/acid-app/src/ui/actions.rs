@@ -48,27 +48,37 @@ fn roll_for(
         RollFace::Slices => {
             randomise::randomised_slices(pattern, seed, density, pattern.grid.steps_per_bar())
         }
-        RollFace::Steps | RollFace::NoBox => randomise::randomised(pattern, seed, density, scale),
+        RollFace::Steps => randomise::randomised(pattern, seed, density, scale),
         RollFace::Chords => match mode {
             RandomMode::Poly => randomise::randomised_chords(pattern, seed, density, scale),
             RandomMode::Mono => randomise::randomised_mono(pattern, seed, density, scale),
         },
+        RollFace::Hits => randomise::randomised_hits(pattern, seed, density),
     }
 }
 
 /// Roll a fresh pattern for `shared` from `seed`, using that device's own kind, density, scale and roll mode.
 ///
 /// The one randomise rule shared by the face's `NOW` key and a learned MIDI `NOW` trigger: the seed is a parameter so a
-/// test can replay a roll, and the caller owns publishing the result.
-pub fn randomise_shared(shared: &SharedState, seed: u64) -> Pattern {
-    roll_for(
+/// test can replay a roll, and the caller owns publishing the result. On a drum device with `SWAP` lit, `NOW` reshuffles
+/// the voice mapping instead and answers `None`: the pattern is left alone and nothing is dirtied.
+pub fn randomise_shared(shared: &SharedState, seed: u64) -> Option<Pattern> {
+    let swap = match shared.kind.roll_face() {
+        RollFace::Hits => shared.drum_swap_mode(),
+        RollFace::Steps | RollFace::Slices | RollFace::Chords => false,
+    };
+    if swap {
+        shared.set_drum_mapping(randomise::shuffled_mapping(seed));
+        return None;
+    }
+    Some(roll_for(
         shared.kind,
         *shared.pattern(),
         seed,
         shared.random_density(),
         shared.random_scale(),
         shared.random_mode(),
-    )
+    ))
 }
 
 /// RANDOM: roll a fresh pattern from the clock's seed, then disarm a pending CLEAR.
@@ -78,7 +88,10 @@ pub fn randomise(state: &mut PanelState, shared: &SharedState) {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|elapsed| elapsed.as_nanos() as u64)
         .unwrap_or(1);
-    let rolled = randomise_shared(shared, seed);
+    let Some(rolled) = randomise_shared(shared, seed) else {
+        // SWAP mode reshuffled the drum mapping: the pattern did not move, so nothing is dirty and CLEAR stays armed.
+        return;
+    };
     state.pattern = Arc::new(rolled);
     shared.set_pattern(Arc::clone(&state.pattern));
     super::roll::cancel_step_entry(state);
@@ -239,9 +252,10 @@ mod tests {
                         density,
                         pattern.grid.steps_per_bar(),
                     ),
-                    DeviceKind::Acid | DeviceKind::Drums | DeviceKind::Sampler => {
+                    DeviceKind::Acid | DeviceKind::Sampler => {
                         randomise::randomised(pattern, seed, density, scale)
                     }
+                    DeviceKind::Drums => randomise::randomised_hits(pattern, seed, density),
                     DeviceKind::PolySampler
                     | DeviceKind::Fm
                     | DeviceKind::Junior

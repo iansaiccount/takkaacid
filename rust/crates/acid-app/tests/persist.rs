@@ -5826,9 +5826,30 @@ fn the_random_box_targets_round_trip_pin_their_bytes_and_keep_chopper_repeat_loa
         performance_from_saved(&clamped).bindings[0].target,
         PerformanceTarget::RandomBox {
             device: DeviceScope::Focused,
-            control: RandomBoxControl::Mode,
+            control: RandomBoxControl::SwapReset,
         }
     );
+
+    // No shipped template binds the drum SWAP controls; they are learnable targets only.
+    for template in acid_app::midi::templates::templates() {
+        for binding in template.bindings {
+            let target = match binding.target {
+                acid_app::midi::templates::TemplateTarget::Direct(target)
+                | acid_app::midi::templates::TemplateTarget::TrackAt { target, .. } => target,
+            };
+            assert!(
+                !matches!(
+                    target,
+                    PerformanceTarget::RandomBox {
+                        control: RandomBoxControl::Swap | RandomBoxControl::SwapReset,
+                        ..
+                    }
+                ),
+                "{} binds a drum SWAP control",
+                template.name
+            );
+        }
+    }
 
     // An older save's CHOPPER REPEAT target still decodes, still toggles REPEAT RANDOM, and reads distinctly from the
     // shared RANDOM box REPEAT RANDOM target.

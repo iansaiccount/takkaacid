@@ -164,8 +164,8 @@ catalogue! {
     OctaveDown => Tip { title: "OCT -", what: "Moves the whole pattern an octave down. Notes below the range play as rests.", shortcut: None },
     OctaveUp => Tip { title: "OCT +", what: "Moves the whole pattern an octave up. Notes above the range play as rests.", shortcut: None },
     Shuffle => Tip { title: "SHUFFLE", what: "Pushes every second step late as the knob comes up. LEARN can give it a controller.", shortcut: None },
-    Randomise => Tip { title: "NOW", what: "Generate a random pattern now: steps on the 303 and sampler, slices on the CHOPPER, and on the roll faces a chord progression in POLY or a single-note lead line in MONO. Accents and slides stay.", shortcut: Some("shift+R: generate a random pattern now") },
-    Density => Tip { title: "DENSITY", what: "How full NOW makes a pattern: sparse at the left, dense at the right. On a roll face in POLY it runs from a couple of chords up to one per grid cell; in MONO it sets how many cells hold a note.", shortcut: None },
+    Randomise => Tip { title: "NOW", what: "Generate a random pattern now: steps on the 303 and sampler, slices on the CHOPPER, hit masks on the DRUM machine, and on the roll faces a chord progression in POLY or a single-note lead line in MONO. Accents and slides stay.", shortcut: Some("shift+R: generate a random pattern now") },
+    Density => Tip { title: "DENSITY", what: "How full NOW makes a pattern: sparse at the left, dense at the right. On a roll face in POLY it runs from a couple of chords up to one per grid cell; in MONO it sets how many cells hold a note; on drums it is ignored while SWAP is lit.", shortcut: None },
     Scale => Tip { title: "SCALE", what: "Which notes NOW may use, rooted on C. Turning it never changes the pattern in front of you.", shortcut: None },
     /// The BPM readout.
     Tempo => Tip { title: "TEMPO", what: "How fast the sequencer runs, in BPM. Click it while LEARN is picking to teach a controller.", shortcut: Some("shift+up / down arrow: one BPM faster or slower") },
@@ -298,7 +298,7 @@ catalogue! {
     SampleQualityLive => Tip { title: "LIVE STRETCH", what: "LIVE stretch quality: the default and lighter-in-use WSOLA stretch engine per voice in the audio callback. The spectral workspace memory is still reserved per sample-player voice once the option exists (~0.6 MB each), so pick HI-Q when strings and pads matter more than CPU. With STRETCH off the sample plays as tape in either quality. Click to switch to HI-Q.", shortcut: None },
     SampleStretch => Tip { title: "STRETCH MODE", what: "When on, tempo sets the sample's duration while the keyboard, TUNING and transpose set its pitch, so a 1/16th sample stays a 1/16th at every tempo. The key reads TAPE while off and STRETCH while lit. The QUALITY key beside it picks LIVE or HI-Q; with STRETCH off the sample plays like tape in either quality: pitch and speed move together.", shortcut: None },
     ChopperSpeedMode => Tip { title: "SPEED MODE", what: "Tape-style SPEED mode: SPEED and the tempo repitch the break like a tape, so the note you play picks the slice rather than its pitch. Click to switch to STRETCH.", shortcut: None },
-    RepeatRandom => Tip { title: "REPEAT RANDOM", what: "When on, every BARS bars re-rolls the live pattern: the CHOPPER re-chops slices by AMOUNT, and the 303, sampler and roll faces roll a fresh pattern from the RANDOM box's DENSITY and SCALE, chords or a lead line by the roll mode. Bars in between play unchanged. Turning it off commits the evolved pattern like a hand edit, so it saves.", shortcut: Some("shift+N: toggle REPEAT RANDOM") },
+    RepeatRandom => Tip { title: "REPEAT RANDOM", what: "When on, every BARS bars re-rolls the live pattern: the CHOPPER re-chops slices by AMOUNT, the DRUM machine rolls its hit masks at DENSITY or reshuffles its voice mapping while SWAP is lit, and the 303, sampler and roll faces roll a fresh pattern from the RANDOM box's DENSITY and SCALE, chords or a lead line by the roll mode. Bars in between play unchanged. Turning it off commits the evolved pattern like a hand edit, so it saves.", shortcut: Some("shift+N: toggle REPEAT RANDOM") },
     RepeatRandomBars => Tip { title: "BARS", what: "How many bars pass between REPEAT RANDOM's rolls: one fires every bar, sixteen every sixteenth. Click the arrows to step from 1 to 16.", shortcut: None },
     ChopperAmount => Tip { title: "AMOUNT", what: "How much the RANDOM box's REPEAT RANDOM changes when it fires: at the left nothing moves, at the right every step re-rolls its slice and gate.", shortcut: None },
     ChopperReset => Tip { title: "RESET PATTERN", what: "Puts the pattern back to the whole break playing in order: slice 1 on cell 1, slice 2 on cell 2, and so on.", shortcut: None },
@@ -703,7 +703,9 @@ pub fn random_now_tip(kind: DeviceKind, mode: RandomMode) -> Tip {
                 "Generate a single-note lead line now: one note per cell at most, in the SCALE's notes, as full as DENSITY says. Accents and slides stay."
             }
         },
-        RollFace::NoBox => return Control::Randomise.tip(),
+        RollFace::Hits => {
+            "Generate a random drum hit pattern now: every voice has DENSITY's chance to strike each step, and accents on surviving hits stay. With SWAP lit, NOW reshuffles the voice mapping instead and leaves the pattern alone."
+        }
     };
     now_tip(what)
 }
@@ -725,7 +727,9 @@ pub fn random_density_tip(kind: DeviceKind, mode: RandomMode) -> Tip {
                 "How full NOW makes a single-note lead line in MONO: sparse at the left, dense at the right; 0 leaves one guaranteed note and 100% puts a note on every grid cell."
             }
         },
-        RollFace::NoBox => return Control::Density.tip(),
+        RollFace::Hits => {
+            "How full NOW and REPEAT RANDOM make a drum hit pattern: sparse at the left, dense at the right; 0 leaves one guaranteed KICK on step 1 and 100% strikes every voice on every step. Ignored while SWAP is lit."
+        }
     };
     density_tip(what)
 }
@@ -747,7 +751,9 @@ pub fn random_scale_tip(kind: DeviceKind, mode: RandomMode) -> Tip {
                 "Which notes NOW may use for the single-note lead line, rooted on C. Turning it never changes the pattern in front of you."
             }
         },
-        RollFace::NoBox => return Control::Scale.tip(),
+        RollFace::Hits => {
+            "The DRUM machine has no SCALE: its RANDOM box's third cell holds SWAP instead."
+        }
     };
     scale_tip(what)
 }
@@ -769,9 +775,29 @@ pub fn repeat_random_tip(kind: DeviceKind, mode: RandomMode) -> Tip {
                 "When on, every BARS bars re-rolls the live single-note lead line from the RANDOM box's DENSITY and SCALE. Bars in between play unchanged. Turning it off commits the evolved pattern like a hand edit, so it saves."
             }
         },
-        RollFace::NoBox => return Control::RepeatRandom.tip(),
+        RollFace::Hits => {
+            "When on, every BARS bars re-rolls the live drum hit pattern from DENSITY. Bars in between play unchanged. With SWAP lit, each cadence reshuffles the voice mapping instead and leaves the pattern alone; turning it off commits an evolved pattern like a hand edit, so it saves."
+        }
     };
     repeat_tip(what)
+}
+
+/// The drum machine's `SWAP` key: what it does lit and unlit, and how it changes `NOW` and `REPEAT RANDOM`.
+pub fn drum_swap_tip() -> Tip {
+    Tip {
+        title: "SWAP",
+        what: "When lit, NOW and each REPEAT RANDOM bar reshuffle the drum machine's voice mapping instead of rolling hits, and DENSITY is ignored. Each row plays its mapped voice until RESET or a song or device load.",
+        shortcut: None,
+    }
+}
+
+/// The drum machine's `RESET` key: restores the identity voice mapping and leaves `SWAP` as set.
+pub fn drum_swap_reset_tip() -> Tip {
+    Tip {
+        title: "SWAP RESET",
+        what: "Puts every drum row back on its own voice. SWAP stays as set, the pattern is untouched, and the mapping is not saved.",
+        shortcut: None,
+    }
 }
 
 /// The MONO/POLY key's words for its current `mode`: what that mode writes and what a click switches to.

@@ -60,14 +60,14 @@ pub enum DeviceKind {
     Corgy,
 }
 
-/// Which kind of roll a face's RANDOM box writes, which its hover help names. `NoBox` is the drum machine, which has
-/// no RANDOM box; its builders fall back to the generic catalogue words.
+/// Which kind of roll a face's RANDOM box writes, which its hover help names.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum RollFace {
     Steps,
     Slices,
     Chords,
-    NoBox,
+    /// The drum machine's hit roll: each step's sixteen voice bits at `DENSITY`, or a mapping reshuffle under `SWAP`.
+    Hits,
 }
 
 impl DeviceKind {
@@ -203,7 +203,7 @@ impl DeviceKind {
             | DeviceKind::RePlayer
             | DeviceKind::Ceazy
             | DeviceKind::Corgy => RollFace::Chords,
-            DeviceKind::Drums => RollFace::NoBox,
+            DeviceKind::Drums => RollFace::Hits,
         }
     }
 
@@ -212,7 +212,7 @@ impl DeviceKind {
     pub fn random_chords(self) -> bool {
         match self.roll_face() {
             RollFace::Chords => true,
-            RollFace::Steps | RollFace::Slices | RollFace::NoBox => false,
+            RollFace::Steps | RollFace::Slices | RollFace::Hits => false,
         }
     }
 

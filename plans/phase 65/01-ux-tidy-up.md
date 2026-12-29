@@ -416,7 +416,26 @@ guide and screenshot recipe.
   filter/mute/HIT/MIDI edits, RESET), `tests/performance_live.rs` and `tests/no_alloc.rs` (mapped render and MIDI paths
   allocate nothing). Gates green: `cargo nextest run --workspace` (3112 passed, 1 skipped), `cargo clippy --workspace
   --all-targets -- -D warnings`, `cargo fmt --check`.
-- [ ] Task 5 — drum hit rolls, REPEAT RANDOM/NOW wiring, learn targets and disabled DENSITY.
+- [x] Task 5 — drum hit rolls, REPEAT RANDOM/NOW wiring, learn targets and disabled DENSITY:
+  `RollFace::Hits` replaces `NoBox` for DRUMS and `ui::randomise::randomised_hits` rolls each step's sixteen hit bits at
+  `DENSITY` (1000-tick), keeps accents only on surviving hits, clears accents on cleared hits, keeps the 303 fields and
+  out-of-bar steps, and guarantees a plain `KICK` on step 0. `repeat_random::Runner` pumps drums: SWAP off publishes a
+  hit roll at the `BARS` cadence and commits on untick; SWAP on reshuffles `shuffled_mapping(seed)` at the cadence with
+  no publish/commit and leaves the pattern untouched. `actions::randomise_shared` answers `Option<Pattern>` so a drum
+  `NOW` with SWAP on reshuffles the mapping without dirtying or disarming CLEAR; the face `NOW` and the learned `NOW`
+  path in `main` share that branch. `RandomBoxControl` appended `Swap` (byte 6, label `SWAP`, toggle) and `SwapReset`
+  (byte 7, label `SWAP RESET`, trigger), resolved in `midi/performance` as drum-only and inert off drums, with saved
+  target bytes 0..5 pinned, bytes 6/7 round-tripping, unknown bytes clamping to `SwapReset`, and shipped templates
+  unchanged. `SWAP`/`RESET` now have learn outlines, picks and hover tips (`drum_swap_tip`/`drum_swap_reset_tip`), and
+  the drum `DENSITY` dial draws through `knob::knob_disabled` (dim face/caption, unlit arc, no drag/click/wheel) while
+  SWAP is lit, returning when SWAP turns off; learned/CC density writes still reach the stored value. Drum arms added
+  to `random_now_tip`/`random_density_tip`/`random_scale_tip`/`repeat_random_tip` and the static RANDOM control tips.
+  Ruling: `shift+N` (`dispatch::RepeatRandom`) now toggles REPEAT RANDOM on drums too, matching the face key and its
+  tip; `tests/shortcuts_live.rs` updated. Tests added/updated in `ui/randomise.rs`, `tests/perform_live.rs`,
+  `tests/repeat_random_live.rs`, `tests/random_box_live.rs`, `tests/performance_live.rs`, `tests/persist.rs`,
+  `tests/tips_live.rs`, `tests/shortcuts_live.rs` and `main.rs` (learned NOW). Gates green:
+  `cargo nextest run --workspace` (3125 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings`,
+  `cargo fmt --check`.
 - [ ] Task 6 — STEP entry on drums.
 - [ ] Task 7 — guide, pins, screenshots (after player layout check).
 - [ ] Task 8 — branch review, fixes, PR.

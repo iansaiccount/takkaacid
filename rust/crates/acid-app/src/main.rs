@@ -429,10 +429,13 @@ fn apply_randomise(
     seed: u64,
 ) {
     let selected = rack.selected() == index;
-    let rolled = Arc::new(panel_ui::actions::randomise_shared(
-        &rack.devices()[index].state,
-        seed,
-    ));
+    let Some(rolled) = panel_ui::actions::randomise_shared(&rack.devices()[index].state, seed)
+    else {
+        // A drum machine in SWAP mode reshuffled its mapping: the pattern did not move, so nothing is mirrored or
+        // dirtied and an armed CLEAR stays armed.
+        return;
+    };
+    let rolled = Arc::new(rolled);
     rack.devices()[index].state.set_pattern(Arc::clone(&rolled));
     if selected {
         panel.pattern = Arc::clone(&rolled);
@@ -4645,6 +4648,61 @@ mod tests {
             *rack.devices()[0].state.pattern(),
             first,
             "a fresh seed rolls a different pattern"
+        );
+    }
+
+    #[test]
+    fn a_learned_drum_now_rolls_hits_or_reshuffles_swap_without_dirtying() {
+        use acid_app::device::{DeviceKind, Rack};
+        use acid_core::drums::Drum;
+        use acid_core::pattern::{Grid, Pattern};
+
+        let mut rack = Rack::from_saved(&acid_app::persist::SavedState::default());
+        let index = rack.add(DeviceKind::Drums).unwrap();
+        let shared = Arc::clone(&rack.devices()[index].state);
+        let empty = Arc::new(Pattern::empty_in(Grid::Sixteenth));
+        shared.set_pattern(Arc::clone(&empty));
+        let bank_before = *rack.devices()[index].bank.current_pattern();
+        let mut panel = acid_app::ui::PanelState {
+            pattern: Arc::clone(&empty),
+            selected: 0,
+            ..Default::default()
+        };
+        panel.dirty = false;
+
+        // SWAP off: the learned NOW rolls hit masks at density 0 and marks the session dirty.
+        shared.set_random_density(0.0);
+        super::apply_randomise(&mut rack, &mut panel, index, 7);
+        assert_ne!(*shared.pattern(), *empty, "the drum hit roll landed");
+        assert_eq!(
+            shared.pattern().steps[0].hits,
+            Drum::Kick.bit(),
+            "density 0 leaves the guaranteed KICK"
+        );
+        assert!(panel.dirty, "a hit roll marks the session unsaved");
+        assert_eq!(shared.drum_mapping(), Drum::ALL);
+
+        // SWAP on: the learned NOW reshuffles the mapping, leaves the pattern and dirty bit alone.
+        shared.set_drum_swap_mode(true);
+        let before = *shared.pattern();
+        panel.dirty = false;
+        panel.clear_armed_at = Some(std::time::Instant::now());
+        super::apply_randomise(&mut rack, &mut panel, index, 7);
+        assert_eq!(*shared.pattern(), before, "SWAP NOW left the pattern alone");
+        assert_eq!(
+            shared.drum_mapping(),
+            acid_app::ui::randomise::shuffled_mapping(7),
+            "SWAP NOW reshuffled the mapping from the seed"
+        );
+        assert!(!panel.dirty, "SWAP NOW is not a saved edit");
+        assert!(
+            panel.clear_armed_at.is_some(),
+            "SWAP NOW leaves an armed CLEAR alone"
+        );
+        assert_eq!(
+            *rack.devices()[index].bank.current_pattern(),
+            bank_before,
+            "SWAP NOW never touches the bank"
         );
     }
 

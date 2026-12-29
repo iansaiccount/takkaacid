@@ -472,19 +472,9 @@ pub fn handle(
         }
         shortcuts::Shortcut::Clear => actions::clear(panel, shared, std::time::Instant::now()),
         shortcuts::Shortcut::Randomise => actions::randomise(panel, shared),
-        shortcuts::Shortcut::RepeatRandom => match panel.showing_kind() {
-            DeviceKind::Drums => {}
-            DeviceKind::Acid
-            | DeviceKind::Sampler
-            | DeviceKind::PolySampler
-            | DeviceKind::Fm
-            | DeviceKind::Junior
-            | DeviceKind::Texzy
-            | DeviceKind::Ceazy
-            | DeviceKind::Corgy
-            | DeviceKind::RePlayer
-            | DeviceKind::Chopper => actions::repeat_random(panel, shared),
-        },
+        shortcuts::Shortcut::RepeatRandom => {
+            actions::repeat_random(panel, shared);
+        }
         shortcuts::Shortcut::Grid => actions::grid(panel, shared),
         shortcuts::Shortcut::Reverse => actions::reverse(panel, shared),
         shortcuts::Shortcut::Learn => actions::learn_toggle(panel),

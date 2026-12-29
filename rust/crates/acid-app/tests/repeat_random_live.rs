@@ -84,7 +84,7 @@ fn expected_roll(
                 "Chopper rolls slices at AMOUNT; see chopper_bars_cadence_and_amount_apply_every_n_bars"
             )
         }
-        DeviceKind::Drums => panic!("Drums has no REPEAT RANDOM"),
+        DeviceKind::Drums => randomise::randomised_hits(live, seed, density),
     }
 }
 
@@ -126,7 +126,7 @@ fn focused_panel(rack: &Rack, index: usize) -> PanelState {
 }
 
 #[test]
-fn every_non_drum_kind_rerolls_at_a_bar_wrap_with_its_randomiser() {
+fn every_kind_rerolls_at_a_bar_wrap_with_its_randomiser() {
     for kind in DeviceKind::ALL {
         let start = start_pattern();
         let (rack, index) = rack_with(kind, start);
@@ -140,8 +140,18 @@ fn every_non_drum_kind_rerolls_at_a_bar_wrap_with_its_randomiser() {
         let published = run_bar(&rack, index, &mut runner, 42);
         match kind {
             DeviceKind::Drums => {
-                assert!(published.is_none(), "Drums publishes nothing");
-                assert_eq!(*state.pattern(), start, "Drums keeps its pattern");
+                let rolled =
+                    published.expect("the drum machine publishes its hit roll at the bar wrap");
+                assert_eq!(
+                    *rolled,
+                    randomise::randomised_hits(start, 42, 0.75),
+                    "DRUMS rolls hit masks at the mirrored density"
+                );
+                assert_eq!(
+                    *state.pattern(),
+                    *rolled,
+                    "the live pattern is the published drum roll"
+                );
             }
             DeviceKind::Acid | DeviceKind::Sampler => {
                 let rolled = published.expect("a step face publishes at the bar wrap");
@@ -845,4 +855,128 @@ fn the_repeat_random_toggle_and_bars_stepper_drive_state_on_every_face() {
             "{kind:?}: BARS continues one bar down"
         );
     }
+}
+
+#[test]
+fn drum_hit_rolls_keep_the_bank_until_untick_commits_the_evolved_pattern() {
+    let start = start_pattern();
+    let (mut rack, index) = rack_with(DeviceKind::Drums, start);
+    let number = rack.devices()[index].number;
+    let state = Arc::clone(&rack.devices()[index].state);
+    state.set_transport(Transport::Playing);
+    state.set_repeat_random(true);
+    state.set_random_density(0.75);
+    let mut runner = Runner::new();
+    let live = run_bar(&rack, index, &mut runner, 42).expect("the drum bar wrap publishes");
+    assert_eq!(*live, randomise::randomised_hits(start, 42, 0.75));
+    assert_eq!(
+        *rack.devices()[index].bank.current_pattern(),
+        start,
+        "the drum bank is untouched while REPEAT RANDOM is on"
+    );
+    assert_ne!(*live, start, "the hit roll changed the live pattern");
+
+    state.set_repeat_random(false);
+    let pump = runner.pump(&rack, 43);
+    assert_eq!(
+        pump.commits,
+        vec![number],
+        "unticking asks to commit the evolved drum pattern"
+    );
+    assert!(commit(&mut rack, number));
+    assert_eq!(*rack.devices()[index].bank.current_pattern(), *live);
+}
+
+#[test]
+fn drum_bars_cadence_rolls_hits_every_n_bars() {
+    let start = start_pattern();
+    let (rack, index) = rack_with(DeviceKind::Drums, start);
+    let state = &rack.devices()[index].state;
+    state.set_transport(Transport::Playing);
+    state.set_repeat_random(true);
+    state.set_repeat_random_bars(4);
+    state.set_random_density(0.5);
+    let mut runner = Runner::new();
+    for bar in 1..=3u64 {
+        assert!(
+            run_bar(&rack, index, &mut runner, bar).is_none(),
+            "bar {bar} between rolls publishes nothing"
+        );
+        assert_eq!(*state.pattern(), start, "bar {bar} plays unchanged");
+    }
+    let published = run_bar(&rack, index, &mut runner, 4).expect("the fourth wrap rolls hits");
+    assert_eq!(*published, randomise::randomised_hits(start, 4, 0.5));
+    assert_eq!(*state.pattern(), *published);
+}
+
+#[test]
+fn drum_repeat_random_with_swap_reshuffles_the_mapping_and_leaves_the_pattern_alone() {
+    let start = start_pattern();
+    let (rack, index) = rack_with(DeviceKind::Drums, start);
+    let state = &rack.devices()[index].state;
+    state.set_transport(Transport::Playing);
+    state.set_repeat_random(true);
+    state.set_repeat_random_bars(1);
+    state.set_random_density(1.0);
+    state.set_drum_swap_mode(true);
+    assert_eq!(state.drum_mapping(), acid_core::drums::Drum::ALL);
+    let mut runner = Runner::new();
+    let published = run_bar(&rack, index, &mut runner, 42);
+    assert!(published.is_none(), "SWAP mode publishes no hit roll");
+    assert_eq!(
+        *state.pattern(),
+        start,
+        "SWAP mode leaves the pattern alone"
+    );
+    assert_eq!(
+        state.drum_mapping(),
+        randomise::shuffled_mapping(42),
+        "the cadence reshuffled the mapping from its seed"
+    );
+    assert_eq!(
+        *rack.devices()[index].bank.current_pattern(),
+        start,
+        "the bank pattern is untouched"
+    );
+    // A permutation by construction: every voice once.
+    let mut seen = 0u32;
+    for drum in state.drum_mapping() {
+        let bit = 1u32 << drum.index();
+        assert_eq!(seen & bit, 0, "SWAP repeated a voice");
+        seen |= bit;
+    }
+    assert_eq!(seen, u32::from(u16::MAX));
+
+    // Unticking commits nothing because SWAP left the pattern equal to the bank.
+    state.set_repeat_random(false);
+    let pump = runner.pump(&rack, 43);
+    assert!(pump.commits.is_empty(), "no hit roll, no commit on untick");
+}
+
+#[test]
+fn drum_repeat_random_with_swap_honours_bars_and_resets_its_mapping_cadence() {
+    let start = start_pattern();
+    let (rack, index) = rack_with(DeviceKind::Drums, start);
+    let state = &rack.devices()[index].state;
+    state.set_transport(Transport::Playing);
+    state.set_repeat_random(true);
+    state.set_repeat_random_bars(4);
+    state.set_drum_swap_mode(true);
+    let mut runner = Runner::new();
+    for bar in 1..=3u64 {
+        assert!(run_bar(&rack, index, &mut runner, bar).is_none());
+        assert_eq!(
+            state.drum_mapping(),
+            acid_core::drums::Drum::ALL,
+            "bar {bar} leaves the identity mapping alone"
+        );
+        assert_eq!(*state.pattern(), start);
+    }
+    let _ = run_bar(&rack, index, &mut runner, 4);
+    assert_eq!(
+        state.drum_mapping(),
+        randomise::shuffled_mapping(4),
+        "the fourth wrap reshuffles the mapping"
+    );
+    assert_eq!(*state.pattern(), start);
 }

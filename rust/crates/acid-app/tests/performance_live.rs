@@ -706,3 +706,107 @@ fn drum_performance_targets_resolve_the_selected_rows_mapped_voice() {
     );
     assert_eq!(shared.drum_voice().index(), Drum::ALL.len() - 1);
 }
+
+#[test]
+fn drum_swap_and_reset_targets_toggle_reset_and_stay_inert_off_drums() {
+    use acid_app::midi::performance::{Binding, PerformanceMap};
+    use acid_app::persist::SavedState;
+    use acid_app::random_control::RandomBoxControl;
+    use acid_core::drums::Drum;
+
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let drum_index = rack.add(DeviceKind::Drums).expect("room for drums");
+    let acid_index = rack.add(DeviceKind::Acid).expect("room for acid");
+    let drum = Arc::clone(&rack.devices()[drum_index].state);
+    let acid = Arc::clone(&rack.devices()[acid_index].state);
+    let drum_scope = DeviceScope::Device(rack.devices()[drum_index].number);
+    let acid_scope = DeviceScope::Device(rack.devices()[acid_index].number);
+    let mut mapping = Drum::ALL;
+    mapping.rotate_right(3);
+    drum.set_drum_mapping(mapping);
+    acid.set_drum_mapping(mapping);
+
+    let bind = |cc, target| Binding {
+        input: MidiInput::Cc { channel: None, cc },
+        target,
+        source: None,
+    };
+    rack.performance().install(PerformanceMap {
+        template: None,
+        port_match: None,
+        note_focus: false,
+        bindings: vec![
+            bind(
+                1,
+                PerformanceTarget::RandomBox {
+                    device: drum_scope,
+                    control: RandomBoxControl::Swap,
+                },
+            ),
+            bind(
+                2,
+                PerformanceTarget::RandomBox {
+                    device: drum_scope,
+                    control: RandomBoxControl::SwapReset,
+                },
+            ),
+            bind(
+                3,
+                PerformanceTarget::RandomBox {
+                    device: acid_scope,
+                    control: RandomBoxControl::Swap,
+                },
+            ),
+            bind(
+                4,
+                PerformanceTarget::RandomBox {
+                    device: acid_scope,
+                    control: RandomBoxControl::SwapReset,
+                },
+            ),
+            bind(
+                5,
+                PerformanceTarget::RandomBox {
+                    device: drum_scope,
+                    control: RandomBoxControl::Density,
+                },
+            ),
+        ],
+    });
+    let bus = rack.hold();
+
+    // SWAP toggles on the press edge; a release leaves it as set.
+    let _ = send(rack.performance(), &bus, "controller", cc_event(0, 1, 127));
+    assert!(drum.drum_swap_mode(), "the learned SWAP target lit SWAP");
+    let _ = send(rack.performance(), &bus, "controller", cc_event(0, 1, 0));
+    assert!(
+        drum.drum_swap_mode(),
+        "releasing the SWAP controller does not toggle again"
+    );
+
+    // RESET restores identity and leaves SWAP lit.
+    let _ = send(rack.performance(), &bus, "controller", cc_event(0, 2, 127));
+    assert_eq!(drum.drum_mapping(), Drum::ALL, "RESET restored identity");
+    assert!(drum.drum_swap_mode(), "RESET left SWAP as set");
+
+    // The same targets on a non-drum device are inert.
+    acid.set_drum_swap_mode(true);
+    let _ = send(rack.performance(), &bus, "controller", cc_event(0, 3, 127));
+    assert!(acid.drum_swap_mode(), "SWAP is inert on a non-drum device");
+    let _ = send(rack.performance(), &bus, "controller", cc_event(0, 4, 127));
+    assert_eq!(
+        acid.drum_mapping(),
+        mapping,
+        "SWAP RESET is inert on a non-drum device"
+    );
+
+    // A learned DENSITY still writes stored density while SWAP is lit.
+    drum.set_random_density(0.1);
+    let _ = send(rack.performance(), &bus, "controller", cc_event(0, 5, 0));
+    let _ = send(rack.performance(), &bus, "controller", cc_event(0, 5, 127));
+    assert!(
+        drum.random_density() > 0.1,
+        "a learned density write reaches the stored value under SWAP: {}",
+        drum.random_density()
+    );
+}

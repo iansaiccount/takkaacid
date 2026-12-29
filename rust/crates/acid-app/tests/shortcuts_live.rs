@@ -144,7 +144,7 @@ fn shift_n_toggles_repeat_random_on_the_focused_device() {
     assert!(!shared.repeat_random(), "shift+N turns it off again");
     assert!(panel.dirty);
 
-    // A drum machine has no REPEAT RANDOM, so the chord leaves it off and the panel clean.
+    // The drum machine's RANDOM box has REPEAT RANDOM too, so the chord toggles it as on every other face.
     panel.dirty = false;
     panel.strip.cells = vec![StripCell {
         name: "DRUMS 1".to_string(),
@@ -160,8 +160,11 @@ fn shift_n_toggles_repeat_random_on_the_focused_device() {
         press(&mut panel, &shared, &mut bank, Key::N, true, false),
         Handled::Shortcut(Shortcut::RepeatRandom)
     );
-    assert!(!shared.repeat_random(), "DRUMS has no REPEAT RANDOM");
-    assert!(!panel.dirty);
+    assert!(
+        shared.repeat_random(),
+        "shift+N turns DRUMS REPEAT RANDOM on"
+    );
+    assert!(panel.dirty);
 }
 
 #[test]

@@ -225,7 +225,21 @@ pub(super) fn draw(
     draw_bars(kind, state, shared, ui, b, s, p);
 
     // DENSITY is how much of the pattern a roll fills: 0 leaves the one guaranteed step, 1 fills every step. It lives
-    // on the focused device's `SharedState`, so the dial reads and writes that device directly.
+    // on the focused device's `SharedState`, so the dial reads and writes that device directly. On DRUMS with SWAP lit
+    // the dial is greyed and face-inert: stored density is kept, and controllers and learns still write it.
+    let swap_lit = match kind {
+        DeviceKind::Drums => shared.drum_swap_mode(),
+        DeviceKind::Acid
+        | DeviceKind::Sampler
+        | DeviceKind::PolySampler
+        | DeviceKind::Fm
+        | DeviceKind::Junior
+        | DeviceKind::Texzy
+        | DeviceKind::Ceazy
+        | DeviceKind::Corgy
+        | DeviceKind::RePlayer
+        | DeviceKind::Chopper => false,
+    };
     let density_target = RandomBoxControl::Density.learn_target(face);
     let before_density = shared.random_density();
     let mut density = before_density;
@@ -236,7 +250,7 @@ pub(super) fn draw(
         &mut density
     };
     let caption = format!("{:.0}%", density_value.clamp(0.0, 1.0) * 100.0);
-    let response = perform_knob(
+    let response = perform_knob_enabled(
         ui,
         b.density,
         band_height,
@@ -245,6 +259,7 @@ pub(super) fn draw(
         &caption,
         density_value,
         p,
+        !swap_lit,
     );
     learn::hover_tip_value(
         &response,
@@ -275,7 +290,7 @@ pub(super) fn draw(
     }
 
     // A chopper has no scale — its RANDOM rolls slice notes — so its scale cell is the AMOUNT dial instead, while its
-    // RESET key lives in the PATTERN box. Drums have no scale or RANDOM box at all.
+    // RESET key lives in the PATTERN box. Drums have no scale: their scale cell holds SWAP.
     match kind {
         DeviceKind::Chopper => {
             draw_chopper_amount(state, shared, ui, b.scale, band_height, s, p);
@@ -317,16 +332,14 @@ pub(super) fn draw(
         if learning {
             let performance = Arc::clone(&state.performance);
             learn::pick(state, &performance, now_target);
-        } else if !matches!(kind, DeviceKind::Drums) {
-            // The drum machine's hit roll and SWAP branch are wired by the follow-up task; until then clicking NOW must
-            // not fall through to the 303's step randomiser.
+        } else {
             super::actions::randomise(state, shared);
         }
     }
 }
 
 /// The `SWAP` mode key on `DRUMS`: lit while swap mode is on, and a click toggles the device's runtime mode without
-/// dirtying the session. Learned as `RandomBox { control: Swap }` in the follow-up task.
+/// dirtying the session. Learnable as `RandomBox { control: Swap }`.
 fn draw_swap_key(
     state: &mut PanelState,
     shared: &SharedState,
@@ -336,6 +349,8 @@ fn draw_swap_key(
     p: &theme::Palette,
 ) {
     let lit = shared.drum_swap_mode();
+    let target = RandomBoxControl::Swap.learn_target(state.face_device());
+    let learning = learn::active(state.learn);
     let response = ui.interact(
         rect,
         ui.scope_id().with("random-swap"),
@@ -345,13 +360,22 @@ fn draw_swap_key(
     if response.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
-    if response.clicked() && !learn::active(state.learn) {
-        shared.set_drum_swap_mode(!lit);
+    learn::hover_tip(&response, state, tips::drum_swap_tip(), target);
+    if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
+        panel::learn_highlight(ui.painter(), rect, s, p, outline);
+    }
+    if response.clicked() {
+        if learning {
+            let performance = Arc::clone(&state.performance);
+            learn::pick(state, &performance, target);
+        } else {
+            shared.set_drum_swap_mode(!lit);
+        }
     }
 }
 
 /// The drum machine's `RESET` spare key: restores the identity voice mapping and leaves swap mode as set, without
-/// dirtying the session.
+/// dirtying the session. Learnable as `RandomBox { control: SwapReset }`.
 fn draw_swap_reset(
     state: &mut PanelState,
     shared: &SharedState,
@@ -360,6 +384,8 @@ fn draw_swap_reset(
     s: f32,
     p: &theme::Palette,
 ) {
+    let target = RandomBoxControl::SwapReset.learn_target(state.face_device());
+    let learning = learn::active(state.learn);
     let response = ui.interact(
         rect,
         ui.scope_id().with("random-swap-reset"),
@@ -369,8 +395,17 @@ fn draw_swap_reset(
     if response.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
-    if response.clicked() && !learn::active(state.learn) {
-        shared.reset_drum_swap();
+    learn::hover_tip(&response, state, tips::drum_swap_reset_tip(), target);
+    if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
+        panel::learn_highlight(ui.painter(), rect, s, p, outline);
+    }
+    if response.clicked() {
+        if learning {
+            let performance = Arc::clone(&state.performance);
+            learn::pick(state, &performance, target);
+        } else {
+            shared.reset_drum_swap();
+        }
     }
 }
 
@@ -702,15 +737,43 @@ pub(super) fn perform_knob(
     value: &mut f32,
     p: &theme::Palette,
 ) -> egui::Response {
+    perform_knob_enabled(ui, cell, band_height, s, id, label, value, p, true)
+}
+
+/// The same dial, enabled or drawn dimmed and face-inert: the drum `DENSITY` dial while `SWAP` is lit is the disabled
+/// form.
+#[allow(clippy::too_many_arguments)]
+fn perform_knob_enabled(
+    ui: &mut egui::Ui,
+    cell: egui::Rect,
+    band_height: f32,
+    s: f32,
+    id: &str,
+    label: &str,
+    value: &mut f32,
+    p: &theme::Palette,
+    enabled: bool,
+) -> egui::Response {
     let face = knob::small_face(cell, band_height, s);
     let mut cell_ui = ui.new_child(egui::UiBuilder::new().max_rect(face.rect));
     cell_ui.set_clip_rect(cell);
-    knob::knob(
-        &mut cell_ui,
-        egui::Id::unique(id),
-        label,
-        value,
-        face.diameter,
-        p,
-    )
+    if enabled {
+        knob::knob(
+            &mut cell_ui,
+            egui::Id::unique(id),
+            label,
+            value,
+            face.diameter,
+            p,
+        )
+    } else {
+        knob::knob_disabled(
+            &mut cell_ui,
+            egui::Id::unique(id),
+            label,
+            *value,
+            face.diameter,
+            p,
+        )
+    }
 }

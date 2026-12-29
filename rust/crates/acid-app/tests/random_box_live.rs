@@ -1684,3 +1684,162 @@ fn the_drum_random_box_toggles_swap_and_resets_the_mapping_without_dirtying() {
     );
     assert!(!shared.drum_swap_mode(), "clicking SWAP again turns it off");
 }
+
+#[test]
+fn the_drum_density_dial_is_dimmed_and_face_inert_while_swap_is_lit() {
+    let screen_rect = design_screen();
+    let l = layout(screen_rect);
+    let b = random_box::layout(&l, DeviceKind::Drums);
+    let ctx = Context::default();
+    let (mut panel, shared) = face(DeviceKind::Drums);
+    shared.set_random_density(0.25);
+    shared.set_drum_swap_mode(true);
+    run_in(&ctx, screen_rect, &mut panel, &shared, vec![]);
+
+    let before = shared.random_density();
+    panel.dirty = false;
+    drag(
+        &ctx,
+        screen_rect,
+        &mut panel,
+        &shared,
+        b.density.center(),
+        30.0,
+    );
+    assert_eq!(
+        shared.random_density(),
+        before,
+        "a face drag cannot turn the density dial while SWAP is lit"
+    );
+    click_in(
+        &ctx,
+        screen_rect,
+        &mut panel,
+        &shared,
+        b.density.center(),
+        Modifiers::default(),
+    );
+    wheel_in(
+        &ctx,
+        screen_rect,
+        &mut panel,
+        &shared,
+        b.density.center(),
+        120.0,
+    );
+    assert_eq!(
+        shared.random_density(),
+        before,
+        "click and wheel cannot move the density dial while SWAP is lit"
+    );
+    assert!(!panel.dirty, "the inert dial marks nothing dirty");
+
+    // The caption is drawn in the dim legend colour while SWAP is lit.
+    let dimmed = frame_at(&ctx, screen_rect, &mut panel, &shared);
+    assert!(
+        painted_text_colours(&dimmed).iter().any(|(text, colour)| {
+            text.ends_with('%') && *colour == theme::BLACK.silkscreen_dim
+        }),
+        "the disabled density caption is dimmed"
+    );
+
+    // Turning SWAP off returns the dial: normal caption and drag.
+    shared.set_drum_swap_mode(false);
+    let normal = frame_at(&ctx, screen_rect, &mut panel, &shared);
+    assert!(
+        painted_text_colours(&normal)
+            .iter()
+            .any(|(text, colour)| { text.ends_with('%') && *colour == theme::BLACK.silkscreen }),
+        "the density caption returns to the normal legend colour"
+    );
+    drag(
+        &ctx,
+        screen_rect,
+        &mut panel,
+        &shared,
+        b.density.center(),
+        30.0,
+    );
+    assert!(
+        shared.random_density() > before,
+        "the density dial turns again once SWAP is off: {}",
+        shared.random_density()
+    );
+    assert!(panel.dirty);
+}
+
+#[test]
+fn the_drum_swap_and_reset_keys_wear_learn_outlines_pick_targets_and_do_not_act_while_choosing() {
+    use acid_app::random_control::RandomBoxControl;
+    use acid_app::ui::learn::{self, Step};
+    use acid_core::drums::Drum;
+
+    let screen_rect = design_screen();
+    let l = layout(screen_rect);
+    let s = scale(screen_rect);
+    let target_colour = theme::palette(acid_app::device::Scheme::Black).learn_target;
+    let ctx = Context::default();
+    let (mut panel, shared) = face(DeviceKind::Drums);
+    let b = random_box::layout(&l, DeviceKind::Drums);
+    let mut mapping = Drum::ALL;
+    mapping.rotate_right(2);
+    shared.set_drum_mapping(mapping);
+
+    for (control, rect, at) in [
+        (RandomBoxControl::Swap, b.swap, b.swap.center()),
+        (
+            RandomBoxControl::SwapReset,
+            b.swap_reset,
+            b.swap_reset.center(),
+        ),
+    ] {
+        let target = control.learn_target(panel.face_device());
+        learn::cancel(&panel.performance);
+        panel.learn = Step::Choosing;
+        let frame = run_frame(
+            &ctx,
+            screen_rect,
+            &mut panel,
+            &shared,
+            vec![Event::PointerMoved(rect.center())],
+        );
+        let bounds = panel::learn_highlight_bounds(rect, s);
+        assert!(
+            painted_strokes(&frame).iter().any(|(drawn, stroke)| {
+                stroke.color == target_colour
+                    && (drawn.center() - bounds.center()).length() < 1.0
+                    && (drawn.width() - bounds.width()).abs() < 1.0
+                    && (drawn.height() - bounds.height()).abs() < 1.0
+            }),
+            "{control:?} wears a learn outline while choosing"
+        );
+        panel.dirty = false;
+        click_in(
+            &ctx,
+            screen_rect,
+            &mut panel,
+            &shared,
+            at,
+            Modifiers::default(),
+        );
+        assert_eq!(
+            panel.learn,
+            Step::Listening(target),
+            "{control:?} picks its RANDOM box target"
+        );
+        assert!(panel.performance.learning());
+        assert!(
+            !shared.drum_swap_mode(),
+            "{control:?}: the learn click did not toggle SWAP"
+        );
+        assert_eq!(
+            shared.drum_mapping(),
+            mapping,
+            "{control:?}: the learn click did not reset the mapping"
+        );
+        assert!(
+            !panel.dirty,
+            "{control:?}: a learn pick marks nothing dirty"
+        );
+    }
+}
