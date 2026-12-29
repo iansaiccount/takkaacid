@@ -1,0 +1,107 @@
+# Performance boxes always at the drum band, keyboard/roll moved up, roll keeps boxes, aligned spares — plan 08
+
+> Follow-up to plans [`01`](01-ux-tidy-up.md)–[`07`](07-mute-solo-clicks.md), requested by the player during the layout
+> review. Branch `ux-tidy-up`; no push to `main`. Screenshots stay on hold until the player checks in/approves the new
+> layout; after approval the guide pictures are retaken again.
+
+## What is wrong today
+
+- `DEVICE`, `PATTERN` and `RANDOM` sit at `y 327..439` on non-drum faces and only at `layout::drum_boxes`
+  (`y 499..611`) on drums. There is an 88 px empty band under the non-drum step row.
+- When the mini piano roll is clicked (`state.roll`, `roll_open`), `draw_panel` draws only `roll::draw` over
+  `roll_area` (`y 151..529`) and skips the three boxes, so they disappear while the editor is open.
+- In the large boxes the bottom-left spare keys (`COPY`/`PASTE`/CHOPPER `RESET`, `RANDOM` mode/`SWAP RESET`, drum
+  `RESET`) bottom out at `outer.bottom - 4` design px while the bottom-row large keys (`CLEAR`/`REVERSE`, `NOW`/`SWAP`,
+  device face keys) are centred in the 62 px shared row and bottom out at `outer.bottom - 10` (42 px keys in 62 px row).
+  The player wants the bottom borders aligned.
+
+## Design
+
+### Bands and box placement
+
+- Keep the panel 980 × 670 and the bottom action row at `617..649`. New five `BANDS_PX` (top to bottom):
+  - top `(87, 143)` (unchanged)
+  - knobs `(151, 315)` (unchanged)
+  - **steps** `(409, 489)` — the keyboard / mini piano roll moves up 40 design px, keeps its 80 px height, and ends
+    10 px above the boxes, the same 10 px gap the drum grid keeps above the boxes;
+  - **perform / boxes** `(499, 611)` — the three boxes always live here, identical to `drum_boxes(l)` (112 px, 6 px above
+    the action row);
+  - actions `(617, 649)` (unchanged).
+- `layout()` maps band 2 to `l.steps` and band 3 to `perform_rows` → `l.perform_top`/`l.perform`; `PERFORM_BAND_HEIGHT`
+  is derived from `BANDS_PX[3]` (112) and `STEP_BAND_HEIGHT` from `BANDS_PX[2]` (80). `drum_boxes(l)` returns
+  `l.perform_top.union(l.perform)` (the same `499..611` at design), so drums and every other face share one band.
+- `section_box::section(l, column)` lays sections in `drum_boxes(l)`; `device_box`/`pattern_box`/`random_box` stop
+  choosing a band by kind (both branches are now the same) and use `layout::drum_boxes(l)`/`section_box::section`
+  unconditionally. Box-internal geometry is unchanged.
+- `roll_area(l)` stays `knobs.area.top` to `steps.bottom` → `151..489` at design (338 px tall), which now stops above
+  the boxes. There is no change to `roll` layout maths.
+- **Roll editor keeps the boxes:** the `roll_open` branch of `draw_panel` draws `roll::draw` over `roll_area` and then
+  calls `row_perform::draw(state, shared, ui, &l, s, p)`. The boxes remain visible, interactive and hit-testable while
+  the mini roll is expanded; `face::step_row` remains skipped while roll is open. (On drums the grid and boxes already
+  coexist; mixer/timeline are separate full views and unchanged.)
+- All faces keep their existing faces/controls; only the band positions and roll-open box draw change.
+
+### Bottom-left spare alignment in the large boxes
+
+- The large boxes' bottom-row keys are 42 design px tall centred in the 62 px shared row, so their bottom is
+  `outer.bottom - (PERFORM_ROW_HEIGHT - boxed::DIAL_BAND_HEIGHT)/2` = `outer.bottom - 10` design px (unchanged).
+- Move the **section boxes' spare keys** up so their bottom border shares that line:
+  - add a `pub(super)`/`pub` bottom-inset parameter helper in `boxed` (e.g. `spare_key_at`/`spare_keys_at`) so effect
+    boxes keep `boxed::SPARE_BOTTOM_INSET = 4` (and the mixer lock-row inset stays 4), while
+    `section_box::section_in` and `random_box`'s heading spares use the 10 design px bottom inset above.
+  - `section_box::section_in` spares (`COPY`/`PASTE`/CHOPPER `RESET`) and `random_box` mode/`SWAP RESET`/drum `RESET`
+    keys therefore bottom-align with `CLEAR`/`REVERSE`, `NOW`/`SWAP` and the device face keys; no change to their
+    width/height (26.6 × 18 design px) or top anchoring.
+  - Effects-box/LFO/mixer spare keys and their 4 px inset are untouched.
+
+### Guide and pins
+
+- Update guide prose/pins for: five bands with the boxes at `499..611` on every face, keyboard/mini roll moved up to
+  `409..489`, 10 px gap above the boxes, expanded roll editor keeping the boxes visible, and the aligned spare-key
+  bottom in the large boxes. Check `04-the-face`, `10-performance-row`, `18-a-rack-of-devices`, `20-reference`,
+  `22-the-drum-machine`, `24-the-mixer`, `26-the-sampler`, `27-the-poly-sampler`, `28-the-fm-machine`,
+  `30-song-and-timeline`, `32-the-texzy`, `35-the-re-player`, `36-the-chopper`, `37-the-ceazy`, `38-the-corgy`,
+  `docs/guide/check.sh` pins/gone guards. Screenshots and `img/README.md` stay untouched until the player approves
+  the layout.
+
+## Tests
+
+- `ui/layout.rs` / `tests/panel_layout.rs`: five bands order/top-bottom (`top 87..143`, `knobs 151..315`,
+  `steps 409..489`, `boxes 499..611`, `actions 617..649`); `steps.bottom == drum_boxes.top - 10`; boxes band equals
+  `l.perform_top.union(l.perform)` and `drum_boxes(l)`; `roll_area` is `151..489`, contains knobs+steps and does not
+  intersect boxes/actions; bands clear screws at 0.65×/1.0×/1.6×.
+- `ui/section_box.rs`, `ui/device_box.rs`, `ui/pattern_box.rs`, `ui/random_box.rs`, `tests/*_live.rs`: box layouts
+  at the new band; live tests deriving rects from layout still pass; add a live test on a roll face (e.g.
+  PolySampler) that clicking the mini preview expands the roll while `DEVICE`, `PATTERN`, `RANDOM` titles/controls stay
+  painted and interactive (e.g. clicking a box control while roll is open works); update the existing
+  `grid_and_paste_while_the_roll_is_open_are_undoable` if grid is now directly clickable.
+- Spare alignment tests: `section_box` spares bottom == large key bottom (outer.bottom - 10 design px) on every face;
+  `pattern_box_live` COPY/PASTE/RESET bottom aligns with CLEAR/REVERSE; `random_box_live` mode/SWAP RESET/RESET bottom
+  aligns with NOW/SWAP; effect-box spares and mixer lock inset remain 4 design px.
+- Gates: `cargo nextest run --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`,
+  `cargo fmt --check`; `./docs/guide/check.sh`. No screenshots until the player approves the layout.
+
+## Task list
+
+- [ ] **Task 1:** Reflow layout bands (steps up, boxes always at drum band), make box layouts unconditional, draw
+  `row_perform` in the roll-open branch; update all layout/face tests and add the roll-open boxes test; run gates;
+  update Progress; commit `feat(ui): place the performance boxes at the drum band on every face`.
+- [ ] **Task 2:** Align the large boxes' spare-key bottoms with the bottom-row large keys (10 design px inset in
+  section boxes/random box, effect/mixer spares stay 4); update tests; run gates; update Progress; commit
+  `fix(ui): align section spare keys with the bottom row keys`.
+- [ ] **Task 3:** Update guide prose and `docs/guide/check.sh` pins/gone guards for the new band positions, roll-open
+  boxes and spare alignment; run `./docs/guide/check.sh` + gates; update Progress; commit
+  `docs: guide and pins for the bottom boxes layout`. Then check in with the player before retaking screenshots.
+
+## Non-goals
+
+- No panel/window size change, no mixer/timeline layout change, no change to box internals or controls beyond the band
+  placement and spare bottom inset.
+- No screenshot retake or `img/README.md` edits until the player approves the layout.
+- No save format, MIDI template, audio path or behaviour changes.
+
+## Progress
+
+- [ ] Task 1 — boxes always at the drum band; keyboard/mini roll moved up; roll editor keeps boxes visible.
+- [ ] Task 2 — large-box spare keys align bottom with bottom-row large keys.
+- [ ] Task 3 — guide prose/pins updated; player check-in before photos.

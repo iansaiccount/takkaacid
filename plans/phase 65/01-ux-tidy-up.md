@@ -479,3 +479,8 @@ guide and screenshot recipe.
 - [ ] Player layout feedback (2026-12-29, sixth pass): mute click toggles only that strip and Shift+mute isolates it
   (unmutes the other muted strips); solo stays normal-isolate / Shift-adds; tracked in
   [`07-mute-solo-clicks.md`](07-mute-solo-clicks.md).
+- [ ] Player layout feedback (2026-12-29, seventh pass): keep `DEVICE`/`PATTERN`/`RANDOM` always at the drum band,
+  move the keyboard/mini piano roll up above them, keep the boxes visible when the roll editor is expanded, and align
+  the large boxes' spare-key bottoms with the bottom-row large keys; tracked in
+  [`08-boxes-bottom-and-roll-visible.md`](08-boxes-bottom-and-roll-visible.md). Screenshots are kept and will be retaken
+  after the player checks in/approves the new layout.
