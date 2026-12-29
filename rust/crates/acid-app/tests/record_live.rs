@@ -56,7 +56,7 @@ fn record_controls_fit_the_header_and_lanes_at_every_scale() {
         assert!(mode.right() <= undo.left() + 0.01);
 
         let lanes = timeline::lanes_rect(area, scale);
-        let lane = timeline::lane_rect(area, scale, 0);
+        let lane = timeline::lane_rect(area, scale, 0, false);
         let note = timeline::lane_note_cell(lane, scale);
         let auto = timeline::lane_auto_cell(lane, scale);
         for rect in [note, auto] {
@@ -154,7 +154,7 @@ fn clip_target_mode_undo_and_lane_arms_click_through_the_face() {
     );
     assert_eq!(panel.timeline_request.take(), Some(Request::UndoRecord));
 
-    let lane = timeline::lane_rect(a, scale, 0);
+    let lane = timeline::lane_rect(a, scale, 0, false);
     let note = timeline::lane_note_cell(lane, scale).center();
     click_in(
         &ctx,

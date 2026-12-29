@@ -16,6 +16,7 @@ const HEADER_H: f32 = 46.0;
 const RULER_H: f32 = 20.0;
 const BAND_H: f32 = 32.0;
 const RACK_H: f32 = 26.0;
+const AUTO_PANEL_H: f32 = 88.0;
 const PAD: f32 = 6.0;
 const LABEL_W: f32 = 150.0;
 const BAR_W: f32 = 56.0;
@@ -627,10 +628,19 @@ pub fn rack_auto_cell(area: Rect, s: f32) -> Rect {
     Rect::from_min_size(Pos2::new(right - w, row.center().y - h * 0.5), vec2(w, h))
 }
 
+pub fn tracks_rect(area: Rect, s: f32, auto_open: bool) -> Rect {
+    let lanes = lanes_rect(area, s);
+    if !auto_open {
+        return lanes;
+    }
+    let bottom = (lanes.bottom() - AUTO_PANEL_H * s).max(lanes.top());
+    Rect::from_min_max(lanes.min, Pos2::new(lanes.right(), bottom))
+}
+
 pub fn auto_panel_rect(area: Rect, s: f32) -> Rect {
     let lanes = lanes_rect(area, s);
-    let rack = rack_row_rect(area, s);
-    Rect::from_min_max(lanes.min, Pos2::new(lanes.right(), rack.top()))
+    let height = (AUTO_PANEL_H * s).min(lanes.height()).max(0.0);
+    Rect::from_min_max(Pos2::new(lanes.left(), lanes.bottom() - height), lanes.max)
 }
 
 pub fn auto_list_rect(area: Rect, s: f32) -> Rect {
@@ -641,11 +651,11 @@ pub fn auto_list_rect(area: Rect, s: f32) -> Rect {
 
 pub fn auto_lane_row_rect(area: Rect, s: f32, index: usize) -> Rect {
     let list = auto_list_rect(area, s);
-    let top = list.top() + (26.0 + index as f32 * 22.0) * s;
-    let height = (20.0 * s).min(list.bottom() - top);
+    let top = list.top() + (24.0 + index as f32 * 20.0) * s;
+    let height = (18.0 * s).min((list.bottom() - top).max(0.0));
     Rect::from_min_max(
         Pos2::new(list.left() + 4.0 * s, top),
-        Pos2::new(list.right() - 4.0 * s, (top + height).max(top)),
+        Pos2::new(list.right() - 4.0 * s, top + height),
     )
 }
 
@@ -695,24 +705,37 @@ pub fn auto_delete_point_cell(area: Rect, s: f32) -> Rect {
     )
 }
 
+fn picker_card_rect(area: Rect, s: f32, total: usize) -> Rect {
+    let lanes = lanes_rect(area, s);
+    let rows = total.div_ceil(5).max(1);
+    let width = (lanes.width() - 12.0 * s).max(1.0);
+    let height = ((26.0 + 6.0 + rows as f32 * 18.0 + (rows as f32 - 1.0) * 4.0 + 6.0) * s)
+        .min(lanes.height())
+        .max(1.0);
+    Rect::from_center_size(lanes.center(), vec2(width, height))
+}
+
 pub fn auto_picker_key(area: Rect, s: f32, index: usize, total: usize) -> Rect {
-    let panel = auto_panel_rect(area, s);
-    let cols = 4usize;
-    let rows = total.div_ceil(cols).max(1);
+    let card = picker_card_rect(area, s, total);
+    let cols = 5usize;
     let gap = 4.0 * s;
     let pad = 6.0 * s;
-    let top = panel.top() + 26.0 * s + pad;
-    let width = (panel.width() - 2.0 * pad - gap * (cols as f32 - 1.0)) / cols as f32;
-    let height = ((panel.bottom() - pad - top - gap * (rows as f32 - 1.0)) / rows as f32).max(1.0);
+    let width = ((card.width() - 2.0 * pad - gap * (cols as f32 - 1.0)) / cols as f32).max(0.0);
+    let height = 18.0 * s;
     let col = index % cols;
     let row = index / cols;
     Rect::from_min_size(
         Pos2::new(
-            panel.left() + pad + col as f32 * (width + gap),
-            top + row as f32 * (height + gap),
+            card.left() + pad + col as f32 * (width + gap),
+            card.top() + (26.0 + 6.0) * s + row as f32 * (18.0 + 4.0) * s,
         ),
-        vec2(width, height.min(22.0 * s)),
+        vec2(width, height),
     )
+}
+
+fn auto_visible_rows(area: Rect, s: f32) -> usize {
+    let panel = auto_panel_rect(area, s);
+    (((panel.height() - 24.0 * s) / (20.0 * s)).floor() as usize).max(1)
 }
 
 pub fn auto_max_tick(
@@ -801,13 +824,13 @@ pub fn bar_rect(area: Rect, s: f32, bar: u32, scroll: u32) -> Rect {
     )
 }
 
-pub fn lane_rect(area: Rect, s: f32, index: usize) -> Rect {
-    let lanes = lanes_rect(area, s);
-    let height = lanes.height() / crate::device::MAX_DEVICES as f32;
-    let top = lanes.top() + index as f32 * height;
+pub fn lane_rect(area: Rect, s: f32, index: usize, auto_open: bool) -> Rect {
+    let tracks = tracks_rect(area, s, auto_open);
+    let height = tracks.height() / crate::device::MAX_DEVICES as f32;
+    let top = tracks.top() + index as f32 * height;
     Rect::from_min_max(
-        Pos2::new(lanes.left(), top),
-        Pos2::new(lanes.right(), (top + height).min(lanes.bottom())),
+        Pos2::new(tracks.left(), top),
+        Pos2::new(tracks.right(), (top + height).min(tracks.bottom())),
     )
 }
 
@@ -829,6 +852,26 @@ fn visible_bars(area: Rect, s: f32) -> u32 {
 fn bar_at(area: Rect, s: f32, x: f32, scroll: u32) -> u32 {
     let relative = ((x - run_left(area, s)) / bar_width(s)).floor() as i32;
     (scroll as i32 + relative).max(0) as u32
+}
+
+/// Whether the inline automation or clip-envelope strip is open for the current selection.
+fn auto_editor_open(state: &PanelState, arrangement: &Arrangement) -> bool {
+    let view = &state.timeline_view;
+    let device = view
+        .selected_device
+        .or_else(|| view.lanes.first().map(|lane| lane.device));
+    if view.env_view {
+        return device
+            .is_some_and(|device| arrangement.clip_ref_at(device, view.selected_bar).is_some());
+    }
+    let owner = if view.selected_rack { None } else { device };
+    let empty = match owner {
+        Some(device) => arrangement
+            .track(device)
+            .is_none_or(|track| track.automation.is_empty()),
+        None => arrangement.rack_automation.is_empty(),
+    };
+    view.picker_open || !empty
 }
 
 /// Paint the timeline face. A control that asks `main` for something stores it on
@@ -872,6 +915,8 @@ pub fn draw(
     let ruler = ruler_rect(area, s);
     let lanes = lanes_rect(area, s);
     let band = band_rect(area, s);
+    let auto_open = auto_editor_open(state, &arrangement);
+    let tracks = tracks_rect(area, s, auto_open);
 
     // Header: source key, loop key, bar readout.
     let source_rect = source_cell(area, s);
@@ -1131,7 +1176,7 @@ pub fn draw(
             continue;
         }
         painter.line_segment(
-            [Pos2::new(x, ruler.top()), Pos2::new(x, lanes.bottom())],
+            [Pos2::new(x, ruler.top()), Pos2::new(x, tracks.bottom())],
             Stroke::new(1.0 * s, p.silkscreen_dim.gamma_multiply(0.35)),
         );
         if x + 2.0 * s < ruler.right() {
@@ -1214,7 +1259,7 @@ pub fn draw(
     // Lanes and clip blocks.
     let mut block_texts: Vec<(Rect, String, bool, bool)> = Vec::new();
     for (lane_index, lane) in view.lanes.iter().enumerate() {
-        let rect = lane_rect(area, s, lane_index);
+        let rect = lane_rect(area, s, lane_index, auto_open);
         let selected = panel_view(state).selected_device == Some(lane.device);
         painter.rect_stroke(
             rect,
@@ -1308,12 +1353,12 @@ pub fn draw(
         };
         for (index, placement) in track.placements.iter().enumerate() {
             let rect = clip_rect(area, s, placement, scroll);
-            let lane_box = lane_rect(area, s, lane_index);
+            let lane_box = lane_rect(area, s, lane_index, auto_open);
             let full_rect = Rect::from_min_max(
                 Pos2::new(rect.left(), lane_box.top() + 3.0 * s),
                 Pos2::new(rect.right(), lane_box.bottom() - 3.0 * s),
             );
-            let visible_rect = full_rect.intersect(lanes);
+            let visible_rect = full_rect.intersect(tracks);
             if visible_rect.width() <= 0.5 || visible_rect.height() <= 0.5 {
                 continue;
             }
@@ -1413,7 +1458,7 @@ pub fn draw(
             Stroke::new(1.5 * s, if selected { p.led_accent } else { p.silkscreen }),
             StrokeKind::Inside,
         );
-        let clip_rect_visible = rect.intersect(lanes);
+        let clip_rect_visible = rect.intersect(tracks);
         let line = text::fit(
             &painter,
             &label,
@@ -1507,26 +1552,26 @@ pub fn draw(
         None => arrangement.rack_automation.clone(),
     };
     if !panel_view(state).env_view && panel_view(state).picker_open {
-        let panel = auto_panel_rect(area, s);
-        painter.rect_filled(panel, 2.0 * s, p.panel);
-        painter.rect_stroke(
-            panel,
-            2.0 * s,
-            Stroke::new(1.0 * s, p.led_accent),
-            StrokeKind::Inside,
-        );
-        painter.text(
-            Pos2::new(panel.left() + 6.0 * s, panel.top() + 12.0 * s),
-            Align2::LEFT_CENTER,
-            "ADD AUTOMATION LANE",
-            theme::legend(8.5 * s),
-            p.silkscreen,
-        );
         let all = crate::automation::AutomationTarget::catalogue(owner);
         let targets: Vec<crate::automation::AutomationTarget> = all
             .into_iter()
             .filter(|target| !lanes_vec.iter().any(|lane| lane.target == *target))
             .collect();
+        let card = picker_card_rect(area, s, targets.len());
+        painter.rect_filled(card, 2.0 * s, p.panel);
+        painter.rect_stroke(
+            card,
+            2.0 * s,
+            Stroke::new(1.0 * s, p.led_accent),
+            StrokeKind::Inside,
+        );
+        painter.text(
+            Pos2::new(card.left() + 6.0 * s, card.top() + 12.0 * s),
+            Align2::LEFT_CENTER,
+            "ADD AUTOMATION LANE",
+            theme::legend(8.5 * s),
+            p.silkscreen,
+        );
         let mut picked = None;
         for (index, target) in targets.iter().enumerate() {
             let rect = auto_picker_key(area, s, index, targets.len());
@@ -1622,12 +1667,13 @@ pub fn draw(
             });
         }
         let mut action = None;
-        let lane_start = selected_lane_idx.saturating_sub(7);
+        let rows = auto_visible_rows(area, s);
+        let lane_start = selected_lane_idx.saturating_sub(rows - 1);
         for (slot, (index, lane)) in lanes_vec
             .iter()
             .enumerate()
             .skip(lane_start)
-            .take(8)
+            .take(rows)
             .enumerate()
         {
             let row = auto_lane_row_rect(area, s, slot);
@@ -1878,6 +1924,14 @@ pub fn draw(
                     .into_iter()
                     .filter(|target| !envs.iter().any(|env| env.target == *target))
                     .collect();
+                let card = picker_card_rect(area, s, targets.len());
+                painter.rect_filled(card, 2.0 * s, p.panel);
+                painter.rect_stroke(
+                    card,
+                    2.0 * s,
+                    Stroke::new(1.0 * s, p.led_accent),
+                    StrokeKind::Inside,
+                );
                 let mut picked = None;
                 for (index, target) in targets.iter().enumerate() {
                     let rect = auto_picker_key(area, s, index, targets.len());
@@ -1959,9 +2013,14 @@ pub fn draw(
                     });
                 }
                 let mut action = None;
-                let env_start = selected_lane.saturating_sub(7);
-                for (slot, (index, envelope)) in
-                    envs.iter().enumerate().skip(env_start).take(8).enumerate()
+                let rows = auto_visible_rows(area, s);
+                let env_start = selected_lane.saturating_sub(rows - 1);
+                for (slot, (index, envelope)) in envs
+                    .iter()
+                    .enumerate()
+                    .skip(env_start)
+                    .take(rows)
+                    .enumerate()
                 {
                     let row = auto_lane_row_rect(area, s, slot);
                     let selected = index == selected_lane;

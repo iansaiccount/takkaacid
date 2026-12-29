@@ -493,5 +493,24 @@ git commit -m "docs: guide for the song face layout and inline automation"
   contiguous design rows because egui `Rect::intersects` counts touching edges; kept the exact design geometry and changed
   those to non-overlap-by-height checks (`intersect(...).height() <= 0.01`) beside the `<= top + 0.01` checks. No Task 2/3
   work done.
-- [ ] Task 2 — inline automation/clip-envelope strip and picker card.
+- [x] Task 2 — inline automation/clip-envelope strip and picker card. Implemented `AUTO_PANEL_H = 88`,
+  `tracks_rect(area, s, auto_open)`, four-arg `lane_rect(area, s, index, auto_open)`, the inline
+  `auto_panel_rect`/`auto_list_rect`/`auto_lane_row_rect`/`auto_lane_on_cell`/`auto_lane_delete_cell`/`auto_strip_rect`
+  geometry (rows at 24 px + 20 px steps, 18 px tall; strip `list.right+4` x `panel.top+26` to `panel.right-4` x
+  `panel.bottom-4`), private `picker_card_rect` centred in `lanes_rect` (5 columns, 18 px keys, 4 px gap, 6 px pad,
+  26 px header; `auto_picker_key` lays keys inside it), and private `auto_visible_rows` (3 rows at design scale).
+  `draw` computes `auto_editor_open` early; lanes, grid lines and clip hit/paint rects use `tracks_rect` while the
+  lane-area background and strip keep `lanes_rect`; both lane lists window to `auto_visible_rows` following the
+  selected lane; both pickers draw their opaque `p.panel`/`p.led_accent` card over the lanes. Evidence: new
+  `automation_live::{automation_strip_keeps_the_eight_tracks_and_rack_lane_visible,
+  the_lane_list_windows_to_the_selected_lane}` and
+  `clip_automation_live::env_view_keeps_tracks_painted_and_does_not_open_without_a_clip`; updated geometry tests
+  (`automation_geometry_and_header_keys` and `envelope_geometry_and_tips` now lay out the design timeline area at
+  0.65/1.0/1.6 and check the strip/card geometry; 34-target picker keys all inside the timeline area and
+  non-overlapping) and 4-arg `lane_rect` callers in `timeline_live.rs`, `record_live.rs`, `bar_edit_live.rs`.
+  Gates: targeted 42 tests passed, `cargo nextest run --workspace` (3157 passed, 1 skipped),
+  `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check` all green. Ruling: the plan named only
+  the automation picker card, but the `ENV` picker uses the same `auto_picker_key`; it now draws the same opaque
+  card over the lanes so its keys are not painted over bare lanes, while its `CLIP ENVELOPE` title stays on the
+  strip panel. No Task 3 work done.
 - [ ] Task 3 — guide prose and pins.
