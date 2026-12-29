@@ -1214,3 +1214,55 @@ fn the_song_target_defaults_lit_and_recording_needs_no_target_arming() {
         "SONG paints lit after RECORD re-lights it"
     );
 }
+
+#[test]
+fn lane_names_wear_their_own_device_theme() {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    rack.add(DeviceKind::Acid)
+        .expect("room for a second device");
+    rack.set_scheme(1, acid_app::device::Scheme::FestivalCitrus);
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let mut panel = PanelState::default();
+    open_timeline(&rack, &mut panel);
+    let out = frame_events(&ctx, &mut panel, &shared, vec![]);
+    let a = area();
+    let scale = s();
+    let second_lane = timeline::lane_rect(a, scale, 1, false);
+    let second_inks = painted_text_inks(&out);
+    let (_, _, second_ink) = second_inks
+        .iter()
+        .find(|(rect, text, _)| text.starts_with("ACID 2") && second_lane.contains_rect(*rect))
+        .expect("ACID 2 lane name painted");
+    assert_eq!(
+        *second_ink,
+        acid_app::ui::theme::palette(acid_app::device::Scheme::FestivalCitrus).silkscreen_dim
+    );
+    let chip = Rect::from_min_max(
+        second_lane.min,
+        Pos2::new(
+            timeline::lane_note_cell(second_lane, scale).left() - 2.0 * scale,
+            second_lane.bottom(),
+        ),
+    );
+    assert!(
+        painted_rects(&out).iter().any(|(rect, fill)| {
+            rect.contains(chip.center())
+                && *fill
+                    == acid_app::ui::theme::palette(acid_app::device::Scheme::FestivalCitrus).panel
+        }),
+        "lane 2 name chip does not wear its device's panel colour"
+    );
+
+    panel.timeline_view.selected_device = Some(2);
+    timeline::mirror(&rack, &mut panel.timeline_view);
+    let out = frame_events(&ctx, &mut panel, &shared, vec![]);
+    let (_, _, selected_ink) = painted_text_inks(&out)
+        .into_iter()
+        .find(|(rect, text, _)| text.starts_with("ACID 2") && second_lane.contains_rect(*rect))
+        .expect("selected ACID 2 lane name painted");
+    assert_eq!(
+        selected_ink,
+        acid_app::ui::theme::palette(acid_app::device::Scheme::FestivalCitrus).silkscreen
+    );
+}

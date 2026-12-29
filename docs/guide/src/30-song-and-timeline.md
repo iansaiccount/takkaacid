@@ -1,6 +1,6 @@
 # The song timeline
 
-The `SONG` key in the bottom action row opens the song timeline: a rack-level face that arranges the rack's one-bar patterns over bars. It is not tied to the selected device — every machine in the rack has its own lane.
+The `SONG` key in the bottom action row opens the song timeline: a rack-level face that arranges the rack's one-bar patterns over bars. It is not tied to the selected device — every machine in the rack has its own lane. Each lane's left-hand device name wears that device's own theme colour, matching its cell in the top strip.
 
 The face fills the middle of the panel: a **source** key showing `PATTERN` or `SONG`, a **LOOP** key, a `BAR` readout, an `EDIT` key, the record controls `CLIP`, `SONG`, the `OVERDUB`/`REPLACE` mode key and `UNDO REC`, a **bar ruler** over one **lane** per device, always **all eight lane slots** at a **fixed height**, so the eighth track is never covered. Beneath the device lanes the **`RACK` row is its own lane**, with its own `AUTO` arm for rack targets (master, rack EQ and effects), and each device lane's two drawn arm icons — a musical note for notes and an automation envelope for automation — are both teachable in `LEARN` as `ARM NOTE` and `ARM AUTO`.
 

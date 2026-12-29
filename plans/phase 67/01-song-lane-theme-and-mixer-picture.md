@@ -40,7 +40,7 @@
 - Produces:
   - `timeline::LaneMirror` gains `pub scheme: crate::device::Scheme`; `timeline::mirror` fills it from `device.scheme`.
   - In `timeline::draw`, per lane `let lp = theme::palette(lane.scheme);`; the label chip is `Rect::from_min_max(rect.min, Pos2::new(note_rect.left() - 2.0 * s, rect.bottom()))`, filled with `lp.panel` (rounded `2.0 * s`) before the lane stroke; its name is painted with `lp.silkscreen` when selected else `lp.silkscreen_dim`, same label text and alignment as before.
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 In `tests/timeline_live.rs` add:
 
@@ -98,28 +98,28 @@ fn lane_names_wear_their_own_device_theme() {
 
 Adjust imports if needed (`painted_rects`, `painted_text_inks`, `theme`). If the mirrored selection reset needs re-opening, follow the existing test style.
 
-- [ ] **Step 2: Run the failing test**
+- [x] **Step 2: Run the failing test**
 
 Run: `cd rust && cargo nextest run -p acid-app --test timeline_live lane_names_wear_their_own_device_theme`
 Expected: FAIL — `LaneMirror` has no `scheme` and the lane name is painted in the panel's palette.
 
-- [ ] **Step 3: Implement the mirror and lane chip colours**
+- [x] **Step 3: Implement the mirror and lane chip colours**
 
 In `timeline.rs`:
 - Add `pub scheme: crate::device::Scheme` to `LaneMirror` and fill `scheme: device.scheme` in `timeline::mirror`.
 - In `draw`, compute `let lp = theme::palette(lane.scheme);` for each lane. Compute `note_rect`/`auto_rect`, paint the label chip fill `lp.panel` at `Rect::from_min_max(rect.min, Pos2::new(note_rect.left() - 2.0 * s, rect.bottom()))` rounded `2.0 * s` before the lane rect stroke, and use `lp.silkscreen` / `lp.silkscreen_dim` as the label text colour. Keep the label text, rect and `text::fit` unchanged. Keep the lane border logic as it is.
 
-- [ ] **Step 4: Update the guide and pin**
+- [x] **Step 4: Update the guide and pin**
 
 In `docs/guide/src/30-song-and-timeline.md` add a sentence in the opening face description: each lane's left-hand device name wears that device's own theme colour, matching its cell in the top strip. Add `"device's own theme colour"` to the Song fact list in `docs/guide/check.sh` without removing any existing pin.
 
-- [ ] **Step 5: Run the tests and gates**
+- [x] **Step 5: Run the tests and gates**
 
 Run: `cd rust && cargo nextest run -p acid-app --test timeline_live`
 Expected: PASS.
 Then run `cargo nextest run --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`, and `./docs/guide/check.sh` from the repo root. All green.
 
-- [ ] **Step 6: Update Progress and commit**
+- [x] **Step 6: Update Progress and commit**
 
 Add a Task 1 entry to `## Progress` with evidence, then:
 
@@ -185,5 +185,15 @@ git commit -m "docs: record the mixer picture population rule and retake mixer.p
 
 ## Progress
 
-- [ ] Task 1 — lane name chips wear each device's own theme.
+- [x] Task 1 — lane name chips wear each device's own theme.
+  - `LaneMirror` carries `scheme` from `device.scheme`; `timeline::draw` fills each lane's
+    label chip with `theme::palette(lane.scheme).panel` before the lane stroke and paints the
+    name in that palette's `silkscreen` / `silkscreen_dim`.
+  - Test `timeline_live::lane_names_wear_their_own_device_theme`: failed before the fix
+    (`#7A_5C_00_FF` vs Festival Citrus `#7A_74_24_FF`), passes after; checks unselected ink,
+    chip fill and selected ink for a second device in `FestivalCitrus`.
+  - Guide: `30-song-and-timeline.md` states each lane's name wears its own device theme;
+    pin `"device's own theme colour"` added to `check.sh`. `./docs/guide/check.sh` → `guide: ok`.
+  - Gates: `cargo nextest run --workspace` (3163 passed, 1 skipped),
+    `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`, all green.
 - [ ] Task 2 — AGENTS.md mixer screenshot rule and six-device themed `mixer.png`.
