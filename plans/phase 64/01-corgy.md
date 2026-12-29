@@ -124,7 +124,7 @@ Vec<PackedCorgyProgram> }`; `parse_sysex(&[u8]) -> Result<ImportedCorgyPrograms,
 `encode_single(&PackedCorgyProgram) -> [u8; 170]`; `encode_all(&[PackedCorgyProgram]) -> Vec<u8>`;
 `pack`/`unpack` 7-in-8 helpers.
 
-- [ ] **Step 1: Failing tests.** `tests/corgy_program.rs`: init/default patch name `CORGY INIT`; every documented
+- [x] **Step 1: Failing tests.** `tests/corgy_program.rs`: init/default patch name `CORGY INIT`; every documented
   M1 offset/range setter/getter (including signed levels and both voices); a pinned synthetic 143-byte program
   round-trips raw bytes through typed getters/setters with untouched bytes unchanged; all 48 `Multisound` names
   distinct ASCII, slots unique, `for_m1_slot` exact for every variant slot and returns a valid variant for all
@@ -133,11 +133,11 @@ Vec<PackedCorgyProgram> }`; `parse_sysex(&[u8]) -> Result<ImportedCorgyPrograms,
   dump with the standard preamble/sections extracts the 100 programs at the layout offset; concatenated messages;
   reject non-Korg/wrong manufacturer (Roland 0x41, Yamaha 0x43), wrong length, truncated, bad packing, unsupported
   function, malformed all-data layout. Never use Korg factory bytes/fixtures. Run tests — FAIL.
-- [ ] **Step 2: Implement** the 143-byte offset map, typed accessors/setters, `CorgyPatch`, `Multisound` catalogue
+- [x] **Step 2: Implement** the 143-byte offset map, typed accessors/setters, `CorgyPatch`, `Multisound` catalogue
   and mapping, 7-in-8 helpers and message parsers/encoders. Preserve raw bytes exactly; set only owned fields;
   names use 10 ASCII bytes with space padding and readable trimming. Record Patchwork/MAME reference in `NOTICE`.
-- [ ] **Step 3: Run tests** — PASS; `cargo test -p acid-core` green.
-- [ ] **Step 4: Commit** — `feat(core): CORGY M1 program model and SysEx codec`.
+- [x] **Step 3: Run tests** — PASS; `cargo test -p acid-core` green.
+- [x] **Step 4: Commit** — `feat(core): CORGY M1 program model and SysEx codec`.
 
 ### Task 2: CORGY AI synthesis engine and poly machine (acid-core)
 
@@ -339,7 +339,8 @@ PIDs, leave none running); add `img/README.md` row + picture-session line.
   deferring combis/drum mode/sequencer/internal FX; MIDI learn deferred. `/home/ian/Downloads/1491.syx` checked:
   valid Korg M1 All Data Dump (0x50) containing Korg factory preload data (combi/program names match M1preld, no
   licence on SysexDB #1491); not bundled/committed, import seam supports player-supplied all-data dumps instead.
-- [ ] Task 1 — core program model + SysEx codec
+- [x] Task 1 — core program model + SysEx codec (tests/corgy_program.rs + tests/corgy_sysex.rs, 22 tests;
+  `cargo nextest run --workspace`, clippy and fmt check green)
 - [ ] Task 2 — core AI engine + poly machine
 - [ ] Task 3 — starter bank + sample bank + catalogue
 - [ ] Task 4 — device kind/state/renderer/save file
