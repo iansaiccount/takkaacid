@@ -288,6 +288,46 @@ fn a_drum_note_does_not_walk_after_step_mode_is_turned_off() {
 }
 
 #[test]
+fn switching_device_drops_a_held_drum_step_entry() {
+    let ctx = Context::default();
+    let (mut panel, shared) = drum_face(&ctx);
+    panel.strip.cells.push(acid_app::ui::strip::StripCell {
+        name: "ACID 2".to_string(),
+        kind: DeviceKind::Acid,
+        number: 2,
+        scheme: acid_app::device::Scheme::Black,
+        running: false,
+        muted: false,
+        key_locked: false,
+        auto_locked: false,
+    });
+    panel.step_mode = true;
+    panel.selected = 2;
+
+    drum_note_on(&shared, 38, 110);
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    assert!(
+        panel.pending_drum_step.is_some(),
+        "the held note is pending"
+    );
+    assert!(shared.pattern().steps[2].is_hit(Drum::Snare));
+
+    // Switch away and back while the note is still held.
+    panel.strip.selected = 1;
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    panel.strip.selected = 0;
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    assert!(
+        panel.pending_drum_step.is_none(),
+        "a device switch dropped the pending step entry"
+    );
+
+    drum_note_off(&shared, 38);
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    assert_eq!(panel.selected, 2, "the unmatched release walked nothing");
+}
+
+#[test]
 fn a_drum_release_without_an_entry_does_not_walk() {
     let ctx = Context::default();
     let (mut panel, shared) = drum_face(&ctx);

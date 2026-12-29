@@ -19,9 +19,7 @@ use common::*;
 
 /// The centre of the patch heading in the `DEVICE` box.
 fn heading_centre() -> eframe::egui::Pos2 {
-    device_box::layout(&layout(screen()), DeviceKind::Texzy)
-        .patch
-        .center()
+    device_box::layout(&layout(screen())).patch.center()
 }
 
 fn a_texzy() -> (PanelState, Arc<SharedState>) {

@@ -543,7 +543,7 @@ fn draw_chopper_toggle(
     }
 }
 
-/// The generic `REPEAT RANDOM` key on every non-chopper non-drum face.
+/// The generic `REPEAT RANDOM` key on every non-chopper face.
 fn draw_generic_toggle(
     state: &mut PanelState,
     shared: &SharedState,

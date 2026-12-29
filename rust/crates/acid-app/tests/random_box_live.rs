@@ -404,7 +404,7 @@ fn the_random_box_fits_its_band_and_clears_its_neighbours_at_every_scale() {
         let band = layout::drum_boxes(&l);
         for kind in DeviceKind::ALL {
             let b = random_box::layout(&l, kind);
-            let device = device_box::layout(&l, kind);
+            let device = device_box::layout(&l);
             let pattern = pattern_box::layout(&l, kind);
             let patch = device.patch;
             assert!(band.contains_rect(device.outer));
@@ -522,8 +522,8 @@ fn the_random_box_fits_its_band_and_clears_its_neighbours_at_every_scale() {
                 }
             }
             if matches!(kind, DeviceKind::Sampler | DeviceKind::PolySampler) {
-                let stretch = acid_app::ui::sample_stretch::stretch_cell(&l, kind);
-                let quality = acid_app::ui::sample_stretch::quality_cell(&l, kind);
+                let stretch = acid_app::ui::sample_stretch::stretch_cell(&l);
+                let quality = acid_app::ui::sample_stretch::quality_cell(&l);
                 assert!(
                     !stretch.intersects(b.outer) && !quality.intersects(b.outer),
                     "{kind:?} at {window:?}: STRETCH/QUALITY overlap the RANDOM box"
@@ -532,8 +532,8 @@ fn the_random_box_fits_its_band_and_clears_its_neighbours_at_every_scale() {
             match kind {
                 DeviceKind::RePlayer => {
                     for key in [
-                        acid_app::ui::replayer_panel::repitch_rect(&l, kind),
-                        acid_app::ui::replayer_panel::restart_rect(&l, kind),
+                        acid_app::ui::replayer_panel::repitch_rect(&l),
+                        acid_app::ui::replayer_panel::restart_rect(&l),
                     ] {
                         assert!(!key.intersects(b.outer));
                     }

@@ -821,7 +821,7 @@ fn top_strip_switches_and_transport_teach_their_explicit_targets() {
         design_screen(),
         &mut panel,
         &shared,
-        device_box::layout(&l, DeviceKind::Acid).trans_down.center(),
+        device_box::layout(&l).trans_down.center(),
         Modifiers::default(),
     );
     assert_eq!(

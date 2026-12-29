@@ -406,7 +406,7 @@ fn the_patch_select_sits_between_the_performance_clusters_and_opens_the_card() {
         let ctx = Context::default();
         let _ = frame(&ctx, &mut panel, &shared);
         let l = layout(design_screen());
-        let b = device_box::layout(&l, kind);
+        let b = device_box::layout(&l);
         let patch = b.patch;
         let random = random_box::layout(&l, kind);
         let pattern = pattern_box::layout(&l, kind);
@@ -455,7 +455,7 @@ fn the_junior_face_paints_its_patch_heading_and_the_performance_row() {
     let texts = painted_text(&output);
     let placed = painted_text_rects(&output);
     let l = layout(design_screen());
-    let patch = device_box::layout(&l, DeviceKind::Junior).patch;
+    let patch = device_box::layout(&l).patch;
     let heading = placed
         .iter()
         .find(|(_, text)| text == "JUNIOR INIT")

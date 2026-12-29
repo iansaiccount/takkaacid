@@ -415,7 +415,7 @@ fn the_break_card_sets_bar_markers_and_reslices() {
     // CLOSE puts the card away; the heading opens it again; Escape closes it.
     click(&ctx, &mut panel, &shared, card.close.center());
     assert!(!panel.chopper_card, "CLOSE dismisses the card");
-    let heading = break_card::heading_cell(&l, DeviceKind::Chopper);
+    let heading = break_card::heading_cell(&l);
     click(&ctx, &mut panel, &shared, heading.center());
     assert!(panel.chopper_card, "the break heading opens the card");
     assert!(
@@ -674,10 +674,10 @@ fn the_chopper_face_draws_its_dials_speed_adsr_lfos_and_keys() {
         let s = scale(window);
         let speed = chopper_panel::speed_cell(&l);
         assert!(l.knobs.area.contains_rect(speed));
-        let device = device_box::layout(&l, DeviceKind::Chopper);
+        let device = device_box::layout(&l);
         let keys = device_box::key_cells(&device, 2);
-        let stretch = chopper_panel::stretch_cell(&l, DeviceKind::Chopper);
-        let quality = chopper_panel::quality_cell(&l, DeviceKind::Chopper);
+        let stretch = chopper_panel::stretch_cell(&l);
+        let quality = chopper_panel::quality_cell(&l);
         let repeat = chopper_panel::repeat_random_rect(&l, s);
         let reset = chopper_panel::reset_cell(&l, DeviceKind::Chopper);
         let bars = chopper_panel::bars_cell(&l, s);
@@ -835,7 +835,7 @@ fn the_chopper_face_has_a_stretch_key() {
     let (mut panel, shared) = a_chopper();
     let ctx = Context::default();
     let l = layout(screen());
-    let stretch = chopper_panel::stretch_cell(&l, DeviceKind::Chopper);
+    let stretch = chopper_panel::stretch_cell(&l);
 
     let frame = paint(&ctx, &mut panel, &shared);
     let text = painted_text(&frame);
@@ -893,7 +893,7 @@ fn the_chopper_face_has_a_quality_key() {
     let (mut panel, shared) = a_chopper();
     let ctx = Context::default();
     let l = layout(screen());
-    let quality = chopper_panel::quality_cell(&l, DeviceKind::Chopper);
+    let quality = chopper_panel::quality_cell(&l);
     assert!(matches!(StretchQuality::read(&shared), StretchQuality::HiQ));
 
     let frame = paint(&ctx, &mut panel, &shared);
@@ -959,7 +959,7 @@ fn the_chopper_quality_key_is_not_learnable() {
     let screen = design_screen();
     let l = layout(screen);
     let s = scale(screen);
-    let quality = chopper_panel::quality_cell(&l, DeviceKind::Chopper);
+    let quality = chopper_panel::quality_cell(&l);
     let target_colour = theme::palette(Scheme::Black).learn_target;
 
     assert_eq!(
@@ -1440,7 +1440,7 @@ fn a_chopper_control_can_be_learned_from_the_face() {
             ChopperControl::Speed => chopper_panel::speed_cell(&l),
             ChopperControl::RepeatRandom => chopper_panel::repeat_random_rect(&l, s),
             ChopperControl::Amount => chopper_panel::amount_cell(&l, s),
-            ChopperControl::Stretch => chopper_panel::stretch_cell(&l, DeviceKind::Chopper),
+            ChopperControl::Stretch => chopper_panel::stretch_cell(&l),
         };
         learn::cancel(&panel.performance);
         panel.learn = Step::Choosing;

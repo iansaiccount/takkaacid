@@ -10,7 +10,7 @@ use crate::midi::performance::{DeviceScope, PerformanceTarget};
 /// One learnable control in the `RANDOM` box.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum RandomBoxControl {
-    /// The `REPEAT RANDOM` toggle key shared by every non-drum face (including CHOPPER's face).
+    /// The `REPEAT RANDOM` toggle key shared by every face.
     RepeatRandom,
     /// The `BARS` cadence selector: how many bars pass between `REPEAT RANDOM`'s rolls.
     Bars,

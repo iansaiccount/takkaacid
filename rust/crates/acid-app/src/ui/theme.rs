@@ -110,13 +110,7 @@ pub fn raised_face(painter: &egui::Painter, rect: egui::Rect, corner: f32, scale
 /// The same slab in a given palette. The switch row's keys wear the *device's* colours, so they cannot use the black face
 /// `raised_face` paints; they were a ninth copy of these two calls before this. One body, so the two cannot drift apart by a
 /// stroke or a radius.
-pub fn raised_face_in(
-    painter: &egui::Painter,
-    rect: egui::Rect,
-    corner: f32,
-    scale: f32,
-    p: &Palette,
-) {
+fn raised_face_in(painter: &egui::Painter, rect: egui::Rect, corner: f32, scale: f32, p: &Palette) {
     painter.rect_filled(rect, corner * scale, p.panel_raised);
     painter.rect_stroke(
         rect,

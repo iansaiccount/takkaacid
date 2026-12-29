@@ -473,7 +473,7 @@ fn sample_stretch_toggles_from_a_learned_cc_and_note() {
         &ctx,
         &mut panel,
         &shared,
-        sample_stretch::stretch_cell(&l, DeviceKind::Sampler).center(),
+        sample_stretch::stretch_cell(&l).center(),
     );
     assert_eq!(
         panel.learn,
@@ -513,7 +513,7 @@ fn sample_stretch_toggles_from_a_learned_cc_and_note() {
         &ctx,
         &mut panel,
         &shared,
-        replayer_panel::stretch_rect(&l, DeviceKind::RePlayer).center(),
+        replayer_panel::stretch_rect(&l).center(),
     );
     assert_eq!(
         panel.learn,

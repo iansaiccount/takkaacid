@@ -25,7 +25,7 @@ pub const BARS_WIDTH: f32 = 100.0;
 /// Design height of the upper row above the shared performance row.
 pub const PERFORM_TOP_ROW_HEIGHT: f32 = PERFORM_BAND_HEIGHT - PERFORM_ROW_HEIGHT - theme::GAP;
 /// Design height of a rectangular key used by [`control_rect_in`].
-pub const BUTTON_HEIGHT: f32 = 44.0;
+const BUTTON_HEIGHT: f32 = 44.0;
 
 /// One control row: the band it occupies and one cell per control.
 pub struct Row {
@@ -424,7 +424,7 @@ pub fn knob_cells(area: Rect, count: usize) -> Vec<Rect> {
 
 /// A centred key rect inside a cell of a row whose design band is `design_band_height`: keys share the transport
 /// row's 44 design-px height at every scale.
-pub fn control_rect_in(cell: Rect, design_band_height: f32) -> Rect {
+fn control_rect_in(cell: Rect, design_band_height: f32) -> Rect {
     let height = if design_band_height > 0.0 {
         (cell.height() * (BUTTON_HEIGHT / design_band_height)).min(cell.height())
     } else {
@@ -585,7 +585,7 @@ mod tests {
         );
         let columns = box_columns(band);
         let sections = [
-            crate::ui::device_box::layout(&l, crate::device::DeviceKind::Acid).outer,
+            crate::ui::device_box::layout(&l).outer,
             crate::ui::pattern_box::layout(&l, crate::device::DeviceKind::Acid).outer,
             crate::ui::random_box::layout(&l, crate::device::DeviceKind::Acid).outer,
         ];
@@ -970,7 +970,7 @@ mod alignment_tests {
     fn the_patch_cell_shares_the_device_box_top_row_with_the_transpose_selector() {
         let l = layout(Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE));
         for kind in crate::device::DeviceKind::ALL {
-            let device = crate::ui::device_box::layout(&l, kind);
+            let device = crate::ui::device_box::layout(&l);
             let pattern = crate::ui::pattern_box::layout(&l, kind);
             let random = crate::ui::random_box::layout(&l, kind);
             let patch = device.patch;

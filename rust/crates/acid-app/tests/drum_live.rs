@@ -248,7 +248,7 @@ fn the_face_names_the_kit_in_the_device_box_and_the_card_still_names_it() {
     let fresh = shared.kit().name.clone();
     let placed = painted_text_rects(&paint(&ctx, &mut panel, &shared));
     let l = layout(screen());
-    let picker = device_box::layout(&l, DeviceKind::Drums).patch;
+    let picker = device_box::layout(&l).patch;
     assert!(
         placed
             .iter()

@@ -11,8 +11,6 @@ use eframe::egui::{Rect, Ui};
 
 use acid_core::junior::{Chorus, Wave};
 
-use crate::device::DeviceKind;
-
 use crate::junior_banks;
 use crate::junior_knobs::{self, Group, JuniorKnob};
 use crate::junior_patches;
@@ -62,7 +60,7 @@ pub(super) fn draw(
     row_env::draw(state, shared, ui, l, s, p, "junior-amp-knob");
     draw_box(state, shared, ui, l, Group::Lfo, s, p);
     draw_box(state, shared, ui, l, Group::Vcf, s, p);
-    let heading = device_box::layout(l, DeviceKind::Junior).patch;
+    let heading = device_box::layout(l).patch;
     draw_heading(state, shared, ui, heading, s, p);
     row_perform::draw(state, shared, ui, l, s, p);
 }

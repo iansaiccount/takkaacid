@@ -33,14 +33,14 @@ pub struct DeviceBoxLayout {
     pub trans_display: Rect,
 }
 
-/// Lay the `DEVICE` section out for `kind`.
+/// Lay the `DEVICE` section out.
 ///
 /// The box is the left-hand column of the three sections (under `ADSR`), laid out in [`layout::drum_boxes`] on every
 /// face. The top row carries the patch/sample/break/kit heading cell
 /// left-aligned at [`Section::main_top`](section_box::Section::main_top)'s left edge, filling the space up to the
 /// transpose selector, and the transpose selector at `layout::BARS_WIDTH` wide, right-aligned to the inner wall; both
 /// are the top row's 42 design-px key height. The bottom row carries the face's own keys, which [`key_cells`] lays out.
-pub fn layout(l: &layout::PanelLayout, _kind: DeviceKind) -> DeviceBoxLayout {
+pub fn layout(l: &layout::PanelLayout) -> DeviceBoxLayout {
     let band = layout::drum_boxes(l);
     let section = section_box::section_in(band, section_box::Column::Device);
     let unit = (band.height() / layout::PERFORM_BAND_HEIGHT).max(0.0);
@@ -89,7 +89,8 @@ pub fn key_cells(b: &DeviceBoxLayout, count: usize) -> Vec<Rect> {
         .collect()
 }
 
-/// Draw the `DEVICE` box for the face on the panel: border, title and the transpose selector.
+/// Draw the `DEVICE` box for the face on the panel: border, title, the transpose selector and, on `DRUMS`, the kit
+/// picker in the top-left cell.
 ///
 /// The face panels draw their own heading button and keys into [`layout`]'s `patch` and [`key_cells`]; on the acid,
 /// which has no heading, only the frame and the transpose selector are drawn.
@@ -102,12 +103,22 @@ pub(super) fn draw(
     p: &theme::Palette,
 ) {
     let kind = state.showing_kind();
-    let b = layout(l, kind);
+    let b = layout(l);
     boxed::outline(ui.painter(), b.outer, s, p);
     boxed::heading(ui.painter(), b.heading, "DEVICE", "", s, p);
 
-    if matches!(kind, DeviceKind::Drums) {
-        draw_kit_picker(state, shared, ui, b.patch, s, p);
+    match kind {
+        DeviceKind::Drums => draw_kit_picker(state, shared, ui, b.patch, s, p),
+        DeviceKind::Acid
+        | DeviceKind::Sampler
+        | DeviceKind::PolySampler
+        | DeviceKind::Fm
+        | DeviceKind::Junior
+        | DeviceKind::Texzy
+        | DeviceKind::Ceazy
+        | DeviceKind::RePlayer
+        | DeviceKind::Chopper
+        | DeviceKind::Corgy => {}
     }
 
     let device = state.face_device();
@@ -212,7 +223,7 @@ mod tests {
     #[test]
     fn the_device_box_is_the_left_column_and_lives_in_the_boxes_band_on_every_face() {
         let l = layout::layout(window(1.0));
-        let b = layout(&l, DeviceKind::Acid);
+        let b = layout(&l);
         let s = section_box::section(&l, section_box::Column::Device);
         assert_eq!(b.outer, s.outer);
         assert_eq!(b.heading, s.heading);
@@ -222,7 +233,7 @@ mod tests {
         assert!((b.outer.height() - 112.0).abs() < 0.05);
         assert!((b.outer.top() - 499.0).abs() < 0.05);
         assert!((b.outer.bottom() - 611.0).abs() < 0.05);
-        let drums = layout(&l, DeviceKind::Drums);
+        let drums = layout(&l);
         let drum_section =
             section_box::section_in(layout::drum_boxes(&l), section_box::Column::Device);
         assert_eq!(
@@ -243,7 +254,7 @@ mod tests {
     fn the_patch_cell_and_transpose_selector_share_the_top_row_at_every_scale() {
         for factor in [0.65, 1.0, 1.6] {
             let l = layout::layout(window(factor));
-            let b = layout(&l, DeviceKind::Acid);
+            let b = layout(&l);
             let s = section_box::section(&l, section_box::Column::Device);
             let band = l.perform_top.union(l.perform);
             let unit = band.height() / layout::PERFORM_BAND_HEIGHT;
@@ -278,7 +289,7 @@ mod tests {
     #[test]
     fn key_cells_split_the_bottom_row_into_equal_42px_keys_centred_in_it() {
         let l = layout::layout(window(1.0));
-        let b = layout(&l, DeviceKind::Acid);
+        let b = layout(&l);
         assert!(key_cells(&b, 0).is_empty());
         for count in [2, 4] {
             let keys = key_cells(&b, count);

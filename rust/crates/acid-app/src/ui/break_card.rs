@@ -10,7 +10,6 @@ use std::sync::Arc;
 
 use eframe::egui::{self, Align2, Pos2, Rect, Ui, vec2};
 
-use crate::device::DeviceKind;
 use crate::persist::SoundError;
 use crate::state::{AudioStatus, SharedState};
 
@@ -32,8 +31,8 @@ const HANDLE_GRAB: f32 = 12.0;
 const FALLBACK_RATE: f32 = 48_000.0;
 
 /// The break heading's cell: the DEVICE box's top-row heading button.
-pub fn heading_cell(l: &super::layout::PanelLayout, kind: DeviceKind) -> Rect {
-    sampler_panel::heading_cell(l, kind)
+pub fn heading_cell(l: &super::layout::PanelLayout) -> Rect {
+    sampler_panel::heading_cell(l)
 }
 
 /// The rate the card maps samples to seconds with: the running stream's, or the usual engine rate
@@ -84,7 +83,7 @@ pub(super) fn draw_heading(
     s: f32,
     p: &theme::Palette,
 ) {
-    let cell = heading_cell(l, state.showing_kind());
+    let cell = heading_cell(l);
     draw_heading_cell(state, shared, ui, cell, s, p);
 }
 

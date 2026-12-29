@@ -458,10 +458,10 @@ fn the_sample_face_keys_fit_at_every_scale() {
 
         // THE SAMPLER AND POLY-SAMPLER keep `STRETCH` and `QUALITY` in the DEVICE box's two bottom-row key cells.
         for kind in [DeviceKind::Sampler, DeviceKind::PolySampler] {
-            let device = device_box::layout(&l, kind);
+            let device = device_box::layout(&l);
             let cells = device_box::key_cells(&device, 2);
-            let stretch = sample_stretch::stretch_cell(&l, kind);
-            let quality = sample_stretch::quality_cell(&l, kind);
+            let stretch = sample_stretch::stretch_cell(&l);
+            let quality = sample_stretch::quality_cell(&l);
             assert_eq!(stretch, cells[0], "{kind:?} at {factor}x");
             assert_eq!(quality, cells[1], "{kind:?} at {factor}x");
             assert!(
@@ -487,10 +487,10 @@ fn the_sample_face_keys_fit_at_every_scale() {
 
         // The CHOPPER's STRETCH and QUALITY share the same two key cells; RESET is the PATTERN box's third spare.
         let kind = DeviceKind::Chopper;
-        let device = device_box::layout(&l, kind);
+        let device = device_box::layout(&l);
         let cells = device_box::key_cells(&device, 2);
-        let chopper_stretch = chopper_panel::stretch_cell(&l, kind);
-        let chopper_quality = chopper_panel::quality_cell(&l, kind);
+        let chopper_stretch = chopper_panel::stretch_cell(&l);
+        let chopper_quality = chopper_panel::quality_cell(&l);
         assert_eq!(chopper_stretch, cells[0], "CHOPPER at {factor}x");
         assert_eq!(chopper_quality, cells[1], "CHOPPER at {factor}x");
         let chopper_reset = chopper_panel::reset_cell(&l, kind);
@@ -508,13 +508,13 @@ fn the_sample_face_keys_fit_at_every_scale() {
 
         // The RE-PLAYER's four keys fill the DEVICE box's `key_cells(4)` in order.
         let kind = DeviceKind::RePlayer;
-        let device = device_box::layout(&l, kind);
+        let device = device_box::layout(&l);
         let cells = device_box::key_cells(&device, 4);
         let keys = [
-            ("REPITCH", replayer_panel::repitch_rect(&l, kind)),
-            ("RESTART", replayer_panel::restart_rect(&l, kind)),
-            ("STRETCH", replayer_panel::stretch_rect(&l, kind)),
-            ("QUALITY", replayer_panel::quality_rect(&l, kind)),
+            ("REPITCH", replayer_panel::repitch_rect(&l)),
+            ("RESTART", replayer_panel::restart_rect(&l)),
+            ("STRETCH", replayer_panel::stretch_rect(&l)),
+            ("QUALITY", replayer_panel::quality_rect(&l)),
         ];
         for (index, (label, rect)) in keys.iter().enumerate() {
             assert_eq!(*rect, cells[index], "RE-PLAYER {label} at {factor}x");

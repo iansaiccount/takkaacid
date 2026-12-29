@@ -14,7 +14,6 @@ use eframe::egui::{Rect, Ui};
 use crate::corgy_banks;
 use crate::corgy_knobs::{CorgyKey, CorgyKnob, CorgyPicker, Group};
 use crate::corgy_patches;
-use crate::device::DeviceKind;
 use crate::state::SharedState;
 
 use super::{
@@ -156,7 +155,7 @@ pub(super) fn draw(
     row_env::draw(state, shared, ui, l, s, p, "corgy-amp-knob");
     draw_box(state, shared, ui, l, Group::Osc, s, p);
     draw_box(state, shared, ui, l, Group::Mod, s, p);
-    let heading = device_box::layout(l, DeviceKind::Corgy).patch;
+    let heading = device_box::layout(l).patch;
     draw_heading(state, shared, ui, heading, s, p);
     row_perform::draw(state, shared, ui, l, s, p);
 }

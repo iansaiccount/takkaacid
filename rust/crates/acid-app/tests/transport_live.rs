@@ -73,7 +73,7 @@ fn acid_pattern(l: &acid_app::ui::layout::PanelLayout) -> pattern_box::PatternBo
 }
 
 fn acid_device(l: &acid_app::ui::layout::PanelLayout) -> device_box::DeviceBoxLayout {
-    device_box::layout(l, DeviceKind::Acid)
+    device_box::layout(l)
 }
 
 #[test]

@@ -506,7 +506,7 @@ fn the_patch_heading_opens_the_list_and_a_row_asks_for_it() {
         painted_text(&painted)
     );
 
-    let heading = sampler_panel::heading_cell(&layout(screen()), DeviceKind::Sampler);
+    let heading = sampler_panel::heading_cell(&layout(screen()));
     click(&ctx, &mut panel, &shared, heading.center());
     assert!(panel.sampler_card, "the heading opened the card");
 
@@ -643,7 +643,7 @@ fn the_sampler_face_fits_the_smallest_window() {
         }
     }
     let band = l.perform_top.union(l.perform);
-    let device = device_box::layout(&l, DeviceKind::Sampler);
+    let device = device_box::layout(&l);
     let pattern = pattern_box::layout(&l, DeviceKind::Sampler);
     let patch = device.patch;
     assert!(
@@ -697,7 +697,7 @@ fn the_sampler_face_fits_the_smallest_window() {
     let (mut panel, shared) = a_sampler();
     let ctx = Context::default();
     drop(run_frame(&ctx, window, &mut panel, &shared, vec![]));
-    let heading = sampler_panel::heading_cell(&l, DeviceKind::Sampler);
+    let heading = sampler_panel::heading_cell(&l);
     click_in(
         &ctx,
         window,
@@ -879,7 +879,7 @@ fn shuffle_turns_at_each_faces_placed_control_and_shared_cells_fit_the_rich_face
 
     // And structurally on the rich faces: every PATTERN control is inside its box and clear of the DEVICE box.
     let pattern = pattern_box::layout(&l, DeviceKind::Sampler);
-    let device = device_box::layout(&l, DeviceKind::Sampler);
+    let device = device_box::layout(&l);
     for cell in [
         pattern.clear,
         pattern.grid_selector,
@@ -906,7 +906,7 @@ fn a_303s_click_in_the_empty_patch_cell_does_nothing() {
     let shared = SharedState::new();
     let mut panel = PanelState::default();
     let ctx = Context::default();
-    let at = device_box::layout(&l, DeviceKind::Acid).patch.center();
+    let at = device_box::layout(&l).patch.center();
     let pattern = shared.pattern();
     let octave = shared.octave.load(std::sync::atomic::Ordering::Relaxed);
 
@@ -4492,8 +4492,8 @@ fn the_sampler_face_has_a_stretch_key() {
     let (mut panel, shared) = a_sampler();
     let ctx = Context::default();
     let l = layout(screen());
-    let stretch = sample_stretch::stretch_cell(&l, DeviceKind::Sampler);
-    let device = device_box::layout(&l, DeviceKind::Sampler);
+    let stretch = sample_stretch::stretch_cell(&l);
+    let device = device_box::layout(&l);
     let top = device_box::key_cells(&device, 2);
     let b = random_box::layout(&l, DeviceKind::Sampler);
 
@@ -4574,7 +4574,7 @@ fn a_sample_stretch_control_can_be_learned_from_the_face() {
         PerformanceTarget::Stretch { device },
         "the face teaches the shared device-scoped STRETCH target"
     );
-    let stretch = sample_stretch::stretch_cell(&l, DeviceKind::Sampler);
+    let stretch = sample_stretch::stretch_cell(&l);
     let target_colour = theme::palette(Scheme::Black).learn_target;
 
     acid_app::ui::learn::cancel(&panel.performance);
@@ -4629,9 +4629,9 @@ fn the_sampler_face_has_a_quality_key() {
     let ctx = Context::default();
     let screen = screen();
     let l = layout(screen);
-    let quality = sample_stretch::quality_cell(&l, DeviceKind::Sampler);
-    let stretch = sample_stretch::stretch_cell(&l, DeviceKind::Sampler);
-    let device = device_box::layout(&l, DeviceKind::Sampler);
+    let quality = sample_stretch::quality_cell(&l);
+    let stretch = sample_stretch::stretch_cell(&l);
+    let device = device_box::layout(&l);
     let top = device_box::key_cells(&device, 2);
     let b = random_box::layout(&l, DeviceKind::Sampler);
 
@@ -4763,7 +4763,7 @@ fn the_sampler_quality_key_is_not_learnable() {
     let screen = screen();
     let l = layout(screen);
     let s = scale(screen);
-    let quality = sample_stretch::quality_cell(&l, DeviceKind::Sampler);
+    let quality = sample_stretch::quality_cell(&l);
     let target_colour = theme::palette(Scheme::Black).learn_target;
 
     assert_eq!(

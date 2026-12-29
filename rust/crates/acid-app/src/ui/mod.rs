@@ -1229,6 +1229,9 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     if let Some(showing) = showing
         && state.focused != Some(showing)
     {
+        // A held drum note belongs to the face that was showing: a device switch drops the pending step entry, so its
+        // unmatched release cannot walk a step on the face the player comes back to.
+        state.pending_drum_step = None;
         if let Some(leaving) = state.focused {
             let edited = state.save_edit();
             state.edit_slots.insert(leaving, edited);

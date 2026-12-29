@@ -239,7 +239,7 @@ fn the_boxes_stay_painted_and_interactive_while_the_roll_is_open() {
         "REPEAT RANDOM is clickable while the roll is open"
     );
 
-    let device = device_box::layout(&l, DeviceKind::PolySampler);
+    let device = device_box::layout(&l);
     panel.transport_request = None;
     click(&ctx, &mut panel, &shared, device.trans_up.center());
     assert_eq!(
@@ -2812,8 +2812,8 @@ fn the_poly_sampler_face_has_a_stretch_key() {
     let (mut panel, shared) = face(DeviceKind::PolySampler);
     let ctx = Context::default();
     let l = layout(screen());
-    let stretch = sample_stretch::stretch_cell(&l, DeviceKind::PolySampler);
-    let device = device_box::layout(&l, DeviceKind::PolySampler);
+    let stretch = sample_stretch::stretch_cell(&l);
+    let device = device_box::layout(&l);
     let top = device_box::key_cells(&device, 2);
     let b = random_box::layout(&l, DeviceKind::PolySampler);
 
@@ -2886,9 +2886,9 @@ fn the_poly_sampler_face_has_a_quality_key() {
     let ctx = Context::default();
     let screen = screen();
     let l = layout(screen);
-    let quality = sample_stretch::quality_cell(&l, DeviceKind::PolySampler);
-    let stretch = sample_stretch::stretch_cell(&l, DeviceKind::PolySampler);
-    let device = device_box::layout(&l, DeviceKind::PolySampler);
+    let quality = sample_stretch::quality_cell(&l);
+    let stretch = sample_stretch::stretch_cell(&l);
+    let device = device_box::layout(&l);
     let top = device_box::key_cells(&device, 2);
     let b = random_box::layout(&l, DeviceKind::PolySampler);
 
@@ -3020,7 +3020,7 @@ fn the_poly_sampler_quality_key_is_not_learnable() {
     let screen = screen();
     let l = layout(screen);
     let s = scale(screen);
-    let quality = sample_stretch::quality_cell(&l, DeviceKind::PolySampler);
+    let quality = sample_stretch::quality_cell(&l);
     let target_colour = theme::palette(Scheme::Black).learn_target;
 
     assert_eq!(

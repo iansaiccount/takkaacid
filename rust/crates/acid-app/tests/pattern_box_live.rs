@@ -89,7 +89,7 @@ fn centre_in(placed: &[(Rect, String)], cell: Rect, wanted: &str) -> bool {
 }
 
 #[test]
-fn the_pattern_box_is_painted_in_the_middle_column_and_absent_on_drums() {
+fn the_pattern_box_is_painted_in_the_middle_column_on_every_face() {
     let l = layout(design_screen());
     let border = theme::BLACK.silkscreen.gamma_multiply(0.7);
     for kind in NON_DRUM {

@@ -2865,11 +2865,9 @@ fn knob_position(shared: &SharedState, knob: Knob) -> f32 {
 }
 
 fn drum_filter_zone(shared: &SharedState) -> f32 {
-    let filter = shared.kit().voices[selected_voice(shared).index()].filter;
-    let index = FilterKind::ALL
-        .iter()
-        .position(|kind| *kind == filter)
-        .unwrap_or(0);
+    let index = shared.kit().voices[selected_voice(shared).index()]
+        .filter
+        .index();
     selector_zone(index, FilterKind::ALL.len())
 }
 
@@ -3612,9 +3610,10 @@ fn selector_next_index(
     match target {
         PerformanceTarget::DrumFilter { device } => {
             let current = resolve_device(state, bus, device)
-                .and_then(|shared| {
-                    let filter = shared.kit().voices[selected_voice(shared).index()].filter;
-                    FilterKind::ALL.iter().position(|kind| *kind == filter)
+                .map(|shared| {
+                    shared.kit().voices[selected_voice(shared).index()]
+                        .filter
+                        .index()
                 })
                 .unwrap_or(0);
             Some((current + 1) % len)

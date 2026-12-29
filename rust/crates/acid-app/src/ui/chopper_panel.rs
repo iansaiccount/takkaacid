@@ -49,13 +49,13 @@ pub fn speed_cell(l: &layout::PanelLayout) -> Rect {
 }
 
 /// The CHOPPER's `STRETCH` key cell: the first of the DEVICE box's two bottom-row key cells.
-pub fn stretch_cell(l: &layout::PanelLayout, kind: DeviceKind) -> Rect {
-    super::sample_stretch::stretch_cell(l, kind)
+pub fn stretch_cell(l: &layout::PanelLayout) -> Rect {
+    super::sample_stretch::stretch_cell(l)
 }
 
 /// The CHOPPER's `QUALITY` key cell: the second of the DEVICE box's two bottom-row key cells.
-pub fn quality_cell(l: &layout::PanelLayout, kind: DeviceKind) -> Rect {
-    super::sample_stretch::quality_cell(l, kind)
+pub fn quality_cell(l: &layout::PanelLayout) -> Rect {
+    super::sample_stretch::quality_cell(l)
 }
 
 /// The CHOPPER's `REPEAT RANDOM` key rect in its `RANDOM` box.
@@ -163,7 +163,7 @@ fn draw_stretch(
 ) {
     let control = ChopperControl::Stretch;
     let lit = shared.chopper_stretch();
-    let rect = stretch_cell(l, state.showing_kind());
+    let rect = stretch_cell(l);
     let learning = learn::active(state.learn);
     let target = control.learn_target(state.face_device());
     if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
@@ -212,7 +212,7 @@ fn draw_quality(
     p: &theme::Palette,
 ) {
     let quality = StretchQuality::read(shared);
-    let rect = quality_cell(l, state.showing_kind());
+    let rect = quality_cell(l);
     let learning = learn::active(state.learn);
     let clicked = controls::switch_key(
         ui,

@@ -105,9 +105,9 @@ fn clicking_repitch_and_restart_toggles_their_atomics_and_dirty() {
     let ctx = Context::default();
     run(&ctx, &mut panel, &shared);
     let l = layout(screen());
-    let repitch = replayer_panel::repitch_rect(&l, DeviceKind::RePlayer);
-    let restart = replayer_panel::restart_rect(&l, DeviceKind::RePlayer);
-    let device = device_box::layout(&l, DeviceKind::RePlayer);
+    let repitch = replayer_panel::repitch_rect(&l);
+    let restart = replayer_panel::restart_rect(&l);
+    let device = device_box::layout(&l);
     let top = device_box::key_cells(&device, 4);
     assert_eq!(repitch, top[0], "REPITCH is the first DEVICE key cell");
     assert_eq!(restart, top[1], "RESTART is the second DEVICE key cell");
@@ -153,7 +153,7 @@ fn the_start_dial_and_sample_card_write_the_same_start_value() {
     );
 
     // The heading opens the sample card.
-    let heading = replayer_panel::heading_cell(&l, DeviceKind::RePlayer);
+    let heading = replayer_panel::heading_cell(&l);
     click(&ctx, &mut panel, &shared, heading.center());
     assert!(panel.replayer_card, "the sample heading opens the card");
 
@@ -260,7 +260,7 @@ fn the_sample_card_has_a_waveform_and_start_handle() {
     let ctx = Context::default();
     let l = layout(screen());
     let s = scale(screen());
-    let heading = replayer_panel::heading_cell(&l, DeviceKind::RePlayer);
+    let heading = replayer_panel::heading_cell(&l);
     click(&ctx, &mut panel, &shared, heading.center());
     assert!(panel.replayer_card);
 
@@ -421,8 +421,8 @@ fn a_replayer_control_can_be_learned_from_the_face() {
         let target = control.learn_target(device);
         let rect = match control {
             RePlayerControl::Start => start_cell,
-            RePlayerControl::Repitch => replayer_panel::repitch_rect(&l, DeviceKind::RePlayer),
-            RePlayerControl::Restart => replayer_panel::restart_rect(&l, DeviceKind::RePlayer),
+            RePlayerControl::Repitch => replayer_panel::repitch_rect(&l),
+            RePlayerControl::Restart => replayer_panel::restart_rect(&l),
         };
         ui::learn::cancel(&panel.performance);
         panel.learn = Step::Choosing;
@@ -609,7 +609,7 @@ fn sample_card_normalise_keys_send_their_mode_and_do_nothing_empty() {
     let ctx = Context::default();
     let l = layout(screen());
     let s = scale(screen());
-    let heading = replayer_panel::heading_cell(&l, DeviceKind::RePlayer);
+    let heading = replayer_panel::heading_cell(&l);
     click(&ctx, &mut panel, &shared, heading.center());
     assert!(panel.replayer_card, "the card opens");
     let card = replayer_panel::sample_card_layout(l.panel, s);
@@ -810,7 +810,7 @@ fn learn_mode_does_not_swallow_the_sample_cards_normalise_keys() {
     let ctx = Context::default();
     let l = layout(screen());
     let s = scale(screen());
-    let heading = replayer_panel::heading_cell(&l, DeviceKind::RePlayer);
+    let heading = replayer_panel::heading_cell(&l);
     click(&ctx, &mut panel, &shared, heading.center());
     let card = replayer_panel::sample_card_layout(l.panel, s);
     let device = panel.face_device_number();
@@ -940,10 +940,10 @@ fn the_replayer_face_has_a_stretch_key() {
     let ctx = Context::default();
     let screen = design_screen();
     let l = layout(screen);
-    let repitch = replayer_panel::repitch_rect(&l, DeviceKind::RePlayer);
-    let restart = replayer_panel::restart_rect(&l, DeviceKind::RePlayer);
-    let stretch = replayer_panel::stretch_rect(&l, DeviceKind::RePlayer);
-    let device = device_box::layout(&l, DeviceKind::RePlayer);
+    let repitch = replayer_panel::repitch_rect(&l);
+    let restart = replayer_panel::restart_rect(&l);
+    let stretch = replayer_panel::stretch_rect(&l);
+    let device = device_box::layout(&l);
     let top = device_box::key_cells(&device, 4);
     let b = random_box::layout(&l, DeviceKind::RePlayer);
 
@@ -1059,7 +1059,7 @@ fn the_replayer_stretch_can_be_learned_from_the_face() {
         PerformanceTarget::Stretch { device },
         "the RE-PLAYER teaches the shared device-scoped STRETCH target"
     );
-    let stretch = replayer_panel::stretch_rect(&l, DeviceKind::RePlayer);
+    let stretch = replayer_panel::stretch_rect(&l);
     let target_colour = theme::palette(Scheme::Black).learn_target;
 
     ui::learn::cancel(&panel.performance);
@@ -1114,11 +1114,11 @@ fn the_replayer_face_has_a_quality_key() {
     let ctx = Context::default();
     let screen = design_screen();
     let l = layout(screen);
-    let repitch = replayer_panel::repitch_rect(&l, DeviceKind::RePlayer);
-    let restart = replayer_panel::restart_rect(&l, DeviceKind::RePlayer);
-    let stretch = replayer_panel::stretch_rect(&l, DeviceKind::RePlayer);
-    let quality = replayer_panel::quality_rect(&l, DeviceKind::RePlayer);
-    let device = device_box::layout(&l, DeviceKind::RePlayer);
+    let repitch = replayer_panel::repitch_rect(&l);
+    let restart = replayer_panel::restart_rect(&l);
+    let stretch = replayer_panel::stretch_rect(&l);
+    let quality = replayer_panel::quality_rect(&l);
+    let device = device_box::layout(&l);
     let top = device_box::key_cells(&device, 4);
     let b = random_box::layout(&l, DeviceKind::RePlayer);
 
@@ -1267,7 +1267,7 @@ fn the_replayer_quality_key_is_not_learnable() {
     let screen = design_screen();
     let l = layout(screen);
     let s = scale(screen);
-    let quality = replayer_panel::quality_rect(&l, DeviceKind::RePlayer);
+    let quality = replayer_panel::quality_rect(&l);
     let target_colour = theme::palette(Scheme::Black).learn_target;
 
     assert_eq!(

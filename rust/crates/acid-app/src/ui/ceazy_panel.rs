@@ -11,7 +11,6 @@ use eframe::egui::{Rect, Ui};
 use crate::ceazy_banks;
 use crate::ceazy_knobs::{CeazyKey, CeazyKnob, CeazyPicker, Group};
 use crate::ceazy_patches;
-use crate::device::DeviceKind;
 use crate::state::SharedState;
 
 use super::{
@@ -120,7 +119,7 @@ pub(super) fn draw(
     row_env::draw(state, shared, ui, l, s, p, "ceazy-amp-knob");
     draw_box(state, shared, ui, l, Group::Wave, s, p);
     draw_box(state, shared, ui, l, Group::Detune, s, p);
-    let heading = device_box::layout(l, DeviceKind::Ceazy).patch;
+    let heading = device_box::layout(l).patch;
     draw_heading(state, shared, ui, heading, s, p);
     row_perform::draw(state, shared, ui, l, s, p);
 }

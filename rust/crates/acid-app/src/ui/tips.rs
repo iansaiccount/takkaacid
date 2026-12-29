@@ -569,8 +569,7 @@ impl Control {
         }
     }
 
-    /// The help for one of the drum face's keys. `SHUFFLE` is the device's swing, the same control the 303 has, so it keeps
-    /// that one tip; the filter key and `HIT` are the face's own and have their own words.
+    /// The help for one of the drum face's keys: the filter picker and `HIT` each have their own words.
     pub fn for_drum_key(key: crate::ui::drum_panel::DrumKey) -> Control {
         use crate::ui::drum_panel::DrumKey;
 
@@ -1252,8 +1251,6 @@ mod tests {
         ];
 
         // The two mappings that cross into the face's catalogues, answered for every dial it draws and every key it has.
-        // `SHUFFLE` is the device's swing, the same control the 303 keeps, so it answers with that one tip rather than a
-        // second set of words for the same atomic.
         let dials: Vec<&str> = Knob::ALL
             .iter()
             .map(|knob| Control::for_dial(Dial::for_knob(*knob)).tip().title)

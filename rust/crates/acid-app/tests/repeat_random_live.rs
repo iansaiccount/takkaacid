@@ -1,4 +1,4 @@
-//! `REPEAT RANDOM` on every non-drum kind: every `BARS` bars rolls the live pattern from the device's mirrored `DENSITY`,
+//! `REPEAT RANDOM` on every kind: every `BARS` bars rolls the live pattern from the device's mirrored `DENSITY`,
 //! `SCALE` and `MONO`/`POLY` mode, or the CHOPPER's slices through `AMOUNT`; the bars in between play unchanged and the
 //! face keeps the focused device's mirror current.
 
@@ -709,8 +709,8 @@ fn the_repeat_random_cluster_fits_the_random_box_at_every_scale() {
                 );
             }
             if let DeviceKind::RePlayer = kind {
-                let repitch = replayer_panel::repitch_rect(&l, kind);
-                let restart = replayer_panel::restart_rect(&l, kind);
+                let repitch = replayer_panel::repitch_rect(&l);
+                let restart = replayer_panel::restart_rect(&l);
                 for (name, key) in [("REPITCH", repitch), ("RESTART", restart)] {
                     assert!(
                         !repeat.intersects(key)

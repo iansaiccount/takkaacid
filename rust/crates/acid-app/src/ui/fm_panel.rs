@@ -3,7 +3,6 @@
 
 use eframe::egui::{Rect, Ui};
 
-use crate::device::DeviceKind;
 use crate::fm_banks;
 use crate::fm_patches;
 use crate::knobs::Knob;
@@ -103,7 +102,7 @@ pub(super) fn draw(
     draw_algo(state, shared, ui, l, s, p);
     row_env::draw(state, shared, ui, l, s, p, "fm-amp-knob");
 
-    let heading = device_box::layout(l, DeviceKind::Fm).patch;
+    let heading = device_box::layout(l).patch;
     draw_heading(state, shared, ui, heading, s, p);
     row_lfo::draw(state, shared, ui, l, s, p, "fm-lfo");
     row_perform::draw(state, shared, ui, l, s, p);

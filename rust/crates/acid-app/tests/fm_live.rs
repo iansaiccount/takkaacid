@@ -31,9 +31,7 @@ use common::*;
 
 /// The centre of the patch heading in the `DEVICE` box.
 fn heading_centre() -> eframe::egui::Pos2 {
-    device_box::layout(&layout(screen()), DeviceKind::Fm)
-        .patch
-        .center()
+    device_box::layout(&layout(screen())).patch.center()
 }
 
 fn an_fm() -> (PanelState, Arc<SharedState>) {

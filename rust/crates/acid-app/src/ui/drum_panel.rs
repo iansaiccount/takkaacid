@@ -26,7 +26,7 @@ use super::{PanelState, arrow_selector, kits, knob, layout, theme, tips, transpo
 ///
 /// **A fraction on purpose, and it costs the dials.** Phase 15 shortened the knob band 216 → 176 to pay for the performance band's second
 /// row, and phase 60 shortened it again, 176 → 164, to align the performance band with the RANDOM box; the drum's voice
-/// dials (and the three keys beside them) went from 77.8 px to 63.4 px and then to ~58.8 px. A fixed design height was
+/// dials (and the two keys beside them) went from 77.8 px to 63.4 px and then to ~58.8 px. A fixed design height was
 /// tried instead and made the grid 291 px tall, which puts a grid cell at 7.6 px on the 0.65× face: below the 8 px
 /// `the_grid_stays_hittable_at_both_scale_extremes` floor. A drum grid a finger cannot hit is worse than a dial a fifth smaller, so the
 /// dials pay.

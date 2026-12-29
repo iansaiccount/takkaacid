@@ -440,3 +440,31 @@ fn drum_now_rolls_hits_or_reshuffles_the_mapping_under_swap() {
     );
     assert!(panel.dirty);
 }
+
+#[test]
+fn drum_now_with_swap_off_disarms_an_armed_clear() {
+    let screen_rect = design_screen();
+    let l = layout(screen_rect);
+    let b = random_box::layout(&l, DeviceKind::Drums);
+    let ctx = Context::default();
+    let (mut panel, shared) = face(DeviceKind::Drums);
+    shared.set_pattern(std::sync::Arc::new(Pattern::empty()));
+    shared.set_drum_swap_mode(false);
+    shared.set_random_density(0.0);
+    panel.clear_armed_at = Some(std::time::Instant::now());
+
+    click_in(
+        &ctx,
+        screen_rect,
+        &mut panel,
+        &shared,
+        b.now.center(),
+        Modifiers::default(),
+    );
+
+    assert!(
+        panel.clear_armed_at.is_none(),
+        "a hit roll changed the pattern, so an armed CLEAR is stale"
+    );
+    assert!(panel.dirty, "the hit roll is a saved edit");
+}
