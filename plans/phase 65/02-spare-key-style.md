@@ -17,7 +17,7 @@ throughout, and for these buttons to be a little bigger because the small font i
 - `boxed::paint_key` / `paint_key_revealed` adopt the COPY/PASTE key painter exactly:
   - `theme::key_face` (rounded slab, silkscreen stroke, unlit `key_face`, lit `panel_raised`) with
     `transport::key_scale(rect)` for corner radius and stroke width.
-  - `theme::legend(11.0 * scale)` proportional legend, fitted to the key width as the transport keys fit theirs
+  - `theme::legend(10.0 * scale)` proportional legend, fitted to the key width as the transport keys fit theirs
     (`key_caption_font` behaviour); unlit ink `palette.silkscreen`, lit ink `palette.lit_ink`; mnemonic underline
     ink stays `led_accent` unlit and `lit_ink` lit.
   - `boxed::paint_key_disabled(painter, rect, caption, scale, palette)` paints the same face and fitted legend in
@@ -35,7 +35,7 @@ throughout, and for these buttons to be a little bigger because the small font i
 ## Tests
 
 - `ui/boxed.rs`: new key composition uses the outlined key face (unlit `key_face`, lit `panel_raised`) and the
-  proportional 11 px legend fitted to width; disabled variant draws `silkscreen_dim` on the unlit face; spare height
+  proportional 10 px legend fitted to width; disabled variant draws `silkscreen_dim` on the unlit face; spare height
   is 18 design px and bottom inset stays 4.
 - `ui/section_box.rs`, `tests/pattern_box_live.rs`: spare height expectation `14` → `18`; COPY/PASTE still the
   first two spares, copy text/collar/notice, paste disabled/enabled, ids unique.
@@ -65,7 +65,7 @@ throughout, and for these buttons to be a little bigger because the small font i
 ## Progress
 
 - [x] Task 1 — spare-key style and size pass. `boxed::paint_key`/`paint_key_revealed` now paint the outlined key face
-  (`theme::key_face` at `transport::key_scale(rect)`) with a proportional `theme::legend(11.0 * scale)` legend fitted by
+  (`theme::key_face` at `transport::key_scale(rect)`) with a proportional `theme::legend(10.0 * scale)` legend fitted by
   the shared `key_caption_font` (made `pub(super)` in `transport` for this); `boxed::paint_key_disabled` paints the same
   face and fitted legend in `silkscreen_dim`. `SPARE_HEIGHT` is 18 design px with the bottom inset pinned to `PAD + 1.0`
   (4 design px), so the spare top rises from 38 to 34 design px at unchanged 26.6 design px width. `COPY`/`PASTE` draw
@@ -78,4 +78,6 @@ throughout, and for these buttons to be a little bigger because the small font i
   start 31 design px below the heading top), keeping the test's guarantee that no spare covers the heading name. Gates
   green from `rust/`: `cargo nextest run --workspace` (3138 passed, 1 skipped),
   `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`. Screenshots and guide photos remain on
-  hold pending the player's layout approval; no `takka-acid` or `Xvfb` was launched.
+  hold pending the player's layout approval; no `takka-acid` or `Xvfb` was launched. Player review tweak (2026-12-29):
+  shrunk the boxed-key legend from 11 to 10 design px (`KEY_LEGEND_SIZE = 10.0`, tests updated); gates green
+  (`cargo nextest run --workspace` 3138 passed, 1 skipped; clippy `-D warnings`; `cargo fmt --check`).

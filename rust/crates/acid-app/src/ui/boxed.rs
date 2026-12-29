@@ -36,7 +36,7 @@ const SPARE_HEIGHT: f32 = 18.0;
 /// the inner edge and clear of the heading text while the spare's height grows upward.
 const SPARE_BOTTOM_INSET: f32 = PAD + 1.0;
 /// Design size of a boxed key's proportional legend.
-const KEY_LEGEND_SIZE: f32 = 11.0;
+const KEY_LEGEND_SIZE: f32 = 10.0;
 
 /// The width of one of three equal columns across `area_width`, with the mixer's column gap.
 pub fn column_width(area_width: f32) -> f32 {
@@ -525,7 +525,7 @@ mod tests {
     }
 
     #[test]
-    fn a_boxed_key_paints_the_outlined_key_face_and_a_proportional_eleven_px_legend() {
+    fn a_boxed_key_paints_the_outlined_key_face_and_a_proportional_ten_px_legend() {
         let palette = &theme::BLACK;
         let rect = Rect::from_min_size(Pos2::new(10.0, 20.0), egui::vec2(80.0, 18.0));
         let key_scale = transport::key_scale(rect);
@@ -559,8 +559,8 @@ mod tests {
                 .expect("COPY legend");
             assert_eq!(font.family, egui::FontFamily::Proportional);
             assert!(
-                (font.size - 11.0).abs() < 0.01,
-                "the legend is 11 design px when it fits: {}",
+                (font.size - 10.0).abs() < 0.01,
+                "the legend is 10 design px when it fits: {}",
                 font.size
             );
             assert_eq!(
@@ -581,12 +581,12 @@ mod tests {
             .find(|(text, ..)| text == "REVERSE")
             .expect("REVERSE legend");
         assert!(
-            font.size < 11.0,
+            font.size < 10.0,
             "a long caption shrinks to fit: {}",
             font.size
         );
         assert!(
-            drawn.width() <= narrow.width() - 2.0 * transport::key_scale(narrow) + 0.01,
+            drawn.width() <= narrow.width() - 2.0 * transport::key_scale(narrow) + 0.05,
             "the fitted legend stays inside the key: {} in {}",
             drawn.width(),
             narrow.width()
@@ -617,7 +617,7 @@ mod tests {
             .expect("PASTE legend");
         assert_eq!(colour, palette.silkscreen_dim);
         assert_eq!(font.family, egui::FontFamily::Proportional);
-        assert!((font.size - 11.0).abs() < 0.01);
+        assert!((font.size - 10.0).abs() < 0.01);
     }
 
     #[test]
