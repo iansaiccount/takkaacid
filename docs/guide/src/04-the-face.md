@@ -52,13 +52,13 @@ with the three boxes of the knob band above: `DEVICE` under `ADSR`, `PATTERN` un
 section's title is in its top-left corner. [`10-performance-row`](10-performance-row.md) is that page.
 
 **`DEVICE`** holds the device's own controls. Its top row carries the patch/sample/break heading button on the faces that
-have one — the sampler's or PolySampler's patch name (`SAMPLER INIT`), the FM, JUNIOR, TEXZY or CEAZY voice name (`CEAZY INIT`), the
+have one — the sampler's or PolySampler's patch name (`SAMPLER INIT`), the FM, JUNIOR, TEXZY, CEAZY or CORGY voice name (`CORGY INIT`), the
 RE-PLAYER's sample name (`NO SAMPLE`) or the CHOPPER's break name (`NO BREAK`) — and, on every non-drum face, a BARS-style
 **transpose selector** at the right: two stacked arrow keys beside a recessed well showing the signed semitone count
 (`+0`, `-2`, …) and `TR`. Its arrows step this device's transpose a semitone up or down and are learnable as the transpose
 up/down targets. On `ACID` there is no heading, so only the selector sits there. The bottom row carries the face's own keys
 in equal cells: `STRETCH` and `QUALITY` on `SAMPLER`, `POLYSAMPLER` and `CHOPPER`; `REPITCH`, `RESTART`, `STRETCH` and
-`QUALITY` on `RE-PLAYER`; nothing on `FM`, `JUNIOR`, `TEXZY`, `CEAZY` and `ACID`. On the pitched sample players the stretch key starts
+`QUALITY` on `RE-PLAYER`; nothing on `FM`, `JUNIOR`, `TEXZY`, `CEAZY`, `CORGY` and `ACID`. On the pitched sample players the stretch key starts
 dark, reading `TAPE` while off and `STRETCH` while lit; on the `CHOPPER` the mode key reads `SPEED` while off and `STRETCH`
 while lit. The `QUALITY` key is face-only and not learnable.
 
@@ -73,8 +73,8 @@ dial under `GRID` and the **`REVERSE`** key under `OCT`, the key the same width 
 (7 design px below the top edge, 42 design px tall), and its bottom row is right-aligned: **`NOW`** (generate a random
 pattern now) under `REPEAT RANDOM` at the same key height, with **`DENSITY`** and the **scale** dial (`AMOUNT` on a
 CHOPPER) in equal cells to its right — the last printing the scale it is sitting on (`CHROM` for chromatic). Each device
-keeps its own `DENSITY`, `SCALE` and mode, saved with it; a new device starts on `50%`, `CHROM` and `POLY`. On the six
-chord-generating faces (`POLYSAMPLER`, `FM`, `JUNIOR`, `TEXZY`, `RE-PLAYER` and `CEAZY`) a small mode key sits at the bottom-left
+keeps its own `DENSITY`, `SCALE` and mode, saved with it; a new device starts on `50%`, `CHROM` and `POLY`. On the seven
+chord-generating faces (`POLYSAMPLER`, `FM`, `JUNIOR`, `TEXZY`, `RE-PLAYER`, `CEAZY` and `CORGY`) a small mode key sits at the bottom-left
 of the heading column under the `RANDOM` title, reading `POLY` (unlit, the default) or `MONO` (lit); it is MIDI-learnable
 as the device-scoped `ROLL MODE` toggle, and `ACID`, `SAMPLER`, `DRUMS` and `CHOPPER` have no mode key. Every `RANDOM` box
 control is learnable as a device-scoped target: `REPEAT RANDOM` and the mode key are toggles, `BARS` and `SCALE` are

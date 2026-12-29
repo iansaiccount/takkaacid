@@ -309,11 +309,11 @@ Screenshot via the fresh-Xvfb recipe (`TAKKA_ACID_DATA_DIR` fresh, verify displa
 `1960x1340`, select CORGY via picker, park pointer, wait notices clear, capture uncropped, kill exact app/Xvfb
 PIDs, leave none running); add `img/README.md` row + picture-session line.
 
-- [ ] **Step 1: Write the page and update cross-references/reference/pins.** Build the app if needed for the
+- [x] **Step 1: Write the page and update cross-references/reference/pins.** Build the app if needed for the
   screenshot; run `./docs/guide/check.sh` — FAIL until pins/page/picture exist, then implement until green.
-- [ ] **Step 2: Take the fresh screenshot** with the documented recipe, verify geometry, add metadata row, re-run
+- [x] **Step 2: Take the fresh screenshot** with the documented recipe, verify geometry, add metadata row, re-run
   `./docs/guide/check.sh` — green. Confirm no owned `takka-acid` or `Xvfb` remains.
-- [ ] **Step 3: Commit** — `docs(guide): document CORGY`.
+- [x] **Step 3: Commit** — `docs(guide): document CORGY`.
 
 ### Task 8: Branch review, fixes and pull request
 
@@ -372,5 +372,5 @@ PIDs, leave none running); add `img/README.md` row + picture-session line.
   program-byte names with empty/duplicate fallback and dedupe, raw bytes preserved) and `tests/corgy_live.rs` (imported
   bank in card and resolves); uncommitted local check of 1491.syx yields 100 programs; `cargo nextest run --workspace`
   (3080 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings` and `cargo fmt --check` green)
-- [ ] Task 7 — guide/reference/pins/screenshot
+- [x] Task 7 — guide/reference/pins/screenshot (`docs/guide/src/38-the-corgy.md` added with CORGY's face, patch-only deep parameters, single/double 16/8 voices, non-resonant VDF, 6-stage EGs, pitch/VDF MGs, `TakkaCorgy`, hybrid sample-bank provenance/CREDITS and non-affiliation disclaimer, `IMPORT SYSEX` (0x40/0x4C/0x50, 7-in-8, unique fallback names), save version 58 and deferred MIDI learn; `SUMMARY.md`, `01-what-it-is.md`, `02-install.md`, `04-the-face.md`, `05-the-three-cards.md`, `10-performance-row.md`, `14-midi.md`, `18-a-rack-of-devices.md`, `20-reference.md`, `23-pattern-grids.md`, `25-the-effects.md`, `27-the-poly-sampler.md`, `29-performance-templates.md`, `35-the-re-player.md` updated for the eleventh kind and seven chord faces; `check.sh` pins moved 10->11 kinds and six->seven chord faces with CORGY positive/gone guards; fresh `Xvfb :710` session on empty `/tmp/takka-guide-64-corgy` (`getdisplaygeometry` `2000 1400`, window `1960x1340`) retook `img/picker.png` (eleven rows ending `CORGY`) and added `img/corgy-face.png` at 980,904, pointer parked, uncropped; `img/README.md` rows and picture-session line updated; app PID 2619058 and Xvfb PID 2619025 killed, no owned process remains; `./docs/guide/check.sh` green; `cargo nextest run --workspace` (3080 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings` and `cargo fmt --check` green)
 - [ ] Task 8 — review, fixes, PR

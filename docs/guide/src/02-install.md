@@ -70,6 +70,9 @@ not set. What is in there:
 - `ceazy/` — the `CEAZY`'s imported user banks, one `<name>.json` per bank: named after the imported `.syx` file and
   landing beside a taken name as `<name> 2`; the bundled `TakkaCeazy` and SynthLib banks live inside the app
   ([`37-the-ceazy`](37-the-ceazy.md)).
+- `corgy/` — the `CORGY`'s imported user banks, one `<name>.json` per bank: named after the imported `.syx` file and
+  landing beside a taken name as `<name> 2`; the self-authored `TakkaCorgy` bank lives inside the app
+  ([`38-the-corgy`](38-the-corgy.md)).
 - `vocoder/` — the vocoder's sample store, flat: one file per sample, reused in place when a file already there is
   imported again ([`33-the-vocoder`](33-the-vocoder.md)).
 

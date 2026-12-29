@@ -75,9 +75,10 @@ device the face follows, disarms a pending `CLEAR` and cancels step entry; an ex
 switching focus; either marks the session unsaved). No shipped template maps any of them, and a click in a learn session
 picks the target instead of changing the control. The CHOPPER's bottom-right cell is `AMOUNT`, already learnable as its
 own target, and an older saved chopper repeat binding still applies, labelled `CHOPPER REPEAT` in the mapping browser.
-On a CEAZY the machine's own four dials, nine pickers, four box keys and patch card are not learnable: MIDI learn
-for the Ceazy-specific controls is deferred and not yet offered, and no shipped template maps them; the shared `ADSR`
-box keeps its ordinary amp-envelope targets and the shared `RANDOM` box its usual device-scoped targets.
+On a CEAZY the machine's own four dials, nine pickers, four box keys and patch card are not learnable, and on a CORGY
+its own seven dials, six pickers, four box keys and patch card are not learnable either: MIDI learn for the Ceazy- and
+Corgy-specific controls is deferred and not yet offered, and no shipped template maps them; the shared `ADSR` box keeps
+its ordinary amp-envelope targets and the shared `RANDOM` box its usual device-scoped targets.
 A face pick names its current machine; a `FOCUSED` device-scoped target follows the automation chain — every locked
 device — when one is set, else the selected strip, while an explicit `DEV n` target stays on that machine. Both locks can
 be taught with `LEARN`, and neither is saved with the session or a rack file.
@@ -96,11 +97,11 @@ be taught with `LEARN`, and neither is saved with the session or a rack file.
 
 | Gesture | What it does |
 |---|---|
-| drag `DENSITY` | how full `NOW` makes the pattern, saved with the device and launching at `50%`: on the 303 and sampler the chance each step sounds; on a CHOPPER how full the fresh slice pattern is; on the six chord faces in `POLY`, 2 chords below 1/3, 4 below 2/3, then 8 up to the grid size at 100% (one chord per cell), and in `MONO` the chance each grid cell holds a note, 0 leaving one guaranteed note and 100% putting a note on every cell |
+| drag `DENSITY` | how full `NOW` makes the pattern, saved with the device and launching at `50%`: on the 303 and sampler the chance each step sounds; on a CHOPPER how full the fresh slice pattern is; on the seven chord faces in `POLY`, 2 chords below 1/3, 4 below 2/3, then 8 up to the grid size at 100% (one chord per cell), and in `MONO` the chance each grid cell holds a note, 0 leaving one guaranteed note and 100% putting a note on every cell |
 | drag `SCALE` | which notes `NOW` may use, rooted on C, from `CHROM` to `MAJ PEN`, saved with the device and launching on `CHROM`; on chord faces it chooses the progression's harmony in `POLY` and the lead line's pitch set in `MONO` |
-| click `NOW` | roll a fresh pattern from this device's `DENSITY`, `SCALE` and mode: a step line on the 303 and sampler, one-cell slice notes from the slice rows on a CHOPPER, and on the six chord faces a chord progression in `POLY` or a single-note lead line in `MONO`; each step's accent, slide and velocity stay |
+| click `NOW` | roll a fresh pattern from this device's `DENSITY`, `SCALE` and mode: a step line on the 303 and sampler, one-cell slice notes from the slice rows on a CHOPPER, and on the seven chord faces a chord progression in `POLY` or a single-note lead line in `MONO`; each step's accent, slide and velocity stay |
 | click `REPEAT RANDOM` | roll the live pattern from this device's `DENSITY`, `SCALE` and mode every `BARS` bars, off at launch; on the sampler it rolls the step line matching `NOW`, and on the CHOPPER it re-chops by `AMOUNT`; turning it off commits the evolved pattern into the bank like a hand edit |
-| click the mode key (`POLY` / `MONO`) | on the six chord faces only, toggle between `POLY` chords (up to one chord per grid cell at full `DENSITY`) and `MONO` single-note lead lines (one-cell notes in C2–B3, MIDI 36–59, at most one per cell); it reads `POLY` unlit at launch and `MONO` lit, is learnable as the device-scoped `ROLL MODE` toggle (no shipped template maps it), is saved with the device, and a click marks the session unsaved; `ACID`, `SAMPLER`, `DRUMS` and `CHOPPER` have no mode key |
+| click the mode key (`POLY` / `MONO`) | on the seven chord faces only, toggle between `POLY` chords (up to one chord per grid cell at full `DENSITY`) and `MONO` single-note lead lines (one-cell notes in C2–B3, MIDI 36–59, at most one per cell); it reads `POLY` unlit at launch and `MONO` lit, is learnable as the device-scoped `ROLL MODE` toggle (no shipped template maps it), is saved with the device, and a click marks the session unsaved; `ACID`, `SAMPLER`, `DRUMS` and `CHOPPER` have no mode key |
 
 **On a sampler**
 
@@ -181,7 +182,7 @@ be taught with `LEARN`, and neither is saved with the session or a rack file.
 | click `LOAD` in the break card | open the sample browser on the break door; its `LOAD` decodes the whole chosen file, normalises it to `0.89`, stores it under `<data>/breaks/<name>.wav` and reopens the break card |
 | click `BANKS` in the break card | open the `BREAK BANKS` picker: a `BANK:` selector over nine bundled genre banks of eight breaks each, then `YOUR BREAKS`, with `IMPORT BREAK`, `PREV`/`NEXT`, `PAGE n / m` and `CLOSE`; a click loads the break's audio, markers and default grid and marks the song unsaved |
 
-**On the roll (a `POLYSAMPLER`, `FM`, `JUNIOR`, `TEXZY`, `RE-PLAYER`, `CHOPPER` or `CEAZY`)**
+**On the roll (a `POLYSAMPLER`, `FM`, `JUNIOR`, `TEXZY`, `RE-PLAYER`, `CHOPPER`, `CEAZY` or `CORGY`)**
 
 | Gesture | What it does |
 |---|---|
@@ -260,7 +261,7 @@ transpose selector in its top row, and the face's own keys in its bottom row (`S
 `STRETCH`/`QUALITY` on a RE-PLAYER); `PATTERN` holds the small `CLEAR` key (and the CHOPPER's `RESET` beside it) in its
 heading column, the `GRID` and `OCT` selectors in its top row, and `SHUFFLE` and `REVERSE` in its bottom row; the bordered
 `RANDOM` box holds `REPEAT RANDOM` and `BARS` in its top row and `NOW`, `DENSITY` and the scale dial (or `AMOUNT` on a
-CHOPPER) in its bottom row, plus the per-device `MONO`/`POLY` mode key at the bottom-left under the heading on the six
+CHOPPER) in its bottom row, plus the per-device `MONO`/`POLY` mode key at the bottom-left under the heading on the seven
 chord-generating faces (`POLY` unlit at launch, `MONO` lit, learnable as the device-scoped `ROLL MODE` toggle; `ACID`,
 `SAMPLER`, `DRUMS` and `CHOPPER` have none). Each device keeps its own `DENSITY`, `SCALE` and mode, saved with it; a new device starts on `50%`,
 `CHROM` and `POLY`. The transport row is unchanged for now: `REVERSE`, `TRANS -`, the transpose's readout,
@@ -268,7 +269,7 @@ chord-generating faces (`POLY` unlit at launch, `MONO` lit, learnable as the dev
 those controls appear in both their new box and the transport row on non-drum faces). `SAVE` `BANKS` `STEP` `COPY` `PASTE`
 `ROLL` `MIX` in the switch row
 (`BANK` and `PATTERN` are engraved and do nothing yet; `ROLL` appears on a `POLYSAMPLER`, `FM`, `JUNIOR`, `TEXZY`,
-`RE-PLAYER`, `CHOPPER` and `CEAZY`). The timeline's `SNAP`, `TOUCH`/`LATCH`, `LANE` and `ENV` keys open its automation lane editor and clip-envelope view.
+`RE-PLAYER`, `CHOPPER`, `CEAZY` and `CORGY`). The timeline's `SNAP`, `TOUCH`/`LATCH`, `LANE` and `ENV` keys open its automation lane editor and clip-envelope view.
 **The strip above the panel:** two rows of four slots. A filled slot is a cell — a click selects that device, its `S` solos it,
 its `M` mutes it, its `KEY LOCK` and `AUTO LOCK` icon keys add it to the keyboard or automation chain, and dragging it moves it in
 the rack; an empty slot reads `EMPTY SLOT` and opens the picker; `+` at the right wall adds one.
@@ -344,7 +345,7 @@ and tempo wells at the right.
 machine's, and the name of the kit it plays), `MUTE OFF` / `MUTE ON`, `REMOVE`, `DUPLICATE`, `CLOSE`. Each of these keys except the `NAME` field explains itself on hover, and
 `REMOVE`'s hint names the machine it would take out.
 
-**The picker.** `ADD DEVICE`, a row per kind (`ACID`, `DRUMS`, `SAMPLER`, `POLYSAMPLER`, `FM`, `JUNIOR`, `TEXZY`, `RE-PLAYER`, `CHOPPER`, `CEAZY`), and `CLOSE`; a row's hint names the kind it would add.
+**The picker.** `ADD DEVICE`, a row per kind (`ACID`, `DRUMS`, `SAMPLER`, `POLYSAMPLER`, `FM`, `JUNIOR`, `TEXZY`, `RE-PLAYER`, `CHOPPER`, `CEAZY`, `CORGY`), and `CLOSE`; a row's hint names the kind it would add.
 
 **The drum machine's face.** `DRUMS` is the device; its seven dials are the selected voice's — `ATTACK`, `DECAY`, `SUSTAIN`,
 `RELEASE`, `CUT OFF`, `RESONANCE`, `TUNE` — with the three-way key `LP | BP | HP` beside them, `HIT` to audition that voice,
@@ -488,6 +489,33 @@ by position (`VOICE 01`…). The CEAZY's own dials, pickers, keys and patch card
 the Ceazy-specific controls is deferred and not yet offered, and no shipped template maps them; the shared `ADSR` box
 keeps its ordinary amp-envelope targets and the shared `RANDOM` box its usual targets. Its roll is the shared one (above).
 
+**The CORGY's face.** `CORGY` is the eleventh kind: a PCM workstation voice with two oscillators, a non-resonant
+low-pass VDF, 6-stage VDF and VDA envelopes, a pitch EG and pitch/VDF modulation generators, inspired by the 1988 Korg
+M1 AI-synthesis workstation (independent and not affiliated with Korg; no Korg ROM or factory data is bundled). Its six
+tone dials are `CUTOFF`, `VDF EG`, `KEY TRACK`, `VEL SENS`, `P MG INT` and `V MG INT`, followed by the `MODE` selector
+cycling `SINGLE` (OSC 1 alone, sixteen voices) and `DOUBLE` (OSC 2 layered, eight voices). Beneath are the shared `ADSR`
+box, the `OSC` box (pickers `OSC 1`, `OSC 2` over 48 multisounds, `INTERVAL` -12..+12 semitones; keys `MONO` and
+`HOLD`) and the `MOD` box (pickers `OCT 1`, `OCT 2` over `16'`/`8'`/`4'`, the `DETUNE` dial -50..+50 cents; keys
+`P SYNC` and `V SYNC`). There is no `RESONANCE` control. The shared `ADSR` box seeds from OSC 1's 6-stage VDA EG: while
+it equals the seed both oscillators play their own 6-stage VDA envelopes; moving it overrides both until another voice is
+loaded, and a moved box survives save/load. The deep 6-stage VDF/VDA EGs, pitch EG, MG frequency/delay/waveform and
+oscillator enables, VDF/VDA keyboard and velocity tracking and EG time switches, OSC 2 delay start, and
+aftertouch/joystick/effects bytes are patch-only; a raw drums-mode program keeps its byte and plays as single-oscillator
+OSC 1. The performance row has the patch heading (`CORGY INIT` at first) and `TR` selector in `DEVICE`'s top row, no
+face keys in its bottom row, and the per-device `MONO`/`POLY` mode key in the `RANDOM` box like the other chord faces.
+Clicking the heading opens the `CORGY PATCH` card: `BANK: TakkaCorgy` and `IMPORT SYSEX` in the title row, then
+`TakkaCorgy` (self-authored 32 programs, `CORGY INIT` first, `HOUSE ORG`, `PIANO STAB` and `STARFIELD` included) and
+imported banks, with `PREV`/`NEXT`, `PAGE n / m` and `CLOSE`. The 48-multisound sample bank is hybrid self-authored
+procedural PCM and CC0 recordings already shipped in `kits/samples` and the `808` kit, with sources and licences in
+`rust/crates/acid-app/corgy_banks/CREDITS.md`. `IMPORT SYSEX` accepts M1 `0x40` program dumps (143 raw bytes as 164
+packed, 170 on the wire), `0x4C` all-program dumps (100 programs) and standard-layout `0x50` all-data dumps (extracting
+the 100 programs), with Korg `0x42`/`0x19` framing and 7-in-8 packing; other manufacturers, families, functions, wrong
+lengths, bad packing and non-standard all-data layouts are refused. Imports store atomically under
+`<data>/corgy/<name>.json`, land beside a taken bank name, name voices from the program bytes with a unique `VOICE nn`
+fallback, and never overwrite. The CORGY's own dials, pickers, keys and patch card are not learnable: MIDI learn for
+the Corgy-specific controls is deferred and not yet offered, and no shipped template maps them; the shared `ADSR` box
+keeps its ordinary amp-envelope targets and the shared `RANDOM` box its usual targets. Its roll is the shared one (above).
+
 **The FM machine's face.** `FM` is the fifth kind: the six tone dials (`TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`,
 `ACCENT`) and `ALGO` in the seventh cell as a digital display with up/down keys choosing one of the thirty-two algorithms (click the display or its keys, then `up`/`down` cycle them); the tone row sits above one row of three effect-style boxes — **`ADSR`** first (`ATTACK`, `DECAY`, `SUSTAIN` and `RELEASE`), then **`LFO1`** and **`LFO2`** — whose amp envelope launches neutral (0 ms attack/release, 100 % sustain) so the DX7 envelopes stay in charge until `ATTACK`, `SUSTAIN` or `RELEASE` moves; each LFO box has its six controls (shape and destination keys on the left, `RATE`/`DEPTH`/`RETRIG` dials, `ON`/`OFF` switch on the right); the shared three-box performance row is below: `DEVICE` on the left holds the patch heading (`FM INIT` at first) and the
 `TR` transpose selector in its top row (no face keys in its bottom row), `PATTERN` in the middle holds the small `CLEAR`
@@ -607,6 +635,7 @@ flat store; the RE-PLAYER's `LOAD` starts on the sounds store when there is one,
 | `sounds/<NAME>/<NAME>.wav` | the RE-PLAYER's imported samples: one mono i16 WAV per sample in a folder of its own, the whole imported file raw; the session keeps only the stored name, an identical re-import reuses the same name and folder (never `-2`), a different recording under the same name lands beside as `<NAME>-2/<NAME>-2.wav`, an old flat `<data>/sounds/<NAME>.wav` migrates into its folder on load, and the sample card's `NORM STD` / `NORM MAX` rewrites that file in place |
 | `breaks/<name>.wav` | the CHOPPER's imported breaks: one mono i16 WAV per break, the whole file decoded to mono and normalised to a peak of `0.89`; a taken name (and a factory break's name) lands beside as `<name>-2`, an identical re-import reuses the name in place, and the bundled factory breaks live in the app and have no file here |
 | `ceazy/<name>.json` | the CEAZY's imported user banks: one JSON bank per imported `.syx`, written atomically and named from the file stem, with a taken name landing beside as `<name> 2`; the bundled `TakkaCeazy` and ten SynthLib banks live in the app and have no file here; an imported voice carries no SysEx name and is named `VOICE 01`, `VOICE 02`, … by its position |
+| `corgy/<name>.json` | the CORGY's imported user banks: one JSON bank per imported `.syx`, written atomically and named from the file stem, with a taken name landing beside as `<name> 2`; the self-authored `TakkaCorgy` bank lives in the app and has no file here; an imported voice is named from its program's 10-character name, falling back to `VOICE nn` by position with repeated names taking a numeric suffix |
 | `vocoder/` | the vocoder's sample store, flat: one file per sample, reused in place when a file already there is imported again; the robot shares it; on a saved session, files in `vocoder/` that no slot in the session names are removed, named files are kept and non-store files are left alone, and the sweep reads only the session being saved |
 
 Song, bank and rack names are trimmed, limited to 48 characters, and may not contain `/ \ : * ? " < > |` or start with a dot.

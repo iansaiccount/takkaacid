@@ -41,7 +41,7 @@ arrives, including after a save. The status line says what the press costs in mu
 A press that makes the bar **longer** plays the steps it had been holding. The row grows with it, so they have keys to
 land on again.
 
-On a roll face — a **PolySampler**, **FM**, **JUNIOR**, **TEXZY**, **RE-PLAYER**, **CEAZY** or a CHOPPER's slice rows — the same rule applies to its notes: **notes held past a narrower grid** stay in the pattern and silent,
+On a roll face — a **PolySampler**, **FM**, **JUNIOR**, **TEXZY**, **RE-PLAYER**, **CEAZY**, **CORGY** or a CHOPPER's slice rows — the same rule applies to its notes: **notes held past a narrower grid** stay in the pattern and silent,
 and widening brings them back; the status line counts the held notes instead of steps
 ([`27-the-poly-sampler`](27-the-poly-sampler.md)).
 
