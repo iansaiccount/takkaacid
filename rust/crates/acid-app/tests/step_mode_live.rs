@@ -2,8 +2,8 @@
 
 use acid_app::state::SharedState;
 use acid_app::ui::PanelState;
+use acid_app::ui::bottom_row;
 use acid_app::ui::layout::{layout, step_cells};
-use acid_app::ui::switches::{self, Switch};
 use acid_core::pattern::{Grid, Pattern, Step};
 use acid_core::pitch::Pitch;
 use eframe::egui::{Context, Event, Key, Modifiers, Pos2};
@@ -38,14 +38,9 @@ fn key_release(key: Key) -> Event {
     }
 }
 
-/// STEP is the eighth switches cell.
+/// STEP in the bottom action row.
 fn step_centre() -> Pos2 {
-    switches::cell(
-        acid_app::device::DeviceKind::Acid,
-        layout(screen()).switches,
-        Switch::Step,
-    )
-    .center()
+    bottom_row::cell(layout(screen()).actions, bottom_row::Action::Step).center()
 }
 
 fn lit_shared() -> std::sync::Arc<SharedState> {

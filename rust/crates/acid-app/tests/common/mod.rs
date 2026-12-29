@@ -19,9 +19,9 @@ use acid_app::audio::renderer::AudioRenderer;
 use acid_app::device::{DeviceKind, Scheme};
 use acid_app::state::SharedState;
 use acid_app::ui::banks::{self, Banks, Filter};
+use acid_app::ui::bottom_row;
 use acid_app::ui::layout::{layout, scale};
 use acid_app::ui::strip::StripCell;
-use acid_app::ui::switches::{self, Switch};
 use acid_app::ui::{PanelState, SongState, draw_panel};
 use acid_core::adsr::AmpEnvSettings;
 use acid_core::analysis::dominant_hz;
@@ -561,12 +561,7 @@ pub fn footer_close_centre() -> Pos2 {
 
 /// The `BANKS` key on the panel, which opens the card.
 pub fn banks_key() -> Pos2 {
-    switches::cell(
-        acid_app::device::DeviceKind::Acid,
-        layout(screen()).switches,
-        Switch::Banks,
-    )
-    .center()
+    bottom_row::cell(layout(screen()).actions, bottom_row::Action::Banks).center()
 }
 
 /// The one way these tests build a panel: the library the card lists, and whether the session it is over is unsaved.

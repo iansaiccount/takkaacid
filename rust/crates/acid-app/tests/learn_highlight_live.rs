@@ -9,10 +9,10 @@ use acid_app::midi::performance::{
     Binding, DeviceScope, MidiInput, PerformanceMap, PerformanceTarget,
 };
 use acid_app::state::SharedState;
+use acid_app::ui::bottom_row;
 use acid_app::ui::layout::layout;
 use acid_app::ui::pattern_box;
 use acid_app::ui::theme;
-use acid_app::ui::transport;
 use acid_app::ui::{PanelState, panel};
 use eframe::egui::{Context, Event, Modifiers, PointerButton, Pos2, Rect};
 
@@ -76,7 +76,7 @@ fn click(at: Pos2) -> Vec<Vec<Event>> {
 }
 
 fn learn_centre() -> Pos2 {
-    transport::cell(layout(design_screen()).transport, transport::Cell::Learn).center()
+    bottom_row::cell(layout(design_screen()).actions, bottom_row::Action::Learn).center()
 }
 
 #[test]
@@ -99,10 +99,9 @@ fn every_teachable_control_wears_a_learn_outline_while_choosing() {
 
     let output = run(&mut panel, &shared, vec![vec![]]);
     // The factory map already binds the seven tone knobs, VOLUME, TEMPO, PATTERN and SHUFFLE: eleven mapped controls wear
-    // the mapped cue; the remaining twenty-five controls wear the pick cue — including the `REVERSE` and transpose targets
-    // that sit both in their new box and on the still-unchanged transport row (deliberate duplication until the drums
-    // follow-up, so those targets outline in both places), and the RANDOM box's REPEAT RANDOM, two BARS arrows, NOW,
-    // DENSITY and SCALE.
+    // the mapped cue; the remaining twenty-two controls wear the pick cue once each — the PATTERN box's REVERSE and the
+    // DEVICE box's transpose arrows are no longer duplicated on a transport row, and the RANDOM box's REPEAT RANDOM, two
+    // BARS arrows, NOW, DENSITY and SCALE sit alongside them.
     assert_eq!(
         mapped_strokes(&output),
         11,
@@ -110,12 +109,12 @@ fn every_teachable_control_wears_a_learn_outline_while_choosing() {
     );
     assert_eq!(
         learn_strokes(&output),
-        25,
+        22,
         "expected every unmapped teachable control to wear the pick outline"
     );
     assert_eq!(
         learn_strokes(&output) + mapped_strokes(&output),
-        36,
+        33,
         "expected every teachable control to be outlined"
     );
 }
@@ -255,8 +254,9 @@ fn picking_an_unmapped_control_keeps_the_pick_colour_while_listening() {
     let shared = SharedState::new();
     let mut panel = PanelState::default();
     run(&mut panel, &shared, click(learn_centre()));
-    let reverse =
-        transport::cell(layout(design_screen()).transport, transport::Cell::Reverse).center();
+    let reverse = pattern_box::layout(&layout(design_screen()), DeviceKind::Acid)
+        .reverse
+        .center();
     run(&mut panel, &shared, click(reverse));
     assert_eq!(
         panel.learn,
@@ -267,8 +267,8 @@ fn picking_an_unmapped_control_keeps_the_pick_colour_while_listening() {
     let output = run(&mut panel, &shared, vec![vec![]]);
     assert_eq!(
         learn_strokes(&output),
-        2,
-        "the unmapped target keeps its pick-colour border in both the PATTERN box and the transport row"
+        1,
+        "the unmapped target keeps its pick-colour border in the PATTERN box"
     );
     assert_eq!(mapped_strokes(&output), 0);
 }

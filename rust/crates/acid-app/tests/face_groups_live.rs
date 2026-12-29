@@ -6,7 +6,7 @@ use acid_app::lfo_control::LfoControl;
 use acid_app::state::SharedState;
 use acid_app::ui::PanelState;
 use acid_app::ui::layout::{knob_rows, layout};
-use acid_app::ui::{device_box, pattern_box, random_box, theme};
+use acid_app::ui::{bottom_row, device_box, pattern_box, random_box, theme};
 use eframe::egui::{Context, FullOutput, Modifiers};
 
 mod common;
@@ -337,7 +337,7 @@ fn shuffle_is_in_the_pattern_box_and_now_sits_in_the_random_box() {
 }
 
 #[test]
-fn pattern_keys_are_42px_and_switches_are_44px() {
+fn pattern_keys_are_42px_and_bottom_row_keys_are_32px() {
     let (mut panel, shared) = face(DeviceKind::Sampler);
     let ctx = Context::default();
     let _ = frame(&ctx, &mut panel, &shared);
@@ -371,17 +371,17 @@ fn pattern_keys_are_42px_and_switches_are_44px() {
         );
     }
     assert!(
-        (pattern.clear.height() - 14.0).abs() < 0.01,
-        "CLEAR is a heading spare key"
+        (pattern.clear.height() - 42.0).abs() < 0.01,
+        "CLEAR is a bottom-row key"
     );
     let b = random_box::layout(&l, DeviceKind::Sampler);
     assert!(
         (b.now.height() - b.repeat_random.height()).abs() < 0.01,
         "NOW key matches REPEAT RANDOM's height"
     );
-    for switch in acid_app::ui::switches::shown(DeviceKind::Sampler) {
-        let rect = acid_app::ui::switches::cell(DeviceKind::Sampler, l.switches, switch);
-        assert!((rect.height() - 44.0).abs() < 0.01, "{switch:?} key height");
+    for action in bottom_row::ALL {
+        let rect = bottom_row::cell(l.actions, action);
+        assert!((rect.height() - 32.0).abs() < 0.01, "{action:?} key height");
     }
 }
 

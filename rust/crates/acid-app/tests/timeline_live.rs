@@ -8,8 +8,8 @@ use acid_app::persist::SavedState;
 use acid_app::song::{PlaybackSource, SongSync};
 use acid_app::song_edit::SongEdit;
 use acid_app::state::SharedState;
+use acid_app::ui::bottom_row;
 use acid_app::ui::layout;
-use acid_app::ui::switches::{self, Switch};
 use acid_app::ui::timeline::{self, Request};
 use acid_app::ui::{PanelState, draw_panel};
 use acid_core::pattern::PatternId;
@@ -167,8 +167,8 @@ fn the_song_switch_is_on_every_face_and_opens_the_timeline_face() {
     let ctx = Context::default();
     let mut panel = PanelState::default();
     let l = layout::layout(screen());
-    let song = switches::cell(DeviceKind::Acid, l.switches, Switch::Song).center();
-    let mix = switches::cell(DeviceKind::Acid, l.switches, Switch::Mix).center();
+    let song = bottom_row::cell(l.actions, bottom_row::Action::Song).center();
+    let mix = bottom_row::cell(l.actions, bottom_row::Action::Mix).center();
 
     click_in(
         &ctx,
@@ -706,7 +706,7 @@ fn opening_the_timeline_keeps_roll_and_mixer_closed_and_switches_do_not_dirty() 
         ..PanelState::default()
     };
     let l = layout::layout(screen());
-    let song = switches::cell(DeviceKind::Acid, l.switches, Switch::Song).center();
+    let song = bottom_row::cell(l.actions, bottom_row::Action::Song).center();
     click_in(
         &ctx,
         screen(),

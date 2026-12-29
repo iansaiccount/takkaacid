@@ -1,12 +1,12 @@
 //! The `DEVICE` box and its BARS-style transpose selector, driven through `draw_panel` on every non-drum face.
 //!
 //! The box sits under `ADSR`; its top row holds the face's heading button on the left (on the faces that have one) and
-//! the transpose selector right-aligned, and its bottom row holds the face's own keys; `DRUMS` has none and the
-//! transport row keeps its old transpose and reverse cells.
+//! the transpose selector right-aligned, and its bottom row holds the face's own keys; `DRUMS` has none.
 
 use acid_app::device::DeviceKind;
 use acid_app::midi::performance::{DeviceScope, PerformanceTarget};
 use acid_app::state::SharedState;
+use acid_app::ui::bottom_row;
 use acid_app::ui::layout::layout;
 use acid_app::ui::learn::Step;
 use acid_app::ui::section_box::{self, Column};
@@ -33,7 +33,7 @@ const NON_DRUM: [DeviceKind; 10] = [
 ];
 
 fn learn_centre() -> Pos2 {
-    transport::cell(layout(design_screen()).transport, transport::Cell::Learn).center()
+    bottom_row::cell(layout(design_screen()).actions, bottom_row::Action::Learn).center()
 }
 
 fn start_choosing(ctx: &Context, panel: &mut PanelState, shared: &SharedState) {
@@ -531,32 +531,6 @@ fn the_device_box_fits_at_every_scale_and_clears_its_neighbours() {
                 }
                 DeviceKind::Drums => unreachable!(),
             }
-        }
-    }
-}
-
-#[test]
-fn the_transport_row_keeps_its_old_cells_on_every_face() {
-    let l = layout(design_screen());
-    for kind in DeviceKind::ALL {
-        let (mut panel, shared) = face(kind);
-        let ctx = Context::default();
-        let output = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
-        let placed = painted_text_rects(&output);
-        for (legend, which) in [
-            ("REVERSE", transport::Cell::Reverse),
-            ("TRANS -", transport::Cell::TransposeDown),
-            ("+0", transport::Cell::Readout),
-            ("TRANS +", transport::Cell::TransposeUp),
-            ("GRID", transport::Cell::Grid),
-            ("1/16", transport::Cell::GridWell),
-            ("LEARN", transport::Cell::Learn),
-        ] {
-            let cell = transport::cell(l.transport, which);
-            assert!(
-                centre_in(&placed, cell, legend),
-                "{kind:?}: the transport row still paints {legend} in {which:?}"
-            );
         }
     }
 }

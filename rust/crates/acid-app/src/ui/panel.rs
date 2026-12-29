@@ -305,8 +305,7 @@ mod tests {
                 l.knobs.area,
                 l.perform_top.union(l.perform),
                 l.steps,
-                l.switches,
-                l.transport,
+                l.actions,
             ] {
                 for screw in &screws {
                     assert!(

@@ -6,6 +6,7 @@ use acid_app::device::{DeviceKind, Request, Scheme};
 use acid_app::fm_banks::{self, FmVoice};
 use acid_app::state::SharedState;
 use acid_app::ui::PanelState;
+use acid_app::ui::bottom_row;
 use acid_app::ui::device_box;
 use acid_app::ui::fm_panel;
 use acid_app::ui::layout::{knob_rows, layout, roll_area, scale};
@@ -18,7 +19,6 @@ use acid_app::ui::sampler_panel::{
     LfoControl, card_rect, card_rows, dials, lfo_cell, page_count, page_of, page_start,
 };
 use acid_app::ui::strip::StripCell;
-use acid_app::ui::switches::{self, Switch};
 use acid_app::ui::{dispatch, edit};
 use acid_core::bank::PatternBank;
 use acid_core::pattern::{Note, Pattern};
@@ -541,7 +541,7 @@ fn fm_shows_the_roll_switch_and_opens_the_piano_roll() {
         .expect("room for a note");
     shared.set_pattern(Arc::new(pattern));
     let l = layout(screen());
-    let roll_at = switches::cell(DeviceKind::Fm, l.switches, Switch::Roll).center();
+    let roll_at = bottom_row::cell(l.actions, bottom_row::Action::Roll).center();
     let before = painted_text(&paint(&ctx, &mut panel, &shared));
     assert!(before.iter().any(|t| t == "ROLL"));
     click(&ctx, &mut panel, &shared, roll_at);

@@ -770,10 +770,10 @@ fn the_chopper_reset_sits_in_the_pattern_box_and_resets_the_break() {
         "CHOPPER RESET lives in the PATTERN box"
     );
     let spare = acid_app::ui::section_box::section(&l, acid_app::ui::section_box::Column::Pattern)
-        .spares[1];
+        .spares[2];
     assert_eq!(
         reset, spare,
-        "CHOPPER RESET is the PATTERN box's second heading spare"
+        "CHOPPER RESET is the PATTERN box's third heading spare"
     );
     assert!(!reset.intersects(b.outer));
 

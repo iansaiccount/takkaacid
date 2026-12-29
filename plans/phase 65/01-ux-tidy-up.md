@@ -364,7 +364,26 @@ guide and screenshot recipe.
   `PanelState::scale_knob`, `scale_position`/`scale_from_position` and the `snap_to_detent` plumbing removed. Tests in
   `ui/scale.rs`, `tests/random_box_live.rs`, `tests/perform_live.rs`, `tests/performance.rs`, `tests/persist.rs`;
   gates green: `cargo nextest run --workspace` (3091 passed, 1 skipped), clippy `-D warnings`, `cargo fmt --check`.
-- [ ] Task 2 — bottom action row, layout bands, PATTERN box actions.
+- [x] Task 2 — bottom action row, layout bands, PATTERN box actions: `ui::layout` cut to five bands with the 32 px
+  `actions` band at `617..649` (no `switches`/`transport`); `ui::bottom_row` owns the seven-action catalogue
+  (`BANKS SAVE MIX ROLL STEP LEARN SONG`, stable ids kept, `ROLL` disabled with no click/hover/learn pick when
+  `!kind.has_roll()`, `STEP` enabled on drums); `ui::switches`, `ui::row_transport` and `transport::{Cell, cell}` removed
+  and `transport_button_disabled` now fits its caption; `ui::pattern_box` gained `copy`/`paste` spares (`spares[0]`/`[1]`,
+  clipboard cache/collar/notice moved from `ui/mod.rs`, paste disabled without payload and requests paste with one),
+  CHOPPER `reset` at `spares[2]`, `clear`/`reverse` as equal ~77.1-wide 42-high bottom keys and the 42-wide `SHUFFLE`
+  strip aligned to the GRID selector's left edge. First failing tests added in `ui/layout.rs` and `ui/pattern_box.rs`
+  before the change; tests updated/added across `ui/layout.rs`, `ui/bottom_row.rs`, `ui/pattern_box.rs`,
+  `ui/transport.rs`, `tests/panel_layout.rs`, `tests/pattern_box_live.rs`, `tests/transport_live.rs`,
+  `tests/clear_live.rs`, `tests/common/mod.rs`, `tests/device_box_live.rs`, `tests/face_groups_live.rs`, `tests/fm_live.rs`,
+  `tests/grid_live.rs`, `tests/learn_highlight_live.rs`, `tests/learn_live.rs`, `tests/mixer_live.rs`,
+  `tests/performance_complete_live.rs`, `tests/performance_live.rs`, `tests/poly_sampler_live.rs`,
+  `tests/random_box_live.rs`, `tests/repeat_random_live.rs`, `tests/save_live.rs`, `tests/shortcuts_live.rs`,
+  `tests/songs_live.rs`, `tests/step_mode_live.rs`, `tests/sticky_learn_live.rs`, `tests/timeline_live.rs`.
+  Drum boxes, drum PATTERN layout and drum grid bottom land in Task 3 as planned; guide prose/pins/screenshots are
+  deferred to Task 7 after the player's layout check. Ruling: the new action band sits under the modal BANKS card's
+  footer, so a click on the face's `BANKS` key while the card is open hits the card; the card is modal and closes via its
+  own controls or a click elsewhere (tests updated accordingly). Gates green: `cargo nextest run --workspace`
+  (3092 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`.
 - [ ] Task 3 — drum boxes, dial row, filter picker, kit picker, SWAP/RESET keys.
 - [ ] Task 4 — drum SWAP mapping engine, labels and face resolution.
 - [ ] Task 5 — drum hit rolls, REPEAT RANDOM/NOW wiring, learn targets and disabled DENSITY.

@@ -696,10 +696,10 @@ fn the_repeat_random_cluster_fits_the_random_box_at_every_scale() {
             if let DeviceKind::Chopper = kind {
                 let reset = pattern_box::layout(&l, kind).reset;
                 let amount = b.scale;
-                let spare = section_box::section(&l, section_box::Column::Pattern).spares[1];
+                let spare = section_box::section(&l, section_box::Column::Pattern).spares[2];
                 assert_eq!(
                     reset, spare,
-                    "CHOPPER at {factor}x: RESET is the PATTERN box's second spare"
+                    "CHOPPER at {factor}x: RESET is the PATTERN box's third spare"
                 );
                 assert!(
                     pattern_box::layout(&l, kind).outer.contains_rect(reset),

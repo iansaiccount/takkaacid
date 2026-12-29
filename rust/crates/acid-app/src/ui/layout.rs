@@ -1,8 +1,8 @@
 //! Panel geometry as pure `Rect` arithmetic — no painting, so it is testable without a window.
 //!
-//! Six horizontal regions, in the order the sketch stacks them: title bar, knob row, performance row, sixteen step
-//! keys, bank/pattern switches, transport. Every band is a fraction of the panel, so the whole face scales as one
-//! piece and nothing is ever positioned in absolute pixels.
+//! Five horizontal regions, in the order the sketch stacks them: title bar, knob row, performance row, sixteen step
+//! keys, action row. Every band is a fraction of the panel, so the whole face scales as one piece and nothing is ever
+//! positioned in absolute pixels.
 
 use acid_core::sampler::LFOS;
 use egui::{Pos2, Rect};
@@ -24,7 +24,7 @@ pub const REPEAT_RANDOM_WIDTH: f32 = 132.0;
 pub const BARS_WIDTH: f32 = 100.0;
 /// Design height of the upper row above the shared performance row.
 pub const PERFORM_TOP_ROW_HEIGHT: f32 = PERFORM_BAND_HEIGHT - PERFORM_ROW_HEIGHT - theme::GAP;
-/// Design height of a rectangular key: the same as the transport row's bottom keys.
+/// Design height of a rectangular key used by [`control_rect_in`].
 pub const BUTTON_HEIGHT: f32 = 44.0;
 
 /// One control row: the band it occupies and one cell per control.
@@ -59,43 +59,40 @@ pub struct PanelLayout {
     /// The performance band's top row, carrying the faces' upper-row keys and the CHOPPER's `RESET`.
     pub perform_top: Rect,
     pub steps: Rect,
-    pub switches: Rect,
-    pub transport: Rect,
+    pub actions: Rect,
 }
 
-/// The six bands in **design pixels**, top to bottom: 87..143, 151..315, 327..439, 449..529, 541..595, 605..649 on a
-/// 670-tall panel.
+/// The five bands in **design pixels**, top to bottom: 87..143, 151..315, 327..439, 449..529, 617..649 on a 670-tall
+/// panel.
 ///
 /// The strip band above them is 62 design px (two rows) at 21..83. The whole content is inset 10 design px inside the
 /// engraved frame and clear of the corner screws: 5 px lower than the original layout, plus 2 px more on the top row.
-/// The knob band is 164 (102 tone + 6 gap + 56 effect boxes) and the performance band is 112 (44 upper row + 6 gap + 62
-/// shared row) so the `RANDOM` box is exactly two LFO boxes tall and flush with it. The six bands and their gaps end at
-/// 649.
+/// The knob band is 164 (102 tone + 6 gap + 56 effect boxes), the performance band is 112 (44 upper row + 6 gap + 62
+/// shared row) so the `RANDOM` box is exactly two LFO boxes tall and flush with it, and the action band is the 32 px
+/// bottom row. The five bands and their gaps end at 649.
 ///
 /// Pixels, not fractions, because this is the source: [`BANDS`] is these over the panel's height, and the heights a face
 /// outside this module scales from ([`KNOB_BAND_HEIGHT`], [`PERFORM_BAND_HEIGHT`], [`STEP_BAND_HEIGHT`]) are differences
 /// of these pairs. A hand-kept second copy of one of them goes stale silently — the mixer had one, and the drum face's
 /// dial band was a *fraction* of the knob band's height, so shortening the band shortened its dials by 18 %.
-const BANDS_PX: [(f32, f32); 6] = [
+const BANDS_PX: [(f32, f32); 5] = [
     (87.0, 143.0),
     (151.0, 315.0),
     (327.0, 439.0),
     (449.0, 529.0),
-    (541.0, 595.0),
-    (605.0, 649.0),
+    (617.0, 649.0),
 ];
 
 /// The panel's design height, which is what the bands are fractions of.
 const DESIGN_HEIGHT: f32 = 670.0;
 
-/// The six bands as fractions of the panel height.
-const BANDS: [(f32, f32); 6] = [
+/// The five bands as fractions of the panel height.
+const BANDS: [(f32, f32); 5] = [
     (BANDS_PX[0].0 / DESIGN_HEIGHT, BANDS_PX[0].1 / DESIGN_HEIGHT),
     (BANDS_PX[1].0 / DESIGN_HEIGHT, BANDS_PX[1].1 / DESIGN_HEIGHT),
     (BANDS_PX[2].0 / DESIGN_HEIGHT, BANDS_PX[2].1 / DESIGN_HEIGHT),
     (BANDS_PX[3].0 / DESIGN_HEIGHT, BANDS_PX[3].1 / DESIGN_HEIGHT),
     (BANDS_PX[4].0 / DESIGN_HEIGHT, BANDS_PX[4].1 / DESIGN_HEIGHT),
-    (BANDS_PX[5].0 / DESIGN_HEIGHT, BANDS_PX[5].1 / DESIGN_HEIGHT),
 ];
 
 /// The knob band's design height: what the mixer scales from, and what caps a dial's diameter at the design size.
@@ -107,12 +104,12 @@ pub const PERFORM_BAND_HEIGHT: f32 = BANDS_PX[2].1 - BANDS_PX[2].0;
 /// The step band's design height: what a step key's own scale is a fraction of.
 pub const STEP_BAND_HEIGHT: f32 = BANDS_PX[3].1 - BANDS_PX[3].0;
 
-/// The switch band's design height, for the tests that build a band of their own to lay a key in.
-pub const SWITCH_BAND_HEIGHT: f32 = BANDS_PX[4].1 - BANDS_PX[4].0;
+/// The action band's design height: the bottom row of seven actions.
+pub const ACTION_BAND_HEIGHT: f32 = BANDS_PX[4].1 - BANDS_PX[4].0;
 
 /// The strip band, as fractions of the panel height: the 62 px above the top strip, two 30 px rows and the 2 px gap
-/// between them. Its own constant rather than a seventh `BANDS` entry — `BANDS` is the six bands `paint_panel` walks, and a
-/// seventh would change what "every band" means to every test that loops over it.
+/// between them. Its own constant rather than a sixth `BANDS` entry — `BANDS` is the five bands `paint_panel` walks, and a
+/// sixth would change what "every band" means to every test that loops over it.
 const STRIP_BAND: (f32, f32) = (21.0 / 670.0, 83.0 / 670.0);
 
 /// Design height of the strip band: the unit the two-row slot grid scales from.
@@ -163,8 +160,7 @@ pub fn layout(window: Rect) -> PanelLayout {
         perform: rows.shared,
         perform_top: rows.top,
         steps: band(3),
-        switches: band(4),
-        transport: band(5),
+        actions: band(4),
     }
 }
 
@@ -280,7 +276,7 @@ pub fn strip_cells(area: Rect) -> Vec<Rect> {
 }
 
 /// The five middle bands the roll and the console both take over: from the top of the knob band to the bottom of the
-/// step band, at the panel's inset width. No band moves; the top strip, switches and transport stay where they are.
+/// step band, at the panel's inset width. No band moves; the top strip and the action row stay where they are.
 pub fn roll_area(l: &PanelLayout) -> Rect {
     Rect::from_min_max(
         l.knobs.area.min,
@@ -484,16 +480,8 @@ mod tests {
             assert!(l.top.bottom() <= l.knobs.area.top() + 0.01);
             assert!(l.knobs.area.bottom() <= l.perform.top() + 0.01);
             assert!(l.perform.bottom() <= l.steps.top() + 0.01);
-            assert!(l.steps.bottom() <= l.switches.top() + 0.01);
-            assert!(l.switches.bottom() <= l.transport.top() + 0.01);
-            for r in [
-                l.top,
-                l.knobs.area,
-                l.perform,
-                l.steps,
-                l.switches,
-                l.transport,
-            ] {
+            assert!(l.steps.bottom() <= l.actions.top() + 0.01);
+            for r in [l.top, l.knobs.area, l.perform, l.steps, l.actions] {
                 assert!(
                     expand_rect(size).contains_rect(r),
                     "region escapes the window: {r:?}"
@@ -504,9 +492,9 @@ mod tests {
 
     #[test]
     fn every_band_sits_inside_the_frame_lines() {
-        // The silkscreen frame is inset from the panel, and everything drawn on the face must stay inside it. The
-        // transport row bled past the bottom line for a round because the panel grew for the performance row and the
-        // last band was still measured against the old height; this is the guard that would have caught it.
+        // The silkscreen frame is inset from the panel, and everything drawn on the face must stay inside it. A bottom
+        // band once bled past the bottom line because the panel grew for the performance row and the last band was still
+        // measured against the old height; this is the guard that would have caught it.
         for size in [
             egui::vec2(500.0, 340.0),
             theme::DESIGN_SIZE,
@@ -519,8 +507,7 @@ mod tests {
                 ("knobs", l.knobs.area),
                 ("perform", l.perform),
                 ("steps", l.steps),
-                ("switches", l.switches),
-                ("transport", l.transport),
+                ("actions", l.actions),
             ] {
                 assert!(
                     inner.contains_rect(band),
@@ -674,6 +661,27 @@ mod tests {
     }
 
     #[test]
+    fn the_actions_band_is_32px_high_and_ends_at_649_at_every_scale() {
+        for scale in [0.65, 1.0, 1.6] {
+            let window = Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * scale);
+            let l = layout(window);
+            assert!(
+                (l.actions.height() - ACTION_BAND_HEIGHT * scale).abs() < 0.05,
+                "actions band at {scale}x: {}",
+                l.actions.height()
+            );
+            assert!(
+                ((l.actions.bottom() - l.panel.top()) / scale - 649.0).abs() < 0.5,
+                "actions band ends at 649 at {scale}x: {}",
+                (l.actions.bottom() - l.panel.top()) / scale
+            );
+            assert!((l.actions.left() - l.panel.left() - 16.0 * scale).abs() < 0.5);
+            assert!((l.actions.right() - l.panel.right() + 16.0 * scale).abs() < 0.5);
+            assert!((ACTION_BAND_HEIGHT - 32.0).abs() < 0.01);
+        }
+    }
+
+    #[test]
     fn the_panel_keeps_its_aspect_and_scales_within_bounds() {
         assert!((scale(Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE)) - 1.0).abs() < 0.01);
         assert!(scale(Rect::from_min_size(Pos2::ZERO, egui::vec2(100.0, 100.0))) >= 0.65);
@@ -697,17 +705,16 @@ mod strip_tests {
             "the strip is 62 design px: {}",
             l.strip.height()
         );
-        // The strip grew to two 30 px rows, the knob band settled at 164 (102 tone + 6 gap + 56 boxes) and the
-        // performance band at 112 (44 top + 6 gap + 62 shared). Steps, switches and transport are unchanged, and the
-        // face still ends where it ended.
+        // The strip grew to two 30 px rows, the knob band settled at 164 (102 tone + 6 gap + 56 boxes), the
+        // performance band at 112 (44 top + 6 gap + 62 shared) and the action band at 32; the face still ends where it
+        // ended.
         for (band, height) in [
             (l.top, 56.0),
             (l.knobs.area, 164.0),
             (l.perform_top, 44.0),
             (l.perform, 62.0),
             (l.steps, 80.0),
-            (l.switches, 54.0),
-            (l.transport, 44.0),
+            (l.actions, 32.0),
         ] {
             assert!(
                 (band.height() - height).abs() < 1.5,
@@ -716,18 +723,18 @@ mod strip_tests {
             );
         }
         assert!(
-            (l.transport.bottom() - l.panel.top() - 649.0).abs() < 1.5,
+            (l.actions.bottom() - l.panel.top() - 649.0).abs() < 1.5,
             "the bands and their gaps still end at 649: {}",
-            l.transport.bottom() - l.panel.top()
+            l.actions.bottom() - l.panel.top()
         );
         assert!(
-            l.transport.bottom() < l.panel.bottom(),
+            l.actions.bottom() < l.panel.bottom(),
             "the bottom margin survives"
         );
     }
 
     #[test]
-    fn the_six_bands_sit_at_their_design_pixel_positions() {
+    fn the_five_bands_sit_at_their_design_pixel_positions() {
         let window = Rect::from_min_size(Pos2::ZERO, egui::vec2(980.0, 670.0));
         let l = layout(window);
         let top = l.panel.top();
@@ -736,8 +743,7 @@ mod strip_tests {
             ("knobs", l.knobs.area, 151.0, 315.0),
             ("perform", l.perform_top.union(l.perform), 327.0, 439.0),
             ("steps", l.steps, 449.0, 529.0),
-            ("switches", l.switches, 541.0, 595.0),
-            ("transport", l.transport, 605.0, 649.0),
+            ("actions", l.actions, 617.0, 649.0),
         ] {
             assert!(
                 (band.top() - top - design_top).abs() < 0.01
@@ -751,6 +757,7 @@ mod strip_tests {
         assert!((PERFORM_BAND_HEIGHT - 112.0).abs() < 0.01);
         assert!((PERFORM_TOP_ROW_HEIGHT - 44.0).abs() < 0.01);
         assert!((PERFORM_ROW_HEIGHT - 62.0).abs() < 0.01);
+        assert!((ACTION_BAND_HEIGHT - 32.0).abs() < 0.01);
     }
 
     #[test]
@@ -999,8 +1006,8 @@ mod alignment_tests {
             );
         }
         assert!(
-            (pattern.clear.height() - 14.0).abs() < 0.01,
-            "CLEAR is a heading spare key: {}",
+            (pattern.clear.height() - 42.0).abs() < 0.01,
+            "CLEAR is a bottom-row key: {}",
             pattern.clear.height()
         );
         assert!(

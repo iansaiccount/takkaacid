@@ -16,7 +16,7 @@ use acid_app::state::SharedState;
 use acid_app::ui::learn::Step;
 use acid_app::ui::mixer_panel::Column;
 use acid_app::ui::performance as card;
-use acid_app::ui::{PanelState, dispatch, layout, mixer_panel, settings, theme, transport};
+use acid_app::ui::{PanelState, bottom_row, dispatch, layout, mixer_panel, settings, theme};
 use eframe::egui::{Context, Modifiers, Pos2, Rect};
 
 fn bus_for(slots: Vec<Arc<SharedState>>, performance: &Arc<PerformanceState>) -> BusState {
@@ -93,9 +93,9 @@ fn learn_a_mixer_fader_and_an_effect_knob_from_the_face() {
         &performance_state,
     );
 
-    let learn_cell = transport::cell(
-        layout::layout(design_screen()).transport,
-        transport::Cell::Learn,
+    let learn_cell = bottom_row::cell(
+        layout::layout(design_screen()).actions,
+        bottom_row::Action::Learn,
     )
     .center();
     click_in(

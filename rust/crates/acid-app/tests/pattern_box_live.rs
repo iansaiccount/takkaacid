@@ -1,8 +1,8 @@
 //! The `PATTERN` box in the performance band, driven through `draw_panel` on every non-drum face.
 //!
 //! The box sits under `LFO1`, holds the grid selector (`GRID` arrows and value well) beside the octave selector (`OCT`)
-//! across its top row and `SHUFFLE`/`REVERSE` across its bottom row, with `CLEAR` in its first heading spare slot and the
-//! CHOPPER's `RESET` in its second; `DRUMS` has none.
+//! across its top row and the `SHUFFLE` strip beside `CLEAR` and `REVERSE` across its bottom row, with `COPY` and
+//! `PASTE` in its first two heading spare slots and the CHOPPER's `RESET` in its third; `DRUMS` has none.
 
 use std::sync::Arc;
 
@@ -13,7 +13,8 @@ use acid_app::ui::layout::layout;
 use acid_app::ui::learn::Step;
 use acid_app::ui::section_box::{self, Column};
 use acid_app::ui::{
-    PanelState, arrow_selector, layout as ui_layout, pattern_box, random_box, theme, transport,
+    PanelState, arrow_selector, bottom_row, layout as ui_layout, pattern_box, random_box, theme,
+    transport,
 };
 use acid_core::pattern::{Grid, Note, Pattern, Step as PatternStep};
 use acid_core::pitch::Pitch;
@@ -49,9 +50,9 @@ fn pattern_at_octave_one(kind: DeviceKind) -> Pattern {
     pattern
 }
 
-/// The centre of the transport row's `LEARN` key.
+/// The centre of the bottom row's `LEARN` key.
 fn learn_centre() -> Pos2 {
-    transport::cell(layout(design_screen()).transport, transport::Cell::Learn).center()
+    bottom_row::cell(layout(design_screen()).actions, bottom_row::Action::Learn).center()
 }
 
 fn start_choosing(ctx: &Context, panel: &mut PanelState, shared: &SharedState) {
@@ -144,15 +145,17 @@ fn the_pattern_box_is_painted_in_the_middle_column_and_absent_on_drums() {
 }
 
 #[test]
-fn clear_sits_in_the_first_spare_slot_and_takes_two_clicks() {
+fn clear_sits_in_the_bottom_row_and_takes_two_clicks() {
     let l = layout(design_screen());
     let b = pattern_box::layout(&l, DeviceKind::Acid);
     let s = section_box::section(&l, Column::Pattern);
-    assert_eq!(b.clear, s.spares[0], "CLEAR is the SHAPE spare slot");
-    let lfo = acid_app::ui::boxed::rects(ui_layout::knob_rows(l.knobs.area).lfo[0].area).extras[0];
-    assert!((b.clear.width() - lfo.width()).abs() < 0.05);
-    assert!((b.clear.height() - lfo.height()).abs() < 0.05);
-    assert!(s.heading.contains_rect(b.clear), "CLEAR is a heading spare");
+    assert!((b.clear.height() - s.main_top.height()).abs() < 0.05);
+    assert!((b.clear.center().y - s.main_bottom.center().y).abs() < 0.05);
+    assert!(s.main_bottom.contains_rect(b.clear));
+    assert!((b.clear.width() - b.reverse.width()).abs() < 0.05);
+    assert_eq!(b.copy, s.spares[0]);
+    assert_eq!(b.paste, s.spares[1]);
+    assert_eq!(b.reset, s.spares[2]);
 
     for kind in NON_DRUM {
         let (mut panel, shared) = face(kind);
@@ -245,6 +248,126 @@ fn underline_in(output: &eframe::egui::FullOutput, rect: Rect, ink: eframe::egui
         .any(|clipped| walk(&clipped.shape, rect, ink))
 }
 
+/// Click a control at the design window and return the release frame's output, so a test can read commands it sent.
+fn click_at(
+    ctx: &Context,
+    panel: &mut PanelState,
+    shared: &SharedState,
+    at: Pos2,
+) -> eframe::egui::FullOutput {
+    drop(run_frame(
+        ctx,
+        design_screen(),
+        panel,
+        shared,
+        vec![eframe::egui::Event::PointerMoved(at)],
+    ));
+    drop(run_frame(
+        ctx,
+        design_screen(),
+        panel,
+        shared,
+        vec![
+            eframe::egui::Event::PointerMoved(at),
+            press(at, Modifiers::default()),
+        ],
+    ));
+    run_frame(ctx, design_screen(), panel, shared, vec![release(at)])
+}
+
+fn asked_for_paste(output: &eframe::egui::FullOutput) -> bool {
+    output.viewport_output.values().any(|viewport| {
+        viewport
+            .commands
+            .contains(&eframe::egui::ViewportCommand::RequestPaste)
+    })
+}
+
+#[test]
+fn copy_and_paste_are_the_first_two_spares_with_copy_text_collar_and_notice() {
+    let l = layout(design_screen());
+    let b = pattern_box::layout(&l, DeviceKind::Acid);
+    let lfo = acid_app::ui::boxed::rects(ui_layout::knob_rows(l.knobs.area).lfo[0].area).extras;
+    for kind in NON_DRUM {
+        let b = pattern_box::layout(&l, kind);
+        let s = section_box::section(&l, Column::Pattern);
+        assert_eq!(b.copy, s.spares[0], "{kind:?}: COPY is the first spare");
+        assert_eq!(b.paste, s.spares[1], "{kind:?}: PASTE is the second spare");
+        assert_eq!(b.reset, s.spares[2], "{kind:?}: RESET is the third spare");
+        assert!(s.inner.contains_rect(b.copy));
+        assert!(s.inner.contains_rect(b.paste));
+        assert!((b.copy.width() - lfo[0].width()).abs() < 0.05);
+        assert!((b.copy.height() - lfo[0].height()).abs() < 0.05);
+    }
+    assert!(
+        (b.copy.width() - 26.6).abs() < 0.1,
+        "spare width ~26.6: {}",
+        b.copy.width()
+    );
+    assert!(
+        (b.copy.height() - 14.0).abs() < 0.1,
+        "spare height 14: {}",
+        b.copy.height()
+    );
+
+    let (mut panel, shared) = face(DeviceKind::Acid);
+    shared.set_pattern(Arc::new(pattern_at_octave_one(DeviceKind::Acid)));
+    let ctx = Context::default();
+    let first = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    let placed = painted_text_rects(&first);
+    assert!(centre_in(&placed, b.copy, "COPY"));
+    assert!(centre_in(&placed, b.paste, "PASTE"));
+    let copy_count = placed.iter().filter(|(_, text)| text == "COPY").count();
+    let paste_count = placed.iter().filter(|(_, text)| text == "PASTE").count();
+    assert_eq!(copy_count, 1, "COPY is painted once, in the PATTERN box");
+    assert_eq!(paste_count, 1, "PASTE is painted once, in the PATTERN box");
+
+    // PASTE is greyed and disabled without a payload: a click asks egui for nothing.
+    let palette = theme::palette(Scheme::Black);
+    let colours = painted_text_colours(&first);
+    assert!(
+        colours
+            .iter()
+            .any(|(text, colour)| text == "PASTE" && *colour == palette.silkscreen_dim),
+        "disabled PASTE is greyed out"
+    );
+    let off = click_at(&ctx, &mut panel, &shared, b.paste.center());
+    assert!(!asked_for_paste(&off), "disabled PASTE asks for no paste");
+
+    // COPY writes the pattern text, notices the slot and draws its inner collar while holding.
+    let copied = click_at(&ctx, &mut panel, &shared, b.copy.center());
+    assert!(panel.clipboard_has_pattern, "copy makes PASTE available");
+    assert!(panel.copied.is_some());
+    assert_eq!(
+        panel.notice.as_ref().map(|(said, _)| said.as_str()),
+        Some("copied A1"),
+        "copy notices the slot it copied"
+    );
+    let _ = copied;
+    let held = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    let collar = painted_strokes(&held).into_iter().any(|(rect, stroke)| {
+        stroke.color == palette.silkscreen_dim
+            && (rect.min - b.copy.shrink(2.0).min).length() < 1.0
+            && (rect.max - b.copy.shrink(2.0).max).length() < 1.0
+    });
+    assert!(collar, "the holding COPY key draws its inner collar");
+
+    // With a payload PASTE is lit and asks egui for a paste.
+    let ready = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    let colours = painted_text_colours(&ready);
+    assert!(
+        colours
+            .iter()
+            .any(|(text, colour)| text == "PASTE" && *colour == palette.lit_ink),
+        "available PASTE is lit"
+    );
+    let on = click_at(&ctx, &mut panel, &shared, b.paste.center());
+    assert!(
+        asked_for_paste(&on),
+        "available PASTE asks egui for a paste"
+    );
+}
+
 #[test]
 fn the_octave_selector_transposes_and_the_well_tracks_the_median_note() {
     let l = layout(design_screen());
@@ -313,13 +436,14 @@ fn the_octave_selector_transposes_and_the_well_tracks_the_median_note() {
 }
 
 #[test]
-fn shuffle_is_in_the_bottom_row_and_writes_the_swing() {
+fn shuffle_is_in_the_bottom_row_aligned_to_the_grid_and_writes_the_swing() {
     let l = layout(design_screen());
     let b = pattern_box::layout(&l, DeviceKind::Acid);
     let s = section_box::section(&l, Column::Pattern);
-    assert_eq!(b.shuffle, section_box::cells(s.main_bottom, 2)[0]);
+    assert!((b.shuffle.left() - s.main_bottom.left()).abs() < 0.05);
+    assert!((b.shuffle.width() - s.main_top.height()).abs() < 0.05);
     assert_eq!(b.shuffle.left(), b.grid_selector.left());
-    assert_eq!(b.shuffle.right(), b.grid_selector.right());
+    assert!((b.shuffle.bottom() - s.main_bottom.bottom()).abs() < 0.05);
 
     for kind in NON_DRUM {
         let (mut panel, shared) = face(kind);
@@ -359,16 +483,17 @@ fn reverse_is_in_the_bottom_row_and_toggles_the_direction() {
     let l = layout(design_screen());
     let b = pattern_box::layout(&l, DeviceKind::Acid);
     let s = section_box::section(&l, Column::Pattern);
-    let bottom = section_box::cells(s.main_bottom, 2);
-    assert_eq!(b.reverse.left(), bottom[1].left());
-    assert!((b.reverse.width() - bottom[1].width()).abs() < 0.05);
     assert!((b.reverse.height() - s.main_top.height()).abs() < 0.05);
     assert!((b.reverse.center().y - s.main_bottom.center().y).abs() < 0.05);
-    assert_eq!(
-        b.reverse.width(),
-        b.octave_selector.width(),
-        "REVERSE matches the octave selector's width exactly"
+    assert!((b.reverse.right() - s.main_bottom.right()).abs() < 0.05);
+    assert!((b.reverse.left() - b.clear.right() - theme::GAP).abs() < 0.05);
+    assert!((b.clear.left() - b.shuffle.right() - theme::GAP).abs() < 0.05);
+    assert!(
+        (b.reverse.width() - 77.1).abs() < 0.05,
+        "REVERSE narrowed to ~77.1 design px: {}",
+        b.reverse.width()
     );
+    assert!((b.clear.width() - b.reverse.width()).abs() < 0.01);
     assert!(
         (b.grid_selector.width() - b.octave_selector.width()).abs() < 0.05,
         "GRID and OCT share the top row's cells"
@@ -376,7 +501,7 @@ fn reverse_is_in_the_bottom_row_and_toggles_the_direction() {
     assert_eq!(
         b.shuffle.left(),
         b.grid_selector.left(),
-        "SHUFFLE sits under GRID"
+        "SHUFFLE's dial face starts at GRID's left edge"
     );
 
     for kind in NON_DRUM {
@@ -639,21 +764,6 @@ fn the_grid_selector_steps_the_grid_each_way_and_the_well_shows_it() {
         );
         assert_eq!(shared.pattern().grid, Grid::Sixteenth, "{kind:?}");
     }
-
-    // The transport row's own GRID key and well are untouched alongside the new selector until the drums follow-up.
-    let (mut panel, shared) = face(DeviceKind::Acid);
-    let output = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
-    let placed = painted_text_rects(&output);
-    assert!(centre_in(
-        &placed,
-        transport::cell(l.transport, transport::Cell::Grid),
-        "GRID"
-    ));
-    assert!(centre_in(
-        &placed,
-        transport::cell(l.transport, transport::Cell::GridWell),
-        "1/16"
-    ));
 }
 
 #[test]
@@ -786,6 +896,8 @@ fn the_pattern_box_fits_at_every_scale_and_its_controls_stay_inside_it() {
                 "{kind:?} at {window:?}: the box does not sit under LFO1"
             );
             for rect in [
+                b.copy,
+                b.paste,
                 b.clear,
                 b.reset,
                 b.grid_selector,
@@ -804,8 +916,10 @@ fn the_pattern_box_fits_at_every_scale_and_its_controls_stay_inside_it() {
                     "{kind:?} at {window:?}: a control escapes the box: {rect:?}"
                 );
             }
-            assert!(!b.shuffle.intersects(b.reverse));
-            assert_eq!(b.reverse.width(), b.octave_selector.width());
+            assert!(!b.shuffle.intersects(b.clear));
+            assert!(!b.clear.intersects(b.reverse));
+            assert!((b.clear.width() - b.reverse.width()).abs() < 0.05);
+            assert!((b.shuffle.left() - b.grid_selector.left()).abs() < 0.05);
             assert!((b.grid_selector.width() - b.octave_selector.width()).abs() < 0.05);
             let other = ui_layout::box_columns(band)[0];
             assert!(
@@ -818,12 +932,13 @@ fn the_pattern_box_fits_at_every_scale_and_its_controls_stay_inside_it() {
             let placed = painted_text_rects(&output);
             for (cell, label) in [
                 (b.heading, "PATTERN"),
+                (b.copy, "COPY"),
+                (b.paste, "PASTE"),
                 (b.clear, "CLEAR"),
                 (b.grid_display, "GRID"),
                 (b.grid_display, "1/16"),
                 (b.octave_display, "OCT"),
                 (b.octave_display, "+0"),
-                (b.shuffle, "SHUFFLE"),
                 (b.reverse, "REVERSE"),
             ] {
                 assert!(
@@ -831,6 +946,27 @@ fn the_pattern_box_fits_at_every_scale_and_its_controls_stay_inside_it() {
                     "{kind:?} at {window:?}: {label} does not fit its cell {cell:?}: {placed:?}"
                 );
             }
+            // SHUFFLE's caption under a 42-design-px dial strip is allowed into the gap at small scales, but must not
+            // reach its CLEAR neighbour.
+            let gap = theme::GAP * (l.panel.width() / theme::DESIGN_SIZE.x);
+            assert!(
+                centre_in(&placed, b.shuffle.expand(gap), "SHUFFLE"),
+                "{kind:?} at {window:?}: SHUFFLE caption missing"
+            );
+            let shuffle = placed
+                .iter()
+                .find(|(_, text)| text == "SHUFFLE")
+                .map(|(rect, _)| *rect)
+                .expect("SHUFFLE caption");
+            let clear = placed
+                .iter()
+                .find(|(rect, text)| text == "CLEAR" && b.clear.expand(1.0).contains_rect(*rect))
+                .map(|(rect, _)| *rect)
+                .expect("CLEAR caption");
+            assert!(
+                !shuffle.intersects(clear),
+                "{kind:?} at {window:?}: SHUFFLE caption overlaps CLEAR"
+            );
         }
     }
 }
@@ -840,11 +976,16 @@ fn chopper_reset_is_in_the_pattern_box_second_spare_and_only_chopper_paints_it()
     let l = layout(design_screen());
     let b = pattern_box::layout(&l, DeviceKind::Chopper);
     let s = section_box::section(&l, Column::Pattern);
-    assert_eq!(b.reset, s.spares[1], "CHOPPER RESET is the DEST spare slot");
-    assert!((b.reset.left() - s.spares[0].right() - theme::GAP).abs() < 0.05);
-    assert!(!b.reset.intersects(s.spares[0]));
-    assert_eq!(b.clear, s.spares[0]);
-    assert!(!b.reset.intersects(b.clear));
+    assert_eq!(
+        b.reset, s.spares[2],
+        "CHOPPER RESET is the third spare slot"
+    );
+    assert!((b.reset.left() - s.spares[1].right() - theme::GAP).abs() < 0.05);
+    assert!(!b.reset.intersects(s.spares[1]));
+    assert_eq!(b.copy, s.spares[0]);
+    assert_eq!(b.paste, s.spares[1]);
+    assert!(!b.reset.intersects(b.copy));
+    assert!(!b.reset.intersects(b.paste));
     let random = random_box::layout(&l, DeviceKind::Chopper);
     assert!(
         !random.outer.contains_rect(b.reset),
@@ -889,7 +1030,7 @@ fn chopper_reset_is_in_the_pattern_box_second_spare_and_only_chopper_paints_it()
     assert_eq!(resets.len(), 1, "CHOPPER paints exactly one RESET key");
     assert!(
         b.reset.expand(1.0).contains_rect(resets[0]),
-        "RESET is painted in the PATTERN box's second spare: {:?}",
+        "RESET is painted in the PATTERN box's third spare: {:?}",
         resets[0]
     );
     assert!(

@@ -179,8 +179,13 @@ fn the_songs_key_opens_and_closes_the_card() {
     click(&ctx, &mut panel, &shared, banks_key());
     assert!(panel.songs.card.is_some(), "the key opens the card");
 
-    click(&ctx, &mut panel, &shared, banks_key());
-    assert!(panel.songs.card.is_none(), "and closes it again");
+    // The card is modal over the face: a click outside its controls closes it, and the bottom row under it is the
+    // card's, not the face's.
+    click(&ctx, &mut panel, &shared, eframe::egui::Pos2::new(4.0, 4.0));
+    assert!(
+        panel.songs.card.is_none(),
+        "and a click elsewhere closes it"
+    );
 }
 
 #[test]

@@ -1,14 +1,14 @@
-//! The transport row: a painted rectangular key like the hardware's RUN/STOP, the tempo nudges, and the catalogue that names
-//! the row's cells.
+//! Transport requests and the panel's rectangular keys: the painted key every button on the face uses, and the one place
+//! a transport request is turned into a rack write.
 //!
 //! The key is drawn rather than styled from a stock widget because the panel has no stock widgets: a lit
 //! key's legend is ink for its raised face, a dark one is engraving on black.
 
 use egui::{Rect, Response};
 
-use super::{layout, theme};
+use super::theme;
 
-/// What the transport row asked the player for.
+/// What a transport key asked the player for.
 ///
 /// A request rather than a write: the rack owns the transport, and it fans a change out to every device. A row that wrote
 /// the displayed device's own atomic instead would be undone by the next `sync_transport`.
@@ -112,52 +112,6 @@ pub fn take_tempo_moved(rack: &crate::device::Rack) -> bool {
         any |= device.state.take_tempo_written();
     }
     any
-}
-
-/// One cell of the bottom row, left to right.
-///
-/// The row was a positional list — a `Vec<Rect>` destructured into seven names, and tests that clicked `cells[6]` with a
-/// comment saying which key that was. A comment does not fail when a cell is inserted, so this is the name instead: the
-/// layout's drawing and every test ask the catalogue by name, and adding a cell without it fails to compile.
-#[derive(Copy, Clone, PartialEq, Eq, Debug)]
-pub enum Cell {
-    Reverse,
-    TransposeDown,
-    /// The transpose's value, in a well between the two keys that move it. A cell, not a key: nothing presses it.
-    Readout,
-    TransposeUp,
-    /// The `GRID` key: cycles this pattern's grid through `Grid::ALL`. A pattern edit, not a transport request.
-    Grid,
-    /// The grid's value, in a well beside the key that cycles it — the transpose pair's shape, a key and the value it is
-    /// on. A cell, not a key: nothing presses it.
-    GridWell,
-    Learn,
-}
-
-impl Cell {
-    /// Every cell, in drawing order.
-    pub const ALL: [Cell; 7] = [
-        Cell::Reverse,
-        Cell::TransposeDown,
-        Cell::Readout,
-        Cell::TransposeUp,
-        Cell::Grid,
-        Cell::GridWell,
-        Cell::Learn,
-    ];
-
-    /// Where the cell sits in the row.
-    pub fn index(self) -> usize {
-        Self::ALL
-            .iter()
-            .position(|cell| *cell == self)
-            .expect("every cell is in ALL")
-    }
-}
-
-/// The rect of one cell of the bottom row.
-pub fn cell(area: Rect, which: Cell) -> Rect {
-    layout::knob_cells(area, Cell::ALL.len())[which.index()]
 }
 
 /// A key on one of the cards. Every card is painted in the black scheme whatever the face behind it does, so this is the one
@@ -270,12 +224,13 @@ pub fn transport_button_revealed(
 /// A key that cannot be pressed: the unlit face with its caption visibly greyed out, and no pointer response.
 pub fn transport_button_disabled(ui: &mut egui::Ui, rect: Rect, label: &str, p: &theme::Palette) {
     let painter = ui.painter();
+    let font = key_caption_font(painter, rect, label, key_font(rect));
     theme::key_face(painter, rect, key_scale(rect), false, p);
     painter.text(
         rect.center(),
         egui::Align2::CENTER_CENTER,
         label,
-        key_font(rect),
+        font,
         p.silkscreen_dim,
     );
 }
@@ -375,58 +330,6 @@ fn key_caption_font(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ui::switches::Switch;
-    use eframe::egui::{Pos2, vec2};
-
-    /// The bottom band at the design size: 980 wide less the 16 px side inset, 44 tall.
-    fn area() -> Rect {
-        Rect::from_min_size(Pos2::ZERO, vec2(948.0, 44.0))
-    }
-
-    #[test]
-    fn every_cell_is_inside_the_row_and_clear_of_its_neighbour() {
-        let cells: Vec<Rect> = Cell::ALL.iter().map(|c| cell(area(), *c)).collect();
-        assert!(
-            (cells[0].left() - area().left()).abs() < 0.01,
-            "the row does not start at the wall"
-        );
-        assert!(
-            (cells[cells.len() - 1].right() - area().right()).abs() < 0.01,
-            "the row does not end at the wall"
-        );
-        for (index, rect) in cells.iter().enumerate() {
-            assert!(area().contains_rect(*rect), "{index} escapes the row");
-            if index > 0 {
-                assert!(
-                    cells[index - 1].right() <= rect.left() + 0.01,
-                    "{index} overlaps"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn the_bottom_row_is_no_wider_than_the_switch_row_above_it() {
-        // The player's choice from plan 01: the two rows share a column grid rather than meeting only at the right wall, so a
-        // cell added to one and not the other is a face that reads as two grids again.
-        //
-        // The `MIX` and `ROLL` keys are the two entries that are *not* transport keys and have no business in the row below:
-        // each is a face, and a second MIX beside the transport keys would be two doors to one room. On the 303 face the
-        // switch row is exactly one key wider than this one (ROLL is hidden there), and the design says so out loud
-        // ("the row's geometry derives from shown switches", so it widens by itself) rather than leaving a reader to
-        // discover it from a pixel.
-        assert_eq!(
-            crate::ui::switches::shown(crate::device::DeviceKind::Acid).len(),
-            Cell::ALL.len() + 2
-        );
-        assert_eq!(Switch::ALL.len(), Cell::ALL.len() + 3);
-        assert_eq!(
-            Cell::ALL.len(),
-            7,
-            "the transport row is seven keys: the tape deck's four, play, pause and stop"
-        );
-    }
-
     #[test]
     fn a_pause_with_nothing_to_pause_answers_so() {
         let mut rack = crate::device::Rack::from_saved(&crate::persist::SavedState::default());
@@ -498,36 +401,6 @@ mod tests {
         assert!(apply_nudge(&mut rack, 1), "a nudge at the top still wrote");
         assert_eq!(rack.tempo_bpm(), 300.0);
     }
-    #[test]
-    fn the_row_reads_left_to_right_as_the_face_does() {
-        // The face's order, written out: REVERSE, TRANS −, the readout between the two keys that move it, GRID, its well, then
-        // LEARN. That `ALL` and `index()` agree is not the same claim — both could be reordered together, and every other test
-        // here, and every live test, would follow them: the drawing asks the same catalogue the clicker does, so a swapped
-        // pair moves the key on the face rather than landing a click on its neighbour.
-        let ordered = [
-            Cell::Reverse,
-            Cell::TransposeDown,
-            Cell::Readout,
-            Cell::TransposeUp,
-            Cell::Grid,
-            Cell::GridWell,
-            Cell::Learn,
-        ];
-        assert_eq!(
-            ordered.len(),
-            Cell::ALL.len(),
-            "a cell is missing from the face's order in this test"
-        );
-        for pair in ordered.windows(2) {
-            assert!(
-                cell(area(), pair[0]).left() < cell(area(), pair[1]).left(),
-                "{:?} does not sit left of {:?}",
-                pair[0],
-                pair[1]
-            );
-        }
-    }
-
     /// What a `GRID` press says: the bar before and after, and — only when the shorter bar drops sound — how many steps
     /// that had it. A press that costs nothing says nothing about clearing, and a press that costs sound always says so.
     #[test]

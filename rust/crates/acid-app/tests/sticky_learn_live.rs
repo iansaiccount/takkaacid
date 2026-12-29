@@ -15,14 +15,14 @@ use acid_app::state::SharedState;
 use acid_app::ui::performance as card;
 use acid_app::ui::settings;
 use acid_app::ui::strip::StripCell;
-use acid_app::ui::{PanelState, dispatch, layout, pattern_box, switches, theme, transport};
+use acid_app::ui::{PanelState, bottom_row, dispatch, layout, pattern_box, theme};
 use acid_core::pattern::Grid;
 use eframe::egui::{Context, Modifiers, Pos2};
 
 fn learn_centre() -> Pos2 {
-    transport::cell(
-        layout::layout(design_screen()).transport,
-        transport::Cell::Learn,
+    bottom_row::cell(
+        layout::layout(design_screen()).actions,
+        bottom_row::Action::Learn,
     )
     .center()
 }
@@ -369,7 +369,7 @@ fn controls_are_guarded_for_the_whole_session_and_clicking_another_switches_the_
     );
 
     // The switch keys are learnable too, but they do not toggle while picking.
-    let step = switches::cell(DeviceKind::Acid, layout.switches, switches::Switch::Step).center();
+    let step = bottom_row::cell(layout.actions, bottom_row::Action::Step).center();
     click_in(
         &ctx,
         design_screen(),

@@ -23,14 +23,7 @@ fn the_panel_never_overlaps_itself_at_any_reasonable_size() {
         let l = layout(Rect::from_min_size(Pos2::ZERO, egui::vec2(w, h)));
 
         // Bands must stack without touching each other.
-        let bands = [
-            l.top,
-            l.knobs.area,
-            l.perform,
-            l.steps,
-            l.switches,
-            l.transport,
-        ];
+        let bands = [l.top, l.knobs.area, l.perform, l.steps, l.actions];
         for (i, a) in bands.iter().enumerate() {
             for b in bands.iter().skip(i + 1) {
                 assert!(!a.intersects(*b), "bands {} overlap at {w}x{h}", i);
@@ -69,6 +62,61 @@ fn the_panel_never_overlaps_itself_at_any_reasonable_size() {
         }
     }
 }
+/// The bottom action band is 32 design px tall, ends at 649 and clears the frame and corner screws at every scale and
+/// at the smallest window the panel draws.
+#[test]
+fn the_action_band_ends_at_649_clear_of_the_frame_and_screws() {
+    use acid_app::ui::layout::{ACTION_BAND_HEIGHT, PanelLayout};
+    fn check(l: &PanelLayout, window: Rect, label: &str) {
+        let scale = l.panel.height() / theme::DESIGN_SIZE.y;
+        let [_, inner] = acid_app::ui::panel::frame_lines(l.panel);
+        assert!(
+            inner.contains_rect(l.actions),
+            "{label}: actions band bleeds past the frame"
+        );
+        assert!(
+            (l.actions.height() - ACTION_BAND_HEIGHT * scale).abs() < 0.05,
+            "{label}: actions height {}",
+            l.actions.height()
+        );
+        assert!(
+            ((l.actions.bottom() - l.panel.top()) / scale - 649.0).abs() < 0.5,
+            "{label}: actions end at {}",
+            (l.actions.bottom() - l.panel.top()) / scale
+        );
+        assert!(
+            (l.actions.left() - l.panel.left() - 16.0 * scale).abs() < 0.5
+                && (l.actions.right() - l.panel.right() + 16.0 * scale).abs() < 0.5,
+            "{label}: actions are not the full content width"
+        );
+        let radius = theme::SCREW_RADIUS * (l.panel.width() / theme::DESIGN_SIZE.x);
+        for pos in acid_app::ui::panel::screw_positions(l.panel) {
+            let screw = Rect::from_center_size(pos, egui::vec2(radius * 2.0, radius * 2.0));
+            assert!(
+                !l.actions.intersects(screw),
+                "{label}: actions band overlaps a corner screw"
+            );
+        }
+        assert!(
+            !l.actions.intersects(l.steps),
+            "{label}: actions overlap steps"
+        );
+        assert!(
+            window.contains_rect(l.actions),
+            "{label}: actions escape window"
+        );
+    }
+    check(
+        &layout(Rect::from_min_size(Pos2::ZERO, egui::vec2(700.0, 400.0))),
+        Rect::from_min_size(Pos2::ZERO, egui::vec2(700.0, 400.0)),
+        "700x400",
+    );
+    for scale in [0.65, 1.0, 1.6] {
+        let window = Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * scale);
+        check(&layout(window), window, &format!("{scale}x"));
+    }
+}
+
 /// The performance band keeps the shared controls on its **bottom** row at the full 62 design px, and the upper
 /// row takes the remaining 44 px above the 6 px gap. Both scale with the band's own design height, so 0.65× and 1.6×
 /// split the same way.
@@ -168,8 +216,7 @@ fn roll_area_is_the_five_middle_bands() {
         assert!(roll.contains_rect(l.perform));
         assert!(roll.contains_rect(l.steps));
         assert!(!roll.intersects(l.top));
-        assert!(!roll.intersects(l.switches));
-        assert!(!roll.intersects(l.transport));
+        assert!(!roll.intersects(l.actions));
         assert!(roll.width() > 0.0 && roll.height() > 0.0);
     }
 }
@@ -361,7 +408,7 @@ fn the_sample_face_keys_fit_at_every_scale() {
             );
         }
 
-        // The CHOPPER's STRETCH and QUALITY share the same two key cells; RESET is the PATTERN box's second spare.
+        // The CHOPPER's STRETCH and QUALITY share the same two key cells; RESET is the PATTERN box's third spare.
         let kind = DeviceKind::Chopper;
         let device = device_box::layout(&l, kind);
         let cells = device_box::key_cells(&device, 2);
@@ -370,7 +417,7 @@ fn the_sample_face_keys_fit_at_every_scale() {
         assert_eq!(chopper_stretch, cells[0], "CHOPPER at {factor}x");
         assert_eq!(chopper_quality, cells[1], "CHOPPER at {factor}x");
         let chopper_reset = chopper_panel::reset_cell(&l, kind);
-        let spare = section_box::section(&l, section_box::Column::Pattern).spares[1];
+        let spare = section_box::section(&l, section_box::Column::Pattern).spares[2];
         assert_eq!(chopper_reset, spare);
         let pattern = pattern_box::layout(&l, kind);
         let random = random_box::layout(&l, kind);

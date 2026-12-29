@@ -20,15 +20,17 @@ use acid_app::ui::mixer_panel::{self, Column};
 use acid_app::ui::performance as card;
 use acid_app::ui::sampler_panel;
 use acid_app::ui::strip::StripCell;
-use acid_app::ui::{PanelState, dispatch, layout, settings, tape, theme, transport};
+use acid_app::ui::{
+    PanelState, bottom_row, device_box, dispatch, layout, pattern_box, settings, tape, theme,
+};
 use acid_core::drums::{Drum, FilterKind};
 use acid_core::lfo::{Dest, Shape};
 use eframe::egui::{Context, Key, Modifiers, Pos2};
 
 fn learn_cell() -> Pos2 {
-    transport::cell(
-        layout::layout(design_screen()).transport,
-        transport::Cell::Learn,
+    bottom_row::cell(
+        layout::layout(design_screen()).actions,
+        bottom_row::Action::Learn,
     )
     .center()
 }
@@ -797,13 +799,12 @@ fn top_strip_switches_and_transport_teach_their_explicit_targets() {
         })
     );
 
-    let transport_cells = l.transport;
     click_in(
         &ctx,
         design_screen(),
         &mut panel,
         &shared,
-        transport::cell(transport_cells, transport::Cell::Reverse).center(),
+        pattern_box::layout(&l, DeviceKind::Acid).reverse.center(),
         Modifiers::default(),
     );
     assert_eq!(
@@ -817,7 +818,7 @@ fn top_strip_switches_and_transport_teach_their_explicit_targets() {
         design_screen(),
         &mut panel,
         &shared,
-        transport::cell(transport_cells, transport::Cell::TransposeDown).center(),
+        device_box::layout(&l, DeviceKind::Acid).trans_down.center(),
         Modifiers::default(),
     );
     assert_eq!(
@@ -826,13 +827,8 @@ fn top_strip_switches_and_transport_teach_their_explicit_targets() {
             device: DeviceScope::Device(1),
         })
     );
-    // STEP and MIX switch keys are learnable; SAVE/COPY/PASTE/BANKS are not.
-    let step = acid_app::ui::switches::cell(
-        DeviceKind::Acid,
-        l.switches,
-        acid_app::ui::switches::Switch::Step,
-    )
-    .center();
+    // STEP and MIX bottom-row keys are learnable; SAVE/COPY/PASTE/BANKS are not.
+    let step = bottom_row::cell(l.actions, bottom_row::Action::Step).center();
     click_in(
         &ctx,
         design_screen(),
@@ -842,12 +838,7 @@ fn top_strip_switches_and_transport_teach_their_explicit_targets() {
         Modifiers::default(),
     );
     assert_eq!(panel.learn, Step::Listening(PerformanceTarget::StepMode));
-    let mix = acid_app::ui::switches::cell(
-        DeviceKind::Acid,
-        l.switches,
-        acid_app::ui::switches::Switch::Mix,
-    )
-    .center();
+    let mix = bottom_row::cell(l.actions, bottom_row::Action::Mix).center();
     click_in(
         &ctx,
         design_screen(),

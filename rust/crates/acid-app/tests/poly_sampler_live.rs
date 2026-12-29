@@ -9,10 +9,9 @@ use acid_app::ui::layout::{layout, roll_area, scale};
 use acid_app::ui::random_box;
 use acid_app::ui::sample_stretch;
 use acid_app::ui::strip::StripCell;
-use acid_app::ui::switches::{self, Switch};
 use acid_app::ui::theme;
 use acid_app::ui::{
-    PanelState, device_box, dispatch, drum_panel, edit, panel, pattern_box, roll, transport,
+    PanelState, bottom_row, device_box, dispatch, drum_panel, edit, panel, pattern_box, roll,
 };
 use acid_core::bank::PatternBank;
 use acid_core::pattern::{DEFAULT_VELOCITY, Grid, Note, PATTERN_SLOTS, Pattern, Step};
@@ -133,16 +132,19 @@ fn roll_switch_appears_only_on_a_poly_sampler() {
     let output = paint(&ctx, &mut poly, &poly_shared);
     assert!(
         painted_text(&output).iter().any(|text| text == "ROLL"),
-        "a poly sampler's switch row shows ROLL: {:?}",
+        "a poly sampler's bottom row shows ROLL: {:?}",
         painted_text(&output)
     );
 
     let (mut acid, acid_shared) = face(DeviceKind::Acid);
     let output = paint(&ctx, &mut acid, &acid_shared);
     assert!(
-        !painted_text(&output).iter().any(|text| text == "ROLL"),
-        "the 303 face has no ROLL key"
+        painted_text(&output).iter().any(|text| text == "ROLL"),
+        "the 303 face still draws ROLL, greyed out"
     );
+    let at = bottom_row::cell(layout(screen()).actions, bottom_row::Action::Roll).center();
+    click(&ctx, &mut acid, &acid_shared, at);
+    assert!(!acid.roll, "the disabled ROLL does nothing on the 303");
 }
 
 #[test]
@@ -151,8 +153,8 @@ fn roll_mode_swaps_the_middle_bands_and_alternates_with_mix() {
     let (mut panel, shared) = face(DeviceKind::PolySampler);
     shared.set_pattern(note_pattern());
     let l = layout(screen());
-    let roll_at = switches::cell(DeviceKind::PolySampler, l.switches, Switch::Roll).center();
-    let mix_at = switches::cell(DeviceKind::PolySampler, l.switches, Switch::Mix).center();
+    let roll_at = bottom_row::cell(l.actions, bottom_row::Action::Roll).center();
+    let mix_at = bottom_row::cell(l.actions, bottom_row::Action::Mix).center();
 
     let before = painted_text(&paint(&ctx, &mut panel, &shared));
     assert!(
@@ -1194,7 +1196,9 @@ fn grid_narrowing_holds_poly_notes_and_reports_the_note_count() {
         .expect("room");
     shared.set_pattern(Arc::new(source));
     let l = layout(screen());
-    let at = transport::cell(l.transport, transport::Cell::Grid).center();
+    let at = pattern_box::layout(&l, DeviceKind::PolySampler)
+        .grid_up
+        .center();
 
     click(&ctx, &mut panel, &shared, at);
 
@@ -1227,7 +1231,9 @@ fn widening_brings_held_poly_notes_back() {
         .expect("room for a note outside the triplet bar");
     shared.set_pattern(Arc::new(source));
     let l = layout(screen());
-    let at = transport::cell(l.transport, transport::Cell::Grid).center();
+    let at = pattern_box::layout(&l, DeviceKind::PolySampler)
+        .grid_up
+        .center();
 
     click(&ctx, &mut panel, &shared, at);
 
@@ -1877,12 +1883,7 @@ fn a_cancelled_card_roll_or_device_change_writes_no_partial_chord() {
             &shared,
             vec![key_press(Key::A, plain), key_press(Key::D, plain)],
         );
-        let roll_at = switches::cell(
-            DeviceKind::PolySampler,
-            layout(screen()).switches,
-            Switch::Roll,
-        )
-        .center();
+        let roll_at = bottom_row::cell(layout(screen()).actions, bottom_row::Action::Roll).center();
         click(&ctx, &mut panel, &shared, roll_at);
         assert!(!panel.roll);
         run_on(
@@ -2404,9 +2405,9 @@ fn closing_the_roll_clears_its_undo_history() {
     let (mut panel, shared) = face(DeviceKind::PolySampler);
     shared.set_pattern(Arc::new(Pattern::empty()));
     let l = layout(screen());
-    let roll_at = switches::cell(DeviceKind::PolySampler, l.switches, Switch::Roll).center();
-    let mix_at = switches::cell(DeviceKind::PolySampler, l.switches, Switch::Mix).center();
-    let save_at = switches::cell(DeviceKind::PolySampler, l.switches, Switch::Save).center();
+    let roll_at = bottom_row::cell(l.actions, bottom_row::Action::Roll).center();
+    let mix_at = bottom_row::cell(l.actions, bottom_row::Action::Mix).center();
+    let save_at = bottom_row::cell(l.actions, bottom_row::Action::Save).center();
     open_roll(&ctx, &mut panel, &shared);
     let (r, columns) = roll_geometry(&panel);
     let low = panel.roll_low;
@@ -2533,11 +2534,21 @@ fn grid_and_paste_while_the_roll_is_open_are_undoable() {
         .unwrap();
     shared.set_pattern(Arc::new(original));
     open_roll(&ctx, &mut panel, &shared);
-    let l = layout(screen());
-    let grid_at = transport::cell(l.transport, transport::Cell::Grid).center();
     let before_grid = *shared.pattern();
 
-    click(&ctx, &mut panel, &shared, grid_at);
+    // The roll takes over the middle bands, so the PATTERN box is closed; the Shift+I shortcut is the grid's road in
+    // while the roll is up.
+    let mut bank = PatternBank::new_empty();
+    dispatch::handle(
+        dispatch::KeyPress {
+            key: Key::I,
+            shift: true,
+            ctrl: false,
+        },
+        &mut panel,
+        &shared,
+        &mut bank,
+    );
     assert_eq!(shared.pattern().grid, Grid::ThirtySecond);
     panel.selected = 20;
     press_ctrl_z(&mut panel, &shared);

@@ -13,7 +13,7 @@ use acid_app::ui::dispatch::{self, Handled};
 use acid_app::ui::learn::Step;
 use acid_app::ui::shortcuts::{self, Shortcut};
 use acid_app::ui::strip::StripCell;
-use acid_app::ui::{PanelState, layout, pattern_box, random_box, switches, theme, transport};
+use acid_app::ui::{PanelState, bottom_row, layout, pattern_box, random_box, theme, transport};
 use acid_core::bank::PatternBank;
 use acid_core::pattern::{Grid, Pattern, Step as PatternStep};
 use acid_core::pitch::Pitch;
@@ -495,37 +495,32 @@ fn holding_shift_reveals_each_shortcuts_letter_and_release_returns_the_legend() 
         (b.now, "NOW R", 'R'),
         (b.repeat_random, "REPEAT RANDOM", 'N'),
         (
-            transport::cell(l.transport, transport::Cell::Grid),
-            "GRID",
-            'I',
-        ),
-        (
-            transport::cell(l.transport, transport::Cell::Reverse),
+            pattern_box::layout(&l, DeviceKind::PolySampler).reverse,
             "REVERSE",
             'V',
         ),
         (
-            transport::cell(l.transport, transport::Cell::Learn),
+            bottom_row::cell(l.actions, bottom_row::Action::Learn),
             "LEARN",
             'L',
         ),
         (
-            switches::cell(DeviceKind::PolySampler, l.switches, switches::Switch::Banks),
+            bottom_row::cell(l.actions, bottom_row::Action::Banks),
             "BANKS",
             'B',
         ),
         (
-            switches::cell(DeviceKind::PolySampler, l.switches, switches::Switch::Step),
+            bottom_row::cell(l.actions, bottom_row::Action::Step),
             "STEP",
             'P',
         ),
         (
-            switches::cell(DeviceKind::PolySampler, l.switches, switches::Switch::Roll),
+            bottom_row::cell(l.actions, bottom_row::Action::Roll),
             "ROLL",
             'O',
         ),
         (
-            switches::cell(DeviceKind::PolySampler, l.switches, switches::Switch::Mix),
+            bottom_row::cell(l.actions, bottom_row::Action::Mix),
             "MIX",
             'M',
         ),
@@ -652,12 +647,12 @@ fn holding_ctrl_reveals_ctrl_shortcut_letters_and_release_returns_the_legend() {
     let palette = theme::palette(Scheme::Black);
     let cases = [
         (
-            switches::cell(DeviceKind::PolySampler, l.switches, switches::Switch::Copy),
+            pattern_box::layout(&l, DeviceKind::PolySampler).copy,
             "COPY",
             'C',
         ),
         (
-            switches::cell(DeviceKind::PolySampler, l.switches, switches::Switch::Save),
+            bottom_row::cell(l.actions, bottom_row::Action::Save),
             "SAVE",
             'S',
         ),
@@ -757,7 +752,7 @@ fn paste_is_greyed_out_until_a_pattern_is_available_and_ctrl_reveals_its_v() {
     let mut bank = PatternBank::factory();
     let l = layout::layout(design_screen());
     let palette = theme::palette(Scheme::Black);
-    let paste = switches::cell(DeviceKind::Acid, l.switches, switches::Switch::Paste);
+    let paste = pattern_box::layout(&l, DeviceKind::Acid).paste;
 
     // Empty clipboard with Ctrl held: disabled, greyed out, and no shortcut letter revealed.
     run_in(
@@ -828,15 +823,12 @@ fn paste_is_greyed_out_until_a_pattern_is_available_and_ctrl_reveals_its_v() {
     assert_eq!(face.1, palette.panel_raised, "available PASTE is lit");
     let painted = lines(&ready);
     assert!(
-        has_underline(
-            &ctx,
-            &painted,
-            paste,
-            "PASTE V",
-            'V',
-            &transport::key_font(paste),
-            palette.lit_ink,
-        ),
+        painted.iter().any(|(start, end, stroke)| {
+            stroke.color == palette.lit_ink
+                && (start.y - end.y).abs() < 0.01
+                && paste.contains(*start)
+                && paste.contains(*end)
+        }),
         "PASTE underlines V while Ctrl is held and the clipboard has a pattern"
     );
 

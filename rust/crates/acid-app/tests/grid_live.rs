@@ -13,7 +13,6 @@ use acid_app::state::SharedState;
 use acid_app::ui::layout::{layout, step_cells};
 use acid_app::ui::pattern_box;
 use acid_app::ui::strip::StripCell;
-use acid_app::ui::transport::{self, Cell};
 use acid_app::ui::{PanelState, theme};
 use acid_core::pattern::{Grid, PATTERN_SLOTS, Pattern, Step};
 use acid_core::pitch::Pitch;
@@ -55,12 +54,14 @@ fn notice(panel: &PanelState) -> String {
         .unwrap_or_default()
 }
 
-/// The `GRID` key and the well beside it, asked for by name from the row's catalogue.
+/// The PATTERN box's `GRID` up arrow, which cycles the grid forward.
 fn grid_key() -> Pos2 {
-    transport::cell(layout(screen()).transport, Cell::Grid).center()
+    pattern_box::layout(&layout(screen()), DeviceKind::Acid)
+        .grid_up
+        .center()
 }
 
-/// The CLEAR key, from the PATTERN box's heading spare slot.
+/// The CLEAR key, from the PATTERN box's bottom row.
 fn clear_key() -> Pos2 {
     pattern_box::layout(&layout(screen()), DeviceKind::Acid)
         .clear

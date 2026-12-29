@@ -3,6 +3,7 @@
 pub mod actions;
 pub mod arrow_selector;
 pub mod banks;
+pub mod bottom_row;
 pub mod boxed;
 pub mod break_card;
 pub mod break_picker;
@@ -44,7 +45,6 @@ pub mod row_env;
 pub mod row_knobs;
 pub mod row_lfo;
 pub mod row_perform;
-pub mod row_transport;
 pub mod sample_browser;
 pub mod sample_stretch;
 pub mod sampler_panel;
@@ -57,7 +57,6 @@ pub mod sidechain_card;
 pub mod step_key;
 pub mod stepper;
 pub mod strip;
-pub mod switches;
 pub mod tape;
 pub mod text;
 pub mod timeline;
@@ -79,7 +78,7 @@ use crate::midi;
 use crate::record;
 use crate::state::SharedState;
 
-use self::controls::{Key, learn_pick, switch_key};
+use self::controls::learn_pick;
 
 use acid_core::pitch::Pitch;
 
@@ -1182,7 +1181,7 @@ pub fn repaint_after(mixer: bool) -> std::time::Duration {
     std::time::Duration::from_millis(if mixer { 16 } else { 200 })
 }
 
-/// Paint the whole panel into `ui`: face, displays, knobs, step keys, switches and transport legends.
+/// Paint the whole panel into `ui`: face, displays, knobs, step keys, and the bottom action row.
 ///
 /// Painting uses absolute rects from `layout`, so the panel lands in the same place whatever the Ui's own
 /// cursor is doing. Returns nothing: Phase 07 wires the controls to the engine.
@@ -1681,270 +1680,9 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         face::step_row(ui, state, shared, &l, s, p, kind);
     }
 
-    // BANK, PATTERN and MODE are engraving for now; CLEAR empties the pattern on screen (the one action here with no
-    // undo, so it takes two clicks — see `ui::clear`), SAVE writes the session, and the rest are their own modules.
-    // Every key comes from `ui::switches`, so adding one does not mean renumbering anything.
-    for switch in switches::shown(kind).into_iter().filter(|s| !s.is_live()) {
-        paint_switch(
-            ui.painter(),
-            switches::cell(kind, l.switches, switch),
-            s,
-            switch.label(),
-            p,
-        );
-    }
-    let learning = learn::active(state.learn);
-    {
-        // COPY writes the same text `Ctrl+C` writes — the gesture and the key are one format, and `main` puts it on the OS
-        // clipboard from the same function — so the two cannot drift.
-        let copy_cell = switches::cell(kind, l.switches, switches::Switch::Copy);
-        let slot = display::format_pattern(state.pattern_id);
-        // Encoded once per pattern rather than once per frame: the key only asks whether the clipboard still holds what is on
-        // screen, and the encoding is a `String` of sixteen steps.
-        if !state.copy_text.as_ref().is_some_and(|(pattern, id, _)| {
-            Arc::ptr_eq(pattern, &state.pattern) && *id == state.pattern_id
-        }) {
-            state.copy_text = Some((
-                Arc::clone(&state.pattern),
-                state.pattern_id,
-                pattern_text(shared, &slot),
-            ));
-        }
-        let current = state.copy_text.as_ref().map(|(_, _, text)| text.as_str());
-        let holding = current.is_some() && state.copied.as_deref() == current;
-        let pressed = switch_key(
-            ui,
-            state,
-            Key {
-                id: "copy-pattern",
-                rect: copy_cell,
-                label: "COPY",
-                lit: false,
-                control: tips::Control::Copy,
-                target: None,
-            },
-            p,
-        );
-        if holding {
-            // Indented while the clipboard holds the pattern on screen: a second border inside the key, the way a pressed
-            // collar sits inside a real switch. It is the only feedback that says "this is already copied".
-            ui.painter().rect_stroke(
-                copy_cell.shrink(2.0 * s),
-                2.0 * s,
-                p.silkscreen_stroke(1.0 * s),
-                egui::StrokeKind::Inside,
-            );
-        }
-        if pressed && !learning {
-            // This frame's own encoding, so a copy costs no second `String` of the same sixteen steps. The cache is already
-            // correct, so a press leaves it alone.
-            let text = state
-                .copy_text
-                .as_ref()
-                .map(|(_, _, text)| text.clone())
-                .unwrap_or_else(|| pattern_text(shared, &slot));
-            ui.ctx().copy_text(text.clone());
-            state.copied = Some(text);
-            state.clipboard_has_pattern = true;
-            state.notify(format!("copied {slot}"));
-        }
-    }
-    {
-        // PASTE asks egui for a paste, so the event path that `Ctrl+V` uses does the work — including refusing when a text
-        // field has focus. It only answers while the OS clipboard holds a pattern this build can paste: lit and clickable
-        // when it does, greyed out and unclickable when it does not.
-        let paste_cell = switches::cell(kind, l.switches, switches::Switch::Paste);
-        if !state.clipboard_has_pattern {
-            transport::transport_button_disabled(
-                ui,
-                paste_cell,
-                switches::Switch::Paste.label(),
-                p,
-            );
-        } else if switch_key(
-            ui,
-            state,
-            Key {
-                id: "paste-pattern",
-                rect: paste_cell,
-                label: switches::Switch::Paste.label(),
-                lit: true,
-                control: tips::Control::Paste,
-                target: None,
-            },
-            p,
-        ) && !learning
-        {
-            ui.ctx()
-                .send_viewport_cmd(egui::ViewportCommand::RequestPaste);
-        }
-    }
-    {
-        // SAVE writes the session; whether it worked is `main`'s to know, so it asks and leaves `dirty` alone.
-        let save_cell = switches::cell(kind, l.switches, switches::Switch::Save);
-        if switch_key(
-            ui,
-            state,
-            Key {
-                id: "save",
-                rect: save_cell,
-                label: "SAVE",
-                lit: false,
-                control: tips::Control::Save,
-                target: None,
-            },
-            p,
-        ) && !learning
-        {
-            actions::save(state);
-        }
-    }
-    {
-        let songs_cell = switches::cell(kind, l.switches, switches::Switch::Banks);
-        // The card lists what is on disk, so opening it reads the songs directory once — in `open_banks`, because the
-        // session name is the second way in and the two must not drift.
-        if switch_key(
-            ui,
-            state,
-            Key {
-                id: "songs",
-                rect: songs_cell,
-                label: "BANKS",
-                lit: state.songs.card.is_some(),
-                control: tips::Control::Banks,
-                target: None,
-            },
-            p,
-        ) && !learning
-        {
-            actions::banks(state);
-        }
-    }
-    {
-        let step_cell = switches::cell(kind, l.switches, switches::Switch::Step);
-        // STEP mode: a note typed on a keyboard writes the selected step, then walks to the next one.
-        if let Some(outline) = learn::outline(
-            state.learn,
-            &state.performance,
-            midi::performance::PerformanceTarget::StepMode,
-        ) {
-            panel::learn_highlight(ui.painter(), step_cell, s, p, outline);
-        }
-        if switch_key(
-            ui,
-            state,
-            Key {
-                id: "step-mode",
-                rect: step_cell,
-                label: "STEP",
-                lit: state.step_mode,
-                control: tips::Control::Step,
-                target: Some(midi::performance::PerformanceTarget::StepMode),
-            },
-            p,
-        ) {
-            if learning {
-                learn::pick(
-                    state,
-                    &performance,
-                    midi::performance::PerformanceTarget::StepMode,
-                );
-            } else {
-                actions::step(state);
-            }
-        }
-    }
-    if kind.has_roll() {
-        let roll_cell = switches::cell(kind, l.switches, switches::Switch::Roll);
-        // ROLL is a face like MIX: it swaps the five middle bands for the roll, and the same key brings the control face back.
-        if let Some(outline) = learn::outline(
-            state.learn,
-            &state.performance,
-            midi::performance::PerformanceTarget::RollFace,
-        ) {
-            panel::learn_highlight(ui.painter(), roll_cell, s, p, outline);
-        }
-        if switch_key(
-            ui,
-            state,
-            Key {
-                id: "roll",
-                rect: roll_cell,
-                label: "ROLL",
-                lit: state.roll,
-                control: tips::Control::Roll,
-                target: Some(midi::performance::PerformanceTarget::RollFace),
-            },
-            p,
-        ) {
-            if learning {
-                learn::pick(
-                    state,
-                    &performance,
-                    midi::performance::PerformanceTarget::RollFace,
-                );
-            } else {
-                actions::roll(state);
-            }
-        }
-    }
-    {
-        let song_cell = switches::cell(kind, l.switches, switches::Switch::Song);
-        if switch_key(
-            ui,
-            state,
-            Key {
-                id: "song",
-                rect: song_cell,
-                label: "SONG",
-                lit: state.timeline,
-                control: tips::Control::Timeline,
-                target: None,
-            },
-            p,
-        ) {
-            actions::timeline(state);
-        }
-    }
-    {
-        let mix_cell = switches::cell(kind, l.switches, switches::Switch::Mix);
-        // The mixer is a face, not a card: MIX swaps the three middle bands for the console and leaves everything above and
-        // below it where it is. Lit while it is up, so the way back is the key that opened it.
-        if let Some(outline) = learn::outline(
-            state.learn,
-            &state.performance,
-            midi::performance::PerformanceTarget::MixFace,
-        ) {
-            panel::learn_highlight(ui.painter(), mix_cell, s, p, outline);
-        }
-        // below it where it is. Lit while it is up, so the way back is the key that opened it.
-        if switch_key(
-            ui,
-            state,
-            Key {
-                id: "mix",
-                rect: mix_cell,
-                label: "MIX",
-                lit: state.mixer,
-                control: tips::Control::Mix,
-                target: Some(midi::performance::PerformanceTarget::MixFace),
-            },
-            p,
-        ) {
-            if learning {
-                learn::pick(
-                    state,
-                    &performance,
-                    midi::performance::PerformanceTarget::MixFace,
-                );
-            } else {
-                actions::mix(state);
-            }
-        }
-    }
-    // The transport row: the seven keys under the switches, drawn after everything above them, so a later widget wins a
+    // The bottom action row: seven actions on every face, drawn after everything above them so a later widget wins a
     // hit-test tie and the panel behaves in the order it always has.
-    row_transport::draw(state, shared, ui, &l, s, p);
+    bottom_row::draw(state, ui, &l, s, p);
 
     // The help dot and the settings gear, side by side at the end of the wordmark: two round buttons that need no
     // explanation of their own. Neither is clipped: the top strip's clip belongs to the name and the notice, not to them.
@@ -2723,26 +2461,6 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
     });
 }
 
-/// A static button face: raised, engraved, with a silkscreen caption when `label` is not empty.
-fn paint_switch(
-    painter: &egui::Painter,
-    rect: egui::Rect,
-    scale: f32,
-    label: &str,
-    p: &theme::Palette,
-) {
-    theme::raised_face_in(painter, rect, theme::LIST_CORNER, scale, p);
-    if !label.is_empty() {
-        painter.text(
-            rect.center(),
-            egui::Align2::CENTER_CENTER,
-            label,
-            theme::legend(12.0 * scale),
-            p.raised_ink,
-        );
-    }
-}
-
 // The control position of a wave is the switch's business, so it lives with the catalogue; the panel keeps these names
 // because a detent marker and a learned controller both speak in positions.
 pub use crate::knobs::{waveform_from_position, waveform_position};
@@ -2886,15 +2604,6 @@ fn open_banks(state: &mut PanelState) {
         open: state.songs.file.clone(),
         ..banks::Banks::default()
     });
-}
-
-/// The pattern on the panel, as the clipboard's text — the same text, `from` included, that `Ctrl+C` writes. A copy that did
-/// not name its slot pastes as "a pattern", which is the notice a build that could not say would give.
-fn pattern_text(shared: &SharedState, slot: &str) -> String {
-    crate::clipboard::encode(&crate::clipboard::Clip::Pattern {
-        pattern: *shared.pattern(),
-        from: Some(slot.to_string()),
-    })
 }
 
 #[cfg(test)]
