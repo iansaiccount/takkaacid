@@ -13,7 +13,9 @@ use acid_app::ui::dispatch::{self, Handled};
 use acid_app::ui::learn::Step;
 use acid_app::ui::shortcuts::{self, Shortcut};
 use acid_app::ui::strip::StripCell;
-use acid_app::ui::{PanelState, bottom_row, layout, pattern_box, random_box, theme, transport};
+use acid_app::ui::{
+    PanelState, bottom_row, boxed, layout, pattern_box, random_box, theme, transport,
+};
 use acid_core::bank::PatternBank;
 use acid_core::pattern::{Grid, Pattern, Step as PatternStep};
 use acid_core::pitch::Pitch;
@@ -421,6 +423,16 @@ fn lines(output: &FullOutput) -> Vec<(Pos2, Pos2, Stroke)> {
     out
 }
 
+/// The fitted legend font a boxed spare key draws its caption at, measured through the same helper the painter uses.
+fn boxed_legend_font(ctx: &Context, rect: Rect, label: &str, s: f32) -> eframe::egui::FontId {
+    let painter = eframe::egui::Painter::new(
+        ctx.clone(),
+        eframe::egui::LayerId::background(),
+        design_screen(),
+    );
+    boxed::key_caption_font(&painter, rect, label, s)
+}
+
 fn has_underline(
     ctx: &Context,
     painted: &[(Pos2, Pos2, Stroke)],
@@ -647,19 +659,24 @@ fn holding_ctrl_reveals_ctrl_shortcut_letters_and_release_returns_the_legend() {
         auto_locked: false,
     }];
     let l = layout::layout(design_screen());
+    let s = layout::scale(design_screen());
     let palette = theme::palette(Scheme::Black);
+    let copy = pattern_box::layout(&l, DeviceKind::PolySampler).copy;
     let cases = [
-        (
-            pattern_box::layout(&l, DeviceKind::PolySampler).copy,
-            "COPY",
-            'C',
-        ),
+        (copy, "COPY", 'C'),
         (
             bottom_row::cell(l.actions, bottom_row::Action::Save),
             "SAVE",
             'S',
         ),
     ];
+    let legend_font = |rect: Rect, label: &str| {
+        if rect == copy {
+            boxed_legend_font(&ctx, rect, label, s)
+        } else {
+            transport::key_font(rect)
+        }
+    };
 
     // No underline while Ctrl is up.
     let normal = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
@@ -672,7 +689,7 @@ fn holding_ctrl_reveals_ctrl_shortcut_letters_and_release_returns_the_legend() {
                 rect,
                 label,
                 letter,
-                &transport::key_font(rect),
+                &legend_font(rect, label),
                 palette.led_accent,
             ),
             "{label} should not wear its Ctrl shortcut letter without Ctrl"
@@ -700,7 +717,7 @@ fn holding_ctrl_reveals_ctrl_shortcut_letters_and_release_returns_the_legend() {
                 rect,
                 label,
                 letter,
-                &transport::key_font(rect),
+                &legend_font(rect, label),
                 palette.led_accent,
             ),
             "{label}'s {letter} is not highlighted while Ctrl is held"
@@ -739,7 +756,7 @@ fn holding_ctrl_reveals_ctrl_shortcut_letters_and_release_returns_the_legend() {
                 rect,
                 label,
                 letter,
-                &transport::key_font(rect),
+                &legend_font(rect, label),
                 palette.led_accent,
             ),
             "{label} kept its underline after Ctrl was released"
@@ -754,6 +771,7 @@ fn paste_is_greyed_out_until_a_pattern_is_available_and_ctrl_reveals_its_v() {
     let mut panel = PanelState::default();
     let mut bank = PatternBank::factory();
     let l = layout::layout(design_screen());
+    let s = layout::scale(design_screen());
     let palette = theme::palette(Scheme::Black);
     let paste = pattern_box::layout(&l, DeviceKind::Acid).paste;
 
@@ -826,12 +844,15 @@ fn paste_is_greyed_out_until_a_pattern_is_available_and_ctrl_reveals_its_v() {
     assert_eq!(face.1, palette.panel_raised, "available PASTE is lit");
     let painted = lines(&ready);
     assert!(
-        painted.iter().any(|(start, end, stroke)| {
-            stroke.color == palette.lit_ink
-                && (start.y - end.y).abs() < 0.01
-                && paste.contains(*start)
-                && paste.contains(*end)
-        }),
+        has_underline(
+            &ctx,
+            &painted,
+            paste,
+            "PASTE V",
+            'V',
+            &boxed_legend_font(&ctx, paste, "PASTE V", s),
+            palette.lit_ink,
+        ),
         "PASTE underlines V while Ctrl is held and the clipboard has a pattern"
     );
 

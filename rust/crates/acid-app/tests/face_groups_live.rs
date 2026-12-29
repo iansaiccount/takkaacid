@@ -107,11 +107,18 @@ fn every_lfo_face_paints_the_on_key_and_toggles_it() {
             );
             assert!(
                 painted_rects(&first).iter().any(|(rect, colour)| {
-                    *colour == theme::BLACK.led_on
+                    *colour == theme::BLACK.panel_raised
                         && (rect.center() - cell.center()).length() < 1.0
                         && (rect.width() - cell.width()).abs() < 1.0
                 }),
                 "{kind:?}: LFO {lfo} ON key is lit at launch"
+            );
+            assert!(
+                painted_strokes(&first).iter().any(|(rect, stroke)| {
+                    stroke.color == theme::BLACK.silkscreen_dim
+                        && (rect.center() - cell.center()).length() < 1.0
+                }),
+                "{kind:?}: LFO {lfo} ON key is outlined"
             );
 
             panel.dirty = false;
@@ -149,7 +156,8 @@ fn every_lfo_face_paints_the_on_key_and_toggles_it() {
             );
             assert!(
                 !painted_rects(&off).iter().any(|(rect, colour)| {
-                    *colour == theme::BLACK.led_on && (rect.center() - cell.center()).length() < 1.0
+                    *colour == theme::BLACK.panel_raised
+                        && (rect.center() - cell.center()).length() < 1.0
                 }),
                 "{kind:?}: LFO {lfo} OFF key is not lit"
             );

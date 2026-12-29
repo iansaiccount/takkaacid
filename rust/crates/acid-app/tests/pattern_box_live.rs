@@ -318,9 +318,19 @@ fn copy_and_paste_are_the_first_two_spares_with_copy_text_collar_and_notice() {
         b.copy.width()
     );
     assert!(
-        (b.copy.height() - 14.0).abs() < 0.1,
-        "spare height 14: {}",
+        (b.copy.height() - 18.0).abs() < 0.1,
+        "spare height 18: {}",
         b.copy.height()
+    );
+    assert!(
+        (b.outer.bottom() - b.copy.bottom() - 4.0).abs() < 0.1,
+        "spare bottom inset stays 4: {}",
+        b.outer.bottom() - b.copy.bottom()
+    );
+    assert!(
+        (b.outer.bottom() - b.copy.top() - 22.0).abs() < 0.1,
+        "spare grows upward to top 34: {}",
+        b.outer.bottom() - b.copy.top()
     );
 
     let (mut panel, shared) = face(DeviceKind::Acid);
@@ -335,8 +345,29 @@ fn copy_and_paste_are_the_first_two_spares_with_copy_text_collar_and_notice() {
     assert_eq!(copy_count, 1, "COPY is painted once, in the PATTERN box");
     assert_eq!(paste_count, 1, "PASTE is painted once, in the PATTERN box");
 
-    // PASTE is greyed and disabled without a payload: a click asks egui for nothing.
+    // COPY and PASTE are drawn through the boxed key painter: unlit `key_face` with the silkscreen outline.
     let palette = theme::palette(Scheme::Black);
+    for rect in [b.copy, b.paste] {
+        assert!(
+            painted_rects(&first).iter().any(|(drawn, colour)| {
+                *colour == palette.key_face
+                    && (drawn.center() - rect.center()).length() < 1.0
+                    && (drawn.width() - rect.width()).abs() < 0.1
+                    && (drawn.height() - rect.height()).abs() < 0.1
+            }),
+            "a spare key is drawn on the unlit key face"
+        );
+        assert!(
+            painted_strokes(&first).iter().any(|(drawn, stroke)| {
+                stroke.color == palette.silkscreen_dim
+                    && (drawn.center() - rect.center()).length() < 1.0
+                    && (drawn.width() - rect.width()).abs() < 0.1
+            }),
+            "a spare key carries the silkscreen outline"
+        );
+    }
+
+    // PASTE is greyed and disabled without a payload: a click asks egui for nothing.
     let colours = painted_text_colours(&first);
     assert!(
         colours
@@ -373,6 +404,14 @@ fn copy_and_paste_are_the_first_two_spares_with_copy_text_collar_and_notice() {
             .iter()
             .any(|(text, colour)| text == "PASTE" && *colour == palette.lit_ink),
         "available PASTE is lit"
+    );
+    assert!(
+        painted_rects(&ready).iter().any(|(drawn, colour)| {
+            *colour == palette.panel_raised
+                && (drawn.center() - b.paste.center()).length() < 1.0
+                && (drawn.width() - b.paste.width()).abs() < 0.1
+        }),
+        "available PASTE wears the lit raised slab"
     );
     let on = click_at(&ctx, &mut panel, &shared, b.paste.center());
     assert!(

@@ -49,7 +49,7 @@ throughout, and for these buttons to be a little bigger because the small font i
 
 ## Task list
 
-- [ ] **Task 1:** Update `ui/boxed.rs`, `ui/pattern_box.rs`, `ui/controls.rs` and the tests above; run failing tests
+- [x] **Task 1:** Update `ui/boxed.rs`, `ui/pattern_box.rs`, `ui/controls.rs` and the tests above; run failing tests
   first, implement, run all gates, update this plan's `## Progress`, commit
   `feat(ui): spare keys use the outlined key style and a bigger font`.
 
@@ -64,4 +64,18 @@ throughout, and for these buttons to be a little bigger because the small font i
 
 ## Progress
 
-- [ ] Task 1 — spare-key style and size pass.
+- [x] Task 1 — spare-key style and size pass. `boxed::paint_key`/`paint_key_revealed` now paint the outlined key face
+  (`theme::key_face` at `transport::key_scale(rect)`) with a proportional `theme::legend(11.0 * scale)` legend fitted by
+  the shared `key_caption_font` (made `pub(super)` in `transport` for this); `boxed::paint_key_disabled` paints the same
+  face and fitted legend in `silkscreen_dim`. `SPARE_HEIGHT` is 18 design px with the bottom inset pinned to `PAD + 1.0`
+  (4 design px), so the spare top rises from 38 to 34 design px at unchanged 26.6 design px width. `COPY`/`PASTE` draw
+  through the boxed painter (mnemonic reveal, hover ring/cursor, tip, holding collar, notice and paste request preserved),
+  sharing the held-modifier label/mnemonic helper `controls::held_label` with `switch_key_tip`. Tests added/updated in
+  `ui/boxed.rs` (face/legend/disabled/mnemonic/spare geometry), `ui/section_box.rs`, `tests/pattern_box_live.rs`,
+  `tests/shortcuts_live.rs`, `tests/random_box_live.rs`, `tests/face_groups_live.rs` and `tests/mixer_live.rs`. First
+  failing run confirmed before implementation. Ruling: the mixer's spare/heading clearance test bound moved from a
+  conservative 32 design px name line to 30 (the 10 px name legend centred on 22 ends near 28.4; the taller spares now
+  start 31 design px below the heading top), keeping the test's guarantee that no spare covers the heading name. Gates
+  green from `rust/`: `cargo nextest run --workspace` (3138 passed, 1 skipped),
+  `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`. Screenshots and guide photos remain on
+  hold pending the player's layout approval; no `takka-acid` or `Xvfb` was launched.

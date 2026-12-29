@@ -17,7 +17,7 @@ use crate::device::DeviceKind;
 use crate::midi;
 use crate::state::SharedState;
 
-use super::controls::{Key, learn_pick, switch_key};
+use super::controls::{Key, held_label, learn_pick, switch_key};
 use super::{
     PanelState, actions, arrow_selector, boxed, clear, display, layout, learn, panel, random_box,
     section_box, theme, tips, transport,
@@ -153,7 +153,7 @@ pub(super) fn draw(
     let now = std::time::Instant::now();
 
     draw_copy(state, shared, ui, &b, s, p, learning);
-    draw_paste(state, ui, &b, p, learning);
+    draw_paste(state, ui, &b, s, p, learning);
     if matches!(kind, DeviceKind::Chopper) {
         draw_reset(state, shared, ui, b.reset, s, p, learning);
     }
@@ -223,19 +223,13 @@ fn draw_copy(
     }
     let current = state.copy_text.as_ref().map(|(_, _, text)| text.as_str());
     let holding = current.is_some() && state.copied.as_deref() == current;
-    let pressed = switch_key(
-        ui,
-        state,
-        Key {
-            id: "copy-pattern",
-            rect: b.copy,
-            label: "COPY",
-            lit: false,
-            control: tips::Control::Copy,
-            target: None,
-        },
-        p,
+    let (label, mnemonic) = held_label(ui, "COPY", tips::Control::Copy);
+    let response = ui.interact(
+        b.copy,
+        ui.scope_id().with("copy-pattern"),
+        egui::Sense::click(),
     );
+    boxed::paint_key_revealed(ui.painter(), b.copy, label.as_ref(), false, s, p, mnemonic);
     if holding {
         // Indented while the clipboard holds the pattern on screen: a second border inside the key, the way a pressed
         // collar sits inside a real switch. It is the only feedback that says "this is already copied".
@@ -246,7 +240,12 @@ fn draw_copy(
             egui::StrokeKind::Inside,
         );
     }
-    if pressed && !learning {
+    if response.hovered() {
+        theme::key_ring(ui.painter(), b.copy, transport::key_scale(b.copy), false, p);
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    tips::hover(&response, state.help(), tips::Control::Copy);
+    if response.clicked() && !learning {
         let text = state
             .copy_text
             .as_ref()
@@ -266,25 +265,33 @@ fn draw_paste(
     state: &mut PanelState,
     ui: &mut Ui,
     b: &PatternBoxLayout,
+    s: f32,
     p: &theme::Palette,
     learning: bool,
 ) {
     if !state.clipboard_has_pattern {
-        transport::transport_button_disabled(ui, b.paste, "PASTE", p);
-    } else if switch_key(
-        ui,
-        state,
-        Key {
-            id: "paste-pattern",
-            rect: b.paste,
-            label: "PASTE",
-            lit: true,
-            control: tips::Control::Paste,
-            target: None,
-        },
-        p,
-    ) && !learning
-    {
+        boxed::paint_key_disabled(ui.painter(), b.paste, "PASTE", s, p);
+        return;
+    }
+    let (label, mnemonic) = held_label(ui, "PASTE", tips::Control::Paste);
+    let response = ui.interact(
+        b.paste,
+        ui.scope_id().with("paste-pattern"),
+        egui::Sense::click(),
+    );
+    boxed::paint_key_revealed(ui.painter(), b.paste, label.as_ref(), true, s, p, mnemonic);
+    if response.hovered() {
+        theme::key_ring(
+            ui.painter(),
+            b.paste,
+            transport::key_scale(b.paste),
+            true,
+            p,
+        );
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    tips::hover(&response, state.help(), tips::Control::Paste);
+    if response.clicked() && !learning {
         ui.ctx()
             .send_viewport_cmd(egui::ViewportCommand::RequestPaste);
     }

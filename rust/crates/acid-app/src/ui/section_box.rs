@@ -202,7 +202,7 @@ mod tests {
             assert!(s.spares.iter().all(|spare| s.inner.contains_rect(*spare)));
             for spare in s.spares {
                 assert!(
-                    (spare.height() - 14.0).abs() < 0.05,
+                    (spare.height() - 18.0).abs() < 0.05,
                     "{column:?}: spare height"
                 );
                 assert!(

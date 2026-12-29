@@ -2110,8 +2110,10 @@ fn the_spare_keys_share_one_row_below_the_heading_text() {
     // a page key beside two keys (the compressor's `FAST`, `SC` and `1/2`) fits on the same line.
     let band = ui::mixer_panel::band_rects(upper_band());
     let unit = upper_band().height() / layout::MIXER_BAND_HEIGHT;
-    // The heading prints two lines, at 8 and 22 design pixels; the name's line ends well inside 32.
-    let name_line = 32.0 * unit;
+    // The heading prints two lines, at 8 and 22 design pixels; the name is a 10 px legend centred on 22 and ends near
+    // 28.4. The taller 18 px spares start 34 design px from the box top, which is 31 from the heading top, so a 30 px
+    // name line still proves the key sits below the text.
+    let name_line = 30.0 * unit;
     for column in 0..ui::mixer_panel::Column::ALL.len() - 1 {
         for row in 0..2 {
             let rects = &band.columns[column][row];

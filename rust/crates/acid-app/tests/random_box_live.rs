@@ -624,7 +624,7 @@ fn the_mode_key_follows_the_focused_chord_devices_own_mode() {
 
 fn framed_rect_lit(frame: &eframe::egui::FullOutput, mode: &Rect) -> bool {
     painted_rects(frame).iter().any(|(rect, colour)| {
-        *colour == theme::BLACK.led_on
+        *colour == theme::BLACK.panel_raised
             && (rect.center() - mode.center()).length() < 1.0
             && (rect.width() - mode.width()).abs() < 1.0
     })
@@ -1023,8 +1023,17 @@ fn the_roll_mode_key_appears_only_on_the_chord_faces_and_toggles_the_devices_mod
             "{kind:?}: the POLY mode key is not dark at launch"
         );
         assert!(
+            painted_strokes(&output).iter().any(|(rect, stroke)| {
+                stroke.color == theme::BLACK.silkscreen_dim
+                    && (rect.center() - b.mode.center()).length() < 1.0
+                    && (rect.width() - b.mode.width()).abs() < 1.0
+            }),
+            "{kind:?}: the POLY mode spare key is outlined, not the old flat key"
+        );
+        assert!(
             !painted_rects(&output).iter().any(|(rect, colour)| {
-                *colour == theme::BLACK.led_on && (rect.center() - b.mode.center()).length() < 1.0
+                *colour == theme::BLACK.panel_raised
+                    && (rect.center() - b.mode.center()).length() < 1.0
             }),
             "{kind:?}: the POLY mode key is lit at launch"
         );
@@ -1072,11 +1081,18 @@ fn the_roll_mode_key_appears_only_on_the_chord_faces_and_toggles_the_devices_mod
         );
         assert!(
             painted_rects(&output).iter().any(|(rect, colour)| {
-                *colour == theme::BLACK.led_on
+                *colour == theme::BLACK.panel_raised
                     && (rect.center() - b.mode.center()).length() < 1.0
                     && (rect.width() - b.mode.width()).abs() < 1.0
             }),
             "{kind:?}: the MONO mode key is not lit"
+        );
+        assert!(
+            painted_strokes(&output).iter().any(|(rect, stroke)| {
+                stroke.color == theme::BLACK.silkscreen_dim
+                    && (rect.center() - b.mode.center()).length() < 1.0
+            }),
+            "{kind:?}: the lit MONO mode key keeps its outline"
         );
         let mono_tip = hover(&ctx, &mut panel, &shared, screen_rect, b.mode.center()).join(" ");
         assert!(
@@ -1644,11 +1660,18 @@ fn the_drum_random_box_toggles_swap_and_resets_the_mapping_without_dirtying() {
     let lit = frame_at(&ctx, screen_rect, &mut panel, &shared);
     assert!(
         painted_rects(&lit).iter().any(|(rect, colour)| {
-            *colour == theme::BLACK.led_on
+            *colour == theme::BLACK.panel_raised
                 && (rect.center() - b.swap.center()).length() < 1.0
                 && (rect.width() - b.swap.width()).abs() < 1.0
         }),
         "the SWAP key is lit while the mode is on"
+    );
+    assert!(
+        painted_strokes(&lit).iter().any(|(rect, stroke)| {
+            stroke.color == theme::BLACK.silkscreen_dim
+                && (rect.center() - b.swap.center()).length() < 1.0
+        }),
+        "the lit SWAP key keeps its silkscreen outline"
     );
 
     // RESET restores identity, leaves SWAP as set, and does not dirty.

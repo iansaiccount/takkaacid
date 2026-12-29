@@ -306,8 +306,9 @@ pub fn key_font(rect: Rect) -> egui::FontId {
 /// A key's caption font, shrunk just enough to fit the key's width when the base `key_font` would overflow.
 ///
 /// The caption is not cut with an ellipsis: a key's legend is a whole word (`ENV MOD`), and a shrunk word still says what
-/// the key is. Labels that already fit keep the exact base font.
-fn key_caption_font(
+/// the key is. Shared with `boxed::key_caption_font`, so a boxed spare key and a transport key fit their captions by the
+/// same measure.
+pub(super) fn key_caption_font(
     painter: &egui::Painter,
     rect: Rect,
     label: &str,
