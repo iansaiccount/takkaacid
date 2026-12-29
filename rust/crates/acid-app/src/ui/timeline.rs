@@ -70,6 +70,7 @@ pub struct LaneMirror {
     pub device: usize,
     pub name: String,
     pub current: acid_core::pattern::PatternId,
+    pub scheme: crate::device::Scheme,
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -275,6 +276,7 @@ pub fn mirror(rack: &Rack, view: &mut View) {
             device: device.number,
             name: device.name.clone(),
             current: acid_core::bank::PatternBank::id_of(device.bank.current()),
+            scheme: device.scheme,
         })
         .collect();
     if let Some(selected) = view.selected_device
@@ -1278,6 +1280,17 @@ pub fn draw(
     for (lane_index, lane) in view.lanes.iter().enumerate() {
         let rect = lane_rect(area, s, lane_index, auto_open);
         let selected = panel_view(state).selected_device == Some(lane.device);
+        let lp = theme::palette(lane.scheme);
+        let note_rect = lane_note_cell(rect, s);
+        let auto_rect = lane_auto_cell(rect, s);
+        painter.rect_filled(
+            Rect::from_min_max(
+                rect.min,
+                Pos2::new(note_rect.left() - 2.0 * s, rect.bottom()),
+            ),
+            2.0 * s,
+            lp.panel,
+        );
         painter.rect_stroke(
             rect,
             0.0,
@@ -1291,8 +1304,6 @@ pub fn draw(
             ),
             StrokeKind::Inside,
         );
-        let note_rect = lane_note_cell(rect, s);
-        let auto_rect = lane_auto_cell(rect, s);
         let background = Rect::from_min_max(Pos2::new(run_left(area, s), rect.top()), rect.max);
         let background_resp = ui.interact(
             background,
@@ -1321,9 +1332,9 @@ pub fn draw(
             line,
             theme::legend(8.5 * s),
             if selected {
-                p.silkscreen
+                lp.silkscreen
             } else {
-                p.silkscreen_dim
+                lp.silkscreen_dim
             },
         );
         let arms = state.record.arms_for(lane.device);

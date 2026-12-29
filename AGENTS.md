@@ -165,6 +165,11 @@ DISPLAY=:86 WINIT_X11_SCALE_FACTOR=2 LIBGL_ALWAYS_SOFTWARE=1 WAYLAND_DISPLAY= \
 The window is 1960 × 1340 (980 × 670 logical, doubled): `xdotool search --name takka` finds it, `xdotool mousemove X Y` and
 `xdotool click 1` drive it with X and Y **doubled** from logical coordinates, and `import -window <id> NAME.png` grabs it.
 
+A picture of the mixer screen (`mixer.png` or any picture showing the mixer strips) or of the Song face (`song.png` or any
+picture showing the song timeline) is taken with the rack populated: at least six different devices and a few different
+themes, so the strips/lanes and their theme colours are in the grab; a first-run single-device console does not show the
+strips, the lanes or any theme colour.
+
 **Check the display before you trust a grab.** On this machine something pre-starts `Xvfb` on display numbers at **1280 × 800**,
 and a request for a bigger screen on a taken display fails quietly ("Server is already active") while the app and the grab both
 use the small one — a whole round's screenshots were 1280 × 800 for that reason. So: pick a display, run
