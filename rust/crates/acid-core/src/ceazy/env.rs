@@ -155,15 +155,15 @@ impl EnvelopeRunner {
         self.finished = false;
     }
 
-    /// Release the key: leave the sustain hold and run on to the end step.
+    /// Release the key: leave the sustain hold and run on to the end step. At
+    /// the end step itself, `tick` ramps the end level down to silence at the
+    /// end step's rate, even when a patch stores a non-zero end level.
     pub fn gate_off(&mut self) {
         self.released = true;
         if self.holding {
             self.holding = false;
             if self.step_index < self.end_index {
                 self.step_index += 1;
-            } else {
-                self.finished = true;
             }
         }
     }
@@ -204,28 +204,43 @@ impl EnvelopeRunner {
     pub fn tick(&mut self, rate_scale: f32) -> f32 {
         if !self.finished {
             let step = self.envelope.steps[self.step_index.min(7)];
-            let target = self.target(step);
-            if self.current != target {
+            if self.released && self.step_index >= self.end_index {
+                // The end step is the release section: its rate carries the
+                // envelope to zero (a stored non-zero end level is released,
+                // not held forever).
                 let delta = self.delta(step.rate) * rate_scale.max(0.0);
-                if !step.falling {
-                    if self.current > target || target - self.current <= delta {
+                if self.current.abs() <= delta {
+                    self.current = 0.0;
+                    self.finished = true;
+                } else if self.current > 0.0 {
+                    self.current -= delta;
+                } else {
+                    self.current += delta;
+                }
+            } else {
+                let target = self.target(step);
+                if self.current != target {
+                    let delta = self.delta(step.rate) * rate_scale.max(0.0);
+                    if !step.falling {
+                        if self.current > target || target - self.current <= delta {
+                            self.current = target;
+                        } else {
+                            self.current += delta;
+                        }
+                    } else if self.current < target || self.current - target <= delta {
                         self.current = target;
                     } else {
-                        self.current += delta;
+                        self.current -= delta;
                     }
-                } else if self.current < target || self.current - target <= delta {
-                    self.current = target;
-                } else {
-                    self.current -= delta;
                 }
-            }
-            if self.current == target {
-                if self.step_index == self.sustain_index && !self.released {
-                    self.holding = true;
-                } else if self.step_index < self.end_index {
-                    self.step_index += 1;
-                } else {
-                    self.finished = true;
+                if self.current == target {
+                    if self.step_index == self.sustain_index && !self.released {
+                        self.holding = true;
+                    } else if self.step_index < self.end_index {
+                        self.step_index += 1;
+                    } else {
+                        self.finished = true;
+                    }
                 }
             }
         }

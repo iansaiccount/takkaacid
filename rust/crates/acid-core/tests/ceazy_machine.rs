@@ -487,6 +487,108 @@ fn note_release_runs_to_the_end_step_and_retires_the_voice() {
 }
 
 #[test]
+fn envelope_with_nonzero_end_level_releases_to_silence_at_the_end_rate() {
+    // SynthLib-style DCA envelope: no sustain bit, end step level 95. The end
+    // step is the release section: key-off must ramp from the held end level
+    // to silence at the end step's rate, not hold the level forever.
+    let mut envelope = StepEnvelope::default();
+    envelope.steps[0] = step(95, 99, false, false);
+    envelope.steps[1] = step(70, 85, true, false);
+    envelope.steps[2] = step(60, 95, false, false);
+    envelope.end_step = 3;
+
+    let mut runner = EnvelopeRunner::new(SR, EnvelopeKind::Dca, envelope);
+    runner.gate_on();
+    for _ in 0..20_000 {
+        runner.tick(1.0);
+    }
+    let held = runner.value();
+    assert!(held > 0.9, "held level should reach the end level: {held}");
+    assert!(!runner.is_finished(), "held envelope is still active");
+
+    runner.gate_off();
+    runner.tick(1.0);
+    let after = runner.value();
+    assert!(
+        after > 0.5 && after < held,
+        "release should ramp down from the held level, not snap: {held} -> {after}"
+    );
+    let mut ticks = 0usize;
+    while !runner.is_finished() && ticks < 40_000 {
+        runner.tick(1.0);
+        ticks += 1;
+    }
+    assert!(runner.is_finished(), "the release should reach silence");
+    assert!(
+        ticks > 100,
+        "release should take the end step's time, not snap"
+    );
+    assert!(runner.value() < 1e-3, "released envelope is silent");
+}
+
+#[test]
+fn sustain_before_a_nonzero_end_step_still_releases_to_silence() {
+    let mut envelope = StepEnvelope::default();
+    envelope.steps[0] = step(95, 99, false, false);
+    envelope.steps[1] = step(60, 80, true, true);
+    envelope.steps[2] = step(60, 95, false, false);
+    envelope.end_step = 3;
+
+    let mut runner = EnvelopeRunner::new(SR, EnvelopeKind::Dca, envelope);
+    runner.gate_on();
+    for _ in 0..20_000 {
+        runner.tick(1.0);
+    }
+    assert!(runner.value() > 0.7);
+    runner.gate_off();
+    let mut ticks = 0usize;
+    while !runner.is_finished() && ticks < 40_000 {
+        runner.tick(1.0);
+        ticks += 1;
+    }
+    assert!(
+        runner.is_finished(),
+        "release reaches silence from the sustain hold"
+    );
+    assert!(runner.value() < 1e-3);
+}
+
+#[test]
+fn metal_bass_like_patch_releases_to_silence_after_note_off() {
+    let patch = patch_with(|patch| {
+        patch.set_line_select(LineSelect::OnePlusTwo);
+        let mut line1 = StepEnvelope::default();
+        line1.steps[0] = step(95, 99, false, false);
+        line1.steps[1] = step(45, 85, true, false);
+        line1.steps[2] = step(51, 95, false, false);
+        line1.end_step = 3;
+        patch.set_line1_dca_envelope(&line1);
+        let mut line2 = StepEnvelope::default();
+        line2.steps[0] = step(89, 99, false, false);
+        line2.steps[1] = step(40, 85, true, false);
+        line2.steps[2] = step(49, 0, true, false);
+        line2.end_step = 3;
+        patch.set_line2_dca_envelope(&line2);
+    });
+    let mut machine = CeazyMachine::new(SR, patch);
+    machine.note_on(57, 0.9);
+    let held = render(&mut machine, 0.1);
+    assert_eq!(machine.sounding(), 1);
+    assert!(rms(&held[held.len() - 4_800..]) > 0.01, "held note sounds");
+    machine.note_off(57);
+    let released = render(&mut machine, 0.8);
+    assert_eq!(
+        machine.sounding(),
+        0,
+        "the line-1 end step releases the voice to silence"
+    );
+    assert!(
+        rms(&released[released.len() - 4_800..]) < 1e-3,
+        "released tail is silent"
+    );
+}
+
+#[test]
 fn fresh_init_patch_note_releases_to_silence_and_retires() {
     let mut machine = CeazyMachine::new(SR, Arc::new(default_patch()));
     machine.note_on(57, 0.9);

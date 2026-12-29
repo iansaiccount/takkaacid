@@ -182,6 +182,36 @@ fn metal_bass_1_is_in_the_bass_bank() {
 }
 
 #[test]
+fn metal_bass_1_releases_to_silence_after_note_off() {
+    let want = CeazyVoice {
+        bank: "bass".to_string(),
+        name: "METAL BASS 1".to_string(),
+    };
+    let (_, patch) = resolve(Some(&want), &[]);
+    let mut machine = acid_core::ceazy::Ceazy::new(48_000.0, patch);
+    machine.note_on(57, 0.9);
+    let mut held = vec![0.0f32; 4_800];
+    machine.render(&mut held);
+    assert!(held.iter().any(|x| x.abs() > 0.01), "held note sounds");
+    assert_eq!(machine.sounding(), 1);
+    machine.note_off(57);
+    let mut released = vec![0.0f32; 48_000];
+    machine.render(&mut released);
+    assert_eq!(
+        machine.sounding(),
+        0,
+        "METAL BASS 1's non-zero end level must release to silence"
+    );
+    let tail_peak = released[released.len() - 2_400..]
+        .iter()
+        .fold(0.0f32, |peak, sample| peak.max(sample.abs()));
+    assert!(
+        tail_peak < 1e-3,
+        "released tail is silent, peak {tail_peak}"
+    );
+}
+
+#[test]
 fn the_starter_bank_shares_no_bytes_with_the_synthlib_banks() {
     let starter: BTreeSet<[u8; 128]> = ceazy_patches::takka_names()
         .into_iter()

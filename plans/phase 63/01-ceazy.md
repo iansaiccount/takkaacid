@@ -580,3 +580,22 @@ rebase their branch equivalents are `8e94b8c9` (task 1 codec), `1dd51484` (task 
 engine), `9f7394e3` (task 2 progress), `8d0b8750` (task 3a), `73c2a983` (CEAZY INIT fix), `807287d5` (task 3b),
 `73e0f43d` (task 4), `8fbeed2a` (task 5), `26903128` (task 6), `57a6f1e8` (review fixes), `1c6a24b4` (this plan
 update).
+
+## Post-review bug fix — imported voices with a non-zero end level droned
+
+- **Symptom:** loading `METAL BASS 1` and playing a note never reached silence until a sustain/ADSR knob moved.
+- **Root cause:** the CZ end step is the release section, but `EnvelopeRunner::gate_off` marked a held end step
+  finished immediately without ramping its level down, and `tick` played the stored end level as the final target;
+  `CeazyVoice::is_finished` requires both `dca.is_finished()` and silence, so any DCA envelope with a non-zero end
+  level (Metal Bass line 1 ends at level 95; 82 of the 464 bundled SynthLib DCA lines have this shape) kept the
+  voice active and sounding forever. Moving an ADSR knob activated the shared ADSR override, whose release did
+  reach silence, which is why that worked around it.
+- **Fix (`env.rs`):** while released at/after the end step, `tick` ramps `current` to zero at the end step's rate
+  (ignoring the stored end level and direction flag); `gate_off` leaves a held end step in place for that ramp
+  instead of setting `finished`. Other envelope steps and the shared ADSR override are unchanged.
+- **Regression tests:** `envelope_with_nonzero_end_level_releases_to_silence_at_the_end_rate`,
+  `sustain_before_a_nonzero_end_step_still_releases_to_silence` and
+  `metal_bass_like_patch_releases_to_silence_after_note_off` in `acid-core/tests/ceazy_machine.rs`; the real
+  bundled-bank voice test `metal_bass_1_releases_to_silence_after_note_off` in `acid-app/tests/ceazy_banks.rs`.
+- **Gates:** `cargo nextest run --workspace` 2977 passed / 1 skipped, `cargo clippy --workspace --all-targets -- -D
+  warnings`, `cargo fmt --check`, `./docs/guide/check.sh` all green.
