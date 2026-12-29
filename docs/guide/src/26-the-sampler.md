@@ -128,8 +128,8 @@ saved before the switch existed opens both on. A patch pick does not touch them.
 
 ## The performance row
 
-Under the LFOs are the **same three bordered sections the 303 has** — `DEVICE`, `PATTERN` and `RANDOM` — so a button is
-where your hand left it whichever machine is on the panel ([`10-performance-row`](10-performance-row.md) is what each one does):
+Below the step row are the **same three bordered sections the 303 has** — `DEVICE`, `PATTERN` and `RANDOM` — so a button
+is where your hand left it whichever machine is on the panel ([`10-performance-row`](10-performance-row.md) is what each one does):
 
 | Control | What it does on a sampler |
 |---|---|

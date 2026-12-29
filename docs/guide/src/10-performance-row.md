@@ -1,20 +1,23 @@
 # The performance row
 
-The row between the knobs and the step keys is what you reach for **while the line is running**. Everything on it is safe
+The row between the step keys and the bottom action row is what you reach for **while the line is running**. Everything on it is safe
 to touch mid-bar, and all of it can be heard without stopping.
 
 **Every machine that plays a pattern has this row, in the same place.** The 303, the sampler, the PolySampler, FM, JUNIOR,
 TEXZY, RE-PLAYER, CHOPPER, CEAZY and CORGY draw the same three bordered sections — **`DEVICE`** on the left, **`PATTERN`** in the middle
 and **`RANDOM`** on the right — aligned with the knob band's three boxes (`ADSR`, `LFO1` and `LFO2`), so a control is
-where your hand left it whichever of those faces is on the panel. A drum machine draws the same three boxes in a 112
-design px band of its own above the bottom action row, while its grid runs down to ten design px above that band
-([`22-the-drum-machine`](22-the-drum-machine.md), [`26-the-sampler`](26-the-sampler.md),
+where your hand left it whichever of those faces is on the panel. On every face the three boxes sit in a 112
+design px band above the bottom action row; the keyboard and mini piano roll end ten design px above it, and so does the
+drum machine's grid ([`22-the-drum-machine`](22-the-drum-machine.md), [`26-the-sampler`](26-the-sampler.md),
 [`27-the-poly-sampler`](27-the-poly-sampler.md)).
 
 The band is **112 design px** tall and each section is **one LFO box wide and two LFO boxes high (312 × 112 design px)**,
 flush with the band. Each title is in its section's top-left corner, the heading column down the left side; the controls
 sit in two rows: a top row 42 design px tall inset 7 design px below the box's top edge (the same visual band as an LFO
-box's dials), and the 62 px shared row at the bottom.
+box's dials), and the 62 px shared row at the bottom. The heading column's spare keys (`COPY`/`PASTE`, the CHOPPER's
+`RESET`, the mode key, `SWAP RESET` and the drum `RESET`) sit on the same bottom line as the bottom-row large keys
+(`CLEAR`/`REVERSE`, `NOW`/`SWAP` and the `DEVICE` box's face keys), so their bottom borders align; an effects box's
+spare keys keep their own four design px inset.
 
 **`DEVICE`** holds the device's own controls. Its top row carries, on the faces that have one, the patch/sample/break
 heading button (the card door: the sampler's or PolySampler's patch name, the FM, JUNIOR, TEXZY, CEAZY or CORGY voice name, the RE-PLAYER's

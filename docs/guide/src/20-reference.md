@@ -259,8 +259,8 @@ effect tails and sets the transport to stopped immediately; nothing needs dismis
 | `escape` | close the bar editor back to the timeline, the topmost card — the sample browser, the sidechain card, the effect picker, the device picker, the device card, the kit browser, the mapping card (cancelling its listen first), settings, help, the bank browser — then give up on a `LEARN` |
 
 **The panel's own keys:** the performance band has three bordered sections — `DEVICE` on the left, `PATTERN` in the middle
-and `RANDOM` on the right; a drum machine draws the same three in a 112 design px band above the bottom action row, with
-its grid ending ten design px above it. `DEVICE` holds the patch/sample/break heading button (on faces with one) — or,
+and `RANDOM` on the right — on every face, in a 112 design px band above the bottom action row, with the step row and mini
+roll ending ten design px above it and a drum machine's grid doing the same. `DEVICE` holds the patch/sample/break heading button (on faces with one) — or,
 on `DRUMS`, the kit picker showing the current kit name and opening the kit browser, which is not learnable — and the
 BARS-style `TR` transpose selector in its top row, and the face's own keys in its bottom row (`STRETCH`/`QUALITY`, or
 `REPITCH`/`RESTART`/`STRETCH`/`QUALITY` on a RE-PLAYER; none on `DRUMS`); `PATTERN` holds `COPY` and `PASTE` in its
@@ -383,7 +383,7 @@ under the heading, `RATE`, `DEPTH` and `RETRIG` dials across the middle, and an 
 key prints `SINE`, `TRI`, `SQR` or `SAW`, the destination key prints `PITCH`, `CUTOFF`, `AMP`, `PAN`, `RESO`, `ENV MOD`,
 `DECAY` or, on LFO 1 only, `LFO 2`, and the `RETRIG` caption prints `RETRIG OFF` or `RETRIG 4`; the shape and destination
 keys are lit when off their first entry, `ON` is lit at launch and `OFF` is dark (zero modulation while the phase keeps
-running), and the switches are saved with the device, old sessions opening them `ON`. The performance band above the step
+running), and the switches are saved with the device, old sessions opening them `ON`. The performance band below the step
 row is the shared three-box one: `DEVICE` on the left holds the patch heading and the `TR` transpose selector in its top row
 and the `STRETCH` key (off at launch, reading `TAPE`; lit, reading `STRETCH`) with its `QUALITY` key (`LIVE` lit at launch)
 immediately right of it in its bottom row; `PATTERN` in the middle holds `COPY` and `PASTE` in its heading spares, the `GRID` and `OCT`
@@ -411,9 +411,9 @@ device card carries no `KIT` row.
 
 **The PolySampler's face.** `POLYSAMPLER` is the fourth kind: the sampler's dials, its `ADSR` box, patch box, LFOs, `STRETCH` (reading `TAPE` while off and `STRETCH` while lit) and `QUALITY` keys, three-box performance row and
 mixer strip, with a mini preview of the bar's notes in place of the step row and a **`ROLL`** key in the bottom action row. `ROLL`
-swaps the knob, performance and step bands for the roll — a 24-row, two-octave pitch view of the whole bar below a compact header with
+swaps the knob and step bands for the roll — a 24-row, two-octave pitch view of the whole bar below a compact header with
 the `LEN` selector, a gutter of note names, whole-cell note blocks, a right-edge resize handle, a playhead wash and the
-gestures listed above. `ROLL` and `MIX` are mutually exclusive faces; clicking the mini preview also opens the roll. A note
+gestures listed above — and leaves the three performance boxes visible and interactive below it. `ROLL` and `MIX` are mutually exclusive faces; clicking the mini preview also opens the roll. A note
 lasts its length in whole grid cells; notes are held past a narrower grid and counted on the `GRID` status line; `NOW`
 and `REPEAT RANDOM` follow this device's `MONO`/`POLY` mode key (`POLY` unlit at launch, `MONO` lit, learnable as the
 device-scoped `ROLL MODE` toggle, each device keeping its own `DENSITY`, `SCALE` and mode): in `POLY` a chord progression — 2 chords below 1/3,
@@ -531,7 +531,7 @@ the Corgy-specific controls is deferred and not yet offered, and no shipped temp
 keeps its ordinary amp-envelope targets and the shared `RANDOM` box its usual targets. Its roll is the shared one (above).
 
 **The FM machine's face.** `FM` is the fifth kind: the six tone dials (`TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`,
-`ACCENT`) and `ALGO` in the seventh cell as a recessed well painted in the normal face font with up/down keys choosing one of the thirty-two algorithms (click the well or its keys, then `up`/`down` cycle them); the tone row sits above one row of three effect-style boxes — **`ADSR`** first (`ATTACK`, `DECAY`, `SUSTAIN` and `RELEASE`), then **`LFO1`** and **`LFO2`** — whose amp envelope launches neutral (0 ms attack/release, 100 % sustain) so the DX7 envelopes stay in charge until `ATTACK`, `SUSTAIN` or `RELEASE` moves; each LFO box has its six controls (shape and destination keys on the left, `RATE`/`DEPTH`/`RETRIG` dials, `ON`/`OFF` switch on the right); the shared three-box performance row is below: `DEVICE` on the left holds the patch heading (`FM INIT` at first) and the
+`ACCENT`) and `ALGO` in the seventh cell as a recessed well painted in the normal face font with up/down keys choosing one of the thirty-two algorithms (click the well or its keys, then `up`/`down` cycle them); the tone row sits above one row of three effect-style boxes — **`ADSR`** first (`ATTACK`, `DECAY`, `SUSTAIN` and `RELEASE`), then **`LFO1`** and **`LFO2`** — whose amp envelope launches neutral (0 ms attack/release, 100 % sustain) so the DX7 envelopes stay in charge until `ATTACK`, `SUSTAIN` or `RELEASE` moves; each LFO box has its six controls (shape and destination keys on the left, `RATE`/`DEPTH`/`RETRIG` dials, `ON`/`OFF` switch on the right); the shared three-box performance row sits above the action row: `DEVICE` on the left holds the patch heading (`FM INIT` at first) and the
 `TR` transpose selector in its top row (no face keys in its bottom row), `PATTERN` in the middle holds `COPY` and `PASTE` in
 its heading spares, the `GRID` and `OCT` selectors, and `SHUFFLE`, `CLEAR` and `REVERSE`, and the bordered `RANDOM` box is at the right (`REPEAT RANDOM` and `BARS` on top, `NOW`, `DENSITY` and `SCALE` below, with the per-device `POLY`/`MONO` mode key bottom-left under the heading, `POLY` unlit at launch and `MONO` lit, learnable as the device-scoped `ROLL MODE` toggle; each device keeps its own `DENSITY`, `SCALE` and mode). Clicking
 the heading opens the `FM PATCH` card: the bank selector (`BANK: TakkaAcid` at first) and `IMPORT SYSEX` in the title row,

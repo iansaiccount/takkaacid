@@ -2,7 +2,7 @@
 
 ![The panel, a first run](img/first-sound.png)
 
-Six bands, top to bottom. Read them in the order your eye meets them and the whole machine is named.
+Six bands, top to bottom: the strip, the top strip, the knob row, the step row, the performance row and the bottom action row. Read them in the order your eye meets them and the whole machine is named.
 
 ## The strip
 
@@ -46,12 +46,30 @@ Seven knobs, in the order the panel draws them: **SAW** (the wave), **TUNING**, 
 **DECAY**, **ACCENT**. They share one face height and caption baseline with the `ZONE`/`ALGO` selectors on the sampler and FM faces, so the
 row reads as one strip with no dial crowding its neighbour. [`06-the-knobs`](06-the-knobs.md) takes them one at a time.
 
+## The step row
+
+![The step row](img/step-row.png)
+
+One key per step of the bar — sixteen at `1/16`, twelve at `1/8T`, thirty-two at `1/32` ([`23-pattern-grids`](23-pattern-grids.md)) —
+each printing its note (`A1`, `C2`, `E1`, or `--` for a rest), and a row of small LEDs above: one
+lit while that step is playing or holds a note, and ringed when the step is accented. The step you have selected wears an
+amber outline around the whole key.
+
+In the corner of each keycap, its number, 1 to the bar's last step. An amber bar under a keycap means slide; the `>` beside the note says it will
+really glide into the next step. A slide whose next step is a rest keeps the bar but drops the arrow, because there is
+nothing for it to glide into.
+
+The step row sits in the band above the three performance boxes and ends ten design px above them. A roll face puts a mini
+preview of its notes in that same band; opening the roll expands the editor over the knob and step bands and leaves the
+three performance boxes visible and interactive below it.
+
 ## The performance row
 
 The things you reach for while the line is running sit in three bordered sections — **`DEVICE`** on the left, **`PATTERN`** in
 the middle and **`RANDOM`** on the right — each **one LFO box wide (312 design px) and two LFO boxes high (112)** and aligned
-with the three boxes of the knob band above: `DEVICE` under `ADSR`, `PATTERN` under `LFO1`, `RANDOM` under `LFO2`. Each
-section's title is in its top-left corner. [`10-performance-row`](10-performance-row.md) is that page.
+with the three boxes of the knob band above: `DEVICE` under `ADSR`, `PATTERN` under `LFO1`, `RANDOM` under `LFO2`. The
+three sections sit in a **112 design px** band above the bottom action row on every face; the step row, or the mini piano
+roll, ends ten design px above them. Each section's title is in its top-left corner. [`10-performance-row`](10-performance-row.md) is that page.
 
 **`DEVICE`** holds the device's own controls. Its top row carries the patch/sample/break heading button on the faces that
 have one — the sampler's or PolySampler's patch name (`SAMPLER INIT`), the FM, JUNIOR, TEXZY, CEAZY or CORGY voice name (`CORGY INIT`), the
@@ -90,6 +108,10 @@ heading column; `DENSITY` is dimmed and face-inert while `SWAP` is lit. Every `R
 device-scoped target: `REPEAT RANDOM`, the mode key and `SWAP` are toggles, `SWAP RESET` is a trigger, `BARS` and `SCALE`
 are selectors, `DENSITY` is a dial, and `NOW` is a trigger; no shipped template maps them.
 
+The heading-column spare keys — `COPY`, `PASTE`, the CHOPPER's `RESET`, the mode key, `SWAP RESET` and the drum `RESET` —
+sit on the same bottom line as the bottom-row large keys (`CLEAR`/`REVERSE`, `NOW`/`SWAP` and the `DEVICE` box's face
+keys), so their bottom borders align.
+
 A sampler and FM machine put their `ADSR`, `LFO1` and `LFO2` boxes in the row beneath their tone dials, `ADSR` first like
 the mixer's three effect boxes ([`26-the-sampler`](26-the-sampler.md)); each LFO box puts its shape and destination keys
 on the left under the heading, `RATE`, `DEPTH` and `RETRIG` across the middle, and an `ON`/`OFF` switch on the right (`ON`
@@ -97,27 +119,13 @@ lit at launch; off gives zero modulation while the phase keeps running, and turn
 `DEVICE`, `PATTERN` and `RANDOM` keys are 42 px tall, the same visual band as the LFO dials, and the dials and their
 captions keep their own height.
 
-On `DRUMS` the three boxes sit in a shorter band of their own above the bottom action row — the ground the retired bottom
-rows gave up — and the grid ends ten design px above them. The same three sections, the `GRID` selector and the
+On `DRUMS` the grid ends ten design px above the same three boxes; the same three sections, the `GRID` selector and the
 drum `SWAP`/`RESET` pair are all there, with the drum `DEVICE` box holding the kit picker and `TR`.
 
 In every recessed value well the value is printed in the accent ink and its caption in the dim silk. A control at its
 neutral setting dims its value to the dim silk instead — `+0` on `TR` or `OCT` (and `OCT` on silence), and `1/16` on
 `GRID` — while every other value — a moved `GRID`, `BARS`, `SCALE`, the drum filter and the Corgy/Ceazy pickers — wears
 the accent ink.
-
-## The step row
-
-![The step row](img/step-row.png)
-
-One key per step of the bar — sixteen at `1/16`, twelve at `1/8T`, thirty-two at `1/32` ([`23-pattern-grids`](23-pattern-grids.md)) —
-each printing its note (`A1`, `C2`, `E1`, or `--` for a rest), and a row of small LEDs above: one
-lit while that step is playing or holds a note, and ringed when the step is accented. The step you have selected wears an
-amber outline around the whole key.
-
-In the corner of each keycap, its number, 1 to the bar's last step. An amber bar under a keycap means slide; the `>` beside the note says it will
-really glide into the next step. A slide whose next step is a rest keeps the bar but drops the arrow, because there is
-nothing for it to glide into.
 
 ## The bottom action row
 
@@ -136,8 +144,8 @@ computer keyboard types a line instead of playing it (and, on a drum machine, wh
 ## The second face
 
 Everything above is the 303's face. A `DRUMS` device draws its own middle on the same bands: the seven dials become
-the selected voice's, the filter is an arrow picker, and a sixteen-row grid runs down through the performance and step
-bands, ending ten design px above the short band that holds the drum machine's three boxes. The selected voice is the lit
+the selected voice's, the filter is an arrow picker, and a sixteen-row grid takes the bottom of the knob band and the
+step band, ending ten design px above the three boxes. The selected voice is the lit
 row in the grid — the face prints no caption above its dials — and the kit's name is in the `DEVICE` box's kit picker, on
 the device's hover tip and on the card's `KIT` row. The strip, the top strip, the bottom action row and the theme are the
 same, and so is a drum machine's: it wears a `COLOUR` like any device. Its `PATTERN` box holds `GRID`, `SHUFFLE`,

@@ -89,7 +89,7 @@
 - [x] **Task 2:** Align the large boxes' spare-key bottoms with the bottom-row large keys (10 design px inset in
   section boxes/random box, effect/mixer spares stay 4); update tests; run gates; update Progress; commit
   `fix(ui): align section spare keys with the bottom row keys`.
-- [ ] **Task 3:** Update guide prose and `docs/guide/check.sh` pins/gone guards for the new band positions, roll-open
+- [x] **Task 3:** Update guide prose and `docs/guide/check.sh` pins/gone guards for the new band positions, roll-open
   boxes and spare alignment; run `./docs/guide/check.sh` + gates; update Progress; commit
   `docs: guide and pins for the bottom boxes layout`. Then check in with the player before retaking screenshots.
 
@@ -130,4 +130,21 @@
   device keys at `outer.bottom - 10` and the LFO spare inset 4 at 0.65x/1.0x/1.6x). Evidence:
   `cargo nextest run --workspace` 3146 passed (1 skipped); `cargo clippy --workspace --all-targets -- -D warnings`
   clean; `cargo fmt --check` clean. No guide prose/pins (Task 3) or screenshots touched.
-- [ ] Task 3 — guide prose/pins updated; player check-in before photos.
+- [x] Task 3 — guide prose and pins updated for the bottom boxes layout; player check-in before photos.
+  `docs/guide/src/04-the-face.md` gives the six bands in physical order (strip, top strip, knob row, step row,
+  performance row, bottom action row), moves the step-row section above the performance-row section, states the three
+  boxes sit in the same 112 design px band above the bottom action row on every face with the step row/mini roll ending
+  10 design px above them, says the expanded roll leaves the boxes visible and interactive, and adds the spare-key
+  bottom alignment with the bottom-row large keys. `10-performance-row.md` puts the row between the step keys and the
+  action row, makes the shared band apply to every face with the keyboard/mini roll and drum grid 10 px above, and adds
+  the spare-bottom alignment while effects boxes keep their 4 px inset. `20-reference.md`, `22-the-drum-machine.md`,
+  `24-the-mixer.md`, `26-the-sampler.md`, `27-the-poly-sampler.md`, `35-the-re-player.md` and `36-the-chopper.md`
+  updated for the new band order, roll taking only knob+step bands and keeping the boxes, and the large-box vs
+  effects-box spare inset distinction. Pages `18`, `28`, `30`, `32`, `37`, `38` scanned and carried no stale
+  band/roll/spare claim. `docs/guide/check.sh` gained 23 positive pins (six-band order, 10 px gaps, roll-open boxes,
+  spare bottom alignment, mini-preview placement) and gone guards for the retired "shorter band of their own", "short
+  band", "between the knobs and the step keys", "performance and step bands", "performance band above the step row",
+  "Under/Below those is the shared" and roll-hides-boxes claims. Evidence: `./docs/guide/check.sh` -> `guide: ok`;
+  `cargo nextest run --workspace` 3146 passed (1 skipped); `cargo clippy --workspace --all-targets -- -D warnings`
+  clean; `cargo fmt --check` clean. No code, screenshots or `img/README.md` touched; player check-in still open before
+  retaking photos.

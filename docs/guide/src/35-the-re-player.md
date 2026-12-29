@@ -17,8 +17,8 @@ The first six cells of the tone row are the 303's dials — `TUNING`, `CUT OFF`,
 `ACCENT` — and the seventh is `START`. Beneath them sit the three effect-style boxes (`ADSR`, `LFO1` and `LFO2`) with the
 sampler's captions, including the LFO dials' `RETRIG`; each LFO box has its shape and destination keys on the left under the
 heading, `RATE`, `DEPTH` and `RETRIG` across the middle, and an `ON`/`OFF` switch on the right (`ON` lit at launch; off
-gives zero modulation while its phase keeps running, and it is saved with the device, old sessions opening it `ON`). Below
-those is the shared three-box performance row ([`10-performance-row`](10-performance-row.md)): `DEVICE` on the left,
+gives zero modulation while its phase keeps running, and it is saved with the device, old sessions opening it `ON`). Below the
+mini preview is the shared three-box performance row ([`10-performance-row`](10-performance-row.md)): `DEVICE` on the left,
 `PATTERN` in the middle and `RANDOM` at the right. The `DEVICE` box's top row holds the sample heading at the left and the
 `TR` transpose selector at the right; its bottom row holds the `REPITCH`, `RESTART`, `STRETCH` and `QUALITY` keys in equal
 cells; `REPITCH` and `RESTART` are lit at launch, `STRETCH` starts dark reading `TAPE` and `QUALITY` is `LIVE` lit. The

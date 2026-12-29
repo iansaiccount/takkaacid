@@ -31,7 +31,8 @@ A strip is **322 design px tall**. Its name sits at the top; the fader and the m
 travel, the meter beside the fader; `PAN` sits beside them on the strip's right; the four sends are **two rows of two** —
 `TRK1`/`GLB1` over `TRK2`/`GLB2` — each cell 39 design px tall so the send knobs are larger; and the key rows are
 compact at the foot: `PRE`/`POST`, then `SOLO`/`MUTE`, then the two lock keys, which sit the same four design px above
-the strip bottom border as the spare keys of an effects box.
+the strip bottom border as the spare keys of an effects box. The heading spares of the large `DEVICE`, `PATTERN` and
+`RANDOM` boxes sit on the bottom-row key line instead.
 
 Clicking anywhere else on a strip **selects that machine** for the panel — the same click the strip band's cell takes — so
 the lit cell above and the console can never disagree about which machine you are looking at.

@@ -13,10 +13,10 @@ tone section in front of the recordings instead of an oscillator.
 
 ## The grid
 
-The grid is the editor. On a drum machine it takes the bottom of the knob band and the whole of the performance and step
-bands the 303 uses — **one row per voice, one cell per step** — and the seven dials keep the top of the knob band (about 75
-design px of it), with the grid starting directly under them. The grid ends ten design px above the short band that holds
-the drum machine's three boxes (`DEVICE`, `PATTERN` and `RANDOM`) above the bottom action row. Its sixteen rows are the
+The grid is the editor. On a drum machine it takes the bottom of the knob band and the whole of the step band the 303
+uses — **one row per voice, one cell per step** — and the seven dials keep the top of the knob band (about 75
+design px of it), with the grid starting directly under them. The grid ends ten design px above the three boxes
+(`DEVICE`, `PATTERN` and `RANDOM`) in the band above the bottom action row that every face shares. Its sixteen rows are the
 sixteen sounds, top to bottom:
 
 | | | | |

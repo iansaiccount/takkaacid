@@ -23,8 +23,8 @@ keys beside it, stepping and wrapping through `HALF`, `NORM` and `DOUBLE`; it la
 Beneath the tone row sit the three effect-style boxes (`ADSR`, `LFO1` and `LFO2`) with the sampler's captions, including
 the LFO dials' `RETRIG`; each LFO box has its shape and destination keys on the left under the heading, `RATE`, `DEPTH`
 and `RETRIG` across the middle, and an `ON`/`OFF` switch on the right (`ON` lit at launch; off gives zero modulation while
-its phase keeps running, and it is saved with the device, old sessions opening it `ON`). Below those is the shared
-performance row ([`10-performance-row`](10-performance-row.md)): `DEVICE` on the left, `PATTERN` in the middle and
+its phase keeps running, and it is saved with the device, old sessions opening it `ON`). Below the mini preview is the
+shared performance row ([`10-performance-row`](10-performance-row.md)): `DEVICE` on the left, `PATTERN` in the middle and
 `RANDOM` on the right. The `DEVICE` box's top row holds the break heading at the left and the `TR` transpose selector at the
 right; its bottom row holds the `SPEED`/`STRETCH` mode key at the far left — reading `SPEED` when tape-style repitch is on
 and `STRETCH` when pitch-preserving stretch is on — with the `QUALITY` key immediately to its right, reading `HI-Q` dark at launch and `LIVE` lit when clicked; the `QUALITY` key chooses the stretch quality and has no effect while `STRETCH` is off.

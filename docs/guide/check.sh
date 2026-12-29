@@ -1252,4 +1252,51 @@ gone 'CORGY dials are learnable' "the guide claims CORGY dials are learnable"
 gone 'CORGY keys are learnable' "the guide claims CORGY keys are learnable"
 gone 'CORGY controls are learnable' "the guide claims CORGY controls are learnable"
 gone 'CORGY-specific controls are learnable' "the guide claims CORGY-specific controls are learnable"
+# Phase 65 plan 08: the three performance boxes sit in the same 112 design px band above the bottom action row on
+# every face; the step row / mini piano roll moved up to end ten design px above them; the expanded roll keeps the
+# three boxes visible and interactive; and the large boxes' heading spares bottom-align with the bottom-row large keys.
+# Positive pins read the flattened book, and the gone guards keep the retired band order, "band of its own", "shorter
+# band" and "takes the knob, performance and step bands" claims out.
+for fact in \
+  'the strip, the top strip, the knob row, the step row, the performance row and the bottom action row' \
+  'The step row sits in the band above the three performance boxes and ends ten design px above them' \
+  'leaves the three performance boxes visible and interactive below it' \
+  'sit on the same bottom line as the bottom-row large keys' \
+  'The row between the step keys and the bottom action row' \
+  'On every face the three boxes sit in a 112 design px band above the bottom action row' \
+  'the keyboard and mini piano roll end ten design px above it' \
+  'so their bottom borders align' \
+  'spare keys keep their own four design px inset' \
+  'the step row and mini roll ending ten design px above it' \
+  'The performance band below the step row is the shared three-box one' \
+  'swaps the knob and step bands for the roll' \
+  'the whole of the step band' \
+  'The grid ends ten design px above the three boxes' \
+  'in the band above the bottom action row that every face shares' \
+  'Below the step row are the **same three bordered sections the 303 has**' \
+  'switches the knob and step bands to the full roll, leaving the three performance boxes visible below it' \
+  'The roll takes the knob and step bands' \
+  'stops ten design px above the three performance boxes' \
+  'the boxes stay visible and interactive while the roll is open' \
+  'Below the mini preview is the shared three-box performance row' \
+  'Below the mini preview is the shared performance row' \
+  'The heading spares of the large `DEVICE`, `PATTERN` and `RANDOM` boxes sit on the bottom-row key line instead'; do
+  grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
+done
+gone 'shorter band of their own' "the guide puts the boxes in a shorter band of their own"
+gone 'band of its own' "the guide puts the boxes in a band of their own"
+gone 'short band' "the guide calls the shared boxes band a short band"
+gone 'runs down through the performance and step bands' "the guide runs a grid through the retired performance band"
+gone 'the whole of the performance and step bands' "the guide gives the grid the retired performance band"
+gone 'between the knobs and the step keys' "the guide puts the performance row back between the knobs and the step keys"
+gone 'a drum machine draws the same three in a 112' "the guide gives only drums the 112 band"
+gone 'swaps the knob, performance and step bands' "the guide says the roll swaps the performance band away"
+gone 'switches the knob, performance and step bands' "the guide says ROLL switches the performance band away"
+gone 'takes the knob, performance and step bands' "the guide says the roll takes the performance band"
+gone 'performance band above the step row' "the guide puts the performance row above the step row"
+gone 'Under the LFOs are the same three bordered sections' "the guide puts the boxes directly under the LFOs"
+gone 'Below those is the shared' "the guide puts the boxes directly under the LFO boxes"
+gone 'hides the three boxes' "the guide says the expanded roll hides the three boxes"
+gone 'hides the boxes' "the guide says the expanded roll hides the boxes"
+gone 'the boxes disappear' "the guide says the boxes disappear with the roll open"
 echo "guide: ok"

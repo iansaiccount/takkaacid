@@ -32,9 +32,9 @@ they sound essentially the same. `QUALITY` is sampled at note-on, is saved with 
 and a session written before the key existed opens on `LIVE`. Only `SAMPLER`, `POLYSAMPLER` and `RE-PLAYER` have it; the
 CHOPPER has its own key and `DRUMS` is unaffected. What differs is the
 pattern: a `POLYSAMPLER` plays **notes** with a start, a duration in whole grid cells, a pitch, a velocity and an accent, and
-its middle band shows a mini preview of those notes instead of the step row. The `ROLL` key switches the knob, performance and step bands to the
-full roll; click the mini preview and it opens the roll too. `ROLL` and `MIX` are alternative faces over the same bands:
-opening one closes the other, and the `ROLL` key is lit while the roll is up. The `ROLL` key also appears on the `FM`, `JUNIOR`, `TEXZY`, `RE-PLAYER`, `CHOPPER`, `CEAZY` and `CORGY` faces, which share the roll ([`28-the-fm-machine`](28-the-fm-machine.md), [`31-the-junior`](31-the-junior.md), [`32-the-texzy`](32-the-texzy.md), [`35-the-re-player`](35-the-re-player.md), [`36-the-chopper`](36-the-chopper.md), [`37-the-ceazy`](37-the-ceazy.md), [`38-the-corgy`](38-the-corgy.md)).
+its middle band shows a mini preview of those notes instead of the step row. The `ROLL` key switches the knob and step bands to the
+full roll, leaving the three performance boxes visible below it; click the mini preview and it opens the roll too. `ROLL`
+and `MIX` are alternative faces: opening one closes the other, and the `ROLL` key is lit while the roll is up. The `ROLL` key also appears on the `FM`, `JUNIOR`, `TEXZY`, `RE-PLAYER`, `CHOPPER`, `CEAZY` and `CORGY` faces, which share the roll ([`28-the-fm-machine`](28-the-fm-machine.md), [`31-the-junior`](31-the-junior.md), [`32-the-texzy`](32-the-texzy.md), [`35-the-re-player`](35-the-re-player.md), [`36-the-chopper`](36-the-chopper.md), [`37-the-ceazy`](37-the-ceazy.md), [`38-the-corgy`](38-the-corgy.md)).
 
 A `POLYSAMPLER` is a pitched track too, so its two track slots can hold the audio effects or the three MIDI effects; its
 roll notes, whole-cell lengths and live keys feed them just as the 303's steps do ([`25-the-effects`](25-the-effects.md)).
@@ -43,7 +43,9 @@ roll notes, whole-cell lengths and live keys feed them just as the 303's steps d
 
 ![The roll open on a chord with overlapping notes](img/poly-roll.png)
 
-The roll keeps the top strip and the bottom action row, and takes the knob, performance and step bands. A compact **header row** sits
+The roll takes the knob and step bands — from the top of the knob band to the bottom of the step band — and stops ten
+design px above the three performance boxes. The top strip, the three boxes and the bottom action row stay on screen, and
+the boxes stay visible and interactive while the roll is open. A compact **header row** sits
 above the pitch grid with the **`LEN`** selector at its right: two up/down keys and a recessed well painted in the normal face font showing the number
 of grid cells that newly step-entered chord notes receive. The allowed values are powers of two up to the bar plus the
 bar's own length when that is not a power of two, so a `1/16` bar offers `1`, `2`, `4`, `8`, `16` and a `1/8T` bar offers
