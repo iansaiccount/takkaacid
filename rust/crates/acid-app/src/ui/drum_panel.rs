@@ -18,7 +18,7 @@ use eframe::egui::{self, Align2, Pos2, Rect};
 use crate::knobs::Knob;
 use crate::state::SharedState;
 
-use super::{PanelState, arrow_selector, boxed, kits, knob, layout, theme, tips, transport};
+use super::{PanelState, arrow_selector, kits, knob, layout, theme, tips, transport};
 
 /// The slice of the 303's knob band the dials take: the rest goes to the grid. 0.46 of the 164 px band is 75.44 px,
 /// which keeps the dial diameter at ~58.8 px now that the caption row above them is gone, and leaves the grid ~263 px —
@@ -314,12 +314,19 @@ pub fn key_cell(l: &layout::PanelLayout, key: DrumKey) -> Rect {
     dial_cells(l)[Knob::ALL.len() + key.index()]
 }
 
-/// The filter's arrow selector: a 42 design-px high rect centred vertically in the filter cell, at the cell's full
-/// width.
+/// The diameter a voice dial takes up inside its cell: its full width up to 78% of the cell's height.
+///
+/// One helper for both the dials and the filter picker, so the picker's height matches the dials at every scale instead of
+/// a fixed design height that fell short of them.
+pub fn dial_diameter(cell: Rect) -> f32 {
+    cell.width().min(cell.height() * 0.78)
+}
+
+/// The filter's arrow selector: as tall as the voice dials beside it, centred vertically in the filter cell, at the
+/// cell's full width.
 pub fn filter_selector(l: &layout::PanelLayout) -> Rect {
     let cell = key_cell(l, DrumKey::Filter);
-    let unit = (l.knobs.area.height() / layout::KNOB_BAND_HEIGHT).max(0.0);
-    let height = (boxed::DIAL_BAND_HEIGHT * unit).min(cell.height());
+    let height = dial_diameter(cell).min(cell.height());
     Rect::from_min_size(
         Pos2::new(cell.left(), cell.center().y - height * 0.5),
         egui::vec2(cell.width(), height),
@@ -560,7 +567,7 @@ fn draw_dials(
         // their atomics: the kit is the truth between frames, not this array.
         let before = dial.read(voice);
         state.knobs[slot] = before;
-        let diameter = cell.width().min(cell.height() * 0.78);
+        let diameter = dial_diameter(*cell);
         let square = Rect::from_center_size(cell.center(), egui::vec2(diameter, cell.height()));
         let mut cell_ui = ui.new_child(egui::UiBuilder::new().max_rect(square));
         cell_ui.set_clip_rect(*cell);
@@ -780,10 +787,13 @@ mod tests {
                     < 0.01
             );
         }
-        // The filter is a 42-high arrow selector centred in its cell and never leaves it.
+        // The filter is as tall as the voice dials, centred in its cell and never leaves it.
         let cell = key_cell(&l, DrumKey::Filter);
         let picker = filter_selector(&l);
-        assert!((picker.height() - 42.0).abs() < 0.01);
+        let diameter = dial_diameter(cells[0]);
+        assert!(diameter >= 58.0, "the dials are {diameter} px across at 1x");
+        assert!((picker.height() - diameter).abs() < 0.01);
+        assert!((picker.height() - dial_diameter(cell)).abs() < 0.01);
         assert!((picker.center().y - cell.center().y).abs() < 0.01);
         assert!((picker.width() - cell.width()).abs() < 0.01);
         assert!(cell.contains_rect(picker));

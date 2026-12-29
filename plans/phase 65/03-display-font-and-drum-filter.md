@@ -69,7 +69,7 @@ asked for the drum filter selector's height to match the other knobs.
 - [x] **Task 1:** Replace the seven-segment display with the normal proportional font in `ui/display.rs`, update source
   comments, tests and the guide prose/pins/gone guards for the readouts; run all gates + guide check; update Progress;
   commit `feat(ui): paint display wells in the normal face font`.
-- [ ] **Task 2:** Match the drum filter selector's height to the voice dials in `ui/drum_panel.rs`, update tests and
+- [x] **Task 2:** Match the drum filter selector's height to the voice dials in `ui/drum_panel.rs`, update tests and
   guide prose/pins/gone guards; run all gates + guide check; update Progress; commit
   `fix(ui): match drum filter selector height to the voice dials`.
 
@@ -96,4 +96,16 @@ asked for the drum filter selector's height to match the other knobs.
   `seven-segment`, `digital display` and `digital \`ZONE\``. Gates green: `./docs/guide/check.sh` (guide: ok),
   `cargo nextest run --workspace` (3137 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings`,
   `cargo fmt --check`. No screenshots taken (layout approval pending).
-- [ ] Task 2 — drum filter selector height matches the voice dials.
+- [x] Task 2 — drum filter selector height matches the voice dials.
+  `ui/drum_panel.rs` gained `pub fn dial_diameter(cell)` (`cell.width().min(cell.height() * 0.78)`), now called by both
+  the voice-dial drawing loop and `filter_selector`; `filter_selector` is full cell width at
+  `dial_diameter(cell).min(cell.height())` centred vertically in the filter cell, replacing the fixed
+  `boxed::DIAL_BAND_HEIGHT` band (the unused `boxed` import dropped). Unit test
+  `the_two_keys_sit_after_the_seven_dials` asserts the picker's height equals `dial_diameter` (>= 58 px at 1x), is
+  centred, full cell width and contained with its arrows/well; `tests/drum_live.rs`'s
+  `the_voice_dials_keep_their_size_and_the_grid_keeps_its_floor` now uses the helper and asserts the picker matches the
+  dial diameter and centres in its cell. Guide page `22-the-drum-machine.md` now says the filter picker is an arrow
+  selector as tall as the voice dials; `check.sh` pins that phrase and guards the retired `a 42 design px arrow selector`.
+  Gates green: `./docs/guide/check.sh` (guide: ok), `cargo nextest run --workspace` (3137 passed, 1 skipped),
+  `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`. No screenshots taken (layout approval
+  pending).

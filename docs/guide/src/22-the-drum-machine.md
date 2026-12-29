@@ -84,8 +84,8 @@ The seven knobs stay where the 303 puts them and are **the selected voice's**, n
 | `RESONANCE` | how much the corner is emphasised |
 | `TUNE` | the voice's pitch, in semitones either way |
 
-Beside the waveform switch's place is the **filter picker**: a 42 design px arrow selector whose stacked up/down keys
-wrap the three filter sides in order, `LP`, `BP`, `HP`, `LP` again, and whose value well prints the current side and the
+Beside the waveform switch's place is the **filter picker**: an arrow selector as tall as the voice dials whose stacked
+up/down keys wrap the three filter sides in order, `LP`, `BP`, `HP`, `LP` again, and whose value well prints the current side and the
 dim caption `FLT`. It is a different filter from the 303's on purpose (a state-variable one, where the 303's is a
 ladder), but its cutoff and resonance are the 303's own knob positions, so a `BP` open hat and a `LP` kick are the same idea
 heard two ways. The **`l`, `b` and `p`** keys pick the low, band and high side directly, and the picker's tooltip names

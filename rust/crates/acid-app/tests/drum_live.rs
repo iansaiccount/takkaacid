@@ -2144,11 +2144,25 @@ fn the_voice_dials_keep_their_size_and_the_grid_keeps_its_floor() {
     assert_eq!(cells.len(), Knob::ALL.len() + DrumKey::ALL.len());
     assert_eq!(cells.len(), 9);
     let cell = cells[0];
-    let diameter = cell.width().min(cell.height() * 0.78);
+    let diameter = drum_panel::dial_diameter(cell);
     assert!(
         diameter >= 58.0,
         "the voice dials are {diameter} px across, under the 58 px floor: the dial row is {} px",
         drum_panel::dial_area(&l).height()
+    );
+    let filter_cell = drum_panel::key_cell(&l, DrumKey::Filter);
+    let picker = drum_panel::filter_selector(&l);
+    assert!(
+        (picker.height() - diameter).abs() < 0.01
+            && (picker.height() - drum_panel::dial_diameter(filter_cell)).abs() < 0.01,
+        "the filter picker is {} px tall, not the dials' {diameter} px",
+        picker.height()
+    );
+    assert!(
+        (picker.center().y - filter_cell.center().y).abs() < 0.01
+            && (picker.width() - filter_cell.width()).abs() < 0.01
+            && filter_cell.contains_rect(picker),
+        "the filter picker is not centred at full width in its cell: {picker:?} in {filter_cell:?}"
     );
     let row = drum_panel::dial_area(&l);
     assert!(

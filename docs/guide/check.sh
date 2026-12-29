@@ -77,6 +77,9 @@ gone 'a pattern written on the step row holds more than one voice' "the guide ca
 gone 'seven-segment' "the guide describes a seven-segment display"
 gone 'digital display' "the guide calls a selection well a digital display"
 gone 'digital `ZONE`' "the guide calls the ZONE selector digital"
+# Phase 65 plan 03: the drum filter picker is as tall as the voice dials beside it, not the retired 42 design px band.
+grep -qF -- 'an arrow selector as tall as the voice dials' "$flat" || { echo "the guide never says the drum filter picker matches the voice dials"; exit 1; }
+gone 'a 42 design px arrow selector' "the guide gives the drum filter picker the retired 42 design px height"
 gone_re '([Pp]oly ?[Ss]ampler|[Rr]oll)[^.]{0,60}(is|plays|holds) (monophonic|one note at a time)' "the guide calls the roll monophonic"
 # The drum machine's nine controls did print their captions and nothing more, and this round gave every one of them a tip: the
 # bullet that said so is deleted from page 22, and this guard is why a rewrite cannot put the claim back.
