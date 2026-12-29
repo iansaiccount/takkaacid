@@ -978,41 +978,10 @@ impl TakkaApp {
         // from the frame depends on which face is showing.
         let kind = self.panel.showing_kind();
         let roll = self.panel.roll && kind.has_roll();
-        let selector_focused = match kind {
-            device::DeviceKind::Fm => ctx.memory(|memory| {
-                memory.has_focus(panel_ui::stepper::focus_id(
-                    panel_ui::fm_panel::ALGO_SELECTOR_ID,
-                ))
-            }),
-            device::DeviceKind::Sampler | device::DeviceKind::PolySampler => ctx.memory(|memory| {
-                memory.has_focus(panel_ui::stepper::focus_id(
-                    panel_ui::sampler_panel::ZONE_SELECTOR_ID,
-                ))
-            }),
-            device::DeviceKind::Junior => ctx.memory(|memory| {
-                memory.has_focus(panel_ui::stepper::focus_id(
-                    panel_ui::junior_panel::WAVE_SELECTOR_ID,
-                ))
-            }),
-            device::DeviceKind::Acid => ctx.memory(|memory| {
-                memory.has_focus(panel_ui::stepper::focus_id(
-                    panel_ui::row_knobs::WAVEFORM_SELECTOR_ID,
-                ))
-            }),
-            device::DeviceKind::Drums => false,
-            device::DeviceKind::Texzy => ctx.memory(|memory| {
-                memory.has_focus(panel_ui::stepper::focus_id(
-                    panel_ui::texzy_panel::ALGO_SELECTOR_ID,
-                ))
-            }),
-            device::DeviceKind::RePlayer => false,
-            device::DeviceKind::Chopper => false,
-            device::DeviceKind::Ceazy => ctx.memory(|memory| {
-                memory.has_focus(panel_ui::stepper::focus_id(
-                    panel_ui::ceazy_panel::LINE_SELECTOR_ID,
-                ))
-            }),
-        } && !self.panel.a_card_is_up();
+        let selector_focused = panel_ui::selector_ids(kind)
+            .iter()
+            .any(|id| ctx.memory(|memory| memory.has_focus(panel_ui::stepper::focus_id(id))))
+            && !self.panel.a_card_is_up();
         let timeline = self.panel.timeline;
         let presses = ctx.input_mut(|input| {
             panel_ui::dispatch::take_presses_at(

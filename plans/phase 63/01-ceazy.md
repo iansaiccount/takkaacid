@@ -599,3 +599,22 @@ update).
   bundled-bank voice test `metal_bass_1_releases_to_silence_after_note_off` in `acid-app/tests/ceazy_banks.rs`.
 - **Gates:** `cargo nextest run --workspace` 2977 passed / 1 skipped, `cargo clippy --workspace --all-targets -- -D
   warnings`, `cargo fmt --check`, `./docs/guide/check.sh` all green.
+
+## Post-review face fix — VIB WAVE is a selector before LINE
+
+- **Symptom:** turning the `VIB WAVE` dial seemed to do nothing; the player asked for it to be a wave picker at the
+  end of the tone row, before `LINE`.
+- **Finding:** the dial did write `vibrato_wave` and the engine rendered the four shapes distinctly, but a four-detent
+  continuous knob showed no current wave value, and the shape is only audible with `VIB DEPTH` above zero. New
+  rendered-audio test in `tests/ceazy_machine.rs` proves all four shapes differ pairwise (threshold > 0.002 RMS), so
+  the fix is the control and its legibility, not a missing engine mapping.
+- **Fix:** `CeazyKnob` drops `VibWave` (now eleven dials, five in the tone row). `ui/ceazy_panel.rs` draws `VIB WAVE`
+  as a second arrow selector (`ceazy-vib-wave`, caption `VIB WAVE`) in the sixth tone cell immediately before `LINE`
+  in the seventh, displaying `TRIANGLE`/`SAW UP`/`SAW DOWN`/`SQUARE` and stepping/wrapping through `VibratoWave::ALL`.
+  `ui::selector_ids` returns both Ceazy selector ids and `main` checks all of a face's selector ids for keyboard-arrow
+  focus; the shared `Control::CeazyVibWave` tooltip explains its use and the `VIB DEPTH` condition. Tests updated:
+  `tests/ceazy_live.rs` checks the new selector steps/wraps/clicks/arrow keys and is inert during LEARN; catalogue,
+  tips, selector-id, and guide/reference/`check.sh` pins updated; `ceazy-face.png` retaken (fresh `Xvfb :647`) and
+  `img/README.md` row/session updated.
+- **Gates:** `cargo nextest run --workspace` 2978 passed / 1 skipped, `cargo clippy --workspace --all-targets -- -D
+  warnings`, `cargo fmt --check`, `./docs/guide/check.sh` (`guide: ok`).

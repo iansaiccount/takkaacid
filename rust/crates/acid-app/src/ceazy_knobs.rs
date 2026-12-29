@@ -1,24 +1,24 @@
-//! The twelve CEAZY dials and the four box keys, as one catalogue per kind of control.
+//! The eleven CEAZY dials and the four box keys, as one catalogue per kind of control.
 //!
 //! The CEAZY's phase-distortion voice is not the 303's tone stage, so none of its dials can borrow `crate::knobs::Knob`:
 //! its dials drive the playing `CeazyPatch`, one field each. The patch's own `LineSelect`, `Modulation`, `VibratoWave`
 //! and `Waveform` catalogues are the engine's and the SysEx's, reused here so there is never a second enum over one axis.
+//! The `VIB WAVE` and `LINE` pickers live in `ui::ceazy_panel` over the same core catalogues.
 //!
 //! Every dial is read and published through one discrete field mapping: `position * max` rounds to the field's integer
 //! value, so the face and the patch cannot drift apart by a fractional turn. `DCA KEY` and `DCW KEY` read and write the
 //! active line — line 2 in [`LineSelect::Two`], line 1 in the paired modes — as the design's builder-check ruling says.
 
-use acid_core::ceazy::{CeazyPatch, LineSelect, Modulation, VibratoWave, Waveform};
+use acid_core::ceazy::{CeazyPatch, LineSelect, Modulation, Waveform};
 
 use crate::state::SharedState;
 
-/// One CEAZY dial. Drawn in [`CeazyKnob::ALL`] order: the six tone dials, then `WAVE`'s three and `DETUNE`'s three.
+/// One CEAZY dial. Drawn in [`CeazyKnob::ALL`] order: the five tone dials, then `WAVE`'s three and `DETUNE`'s three.
 #[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Debug, Hash)]
 pub enum CeazyKnob {
     VibRate,
     VibDepth,
     VibDelay,
-    VibWave,
     DcaKey,
     DcwKey,
     Wave1,
@@ -39,11 +39,10 @@ pub enum Group {
 
 impl CeazyKnob {
     /// Every CEAZY dial, in the order the face draws them.
-    pub const ALL: [CeazyKnob; 12] = [
+    pub const ALL: [CeazyKnob; 11] = [
         CeazyKnob::VibRate,
         CeazyKnob::VibDepth,
         CeazyKnob::VibDelay,
-        CeazyKnob::VibWave,
         CeazyKnob::DcaKey,
         CeazyKnob::DcwKey,
         CeazyKnob::Wave1,
@@ -74,7 +73,6 @@ impl CeazyKnob {
             CeazyKnob::VibRate
             | CeazyKnob::VibDepth
             | CeazyKnob::VibDelay
-            | CeazyKnob::VibWave
             | CeazyKnob::DcaKey
             | CeazyKnob::DcwKey => Group::Tone,
             CeazyKnob::Wave1 | CeazyKnob::Wave2 | CeazyKnob::Octave => Group::Wave,
@@ -88,7 +86,6 @@ impl CeazyKnob {
             CeazyKnob::VibRate => "VIB RATE",
             CeazyKnob::VibDepth => "VIB DEPTH",
             CeazyKnob::VibDelay => "VIB DELAY",
-            CeazyKnob::VibWave => "VIB WAVE",
             CeazyKnob::DcaKey => "DCA KEY",
             CeazyKnob::DcwKey => "DCW KEY",
             CeazyKnob::Wave1 => "WAVE 1",
@@ -119,13 +116,6 @@ impl CeazyKnob {
                 get: |patch| patch.vibrato_delay(),
                 set: |patch, value| patch.set_vibrato_delay(value),
                 max: 99,
-            },
-            CeazyKnob::VibWave => Field {
-                get: |patch| patch.vibrato_wave().index() as u8,
-                set: |patch, value| {
-                    patch.set_vibrato_wave(VibratoWave::from_index(usize::from(value)));
-                },
-                max: (VibratoWave::ALL.len() - 1) as u8,
             },
             CeazyKnob::DcaKey => Field {
                 get: |patch| active_key_follow(patch).0,
@@ -196,9 +186,6 @@ impl CeazyKnob {
         let value = quantise(position, field.max);
         match self {
             CeazyKnob::VibRate | CeazyKnob::VibDepth | CeazyKnob::VibDelay => format!("{value}"),
-            CeazyKnob::VibWave => VibratoWave::from_index(usize::from(value))
-                .name()
-                .to_string(),
             CeazyKnob::DcaKey | CeazyKnob::DcwKey => format!("{value}"),
             CeazyKnob::Wave1 | CeazyKnob::Wave2 => {
                 Waveform::from_index(usize::from(value)).name().to_string()
@@ -396,7 +383,7 @@ mod tests {
 
     #[test]
     fn every_ceazy_dial_is_in_all_once_in_face_order() {
-        assert_eq!(CeazyKnob::ALL.len(), 12);
+        assert_eq!(CeazyKnob::ALL.len(), 11);
         for knob in CeazyKnob::ALL.iter() {
             assert_eq!(
                 CeazyKnob::ALL.iter().filter(|other| *other == knob).count(),
@@ -416,7 +403,7 @@ mod tests {
             .iter()
             .filter(|knob| matches!(knob.group(), Group::Detune))
             .count();
-        assert_eq!((tone, wave, detune), (6, 3, 3));
+        assert_eq!((tone, wave, detune), (5, 3, 3));
     }
 
     #[test]
@@ -427,7 +414,6 @@ mod tests {
                 "VIB RATE",
                 "VIB DEPTH",
                 "VIB DELAY",
-                "VIB WAVE",
                 "DCA KEY",
                 "DCW KEY",
                 "WAVE 1",
@@ -554,14 +540,8 @@ mod tests {
     }
 
     #[test]
-    fn the_vibrato_wave_and_detune_dials_reach_their_fields() {
+    fn the_detune_dials_reach_their_fields() {
         let shared = a_ceazy();
-        let max = (VibratoWave::ALL.len() - 1) as f32;
-        for (index, wave) in VibratoWave::ALL.into_iter().enumerate() {
-            CeazyKnob::VibWave.publish(&shared, index as f32 / max);
-            let patch = shared.ceazy_patch().expect("patch");
-            assert_eq!(patch.vibrato_wave().index(), wave.index());
-        }
         CeazyKnob::DetuneOct.publish(&shared, 1.0);
         CeazyKnob::DetuneNote.publish(&shared, 1.0);
         CeazyKnob::DetuneFine.publish(&shared, 1.0);
@@ -641,7 +621,6 @@ mod tests {
     #[test]
     fn the_value_text_names_the_quantised_field_value() {
         assert_eq!(CeazyKnob::VibRate.value_text(1.0), "99");
-        assert_eq!(CeazyKnob::VibWave.value_text(0.0), "TRIANGLE");
         assert_eq!(CeazyKnob::Wave1.value_text(0.0), "SAW");
         assert_eq!(CeazyKnob::Wave1.value_text(1.0), "RESONANCE 3");
         assert_eq!(CeazyKnob::Octave.value_text(0.0), "-1");

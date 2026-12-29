@@ -461,9 +461,10 @@ already sounding. The sample players have their own face-only `QUALITY` key (see
 
 **The CEAZY's face.** `CEAZY` is the tenth kind: a phase-distortion poly with two lines and eight waveforms, inspired by
 the Casio CZ-101/CZ-1000, with no filter, no chorus, no velocity-to-tone or velocity-to-envelope response, no aftertouch
-and no key split, and a mono output. Its six tone dials are `VIB RATE`, `VIB DEPTH`, `VIB DELAY`, `VIB WAVE`, `DCA KEY`
-and `DCW KEY`; the seventh cell is the `LINE` selector cycling `1`, `2`, `1+1'` and `1+2'` (`1` and `2` play eight voices,
-the paired `1+1'` and `1+2'` four). `DCA KEY` and `DCW KEY` act on line 2 in mode `2`, otherwise line 1, and line 2's own
+and no key split, and a mono output. Its five tone dials are `VIB RATE`, `VIB DEPTH`, `VIB DELAY`, `DCA KEY` and
+`DCW KEY`; the sixth cell is the `VIB WAVE` selector cycling `TRIANGLE`, `SAW UP`, `SAW DOWN` and `SQUARE`, and the
+seventh cell is the `LINE` selector cycling `1`, `2`, `1+1'` and `1+2'` (`1` and `2` play eight voices, the paired `1+1'`
+and `1+2'` four). `DCA KEY` and `DCW KEY` act on line 2 in mode `2`, otherwise line 1, and line 2's own
 key follow is patch-only. Beneath are the shared `ADSR` box, the `WAVE` box (`WAVE 1`, `WAVE 2`, `OCTAVE` and stacked
 `RING`/`NOISE` keys, whose modulation bits are stored always and heard only in the paired modes) and the `DETUNE` box
 (`OCT`, `NOTE`, `FINE` and stacked `DOWN`/`UP` keys, applied to the second line in the paired modes); the eight waveforms

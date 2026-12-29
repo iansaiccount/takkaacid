@@ -315,7 +315,7 @@ pub struct PanelState {
     pub knobs: [f32; Knob::ALL.len()],
     /// The twelve Junior dial positions, in `JuniorKnob::ALL` order, mirrored from the Junior patch.
     pub junior_knobs: [f32; crate::junior_knobs::JuniorKnob::ALL.len()],
-    /// The twelve CEAZY dial positions, in `CeazyKnob::ALL` order, mirrored from the CEAZY patch.
+    /// The eleven CEAZY dial positions, in `CeazyKnob::ALL` order, mirrored from the CEAZY patch.
     pub ceazy_knobs: [f32; crate::ceazy_knobs::CeazyKnob::ALL.len()],
     /// The four amp-envelope positions, left to right, mirrored from the selected machine's state.
     pub amp_env: [f32; crate::amp_env::AmpEnvControl::ALL.len()],
@@ -728,22 +728,26 @@ impl Default for PanelState {
     }
 }
 
-/// The selector id a face owns for keyboard stepping, if it has one.
+/// The selector ids a face owns for keyboard stepping, if it has any.
 ///
 /// One answer for `main`'s key routing, so a new face cannot teach the binary a selector id the widget does not use.
-pub fn selector_id(kind: crate::device::DeviceKind) -> Option<&'static str> {
+/// A face may own more than one selector (the CEAZY has `VIB WAVE` and `LINE`).
+pub fn selector_ids(kind: crate::device::DeviceKind) -> &'static [&'static str] {
     match kind {
-        crate::device::DeviceKind::Fm => Some(fm_panel::ALGO_SELECTOR_ID),
+        crate::device::DeviceKind::Fm => &[fm_panel::ALGO_SELECTOR_ID],
         crate::device::DeviceKind::Sampler | crate::device::DeviceKind::PolySampler => {
-            Some(sampler_panel::ZONE_SELECTOR_ID)
+            &[sampler_panel::ZONE_SELECTOR_ID]
         }
-        crate::device::DeviceKind::Junior => Some(junior_panel::WAVE_SELECTOR_ID),
-        crate::device::DeviceKind::Acid => Some(row_knobs::WAVEFORM_SELECTOR_ID),
-        crate::device::DeviceKind::Drums => None,
-        crate::device::DeviceKind::Texzy => Some(texzy_panel::ALGO_SELECTOR_ID),
-        crate::device::DeviceKind::RePlayer => None,
-        crate::device::DeviceKind::Chopper => Some(chopper_panel::SPEED_SELECTOR_ID),
-        crate::device::DeviceKind::Ceazy => Some(ceazy_panel::LINE_SELECTOR_ID),
+        crate::device::DeviceKind::Junior => &[junior_panel::WAVE_SELECTOR_ID],
+        crate::device::DeviceKind::Acid => &[row_knobs::WAVEFORM_SELECTOR_ID],
+        crate::device::DeviceKind::Drums => &[],
+        crate::device::DeviceKind::Texzy => &[texzy_panel::ALGO_SELECTOR_ID],
+        crate::device::DeviceKind::RePlayer => &[],
+        crate::device::DeviceKind::Chopper => &[chopper_panel::SPEED_SELECTOR_ID],
+        crate::device::DeviceKind::Ceazy => &[
+            ceazy_panel::VIB_WAVE_SELECTOR_ID,
+            ceazy_panel::LINE_SELECTOR_ID,
+        ],
     }
 }
 
@@ -2878,38 +2882,42 @@ mod tests {
     use super::*;
 
     #[test]
-    fn each_selector_face_owns_one_id() {
+    fn each_selector_face_owns_its_ids() {
         assert_eq!(
-            selector_id(crate::device::DeviceKind::Fm),
-            Some(fm_panel::ALGO_SELECTOR_ID)
+            selector_ids(crate::device::DeviceKind::Fm),
+            &[fm_panel::ALGO_SELECTOR_ID]
         );
         for kind in [
             crate::device::DeviceKind::Sampler,
             crate::device::DeviceKind::PolySampler,
         ] {
-            assert_eq!(selector_id(kind), Some(sampler_panel::ZONE_SELECTOR_ID));
+            assert_eq!(selector_ids(kind), &[sampler_panel::ZONE_SELECTOR_ID]);
         }
         assert_eq!(
-            selector_id(crate::device::DeviceKind::Junior),
-            Some(junior_panel::WAVE_SELECTOR_ID)
+            selector_ids(crate::device::DeviceKind::Junior),
+            &[junior_panel::WAVE_SELECTOR_ID]
         );
         assert_eq!(
-            selector_id(crate::device::DeviceKind::Acid),
-            Some(row_knobs::WAVEFORM_SELECTOR_ID)
+            selector_ids(crate::device::DeviceKind::Acid),
+            &[row_knobs::WAVEFORM_SELECTOR_ID]
         );
         assert_eq!(
-            selector_id(crate::device::DeviceKind::Texzy),
-            Some(texzy_panel::ALGO_SELECTOR_ID)
+            selector_ids(crate::device::DeviceKind::Texzy),
+            &[texzy_panel::ALGO_SELECTOR_ID]
         );
-        assert_eq!(selector_id(crate::device::DeviceKind::Drums), None);
+        assert!(selector_ids(crate::device::DeviceKind::Drums).is_empty());
         assert_eq!(
-            selector_id(crate::device::DeviceKind::Ceazy),
-            Some(ceazy_panel::LINE_SELECTOR_ID)
+            selector_ids(crate::device::DeviceKind::Ceazy),
+            &[
+                ceazy_panel::VIB_WAVE_SELECTOR_ID,
+                ceazy_panel::LINE_SELECTOR_ID
+            ]
         );
         assert_eq!(
-            selector_id(crate::device::DeviceKind::Chopper),
-            Some(chopper_panel::SPEED_SELECTOR_ID),
+            selector_ids(crate::device::DeviceKind::Chopper),
+            &[chopper_panel::SPEED_SELECTOR_ID],
             "the chopper face owns the SPEED selector's id"
         );
+        assert!(selector_ids(crate::device::DeviceKind::RePlayer).is_empty());
     }
 }

@@ -1066,6 +1066,8 @@ done
 for ceazy in '`CEAZY`' 'tenth kind of device' '`CEAZY INIT`' '`CEAZY PATCH`' '`TakkaCeazy`' '`RAVE ORGAN`' \
               'CZ-101 factory' '`ELEC. ORGAN`' '32-voice starter bank' \
               '`LINE`' '`VIB RATE`' '`VIB DEPTH`' '`VIB DELAY`' '`VIB WAVE`' '`DCA KEY`' '`DCW KEY`' \
+              'first five cells of the tone row' 'sixth tone cell is the **`VIB WAVE`** selector' \
+              'seventh tone cell is the' 'heard when `VIB DEPTH` is above zero' \
               '`ATTACK`' '`DECAY`' '`SUSTAIN`' '`RELEASE`' '`WAVE 1`' '`WAVE 2`' '`OCTAVE`' '`RING`' '`NOISE`' \
               '`DETUNE`' '`OCT`' '`NOTE`' '`FINE`' '`DOWN`' '`UP`' \
               '`SAW`' '`SQUARE`' '`PULSE`' '`DOUBLE SINE`' '`SAW PULSE`' '`RESONANCE 1`' '`RESONANCE 2`' '`RESONANCE 3`' \

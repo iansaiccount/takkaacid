@@ -330,13 +330,40 @@ fn vibrato_shapes_oscillate_and_warp_the_machine_pitch() {
         patch.set_vibrato_depth(90);
     });
     let mut dry = CeazyMachine::new(SR, dry_patch);
-    let mut wet = CeazyMachine::new(SR, wet_patch);
+    let mut wet = CeazyMachine::new(SR, Arc::clone(&wet_patch));
     dry.note_on(57, 0.9);
     wet.note_on(57, 0.9);
     let dry_out = render(&mut dry, 0.5);
     let wet_out = render(&mut wet, 0.5);
     let difference: Vec<f32> = dry_out.iter().zip(&wet_out).map(|(a, b)| a - b).collect();
     assert!(rms(&difference) > 0.01, "vibrato warps the rendered pitch");
+
+    // The four vibrato waves must change the rendered pitch trajectory, not just swing at all.
+    let wave_outs: Vec<Vec<f32>> = VibratoWave::ALL
+        .into_iter()
+        .map(|wave| {
+            let mut patch = (*wet_patch).clone();
+            patch.set_vibrato_wave(wave);
+            let mut machine = CeazyMachine::new(SR, Arc::new(patch));
+            machine.note_on(57, 0.9);
+            render(&mut machine, 0.5)
+        })
+        .collect();
+    for i in 0..wave_outs.len() {
+        for j in i + 1..wave_outs.len() {
+            let diff: Vec<f32> = wave_outs[i]
+                .iter()
+                .zip(&wave_outs[j])
+                .map(|(a, b)| a - b)
+                .collect();
+            assert!(
+                rms(&diff) > 0.002,
+                "{:?} and {:?} render the same vibrato",
+                VibratoWave::ALL[i],
+                VibratoWave::ALL[j]
+            );
+        }
+    }
 }
 
 #[test]

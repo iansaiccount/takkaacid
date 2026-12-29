@@ -1,5 +1,5 @@
-//! The CEAZY face, driven through `draw_panel`: the twelve dials, `LINE`, the `WAVE` and `DETUNE` boxes, the shared
-//! `ADSR` box, the patch heading and shared card, and the picker's tenth kind.
+//! The CEAZY face, driven through `draw_panel`: the eleven dials, the `VIB WAVE` and `LINE` selectors, the `WAVE` and
+//! `DETUNE` boxes, the shared `ADSR` box, the patch heading and shared card, and the picker's tenth kind.
 
 use acid_app::amp_env::AmpEnvControl;
 use acid_app::ceazy_banks::{self, CeazyVoice};
@@ -15,7 +15,7 @@ use acid_app::ui::patch_card::{bank_rect, import_rect};
 use acid_app::ui::sampler_panel::{card_rect, card_rows};
 use acid_app::ui::{PanelState, boxed, ceazy_panel, knob, stepper};
 use acid_core::adsr::AmpEnvSettings;
-use acid_core::ceazy::{LineSelect, Modulation, Waveform};
+use acid_core::ceazy::{LineSelect, Modulation, VibratoWave, Waveform};
 use eframe::egui::{Context, Event, Key, Modifiers, Pos2, Rect, vec2};
 
 mod common;
@@ -228,7 +228,7 @@ fn the_ceazy_face_paints_its_captions_and_patch_heading() {
 }
 
 #[test]
-fn the_twelve_dials_write_their_fields_and_read_back() {
+fn the_eleven_dials_write_their_fields_and_read_back() {
     for knob_of in CeazyKnob::ALL {
         let (mut panel, shared) = face(DeviceKind::Ceazy);
         let ctx = Context::default();
@@ -357,8 +357,59 @@ fn the_line_selector_steps_and_wraps_through_the_four_modes() {
         "down at 1 wraps to 1+2'"
     );
     assert_eq!(
-        acid_app::ui::selector_id(DeviceKind::Ceazy),
-        Some(ceazy_panel::LINE_SELECTOR_ID)
+        acid_app::ui::selector_ids(DeviceKind::Ceazy),
+        &[
+            ceazy_panel::VIB_WAVE_SELECTOR_ID,
+            ceazy_panel::LINE_SELECTOR_ID
+        ]
+    );
+}
+
+#[test]
+fn the_vibrato_wave_selector_steps_and_wraps_through_the_four_shapes() {
+    let (mut panel, shared) = face(DeviceKind::Ceazy);
+    let ctx = Context::default();
+    run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    let l = layout(design_screen());
+    let cell = ceazy_panel::vib_wave_cell(&l);
+    let keys = stepper::layout_in(cell, l.knobs.area.height(), scale(design_screen()));
+    assert_eq!(
+        shared.ceazy_patch().expect("patch").vibrato_wave().index(),
+        VibratoWave::Triangle.index()
+    );
+    for next in [
+        VibratoWave::SawUp,
+        VibratoWave::SawDown,
+        VibratoWave::Square,
+        VibratoWave::Triangle,
+    ] {
+        click_design(&ctx, &mut panel, &shared, keys.up.center());
+        assert_eq!(
+            shared.ceazy_patch().expect("patch").vibrato_wave().index(),
+            next.index(),
+            "VIB WAVE up steps to {}",
+            next.name()
+        );
+    }
+    click_design(&ctx, &mut panel, &shared, keys.down.center());
+    assert_eq!(
+        shared.ceazy_patch().expect("patch").vibrato_wave().index(),
+        VibratoWave::Square.index(),
+        "VIB WAVE down wraps back to SQUARE"
+    );
+    // The selector takes the arrow keys once its well is selected.
+    click_design(&ctx, &mut panel, &shared, keys.display.center());
+    tap_key_design(&ctx, &mut panel, &shared, Key::ArrowUp);
+    assert_eq!(
+        shared.ceazy_patch().expect("patch").vibrato_wave().index(),
+        VibratoWave::Triangle.index(),
+        "up at SQUARE wraps to TRIANGLE"
+    );
+    tap_key_design(&ctx, &mut panel, &shared, Key::ArrowDown);
+    assert_eq!(
+        shared.ceazy_patch().expect("patch").vibrato_wave().index(),
+        VibratoWave::Square.index(),
+        "down at TRIANGLE wraps to SQUARE"
     );
 }
 
@@ -438,7 +489,6 @@ fn the_wave_dials_quantise_over_the_eight_waveforms() {
                 CeazyKnob::VibRate
                 | CeazyKnob::VibDepth
                 | CeazyKnob::VibDelay
-                | CeazyKnob::VibWave
                 | CeazyKnob::DcaKey
                 | CeazyKnob::DcwKey
                 | CeazyKnob::Octave
@@ -740,6 +790,14 @@ fn the_ceazy_face_controls_are_inert_while_learning() {
     );
     click_design(&ctx, &mut panel, &shared, stepper_layout.up.center());
     click_design(&ctx, &mut panel, &shared, stepper_layout.down.center());
+    let vib_wave_layout = stepper::layout_in(
+        ceazy_panel::vib_wave_cell(&l),
+        l.knobs.area.height(),
+        scale(design_screen()),
+    );
+    click_design(&ctx, &mut panel, &shared, vib_wave_layout.up.center());
+    click_design(&ctx, &mut panel, &shared, vib_wave_layout.down.center());
+    click_design(&ctx, &mut panel, &shared, vib_wave_layout.display.center());
     for key_of in CeazyKey::ALL {
         click_design(&ctx, &mut panel, &shared, key_cell(&l, key_of).center());
     }

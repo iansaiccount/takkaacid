@@ -1,5 +1,5 @@
-//! The CEAZY machine's face: six tone dials and `LINE`, the shared `ADSR` box, the `WAVE` and `DETUNE` boxes, and the
-//! patch heading in the DEVICE box that opens the shared card.
+//! The CEAZY machine's face: five tone dials and the `VIB WAVE` and `LINE` selectors, the shared `ADSR` box, the
+//! `WAVE` and `DETUNE` boxes, and the patch heading in the DEVICE box that opens the shared card.
 //!
 //! Every dial, key, caption and patch field comes from `crate::ceazy_knobs`, so the face cannot disagree with the patch;
 //! the deep 8-step envelopes and the second waveform/window stay patch-only. The face borrows the shared pitched shape
@@ -7,7 +7,7 @@
 
 use eframe::egui::{Rect, Ui};
 
-use acid_core::ceazy::LineSelect;
+use acid_core::ceazy::{LineSelect, VibratoWave};
 
 use crate::ceazy_banks;
 use crate::ceazy_knobs::{CeazyKey, CeazyKnob, Group};
@@ -20,8 +20,16 @@ use super::{
     stepper, text, theme, tips, transport,
 };
 
+/// The `VIB WAVE` selector's stable interaction/focus id.
+pub const VIB_WAVE_SELECTOR_ID: &str = "ceazy-vib-wave";
+
 /// The `LINE` selector's stable interaction/focus id.
 pub const LINE_SELECTOR_ID: &str = "ceazy-line";
+
+/// The `VIB WAVE` selector's cell: the sixth knob cell, immediately before `LINE`.
+pub fn vib_wave_cell(l: &layout::PanelLayout) -> Rect {
+    layout::knob_rows(l.knobs.area).tone.cells[layout::KNOB_COUNT - 2]
+}
 
 /// The `LINE` selector's cell: the seventh knob cell, where the acid keeps its `ACCENT`.
 pub fn line_cell(l: &layout::PanelLayout) -> Rect {
@@ -42,8 +50,8 @@ fn patch_name(shared: &SharedState) -> String {
         .unwrap_or_else(|| ceazy_patches::takka_first_name().to_string())
 }
 
-/// Draw the CEAZY face: the tone row and `LINE`, the shared `ADSR` box, the `WAVE` and `DETUNE` boxes, and the
-/// performance row with the patch heading in the `DEVICE` box.
+/// Draw the CEAZY face: the tone row, `VIB WAVE` and `LINE`, the shared `ADSR` box, the `WAVE` and `DETUNE` boxes,
+/// and the performance row with the patch heading in the `DEVICE` box.
 pub(super) fn draw(
     state: &mut PanelState,
     shared: &SharedState,
@@ -53,6 +61,7 @@ pub(super) fn draw(
     p: &theme::Palette,
 ) {
     draw_tone(state, shared, ui, l, s, p);
+    draw_vib_wave(state, shared, ui, l, s, p);
     draw_line(state, shared, ui, l, s, p);
     row_env::draw(state, shared, ui, l, s, p, "ceazy-amp-knob");
     draw_box(state, shared, ui, l, Group::Wave, s, p);
@@ -114,6 +123,54 @@ fn draw_tone(
         }
         knob_of.publish(shared, state.ceazy_knobs[index]);
         if state.ceazy_knobs[index] != before {
+            state.dirty = true;
+        }
+    }
+}
+
+fn draw_vib_wave(
+    state: &mut PanelState,
+    shared: &SharedState,
+    ui: &mut Ui,
+    l: &layout::PanelLayout,
+    s: f32,
+    p: &theme::Palette,
+) {
+    let cell = vib_wave_cell(l);
+    let learning = learn::active(state.learn);
+    let before = shared
+        .ceazy_patch()
+        .map(|patch| patch.vibrato_wave())
+        .unwrap_or_else(|| acid_core::ceazy::default_patch().vibrato_wave());
+    let delta = stepper::draw(
+        ui,
+        state,
+        s,
+        p,
+        stepper::Selector {
+            cell,
+            band_height: l.knobs.area.height(),
+            id: VIB_WAVE_SELECTOR_ID,
+            caption: "VIB WAVE",
+            control: tips::Control::CeazyVibWave,
+            target: None,
+        },
+        || format!("Vibrato wave {}", before.name()),
+        |painter, rect| {
+            arrow_selector::paint_well(painter, rect, before.name(), p.text, "", s, p);
+        },
+    );
+    if learning {
+        return;
+    }
+    if let Some(delta) = delta {
+        let next = VibratoWave::from_index(stepper::stepped(
+            before.index(),
+            delta,
+            VibratoWave::ALL.len(),
+        ));
+        if next.index() != before.index() {
+            shared.edit_ceazy(|patch| patch.set_vibrato_wave(next));
             state.dirty = true;
         }
     }
@@ -401,13 +458,15 @@ mod tests {
         for slot in 0..CeazyKnob::ALL.len() {
             assert_eq!(dial_id(slot), egui::Id::unique(("ceazy-knob", slot)));
         }
+        assert_eq!(VIB_WAVE_SELECTOR_ID, "ceazy-vib-wave");
         assert_eq!(LINE_SELECTOR_ID, "ceazy-line");
     }
 
     #[test]
-    fn the_line_selector_sits_in_the_last_tone_cell() {
+    fn the_vib_wave_selector_sits_just_before_line_in_the_tone_row() {
         let l = layout::layout(Rect::from_min_size(egui::Pos2::ZERO, theme::DESIGN_SIZE));
         let cells = layout::knob_rows(l.knobs.area).tone.cells;
+        assert_eq!(vib_wave_cell(&l), cells[cells.len() - 2]);
         assert_eq!(line_cell(&l), cells[cells.len() - 1]);
     }
 }

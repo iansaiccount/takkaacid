@@ -1,6 +1,6 @@
 # The CEAZY
 
-![The CEAZY's face: the six tone dials and LINE reading 1, the ADSR, WAVE and DETUNE boxes, the three-box performance band with the CEAZY INIT heading and the POLY mode key, the mini preview and the switch row with ROLL](img/ceazy-face.png)
+![The CEAZY's face: the five tone dials, the VIB WAVE selector reading TRIANGLE and the LINE selector reading 1, the ADSR, WAVE and DETUNE boxes, the three-box performance band with the CEAZY INIT heading and the POLY mode key, the mini preview and the switch row with ROLL](img/ceazy-face.png)
 
 A tenth kind of device: **`CEAZY`** is a phase-distortion poly synth with two lines, eight waveforms, eight-step
 rate/level envelopes and a vibrato LFO. It is inspired by the Casio CZ-101/CZ-1000: a cosine oscillator bent in phase by
@@ -11,17 +11,19 @@ rather than a 303 tone stage. Add one with `+` on the strip and pick `CEAZY`
 
 ## The face
 
-The first six cells of the tone row are the CEAZY's own, not the 303's: `VIB RATE`, `VIB DEPTH`, `VIB DELAY`, `VIB WAVE`,
-`DCA KEY` and `DCW KEY`. `VIB RATE`, `VIB DEPTH` and `VIB DELAY` run from 0 to 99; `VIB WAVE` steps through `TRIANGLE`,
-`SAW UP`, `SAW DOWN` and `SQUARE`. `DCA KEY` and `DCW KEY` run from 0 to 9 and act on the **active line**: line 2 when
-`LINE` is `2`, otherwise line 1 — in the paired modes they edit line 1, and line 2's own key follow stays patch-only.
-`DCA KEY` makes that line's DCA envelope faster on higher notes; `DCW KEY` makes that line's phase bend follow the
-keyboard, closing toward a pure sine up the keyboard.
+The first five cells of the tone row are the CEAZY's own dials, not the 303's: `VIB RATE`, `VIB DEPTH`, `VIB DELAY`,
+`DCA KEY` and `DCW KEY`. `VIB RATE`, `VIB DEPTH` and `VIB DELAY` run from 0 to 99. `DCA KEY` and `DCW KEY` run from 0
+to 9 and act on the **active line**: line 2 when `LINE` is `2`, otherwise line 1 — in the paired modes they edit line 1,
+and line 2's own key follow stays patch-only. `DCA KEY` makes that line's DCA envelope faster on higher notes; `DCW KEY`
+makes that line's phase bend follow the keyboard, closing toward a pure sine up the keyboard.
 
-The seventh tone cell is the **`LINE`** selector, a well printing `1`, `2`, `1+1'` or `1+2'` with stacked up/down keys
-beside it that step and wrap through them. Click the well or its arrows and the keyboard's `up`/`down` arrows step it
-too. `1` plays line 1 alone and `2` plays line 2 alone, each **eight voices**; `1+1'` plays line 1 with a detuned copy of
-line 1 and `1+2'` plays line 1 with detuned line 2, each **four voices**.
+The sixth tone cell is the **`VIB WAVE`** selector, a well printing `TRIANGLE`, `SAW UP`, `SAW DOWN` or `SQUARE` with
+stacked up/down keys beside it that step and wrap through them. Click the well or its arrows, or use the keyboard's
+`up`/`down` arrows once it is focused; the shape is heard when `VIB DEPTH` is above zero. The seventh tone cell is the
+**`LINE`** selector, a well printing `1`, `2`, `1+1'` or `1+2'` with stacked up/down keys beside it that step and wrap
+through them. Click the well or its arrows and the keyboard's `up`/`down` arrows step it too. `1` plays line 1 alone and
+`2` plays line 2 alone, each **eight voices**; `1+1'` plays line 1 with a detuned copy of line 1 and `1+2'` plays line 1
+with detuned line 2, each **four voices**.
 
 Beneath the tone row sit three bordered boxes: `ADSR`, `WAVE` and `DETUNE`.
 
