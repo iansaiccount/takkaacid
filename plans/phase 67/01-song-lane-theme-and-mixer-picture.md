@@ -188,24 +188,24 @@ git commit -m "docs: record the mixer picture population rule and retake mixer.p
 - Consumes: Task 1's lane name themes and Task 2's screenshot recipe.
 - Produces: the population rule in `AGENTS.md` covering Song-face pictures; `img/song.png` (1960x1340) showing six devices with multiple themes in Song mode; an image reference in `30-song-and-timeline.md`; an `img/README.md` row and session note.
 
-- [ ] **Step 1: Extend the AGENTS.md rule to Song mode**
+- [x] **Step 1: Extend the AGENTS.md rule to Song mode**
 
 Update the paragraph added in Task 2 so it reads that a picture of the mixer screen (`mixer.png` or any picture showing the mixer strips) **or of the Song face** (`song.png` or any picture showing the song timeline) is taken with the rack populated: at least six different devices and a few different themes, so the strips/lanes and their theme colours are in the grab. Keep it in the same location and style.
 
-- [ ] **Step 2: Take `song.png` with six themed devices in Song mode**
+- [x] **Step 2: Take `song.png` with six themed devices in Song mode**
 
 Follow the screenshot recipe and Task 2's six-device/six-theme setup (ACID 1 Festival Citrus, DRUMS 2 Synth Neon, SAMPLER 3 Jazz Lounge, POLYSAMPLER 4 Lo Fi Rain, FM 5 Vinyl Noir, JUNIOR 6 Choir Pastel). Open Song mode from the bottom action row's `SONG` key, selecting ACID 1 so the face's own palette is its theme; verify all six lane name chips are painted in their own device themes matching the top strip, with the `RACK` lane and clip band visible, no notice or tooltip, pointer parked at `1990,1390`, window `1960x1340`, and grab `import -window` uncropped to `docs/guide/src/img/song.png`. Compute click coordinates from the current layout via a throwaway `examples/print_rects.rs` (deleted afterwards). Kill the app and Xvfb by exact PID and confirm `pgrep` shows nothing started by the session.
 
-- [ ] **Step 3: Add the picture to the guide and README**
+- [x] **Step 3: Add the picture to the guide and README**
 
 In `docs/guide/src/30-song-and-timeline.md`, add `![The song timeline: six devices in their own themes](img/song.png)` beneath the opening paragraph. In `docs/guide/src/img/README.md`, add a row for `img/song.png` with the state and command, and update the phase-67 session note. Keep every existing row and note.
 
-- [ ] **Step 4: Run the guide check and gates**
+- [x] **Step 4: Run the guide check and gates**
 
 Run from the repo root: `./docs/guide/check.sh` — must print `guide: ok`.
 Run from `rust`: `cargo nextest run --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check` — all green.
 
-- [ ] **Step 5: Update Progress and commit**
+- [x] **Step 5: Update Progress and commit**
 
 Add a Task 3 entry to `## Progress` with evidence (picture population, geometry check, guide check), then:
 
@@ -253,4 +253,24 @@ git commit -m "docs: retake the song face with six themed devices"
     `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`, all green. Pre-existing release
     `takka-acid` instance (PID 28055) left untouched; only the debug app and `Xvfb :670` started by the session
     were killed by exact PID. No Rust source files changed.
-- [ ] Task 3 — Song-face picture with six themed devices and AGENTS.md coverage.
+- [x] Task 3 — Song-face picture with six themed devices and AGENTS.md coverage.
+  - `AGENTS.md` population rule now covers both the mixer screen (`mixer.png` / any picture showing the mixer strips) and
+    the Song face (`song.png` / any picture showing the song timeline): at least six different devices and a few different
+    themes, so the strips/lanes and their theme colours are in the grab.
+  - `docs/guide/src/img/song.png` added 2026-12-30 on fresh `Xvfb :671` (`getdisplaygeometry` `2000 1400`,
+    `getwindowgeometry` `1960x1340`) with fresh empty `TAKKA_ACID_DATA_DIR=/tmp/takka-guide-67-song`: same six devices and six
+    themes as Task 2 (`ACID 1` Festival Citrus, `DRUMS 2` Synth Neon, `SAMPLER 3` Jazz Lounge, `POLYSAMPLER 4` Lo Fi Rain,
+    `FM 5` Vinyl Noir, `JUNIOR 6` Choir Pastel), `ACID 1` selected at 131,72 so the face palette is Festival Citrus, the
+    bottom action row's `SONG` at 1798,1266 opened the timeline, pointer parked at 1990,1390, `import -window` uncropped.
+    Picture shows the six lane name chips in their own themes matching the six top-strip cells, the `RACK` lane with `AUTO`
+    and the clip band (`NO CLIP SELECTED` with `UNDO`/`SPLIT`/`DUP`/`MAKE UNIQUE`/`CAPTURE`/`PLACE`/`DELETE`), no notice or
+    tooltip. Rect coordinates came from a throwaway `examples/print_rects.rs` over `layout::layout(980 × 670)`,
+    `layout::strip_cells`, `layout::strip_add_rect`, `strip::{name_rect, caret_rect}`, `bottom_row::{cell, label}` and
+    `device_card::{card_rect, rows, theme_rows, picker_rect, picker_rows}`, deleted afterwards.
+  - `docs/guide/src/30-song-and-timeline.md`: added `![The song timeline: six devices in their own themes](img/song.png)`
+    beneath the opening paragraph. `docs/guide/src/img/README.md`: added the `img/song.png` row and extended the phase-67
+    session note to cover both sessions.
+  - Guide check: `./docs/guide/check.sh` → `guide: ok`. Gates: `cargo nextest run --workspace` (3163 passed, 1 skipped),
+    `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`, all green. Pre-existing release
+    `takka-acid` instance left untouched; only the debug app and `Xvfb :671` started by the session were killed by exact
+    PID. No Rust source files changed.
