@@ -34,3 +34,15 @@ documented behaviour and numeric tables, with attribution here.
 
 No GPL code (`pdsynth`, `cosmo-pd`) and no Casio ROM or firmware data were
 used.
+
+acid-core CORGY program model attribution
+=========================================
+
+The 143-byte CORGY program layout, parameter offsets/ranges and Korg 7-in-8
+SysEx framing in `src/corgy/` follow the Korg M1 Program Parameter Dump
+documented in the M1 Owner's/Service Manual and in the MIT-licensed
+monstrous-media/patchwork reference, and cross-checked against the
+BSD-3-Clause M1 emulation notes in MAME (`src/mame/korg/korgm1.cpp`,
+https://github.com/mamedev/mame). No MAME or Patchwork source code is copied;
+the Rust implementation is an independent functional codec. No Korg ROM
+samples, firmware or factory program/combo data are included or tested.

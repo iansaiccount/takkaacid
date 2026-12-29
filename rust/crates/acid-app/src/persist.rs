@@ -28,6 +28,7 @@ use anyhow::{Context, Result, anyhow};
 use serde::{Deserialize, Serialize};
 
 use crate::ceazy_banks::{CEAZY_BANK, CeazyVoice};
+use crate::corgy_banks::{CORGY_BANK, CorgyVoice};
 use crate::device::{Device, DeviceKind, MAX_DEVICES, Rack, Scheme};
 use crate::effects::{EffectKind, Routing};
 use crate::fm_banks::{FmVoice, TAKKA_BANK};
@@ -194,6 +195,9 @@ pub struct SavedDevice {
     /// The CEAZY machine's own half: selected bank-qualified voice, defaulting to `CEAZY INIT`.
     #[serde(default)]
     pub ceazy: SavedCeazy,
+    /// The CORGY machine's own half: selected bank-qualified voice, defaulting to `CORGY INIT`.
+    #[serde(default)]
+    pub corgy: SavedCorgy,
 }
 
 /// A device's four amp-envelope knob positions.
@@ -299,6 +303,30 @@ impl Default for SavedCeazy {
         Self {
             patch: None,
             bank: default_ceazy_bank(),
+        }
+    }
+}
+
+/// A CORGY machine's own half of a document.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedCorgy {
+    /// Selected voice name; `None` is `CORGY INIT`, the starter bank's first voice.
+    #[serde(default)]
+    pub patch: Option<String>,
+    /// The bank key (`corgy` or `user:<name>`); defaults to `corgy`.
+    #[serde(default = "default_corgy_bank")]
+    pub bank: String,
+}
+
+fn default_corgy_bank() -> String {
+    CORGY_BANK.to_string()
+}
+
+impl Default for SavedCorgy {
+    fn default() -> Self {
+        Self {
+            patch: None,
+            bank: default_corgy_bank(),
         }
     }
 }
@@ -772,6 +800,7 @@ impl Default for SavedDevice {
             repeat_random: SavedRepeatRandom::default(),
             random: SavedRandom::default(),
             ceazy: SavedCeazy::default(),
+            corgy: SavedCorgy::default(),
         }
     }
 }
@@ -780,7 +809,8 @@ impl Default for SavedDevice {
 /// fields; documents written by a newer build are refused cleanly. `55` appended `SavedTarget::RandomBox`; `56` renamed
 /// the `JUNO`/`TX81Z` kinds and their saved device halves to `JUNIOR`/`TEXZY` (`junior`/`texzy`), with no legacy aliases;
 /// `57` appended `SavedDevice::ceazy` (the CEAZY machine's defaulting bank-qualified voice), with no legacy aliases.
-pub const SAVE_VERSION: u32 = 57;
+/// `58` appended `SavedDevice::corgy` (the CORGY machine's defaulting bank-qualified voice), with no legacy aliases.
+pub const SAVE_VERSION: u32 = 58;
 /// Everything that survives a restart.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -1904,6 +1934,7 @@ fn apply_device(saved: &SavedDevice, shared: &SharedState) {
     apply_junior(&saved.junior, shared);
     apply_texzy(&saved.texzy, shared);
     apply_ceazy(&saved.ceazy, shared);
+    apply_corgy(&saved.corgy, shared);
     apply_replayer(&saved.replayer, shared);
     apply_chopper(&saved.chopper, shared);
     apply_repeat_random(&saved.repeat_random, shared);
@@ -2080,6 +2111,7 @@ pub fn saved_device_from(device: &Device) -> SavedDevice {
         junior: saved_junior(&device.state),
         texzy: saved_texzy(&device.state),
         ceazy: saved_ceazy(&device.state),
+        corgy: saved_corgy(&device.state),
         replayer: saved_replayer(&device.state),
         chopper: saved_chopper(&device.state),
         repeat_random: saved_repeat_random(&device.state),
@@ -2096,6 +2128,7 @@ fn saved_amp_env(shared: &SharedState) -> Option<SavedAmpEnv> {
         | DeviceKind::Junior
         | DeviceKind::Texzy
         | DeviceKind::Ceazy
+        | DeviceKind::Corgy
         | DeviceKind::RePlayer
         | DeviceKind::Chopper => Some(SavedAmpEnv::from_settings(shared.amp_env())),
         DeviceKind::Acid | DeviceKind::Drums => None,
@@ -2125,6 +2158,7 @@ fn saved_sampler(shared: &SharedState) -> SavedSampler {
             | DeviceKind::Junior
             | DeviceKind::Texzy
             | DeviceKind::Ceazy
+            | DeviceKind::Corgy
             | DeviceKind::RePlayer
             | DeviceKind::Chopper => crate::state::DEFAULT_STRETCH,
         },
@@ -2136,6 +2170,7 @@ fn saved_sampler(shared: &SharedState) -> SavedSampler {
             | DeviceKind::Junior
             | DeviceKind::Texzy
             | DeviceKind::Ceazy
+            | DeviceKind::Corgy
             | DeviceKind::RePlayer
             | DeviceKind::Chopper => crate::state::DEFAULT_SAMPLE_LIVE,
         },
@@ -2262,6 +2297,34 @@ fn apply_ceazy(saved: &SavedCeazy, shared: &SharedState) {
     }));
 }
 
+/// A CORGY machine's own half: its selected voice (bank and name).
+fn saved_corgy(shared: &SharedState) -> SavedCorgy {
+    let voice = shared.corgy_voice().or_else(|| shared.want_corgy_patch());
+    SavedCorgy {
+        patch: shared
+            .corgy_patch()
+            .map(|patch| patch.name.clone())
+            .filter(|name| !name.is_empty())
+            .or_else(|| voice.as_ref().map(|voice| voice.name.clone())),
+        bank: voice
+            .map(|voice| voice.bank)
+            .unwrap_or_else(default_corgy_bank),
+    }
+}
+
+/// The CORGY half of a load: ask for the bank-qualified voice (resolved on the UI thread).
+fn apply_corgy(saved: &SavedCorgy, shared: &SharedState) {
+    let bank = if saved.bank.is_empty() {
+        CORGY_BANK.to_string()
+    } else {
+        saved.bank.clone()
+    };
+    shared.set_want_corgy_patch(saved.patch.as_ref().map(|name| CorgyVoice {
+        bank,
+        name: name.clone(),
+    }));
+}
+
 /// A RE-PLAYER's own half: the stored sample's name, `START`, both switches and both LFOs.
 ///
 /// The sample itself is not decoded here — a `SharedState` cannot decode a WAV and the rate is only known when the stream
@@ -2288,6 +2351,7 @@ fn saved_replayer(shared: &SharedState) -> SavedRePlayer {
             | DeviceKind::Junior
             | DeviceKind::Texzy
             | DeviceKind::Ceazy
+            | DeviceKind::Corgy
             | DeviceKind::Chopper => crate::state::DEFAULT_STRETCH,
         },
         stretch_live: match shared.kind {
@@ -2300,6 +2364,7 @@ fn saved_replayer(shared: &SharedState) -> SavedRePlayer {
             | DeviceKind::Junior
             | DeviceKind::Texzy
             | DeviceKind::Ceazy
+            | DeviceKind::Corgy
             | DeviceKind::Chopper => crate::state::DEFAULT_SAMPLE_LIVE,
         },
     }
@@ -2320,6 +2385,7 @@ fn apply_replayer(saved: &SavedRePlayer, shared: &SharedState) {
         | DeviceKind::Junior
         | DeviceKind::Texzy
         | DeviceKind::Ceazy
+        | DeviceKind::Corgy
         | DeviceKind::Chopper => return,
     }
     shared.set_want_replayer_sound(saved.sample.clone());
@@ -2357,6 +2423,7 @@ fn saved_chopper(shared: &SharedState) -> SavedChopper {
         | DeviceKind::Junior
         | DeviceKind::Texzy
         | DeviceKind::Ceazy
+        | DeviceKind::Corgy
         | DeviceKind::RePlayer => (
             false,
             default_repeat_random_bars(),
@@ -2393,6 +2460,7 @@ fn saved_repeat_random(shared: &SharedState) -> SavedRepeatRandom {
         | DeviceKind::Junior
         | DeviceKind::Texzy
         | DeviceKind::Ceazy
+        | DeviceKind::Corgy
         | DeviceKind::RePlayer => SavedRepeatRandom {
             on: shared.repeat_random(),
             bars: shared.repeat_random_bars() as u8,
@@ -2446,6 +2514,7 @@ fn apply_chopper(saved: &SavedChopper, shared: &SharedState) {
         | DeviceKind::Junior
         | DeviceKind::Texzy
         | DeviceKind::Ceazy
+        | DeviceKind::Corgy
         | DeviceKind::RePlayer => return,
     }
     let name = saved.break_name.clone();
@@ -2480,6 +2549,7 @@ fn apply_repeat_random(saved: &SavedRepeatRandom, shared: &SharedState) {
         | DeviceKind::Junior
         | DeviceKind::Texzy
         | DeviceKind::Ceazy
+        | DeviceKind::Corgy
         | DeviceKind::RePlayer => {
             shared.set_repeat_random(saved.on);
             shared.set_repeat_random_bars(usize::from(saved.bars));
@@ -2508,6 +2578,7 @@ fn apply_sampler(saved: &SavedSampler, shared: &SharedState) {
         | DeviceKind::Junior
         | DeviceKind::Texzy
         | DeviceKind::Ceazy
+        | DeviceKind::Corgy
         | DeviceKind::RePlayer
         | DeviceKind::Chopper => {}
     }
@@ -2553,6 +2624,7 @@ pub fn shared_to_saved(shared: &SharedState, bank: PatternBank) -> SavedState {
         junior: saved_junior(shared),
         texzy: saved_texzy(shared),
         ceazy: saved_ceazy(shared),
+        corgy: saved_corgy(shared),
         replayer: saved_replayer(shared),
         chopper: saved_chopper(shared),
         repeat_random: saved_repeat_random(shared),
@@ -2974,6 +3046,7 @@ fn sanitize_amp_env(env: &mut SavedAmpEnv, kind: DeviceKind) {
         | DeviceKind::RePlayer
         | DeviceKind::Chopper => AmpEnvSettings::sampler_launch(),
         DeviceKind::Ceazy => crate::ceazy_patches::takka_first().amp_env(),
+        DeviceKind::Corgy => crate::corgy_patches::takka_first().amp_env(),
         DeviceKind::Fm
         | DeviceKind::Texzy
         | DeviceKind::Acid
@@ -3020,6 +3093,7 @@ fn sanitize_devices(state: &mut SavedState) {
             | DeviceKind::Junior
             | DeviceKind::Texzy
             | DeviceKind::Ceazy
+            | DeviceKind::Corgy
             | DeviceKind::RePlayer
             | DeviceKind::Chopper => {
                 if let Some(env) = &mut device.amp_env {
@@ -4300,6 +4374,7 @@ pub fn fill_replayer_samples(rack: &Rack, rate: f32, data_dir: &Path) -> Vec<Str
             | DeviceKind::Junior
             | DeviceKind::Texzy
             | DeviceKind::Ceazy
+            | DeviceKind::Corgy
             | DeviceKind::Chopper => continue,
         }
         let Some(name) = device.state.want_replayer_sound() else {
@@ -4337,6 +4412,7 @@ pub fn republish_replayer_samples(rack: &Rack, rate: f32, data_dir: &Path) -> Ve
             | DeviceKind::Junior
             | DeviceKind::Texzy
             | DeviceKind::Ceazy
+            | DeviceKind::Corgy
             | DeviceKind::Chopper => continue,
         }
         let Some(name) = device
@@ -4546,6 +4622,7 @@ pub fn fill_chopper_breaks(rack: &Rack, rate: f32, data_dir: &Path) -> Vec<Strin
             | DeviceKind::Junior
             | DeviceKind::Texzy
             | DeviceKind::Ceazy
+            | DeviceKind::Corgy
             | DeviceKind::RePlayer => continue,
         }
         let Some(name) = device.state.want_chopper_break() else {
@@ -4589,6 +4666,7 @@ pub fn republish_chopper_breaks(rack: &Rack, rate: f32, data_dir: &Path) -> Vec<
             | DeviceKind::Junior
             | DeviceKind::Texzy
             | DeviceKind::Ceazy
+            | DeviceKind::Corgy
             | DeviceKind::RePlayer => continue,
         }
         let brk = device.state.chopper_break();
@@ -4854,6 +4932,13 @@ pub struct SavedCeazyBank {
     pub voices: Vec<acid_core::ceazy::PackedCeazyVoice>,
 }
 
+/// One imported CORGY SysEx bank as stored under `<data>/corgy/<name>.json`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedCorgyBank {
+    pub name: String,
+    pub voices: Vec<acid_core::corgy::PackedCorgyProgram>,
+}
+
 /// Why importing a Juno-106 `.syx` file failed.
 #[derive(Debug)]
 pub enum JunoImportError {
@@ -5086,6 +5171,88 @@ pub fn list_ceazy_banks(data_dir: &Path) -> Vec<SavedCeazyBank> {
         return Vec::new();
     };
     let mut banks: Vec<SavedCeazyBank> = entries
+        .filter_map(|entry| entry.ok())
+        .filter(|entry| entry.path().extension().and_then(|e| e.to_str()) == Some("json"))
+        .filter_map(|entry| {
+            let bytes = std::fs::read(entry.path()).ok()?;
+            serde_json::from_slice(&bytes).ok()
+        })
+        .collect();
+    banks.sort_by(|a, b| a.name.cmp(&b.name));
+    banks
+}
+
+/// Why importing an M1 `.syx` file failed.
+#[derive(Debug)]
+pub enum CorgyImportError {
+    Read(std::io::Error),
+    Parsed(acid_core::corgy::SysexError),
+    Name,
+    Write(std::io::Error),
+}
+
+impl std::fmt::Display for CorgyImportError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            CorgyImportError::Read(error) => write!(f, "could not read the file: {error}"),
+            CorgyImportError::Parsed(error) => write!(f, "{error}"),
+            CorgyImportError::Name => write!(f, "the file name has no usable bank name"),
+            CorgyImportError::Write(error) => {
+                write!(f, "could not save the imported bank: {error}")
+            }
+        }
+    }
+}
+impl std::error::Error for CorgyImportError {}
+
+/// The directory imported CORGY banks live in, `<data>/corgy`.
+pub fn corgy_banks_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join("corgy")
+}
+
+fn unique_corgy_bank_name(dir: &Path, wanted: &str) -> String {
+    let mut candidate = wanted.to_string();
+    let mut number = 2usize;
+    while dir.join(format!("{candidate}.json")).exists() {
+        candidate = format!("{wanted} {number}");
+        number += 1;
+    }
+    candidate
+}
+
+/// Import an M1 `.syx` file into the user CORGY bank folder. A taken name lands beside it; nothing is overwritten.
+pub fn import_corgy_sysex(
+    data_dir: &Path,
+    source: &Path,
+) -> Result<SavedCorgyBank, CorgyImportError> {
+    let bytes = std::fs::read(source).map_err(CorgyImportError::Read)?;
+    let parsed = acid_core::corgy::parse_sysex(&bytes).map_err(CorgyImportError::Parsed)?;
+    let stem = source
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .and_then(crate::patch_library::name_from_stem)
+        .ok_or(CorgyImportError::Name)?;
+    let dir = corgy_banks_dir(data_dir);
+    std::fs::create_dir_all(&dir).map_err(CorgyImportError::Write)?;
+    let name = unique_corgy_bank_name(&dir, &stem);
+    let bank = SavedCorgyBank {
+        name: name.clone(),
+        voices: parsed.programs,
+    };
+    let bytes = serde_json::to_vec_pretty(&bank)
+        .map_err(|error| CorgyImportError::Write(std::io::Error::other(error)))?;
+    write_atomic(&dir.join(format!("{name}.json")), &bytes)
+        .map_err(|error| CorgyImportError::Write(std::io::Error::other(error)))?;
+    Ok(bank)
+}
+
+/// Every stored user CORGY bank, ordered by name.
+pub fn list_corgy_banks(data_dir: &Path) -> Vec<SavedCorgyBank> {
+    let dir = corgy_banks_dir(data_dir);
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut banks: Vec<SavedCorgyBank> = entries
         .filter_map(|entry| entry.ok())
         .filter(|entry| entry.path().extension().and_then(|e| e.to_str()) == Some("json"))
         .filter_map(|entry| {

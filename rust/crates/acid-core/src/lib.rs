@@ -5,6 +5,7 @@ pub mod cab;
 pub mod ceazy;
 pub mod chopper;
 pub mod clock;
+pub mod corgy;
 pub mod drive;
 pub mod drums;
 pub mod effect;

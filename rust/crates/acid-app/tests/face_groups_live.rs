@@ -392,6 +392,7 @@ fn the_patch_select_sits_between_the_performance_clusters_and_opens_the_card() {
         DeviceKind::Fm,
         DeviceKind::Junior,
         DeviceKind::Ceazy,
+        DeviceKind::Corgy,
     ] {
         let (mut panel, shared) = face(kind);
         let ctx = Context::default();
@@ -426,6 +427,7 @@ fn the_patch_select_sits_between_the_performance_clusters_and_opens_the_card() {
             DeviceKind::Fm => assert!(panel.patch_card.open, "FM patch card opens"),
             DeviceKind::Junior => assert!(panel.patch_card.open, "Junior patch card opens"),
             DeviceKind::Ceazy => assert!(panel.patch_card.open, "CEAZY patch card opens"),
+            DeviceKind::Corgy => assert!(panel.patch_card.open, "CORGY patch card opens"),
             DeviceKind::Acid
             | DeviceKind::Drums
             | DeviceKind::PolySampler

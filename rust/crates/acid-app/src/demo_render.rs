@@ -151,6 +151,7 @@ fn render_rack(rack: &Rack, demo: &Demo) -> Rendered {
                 | DeviceKind::Junior
                 | DeviceKind::Texzy
                 | DeviceKind::Ceazy
+                | DeviceKind::Corgy
                 | DeviceKind::RePlayer
                 | DeviceKind::Chopper => {
                     device.state.set_pattern(Arc::new(line.notes_from_steps()))

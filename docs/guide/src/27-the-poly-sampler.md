@@ -34,7 +34,7 @@ CHOPPER has its own key and `DRUMS` is unaffected. What differs is the
 pattern: a `POLYSAMPLER` plays **notes** with a start, a duration in whole grid cells, a pitch, a velocity and an accent, and
 its middle band shows a mini preview of those notes instead of the step row. The `ROLL` key switches the middle bands to the
 full roll; click the mini preview and it opens the roll too. `ROLL` and `MIX` are alternative faces over the same bands:
-opening one closes the other, and the `ROLL` key is lit while the roll is up. The `ROLL` key also appears on the `FM`, `JUNIOR`, `TEXZY`, `RE-PLAYER`, `CHOPPER` and `CEAZY` faces, which share the roll ([`28-the-fm-machine`](28-the-fm-machine.md), [`31-the-junior`](31-the-junior.md), [`32-the-texzy`](32-the-texzy.md), [`35-the-re-player`](35-the-re-player.md), [`36-the-chopper`](36-the-chopper.md), [`37-the-ceazy`](37-the-ceazy.md)).
+opening one closes the other, and the `ROLL` key is lit while the roll is up. The `ROLL` key also appears on the `FM`, `JUNIOR`, `TEXZY`, `RE-PLAYER`, `CHOPPER`, `CEAZY` and `CORGY` faces, which share the roll ([`28-the-fm-machine`](28-the-fm-machine.md), [`31-the-junior`](31-the-junior.md), [`32-the-texzy`](32-the-texzy.md), [`35-the-re-player`](35-the-re-player.md), [`36-the-chopper`](36-the-chopper.md), [`37-the-ceazy`](37-the-ceazy.md), [`38-the-corgy`](38-the-corgy.md)).
 
 A `POLYSAMPLER` is a pitched track too, so its two track slots can hold the audio effects or the three MIDI effects; its
 roll notes, whole-cell lengths and live keys feed them just as the 303's steps do ([`25-the-effects`](25-the-effects.md)).
@@ -110,7 +110,7 @@ the bar keeps counting across the loop. **While a sequence note is still held, i
 suppressed**, so a note longer than the bar holds through the loop instead of being struck again when the bar wraps. A note
 exactly one bar long releases just before its next start, so it still starts on every bar; a different note at the same
 column still starts; and a release tail after the gate has closed does not suppress anything. The same rule runs on every
-roll face — `POLYSAMPLER`, `FM`, `JUNIOR`, `TEXZY`, `RE-PLAYER`, `CHOPPER` and `CEAZY` — and on the MIDI-effect path. Two overlapping notes on the
+roll face — `POLYSAMPLER`, `FM`, `JUNIOR`, `TEXZY`, `RE-PLAYER`, `CHOPPER`, `CEAZY` and `CORGY` — and on the MIDI-effect path. Two overlapping notes on the
 same pitch take two voices, so each ends on its own schedule; a new note does not cut a held note of another pitch. The
 eleventh simultaneous voice steals the quietest, and the oldest if they tie. Under `REVERSE` a note starts when its own
 start column reaches the sounding step and lasts its length in playback steps from there. Roll notes do not carry `SLIDE`;

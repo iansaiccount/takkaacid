@@ -9,6 +9,7 @@ use std::sync::atomic::{
 use std::sync::{Arc, Mutex};
 
 use crate::ceazy_banks::CeazyVoice;
+use crate::corgy_banks::CorgyVoice;
 use crate::device::DeviceKind;
 use crate::drum_dial::Dial;
 use crate::effects::{EffectKind, Routing};
@@ -695,7 +696,8 @@ pub fn default_stretch_live(kind: DeviceKind) -> bool {
         | DeviceKind::Fm
         | DeviceKind::Junior
         | DeviceKind::Texzy
-        | DeviceKind::Ceazy => false,
+        | DeviceKind::Ceazy
+        | DeviceKind::Corgy => false,
     }
 }
 
@@ -882,6 +884,14 @@ pub struct SharedState {
     want_ceazy_patch: Mutex<Option<CeazyVoice>>,
     /// The bank-qualified CEAZY voice last published into `ceazy_patch`; saved documents keep its bank.
     ceazy_voice: Mutex<Option<CeazyVoice>>,
+    /// The CORGY patch a `DeviceKind::Corgy` device plays (the CORGY voice is its own patch, like CEAZY's).
+    pub corgy_patch: ArcSwapOption<acid_core::corgy::CorgyPatch>,
+    /// The CORGY voice this device is meant to play, by bank and name, until the UI thread resolves it.
+    want_corgy_patch: Mutex<Option<CorgyVoice>>,
+    /// The bank-qualified CORGY voice last published into `corgy_patch`; saved documents keep its bank.
+    corgy_voice: Mutex<Option<CorgyVoice>>,
+    /// The decoded CORGY sample bank this device plays, published once the sample rate is known.
+    pub corgy_bank: ArcSwapOption<acid_core::corgy::CorgyBank>,
     /// The RE-PLAYER's one sample, named and length-stamped. `None` until a file is loaded: a new device is silent.
     replayer: ArcSwapOption<RePlayerSound>,
     /// The sample name this device is meant to play, until the frame that knows the rate decodes it.
@@ -1006,6 +1016,8 @@ impl SharedState {
             | DeviceKind::Chopper => AmpEnvSettings::sampler_launch(),
             // A fresh CEAZY device starts equal to `CEAZY INIT`'s seed so its 8-step DCA envelope plays from frame one.
             DeviceKind::Ceazy => crate::ceazy_patches::takka_first().amp_env(),
+            // A fresh CORGY device starts equal to `CORGY INIT`'s seed so its native VDA EG plays from frame one.
+            DeviceKind::Corgy => crate::corgy_patches::takka_first().amp_env(),
             DeviceKind::Fm
             | DeviceKind::Texzy
             | DeviceKind::Acid
@@ -1029,7 +1041,8 @@ impl SharedState {
             | DeviceKind::Texzy
             | DeviceKind::RePlayer
             | DeviceKind::Chopper
-            | DeviceKind::Ceazy => (ArcSwapOption::empty(), None),
+            | DeviceKind::Ceazy
+            | DeviceKind::Corgy => (ArcSwapOption::empty(), None),
         };
         // A TEXZY device opens on its init voice, as a Junior opens on `JUNIOR INIT`: its patch is code, so a machine added
         // from the picker is audible at once. Every other kind starts with no TEXZY patch at all.
@@ -1047,7 +1060,8 @@ impl SharedState {
             | DeviceKind::Junior
             | DeviceKind::RePlayer
             | DeviceKind::Chopper
-            | DeviceKind::Ceazy => (ArcSwapOption::empty(), None),
+            | DeviceKind::Ceazy
+            | DeviceKind::Corgy => (ArcSwapOption::empty(), None),
         };
         // A CEAZY device opens on the starter bank's first voice (`CEAZY INIT`), as a Junior opens on `JUNIOR INIT` and a
         // TEXZY on `TEXZY INIT`: its patch is code, so a machine added from the picker is audible at once.
@@ -1065,7 +1079,26 @@ impl SharedState {
             | DeviceKind::Junior
             | DeviceKind::Texzy
             | DeviceKind::RePlayer
-            | DeviceKind::Chopper => (ArcSwapOption::empty(), None),
+            | DeviceKind::Chopper
+            | DeviceKind::Corgy => (ArcSwapOption::empty(), None),
+        };
+        // A CORGY device opens on the starter bank's first voice (`CORGY INIT`), as a CEAZY opens on `CEAZY INIT`.
+        let (corgy_patch, corgy_voice) = match kind {
+            DeviceKind::Corgy => {
+                let patch = crate::corgy_patches::takka_first();
+                let voice = CorgyVoice::takka(patch.name.clone());
+                (ArcSwapOption::new(Some(patch)), Some(voice))
+            }
+            DeviceKind::Acid
+            | DeviceKind::Drums
+            | DeviceKind::Sampler
+            | DeviceKind::PolySampler
+            | DeviceKind::Fm
+            | DeviceKind::Junior
+            | DeviceKind::Texzy
+            | DeviceKind::RePlayer
+            | DeviceKind::Chopper
+            | DeviceKind::Ceazy => (ArcSwapOption::empty(), None),
         };
         Arc::new(Self {
             kind,
@@ -1124,6 +1157,10 @@ impl SharedState {
             ceazy_patch,
             want_ceazy_patch: Mutex::new(None),
             ceazy_voice: Mutex::new(ceazy_voice),
+            corgy_patch,
+            want_corgy_patch: Mutex::new(None),
+            corgy_voice: Mutex::new(corgy_voice),
+            corgy_bank: ArcSwapOption::empty(),
             replayer: ArcSwapOption::empty(),
             want_replayer_sound: Mutex::new(None),
             replayer_start: AtomicF32::new(0.0),
@@ -1583,6 +1620,69 @@ impl SharedState {
         };
         edit(&mut patch);
         self.ceazy_patch.store(Some(Arc::new(patch)));
+    }
+
+    /// The CORGY patch a CORGY device plays, if one has been resolved.
+    pub fn corgy_patch(&self) -> Option<Arc<acid_core::corgy::CorgyPatch>> {
+        self.corgy_patch.load_full()
+    }
+
+    /// The bank-qualified CORGY voice a document or a pick asked for.
+    pub fn want_corgy_patch(&self) -> Option<CorgyVoice> {
+        self.want_corgy_patch
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
+    /// The bank-qualified CORGY voice last published into `corgy_patch`.
+    pub fn corgy_voice(&self) -> Option<CorgyVoice> {
+        self.corgy_voice
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()
+    }
+
+    /// Ask for a CORGY voice by bank and name; `None` means the starter bank's first voice.
+    pub fn set_want_corgy_patch(&self, voice: Option<CorgyVoice>) {
+        *self
+            .want_corgy_patch
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = voice;
+    }
+
+    /// Publish a resolved CORGY voice and its bank-qualified identity together, seeding the shared `ADSR` box from the
+    /// resolved patch's OSC1 VDA envelope — the pick path. A saved-voice resolve in `fill_if_silent_with` preserves the
+    /// device's already-applied `amp_env` instead.
+    pub fn set_corgy_patch(&self, patch: Arc<acid_core::corgy::CorgyPatch>, voice: CorgyVoice) {
+        self.amp_env.set(patch.amp_env());
+        self.corgy_patch.store(Some(patch));
+        *self
+            .corgy_voice
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(voice);
+    }
+
+    /// Edit the live CORGY patch and publish a fresh `Arc` so the audio thread adopts it.
+    ///
+    /// Keep the voice identity: a turn of a dial changes the sound, not which bank voice is loaded.
+    pub fn edit_corgy(&self, edit: impl FnOnce(&mut acid_core::corgy::CorgyPatch)) {
+        let mut patch = match self.corgy_patch() {
+            Some(patch) => (*patch).clone(),
+            None => acid_core::corgy::default_patch(),
+        };
+        edit(&mut patch);
+        self.corgy_patch.store(Some(Arc::new(patch)));
+    }
+
+    /// The published CORGY sample bank, or `None` until the frame that knows the sample rate fills it.
+    pub fn corgy_bank(&self) -> Option<Arc<acid_core::corgy::CorgyBank>> {
+        self.corgy_bank.load_full()
+    }
+
+    /// Publish the decoded CORGY sample bank for the audio thread to adopt.
+    pub fn set_corgy_bank(&self, bank: Arc<acid_core::corgy::CorgyBank>) {
+        self.corgy_bank.store(Some(bank));
     }
 
     /// The RE-PLAYER's published sound, read like [`SharedState::patch`]: one owned `Arc` out of the swap, so the audio
@@ -2394,7 +2494,8 @@ mod tests {
             | DeviceKind::Texzy
             | DeviceKind::RePlayer
             | DeviceKind::Chopper
-            | DeviceKind::Ceazy => true,
+            | DeviceKind::Ceazy
+            | DeviceKind::Corgy => true,
         }) {
             let state = SharedState::for_kind(kind);
             assert!(

@@ -706,8 +706,8 @@ done
 for chopper_page in src/18-a-rack-of-devices.md src/05-the-three-cards.md src/20-reference.md src/02-install.md; do
   grep -qF '`CHOPPER`' "$chopper_page" || { echo "$chopper_page omits the CHOPPER"; exit 1; }
 done
-grep -qF '`CHOPPER` and `CEAZY` — and a click puts the new machine' src/18-a-rack-of-devices.md || {
-  echo "page 18 picker list omits CHOPPER/CEAZY"; exit 1;
+grep -qF '`CHOPPER`, `CEAZY` and `CORGY` — and a click puts the new machine' src/18-a-rack-of-devices.md || {
+  echo "page 18 picker list omits CHOPPER/CEAZY/CORGY"; exit 1;
 }
 grep -qF '[`36-the-chopper`](36-the-chopper.md) the ninth' src/18-a-rack-of-devices.md || {
   echo "page 18 does not link the ninth kind"; exit 1;
@@ -1007,7 +1007,7 @@ for fact in \
   'per-device `RANDOM` settings default to `50%`, `CHROM` and `POLY`' \
   'sits at the bottom-left of the heading column under the `RANDOM` title' \
   'reading `POLY` (unlit, the default) or `MONO` (lit)' \
-  'On the six chord-generating faces (`POLYSAMPLER`, `FM`, `JUNIOR`, `TEXZY`, `RE-PLAYER` and `CEAZY`)' \
+  'On the seven chord-generating faces (`POLYSAMPLER`, `FM`, `JUNIOR`, `TEXZY`, `RE-PLAYER`, `CEAZY` and `CORGY`)' \
   'There is no mode key on `ACID`, `SAMPLER`, `DRUMS` or `CHOPPER`' \
   'toggles the mode and marks the session unsaved' \
   '2 chords below 1/3, 4 below 2/3, then 8 up to the grid size at 100%' \
@@ -1084,13 +1084,13 @@ for ceazy in '`CEAZY`' 'tenth kind of device' '`CEAZY INIT`' '`CEAZY PATCH`' '`T
   grep -qF -- "$ceazy" <(tr '\n' ' ' < src/37-the-ceazy.md) || { echo "page 37 lost the CEAZY fact: $ceazy"; exit 1; }
 done
 for ceazy_book in '`37-the-ceazy`' '`ceazy/<name>.json`' 'tenth kind' 'a tenth' \
-                   'six chord-generating' 'offered on the six chord-generating faces' '`CEAZY`'; do
+                   'seven chord-generating' 'offered on the seven chord-generating faces' '`CEAZY`'; do
   grep -qF -- "$ceazy_book" "$flat" || { echo "the guide never says: $ceazy_book"; exit 1; }
 done
 for ceazy_page in src/18-a-rack-of-devices.md src/05-the-three-cards.md src/20-reference.md src/02-install.md; do
   grep -qF '`CEAZY`' "$ceazy_page" || { echo "$ceazy_page omits the CEAZY"; exit 1; }
 done
-grep -qF '`CHOPPER` and `CEAZY` — and a click puts the new machine' src/18-a-rack-of-devices.md || {
+grep -qF '`CHOPPER`, `CEAZY` and `CORGY` — and a click puts the new machine' src/18-a-rack-of-devices.md || {
   echo "page 18 picker list omits CEAZY"; exit 1;
 }
 grep -qF '[`37-the-ceazy`](37-the-ceazy.md) the tenth' src/18-a-rack-of-devices.md || {
@@ -1100,7 +1100,9 @@ grep -qF '**The CEAZY'"'"'s face.**' src/20-reference.md || { echo "page 20 lost
 grep -qF '`CEAZY` is the tenth kind' src/20-reference.md || { echo "page 20 does not call CEAZY the tenth kind"; exit 1; }
 grep -qF '`ceazy/<name>.json`' src/20-reference.md || { echo "page 20 files table omits ceazy banks"; exit 1; }
 grep -qF '`ceazy/`' src/02-install.md || { echo "page 2 omits the ceazy bank folder"; exit 1; }
+gone_re 'ten kinds' "the guide counts the device kinds short again"
 gone_re 'nine kinds' "the guide counts the device kinds short again"
+gone_re 'six chord' "the guide counts the chord-generating faces short again"
 gone_re 'five chord' "the guide counts the chord-generating faces short again"
 gone 'a CC0 CZ bank exists' "the guide claims a CC0 CZ bank exists"
 gone 'bundles a community CZ bank' "the guide says a community CZ bank ships"
@@ -1110,4 +1112,64 @@ gone 'CEAZY dials are learnable' "the guide claims CEAZY dials are learnable"
 gone 'CEAZY keys are learnable' "the guide claims CEAZY keys are learnable"
 gone 'CEAZY controls are learnable' "the guide claims CEAZY controls are learnable"
 gone 'CEAZY-specific controls are learnable' "the guide claims CEAZY-specific controls are learnable"
+
+# Phase 64: the CORGY is the eleventh device kind — an M1-inspired PCM workstation voice with two oscillators,
+# single 16 / double 8 voices, a non-resonant VDF, 6-stage EGs, pitch/VDF MGs, a self-authored TakkaCorgy 32-program
+# bank and a hybrid self-authored + CC0 sample bank (CREDITS, no Korg ROM/factory data), and M1 program SysEx import
+# (0x40/0x4C/0x50, 7-in-8 packing, unique fallback names). The chord-face count moved from six to seven, MIDI learn
+# for the Corgy-specific controls is deferred, save version 58 carries its bank and voice, and the gone guards keep
+# the retired six-face, ten-kind, learnable and Korg-factory claims out.
+for corgy in '`CORGY`' 'eleventh kind of device' '`CORGY INIT`' '`CORGY PATCH`' '`TakkaCorgy`' \
+             '`HOUSE ORG`' '`PIANO STAB`' '`STARFIELD`' '32-program starter bank' \
+             '`CUTOFF`' '`VDF EG`' '`KEY TRACK`' '`VEL SENS`' '`P MG INT`' '`V MG INT`' '`MODE`' \
+             '`SINGLE`' '`DOUBLE`' 'sixteen voices' 'eight voices' \
+             '`ADSR`' '`ATTACK`' '`DECAY`' '`SUSTAIN`' '`RELEASE`' \
+             '`OSC`' '`MOD`' '`OSC 1`' '`OSC 2`' '`INTERVAL`' '`MONO`' '`HOLD`' \
+             '`OCT 1`' '`OCT 2`' '`DETUNE`' '`P SYNC`' '`V SYNC`' \
+             'live VDA macro' 'OSC 1 VDA envelope seeds the box' '6-stage VDA' 'non-resonant' 'two-pole low-pass VDF' \
+             '6-stage EG' 'pitch EG' 'pitch/VDF modulation' 'no `RESONANCE`' \
+             'patch-only' 'raw drums-mode' 'last-note priority' \
+             'self-authored procedural PCM' 'CC0 recordings' '`kits/samples`' '`808` kit' \
+             'corgy_banks/CREDITS.md' 'not affiliated with, endorsed by' 'No Korg ROM samples' \
+             '`IMPORT SYSEX`' '`0x40` program dump' '`0x4C` all-program dump' '`0x50` all-data dump' \
+             '7-in-8' 'Korg' '`0x42`' '`0x19`' 'concatenated' 'upper-cased and sanitised' '`MY LEAD 2`' \
+             'M1 - Factory Preload Data' 'M1_Preload.zip' 'Loading Korg' \
+             'https://www.korg.com/us/support/download/software/1/139/3374/' \
+             'Software Licensing Agreement' 'original purchaser' 'single computer' 'one person at a time' \
+             'derivative works based on the data file' \
+             '`VOICE nn`' '<data>/corgy/<name>.json' 'imported N CORGY voices from <bank>' \
+             'not learnable' 'deferred and not yet offered' 'no shipped controller template maps them' \
+             'Save version' '58' '`AMP ATTACK`'; do
+  grep -qF -- "$corgy" <(tr '\n' ' ' < src/38-the-corgy.md) || { echo "page 38 lost the CORGY fact: $corgy"; exit 1; }
+done
+for corgy_book in '`38-the-corgy`' '`corgy/<name>.json`' 'eleventh kind' 'seven chord-generating' \
+                   'eleven machine kinds' '`CORGY`'; do
+  grep -qF -- "$corgy_book" "$flat" || { echo "the guide never says: $corgy_book"; exit 1; }
+done
+for corgy_page in src/18-a-rack-of-devices.md src/05-the-three-cards.md src/20-reference.md src/02-install.md; do
+  grep -qF '`CORGY`' "$corgy_page" || { echo "$corgy_page omits the CORGY"; exit 1; }
+done
+grep -qF '`CHOPPER`, `CEAZY` and `CORGY` — and a click puts the new machine' src/18-a-rack-of-devices.md || {
+  echo "page 18 picker list omits CORGY"; exit 1;
+}
+grep -qF '[`38-the-corgy`](38-the-corgy.md) the eleventh' src/18-a-rack-of-devices.md || {
+  echo "page 18 does not link the eleventh kind"; exit 1;
+}
+grep -qF "**The CORGY's face.**" src/20-reference.md || { echo "page 20 lost the CORGY face"; exit 1; }
+grep -qF '`CORGY` is the eleventh kind' src/20-reference.md || { echo "page 20 does not call CORGY the eleventh kind"; exit 1; }
+grep -qF '`corgy/<name>.json`' src/20-reference.md || { echo "page 20 files table omits corgy banks"; exit 1; }
+grep -qF '`corgy/`' src/02-install.md || { echo "page 2 omits the corgy bank folder"; exit 1; }
+gone_re 'ten kinds' "the guide counts the device kinds short again"
+gone_re 'six chord' "the guide counts the chord-generating faces short again"
+gone 'bundles Korg factory programs' "the guide says Korg factory programs are bundled"
+gone 'ships Korg factory programs' "the guide says Korg factory programs are shipped"
+gone 'includes Korg factory programs' "the guide says Korg factory programs are included"
+gone 'bundles Korg ROM samples' "the guide says Korg ROM samples are bundled"
+gone 'ships Korg ROM samples' "the guide says Korg ROM samples are shipped"
+gone 'includes Korg ROM samples' "the guide says Korg ROM samples are included"
+gone 'a Korg factory bank ships' "the guide says a Korg factory bank ships"
+gone 'CORGY dials are learnable' "the guide claims CORGY dials are learnable"
+gone 'CORGY keys are learnable' "the guide claims CORGY keys are learnable"
+gone 'CORGY controls are learnable' "the guide claims CORGY controls are learnable"
+gone 'CORGY-specific controls are learnable' "the guide claims CORGY-specific controls are learnable"
 echo "guide: ok"

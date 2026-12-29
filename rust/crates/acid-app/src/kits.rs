@@ -132,6 +132,15 @@ pub fn factory_sample_bytes() -> usize {
         .sum()
 }
 
+/// The WAV bytes of one voice of a factory kit, by the kit's name and drum voice.
+///
+/// The one way a second machine (CORGY's 808 percussion multisounds) reuses the CC0 recordings this module
+/// already carries, rather than repeating their `include_bytes!` paths.
+pub fn factory_voice_bytes(kit_name: &str, drum: Drum) -> Option<&'static [u8]> {
+    let kit = FACTORY.iter().find(|kit| kit.name == kit_name)?;
+    kit.voices.get(drum.index()).map(|voice| voice.wav)
+}
+
 /// Whether this is the kit a drum machine arrives on rather than a kit anybody chose: `Init` is reserved, and it holds sixteen
 /// voices and **no samples at all**. A *player's* kit can also decode to nothing — a folder whose WAVs are missing loads with a
 /// problem per voice, by design — so "all samples empty" alone would take that kit away from them; the name is what tells the

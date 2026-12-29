@@ -10,6 +10,7 @@ pub mod ceazy_panel;
 pub mod chopper_panel;
 pub mod clear;
 pub mod controls;
+pub mod corgy_panel;
 pub mod device_box;
 pub mod device_card;
 pub mod dispatch;
@@ -317,6 +318,8 @@ pub struct PanelState {
     pub junior_knobs: [f32; crate::junior_knobs::JuniorKnob::ALL.len()],
     /// The eleven CEAZY dial positions, in `CeazyKnob::ALL` order, mirrored from the CEAZY patch.
     pub ceazy_knobs: [f32; crate::ceazy_knobs::CeazyKnob::ALL.len()],
+    /// The seven CORGY dial positions, in `CorgyKnob::ALL` order, mirrored from the CORGY patch.
+    pub corgy_knobs: [f32; crate::corgy_knobs::CorgyKnob::ALL.len()],
     /// The four amp-envelope positions, left to right, mirrored from the selected machine's state.
     pub amp_env: [f32; crate::amp_env::AmpEnvControl::ALL.len()],
     /// The pattern to draw in the step row.
@@ -616,6 +619,7 @@ impl Default for PanelState {
             knobs: [0.5; Knob::ALL.len()],
             junior_knobs: [0.5; crate::junior_knobs::JuniorKnob::ALL.len()],
             ceazy_knobs: [0.5; crate::ceazy_knobs::CeazyKnob::ALL.len()],
+            corgy_knobs: [0.5; crate::corgy_knobs::CorgyKnob::ALL.len()],
             amp_env: [0.0; crate::amp_env::AmpEnvControl::ALL.len()],
             pattern: Arc::new(Pattern::empty()),
             pattern_id: PatternId { bank: 0, number: 0 },
@@ -750,6 +754,7 @@ pub fn selector_ids(kind: crate::device::DeviceKind) -> &'static [&'static str] 
             ceazy_panel::DCW_KEY_SELECTOR_ID,
             ceazy_panel::LINE_SELECTOR_ID,
         ],
+        crate::device::DeviceKind::Corgy => &[corgy_panel::MODE_SELECTOR_ID],
     }
 }
 
@@ -1285,6 +1290,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             | crate::device::DeviceKind::Junior
             | crate::device::DeviceKind::Texzy
             | crate::device::DeviceKind::Ceazy
+            | crate::device::DeviceKind::Corgy
             | crate::device::DeviceKind::RePlayer
             | crate::device::DeviceKind::Chopper => {
                 if !roll_open || state.a_card_is_up() {
@@ -1370,6 +1376,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         | crate::device::DeviceKind::Junior
         | crate::device::DeviceKind::Texzy
         | crate::device::DeviceKind::Ceazy
+        | crate::device::DeviceKind::Corgy
         | crate::device::DeviceKind::RePlayer
         | crate::device::DeviceKind::Chopper => {}
     }
@@ -1582,6 +1589,9 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             }
             crate::device::DeviceKind::Ceazy => {
                 ceazy_panel::draw(state, shared, ui, &l, s, p);
+            }
+            crate::device::DeviceKind::Corgy => {
+                corgy_panel::draw(state, shared, ui, &l, s, p);
             }
         }
     }
@@ -2147,6 +2157,19 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             }
         }
     }
+    // The CORGY card is the CORGY machine's, over the same shared card state and geometry.
+    if matches!(state.showing_kind(), crate::device::DeviceKind::Corgy)
+        && let Some(answer) = corgy_panel::patch_card(ui, state, shared, l.panel, s)
+    {
+        match answer {
+            corgy_panel::CardAnswer::Play(voice) => {
+                state.device_request = Some(crate::device::Request::SetCorgyPatch(voice));
+            }
+            corgy_panel::CardAnswer::ImportSysex => {
+                state.device_request = Some(crate::device::Request::ImportCorgySysex);
+            }
+        }
+    }
     // The RE-PLAYER's sample card sits over the panel like the sampler's cards: its answers are the LOAD door and the
     // two in-place normalise actions, routed to `main` for the device the card is about.
     if matches!(state.showing_kind(), crate::device::DeviceKind::RePlayer)
@@ -2282,6 +2305,7 @@ fn kind_answers_keys(kind: crate::device::DeviceKind) -> bool {
         | crate::device::DeviceKind::Junior
         | crate::device::DeviceKind::Texzy
         | crate::device::DeviceKind::Ceazy
+        | crate::device::DeviceKind::Corgy
         | crate::device::DeviceKind::RePlayer
         | crate::device::DeviceKind::Chopper => true,
         crate::device::DeviceKind::Drums => false,
@@ -2408,6 +2432,7 @@ fn walk_after_release(state: &mut PanelState, kind: crate::device::DeviceKind, k
         | crate::device::DeviceKind::Junior
         | crate::device::DeviceKind::Texzy
         | crate::device::DeviceKind::Ceazy
+        | crate::device::DeviceKind::Corgy
         | crate::device::DeviceKind::RePlayer
         | crate::device::DeviceKind::Chopper => {
             if state.roll && !state.mixer && !state.a_card_is_up() {
@@ -2488,6 +2513,7 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
         | crate::device::DeviceKind::Junior
         | crate::device::DeviceKind::Texzy
         | crate::device::DeviceKind::Ceazy
+        | crate::device::DeviceKind::Corgy
         | crate::device::DeviceKind::RePlayer
         | crate::device::DeviceKind::Chopper => state.roll && !state.mixer,
         crate::device::DeviceKind::Acid | crate::device::DeviceKind::Sampler => true,
@@ -2544,6 +2570,7 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
                                     | crate::device::DeviceKind::Junior
                                     | crate::device::DeviceKind::Texzy
                                     | crate::device::DeviceKind::Ceazy
+                                    | crate::device::DeviceKind::Corgy
                                     | crate::device::DeviceKind::RePlayer
                                     | crate::device::DeviceKind::Chopper => {
                                         roll::step_press(
@@ -2625,6 +2652,7 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
                             | crate::device::DeviceKind::Junior
                             | crate::device::DeviceKind::Texzy
                             | crate::device::DeviceKind::Ceazy
+                            | crate::device::DeviceKind::Corgy
                             | crate::device::DeviceKind::RePlayer
                             | crate::device::DeviceKind::Chopper => {
                                 roll::apply_key(roll::KeyAction::Delete, state, shared);
@@ -2923,5 +2951,9 @@ mod tests {
             "the chopper face owns the SPEED selector's id"
         );
         assert!(selector_ids(crate::device::DeviceKind::RePlayer).is_empty());
+        assert_eq!(
+            selector_ids(crate::device::DeviceKind::Corgy),
+            &[corgy_panel::MODE_SELECTOR_ID]
+        );
     }
 }

@@ -19,7 +19,7 @@ mod common;
 use common::*;
 
 /// Every non-drum face draws the three-box band.
-const NON_DRUM: [DeviceKind; 9] = [
+const NON_DRUM: [DeviceKind; 10] = [
     DeviceKind::Acid,
     DeviceKind::Sampler,
     DeviceKind::PolySampler,
@@ -29,6 +29,7 @@ const NON_DRUM: [DeviceKind; 9] = [
     DeviceKind::Ceazy,
     DeviceKind::RePlayer,
     DeviceKind::Chopper,
+    DeviceKind::Corgy,
 ];
 
 fn learn_centre() -> Pos2 {
@@ -140,6 +141,7 @@ fn the_patch_heading_sits_in_the_top_row_and_opens_the_card() {
         DeviceKind::Junior,
         DeviceKind::Texzy,
         DeviceKind::Ceazy,
+        DeviceKind::Corgy,
         DeviceKind::RePlayer,
         DeviceKind::Chopper,
     ] {
@@ -169,7 +171,11 @@ fn the_patch_heading_sits_in_the_top_row_and_opens_the_card() {
                     "{kind:?}: the heading opens the sampler card"
                 );
             }
-            DeviceKind::Fm | DeviceKind::Junior | DeviceKind::Texzy | DeviceKind::Ceazy => {
+            DeviceKind::Fm
+            | DeviceKind::Junior
+            | DeviceKind::Texzy
+            | DeviceKind::Ceazy
+            | DeviceKind::Corgy => {
                 assert!(
                     panel.patch_card.open,
                     "{kind:?}: the heading opens the patch card"
@@ -472,7 +478,11 @@ fn the_device_box_fits_at_every_scale_and_clears_its_neighbours() {
                         );
                     }
                 }
-                DeviceKind::Fm | DeviceKind::Junior | DeviceKind::Texzy | DeviceKind::Ceazy => {
+                DeviceKind::Fm
+                | DeviceKind::Junior
+                | DeviceKind::Texzy
+                | DeviceKind::Ceazy
+                | DeviceKind::Corgy => {
                     assert!(
                         placed
                             .iter()

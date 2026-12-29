@@ -103,6 +103,7 @@ fn is_panel_key_at(
         | DeviceKind::Junior
         | DeviceKind::Texzy
         | DeviceKind::Ceazy
+        | DeviceKind::Corgy
         | DeviceKind::RePlayer
         | DeviceKind::Chopper => {
             roll && (super::roll::edit_key(key, shift).is_some() || (ctrl && matches!(key, Key::Z)))
@@ -322,6 +323,7 @@ pub fn handle(
         | DeviceKind::Junior
         | DeviceKind::Texzy
         | DeviceKind::Ceazy
+        | DeviceKind::Corgy
         | DeviceKind::RePlayer
         | DeviceKind::Chopper => {
             if panel.roll && press.ctrl && matches!(press.key, Key::Z) {
@@ -479,6 +481,7 @@ pub fn handle(
             | DeviceKind::Junior
             | DeviceKind::Texzy
             | DeviceKind::Ceazy
+            | DeviceKind::Corgy
             | DeviceKind::RePlayer
             | DeviceKind::Chopper => actions::repeat_random(panel, shared),
         },

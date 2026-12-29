@@ -71,6 +71,13 @@ pub fn read_knobs(state: &mut PanelState, shared: &SharedState, kind: DeviceKind
                 state.ceazy_knobs[knob.index()] = knob.read(shared);
             }
         }
+        // The CORGY dials are its own catalogue, not the 303's six — they drive the playing `CorgyPatch`, so they read
+        // into their own slots and leave `state.knobs` alone.
+        DeviceKind::Corgy => {
+            for knob in crate::corgy_knobs::CorgyKnob::ALL {
+                state.corgy_knobs[knob.index()] = knob.read(shared);
+            }
+        }
         DeviceKind::Drums => {}
     }
     match kind {
@@ -80,6 +87,7 @@ pub fn read_knobs(state: &mut PanelState, shared: &SharedState, kind: DeviceKind
         | DeviceKind::Junior
         | DeviceKind::Texzy
         | DeviceKind::Ceazy
+        | DeviceKind::Corgy
         | DeviceKind::RePlayer
         | DeviceKind::Chopper => {
             for control in AmpEnvControl::ALL {
@@ -207,6 +215,7 @@ pub fn step_row(
                         | DeviceKind::Junior
                         | DeviceKind::Texzy
                         | DeviceKind::Ceazy
+                        | DeviceKind::Corgy
                         | DeviceKind::RePlayer
                         | DeviceKind::Chopper => false,
                     };
@@ -273,6 +282,7 @@ pub fn step_row(
                 | DeviceKind::Junior
                 | DeviceKind::Texzy
                 | DeviceKind::Ceazy
+                | DeviceKind::Corgy
                 | DeviceKind::RePlayer
                 | DeviceKind::Chopper => false,
             };
@@ -300,6 +310,7 @@ pub fn step_row(
         | crate::device::DeviceKind::Junior
         | crate::device::DeviceKind::Texzy
         | crate::device::DeviceKind::Ceazy
+        | crate::device::DeviceKind::Corgy
         | crate::device::DeviceKind::RePlayer
         | crate::device::DeviceKind::Chopper => {
             super::roll::preview(state, shared, ui, l.steps, s, p);

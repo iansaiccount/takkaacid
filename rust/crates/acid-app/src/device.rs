@@ -31,9 +31,9 @@ pub const MAX_DEVICES: usize = 8;
 
 /// What a device is, in the catalogue the picker reads.
 ///
-/// Ten entries today — the bass, the drum machine, the sampler, the polyphonic sampler, the FM machine, the JUNIOR,
-/// the TEXZY, the RE-PLAYER, the CHOPPER and the CEAZY — and `match`es over it are written out in full on purpose: an
-/// eleventh kind has to fail to compile wherever a decision is owed.
+/// Eleven entries today — the bass, the drum machine, the sampler, the polyphonic sampler, the FM machine, the JUNIOR,
+/// the TEXZY, the RE-PLAYER, the CHOPPER, the CEAZY and the CORGY — and `match`es over it are written out in full on
+/// purpose: a twelfth kind has to fail to compile wherever a decision is owed.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum DeviceKind {
     /// The 303 clone: one voice, one bank, one shuffle.
@@ -56,6 +56,8 @@ pub enum DeviceKind {
     Chopper,
     /// The CEAZY: a Casio CZ-101 style phase-distortion poly, with two lines and eight waveforms.
     Ceazy,
+    /// The CORGY: an M1-style PCM workstation poly with two oscillators and 16/8 voices.
+    Corgy,
 }
 
 /// Which kind of roll a face's RANDOM box writes, which its hover help names. `NoBox` is the drum machine, which has
@@ -70,7 +72,7 @@ pub enum RollFace {
 
 impl DeviceKind {
     /// Every kind the picker offers, in the order it offers them.
-    pub const ALL: [DeviceKind; 10] = [
+    pub const ALL: [DeviceKind; 11] = [
         DeviceKind::Acid,
         DeviceKind::Drums,
         DeviceKind::Sampler,
@@ -81,6 +83,7 @@ impl DeviceKind {
         DeviceKind::RePlayer,
         DeviceKind::Chopper,
         DeviceKind::Ceazy,
+        DeviceKind::Corgy,
     ];
 
     /// The kind `name` names, by the caption `name()` spells — the one mapping between a catalogue entry and the word a file
@@ -105,6 +108,7 @@ impl DeviceKind {
             DeviceKind::RePlayer => "RE-PLAYER",
             DeviceKind::Chopper => "CHOPPER",
             DeviceKind::Ceazy => "CEAZY",
+            DeviceKind::Corgy => "CORGY",
         }
     }
 
@@ -124,6 +128,7 @@ impl DeviceKind {
             DeviceKind::RePlayer => false,
             DeviceKind::Chopper => false,
             DeviceKind::Ceazy => false,
+            DeviceKind::Corgy => false,
         }
     }
 
@@ -143,6 +148,7 @@ impl DeviceKind {
             DeviceKind::RePlayer => false,
             DeviceKind::Chopper => false,
             DeviceKind::Ceazy => false,
+            DeviceKind::Corgy => false,
         }
     }
 
@@ -162,6 +168,7 @@ impl DeviceKind {
             DeviceKind::RePlayer => None,
             DeviceKind::Chopper => None,
             DeviceKind::Ceazy => None,
+            DeviceKind::Corgy => None,
         }
     }
 
@@ -179,6 +186,7 @@ impl DeviceKind {
             DeviceKind::RePlayer => true,
             DeviceKind::Chopper => true,
             DeviceKind::Ceazy => true,
+            DeviceKind::Corgy => true,
         }
     }
 
@@ -193,7 +201,8 @@ impl DeviceKind {
             | DeviceKind::Junior
             | DeviceKind::Texzy
             | DeviceKind::RePlayer
-            | DeviceKind::Ceazy => RollFace::Chords,
+            | DeviceKind::Ceazy
+            | DeviceKind::Corgy => RollFace::Chords,
             DeviceKind::Drums => RollFace::NoBox,
         }
     }
@@ -221,6 +230,7 @@ impl DeviceKind {
             DeviceKind::RePlayer => true,
             DeviceKind::Chopper => true,
             DeviceKind::Ceazy => false,
+            DeviceKind::Corgy => false,
         }
     }
 
@@ -237,6 +247,7 @@ impl DeviceKind {
             DeviceKind::RePlayer => true,
             DeviceKind::Chopper => false,
             DeviceKind::Ceazy => true,
+            DeviceKind::Corgy => true,
         }
     }
 
@@ -257,6 +268,7 @@ impl DeviceKind {
             DeviceKind::RePlayer => true,
             DeviceKind::Chopper => true,
             DeviceKind::Ceazy => false,
+            DeviceKind::Corgy => false,
         }
     }
 
@@ -276,7 +288,8 @@ impl DeviceKind {
             | DeviceKind::Texzy
             | DeviceKind::RePlayer
             | DeviceKind::Chopper
-            | DeviceKind::Ceazy => count < MAX_DEVICES,
+            | DeviceKind::Ceazy
+            | DeviceKind::Corgy => count < MAX_DEVICES,
         }
     }
 }
@@ -477,7 +490,8 @@ impl Device {
             | DeviceKind::Junior
             | DeviceKind::Texzy
             | DeviceKind::RePlayer
-            | DeviceKind::Ceazy => acid_core::factory::starter().notes_from_steps(),
+            | DeviceKind::Ceazy
+            | DeviceKind::Corgy => acid_core::factory::starter().notes_from_steps(),
         }
     }
 
@@ -780,6 +794,10 @@ pub enum Request {
     SetCeazyPatch(crate::ceazy_banks::CeazyVoice),
     /// Open the Casio CZ `.syx` file dialog for the selected CEAZY device's card.
     ImportCeazySysex,
+    /// Play this bank-qualified CORGY voice on the selected CORGY device.
+    SetCorgyPatch(crate::corgy_banks::CorgyVoice),
+    /// Open the Korg M1-style `.syx` file dialog for the selected CORGY device's card.
+    ImportCorgySysex,
     /// Play the named break from the named bank (a factory genre key, or the user bank) on the selected CHOPPER. A name
     /// and a bank rather than bytes, because resolving and decoding needs the sample rate, which is `main`'s.
     SetChopperBreak { bank: String, name: String },
@@ -1767,7 +1785,8 @@ mod tests {
                 | DeviceKind::Junior
                 | DeviceKind::Texzy
                 | DeviceKind::RePlayer
-                | DeviceKind::Ceazy => true,
+                | DeviceKind::Ceazy
+                | DeviceKind::Corgy => true,
                 DeviceKind::Acid
                 | DeviceKind::Drums
                 | DeviceKind::Sampler

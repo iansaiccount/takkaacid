@@ -144,7 +144,7 @@ A note whose length passes the bar is drawn to the bar's right edge with a small
 playing past the loop point: a held note suppresses its own next start at its own column while it still runs, so a long note
 holds through the loop instead of being struck again each bar. A note exactly one bar long starts on every bar; a different
 note at the same column still starts; and a release tail after the gate has closed does not suppress anything. The rule holds
-on all roll faces — `POLYSAMPLER`, `FM`, `JUNIOR`, `TEXZY`, `RE-PLAYER`, `CHOPPER` and `CEAZY` — and on the MIDI-effect path
+on all roll faces — `POLYSAMPLER`, `FM`, `JUNIOR`, `TEXZY`, `RE-PLAYER`, `CHOPPER`, `CEAZY` and `CORGY` — and on the MIDI-effect path
 ([`27-the-poly-sampler`](27-the-poly-sampler.md)); the CHOPPER's roll shows only its slice rows
 ([`36-the-chopper`](36-the-chopper.md)). On the monophonic `RE-PLAYER` a new note takes the one voice, as above.
 

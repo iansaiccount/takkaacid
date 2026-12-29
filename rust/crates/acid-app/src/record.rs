@@ -180,6 +180,7 @@ fn poly_note_fits(kind: DeviceKind, pattern: &Pattern, event: RecordEvent) -> bo
                 | DeviceKind::Junior
                 | DeviceKind::Texzy
                 | DeviceKind::Ceazy
+                | DeviceKind::Corgy
                 | DeviceKind::Chopper
         )
     {
@@ -239,6 +240,7 @@ pub fn apply_note_event(
             | DeviceKind::Junior
             | DeviceKind::Texzy
             | DeviceKind::Ceazy
+            | DeviceKind::Corgy
             | DeviceKind::RePlayer
             | DeviceKind::Chopper => {
                 let (pitch, octave) = pitch_pair(event.note);
@@ -290,6 +292,7 @@ pub fn apply_note_event(
             | DeviceKind::Junior
             | DeviceKind::Texzy
             | DeviceKind::Ceazy
+            | DeviceKind::Corgy
             | DeviceKind::RePlayer
             | DeviceKind::Chopper => {
                 if let Some(slot) = note.slot
@@ -336,6 +339,7 @@ pub fn close_pending(
             | DeviceKind::Junior
             | DeviceKind::Texzy
             | DeviceKind::Ceazy
+            | DeviceKind::Corgy
             | DeviceKind::RePlayer
             | DeviceKind::Chopper => {
                 if let Some(slot) = pending_note.slot

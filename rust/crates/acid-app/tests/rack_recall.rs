@@ -105,6 +105,7 @@ fn a_saved_device(
         junior: Default::default(),
         texzy: Default::default(),
         ceazy: Default::default(),
+        corgy: Default::default(),
         replayer: Default::default(),
         chopper: Default::default(),
         repeat_random: Default::default(),

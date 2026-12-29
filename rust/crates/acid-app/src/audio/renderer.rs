@@ -17,6 +17,7 @@
 
 use acid_core::ceazy::{Ceazy, CeazyPatch};
 use acid_core::chopper::Chopper;
+use acid_core::corgy::{Corgy, CorgyBank, CorgyPatch};
 use acid_core::fm::{Fm, FmPatch};
 use acid_core::junior::{Junior, JuniorPatch};
 use acid_core::texzy::{Texzy, TexzyPatch};
@@ -129,6 +130,12 @@ enum Machine {
     Ceazy {
         ceazy: Box<Ceazy>,
         patch: Arc<CeazyPatch>,
+    },
+    /// The CORGY PCM workstation machine, its patch and its sample bank.
+    Corgy {
+        corgy: Box<Corgy>,
+        patch: Arc<CorgyPatch>,
+        bank: Option<Arc<CorgyBank>>,
     },
     /// The RE-PLAYER and the sound last handed to it.
     ///
@@ -247,6 +254,23 @@ impl Machine {
                     patch,
                 }
             }
+            DeviceKind::Corgy => {
+                let patch = state
+                    .corgy_patch()
+                    .unwrap_or_else(crate::corgy_patches::takka_first);
+                let bank = state.corgy_bank();
+                let mut corgy = Corgy::new(
+                    sample_rate,
+                    Arc::clone(&patch),
+                    bank.clone().unwrap_or_else(empty_corgy_bank),
+                );
+                corgy.set_pattern(pattern);
+                Machine::Corgy {
+                    corgy: Box::new(corgy),
+                    patch,
+                    bank,
+                }
+            }
         }
     }
 
@@ -262,6 +286,7 @@ impl Machine {
             Machine::RePlayer { replayer, .. } => replayer.set_pattern(pattern),
             Machine::Chopper { chopper, .. } => chopper.set_pattern(pattern),
             Machine::Ceazy { ceazy, .. } => ceazy.set_pattern(pattern),
+            Machine::Corgy { corgy, .. } => corgy.set_pattern(pattern),
         }
     }
     fn set_pattern_at_bar(&mut self, pattern: Arc<Pattern>) {
@@ -276,6 +301,7 @@ impl Machine {
             Machine::RePlayer { replayer, .. } => replayer.set_pattern_at_bar(pattern),
             Machine::Chopper { chopper, .. } => chopper.set_pattern_at_bar(pattern),
             Machine::Ceazy { ceazy, .. } => ceazy.set_pattern_at_bar(pattern),
+            Machine::Corgy { corgy, .. } => corgy.set_pattern_at_bar(pattern),
         }
     }
 
@@ -292,6 +318,7 @@ impl Machine {
             Machine::RePlayer { replayer, .. } => replayer.set_reverse(reversed),
             Machine::Chopper { chopper, .. } => chopper.set_reverse(reversed),
             Machine::Ceazy { ceazy, .. } => ceazy.set_reverse(reversed),
+            Machine::Corgy { corgy, .. } => corgy.set_reverse(reversed),
         }
     }
 
@@ -308,6 +335,7 @@ impl Machine {
             Machine::RePlayer { replayer, .. } => replayer.set_transpose(semitones),
             Machine::Chopper { chopper, .. } => chopper.set_transpose(semitones),
             Machine::Ceazy { ceazy, .. } => ceazy.set_transpose(semitones),
+            Machine::Corgy { corgy, .. } => corgy.set_transpose(semitones),
         }
     }
 
@@ -324,6 +352,7 @@ impl Machine {
             Machine::RePlayer { replayer, .. } => replayer.start(),
             Machine::Chopper { chopper, .. } => chopper.start(),
             Machine::Ceazy { ceazy, .. } => ceazy.start(),
+            Machine::Corgy { corgy, .. } => corgy.start(),
         }
     }
 
@@ -340,6 +369,7 @@ impl Machine {
             Machine::RePlayer { replayer, .. } => replayer.start_later(step, silence),
             Machine::Chopper { chopper, .. } => chopper.start_later(step, silence),
             Machine::Ceazy { ceazy, .. } => ceazy.start_later(step, silence),
+            Machine::Corgy { corgy, .. } => corgy.start_later(step, silence),
         }
     }
 
@@ -356,6 +386,7 @@ impl Machine {
             Machine::RePlayer { replayer, .. } => replayer.pause(),
             Machine::Chopper { chopper, .. } => chopper.pause(),
             Machine::Ceazy { ceazy, .. } => ceazy.pause(),
+            Machine::Corgy { corgy, .. } => corgy.pause(),
         }
     }
 
@@ -372,6 +403,7 @@ impl Machine {
             Machine::RePlayer { replayer, .. } => replayer.resume(),
             Machine::Chopper { chopper, .. } => chopper.resume(),
             Machine::Ceazy { ceazy, .. } => ceazy.resume(),
+            Machine::Corgy { corgy, .. } => corgy.resume(),
         }
     }
 
@@ -388,6 +420,7 @@ impl Machine {
             Machine::RePlayer { replayer, .. } => replayer.stop(),
             Machine::Chopper { chopper, .. } => chopper.stop(),
             Machine::Ceazy { ceazy, .. } => ceazy.stop(),
+            Machine::Corgy { corgy, .. } => corgy.stop(),
         }
     }
 
@@ -403,6 +436,7 @@ impl Machine {
             Machine::RePlayer { replayer, .. } => replayer.position(),
             Machine::Chopper { chopper, .. } => chopper.position(),
             Machine::Ceazy { ceazy, .. } => ceazy.position(),
+            Machine::Corgy { corgy, .. } => corgy.position(),
         }
     }
 
@@ -418,6 +452,7 @@ impl Machine {
             Machine::RePlayer { replayer, .. } => replayer.bar_line(),
             Machine::Chopper { chopper, .. } => chopper.bar_line(),
             Machine::Ceazy { ceazy, .. } => ceazy.bar_line(),
+            Machine::Corgy { corgy, .. } => corgy.bar_line(),
         }
     }
 
@@ -435,6 +470,7 @@ impl Machine {
             Machine::RePlayer { replayer, .. } => replayer.is_reverse(),
             Machine::Chopper { chopper, .. } => chopper.is_reverse(),
             Machine::Ceazy { ceazy, .. } => ceazy.is_reverse(),
+            Machine::Corgy { corgy, .. } => corgy.is_reverse(),
         }
     }
 
@@ -447,6 +483,7 @@ impl Machine {
             | Machine::Junior { .. }
             | Machine::Texzy { .. }
             | Machine::Ceazy { .. }
+            | Machine::Corgy { .. }
             | Machine::RePlayer { .. }
             | Machine::Chopper { .. } => None,
             Machine::Sampler { sampler, .. } => Some(sampler.as_ref()),
@@ -474,6 +511,7 @@ impl Machine {
             Machine::Junior { junior, .. } => junior.sounding() == 0,
             Machine::Texzy { texzy, .. } => texzy.sounding() == 0,
             Machine::Ceazy { ceazy, .. } => ceazy.sounding() == 0,
+            Machine::Corgy { corgy, .. } => corgy.sounding() == 0,
             Machine::RePlayer { replayer, .. } => replayer.sounding() == 0,
             Machine::Chopper { chopper, .. } => chopper.sounding() == 0,
         }
@@ -493,6 +531,7 @@ impl Machine {
             Machine::Junior { junior, .. } => junior.pan(),
             Machine::Texzy { texzy, .. } => texzy.pan(),
             Machine::Ceazy { ceazy, .. } => ceazy.pan(),
+            Machine::Corgy { corgy, .. } => corgy.pan(),
             Machine::RePlayer { replayer, .. } => replayer.pan(),
             Machine::Chopper { chopper, .. } => chopper.pan(),
         }
@@ -510,6 +549,7 @@ impl Machine {
             Machine::RePlayer { replayer, .. } => replayer.set_midi_fx(slots),
             Machine::Chopper { chopper, .. } => chopper.set_midi_fx(slots),
             Machine::Ceazy { ceazy, .. } => ceazy.set_midi_fx(slots),
+            Machine::Corgy { corgy, .. } => corgy.set_midi_fx(slots),
         }
     }
 
@@ -527,6 +567,7 @@ impl Machine {
             Machine::Junior { junior, .. } => junior.midi_note_on(note, velocity, accent),
             Machine::Texzy { texzy, .. } => texzy.midi_note_on(note, velocity, accent),
             Machine::Ceazy { ceazy, .. } => ceazy.midi_note_on(note, velocity, accent),
+            Machine::Corgy { corgy, .. } => corgy.midi_note_on(note, velocity, accent),
             Machine::RePlayer { replayer, .. } => replayer.midi_note_on(note, velocity, accent),
             Machine::Chopper { chopper, .. } => chopper.midi_note_on(note, velocity, accent),
         }
@@ -543,6 +584,7 @@ impl Machine {
             Machine::Junior { junior, .. } => junior.panic(),
             Machine::Texzy { texzy, .. } => texzy.panic(),
             Machine::Ceazy { ceazy, .. } => ceazy.panic(),
+            Machine::Corgy { corgy, .. } => corgy.panic(),
             Machine::RePlayer { replayer, .. } => replayer.panic(),
             Machine::Chopper { chopper, .. } => chopper.panic(),
         }
@@ -558,6 +600,7 @@ impl Machine {
             Machine::Junior { junior, .. } => junior.midi_note_off(note),
             Machine::Texzy { texzy, .. } => texzy.midi_note_off(note),
             Machine::Ceazy { ceazy, .. } => ceazy.midi_note_off(note),
+            Machine::Corgy { corgy, .. } => corgy.midi_note_off(note),
             Machine::RePlayer { replayer, .. } => replayer.midi_note_off(note),
             Machine::Chopper { chopper, .. } => chopper.midi_note_off(note),
         }
@@ -931,6 +974,7 @@ impl AudioRenderer {
         self.service_junior(&params);
         self.service_texzy(&params);
         self.service_ceazy(&params);
+        self.service_corgy(&params);
         self.service_replayer(&params);
         self.service_chopper(&params);
 
@@ -996,6 +1040,7 @@ impl AudioRenderer {
                 Machine::Junior { junior, .. } => junior.render(chunk),
                 Machine::Texzy { texzy, .. } => texzy.render(chunk),
                 Machine::Ceazy { ceazy, .. } => ceazy.render(chunk),
+                Machine::Corgy { corgy, .. } => corgy.render(chunk),
                 Machine::RePlayer { replayer, .. } => replayer.render(chunk),
                 Machine::Chopper { chopper, .. } => chopper.render(chunk),
             }
@@ -1107,6 +1152,10 @@ impl AudioRenderer {
                 ceazy.set_bpm(params.tempo_bpm);
                 ceazy.set_swing(params.swing);
             }
+            Machine::Corgy { corgy, .. } => {
+                corgy.set_bpm(params.tempo_bpm);
+                corgy.set_swing(params.swing);
+            }
             Machine::RePlayer { replayer, .. } => {
                 replayer.set_bpm(params.tempo_bpm);
                 replayer.set_swing(params.swing);
@@ -1134,6 +1183,7 @@ impl AudioRenderer {
             | Machine::Junior { .. }
             | Machine::Texzy { .. }
             | Machine::Ceazy { .. }
+            | Machine::Corgy { .. }
             | Machine::RePlayer { .. }
             | Machine::Chopper { .. } => return,
             Machine::Drums { drums, kit, .. } => (drums, kit),
@@ -1238,6 +1288,9 @@ impl AudioRenderer {
             Machine::Ceazy { ceazy, .. } => {
                 follow_state_keys_poly(ceazy.as_mut(), &self.state);
             }
+            Machine::Corgy { corgy, .. } => {
+                follow_state_keys_poly(corgy.as_mut(), &self.state);
+            }
             Machine::RePlayer { replayer, .. } => {
                 follow_state_keys_poly(replayer.as_mut(), &self.state);
             }
@@ -1268,6 +1321,7 @@ impl AudioRenderer {
             | Machine::Junior { .. }
             | Machine::Texzy { .. }
             | Machine::Ceazy { .. }
+            | Machine::Corgy { .. }
             | Machine::RePlayer { .. } => true,
             // The CHOPPER's notes are slice triggers, not pitches: nothing for a MIDI effect to transform.
             Machine::Drums { .. } | Machine::Chopper { .. } => false,
@@ -1332,6 +1386,7 @@ impl AudioRenderer {
                 | Machine::Junior { .. }
                 | Machine::Texzy { .. }
                 | Machine::Ceazy { .. }
+                | Machine::Corgy { .. }
                 | Machine::RePlayer { .. }
                 | Machine::Chopper { .. } => {
                     return;
@@ -1372,6 +1427,7 @@ impl AudioRenderer {
             | Machine::Junior { .. }
             | Machine::Texzy { .. }
             | Machine::Ceazy { .. }
+            | Machine::Corgy { .. }
             | Machine::RePlayer { .. }
             | Machine::Chopper { .. } => return,
             Machine::Fm { fm, patch } => (fm, patch),
@@ -1401,6 +1457,7 @@ impl AudioRenderer {
             | Machine::Fm { .. }
             | Machine::Texzy { .. }
             | Machine::Ceazy { .. }
+            | Machine::Corgy { .. }
             | Machine::RePlayer { .. }
             | Machine::Chopper { .. } => return,
             Machine::Junior { junior, patch } => (junior, patch),
@@ -1429,6 +1486,7 @@ impl AudioRenderer {
             | Machine::Fm { .. }
             | Machine::Junior { .. }
             | Machine::Ceazy { .. }
+            | Machine::Corgy { .. }
             | Machine::RePlayer { .. }
             | Machine::Chopper { .. } => return,
             Machine::Texzy { texzy, patch } => (texzy, patch),
@@ -1461,6 +1519,7 @@ impl AudioRenderer {
             | Machine::Fm { .. }
             | Machine::Junior { .. }
             | Machine::Texzy { .. }
+            | Machine::Corgy { .. }
             | Machine::RePlayer { .. }
             | Machine::Chopper { .. } => return,
             Machine::Ceazy { ceazy, patch } => (ceazy, patch),
@@ -1479,6 +1538,51 @@ impl AudioRenderer {
         ceazy.set_amp_env(params.amp_env);
     }
 
+    /// The CORGY machine's own per-block state: the patch the panel published, the decoded sample bank and the shared
+    /// ADSR.
+    ///
+    /// The bank is swapped only when its `Arc` pointer changes — a fresh rate compiles a new bank, and a same-rate frame is
+    /// one compare — and the machine keeps its own clone so a bank swapped mid-block stays alive for the block playing it.
+    fn service_corgy(&mut self, params: &Parameters) {
+        let (corgy, patch, bank) = match &mut self.machine {
+            Machine::Acid(_)
+            | Machine::Drums { .. }
+            | Machine::Sampler { .. }
+            | Machine::PolySampler { .. }
+            | Machine::Fm { .. }
+            | Machine::Junior { .. }
+            | Machine::Texzy { .. }
+            | Machine::Ceazy { .. }
+            | Machine::RePlayer { .. }
+            | Machine::Chopper { .. } => return,
+            Machine::Corgy { corgy, patch, bank } => (corgy, patch, bank),
+        };
+        if let Some(latest) = self.state.corgy_patch()
+            && !Arc::ptr_eq(patch, &latest)
+        {
+            corgy.set_patch(Arc::clone(&latest));
+            *patch = latest;
+            self.notes_stale = true;
+            if self.fx_active {
+                self.fx_prev_len = 0;
+                self.fx_live_stale = true;
+            }
+        }
+        if let Some(latest) = self.state.corgy_bank() {
+            let changed = bank.as_ref().is_none_or(|held| !Arc::ptr_eq(held, &latest));
+            if changed {
+                corgy.set_bank(Arc::clone(&latest));
+                *bank = Some(latest);
+                self.notes_stale = true;
+                if self.fx_active {
+                    self.fx_prev_len = 0;
+                    self.fx_live_stale = true;
+                }
+            }
+        }
+        corgy.set_amp_env(params.amp_env);
+    }
+
     /// The RE-PLAYER's own per-block state: the published sound, `START`, `REPITCH`, `RESTART`, `STRETCH` and the shared
     /// tone/LFO/ADSR.
     ///
@@ -1494,6 +1598,7 @@ impl AudioRenderer {
             | Machine::Junior { .. }
             | Machine::Texzy { .. }
             | Machine::Ceazy { .. }
+            | Machine::Corgy { .. }
             | Machine::Chopper { .. } => return,
             Machine::RePlayer { replayer, sound } => (replayer, sound),
         };
@@ -1546,6 +1651,7 @@ impl AudioRenderer {
             | Machine::Junior { .. }
             | Machine::Texzy { .. }
             | Machine::Ceazy { .. }
+            | Machine::Corgy { .. }
             | Machine::RePlayer { .. } => return,
             Machine::Chopper {
                 chopper,
@@ -1581,6 +1687,12 @@ impl AudioRenderer {
     pub fn pan(&self) -> f32 {
         self.machine.pan()
     }
+}
+
+/// The placeholder bank a CORGY machine opens on until the frame that knows the rate publishes the real one; no zones
+/// means silence, and `service_corgy` swaps the real bank in the block it appears.
+fn empty_corgy_bank() -> Arc<CorgyBank> {
+    Arc::new(CorgyBank::new(std::array::from_fn(|_| Vec::new())))
 }
 
 /// The patch a sampler opens on: the published one, or the silent placeholder until `fill_if_silent` publishes the real
@@ -1834,6 +1946,21 @@ impl PolyKeys for Ceazy {
     }
     fn held_into(&self, out: &mut [u8]) -> usize {
         Ceazy::held_into(self, out)
+    }
+}
+
+impl PolyKeys for Corgy {
+    fn note_on(&mut self, midi: u8, velocity: f32) {
+        Corgy::note_on(self, midi, velocity);
+    }
+    fn note_off(&mut self, midi: u8) {
+        Corgy::note_off(self, midi);
+    }
+    fn is_held(&self, midi: u8) -> bool {
+        Corgy::is_held(self, midi)
+    }
+    fn held_into(&self, out: &mut [u8]) -> usize {
+        Corgy::held_into(self, out)
     }
 }
 

@@ -18,7 +18,7 @@ pub const DEFAULT_DENSITY: f32 = 0.5;
 
 /// Whether a roll face's randomiser writes a chord progression (`Poly`) or a single-note lead line (`Mono`).
 ///
-/// Only the five chord-generating kinds offer the choice; the setting lives on every device's state so a document has one
+/// Only the seven chord-generating kinds offer the choice; the setting lives on every device's state so a document has one
 /// shape per device.
 #[derive(Copy, Clone, PartialEq, Eq, Debug, Default)]
 pub enum RandomMode {
