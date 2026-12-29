@@ -37,6 +37,20 @@ pub enum Group {
     Mod,
 }
 
+impl Group {
+    /// Whether two face groups name the same box.
+    pub fn same(self, other: Group) -> bool {
+        match (self, other) {
+            (Group::Tone, Group::Tone) | (Group::Osc, Group::Osc) | (Group::Mod, Group::Mod) => {
+                true
+            }
+            (Group::Tone, Group::Osc | Group::Mod)
+            | (Group::Osc, Group::Tone | Group::Mod)
+            | (Group::Mod, Group::Tone | Group::Osc) => false,
+        }
+    }
+}
+
 impl CorgyKnob {
     /// Every CORGY dial, in the order the face draws them.
     pub const ALL: [CorgyKnob; 7] = [
@@ -256,14 +270,7 @@ impl CorgyPicker {
         let group = self.group();
         Self::ALL
             .iter()
-            .filter(|other| match (other.group(), group) {
-                (Group::Tone, Group::Tone)
-                | (Group::Osc, Group::Osc)
-                | (Group::Mod, Group::Mod) => true,
-                (Group::Tone, Group::Osc | Group::Mod)
-                | (Group::Osc, Group::Tone | Group::Mod)
-                | (Group::Mod, Group::Tone | Group::Osc) => false,
-            })
+            .filter(|other| other.group().same(group))
             .position(|other| *other == self)
             .expect("every CORGY picker is in ALL")
     }

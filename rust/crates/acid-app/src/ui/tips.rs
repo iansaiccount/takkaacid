@@ -431,7 +431,7 @@ catalogue! {
     CorgyVdfSync => Tip { title: "CORGY V SYNC", what: "Restarts the filter modulation generator on each new note. The key lights while key sync is on.", shortcut: None },
     CorgyPatch => Tip { title: "CORGY PATCH", what: "The CORGY voice this machine plays. A click opens the card: choose a bank, then one of its voices.", shortcut: None },
     CorgyBank => Tip { title: "CORGY BANK", what: "Chooses which bank the CORGY card lists: TakkaCorgy, the self-authored starter bank, or a bank imported from SysEx.", shortcut: None },
-    CorgyImportSysex => Tip { title: "CORGY IMPORT SYSEX", what: "Loads a Korg M1-style program SysEx file from disk and adds its bank after the starter bank; import is not part of the product's own data.", shortcut: None },
+    CorgyImportSysex => Tip { title: "CORGY IMPORT SYSEX", what: "Loads a Korg M1-style program SysEx file from disk and adds its bank after the starter bank; independent and not affiliated with Korg.", shortcut: None },
 }
 
 impl Control {

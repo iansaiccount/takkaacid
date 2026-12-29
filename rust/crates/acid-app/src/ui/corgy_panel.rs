@@ -58,16 +58,6 @@ fn picker_id(picker: CorgyPicker) -> &'static str {
     }
 }
 
-/// Whether two face groups are the same box.
-fn belongs(a: Group, b: Group) -> bool {
-    match (a, b) {
-        (Group::Tone, Group::Tone) | (Group::Osc, Group::Osc) | (Group::Mod, Group::Mod) => true,
-        (Group::Tone, Group::Osc | Group::Mod)
-        | (Group::Osc, Group::Tone | Group::Mod)
-        | (Group::Mod, Group::Tone | Group::Osc) => false,
-    }
-}
-
 /// The cell a box picker occupies inside its box's knob band.
 pub fn box_picker_cell(l: &layout::PanelLayout, picker: CorgyPicker) -> Rect {
     let rows = layout::knob_rows(l.knobs.area);
@@ -103,7 +93,7 @@ pub fn dial_cell(l: &layout::PanelLayout, knob: CorgyKnob) -> Rect {
         Group::Tone => {
             let slot = CorgyKnob::ALL
                 .iter()
-                .filter(|other| belongs(other.group(), Group::Tone))
+                .filter(|other| other.group().same(Group::Tone))
                 .position(|other| *other == knob)
                 .expect("every tone dial is in its group");
             rows.tone.cells[slot]
@@ -111,11 +101,11 @@ pub fn dial_cell(l: &layout::PanelLayout, knob: CorgyKnob) -> Rect {
         Group::Mod => {
             let pickers = CorgyPicker::ALL
                 .iter()
-                .filter(|other| belongs(other.group(), Group::Mod))
+                .filter(|other| other.group().same(Group::Mod))
                 .count();
             let slot = CorgyKnob::ALL
                 .iter()
-                .filter(|other| belongs(other.group(), Group::Mod))
+                .filter(|other| other.group().same(Group::Mod))
                 .position(|other| *other == knob)
                 .expect("every MOD dial is in its group");
             boxed::rects(rows.lfo[1].area).knobs[pickers + slot]
@@ -130,7 +120,7 @@ pub fn key_cell(l: &layout::PanelLayout, key: CorgyKey) -> Rect {
     let group = key.group();
     let slot = CorgyKey::ALL
         .iter()
-        .filter(|other| belongs(other.group(), group))
+        .filter(|other| other.group().same(group))
         .position(|other| *other == key)
         .expect("every key is in its group");
     let rects = match group {
@@ -184,7 +174,7 @@ fn draw_tone(
     let learning = learn::active(state.learn);
     let mut cell_index = 0usize;
     for knob_of in CorgyKnob::ALL {
-        if !belongs(knob_of.group(), Group::Tone) {
+        if !knob_of.group().same(Group::Tone) {
             continue;
         }
         let Some(cell) = rows.tone.cells.get(cell_index).copied() else {
@@ -237,7 +227,7 @@ fn draw_tone_pickers(
     p: &theme::Palette,
 ) {
     for picker in CorgyPicker::ALL {
-        if !belongs(picker.group(), Group::Tone) {
+        if !picker.group().same(Group::Tone) {
             continue;
         }
         draw_tone_picker(state, shared, ui, l, picker, s, p);
@@ -256,7 +246,7 @@ fn draw_tone_picker(
     let rows = layout::knob_rows(l.knobs.area);
     let tone_dials = CorgyKnob::ALL
         .iter()
-        .filter(|knob| belongs(knob.group(), Group::Tone))
+        .filter(|knob| knob.group().same(Group::Tone))
         .count();
     let cell = rows.tone.cells[tone_dials + picker.slot()];
     let band_height = l.knobs.area.height();
@@ -384,7 +374,7 @@ fn draw_box(
     let learning = learn::active(state.learn);
     let mut slot = 0usize;
     for picker in CorgyPicker::ALL {
-        if !belongs(picker.group(), group) {
+        if !picker.group().same(group) {
             continue;
         }
         let Some(cell) = box_rects.knobs.get(slot).copied() else {
@@ -394,7 +384,7 @@ fn draw_box(
         draw_box_picker(state, shared, ui, cell, picker, s, p);
     }
     for knob_of in CorgyKnob::ALL {
-        if !belongs(knob_of.group(), group) {
+        if !knob_of.group().same(group) {
             continue;
         }
         let Some(cell) = box_rects.knobs.get(slot).copied() else {
@@ -439,7 +429,7 @@ fn draw_keys(
     let learning = learn::active(state.learn);
     let mut key_index = 0usize;
     for key_of in CorgyKey::ALL {
-        if !belongs(key_of.group(), group) {
+        if !key_of.group().same(group) {
             continue;
         }
         let Some(cell) = keys.get(key_index).copied() else {
@@ -616,7 +606,7 @@ mod tests {
         assert_eq!(mode_cell(&l), cells[cells.len() - 1]);
         for (slot, knob) in CorgyKnob::ALL
             .iter()
-            .filter(|knob| belongs(knob.group(), Group::Tone))
+            .filter(|knob| knob.group().same(Group::Tone))
             .enumerate()
         {
             assert_eq!(dial_cell(&l, *knob), cells[slot]);

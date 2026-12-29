@@ -831,6 +831,176 @@ fn the_corgy_wrapper_plays_a_sequence_direct_note_and_transport() {
     );
 }
 
+#[test]
+fn amp_env_move_during_release_does_not_resurrect_the_voice() {
+    let bank = saw_bank();
+    let patch = patch_with(|_| {});
+    let mut machine = CorgyMachine::new(SR, patch, bank);
+    machine.note_on(60, 0.9);
+    let _ = render(&mut machine, 0.05);
+    machine.note_off(60);
+    let _ = render(&mut machine, 0.05);
+    assert_eq!(machine.sounding(), 1, "the release tail is still sounding");
+
+    let moved = AmpEnvSettings {
+        attack: 0.0,
+        decay: 0.0,
+        sustain: 0.8,
+        release: 0.05,
+    };
+    machine.set_amp_env(moved);
+    let tail = render(&mut machine, 1.5);
+    assert_eq!(
+        machine.sounding(),
+        0,
+        "moving the ADSR during release must not revive the voice"
+    );
+    assert!(
+        rms(&tail[tail.len() - 4_800..]) < 1e-3,
+        "the released voice finishes and falls silent"
+    );
+}
+
+#[test]
+fn switching_to_double_during_a_release_does_not_retrigger_osc2() {
+    let bank = saw_bank();
+    let single = patch_with(|patch| patch.set_osc_mode(OscMode::Single));
+    let mut machine = CorgyMachine::new(SR, single, Arc::clone(&bank));
+    machine.note_on(60, 0.9);
+    let _ = render(&mut machine, 0.05);
+    machine.note_off(60);
+    let _ = render(&mut machine, 0.05);
+
+    let double = patch_with(|patch| patch.set_osc_mode(OscMode::Double));
+    machine.set_patch(double);
+    let tail = render(&mut machine, 1.5);
+    assert_eq!(
+        machine.sounding(),
+        0,
+        "a released voice must not gain an un-gated OSC2 on a patch change"
+    );
+    assert!(
+        rms(&tail[tail.len() - 4_800..]) < 1e-3,
+        "the released voice finishes and falls silent"
+    );
+}
+
+#[test]
+fn set_patch_retunes_a_held_voice() {
+    let bank = sine_bank();
+    let single = patch_with(|patch| patch.set_osc_mode(OscMode::Single));
+    let mut machine = CorgyMachine::new(SR, single, Arc::clone(&bank));
+    machine.note_on(60, 0.9);
+    let before = render(&mut machine, 0.25);
+
+    let double_up = patch_with(|patch| {
+        patch.set_osc_mode(OscMode::Double);
+        patch.set_osc2_octave(Octave::Up4);
+    });
+    machine.set_patch(double_up);
+    let after = render(&mut machine, 0.25);
+    let octave = NOTE60_HZ * 2.0;
+    let before_energy = tone_energy(&before, octave);
+    let after_energy = tone_energy(&after, octave);
+    assert!(
+        after_energy > before_energy * 3.0,
+        "set_patch starts OSC2 on the held voice: {before_energy} vs {after_energy}"
+    );
+}
+
+#[test]
+fn pitch_eg_bends_pitch_with_intensity() {
+    let bank = sine_bank();
+    let pitch_eg = |start_level: i8, intensity: u8| {
+        patch_with(|patch| {
+            patch.set_pitch_eg_start_level(Oscillator::One, start_level);
+            patch.set_pitch_eg_attack_time(Oscillator::One, 0);
+            patch.set_pitch_eg_attack_level(Oscillator::One, start_level);
+            patch.set_pitch_eg_decay_time(Oscillator::One, 99);
+            patch.set_pitch_eg_intensity(Oscillator::One, intensity);
+        })
+    };
+    let measure = |patch: Arc<CorgyPatch>| {
+        let mut machine = CorgyMachine::new(SR, patch, Arc::clone(&bank));
+        machine.note_on(60, 0.9);
+        let out = render(&mut machine, 0.3);
+        zero_crossing_hz(&out[4_800..4_800 + 4_096])
+    };
+
+    let control_hz = measure(pitch_eg(99, 0));
+    let bent_up_hz = measure(pitch_eg(99, 99));
+    let bent_down_hz = measure(pitch_eg(-99, 99));
+    assert!(
+        bent_up_hz > control_hz * 1.5,
+        "positive pitch EG intensity bends the pitch up: control {control_hz}, bent {bent_up_hz}"
+    );
+    assert!(
+        bent_down_hz > 0.0 && control_hz > bent_down_hz * 1.5,
+        "negative pitch EG level bends the pitch down: control {control_hz}, bent {bent_down_hz}"
+    );
+}
+
+#[test]
+fn eg_time_switches_speed_and_slow_the_vda_attack() {
+    let bank = sine_bank();
+    let slow_attack = || {
+        patch_with(|patch| {
+            patch.set_vda_eg_attack_time(Oscillator::One, 70);
+            patch.set_vda_eg_attack_level(Oscillator::One, 99);
+            patch.set_vda_eg_break_point(Oscillator::One, 99);
+            patch.set_vda_eg_decay_time(Oscillator::One, 0);
+            patch.set_vda_eg_decay_level(Oscillator::One, 99);
+            patch.set_vda_eg_sustain_level(Oscillator::One, 99);
+        })
+    };
+    let early_rms = |machine: &mut CorgyMachine| {
+        let out = render(machine, 0.25);
+        rms(&out[4_800..9_600])
+    };
+
+    // Velocity switch: sensitivity > 0 shortens, < 0 lengthens.
+    let with_velocity = |switch: bool, sens: i8| {
+        let mut patch = (*slow_attack()).clone();
+        patch.set_vda_eg_time_vel_sens_switch(Oscillator::One, switch);
+        patch.set_vda_eg_time_vel_sens(Oscillator::One, sens);
+        Arc::new(patch)
+    };
+    let mut off = CorgyMachine::new(SR, with_velocity(false, 99), Arc::clone(&bank));
+    off.note_on(60, 1.0);
+    let off_rms = early_rms(&mut off);
+    let mut faster = CorgyMachine::new(SR, with_velocity(true, 99), Arc::clone(&bank));
+    faster.note_on(60, 1.0);
+    let faster_rms = early_rms(&mut faster);
+    let mut slower = CorgyMachine::new(SR, with_velocity(true, -99), Arc::clone(&bank));
+    slower.note_on(60, 1.0);
+    let slower_rms = early_rms(&mut slower);
+    assert!(
+        faster_rms > off_rms * 1.5 && slower_rms < off_rms * 0.75,
+        "velocity EG-time switch shortens/lengthens the attack: faster {faster_rms}, off {off_rms}, slower {slower_rms}"
+    );
+
+    // Keyboard switch: high-key positive track shortens, negative track lengthens.
+    let with_key = |switch: bool, track: i8| {
+        let mut patch = (*slow_attack()).clone();
+        patch.set_vda_eg_time_kbd_track_switch(Oscillator::One, switch);
+        patch.set_vda_eg_time_kbd_track(Oscillator::One, track);
+        Arc::new(patch)
+    };
+    let mut key_off = CorgyMachine::new(SR, with_key(false, 99), Arc::clone(&bank));
+    key_off.note_on(72, 1.0);
+    let key_off_rms = early_rms(&mut key_off);
+    let mut key_faster = CorgyMachine::new(SR, with_key(true, 99), Arc::clone(&bank));
+    key_faster.note_on(72, 1.0);
+    let key_faster_rms = early_rms(&mut key_faster);
+    let mut key_slower = CorgyMachine::new(SR, with_key(true, -99), Arc::clone(&bank));
+    key_slower.note_on(72, 1.0);
+    let key_slower_rms = early_rms(&mut key_slower);
+    assert!(
+        key_faster_rms > key_off_rms * 1.5 && key_slower_rms < key_off_rms * 0.75,
+        "keyboard EG-time switch shortens/lengthens the attack: faster {key_faster_rms}, off {key_off_rms}, slower {key_slower_rms}"
+    );
+}
+
 fn corgy_held(corgy: &Corgy, out: &mut [u8]) -> usize {
     corgy.held_into(out)
 }

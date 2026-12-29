@@ -935,14 +935,20 @@ impl CorVoice {
         was_active: bool,
         settings: AmpEnvSettings,
     ) {
-        if active {
+        if !active {
+            self.override_active = false;
+            return;
+        }
+        if self.owner.is_some() {
             self.apply_amp_env_settings(settings);
             if !was_active && self.active {
                 self.amp_override.gate_on();
             }
             self.override_active = true;
-        } else {
-            self.override_active = false;
+        } else if self.override_active {
+            // A released voice already running the override's release tail keeps
+            // its release going; never gate it back on and sustain forever.
+            self.apply_amp_env_settings(settings);
         }
     }
 
@@ -996,10 +1002,12 @@ impl CorVoice {
             self.osc2.enabled = false;
             return;
         }
-        let key = f32::from(self.note);
-        let zone2 = bank.zone_for(engine.osc2.multisound, self.note);
         self.osc2.apply_patch(&engine.osc2);
-        if !self.osc2.enabled {
+        // Only a held voice starts the second oscillator on a patch change; a
+        // released voice must not retrigger an un-gated OSC2 that never ends.
+        if !self.osc2.enabled && self.owner.is_some() {
+            let key = f32::from(self.note);
+            let zone2 = bank.zone_for(engine.osc2.multisound, self.note);
             self.osc2
                 .retrigger(&engine.osc2, zone2, key, self.velocity, true);
         }

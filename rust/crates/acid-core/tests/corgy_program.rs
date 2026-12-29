@@ -266,6 +266,7 @@ fn mg_flags_frequency_delay_and_intensity_pin_their_offsets_and_bits() {
 fn voice_fields_pin_both_oscillator_bases_and_every_offset() {
     for (osc, base) in [(Oscillator::One, 63usize), (Oscillator::Two, 103usize)] {
         let mut patch = patch_from([0; PROGRAM_LEN]);
+        let before = patch.to_packed();
 
         // Pitch EG: 8 bytes, base + 0..=7.
         patch.set_pitch_eg_start_level(osc, -50);
@@ -389,14 +390,16 @@ fn voice_fields_pin_both_oscillator_bases_and_every_offset() {
         assert!(!patch.vda_eg_time_kbd_track_switch(osc));
         assert!(!patch.vda_eg_time_vel_sens_switch(osc));
 
-        // The other oscillator's block is untouched by all of the above.
-        let other = match osc {
-            Oscillator::One => Oscillator::Two,
-            Oscillator::Two => Oscillator::One,
+        // Editing one oscillator's 40-byte block leaves the other untouched.
+        let other_base = match osc {
+            Oscillator::One => 103usize,
+            Oscillator::Two => 63usize,
         };
-        // `other` is covered by the other loop pass; here just ensure editing
-        // one base did not spill outside its 40-byte block in a small way:
-        let _ = other;
+        assert_eq!(
+            &patch.to_packed().0[other_base..other_base + 40],
+            &before.0[other_base..other_base + 40],
+            "editing {osc:?} spilled into the other oscillator's block"
+        );
     }
 }
 
