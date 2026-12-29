@@ -119,7 +119,8 @@ fn the_deck_draws_shapes_and_no_words() {
     }
     let top = layout(screen()).top;
     let mut deck: Vec<Rect> = panel::tape_cells(top).to_vec();
-    deck.extend(panel::tempo_stepper_cells(top));
+    let [down, _tempo_well, up] = panel::tempo_stepper_cells(top);
+    deck.extend([down, up]);
     for (at, text) in said {
         for rect in &deck {
             assert!(

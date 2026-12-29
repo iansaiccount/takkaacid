@@ -12,7 +12,7 @@ identical audio already in that same folder is reused rather than copied beside,
 second time writes nothing; a second `NEW PATCH FROM A SAMPLE` lands beside as `NAME (2)`; only different audio under the
 same stem lands beside as `-2`. The edit card's `NORM STD` and `NORM MAX` keys rewrite the selected zone's stored WAV **in place**, with no copy or rename: `STD` peak-normalises the kept ten-second slice to `0.89`, while `MAX` peak-normalises to `0.89` then lifts a quiet body to an RMS of `0.25` under that ceiling, leaving an already-loud slice unchanged from `STD` ([`26-the-sampler`](26-the-sampler.md)).
 
-Everything about the sound is the sampler's: the six tone dials, the one row of three effect boxes beneath them (`ADSR` first, then `LFO1` and `LFO2`; the `ADSR` box has `ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`), the digital `ZONE` selector, each LFO box effect-style with its shape and destination keys on the left under the heading, `RATE`, `DEPTH` and `RETRIG` dials across the middle and an `ON`/`OFF` switch on the right, the boxes' destination routes (seven on LFO 2; `LFO 2` on LFO 1 only, moving LFO 2's rate from LFO 1), the patch box and edit
+Everything about the sound is the sampler's: the six tone dials, the one row of three effect boxes beneath them (`ADSR` first, then `LFO1` and `LFO2`; the `ADSR` box has `ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`), the `ZONE` selector, each LFO box effect-style with its shape and destination keys on the left under the heading, `RATE`, `DEPTH` and `RETRIG` dials across the middle and an `ON`/`OFF` switch on the right, the boxes' destination routes (seven on LFO 2; `LFO 2` on LFO 1 only, moving LFO 2's rate from LFO 1), the patch box and edit
 card (including the two-column sample browser behind `NEW PATCH FROM A SAMPLE` and the patch card's headphone audition button),
 the performance row, the mixer strip, the effects and the device card all work identically. Its `RANDOM` box carries its
 own per-device `DENSITY` and `SCALE` (launching on `50%` and `CHROM`) and a `MONO`/`POLY` mode key at the bottom-left
@@ -44,7 +44,7 @@ roll notes, whole-cell lengths and live keys feed them just as the 303's steps d
 ![The roll open on a chord with overlapping notes](img/poly-roll.png)
 
 The roll keeps the top strip and the bottom action row, and takes the knob, performance and step bands. A compact **header row** sits
-above the pitch grid with the **`LEN`** selector at its right: two up/down keys and a seven-segment well showing the number
+above the pitch grid with the **`LEN`** selector at its right: two up/down keys and a recessed well painted in the normal face font showing the number
 of grid cells that newly step-entered chord notes receive. The allowed values are powers of two up to the bar plus the
 bar's own length when that is not a power of two, so a `1/16` bar offers `1`, `2`, `4`, `8`, `16` and a `1/8T` bar offers
 `1`, `2`, `4`, `8`, `12`; clicking the arrows wraps through them, and a grid change clamps the choice to a length the new

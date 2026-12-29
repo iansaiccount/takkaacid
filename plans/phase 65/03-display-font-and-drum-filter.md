@@ -66,7 +66,7 @@ asked for the drum filter selector's height to match the other knobs.
 
 ## Task list
 
-- [ ] **Task 1:** Replace the seven-segment display with the normal proportional font in `ui/display.rs`, update source
+- [x] **Task 1:** Replace the seven-segment display with the normal proportional font in `ui/display.rs`, update source
   comments, tests and the guide prose/pins/gone guards for the readouts; run all gates + guide check; update Progress;
   commit `feat(ui): paint display wells in the normal face font`.
 - [ ] **Task 2:** Match the drum filter selector's height to the voice dials in `ui/drum_panel.rs`, update tests and
@@ -83,5 +83,17 @@ asked for the drum filter selector's height to match the other knobs.
 
 ## Progress
 
-- [ ] Task 1 — normal font in every display well.
+- [x] Task 1 — normal font in every display well.
+  `ui/display.rs` now paints the trimmed value centred in the normal proportional legend font
+  (`theme::legend((rect.height() * 0.45).max(8.0 * scale))`, fitted with `boxed::fitted_font`) in `p.text` over the same
+  recessed well; segment constants/tables/`segments_for`/`paint_segments` are gone, and stale seven-segment/digital wording
+  was updated in `stepper.rs`, `roll.rs`, `tips.rs` and `display.rs`. Tests: `ui/display.rs` unit test asserts one centred
+  proportional text shape for the trimmed value, `p.text` colour and only the well's own rect shapes; `tests/displays_live.rs`
+  asserts painted text `130`/`A1` in the two wells; `tests/poly_sampler_live.rs` asserts the `LEN` well text changes `01`→`02`;
+  `tests/tape_live.rs` now excludes the text-bearing tempo well while still forbidding text on the deck and tempo arrows.
+  Guide prose updated in `04-the-face.md`, `20-reference.md`, `26-the-sampler.md`, `27-the-poly-sampler.md`,
+  `28-the-fm-machine.md` and `32-the-texzy.md`; `check.sh` pins `normal face font`/`recessed well` and guards
+  `seven-segment`, `digital display` and `digital \`ZONE\``. Gates green: `./docs/guide/check.sh` (guide: ok),
+  `cargo nextest run --workspace` (3137 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings`,
+  `cargo fmt --check`. No screenshots taken (layout approval pending).
 - [ ] Task 2 — drum filter selector height matches the voice dials.

@@ -1,4 +1,4 @@
-//! A digital selector: stacked up/down shape-drawn keys beside a seven-segment value well.
+//! A selector: stacked up/down shape-drawn keys beside a recessed value well.
 //!
 //! Used by the seventh knob cell of the FM and sampler faces for `ALGO` and `ZONE`, sharing the tempo stepper's
 //! language without depending on the top band's layout.

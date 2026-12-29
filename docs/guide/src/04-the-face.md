@@ -31,8 +31,8 @@ adds another. [`18-a-rack-of-devices`](18-a-rack-of-devices.md) is that page.
   the page for them.
 - **The tempo stepper** beside the pattern readout: two stacked arrow keys (up and down, like the other arrow selectors)
   at the number's left, one BPM a press, with the number in its own recessed well and no plate border around the stepper.
-- **Two readouts** at the right: the pattern that is playing (`A1` … `H8`), and the tempo in BPM. Both are seven-segment
-  displays, and both answer the pointer: hover one and it says what it is.
+- **Two readouts** at the right: the pattern that is playing (`A1` … `H8`), and the tempo in BPM. Both are recessed
+  wells painted in the normal face font, and both answer the pointer: hover one and it says what it is.
 
 The top band has no rule above or below it, and its controls sit clear of the corner screws.
 
@@ -137,7 +137,7 @@ same, and so is a drum machine's: it wears a `COLOUR` like any device. Its `PATT
 `CLEAR`, `REVERSE`, `COPY` and `PASTE`; its `RANDOM` box holds `REPEAT RANDOM`, `BARS`, `NOW`, `DENSITY`, `SWAP` and
 `RESET`. [`22-the-drum-machine`](22-the-drum-machine.md) is that face.
 
-**A `SAMPLER` is the third face**, and the nearest to the 303's: the same six tone knobs plus the digital `ZONE` selector in place of the waveform switch, the
+**A `SAMPLER` is the third face**, and the nearest to the 303's: the same six tone knobs plus the `ZONE` selector in place of the waveform switch, the
 same step row and bottom action row, one row of three effect-style boxes beneath its tone dials — `ADSR` first, then `LFO1` and
 `LFO2`, each LFO box with its shape and destination keys on the left under the heading, `RATE`, `DEPTH` and `RETRIG`
 across the middle and an `ON`/`OFF` switch on the right (`ON` lit at launch) — its patch select in the top row of the

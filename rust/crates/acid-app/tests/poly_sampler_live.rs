@@ -1959,13 +1959,18 @@ fn the_len_selector_cycles_the_length_and_new_chord_notes_use_it() {
         painted.iter().any(|text| text == "LEN"),
         "the roll header paints the LEN caption: {painted:?}"
     );
-    let well_bars = |output: &FullOutput| {
-        painted_rects(output)
+    let well_text = |output: &FullOutput| -> Vec<String> {
+        painted_text_rects(output)
             .into_iter()
             .filter(|(rect, _)| len.display.contains(rect.center()))
-            .count()
+            .map(|(_, text)| text)
+            .collect()
     };
-    let bars_one = well_bars(&first);
+    let text_one = well_text(&first);
+    assert!(
+        text_one.iter().any(|text| text == "01"),
+        "the LEN well paints 01: {text_one:?}"
+    );
     let words = hover(&ctx, &mut panel, &shared, screen(), len.display.center());
     assert!(
         words.iter().any(|line| line.contains("LEN")),
@@ -1979,10 +1984,14 @@ fn the_len_selector_cycles_the_length_and_new_chord_notes_use_it() {
     click(&ctx, &mut panel, &shared, len.up.center());
     assert_eq!(panel.roll_step_length, 2);
     let second = paint(&ctx, &mut panel, &shared);
-    assert_ne!(
-        bars_one,
-        well_bars(&second),
-        "the seven-segment well repaints when LEN changes"
+    let text_two = well_text(&second);
+    assert!(
+        text_two.iter().any(|text| text == "02"),
+        "the LEN well repaints 02 when LEN changes: {text_two:?}"
+    );
+    assert!(
+        !text_two.iter().any(|text| text == "01"),
+        "the old LEN value is gone: {text_two:?}"
     );
     click(&ctx, &mut panel, &shared, len.up.center());
     assert_eq!(panel.roll_step_length, 4);

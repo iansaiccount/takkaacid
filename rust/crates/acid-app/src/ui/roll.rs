@@ -130,7 +130,7 @@ pub fn header_rect(area: Rect, s: f32) -> Rect {
     Rect::from_min_max(area.min, Pos2::new(area.right(), area.top() + height))
 }
 
-/// The rects of the compact `LEN` selector in the roll header: caption, up key, seven-segment well and down key.
+/// The rects of the compact `LEN` selector in the roll header: caption, up key, value well and down key.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct LengthRects {
     pub caption: Rect,
@@ -868,7 +868,7 @@ fn length_value_text(cells: u8) -> String {
     }
 }
 
-/// The compact `LEN` header and selector: caption, shape-drawn up/down keys and a seven-segment well.
+/// The compact `LEN` header and selector: caption, shape-drawn up/down keys and a recessed value well.
 fn draw_length_header(
     ui: &mut Ui,
     state: &mut PanelState,

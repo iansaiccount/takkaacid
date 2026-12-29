@@ -43,7 +43,7 @@ the six tone dials the positions the patch launches with, because a patch is a s
 
 ## The tone row and ZONE
 
-Six of the upper knob row are the 303's own dials and the seventh is the digital `ZONE` selector, a seven-segment well
+Six of the upper knob row are the 303's own dials and the seventh is the `ZONE` selector, a recessed well painted in the normal face font and
 stepped with up/down keys; the tone row has been moved up a little to make room for the row of three effect boxes beneath
 it, and the dial faces and the selector block share one height and caption baseline:
 

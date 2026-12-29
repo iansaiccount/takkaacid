@@ -73,6 +73,10 @@ gone_re 'hears it|walked by ear|identify by ear' "the guide sells a selection by
 # see it. Narrowed to the clause, because the *rest* of that sentence (`KIT` row) is still true.
 gone 'are **not** on this face — the LFO row has that band' "the guide says the sampler has no performance row"
 gone 'a pattern written on the step row holds more than one voice' "the guide calls the sampler's step-row pattern polyphonic"
+# The readouts are painted in the normal face font in a recessed well; the seven-segment look is retired everywhere.
+gone 'seven-segment' "the guide describes a seven-segment display"
+gone 'digital display' "the guide calls a selection well a digital display"
+gone 'digital `ZONE`' "the guide calls the ZONE selector digital"
 gone_re '([Pp]oly ?[Ss]ampler|[Rr]oll)[^.]{0,60}(is|plays|holds) (monophonic|one note at a time)' "the guide calls the roll monophonic"
 # The drum machine's nine controls did print their captions and nothing more, and this round gave every one of them a tip: the
 # bullet that said so is deleted from page 22, and this guard is why a rewrite cannot put the claim back.
@@ -201,7 +205,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'chord progression' 'Value:' 'octave well' \
             'pitch name in the gutter' \
             'Midi Through' 'ALL PORTS' 'hears every connected input' \
-            'digital `ZONE`' 'wrapping at the ends' 'cycle the zones' 'caption baseline' \
+            'normal face font' 'recessed well' 'wrapping at the ends' 'cycle the zones' 'caption baseline' \
             'click an empty cell' 'drag a note' 'drag its right edge' 'double-click a note' \
             'Shift+click a note' 'wheel over the roll' 'whole grid cells' \
             'notes held past a narrower grid' 'drag a lit step sideways' 'the sampler'"'"'s own swing' \

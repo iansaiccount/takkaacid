@@ -9,7 +9,7 @@ bank, playable at once.
 
 The six tone dials are the 303's: `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY` and `ACCENT` shape the six-operator
 sum exactly as they shape a sampler, and share one face height and caption baseline with the seventh cell. That cell is
-`ALGO`, not `ZONE`: a digital display with up/down keys choosing one of the thirty-two DX7 algorithms that wire the six operators together. Its keys wrap from `01` down to `32` and from `32` up to `01`; click the well
+`ALGO`, not `ZONE`: a recessed well painted in the normal face font with up/down keys choosing one of the thirty-two DX7 algorithms that wire the six operators together. Its keys wrap from `01` down to `32` and from `32` up to `01`; click the well
 or either key to select it, then the keyboard's `up` and `down` arrows cycle the algorithms too. There is no `ZONE`, no sample, no trim editor and no waveform switch on an
 FM machine. The tone row sits a little higher to make room for one row of three effect-style boxes beneath it: **`ADSR`**
 first, then **`LFO1`** and **`LFO2`**. Each LFO box is titled inside the box, with its shape and destination keys on the left
