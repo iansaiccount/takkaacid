@@ -447,7 +447,7 @@ guide and screenshot recipe.
   `tests/drum_live.rs`'s keyboard/note-queue test renamed and reworded for the drum-only keyboard and unknown notes. Gates
   green: `cargo nextest run --workspace` (3134 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings`,
   `cargo fmt --check`. Guide/tips prose stays for Task 7.
-- [ ] Task 7 — guide, pins, screenshots: Step 1 (guide prose and `docs/guide/check.sh` pins/gone guards) done — updated
+- [x] Task 7 — guide, pins, screenshots: Step 1 (guide prose and `docs/guide/check.sh` pins/gone guards) done — updated
   `04-the-face`, `05-the-three-cards`, `09-playing`, `10-performance-row`, `11-the-bank`, `12-songs-and-demos`, `14-midi`,
   `15-keyboard`, `18-a-rack-of-devices`, `19-a-devices-card`, `20-reference`, `21-copy-and-paste`, `22-the-drum-machine`,
   `23-pattern-grids`, `24-the-mixer`, `26-the-sampler`, `27-the-poly-sampler`, `28-the-fm-machine`, `29-performance-templates`,
@@ -459,7 +459,11 @@ guide and screenshot recipe.
   SWAP/RESET and the kit picker are documented on the hover tips and in the guide rather than new card lines. Screenshots
   (Step 2) and `img/README.md` row updates are pending the player's layout approval; no `takka-acid` or `Xvfb` was started.
   `./docs/guide/check.sh` green; `cargo nextest run --workspace` (3134 passed, 1 skipped), `cargo clippy --workspace
-  --all-targets -- -D warnings`, `cargo fmt --check`.
+  --all-targets -- -D warnings`, `cargo fmt --check`. Step 2 (screenshots and `img/README.md` rows/sessions) done after
+  player layout approval and again after the plan-08 bottom-boxes layout: commits `dae19441`, `0c836c0d`, `c4997282`
+  (core face/mixer, machine faces, effects band/overlays) and `3a297276`, `d55cba5d` (final layout core/cards and
+  machine faces); all fresh-data Xvfb sessions at 2000×1400 with window 1960×1340, pointer parked, exact app/Xvfb PIDs
+  killed and `pgrep` confirmed no owned processes; `./docs/guide/check.sh` green after each pass.
 - [ ] Task 8 — branch review, fixes, PR.
 - [ ] Player layout feedback (2026-12-29): the COPY/PASTE spare-key style was requested throughout the other boxes'
   bottom-left keys, with the keys made a little bigger for the hard-to-read font; tracked in
