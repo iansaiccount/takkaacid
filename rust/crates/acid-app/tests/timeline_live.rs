@@ -104,12 +104,16 @@ fn drag_from_to(ctx: &Context, panel: &mut PanelState, shared: &SharedState, fro
 #[test]
 fn timeline_geometry_fits_its_area_and_controls_do_not_overlap() {
     for scale in [0.65f32, 1.0, 1.6] {
-        let area = Rect::from_min_size(Pos2::ZERO, vec2(980.0 * scale, 406.0 * scale));
+        let area = timeline::timeline_area(&layout::layout(Rect::from_min_size(
+            Pos2::ZERO,
+            vec2(980.0 * scale, 670.0 * scale),
+        )));
         let header = timeline::header_rect(area, scale);
         let ruler = timeline::ruler_rect(area, scale);
         let lanes = timeline::lanes_rect(area, scale);
+        let rack = timeline::rack_row_rect(area, scale);
         let band = timeline::band_rect(area, scale);
-        for rect in [header, ruler, lanes, band] {
+        for rect in [header, ruler, lanes, rack, band] {
             assert!(
                 area.contains_rect(rect),
                 "{scale}: {rect:?} inside {area:?}"
@@ -117,7 +121,17 @@ fn timeline_geometry_fits_its_area_and_controls_do_not_overlap() {
         }
         assert!(header.bottom() <= ruler.top() + 0.01);
         assert!(ruler.bottom() <= lanes.top() + 0.01);
-        assert!(lanes.bottom() <= band.top() + 0.01);
+        assert!(lanes.bottom() <= rack.top() + 0.01);
+        assert!(rack.bottom() <= band.top() + 0.01);
+        assert!((band.height() - 32.0 * scale).abs() < 0.05);
+        assert!(lanes.intersect(rack).height() <= 0.01);
+        assert!(rack.intersect(band).height() <= 0.01);
+        // fixed eight slots, equal height, inside lanes, none overlapping rack
+        let first = timeline::lane_rect(area, scale, 0, false);
+        let eighth = timeline::lane_rect(area, scale, 7, false);
+        assert!((first.height() - lanes.height() / 8.0).abs() < 0.05);
+        assert!(eighth.bottom() <= lanes.bottom() + 0.05);
+        assert!(eighth.intersect(rack).height() <= 0.01);
 
         let source = timeline::source_cell(area, scale);
         let loop_rect = timeline::loop_cell(area, scale);
@@ -139,8 +153,8 @@ fn timeline_geometry_fits_its_area_and_controls_do_not_overlap() {
         assert!(place.right() <= delete.left() + 0.01);
 
         let mut previous_bottom = lanes.top();
-        for index in 0..4 {
-            let lane = timeline::lane_rect(area, scale, index, 4);
+        for index in 0..8 {
+            let lane = timeline::lane_rect(area, scale, index, false);
             assert!(lanes.contains_rect(lane), "{scale}: lane {index} outside");
             assert!((lane.top() - previous_bottom).abs() < 0.01);
             previous_bottom = lane.bottom();
@@ -158,6 +172,80 @@ fn timeline_geometry_fits_its_area_and_controls_do_not_overlap() {
         let bar = timeline::bar_rect(area, scale, 1, 0);
         assert!((bar.left() - clip.left()).abs() < 0.01);
     }
+}
+
+#[test]
+fn eight_devices_paint_and_select_their_eight_lanes() {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    while rack.devices().len() < 8 {
+        rack.add(DeviceKind::Acid).expect("room for eight");
+    }
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let mut panel = PanelState::default();
+    open_timeline(&rack, &mut panel);
+    let out = frame_events(&ctx, &mut panel, &shared, vec![]);
+    let texts = painted_text(&out).join(" | ");
+    for number in 1..=8 {
+        assert!(
+            texts.contains(&format!("ACID {number}")),
+            "track {number} missing: {texts}"
+        );
+    }
+    let a = area();
+    let scale = s();
+    let rack_row = timeline::rack_row_rect(a, scale);
+    let eighth = timeline::lane_rect(a, scale, 7, false);
+    assert!(
+        eighth.bottom() <= rack_row.top() + 0.01,
+        "lane 8 is covered by the rack lane"
+    );
+    let pos = Pos2::new(
+        timeline::run_left(a, scale) + timeline::bar_width(scale) * 0.5,
+        eighth.center().y,
+    );
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        pos,
+        Modifiers::default(),
+    );
+    assert_eq!(panel.timeline_view.selected_device, Some(8));
+}
+
+#[test]
+fn fewer_than_eight_devices_show_only_their_lanes_and_ignore_other_slots() {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    rack.add(DeviceKind::Acid).expect("room for two");
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let mut panel = PanelState::default();
+    open_timeline(&rack, &mut panel);
+    let out = frame_events(&ctx, &mut panel, &shared, vec![]);
+    let texts = painted_text(&out).join(" | ");
+    assert!(texts.contains("ACID 1"), "{texts}");
+    assert!(texts.contains("ACID 2"), "{texts}");
+    assert!(!texts.contains("ACID 3"), "{texts}");
+    panel.timeline_view.selected_rack = false;
+    panel.timeline_view.selected_device = Some(2);
+    let a = area();
+    let scale = s();
+    let sixth = timeline::lane_rect(a, scale, 5, false);
+    let pos = Pos2::new(
+        timeline::run_left(a, scale) + timeline::bar_width(scale) * 0.5,
+        sixth.center().y,
+    );
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        pos,
+        Modifiers::default(),
+    );
+    assert_eq!(panel.timeline_view.selected_device, Some(2));
 }
 
 #[test]
@@ -341,7 +429,7 @@ fn clips_select_place_move_resize_and_delete_through_the_face() {
     let a = area();
     let scale = s();
     let lanes = timeline::lanes_rect(a, scale);
-    let lane = timeline::lane_rect(a, scale, 0, panel.timeline_view.lanes.len().max(1));
+    let lane = timeline::lane_rect(a, scale, 0, false);
 
     // Click the clip at bar 0 to select it.
     let clip = timeline::clip_rect(
@@ -478,7 +566,7 @@ fn delete_key_removes_the_selected_clip_from_the_timeline() {
     let a = area();
     let scale = s();
     let lanes = timeline::lanes_rect(a, scale);
-    let lane = timeline::lane_rect(a, scale, 0, panel.timeline_view.lanes.len().max(1));
+    let lane = timeline::lane_rect(a, scale, 0, false);
     let clip = timeline::clip_rect(
         a,
         scale,
@@ -622,7 +710,7 @@ fn timeline_wheel_scrolls_bars_on_both_axes_and_accumulates_small_steps() {
     open_timeline(&rack, &mut panel);
     let a = area();
     let scale = s();
-    let lane = timeline::lane_rect(a, scale, 0, panel.timeline_view.lanes.len().max(1));
+    let lane = timeline::lane_rect(a, scale, 0, false);
     let clip = timeline::clip_rect(
         a,
         scale,
@@ -778,7 +866,7 @@ fn clicking_a_second_lane_selects_it_and_the_ruler_keeps_it() {
     let a = area();
     let scale = s();
     assert_eq!(panel.timeline_view.lanes.len(), 2);
-    let lane2 = timeline::lane_rect(a, scale, 1, 2);
+    let lane2 = timeline::lane_rect(a, scale, 1, false);
     let empty_bar = Pos2::new(
         timeline::bar_x(a, scale, 3, 0) + timeline::bar_width(scale) * 0.5,
         lane2.center().y,
@@ -915,7 +1003,7 @@ fn lane_arm_icons_toggle_paint_shapes_and_are_learnable() {
     open_timeline(&rack, &mut panel_state);
     let a = area();
     let scale = s();
-    let lane = timeline::lane_rect(a, scale, 0, panel_state.timeline_view.lanes.len().max(1));
+    let lane = timeline::lane_rect(a, scale, 0, false);
     let note = timeline::lane_note_cell(lane, scale);
     let auto = timeline::lane_auto_cell(lane, scale);
     let out = frame_events(&ctx, &mut panel_state, &shared, vec![]);

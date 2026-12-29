@@ -441,7 +441,7 @@ fn double_clicking_a_clip_requests_open_bar() {
         clip: ClipRef::Bank(id(0, 0)),
     };
     let clip = timeline::clip_rect(a, scale, &placement, 0);
-    let lane = timeline::lane_rect(a, scale, 0, 1);
+    let lane = timeline::lane_rect(a, scale, 0, false);
     let point = Pos2::new(clip.center().x, lane.center().y);
 
     // Two clicks in quick succession at the same point.

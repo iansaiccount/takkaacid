@@ -55,7 +55,10 @@ fn fill(rack: &Rack, panel: &mut PanelState) {
 #[test]
 fn automation_geometry_and_header_keys() {
     for scale in [0.65f32, 1.0, 1.6] {
-        let a = Rect::from_min_size(Pos2::ZERO, vec2(980.0 * scale, 406.0 * scale));
+        let a = timeline::timeline_area(&layout::layout(Rect::from_min_size(
+            Pos2::ZERO,
+            vec2(980.0 * scale, 670.0 * scale),
+        )));
         let header = timeline::header_rect(a, scale);
         let snap = timeline::snap_cell(a, scale);
         let touch = timeline::touch_cell(a, scale);
@@ -70,10 +73,25 @@ fn automation_geometry_and_header_keys() {
         let list = timeline::auto_list_rect(a, scale);
         assert!(panel.contains_rect(strip));
         assert!(panel.contains_rect(list));
+        assert!(panel.bottom() <= timeline::rack_row_rect(a, scale).top() + 0.01);
+        let row = timeline::auto_lane_row_rect(a, scale, 0);
+        assert!(list.contains_rect(row));
+        assert!(row.contains_rect(timeline::auto_lane_on_cell(a, scale, 0)));
+        assert!(row.contains_rect(timeline::auto_lane_delete_cell(a, scale, 0)));
+        let total = AutomationTarget::catalogue(Some(1)).len();
+        let keys: Vec<Rect> = (0..total)
+            .map(|i| timeline::auto_picker_key(a, scale, i, total))
+            .collect();
+        for (i, key) in keys.iter().enumerate() {
+            assert!(a.contains_rect(*key), "picker key {i} escapes at {scale}x");
+            assert!(key.width() > 0.0 && key.height() > 0.0);
+            for other in &keys[i + 1..] {
+                assert!(!key.intersects(*other), "picker keys overlap at {scale}x");
+            }
+        }
         assert!(
             timeline::rack_row_rect(a, scale).contains_rect(timeline::rack_auto_cell(a, scale))
         );
-        assert!(timeline::auto_picker_key(a, scale, 0, 32).width() > 0.0);
     }
 }
 
@@ -146,6 +164,10 @@ fn snap_mode_rack_auto_picker_and_point_editing_work_through_the_face() {
         key,
         Modifiers::default(),
     );
+    assert!(
+        !panel.timeline_view.picker_open,
+        "choosing a target closes the picker"
+    );
     let request = panel.timeline_request.take().unwrap();
     assert_eq!(
         request,
@@ -214,4 +236,250 @@ fn snap_mode_rack_auto_picker_and_point_editing_work_through_the_face() {
         value: 0.5,
         curve: Curve::Hold,
     });
+}
+
+#[test]
+fn automation_strip_keeps_the_eight_tracks_and_rack_lane_visible() {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    while rack.devices().len() < 8 {
+        rack.add(acid_app::device::DeviceKind::Acid)
+            .expect("room for eight");
+    }
+    let mut arrangement = acid_app::arrangement::Arrangement::default();
+    arrangement
+        .track_mut_or_insert(1)
+        .automation
+        .push(AutomationLane::new(AutomationTarget::Knob {
+            device: 1,
+            knob: acid_app::knobs::Knob::Cutoff,
+        }));
+    *rack.arrangement_mut() = arrangement;
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let mut panel = PanelState {
+        timeline: true,
+        ..PanelState::default()
+    };
+    fill(&rack, &mut panel);
+    panel.timeline_view.selected_rack = false;
+    panel.timeline_view.selected_device = Some(1);
+    fill(&rack, &mut panel);
+    let out = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let texts = painted_text(&out).join(" | ");
+    for number in 1..=8 {
+        assert!(
+            texts.contains(&format!("ACID {number}")),
+            "track {number} missing: {texts}"
+        );
+    }
+    let a = area();
+    let scale = s();
+    let tracks = timeline::tracks_rect(a, scale, true);
+    let panel_rect = timeline::auto_panel_rect(a, scale);
+    assert!(tracks.bottom() <= panel_rect.top() + 0.01);
+    assert!(panel_rect.bottom() <= timeline::rack_row_rect(a, scale).top() + 0.01);
+    let slot_h = tracks.height() / acid_app::device::MAX_DEVICES as f32;
+    for slot in 0..acid_app::device::MAX_DEVICES {
+        let lane = timeline::lane_rect(a, scale, slot, true);
+        assert!(tracks.contains_rect(lane), "lane {slot} outside tracks");
+        assert!(
+            (lane.height() - slot_h).abs() < 0.05,
+            "lane {slot} is not a full slot"
+        );
+    }
+    let eighth = timeline::lane_rect(a, scale, 7, true);
+    let pos = Pos2::new(
+        timeline::run_left(a, scale) + timeline::bar_width(scale) * 0.5,
+        eighth.center().y,
+    );
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        pos,
+        Modifiers::default(),
+    );
+    assert_eq!(panel.timeline_view.selected_device, Some(8));
+}
+
+#[test]
+fn the_lane_list_windows_to_the_selected_lane() {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let mut arrangement = acid_app::arrangement::Arrangement::default();
+    for knob in [
+        acid_app::knobs::Knob::Cutoff,
+        acid_app::knobs::Knob::Resonance,
+        acid_app::knobs::Knob::EnvMod,
+        acid_app::knobs::Knob::Decay,
+        acid_app::knobs::Knob::Accent,
+    ] {
+        arrangement
+            .track_mut_or_insert(1)
+            .automation
+            .push(AutomationLane::new(AutomationTarget::Knob {
+                device: 1,
+                knob,
+            }));
+    }
+    *rack.arrangement_mut() = arrangement;
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let mut panel = PanelState {
+        timeline: true,
+        ..PanelState::default()
+    };
+    fill(&rack, &mut panel);
+    panel.timeline_view.selected_rack = false;
+    panel.timeline_view.selected_device = Some(1);
+    panel.timeline_view.selected_lane = 4;
+    fill(&rack, &mut panel);
+    let out = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let texts = painted_text(&out).join(" | ");
+    assert!(texts.contains("ACID 1 ACCENT"), "{texts}");
+    assert!(!texts.contains("ACID 1 CUT OFF"), "{texts}");
+    let a = area();
+    let scale = s();
+    let list = timeline::auto_list_rect(a, scale);
+    let visible = timeline::auto_visible_rows(a, scale);
+    let rows: Vec<Rect> = (0..visible)
+        .map(|index| timeline::auto_lane_row_rect(a, scale, index))
+        .collect();
+    for (index, row) in rows.iter().enumerate() {
+        assert!(list.contains_rect(*row), "row {index} escapes the list");
+        for other in &rows[index + 1..] {
+            assert!(!row.intersects(*other), "rows overlap");
+        }
+    }
+    // Slot 0 is the oldest lane still in the window; clicking it selects that lane.
+    let first_shown = 4usize.saturating_sub(visible - 1);
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        timeline::auto_lane_row_rect(a, scale, 0).center(),
+        Modifiers::default(),
+    );
+    assert_eq!(panel.timeline_view.selected_lane, first_shown);
+}
+
+#[test]
+fn lane_picker_does_not_shrink_the_eight_lanes() {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    while rack.devices().len() < 8 {
+        rack.add(acid_app::device::DeviceKind::Acid)
+            .expect("room for eight");
+    }
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let mut panel = PanelState {
+        timeline: true,
+        ..PanelState::default()
+    };
+    fill(&rack, &mut panel);
+    panel.timeline_view.selected_rack = false;
+    panel.timeline_view.selected_device = Some(1);
+    panel.timeline_view.picker_open = true;
+    fill(&rack, &mut panel);
+    let out = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let texts = painted_text(&out).join(" | ");
+    assert!(texts.contains("ADD AUTOMATION LANE"), "{texts}");
+    let a = area();
+    let scale = s();
+    let lanes = timeline::lanes_rect(a, scale);
+    let full_eighth = timeline::lane_rect(a, scale, 7, false);
+    let placed = painted_text_rects(&out);
+    let label = placed
+        .iter()
+        .find(|(rect, text)| {
+            text.starts_with("ACID 8")
+                && rect.center().y > lanes.top()
+                && rect.center().y < lanes.bottom()
+        })
+        .unwrap_or_else(|| panic!("ACID 8 lane label missing: {placed:?}"));
+    assert!(
+        (label.0.center().y - full_eighth.center().y).abs() < 0.5,
+        "ACID 8 label is not at the full-height slot centre: {:?} vs {:?}",
+        label.0.center(),
+        full_eighth.center()
+    );
+    let pos = Pos2::new(
+        timeline::run_left(a, scale) + timeline::bar_width(scale) * 0.5,
+        full_eighth.center().y,
+    );
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        pos,
+        Modifiers::default(),
+    );
+    assert_eq!(panel.timeline_view.selected_device, Some(8));
+    assert!(panel.timeline_view.picker_open);
+}
+
+#[test]
+fn lane_picker_with_automation_keeps_the_lanes_full_height() {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    while rack.devices().len() < 8 {
+        rack.add(acid_app::device::DeviceKind::Acid)
+            .expect("room for eight");
+    }
+    let mut arrangement = acid_app::arrangement::Arrangement::default();
+    arrangement
+        .track_mut_or_insert(1)
+        .automation
+        .push(AutomationLane::new(AutomationTarget::Knob {
+            device: 1,
+            knob: acid_app::knobs::Knob::Cutoff,
+        }));
+    *rack.arrangement_mut() = arrangement;
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let mut panel = PanelState {
+        timeline: true,
+        ..PanelState::default()
+    };
+    fill(&rack, &mut panel);
+    panel.timeline_view.selected_rack = false;
+    panel.timeline_view.selected_device = Some(1);
+    panel.timeline_view.picker_open = true;
+    fill(&rack, &mut panel);
+    let out = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let texts = painted_text(&out).join(" | ");
+    assert!(texts.contains("ADD AUTOMATION LANE"), "{texts}");
+    let a = area();
+    let scale = s();
+    let lanes = timeline::lanes_rect(a, scale);
+    let full_eighth = timeline::lane_rect(a, scale, 7, false);
+    let placed = painted_text_rects(&out);
+    let label = placed
+        .iter()
+        .find(|(rect, text)| {
+            text.starts_with("ACID 8")
+                && rect.center().y > lanes.top()
+                && rect.center().y < lanes.bottom()
+        })
+        .unwrap_or_else(|| panic!("ACID 8 lane label missing: {placed:?}"));
+    assert!(
+        (label.0.center().y - full_eighth.center().y).abs() < 0.5,
+        "ACID 8 label is not at the full-height slot centre: {:?} vs {:?}",
+        label.0.center(),
+        full_eighth.center()
+    );
+    let pos = Pos2::new(
+        timeline::run_left(a, scale) + timeline::bar_width(scale) * 0.5,
+        full_eighth.center().y,
+    );
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        pos,
+        Modifiers::default(),
+    );
+    assert_eq!(panel.timeline_view.selected_device, Some(8));
 }

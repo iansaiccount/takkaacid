@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use acid_app::arrangement::{Arrangement, ClipRef};
-use acid_app::automation::{AutomationTarget, Curve};
+use acid_app::automation::{AutomationTarget, ClipEnvelope, Curve};
 use acid_app::device::Rack;
 use acid_app::knobs::Knob;
 use acid_app::persist::SavedState;
@@ -110,15 +110,19 @@ fn drag_from_to(
 #[test]
 fn envelope_geometry_and_tips() {
     for scale in [0.65f32, 1.0, 1.6] {
-        let a = Rect::from_min_size(Pos2::ZERO, vec2(980.0 * scale, 406.0 * scale));
+        let a = timeline::timeline_area(&layout::layout(Rect::from_min_size(
+            Pos2::ZERO,
+            vec2(980.0 * scale, 670.0 * scale),
+        )));
         let header = timeline::header_rect(a, scale);
         let env = timeline::env_cell(a, scale);
         let lane = timeline::lane_cell(a, scale);
         assert!(header.contains_rect(env));
         assert!(env.right() <= lane.left() + 0.01);
-        assert!(
-            timeline::auto_panel_rect(a, scale).contains_rect(timeline::auto_strip_rect(a, scale))
-        );
+        let panel = timeline::auto_panel_rect(a, scale);
+        assert!(timeline::lanes_rect(a, scale).contains_rect(panel));
+        assert!(panel.bottom() <= timeline::rack_row_rect(a, scale).top() + 0.01);
+        assert!(panel.contains_rect(timeline::auto_strip_rect(a, scale)));
     }
     let tip = tips::Control::TimelineClipEnv.tip();
     assert!(!tip.title.is_empty() && tip.title.is_ascii());
@@ -177,6 +181,10 @@ fn env_view_edits_linked_and_owned_envelopes_with_undo() {
         &shared,
         pick,
         Modifiers::default(),
+    );
+    assert!(
+        !panel.timeline_view.env_picker_open,
+        "choosing a target closes the picker"
     );
     let request = panel.timeline_request.take().unwrap();
     assert_eq!(
@@ -314,6 +322,10 @@ fn env_view_edits_linked_and_owned_envelopes_with_undo() {
         &shared,
         pick,
         Modifiers::default(),
+    );
+    assert!(
+        !panel.timeline_view.env_picker_open,
+        "choosing a target closes the picker"
     );
     let request = panel.timeline_request.take().unwrap();
     assert_eq!(
@@ -459,4 +471,180 @@ fn snap_off_allows_any_tick() {
         Request::AddClipPoint { tick, .. } => assert_eq!(tick, 50),
         other => panic!("expected AddClipPoint, got {other:?}"),
     }
+}
+
+#[test]
+fn env_view_keeps_tracks_painted_and_does_not_open_without_a_clip() {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    while rack.devices().len() < 8 {
+        rack.add(acid_app::device::DeviceKind::Acid)
+            .expect("room for eight");
+    }
+    let mut arrangement = Arrangement::default();
+    assert!(arrangement.place_bank(1, 0, id(0, 0)));
+    arrangement.owned_bar(1, 1, Pattern::empty_in(Grid::Sixteenth));
+    arrangement.tidy();
+    *rack.arrangement_mut() = arrangement;
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let mut panel = PanelState {
+        timeline: true,
+        ..PanelState::default()
+    };
+    fill(&rack, &mut panel);
+    panel.timeline_view.selected_device = Some(1);
+    panel.timeline_view.selected_bar = 0;
+    panel.timeline_view.selected_placement = Some((1, 0));
+    panel.timeline_view.env_view = true;
+    fill(&rack, &mut panel);
+    let out = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let texts = painted_text(&out).join(" | ");
+    assert!(texts.contains("CLIP ENVELOPE"), "{texts}");
+    for number in 1..=8 {
+        assert!(
+            texts.contains(&format!("ACID {number}")),
+            "track {number} missing: {texts}"
+        );
+    }
+    panel.timeline_view.selected_bar = 20;
+    fill(&rack, &mut panel);
+    let out = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let texts = painted_text(&out).join(" | ");
+    assert!(!texts.contains("CLIP ENVELOPE"), "{texts}");
+    let a = area();
+    let scale = s();
+    let lanes = timeline::lanes_rect(a, scale);
+    let full_eighth = timeline::lane_rect(a, scale, 7, false);
+    let placed = painted_text_rects(&out);
+    let label = placed
+        .iter()
+        .find(|(rect, text)| {
+            text.starts_with("ACID 8")
+                && rect.center().y > lanes.top()
+                && rect.center().y < lanes.bottom()
+        })
+        .unwrap_or_else(|| panic!("ACID 8 lane label missing: {placed:?}"));
+    assert!(
+        (label.0.center().y - full_eighth.center().y).abs() < 0.5,
+        "ACID 8 label is not at the full-height slot centre: {:?} vs {:?}",
+        label.0.center(),
+        full_eighth.center()
+    );
+    let pos = Pos2::new(
+        timeline::run_left(a, scale) + timeline::bar_width(scale) * 0.5,
+        full_eighth.center().y,
+    );
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        pos,
+        Modifiers::default(),
+    );
+    assert_eq!(panel.timeline_view.selected_device, Some(8));
+}
+
+#[test]
+fn env_picker_card_paints_the_clip_envelope_title() {
+    let (mut rack, mut panel, ctx, _edit) = env_setup();
+    while rack.devices().len() < 8 {
+        rack.add(acid_app::device::DeviceKind::Acid)
+            .expect("room for eight");
+    }
+    let shared = rack.state_arc();
+    panel.timeline_view.env_view = true;
+    panel.timeline_view.env_picker_open = true;
+    fill(&rack, &mut panel);
+    let out = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let texts = painted_text(&out);
+    let joined = texts.join(" | ");
+    assert!(joined.contains("ACID 1 CLIP ENVELOPE"), "{joined}");
+    let titles = texts
+        .iter()
+        .filter(|text| text.contains("CLIP ENVELOPE"))
+        .count();
+    assert_eq!(
+        titles, 1,
+        "CLIP ENVELOPE painted {titles} times; the strip panel must not paint under the card: {joined}"
+    );
+    let a = area();
+    let scale = s();
+    let lanes = timeline::lanes_rect(a, scale);
+    let positions = painted_text_positions(&out);
+    assert!(
+        positions
+            .iter()
+            .any(|(text, pos)| text.contains("CLIP ENVELOPE") && pos.y < lanes.center().y),
+        "CLIP ENVELOPE title is not in the picker card header: {positions:?}"
+    );
+    let full_eighth = timeline::lane_rect(a, scale, 7, false);
+    let placed = painted_text_rects(&out);
+    let label = placed
+        .iter()
+        .find(|(rect, text)| {
+            text.starts_with("ACID 8")
+                && rect.center().y > lanes.top()
+                && rect.center().y < lanes.bottom()
+        })
+        .unwrap_or_else(|| panic!("ACID 8 lane label missing: {placed:?}"));
+    assert!(
+        (label.0.center().y - full_eighth.center().y).abs() < 0.5,
+        "ACID 8 label is not at the full-height slot centre: {:?} vs {:?}",
+        label.0.center(),
+        full_eighth.center()
+    );
+}
+
+#[test]
+fn the_clip_envelope_list_windows_to_the_selected_lane() {
+    let (mut rack, mut panel, ctx, _edit) = env_setup();
+    let envelopes: Vec<ClipEnvelope> = [
+        AutomationTarget::Knob {
+            device: 1,
+            knob: Knob::Cutoff,
+        },
+        AutomationTarget::Knob {
+            device: 1,
+            knob: Knob::Resonance,
+        },
+        AutomationTarget::Knob {
+            device: 1,
+            knob: Knob::EnvMod,
+        },
+        AutomationTarget::Knob {
+            device: 1,
+            knob: Knob::Decay,
+        },
+        AutomationTarget::Knob {
+            device: 1,
+            knob: Knob::Accent,
+        },
+    ]
+    .into_iter()
+    .map(ClipEnvelope::new)
+    .collect();
+    rack.device_mut().set_clip_envelopes(0, envelopes);
+    panel.timeline_view.env_view = true;
+    panel.timeline_view.env_lane = 4;
+    fill(&rack, &mut panel);
+    let shared = rack.state_arc();
+    let out = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let texts = painted_text(&out).join(" | ");
+    assert!(texts.contains("ACID 1 ACCENT"), "{texts}");
+    assert!(!texts.contains("ACID 1 CUT OFF"), "{texts}");
+    let a = area();
+    let scale = s();
+    let visible = timeline::auto_visible_rows(a, scale);
+    assert!(visible >= 2);
+    let first_shown = 4usize.saturating_sub(visible - 1);
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        timeline::auto_lane_row_rect(a, scale, 0).center(),
+        Modifiers::default(),
+    );
+    assert_eq!(panel.timeline_view.env_lane, first_shown);
 }

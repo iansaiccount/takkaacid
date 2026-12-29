@@ -294,6 +294,14 @@ pub fn roll_area(l: &PanelLayout) -> Rect {
     )
 }
 
+/// The song face's area: the knob, step and performance bands at the panel inset, ending six design px above the action row.
+pub fn timeline_area(l: &PanelLayout) -> Rect {
+    Rect::from_min_max(
+        l.knobs.area.min,
+        Pos2::new(l.knobs.area.right(), drum_boxes(l).bottom()),
+    )
+}
+
 /// The mini piano roll preview on the roll faces: full content width, from one gap below the knob band to the bottom of
 /// the step band (y `325..489` at the design size, 164 design px tall), so its top gap to the effect-box row and its
 /// bottom gap to the three performance boxes are the same ten design px. The monophonic step keyboard keeps the shorter

@@ -143,6 +143,14 @@ duplicating mono to every channel.
 
 ## The song
 
+### The timeline picker card is not modal to the keyboard
+
+The `LANE` / `ENV` picker is a card over the timeline lanes, but `PanelState::a_card_is_up()` does not include it, so keyboard shortcuts and step writes remain live while the card covers the lanes — unlike every other card, which is modal by design (`ui/mod.rs`).
+
+**Why not now.** Pre-existing and found while reviewing the Song face layout round; including the picker in the predicate is a panel-wide behaviour change that belongs with the card-modal rules rather than the layout round.
+
+**What would have to move.** `PanelState::a_card_is_up()` (`ui/mod.rs`) gains the timeline picker state (`self.timeline_view.picker_open || self.timeline_view.env_picker_open`), and the shortcut/step-write tests that consult it gain a timeline-picker-open case.
+
 ### A global transport, with racks under it
 
 Phase 2 keeps `playing` and `tempo_bpm` on the rack, because there is one rack. The next dimension is several racks, and the player's shape
