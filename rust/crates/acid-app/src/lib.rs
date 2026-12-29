@@ -10,6 +10,7 @@ pub mod chopper_control;
 pub mod chopper_stretch;
 pub mod clipboard;
 pub mod corgy_banks;
+pub mod corgy_knobs;
 pub mod corgy_patches;
 pub mod corgy_samples;
 pub mod decoder;

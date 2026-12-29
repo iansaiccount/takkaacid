@@ -71,8 +71,13 @@ pub fn read_knobs(state: &mut PanelState, shared: &SharedState, kind: DeviceKind
                 state.ceazy_knobs[knob.index()] = knob.read(shared);
             }
         }
-        // Interim CORGY face: no tone dials until Task 5 adds its own catalogue.
-        DeviceKind::Corgy => {}
+        // The CORGY dials are its own catalogue, not the 303's six — they drive the playing `CorgyPatch`, so they read
+        // into their own slots and leave `state.knobs` alone.
+        DeviceKind::Corgy => {
+            for knob in crate::corgy_knobs::CorgyKnob::ALL {
+                state.corgy_knobs[knob.index()] = knob.read(shared);
+            }
+        }
         DeviceKind::Drums => {}
     }
     match kind {

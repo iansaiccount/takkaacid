@@ -141,6 +141,7 @@ fn the_patch_heading_sits_in_the_top_row_and_opens_the_card() {
         DeviceKind::Junior,
         DeviceKind::Texzy,
         DeviceKind::Ceazy,
+        DeviceKind::Corgy,
         DeviceKind::RePlayer,
         DeviceKind::Chopper,
     ] {
@@ -170,7 +171,11 @@ fn the_patch_heading_sits_in_the_top_row_and_opens_the_card() {
                     "{kind:?}: the heading opens the sampler card"
                 );
             }
-            DeviceKind::Fm | DeviceKind::Junior | DeviceKind::Texzy | DeviceKind::Ceazy => {
+            DeviceKind::Fm
+            | DeviceKind::Junior
+            | DeviceKind::Texzy
+            | DeviceKind::Ceazy
+            | DeviceKind::Corgy => {
                 assert!(
                     panel.patch_card.open,
                     "{kind:?}: the heading opens the patch card"
@@ -183,7 +188,7 @@ fn the_patch_heading_sits_in_the_top_row_and_opens_the_card() {
             DeviceKind::Chopper => {
                 assert!(panel.chopper_card, "the heading opens the break card");
             }
-            DeviceKind::Acid | DeviceKind::Drums | DeviceKind::Corgy => unreachable!(),
+            DeviceKind::Acid | DeviceKind::Drums => unreachable!(),
         }
     }
 
@@ -473,7 +478,11 @@ fn the_device_box_fits_at_every_scale_and_clears_its_neighbours() {
                         );
                     }
                 }
-                DeviceKind::Fm | DeviceKind::Junior | DeviceKind::Texzy | DeviceKind::Ceazy => {
+                DeviceKind::Fm
+                | DeviceKind::Junior
+                | DeviceKind::Texzy
+                | DeviceKind::Ceazy
+                | DeviceKind::Corgy => {
                     assert!(
                         placed
                             .iter()
@@ -484,10 +493,6 @@ fn the_device_box_fits_at_every_scale_and_clears_its_neighbours() {
                 DeviceKind::Acid => assert!(
                     !placed.iter().any(|(rect, _)| b.patch.contains_rect(*rect)),
                     "the acid paints no heading in the DEVICE patch cell"
-                ),
-                DeviceKind::Corgy => assert!(
-                    !placed.iter().any(|(rect, _)| b.patch.contains_rect(*rect)),
-                    "the interim CORGY face paints no heading in the DEVICE patch cell"
                 ),
                 DeviceKind::RePlayer => {
                     assert!(

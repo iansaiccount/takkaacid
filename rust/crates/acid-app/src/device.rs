@@ -794,6 +794,10 @@ pub enum Request {
     SetCeazyPatch(crate::ceazy_banks::CeazyVoice),
     /// Open the Casio CZ `.syx` file dialog for the selected CEAZY device's card.
     ImportCeazySysex,
+    /// Play this bank-qualified CORGY voice on the selected CORGY device.
+    SetCorgyPatch(crate::corgy_banks::CorgyVoice),
+    /// Open the Korg M1-style `.syx` file dialog for the selected CORGY device's card.
+    ImportCorgySysex,
     /// Play the named break from the named bank (a factory genre key, or the user bank) on the selected CHOPPER. A name
     /// and a bank rather than bytes, because resolving and decoding needs the sample rate, which is `main`'s.
     SetChopperBreak { bank: String, name: String },

@@ -251,7 +251,7 @@ CorgyPatch, CorgyBank, CorgyImportSysex, ...}` + `Control::for_corgy_knob`; egui
 resolves/publishes `set_corgy_patch`; `ui/mod.rs` maps card answers to requests (ImportSysex handled as in CEAZY).
 No new `PerformanceTarget` variants; shared `row_env` keeps `AmpEnv`.
 
-- [ ] **Step 1: Failing tests.** `tests/corgy_live.rs` through `tests/common/mod.rs`: picker lists eleven kinds
+- [x] **Step 1: Failing tests.** `tests/corgy_live.rs` through `tests/common/mod.rs`: picker lists eleven kinds
   ending `CORGY`; face paints all captions (`CUTOFF`, `VDF EG`, `KEY TRACK`, `VEL SENS`, `P MG INT`, `V MG INT`,
   `MODE`, `OSC`, `MOD`, `ADSR`, `OSC 1`, `OSC 2`, `INTERVAL`, `MONO`, `HOLD`, `OCT 1`, `OCT 2`, `DETUNE`, `P SYNC`,
   `V SYNC`); each dial publishes its OSC1/patch field; `MODE` steps SINGLE/DOUBLE; `OSC 1`/`OSC 2` pickers step
@@ -261,11 +261,11 @@ No new `PerformanceTarget` variants; shared `row_env` keeps `AmpEnv`.
   `BANK: TakkaCorgy`; clicking a voice emits `SetCorgyPatch`; `IMPORT SYSEX` emits `ImportCorgySysex`; no new learn
   target labels or template rows mention CORGY controls. Unit tests for catalogue order/captions/mappings and tips
   distinct ASCII titles. Run — FAIL.
-- [ ] **Step 2: Implement** catalogues, tips, face drawing over shared primitives, heading, patch-card adapter and
+- [x] **Step 2: Implement** catalogues, tips, face drawing over shared primitives, heading, patch-card adapter and
   request handling; replace Task 4 interim arms; wire every face match/selector id; update existing picker/face/
   learn-highlight expectations for the eleventh kind and seventh chord face.
-- [ ] **Step 3: Run gates** — nextest, clippy, fmt check green.
-- [ ] **Step 4: Update Progress** and commit — `feat(ui): CORGY curated face and patch browser`.
+- [x] **Step 3: Run gates** — nextest, clippy, fmt check green.
+- [x] **Step 4: Update Progress** and commit — `feat(ui): CORGY curated face and patch browser`.
 
 ### Task 6: CORGY SysEx import and user banks (acid-app)
 
@@ -362,7 +362,7 @@ PIDs, leave none running); add `img/README.md` row + picture-session line.
   `corgy_banks::fill_if_silent_with` wired in `main`; interim Corgy face/selector arms; persist/bank/kind-count tests
   updated, new CORGY round-trip/moved-env/bank-fill tests; `cargo nextest run --workspace` (3043 passed, 1 skipped),
   `cargo clippy --workspace --all-targets -- -D warnings` and `cargo fmt --check` green)
-- [ ] Task 5 — curated face + patch card
+- [x] Task 5 — curated face + patch card (`CorgyKnob`/`CorgyPicker`/`CorgyKey` catalogues with one field mapping per dial, signed/ct value text, stable picker ids; `ui/corgy_panel` draws the six tone dials + `MODE` selector, shared `ADSR` box, `OSC` and `MOD` boxes, patch heading and shared card; CORGY tips with distinct ASCII titles and control mappings; `Request::SetCorgyPatch`/`ImportCorgySysex`; `main` resolves/publishes the picked voice with missing-voice notice. Ruling/placeholder: `ImportCorgySysex` is an explicit no-op arm in `main` until Task 6 wires the file dialog and import seam. Tests: `tests/corgy_live.rs` 15 live tests covering the eleventh picker row, captions, seven dial fields, MODE/OSC/INTERVAL/OCT pickers and wraps, DETUNE range, MONO/HOLD/P SYNC/V SYNC, shared ADSR seed/override/reload, heading/card/play/import requests, card bank fallback, hover values, inert controls during LEARN and no CORGY learn template rows; unit tests in `corgy_knobs`/`corgy_panel`/`tips`; existing face/box tests updated for the CORGY heading. `cargo nextest run --workspace` (3076 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings` and `cargo fmt --check` green)
 - [ ] Task 6 — SysEx import + user banks
 - [ ] Task 7 — guide/reference/pins/screenshot
 - [ ] Task 8 — review, fixes, PR

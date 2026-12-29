@@ -410,6 +410,28 @@ catalogue! {
     CeazyPatch => Tip { title: "CEAZY PATCH", what: "The CEAZY voice this machine plays. A click opens the card: choose a bank, then one of its voices.", shortcut: None },
     CeazyBank => Tip { title: "CEAZY BANK", what: "Chooses which bank the CEAZY card lists: TakkaCeazy, the ten bundled SynthLib banks, or a bank imported from SysEx.", shortcut: None },
     CeazyImportSysex => Tip { title: "CEAZY IMPORT SYSEX", what: "Loads a Casio CZ SysEx file from disk and adds its bank after the bundled banks.", shortcut: None },
+    /// The CORGY face's own controls: seven dials, six pickers, four keys, the patch heading and its card. Every title
+    /// is `CORGY ...` because none of these controls is the 303's, so the catalogue cannot share its words.
+    CorgyCutoff => Tip { title: "CORGY CUTOFF", what: "Where OSC1's non-resonant low-pass filter starts to close: low is dark and muffled, high is open.", shortcut: None },
+    CorgyVdfEg => Tip { title: "CORGY VDF EG", what: "How far OSC1's filter envelope sweeps the cutoff on every note.", shortcut: None },
+    CorgyKeyTrack => Tip { title: "CORGY KEY TRACK", what: "How much OSC1's cutoff follows the keyboard: negative closes high notes, positive keeps them bright.", shortcut: None },
+    CorgyVelSens => Tip { title: "CORGY VEL SENS", what: "How much playing velocity changes OSC1's loudness: negative softens hard notes, positive lifts them.", shortcut: None },
+    CorgyPitchMg => Tip { title: "CORGY P MG INT", what: "How far the pitch modulation generator bends the oscillators: off at the left, wide vibrato at the right.", shortcut: None },
+    CorgyVdfMg => Tip { title: "CORGY V MG INT", what: "How far the filter modulation generator sweeps the cutoff: off at the left, a deep wobble at the right.", shortcut: None },
+    CorgyDetune => Tip { title: "CORGY DETUNE", what: "Detunes OSC2 against OSC1 in cents, from 50 cents flat through zero to 50 cents sharp; heard in DOUBLE mode.", shortcut: None },
+    CorgyMode => Tip { title: "CORGY MODE", what: "Chooses SINGLE or DOUBLE oscillator mode: SINGLE plays OSC1 alone with sixteen voices, DOUBLE layers OSC2 with eight. Click the arrows or well to step, wrapping at the ends.", shortcut: None },
+    CorgyOsc1 => Tip { title: "CORGY OSC 1", what: "Chooses OSC1's multisound from the sample bank. Click the arrows or well to step through the sounds, wrapping at the ends.", shortcut: None },
+    CorgyOsc2 => Tip { title: "CORGY OSC 2", what: "Chooses OSC2's multisound from the sample bank, heard in DOUBLE mode. Click the arrows or well to step through the sounds, wrapping at the ends.", shortcut: None },
+    CorgyInterval => Tip { title: "CORGY INTERVAL", what: "Shifts OSC2's pitch against OSC1 in semitones, from an octave down through unison to an octave up, wrapping at the ends.", shortcut: None },
+    CorgyOct1 => Tip { title: "CORGY OCT 1", what: "Sets OSC1's octave to 16, 8 or 4 foot. Click the arrows or well to step through them, wrapping at the ends.", shortcut: None },
+    CorgyOct2 => Tip { title: "CORGY OCT 2", what: "Sets OSC2's octave to 16, 8 or 4 foot, heard in DOUBLE mode. Click the arrows or well to step through them, wrapping at the ends.", shortcut: None },
+    CorgyMono => Tip { title: "CORGY MONO", what: "Switches the voice assignment to MONO: one note at a time, last-note priority. The key lights while MONO is on.", shortcut: None },
+    CorgyHold => Tip { title: "CORGY HOLD", what: "Keeps note-offs from releasing notes until PANIC clears them. The key lights while HOLD is on.", shortcut: None },
+    CorgyPitchSync => Tip { title: "CORGY P SYNC", what: "Restarts the pitch modulation generator on each new note. The key lights while key sync is on.", shortcut: None },
+    CorgyVdfSync => Tip { title: "CORGY V SYNC", what: "Restarts the filter modulation generator on each new note. The key lights while key sync is on.", shortcut: None },
+    CorgyPatch => Tip { title: "CORGY PATCH", what: "The CORGY voice this machine plays. A click opens the card: choose a bank, then one of its voices.", shortcut: None },
+    CorgyBank => Tip { title: "CORGY BANK", what: "Chooses which bank the CORGY card lists: TakkaCorgy, the self-authored starter bank, or a bank imported from SysEx.", shortcut: None },
+    CorgyImportSysex => Tip { title: "CORGY IMPORT SYSEX", what: "Loads a Korg M1-style program SysEx file from disk and adds its bank after the starter bank; import is not part of the product's own data.", shortcut: None },
 }
 
 impl Control {
@@ -487,6 +509,47 @@ impl Control {
             CeazyKey::Noise => Control::CeazyNoise,
             CeazyKey::DetuneDown => Control::CeazyDetuneDown,
             CeazyKey::DetuneUp => Control::CeazyDetuneUp,
+        }
+    }
+
+    /// The help for one of the CORGY's seven dials, written out for the same reason as the CEAZY dials.
+    pub fn for_corgy_knob(knob: crate::corgy_knobs::CorgyKnob) -> Control {
+        use crate::corgy_knobs::CorgyKnob;
+
+        match knob {
+            CorgyKnob::Cutoff => Control::CorgyCutoff,
+            CorgyKnob::VdfEg => Control::CorgyVdfEg,
+            CorgyKnob::KeyTrack => Control::CorgyKeyTrack,
+            CorgyKnob::VelSens => Control::CorgyVelSens,
+            CorgyKnob::PitchMg => Control::CorgyPitchMg,
+            CorgyKnob::VdfMg => Control::CorgyVdfMg,
+            CorgyKnob::Detune => Control::CorgyDetune,
+        }
+    }
+
+    /// The help for one of the CORGY's six pickers, written out for the same reason as the dials.
+    pub fn for_corgy_picker(picker: crate::corgy_knobs::CorgyPicker) -> Control {
+        use crate::corgy_knobs::CorgyPicker;
+
+        match picker {
+            CorgyPicker::Mode => Control::CorgyMode,
+            CorgyPicker::Osc1 => Control::CorgyOsc1,
+            CorgyPicker::Osc2 => Control::CorgyOsc2,
+            CorgyPicker::Interval => Control::CorgyInterval,
+            CorgyPicker::Oct1 => Control::CorgyOct1,
+            CorgyPicker::Oct2 => Control::CorgyOct2,
+        }
+    }
+
+    /// The help for one of the CORGY's four box keys, written out for the same reason as the dials.
+    pub fn for_corgy_key(key: crate::corgy_knobs::CorgyKey) -> Control {
+        use crate::corgy_knobs::CorgyKey;
+
+        match key {
+            CorgyKey::Mono => Control::CorgyMono,
+            CorgyKey::Hold => Control::CorgyHold,
+            CorgyKey::PitchSync => Control::CorgyPitchSync,
+            CorgyKey::VdfSync => Control::CorgyVdfSync,
         }
     }
 
@@ -934,6 +997,87 @@ mod tests {
                 assert_ne!(
                     Control::for_ceazy_key(*key),
                     Control::for_ceazy_key(*other),
+                    "{key:?} and {other:?} drive one control"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_corgy_controls_explain_themselves() {
+        assert_eq!(Control::CorgyMode.tip().title, "CORGY MODE");
+        assert_eq!(Control::CorgyPatch.tip().title, "CORGY PATCH");
+        assert_eq!(Control::CorgyBank.tip().title, "CORGY BANK");
+        assert_eq!(Control::CorgyImportSysex.tip().title, "CORGY IMPORT SYSEX");
+        for control in [
+            Control::CorgyCutoff,
+            Control::CorgyVdfEg,
+            Control::CorgyKeyTrack,
+            Control::CorgyVelSens,
+            Control::CorgyPitchMg,
+            Control::CorgyVdfMg,
+            Control::CorgyDetune,
+            Control::CorgyMode,
+            Control::CorgyOsc1,
+            Control::CorgyOsc2,
+            Control::CorgyInterval,
+            Control::CorgyOct1,
+            Control::CorgyOct2,
+            Control::CorgyMono,
+            Control::CorgyHold,
+            Control::CorgyPitchSync,
+            Control::CorgyVdfSync,
+            Control::CorgyPatch,
+            Control::CorgyBank,
+            Control::CorgyImportSysex,
+        ] {
+            let tip = control.tip();
+            assert!(tip.what.split_whitespace().count() >= 3, "{control:?}");
+            assert!(tip.title.is_ascii(), "{control:?} title is not ASCII");
+            assert!(tip.what.is_ascii(), "{control:?} text is not ASCII");
+            assert!(
+                tip.title.starts_with("CORGY "),
+                "{control:?} should name the CORGY it belongs to"
+            );
+        }
+        let mapped: Vec<&str> = crate::corgy_knobs::CorgyKnob::ALL
+            .iter()
+            .map(|knob| Control::for_corgy_knob(*knob).tip().title)
+            .collect();
+        assert_eq!(mapped.len(), crate::corgy_knobs::CorgyKnob::ALL.len());
+        for (slot, knob) in crate::corgy_knobs::CorgyKnob::ALL.iter().enumerate() {
+            for other in &crate::corgy_knobs::CorgyKnob::ALL[slot + 1..] {
+                assert_ne!(
+                    Control::for_corgy_knob(*knob),
+                    Control::for_corgy_knob(*other),
+                    "{knob:?} and {other:?} drive one control"
+                );
+            }
+        }
+        let pickers: Vec<&str> = crate::corgy_knobs::CorgyPicker::ALL
+            .iter()
+            .map(|picker| Control::for_corgy_picker(*picker).tip().title)
+            .collect();
+        assert_eq!(pickers.len(), crate::corgy_knobs::CorgyPicker::ALL.len());
+        for (slot, picker) in crate::corgy_knobs::CorgyPicker::ALL.iter().enumerate() {
+            for other in &crate::corgy_knobs::CorgyPicker::ALL[slot + 1..] {
+                assert_ne!(
+                    Control::for_corgy_picker(*picker),
+                    Control::for_corgy_picker(*other),
+                    "{picker:?} and {other:?} drive one control"
+                );
+            }
+        }
+        let keys: Vec<&str> = crate::corgy_knobs::CorgyKey::ALL
+            .iter()
+            .map(|key| Control::for_corgy_key(*key).tip().title)
+            .collect();
+        assert_eq!(keys.len(), crate::corgy_knobs::CorgyKey::ALL.len());
+        for (slot, key) in crate::corgy_knobs::CorgyKey::ALL.iter().enumerate() {
+            for other in &crate::corgy_knobs::CorgyKey::ALL[slot + 1..] {
+                assert_ne!(
+                    Control::for_corgy_key(*key),
+                    Control::for_corgy_key(*other),
                     "{key:?} and {other:?} drive one control"
                 );
             }

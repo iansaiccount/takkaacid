@@ -3173,6 +3173,27 @@ impl TakkaApp {
                     }
                 }
             }
+            device::Request::SetCorgyPatch(voice) => {
+                // Imported CORGY banks arrive in the same `corgy/*.json` folder; until Task 6's listing lands, resolve
+                // against the self-authored `TakkaCorgy` bank alone.
+                let imported: Vec<acid_app::persist::SavedCorgyBank> = Vec::new();
+                let (identity, patch) = acid_app::corgy_banks::resolve(Some(&voice), &imported);
+                if let Some(words) = acid_app::corgy_banks::missing_notice_with(&voice, &imported) {
+                    self.notice(words);
+                }
+                let device = self.rack.device();
+                if matches!(device.kind(), device::DeviceKind::Corgy) {
+                    // Keep the requested identity pending: if its bank vanished after the card was built, the next fill
+                    // sees the mismatch against the published voice, falls back to CORGY INIT and raises the notice.
+                    device.state.set_want_corgy_patch(Some(voice));
+                    device.state.set_corgy_patch(patch, identity);
+                    self.panel.dirty = true;
+                }
+            }
+            device::Request::ImportCorgySysex => {
+                // Task 6 wires the CORGY SysEx file dialog and import seam; until then a click on the card's
+                // IMPORT SYSEX key is an explicit no-op rather than a silent second file picker.
+            }
             device::Request::SetChopperBreak { bank, name } => {
                 let Some(rate) = self.sample_rate() else {
                     self.notice("the stream is not open yet".to_string());
