@@ -66,6 +66,7 @@ pub fn layout(l: &layout::PanelLayout, kind: DeviceKind) -> RandomBoxLayout {
         | DeviceKind::Fm
         | DeviceKind::Junior
         | DeviceKind::Texzy
+        | DeviceKind::Ceazy
         | DeviceKind::RePlayer
         | DeviceKind::Chopper => {
             let section = section_box::section(l, section_box::Column::Random);
@@ -156,6 +157,7 @@ pub(super) fn draw(
         | DeviceKind::Fm
         | DeviceKind::Junior
         | DeviceKind::Texzy
+        | DeviceKind::Ceazy
         | DeviceKind::RePlayer => {
             draw_generic_toggle(state, shared, ui, b.repeat_random, kind, s, p);
         }
@@ -226,6 +228,7 @@ pub(super) fn draw(
         | DeviceKind::Fm
         | DeviceKind::Junior
         | DeviceKind::Texzy
+        | DeviceKind::Ceazy
         | DeviceKind::RePlayer => {
             // At rest the knob sits on the device's own scale; while a drag is in flight the transient position lives in
             // `PanelState::scale_knob` so the knob can travel between detents. The scale is only published once the hand
@@ -451,6 +454,7 @@ fn draw_bars(
         | DeviceKind::Fm
         | DeviceKind::Junior
         | DeviceKind::Texzy
+        | DeviceKind::Ceazy
         | DeviceKind::RePlayer
         | DeviceKind::Chopper => b.bars,
     };

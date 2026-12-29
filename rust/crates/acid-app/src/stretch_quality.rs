@@ -85,7 +85,8 @@ mod tests {
                 | DeviceKind::Drums
                 | DeviceKind::Fm
                 | DeviceKind::Junior
-                | DeviceKind::Texzy => false,
+                | DeviceKind::Texzy
+                | DeviceKind::Ceazy => false,
             };
             assert_eq!(shared.stretch_live(), live, "{kind:?} launch quality");
             match StretchQuality::read(&shared) {

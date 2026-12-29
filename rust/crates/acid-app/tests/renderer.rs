@@ -579,8 +579,9 @@ fn every_machine_uses_the_rack_tempo_and_swing() {
                     .expect("room for the test note");
                 s.set_pattern(Arc::new(pattern));
             }
-            DeviceKind::Junior | DeviceKind::Texzy => {
-                // A Junior or TEXZY state is seeded with its init voice by `for_kind`, so only the roll note is owed.
+            DeviceKind::Junior | DeviceKind::Texzy | DeviceKind::Ceazy => {
+                // A Junior, TEXZY or CEAZY state is seeded with its init voice by `for_kind`, so only the roll note is
+                // owed.
                 let mut pattern = Pattern::empty();
                 pattern
                     .add_note(Note::new(Pitch::A, 0, 127, false, at as u8, 1))
@@ -719,7 +720,7 @@ fn roll_machine_midi_delay_uses_the_rack_tempo() {
                     .expect("room for the test note");
                 Arc::new(pattern)
             }
-            DeviceKind::Junior | DeviceKind::Texzy => {
+            DeviceKind::Junior | DeviceKind::Texzy | DeviceKind::Ceazy => {
                 let mut pattern = Pattern::empty();
                 pattern
                     .add_note(Note::new(Pitch::A, 0, 127, false, 0, 1))
@@ -832,8 +833,9 @@ fn shared_state_initialises_and_renderer_carries_the_amp_env() {
                 let sample: Arc<[f32]> = Arc::from(vec![0.5f32; 24_000]);
                 s.set_replayer_sound("TEST".into(), sample, 0.5);
             }
-            // A Junior or TEXZY state is seeded with its init voice, so there is nothing to fill before a note can sound.
-            DeviceKind::Junior | DeviceKind::Texzy => {}
+            // A Junior, TEXZY or CEAZY state is seeded with its init voice, so there is nothing to fill before a note can
+            // sound.
+            DeviceKind::Junior | DeviceKind::Texzy | DeviceKind::Ceazy => {}
             DeviceKind::Acid | DeviceKind::Drums | DeviceKind::Chopper => unreachable!(),
         }
         s.set_amp_env(env);

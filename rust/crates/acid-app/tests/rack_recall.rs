@@ -104,6 +104,7 @@ fn a_saved_device(
         fm: Default::default(),
         junior: Default::default(),
         texzy: Default::default(),
+        ceazy: Default::default(),
         replayer: Default::default(),
         chopper: Default::default(),
         repeat_random: Default::default(),

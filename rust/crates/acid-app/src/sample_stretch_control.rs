@@ -76,6 +76,7 @@ pub fn control_id(kind: DeviceKind) -> Option<&'static str> {
         | DeviceKind::Fm
         | DeviceKind::Junior
         | DeviceKind::Texzy
+        | DeviceKind::Ceazy
         | DeviceKind::Chopper => None,
     }
 }
@@ -94,6 +95,7 @@ pub fn quality_control_id(kind: DeviceKind) -> Option<&'static str> {
         | DeviceKind::Fm
         | DeviceKind::Junior
         | DeviceKind::Texzy
+        | DeviceKind::Ceazy
         | DeviceKind::Chopper => None,
     }
 }
@@ -165,6 +167,7 @@ mod tests {
                 | DeviceKind::Fm
                 | DeviceKind::Junior
                 | DeviceKind::Texzy
+                | DeviceKind::Ceazy
                 | DeviceKind::Chopper => None,
             };
             assert_eq!(control_id(kind), expected, "{kind:?} face id");
@@ -226,6 +229,7 @@ mod tests {
                 | DeviceKind::Fm
                 | DeviceKind::Junior
                 | DeviceKind::Texzy
+                | DeviceKind::Ceazy
                 | DeviceKind::Chopper => None,
             };
             assert_eq!(quality_control_id(kind), expected, "{kind:?} face id");

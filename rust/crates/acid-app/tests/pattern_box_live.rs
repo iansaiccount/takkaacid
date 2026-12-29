@@ -23,13 +23,14 @@ mod common;
 use common::*;
 
 /// Every non-drum face draws the three-box band.
-const NON_DRUM: [DeviceKind; 8] = [
+const NON_DRUM: [DeviceKind; 9] = [
     DeviceKind::Acid,
     DeviceKind::Sampler,
     DeviceKind::PolySampler,
     DeviceKind::Fm,
     DeviceKind::Junior,
     DeviceKind::Texzy,
+    DeviceKind::Ceazy,
     DeviceKind::RePlayer,
     DeviceKind::Chopper,
 ];

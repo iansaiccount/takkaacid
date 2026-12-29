@@ -26,6 +26,7 @@ pub(super) fn draw(
         | DeviceKind::Fm
         | DeviceKind::Junior
         | DeviceKind::Texzy
+        | DeviceKind::Ceazy
         | DeviceKind::RePlayer
         | DeviceKind::Chopper => {
             device_box::draw(state, shared, ui, l, s, p);

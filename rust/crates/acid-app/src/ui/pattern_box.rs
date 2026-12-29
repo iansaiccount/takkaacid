@@ -75,6 +75,7 @@ pub fn layout(l: &layout::PanelLayout, kind: DeviceKind) -> PatternBoxLayout {
         | DeviceKind::Fm
         | DeviceKind::Junior
         | DeviceKind::Texzy
+        | DeviceKind::Ceazy
         | DeviceKind::RePlayer
         | DeviceKind::Chopper => {
             let section = section_box::section(l, section_box::Column::Pattern);

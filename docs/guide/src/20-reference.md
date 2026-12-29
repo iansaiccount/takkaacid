@@ -75,6 +75,9 @@ device the face follows, disarms a pending `CLEAR` and cancels step entry; an ex
 switching focus; either marks the session unsaved). No shipped template maps any of them, and a click in a learn session
 picks the target instead of changing the control. The CHOPPER's bottom-right cell is `AMOUNT`, already learnable as its
 own target, and an older saved chopper repeat binding still applies, labelled `CHOPPER REPEAT` in the mapping browser.
+On a CEAZY the machine's own four dials, nine pickers, four box keys and patch card are not learnable: MIDI learn
+for the Ceazy-specific controls is deferred and not yet offered, and no shipped template maps them; the shared `ADSR`
+box keeps its ordinary amp-envelope targets and the shared `RANDOM` box its usual device-scoped targets.
 A face pick names its current machine; a `FOCUSED` device-scoped target follows the automation chain — every locked
 device — when one is set, else the selected strip, while an explicit `DEV n` target stays on that machine. Both locks can
 be taught with `LEARN`, and neither is saved with the session or a rack file.
@@ -93,11 +96,11 @@ be taught with `LEARN`, and neither is saved with the session or a rack file.
 
 | Gesture | What it does |
 |---|---|
-| drag `DENSITY` | how full `NOW` makes the pattern, saved with the device and launching at `50%`: on the 303 and sampler the chance each step sounds; on a CHOPPER how full the fresh slice pattern is; on the five chord faces in `POLY`, 2 chords below 1/3, 4 below 2/3, then 8 up to the grid size at 100% (one chord per cell), and in `MONO` the chance each grid cell holds a note, 0 leaving one guaranteed note and 100% putting a note on every cell |
+| drag `DENSITY` | how full `NOW` makes the pattern, saved with the device and launching at `50%`: on the 303 and sampler the chance each step sounds; on a CHOPPER how full the fresh slice pattern is; on the six chord faces in `POLY`, 2 chords below 1/3, 4 below 2/3, then 8 up to the grid size at 100% (one chord per cell), and in `MONO` the chance each grid cell holds a note, 0 leaving one guaranteed note and 100% putting a note on every cell |
 | drag `SCALE` | which notes `NOW` may use, rooted on C, from `CHROM` to `MAJ PEN`, saved with the device and launching on `CHROM`; on chord faces it chooses the progression's harmony in `POLY` and the lead line's pitch set in `MONO` |
-| click `NOW` | roll a fresh pattern from this device's `DENSITY`, `SCALE` and mode: a step line on the 303 and sampler, one-cell slice notes from the slice rows on a CHOPPER, and on the five chord faces a chord progression in `POLY` or a single-note lead line in `MONO`; each step's accent, slide and velocity stay |
+| click `NOW` | roll a fresh pattern from this device's `DENSITY`, `SCALE` and mode: a step line on the 303 and sampler, one-cell slice notes from the slice rows on a CHOPPER, and on the six chord faces a chord progression in `POLY` or a single-note lead line in `MONO`; each step's accent, slide and velocity stay |
 | click `REPEAT RANDOM` | roll the live pattern from this device's `DENSITY`, `SCALE` and mode every `BARS` bars, off at launch; on the sampler it rolls the step line matching `NOW`, and on the CHOPPER it re-chops by `AMOUNT`; turning it off commits the evolved pattern into the bank like a hand edit |
-| click the mode key (`POLY` / `MONO`) | on the five chord faces only, toggle between `POLY` chords (up to one chord per grid cell at full `DENSITY`) and `MONO` single-note lead lines (one-cell notes in C2–B3, MIDI 36–59, at most one per cell); it reads `POLY` unlit at launch and `MONO` lit, is learnable as the device-scoped `ROLL MODE` toggle (no shipped template maps it), is saved with the device, and a click marks the session unsaved; `ACID`, `SAMPLER`, `DRUMS` and `CHOPPER` have no mode key |
+| click the mode key (`POLY` / `MONO`) | on the six chord faces only, toggle between `POLY` chords (up to one chord per grid cell at full `DENSITY`) and `MONO` single-note lead lines (one-cell notes in C2–B3, MIDI 36–59, at most one per cell); it reads `POLY` unlit at launch and `MONO` lit, is learnable as the device-scoped `ROLL MODE` toggle (no shipped template maps it), is saved with the device, and a click marks the session unsaved; `ACID`, `SAMPLER`, `DRUMS` and `CHOPPER` have no mode key |
 
 **On a sampler**
 
@@ -178,7 +181,7 @@ be taught with `LEARN`, and neither is saved with the session or a rack file.
 | click `LOAD` in the break card | open the sample browser on the break door; its `LOAD` decodes the whole chosen file, normalises it to `0.89`, stores it under `<data>/breaks/<name>.wav` and reopens the break card |
 | click `BANKS` in the break card | open the `BREAK BANKS` picker: a `BANK:` selector over nine bundled genre banks of eight breaks each, then `YOUR BREAKS`, with `IMPORT BREAK`, `PREV`/`NEXT`, `PAGE n / m` and `CLOSE`; a click loads the break's audio, markers and default grid and marks the song unsaved |
 
-**On the roll (a `POLYSAMPLER`, `FM`, `JUNIOR`, `TEXZY`, `RE-PLAYER` or `CHOPPER`)**
+**On the roll (a `POLYSAMPLER`, `FM`, `JUNIOR`, `TEXZY`, `RE-PLAYER`, `CHOPPER` or `CEAZY`)**
 
 | Gesture | What it does |
 |---|---|
@@ -257,7 +260,7 @@ transpose selector in its top row, and the face's own keys in its bottom row (`S
 `STRETCH`/`QUALITY` on a RE-PLAYER); `PATTERN` holds the small `CLEAR` key (and the CHOPPER's `RESET` beside it) in its
 heading column, the `GRID` and `OCT` selectors in its top row, and `SHUFFLE` and `REVERSE` in its bottom row; the bordered
 `RANDOM` box holds `REPEAT RANDOM` and `BARS` in its top row and `NOW`, `DENSITY` and the scale dial (or `AMOUNT` on a
-CHOPPER) in its bottom row, plus the per-device `MONO`/`POLY` mode key at the bottom-left under the heading on the five
+CHOPPER) in its bottom row, plus the per-device `MONO`/`POLY` mode key at the bottom-left under the heading on the six
 chord-generating faces (`POLY` unlit at launch, `MONO` lit, learnable as the device-scoped `ROLL MODE` toggle; `ACID`,
 `SAMPLER`, `DRUMS` and `CHOPPER` have none). Each device keeps its own `DENSITY`, `SCALE` and mode, saved with it; a new device starts on `50%`,
 `CHROM` and `POLY`. The transport row is unchanged for now: `REVERSE`, `TRANS -`, the transpose's readout,
@@ -265,7 +268,7 @@ chord-generating faces (`POLY` unlit at launch, `MONO` lit, learnable as the dev
 those controls appear in both their new box and the transport row on non-drum faces). `SAVE` `BANKS` `STEP` `COPY` `PASTE`
 `ROLL` `MIX` in the switch row
 (`BANK` and `PATTERN` are engraved and do nothing yet; `ROLL` appears on a `POLYSAMPLER`, `FM`, `JUNIOR`, `TEXZY`,
-`RE-PLAYER` and `CHOPPER`). The timeline's `SNAP`, `TOUCH`/`LATCH`, `LANE` and `ENV` keys open its automation lane editor and clip-envelope view.
+`RE-PLAYER`, `CHOPPER` and `CEAZY`). The timeline's `SNAP`, `TOUCH`/`LATCH`, `LANE` and `ENV` keys open its automation lane editor and clip-envelope view.
 **The strip above the panel:** two rows of four slots. A filled slot is a cell — a click selects that device, its `S` solos it,
 its `M` mutes it, its `KEY LOCK` and `AUTO LOCK` icon keys add it to the keyboard or automation chain, and dragging it moves it in
 the rack; an empty slot reads `EMPTY SLOT` and opens the picker; `+` at the right wall adds one.
@@ -341,7 +344,7 @@ and tempo wells at the right.
 machine's, and the name of the kit it plays), `MUTE OFF` / `MUTE ON`, `REMOVE`, `DUPLICATE`, `CLOSE`. Each of these keys except the `NAME` field explains itself on hover, and
 `REMOVE`'s hint names the machine it would take out.
 
-**The picker.** `ADD DEVICE`, a row per kind (`ACID`, `DRUMS`, `SAMPLER`, `POLYSAMPLER`, `FM`, `JUNIOR`, `TEXZY`, `RE-PLAYER`, `CHOPPER`), and `CLOSE`; a row's hint names the kind it would add.
+**The picker.** `ADD DEVICE`, a row per kind (`ACID`, `DRUMS`, `SAMPLER`, `POLYSAMPLER`, `FM`, `JUNIOR`, `TEXZY`, `RE-PLAYER`, `CHOPPER`, `CEAZY`), and `CLOSE`; a row's hint names the kind it would add.
 
 **The drum machine's face.** `DRUMS` is the device; its seven dials are the selected voice's — `ATTACK`, `DECAY`, `SUSTAIN`,
 `RELEASE`, `CUT OFF`, `RESONANCE`, `TUNE` — with the three-way key `LP | BP | HP` beside them, `HIT` to audition that voice,
@@ -455,6 +458,35 @@ saved with the session alongside `QUALITY` (`HI-Q` at launch, and a session save
 `STRETCH` and `QUALITY` are sampled at note-on; in `HI-Q` tempo and `SPEED` are sampled at note-on too with tape-speed
 fallback until a rendering is ready, while in `LIVE` tempo, `SPEED`, `TUNING`, `TRANS` and the pitch LFO follow a slice
 already sounding. The sample players have their own face-only `QUALITY` key (see above): `LIVE` is the launch default and lighter engine in use, `HI-Q` is spectral with strings and pads as its main benefit and a performance hit of more CPU per sounding voice plus reserved spectral workspace per sample-player voice (~0.6 MB even while `LIVE` plays), sampled at note-on, not learnable, saved, and a session written before the key existed opens on `LIVE`; `DRUMS` is unaffected. `REPEAT RANDOM` re-chops the live pattern's slice triggers every `BARS` bars (1–16, stepped one bar at a time by its up/down keys, with `Shift+N` toggling it) using `AMOUNT` as the per-step probability on each cadence roll and playing the bars between unchanged, leaving the stored bank pattern untouched.
+
+**The CEAZY's face.** `CEAZY` is the tenth kind: a phase-distortion poly with two lines and eight waveforms, inspired by
+the Casio CZ-101/CZ-1000, with no filter, no chorus, no velocity-to-tone or velocity-to-envelope response, no aftertouch
+and no key split, and a mono output. Its three tone dials are `VIB RATE`, `VIB DEPTH` and `VIB DELAY`; the next four
+cells are pickers: `VIB WAVE` cycling `TRIANGLE`, `SAW UP`, `SAW DOWN` and `SQUARE`, `DCA KEY` and `DCW KEY` cycling
+`0` to `9`, and `LINE` cycling `1`, `2`, `1+1'` and `1+2'` (`1` and `2` play eight voices, the paired `1+1'` and `1+2'`
+four). `DCA KEY` and `DCW KEY` act on line 2 in mode `2`, otherwise line 1, and line 2's own key follow is patch-only.
+Beneath are the shared `ADSR` box, the `WAVE` box (three arrow pickers `WAVE 1`, `WAVE 2`, `OCTAVE` and stacked
+`RING`/`NOISE` keys, whose modulation bits are stored always and heard only in the paired modes) and the `DETUNE` box
+(arrow pickers `OCT` and `NOTE`, the `FINE` dial and stacked `DOWN`/`UP` keys, applied to the second line in the paired
+modes); the eight waveforms
+are `SAW`, `SQUARE`, `PULSE`, `DOUBLE SINE`, `SAW PULSE`, `RESONANCE 1`, `RESONANCE 2` and `RESONANCE 3`. The shared
+`ADSR` box seeds from line 1's DCA envelope: while it equals the seed both lines play their own 8-step DCA envelopes;
+moving it overrides both lines' DCA envelopes until another voice is loaded, and a moved box survives save/load. The deep
+8-step DCA, DCW and DCO envelopes, each line's second waveform and window, and line 2's key follow are patch-only. The
+performance row has the patch heading (`CEAZY INIT` at first) and `TR` selector in `DEVICE`'s top row, no face keys in
+its bottom row, and the per-device `MONO`/`POLY` mode key in the `RANDOM` box like the other chord faces. Clicking the
+heading opens the `CEAZY PATCH` card: `BANK: TakkaCeazy` and `IMPORT SYSEX` in the title row, then `TakkaCeazy`, the ten
+bundled SynthLib banks (`Bass`, `Lead`, `Organ`, `Keys & Pluck`, `Bells & Mallets`, `Pads & Strings`, `Brass & Horns`,
+`Drums & Percussion`, `Sound FX` and `User & Misc`) and imported banks, with `PREV`/`NEXT`, `PAGE n / m` and `CLOSE`.
+`TakkaCeazy` is 32 original voices with `CEAZY INIT` first and `RAVE ORGAN` modelled on the CZ-101 factory preset #6
+`ELEC. ORGAN`; the ten bundled banks are 232 SynthLib voices bundled under the project owner's direction as a documented
+exception recorded in `rust/crates/acid-app/ceazy_banks/CREDITS.md`, not CC0 and not a Casio factory bank.
+`IMPORT SYSEX` accepts 264-byte dump-to-CZ and 263-byte dump-from-CZ messages (128 logical bytes as 256 nibble bytes,
+low nibble first then high, no checksum; banks are concatenated messages), rejects other manufacturers, truncated messages
+and bad nibbles, stores atomically under `<data>/ceazy/<name>.json`, lands beside a taken name, and names imported voices
+by position (`VOICE 01`…). The CEAZY's own dials, pickers, keys and patch card are not learnable: MIDI learn for
+the Ceazy-specific controls is deferred and not yet offered, and no shipped template maps them; the shared `ADSR` box
+keeps its ordinary amp-envelope targets and the shared `RANDOM` box its usual targets. Its roll is the shared one (above).
 
 **The FM machine's face.** `FM` is the fifth kind: the six tone dials (`TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`,
 `ACCENT`) and `ALGO` in the seventh cell as a digital display with up/down keys choosing one of the thirty-two algorithms (click the display or its keys, then `up`/`down` cycle them); the tone row sits above one row of three effect-style boxes — **`ADSR`** first (`ATTACK`, `DECAY`, `SUSTAIN` and `RELEASE`), then **`LFO1`** and **`LFO2`** — whose amp envelope launches neutral (0 ms attack/release, 100 % sustain) so the DX7 envelopes stay in charge until `ATTACK`, `SUSTAIN` or `RELEASE` moves; each LFO box has its six controls (shape and destination keys on the left, `RATE`/`DEPTH`/`RETRIG` dials, `ON`/`OFF` switch on the right); the shared three-box performance row is below: `DEVICE` on the left holds the patch heading (`FM INIT` at first) and the
@@ -574,6 +606,7 @@ flat store; the RE-PLAYER's `LOAD` starts on the sounds store when there is one,
 | `patches/<KIND>/<PATCH>/` | one folder per sampler or PolySampler patch of your own, in the folder of the device kind that owns it (`KIND` is `SAMPLER` or `POLYSAMPLER`): its `patch.json` plus a `<name>.wav` per zone, imported raw; a file already in the folder is reused by its own name and identical audio already in that folder is reused, and a different recording under the same stem lands beside as `<name>-2.wav`; picking or editing a patch the other kind made copies it into this kind's folder first, so edits, renames and deletes act on this kind's copy only, and an existing copy is never overwritten; an old flat patch folder migrates into both kind folders on first run; the edit card's `NORM STD` / `NORM MAX` rewrites the selected zone's WAV in place, with no copy |
 | `sounds/<NAME>/<NAME>.wav` | the RE-PLAYER's imported samples: one mono i16 WAV per sample in a folder of its own, the whole imported file raw; the session keeps only the stored name, an identical re-import reuses the same name and folder (never `-2`), a different recording under the same name lands beside as `<NAME>-2/<NAME>-2.wav`, an old flat `<data>/sounds/<NAME>.wav` migrates into its folder on load, and the sample card's `NORM STD` / `NORM MAX` rewrites that file in place |
 | `breaks/<name>.wav` | the CHOPPER's imported breaks: one mono i16 WAV per break, the whole file decoded to mono and normalised to a peak of `0.89`; a taken name (and a factory break's name) lands beside as `<name>-2`, an identical re-import reuses the name in place, and the bundled factory breaks live in the app and have no file here |
+| `ceazy/<name>.json` | the CEAZY's imported user banks: one JSON bank per imported `.syx`, written atomically and named from the file stem, with a taken name landing beside as `<name> 2`; the bundled `TakkaCeazy` and ten SynthLib banks live in the app and have no file here; an imported voice carries no SysEx name and is named `VOICE 01`, `VOICE 02`, … by its position |
 | `vocoder/` | the vocoder's sample store, flat: one file per sample, reused in place when a file already there is imported again; the robot shares it; on a saved session, files in `vocoder/` that no slot in the session names are removed, named files are kept and non-store files are left alone, and the sweep reads only the session being saved |
 
 Song, bank and rack names are trimmed, limited to 48 characters, and may not contain `/ \ : * ? " < > |` or start with a dot.

@@ -246,6 +246,7 @@ mod tests {
                     | DeviceKind::Fm
                     | DeviceKind::Junior
                     | DeviceKind::Texzy
+                    | DeviceKind::Ceazy
                     | DeviceKind::RePlayer => match mode {
                         RandomMode::Poly => {
                             randomise::randomised_chords(pattern, seed, density, scale)

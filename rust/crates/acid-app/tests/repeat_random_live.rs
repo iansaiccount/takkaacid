@@ -36,6 +36,7 @@ fn rack_with(kind: DeviceKind, start: Pattern) -> (Rack, usize) {
         | DeviceKind::Fm
         | DeviceKind::Junior
         | DeviceKind::Texzy
+        | DeviceKind::Ceazy
         | DeviceKind::RePlayer
         | DeviceKind::Chopper => rack.add(kind).expect("room for the device"),
     };
@@ -71,6 +72,7 @@ fn expected_roll(
         | DeviceKind::Fm
         | DeviceKind::Junior
         | DeviceKind::Texzy
+        | DeviceKind::Ceazy
         | DeviceKind::RePlayer => match mode {
             RandomMode::Poly => randomise::randomised_chords(live, seed, density, scale),
             RandomMode::Mono => randomise::randomised_mono(live, seed, density, scale),
@@ -189,6 +191,7 @@ fn every_non_drum_kind_rerolls_at_a_bar_wrap_with_its_randomiser() {
             | DeviceKind::Fm
             | DeviceKind::Junior
             | DeviceKind::Texzy
+            | DeviceKind::Ceazy
             | DeviceKind::RePlayer => {
                 let rolled = published.expect("a roll face publishes at the bar wrap");
                 assert_eq!(
@@ -213,6 +216,7 @@ fn chord_kinds_reroll_chords_or_mono_from_their_own_mode() {
         DeviceKind::Fm,
         DeviceKind::Junior,
         DeviceKind::Texzy,
+        DeviceKind::Ceazy,
         DeviceKind::RePlayer,
     ] {
         for mode in RandomMode::ALL {
@@ -615,6 +619,7 @@ fn every_non_drum_kind_paints_repeat_random_and_bars() {
             | DeviceKind::Fm
             | DeviceKind::Junior
             | DeviceKind::Texzy
+            | DeviceKind::Ceazy
             | DeviceKind::RePlayer => {
                 assert!(
                     has("REPEAT RANDOM"),
@@ -646,6 +651,7 @@ fn the_repeat_random_cluster_fits_the_random_box_at_every_scale() {
                 | DeviceKind::Fm
                 | DeviceKind::Junior
                 | DeviceKind::Texzy
+                | DeviceKind::Ceazy
                 | DeviceKind::RePlayer
                 | DeviceKind::Chopper => {}
             }

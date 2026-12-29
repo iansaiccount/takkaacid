@@ -21,3 +21,16 @@ Only files carrying SPDX-License-Identifier: Apache-2.0 in the pinned
 `fm1_open` commit were used as a reference. No GPL-3.0-only files from that
 project (including `app/*`, `dx7math.c`, `dx7synth.c`, `fixed.c`, `adsr.c`,
 `types.h`, `voices.c`) were copied.
+
+acid-core CEAZY engine attribution
+==================================
+
+The phase-distortion transfer functions, resonance window shapes, pitch-
+dependent DCW clamp and envelope rate behaviour in `src/ceazy/` follow the
+BSD-3-Clause uPD933 model in MAME (`src/devices/sound/upd933.cpp`,
+https://github.com/mamedev/mame), copyright Devin Acker. No MAME source code
+is copied; the Rust implementation is a functional float port of the
+documented behaviour and numeric tables, with attribution here.
+
+No GPL code (`pdsynth`, `cosmo-pd`) and no Casio ROM or firmware data were
+used.

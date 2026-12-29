@@ -746,8 +746,8 @@ fn the_chopper_face_draws_its_dials_speed_adsr_lfos_and_keys() {
         );
     }
     assert_eq!(
-        acid_app::ui::selector_id(DeviceKind::Chopper),
-        Some(chopper_panel::SPEED_SELECTOR_ID),
+        acid_app::ui::selector_ids(DeviceKind::Chopper),
+        &[chopper_panel::SPEED_SELECTOR_ID],
         "the chopper face owns the SPEED selector's id"
     );
 }

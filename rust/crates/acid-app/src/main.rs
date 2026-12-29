@@ -978,36 +978,10 @@ impl TakkaApp {
         // from the frame depends on which face is showing.
         let kind = self.panel.showing_kind();
         let roll = self.panel.roll && kind.has_roll();
-        let selector_focused = match kind {
-            device::DeviceKind::Fm => ctx.memory(|memory| {
-                memory.has_focus(panel_ui::stepper::focus_id(
-                    panel_ui::fm_panel::ALGO_SELECTOR_ID,
-                ))
-            }),
-            device::DeviceKind::Sampler | device::DeviceKind::PolySampler => ctx.memory(|memory| {
-                memory.has_focus(panel_ui::stepper::focus_id(
-                    panel_ui::sampler_panel::ZONE_SELECTOR_ID,
-                ))
-            }),
-            device::DeviceKind::Junior => ctx.memory(|memory| {
-                memory.has_focus(panel_ui::stepper::focus_id(
-                    panel_ui::junior_panel::WAVE_SELECTOR_ID,
-                ))
-            }),
-            device::DeviceKind::Acid => ctx.memory(|memory| {
-                memory.has_focus(panel_ui::stepper::focus_id(
-                    panel_ui::row_knobs::WAVEFORM_SELECTOR_ID,
-                ))
-            }),
-            device::DeviceKind::Drums => false,
-            device::DeviceKind::Texzy => ctx.memory(|memory| {
-                memory.has_focus(panel_ui::stepper::focus_id(
-                    panel_ui::texzy_panel::ALGO_SELECTOR_ID,
-                ))
-            }),
-            device::DeviceKind::RePlayer => false,
-            device::DeviceKind::Chopper => false,
-        } && !self.panel.a_card_is_up();
+        let selector_focused = panel_ui::selector_ids(kind)
+            .iter()
+            .any(|id| ctx.memory(|memory| memory.has_focus(panel_ui::stepper::focus_id(id))))
+            && !self.panel.a_card_is_up();
         let timeline = self.panel.timeline;
         let presses = ctx.input_mut(|input| {
             panel_ui::dispatch::take_presses_at(
@@ -1484,6 +1458,7 @@ impl TakkaApp {
                         | device::DeviceKind::Fm
                         | device::DeviceKind::Junior
                         | device::DeviceKind::Texzy
+                        | device::DeviceKind::Ceazy
                         | device::DeviceKind::RePlayer
                         | device::DeviceKind::Chopper => {
                             if let Some(demo) = demo::songs().into_iter().nth(index) {
@@ -1783,6 +1758,19 @@ impl TakkaApp {
             } else {
                 Vec::new()
             };
+            let ceazy_banks_needed = self.panel.patch_card.refresh
+                || self.rack.devices().iter().any(|device| {
+                    matches!(device.kind(), device::DeviceKind::Ceazy)
+                        && device
+                            .state
+                            .want_ceazy_patch()
+                            .is_some_and(|want| device.state.ceazy_voice().as_ref() != Some(&want))
+                });
+            let ceazy_banks = if ceazy_banks_needed {
+                acid_app::persist::list_ceazy_banks(&acid_app::persist::data_dir())
+            } else {
+                Vec::new()
+            };
             // A vocoder's modulator is a name in the file and a WAV in the store: the frame that knows the rate is the one
             // that can decode it. A missing sample is a notice and a silent modulator, never a failed load.
             for slot in &self.rack.global_arc().slots {
@@ -1804,6 +1792,7 @@ impl TakkaApp {
                 acid_app::fm_banks::fill_if_silent_with(&device.state, &fm_banks);
                 acid_app::junior_banks::fill_if_silent_with(&device.state, &junior_banks);
                 acid_app::texzy_banks::fill_if_silent_with(&device.state, &texzy_banks);
+                acid_app::ceazy_banks::fill_if_silent_with(&device.state, &ceazy_banks);
                 if let Some(voice) = device.state.want_fm_patch()
                     && device.state.fm_voice().as_ref() != Some(&voice)
                     && let Some(words) = acid_app::fm_banks::missing_notice_with(&voice, &fm_banks)
@@ -1826,6 +1815,14 @@ impl TakkaApp {
                 {
                     said = Some(words);
                     device.state.set_want_texzy_patch(None);
+                }
+                if let Some(voice) = device.state.want_ceazy_patch()
+                    && device.state.ceazy_voice().as_ref() != Some(&voice)
+                    && let Some(words) =
+                        acid_app::ceazy_banks::missing_notice_with(&voice, &ceazy_banks)
+                {
+                    said = Some(words);
+                    device.state.set_want_ceazy_patch(None);
                 }
                 // The open draft is what this machine plays: `fill_if_silent` would resolve the saved name and
                 // overwrite the draft's published preview, especially after a provisional rename.
@@ -1919,6 +1916,10 @@ impl TakkaApp {
                 device::DeviceKind::Texzy => {
                     let banks = acid_app::persist::list_texzy_banks(&acid_app::persist::data_dir());
                     acid_app::texzy_banks::banks(&banks)
+                }
+                device::DeviceKind::Ceazy => {
+                    let banks = acid_app::persist::list_ceazy_banks(&acid_app::persist::data_dir());
+                    acid_app::ceazy_banks::banks(&banks)
                 }
             };
             self.panel.patch_card.banks = banks;
@@ -3100,6 +3101,22 @@ impl TakkaApp {
                     self.panel.dirty = true;
                 }
             }
+            device::Request::SetCeazyPatch(voice) => {
+                let dir = acid_app::persist::data_dir();
+                let imported = acid_app::persist::list_ceazy_banks(&dir);
+                let (identity, patch) = acid_app::ceazy_banks::resolve(Some(&voice), &imported);
+                if let Some(words) = acid_app::ceazy_banks::missing_notice_with(&voice, &imported) {
+                    self.notice(words);
+                }
+                let device = self.rack.device();
+                if matches!(device.kind(), device::DeviceKind::Ceazy) {
+                    // Keep the requested identity pending: if its bank vanished after the card was built, the next fill
+                    // sees the mismatch against the published voice, falls back to CEAZY INIT and raises the notice.
+                    device.state.set_want_ceazy_patch(Some(voice));
+                    device.state.set_ceazy_patch(patch, identity);
+                    self.panel.dirty = true;
+                }
+            }
             device::Request::ImportTx81zSysex => {
                 let picked = rfd::FileDialog::new()
                     .add_filter("TX81Z SysEx", &["syx"])
@@ -3111,6 +3128,25 @@ impl TakkaApp {
                             self.panel.patch_card.refresh = true;
                             self.notice(format!(
                                 "imported {} TEXZY voices from {}",
+                                bank.voices.len(),
+                                bank.name
+                            ));
+                        }
+                        Err(error) => self.notice(format!("could not import SysEx: {error}")),
+                    }
+                }
+            }
+            device::Request::ImportCeazySysex => {
+                let picked = rfd::FileDialog::new()
+                    .add_filter("Casio CZ SysEx", &["syx"])
+                    .pick_file();
+                if let Some(path) = picked {
+                    let dir = acid_app::persist::data_dir();
+                    match acid_app::persist::import_ceazy_sysex(&dir, &path) {
+                        Ok(bank) => {
+                            self.panel.patch_card.refresh = true;
+                            self.notice(format!(
+                                "imported {} CEAZY voices from {}",
                                 bank.voices.len(),
                                 bank.name
                             ));

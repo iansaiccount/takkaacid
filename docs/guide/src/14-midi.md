@@ -69,7 +69,10 @@ sends, mute, solo, pattern, octave and transpose; the focused or explicit effect
 tempo; the drum machine's selected-voice dials, filter, `HIT`, voice selector and voice mute; the `TR` transpose arrows
 and the transport row's `TRANS -` / `TRANS +` teach the same transpose targets and outline in both places until the
 transport follow-up; the sampler and FM machines'
-tone dials, `ZONE`, `ALGO`, both LFOs' six controls each (the `ON`/`OFF` switch is a toggle appended after `RETRIG` at saved-target index 5) and the four amp-envelope dials (`ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`); and every selection, transport and mode action. A new session starts with the
+tone dials, `ZONE`, `ALGO`, both LFOs' six controls each (the `ON`/`OFF` switch is a toggle appended after `RETRIG` at saved-target index 5) and the four amp-envelope dials (`ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`); and every selection, transport and mode action. On a CEAZY, the machine's own dials, its four box keys, the `LINE` selector
+and the patch heading and card are not learnable in this round: MIDI learn for the Ceazy-specific controls is deferred
+and not yet offered, while the shared `ADSR` box keeps its ordinary amp-envelope targets and the shared `RANDOM` box its
+usual device-scoped targets. A new session starts with the
 eleven factory CCs ([`20-reference`](20-reference.md) lists them). Any control can be re-taught, and a row in the settings
 card's `PERFORMANCE` section teaches an action that has no face key. The strip cell's `S` and the mixer's `SOLO` are both
 learnable and teach the same `SOLO` target for that strip; the `KEY LOCK` and `AUTO LOCK` keys on a cell and on the mixer
