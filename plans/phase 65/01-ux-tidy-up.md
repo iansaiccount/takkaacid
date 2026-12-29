@@ -464,7 +464,7 @@ guide and screenshot recipe.
   (core face/mixer, machine faces, effects band/overlays) and `3a297276`, `d55cba5d` (final layout core/cards and
   machine faces); all fresh-data Xvfb sessions at 2000×1400 with window 1960×1340, pointer parked, exact app/Xvfb PIDs
   killed and `pgrep` confirmed no owned processes; `./docs/guide/check.sh` green after each pass.
-- [ ] Task 8 — branch review, fixes, PR: fresh read-only strong-tier reviewer on the whole branch diff vs `main`
+- [x] Task 8 — branch review, fixes, PR: fresh read-only strong-tier reviewer on the whole branch diff vs `main`
   returned **OK with notes** — 0 Critical, 4 Important, 7 Minor, all accepted and fixed (no rulings stood).
   Important (all `4ff2ace7`): (1) `15-keyboard` still claimed the retired drum filter underline — rewritten to `H` on
   `HIT` underlined / filter picker tooltip names `l`/`b`/`p`, `check.sh:151` pin replaced plus gone guard; (2)
@@ -478,7 +478,8 @@ guide and screenshot recipe.
   a live test; new tests pin drum mapping reset on rack/song load and `CLEAR` disarm on a swap-off drum `NOW`; both
   `FilterKind` position sites in `midi/performance` use `FilterKind::index()`; plan 01 follow-up bullets checked.
   Post-fix gates: `cargo nextest run --workspace` (3152 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D
-  warnings`, `cargo fmt --check`, `./docs/guide/check.sh` all green.
+  warnings`, `cargo fmt --check`, `./docs/guide/check.sh` all green. Branch pushed and PR opened:
+  https://github.com/iansaiccount/takkaacid/pull/114 (ux-tidy-up → main).
 - [x] Player layout feedback (2026-12-29): the COPY/PASTE spare-key style was requested throughout the other boxes'
   bottom-left keys, with the keys made a little bigger for the hard-to-read font; tracked in
   [`02-spare-key-style.md`](02-spare-key-style.md); done in `a9fe1338` and `aecf8572`.
