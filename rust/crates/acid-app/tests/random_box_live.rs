@@ -12,23 +12,6 @@ use eframe::egui::{Context, Event, Modifiers, Pos2, Rect, vec2};
 mod common;
 use common::*;
 
-/// Whether this kind has the shared `RANDOM` box: every face except the drum machine.
-fn has_random_box(kind: DeviceKind) -> bool {
-    match kind {
-        DeviceKind::Drums => false,
-        DeviceKind::Acid
-        | DeviceKind::Sampler
-        | DeviceKind::PolySampler
-        | DeviceKind::Fm
-        | DeviceKind::Junior
-        | DeviceKind::Texzy
-        | DeviceKind::Ceazy
-        | DeviceKind::Corgy
-        | DeviceKind::RePlayer
-        | DeviceKind::Chopper => true,
-    }
-}
-
 fn frame_at(
     ctx: &Context,
     screen_rect: Rect,
@@ -65,36 +48,14 @@ fn drag(
 }
 
 #[test]
-fn the_random_box_is_one_lfo_box_wide_and_two_tall_on_every_non_drum_face() {
+fn the_random_box_is_one_lfo_box_wide_and_two_tall_on_every_face() {
     let screen_rect = design_screen();
     let l = layout(screen_rect);
     let rows = layout::knob_rows(l.knobs.area);
     let lfo_width = rows.lfo[0].area.width();
+    let band = layout::drum_boxes(&l);
     for kind in DeviceKind::ALL {
         let b = random_box::layout(&l, kind);
-        if !has_random_box(kind) {
-            assert_eq!(b.outer, Rect::NOTHING, "{kind:?} has no RANDOM box");
-            assert_eq!(b.heading, Rect::NOTHING);
-            assert_eq!(b.repeat_random, Rect::NOTHING);
-            assert_eq!(b.bars, Rect::NOTHING);
-            assert_eq!(b.now, Rect::NOTHING);
-            assert_eq!(b.density, Rect::NOTHING);
-            assert_eq!(b.scale, Rect::NOTHING);
-            assert_eq!(b.mode, Rect::NOTHING, "{kind:?} has no mode key");
-
-            let (mut panel, shared) = face(kind);
-            let ctx = Context::default();
-            let output = frame_at(&ctx, screen_rect, &mut panel, &shared);
-            let texts = painted_text(&output);
-            for absent in ["RANDOM", "NOW", "REPEAT RANDOM", "BARS"] {
-                assert!(
-                    !texts.iter().any(|line| line == absent),
-                    "{kind:?} paints no {absent:?}: {texts:?}"
-                );
-            }
-            continue;
-        }
-
         assert!(
             (b.outer.width() - lfo_width).abs() < 0.01,
             "{kind:?}: box width {} is not one LFO box wide ({lfo_width})",
@@ -114,15 +75,20 @@ fn the_random_box_is_one_lfo_box_wide_and_two_tall_on_every_non_drum_face() {
             "{kind:?}: box width at design is {}",
             b.outer.width()
         );
-        assert!((b.outer.right() - l.perform.right()).abs() < 0.01);
-        assert!((b.outer.top() - l.perform_top.top()).abs() < 0.01);
-        assert!((b.outer.bottom() - l.perform.bottom()).abs() < 0.01);
+        assert!((b.outer.right() - band.right()).abs() < 0.01);
+        assert!((b.outer.top() - band.top()).abs() < 0.01);
+        assert!((b.outer.bottom() - band.bottom()).abs() < 0.01);
+        assert!((b.outer.top() - 499.0).abs() < 0.01, "{kind:?}: boxes top");
+        assert!(
+            (b.outer.bottom() - 611.0).abs() < 0.01,
+            "{kind:?}: boxes bottom"
+        );
         assert!(
             (b.outer.left() - 652.0).abs() < 0.01,
             "{kind:?}: box left is {} not 652 design px",
             b.outer.left()
         );
-        assert!(l.perform_top.union(l.perform).contains_rect(b.outer));
+        assert!(band.contains_rect(b.outer));
 
         // The cells sit in the two rows and clear of each other and the border.
         assert!(b.outer.contains_rect(b.heading));
@@ -131,6 +97,12 @@ fn the_random_box_is_one_lfo_box_wide_and_two_tall_on_every_non_drum_face() {
         assert!(b.outer.contains_rect(b.now));
         assert!(b.outer.contains_rect(b.density));
         assert!(b.outer.contains_rect(b.scale));
+        assert!(
+            b.scale_picker == Rect::NOTHING || b.scale.contains_rect(b.scale_picker),
+            "{kind:?}: the scale picker escapes its cell: {:?} in {:?}",
+            b.scale_picker,
+            b.scale
+        );
         let lfo_extras = boxed::rects(rows.lfo[0].area).extras[0];
         if kind.random_chords() {
             assert!(
@@ -146,12 +118,17 @@ fn the_random_box_is_one_lfo_box_wide_and_two_tall_on_every_non_drum_face() {
                 "{kind:?}: the mode key is not at the heading column's left"
             );
             assert!(
-                (b.outer.bottom()
-                    - b.mode.bottom()
-                    - (rows.lfo[0].area.bottom() - lfo_extras.bottom()))
-                .abs()
+                (rows.lfo[0].area.bottom() - lfo_extras.bottom() - boxed::SPARE_BOTTOM_INSET).abs()
                     < 0.01,
-                "{kind:?}: the mode key does not share the LFO spare key's bottom inset"
+                "{kind:?}: the LFO spare keeps its 4 design px bottom inset"
+            );
+            assert!(
+                (b.mode.bottom() - b.now.bottom()).abs() < 0.01,
+                "{kind:?}: the mode key does not bottom-align with NOW"
+            );
+            assert!(
+                (b.mode.bottom() - (b.outer.bottom() - 10.0)).abs() < 0.01,
+                "{kind:?}: the mode key's bottom is not 10 design px above the box"
             );
             assert!(
                 b.outer.contains_rect(b.mode) && b.heading.contains_rect(b.mode),
@@ -165,6 +142,55 @@ fn the_random_box_is_one_lfo_box_wide_and_two_tall_on_every_non_drum_face() {
             );
         } else {
             assert_eq!(b.mode, Rect::NOTHING, "{kind:?} has no mode key");
+        }
+        match kind {
+            DeviceKind::Drums => {
+                assert_eq!(b.scale_picker, Rect::NOTHING, "DRUMS has no scale picker");
+                assert!(
+                    b.scale.contains_rect(b.swap),
+                    "DRUMS: SWAP escapes the bottom-right cell"
+                );
+                assert!(
+                    (b.swap.height() - b.now.height()).abs() < 0.01,
+                    "DRUMS: SWAP is not the height of NOW"
+                );
+                assert!(
+                    (b.swap.center().y - b.scale.center().y).abs() < 0.01,
+                    "DRUMS: SWAP is not centred in its cell"
+                );
+                assert!(
+                    b.outer.contains_rect(b.swap_reset) && b.heading.contains_rect(b.swap_reset),
+                    "DRUMS: RESET escapes the heading column"
+                );
+                assert!(
+                    (b.swap_reset.width() - lfo_extras.width()).abs() < 0.01
+                        && (b.swap_reset.height() - lfo_extras.height()).abs() < 0.01,
+                    "DRUMS: RESET is not the LFO spare key's size"
+                );
+                assert!(
+                    (b.swap_reset.bottom() - b.swap.bottom()).abs() < 0.01,
+                    "DRUMS: RESET does not bottom-align with SWAP"
+                );
+                assert!(
+                    !b.swap.intersects(b.now)
+                        && !b.swap.intersects(b.density)
+                        && !b.swap_reset.intersects(b.swap),
+                    "DRUMS: SWAP or RESET overlaps another control"
+                );
+            }
+            DeviceKind::Acid
+            | DeviceKind::Chopper
+            | DeviceKind::Sampler
+            | DeviceKind::PolySampler
+            | DeviceKind::Fm
+            | DeviceKind::Junior
+            | DeviceKind::Texzy
+            | DeviceKind::Ceazy
+            | DeviceKind::Corgy
+            | DeviceKind::RePlayer => {
+                assert_eq!(b.swap, Rect::NOTHING, "{kind:?} has no SWAP key");
+                assert_eq!(b.swap_reset, Rect::NOTHING, "{kind:?} has no RESET key");
+            }
         }
         for row in [
             [b.heading, b.repeat_random, b.bars],
@@ -300,10 +326,38 @@ fn the_random_box_is_one_lfo_box_wide_and_two_tall_on_every_non_drum_face() {
             "{kind:?}: the density dial's value is not in its bottom-row cell"
         );
         match kind {
-            DeviceKind::Chopper => assert!(
-                centre_in(b.scale, "AMOUNT"),
-                "CHOPPER: AMOUNT is not in the box's scale cell"
-            ),
+            DeviceKind::Chopper => {
+                assert_eq!(b.scale_picker, Rect::NOTHING);
+                assert!(
+                    centre_in(b.scale, "AMOUNT"),
+                    "CHOPPER: AMOUNT is not in the box's scale cell"
+                );
+            }
+            DeviceKind::Drums => {
+                assert_eq!(b.scale_picker, Rect::NOTHING);
+                assert!(
+                    centre_in(b.swap, "SWAP"),
+                    "DRUMS: SWAP is not in its bottom-row cell"
+                );
+                assert!(
+                    centre_in(b.swap_reset, "RESET"),
+                    "DRUMS: RESET is not in the heading column"
+                );
+                assert!(
+                    !placed.iter().any(|(rect, text)| {
+                        (text == "SCALE" || text == "POLY" || text == "MONO")
+                            && b.outer.intersects(*rect)
+                    }),
+                    "DRUMS: the RANDOM box paints a scale or roll mode caption"
+                );
+                assert!(
+                    !painted_rects(&output).iter().any(|(rect, colour)| {
+                        *colour == theme::BLACK.led_on
+                            && (rect.center() - b.swap.center()).length() < 1.0
+                    }),
+                    "DRUMS: SWAP is lit at launch"
+                );
+            }
             DeviceKind::Acid
             | DeviceKind::Sampler
             | DeviceKind::PolySampler
@@ -312,11 +366,18 @@ fn the_random_box_is_one_lfo_box_wide_and_two_tall_on_every_non_drum_face() {
             | DeviceKind::Texzy
             | DeviceKind::Ceazy
             | DeviceKind::Corgy
-            | DeviceKind::RePlayer => assert!(
-                centre_in(b.scale, shared.random_scale().name()),
-                "{kind:?}: the scale caption is not in its bottom-row cell"
-            ),
-            DeviceKind::Drums => unreachable!(),
+            | DeviceKind::RePlayer => {
+                assert!(
+                    centre_in(b.scale, shared.random_scale().name()),
+                    "{kind:?}: the scale name is not in its bottom-row cell"
+                );
+                assert!(
+                    placed.iter().any(|(rect, text)| {
+                        text == "SCALE" && b.scale_picker.contains_rect(*rect)
+                    }),
+                    "{kind:?}: the SCALE caption is not in the picker well"
+                );
+            }
         }
         let in_box: Vec<String> = placed
             .iter()
@@ -340,14 +401,10 @@ fn the_random_box_fits_its_band_and_clears_its_neighbours_at_every_scale() {
     ] {
         let l = layout(window);
         let rows = layout::knob_rows(l.knobs.area);
-        let band = l.perform_top.union(l.perform);
+        let band = layout::drum_boxes(&l);
         for kind in DeviceKind::ALL {
             let b = random_box::layout(&l, kind);
-            if !has_random_box(kind) {
-                assert_eq!(b.outer, Rect::NOTHING);
-                continue;
-            }
-            let device = device_box::layout(&l, kind);
+            let device = device_box::layout(&l);
             let pattern = pattern_box::layout(&l, kind);
             let patch = device.patch;
             assert!(band.contains_rect(device.outer));
@@ -355,7 +412,7 @@ fn the_random_box_fits_its_band_and_clears_its_neighbours_at_every_scale() {
             assert!(!pattern.outer.intersects(b.outer));
             assert!(!device.outer.intersects(b.outer));
             assert!(
-                pattern.outer.contains_rect(pattern.octave_down)
+                pattern.outer.contains_rect(pattern.grid_selector)
                     && pattern.outer.contains_rect(pattern.reverse)
             );
             assert!(
@@ -379,6 +436,10 @@ fn the_random_box_fits_its_band_and_clears_its_neighbours_at_every_scale() {
                     (b.mode.width() - lfo_extras.width()).abs() < 0.05
                         && (b.mode.height() - lfo_extras.height()).abs() < 0.05,
                     "{kind:?} at {window:?}: mode key is not the LFO spare key's size"
+                );
+                assert!(
+                    (b.mode.bottom() - b.now.bottom()).abs() < 0.05,
+                    "{kind:?} at {window:?}: mode key does not bottom-align with NOW"
                 );
                 assert!(
                     !b.mode.intersects(b.now)
@@ -405,15 +466,37 @@ fn the_random_box_fits_its_band_and_clears_its_neighbours_at_every_scale() {
             assert!(!patch.intersects(b.outer));
             assert!(!patch.intersects(pattern.outer));
             match kind {
-                DeviceKind::Acid
-                | DeviceKind::Sampler
-                | DeviceKind::PolySampler
-                | DeviceKind::Fm
-                | DeviceKind::Junior
-                | DeviceKind::Texzy
-                | DeviceKind::Ceazy
-                | DeviceKind::Corgy
-                | DeviceKind::RePlayer => {}
+                DeviceKind::Drums => {
+                    let unit = band.height() / layout::PERFORM_BAND_HEIGHT;
+                    assert_eq!(
+                        b.scale_picker,
+                        Rect::NOTHING,
+                        "DRUMS at {window:?}: no scale picker"
+                    );
+                    assert!(
+                        b.outer.contains_rect(b.swap)
+                            && b.scale.contains_rect(b.swap)
+                            && b.heading.contains_rect(b.swap_reset),
+                        "DRUMS at {window:?}: SWAP/RESET escape the RANDOM box"
+                    );
+                    assert!(
+                        (b.swap.height() - 42.0 * unit).abs() < 0.05,
+                        "DRUMS at {window:?}: SWAP is not 42 design px high"
+                    );
+                    assert!(
+                        (b.swap_reset.width() - lfo_extras.width()).abs() < 0.05
+                            && (b.swap_reset.height() - lfo_extras.height()).abs() < 0.05,
+                        "DRUMS at {window:?}: RESET is not the LFO spare key's size"
+                    );
+                    assert!(
+                        (b.swap_reset.bottom() - b.swap.bottom()).abs() < 0.05,
+                        "DRUMS at {window:?}: RESET does not bottom-align with SWAP"
+                    );
+                    assert!(
+                        !b.swap.intersects(b.now) && !b.swap.intersects(b.density),
+                        "DRUMS at {window:?}: SWAP overlaps the bottom row"
+                    );
+                }
                 DeviceKind::Chopper => {
                     let reset = pattern_box::layout(&l, kind).reset;
                     assert!(
@@ -425,11 +508,22 @@ fn the_random_box_fits_its_band_and_clears_its_neighbours_at_every_scale() {
                         "CHOPPER at {window:?}: RESET reaches the RANDOM box"
                     );
                 }
-                DeviceKind::Drums => unreachable!(),
+                DeviceKind::Acid
+                | DeviceKind::Sampler
+                | DeviceKind::PolySampler
+                | DeviceKind::Fm
+                | DeviceKind::Junior
+                | DeviceKind::Texzy
+                | DeviceKind::Ceazy
+                | DeviceKind::Corgy
+                | DeviceKind::RePlayer => {
+                    assert_eq!(b.swap, Rect::NOTHING);
+                    assert_eq!(b.swap_reset, Rect::NOTHING);
+                }
             }
             if matches!(kind, DeviceKind::Sampler | DeviceKind::PolySampler) {
-                let stretch = acid_app::ui::sample_stretch::stretch_cell(&l, kind);
-                let quality = acid_app::ui::sample_stretch::quality_cell(&l, kind);
+                let stretch = acid_app::ui::sample_stretch::stretch_cell(&l);
+                let quality = acid_app::ui::sample_stretch::quality_cell(&l);
                 assert!(
                     !stretch.intersects(b.outer) && !quality.intersects(b.outer),
                     "{kind:?} at {window:?}: STRETCH/QUALITY overlap the RANDOM box"
@@ -438,8 +532,8 @@ fn the_random_box_fits_its_band_and_clears_its_neighbours_at_every_scale() {
             match kind {
                 DeviceKind::RePlayer => {
                     for key in [
-                        acid_app::ui::replayer_panel::repitch_rect(&l, kind),
-                        acid_app::ui::replayer_panel::restart_rect(&l, kind),
+                        acid_app::ui::replayer_panel::repitch_rect(&l),
+                        acid_app::ui::replayer_panel::restart_rect(&l),
                     ] {
                         assert!(!key.intersects(b.outer));
                     }
@@ -452,8 +546,8 @@ fn the_random_box_fits_its_band_and_clears_its_neighbours_at_every_scale() {
                 | DeviceKind::Texzy
                 | DeviceKind::Ceazy
                 | DeviceKind::Corgy
-                | DeviceKind::Chopper => {}
-                DeviceKind::Drums => unreachable!(),
+                | DeviceKind::Chopper
+                | DeviceKind::Drums => {}
             }
         }
     }
@@ -528,7 +622,7 @@ fn the_mode_key_follows_the_focused_chord_devices_own_mode() {
 
 fn framed_rect_lit(frame: &eframe::egui::FullOutput, mode: &Rect) -> bool {
     painted_rects(frame).iter().any(|(rect, colour)| {
-        *colour == theme::BLACK.led_on
+        *colour == theme::BLACK.panel_raised
             && (rect.center() - mode.center()).length() < 1.0
             && (rect.width() - mode.width()).abs() < 1.0
     })
@@ -598,11 +692,12 @@ fn repeat_random_and_bars_work_from_their_box_cells() {
 }
 
 #[test]
-fn the_box_dials_write_the_focused_devices_density_and_scale() {
+fn the_box_controls_write_the_focused_devices_density_and_scale() {
     let screen_rect = design_screen();
     let (mut panel, shared) = face(DeviceKind::Acid);
     let ctx = Context::default();
     let b = random_box::layout(&layout(screen_rect), DeviceKind::Acid);
+    let scale_selector = arrow_selector::layout(b.scale_picker);
 
     let before_density = shared.random_density();
     panel.dirty = false;
@@ -622,24 +717,20 @@ fn the_box_dials_write_the_focused_devices_density_and_scale() {
 
     let before_scale = shared.random_scale();
     panel.dirty = false;
-    drag(
+    click_in(
         &ctx,
         screen_rect,
         &mut panel,
         &shared,
-        b.scale.center(),
-        30.0,
+        scale_selector.up.center(),
+        Modifiers::default(),
     );
     assert_ne!(
         shared.random_scale(),
         before_scale,
-        "the SCALE dial in the box turns the device"
+        "the SCALE picker in the box steps the device forward"
     );
     assert!(panel.dirty);
-    assert!(
-        panel.scale_knob.is_none(),
-        "once the hand lets go the knob rests on the device's snapped scale"
-    );
 }
 
 #[test]
@@ -669,6 +760,7 @@ fn the_box_dials_read_and_write_the_focused_devices_state() {
     panel.strip.selected = 0;
     let ctx = Context::default();
     let b = random_box::layout(&layout(screen_rect), DeviceKind::Acid);
+    let scale_selector = arrow_selector::layout(b.scale_picker);
 
     let frame = run_frame(&ctx, screen_rect, &mut panel, &first, vec![]);
     let texts = painted_text(&frame);
@@ -698,7 +790,7 @@ fn the_box_dials_read_and_write_the_focused_devices_state() {
         "the other device's density stays put"
     );
 
-    // Switch devices: the dials read the arriving device's own state and the scale knob starts at rest.
+    // Switch devices: the dials and picker read the arriving device's own state.
     panel.strip.selected = 1;
     let frame = run_frame(&ctx, screen_rect, &mut panel, &second, vec![]);
     let texts = painted_text(&frame);
@@ -710,23 +802,19 @@ fn the_box_dials_read_and_write_the_focused_devices_state() {
         texts.iter().any(|line| line == "DORIAN"),
         "the second device's scale is on the dial: {texts:?}"
     );
-    assert!(
-        panel.scale_knob.is_none(),
-        "the arriving device's scale knob starts at rest"
-    );
 
-    drag(
+    click_in(
         &ctx,
         screen_rect,
         &mut panel,
         &second,
-        b.scale.center(),
-        20.0,
+        scale_selector.up.center(),
+        Modifiers::default(),
     );
     assert_ne!(
         second.random_scale(),
         acid_app::ui::scale::Scale::Dorian,
-        "the SCALE dial turns the focused device"
+        "the SCALE picker steps the focused device"
     );
     assert_eq!(
         first.random_scale(),
@@ -758,10 +846,10 @@ fn the_chopper_reset_sits_in_the_pattern_box_and_resets_the_break() {
         "CHOPPER RESET lives in the PATTERN box"
     );
     let spare = acid_app::ui::section_box::section(&l, acid_app::ui::section_box::Column::Pattern)
-        .spares[1];
+        .spares[2];
     assert_eq!(
         reset, spare,
-        "CHOPPER RESET is the PATTERN box's second heading spare"
+        "CHOPPER RESET is the PATTERN box's third heading spare"
     );
     assert!(!reset.intersects(b.outer));
 
@@ -933,8 +1021,17 @@ fn the_roll_mode_key_appears_only_on_the_chord_faces_and_toggles_the_devices_mod
             "{kind:?}: the POLY mode key is not dark at launch"
         );
         assert!(
+            painted_strokes(&output).iter().any(|(rect, stroke)| {
+                stroke.color == theme::BLACK.silkscreen_dim
+                    && (rect.center() - b.mode.center()).length() < 1.0
+                    && (rect.width() - b.mode.width()).abs() < 1.0
+            }),
+            "{kind:?}: the POLY mode spare key is outlined, not the old flat key"
+        );
+        assert!(
             !painted_rects(&output).iter().any(|(rect, colour)| {
-                *colour == theme::BLACK.led_on && (rect.center() - b.mode.center()).length() < 1.0
+                *colour == theme::BLACK.panel_raised
+                    && (rect.center() - b.mode.center()).length() < 1.0
             }),
             "{kind:?}: the POLY mode key is lit at launch"
         );
@@ -982,11 +1079,18 @@ fn the_roll_mode_key_appears_only_on_the_chord_faces_and_toggles_the_devices_mod
         );
         assert!(
             painted_rects(&output).iter().any(|(rect, colour)| {
-                *colour == theme::BLACK.led_on
+                *colour == theme::BLACK.panel_raised
                     && (rect.center() - b.mode.center()).length() < 1.0
                     && (rect.width() - b.mode.width()).abs() < 1.0
             }),
             "{kind:?}: the MONO mode key is not lit"
+        );
+        assert!(
+            painted_strokes(&output).iter().any(|(rect, stroke)| {
+                stroke.color == theme::BLACK.silkscreen_dim
+                    && (rect.center() - b.mode.center()).length() < 1.0
+            }),
+            "{kind:?}: the lit MONO mode key keeps its outline"
         );
         let mono_tip = hover(&ctx, &mut panel, &shared, screen_rect, b.mode.center()).join(" ");
         assert!(
@@ -1119,24 +1223,37 @@ fn every_random_box_control_wears_a_learn_outline_and_picks_without_acting() {
     let (mut panel, shared) = face(DeviceKind::Acid);
     let b = random_box::layout(&l, DeviceKind::Acid);
     let selector = arrow_selector::layout(b.bars);
-    let controls: Vec<(RandomBoxControl, Rect, f32)> = vec![
-        (RandomBoxControl::RepeatRandom, b.repeat_random, s),
+    let scale_selector = arrow_selector::layout(b.scale_picker);
+    let controls: Vec<(RandomBoxControl, Rect, f32, Pos2)> = vec![
+        (
+            RandomBoxControl::RepeatRandom,
+            b.repeat_random,
+            s,
+            b.repeat_random.center(),
+        ),
         (
             RandomBoxControl::Bars,
             selector.up,
             transport::key_scale(selector.up),
+            selector.up.center(),
         ),
         (
             RandomBoxControl::Bars,
             selector.down,
             transport::key_scale(selector.down),
+            selector.down.center(),
         ),
-        (RandomBoxControl::Now, b.now, s),
-        (RandomBoxControl::Density, b.density, s),
-        (RandomBoxControl::Scale, b.scale, s),
+        (RandomBoxControl::Now, b.now, s, b.now.center()),
+        (RandomBoxControl::Density, b.density, s, b.density.center()),
+        (
+            RandomBoxControl::Scale,
+            b.scale_picker,
+            s,
+            scale_selector.up.center(),
+        ),
     ];
     let pattern_before = shared.pattern();
-    for (control, rect, rect_scale) in controls {
+    for (control, rect, rect_scale, at) in controls {
         let target = control.learn_target(panel.face_device());
         learn::cancel(&panel.performance);
         panel.learn = Step::Choosing;
@@ -1163,7 +1280,7 @@ fn every_random_box_control_wears_a_learn_outline_and_picks_without_acting() {
             screen_rect,
             &mut panel,
             &shared,
-            rect.center(),
+            at,
             Modifiers::default(),
         );
         assert_eq!(
@@ -1271,7 +1388,7 @@ fn random_box_hover_keeps_dynamic_tips_and_mapped_detail_during_learn() {
         (
             RandomBoxControl::Scale,
             45,
-            b.scale.center(),
+            b.scale_picker.center(),
             "Which notes NOW",
         ),
     ];
@@ -1308,5 +1425,481 @@ fn random_box_hover_keeps_dynamic_tips_and_mapped_detail_during_learn() {
             "{control:?} shows mapped detail ({mapped}): {seen:?}"
         );
         assert_eq!(target.label(), format!("DEV 1 {}", control.label()));
+    }
+}
+
+#[test]
+fn the_scale_picker_is_a_42_design_px_arrow_selector_in_the_scale_cell_at_every_scale() {
+    for window in [
+        Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * 0.65),
+        design_screen(),
+        Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * 1.6),
+    ] {
+        let l = layout(window);
+        let band = l.perform_top.union(l.perform);
+        let unit = band.height() / layout::PERFORM_BAND_HEIGHT;
+        for kind in DeviceKind::ALL {
+            let b = random_box::layout(&l, kind);
+            match kind {
+                DeviceKind::Drums | DeviceKind::Chopper => {
+                    assert_eq!(
+                        b.scale_picker,
+                        Rect::NOTHING,
+                        "{kind:?} at {window:?}: has no scale picker"
+                    );
+                }
+                DeviceKind::Acid
+                | DeviceKind::Sampler
+                | DeviceKind::PolySampler
+                | DeviceKind::Fm
+                | DeviceKind::Junior
+                | DeviceKind::Texzy
+                | DeviceKind::Ceazy
+                | DeviceKind::Corgy
+                | DeviceKind::RePlayer => {
+                    assert!(
+                        (b.scale_picker.height() - 42.0 * unit).abs() < 0.05,
+                        "{kind:?} at {window:?}: the scale picker is {} high, not 42 design px",
+                        b.scale_picker.height()
+                    );
+                    assert!(
+                        (b.scale_picker.width() - b.scale.width()).abs() < 0.05,
+                        "{kind:?} at {window:?}: the scale picker is not the cell's full width"
+                    );
+                    assert!(
+                        (b.scale_picker.left() - b.scale.left()).abs() < 0.05
+                            && (b.scale_picker.right() - b.scale.right()).abs() < 0.05,
+                        "{kind:?} at {window:?}: the scale picker is not flush with its cell"
+                    );
+                    assert!(
+                        (b.scale_picker.center().y - b.scale.center().y).abs() < 0.05,
+                        "{kind:?} at {window:?}: the scale picker is not centred in its cell"
+                    );
+                    assert!(b.scale.contains_rect(b.scale_picker));
+                    let selector = arrow_selector::layout(b.scale_picker);
+                    for piece in [selector.up, selector.down, selector.display] {
+                        assert!(
+                            b.scale_picker.contains_rect(piece),
+                            "{kind:?} at {window:?}: a scale arrow/well escapes the picker"
+                        );
+                    }
+                    assert!(!selector.up.intersects(selector.down));
+                    assert!(!selector.up.intersects(selector.display));
+                    assert!(!selector.down.intersects(selector.display));
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn the_scale_arrows_step_through_all_sixteen_scales_and_wrap() {
+    use acid_app::ui::scale::Scale;
+
+    let screen_rect = design_screen();
+    let (mut panel, shared) = face(DeviceKind::Acid);
+    let ctx = Context::default();
+    let b = random_box::layout(&layout(screen_rect), DeviceKind::Acid);
+    let selector = arrow_selector::layout(b.scale_picker);
+    run_in(&ctx, screen_rect, &mut panel, &shared, vec![]);
+
+    assert_eq!(shared.random_scale(), Scale::Chromatic);
+    for (step, expected) in Scale::ALL
+        .iter()
+        .cycle()
+        .skip(1)
+        .take(Scale::ALL.len())
+        .enumerate()
+    {
+        panel.dirty = false;
+        click_in(
+            &ctx,
+            screen_rect,
+            &mut panel,
+            &shared,
+            selector.up.center(),
+            Modifiers::default(),
+        );
+        assert_eq!(
+            shared.random_scale(),
+            *expected,
+            "up step {step} lands on the next catalogue entry"
+        );
+        assert!(panel.dirty, "up step {step} marks the session dirty");
+    }
+    assert_eq!(
+        shared.random_scale(),
+        Scale::Chromatic,
+        "stepping up through every scale wraps back to CHROM"
+    );
+
+    panel.dirty = false;
+    click_in(
+        &ctx,
+        screen_rect,
+        &mut panel,
+        &shared,
+        selector.down.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(
+        shared.random_scale(),
+        Scale::HalfWholeDiminished,
+        "down from CHROM wraps to the last entry"
+    );
+    assert!(panel.dirty);
+    click_in(
+        &ctx,
+        screen_rect,
+        &mut panel,
+        &shared,
+        selector.down.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(
+        shared.random_scale(),
+        Scale::ALL[Scale::ALL.len() - 2],
+        "a second down steps to the previous entry"
+    );
+}
+
+#[test]
+fn the_scale_well_paints_the_scale_name_and_the_scale_caption() {
+    use acid_app::ui::scale::Scale;
+
+    let screen_rect = design_screen();
+    for kind in [
+        DeviceKind::Acid,
+        DeviceKind::Sampler,
+        DeviceKind::PolySampler,
+        DeviceKind::Fm,
+        DeviceKind::Junior,
+        DeviceKind::Texzy,
+        DeviceKind::Ceazy,
+        DeviceKind::Corgy,
+        DeviceKind::RePlayer,
+    ] {
+        let (mut panel, shared) = face(kind);
+        let ctx = Context::default();
+        let b = random_box::layout(&layout(screen_rect), kind);
+        shared.set_random_scale(Scale::Blues);
+        let output = run_frame(&ctx, screen_rect, &mut panel, &shared, vec![]);
+        let placed = painted_text_rects(&output);
+        let well = arrow_selector::layout(b.scale_picker).display;
+        assert!(
+            placed
+                .iter()
+                .any(|(rect, text)| text == "BLUES" && well.contains_rect(*rect)),
+            "{kind:?}: the scale name is not painted in the picker well: {placed:?}"
+        );
+        assert!(
+            placed
+                .iter()
+                .any(|(rect, text)| text == "SCALE" && well.contains_rect(*rect)),
+            "{kind:?}: the SCALE caption is not painted in the picker well: {placed:?}"
+        );
+        let inks = painted_text_inks(&output);
+        assert!(
+            inks.iter().any(|(rect, text, ink)| text == "BLUES"
+                && *ink == theme::BLACK.led_accent
+                && well.contains_rect(*rect)),
+            "{kind:?}: the scale value is in the accent ink: {inks:?}"
+        );
+        assert!(
+            inks.iter().any(|(rect, text, ink)| text == "SCALE"
+                && *ink == theme::BLACK.silkscreen_dim
+                && well.contains_rect(*rect)),
+            "{kind:?}: the SCALE caption is the dim silk: {inks:?}"
+        );
+    }
+}
+
+#[test]
+fn the_bars_well_paints_its_value_in_the_accent_ink_and_its_caption_dim() {
+    let screen_rect = design_screen();
+    for kind in DeviceKind::ALL {
+        let (mut panel, shared) = face(kind);
+        let ctx = Context::default();
+        let b = random_box::layout(&layout(screen_rect), kind);
+        let output = frame_at(&ctx, screen_rect, &mut panel, &shared);
+        let well = arrow_selector::layout(b.bars).display;
+        let value = shared.repeat_random_bars().to_string();
+        let inks = painted_text_inks(&output);
+        assert!(
+            inks.iter().any(|(rect, text, ink)| *text == value
+                && *ink == theme::BLACK.led_accent
+                && well.contains_rect(*rect)),
+            "{kind:?}: the BARS value is in the accent ink: {inks:?}"
+        );
+        assert!(
+            inks.iter().any(|(rect, text, ink)| text == "BARS"
+                && *ink == theme::BLACK.silkscreen_dim
+                && well.contains_rect(*rect)),
+            "{kind:?}: the BARS caption is the dim silk: {inks:?}"
+        );
+    }
+}
+
+#[test]
+fn the_drum_random_box_toggles_swap_and_resets_the_mapping_without_dirtying() {
+    use acid_core::drums::Drum;
+
+    let screen_rect = design_screen();
+    let l = layout(screen_rect);
+    let b = random_box::layout(&l, DeviceKind::Drums);
+    let ctx = Context::default();
+    let (mut panel, shared) = face(DeviceKind::Drums);
+    assert!(!shared.drum_swap_mode(), "SWAP starts off");
+    assert_eq!(
+        shared.drum_mapping(),
+        Drum::ALL,
+        "the mapping starts identity"
+    );
+
+    let output = frame_at(&ctx, screen_rect, &mut panel, &shared);
+    let placed = painted_text_rects(&output);
+    for (cell, label) in [
+        (b.repeat_random, "REPEAT RANDOM"),
+        (b.bars, "BARS"),
+        (b.now, "NOW"),
+        (b.swap, "SWAP"),
+        (b.swap_reset, "RESET"),
+    ] {
+        assert!(
+            placed
+                .iter()
+                .any(|(rect, text)| text == label && cell.expand(1.0).contains_rect(*rect)),
+            "DRUMS: {label} is not painted in its cell {cell:?}: {placed:?}"
+        );
+    }
+    assert!(
+        placed
+            .iter()
+            .any(|(rect, text)| b.density.contains_rect(*rect) && text.ends_with('%')),
+        "DRUMS: the density dial still paints its value"
+    );
+
+    // SWAP toggles the runtime mode, lights the key, and does not dirty the session.
+    panel.dirty = false;
+    click_in(
+        &ctx,
+        screen_rect,
+        &mut panel,
+        &shared,
+        b.swap.center(),
+        Modifiers::default(),
+    );
+    assert!(shared.drum_swap_mode(), "clicking SWAP turns the mode on");
+    assert!(
+        !panel.dirty,
+        "toggling SWAP is runtime state, not a saved edit"
+    );
+    let lit = frame_at(&ctx, screen_rect, &mut panel, &shared);
+    assert!(
+        painted_rects(&lit).iter().any(|(rect, colour)| {
+            *colour == theme::BLACK.panel_raised
+                && (rect.center() - b.swap.center()).length() < 1.0
+                && (rect.width() - b.swap.width()).abs() < 1.0
+        }),
+        "the SWAP key is lit while the mode is on"
+    );
+    assert!(
+        painted_strokes(&lit).iter().any(|(rect, stroke)| {
+            stroke.color == theme::BLACK.silkscreen_dim
+                && (rect.center() - b.swap.center()).length() < 1.0
+        }),
+        "the lit SWAP key keeps its silkscreen outline"
+    );
+
+    // RESET restores identity, leaves SWAP as set, and does not dirty.
+    let mut mapping = Drum::ALL;
+    mapping.rotate_right(3);
+    shared.set_drum_mapping(mapping);
+    assert_ne!(shared.drum_mapping(), Drum::ALL);
+    panel.dirty = false;
+    click_in(
+        &ctx,
+        screen_rect,
+        &mut panel,
+        &shared,
+        b.swap_reset.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(
+        shared.drum_mapping(),
+        Drum::ALL,
+        "RESET restores the identity mapping"
+    );
+    assert!(shared.drum_swap_mode(), "RESET leaves SWAP mode as set");
+    assert!(!panel.dirty, "RESET is runtime state, not a saved edit");
+
+    // SWAP toggles back off.
+    click_in(
+        &ctx,
+        screen_rect,
+        &mut panel,
+        &shared,
+        b.swap.center(),
+        Modifiers::default(),
+    );
+    assert!(!shared.drum_swap_mode(), "clicking SWAP again turns it off");
+}
+
+#[test]
+fn the_drum_density_dial_is_dimmed_and_face_inert_while_swap_is_lit() {
+    let screen_rect = design_screen();
+    let l = layout(screen_rect);
+    let b = random_box::layout(&l, DeviceKind::Drums);
+    let ctx = Context::default();
+    let (mut panel, shared) = face(DeviceKind::Drums);
+    shared.set_random_density(0.25);
+    shared.set_drum_swap_mode(true);
+    run_in(&ctx, screen_rect, &mut panel, &shared, vec![]);
+
+    let before = shared.random_density();
+    panel.dirty = false;
+    drag(
+        &ctx,
+        screen_rect,
+        &mut panel,
+        &shared,
+        b.density.center(),
+        30.0,
+    );
+    assert_eq!(
+        shared.random_density(),
+        before,
+        "a face drag cannot turn the density dial while SWAP is lit"
+    );
+    click_in(
+        &ctx,
+        screen_rect,
+        &mut panel,
+        &shared,
+        b.density.center(),
+        Modifiers::default(),
+    );
+    wheel_in(
+        &ctx,
+        screen_rect,
+        &mut panel,
+        &shared,
+        b.density.center(),
+        120.0,
+    );
+    assert_eq!(
+        shared.random_density(),
+        before,
+        "click and wheel cannot move the density dial while SWAP is lit"
+    );
+    assert!(!panel.dirty, "the inert dial marks nothing dirty");
+
+    // The caption is drawn in the dim legend colour while SWAP is lit.
+    let dimmed = frame_at(&ctx, screen_rect, &mut panel, &shared);
+    assert!(
+        painted_text_colours(&dimmed).iter().any(|(text, colour)| {
+            text.ends_with('%') && *colour == theme::BLACK.silkscreen_dim
+        }),
+        "the disabled density caption is dimmed"
+    );
+
+    // Turning SWAP off returns the dial: normal caption and drag.
+    shared.set_drum_swap_mode(false);
+    let normal = frame_at(&ctx, screen_rect, &mut panel, &shared);
+    assert!(
+        painted_text_colours(&normal)
+            .iter()
+            .any(|(text, colour)| { text.ends_with('%') && *colour == theme::BLACK.silkscreen }),
+        "the density caption returns to the normal legend colour"
+    );
+    drag(
+        &ctx,
+        screen_rect,
+        &mut panel,
+        &shared,
+        b.density.center(),
+        30.0,
+    );
+    assert!(
+        shared.random_density() > before,
+        "the density dial turns again once SWAP is off: {}",
+        shared.random_density()
+    );
+    assert!(panel.dirty);
+}
+
+#[test]
+fn the_drum_swap_and_reset_keys_wear_learn_outlines_pick_targets_and_do_not_act_while_choosing() {
+    use acid_app::random_control::RandomBoxControl;
+    use acid_app::ui::learn::{self, Step};
+    use acid_core::drums::Drum;
+
+    let screen_rect = design_screen();
+    let l = layout(screen_rect);
+    let s = scale(screen_rect);
+    let target_colour = theme::palette(acid_app::device::Scheme::Black).learn_target;
+    let ctx = Context::default();
+    let (mut panel, shared) = face(DeviceKind::Drums);
+    let b = random_box::layout(&l, DeviceKind::Drums);
+    let mut mapping = Drum::ALL;
+    mapping.rotate_right(2);
+    shared.set_drum_mapping(mapping);
+
+    for (control, rect, at) in [
+        (RandomBoxControl::Swap, b.swap, b.swap.center()),
+        (
+            RandomBoxControl::SwapReset,
+            b.swap_reset,
+            b.swap_reset.center(),
+        ),
+    ] {
+        let target = control.learn_target(panel.face_device());
+        learn::cancel(&panel.performance);
+        panel.learn = Step::Choosing;
+        let frame = run_frame(
+            &ctx,
+            screen_rect,
+            &mut panel,
+            &shared,
+            vec![Event::PointerMoved(rect.center())],
+        );
+        let bounds = panel::learn_highlight_bounds(rect, s);
+        assert!(
+            painted_strokes(&frame).iter().any(|(drawn, stroke)| {
+                stroke.color == target_colour
+                    && (drawn.center() - bounds.center()).length() < 1.0
+                    && (drawn.width() - bounds.width()).abs() < 1.0
+                    && (drawn.height() - bounds.height()).abs() < 1.0
+            }),
+            "{control:?} wears a learn outline while choosing"
+        );
+        panel.dirty = false;
+        click_in(
+            &ctx,
+            screen_rect,
+            &mut panel,
+            &shared,
+            at,
+            Modifiers::default(),
+        );
+        assert_eq!(
+            panel.learn,
+            Step::Listening(target),
+            "{control:?} picks its RANDOM box target"
+        );
+        assert!(panel.performance.learning());
+        assert!(
+            !shared.drum_swap_mode(),
+            "{control:?}: the learn click did not toggle SWAP"
+        );
+        assert_eq!(
+            shared.drum_mapping(),
+            mapping,
+            "{control:?}: the learn click did not reset the mapping"
+        );
+        assert!(
+            !panel.dirty,
+            "{control:?}: a learn pick marks nothing dirty"
+        );
     }
 }

@@ -6,8 +6,9 @@
 //! against the step row.
 
 use acid_app::ui::layout::{
-    KNOB_BAND_HEIGHT, MIXER_STRIP_HEIGHT, layout, master_cell, mixer_areas, mixer_column_width,
-    mixer_strip_cells, perform_rows, roll_area, step_cells,
+    KNOB_BAND_HEIGHT, MIXER_STRIP_HEIGHT, box_columns, drum_boxes, knob_rows, layout, master_cell,
+    mixer_areas, mixer_column_width, mixer_strip_cells, perform_rows, roll_area, roll_preview_band,
+    step_cells,
 };
 use acid_app::ui::theme;
 use egui::{Pos2, Rect};
@@ -23,14 +24,7 @@ fn the_panel_never_overlaps_itself_at_any_reasonable_size() {
         let l = layout(Rect::from_min_size(Pos2::ZERO, egui::vec2(w, h)));
 
         // Bands must stack without touching each other.
-        let bands = [
-            l.top,
-            l.knobs.area,
-            l.perform,
-            l.steps,
-            l.switches,
-            l.transport,
-        ];
+        let bands = [l.top, l.knobs.area, l.perform, l.steps, l.actions];
         for (i, a) in bands.iter().enumerate() {
             for b in bands.iter().skip(i + 1) {
                 assert!(!a.intersects(*b), "bands {} overlap at {w}x{h}", i);
@@ -69,12 +63,67 @@ fn the_panel_never_overlaps_itself_at_any_reasonable_size() {
         }
     }
 }
+/// The bottom action band is 32 design px tall, ends at 649 and clears the frame and corner screws at every scale and
+/// at the smallest window the panel draws.
+#[test]
+fn the_action_band_ends_at_649_clear_of_the_frame_and_screws() {
+    use acid_app::ui::layout::{ACTION_BAND_HEIGHT, PanelLayout};
+    fn check(l: &PanelLayout, window: Rect, label: &str) {
+        let scale = l.panel.height() / theme::DESIGN_SIZE.y;
+        let [_, inner] = acid_app::ui::panel::frame_lines(l.panel);
+        assert!(
+            inner.contains_rect(l.actions),
+            "{label}: actions band bleeds past the frame"
+        );
+        assert!(
+            (l.actions.height() - ACTION_BAND_HEIGHT * scale).abs() < 0.05,
+            "{label}: actions height {}",
+            l.actions.height()
+        );
+        assert!(
+            ((l.actions.bottom() - l.panel.top()) / scale - 649.0).abs() < 0.5,
+            "{label}: actions end at {}",
+            (l.actions.bottom() - l.panel.top()) / scale
+        );
+        assert!(
+            (l.actions.left() - l.panel.left() - 16.0 * scale).abs() < 0.5
+                && (l.actions.right() - l.panel.right() + 16.0 * scale).abs() < 0.5,
+            "{label}: actions are not the full content width"
+        );
+        let radius = theme::SCREW_RADIUS * (l.panel.width() / theme::DESIGN_SIZE.x);
+        for pos in acid_app::ui::panel::screw_positions(l.panel) {
+            let screw = Rect::from_center_size(pos, egui::vec2(radius * 2.0, radius * 2.0));
+            assert!(
+                !l.actions.intersects(screw),
+                "{label}: actions band overlaps a corner screw"
+            );
+        }
+        assert!(
+            !l.actions.intersects(l.steps),
+            "{label}: actions overlap steps"
+        );
+        assert!(
+            window.contains_rect(l.actions),
+            "{label}: actions escape window"
+        );
+    }
+    check(
+        &layout(Rect::from_min_size(Pos2::ZERO, egui::vec2(700.0, 400.0))),
+        Rect::from_min_size(Pos2::ZERO, egui::vec2(700.0, 400.0)),
+        "700x400",
+    );
+    for scale in [0.65, 1.0, 1.6] {
+        let window = Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * scale);
+        check(&layout(window), window, &format!("{scale}x"));
+    }
+}
+
 /// The performance band keeps the shared controls on its **bottom** row at the full 62 design px, and the upper
 /// row takes the remaining 44 px above the 6 px gap. Both scale with the band's own design height, so 0.65× and 1.6×
 /// split the same way.
 #[test]
 fn the_performance_band_keeps_the_shared_row_at_the_bottom() {
-    let band = Rect::from_min_max(Pos2::new(16.0, 327.0), Pos2::new(964.0, 439.0));
+    let band = Rect::from_min_max(Pos2::new(16.0, 499.0), Pos2::new(964.0, 611.0));
     let rows = perform_rows(band);
     assert!(band.contains_rect(rows.top) && band.contains_rect(rows.shared));
     assert!(!rows.top.intersects(rows.shared), "the two rows overlap");
@@ -150,52 +199,127 @@ fn knob_hit_targets_stay_usable_at_the_smallest_size() {
     );
 }
 
-/// The roll takes over the same five middle bands `MIX` does, at both ends of the scale clamp.
+/// The roll face's mini preview fills the band from ten design px below the knob band to ten design px above the three
+/// boxes, at the full content width and every scale, while the monophonic step keyboard keeps the shorter step band.
 #[test]
-fn roll_area_is_the_five_middle_bands() {
+fn the_roll_preview_band_fills_the_space_above_the_boxes_with_equal_gaps() {
     for window in [
-        acid_app::ui::theme::DESIGN_SIZE,
-        acid_app::ui::theme::DESIGN_SIZE * 0.65,
+        Rect::from_min_size(Pos2::ZERO, egui::vec2(700.0, 400.0)),
+        Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * 0.65),
+        Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE),
+        Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * 1.6),
+    ] {
+        let l = layout(window);
+        let factor = l.panel.height() / theme::DESIGN_SIZE.y;
+        let preview = roll_preview_band(&l);
+        let top = |rect: Rect| (rect.top() - l.panel.top()) / factor;
+        let bottom = |rect: Rect| (rect.bottom() - l.panel.top()) / factor;
+        assert!((preview.left() - l.knobs.area.left()).abs() < 0.01);
+        assert!((preview.right() - l.knobs.area.right()).abs() < 0.01);
+        assert!(
+            (top(preview) - 325.0).abs() < 0.5,
+            "preview top at {factor}x"
+        );
+        assert!(
+            (bottom(preview) - 489.0).abs() < 0.5,
+            "preview bottom at {factor}x"
+        );
+        assert!((preview.height() - 164.0 * factor).abs() < 0.05);
+        let top_gap = (preview.top() - l.knobs.area.bottom()) / factor;
+        let bottom_gap = (drum_boxes(&l).top() - preview.bottom()) / factor;
+        assert!(
+            (top_gap - 10.0).abs() < 0.05,
+            "preview top gap at {factor}x"
+        );
+        assert!(
+            (bottom_gap - 10.0).abs() < 0.05,
+            "preview bottom gap at {factor}x"
+        );
+        assert!(
+            (top_gap - bottom_gap).abs() < 0.05,
+            "preview gaps differ at {factor}x: {top_gap} vs {bottom_gap}"
+        );
+        assert!(preview.contains_rect(l.steps));
+        assert!((l.steps.height() - 80.0 * factor).abs() < 0.05);
+        assert!(!preview.intersects(drum_boxes(&l)));
+        assert!(!preview.intersects(l.actions));
+    }
+}
+
+/// The roll takes over the knob and step bands at both ends of the scale clamp, stopping above the three boxes so
+/// they stay visible and interactive while the roll editor is open.
+#[test]
+fn roll_area_is_the_knob_and_step_bands_above_the_boxes() {
+    for (factor, window) in [
+        (1.0, acid_app::ui::theme::DESIGN_SIZE),
+        (0.65, acid_app::ui::theme::DESIGN_SIZE * 0.65),
     ] {
         let l = layout(Rect::from_min_size(Pos2::ZERO, window));
         let roll = roll_area(&l);
+        let top = |rect: Rect| (rect.top() - l.panel.top()) / factor;
+        let bottom = |rect: Rect| (rect.bottom() - l.panel.top()) / factor;
         assert!((roll.left() - l.knobs.area.left()).abs() < 0.01);
         assert!((roll.right() - l.knobs.area.right()).abs() < 0.01);
         assert!((roll.top() - l.knobs.area.top()).abs() < 0.01);
         assert!((roll.bottom() - l.steps.bottom()).abs() < 0.01);
+        assert!((top(roll) - 151.0).abs() < 0.05, "roll top at {factor}x");
+        assert!(
+            (bottom(roll) - 489.0).abs() < 0.05,
+            "roll bottom at {factor}x"
+        );
         assert!(roll.contains_rect(l.knobs.area));
-        assert!(roll.contains_rect(l.perform_top));
-        assert!(roll.contains_rect(l.perform));
         assert!(roll.contains_rect(l.steps));
+        assert!(!roll.intersects(drum_boxes(&l)));
+        assert!(!roll.intersects(l.perform_top));
+        assert!(!roll.intersects(l.perform));
         assert!(!roll.intersects(l.top));
-        assert!(!roll.intersects(l.switches));
-        assert!(!roll.intersects(l.transport));
+        assert!(!roll.intersects(l.actions));
         assert!(roll.width() > 0.0 && roll.height() > 0.0);
     }
 }
 
 #[test]
 fn the_mixer_scales_with_the_knob_band_it_is_drawn_over() {
-    // A stale `MIXER_UNIT_HEIGHT` is invisible: every mixer test derives its unit from the rect it is handed. At the design size the
-    // strips must be their own design height, which is only true while the constant and the knob band agree.
-    let l = layout(Rect::from_min_size(
-        Pos2::ZERO,
-        acid_app::ui::theme::DESIGN_SIZE,
-    ));
-    let areas = mixer_areas(l.knobs.area);
-    assert!((l.knobs.area.height() - KNOB_BAND_HEIGHT).abs() < 0.01);
-    assert!(
-        (areas.strips.height() - MIXER_STRIP_HEIGHT).abs() < 0.01,
-        "the mixer's strips are {} px at the design size, not {MIXER_STRIP_HEIGHT}",
-        areas.strips.height()
-    );
-    // The console's 234 px strips, 8 px gap and 136 px effects band fill the roll area's 378 px exactly.
-    assert!(
-        (areas.band.bottom() - l.steps.bottom()).abs() < 0.01,
-        "the mixer's band ends where the steps begin: {} vs {}",
-        areas.band.bottom(),
-        l.steps.bottom()
-    );
+    // A stale `MIXER_UNIT_HEIGHT` is invisible: every mixer test derives its unit from the rect it is handed. The strips start at
+    // the knob band's top and end 4 design px above the band; the band ends 4 design px above the action row. The strip height is
+    // derived from the bands and the two gaps, so the design constant and the layout cannot disagree.
+    for factor in [0.65, 1.0, 1.6] {
+        let window = Rect::from_min_size(Pos2::ZERO, acid_app::ui::theme::DESIGN_SIZE * factor);
+        let l = layout(window);
+        let areas = mixer_areas(&l);
+        let near = |value: f32, expected: f32| (value - expected).abs() < 0.1;
+        let top = |rect: Rect| (rect.top() - l.panel.top()) / factor;
+        let bottom = |rect: Rect| (rect.bottom() - l.panel.top()) / factor;
+        assert!(near(l.knobs.area.height() / factor, KNOB_BAND_HEIGHT));
+        assert!(
+            near(areas.strips.height() / factor, MIXER_STRIP_HEIGHT),
+            "the mixer's strips are {} design px at {factor}x, not {MIXER_STRIP_HEIGHT}",
+            areas.strips.height() / factor
+        );
+        assert!(near(MIXER_STRIP_HEIGHT, 322.0));
+        assert!(near(top(areas.strips), 151.0), "strips top at {factor}x");
+        assert!(
+            near(bottom(areas.strips), 473.0),
+            "strips bottom at {factor}x"
+        );
+        assert!(near(top(areas.band), 477.0), "band top at {factor}x");
+        assert!(near(bottom(areas.band), 613.0), "band bottom at {factor}x");
+        assert!(
+            near((areas.band.top() - areas.strips.bottom()) / factor, 4.0),
+            "the band sits 4 design px below the strips at {factor}x"
+        );
+        assert!(
+            near((l.actions.top() - areas.band.bottom()) / factor, 4.0),
+            "the band ends 4 design px above the action row at {factor}x"
+        );
+        assert!(near(areas.band.width(), l.knobs.area.width()));
+        assert!(near(areas.band.left(), l.knobs.area.left()));
+        let card = areas.card_panel();
+        assert!(near(card.top(), areas.strips.top()));
+        assert!(near(card.bottom(), areas.band.bottom()));
+        assert!(near(card.left(), areas.strips.left()));
+        assert!(near(card.right(), areas.strips.right()));
+    }
 }
 
 /// The console is `MAX_DEVICES + 1` columns — one per channel plus the master — with `MAX_DEVICES` gaps between them, and the
@@ -208,7 +332,7 @@ fn the_mixer_columns_are_derived_from_max_devices() {
         Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * 1.6),
     ] {
         let l = layout(window);
-        let areas = mixer_areas(l.knobs.area);
+        let areas = mixer_areas(&l);
         assert!(
             areas.band.top() > areas.strips.bottom(),
             "the effects band stays below the strips"
@@ -334,10 +458,10 @@ fn the_sample_face_keys_fit_at_every_scale() {
 
         // THE SAMPLER AND POLY-SAMPLER keep `STRETCH` and `QUALITY` in the DEVICE box's two bottom-row key cells.
         for kind in [DeviceKind::Sampler, DeviceKind::PolySampler] {
-            let device = device_box::layout(&l, kind);
+            let device = device_box::layout(&l);
             let cells = device_box::key_cells(&device, 2);
-            let stretch = sample_stretch::stretch_cell(&l, kind);
-            let quality = sample_stretch::quality_cell(&l, kind);
+            let stretch = sample_stretch::stretch_cell(&l);
+            let quality = sample_stretch::quality_cell(&l);
             assert_eq!(stretch, cells[0], "{kind:?} at {factor}x");
             assert_eq!(quality, cells[1], "{kind:?} at {factor}x");
             assert!(
@@ -361,16 +485,16 @@ fn the_sample_face_keys_fit_at_every_scale() {
             );
         }
 
-        // The CHOPPER's STRETCH and QUALITY share the same two key cells; RESET is the PATTERN box's second spare.
+        // The CHOPPER's STRETCH and QUALITY share the same two key cells; RESET is the PATTERN box's third spare.
         let kind = DeviceKind::Chopper;
-        let device = device_box::layout(&l, kind);
+        let device = device_box::layout(&l);
         let cells = device_box::key_cells(&device, 2);
-        let chopper_stretch = chopper_panel::stretch_cell(&l, kind);
-        let chopper_quality = chopper_panel::quality_cell(&l, kind);
+        let chopper_stretch = chopper_panel::stretch_cell(&l);
+        let chopper_quality = chopper_panel::quality_cell(&l);
         assert_eq!(chopper_stretch, cells[0], "CHOPPER at {factor}x");
         assert_eq!(chopper_quality, cells[1], "CHOPPER at {factor}x");
         let chopper_reset = chopper_panel::reset_cell(&l, kind);
-        let spare = section_box::section(&l, section_box::Column::Pattern).spares[1];
+        let spare = section_box::section(&l, section_box::Column::Pattern).spares[2];
         assert_eq!(chopper_reset, spare);
         let pattern = pattern_box::layout(&l, kind);
         let random = random_box::layout(&l, kind);
@@ -384,13 +508,13 @@ fn the_sample_face_keys_fit_at_every_scale() {
 
         // The RE-PLAYER's four keys fill the DEVICE box's `key_cells(4)` in order.
         let kind = DeviceKind::RePlayer;
-        let device = device_box::layout(&l, kind);
+        let device = device_box::layout(&l);
         let cells = device_box::key_cells(&device, 4);
         let keys = [
-            ("REPITCH", replayer_panel::repitch_rect(&l, kind)),
-            ("RESTART", replayer_panel::restart_rect(&l, kind)),
-            ("STRETCH", replayer_panel::stretch_rect(&l, kind)),
-            ("QUALITY", replayer_panel::quality_rect(&l, kind)),
+            ("REPITCH", replayer_panel::repitch_rect(&l)),
+            ("RESTART", replayer_panel::restart_rect(&l)),
+            ("STRETCH", replayer_panel::stretch_rect(&l)),
+            ("QUALITY", replayer_panel::quality_rect(&l)),
         ];
         for (index, (label, rect)) in keys.iter().enumerate() {
             assert_eq!(*rect, cells[index], "RE-PLAYER {label} at {factor}x");
@@ -411,5 +535,83 @@ fn the_sample_face_keys_fit_at_every_scale() {
         }
         assert!(!device.outer.intersects(pattern_box::layout(&l, kind).outer));
         assert!(!device.outer.intersects(random_box::layout(&l, kind).outer));
+    }
+}
+
+/// The three-box band every face shares: 112 design px tall at `499..611`, the gap above the 32 px action row, over
+/// the same three columns as the knob band, ten design px under the step band, and clear of the frame and corner screws
+/// at every scale and at the smallest window.
+#[test]
+fn the_boxes_band_sits_above_the_action_row_and_clears_the_frame() {
+    fn check(l: &acid_app::ui::layout::PanelLayout, label: &str) {
+        let scale = l.panel.height() / theme::DESIGN_SIZE.y;
+        let band = drum_boxes(l);
+        assert!(
+            (band.height() - 112.0 * scale).abs() < 0.05,
+            "{label}: drum boxes height {}",
+            band.height()
+        );
+        assert_eq!(
+            band,
+            l.perform_top.union(l.perform),
+            "{label}: the boxes band is the performance band"
+        );
+        assert!(
+            (band.top() - l.steps.bottom() - 10.0 * scale).abs() < 0.05,
+            "{label}: the step band ends 10 design px above the boxes: {} vs {} (scale {scale})",
+            l.steps.bottom(),
+            band.top()
+        );
+        assert!(
+            ((band.top() - l.panel.top()) / scale - 499.0).abs() < 0.5,
+            "{label}: drum boxes top {}",
+            (band.top() - l.panel.top()) / scale
+        );
+        assert!(
+            ((band.bottom() - l.panel.top()) / scale - 611.0).abs() < 0.5,
+            "{label}: drum boxes bottom {}",
+            (band.bottom() - l.panel.top()) / scale
+        );
+        assert!(
+            (l.actions.top() - band.bottom() - theme::GAP * scale).abs() < 0.05,
+            "{label}: the drum boxes sit one gap above the action row"
+        );
+        assert!((band.left() - l.actions.left()).abs() < 0.01);
+        assert!((band.right() - l.actions.right()).abs() < 0.01);
+        assert!(!band.intersects(l.actions));
+        let [_, inner] = acid_app::ui::panel::frame_lines(l.panel);
+        assert!(
+            inner.contains_rect(band),
+            "{label}: drum boxes bleed past the frame"
+        );
+        let radius = theme::SCREW_RADIUS * (l.panel.width() / theme::DESIGN_SIZE.x);
+        for pos in acid_app::ui::panel::screw_positions(l.panel) {
+            let screw = Rect::from_center_size(pos, egui::vec2(radius * 2.0, radius * 2.0));
+            assert!(
+                !band.intersects(screw),
+                "{label}: drum boxes overlap a corner screw"
+            );
+        }
+        let rows = knob_rows(l.knobs.area);
+        let columns = box_columns(band);
+        for (column, knob_box) in
+            columns
+                .into_iter()
+                .zip([rows.env.area, rows.lfo[0].area, rows.lfo[1].area])
+        {
+            assert!(
+                (column.left() - knob_box.left()).abs() < 0.05
+                    && (column.width() - knob_box.width()).abs() < 0.05,
+                "{label}: a drum box column does not align with its knob-band box"
+            );
+        }
+    }
+    check(
+        &layout(Rect::from_min_size(Pos2::ZERO, egui::vec2(700.0, 400.0))),
+        "700x400",
+    );
+    for scale in [0.65, 1.0, 1.6] {
+        let window = Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * scale);
+        check(&layout(window), &format!("{scale}x"));
     }
 }

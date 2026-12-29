@@ -70,6 +70,23 @@ pub(super) fn switch_key(
     switch_key_tip(ui, state, key, tip, p)
 }
 
+/// The label and held-modifier mnemonic a key wears: while Shift or Ctrl is held, a shortcut letter the caption does not
+/// already print is appended, and the letter to underline is the revealed one the label contains.
+pub(super) fn held_label<'a>(
+    ui: &egui::Ui,
+    caption: &'a str,
+    control: tips::Control,
+) -> (Cow<'a, str>, Option<char>) {
+    let (shift, ctrl) = ui.input(|input| (input.modifiers.shift, input.modifiers.ctrl));
+    let revealed = shortcuts::mnemonic(control, shift, ctrl);
+    let label = match revealed {
+        Some(letter) if !caption.contains(letter) => Cow::Owned(format!("{caption} {letter}")),
+        _ => Cow::Borrowed(caption),
+    };
+    let mnemonic = revealed.filter(|letter| label.as_ref().contains(*letter));
+    (label, mnemonic)
+}
+
 /// As [`switch_key`], but with a computed tip instead of the catalogue's static one: for controls whose words follow
 /// the device or a mode. The key still wears its mnemonic and learnable-target rules from `key`.
 pub(super) fn switch_key_tip(
@@ -79,15 +96,7 @@ pub(super) fn switch_key_tip(
     tip: tips::Tip,
     p: &theme::Palette,
 ) -> bool {
-    let (shift, ctrl) = ui.input(|input| (input.modifiers.shift, input.modifiers.ctrl));
-    let revealed = shortcuts::mnemonic(key.control, shift, ctrl);
-    let label = match revealed {
-        Some(letter) if !key.label.contains(letter) => {
-            Cow::Owned(format!("{} {}", key.label, letter))
-        }
-        _ => Cow::Borrowed(key.label),
-    };
-    let mnemonic = revealed.filter(|letter| label.as_ref().contains(*letter));
+    let (label, mnemonic) = held_label(ui, key.label, key.control);
     let response = transport::transport_button_revealed(
         ui,
         key.id,

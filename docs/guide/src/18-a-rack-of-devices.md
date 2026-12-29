@@ -56,8 +56,8 @@ Each device is a whole machine, not a subset of one:
   eight banks of eight;
 - its own **seven knobs** and volume;
 - its own **shuffle**, its own octave transpose (`OCT` selector), its own transpose selector (`TR`) and grid selector,
-  and its own `RANDOM` settings — `NOW`, `DENSITY`, `SCALE` and, on the seven chord-generating kinds, the `MONO`/`POLY`
-  mode key;
+  and its own `RANDOM` settings — `NOW`, `DENSITY`, `SCALE` (or the drum machine's `SWAP` and `RESET`) and, on the seven
+  chord-generating kinds, the `MONO`/`POLY` mode key;
 - its own **MIDI inputs** — which of the open ports it hears, on which channel, and whether it plays notes or only answers
   controllers (that is its card's business, [`19-a-devices-card`](19-a-devices-card.md));
 - its own **name**, and its own **colour**.
@@ -74,8 +74,10 @@ together.
 
 `M` on a cell silences that device without stopping it: the fade is 10 ms — a hundredth of a second, too short to hear as a
 fade and long enough not to click — and the sequencer keeps running underneath. Unmute a bar later and it is where it would
-have been. Mute is a chain. A normal click on `M` isolates that device: it leaves just that device muted, or unmutes it when it
-is the only muted one. A `Shift`-click adds the device to the mute chain, or removes only that device when it is already in it.
+have been. Mute is a chain, but clicked the other way round from solo and the locks: a normal click on `M` toggles only that
+device's mute, muting it without changing any other muted device, or unmuting it and leaving the rest muted. A `Shift`-click on
+`M` isolates that device: it mutes that device and unmutes every other muted device, or clears it when it is the only muted
+one.
 
 ## Solo, not mute
 
@@ -89,8 +91,8 @@ state, not saved with the session or a rack file, and it suspends mute automatio
 ## Two locks
 
 Each cell has two more icon keys left of `S`: the keyboard lock, whose tip reads `KEY LOCK`, and the automation lock,
-`AUTO LOCK`. They are drawn as shapes rather than letters. Each is a chain of devices, clicked with the same rule as `M`
-and `S`: a normal click on a cell's key isolates that device in the chain, or clears the chain when it is the only device
+`AUTO LOCK`. They are drawn as shapes rather than letters. Each is a chain of devices, clicked with the same rule as `S`:
+a normal click on a cell's key isolates that device in the chain, or clears the chain when it is the only device
 in it, and a `Shift`-click adds it to the chain, or removes only that device when it is already in it. Both keys are live
 performance state, not saved with the session or a rack file. Membership follows the device number rather than its slot,
 so reordering the rack keeps the chain on the same machines; removing one device drops it from both chains and leaves the
@@ -145,7 +147,7 @@ into any session: the `RACKS` chip on `BANKS` saves one, lists the ones you have
 ([`12-songs-and-demos`](12-songs-and-demos.md#what-each-kind-of-row-does) is the row, and the strip beside it).
 
 How the machines sit together — each one's level, where it is in the image, and how much of it goes into a reverb — is
-the mixing console's: `MIX` on the switch row ([`24-the-mixer`](24-the-mixer.md)). A rack file carries those positions with
+the mixing console's: `MIX` in the bottom action row ([`24-the-mixer`](24-the-mixer.md)). A rack file carries those positions with
 it, so recalling one recalls the mix as well as the machines.
 
 Hovering a cell's name explains the cell — click to put that machine on the panel, drag to move it in the rack — and its

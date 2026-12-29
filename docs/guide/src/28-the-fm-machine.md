@@ -9,7 +9,7 @@ bank, playable at once.
 
 The six tone dials are the 303's: `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY` and `ACCENT` shape the six-operator
 sum exactly as they shape a sampler, and share one face height and caption baseline with the seventh cell. That cell is
-`ALGO`, not `ZONE`: a digital display with up/down keys choosing one of the thirty-two DX7 algorithms that wire the six operators together. Its keys wrap from `01` down to `32` and from `32` up to `01`; click the well
+`ALGO`, not `ZONE`: a recessed well painted in the normal face font with up/down keys choosing one of the thirty-two DX7 algorithms that wire the six operators together. Its keys wrap from `01` down to `32` and from `32` up to `01`; click the well
 or either key to select it, then the keyboard's `up` and `down` arrows cycle the algorithms too. There is no `ZONE`, no sample, no trim editor and no waveform switch on an
 FM machine. The tone row sits a little higher to make room for one row of three effect-style boxes beneath it: **`ADSR`**
 first, then **`LFO1`** and **`LFO2`**. Each LFO box is titled inside the box, with its shape and destination keys on the left
@@ -17,9 +17,10 @@ under the heading, its `RATE`, `DEPTH` and `RETRIG` dials across the middle, and
 lit at launch; off gives zero modulation while the phase keeps running, and it is saved with the device, old sessions
 opening it `ON`). The patch select button sits at the left of the `DEVICE` box's top row, with the `TR` transpose selector
 to its right. The performance row is the shared three-box one ([`10-performance-row`](10-performance-row.md)): `DEVICE` on
-the left (its patch heading and `TR` selector on top; no face keys on the FM machine), `PATTERN` in the middle (small
-`CLEAR`, the `GRID` and `OCT` selectors, `SHUFFLE` and `REVERSE`), and the bordered `RANDOM` box at the right holding
-`REPEAT RANDOM` and `BARS` in its top row, `NOW`, `DENSITY` (`50%`) and `SCALE` (`CHROM`) in its bottom row, and the
+the left (its patch heading and `TR` selector on top; no face keys on the FM machine), `PATTERN` in the middle (`COPY`
+and `PASTE` in its heading spares, the `GRID` and `OCT` selectors on top, `SHUFFLE`, `CLEAR` and `REVERSE` below), and the
+bordered `RANDOM` box at the right holding
+`REPEAT RANDOM` and `BARS` in its top row, `NOW`, `DENSITY` (`50%`) and the `SCALE` picker (`CHROM`) in its bottom row, and the
 per-device `MONO`/`POLY` mode key at the bottom-left under the heading (`POLY` unlit at launch, `MONO` lit), learnable as
 the device-scoped `ROLL MODE` toggle; each device keeps its own `DENSITY`, `SCALE` and mode.
 

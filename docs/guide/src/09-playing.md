@@ -29,7 +29,8 @@ Swing makes the first of each pair of steps long and the second short by the sam
 two steps and the bar length never changes however far you turn it. At zero the steps are even; turned up, the second
 of each pair arrives late and the line leans. That lean is the shuffle.
 
-The knob is **`SHUFFLE`**, in the performance row, and it is [`10-performance-row`](10-performance-row.md)'s subject.
+The knob is **`SHUFFLE`**, in the `PATTERN` box of the performance row, and it is
+[`10-performance-row`](10-performance-row.md)'s subject.
 
 ## Why the step LED follows the sound
 
@@ -41,7 +42,7 @@ light is then a frame behind, but it never runs ahead of what you hear. And beca
 lit whether or not the transport is on it, the *moving* light is easiest to follow across the rests — which is exactly
 where you want to know where the bar is.
 
-It asks for the engine's **direction** as well as its position, because a line can run backwards. `REVERSE` (in the `PATTERN` box, or its copy in the transport row)
+It asks for the engine's **direction** as well as its position, because a line can run backwards. `REVERSE` (in the `PATTERN` box)
 reads the pattern from its other end while the clock keeps counting up, so the light is on the step that sounds, not the step the clock is on: on a
 reversed line it walks back along the keys, right to left, while the notes stay where you wrote them. `REVERSE` pressed under a
 running line waits for the bar, and the light waits with it — the bar that is playing finishes the way it began, and the light

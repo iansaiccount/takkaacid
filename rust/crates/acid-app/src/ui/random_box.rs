@@ -2,8 +2,10 @@
 //!
 //! One LFO box wide and two LFO boxes tall, right-aligned in the performance band and flush with it:
 //! `REPEAT RANDOM` and `BARS` across its top row on the same inset visual band as an LFO box's dials, and the
-//! right-aligned bottom row holding `NOW` (under `REPEAT RANDOM`, the same height), `DENSITY` and the scale dial
-//! (CHOPPER's `AMOUNT`). `DRUMS` has no section; the CHOPPER's `RESET` lives in the `PATTERN` box.
+//! right-aligned bottom row holding `NOW` (under `REPEAT RANDOM`, the same height), `DENSITY` and the scale picker
+//! (CHOPPER's `AMOUNT`). The box lives in [`layout::drum_boxes`] on every face; on `DRUMS` the bottom-right cell holds
+//! `SWAP` with a `RESET` spare key in the heading column, and there is no scale picker or roll-mode key. The CHOPPER's
+//! `RESET` lives in the `PATTERN` box.
 
 use std::sync::Arc;
 
@@ -11,7 +13,6 @@ use eframe::egui::{self, Pos2, Rect, Ui, vec2};
 
 use crate::chopper_control::ChopperControl;
 use crate::device::DeviceKind;
-use crate::knobs::snap_to_detent;
 use crate::random_control::RandomBoxControl;
 use crate::repeat_random_control;
 use crate::state::SharedState;
@@ -26,8 +27,11 @@ use super::{
 ///
 /// `outer` is the bordered box; the rest are the key or cell rect each control is drawn in. `now` is the `NOW`
 /// key rect — the same height as `repeat_random`, centred in the bottom row's first cell — while `density` and
-/// `scale` are their cells. `mode` is the MONO/POLY key at the bottom-left of the heading column, empty on the faces
-/// that do not roll chords and on `DRUMS`. `outer` is an empty rect on `DRUMS`.
+/// `scale` are their cells. `scale_picker` is the 42-design-px-high arrow selector centred in the `scale` cell,
+/// empty on the CHOPPER (whose `AMOUNT` dial fills the cell) and on `DRUMS`. `mode` is the MONO/POLY key at the
+/// bottom-left of the heading column, empty on the faces that do not roll chords and on `DRUMS`; `swap` is the
+/// 42-design-px-high `SWAP` key in the bottom-right cell on `DRUMS` (empty elsewhere) and `swap_reset` is that face's
+/// heading spare key.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RandomBoxLayout {
     pub outer: Rect,
@@ -37,29 +41,35 @@ pub struct RandomBoxLayout {
     pub now: Rect,
     pub density: Rect,
     pub scale: Rect,
+    pub scale_picker: Rect,
     pub mode: Rect,
+    pub swap: Rect,
+    pub swap_reset: Rect,
 }
 
-fn empty() -> RandomBoxLayout {
-    RandomBoxLayout {
-        outer: Rect::NOTHING,
-        heading: Rect::NOTHING,
-        repeat_random: Rect::NOTHING,
-        bars: Rect::NOTHING,
-        now: Rect::NOTHING,
-        density: Rect::NOTHING,
-        scale: Rect::NOTHING,
-        mode: Rect::NOTHING,
-    }
-}
-
-/// Lay the `RANDOM` section out inside the performance band for `kind`.
+/// Lay the `RANDOM` section out for `kind`.
 ///
-/// The box is the right-hand column of the performance band's three sections: width `boxed::column_width` and height
-/// two LFO boxes at the design size (312 × 112 design px). `DRUMS` gets an empty layout.
+/// The box is the right-hand column of the three sections: width `boxed::column_width` and height two LFO boxes at the
+/// design size (312 × 112 design px), laid out in [`layout::drum_boxes`] on every face.
 pub fn layout(l: &layout::PanelLayout, kind: DeviceKind) -> RandomBoxLayout {
-    match kind {
-        DeviceKind::Drums => empty(),
+    let band = layout::drum_boxes(l);
+    let section = section_box::section_in(band, section_box::Column::Random);
+    let unit = (band.height() / layout::PERFORM_BAND_HEIGHT).max(0.0);
+    let gap = theme::GAP * unit;
+    let repeat_width = layout::REPEAT_RANDOM_WIDTH * unit;
+    let bars_width = layout::BARS_WIDTH * unit;
+    let repeat_random = Rect::from_min_size(
+        Pos2::new(section.main_top.left(), section.main_top.top()),
+        vec2(repeat_width, section.main_top.height()),
+    );
+    let bars = Rect::from_min_size(
+        Pos2::new(repeat_random.right() + gap, section.main_top.top()),
+        vec2(bars_width, section.main_top.height()),
+    );
+    let bottom_cells = section_box::cells(section.main_bottom, 3);
+    let scale_cell = bottom_cells[2];
+    let scale_picker = match kind {
+        DeviceKind::Drums | DeviceKind::Chopper => Rect::NOTHING,
         DeviceKind::Acid
         | DeviceKind::Sampler
         | DeviceKind::PolySampler
@@ -68,58 +78,93 @@ pub fn layout(l: &layout::PanelLayout, kind: DeviceKind) -> RandomBoxLayout {
         | DeviceKind::Texzy
         | DeviceKind::Ceazy
         | DeviceKind::Corgy
-        | DeviceKind::RePlayer
-        | DeviceKind::Chopper => {
-            let section = section_box::section(l, section_box::Column::Random);
-            let band = l.perform_top.union(l.perform);
-            let unit = (band.height() / layout::PERFORM_BAND_HEIGHT).max(0.0);
-            let gap = theme::GAP * unit;
-            let repeat_width = layout::REPEAT_RANDOM_WIDTH * unit;
-            let bars_width = layout::BARS_WIDTH * unit;
-            let repeat_random = Rect::from_min_size(
-                Pos2::new(section.main_top.left(), section.main_top.top()),
-                vec2(repeat_width, section.main_top.height()),
-            );
-            let bars = Rect::from_min_size(
-                Pos2::new(repeat_random.right() + gap, section.main_top.top()),
-                vec2(bars_width, section.main_top.height()),
-            );
-            let bottom_cells = section_box::cells(section.main_bottom, 3);
-            let now_cell = bottom_cells[0];
-            let now_height = repeat_random.height();
-            let now = Rect::from_min_size(
-                Pos2::new(
-                    now_cell.left(),
-                    section.main_bottom.center().y - now_height * 0.5,
-                ),
-                vec2(now_cell.width(), now_height),
-            );
-            let mode = if kind.random_chords() {
-                // The mode key sits on the same baseline and has the same size as an LFO box's wave-selector spare
-                // key: a spare key split from an LFO heading column (the RANDOM box shares an LFO box's width), placed
-                // at the RANDOM heading column's bottom-left.
-                let heading_width = boxed::heading_width(section.inner.width());
-                boxed::spare_key(
-                    section.outer,
-                    section.heading.left(),
-                    heading_width,
-                    unit,
-                    0,
-                )
-            } else {
-                Rect::NOTHING
-            };
-            RandomBoxLayout {
-                outer: section.outer,
-                heading: section.heading,
-                repeat_random,
-                bars,
-                now,
-                density: bottom_cells[1],
-                scale: bottom_cells[2],
-                mode,
-            }
+        | DeviceKind::RePlayer => {
+            let height = (boxed::DIAL_BAND_HEIGHT * unit).min(scale_cell.height());
+            Rect::from_min_size(
+                Pos2::new(scale_cell.left(), scale_cell.center().y - height * 0.5),
+                vec2(scale_cell.width(), height),
+            )
         }
+    };
+    let now_cell = bottom_cells[0];
+    let now_height = repeat_random.height();
+    let now = Rect::from_min_size(
+        Pos2::new(
+            now_cell.left(),
+            section.main_bottom.center().y - now_height * 0.5,
+        ),
+        vec2(now_cell.width(), now_height),
+    );
+    let swap = match kind {
+        DeviceKind::Drums => Rect::from_min_size(
+            Pos2::new(
+                scale_cell.left(),
+                section.main_bottom.center().y - now_height * 0.5,
+            ),
+            vec2(scale_cell.width(), now_height),
+        ),
+        DeviceKind::Acid
+        | DeviceKind::Chopper
+        | DeviceKind::Sampler
+        | DeviceKind::PolySampler
+        | DeviceKind::Fm
+        | DeviceKind::Junior
+        | DeviceKind::Texzy
+        | DeviceKind::Ceazy
+        | DeviceKind::Corgy
+        | DeviceKind::RePlayer => Rect::NOTHING,
+    };
+    let mode = if kind.random_chords() {
+        // The mode key has the same size as an LFO box's wave-selector spare key: a spare key split from an LFO
+        // heading column (the RANDOM box shares an LFO box's width), bottoming on the section's spare line so it
+        // aligns with the bottom row's `NOW`.
+        let heading_width = boxed::heading_width(section.inner.width());
+        boxed::spare_key_at(
+            section.outer,
+            section.heading.left(),
+            heading_width,
+            unit,
+            0,
+            section_box::SPARE_BOTTOM_INSET,
+        )
+    } else {
+        Rect::NOTHING
+    };
+    let swap_reset = match kind {
+        DeviceKind::Drums => {
+            let heading_width = boxed::heading_width(section.inner.width());
+            boxed::spare_key_at(
+                section.outer,
+                section.heading.left(),
+                heading_width,
+                unit,
+                0,
+                section_box::SPARE_BOTTOM_INSET,
+            )
+        }
+        DeviceKind::Acid
+        | DeviceKind::Chopper
+        | DeviceKind::Sampler
+        | DeviceKind::PolySampler
+        | DeviceKind::Fm
+        | DeviceKind::Junior
+        | DeviceKind::Texzy
+        | DeviceKind::Ceazy
+        | DeviceKind::Corgy
+        | DeviceKind::RePlayer => Rect::NOTHING,
+    };
+    RandomBoxLayout {
+        outer: section.outer,
+        heading: section.heading,
+        repeat_random,
+        bars,
+        now,
+        density: bottom_cells[1],
+        scale: scale_cell,
+        scale_picker,
+        mode,
+        swap,
+        swap_reset,
     }
 }
 
@@ -134,9 +179,6 @@ pub(super) fn draw(
 ) {
     let kind = state.showing_kind();
     let b = layout(l, kind);
-    if b.outer == Rect::NOTHING {
-        return;
-    }
     let band_height = l.knobs.area.height();
     let learning = learn::active(state.learn);
     let face = state.face_device();
@@ -146,9 +188,14 @@ pub(super) fn draw(
     if b.mode != Rect::NOTHING {
         draw_roll_mode_key(state, shared, ui, b.mode, s, p);
     }
+    if b.swap_reset != Rect::NOTHING {
+        draw_swap_reset(state, shared, ui, b.swap_reset, s, p);
+    }
 
     match kind {
-        DeviceKind::Drums => return,
+        DeviceKind::Drums => {
+            draw_generic_toggle(state, shared, ui, b.repeat_random, kind, s, p);
+        }
         DeviceKind::Chopper => {
             draw_chopper_toggle(state, shared, ui, b.repeat_random, s, p);
         }
@@ -167,7 +214,21 @@ pub(super) fn draw(
     draw_bars(kind, state, shared, ui, b, s, p);
 
     // DENSITY is how much of the pattern a roll fills: 0 leaves the one guaranteed step, 1 fills every step. It lives
-    // on the focused device's `SharedState`, so the dial reads and writes that device directly.
+    // on the focused device's `SharedState`, so the dial reads and writes that device directly. On DRUMS with SWAP lit
+    // the dial is greyed and face-inert: stored density is kept, and controllers and learns still write it.
+    let swap_lit = match kind {
+        DeviceKind::Drums => shared.drum_swap_mode(),
+        DeviceKind::Acid
+        | DeviceKind::Sampler
+        | DeviceKind::PolySampler
+        | DeviceKind::Fm
+        | DeviceKind::Junior
+        | DeviceKind::Texzy
+        | DeviceKind::Ceazy
+        | DeviceKind::Corgy
+        | DeviceKind::RePlayer
+        | DeviceKind::Chopper => false,
+    };
     let density_target = RandomBoxControl::Density.learn_target(face);
     let before_density = shared.random_density();
     let mut density = before_density;
@@ -178,7 +239,7 @@ pub(super) fn draw(
         &mut density
     };
     let caption = format!("{:.0}%", density_value.clamp(0.0, 1.0) * 100.0);
-    let response = perform_knob(
+    let response = perform_knob_enabled(
         ui,
         b.density,
         band_height,
@@ -187,6 +248,7 @@ pub(super) fn draw(
         &caption,
         density_value,
         p,
+        !swap_lit,
     );
     learn::hover_tip_value(
         &response,
@@ -216,15 +278,16 @@ pub(super) fn draw(
         }
     }
 
-    // SCALE snaps on release, never mid-drag: a frame-by-frame snap pulls the position back onto the detent it
-    // started from, and a slow drag could never cross a midpoint. A chopper has no scale — its RANDOM rolls slice
-    // notes — so the scale cell is the chopper's AMOUNT dial instead, while its RESET key lives in the PATTERN box.
+    // A chopper has no scale — its RANDOM rolls slice notes — so its scale cell is the AMOUNT dial instead, while its
+    // RESET key lives in the PATTERN box. Drums have no scale: their scale cell holds SWAP.
     match kind {
         DeviceKind::Chopper => {
             draw_chopper_amount(state, shared, ui, b.scale, band_height, s, p);
         }
+        DeviceKind::Drums => {
+            draw_swap_key(state, shared, ui, b.swap, s, p);
+        }
         DeviceKind::Acid
-        | DeviceKind::Drums
         | DeviceKind::Sampler
         | DeviceKind::PolySampler
         | DeviceKind::Fm
@@ -233,61 +296,7 @@ pub(super) fn draw(
         | DeviceKind::Ceazy
         | DeviceKind::Corgy
         | DeviceKind::RePlayer => {
-            // At rest the knob sits on the device's own scale; while a drag is in flight the transient position lives in
-            // `PanelState::scale_knob` so the knob can travel between detents. The scale is only published once the hand
-            // lets go (or the wheel/double-click moves it), snapped to a catalogue entry.
-            let scale_target = RandomBoxControl::Scale.learn_target(face);
-            let current = shared.random_scale();
-            let resting = scale::scale_position(current);
-            let mut position = if learning {
-                resting
-            } else {
-                state.scale_knob.unwrap_or(resting)
-            };
-            let response = perform_knob(
-                ui,
-                b.scale,
-                band_height,
-                s,
-                "scale",
-                current.name(),
-                &mut position,
-                p,
-            );
-            learn::hover_tip_value(
-                &response,
-                state,
-                tips::random_scale_tip(kind, shared.random_mode()),
-                scale_target,
-                || scale::scale_from_position(position).name().to_string(),
-            );
-            if let Some(outline) = learn::outline(state.learn, &state.performance, scale_target) {
-                panel::learn_highlight(ui.painter(), b.scale, s, p, outline);
-            }
-            if learning {
-                let performance = Arc::clone(&state.performance);
-                controls::learn_pick(
-                    ui,
-                    state,
-                    &performance,
-                    "learn-random-scale",
-                    b.scale,
-                    scale_target,
-                );
-            } else if response.dragged() {
-                state.scale_knob = Some(position.clamp(0.0, 1.0));
-            } else if state.scale_knob.is_some() || (position - resting).abs() > f32::EPSILON {
-                let snapped = scale::scale_from_position(snap_to_detent(
-                    position.clamp(0.0, 1.0),
-                    scale::scale_from_position,
-                    scale::scale_position,
-                ));
-                state.scale_knob = None;
-                if snapped.index() != current.index() {
-                    shared.set_random_scale(snapped);
-                    state.dirty = true;
-                }
-            }
+            draw_scale_picker(kind, state, shared, ui, b, s, p);
         }
     }
 
@@ -315,6 +324,143 @@ pub(super) fn draw(
         } else {
             super::actions::randomise(state, shared);
         }
+    }
+}
+
+/// The `SWAP` mode key on `DRUMS`: lit while swap mode is on, and a click toggles the device's runtime mode without
+/// dirtying the session. Learnable as `RandomBox { control: Swap }`.
+fn draw_swap_key(
+    state: &mut PanelState,
+    shared: &SharedState,
+    ui: &mut Ui,
+    rect: Rect,
+    s: f32,
+    p: &theme::Palette,
+) {
+    let lit = shared.drum_swap_mode();
+    let target = RandomBoxControl::Swap.learn_target(state.face_device());
+    let learning = learn::active(state.learn);
+    let response = ui.interact(
+        rect,
+        ui.scope_id().with("random-swap"),
+        egui::Sense::click(),
+    );
+    boxed::paint_key(ui.painter(), rect, "SWAP", lit, s, p);
+    if response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    learn::hover_tip(&response, state, tips::drum_swap_tip(), target);
+    if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
+        panel::learn_highlight(ui.painter(), rect, s, p, outline);
+    }
+    if response.clicked() {
+        if learning {
+            let performance = Arc::clone(&state.performance);
+            learn::pick(state, &performance, target);
+        } else {
+            shared.set_drum_swap_mode(!lit);
+        }
+    }
+}
+
+/// The drum machine's `RESET` spare key: restores the identity voice mapping and leaves swap mode as set, without
+/// dirtying the session. Learnable as `RandomBox { control: SwapReset }`.
+fn draw_swap_reset(
+    state: &mut PanelState,
+    shared: &SharedState,
+    ui: &mut Ui,
+    rect: Rect,
+    s: f32,
+    p: &theme::Palette,
+) {
+    let target = RandomBoxControl::SwapReset.learn_target(state.face_device());
+    let learning = learn::active(state.learn);
+    let response = ui.interact(
+        rect,
+        ui.scope_id().with("random-swap-reset"),
+        egui::Sense::click(),
+    );
+    boxed::paint_key(ui.painter(), rect, "RESET", false, s, p);
+    if response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    learn::hover_tip(&response, state, tips::drum_swap_reset_tip(), target);
+    if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
+        panel::learn_highlight(ui.painter(), rect, s, p, outline);
+    }
+    if response.clicked() {
+        if learning {
+            let performance = Arc::clone(&state.performance);
+            learn::pick(state, &performance, target);
+        } else {
+            shared.reset_drum_swap();
+        }
+    }
+}
+
+/// The `SCALE` picker: two stacked arrow keys stepping through `Scale::ALL` with wrapping ends and a value well
+/// showing the scale's short name and the `SCALE` caption. Learnable as `RandomBox { control: Scale }`.
+fn draw_scale_picker(
+    kind: DeviceKind,
+    state: &mut PanelState,
+    shared: &SharedState,
+    ui: &mut Ui,
+    b: RandomBoxLayout,
+    s: f32,
+    p: &theme::Palette,
+) {
+    let current = shared.random_scale();
+    let selector = arrow_selector::layout(b.scale_picker);
+    let target = RandomBoxControl::Scale.learn_target(state.face_device());
+    let learning = learn::active(state.learn);
+    let performance = Arc::clone(&state.performance);
+    let tip = tips::random_scale_tip(kind, shared.random_mode());
+    let mut delta = None;
+    for (step, rect, up, key_id) in [
+        (1i8, selector.up, true, "random-scale-up"),
+        (-1i8, selector.down, false, "random-scale-down"),
+    ] {
+        let response = ui.interact(rect, ui.scope_id().with(key_id), egui::Sense::CLICK);
+        let scale = transport::key_scale(rect);
+        arrow_selector::paint_arrow(ui.painter(), rect, up, response.hovered(), scale, p);
+        learn::hover_tip(&response, state, tip, target);
+        if response.clicked() {
+            if learning {
+                learn::pick(state, &performance, target);
+            } else {
+                delta = Some(step);
+            }
+        }
+    }
+    let display_response = ui.interact(
+        selector.display,
+        ui.scope_id().with("random-scale-display"),
+        egui::Sense::hover(),
+    );
+    learn::hover_tip(&display_response, state, tip, target);
+    if display_response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    arrow_selector::paint_well(
+        ui.painter(),
+        selector.display,
+        current.name(),
+        arrow_selector::value_ink(true, p),
+        "SCALE",
+        s,
+        p,
+    );
+    if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
+        panel::learn_highlight(ui.painter(), b.scale_picker, s, p, outline);
+    }
+    let Some(delta) = delta else {
+        return;
+    };
+    let len = scale::Scale::ALL.len() as isize;
+    let next_index = (current.index() as isize + isize::from(delta)).rem_euclid(len) as usize;
+    if next_index != current.index() {
+        shared.set_random_scale(scale::Scale::ALL[next_index]);
+        state.dirty = true;
     }
 }
 
@@ -397,7 +543,7 @@ fn draw_chopper_toggle(
     }
 }
 
-/// The generic `REPEAT RANDOM` key on every non-chopper non-drum face.
+/// The generic `REPEAT RANDOM` key on every non-chopper face.
 fn draw_generic_toggle(
     state: &mut PanelState,
     shared: &SharedState,
@@ -450,8 +596,8 @@ fn draw_bars(
     p: &theme::Palette,
 ) {
     let cell = match kind {
-        DeviceKind::Drums => return,
-        DeviceKind::Acid
+        DeviceKind::Drums
+        | DeviceKind::Acid
         | DeviceKind::Sampler
         | DeviceKind::PolySampler
         | DeviceKind::Fm
@@ -503,7 +649,7 @@ fn draw_bars(
         ui.painter(),
         selector.display,
         &bars.to_string(),
-        p.silkscreen,
+        arrow_selector::value_ink(true, p),
         "BARS",
         s,
         p,
@@ -580,15 +726,43 @@ pub(super) fn perform_knob(
     value: &mut f32,
     p: &theme::Palette,
 ) -> egui::Response {
+    perform_knob_enabled(ui, cell, band_height, s, id, label, value, p, true)
+}
+
+/// The same dial, enabled or drawn dimmed and face-inert: the drum `DENSITY` dial while `SWAP` is lit is the disabled
+/// form.
+#[allow(clippy::too_many_arguments)]
+fn perform_knob_enabled(
+    ui: &mut egui::Ui,
+    cell: egui::Rect,
+    band_height: f32,
+    s: f32,
+    id: &str,
+    label: &str,
+    value: &mut f32,
+    p: &theme::Palette,
+    enabled: bool,
+) -> egui::Response {
     let face = knob::small_face(cell, band_height, s);
     let mut cell_ui = ui.new_child(egui::UiBuilder::new().max_rect(face.rect));
     cell_ui.set_clip_rect(cell);
-    knob::knob(
-        &mut cell_ui,
-        egui::Id::unique(id),
-        label,
-        value,
-        face.diameter,
-        p,
-    )
+    if enabled {
+        knob::knob(
+            &mut cell_ui,
+            egui::Id::unique(id),
+            label,
+            value,
+            face.diameter,
+            p,
+        )
+    } else {
+        knob::knob_disabled(
+            &mut cell_ui,
+            egui::Id::unique(id),
+            label,
+            *value,
+            face.diameter,
+            p,
+        )
+    }
 }

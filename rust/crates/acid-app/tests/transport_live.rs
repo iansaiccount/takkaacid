@@ -2,10 +2,12 @@
 //! the transport and tempo back.
 
 use acid_app::audio::renderer::AudioRenderer;
-use acid_app::device::Scheme;
+use acid_app::device::{DeviceKind, Scheme};
 use acid_app::state::SharedState;
 use acid_app::ui::theme;
-use acid_app::ui::{PanelState, layout, transport, transport::nudge_tempo};
+use acid_app::ui::{
+    PanelState, bottom_row, device_box, layout, pattern_box, transport, transport::nudge_tempo,
+};
 use acid_core::pattern::{Pattern, Step};
 use acid_core::pitch::Pitch;
 
@@ -48,10 +50,9 @@ fn outlines(output: &egui::FullOutput, rect: egui::Rect) -> Vec<egui::Color32> {
     out
 }
 
-/// Click one cell of the transport row through three egui frames (warm-up, press, release).
-fn click_transport(shared: &SharedState, panel: &mut PanelState, which: transport::Cell) {
+/// Click one point through three egui frames (warm-up, press, release).
+fn click_at(shared: &SharedState, panel: &mut PanelState, pos: egui::Pos2) {
     let ctx = egui::Context::default();
-    let pos = transport::cell(layout::layout(screen()).transport, which).center();
     let button = |pressed: bool| egui::Event::PointerButton {
         pos,
         button: egui::PointerButton::Primary,
@@ -65,6 +66,139 @@ fn click_transport(shared: &SharedState, panel: &mut PanelState, which: transpor
     ] {
         frame(&ctx, panel, shared, events);
     }
+}
+
+fn acid_pattern(l: &acid_app::ui::layout::PanelLayout) -> pattern_box::PatternBoxLayout {
+    pattern_box::layout(l, DeviceKind::Acid)
+}
+
+fn acid_device(l: &acid_app::ui::layout::PanelLayout) -> device_box::DeviceBoxLayout {
+    device_box::layout(l)
+}
+
+#[test]
+fn every_face_paints_the_seven_bottom_actions_in_their_cells() {
+    let l = layout::layout(screen());
+    for kind in DeviceKind::ALL {
+        let (mut panel, shared) = face(kind);
+        let ctx = egui::Context::default();
+        let output = frame(&ctx, &mut panel, &shared, vec![]);
+        let placed = painted_text_rects(&output);
+        for action in bottom_row::ALL {
+            let cell = bottom_row::cell(l.actions, action);
+            let legend = bottom_row::label(action);
+            assert!(
+                placed
+                    .iter()
+                    .any(|(rect, text)| text == legend && cell.expand(1.0).contains_rect(*rect)),
+                "{kind:?}: {legend} is not painted in its bottom-row cell {cell:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_roll_key_is_disabled_without_a_roll_face_and_has_no_click_or_learn_pick() {
+    let l = layout::layout(screen());
+    let roll_cell = bottom_row::cell(l.actions, bottom_row::Action::Roll);
+    for kind in [DeviceKind::Acid, DeviceKind::Sampler, DeviceKind::Drums] {
+        assert!(!bottom_row::enabled(bottom_row::Action::Roll, kind));
+        let (mut panel, shared) = face(kind);
+        click_at(&shared, &mut panel, roll_cell.center());
+        assert!(!panel.roll, "{kind:?}: disabled ROLL opens nothing");
+        let ctx = egui::Context::default();
+        frame(&ctx, &mut panel, &shared, vec![]);
+        let output = frame(
+            &ctx,
+            &mut panel,
+            &shared,
+            vec![egui::Event::PointerMoved(roll_cell.center())],
+        );
+        assert_ne!(
+            output.platform_output.cursor_icon,
+            egui::CursorIcon::PointingHand,
+            "{kind:?}: a disabled key has no hover response"
+        );
+
+        // A learn session cannot pick the disabled ROLL.
+        panel.learn = acid_app::ui::learn::Step::Choosing;
+        click_at(&shared, &mut panel, roll_cell.center());
+        assert_eq!(
+            panel.learn,
+            acid_app::ui::learn::Step::Choosing,
+            "{kind:?}: disabled ROLL is not a learn pick"
+        );
+    }
+    for kind in DeviceKind::ALL {
+        if !kind.has_roll() {
+            continue;
+        }
+        assert!(bottom_row::enabled(bottom_row::Action::Roll, kind));
+        let (mut panel, shared) = face(kind);
+        click_at(&shared, &mut panel, roll_cell.center());
+        assert!(panel.roll, "{kind:?}: ROLL opens the roll face");
+    }
+}
+
+#[test]
+fn the_bottom_actions_dispatch_their_actions() {
+    let l = layout::layout(screen());
+    let at = |action| bottom_row::cell(l.actions, action).center();
+
+    let shared = SharedState::new();
+    let mut panel = PanelState::default();
+    click_at(&shared, &mut panel, at(bottom_row::Action::Save));
+    assert!(panel.save_requested, "SAVE asks for a write");
+
+    let mut panel = PanelState::default();
+    click_at(&shared, &mut panel, at(bottom_row::Action::Step));
+    assert!(panel.step_mode, "STEP toggles step mode");
+
+    let mut panel = PanelState::default();
+    click_at(&shared, &mut panel, at(bottom_row::Action::Mix));
+    assert!(panel.mixer, "MIX opens the console");
+    click_at(&shared, &mut panel, at(bottom_row::Action::Mix));
+    assert!(!panel.mixer, "MIX closes it");
+
+    let mut panel = PanelState::default();
+    click_at(&shared, &mut panel, at(bottom_row::Action::Song));
+    assert!(panel.timeline, "SONG opens the timeline");
+    click_at(&shared, &mut panel, at(bottom_row::Action::Song));
+    assert!(!panel.timeline, "SONG closes it");
+
+    let mut panel = PanelState::default();
+    click_at(&shared, &mut panel, at(bottom_row::Action::Learn));
+    assert_eq!(panel.learn, acid_app::ui::learn::Step::Choosing);
+    click_at(&shared, &mut panel, at(bottom_row::Action::Learn));
+    assert_eq!(panel.learn, acid_app::ui::learn::Step::Idle);
+
+    let mut panel = PanelState::default();
+    click_at(&shared, &mut panel, at(bottom_row::Action::Banks));
+    assert!(panel.songs.card.is_some(), "BANKS opens the card");
+    // The card is modal over the face; a click outside its controls closes it.
+    click_at(&shared, &mut panel, egui::Pos2::new(4.0, 4.0));
+    assert!(panel.songs.card.is_none(), "the card closes");
+
+    let mut panel = PanelState {
+        strip: acid_app::ui::strip::Strip {
+            cells: vec![acid_app::ui::strip::StripCell {
+                name: "POLY 1".to_string(),
+                kind: DeviceKind::PolySampler,
+                number: 1,
+                scheme: Scheme::Black,
+                running: false,
+                muted: false,
+                key_locked: false,
+                auto_locked: false,
+            }],
+            selected: 0,
+        },
+        ..PanelState::default()
+    };
+    click_at(&shared, &mut panel, at(bottom_row::Action::Roll));
+    assert!(panel.roll, "ROLL opens on a machine that has one");
+    click_at(&shared, &mut panel, at(bottom_row::Action::Roll));
+    assert!(!panel.roll, "ROLL closes it");
 }
 
 #[test]
@@ -126,7 +260,8 @@ fn the_reverse_key_asks_for_a_direction() {
     // by the next fan-out, which is the rule every key in this row follows.
     let shared = SharedState::new();
     let mut panel = PanelState::default();
-    click_transport(&shared, &mut panel, transport::Cell::Reverse);
+    let at = acid_pattern(&layout::layout(screen())).reverse.center();
+    click_at(&shared, &mut panel, at);
     assert_eq!(
         panel.transport_request,
         Some(transport::Request::Reverse(true)),
@@ -139,7 +274,7 @@ fn the_reverse_key_asks_for_a_direction() {
 
     // Lit from the state the device is in, so a second press asks for the way back.
     shared.set_reversed(true);
-    click_transport(&shared, &mut panel, transport::Cell::Reverse);
+    click_at(&shared, &mut panel, at);
     assert_eq!(
         panel.transport_request,
         Some(transport::Request::Reverse(false))
@@ -150,12 +285,13 @@ fn the_reverse_key_asks_for_a_direction() {
 fn the_transpose_keys_ask_for_a_semitone_each_way() {
     let shared = SharedState::new();
     let mut panel = PanelState::default();
-    click_transport(&shared, &mut panel, transport::Cell::TransposeUp);
+    let device = acid_device(&layout::layout(screen()));
+    click_at(&shared, &mut panel, device.trans_up.center());
     assert_eq!(
         panel.transport_request,
         Some(transport::Request::Transpose(1))
     );
-    click_transport(&shared, &mut panel, transport::Cell::TransposeDown);
+    click_at(&shared, &mut panel, device.trans_down.center());
     assert_eq!(
         panel.transport_request,
         Some(transport::Request::Transpose(-1))
@@ -175,7 +311,8 @@ fn the_grid_key_cycles_and_its_well_is_not_a_key() {
     // the face, not a gesture.
     let shared = SharedState::new();
     let mut panel = PanelState::default();
-    click_transport(&shared, &mut panel, transport::Cell::Grid);
+    let pattern = acid_pattern(&layout::layout(screen()));
+    click_at(&shared, &mut panel, pattern.grid_up.center());
     assert_eq!(
         panel.transport_request, None,
         "a grid press is not a transport request"
@@ -183,7 +320,7 @@ fn the_grid_key_cycles_and_its_well_is_not_a_key() {
     assert_eq!(panel.pattern.grid, acid_core::pattern::Grid::ThirtySecond);
     assert!(panel.dirty, "and it is a change to save");
 
-    click_transport(&shared, &mut panel, transport::Cell::GridWell);
+    click_at(&shared, &mut panel, pattern.grid_display.center());
     assert_eq!(
         panel.pattern.grid,
         acid_core::pattern::Grid::ThirtySecond,
@@ -204,8 +341,8 @@ fn a_hovered_key_rings_itself_in_ink_that_reads_on_its_face() {
     };
     let ctx = egui::Context::default();
     // Two frames: the first lays the key out, the second moves the pointer onto it and paints the ring.
-    let ring = |panel: &mut PanelState, which: transport::Cell| {
-        let rect = transport::cell(layout::layout(screen()).transport, which);
+    let rect = acid_pattern(&layout::layout(screen())).reverse;
+    let ring = |panel: &mut PanelState| {
         let at = rect.center();
         frame(&ctx, panel, &shared, vec![egui::Event::PointerMoved(at)]);
         let output = frame(&ctx, panel, &shared, vec![egui::Event::PointerMoved(at)]);
@@ -213,7 +350,7 @@ fn a_hovered_key_rings_itself_in_ink_that_reads_on_its_face() {
     };
 
     shared.set_reversed(true);
-    let stop = ring(&mut panel, transport::Cell::Reverse);
+    let stop = ring(&mut panel);
     assert!(
         stop.contains(&theme::palette(Scheme::AmbientMoss).lit_ink),
         "a lit key's ring must be ink for its raised face: {stop:?}"
@@ -224,7 +361,7 @@ fn a_hovered_key_rings_itself_in_ink_that_reads_on_its_face() {
     );
 
     shared.set_reversed(false);
-    let run = ring(&mut panel, transport::Cell::Reverse);
+    let run = ring(&mut panel);
     assert!(
         run.contains(&theme::palette(Scheme::AmbientMoss).led_accent),
         "an unlit key's ring must be the accent on its well: {run:?}"
@@ -237,7 +374,9 @@ fn a_hovered_key_rings_itself_in_ink_that_reads_on_its_face() {
 fn the_transpose_readout_answers_nothing() {
     let shared = SharedState::new();
     let mut panel = PanelState::default();
-    let at = transport::cell(layout::layout(screen()).transport, transport::Cell::Readout).center();
+    let at = acid_device(&layout::layout(screen()))
+        .trans_display
+        .center();
     let ctx = egui::Context::default();
     frame(&ctx, &mut panel, &shared, vec![]);
     frame(
@@ -273,9 +412,9 @@ fn the_transpose_readout_answers_nothing() {
 
 /// Each legend is painted inside the cell the catalogue names for it.
 ///
-/// Every other test here finds its cell through `transport::cell`, which is the same function the drawing uses — so binding
-/// a key's *cell* to the wrong name paints that key's word over its neighbour's rect and no click lands wrong. This reads the
-/// painted text instead, which is the only thing in the row that knows which word belongs to which rect.
+/// Every other test here finds its cell through the box or bottom-row layout, the same functions the drawing uses — so
+/// binding a key's *cell* to the wrong name paints that key's word over its neighbour's rect and no click lands wrong.
+/// This reads the painted text instead, which is the only thing on the face that knows which word belongs to which rect.
 #[test]
 fn each_legend_is_painted_in_the_cell_that_names_it() {
     use eframe::egui::Shape;
@@ -298,34 +437,32 @@ fn each_legend_is_painted_in_the_cell_that_names_it() {
         walk(&clipped.shape, &mut said);
     }
 
-    let rect = |which: transport::Cell| transport::cell(layout::layout(screen()).transport, which);
-    // The readout prints the transpose as it stands, and this session has it at zero.
-    for (legend, which) in [
-        ("REVERSE", transport::Cell::Reverse),
-        ("TRANS -", transport::Cell::TransposeDown),
-        ("+0", transport::Cell::Readout),
-        ("TRANS +", transport::Cell::TransposeUp),
-        ("LEARN", transport::Cell::Learn),
+    let l = layout::layout(screen());
+    let pattern = acid_pattern(&l);
+    let device = acid_device(&l);
+    // The PATTERN box prints CLEAR, REVERSE, and the grid well's value and caption; the DEVICE box prints the transpose
+    // well's value and caption; the bottom row prints its seven actions.
+    for (legend, cell) in [
+        ("CLEAR", pattern.clear),
+        ("REVERSE", pattern.reverse),
+        ("GRID", pattern.grid_display),
+        ("1/16", pattern.grid_display),
+        ("+0", device.trans_display),
+        ("TR", device.trans_display),
     ] {
         assert!(
             said.iter()
-                .any(|(pos, text)| text == legend && rect(which).contains(*pos)),
-            "no {legend:?} painted inside {which:?} at {:?}",
-            rect(which)
+                .any(|(pos, text)| text == legend && cell.contains(*pos)),
+            "no {legend:?} painted inside its cell at {cell:?}"
         );
     }
-
-    // The `GRID` key prints its name, and its well prints the grid the pattern is on — `1/16` for a fresh session. Both
-    // are painted inside their own cells, so the key and the value it is on cannot drift onto the face.
-    for (legend, which) in [
-        ("GRID", transport::Cell::Grid),
-        ("1/16", transport::Cell::GridWell),
-    ] {
+    for action in bottom_row::ALL {
+        let cell = bottom_row::cell(l.actions, action);
+        let legend = bottom_row::label(action);
         assert!(
             said.iter()
-                .any(|(pos, text)| text == legend && rect(which).contains(*pos)),
-            "no {legend:?} painted inside {which:?} at {:?}",
-            rect(which)
+                .any(|(pos, text)| text == legend && cell.contains(*pos)),
+            "no {legend:?} painted inside its bottom-row cell at {cell:?}"
         );
     }
 }
@@ -351,7 +488,7 @@ fn the_readout_shows_the_device_on_the_panel() {
         }
 
         let output = frame(ctx, panel, shared, vec![]);
-        let rect = transport::cell(layout::layout(screen()).transport, transport::Cell::Readout);
+        let rect = acid_device(&layout::layout(screen())).trans_display;
         let mut said = Vec::new();
         for clipped in &output.shapes {
             walk(&clipped.shape, rect, &mut said);

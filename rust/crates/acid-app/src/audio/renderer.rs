@@ -1167,11 +1167,12 @@ impl AudioRenderer {
         }
     }
 
-    /// The drum machine's own state, read once per block: the kit the panel swapped in, the mask it holds, and any `HIT`
-    /// waiting to be heard.
+    /// The drum machine's own state, read once per block: the kit the panel swapped in, the mask it holds, the SWAP
+    /// mapping and any `HIT` waiting to be heard.
     ///
-    /// One `Arc` compare, one `u32` load and one swap — nothing that allocates, and nothing held across the block: `Drums`
-    /// keeps its own clone of the kit, which is what keeps a kit swapped out mid-block alive. A 303 device pays nothing.
+    /// One `Arc` compare, one `u32` load, one `u64` load and one swap — nothing that allocates, and nothing held across
+    /// the block: `Drums` keeps its own clone of the kit, which is what keeps a kit swapped out mid-block alive. A 303
+    /// device pays nothing.
     fn service_drums(&mut self) {
         // Written as an exhaustive match rather than a `let … else`, like every other decision on a machine here: a third
         // kind has to say what its per-block wiring is instead of falling into nothing.
@@ -1196,6 +1197,7 @@ impl AudioRenderer {
         // The live mask is the state's, not the kit's flags: the kit's are the starting mask a load seeds
         // (`SharedState::adopt_kit`), and the panel's shift-clicks write the state's. Sixteen voices fit a `u16`.
         drums.set_mute_mask(self.state.drum_mute.load(Ordering::Relaxed) as u16);
+        drums.set_mapping(self.state.drum_mapping());
         if let Some(drum) = self.state.take_audition() {
             drums.audition(drum);
         }

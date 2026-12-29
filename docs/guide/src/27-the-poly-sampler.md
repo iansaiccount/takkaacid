@@ -12,7 +12,7 @@ identical audio already in that same folder is reused rather than copied beside,
 second time writes nothing; a second `NEW PATCH FROM A SAMPLE` lands beside as `NAME (2)`; only different audio under the
 same stem lands beside as `-2`. The edit card's `NORM STD` and `NORM MAX` keys rewrite the selected zone's stored WAV **in place**, with no copy or rename: `STD` peak-normalises the kept ten-second slice to `0.89`, while `MAX` peak-normalises to `0.89` then lifts a quiet body to an RMS of `0.25` under that ceiling, leaving an already-loud slice unchanged from `STD` ([`26-the-sampler`](26-the-sampler.md)).
 
-Everything about the sound is the sampler's: the six tone dials, the one row of three effect boxes beneath them (`ADSR` first, then `LFO1` and `LFO2`; the `ADSR` box has `ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`), the digital `ZONE` selector, each LFO box effect-style with its shape and destination keys on the left under the heading, `RATE`, `DEPTH` and `RETRIG` dials across the middle and an `ON`/`OFF` switch on the right, the boxes' destination routes (seven on LFO 2; `LFO 2` on LFO 1 only, moving LFO 2's rate from LFO 1), the patch box and edit
+Everything about the sound is the sampler's: the six tone dials, the one row of three effect boxes beneath them (`ADSR` first, then `LFO1` and `LFO2`; the `ADSR` box has `ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`), the `ZONE` selector, each LFO box effect-style with its shape and destination keys on the left under the heading, `RATE`, `DEPTH` and `RETRIG` dials across the middle and an `ON`/`OFF` switch on the right, the boxes' destination routes (seven on LFO 2; `LFO 2` on LFO 1 only, moving LFO 2's rate from LFO 1), the patch box and edit
 card (including the two-column sample browser behind `NEW PATCH FROM A SAMPLE` and the patch card's headphone audition button),
 the performance row, the mixer strip, the effects and the device card all work identically. Its `RANDOM` box carries its
 own per-device `DENSITY` and `SCALE` (launching on `50%` and `CHROM`) and a `MONO`/`POLY` mode key at the bottom-left
@@ -32,9 +32,12 @@ they sound essentially the same. `QUALITY` is sampled at note-on, is saved with 
 and a session written before the key existed opens on `LIVE`. Only `SAMPLER`, `POLYSAMPLER` and `RE-PLAYER` have it; the
 CHOPPER has its own key and `DRUMS` is unaffected. What differs is the
 pattern: a `POLYSAMPLER` plays **notes** with a start, a duration in whole grid cells, a pitch, a velocity and an accent, and
-its middle band shows a mini preview of those notes instead of the step row. The `ROLL` key switches the middle bands to the
-full roll; click the mini preview and it opens the roll too. `ROLL` and `MIX` are alternative faces over the same bands:
-opening one closes the other, and the `ROLL` key is lit while the roll is up. The `ROLL` key also appears on the `FM`, `JUNIOR`, `TEXZY`, `RE-PLAYER`, `CHOPPER`, `CEAZY` and `CORGY` faces, which share the roll ([`28-the-fm-machine`](28-the-fm-machine.md), [`31-the-junior`](31-the-junior.md), [`32-the-texzy`](32-the-texzy.md), [`35-the-re-player`](35-the-re-player.md), [`36-the-chopper`](36-the-chopper.md), [`37-the-ceazy`](37-the-ceazy.md), [`38-the-corgy`](38-the-corgy.md)).
+its middle band shows a mini preview of those notes instead of the step row. That mini preview is the taller band: it starts
+ten design px below the knob band's effect boxes and ends ten design px above the three performance boxes, so the gaps
+above and below it are equal; the monophonic step row keeps its shorter band, and filling that space on those faces
+belongs to the next phase. The `ROLL` key switches the knob and step bands to the
+full roll, leaving the three performance boxes visible below it; click the mini preview and it opens the roll too. `ROLL`
+and `MIX` are alternative faces: opening one closes the other, and the `ROLL` key is lit while the roll is up. The `ROLL` key also appears on the `FM`, `JUNIOR`, `TEXZY`, `RE-PLAYER`, `CHOPPER`, `CEAZY` and `CORGY` faces, which share the roll ([`28-the-fm-machine`](28-the-fm-machine.md), [`31-the-junior`](31-the-junior.md), [`32-the-texzy`](32-the-texzy.md), [`35-the-re-player`](35-the-re-player.md), [`36-the-chopper`](36-the-chopper.md), [`37-the-ceazy`](37-the-ceazy.md), [`38-the-corgy`](38-the-corgy.md)).
 
 A `POLYSAMPLER` is a pitched track too, so its two track slots can hold the audio effects or the three MIDI effects; its
 roll notes, whole-cell lengths and live keys feed them just as the 303's steps do ([`25-the-effects`](25-the-effects.md)).
@@ -43,8 +46,10 @@ roll notes, whole-cell lengths and live keys feed them just as the 303's steps d
 
 ![The roll open on a chord with overlapping notes](img/poly-roll.png)
 
-The roll keeps the top strip, switches and transport row, and takes the five middle bands. A compact **header row** sits
-above the pitch grid with the **`LEN`** selector at its right: two up/down keys and a seven-segment well showing the number
+The roll takes the knob and step bands — from the top of the knob band to the bottom of the step band — and stops ten
+design px above the three performance boxes. The top strip, the three boxes and the bottom action row stay on screen, and
+the boxes stay visible and interactive while the roll is open. A compact **header row** sits
+above the pitch grid with the **`LEN`** selector at its right: two up/down keys and a recessed well painted in the normal face font showing the number
 of grid cells that newly step-entered chord notes receive. The allowed values are powers of two up to the bar plus the
 bar's own length when that is not a power of two, so a `1/16` bar offers `1`, `2`, `4`, `8`, `16` and a `1/8T` bar offers
 `1`, `2`, `4`, `8`, `12`; clicking the arrows wraps through them, and a grid change clamps the choice to a length the new
@@ -121,11 +126,11 @@ and release rings on after the note's length ends — a long release lets one ch
 
 ## The roll and the rest of the panel
 
-- **`GRID`** (the `PATTERN` box's selector, or the transport row's `GRID` cycle) steps through the same three grids. A narrower grid **holds** the notes whose start column falls outside the new bar:
+- **`GRID`** (the `PATTERN` box's selector) steps through the same three grids. A narrower grid **holds** the notes whose start column falls outside the new bar:
   they stay in the pattern and silent, and widening the grid plays them again. The status line counts those notes held for
   a note face, exactly as it counts held steps for a step face, and `LEN` clamps to a length the new bar allows
   ([`23-pattern-grids`](23-pattern-grids.md)).
-- **`NOW`** writes from the `RANDOM` box's per-device `DENSITY` and `SCALE` dials and its `MONO`/`POLY` mode key. In
+- **`NOW`** writes from the `RANDOM` box's per-device `DENSITY` dial, `SCALE` picker and `MONO`/`POLY` mode key. In
   **`POLY`** (the default, unlit) it writes a **chord progression**: triads with smooth voice-leading, **2 chords below
   1/3, 4 below 2/3, then 8 up to the grid size at 100%** (one chord per cell), at least one always landing. In **`MONO`**
   (lit) it writes a **single-note lead line**: one-cell notes at most one per cell, pitched from the scale in C2–B3
@@ -140,6 +145,6 @@ and release rings on after the note's length ends — a long release lets one ch
   ([`21-copy-and-paste`](21-copy-and-paste.md)).
 - The **bank, song and rack** files keep notes and step lengths with the pattern; a pattern written before notes existed
   opens with none and every step length at one.
-- **Learning.** The face's six dials, the four amp-envelope dials, `ZONE`, the `STRETCH` toggle and both LFOs teach explicit device targets as on the sampler; each LFO has six learnable controls, including the `ON`/`OFF` toggle appended after `RETRIG` at saved-target index 5, and the `QUALITY` key is face-only and not learnable. The shared keys that carry a target teach theirs too — the `OCT` selector's arrows, `SHUFFLE`, `REVERSE`, `STEP`, `ROLL` and `MIX` — and every control in the `RANDOM` box is learnable as a device-scoped target: `REPEAT RANDOM` and the `MONO`/`POLY` mode key (labelled `ROLL MODE` in the mapping browser) are toggles, `BARS` and `SCALE` are selectors with pickup, `DENSITY` is a dial with pickup and `NOW` is a trigger that rolls this device's pattern at once from its own `DENSITY`, `SCALE` and mode; `CLEAR` and the `GRID` selector have no target
+- **Learning.** The face's six dials, the four amp-envelope dials, `ZONE`, the `STRETCH` toggle and both LFOs teach explicit device targets as on the sampler; each LFO has six learnable controls, including the `ON`/`OFF` toggle appended after `RETRIG` at saved-target index 5, and the `QUALITY` key is face-only and not learnable. The shared keys that carry a target teach theirs too — the `OCT` selector's arrows, `SHUFFLE`, `REVERSE`, `STEP`, `ROLL` and `MIX` — and every control in the `RANDOM` box is learnable as a device-scoped target: `REPEAT RANDOM` and the `MONO`/`POLY` mode key (labelled `ROLL MODE` in the mapping browser) are toggles, `BARS` and `SCALE` (the sixteen scales) are selectors with pickup, `DENSITY` is a dial with pickup and `NOW` is a trigger that rolls this device's pattern at once from its own `DENSITY`, `SCALE` and mode; `CLEAR` and the `GRID` selector have no target
   ([`14-midi`](14-midi.md)). No shipped template maps the `RANDOM` box controls, and a click in a learn session picks the target instead of changing the control. `STRETCH` is the shared device-scoped `STRETCH MODE` target
   (`SAMPLER`, `POLYSAMPLER` and `RE-PLAYER`).

@@ -6,7 +6,7 @@ use acid_app::lfo_control::LfoControl;
 use acid_app::state::SharedState;
 use acid_app::ui::PanelState;
 use acid_app::ui::layout::{knob_rows, layout};
-use acid_app::ui::{device_box, pattern_box, random_box, theme};
+use acid_app::ui::{bottom_row, device_box, pattern_box, random_box, theme};
 use eframe::egui::{Context, FullOutput, Modifiers};
 
 mod common;
@@ -107,11 +107,18 @@ fn every_lfo_face_paints_the_on_key_and_toggles_it() {
             );
             assert!(
                 painted_rects(&first).iter().any(|(rect, colour)| {
-                    *colour == theme::BLACK.led_on
+                    *colour == theme::BLACK.panel_raised
                         && (rect.center() - cell.center()).length() < 1.0
                         && (rect.width() - cell.width()).abs() < 1.0
                 }),
                 "{kind:?}: LFO {lfo} ON key is lit at launch"
+            );
+            assert!(
+                painted_strokes(&first).iter().any(|(rect, stroke)| {
+                    stroke.color == theme::BLACK.silkscreen_dim
+                        && (rect.center() - cell.center()).length() < 1.0
+                }),
+                "{kind:?}: LFO {lfo} ON key is outlined"
             );
 
             panel.dirty = false;
@@ -149,7 +156,8 @@ fn every_lfo_face_paints_the_on_key_and_toggles_it() {
             );
             assert!(
                 !painted_rects(&off).iter().any(|(rect, colour)| {
-                    *colour == theme::BLACK.led_on && (rect.center() - cell.center()).length() < 1.0
+                    *colour == theme::BLACK.panel_raised
+                        && (rect.center() - cell.center()).length() < 1.0
                 }),
                 "{kind:?}: LFO {lfo} OFF key is not lit"
             );
@@ -337,7 +345,7 @@ fn shuffle_is_in_the_pattern_box_and_now_sits_in_the_random_box() {
 }
 
 #[test]
-fn pattern_keys_are_42px_and_switches_are_44px() {
+fn pattern_keys_are_42px_and_bottom_row_keys_are_32px() {
     let (mut panel, shared) = face(DeviceKind::Sampler);
     let ctx = Context::default();
     let _ = frame(&ctx, &mut panel, &shared);
@@ -371,17 +379,17 @@ fn pattern_keys_are_42px_and_switches_are_44px() {
         );
     }
     assert!(
-        (pattern.clear.height() - 14.0).abs() < 0.01,
-        "CLEAR is a heading spare key"
+        (pattern.clear.height() - 42.0).abs() < 0.01,
+        "CLEAR is a bottom-row key"
     );
     let b = random_box::layout(&l, DeviceKind::Sampler);
     assert!(
         (b.now.height() - b.repeat_random.height()).abs() < 0.01,
         "NOW key matches REPEAT RANDOM's height"
     );
-    for switch in acid_app::ui::switches::shown(DeviceKind::Sampler) {
-        let rect = acid_app::ui::switches::cell(DeviceKind::Sampler, l.switches, switch);
-        assert!((rect.height() - 44.0).abs() < 0.01, "{switch:?} key height");
+    for action in bottom_row::ALL {
+        let rect = bottom_row::cell(l.actions, action);
+        assert!((rect.height() - 32.0).abs() < 0.01, "{action:?} key height");
     }
 }
 
@@ -398,7 +406,7 @@ fn the_patch_select_sits_between_the_performance_clusters_and_opens_the_card() {
         let ctx = Context::default();
         let _ = frame(&ctx, &mut panel, &shared);
         let l = layout(design_screen());
-        let b = device_box::layout(&l, kind);
+        let b = device_box::layout(&l);
         let patch = b.patch;
         let random = random_box::layout(&l, kind);
         let pattern = pattern_box::layout(&l, kind);
@@ -447,7 +455,7 @@ fn the_junior_face_paints_its_patch_heading_and_the_performance_row() {
     let texts = painted_text(&output);
     let placed = painted_text_rects(&output);
     let l = layout(design_screen());
-    let patch = device_box::layout(&l, DeviceKind::Junior).patch;
+    let patch = device_box::layout(&l).patch;
     let heading = placed
         .iter()
         .find(|(_, text)| text == "JUNIOR INIT")

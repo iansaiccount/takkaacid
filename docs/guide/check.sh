@@ -73,6 +73,13 @@ gone_re 'hears it|walked by ear|identify by ear' "the guide sells a selection by
 # see it. Narrowed to the clause, because the *rest* of that sentence (`KIT` row) is still true.
 gone 'are **not** on this face — the LFO row has that band' "the guide says the sampler has no performance row"
 gone 'a pattern written on the step row holds more than one voice' "the guide calls the sampler's step-row pattern polyphonic"
+# The readouts are painted in the normal face font in a recessed well; the seven-segment look is retired everywhere.
+gone 'seven-segment' "the guide describes a seven-segment display"
+gone 'digital display' "the guide calls a selection well a digital display"
+gone 'digital `ZONE`' "the guide calls the ZONE selector digital"
+# Phase 65 plan 03: the drum filter picker is as tall as the voice dials beside it, not the retired 42 design px band.
+grep -qF -- 'an arrow selector as tall as the voice dials' "$flat" || { echo "the guide never says the drum filter picker matches the voice dials"; exit 1; }
+gone 'a 42 design px arrow selector' "the guide gives the drum filter picker the retired 42 design px height"
 gone_re '([Pp]oly ?[Ss]ampler|[Rr]oll)[^.]{0,60}(is|plays|holds) (monophonic|one note at a time)' "the guide calls the roll monophonic"
 # The drum machine's nine controls did print their captions and nothing more, and this round gave every one of them a tip: the
 # bullet that said so is deleted from page 22, and this guard is why a rewrite cannot put the claim back.
@@ -138,10 +145,10 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             '`KIT`' '`MY KITS`' 'Acoustic' \
             'the whole repair' \
             'the next play carries on from there' 'tape deck' 'writes as you go' 'DRUMS' \
-            'drum bank' 'KICK' 'LP | BP | HP' 'drum machine' 'General MIDI percussion' \
+            'drum bank' 'KICK' '`FLT`' 'drum machine' 'General MIDI percussion' \
             'walk it up and down the grid' 'strikes the selected voice' \
             'move the selected step' 'writes the selected voice into it' \
-            '`l`, `b` and `p`' 'control is underlined on it' 'stopped or running' \
+            '`l`, `b` and `p`' '`H` on `HIT`' 'tooltip names the `l`, `b` and `p` keys' 'stopped or running' \
             'moves **the device on the panel**' \
             'the step that sounds, not the step the clock is on' \
             'runs the column right to left with the pattern' \
@@ -201,7 +208,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'chord progression' 'Value:' 'octave well' \
             'pitch name in the gutter' \
             'Midi Through' 'ALL PORTS' 'hears every connected input' \
-            'digital `ZONE`' 'wrapping at the ends' 'cycle the zones' 'caption baseline' \
+            'normal face font' 'recessed well' 'wrapping at the ends' 'cycle the zones' 'caption baseline' \
             'click an empty cell' 'drag a note' 'drag its right edge' 'double-click a note' \
             'Shift+click a note' 'wheel over the roll' 'whole grid cells' \
             'notes held past a narrower grid' 'drag a lit step sideways' 'the sampler'"'"'s own swing' \
@@ -503,7 +510,7 @@ for lock in 'KEY LOCK' 'AUTO LOCK' \
             '`FOCUSED` mappings follow the chain, explicit and rack targets do not' \
             'overrides both `NOTE FOCUS` and each locked device'"'"'s `PORTS`' \
             'the computer keyboard only auditions on every locked pitched device' \
-            'Each is a chain of devices, clicked with the same rule as `M`' \
+            'Each is a chain of devices, clicked with the same rule as `S`' \
             'a `Shift`-click adds it to the chain, or removes only that device when it is already in it' \
             'Membership follows the device number rather than its slot' \
             'removing one device drops it from both chains and leaves the rest' \
@@ -626,10 +633,10 @@ gone 'peak-normalised to `0.89`' "the guide says an import is only peak-normalis
 for fact in 'One window can hold **eight machines**' 'two rows of four' 'EMPTY SLOT' \
             'Ctrl+1..8' 'Eight machines is the limit' \
             'Eight devices saved are eight devices after a restart' \
-            'nine columns of 100 design px' '234 design px tall' 'two rows of two' \
-            'The 356 pixels' '62 px shared row' \
+            'nine columns of 100 design px' '322 design px tall' 'two rows of two' \
+            'four design px above the bottom action row' '156 design px' '62 px shared row' \
             '`DEVICE 1..8`' 'still cover the first four devices' \
-            '`Kit: <name>`' '`Kit: 808`' 'no caption above its dials' 'no longer prints the kit'; do
+            '`Kit: <name>`' '`Kit: 808`' 'no caption above its dials' 'The face prints no kit name'; do
   grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
 done
 gone 'One window can hold **four machines**' "the guide caps the rack at four machines"
@@ -644,23 +651,33 @@ gone 'What the rack gives you is four' "the guide gives the rack four voices"
 gone_re 'Ctrl\+1[^A-Za-z0-9]{0,8}Ctrl\+4' "the guide stops the keyboard device shortcuts at Ctrl+4"
 gone 'strips four wide' "the guide lays the console out four wide"
 gone '406 pixels' "the guide gives the console the old 406 px"
+gone '234 design px tall' "the guide gives the mixer strip its retired 234 px height"
+gone '314 design px tall' "the guide gives the mixer strip its retired 314 px height"
+gone 'eight design px above the bottom action row' "the guide puts the console back eight design px above the action row"
+gone 'eight pixels apart' "the guide puts the mixer gaps back at eight pixels"
+gone 'The 356 pixels' "the guide gives the console the retired 356 px span"
 gone 'KIT 808' "the guide prints the retired drum kit caption"
 gone 'in dim silk at the right-hand end' "the guide puts the kit caption back over the drum dials"
 gone 'KIT Init` on the face' "the guide puts Init back on the drum face"
 gone 'name is printed above the dials' "the guide prints the voice name above the drum dials"
 gone 'one cell per device' "the guide describes the retired one-row strip"
 # Phase 49: mute and solo are chains of devices on the strip, mixer and card, and the single-solo claims are gone. The
-# normal-click isolates / Shift-click adds-or-clears rule is pinned on every page that offers the control; MIDI presses are
-# normal clicks because MIDI has no Shift modifier.
+# solo and lock chain rule (normal click isolates / Shift-click adds-or-clears) is pinned on every page that offers the
+# control; MIDI presses are normal clicks because MIDI has no Shift modifier. Phase 65 inverted mute's rule: a normal
+# click toggles only that device and a Shift-click isolates it, so the mute pins carry that wording and the retired
+# mute-isolates / Shift-adds-to-the-mute-chain sentences are gone.
 for chain in 'Mute is a chain' 'Solo is a chain too' 'both are chains' \
-             'A normal click on `M` isolates that device' 'A `Shift`-click adds the device to the mute chain' \
+             'a normal click on `M` toggles only that device'"'"'s mute' \
+             'A `Shift`-click on `M` isolates that device' \
              'a normal click on `S` isolates that device' 'a `Shift`-click adds a device to the solo chain' \
              'A normal click on `SOLO` isolates that strip' 'a `Shift`-click adds a strip to the solo chain' \
-             'A normal click on `MUTE` isolates that strip' 'a `Shift`-click adds a strip to the mute chain' \
-             'the same mute as the cell'"'"'s `M`, said in full: a normal click isolates that device' \
+             'a normal click on `MUTE` toggles only that strip'"'"'s mute' \
+             'a `Shift`-click isolates it, muting that strip and unmuting every other muted strip' \
+             'the same mute as the cell'"'"'s `M`, said in full: a normal click toggles only that device'"'"'s mute' \
              'a normal click isolates that device (or clears it when it is the only one soloed)' \
-             'a normal click isolates that strip (or unmutes it when it is the only muted one)' \
-             'a normal click on the strip'"'"'s solo or mute chain, since MIDI has no Shift' \
+             'a normal click isolates that strip (or clears it when it is the only one soloed)' \
+             'a normal click on the strip'"'"'s solo chain isolates that strip, while a normal click on its mute chain toggles only that strip, since MIDI has no Shift' \
+             'without changing any other muted device' \
              'removes only that device when it is already in it' \
              'removes only that strip when it is already in it' \
              'every manual mute returns exactly as it was'; do
@@ -669,10 +686,21 @@ done
 gone 'Only one device can be soloed at a time' "the guide says only one device can be soloed"
 gone 'Only one strip can be soloed' "the guide says only one strip can be soloed"
 gone 'clears the chain when the device is already in it' "the guide clears a whole chain on a Shift-click"
+gone 'A normal click on `M` isolates that device' "the guide says a normal mute click isolates the device"
+gone 'A `Shift`-click adds the device to the mute chain' "the guide says Shift adds a device to the mute chain"
+gone 'A normal click on `MUTE` isolates that strip' "the guide says a normal mute click isolates the strip"
+gone 'a `Shift`-click adds a strip to the mute chain' "the guide says Shift adds a strip to the mute chain"
+gone 'a `Shift`-click adds it to the mute chain' "the guide says Shift adds to the mute chain"
+gone 'a normal click isolates that device (or unmutes it when it is the only muted one)' "the guide says a normal mute click isolates the device"
+gone 'a normal click isolates that strip (or unmutes it when it is the only muted one)' "the guide says a normal mute click isolates the strip"
+gone 'the same mute as the cell'"'"'s `M`, said in full: a normal click isolates that device' "the card describes the retired mute click"
+gone 'a normal click on the strip'"'"'s solo or mute chain, since MIDI has no Shift' "the guide says MIDI mute is a normal-chain click"
+gone 'clicked with the same rule as `M`' "the guide says the locks share mute's click rule"
+gone 'same click rule as `S` and `M`' "the guide says the locks share mute's inverted click rule"
 # Phase 54: REPEAT RANDOM on every non-drum face, BARS 1..16, chopper AMOUNT in the SCALE cell with RESET in the upper
 # row, the shared right cluster aligned under the upper-row cluster, and Shift+N toggling REPEAT RANDOM. The gone guards
 # keep the retired empty upper row, per-bar drift and AMOUNT-in-the-upper-row claims out.
-for fact in 'whole number from `1` to `16`' '`Shift+N`' 'there is no `RANDOM` box on this face'; do
+for fact in 'whole number from `1` to `16`' '`Shift+N`' 'every machine including `DRUMS`'; do
   grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
 done
 gone 'upper row is empty on every face' "the guide leaves the performance band's upper row empty"
@@ -960,15 +988,10 @@ for fact in 'three bordered sections' '`DEVICE` on the left' '`PATTERN` in the m
             'two BARS-style selectors' '`GRID` selector' '`OCT` selector' '`GRID`' '`OCT`' \
             'on the left, whose arrows step the pattern through `1/16`, `1/32` and `1/8T`' 'on the right, whose arrows move the whole line an octave down or up' \
             'signed median octave' '`SHUFFLE`' '`REVERSE`' \
-            '`CLEAR` key' 'two clicks, `Shift+C`' '`RESET` beside it in the second spare slot' \
+            '`CLEAR` key' 'two clicks, `Shift+C`' '`RESET` in the third spare' \
             '`TAPE` while off and `STRETCH` while lit' '`TAPE` while dark and `STRETCH` while lit' \
             '`STRETCH` key sits at the left of the `DEVICE` box' \
             '`REPITCH` off + `STRETCH` on' '`REPITCH` | `STRETCH`' 'Chromatic tape' 'Fixed tape' \
-            'transport row below is unchanged for now' \
-            'non-drum faces carry the moved controls in both places' \
-            'temporarily show `REVERSE` twice' \
-            '`DRUMS` has no performance band and none of the three boxes' \
-            'its face is unchanged for now' 'technical debt' \
             'two stacked arrow keys' 'no plate border around the stepper' \
             'clear of the corner' 'no rule above or below it'; do
   grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
@@ -994,6 +1017,65 @@ gone 'a small `-` and `+` stacked' "the guide gives the tempo its old minus and 
 gone 'small, stacked `-` and `+`' "the guide gives the tempo its old minus and plus keys"
 gone 'upper row' "the guide describes the old performance-band upper row"
 gone 'open middle' "the guide puts a control back in the open middle"
+# Phase 65 plan 04: the pattern and tempo readouts carry dim captions inside their wells — `PTN` beside the pattern id and
+# `BPM` beside the tempo number, value left and caption right — at the larger well legend size.
+for fact in 'dim `PTN` caption' 'dim `BPM` caption' 'the value at the left' 'its caption at the right'; do
+  grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
+done
+# Phase 65 plan 04 Task 2: the picker value ink scheme — accent values, neutral values dimmed, dim captions.
+for fact in 'The value is in the accent ink' 'the caption is the dim silk' \
+            'In every recessed value well the value is printed in the accent ink and its caption in the dim silk' \
+            'A control at its neutral setting dims its value to the dim silk instead' \
+            '`+0` on `TR` or `OCT`' '`1/16` on `GRID`' 'wears the accent ink' \
+            'the value is in the dim silk at `+0` or on silence and in the accent ink once the pattern is moved' \
+            '`1/16` is in the dim silk and `1/32`/`1/8T` are in the accent ink'; do
+  grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
+done
+gone 'dim at `1/16` and lit' "the guide gives GRID the old dim/lit ink instead of the accent ink"
+# Phase 65 plan 06: the mixer strip's lock row uses the boxed effects boxes' 4 px bottom inset, and the four send cells
+# grew to 39 design px tall two-row cells while the strip grew to 322 design px.
+for mixer in '39 design px tall' \
+             'the two lock keys, which sit the same four design px above the strip bottom border as the spare keys of an effects box'; do
+  grep -qF -- "$mixer" "$flat" || { echo "the guide never says: $mixer"; exit 1; }
+done
+gone '28 px row' "the guide gives the mixer send cells their retired 28 px height"
+# Phase 65: the old switches and transport rows became one 32 px bottom action row of seven keys on every face, COPY and
+# PASTE moved into the PATTERN box's heading spares, SHUFFLE/CLEAR/REVERSE into its bottom row, the scale dial became a
+# sixteen-scale arrow picker, and the drum machine gained the three performance boxes, the kit picker, the filter picker,
+# mapped-voice SWAP mode and STEP entry from GM drum notes. The gone guards keep the retired rows, six-scale dial, drum
+# filter key, empty-drum-face and STEP-writes-nothing claims out.
+for fact in '`BANKS`, `SAVE`, `MIX`, `ROLL`, `STEP`, `LEARN`, `SONG`' \
+            '`ROLL` is greyed out and inert on `ACID`, `SAMPLER` and `DRUMS`' \
+            '`COPY` and `PASTE` in its heading spares' \
+            '`SHUFFLE`, `CLEAR` and `REVERSE` in its bottom row' \
+            '`SCALE` picker a two-arrow selector wrapping sixteen scales' \
+            '`CHROM`, `MAJOR`, `MINOR`, `DORIAN`, `MIN PEN`, `MAJ PEN`, `PHRYG`, `LYDIAN`, `MIXO`, `LOCRIAN`, `HARMIN`, `MELMIN`, `PHR DOM`, `BLUES`, `WHOLE` and `DIMIN`' \
+            '112 design px band above the bottom action row' \
+            'ten design px above' \
+            'kit picker showing the current kit name' \
+            'dim caption `FLT`' \
+            'two-arrow selector wrapping `LP`, `BP` and `HP`' \
+            '`DENSITY` is dimmed and face-inert while `SWAP` is lit' \
+            '`STEP` works on the drums through MIDI' \
+            'runtime state, not saved, and a song or device load resets it' \
+            '`SWAP` and `SWAP RESET`'; do
+  grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
+done
+gone_re 'switch(es)? row|switch-row|transport row' "the guide describes a retired bottom row"
+gone 'scale dial' "the guide calls the scale an arrow picker a dial"
+gone 'six scales' "the guide counts the scales short again"
+gone 'six faces' "the guide counts the scales short again"
+gone 'six-note scale' "the guide counts the scales short again"
+gone '`LP | BP | HP`' "the guide puts the drum filter back on the retired three-way key"
+gone '`STEP` lights and writes nothing' "the guide says STEP writes nothing on the drums"
+gone 'there is no `RANDOM` box on this face' "the guide leaves the drum machine out of the three-box row"
+gone 'temporarily show `REVERSE` twice' "the guide says the moved controls appear twice"
+gone 'the transport row is unchanged for now' "the guide keeps the old transport row"
+gone 'its face is unchanged for now' "the guide leaves the drum face unchanged"
+gone 'technical debt' "the guide leaves the drum face as technical debt"
+gone '`RESET` beside it in the second spare slot' "the guide puts the CHOPPER RESET back in the second spare"
+gone 'no longer prints the kit' "the guide says the kit name left the face"
+gone 'the letter that presses a control is underlined on it, so the face says its own keys' "the guide says the drum filter's l/b/p letters are underlined on the face"
 # Phase 61: DENSITY, SCALE and the MONO/POLY mode are per device; the mode key sits bottom-left in the RANDOM box on the
 # six chord-generating faces only; POLY chords ramp 2/4 then 8 to the grid size, MONO writes a single-note lead line;
 # tooltips follow device and mode; the sampler's REPEAT RANDOM rolls steps like NOW; old songs open every device on the
@@ -1172,4 +1254,60 @@ gone 'CORGY dials are learnable' "the guide claims CORGY dials are learnable"
 gone 'CORGY keys are learnable' "the guide claims CORGY keys are learnable"
 gone 'CORGY controls are learnable' "the guide claims CORGY controls are learnable"
 gone 'CORGY-specific controls are learnable' "the guide claims CORGY-specific controls are learnable"
+# Phase 65 plan 08: the three performance boxes sit in the same 112 design px band above the bottom action row on
+# every face; the step row / mini piano roll moved up to end ten design px above them; the expanded roll keeps the
+# three boxes visible and interactive; and the large boxes' heading spares bottom-align with the bottom-row large keys.
+# Positive pins read the flattened book, and the gone guards keep the retired band order, "band of its own", "shorter
+# band" and "takes the knob, performance and step bands" claims out.
+for fact in \
+  'the strip, the top strip, the knob row, the step row, the performance row and the bottom action row' \
+  'The step row sits in the band above the three performance boxes and ends ten design px above them' \
+  'leaves the three performance boxes visible and interactive below it' \
+  'sit on the same bottom line as the bottom-row large keys' \
+  'The row between the step keys and the bottom action row' \
+  'On every face the three boxes sit in a 112 design px band above the bottom action row' \
+  'the keyboard and mini piano roll end ten design px above it' \
+  'so their bottom borders align' \
+  'spare keys keep their own four design px inset' \
+  'the step row and mini roll ending ten design px above it' \
+  'The performance band below the step row is the shared three-box one' \
+  'swaps the knob and step bands for the roll' \
+  'the whole of the step band' \
+  'The grid ends ten design px above the three boxes' \
+  'in the band above the bottom action row that every face shares' \
+  'Below the step row are the **same three bordered sections the 303 has**' \
+  'switches the knob and step bands to the full roll, leaving the three performance boxes visible below it' \
+  'The roll takes the knob and step bands' \
+  'stops ten design px above the three performance boxes' \
+  'the boxes stay visible and interactive while the roll is open' \
+  'Below the mini preview is the shared three-box performance row' \
+  'Below the mini preview is the shared performance row' \
+  'The heading spares of the large `DEVICE`, `PATTERN` and `RANDOM` boxes sit on the bottom-row key line instead' \
+  'the gaps above and below it are equal' \
+  'the monophonic step keyboard keeps its shorter band' \
+  'filling that space there belongs to the next phase' \
+  'filling that space on those faces belongs to the next phase' \
+  'the monophonic step row keeps its shorter band' \
+  'That mini preview is the taller band: it starts ten design px below the knob band' \
+  'The mini preview fills the taller band from ten design px below the knob band' \
+  'On a roll face the mini preview is taller, starting ten design px below the knob band'; do
+  grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
+done
+gone 'shorter band of their own' "the guide puts the boxes in a shorter band of their own"
+gone 'band of its own' "the guide puts the boxes in a band of their own"
+gone 'short band' "the guide calls the shared boxes band a short band"
+gone 'runs down through the performance and step bands' "the guide runs a grid through the retired performance band"
+gone 'the whole of the performance and step bands' "the guide gives the grid the retired performance band"
+gone 'between the knobs and the step keys' "the guide puts the performance row back between the knobs and the step keys"
+gone 'a drum machine draws the same three in a 112' "the guide gives only drums the 112 band"
+gone 'swaps the knob, performance and step bands' "the guide says the roll swaps the performance band away"
+gone 'switches the knob, performance and step bands' "the guide says ROLL switches the performance band away"
+gone 'takes the knob, performance and step bands' "the guide says the roll takes the performance band"
+gone 'performance band above the step row' "the guide puts the performance row above the step row"
+gone 'Under the LFOs are the same three bordered sections' "the guide puts the boxes directly under the LFOs"
+gone 'Below those is the shared' "the guide puts the boxes directly under the LFO boxes"
+gone 'hides the three boxes' "the guide says the expanded roll hides the three boxes"
+gone 'hides the boxes' "the guide says the expanded roll hides the boxes"
+gone 'the boxes disappear' "the guide says the boxes disappear with the roll open"
+gone 'puts a mini preview of its notes in that same band' "the guide puts the roll preview in the shorter step band"
 echo "guide: ok"

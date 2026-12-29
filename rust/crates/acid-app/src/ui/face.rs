@@ -313,7 +313,7 @@ pub fn step_row(
         | crate::device::DeviceKind::Corgy
         | crate::device::DeviceKind::RePlayer
         | crate::device::DeviceKind::Chopper => {
-            super::roll::preview(state, shared, ui, l.steps, s, p);
+            super::roll::preview(state, shared, ui, layout::roll_preview_band(l), s, p);
         }
         crate::device::DeviceKind::Drums => {}
     }

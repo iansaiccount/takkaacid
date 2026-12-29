@@ -1,6 +1,6 @@
 # The CEAZY
 
-![The CEAZY's face: the three tone dials, the VIB WAVE, DCA KEY, DCW KEY and LINE pickers, the ADSR, WAVE and DETUNE boxes with WAVE 1, WAVE 2, OCTAVE, OCT and NOTE pickers and the FINE dial, the three-box performance band with the CEAZY INIT heading and the POLY mode key, the mini preview and the switch row with ROLL](img/ceazy-face.png)
+![The CEAZY's face: the three tone dials, the VIB WAVE, DCA KEY, DCW KEY and LINE pickers, the ADSR, WAVE and DETUNE boxes with WAVE 1, WAVE 2, OCTAVE, OCT and NOTE pickers and the FINE dial, the three-box performance band with the CEAZY INIT heading and the POLY mode key, the mini preview and the bottom action row with ROLL](img/ceazy-face.png)
 
 A tenth kind of device: **`CEAZY`** is a phase-distortion poly synth with two lines, eight waveforms, eight-step
 rate/level envelopes and a vibrato LFO. It is inspired by the Casio CZ-101/CZ-1000: a cosine oscillator bent in phase by
@@ -55,7 +55,7 @@ JUNIOR and TEXZY. The rest of the row is the shared three-box one
 ([`10-performance-row`](10-performance-row.md)): `PATTERN` in the middle and the bordered `RANDOM` box at the right
 (`REPEAT RANDOM` and `BARS` on top, `NOW`, `DENSITY` and `SCALE` below, and the per-device `POLY`/`MONO` mode key at the
 bottom-left under the heading: `POLY` unlit at launch, `MONO` lit, learnable as the device-scoped `ROLL MODE` toggle;
-each device keeps its own `DENSITY`, `SCALE` and mode). The mini preview and the switch row are the roll family's:
+each device keeps its own `DENSITY`, `SCALE` and mode). The mini preview and the bottom action row are the roll family's:
 `ROLL` opens the piano roll, `STEP` entry, copy and paste, and the MIDI effects work as on a `POLYSAMPLER`
 ([`27-the-poly-sampler`](27-the-poly-sampler.md)).
 

@@ -13,6 +13,7 @@ use acid_app::midi::performance::{
 use acid_app::midi::route::InputFilter;
 use acid_app::persist::SavedState;
 use acid_app::state::SharedState;
+use acid_app::ui::arrow_selector;
 use acid_app::ui::drum_panel::{self, Dial};
 use acid_app::ui::fm_panel;
 use acid_app::ui::learn::Step;
@@ -20,15 +21,17 @@ use acid_app::ui::mixer_panel::{self, Column};
 use acid_app::ui::performance as card;
 use acid_app::ui::sampler_panel;
 use acid_app::ui::strip::StripCell;
-use acid_app::ui::{PanelState, dispatch, layout, settings, tape, theme, transport};
-use acid_core::drums::{Drum, FilterKind};
+use acid_app::ui::{
+    PanelState, bottom_row, device_box, dispatch, layout, pattern_box, settings, tape, theme,
+};
+use acid_core::drums::Drum;
 use acid_core::lfo::{Dest, Shape};
 use eframe::egui::{Context, Key, Modifiers, Pos2};
 
 fn learn_cell() -> Pos2 {
-    transport::cell(
-        layout::layout(design_screen()).transport,
-        transport::Cell::Learn,
+    bottom_row::cell(
+        layout::layout(design_screen()).actions,
+        bottom_row::Action::Learn,
     )
     .center()
 }
@@ -382,7 +385,9 @@ fn drum_face_learns_selected_voice_controls_and_syncs_the_shared_voice() {
         })
     );
 
-    let filter = drum_panel::filter_cell(&l, FilterKind::Band).center();
+    let filter = arrow_selector::layout(drum_panel::filter_selector(&l))
+        .up
+        .center();
     let before_filter = shared.kit().voices[Drum::Snare.index()].filter;
     click_in(
         &ctx,
@@ -452,7 +457,7 @@ fn drum_face_learns_selected_voice_controls_and_syncs_the_shared_voice() {
             device: DeviceScope::Device(1),
         })
     );
-    let shuffle = drum_panel::key_cell(&l, drum_panel::DrumKey::Shuffle).center();
+    let shuffle = pattern_box::layout(&l, DeviceKind::Drums).shuffle.center();
     click_in(
         &ctx,
         design_screen(),
@@ -576,8 +581,8 @@ fn mixer_strip_and_band_teach_explicit_device_and_scope_targets() {
     let mut panel = two_device_mixer();
     let shared = SharedState::new();
     let l = layout::layout(design_screen());
-    let strips = layout::mixer_areas(l.knobs.area).strips;
-    let band = layout::mixer_areas(l.knobs.area).band;
+    let strips = layout::mixer_areas(&l).strips;
+    let band = layout::mixer_areas(&l).band;
 
     click_in(
         &ctx,
@@ -797,13 +802,12 @@ fn top_strip_switches_and_transport_teach_their_explicit_targets() {
         })
     );
 
-    let transport_cells = l.transport;
     click_in(
         &ctx,
         design_screen(),
         &mut panel,
         &shared,
-        transport::cell(transport_cells, transport::Cell::Reverse).center(),
+        pattern_box::layout(&l, DeviceKind::Acid).reverse.center(),
         Modifiers::default(),
     );
     assert_eq!(
@@ -817,7 +821,7 @@ fn top_strip_switches_and_transport_teach_their_explicit_targets() {
         design_screen(),
         &mut panel,
         &shared,
-        transport::cell(transport_cells, transport::Cell::TransposeDown).center(),
+        device_box::layout(&l).trans_down.center(),
         Modifiers::default(),
     );
     assert_eq!(
@@ -826,13 +830,8 @@ fn top_strip_switches_and_transport_teach_their_explicit_targets() {
             device: DeviceScope::Device(1),
         })
     );
-    // STEP and MIX switch keys are learnable; SAVE/COPY/PASTE/BANKS are not.
-    let step = acid_app::ui::switches::cell(
-        DeviceKind::Acid,
-        l.switches,
-        acid_app::ui::switches::Switch::Step,
-    )
-    .center();
+    // STEP and MIX bottom-row keys are learnable; SAVE/COPY/PASTE/BANKS are not.
+    let step = bottom_row::cell(l.actions, bottom_row::Action::Step).center();
     click_in(
         &ctx,
         design_screen(),
@@ -842,12 +841,7 @@ fn top_strip_switches_and_transport_teach_their_explicit_targets() {
         Modifiers::default(),
     );
     assert_eq!(panel.learn, Step::Listening(PerformanceTarget::StepMode));
-    let mix = acid_app::ui::switches::cell(
-        DeviceKind::Acid,
-        l.switches,
-        acid_app::ui::switches::Switch::Mix,
-    )
-    .center();
+    let mix = bottom_row::cell(l.actions, bottom_row::Action::Mix).center();
     click_in(
         &ctx,
         design_screen(),

@@ -3,8 +3,8 @@
 
 use acid_app::state::SharedState;
 use acid_app::ui::layout::layout;
-use acid_app::ui::switches::{self, Switch};
 use acid_app::ui::{PanelState, dispatch};
+use acid_app::ui::{bottom_row, pattern_box};
 use acid_core::bank::PatternBank;
 use eframe::egui::{Context, Pos2, Rect, vec2};
 
@@ -14,12 +14,14 @@ use common::*;
 /// SAVE's key comes from the switches catalogue, so this test does not care how many cells the row has or where the key sits
 /// in it.
 fn save_centre() -> Pos2 {
-    switches::cell(
-        acid_app::device::DeviceKind::Acid,
-        layout(screen()).switches,
-        Switch::Save,
-    )
-    .center()
+    bottom_row::cell(layout(screen()).actions, bottom_row::Action::Save).center()
+}
+
+/// The PATTERN box's `PASTE` spare key.
+fn paste_centre() -> Pos2 {
+    pattern_box::layout(&layout(screen()), acid_app::device::DeviceKind::Acid)
+        .paste
+        .center()
 }
 
 #[test]
@@ -114,12 +116,7 @@ fn click_paste(
     panel: &mut PanelState,
     shared: &SharedState,
 ) -> eframe::egui::FullOutput {
-    let at = switches::cell(
-        acid_app::device::DeviceKind::Acid,
-        layout(screen()).switches,
-        Switch::Paste,
-    )
-    .center();
+    let at = paste_centre();
     let button = |pressed: bool| eframe::egui::Event::PointerButton {
         pos: at,
         button: eframe::egui::PointerButton::Primary,

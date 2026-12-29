@@ -227,6 +227,10 @@ fn a_steady_rack_and_its_drums_allocate_nothing_in_the_mix_path() {
     let drum = Arc::clone(&rack.devices()[index].state);
     drum.adopt_kit(stub_kit(0.5));
     drum.set_pattern(Arc::new(Pattern::from_steps(busy_bar())));
+    // A SWAP mapping is read once per block on the audio path too; a permuted one keeps every entry in play.
+    let mut mapping = Drum::identity_mapping();
+    mapping.rotate_left(3);
+    drum.set_drum_mapping(mapping);
     mixer.render(&mut mix, &mut mix_r); // warm-up: builds the new slot and hands it the pattern
     let rebuilt = mixer.rebuilds();
     assert_eq!(
@@ -831,6 +835,10 @@ fn the_performance_midi_path_never_allocates() {
     }
     rack.publish();
     let drum = Arc::clone(&rack.devices()[drum_index].state);
+    // A mapped trigger row exercises the selected-voice resolution on the MIDI path without allocating.
+    let mut mapping = Drum::identity_mapping();
+    mapping.rotate_left(3);
+    drum.set_drum_mapping(mapping);
     let drum_scope = DeviceScope::Device(rack.devices()[drum_index].number);
     let acid_scope = DeviceScope::Device(rack.devices()[0].number);
     let acid = Arc::clone(&rack.devices()[0].state);

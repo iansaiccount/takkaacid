@@ -13,9 +13,11 @@ tone section in front of the recordings instead of an oscillator.
 
 ## The grid
 
-The grid is the editor. On a drum machine it takes the bottom of the knob band and the whole of the performance and step
-bands the 303 uses — **one row per voice, one cell per step** — and the seven dials keep the top of the knob band (about 75
-design px of it), with the grid starting directly under them. Its sixteen rows are the sixteen sounds, top to bottom:
+The grid is the editor. On a drum machine it takes the bottom of the knob band and the whole of the step band the 303
+uses — **one row per voice, one cell per step** — and the seven dials keep the top of the knob band (about 75
+design px of it), with the grid starting directly under them. The grid ends ten design px above the three boxes
+(`DEVICE`, `PATTERN` and `RANDOM`) in the band above the bottom action row that every face shares. Its sixteen rows are the
+sixteen sounds, top to bottom:
 
 | | | | |
 |---|---|---|---|
@@ -38,7 +40,8 @@ playhead at all, the same rule as the 303's LEDs.
 ![The playing column](img/drum-playing.png)
 
 Clicking a row's **label** selects that voice: its label becomes a lit plate in the accent, its row carries a faint band behind
-the cells. The lit label is the only place the face names the selected voice: it prints no caption above its dials. Neither a
+the cells. The lit label is the only place the face names the selected voice: it prints no caption above its dials. When a
+`SWAP` mapping is set, each row's label names the voice that row now plays. Neither a
 selection nor a mute makes a sound — `HIT` is how a voice is heard.
 `SHIFT`-clicking the label **mutes** that voice: the label prints dim and the row's cells lose their accent, but they stay
 readable, so a muted voice can be found and unmuted by eye.
@@ -62,6 +65,11 @@ is accented and an accented one is taken off. The selection stays where it is af
 step here holds sixteen voices and a hand writes several before moving on. `HIT` and `h` still play the voice without writing
 it, either of them with the bar stopped or running.
 
+**`STEP`** works on the drums through MIDI: with `STEP` lit (or `shift` held) a GM drum MIDI note writes its voice's hit
+into the selected step — a hard enough hit accents it — and the matching note-off walks the selection while `STEP` is lit,
+so a pad types a drum line. A note outside the General MIDI table is ignored, and with `STEP` off a MIDI note only plays
+live. Computer keyboard letters still write no drum steps.
+
 ## The dials
 
 The seven knobs stay where the 303 puts them and are **the selected voice's**, not the machine's:
@@ -76,29 +84,48 @@ The seven knobs stay where the 303 puts them and are **the selected voice's**, n
 | `RESONANCE` | how much the corner is emphasised |
 | `TUNE` | the voice's pitch, in semitones either way |
 
-Beside the waveform switch's place is a three-way key, **`LP | BP | HP`** — low-pass, band-pass, high-pass, picked from the
-keyboard with `l`, `b` and `p`. It is a different filter from the 303's on purpose (a state-variable one, where the 303's is a
+Beside the waveform switch's place is the **filter picker**: an arrow selector as tall as the voice dials whose stacked
+up/down keys wrap the three filter sides in order, `LP`, `BP`, `HP`, `LP` again, and whose value well prints the current side and the
+dim caption `FLT`. It is a different filter from the 303's on purpose (a state-variable one, where the 303's is a
 ladder), but its cutoff and resonance are the 303's own knob positions, so a `BP` open hat and a `LP` kick are the same idea
-heard two ways. **`HIT`** plays the selected voice once, stopped or running, which is how a voice is tuned without writing it
+heard two ways. The **`l`, `b` and `p`** keys pick the low, band and high side directly, and the picker's tooltip names
+them. **`HIT`** plays the selected voice once, stopped or running, which is how a voice is tuned without writing it
 into the bar.
 
-The letter that presses a control is underlined on it — `H` on `HIT`, `L`, `B` and `P` under the filter's three sides — so
-the keyboard can be learned by eye and not only from this page. Every control in the row explains itself on hover: the
-dials say what they do, and the filter key and `HIT` name the letter that presses them.
+The letter that presses a control is underlined on it — `H` on `HIT` — while the filter's tooltip names the `l`, `b` and
+`p` keys, so the keyboard can be learned by eye and not only from this page. Every control in the row explains itself on
+hover: the dials say what they do, and the filter picker and `HIT` name what they do and which keys press them.
 
-**`SHUFFLE`** is the odd one out and sits apart from the seven, between the filter key and `HIT`: it is not the voice's
-dial, it is the **device's** swing — the same clock control the 303 keeps in its performance row, and it swings the drums
-exactly as it swings a bass line.
+**`SHUFFLE`** is the device's swing and lives in the `PATTERN` box's bottom row, at the left with its dial face aligned to
+the `GRID` selector's left edge: it is not a voice's dial, it is the same clock control the 303 keeps there, and it swings
+the drums exactly as it swings a bass line. The dial row beside it holds the seven voice dials, the filter picker and
+`HIT`.
+
+## `SWAP` and `RESET`
+
+The `RANDOM` box's bottom-right cell holds **`SWAP`**, and a small **`RESET`** key sits at the bottom-left of the heading
+column; there is no scale picker and no mode key on this face. With `SWAP` off, `NOW` and each `REPEAT RANDOM` cadence
+roll hit masks at `DENSITY`: every voice on every step of the bar strikes at that probability, a surviving hit keeps its
+accent, new hits are plain, and at least one plain `KICK` on step 0 is guaranteed when none lands. With `SWAP` lit, `NOW`
+and each cadence reshuffle the machine's voice mapping instead — a random permutation of the sixteen trigger rows to the
+sixteen voices — and leave the pattern alone; `DENSITY` is dimmed and face-inert while `SWAP` is lit (its stored value is
+kept, and learned or controller writes still update it). `RESET` restores identity (every row on its own voice) and leaves
+`SWAP` as set. Toggling `SWAP`, reshuffling and `RESET` are runtime performance state: they mark nothing unsaved, the
+mapping is not saved with the session, and a song or device load puts it back to identity. While a mapping is set, each
+row's label names the voice it now plays, the selected row's dials, filter and mute resolve and edit that mapped voice,
+and sequenced steps, `HIT` and live MIDI all play the mapped voice.
 
 A dial moved on a factory kit copies that kit under a free name and says so on the status line: the kits that ship are
 read-only ([`19-a-devices-card`](19-a-devices-card.md#the-kit)).
 
 ## The kits
 
-A drum machine's sound is a **kit**: sixteen voices, each with a sample and the dials above. The face no longer prints the
-kit's name over the dials: the selected voice is the lit row in the grid, and the kit's name is on the device's hover tip —
-the same line a strip cell's and mixer strip's name show, `Kit: <name>` (for example `Kit: 808`) — and on a drum machine's
-card, which carries a `KIT` row an acid device's does not, with the same name; a click on the row opens the **kit browser**.
+A drum machine's sound is a **kit**: sixteen voices, each with a sample and the dials above. The face prints no kit name
+over the dials: the selected voice is the lit row in the grid, and the kit's name is in the kit picker at the left of the
+`DEVICE` box's top row, on the device's hover tip — the same line a strip cell's and mixer strip's name show, `Kit: <name>`
+(for example `Kit: 808`) — and on a drum machine's card, which carries a `KIT` row an acid device's does not, with the same
+name. A click on the kit picker or the card's `KIT` row opens the **kit browser**; the picker is not learnable, like the
+other heading buttons.
 
 A drum machine arrives on `808`, the kit the app names as its default. `Init` is the name of a kit with sixteen voices and **no samples at
 all** — the state a machine is in before any kit has been decoded — so `Kit: Init` on the hover tip means the machine has no
@@ -132,10 +159,11 @@ tempo is the whole rack's.
 
 ## Learning a drum control
 
-`LEARN` teaches the selected voice's seven dials (`DRUM ATTACK` … `DRUM TUNE`), the three filter sides (`DRUM FILTER`),
-`HIT`, the voice selector (`DRUM VOICE`) and the voice mute (`DRUM VOICE MUTE`). All of them follow the machine's selected
+`LEARN` teaches the selected voice's seven dials (`DRUM ATTACK` … `DRUM TUNE`), the filter picker (`DRUM FILTER`),
+`HIT`, the voice selector (`DRUM VOICE`), the voice mute (`DRUM VOICE MUTE`), and the `RANDOM` box's `SWAP` (the `SWAP`
+toggle) and `RESET` (the `SWAP RESET` trigger). All of the voice controls follow the machine's selected
 voice, and that selection is published per drum machine: a channel-routed controller can select and drive an unselected
-machine's own voice without changing the face. On the grid's voice labels a normal click selects the voice and `shift`-click
+machine's own voice without changing the face. The kit picker is a door and is not learnable. On the grid's voice labels a normal click selects the voice and `shift`-click
 toggles its mute; while `LEARN` is choosing, a label click picks `DRUM VOICE` and a `shift`-click picks `DRUM VOICE MUTE`
 instead. Grid cells and step selection stay pattern edits and are not taught. A factory kit still copies itself under a
 free name when a learned or clicked dial or filter moves ([`19-a-devices-card`](19-a-devices-card.md#the-kit)).
@@ -153,17 +181,22 @@ this table is ignored.
 | `HTOM` 50 | `CRS` 49 | `RDE` 51 | `CWB` 56 |
 | `LCO` 63 | `HCO` 62 | `CLV` 75 | `SHK` 82 |
 
-A note plays the voice rather than writing a step — `enter`, a click on a cell, and a note-armed record pass are what write drum steps.
+A note plays the voice rather than writing a step — `enter`, a click on a cell, a note-armed record pass, and a GM note
+under `STEP` or `shift` are what write drum steps. With a `SWAP` mapping set, a note plays the mapped voice like every
+other hit.
 
 ## What is not here
 
 - **No notes from the keyboard.** No letter plays a note on a drum machine ([`15-keyboard`](15-keyboard.md)) — `h` strikes a
-  voice, and nothing writes a pitch — and `STEP` lights and toggles while writing nothing. `up`/`down` move between its
+  voice, and nothing on the computer keyboard writes a pitch or a drum hit. `up`/`down` move between its
   voices and `left`/`right` between its steps; `enter` writes that voice into that step and `shift+enter` accents it, and no
-  letter writes a note. A controller teaches the selected voice's controls above, and MIDI notes play the kit on the General
+  letter writes a note. `STEP` writes through MIDI: a GM drum note-on writes its voice's hit and its release walks while
+  `STEP` is lit. A controller teaches the selected voice's controls above, and MIDI notes play the kit on the General
   MIDI percussion numbers in [the note map above](#the-midi-note-map).
-- **No step row, no performance row.** The grid's columns are the steps, and `OCT`, `CLEAR`, `NOW`, the density and the
-  scale are the 303's; there is no `RANDOM` box on this face, nor the `DEVICE` or `PATTERN` boxes of the other faces — the
-  drum face is unchanged for now (technical debt for a following round). `BANK`, `PATTERN`, `COPY`, `PASTE`, `SAVE`, `BANKS`, `STEP` and `SONG` keep their places on the switches row.
+- **No separate step row, and no `OCT` or scale.** The grid's columns are the steps, so the drum machine has no step row
+  of its own, and its `PATTERN` box has no `OCT` selector: `GRID` spans the whole top row, with `COPY` and `PASTE` in the
+  heading spares and `SHUFFLE`, `CLEAR` and `REVERSE` in the bottom row. Its `RANDOM` box has `REPEAT RANDOM` and `BARS` on
+  top, `NOW`, `DENSITY` and `SWAP` below, and `RESET` in the heading column; there is no scale picker and no `MONO`/`POLY`
+  mode key. The bottom action row is the same seven keys as every face, with `ROLL` greyed out.
 - **No layering.** A second strike on the same voice retriggers it rather than stacking a second copy; beyond that, a hat's
   choke group — the closed hat cuts the open one — is how the pair sounds like one hi-hat.

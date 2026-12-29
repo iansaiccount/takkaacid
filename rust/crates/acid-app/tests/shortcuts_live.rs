@@ -13,7 +13,9 @@ use acid_app::ui::dispatch::{self, Handled};
 use acid_app::ui::learn::Step;
 use acid_app::ui::shortcuts::{self, Shortcut};
 use acid_app::ui::strip::StripCell;
-use acid_app::ui::{PanelState, layout, pattern_box, random_box, switches, theme, transport};
+use acid_app::ui::{
+    PanelState, bottom_row, boxed, layout, pattern_box, random_box, theme, transport,
+};
 use acid_core::bank::PatternBank;
 use acid_core::pattern::{Grid, Pattern, Step as PatternStep};
 use acid_core::pitch::Pitch;
@@ -144,7 +146,7 @@ fn shift_n_toggles_repeat_random_on_the_focused_device() {
     assert!(!shared.repeat_random(), "shift+N turns it off again");
     assert!(panel.dirty);
 
-    // A drum machine has no REPEAT RANDOM, so the chord leaves it off and the panel clean.
+    // The drum machine's RANDOM box has REPEAT RANDOM too, so the chord toggles it as on every other face.
     panel.dirty = false;
     panel.strip.cells = vec![StripCell {
         name: "DRUMS 1".to_string(),
@@ -160,8 +162,11 @@ fn shift_n_toggles_repeat_random_on_the_focused_device() {
         press(&mut panel, &shared, &mut bank, Key::N, true, false),
         Handled::Shortcut(Shortcut::RepeatRandom)
     );
-    assert!(!shared.repeat_random(), "DRUMS has no REPEAT RANDOM");
-    assert!(!panel.dirty);
+    assert!(
+        shared.repeat_random(),
+        "shift+N turns DRUMS REPEAT RANDOM on"
+    );
+    assert!(panel.dirty);
 }
 
 #[test]
@@ -418,6 +423,16 @@ fn lines(output: &FullOutput) -> Vec<(Pos2, Pos2, Stroke)> {
     out
 }
 
+/// The fitted legend font a boxed spare key draws its caption at, measured through the same helper the painter uses.
+fn boxed_legend_font(ctx: &Context, rect: Rect, label: &str, s: f32) -> eframe::egui::FontId {
+    let painter = eframe::egui::Painter::new(
+        ctx.clone(),
+        eframe::egui::LayerId::background(),
+        design_screen(),
+    );
+    boxed::key_caption_font(&painter, rect, label, s)
+}
+
 fn has_underline(
     ctx: &Context,
     painted: &[(Pos2, Pos2, Stroke)],
@@ -495,37 +510,32 @@ fn holding_shift_reveals_each_shortcuts_letter_and_release_returns_the_legend() 
         (b.now, "NOW R", 'R'),
         (b.repeat_random, "REPEAT RANDOM", 'N'),
         (
-            transport::cell(l.transport, transport::Cell::Grid),
-            "GRID",
-            'I',
-        ),
-        (
-            transport::cell(l.transport, transport::Cell::Reverse),
+            pattern_box::layout(&l, DeviceKind::PolySampler).reverse,
             "REVERSE",
             'V',
         ),
         (
-            transport::cell(l.transport, transport::Cell::Learn),
+            bottom_row::cell(l.actions, bottom_row::Action::Learn),
             "LEARN",
             'L',
         ),
         (
-            switches::cell(DeviceKind::PolySampler, l.switches, switches::Switch::Banks),
+            bottom_row::cell(l.actions, bottom_row::Action::Banks),
             "BANKS",
             'B',
         ),
         (
-            switches::cell(DeviceKind::PolySampler, l.switches, switches::Switch::Step),
+            bottom_row::cell(l.actions, bottom_row::Action::Step),
             "STEP",
             'P',
         ),
         (
-            switches::cell(DeviceKind::PolySampler, l.switches, switches::Switch::Roll),
+            bottom_row::cell(l.actions, bottom_row::Action::Roll),
             "ROLL",
             'O',
         ),
         (
-            switches::cell(DeviceKind::PolySampler, l.switches, switches::Switch::Mix),
+            bottom_row::cell(l.actions, bottom_row::Action::Mix),
             "MIX",
             'M',
         ),
@@ -649,19 +659,24 @@ fn holding_ctrl_reveals_ctrl_shortcut_letters_and_release_returns_the_legend() {
         auto_locked: false,
     }];
     let l = layout::layout(design_screen());
+    let s = layout::scale(design_screen());
     let palette = theme::palette(Scheme::Black);
+    let copy = pattern_box::layout(&l, DeviceKind::PolySampler).copy;
     let cases = [
+        (copy, "COPY", 'C'),
         (
-            switches::cell(DeviceKind::PolySampler, l.switches, switches::Switch::Copy),
-            "COPY",
-            'C',
-        ),
-        (
-            switches::cell(DeviceKind::PolySampler, l.switches, switches::Switch::Save),
+            bottom_row::cell(l.actions, bottom_row::Action::Save),
             "SAVE",
             'S',
         ),
     ];
+    let legend_font = |rect: Rect, label: &str| {
+        if rect == copy {
+            boxed_legend_font(&ctx, rect, label, s)
+        } else {
+            transport::key_font(rect)
+        }
+    };
 
     // No underline while Ctrl is up.
     let normal = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
@@ -674,7 +689,7 @@ fn holding_ctrl_reveals_ctrl_shortcut_letters_and_release_returns_the_legend() {
                 rect,
                 label,
                 letter,
-                &transport::key_font(rect),
+                &legend_font(rect, label),
                 palette.led_accent,
             ),
             "{label} should not wear its Ctrl shortcut letter without Ctrl"
@@ -702,7 +717,7 @@ fn holding_ctrl_reveals_ctrl_shortcut_letters_and_release_returns_the_legend() {
                 rect,
                 label,
                 letter,
-                &transport::key_font(rect),
+                &legend_font(rect, label),
                 palette.led_accent,
             ),
             "{label}'s {letter} is not highlighted while Ctrl is held"
@@ -741,7 +756,7 @@ fn holding_ctrl_reveals_ctrl_shortcut_letters_and_release_returns_the_legend() {
                 rect,
                 label,
                 letter,
-                &transport::key_font(rect),
+                &legend_font(rect, label),
                 palette.led_accent,
             ),
             "{label} kept its underline after Ctrl was released"
@@ -756,8 +771,9 @@ fn paste_is_greyed_out_until_a_pattern_is_available_and_ctrl_reveals_its_v() {
     let mut panel = PanelState::default();
     let mut bank = PatternBank::factory();
     let l = layout::layout(design_screen());
+    let s = layout::scale(design_screen());
     let palette = theme::palette(Scheme::Black);
-    let paste = switches::cell(DeviceKind::Acid, l.switches, switches::Switch::Paste);
+    let paste = pattern_box::layout(&l, DeviceKind::Acid).paste;
 
     // Empty clipboard with Ctrl held: disabled, greyed out, and no shortcut letter revealed.
     run_in(
@@ -834,7 +850,7 @@ fn paste_is_greyed_out_until_a_pattern_is_available_and_ctrl_reveals_its_v() {
             paste,
             "PASTE V",
             'V',
-            &transport::key_font(paste),
+            &boxed_legend_font(&ctx, paste, "PASTE V", s),
             palette.lit_ink,
         ),
         "PASTE underlines V while Ctrl is held and the clipboard has a pattern"

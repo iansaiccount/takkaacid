@@ -10,7 +10,7 @@ use eframe::egui::{Context, Modifiers, Pos2};
 mod common;
 use common::*;
 
-/// CLEAR sits in the `PATTERN` box's first heading spare slot: asked for by name from the box's layout.
+/// CLEAR sits in the `PATTERN` box's bottom row beside `REVERSE`: asked for by name from the box's layout.
 fn clear_centre() -> Pos2 {
     acid_app::ui::pattern_box::layout(
         &acid_app::ui::layout::layout(screen()),

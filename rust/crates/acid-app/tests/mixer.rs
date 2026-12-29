@@ -228,11 +228,15 @@ fn solo_and_mute_chains_follow_the_click_rule() {
     let (a, b, c) = (numbers[0], numbers[1], numbers[2]);
 
     rack.click_solo(1, false);
-    assert_eq!(rack.soloed(), vec![b], "a normal click isolates one device");
+    assert_eq!(
+        rack.soloed(),
+        vec![b],
+        "a normal solo click isolates one device"
+    );
     rack.click_solo(1, true);
     assert!(
         rack.soloed().is_empty(),
-        "a shift-click on the only soloed device clears it"
+        "a shift-click on the only soloed device removes it from the chain"
     );
     rack.click_solo(0, false);
     rack.click_solo(1, true);
@@ -268,41 +272,50 @@ fn solo_and_mute_chains_follow_the_click_rule() {
         "a normal click on the sole member clears it"
     );
 
+    rack.click_mute(0, false);
+    assert!(rack.devices()[0].state.is_muted());
+    assert!(!rack.devices()[1].state.is_muted());
+    assert!(!rack.devices()[2].state.is_muted());
     rack.click_mute(1, false);
-    assert!(rack.devices()[1].state.is_muted());
+    assert!(
+        rack.devices()[0].state.is_muted() && rack.devices()[1].state.is_muted(),
+        "a normal click mutes the second device and leaves the first muted"
+    );
+    assert!(!rack.devices()[2].state.is_muted());
+    rack.click_mute(0, false);
     assert!(!rack.devices()[0].state.is_muted());
+    assert!(rack.devices()[1].state.is_muted());
+    assert!(
+        !rack.devices()[2].state.is_muted(),
+        "a normal click again unmutes only the clicked device"
+    );
     rack.click_mute(1, true);
     assert!(
         rack.devices().iter().all(|device| !device.state.is_muted()),
-        "a shift-click on the only muted device clears the mute chain"
+        "a shift-click on the only muted device clears it"
     );
     rack.click_mute(0, false);
-    rack.click_mute(1, true);
+    rack.click_mute(1, false);
     assert!(rack.devices()[0].state.is_muted());
     assert!(rack.devices()[1].state.is_muted());
-    assert!(!rack.devices()[2].state.is_muted());
-    rack.click_mute(2, false);
-    assert!(!rack.devices()[0].state.is_muted());
-    assert!(!rack.devices()[1].state.is_muted());
-    assert!(rack.devices()[2].state.is_muted());
-    rack.click_mute(0, false);
-    rack.click_mute(1, true);
-    rack.click_mute(0, true);
-    assert!(!rack.devices()[0].state.is_muted());
-    assert!(rack.devices()[1].state.is_muted());
-    assert!(!rack.devices()[2].state.is_muted());
-    assert_eq!(
-        rack.devices()
-            .iter()
-            .filter(|device| device.state.is_muted())
-            .count(),
-        1,
-        "shift removes only the clicked device from the mute chain"
-    );
     rack.click_mute(1, true);
     assert!(
+        !rack.devices()[0].state.is_muted(),
+        "a shift-click isolates the clicked device and unmutes the others"
+    );
+    assert!(rack.devices()[1].state.is_muted());
+    assert!(!rack.devices()[2].state.is_muted());
+    rack.click_mute(2, true);
+    assert!(!rack.devices()[0].state.is_muted());
+    assert!(!rack.devices()[1].state.is_muted());
+    assert!(
+        rack.devices()[2].state.is_muted(),
+        "a shift-click on an unmuted device isolates it"
+    );
+    rack.click_mute(2, true);
+    assert!(
         rack.devices().iter().all(|device| !device.state.is_muted()),
-        "shift removes the last member"
+        "a shift-click on the sole muted device clears it again"
     );
 
     // A data path write is not a click: two manual mutes stay a two-device chain.

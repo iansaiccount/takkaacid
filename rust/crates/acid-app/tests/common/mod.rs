@@ -19,9 +19,9 @@ use acid_app::audio::renderer::AudioRenderer;
 use acid_app::device::{DeviceKind, Scheme};
 use acid_app::state::SharedState;
 use acid_app::ui::banks::{self, Banks, Filter};
+use acid_app::ui::bottom_row;
 use acid_app::ui::layout::{layout, scale};
 use acid_app::ui::strip::StripCell;
-use acid_app::ui::switches::{self, Switch};
 use acid_app::ui::{PanelState, SongState, draw_panel};
 use acid_core::adsr::AmpEnvSettings;
 use acid_core::analysis::dominant_hz;
@@ -444,6 +444,28 @@ pub fn painted_text_colours(output: &eframe::egui::FullOutput) -> Vec<(String, C
     }
     out
 }
+/// Every piece of text one frame painted, with where it landed and the colour it was drawn in, tooltips included.
+pub fn painted_text_inks(
+    output: &eframe::egui::FullOutput,
+) -> Vec<(eframe::egui::Rect, String, Color32)> {
+    fn walk(shape: &eframe::egui::Shape, out: &mut Vec<(eframe::egui::Rect, String, Color32)>) {
+        match shape {
+            eframe::egui::Shape::Text(text) => out.push((
+                text.galley.rect.translate(text.pos.to_vec2()),
+                text.galley.text().to_string(),
+                text.fallback_color,
+            )),
+            eframe::egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| walk(shape, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for clipped in &output.shapes {
+        walk(&clipped.shape, &mut out);
+    }
+    out
+}
+
 /// Every filled rectangle one frame painted, with its colour and its rect: the walker for a control that hears nothing back,
 /// like a meter, which is a picture of an atomic rather than a thing that answers a click.
 pub fn painted_rects(
@@ -561,12 +583,7 @@ pub fn footer_close_centre() -> Pos2 {
 
 /// The `BANKS` key on the panel, which opens the card.
 pub fn banks_key() -> Pos2 {
-    switches::cell(
-        acid_app::device::DeviceKind::Acid,
-        layout(screen()).switches,
-        Switch::Banks,
-    )
-    .center()
+    bottom_row::cell(layout(screen()).actions, bottom_row::Action::Banks).center()
 }
 
 /// The one way these tests build a panel: the library the card lists, and whether the session it is over is unsaved.

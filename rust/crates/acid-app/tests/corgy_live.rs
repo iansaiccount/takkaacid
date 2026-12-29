@@ -53,9 +53,7 @@ fn tap_key_design(ctx: &Context, panel: &mut PanelState, shared: &SharedState, k
 }
 
 fn heading_centre() -> Pos2 {
-    device_box::layout(&layout(design_screen()), DeviceKind::Corgy)
-        .patch
-        .center()
+    device_box::layout(&layout(design_screen())).patch.center()
 }
 
 fn card_area() -> (Rect, f32) {
@@ -186,7 +184,7 @@ fn the_corgy_face_paints_its_captions_and_patch_heading() {
         );
     }
     let l = layout(design_screen());
-    let patch = device_box::layout(&l, DeviceKind::Corgy).patch;
+    let patch = device_box::layout(&l).patch;
     assert!(
         painted_text_rects(&output)
             .iter()

@@ -1,23 +1,10 @@
-//! The LED window: pattern id and tempo as seven-segment characters.
-//!
-//! Everything here is formatting or geometry, so it is all testable headless. `Bank B` is the reason the
-//! letter table carries `B` even though the plan skipped it: bank letters run A..H, and `B1` must draw.
+//! The readout well: pattern id and tempo in the normal proportional face font, with an optional dim caption.
 
 use acid_core::pattern::PatternId;
 use acid_core::timing::clamp_bpm;
-use egui::{Painter, Pos2, Rect};
+use egui::{Align2, Painter, Rect};
 
 use super::theme;
-
-/// Segment order used by every table here: `a` top, `b` upper-right, `c` lower-right, `d` bottom,
-/// `e` lower-left, `f` upper-left, `g` middle.
-const A: usize = 0;
-const B: usize = 1;
-const C: usize = 2;
-const D: usize = 3;
-const E: usize = 4;
-const F: usize = 5;
-const G: usize = 6;
 
 /// The pattern's name as the window shows it: `A1`..`H8`.
 pub fn format_pattern(id: PatternId) -> String {
@@ -30,45 +17,36 @@ pub fn format_tempo(bpm: f32) -> String {
     format!("{bpm:>3}")
 }
 
-/// The same digits, for call sites that want to reason about the label: the unit is *silkscreened beside*
-/// the window, never squeezed into its three character cells.
+/// The same digits, for call sites that want to reason about the label: the unit is silkscreened inside the well as its
+/// dim caption, never squeezed into its three characters.
 pub fn format_tempo_with_unit(bpm: f32) -> String {
     format_tempo(bpm)
 }
 
-/// Seven-segment truth table for one character. Anything without a glyph is blank.
-pub fn segments_for(ch: char) -> [bool; 7] {
-    let mut s = [false; 7];
-    let on: &[usize] = match ch.to_ascii_uppercase() {
-        '0' => &[A, B, C, D, E, F],
-        '1' => &[B, C],
-        '2' => &[A, B, G, E, D],
-        '3' => &[A, B, G, C, D],
-        '4' => &[F, G, B, C],
-        '5' => &[A, F, G, C, D],
-        '6' => &[A, F, G, E, C, D],
-        '7' => &[A, B, C],
-        '8' => &[A, B, C, D, E, F, G],
-        '9' => &[A, B, C, D, F, G],
-        // Bank letters A..H. `B` is the lower-case shape, so it cannot be read as 8 or 6.
-        'A' => &[A, B, C, E, F, G],
-        'B' => &[C, D, E, F, G],
-        'C' => &[A, D, E, F],
-        'D' => &[B, C, D, E, G],
-        'E' => &[A, D, E, F, G],
-        'F' => &[A, E, F, G],
-        'G' => &[A, C, D, E, F],
-        'H' => &[B, C, E, F, G],
-        _ => &[],
-    };
-    for i in on {
-        s[*i] = true;
+/// Paint `text` in a recessed well, in the normal proportional legend font fitted to the well's width. A non-empty
+/// `caption` is painted right-aligned in the dim silk, with the value left-aligned beside it through
+/// [`super::arrow_selector::paint_well`]; an empty caption keeps the value centred in the same well.
+pub fn paint_display(
+    painter: &Painter,
+    rect: Rect,
+    text: &str,
+    caption: &str,
+    scale: f32,
+    p: &theme::Palette,
+) {
+    let value = text.trim();
+    if !caption.is_empty() {
+        super::arrow_selector::paint_well(
+            painter,
+            rect,
+            value,
+            super::arrow_selector::value_ink(true, p),
+            caption,
+            scale,
+            p,
+        );
+        return;
     }
-    s
-}
-
-/// Paint `text` as segments in a dark well, one character per cell.
-pub fn paint_display(painter: &Painter, rect: Rect, text: &str, scale: f32, p: &theme::Palette) {
     painter.rect_filled(rect, 3.0 * scale, p.well);
     painter.rect_stroke(
         rect,
@@ -76,86 +54,22 @@ pub fn paint_display(painter: &Painter, rect: Rect, text: &str, scale: f32, p: &
         p.silkscreen_stroke(scale),
         egui::StrokeKind::Inside,
     );
-    let count = text.chars().count().max(1);
-    let cell_width = rect.width() / count as f32;
+    let base = theme::legend((rect.height() * 0.60).max(8.0 * scale));
     let pad = 4.0 * scale;
-    for (i, ch) in text.chars().enumerate() {
-        let cell = Rect::from_min_max(
-            Pos2::new(rect.left() + i as f32 * cell_width + pad, rect.top() + pad),
-            Pos2::new(
-                rect.left() + (i + 1) as f32 * cell_width - pad,
-                rect.bottom() - pad,
-            ),
-        );
-        paint_segments(painter, cell, segments_for(ch), scale, p);
-    }
-}
-
-/// One character's segments: a bar for each lit segment, drawn twice — a wide dim halo under a bright core.
-fn paint_segments(
-    painter: &Painter,
-    cell: Rect,
-    segments: [bool; 7],
-    scale: f32,
-    p: &theme::Palette,
-) {
-    let thickness = (cell.height() * 0.12).max(1.5 * scale);
-    let half = thickness * 0.5;
-    let (l, r, t, b) = (cell.left(), cell.right(), cell.top(), cell.bottom());
-    let mid_y = cell.center().y;
-    // Bars are inset by the mitre allowance so uprights and horizontals meet without overlapping corners.
-    let bar = |painter: &Painter, min: Pos2, max: Pos2, color: egui::Color32| {
-        painter.rect_filled(Rect::from_min_max(min, max), half, color);
-    };
-    let horiz = |painter: &Painter, y: f32, thick: f32, color: egui::Color32| {
-        bar(
-            painter,
-            Pos2::new(l + thick, y - thick * 0.5),
-            Pos2::new(r - thick, y + thick * 0.5),
-            color,
-        );
-    };
-    let vert =
-        |painter: &Painter, x: f32, top: f32, bottom: f32, thick: f32, color: egui::Color32| {
-            bar(
-                painter,
-                Pos2::new(x - thick * 0.5, top + thick),
-                Pos2::new(x + thick * 0.5, bottom - thick),
-                color,
-            );
-        };
-
-    // 40 % of the palette's lit lamp, not black's: the halo is the lamp bleeding into the glass, so it goes where the lamp goes.
-    let led_on = p.led_on;
-    let halo = egui::Color32::from_rgba_unmultiplied(led_on.r(), led_on.g(), led_on.b(), 102);
-    if segments[A] {
-        horiz(painter, t + half, thickness * 1.8, halo);
-        horiz(painter, t + half, thickness, p.text);
-    }
-    if segments[G] {
-        horiz(painter, mid_y, thickness * 1.8, halo);
-        horiz(painter, mid_y, thickness, p.text);
-    }
-    if segments[D] {
-        horiz(painter, b - half, thickness * 1.8, halo);
-        horiz(painter, b - half, thickness, p.text);
-    }
-    for (lit, x, top, bottom) in [
-        (segments[F], l + half, t, mid_y),
-        (segments[B], r - half, t, mid_y),
-        (segments[E], l + half, mid_y, b),
-        (segments[C], r - half, mid_y, b),
-    ] {
-        if lit {
-            vert(painter, x, top, bottom, thickness * 1.8, halo);
-            vert(painter, x, top, bottom, thickness, p.text);
-        }
-    }
+    let font = super::boxed::fitted_font(painter, value, base, rect.width() - 2.0 * pad);
+    painter.text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        value,
+        font,
+        super::arrow_selector::value_ink(true, p),
+    );
 }
 #[cfg(test)]
 mod tests {
     use super::*;
     use acid_core::timing::{MAX_BPM, MIN_BPM};
+    use egui::Pos2;
 
     #[test]
     fn tempo_is_three_plain_digits_within_the_panel_range() {
@@ -169,38 +83,127 @@ mod tests {
     }
 
     #[test]
-    fn pattern_ids_and_hex_letters_both_render() {
+    fn pattern_ids_render_bank_and_number() {
         assert_eq!(format_pattern(PatternId { bank: 0, number: 0 }), "A1");
         assert_eq!(format_pattern(PatternId { bank: 7, number: 7 }), "H8");
-        assert!(segments_for('H').iter().any(|s| *s));
-        assert_eq!(segments_for('Z'), [false; 7]);
-        assert_eq!(segments_for(' '), [false; 7]);
     }
 
-    #[test]
-    fn every_digit_uses_a_different_segment_set() {
-        let sets: Vec<[bool; 7]> = "0123456789".chars().map(segments_for).collect();
-        for (i, a) in sets.iter().enumerate() {
-            for (j, b) in sets.iter().enumerate() {
-                if i != j {
-                    assert_ne!(a, b, "digits {} and {} share a pattern", i, j);
+    type PaintedText = (String, egui::FontId, egui::Color32, Rect);
+
+    /// Paint `text`/`caption` through a fresh egui context twice, so the second frame has real glyph metrics, and return
+    /// every text shape as `(text, font, colour, bounds)` plus every rect shape's rect.
+    fn paint(well: Rect, text: &str, caption: &str) -> (Vec<PaintedText>, Vec<Rect>) {
+        let palette = &theme::BLACK;
+        let mut painted = Vec::new();
+        for _ in 0..2 {
+            let ctx = egui::Context::default();
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(400.0, 200.0))),
+                    ..Default::default()
+                },
+                |ui| paint_display(ui.painter(), well, text, caption, 1.0, palette),
+            );
+            output.textures_delta.clear();
+            painted = output
+                .shapes
+                .into_iter()
+                .map(|clipped| clipped.shape)
+                .collect();
+        }
+        let mut texts = Vec::new();
+        let mut others = Vec::new();
+        fn walk(shape: &egui::Shape, texts: &mut Vec<PaintedText>, others: &mut Vec<Rect>) {
+            match shape {
+                egui::Shape::Text(text) => texts.push((
+                    text.galley.text().to_string(),
+                    text.galley.job.sections[0].format.font_id.clone(),
+                    text.fallback_color,
+                    text.galley.rect.translate(text.pos.to_vec2()),
+                )),
+                egui::Shape::Rect(rect) => others.push(rect.rect),
+                egui::Shape::Vec(shapes) => {
+                    shapes.iter().for_each(|shape| walk(shape, texts, others))
                 }
+                _ => {}
             }
         }
+        for shape in &painted {
+            walk(shape, &mut texts, &mut others);
+        }
+        (texts, others)
     }
 
-    /// Bank `B` exists, so the display must be able to draw it — and it must not be confusable with 8.
+    /// With no caption the well paints its trimmed value centred, as one proportional text shape, with no bar shapes
+    /// beyond the well's own fill and outline.
     #[test]
-    fn bank_b_renders_and_differs_from_eight() {
-        let b = segments_for('B');
-        assert!(b.iter().any(|s| *s), "bank B must have segments");
-        assert_ne!(b, segments_for('8'), "B and 8 must not look identical");
-        assert_ne!(b, segments_for('6'), "B and 6 must not look identical");
-        for letter in ['A', 'C', 'D', 'E', 'F', 'G', 'H', 'B'] {
-            assert!(
-                segments_for(letter).iter().any(|s| *s),
-                "bank letter {letter} must have segments"
-            );
-        }
+    fn paint_display_paints_the_trimmed_value_as_centred_proportional_text() {
+        let well = Rect::from_min_size(Pos2::new(10.0, 20.0), egui::vec2(90.0, 36.0));
+        let palette = &theme::BLACK;
+        let (texts, others) = paint(well, " 99", "");
+        assert_eq!(texts.len(), 1, "one value is painted: {texts:?}");
+        let (value, font, color, bounds) = &texts[0];
+        assert_eq!(value, "99", "the tempo's padding is trimmed");
+        assert_eq!(font.family, egui::FontFamily::Proportional);
+        assert!(
+            (font.size - well.height() * 0.60).abs() < 0.1,
+            "legend size at 60 % of the well: {font:?}"
+        );
+        assert_eq!(*color, palette.led_accent);
+        assert!(
+            (bounds.center() - well.center()).length() < 0.5,
+            "the value is centred in the well: {bounds:?} vs {well:?}"
+        );
+        assert!(
+            bounds.width() <= well.width(),
+            "the fitted value stays inside the well: {bounds:?} vs {well:?}"
+        );
+        assert!(
+            others.iter().all(|rect| *rect == well),
+            "only the well's own fill and outline are rect shapes: {others:?}"
+        );
+    }
+
+    /// A captioned well delegates to the arrow selector's well painter: the trimmed value sits left in the value ink and
+    /// the caption sits right in the dim silk, both at the same 60 % legend size.
+    #[test]
+    fn paint_display_with_a_caption_paints_value_left_and_dim_caption_right() {
+        let well = Rect::from_min_size(Pos2::new(10.0, 20.0), egui::vec2(140.0, 36.0));
+        let palette = &theme::BLACK;
+        let (texts, others) = paint(well, " A1", "PTN");
+        assert_eq!(
+            texts.len(),
+            2,
+            "a value and a caption are painted: {texts:?}"
+        );
+        let (value, value_font, value_color, value_bounds) = &texts[0];
+        let (caption, caption_font, caption_color, caption_bounds) = &texts[1];
+        assert_eq!(value, "A1");
+        assert_eq!(caption, "PTN");
+        assert_eq!(value_font.family, egui::FontFamily::Proportional);
+        assert!(
+            (value_font.size - well.height() * 0.60).abs() < 0.1,
+            "legend size at 60 % of the well: {value_font:?}"
+        );
+        assert_eq!(caption_font.size, value_font.size, "the pair shares a font");
+        assert_eq!(*value_color, palette.led_accent);
+        assert_eq!(*caption_color, palette.silkscreen_dim);
+        assert!(
+            value_bounds.left() >= well.left() && value_bounds.right() < caption_bounds.left(),
+            "the value is left of the caption: {value_bounds:?} vs {caption_bounds:?}"
+        );
+        assert!(
+            caption_bounds.right() <= well.right(),
+            "the caption stays inside the well: {caption_bounds:?} vs {well:?}"
+        );
+        assert!(
+            (value_bounds.left() - well.left()).abs() > 1.0
+                && (well.right() - caption_bounds.right()).abs() > 1.0,
+            "both leave the well's padding: {value_bounds:?}, {caption_bounds:?} vs {well:?}"
+        );
+        assert!(
+            others.iter().all(|rect| *rect == well),
+            "only the well's own fill and outline are rect shapes: {others:?}"
+        );
     }
 }

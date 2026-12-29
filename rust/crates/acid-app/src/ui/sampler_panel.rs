@@ -21,7 +21,6 @@ use eframe::egui::{Rect, Ui};
 
 use acid_core::sampler::{Loop, Region};
 
-use crate::device::DeviceKind;
 use crate::knobs::{Kind, Knob};
 use crate::normalise::Normalise;
 use crate::patch_library;
@@ -43,8 +42,8 @@ pub const ZONE_SELECTOR_ID: &str = "sampler-zone";
 pub use crate::lfo_control::LfoControl;
 
 /// The patch heading's cell: the DEVICE box's top-row heading button.
-pub fn heading_cell(l: &layout::PanelLayout, kind: DeviceKind) -> Rect {
-    device_box::layout(l, kind).patch
+pub fn heading_cell(l: &layout::PanelLayout) -> Rect {
+    device_box::layout(l).patch
 }
 
 /// The cell of one control of one LFO, derived from the knob band that holds the ADSR/LFO box row and the catalogue.
@@ -829,8 +828,7 @@ pub(super) fn draw(
     row_env::draw(state, shared, ui, l, s, p, "sampler-amp-knob");
 
     // The ADSR/LFO boxes share the row under the tone dials; the patch heading sits in the DEVICE box's heading column.
-    let kind = state.showing_kind();
-    let heading = heading_cell(l, kind);
+    let heading = heading_cell(l);
     draw_heading(state, shared, ui, heading, s, p);
     row_lfo::draw(state, shared, ui, l, s, p, "sampler-lfo");
     // The three performance sections: A sampler plays the same `Pattern` and takes notes from the same keyboard, so
@@ -841,7 +839,7 @@ pub(super) fn draw(
         state,
         shared,
         ui,
-        sample_stretch::stretch_cell(l, kind),
+        sample_stretch::stretch_cell(l),
         s,
         p,
         learning,
@@ -850,7 +848,7 @@ pub(super) fn draw(
         state,
         shared,
         ui,
-        sample_stretch::quality_cell(l, kind),
+        sample_stretch::quality_cell(l),
         s,
         p,
         learning,
@@ -891,7 +889,7 @@ fn draw_zone(
             target: Some(target),
         },
         || zone_value_text(shared),
-        |painter, rect| display::paint_display(painter, rect, &text, s, p),
+        |painter, rect| display::paint_display(painter, rect, &text, "", s, p),
     );
     if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
         panel::learn_highlight(ui.painter(), cell, s, p, outline);

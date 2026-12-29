@@ -11,7 +11,6 @@ use eframe::egui::{Rect, Ui};
 use crate::ceazy_banks;
 use crate::ceazy_knobs::{CeazyKey, CeazyKnob, CeazyPicker, Group};
 use crate::ceazy_patches;
-use crate::device::DeviceKind;
 use crate::state::SharedState;
 
 use super::{
@@ -120,7 +119,7 @@ pub(super) fn draw(
     row_env::draw(state, shared, ui, l, s, p, "ceazy-amp-knob");
     draw_box(state, shared, ui, l, Group::Wave, s, p);
     draw_box(state, shared, ui, l, Group::Detune, s, p);
-    let heading = device_box::layout(l, DeviceKind::Ceazy).patch;
+    let heading = device_box::layout(l).patch;
     draw_heading(state, shared, ui, heading, s, p);
     row_perform::draw(state, shared, ui, l, s, p);
 }
@@ -232,7 +231,15 @@ fn draw_tone_picker(
         },
         || format!("{} {}", picker.caption(), picker.value_text(shared)),
         |painter, rect| {
-            arrow_selector::paint_well(painter, rect, &shown, p.text, "", s, p);
+            arrow_selector::paint_well(
+                painter,
+                rect,
+                &shown,
+                arrow_selector::value_ink(true, p),
+                "",
+                s,
+                p,
+            );
         },
     );
     if learning {
@@ -291,7 +298,15 @@ fn draw_box_picker(
     if display_response.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
-    arrow_selector::paint_well(ui.painter(), selector.display, &shown, p.text, "", s, p);
+    arrow_selector::paint_well(
+        ui.painter(),
+        selector.display,
+        &shown,
+        arrow_selector::value_ink(true, p),
+        "",
+        s,
+        p,
+    );
     let caption = picker.caption();
     let font = boxed::fitted_font(
         ui.painter(),

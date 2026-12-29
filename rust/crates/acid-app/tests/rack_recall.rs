@@ -225,6 +225,43 @@ fn a_recall_replaces_the_machines_and_answers_what_is_left_to_do() {
     );
 }
 
+/// A drum machine's `SWAP` mapping is runtime performance state, never saved: a song or rack load builds every machine
+/// anew, so a mapping shuffled in the old session is identity again.
+#[test]
+fn a_rack_or_song_load_puts_the_drum_swap_mapping_back_to_identity() {
+    use acid_core::drums::Drum;
+
+    let document = RackDocument {
+        version: SAVE_VERSION,
+        devices: vec![a_saved_device(1, "KIT", "DRUMS", None, "Port A")],
+        global: Default::default(),
+        performance: Default::default(),
+    };
+    let mut rack = Rack::from_saved(&persist::SavedState::default());
+    let mut panel = PanelState::default();
+
+    rack_recall::recall(&mut rack, &mut panel, &document, &[]);
+    let mut rotated = Drum::ALL;
+    rotated.rotate_left(5);
+    rack.devices()[0].state.set_drum_mapping(rotated);
+    assert_eq!(rack.devices()[0].state.drum_mapping(), rotated);
+
+    rack.replace_from_saved(&document.into_saved());
+    assert_eq!(
+        rack.devices()[0].state.drum_mapping(),
+        Drum::ALL,
+        "a song load puts the drum mapping back to identity"
+    );
+
+    rack.devices()[0].state.set_drum_mapping(rotated);
+    rack_recall::recall(&mut rack, &mut panel, &document, &[]);
+    assert_eq!(
+        rack.devices()[0].state.drum_mapping(),
+        Drum::ALL,
+        "a rack recall puts the drum mapping back to identity"
+    );
+}
+
 /// Rack recall's pinned rule is "what a restart forgets, a recall forgets: nothing is muted". A rack document writes the
 /// mute field false, and a document whose devices say muted still recalls them audible.
 #[test]

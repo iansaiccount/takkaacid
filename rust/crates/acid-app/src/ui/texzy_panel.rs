@@ -7,7 +7,6 @@
 
 use eframe::egui::{Rect, Ui};
 
-use crate::device::DeviceKind;
 use crate::knobs::Knob;
 use crate::state::{SharedState, TEXZY_ALGO_COUNT};
 use crate::texzy_banks;
@@ -107,7 +106,7 @@ pub(super) fn draw(
     draw_algo(state, shared, ui, l, s, p);
     row_env::draw(state, shared, ui, l, s, p, "texzy-amp-knob");
 
-    let heading = device_box::layout(l, DeviceKind::Texzy).patch;
+    let heading = device_box::layout(l).patch;
     draw_heading(state, shared, ui, heading, s, p);
     row_lfo::draw(state, shared, ui, l, s, p, "texzy-lfo");
     row_perform::draw(state, shared, ui, l, s, p);
@@ -147,7 +146,7 @@ fn draw_algo(
                 TEXZY_ALGO_COUNT
             )
         },
-        |painter, rect| display::paint_display(painter, rect, &text, s, p),
+        |painter, rect| display::paint_display(painter, rect, &text, "", s, p),
     );
     if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
         panel::learn_highlight(ui.painter(), cell, s, p, outline);

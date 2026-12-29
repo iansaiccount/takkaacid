@@ -303,10 +303,9 @@ mod tests {
                 l.strip,
                 l.top,
                 l.knobs.area,
-                l.perform_top.union(l.perform),
                 l.steps,
-                l.switches,
-                l.transport,
+                layout::drum_boxes(&l),
+                l.actions,
             ] {
                 for screw in &screws {
                     assert!(

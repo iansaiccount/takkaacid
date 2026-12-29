@@ -9,6 +9,7 @@
 
 use super::scale::Scale;
 use acid_core::chopper::SLICE_BASE;
+use acid_core::drums::Drum;
 use acid_core::pattern::{DEFAULT_VELOCITY, Note, Pattern, Step};
 use acid_core::pitch::{NOTE_HIGH, NOTE_LOW, Pitch, step_midi};
 
@@ -110,6 +111,63 @@ pub fn randomised(pattern: Pattern, seed: u64, density: f32, scale: Scale) -> Pa
     }
     // The bar comes back on the grid it went in on, and the steps a narrower bar is holding come back with it: a reroll
     // is new notes, never a reason to lose the ones the grid is not playing.
+    let mut next = pattern;
+    next.steps = steps;
+    next
+}
+
+/// A fresh drum `SWAP` mapping for `seed`: every trigger row `0..Drum::ALL.len()` plays a distinct voice from
+/// `Drum::ALL`, seeded so a report of "it gave me this" can be replayed. It may come out as the identity, which is a
+/// permutation like any other, just a rare one.
+///
+pub fn shuffled_mapping(seed: u64) -> [Drum; Drum::ALL.len()] {
+    let mut rng = Rng::new(seed);
+    let mut mapping = Drum::identity_mapping();
+    // Fisher-Yates: each slot takes one of the voices not already placed, so duplicates are impossible by construction.
+    for slot in (1..mapping.len()).rev() {
+        let pick = rng.below(slot as u64 + 1) as usize;
+        mapping.swap(slot, pick);
+    }
+    mapping
+}
+
+/// A fresh drum hit roll for `seed`: for every step in the bar and every one of the sixteen voices, strike that cell
+/// with probability `density` (1000-tick resolution, like [`randomised`]). Each surviving hit keeps the accent it had;
+/// new hits are plain and an accent whose hit was cleared goes with it. The 303's note fields and the steps outside the
+/// bar are left alone, and the bar always sounds at least one hit: a plain `KICK` on step 0 if nothing else landed.
+pub fn randomised_hits(pattern: Pattern, seed: u64, density: f32) -> Pattern {
+    let mut rng = Rng::new(seed);
+    // A thousand ticks give the knob enough resolution that 25% does not quietly become 20%.
+    let chance = (density.clamp(0.0, 1.0) * 1000.0).round() as u64;
+    let len = pattern.len();
+    let mut steps = pattern.steps;
+    for step in &mut steps[..len] {
+        let old_hits = step.hits;
+        let old_accents = step.accents;
+        let mut hits = 0u16;
+        let mut accents = 0u16;
+        for drum in Drum::ALL {
+            if rng.below(1000) >= chance {
+                continue;
+            }
+            let bit = drum.bit();
+            hits |= bit;
+            // Only a hit that was both struck and accented before, and is struck again, keeps its accent.
+            if old_hits & bit != 0 && old_accents & bit != 0 {
+                accents |= bit;
+            }
+        }
+        step.hits = hits;
+        step.accents = accents;
+        step.on = hits != 0;
+    }
+    // A jump start that lands on silence is not a jump start: one plain KICK always sounds, whatever the density says.
+    if !steps[..len].iter().any(|step| step.hits != 0) {
+        let bit = Drum::Kick.bit();
+        steps[0].hits |= bit;
+        steps[0].accents &= !bit;
+        steps[0].on = true;
+    }
     let mut next = pattern;
     next.steps = steps;
     next
@@ -647,6 +705,44 @@ mod tests {
         // Zero is xorshift's fixed point; the panel seeds from the clock, but a zero must not collapse to a constant.
         assert_ne!(roll(0), pattern(), "a zero seed randomised nothing");
         assert_ne!(roll(0), roll(1));
+    }
+
+    #[test]
+    fn a_shuffled_mapping_is_a_seeded_permutation_of_the_sixteen_voices() {
+        let mapping = shuffled_mapping(0x5EED);
+        assert_eq!(
+            mapping,
+            shuffled_mapping(0x5EED),
+            "the same seed gives the same permutation"
+        );
+        let mut seen = 0u32;
+        for drum in mapping {
+            let bit = 1u32 << drum.index();
+            assert_eq!(seen & bit, 0, "a voice appears twice in the mapping");
+            seen |= bit;
+        }
+        assert_eq!(seen, u32::from(u16::MAX), "all sixteen voices appear once");
+
+        // Different seeds do not stick on one permutation, and every one is still a permutation.
+        assert_ne!(
+            shuffled_mapping(1),
+            shuffled_mapping(2),
+            "different seeds gave the same mapping"
+        );
+        assert!(
+            (0..16u64).any(|seed| shuffled_mapping(seed) != Drum::identity_mapping()),
+            "every seed left the mapping as the identity"
+        );
+        for seed in 0..16u64 {
+            let mapping = shuffled_mapping(seed);
+            let mut seen = 0u32;
+            for drum in mapping {
+                let bit = 1u32 << drum.index();
+                assert_eq!(seen & bit, 0, "seed {seed} repeated a voice");
+                seen |= bit;
+            }
+            assert_eq!(seen, u32::from(u16::MAX), "seed {seed} dropped a voice");
+        }
     }
 
     /// A reroll keeps the bar it was given: the grid decides how many steps are rolled, and nothing outside the bar is
@@ -1262,5 +1358,149 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// A drum bar with every voice in play at some point, accents on a spread of strikes, so survival has something to
+    /// prove.
+    fn hit_pattern() -> Pattern {
+        let mut steps = [Step::rest(); 16];
+        for (at, step) in steps.iter_mut().enumerate() {
+            let mut one = Step::note(Pitch::D, 2);
+            one.velocity = 50 + at as u8;
+            one.accent = at % 2 == 0;
+            one.slide = at % 3 == 0;
+            one.length = 1 + (at % 2) as u8;
+            one.hit(Drum::Kick, at % 2 == 0 && at != 0);
+            one.hit(Drum::Snare, at % 3 == 0);
+            one.hit(Drum::Shaker, true);
+            one.hit(Drum::ALL[at], at % 4 == 0 && at != 0);
+            *step = one;
+        }
+        Pattern::from_steps_in(Grid::Sixteenth, steps)
+    }
+
+    #[test]
+    fn randomised_hits_is_deterministic_and_bounds_density() {
+        let source = Pattern::empty();
+        let base = randomised_hits(source, 42, 0.5);
+        assert_eq!(
+            base,
+            randomised_hits(source, 42, 0.5),
+            "the same seed and density reproduce the roll"
+        );
+        assert_ne!(
+            base,
+            randomised_hits(source, 43, 0.5),
+            "a different seed rolls a different bar"
+        );
+        assert_ne!(
+            base,
+            randomised_hits(source, 42, 0.9),
+            "density is part of the roll"
+        );
+
+        // Density 0 still leaves the one guaranteed plain KICK on step 0 and nothing else.
+        let zero = randomised_hits(hit_pattern(), 42, 0.0);
+        assert_eq!(zero.steps[0].hits, Drum::Kick.bit());
+        assert_eq!(zero.steps[0].accents, 0, "the guaranteed hit is plain");
+        assert!(zero.steps[0].on);
+        for step in &zero.steps[1..zero.len()] {
+            assert_eq!(step.hits, 0);
+            assert_eq!(step.accents, 0);
+            assert!(!step.on);
+        }
+
+        // Density 1 strikes every voice on every step of the bar.
+        let one = randomised_hits(source, 42, 1.0);
+        for step in &one.steps[..one.len()] {
+            assert_eq!(step.hits, u16::MAX);
+            assert!(step.on);
+        }
+
+        // A fuller setting fills more cells.
+        let count = |density: f32| {
+            randomised_hits(source, 21, density).steps[..source.len()]
+                .iter()
+                .map(|step| step.hits.count_ones())
+                .sum::<u32>()
+        };
+        assert!(count(0.25) < count(0.5));
+        assert!(count(0.5) < count(0.75));
+    }
+
+    #[test]
+    fn randomised_hits_keeps_surviving_accents_and_clears_the_rest() {
+        for seed in 0..16 {
+            for density in [0.0, 0.25, 0.5, 0.75, 1.0] {
+                let before = hit_pattern();
+                let after = randomised_hits(before, seed, density);
+                for (old, new) in before.steps[..before.len()]
+                    .iter()
+                    .zip(&after.steps[..before.len()])
+                {
+                    assert_eq!(new.on, new.hits != 0, "seed {seed} density {density}");
+                    for drum in Drum::ALL {
+                        let bit = drum.bit();
+                        let struck = new.hits & bit != 0;
+                        let kept = struck && old.hits & old.accents & bit != 0;
+                        assert_eq!(
+                            new.accents & bit != 0,
+                            kept,
+                            "seed {seed} density {density} {drum:?}: accent survival"
+                        );
+                    }
+                    assert_eq!(
+                        new.accents & !new.hits,
+                        0,
+                        "seed {seed} density {density}: accent without a hit"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn randomised_hits_preserves_303_fields_and_steps_outside_the_bar() {
+        for grid in Grid::ALL {
+            let source = hit_pattern().with_grid(grid);
+            let after = randomised_hits(source, 7, 0.5);
+            assert_eq!(after.grid, grid, "{grid:?}: the grid is kept");
+            for (old, new) in source.steps[..source.len()]
+                .iter()
+                .zip(&after.steps[..source.len()])
+            {
+                assert_eq!(new.pitch, old.pitch, "{grid:?}: pitch preserved");
+                assert_eq!(
+                    new.octave_offset, old.octave_offset,
+                    "{grid:?}: octave preserved"
+                );
+                assert_eq!(new.accent, old.accent, "{grid:?}: step accent preserved");
+                assert_eq!(new.slide, old.slide, "{grid:?}: slide preserved");
+                assert_eq!(new.velocity, old.velocity, "{grid:?}: velocity preserved");
+                assert_eq!(new.length, old.length, "{grid:?}: length preserved");
+            }
+            for (old, new) in source.steps[source.len()..PATTERN_SLOTS]
+                .iter()
+                .zip(&after.steps[source.len()..PATTERN_SLOTS])
+            {
+                assert_eq!(new, old, "{grid:?}: a held step outside the bar moved");
+            }
+        }
+
+        // A hit held outside a narrower bar is left alone.
+        let mut wide = hit_pattern().with_grid(Grid::ThirtySecond);
+        wide.steps[20].hit(Drum::Clap, true);
+        let held = wide.steps[20];
+        let narrow = wide.with_grid(Grid::Sixteenth);
+        let after = randomised_hits(narrow, 9, 0.5);
+        assert_eq!(
+            (
+                after.steps[20].hits,
+                after.steps[20].accents,
+                after.steps[20].on
+            ),
+            (held.hits, held.accents, held.on),
+            "a hit outside the rolled bar must survive"
+        );
     }
 }

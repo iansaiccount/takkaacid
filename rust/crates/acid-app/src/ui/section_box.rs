@@ -1,8 +1,8 @@
 //! The shared geometry of the performance band's three bordered sections: `DEVICE`, `PATTERN` and `RANDOM`.
 //!
-//! Each section is one knob-column wide and two LFO boxes tall (312 × 112 design px), flush with the performance band
-//! and aligned under `ADSR` / `LFO1` / `LFO2` through [`layout::box_columns`]. The geometry is pure and does not consult
-//! the device kind: `DRUMS` keeps its old face, and its callers skip these sections themselves.
+//! Each section is one knob-column wide and two LFO boxes tall (312 × 112 design px), aligned under `ADSR` / `LFO1` /
+//! `LFO2` through [`layout::box_columns`]. Every face lays the row out in [`layout::drum_boxes`], the performance band
+//! above the action row.
 
 use eframe::egui::{Pos2, Rect, vec2};
 
@@ -30,6 +30,11 @@ impl Column {
     }
 }
 
+/// Design inset of a section's spare keys from its outer bottom: the bottom row's large keys are 42 design px tall
+/// centred in the 62 px shared row, so their bottom sits `(PERFORM_ROW_HEIGHT - DIAL_BAND_HEIGHT) / 2` (10) above the
+/// outer bottom, and the heading spares share that line.
+pub const SPARE_BOTTOM_INSET: f32 = (layout::PERFORM_ROW_HEIGHT - boxed::DIAL_BAND_HEIGHT) / 2.0;
+
 /// The furniture of one section.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Section {
@@ -47,9 +52,14 @@ pub struct Section {
     pub main_bottom: Rect,
 }
 
-/// Lay out one section inside the performance band.
+/// Lay out one section inside [`layout::drum_boxes`], the band every face shares.
 pub fn section(l: &layout::PanelLayout, column: Column) -> Section {
-    let band = l.perform_top.union(l.perform);
+    section_in(layout::drum_boxes(l), column)
+}
+
+/// Lay out one section inside `band`, a rectangle one performance band tall: the three columns derive their widths and
+/// rows from the band's own height, so the drum face's band can hand the same geometry to the three boxes.
+pub fn section_in(band: Rect, column: Column) -> Section {
     let unit = (band.height() / layout::PERFORM_BAND_HEIGHT).max(0.0);
     let gap = theme::GAP * unit;
     let columns = layout::box_columns(band);
@@ -72,7 +82,7 @@ pub fn section(l: &layout::PanelLayout, column: Column) -> Section {
         inner.min,
         Pos2::new(inner.left() + heading_width, inner.bottom()),
     );
-    let spares = boxed::spare_keys(outer, heading, unit);
+    let spares = boxed::spare_keys_at(outer, heading, unit, SPARE_BOTTOM_INSET);
     let box_unit = (outer.height() / (2.0 * boxed::BOX_HEIGHT)).max(0.0);
     let top_band = boxed::dial_band(Rect::from_min_size(
         outer.min,
@@ -126,14 +136,24 @@ mod tests {
             assert!((s.outer.left() - left).abs() < 0.05, "{column:?} left");
             assert!((s.outer.right() - right).abs() < 0.05, "{column:?} right");
             assert!((s.outer.width() - 312.0).abs() < 0.05, "{column:?} width");
-            assert!((s.outer.top() - 327.0).abs() < 0.05, "{column:?} top");
-            assert!((s.outer.bottom() - 439.0).abs() < 0.05, "{column:?} bottom");
+            assert!((s.outer.top() - 499.0).abs() < 0.05, "{column:?} top");
+            assert!((s.outer.bottom() - 611.0).abs() < 0.05, "{column:?} bottom");
             assert!((s.outer.height() - 112.0).abs() < 0.05, "{column:?} height");
             assert!(
                 (s.outer.left() - columns[index].left()).abs() < 0.05
                     && (s.outer.width() - columns[index].width()).abs() < 0.05,
                 "{column:?} does not align with its knob-band box"
             );
+        }
+    }
+
+    #[test]
+    fn every_section_uses_the_drum_boxes_band() {
+        let l = layout::layout(window(1.0));
+        for column in Column::ALL {
+            let s = section(&l, column);
+            let in_drum_band = section_in(layout::drum_boxes(&l), column);
+            assert_eq!(s, in_drum_band, "{column:?}");
         }
     }
 
@@ -197,12 +217,18 @@ mod tests {
             assert!(s.spares.iter().all(|spare| s.inner.contains_rect(*spare)));
             for spare in s.spares {
                 assert!(
-                    (spare.height() - 14.0).abs() < 0.05,
+                    (spare.height() - 18.0).abs() < 0.05,
                     "{column:?}: spare height"
                 );
                 assert!(
-                    (s.outer.bottom() - spare.bottom() - 4.0).abs() < 0.05,
-                    "{column:?}: spare bottom inset"
+                    (s.outer.bottom() - spare.bottom() - SPARE_BOTTOM_INSET).abs() < 0.05,
+                    "{column:?}: spare bottom inset is 10 design px"
+                );
+                // The bottom row's 42 px keys are centred in the 62 px shared row, so the spares bottom on their line.
+                let key_bottom = s.main_bottom.center().y + s.main_top.height() * 0.5;
+                assert!(
+                    (spare.bottom() - key_bottom).abs() < 0.05,
+                    "{column:?}: spare bottom aligns with the bottom-row key"
                 );
             }
             let width = (s.heading.width() - 2.0 * theme::GAP) / 3.0;
@@ -230,12 +256,18 @@ mod tests {
                         "{column:?}: spare height vs LFO"
                     );
                     assert!(
+                        (rows.lfo[0].area.bottom() - extra.bottom() - boxed::SPARE_BOTTOM_INSET)
+                            .abs()
+                            < 0.05,
+                        "{column:?}: the LFO spare keeps its 4 design px bottom inset"
+                    );
+                    assert!(
                         (s.outer.bottom()
                             - spare.bottom()
                             - (rows.lfo[0].area.bottom() - extra.bottom()))
                         .abs()
-                            < 0.05,
-                        "{column:?}: spare bottom inset vs LFO"
+                            > 1.5,
+                        "{column:?}: the section spare no longer shares the LFO's inset"
                     );
                 }
                 assert!(
@@ -243,6 +275,28 @@ mod tests {
                         < 0.05,
                     "{column:?}: heading column matches the LFO heading"
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn the_spares_align_with_the_bottom_row_keys_at_every_scale() {
+        assert!((SPARE_BOTTOM_INSET - 10.0).abs() < 0.01);
+        for factor in [0.65, 1.0, 1.6] {
+            let l = layout::layout(window(factor));
+            let band = l.perform_top.union(l.perform);
+            let rows = layout::perform_rows(band);
+            for column in Column::ALL {
+                let s = section(&l, column);
+                let unit = band.height() / layout::PERFORM_BAND_HEIGHT;
+                let key_height = boxed::DIAL_BAND_HEIGHT * unit;
+                let key_bottom = rows.shared.center().y + key_height * 0.5;
+                for spare in s.spares {
+                    assert!(
+                        (spare.bottom() - key_bottom).abs() < 0.05,
+                        "{column:?} at {factor}x: spare bottom vs bottom-row key"
+                    );
+                }
             }
         }
     }
@@ -296,6 +350,26 @@ mod tests {
                 assert!(s.outer.contains_rect(s.main_bottom));
                 assert!(!s.main_top.intersects(s.main_bottom));
             }
+        }
+    }
+
+    #[test]
+    fn section_in_lays_the_boxes_out_in_the_drum_band() {
+        let l = layout::layout(window(1.0));
+        let band = layout::drum_boxes(&l);
+        let expected = [(16.0, 328.0), (334.0, 646.0), (652.0, 964.0)];
+        for (index, column) in Column::ALL.into_iter().enumerate() {
+            let s = section_in(band, column);
+            let (left, right) = expected[index];
+            assert!((s.outer.left() - left).abs() < 0.05, "{column:?} left");
+            assert!((s.outer.right() - right).abs() < 0.05, "{column:?} right");
+            assert!((s.outer.width() - 312.0).abs() < 0.05, "{column:?} width");
+            assert!((s.outer.top() - 499.0).abs() < 0.05, "{column:?} top");
+            assert!((s.outer.bottom() - 611.0).abs() < 0.05, "{column:?} bottom");
+            assert!((s.outer.height() - 112.0).abs() < 0.05, "{column:?} height");
+            assert!(s.outer.contains_rect(s.main_top));
+            assert!(s.outer.contains_rect(s.main_bottom));
+            assert!(!s.main_top.intersects(s.main_bottom));
         }
     }
 

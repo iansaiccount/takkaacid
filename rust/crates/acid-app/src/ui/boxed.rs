@@ -6,7 +6,7 @@
 
 use eframe::egui::{self, Align2, FontId, Painter, Pos2, Rect, Response, Sense, Stroke, Ui, Vec2};
 
-use super::{knob, text, theme};
+use super::{knob, text, theme, transport};
 
 /// Design height of one boxed row; the mixer's band rows and the LFO/ADSR boxes share it.
 pub const BOX_HEIGHT: f32 = 56.0;
@@ -31,11 +31,14 @@ const LABEL_GAP: f32 = 8.0;
 /// Design inset of the heading text from its rect.
 const HEADING_INSET: f32 = 2.0;
 /// Design height of the spare keys under the heading (delay/compressor/vocoder).
-const SPARE_HEIGHT: f32 = 14.0;
-/// Design inset of the spare keys' bottom edge from the box's outer bottom, derived from the dial baseline the
-/// mixer and LFO boxes place their spares on.
-const SPARE_BOTTOM_INSET: f32 =
-    PAD - KNOB_DROP + 2.0 * KNOB_RADIUS_INSET - LABEL_GAP - SPARE_HEIGHT / 2.0;
+const SPARE_HEIGHT: f32 = 18.0;
+/// Design inset of the spare keys' bottom edge from the box's outer bottom for a mixer effects row or an LFO/ADSR box:
+/// `PAD + 1.0` (4), which keeps them inside the inner edge and clear of the heading text while the spare's height
+/// grows upward. The performance band's section boxes align their spares to the bottom row instead (a 10 design px
+/// inset), passing that to [`spare_key_at`]/[`spare_keys_at`].
+pub const SPARE_BOTTOM_INSET: f32 = PAD + 1.0;
+/// Design size of a boxed key's proportional legend.
+const KEY_LEGEND_SIZE: f32 = 10.0;
 
 /// The width of one of three equal columns across `area_width`, with the mixer's column gap.
 pub fn column_width(area_width: f32) -> f32 {
@@ -53,23 +56,46 @@ pub fn spare_width(heading_width: f32) -> f32 {
 }
 
 /// One spare key at `index` of three under a heading whose left edge is `left` and whose width is `heading_width`,
-/// for a box whose outer rect is `outer` and whose design unit is `unit`.
+/// for a box whose outer rect is `outer` and whose design unit is `unit`, bottoming `bottom_inset` design px above
+/// `outer.bottom()`.
 ///
-/// [`spare_keys`] builds its three from this, and a box that draws only one spare key at the same size and inset (the
-/// RANDOM box's MONO/POLY key) calls it with the heading width it shares with an LFO box.
-pub fn spare_key(outer: Rect, left: f32, heading_width: f32, unit: f32, index: usize) -> Rect {
+/// [`spare_keys_at`] builds its three from this, and a box that draws only one spare key at the same size (the RANDOM
+/// box's MONO/POLY key) calls it with the heading width it shares with an LFO box.
+pub fn spare_key_at(
+    outer: Rect,
+    left: f32,
+    heading_width: f32,
+    unit: f32,
+    index: usize,
+    bottom_inset: f32,
+) -> Rect {
     let height = SPARE_HEIGHT * unit;
     let width = spare_width(heading_width);
-    let bottom = outer.bottom() - SPARE_BOTTOM_INSET * unit;
+    let bottom = outer.bottom() - bottom_inset * unit;
     let top = bottom - height;
     let x = left + index as f32 * (width + theme::GAP);
     Rect::from_min_max(Pos2::new(x, top), Pos2::new(x + width, bottom))
 }
 
 /// The three small spare keys at the bottom-left of a box's heading column, for a box whose outer rect is `outer`,
-/// whose heading column is `heading` and whose design unit is `unit`.
-pub fn spare_keys(outer: Rect, heading: Rect, unit: f32) -> [Rect; 3] {
-    std::array::from_fn(|index| spare_key(outer, heading.left(), heading.width(), unit, index))
+/// whose heading column is `heading` and whose design unit is `unit`, bottoming `bottom_inset` design px above
+/// `outer.bottom()`.
+pub fn spare_keys_at(outer: Rect, heading: Rect, unit: f32, bottom_inset: f32) -> [Rect; 3] {
+    std::array::from_fn(|index| {
+        spare_key_at(
+            outer,
+            heading.left(),
+            heading.width(),
+            unit,
+            index,
+            bottom_inset,
+        )
+    })
+}
+
+/// The three small spare keys of an effects row or an LFO/ADSR box, at [`SPARE_BOTTOM_INSET`].
+fn spare_keys(outer: Rect, heading: Rect, unit: f32) -> [Rect; 3] {
+    spare_keys_at(outer, heading, unit, SPARE_BOTTOM_INSET)
 }
 
 /// The furniture of one boxed control row.
@@ -267,7 +293,18 @@ pub fn paint_knob(
     );
 }
 
-/// Paint one boxed key, lit or unlit, with its caption fitted to the key's width.
+/// A boxed key's caption font: the proportional legend at [`KEY_LEGEND_SIZE`] design px, shrunk just enough to fit
+/// the key's width exactly as the transport keys fit theirs.
+pub fn key_caption_font(painter: &Painter, rect: Rect, caption: &str, scale: f32) -> FontId {
+    transport::key_caption_font(
+        painter,
+        rect,
+        caption,
+        theme::legend(KEY_LEGEND_SIZE * scale),
+    )
+}
+
+/// Paint one boxed key, lit or unlit: the outlined key face with its caption fitted to the key's width.
 pub fn paint_key(
     painter: &Painter,
     rect: Rect,
@@ -289,25 +326,12 @@ pub fn paint_key_revealed(
     palette: &theme::Palette,
     mnemonic: Option<char>,
 ) {
-    painter.rect_filled(
-        rect,
-        theme::KEY_CORNER * scale,
-        if lit {
-            palette.led_on
-        } else {
-            palette.key_face
-        },
-    );
-    let font = fitted_font(
-        painter,
-        caption,
-        FontId::monospace(9.0 * scale),
-        rect.width().max(0.0),
-    );
+    theme::key_face(painter, rect, transport::key_scale(rect), lit, palette);
+    let font = key_caption_font(painter, rect, caption, scale);
     let colour = if lit {
         palette.lit_ink
     } else {
-        palette.raised_ink
+        palette.silkscreen
     };
     match mnemonic {
         Some(letter) if caption.contains(letter) => super::text::with_mnemonic(
@@ -327,6 +351,25 @@ pub fn paint_key_revealed(
             painter.text(rect.center(), Align2::CENTER_CENTER, caption, font, colour);
         }
     }
+}
+
+/// Paint a boxed key as unavailable: the unlit key face with its fitted legend greyed to `silkscreen_dim`.
+pub fn paint_key_disabled(
+    painter: &Painter,
+    rect: Rect,
+    caption: &str,
+    scale: f32,
+    palette: &theme::Palette,
+) {
+    theme::key_face(painter, rect, transport::key_scale(rect), false, palette);
+    let font = key_caption_font(painter, rect, caption, scale);
+    painter.text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        caption,
+        font,
+        palette.silkscreen_dim,
+    );
 }
 
 /// A boxed dial with the face's ordinary dial gestures: vertical drag (shift = fine), wheel, double-click to centre.
@@ -362,6 +405,75 @@ pub fn dial(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ui::transport;
+    use eframe::egui::{self, Color32, Shape};
+
+    fn rect_shapes(shapes: &[Shape]) -> Vec<(Rect, Color32, Stroke)> {
+        fn walk(shape: &Shape, out: &mut Vec<(Rect, Color32, Stroke)>) {
+            match shape {
+                Shape::Rect(rect) => out.push((rect.rect, rect.fill, rect.stroke)),
+                Shape::Vec(shapes) => shapes.iter().for_each(|shape| walk(shape, out)),
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        shapes.iter().for_each(|shape| walk(shape, &mut out));
+        out
+    }
+
+    fn text_shapes(shapes: &[Shape]) -> Vec<(String, egui::FontId, Color32, Rect)> {
+        fn walk(shape: &Shape, out: &mut Vec<(String, egui::FontId, Color32, Rect)>) {
+            match shape {
+                Shape::Text(text) => out.push((
+                    text.galley.text().to_string(),
+                    text.galley.job.sections[0].format.font_id.clone(),
+                    text.fallback_color,
+                    text.galley.rect.translate(text.pos.to_vec2()),
+                )),
+                Shape::Vec(shapes) => shapes.iter().for_each(|shape| walk(shape, out)),
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        shapes.iter().for_each(|shape| walk(shape, &mut out));
+        out
+    }
+
+    fn line_shapes(shapes: &[Shape]) -> Vec<(Pos2, Pos2, Stroke)> {
+        fn walk(shape: &Shape, out: &mut Vec<(Pos2, Pos2, Stroke)>) {
+            match shape {
+                Shape::LineSegment { points, stroke } => out.push((points[0], points[1], *stroke)),
+                Shape::Vec(shapes) => shapes.iter().for_each(|shape| walk(shape, out)),
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        shapes.iter().for_each(|shape| walk(shape, &mut out));
+        out
+    }
+
+    /// Paint one boxed key and return every shape it drew. Two frames, because egui's first frame warms the fonts
+    /// before layout measures a caption.
+    fn painted(run: impl Fn(&Painter)) -> Vec<Shape> {
+        let ctx = egui::Context::default();
+        let mut shapes = Vec::new();
+        for _ in 0..2 {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(200.0, 200.0))),
+                    ..Default::default()
+                },
+                |ui| run(ui.painter()),
+            );
+            output.textures_delta.clear();
+            shapes = output
+                .shapes
+                .into_iter()
+                .map(|clipped| clipped.shape)
+                .collect();
+        }
+        shapes
+    }
 
     #[test]
     fn a_box_has_the_effect_row_geometry() {
@@ -407,5 +519,185 @@ mod tests {
         // A 312 x 56 box is exactly the mixer's column by row height.
         assert!((column_width(948.0) - cell.width()).abs() < 0.01);
         assert!((cell.height() - BOX_HEIGHT).abs() < 0.01);
+    }
+
+    #[test]
+    fn the_spare_keys_are_18_design_px_high_four_above_the_box_bottom() {
+        assert!((SPARE_HEIGHT - 18.0).abs() < 0.01);
+        for unit in [0.65, 1.0, 1.6] {
+            let outer = Rect::from_min_size(
+                Pos2::new(10.0, 20.0),
+                egui::vec2(312.0 * unit, BOX_HEIGHT * unit),
+            );
+            let heading = rects(outer).heading;
+            for index in 0..3 {
+                let key = spare_key_at(
+                    outer,
+                    heading.left(),
+                    heading.width(),
+                    unit,
+                    index,
+                    SPARE_BOTTOM_INSET,
+                );
+                assert!((key.height() - SPARE_HEIGHT * unit).abs() < 0.01);
+                assert!(
+                    (outer.bottom() - key.bottom() - 4.0 * unit).abs() < 0.01,
+                    "the spare keeps a 4 design px bottom inset at {unit}x"
+                );
+                assert!(
+                    (key.top() - (outer.bottom() - 22.0 * unit)).abs() < 0.01,
+                    "the extra height grows upward, to 34 design px from the box top at {unit}x"
+                );
+            }
+            if (unit - 1.0).abs() < 0.001 {
+                let width = spare_width(heading.width());
+                assert!((width - 26.6).abs() < 0.05, "spare width {width}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_spare_key_bottoms_the_requested_design_inset_above_the_box() {
+        for unit in [0.65, 1.0, 1.6] {
+            let outer = Rect::from_min_size(
+                Pos2::new(10.0, 20.0),
+                egui::vec2(312.0 * unit, BOX_HEIGHT * unit),
+            );
+            let heading = rects(outer).heading;
+            for inset in [4.0, 10.0] {
+                for key in spare_keys_at(outer, heading, unit, inset) {
+                    assert!((key.height() - SPARE_HEIGHT * unit).abs() < 0.01);
+                    assert!(
+                        (outer.bottom() - key.bottom() - inset * unit).abs() < 0.01,
+                        "the spare bottoms {inset} design px above the box at {unit}x"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_boxed_key_paints_the_outlined_key_face_and_a_proportional_ten_px_legend() {
+        let palette = &theme::BLACK;
+        let rect = Rect::from_min_size(Pos2::new(10.0, 20.0), egui::vec2(80.0, 18.0));
+        let key_scale = transport::key_scale(rect);
+        for lit in [false, true] {
+            let shapes = painted(|painter| paint_key(painter, rect, "COPY", lit, 1.0, palette));
+            let drawn = rect_shapes(&shapes);
+            let fill = drawn
+                .iter()
+                .find(|(shape, fill, _)| *shape == rect && *fill != Color32::TRANSPARENT)
+                .map(|(_, fill, _)| *fill)
+                .expect("the boxed key face");
+            let stroke = drawn
+                .iter()
+                .find(|(shape, _, stroke)| *shape == rect && stroke.width > 0.0)
+                .map(|(_, _, stroke)| *stroke)
+                .expect("the boxed key outline");
+            assert_eq!(
+                fill,
+                if lit {
+                    palette.panel_raised
+                } else {
+                    palette.key_face
+                },
+                "the outlined key face: lit is panel_raised, unlit is key_face"
+            );
+            assert_eq!(stroke.color, palette.silkscreen_dim, "silkscreen outline");
+            assert!((stroke.width - key_scale).abs() < 0.01);
+            let (_, font, colour, _) = text_shapes(&shapes)
+                .into_iter()
+                .find(|(text, ..)| text == "COPY")
+                .expect("COPY legend");
+            assert_eq!(font.family, egui::FontFamily::Proportional);
+            assert!(
+                (font.size - 10.0).abs() < 0.01,
+                "the legend is 10 design px when it fits: {}",
+                font.size
+            );
+            assert_eq!(
+                colour,
+                if lit {
+                    palette.lit_ink
+                } else {
+                    palette.silkscreen
+                }
+            );
+        }
+
+        // A caption wider than its key shrinks to fit, never spills past the face.
+        let narrow = Rect::from_min_size(Pos2::new(10.0, 20.0), egui::vec2(26.6, 18.0));
+        let shapes = painted(|painter| paint_key(painter, narrow, "REVERSE", false, 1.0, palette));
+        let (_, font, _, drawn) = text_shapes(&shapes)
+            .into_iter()
+            .find(|(text, ..)| text == "REVERSE")
+            .expect("REVERSE legend");
+        assert!(
+            font.size < 10.0,
+            "a long caption shrinks to fit: {}",
+            font.size
+        );
+        assert!(
+            drawn.width() <= narrow.width() - 2.0 * transport::key_scale(narrow) + 0.05,
+            "the fitted legend stays inside the key: {} in {}",
+            drawn.width(),
+            narrow.width()
+        );
+    }
+
+    #[test]
+    fn a_disabled_boxed_key_paints_silkscreen_dim_on_the_unlit_face() {
+        let palette = &theme::BLACK;
+        let rect = Rect::from_min_size(Pos2::new(10.0, 20.0), egui::vec2(80.0, 18.0));
+        let shapes = painted(|painter| paint_key_disabled(painter, rect, "PASTE", 1.0, palette));
+        let drawn = rect_shapes(&shapes);
+        let fill = drawn
+            .iter()
+            .find(|(shape, fill, _)| *shape == rect && *fill != Color32::TRANSPARENT)
+            .map(|(_, fill, _)| *fill)
+            .expect("the disabled key face");
+        let stroke = drawn
+            .iter()
+            .find(|(shape, _, stroke)| *shape == rect && stroke.width > 0.0)
+            .map(|(_, _, stroke)| *stroke)
+            .expect("the disabled key outline");
+        assert_eq!(fill, palette.key_face, "a disabled key stays unlit");
+        assert_eq!(stroke.color, palette.silkscreen_dim, "and outlined");
+        let (_, font, colour, _) = text_shapes(&shapes)
+            .into_iter()
+            .find(|(text, ..)| text == "PASTE")
+            .expect("PASTE legend");
+        assert_eq!(colour, palette.silkscreen_dim);
+        assert_eq!(font.family, egui::FontFamily::Proportional);
+        assert!((font.size - 10.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn a_revealed_mnemonic_underlines_in_the_key_ink_on_a_boxed_key() {
+        let palette = &theme::BLACK;
+        let rect = Rect::from_min_size(Pos2::new(10.0, 20.0), egui::vec2(80.0, 18.0));
+        for lit in [false, true] {
+            let shapes = painted(|painter| {
+                paint_key_revealed(painter, rect, "COPY", lit, 1.0, palette, Some('C'))
+            });
+            assert!(
+                text_shapes(&shapes).iter().any(|(text, ..)| text == "COPY"),
+                "the revealed caption still prints"
+            );
+            let ink = if lit {
+                palette.lit_ink
+            } else {
+                palette.led_accent
+            };
+            assert!(
+                line_shapes(&shapes).iter().any(|(start, end, stroke)| {
+                    stroke.color == ink
+                        && rect.contains(*start)
+                        && rect.contains(*end)
+                        && (start.y - end.y).abs() < 0.01
+                }),
+                "the mnemonic underline uses the key ink"
+            );
+        }
     }
 }

@@ -955,6 +955,11 @@ pub struct SharedState {
     /// This drum machine's selected voice, `Drum::index()` as a byte. A drum face reads and writes this atomic as the
     /// one truth, so a channel-routed controller on an unselected drum machine changes the voice its dials target.
     pub drum_voice: AtomicU8,
+    /// The drum machine's performance mapping, four bits per trigger row: entry `i` is the voice a hit on row `i`
+    /// plays. Runtime state only, default identity, never saved.
+    pub drum_swap: AtomicU64,
+    /// Whether the drum machine's `SWAP` mode is on. Runtime state only; a lit `SWAP` key toggles it without dirtying.
+    pub drum_swap_mode: AtomicBool,
     /// Latest-value drum dial edits from the MIDI thread, one mailbox per dial. Packed as valid bit, captured voice and
     /// the `f32` value's bits; the UI thread drains them through `kits::edit` because the MIDI thread may not clone a kit.
     pub drum_dial_requests: [AtomicU64; Dial::COUNT],
@@ -968,6 +973,19 @@ pub struct SharedState {
     /// The rack's song runtime: the compiled arrangement snapshot, playback source and song playhead.
     pub song: Arc<crate::song::SongRuntime>,
     pub status: Mutex<AudioStatus>,
+}
+
+/// Bits one trigger row's mapped voice takes in [`SharedState::drum_swap`]: sixteen voices fit four bits each.
+const DRUM_MAPPING_BITS: usize = 4;
+const DRUM_MAPPING_MASK: u64 = (1 << DRUM_MAPPING_BITS) - 1;
+
+/// The identity mapping packed for [`SharedState::drum_swap`]: trigger row `i` plays `Drum::ALL[i]`.
+fn drum_identity_mapping() -> u64 {
+    let mut packed = 0u64;
+    for (slot, drum) in Drum::identity_mapping().iter().enumerate() {
+        packed |= u64::from(drum.index() as u8) << (slot * DRUM_MAPPING_BITS);
+    }
+    packed
 }
 
 impl SharedState {
@@ -1187,6 +1205,8 @@ impl SharedState {
             lfos: std::array::from_fn(|_| LfoParams::new(Setting::default())),
             zone: AtomicU8::new(0),
             drum_voice: AtomicU8::new(Drum::Kick.index() as u8),
+            drum_swap: AtomicU64::new(drum_identity_mapping()),
+            drum_swap_mode: AtomicBool::new(false),
             drum_mute,
             drum_dial_requests: std::array::from_fn(|_| AtomicU64::new(0)),
             drum_filter_request: AtomicU64::new(0),
@@ -2139,6 +2159,40 @@ impl SharedState {
         self.drum_voice.store(drum.index() as u8, Ordering::Relaxed);
     }
 
+    /// The drum machine's trigger-row to voice mapping, in `Drum::ALL` row order. Default identity.
+    pub fn drum_mapping(&self) -> [Drum; Drum::ALL.len()] {
+        let packed = self.drum_swap.load(Ordering::Relaxed);
+        std::array::from_fn(|slot| {
+            let index = ((packed >> (slot * DRUM_MAPPING_BITS)) & DRUM_MAPPING_MASK) as usize;
+            Drum::ALL.get(index).copied().unwrap_or(Drum::Kick)
+        })
+    }
+
+    /// Replace the drum machine's trigger-row to voice mapping. Runtime state only; not saved.
+    pub fn set_drum_mapping(&self, mapping: [Drum; Drum::ALL.len()]) {
+        let mut packed = 0u64;
+        for (slot, drum) in mapping.iter().enumerate() {
+            packed |= u64::from(drum.index() as u8) << (slot * DRUM_MAPPING_BITS);
+        }
+        self.drum_swap.store(packed, Ordering::Relaxed);
+    }
+
+    /// Restore the drum machine's identity mapping, leaving `SWAP` mode as set.
+    pub fn reset_drum_swap(&self) {
+        self.drum_swap
+            .store(drum_identity_mapping(), Ordering::Relaxed);
+    }
+
+    /// Whether the drum machine's `SWAP` performance mode is on.
+    pub fn drum_swap_mode(&self) -> bool {
+        self.drum_swap_mode.load(Ordering::Relaxed)
+    }
+
+    /// Set the drum machine's `SWAP` performance mode. Runtime state only; not saved and does not dirty.
+    pub fn set_drum_swap_mode(&self, on: bool) {
+        self.drum_swap_mode.store(on, Ordering::Relaxed);
+    }
+
     /// Leave the latest dial value for the UI thread's kit edit seam, capturing the selected voice at message time.
     pub fn request_drum_dial(&self, voice: Drum, dial: Dial, value: f32) {
         let packed = DRUM_REQUEST_VALID
@@ -2869,6 +2923,39 @@ mod tests {
                 .is_none(),
             "the table refuses when full"
         );
+    }
+
+    #[test]
+    fn the_drum_mapping_defaults_to_identity_and_packs_every_voice_exactly() {
+        let state = SharedState::new();
+        assert_eq!(
+            state.drum_mapping(),
+            Drum::ALL,
+            "a fresh drum machine plays each trigger row as its own voice"
+        );
+        assert!(!state.drum_swap_mode(), "SWAP starts off");
+
+        // A permutation that moves every row, so a packer that drops or shifts one entry cannot pass.
+        let mut mapping = Drum::ALL;
+        mapping.rotate_left(5);
+        state.set_drum_mapping(mapping);
+        assert_eq!(
+            state.drum_mapping(),
+            mapping,
+            "all sixteen four-bit entries round-trip through the packing"
+        );
+
+        state.set_drum_swap_mode(true);
+        assert!(state.drum_swap_mode());
+        state.reset_drum_swap();
+        assert_eq!(
+            state.drum_mapping(),
+            Drum::ALL,
+            "RESET restores the identity mapping"
+        );
+        assert!(state.drum_swap_mode(), "RESET leaves SWAP mode as set");
+        state.set_drum_swap_mode(false);
+        assert!(!state.drum_swap_mode());
     }
 
     #[test]

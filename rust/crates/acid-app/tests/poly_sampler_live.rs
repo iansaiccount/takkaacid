@@ -5,14 +5,14 @@ use std::sync::Arc;
 use acid_app::clipboard::{self, Clip};
 use acid_app::device::{DeviceKind, Request, Scheme, Transport};
 use acid_app::state::SharedState;
-use acid_app::ui::layout::{layout, roll_area, scale};
+use acid_app::ui::layout::{drum_boxes, layout, roll_area, roll_preview_band, scale, step_cells};
 use acid_app::ui::random_box;
 use acid_app::ui::sample_stretch;
 use acid_app::ui::strip::StripCell;
-use acid_app::ui::switches::{self, Switch};
 use acid_app::ui::theme;
 use acid_app::ui::{
-    PanelState, device_box, dispatch, drum_panel, edit, panel, pattern_box, roll, transport,
+    PanelState, bottom_row, device_box, dispatch, drum_panel, edit, panel, pattern_box, roll,
+    section_box,
 };
 use acid_core::bank::PatternBank;
 use acid_core::pattern::{DEFAULT_VELOCITY, Grid, Note, PATTERN_SLOTS, Pattern, Step};
@@ -133,16 +133,19 @@ fn roll_switch_appears_only_on_a_poly_sampler() {
     let output = paint(&ctx, &mut poly, &poly_shared);
     assert!(
         painted_text(&output).iter().any(|text| text == "ROLL"),
-        "a poly sampler's switch row shows ROLL: {:?}",
+        "a poly sampler's bottom row shows ROLL: {:?}",
         painted_text(&output)
     );
 
     let (mut acid, acid_shared) = face(DeviceKind::Acid);
     let output = paint(&ctx, &mut acid, &acid_shared);
     assert!(
-        !painted_text(&output).iter().any(|text| text == "ROLL"),
-        "the 303 face has no ROLL key"
+        painted_text(&output).iter().any(|text| text == "ROLL"),
+        "the 303 face still draws ROLL, greyed out"
     );
+    let at = bottom_row::cell(layout(screen()).actions, bottom_row::Action::Roll).center();
+    click(&ctx, &mut acid, &acid_shared, at);
+    assert!(!acid.roll, "the disabled ROLL does nothing on the 303");
 }
 
 #[test]
@@ -151,8 +154,8 @@ fn roll_mode_swaps_the_middle_bands_and_alternates_with_mix() {
     let (mut panel, shared) = face(DeviceKind::PolySampler);
     shared.set_pattern(note_pattern());
     let l = layout(screen());
-    let roll_at = switches::cell(DeviceKind::PolySampler, l.switches, Switch::Roll).center();
-    let mix_at = switches::cell(DeviceKind::PolySampler, l.switches, Switch::Mix).center();
+    let roll_at = bottom_row::cell(l.actions, bottom_row::Action::Roll).center();
+    let mix_at = bottom_row::cell(l.actions, bottom_row::Action::Mix).center();
 
     let before = painted_text(&paint(&ctx, &mut panel, &shared));
     assert!(
@@ -190,6 +193,64 @@ fn roll_mode_swaps_the_middle_bands_and_alternates_with_mix() {
 }
 
 #[test]
+fn the_boxes_stay_painted_and_interactive_while_the_roll_is_open() {
+    let ctx = Context::default();
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
+    shared.set_pattern(note_pattern());
+    open_roll(&ctx, &mut panel, &shared);
+    assert!(panel.roll, "the roll editor is open");
+    let l = layout(screen());
+    let output = paint(&ctx, &mut panel, &shared);
+
+    // The three boxes stay painted in the band below the roll area, titles in their headings.
+    let placed = painted_text_rects(&output);
+    for (column, title) in [
+        (section_box::Column::Device, "DEVICE"),
+        (section_box::Column::Pattern, "PATTERN"),
+        (section_box::Column::Random, "RANDOM"),
+    ] {
+        let s = section_box::section(&l, column);
+        assert!(
+            placed
+                .iter()
+                .any(|(rect, text)| text == title && s.heading.contains_rect(*rect)),
+            "{title} title is not painted while the roll is open: {placed:?}"
+        );
+    }
+
+    // The boxes stay hit-testable: PATTERN's GRID arrow, RANDOM's REPEAT RANDOM and DEVICE's transpose arrow all
+    // answer a click while the roll is up.
+    let pattern = pattern_box::layout(&l, DeviceKind::PolySampler);
+    assert_eq!(shared.pattern().grid, Grid::Sixteenth);
+    click(&ctx, &mut panel, &shared, pattern.grid_up.center());
+    assert_eq!(
+        shared.pattern().grid,
+        Grid::ThirtySecond,
+        "GRID is clickable while the roll is open"
+    );
+    assert!(panel.roll, "the roll stays open");
+
+    let random = random_box::layout(&l, DeviceKind::PolySampler);
+    let before_repeat = shared.repeat_random();
+    click(&ctx, &mut panel, &shared, random.repeat_random.center());
+    assert_eq!(
+        shared.repeat_random(),
+        !before_repeat,
+        "REPEAT RANDOM is clickable while the roll is open"
+    );
+
+    let device = device_box::layout(&l);
+    panel.transport_request = None;
+    click(&ctx, &mut panel, &shared, device.trans_up.center());
+    assert_eq!(
+        panel.transport_request,
+        Some(acid_app::ui::transport::Request::Transpose(1)),
+        "transpose is clickable while the roll is open"
+    );
+    assert!(panel.roll, "the roll is still open");
+}
+
+#[test]
 fn the_face_without_roll_draws_the_preview_and_no_step_keys() {
     let ctx = Context::default();
     let (mut panel, shared) = face(DeviceKind::PolySampler);
@@ -218,6 +279,61 @@ fn the_face_without_roll_draws_the_preview_and_no_step_keys() {
             .any(|(rect, text)| l.steps.contains(rect.center())
                 && text.chars().all(|c| c.is_ascii_digit())),
         "the mini preview has no step numbers"
+    );
+}
+
+#[test]
+fn the_mini_preview_fills_the_band_between_the_knobs_and_the_boxes_with_equal_gaps() {
+    let ctx = Context::default();
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
+    shared.set_pattern(note_pattern());
+    let output = paint(&ctx, &mut panel, &shared);
+    let l = layout(screen());
+    let factor = l.panel.height() / theme::DESIGN_SIZE.y;
+    let preview = roll_preview_band(&l);
+    let top_gap = (preview.top() - l.knobs.area.bottom()) / factor;
+    let bottom_gap = (drum_boxes(&l).top() - preview.bottom()) / factor;
+    assert!((top_gap - 10.0).abs() < 0.05, "preview top gap: {top_gap}");
+    assert!(
+        (bottom_gap - 10.0).abs() < 0.05,
+        "preview bottom gap: {bottom_gap}"
+    );
+    assert!(
+        (top_gap - bottom_gap).abs() < 0.05,
+        "the preview's top and bottom gaps differ: {top_gap} vs {bottom_gap}"
+    );
+    assert!((preview.height() / factor - 164.0).abs() < 0.05);
+    assert!((preview.left() - l.knobs.area.left()).abs() < 0.01);
+    assert!((preview.right() - l.knobs.area.right()).abs() < 0.01);
+    assert!(
+        painted_rects(&output)
+            .iter()
+            .any(|(rect, colour)| *colour == theme::BLACK.well && *rect == preview),
+        "the preview paints its well over the full taller band"
+    );
+
+    // The monophonic step keyboard keeps the shorter `l.steps` band.
+    let (mut mono, mono_shared) = face(DeviceKind::Sampler);
+    let mono_output = paint(&ctx, &mut mono, &mono_shared);
+    let cells = step_cells(l.steps, mono.pattern.len());
+    let keycaps = painted_rects(&mono_output)
+        .iter()
+        .filter(|(rect, colour)| {
+            *colour == theme::BLACK.white_key && cells.iter().any(|cell| cell.contains_rect(*rect))
+        })
+        .count();
+    assert_eq!(
+        keycaps,
+        cells.len(),
+        "the mono step keyboard draws one keycap per step inside l.steps"
+    );
+    assert!(
+        !painted_rects(&mono_output).iter().any(|(rect, colour)| {
+            *colour == theme::BLACK.white_key
+                && rect.center().y > preview.top()
+                && rect.center().y < l.steps.top()
+        }),
+        "no mono step key reaches into the taller preview band above l.steps"
     );
 }
 
@@ -1194,7 +1310,9 @@ fn grid_narrowing_holds_poly_notes_and_reports_the_note_count() {
         .expect("room");
     shared.set_pattern(Arc::new(source));
     let l = layout(screen());
-    let at = transport::cell(l.transport, transport::Cell::Grid).center();
+    let at = pattern_box::layout(&l, DeviceKind::PolySampler)
+        .grid_up
+        .center();
 
     click(&ctx, &mut panel, &shared, at);
 
@@ -1227,7 +1345,9 @@ fn widening_brings_held_poly_notes_back() {
         .expect("room for a note outside the triplet bar");
     shared.set_pattern(Arc::new(source));
     let l = layout(screen());
-    let at = transport::cell(l.transport, transport::Cell::Grid).center();
+    let at = pattern_box::layout(&l, DeviceKind::PolySampler)
+        .grid_up
+        .center();
 
     click(&ctx, &mut panel, &shared, at);
 
@@ -1414,8 +1534,7 @@ fn a_poly_sampler_mutes_and_pans_in_the_mixer() {
     };
     let screen = design_screen();
     let l = layout(screen);
-    let strips =
-        mixer_panel::strip_rects(acid_app::ui::layout::mixer_areas(l.knobs.area).strips, 1);
+    let strips = mixer_panel::strip_rects(acid_app::ui::layout::mixer_areas(&l).strips, 1);
     let strip = &strips[0];
 
     click_in(
@@ -1877,12 +1996,7 @@ fn a_cancelled_card_roll_or_device_change_writes_no_partial_chord() {
             &shared,
             vec![key_press(Key::A, plain), key_press(Key::D, plain)],
         );
-        let roll_at = switches::cell(
-            DeviceKind::PolySampler,
-            layout(screen()).switches,
-            Switch::Roll,
-        )
-        .center();
+        let roll_at = bottom_row::cell(layout(screen()).actions, bottom_row::Action::Roll).center();
         click(&ctx, &mut panel, &shared, roll_at);
         assert!(!panel.roll);
         run_on(
@@ -1958,13 +2072,18 @@ fn the_len_selector_cycles_the_length_and_new_chord_notes_use_it() {
         painted.iter().any(|text| text == "LEN"),
         "the roll header paints the LEN caption: {painted:?}"
     );
-    let well_bars = |output: &FullOutput| {
-        painted_rects(output)
+    let well_text = |output: &FullOutput| -> Vec<String> {
+        painted_text_rects(output)
             .into_iter()
             .filter(|(rect, _)| len.display.contains(rect.center()))
-            .count()
+            .map(|(_, text)| text)
+            .collect()
     };
-    let bars_one = well_bars(&first);
+    let text_one = well_text(&first);
+    assert!(
+        text_one.iter().any(|text| text == "01"),
+        "the LEN well paints 01: {text_one:?}"
+    );
     let words = hover(&ctx, &mut panel, &shared, screen(), len.display.center());
     assert!(
         words.iter().any(|line| line.contains("LEN")),
@@ -1978,10 +2097,14 @@ fn the_len_selector_cycles_the_length_and_new_chord_notes_use_it() {
     click(&ctx, &mut panel, &shared, len.up.center());
     assert_eq!(panel.roll_step_length, 2);
     let second = paint(&ctx, &mut panel, &shared);
-    assert_ne!(
-        bars_one,
-        well_bars(&second),
-        "the seven-segment well repaints when LEN changes"
+    let text_two = well_text(&second);
+    assert!(
+        text_two.iter().any(|text| text == "02"),
+        "the LEN well repaints 02 when LEN changes: {text_two:?}"
+    );
+    assert!(
+        !text_two.iter().any(|text| text == "01"),
+        "the old LEN value is gone: {text_two:?}"
     );
     click(&ctx, &mut panel, &shared, len.up.center());
     assert_eq!(panel.roll_step_length, 4);
@@ -2404,9 +2527,9 @@ fn closing_the_roll_clears_its_undo_history() {
     let (mut panel, shared) = face(DeviceKind::PolySampler);
     shared.set_pattern(Arc::new(Pattern::empty()));
     let l = layout(screen());
-    let roll_at = switches::cell(DeviceKind::PolySampler, l.switches, Switch::Roll).center();
-    let mix_at = switches::cell(DeviceKind::PolySampler, l.switches, Switch::Mix).center();
-    let save_at = switches::cell(DeviceKind::PolySampler, l.switches, Switch::Save).center();
+    let roll_at = bottom_row::cell(l.actions, bottom_row::Action::Roll).center();
+    let mix_at = bottom_row::cell(l.actions, bottom_row::Action::Mix).center();
+    let save_at = bottom_row::cell(l.actions, bottom_row::Action::Save).center();
     open_roll(&ctx, &mut panel, &shared);
     let (r, columns) = roll_geometry(&panel);
     let low = panel.roll_low;
@@ -2533,12 +2656,15 @@ fn grid_and_paste_while_the_roll_is_open_are_undoable() {
         .unwrap();
     shared.set_pattern(Arc::new(original));
     open_roll(&ctx, &mut panel, &shared);
-    let l = layout(screen());
-    let grid_at = transport::cell(l.transport, transport::Cell::Grid).center();
     let before_grid = *shared.pattern();
 
-    click(&ctx, &mut panel, &shared, grid_at);
+    // The roll takes over the knob and step bands; the PATTERN box stays up in the band below, so its GRID arrow
+    // is directly clickable while the roll is open.
+    let l = layout(screen());
+    let pattern = pattern_box::layout(&l, DeviceKind::PolySampler);
+    click(&ctx, &mut panel, &shared, pattern.grid_up.center());
     assert_eq!(shared.pattern().grid, Grid::ThirtySecond);
+
     panel.selected = 20;
     press_ctrl_z(&mut panel, &shared);
     assert_eq!(*shared.pattern(), before_grid, "GRID undoes");
@@ -2686,8 +2812,8 @@ fn the_poly_sampler_face_has_a_stretch_key() {
     let (mut panel, shared) = face(DeviceKind::PolySampler);
     let ctx = Context::default();
     let l = layout(screen());
-    let stretch = sample_stretch::stretch_cell(&l, DeviceKind::PolySampler);
-    let device = device_box::layout(&l, DeviceKind::PolySampler);
+    let stretch = sample_stretch::stretch_cell(&l);
+    let device = device_box::layout(&l);
     let top = device_box::key_cells(&device, 2);
     let b = random_box::layout(&l, DeviceKind::PolySampler);
 
@@ -2760,9 +2886,9 @@ fn the_poly_sampler_face_has_a_quality_key() {
     let ctx = Context::default();
     let screen = screen();
     let l = layout(screen);
-    let quality = sample_stretch::quality_cell(&l, DeviceKind::PolySampler);
-    let stretch = sample_stretch::stretch_cell(&l, DeviceKind::PolySampler);
-    let device = device_box::layout(&l, DeviceKind::PolySampler);
+    let quality = sample_stretch::quality_cell(&l);
+    let stretch = sample_stretch::stretch_cell(&l);
+    let device = device_box::layout(&l);
     let top = device_box::key_cells(&device, 2);
     let b = random_box::layout(&l, DeviceKind::PolySampler);
 
@@ -2894,7 +3020,7 @@ fn the_poly_sampler_quality_key_is_not_learnable() {
     let screen = screen();
     let l = layout(screen);
     let s = scale(screen);
-    let quality = sample_stretch::quality_cell(&l, DeviceKind::PolySampler);
+    let quality = sample_stretch::quality_cell(&l);
     let target_colour = theme::palette(Scheme::Black).learn_target;
 
     assert_eq!(

@@ -133,6 +133,32 @@ pub fn knob(
     diameter: f32,
     p: &theme::Palette,
 ) -> Response {
+    knob_in(ui, id, label, value, diameter, p, true)
+}
+
+/// A dial drawn disabled: its face and caption are dimmed, its value arc is unlit, and drag, click and wheel are
+/// ignored. The value is still painted, so a stored density a controller can write shows through the grey dial.
+pub fn knob_disabled(
+    ui: &mut egui::Ui,
+    id: egui::Id,
+    label: &str,
+    value: f32,
+    diameter: f32,
+    p: &theme::Palette,
+) -> Response {
+    let mut held = value;
+    knob_in(ui, id, label, &mut held, diameter, p, false)
+}
+
+fn knob_in(
+    ui: &mut egui::Ui,
+    id: egui::Id,
+    label: &str,
+    value: &mut f32,
+    diameter: f32,
+    p: &theme::Palette,
+    enabled: bool,
+) -> Response {
     let label_height = label_height(diameter);
     let (rect, _) = ui.allocate_exact_size(
         egui::vec2(diameter, diameter + label_height),
@@ -140,29 +166,41 @@ pub fn knob(
     );
     // The caller owns the identity, so seven knobs in a row stay distinguishable.
     // Click and drag: a drag-only sense never reports `double_clicked`, so double-click to centre would be dead.
-    let response = ui.interact(rect, id, egui::Sense::click_and_drag());
+    // A disabled knob only watches hover, so a face drag, click or wheel cannot move it.
+    let sense = if enabled {
+        egui::Sense::click_and_drag()
+    } else {
+        egui::Sense::hover()
+    };
+    let response = ui.interact(rect, id, sense);
     let center = Pos2::new(rect.center().x, rect.top() + diameter / 2.0);
 
-    if response.dragged() {
-        let fine = ui.input(|i| i.modifiers.shift);
-        *value = value_from_drag(*value, response.drag_delta().y, fine);
-    }
-    if response.hovered() {
-        let scroll = ui.input(|i| i.smooth_scroll_delta.y);
-        if scroll != 0.0 {
-            *value = (*value + scroll * 0.002).clamp(0.0, 1.0);
+    if enabled {
+        if response.dragged() {
+            let fine = ui.input(|i| i.modifiers.shift);
+            *value = value_from_drag(*value, response.drag_delta().y, fine);
         }
-        ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
-    }
-    if response.double_clicked() {
-        *value = 0.5;
+        if response.hovered() {
+            let scroll = ui.input(|i| i.smooth_scroll_delta.y);
+            if scroll != 0.0 {
+                *value = (*value + scroll * 0.002).clamp(0.0, 1.0);
+            }
+            ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
+        }
+        if response.double_clicked() {
+            *value = 0.5;
+        }
     }
 
     let painter = ui.painter();
     let radius = diameter / 2.0;
     let line = (radius * 0.12).max(2.0);
     painter.circle_filled(center, radius, p.well);
-    painter.circle_filled(center, radius * 0.86, p.panel_raised);
+    painter.circle_filled(
+        center,
+        radius * 0.86,
+        if enabled { p.panel_raised } else { p.panel },
+    );
     painter.circle_stroke(center, radius * 0.58, egui::Stroke::new(line, p.panel));
     painter.add(egui::Shape::line(
         arc_points(center, radius * 0.95, 1.0),
@@ -170,7 +208,10 @@ pub fn knob(
     ));
     let lit = arc_points(center, radius * 0.95, *value);
     if lit.len() > 1 {
-        painter.add(egui::Shape::line(lit, egui::Stroke::new(line, p.led_on)));
+        painter.add(egui::Shape::line(
+            lit,
+            egui::Stroke::new(line, if enabled { p.led_on } else { p.led_off }),
+        ));
     }
     let angle = angle_for(*value);
     painter.line_segment(
@@ -178,14 +219,25 @@ pub fn knob(
             arc_point(center, radius * 0.30, angle),
             arc_point(center, radius * 0.80, angle),
         ],
-        egui::Stroke::new(line, p.raised_ink),
+        egui::Stroke::new(
+            line,
+            if enabled {
+                p.raised_ink
+            } else {
+                p.silkscreen_dim
+            },
+        ),
     );
     painter.text(
         Pos2::new(rect.center().x, rect.bottom() - label_height / 2.0),
         egui::Align2::CENTER_CENTER,
         label,
         theme::legend(label_height * 0.8),
-        p.silkscreen,
+        if enabled {
+            p.silkscreen
+        } else {
+            p.silkscreen_dim
+        },
     );
     response
 }

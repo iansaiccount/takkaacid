@@ -1952,7 +1952,7 @@ fn a_focused_solo_toggle_uses_the_selected_machine() {
 }
 
 #[test]
-fn midi_solo_and_mute_are_normal_clicks_on_the_chain() {
+fn midi_solo_and_mute_follow_their_normal_click_rules() {
     let mut rack = two_device_rack();
     let first = rack.devices()[0].number;
     let second = rack.devices()[1].number;
@@ -1960,7 +1960,7 @@ fn midi_solo_and_mute_are_normal_clicks_on_the_chain() {
     rack.click_solo(1, true);
     assert_eq!(rack.soloed(), vec![first, second]);
     rack.click_mute(0, false);
-    rack.click_mute(1, true);
+    rack.click_mute(1, false);
     assert!(rack.devices()[0].state.is_muted());
     assert!(rack.devices()[1].state.is_muted());
     cc_map(
@@ -1992,16 +1992,19 @@ fn midi_solo_and_mute_are_normal_clicks_on_the_chain() {
     assert!(rack.soloed().is_empty(), "a second press clears it");
 
     assert!(apply_cc(&rack, "any", 0, 61, 127));
-    assert!(rack.devices()[0].state.is_muted());
     assert!(
-        !rack.devices()[1].state.is_muted(),
-        "a MIDI MUTE press is a normal click: it leaves only the pressed device muted"
+        !rack.devices()[0].state.is_muted(),
+        "a MIDI MUTE press toggles the pressed device's mute off"
+    );
+    assert!(
+        rack.devices()[1].state.is_muted(),
+        "a MIDI MUTE press leaves the other muted device muted"
     );
     assert!(apply_cc(&rack, "any", 0, 61, 0));
     assert!(apply_cc(&rack, "any", 0, 61, 127));
     assert!(
-        rack.devices().iter().all(|device| !device.state.is_muted()),
-        "a second press unmutes all"
+        rack.devices()[0].state.is_muted() && rack.devices()[1].state.is_muted(),
+        "a second press mutes the pressed device again without changing the other"
     );
 }
 #[test]
@@ -3901,7 +3904,7 @@ fn random_box_targets_learn_from_cc_and_note_and_drive_their_device() {
     assert_eq!(shared.repeat_random_bars(), 6);
     let _ = performance::apply(rack.performance(), &bus, "any", note(false));
 
-    // SCALE is a 6-entry selector: the same pickup rule, and a note steps to the next scale.
+    // SCALE is a 16-entry selector: the same pickup rule, and a note steps to the next scale, wrapping past the last.
     let scale = target(RandomBoxControl::Scale);
     cc_map(&rack, vec![(13, scale)]);
     assert_eq!(shared.random_scale(), Scale::Chromatic);
@@ -3914,7 +3917,11 @@ fn random_box_targets_learn_from_cc_and_note_and_drive_their_device() {
     assert!(apply_cc(&rack, "any", 0, 13, 0));
     assert_eq!(shared.random_scale(), Scale::Chromatic);
     assert!(apply_cc(&rack, "any", 0, 13, 43));
-    assert_eq!(shared.random_scale(), Scale::Minor, "CC 43 selects entry 2");
+    assert_eq!(
+        shared.random_scale(),
+        Scale::MajorPentatonic,
+        "CC 43 selects entry 5 of the sixteen-entry catalogue"
+    );
     install_note(&rack, 60, scale);
     assert!(performance::apply(
         rack.performance(),
@@ -3924,8 +3931,22 @@ fn random_box_targets_learn_from_cc_and_note_and_drive_their_device() {
     ));
     assert_eq!(
         shared.random_scale(),
-        Scale::Dorian,
+        Scale::Phrygian,
         "a Note press steps SCALE forward"
+    );
+    let _ = performance::apply(rack.performance(), &bus, "any", note(false));
+
+    shared.set_random_scale(Scale::HalfWholeDiminished);
+    assert!(performance::apply(
+        rack.performance(),
+        &bus,
+        "any",
+        note(true)
+    ));
+    assert_eq!(
+        shared.random_scale(),
+        Scale::Chromatic,
+        "a Note press steps past the last scale back to the first"
     );
     let _ = performance::apply(rack.performance(), &bus, "any", note(false));
 

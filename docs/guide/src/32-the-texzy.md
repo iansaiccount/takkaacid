@@ -13,7 +13,7 @@ gritty-digital FM / `LatelyBass` techno slot the FM-only lineup lacks. Add one w
 
 The face is the FM face: its six tone dials are the 303's, `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY` and
 `ACCENT`, shaping the four-operator sum through the same output stage as a sampler. The seventh cell is `ALGO`, a
-digital display with up/down keys choosing one of the eight TEXZY algorithms that wire the four operators together. Its
+recessed well painted in the normal face font with up/down keys choosing one of the eight TEXZY algorithms that wire the four operators together. Its
 keys wrap from `01` down to `08` and from `08` up to `01`; click the well or either key to select it, then the
 keyboard's `up` and `down` arrows cycle the algorithms too. There is no `ZONE`, no sample, no trim editor and no
 waveform switch on the face: the TEXZY-specific per-operator parameters — each operator's waveform of eight, its

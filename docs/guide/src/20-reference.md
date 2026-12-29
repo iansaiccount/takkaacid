@@ -40,7 +40,7 @@ Three tables and the files: every gesture, the factory controller map, and the w
 | click a slot's heading | open the picker for that row — `TRACK` for the selected strip, `GLOBAL` for the rack |
 | click a picker row | make that slot that kind, and close the card; the knob positions stay where they were, except `PUMP`, `AMP` and `ROBOT` start at their launch positions |
 | click the routing toggle under a track slot's `ON` key | move that slot between the channel and beside it; it reads `SEND` (the default) or lit `INSERT`, and nothing is cut |
-| click `MUTE` | silence the strip without stopping it; a normal click isolates that strip (or unmutes it when it is the only muted one), and `Shift`-click adds it to the mute chain or removes only that strip when it is already in it |
+| click `MUTE` | silence the strip without stopping it; a normal click toggles only that strip's mute without changing any other muted strip, and `Shift`-click isolates it — muting that strip and unmuting every other muted strip, or clearing it when it is the only muted one |
 | click `SOLO` | hear this strip and silence the others; a soloed strip plays even when muted by hand, and a normal click isolates that strip (or clears it when it is the only one soloed) while `Shift`-click adds it to the solo chain or removes only that strip when it is already in it; clearing solo restores every manual mute |
 | click the keyboard lock key | put this strip in the keyboard chain: every locked device hears notes from every open port and the computer keyboard, overriding `NOTE FOCUS` and its `PORTS`/`CHANNEL` filters (not `CTRL ONLY`); a normal click isolates that strip (or clears it when it is the only one locked), and `Shift`-click adds it to the chain or removes only that strip when it is already in it |
 | click the automation lock key | put this strip in the automation chain: `FOCUSED` device-scoped mappings drive every locked device while explicit `DEV n` mappings and rack/global targets stay; a normal click isolates that strip (or clears it when it is the only one locked), and `Shift`-click adds it to the chain or removes only that strip when it is already in it |
@@ -65,11 +65,12 @@ and the focused band's six knobs, two switches and `ON`, each either for the foc
 `REVERSE`, the sampler's and polysampler's `ZONE`, the `STRETCH` toggle shared by the sampler, PolySampler and RE-PLAYER
 (the `STRETCH MODE` target; the `QUALITY` keys beside it on those faces are face-only and not learnable), the FM machine's `ALGO`, the RE-PLAYER's `START`, `REPITCH` and
 `RESTART`, the CHOPPER's `STRETCH`, `SPEED`, `REPEAT RANDOM` and `AMOUNT` (its `QUALITY` key is face-only and not learnable), all the sampler-family machines' LFOs — each LFO's six controls, including the `ON`/`OFF` switch as a toggle appended after `RETRIG` at saved-target index 5, with no shipped template mapping it — and their amp-envelope dials, and the selected drum voice's dials, filter,
-hit and mute can all be taught too. The timeline's drawn lane arm icons,
+hit and mute, and the drum machine's `SWAP` and `SWAP RESET` can all be taught too (the kit picker is a door and not
+learnable, like the other heading buttons). The timeline's drawn lane arm icons,
 the deck's `RECORD`, `BACK` and `FWD` keys, and the `PERFORMANCE` rows for `RECORD`, `ARM NOTE`, `ARM AUTO`, `BAR BACK` and
 `BAR FORWARD` can be taught too. Every control in the `RANDOM` box is learnable as a device-scoped `PATTERN MAPPINGS`
-target: `REPEAT RANDOM` and the `POLY`/`MONO` mode key (labelled `ROLL MODE` in the mapping browser) are toggles,
-`BARS` (1–16) and `SCALE` (the six scales) are selectors with pickup, `DENSITY` is a dial with pickup, and `NOW` is a
+target: `REPEAT RANDOM`, the `POLY`/`MONO` mode key (labelled `ROLL MODE` in the mapping browser) and the drums' `SWAP` are toggles,
+the drums' `SWAP RESET` is a trigger, `BARS` (1–16) and `SCALE` (the sixteen scales) are selectors with pickup, `DENSITY` is a dial with pickup, and `NOW` is a
 trigger that rolls the bound device's pattern at once from that device's own `DENSITY`, `SCALE` and mode (on the selected
 device the face follows, disarms a pending `CLEAR` and cancels step entry; an explicit `DEV n` binding rolls without
 switching focus; either marks the session unsaved). No shipped template maps any of them, and a click in a learn session
@@ -88,7 +89,7 @@ be taught with `LEARN`, and neither is saved with the session or a rack file.
 |---|---|
 | click | put that device on the panel |
 | click `S` | solo that device: hear it and silence the others, without changing their manual mutes; a normal click isolates that device (or clears it when it is the only one soloed), and `Shift`-click adds it to the solo chain or removes only that device when it is already in it |
-| click `M` | mute that device; a normal click isolates that device (or unmutes it when it is the only muted one), and `Shift`-click adds it to the mute chain or removes only that device when it is already in it |
+| click `M` | mute that device; a normal click toggles only that device's mute without changing any other muted device, and `Shift`-click isolates it — muting that device and unmuting every other muted device, or clearing it when it is the only muted one |
 | click `KEY LOCK` | put that device in the keyboard chain: every locked device hears notes from every open port and the computer keyboard, overriding `NOTE FOCUS` and its `PORTS`/`CHANNEL` filters (not `CTRL ONLY`); a normal click isolates that device (or clears it when it is the only one locked), and `Shift`-click adds it to the chain or removes only that device when it is already in it |
 | click `AUTO LOCK` | put that device in the automation chain: `FOCUSED` device-scoped mappings drive every locked device while explicit `DEV n` mappings and rack/global targets stay on their own; a normal click isolates that device (or clears it when it is the only one locked), and `Shift`-click adds it to the chain or removes only that device when it is already in it |
 | drag | move the machine to another slot; the panel follows it |
@@ -97,11 +98,13 @@ be taught with `LEARN`, and neither is saved with the session or a rack file.
 
 | Gesture | What it does |
 |---|---|
-| drag `DENSITY` | how full `NOW` makes the pattern, saved with the device and launching at `50%`: on the 303 and sampler the chance each step sounds; on a CHOPPER how full the fresh slice pattern is; on the seven chord faces in `POLY`, 2 chords below 1/3, 4 below 2/3, then 8 up to the grid size at 100% (one chord per cell), and in `MONO` the chance each grid cell holds a note, 0 leaving one guaranteed note and 100% putting a note on every cell |
-| drag `SCALE` | which notes `NOW` may use, rooted on C, from `CHROM` to `MAJ PEN`, saved with the device and launching on `CHROM`; on chord faces it chooses the progression's harmony in `POLY` and the lead line's pitch set in `MONO` |
-| click `NOW` | roll a fresh pattern from this device's `DENSITY`, `SCALE` and mode: a step line on the 303 and sampler, one-cell slice notes from the slice rows on a CHOPPER, and on the seven chord faces a chord progression in `POLY` or a single-note lead line in `MONO`; each step's accent, slide and velocity stay |
-| click `REPEAT RANDOM` | roll the live pattern from this device's `DENSITY`, `SCALE` and mode every `BARS` bars, off at launch; on the sampler it rolls the step line matching `NOW`, and on the CHOPPER it re-chops by `AMOUNT`; turning it off commits the evolved pattern into the bank like a hand edit |
+| drag `DENSITY` | how full `NOW` makes the pattern, saved with the device and launching at `50%`: on the 303 and sampler the chance each step sounds; on a CHOPPER how full the fresh slice pattern is; on `DRUMS` how many of the sixteen voices strike on each step, dimmed and face-inert while `SWAP` is lit (its stored value is kept, and learned or controller writes still update it); on the seven chord faces in `POLY`, 2 chords below 1/3, 4 below 2/3, then 8 up to the grid size at 100% (one chord per cell), and in `MONO` the chance each grid cell holds a note, 0 leaving one guaranteed note and 100% putting a note on every cell |
+| click `SCALE`'s up/down keys | step the scale arrow picker through the sixteen scales, wrapping at the ends — `CHROM`, `MAJOR`, `MINOR`, `DORIAN`, `MIN PEN`, `MAJ PEN`, `PHRYG`, `LYDIAN`, `MIXO`, `LOCRIAN`, `HARMIN`, `MELMIN`, `PHR DOM`, `BLUES`, `WHOLE` and `DIMIN` — rooted on C, saved with the device and launching on `CHROM`; on chord faces it chooses the progression's harmony in `POLY` and the lead line's pitch set in `MONO` |
+| click `NOW` | roll a fresh pattern from this device's `DENSITY`, `SCALE` and mode: a step line on the 303 and sampler, one-cell slice notes from the slice rows on a CHOPPER, a hit-mask roll at `DENSITY` on `DRUMS` (or a voice-mapping reshuffle with `SWAP` lit, leaving the pattern untouched), and on the seven chord faces a chord progression in `POLY` or a single-note lead line in `MONO`; each step's accent, slide and velocity stay (a drum hit keeps its accent only while it survives) |
+| click `REPEAT RANDOM` | roll the live pattern from this device's `DENSITY`, `SCALE` and mode every `BARS` bars, off at launch; on the sampler it rolls the step line matching `NOW`, on the CHOPPER it re-chops by `AMOUNT`, and on `DRUMS` it rolls hit masks at `DENSITY` with `SWAP` off or reshuffles the voice mapping with `SWAP` on; turning it off commits the evolved pattern into the bank like a hand edit (a `SWAP`-on drum reshuffle commits nothing) |
 | click the mode key (`POLY` / `MONO`) | on the seven chord faces only, toggle between `POLY` chords (up to one chord per grid cell at full `DENSITY`) and `MONO` single-note lead lines (one-cell notes in C2–B3, MIDI 36–59, at most one per cell); it reads `POLY` unlit at launch and `MONO` lit, is learnable as the device-scoped `ROLL MODE` toggle (no shipped template maps it), is saved with the device, and a click marks the session unsaved; `ACID`, `SAMPLER`, `DRUMS` and `CHOPPER` have no mode key |
+| click `SWAP` | on `DRUMS` only, toggle the device's runtime voice-mapping mode: lit, `NOW` and each `REPEAT RANDOM` cadence reshuffle the mapping instead of rolling hits, `DENSITY` is ignored and dimmed, and the session is not marked unsaved; learnable as the `SWAP` toggle, no shipped template maps it |
+| click `RESET` | on `DRUMS` only, restore the identity voice mapping (each trigger row on its own voice), leaving `SWAP` as set and the pattern untouched; learnable as the `SWAP RESET` trigger, no shipped template maps it |
 
 **On a sampler**
 
@@ -241,7 +244,7 @@ effect tails and sets the transport to stopped immediately; nothing needs dismis
 | `shift+P` | toggle `STEP` mode |
 | `shift+O` | toggle `ROLL`, on a roll face |
 | `shift+M` | toggle `MIX`, the same as `Shift+Tab` |
-| `shift+N` | toggle `REPEAT RANDOM` on the focused non-drum device |
+| `shift+N` | toggle `REPEAT RANDOM` on the focused device |
 | `Ctrl+S` | save the session |
 | `enter` | note on or off; on a drum device, write the selected voice into the step (`shift` accents it) |
 | `backspace` | empty the step to a rest, while editing |
@@ -256,20 +259,23 @@ effect tails and sets the transport to stopped immediately; nothing needs dismis
 | `escape` | close the bar editor back to the timeline, the topmost card — the sample browser, the sidechain card, the effect picker, the device picker, the device card, the kit browser, the mapping card (cancelling its listen first), settings, help, the bank browser — then give up on a `LEARN` |
 
 **The panel's own keys:** the performance band has three bordered sections — `DEVICE` on the left, `PATTERN` in the middle
-and `RANDOM` on the right. `DEVICE` holds the patch/sample/break heading button (on faces with one) and the BARS-style `TR`
-transpose selector in its top row, and the face's own keys in its bottom row (`STRETCH`/`QUALITY`, or `REPITCH`/`RESTART`/
-`STRETCH`/`QUALITY` on a RE-PLAYER); `PATTERN` holds the small `CLEAR` key (and the CHOPPER's `RESET` beside it) in its
-heading column, the `GRID` and `OCT` selectors in its top row, and `SHUFFLE` and `REVERSE` in its bottom row; the bordered
-`RANDOM` box holds `REPEAT RANDOM` and `BARS` in its top row and `NOW`, `DENSITY` and the scale dial (or `AMOUNT` on a
-CHOPPER) in its bottom row, plus the per-device `MONO`/`POLY` mode key at the bottom-left under the heading on the seven
-chord-generating faces (`POLY` unlit at launch, `MONO` lit, learnable as the device-scoped `ROLL MODE` toggle; `ACID`,
-`SAMPLER`, `DRUMS` and `CHOPPER` have none). Each device keeps its own `DENSITY`, `SCALE` and mode, saved with it; a new device starts on `50%`,
-`CHROM` and `POLY`. The transport row is unchanged for now: `REVERSE`, `TRANS -`, the transpose's readout,
-`TRANS +`, `GRID` and the grid's readout, then `LEARN`, in the bottom row (so until the drums and transport follow-up,
-those controls appear in both their new box and the transport row on non-drum faces). `SAVE` `BANKS` `STEP` `COPY` `PASTE`
-`ROLL` `MIX` in the switch row
-(`BANK` and `PATTERN` are engraved and do nothing yet; `ROLL` appears on a `POLYSAMPLER`, `FM`, `JUNIOR`, `TEXZY`,
-`RE-PLAYER`, `CHOPPER`, `CEAZY` and `CORGY`). The timeline's `SNAP`, `TOUCH`/`LATCH`, `LANE` and `ENV` keys open its automation lane editor and clip-envelope view.
+and `RANDOM` on the right — on every face, in a 112 design px band above the bottom action row, with the step row and mini
+roll ending ten design px above it and a drum machine's grid doing the same. On a roll face the mini preview is taller,
+starting ten design px below the knob band's effect boxes so the gaps above and below it are equal; the monophonic step row
+keeps its shorter band. `DEVICE` holds the patch/sample/break heading button (on faces with one) — or,
+on `DRUMS`, the kit picker showing the current kit name and opening the kit browser, which is not learnable — and the
+BARS-style `TR` transpose selector in its top row, and the face's own keys in its bottom row (`STRETCH`/`QUALITY`, or
+`REPITCH`/`RESTART`/`STRETCH`/`QUALITY` on a RE-PLAYER; none on `DRUMS`); `PATTERN` holds `COPY` and `PASTE` in its
+heading spares (and the CHOPPER's `RESET` in the third spare), the `GRID` and `OCT` selectors in its top row (`GRID`
+spans the whole row on `DRUMS`, which has no `OCT`), and `SHUFFLE`, `CLEAR` and `REVERSE` in its bottom row, the shuffle's
+dial face aligned to the `GRID` selector's left edge; the bordered `RANDOM` box holds `REPEAT RANDOM` and `BARS` in its top
+row and `NOW`, `DENSITY` and `SCALE` in its bottom row — the `SCALE` picker a two-arrow selector wrapping sixteen scales
+(or `AMOUNT` on a CHOPPER; `SWAP` and a heading-column `RESET` on `DRUMS`) — plus the per-device `MONO`/`POLY` mode key at
+the bottom-left under the heading on the seven chord-generating faces (`POLY` unlit at launch, `MONO` lit, learnable as
+the device-scoped `ROLL MODE` toggle; `ACID`, `SAMPLER`, `DRUMS` and `CHOPPER` have none). Each device keeps its own
+`DENSITY`, `SCALE` and mode, saved with it; a new device starts on `50%`, `CHROM` and `POLY`. The bottom action row is
+seven keys on every face — `BANKS`, `SAVE`, `MIX`, `ROLL`, `STEP`, `LEARN`, `SONG` — with `ROLL` greyed out and inert on
+`ACID`, `SAMPLER` and `DRUMS`. The timeline's `SNAP`, `TOUCH`/`LATCH`, `LANE` and `ENV` keys open its automation lane editor and clip-envelope view.
 **The strip above the panel:** two rows of four slots. A filled slot is a cell — a click selects that device, its `S` solos it,
 its `M` mutes it, its `KEY LOCK` and `AUTO LOCK` icon keys add it to the keyboard or automation chain, and dragging it moves it in
 the rack; an empty slot reads `EMPTY SLOT` and opens the picker; `+` at the right wall adds one.
@@ -348,33 +354,43 @@ machine's, and the name of the kit it plays), `MUTE OFF` / `MUTE ON`, `REMOVE`, 
 **The picker.** `ADD DEVICE`, a row per kind (`ACID`, `DRUMS`, `SAMPLER`, `POLYSAMPLER`, `FM`, `JUNIOR`, `TEXZY`, `RE-PLAYER`, `CHOPPER`, `CEAZY`, `CORGY`), and `CLOSE`; a row's hint names the kind it would add.
 
 **The drum machine's face.** `DRUMS` is the device; its seven dials are the selected voice's — `ATTACK`, `DECAY`, `SUSTAIN`,
-`RELEASE`, `CUT OFF`, `RESONANCE`, `TUNE` — with the three-way key `LP | BP | HP` beside them, `HIT` to audition that voice,
-and `SHUFFLE` set apart from the seven because it is the device's swing. The dials, filter key, `HIT`, voice labels and voice
+`RELEASE`, `CUT OFF`, `RESONANCE`, `TUNE` — with the **filter picker** beside them: a two-arrow selector wrapping `LP`,
+`BP` and `HP` whose well prints the current side and the dim caption `FLT`, and whose tooltip names the `l`, `b` and `p`
+keys that also pick the sides. `HIT` auditions that voice, and `SHUFFLE` sits in the `PATTERN` box's bottom row, not in the
+dial row. The dials, filter picker, `HIT`, voice labels and voice
 mute are teachable targets for the selected voice; while `LEARN` is choosing, a label click picks `DRUM VOICE` and a
 `shift`-click picks `DRUM VOICE MUTE`. The selected voice is the lit label in the grid, and the face prints no caption
-above its dials; the kit's name is on the device's hover tip (`Kit: 808`) and the card's `KIT` row. The
+above its dials; the kit's name is in the `DEVICE` box's kit picker, on the device's hover tip (`Kit: 808`) and on the
+card's `KIT` row. The
 grid's sixteen rows are `KICK`, `SNR`, `RIM`, `CLAP`, `CHH`, `OHH`, `LOT`, `MID`, `HTOM`, `CRS`, `RDE`, `CWB`, `LCO`, `HCO`,
 `CLV`, `SHK`, one per voice top to bottom, and one cell per step: a click strikes, `SHIFT`-click accents, a click on the
 label selects the voice and `SHIFT`-click on the label mutes it. The letter that presses a control is underlined on it — `H`
-on `HIT`, `L`, `B` and `P` under the filter's sides — and each of those nine controls explains itself on hover. `OCT`, `CLEAR`,
-the `RANDOM` box — `NOW`, `DENSITY`, the scale and the mode key — is not on that face, `STEP` lights and writes nothing there, and the machine takes no
-note from the computer keyboard — a MIDI note strikes the voice at its General MIDI percussion number
+on `HIT` — while the filter picker's tooltip names the `l`, `b` and `p` keys, and each of those nine controls explains
+itself on hover. The drum machine has its three boxes in the band above the bottom action row: `DEVICE` holds the kit
+picker and `TR`; `PATTERN` holds `COPY` and `PASTE` in the heading spares, a full-width `GRID` selector and no `OCT`, and
+`SHUFFLE`, `CLEAR` and `REVERSE` in its bottom row; `RANDOM` holds `REPEAT RANDOM` and `BARS` on top, `NOW`, `DENSITY` and
+`SWAP` below, and `RESET` in the heading column, with no scale picker and no mode key. `DENSITY` is dimmed and face-inert
+while `SWAP` is lit; `SWAP` and `RESET` are learnable (as `SWAP` and `SWAP RESET`), and no shipped template maps them. With
+`SWAP` on, `NOW` and each `REPEAT RANDOM` cadence reshuffle the voice mapping instead of rolling hits; the mapping is
+runtime state, not saved, and a song or device load resets it. `STEP` works on the drums through MIDI: a GM drum note-on
+under `STEP` (or `shift`) writes its voice's hit into the selected step and its release walks while `STEP` is lit, and the
+machine takes no note from the computer keyboard — a MIDI note strikes the voice at its General MIDI percussion number
 ([`22-the-drum-machine`](22-the-drum-machine.md#the-midi-note-map) has the table).
 
 **The sampler's face.** `SAMPLER` is the device; its six tone dials are `TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`, `ACCENT`
 in the upper knob row, with one row of three effect-style boxes beneath them — **`ADSR`** first (`ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`),
-then **`LFO1`** and **`LFO2`** — and the seventh cell is the digital `ZONE` selector with up/down keys (click it or its arrows, then
+then **`LFO1`** and **`LFO2`** — and the seventh cell is the `ZONE` selector, a recessed well painted in the normal face font with up/down keys (click it or its arrows, then
 `up`/`down` cycle the zones). Each LFO box has its title in the top-left corner, its shape and destination keys on the left
 under the heading, `RATE`, `DEPTH` and `RETRIG` dials across the middle, and an `ON`/`OFF` switch on the right. The shape
 key prints `SINE`, `TRI`, `SQR` or `SAW`, the destination key prints `PITCH`, `CUTOFF`, `AMP`, `PAN`, `RESO`, `ENV MOD`,
 `DECAY` or, on LFO 1 only, `LFO 2`, and the `RETRIG` caption prints `RETRIG OFF` or `RETRIG 4`; the shape and destination
 keys are lit when off their first entry, `ON` is lit at launch and `OFF` is dark (zero modulation while the phase keeps
-running), and the switches are saved with the device, old sessions opening them `ON`. The performance band above the step
+running), and the switches are saved with the device, old sessions opening them `ON`. The performance band below the step
 row is the shared three-box one: `DEVICE` on the left holds the patch heading and the `TR` transpose selector in its top row
 and the `STRETCH` key (off at launch, reading `TAPE`; lit, reading `STRETCH`) with its `QUALITY` key (`LIVE` lit at launch)
-immediately right of it in its bottom row; `PATTERN` in the middle holds the small `CLEAR` key, the `GRID` and `OCT`
-selectors and `SHUFFLE` and `REVERSE`; the bordered `RANDOM` box sits at the right, its top row `REPEAT RANDOM` and `BARS`
-and its bottom row `NOW`, `DENSITY` and the scale dial. Each device keeps its own `DENSITY` and `SCALE` (a sampler
+immediately right of it in its bottom row; `PATTERN` in the middle holds `COPY` and `PASTE` in its heading spares, the `GRID` and `OCT`
+selectors and `SHUFFLE`, `CLEAR` and `REVERSE`; the bordered `RANDOM` box sits at the right, its top row `REPEAT RANDOM` and `BARS`
+and its bottom row `NOW`, `DENSITY` and the `SCALE` picker. Each device keeps its own `DENSITY` and `SCALE` (a sampler
 starts on `50%` and `CHROM`); there is no `MONO`/`POLY` mode key on this face, `REPEAT RANDOM` rolls the step line
 matching `NOW`, and a session written before the per-device settings existed opens on those defaults.
 On the sampler the patch's **name** —
@@ -396,10 +412,12 @@ keys explain themselves on hover, and `EDIT`/`RENAME`/`CANCEL`/`SAVE`/`PREVIEW` 
 device card carries no `KIT` row.
 
 **The PolySampler's face.** `POLYSAMPLER` is the fourth kind: the sampler's dials, its `ADSR` box, patch box, LFOs, `STRETCH` (reading `TAPE` while off and `STRETCH` while lit) and `QUALITY` keys, three-box performance row and
-mixer strip, with a mini preview of the bar's notes in place of the step row and a **`ROLL`** key in the switch row. `ROLL`
-swaps the five middle bands for the roll — a 24-row, two-octave pitch view of the whole bar below a compact header with
+mixer strip, with a mini preview of the bar's notes in place of the step row and a **`ROLL`** key in the bottom action row.
+The mini preview fills the taller band from ten design px below the knob band's effect boxes to ten design px above the
+three performance boxes. `ROLL`
+swaps the knob and step bands for the roll — a 24-row, two-octave pitch view of the whole bar below a compact header with
 the `LEN` selector, a gutter of note names, whole-cell note blocks, a right-edge resize handle, a playhead wash and the
-gestures listed above. `ROLL` and `MIX` are mutually exclusive faces; clicking the mini preview also opens the roll. A note
+gestures listed above — and leaves the three performance boxes visible and interactive below it. `ROLL` and `MIX` are mutually exclusive faces; clicking the mini preview also opens the roll. A note
 lasts its length in whole grid cells; notes are held past a narrower grid and counted on the `GRID` status line; `NOW`
 and `REPEAT RANDOM` follow this device's `MONO`/`POLY` mode key (`POLY` unlit at launch, `MONO` lit, learnable as the
 device-scoped `ROLL MODE` toggle, each device keeping its own `DENSITY`, `SCALE` and mode): in `POLY` a chord progression — 2 chords below 1/3,
@@ -418,7 +436,7 @@ row holds the sample heading at the left of `DEVICE`'s top row with the `TR` tra
 before a file is loaded, `MISSING` when a saved sample cannot be found or decoded, else the sample's name — and `DEVICE`'s
 bottom row holds the `REPITCH`, `RESTART`, `STRETCH` and `QUALITY` toggle keys in equal cells; `REPITCH` and `RESTART` are
 lit at launch, `STRETCH` starts dark (reading `TAPE` while off and `STRETCH` while lit) and `QUALITY` is `LIVE` lit.
-`PATTERN` in the middle holds small `CLEAR`, the `GRID` and `OCT` selectors, `SHUFFLE` and `REVERSE`, and the bordered
+`PATTERN` in the middle holds `COPY` and `PASTE` in its heading spares, the `GRID` and `OCT` selectors, and `SHUFFLE`, `CLEAR` and `REVERSE`, and the bordered
 `RANDOM` box is at the right (`REPEAT RANDOM` and `BARS` on top, `NOW`, `DENSITY` and `SCALE` below, with the per-device `POLY`/`MONO` mode key bottom-left under the heading, `POLY` unlit at launch and `MONO` lit, learnable as the device-scoped `ROLL MODE` toggle; each device keeps its own `DENSITY`, `SCALE` and mode). Clicking the heading opens the
 `SAMPLE` card: a whole-sample waveform with a draggable start line, a `START` seconds field, `LOAD`, `NORM STD`, `NORM MAX` and `CLOSE`; edits apply
 live, `LOAD` opens the sample browser, and invalid start text says `that is not a time in seconds`. The sample heading and
@@ -440,10 +458,10 @@ keys on the left under the heading, `RATE`, `DEPTH` and `RETRIG` across the midd
 (`ON` lit at launch). The shared three-box performance row holds the break heading at the left of `DEVICE`'s top row with
 the `TR` transpose selector to its right — `NO BREAK` before a break is loaded, `MISSING` when a saved break cannot be
 found or decoded, else the break's name. `DEVICE`'s bottom row holds the `SPEED`/`STRETCH` mode key at the left, then its
-`QUALITY` key (`HI-Q` dark at launch; `LIVE` lit). `PATTERN` in the middle holds the small `CLEAR` key with the chopper's
-`RESET` beside it in the heading column, the `GRID` and `OCT` selectors, `SHUFFLE` and `REVERSE`; the bordered `RANDOM`
+`QUALITY` key (`HI-Q` dark at launch; `LIVE` lit). `PATTERN` in the middle holds `COPY` and `PASTE` in the heading spares with the chopper's
+`RESET` in the third spare, the `GRID` and `OCT` selectors, `SHUFFLE`, `CLEAR` and `REVERSE`; the bordered `RANDOM`
 box at the right has `REPEAT RANDOM` and `BARS` in its top row and `NOW`, `DENSITY` and `AMOUNT` in its bottom row where
-other faces keep `CHROM`; there is no `MONO`/`POLY` mode key on a CHOPPER, its `DENSITY` launches at `50%` and is saved
+other faces keep the `SCALE` picker; there is no `MONO`/`POLY` mode key on a CHOPPER, its `DENSITY` launches at `50%` and is saved
 with the device, and its `AMOUNT` launches at 25%. Clicking
 the heading opens the `BREAK` card: a whole-break waveform with draggable `START` and `END` lines, the two seconds fields,
 `LOAD`, `BANKS` and `CLOSE`; edits apply live and re-slice at once, `LOAD` opens the sample browser, and invalid marker
@@ -517,9 +535,9 @@ the Corgy-specific controls is deferred and not yet offered, and no shipped temp
 keeps its ordinary amp-envelope targets and the shared `RANDOM` box its usual targets. Its roll is the shared one (above).
 
 **The FM machine's face.** `FM` is the fifth kind: the six tone dials (`TUNING`, `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`,
-`ACCENT`) and `ALGO` in the seventh cell as a digital display with up/down keys choosing one of the thirty-two algorithms (click the display or its keys, then `up`/`down` cycle them); the tone row sits above one row of three effect-style boxes — **`ADSR`** first (`ATTACK`, `DECAY`, `SUSTAIN` and `RELEASE`), then **`LFO1`** and **`LFO2`** — whose amp envelope launches neutral (0 ms attack/release, 100 % sustain) so the DX7 envelopes stay in charge until `ATTACK`, `SUSTAIN` or `RELEASE` moves; each LFO box has its six controls (shape and destination keys on the left, `RATE`/`DEPTH`/`RETRIG` dials, `ON`/`OFF` switch on the right); the shared three-box performance row is below: `DEVICE` on the left holds the patch heading (`FM INIT` at first) and the
-`TR` transpose selector in its top row (no face keys in its bottom row), `PATTERN` in the middle holds the small `CLEAR`
-key, the `GRID` and `OCT` selectors, `SHUFFLE` and `REVERSE`, and the bordered `RANDOM` box is at the right (`REPEAT RANDOM` and `BARS` on top, `NOW`, `DENSITY` and `SCALE` below, with the per-device `POLY`/`MONO` mode key bottom-left under the heading, `POLY` unlit at launch and `MONO` lit, learnable as the device-scoped `ROLL MODE` toggle; each device keeps its own `DENSITY`, `SCALE` and mode). Clicking
+`ACCENT`) and `ALGO` in the seventh cell as a recessed well painted in the normal face font with up/down keys choosing one of the thirty-two algorithms (click the well or its keys, then `up`/`down` cycle them); the tone row sits above one row of three effect-style boxes — **`ADSR`** first (`ATTACK`, `DECAY`, `SUSTAIN` and `RELEASE`), then **`LFO1`** and **`LFO2`** — whose amp envelope launches neutral (0 ms attack/release, 100 % sustain) so the DX7 envelopes stay in charge until `ATTACK`, `SUSTAIN` or `RELEASE` moves; each LFO box has its six controls (shape and destination keys on the left, `RATE`/`DEPTH`/`RETRIG` dials, `ON`/`OFF` switch on the right); the shared three-box performance row sits above the action row: `DEVICE` on the left holds the patch heading (`FM INIT` at first) and the
+`TR` transpose selector in its top row (no face keys in its bottom row), `PATTERN` in the middle holds `COPY` and `PASTE` in
+its heading spares, the `GRID` and `OCT` selectors, and `SHUFFLE`, `CLEAR` and `REVERSE`, and the bordered `RANDOM` box is at the right (`REPEAT RANDOM` and `BARS` on top, `NOW`, `DENSITY` and `SCALE` below, with the per-device `POLY`/`MONO` mode key bottom-left under the heading, `POLY` unlit at launch and `MONO` lit, learnable as the device-scoped `ROLL MODE` toggle; each device keeps its own `DENSITY`, `SCALE` and mode). Clicking
 the heading opens the `FM PATCH` card: the bank selector (`BANK: TakkaAcid` at first) and `IMPORT SYSEX` in the title row,
 then the selected bank's voices, with `PREV`/`NEXT` paging, a `PAGE n / m` readout and `CLOSE` at the foot. The bank menu
 lists `TakkaAcid`, `Master (EU/JP)`, `Keyboard & Plucked`, `Orchestral & Percussive`, `Synth, Complex & Effects`,
@@ -533,8 +551,8 @@ chord step entry), mini preview, `STEP` entry, `NOW`, `GRID`, copy and paste, MI
 the patch heading, bank selector and card rows explain themselves as `FM PATCH`, `FM BANK` and `IMPORT SYSEX`. The eight
 factory banks are CC0 1.0 Universal data credited to Yamaha Black Boxes.
 
-**The mixer**, which `MIX` or `Shift+Tab` swaps the knobs and the step keys for: a column per machine, then the master, then the effects
-band. A strip is 234 design px tall and prints its machine's **name**, its **fader** and its **meter** on one row, **`PAN`**
+**The mixer**, which `MIX` or `Shift+Tab` swaps the knobs, the performance row and the step keys for: a column per machine, then the master, then the effects
+band. A strip is 322 design px tall and prints its machine's **name**, its **fader** and its **meter** on one row, **`PAN`**
 beside the fader, the four send knobs in two rows of two — **`TRK1`** / **`GLB1`** over **`TRK2`** / **`GLB2`** — the tap pair
 **`PRE`** / **`POST`**, **`MUTE ON`** / **`MUTE OFF`**, and **`SOLO ON`** / **`SOLO OFF`**, with the two lock keys beneath them
 whose tips read `KEY LOCK` and `AUTO LOCK`. The column at the

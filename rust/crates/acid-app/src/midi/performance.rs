@@ -21,7 +21,7 @@ use arc_swap::ArcSwap;
 
 use crate::amp_env::AmpEnvControl;
 use crate::chopper_control::{ChopperControl, SPEED_CAPTIONS, speed_position};
-use crate::device::{BusState, DeviceKind, GlobalMix, chain_after_click};
+use crate::device::{BusState, DeviceKind, GlobalMix, chain_after_click, mute_after_click};
 use crate::drum_dial::Dial;
 use crate::junior_knobs::{JuniorKnob, chorus, set_chorus, set_wave, wave};
 use crate::knobs::Knob;
@@ -31,6 +31,7 @@ use crate::random_control::RandomBoxControl;
 use crate::repeat_random_control::{BARS_COUNT, MIN_BARS};
 use crate::replayer_control::RePlayerControl;
 use crate::state::{ALGO_COUNT, Pickup, SharedState, TEXZY_ALGO_COUNT};
+use crate::ui::drum_panel::selected_voice;
 use crate::ui::scale::Scale;
 
 /// The most bindings one map may hold. The lookup is a linear scan over at most this many entries on the MIDI thread.
@@ -666,7 +667,8 @@ impl PerformanceTarget {
             }
             | PerformanceTarget::Stretch { .. }
             | PerformanceTarget::RandomBox {
-                control: RandomBoxControl::RepeatRandom | RandomBoxControl::Mode,
+                control:
+                    RandomBoxControl::RepeatRandom | RandomBoxControl::Mode | RandomBoxControl::Swap,
                 ..
             }
             | PerformanceTarget::Lfo {
@@ -702,7 +704,7 @@ impl PerformanceTarget {
             | PerformanceTarget::BarBack
             | PerformanceTarget::BarForward
             | PerformanceTarget::RandomBox {
-                control: RandomBoxControl::Now,
+                control: RandomBoxControl::Now | RandomBoxControl::SwapReset,
                 ..
             } => TargetKind::Trigger,
         }
@@ -805,7 +807,11 @@ impl PerformanceTarget {
             | PerformanceTarget::Stretch { .. }
             | PerformanceTarget::RandomBox {
                 control:
-                    RandomBoxControl::RepeatRandom | RandomBoxControl::Mode | RandomBoxControl::Now,
+                    RandomBoxControl::RepeatRandom
+                    | RandomBoxControl::Mode
+                    | RandomBoxControl::Now
+                    | RandomBoxControl::Swap
+                    | RandomBoxControl::SwapReset,
                 ..
             }
             | PerformanceTarget::Lfo {
@@ -2780,7 +2786,9 @@ fn selector_len(state: &PerformanceState, bus: &BusState, target: PerformanceTar
             RandomBoxControl::RepeatRandom
             | RandomBoxControl::Now
             | RandomBoxControl::Density
-            | RandomBoxControl::Mode => 1,
+            | RandomBoxControl::Mode
+            | RandomBoxControl::Swap
+            | RandomBoxControl::SwapReset => 1,
         },
         PerformanceTarget::Lfo {
             control: LfoControl::Shape,
@@ -2857,11 +2865,9 @@ fn knob_position(shared: &SharedState, knob: Knob) -> f32 {
 }
 
 fn drum_filter_zone(shared: &SharedState) -> f32 {
-    let filter = shared.kit().voices[shared.drum_voice().index()].filter;
-    let index = FilterKind::ALL
-        .iter()
-        .position(|kind| *kind == filter)
-        .unwrap_or(0);
+    let index = shared.kit().voices[selected_voice(shared).index()]
+        .filter
+        .index();
     selector_zone(index, FilterKind::ALL.len())
 }
 
@@ -2898,7 +2904,7 @@ fn target_current(
         PerformanceTarget::DrumDial { device, dial } => {
             resolve_device(state, bus, device).map(|shared| {
                 let kit = shared.kit();
-                dial.read(&kit.voices[shared.drum_voice().index()])
+                dial.read(&kit.voices[selected_voice(shared).index()])
             })
         }
         PerformanceTarget::DrumFilter { device } => {
@@ -3010,6 +3016,20 @@ fn target_current(
                 } else {
                     0.0
                 }),
+                RandomBoxControl::Swap => match shared.kind {
+                    DeviceKind::Drums => Some(if shared.drum_swap_mode() { 1.0 } else { 0.0 }),
+                    DeviceKind::Acid
+                    | DeviceKind::Sampler
+                    | DeviceKind::PolySampler
+                    | DeviceKind::Fm
+                    | DeviceKind::Junior
+                    | DeviceKind::Texzy
+                    | DeviceKind::RePlayer
+                    | DeviceKind::Chopper
+                    | DeviceKind::Ceazy
+                    | DeviceKind::Corgy => None,
+                },
+                RandomBoxControl::SwapReset => None,
             }),
         PerformanceTarget::EffectKnob { scope, index } => {
             let index = usize::from(index);
@@ -3404,8 +3424,8 @@ fn apply_dial(
         }
         PerformanceTarget::DrumDial { device, dial } => {
             for_each_device(state, bus, device, |shared| {
-                // MIDI thread: no kit clone. Leave the captured selected voice and value for the UI thread's edit seam.
-                shared.request_drum_dial(shared.drum_voice(), dial, knob);
+                // MIDI thread: no kit clone. Leave the captured mapped voice and value for the UI thread's edit seam.
+                shared.request_drum_dial(selected_voice(shared), dial, knob);
             });
         }
         PerformanceTarget::Lfo {
@@ -3449,7 +3469,9 @@ fn apply_dial(
                 | RandomBoxControl::Bars
                 | RandomBoxControl::Now
                 | RandomBoxControl::Scale
-                | RandomBoxControl::Mode => {}
+                | RandomBoxControl::Mode
+                | RandomBoxControl::Swap
+                | RandomBoxControl::SwapReset => {}
             });
         }
         PerformanceTarget::EffectKnob { scope, index } => {
@@ -3588,9 +3610,10 @@ fn selector_next_index(
     match target {
         PerformanceTarget::DrumFilter { device } => {
             let current = resolve_device(state, bus, device)
-                .and_then(|shared| {
-                    let filter = shared.kit().voices[shared.drum_voice().index()].filter;
-                    FilterKind::ALL.iter().position(|kind| *kind == filter)
+                .map(|shared| {
+                    shared.kit().voices[selected_voice(shared).index()]
+                        .filter
+                        .index()
                 })
                 .unwrap_or(0);
             Some((current + 1) % len)
@@ -3660,7 +3683,9 @@ fn selector_next_index(
             RandomBoxControl::RepeatRandom
             | RandomBoxControl::Now
             | RandomBoxControl::Density
-            | RandomBoxControl::Mode => None,
+            | RandomBoxControl::Mode
+            | RandomBoxControl::Swap
+            | RandomBoxControl::SwapReset => None,
         },
         PerformanceTarget::Lfo {
             control: LfoControl::Dest,
@@ -3737,7 +3762,7 @@ fn apply_selector_index(
         PerformanceTarget::DrumFilter { device } => {
             let kind = FilterKind::ALL[index.min(FilterKind::ALL.len() - 1)];
             for_each_device(state, bus, device, |shared| {
-                shared.request_drum_filter(shared.drum_voice(), kind);
+                shared.request_drum_filter(selected_voice(shared), kind);
             });
         }
         PerformanceTarget::DrumVoice { device } => {
@@ -3801,7 +3826,9 @@ fn apply_selector_index(
                 RandomBoxControl::RepeatRandom
                 | RandomBoxControl::Now
                 | RandomBoxControl::Density
-                | RandomBoxControl::Mode => {}
+                | RandomBoxControl::Mode
+                | RandomBoxControl::Swap
+                | RandomBoxControl::SwapReset => {}
             });
         }
         PerformanceTarget::Knob { .. }
@@ -3905,7 +3932,9 @@ fn apply_button(state: &PerformanceState, bus: &BusState, target: PerformanceTar
                 .filter(|(slot, _)| slot.is_muted())
                 .map(|(_, number)| *number)
                 .collect();
-            let next = chain_after_click(&current, number, false);
+            // MIDI has no Shift, so a MUTE press is always the normal mute click: it toggles only the pressed
+            // device and leaves every other muted device as it was.
+            let next = mute_after_click(&current, number, false);
             for (slot, slot_number) in bus.slots.iter().zip(&bus.numbers) {
                 slot.set_mute(next.contains(slot_number));
             }
@@ -3943,7 +3972,7 @@ fn apply_button(state: &PerformanceState, bus: &BusState, target: PerformanceTar
         }
         PerformanceTarget::DrumVoiceMute { device } => {
             for_each_device(state, bus, device, |shared| {
-                let bit = u32::from(shared.drum_voice().bit());
+                let bit = u32::from(selected_voice(shared).bit());
                 let now = shared.drum_mute.load(Ordering::Relaxed);
                 shared.drum_mute.store(now ^ bit, Ordering::Relaxed);
             });
@@ -4019,6 +4048,36 @@ fn apply_button(state: &PerformanceState, bus: &BusState, target: PerformanceTar
             }
             RandomBoxControl::Now => {
                 PerformanceState::request_scope(&state.randomise_request, device);
+            }
+            RandomBoxControl::Swap => {
+                for_each_device(state, bus, device, |shared| match shared.kind {
+                    DeviceKind::Drums => shared.set_drum_swap_mode(!shared.drum_swap_mode()),
+                    DeviceKind::Acid
+                    | DeviceKind::Sampler
+                    | DeviceKind::PolySampler
+                    | DeviceKind::Fm
+                    | DeviceKind::Junior
+                    | DeviceKind::Texzy
+                    | DeviceKind::RePlayer
+                    | DeviceKind::Chopper
+                    | DeviceKind::Ceazy
+                    | DeviceKind::Corgy => {}
+                });
+            }
+            RandomBoxControl::SwapReset => {
+                for_each_device(state, bus, device, |shared| match shared.kind {
+                    DeviceKind::Drums => shared.reset_drum_swap(),
+                    DeviceKind::Acid
+                    | DeviceKind::Sampler
+                    | DeviceKind::PolySampler
+                    | DeviceKind::Fm
+                    | DeviceKind::Junior
+                    | DeviceKind::Texzy
+                    | DeviceKind::RePlayer
+                    | DeviceKind::Chopper
+                    | DeviceKind::Ceazy
+                    | DeviceKind::Corgy => {}
+                });
             }
             RandomBoxControl::Bars | RandomBoxControl::Density | RandomBoxControl::Scale => {}
         },

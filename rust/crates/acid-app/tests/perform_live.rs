@@ -184,7 +184,7 @@ fn the_density_knob_sets_how_full_a_roll_is() {
 }
 
 #[test]
-fn the_scale_knob_snaps_to_a_catalogue_entry() {
+fn the_scale_picker_steps_to_a_catalogue_entry() {
     use acid_app::ui::scale::Scale;
 
     let ctx = Context::default();
@@ -192,14 +192,13 @@ fn the_scale_knob_snaps_to_a_catalogue_entry() {
     let mut panel = PanelState::default();
     assert_eq!(shared.random_scale(), Scale::Chromatic);
 
-    drag(&ctx, &mut panel, &shared, box_layout().scale.center(), 30.0);
+    let selector = acid_app::ui::arrow_selector::layout(box_layout().scale_picker);
+    click(&ctx, &mut panel, &shared, selector.up.center());
     assert_ne!(
         shared.random_scale(),
         Scale::Chromatic,
-        "the knob should have moved"
+        "the picker should have stepped"
     );
-    // The face rests on a detent, never between two scales; the transient drag position is cleared on release.
-    assert!(panel.scale_knob.is_none());
     assert!(panel.dirty);
 }
 
@@ -339,4 +338,133 @@ fn the_octave_well_sits_right_of_the_arrows_and_follows_the_pattern() {
     click(&ctx, &mut panel, &shared, readout.center());
     assert_eq!(*shared.pattern(), before);
     assert_eq!(pattern_box::octave_value(&Pattern::empty(), false), None);
+}
+
+#[test]
+fn drum_now_rolls_hits_or_reshuffles_the_mapping_under_swap() {
+    use acid_core::drums::Drum;
+
+    let screen_rect = design_screen();
+    let l = layout(screen_rect);
+    let b = random_box::layout(&l, DeviceKind::Drums);
+    let ctx = Context::default();
+    let (mut panel, shared) = face(DeviceKind::Drums);
+    shared.set_pattern(std::sync::Arc::new(Pattern::empty()));
+
+    // SWAP off: NOW rolls the bar's hit masks at DENSITY. Zero leaves the one guaranteed plain KICK on step 0.
+    shared.set_random_density(0.0);
+    panel.dirty = false;
+    click_in(
+        &ctx,
+        screen_rect,
+        &mut panel,
+        &shared,
+        b.now.center(),
+        Modifiers::default(),
+    );
+    let rolled = *shared.pattern();
+    assert_eq!(
+        rolled.steps[0].hits,
+        Drum::Kick.bit(),
+        "zero density leaves the guaranteed KICK on step 0"
+    );
+    assert_eq!(rolled.steps[0].accents, 0, "the guaranteed hit is plain");
+    assert!(rolled.steps[0].on);
+    assert!(
+        rolled.steps[1..16]
+            .iter()
+            .all(|step| step.hits == 0 && !step.on),
+        "nothing else landed at zero density"
+    );
+    assert!(panel.dirty, "a hit roll marks the session dirty");
+    assert_eq!(
+        shared.drum_mapping(),
+        Drum::ALL,
+        "a hit roll leaves the mapping alone"
+    );
+
+    // SWAP on: NOW reshuffles the mapping and leaves both the pattern and the dirty bit alone.
+    shared.set_drum_swap_mode(true);
+    panel.dirty = false;
+    panel.clear_armed_at = Some(std::time::Instant::now());
+    let before = *shared.pattern();
+    click_in(
+        &ctx,
+        screen_rect,
+        &mut panel,
+        &shared,
+        b.now.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(
+        *shared.pattern(),
+        before,
+        "SWAP NOW leaves the pattern alone"
+    );
+    assert_ne!(
+        shared.drum_mapping(),
+        Drum::ALL,
+        "SWAP NOW reshuffles the drum mapping"
+    );
+    assert!(!panel.dirty, "SWAP NOW is runtime state, not a saved edit");
+    assert!(
+        panel.clear_armed_at.is_some(),
+        "SWAP NOW leaves an armed CLEAR alone"
+    );
+    let mut seen = 0u32;
+    for drum in shared.drum_mapping() {
+        let bit = 1u32 << drum.index();
+        assert_eq!(seen & bit, 0, "SWAP NOW repeated a voice");
+        seen |= bit;
+    }
+    assert_eq!(seen, u32::from(u16::MAX), "SWAP NOW maps every voice once");
+
+    // SWAP off again: DENSITY 1 fills every voice on every step and dirties.
+    shared.set_drum_swap_mode(false);
+    shared.set_random_density(1.0);
+    panel.dirty = false;
+    click_in(
+        &ctx,
+        screen_rect,
+        &mut panel,
+        &shared,
+        b.now.center(),
+        Modifiers::default(),
+    );
+    assert!(
+        shared
+            .pattern()
+            .iter()
+            .all(|step| step.hits == u16::MAX && step.on),
+        "density 1 strikes every voice on every step"
+    );
+    assert!(panel.dirty);
+}
+
+#[test]
+fn drum_now_with_swap_off_disarms_an_armed_clear() {
+    let screen_rect = design_screen();
+    let l = layout(screen_rect);
+    let b = random_box::layout(&l, DeviceKind::Drums);
+    let ctx = Context::default();
+    let (mut panel, shared) = face(DeviceKind::Drums);
+    shared.set_pattern(std::sync::Arc::new(Pattern::empty()));
+    shared.set_drum_swap_mode(false);
+    shared.set_random_density(0.0);
+    panel.clear_armed_at = Some(std::time::Instant::now());
+
+    click_in(
+        &ctx,
+        screen_rect,
+        &mut panel,
+        &shared,
+        b.now.center(),
+        Modifiers::default(),
+    );
+
+    assert!(
+        panel.clear_armed_at.is_none(),
+        "a hit roll changed the pattern, so an armed CLEAR is stale"
+    );
+    assert!(panel.dirty, "the hit roll is a saved edit");
 }

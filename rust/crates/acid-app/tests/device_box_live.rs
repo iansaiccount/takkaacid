@@ -1,12 +1,13 @@
-//! The `DEVICE` box and its BARS-style transpose selector, driven through `draw_panel` on every non-drum face.
+//! The `DEVICE` box and its BARS-style transpose selector, driven through `draw_panel` on every face.
 //!
 //! The box sits under `ADSR`; its top row holds the face's heading button on the left (on the faces that have one) and
-//! the transpose selector right-aligned, and its bottom row holds the face's own keys; `DRUMS` has none and the
-//! transport row keeps its old transpose and reverse cells.
+//! the transpose selector right-aligned, and its bottom row holds the face's own keys; `DRUMS` has the kit picker in
+//! the top-left cell and no bottom keys.
 
 use acid_app::device::DeviceKind;
 use acid_app::midi::performance::{DeviceScope, PerformanceTarget};
 use acid_app::state::SharedState;
+use acid_app::ui::bottom_row;
 use acid_app::ui::layout::layout;
 use acid_app::ui::learn::Step;
 use acid_app::ui::section_box::{self, Column};
@@ -33,7 +34,7 @@ const NON_DRUM: [DeviceKind; 10] = [
 ];
 
 fn learn_centre() -> Pos2 {
-    transport::cell(layout(design_screen()).transport, transport::Cell::Learn).center()
+    bottom_row::cell(layout(design_screen()).actions, bottom_row::Action::Learn).center()
 }
 
 fn start_choosing(ctx: &Context, panel: &mut PanelState, shared: &SharedState) {
@@ -68,18 +69,20 @@ fn centre_in(placed: &[(Rect, String)], cell: Rect, wanted: &str) -> bool {
 }
 
 #[test]
-fn the_device_box_is_painted_in_the_left_column_and_absent_on_drums() {
+fn the_device_box_is_painted_in_the_left_column_on_every_face() {
     let l = layout(design_screen());
     let border = theme::BLACK.silkscreen.gamma_multiply(0.7);
     for kind in NON_DRUM {
         let (mut panel, shared) = face(kind);
         let ctx = Context::default();
         let output = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
-        let b = device_box::layout(&l, kind);
+        let b = device_box::layout(&l);
         let s = section_box::section(&l, Column::Device);
         assert_eq!(b.outer, s.outer);
         assert!((b.outer.left() - 16.0).abs() < 0.05);
         assert!((b.outer.right() - 328.0).abs() < 0.05);
+        assert!((b.outer.top() - 499.0).abs() < 0.05);
+        assert!((b.outer.bottom() - 611.0).abs() < 0.05);
         assert!(
             painted_strokes(&output).iter().any(|(rect, stroke)| {
                 stroke.color == border
@@ -103,23 +106,30 @@ fn the_device_box_is_painted_in_the_left_column_and_absent_on_drums() {
     let (mut panel, shared) = face(DeviceKind::Drums);
     let ctx = Context::default();
     let output = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
-    assert_eq!(
-        device_box::layout(&l, DeviceKind::Drums).outer,
-        Rect::NOTHING
-    );
-    let s = section_box::section(&l, Column::Device);
-    let placed = painted_text_rects(&output);
+    let b = device_box::layout(&l);
+    let s = section_box::section_in(acid_app::ui::layout::drum_boxes(&l), Column::Device);
+    assert_eq!(b.outer, s.outer);
+    assert!((b.outer.left() - 16.0).abs() < 0.05);
+    assert!((b.outer.right() - 328.0).abs() < 0.05);
+    assert!((b.outer.top() - 499.0).abs() < 0.05);
+    assert!((b.outer.bottom() - 611.0).abs() < 0.05);
     assert!(
-        !placed.iter().any(|(_, text)| text == "DEVICE"),
-        "DRUMS paints no DEVICE title"
-    );
-    assert!(
-        !painted_strokes(&output).iter().any(|(rect, stroke)| {
+        painted_strokes(&output).iter().any(|(rect, stroke)| {
             stroke.color == border
-                && (rect.min - s.outer.min).length() < 0.5
-                && (rect.max - s.outer.max).length() < 0.5
+                && (rect.min - b.outer.min).length() < 0.5
+                && (rect.max - b.outer.max).length() < 0.5
         }),
-        "DRUMS paints no DEVICE border"
+        "DRUMS paints the DEVICE border in the drum band"
+    );
+    let placed = painted_text_rects(&output);
+    let title = placed
+        .iter()
+        .find(|(rect, text)| text == "DEVICE" && b.heading.contains_rect(*rect))
+        .map(|(rect, _)| *rect)
+        .unwrap_or_else(|| panic!("DRUMS: no DEVICE title in the box heading"));
+    assert!(
+        title.center().x < b.outer.center().x && title.center().y < b.outer.center().y,
+        "DRUMS: DEVICE title is not in the top-left corner"
     );
 }
 
@@ -127,7 +137,7 @@ fn the_device_box_is_painted_in_the_left_column_and_absent_on_drums() {
 fn the_patch_heading_sits_in_the_top_row_and_opens_the_card() {
     let l = layout(design_screen());
     let s = section_box::section(&l, Column::Device);
-    let b = device_box::layout(&l, DeviceKind::Fm);
+    let b = device_box::layout(&l);
     assert!((b.patch.left() - s.main_top.left()).abs() < 0.05);
     assert!((b.patch.top() - s.main_top.top()).abs() < 0.05);
     assert!((b.patch.height() - s.main_top.height()).abs() < 0.05);
@@ -147,7 +157,7 @@ fn the_patch_heading_sits_in_the_top_row_and_opens_the_card() {
     ] {
         let (mut panel, shared) = face(kind);
         let ctx = Context::default();
-        let b = device_box::layout(&l, kind);
+        let b = device_box::layout(&l);
         let output = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
         let placed = painted_text_rects(&output);
         assert!(
@@ -195,7 +205,7 @@ fn the_patch_heading_sits_in_the_top_row_and_opens_the_card() {
     // The acid has no heading button there: the cell is open and a click on it opens nothing.
     let (mut panel, shared) = face(DeviceKind::Acid);
     let ctx = Context::default();
-    let b = device_box::layout(&l, DeviceKind::Acid);
+    let b = device_box::layout(&l);
     let output = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
     let placed = painted_text_rects(&output);
     assert!(
@@ -221,7 +231,7 @@ fn the_transpose_selector_is_right_aligned_in_the_top_row() {
     let l = layout(design_screen());
     let s = section_box::section(&l, Column::Device);
     for kind in NON_DRUM {
-        let b = device_box::layout(&l, kind);
+        let b = device_box::layout(&l);
         assert!(
             (b.trans.width() - 100.0).abs() < 0.05,
             "{kind:?}: BARS selector width"
@@ -241,7 +251,7 @@ fn the_transpose_selector_is_right_aligned_in_the_top_row() {
 #[test]
 fn the_transpose_well_shows_the_signed_value_and_the_arrows_dispatch_requests() {
     let l = layout(design_screen());
-    let b = device_box::layout(&l, DeviceKind::Acid);
+    let b = device_box::layout(&l);
     for kind in NON_DRUM {
         let (mut panel, shared) = face(kind);
         let ctx = Context::default();
@@ -324,7 +334,7 @@ fn the_transpose_well_shows_the_signed_value_and_the_arrows_dispatch_requests() 
 #[test]
 fn the_transpose_arrows_learn_transpose_up_and_down_and_explain_themselves() {
     let l = layout(design_screen());
-    let b = device_box::layout(&l, DeviceKind::Acid);
+    let b = device_box::layout(&l);
     let device = DeviceScope::Device(1);
     let (mut panel, shared) = face(DeviceKind::Acid);
     let ctx = Context::default();
@@ -416,7 +426,7 @@ fn the_device_box_fits_at_every_scale_and_clears_its_neighbours() {
         let band = l.perform_top.union(l.perform);
         let rows = acid_app::ui::layout::knob_rows(l.knobs.area);
         for kind in NON_DRUM {
-            let b = device_box::layout(&l, kind);
+            let b = device_box::layout(&l);
             assert!(
                 band.contains_rect(b.outer),
                 "{kind:?} at {window:?}: the box escapes the performance band"
@@ -536,47 +546,15 @@ fn the_device_box_fits_at_every_scale_and_clears_its_neighbours() {
 }
 
 #[test]
-fn the_transport_row_keeps_its_old_cells_on_every_face() {
-    let l = layout(design_screen());
-    for kind in DeviceKind::ALL {
-        let (mut panel, shared) = face(kind);
-        let ctx = Context::default();
-        let output = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
-        let placed = painted_text_rects(&output);
-        for (legend, which) in [
-            ("REVERSE", transport::Cell::Reverse),
-            ("TRANS -", transport::Cell::TransposeDown),
-            ("+0", transport::Cell::Readout),
-            ("TRANS +", transport::Cell::TransposeUp),
-            ("GRID", transport::Cell::Grid),
-            ("1/16", transport::Cell::GridWell),
-            ("LEARN", transport::Cell::Learn),
-        ] {
-            let cell = transport::cell(l.transport, which);
-            assert!(
-                centre_in(&placed, cell, legend),
-                "{kind:?}: the transport row still paints {legend} in {which:?}"
-            );
-        }
-    }
-}
-
-#[test]
 fn sampler_and_poly_sampler_stretch_and_quality_work_and_learn_from_device_key_cells() {
     let l = layout(design_screen());
     let device = DeviceScope::Device(1);
     let ctx = Context::default();
     for kind in [DeviceKind::Sampler, DeviceKind::PolySampler] {
-        let b = device_box::layout(&l, kind);
+        let b = device_box::layout(&l);
         let cells = device_box::key_cells(&b, 2);
-        assert_eq!(
-            cells[0],
-            acid_app::ui::sample_stretch::stretch_cell(&l, kind)
-        );
-        assert_eq!(
-            cells[1],
-            acid_app::ui::sample_stretch::quality_cell(&l, kind)
-        );
+        assert_eq!(cells[0], acid_app::ui::sample_stretch::stretch_cell(&l));
+        assert_eq!(cells[1], acid_app::ui::sample_stretch::quality_cell(&l));
 
         let (mut panel, shared) = face(kind);
         run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
@@ -645,10 +623,10 @@ fn chopper_keys_work_and_learn_from_device_key_cells() {
     let device = DeviceScope::Device(1);
     let ctx = Context::default();
     let kind = DeviceKind::Chopper;
-    let b = device_box::layout(&l, kind);
+    let b = device_box::layout(&l);
     let cells = device_box::key_cells(&b, 2);
-    assert_eq!(cells[0], chopper_panel::stretch_cell(&l, kind));
-    assert_eq!(cells[1], chopper_panel::quality_cell(&l, kind));
+    assert_eq!(cells[0], chopper_panel::stretch_cell(&l));
+    assert_eq!(cells[1], chopper_panel::quality_cell(&l));
 
     let (mut panel, shared) = face(kind);
     run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
@@ -715,12 +693,12 @@ fn replayer_keys_work_and_learn_from_device_key_cells() {
     let device = DeviceScope::Device(1);
     let ctx = Context::default();
     let kind = DeviceKind::RePlayer;
-    let b = device_box::layout(&l, kind);
+    let b = device_box::layout(&l);
     let cells = device_box::key_cells(&b, 4);
-    assert_eq!(cells[0], replayer_panel::repitch_rect(&l, kind));
-    assert_eq!(cells[1], replayer_panel::restart_rect(&l, kind));
-    assert_eq!(cells[2], replayer_panel::stretch_rect(&l, kind));
-    assert_eq!(cells[3], replayer_panel::quality_rect(&l, kind));
+    assert_eq!(cells[0], replayer_panel::repitch_rect(&l));
+    assert_eq!(cells[1], replayer_panel::restart_rect(&l));
+    assert_eq!(cells[2], replayer_panel::stretch_rect(&l));
+    assert_eq!(cells[3], replayer_panel::quality_rect(&l));
 
     let (mut panel, shared) = face(kind);
     run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
@@ -810,4 +788,154 @@ fn replayer_keys_work_and_learn_from_device_key_cells() {
         "RE-PLAYER STRETCH learns the shared target"
     );
     stop_learn(&ctx, &mut panel, &shared);
+}
+
+#[test]
+fn the_drum_device_box_carries_the_kit_picker_and_transpose_selector() {
+    let l = layout(design_screen());
+    let b = device_box::layout(&l);
+    let ctx = Context::default();
+    let (mut panel, shared) = face(DeviceKind::Drums);
+    let name = shared.kit().name.clone();
+    let output = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    let placed = painted_text_rects(&output);
+    assert!(
+        placed
+            .iter()
+            .any(|(rect, text)| text == &name && b.patch.expand(1.0).contains_rect(*rect)),
+        "the kit picker shows the current kit {name:?}: {placed:?}"
+    );
+    assert!(
+        placed
+            .iter()
+            .any(|(rect, text)| text == "TR" && b.trans_display.expand(1.0).contains_rect(*rect)),
+        "the TR well is painted: {placed:?}"
+    );
+
+    // The kit picker opens the kit browser.
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        b.patch.center(),
+        Modifiers::default(),
+    );
+    assert!(
+        panel.kits.open,
+        "clicking the kit picker opens the kit browser"
+    );
+
+    // It is not learnable: a click while choosing picks nothing.
+    panel.kits.open = false;
+    start_choosing(&ctx, &mut panel, &shared);
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        b.patch.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(
+        panel.learn,
+        Step::Choosing,
+        "the kit picker is not a learn target"
+    );
+    panel.kits.open = false;
+    stop_learn(&ctx, &mut panel, &shared);
+
+    // The transpose arrows work and still pick TransposeUp/Down in learn mode.
+    panel.transport_request = None;
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        b.trans_up.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(
+        panel.transport_request,
+        Some(transport::Request::Transpose(1)),
+        "the drum TR up arrow moves the device a semitone"
+    );
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        b.trans_down.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(
+        panel.transport_request,
+        Some(transport::Request::Transpose(-1)),
+        "the drum TR down arrow moves the device down a semitone"
+    );
+
+    start_choosing(&ctx, &mut panel, &shared);
+    click_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        b.trans_up.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(
+        panel.learn,
+        Step::Listening(PerformanceTarget::TransposeUp {
+            device: DeviceScope::Device(1),
+        }),
+        "the drum TR up arrow teaches TransposeUp"
+    );
+    stop_learn(&ctx, &mut panel, &shared);
+}
+
+#[test]
+fn the_device_face_keys_bottom_align_with_the_section_spares_and_the_bottom_row() {
+    for factor in [0.65, 1.0, 1.6] {
+        let screen = Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * factor);
+        let l = layout(screen);
+        let band = acid_app::ui::layout::drum_boxes(&l);
+        let unit = band.height() / acid_app::ui::layout::PERFORM_BAND_HEIGHT;
+        let spare = section_box::section_in(band, Column::Pattern).spares[0];
+        let lfo_extras =
+            acid_app::ui::boxed::rects(acid_app::ui::layout::knob_rows(l.knobs.area).lfo[0].area)
+                .extras[0];
+        assert!(
+            (lfo_extras.height() - 18.0 * unit).abs() < 0.05,
+            "the LFO spare keeps its 18 design px height at {factor}x"
+        );
+        let lfo_box = acid_app::ui::layout::knob_rows(l.knobs.area).lfo[0].area;
+        assert!(
+            (lfo_box.bottom() - lfo_extras.bottom() - 4.0 * unit).abs() < 0.05,
+            "the LFO spare keeps its 4 design px bottom inset at {factor}x"
+        );
+        assert!(
+            (lfo_extras.height() - spare.height()).abs() < 0.05,
+            "the section spare keeps the same 18 px height as the LFO spare at {factor}x"
+        );
+        for (kind, count) in [
+            (DeviceKind::Sampler, 2),
+            (DeviceKind::PolySampler, 2),
+            (DeviceKind::RePlayer, 4),
+            (DeviceKind::Chopper, 2),
+        ] {
+            let b = device_box::layout(&l);
+            for key in device_box::key_cells(&b, count) {
+                assert!(
+                    (key.bottom() - (b.outer.bottom() - 10.0 * unit)).abs() < 0.05,
+                    "{kind:?} at {factor}x: device key bottom {} is not 10 design px above the outer bottom {}",
+                    key.bottom(),
+                    b.outer.bottom()
+                );
+                assert!(
+                    (key.bottom() - spare.bottom()).abs() < 0.05,
+                    "{kind:?} at {factor}x: device key bottom does not align with the section spare"
+                );
+            }
+        }
+    }
 }

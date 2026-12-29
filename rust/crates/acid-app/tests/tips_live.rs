@@ -128,8 +128,7 @@ fn the_midi_effect_row_answers_the_pointer() {
         ..PanelState::default()
     };
     let band = acid_app::ui::mixer_panel::band_rects(
-        acid_app::ui::layout::mixer_areas(acid_app::ui::layout::layout(design_screen()).knobs.area)
-            .band,
+        acid_app::ui::layout::mixer_areas(&acid_app::ui::layout::layout(design_screen())).band,
     );
     let column = acid_app::ui::mixer_panel::Column::Slot(0).index();
     let at = band.columns[column][0].heading.center();
@@ -465,4 +464,70 @@ fn the_random_box_tooltips_follow_the_device_and_roll_mode() {
         !amount.contains("SCALE"),
         "CHOPPER's scale cell is AMOUNT, not SCALE: {amount:?}"
     );
+}
+
+#[test]
+fn the_drum_random_box_tips_name_hits_swap_and_reset() {
+    use acid_app::device::DeviceKind;
+    use acid_app::midi::performance::{Binding, MidiInput, PerformanceMap};
+    use acid_app::random_control::RandomBoxControl;
+    use acid_app::ui::layout::layout;
+    use acid_app::ui::learn::Step;
+    use acid_app::ui::random_box;
+
+    let screen_rect = design_screen();
+    let l = layout(screen_rect);
+    let ctx = Context::default();
+    let (mut panel, shared) = face(DeviceKind::Drums);
+    let b = random_box::layout(&l, DeviceKind::Drums);
+    let tip_at = |panel: &mut PanelState, shared: &SharedState, at: eframe::egui::Pos2| {
+        hover(&ctx, panel, shared, screen_rect, at).join("\n")
+    };
+
+    let now = tip_at(&mut panel, &shared, b.now.center());
+    let density = tip_at(&mut panel, &shared, b.density.center());
+    let repeat = tip_at(&mut panel, &shared, b.repeat_random.center());
+    assert!(now.contains("drum hit") && now.contains("SWAP"), "{now:?}");
+    assert!(
+        density.contains("drum hit") && density.contains("SWAP"),
+        "{density:?}"
+    );
+    assert!(
+        repeat.contains("drum hit") && repeat.contains("SWAP"),
+        "{repeat:?}"
+    );
+    for tip in [&now, &density, &repeat] {
+        assert!(tip.is_ascii(), "non-ASCII drum tip: {tip:?}");
+    }
+
+    let target = RandomBoxControl::Swap.learn_target(panel.face_device());
+    panel.performance.install(PerformanceMap {
+        template: Some("X".to_string()),
+        port_match: None,
+        note_focus: false,
+        bindings: vec![Binding {
+            input: MidiInput::Cc {
+                channel: None,
+                cc: 60,
+            },
+            target,
+            source: Some("X".to_string()),
+        }],
+    });
+    panel.learn = Step::Choosing;
+    let swap = tip_at(&mut panel, &shared, b.swap.center());
+    assert!(
+        swap.contains("SWAP") && swap.contains("reshuffle") && swap.contains("DENSITY"),
+        "SWAP tip: {swap:?}"
+    );
+    assert!(
+        swap.contains("Mapped: X (CC 60 ANY)"),
+        "SWAP tip keeps the learn mapped detail: {swap:?}"
+    );
+    let reset = tip_at(&mut panel, &shared, b.swap_reset.center());
+    assert!(
+        reset.contains("SWAP RESET") && reset.contains("own voice"),
+        "RESET tip: {reset:?}"
+    );
+    assert!(swap.is_ascii() && reset.is_ascii());
 }

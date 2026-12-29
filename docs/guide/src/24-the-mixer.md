@@ -2,12 +2,12 @@
 
 ![The mixer: the channel strips and the master, and the effects band under them](img/mixer.png)
 
-The rack has a mixing console behind it. **`MIX`** — the last key in the switch row — swaps the tone knobs, the performance
-row and the step keys for it, and `MIX` again puts them back. **`Shift+Tab`** does the same from the keyboard, and only while no card is
+The rack has a mixing console behind it. **`MIX`** — one key in the bottom action row, between `SAVE` and `ROLL` — swaps
+the tone knobs, the performance row and the step keys for it, and `MIX` again puts them back. **`Shift+Tab`** does the same from the keyboard, and only while no card is
 up: a card takes the key first. Everything above and below stays where it is: the song's name, the tempo, the pattern and the
 transport are still there while you mix.
 
-The 356 pixels the three bands took — the 164 px knob row, the 112 px performance row and the 80 px step keys — hold the console instead: one
+The console spans from the top of the knob row to **four design px above the bottom action row**: one
 **channel strip** per machine in the rack, a **master** column pinned to the panel's right edge, and, under them, the
 **effects band**: three columns — two effect **slots** and the `EQ` ([`25-the-effects`](25-the-effects.md)).
 
@@ -27,9 +27,12 @@ Each strip is the machine the strip band already has, seen from the bus end:
 - **`SOLO`** and **`MUTE`**, side by side at the foot of the strip;
 - **two icon lock keys** beneath them, the keyboard lock (its tip reads `KEY LOCK`) and the automation lock (`AUTO LOCK`), drawn as shapes rather than letters.
 
-A strip is **234 design px tall**. Its name sits at the top; the fader and the meter share one row, the meter beside the fader;
-`PAN` sits beside them on the strip's right; the four sends are **two rows of two** — `TRK1`/`GLB1` over `TRK2`/`GLB2` — and
-the key rows are compact at the foot: `PRE`/`POST`, then `SOLO`/`MUTE`, then the two lock keys.
+A strip is **322 design px tall**. Its name sits at the top; the fader and the meter share one row — 156 design px of
+travel, the meter beside the fader; `PAN` sits beside them on the strip's right; the four sends are **two rows of two** —
+`TRK1`/`GLB1` over `TRK2`/`GLB2` — each cell 39 design px tall so the send knobs are larger; and the key rows are
+compact at the foot: `PRE`/`POST`, then `SOLO`/`MUTE`, then the two lock keys, which sit the same four design px above
+the strip bottom border as the spare keys of an effects box. The heading spares of the large `DEVICE`, `PATTERN` and
+`RANDOM` boxes sit on the bottom-row key line instead.
 
 Clicking anywhere else on a strip **selects that machine** for the panel — the same click the strip band's cell takes — so
 the lit cell above and the console can never disagree about which machine you are looking at.
@@ -105,10 +108,10 @@ the machine goes quiet, leave the strip unmuted and pull its **fader** down: wit
 other strip in the mixer, without changing their manual `M` keys; a soloed strip is heard even when it was muted by hand. A
 normal click on `SOLO` isolates that strip: it leaves just that strip soloed, or clears the solo when it is the only one soloed;
 a `Shift`-click adds a strip to the solo chain, or removes only that strip when it is already in it. Every soloed strip is heard,
-every other strip is silent; clearing solo restores the manual mutes, so every manual mute returns exactly as it was. A normal
-click on `MUTE` isolates
-that strip: it leaves just that strip muted, or unmutes it when it is the only one muted; a `Shift`-click adds a strip to the
-mute chain, or removes only that strip when it is already in it. Solo is a monitoring state: it is not saved with the song or
+every other strip is silent; clearing solo restores the manual mutes, so every manual mute returns exactly as it was. `MUTE`
+is clicked the other way round: a normal click on `MUTE` toggles only that strip's mute, muting it without changing any other
+muted strip or unmuting it and leaving the rest muted; a `Shift`-click isolates it, muting that strip and unmuting every other
+muted strip, or clearing it when it is the only muted one. Solo is a monitoring state: it is not saved with the song or
 rack, and it suspends mute automation while it is on. It is also the `S` key on that device's cell in the strip above the panel
 ([`18-a-rack-of-devices`](18-a-rack-of-devices.md)), and can be taught to a controller with `LEARN` or driven by a template like
 the other strip controls.
@@ -117,7 +120,7 @@ the other strip controls.
 
 Beneath `SOLO` and `MUTE` sit two small icon keys, the keyboard lock and the automation lock, drawn as shapes rather than
 letters. They are the same two locks as the strip cell's keys above the panel
-([`18-a-rack-of-devices`](18-a-rack-of-devices.md)) and follow the same click rule as `S` and `M`: a normal click
+([`18-a-rack-of-devices`](18-a-rack-of-devices.md)) and follow the same click rule as `S`: a normal click
 isolates that strip in the chain, or clears it when it is the only device in it, and a `Shift`-click adds it to the
 chain, or removes only that strip when it is already in it. Membership follows device numbers, so reordering the rack keeps the
 chain on the same machines and removing one member leaves the rest. `KEY LOCK` pins notes from every open MIDI port and

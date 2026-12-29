@@ -1,6 +1,6 @@
 # The CORGY
 
-![The CORGY's face: the six tone dials CUTOFF, VDF EG, KEY TRACK, VEL SENS, P MG INT and V MG INT beside the MODE selector, the ADSR box, the OSC box with OSC 1, OSC 2, INTERVAL, MONO and HOLD, the MOD box with OCT 1, OCT 2, DETUNE, P SYNC and V SYNC, the three-box performance band with the CORGY INIT heading and the POLY mode key, the mini preview and the switch row with ROLL](img/corgy-face.png)
+![The CORGY's face: the six tone dials CUTOFF, VDF EG, KEY TRACK, VEL SENS, P MG INT and V MG INT beside the MODE selector, the ADSR box, the OSC box with OSC 1, OSC 2, INTERVAL, MONO and HOLD, the MOD box with OCT 1, OCT 2, DETUNE, P SYNC and V SYNC, the three-box performance band with the CORGY INIT heading and the POLY mode key, the mini preview and the bottom action row with ROLL](img/corgy-face.png)
 
 An eleventh kind of device: **`CORGY`** is a PCM workstation voice with two oscillators, a non-resonant low-pass VDF,
 6-stage VDF and VDA envelopes, a pitch EG and pitch/VDF modulation generators. It is inspired by the 1988 Korg M1 AI
@@ -51,7 +51,7 @@ JUNIOR, TEXZY and CEAZY. The rest of the row is the shared three-box one
 ([`10-performance-row`](10-performance-row.md)): `PATTERN` in the middle and the bordered `RANDOM` box at the right
 (`REPEAT RANDOM` and `BARS` on top, `NOW`, `DENSITY` and `SCALE` below, and the per-device `POLY`/`MONO` mode key at the
 bottom-left under the heading: `POLY` unlit at launch, `MONO` lit, learnable as the device-scoped `ROLL MODE` toggle;
-each device keeps its own `DENSITY`, `SCALE` and mode). The mini preview and the switch row are the roll family's:
+each device keeps its own `DENSITY`, `SCALE` and mode). The mini preview and the bottom action row are the roll family's:
 `ROLL` opens the piano roll, `STEP` entry, copy and paste, and the MIDI effects work as on a `POLYSAMPLER`
 ([`27-the-poly-sampler`](27-the-poly-sampler.md)).
 

@@ -9,13 +9,12 @@ use acid_app::midi::performance::{
 use acid_app::midi::route::InputFilter;
 use acid_app::sample_stretch_control;
 use acid_app::state::SharedState;
+use acid_app::ui::bottom_row;
 use acid_app::ui::layout::layout;
 use acid_app::ui::learn::Step;
 use acid_app::ui::pattern_box;
 use acid_app::ui::replayer_panel;
 use acid_app::ui::sample_stretch;
-use acid_app::ui::switches;
-use acid_app::ui::transport;
 use acid_app::ui::{PanelState, panel};
 use eframe::egui::{Context, Modifiers, Pos2};
 use std::sync::Arc;
@@ -31,7 +30,7 @@ fn click(ctx: &Context, panel: &mut PanelState, shared: &SharedState, at: Pos2) 
 }
 
 fn learn_centre() -> Pos2 {
-    transport::cell(layout(screen()).transport, transport::Cell::Learn).center()
+    bottom_row::cell(layout(screen()).actions, bottom_row::Action::Learn).center()
 }
 
 fn cutoff_centre() -> Pos2 {
@@ -227,21 +226,20 @@ fn the_tempo_and_pattern_readouts_can_be_taught() {
 
     let mut panel = PanelState::default();
     click(&ctx, &mut panel, &shared, learn_centre());
-    let engraving = switches::cell(
-        acid_app::device::DeviceKind::Acid,
-        layout(screen()).switches,
-        switches::Switch::Pattern,
-    )
-    .center();
-    click(&ctx, &mut panel, &shared, engraving);
+    let save = bottom_row::cell(layout(screen()).actions, bottom_row::Action::Save).center();
+    click(&ctx, &mut panel, &shared, save);
     assert_eq!(panel.learn, Step::Choosing);
+    assert!(
+        !panel.save_requested,
+        "a non-learnable key does not act while choosing"
+    );
 }
 
 #[test]
-fn the_switches_row_has_no_reset_key() {
-    assert_eq!(switches::Switch::ALL.len(), 10);
-    for switch in switches::Switch::ALL {
-        assert_ne!(switch.label(), "RESET", "{switch:?} is back");
+fn the_bottom_row_has_no_reset_key() {
+    assert_eq!(bottom_row::ALL.len(), 7);
+    for action in bottom_row::ALL {
+        assert_ne!(bottom_row::label(action), "RESET", "{action:?} is back");
     }
 }
 
@@ -475,7 +473,7 @@ fn sample_stretch_toggles_from_a_learned_cc_and_note() {
         &ctx,
         &mut panel,
         &shared,
-        sample_stretch::stretch_cell(&l, DeviceKind::Sampler).center(),
+        sample_stretch::stretch_cell(&l).center(),
     );
     assert_eq!(
         panel.learn,
@@ -515,7 +513,7 @@ fn sample_stretch_toggles_from_a_learned_cc_and_note() {
         &ctx,
         &mut panel,
         &shared,
-        replayer_panel::stretch_rect(&l, DeviceKind::RePlayer).center(),
+        replayer_panel::stretch_rect(&l).center(),
     );
     assert_eq!(
         panel.learn,

@@ -1,4 +1,5 @@
-//! The drum machine's face: the selected voice's seven dials, the three-way filter key, `SHUFFLE`, `HIT`, and the grid.
+//! The drum machine's face: the selected voice's seven dials, the filter picker, `HIT`, and the grid. `SHUFFLE` lives
+//! in the `PATTERN` box, and the three performance boxes sit in [`layout::drum_boxes`] above the action row.
 //!
 //! The grid is the editor — a row per voice, a cell per step — and it takes the band the 303 spends on its step row, its
 //! performance row and the lower half of its knob row. Everything here is derived from [`layout::PanelLayout`]'s bands, never
@@ -17,15 +18,15 @@ use eframe::egui::{self, Align2, Pos2, Rect};
 use crate::knobs::Knob;
 use crate::state::SharedState;
 
-use super::{PanelState, kits, knob, layout, theme, tips, transport};
+use super::{PanelState, arrow_selector, kits, knob, layout, theme, tips, transport};
 
 /// The slice of the 303's knob band the dials take: the rest goes to the grid. 0.46 of the 164 px band is 75.44 px,
-/// which keeps the dial diameter at ~58.8 px now that the caption row above them is gone, and leaves the grid ~303 px —
+/// which keeps the dial diameter at ~58.8 px now that the caption row above them is gone, and leaves the grid ~263 px —
 /// above its 8 px hit floor at 0.65×.
 ///
 /// **A fraction on purpose, and it costs the dials.** Phase 15 shortened the knob band 216 → 176 to pay for the performance band's second
 /// row, and phase 60 shortened it again, 176 → 164, to align the performance band with the RANDOM box; the drum's voice
-/// dials (and the three keys beside them) went from 77.8 px to 63.4 px and then to ~58.8 px. A fixed design height was
+/// dials (and the two keys beside them) went from 77.8 px to 63.4 px and then to ~58.8 px. A fixed design height was
 /// tried instead and made the grid 291 px tall, which puts a grid cell at 7.6 px on the 0.65× face: below the 8 px
 /// `the_grid_stays_hittable_at_both_scale_extremes` floor. A drum grid a finger cannot hit is worse than a dial a fifth smaller, so the
 /// dials pay.
@@ -94,16 +95,6 @@ fn filter_kind(key: egui::Key) -> Option<FilterKind> {
         .map(|(kind, _)| *kind)
 }
 
-/// The letter printed under a side of the filter: the key that presses it, named. The mark and the key are one row of
-/// [`FILTER_KEYS`], so an underline cannot press a different side than the letter above it.
-fn filter_letter(kind: FilterKind) -> char {
-    FILTER_KEYS
-        .iter()
-        .find(|(side, _)| *side == kind)
-        .and_then(|(_, key)| key.name().chars().next())
-        .unwrap_or(' ')
-}
-
 /// What a key does on the drum face, if anything.
 ///
 /// One mapping for the face's keys: plain `left`/`right` move the step, plain `up`/`down` walk the voice, `enter` writes the
@@ -167,8 +158,38 @@ pub fn strike_step(
     super::clear::disarm(state);
 }
 
-/// Choose which side of the selected voice's filter the sample passes: the pointer's click on a segment and the letter under it
-/// are one gesture, and this is their one writer, so the two hands cannot answer differently.
+/// Write a GM drum step-entry hit into `step`: the note names the voice to strike, so a repeated note writes the same hit
+/// rather than taking it off, and a step holding sixteen voices keeps the others.
+///
+/// This is the MIDI step-entry writer beside [`strike_step`]: it reads the pattern from `SharedState` as it is this
+/// instant, mirrors it for the face, marks the session dirty and disarms a pending `CLEAR`, the rule every pattern edit
+/// keeps. The drain in `ui::mod` owns the editing and `STEP` guards, as it does for the 303's MIDI arm.
+pub fn place_hit(
+    state: &mut PanelState,
+    shared: &SharedState,
+    step: usize,
+    drum: Drum,
+    accented: bool,
+) {
+    let index = step.min(shared.pattern().len() - 1);
+    let mut updated = shared.pattern().steps[index];
+    updated.hit(drum, accented);
+    shared.set_step(index, updated);
+    state.pattern = shared.pattern();
+    state.dirty = true;
+    super::clear::disarm(state);
+}
+
+/// The voice the selected trigger row plays under the current SWAP mapping.
+///
+/// `drum_voice` keeps naming the trigger row so the grid highlight and the `DrumVoice` selector stay anchored to it;
+/// this is the voice whose kit entry, filter and mute bit the face reads and edits.
+pub fn selected_voice(shared: &SharedState) -> Drum {
+    shared.drum_mapping()[shared.drum_voice().index()]
+}
+
+/// Choose which side of the selected row's mapped voice's filter the sample passes: the pointer's click and the letter
+/// under it are one gesture, and this is their one writer, so the two hands cannot answer differently.
 ///
 /// Silent, like the click — a filter choice is an edit, not an audition — and it carries the click's `!choosing` guard: a
 /// `LEARN` in progress asks the player to pick a control, and a voice switched under a hand that meant to teach the controller
@@ -177,28 +198,27 @@ pub fn set_filter(state: &mut PanelState, shared: &SharedState, kind: FilterKind
     if super::learn::active(state.learn) {
         return;
     }
-    let drum = shared.drum_voice();
-    state.drum.selected = drum;
+    state.drum.selected = shared.drum_voice();
+    let drum = selected_voice(shared);
     edit_voice(state, shared, drum, |voice| voice.filter = kind);
 }
 
 // `Dial` lives in `crate::drum_dial` so the face, tips and performance map derive from one catalogue; re-exported here
 // for the callers and tests that already name it through the face.
 
-/// The three controls beside the dials: the filter key, the device's `SHUFFLE`, and `HIT`.
+/// The two controls beside the dials: the filter picker and `HIT`.
 ///
 /// A catalogue because the row's cells are counted from it — the dial row is `Knob::ALL`'s length plus this one's, and adding
-/// a key without deciding where it sits fails to compile.
+/// a key without deciding where it sits fails to compile. `SHUFFLE` is not here: it moved to the `PATTERN` box.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum DrumKey {
     Filter,
-    Shuffle,
     Hit,
 }
 
 impl DrumKey {
-    /// Every key, in drawing order: filter, then shuffle, then `HIT`, as the spec's mockup draws the row.
-    pub const ALL: [DrumKey; 3] = [DrumKey::Filter, DrumKey::Shuffle, DrumKey::Hit];
+    /// Every key, in drawing order: filter, then `HIT`.
+    pub const ALL: [DrumKey; 2] = [DrumKey::Filter, DrumKey::Hit];
 
     /// Where the key sits after the dials.
     pub fn index(self) -> usize {
@@ -217,16 +237,19 @@ pub fn dial_area(l: &layout::PanelLayout) -> Rect {
     Rect::from_min_max(band.min, Pos2::new(band.right(), band.top() + height))
 }
 
-/// The dials row: the 303's seven cells plus the three keys, in the whole dial band.
+/// The dials row: the 303's seven cells plus the two keys, in the whole dial band.
 pub fn dial_cells(l: &layout::PanelLayout) -> Vec<Rect> {
     layout::knob_cells(dial_area(l), Knob::ALL.len() + DrumKey::ALL.len())
 }
 
-/// The grid's band: from under the dials to the switches row, taking the bands the drum face does not use.
+/// The grid's band: from under the dials down to ten design px above the drum box band, so the three performance
+/// boxes have their own band above the action row.
 pub fn grid_area(l: &layout::PanelLayout) -> Rect {
+    let unit = (l.knobs.area.height() / layout::KNOB_BAND_HEIGHT).max(0.0);
+    let bottom = (layout::drum_boxes(l).top() - 10.0 * unit).max(dial_area(l).bottom());
     Rect::from_min_max(
         Pos2::new(l.knobs.area.left(), dial_area(l).bottom()),
-        Pos2::new(l.knobs.area.right(), l.steps.bottom()),
+        Pos2::new(l.knobs.area.right(), bottom),
     )
 }
 
@@ -286,19 +309,27 @@ pub fn column_rect(l: &layout::PanelLayout, step: usize, count: usize) -> Rect {
     )
 }
 
-/// One of the three keys beside the dials.
+/// One of the two keys beside the dials.
 pub fn key_cell(l: &layout::PanelLayout, key: DrumKey) -> Rect {
     dial_cells(l)[Knob::ALL.len() + key.index()]
 }
 
-/// One segment of the filter key: `LP`, `BP` or `HP`.
-pub fn filter_cell(l: &layout::PanelLayout, kind: FilterKind) -> Rect {
+/// The diameter a voice dial takes up inside its cell: its full width up to 78% of the cell's height.
+///
+/// One helper for both the dials and the filter picker, so the picker's height matches the dials at every scale instead of
+/// a fixed design height that fell short of them.
+pub fn dial_diameter(cell: Rect) -> f32 {
+    cell.width().min(cell.height() * 0.78)
+}
+
+/// The filter's arrow selector: as tall as the voice dials beside it, centred vertically in the filter cell, at the
+/// cell's full width.
+pub fn filter_selector(l: &layout::PanelLayout) -> Rect {
     let cell = key_cell(l, DrumKey::Filter);
-    let width = cell.width() / FilterKind::ALL.len() as f32;
-    let left = cell.left() + width * kind.index() as f32;
-    Rect::from_min_max(
-        Pos2::new(left, cell.top()),
-        Pos2::new(left + width, cell.bottom()),
+    let height = dial_diameter(cell).min(cell.height());
+    Rect::from_min_size(
+        Pos2::new(cell.left(), cell.center().y - height * 0.5),
+        egui::vec2(cell.width(), height),
     )
 }
 
@@ -340,6 +371,7 @@ fn draw_grid(
 ) {
     let muted = shared.drum_mute.load(Ordering::Relaxed);
     let selected = shared.drum_voice();
+    let mapping = shared.drum_mapping();
     state.drum.selected = selected;
     let learning = super::learn::active(state.learn);
     let device = state.face_device();
@@ -352,10 +384,13 @@ fn draw_grid(
     // pattern draws thirty-two columns and a triplet one twelve.
     let count = state.pattern.len();
     let grid = state.pattern.grid;
-    for drum in Drum::ALL {
-        let row = row_band(l, drum);
-        let label = label_rect(l, drum);
-        let is_selected = drum == selected;
+    for trigger in Drum::ALL {
+        // The row is the trigger; the SWAP mapping decides which voice it plays, and the label, its mute state and its
+        // hit cells all read that resolved voice.
+        let drum = mapping[trigger.index()];
+        let row = row_band(l, trigger);
+        let label = label_rect(l, trigger);
+        let is_selected = trigger == selected;
         let is_muted = muted & u32::from(drum.bit()) != 0;
 
         if is_selected {
@@ -398,7 +433,7 @@ fn draw_grid(
         }
         let hit = ui.interact(
             label,
-            ui.scope_id().with(("drum-label", drum.index())),
+            ui.scope_id().with(("drum-label", trigger.index())),
             egui::Sense::click(),
         );
         super::learn::hover_details(&hit, state, &[voice_target, mute_target]);
@@ -409,22 +444,23 @@ fn draw_grid(
                 super::learn::pick(state, &performance, target);
             } else if shift {
                 // The live mute is the state's mask, not the kit's flags: the kit's are the starting mask a load seeds, and
-                // rewriting them would let the panel's mute travel into a saved kit.
+                // rewriting them would let the panel's mute travel into a saved kit. The bit is the mapped voice's, so the
+                // mute follows what the row plays.
                 let bit = u32::from(drum.bit());
                 shared.drum_mute.store(muted ^ bit, Ordering::Relaxed);
             } else {
-                shared.set_drum_voice(drum);
-                state.drum.selected = drum;
+                shared.set_drum_voice(trigger);
+                state.drum.selected = trigger;
                 // A selection is not a hit. The label picks the voice the dials edit; `HIT` is how it is heard, and a
                 // `SHIFT`-click is the mute — neither moves the pointer to the voice under it into a sound.
             }
         }
 
-        for (step, cell) in row_cells(l, drum, count).iter().enumerate() {
+        for (step, cell) in row_cells(l, trigger, count).iter().enumerate() {
             let cell = *cell;
             let painted_step = state.pattern.steps[step];
-            let struck = painted_step.is_hit(drum);
-            let accented = painted_step.is_accented(drum);
+            let struck = painted_step.is_hit(trigger);
+            let accented = painted_step.is_accented(trigger);
             let fill = if struck {
                 if accented && !is_muted {
                     p.led_accent
@@ -452,12 +488,12 @@ fn draw_grid(
                 cell,
                 // Ids are behaviour: a drag routed to a renamed cell would land on its neighbour. The voice and the step
                 // are the cell's identity, so a renamed Id here is a face change and must be argued with.
-                ui.scope_id().with(("drum-cell", drum.index(), step)),
+                ui.scope_id().with(("drum-cell", trigger.index(), step)),
                 egui::Sense::click(),
             );
             if response.clicked() && !learning {
                 let shift = ui.input(|input| input.modifiers.shift);
-                strike_step(state, shared, step, drum, shift);
+                strike_step(state, shared, step, trigger, shift);
             }
         }
     }
@@ -508,8 +544,11 @@ fn draw_dials(
     s: f32,
     p: &theme::Palette,
 ) {
-    let selected = shared.drum_voice();
-    state.drum.selected = selected;
+    let selected_row = shared.drum_voice();
+    state.drum.selected = selected_row;
+    // The dials, filter and `HIT` resolve the selected trigger row through the SWAP mapping; `HIT` still names the row,
+    // and the engine maps it to the played voice, so the key and a sequenced step take the same path.
+    let selected = selected_voice(shared);
     let learning = super::learn::active(state.learn);
     let device = state.face_device();
     let performance = std::sync::Arc::clone(&state.performance);
@@ -528,7 +567,7 @@ fn draw_dials(
         // their atomics: the kit is the truth between frames, not this array.
         let before = dial.read(voice);
         state.knobs[slot] = before;
-        let diameter = cell.width().min(cell.height() * 0.78);
+        let diameter = dial_diameter(*cell);
         let square = Rect::from_center_size(cell.center(), egui::vec2(diameter, cell.height()));
         let mut cell_ui = ui.new_child(egui::UiBuilder::new().max_rect(square));
         cell_ui.set_clip_rect(*cell);
@@ -542,7 +581,7 @@ fn draw_dials(
             diameter,
             p,
         );
-        // One call, like `SHUFFLE` below: the tip is the table's, and the mapping from a dial to it is `for_dial`.
+        // One call: the tip is the table's, and the mapping from a dial to it is `for_dial`.
         let learn_target = crate::midi::performance::PerformanceTarget::DrumDial { device, dial };
         super::learn::hover_value(
             &response,
@@ -571,102 +610,51 @@ fn draw_dials(
         }
     }
 
-    // The filter key: the 303's waveform switch, three faces, the current one lit.
+    // The filter picker: two stacked arrows wrap `FilterKind::ALL` and the well shows the current label and `FLT`. The
+    // face's `L`/`B`/`P` keys still pick the three sides and their letters stay in the tooltip.
     let current = shared.kit().voices[selected.index()].filter;
     let filter_target = crate::midi::performance::PerformanceTarget::DrumFilter { device };
-    for kind in FilterKind::ALL {
-        let rect = filter_cell(l, kind);
-        let lit = kind == current;
-        let face = if lit { p.panel_raised } else { p.key_face };
-        ui.painter()
-            .rect_filled(rect.shrink(1.0 * s), 2.0 * s, face);
-        ui.painter().rect_stroke(
-            rect.shrink(1.0 * s),
-            2.0 * s,
-            p.silkscreen_stroke(s),
-            egui::StrokeKind::Inside,
-        );
-        // The letter that presses this side is underlined on it, in the caption's own ink: the face's keys can be learned
-        // by eye, and a line in the accent would not read on a lit segment's raised face.
-        let ink = if lit { p.lit_ink } else { p.silkscreen };
-        super::text::with_mnemonic(
-            ui.painter(),
-            rect,
-            kind.label(),
-            theme::legend(11.0 * s),
-            ink,
-            filter_letter(kind),
-            ink,
-        );
-        let response = ui.interact(
-            rect,
-            ui.scope_id().with(("drum-filter", kind.index())),
-            egui::Sense::click(),
-        );
-        // One tip for the three-way key, not one per segment: it is one control and its words name all three sides.
-        super::learn::hover(
-            &response,
-            state,
-            tips::Control::for_drum_key(DrumKey::Filter),
-            filter_target,
-        );
-        if let Some(outline) = super::learn::outline(state.learn, &state.performance, filter_target)
-        {
-            super::panel::learn_highlight(ui.painter(), rect, s, p, outline);
-        }
+    let picker = filter_selector(l);
+    let filter_tip = tips::Control::for_drum_key(DrumKey::Filter);
+    let arrows = arrow_selector::layout(picker);
+    for (step, rect, up, key_id) in [
+        (1i8, arrows.up, true, "drum-filter-up"),
+        (-1i8, arrows.down, false, "drum-filter-down"),
+    ] {
+        let response = ui.interact(rect, ui.scope_id().with(key_id), egui::Sense::click());
+        let key_scale = transport::key_scale(rect);
+        arrow_selector::paint_arrow(ui.painter(), rect, up, response.hovered(), key_scale, p);
+        super::learn::hover(&response, state, filter_tip, filter_target);
         if response.clicked() {
             if learning {
                 super::learn::pick(state, &performance, filter_target);
             } else {
-                set_filter(state, shared, kind);
+                let len = FilterKind::ALL.len() as isize;
+                let next = (current.index() as isize + isize::from(step)).rem_euclid(len) as usize;
+                set_filter(state, shared, FilterKind::ALL[next]);
             }
         }
     }
-
-    // SHUFFLE is the device's swing, not the voice's: the same atomic the 303's performance row writes, so both machines hear
-    // one shuffle. It keeps a dial because it is a knob on the 303 too.
-    let cell = key_cell(l, DrumKey::Shuffle);
-    let diameter = cell.width().min(cell.height() * 0.78);
-    let square = Rect::from_center_size(cell.center(), egui::vec2(diameter, cell.height()));
-    let mut cell_ui = ui.new_child(egui::UiBuilder::new().max_rect(square));
-    cell_ui.set_clip_rect(cell);
-    let before = shared.swing.get();
-    let mut value = before;
-    let mut scratch = before;
-    let response = knob::knob(
-        &mut cell_ui,
-        egui::Id::unique("drum-shuffle"),
-        "SHUFFLE",
-        if choosing { &mut scratch } else { &mut value },
-        diameter,
+    let display_response = ui.interact(
+        arrows.display,
+        ui.scope_id().with("drum-filter-display"),
+        egui::Sense::hover(),
+    );
+    super::learn::hover(&display_response, state, filter_tip, filter_target);
+    if display_response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    arrow_selector::paint_well(
+        ui.painter(),
+        arrows.display,
+        current.label(),
+        arrow_selector::value_ink(true, p),
+        "FLT",
+        s,
         p,
     );
-    let swing_target = crate::midi::performance::PerformanceTarget::Swing { device };
-    super::learn::hover_value(
-        &response,
-        state,
-        tips::Control::for_drum_key(DrumKey::Shuffle),
-        swing_target,
-        || format!("{:.0}%", value.clamp(0.0, 1.0) * 100.0),
-    );
-    if let Some(outline) = super::learn::outline(state.learn, &state.performance, swing_target) {
-        super::panel::learn_highlight(ui.painter(), cell, s, p, outline);
-    }
-    if choosing {
-        // The swing is rack-wide and has a real target, so this dial is the one knob on the drum face a controller *can* be
-        // taught — the 303's `SHUFFLE` behaves the same way, and the two write the same atomic.
-        let performance = state.performance.clone();
-        super::controls::learn_pick(
-            ui,
-            state,
-            &performance,
-            "learn-drum-shuffle",
-            cell,
-            swing_target,
-        );
-    } else if (value - before).abs() > 1e-6 {
-        shared.swing.set(value.clamp(0.0, 1.0));
-        state.dirty = true;
+    if let Some(outline) = super::learn::outline(state.learn, &state.performance, filter_target) {
+        super::panel::learn_highlight(ui.painter(), picker, s, p, outline);
     }
 
     // HIT auditions the selected voice, stopped or running, and `h` on the keyboard is the same hit — so the key says which
@@ -687,7 +675,7 @@ fn draw_dials(
         if learning {
             super::learn::pick(state, &performance, hit_target);
         } else {
-            shared.request_audition(selected);
+            shared.request_audition(selected_row);
         }
     }
 }
@@ -756,7 +744,7 @@ mod tests {
         let grid = grid_area(&l);
         assert!(grid.top() >= l.knobs.area.top());
         assert!((grid.top() - dial_area(&l).bottom()).abs() < 0.01);
-        assert!((grid.bottom() - l.steps.bottom()).abs() < 0.01);
+        assert!((grid.bottom() - (layout::drum_boxes(&l).top() - 10.0)).abs() < 0.01);
         // The grid's first row starts under the dials, and still inside the knob band rather than below the whole of it.
         let first = row_band(&l, Drum::Kick);
         assert!(first.top() >= dial_area(&l).bottom());
@@ -781,28 +769,37 @@ mod tests {
         assert!((band.height() - layout::KNOB_BAND_HEIGHT * DIAL_BAND).abs() < 0.01);
         let grid = grid_area(&l);
         assert!(
-            (grid.height() - (l.steps.bottom() - band.bottom())).abs() < 0.01,
+            (grid.height() - (layout::drum_boxes(&l).top() - 10.0 - band.bottom())).abs() < 0.01,
             "the grid is {} px tall",
             grid.height()
         );
     }
 
     #[test]
-    fn the_three_keys_sit_after_the_seven_dials() {
+    fn the_two_keys_sit_after_the_seven_dials() {
         let l = l();
         let cells = dial_cells(&l);
         assert_eq!(cells.len(), Knob::ALL.len() + DrumKey::ALL.len());
+        assert_eq!(cells.len(), 9);
         for (index, key) in DrumKey::ALL.iter().enumerate() {
             assert!(
                 (key_cell(&l, *key).center().x - cells[Knob::ALL.len() + index].center().x).abs()
                     < 0.01
             );
         }
-        // The filter's three faces divide its cell and never leave it.
+        // The filter is as tall as the voice dials, centred in its cell and never leaves it.
         let cell = key_cell(&l, DrumKey::Filter);
-        for kind in FilterKind::ALL {
-            let segment = filter_cell(&l, kind);
-            assert!(cell.contains_rect(segment), "{kind:?} escapes the key");
+        let picker = filter_selector(&l);
+        let diameter = dial_diameter(cells[0]);
+        assert!(diameter >= 58.0, "the dials are {diameter} px across at 1x");
+        assert!((picker.height() - diameter).abs() < 0.01);
+        assert!((picker.height() - dial_diameter(cell)).abs() < 0.01);
+        assert!((picker.center().y - cell.center().y).abs() < 0.01);
+        assert!((picker.width() - cell.width()).abs() < 0.01);
+        assert!(cell.contains_rect(picker));
+        let arrows = arrow_selector::layout(picker);
+        for piece in [arrows.up, arrows.down, arrows.display] {
+            assert!(picker.contains_rect(piece));
         }
     }
 
@@ -902,9 +899,8 @@ mod tests {
 
     #[test]
     fn the_filter_letters_are_the_keys_that_press_them() {
-        // The mark under each side and the key that presses it are one row of the table, and every one of those letters is
-        // printed by the label it sits under — `HP` prints an `H` too, so "the label contains the letter" is not the same
-        // claim as "the label's head is the letter", which is exactly why the high side took `P`.
+        // The key that presses each side is one row of the table; `HP` prints an `H` too, so "the label contains the
+        // letter" is not the same claim as "the label's head is the letter", which is why the high side took `P`.
         for (kind, letter, key) in [
             (FilterKind::Low, 'L', egui::Key::L),
             (FilterKind::Band, 'B', egui::Key::B),
@@ -912,10 +908,9 @@ mod tests {
         ] {
             assert_eq!(filter_kind(key), Some(kind), "{key:?} is the {kind:?} key");
             assert_eq!(face_key(key, false), Some(FaceKey::Filter(kind)));
-            assert_eq!(filter_letter(kind), letter, "{kind:?}'s mark");
             assert!(
                 kind.label().contains(letter),
-                "{} does not print the letter that presses it",
+                "{} does not contain the letter that presses it",
                 kind.label()
             );
         }

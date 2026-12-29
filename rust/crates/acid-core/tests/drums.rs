@@ -867,6 +867,207 @@ fn start_at_lands_on_the_step_it_names() {
     );
 }
 
+// ---- the SWAP mapping ---------------------------------------------------------------------------
+
+#[test]
+fn the_identity_mapping_is_the_catalogue_in_grid_order() {
+    assert_eq!(Drum::identity_mapping(), Drum::ALL);
+}
+
+#[test]
+fn a_mapping_plays_the_target_voice_from_the_trigger_row() {
+    // Trigger row Kick, mapped to Snare: only Snare's kit voice has a sample, so any sound in the buffer is the
+    // target's sample rather than the row's.
+    let snare = KitVoice {
+        sample: sine(2_000.0, 24_000),
+        sustain: 1.0,
+        decay_ms: 1_000.0,
+        ..KitVoice::default()
+    };
+    let kit = || kit_with(&[(Drum::Snare, snare.clone())]);
+    let pattern = || pattern_of(&[(0, Drum::Kick, false)]);
+
+    // Unmapped, the Kick row plays the Kick voice, which has no sample: silence.
+    let mut plain = playing(kit(), pattern());
+    let mut silent = vec![0.0; 4_800];
+    plain.render(&mut silent);
+    assert!(peak(&silent) < 1e-6, "the Kick row's own voice is silent");
+
+    // Mapped Kick -> Snare, the same row plays Snare's sample.
+    let mut mapping = Drum::identity_mapping();
+    mapping[Drum::Kick.index()] = Drum::Snare;
+    let mut mapped = playing(kit(), pattern());
+    mapped.set_mapping(mapping);
+    let mut buf = vec![0.0; 4_800];
+    mapped.render(&mut buf);
+    assert!(
+        peak(&buf) > 0.05,
+        "the mapped target sample sounded: {}",
+        peak(&buf)
+    );
+    let crossings = zero_crossings(&buf[1_000..3_000]);
+    assert!(
+        crossings > 60,
+        "the 2 kHz target sample played, not a 200 Hz one: {crossings}"
+    );
+}
+
+#[test]
+fn a_mapping_plays_the_targets_tuning() {
+    // One 1 kHz sample on both voices; Snare's kit voice is tuned up an octave, so which kit voice played is read from
+    // the pitch.
+    let tone = sine(1_000.0, 48_000);
+    let kick = KitVoice {
+        sample: tone.clone(),
+        sustain: 1.0,
+        decay_ms: 1_000.0,
+        ..KitVoice::default()
+    };
+    let snare = KitVoice {
+        tune: 12.0,
+        ..kick.clone()
+    };
+    let mut mapping = Drum::identity_mapping();
+    mapping[Drum::Kick.index()] = Drum::Snare;
+    let at = |mapping: Option<[Drum; Drum::ALL.len()]>| {
+        let mut drums = playing(
+            kit_with(&[(Drum::Kick, kick.clone()), (Drum::Snare, snare.clone())]),
+            pattern_of(&[(0, Drum::Kick, false)]),
+        );
+        if let Some(mapping) = mapping {
+            drums.set_mapping(mapping);
+        }
+        let mut buf = vec![0.0; 4_800];
+        drums.render(&mut buf);
+        zero_crossings(&buf[1_000..3_000])
+    };
+    let plain = at(None);
+    let mapped = at(Some(mapping));
+    assert!(plain > 20, "the window holds cycles to count: {plain}");
+    let ratio = mapped as f32 / plain as f32;
+    assert!(
+        (ratio - 2.0).abs() < 0.2,
+        "the target's tuning should double the rate: {plain} -> {mapped} crossings ({ratio}x)"
+    );
+}
+
+#[test]
+fn a_mapping_plays_the_targets_choke_group() {
+    // Open hat rings from step 0. Kick on step 1 is mapped to ClosedHat, whose choke group must cut the open hat even
+    // though the trigger row (Kick) chokes nothing on its own.
+    let open = KitVoice {
+        sample: noise(48_000),
+        sustain: 1.0,
+        decay_ms: 1_000.0,
+        release_ms: 40.0,
+        ..KitVoice::default()
+    };
+    let closed = KitVoice {
+        sample: Arc::default(),
+        ..KitVoice::default()
+    };
+    let kit = || {
+        kit_with(&[
+            (Drum::OpenHat, open.clone()),
+            (Drum::ClosedHat, closed.clone()),
+        ])
+    };
+    let pattern = || pattern_of(&[(0, Drum::OpenHat, false), (1, Drum::Kick, false)]);
+
+    // Unmapped, the Kick row chokes nothing, so the open hat rings on past step 1.
+    let mut plain = playing(kit(), pattern());
+    let mut ringing = vec![0.0; 12_000];
+    plain.render(&mut ringing);
+    let before = rms(&ringing[5_000..5_900]);
+    let later = rms(&ringing[8_880..11_880]);
+    assert!(before > 0.1, "the open hat is ringing: {before}");
+    assert!(
+        later > before * 0.3,
+        "an unmapped Kick leaves the open hat ringing: {before} -> {later}"
+    );
+
+    // Mapped Kick -> ClosedHat, the same trigger plays the closed hat's choke group.
+    let mut mapping = Drum::identity_mapping();
+    mapping[Drum::Kick.index()] = Drum::ClosedHat;
+    let mut mapped = playing(kit(), pattern());
+    mapped.set_mapping(mapping);
+    let mut buf = vec![0.0; 12_000];
+    mapped.render(&mut buf);
+    let before = rms(&buf[5_000..5_900]);
+    let later = rms(&buf[8_880..11_880]);
+    assert!(before > 0.1, "the open hat is ringing: {before}");
+    assert!(
+        later < before * 0.05,
+        "the mapped closed hat choked the open hat: {later}"
+    );
+}
+
+#[test]
+fn a_mapping_applies_to_the_audition_and_gm_midi_notes() {
+    let snare = KitVoice {
+        sample: sine(1_000.0, 24_000),
+        sustain: 1.0,
+        decay_ms: 1_000.0,
+        ..KitVoice::default()
+    };
+    let mut mapping = Drum::identity_mapping();
+    mapping[Drum::Kick.index()] = Drum::Snare;
+
+    let mut audition = Drums::new(SR, kit_with(&[(Drum::Snare, snare.clone())]));
+    audition.set_mapping(mapping);
+    audition.audition(Drum::Kick);
+    let mut buf = vec![0.0; 4_800];
+    audition.render(&mut buf);
+    assert!(
+        peak(&buf) > 0.05,
+        "the mapped audition sounded: {}",
+        peak(&buf)
+    );
+
+    let mut midi = Drums::new(SR, kit_with(&[(Drum::Snare, snare)]));
+    midi.set_mapping(mapping);
+    assert!(midi.midi_note_on(Drum::Kick.midi_note(), false));
+    let mut buf = vec![0.0; 4_800];
+    midi.render(&mut buf);
+    assert!(
+        peak(&buf) > 0.05,
+        "the mapped GM note sounded: {}",
+        peak(&buf)
+    );
+}
+
+#[test]
+fn a_mapping_change_takes_effect_on_the_next_block() {
+    let kick = KitVoice {
+        sample: sine(200.0, 48_000),
+        sustain: 1.0,
+        decay_ms: 1_000.0,
+        ..KitVoice::default()
+    };
+    let snare = KitVoice {
+        sample: sine(2_000.0, 48_000),
+        ..kick.clone()
+    };
+    let mut drums = playing(
+        kit_with(&[(Drum::Kick, kick), (Drum::Snare, snare)]),
+        pattern_of(&[(0, Drum::Kick, false), (1, Drum::Kick, false)]),
+    );
+    let mut first = vec![0.0; 4_800];
+    drums.render(&mut first);
+    let plain = zero_crossings(&first[1_000..3_000]);
+    let mut mapping = Drum::identity_mapping();
+    mapping[Drum::Kick.index()] = Drum::Snare;
+    drums.set_mapping(mapping);
+    // The next block starts at sample 4800 and reaches step 1 at 6000, so its tail is the mapped hit.
+    let mut second = vec![0.0; 2_400];
+    drums.render(&mut second);
+    let mapped = zero_crossings(&second[1_400..2_300]);
+    assert!(
+        mapped > plain * 2,
+        "the next block's hit followed the new mapping: {plain} -> {mapped}"
+    );
+}
+
 #[test]
 fn reverse_reads_the_bar_from_its_other_end() {
     // REVERSE is a direction on the clock, not a second pattern: a step written on 15 is what step 0 sounds when the line

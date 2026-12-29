@@ -49,6 +49,15 @@ pub fn paint_arrow(
     }
 }
 
+/// The ink a well prints its value in: the accent while the control is changed or active, the dim silk at neutral.
+pub fn value_ink(changed: bool, p: &theme::Palette) -> Color32 {
+    if changed {
+        p.led_accent
+    } else {
+        p.silkscreen_dim
+    }
+}
+
 /// The width the painter gives `text` at `font`.
 fn advance(painter: &Painter, text: &str, font: &FontId) -> f32 {
     painter
@@ -59,7 +68,7 @@ fn advance(painter: &Painter, text: &str, font: &FontId) -> f32 {
 
 /// The font that fits `value` and `caption` side by side across `available`, shrinking both together only when the base
 /// font would make them collide. One font keeps the pair on the same baseline and weight, and a pair that already fits
-/// keeps the base font untouched so the BARS/TR/OCT wells look exactly as they did.
+/// keeps the base font untouched.
 fn well_font(
     painter: &Painter,
     value: &str,
@@ -103,7 +112,7 @@ pub fn paint_well(
         p.silkscreen_stroke(scale),
         egui::StrokeKind::Inside,
     );
-    let base = theme::legend((rect.height() * 0.45).max(8.0 * scale));
+    let base = theme::legend((rect.height() * 0.60).max(8.0 * scale));
     let unit = (rect.height() / boxed::DIAL_BAND_HEIGHT).max(0.0);
     let pad = 6.0 * unit;
     let font = well_font(
@@ -135,6 +144,13 @@ mod tests {
     use super::*;
     use crate::ui::boxed;
     use eframe::egui::{Pos2, Rect, vec2};
+
+    #[test]
+    fn value_ink_is_the_accent_when_changed_and_the_dim_silk_at_neutral() {
+        let p = &theme::BLACK;
+        assert_eq!(value_ink(true, p), p.led_accent);
+        assert_eq!(value_ink(false, p), p.silkscreen_dim);
+    }
 
     #[test]
     fn the_selector_is_two_stacked_arrows_and_a_value_well_at_every_scale() {

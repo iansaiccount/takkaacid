@@ -22,7 +22,7 @@ fn fm_card_pages_through_every_takka_voice_and_back() {
     let (mut panel, shared) = face(DeviceKind::Fm);
     let ctx = Context::default();
     run_on(&ctx, &mut panel, &shared, vec![]);
-    let heading = device_box::layout(&layout(screen()), DeviceKind::Fm).patch;
+    let heading = device_box::layout(&layout(screen())).patch;
     click(&ctx, &mut panel, &shared, heading.center());
     assert!(panel.patch_card.open);
 

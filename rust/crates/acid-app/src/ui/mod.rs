@@ -3,6 +3,7 @@
 pub mod actions;
 pub mod arrow_selector;
 pub mod banks;
+pub mod bottom_row;
 pub mod boxed;
 pub mod break_card;
 pub mod break_picker;
@@ -44,7 +45,6 @@ pub mod row_env;
 pub mod row_knobs;
 pub mod row_lfo;
 pub mod row_perform;
-pub mod row_transport;
 pub mod sample_browser;
 pub mod sample_stretch;
 pub mod sampler_panel;
@@ -57,7 +57,6 @@ pub mod sidechain_card;
 pub mod step_key;
 pub mod stepper;
 pub mod strip;
-pub mod switches;
 pub mod tape;
 pub mod text;
 pub mod timeline;
@@ -71,6 +70,7 @@ pub mod wave_picture;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use acid_core::drums::Drum;
 use acid_core::pattern::{Pattern, PatternId};
 use acid_core::timing::DEFAULT_BPM;
 
@@ -79,7 +79,7 @@ use crate::midi;
 use crate::record;
 use crate::state::SharedState;
 
-use self::controls::{Key, learn_pick, switch_key};
+use self::controls::learn_pick;
 
 use acid_core::pitch::Pitch;
 
@@ -425,6 +425,9 @@ pub struct PanelState {
     /// The keys that have written a step and not been released yet. A press for a key that is already here is a repeat
     /// however egui labelled it, so it writes nothing; the release is what walks the border on.
     pub placed: Vec<egui::Key>,
+    /// The GM drum MIDI note that last wrote a drum step and has not been released yet: its release walks the border while
+    /// `STEP` is lit. Transient, never saved, and the MIDI counterpart of `placed`.
+    pub pending_drum_step: Option<u8>,
     /// The computer keyboard's keys currently down, each with the device it was played on. Transient and rack-wide, not
     /// part of a device's [`PanelEdit`]: a lock or selection change must still know which device to release.
     pub held_keys: Vec<HeldKey>,
@@ -449,12 +452,6 @@ pub struct PanelState {
     pub settings: settings::Settings,
     /// Set by the card, consumed by `main` on the next frame.
     pub settings_request: Option<settings::Request>,
-    /// The SCALE knob's position while a drag is in flight, `0.0..=1.0`; `None` at rest, when the focused device's
-    /// `SharedState` is the one truth for the scale and the knob sits on its detent. `draw_panel` clears it when the
-    /// panel switches devices, because the position belongs to the device that was being turned; once the hand lets go,
-    /// the position snaps to a detent, is written to `SharedState`, and the field rests again. Keeping it out of
-    /// [`PanelEdit`] is what keeps it temporary instead of a second per-device copy of the scale.
-    pub scale_knob: Option<f32>,
     /// The strip: one cell per device, and which of them is on the panel. `main` fills it from the rack every frame, the
     /// way `pattern` is filled from the device's state, because the panel paints and never owns the list.
     pub strip: strip::Strip,
@@ -667,6 +664,7 @@ impl Default for PanelState {
             lfo_retrig_knob: [0.0; acid_core::sampler::LFOS],
             lfo_retrig_dragging: None,
             placed: Vec::new(),
+            pending_drum_step: None,
             held_keys: Vec::new(),
             tooltips: true,
             autosave: false,
@@ -675,7 +673,6 @@ impl Default for PanelState {
             settings_open: false,
             settings: settings::Settings::default(),
             settings_request: None,
-            scale_knob: None,
             strip: strip::Strip::default(),
             strip_drag: None,
             // The rack's mirror: empty until `main` fills it, which is what a panel built by a test sees too. The global mix is
@@ -1135,6 +1132,7 @@ pub struct PanelEdit {
     pub roll_selected: Option<usize>,
     pub roll_step_length: u8,
     pub placed: Vec<egui::Key>,
+    pub pending_drum_step: Option<u8>,
     pub last_pitch: Pitch,
     pub last_octave: i8,
 }
@@ -1160,6 +1158,7 @@ impl PanelState {
             roll_selected: self.roll_selected,
             roll_step_length: self.roll_step_length,
             placed: self.placed.clone(),
+            pending_drum_step: self.pending_drum_step,
             last_pitch: self.last_pitch,
             last_octave: self.last_octave,
         }
@@ -1175,6 +1174,7 @@ impl PanelState {
         self.roll_selected = edit.roll_selected;
         self.roll_step_length = edit.roll_step_length;
         self.placed = edit.placed;
+        self.pending_drum_step = edit.pending_drum_step;
         self.last_pitch = edit.last_pitch;
         self.last_octave = edit.last_octave;
         self.end_roll_session();
@@ -1189,7 +1189,7 @@ pub fn repaint_after(mixer: bool) -> std::time::Duration {
     std::time::Duration::from_millis(if mixer { 16 } else { 200 })
 }
 
-/// Paint the whole panel into `ui`: face, displays, knobs, step keys, switches and transport legends.
+/// Paint the whole panel into `ui`: face, displays, knobs, step keys, and the bottom action row.
 ///
 /// Painting uses absolute rects from `layout`, so the panel lands in the same place whatever the Ui's own
 /// cursor is doing. Returns nothing: Phase 07 wires the controls to the engine.
@@ -1229,6 +1229,9 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     if let Some(showing) = showing
         && state.focused != Some(showing)
     {
+        // A held drum note belongs to the face that was showing: a device switch drops the pending step entry, so its
+        // unmatched release cannot walk a step on the face the player comes back to.
+        state.pending_drum_step = None;
         if let Some(leaving) = state.focused {
             let edited = state.save_edit();
             state.edit_slots.insert(leaving, edited);
@@ -1242,9 +1245,6 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             },
         };
         state.load_edit(arriving);
-        // The scale knob's transient drag position belongs to the device that was on the panel; the arriving device
-        // starts at rest on its own `SharedState` scale.
-        state.scale_knob = None;
     }
     let window = ui.max_rect();
     let roll_open = kind.has_roll() && state.roll && !state.mixer;
@@ -1280,10 +1280,15 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     // A card over the face is modal: a note that would land in a step nobody can see is drained and dropped, not placed.
     let editing =
         (state.step_mode || ui.input(|input| input.modifiers.shift)) && !state.a_card_is_up();
+    // A card over the face is modal for the held drum note too: a card that opens while a drum note is down drops the
+    // pending step entry, so its release cannot walk a step the player cannot see.
+    if state.a_card_is_up() {
+        state.pending_drum_step = None;
+    }
     let roll_editing = editing && roll_open && kind.has_roll();
     while let Some(waiting) = shared.waiting.pop() {
-        // The queue is drained for every kind — a note that arrived while a drum device was on the panel must not be placed
-        // later — but only the 303 and samplers write it into a step. A drum device's MIDI notes are a later round.
+        // The queue is drained for every kind — a note that arrived while a device was not on the panel must not be placed
+        // later — and only the 303, the samplers and the drum machine's `STEP` write it into a step.
         match kind {
             crate::device::DeviceKind::PolySampler
             | crate::device::DeviceKind::Fm
@@ -1338,7 +1343,40 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
                     selection::walk(state, count);
                 }
             }
-            crate::device::DeviceKind::Drums => {}
+            crate::device::DeviceKind::Drums => {
+                // `STEP` on the drum face: a GM percussion note writes its voice into the selected step and the matching
+                // release walks the border while `STEP` is lit, so one press is one hit. A note outside the table is
+                // ignored, and with `STEP` off (or a card up) the note only plays live as before.
+                if waiting.on {
+                    if !editing {
+                        continue;
+                    }
+                    let Some(drum) = Drum::from_midi_note(waiting.note) else {
+                        continue;
+                    };
+                    let accented = midi::message::is_accent(waiting.velocity);
+                    crate::trace::note("place midi", || {
+                        format!(
+                            "note {} velocity {} -> {} on step {}",
+                            waiting.note,
+                            waiting.velocity,
+                            drum.label(),
+                            state.selected + 1
+                        )
+                    });
+                    drum_panel::place_hit(state, shared, state.selected, drum, accented);
+                    state.pending_drum_step = Some(waiting.note);
+                } else {
+                    let pending = state.pending_drum_step == Some(waiting.note);
+                    if pending {
+                        state.pending_drum_step = None;
+                    }
+                    if pending && state.step_mode {
+                        let count = state.pattern.len();
+                        selection::walk(state, count);
+                    }
+                }
+            }
         }
     }
     if state.roll_entry.is_some()
@@ -1391,6 +1429,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         ui.painter(),
         panel::pattern_display_rect(l.top),
         &display::format_pattern(state.pattern_id),
+        "PTN",
         s,
         p,
     );
@@ -1398,6 +1437,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         ui.painter(),
         panel::tempo_display_rect(l.top),
         &display::format_tempo(state.tempo),
+        "BPM",
         s,
         p,
     );
@@ -1551,10 +1591,11 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     if state.timeline {
         timeline::draw(ui, state, shared, layout::roll_area(&l), s, p);
     } else if state.mixer {
-        let areas = layout::mixer_areas(l.knobs.area);
+        let areas = layout::mixer_areas(&l);
         mixer_panel::draw(ui, state, areas, s, *p);
     } else if roll_open {
         roll::draw(state, shared, ui, layout::roll_area(&l), s, p);
+        row_perform::draw(state, shared, ui, &l, s, p);
     } else {
         match kind {
             crate::device::DeviceKind::Acid => {
@@ -1568,9 +1609,11 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
                 sampler_panel::draw(state, shared, ui, &l, s, p);
             }
             crate::device::DeviceKind::Drums => {
-                // The dials, the filter key, SHUFFLE, HIT and the grid replace the knob, performance and step rows: on a drum
-                // device the 303's rows are gone, not inert.
+                // The dials, the filter picker, HIT and the grid replace the knob, performance and step rows: on a drum
+                // device the 303's rows are gone, not inert. Its three performance boxes sit in their own band above the
+                // action row.
                 drum_panel::draw(state, shared, ui, &l, s, p);
+                row_perform::draw(state, shared, ui, &l, s, p);
             }
             crate::device::DeviceKind::Fm => {
                 fm_panel::draw(state, shared, ui, &l, s, p);
@@ -1691,270 +1734,9 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         face::step_row(ui, state, shared, &l, s, p, kind);
     }
 
-    // BANK, PATTERN and MODE are engraving for now; CLEAR empties the pattern on screen (the one action here with no
-    // undo, so it takes two clicks — see `ui::clear`), SAVE writes the session, and the rest are their own modules.
-    // Every key comes from `ui::switches`, so adding one does not mean renumbering anything.
-    for switch in switches::shown(kind).into_iter().filter(|s| !s.is_live()) {
-        paint_switch(
-            ui.painter(),
-            switches::cell(kind, l.switches, switch),
-            s,
-            switch.label(),
-            p,
-        );
-    }
-    let learning = learn::active(state.learn);
-    {
-        // COPY writes the same text `Ctrl+C` writes — the gesture and the key are one format, and `main` puts it on the OS
-        // clipboard from the same function — so the two cannot drift.
-        let copy_cell = switches::cell(kind, l.switches, switches::Switch::Copy);
-        let slot = display::format_pattern(state.pattern_id);
-        // Encoded once per pattern rather than once per frame: the key only asks whether the clipboard still holds what is on
-        // screen, and the encoding is a `String` of sixteen steps.
-        if !state.copy_text.as_ref().is_some_and(|(pattern, id, _)| {
-            Arc::ptr_eq(pattern, &state.pattern) && *id == state.pattern_id
-        }) {
-            state.copy_text = Some((
-                Arc::clone(&state.pattern),
-                state.pattern_id,
-                pattern_text(shared, &slot),
-            ));
-        }
-        let current = state.copy_text.as_ref().map(|(_, _, text)| text.as_str());
-        let holding = current.is_some() && state.copied.as_deref() == current;
-        let pressed = switch_key(
-            ui,
-            state,
-            Key {
-                id: "copy-pattern",
-                rect: copy_cell,
-                label: "COPY",
-                lit: false,
-                control: tips::Control::Copy,
-                target: None,
-            },
-            p,
-        );
-        if holding {
-            // Indented while the clipboard holds the pattern on screen: a second border inside the key, the way a pressed
-            // collar sits inside a real switch. It is the only feedback that says "this is already copied".
-            ui.painter().rect_stroke(
-                copy_cell.shrink(2.0 * s),
-                2.0 * s,
-                p.silkscreen_stroke(1.0 * s),
-                egui::StrokeKind::Inside,
-            );
-        }
-        if pressed && !learning {
-            // This frame's own encoding, so a copy costs no second `String` of the same sixteen steps. The cache is already
-            // correct, so a press leaves it alone.
-            let text = state
-                .copy_text
-                .as_ref()
-                .map(|(_, _, text)| text.clone())
-                .unwrap_or_else(|| pattern_text(shared, &slot));
-            ui.ctx().copy_text(text.clone());
-            state.copied = Some(text);
-            state.clipboard_has_pattern = true;
-            state.notify(format!("copied {slot}"));
-        }
-    }
-    {
-        // PASTE asks egui for a paste, so the event path that `Ctrl+V` uses does the work — including refusing when a text
-        // field has focus. It only answers while the OS clipboard holds a pattern this build can paste: lit and clickable
-        // when it does, greyed out and unclickable when it does not.
-        let paste_cell = switches::cell(kind, l.switches, switches::Switch::Paste);
-        if !state.clipboard_has_pattern {
-            transport::transport_button_disabled(
-                ui,
-                paste_cell,
-                switches::Switch::Paste.label(),
-                p,
-            );
-        } else if switch_key(
-            ui,
-            state,
-            Key {
-                id: "paste-pattern",
-                rect: paste_cell,
-                label: switches::Switch::Paste.label(),
-                lit: true,
-                control: tips::Control::Paste,
-                target: None,
-            },
-            p,
-        ) && !learning
-        {
-            ui.ctx()
-                .send_viewport_cmd(egui::ViewportCommand::RequestPaste);
-        }
-    }
-    {
-        // SAVE writes the session; whether it worked is `main`'s to know, so it asks and leaves `dirty` alone.
-        let save_cell = switches::cell(kind, l.switches, switches::Switch::Save);
-        if switch_key(
-            ui,
-            state,
-            Key {
-                id: "save",
-                rect: save_cell,
-                label: "SAVE",
-                lit: false,
-                control: tips::Control::Save,
-                target: None,
-            },
-            p,
-        ) && !learning
-        {
-            actions::save(state);
-        }
-    }
-    {
-        let songs_cell = switches::cell(kind, l.switches, switches::Switch::Banks);
-        // The card lists what is on disk, so opening it reads the songs directory once — in `open_banks`, because the
-        // session name is the second way in and the two must not drift.
-        if switch_key(
-            ui,
-            state,
-            Key {
-                id: "songs",
-                rect: songs_cell,
-                label: "BANKS",
-                lit: state.songs.card.is_some(),
-                control: tips::Control::Banks,
-                target: None,
-            },
-            p,
-        ) && !learning
-        {
-            actions::banks(state);
-        }
-    }
-    {
-        let step_cell = switches::cell(kind, l.switches, switches::Switch::Step);
-        // STEP mode: a note typed on a keyboard writes the selected step, then walks to the next one.
-        if let Some(outline) = learn::outline(
-            state.learn,
-            &state.performance,
-            midi::performance::PerformanceTarget::StepMode,
-        ) {
-            panel::learn_highlight(ui.painter(), step_cell, s, p, outline);
-        }
-        if switch_key(
-            ui,
-            state,
-            Key {
-                id: "step-mode",
-                rect: step_cell,
-                label: "STEP",
-                lit: state.step_mode,
-                control: tips::Control::Step,
-                target: Some(midi::performance::PerformanceTarget::StepMode),
-            },
-            p,
-        ) {
-            if learning {
-                learn::pick(
-                    state,
-                    &performance,
-                    midi::performance::PerformanceTarget::StepMode,
-                );
-            } else {
-                actions::step(state);
-            }
-        }
-    }
-    if kind.has_roll() {
-        let roll_cell = switches::cell(kind, l.switches, switches::Switch::Roll);
-        // ROLL is a face like MIX: it swaps the five middle bands for the roll, and the same key brings the control face back.
-        if let Some(outline) = learn::outline(
-            state.learn,
-            &state.performance,
-            midi::performance::PerformanceTarget::RollFace,
-        ) {
-            panel::learn_highlight(ui.painter(), roll_cell, s, p, outline);
-        }
-        if switch_key(
-            ui,
-            state,
-            Key {
-                id: "roll",
-                rect: roll_cell,
-                label: "ROLL",
-                lit: state.roll,
-                control: tips::Control::Roll,
-                target: Some(midi::performance::PerformanceTarget::RollFace),
-            },
-            p,
-        ) {
-            if learning {
-                learn::pick(
-                    state,
-                    &performance,
-                    midi::performance::PerformanceTarget::RollFace,
-                );
-            } else {
-                actions::roll(state);
-            }
-        }
-    }
-    {
-        let song_cell = switches::cell(kind, l.switches, switches::Switch::Song);
-        if switch_key(
-            ui,
-            state,
-            Key {
-                id: "song",
-                rect: song_cell,
-                label: "SONG",
-                lit: state.timeline,
-                control: tips::Control::Timeline,
-                target: None,
-            },
-            p,
-        ) {
-            actions::timeline(state);
-        }
-    }
-    {
-        let mix_cell = switches::cell(kind, l.switches, switches::Switch::Mix);
-        // The mixer is a face, not a card: MIX swaps the three middle bands for the console and leaves everything above and
-        // below it where it is. Lit while it is up, so the way back is the key that opened it.
-        if let Some(outline) = learn::outline(
-            state.learn,
-            &state.performance,
-            midi::performance::PerformanceTarget::MixFace,
-        ) {
-            panel::learn_highlight(ui.painter(), mix_cell, s, p, outline);
-        }
-        // below it where it is. Lit while it is up, so the way back is the key that opened it.
-        if switch_key(
-            ui,
-            state,
-            Key {
-                id: "mix",
-                rect: mix_cell,
-                label: "MIX",
-                lit: state.mixer,
-                control: tips::Control::Mix,
-                target: Some(midi::performance::PerformanceTarget::MixFace),
-            },
-            p,
-        ) {
-            if learning {
-                learn::pick(
-                    state,
-                    &performance,
-                    midi::performance::PerformanceTarget::MixFace,
-                );
-            } else {
-                actions::mix(state);
-            }
-        }
-    }
-    // The transport row: the seven keys under the switches, drawn after everything above them, so a later widget wins a
+    // The bottom action row: seven actions on every face, drawn after everything above them so a later widget wins a
     // hit-test tie and the panel behaves in the order it always has.
-    row_transport::draw(state, shared, ui, &l, s, p);
+    bottom_row::draw(state, ui, &l, s, p);
 
     // The help dot and the settings gear, side by side at the end of the wordmark: two round buttons that need no
     // explanation of their own. Neither is clipped: the top strip's clip belongs to the name and the notice, not to them.
@@ -2080,7 +1862,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     // band rather than the whole face, so the heading it was opened from is behind it. The sidechain card is painted after it and is the
     // first thing Escape gives up (`dispatch::escape`).
     let target = state.effect_picker;
-    if let Some(kind) = effect_picker::draw(ui, state, layout::mixer_areas(l.knobs.area).band, s)
+    if let Some(kind) = effect_picker::draw(ui, state, layout::mixer_areas(&l).card_panel(), s)
         && let Some(slot) = target.and_then(|target| target.slot(state))
     {
         // A pick is a change of character, not a reset: the knobs stay where they are, and the mixer cuts the outgoing effect's
@@ -2251,7 +2033,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     // The sidechain card stands over the same band and answers a row: like the picker, it is painted after everything else, and it is
     // the card Escape gives up before the picker under it.
     let sidechain_target = state.sidechain_picker;
-    if let Some(source) = sidechain_card::draw(ui, state, layout::mixer_areas(l.knobs.area).band, s)
+    if let Some(source) = sidechain_card::draw(ui, state, layout::mixer_areas(&l).card_panel(), s)
         && let Some(slot) = sidechain_target.and_then(|target| target.slot(state))
     {
         // A row is the answer: the source's device number, or `0` for `SELF` — one byte, which is also the `SC` key's light.
@@ -2733,26 +2515,6 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
     });
 }
 
-/// A static button face: raised, engraved, with a silkscreen caption when `label` is not empty.
-fn paint_switch(
-    painter: &egui::Painter,
-    rect: egui::Rect,
-    scale: f32,
-    label: &str,
-    p: &theme::Palette,
-) {
-    theme::raised_face_in(painter, rect, theme::LIST_CORNER, scale, p);
-    if !label.is_empty() {
-        painter.text(
-            rect.center(),
-            egui::Align2::CENTER_CENTER,
-            label,
-            theme::legend(12.0 * scale),
-            p.raised_ink,
-        );
-    }
-}
-
 // The control position of a wave is the switch's business, so it lives with the catalogue; the panel keeps these names
 // because a detent marker and a learned controller both speak in positions.
 pub use crate::knobs::{waveform_from_position, waveform_position};
@@ -2896,15 +2658,6 @@ fn open_banks(state: &mut PanelState) {
         open: state.songs.file.clone(),
         ..banks::Banks::default()
     });
-}
-
-/// The pattern on the panel, as the clipboard's text — the same text, `from` included, that `Ctrl+C` writes. A copy that did
-/// not name its slot pastes as "a pattern", which is the notice a build that could not say would give.
-fn pattern_text(shared: &SharedState, slot: &str) -> String {
-    crate::clipboard::encode(&crate::clipboard::Clip::Pattern {
-        pattern: *shared.pattern(),
-        from: Some(slot.to_string()),
-    })
 }
 
 #[cfg(test)]

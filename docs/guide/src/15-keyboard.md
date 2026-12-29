@@ -49,7 +49,7 @@ are:
 | `Shift+P` | `STEP` |
 | `Shift+O` | `ROLL`, on a roll face only |
 | `Shift+M` | `MIX`, the same as `Shift+Tab` |
-| `Shift+N` | `REPEAT RANDOM`, on every non-drum face |
+| `Shift+N` | `REPEAT RANDOM`, on the focused device |
 | `Ctrl+S` | save the session |
 | `F9` | `RECORD` — arm, cancel or end a record pass |
 | `Shift+F9` | arm or disarm the selected device's note record arm |
@@ -91,9 +91,11 @@ The four keys that do the editing, in the order you will meet them:
 
 On a drum device the same keys edit the grid, because a step there holds sixteen voices and no note: `left` / `right` move the
 selected step, `up` / `down` move the selected voice, `enter` writes that voice into that step and `shift+enter`
-accents it. `l` / `b` / `p` choose the low, band or high side of the selected voice's filter, and the letter that presses a
-control is underlined on it, so the face says its own keys. Nothing is written as a note, and the selection does not walk on
-after a write.
+accents it. `l` / `b` / `p` choose the low, band or high side of the selected voice's filter: the filter is an arrow picker
+whose tooltip names the `l`, `b` and `p` keys, while the letter that presses a control is underlined on it — `H` on `HIT`.
+Nothing is written as a note, and the selection does not walk on after a write. With `STEP` lit (or `shift` held) a GM drum
+MIDI note writes its voice's hit into the selected step and its release walks while `STEP` is lit, so a pad types a drum
+line; the computer letters still write nothing on drums ([`22-the-drum-machine`](22-the-drum-machine.md)).
 
 `R` or `F9` is the deck's `RECORD` key: it arms, cancels or ends a record pass on the song timeline, `Shift+F9` and
 `Ctrl+Shift+F9` toggle the selected device's note and automation record arms, and `Ctrl+Backspace` is the keyboard shortcut

@@ -16,7 +16,7 @@ use acid_app::state::SharedState;
 use acid_app::ui::learn::Step;
 use acid_app::ui::mixer_panel::Column;
 use acid_app::ui::performance as card;
-use acid_app::ui::{PanelState, dispatch, layout, mixer_panel, settings, theme, transport};
+use acid_app::ui::{PanelState, bottom_row, dispatch, layout, mixer_panel, settings, theme};
 use eframe::egui::{Context, Modifiers, Pos2, Rect};
 
 fn bus_for(slots: Vec<Arc<SharedState>>, performance: &Arc<PerformanceState>) -> BusState {
@@ -40,11 +40,11 @@ fn cc_event(channel: u8, cc: u8, value: u8) -> MidiEvent {
 }
 
 fn strips_area() -> Rect {
-    layout::mixer_areas(layout::layout(design_screen()).knobs.area).strips
+    layout::mixer_areas(&layout::layout(design_screen())).strips
 }
 
 fn band_area() -> Rect {
-    layout::mixer_areas(layout::layout(design_screen()).knobs.area).band
+    layout::mixer_areas(&layout::layout(design_screen())).band
 }
 
 fn mixer_panel(shared: &Arc<SharedState>, neighbour: &Arc<SharedState>) -> PanelState {
@@ -93,9 +93,9 @@ fn learn_a_mixer_fader_and_an_effect_knob_from_the_face() {
         &performance_state,
     );
 
-    let learn_cell = transport::cell(
-        layout::layout(design_screen()).transport,
-        transport::Cell::Learn,
+    let learn_cell = bottom_row::cell(
+        layout::layout(design_screen()).actions,
+        bottom_row::Action::Learn,
     )
     .center();
     click_in(
@@ -609,4 +609,204 @@ fn performance_rows_show_record_arm_and_bar_targets_and_retarget_a_mapping() {
     );
     assert_eq!(panel.learn, Step::Idle);
     assert!(panel.dirty);
+}
+
+#[test]
+fn drum_performance_targets_resolve_the_selected_rows_mapped_voice() {
+    use std::sync::atomic::Ordering;
+
+    use acid_app::drum_dial::Dial;
+    use acid_app::midi::performance::{Binding, PerformanceMap};
+    use acid_core::drums::{Drum, FilterKind};
+
+    let mut rack = Rack::from_saved(&acid_app::persist::SavedState::default());
+    rack.add(DeviceKind::Drums).unwrap();
+    for index in 0..rack.devices().len() {
+        rack.set_inputs(index, InputFilter::everything());
+    }
+    let shared = Arc::clone(&rack.devices()[0].state);
+    let device = rack.devices()[0].number;
+    let scope = DeviceScope::Device(device);
+    let mut mapping = Drum::identity_mapping();
+    mapping[Drum::Kick.index()] = Drum::Snare;
+    mapping[Drum::Snare.index()] = Drum::Kick;
+    shared.set_drum_mapping(mapping);
+    shared.set_drum_voice(Drum::Kick);
+    let bind = |cc, target| Binding {
+        input: MidiInput::Cc { channel: None, cc },
+        target,
+        source: None,
+    };
+    rack.performance().install(PerformanceMap {
+        template: None,
+        port_match: None,
+        note_focus: false,
+        bindings: vec![
+            bind(
+                1,
+                PerformanceTarget::DrumDial {
+                    device: scope,
+                    dial: Dial::Cutoff,
+                },
+            ),
+            bind(2, PerformanceTarget::DrumFilter { device: scope }),
+            bind(3, PerformanceTarget::DrumVoiceMute { device: scope }),
+            bind(4, PerformanceTarget::DrumHit { device: scope }),
+            bind(5, PerformanceTarget::DrumVoice { device: scope }),
+        ],
+    });
+    let bus = rack.hold();
+    let sweep = |cc| {
+        let _ = send(rack.performance(), &bus, "controller", cc_event(0, cc, 0));
+        let _ = send(rack.performance(), &bus, "controller", cc_event(0, cc, 127));
+    };
+
+    // The dial and filter targets capture the mapped voice, while `drum_voice` stays the trigger row.
+    sweep(1);
+    assert_eq!(
+        shared.take_drum_dial(Dial::Cutoff).map(|(voice, _)| voice),
+        Some(Drum::Snare),
+        "the dial target captured the mapped voice"
+    );
+    sweep(2);
+    let (filter_voice, filter_kind) = shared.take_drum_filter().expect("filter request");
+    assert_eq!(
+        filter_voice,
+        Drum::Snare,
+        "the filter target captured the mapped voice"
+    );
+    assert_eq!(filter_kind, FilterKind::High);
+
+    shared.drum_mute.store(0, Ordering::Relaxed);
+    let _ = send(rack.performance(), &bus, "controller", cc_event(0, 3, 127));
+    assert_eq!(
+        shared.drum_mute.load(Ordering::Relaxed),
+        u32::from(Drum::Snare.bit()),
+        "the mute target toggled the mapped voice's bit"
+    );
+
+    shared.take_audition();
+    let _ = send(rack.performance(), &bus, "controller", cc_event(0, 4, 127));
+    assert_eq!(
+        shared.take_audition(),
+        Some(Drum::Kick),
+        "HIT names the trigger row; the engine maps it to the played voice"
+    );
+
+    sweep(5);
+    assert_eq!(
+        shared.drum_voice(),
+        *Drum::ALL.last().unwrap(),
+        "the DrumVoice selector still walks the trigger rows"
+    );
+    assert_eq!(
+        shared.drum_mapping(),
+        mapping,
+        "the selector did not change the mapping"
+    );
+    assert_eq!(shared.drum_voice().index(), Drum::ALL.len() - 1);
+}
+
+#[test]
+fn drum_swap_and_reset_targets_toggle_reset_and_stay_inert_off_drums() {
+    use acid_app::midi::performance::{Binding, PerformanceMap};
+    use acid_app::persist::SavedState;
+    use acid_app::random_control::RandomBoxControl;
+    use acid_core::drums::Drum;
+
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let drum_index = rack.add(DeviceKind::Drums).expect("room for drums");
+    let acid_index = rack.add(DeviceKind::Acid).expect("room for acid");
+    let drum = Arc::clone(&rack.devices()[drum_index].state);
+    let acid = Arc::clone(&rack.devices()[acid_index].state);
+    let drum_scope = DeviceScope::Device(rack.devices()[drum_index].number);
+    let acid_scope = DeviceScope::Device(rack.devices()[acid_index].number);
+    let mut mapping = Drum::ALL;
+    mapping.rotate_right(3);
+    drum.set_drum_mapping(mapping);
+    acid.set_drum_mapping(mapping);
+
+    let bind = |cc, target| Binding {
+        input: MidiInput::Cc { channel: None, cc },
+        target,
+        source: None,
+    };
+    rack.performance().install(PerformanceMap {
+        template: None,
+        port_match: None,
+        note_focus: false,
+        bindings: vec![
+            bind(
+                1,
+                PerformanceTarget::RandomBox {
+                    device: drum_scope,
+                    control: RandomBoxControl::Swap,
+                },
+            ),
+            bind(
+                2,
+                PerformanceTarget::RandomBox {
+                    device: drum_scope,
+                    control: RandomBoxControl::SwapReset,
+                },
+            ),
+            bind(
+                3,
+                PerformanceTarget::RandomBox {
+                    device: acid_scope,
+                    control: RandomBoxControl::Swap,
+                },
+            ),
+            bind(
+                4,
+                PerformanceTarget::RandomBox {
+                    device: acid_scope,
+                    control: RandomBoxControl::SwapReset,
+                },
+            ),
+            bind(
+                5,
+                PerformanceTarget::RandomBox {
+                    device: drum_scope,
+                    control: RandomBoxControl::Density,
+                },
+            ),
+        ],
+    });
+    let bus = rack.hold();
+
+    // SWAP toggles on the press edge; a release leaves it as set.
+    let _ = send(rack.performance(), &bus, "controller", cc_event(0, 1, 127));
+    assert!(drum.drum_swap_mode(), "the learned SWAP target lit SWAP");
+    let _ = send(rack.performance(), &bus, "controller", cc_event(0, 1, 0));
+    assert!(
+        drum.drum_swap_mode(),
+        "releasing the SWAP controller does not toggle again"
+    );
+
+    // RESET restores identity and leaves SWAP lit.
+    let _ = send(rack.performance(), &bus, "controller", cc_event(0, 2, 127));
+    assert_eq!(drum.drum_mapping(), Drum::ALL, "RESET restored identity");
+    assert!(drum.drum_swap_mode(), "RESET left SWAP as set");
+
+    // The same targets on a non-drum device are inert.
+    acid.set_drum_swap_mode(true);
+    let _ = send(rack.performance(), &bus, "controller", cc_event(0, 3, 127));
+    assert!(acid.drum_swap_mode(), "SWAP is inert on a non-drum device");
+    let _ = send(rack.performance(), &bus, "controller", cc_event(0, 4, 127));
+    assert_eq!(
+        acid.drum_mapping(),
+        mapping,
+        "SWAP RESET is inert on a non-drum device"
+    );
+
+    // A learned DENSITY still writes stored density while SWAP is lit.
+    drum.set_random_density(0.1);
+    let _ = send(rack.performance(), &bus, "controller", cc_event(0, 5, 0));
+    let _ = send(rack.performance(), &bus, "controller", cc_event(0, 5, 127));
+    assert!(
+        drum.random_density() > 0.1,
+        "a learned density write reaches the stored value under SWAP: {}",
+        drum.random_density()
+    );
 }

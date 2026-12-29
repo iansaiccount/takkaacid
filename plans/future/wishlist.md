@@ -96,6 +96,21 @@ Sonic Pi's set or VCSL, and the page says there are two collections. A synthesiz
 learns to print "synthesized by this script" for that row with the sweep's numbers beside it.
 `every_factory_kick_is_audible_above_the_sub_bass` in `tests/kits.rs` already holds whatever lands.
 
+### Revisit the drum step sequencer
+
+The UX tidy-up round gives the drum face a minimal `STEP`: a GM drum MIDI note writes that voice into the selected
+step (hard velocity accents) and its release walks on. That covers step entry but not a full drum step sequencer —
+what `STEP` should mean on a machine with sixteen voices (per-voice entry, hold/roll, a step row like the 303's, or a
+different key/pad model).
+
+**Why not now.** The player asked for the minimal fix in this round and to keep the rest for a later design pass; the
+face has just gained the three performance boxes and its bottom action row, and the step-entry model should be judged
+with the new face in place rather than guessed at the same time.
+
+**What would have to move.** `ui::mod`'s waiting-note drain's `Drums` arm and `selection::walk`; `drum_panel`'s grid
+selection and step column; possibly `State::step_mode` / `STEP` key behaviour and the drum keyboard map (today drums
+answer GM percussion MIDI notes only); `ui::help` and the drum guide page; tests in `drum_live.rs`.
+
 ### The drum machine's gain, and the snap it cannot take
 
 `Engine::set_volume` jumps its smoother when nothing is playing and the drum machine's gain always ramps (`audio::renderer::apply_volume`), so

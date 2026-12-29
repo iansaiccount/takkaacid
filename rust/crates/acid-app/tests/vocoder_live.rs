@@ -31,7 +31,12 @@ const CARRIER_HZ: f32 = 110.0;
 
 /// The mixer band's geometry at the design size, where 56 px is 56 px.
 fn upper_band() -> Rect {
-    layout::mixer_areas(layout::layout(design_screen()).knobs.area).band
+    layout::mixer_areas(&layout::layout(design_screen())).band
+}
+
+/// The console's card anchor: the strips and band together, which the picker and sidechain card centre on.
+fn card_panel() -> Rect {
+    layout::mixer_areas(&layout::layout(design_screen())).card_panel()
 }
 
 /// The three knob cells and the two spare keys of the first slot's track row.
@@ -153,7 +158,7 @@ fn the_vocoder_is_picked_from_the_effect_picker() {
     );
     let target = panel.effect_picker.expect("the heading opened the picker");
     let rows = ui::effect_picker::picker_rows(
-        ui::effect_picker::picker_rect(upper_band(), 1.0, target, DeviceKind::Acid, None),
+        ui::effect_picker::picker_rect(card_panel(), 1.0, target, DeviceKind::Acid, None),
         1.0,
         target,
         DeviceKind::Acid,
@@ -567,7 +572,7 @@ fn picking_a_track_keys_the_vocoder_through_the_shared_sidechain_byte() {
         global: false,
     });
     let rows = ui::sidechain_card::picker_rows(
-        ui::sidechain_card::picker_rect(upper_band(), 1.0, 3),
+        ui::sidechain_card::picker_rect(card_panel(), 1.0, 3),
         1.0,
         3,
     );

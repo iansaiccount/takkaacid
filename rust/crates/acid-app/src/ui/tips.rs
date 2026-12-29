@@ -101,7 +101,7 @@ catalogue! {
     Mix => Tip { title: "MIX", what: "Swaps the knobs, the performance row and the step keys for the console: eight strips and a master.", shortcut: Some("shift+M or Shift+Tab: toggle the mixer") },
     Volume => Tip { title: "VOLUME", what: "The machine's own output level, before the strip fader and the master ceiling. Drag or wheel to set it.", shortcut: None },
     MixFader => Tip { title: "MIX FADER", what: "The machine's own VOLUME, seen from the console: drag up for louder, down for quieter.", shortcut: None },
-    MixMute => Tip { title: "MIX MUTE", what: "Silences this strip. A muted strip stops feeding its slots; the tail already in the room keeps ringing. Click isolates that strip, or clears it when it is the only one muted; Shift-click adds it to the mute chain, or removes it from the chain when it is already in it.", shortcut: None },
+    MixMute => Tip { title: "MIX MUTE", what: "Silences this strip. A muted strip stops feeding its slots; the tail already in the room keeps ringing. Click toggles this strip's mute without changing the other muted strips; Shift-click isolates it: it unmutes every other muted strip, or clears it when it is the only one muted.", shortcut: None },
     MixSolo => Tip { title: "MIX SOLO", what: "Hears this strip and silences the others. Click isolates that strip, or clears it when it is the only one soloed; Shift-click adds it to the solo chain, or removes it from the chain when it is already in it. A soloed strip plays even if muted by hand, clearing solo restores every manual mute, and mute automation is suspended while solo is on.", shortcut: None },
     MixKeyLock => Tip { title: "MIX KEY LOCK", what: "Notes from an open MIDI port and the computer keyboard play every strip in this chain, whatever cell is selected or NOTE FOCUS says. Click isolates that strip, or clears it when it is the only one locked; Shift-click adds it to the keyboard chain, or removes it from the chain when it is already in it. CTRL ONLY machines still ignore notes.", shortcut: None },
     MixAutoLock => Tip { title: "MIX AUTO LOCK", what: "Focused controller mappings drive every strip in this chain, whatever cell is selected; explicit DEV n bindings and rack or global targets stay on their own. Click isolates that strip, or clears it when it is the only one locked; Shift-click adds it to the automation chain, or removes it from the chain when it is already in it.", shortcut: None },
@@ -164,8 +164,8 @@ catalogue! {
     OctaveDown => Tip { title: "OCT -", what: "Moves the whole pattern an octave down. Notes below the range play as rests.", shortcut: None },
     OctaveUp => Tip { title: "OCT +", what: "Moves the whole pattern an octave up. Notes above the range play as rests.", shortcut: None },
     Shuffle => Tip { title: "SHUFFLE", what: "Pushes every second step late as the knob comes up. LEARN can give it a controller.", shortcut: None },
-    Randomise => Tip { title: "NOW", what: "Generate a random pattern now: steps on the 303 and sampler, slices on the CHOPPER, and on the roll faces a chord progression in POLY or a single-note lead line in MONO. Accents and slides stay.", shortcut: Some("shift+R: generate a random pattern now") },
-    Density => Tip { title: "DENSITY", what: "How full NOW makes a pattern: sparse at the left, dense at the right. On a roll face in POLY it runs from a couple of chords up to one per grid cell; in MONO it sets how many cells hold a note.", shortcut: None },
+    Randomise => Tip { title: "NOW", what: "Generate a random pattern now: steps on the 303 and sampler, slices on the CHOPPER, hit masks on the DRUM machine, and on the roll faces a chord progression in POLY or a single-note lead line in MONO. Accents and slides stay.", shortcut: Some("shift+R: generate a random pattern now") },
+    Density => Tip { title: "DENSITY", what: "How full NOW makes a pattern: sparse at the left, dense at the right. On a roll face in POLY it runs from a couple of chords up to one per grid cell; in MONO it sets how many cells hold a note; on drums it is ignored while SWAP is lit.", shortcut: None },
     Scale => Tip { title: "SCALE", what: "Which notes NOW may use, rooted on C. Turning it never changes the pattern in front of you.", shortcut: None },
     /// The BPM readout.
     Tempo => Tip { title: "TEMPO", what: "How fast the sequencer runs, in BPM. Click it while LEARN is picking to teach a controller.", shortcut: Some("shift+up / down arrow: one BPM faster or slower") },
@@ -175,7 +175,7 @@ catalogue! {
     /// A device's cell in the strip: put that device on the panel, or drag it to another slot.
     DeviceCell => Tip { title: "DEVICE", what: "Click: that device on the panel, with its knobs, its pattern and the step you were editing. Drag: move it to another slot in the rack.", shortcut: Some("ctrl + 1..8: the same, from the keyboard") },
     /// That cell's MUTE key.
-    DeviceMute => Tip { title: "MUTE", what: "Silences that device without stopping it, so unmuting rejoins on the beat. Click isolates that device, or clears it when it is the only one muted; Shift-click adds it to the mute chain, or removes it from the chain when it is already in it.", shortcut: None },
+    DeviceMute => Tip { title: "MUTE", what: "Silences that device without stopping it, so unmuting rejoins on the beat. Click toggles that device's mute without changing the other muted devices; Shift-click isolates it: it unmutes every other muted device, or clears it when it is the only one muted.", shortcut: None },
     /// That cell's SOLO key.
     DeviceSolo => Tip { title: "SOLO", what: "Hears that device and silences the others without changing their manual mutes. Click isolates that device, or clears it when it is the only one soloed; Shift-click adds it to the solo chain, or removes it from the chain when it is already in it. A soloed device plays even when muted by hand, and clearing solo restores every manual mute.", shortcut: None },
     /// That cell's keyboard-lock key.
@@ -212,7 +212,7 @@ catalogue! {
     Copy => Tip { title: "COPY", what: "Copies the pattern on the panel to the clipboard as text, so it can go into another slot, another device, or another window.", shortcut: Some("CTRL+C") },
     /// The row's PASTE: whatever pattern the clipboard holds onto the pattern on the panel.
     Paste => Tip { title: "PASTE", what: "Pastes the clipboard's pattern into the pattern on the panel. A pattern is text, so this works across windows. Live only while the clipboard holds a pattern.", shortcut: Some("CTRL+V") },
-    /// The drum face's seven dials, the three-way filter key and `HIT` — the same slots the 303 spends on its knobs and keys,
+    /// The drum face's seven dials, the filter picker and `HIT` — the same slots the 303 spends on its knobs and keys,
     /// carrying the selected voice's words instead of the 303's; the titles are `VOICE …` because `CUT OFF`, `RESONANCE` and
     /// `DECAY` are already the 303's knobs' names.
     DrumAttack => Tip { title: "VOICE ATTACK", what: "How fast the voice reaches full level after a hit.", shortcut: None },
@@ -256,7 +256,7 @@ catalogue! {
     /// The device card's `DUPLICATE`: a second machine of the one the card is about, placed last under a name the rack makes
     /// distinct.
     DeviceDuplicate => Tip { title: "DUPLICATE", what: "A second machine of this one: the same bank, patch, kit, colour and routing, placed last under a name the rack makes distinct. Eight machines is the limit. The rack's performance map is shared, not copied.", shortcut: None },
-    /// The sampler's own controls: its digital `ZONE` selector, the door to its patch card, and the row of two LFOs. The six tone
+    /// The sampler's own controls: its `ZONE` selector, the door to its patch card, and the row of two LFOs. The six tone
     /// dials beside them borrow the 303's entries, because they are the same knobs on the same atomics.
     SamplerZone => Tip { title: "ZONE", what: "Which sample of the patch a key outside its map plays. Click the well or its arrows, then the up and down keys walk the patch's zones, wrapping at the ends; they shape nothing.", shortcut: None },
     SamplerPatch => Tip { title: "PATCH", what: "The patch this machine plays. A click opens the card: your own patches first, then the sixteen that ship, and picking one loads its samples and its six launch positions. NEW PATCH FROM A SAMPLE adds a recording of yours; the pencil on a patch of your own opens its editor.", shortcut: None },
@@ -298,7 +298,7 @@ catalogue! {
     SampleQualityLive => Tip { title: "LIVE STRETCH", what: "LIVE stretch quality: the default and lighter-in-use WSOLA stretch engine per voice in the audio callback. The spectral workspace memory is still reserved per sample-player voice once the option exists (~0.6 MB each), so pick HI-Q when strings and pads matter more than CPU. With STRETCH off the sample plays as tape in either quality. Click to switch to HI-Q.", shortcut: None },
     SampleStretch => Tip { title: "STRETCH MODE", what: "When on, tempo sets the sample's duration while the keyboard, TUNING and transpose set its pitch, so a 1/16th sample stays a 1/16th at every tempo. The key reads TAPE while off and STRETCH while lit. The QUALITY key beside it picks LIVE or HI-Q; with STRETCH off the sample plays like tape in either quality: pitch and speed move together.", shortcut: None },
     ChopperSpeedMode => Tip { title: "SPEED MODE", what: "Tape-style SPEED mode: SPEED and the tempo repitch the break like a tape, so the note you play picks the slice rather than its pitch. Click to switch to STRETCH.", shortcut: None },
-    RepeatRandom => Tip { title: "REPEAT RANDOM", what: "When on, every BARS bars re-rolls the live pattern: the CHOPPER re-chops slices by AMOUNT, and the 303, sampler and roll faces roll a fresh pattern from the RANDOM box's DENSITY and SCALE, chords or a lead line by the roll mode. Bars in between play unchanged. Turning it off commits the evolved pattern like a hand edit, so it saves.", shortcut: Some("shift+N: toggle REPEAT RANDOM") },
+    RepeatRandom => Tip { title: "REPEAT RANDOM", what: "When on, every BARS bars re-rolls the live pattern: the CHOPPER re-chops slices by AMOUNT, the DRUM machine rolls its hit masks at DENSITY or reshuffles its voice mapping while SWAP is lit, and the 303, sampler and roll faces roll a fresh pattern from the RANDOM box's DENSITY and SCALE, chords or a lead line by the roll mode. Bars in between play unchanged. Turning it off commits the evolved pattern like a hand edit, so it saves.", shortcut: Some("shift+N: toggle REPEAT RANDOM") },
     RepeatRandomBars => Tip { title: "BARS", what: "How many bars pass between REPEAT RANDOM's rolls: one fires every bar, sixteen every sixteenth. Click the arrows to step from 1 to 16.", shortcut: None },
     ChopperAmount => Tip { title: "AMOUNT", what: "How much the RANDOM box's REPEAT RANDOM changes when it fires: at the left nothing moves, at the right every step re-rolls its slice and gate.", shortcut: None },
     ChopperReset => Tip { title: "RESET PATTERN", what: "Puts the pattern back to the whole break playing in order: slice 1 on cell 1, slice 2 on cell 2, and so on.", shortcut: None },
@@ -569,14 +569,12 @@ impl Control {
         }
     }
 
-    /// The help for one of the drum face's keys. `SHUFFLE` is the device's swing, the same control the 303 has, so it keeps
-    /// that one tip; the filter key and `HIT` are the face's own and have their own words.
+    /// The help for one of the drum face's keys: the filter picker and `HIT` each have their own words.
     pub fn for_drum_key(key: crate::ui::drum_panel::DrumKey) -> Control {
         use crate::ui::drum_panel::DrumKey;
 
         match key {
             DrumKey::Filter => Control::DrumFilter,
-            DrumKey::Shuffle => Control::Shuffle,
             DrumKey::Hit => Control::DrumHit,
         }
     }
@@ -704,7 +702,9 @@ pub fn random_now_tip(kind: DeviceKind, mode: RandomMode) -> Tip {
                 "Generate a single-note lead line now: one note per cell at most, in the SCALE's notes, as full as DENSITY says. Accents and slides stay."
             }
         },
-        RollFace::NoBox => return Control::Randomise.tip(),
+        RollFace::Hits => {
+            "Generate a random drum hit pattern now: every voice has DENSITY's chance to strike each step, and accents on surviving hits stay. With SWAP lit, NOW reshuffles the voice mapping instead and leaves the pattern alone."
+        }
     };
     now_tip(what)
 }
@@ -726,7 +726,9 @@ pub fn random_density_tip(kind: DeviceKind, mode: RandomMode) -> Tip {
                 "How full NOW makes a single-note lead line in MONO: sparse at the left, dense at the right; 0 leaves one guaranteed note and 100% puts a note on every grid cell."
             }
         },
-        RollFace::NoBox => return Control::Density.tip(),
+        RollFace::Hits => {
+            "How full NOW and REPEAT RANDOM make a drum hit pattern: sparse at the left, dense at the right; 0 leaves one guaranteed KICK on step 1 and 100% strikes every voice on every step. Ignored while SWAP is lit."
+        }
     };
     density_tip(what)
 }
@@ -748,7 +750,9 @@ pub fn random_scale_tip(kind: DeviceKind, mode: RandomMode) -> Tip {
                 "Which notes NOW may use for the single-note lead line, rooted on C. Turning it never changes the pattern in front of you."
             }
         },
-        RollFace::NoBox => return Control::Scale.tip(),
+        RollFace::Hits => {
+            "The DRUM machine has no SCALE: its RANDOM box's third cell holds SWAP instead."
+        }
     };
     scale_tip(what)
 }
@@ -770,9 +774,29 @@ pub fn repeat_random_tip(kind: DeviceKind, mode: RandomMode) -> Tip {
                 "When on, every BARS bars re-rolls the live single-note lead line from the RANDOM box's DENSITY and SCALE. Bars in between play unchanged. Turning it off commits the evolved pattern like a hand edit, so it saves."
             }
         },
-        RollFace::NoBox => return Control::RepeatRandom.tip(),
+        RollFace::Hits => {
+            "When on, every BARS bars re-rolls the live drum hit pattern from DENSITY. Bars in between play unchanged. With SWAP lit, each cadence reshuffles the voice mapping instead and leaves the pattern alone; turning it off commits an evolved pattern like a hand edit, so it saves."
+        }
     };
     repeat_tip(what)
+}
+
+/// The drum machine's `SWAP` key: what it does lit and unlit, and how it changes `NOW` and `REPEAT RANDOM`.
+pub fn drum_swap_tip() -> Tip {
+    Tip {
+        title: "SWAP",
+        what: "When lit, NOW and each REPEAT RANDOM bar reshuffle the drum machine's voice mapping instead of rolling hits, and DENSITY is ignored. Each row plays its mapped voice until RESET or a song or device load.",
+        shortcut: None,
+    }
+}
+
+/// The drum machine's `RESET` key: restores the identity voice mapping and leaves `SWAP` as set.
+pub fn drum_swap_reset_tip() -> Tip {
+    Tip {
+        title: "SWAP RESET",
+        what: "Puts every drum row back on its own voice. SWAP stays as set, the pattern is untouched, and the mapping is not saved.",
+        shortcut: None,
+    }
 }
 
 /// The MONO/POLY key's words for its current `mode`: what that mode writes and what a click switches to.
@@ -1227,8 +1251,6 @@ mod tests {
         ];
 
         // The two mappings that cross into the face's catalogues, answered for every dial it draws and every key it has.
-        // `SHUFFLE` is the device's swing, the same control the 303 keeps, so it answers with that one tip rather than a
-        // second set of words for the same atomic.
         let dials: Vec<&str> = Knob::ALL
             .iter()
             .map(|knob| Control::for_dial(Dial::for_knob(*knob)).tip().title)
@@ -1249,7 +1271,6 @@ mod tests {
             Control::for_drum_key(DrumKey::Filter).tip().title,
             "VOICE FILTER"
         );
-        assert_eq!(Control::for_drum_key(DrumKey::Shuffle), Control::Shuffle);
         assert_eq!(Control::for_drum_key(DrumKey::Hit).tip().title, "HIT");
 
         // Every drum control is one of the nine, so no dial or key can be left wearing the 303's words.

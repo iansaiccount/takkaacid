@@ -60,14 +60,14 @@ pub enum DeviceKind {
     Corgy,
 }
 
-/// Which kind of roll a face's RANDOM box writes, which its hover help names. `NoBox` is the drum machine, which has
-/// no RANDOM box; its builders fall back to the generic catalogue words.
+/// Which kind of roll a face's RANDOM box writes, which its hover help names.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum RollFace {
     Steps,
     Slices,
     Chords,
-    NoBox,
+    /// The drum machine's hit roll: each step's sixteen voice bits at `DENSITY`, or a mapping reshuffle under `SWAP`.
+    Hits,
 }
 
 impl DeviceKind {
@@ -203,7 +203,7 @@ impl DeviceKind {
             | DeviceKind::RePlayer
             | DeviceKind::Ceazy
             | DeviceKind::Corgy => RollFace::Chords,
-            DeviceKind::Drums => RollFace::NoBox,
+            DeviceKind::Drums => RollFace::Hits,
         }
     }
 
@@ -212,7 +212,7 @@ impl DeviceKind {
     pub fn random_chords(self) -> bool {
         match self.roll_face() {
             RollFace::Chords => true,
-            RollFace::Steps | RollFace::Slices | RollFace::NoBox => false,
+            RollFace::Steps | RollFace::Slices | RollFace::Hits => false,
         }
     }
 
@@ -578,11 +578,12 @@ impl Device {
     }
 }
 
-/// The one click rule for mute and solo chains: `chain` is the current chain of device numbers, `number` the clicked
-/// device, and `shift` whether Shift was held.
+/// The click rule for the solo chain and the two lock chains: `chain` is the current chain of device numbers, `number`
+/// the clicked device, and `shift` whether Shift was held.
 ///
 /// A normal click isolates the clicked device (`{number}`), or clears the chain when that device is already the only one
 /// in it. A Shift-click adds the clicked device to the chain, or removes only that device when it is already in it.
+/// Mute inverts this rule — see [`mute_after_click`].
 pub(crate) fn chain_after_click(chain: &[usize], number: usize, shift: bool) -> Vec<usize> {
     if shift {
         if chain.contains(&number) {
@@ -600,6 +601,32 @@ pub(crate) fn chain_after_click(chain: &[usize], number: usize, shift: bool) -> 
         Vec::new()
     } else {
         vec![number]
+    }
+}
+
+/// The mute click rule, the opposite of [`chain_after_click`]: `chain` is the current chain of muted device numbers,
+/// `number` the clicked device, and `shift` whether Shift was held.
+///
+/// A normal click toggles only the clicked device — it joins the chain if absent and leaves it if present — without
+/// changing any other muted device. A Shift-click isolates the clicked device: it unmutes every other muted device, or
+/// clears it when it is the only one muted.
+pub(crate) fn mute_after_click(chain: &[usize], number: usize, shift: bool) -> Vec<usize> {
+    if shift {
+        if chain == [number] {
+            Vec::new()
+        } else {
+            vec![number]
+        }
+    } else if chain.contains(&number) {
+        chain
+            .iter()
+            .copied()
+            .filter(|member| *member != number)
+            .collect()
+    } else {
+        let mut next = chain.to_vec();
+        next.push(number);
+        next
     }
 }
 
@@ -734,8 +761,9 @@ pub enum Request {
     /// Show this device on the panel.
     Select(usize),
     /// Apply the mute click rule to this device — the index the key was drawn for, never the selected one. `chain` is
-    /// `true` when Shift was held: a normal click isolates the clicked device (or clears a single mute), a Shift-click
-    /// adds it to the chain or removes only that device when it is already in it.
+    /// `true` when Shift was held: a normal click toggles only that device's mute without changing any other muted
+    /// device, while a Shift-click isolates it (unmutes every other muted device, or clears it when it is the only one
+    /// muted).
     ClickMute { index: usize, chain: bool },
     /// Apply the solo click rule to this device — the index the key was drawn for, never the selected one. `chain` is
     /// `true` when Shift was held: a normal click isolates the clicked device (or clears a single solo), a Shift-click
@@ -1569,7 +1597,9 @@ impl Rack {
             .collect()
     }
 
-    /// Apply the solo click rule to the device at `index`. Monitoring only, so the document is not marked dirty.
+    /// Apply the solo click rule to the device at `index` — the chain rule, unlike mute: a normal click isolates it
+    /// (or clears a single solo), and a Shift-click adds it to the solo chain or removes only that device. Monitoring
+    /// only, so the document is not marked dirty.
     pub fn click_solo(&mut self, index: usize, shift: bool) {
         let Some(device) = self.devices.get(index) else {
             return;
@@ -1583,7 +1613,9 @@ impl Rack {
         }
     }
 
-    /// Apply the mute click rule to the device at `index`.
+    /// Apply the mute click rule to the device at `index`: a normal click toggles only that device's mute without
+    /// changing any other muted device, and a Shift-click isolates it (unmutes every other muted device, or clears it
+    /// when it is the only one muted).
     pub fn click_mute(&mut self, index: usize, shift: bool) {
         let Some(device) = self.devices.get(index) else {
             return;
@@ -1595,7 +1627,7 @@ impl Rack {
             .filter(|device| device.state.is_muted())
             .map(|device| device.number)
             .collect();
-        let next = chain_after_click(&chain, number, shift);
+        let next = mute_after_click(&chain, number, shift);
         for device in &self.devices {
             device.state.set_mute(next.contains(&device.number));
         }
@@ -1808,6 +1840,23 @@ mod tests {
         assert_eq!(chain_after_click(&[1, 2], 1, true), vec![2]);
         assert_eq!(chain_after_click(&[1, 2, 3], 2, true), vec![1, 3]);
         assert_eq!(chain_after_click(&[1, 2], 3, true), vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn mute_after_click_pins_every_transition() {
+        // A normal click toggles only the clicked device and leaves every other muted device alone.
+        assert_eq!(mute_after_click(&[], 2, false), vec![2]);
+        assert_eq!(mute_after_click(&[1], 1, false), Vec::<usize>::new());
+        assert_eq!(mute_after_click(&[1], 2, false), vec![1, 2]);
+        assert_eq!(mute_after_click(&[1, 2], 1, false), vec![2]);
+        assert_eq!(mute_after_click(&[1, 2], 3, false), vec![1, 2, 3]);
+        // A Shift-click isolates the clicked device, clearing it when it is the only muted one.
+        assert_eq!(mute_after_click(&[], 1, true), vec![1]);
+        assert_eq!(mute_after_click(&[1], 1, true), Vec::<usize>::new());
+        assert_eq!(mute_after_click(&[1], 2, true), vec![2]);
+        assert_eq!(mute_after_click(&[1, 2], 1, true), vec![1]);
+        assert_eq!(mute_after_click(&[1, 2], 3, true), vec![3]);
+        assert_eq!(mute_after_click(&[1, 2, 3], 2, true), vec![2]);
     }
 
     #[test]
