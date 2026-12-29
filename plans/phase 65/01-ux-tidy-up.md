@@ -476,3 +476,6 @@ guide and screenshot recipe.
 - [ ] Player layout feedback (2026-12-29, fifth pass): match the mixer strip's bottom lock-key inset to the effects-box
   spare-key inset, enlarge the four send knobs using the freed space, and trim the mixer's bottom gaps a little further
   to make the sends bigger; tracked in [`06-mixer-send-knobs.md`](06-mixer-send-knobs.md).
+- [ ] Player layout feedback (2026-12-29, sixth pass): mute click toggles only that strip and Shift+mute isolates it
+  (unmutes the other muted strips); solo stays normal-isolate / Shift-adds; tracked in
+  [`07-mute-solo-clicks.md`](07-mute-solo-clicks.md).

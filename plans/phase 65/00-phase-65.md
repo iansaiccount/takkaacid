@@ -20,4 +20,4 @@ The full design and builder-check rulings are in
 Take [`01-ux-tidy-up.md`](01-ux-tidy-up.md) next; its follow-up is
 [`02-spare-key-style.md`](02-spare-key-style.md), [`03-display-font-and-drum-filter.md`](03-display-font-and-drum-filter.md)
 and [`04-well-font-and-colours.md`](04-well-font-and-colours.md), then [`05-mixer-layout.md`](05-mixer-layout.md) and
-[`06-mixer-send-knobs.md`](06-mixer-send-knobs.md).
+[`06-mixer-send-knobs.md`](06-mixer-send-knobs.md), then [`07-mute-solo-clicks.md`](07-mute-solo-clicks.md).
