@@ -618,3 +618,18 @@ update).
   `img/README.md` row/session updated.
 - **Gates:** `cargo nextest run --workspace` 2978 passed / 1 skipped, `cargo clippy --workspace --all-targets -- -D
   warnings`, `cargo fmt --check`, `./docs/guide/check.sh` (`guide: ok`).
+
+## Post-review face fix — DCA KEY and DCW KEY are pickers after VIB WAVE
+
+- **Ask:** `DCA KEY` and `DCW KEY` are limited 0..9 amounts rather than continuous, so make them pickers and move them
+  after the `VIB WAVE` picker.
+- **Fix:** `CeazyKnob` drops `DcaKey`/`DcwKey` (now nine dials, three in the tone row: `VIB RATE`, `VIB DEPTH`,
+  `VIB DELAY`). `ui/ceazy_panel.rs` draws `VIB WAVE`, `DCA KEY`, `DCW KEY` and `LINE` as four arrow selectors in the
+  last four tone cells in that order; the key-follow pickers show `0`..`9`, step/wrap on clicks or keyboard up/down, and
+  edit the active line (line 2 in mode 2, otherwise line 1) through the shared `ceazy_knobs::{dca_key_follow,
+  dcw_key_follow, publish_dca_key_follow, publish_dcw_key_follow}` accessors with `KEY_FOLLOW_MAX = 9`.
+  `ui::selector_ids` returns all four ids so focus routing covers every picker; tips describe the pickers; tests cover
+  stepping/wrapping, active-line editing and LEARN inertness; guide/reference/`check.sh` pins updated; `ceazy-face.png`
+  retaken (fresh `Xvfb :648`) and `img/README.md` row/session updated.
+- **Gates:** `cargo nextest run --workspace` 2978 passed / 1 skipped, `cargo clippy --workspace --all-targets -- -D
+  warnings`, `cargo fmt --check`, `./docs/guide/check.sh` (`guide: ok`).

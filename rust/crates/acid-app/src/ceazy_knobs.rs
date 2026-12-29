@@ -1,9 +1,9 @@
-//! The eleven CEAZY dials and the four box keys, as one catalogue per kind of control.
+//! The nine CEAZY dials and the four box keys, as one catalogue per kind of control.
 //!
 //! The CEAZY's phase-distortion voice is not the 303's tone stage, so none of its dials can borrow `crate::knobs::Knob`:
 //! its dials drive the playing `CeazyPatch`, one field each. The patch's own `LineSelect`, `Modulation`, `VibratoWave`
 //! and `Waveform` catalogues are the engine's and the SysEx's, reused here so there is never a second enum over one axis.
-//! The `VIB WAVE` and `LINE` pickers live in `ui::ceazy_panel` over the same core catalogues.
+//! The `VIB WAVE`, `DCA KEY`, `DCW KEY` and `LINE` pickers live in `ui::ceazy_panel` over the same core catalogues.
 //!
 //! Every dial is read and published through one discrete field mapping: `position * max` rounds to the field's integer
 //! value, so the face and the patch cannot drift apart by a fractional turn. `DCA KEY` and `DCW KEY` read and write the
@@ -13,14 +13,15 @@ use acid_core::ceazy::{CeazyPatch, LineSelect, Modulation, Waveform};
 
 use crate::state::SharedState;
 
-/// One CEAZY dial. Drawn in [`CeazyKnob::ALL`] order: the five tone dials, then `WAVE`'s three and `DETUNE`'s three.
+/// The highest value of either key-follow picker (0..=9).
+pub const KEY_FOLLOW_MAX: u8 = 9;
+
+/// One CEAZY dial. Drawn in [`CeazyKnob::ALL`] order: the three tone dials, then `WAVE`'s three and `DETUNE`'s three.
 #[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Debug, Hash)]
 pub enum CeazyKnob {
     VibRate,
     VibDepth,
     VibDelay,
-    DcaKey,
-    DcwKey,
     Wave1,
     Wave2,
     Octave,
@@ -39,12 +40,10 @@ pub enum Group {
 
 impl CeazyKnob {
     /// Every CEAZY dial, in the order the face draws them.
-    pub const ALL: [CeazyKnob; 11] = [
+    pub const ALL: [CeazyKnob; 9] = [
         CeazyKnob::VibRate,
         CeazyKnob::VibDepth,
         CeazyKnob::VibDelay,
-        CeazyKnob::DcaKey,
-        CeazyKnob::DcwKey,
         CeazyKnob::Wave1,
         CeazyKnob::Wave2,
         CeazyKnob::Octave,
@@ -70,11 +69,7 @@ impl CeazyKnob {
     /// The part of the face this dial is drawn in.
     pub fn group(self) -> Group {
         match self {
-            CeazyKnob::VibRate
-            | CeazyKnob::VibDepth
-            | CeazyKnob::VibDelay
-            | CeazyKnob::DcaKey
-            | CeazyKnob::DcwKey => Group::Tone,
+            CeazyKnob::VibRate | CeazyKnob::VibDepth | CeazyKnob::VibDelay => Group::Tone,
             CeazyKnob::Wave1 | CeazyKnob::Wave2 | CeazyKnob::Octave => Group::Wave,
             CeazyKnob::DetuneOct | CeazyKnob::DetuneNote | CeazyKnob::DetuneFine => Group::Detune,
         }
@@ -86,8 +81,6 @@ impl CeazyKnob {
             CeazyKnob::VibRate => "VIB RATE",
             CeazyKnob::VibDepth => "VIB DEPTH",
             CeazyKnob::VibDelay => "VIB DELAY",
-            CeazyKnob::DcaKey => "DCA KEY",
-            CeazyKnob::DcwKey => "DCW KEY",
             CeazyKnob::Wave1 => "WAVE 1",
             CeazyKnob::Wave2 => "WAVE 2",
             CeazyKnob::Octave => "OCTAVE",
@@ -116,16 +109,6 @@ impl CeazyKnob {
                 get: |patch| patch.vibrato_delay(),
                 set: |patch, value| patch.set_vibrato_delay(value),
                 max: 99,
-            },
-            CeazyKnob::DcaKey => Field {
-                get: |patch| active_key_follow(patch).0,
-                set: |patch, value| set_active_key_follow(patch, Some(value), None),
-                max: 9,
-            },
-            CeazyKnob::DcwKey => Field {
-                get: |patch| active_key_follow(patch).1,
-                set: |patch, value| set_active_key_follow(patch, None, Some(value)),
-                max: 9,
             },
             CeazyKnob::Wave1 => Field {
                 get: |patch| patch.line1_first_wave().index() as u8,
@@ -186,7 +169,6 @@ impl CeazyKnob {
         let value = quantise(position, field.max);
         match self {
             CeazyKnob::VibRate | CeazyKnob::VibDepth | CeazyKnob::VibDelay => format!("{value}"),
-            CeazyKnob::DcaKey | CeazyKnob::DcwKey => format!("{value}"),
             CeazyKnob::Wave1 | CeazyKnob::Wave2 => {
                 Waveform::from_index(usize::from(value)).name().to_string()
             }
@@ -216,7 +198,7 @@ impl CeazyKnob {
 }
 
 /// Read the active line's `(DCA, DCW)` key follow: line 2 in [`LineSelect::Two`], line 1 in the paired modes. One
-/// mapping for both key-follow dials, so the active-line ruling lives in one place.
+/// mapping for both key-follow pickers, so the active-line ruling lives in one place.
 fn active_key_follow(patch: &CeazyPatch) -> (u8, u8) {
     match patch.line_select() {
         LineSelect::Two => (patch.line2_dca_key_follow(), patch.line2_dcw_key_follow()),
@@ -246,6 +228,44 @@ fn set_active_key_follow(patch: &mut CeazyPatch, dca: Option<u8>, dcw: Option<u8
             }
         }
     }
+}
+
+/// The active line's `(DCA, DCW)` key follow from the playing patch, or the default patch while none is resolved.
+fn current_key_follow(shared: &SharedState) -> (u8, u8) {
+    match shared.ceazy_patch() {
+        Some(patch) => active_key_follow(&patch),
+        None => active_key_follow(&acid_core::ceazy::default_patch()),
+    }
+}
+
+/// Read the active line's DCA key follow (`0..=9`), for the `DCA KEY` picker.
+pub fn dca_key_follow(shared: &SharedState) -> u8 {
+    current_key_follow(shared).0
+}
+
+/// Read the active line's DCW key follow (`0..=9`), for the `DCW KEY` picker.
+pub fn dcw_key_follow(shared: &SharedState) -> u8 {
+    current_key_follow(shared).1
+}
+
+/// Publish the active line's DCA key follow, clamped to `0..=9`. Returns whether the patch changed.
+pub fn publish_dca_key_follow(shared: &SharedState, value: u8) -> bool {
+    let value = value.min(KEY_FOLLOW_MAX);
+    if dca_key_follow(shared) == value {
+        return false;
+    }
+    shared.edit_ceazy(|patch| set_active_key_follow(patch, Some(value), None));
+    true
+}
+
+/// Publish the active line's DCW key follow, clamped to `0..=9`. Returns whether the patch changed.
+pub fn publish_dcw_key_follow(shared: &SharedState, value: u8) -> bool {
+    let value = value.min(KEY_FOLLOW_MAX);
+    if dcw_key_follow(shared) == value {
+        return false;
+    }
+    shared.edit_ceazy(|patch| set_active_key_follow(patch, None, Some(value)));
+    true
 }
 
 /// One `CeazyPatch` field's getter and setter pair and its top discrete value, returned by [`CeazyKnob::field`].
@@ -383,7 +403,7 @@ mod tests {
 
     #[test]
     fn every_ceazy_dial_is_in_all_once_in_face_order() {
-        assert_eq!(CeazyKnob::ALL.len(), 11);
+        assert_eq!(CeazyKnob::ALL.len(), 9);
         for knob in CeazyKnob::ALL.iter() {
             assert_eq!(
                 CeazyKnob::ALL.iter().filter(|other| *other == knob).count(),
@@ -403,7 +423,7 @@ mod tests {
             .iter()
             .filter(|knob| matches!(knob.group(), Group::Detune))
             .count();
-        assert_eq!((tone, wave, detune), (5, 3, 3));
+        assert_eq!((tone, wave, detune), (3, 3, 3));
     }
 
     #[test]
@@ -414,8 +434,6 @@ mod tests {
                 "VIB RATE",
                 "VIB DEPTH",
                 "VIB DELAY",
-                "DCA KEY",
-                "DCW KEY",
                 "WAVE 1",
                 "WAVE 2",
                 "OCTAVE",
@@ -478,11 +496,14 @@ mod tests {
     }
 
     #[test]
-    fn the_key_follow_dials_edit_the_active_line_only() {
+    fn the_key_follow_pickers_edit_the_active_line_only() {
         let shared = a_ceazy();
         shared.edit_ceazy(|patch| patch.set_line_select(LineSelect::Two));
-        CeazyKnob::DcaKey.publish(&shared, 0.5);
-        CeazyKnob::DcwKey.publish(&shared, 1.0);
+        assert!(publish_dca_key_follow(&shared, 5));
+        assert!(!publish_dca_key_follow(&shared, 5), "same value is a no-op");
+        assert!(publish_dcw_key_follow(&shared, 9));
+        assert_eq!(dca_key_follow(&shared), 5);
+        assert_eq!(dcw_key_follow(&shared), 9);
         let patch = shared.ceazy_patch().expect("patch");
         assert_eq!(patch.line2_dca_key_follow(), 5);
         assert_eq!(patch.line2_dcw_key_follow(), 9);
@@ -490,11 +511,15 @@ mod tests {
         assert_eq!(patch.line1_dcw_key_follow(), 0);
 
         shared.edit_ceazy(|patch| patch.set_line_select(LineSelect::OnePlusTwo));
-        CeazyKnob::DcaKey.publish(&shared, 1.0);
-        CeazyKnob::DcwKey.publish(&shared, 0.0);
+        assert!(publish_dca_key_follow(&shared, 9));
+        assert!(publish_dcw_key_follow(&shared, 3));
+        assert!(
+            !publish_dca_key_follow(&shared, 42),
+            "values clamp to 0..=9 before comparing"
+        );
         let patch = shared.ceazy_patch().expect("patch");
         assert_eq!(patch.line1_dca_key_follow(), 9);
-        assert_eq!(patch.line1_dcw_key_follow(), 0);
+        assert_eq!(patch.line1_dcw_key_follow(), 3);
         assert_eq!(patch.line2_dca_key_follow(), 5, "paired modes edit line 1");
         assert_eq!(patch.line2_dcw_key_follow(), 9);
     }

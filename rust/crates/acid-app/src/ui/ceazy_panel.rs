@@ -1,5 +1,5 @@
-//! The CEAZY machine's face: five tone dials and the `VIB WAVE` and `LINE` selectors, the shared `ADSR` box, the
-//! `WAVE` and `DETUNE` boxes, and the patch heading in the DEVICE box that opens the shared card.
+//! The CEAZY machine's face: three tone dials and the `VIB WAVE`, `DCA KEY`, `DCW KEY` and `LINE` selectors, the
+//! shared `ADSR` box, the `WAVE` and `DETUNE` boxes, and the patch heading in the DEVICE box that opens the shared card.
 //!
 //! Every dial, key, caption and patch field comes from `crate::ceazy_knobs`, so the face cannot disagree with the patch;
 //! the deep 8-step envelopes and the second waveform/window stay patch-only. The face borrows the shared pitched shape
@@ -10,7 +10,7 @@ use eframe::egui::{Rect, Ui};
 use acid_core::ceazy::{LineSelect, VibratoWave};
 
 use crate::ceazy_banks;
-use crate::ceazy_knobs::{CeazyKey, CeazyKnob, Group};
+use crate::ceazy_knobs::{self, CeazyKey, CeazyKnob, Group, KEY_FOLLOW_MAX};
 use crate::ceazy_patches;
 use crate::device::DeviceKind;
 use crate::state::SharedState;
@@ -22,12 +22,25 @@ use super::{
 
 /// The `VIB WAVE` selector's stable interaction/focus id.
 pub const VIB_WAVE_SELECTOR_ID: &str = "ceazy-vib-wave";
-
+/// The `DCA KEY` selector's stable interaction/focus id.
+pub const DCA_KEY_SELECTOR_ID: &str = "ceazy-dca-key";
+/// The `DCW KEY` selector's stable interaction/focus id.
+pub const DCW_KEY_SELECTOR_ID: &str = "ceazy-dcw-key";
 /// The `LINE` selector's stable interaction/focus id.
 pub const LINE_SELECTOR_ID: &str = "ceazy-line";
 
-/// The `VIB WAVE` selector's cell: the sixth knob cell, immediately before `LINE`.
+/// The `VIB WAVE` selector's cell: the fourth tone cell.
 pub fn vib_wave_cell(l: &layout::PanelLayout) -> Rect {
+    layout::knob_rows(l.knobs.area).tone.cells[layout::KNOB_COUNT - 4]
+}
+
+/// The `DCA KEY` selector's cell: the fifth tone cell, after `VIB WAVE`.
+pub fn dca_key_cell(l: &layout::PanelLayout) -> Rect {
+    layout::knob_rows(l.knobs.area).tone.cells[layout::KNOB_COUNT - 3]
+}
+
+/// The `DCW KEY` selector's cell: the sixth tone cell, after `DCA KEY`.
+pub fn dcw_key_cell(l: &layout::PanelLayout) -> Rect {
     layout::knob_rows(l.knobs.area).tone.cells[layout::KNOB_COUNT - 2]
 }
 
@@ -50,8 +63,8 @@ fn patch_name(shared: &SharedState) -> String {
         .unwrap_or_else(|| ceazy_patches::takka_first_name().to_string())
 }
 
-/// Draw the CEAZY face: the tone row, `VIB WAVE` and `LINE`, the shared `ADSR` box, the `WAVE` and `DETUNE` boxes,
-/// and the performance row with the patch heading in the `DEVICE` box.
+/// Draw the CEAZY face: the tone row, the four selectors, the shared `ADSR` box, the `WAVE` and `DETUNE` boxes, and
+/// the performance row with the patch heading in the `DEVICE` box.
 pub(super) fn draw(
     state: &mut PanelState,
     shared: &SharedState,
@@ -62,6 +75,8 @@ pub(super) fn draw(
 ) {
     draw_tone(state, shared, ui, l, s, p);
     draw_vib_wave(state, shared, ui, l, s, p);
+    draw_key_follow(state, shared, ui, l, s, p, false);
+    draw_key_follow(state, shared, ui, l, s, p, true);
     draw_line(state, shared, ui, l, s, p);
     row_env::draw(state, shared, ui, l, s, p, "ceazy-amp-knob");
     draw_box(state, shared, ui, l, Group::Wave, s, p);
@@ -172,6 +187,74 @@ fn draw_vib_wave(
         if next.index() != before.index() {
             shared.edit_ceazy(|patch| patch.set_vibrato_wave(next));
             state.dirty = true;
+        }
+    }
+}
+
+fn draw_key_follow(
+    state: &mut PanelState,
+    shared: &SharedState,
+    ui: &mut Ui,
+    l: &layout::PanelLayout,
+    s: f32,
+    p: &theme::Palette,
+    dcw: bool,
+) {
+    let (cell, id, caption, control) = if dcw {
+        (
+            dcw_key_cell(l),
+            DCW_KEY_SELECTOR_ID,
+            "DCW KEY",
+            tips::Control::CeazyDcwKey,
+        )
+    } else {
+        (
+            dca_key_cell(l),
+            DCA_KEY_SELECTOR_ID,
+            "DCA KEY",
+            tips::Control::CeazyDcaKey,
+        )
+    };
+    let learning = learn::active(state.learn);
+    let before = if dcw {
+        ceazy_knobs::dcw_key_follow(shared)
+    } else {
+        ceazy_knobs::dca_key_follow(shared)
+    };
+    let value_text = format!("{caption} {before}");
+    let delta = stepper::draw(
+        ui,
+        state,
+        s,
+        p,
+        stepper::Selector {
+            cell,
+            band_height: l.knobs.area.height(),
+            id,
+            caption,
+            control,
+            target: None,
+        },
+        || value_text.clone(),
+        |painter, rect| {
+            arrow_selector::paint_well(painter, rect, &before.to_string(), p.text, "", s, p);
+        },
+    );
+    if learning {
+        return;
+    }
+    if let Some(delta) = delta {
+        let next =
+            stepper::stepped(usize::from(before), delta, usize::from(KEY_FOLLOW_MAX) + 1) as u8;
+        if next != before {
+            let changed = if dcw {
+                ceazy_knobs::publish_dcw_key_follow(shared, next)
+            } else {
+                ceazy_knobs::publish_dca_key_follow(shared, next)
+            };
+            if changed {
+                state.dirty = true;
+            }
         }
     }
 }
@@ -459,14 +542,18 @@ mod tests {
             assert_eq!(dial_id(slot), egui::Id::unique(("ceazy-knob", slot)));
         }
         assert_eq!(VIB_WAVE_SELECTOR_ID, "ceazy-vib-wave");
+        assert_eq!(DCA_KEY_SELECTOR_ID, "ceazy-dca-key");
+        assert_eq!(DCW_KEY_SELECTOR_ID, "ceazy-dcw-key");
         assert_eq!(LINE_SELECTOR_ID, "ceazy-line");
     }
 
     #[test]
-    fn the_vib_wave_selector_sits_just_before_line_in_the_tone_row() {
+    fn the_four_selectors_take_the_last_four_tone_cells_in_order() {
         let l = layout::layout(Rect::from_min_size(egui::Pos2::ZERO, theme::DESIGN_SIZE));
         let cells = layout::knob_rows(l.knobs.area).tone.cells;
-        assert_eq!(vib_wave_cell(&l), cells[cells.len() - 2]);
+        assert_eq!(vib_wave_cell(&l), cells[cells.len() - 4]);
+        assert_eq!(dca_key_cell(&l), cells[cells.len() - 3]);
+        assert_eq!(dcw_key_cell(&l), cells[cells.len() - 2]);
         assert_eq!(line_cell(&l), cells[cells.len() - 1]);
     }
 }

@@ -1,5 +1,6 @@
-//! The CEAZY face, driven through `draw_panel`: the eleven dials, the `VIB WAVE` and `LINE` selectors, the `WAVE` and
-//! `DETUNE` boxes, the shared `ADSR` box, the patch heading and shared card, and the picker's tenth kind.
+//! The CEAZY face, driven through `draw_panel`: the nine dials, the `VIB WAVE`, `DCA KEY`, `DCW KEY` and `LINE`
+//! selectors, the `WAVE` and `DETUNE` boxes, the shared `ADSR` box, the patch heading and shared card, and the picker's
+//! tenth kind.
 
 use acid_app::amp_env::AmpEnvControl;
 use acid_app::ceazy_banks::{self, CeazyVoice};
@@ -228,7 +229,7 @@ fn the_ceazy_face_paints_its_captions_and_patch_heading() {
 }
 
 #[test]
-fn the_eleven_dials_write_their_fields_and_read_back() {
+fn the_nine_dials_write_their_fields_and_read_back() {
     for knob_of in CeazyKnob::ALL {
         let (mut panel, shared) = face(DeviceKind::Ceazy);
         let ctx = Context::default();
@@ -263,50 +264,74 @@ fn the_eleven_dials_write_their_fields_and_read_back() {
 }
 
 #[test]
-fn the_key_follow_dials_edit_line_two_in_mode_two_and_line_one_in_paired_modes() {
+fn the_key_follow_pickers_edit_line_two_in_mode_two_and_line_one_in_paired_modes() {
     let (mut panel, shared) = face(DeviceKind::Ceazy);
     let ctx = Context::default();
     shared.edit_ceazy(|patch| patch.set_line_select(LineSelect::Two));
     run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
     let l = layout(design_screen());
-    for knob_of in [CeazyKnob::DcaKey, CeazyKnob::DcwKey] {
-        let start = knob_of.read(&shared);
-        wheel_design(
-            &ctx,
-            &mut panel,
-            &shared,
-            dial_cell(&l, knob_of).center(),
-            100.0,
-        );
-        assert!(
-            (knob_of.read(&shared) - start).abs() > 1e-4,
-            "{knob_of:?} stuck in mode 2"
-        );
-    }
-    let patch = shared.ceazy_patch().expect("patch");
-    assert!(patch.line2_dca_key_follow() > 0);
-    assert!(patch.line2_dcw_key_follow() > 0);
-    assert_eq!(patch.line1_dca_key_follow(), 0);
-    assert_eq!(patch.line1_dcw_key_follow(), 0);
-    assert_eq!(patch.line_select().index(), LineSelect::Two.index());
+    let dca = stepper::layout_in(
+        ceazy_panel::dca_key_cell(&l),
+        l.knobs.area.height(),
+        scale(design_screen()),
+    );
+    let dcw = stepper::layout_in(
+        ceazy_panel::dcw_key_cell(&l),
+        l.knobs.area.height(),
+        scale(design_screen()),
+    );
+    click_design(&ctx, &mut panel, &shared, dca.up.center());
+    assert_eq!(
+        shared.ceazy_patch().expect("patch").line2_dca_key_follow(),
+        1
+    );
+    assert_eq!(
+        shared.ceazy_patch().expect("patch").line1_dca_key_follow(),
+        0
+    );
+    click_design(&ctx, &mut panel, &shared, dca.down.center());
+    assert_eq!(
+        shared.ceazy_patch().expect("patch").line2_dca_key_follow(),
+        0
+    );
+    click_design(&ctx, &mut panel, &shared, dca.down.center());
+    assert_eq!(
+        shared.ceazy_patch().expect("patch").line2_dca_key_follow(),
+        9,
+        "DCA KEY down at 0 wraps to 9"
+    );
+    click_design(&ctx, &mut panel, &shared, dcw.up.center());
+    assert_eq!(
+        shared.ceazy_patch().expect("patch").line2_dcw_key_follow(),
+        1
+    );
+    assert_eq!(
+        shared.ceazy_patch().expect("patch").line1_dcw_key_follow(),
+        0
+    );
+    assert_eq!(
+        shared.ceazy_patch().expect("patch").line_select().index(),
+        LineSelect::Two.index()
+    );
 
     // Paired modes edit line 1 and leave line 2's key follow alone.
     shared.edit_ceazy(|patch| {
         patch.set_line_select(LineSelect::OnePlusTwo);
         patch.set_line1_dca_key_follow(0);
+        patch.set_line1_dcw_key_follow(0);
         patch.set_line2_dca_key_follow(4);
+        patch.set_line2_dcw_key_follow(5);
     });
     run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
-    wheel_design(
-        &ctx,
-        &mut panel,
-        &shared,
-        dial_cell(&l, CeazyKnob::DcaKey).center(),
-        100.0,
-    );
+    click_design(&ctx, &mut panel, &shared, dca.up.center());
+    click_design(&ctx, &mut panel, &shared, dcw.up.center());
+    click_design(&ctx, &mut panel, &shared, dcw.display.center());
+    tap_key_design(&ctx, &mut panel, &shared, Key::ArrowUp);
     let patch = shared.ceazy_patch().expect("patch");
-    assert!(patch.line1_dca_key_follow() > 0);
+    assert_eq!(patch.line1_dca_key_follow(), 1);
+    assert_eq!(patch.line1_dcw_key_follow(), 2);
     assert_eq!(patch.line2_dca_key_follow(), 4);
+    assert_eq!(patch.line2_dcw_key_follow(), 5);
     assert_eq!(patch.line_select().index(), LineSelect::OnePlusTwo.index());
 }
 
@@ -360,6 +385,8 @@ fn the_line_selector_steps_and_wraps_through_the_four_modes() {
         acid_app::ui::selector_ids(DeviceKind::Ceazy),
         &[
             ceazy_panel::VIB_WAVE_SELECTOR_ID,
+            ceazy_panel::DCA_KEY_SELECTOR_ID,
+            ceazy_panel::DCW_KEY_SELECTOR_ID,
             ceazy_panel::LINE_SELECTOR_ID
         ]
     );
@@ -489,8 +516,6 @@ fn the_wave_dials_quantise_over_the_eight_waveforms() {
                 CeazyKnob::VibRate
                 | CeazyKnob::VibDepth
                 | CeazyKnob::VibDelay
-                | CeazyKnob::DcaKey
-                | CeazyKnob::DcwKey
                 | CeazyKnob::Octave
                 | CeazyKnob::DetuneOct
                 | CeazyKnob::DetuneNote
@@ -798,6 +823,12 @@ fn the_ceazy_face_controls_are_inert_while_learning() {
     click_design(&ctx, &mut panel, &shared, vib_wave_layout.up.center());
     click_design(&ctx, &mut panel, &shared, vib_wave_layout.down.center());
     click_design(&ctx, &mut panel, &shared, vib_wave_layout.display.center());
+    for cell in [ceazy_panel::dca_key_cell(&l), ceazy_panel::dcw_key_cell(&l)] {
+        let layout = stepper::layout_in(cell, l.knobs.area.height(), scale(design_screen()));
+        click_design(&ctx, &mut panel, &shared, layout.up.center());
+        click_design(&ctx, &mut panel, &shared, layout.down.center());
+        click_design(&ctx, &mut panel, &shared, layout.display.center());
+    }
     for key_of in CeazyKey::ALL {
         click_design(&ctx, &mut panel, &shared, key_cell(&l, key_of).center());
     }

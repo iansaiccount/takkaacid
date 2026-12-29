@@ -731,7 +731,7 @@ impl Default for PanelState {
 /// The selector ids a face owns for keyboard stepping, if it has any.
 ///
 /// One answer for `main`'s key routing, so a new face cannot teach the binary a selector id the widget does not use.
-/// A face may own more than one selector (the CEAZY has `VIB WAVE` and `LINE`).
+/// A face may own more than one selector (the CEAZY has `VIB WAVE`, `DCA KEY`, `DCW KEY` and `LINE`).
 pub fn selector_ids(kind: crate::device::DeviceKind) -> &'static [&'static str] {
     match kind {
         crate::device::DeviceKind::Fm => &[fm_panel::ALGO_SELECTOR_ID],
@@ -746,6 +746,8 @@ pub fn selector_ids(kind: crate::device::DeviceKind) -> &'static [&'static str] 
         crate::device::DeviceKind::Chopper => &[chopper_panel::SPEED_SELECTOR_ID],
         crate::device::DeviceKind::Ceazy => &[
             ceazy_panel::VIB_WAVE_SELECTOR_ID,
+            ceazy_panel::DCA_KEY_SELECTOR_ID,
+            ceazy_panel::DCW_KEY_SELECTOR_ID,
             ceazy_panel::LINE_SELECTOR_ID,
         ],
     }
@@ -2910,6 +2912,8 @@ mod tests {
             selector_ids(crate::device::DeviceKind::Ceazy),
             &[
                 ceazy_panel::VIB_WAVE_SELECTOR_ID,
+                ceazy_panel::DCA_KEY_SELECTOR_ID,
+                ceazy_panel::DCW_KEY_SELECTOR_ID,
                 ceazy_panel::LINE_SELECTOR_ID
             ]
         );
