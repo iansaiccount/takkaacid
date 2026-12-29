@@ -470,3 +470,6 @@ guide and screenshot recipe.
 - [ ] Player layout feedback (2026-12-29, third pass): larger value-well fonts, `PTN`/`BPM` captions in the pattern and
   tempo wells, and one picker value-ink scheme (accent values, dim neutral `TR`/`OCT` zero and dim captions); tracked in
   [`04-well-font-and-colours.md`](04-well-font-and-colours.md).
+- [ ] Player layout feedback (2026-12-29, fourth pass): in the mix view, lower the effects/EQ band to an 8 px gap above
+  the bottom action row, move the strip bottom to keep the 8 px gap, and grow the fader/meter row with the rows below
+  pushed down; tracked in [`05-mixer-layout.md`](05-mixer-layout.md).
