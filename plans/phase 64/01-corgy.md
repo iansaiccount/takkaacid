@@ -282,14 +282,14 @@ concatenated messages, rejects other manufacturers/formats, names from program b
 `list_corgy_banks(data_dir) -> Vec<SavedCorgyBank>` sorted by name; `Request::ImportCorgySysex`; main uses
 `corgy_banks::banks(&list_corgy_banks(&dir))` and shows `imported N CORGY voices from <bank>`.
 
-- [ ] **Step 1: Failing tests** for import success (synthetic 0x40, 0x4C, 0x50 built from our own test programs),
+- [x] **Step 1: Failing tests** for import success (synthetic 0x40, 0x4C, 0x50 built from our own test programs),
   taken-name landing (`name 2`), wrong-format/wrong-manufacturer rejection leaving no file, list order, imported
   names from program bytes with duplicate/empty fallback, card showing imported bank and resolving its voice; run
   — FAIL. Do not commit bytes/names from `/1491.syx` or any factory data.
-- [ ] **Step 2: Implement** persist import/list/error/dir, Request variant, main dialog/drain/refresh/notice; wire
+- [x] **Step 2: Implement** persist import/list/error/dir, Request variant, main dialog/drain/refresh/notice; wire
   the card adapter to list imported banks.
-- [ ] **Step 3: Run gates** — nextest, clippy, fmt check green.
-- [ ] **Step 4: Update Progress** and commit — `feat(app): import M1 SysEx banks for CORGY`.
+- [x] **Step 3: Run gates** — nextest, clippy, fmt check green.
+- [x] **Step 4: Update Progress** and commit — `feat(app): import M1 SysEx banks for CORGY`.
 
 ### Task 7: Guide page, reference, pins and screenshot (docs)
 
@@ -363,6 +363,14 @@ PIDs, leave none running); add `img/README.md` row + picture-session line.
   updated, new CORGY round-trip/moved-env/bank-fill tests; `cargo nextest run --workspace` (3043 passed, 1 skipped),
   `cargo clippy --workspace --all-targets -- -D warnings` and `cargo fmt --check` green)
 - [x] Task 5 — curated face + patch card (`CorgyKnob`/`CorgyPicker`/`CorgyKey` catalogues with one field mapping per dial, signed/ct value text, stable picker ids; `ui/corgy_panel` draws the six tone dials + `MODE` selector, shared `ADSR` box, `OSC` and `MOD` boxes, patch heading and shared card; CORGY tips with distinct ASCII titles and control mappings; `Request::SetCorgyPatch`/`ImportCorgySysex`; `main` resolves/publishes the picked voice with missing-voice notice. Ruling/placeholder: `ImportCorgySysex` is an explicit no-op arm in `main` until Task 6 wires the file dialog and import seam. Tests: `tests/corgy_live.rs` 15 live tests covering the eleventh picker row, captions, seven dial fields, MODE/OSC/INTERVAL/OCT pickers and wraps, DETUNE range, MONO/HOLD/P SYNC/V SYNC, shared ADSR seed/override/reload, heading/card/play/import requests, card bank fallback, hover values, inert controls during LEARN and no CORGY learn template rows; unit tests in `corgy_knobs`/`corgy_panel`/`tips`; existing face/box tests updated for the CORGY heading. `cargo nextest run --workspace` (3076 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings` and `cargo fmt --check` green)
-- [ ] Task 6 — SysEx import + user banks
+- [x] Task 6 — SysEx import + user banks (`persist`: `CorgyImportError`, `corgy_banks_dir` `<data>/corgy`,
+  `import_corgy_sysex` atomic unique-name write, `list_corgy_banks` sorted by name; `main`: `Request::ImportCorgySysex`
+  opens the `.syx` dialog, imports, refreshes the card and notices `imported N CORGY voices from <bank>`, and
+  `list_corgy_banks` feeds fill/resolve/card refresh/`SetCorgyPatch`; `corgy_banks` naming reused unchanged; tests in
+  `tests/corgy_banks.rs` (0x40, 0x4C 100-program, synthetic standard-layout 0x50 from own programs, concatenated
+  messages, taken-name `MY LEAD 2` non-overwrite, foreign/malformed/bad-packing rejection with no file, list order,
+  program-byte names with empty/duplicate fallback and dedupe, raw bytes preserved) and `tests/corgy_live.rs` (imported
+  bank in card and resolves); uncommitted local check of 1491.syx yields 100 programs; `cargo nextest run --workspace`
+  (3080 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings` and `cargo fmt --check` green)
 - [ ] Task 7 — guide/reference/pins/screenshot
 - [ ] Task 8 — review, fixes, PR

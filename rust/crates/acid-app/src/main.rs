@@ -1772,9 +1772,19 @@ impl TakkaApp {
             } else {
                 Vec::new()
             };
-            // Imported CORGY banks arrive in the same `corgy/*.json` folder; until the import seam's listing lands, the
-            // resolver sees the self-authored `TakkaCorgy` bank alone.
-            let corgy_banks: Vec<acid_app::persist::SavedCorgyBank> = Vec::new();
+            let corgy_banks_needed = self.panel.patch_card.refresh
+                || self.rack.devices().iter().any(|device| {
+                    matches!(device.kind(), device::DeviceKind::Corgy)
+                        && device
+                            .state
+                            .want_corgy_patch()
+                            .is_some_and(|want| device.state.corgy_voice().as_ref() != Some(&want))
+                });
+            let corgy_banks = if corgy_banks_needed {
+                acid_app::persist::list_corgy_banks(&acid_app::persist::data_dir())
+            } else {
+                Vec::new()
+            };
             // A vocoder's modulator is a name in the file and a WAV in the store: the frame that knows the rate is the one
             // that can decode it. A missing sample is a notice and a silent modulator, never a failed load.
             for slot in &self.rack.global_arc().slots {
@@ -1936,7 +1946,7 @@ impl TakkaApp {
                     acid_app::ceazy_banks::banks(&banks)
                 }
                 device::DeviceKind::Corgy => {
-                    let banks: Vec<acid_app::persist::SavedCorgyBank> = Vec::new();
+                    let banks = acid_app::persist::list_corgy_banks(&acid_app::persist::data_dir());
                     acid_app::corgy_banks::banks(&banks)
                 }
             };
@@ -3174,9 +3184,8 @@ impl TakkaApp {
                 }
             }
             device::Request::SetCorgyPatch(voice) => {
-                // Imported CORGY banks arrive in the same `corgy/*.json` folder; until Task 6's listing lands, resolve
-                // against the self-authored `TakkaCorgy` bank alone.
-                let imported: Vec<acid_app::persist::SavedCorgyBank> = Vec::new();
+                let dir = acid_app::persist::data_dir();
+                let imported = acid_app::persist::list_corgy_banks(&dir);
                 let (identity, patch) = acid_app::corgy_banks::resolve(Some(&voice), &imported);
                 if let Some(words) = acid_app::corgy_banks::missing_notice_with(&voice, &imported) {
                     self.notice(words);
@@ -3191,8 +3200,23 @@ impl TakkaApp {
                 }
             }
             device::Request::ImportCorgySysex => {
-                // Task 6 wires the CORGY SysEx file dialog and import seam; until then a click on the card's
-                // IMPORT SYSEX key is an explicit no-op rather than a silent second file picker.
+                let picked = rfd::FileDialog::new()
+                    .add_filter("Korg M1 SysEx", &["syx"])
+                    .pick_file();
+                if let Some(path) = picked {
+                    let dir = acid_app::persist::data_dir();
+                    match acid_app::persist::import_corgy_sysex(&dir, &path) {
+                        Ok(bank) => {
+                            self.panel.patch_card.refresh = true;
+                            self.notice(format!(
+                                "imported {} CORGY voices from {}",
+                                bank.voices.len(),
+                                bank.name
+                            ));
+                        }
+                        Err(error) => self.notice(format!("could not import SysEx: {error}")),
+                    }
+                }
             }
             device::Request::SetChopperBreak { bank, name } => {
                 let Some(rate) = self.sample_rate() else {

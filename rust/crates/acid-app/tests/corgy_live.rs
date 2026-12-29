@@ -716,3 +716,50 @@ fn the_card_falls_back_to_takka_corgy_when_another_synths_banks_are_left_behind(
     assert_eq!(panel.patch_card.banks, corgy_banks::banks(&[]));
     assert_eq!(panel.patch_card.bank, corgy_banks::CORGY_BANK);
 }
+
+#[test]
+fn an_imported_corgy_bank_appears_in_the_card_and_plays_its_voice() {
+    let (mut panel, shared) = face(DeviceKind::Corgy);
+    let packed = corgy_patches::takka_voice("HOUSE ORG").unwrap().to_packed();
+    let imported = acid_app::persist::SavedCorgyBank {
+        name: "MY M1".to_string(),
+        voices: vec![packed],
+    };
+    panel.patch_card.banks = corgy_banks::banks(std::slice::from_ref(&imported));
+    let ctx = Context::default();
+    run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    click_design(&ctx, &mut panel, &shared, heading_centre());
+    assert!(panel.patch_card.open);
+
+    panel.patch_card.bank = "user:MY M1".to_string();
+    panel.patch_card.bank_open = false;
+    let output = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    let rendered = painted_text(&output);
+    assert!(
+        rendered.iter().any(|text| text.contains("BANK: MY M1")),
+        "the card shows the imported bank: {rendered:?}"
+    );
+    assert!(
+        rendered.iter().any(|text| text == "HOUSE ORG"),
+        "the imported bank lists its program-named voice: {rendered:?}"
+    );
+
+    let (area, s) = card_area();
+    let rows = card_rows(area, s);
+    panel.device_request = None;
+    click_design(&ctx, &mut panel, &shared, rows.rows[0].center());
+    assert!(!panel.patch_card.open);
+    let voice = match panel.device_request.clone() {
+        Some(Request::SetCorgyPatch(voice)) => voice,
+        other => panic!("an imported row asks to play its voice: {other:?}"),
+    };
+    assert_eq!(voice.bank, "user:MY M1");
+    assert_eq!(voice.name, "HOUSE ORG");
+
+    let (identity, patch) = corgy_banks::resolve(Some(&voice), std::slice::from_ref(&imported));
+    assert_eq!(identity, voice);
+    assert_eq!(patch.name, "HOUSE ORG");
+    assert_eq!(patch.to_packed(), packed);
+    shared.set_corgy_patch(patch, identity);
+    assert_eq!(shared.corgy_patch().expect("patch").name, "HOUSE ORG");
+}

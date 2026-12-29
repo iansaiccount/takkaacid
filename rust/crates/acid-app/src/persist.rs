@@ -5181,3 +5181,85 @@ pub fn list_ceazy_banks(data_dir: &Path) -> Vec<SavedCeazyBank> {
     banks.sort_by(|a, b| a.name.cmp(&b.name));
     banks
 }
+
+/// Why importing an M1 `.syx` file failed.
+#[derive(Debug)]
+pub enum CorgyImportError {
+    Read(std::io::Error),
+    Parsed(acid_core::corgy::SysexError),
+    Name,
+    Write(std::io::Error),
+}
+
+impl std::fmt::Display for CorgyImportError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            CorgyImportError::Read(error) => write!(f, "could not read the file: {error}"),
+            CorgyImportError::Parsed(error) => write!(f, "{error}"),
+            CorgyImportError::Name => write!(f, "the file name has no usable bank name"),
+            CorgyImportError::Write(error) => {
+                write!(f, "could not save the imported bank: {error}")
+            }
+        }
+    }
+}
+impl std::error::Error for CorgyImportError {}
+
+/// The directory imported CORGY banks live in, `<data>/corgy`.
+pub fn corgy_banks_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join("corgy")
+}
+
+fn unique_corgy_bank_name(dir: &Path, wanted: &str) -> String {
+    let mut candidate = wanted.to_string();
+    let mut number = 2usize;
+    while dir.join(format!("{candidate}.json")).exists() {
+        candidate = format!("{wanted} {number}");
+        number += 1;
+    }
+    candidate
+}
+
+/// Import an M1 `.syx` file into the user CORGY bank folder. A taken name lands beside it; nothing is overwritten.
+pub fn import_corgy_sysex(
+    data_dir: &Path,
+    source: &Path,
+) -> Result<SavedCorgyBank, CorgyImportError> {
+    let bytes = std::fs::read(source).map_err(CorgyImportError::Read)?;
+    let parsed = acid_core::corgy::parse_sysex(&bytes).map_err(CorgyImportError::Parsed)?;
+    let stem = source
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .and_then(crate::patch_library::name_from_stem)
+        .ok_or(CorgyImportError::Name)?;
+    let dir = corgy_banks_dir(data_dir);
+    std::fs::create_dir_all(&dir).map_err(CorgyImportError::Write)?;
+    let name = unique_corgy_bank_name(&dir, &stem);
+    let bank = SavedCorgyBank {
+        name: name.clone(),
+        voices: parsed.programs,
+    };
+    let bytes = serde_json::to_vec_pretty(&bank)
+        .map_err(|error| CorgyImportError::Write(std::io::Error::other(error)))?;
+    write_atomic(&dir.join(format!("{name}.json")), &bytes)
+        .map_err(|error| CorgyImportError::Write(std::io::Error::other(error)))?;
+    Ok(bank)
+}
+
+/// Every stored user CORGY bank, ordered by name.
+pub fn list_corgy_banks(data_dir: &Path) -> Vec<SavedCorgyBank> {
+    let dir = corgy_banks_dir(data_dir);
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut banks: Vec<SavedCorgyBank> = entries
+        .filter_map(|entry| entry.ok())
+        .filter(|entry| entry.path().extension().and_then(|e| e.to_str()) == Some("json"))
+        .filter_map(|entry| {
+            let bytes = std::fs::read(entry.path()).ok()?;
+            serde_json::from_slice(&bytes).ok()
+        })
+        .collect();
+    banks.sort_by(|a, b| a.name.cmp(&b.name));
+    banks
+}
