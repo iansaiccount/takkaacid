@@ -122,7 +122,7 @@ fn the_action_band_ends_at_649_clear_of_the_frame_and_screws() {
 /// split the same way.
 #[test]
 fn the_performance_band_keeps_the_shared_row_at_the_bottom() {
-    let band = Rect::from_min_max(Pos2::new(16.0, 327.0), Pos2::new(964.0, 439.0));
+    let band = Rect::from_min_max(Pos2::new(16.0, 499.0), Pos2::new(964.0, 611.0));
     let rows = perform_rows(band);
     assert!(band.contains_rect(rows.top) && band.contains_rect(rows.shared));
     assert!(!rows.top.intersects(rows.shared), "the two rows overlap");
@@ -198,23 +198,32 @@ fn knob_hit_targets_stay_usable_at_the_smallest_size() {
     );
 }
 
-/// The roll takes over the same five middle bands `MIX` does, at both ends of the scale clamp.
+/// The roll takes over the knob and step bands at both ends of the scale clamp, stopping above the three boxes so
+/// they stay visible and interactive while the roll editor is open.
 #[test]
-fn roll_area_is_the_five_middle_bands() {
-    for window in [
-        acid_app::ui::theme::DESIGN_SIZE,
-        acid_app::ui::theme::DESIGN_SIZE * 0.65,
+fn roll_area_is_the_knob_and_step_bands_above_the_boxes() {
+    for (factor, window) in [
+        (1.0, acid_app::ui::theme::DESIGN_SIZE),
+        (0.65, acid_app::ui::theme::DESIGN_SIZE * 0.65),
     ] {
         let l = layout(Rect::from_min_size(Pos2::ZERO, window));
         let roll = roll_area(&l);
+        let top = |rect: Rect| (rect.top() - l.panel.top()) / factor;
+        let bottom = |rect: Rect| (rect.bottom() - l.panel.top()) / factor;
         assert!((roll.left() - l.knobs.area.left()).abs() < 0.01);
         assert!((roll.right() - l.knobs.area.right()).abs() < 0.01);
         assert!((roll.top() - l.knobs.area.top()).abs() < 0.01);
         assert!((roll.bottom() - l.steps.bottom()).abs() < 0.01);
+        assert!((top(roll) - 151.0).abs() < 0.05, "roll top at {factor}x");
+        assert!(
+            (bottom(roll) - 489.0).abs() < 0.05,
+            "roll bottom at {factor}x"
+        );
         assert!(roll.contains_rect(l.knobs.area));
-        assert!(roll.contains_rect(l.perform_top));
-        assert!(roll.contains_rect(l.perform));
         assert!(roll.contains_rect(l.steps));
+        assert!(!roll.intersects(drum_boxes(&l)));
+        assert!(!roll.intersects(l.perform_top));
+        assert!(!roll.intersects(l.perform));
         assert!(!roll.intersects(l.top));
         assert!(!roll.intersects(l.actions));
         assert!(roll.width() > 0.0 && roll.height() > 0.0);
@@ -481,10 +490,11 @@ fn the_sample_face_keys_fit_at_every_scale() {
     }
 }
 
-/// The drum face's three-box band: 112 design px tall at `499..611`, the gap above the 32 px action row, over the same
-/// three columns as the knob band, and clear of the frame and corner screws at every scale and at the smallest window.
+/// The three-box band every face shares: 112 design px tall at `499..611`, the gap above the 32 px action row, over
+/// the same three columns as the knob band, ten design px under the step band, and clear of the frame and corner screws
+/// at every scale and at the smallest window.
 #[test]
-fn the_drum_boxes_band_sits_above_the_action_row_and_clears_the_frame() {
+fn the_boxes_band_sits_above_the_action_row_and_clears_the_frame() {
     fn check(l: &acid_app::ui::layout::PanelLayout, label: &str) {
         let scale = l.panel.height() / theme::DESIGN_SIZE.y;
         let band = drum_boxes(l);
@@ -492,6 +502,17 @@ fn the_drum_boxes_band_sits_above_the_action_row_and_clears_the_frame() {
             (band.height() - 112.0 * scale).abs() < 0.05,
             "{label}: drum boxes height {}",
             band.height()
+        );
+        assert_eq!(
+            band,
+            l.perform_top.union(l.perform),
+            "{label}: the boxes band is the performance band"
+        );
+        assert!(
+            (band.top() - l.steps.bottom() - 10.0 * scale).abs() < 0.05,
+            "{label}: the step band ends 10 design px above the boxes: {} vs {} (scale {scale})",
+            l.steps.bottom(),
+            band.top()
         );
         assert!(
             ((band.top() - l.panel.top()) / scale - 499.0).abs() < 0.5,

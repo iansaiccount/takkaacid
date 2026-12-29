@@ -1,7 +1,7 @@
 //! The performance row: the `DEVICE`, `PATTERN` and `RANDOM` sections.
 //!
-//! Every face draws the three bordered sections; the box layout picks the band, so `DRUMS` draws them in
-//! [`layout::drum_boxes`] while the other faces draw them in the performance band.
+//! Every face draws the three bordered sections in [`layout::drum_boxes`], the performance band above the action row;
+//! the mini piano roll's expanded editor keeps drawing them under its area.
 
 use eframe::egui;
 
@@ -9,7 +9,7 @@ use crate::state::SharedState;
 
 use super::{PanelState, device_box, layout, pattern_box, random_box, theme};
 
-/// Draw the performance row: the three boxes on every face, in the band the box layout chooses for its kind.
+/// Draw the performance row: the three boxes on every face, in [`layout::drum_boxes`].
 pub(super) fn draw(
     state: &mut PanelState,
     shared: &SharedState,

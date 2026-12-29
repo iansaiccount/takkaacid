@@ -80,6 +80,8 @@ fn the_device_box_is_painted_in_the_left_column_and_absent_on_drums() {
         assert_eq!(b.outer, s.outer);
         assert!((b.outer.left() - 16.0).abs() < 0.05);
         assert!((b.outer.right() - 328.0).abs() < 0.05);
+        assert!((b.outer.top() - 499.0).abs() < 0.05);
+        assert!((b.outer.bottom() - 611.0).abs() < 0.05);
         assert!(
             painted_strokes(&output).iter().any(|(rect, stroke)| {
                 stroke.color == border

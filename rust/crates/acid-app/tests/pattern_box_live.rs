@@ -101,6 +101,8 @@ fn the_pattern_box_is_painted_in_the_middle_column_and_absent_on_drums() {
         assert_eq!(b.outer, s.outer);
         assert!((b.outer.left() - 334.0).abs() < 0.05);
         assert!((b.outer.right() - 646.0).abs() < 0.05);
+        assert!((b.outer.top() - 499.0).abs() < 0.05);
+        assert!((b.outer.bottom() - 611.0).abs() < 0.05);
         assert!(
             painted_strokes(&output).iter().any(|(rect, stroke)| {
                 stroke.color == border

@@ -598,19 +598,7 @@ fn every_kind_paints_repeat_random_and_bars() {
         let (mut panel, shared) = face(kind);
         let ctx = Context::default();
         let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
-        let band = match kind {
-            DeviceKind::Drums => acid_app::ui::layout::drum_boxes(&layout(screen())),
-            DeviceKind::Acid
-            | DeviceKind::Sampler
-            | DeviceKind::PolySampler
-            | DeviceKind::Fm
-            | DeviceKind::Junior
-            | DeviceKind::Texzy
-            | DeviceKind::Ceazy
-            | DeviceKind::Corgy
-            | DeviceKind::RePlayer
-            | DeviceKind::Chopper => layout(screen()).perform_top,
-        };
+        let band = acid_app::ui::layout::drum_boxes(&layout(screen()));
         let top_row: Vec<String> = painted_text_rects(&frame)
             .into_iter()
             .filter(|(rect, _)| rect.intersects(band))
@@ -661,21 +649,9 @@ fn the_repeat_random_cluster_fits_the_random_box_at_every_scale() {
     for factor in [0.65f32, 1.0, 1.6] {
         let window = Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * factor);
         let l = layout(window);
+        let band = acid_app::ui::layout::drum_boxes(&l);
         for kind in DeviceKind::ALL {
             let b = random_box::layout(&l, kind);
-            let band = match kind {
-                DeviceKind::Drums => acid_app::ui::layout::drum_boxes(&l),
-                DeviceKind::Acid
-                | DeviceKind::Sampler
-                | DeviceKind::PolySampler
-                | DeviceKind::Fm
-                | DeviceKind::Junior
-                | DeviceKind::Texzy
-                | DeviceKind::Ceazy
-                | DeviceKind::Corgy
-                | DeviceKind::RePlayer
-                | DeviceKind::Chopper => l.perform_top.union(l.perform),
-            };
             let rows = acid_app::ui::layout::perform_rows(band);
             let (repeat, bars) = (b.repeat_random, b.bars);
             assert!(

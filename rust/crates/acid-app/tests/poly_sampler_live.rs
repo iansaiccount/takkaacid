@@ -12,6 +12,7 @@ use acid_app::ui::strip::StripCell;
 use acid_app::ui::theme;
 use acid_app::ui::{
     PanelState, bottom_row, device_box, dispatch, drum_panel, edit, panel, pattern_box, roll,
+    section_box,
 };
 use acid_core::bank::PatternBank;
 use acid_core::pattern::{DEFAULT_VELOCITY, Grid, Note, PATTERN_SLOTS, Pattern, Step};
@@ -189,6 +190,64 @@ fn roll_mode_swaps_the_middle_bands_and_alternates_with_mix() {
     assert!(panel.mixer && !panel.roll, "MIX closes the roll");
     click(&ctx, &mut panel, &shared, roll_at);
     assert!(panel.roll && !panel.mixer, "ROLL closes the console");
+}
+
+#[test]
+fn the_boxes_stay_painted_and_interactive_while_the_roll_is_open() {
+    let ctx = Context::default();
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
+    shared.set_pattern(note_pattern());
+    open_roll(&ctx, &mut panel, &shared);
+    assert!(panel.roll, "the roll editor is open");
+    let l = layout(screen());
+    let output = paint(&ctx, &mut panel, &shared);
+
+    // The three boxes stay painted in the band below the roll area, titles in their headings.
+    let placed = painted_text_rects(&output);
+    for (column, title) in [
+        (section_box::Column::Device, "DEVICE"),
+        (section_box::Column::Pattern, "PATTERN"),
+        (section_box::Column::Random, "RANDOM"),
+    ] {
+        let s = section_box::section(&l, column);
+        assert!(
+            placed
+                .iter()
+                .any(|(rect, text)| text == title && s.heading.contains_rect(*rect)),
+            "{title} title is not painted while the roll is open: {placed:?}"
+        );
+    }
+
+    // The boxes stay hit-testable: PATTERN's GRID arrow, RANDOM's REPEAT RANDOM and DEVICE's transpose arrow all
+    // answer a click while the roll is up.
+    let pattern = pattern_box::layout(&l, DeviceKind::PolySampler);
+    assert_eq!(shared.pattern().grid, Grid::Sixteenth);
+    click(&ctx, &mut panel, &shared, pattern.grid_up.center());
+    assert_eq!(
+        shared.pattern().grid,
+        Grid::ThirtySecond,
+        "GRID is clickable while the roll is open"
+    );
+    assert!(panel.roll, "the roll stays open");
+
+    let random = random_box::layout(&l, DeviceKind::PolySampler);
+    let before_repeat = shared.repeat_random();
+    click(&ctx, &mut panel, &shared, random.repeat_random.center());
+    assert_eq!(
+        shared.repeat_random(),
+        !before_repeat,
+        "REPEAT RANDOM is clickable while the roll is open"
+    );
+
+    let device = device_box::layout(&l, DeviceKind::PolySampler);
+    panel.transport_request = None;
+    click(&ctx, &mut panel, &shared, device.trans_up.center());
+    assert_eq!(
+        panel.transport_request,
+        Some(acid_app::ui::transport::Request::Transpose(1)),
+        "transpose is clickable while the roll is open"
+    );
+    assert!(panel.roll, "the roll is still open");
 }
 
 #[test]
@@ -2544,20 +2603,13 @@ fn grid_and_paste_while_the_roll_is_open_are_undoable() {
     open_roll(&ctx, &mut panel, &shared);
     let before_grid = *shared.pattern();
 
-    // The roll takes over the middle bands, so the PATTERN box is closed; the Shift+I shortcut is the grid's road in
-    // while the roll is up.
-    let mut bank = PatternBank::new_empty();
-    dispatch::handle(
-        dispatch::KeyPress {
-            key: Key::I,
-            shift: true,
-            ctrl: false,
-        },
-        &mut panel,
-        &shared,
-        &mut bank,
-    );
+    // The roll takes over the knob and step bands; the PATTERN box stays up in the band below, so its GRID arrow
+    // is directly clickable while the roll is open.
+    let l = layout(screen());
+    let pattern = pattern_box::layout(&l, DeviceKind::PolySampler);
+    click(&ctx, &mut panel, &shared, pattern.grid_up.center());
     assert_eq!(shared.pattern().grid, Grid::ThirtySecond);
+
     panel.selected = 20;
     press_ctrl_z(&mut panel, &shared);
     assert_eq!(*shared.pattern(), before_grid, "GRID undoes");

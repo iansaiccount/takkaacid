@@ -83,7 +83,7 @@
 
 ## Task list
 
-- [ ] **Task 1:** Reflow layout bands (steps up, boxes always at drum band), make box layouts unconditional, draw
+- [x] **Task 1:** Reflow layout bands (steps up, boxes always at drum band), make box layouts unconditional, draw
   `row_perform` in the roll-open branch; update all layout/face tests and add the roll-open boxes test; run gates;
   update Progress; commit `feat(ui): place the performance boxes at the drum band on every face`.
 - [ ] **Task 2:** Align the large boxes' spare-key bottoms with the bottom-row large keys (10 design px inset in
@@ -102,6 +102,19 @@
 
 ## Progress
 
-- [ ] Task 1 — boxes always at the drum band; keyboard/mini roll moved up; roll editor keeps boxes visible.
+- [x] Task 1 — boxes always at the drum band; keyboard/mini roll moved up; roll editor keeps boxes visible.
+  `layout::BANDS_PX` is now top `87..143`, knobs `151..315`, steps `409..489`, perform/boxes `499..611`, actions
+  `617..649`; `layout()` maps band 2 to `l.steps` and band 3 to `perform_rows`/`l.perform_top`/`l.perform`;
+  `PERFORM_BAND_HEIGHT` derives from `BANDS_PX[3]` and `STEP_BAND_HEIGHT` from `BANDS_PX[2]`; `drum_boxes(l)` is
+  `l.perform_top.union(l.perform)`. `section_box::section` and `device_box`/`pattern_box`/`random_box` layouts use the
+  boxes band unconditionally (kind-dependent band choice removed). `draw_panel`'s `roll_open` branch draws
+  `row_perform::draw` after `roll::draw`; `roll_area` is `151..489` and stops above the boxes. Tests updated in
+  `ui/layout.rs`, `ui/section_box.rs`, `ui/device_box.rs`, `ui/pattern_box.rs`, `ui/panel.rs`, and `tests/panel_layout.rs`,
+  `device_box_live.rs`, `pattern_box_live.rs`, `random_box_live.rs`, `repeat_random_live.rs`; added
+  `poly_sampler_live::the_boxes_stay_painted_and_interactive_while_the_roll_is_open` (titles painted and GRID /
+  REPEAT RANDOM / transpose clickable during roll) and updated `grid_and_paste_while_the_roll_is_open_are_undoable` to
+  click GRID directly. Evidence: `cargo nextest run --workspace` 3143 passed (1 skipped);
+  `cargo clippy --workspace --all-targets -- -D warnings` clean; `cargo fmt --check` clean. No spare-key alignment
+  (Task 2), guide prose/pins (Task 3) or screenshots touched.
 - [ ] Task 2 — large-box spare keys align bottom with bottom-row large keys.
 - [ ] Task 3 — guide prose/pins updated; player check-in before photos.

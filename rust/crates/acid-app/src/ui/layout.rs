@@ -1,7 +1,7 @@
 //! Panel geometry as pure `Rect` arithmetic — no painting, so it is testable without a window.
 //!
-//! Five horizontal regions, in the order the sketch stacks them: title bar, knob row, performance row, sixteen step
-//! keys, action row. Every band is a fraction of the panel, so the whole face scales as one piece and nothing is ever
+//! Five horizontal regions, in the order the sketch stacks them: title bar, knob row, sixteen step keys, performance
+//! row, action row. Every band is a fraction of the panel, so the whole face scales as one piece and nothing is ever
 //! positioned in absolute pixels.
 
 use acid_core::sampler::LFOS;
@@ -62,14 +62,15 @@ pub struct PanelLayout {
     pub actions: Rect,
 }
 
-/// The five bands in **design pixels**, top to bottom: 87..143, 151..315, 327..439, 449..529, 617..649 on a 670-tall
+/// The five bands in **design pixels**, top to bottom: 87..143, 151..315, 409..489, 499..611, 617..649 on a 670-tall
 /// panel.
 ///
 /// The strip band above them is 62 design px (two rows) at 21..83. The whole content is inset 10 design px inside the
 /// engraved frame and clear of the corner screws: 5 px lower than the original layout, plus 2 px more on the top row.
-/// The knob band is 164 (102 tone + 6 gap + 56 effect boxes), the performance band is 112 (44 upper row + 6 gap + 62
-/// shared row) so the `RANDOM` box is exactly two LFO boxes tall and flush with it, and the action band is the 32 px
-/// bottom row. The five bands and their gaps end at 649.
+/// The knob band is 164 (102 tone + 6 gap + 56 effect boxes), the step band is 80 so the keyboard/mini roll ends 10
+/// design px above the performance band, the performance band is 112 (44 upper row + 6 gap + 62 shared row) so the
+/// `RANDOM` box is exactly two LFO boxes tall and flush with it, and the action band is the 32 px bottom row. The five
+/// bands and their gaps end at 649.
 ///
 /// Pixels, not fractions, because this is the source: [`BANDS`] is these over the panel's height, and the heights a face
 /// outside this module scales from ([`KNOB_BAND_HEIGHT`], [`PERFORM_BAND_HEIGHT`], [`STEP_BAND_HEIGHT`]) are differences
@@ -78,8 +79,8 @@ pub struct PanelLayout {
 const BANDS_PX: [(f32, f32); 5] = [
     (87.0, 143.0),
     (151.0, 315.0),
-    (327.0, 439.0),
-    (449.0, 529.0),
+    (409.0, 489.0),
+    (499.0, 611.0),
     (617.0, 649.0),
 ];
 
@@ -99,10 +100,10 @@ const BANDS: [(f32, f32); 5] = [
 pub const KNOB_BAND_HEIGHT: f32 = BANDS_PX[1].1 - BANDS_PX[1].0;
 
 /// Design height of the performance band: a 44 px upper row, the 6 px gap and the 62 px shared row.
-pub const PERFORM_BAND_HEIGHT: f32 = BANDS_PX[2].1 - BANDS_PX[2].0;
+pub const PERFORM_BAND_HEIGHT: f32 = BANDS_PX[3].1 - BANDS_PX[3].0;
 
 /// The step band's design height: what a step key's own scale is a fraction of.
-pub const STEP_BAND_HEIGHT: f32 = BANDS_PX[3].1 - BANDS_PX[3].0;
+pub const STEP_BAND_HEIGHT: f32 = BANDS_PX[2].1 - BANDS_PX[2].0;
 
 /// The action band's design height: the bottom row of seven actions.
 pub const ACTION_BAND_HEIGHT: f32 = BANDS_PX[4].1 - BANDS_PX[4].0;
@@ -147,7 +148,7 @@ pub fn layout(window: Rect) -> PanelLayout {
     let band = |i: usize| band_of(&panel, BANDS[i]);
     let knobs_area = band(1);
     let tone = knob_rows(knobs_area).tone;
-    let rows = perform_rows(band(2));
+    let rows = perform_rows(band(3));
 
     PanelLayout {
         panel,
@@ -159,7 +160,7 @@ pub fn layout(window: Rect) -> PanelLayout {
         },
         perform: rows.shared,
         perform_top: rows.top,
-        steps: band(3),
+        steps: band(2),
         actions: band(4),
     }
 }
@@ -275,25 +276,17 @@ pub fn strip_cells(area: Rect) -> Vec<Rect> {
         .collect()
 }
 
-/// Design height of the drum face's three-box band: two LFO boxes tall, the same as the performance band.
-pub const DRUM_BOXES_HEIGHT: f32 = 2.0 * boxed::BOX_HEIGHT;
-
-/// The drum face's three-box band: content width, [`DRUM_BOXES_HEIGHT`] design px tall, sitting the gap above the
-/// action row and ending six design px above it (y `499..611` at the design size).
+/// The three-box band every face shares: the performance band, content width, sitting the gap above the action row
+/// and ending six design px above it (y `499..611` at the design size).
 ///
-/// The drum grid ends ten design px above this band; the non-drum faces keep the performance band and leave the space
-/// between the step band and the action row clear.
+/// The drum grid and the keyboard/mini roll both end ten design px above this band.
 pub fn drum_boxes(l: &PanelLayout) -> Rect {
-    let unit = (l.actions.height() / ACTION_BAND_HEIGHT).max(0.0);
-    let bottom = l.actions.top() - theme::GAP * unit;
-    Rect::from_min_max(
-        Pos2::new(l.actions.left(), bottom - DRUM_BOXES_HEIGHT * unit),
-        Pos2::new(l.actions.right(), bottom),
-    )
+    l.perform_top.union(l.perform)
 }
 
-/// The five middle bands the roll and the console both take over: from the top of the knob band to the bottom of the
-/// step band, at the panel's inset width. No band moves; the top strip and the action row stay where they are.
+/// The bands the roll and the timeline take over: from the top of the knob band to the bottom of the step band, at the
+/// panel's inset width. It stops above the performance band, so the three boxes stay visible and interactive while the
+/// roll is open.
 pub fn roll_area(l: &PanelLayout) -> Rect {
     Rect::from_min_max(
         l.knobs.area.min,
@@ -505,10 +498,11 @@ mod tests {
         ] {
             let l = layout(Rect::from_min_size(Pos2::ZERO, size));
             assert!(l.top.bottom() <= l.knobs.area.top() + 0.01);
-            assert!(l.knobs.area.bottom() <= l.perform.top() + 0.01);
-            assert!(l.perform.bottom() <= l.steps.top() + 0.01);
-            assert!(l.steps.bottom() <= l.actions.top() + 0.01);
-            for r in [l.top, l.knobs.area, l.perform, l.steps, l.actions] {
+            assert!(l.knobs.area.bottom() <= l.steps.top() + 0.01);
+            assert!(l.steps.bottom() <= l.perform_top.top() + 0.01);
+            assert!(l.perform_top.bottom() <= l.perform.top() + 0.01);
+            assert!(l.perform.bottom() <= l.actions.top() + 0.01);
+            for r in [l.top, l.knobs.area, l.steps, l.perform, l.actions] {
                 assert!(
                     expand_rect(size).contains_rect(r),
                     "region escapes the window: {r:?}"
@@ -532,8 +526,8 @@ mod tests {
             for (name, band) in [
                 ("top", l.top),
                 ("knobs", l.knobs.area),
-                ("perform", l.perform),
                 ("steps", l.steps),
+                ("perform", l.perform),
                 ("actions", l.actions),
             ] {
                 assert!(
@@ -545,13 +539,12 @@ mod tests {
     }
 
     #[test]
-    fn the_performance_row_sits_between_the_knobs_and_the_steps() {
+    fn the_performance_row_sits_between_the_steps_and_the_actions() {
         let l = layout(Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE));
         assert!((l.perform.height() - PERFORM_ROW_HEIGHT).abs() < 0.01);
-        assert!(l.perform.top() >= l.knobs.area.bottom());
-        assert!(l.perform.bottom() <= l.steps.top());
-        // The step keys are the step band's full height, and deep enough for a note and its number to read: phase 15 took 24 px from
-        // them to pay for the performance band's second row (the player's call), so this is a floor rather than the old 104.
+        assert!(l.perform.top() >= l.steps.bottom());
+        assert!(l.perform.bottom() <= l.actions.top());
+        // The step keys are the step band's full height, and deep enough for a note and its number to read.
         let keys = step_cells(l.steps, Grid::Sixteenth.steps_per_bar());
         assert!((keys[0].height() - l.steps.height()).abs() < 0.01);
         assert!(
@@ -559,12 +552,19 @@ mod tests {
             "step keys too shallow to read: {}",
             keys[0].height()
         );
+        assert!(
+            (l.steps.bottom() - drum_boxes(&l).top() + 10.0).abs() < 0.01,
+            "the step band ends 10 design px above the three boxes: {} vs {}",
+            l.steps.bottom(),
+            drum_boxes(&l).top()
+        );
     }
 
     #[test]
     fn the_performance_row_is_the_shared_bottom_row_of_the_three_sections() {
         let l = layout(Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE));
         let band = l.perform_top.union(l.perform);
+        assert_eq!(band, drum_boxes(&l), "the boxes share the performance band");
         let rows = perform_rows(band);
         assert_eq!(l.perform, rows.shared);
         assert!(
@@ -693,10 +693,19 @@ mod tests {
             let window = Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * factor);
             let l = layout(window);
             let band = drum_boxes(&l);
+            assert_eq!(
+                band,
+                l.perform_top.union(l.perform),
+                "the boxes band is the performance band at {factor}x"
+            );
             assert!(
-                (band.height() - 112.0 * factor).abs() < 0.05,
+                (band.height() - PERFORM_BAND_HEIGHT * factor).abs() < 0.05,
                 "drum boxes height at {factor}x: {}",
                 band.height()
+            );
+            assert!(
+                (band.top() - l.steps.bottom() - 10.0 * factor).abs() < 0.05,
+                "the boxes sit 10 design px under the steps at {factor}x"
             );
             assert!(
                 ((band.top() - l.panel.top()) / factor - 499.0).abs() < 0.5,
@@ -775,15 +784,15 @@ mod strip_tests {
             "the strip is 62 design px: {}",
             l.strip.height()
         );
-        // The strip grew to two 30 px rows, the knob band settled at 164 (102 tone + 6 gap + 56 boxes), the
-        // performance band at 112 (44 top + 6 gap + 62 shared) and the action band at 32; the face still ends where it
-        // ended.
+        // The strip grew to two 30 px rows, the knob band settled at 164 (102 tone + 6 gap + 56 boxes), the step band
+        // at 80, the performance band at 112 (44 top + 6 gap + 62 shared) and the action band at 32; the face still
+        // ends where it ended.
         for (band, height) in [
             (l.top, 56.0),
             (l.knobs.area, 164.0),
+            (l.steps, 80.0),
             (l.perform_top, 44.0),
             (l.perform, 62.0),
-            (l.steps, 80.0),
             (l.actions, 32.0),
         ] {
             assert!(
@@ -811,8 +820,8 @@ mod strip_tests {
         for (name, band, design_top, design_bottom) in [
             ("top", l.top, 87.0, 143.0),
             ("knobs", l.knobs.area, 151.0, 315.0),
-            ("perform", l.perform_top.union(l.perform), 327.0, 439.0),
-            ("steps", l.steps, 449.0, 529.0),
+            ("steps", l.steps, 409.0, 489.0),
+            ("perform", l.perform_top.union(l.perform), 499.0, 611.0),
             ("actions", l.actions, 617.0, 649.0),
         ] {
             assert!(
@@ -824,6 +833,7 @@ mod strip_tests {
             );
         }
         assert!((KNOB_BAND_HEIGHT - 164.0).abs() < 0.01);
+        assert!((STEP_BAND_HEIGHT - 80.0).abs() < 0.01);
         assert!((PERFORM_BAND_HEIGHT - 112.0).abs() < 0.01);
         assert!((PERFORM_TOP_ROW_HEIGHT - 44.0).abs() < 0.01);
         assert!((PERFORM_ROW_HEIGHT - 62.0).abs() < 0.01);

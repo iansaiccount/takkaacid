@@ -53,21 +53,9 @@ fn the_random_box_is_one_lfo_box_wide_and_two_tall_on_every_face() {
     let l = layout(screen_rect);
     let rows = layout::knob_rows(l.knobs.area);
     let lfo_width = rows.lfo[0].area.width();
+    let band = layout::drum_boxes(&l);
     for kind in DeviceKind::ALL {
         let b = random_box::layout(&l, kind);
-        let band = match kind {
-            DeviceKind::Drums => layout::drum_boxes(&l),
-            DeviceKind::Acid
-            | DeviceKind::Sampler
-            | DeviceKind::PolySampler
-            | DeviceKind::Fm
-            | DeviceKind::Junior
-            | DeviceKind::Texzy
-            | DeviceKind::Ceazy
-            | DeviceKind::Corgy
-            | DeviceKind::RePlayer
-            | DeviceKind::Chopper => l.perform_top.union(l.perform),
-        };
         assert!(
             (b.outer.width() - lfo_width).abs() < 0.01,
             "{kind:?}: box width {} is not one LFO box wide ({lfo_width})",
@@ -90,6 +78,11 @@ fn the_random_box_is_one_lfo_box_wide_and_two_tall_on_every_face() {
         assert!((b.outer.right() - band.right()).abs() < 0.01);
         assert!((b.outer.top() - band.top()).abs() < 0.01);
         assert!((b.outer.bottom() - band.bottom()).abs() < 0.01);
+        assert!((b.outer.top() - 499.0).abs() < 0.01, "{kind:?}: boxes top");
+        assert!(
+            (b.outer.bottom() - 611.0).abs() < 0.01,
+            "{kind:?}: boxes bottom"
+        );
         assert!(
             (b.outer.left() - 652.0).abs() < 0.01,
             "{kind:?}: box left is {} not 652 design px",
@@ -399,21 +392,9 @@ fn the_random_box_fits_its_band_and_clears_its_neighbours_at_every_scale() {
     ] {
         let l = layout(window);
         let rows = layout::knob_rows(l.knobs.area);
+        let band = layout::drum_boxes(&l);
         for kind in DeviceKind::ALL {
             let b = random_box::layout(&l, kind);
-            let band = match kind {
-                DeviceKind::Drums => layout::drum_boxes(&l),
-                DeviceKind::Acid
-                | DeviceKind::Sampler
-                | DeviceKind::PolySampler
-                | DeviceKind::Fm
-                | DeviceKind::Junior
-                | DeviceKind::Texzy
-                | DeviceKind::Ceazy
-                | DeviceKind::Corgy
-                | DeviceKind::RePlayer
-                | DeviceKind::Chopper => l.perform_top.union(l.perform),
-            };
             let device = device_box::layout(&l, kind);
             let pattern = pattern_box::layout(&l, kind);
             let patch = device.patch;

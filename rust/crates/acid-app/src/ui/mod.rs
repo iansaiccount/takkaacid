@@ -1592,6 +1592,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         mixer_panel::draw(ui, state, areas, s, *p);
     } else if roll_open {
         roll::draw(state, shared, ui, layout::roll_area(&l), s, p);
+        row_perform::draw(state, shared, ui, &l, s, p);
     } else {
         match kind {
             crate::device::DeviceKind::Acid => {

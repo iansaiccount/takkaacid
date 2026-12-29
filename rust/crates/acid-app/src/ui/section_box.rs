@@ -1,8 +1,8 @@
 //! The shared geometry of the performance band's three bordered sections: `DEVICE`, `PATTERN` and `RANDOM`.
 //!
 //! Each section is one knob-column wide and two LFO boxes tall (312 × 112 design px), aligned under `ADSR` / `LFO1` /
-//! `LFO2` through [`layout::box_columns`]. Non-drum faces lay the row out in the performance band; `DRUMS` lays the same
-//! geometry out in [`layout::drum_boxes`].
+//! `LFO2` through [`layout::box_columns`]. Every face lays the row out in [`layout::drum_boxes`], the performance band
+//! above the action row.
 
 use eframe::egui::{Pos2, Rect, vec2};
 
@@ -47,9 +47,9 @@ pub struct Section {
     pub main_bottom: Rect,
 }
 
-/// Lay out one section inside the performance band.
+/// Lay out one section inside [`layout::drum_boxes`], the band every face shares.
 pub fn section(l: &layout::PanelLayout, column: Column) -> Section {
-    section_in(l.perform_top.union(l.perform), column)
+    section_in(layout::drum_boxes(l), column)
 }
 
 /// Lay out one section inside `band`, a rectangle one performance band tall: the three columns derive their widths and
@@ -131,14 +131,24 @@ mod tests {
             assert!((s.outer.left() - left).abs() < 0.05, "{column:?} left");
             assert!((s.outer.right() - right).abs() < 0.05, "{column:?} right");
             assert!((s.outer.width() - 312.0).abs() < 0.05, "{column:?} width");
-            assert!((s.outer.top() - 327.0).abs() < 0.05, "{column:?} top");
-            assert!((s.outer.bottom() - 439.0).abs() < 0.05, "{column:?} bottom");
+            assert!((s.outer.top() - 499.0).abs() < 0.05, "{column:?} top");
+            assert!((s.outer.bottom() - 611.0).abs() < 0.05, "{column:?} bottom");
             assert!((s.outer.height() - 112.0).abs() < 0.05, "{column:?} height");
             assert!(
                 (s.outer.left() - columns[index].left()).abs() < 0.05
                     && (s.outer.width() - columns[index].width()).abs() < 0.05,
                 "{column:?} does not align with its knob-band box"
             );
+        }
+    }
+
+    #[test]
+    fn every_section_uses_the_drum_boxes_band() {
+        let l = layout::layout(window(1.0));
+        for column in Column::ALL {
+            let s = section(&l, column);
+            let in_drum_band = section_in(layout::drum_boxes(&l), column);
+            assert_eq!(s, in_drum_band, "{column:?}");
         }
     }
 

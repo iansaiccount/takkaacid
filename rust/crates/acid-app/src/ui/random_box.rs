@@ -3,9 +3,9 @@
 //! One LFO box wide and two LFO boxes tall, right-aligned in the performance band and flush with it:
 //! `REPEAT RANDOM` and `BARS` across its top row on the same inset visual band as an LFO box's dials, and the
 //! right-aligned bottom row holding `NOW` (under `REPEAT RANDOM`, the same height), `DENSITY` and the scale picker
-//! (CHOPPER's `AMOUNT`). On `DRUMS` the box lives in [`layout::drum_boxes`] and the bottom-right cell holds `SWAP`
-//! with a `RESET` spare key in the heading column; there is no scale picker or roll-mode key. The CHOPPER's `RESET`
-//! lives in the `PATTERN` box.
+//! (CHOPPER's `AMOUNT`). The box lives in [`layout::drum_boxes`] on every face; on `DRUMS` the bottom-right cell holds
+//! `SWAP` with a `RESET` spare key in the heading column, and there is no scale picker or roll-mode key. The CHOPPER's
+//! `RESET` lives in the `PATTERN` box.
 
 use std::sync::Arc;
 
@@ -50,22 +50,9 @@ pub struct RandomBoxLayout {
 /// Lay the `RANDOM` section out for `kind`.
 ///
 /// The box is the right-hand column of the three sections: width `boxed::column_width` and height two LFO boxes at the
-/// design size (312 × 112 design px), laid out in the performance band on the other faces and in
-/// [`layout::drum_boxes`] on `DRUMS`.
+/// design size (312 × 112 design px), laid out in [`layout::drum_boxes`] on every face.
 pub fn layout(l: &layout::PanelLayout, kind: DeviceKind) -> RandomBoxLayout {
-    let band = match kind {
-        DeviceKind::Drums => layout::drum_boxes(l),
-        DeviceKind::Acid
-        | DeviceKind::Sampler
-        | DeviceKind::PolySampler
-        | DeviceKind::Fm
-        | DeviceKind::Junior
-        | DeviceKind::Texzy
-        | DeviceKind::Ceazy
-        | DeviceKind::Corgy
-        | DeviceKind::RePlayer
-        | DeviceKind::Chopper => l.perform_top.union(l.perform),
-    };
+    let band = layout::drum_boxes(l);
     let section = section_box::section_in(band, section_box::Column::Random);
     let unit = (band.height() / layout::PERFORM_BAND_HEIGHT).max(0.0);
     let gap = theme::GAP * unit;

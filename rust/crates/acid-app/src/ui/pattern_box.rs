@@ -4,8 +4,9 @@
 //! `PASTE` in the spare slots the LFO boxes keep `SHAPE` and `DEST` in, and the CHOPPER's `RESET` in the third spare;
 //! the top row holds the BARS-style grid selector (`GRID` arrows and value well) beside the octave selector (`OCT`),
 //! and the bottom row holds the `SHUFFLE` strip aligned to the grid selector's left edge beside the `CLEAR` and
-//! `REVERSE` keys. On `DRUMS` the box lives in [`layout::drum_boxes`], the grid selector spans the whole top row and
-//! there is no octave selector; `SHUFFLE`, `CLEAR`, `REVERSE`, `COPY` and `PASTE` work on the hit masks.
+//! `REVERSE` keys. The box lives in [`layout::drum_boxes`] on every face; on `DRUMS` the grid selector spans the whole
+//! top row and there is no octave selector, and `SHUFFLE`, `CLEAR`, `REVERSE`, `COPY` and `PASTE` work on the hit
+//! masks.
 
 use std::sync::Arc;
 
@@ -47,27 +48,15 @@ pub struct PatternBoxLayout {
 
 /// Lay the `PATTERN` section out for `kind`.
 ///
-/// The box is the middle column of the three sections (under `LFO1`), laid out in the performance band on the other
-/// faces and in [`layout::drum_boxes`] on `DRUMS`. The top row holds the grid selector and the octave selector, each
+/// The box is the middle column of the three sections (under `LFO1`), laid out in [`layout::drum_boxes`] on every
+/// face. The top row holds the grid selector and the octave selector, each
 /// two stacked arrow keys and a value well, split from the main area into two equal cells; on `DRUMS` the grid selector
 /// takes the whole row and the octave selector is `Rect::NOTHING`. The bottom row holds the 42 design-px-wide `SHUFFLE`
 /// strip at the main area's left edge — its dial face shares the `GRID` selector's left edge — and `CLEAR` and
 /// `REVERSE` share the remaining width in two equal 42 design-px tall keys. `COPY` and `PASTE` sit in the heading
 /// column's first two spare keys, and the CHOPPER's `RESET` in the third.
 pub fn layout(l: &layout::PanelLayout, kind: DeviceKind) -> PatternBoxLayout {
-    let band = match kind {
-        DeviceKind::Drums => layout::drum_boxes(l),
-        DeviceKind::Acid
-        | DeviceKind::Sampler
-        | DeviceKind::PolySampler
-        | DeviceKind::Fm
-        | DeviceKind::Junior
-        | DeviceKind::Texzy
-        | DeviceKind::Ceazy
-        | DeviceKind::Corgy
-        | DeviceKind::RePlayer
-        | DeviceKind::Chopper => l.perform_top.union(l.perform),
-    };
+    let band = layout::drum_boxes(l);
     let section = section_box::section_in(band, section_box::Column::Pattern);
     let (grid_selector, octave_selector) = match kind {
         DeviceKind::Drums => (section.main_top, Rect::NOTHING),
@@ -588,7 +577,7 @@ mod tests {
     }
 
     #[test]
-    fn the_pattern_box_is_the_middle_column_and_lives_in_the_drum_band_on_drums() {
+    fn the_pattern_box_is_the_middle_column_and_lives_in_the_boxes_band_on_every_face() {
         let l = layout::layout(window(1.0));
         let b = layout(&l, DeviceKind::Acid);
         let s = section_box::section(&l, section_box::Column::Pattern);
@@ -601,9 +590,15 @@ mod tests {
         assert!((b.reverse.height() - s.main_top.height()).abs() < 0.05);
         assert!((b.outer.width() - 312.0).abs() < 0.05);
         assert!((b.outer.height() - 112.0).abs() < 0.05);
+        assert!((b.outer.top() - 499.0).abs() < 0.05);
+        assert!((b.outer.bottom() - 611.0).abs() < 0.05);
         let drums = layout(&l, DeviceKind::Drums);
         let drum_section =
             section_box::section_in(layout::drum_boxes(&l), section_box::Column::Pattern);
+        assert_eq!(
+            drums.outer, b.outer,
+            "DRUMS shares the band with the other faces"
+        );
         assert_eq!(drums.outer, drum_section.outer);
         assert!((drums.outer.left() - 334.0).abs() < 0.05);
         assert!((drums.outer.top() - 499.0).abs() < 0.05);

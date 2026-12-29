@@ -303,8 +303,8 @@ mod tests {
                 l.strip,
                 l.top,
                 l.knobs.area,
-                l.perform_top.union(l.perform),
                 l.steps,
+                layout::drum_boxes(&l),
                 l.actions,
             ] {
                 for screw in &screws {

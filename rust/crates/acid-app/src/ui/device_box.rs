@@ -3,7 +3,7 @@
 //! One knob-column wide and two LFO boxes tall, directly under `ADSR`: the heading column carries only the box title
 //! and spares none of the main area. The top row holds, on the faces that have one, the patch/sample/break heading
 //! button on the left and the BARS-style transpose selector right-aligned to the inner wall; on `DRUMS` the left cell is
-//! the kit picker and the box lives in [`layout::drum_boxes`]. The bottom row holds the face's own keys
+//! the kit picker. The box lives in [`layout::drum_boxes`] on every face. The bottom row holds the face's own keys
 //! (`STRETCH`/`QUALITY`, `REPITCH`/`RESTART`, ...) in equal cells; `DRUMS` has none.
 
 use std::sync::Arc;
@@ -35,25 +35,13 @@ pub struct DeviceBoxLayout {
 
 /// Lay the `DEVICE` section out for `kind`.
 ///
-/// The box is the left-hand column of the three sections (under `ADSR`), laid out in the performance band on the other
-/// faces and in [`layout::drum_boxes`] on `DRUMS`. The top row carries the patch/sample/break/kit heading cell
+/// The box is the left-hand column of the three sections (under `ADSR`), laid out in [`layout::drum_boxes`] on every
+/// face. The top row carries the patch/sample/break/kit heading cell
 /// left-aligned at [`Section::main_top`](section_box::Section::main_top)'s left edge, filling the space up to the
 /// transpose selector, and the transpose selector at `layout::BARS_WIDTH` wide, right-aligned to the inner wall; both
 /// are the top row's 42 design-px key height. The bottom row carries the face's own keys, which [`key_cells`] lays out.
-pub fn layout(l: &layout::PanelLayout, kind: DeviceKind) -> DeviceBoxLayout {
-    let band = match kind {
-        DeviceKind::Drums => layout::drum_boxes(l),
-        DeviceKind::Acid
-        | DeviceKind::Sampler
-        | DeviceKind::PolySampler
-        | DeviceKind::Fm
-        | DeviceKind::Junior
-        | DeviceKind::Texzy
-        | DeviceKind::Ceazy
-        | DeviceKind::Corgy
-        | DeviceKind::RePlayer
-        | DeviceKind::Chopper => l.perform_top.union(l.perform),
-    };
+pub fn layout(l: &layout::PanelLayout, _kind: DeviceKind) -> DeviceBoxLayout {
+    let band = layout::drum_boxes(l);
     let section = section_box::section_in(band, section_box::Column::Device);
     let unit = (band.height() / layout::PERFORM_BAND_HEIGHT).max(0.0);
     let gap = theme::GAP * unit;
@@ -222,7 +210,7 @@ mod tests {
     }
 
     #[test]
-    fn the_device_box_is_the_left_column_and_lives_in_the_drum_band_on_drums() {
+    fn the_device_box_is_the_left_column_and_lives_in_the_boxes_band_on_every_face() {
         let l = layout::layout(window(1.0));
         let b = layout(&l, DeviceKind::Acid);
         let s = section_box::section(&l, section_box::Column::Device);
@@ -232,9 +220,15 @@ mod tests {
         assert_eq!(b.main_bottom, s.main_bottom);
         assert!((b.outer.width() - 312.0).abs() < 0.05);
         assert!((b.outer.height() - 112.0).abs() < 0.05);
+        assert!((b.outer.top() - 499.0).abs() < 0.05);
+        assert!((b.outer.bottom() - 611.0).abs() < 0.05);
         let drums = layout(&l, DeviceKind::Drums);
         let drum_section =
             section_box::section_in(layout::drum_boxes(&l), section_box::Column::Device);
+        assert_eq!(
+            drums.outer, b.outer,
+            "DRUMS shares the band with the other faces"
+        );
         assert_eq!(drums.outer, drum_section.outer);
         assert!((drums.outer.left() - 16.0).abs() < 0.05);
         assert!((drums.outer.top() - 499.0).abs() < 0.05);
