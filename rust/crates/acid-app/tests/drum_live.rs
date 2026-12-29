@@ -21,9 +21,9 @@ use acid_app::ui::shortcuts::Shortcut;
 use acid_app::ui::strip::StripCell;
 use acid_app::ui::theme::{self, DESIGN_SIZE};
 use acid_app::ui::tips;
-use acid_app::ui::{arrow_selector, device_box, pattern_box};
+use acid_app::ui::{arrow_selector, device_box, pattern_box, random_box};
 use acid_core::bank::PatternBank;
-use acid_core::drums::{Drum, FilterKind, KitVoice};
+use acid_core::drums::{Drum, Drums, FilterKind, KitVoice};
 use acid_core::pattern::{Grid, Pattern, Step};
 use acid_core::pitch::Pitch;
 use eframe::egui::{self, Context, Event, FullOutput, Key, Modifiers, Pos2, Rect, Shape, vec2};
@@ -2176,4 +2176,311 @@ fn the_voice_dials_keep_their_size_and_the_grid_keeps_its_floor() {
         cell.width() > 8.0 && cell.height() > 8.0,
         "a grid cell at 0.65x is below the 8 px floor: {cell:?}"
     );
+}
+
+/// Swap two trigger rows' voices, leaving the other fourteen identity.
+fn swapped_mapping(first: Drum, second: Drum) -> [Drum; Drum::ALL.len()] {
+    let mut mapping = Drum::identity_mapping();
+    mapping[first.index()] = second;
+    mapping[second.index()] = first;
+    mapping
+}
+
+#[test]
+fn the_face_paints_mapped_labels_and_reads_the_mapped_voice() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = drum_panel_state();
+    let l = layout(screen());
+    shared.set_drum_mapping(swapped_mapping(Drum::Kick, Drum::Snare));
+    shared.set_drum_voice(Drum::Kick);
+    // Values only the mapped voice (Snare) holds, so the dials can only be reading the target.
+    let mut kit = (*shared.kit()).clone();
+    kit.voices[Drum::Snare.index()].cutoff = 0.25;
+    kit.voices[Drum::Snare.index()].filter = FilterKind::Band;
+    shared.set_kit(Arc::new(kit));
+
+    let output = paint(&ctx, &mut panel, &shared);
+    let placed = painted_text_rects(&output);
+    let label_at = |row: Drum| -> Option<String> {
+        let band = drum_panel::label_rect(&l, row).expand(2.0);
+        placed
+            .iter()
+            .find(|(rect, _)| band.contains_rect(*rect))
+            .map(|(_, text)| text.clone())
+    };
+    assert_eq!(
+        label_at(Drum::Kick).as_deref(),
+        Some("SNR"),
+        "row Kick prints the voice it plays"
+    );
+    assert_eq!(
+        label_at(Drum::Snare).as_deref(),
+        Some("KICK"),
+        "row Snare prints the voice it plays"
+    );
+    assert_eq!(
+        label_at(Drum::Clap).as_deref(),
+        Some("CLAP"),
+        "an unmapped row keeps its own label"
+    );
+
+    let kit = shared.kit();
+    let voice = &kit.voices[Drum::Snare.index()];
+    for knob in Knob::ALL {
+        let dial = Dial::for_knob(knob);
+        assert!(
+            (panel.knobs[knob.index()] - dial.read(voice)).abs() < 1e-6,
+            "{dial:?} does not show the mapped voice's value"
+        );
+    }
+    let selector = arrow_selector::layout(drum_panel::filter_selector(&l));
+    assert!(
+        placed
+            .iter()
+            .any(|(rect, text)| text == "BP" && selector.display.expand(1.0).contains_rect(*rect)),
+        "the filter well shows the mapped voice's filter: {placed:?}"
+    );
+
+    // Selecting row Snare makes the dials read the voice that row now plays (Kick), not the row's own kit entry.
+    click_at_design(
+        &ctx,
+        &mut panel,
+        &shared,
+        drum_panel::label_rect(&l, Drum::Snare).center(),
+        Modifiers::default(),
+    );
+    assert_eq!(panel.drum.selected, Drum::Snare);
+    assert_eq!(shared.drum_voice(), Drum::Snare);
+    paint(&ctx, &mut panel, &shared);
+    let kit = shared.kit();
+    let voice = &kit.voices[Drum::Kick.index()];
+    for knob in Knob::ALL {
+        let dial = Dial::for_knob(knob);
+        assert!(
+            (panel.knobs[knob.index()] - dial.read(voice)).abs() < 1e-6,
+            "{dial:?} does not show the newly selected row's mapped voice"
+        );
+    }
+}
+
+#[test]
+fn dial_filter_mute_and_hit_edits_resolve_the_mapped_voice() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = drum_panel_state();
+    let mut bank = PatternBank::new_empty();
+    let l = layout(screen());
+    shared.set_drum_mapping(swapped_mapping(Drum::Kick, Drum::Snare));
+    shared.set_drum_voice(Drum::Kick);
+    // Snare starts on a filter side the `l` key will move.
+    let mut kit = (*shared.kit()).clone();
+    kit.voices[Drum::Snare.index()].filter = FilterKind::High;
+    shared.set_kit(Arc::new(kit));
+
+    // A dial drag edits the mapped voice and leaves the trigger row's own voice alone.
+    let before_snare = shared.kit().voices[Drum::Snare.index()].clone();
+    let before_kick = shared.kit().voices[Drum::Kick.index()].clone();
+    let cell = drum_panel::dial_cells(&l)[Knob::Tuning.index()].center();
+    run(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![Event::PointerMoved(cell)],
+    );
+    run(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![press(cell, Modifiers::default())],
+    );
+    run(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![Event::PointerMoved(cell - vec2(0.0, 18.0))],
+    );
+    run(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![release(cell - vec2(0.0, 18.0))],
+    );
+    let kit = shared.kit();
+    assert!(
+        kit.voices[Drum::Snare.index()].attack_ms > before_snare.attack_ms,
+        "the drag edited the mapped voice"
+    );
+    assert_eq!(
+        kit.voices[Drum::Kick.index()].attack_ms,
+        before_kick.attack_ms,
+        "and not the trigger row's own voice"
+    );
+
+    // The filter key edits the mapped voice.
+    assert_eq!(
+        voice_press(&mut panel, &shared, &mut bank, Key::L, false),
+        Handled::Selection
+    );
+    assert_eq!(
+        shared.kit().voices[Drum::Snare.index()].filter,
+        FilterKind::Low,
+        "the filter key wrote the mapped voice"
+    );
+    assert_eq!(
+        shared.kit().voices[Drum::Kick.index()].filter,
+        before_kick.filter,
+        "and left the trigger row's own voice alone"
+    );
+
+    // A shift-click mutes the mapped voice's bit.
+    shared.drum_mute.store(0, Ordering::Relaxed);
+    click_at_design(
+        &ctx,
+        &mut panel,
+        &shared,
+        drum_panel::label_rect(&l, Drum::Kick).center(),
+        Modifiers::SHIFT,
+    );
+    assert_eq!(
+        shared.drum_mute.load(Ordering::Relaxed),
+        u32::from(Drum::Snare.bit()),
+        "the mute went to the mapped voice"
+    );
+
+    // HIT asks for the selected trigger row; the engine plays the mapped voice's sample.
+    let mut kit = (*shared.kit()).clone();
+    kit.voices[Drum::Snare.index()].sample = (0..4_800)
+        .map(|i| (i as f32 * std::f32::consts::TAU * 1_000.0 / 48_000.0).sin())
+        .collect::<Vec<f32>>()
+        .into();
+    shared.set_kit(Arc::new(kit));
+    shared.take_audition();
+    click_at_design(
+        &ctx,
+        &mut panel,
+        &shared,
+        drum_panel::key_cell(&l, DrumKey::Hit).center(),
+        Modifiers::default(),
+    );
+    assert_eq!(
+        shared.take_audition(),
+        Some(Drum::Kick),
+        "HIT names the selected trigger row"
+    );
+    let mut drums = Drums::new(48_000.0, shared.kit());
+    drums.set_mapping(shared.drum_mapping());
+    drums.audition(Drum::Kick);
+    let mut buf = vec![0.0; 4_800];
+    drums.render(&mut buf);
+    assert!(
+        buf.iter().any(|sample| sample.abs() > 0.05),
+        "the mapped voice's sample played for HIT"
+    );
+
+    let mut midi = Drums::new(48_000.0, shared.kit());
+    midi.set_mapping(shared.drum_mapping());
+    assert!(midi.midi_note_on(Drum::Kick.midi_note(), false));
+    let mut buf = vec![0.0; 4_800];
+    midi.render(&mut buf);
+    assert!(
+        buf.iter().any(|sample| sample.abs() > 0.05),
+        "a GM kick note played the mapped voice"
+    );
+}
+
+#[test]
+fn reset_returns_labels_dials_and_mutes_to_identity() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = drum_panel_state();
+    let l = layout(screen());
+    let b = random_box::layout(&l, DeviceKind::Drums);
+    shared.set_drum_mapping(swapped_mapping(Drum::Kick, Drum::Snare));
+    shared.set_drum_voice(Drum::Kick);
+    let mut kit = (*shared.kit()).clone();
+    kit.voices[Drum::Snare.index()].cutoff = 0.25;
+    kit.voices[Drum::Kick.index()].cutoff = 0.75;
+    shared.set_kit(Arc::new(kit));
+    let mut step = Step::rest();
+    step.hit(Drum::Kick, true);
+    step.hit(Drum::Snare, true);
+    shared.set_step(0, step);
+
+    let palette = theme::palette(Scheme::Black);
+    let count = Grid::Sixteenth.steps_per_bar();
+    let kick_cell = drum_panel::cell_rect(&l, Drum::Kick, 0, count);
+    let snare_cell = drum_panel::cell_rect(&l, Drum::Snare, 0, count);
+    let dim_fill = |output: &FullOutput, cell: Rect| fill_at(&fills(output), cell);
+
+    // Mute the mapped voice (Snare) by shift-clicking row Kick: row Kick loses its accent, row Snare keeps it.
+    click_at_design(
+        &ctx,
+        &mut panel,
+        &shared,
+        drum_panel::label_rect(&l, Drum::Kick).center(),
+        Modifiers::SHIFT,
+    );
+    assert_eq!(
+        shared.drum_mute.load(Ordering::Relaxed),
+        u32::from(Drum::Snare.bit())
+    );
+    let output = paint(&ctx, &mut panel, &shared);
+    assert_eq!(
+        dim_fill(&output, kick_cell),
+        Some(palette.silkscreen_dim),
+        "row Kick plays the muted Snare, so its accent loses the accent colour"
+    );
+    assert_eq!(
+        dim_fill(&output, snare_cell),
+        Some(palette.led_accent),
+        "row Snare plays the unmuted Kick, so its accent reads as an accent"
+    );
+    let placed = painted_text_rects(&output);
+    let label_at = |placed: &[(Rect, String)], row: Drum| -> Option<String> {
+        let band = drum_panel::label_rect(&l, row).expand(2.0);
+        placed
+            .iter()
+            .find(|(rect, _)| band.contains_rect(*rect))
+            .map(|(_, text)| text.clone())
+    };
+    assert_eq!(label_at(&placed, Drum::Kick).as_deref(), Some("SNR"));
+    assert_eq!(label_at(&placed, Drum::Snare).as_deref(), Some("KICK"));
+
+    // RESET restores identity: labels, dials and mute bits all follow their own rows again.
+    click_at_design(
+        &ctx,
+        &mut panel,
+        &shared,
+        b.swap_reset.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(shared.drum_mapping(), Drum::identity_mapping());
+    let output = paint(&ctx, &mut panel, &shared);
+    let placed = painted_text_rects(&output);
+    assert_eq!(label_at(&placed, Drum::Kick).as_deref(), Some("KICK"));
+    assert_eq!(label_at(&placed, Drum::Snare).as_deref(), Some("SNR"));
+    assert_eq!(
+        dim_fill(&output, kick_cell),
+        Some(palette.led_accent),
+        "row Kick's own voice is unmuted again"
+    );
+    assert_eq!(
+        dim_fill(&output, snare_cell),
+        Some(palette.silkscreen_dim),
+        "the muted Snare is now row Snare's own strike losing its accent"
+    );
+    let kit = shared.kit();
+    let voice = &kit.voices[Drum::Kick.index()];
+    for knob in Knob::ALL {
+        let dial = Dial::for_knob(knob);
+        assert!(
+            (panel.knobs[knob.index()] - dial.read(voice)).abs() < 1e-6,
+            "{dial:?} does not show the Kick's own value again"
+        );
+    }
 }

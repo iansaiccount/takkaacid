@@ -63,6 +63,11 @@ impl Drum {
         Drum::Shaker,
     ];
 
+    /// The identity SWAP mapping: trigger row `i` plays `Drum::ALL[i]`, so a fresh machine plays every row as itself.
+    pub fn identity_mapping() -> [Drum; Drum::ALL.len()] {
+        Drum::ALL
+    }
+
     /// Which bit of a step's `hits`/`accents` mask this voice is, and which row of the grid.
     pub fn index(self) -> usize {
         // `repr(u8)`'s discriminant, not a scan: this is read inside `render` — twice a block, and once per triggered
@@ -446,6 +451,10 @@ struct DrumMachine {
     /// next block replaces the first, because a hand cannot press twice inside ten milliseconds and a queue would have to
     /// allocate.
     audition: Option<Drum>,
+    /// The SWAP mapping: entry `i` is the voice a hit on trigger row `i` plays. Set by the renderer once per block from
+    /// the state's atomic; identity means every row plays itself. Storing it here rather than at the step keeps the
+    /// sequenced steps, the audition and GM MIDI notes following one resolution.
+    mapping: [Drum; Drum::ALL.len()],
 }
 
 impl DrumMachine {
@@ -459,11 +468,14 @@ impl DrumMachine {
             mute_mask,
             transpose: 0,
             audition: None,
+            mapping: Drum::identity_mapping(),
         }
     }
 
-    /// The one place a drum is struck.
-    fn hit(&mut self, drum: Drum, accented: bool) {
+    /// The one place a drum is struck, resolving the SWAP mapping from its trigger row to the voice it plays. Everything
+    /// the hit does — the sample, the voice slot, the choke group, the tuning and the accent — is the target's.
+    fn hit(&mut self, trigger: Drum, accented: bool) {
+        let drum = self.mapping[trigger.index()];
         let group = drum.choke_group();
         if group != 0 {
             // A closed hat cuts an open one. Folding the other voice through its release rather than stopping it is what
@@ -480,8 +492,9 @@ impl DrumMachine {
 }
 
 impl Performer for DrumMachine {
-    /// A step strikes every voice in its `hits` mask, accented where the `accents` mask says so. The 303's note is not read:
-    /// a step is both worlds' type and this machine only ever asks about the drums.
+    /// A step strikes every trigger row in its `hits` mask, accented where the `accents` mask says so; `hit` resolves each
+    /// row through the SWAP mapping. The 303's note is not read: a step is both worlds' type and this machine only ever
+    /// asks about the drums.
     fn step(&mut self, at: usize, pattern: &Pattern) {
         let step = &pattern.steps[at];
         for drum in Drum::ALL {
@@ -560,13 +573,21 @@ impl Drums {
         self.machine.mute_mask = mask;
     }
 
+    /// Set the SWAP mapping: entry `i` is the voice a hit on trigger row `i` plays. Identity is the default; the renderer
+    /// publishes it from the state's atomic once per block.
+    pub fn set_mapping(&mut self, mapping: [Drum; Drum::ALL.len()]) {
+        self.machine.mapping = mapping;
+    }
+
     /// Strike `drum` with no step under it: the face's `HIT`, audible with the transport stopped and cut by the same `STOP`
-    /// everything else is. Served at the next [`Drums::render`].
+    /// everything else is. Under a SWAP mapping it plays the voice `drum`'s trigger row maps to. Served at the next
+    /// [`Drums::render`].
     pub fn audition(&mut self, drum: Drum) {
         self.machine.audition = Some(drum);
     }
 
-    /// Play a drum from a GM-percussion MIDI note immediately, with its accent. Unknown notes are ignored.
+    /// Play a drum from a GM-percussion MIDI note immediately, with its accent, resolved through the SWAP mapping. Unknown
+    /// notes are ignored.
     pub fn midi_note_on(&mut self, note: u8, accent: bool) -> bool {
         let Some(drum) = Drum::from_midi_note(note) else {
             return false;

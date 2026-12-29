@@ -2,6 +2,7 @@
 //! audio thread could ever wait on.
 
 use acid_app::state::SharedState;
+use acid_core::drums::Drum;
 use acid_core::oscillator::Waveform;
 use acid_core::pattern::{Grid, Pattern, Step};
 use acid_core::pitch::Pitch;
@@ -52,6 +53,18 @@ fn editing_one_step_keeps_the_other_fifteen() {
             .enumerate()
             .all(|(i, st)| i == 2 || !st.on)
     );
+}
+
+#[test]
+fn a_drum_swap_mapping_round_trips_and_resets_to_identity() {
+    let s = SharedState::new();
+    assert_eq!(s.drum_mapping(), Drum::identity_mapping());
+    let mut mapping = Drum::identity_mapping();
+    mapping.rotate_left(7);
+    s.set_drum_mapping(mapping);
+    assert_eq!(s.drum_mapping(), mapping, "every entry is kept in its row");
+    s.reset_drum_swap();
+    assert_eq!(s.drum_mapping(), Drum::identity_mapping());
 }
 
 #[test]

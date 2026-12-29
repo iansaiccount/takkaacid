@@ -9,6 +9,7 @@
 
 use super::scale::Scale;
 use acid_core::chopper::SLICE_BASE;
+use acid_core::drums::Drum;
 use acid_core::pattern::{DEFAULT_VELOCITY, Note, Pattern, Step};
 use acid_core::pitch::{NOTE_HIGH, NOTE_LOW, Pitch, step_midi};
 
@@ -113,6 +114,21 @@ pub fn randomised(pattern: Pattern, seed: u64, density: f32, scale: Scale) -> Pa
     let mut next = pattern;
     next.steps = steps;
     next
+}
+
+/// A fresh drum `SWAP` mapping for `seed`: every trigger row `0..Drum::ALL.len()` plays a distinct voice from
+/// `Drum::ALL`, seeded so a report of "it gave me this" can be replayed. It may come out as the identity, which is a
+/// permutation like any other, just a rare one.
+///
+pub fn shuffled_mapping(seed: u64) -> [Drum; Drum::ALL.len()] {
+    let mut rng = Rng::new(seed);
+    let mut mapping = Drum::identity_mapping();
+    // Fisher-Yates: each slot takes one of the voices not already placed, so duplicates are impossible by construction.
+    for slot in (1..mapping.len()).rev() {
+        let pick = rng.below(slot as u64 + 1) as usize;
+        mapping.swap(slot, pick);
+    }
+    mapping
 }
 
 /// One progression template's scale degrees, in chord order. Classic cadences first, so a fresh roll almost always
@@ -647,6 +663,44 @@ mod tests {
         // Zero is xorshift's fixed point; the panel seeds from the clock, but a zero must not collapse to a constant.
         assert_ne!(roll(0), pattern(), "a zero seed randomised nothing");
         assert_ne!(roll(0), roll(1));
+    }
+
+    #[test]
+    fn a_shuffled_mapping_is_a_seeded_permutation_of_the_sixteen_voices() {
+        let mapping = shuffled_mapping(0x5EED);
+        assert_eq!(
+            mapping,
+            shuffled_mapping(0x5EED),
+            "the same seed gives the same permutation"
+        );
+        let mut seen = 0u32;
+        for drum in mapping {
+            let bit = 1u32 << drum.index();
+            assert_eq!(seen & bit, 0, "a voice appears twice in the mapping");
+            seen |= bit;
+        }
+        assert_eq!(seen, u32::from(u16::MAX), "all sixteen voices appear once");
+
+        // Different seeds do not stick on one permutation, and every one is still a permutation.
+        assert_ne!(
+            shuffled_mapping(1),
+            shuffled_mapping(2),
+            "different seeds gave the same mapping"
+        );
+        assert!(
+            (0..16u64).any(|seed| shuffled_mapping(seed) != Drum::identity_mapping()),
+            "every seed left the mapping as the identity"
+        );
+        for seed in 0..16u64 {
+            let mapping = shuffled_mapping(seed);
+            let mut seen = 0u32;
+            for drum in mapping {
+                let bit = 1u32 << drum.index();
+                assert_eq!(seen & bit, 0, "seed {seed} repeated a voice");
+                seen |= bit;
+            }
+            assert_eq!(seen, u32::from(u16::MAX), "seed {seed} dropped a voice");
+        }
     }
 
     /// A reroll keeps the bar it was given: the grid decides how many steps are rolled, and nothing outside the bar is

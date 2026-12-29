@@ -158,8 +158,16 @@ pub fn strike_step(
     super::clear::disarm(state);
 }
 
-/// Choose which side of the selected voice's filter the sample passes: the pointer's click on a segment and the letter under it
-/// are one gesture, and this is their one writer, so the two hands cannot answer differently.
+/// The voice the selected trigger row plays under the current SWAP mapping.
+///
+/// `drum_voice` keeps naming the trigger row so the grid highlight and the `DrumVoice` selector stay anchored to it;
+/// this is the voice whose kit entry, filter and mute bit the face reads and edits.
+pub fn selected_voice(shared: &SharedState) -> Drum {
+    shared.drum_mapping()[shared.drum_voice().index()]
+}
+
+/// Choose which side of the selected row's mapped voice's filter the sample passes: the pointer's click and the letter
+/// under it are one gesture, and this is their one writer, so the two hands cannot answer differently.
 ///
 /// Silent, like the click — a filter choice is an edit, not an audition — and it carries the click's `!choosing` guard: a
 /// `LEARN` in progress asks the player to pick a control, and a voice switched under a hand that meant to teach the controller
@@ -168,8 +176,8 @@ pub fn set_filter(state: &mut PanelState, shared: &SharedState, kind: FilterKind
     if super::learn::active(state.learn) {
         return;
     }
-    let drum = shared.drum_voice();
-    state.drum.selected = drum;
+    state.drum.selected = shared.drum_voice();
+    let drum = selected_voice(shared);
     edit_voice(state, shared, drum, |voice| voice.filter = kind);
 }
 
@@ -334,6 +342,7 @@ fn draw_grid(
 ) {
     let muted = shared.drum_mute.load(Ordering::Relaxed);
     let selected = shared.drum_voice();
+    let mapping = shared.drum_mapping();
     state.drum.selected = selected;
     let learning = super::learn::active(state.learn);
     let device = state.face_device();
@@ -346,10 +355,13 @@ fn draw_grid(
     // pattern draws thirty-two columns and a triplet one twelve.
     let count = state.pattern.len();
     let grid = state.pattern.grid;
-    for drum in Drum::ALL {
-        let row = row_band(l, drum);
-        let label = label_rect(l, drum);
-        let is_selected = drum == selected;
+    for trigger in Drum::ALL {
+        // The row is the trigger; the SWAP mapping decides which voice it plays, and the label, its mute state and its
+        // hit cells all read that resolved voice.
+        let drum = mapping[trigger.index()];
+        let row = row_band(l, trigger);
+        let label = label_rect(l, trigger);
+        let is_selected = trigger == selected;
         let is_muted = muted & u32::from(drum.bit()) != 0;
 
         if is_selected {
@@ -392,7 +404,7 @@ fn draw_grid(
         }
         let hit = ui.interact(
             label,
-            ui.scope_id().with(("drum-label", drum.index())),
+            ui.scope_id().with(("drum-label", trigger.index())),
             egui::Sense::click(),
         );
         super::learn::hover_details(&hit, state, &[voice_target, mute_target]);
@@ -403,22 +415,23 @@ fn draw_grid(
                 super::learn::pick(state, &performance, target);
             } else if shift {
                 // The live mute is the state's mask, not the kit's flags: the kit's are the starting mask a load seeds, and
-                // rewriting them would let the panel's mute travel into a saved kit.
+                // rewriting them would let the panel's mute travel into a saved kit. The bit is the mapped voice's, so the
+                // mute follows what the row plays.
                 let bit = u32::from(drum.bit());
                 shared.drum_mute.store(muted ^ bit, Ordering::Relaxed);
             } else {
-                shared.set_drum_voice(drum);
-                state.drum.selected = drum;
+                shared.set_drum_voice(trigger);
+                state.drum.selected = trigger;
                 // A selection is not a hit. The label picks the voice the dials edit; `HIT` is how it is heard, and a
                 // `SHIFT`-click is the mute — neither moves the pointer to the voice under it into a sound.
             }
         }
 
-        for (step, cell) in row_cells(l, drum, count).iter().enumerate() {
+        for (step, cell) in row_cells(l, trigger, count).iter().enumerate() {
             let cell = *cell;
             let painted_step = state.pattern.steps[step];
-            let struck = painted_step.is_hit(drum);
-            let accented = painted_step.is_accented(drum);
+            let struck = painted_step.is_hit(trigger);
+            let accented = painted_step.is_accented(trigger);
             let fill = if struck {
                 if accented && !is_muted {
                     p.led_accent
@@ -446,12 +459,12 @@ fn draw_grid(
                 cell,
                 // Ids are behaviour: a drag routed to a renamed cell would land on its neighbour. The voice and the step
                 // are the cell's identity, so a renamed Id here is a face change and must be argued with.
-                ui.scope_id().with(("drum-cell", drum.index(), step)),
+                ui.scope_id().with(("drum-cell", trigger.index(), step)),
                 egui::Sense::click(),
             );
             if response.clicked() && !learning {
                 let shift = ui.input(|input| input.modifiers.shift);
-                strike_step(state, shared, step, drum, shift);
+                strike_step(state, shared, step, trigger, shift);
             }
         }
     }
@@ -502,8 +515,11 @@ fn draw_dials(
     s: f32,
     p: &theme::Palette,
 ) {
-    let selected = shared.drum_voice();
-    state.drum.selected = selected;
+    let selected_row = shared.drum_voice();
+    state.drum.selected = selected_row;
+    // The dials, filter and `HIT` resolve the selected trigger row through the SWAP mapping; `HIT` still names the row,
+    // and the engine maps it to the played voice, so the key and a sequenced step take the same path.
+    let selected = selected_voice(shared);
     let learning = super::learn::active(state.learn);
     let device = state.face_device();
     let performance = std::sync::Arc::clone(&state.performance);
@@ -630,7 +646,7 @@ fn draw_dials(
         if learning {
             super::learn::pick(state, &performance, hit_target);
         } else {
-            shared.request_audition(selected);
+            shared.request_audition(selected_row);
         }
     }
 }

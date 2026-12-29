@@ -610,3 +610,99 @@ fn performance_rows_show_record_arm_and_bar_targets_and_retarget_a_mapping() {
     assert_eq!(panel.learn, Step::Idle);
     assert!(panel.dirty);
 }
+
+#[test]
+fn drum_performance_targets_resolve_the_selected_rows_mapped_voice() {
+    use std::sync::atomic::Ordering;
+
+    use acid_app::drum_dial::Dial;
+    use acid_app::midi::performance::{Binding, PerformanceMap};
+    use acid_core::drums::{Drum, FilterKind};
+
+    let mut rack = Rack::from_saved(&acid_app::persist::SavedState::default());
+    rack.add(DeviceKind::Drums).unwrap();
+    for index in 0..rack.devices().len() {
+        rack.set_inputs(index, InputFilter::everything());
+    }
+    let shared = Arc::clone(&rack.devices()[0].state);
+    let device = rack.devices()[0].number;
+    let scope = DeviceScope::Device(device);
+    let mut mapping = Drum::identity_mapping();
+    mapping[Drum::Kick.index()] = Drum::Snare;
+    mapping[Drum::Snare.index()] = Drum::Kick;
+    shared.set_drum_mapping(mapping);
+    shared.set_drum_voice(Drum::Kick);
+    let bind = |cc, target| Binding {
+        input: MidiInput::Cc { channel: None, cc },
+        target,
+        source: None,
+    };
+    rack.performance().install(PerformanceMap {
+        template: None,
+        port_match: None,
+        note_focus: false,
+        bindings: vec![
+            bind(
+                1,
+                PerformanceTarget::DrumDial {
+                    device: scope,
+                    dial: Dial::Cutoff,
+                },
+            ),
+            bind(2, PerformanceTarget::DrumFilter { device: scope }),
+            bind(3, PerformanceTarget::DrumVoiceMute { device: scope }),
+            bind(4, PerformanceTarget::DrumHit { device: scope }),
+            bind(5, PerformanceTarget::DrumVoice { device: scope }),
+        ],
+    });
+    let bus = rack.hold();
+    let sweep = |cc| {
+        let _ = send(rack.performance(), &bus, "controller", cc_event(0, cc, 0));
+        let _ = send(rack.performance(), &bus, "controller", cc_event(0, cc, 127));
+    };
+
+    // The dial and filter targets capture the mapped voice, while `drum_voice` stays the trigger row.
+    sweep(1);
+    assert_eq!(
+        shared.take_drum_dial(Dial::Cutoff).map(|(voice, _)| voice),
+        Some(Drum::Snare),
+        "the dial target captured the mapped voice"
+    );
+    sweep(2);
+    let (filter_voice, filter_kind) = shared.take_drum_filter().expect("filter request");
+    assert_eq!(
+        filter_voice,
+        Drum::Snare,
+        "the filter target captured the mapped voice"
+    );
+    assert_eq!(filter_kind, FilterKind::High);
+
+    shared.drum_mute.store(0, Ordering::Relaxed);
+    let _ = send(rack.performance(), &bus, "controller", cc_event(0, 3, 127));
+    assert_eq!(
+        shared.drum_mute.load(Ordering::Relaxed),
+        u32::from(Drum::Snare.bit()),
+        "the mute target toggled the mapped voice's bit"
+    );
+
+    shared.take_audition();
+    let _ = send(rack.performance(), &bus, "controller", cc_event(0, 4, 127));
+    assert_eq!(
+        shared.take_audition(),
+        Some(Drum::Kick),
+        "HIT names the trigger row; the engine maps it to the played voice"
+    );
+
+    sweep(5);
+    assert_eq!(
+        shared.drum_voice(),
+        *Drum::ALL.last().unwrap(),
+        "the DrumVoice selector still walks the trigger rows"
+    );
+    assert_eq!(
+        shared.drum_mapping(),
+        mapping,
+        "the selector did not change the mapping"
+    );
+    assert_eq!(shared.drum_voice().index(), Drum::ALL.len() - 1);
+}

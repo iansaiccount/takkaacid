@@ -402,7 +402,20 @@ guide and screenshot recipe.
   `tests/random_box_live.rs`, `tests/repeat_random_live.rs`, `tests/performance_complete_live.rs`, `tests/kits_live.rs`.
   Gates green: `cargo nextest run --workspace` (3100 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D
   warnings`, `cargo fmt --check`.
-- [ ] Task 4 — drum SWAP mapping engine, labels and face resolution.
+- [x] Task 4 — drum SWAP mapping engine, labels and face resolution: `Drum::identity_mapping()` is the catalogue in
+  grid order; `DrumMachine` holds a `mapping` defaulting to identity, `hit(trigger)` resolves `mapping[trigger.index()]`
+  so the target's sample, voice slot, choke group, tuning and accent play for sequenced steps, `HIT`/audition and GM
+  MIDI notes, and `Drums::set_mapping` is published by `renderer::service_drums` from `SharedState::drum_mapping()` once
+  per block (no allocation/lock). `SharedState`'s identity pack derives from `Drum::identity_mapping()`; `randomise::shuffled_mapping(seed)`
+  is a seeded Fisher-Yates permutation of all 16 voices. `drum_panel::selected_voice(shared)` resolves the selected
+  trigger row to its played voice: row labels, dials, filter picker/keys, shift-click mute and `DrumDial`/`DrumFilter`/
+  `DrumVoiceMute` MIDI targets read and edit the mapped voice, while `drum_voice`/`DrumVoice` still name the row and
+  `HIT`/`DrumHit`/`DrumMachine::audition`/MIDI resolve through the engine mapping; `RESET` restores identity labels,
+  dials and mutes. Tests added in `acid-core/tests/drums.rs` (identity, target sample/tuning/choke, audition+MIDI,
+  next-block change), `ui/randomise.rs`, `tests/state_live.rs`, `tests/drum_live.rs` (mapped labels/selection, dials/
+  filter/mute/HIT/MIDI edits, RESET), `tests/performance_live.rs` and `tests/no_alloc.rs` (mapped render and MIDI paths
+  allocate nothing). Gates green: `cargo nextest run --workspace` (3112 passed, 1 skipped), `cargo clippy --workspace
+  --all-targets -- -D warnings`, `cargo fmt --check`.
 - [ ] Task 5 — drum hit rolls, REPEAT RANDOM/NOW wiring, learn targets and disabled DENSITY.
 - [ ] Task 6 — STEP entry on drums.
 - [ ] Task 7 — guide, pins, screenshots (after player layout check).

@@ -31,6 +31,7 @@ use crate::random_control::RandomBoxControl;
 use crate::repeat_random_control::{BARS_COUNT, MIN_BARS};
 use crate::replayer_control::RePlayerControl;
 use crate::state::{ALGO_COUNT, Pickup, SharedState, TEXZY_ALGO_COUNT};
+use crate::ui::drum_panel::selected_voice;
 use crate::ui::scale::Scale;
 
 /// The most bindings one map may hold. The lookup is a linear scan over at most this many entries on the MIDI thread.
@@ -2857,7 +2858,7 @@ fn knob_position(shared: &SharedState, knob: Knob) -> f32 {
 }
 
 fn drum_filter_zone(shared: &SharedState) -> f32 {
-    let filter = shared.kit().voices[shared.drum_voice().index()].filter;
+    let filter = shared.kit().voices[selected_voice(shared).index()].filter;
     let index = FilterKind::ALL
         .iter()
         .position(|kind| *kind == filter)
@@ -2898,7 +2899,7 @@ fn target_current(
         PerformanceTarget::DrumDial { device, dial } => {
             resolve_device(state, bus, device).map(|shared| {
                 let kit = shared.kit();
-                dial.read(&kit.voices[shared.drum_voice().index()])
+                dial.read(&kit.voices[selected_voice(shared).index()])
             })
         }
         PerformanceTarget::DrumFilter { device } => {
@@ -3404,8 +3405,8 @@ fn apply_dial(
         }
         PerformanceTarget::DrumDial { device, dial } => {
             for_each_device(state, bus, device, |shared| {
-                // MIDI thread: no kit clone. Leave the captured selected voice and value for the UI thread's edit seam.
-                shared.request_drum_dial(shared.drum_voice(), dial, knob);
+                // MIDI thread: no kit clone. Leave the captured mapped voice and value for the UI thread's edit seam.
+                shared.request_drum_dial(selected_voice(shared), dial, knob);
             });
         }
         PerformanceTarget::Lfo {
@@ -3589,7 +3590,7 @@ fn selector_next_index(
         PerformanceTarget::DrumFilter { device } => {
             let current = resolve_device(state, bus, device)
                 .and_then(|shared| {
-                    let filter = shared.kit().voices[shared.drum_voice().index()].filter;
+                    let filter = shared.kit().voices[selected_voice(shared).index()].filter;
                     FilterKind::ALL.iter().position(|kind| *kind == filter)
                 })
                 .unwrap_or(0);
@@ -3737,7 +3738,7 @@ fn apply_selector_index(
         PerformanceTarget::DrumFilter { device } => {
             let kind = FilterKind::ALL[index.min(FilterKind::ALL.len() - 1)];
             for_each_device(state, bus, device, |shared| {
-                shared.request_drum_filter(shared.drum_voice(), kind);
+                shared.request_drum_filter(selected_voice(shared), kind);
             });
         }
         PerformanceTarget::DrumVoice { device } => {
@@ -3943,7 +3944,7 @@ fn apply_button(state: &PerformanceState, bus: &BusState, target: PerformanceTar
         }
         PerformanceTarget::DrumVoiceMute { device } => {
             for_each_device(state, bus, device, |shared| {
-                let bit = u32::from(shared.drum_voice().bit());
+                let bit = u32::from(selected_voice(shared).bit());
                 let now = shared.drum_mute.load(Ordering::Relaxed);
                 shared.drum_mute.store(now ^ bit, Ordering::Relaxed);
             });

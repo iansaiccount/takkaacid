@@ -982,7 +982,7 @@ const DRUM_MAPPING_MASK: u64 = (1 << DRUM_MAPPING_BITS) - 1;
 /// The identity mapping packed for [`SharedState::drum_swap`]: trigger row `i` plays `Drum::ALL[i]`.
 fn drum_identity_mapping() -> u64 {
     let mut packed = 0u64;
-    for (slot, drum) in Drum::ALL.iter().enumerate() {
+    for (slot, drum) in Drum::identity_mapping().iter().enumerate() {
         packed |= u64::from(drum.index() as u8) << (slot * DRUM_MAPPING_BITS);
     }
     packed
