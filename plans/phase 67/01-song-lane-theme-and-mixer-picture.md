@@ -274,3 +274,10 @@ git commit -m "docs: retake the song face with six themed devices"
     `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`, all green. Pre-existing release
     `takka-acid` instance left untouched; only the debug app and `Xvfb :671` started by the session were killed by exact
     PID. No Rust source files changed.
+- Branch review (fresh strong-tier reviewer): OK with notes — 0 Critical, 0 Important, 2 Minor. Fixed on the branch:
+  the `img/mixer.png` row header date is now 2026-12-30 (matching the retake and the session note), and
+  `lane_names_wear_their_own_device_theme` now also asserts lane 1's `Black` ink and chip fill stay unchanged when lane 2 is
+  selected. Note left as-is per Task 1 Interfaces: the selected-lane border uses the panel palette's `led_accent`, which equals
+  the selected device's own accent because `main` mirrors `panel.scheme` from the selected device; a later cleanup could use
+  `lp.led_accent` directly. Re-ran gates: `cargo nextest run --workspace` (3163 passed, 1 skipped), clippy `-D warnings`,
+  `cargo fmt --check`, `./docs/guide/check.sh` → `guide: ok`.

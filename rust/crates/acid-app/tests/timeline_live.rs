@@ -1265,4 +1265,27 @@ fn lane_names_wear_their_own_device_theme() {
         selected_ink,
         acid_app::ui::theme::palette(acid_app::device::Scheme::FestivalCitrus).silkscreen
     );
+    let first_lane = timeline::lane_rect(a, scale, 0, false);
+    let (_, _, first_ink) = painted_text_inks(&out)
+        .into_iter()
+        .find(|(rect, text, _)| text.starts_with("ACID 1") && first_lane.contains_rect(*rect))
+        .expect("ACID 1 lane name painted");
+    assert_eq!(
+        first_ink,
+        acid_app::ui::theme::palette(acid_app::device::Scheme::Black).silkscreen_dim
+    );
+    let first_chip = Rect::from_min_max(
+        first_lane.min,
+        Pos2::new(
+            timeline::lane_note_cell(first_lane, scale).left() - 2.0 * scale,
+            first_lane.bottom(),
+        ),
+    );
+    assert!(
+        painted_rects(&out).iter().any(|(rect, fill)| {
+            rect.contains(first_chip.center())
+                && *fill == acid_app::ui::theme::palette(acid_app::device::Scheme::Black).panel
+        }),
+        "selecting lane 2 repainted lane 1's name chip"
+    );
 }
