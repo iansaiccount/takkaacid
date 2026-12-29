@@ -1133,6 +1133,10 @@ for corgy in '`CORGY`' 'eleventh kind of device' '`CORGY INIT`' '`CORGY PATCH`' 
              'corgy_banks/CREDITS.md' 'not affiliated with, endorsed by' 'No Korg ROM samples' \
              '`IMPORT SYSEX`' '`0x40` program dump' '`0x4C` all-program dump' '`0x50` all-data dump' \
              '7-in-8' 'Korg' '`0x42`' '`0x19`' 'concatenated' 'upper-cased and sanitised' '`MY LEAD 2`' \
+             'M1 - Factory Preload Data' 'M1_Preload.zip' 'Loading Korg' \
+             'https://www.korg.com/us/support/download/software/1/139/3374/' \
+             'Software Licensing Agreement' 'original purchaser' 'single computer' 'one person at a time' \
+             'derivative works based on the data file' \
              '`VOICE nn`' '<data>/corgy/<name>.json' 'imported N CORGY voices from <bank>' \
              'not learnable' 'deferred and not yet offered' 'no shipped controller template maps them' \
              'Save version' '58' '`AMP ATTACK`'; do

@@ -135,6 +135,29 @@ takes the first free numeric suffix (`NAME 2`, `NAME 3`, …). No Korg factory d
 files you choose to import are read. A successful import says `imported N CORGY voices from <bank>` on the status line;
 a malformed file says `could not import SysEx:` and why.
 
+## Loading Korg's factory preload
+
+Korg publishes the M1's factory preload data on its own site:
+<https://www.korg.com/us/support/download/software/1/139/3374/> (`M1 - Factory Preload Data`,
+KORG USA). The page offers `M1_Preload.zip`, which contains a `.syx` file. The download is Korg's,
+not takka-acid's: takka-acid neither bundles nor redistributes it.
+
+To load it into a CORGY: download and unzip the archive from Korg, add a CORGY (or select one), click
+its patch heading to open the `CORGY PATCH` card, and click `IMPORT SYSEX`. Choose the extracted
+`.syx` file. The importer reads it locally and, if it is one of the accepted M1 program forms (`0x40`,
+`0x4C` or the standard full-size `0x50` all-data dump), saves its programs as a user bank named after
+the file in `<data>/corgy/<name>.json`; nothing is sent anywhere. A message form or layout the importer
+does not accept is refused with a notice and writes nothing.
+
+**Licence terms.** Korg's download is governed by Korg's Software Licensing Agreement on that page.
+Korg grants the original purchaser a non-exclusive right to use the licensed program and data on
+associated Korg product(s) and/or a single computer under their control, used by one person at a time.
+The data is copyrighted; the agreement restricts duplicating, altering, modifying, renting, leasing,
+reselling, assigning, loaning, sub-licensing, distributing or making derivative works of the program
+(except one backup copy for restoring it), while carving out derivative works based on the data
+file(s). Read the agreement on Korg's page before downloading; takka-acid does not grant any rights to
+Korg's data, and importing a file does not change the licence it came with.
+
 ## Playing and programming
 
 A CORGY machine is a poly pitched track: chords, the `ROLL` piano roll, the mini preview, `STEP` entry, `NOW`, `GRID`,

@@ -398,3 +398,10 @@ PIDs, leave none running); add `img/README.md` row + picture-session line.
     `./docs/guide/check.sh` (all green); `graphify update .` run (no tracked graph changes). Commit
     `fix(corgy): address branch review findings`; branch pushed and PR opened at
     https://github.com/iansaiccount/takkaacid/pull/113 (working tree clean; no owned `takka-acid`/`Xvfb` processes remain).
+- [x] Docs follow-up: added Korg's M1 Factory Preload page link
+  (<https://www.korg.com/us/support/download/software/1/139/3374/>, `M1_Preload.zip`) and loading instructions
+  (download/unzip, `CORGY PATCH` -> `IMPORT SYSEX`, local user bank in `<data>/corgy`) to `38-the-corgy.md` and
+  `corgy_banks/CREDITS.md`, with Korg's Software Licensing Agreement terms (original-purchaser non-exclusive use on
+  Korg product(s) and/or a single computer by one person at a time; redistribution/modification restrictions;
+  data-file derivative-work carve-out; not bundled/redistributed by takka-acid); `check.sh` pins added; guide check
+  green. Committed and pushed to PR #113.

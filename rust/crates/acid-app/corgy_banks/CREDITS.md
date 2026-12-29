@@ -18,6 +18,18 @@ Imported bank files (`<data>/corgy/*.json`) are **player-supplied**: they are no
 the app, and the importer only parses files the player chooses to load. The importer accepts
 standard M1 program dumps, but no Korg factory data is bundled or redistributed.
 
+## Korg factory preload (player-supplied, not bundled)
+
+Korg publishes the M1 factory preload data at
+<https://www.korg.com/us/support/download/software/1/139/3374/> (`M1 - Factory Preload Data`,
+KORG USA), as `M1_Preload.zip`. It is Korg's copyrighted material, governed by Korg's Software
+Licensing Agreement on that page: Korg grants the original purchaser a non-exclusive right to use
+the licensed program and data on associated Korg product(s) and/or a single computer under their
+control, used by one person at a time, and restricts duplication, modification, distribution and
+resale (with a carve-out for derivative works based on the data file(s)). Nothing from it is
+bundled, committed or redistributed by takka-acid; a player may download it from Korg and load it
+through `IMPORT SYSEX` as a user bank under `<data>/corgy/`.
+
 ## Self-authored procedural samples
 
 The following multisounds are PCM generated in Rust by `src/corgy_samples.rs` at the engine rate.
