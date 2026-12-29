@@ -121,7 +121,7 @@ Song face area `(16,151)..(964,611)`, inner padded by `PAD = 6` → `(22,157)..(
   the timeline area; with more lanes than visible rows the selected lane's row is the one shown.
 - Clip-envelope view keeps all track lanes painted too; on a bar with no clip the strip does not
   open and the lanes keep full height (no `CLIP ENVELOPE` panel painted).
-- Picker card: for the largest target catalogue (34 targets) every key fits inside the timeline
+- Picker card: for the largest target catalogue (37 targets) every key fits inside the timeline
   area and keys do not overlap at 0.65×, 1.0× and 1.6×.
 
 ## Constraints

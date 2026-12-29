@@ -17,6 +17,13 @@ const RULER_H: f32 = 20.0;
 const BAND_H: f32 = 32.0;
 const RACK_H: f32 = 26.0;
 const AUTO_PANEL_H: f32 = 88.0;
+const PICKER_COLS: usize = 5;
+const PICKER_HEADER_H: f32 = 26.0;
+const PICKER_KEY_H: f32 = 18.0;
+const PICKER_GAP: f32 = 4.0;
+const PICKER_PAD: f32 = 6.0;
+const AUTO_LIST_HEAD_H: f32 = 24.0;
+const AUTO_ROW_STRIDE: f32 = 20.0;
 const PAD: f32 = 6.0;
 const LABEL_W: f32 = 150.0;
 const BAR_W: f32 = 56.0;
@@ -651,7 +658,7 @@ pub fn auto_list_rect(area: Rect, s: f32) -> Rect {
 
 pub fn auto_lane_row_rect(area: Rect, s: f32, index: usize) -> Rect {
     let list = auto_list_rect(area, s);
-    let top = list.top() + (24.0 + index as f32 * 20.0) * s;
+    let top = list.top() + (AUTO_LIST_HEAD_H + index as f32 * AUTO_ROW_STRIDE) * s;
     let height = (18.0 * s).min((list.bottom() - top).max(0.0));
     Rect::from_min_max(
         Pos2::new(list.left() + 4.0 * s, top),
@@ -707,9 +714,14 @@ pub fn auto_delete_point_cell(area: Rect, s: f32) -> Rect {
 
 fn picker_card_rect(area: Rect, s: f32, total: usize) -> Rect {
     let lanes = lanes_rect(area, s);
-    let rows = total.div_ceil(5).max(1);
-    let width = (lanes.width() - 12.0 * s).max(1.0);
-    let height = ((26.0 + 6.0 + rows as f32 * 18.0 + (rows as f32 - 1.0) * 4.0 + 6.0) * s)
+    let rows = total.div_ceil(PICKER_COLS).max(1);
+    let width = (lanes.width() - 2.0 * PICKER_PAD * s).max(1.0);
+    let height = ((PICKER_HEADER_H
+        + PICKER_PAD
+        + rows as f32 * PICKER_KEY_H
+        + (rows as f32 - 1.0) * PICKER_GAP
+        + PICKER_PAD)
+        * s)
         .min(lanes.height())
         .max(1.0);
     Rect::from_center_size(lanes.center(), vec2(width, height))
@@ -717,17 +729,20 @@ fn picker_card_rect(area: Rect, s: f32, total: usize) -> Rect {
 
 pub fn auto_picker_key(area: Rect, s: f32, index: usize, total: usize) -> Rect {
     let card = picker_card_rect(area, s, total);
-    let cols = 5usize;
-    let gap = 4.0 * s;
-    let pad = 6.0 * s;
-    let width = ((card.width() - 2.0 * pad - gap * (cols as f32 - 1.0)) / cols as f32).max(0.0);
-    let height = 18.0 * s;
-    let col = index % cols;
-    let row = index / cols;
+    let gap = PICKER_GAP * s;
+    let pad = PICKER_PAD * s;
+    let width = ((card.width() - 2.0 * pad - gap * (PICKER_COLS as f32 - 1.0))
+        / PICKER_COLS as f32)
+        .max(0.0);
+    let height = PICKER_KEY_H * s;
+    let col = index % PICKER_COLS;
+    let row = index / PICKER_COLS;
     Rect::from_min_size(
         Pos2::new(
             card.left() + pad + col as f32 * (width + gap),
-            card.top() + (26.0 + 6.0) * s + row as f32 * (18.0 + 4.0) * s,
+            card.top()
+                + (PICKER_HEADER_H + PICKER_PAD) * s
+                + row as f32 * (PICKER_KEY_H + PICKER_GAP) * s,
         ),
         vec2(width, height),
     )
@@ -735,7 +750,7 @@ pub fn auto_picker_key(area: Rect, s: f32, index: usize, total: usize) -> Rect {
 
 fn auto_visible_rows(area: Rect, s: f32) -> usize {
     let panel = auto_panel_rect(area, s);
-    (((panel.height() - 24.0 * s) / (20.0 * s)).floor() as usize).max(1)
+    (((panel.height() - AUTO_LIST_HEAD_H * s) / (AUTO_ROW_STRIDE * s)).floor() as usize).max(1)
 }
 
 pub fn auto_max_tick(
@@ -871,7 +886,7 @@ fn auto_editor_open(state: &PanelState, arrangement: &Arrangement) -> bool {
             .is_none_or(|track| track.automation.is_empty()),
         None => arrangement.rack_automation.is_empty(),
     };
-    view.picker_open || !empty
+    !empty
 }
 
 /// Paint the timeline face. A control that asks `main` for something stores it on
@@ -1896,14 +1911,6 @@ pub fn draw(
             && arrangement.clip_ref_at(device, env_bar).is_some()
         {
             let envs = view.clip_envs.clone();
-            let panel = auto_panel_rect(area, s);
-            painter.rect_filled(panel, 2.0 * s, p.panel);
-            painter.rect_stroke(
-                panel,
-                2.0 * s,
-                Stroke::new(1.0 * s, p.led_accent),
-                StrokeKind::Inside,
-            );
             let prefix = view
                 .lanes
                 .iter()
@@ -1911,13 +1918,6 @@ pub fn draw(
                 .map(|lane| lane.name.as_str())
                 .unwrap_or("TRACK");
             let title = format!("{} CLIP ENVELOPE", prefix);
-            painter.text(
-                Pos2::new(panel.left() + 6.0 * s, panel.top() + 12.0 * s),
-                Align2::LEFT_CENTER,
-                title,
-                theme::legend(8.5 * s),
-                p.silkscreen,
-            );
             if panel_view(state).env_picker_open {
                 let all = crate::automation::AutomationTarget::catalogue(Some(device));
                 let targets: Vec<crate::automation::AutomationTarget> = all
@@ -1931,6 +1931,13 @@ pub fn draw(
                     2.0 * s,
                     Stroke::new(1.0 * s, p.led_accent),
                     StrokeKind::Inside,
+                );
+                painter.text(
+                    Pos2::new(card.left() + 6.0 * s, card.top() + 12.0 * s),
+                    Align2::LEFT_CENTER,
+                    title,
+                    theme::legend(8.5 * s),
+                    p.silkscreen,
                 );
                 let mut picked = None;
                 for (index, target) in targets.iter().enumerate() {
@@ -1961,235 +1968,255 @@ pub fn draw(
                         target,
                     });
                 }
-            } else if !envs.is_empty() {
-                let selected_lane = panel_view(state).env_lane.min(envs.len().saturating_sub(1));
-                let curve_rect = auto_curve_cell(area, s);
-                let del_rect = auto_delete_point_cell(area, s);
-                let curve_label = panel_view(state)
-                    .env_point
-                    .and_then(|point| envs[selected_lane].points.get(point))
-                    .map(|point| point.curve.label())
-                    .unwrap_or("CURVE");
-                if super::controls::switch_key(
-                    ui,
-                    state,
-                    super::controls::Key {
-                        id: "timeline-env-curve",
-                        rect: curve_rect,
-                        label: curve_label,
-                        lit: false,
-                        control: tips::Control::TimelineCurve,
-                        target: None,
-                    },
-                    p,
-                ) && let Some(point) = panel_view(state).env_point
-                {
-                    state.timeline_request = Some(Request::CycleClipCurve {
-                        device,
-                        bar: env_bar,
-                        lane: selected_lane,
-                        point,
-                    });
-                }
-                if super::controls::switch_key(
-                    ui,
-                    state,
-                    super::controls::Key {
-                        id: "timeline-env-delete-point",
-                        rect: del_rect,
-                        label: "DEL PT",
-                        lit: false,
-                        control: tips::Control::TimelineDeletePoint,
-                        target: None,
-                    },
-                    p,
-                ) && let Some(point) = panel_view(state).env_point
-                {
-                    state.timeline_request = Some(Request::DeleteClipPoint {
-                        device,
-                        bar: env_bar,
-                        lane: selected_lane,
-                        point,
-                    });
-                }
-                let mut action = None;
-                let rows = auto_visible_rows(area, s);
-                let env_start = selected_lane.saturating_sub(rows - 1);
-                for (slot, (index, envelope)) in envs
-                    .iter()
-                    .enumerate()
-                    .skip(env_start)
-                    .take(rows)
-                    .enumerate()
-                {
-                    let row = auto_lane_row_rect(area, s, slot);
-                    let selected = index == selected_lane;
-                    painter.rect_filled(
-                        row,
-                        1.0 * s,
-                        if selected { p.key_face } else { p.panel_raised },
-                    );
-                    let row_resp = ui.interact(
-                        row,
-                        ui.scope_id().with(("timeline-env-row", index)),
-                        Sense::click(),
-                    );
-                    if row_resp.clicked() {
-                        let v = panel_view_mut(state);
-                        v.env_lane = index;
-                        v.env_point = None;
-                    }
-                    let del_cell = auto_lane_delete_cell(area, s, slot);
-                    let del_id = format!("timeline-env-del-{}", index);
+            } else {
+                let panel = auto_panel_rect(area, s);
+                painter.rect_filled(panel, 2.0 * s, p.panel);
+                painter.rect_stroke(
+                    panel,
+                    2.0 * s,
+                    Stroke::new(1.0 * s, p.led_accent),
+                    StrokeKind::Inside,
+                );
+                painter.text(
+                    Pos2::new(panel.left() + 6.0 * s, panel.top() + 12.0 * s),
+                    Align2::LEFT_CENTER,
+                    title,
+                    theme::legend(8.5 * s),
+                    p.silkscreen,
+                );
+                if !envs.is_empty() {
+                    let selected_lane =
+                        panel_view(state).env_lane.min(envs.len().saturating_sub(1));
+                    let curve_rect = auto_curve_cell(area, s);
+                    let del_rect = auto_delete_point_cell(area, s);
+                    let curve_label = panel_view(state)
+                        .env_point
+                        .and_then(|point| envs[selected_lane].points.get(point))
+                        .map(|point| point.curve.label())
+                        .unwrap_or("CURVE");
                     if super::controls::switch_key(
                         ui,
                         state,
                         super::controls::Key {
-                            id: &del_id,
-                            rect: del_cell,
-                            label: "X",
+                            id: "timeline-env-curve",
+                            rect: curve_rect,
+                            label: curve_label,
                             lit: false,
-                            control: tips::Control::TimelineClipEnv,
+                            control: tips::Control::TimelineCurve,
                             target: None,
                         },
                         p,
-                    ) {
-                        action = Some(Request::DeleteClipLane {
-                            device,
-                            bar: env_bar,
-                            index,
-                        });
-                    }
-                    let label_rect = Rect::from_min_max(
-                        Pos2::new(del_cell.right() + 4.0 * s, row.top()),
-                        Pos2::new(row.right() - 4.0 * s, row.bottom()),
-                    );
-                    let label = format!("{} {}", prefix, envelope.target.param_label());
-                    let line = text::fit(
-                        &painter,
-                        &label,
-                        theme::legend(8.0 * s),
-                        label_rect.width().max(1.0),
-                    );
-                    painter.text(
-                        Pos2::new(label_rect.left(), row.center().y),
-                        Align2::LEFT_CENTER,
-                        line,
-                        theme::legend(8.0 * s),
-                        if selected {
-                            p.silkscreen
-                        } else {
-                            p.silkscreen_dim
-                        },
-                    );
-                }
-                if let Some(request) = action {
-                    state.timeline_request = Some(request);
-                }
-                let lane = &envs[selected_lane];
-                let strip = auto_strip_rect(area, s);
-                painter.rect_filled(strip, 2.0 * s, p.well);
-                painter.rect_stroke(
-                    strip,
-                    2.0 * s,
-                    Stroke::new(1.0 * s, p.silkscreen_dim),
-                    StrokeKind::Inside,
-                );
-                if !lane.points.is_empty() {
-                    let mut previous = auto_strip_pos(
-                        area,
-                        s,
-                        0,
-                        TICKS_PER_BAR,
-                        crate::automation::evaluate(&lane.points, 0),
-                    );
-                    for tick in (0..=TICKS_PER_BAR).step_by(3) {
-                        let value = crate::automation::evaluate(&lane.points, tick);
-                        let p2 = auto_strip_pos(area, s, tick, TICKS_PER_BAR, value);
-                        painter.line_segment([previous, p2], Stroke::new(1.5 * s, p.led_accent));
-                        previous = p2;
-                    }
-                }
-                let strip_resp = ui.interact(
-                    strip,
-                    ui.scope_id().with("timeline-env-strip"),
-                    Sense::click_and_drag(),
-                );
-                let grid = view
-                    .clip_grid
-                    .unwrap_or(acid_core::pattern::Grid::Sixteenth);
-                let cell_ticks = ticks_per_cell(grid);
-                let snap_on = state.record.snap;
-                let snapped = |tick: u32| -> u32 {
-                    let tick = tick % TICKS_PER_BAR;
-                    if snap_on && cell_ticks > 0 {
-                        (tick - tick % cell_ticks) % TICKS_PER_BAR
-                    } else {
-                        tick
-                    }
-                };
-                let mut point_hit = false;
-                let mut move_request = None;
-                let mut select_point = None;
-                for (index, point) in lane.points.iter().enumerate() {
-                    let centre = auto_strip_pos(area, s, point.tick, TICKS_PER_BAR, point.value);
-                    let rect = Rect::from_center_size(centre, vec2(9.0 * s, 9.0 * s));
-                    let resp = ui.interact(
-                        rect,
-                        ui.scope_id().with(("timeline-env-point", index)),
-                        Sense::click_and_drag(),
-                    );
-                    if resp.clicked() || resp.drag_started() {
-                        point_hit = true;
-                        select_point = Some(index);
-                    }
-                    if resp.drag_stopped()
-                        && let Some(pos) = resp.interact_pointer_pos()
+                    ) && let Some(point) = panel_view(state).env_point
                     {
-                        point_hit = true;
-                        let tick = snapped(auto_tick_from_x(area, s, pos.x, TICKS_PER_BAR));
-                        let value = auto_value_from_y(area, s, pos.y);
-                        move_request = Some(Request::MoveClipPoint {
+                        state.timeline_request = Some(Request::CycleClipCurve {
                             device,
                             bar: env_bar,
                             lane: selected_lane,
-                            point: index,
+                            point,
+                        });
+                    }
+                    if super::controls::switch_key(
+                        ui,
+                        state,
+                        super::controls::Key {
+                            id: "timeline-env-delete-point",
+                            rect: del_rect,
+                            label: "DEL PT",
+                            lit: false,
+                            control: tips::Control::TimelineDeletePoint,
+                            target: None,
+                        },
+                        p,
+                    ) && let Some(point) = panel_view(state).env_point
+                    {
+                        state.timeline_request = Some(Request::DeleteClipPoint {
+                            device,
+                            bar: env_bar,
+                            lane: selected_lane,
+                            point,
+                        });
+                    }
+                    let mut action = None;
+                    let rows = auto_visible_rows(area, s);
+                    let env_start = selected_lane.saturating_sub(rows - 1);
+                    for (slot, (index, envelope)) in envs
+                        .iter()
+                        .enumerate()
+                        .skip(env_start)
+                        .take(rows)
+                        .enumerate()
+                    {
+                        let row = auto_lane_row_rect(area, s, slot);
+                        let selected = index == selected_lane;
+                        painter.rect_filled(
+                            row,
+                            1.0 * s,
+                            if selected { p.key_face } else { p.panel_raised },
+                        );
+                        let row_resp = ui.interact(
+                            row,
+                            ui.scope_id().with(("timeline-env-row", index)),
+                            Sense::click(),
+                        );
+                        if row_resp.clicked() {
+                            let v = panel_view_mut(state);
+                            v.env_lane = index;
+                            v.env_point = None;
+                        }
+                        let del_cell = auto_lane_delete_cell(area, s, slot);
+                        let del_id = format!("timeline-env-del-{}", index);
+                        if super::controls::switch_key(
+                            ui,
+                            state,
+                            super::controls::Key {
+                                id: &del_id,
+                                rect: del_cell,
+                                label: "X",
+                                lit: false,
+                                control: tips::Control::TimelineClipEnv,
+                                target: None,
+                            },
+                            p,
+                        ) {
+                            action = Some(Request::DeleteClipLane {
+                                device,
+                                bar: env_bar,
+                                index,
+                            });
+                        }
+                        let label_rect = Rect::from_min_max(
+                            Pos2::new(del_cell.right() + 4.0 * s, row.top()),
+                            Pos2::new(row.right() - 4.0 * s, row.bottom()),
+                        );
+                        let label = format!("{} {}", prefix, envelope.target.param_label());
+                        let line = text::fit(
+                            &painter,
+                            &label,
+                            theme::legend(8.0 * s),
+                            label_rect.width().max(1.0),
+                        );
+                        painter.text(
+                            Pos2::new(label_rect.left(), row.center().y),
+                            Align2::LEFT_CENTER,
+                            line,
+                            theme::legend(8.0 * s),
+                            if selected {
+                                p.silkscreen
+                            } else {
+                                p.silkscreen_dim
+                            },
+                        );
+                    }
+                    if let Some(request) = action {
+                        state.timeline_request = Some(request);
+                    }
+                    let lane = &envs[selected_lane];
+                    let strip = auto_strip_rect(area, s);
+                    painter.rect_filled(strip, 2.0 * s, p.well);
+                    painter.rect_stroke(
+                        strip,
+                        2.0 * s,
+                        Stroke::new(1.0 * s, p.silkscreen_dim),
+                        StrokeKind::Inside,
+                    );
+                    if !lane.points.is_empty() {
+                        let mut previous = auto_strip_pos(
+                            area,
+                            s,
+                            0,
+                            TICKS_PER_BAR,
+                            crate::automation::evaluate(&lane.points, 0),
+                        );
+                        for tick in (0..=TICKS_PER_BAR).step_by(3) {
+                            let value = crate::automation::evaluate(&lane.points, tick);
+                            let p2 = auto_strip_pos(area, s, tick, TICKS_PER_BAR, value);
+                            painter
+                                .line_segment([previous, p2], Stroke::new(1.5 * s, p.led_accent));
+                            previous = p2;
+                        }
+                    }
+                    let strip_resp = ui.interact(
+                        strip,
+                        ui.scope_id().with("timeline-env-strip"),
+                        Sense::click_and_drag(),
+                    );
+                    let grid = view
+                        .clip_grid
+                        .unwrap_or(acid_core::pattern::Grid::Sixteenth);
+                    let cell_ticks = ticks_per_cell(grid);
+                    let snap_on = state.record.snap;
+                    let snapped = |tick: u32| -> u32 {
+                        let tick = tick % TICKS_PER_BAR;
+                        if snap_on && cell_ticks > 0 {
+                            (tick - tick % cell_ticks) % TICKS_PER_BAR
+                        } else {
+                            tick
+                        }
+                    };
+                    let mut point_hit = false;
+                    let mut move_request = None;
+                    let mut select_point = None;
+                    for (index, point) in lane.points.iter().enumerate() {
+                        let centre =
+                            auto_strip_pos(area, s, point.tick, TICKS_PER_BAR, point.value);
+                        let rect = Rect::from_center_size(centre, vec2(9.0 * s, 9.0 * s));
+                        let resp = ui.interact(
+                            rect,
+                            ui.scope_id().with(("timeline-env-point", index)),
+                            Sense::click_and_drag(),
+                        );
+                        if resp.clicked() || resp.drag_started() {
+                            point_hit = true;
+                            select_point = Some(index);
+                        }
+                        if resp.drag_stopped()
+                            && let Some(pos) = resp.interact_pointer_pos()
+                        {
+                            point_hit = true;
+                            let tick = snapped(auto_tick_from_x(area, s, pos.x, TICKS_PER_BAR));
+                            let value = auto_value_from_y(area, s, pos.y);
+                            move_request = Some(Request::MoveClipPoint {
+                                device,
+                                bar: env_bar,
+                                lane: selected_lane,
+                                point: index,
+                                tick,
+                                value,
+                            });
+                        }
+                        let selected = panel_view(state).env_point == Some(index);
+                        painter.rect_filled(
+                            rect,
+                            1.0 * s,
+                            if selected { p.lit_ink } else { p.led_accent },
+                        );
+                    }
+                    if let Some(point) = select_point {
+                        panel_view_mut(state).env_point = Some(point);
+                    }
+                    if let Some(request) = move_request {
+                        state.timeline_request = Some(request);
+                    }
+                    if strip_resp.clicked()
+                        && !point_hit
+                        && let Some(pos) = strip_resp.interact_pointer_pos()
+                    {
+                        let tick = snapped(auto_tick_from_x(area, s, pos.x, TICKS_PER_BAR));
+                        let mut value = auto_value_from_y(area, s, pos.y);
+                        if matches!(
+                            lane.target.value_kind(),
+                            crate::automation::ValueKind::Switch
+                        ) {
+                            value = if value >= 0.5 { 1.0 } else { 0.0 };
+                        }
+                        state.timeline_request = Some(Request::AddClipPoint {
+                            device,
+                            bar: env_bar,
+                            lane: selected_lane,
                             tick,
                             value,
                         });
                     }
-                    let selected = panel_view(state).env_point == Some(index);
-                    painter.rect_filled(
-                        rect,
-                        1.0 * s,
-                        if selected { p.lit_ink } else { p.led_accent },
-                    );
-                }
-                if let Some(point) = select_point {
-                    panel_view_mut(state).env_point = Some(point);
-                }
-                if let Some(request) = move_request {
-                    state.timeline_request = Some(request);
-                }
-                if strip_resp.clicked()
-                    && !point_hit
-                    && let Some(pos) = strip_resp.interact_pointer_pos()
-                {
-                    let tick = snapped(auto_tick_from_x(area, s, pos.x, TICKS_PER_BAR));
-                    let mut value = auto_value_from_y(area, s, pos.y);
-                    if matches!(
-                        lane.target.value_kind(),
-                        crate::automation::ValueKind::Switch
-                    ) {
-                        value = if value >= 0.5 { 1.0 } else { 0.0 };
-                    }
-                    state.timeline_request = Some(Request::AddClipPoint {
-                        device,
-                        bar: env_bar,
-                        lane: selected_lane,
-                        tick,
-                        value,
-                    });
                 }
             }
         }

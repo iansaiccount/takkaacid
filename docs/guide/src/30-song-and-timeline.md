@@ -2,9 +2,9 @@
 
 The `SONG` key in the bottom action row opens the song timeline: a rack-level face that arranges the rack's one-bar patterns over bars. It is not tied to the selected device — every machine in the rack has its own lane.
 
-The face fills the middle of the panel: a **source** key showing `PATTERN` or `SONG`, a **LOOP** key, a `BAR` readout, an `EDIT` key, a **bar ruler** over one **lane** per device, always **all eight lane slots** at a **fixed height**, so the eighth track is never covered. Beneath the device lanes the **`RACK` row is its own lane**, with its own `AUTO` arm for rack targets (master, rack EQ and effects), and each device lane's two drawn arm icons — a musical note for notes and an automation envelope for automation — are both teachable in `LEARN` as `ARM NOTE` and `ARM AUTO`.
+The face fills the middle of the panel: a **source** key showing `PATTERN` or `SONG`, a **LOOP** key, a `BAR` readout, an `EDIT` key, the record controls `CLIP`, `SONG`, the `OVERDUB`/`REPLACE` mode key and `UNDO REC`, a **bar ruler** over one **lane** per device, always **all eight lane slots** at a **fixed height**, so the eighth track is never covered. Beneath the device lanes the **`RACK` row is its own lane**, with its own `AUTO` arm for rack targets (master, rack EQ and effects), and each device lane's two drawn arm icons — a musical note for notes and an automation envelope for automation — are both teachable in `LEARN` as `ARM NOTE` and `ARM AUTO`.
 
-Under the lanes sits the taller clip selection band with `UNDO`, `SPLIT`, `DUP`, `MAKE UNIQUE`, `CAPTURE`, `PLACE` and `DELETE`, and the record controls `CLIP`, `SONG`, the `OVERDUB`/`REPLACE` mode key and `UNDO REC`. Automation and clip envelopes open in a strip under the lanes — they **never hide the track list** — and the `LANE` / `ENV` picker is a **picker card** over the lanes, dismissed by choosing a target or closing it.
+Under the lanes sits the taller clip selection band with `UNDO`, `SPLIT`, `DUP`, `MAKE UNIQUE`, `CAPTURE`, `PLACE` and `DELETE`. Automation and clip envelopes open in a strip under the lanes — they **never hide the track list** — and the `LANE` / `ENV` picker is a **picker card** over the lanes, dismissed by choosing a target, or by pressing `LANE` again.
 
 ## Placing clips
 

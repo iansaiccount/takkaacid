@@ -164,6 +164,10 @@ fn snap_mode_rack_auto_picker_and_point_editing_work_through_the_face() {
         key,
         Modifiers::default(),
     );
+    assert!(
+        !panel.timeline_view.picker_open,
+        "choosing a target closes the picker"
+    );
     let request = panel.timeline_request.take().unwrap();
     assert_eq!(
         request,
@@ -333,7 +337,9 @@ fn the_lane_list_windows_to_the_selected_lane() {
     let a = area();
     let scale = s();
     let list = timeline::auto_list_rect(a, scale);
-    let rows: Vec<Rect> = (0..3)
+    let visible = ((timeline::auto_panel_rect(a, scale).height() - 24.0 * scale) / (20.0 * scale))
+        .floor() as usize;
+    let rows: Vec<Rect> = (0..visible)
         .map(|index| timeline::auto_lane_row_rect(a, scale, index))
         .collect();
     for (index, row) in rows.iter().enumerate() {
@@ -342,4 +348,45 @@ fn the_lane_list_windows_to_the_selected_lane() {
             assert!(!row.intersects(*other), "rows overlap");
         }
     }
+    // Slot 0 is the oldest lane still in the window; clicking it selects that lane.
+    let first_shown = 4usize.saturating_sub(visible - 1);
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        timeline::auto_lane_row_rect(a, scale, 0).center(),
+        Modifiers::default(),
+    );
+    assert_eq!(panel.timeline_view.selected_lane, first_shown);
+}
+
+#[test]
+fn lane_picker_does_not_shrink_the_eight_lanes() {
+    let rack = Rack::from_saved(&SavedState::default());
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let mut panel = PanelState {
+        timeline: true,
+        ..PanelState::default()
+    };
+    fill(&rack, &mut panel);
+    panel.timeline_view.picker_open = true;
+    fill(&rack, &mut panel);
+    let out = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let texts = painted_text(&out).join(" | ");
+    assert!(texts.contains("ADD AUTOMATION LANE"), "{texts}");
+    let a = area();
+    let scale = s();
+    let lanes = timeline::lanes_rect(a, scale);
+    assert_eq!(timeline::tracks_rect(a, scale, false), lanes);
+    for slot in 0..8 {
+        let lane = timeline::lane_rect(a, scale, slot, false);
+        assert!(
+            (lane.height() - lanes.height() / 8.0).abs() < 0.05,
+            "lane {slot} height changed while the picker is open"
+        );
+        assert!(lanes.contains_rect(lane), "lane {slot} escapes the lanes");
+    }
+    assert!(panel.timeline_view.picker_open);
 }

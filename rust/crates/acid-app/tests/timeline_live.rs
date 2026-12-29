@@ -216,6 +216,39 @@ fn eight_devices_paint_and_select_their_eight_lanes() {
 }
 
 #[test]
+fn fewer_than_eight_devices_show_only_their_lanes_and_ignore_other_slots() {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    rack.add(DeviceKind::Acid).expect("room for two");
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let mut panel = PanelState::default();
+    open_timeline(&rack, &mut panel);
+    let out = frame_events(&ctx, &mut panel, &shared, vec![]);
+    let texts = painted_text(&out).join(" | ");
+    assert!(texts.contains("ACID 1"), "{texts}");
+    assert!(texts.contains("ACID 2"), "{texts}");
+    assert!(!texts.contains("ACID 3"), "{texts}");
+    panel.timeline_view.selected_rack = false;
+    panel.timeline_view.selected_device = Some(2);
+    let a = area();
+    let scale = s();
+    let sixth = timeline::lane_rect(a, scale, 5, false);
+    let pos = Pos2::new(
+        timeline::run_left(a, scale) + timeline::bar_width(scale) * 0.5,
+        sixth.center().y,
+    );
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        pos,
+        Modifiers::default(),
+    );
+    assert_eq!(panel.timeline_view.selected_device, Some(2));
+}
+
+#[test]
 fn the_song_switch_is_on_every_face_and_opens_the_timeline_face() {
     let rack = rack_with_lanes();
     let shared = rack.state_arc();

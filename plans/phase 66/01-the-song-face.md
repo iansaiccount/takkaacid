@@ -24,7 +24,7 @@
 
 - **An 8-device rack** — all eight device names must be painted and lane 8 must be clickable/selectable, never covered by `RACK` (Task 1 test `eight_devices_paint_and_select_their_eight_lanes`).
 - **More automation lanes than visible rows** — the lane list window must follow the selected lane so the selected row is shown and clickable (Task 2 test in `automation_live.rs`).
-- **Picker with the largest catalogue (34 targets)** at 0.65×/1.0×/1.6× — every key inside the timeline area and no two keys overlapping (Task 2 geometry test).
+- **Picker with the largest catalogue (37 targets)** at 0.65×/1.0×/1.6× — every key inside the timeline area and no two keys overlapping (Task 2 geometry test).
 - **Fewer than eight devices** — lane slots keep the fixed eight-slot height; existing devices keep slots 0..n and nothing else appears/selects (Task 1 geometry + 8-device tests).
 - **`ENV` on a bar with no clip** — no `CLIP ENVELOPE` strip opens and lanes keep full height; with a clip the strip opens and tracks stay painted (Task 2 `clip_automation_live.rs` tests).
 
@@ -506,13 +506,15 @@ git commit -m "docs: guide for the song face layout and inline automation"
   the_lane_list_windows_to_the_selected_lane}` and
   `clip_automation_live::env_view_keeps_tracks_painted_and_does_not_open_without_a_clip`; updated geometry tests
   (`automation_geometry_and_header_keys` and `envelope_geometry_and_tips` now lay out the design timeline area at
-  0.65/1.0/1.6 and check the strip/card geometry; 34-target picker keys all inside the timeline area and
+  0.65/1.0/1.6 and check the strip/card geometry; 37-target picker keys all inside the timeline area and
   non-overlapping) and 4-arg `lane_rect` callers in `timeline_live.rs`, `record_live.rs`, `bar_edit_live.rs`.
   Gates: targeted 42 tests passed, `cargo nextest run --workspace` (3157 passed, 1 skipped),
   `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check` all green. Ruling: the plan named only
-  the automation picker card, but the `ENV` picker uses the same `auto_picker_key`; it now draws the same opaque
-  card over the lanes so its keys are not painted over bare lanes, while its `CLIP ENVELOPE` title stays on the
-  strip panel. No Task 3 work done.
+  the automation picker card, but the `ENV` picker uses the same `auto_picker_key`; it draws the same opaque
+  card over the lanes so its keys are not painted over bare lanes. (The original claim that its `CLIP ENVELOPE`
+  title stayed on the strip panel was wrong — the card covered that title; see the branch review fixes below,
+  which paint the existing `CLIP ENVELOPE` title in the card header and skip the strip panel while the picker
+  is up.) No Task 3 work done.
 - [x] Task 3 — guide prose and pins. Updated `docs/guide/src/30-song-and-timeline.md`: the intro now describes the face
   filling the middle of the panel, always all eight lane slots at a fixed height, the `RACK` row as its own lane with
   its `AUTO` arm, the taller clip selection band, the inline automation/clip-envelope strip that never hides the track
@@ -523,3 +525,44 @@ git commit -m "docs: guide for the song face layout and inline automation"
   change. Verified against `rust/crates/acid-app/src/ui/timeline.rs`. Evidence: `./docs/guide/check.sh` -> `guide: ok`;
   `cargo nextest run --workspace` (3157 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings`,
   `cargo fmt --check` all green. No Rust code changed; Task 3 complete.
+
+## Branch review fixes
+
+Branch review (`phase 66`, `3c7cb080..259b4cdb`) found no Critical issues, two Important (I-1, I-2) and eight
+Minor (M-1..M-8); all applied in `fix(ui): keep lanes fixed under the picker and title the clip-envelope card`.
+
+- **I-1 — the `LANE` picker shrank the eight lanes.** `auto_editor_open` no longer ORs `view.picker_open`; it
+  is the automation/clip-envelope predicate only. Ruling: this steps away from the plan's Interfaces line
+  (`open when view.picker_open || !lanes.is_empty()`), because the lanes are fixed-height (only an open strip
+  shortens `tracks_rect`), `picker_card_rect` is centred in `lanes_rect` and needs no shortened lane region,
+  and the spec and guide both promise eight fixed slots. Cost if wrong: on a track whose automation lanes
+  are already open, opening the picker still shortens the lanes while the card is up (the picker branch
+  suppresses the strip). Test: `automation_live::lane_picker_does_not_shrink_the_eight_lanes`.
+- **I-2 — the `ENV` picker card was untitled and covered the strip's `CLIP ENVELOPE` title.** The env picker
+  branch now paints the existing `{prefix} CLIP ENVELOPE` title in the card header and skips the strip panel
+  while the picker is open, mirroring the automation card; the Task 2 ruling above is corrected. No new face
+  word or glyph. Test: `clip_automation_live::env_picker_card_paints_the_clip_envelope_title`.
+- **M-1 — duplicated geometry constants.** Added module consts `PICKER_COLS`, `PICKER_HEADER_H`,
+  `PICKER_KEY_H`, `PICKER_GAP`, `PICKER_PAD`, `AUTO_LIST_HEAD_H`, `AUTO_ROW_STRIDE`; `picker_card_rect`,
+  `auto_picker_key`, `auto_lane_row_rect` and `auto_visible_rows` all consume them.
+- **M-2 — guide put the record controls in the clip selection band.** `30-song-and-timeline.md` now lists
+  `CLIP`, `SONG`, the `OVERDUB`/`REPLACE` mode key and `UNDO REC` in the header-row sentence; all pins kept.
+- **M-3 — guide named no dismissal control.** Reworded to "dismissed by choosing a target, or by pressing
+  `LANE` again"; tests assert choosing a target clears `picker_open` / `env_picker_open`
+  (`automation_live::snap_mode_rack_auto_picker_and_point_editing_work_through_the_face`,
+  `clip_automation_live::env_view_edits_linked_and_owned_envelopes_with_undo`).
+- **M-4 — test details.** `automation_live::the_lane_list_windows_to_the_selected_lane` derives the
+  visible-row count and clicks a windowed row asserting `selected_lane` changes; added
+  `clip_automation_live::the_clip_envelope_list_windows_to_the_selected_lane` for the clip-envelope list.
+- **M-5 — full-height lanes on a no-clip bar.** `clip_automation_live::env_view_keeps_tracks_painted_and_
+  does_not_open_without_a_clip` now asserts `tracks_rect(a, s, false) == lanes_rect(a, s)` and the eighth
+  lane keeps full height.
+- **M-6 — fewer than eight devices.** Added `timeline_live::fewer_than_eight_devices_show_only_their_lanes_
+  and_ignore_other_slots` (two devices: no `ACID 3` text, clicking slot 5 leaves `selected_device` unchanged).
+- **M-7 — stale 34-target figure.** Corrected to 37 targets in the spec and this plan (Review Focus and
+  Progress).
+- **M-8 — timeline picker not in `a_card_is_up`.** Pre-existing, report-only; added a wishlist entry in
+  `plans/future/wishlist.md`.
+
+Gates after fixes: `cargo nextest run --workspace` (3161 passed, 1 skipped), `cargo clippy --workspace
+--all-targets -- -D warnings`, `cargo fmt --check`, `./docs/guide/check.sh` (`guide: ok`) all green.
