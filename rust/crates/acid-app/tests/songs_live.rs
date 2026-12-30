@@ -42,14 +42,16 @@ fn open_card_on_drums() -> PanelState {
     };
     if let Some(card) = panel.songs.card.as_mut() {
         card.demos = vec!["Slow Acid".to_string()];
+        card.full_demos = vec![false];
     }
     panel
 }
 
 #[test]
 fn a_drums_demo_row_is_armed_against_its_grid_not_the_session() {
-    // The two-click guard names what a second click throws away. On a 303 that is the session; on a drum machine it is that
-    // device's eight patterns, and the card said "session" on both faces until the face it was wrong on was fixed.
+    // The two-click guard names what a second click throws away. On a 303 that is the session; on a drum machine a sketch
+    // replaces that device's eight patterns, and the card said "session" on both faces until the face it was wrong on was
+    // fixed.
     let ctx = Context::default();
     let shared = SharedState::new();
     let mut panel = open_card_on_drums();
@@ -68,6 +70,49 @@ fn a_drums_demo_row_is_armed_against_its_grid_not_the_session() {
         "the drum face's guard names the wrong thing: {message}"
     );
     assert_eq!(panel.songs.request, None, "the first click loads nothing");
+}
+
+#[test]
+fn a_full_song_demo_row_on_a_drum_machine_warns_about_the_session_not_the_grid() {
+    // A full-song demo replaces the whole rack and timeline from any face, so its guard says the session even when a drum
+    // machine is selected; a sketch row on the same panel still says the grid.
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = open_card_on_drums();
+    {
+        let card = panel.songs.card.as_mut().unwrap();
+        card.demos = vec!["Slow Acid".to_string(), "Feeling Love".to_string()];
+        card.full_demos = vec![false, true];
+    }
+
+    click(&ctx, &mut panel, &shared, row_centre(0));
+    let sketch_message = panel.songs.card.as_ref().unwrap().message.clone().unwrap();
+    assert!(
+        sketch_message.contains("grid") && !sketch_message.contains("session"),
+        "the sketch row still warns about the grid: {sketch_message}"
+    );
+
+    let card = panel.songs.card.as_mut().unwrap();
+    card.load_armed = None;
+    card.message = None;
+    panel.songs.request = None;
+
+    click(&ctx, &mut panel, &shared, row_centre(1));
+    let card = panel.songs.card.as_ref().unwrap();
+    assert_eq!(
+        card.load_armed.as_deref(),
+        Some("demo:1"),
+        "the full-song row arms on the first click"
+    );
+    let full_message = card.message.clone().unwrap_or_default();
+    assert!(
+        full_message.contains("session") && !full_message.contains("grid"),
+        "the full-song row warns about the session: {full_message}"
+    );
+    assert_eq!(panel.songs.request, None, "the first click loads nothing");
+
+    click(&ctx, &mut panel, &shared, row_centre(1));
+    assert_eq!(panel.songs.request, Some(Request::LoadDemo(1)));
 }
 
 #[test]
@@ -417,4 +462,26 @@ fn a_fresh_card_opens_on_all_with_an_empty_search() {
     assert_eq!(card.filter, Filter::All);
     assert_eq!(card.search, "");
     assert_eq!(card.top, 0);
+}
+
+#[test]
+fn the_card_marks_which_demo_rows_are_full_songs() {
+    let mut panel = PanelState::default();
+    let ctx = Context::default();
+    let shared = SharedState::new();
+
+    click(&ctx, &mut panel, &shared, banks_key());
+
+    let card = panel.songs.card.as_ref().expect("the key opens the card");
+    assert_eq!(card.demos.len(), 16);
+    assert_eq!(card.full_demos.len(), card.demos.len());
+    assert_eq!(
+        card.full_demos.iter().filter(|&&full| !full).count(),
+        7,
+        "the first seven rows are the single-machine sketches"
+    );
+    assert!(
+        card.full_demos[7..].iter().all(|&full| full),
+        "the nine arranged songs are all full-song demos"
+    );
 }

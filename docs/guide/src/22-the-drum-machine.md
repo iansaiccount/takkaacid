@@ -150,10 +150,11 @@ repository records where every sample in the three that ship came from and that 
 under the `DEMOS` chip — **Slow Acid**, **Hard Techno Acid**, **Blues**, **Rock**, **Funk**, **Acid Jazz**, **Fast Acid**,
 **Feeling Love**, **Stay**, **Bookem**, **Tabla Trance**, **Italo Rave**, **Canon in D**, **Bristol Rain**, **Velvet Soul**
 and **Made to Love**.
-On a drum machine a click
-loads that demo's **drum bank** instead of a song: eight grooves into `A1` to `A8`, at the demo's shuffle and the tempo
-the session already has, with this machine's kit and the session's name left alone. The acid line and its drums are two
-halves of one variation, and a later round is where one gesture loads both.
+On a drum machine the seven
+single-machine sketch rows load that demo's **drum bank** instead of a line or song: eight grooves into `A1` to `A8`, at
+the demo's shuffle and the tempo the session already has, with this machine's kit and the session's name left alone. A
+full-song row loads its whole rack and timeline here too, replacing the session's machines and the drum machine with the
+song's own. The acid line and its drums are two halves of one variation, and a later round is where one gesture loads both.
 
 A drum bank is patterns, not a song. The grooves last the session — a save writes whichever machines are in the rack
 ([`18-a-rack-of-devices`](18-a-rack-of-devices.md)) — and the session's tempo stays where the player left it, because the

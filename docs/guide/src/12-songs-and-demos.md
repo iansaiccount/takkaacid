@@ -132,13 +132,15 @@ whole rack and timeline as that new song and selects the `SONG` source too; Ital
 that new song and selects the `SONG` source; Canon in D loads its whole rack and timeline as that new song and selects the
 `SONG` source; Bristol Rain loads its whole rack and timeline as that new song and selects the `SONG` source; Velvet Soul
 loads its whole rack and timeline as that new song and selects the `SONG` source; Made to Love loads its whole rack and
-timeline as that new song and selects the `SONG` source as well, so pick any of the nine on any face except a drum machine
-and press `PLAY` to hear the full arrangement.
+timeline as that new song and selects the `SONG` source as well, so pick any of the nine on any face, including a drum
+machine, and press `PLAY` to hear the full arrangement.
 
-On a drum machine the same sixteen rows load that demo's **drum bank** instead: eight grooves into `A1` to `A8`, at the demo's
-shuffle and the tempo the session already has, with that machine's kit and the session's name left exactly as they were. The
-tempo is the whole rack's — one cell, every machine on it — so loading a bank leaves it alone and the 303s beside it stay
-where they were. A drum bank is patterns, not a song — nothing is renamed and no sound is loaded with it.
+On a drum machine the seven sketch rows load that demo's **drum bank** instead: eight grooves into `A1` to `A8`, at the
+demo's shuffle and the tempo the session already has, with that machine's kit and the session's name left exactly as they
+were. The tempo is the whole rack's — one cell, every machine on it — so loading a bank leaves it alone and the 303s beside
+it stay where they were. A drum bank is patterns, not a song — nothing is renamed and no sound is loaded with it. A full-song
+row is the exception on that face too: it loads its whole rack and timeline as a new song, replacing the session's machines
+and the drum machine with the song's own.
 On a **PolySampler** a sketch row loads that demo's line and bank, converting its patterns into notes so the roll opens on the
 phrase rather than silence ([`27-the-poly-sampler`](27-the-poly-sampler.md)); Feeling Love, Stay, Bookem, Tabla Trance, Italo
 Rave, Canon in D, Bristol Rain, Velvet Soul and Made to Love take the whole-rack path instead.

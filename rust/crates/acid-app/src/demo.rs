@@ -4066,6 +4066,8 @@ fn bookem() -> Demo {
         0.68,
     );
     bass_device.texzy.patch = Some("SUB BASS".to_string());
+    // SUB BASS is ALGO 8 (`patch.algorithm == 7`); a saved `algo` of 0 is an explicit ALGO 1 override, so keep it in step.
+    bass_device.texzy.algo = 7;
     bass_device.knobs.cutoff = 0.62;
     bass_device.knobs.resonance = 0.12;
     bass_device.mix = strip_mix(
@@ -5797,6 +5799,8 @@ fn tabla_trance() -> Demo {
         0.66,
     );
     bass_device.texzy.patch = Some("SUB BASS".to_string());
+    // SUB BASS is ALGO 8 (`patch.algorithm == 7`); a saved `algo` of 0 is an explicit ALGO 1 override, so keep it in step.
+    bass_device.texzy.algo = 7;
     bass_device.knobs.cutoff = 0.62;
     bass_device.knobs.resonance = 0.12;
     bass_device.mix = strip_mix(
@@ -15379,6 +15383,29 @@ mod tests {
     }
 
     #[test]
+    fn bookem_deep_bass_keeps_sub_bass_algo_eight_after_load() {
+        let demo = &songs()[9];
+        assert_eq!(
+            demo.state.devices[1].texzy.patch.as_deref(),
+            Some("SUB BASS")
+        );
+        assert_eq!(
+            demo.state.devices[1].texzy.algo, 7,
+            "SUB BASS is ALGO 8, stored 0-based as 7"
+        );
+        let mut rack = Rack::from_saved(&crate::persist::SavedState::default());
+        demo.load_into(&mut rack);
+        let state = &rack.devices()[1].state;
+        assert!(crate::texzy_banks::fill_if_silent_with(state, &[]));
+        assert_eq!(
+            state.texzy_algo(),
+            7,
+            "the saved ALGO 8 overrides the SUB BASS patch instead of loading ALGO 1"
+        );
+        assert_eq!(state.texzy_patch().expect("SUB BASS resolves").algorithm, 7);
+    }
+
+    #[test]
     fn tabla_trance_is_a_six_machine_indian_fusion_song_at_132_bpm() {
         let demo = &songs()[10];
         assert_eq!(demo.name, "Tabla Trance");
@@ -16069,6 +16096,29 @@ mod tests {
             devices[5].chopper.break_name.as_deref(),
             Some("indian-slope")
         );
+    }
+
+    #[test]
+    fn tabla_trance_sub_bass_keeps_sub_bass_algo_eight_after_load() {
+        let demo = &songs()[10];
+        assert_eq!(
+            demo.state.devices[4].texzy.patch.as_deref(),
+            Some("SUB BASS")
+        );
+        assert_eq!(
+            demo.state.devices[4].texzy.algo, 7,
+            "SUB BASS is ALGO 8, stored 0-based as 7"
+        );
+        let mut rack = Rack::from_saved(&crate::persist::SavedState::default());
+        demo.load_into(&mut rack);
+        let state = &rack.devices()[4].state;
+        assert!(crate::texzy_banks::fill_if_silent_with(state, &[]));
+        assert_eq!(
+            state.texzy_algo(),
+            7,
+            "the saved ALGO 8 overrides the SUB BASS patch instead of loading ALGO 1"
+        );
+        assert_eq!(state.texzy_patch().expect("SUB BASS resolves").algorithm, 7);
     }
 
     #[test]

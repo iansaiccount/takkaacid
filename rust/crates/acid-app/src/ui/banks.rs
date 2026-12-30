@@ -32,6 +32,10 @@ pub struct Banks {
     /// and the sixteen names are the same on either face, because they are the same demos: a 303 loads the song, a drum
     /// machine the groove it is played over.
     pub demos: Vec<String>,
+    /// Whether each row in `demos` is a full-song document rather than a single-machine sketch, in the same order. A
+    /// full-song demo loads its whole rack and timeline from any face, including a drum machine; fakes leave this empty,
+    /// which reads as a sketch.
+    pub full_demos: Vec<bool>,
     /// The row whose load has been clicked once while the session was unsaved: loading again replaces it. Replacing work
     /// that is not on disk takes two clicks, like deleting a file.
     pub load_armed: Option<String>,
@@ -196,13 +200,19 @@ impl Kind {
         Some((delete, request))
     }
 
-    /// What a row of this kind says while a click would replace work, and the line the card says in its message slot. A demo
-    /// asks the device's kind, because a 303 replaces the session and a drum machine only that device's grid.
-    fn guard(self, device: crate::device::DeviceKind) -> (&'static str, &'static str) {
+    /// What a row of this kind says while a click would replace work, and the line the card says in its message slot. A
+    /// sketch demo asks the device's kind, because a 303 replaces the session and a drum machine only that device's grid;
+    /// a full-song demo replaces the session from any face.
+    fn guard(
+        self,
+        device: crate::device::DeviceKind,
+        full_demo: bool,
+    ) -> (&'static str, &'static str) {
         match self {
             Kind::Song => (REPLACE_SESSION, REPLACE_SESSION),
             Kind::Bank => (BANK_ROW_HINT, REPLACE_BANK),
             Kind::Rack => (RACK_ROW_HINT, REPLACE_RACK),
+            Kind::Demo if full_demo => (REPLACE_HINT, REPLACE_SESSION),
             Kind::Demo => (armed_hint(device), guard_message(device)),
         }
     }
@@ -532,7 +542,8 @@ pub fn paint(
     for (n, row) in list.iter().skip(top).take(visible).enumerate() {
         let key = arm_key(row.kind, row.index, &row.name);
         let armed = songs.load_armed.as_deref() == Some(key.as_str());
-        let (hint, message) = row.kind.guard(kind);
+        let full_demo = songs.full_demos.get(row.index).copied().unwrap_or(false);
+        let (hint, message) = row.kind.guard(kind, full_demo);
         if load_row(
             ui,
             &row.kind.row_id(row.index),
@@ -930,11 +941,11 @@ pub(super) fn heading(ui: &mut Ui, scale: f32, title: &str, at: egui::Pos2) {
 }
 
 /// What a demo row says once its first click has been spent, per machine: on a 303 a second click throws the session away
-/// and loads a song, and on a drum machine it replaces that device's eight patterns and nothing else. A sentence a player
-/// reads, so it says which — the word `session` on a drum face was the wrong one.
+/// and loads a song, and on a drum machine a sketch replaces that device's eight patterns and nothing else. A sentence a
+/// player reads, so it says which — the word `session` on a drum face was the wrong one.
 fn armed_hint(kind: crate::device::DeviceKind) -> &'static str {
     match kind {
-        crate::device::DeviceKind::Acid => "click again to replace",
+        crate::device::DeviceKind::Acid => REPLACE_HINT,
         crate::device::DeviceKind::Drums => "click again to replace the grid",
         // A sampler plays the same `Pattern` a 303 does — a line, not a grid — so its rows say what an acid's do.
         crate::device::DeviceKind::Sampler
@@ -945,7 +956,7 @@ fn armed_hint(kind: crate::device::DeviceKind) -> &'static str {
         | crate::device::DeviceKind::Ceazy
         | crate::device::DeviceKind::Corgy
         | crate::device::DeviceKind::RePlayer
-        | crate::device::DeviceKind::Chopper => "click again to replace",
+        | crate::device::DeviceKind::Chopper => REPLACE_HINT,
     }
 }
 
@@ -953,7 +964,7 @@ fn armed_hint(kind: crate::device::DeviceKind) -> &'static str {
 /// in the card's message slot rather than across the row.
 fn guard_message(kind: crate::device::DeviceKind) -> &'static str {
     match kind {
-        crate::device::DeviceKind::Acid => "unsaved session: click again to replace it",
+        crate::device::DeviceKind::Acid => REPLACE_SESSION,
         crate::device::DeviceKind::Drums => "unsaved: click again to replace this machine's grid",
         crate::device::DeviceKind::Sampler
         | crate::device::DeviceKind::PolySampler
@@ -963,12 +974,16 @@ fn guard_message(kind: crate::device::DeviceKind) -> &'static str {
         | crate::device::DeviceKind::Ceazy
         | crate::device::DeviceKind::Corgy
         | crate::device::DeviceKind::RePlayer
-        | crate::device::DeviceKind::Chopper => "unsaved session: click again to replace it",
+        | crate::device::DeviceKind::Chopper => REPLACE_SESSION,
     }
 }
 
-/// What a song row says while its load would replace the session: a song is a session on either face, so this one does not
-/// ask the device's kind.
+/// What a row says while a load would replace the session: a song, or a full-song demo, replaces the session on any face,
+/// so this one does not ask the device's kind.
+const REPLACE_HINT: &str = "click again to replace";
+
+/// The line under the card when a guarded load would replace the session: the same rule as [`REPLACE_HINT`], said in the
+/// card's message slot.
 const REPLACE_SESSION: &str = "unsaved session: click again to replace it";
 
 /// The line under the card when a guarded bank load spent its first click: a bank replaces the selected device's whole bank on
@@ -1100,6 +1115,19 @@ mod tests {
         assert!(
             guard_message(DeviceKind::Drums).contains("grid"),
             "the drum face's warning has to name what a click replaces"
+        );
+        assert_eq!(
+            Kind::Demo.guard(DeviceKind::Drums, true),
+            (REPLACE_HINT, REPLACE_SESSION),
+            "a full-song demo replaces the session even on a drum face"
+        );
+        assert_eq!(
+            Kind::Demo.guard(DeviceKind::Drums, false),
+            (
+                armed_hint(DeviceKind::Drums),
+                guard_message(DeviceKind::Drums)
+            ),
+            "a sketch demo still replaces the drum machine's grid"
         );
 
         // Written out, so a third kind has to decide here rather than inherit one of the two sentences.

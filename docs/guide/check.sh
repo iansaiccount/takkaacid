@@ -1402,12 +1402,13 @@ for fact in \
   'Bristol Rain loads its whole rack and timeline as that new song' \
   'Velvet Soul loads its whole rack and timeline as that new song' \
   'Made to Love loads its whole rack and timeline as that new song' \
-  'pick any of the nine on any face except a drum machine' \
+  'pick any of the nine on any face, including a drum machine' \
+  'A full-song row is the exception on that face too' \
   'Feeling Love, Stay, Bookem, Tabla Trance, Italo Rave, Canon in D, Bristol Rain, Velvet Soul and Made to Love take the whole-rack path instead' \
   'about three minutes forty-two seconds' \
   '104 BPM in B Dorian' \
   'funk bass, funky drums, clavinet, Rhodes and horn section' \
-  'the same sixteen rows' \
+  'the seven sketch rows load that demo' \
   'the same sixteen demo names' \
   'self-authored 41-program starter bank' \
   '`RAVE PIANO`' \
@@ -1445,6 +1446,8 @@ gone 'same eleven rows' "the guide still counts eleven demo rows"
 gone 'same eleven demo names' "the guide still counts eleven demo names"
 gone 'one of the eleven' "the guide still counts eleven demos"
 gone 'pick any of the four' "the guide counts only four full-rack songs"
+gone 'on any face except a drum machine' "the guide says full-song demos cannot load on a drum machine"
+gone 'the same sixteen rows' "the guide says all sixteen demo rows load as drum banks"
 gone 'Feeling Love, Stay, Bookem and Tabla Trance take the whole-rack path instead' "the guide lists only four full-rack songs"
 gone 'seventeen' "the guide counts a stale seventeen"
 echo "guide: ok"

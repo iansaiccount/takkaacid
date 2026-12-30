@@ -75,4 +75,32 @@ energetic:
 
 ## Progress
 
-- [ ] Plan written; implementation pending.
+- [x] Plan written; implementation pending.
+- [x] Task 1 complete (this commit):
+  - Bookem `DEEP BASS` (`devices[1]`, `SUB BASS`) now sets `texzy.algo = 7` (stored 0-based value for ALGO 8; `TEXZY_ALGO_COUNT == 8`,
+    UI shows value+1). Tabla Trance's `SUB BASS` (`devices[4]`) had the same latent `algo = 0` override over the patch's
+    native algorithm 7, so it now sets `texzy.algo = 7` too. Added `demo::tests::bookem_deep_bass_keeps_sub_bass_algo_eight_after_load`
+    and `tabla_trance_sub_bass_keeps_sub_bass_algo_eight_after_load`, asserting the saved field is 7 and that after
+    `load_into` + `texzy_banks::fill_if_silent_with` the resolved device reports `texzy_algo() == 7` and the patch's
+    `algorithm == 7`; existing Bookem patch resolution test still passes.
+  - `song::clear_song_data` now resets `rack.song_runtime()` source to `PlaybackSource::Pattern` and says so in its doc
+    comment; `tests/song_record.rs::clear_song_data_returns_playback_to_the_pattern_source` proves Song -> clear -> Pattern.
+  - `main.rs` `Request::LoadDemo` resolves the demo first and routes `demo.is_full_song()` through the full-song loader
+    before the device-kind match, from any face including Drums; the full-song body (confirm_replace, song_edit cancel,
+    cancel_patch_draft, `demo.load_into`, close_device_card, pattern_swap::adopt, pending_patterns clear,
+    after_document_load, kit_wanted/load_wanted_kits, new name/file/bank_file/rack_file/card/dirty/tooltips/autosave/eco)
+    stays in one place. Only the seven sketches reach the kind match: Drums takes `load_drum_bank`, other kinds take the
+    sketch bank/line path.
+  - `ui::banks::Banks` gained `full_demos: Vec<bool>`, filled by `ui::mod::open_banks` from `demo::songs()`; `Kind::Demo`
+    guard uses session wording (`REPLACE_HINT` / `REPLACE_SESSION`) when `full_demos.get(row.index)` is true and keeps the
+    per-device guard otherwise. Tests: `songs_live.rs::a_full_song_demo_row_on_a_drum_machine_warns_about_the_session_not_the_grid`
+    (sketch row still grid, full-song row session) and `the_card_marks_which_demo_rows_are_full_songs`, plus the banks unit
+    guard check; existing fakes with empty `full_demos` still compile and pass.
+  - Guide updated: `12-songs-and-demos.md` says the nine full songs load on any face including a drum machine, and the
+    seven sketch rows load the drum bank on a drum machine while a full-song row loads its whole rack/timeline there too;
+    `22-the-drum-machine.md` says the same for its demos section. `check.sh` Phase 69 pins now require the new wording
+    (`pick any of the nine on any face, including a drum machine`, `A full-song row is the exception on that face too`,
+    `the seven sketch rows load that demo`), with `gone` guards for `on any face except a drum machine` and
+    `the same sixteen rows`.
+  - Validation: `cd rust && cargo nextest run --workspace` 3257 passed, 1 skipped; `cargo clippy --workspace --all-targets
+    -- -D warnings` clean; `cargo fmt --check` clean; `./docs/guide/check.sh` `guide: ok`. No app or Xvfb started.
