@@ -115,15 +115,16 @@ volume/pan/EffectKnob; sitar volume/send/EffectKnob; tanpura volume/send; clip e
 
 **Files:** `rust/crates/acid-app/src/corgy_patches.rs`, `rust/crates/acid-app/tests/corgy_patches.rs`,
 `rust/crates/acid-app/tests/corgy_banks.rs`, `rust/crates/acid-app/src/demo_render.rs`,
-`rust/crates/acid-app/tests/demo_levels.rs`, `docs/guide/src/38-the-corgy.md`, `docs/guide/src/20-reference.md`,
-`docs/guide/check.sh`.
+`rust/crates/acid-app/tests/demo_levels.rs`, `rust/crates/acid-app/corgy_banks/CREDITS.md`,
+`docs/guide/src/38-the-corgy.md`, `docs/guide/src/20-reference.md`, `docs/guide/check.sh`.
 
-- Add `SITAR`, `TABLA BAY`, `TABLA DAY`, `TANPURA` to TakkaCorgy; bump `CORGY_COUNT` 32→36 and update tests/docs/check
-  pins (`32-program starter bank` → `36-program starter bank`, mention new presets).
-- In `demo_render::resolve_demo_devices`, call `persist::fill_chopper_breaks(rack, SAMPLE_RATE, Path::new(""))` so
+- [x] Add `SITAR`, `TABLA BAY`, `TABLA DAY`, `TANPURA` to TakkaCorgy; bump `CORGY_COUNT` 32→36 and update
+  tests/docs/check pins (`32-program starter bank` → `36-program starter bank`, mention new presets); update the
+  program count and Indian names in `corgy_banks/CREDITS.md`.
+- [x] In `demo_render::resolve_demo_devices`, call `persist::fill_chopper_breaks(rack, SAMPLE_RATE, Path::new(""))` so
   factory breaks decode during arranged renders; add a test proving a synthetic/chopper arrangement is audible with a
   factory break loaded.
-- Run targeted tests/gates; commit.
+- [x] Run targeted tests/gates; commit.
 
 ### Task 2: Author Bookem
 
@@ -170,4 +171,21 @@ this plan.
 
 ## Progress
 
-- [ ] Plan written; implementation pending.
+- [x] Plan written.
+- [x] Task 1 complete (`65dc56b`): added four self-authored `TakkaCorgy` voices after the unchanged first 32 —
+  `SITAR` (`Sitar1`, plucked amp envelope, VDF bite, vibrato, velocity), `TABLA BAY` (`CongaLow`, short mono low
+  stroke), `TABLA DAY` (`CongaHigh` + `Clave` up an octave, short bright mono stroke, higher velocity sensitivity)
+  and `TANPURA` (`Strings` + `KotoTrem` a fifth apart, slow attack, high sustain, long release, gentle vibrato);
+  `CORGY_COUNT` is 36 and all 36 programs remain distinct valid M1-layout data.
+- `demo_render::resolve_demo_devices` now calls `persist::fill_chopper_breaks(rack, SAMPLE_RATE, Path::new(""))`
+  (asserting no notices) so full-song renders decode factory breaks (`dnb-174`, `indian-slope`); non-CHOPPER devices
+  are skipped by `fill_chopper_breaks`. Added `synthetic_chopper_song` and
+  `a_full_song_with_a_chopper_renders_its_factory_break_audibly` in `tests/demo_levels.rs`, proving a CHOPPER-only
+  four-bar arrangement naming `dnb-174` renders every bar above `AUDIBLE_RMS`.
+- Tests/docs updated: `tests/corgy_patches.rs` 36-name count and
+  `the_indian_voices_use_their_multisounds_and_envelopes`; `tests/corgy_banks.rs` 36 voices plus the four names;
+  `docs/guide/src/38-the-corgy.md`, `20-reference.md`, `check.sh` (`36-program starter bank`, `SITAR`/`TABLA BAY`/
+  `TABLA DAY`/`TANPURA` pins, retired 32-program gone guards), and `corgy_banks/CREDITS.md`.
+- Gates: `cargo nextest run --workspace` 3190 passed, 1 skipped; `cargo clippy --workspace --all-targets -- -D warnings`
+  clean; `cargo fmt --check` clean; `./docs/guide/check.sh` `guide: ok`. No screenshots or WAVs were generated and no
+  app/Xvfb was launched.
