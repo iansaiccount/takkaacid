@@ -230,4 +230,27 @@ unchanged.
     (1 skipped), including both `demo_levels` full-song render/audibility tests; `cargo clippy --workspace
     --all-targets -- -D warnings` green; `cargo fmt --check` green; `./docs/guide/check.sh` ok. Remaining tasks
     (Bookem/Tabla Trance, other full songs, cross-song contract/docs/review) are untouched by this task.
-- [ ] Plan written; implementation pending (Tasks 2-4 remaining).
+- [x] **Task 2 — Bookem and Tabla Trance.** Reworked both songs to the effect-led, volume-restrained design and added
+  drop-ending fills.
+  - Bookem: Master lane now `0.80..=0.95` (range `0.15`), with the build assertions still lifting master and break
+    cutoff. Removed every track Volume lane (including the break's `0.46..0.82`), kept/widened the break and bass
+    cutoff arcs, and added resonance/envmod, compressor ratio, drive, chorus depth, delay feedback and per-track
+    reverb/delay send sweeps plus rack reverb SIZE/DAMP/PRE-DLY and delay FDBK/TONE. Widened and re-targeted the
+    break, pad, Rhodes and lead clip envelopes to unshadowed effect knobs (break release, chorus/delay tone); the bass
+    Pan envelope stays subtle. Drops 32-47, 64-79 and 120-135 now end on CHOPPER roll build/fill pairs (slots 12/7,
+    14/7, 12/7); bass, pad, Rhodes and lead forms, final bar 159 resolve, all 16 chopper slots and the `DEEP BASS`
+    algo/key/progression/lead identity are untouched.
+  - Tabla Trance: Master lane now `0.80..=0.95` (range `0.15`) with build assertions intact. Removed the wide Volume
+    lanes on the bayan, tabla dayan, break and all other tracks; tabla/break tracks now move through compressor
+    threshold/release, reverb size/damp, reverb/delay sends, pan trims, chorus depth/tone, sitar delay feedback and
+    extra global sends; bass and break have widened cutoff/resonance/envmod and compressor/delay/chorus motion; rack
+    reverb SIZE/DAMP and delay FDBK/TONE sweeps added. All six clip envelopes widened and unshadowed (dayan/bayan
+    compressor knobs, sitar/tanpura chorus tone, break release, bass subtle pan). Each drop ends on a dense dayan roll
+    fill (slots 13 then 7) and a CHOPPER roll build/fill (slots 7/12); all 16 bank slots used on every lane and the
+    final-bar D resolve and chopper thinning are unchanged.
+  - Tests: updated both `*_automation_and_clip_envelopes_are_valid` tests for the new effect-led targets, master
+    range, no/light drum/percussion/break Volume, unshadowed clip envelopes and clip-range rules; added drop-ending
+    fill assertions to both arrangement tests. `cd rust && cargo nextest run -p acid-app` 2510 passed (1 skipped),
+    including the full-length `demo_levels` render tests for Bookem and Tabla Trance; `cargo clippy --workspace
+    --all-targets -- -D warnings` green; `cargo fmt --check` green; `./docs/guide/check.sh` ok.
+- [ ] Plan written; implementation pending (Tasks 3-4 remaining).
