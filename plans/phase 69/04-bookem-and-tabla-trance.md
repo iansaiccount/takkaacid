@@ -159,15 +159,15 @@ volume/pan/EffectKnob; sitar volume/send/EffectKnob; tanpura volume/send; clip e
 `.agents/skills/takkaacid-song/SKILL.md`, `docs/guide/src/img/banks-card.png`, `docs/guide/src/img/README.md`,
 this plan.
 
-- Update guide for eleven demos and Bookem/Tabla Trance descriptions (tempos, bars, devices, five/six lanes, load as
+- [x] Update guide for eleven demos and Bookem/Tabla Trance descriptions (tempos, bars, devices, five/six lanes, load as
   `New song` + `SONG` source); update drum page demo names and CORGY docs if not already done; update `check.sh` pins
   (11 demos, names, Bookem/Tabla Trance facts, retired 9/10-demo gone guards, CORGY 36-program fact).
-- Update `EAR_TESTING.md` (11 demos, Bookem/Tabla Trance rows, `bookem-song.wav`, `tabla-trance-song.wav`, 25 WAVs
+- [x] Update `EAR_TESTING.md` (11 demos, Bookem/Tabla Trance rows, `bookem-song.wav`, `tabla-trance-song.wav`, 25 WAVs
   total), `README.md`, and skill worked examples.
-- Retake `banks-card.png` on fresh Xvfb/data dir showing eleven demo rows ending in Tabla Trance; update `img/README.md`
+- [x] Retake `banks-card.png` on fresh Xvfb/data dir showing eleven demo rows ending in Tabla Trance; update `img/README.md`
   session bullet and row; kill exact PIDs.
-- Run all gates and `./docs/guide/check.sh`; record measurements/commits in Progress; independent review; fix findings;
-  final gates/cleanup.
+- [x] Run all gates and `./docs/guide/check.sh`; record measurements/commits in Progress; final gates/cleanup.
+- [ ] Independent review; fix findings.
 
 ## Progress
 
@@ -240,3 +240,29 @@ this plan.
 - Task 3 gates: `cargo nextest run --workspace` 3206 passed, 1 skipped; `cargo clippy --workspace --all-targets -- -D
   warnings` clean; `cargo fmt --check` clean; `./docs/guide/check.sh` `guide: ok`. Earcheck wrote only git-ignored WAVs
   under `rust/earcheck/demos/`; none committed and no app/Xvfb launched.
+- [x] Task 4 complete (`b334eb96` plus this progress record): updated the guide for eleven demos and the four full-rack
+  songs — `01-what-it-is.md` (eleven demo songs), `12-songs-and-demos.md` (eleven demos, Bookem 174 BPM/160-bar
+  atmospheric drum and bass with five devices and the CHOPPER `dnb-174` break, Tabla Trance 132 BPM/128-bar
+  Indian-fusion with six devices, CORGY `TABLA BAY`/`TABLA DAY`/`SITAR`/`TANPURA` presets, TEXZY sub bass and CHOPPER
+  `indian-slope`, both loading as `New song` with the `SONG` source, `the same eleven rows` drum-bank path and
+  PolySampler whole-rack list), and `22-the-drum-machine.md` (the same eleven demo names). `38-the-corgy.md` and
+  `20-reference.md` were already updated for the 36-program bank in Task 1 and remain consistent.
+- `docs/guide/check.sh` Phase 69 pins now require eleven demos, all four full songs, 5/6 devices, 160/128-bar timelines,
+  the 3:41/3:53 durations, `dnb-174`/`indian-slope`, the four CORGY presets, both whole-rack load sentences and the
+  PolySampler whole-rack path, with `gone` guards for retired seven-, eight-, nine-, ten- and seventeen-demo counts
+  (all literal matches verified against the flattened book).
+- `EAR_TESTING.md` now lists eleven demos, Bookem and Tabla Trance rows, `bookem-song.wav` and `tabla-trance-song.wav`,
+  25 WAVs total (21 sketch takes plus 4 full-song takes), and says the `demo_levels` pins cover all four full songs.
+  `README.md`'s demo summary lists eleven demos and describes both new songs; `.agents/skills/takkaacid-song/SKILL.md`
+  names Bookem and Tabla Trance as the third worked example and records that new sample sounds ship as presets (CORGY
+  programs, chopper factory breaks).
+- Screenshot: retook `docs/guide/src/img/banks-card.png` (1960x1340, 74250 bytes) on a fresh
+  `Xvfb :172 -screen 0 2000x1400x24` (`getdisplaygeometry` `2000 1400`, window `1960x1340`) with fresh empty
+  `TAKKA_ACID_DATA_DIR=/tmp/takka-guide-69-11-banks`, `WINIT_X11_SCALE_FACTOR=2` software GL. Waited for the window to
+  be ready, clicked `BANKS` at 162,1266, waited, parked the pointer at 1990,1390 and grabbed with `import -window`
+  uncropped; the image shows eleven DEMO rows ending in Tabla Trance. Updated `img/README.md` with the phase-69.04
+  session bullet and the `img/banks-card.png` row, and corrected the phase-6 note's demo count. The debug app and
+  `Xvfb :172` were killed by exact PID and `pgrep` confirmed no `takka-acid` or `Xvfb` remained.
+- Task 4 gates: `cargo nextest run --workspace` 3206 passed, 1 skipped; `cargo clippy --workspace --all-targets -- -D
+  warnings` clean; `cargo fmt --check` clean; `./docs/guide/check.sh` `guide: ok`. No generated WAVs or temporary files
+  are tracked. Independent review is not yet run and is the remaining Task 4 item.
