@@ -13,6 +13,7 @@ use acid_core::drums::Drum;
 use acid_core::pattern::{Grid, PATTERN_SLOTS, Pattern, Step};
 use acid_core::pitch::Pitch;
 
+use crate::device::DeviceKind;
 use crate::persist::{Knobs, SAVE_VERSION, SavedState};
 
 /// One demo: the name the card shows, the song it loads, and the drum machine's version of it.
@@ -23,6 +24,16 @@ pub struct Demo {
     /// grooves travel with the name, so a drum bank cannot be listed under a demo that has none, and a groove cannot outlive
     /// the demo it was written for.
     pub drums: [Pattern; 8],
+}
+
+impl Demo {
+    /// Whether this demo is a whole arranged rack rather than a single machine's sketch.
+    ///
+    /// The seven sketches carry one device and no arrangement; a full song carries its devices and its timeline, so
+    /// having tracks is the one fact that separates the two loads.
+    pub fn is_full_song(&self) -> bool {
+        !self.state.arrangement.tracks.is_empty()
+    }
 }
 
 /// Every demo, in the order the card lists them.
@@ -69,12 +80,30 @@ fn bank_of(drums: &[Pattern; 8]) -> PatternBank {
 /// `DeviceKind::Drums` arm and nowhere else.
 pub fn load_drum_bank(rack: &mut crate::device::Rack, index: usize) -> Option<&'static str> {
     let demo = songs().into_iter().nth(index)?;
+    apply_drum_bank(rack, &demo);
+    Some(demo.name)
+}
+
+/// Put one demo's drum bank on the rack's selected drum machine: its eight banks and its shuffle.
+fn apply_drum_bank(rack: &mut crate::device::Rack, demo: &Demo) {
     let device = rack.device_mut();
     device.load_bank(bank_of(&demo.drums));
     // The shuffle is the device's own, like the 303's — a song sets it from the same field — and a drum machine is built
-    // at 0.0, so without this the blues demo arrives straight rather than as the shuffle it was written to be.
-    device.state.swing.set(demo.state.devices[0].swing);
-    Some(demo.name)
+    // at 0.0, so without this the blues demo arrives straight rather than as the shuffle it was written to be. A full
+    // song carries a drum machine of its own, whose shuffle is the one the grooves were written for; the sketches carry
+    // only the 303, so their first device's swing is still the answer.
+    device.state.swing.set(demo_drum_swing(&demo.state));
+}
+
+/// The shuffle a demo's drum grooves arrive with: the drum machine's own when the document has one, else the first
+/// device's.
+fn demo_drum_swing(state: &SavedState) -> f32 {
+    state
+        .devices
+        .iter()
+        .find(|device| matches!(DeviceKind::from_name(&device.kind), Some(DeviceKind::Drums)))
+        .or_else(|| state.devices.first())
+        .map_or(0.0, |device| device.swing)
 }
 
 /// What a first run opens on: the slow acid demo, already carrying the name a new song starts with.
@@ -766,6 +795,8 @@ fn fast_acid() -> Demo {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::device::Rack;
+    use crate::persist::SavedDevice;
     use acid_core::pitch::{NOTE_HIGH, NOTE_LOW, step_midi};
     use acid_core::timing::{MAX_BPM, MIN_BPM};
 
@@ -888,5 +919,78 @@ mod tests {
             "the seed is the first demo"
         );
         assert_eq!(songs()[0].name, "Slow Acid");
+    }
+
+    #[test]
+    fn the_seven_sketches_are_not_full_songs_and_an_arranged_state_is() {
+        for demo in songs() {
+            assert!(
+                !demo.is_full_song(),
+                "{} is a single-machine sketch, not a full song",
+                demo.name
+            );
+        }
+        // A state with a timeline track is a full song even before Feeling Love exists.
+        let mut state = SavedState::default();
+        state
+            .arrangement
+            .tracks
+            .push(crate::arrangement::TrackArrangement {
+                device: 1,
+                ..Default::default()
+            });
+        let demo = Demo {
+            name: "Synthetic full song",
+            state,
+            drums: std::array::from_fn(|_| Pattern::empty()),
+        };
+        assert!(demo.is_full_song());
+    }
+
+    #[test]
+    fn a_drum_bank_takes_the_drum_machines_shuffle_when_the_document_has_one() {
+        let mut state = SavedState::default();
+        state.devices[0].swing = 0.12;
+        state.devices.push(SavedDevice {
+            number: 2,
+            name: "DRUMS 2".to_string(),
+            kind: DeviceKind::Drums.name().to_string(),
+            swing: 0.35,
+            ..SavedDevice::default()
+        });
+        let mut drums = [Pattern::empty(); 8];
+        drums[0] = *songs()[0].state.devices[0].bank.get(0);
+        let demo = Demo {
+            name: "Synthetic full song",
+            state,
+            drums,
+        };
+        let mut rack = Rack::from_saved(&demo.state);
+        assert!(rack.select(1), "the drum machine is the second device");
+
+        apply_drum_bank(&mut rack, &demo);
+
+        assert_eq!(
+            rack.device().state.snapshot().swing,
+            0.35,
+            "the drum machine's shuffle wins over the first device's"
+        );
+        assert_eq!(rack.device().bank.get(0), &drums[0]);
+    }
+
+    #[test]
+    fn a_drum_bank_without_a_drum_machine_falls_back_to_the_first_device_swing() {
+        let mut state = SavedState::default();
+        state.devices[0].swing = 0.27;
+        let demo = Demo {
+            name: "Synthetic sketch",
+            state,
+            drums: std::array::from_fn(|_| Pattern::empty()),
+        };
+        let mut rack = Rack::from_saved(&demo.state);
+
+        apply_drum_bank(&mut rack, &demo);
+
+        assert_eq!(rack.device().state.snapshot().swing, 0.27);
     }
 }

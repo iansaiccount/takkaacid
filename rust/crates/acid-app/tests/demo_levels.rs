@@ -8,8 +8,14 @@
 //! The render comes from `demo_render`, the same path `cargo run --release -p acid-app --example earcheck-demos` writes the WAVs
 //! from, so these numbers are the ones a player hears.
 
+use acid_app::arrangement::{ClipRef, Placement};
 use acid_app::demo;
 use acid_app::demo_render::{self, LEVEL_RMS, LEVEL_TOLERANCE_DB};
+use acid_app::device::{DeviceKind, Rack};
+use acid_app::persist;
+use acid_core::bank::PatternBank;
+use acid_core::drums::Drum;
+use acid_core::pattern::{Grid, PATTERN_SLOTS, Pattern, Step};
 
 /// Run `f` for every demo in parallel, re-raising the first panic unchanged. A take is an independent
 /// render, so wall time is the slowest demo rather than the sum of all seven.
@@ -181,4 +187,132 @@ fn the_band_is_one_and_a_half_db_wide() {
     assert!(!demo_render::at_level(at(1.6)), "+1.6 dB is out of band");
     assert!(demo_render::at_level(at(-1.4)), "-1.4 dB is in band");
     assert!(!demo_render::at_level(at(-1.6)), "-1.6 dB is out of band");
+}
+
+/// Bars in the synthetic full-song fixture; a real demo supplies its own arrangement.
+const FULL_SONG_BARS: u32 = 4;
+/// The fixture's tempo, in the middle of the panel's range.
+const FULL_SONG_BPM: f32 = 126.0;
+
+/// A one-bar drum groove on the sixteenth grid, with a kick on every beat and a snare on two and four.
+fn drum_bar() -> Pattern {
+    let mut steps = [Step::rest(); PATTERN_SLOTS];
+    for at in [0, 4, 8, 12] {
+        steps[at].hit(Drum::Kick, at == 0);
+    }
+    for at in [4, 12] {
+        steps[at].hit(Drum::Snare, false);
+    }
+    for at in [2, 6, 10, 14] {
+        steps[at].hit(Drum::ClosedHat, false);
+    }
+    Pattern::from_steps_in(Grid::Sixteenth, steps)
+}
+
+/// A synthetic multi-device full-song document: an acid, a drum machine naming the factory `909` kit and a Junior,
+/// arranged over four bars. This exercises the full-song seam without adding Feeling Love early.
+fn synthetic_full_song() -> demo::Demo {
+    let mut rack = Rack::from_saved(&persist::SavedState::default());
+    rack.rename(0, "BASS");
+    rack.add(DeviceKind::Drums).expect("the drum machine fits");
+    rack.add(DeviceKind::Junior).expect("the Junior fits");
+    rack.set_tempo_bpm(FULL_SONG_BPM);
+    rack.rename(1, "DISCO DRUMS");
+    rack.rename(2, "STRING PAD");
+
+    let mut drums = PatternBank::new_empty();
+    drums.replace(0, drum_bar());
+    let drum_device = rack.device_mut_at(1).expect("the drum machine");
+    drum_device.load_bank(drums);
+    let kit = acid_app::kits::factory_kit("909", demo_render::SAMPLE_RATE)
+        .expect("the factory 909 kit decodes");
+    drum_device.state.adopt_kit(kit);
+
+    let arrangement = rack.arrangement_mut();
+    for device in [1, 2, 3] {
+        arrangement
+            .track_mut_or_insert(device)
+            .placements
+            .push(Placement {
+                start_bar: 0,
+                bars: FULL_SONG_BARS,
+                clip: ClipRef::Bank(PatternBank::id_of(0)),
+            });
+    }
+    arrangement.tidy();
+
+    let mut state = persist::rack_to_saved(&rack);
+    state.bpm = FULL_SONG_BPM;
+    state.arrangement = rack.arrangement().clone();
+    let drums = std::array::from_fn(|slot| *state.devices[1].bank.get(slot));
+    demo::Demo {
+        name: "Synthetic full song",
+        state,
+        drums,
+    }
+}
+
+#[test]
+fn a_full_song_loaded_from_its_demo_restores_devices_and_arrangement() {
+    let demo = synthetic_full_song();
+    assert!(demo.is_full_song(), "the fixture is a full song");
+
+    let mut rack = Rack::from_saved(&persist::SavedState::default());
+    rack.replace_from_saved(&demo.state);
+
+    let kinds: Vec<DeviceKind> = rack.devices().iter().map(|device| device.kind()).collect();
+    assert_eq!(
+        kinds,
+        vec![DeviceKind::Acid, DeviceKind::Drums, DeviceKind::Junior],
+        "the whole rack came back"
+    );
+    let names: Vec<&str> = rack
+        .devices()
+        .iter()
+        .map(|device| device.name.as_str())
+        .collect();
+    assert_eq!(names, vec!["BASS", "DISCO DRUMS", "STRING PAD"]);
+    assert_eq!(rack.tempo_bpm(), FULL_SONG_BPM);
+    assert_eq!(rack.selected(), 0);
+    assert_eq!(rack.arrangement().end_bar(), FULL_SONG_BARS);
+    assert_eq!(rack.arrangement().tracks.len(), 3);
+    for device in [1, 2, 3] {
+        assert_eq!(
+            rack.arrangement().clip_ref_at(device, 0),
+            Some(ClipRef::Bank(PatternBank::id_of(0))),
+            "device {device} keeps its linked placement"
+        );
+    }
+    assert_eq!(*rack.devices()[1].bank.get(0), drum_bar());
+}
+
+#[test]
+fn a_full_song_demo_renders_every_arranged_bar_audibly() {
+    let demo = synthetic_full_song();
+    assert!(demo.is_full_song());
+    let bars = demo.state.arrangement.end_bar() as usize;
+    let rendered = demo_render::render_song(&demo);
+
+    assert_eq!(rendered.per_pattern.len(), bars);
+    assert_eq!(
+        rendered.samples.len(),
+        demo_render::bar_samples(demo.state.bpm) * bars,
+        "one whole bar per arrangement bar at the song's tempo"
+    );
+    assert!(
+        rendered.samples.iter().all(|sample| sample.is_finite()),
+        "the arranged take must not hold NaN or infinity"
+    );
+    for (bar, levels) in rendered.per_pattern.iter().enumerate() {
+        assert!(
+            levels.rms > demo_render::AUDIBLE_RMS,
+            "bar {} of the arranged take is silent (rms {:.5})",
+            bar,
+            levels.rms
+        );
+    }
+    assert!(
+        acid_core::analysis::rms(&rendered.samples) > demo_render::AUDIBLE_RMS,
+        "the arranged take is not silent"
+    );
 }

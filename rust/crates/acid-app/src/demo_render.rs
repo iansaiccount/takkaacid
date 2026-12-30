@@ -13,7 +13,11 @@
 //! All three go through `Mixer`, the same sum a player hears, because the 303's master gain is the mixer's strip gain: a take
 //! rendered straight from `Engine` would have no gain at all. One device at unity never reaches the ceiling, so the line take's
 //! numbers are the ones the level was set from.
+//!
+//! A full-song demo has a fourth take: [`render_song`] plays its whole arranged rack from bar 0 through the mixer, one
+//! [`Bar`] per bar of the arrangement, instead of the three eight-bar sketch takes above.
 
+use std::path::Path;
 use std::sync::Arc;
 
 use acid_core::analysis;
@@ -26,6 +30,8 @@ use crate::audio::mixer::Mixer;
 use crate::demo::Demo;
 use crate::device::{DeviceKind, Rack, Transport};
 use crate::kits;
+use crate::persist;
+use crate::song::PlaybackSource;
 
 pub const SAMPLE_RATE: f32 = 48_000.0;
 pub const BLOCK: usize = 256;
@@ -107,6 +113,72 @@ pub fn render_drums(demo: &Demo) -> Rendered {
 pub fn render_together(demo: &Demo) -> Rendered {
     let rack = rack_of(demo, false);
     render_rack(&rack, demo)
+}
+
+/// A full-song demo's whole arranged rack, played from bar 0 for `arrangement.end_bar()` bars through the mixer, one
+/// [`Bar`] per bar.
+///
+/// The machine sounds and the timeline are the document's own; only the patches, kits and samples a document names are
+/// resolved here, from the binary's catalogues, the same way `main` resolves them once the sample rate is known.
+pub fn render_song(demo: &Demo) -> Rendered {
+    let rack = Rack::from_saved(&demo.state);
+    resolve_demo_devices(&rack, &demo.state);
+    rack.publish();
+    let runtime = rack.song_runtime_arc();
+    runtime.set_source(PlaybackSource::Song);
+    runtime.publish_playhead(0);
+    rack.compile_song();
+    rack.set_transport(Transport::Playing);
+
+    let mut mixer = Mixer::new(SAMPLE_RATE, MAX_BLOCK, rack.bus(), false);
+    let mut right = vec![0.0; BLOCK];
+    let mut samples = Vec::new();
+    let mut per_bar = Vec::new();
+    for _ in 0..rack.arrangement().end_bar() {
+        let buffer = render_one_bar(demo.state.bpm, |out| {
+            mixer.render(out, &mut right[..out.len()]);
+        });
+        per_bar.push(Bar::of(&buffer));
+        samples.extend_from_slice(&buffer);
+    }
+
+    Rendered {
+        samples,
+        per_pattern: per_bar,
+    }
+}
+
+/// Give every machine in the rack the factory sound the document names. A demo is self-contained code, so no imported
+/// library is consulted: the built-in banks and the binary's own kits are the whole catalogue it has.
+fn resolve_demo_devices(rack: &Rack, state: &persist::SavedState) {
+    for device in rack.devices() {
+        let shared = &device.state;
+        kits::fill_if_silent(shared, SAMPLE_RATE);
+        crate::corgy_samples::fill_bank(shared, SAMPLE_RATE);
+        crate::fm_banks::fill_if_silent_with(shared, &[]);
+        crate::junior_banks::fill_if_silent_with(shared, &[]);
+        crate::texzy_banks::fill_if_silent_with(shared, &[]);
+        crate::ceazy_banks::fill_if_silent_with(shared, &[]);
+        crate::corgy_banks::fill_if_silent_with(shared, &[]);
+        crate::sampler_patches::fill_if_silent(shared, SAMPLE_RATE, Path::new(""), &mut Vec::new());
+    }
+    // `kits::fill_if_silent` only fills a device still on the default kit. A document naming a factory kit — `909`,
+    // `808`, `acoustic` — has its samples resolved here, as `main` does once the sample rate is known.
+    for (index, name) in persist::wanted_kits(state) {
+        let Some(device) = rack.devices().get(index) else {
+            continue;
+        };
+        let kit = if kits::is_factory(&name) {
+            kits::factory_kit(&name, SAMPLE_RATE)
+        } else if name == acid_core::drums::DEFAULT_KIT_NAME {
+            Some(acid_core::drums::default_kit())
+        } else {
+            None
+        };
+        if let Some(kit) = kit {
+            device.state.adopt_kit(kit);
+        }
+    }
 }
 
 /// A rack carrying the demo's machines — the 303 always, the drum machine unless `drums_only` — played at the demo's tempo

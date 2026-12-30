@@ -1471,43 +1471,75 @@ impl TakkaApp {
                                 }
                                 self.song_edit.cancel(&mut self.rack, &mut self.panel);
                                 self.cancel_patch_draft();
-                                {
-                                    let device = self.rack.device_mut();
-                                    persist::apply_saved(
-                                        &demo.state,
-                                        &device.state,
-                                        &mut device.bank,
+                                if demo.is_full_song() {
+                                    // A full song is the whole rack and its timeline: the document replaces the machines,
+                                    // the rack mix, the performance map and the arrangement in one load.
+                                    self.rack.replace_from_saved(&demo.state);
+                                    // The panel pointed into a rack that is gone: close the card and take slot 0.
+                                    self.panel.close_device_card();
+                                    panel_ui::pattern_swap::adopt(
+                                        &mut self.panel,
+                                        self.rack.state(),
+                                        self.rack.bank(),
                                     );
-                                    if device.state.kind.has_roll() {
-                                        convert_demo_bank(&mut device.bank, device.state.kind);
-                                        device
-                                            .state
-                                            .set_pattern(Arc::new(*device.bank.current_pattern()));
-                                        device.state.set_pattern_index(device.bank.current());
+                                    self.pending_patterns.clear();
+                                    self.after_document_load();
+                                    // Resolve the kits the document names once there is a rate to decode them at, the
+                                    // same split a song load makes.
+                                    self.kit_wanted = persist::wanted_kits(&demo.state);
+                                    if let Some(rate) = self.kit_rate {
+                                        self.load_wanted_kits(rate);
                                     }
+                                    // A demo is not a file: it arrives as a new song under a name, and nothing of it is on
+                                    // disk until the player renames and saves it.
+                                    self.panel.songs.name = Some(demo::NEW_SONG.to_string());
+                                    self.panel.songs.file = None;
+                                    self.panel.songs.bank_file = None;
+                                    self.panel.songs.rack_file = None;
+                                    self.panel.songs.card = None;
+                                    self.panel.dirty = true;
+                                    self.panel.tooltips = demo.state.tooltips;
+                                    self.panel.autosave = demo.state.autosave;
+                                    self.set_eco(demo.state.eco);
+                                } else {
+                                    {
+                                        let device = self.rack.device_mut();
+                                        persist::apply_saved(
+                                            &demo.state,
+                                            &device.state,
+                                            &mut device.bank,
+                                        );
+                                        if device.state.kind.has_roll() {
+                                            convert_demo_bank(&mut device.bank, device.state.kind);
+                                            device.state.set_pattern(Arc::new(
+                                                *device.bank.current_pattern(),
+                                            ));
+                                            device.state.set_pattern_index(device.bank.current());
+                                        }
+                                    }
+                                    acid_app::song::clear_song_data(&mut self.rack);
+                                    self.rack.set_tempo_bpm(demo.state.bpm);
+                                    panel_ui::pattern_swap::adopt(
+                                        &mut self.panel,
+                                        self.rack.state(),
+                                        self.rack.bank(),
+                                    );
+                                    self.pending_patterns.clear();
+                                    self.after_document_load();
+                                    // A demo is not a file: it arrives as a new song under a name, and nothing of it is on
+                                    // disk until the player renames and saves it.
+                                    self.panel.songs.name = Some(demo::NEW_SONG.to_string());
+                                    self.panel.songs.file = None;
+                                    // A demo is a bank too: the device's patterns are no longer a file of the player's.
+                                    self.panel.songs.bank_file = None;
+                                    // And a demo brings its own machines: the rack file is not this session's either.
+                                    self.panel.songs.rack_file = None;
+                                    self.panel.songs.card = None;
+                                    self.panel.dirty = true;
+                                    self.panel.tooltips = demo.state.tooltips;
+                                    self.panel.autosave = demo.state.autosave;
+                                    self.set_eco(demo.state.eco);
                                 }
-                                acid_app::song::clear_song_data(&mut self.rack);
-                                self.rack.set_tempo_bpm(demo.state.bpm);
-                                panel_ui::pattern_swap::adopt(
-                                    &mut self.panel,
-                                    self.rack.state(),
-                                    self.rack.bank(),
-                                );
-                                self.pending_patterns.clear();
-                                self.after_document_load();
-                                // A demo is not a file: it arrives as a new song under a name, and nothing of it is on
-                                // disk until the player renames and saves it.
-                                self.panel.songs.name = Some(demo::NEW_SONG.to_string());
-                                self.panel.songs.file = None;
-                                // A demo is a bank too: the device's patterns are no longer a file of the player's.
-                                self.panel.songs.bank_file = None;
-                                // And a demo brings its own machines: the rack file is not this session's either.
-                                self.panel.songs.rack_file = None;
-                                self.panel.songs.card = None;
-                                self.panel.dirty = true;
-                                self.panel.tooltips = demo.state.tooltips;
-                                self.panel.autosave = demo.state.autosave;
-                                self.set_eco(demo.state.eco);
                             }
                         }
                         device::DeviceKind::Drums => {
