@@ -131,13 +131,13 @@ volume/pan/EffectKnob; sitar volume/send/EffectKnob; tanpura volume/send; clip e
 **Files:** `rust/crates/acid-app/src/demo.rs`, `rust/crates/acid-app/tests/demo_levels.rs`,
 `rust/crates/acid-app/tests/drum_banks.rs`.
 
-- Append `bookem()` at index 9 with the five devices, 16-pattern banks (chopper slice patterns + synths), mix/effects,
-  160-bar layout, full automation and unshadowed clip envelopes.
-- Update demo count/name tests to 10 (Bookem index 9); `drum_banks::NAMES` append `Bookem`, out-of-range index 10.
-- Add Bookem structural tests (174 BPM, 160 bars ≈220.7s, 5 devices/patches, Chopper break `dnb-174`, 16 distinct
+- [x] Append `bookem()` at index 9 with the five devices, 16-pattern banks (chopper slice patterns + synths),
+  mix/effects, 160-bar layout, full automation and unshadowed clip envelopes.
+- [x] Update demo count/name tests to 10 (Bookem index 9); `drum_banks::NAMES` append `Bookem`, out-of-range index 10.
+- [x] Add Bookem structural tests (174 BPM, 160 bars ≈220.7s, 5 devices/patches, Chopper break `dnb-174`, 16 distinct
   audible patterns per bank, coverage/sections, automation ending at 15360, clip envelopes) and load/render tests
   (`render_song`: 160 bars, finite, strict peak < CEILING, per-bar audible, exact length).
-- Run earcheck, tune only Bookem data, commit.
+- [x] Run earcheck, tune only Bookem data, commit.
 
 ### Task 3: Author Tabla Trance
 
@@ -189,3 +189,25 @@ this plan.
 - Gates: `cargo nextest run --workspace` 3190 passed, 1 skipped; `cargo clippy --workspace --all-targets -- -D warnings`
   clean; `cargo fmt --check` clean; `./docs/guide/check.sh` `guide: ok`. No screenshots or WAVs were generated and no
   app/Xvfb was launched.
+- [x] Task 2 complete (`e997ffb`): authored Bookem as the tenth demo at index 9 — 174 BPM, 160 bars (≈3:41); five
+  devices in lane order: CHOPPER `ATMOS BREAKS` (factory `dnb-174` break from Jungle/DnB, metadata `bar_start 0.0`/
+  `bar_end 2.617`, NORM speed, repeat random and stretch off, 16 slice-trigger bars), TEXZY `DEEP BASS`/`SUB BASS`,
+  JUNIOR `ATMOS PAD`/`ROUND PAD`, CORGY `RHODES`/`RHODES EP`, CEAZY `LEAD`/`VIBE LEAD`; 16 distinct audible patterns
+  per bank (chopper slice notes MIDI 36..=51); 160-bar linked form with intro, two grooves, builds, drops, two
+  breakdowns, bridge and outro resolving on Em; full 0..=15360 automation and five unshadowed clip envelopes; all
+  enabled effects fed (chopper compressor insert + light room; bass drive + compressor inserts, dry centre; pad
+  chorus insert + large reverb send; Rhodes chorus insert + both sends; lead delay + both sends; rack reverb slot 0,
+  delay slot 1, EQ, master 0.82); eight-groove drum sidecar kept with no Drums device in the rack.
+- Bookem earcheck measurements (`cargo run --release -p acid-app --example earcheck-demos`): 221.01 s rendered
+  length (160 bars at 174 BPM, bar-quantized), overall peak 0.479, RMS 0.0499, brightness 0.108; per-bar RMS
+  0.0044–0.0999 (quietest intro bars; loudest tail of Chorus/Drop 3; final bar 0.0054), no silent or limiter-ceiling
+  bar warnings. Ending volume/master automation raised once to keep the final bar clearly above `AUDIBLE_RMS`.
+- Tests: `demo.rs` demo count 10/name order with Bookem index 9 and Bookem structural tests (174 BPM, 160 bars,
+  five devices/names/patches, `dnb-174` break metadata, 16 distinct audible patterns per bank with chopper notes in
+  MIDI 36..=51, linked form coverage and sections/builds/final Em resolve, ending at tick 15360, unshadowed clip
+  envelopes, effects on and fed, patch names resolve); `tests/drum_banks.rs` `NAMES` + Bookem, out-of-range 10;
+  `tests/demo_levels.rs` demo count 10 and Bookem load + full render tests. Old sketches, Feeling Love and Stay pins
+  unchanged.
+- Task 2 gates: `cargo nextest run --workspace` 3198 passed, 1 skipped; `cargo clippy --workspace --all-targets -- -D
+  warnings` clean; `cargo fmt --check` clean; `./docs/guide/check.sh` `guide: ok`. Earcheck wrote only git-ignored WAVs
+  under `rust/earcheck/demos/`; none committed and no app/Xvfb launched.
