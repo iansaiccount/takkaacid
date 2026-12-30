@@ -1,12 +1,12 @@
 //! The demo drum banks: a groove for every demo variation, and what loading one does to a device.
 //!
 //! The acid demos and their drum sides are **one list** (`demo::songs`), so nothing here holds two hand-kept lists
-//! together: each `Demo` carries its own eight grooves, and `demo::drum_banks` is the same fifteen demos read from the
-//! drum side. What these tests pin is the part a pairing cannot state for itself — the fifteen names the book prints, that
+//! together: each `Demo` carries its own eight grooves, and `demo::drum_banks` is the same sixteen demos read from the
+//! drum side. What these tests pin is the part a pairing cannot state for itself — the sixteen names the book prints, that
 //! every pattern a player can load strikes something, and that a demo arrives on a drum machine as patterns and a
 //! shuffle, while the session's tempo and the kit stay its own.
 //!
-//! Not a `_live` test: nothing here drives `draw_panel`. The card's `DEMOS` rows are the same fifteen rows on either
+//! Not a `_live` test: nothing here drives `draw_panel`. The card's `DEMOS` rows are the same sixteen rows on either
 //! face, so the widget's behaviour does not differ and `tests/songs_live.rs` already pins the row's request.
 
 use std::sync::Arc;
@@ -20,8 +20,8 @@ use acid_core::bank::{PATTERNS_PER_BANK, PatternBank, TOTAL_PATTERNS};
 use acid_core::drums::{Drum, Kit, default_kit};
 use acid_core::pattern::{Grid, Pattern, Step};
 
-/// The fifteen demos the card lists and page 12 names.
-const NAMES: [&str; 15] = [
+/// The sixteen demos the card lists and page 12 names.
+const NAMES: [&str; 16] = [
     "Slow Acid",
     "Hard Techno Acid",
     "Blues",
@@ -37,6 +37,7 @@ const NAMES: [&str; 15] = [
     "Canon in D",
     "Bristol Rain",
     "Velvet Soul",
+    "Made to Love",
 ];
 
 /// How many voices this step strikes, counted through the voice catalogue rather than a mask constant.
@@ -95,7 +96,7 @@ fn the_demo_names_are_the_acid_names() {
     let songs = demo::songs();
     let banks = demo::drum_banks();
 
-    // The fifteen names, in the order the card lists and the book names them. This is the assertion that bites: the two
+    // The sixteen names, in the order the card lists and the book names them. This is the assertion that bites: the two
     // accessors read one list, so a rename has to be a decision about the book too.
     let names: Vec<&str> = banks.iter().map(|(name, _)| *name).collect();
     assert_eq!(names, NAMES);
@@ -220,8 +221,9 @@ fn a_demo_arrives_on_a_drum_machine_as_patterns_a_shuffle_and_keeps_the_tempo() 
     assert_eq!(panel.pattern_id, PatternBank::id_of(0));
     assert_eq!(panel.selected, 0);
 
-    // A sixteenth demo does not exist — fifteen names, indexes 0..14 — and asking for one leaves the machine where it was.
-    assert_eq!(demo::load_drum_bank(&mut rack, 15), None);
+    // A seventeenth demo does not exist — sixteen names, indexes 0..15 — and asking for one leaves the machine where it
+    // was.
+    assert_eq!(demo::load_drum_bank(&mut rack, 16), None);
     assert_eq!(rack.device().bank.get(0), bank.get(0));
     assert_eq!(rack.tempo_bpm(), existing_tempo);
     assert_eq!(

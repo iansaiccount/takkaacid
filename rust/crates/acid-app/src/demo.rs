@@ -1,4 +1,4 @@
-//! The demo songs: seven single-machine sketches and eight full-rack arranged songs, built into the binary.
+//! The demo songs: seven single-machine sketches and nine full-rack arranged songs, built into the binary.
 //!
 //! A sketch is a bank of up to sixty-four one-bar patterns plus a patch — eight variations of a genre's line and the
 //! knobs that make it sound like that genre. A full song carries its own rack, mix, effects, banks, timeline and
@@ -70,6 +70,7 @@ pub fn songs() -> Vec<Demo> {
         canon_in_d(),
         bristol_rain(),
         velvet_soul(),
+        made_to_love(),
     ]
 }
 
@@ -12087,6 +12088,1448 @@ fn velvet_soul() -> Demo {
     }
 }
 
+/// Made to Love: a 96-bar upbeat Motown song at 112 BPM (about 3:26) in the spirit of Stevie Wonder's "I Was Made to
+/// Love Her" — a tight acoustic kit with a tambourine-like shaker, bouncy melodic bass, bright piano comping and hook,
+/// syncopated clavinet, bright horn answers and string swells over a D-major cycle.
+///
+/// Every pattern is original material written here; no recording, lyric, MIDI file or other external asset is used.
+fn made_to_love() -> Demo {
+    const BPM: f32 = 112.0;
+
+    // DRUMS — MOTOWN DRUMS: a tight, upbeat acoustic kit (`Acoustic`). Slots 0-7 are the `DEMO BANKS` sidecar: intro,
+    // main groove, verse, chorus, lift, break, fill and turnaround. Slots 8-15 are the chorus ride, half-time bridge,
+    // build, peak, horn/string-feature breakdown, outro and the closing crash.
+    let motown_intro = bar(
+        Grid::Sixteenth,
+        &[
+            (Drum::Kick, &[0, 8], &[0]),
+            (Drum::Snare, &[4, 12], &[12]),
+            (Drum::ClosedHat, &[2, 6, 10, 14], &[6, 14]),
+            (Drum::Shaker, &[1, 3, 5, 7, 9, 11, 13, 15], &[5, 13]),
+        ],
+    );
+    let motown_main = bar(
+        Grid::Sixteenth,
+        &[
+            (Drum::Kick, &[0, 3, 8, 10], &[0]),
+            (Drum::Snare, &[4, 12], &[12]),
+            (Drum::Clap, &[12], &[12]),
+            (Drum::ClosedHat, &[2, 6, 10, 14], &[6, 14]),
+            (Drum::Shaker, &[1, 3, 5, 7, 9, 11, 13, 15], &[5, 13]),
+        ],
+    );
+    let motown_verse = bar(
+        Grid::Sixteenth,
+        &[
+            (Drum::Kick, &[0, 6, 8, 11], &[0, 8]),
+            (Drum::Snare, &[4, 12], &[12]),
+            (Drum::ClosedHat, &[0, 2, 4, 6, 8, 10, 12, 14], &[2, 10]),
+            (Drum::Shaker, &[1, 3, 5, 7, 9, 11, 13, 15], &[11, 15]),
+        ],
+    );
+    let motown_chorus = bar(
+        Grid::Sixteenth,
+        &[
+            (Drum::Kick, &[0, 3, 4, 8, 11], &[0, 8]),
+            (Drum::Snare, &[4, 12], &[12]),
+            (Drum::Clap, &[4, 12], &[12]),
+            (Drum::ClosedHat, &[2, 6, 10, 14], &[6, 14]),
+            (Drum::Shaker, &[1, 3, 5, 7, 9, 11, 13, 15], &[5, 13]),
+            (Drum::OpenHat, &[15], &[15]),
+        ],
+    );
+    let motown_lift = bar(
+        Grid::Sixteenth,
+        &[
+            (Drum::Kick, &[0, 4, 8, 12], &[0, 8]),
+            (Drum::Snare, &[4, 12], &[12]),
+            (Drum::Clap, &[4, 12], &[12]),
+            (Drum::ClosedHat, &[2, 6, 10, 14], &[2, 10]),
+            (Drum::Ride, &[0, 2, 4, 6, 8, 10, 12, 14], &[0, 8]),
+            (Drum::Shaker, &[1, 3, 5, 7, 9, 11, 13, 15], &[5, 13]),
+        ],
+    );
+    let motown_break = bar(
+        Grid::Sixteenth,
+        &[
+            (Drum::Kick, &[0, 8], &[0]),
+            (Drum::Rim, &[4, 12], &[12]),
+            (Drum::ClosedHat, &[8], &[]),
+            (Drum::Shaker, &[2, 6, 10, 14], &[6, 14]),
+        ],
+    );
+    let motown_fill = bar(
+        Grid::Sixteenth,
+        &[
+            (Drum::Kick, &[0, 8], &[0]),
+            (Drum::Snare, &[4, 12, 13, 14, 15], &[12, 14]),
+            (Drum::ClosedHat, &[2, 6, 10], &[6]),
+            (Drum::LowTom, &[14], &[14]),
+            (Drum::MidTom, &[13], &[13]),
+            (Drum::HighTom, &[15], &[15]),
+        ],
+    );
+    let motown_turn = bar(
+        Grid::Sixteenth,
+        &[
+            (Drum::Kick, &[0, 8, 10], &[0, 8]),
+            (Drum::Snare, &[4, 12], &[12]),
+            (Drum::Clap, &[4], &[4]),
+            (Drum::ClosedHat, &[2, 6, 10, 14], &[6, 14]),
+            (Drum::LowTom, &[14], &[14]),
+            (Drum::MidTom, &[15], &[15]),
+        ],
+    );
+    let drums_sidecar = [
+        motown_intro,
+        motown_main,
+        motown_verse,
+        motown_chorus,
+        motown_lift,
+        motown_break,
+        motown_fill,
+        motown_turn,
+    ];
+    let motown_ride = bar(
+        Grid::Sixteenth,
+        &[
+            (Drum::Kick, &[0, 3, 10], &[0]),
+            (Drum::Snare, &[4, 12], &[12]),
+            (Drum::Clap, &[12], &[12]),
+            (Drum::Ride, &[0, 2, 4, 6, 8, 10, 12, 14], &[0, 6, 12]),
+            (Drum::Shaker, &[1, 5, 9, 13], &[5, 13]),
+        ],
+    );
+    let motown_half = bar(
+        Grid::Sixteenth,
+        &[
+            (Drum::Kick, &[0, 8], &[0, 8]),
+            (Drum::Snare, &[8], &[8]),
+            (Drum::Rim, &[4, 12], &[12]),
+            (Drum::ClosedHat, &[2, 6, 10, 14], &[6]),
+            (Drum::Shaker, &[4, 12], &[]),
+        ],
+    );
+    let motown_bridge = bar(
+        Grid::Sixteenth,
+        &[
+            (Drum::Kick, &[0, 6], &[0]),
+            (Drum::Snare, &[4, 12], &[12]),
+            (Drum::Clap, &[4, 12], &[12]),
+            (Drum::ClosedHat, &[0, 2, 4, 6, 8, 10, 12, 14], &[2, 10]),
+            (Drum::Shaker, &[1, 3, 5, 7, 9, 11, 13, 15], &[5, 13]),
+            (Drum::OpenHat, &[7, 15], &[7, 15]),
+        ],
+    );
+    let motown_build = bar(
+        Grid::Sixteenth,
+        &[
+            (Drum::Kick, &[0, 4, 8, 12, 14], &[0, 8]),
+            (Drum::Snare, &[4, 8, 12, 13, 14, 15], &[12, 14]),
+            (Drum::Clap, &[4, 12], &[12]),
+            (Drum::ClosedHat, &[0, 2, 4, 6, 8, 10], &[2, 6]),
+            (Drum::LowTom, &[13], &[13]),
+            (Drum::HighTom, &[15], &[15]),
+        ],
+    );
+    let motown_peak = bar(
+        Grid::Sixteenth,
+        &[
+            (Drum::Kick, &[0, 3, 4, 8, 11], &[0, 8]),
+            (Drum::Snare, &[4, 12], &[12]),
+            (Drum::Clap, &[4, 12], &[12]),
+            (Drum::ClosedHat, &[2, 6, 10, 14], &[6, 14]),
+            (Drum::Ride, &[0, 4, 8, 12], &[0, 8]),
+            (Drum::Shaker, &[1, 3, 5, 7, 9, 11, 13, 15], &[5, 13]),
+            (Drum::OpenHat, &[15], &[15]),
+            (Drum::Crash, &[0], &[0]),
+        ],
+    );
+    let motown_feature = bar(
+        Grid::Sixteenth,
+        &[
+            (Drum::Kick, &[0], &[0]),
+            (Drum::Rim, &[4, 12], &[12]),
+            (Drum::ClosedHat, &[8], &[]),
+            (Drum::Shaker, &[2, 6, 10, 14], &[6, 14]),
+            (Drum::Clave, &[6, 14], &[14]),
+        ],
+    );
+    let motown_outro = bar(
+        Grid::Sixteenth,
+        &[
+            (Drum::Kick, &[0, 8, 10], &[0]),
+            (Drum::Snare, &[4, 12], &[12]),
+            (Drum::ClosedHat, &[2, 6, 10, 14], &[6, 14]),
+            (Drum::Shaker, &[1, 5, 9, 13], &[5, 13]),
+            (Drum::Ride, &[0, 4, 8, 12], &[0, 8]),
+        ],
+    );
+    let motown_final = bar(
+        Grid::Sixteenth,
+        &[
+            (Drum::Kick, &[0, 8], &[0]),
+            (Drum::Snare, &[4, 12], &[12]),
+            (Drum::Clap, &[4, 12], &[12]),
+            (Drum::Crash, &[0], &[0]),
+            (Drum::ClosedHat, &[2, 6, 10, 14], &[2, 10]),
+            (Drum::OpenHat, &[15], &[15]),
+            (Drum::Shaker, &[1, 5, 9, 13], &[5, 13]),
+        ],
+    );
+    let drum_patterns = vec![
+        motown_intro,
+        motown_main,
+        motown_verse,
+        motown_chorus,
+        motown_lift,
+        motown_break,
+        motown_fill,
+        motown_turn,
+        motown_ride,
+        motown_half,
+        motown_bridge,
+        motown_build,
+        motown_peak,
+        motown_feature,
+        motown_outro,
+        motown_final,
+    ];
+
+    // JUNIOR — MOTOWN BASS: a bouncy melodic Motown bass over the D-major cycle D | G | D | A | Bm | G | A | D. Slots
+    // 0-7 are the verse roots and walks; slots 8-14 the syncopated chorus readings and slot 15 the final resolve on D.
+    let bass = |hits: &[Hit]| line(Grid::Sixteenth, hits).notes_from_steps();
+    let bass_patterns = vec![
+        // 0 — D verse: root, fifth and octave with a passing step.
+        bass(&[
+            (0, Pitch::D, 2, "a"),
+            (2, Pitch::D, 2, "g"),
+            (3, Pitch::A, 2, ""),
+            (4, Pitch::D, 3, ""),
+            (6, Pitch::A, 2, "g"),
+            (8, Pitch::D, 2, "a"),
+            (9, Pitch::D, 2, "g"),
+            (10, Pitch::FSharp, 2, ""),
+            (11, Pitch::A, 2, "s"),
+            (12, Pitch::D, 2, ""),
+            (14, Pitch::E, 2, ""),
+            (15, Pitch::D, 2, "s"),
+        ]),
+        // 1 — G verse: a rising answer to the subdominant.
+        bass(&[
+            (0, Pitch::G, 2, "a"),
+            (2, Pitch::G, 2, "g"),
+            (3, Pitch::B, 2, ""),
+            (4, Pitch::D, 3, ""),
+            (6, Pitch::B, 2, "g"),
+            (8, Pitch::G, 2, "a"),
+            (9, Pitch::G, 2, "g"),
+            (10, Pitch::A, 2, ""),
+            (11, Pitch::B, 2, "s"),
+            (12, Pitch::D, 3, ""),
+            (14, Pitch::B, 2, ""),
+            (15, Pitch::G, 2, "s"),
+        ]),
+        // 2 — D verse answer: the settled return.
+        bass(&[
+            (0, Pitch::D, 2, "a"),
+            (1, Pitch::D, 2, "g"),
+            (2, Pitch::A, 2, ""),
+            (4, Pitch::D, 3, ""),
+            (6, Pitch::A, 2, "g"),
+            (7, Pitch::A, 2, ""),
+            (8, Pitch::D, 2, "a"),
+            (10, Pitch::FSharp, 2, ""),
+            (11, Pitch::A, 2, ""),
+            (12, Pitch::D, 3, "s"),
+            (14, Pitch::E, 2, ""),
+            (15, Pitch::D, 2, "s"),
+        ]),
+        // 3 — A verse: the dominant walk.
+        bass(&[
+            (0, Pitch::A, 2, "a"),
+            (2, Pitch::A, 2, "g"),
+            (3, Pitch::E, 2, ""),
+            (4, Pitch::A, 3, ""),
+            (6, Pitch::E, 2, "g"),
+            (8, Pitch::A, 2, "a"),
+            (9, Pitch::A, 2, "g"),
+            (10, Pitch::B, 2, ""),
+            (11, Pitch::CSharp, 3, "s"),
+            (12, Pitch::A, 2, ""),
+            (14, Pitch::G, 2, ""),
+            (15, Pitch::A, 2, "s"),
+        ]),
+        // 4 — Bm verse: the relative minor turn.
+        bass(&[
+            (0, Pitch::B, 2, "a"),
+            (2, Pitch::B, 2, "g"),
+            (3, Pitch::FSharp, 2, ""),
+            (4, Pitch::B, 2, ""),
+            (6, Pitch::D, 3, "g"),
+            (8, Pitch::B, 2, "a"),
+            (10, Pitch::A, 2, ""),
+            (11, Pitch::FSharp, 2, "s"),
+            (12, Pitch::B, 2, ""),
+            (14, Pitch::D, 3, ""),
+            (15, Pitch::B, 2, "s"),
+        ]),
+        // 5 — G verse: a broader subdominant phrase.
+        bass(&[
+            (0, Pitch::G, 2, "a"),
+            (2, Pitch::G, 2, "g"),
+            (3, Pitch::D, 3, ""),
+            (4, Pitch::G, 3, ""),
+            (6, Pitch::D, 3, "g"),
+            (8, Pitch::G, 2, "a"),
+            (10, Pitch::B, 2, ""),
+            (11, Pitch::D, 3, "s"),
+            (12, Pitch::G, 2, ""),
+            (14, Pitch::A, 2, ""),
+            (15, Pitch::G, 2, "s"),
+        ]),
+        // 6 — A verse: climbing back up to the dominant.
+        bass(&[
+            (0, Pitch::A, 2, "a"),
+            (2, Pitch::E, 2, "g"),
+            (4, Pitch::A, 2, ""),
+            (6, Pitch::CSharp, 3, ""),
+            (8, Pitch::A, 2, "a"),
+            (10, Pitch::E, 2, "g"),
+            (11, Pitch::FSharp, 2, ""),
+            (12, Pitch::E, 2, ""),
+            (13, Pitch::CSharp, 3, "g"),
+            (14, Pitch::B, 2, ""),
+            (15, Pitch::A, 2, "s"),
+        ]),
+        // 7 — D cadence: the turnaround that lands back on the tonic.
+        bass(&[
+            (0, Pitch::D, 2, "a"),
+            (2, Pitch::D, 2, "g"),
+            (4, Pitch::A, 2, ""),
+            (6, Pitch::D, 3, ""),
+            (8, Pitch::D, 2, "a"),
+            (10, Pitch::FSharp, 2, ""),
+            (12, Pitch::A, 2, "g"),
+            (13, Pitch::G, 2, ""),
+            (14, Pitch::E, 2, ""),
+            (15, Pitch::D, 2, "s"),
+        ]),
+        // 8 — D chorus: syncopated push with an octave pop.
+        bass(&[
+            (0, Pitch::D, 2, "a"),
+            (2, Pitch::D, 2, "g"),
+            (3, Pitch::A, 2, ""),
+            (4, Pitch::D, 3, ""),
+            (6, Pitch::D, 3, "g"),
+            (8, Pitch::D, 2, "a"),
+            (9, Pitch::D, 2, "g"),
+            (10, Pitch::A, 2, ""),
+            (11, Pitch::D, 3, "s"),
+            (12, Pitch::D, 2, "a"),
+            (14, Pitch::FSharp, 2, ""),
+            (15, Pitch::D, 2, "s"),
+        ]),
+        // 9 — G chorus.
+        bass(&[
+            (0, Pitch::G, 2, "a"),
+            (2, Pitch::G, 2, "g"),
+            (3, Pitch::B, 2, ""),
+            (4, Pitch::D, 3, ""),
+            (6, Pitch::G, 3, "g"),
+            (8, Pitch::G, 2, "a"),
+            (9, Pitch::G, 2, "g"),
+            (10, Pitch::B, 2, ""),
+            (11, Pitch::D, 3, "s"),
+            (12, Pitch::G, 2, "a"),
+            (14, Pitch::FSharp, 2, ""),
+            (15, Pitch::G, 2, "s"),
+        ]),
+        // 10 — D chorus answer.
+        bass(&[
+            (0, Pitch::D, 2, "a"),
+            (2, Pitch::A, 2, "g"),
+            (4, Pitch::D, 3, ""),
+            (6, Pitch::A, 2, "s"),
+            (8, Pitch::D, 2, "a"),
+            (10, Pitch::D, 2, "g"),
+            (11, Pitch::FSharp, 2, ""),
+            (12, Pitch::A, 2, ""),
+            (13, Pitch::G, 2, "g"),
+            (14, Pitch::FSharp, 2, ""),
+            (15, Pitch::D, 2, "s"),
+        ]),
+        // 11 — A chorus.
+        bass(&[
+            (0, Pitch::A, 2, "a"),
+            (2, Pitch::A, 2, "g"),
+            (3, Pitch::E, 2, ""),
+            (4, Pitch::A, 3, ""),
+            (6, Pitch::CSharp, 3, "g"),
+            (8, Pitch::A, 2, "a"),
+            (9, Pitch::A, 2, "g"),
+            (10, Pitch::E, 2, ""),
+            (11, Pitch::B, 2, "s"),
+            (12, Pitch::CSharp, 3, "a"),
+            (14, Pitch::A, 2, ""),
+            (15, Pitch::A, 2, "s"),
+        ]),
+        // 12 — Bm chorus.
+        bass(&[
+            (0, Pitch::B, 2, "a"),
+            (2, Pitch::FSharp, 2, "g"),
+            (4, Pitch::B, 2, ""),
+            (6, Pitch::D, 3, "s"),
+            (8, Pitch::B, 2, "a"),
+            (10, Pitch::A, 2, "g"),
+            (11, Pitch::FSharp, 2, ""),
+            (12, Pitch::D, 3, ""),
+            (13, Pitch::B, 2, "g"),
+            (14, Pitch::A, 2, ""),
+            (15, Pitch::B, 2, "s"),
+        ]),
+        // 13 — G chorus swell.
+        bass(&[
+            (0, Pitch::G, 2, "a"),
+            (2, Pitch::G, 2, "g"),
+            (4, Pitch::B, 2, ""),
+            (6, Pitch::D, 3, "s"),
+            (8, Pitch::G, 2, "a"),
+            (10, Pitch::B, 2, "g"),
+            (12, Pitch::D, 3, ""),
+            (13, Pitch::B, 2, "g"),
+            (14, Pitch::G, 2, ""),
+            (15, Pitch::D, 3, "s"),
+        ]),
+        // 14 — A chorus build.
+        bass(&[
+            (0, Pitch::A, 2, "a"),
+            (2, Pitch::A, 2, "g"),
+            (3, Pitch::E, 2, ""),
+            (4, Pitch::A, 3, ""),
+            (6, Pitch::E, 2, "g"),
+            (8, Pitch::A, 2, "a"),
+            (10, Pitch::CSharp, 3, ""),
+            (11, Pitch::E, 3, ""),
+            (12, Pitch::A, 2, "a"),
+            (14, Pitch::CSharp, 3, ""),
+            (15, Pitch::A, 2, "s"),
+        ]),
+        // 15 — the final D resolve: the last note lands on the tonic.
+        bass(&[
+            (0, Pitch::D, 2, "a"),
+            (4, Pitch::D, 2, "g"),
+            (8, Pitch::A, 2, ""),
+            (10, Pitch::D, 3, ""),
+            (12, Pitch::FSharp, 2, ""),
+            (14, Pitch::A, 2, ""),
+            (15, Pitch::D, 2, "s"),
+        ]),
+    ];
+
+    // CORGY — MOTOWN: bright piano comping, stabs and hook over D | G | D | A | Bm | G | A | D. Slots 0-7 are the
+    // verse statements and chord figures; slots 8-15 the chorus comping, the G hook and the final D chord.
+    let piano_d = [
+        (Pitch::D, 3),
+        (Pitch::FSharp, 3),
+        (Pitch::A, 3),
+        (Pitch::D, 4),
+    ];
+    let piano_g = [(Pitch::G, 2), (Pitch::B, 2), (Pitch::D, 3), (Pitch::G, 3)];
+    let piano_a = [
+        (Pitch::A, 2),
+        (Pitch::CSharp, 3),
+        (Pitch::E, 3),
+        (Pitch::A, 3),
+    ];
+    let piano_bm = [
+        (Pitch::B, 2),
+        (Pitch::D, 3),
+        (Pitch::FSharp, 3),
+        (Pitch::B, 3),
+    ];
+    let piano_d_final = [
+        (Pitch::D, 3),
+        (Pitch::FSharp, 3),
+        (Pitch::A, 3),
+        (Pitch::D, 4),
+        (Pitch::FSharp, 4),
+    ];
+    let piano_hook = line(
+        Grid::Sixteenth,
+        &[
+            (0, Pitch::D, 4, "a"),
+            (2, Pitch::B, 3, ""),
+            (4, Pitch::G, 3, "g"),
+            (6, Pitch::B, 3, ""),
+            (8, Pitch::D, 4, "a"),
+            (10, Pitch::E, 4, ""),
+            (12, Pitch::D, 4, "g"),
+            (14, Pitch::B, 3, ""),
+        ],
+    )
+    .notes_from_steps();
+    let piano_patterns = vec![
+        // 0 — D held chord.
+        held_chord(&piano_d, 100),
+        // 1 — G held chord.
+        held_chord(&piano_g, 100),
+        // 2 — D broken figure.
+        broken_chord(&piano_d, &[0, 2, 4, 6, 8, 10, 12, 14], 2, 96),
+        // 3 — A comping stabs.
+        stab_chords(&piano_a, &[0, 6, 12], 3, 98),
+        // 4 — Bm broken figure.
+        broken_chord(&piano_bm, &[0, 2, 4, 6, 8, 10, 12, 14], 2, 96),
+        // 5 — G syncopated stabs.
+        stab_chords(&piano_g, &[0, 3, 6, 10, 14], 2, 100),
+        // 6 — A comping.
+        stab_chords(&piano_a, &[0, 4, 6, 10, 12], 2, 100),
+        // 7 — D turnaround stabs.
+        stab_chords(&piano_d, &[0, 2, 6, 8, 10, 14], 2, 100),
+        // 8 — D chorus comping.
+        stab_chords(&piano_d, &[0, 3, 4, 8, 10, 14], 2, 104),
+        // 9 — G chorus flowing broken chords.
+        broken_chord(&piano_g, &[0, 1, 2, 3, 6, 8, 10, 12, 14], 1, 104),
+        // 10 — D chorus answering stabs.
+        stab_chords(&piano_d, &[0, 2, 4, 8, 10, 12], 2, 104),
+        // 11 — A chorus broken chords.
+        broken_chord(&piano_a, &[0, 2, 4, 6, 8, 10, 12, 14], 1, 102),
+        // 12 — Bm chorus stabs.
+        stab_chords(&piano_bm, &[0, 3, 6, 9, 12, 14], 2, 104),
+        // 13 — G chorus hook.
+        piano_hook,
+        // 14 — A chorus stabs.
+        stab_chords(&piano_a, &[0, 3, 6, 8, 11, 14], 2, 104),
+        // 15 — the final D major chord held across the bar.
+        held_chord(&piano_d_final, 104),
+    ];
+
+    // CEAZY — MOTOWN CLAV: syncopated clavinet comping over D | G | D | A | Bm | G | A | D. Slots 0-7 are the verse
+    // comping figures; slots 8-15 the chorus pushes and the final held D chord.
+    let clav_d = [(Pitch::D, 3), (Pitch::FSharp, 3), (Pitch::A, 3)];
+    let clav_g = [(Pitch::G, 2), (Pitch::B, 2), (Pitch::D, 3)];
+    let clav_a = [(Pitch::A, 2), (Pitch::CSharp, 3), (Pitch::E, 3)];
+    let clav_bm = [(Pitch::B, 2), (Pitch::D, 3), (Pitch::FSharp, 3)];
+    let clav_d_final = [
+        (Pitch::D, 3),
+        (Pitch::FSharp, 3),
+        (Pitch::A, 3),
+        (Pitch::D, 4),
+    ];
+    let clav_patterns = vec![
+        // 0 — D verse comping.
+        stab_chords(&clav_d, &[0, 3, 6, 10, 13], 1, 104),
+        // 1 — G verse comping.
+        stab_chords(&clav_g, &[0, 2, 4, 7, 8, 11, 14], 1, 102),
+        // 2 — D verse answer.
+        stab_chords(&clav_d, &[0, 3, 6, 10, 12], 2, 104),
+        // 3 — A verse comping.
+        stab_chords(&clav_a, &[0, 2, 6, 8, 10, 14], 1, 102),
+        // 4 — Bm verse comping.
+        stab_chords(&clav_bm, &[0, 3, 4, 7, 10, 12, 15], 1, 102),
+        // 5 — G verse answer.
+        stab_chords(&clav_g, &[0, 2, 5, 8, 11, 14], 2, 100),
+        // 6 — A verse comping.
+        stab_chords(&clav_a, &[0, 3, 6, 8, 11, 13], 1, 104),
+        // 7 — D turnaround comping.
+        stab_chords(&clav_d, &[0, 4, 7, 10, 12, 14], 1, 102),
+        // 8 — D chorus push.
+        stab_chords(&clav_d, &[0, 1, 3, 6, 8, 10, 13], 1, 106),
+        // 9 — G chorus sixteenth comping.
+        stab_chords(&clav_g, &[0, 2, 4, 6, 8, 10, 12, 14], 1, 104),
+        // 10 — D chorus answer.
+        stab_chords(&clav_d, &[0, 3, 5, 8, 11, 14], 2, 104),
+        // 11 — A chorus comping.
+        stab_chords(&clav_a, &[0, 2, 4, 8, 10, 12, 15], 1, 104),
+        // 12 — Bm chorus comping.
+        stab_chords(&clav_bm, &[0, 3, 6, 9, 12, 14], 1, 104),
+        // 13 — G chorus answer.
+        stab_chords(&clav_g, &[0, 2, 6, 8, 10, 13], 2, 102),
+        // 14 — A chorus build.
+        stab_chords(&clav_a, &[0, 3, 4, 8, 10, 12, 14], 1, 106),
+        // 15 — the final D major chord held across the bar.
+        held_chord(&clav_d_final, 104),
+    ];
+
+    // TEXZY — MOTOWN HORNS: bright horn stabs and answers. Slots 0-7 are the verse answers; slots 8-15 the chorus
+    // answers, the feature swells and the final held D chord.
+    let horn_d = [
+        (Pitch::D, 3),
+        (Pitch::FSharp, 3),
+        (Pitch::A, 3),
+        (Pitch::D, 4),
+    ];
+    let horn_g = [(Pitch::G, 2), (Pitch::B, 2), (Pitch::D, 3), (Pitch::G, 3)];
+    let horn_a = [
+        (Pitch::A, 2),
+        (Pitch::CSharp, 3),
+        (Pitch::E, 3),
+        (Pitch::A, 3),
+    ];
+    let horn_bm = [
+        (Pitch::B, 2),
+        (Pitch::D, 3),
+        (Pitch::FSharp, 3),
+        (Pitch::B, 3),
+    ];
+    let horn_d_final = [
+        (Pitch::D, 3),
+        (Pitch::FSharp, 3),
+        (Pitch::A, 3),
+        (Pitch::D, 4),
+        (Pitch::FSharp, 4),
+    ];
+    let horn_patterns = vec![
+        // 0 — D verse answer.
+        stab_chords(&horn_d, &[0, 8], 2, 100),
+        // 1 — G verse answer.
+        stab_chords(&horn_g, &[4, 12], 2, 100),
+        // 2 — D rounded answer.
+        stab_chords(&horn_d, &[0, 6, 12], 2, 98),
+        // 3 — A verse stab.
+        stab_chords(&horn_a, &[0, 4, 10], 1, 100),
+        // 4 — Bm verse swell.
+        stab_chords(&horn_bm, &[0, 8], 4, 100),
+        // 5 — G verse answer.
+        stab_chords(&horn_g, &[2, 8, 14], 1, 98),
+        // 6 — A verse answer.
+        stab_chords(&horn_a, &[0, 6, 12], 1, 100),
+        // 7 — D verse swell.
+        stab_chords(&horn_d, &[0, 8], 6, 100),
+        // 8 — D chorus answer.
+        stab_chords(&horn_d, &[0, 6, 10], 2, 106),
+        // 9 — G chorus stabbed answer.
+        stab_chords(&horn_g, &[0, 4, 8, 12], 1, 104),
+        // 10 — D chorus swell.
+        stab_chords(&horn_d, &[0, 4, 8, 12], 2, 104),
+        // 11 — A chorus swell.
+        stab_chords(&horn_a, &[0, 4, 8, 12], 2, 106),
+        // 12 — Bm chorus answer.
+        stab_chords(&horn_bm, &[0, 6, 12], 2, 104),
+        // 13 — G chorus answer.
+        stab_chords(&horn_g, &[2, 6, 10, 14], 1, 104),
+        // 14 — A chorus answer.
+        stab_chords(&horn_a, &[0, 3, 6, 10], 2, 106),
+        // 15 — the final D major horn chord held across the bar.
+        held_chord(&horn_d_final, 108),
+    ];
+
+    // JUNIOR — MOTOWN STRINGS: string beds, swells and answers. Slots 0-7 hold the verse chords; slots 8-15 are the
+    // chorus, feature and final two-entry swells.
+    let string_d = [
+        (Pitch::D, 2),
+        (Pitch::A, 2),
+        (Pitch::D, 3),
+        (Pitch::FSharp, 3),
+    ];
+    let string_g = [(Pitch::G, 2), (Pitch::D, 3), (Pitch::G, 3), (Pitch::B, 3)];
+    let string_a = [
+        (Pitch::A, 2),
+        (Pitch::E, 3),
+        (Pitch::A, 3),
+        (Pitch::CSharp, 4),
+    ];
+    let string_bm = [
+        (Pitch::B, 2),
+        (Pitch::FSharp, 3),
+        (Pitch::B, 3),
+        (Pitch::D, 4),
+    ];
+    let string_d_final = [
+        (Pitch::D, 2),
+        (Pitch::A, 2),
+        (Pitch::D, 3),
+        (Pitch::FSharp, 3),
+        (Pitch::A, 3),
+    ];
+    let string_patterns = vec![
+        // 0 — D held swell.
+        held_chord(&string_d, 96),
+        // 1 — G held swell.
+        held_chord(&string_g, 96),
+        // 2 — D two-entry swell.
+        stab_chords(&string_d, &[0, 8], 8, 100),
+        // 3 — A held swell.
+        held_chord(&string_a, 96),
+        // 4 — Bm held swell.
+        held_chord(&string_bm, 96),
+        // 5 — G two-entry swell.
+        stab_chords(&string_g, &[0, 8], 8, 98),
+        // 6 — A three-entry swell.
+        stab_chords(&string_a, &[0, 6, 12], 4, 98),
+        // 7 — D three-entry color.
+        stab_chords(&string_d, &[0, 8, 12], 4, 98),
+        // 8 — D chorus swell.
+        stab_chords(&string_d, &[0, 4, 12], 4, 102),
+        // 9 — G chorus swell.
+        stab_chords(&string_g, &[0, 4, 8, 12], 4, 102),
+        // 10 — D chorus answer.
+        stab_chords(&string_d, &[0, 2, 8, 10], 2, 102),
+        // 11 — A chorus swell.
+        stab_chords(&string_a, &[0, 4, 8, 12], 4, 102),
+        // 12 — Bm chorus swell.
+        stab_chords(&string_bm, &[0, 8], 8, 104),
+        // 13 — G chorus swell.
+        stab_chords(&string_g, &[0, 6, 12], 3, 102),
+        // 14 — A chorus swell.
+        stab_chords(&string_a, &[0, 4, 8], 4, 104),
+        // 15 — the final D major string chord held across the bar.
+        held_chord(&string_d_final, 106),
+    ];
+
+    // The 96-bar form, section by section: Intro 0-7, Verse 1 8-23, Chorus/Hook 24-39, Verse 2 40-55, Horn/String
+    // Feature 56-63, Build 64-71, Final Chorus 72-87 and Outro/Ending 88-95. Every eight-bar cycle follows
+    // D | G | D | A | Bm | G | A | D; the ending walks the cycle twice into the final D chord at bar 95.
+    let shape_v = [0, 1, 2, 3, 4, 5, 6, 7];
+    let shape_h = [8, 9, 10, 11, 12, 13, 14, 15];
+    let run = |slots: &[usize]| -> Vec<(Option<usize>, usize)> {
+        slots.iter().map(|&slot| (Some(slot), 1)).collect()
+    };
+    let build_form = |segments: &[(Option<usize>, usize)]| {
+        let built = form(segments);
+        assert_eq!(built.len(), 96, "Made to Love's form is 96 bars");
+        built
+    };
+
+    let mut drum_segments: Vec<(Option<usize>, usize)> = Vec::new();
+    drum_segments.extend(run(&[0, 0, 1, 1, 2, 2, 6, 7])); // Intro 0-7
+    drum_segments.extend(cycle(&shape_v, 2)); // Verse 1 8-23
+    drum_segments.extend(cycle(&shape_h, 2)); // Chorus/Hook 24-39
+    drum_segments.extend(cycle(&shape_v, 2)); // Verse 2 40-55
+    drum_segments.extend(run(&[5, 5, 13, 13, 9, 9, 6, 7])); // Horn/String Feature 56-63
+    drum_segments.extend(run(&[11, 11, 11, 12, 12, 6, 7, 7])); // Build 64-71
+    drum_segments.extend(cycle(&shape_h, 2)); // Final Chorus 72-87
+    drum_segments.extend(run(&[14, 14, 9, 9, 14, 7, 6, 15])); // Outro / Ending 88-95
+    let drum_form = build_form(&drum_segments);
+
+    let mut bass_segments: Vec<(Option<usize>, usize)> = Vec::new();
+    bass_segments.extend([(None, 4)]); // Intro 0-3: drums, piano and strings open
+    bass_segments.extend(run(&[0, 1, 2, 3])); // Intro 4-7
+    bass_segments.extend(cycle(&shape_v, 2)); // Verse 1 8-23
+    bass_segments.extend(cycle(&shape_h, 2)); // Chorus/Hook 24-39
+    bass_segments.extend(cycle(&shape_v, 2)); // Verse 2 40-55
+    bass_segments.extend(run(&[0, 1, 4, 5, 4, 5, 6, 7])); // Horn/String Feature 56-63
+    bass_segments.extend(run(&shape_h)); // Build 64-71
+    bass_segments.extend(cycle(&shape_h, 2)); // Final Chorus 72-87
+    bass_segments.extend(run(&[7, 4, 5, 6, 4, 5, 6, 15])); // Outro / Ending 88-95
+    let bass_form = build_form(&bass_segments);
+
+    let mut piano_segments: Vec<(Option<usize>, usize)> = Vec::new();
+    piano_segments.extend(cycle(&shape_v, 1)); // Intro 0-7
+    piano_segments.extend(cycle(&shape_v, 2)); // Verse 1 8-23
+    piano_segments.extend(cycle(&shape_h, 2)); // Chorus/Hook 24-39
+    piano_segments.extend(cycle(&shape_v, 2)); // Verse 2 40-55
+    piano_segments.extend([(None, 2)]); // Horn/String Feature 56-57: feature opens
+    piano_segments.extend(run(&[0, 1, 4, 5, 6, 7])); // Horn/String Feature 58-63: piano returns
+    piano_segments.extend(run(&shape_h)); // Build 64-71
+    piano_segments.extend(cycle(&shape_h, 2)); // Final Chorus 72-87
+    piano_segments.extend(run(&[7, 4, 5, 6, 4, 5, 6, 15])); // Outro / Ending 88-95
+    let piano_form = build_form(&piano_segments);
+
+    let mut string_segments: Vec<(Option<usize>, usize)> = Vec::new();
+    string_segments.extend(cycle(&shape_v, 1)); // Intro 0-7
+    string_segments.extend(cycle(&shape_v, 2)); // Verse 1 8-23
+    string_segments.extend(cycle(&shape_h, 2)); // Chorus/Hook 24-39
+    string_segments.extend(cycle(&shape_v, 2)); // Verse 2 40-55
+    string_segments.extend(run(&shape_h)); // Horn/String Feature 56-63
+    string_segments.extend(run(&shape_h)); // Build 64-71
+    string_segments.extend(cycle(&shape_h, 2)); // Final Chorus 72-87
+    string_segments.extend(run(&[7, 4, 5, 6, 4, 5, 6, 15])); // Outro / Ending 88-95
+    let string_form = build_form(&string_segments);
+
+    let mut clav_segments: Vec<(Option<usize>, usize)> = Vec::new();
+    clav_segments.extend([(None, 4)]); // Intro 0-3: clavinet waits
+    clav_segments.extend(run(&[0, 1, 2, 3])); // Intro 4-7
+    clav_segments.extend(cycle(&shape_v, 2)); // Verse 1 8-23
+    clav_segments.extend(cycle(&shape_h, 2)); // Chorus/Hook 24-39
+    clav_segments.extend(cycle(&shape_v, 2)); // Verse 2 40-55
+    clav_segments.extend([(None, 8)]); // Horn/String Feature 56-63: clavinet steps out
+    clav_segments.extend(run(&shape_h)); // Build 64-71
+    clav_segments.extend(cycle(&shape_h, 2)); // Final Chorus 72-87
+    clav_segments.extend(run(&[7, 4, 5, 6, 4, 5, 6, 15])); // Outro / Ending 88-95
+    let clav_form = build_form(&clav_segments);
+
+    let mut horn_segments: Vec<(Option<usize>, usize)> = Vec::new();
+    horn_segments.extend([(None, 8)]); // Intro 0-7: horns wait
+    horn_segments.extend([(None, 8)]); // Verse 1 8-15: horns wait
+    horn_segments.extend(run(&shape_v)); // Verse 1 16-23: first answers
+    horn_segments.extend(cycle(&shape_h, 2)); // Chorus/Hook 24-39
+    horn_segments.extend([(None, 8)]); // Verse 2 40-47: horns wait
+    horn_segments.extend(run(&shape_v)); // Verse 2 48-55: answers return
+    horn_segments.extend(run(&shape_h)); // Horn/String Feature 56-63
+    horn_segments.extend(run(&shape_h)); // Build 64-71
+    horn_segments.extend(cycle(&shape_h, 2)); // Final Chorus 72-87
+    horn_segments.extend(run(&[7, 4, 5, 6, 4, 5, 6, 15])); // Outro / Ending 88-95
+    let horn_form = build_form(&horn_segments);
+
+    let mut arrangement = Arrangement::default();
+    place_form(&mut arrangement, 1, &drum_form);
+    place_form(&mut arrangement, 2, &bass_form);
+    place_form(&mut arrangement, 3, &piano_form);
+    place_form(&mut arrangement, 4, &clav_form);
+    place_form(&mut arrangement, 5, &horn_form);
+    place_form(&mut arrangement, 6, &string_form);
+
+    let eighth = position_of(Division::Eighth, &Division::ALL);
+
+    // Devices in timeline lane order. The drums are compressed and feed a warm room; the bass is compressed, driven
+    // and dry in the centre; the piano runs chorus into the rack reverb; the clavinet runs a phaser into the room; the
+    // horns run chorus into reverb and delay; the strings run chorus into the reverb. Rack reverb slot 0, a subtle
+    // eighth-note delay in slot 1 and a gentle brighter EQ sit under a master below unity.
+    let mut drum_device = saved_device(
+        1,
+        DeviceKind::Drums,
+        "MOTOWN DRUMS",
+        bank_of(&drum_patterns),
+        0.72,
+    );
+    drum_device.kit = Some("Acoustic".to_string());
+    drum_device.mix = strip_mix(
+        effect_slot(
+            EffectKind::Compressor,
+            Routing::Insert,
+            [0.56, 0.52, 0.46],
+            [true, false],
+        ),
+        0.82,
+        [0.24, 0.0],
+    );
+    drum_device.mix.pan = 0.0;
+    drum_device.clip_automation = vec![SavedClipEnvelopes {
+        slot: 8,
+        envelopes: vec![clip_envelope(
+            AutomationTarget::EffectKnob {
+                device: 1,
+                slot: 0,
+                knob: 1,
+            },
+            &[(0, 0.48), (32, 0.58), (64, 0.50), (95, 0.54)],
+        )],
+    }];
+
+    let mut bass_device = saved_device(
+        2,
+        DeviceKind::Junior,
+        "MOTOWN BASS",
+        bank_of(&bass_patterns),
+        0.74,
+    );
+    bass_device.junior.patch = Some("FUNK BASS".to_string());
+    let mut bass_mix = strip_mix(
+        effect_slot(
+            EffectKind::Compressor,
+            Routing::Insert,
+            [0.56, 0.52, 0.46],
+            [true, false],
+        ),
+        0.76,
+        [0.0, 0.0],
+    );
+    bass_mix.slots[1] = effect_slot(
+        EffectKind::Drive,
+        Routing::Insert,
+        [0.24, 0.70, 0.14],
+        [false, false],
+    );
+    bass_mix.sends[1] = 0.52;
+    bass_mix.pan = 0.0;
+    bass_device.mix = bass_mix;
+    bass_device.clip_automation = vec![SavedClipEnvelopes {
+        slot: 8,
+        envelopes: vec![clip_envelope(
+            AutomationTarget::EffectKnob {
+                device: 2,
+                slot: 0,
+                knob: 1,
+            },
+            &[(0, 0.44), (32, 0.54), (64, 0.46), (95, 0.50)],
+        )],
+    }];
+
+    let mut piano_device = saved_device(
+        3,
+        DeviceKind::Corgy,
+        "MOTOWN",
+        bank_of(&piano_patterns),
+        0.58,
+    );
+    piano_device.corgy.patch = Some("MOTOWN".to_string());
+    piano_device.mix = strip_mix(
+        effect_slot(
+            EffectKind::Chorus,
+            Routing::Insert,
+            [0.30, 0.46, 0.62],
+            [false, false],
+        ),
+        0.72,
+        [0.42, 0.0],
+    );
+    piano_device.mix.pan = -0.14;
+    piano_device.clip_automation = vec![SavedClipEnvelopes {
+        slot: 8,
+        envelopes: vec![clip_envelope(
+            AutomationTarget::EffectKnob {
+                device: 3,
+                slot: 0,
+                knob: 1,
+            },
+            &[(0, 0.38), (32, 0.50), (64, 0.42), (95, 0.46)],
+        )],
+    }];
+
+    let mut clav_device = saved_device(
+        4,
+        DeviceKind::Ceazy,
+        "MOTOWN CLAV",
+        bank_of(&clav_patterns),
+        0.50,
+    );
+    clav_device.ceazy.patch = Some("CLAV KEYS".to_string());
+    clav_device.mix = strip_mix(
+        effect_slot(
+            EffectKind::Phaser,
+            Routing::Insert,
+            [0.30, 0.50, 0.25],
+            [false, false],
+        ),
+        0.46,
+        [0.34, 0.0],
+    );
+    clav_device.mix.pan = 0.12;
+    clav_device.clip_automation = vec![SavedClipEnvelopes {
+        slot: 8,
+        envelopes: vec![clip_envelope(
+            AutomationTarget::EffectKnob {
+                device: 4,
+                slot: 0,
+                knob: 1,
+            },
+            &[(0, 0.42), (32, 0.54), (64, 0.46), (95, 0.50)],
+        )],
+    }];
+
+    let mut horn_device = saved_device(
+        5,
+        DeviceKind::Texzy,
+        "MOTOWN HORNS",
+        bank_of(&horn_patterns),
+        0.48,
+    );
+    horn_device.texzy.patch = Some("HORN FM".to_string());
+    horn_device.knobs.cutoff = 0.56;
+    horn_device.knobs.resonance = 0.08;
+    horn_device.mix = strip_mix(
+        effect_slot(
+            EffectKind::Chorus,
+            Routing::Insert,
+            [0.28, 0.50, 0.62],
+            [false, false],
+        ),
+        0.40,
+        [0.38, 0.20],
+    );
+    horn_device.mix.pan = -0.18;
+    horn_device.clip_automation = vec![SavedClipEnvelopes {
+        slot: 8,
+        envelopes: vec![clip_envelope(
+            AutomationTarget::EffectKnob {
+                device: 5,
+                slot: 0,
+                knob: 1,
+            },
+            &[(0, 0.40), (32, 0.52), (64, 0.44), (95, 0.48)],
+        )],
+    }];
+
+    let mut string_device = saved_device(
+        6,
+        DeviceKind::Junior,
+        "MOTOWN STRINGS",
+        bank_of(&string_patterns),
+        0.50,
+    );
+    string_device.junior.patch = Some("SILK STRINGS".to_string());
+    string_device.mix = strip_mix(
+        effect_slot(
+            EffectKind::Chorus,
+            Routing::Insert,
+            [0.28, 0.44, 0.64],
+            [false, false],
+        ),
+        0.66,
+        [0.50, 0.0],
+    );
+    string_device.mix.pan = 0.16;
+    string_device.clip_automation = vec![SavedClipEnvelopes {
+        slot: 8,
+        envelopes: vec![clip_envelope(
+            AutomationTarget::EffectKnob {
+                device: 6,
+                slot: 0,
+                knob: 1,
+            },
+            &[(0, 0.40), (32, 0.52), (64, 0.44), (95, 0.48)],
+        )],
+    }];
+
+    // Song automation, in absolute ticks: 96 per bar and 96 bars = 9216. Every lane spans the whole song. The master
+    // arcs from the intro through the chorus and build and settles at the ending; TEXZY shapes the shared 303 tone,
+    // while DRUMS, JUNIOR, CORGY and CEAZY use only Volume, Pan, Send, GlobalSend and EffectKnob lanes.
+    let t = |bar: u32| bar * TICKS_PER_BAR;
+    arrangement.rack_automation.push(lane(
+        AutomationTarget::Master,
+        &[
+            (t(0), 0.70),
+            (t(8), 0.74),
+            (t(24), 0.84),
+            (t(40), 0.78),
+            (t(56), 0.72),
+            (t(64), 0.80),
+            (t(68), 0.86),
+            (t(72), 0.90),
+            (t(88), 0.82),
+            (t(95), 0.72),
+            (t(96), 0.64),
+        ],
+    ));
+    arrangement.track_mut_or_insert(1).automation.extend([
+        lane(
+            AutomationTarget::Volume { device: 1 },
+            &[
+                (t(0), 0.62),
+                (t(8), 0.68),
+                (t(24), 0.74),
+                (t(40), 0.70),
+                (t(56), 0.60),
+                (t(64), 0.68),
+                (t(68), 0.72),
+                (t(72), 0.78),
+                (t(88), 0.70),
+                (t(96), 0.56),
+            ],
+        ),
+        lane(
+            AutomationTarget::Pan { device: 1 },
+            &[
+                (t(0), 0.50),
+                (t(24), 0.48),
+                (t(56), 0.52),
+                (t(72), 0.50),
+                (t(96), 0.50),
+            ],
+        ),
+        lane(
+            AutomationTarget::Send { device: 1, slot: 0 },
+            &[
+                (t(0), 0.78),
+                (t(8), 0.82),
+                (t(24), 0.86),
+                (t(56), 0.78),
+                (t(64), 0.84),
+                (t(72), 0.88),
+                (t(96), 0.76),
+            ],
+        ),
+        lane(
+            AutomationTarget::GlobalSend { device: 1, slot: 0 },
+            &[
+                (t(0), 0.22),
+                (t(24), 0.28),
+                (t(56), 0.20),
+                (t(72), 0.30),
+                (t(96), 0.18),
+            ],
+        ),
+        lane(
+            AutomationTarget::EffectKnob {
+                device: 1,
+                slot: 0,
+                knob: 0,
+            },
+            &[
+                (t(0), 0.52),
+                (t(24), 0.58),
+                (t(56), 0.50),
+                (t(72), 0.60),
+                (t(96), 0.50),
+            ],
+        ),
+    ]);
+    arrangement.track_mut_or_insert(2).automation.extend([
+        lane(
+            AutomationTarget::Volume { device: 2 },
+            &[
+                (t(0), 0.66),
+                (t(8), 0.72),
+                (t(24), 0.78),
+                (t(40), 0.74),
+                (t(56), 0.68),
+                (t(64), 0.76),
+                (t(72), 0.82),
+                (t(88), 0.74),
+                (t(96), 0.58),
+            ],
+        ),
+        lane(
+            AutomationTarget::Pan { device: 2 },
+            &[
+                (t(0), 0.50),
+                (t(24), 0.48),
+                (t(56), 0.50),
+                (t(72), 0.52),
+                (t(96), 0.50),
+            ],
+        ),
+        lane(
+            AutomationTarget::Send { device: 2, slot: 0 },
+            &[
+                (t(0), 0.72),
+                (t(24), 0.80),
+                (t(56), 0.74),
+                (t(72), 0.82),
+                (t(96), 0.68),
+            ],
+        ),
+        lane(
+            AutomationTarget::Send { device: 2, slot: 1 },
+            &[
+                (t(0), 0.44),
+                (t(24), 0.52),
+                (t(56), 0.46),
+                (t(72), 0.56),
+                (t(96), 0.40),
+            ],
+        ),
+        lane(
+            AutomationTarget::EffectKnob {
+                device: 2,
+                slot: 0,
+                knob: 0,
+            },
+            &[
+                (t(0), 0.48),
+                (t(24), 0.54),
+                (t(56), 0.48),
+                (t(72), 0.58),
+                (t(96), 0.46),
+            ],
+        ),
+    ]);
+    arrangement.track_mut_or_insert(3).automation.extend([
+        lane(
+            AutomationTarget::Volume { device: 3 },
+            &[
+                (t(0), 0.56),
+                (t(8), 0.62),
+                (t(24), 0.70),
+                (t(40), 0.64),
+                (t(56), 0.62),
+                (t(64), 0.68),
+                (t(72), 0.74),
+                (t(88), 0.64),
+                (t(96), 0.48),
+            ],
+        ),
+        lane(
+            AutomationTarget::Pan { device: 3 },
+            &[
+                (t(0), 0.42),
+                (t(24), 0.40),
+                (t(56), 0.44),
+                (t(72), 0.40),
+                (t(96), 0.44),
+            ],
+        ),
+        lane(
+            AutomationTarget::Send { device: 3, slot: 0 },
+            &[
+                (t(0), 0.68),
+                (t(24), 0.78),
+                (t(56), 0.72),
+                (t(72), 0.84),
+                (t(96), 0.62),
+            ],
+        ),
+        lane(
+            AutomationTarget::GlobalSend { device: 3, slot: 0 },
+            &[
+                (t(0), 0.36),
+                (t(24), 0.44),
+                (t(56), 0.40),
+                (t(72), 0.50),
+                (t(96), 0.34),
+            ],
+        ),
+        lane(
+            AutomationTarget::EffectKnob {
+                device: 3,
+                slot: 0,
+                knob: 0,
+            },
+            &[
+                (t(0), 0.28),
+                (t(24), 0.34),
+                (t(56), 0.30),
+                (t(72), 0.38),
+                (t(96), 0.26),
+            ],
+        ),
+    ]);
+    arrangement.track_mut_or_insert(4).automation.extend([
+        lane(
+            AutomationTarget::Volume { device: 4 },
+            &[
+                (t(0), 0.44),
+                (t(8), 0.52),
+                (t(24), 0.60),
+                (t(40), 0.54),
+                (t(56), 0.36),
+                (t(64), 0.58),
+                (t(72), 0.66),
+                (t(88), 0.54),
+                (t(96), 0.40),
+            ],
+        ),
+        lane(
+            AutomationTarget::Pan { device: 4 },
+            &[
+                (t(0), 0.62),
+                (t(24), 0.60),
+                (t(56), 0.64),
+                (t(72), 0.60),
+                (t(96), 0.62),
+            ],
+        ),
+        lane(
+            AutomationTarget::Send { device: 4, slot: 0 },
+            &[
+                (t(0), 0.42),
+                (t(24), 0.52),
+                (t(56), 0.36),
+                (t(72), 0.56),
+                (t(96), 0.38),
+            ],
+        ),
+        lane(
+            AutomationTarget::GlobalSend { device: 4, slot: 0 },
+            &[
+                (t(0), 0.28),
+                (t(24), 0.36),
+                (t(56), 0.24),
+                (t(72), 0.40),
+                (t(96), 0.26),
+            ],
+        ),
+        lane(
+            AutomationTarget::EffectKnob {
+                device: 4,
+                slot: 0,
+                knob: 0,
+            },
+            &[
+                (t(0), 0.34),
+                (t(24), 0.42),
+                (t(56), 0.30),
+                (t(72), 0.46),
+                (t(96), 0.32),
+            ],
+        ),
+    ]);
+    arrangement.track_mut_or_insert(5).automation.extend([
+        lane(
+            AutomationTarget::Knob {
+                device: 5,
+                knob: Knob::Cutoff,
+            },
+            &[
+                (t(0), 0.48),
+                (t(8), 0.52),
+                (t(24), 0.62),
+                (t(40), 0.54),
+                (t(56), 0.66),
+                (t(64), 0.60),
+                (t(68), 0.64),
+                (t(72), 0.68),
+                (t(88), 0.52),
+                (t(96), 0.44),
+            ],
+        ),
+        lane(
+            AutomationTarget::Volume { device: 5 },
+            &[
+                (t(0), 0.40),
+                (t(8), 0.46),
+                (t(24), 0.62),
+                (t(40), 0.54),
+                (t(56), 0.62),
+                (t(64), 0.56),
+                (t(68), 0.62),
+                (t(72), 0.68),
+                (t(88), 0.54),
+                (t(96), 0.36),
+            ],
+        ),
+        lane(
+            AutomationTarget::Pan { device: 5 },
+            &[
+                (t(0), 0.58),
+                (t(24), 0.56),
+                (t(56), 0.60),
+                (t(72), 0.56),
+                (t(96), 0.58),
+            ],
+        ),
+        lane(
+            AutomationTarget::Send { device: 5, slot: 0 },
+            &[
+                (t(0), 0.36),
+                (t(24), 0.44),
+                (t(56), 0.36),
+                (t(72), 0.48),
+                (t(96), 0.34),
+            ],
+        ),
+        lane(
+            AutomationTarget::GlobalSend { device: 5, slot: 0 },
+            &[
+                (t(0), 0.30),
+                (t(24), 0.42),
+                (t(56), 0.32),
+                (t(72), 0.46),
+                (t(96), 0.30),
+            ],
+        ),
+        lane(
+            AutomationTarget::GlobalSend { device: 5, slot: 1 },
+            &[
+                (t(0), 0.14),
+                (t(24), 0.22),
+                (t(56), 0.12),
+                (t(72), 0.26),
+                (t(96), 0.14),
+            ],
+        ),
+        lane(
+            AutomationTarget::EffectKnob {
+                device: 5,
+                slot: 0,
+                knob: 0,
+            },
+            &[
+                (t(0), 0.28),
+                (t(24), 0.36),
+                (t(56), 0.30),
+                (t(72), 0.40),
+                (t(96), 0.28),
+            ],
+        ),
+    ]);
+    arrangement.track_mut_or_insert(6).automation.extend([
+        lane(
+            AutomationTarget::Volume { device: 6 },
+            &[
+                (t(0), 0.42),
+                (t(8), 0.50),
+                (t(24), 0.58),
+                (t(40), 0.56),
+                (t(56), 0.66),
+                (t(64), 0.68),
+                (t(72), 0.72),
+                (t(88), 0.56),
+                (t(96), 0.38),
+            ],
+        ),
+        lane(
+            AutomationTarget::Pan { device: 6 },
+            &[
+                (t(0), 0.58),
+                (t(24), 0.60),
+                (t(56), 0.58),
+                (t(72), 0.60),
+                (t(96), 0.58),
+            ],
+        ),
+        lane(
+            AutomationTarget::Send { device: 6, slot: 0 },
+            &[
+                (t(0), 0.60),
+                (t(24), 0.70),
+                (t(56), 0.74),
+                (t(72), 0.74),
+                (t(96), 0.56),
+            ],
+        ),
+        lane(
+            AutomationTarget::GlobalSend { device: 6, slot: 0 },
+            &[
+                (t(0), 0.34),
+                (t(24), 0.46),
+                (t(56), 0.58),
+                (t(72), 0.54),
+                (t(96), 0.34),
+            ],
+        ),
+        lane(
+            AutomationTarget::EffectKnob {
+                device: 6,
+                slot: 0,
+                knob: 0,
+            },
+            &[
+                (t(0), 0.28),
+                (t(24), 0.36),
+                (t(56), 0.40),
+                (t(72), 0.42),
+                (t(96), 0.28),
+            ],
+        ),
+    ]);
+
+    let global = GlobalMix {
+        master: 0.78,
+        slots: [
+            effect_slot(
+                EffectKind::Reverb,
+                Routing::Send,
+                [0.70, 0.52, 0.10],
+                [false, false],
+            ),
+            effect_slot(
+                EffectKind::Delay,
+                Routing::Send,
+                [eighth, 0.34, 0.30],
+                [false, false],
+            ),
+        ],
+        eq_on: true,
+        eq_low: 0.48,
+        eq_mid: 0.50,
+        eq_high: 0.56,
+    };
+
+    let mut state = SavedState {
+        version: SAVE_VERSION,
+        bpm: BPM,
+        devices: vec![
+            drum_device,
+            bass_device,
+            piano_device,
+            clav_device,
+            horn_device,
+            string_device,
+        ],
+        global,
+        arrangement,
+        ..SavedState::default()
+    };
+    crate::persist::sanitize(&mut state);
+    Demo {
+        name: "Made to Love",
+        state,
+        drums: drums_sidecar,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -12127,9 +13570,9 @@ mod tests {
     }
 
     #[test]
-    fn there_are_fifteen_demos_in_order_and_no_two_share_a_name() {
+    fn there_are_sixteen_demos_in_order_and_no_two_share_a_name() {
         let demos = songs();
-        assert_eq!(demos.len(), 15);
+        assert_eq!(demos.len(), 16);
         let names: Vec<&str> = demos.iter().map(|demo| demo.name).collect();
         assert_eq!(
             names,
@@ -12149,12 +13592,13 @@ mod tests {
                 "Canon in D",
                 "Bristol Rain",
                 "Velvet Soul",
+                "Made to Love",
             ]
         );
         let mut unique = names.clone();
         unique.sort_unstable();
         unique.dedup();
-        assert_eq!(unique.len(), 15, "two demos share a name");
+        assert_eq!(unique.len(), 16, "two demos share a name");
     }
 
     #[test]
@@ -12281,9 +13725,9 @@ mod tests {
     }
 
     #[test]
-    fn the_seven_sketches_are_not_full_songs_and_the_eight_songs_are() {
+    fn the_seven_sketches_are_not_full_songs_and_the_nine_songs_are() {
         let demos = songs();
-        assert_eq!(demos.len(), 15, "seven sketches and eight full songs");
+        assert_eq!(demos.len(), 16, "seven sketches and nine full songs");
         for demo in &demos[..7] {
             assert!(
                 !demo.is_full_song(),
@@ -12307,6 +13751,8 @@ mod tests {
         assert!(demos[13].is_full_song());
         assert_eq!(demos[14].name, "Velvet Soul");
         assert!(demos[14].is_full_song());
+        assert_eq!(demos[15].name, "Made to Love");
+        assert!(demos[15].is_full_song());
         // A state with a timeline track is a full song even before Feeling Love exists.
         let mut state = SavedState::default();
         state
@@ -17745,6 +19191,844 @@ mod tests {
             &crate::texzy_banks::TexzyVoice {
                 bank: devices[5].texzy.bank.clone(),
                 name: horns.to_string(),
+            },
+            &[],
+        ));
+    }
+
+    #[test]
+    fn made_to_love_is_a_six_machine_motown_song_at_112_bpm() {
+        let demo = &songs()[15];
+        assert_eq!(demo.name, "Made to Love");
+        assert_eq!(demo.state.bpm, 112.0);
+        assert_eq!(demo.state.arrangement.end_bar(), 96);
+        let seconds = 96.0 * 4.0 * 60.0 / demo.state.bpm;
+        assert!(
+            (seconds - 205.7).abs() < 0.5,
+            "96 bars at 112 BPM is about 3:26, not {seconds:.1} s"
+        );
+        let expected = [
+            (DeviceKind::Drums, "MOTOWN DRUMS", Some("Acoustic"), None),
+            (DeviceKind::Junior, "MOTOWN BASS", None, Some("FUNK BASS")),
+            (DeviceKind::Corgy, "MOTOWN", None, Some("MOTOWN")),
+            (DeviceKind::Ceazy, "MOTOWN CLAV", None, Some("CLAV KEYS")),
+            (DeviceKind::Texzy, "MOTOWN HORNS", None, Some("HORN FM")),
+            (
+                DeviceKind::Junior,
+                "MOTOWN STRINGS",
+                None,
+                Some("SILK STRINGS"),
+            ),
+        ];
+        assert_eq!(demo.state.devices.len(), expected.len());
+        for (index, (device, (kind, name, kit, patch))) in
+            demo.state.devices.iter().zip(expected).enumerate()
+        {
+            assert_eq!(
+                DeviceKind::from_name(&device.kind),
+                Some(kind),
+                "device {} kind",
+                index + 1
+            );
+            assert_eq!(device.name, name);
+            assert_eq!(device.kit.as_deref(), kit);
+            assert_eq!(
+                device.number,
+                index + 1,
+                "devices are numbered in lane order"
+            );
+            let voice = match kind {
+                DeviceKind::Junior => device.junior.patch.as_deref(),
+                DeviceKind::Ceazy => device.ceazy.patch.as_deref(),
+                DeviceKind::Corgy => device.corgy.patch.as_deref(),
+                DeviceKind::Texzy => device.texzy.patch.as_deref(),
+                DeviceKind::Acid
+                | DeviceKind::Drums
+                | DeviceKind::Sampler
+                | DeviceKind::PolySampler
+                | DeviceKind::Fm
+                | DeviceKind::RePlayer
+                | DeviceKind::Chopper => None,
+            };
+            assert_eq!(voice, patch, "device {} patch", index + 1);
+        }
+        assert!(crate::kits::is_factory("Acoustic"));
+        assert!(crate::kits::factory_kit("Acoustic", 48_000.0).is_some());
+        let lanes: Vec<usize> = demo
+            .state
+            .arrangement
+            .tracks
+            .iter()
+            .map(|track| track.device)
+            .collect();
+        assert_eq!(lanes, vec![1, 2, 3, 4, 5, 6]);
+    }
+
+    #[test]
+    fn made_to_love_banks_are_sixteen_distinct_audible_patterns_each() {
+        let demo = &songs()[15];
+        let d_major = [
+            Pitch::D,
+            Pitch::E,
+            Pitch::FSharp,
+            Pitch::G,
+            Pitch::A,
+            Pitch::B,
+            Pitch::CSharp,
+        ];
+        for device in &demo.state.devices {
+            let kind = DeviceKind::from_name(&device.kind).expect("a known device kind");
+            let patterns: Vec<Pattern> = (0..16).map(|slot| *device.bank.get(slot)).collect();
+            for (slot, pattern) in patterns.iter().enumerate() {
+                assert!(
+                    pattern_audible(kind, pattern),
+                    "{} slot {} is silent",
+                    device.name,
+                    slot
+                );
+                if matches!(kind, DeviceKind::Drums) {
+                    for (at, step) in pattern.steps.iter().enumerate() {
+                        assert_eq!(
+                            step.on,
+                            struck(step) > 0,
+                            "{} slot {} step {} sounds nothing",
+                            device.name,
+                            slot,
+                            at + 1
+                        );
+                    }
+                } else {
+                    for note in pattern.notes() {
+                        let midi = step_midi(note.pitch, note.octave_offset);
+                        assert!(
+                            (NOTE_LOW..=NOTE_HIGH).contains(&midi),
+                            "{} slot {slot} plays MIDI {midi}, outside the instrument",
+                            device.name
+                        );
+                        assert!(
+                            d_major.contains(&note.pitch),
+                            "{} slot {slot} plays {:?}, outside D major",
+                            device.name,
+                            note.pitch
+                        );
+                    }
+                }
+            }
+            for (a, first) in patterns.iter().enumerate() {
+                for second in patterns.iter().skip(a + 1) {
+                    assert_ne!(
+                        first, second,
+                        "{} repeats a pattern in its bank",
+                        device.name
+                    );
+                }
+            }
+            for slot in 16..TOTAL_PATTERNS {
+                assert_eq!(
+                    *device.bank.get(slot),
+                    Pattern::empty(),
+                    "{} has something beyond its sixteen-pattern bank",
+                    device.name
+                );
+            }
+        }
+        let drum_device = &demo.state.devices[0];
+        for slot in 0..8 {
+            assert_eq!(
+                demo.drums[slot],
+                *drum_device.bank.get(slot),
+                "the demo's drum side is the first eight patterns of its Drums device"
+            );
+        }
+        for (slot, pattern) in demo.drums.iter().enumerate() {
+            assert!(
+                pattern_audible(DeviceKind::Drums, pattern),
+                "Made to Love drum sidecar slot {slot} is silent"
+            );
+        }
+        for (a, first) in demo.drums.iter().enumerate() {
+            for second in demo.drums.iter().skip(a + 1) {
+                assert_ne!(first, second, "Made to Love repeats a drum sidecar groove");
+            }
+        }
+    }
+
+    #[test]
+    fn made_to_love_arrangement_uses_linked_audible_bank_slots_and_sections() {
+        let demo = &songs()[15];
+        assert_eq!(demo.state.arrangement.end_bar(), 96);
+        let mut covered = [0u32; 96];
+        for track in &demo.state.arrangement.tracks {
+            assert!(
+                !track.placements.is_empty(),
+                "lane {} is empty",
+                track.device
+            );
+            assert!(
+                track
+                    .placements
+                    .windows(2)
+                    .all(|pair| pair[0].end_bar() <= pair[1].start_bar),
+                "lane {} has overlapping or unsorted placements",
+                track.device
+            );
+            let device = demo
+                .state
+                .devices
+                .iter()
+                .find(|device| device.number == track.device)
+                .expect("a placement names a live device");
+            let kind = DeviceKind::from_name(&device.kind).expect("a known kind");
+            let mut lane_used = [false; 16];
+            for placement in &track.placements {
+                assert!(placement.bars > 0);
+                assert!(placement.end_bar() <= 96);
+                let ClipRef::Bank(id) = placement.clip else {
+                    panic!("Made to Love uses linked bank placements");
+                };
+                let slot = PatternBank::index_of(id);
+                assert!(slot < 16, "slot {slot} is outside the sixteen-pattern bank");
+                lane_used[slot] = true;
+                let pattern = *device.bank.get(slot);
+                assert!(
+                    pattern_audible(kind, &pattern),
+                    "lane {} bar {} plays a silent bank slot {}",
+                    track.device,
+                    placement.start_bar,
+                    slot
+                );
+                for bar in placement.start_bar..placement.end_bar() {
+                    covered[bar as usize] += 1;
+                }
+            }
+            assert!(
+                lane_used.iter().all(|used| *used),
+                "lane {} leaves one of its sixteen bank slots unused",
+                track.device
+            );
+        }
+        assert!(
+            covered.iter().all(|count| *count > 0),
+            "every bar of Made to Love's 96-bar form must have a placement sounding"
+        );
+
+        let pattern_at = |device: usize, bar: u32| -> Pattern {
+            let (_, placement) = demo
+                .state
+                .arrangement
+                .placement_at(device, bar)
+                .unwrap_or_else(|| panic!("lane {device} has no placement at bar {bar}"));
+            let ClipRef::Bank(id) = placement.clip else {
+                panic!("linked placement");
+            };
+            *demo
+                .state
+                .devices
+                .iter()
+                .find(|d| d.number == device)
+                .expect("a live device")
+                .bank
+                .get(PatternBank::index_of(id))
+        };
+
+        // Intro 0-7: drums, piano and strings open; bass and clavinet enter at bar 4 and the horns wait.
+        for bar in 0..8 {
+            for device in [1, 3, 6] {
+                assert!(
+                    demo.state.arrangement.placement_at(device, bar).is_some(),
+                    "lane {device} drops out of intro bar {bar}"
+                );
+            }
+            for device in [2, 4] {
+                if bar < 4 {
+                    assert!(
+                        demo.state.arrangement.placement_at(device, bar).is_none(),
+                        "lane {device} enters before bar 4 at bar {bar}"
+                    );
+                } else {
+                    assert!(
+                        demo.state.arrangement.placement_at(device, bar).is_some(),
+                        "lane {device} misses intro bar {bar}"
+                    );
+                }
+            }
+            assert!(
+                demo.state.arrangement.placement_at(5, bar).is_none(),
+                "the horns enter the intro at bar {bar}"
+            );
+        }
+        // Verse 1: the horns wait through bars 8-15, then enter at bar 16.
+        for bar in 8..16 {
+            assert!(
+                demo.state.arrangement.placement_at(5, bar).is_none(),
+                "the horns enter before bar 16 at bar {bar}"
+            );
+        }
+        for bar in 16..24 {
+            assert!(
+                demo.state.arrangement.placement_at(5, bar).is_some(),
+                "the horns miss verse bar {bar}"
+            );
+        }
+        // Chorus/Hook and Final Chorus are full six-lane passages.
+        for bar in [24..40, 72..88].into_iter().flatten() {
+            for device in 1..=6 {
+                assert!(
+                    demo.state.arrangement.placement_at(device, bar).is_some(),
+                    "lane {device} drops out of chorus bar {bar}"
+                );
+            }
+        }
+        // Horn/String Feature 56-63: the horns and strings feature; the clavinet steps out and the piano rests bars
+        // 56-57 then returns.
+        for bar in 56..64 {
+            assert!(
+                demo.state.arrangement.placement_at(4, bar).is_none(),
+                "the clavinet enters the feature at bar {bar}"
+            );
+            for device in [1, 2, 5, 6] {
+                assert!(
+                    demo.state.arrangement.placement_at(device, bar).is_some(),
+                    "lane {device} drops out of feature bar {bar}"
+                );
+            }
+            if bar < 58 {
+                assert!(
+                    demo.state.arrangement.placement_at(3, bar).is_none(),
+                    "the piano returns too early at bar {bar}"
+                );
+            } else {
+                assert!(
+                    demo.state.arrangement.placement_at(3, bar).is_some(),
+                    "the piano misses feature bar {bar}"
+                );
+            }
+        }
+        // Build 64-71: all six lanes rise into the final chorus.
+        for bar in 64..72 {
+            for device in 1..=6 {
+                assert!(
+                    demo.state.arrangement.placement_at(device, bar).is_some(),
+                    "lane {device} drops out of build bar {bar}"
+                );
+            }
+        }
+
+        // The bass verse follows the D-major root cycle D | G | D | A | Bm | G | A | D.
+        let roots = [
+            Pitch::D,
+            Pitch::G,
+            Pitch::D,
+            Pitch::A,
+            Pitch::B,
+            Pitch::G,
+            Pitch::A,
+            Pitch::D,
+        ];
+        for (offset, root) in roots.iter().enumerate() {
+            let pattern = pattern_at(2, 8 + offset as u32);
+            let first = pattern
+                .notes()
+                .min_by_key(|note| note.start)
+                .unwrap_or_else(|| panic!("bass verse bar {} is silent", 8 + offset));
+            assert_eq!(
+                first.pitch,
+                *root,
+                "bass verse bar {} does not sound the cycle root",
+                8 + offset
+            );
+        }
+
+        // Master arc and build: the chorus lifts out of the intro, the feature settles, and the ending falls away.
+        let value_at = |target: AutomationTarget, tick: u32| -> f32 {
+            let lane = demo
+                .state
+                .arrangement
+                .rack_automation
+                .iter()
+                .chain(
+                    demo.state
+                        .arrangement
+                        .tracks
+                        .iter()
+                        .flat_map(|track| track.automation.iter()),
+                )
+                .find(|lane| lane.target == target)
+                .expect("the automation lane");
+            let mut value = lane.points[0].value;
+            for point in &lane.points {
+                if point.tick <= tick {
+                    value = point.value;
+                }
+            }
+            value
+        };
+        let master_at = |bar: u32| value_at(AutomationTarget::Master, bar * TICKS_PER_BAR);
+        assert!(
+            master_at(24) > master_at(0),
+            "the master rises from the intro to the first chorus"
+        );
+        assert!(
+            master_at(24) > master_at(40),
+            "the master settles into verse 2"
+        );
+        assert!(
+            master_at(72) > master_at(0),
+            "the final chorus is louder than the intro"
+        );
+        assert!(
+            master_at(72) > master_at(56),
+            "the final chorus rises out of the feature"
+        );
+        assert!(master_at(68) > master_at(64), "the build lifts the master");
+        assert!(
+            master_at(96) < master_at(72),
+            "the master settles at the ending"
+        );
+        for target in [
+            AutomationTarget::Volume { device: 5 },
+            AutomationTarget::Volume { device: 6 },
+        ] {
+            assert!(
+                value_at(target, 56 * TICKS_PER_BAR) > value_at(target, 40 * TICKS_PER_BAR),
+                "the feature does not lift {target:?}"
+            );
+        }
+        for target in [
+            AutomationTarget::Volume { device: 5 },
+            AutomationTarget::Knob {
+                device: 5,
+                knob: Knob::Cutoff,
+            },
+        ] {
+            assert!(
+                value_at(target, 71 * TICKS_PER_BAR) > value_at(target, 64 * TICKS_PER_BAR),
+                "the build does not raise {target:?}"
+            );
+        }
+
+        // Final bar 95: all six lanes placed and resolve on a D-major chord.
+        for device in 1..=6 {
+            assert!(
+                demo.state.arrangement.placement_at(device, 95).is_some(),
+                "lane {device} misses the final bar"
+            );
+        }
+        let d_major = [
+            Pitch::D,
+            Pitch::E,
+            Pitch::FSharp,
+            Pitch::G,
+            Pitch::A,
+            Pitch::B,
+            Pitch::CSharp,
+        ];
+        let d_triad = [Pitch::D, Pitch::FSharp, Pitch::A];
+        for device in [3, 4, 5, 6] {
+            let chord = pattern_at(device, 95);
+            let notes: Vec<&Note> = chord.notes().collect();
+            assert!(!notes.is_empty(), "lane {device}'s final chord is empty");
+            assert!(
+                notes
+                    .iter()
+                    .all(|note| note.start == 0 && note.length == 16),
+                "lane {device}'s final chord is not held across the bar"
+            );
+            assert!(
+                notes.iter().all(|note| d_triad.contains(&note.pitch)),
+                "lane {device}'s final chord is not a D-major triad"
+            );
+            assert!(
+                notes.iter().any(|note| note.pitch == Pitch::D),
+                "lane {device}'s final chord has no tonic D"
+            );
+        }
+        let bass = pattern_at(2, 95);
+        let bass_notes: Vec<&Note> = bass.notes().collect();
+        assert!(!bass_notes.is_empty(), "the final bass bar is empty");
+        assert!(
+            bass_notes.iter().all(|note| d_major.contains(&note.pitch)),
+            "the final bass line leaves D major"
+        );
+        assert_eq!(
+            bass_notes
+                .iter()
+                .max_by_key(|note| note.start)
+                .expect("a bass note")
+                .pitch,
+            Pitch::D,
+            "the final bass note does not resolve on D"
+        );
+        let drums = pattern_at(1, 95);
+        assert!(
+            drums.steps.iter().any(|step| step.is_hit(Drum::Crash)),
+            "the final bar does not close with a crash"
+        );
+    }
+
+    #[test]
+    fn made_to_love_automation_and_clip_envelopes_are_valid() {
+        let demo = &songs()[15];
+        let end_tick = 96 * TICKS_PER_BAR;
+        assert_eq!(end_tick, 9216);
+        let check_points = |points: &[AutomationPoint], wrap: Option<u32>, what: &str| {
+            assert!(!points.is_empty(), "{what} has no points");
+            for point in points {
+                assert!(point.value.is_finite(), "{what} has a non-finite value");
+                assert!((0.0..=1.0).contains(&point.value), "{what} leaves 0..=1");
+                match wrap {
+                    Some(limit) => assert!(point.tick < limit, "{what} tick is past the bar"),
+                    None => assert!(point.tick <= end_tick, "{what} tick is past the song"),
+                }
+            }
+            assert!(
+                points.windows(2).all(|pair| pair[0].tick <= pair[1].tick),
+                "{what} points are not sorted"
+            );
+            if wrap.is_none() {
+                assert_eq!(points[0].tick, 0, "{what} starts after the song opens");
+                assert_eq!(
+                    points[points.len() - 1].tick,
+                    end_tick,
+                    "{what} stops before the song ends"
+                );
+            }
+        };
+        let check_lane = |lane: &AutomationLane, owner: Option<usize>, what: &str| {
+            assert!(lane.enabled, "{what} is disabled");
+            assert!(lane.target.is_automatable(), "{what} is not automatable");
+            assert_eq!(lane.target.device(), owner, "{what} has the wrong owner");
+            check_points(&lane.points, None, what);
+        };
+
+        for lane in &demo.state.arrangement.rack_automation {
+            check_lane(lane, None, &format!("rack lane {:?}", lane.target));
+        }
+        assert!(
+            demo.state
+                .arrangement
+                .rack_automation
+                .iter()
+                .any(|lane| lane.target == AutomationTarget::Master),
+            "the rack has a Master lane"
+        );
+        for track in &demo.state.arrangement.tracks {
+            assert!(
+                !track.automation.is_empty(),
+                "lane {} has no automation",
+                track.device
+            );
+            for lane in &track.automation {
+                check_lane(
+                    lane,
+                    Some(track.device),
+                    &format!("device {} lane {:?}", track.device, lane.target),
+                );
+            }
+            match track.device {
+                5 => assert!(
+                    track.automation.iter().any(|lane| matches!(
+                        lane.target,
+                        AutomationTarget::Knob {
+                            device,
+                            knob: Knob::Cutoff,
+                        } if device == track.device
+                    )),
+                    "device 5 has no shared-tone cutoff lane"
+                ),
+                1 | 2 | 3 | 4 | 6 => assert!(
+                    track
+                        .automation
+                        .iter()
+                        .all(|lane| !matches!(lane.target, AutomationTarget::Knob { .. })),
+                    "device {} does not read the shared 303 tone",
+                    track.device
+                ),
+                other => panic!("unexpected Made to Love lane {other}"),
+            }
+        }
+        let targets: Vec<AutomationTarget> = demo
+            .state
+            .arrangement
+            .tracks
+            .iter()
+            .flat_map(|track| track.automation.iter().map(|lane| lane.target))
+            .collect();
+        for target in [
+            AutomationTarget::Volume { device: 1 },
+            AutomationTarget::Pan { device: 1 },
+            AutomationTarget::Send { device: 1, slot: 0 },
+            AutomationTarget::GlobalSend { device: 1, slot: 0 },
+            AutomationTarget::EffectKnob {
+                device: 1,
+                slot: 0,
+                knob: 0,
+            },
+            AutomationTarget::Volume { device: 2 },
+            AutomationTarget::Pan { device: 2 },
+            AutomationTarget::Send { device: 2, slot: 0 },
+            AutomationTarget::Send { device: 2, slot: 1 },
+            AutomationTarget::EffectKnob {
+                device: 2,
+                slot: 0,
+                knob: 0,
+            },
+            AutomationTarget::Volume { device: 3 },
+            AutomationTarget::Pan { device: 3 },
+            AutomationTarget::Send { device: 3, slot: 0 },
+            AutomationTarget::GlobalSend { device: 3, slot: 0 },
+            AutomationTarget::EffectKnob {
+                device: 3,
+                slot: 0,
+                knob: 0,
+            },
+            AutomationTarget::Volume { device: 4 },
+            AutomationTarget::Pan { device: 4 },
+            AutomationTarget::Send { device: 4, slot: 0 },
+            AutomationTarget::GlobalSend { device: 4, slot: 0 },
+            AutomationTarget::EffectKnob {
+                device: 4,
+                slot: 0,
+                knob: 0,
+            },
+            AutomationTarget::Knob {
+                device: 5,
+                knob: Knob::Cutoff,
+            },
+            AutomationTarget::Volume { device: 5 },
+            AutomationTarget::Pan { device: 5 },
+            AutomationTarget::Send { device: 5, slot: 0 },
+            AutomationTarget::GlobalSend { device: 5, slot: 0 },
+            AutomationTarget::GlobalSend { device: 5, slot: 1 },
+            AutomationTarget::EffectKnob {
+                device: 5,
+                slot: 0,
+                knob: 0,
+            },
+            AutomationTarget::Volume { device: 6 },
+            AutomationTarget::Pan { device: 6 },
+            AutomationTarget::Send { device: 6, slot: 0 },
+            AutomationTarget::GlobalSend { device: 6, slot: 0 },
+            AutomationTarget::EffectKnob {
+                device: 6,
+                slot: 0,
+                knob: 0,
+            },
+        ] {
+            assert!(
+                targets.contains(&target),
+                "Made to Love is missing lane {target:?}"
+            );
+        }
+
+        let mut envelope_count = 0;
+        for device in &demo.state.devices {
+            assert!(
+                !device.clip_automation.is_empty(),
+                "{} has no clip envelope",
+                device.name
+            );
+            for entry in &device.clip_automation {
+                let slot = usize::from(entry.slot);
+                assert!(slot < TOTAL_PATTERNS, "clip envelope slot is out of range");
+                assert!(
+                    demo.state
+                        .arrangement
+                        .track(device.number)
+                        .is_some_and(|track| track.placements.iter().any(|placement| {
+                            placement.clip == ClipRef::Bank(PatternBank::id_of(slot))
+                        })),
+                    "{} clip envelope sits on an unused bank slot {slot}",
+                    device.name
+                );
+                for envelope in &entry.envelopes {
+                    envelope_count += 1;
+                    assert!(envelope.target.is_automatable());
+                    assert_eq!(envelope.target.device(), Some(device.number));
+                    assert!(
+                        !targets.contains(&envelope.target),
+                        "{} clip envelope target {:?} is shadowed by a song lane",
+                        device.name,
+                        envelope.target
+                    );
+                    check_points(
+                        &envelope.points,
+                        Some(TICKS_PER_BAR),
+                        &format!("{} clip {:?}", device.name, envelope.target),
+                    );
+                }
+            }
+        }
+        assert_eq!(
+            envelope_count, 6,
+            "Made to Love has one clip envelope per machine"
+        );
+    }
+
+    #[test]
+    fn made_to_love_effects_are_on_and_fed() {
+        let demo = &songs()[15];
+        let devices = &demo.state.devices;
+
+        let drums = &devices[0].mix;
+        assert_eq!(drums.slots[0].effect(), EffectKind::Compressor);
+        assert_eq!(Routing::from_index(drums.slots[0].routing), Routing::Insert);
+        assert!(drums.slots[0].on && drums.sends[0] > 0.0);
+        assert!(
+            drums.global_sends[0] > 0.0,
+            "the drums feed the rack room reverb"
+        );
+
+        let bass = &devices[1].mix;
+        assert_eq!(bass.slots[0].effect(), EffectKind::Compressor);
+        assert_eq!(Routing::from_index(bass.slots[0].routing), Routing::Insert);
+        assert!(bass.slots[0].on && bass.sends[0] > 0.0);
+        assert_eq!(bass.slots[1].effect(), EffectKind::Drive);
+        assert_eq!(Routing::from_index(bass.slots[1].routing), Routing::Insert);
+        assert!(bass.slots[1].on && bass.sends[1] > 0.0);
+        assert_eq!(bass.global_sends, [0.0, 0.0], "the bass is dry");
+        assert_eq!(bass.pan, 0.0, "the bass sits dry in the centre");
+
+        let piano = &devices[2].mix;
+        assert_eq!(piano.slots[0].effect(), EffectKind::Chorus);
+        assert_eq!(Routing::from_index(piano.slots[0].routing), Routing::Insert);
+        assert!(piano.slots[0].on && piano.sends[0] > 0.0);
+        assert!(
+            piano.global_sends[0] > 0.0,
+            "the piano feeds the rack reverb"
+        );
+
+        let clavinet = &devices[3].mix;
+        assert_eq!(clavinet.slots[0].effect(), EffectKind::Phaser);
+        assert_eq!(
+            Routing::from_index(clavinet.slots[0].routing),
+            Routing::Insert
+        );
+        assert!(clavinet.slots[0].on && clavinet.sends[0] > 0.0);
+        assert!(
+            clavinet.global_sends[0] > 0.0,
+            "the clavinet feeds the rack reverb"
+        );
+
+        let horns = &devices[4].mix;
+        assert_eq!(horns.slots[0].effect(), EffectKind::Chorus);
+        assert_eq!(Routing::from_index(horns.slots[0].routing), Routing::Insert);
+        assert!(horns.slots[0].on && horns.sends[0] > 0.0);
+        assert!(
+            horns.global_sends[0] > 0.0 && horns.global_sends[1] > 0.0,
+            "the horns feed the rack reverb and delay"
+        );
+
+        let strings = &devices[5].mix;
+        assert_eq!(strings.slots[0].effect(), EffectKind::Chorus);
+        assert_eq!(
+            Routing::from_index(strings.slots[0].routing),
+            Routing::Insert
+        );
+        assert!(strings.slots[0].on && strings.sends[0] > 0.0);
+        assert!(
+            strings.global_sends[0] > 0.0,
+            "the strings feed the rack reverb"
+        );
+
+        for device in devices {
+            for (slot, effect) in device.mix.slots.iter().enumerate() {
+                if effect.on {
+                    assert!(
+                        device.mix.sends[slot] > 0.0,
+                        "{} slot {slot} is on but not fed",
+                        device.name
+                    );
+                }
+            }
+        }
+
+        let global = &demo.state.global;
+        assert_eq!(global.slots[0].effect(), EffectKind::Reverb);
+        assert_eq!(Routing::from_index(global.slots[0].routing), Routing::Send);
+        assert!(global.slots[0].on);
+        assert_eq!(global.slots[1].effect(), EffectKind::Delay);
+        assert_eq!(Routing::from_index(global.slots[1].routing), Routing::Send);
+        assert!(global.slots[1].on);
+        assert!(
+            global.slots[1].knobs[2] < 0.4,
+            "the rack delay is subtle, not a lead effect"
+        );
+        assert!(global.eq_on);
+        assert!(
+            global.eq_high > global.eq_low,
+            "the rack EQ carries a bright Motown balance"
+        );
+        assert!(global.master > 0.0 && global.master < 1.0);
+        assert!(
+            devices
+                .iter()
+                .any(|device| device.mix.global_sends[0] > 0.0),
+            "a strip feeds the rack reverb"
+        );
+        assert!(
+            devices
+                .iter()
+                .any(|device| device.mix.global_sends[1] > 0.0),
+            "a strip feeds the rack delay"
+        );
+    }
+
+    #[test]
+    fn made_to_love_patch_names_resolve_in_the_built_in_banks() {
+        let demo = &songs()[15];
+        let devices = &demo.state.devices;
+        assert_eq!(devices[0].kit.as_deref(), Some("Acoustic"));
+        assert!(crate::kits::is_factory("Acoustic"));
+        assert!(crate::kits::factory_kit("Acoustic", 48_000.0).is_some());
+
+        let bass = devices[1].junior.patch.as_deref().expect("a Junior patch");
+        assert_eq!(bass, "FUNK BASS");
+        assert!(crate::junior_banks::has_voice(
+            &crate::junior_banks::JuniorVoice {
+                bank: devices[1].junior.bank.clone(),
+                name: bass.to_string(),
+            },
+            &[],
+        ));
+
+        let keys = devices[2].corgy.patch.as_deref().expect("a Corgy patch");
+        assert_eq!(keys, "MOTOWN");
+        assert_eq!(devices[2].corgy.bank, "corgy");
+        assert!(crate::corgy_banks::has_voice(
+            &crate::corgy_banks::CorgyVoice {
+                bank: "corgy".to_string(),
+                name: keys.to_string(),
+            },
+            &[],
+        ));
+
+        let clav = devices[3].ceazy.patch.as_deref().expect("a Ceazy patch");
+        assert_eq!(clav, "CLAV KEYS");
+        assert!(crate::ceazy_banks::has_voice(
+            &crate::ceazy_banks::CeazyVoice {
+                bank: devices[3].ceazy.bank.clone(),
+                name: clav.to_string(),
+            },
+            &[],
+        ));
+
+        let horns = devices[4].texzy.patch.as_deref().expect("a Texzy patch");
+        assert_eq!(horns, "HORN FM");
+        assert!(crate::texzy_banks::has_voice(
+            &crate::texzy_banks::TexzyVoice {
+                bank: devices[4].texzy.bank.clone(),
+                name: horns.to_string(),
+            },
+            &[],
+        ));
+
+        let strings = devices[5].junior.patch.as_deref().expect("a Junior patch");
+        assert_eq!(strings, "SILK STRINGS");
+        assert!(crate::junior_banks::has_voice(
+            &crate::junior_banks::JuniorVoice {
+                bank: devices[5].junior.bank.clone(),
+                name: strings.to_string(),
             },
             &[],
         ));
