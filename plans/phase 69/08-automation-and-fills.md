@@ -206,4 +206,28 @@ unchanged.
 
 ## Progress
 
-- [ ] Plan written; implementation pending.
+- [x] **Task 1 — Feeling Love and Italo Rave.** Reworked both songs' automation to the effect-led, volume-restrained
+  design.
+  - Feeling Love: Master lane restored to a gentle trim in `0.80..=0.95` (range `0.15`), drums carry no Volume lane
+    (compressor ratio/release + reverb/delay send washes instead), wide pad/arp/organ Volume lanes removed in favour
+    of bass cutoff/resonance/envmod + drive tone/drive, chorus depth/rate, delay feedback/tone, and per-track
+    reverb/delay sends. Added rack reverb SIZE/DAMP/PRE-DLY and delay FDBK/TONE sweeps. Replaced the bass Volume
+    clip envelope with a Decay envelope, widened the drum Pan envelope (subtle), and added chorus-tone / filter
+    clip envelopes on strings, arp and organ (all unshadowed). Drop endings 46-47 and 94-95 now play tom fill +
+    turnaround (slots 12/7); final chorus tom-fill ending and final bar 159 crash kept, all 16 slots still used.
+  - Italo Rave: Master lane now `0.80..=0.95` (range `0.15`) while the build tests still lift master and bass cutoff;
+    drum Volume lane removed and replaced by modest compressor threshold/ratio/release and reverb/delay send washes.
+    Piano chorus depth + delay send + both global sends, bass cutoff/resonance + drive drive/tone, strings/organ
+    chorus depth/rate + reverb sends, lead delay feedback/tone + delay/reverb sends; added rack reverb SIZE/DAMP/
+    PRE-DLY and delay FDBK/TONE. Widespread track Volume lanes removed. Widened clip envelopes (piano/strings/organ
+    chorus tone; runs of >=0.28) with Pan envelopes left subtle and unshadowed. Drops 32-47, 72-87 and 104-119 now
+    end on tom push / snare roll / turnaround bars (slots 10/11/7), preserving bar 127 `rave_ending` crash and all
+    16 drum slots used. Patches, kits, key, progressions, device kinds, effect routing/launch values, tempos and
+    arrangement lengths untouched.
+  - Tests: updated both `*_automation_and_clip_envelopes_are_valid` tests for the new effect-led targets, master
+    range, no/light drum Volume, and clip-envelope shadowing (Feeling Love now checks shadowing too); added
+    drop-ending fill assertions to both arrangement tests. `cd rust && cargo nextest run -p acid-app` 2510 passed
+    (1 skipped), including both `demo_levels` full-song render/audibility tests; `cargo clippy --workspace
+    --all-targets -- -D warnings` green; `cargo fmt --check` green; `./docs/guide/check.sh` ok. Remaining tasks
+    (Bookem/Tabla Trance, other full songs, cross-song contract/docs/review) are untouched by this task.
+- [ ] Plan written; implementation pending (Tasks 2-4 remaining).
