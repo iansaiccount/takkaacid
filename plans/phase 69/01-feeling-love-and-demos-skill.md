@@ -275,5 +275,22 @@ current behaviour. `demo_render` gains an arranged-song render path for ear chec
     that is Task 3's step.
   - Gates: `cargo nextest run --workspace` (3178 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D
     warnings`, `cargo fmt --check` green.
-- [ ] Task 3: Full-song audio render, ear check and level/audibility tests — not started.
+- [x] Task 3 — full-song audio render, ear check and level/audibility tests. Commit `4a772a27`.
+  - `demo_render::render_song` was verified against the real Feeling Love state and needed no change: it builds the five-device
+    rack from the demo, resolves the `909` kit and the Junior/Texzy/Ceazy patches through the same factory fill functions `main`
+    uses, plays `PlaybackSource::Song` from bar 0, renders `arrangement.end_bar()` bars through `Mixer` and returns per-bar
+    peak/RMS. `tests/drum_banks.rs` already had Feeling Love as the eighth demo from Task 2 and needed no change.
+  - `examples/earcheck-demos.rs` branches on `Demo::is_full_song`: the seven sketches keep their `<stem>-line.wav`,
+    `<stem>-drums.wav`, `<stem>-song.wav` takes and per-pattern output, while Feeling Love writes `feeling-love-song.wav`
+    (30.55 s) and prints every bar's RMS/peak with audible and master-ceiling clipping warnings.
+  - Added `tests/demo_levels.rs::feeling_love_renders_sixteen_audible_bars_without_clipping`: 16 bars, 16 per-bar levels,
+    finite samples, peak at or below `acid_core::limiter::CEILING` (0.98), every bar with a placement audible above
+    `AUDIBLE_RMS` (all 16 bars are occupied), and the overall take non-silent. The seven-sketch three-take level pins and the
+    synthetic full-song test are unchanged.
+  - Measured Feeling Love per-bar RMS: min `0.0716` (bar 16, closing bar), max `0.1249` (bar 8, peak section), other bars
+    `0.0763`–`0.1149`; overall take RMS `0.1000`, peak `0.600`, brightness `0.126`. No bar touches the 0.98 limiter ceiling and
+    no bar is near the `0.002` audible floor, so no mix/level tuning in `demo.rs` was needed.
+  - Gates: `cargo nextest run --workspace` (3179 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings`,
+    `cargo fmt --check` green. `cd rust && cargo run -p acid-app --example earcheck-demos` ran and wrote the WAVs (git-ignored,
+    not committed).
 - [ ] Task 4: Guide, fact checks and song skill — not started.
