@@ -11,7 +11,9 @@ arrangement) or a full-rack arranged song (several devices, effects, a timeline,
 [`plans/phase 69/01-feeling-love-and-demos-skill.md`](../../../plans/phase%2069/01-feeling-love-and-demos-skill.md)
 is the worked example — Feeling Love is the eighth demo, a five-device 160-bar full-length arranged song (about five
 minutes); [`plans/phase 69/02-feeling-love-full-length.md`](../../../plans/phase%2069/02-feeling-love-full-length.md)
-records its full-length extension.
+records its full-length extension. [`plans/phase 69/03-stay.md`](../../../plans/phase%2069/03-stay.md) is the second worked
+example — Stay is the ninth demo, a five-device 96-bar B Dorian funk/soul arranged song (about three minutes forty-two
+seconds at 104 BPM) with its own drum bank, automation and clip envelopes.
 
 The plan is the contract: write/update the round's plan before touching code, one task per
 subagent, and keep its `## Progress` section current.
@@ -79,7 +81,7 @@ keep one mapping per question. Any `pub fn` you add needs a caller (tests count)
 ## 4. Author banks, patterns, arrangement and automation
 
 - Fill distinct, audible one-bar patterns in the slots the song uses. A short sketch fills `A1`–`A8` and leaves
-  `B1` onward empty; a full-length song can fill `B1`–`B8` too (Feeling Love fills sixteen slots per device), and
+  `B1` onward empty; a full-length song can fill `B1`–`B8` too (Feeling Love and Stay each fill sixteen slots per device), and
   slots not used stay empty. Write small helpers (step tables via `Step::note`/`Step::hit`, note/chord/arpeggio bars
   via `Pattern::add_note`, `transposed`/`sparser` variants) instead of hand-maintaining duplicates.
 - Build the form as a per-bar table of `Option<usize>` bank slots and place it with linked

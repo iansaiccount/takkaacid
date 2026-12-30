@@ -1333,24 +1333,35 @@ for fact in \
 done
 gone 'song timeline' "the guide calls the timeline view the song timeline"
 gone_re 'Song face|song face|song view|Song view' "the guide calls the timeline view the song face or song view"
-# Phase 69: Feeling Love is the eighth demo and the only full-rack arranged song. The guide must keep naming it, counting
-# eight demos and describing its whole-rack/timeline load; the gone guards keep the retired seven-demo count out.
+# Phase 69: Feeling Love and Stay are the two full-rack arranged songs. The guide must keep naming both, counting nine
+# demos and describing each whole-rack/timeline load; the gone guards keep the retired seven- and eight-demo counts out.
 for fact in \
-  'eight demo songs to start from' \
-  'then the eight demos' \
-  'the eight that ship inside the app' \
+  'nine demo songs to start from' \
+  'then the nine demos' \
+  'the nine that ship inside the app' \
   'Feeling Love' \
+  'Stay' \
   'five devices' \
   'sixteen one-bar patterns' \
   '160-bar full-length timeline' \
   'about five minutes' \
   'Feeling Love loads its whole rack and timeline as that new song' \
-  'the same eight rows' \
-  'the same eight demo names'; do
+  'Stay loads its whole rack and timeline as that new song' \
+  '96-bar full-length timeline' \
+  'about three minutes forty-two seconds' \
+  '104 BPM in B minor' \
+  'funk bass, funky drums, clavinet, Rhodes and horn section' \
+  'the same nine rows' \
+  'the same nine demo names'; do
   grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
 done
 gone 'seven demo' "the guide still counts seven demos"
 gone 'the seven that ship' "the guide still counts seven demos"
 gone 'same seven rows' "the guide still counts seven demos"
 gone 'sixteen-bar timeline' "the guide still calls Feeling Love a sixteen-bar song"
+gone 'eight demo songs to start from' "the guide still counts eight demo songs"
+gone 'then the eight demos' "the guide still counts eight demos"
+gone 'the eight that ship' "the guide still counts eight demos"
+gone 'same eight rows' "the guide still counts eight demo rows"
+gone 'same eight demo names' "the guide still counts eight demo names"
 echo "guide: ok"
