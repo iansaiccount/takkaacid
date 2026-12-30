@@ -1,4 +1,4 @@
-//! The demo songs: seven patches and their lines, built into the binary.
+//! The demo songs: seven single-machine sketches and one full-rack arranged song, built into the binary.
 //!
 //! A song here is a bank of up to sixty-four one-bar patterns plus a patch, so a demo is one bank of eight variations of a
 //! genre's line and the knobs that make it sound like that genre. Nothing here touches the disk: the demos cannot be
@@ -9,12 +9,19 @@
 //! funk lines are written here. They are in the spirit of those records, not copies of them.
 
 use acid_core::bank::PatternBank;
+use acid_core::delay::{Division, position_of};
 use acid_core::drums::Drum;
-use acid_core::pattern::{Grid, PATTERN_SLOTS, Pattern, Step};
+use acid_core::pattern::{Grid, Note, PATTERN_SLOTS, Pattern, Step};
 use acid_core::pitch::Pitch;
 
+use crate::arrangement::{Arrangement, ClipRef, Placement, TICKS_PER_BAR};
+use crate::automation::{AutomationLane, AutomationPoint, AutomationTarget, ClipEnvelope, Curve};
 use crate::device::DeviceKind;
-use crate::persist::{Knobs, SAVE_VERSION, SavedState};
+use crate::effects::{EffectKind, Routing};
+use crate::knobs::Knob;
+use crate::persist::{
+    GlobalMix, Knobs, Mix, SAVE_VERSION, SavedClipEnvelopes, SavedDevice, SavedSlot, SavedState,
+};
 
 /// One demo: the name the card shows, the song it loads, and the drum machine's version of it.
 pub struct Demo {
@@ -46,6 +53,7 @@ pub fn songs() -> Vec<Demo> {
         funk(),
         acid_jazz(),
         fast_acid(),
+        feeling_love(),
     ]
 }
 
@@ -792,11 +800,740 @@ fn fast_acid() -> Demo {
     }
 }
 
+/// One authored note of a polyphonic bar: start cell, pitch, octave, length in cells, velocity and accent.
+type PlayedNote = (usize, Pitch, i8, u16, u8, bool);
+
+/// A sixteenth-grid bar of notes; every step or slot the table does not name is silent.
+fn note_bar(table: &[PlayedNote]) -> Pattern {
+    let mut pattern = Pattern::empty_in(Grid::Sixteenth);
+    for &(start, pitch, octave, length, velocity, accent) in table {
+        pattern
+            .add_note(Note::new(
+                pitch,
+                octave,
+                velocity,
+                accent,
+                start as u8,
+                length,
+            ))
+            .expect("a Feeling Love bar fits its notes");
+    }
+    pattern
+}
+
+/// Add one triad to `pattern` at `start`, held for `length` cells.
+fn add_chord(
+    pattern: &mut Pattern,
+    start: usize,
+    length: u16,
+    velocity: u8,
+    accent: bool,
+    chord: &[(Pitch, i8)],
+) {
+    for &(pitch, octave) in chord {
+        pattern
+            .add_note(Note::new(
+                pitch,
+                octave,
+                velocity,
+                accent,
+                start as u8,
+                length,
+            ))
+            .expect("a Feeling Love bar fits its notes");
+    }
+}
+
+/// A held one-bar chord.
+fn held_chord(chord: &[(Pitch, i8)], velocity: u8) -> Pattern {
+    let mut pattern = Pattern::empty_in(Grid::Sixteenth);
+    add_chord(&mut pattern, 0, 16, velocity, false, chord);
+    pattern
+}
+
+/// Short chord stabs: each start holds the chord for `length` cells, accented on the beat.
+fn stab_chords(chord: &[(Pitch, i8)], starts: &[usize], length: u16, velocity: u8) -> Pattern {
+    let mut pattern = Pattern::empty_in(Grid::Sixteenth);
+    for &start in starts {
+        add_chord(
+            &mut pattern,
+            start,
+            length,
+            velocity,
+            start.is_multiple_of(4),
+            chord,
+        );
+    }
+    pattern
+}
+
+/// A sixteenth-note arpeggio over four chord tones, accented on the beat.
+fn arp_bar(tones: &[(Pitch, i8)], velocity: u8) -> Pattern {
+    const ORDER: [usize; 16] = [0, 1, 2, 3, 2, 1, 0, 1, 2, 3, 2, 1, 0, 1, 2, 3];
+    let mut pattern = Pattern::empty_in(Grid::Sixteenth);
+    for (start, &index) in ORDER.iter().enumerate() {
+        let (pitch, octave) = tones[index];
+        pattern
+            .add_note(Note::new(
+                pitch,
+                octave,
+                velocity,
+                start.is_multiple_of(4),
+                start as u8,
+                1,
+            ))
+            .expect("a sixteenth arpeggio fits the note table");
+    }
+    pattern
+}
+
+/// A device for the full-song document: its number, kind, name, bank and fader, on the default half.
+fn saved_device(
+    number: usize,
+    kind: DeviceKind,
+    name: &str,
+    bank: PatternBank,
+    volume: f32,
+) -> SavedDevice {
+    SavedDevice {
+        number,
+        name: name.to_string(),
+        kind: kind.name().to_string(),
+        bank,
+        knobs: Knobs {
+            volume,
+            ..Knobs::default()
+        },
+        ..SavedDevice::default()
+    }
+}
+
+/// An enabled effect slot at `routing`, with its first three knobs set and the rest at launch.
+fn effect_slot(
+    kind: EffectKind,
+    routing: Routing,
+    knobs: [f32; 3],
+    switches: [bool; 2],
+) -> SavedSlot {
+    let launch = kind.launch();
+    let mut slot = SavedSlot::new(kind);
+    slot.routing = routing.index() as u8;
+    slot.on = true;
+    slot.knobs = [
+        knobs[0], knobs[1], knobs[2], launch[3], launch[4], launch[5],
+    ];
+    slot.switches = switches;
+    slot
+}
+
+/// One strip's mix: slot 0 carrying `slot`, its send at `send`, and the two rack sends at `global_sends`.
+fn strip_mix(slot: SavedSlot, send: f32, global_sends: [f32; 2]) -> Mix {
+    Mix {
+        slots: [slot, SavedSlot::default()],
+        sends: [send, 0.0],
+        global_sends,
+        ..Mix::default()
+    }
+}
+
+/// Place a lane's bars from a per-bar bank-slot form; `None` leaves a bar empty, and adjacent equal slots merge.
+fn place_form(arrangement: &mut Arrangement, device: usize, form: &[Option<usize>]) {
+    let mut bar = 0;
+    while bar < form.len() {
+        let Some(slot) = form[bar] else {
+            bar += 1;
+            continue;
+        };
+        let start = bar;
+        while bar < form.len() && form[bar] == Some(slot) {
+            bar += 1;
+        }
+        arrangement
+            .track_mut_or_insert(device)
+            .placements
+            .push(Placement {
+                start_bar: start as u32,
+                bars: (bar - start) as u32,
+                clip: ClipRef::Bank(PatternBank::id_of(slot)),
+            });
+    }
+}
+
+/// Turn `(tick, value)` pairs into sorted linear automation points.
+fn points(pairs: &[(u32, f32)]) -> Vec<AutomationPoint> {
+    pairs
+        .iter()
+        .map(|&(tick, value)| AutomationPoint {
+            tick,
+            value,
+            curve: Curve::Linear,
+        })
+        .collect()
+}
+
+/// An enabled song automation lane.
+fn lane(target: AutomationTarget, pairs: &[(u32, f32)]) -> AutomationLane {
+    let mut lane = AutomationLane::new(target);
+    lane.points = points(pairs);
+    lane
+}
+
+/// A one-bar clip envelope.
+fn clip_envelope(target: AutomationTarget, pairs: &[(u32, f32)]) -> ClipEnvelope {
+    let mut envelope = ClipEnvelope::new(target);
+    envelope.points = points(pairs);
+    envelope
+}
+
+/// Feeling Love: a full-rack, 16-bar original interpretation of "I Feel Love"'s C-minor disco pulse.
+///
+/// Five machines, five banks of eight one-bar patterns, a 16-bar linked arrangement and song automation — an
+/// interpretation in the spirit of the record, not a transcription, and with no external asset.
+fn feeling_love() -> Demo {
+    const BPM: f32 = 126.0;
+
+    // ACID — BASS PULSE: a 16th-note C-minor pulse with octave jumps and slides. The two authored lines give the
+    // bank its main groove, low/high variants, sparser breakdown readings and fills.
+    let bass_main = line(
+        Grid::Sixteenth,
+        &[
+            (0, Pitch::C, 2, "a"),
+            (1, Pitch::C, 2, ""),
+            (2, Pitch::C, 2, "g"),
+            (3, Pitch::DSharp, 2, "s"),
+            (4, Pitch::C, 2, "a"),
+            (5, Pitch::C, 2, ""),
+            (6, Pitch::G, 2, ""),
+            (7, Pitch::C, 3, "s"),
+            (8, Pitch::C, 2, "a"),
+            (9, Pitch::C, 2, ""),
+            (10, Pitch::DSharp, 2, "g"),
+            (11, Pitch::C, 2, "s"),
+            (12, Pitch::G, 2, "a"),
+            (13, Pitch::C, 2, ""),
+            (14, Pitch::ASharp, 2, ""),
+            (15, Pitch::C, 3, "s"),
+        ],
+    );
+    let bass_fill = line(
+        Grid::Sixteenth,
+        &[
+            (0, Pitch::C, 2, "a"),
+            (2, Pitch::C, 3, ""),
+            (3, Pitch::C, 2, "s"),
+            (4, Pitch::G, 2, "a"),
+            (5, Pitch::C, 2, ""),
+            (7, Pitch::DSharp, 2, "s"),
+            (8, Pitch::C, 3, "a"),
+            (10, Pitch::C, 2, ""),
+            (11, Pitch::ASharp, 2, "s"),
+            (12, Pitch::G, 2, "a"),
+            (13, Pitch::DSharp, 2, ""),
+            (14, Pitch::C, 2, ""),
+            (15, Pitch::C, 3, "s"),
+        ],
+    );
+    let bass_patterns = variations(bass_main, bass_fill);
+
+    // DRUMS — DISCO DRUMS: four-on-the-floor kick, clap on two and four, offbeat and open hats, a kick-only break and
+    // a turnaround fill. The same eight bars are both the device bank and the demo's drum machine side.
+    let groove = bar(
+        Grid::Sixteenth,
+        &[
+            (Drum::Kick, &[0, 4, 8, 12], &[0, 8]),
+            (Drum::Clap, &[4, 12], &[12]),
+            (Drum::ClosedHat, &[2, 6, 10, 14], &[2, 6, 10, 14]),
+            (Drum::OpenHat, &[3, 7, 11, 15], &[15]),
+        ],
+    );
+    let intro_drums = without(groove, Drum::Clap);
+    let build_drums = also(intro_drums, Drum::ClosedHat, &[0, 4, 8, 12], false);
+    let shaker_drums = also(groove, Drum::Shaker, &[1, 5, 9, 13], false);
+    let peak_drums = also(
+        also(groove, Drum::Shaker, &[1, 3, 5, 7, 9, 11, 13, 15], false),
+        Drum::Crash,
+        &[0],
+        true,
+    );
+    let kick_only = bar(Grid::Sixteenth, &[(Drum::Kick, &[0, 4, 8, 12], &[0])]);
+    let no_closed_hats = without(groove, Drum::ClosedHat);
+    let turnaround_drums = bar(
+        Grid::Sixteenth,
+        &[
+            (Drum::Kick, &[0, 4, 8, 12], &[0, 8]),
+            (Drum::Clap, &[4], &[]),
+            (Drum::Snare, &[12, 13, 14, 15], &[12, 14]),
+            (Drum::ClosedHat, &[2, 6, 10], &[2, 6]),
+            (Drum::OpenHat, &[11], &[11]),
+            (Drum::LowTom, &[13], &[]),
+            (Drum::MidTom, &[14], &[]),
+            (Drum::HighTom, &[15], &[15]),
+        ],
+    );
+    let drums = [
+        intro_drums,
+        build_drums,
+        groove,
+        shaker_drums,
+        peak_drums,
+        kick_only,
+        no_closed_hats,
+        turnaround_drums,
+    ];
+
+    // JUNIOR — STRING PAD: held triads over Cm | Ab | Eb | Bb, with open voicings for the peak and breakdown.
+    let string_cm = [(Pitch::C, 4), (Pitch::DSharp, 4), (Pitch::G, 4)];
+    let string_ab = [(Pitch::GSharp, 3), (Pitch::C, 4), (Pitch::DSharp, 4)];
+    let string_eb = [(Pitch::DSharp, 4), (Pitch::G, 4), (Pitch::ASharp, 4)];
+    let string_bb = [(Pitch::ASharp, 3), (Pitch::D, 4), (Pitch::F, 4)];
+    let string_cm_open = [(Pitch::C, 4), (Pitch::G, 4), (Pitch::DSharp, 5)];
+    let string_ab_open = [(Pitch::GSharp, 3), (Pitch::DSharp, 4), (Pitch::C, 5)];
+    let string_eb_open = [(Pitch::DSharp, 4), (Pitch::ASharp, 4), (Pitch::G, 5)];
+    let string_bb_open = [(Pitch::ASharp, 3), (Pitch::F, 4), (Pitch::D, 5)];
+    let string_patterns = [
+        held_chord(&string_cm, 96),
+        held_chord(&string_ab, 96),
+        held_chord(&string_eb, 96),
+        held_chord(&string_bb, 96),
+        held_chord(&string_cm_open, 104),
+        held_chord(&string_ab_open, 104),
+        held_chord(&string_eb_open, 104),
+        held_chord(&string_bb_open, 104),
+    ];
+
+    // TEXZY — GLASS ARP: sparse high answering figures (slots 0-3) and full 16th-note arpeggios (slots 4-7) over the
+    // same progression.
+    let arp_cm = [
+        (Pitch::C, 4),
+        (Pitch::DSharp, 4),
+        (Pitch::G, 4),
+        (Pitch::C, 5),
+    ];
+    let arp_ab = [
+        (Pitch::GSharp, 4),
+        (Pitch::C, 5),
+        (Pitch::DSharp, 5),
+        (Pitch::GSharp, 5),
+    ];
+    let arp_eb = [
+        (Pitch::DSharp, 4),
+        (Pitch::G, 4),
+        (Pitch::ASharp, 4),
+        (Pitch::DSharp, 5),
+    ];
+    let arp_bb = [
+        (Pitch::ASharp, 3),
+        (Pitch::D, 4),
+        (Pitch::F, 4),
+        (Pitch::ASharp, 4),
+    ];
+    let arp_patterns = [
+        note_bar(&[
+            (2, Pitch::G, 5, 2, 92, false),
+            (6, Pitch::DSharp, 5, 1, 88, false),
+            (10, Pitch::C, 5, 2, 92, false),
+            (14, Pitch::G, 5, 1, 96, true),
+        ]),
+        note_bar(&[
+            (0, Pitch::C, 5, 1, 96, true),
+            (4, Pitch::GSharp, 5, 2, 90, false),
+            (8, Pitch::DSharp, 5, 1, 88, false),
+            (12, Pitch::C, 5, 2, 94, false),
+        ]),
+        note_bar(&[
+            (2, Pitch::ASharp, 4, 1, 92, false),
+            (7, Pitch::G, 5, 2, 90, false),
+            (11, Pitch::DSharp, 5, 1, 90, false),
+            (15, Pitch::G, 5, 1, 96, true),
+        ]),
+        note_bar(&[
+            (1, Pitch::F, 5, 2, 92, false),
+            (5, Pitch::D, 5, 1, 90, false),
+            (9, Pitch::ASharp, 4, 2, 90, false),
+            (13, Pitch::D, 5, 1, 94, false),
+        ]),
+        arp_bar(&arp_cm, 102),
+        arp_bar(&arp_ab, 102),
+        arp_bar(&arp_eb, 102),
+        arp_bar(&arp_bb, 102),
+    ];
+
+    // CEAZY — ORGAN STAB: short stabs (slots 0-3) and held pads (slots 4-7) over the same progression.
+    let organ_cm = [(Pitch::C, 3), (Pitch::DSharp, 3), (Pitch::G, 3)];
+    let organ_ab = [(Pitch::GSharp, 2), (Pitch::C, 3), (Pitch::DSharp, 3)];
+    let organ_eb = [(Pitch::DSharp, 3), (Pitch::G, 3), (Pitch::ASharp, 3)];
+    let organ_bb = [(Pitch::ASharp, 2), (Pitch::D, 3), (Pitch::F, 3)];
+    let organ_cm_held = [(Pitch::C, 3), (Pitch::G, 3), (Pitch::DSharp, 4)];
+    let organ_ab_held = [(Pitch::GSharp, 2), (Pitch::DSharp, 3), (Pitch::C, 4)];
+    let organ_eb_held = [(Pitch::DSharp, 3), (Pitch::ASharp, 3), (Pitch::G, 4)];
+    let organ_bb_held = [(Pitch::ASharp, 2), (Pitch::F, 3), (Pitch::D, 4)];
+    let organ_patterns = [
+        stab_chords(&organ_cm, &[0, 6, 12], 2, 96),
+        stab_chords(&organ_ab, &[2, 8, 14], 2, 94),
+        stab_chords(&organ_eb, &[0, 4, 10], 2, 96),
+        stab_chords(&organ_bb, &[4, 8, 12], 2, 94),
+        held_chord(&organ_cm_held, 102),
+        held_chord(&organ_ab_held, 102),
+        held_chord(&organ_eb_held, 102),
+        held_chord(&organ_bb_held, 102),
+    ];
+
+    let eighth = position_of(Division::Eighth, &Division::ALL);
+
+    // Devices, in timeline lane order. The bass gets a subtle shaper, the drums a compressor insert, the strings and
+    // organ light chorus inserts with reverb sends, and the arp an eighth-note delay send plus both rack sends.
+    let mut bass_device = saved_device(
+        1,
+        DeviceKind::Acid,
+        "BASS PULSE",
+        bank_of(&bass_patterns),
+        0.82,
+    );
+    bass_device.knobs = patches::patch([patches::SAW, 0.5, 0.38, 0.58, 0.66, 0.42, 0.55, 0.82]);
+    bass_device.mix = strip_mix(
+        effect_slot(
+            EffectKind::Drive,
+            Routing::Insert,
+            [0.28, 0.75, 0.10],
+            [false, false],
+        ),
+        0.30,
+        [0.14, 0.0],
+    );
+    bass_device.clip_automation = vec![SavedClipEnvelopes {
+        slot: 0,
+        envelopes: vec![clip_envelope(
+            AutomationTarget::Volume { device: 1 },
+            &[(0, 0.82), (48, 0.90), (90, 0.80)],
+        )],
+    }];
+
+    let mut drum_device = saved_device(2, DeviceKind::Drums, "DISCO DRUMS", bank_of(&drums), 0.78);
+    drum_device.kit = Some("909".to_string());
+    drum_device.mix = strip_mix(
+        effect_slot(
+            EffectKind::Compressor,
+            Routing::Insert,
+            [0.55, 0.55, 0.45],
+            [true, false],
+        ),
+        1.0,
+        [0.05, 0.0],
+    );
+
+    let mut pad_device = saved_device(
+        3,
+        DeviceKind::Junior,
+        "STRING PAD",
+        bank_of(&string_patterns),
+        0.58,
+    );
+    pad_device.junior.patch = Some("STRING PAD".to_string());
+    pad_device.mix = strip_mix(
+        effect_slot(
+            EffectKind::Chorus,
+            Routing::Insert,
+            [0.30, 0.55, 0.65],
+            [false, false],
+        ),
+        0.65,
+        [0.55, 0.0],
+    );
+
+    let mut arp_device = saved_device(
+        4,
+        DeviceKind::Texzy,
+        "GLASS ARP",
+        bank_of(&arp_patterns),
+        0.48,
+    );
+    arp_device.texzy.patch = Some("GLASS BELL".to_string());
+    arp_device.mix = strip_mix(
+        effect_slot(
+            EffectKind::Delay,
+            Routing::Send,
+            [eighth, 0.45, 0.60],
+            [false, false],
+        ),
+        0.35,
+        [0.25, 0.20],
+    );
+
+    let mut organ_device = saved_device(
+        5,
+        DeviceKind::Ceazy,
+        "ORGAN STAB",
+        bank_of(&organ_patterns),
+        0.52,
+    );
+    organ_device.ceazy.patch = Some("ORGAN CHORD".to_string());
+    organ_device.mix = strip_mix(
+        effect_slot(
+            EffectKind::Chorus,
+            Routing::Insert,
+            [0.25, 0.35, 0.70],
+            [false, false],
+        ),
+        0.45,
+        [0.30, 0.0],
+    );
+
+    // The 16-bar form, bar by bar: intro 0-1, build 2-3, groove 4-7, peak 8-11, breakdown 12-13 (drums kick-only),
+    // turnaround 14-15. Each lane's slots are indexes into its own eight-pattern bank.
+    let bass_form: [Option<usize>; 16] = [
+        Some(1),
+        Some(1),
+        Some(0),
+        Some(0),
+        Some(0),
+        Some(0),
+        Some(0),
+        Some(0),
+        Some(2),
+        Some(2),
+        Some(2),
+        Some(2),
+        Some(3),
+        Some(3),
+        Some(4),
+        Some(7),
+    ];
+    let drum_form: [Option<usize>; 16] = [
+        Some(0),
+        Some(0),
+        Some(1),
+        Some(1),
+        Some(2),
+        Some(3),
+        Some(2),
+        Some(3),
+        Some(4),
+        Some(4),
+        Some(2),
+        Some(3),
+        Some(5),
+        Some(5),
+        Some(2),
+        Some(7),
+    ];
+    let string_form: [Option<usize>; 16] = [
+        None,
+        None,
+        Some(2),
+        Some(3),
+        Some(0),
+        Some(1),
+        Some(2),
+        Some(3),
+        Some(4),
+        Some(5),
+        Some(6),
+        Some(7),
+        Some(4),
+        Some(5),
+        Some(6),
+        Some(7),
+    ];
+    let arp_form: [Option<usize>; 16] = [
+        Some(0),
+        Some(1),
+        Some(2),
+        Some(3),
+        Some(4),
+        Some(5),
+        Some(6),
+        Some(7),
+        Some(4),
+        Some(5),
+        Some(6),
+        Some(7),
+        Some(0),
+        Some(1),
+        Some(6),
+        Some(7),
+    ];
+    let organ_form: [Option<usize>; 16] = [
+        None,
+        None,
+        Some(6),
+        Some(7),
+        Some(0),
+        Some(1),
+        Some(2),
+        Some(3),
+        Some(0),
+        Some(1),
+        Some(2),
+        Some(3),
+        Some(4),
+        Some(5),
+        None,
+        None,
+    ];
+
+    let mut arrangement = Arrangement::default();
+    place_form(&mut arrangement, 1, &bass_form);
+    place_form(&mut arrangement, 2, &drum_form);
+    place_form(&mut arrangement, 3, &string_form);
+    place_form(&mut arrangement, 4, &arp_form);
+    place_form(&mut arrangement, 5, &organ_form);
+
+    // Song automation, in absolute ticks: 96 per bar and 16 bars = 1536.
+    let t = |bar: u32| bar * TICKS_PER_BAR;
+    arrangement.rack_automation.push(lane(
+        AutomationTarget::Master,
+        &[
+            (t(0), 0.55),
+            (t(2), 0.78),
+            (t(8), 0.88),
+            (t(12), 0.80),
+            (t(14), 0.86),
+            (t(16), 0.62),
+        ],
+    ));
+    arrangement.track_mut_or_insert(1).automation.push(lane(
+        AutomationTarget::Knob {
+            device: 1,
+            knob: Knob::Cutoff,
+        },
+        &[
+            (t(0), 0.28),
+            (t(2), 0.46),
+            (t(4), 0.58),
+            (t(8), 0.82),
+            (t(11), 0.86),
+            (t(12), 0.55),
+            (t(14), 0.72),
+            (t(15), 0.42),
+            (t(16), 0.22),
+        ],
+    ));
+    arrangement.track_mut_or_insert(2).automation.push(lane(
+        AutomationTarget::Volume { device: 2 },
+        &[
+            (t(0), 0.70),
+            (t(2), 0.78),
+            (t(4), 0.84),
+            (t(8), 0.88),
+            (t(12), 0.55),
+            (t(14), 0.86),
+            (t(16), 0.70),
+        ],
+    ));
+    arrangement.track_mut_or_insert(3).automation.extend([
+        lane(
+            AutomationTarget::Volume { device: 3 },
+            &[
+                (t(0), 0.0),
+                (t(2), 0.35),
+                (t(4), 0.60),
+                (t(8), 0.68),
+                (t(12), 0.45),
+                (t(14), 0.60),
+                (t(16), 0.40),
+            ],
+        ),
+        lane(
+            AutomationTarget::GlobalSend { device: 3, slot: 0 },
+            &[
+                (t(0), 0.25),
+                (t(4), 0.45),
+                (t(8), 0.60),
+                (t(12), 0.50),
+                (t(14), 0.55),
+                (t(16), 0.35),
+            ],
+        ),
+    ]);
+    arrangement.track_mut_or_insert(4).automation.extend([
+        lane(
+            AutomationTarget::Volume { device: 4 },
+            &[
+                (t(0), 0.35),
+                (t(2), 0.42),
+                (t(4), 0.50),
+                (t(8), 0.68),
+                (t(10), 0.72),
+                (t(12), 0.40),
+                (t(14), 0.62),
+                (t(16), 0.50),
+            ],
+        ),
+        lane(
+            AutomationTarget::Send { device: 4, slot: 0 },
+            &[
+                (t(0), 0.15),
+                (t(4), 0.30),
+                (t(8), 0.50),
+                (t(12), 0.25),
+                (t(14), 0.45),
+                (t(16), 0.30),
+            ],
+        ),
+    ]);
+    arrangement.track_mut_or_insert(5).automation.push(lane(
+        AutomationTarget::Volume { device: 5 },
+        &[
+            (t(0), 0.0),
+            (t(2), 0.25),
+            (t(4), 0.55),
+            (t(8), 0.65),
+            (t(12), 0.45),
+            (t(14), 0.0),
+            (t(16), 0.0),
+        ],
+    ));
+
+    let global = GlobalMix {
+        master: 0.85,
+        slots: [
+            effect_slot(
+                EffectKind::Reverb,
+                Routing::Send,
+                [0.60, 0.45, 0.15],
+                [false, false],
+            ),
+            effect_slot(
+                EffectKind::Delay,
+                Routing::Send,
+                [eighth, 0.35, 0.55],
+                [false, false],
+            ),
+        ],
+        eq_on: true,
+        eq_low: 0.55,
+        eq_mid: 0.5,
+        eq_high: 0.54,
+    };
+
+    let mut state = SavedState {
+        version: SAVE_VERSION,
+        bpm: BPM,
+        devices: vec![
+            bass_device,
+            drum_device,
+            pad_device,
+            arp_device,
+            organ_device,
+        ],
+        global,
+        arrangement,
+        ..SavedState::default()
+    };
+    crate::persist::sanitize(&mut state);
+    Demo {
+        name: "Feeling Love",
+        state,
+        drums,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::device::Rack;
     use crate::persist::SavedDevice;
+    use acid_core::bank::TOTAL_PATTERNS;
     use acid_core::pitch::{NOTE_HIGH, NOTE_LOW, step_midi};
     use acid_core::timing::{MAX_BPM, MIN_BPM};
 
@@ -807,14 +1544,37 @@ mod tests {
             .collect()
     }
 
+    /// How many drum voices `step` strikes.
+    fn struck(step: &Step) -> usize {
+        Drum::ALL.iter().filter(|drum| step.is_hit(**drum)).count()
+    }
+
+    /// Whether a bank pattern has at least one sound the machine of `kind` can play.
+    fn pattern_audible(kind: DeviceKind, pattern: &Pattern) -> bool {
+        match kind {
+            DeviceKind::Acid | DeviceKind::Sampler => {
+                pattern.iter().any(|step| step.on && step.audible())
+            }
+            DeviceKind::Drums => pattern.iter().any(|step| struck(step) > 0),
+            DeviceKind::PolySampler
+            | DeviceKind::Fm
+            | DeviceKind::Junior
+            | DeviceKind::Texzy
+            | DeviceKind::RePlayer
+            | DeviceKind::Chopper
+            | DeviceKind::Ceazy
+            | DeviceKind::Corgy => pattern.notes().any(Note::audible),
+        }
+    }
+
     #[test]
-    fn there_are_seven_demos_and_no_two_share_a_name() {
+    fn there_are_eight_demos_and_no_two_share_a_name() {
         let demos = songs();
-        assert_eq!(demos.len(), 7);
+        assert_eq!(demos.len(), 8);
         let mut names: Vec<&str> = demos.iter().map(|demo| demo.name).collect();
         names.sort_unstable();
         names.dedup();
-        assert_eq!(names.len(), 7, "two demos share a name");
+        assert_eq!(names.len(), 8, "two demos share a name");
     }
 
     #[test]
@@ -922,14 +1682,18 @@ mod tests {
     }
 
     #[test]
-    fn the_seven_sketches_are_not_full_songs_and_an_arranged_state_is() {
-        for demo in songs() {
+    fn the_seven_sketches_are_not_full_songs_and_feeling_love_is() {
+        let demos = songs();
+        assert_eq!(demos.len(), 8, "seven sketches and Feeling Love");
+        for demo in &demos[..7] {
             assert!(
                 !demo.is_full_song(),
                 "{} is a single-machine sketch, not a full song",
                 demo.name
             );
         }
+        assert_eq!(demos[7].name, "Feeling Love");
+        assert!(demos[7].is_full_song());
         // A state with a timeline track is a full song even before Feeling Love exists.
         let mut state = SavedState::default();
         state
@@ -945,6 +1709,367 @@ mod tests {
             drums: std::array::from_fn(|_| Pattern::empty()),
         };
         assert!(demo.is_full_song());
+    }
+
+    #[test]
+    fn feeling_love_is_a_five_machine_sixteen_bar_song() {
+        let demo = &songs()[7];
+        assert_eq!(demo.name, "Feeling Love");
+        assert_eq!(demo.state.bpm, 126.0);
+        assert_eq!(demo.state.arrangement.end_bar(), 16);
+        assert_eq!(
+            demo.state.arrangement.tracks.len(),
+            5,
+            "one lane for each of the five machines"
+        );
+        let expected = [
+            (DeviceKind::Acid, "BASS PULSE", None),
+            (DeviceKind::Drums, "DISCO DRUMS", Some("909")),
+            (DeviceKind::Junior, "STRING PAD", None),
+            (DeviceKind::Texzy, "GLASS ARP", None),
+            (DeviceKind::Ceazy, "ORGAN STAB", None),
+        ];
+        assert_eq!(demo.state.devices.len(), expected.len());
+        for (index, (device, (kind, name, kit))) in
+            demo.state.devices.iter().zip(expected).enumerate()
+        {
+            assert_eq!(
+                DeviceKind::from_name(&device.kind),
+                Some(kind),
+                "device {} kind",
+                index + 1
+            );
+            assert_eq!(device.name, name);
+            assert_eq!(device.kit.as_deref(), kit);
+            assert_eq!(
+                device.number,
+                index + 1,
+                "devices are numbered in lane order"
+            );
+        }
+        let lanes: Vec<usize> = demo
+            .state
+            .arrangement
+            .tracks
+            .iter()
+            .map(|track| track.device)
+            .collect();
+        assert_eq!(lanes, vec![1, 2, 3, 4, 5]);
+    }
+
+    #[test]
+    fn feeling_love_banks_are_eight_distinct_audible_patterns_each() {
+        let demo = &songs()[7];
+        for device in &demo.state.devices {
+            let kind = DeviceKind::from_name(&device.kind).expect("a known device kind");
+            let patterns: Vec<Pattern> = (0..8).map(|slot| *device.bank.get(slot)).collect();
+            for (slot, pattern) in patterns.iter().enumerate() {
+                assert!(
+                    pattern_audible(kind, pattern),
+                    "{} A{} is silent",
+                    device.name,
+                    slot + 1
+                );
+                if matches!(kind, DeviceKind::Drums) {
+                    for (at, step) in pattern.steps.iter().enumerate() {
+                        assert_eq!(
+                            step.on,
+                            struck(step) > 0,
+                            "{} A{} step {} sounds nothing",
+                            device.name,
+                            slot + 1,
+                            at + 1
+                        );
+                    }
+                }
+            }
+            for (a, first) in patterns.iter().enumerate() {
+                for second in patterns.iter().skip(a + 1) {
+                    assert_ne!(
+                        first, second,
+                        "{} repeats a pattern in its bank",
+                        device.name
+                    );
+                }
+            }
+            for slot in 8..TOTAL_PATTERNS {
+                assert_eq!(
+                    *device.bank.get(slot),
+                    Pattern::empty(),
+                    "{} has something beyond its eight-pattern bank",
+                    device.name
+                );
+            }
+        }
+        let drum_device = &demo.state.devices[1];
+        for slot in 0..8 {
+            assert_eq!(
+                demo.drums[slot],
+                *drum_device.bank.get(slot),
+                "the demo's drum side and its Drums device share a bank"
+            );
+        }
+    }
+
+    #[test]
+    fn feeling_love_arrangement_uses_linked_audible_bank_slots() {
+        let demo = &songs()[7];
+        assert_eq!(demo.state.arrangement.end_bar(), 16);
+        let mut covered = [0u32; 16];
+        for track in &demo.state.arrangement.tracks {
+            assert!(
+                !track.placements.is_empty(),
+                "lane {} is empty",
+                track.device
+            );
+            assert!(
+                track
+                    .placements
+                    .windows(2)
+                    .all(|pair| pair[0].end_bar() <= pair[1].start_bar),
+                "lane {} has overlapping or unsorted placements",
+                track.device
+            );
+            let device = demo
+                .state
+                .devices
+                .iter()
+                .find(|device| device.number == track.device)
+                .expect("a placement names a live device");
+            let kind = DeviceKind::from_name(&device.kind).expect("a known kind");
+            for placement in &track.placements {
+                assert!(placement.bars > 0);
+                assert!(placement.end_bar() <= 16);
+                let ClipRef::Bank(id) = placement.clip else {
+                    panic!("Feeling Love uses linked bank placements");
+                };
+                let slot = PatternBank::index_of(id);
+                assert!(slot < TOTAL_PATTERNS, "slot {slot} is outside the bank");
+                let pattern = *device.bank.get(slot);
+                assert!(
+                    pattern_audible(kind, &pattern),
+                    "lane {} bar {} plays a silent bank slot {}",
+                    track.device,
+                    placement.start_bar,
+                    slot
+                );
+                for bar in placement.start_bar..placement.end_bar() {
+                    covered[bar as usize] += 1;
+                }
+            }
+        }
+        assert!(
+            covered.iter().all(|count| *count > 0),
+            "every bar of the 16-bar form must have a placement sounding"
+        );
+
+        // The breakdown is the drums' kick-only bar: no other voice is struck on bars 12 and 13.
+        for bar in 12..14 {
+            let (_, placement) = demo
+                .state
+                .arrangement
+                .placement_at(2, bar)
+                .expect("drums cover the breakdown");
+            let ClipRef::Bank(id) = placement.clip else {
+                panic!("linked placement");
+            };
+            let pattern = *demo.state.devices[1].bank.get(PatternBank::index_of(id));
+            assert!(
+                pattern.iter().all(|step| {
+                    Drum::ALL
+                        .iter()
+                        .all(|drum| *drum == Drum::Kick || !step.is_hit(*drum))
+                }),
+                "bar {bar} of the breakdown has a drum voice besides the kick"
+            );
+            assert!(pattern.iter().any(|step| step.is_hit(Drum::Kick)));
+        }
+    }
+
+    #[test]
+    fn feeling_love_automation_and_clip_envelopes_are_valid() {
+        let demo = &songs()[7];
+        let end_tick = 16 * TICKS_PER_BAR;
+        let check_points = |points: &[AutomationPoint], wrap: Option<u32>, what: &str| {
+            assert!(!points.is_empty(), "{what} has no points");
+            for point in points {
+                assert!(point.value.is_finite(), "{what} has a non-finite value");
+                assert!((0.0..=1.0).contains(&point.value), "{what} leaves 0..=1");
+                match wrap {
+                    Some(limit) => assert!(point.tick < limit, "{what} tick is past the bar"),
+                    None => assert!(point.tick <= end_tick, "{what} tick is past the song"),
+                }
+            }
+            assert!(
+                points.windows(2).all(|pair| pair[0].tick <= pair[1].tick),
+                "{what} points are not sorted"
+            );
+        };
+        let check_lane = |lane: &AutomationLane, owner: Option<usize>, what: &str| {
+            assert!(lane.enabled, "{what} is disabled");
+            assert!(lane.target.is_automatable(), "{what} is not automatable");
+            assert_eq!(lane.target.device(), owner, "{what} has the wrong owner");
+            check_points(&lane.points, None, what);
+        };
+
+        for lane in &demo.state.arrangement.rack_automation {
+            check_lane(lane, None, &format!("rack lane {:?}", lane.target));
+        }
+        assert!(
+            demo.state
+                .arrangement
+                .rack_automation
+                .iter()
+                .any(|lane| lane.target == AutomationTarget::Master),
+            "the rack has a Master lane"
+        );
+        for track in &demo.state.arrangement.tracks {
+            assert!(
+                !track.automation.is_empty(),
+                "lane {} has no automation",
+                track.device
+            );
+            for lane in &track.automation {
+                check_lane(
+                    lane,
+                    Some(track.device),
+                    &format!("device {} lane {:?}", track.device, lane.target),
+                );
+            }
+        }
+        let has_lane = |target: AutomationTarget| {
+            demo.state
+                .arrangement
+                .tracks
+                .iter()
+                .flat_map(|track| track.automation.iter())
+                .any(|lane| lane.target == target)
+        };
+        assert!(has_lane(AutomationTarget::Knob {
+            device: 1,
+            knob: Knob::Cutoff,
+        }));
+        assert!(has_lane(AutomationTarget::Volume { device: 3 }));
+        assert!(has_lane(AutomationTarget::GlobalSend {
+            device: 3,
+            slot: 0,
+        }));
+        assert!(has_lane(AutomationTarget::Volume { device: 4 }));
+        assert!(has_lane(AutomationTarget::Send { device: 4, slot: 0 }));
+        assert!(has_lane(AutomationTarget::Volume { device: 5 }));
+
+        let mut envelope_count = 0;
+        for device in &demo.state.devices {
+            for entry in &device.clip_automation {
+                let slot = usize::from(entry.slot);
+                assert!(slot < TOTAL_PATTERNS, "clip envelope slot is out of range");
+                assert!(
+                    demo.state
+                        .arrangement
+                        .track(device.number)
+                        .is_some_and(|track| track.placements.iter().any(|placement| {
+                            placement.clip == ClipRef::Bank(PatternBank::id_of(slot))
+                        })),
+                    "{} clip envelope sits on an unused bank slot {slot}",
+                    device.name
+                );
+                for envelope in &entry.envelopes {
+                    envelope_count += 1;
+                    assert!(envelope.target.is_automatable());
+                    assert_eq!(envelope.target.device(), Some(device.number));
+                    check_points(
+                        &envelope.points,
+                        Some(TICKS_PER_BAR),
+                        &format!("{} clip {:?}", device.name, envelope.target),
+                    );
+                }
+            }
+        }
+        assert!(envelope_count >= 1, "Feeling Love has a clip envelope");
+    }
+
+    #[test]
+    fn feeling_love_effects_are_on_and_fed() {
+        let demo = &songs()[7];
+        let devices = &demo.state.devices;
+        let drive = &devices[0].mix;
+        assert_eq!(drive.slots[0].effect(), EffectKind::Drive);
+        assert_eq!(Routing::from_index(drive.slots[0].routing), Routing::Insert);
+        assert!(drive.slots[0].on && drive.sends[0] > 0.0);
+        let drums = &devices[1].mix;
+        assert_eq!(drums.slots[0].effect(), EffectKind::Compressor);
+        assert_eq!(Routing::from_index(drums.slots[0].routing), Routing::Insert);
+        assert!(drums.slots[0].on && drums.sends[0] > 0.0);
+        let strings = &devices[2].mix;
+        assert_eq!(strings.slots[0].effect(), EffectKind::Chorus);
+        assert_eq!(
+            Routing::from_index(strings.slots[0].routing),
+            Routing::Insert
+        );
+        assert!(strings.slots[0].on && strings.sends[0] > 0.0 && strings.global_sends[0] > 0.0);
+        let arp = &devices[3].mix;
+        assert_eq!(arp.slots[0].effect(), EffectKind::Delay);
+        assert_eq!(Routing::from_index(arp.slots[0].routing), Routing::Send);
+        assert!(arp.slots[0].on && arp.sends[0] > 0.0);
+        assert!(arp.global_sends[0] > 0.0 && arp.global_sends[1] > 0.0);
+        let organ = &devices[4].mix;
+        assert_eq!(organ.slots[0].effect(), EffectKind::Chorus);
+        assert_eq!(Routing::from_index(organ.slots[0].routing), Routing::Insert);
+        assert!(organ.slots[0].on && organ.sends[0] > 0.0 && organ.global_sends[0] > 0.0);
+
+        let global = &demo.state.global;
+        assert_eq!(global.slots[0].effect(), EffectKind::Reverb);
+        assert_eq!(Routing::from_index(global.slots[0].routing), Routing::Send);
+        assert!(global.slots[0].on);
+        assert_eq!(global.slots[1].effect(), EffectKind::Delay);
+        assert_eq!(Routing::from_index(global.slots[1].routing), Routing::Send);
+        assert!(global.slots[1].on);
+        assert!(global.eq_on);
+        assert!(global.master > 0.0 && global.master < 1.0);
+        assert!(
+            devices
+                .iter()
+                .any(|device| device.mix.global_sends[0] > 0.0),
+            "a strip feeds the rack reverb"
+        );
+        assert!(
+            devices
+                .iter()
+                .any(|device| device.mix.global_sends[1] > 0.0),
+            "a strip feeds the rack delay"
+        );
+    }
+
+    #[test]
+    fn feeling_love_patch_names_resolve_in_the_built_in_banks() {
+        let demo = &songs()[7];
+        let devices = &demo.state.devices;
+        let pad = devices[2].junior.patch.as_deref().expect("a Junior patch");
+        assert!(crate::junior_banks::has_voice(
+            &crate::junior_banks::JuniorVoice {
+                bank: devices[2].junior.bank.clone(),
+                name: pad.to_string(),
+            },
+            &[],
+        ));
+        let arp = devices[3].texzy.patch.as_deref().expect("a Texzy patch");
+        assert!(crate::texzy_banks::has_voice(
+            &crate::texzy_banks::TexzyVoice {
+                bank: devices[3].texzy.bank.clone(),
+                name: arp.to_string(),
+            },
+            &[],
+        ));
+        let organ = devices[4].ceazy.patch.as_deref().expect("a Ceazy patch");
+        assert!(crate::ceazy_banks::has_voice(
+            &crate::ceazy_banks::CeazyVoice {
+                bank: devices[4].ceazy.bank.clone(),
+                name: organ.to_string(),
+            },
+            &[],
+        ));
+        assert!(crate::kits::is_factory("909"));
+        assert!(crate::kits::factory_kit("909", 48_000.0).is_some());
     }
 
     #[test]

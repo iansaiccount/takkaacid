@@ -1,9 +1,10 @@
-//! The seven demos are mixed to one level, and the suite says so.
+//! The seven demo sketches are mixed to one level, and the suite says so.
 //!
 //! The ear check is a listening judgement and this file is the part of it that is not: a demo that renders twice as loud as the
 //! others is a mix fault, not a taste, and it is the kind of fault nobody notices by ear until they audition two demos in the
 //! order that makes the quieter one sound buried. Six of the seven sat within 0.2 dB of each other while Acid Jazz sat 11.7 dB
-//! above them, and nothing in the suite said a word.
+//! above them, and nothing in the suite said a word. Feeling Love is a full-song demo with its own arranged render and tests;
+//! the three sketch takes here stay pinned to the seven single-machine sketches.
 //!
 //! The render comes from `demo_render`, the same path `cargo run --release -p acid-app --example earcheck-demos` writes the WAVs
 //! from, so these numbers are the ones a player hears.
@@ -17,10 +18,13 @@ use acid_core::bank::PatternBank;
 use acid_core::drums::Drum;
 use acid_core::pattern::{Grid, PATTERN_SLOTS, Pattern, Step};
 
-/// Run `f` for every demo in parallel, re-raising the first panic unchanged. A take is an independent
-/// render, so wall time is the slowest demo rather than the sum of all seven.
-fn for_each_demo(f: impl Fn(&demo::Demo) + Sync) {
-    let demos = demo::songs();
+/// Run `f` for every single-machine sketch in parallel, re-raising the first panic unchanged. A take is an independent
+/// render, so wall time is the slowest sketch rather than the sum of all seven.
+fn for_each_sketch(f: impl Fn(&demo::Demo) + Sync) {
+    let demos: Vec<demo::Demo> = demo::songs()
+        .into_iter()
+        .filter(|demo| !demo.is_full_song())
+        .collect();
     std::thread::scope(|scope| {
         let handles: Vec<_> = demos
             .iter()
@@ -45,13 +49,25 @@ fn for_each_demo(f: impl Fn(&demo::Demo) + Sync) {
 
 #[test]
 fn every_demo_renders_three_audible_takes_of_eight_bars() {
-    assert_eq!(demo::songs().len(), 7, "the seven demos the card lists");
-    // A demo's three takes are rendered once per demo and every take assertion reads them: the
+    assert_eq!(
+        demo::songs().len(),
+        8,
+        "the seven sketches the card lists plus Feeling Love"
+    );
+    assert_eq!(
+        demo::songs()
+            .iter()
+            .filter(|demo| !demo.is_full_song())
+            .count(),
+        7,
+        "the seven single-machine sketches"
+    );
+    // A demo's three takes are rendered once per sketch and every take assertion reads them: the
     // pattern/bar shape, the per-bar audibility (a drum machine with no decoded kit is sixteen voices
     // of silence, and so is a rack built for a rate nothing was decoded at — a WAV of nothing that looks
     // exactly like a working take), and that the song carries both of its machines rather than the line's
     // take wearing a different name, and that the line take sits in the mix band.
-    for_each_demo(|demo| {
+    for_each_sketch(|demo| {
         let bar = demo_render::bar_samples(demo.state.bpm);
         let line = demo_render::render_line(demo);
         let drums = demo_render::render_drums(demo);
