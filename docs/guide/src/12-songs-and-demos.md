@@ -8,7 +8,7 @@ patches and banks, as a file of its own.
 ## One list you can search
 
 Every row carries its kind in its own column — `SONG`, `BANK`, `RACK`, `DEMO` — so a row says what it is before you click it. The
-kinds always come in that order: your songs, then the pattern banks, then the racks, then the nine demos.
+kinds always come in that order: your songs, then the pattern banks, then the racks, then the eleven demos.
 
 A **search field** sits under the title, above the chips. Type into it and the list narrows to the rows whose name contains what
 you typed, whatever the case; clear it and everything comes back. It reads names only — no guessing, no ranking — so what it
@@ -76,8 +76,9 @@ rack into the session, replacing **every** machine in it and its performance map
 are, because a rack file carries no transport and no song. If what is on screen has unsaved changes, the first click only arms
 the row — it prints `<name> - click again to replace the rack` — and the second loads it.
 
-**A `DEMO` row** is one of the nine that ship inside the app: **Slow Acid**, **Hard Techno Acid**, **Blues**, **Rock**, **Funk**,
-**Acid Jazz** (a `1/8T` triplet line), **Fast Acid** (a `1/32` one), **Feeling Love** and **Stay**. They are read-only — there is
+**A `DEMO` row** is one of the eleven that ship inside the app: **Slow Acid**, **Hard Techno Acid**, **Blues**, **Rock**, **Funk**,
+**Acid Jazz** (a `1/8T` triplet line), **Fast Acid** (a `1/32` one), **Feeling Love**, **Stay**, **Bookem** and **Tabla Trance**.
+They are read-only — there is
 no way to overwrite one. The first seven are single-machine sketches, each a patch plus eight patterns in `A1` to `A8`
 ([`23-pattern-grids`](23-pattern-grids.md)) ([`11-the-bank`](11-the-bank.md)). **Feeling Love** is a full-rack arranged song:
 five devices — acid bass, disco drums, string pad, glass arp and organ stab — each with sixteen one-bar patterns, their
@@ -87,19 +88,30 @@ bridge, a final build and a resolving outro, about five minutes at 126 BPM in C 
 with sixteen one-bar patterns, their effects and mix, and a 96-bar full-length timeline — intro, verse, build, chorus,
 breakdown, build, peak chorus, bridge and a resolving outro, about three minutes forty-two seconds at 104 BPM in B Dorian —
 with automation and clip envelopes.
+**Bookem** is a third full-rack arranged song: a 174 BPM atmospheric drum and bass song with five devices — a CHOPPER on
+the factory `dnb-174` break, deep sub bass, an ambient pad, Rhodes chords and a lead — each with sixteen one-bar patterns,
+their effects and mix, and a 160-bar full-length timeline — intro, two grooves, three builds and drops, two breakdowns, a
+bridge and a resolving outro, about three minutes forty-one seconds in E minor — with automation and clip envelopes.
+**Tabla Trance** is a fourth full-rack arranged song: a 132 BPM Indian-fusion song with six devices — the CORGY `TABLA BAY`,
+`TABLA DAY`, `SITAR` and `TANPURA` presets, TEXZY sub bass and a CHOPPER on the factory `indian-slope` break — each with
+sixteen one-bar patterns, their effects and mix, and a 128-bar full-length timeline — intro, groove, three builds and
+choruses/drops, a breakdown, a half-time bridge and a resolving outro, about three minutes fifty-three seconds in D — with
+automation and clip envelopes.
 Clicking a row loads it as a
 **new** song: named `New song`, not yet on disk — its name sits in amber until you save it, which is how the face says "not yet
 written". A sketch loads its line and patch into the selected machine; Feeling Love loads its whole rack and timeline as that
 new song and selects the `SONG` source; Stay loads its whole rack and timeline as that new song and selects the `SONG` source
-as well, so pick either on any face except a drum machine and press `PLAY` to hear the full arrangement.
+as well; Bookem loads its whole rack and timeline as that new song and selects the `SONG` source; Tabla Trance loads its
+whole rack and timeline as that new song and selects the `SONG` source too, so pick any of the four on any face except a drum
+machine and press `PLAY` to hear the full arrangement.
 
-On a drum machine the same nine rows load that demo's **drum bank** instead: eight grooves into `A1` to `A8`, at the demo's
+On a drum machine the same eleven rows load that demo's **drum bank** instead: eight grooves into `A1` to `A8`, at the demo's
 shuffle and the tempo the session already has, with that machine's kit and the session's name left exactly as they were. The
 tempo is the whole rack's — one cell, every machine on it — so loading a bank leaves it alone and the 303s beside it stay
 where they were. A drum bank is patterns, not a song — nothing is renamed and no sound is loaded with it.
 On a **PolySampler** a sketch row loads that demo's line and bank, converting its patterns into notes so the roll opens on the
-phrase rather than silence ([`27-the-poly-sampler`](27-the-poly-sampler.md)); Feeling Love and Stay take the whole-rack path
-instead.
+phrase rather than silence ([`27-the-poly-sampler`](27-the-poly-sampler.md)); Feeling Love, Stay, Bookem and Tabla Trance take
+the whole-rack path instead.
 A save keeps every machine in the rack ([`18-a-rack-of-devices`](18-a-rack-of-devices.md)), so a drum machine's grooves are kept
 whichever cell it sits in. [`22-the-drum-machine`](22-the-drum-machine.md) is the drum machine's own page, its grid and its kits.
 

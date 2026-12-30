@@ -14,6 +14,12 @@ minutes); [`plans/phase 69/02-feeling-love-full-length.md`](../../../plans/phase
 records its full-length extension. [`plans/phase 69/03-stay.md`](../../../plans/phase%2069/03-stay.md) is the second worked
 example — Stay is the ninth demo, a five-device 96-bar B Dorian funk/soul arranged song (about three minutes forty-two
 seconds at 104 BPM) with its own drum bank, automation and clip envelopes.
+[`plans/phase 69/04-bookem-and-tabla-trance.md`](../../../plans/phase%2069/04-bookem-and-tabla-trance.md) is the third worked
+example — Bookem is the tenth demo, a five-device 160-bar atmospheric drum and bass song at 174 BPM built on the
+CHOPPER's factory `dnb-174` break, and Tabla Trance is the eleventh demo, a six-device 128-bar Indian-fusion song at
+132 BPM using the self-authored CORGY `TABLA BAY`, `TABLA DAY`, `SITAR` and `TANPURA` presets with TEXZY sub bass and
+the CHOPPER's factory `indian-slope` break. That round also records the rule that new sample sounds ship as presets —
+CORGY programs in the `TakkaCorgy` bank, or existing chopper factory breaks — not as newly bundled samples.
 
 The plan is the contract: write/update the round's plan before touching code, one task per
 subagent, and keep its `## Progress` section current.
@@ -25,7 +31,9 @@ subagent, and keep its `## Progress` section current.
   Write original patterns **in the spirit of** the reference; do not transcribe copyrighted
   audio, lyrics or a downloaded MIDI dump.
 - **No external assets without clearance.** No recordings, samples or downloaded assets are
-  added to the repo unless the player has cleared them. Provenance is noted in code and docs as
+  added to the repo unless the player has cleared them. New sample sounds ship as presets — for
+  example a CORGY program in the `TakkaCorgy` bank, or an existing chopper factory break — not as
+  new bundled audio. Provenance is noted in code and docs as
   an original interpretation; copyright clearance is the player's responsibility.
 - **Which kind of demo.** A single-machine sketch keeps the seven existing sketches' shape
   (one device, `A1`–`A8` bank, no arrangement). A full song fills the existing `SavedState`:
@@ -81,7 +89,7 @@ keep one mapping per question. Any `pub fn` you add needs a caller (tests count)
 ## 4. Author banks, patterns, arrangement and automation
 
 - Fill distinct, audible one-bar patterns in the slots the song uses. A short sketch fills `A1`–`A8` and leaves
-  `B1` onward empty; a full-length song can fill `B1`–`B8` too (Feeling Love and Stay each fill sixteen slots per device), and
+  `B1` onward empty; a full-length song can fill `B1`–`B8` too (Feeling Love, Stay, Bookem and Tabla Trance each fill sixteen slots per device), and
   slots not used stay empty. Write small helpers (step tables via `Step::note`/`Step::hit`, note/chord/arpeggio bars
   via `Pattern::add_note`, `transposed`/`sparser` variants) instead of hand-maintaining duplicates.
 - Build the form as a per-bar table of `Option<usize>` bank slots and place it with linked
@@ -111,7 +119,7 @@ keep one mapping per question. Any `pub fn` you add needs a caller (tests count)
   every occupied bar above `demo_render::AUDIBLE_RMS`, the whole take not silent. Keep the
   seven sketches' three-take level pins unchanged.
 - `rust/crates/acid-app/src/demo.rs` / `tests/demo_levels.rs` loader tests: prove how the demo loads — a
-  full song uses `Demo::load_into` (`Rack::replace_from_saved` plus `PlaybackSource::Song`) so its five
+  full song uses `Demo::load_into` (`Rack::replace_from_saved` plus `PlaybackSource::Song`) so its
   devices, effects, full-length arrangement, automation, clip envelopes and timeline source return; a drum
   machine loads the drum bank without changing tempo or kit, and the `New song`/file-null/dirty state stays
   covered on the loader path.
@@ -132,6 +140,10 @@ Functionality is documented before it is pushed:
   what a sketch loads versus what a full song loads (whole rack + timeline as `New song` on
   non-drums faces, drum bank on a drum machine).
 - `docs/guide/src/22-the-drum-machine.md`: the demo names under the `DEMOS` chip.
+- `docs/guide/src/38-the-corgy.md` and `docs/guide/src/20-reference.md`: if the song adds
+  presets to a built-in bank, update the program count, the preset names and the bank's
+  `CREDITS.md` together.
+- `EAR_TESTING.md` and `README.md`: demo summary, arrangement rows and take counts.
 - `README.md` summary if it counts or describes the demos.
 - `docs/guide/check.sh`: add positive pins for the exact facts the book must keep (the new demo
   name, demo count, full-song description) and `gone`/`gone_re` guards for the retired count or

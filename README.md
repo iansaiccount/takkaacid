@@ -445,12 +445,17 @@ the mixed faces and anything that reads badly are this project's. What a theme i
 
 ## Demo songs and saving
 
-Nine demos ship inside the binary — **Slow Acid**, **Hard Techno Acid**, **Blues**, **Rock**, **Funk**, **Acid Jazz** (on
-the `1/8T` triplet grid), **Fast Acid** (on the `1/32` grid), **Feeling Love** and **Stay**. The first seven are single-machine
+Eleven demos ship inside the binary — **Slow Acid**, **Hard Techno Acid**, **Blues**, **Rock**, **Funk**, **Acid Jazz** (on
+the `1/8T` triplet grid), **Fast Acid** (on the `1/32` grid), **Feeling Love**, **Stay**, **Bookem** and **Tabla Trance**.
+The first seven are single-machine
 sketches, each a patch, a bank of eight variations of its line and its own eight-pattern drum bank; **Feeling Love** is a
-full-rack arranged song with five devices, effects, a 160-bar (about five-minute) timeline and automation, and **Stay** is a
+full-rack arranged song with five devices, effects, a 160-bar (about five-minute) timeline and automation, **Stay** is a
 second full-rack arranged song: five devices, effects and a 96-bar (about three minutes forty-two seconds) B Dorian
-funk/soul timeline at 104 BPM. They are read-only, and
+funk/soul timeline at 104 BPM, **Bookem** is a third full-rack arranged song: five devices, effects and a 160-bar (about
+three minutes forty-one seconds) E-minor atmospheric drum and bass timeline at 174 BPM on the CHOPPER's factory `dnb-174`
+break, and **Tabla Trance** is a fourth full-rack arranged song: six devices (the CORGY `TABLA BAY`, `TABLA DAY`, `SITAR`
+and `TANPURA` presets, TEXZY sub bass and the CHOPPER's factory `indian-slope` break), effects and a 128-bar (about three
+minutes fifty-three seconds) D Indian-fusion timeline at 132 BPM. They are read-only, and
 picking one on a non-drum face loads it as a new song called "New song", unsaved (on a drum machine it loads that demo's drum bank). Saving is manual by
 default: `SAVE` writes, and the name is amber while the session is unsaved and plain silk once it
 is on disk; a name that has changed writes a new file rather than moving the old one.

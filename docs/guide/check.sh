@@ -1336,26 +1336,42 @@ for fact in \
 done
 gone 'song timeline' "the guide calls the timeline view the song timeline"
 gone_re 'Song face|song face|song view|Song view' "the guide calls the timeline view the song face or song view"
-# Phase 69: Feeling Love and Stay are the two full-rack arranged songs. The guide must keep naming both, counting nine
-# demos and describing each whole-rack/timeline load; the gone guards keep the retired seven- and eight-demo counts out.
+# Phase 69: Feeling Love, Stay, Bookem and Tabla Trance are the four full-rack arranged songs. The guide must keep
+# naming all four, counting eleven demos and describing each whole-rack/timeline load, the Bookem and Tabla Trance
+# facts (tempos, bars, device counts, durations, breaks and CORGY presets) and the drum/PolySampler paths; the gone
+# guards keep the retired seven-, eight-, nine- and ten-demo (and stale seventeen-demo) counts out.
 for fact in \
-  'nine demo songs to start from' \
-  'then the nine demos' \
-  'the nine that ship inside the app' \
+  'eleven demo songs to start from' \
+  'then the eleven demos' \
+  'the eleven that ship inside the app' \
   'Feeling Love' \
   'Stay' \
+  'Bookem' \
+  'Tabla Trance' \
   'five devices' \
+  'six devices' \
   'sixteen one-bar patterns' \
   '160-bar full-length timeline' \
+  '128-bar full-length timeline' \
   'about five minutes' \
+  'about three minutes forty-one seconds' \
+  'about three minutes fifty-three seconds' \
+  'a 174 BPM atmospheric drum and bass song with five devices — a CHOPPER on the factory `dnb-174` break' \
+  'a 132 BPM Indian-fusion song with six devices — the CORGY `TABLA BAY`, `TABLA DAY`, `SITAR` and `TANPURA` presets, TEXZY sub bass and a CHOPPER on the factory `indian-slope` break' \
+  '174 BPM atmospheric drum and bass song' \
+  '132 BPM Indian-fusion song' \
+  'dnb-174' \
+  'indian-slope' \
   'Feeling Love loads its whole rack and timeline as that new song' \
   'Stay loads its whole rack and timeline as that new song' \
-  '96-bar full-length timeline' \
+  'Bookem loads its whole rack and timeline as that new song' \
+  'Tabla Trance loads its whole rack and timeline as that new song' \
+  'Feeling Love, Stay, Bookem and Tabla Trance take the whole-rack path instead' \
   'about three minutes forty-two seconds' \
   '104 BPM in B Dorian' \
   'funk bass, funky drums, clavinet, Rhodes and horn section' \
-  'the same nine rows' \
-  'the same nine demo names'; do
+  'the same eleven rows' \
+  'the same eleven demo names'; do
   grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
 done
 gone 'seven demo' "the guide still counts seven demos"
@@ -1367,4 +1383,17 @@ gone 'then the eight demos' "the guide still counts eight demos"
 gone 'the eight that ship' "the guide still counts eight demos"
 gone 'same eight rows' "the guide still counts eight demo rows"
 gone 'same eight demo names' "the guide still counts eight demo names"
+gone 'nine demo' "the guide still counts nine demos"
+gone 'then the nine demos' "the guide still counts nine demos"
+gone 'the nine that ship' "the guide still counts nine demos"
+gone 'same nine rows' "the guide still counts nine demo rows"
+gone 'same nine demo names' "the guide still counts nine demo names"
+gone 'one of the nine' "the guide still counts nine demos"
+gone 'ten demo' "the guide still counts ten demos"
+gone 'then the ten demos' "the guide still counts ten demos"
+gone 'the ten that ship' "the guide still counts ten demos"
+gone 'same ten rows' "the guide still counts ten demo rows"
+gone 'same ten demo names' "the guide still counts ten demo names"
+gone 'one of the ten' "the guide still counts ten demos"
+gone 'seventeen' "the guide counts a stale seventeen"
 echo "guide: ok"
