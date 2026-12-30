@@ -87,18 +87,18 @@ volume dips/builds, Rhodes/horn volume and reverb/delay send swells, plus at lea
 - Produces: ninth demo `Stay` with five devices, 16-pattern banks, 96-bar arrangement, full automation, tests,
   earcheck WAV `stay-song.wav`, and updated guide/README/EAR_TESTING/skill.
 
-- [ ] Append `stay()` to `demo::songs()` and add all five devices, 16-pattern banks, mix/effects, 96-bar form,
+- [x] Append `stay()` to `demo::songs()` and add all five devices, 16-pattern banks, mix/effects, 96-bar form,
   automation and clip envelopes; run `persist::sanitize`.
-- [ ] Update demo count/order tests (`demo.rs`, `drum_banks.rs`, `demo_levels.rs`) to nine demos / index 8 while
+- [x] Update demo count/order tests (`demo.rs`, `drum_banks.rs`, `demo_levels.rs`) to nine demos / index 8 while
   keeping old names, patterns and level pins unchanged.
-- [ ] Add Stay structural/load/render tests: 104 BPM, 96 bars ≈3:42, five devices/patches/kits resolve, 16 distinct
+- [x] Add Stay structural/load/render tests: 104 BPM, 96 bars ≈3:42, five devices/patches/kits resolve, 16 distinct
   audible patterns per bank, every bar covered and audible, linked used slots, breakdown/drop contrast, automation
   spans end tick, clip envelopes valid, render finite/below ceiling, drum bank keeps tempo.
-- [ ] Run earcheck example and measure Stay per-bar RMS/peak and duration; tune song data only if a bar is silent or
+- [x] Run earcheck example and measure Stay per-bar RMS/peak and duration; tune song data only if a bar is silent or
   too hot.
-- [ ] Update guide facts (nine demos, Stay description, nine rows under `DEMOS`), `check.sh` pins and gone guards,
+- [x] Update guide facts (nine demos, Stay description, nine rows under `DEMOS`), `check.sh` pins and gone guards,
   `EAR_TESTING.md` (Stay row and `stay-song.wav`, 23 WAVs total), `README.md`, and the skill worked examples.
-- [ ] Run all gates; update Progress with measurements/commits. Do not commit generated WAVs.
+- [x] Run all gates; update Progress with measurements/commits. Do not commit generated WAVs.
 
 ### Task 2: Retake the banks-card screenshot for nine demos
 
@@ -115,4 +115,23 @@ volume dips/builds, Rhodes/horn volume and reverb/delay send swells, plus at lea
 
 ## Progress
 
-- [ ] Plan written; implementation pending.
+- Task 1 complete: `Stay` appended at index 8 of `demo::songs()` (104 BPM, 96 bars, five devices in lane order — JUNIOR
+  `FUNK BASS`, DRUMS `FUNKY DRUMS` on factory `Acoustic`, CEAZY `CLAVINET`, CORGY `RHODES`, TEXZY `HORN SECTION` —
+  sixteen distinct audible patterns per bank, linked 96-bar form, full-song automation and two unshadowed clip
+  envelopes). Existing seven sketches and Feeling Love are untouched; old level pins unchanged.
+- Ear check (`cargo run --release -p acid-app --example earcheck-demos`): `Stay song 221.70 s  peak 0.476  rms 0.0518
+  brightness 0.182`; per-bar RMS 0.0099–0.0841 (all 96 bars above `AUDIBLE_RMS`, no bar at the limiter ceiling).
+  Generated WAVs under `rust/earcheck/demos/` are git-ignored and not committed.
+- Tests added/updated: `demo.rs` nine-demo order and full-song assertions, `stay_is_a_five_machine_full_song_at_104_bpm`,
+  `stay_banks_are_sixteen_distinct_audible_patterns_each`,
+  `stay_arrangement_uses_linked_audible_bank_slots_and_sections`, `stay_automation_and_clip_envelopes_are_valid`,
+  `stay_effects_are_on_and_fed`, `stay_patch_names_resolve_in_the_built_in_banks`; `tests/drum_banks.rs` nine names
+  and index 9 out of range; `tests/demo_levels.rs` demo count 9 plus `stay_loads_as_a_five_machine_funk_soul_song` and
+  `stay_renders_full_length_audible_bars_without_clipping`.
+- Docs updated: `docs/guide/src/01-what-it-is.md`, `12-songs-and-demos.md`, `22-the-drum-machine.md`,
+  `docs/guide/check.sh` (nine-demo/Stay pins plus retired eight-demo gone guards), `EAR_TESTING.md` (Stay row,
+  `stay-song.wav`, 23 WAVs total), `README.md`, `.agents/skills/takkaacid-song/SKILL.md`.
+- Gates: `cargo nextest run --workspace` 3188 passed, 1 skipped; `cargo clippy --workspace --all-targets -- -D warnings`
+  clean; `cargo fmt --check` clean; `./docs/guide/check.sh` ok.
+- Screenshots: Task 2 handles the `banks-card.png` retake; no app/Xvfb was launched for Task 1.
+- Commit: `d5c50d2` (implementation); this plan record follows in its own commit.
