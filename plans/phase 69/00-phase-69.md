@@ -28,5 +28,8 @@ Phase plans:
 - [`04-bookem-and-tabla-trance.md`](04-bookem-and-tabla-trance.md) — Bookem, Tabla Trance and the Indian presets
 - [`05-five-more-classics.md`](05-five-more-classics.md) — Italo Rave, Canon in D, Bristol Rain, Velvet Soul, Made to Love
 - [`06-bookem-and-demo-load-fixes.md`](06-bookem-and-demo-load-fixes.md) — Bookem bass algorithm fix, demo loading reliability, Made to Love rework
+- [`07-feeling-love-chords.md`](07-feeling-love-chords.md) — Feeling Love chord rework to Cm7-Fm7-Bb7-Eb
+- [`08-automation-and-fills.md`](08-automation-and-fills.md) — effect-led automation, restrained volume, drop-ending drum fills
 
-Take [`06-bookem-and-demo-load-fixes.md`](06-bookem-and-demo-load-fixes.md) next.
+Take [`08-automation-and-fills.md`](08-automation-and-fills.md) next.
+

@@ -1,0 +1,209 @@
+# Phase 69.08 — Effect-led automation and drop-ending drum fills
+
+## What is wrong today
+
+Every full-rack song ships with a Master lane, a Volume lane on nearly every machine (including the drums), a few
+sends/effect-knob lanes, and one or two clip envelopes. The balance is wrong for the sound the player wants:
+
+- **Drum volume is doing too much work.** `Volume` lanes on the drum/break machines swing widely:
+  - Feeling Love (`device 2`): `0.48..0.94`
+  - Stay (`device 2`): `0.50..0.94`
+  - Bookem (`device 1`, CHOPPER): `0.46..0.82`
+  - Tabla Trance (`devices 1/2/6`, tabla/CHOPPER): `0.26..0.72`
+  - Italo Rave (`device 1`, 909): `0.50..0.86`
+  - Bristol Rain (`device 1`, CHOPPER): `0.54..0.78`
+  - Velvet Soul (`device 1`, drums): `0.56..0.78`
+  - Made to Love (`device 1`, drums): `0.72..0.94`
+- **Master and track volume carry most of the dynamic arc.** Master lanes dip as low as `0.45` (Bookem) or move
+  `0.55..0.96` (Feeling Love), and track Volume lanes often span `0.30..0.60`. That is gain automation, not musical
+  emphasis; breakdowns and builds should breathe through effects and arrangement, not just turn the fader down.
+- **Effect automation is narrow and repetitive.** Most effect-knob lanes only move knob 0 (or knob 1) by about `0.10`,
+  and no song automates the rack-level reverb/delay (`RackEffectKnob`). Clip envelopes are mostly narrow knob-1 trims
+  and a couple of Volume/Pan envelopes. The rack reverb/delay and the existing per-track Drive/Compressor/Chorus/
+  Phaser/Delay/Reverb slots have plenty of unexplored motion.
+- **Drops end on ordinary groove bars in the dance songs.** Feeling Love, Bookem, Tabla Trance and Italo Rave have fills
+  in their banks, but the last one or two bars of several drops use the ordinary groove pattern instead of a fill or
+  turnaround. A tasty drum/break fill and a reverb wash at the end of a drop is a core dance-music gesture the player
+  specifically wants.
+
+The player likes Italo Rave and Bookem as they are. This round changes automation and adds drop-ending fills; it must
+not touch their patches, keys, chord progressions, device kinds, mixes, or overall character, and every bar must stay
+audible below the limiter ceiling.
+
+## Design
+
+### 1. Volume becomes a gentle trim, never the main event
+
+- **Master lane on every full song:** keep the required full-length lane from tick 0 to `end_tick`, but keep it inside
+  **`0.78..=0.96`** with a **total range <= `0.16`** (about 1.5 dB). Builds may still lift the master gently so existing
+  `end > start` build tests remain true; breakdowns may dip a few points, not 30–40 points. Do not remove the Master
+  lane (existing tests expect it).
+- **Per-track Volume lanes:** remove them where an effect/parameter lane can carry the track, or keep only a gentle
+  trim with **range <= `0.12`**. No long crossfades; entry/exit is handled by arrangement placements and sends/effects.
+- **Drum-volume rule:** the drum/percussion/break track must have **no `Volume` lane, or a range <= `0.05`** used only
+  for a brief emphasis bump. Prefer removing the drum Volume lane entirely and replacing it with compressor/drive
+  effect motion or a reverb send sweep.
+- **Clip envelopes:** any `Volume` clip envelope must span **<= `0.08`**; replace the existing Feeling Love bass volume
+  clip envelope with an effect/filter envelope. Pan envelopes stay subtle (`<= 0.12` range). Effect knob clip envelopes
+  should have audible movement (`>= 0.18` range), not a 0.1 trim.
+
+### 2. Effects and parameters carry the movement
+
+Every full song should have varied, musical motion across its existing effect and synth controls. Use the real knob
+catalogues rather than inventing new ones:
+
+- **Rack/global reverb + delay (currently unused):**
+  - `RackEffectKnob { slot: 0, knob: 0 }` = global reverb **SIZE**, `knob: 1` = **DAMP**, `knob: 2` = **PRE-DLY**.
+  - `RackEffectKnob { slot: 1, knob: 1 }` = global delay **FDBK**, `knob: 2` = **TONE** (avoid sweeping sync TIME).
+  - `GlobalSend { device, slot: 0 }` = track -> rack reverb; `slot: 1` = track -> rack delay. Sweeps this wide
+    (`0.10..0.75` where sensible) around breakdowns, builds, drop endings and outros create the reverb wash/trail.
+- **Per-device `EffectKnob { device, slot, knob }`** — use the actual effect kind in that slot:
+  - Drive/Shaper: `0` DRIVE, `1` TONE, `2` BIAS
+  - Compressor: `0` THRESH, `1` RATIO, `2` RELEASE, `3` MAKEUP (keep makeup/threshold motion modest on drums;
+    prefer send/reverb/compressor character over a loudness boost)
+  - Chorus: `0` RATE, `1` DEPTH, `2` TONE
+  - Phaser: `0` RATE, `1` DEPTH, `2` FDBK
+  - Delay: `0` TIME, `1` FDBK, `2` TONE
+  - Reverb: `0` SIZE, `1` DAMP, `2` PRE-DLY
+- **Per-track sends:** `Send { device, slot }` (track's own FX send, e.g. `slot: 0` for a track's delay/reverb send,
+  `slot: 1` where a second send slot exists) and `GlobalSend` sweeps.
+- **Synth tone knobs:** `Knob::Cutoff`, `Knob::Resonance`, `Knob::EnvMod`, `Knob::Decay`, `Knob::Accent` are valid
+  only on devices that read the shared 303/tone engine (`Acid`, `Texzy`, `Chopper`, `Sampler`). Never put a shared
+  `Knob` lane on CORGY/JUNIOR/CEAZY/DRUMS — those ignore it. Keep existing pinned cutoff lanes on the devices the
+  tests already name; widen their arcs and add resonance/env/decay/drive motion where the device reads it.
+- **Varied shapes:** use long arcs plus local gestures — a build rise, a breakdown wash (reverb size/send up, damp
+  down), a drop lift (delay feedback/chorus depth up), a drop-end reverb/delay swell on the last 1–2 bars. Do not just
+  copy the same 16-point curve onto every machine.
+- **Do not touch effects' `on`/routing/launch values, patches, kits, device kinds, keys, tempos or arrangement lengths**
+  except the drop-ending fill placements described below. The sound design stays the same; automation gives it life.
+
+**Concrete effect map by song** (device indices are 1-based lane/device numbers; confirm in the existing
+`*_effects_are_on_and_fed` test and `saved_device` calls before editing):
+
+- **Feeling Love** (160 bars): 1 Acid bass (Drive insert; shared Cutoff/Resonance), 2 Disco drums (Compressor insert),
+  3 Strings (Chorus insert + reverb send), 4 Glass arp (Delay send + both global sends), 5 Organ (Chorus insert +
+  reverb send); global Reverb + Delay. Widen bass cutoff, add acid resonance + drive tone; automate strings chorus
+  depth + reverb send swell; arp delay feedback/tone + reverb/delay sends; organ chorus depth + reverb send; drums:
+  no Volume lane, use compressor tone/character + reverb send wash at breakdowns/drop ends; add rack reverb SIZE and
+  rack delay FDBK sweeps.
+- **Italo Rave** (128 bars): 1 909 drums (Compressor insert), 2 Rave piano (Chorus insert + Delay send), 3 Italo bass
+  (Compressor + Drive inserts; shared Cutoff), 4 Italo strings (Chorus insert + reverb send), 5 Rave organ (Chorus +
+  reverb send), 6 Italo lead (Delay send + sends); global Reverb + Delay. Remove drum Volume lane; add drum reverb/
+  delay send sweeps into the piano build/drop ends and compressor character; piano chorus depth + delay send; bass
+  cutoff/resonance + drive drive/tone; strings/organ chorus depth + reverb swells; lead delay feedback/tone + delay/
+  reverb sends; rack reverb SIZE/DAMP + rack delay FDBK sweeps. Preserve the existing piano/organ/strings/lead sound
+  and all pinned ending/arrangement checks.
+- **Bookem** (160 bars): 1 CHOPPER `dnb-174` break (Compressor insert; shared Cutoff), 2 Texzy deep bass (Drive +
+  Compressor inserts; shared Cutoff), 3 Ambient pad (Chorus insert + reverb send), 4 Rhodes (Chorus insert + both
+  sends), 5 Lead (Delay send + both sends); global Reverb + Delay. Remove break Volume lane; keep/widen break cutoff,
+  add resonance/env motion and drum reverb send wash at breakdowns/drop ends; bass cutoff + drive/compressor motion
+  without wide volume; pad chorus depth + reverb send swell; Rhodes chorus depth + delay/reverb sends; lead delay
+  feedback/tone + reverb/delay sends; rack reverb SIZE + delay FDBK sweeps. Preserve the `DEEP BASS` algo, key,
+  chord progression, lead identity and ending checks.
+- **Tabla Trance** (128 bars): 1 Tabla bay (`Compressor` insert), 2 Tabla day (`Reverb` send), 3 Sitar (`Chorus` +
+  `Delay`), 4 Tanpura (`Chorus`), 5 Texzy sub bass (`Compressor`; shared Cutoff), 6 CHOPPER break (`Compressor`;
+  shared Cutoff); global Reverb + Delay. Remove/reduce volume lanes on the tabla/percussion/break tracks; use
+  compressor/drive character, tabla/break reverb/delay sends, pan only subtly; sitar chorus depth + delay feedback;
+  tanpura reverb send swell; bass cutoff/resonance + compressor/drive motion; rack reverb SIZE/DAMP + delay FDBK
+  sweeps.
+- **Stay** (96 bars): 1 Funk bass (Drive + Compressor), 2 Funky drums (Compressor), 3 Clavinet (Phaser), 4 Rhodes
+  (Chorus + reverb send), 5 Horns (Chorus + reverb/delay sends); global Reverb + Delay. Drums no Volume lane /
+  compressor + reverb send; bass drive/tone/compressor motion; clav phaser rate/depth/feedback; Rhodes chorus depth
+  + reverb/delay swells; horns chorus depth + delay feedback/reverb send; rack reverb/delay sweeps.
+- **Canon in D** (64 bars): 1 Solo piano (Chorus insert), 2 Violins (Chorus insert), 3 Strings (Chorus insert),
+  4 Horns (Delay send; shared Cutoff), 5 Cello (Compressor insert; shared Cutoff); global Reverb + Delay. Narrow all
+  track Volume lanes; piano/violins/strings chorus depth/rate + reverb send swells; horns delay feedback/tone + sends
+  + cutoff; cello compressor character + cutoff; rack reverb SIZE/DAMP sweeps.
+- **Bristol Rain** (96 bars): 1 CHOPPER `boom-bap-86` break (Compressor; shared Cutoff), 2 Dark bass (Compressor +
+  Drive; shared Cutoff), 3 Trip keys (Chorus), 4 Dark strings (Chorus), 5 Eerie lead (Delay; second send); global
+  Reverb + Delay. Break no/light Volume lane, compressor + reverb send wash; bass cutoff/resonance + drive/compressor;
+  keys/strings chorus depth + reverb sends; lead delay feedback/tone + reverb/delay sends; rack reverb/delay sweeps.
+- **Velvet Soul** (96 bars): 1 Soul drums (Compressor), 2 Soul bass (Compressor + Drive), 3 Soul keys (Chorus),
+  4 Soul strings (Chorus), 5 Clavinet (Phaser), 6 Horns (Chorus); global Reverb + Delay. Drums compressor + no/light
+  Volume; bass drive/compressor; keys/strings chorus depth + reverb swells; clav phaser depth/feedback; horns chorus
+  depth + delay/reverb sends; rack reverb/delay sweeps.
+- **Made to Love** (112 bars): 1 Motown drums (Compressor), 2 Motown bass (Compressor + Drive), 3 Motown keys
+  (Chorus), 4 Motown clav (Phaser), 5 Motown horns (Chorus; shared Cutoff), 6 Motown strings (Chorus); global Reverb +
+  Delay. Same effect-led approach; narrow all track volumes, add rack reverb/delay sweeps and per-track send/effect
+  movement.
+
+### 3. Drop-ending drum fills for the dance songs
+
+For **Feeling Love, Bookem, Tabla Trance and Italo Rave**, make the last one or two bars of each drop a real fill or
+turnaround using patterns that already exist in the song's 16-pattern bank (or improve an existing fill pattern while
+keeping all 16 patterns distinct and audible). Keep every bank slot used somewhere (`lane_used.iter().all` tests),
+every drop fully placed across all lanes, every bar audible, and the pinned final-bar crash/chord/bass/lead resolutions
+unchanged.
+
+- **Italo Rave** (128 bars, drops 32–47, 72–87, 104–119): end Drop 1, Drop 2 and the Final Drop with fill/turnaround
+  patterns — e.g. last two bars use `rave_snare_roll` / `rave_tom_push` / `rave_turnaround` rather than the plain
+  groove; keep the final bar 127 `rave_ending` (closing crash) and the all-16-slots-used check. Keep the 909 groove
+  leading into each fill, and pair the fill with a reverb/delay tail.
+- **Bookem** (160 bars, drops 32–47, 64–79, 120–135): end each drop with CHOPPER fill/roll patterns (e.g. the existing
+  roll build + tight fill patterns 12/7 or 14/7) instead of the ordinary break re-edit; keep the final bar 159 sparse
+  resolution and all 16 chopper slots used. Keep the bass, pad, Rhodes and lead forms untouched.
+- **Feeling Love** (160 bars, drop ends around bars 46–47, 94–95, and the existing final-chorus tom-fill ending):
+  ensure the last two bars of the first and second drops use tom-fill/turnaround patterns (slots 12 and/or 7) while
+  keeping every drum slot used and the final bar 159 crash.
+- **Tabla Trance** (128 bars, three drops): ensure each drop ends on a tabla/break fill or turnaround pattern with
+  extra percussion/tom/roll activity; keep all 16 slots used on every lane and existing final-bar resolution.
+
+### 4. Tests that make it safe
+
+1. **Per-song automation validity tests** (`*_automation_and_clip_envelopes_are_valid` in `demo.rs`):
+   - Keep the existing endpoint/sorted/finite/enabled/owner checks, clip-slot-in-use checks, and unshadowed clip
+     envelope checks (add the shadow check to Feeling Love too).
+   - Update the asserted target list for each song to the new effect-led lanes (e.g. expect rack reverb
+     `RackEffectKnob { slot: 0, .. }`, widened EffectKnob/Send/GlobalSend, and no heavy drum Volume).
+   - Keep/extend the dance drop-fill checks in the four arrangement tests or add a dedicated test.
+2. **New cross-song contract test** (near the end of `demo.rs` tests; inspect full songs by `is_full_song`):
+   - Master lane exists and its value range is `<= 0.16` (and within `0.78..=0.96`).
+   - Every track Volume lane has range `<= 0.12`; for the drum/break track the Volume lane is absent or its range
+     is `<= 0.05`; no clip Volume envelope spans `> 0.08`.
+   - Each full song has at least four non-volume lanes with range `>= 0.20`, and at least one reverb/global-send
+     sweep with range `>= 0.25` (e.g. `GlobalSend { slot: 0 }` or `RackEffectKnob { slot: 0, .. }`).
+   - Each full song has a non-empty automation lane on every track (existing invariant).
+3. **New drop-fill test** for the four dance songs: at the last bar(s) of each drop, the drum/break/percussion lane
+   uses a fill/turnaround slot with extra percussive activity (toms/snare roll/chopper fill) rather than the plain
+   groove; assert the pinned final-bar crash/resolution and all-slots-used invariants still hold.
+4. **Render/audibility tests stay green:** `tests/demo_levels.rs` renders every full song; every bar must remain
+   above `AUDIBLE_RMS`, finite, and strict peak `< acid_core::limiter::CEILING`. Target changes are verified against
+   this, especially Italo Rave and Bookem.
+5. **Gates:** `cargo fmt`, `cargo nextest run --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`,
+   `cargo fmt --check`, `./docs/guide/check.sh`.
+
+### 5. Docs / skill
+
+- Update `.agents/skills/takkaacid-song/SKILL.md` with the automation guidance (effect-led, volume restrained, rack
+  reverb/delay sweeps, drop-ending drum fills).
+- Update `docs/guide/src/12-songs-and-demos.md` / `EAR_TESTING.md` / README only where the description of the demos
+  would otherwise be stale; keep guide pins in `docs/guide/check.sh` passing. No screenshots or UI change expected.
+
+## Tasks
+
+1. **Dance songs A — Feeling Love and Italo Rave.** Rework both songs' song lanes, rack/global lanes and clip
+   envelopes to the design; remove wide drum Volume automation; add reverb/delay sweeps and effect-knob motion; add
+   drop-ending fills in both (preserve Italo Rave's patches, key, form, piano/organ/strings/lead and final crash).
+   Update their per-song tests, run targeted tests + fmt/clippy, record Progress and commit.
+2. **Dance songs B — Bookem and Tabla Trance.** Same for Bookem (preserve `DEEP BASS` algo, key, progression, lead,
+   ending) and Tabla Trance; add drop-ending fills for each; update tests; gates; Progress + commit.
+3. **Remaining full songs — Stay, Canon in D, Bristol Rain, Velvet Soul, Made to Love.** Rework automation and clip
+   envelopes to the same effect-led, volume-restrained design (no new fills required, but keep existing fills);
+   update per-song tests; gates; Progress + commit.
+4. **Cross-song contract, docs and final verification.** Add the shared contract test and drop-fill test; update
+   `takkaacid-song/SKILL.md` and any guide/EAR/README wording; run all gates; update Progress and commit. Then run the
+   independent read-only reviewer over the phase diff against this plan, apply findings, re-run gates, commit.
+
+## Non-goals
+
+- No changes to device kinds, patches, kits, keys, tempos, chord progressions, pattern banks' size, or save-file
+  format / `SAVE_VERSION`.
+- No UI/panel/layout changes and no new sample recordings.
+- No new demos or rearrangement of the demo list; no changes to the seven single-machine sketches.
+- No changes to automation engine semantics, target catalogue, or audio engine; only the demo data and tests.
+- Do not make quiet sections inaudible or push any rendered bar onto the limiter ceiling; verify with
+  `tests/demo_levels.rs`.
+
+## Progress
+
+- [ ] Plan written; implementation pending.
