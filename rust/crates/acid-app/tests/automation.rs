@@ -232,6 +232,34 @@ fn read_base_and_overrides_route_every_target() {
     );
 }
 
+#[test]
+fn a_pan_lane_maps_between_its_zero_to_one_domain_and_the_strip_pan() {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let target = AutomationTarget::Pan { device: 1 };
+    rack.device_mut().state.pan.set(0.0);
+    assert_eq!(
+        automation::read_base(target, &rack),
+        Some(0.5),
+        "a centred strip is half way in the lane domain"
+    );
+    rack.device_mut().state.pan.set(-1.0);
+    assert_eq!(automation::read_base(target, &rack), Some(0.0));
+    rack.device_mut().state.pan.set(1.0);
+    assert_eq!(automation::read_base(target, &rack), Some(1.0));
+
+    let mut song = CompiledSong::default();
+    let mut lane = AutomationLane::new(target);
+    automation::set_point(&mut lane.points, 0, 0.5, Curve::Hold);
+    songs_set_track(&mut song, 1, vec![lane]);
+    let clip = automation::ClipContext::default();
+    let strip = automation::strip_overrides(Some(&song), &clip, 1, 0);
+    assert_eq!(
+        strip.pan,
+        Some(0.0),
+        "a lane at the centre of 0..=1 overrides to a centred strip pan"
+    );
+}
+
 fn songs_set_track(song: &mut CompiledSong, device: usize, lanes: Vec<AutomationLane>) {
     song.tracks.push(acid_app::arrangement::CompiledTrack {
         device,

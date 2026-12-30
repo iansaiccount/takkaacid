@@ -36,15 +36,15 @@ use crate::song::PlaybackSource;
 pub const SAMPLE_RATE: f32 = 48_000.0;
 pub const BLOCK: usize = 256;
 
-/// The level the seven demos are mixed to, as a linear RMS over a whole take: `0.070` is −23.1 dBFS.
+/// The level the seven sketches are mixed to, as a linear RMS over a whole take: `0.070` is −23.1 dBFS.
 ///
-/// It comes from the demos themselves — six of the seven measured 0.0691–0.0704 when this was set — so it is the pack's own
+/// It comes from the sketches themselves — six of the seven sketches measured 0.0691–0.0704 when this was set — so it is the pack's own
 /// level, not a loudness target the instrument aims at. A single voice is staged by `voice.rs` against a factory pattern,
 /// which is denser than any demo's bar.
 pub const LEVEL_RMS: f32 = 0.070;
 
 /// How far a demo may sit from [`LEVEL_RMS`] either way, as a regression pin rather than a tolerance the mix needs: the seven
-/// measured within 0.20 dB of each other, so a demo that leaves this band has been re-mixed, not nudged. The slack is there so a
+/// sketches measured within 0.20 dB of each other, so a sketch that leaves this band has been re-mixed, not nudged. The slack is there so a
 /// patch change that costs a decibel does not fail the suite; the band is pinned by `tests/demo_levels.rs` at ±0.1 dB of its
 /// own width, so widening it is a test failure and not a quiet edit.
 pub const LEVEL_TOLERANCE_DB: f32 = 1.5;

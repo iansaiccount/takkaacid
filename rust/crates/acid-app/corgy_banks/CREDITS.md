@@ -8,8 +8,9 @@ uses and the licensing statement for the rest.
 
 ## Programs
 
-The `TakkaCorgy` starter bank — 36 programs in `src/corgy_patches.rs`, including `CORGY INIT`,
-`HOUSE ORG`, `PIANO STAB`, `STARFIELD`, `SITAR`, `TABLA BAY`, `TABLA DAY` and `TANPURA` — is original
+The `TakkaCorgy` starter bank — 41 programs in `src/corgy_patches.rs`, including `CORGY INIT`,
+`HOUSE ORG`, `PIANO STAB`, `STARFIELD`, `SITAR`, `TABLA BAY`, `TABLA DAY`, `TANPURA`, `RAVE PIANO`,
+`SOLO PIANO`, `TRIP KEYS`, `SOUL KEYS` and `MOTOWN` — is original
 data authored for takka-acid in the 143-byte M1 program layout. No Korg factory program bytes or factory program names are bundled.
 `HOUSE ORG` is modelled on Organ 2, `PIANO STAB` on Piano 16 and `STARFIELD` on Universe, each
 written from scratch as original parameter data. There is no bundled third-party bank.

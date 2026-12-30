@@ -1835,6 +1835,61 @@ fn a_full_song_demo_renders_every_arranged_bar_audibly() {
 }
 
 #[test]
+fn every_full_song_corgy_and_ceazy_device_seeds_the_resolved_preset_amp_env() {
+    let mut corgy_checked = 0;
+    let mut ceazy_checked = 0;
+    for demo in demo::songs().into_iter().filter(|demo| demo.is_full_song()) {
+        let mut rack = Rack::from_saved(&persist::SavedState::default());
+        demo.load_into(&mut rack);
+        for device in rack.devices() {
+            match device.kind() {
+                DeviceKind::Corgy => {
+                    acid_app::corgy_banks::fill_if_silent_with(&device.state, &[]);
+                    let patch = device.state.corgy_patch().expect("CORGY patch resolves");
+                    assert_eq!(
+                        device.state.amp_env(),
+                        patch.amp_env().clamped(),
+                        "{}'s CORGY {} did not seed the resolved preset's amp env",
+                        demo.name,
+                        device.name
+                    );
+                    corgy_checked += 1;
+                }
+                DeviceKind::Ceazy => {
+                    acid_app::ceazy_banks::fill_if_silent_with(&device.state, &[]);
+                    let patch = device.state.ceazy_patch().expect("CEAZY patch resolves");
+                    assert_eq!(
+                        device.state.amp_env(),
+                        patch.amp_env().clamped(),
+                        "{}'s CEAZY {} did not seed the resolved preset's amp env",
+                        demo.name,
+                        device.name
+                    );
+                    ceazy_checked += 1;
+                }
+                DeviceKind::Acid
+                | DeviceKind::Drums
+                | DeviceKind::Sampler
+                | DeviceKind::PolySampler
+                | DeviceKind::Fm
+                | DeviceKind::Junior
+                | DeviceKind::Texzy
+                | DeviceKind::RePlayer
+                | DeviceKind::Chopper => {}
+            }
+        }
+    }
+    assert!(
+        corgy_checked > 0,
+        "at least one full-song CORGY was checked"
+    );
+    assert!(
+        ceazy_checked > 0,
+        "at least one full-song CEAZY was checked"
+    );
+}
+
+#[test]
 fn a_full_song_with_a_chopper_renders_its_factory_break_audibly() {
     let demo = synthetic_chopper_song();
     assert!(demo.is_full_song());

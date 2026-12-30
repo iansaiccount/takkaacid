@@ -9740,7 +9740,7 @@ fn bristol_rain() -> Demo {
         note_bar(&[(0, Pitch::D, 1, 16, 116, true)]),
     ];
 
-    // CORGY — TRIP KEYS: dark detuned electric keys. Slots 0-7 hold seven-note D-minor voicings; slots 8-15 are
+    // CORGY — TRIP KEYS: dark detuned electric keys. Slots 0-7 hold four-note D-minor voicings; slots 8-15 are
     // syncopated comping chords for the same eight-bar cycle.
     let key_voicings: [[(Pitch, i8); 4]; 8] = [
         [(Pitch::D, 3), (Pitch::F, 3), (Pitch::A, 3), (Pitch::C, 4)],
@@ -9889,7 +9889,7 @@ fn bristol_rain() -> Demo {
     ];
 
     // The 96-bar form, section by section: Intro 0-7, Verse 1 8-23, Chorus 1 24-39, Breakdown 40-47, Verse 2
-    // 48-63, Bridge/Build 64-71, Chorus 2/Peak 72-87 and Outro/Ending 88-95. The bass waits three bars before
+    // 48-63, Bridge/Build 64-71, Chorus 2/Peak 72-87 and Outro/Ending 88-95. The bass waits four bars before
     // entering; the lead waits for bar 16 and stands out of the breakdown. Every eight-bar cycle follows
     // Dm | Bb | F | C | Dm | Gm | Am | Dm and the final bar resolves on D minor.
     let shape_a = [0, 1, 2, 3, 4, 5, 6, 7];
