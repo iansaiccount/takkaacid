@@ -123,3 +123,15 @@ energetic:
     rms 0.0616, brightness 0.360; per-bar rms 0.0369-0.0872, all 112 bars audible, no bar at the limiter ceiling.
   - Gates: `cargo nextest run --workspace` 3257 passed, 1 skipped; `cargo clippy --workspace --all-targets -- -D
     warnings` clean; `cargo fmt --check` clean; `./docs/guide/check.sh` `guide: ok`. No app or Xvfb started.
+- [x] Task 3 — independent review and final fixes:
+  - Reviewer confirmed Bookem `DEEP BASS` is saved `texzy.algo = 7` (painted `08`, runtime `texzy_algo() == 7`, patch
+    algorithm 7), `clear_song_data` resets Song -> Pattern, and full-song demos route from any face via `Demo::route`.
+  - Fixed the remaining same TEXZY algo override on Feeling Love's `GLASS ARP` (`GLASS BELL` -> index 5 / `06`) and
+    Italo Rave's `ITALO BASS` (`PICK BASS` -> index 1 / `02`), added
+    `every_demo_texzy_patch_keeps_its_native_algorithm_after_load` across every demo TEXZY device, and added the
+    `texzy.algo = patch.algorithm` gotcha to the song skill.
+  - Updated stale README/EAR_TESTING full-song-on-Drums wording, `ui/banks.rs` demo comments, and `main.rs` to dispatch
+    through the new tested `Demo::route` helper (`DemoRoute::{FullSong, Device, DrumBank}`).
+  - Gates: `cargo nextest run --workspace` 3258 passed, 1 skipped; `cargo clippy --workspace --all-targets -- -D
+    warnings` clean; `cargo fmt --check` clean; `./docs/guide/check.sh` `guide: ok`. No app/Xvfb launched by this work
+    (a pre-existing release app process was left untouched).

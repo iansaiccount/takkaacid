@@ -34,6 +34,14 @@ pub struct Demo {
     pub drums: [Pattern; 8],
 }
 
+/// Which loader a demo row asks for: a full-song rack/timeline, a sketch's single machine, or its drum bank.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum DemoRoute {
+    FullSong,
+    Device,
+    DrumBank,
+}
+
 impl Demo {
     /// Whether this demo is a whole arranged rack rather than a single machine's sketch.
     ///
@@ -41,6 +49,29 @@ impl Demo {
     /// having tracks is the one fact that separates the two loads.
     pub fn is_full_song(&self) -> bool {
         !self.state.arrangement.tracks.is_empty()
+    }
+
+    /// How loading this demo's row routes, given the selected machine's kind.
+    ///
+    /// A full song always loads its whole rack and timeline, from any face; only a single-machine sketch asks the
+    /// device's kind, where a drum machine takes the sketch's drum bank and every other machine takes its line.
+    pub fn route(&self, kind: DeviceKind) -> DemoRoute {
+        if self.is_full_song() {
+            return DemoRoute::FullSong;
+        }
+        match kind {
+            DeviceKind::Drums => DemoRoute::DrumBank,
+            DeviceKind::Acid
+            | DeviceKind::Sampler
+            | DeviceKind::PolySampler
+            | DeviceKind::Fm
+            | DeviceKind::Junior
+            | DeviceKind::Texzy
+            | DeviceKind::Ceazy
+            | DeviceKind::Corgy
+            | DeviceKind::RePlayer
+            | DeviceKind::Chopper => DemoRoute::Device,
+        }
     }
 
     /// Load this demo's document into `rack` and select the timeline source, so PLAY runs the arrangement this full
@@ -1530,6 +1561,8 @@ fn feeling_love() -> Demo {
         0.48,
     );
     arp_device.texzy.patch = Some("GLASS BELL".to_string());
+    // GLASS BELL is ALGO 6 (stored index 5); keep the saved override in step with the patch.
+    arp_device.texzy.algo = 5;
     arp_device.mix = strip_mix(
         effect_slot(
             EffectKind::Delay,
@@ -4066,8 +4099,9 @@ fn bookem() -> Demo {
         0.68,
     );
     bass_device.texzy.patch = Some("SUB BASS".to_string());
-    // SUB BASS is ALGO 8 (`patch.algorithm == 7`); a saved `algo` of 0 is an explicit ALGO 1 override, so keep it in step.
-    bass_device.texzy.algo = 7;
+    // ALGO 8: the selector stores its eight algorithms 0-based, so 7 is painted as `08` and matches SUB BASS's
+    // `patch.algorithm == 7`; leaving the saved default 0 would override the preset with ALGO 1.
+    bass_device.texzy.algo = 7; // ALGO 8 (painted 08)
     bass_device.knobs.cutoff = 0.62;
     bass_device.knobs.resonance = 0.12;
     bass_device.mix = strip_mix(
@@ -7440,6 +7474,8 @@ fn italo_rave() -> Demo {
         0.68,
     );
     bass_device.texzy.patch = Some("PICK BASS".to_string());
+    // PICK BASS is ALGO 2 (stored index 1); keep the saved override in step with the patch.
+    bass_device.texzy.algo = 1;
     bass_device.knobs.cutoff = 0.64;
     bass_device.knobs.resonance = 0.10;
     bass_device.mix = strip_mix(
@@ -15528,7 +15564,12 @@ mod tests {
         assert_eq!(
             state.texzy_algo(),
             7,
-            "the saved ALGO 8 overrides the SUB BASS patch instead of loading ALGO 1"
+            "the saved ALGO 8 selector (index 7, painted 08) overrides the SUB BASS patch"
+        );
+        assert_eq!(
+            crate::ui::stepper::number_text(usize::from(state.texzy_algo())),
+            "08",
+            "Bookem's bass paints ALGO 08"
         );
         assert_eq!(state.texzy_patch().expect("SUB BASS resolves").algorithm, 7);
     }
@@ -16247,6 +16288,48 @@ mod tests {
             "the saved ALGO 8 overrides the SUB BASS patch instead of loading ALGO 1"
         );
         assert_eq!(state.texzy_patch().expect("SUB BASS resolves").algorithm, 7);
+    }
+
+    #[test]
+    fn every_demo_texzy_patch_keeps_its_native_algorithm_after_load() {
+        for demo in songs() {
+            let mut rack = Rack::from_saved(&crate::persist::SavedState::default());
+            demo.load_into(&mut rack);
+            for device in &demo.state.devices {
+                let Some(name) = device.texzy.patch.as_deref() else {
+                    continue;
+                };
+                let patch =
+                    crate::texzy_patches::takka_voice(name).expect("a built-in TEXZY voice");
+                assert_eq!(
+                    device.texzy.algo, patch.algorithm,
+                    "{} device {} ({name}) stores its patch's native algorithm",
+                    demo.name, device.number
+                );
+                let live = rack
+                    .devices()
+                    .iter()
+                    .find(|live| live.number == device.number)
+                    .expect("the loaded device");
+                assert!(
+                    crate::texzy_banks::fill_if_silent_with(&live.state, &[]),
+                    "{} {name} resolves",
+                    demo.name
+                );
+                assert_eq!(
+                    live.state.texzy_algo(),
+                    patch.algorithm,
+                    "{} {name} loads its native algorithm",
+                    demo.name
+                );
+                assert_eq!(
+                    crate::ui::stepper::number_text(usize::from(live.state.texzy_algo())),
+                    format!("{:02}", patch.algorithm + 1),
+                    "{} {name} paints its native ALGO",
+                    demo.name
+                );
+            }
+        }
     }
 
     #[test]

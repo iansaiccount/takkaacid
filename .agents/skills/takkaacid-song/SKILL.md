@@ -24,7 +24,7 @@ CORGY programs in the `TakkaCorgy` bank, or existing chopper factory breaks — 
 example — Italo Rave (twelfth, six-device 128-bar Italo piano house at 130 BPM), Canon in D (thirteenth, five-device
 64-bar public-domain Pachelbel orchestration at 72 BPM), Bristol Rain (fourteenth, five-device 96-bar trip hop at 84 BPM
 using the CHOPPER's factory `boom-bap-86` break), Velvet Soul (fifteenth, six-device 96-bar smooth soul at 105 BPM) and
-Made to Love (sixteenth, six-device 96-bar upbeat Motown at 112 BPM). That round adds five new showcase presets to the
+Made to Love (sixteenth, six-device 112-bar upbeat A-major Motown at 124 BPM). That round adds five new showcase presets to the
 built-in `TakkaCorgy` bank (`RAVE PIANO`, `SOLO PIANO`, `TRIP KEYS`, `SOUL KEYS` and `MOTOWN`), so new sounds ship in
 the built-in banks as preset programs rather than as newly bundled samples.
 
@@ -67,6 +67,9 @@ hand-kept list:
   `ceazy_patches.rs` / `ceazy_banks.rs`,
   `corgy_patches.rs` / `corgy_banks.rs`,
   `fm_banks.rs`, `sampler_patches.rs`.
+  For a TEXZY device in a `SavedState`, set `texzy.algo = patch.algorithm` (0-based; the panel paints `algo + 1`,
+  so 7 is `ALGO 08`). A saved default `0` is an explicit ALGO 1 override and will silently mask the patch's
+  native algorithm — every demo TEXZY device must keep its patch's algorithm in step.
 - Song seams: `rust/crates/acid-app/src/demo.rs` (`Demo`, `songs()`, `drum_banks()`,
   `is_full_song()`), `arrangement.rs` (`Arrangement`, `ClipRef::Bank`, `Placement`,
   `TICKS_PER_BAR`), `automation.rs` (`AutomationLane`, `AutomationTarget`, `ClipEnvelope`,
@@ -145,8 +148,8 @@ Functionality is documented before it is pushed:
 
 - `docs/guide/src/01-what-it-is.md`: demo count.
 - `docs/guide/src/12-songs-and-demos.md`: the demo row section — count, every demo's name,
-  what a sketch loads versus what a full song loads (whole rack + timeline as `New song` on
-  non-drums faces, drum bank on a drum machine).
+  what a sketch loads versus what a full song loads (whole rack + timeline as `New song` from any face;
+  a sketch row takes the drum bank only on a drum machine).
 - `docs/guide/src/22-the-drum-machine.md`: the demo names under the `DEMOS` chip.
 - `docs/guide/src/38-the-corgy.md` and `docs/guide/src/20-reference.md`: if the song adds
   presets to a built-in bank, update the program count, the preset names and the bank's

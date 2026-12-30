@@ -27,7 +27,7 @@ What you can judge here:
 - a demo from the card: a sketch row applies to the machine the panel shows — the line onto a 303, the same demo's
   grooves onto a drum machine — while the nine full songs (**Feeling Love**, **Stay**, **Bookem**, **Tabla Trance**,
   **Italo Rave**, **Canon in D**, **Bristol Rain**, **Velvet Soul** and **Made to Love**) load their whole racks and
-  full-length timelines on any face except a drum machine, where the same row loads just that demo's drum bank
+  full-length timelines from any face, including a drum machine
 - a second device: the strip's `+` adds one, and the two play in time under one transport
 
 What this route still cannot give you is a fixed, repeatable take to compare against another: that is Route 2.

@@ -29,8 +29,8 @@ pub struct Banks {
     /// documents of one name cannot share a guard. Deleting a file has no undo, so it takes two clicks.
     pub delete_armed: Option<String>,
     /// The demo banks built into the app, in their own order. They are not files, so they are never deleted or renamed —
-    /// and the sixteen names are the same on either face, because they are the same demos: a 303 loads the song, a drum
-    /// machine the groove it is played over.
+    /// and the sixteen names are the same on either face: a full-song row loads its whole rack and timeline from any
+    /// face, while a sketch row loads its line onto a non-drum machine and its drum bank onto a drum machine.
     pub demos: Vec<String>,
     /// Whether each row in `demos` is a full-song document rather than a single-machine sketch, in the same order. A
     /// full-song demo loads its whole rack and timeline from any face, including a drum machine; fakes leave this empty,
@@ -79,9 +79,10 @@ pub enum Request {
     Import,
     /// Write the session to a path the player picks.
     Export,
-    /// Adopt the demo at this index, as the device on the panel can use it: a 303 takes the whole song, under a new name
-    /// and unsaved; a drum machine takes its drum bank, into the grid, and keeps its kit and the session's name. `main`
-    /// asks the device's kind, because the card is a painter and the rack is not its to reach.
+    /// Adopt the demo at this index: a full-song row loads its whole rack and timeline from any face, under a new name
+    /// and unsaved; a sketch row takes the selected device's path — a line onto a non-drum machine, or a drum bank into
+    /// a drum machine's grid keeping its kit and the session's name. `main` routes by `Demo::route`, because the card is
+    /// a painter and the rack is not its to reach.
     LoadDemo(usize),
     /// Save the whole rack as its own document, under this name: in place when it is the rack's own file, a new one
     /// otherwise.

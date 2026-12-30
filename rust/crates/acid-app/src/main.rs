@@ -1454,59 +1454,46 @@ impl TakkaApp {
                     };
                     // A full song is the whole rack and its timeline, so it loads as one from any face — including a drum
                     // machine, where only a sketch becomes that machine's drum bank instead.
-                    if demo.is_full_song() {
-                        if !self.confirm_replace("loading a demo") {
-                            return;
+                    match demo.route(self.rack.device().kind()) {
+                        demo::DemoRoute::FullSong => {
+                            if !self.confirm_replace("loading a demo") {
+                                return;
+                            }
+                            self.song_edit.cancel(&mut self.rack, &mut self.panel);
+                            self.cancel_patch_draft();
+                            // A full song is the whole rack and its timeline: the document replaces the machines,
+                            // the rack mix, the performance map and the arrangement in one load.
+                            demo.load_into(&mut self.rack);
+                            // The panel pointed into a rack that is gone: close the card and take slot 0.
+                            self.panel.close_device_card();
+                            panel_ui::pattern_swap::adopt(
+                                &mut self.panel,
+                                self.rack.state(),
+                                self.rack.bank(),
+                            );
+                            self.pending_patterns.clear();
+                            self.after_document_load();
+                            // Resolve the kits the document names once there is a rate to decode them at, the
+                            // same split a song load makes.
+                            self.kit_wanted = persist::wanted_kits(&demo.state);
+                            if let Some(rate) = self.kit_rate {
+                                self.load_wanted_kits(rate);
+                            }
+                            // A demo is not a file: it arrives as a new song under a name, and nothing of it is on
+                            // disk until the player renames and saves it.
+                            self.panel.songs.name = Some(demo::NEW_SONG.to_string());
+                            self.panel.songs.file = None;
+                            self.panel.songs.bank_file = None;
+                            self.panel.songs.rack_file = None;
+                            self.panel.songs.card = None;
+                            self.panel.dirty = true;
+                            self.panel.tooltips = demo.state.tooltips;
+                            self.panel.autosave = demo.state.autosave;
+                            self.set_eco(demo.state.eco);
                         }
-                        self.song_edit.cancel(&mut self.rack, &mut self.panel);
-                        self.cancel_patch_draft();
-                        // A full song is the whole rack and its timeline: the document replaces the machines,
-                        // the rack mix, the performance map and the arrangement in one load.
-                        demo.load_into(&mut self.rack);
-                        // The panel pointed into a rack that is gone: close the card and take slot 0.
-                        self.panel.close_device_card();
-                        panel_ui::pattern_swap::adopt(
-                            &mut self.panel,
-                            self.rack.state(),
-                            self.rack.bank(),
-                        );
-                        self.pending_patterns.clear();
-                        self.after_document_load();
-                        // Resolve the kits the document names once there is a rate to decode them at, the
-                        // same split a song load makes.
-                        self.kit_wanted = persist::wanted_kits(&demo.state);
-                        if let Some(rate) = self.kit_rate {
-                            self.load_wanted_kits(rate);
-                        }
-                        // A demo is not a file: it arrives as a new song under a name, and nothing of it is on
-                        // disk until the player renames and saves it.
-                        self.panel.songs.name = Some(demo::NEW_SONG.to_string());
-                        self.panel.songs.file = None;
-                        self.panel.songs.bank_file = None;
-                        self.panel.songs.rack_file = None;
-                        self.panel.songs.card = None;
-                        self.panel.dirty = true;
-                        self.panel.tooltips = demo.state.tooltips;
-                        self.panel.autosave = demo.state.autosave;
-                        self.set_eco(demo.state.eco);
-                        return;
-                    }
-                    // The seven sketch rows take the selected device's path below: a line and patch on a 303 or a roll
-                    // face, and a drum bank on a drum machine. Written out, so a third machine has to decide here.
-                    match self.rack.device().kind() {
-                        // A sampler plays the same `Pattern` a 303 does, so a demo song lands in it exactly as it lands in an
-                        // acid: the same bank, the same tone atomics, the same line. Only the drum machine has its own idea
-                        // of what a demo is.
-                        device::DeviceKind::Acid
-                        | device::DeviceKind::Sampler
-                        | device::DeviceKind::PolySampler
-                        | device::DeviceKind::Fm
-                        | device::DeviceKind::Junior
-                        | device::DeviceKind::Texzy
-                        | device::DeviceKind::Ceazy
-                        | device::DeviceKind::Corgy
-                        | device::DeviceKind::RePlayer
-                        | device::DeviceKind::Chopper => {
+                        // The seven sketch rows take the selected device's path: a line and patch on a 303 or a roll
+                        // face, and a drum bank on a drum machine.
+                        demo::DemoRoute::Device => {
                             if !self.confirm_replace("loading a demo") {
                                 return;
                             }
@@ -1546,7 +1533,7 @@ impl TakkaApp {
                             self.panel.autosave = demo.state.autosave;
                             self.set_eco(demo.state.eco);
                         }
-                        device::DeviceKind::Drums => {
+                        demo::DemoRoute::DrumBank => {
                             // The whole of what a sketch demo on a drum machine is lives in `demo::load_drum_bank`: its
                             // patterns and its shuffle, and nothing else — not the kit, not the session's name or the rack's
                             // tempo.

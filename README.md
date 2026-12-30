@@ -71,9 +71,9 @@ own grid. Add one with the strip's `+` → `DRUMS`. The whole of it is
   `$XDG_DATA_HOME/takka-acid/kits/<name>/`, written when an edited kit is saved or a folder of WAVs is imported, so a kit can be
   copied, edited by hand and handed on. The device's hover tip and the device card's `KIT` row show the kit name, and the
   card's `KIT` row opens the browser. `rust/crates/acid-app/kits/CREDITS.md` records where every sample came from (all CC0).
-- **Drum banks.** On a drum device, `BANKS` loads that demo's **drum bank** instead of a song: eight grooves into `A1`…`A8`, at
+- **Drum banks.** On a drum device, `BANKS` loads a sketch demo's **drum bank** instead of a song: eight grooves into `A1`…`A8`, at
   the demo's shuffle and the tempo the session already has, with this machine's kit and the session's name left alone. A drum
-  bank is patterns, not a song.
+  bank is patterns, not a song. Full-song demo rows still load their whole rack and timeline from a drum machine too.
 - **Its own transpose.** The transport row's `TRANS -` / `TRANS +` move **the device on the panel** — the readout between them is
   that device's and a second machine keeps its own — so one drum machine can be a semitone up while the 303 beside it is not.
 - **What it does not do yet.** No letter plays a note on a drum device; a MIDI note on its channel strikes a voice — on the
@@ -467,7 +467,7 @@ CEAZY `CLAVINET` and TEXZY `HORNS` — and a 96-bar about three minutes thirty-n
 105 BPM) and **Made to Love** (six devices — DRUMS `MOTOWN DRUMS` on the `Acoustic` kit, JUNIOR `MOTOWN BASS` on
 `PUNCH BASS`, CORGY `MOTOWN`, CEAZY `MOTOWN CLAV`, TEXZY `MOTOWN HORNS` and JUNIOR `MOTOWN STRINGS` — and a 112-bar about
 three minutes thirty-seven seconds A-major upbeat Motown timeline at 124 BPM). They are read-only, and
-picking one on a non-drum face loads it as a new song called "New song", unsaved (on a drum machine it loads that demo's drum bank). Saving is manual by
+picking a full-song demo loads its whole rack and timeline as a new song called "New song", unsaved, from any face (on a drum machine only a sketch row loads that demo's drum bank). Saving is manual by
 default: `SAVE` writes, and the name is amber while the session is unsaved and plain silk once it
 is on disk; a name that has changed writes a new file rather than moving the old one.
 
