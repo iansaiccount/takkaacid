@@ -316,7 +316,7 @@ current behaviour. `demo_render` gains an arranged-song render path for ear chec
   - Gates: `cargo nextest run --workspace` (3179 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D
     warnings`, `cargo fmt --check` green; `./docs/guide/check.sh` green.
 
-- [x] Review findings addressed on the branch (independent read-only reviewer):
+- [x] Review findings addressed on the branch (independent read-only reviewer; commit `1e532bb2`):
   - **P1 stale `banks-card.png`:** retaken on fresh `Xvfb :169` / `TAKKA_ACID_DATA_DIR=/tmp/takka-guide-69-banks`
     showing all eight demo rows including Feeling Love; `docs/guide/src/img/README.md` records the session and updated
     `img/banks-card.png` row; Progress screenshot note corrected.
