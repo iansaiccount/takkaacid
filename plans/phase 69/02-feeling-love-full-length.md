@@ -105,4 +105,10 @@ Bars are 0-based; each section is a multiple of 4 or 8 bars:
   `docs/guide/src/img/README.md` is unchanged.
 - Generated WAV check: no generated WAVs are tracked or staged; no app or Xvfb process was started for this task.
 - Commit: `154aef1a` on `phase-69-feeling-love`; the progress record follows in its own commit.
+- [x] Independent review findings addressed in `95a9bea3`:
+  - ceiling assertion tightened from `<=` to strict `<` (and per-bar peak checked) because the master limiter clamps at
+    the ceiling; the drum clip envelope retargeted from the already-shadowed drum `Volume` lane to `Pan { device: 2 }`
+    so it is audible in song playback; the song-authoring skill updated for 16-pattern banks and full-length
+    arrangements; Progress wording corrected to separate `demo.rs` structural assertions from `tests/demo_levels.rs`
+    render/audibility checks.
 
