@@ -1341,7 +1341,9 @@ for fact in \
   'the eight that ship inside the app' \
   'Feeling Love' \
   'five devices' \
-  'sixteen-bar timeline' \
+  'sixteen one-bar patterns' \
+  '160-bar full-length timeline' \
+  'about five minutes' \
   'Feeling Love loads its whole rack and timeline as that new song' \
   'the same eight rows' \
   'the same eight demo names'; do
@@ -1350,4 +1352,5 @@ done
 gone 'seven demo' "the guide still counts seven demos"
 gone 'the seven that ship' "the guide still counts seven demos"
 gone 'same seven rows' "the guide still counts seven demos"
+gone 'sixteen-bar timeline' "the guide still calls Feeling Love a sixteen-bar song"
 echo "guide: ok"

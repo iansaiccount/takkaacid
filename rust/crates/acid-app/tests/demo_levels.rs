@@ -304,7 +304,7 @@ fn a_full_song_loaded_from_its_demo_restores_devices_and_arrangement() {
 }
 
 #[test]
-fn feeling_love_loads_as_a_five_machine_sixteen_bar_song() {
+fn feeling_love_loads_as_a_five_machine_full_length_song() {
     let demo = demo::songs()
         .into_iter()
         .nth(7)
@@ -352,7 +352,7 @@ fn feeling_love_loads_as_a_five_machine_sixteen_bar_song() {
         5,
         "five timeline lanes came back"
     );
-    assert_eq!(rack.arrangement().end_bar(), 16);
+    assert_eq!(rack.arrangement().end_bar(), 160);
     assert!(
         !rack.arrangement().rack_automation.is_empty(),
         "rack automation came back"
@@ -368,6 +368,10 @@ fn feeling_love_loads_as_a_five_machine_sixteen_bar_song() {
         !rack.devices()[0].clip_envelopes(0).is_empty(),
         "the bass clip envelope came back"
     );
+    assert!(
+        !rack.devices()[1].clip_envelopes(10).is_empty(),
+        "the drum clip envelope came back"
+    );
 
     let mut drum_rack = Rack::from_saved(&persist::SavedState::default());
     drum_rack.add(DeviceKind::Drums).expect("room for drums");
@@ -382,20 +386,25 @@ fn feeling_love_loads_as_a_five_machine_sixteen_bar_song() {
 }
 
 #[test]
-fn feeling_love_renders_sixteen_audible_bars_without_clipping() {
+fn feeling_love_renders_full_length_audible_bars_without_clipping() {
     let demo = demo::songs()
         .into_iter()
         .find(|demo| demo.name == "Feeling Love")
         .expect("Feeling Love is the eighth demo");
     assert!(demo.is_full_song(), "Feeling Love is an arranged song");
     let bars = demo.state.arrangement.end_bar() as usize;
-    assert_eq!(bars, 16, "Feeling Love is a sixteen-bar song");
+    assert_eq!(bars, 160, "Feeling Love is a 160-bar song");
     let rendered = demo_render::render_song(&demo);
 
-    assert_eq!(rendered.per_pattern.len(), 16);
+    assert!(
+        (rendered.seconds() - 304.8).abs() < 1.0,
+        "Feeling Love renders {:.1} s, not about 5:05",
+        rendered.seconds()
+    );
+    assert_eq!(rendered.per_pattern.len(), 160);
     assert_eq!(
         rendered.samples.len(),
-        demo_render::bar_samples(demo.state.bpm) * 16,
+        demo_render::bar_samples(demo.state.bpm) * 160,
         "one whole bar per arrangement bar at the song's tempo"
     );
     assert!(
@@ -428,7 +437,7 @@ fn feeling_love_renders_sixteen_audible_bars_without_clipping() {
         }
     }
     assert_eq!(
-        occupied, 16,
+        occupied, 160,
         "Feeling Love's form places a clip in every bar"
     );
     assert!(

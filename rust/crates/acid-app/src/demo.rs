@@ -78,10 +78,10 @@ pub fn drum_banks() -> Vec<(&'static str, PatternBank)> {
         .collect()
 }
 
-/// Eight patterns as the bank a device loads: `A1`..`A8`, and the other seven banks empty.
-fn bank_of(drums: &[Pattern; 8]) -> PatternBank {
+/// Patterns as the bank a device loads: `A1` onward, and the rest of the bank empty.
+fn bank_of(patterns: &[Pattern]) -> PatternBank {
     let mut bank = PatternBank::new_empty();
-    for (slot, pattern) in drums.iter().enumerate() {
+    for (slot, pattern) in patterns.iter().enumerate() {
         bank.replace(slot, *pattern);
     }
     bank
@@ -879,8 +879,13 @@ fn stab_chords(chord: &[(Pitch, i8)], starts: &[usize], length: u16, velocity: u
 /// A sixteenth-note arpeggio over four chord tones, accented on the beat.
 fn arp_bar(tones: &[(Pitch, i8)], velocity: u8) -> Pattern {
     const ORDER: [usize; 16] = [0, 1, 2, 3, 2, 1, 0, 1, 2, 3, 2, 1, 0, 1, 2, 3];
+    arp_bar_in_order(tones, velocity, &ORDER)
+}
+
+/// A sixteenth-note arpeggio over four chord tones in a chosen order, accented on the beat.
+fn arp_bar_in_order(tones: &[(Pitch, i8)], velocity: u8, order: &[usize; 16]) -> Pattern {
     let mut pattern = Pattern::empty_in(Grid::Sixteenth);
-    for (start, &index) in ORDER.iter().enumerate() {
+    for (start, &index) in order.iter().enumerate() {
         let (pitch, octave) = tones[index];
         pattern
             .add_note(Note::new(
@@ -945,6 +950,21 @@ fn strip_mix(slot: SavedSlot, send: f32, global_sends: [f32; 2]) -> Mix {
     }
 }
 
+/// One lane's bar-by-bar form from `(slot, bars)` runs; `None` leaves the bars empty and adjacent equal slots merge.
+fn form(segments: &[(Option<usize>, usize)]) -> Vec<Option<usize>> {
+    segments
+        .iter()
+        .flat_map(|&(slot, bars)| std::iter::repeat_n(slot, bars))
+        .collect()
+}
+
+/// A slot cycle, one bar per slot, repeated `times` times.
+fn cycle(slots: &[usize], times: usize) -> Vec<(Option<usize>, usize)> {
+    (0..times)
+        .flat_map(|_| slots.iter().map(|&slot| (Some(slot), 1)))
+        .collect()
+}
+
 /// Place a lane's bars from a per-bar bank-slot form; `None` leaves a bar empty, and adjacent equal slots merge.
 fn place_form(arrangement: &mut Arrangement, device: usize, form: &[Option<usize>]) {
     let mut bar = 0;
@@ -994,10 +1014,10 @@ fn clip_envelope(target: AutomationTarget, pairs: &[(u32, f32)]) -> ClipEnvelope
     envelope
 }
 
-/// Feeling Love: a full-rack, 16-bar original interpretation of "I Feel Love"'s C-minor disco pulse.
+/// Feeling Love: a full-rack, 160-bar original interpretation of "I Feel Love"'s C-minor disco pulse.
 ///
-/// Five machines, five banks of eight one-bar patterns, a 16-bar linked arrangement and song automation — an
-/// interpretation in the spirit of the record, not a transcription, and with no external asset.
+/// Five machines, five banks of sixteen one-bar patterns, a 160-bar linked arrangement (about five minutes at 126 BPM)
+/// and song automation — an interpretation in the spirit of the record, not a transcription, and with no external asset.
 fn feeling_love() -> Demo {
     const BPM: f32 = 126.0;
 
@@ -1042,10 +1062,55 @@ fn feeling_love() -> Demo {
             (15, Pitch::C, 3, "s"),
         ],
     );
-    let bass_patterns = variations(bass_main, bass_fill);
+    // Two more authored lines for the second set of patterns: a rolling octave figure for verses and builds, and a
+    // syncopated dance figure for the drops and final chorus.
+    let bass_roll = line(
+        Grid::Sixteenth,
+        &[
+            (0, Pitch::C, 2, "a"),
+            (1, Pitch::DSharp, 2, "s"),
+            (2, Pitch::C, 2, ""),
+            (3, Pitch::G, 2, "s"),
+            (4, Pitch::C, 2, "a"),
+            (5, Pitch::C, 3, ""),
+            (6, Pitch::ASharp, 2, "s"),
+            (7, Pitch::G, 2, ""),
+            (8, Pitch::C, 2, "a"),
+            (9, Pitch::DSharp, 2, "s"),
+            (10, Pitch::C, 2, ""),
+            (11, Pitch::G, 2, "s"),
+            (12, Pitch::C, 2, "a"),
+            (13, Pitch::C, 3, ""),
+            (14, Pitch::G, 2, ""),
+            (15, Pitch::C, 2, "s"),
+        ],
+    );
+    let bass_dance = line(
+        Grid::Sixteenth,
+        &[
+            (0, Pitch::C, 2, "a"),
+            (2, Pitch::C, 2, "g"),
+            (3, Pitch::G, 2, "s"),
+            (4, Pitch::C, 3, "a"),
+            (5, Pitch::C, 2, ""),
+            (6, Pitch::DSharp, 2, ""),
+            (7, Pitch::C, 2, "s"),
+            (8, Pitch::G, 2, "a"),
+            (9, Pitch::C, 2, ""),
+            (10, Pitch::C, 3, "s"),
+            (11, Pitch::ASharp, 2, ""),
+            (12, Pitch::C, 2, "a"),
+            (13, Pitch::G, 2, "g"),
+            (14, Pitch::DSharp, 2, "s"),
+            (15, Pitch::C, 2, ""),
+        ],
+    );
+    let mut bass_patterns = variations(bass_main, bass_fill).to_vec();
+    bass_patterns.extend(variations(bass_roll, bass_dance));
 
     // DRUMS — DISCO DRUMS: four-on-the-floor kick, clap on two and four, offbeat and open hats, a kick-only break and
-    // a turnaround fill. The same eight bars are both the device bank and the demo's drum machine side.
+    // a turnaround fill. The first eight bars are the demo's drum machine side; the next eight add lifts, rolls, a
+    // half-time bridge, a sparse break, a ride groove and the ending crash.
     let groove = bar(
         Grid::Sixteenth,
         &[
@@ -1079,7 +1144,70 @@ fn feeling_love() -> Demo {
             (Drum::HighTom, &[15], &[15]),
         ],
     );
-    let drums = [
+    let build_lift = also(
+        also(intro_drums, Drum::ClosedHat, &[0, 4, 8, 12], false),
+        Drum::Shaker,
+        &[1, 3, 5, 7, 9, 11, 13, 15],
+        false,
+    );
+    let build_roll = also(
+        also(intro_drums, Drum::ClosedHat, &[0, 4, 8, 12], false),
+        Drum::Snare,
+        &[12, 13, 14, 15],
+        false,
+    );
+    let peak_shaker = also(
+        peak_drums,
+        Drum::Shaker,
+        &[0, 2, 4, 6, 8, 10, 12, 14],
+        false,
+    );
+    let half_time = bar(
+        Grid::Sixteenth,
+        &[
+            (Drum::Kick, &[0, 8], &[0, 8]),
+            (Drum::Snare, &[8], &[8]),
+            (Drum::Clap, &[12], &[]),
+            (Drum::ClosedHat, &[2, 6, 10, 14], &[2, 6, 10, 14]),
+            (Drum::Shaker, &[0, 4, 12], &[]),
+        ],
+    );
+    let tom_fill = bar(
+        Grid::Sixteenth,
+        &[
+            (Drum::Kick, &[0, 4, 8], &[0, 8]),
+            (Drum::Clap, &[4, 12], &[12]),
+            (Drum::ClosedHat, &[2, 6, 10], &[2, 6]),
+            (Drum::LowTom, &[12, 13], &[12]),
+            (Drum::MidTom, &[14], &[14]),
+            (Drum::HighTom, &[15], &[15]),
+        ],
+    );
+    let sparse_break = bar(
+        Grid::Sixteenth,
+        &[
+            (Drum::Shaker, &[2, 6, 10, 14], &[14]),
+            (Drum::Rim, &[4, 12], &[12]),
+            (Drum::ClosedHat, &[8], &[]),
+        ],
+    );
+    let ride_groove = also(
+        also(groove, Drum::Ride, &[0, 4, 8, 12], false),
+        Drum::Shaker,
+        &[2, 6, 10, 14],
+        false,
+    );
+    let ending_crash = bar(
+        Grid::Sixteenth,
+        &[
+            (Drum::Kick, &[0, 8, 12], &[0, 8]),
+            (Drum::Snare, &[4, 12], &[12]),
+            (Drum::Crash, &[0], &[0]),
+            (Drum::ClosedHat, &[2, 6, 10, 14], &[2, 6, 10, 14]),
+            (Drum::OpenHat, &[15], &[15]),
+        ],
+    );
+    let drums_sidecar = [
         intro_drums,
         build_drums,
         groove,
@@ -1089,6 +1217,17 @@ fn feeling_love() -> Demo {
         no_closed_hats,
         turnaround_drums,
     ];
+    let mut drums = drums_sidecar.to_vec();
+    drums.extend([
+        build_lift,
+        build_roll,
+        peak_shaker,
+        half_time,
+        tom_fill,
+        sparse_break,
+        ride_groove,
+        ending_crash,
+    ]);
 
     // JUNIOR — STRING PAD: held triads over Cm | Ab | Eb | Bb, with open voicings for the peak and breakdown.
     let string_cm = [(Pitch::C, 4), (Pitch::DSharp, 4), (Pitch::G, 4)];
@@ -1099,7 +1238,21 @@ fn feeling_love() -> Demo {
     let string_ab_open = [(Pitch::GSharp, 3), (Pitch::DSharp, 4), (Pitch::C, 5)];
     let string_eb_open = [(Pitch::DSharp, 4), (Pitch::ASharp, 4), (Pitch::G, 5)];
     let string_bb_open = [(Pitch::ASharp, 3), (Pitch::F, 4), (Pitch::D, 5)];
-    let string_patterns = [
+    let string_cm_high = [(Pitch::C, 5), (Pitch::DSharp, 5), (Pitch::G, 5)];
+    let string_ab_high = [
+        (Pitch::GSharp, 4),
+        (Pitch::C, 5),
+        (Pitch::DSharp, 5),
+        (Pitch::GSharp, 5),
+    ];
+    let string_eb_high = [(Pitch::DSharp, 5), (Pitch::G, 5), (Pitch::ASharp, 5)];
+    let string_bb_high = [
+        (Pitch::ASharp, 4),
+        (Pitch::D, 5),
+        (Pitch::F, 5),
+        (Pitch::ASharp, 5),
+    ];
+    let mut string_patterns = vec![
         held_chord(&string_cm, 96),
         held_chord(&string_ab, 96),
         held_chord(&string_eb, 96),
@@ -1109,6 +1262,17 @@ fn feeling_love() -> Demo {
         held_chord(&string_eb_open, 104),
         held_chord(&string_bb_open, 104),
     ];
+    // High shimmering voicings for the drops and bridge, and two-entry swells whose rest between entries opens the bar.
+    string_patterns.extend([
+        held_chord(&string_cm_high, 108),
+        held_chord(&string_ab_high, 108),
+        held_chord(&string_eb_high, 108),
+        held_chord(&string_bb_high, 108),
+        stab_chords(&string_cm, &[0, 8], 6, 100),
+        stab_chords(&string_ab, &[0, 8], 6, 100),
+        stab_chords(&string_eb, &[0, 8], 6, 100),
+        stab_chords(&string_bb, &[0, 8], 6, 100),
+    ]);
 
     // TEXZY — GLASS ARP: sparse high answering figures (slots 0-3) and full 16th-note arpeggios (slots 4-7) over the
     // same progression.
@@ -1136,7 +1300,7 @@ fn feeling_love() -> Demo {
         (Pitch::F, 4),
         (Pitch::ASharp, 4),
     ];
-    let arp_patterns = [
+    let mut arp_patterns = vec![
         note_bar(&[
             (2, Pitch::G, 5, 2, 92, false),
             (6, Pitch::DSharp, 5, 1, 88, false),
@@ -1166,6 +1330,38 @@ fn feeling_love() -> Demo {
         arp_bar(&arp_eb, 102),
         arp_bar(&arp_bb, 102),
     ];
+    // Sparse eighth-note bridge answers (slots 8-11) and full arpeggios in a second contour (slots 12-15).
+    const ARP_ORDER_ALT: [usize; 16] = [0, 2, 1, 3, 0, 2, 1, 3, 2, 0, 3, 1, 2, 0, 3, 1];
+    arp_patterns.extend([
+        note_bar(&[
+            (0, Pitch::C, 5, 2, 90, false),
+            (4, Pitch::G, 5, 2, 92, false),
+            (8, Pitch::DSharp, 5, 2, 88, false),
+            (12, Pitch::G, 5, 2, 94, true),
+        ]),
+        note_bar(&[
+            (0, Pitch::GSharp, 5, 2, 90, false),
+            (4, Pitch::DSharp, 5, 2, 92, false),
+            (8, Pitch::C, 5, 2, 88, false),
+            (12, Pitch::GSharp, 5, 2, 94, true),
+        ]),
+        note_bar(&[
+            (0, Pitch::DSharp, 5, 2, 90, false),
+            (4, Pitch::ASharp, 4, 2, 92, false),
+            (8, Pitch::G, 5, 2, 88, false),
+            (12, Pitch::DSharp, 5, 2, 94, true),
+        ]),
+        note_bar(&[
+            (0, Pitch::ASharp, 4, 2, 90, false),
+            (4, Pitch::F, 5, 2, 92, false),
+            (8, Pitch::D, 5, 2, 88, false),
+            (12, Pitch::ASharp, 5, 2, 94, true),
+        ]),
+        arp_bar_in_order(&arp_cm, 108, &ARP_ORDER_ALT),
+        arp_bar_in_order(&arp_ab, 108, &ARP_ORDER_ALT),
+        arp_bar_in_order(&arp_eb, 108, &ARP_ORDER_ALT),
+        arp_bar_in_order(&arp_bb, 108, &ARP_ORDER_ALT),
+    ]);
 
     // CEAZY — ORGAN STAB: short stabs (slots 0-3) and held pads (slots 4-7) over the same progression.
     let organ_cm = [(Pitch::C, 3), (Pitch::DSharp, 3), (Pitch::G, 3)];
@@ -1176,7 +1372,7 @@ fn feeling_love() -> Demo {
     let organ_ab_held = [(Pitch::GSharp, 2), (Pitch::DSharp, 3), (Pitch::C, 4)];
     let organ_eb_held = [(Pitch::DSharp, 3), (Pitch::ASharp, 3), (Pitch::G, 4)];
     let organ_bb_held = [(Pitch::ASharp, 2), (Pitch::F, 3), (Pitch::D, 4)];
-    let organ_patterns = [
+    let mut organ_patterns = vec![
         stab_chords(&organ_cm, &[0, 6, 12], 2, 96),
         stab_chords(&organ_ab, &[2, 8, 14], 2, 94),
         stab_chords(&organ_eb, &[0, 4, 10], 2, 96),
@@ -1186,6 +1382,17 @@ fn feeling_love() -> Demo {
         held_chord(&organ_eb_held, 102),
         held_chord(&organ_bb_held, 102),
     ];
+    // Bouncing one-cell stabs (slots 8-11) for the choruses and bridge, and two-entry held swells (slots 12-15).
+    organ_patterns.extend([
+        stab_chords(&organ_cm, &[2, 6, 10, 14], 1, 98),
+        stab_chords(&organ_ab, &[1, 5, 9, 13], 1, 98),
+        stab_chords(&organ_eb, &[3, 7, 11, 15], 1, 98),
+        stab_chords(&organ_bb, &[0, 4, 8, 12], 1, 98),
+        stab_chords(&organ_cm_held, &[0, 8], 6, 100),
+        stab_chords(&organ_ab_held, &[0, 8], 6, 100),
+        stab_chords(&organ_eb_held, &[0, 8], 6, 100),
+        stab_chords(&organ_bb_held, &[0, 8], 6, 100),
+    ]);
 
     let eighth = position_of(Division::Eighth, &Division::ALL);
 
@@ -1229,6 +1436,13 @@ fn feeling_love() -> Demo {
         1.0,
         [0.05, 0.0],
     );
+    drum_device.clip_automation = vec![SavedClipEnvelopes {
+        slot: 10,
+        envelopes: vec![clip_envelope(
+            AutomationTarget::Volume { device: 2 },
+            &[(0, 0.94), (32, 0.86), (72, 0.92), (95, 0.88)],
+        )],
+    }];
 
     let mut pad_device = saved_device(
         3,
@@ -1287,98 +1501,212 @@ fn feeling_love() -> Demo {
         [0.30, 0.0],
     );
 
-    // The 16-bar form, bar by bar: intro 0-1, build 2-3, groove 4-7, peak 8-11, breakdown 12-13 (drums kick-only),
-    // turnaround 14-15. Each lane's slots are indexes into its own eight-pattern bank.
-    let bass_form: [Option<usize>; 16] = [
-        Some(1),
-        Some(1),
-        Some(0),
-        Some(0),
-        Some(0),
-        Some(0),
-        Some(0),
-        Some(0),
-        Some(2),
-        Some(2),
-        Some(2),
-        Some(2),
-        Some(3),
-        Some(3),
-        Some(4),
-        Some(7),
-    ];
-    let drum_form: [Option<usize>; 16] = [
-        Some(0),
-        Some(0),
-        Some(1),
-        Some(1),
-        Some(2),
-        Some(3),
-        Some(2),
-        Some(3),
-        Some(4),
-        Some(4),
-        Some(2),
-        Some(3),
-        Some(5),
-        Some(5),
-        Some(2),
-        Some(7),
-    ];
-    let string_form: [Option<usize>; 16] = [
-        None,
-        None,
-        Some(2),
-        Some(3),
-        Some(0),
-        Some(1),
-        Some(2),
-        Some(3),
-        Some(4),
-        Some(5),
-        Some(6),
-        Some(7),
-        Some(4),
-        Some(5),
-        Some(6),
-        Some(7),
-    ];
-    let arp_form: [Option<usize>; 16] = [
-        Some(0),
-        Some(1),
-        Some(2),
-        Some(3),
-        Some(4),
-        Some(5),
-        Some(6),
-        Some(7),
-        Some(4),
-        Some(5),
-        Some(6),
-        Some(7),
-        Some(0),
-        Some(1),
-        Some(6),
-        Some(7),
-    ];
-    let organ_form: [Option<usize>; 16] = [
-        None,
-        None,
-        Some(6),
-        Some(7),
-        Some(0),
-        Some(1),
-        Some(2),
-        Some(3),
-        Some(0),
-        Some(1),
-        Some(2),
-        Some(3),
-        Some(4),
-        Some(5),
-        None,
-        None,
-    ];
+    // The 160-bar form, section by section. Bars are 0-based: Intro 0-7, Verse 1 8-23, Build 1 24-31, Chorus 1
+    // 32-47, Verse 2 48-63, Breakdown 1 64-71 (drums kick-only), Build 2 72-79, Chorus 2 / Drop 1 80-95, Breakdown 2 /
+    // Bridge 96-103, Instrumental bridge 104-119, Final build 120-135, Final chorus / Drop 2 136-151, Outro / Ending
+    // 152-159. Each lane's slots are indexes into its own sixteen-pattern bank.
+    let bass_form = form(&[
+        // Intro
+        (Some(1), 4),
+        (Some(0), 4),
+        // Verse 1
+        (Some(0), 3),
+        (Some(4), 1),
+        (Some(0), 3),
+        (Some(4), 1),
+        (Some(0), 3),
+        (Some(4), 1),
+        (Some(0), 3),
+        (Some(4), 1),
+        // Build 1
+        (Some(0), 2),
+        (Some(8), 2),
+        (Some(10), 2),
+        (Some(12), 2),
+        // Chorus 1
+        (Some(2), 4),
+        (Some(6), 4),
+        (Some(2), 4),
+        (Some(6), 4),
+        // Verse 2
+        (Some(8), 3),
+        (Some(4), 1),
+        (Some(8), 3),
+        (Some(6), 1),
+        (Some(12), 3),
+        (Some(4), 1),
+        (Some(12), 3),
+        (Some(6), 1),
+        // Breakdown 1
+        (Some(3), 8),
+        // Build 2
+        (Some(8), 2),
+        (Some(10), 2),
+        (Some(12), 2),
+        (Some(14), 2),
+        // Chorus 2 / Drop 1
+        (Some(14), 4),
+        (Some(12), 4),
+        (Some(6), 4),
+        (Some(14), 4),
+        // Breakdown 2 / Bridge
+        (Some(9), 4),
+        (Some(15), 4),
+        // Instrumental bridge
+        (Some(11), 4),
+        (Some(8), 4),
+        (Some(12), 4),
+        (Some(13), 4),
+        // Final build
+        (Some(0), 4),
+        (Some(8), 4),
+        (Some(12), 4),
+        (Some(14), 4),
+        // Final chorus / Drop 2
+        (Some(14), 4),
+        (Some(6), 4),
+        (Some(14), 4),
+        (Some(2), 4),
+        // Outro / Ending
+        (Some(0), 2),
+        (Some(1), 2),
+        (Some(5), 2),
+        (Some(7), 1),
+        (Some(3), 1),
+    ]);
+    let drum_form = form(&[
+        // Intro
+        (Some(0), 4),
+        (Some(1), 4),
+        // Verse 1
+        (Some(2), 6),
+        (Some(6), 2),
+        (Some(3), 4),
+        (Some(2), 4),
+        // Build 1
+        (Some(1), 2),
+        (Some(8), 2),
+        (Some(3), 2),
+        (Some(9), 2),
+        // Chorus 1
+        (Some(4), 8),
+        (Some(10), 4),
+        (Some(4), 4),
+        // Verse 2
+        (Some(14), 4),
+        (Some(12), 4),
+        (Some(3), 4),
+        (Some(14), 2),
+        (Some(7), 2),
+        // Breakdown 1
+        (Some(5), 8),
+        // Build 2
+        (Some(1), 2),
+        (Some(8), 2),
+        (Some(9), 2),
+        (Some(12), 2),
+        // Chorus 2 / Drop 1
+        (Some(10), 8),
+        (Some(4), 8),
+        // Breakdown 2 / Bridge
+        (Some(13), 8),
+        // Instrumental bridge
+        (Some(11), 4),
+        (Some(2), 4),
+        (Some(12), 4),
+        (Some(3), 4),
+        // Final build
+        (Some(1), 4),
+        (Some(8), 4),
+        (Some(9), 4),
+        (Some(12), 4),
+        // Final chorus / Drop 2
+        (Some(10), 4),
+        (Some(4), 4),
+        (Some(10), 4),
+        (Some(12), 4),
+        // Outro / Ending
+        (Some(2), 2),
+        (Some(3), 3),
+        (Some(12), 1),
+        (Some(7), 1),
+        (Some(15), 1),
+    ]);
+    let mut string_segments: Vec<(Option<usize>, usize)> = vec![(None, 8)];
+    string_segments.extend(cycle(&[0, 1, 2, 3], 4)); // Verse 1
+    string_segments.extend(cycle(&[4, 5, 6, 7], 2)); // Build 1
+    string_segments.extend(cycle(&[4, 5, 6, 7], 4)); // Chorus 1
+    string_segments.extend(cycle(&[0, 1, 2, 3], 2)); // Verse 2 first half
+    string_segments.extend(cycle(&[4, 5, 6, 7], 2)); // Verse 2 second half
+    string_segments.extend([(Some(12), 2), (Some(13), 2), (Some(14), 2), (Some(15), 2)]); // Breakdown 1
+    string_segments.extend([(Some(4), 2), (Some(5), 2), (Some(6), 2), (Some(7), 2)]); // Build 2
+    string_segments.extend(cycle(&[8, 9, 10, 11], 4)); // Chorus 2
+    string_segments.extend([(Some(12), 2), (Some(13), 2), (Some(14), 2), (Some(15), 2)]); // Breakdown 2
+    string_segments.extend(cycle(&[8, 9, 10, 11], 4)); // Instrumental bridge
+    string_segments.extend(cycle(&[4, 5, 6, 7], 4)); // Final build
+    string_segments.extend(cycle(&[4, 5, 6, 7], 2)); // Final chorus first half
+    string_segments.extend(cycle(&[8, 9, 10, 11], 2)); // Final chorus second half
+    string_segments.extend([
+        (Some(8), 1),
+        (Some(9), 1),
+        (Some(10), 1),
+        (Some(11), 1),
+        (Some(4), 1),
+        (Some(5), 1),
+        (Some(0), 2),
+    ]); // Outro / Ending
+    let string_form = form(&string_segments);
+    let mut arp_segments: Vec<(Option<usize>, usize)> = Vec::new();
+    arp_segments.extend([(Some(0), 4), (Some(1), 4)]); // Intro
+    arp_segments.extend(cycle(&[0, 1, 2, 3], 2)); // Verse 1 answers
+    arp_segments.extend(cycle(&[4, 5, 6, 7], 2)); // Verse 1 arps
+    arp_segments.extend(cycle(&[4, 5, 6, 7], 2)); // Build 1
+    arp_segments.extend(cycle(&[4, 5, 6, 7], 2)); // Chorus 1 first half
+    arp_segments.extend(cycle(&[12, 13, 14, 15], 2)); // Chorus 1 second half
+    arp_segments.extend(cycle(&[0, 4, 1, 5, 2, 6, 3, 7], 2)); // Verse 2
+    arp_segments.extend([(Some(0), 2), (Some(1), 2), (Some(2), 2), (Some(3), 2)]); // Breakdown 1
+    arp_segments.extend([(Some(4), 2), (Some(5), 2), (Some(6), 2), (Some(7), 2)]); // Build 2
+    arp_segments.extend(cycle(&[12, 13, 14, 15], 2)); // Chorus 2 first half
+    arp_segments.extend(cycle(&[4, 5, 6, 7], 2)); // Chorus 2 second half
+    arp_segments.extend([(Some(8), 2), (Some(9), 2), (Some(10), 2), (Some(11), 2)]); // Breakdown 2
+    arp_segments.extend(cycle(&[8, 9, 10, 11], 2)); // Bridge first half
+    arp_segments.extend(cycle(&[4, 5, 6, 7], 2)); // Bridge second half
+    arp_segments.extend(cycle(&[4, 5, 6, 7], 2)); // Final build first half
+    arp_segments.extend(cycle(&[12, 13, 14, 15], 2)); // Final build second half
+    arp_segments.extend(cycle(&[12, 13, 14, 15], 2)); // Final chorus first half
+    arp_segments.extend(cycle(&[4, 5, 6, 7], 2)); // Final chorus second half
+    arp_segments.extend([
+        (Some(0), 1),
+        (Some(1), 1),
+        (Some(2), 1),
+        (Some(3), 1),
+        (Some(0), 1),
+        (Some(1), 1),
+        (Some(0), 2),
+    ]); // Outro / Ending
+    let arp_form = form(&arp_segments);
+    let mut organ_segments: Vec<(Option<usize>, usize)> = vec![(None, 8)];
+    organ_segments.extend(cycle(&[0, 1, 2, 3], 4)); // Verse 1
+    organ_segments.extend([(Some(4), 2), (Some(5), 2), (Some(6), 2), (Some(7), 2)]); // Build 1
+    organ_segments.extend(cycle(&[8, 9, 10, 11], 4)); // Chorus 1
+    organ_segments.extend(cycle(&[0, 1, 2, 3], 2)); // Verse 2 first half
+    organ_segments.extend(cycle(&[8, 9, 10, 11], 2)); // Verse 2 second half
+    organ_segments.extend([(Some(4), 2), (Some(5), 2), (Some(6), 2), (Some(7), 2)]); // Breakdown 1
+    organ_segments.extend(cycle(&[8, 9, 10, 11], 2)); // Build 2
+    organ_segments.extend(cycle(&[4, 5, 6, 7], 4)); // Chorus 2
+    organ_segments.extend([(Some(12), 2), (Some(13), 2), (Some(14), 2), (Some(15), 2)]); // Breakdown 2
+    organ_segments.extend(cycle(&[8, 9, 10, 11], 4)); // Instrumental bridge
+    organ_segments.extend(cycle(&[4, 5, 6, 7], 4)); // Final build
+    organ_segments.extend(cycle(&[8, 9, 10, 11], 4)); // Final chorus
+    organ_segments.extend([
+        (Some(8), 1),
+        (Some(9), 1),
+        (Some(10), 1),
+        (Some(11), 1),
+        (Some(12), 2),
+        (Some(4), 2),
+    ]); // Outro / Ending
+    let organ_form = form(&organ_segments);
 
     let mut arrangement = Arrangement::default();
     place_form(&mut arrangement, 1, &bass_form);
@@ -1387,17 +1715,33 @@ fn feeling_love() -> Demo {
     place_form(&mut arrangement, 4, &arp_form);
     place_form(&mut arrangement, 5, &organ_form);
 
-    // Song automation, in absolute ticks: 96 per bar and 16 bars = 1536.
+    // Song automation, in absolute ticks: 96 per bar and 160 bars = 15360. Every lane walks the whole song from bar 0
+    // to the end tick, opening through each build and chorus and closing into the breakdowns and the final stop.
     let t = |bar: u32| bar * TICKS_PER_BAR;
     arrangement.rack_automation.push(lane(
         AutomationTarget::Master,
         &[
             (t(0), 0.55),
-            (t(2), 0.78),
-            (t(8), 0.88),
-            (t(12), 0.80),
-            (t(14), 0.86),
-            (t(16), 0.62),
+            (t(8), 0.78),
+            (t(16), 0.84),
+            (t(24), 0.82),
+            (t(28), 0.88),
+            (t(32), 0.92),
+            (t(48), 0.88),
+            (t(56), 0.86),
+            (t(64), 0.70),
+            (t(72), 0.78),
+            (t(76), 0.88),
+            (t(80), 0.95),
+            (t(96), 0.70),
+            (t(104), 0.78),
+            (t(112), 0.86),
+            (t(120), 0.88),
+            (t(128), 0.94),
+            (t(136), 0.96),
+            (t(152), 0.88),
+            (t(156), 0.78),
+            (t(160), 0.60),
         ],
     ));
     arrangement.track_mut_or_insert(1).automation.push(lane(
@@ -1406,27 +1750,58 @@ fn feeling_love() -> Demo {
             knob: Knob::Cutoff,
         },
         &[
-            (t(0), 0.28),
-            (t(2), 0.46),
-            (t(4), 0.58),
-            (t(8), 0.82),
-            (t(11), 0.86),
-            (t(12), 0.55),
-            (t(14), 0.72),
-            (t(15), 0.42),
-            (t(16), 0.22),
+            (t(0), 0.24),
+            (t(4), 0.36),
+            (t(8), 0.48),
+            (t(16), 0.56),
+            (t(24), 0.52),
+            (t(28), 0.72),
+            (t(32), 0.84),
+            (t(40), 0.88),
+            (t(48), 0.64),
+            (t(56), 0.68),
+            (t(64), 0.42),
+            (t(72), 0.46),
+            (t(76), 0.72),
+            (t(80), 0.90),
+            (t(88), 0.92),
+            (t(96), 0.40),
+            (t(100), 0.46),
+            (t(104), 0.50),
+            (t(112), 0.64),
+            (t(120), 0.56),
+            (t(128), 0.80),
+            (t(132), 0.92),
+            (t(136), 0.96),
+            (t(144), 0.92),
+            (t(152), 0.70),
+            (t(156), 0.48),
+            (t(160), 0.24),
         ],
     ));
     arrangement.track_mut_or_insert(2).automation.push(lane(
         AutomationTarget::Volume { device: 2 },
         &[
-            (t(0), 0.70),
-            (t(2), 0.78),
-            (t(4), 0.84),
-            (t(8), 0.88),
-            (t(12), 0.55),
-            (t(14), 0.86),
-            (t(16), 0.70),
+            (t(0), 0.68),
+            (t(4), 0.74),
+            (t(8), 0.82),
+            (t(24), 0.80),
+            (t(28), 0.88),
+            (t(32), 0.90),
+            (t(48), 0.86),
+            (t(64), 0.50),
+            (t(72), 0.68),
+            (t(76), 0.84),
+            (t(80), 0.92),
+            (t(96), 0.48),
+            (t(104), 0.72),
+            (t(112), 0.82),
+            (t(120), 0.84),
+            (t(128), 0.90),
+            (t(136), 0.94),
+            (t(152), 0.84),
+            (t(156), 0.76),
+            (t(160), 0.55),
         ],
     ));
     arrangement.track_mut_or_insert(3).automation.extend([
@@ -1434,23 +1809,50 @@ fn feeling_love() -> Demo {
             AutomationTarget::Volume { device: 3 },
             &[
                 (t(0), 0.0),
-                (t(2), 0.35),
-                (t(4), 0.60),
-                (t(8), 0.68),
-                (t(12), 0.45),
-                (t(14), 0.60),
-                (t(16), 0.40),
+                (t(8), 0.38),
+                (t(16), 0.60),
+                (t(24), 0.62),
+                (t(28), 0.72),
+                (t(32), 0.74),
+                (t(48), 0.64),
+                (t(64), 0.56),
+                (t(72), 0.58),
+                (t(76), 0.72),
+                (t(80), 0.78),
+                (t(96), 0.60),
+                (t(104), 0.64),
+                (t(112), 0.74),
+                (t(120), 0.68),
+                (t(128), 0.78),
+                (t(136), 0.82),
+                (t(152), 0.72),
+                (t(156), 0.62),
+                (t(160), 0.45),
             ],
         ),
         lane(
             AutomationTarget::GlobalSend { device: 3, slot: 0 },
             &[
-                (t(0), 0.25),
-                (t(4), 0.45),
-                (t(8), 0.60),
-                (t(12), 0.50),
-                (t(14), 0.55),
-                (t(16), 0.35),
+                (t(0), 0.20),
+                (t(8), 0.40),
+                (t(16), 0.44),
+                (t(24), 0.44),
+                (t(28), 0.60),
+                (t(32), 0.68),
+                (t(48), 0.50),
+                (t(64), 0.56),
+                (t(72), 0.52),
+                (t(76), 0.68),
+                (t(80), 0.74),
+                (t(96), 0.60),
+                (t(104), 0.56),
+                (t(112), 0.68),
+                (t(120), 0.60),
+                (t(128), 0.74),
+                (t(136), 0.80),
+                (t(152), 0.66),
+                (t(156), 0.52),
+                (t(160), 0.32),
             ],
         ),
     ]);
@@ -1458,25 +1860,52 @@ fn feeling_love() -> Demo {
         lane(
             AutomationTarget::Volume { device: 4 },
             &[
-                (t(0), 0.35),
-                (t(2), 0.42),
-                (t(4), 0.50),
-                (t(8), 0.68),
-                (t(10), 0.72),
-                (t(12), 0.40),
-                (t(14), 0.62),
-                (t(16), 0.50),
+                (t(0), 0.34),
+                (t(4), 0.40),
+                (t(8), 0.48),
+                (t(16), 0.52),
+                (t(24), 0.50),
+                (t(28), 0.64),
+                (t(32), 0.68),
+                (t(48), 0.56),
+                (t(64), 0.46),
+                (t(72), 0.50),
+                (t(76), 0.68),
+                (t(80), 0.74),
+                (t(96), 0.42),
+                (t(104), 0.50),
+                (t(112), 0.64),
+                (t(120), 0.60),
+                (t(128), 0.74),
+                (t(136), 0.80),
+                (t(152), 0.62),
+                (t(156), 0.48),
+                (t(160), 0.30),
             ],
         ),
         lane(
             AutomationTarget::Send { device: 4, slot: 0 },
             &[
                 (t(0), 0.15),
-                (t(4), 0.30),
-                (t(8), 0.50),
-                (t(12), 0.25),
-                (t(14), 0.45),
-                (t(16), 0.30),
+                (t(8), 0.28),
+                (t(16), 0.32),
+                (t(24), 0.28),
+                (t(28), 0.46),
+                (t(32), 0.55),
+                (t(48), 0.36),
+                (t(64), 0.42),
+                (t(72), 0.34),
+                (t(76), 0.54),
+                (t(80), 0.60),
+                (t(96), 0.48),
+                (t(104), 0.40),
+                (t(112), 0.52),
+                (t(120), 0.48),
+                (t(128), 0.62),
+                (t(136), 0.68),
+                (t(152), 0.48),
+                (t(156), 0.34),
+                (t(160), 0.18),
             ],
         ),
     ]);
@@ -1484,12 +1913,25 @@ fn feeling_love() -> Demo {
         AutomationTarget::Volume { device: 5 },
         &[
             (t(0), 0.0),
-            (t(2), 0.25),
-            (t(4), 0.55),
-            (t(8), 0.65),
-            (t(12), 0.45),
-            (t(14), 0.0),
-            (t(16), 0.0),
+            (t(8), 0.36),
+            (t(16), 0.55),
+            (t(24), 0.54),
+            (t(28), 0.64),
+            (t(32), 0.68),
+            (t(48), 0.58),
+            (t(64), 0.46),
+            (t(72), 0.52),
+            (t(76), 0.66),
+            (t(80), 0.72),
+            (t(96), 0.52),
+            (t(104), 0.56),
+            (t(112), 0.68),
+            (t(120), 0.62),
+            (t(128), 0.74),
+            (t(136), 0.78),
+            (t(152), 0.64),
+            (t(156), 0.52),
+            (t(160), 0.38),
         ],
     ));
 
@@ -1533,7 +1975,7 @@ fn feeling_love() -> Demo {
     Demo {
         name: "Feeling Love",
         state,
-        drums,
+        drums: drums_sidecar,
     }
 }
 
@@ -1721,11 +2163,16 @@ mod tests {
     }
 
     #[test]
-    fn feeling_love_is_a_five_machine_sixteen_bar_song() {
+    fn feeling_love_is_a_five_machine_full_length_song() {
         let demo = &songs()[7];
         assert_eq!(demo.name, "Feeling Love");
         assert_eq!(demo.state.bpm, 126.0);
-        assert_eq!(demo.state.arrangement.end_bar(), 16);
+        assert_eq!(demo.state.arrangement.end_bar(), 160);
+        let seconds = 160.0 * 4.0 * 60.0 / demo.state.bpm;
+        assert!(
+            (seconds - 304.8).abs() < 0.2,
+            "160 bars at 126 BPM is about 5:05, not {seconds:.1} s"
+        );
         assert_eq!(
             demo.state.arrangement.tracks.len(),
             5,
@@ -1767,26 +2214,26 @@ mod tests {
     }
 
     #[test]
-    fn feeling_love_banks_are_eight_distinct_audible_patterns_each() {
+    fn feeling_love_banks_are_sixteen_distinct_audible_patterns_each() {
         let demo = &songs()[7];
         for device in &demo.state.devices {
             let kind = DeviceKind::from_name(&device.kind).expect("a known device kind");
-            let patterns: Vec<Pattern> = (0..8).map(|slot| *device.bank.get(slot)).collect();
+            let patterns: Vec<Pattern> = (0..16).map(|slot| *device.bank.get(slot)).collect();
             for (slot, pattern) in patterns.iter().enumerate() {
                 assert!(
                     pattern_audible(kind, pattern),
-                    "{} A{} is silent",
+                    "{} slot {} is silent",
                     device.name,
-                    slot + 1
+                    slot
                 );
                 if matches!(kind, DeviceKind::Drums) {
                     for (at, step) in pattern.steps.iter().enumerate() {
                         assert_eq!(
                             step.on,
                             struck(step) > 0,
-                            "{} A{} step {} sounds nothing",
+                            "{} slot {} step {} sounds nothing",
                             device.name,
-                            slot + 1,
+                            slot,
                             at + 1
                         );
                     }
@@ -1801,11 +2248,11 @@ mod tests {
                     );
                 }
             }
-            for slot in 8..TOTAL_PATTERNS {
+            for slot in 16..TOTAL_PATTERNS {
                 assert_eq!(
                     *device.bank.get(slot),
                     Pattern::empty(),
-                    "{} has something beyond its eight-pattern bank",
+                    "{} has something beyond its sixteen-pattern bank",
                     device.name
                 );
             }
@@ -1815,7 +2262,7 @@ mod tests {
             assert_eq!(
                 demo.drums[slot],
                 *drum_device.bank.get(slot),
-                "the demo's drum side and its Drums device share a bank"
+                "the demo's drum side is the first eight patterns of its Drums device"
             );
         }
     }
@@ -1823,8 +2270,8 @@ mod tests {
     #[test]
     fn feeling_love_arrangement_uses_linked_audible_bank_slots() {
         let demo = &songs()[7];
-        assert_eq!(demo.state.arrangement.end_bar(), 16);
-        let mut covered = [0u32; 16];
+        assert_eq!(demo.state.arrangement.end_bar(), 160);
+        let mut covered = [0u32; 160];
         for track in &demo.state.arrangement.tracks {
             assert!(
                 !track.placements.is_empty(),
@@ -1846,14 +2293,16 @@ mod tests {
                 .find(|device| device.number == track.device)
                 .expect("a placement names a live device");
             let kind = DeviceKind::from_name(&device.kind).expect("a known kind");
+            let mut lane_used = [false; 16];
             for placement in &track.placements {
                 assert!(placement.bars > 0);
-                assert!(placement.end_bar() <= 16);
+                assert!(placement.end_bar() <= 160);
                 let ClipRef::Bank(id) = placement.clip else {
                     panic!("Feeling Love uses linked bank placements");
                 };
                 let slot = PatternBank::index_of(id);
-                assert!(slot < TOTAL_PATTERNS, "slot {slot} is outside the bank");
+                assert!(slot < 16, "slot {slot} is outside the sixteen-pattern bank");
+                lane_used[slot] = true;
                 let pattern = *device.bank.get(slot);
                 assert!(
                     pattern_audible(kind, &pattern),
@@ -1866,19 +2315,24 @@ mod tests {
                     covered[bar as usize] += 1;
                 }
             }
+            assert!(
+                lane_used.iter().all(|used| *used),
+                "lane {} leaves one of its sixteen bank slots unused",
+                track.device
+            );
         }
         assert!(
             covered.iter().all(|count| *count > 0),
-            "every bar of the 16-bar form must have a placement sounding"
+            "every bar of the 160-bar form must have a placement sounding"
         );
 
-        // The breakdown is the drums' kick-only bar: no other voice is struck on bars 12 and 13.
-        for bar in 12..14 {
+        // Breakdown 1 is the drums' kick-only bar: no other voice is struck on bars 64-71.
+        for bar in 64..72 {
             let (_, placement) = demo
                 .state
                 .arrangement
                 .placement_at(2, bar)
-                .expect("drums cover the breakdown");
+                .expect("drums cover the first breakdown");
             let ClipRef::Bank(id) = placement.clip else {
                 panic!("linked placement");
             };
@@ -1889,16 +2343,100 @@ mod tests {
                         .iter()
                         .all(|drum| *drum == Drum::Kick || !step.is_hit(*drum))
                 }),
-                "bar {bar} of the breakdown has a drum voice besides the kick"
+                "bar {bar} of the first breakdown has a drum voice besides the kick"
             );
             assert!(pattern.iter().any(|step| step.is_hit(Drum::Kick)));
         }
+
+        // Breakdown 2 drops the kick entirely, while the Chorus 2 drop has all five lanes and the full kit.
+        for bar in 96..104 {
+            let (_, placement) = demo
+                .state
+                .arrangement
+                .placement_at(2, bar)
+                .expect("drums cover the second breakdown sparsely");
+            let ClipRef::Bank(id) = placement.clip else {
+                panic!("linked placement");
+            };
+            let pattern = *demo.state.devices[1].bank.get(PatternBank::index_of(id));
+            assert!(
+                pattern.iter().all(|step| !step.is_hit(Drum::Kick)),
+                "bar {bar} of the second breakdown still has a kick"
+            );
+            assert!(
+                pattern.iter().any(|step| struck(step) > 0),
+                "bar {bar} of the second breakdown is silent"
+            );
+        }
+        for bar in 80..96 {
+            for device in 1..=5 {
+                assert!(
+                    demo.state.arrangement.placement_at(device, bar).is_some(),
+                    "lane {device} drops out of bar {bar} of the drop"
+                );
+            }
+            let (_, placement) = demo
+                .state
+                .arrangement
+                .placement_at(2, bar)
+                .expect("drums cover the drop");
+            let ClipRef::Bank(id) = placement.clip else {
+                panic!("linked placement");
+            };
+            let pattern = *demo.state.devices[1].bank.get(PatternBank::index_of(id));
+            assert!(
+                pattern.iter().any(|step| {
+                    Drum::ALL
+                        .iter()
+                        .any(|drum| *drum != Drum::Kick && step.is_hit(*drum))
+                }),
+                "bar {bar} of the drop has only a kick"
+            );
+        }
+
+        // The final bar holds a C-minor chord in the string pad and ends on the crash drum groove.
+        let (_, placement) = demo
+            .state
+            .arrangement
+            .placement_at(3, 159)
+            .expect("strings hold the final bar");
+        let ClipRef::Bank(id) = placement.clip else {
+            panic!("linked placement");
+        };
+        let strings = *demo.state.devices[2].bank.get(PatternBank::index_of(id));
+        let notes: Vec<&Note> = strings.notes().collect();
+        assert!(!notes.is_empty(), "the final string chord is empty");
+        assert!(
+            notes
+                .iter()
+                .all(|note| note.start == 0 && note.length == 16),
+            "the final string chord is not held across the bar"
+        );
+        assert!(
+            notes
+                .iter()
+                .all(|note| matches!(note.pitch, Pitch::C | Pitch::DSharp | Pitch::G)),
+            "the final string chord is not C minor"
+        );
+        let (_, placement) = demo
+            .state
+            .arrangement
+            .placement_at(2, 159)
+            .expect("drums close the final bar");
+        let ClipRef::Bank(id) = placement.clip else {
+            panic!("linked placement");
+        };
+        let drums = *demo.state.devices[1].bank.get(PatternBank::index_of(id));
+        assert!(
+            drums.iter().any(|step| step.is_hit(Drum::Crash)),
+            "the final bar has no crash"
+        );
     }
 
     #[test]
     fn feeling_love_automation_and_clip_envelopes_are_valid() {
         let demo = &songs()[7];
-        let end_tick = 16 * TICKS_PER_BAR;
+        let end_tick = 160 * TICKS_PER_BAR;
         let check_points = |points: &[AutomationPoint], wrap: Option<u32>, what: &str| {
             assert!(!points.is_empty(), "{what} has no points");
             for point in points {
@@ -1913,6 +2451,14 @@ mod tests {
                 points.windows(2).all(|pair| pair[0].tick <= pair[1].tick),
                 "{what} points are not sorted"
             );
+            if wrap.is_none() {
+                assert_eq!(points[0].tick, 0, "{what} starts after the song opens");
+                assert_eq!(
+                    points[points.len() - 1].tick,
+                    end_tick,
+                    "{what} stops before the song ends"
+                );
+            }
         };
         let check_lane = |lane: &AutomationLane, owner: Option<usize>, what: &str| {
             assert!(lane.enabled, "{what} is disabled");
@@ -1994,7 +2540,7 @@ mod tests {
                 }
             }
         }
-        assert!(envelope_count >= 1, "Feeling Love has a clip envelope");
+        assert!(envelope_count >= 2, "Feeling Love has clip envelopes");
     }
 
     #[test]

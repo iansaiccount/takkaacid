@@ -80,8 +80,10 @@ the row — it prints `<name> - click again to replace the rack` — and the sec
 **Acid Jazz** (a `1/8T` triplet line), **Fast Acid** (a `1/32` one) and **Feeling Love**. They are read-only — there is no way to
 overwrite one. The first seven are single-machine sketches, each a patch plus eight patterns in `A1` to `A8`
 ([`23-pattern-grids`](23-pattern-grids.md)) ([`11-the-bank`](11-the-bank.md)). **Feeling Love** is a full-rack arranged song:
-five devices — acid bass, disco drums, string pad, glass arp and organ stab — each with eight one-bar patterns, their effects
-and mix, and a sixteen-bar timeline with automation and a clip envelope, at 126 BPM in C minor. Clicking a row loads it as a
+five devices — acid bass, disco drums, string pad, glass arp and organ stab — each with sixteen one-bar patterns, their
+effects and mix, and a 160-bar full-length timeline — intro, verses, builds, choruses/drops, breakdowns, an instrumental
+bridge, a final build and a resolving outro, about five minutes at 126 BPM in C minor — with automation and clip envelopes.
+Clicking a row loads it as a
 **new** song: named `New song`, not yet on disk — its name sits in amber until you save it, which is how the face says "not yet
 written". A sketch loads its line and patch into the selected machine; Feeling Love loads its whole rack and timeline as that
 new song and selects the `SONG` source, so pick it on any face except a drum machine and press `PLAY` to hear the full

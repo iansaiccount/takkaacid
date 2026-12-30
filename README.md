@@ -448,8 +448,8 @@ the mixed faces and anything that reads badly are this project's. What a theme i
 Eight demos ship inside the binary — **Slow Acid**, **Hard Techno Acid**, **Blues**, **Rock**, **Funk**, **Acid Jazz** (on
 the `1/8T` triplet grid), **Fast Acid** (on the `1/32` grid) and **Feeling Love**. The first seven are single-machine sketches,
 each a patch, a bank of eight variations of its line and its own eight-pattern drum bank; **Feeling Love** is a full-rack
-arranged song with five devices, effects, a 16-bar timeline and automation. They are read-only, and picking one on a non-drum
-face loads it as a new song called "New song", unsaved (on a drum machine it loads that demo's drum bank). Saving is manual by
+arranged song with five devices, effects, a 160-bar (about five-minute) timeline and automation. They are read-only, and
+picking one on a non-drum face loads it as a new song called "New song", unsaved (on a drum machine it loads that demo's drum bank). Saving is manual by
 default: `SAVE` writes, and the name is amber while the session is unsaved and plain silk once it
 is on disk; a name that has changed writes a new file rather than moving the old one.
 
