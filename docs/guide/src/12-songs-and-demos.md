@@ -118,11 +118,12 @@ It On" with six devices — DRUMS `SOUL DRUMS` on the `Acoustic` kit, JUNIOR `SO
 `SOUL STRINGS`, CEAZY `CLAVINET` and TEXZY `HORNS` — each with sixteen one-bar patterns, their effects and mix, and a 96-bar
 full-length timeline — intro, verses, choruses, breakdown, build, final chorus and a resolving outro, about three minutes
 thirty-nine seconds in Eb major — with automation and clip envelopes.
-**Made to Love** is a ninth full-rack arranged song: a 112 BPM upbeat Motown song in the spirit of Stevie Wonder's "I Was
-Made to Love Her" with six devices — DRUMS `MOTOWN DRUMS` on the `Acoustic` kit, JUNIOR `MOTOWN BASS`, CORGY `MOTOWN`,
+**Made to Love** is a ninth full-rack arranged song: a 124 BPM upbeat Motown song in the spirit of Stevie Wonder's "I Was
+Made to Love Her", 112 bars long and more energetic than Velvet Soul, with six devices — DRUMS `MOTOWN DRUMS` on the `Acoustic` kit, JUNIOR `MOTOWN BASS`, CORGY `MOTOWN`,
 CEAZY `MOTOWN CLAV`, TEXZY `MOTOWN HORNS` and JUNIOR `MOTOWN STRINGS` — each with sixteen one-bar patterns, their effects and
-mix, and a 96-bar full-length timeline — intro, verses, choruses, a horn-and-string feature, build, final chorus and a
-resolving outro, about three minutes twenty-six seconds in D major — with automation and clip envelopes.
+mix, and a 112-bar full-length timeline — intro, verse, pre-chorus, choruses, horn break, build, final chorus and a
+resolving outro, about three minutes thirty-seven seconds in A major — with automation and clip envelopes. Its bass plays
+the `PUNCH BASS` patch as a driving four-to-the-bar root–fifth–octave boogie.
 Clicking a row loads it as a
 **new** song: named `New song`, not yet on disk — its name sits in amber until you save it, which is how the face says "not yet
 written". A sketch loads its line and patch into the selected machine; Feeling Love loads its whole rack and timeline as that

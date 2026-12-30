@@ -104,3 +104,22 @@ energetic:
     `the same sixteen rows`.
   - Validation: `cd rust && cargo nextest run --workspace` 3257 passed, 1 skipped; `cargo clippy --workspace --all-targets
     -- -D warnings` clean; `cargo fmt --check` clean; `./docs/guide/check.sh` `guide: ok`. No app or Xvfb started.
+- [x] Task 2 complete (this commit):
+  - Made to Love reworked to A major, 124 BPM, 112 bars (~216.8 s / 3:37) with six devices in the same lane order/names/
+    kinds: DRUMS `MOTOWN DRUMS` on `Acoustic`, JUNIOR `MOTOWN BASS` now on `PUNCH BASS`, CORGY `MOTOWN`, CEAZY
+    `MOTOWN CLAV` on `CLAV KEYS`, TEXZY `MOTOWN HORNS` on `HORN FM` and JUNIOR `MOTOWN STRINGS` on `SILK STRINGS`.
+  - Structure: Intro 0-7, Verse 1 8-23, Pre-chorus 24-31, Chorus 1 32-47, Verse 2 48-63, Chorus 2 64-79, Horn Break
+    80-87, Build 88-95, Final Chorus 96-111 (resolving A chord and tonic bass note in bar 111); all 16 bank slots per
+    device used by linked `ClipRef::Bank` placements and every bar covered.
+  - Bass: all 16 patterns rewritten as driving four-to-the-bar root-fifth-octave boogie lines (accented steps 0/4/8/12 on
+    every pattern) with scale and chromatic (G, D#) passing pickups; tests assert the quarter-note accents, the A-major
+    notes plus pinned passing tones and at least one chromatic pickup. Drums/parts/effects/mix brightened and busier
+    for high-energy Motown; song automation spans 0..=112*96=10752 with clip envelopes on used slot 8, unshadowed.
+  - Tests/docs updated: `demo.rs` Made to Love BPM/bar/key/patch/section/automation/effects tests, `demo_levels.rs`
+    load (124 BPM, 112 bars, `PUNCH BASS`) and render (112 bars, ~216.8 s) tests; `12-songs-and-demos.md`,
+    `docs/guide/check.sh` pins/gone guards, `EAR_TESTING.md`, `README.md`. No screenshot needed: the demo's name and
+    list position did not change and no stored screenshot shows Made to Love's timeline content.
+  - Earcheck (`cargo run --release -p acid-app --example earcheck-demos`): Made to Love song 216.83 s, peak 0.599,
+    rms 0.0616, brightness 0.360; per-bar rms 0.0369-0.0872, all 112 bars audible, no bar at the limiter ceiling.
+  - Gates: `cargo nextest run --workspace` 3257 passed, 1 skipped; `cargo clippy --workspace --all-targets -- -D
+    warnings` clean; `cargo fmt --check` clean; `./docs/guide/check.sh` `guide: ok`. No app or Xvfb started.

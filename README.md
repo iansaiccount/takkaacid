@@ -464,9 +464,9 @@ CHOPPER on the factory `boom-bap-86` break, TEXZY `DARK BASS`, CORGY `TRIP KEYS`
 `EERIE LEAD` — and a 96-bar about four minutes thirty-four seconds D-minor trip-hop timeline at 84 BPM), **Velvet Soul**
 (six devices — DRUMS `SOUL DRUMS` on the `Acoustic` kit, JUNIOR `SOUL BASS`, CORGY `SOUL KEYS`, JUNIOR `SOUL STRINGS`,
 CEAZY `CLAVINET` and TEXZY `HORNS` — and a 96-bar about three minutes thirty-nine seconds Eb-major smooth soul timeline at
-105 BPM) and **Made to Love** (six devices — DRUMS `MOTOWN DRUMS` on the `Acoustic` kit, JUNIOR `MOTOWN BASS`, CORGY
-`MOTOWN`, CEAZY `MOTOWN CLAV`, TEXZY `MOTOWN HORNS` and JUNIOR `MOTOWN STRINGS` — and a 96-bar about three minutes
-twenty-six seconds D-major upbeat Motown timeline at 112 BPM). They are read-only, and
+105 BPM) and **Made to Love** (six devices — DRUMS `MOTOWN DRUMS` on the `Acoustic` kit, JUNIOR `MOTOWN BASS` on
+`PUNCH BASS`, CORGY `MOTOWN`, CEAZY `MOTOWN CLAV`, TEXZY `MOTOWN HORNS` and JUNIOR `MOTOWN STRINGS` — and a 112-bar about
+three minutes thirty-seven seconds A-major upbeat Motown timeline at 124 BPM). They are read-only, and
 picking one on a non-drum face loads it as a new song called "New song", unsaved (on a drum machine it loads that demo's drum bank). Saving is manual by
 default: `SAVE` writes, and the name is amber while the session is unsaved and plain silk once it
 is on disk; a name that has changed writes a new file rather than moving the old one.

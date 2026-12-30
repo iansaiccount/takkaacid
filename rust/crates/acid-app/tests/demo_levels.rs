@@ -1617,7 +1617,7 @@ fn made_to_love_loads_as_a_six_machine_motown_song() {
     let mut rack = Rack::from_saved(&persist::SavedState::default());
     demo.load_into(&mut rack);
 
-    assert_eq!(rack.tempo_bpm(), 112.0);
+    assert_eq!(rack.tempo_bpm(), 124.0);
     assert_eq!(
         rack.song_runtime().source(),
         PlaybackSource::Song,
@@ -1663,7 +1663,7 @@ fn made_to_love_loads_as_a_six_machine_motown_song() {
             .want_junior_patch()
             .map(|voice| voice.name)
             .as_deref(),
-        Some("FUNK BASS"),
+        Some("PUNCH BASS"),
         "the bass JUNIOR patch came back"
     );
     assert_eq!(
@@ -1707,7 +1707,7 @@ fn made_to_love_loads_as_a_six_machine_motown_song() {
         6,
         "six timeline lanes came back"
     );
-    assert_eq!(rack.arrangement().end_bar(), 96);
+    assert_eq!(rack.arrangement().end_bar(), 112);
     assert!(
         !rack.arrangement().rack_automation.is_empty(),
         "rack automation came back"
@@ -1749,18 +1749,18 @@ fn made_to_love_renders_full_length_audible_bars_without_clipping() {
         .expect("Made to Love is the sixteenth demo");
     assert!(demo.is_full_song(), "Made to Love is an arranged song");
     let bars = demo.state.arrangement.end_bar() as usize;
-    assert_eq!(bars, 96, "Made to Love is a 96-bar song");
+    assert_eq!(bars, 112, "Made to Love is a 112-bar song");
     let rendered = demo_render::render_song(&demo);
 
     assert!(
-        (rendered.seconds() - 205.7).abs() < 1.0,
-        "Made to Love renders {:.1} s, not about 3:26",
+        (rendered.seconds() - 216.8).abs() < 1.0,
+        "Made to Love renders {:.1} s, not about 3:37",
         rendered.seconds()
     );
-    assert_eq!(rendered.per_pattern.len(), 96);
+    assert_eq!(rendered.per_pattern.len(), 112);
     assert_eq!(
         rendered.samples.len(),
-        demo_render::bar_samples(demo.state.bpm) * 96,
+        demo_render::bar_samples(demo.state.bpm) * 112,
         "one whole bar per arrangement bar at the song's tempo"
     );
     assert!(
@@ -1794,7 +1794,7 @@ fn made_to_love_renders_full_length_audible_bars_without_clipping() {
         }
     }
     assert_eq!(
-        occupied, 96,
+        occupied, 112,
         "Made to Love's form places a clip in every bar"
     );
     assert!(

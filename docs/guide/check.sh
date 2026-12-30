@@ -1363,6 +1363,7 @@ for fact in \
   'sixteen one-bar patterns' \
   '160-bar full-length timeline' \
   '128-bar full-length timeline' \
+  '112-bar full-length timeline' \
   '96-bar full-length timeline' \
   '64-bar full-length timeline' \
   'about five minutes' \
@@ -1372,7 +1373,7 @@ for fact in \
   'about three minutes thirty-three seconds' \
   'about four minutes thirty-four seconds' \
   'about three minutes thirty-nine seconds' \
-  'about three minutes twenty-six seconds' \
+  'about three minutes thirty-seven seconds' \
   'a 174 BPM atmospheric drum and bass song with five devices — a CHOPPER on the factory `dnb-174` break' \
   'a 132 BPM Indian-fusion song with six devices — the CORGY `TABLA BAY`, `TABLA DAY`, `SITAR` and `TANPURA` presets, TEXZY sub bass and a CHOPPER on the factory `indian-slope` break' \
   'a 130 BPM early-90s Italo piano house song with six devices — a 909 drum kit, the CORGY `RAVE PIANO` voice, TEXZY `ITALO BASS` pick bass, JUNIOR `ITALO STRINGS` string pad, CEAZY `RAVE ORGAN` and CEAZY `ITALO LEAD`' \
@@ -1381,9 +1382,11 @@ for fact in \
   'an 84 BPM trip-hop song in the spirit of Portishead and Massive Attack with five devices — a CHOPPER on the factory `boom-bap-86` break, TEXZY `DARK BASS`, CORGY `TRIP KEYS`, JUNIOR `DARK STRINGS` and CEAZY `EERIE LEAD`' \
   'a 105 BPM smooth soul song in the spirit of Marvin Gaye' \
   'with six devices — DRUMS `SOUL DRUMS` on the `Acoustic` kit, JUNIOR `SOUL BASS`, CORGY `SOUL KEYS`, JUNIOR `SOUL STRINGS`, CEAZY `CLAVINET` and TEXZY `HORNS`' \
-  'a 112 BPM upbeat Motown song in the spirit of Stevie Wonder' \
+  'a 124 BPM upbeat Motown song in the spirit of Stevie Wonder' \
   'with six devices — DRUMS `MOTOWN DRUMS` on the `Acoustic` kit, JUNIOR `MOTOWN BASS`, CORGY `MOTOWN`, CEAZY `MOTOWN CLAV`, TEXZY `MOTOWN HORNS` and JUNIOR `MOTOWN STRINGS`' \
+  '`PUNCH BASS`' \
   'in A minor' \
+  'in A major' \
   'in D minor' \
   'in Eb major' \
   'in D major' \
@@ -1449,5 +1452,7 @@ gone 'pick any of the four' "the guide counts only four full-rack songs"
 gone 'on any face except a drum machine' "the guide says full-song demos cannot load on a drum machine"
 gone 'the same sixteen rows' "the guide says all sixteen demo rows load as drum banks"
 gone 'Feeling Love, Stay, Bookem and Tabla Trance take the whole-rack path instead' "the guide lists only four full-rack songs"
+gone 'a 112 BPM upbeat Motown song' "the guide still gives Made to Love its old tempo"
+gone 'about three minutes twenty-six seconds' "the guide still gives Made to Love its old duration"
 gone 'seventeen' "the guide counts a stale seventeen"
 echo "guide: ok"

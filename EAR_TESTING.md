@@ -99,9 +99,9 @@ at 84 BPM. **Velvet Soul** is the eighth full-rack arranged song: six devices (D
 JUNIOR `SOUL BASS`, CORGY `SOUL KEYS`, JUNIOR `SOUL STRINGS`, CEAZY `CLAVINET` and TEXZY `HORNS`), effects and mix, and
 a 96-bar (about three minutes thirty-nine seconds) Eb-major smooth soul timeline with automation and clip envelopes at
 105 BPM. **Made to Love** is the ninth full-rack arranged song: six devices (DRUMS `MOTOWN DRUMS` on the `Acoustic` kit,
-JUNIOR `MOTOWN BASS`, CORGY `MOTOWN`, CEAZY `MOTOWN CLAV`, TEXZY `MOTOWN HORNS` and JUNIOR `MOTOWN STRINGS`), effects and
-mix, and a 96-bar (about three minutes twenty-six seconds) D-major upbeat Motown timeline with automation and clip
-envelopes at 112 BPM. A sketch row on a non-drum face loads its line and patch into the selected machine; all nine full
+JUNIOR `MOTOWN BASS` on `PUNCH BASS`, CORGY `MOTOWN`, CEAZY `MOTOWN CLAV`, TEXZY `MOTOWN HORNS` and JUNIOR `MOTOWN STRINGS`), effects and
+mix, and a 112-bar (about three minutes thirty-seven seconds) A-major upbeat Motown timeline with automation and clip
+envelopes at 124 BPM, more energetic than Velvet Soul. A sketch row on a non-drum face loads its line and patch into the selected machine; all nine full
 songs load their whole racks and timelines as `New song` and select the `SONG` playback source.
 
 | Demo | Grid | Steps | BPM | Shuffle | Listen for |
@@ -121,7 +121,7 @@ songs load their whole racks and timelines as `New song` and select the `SONG` p
 | Canon in D | `1/16` | 16 | 72 | 0.0 | five-machine full-length public-domain Pachelbel *Canon in D* arrangement: CORGY `SOLO PIANO`, JUNIOR `VIOLINS`, CORGY `STRINGS`, TEXZY `HORNS` and SAMPLER `CELLO` over D, A, Bm, F#m, G, D, G, A; intro, statement, counterpoint, climax and cadence resolving on D; ground bass, descending violin melody, piano broken chords and horn fanfares build through the 64-bar timeline |
 | Bristol Rain | `1/16` | 16 | 84 | 0.0 | five-machine full-length trip hop: CHOPPER on the factory `boom-bap-86` break, TEXZY `DARK BASS`, CORGY `TRIP KEYS`, JUNIOR `DARK STRINGS` and CEAZY `EERIE LEAD` in D minor; intro, verses, choruses, breakdown, bridge/build and resolving outro; dusty chopped drums, dark sub, detuned keys and eerie flute lead over the 96-bar timeline |
 | Velvet Soul | `1/16` | 16 | 105 | 0.0 | six-machine full-length smooth soul: DRUMS `SOUL DRUMS` on the `Acoustic` kit, JUNIOR `SOUL BASS`, CORGY `SOUL KEYS`, JUNIOR `SOUL STRINGS`, CEAZY `CLAVINET` and TEXZY `HORNS` over an Eb-major cycle; intro, verses, choruses, strings-feature breakdown, build, final chorus and resolving outro; laid-back kit, warm keys, clavinet and horn answers over the 96-bar timeline |
-| Made to Love | `1/16` | 16 | 112 | 0.0 | six-machine full-length upbeat Motown: DRUMS `MOTOWN DRUMS` on the `Acoustic` kit with shaker, JUNIOR `MOTOWN BASS`, CORGY `MOTOWN`, CEAZY `MOTOWN CLAV`, TEXZY `MOTOWN HORNS` and JUNIOR `MOTOWN STRINGS` over a D-major cycle; intro, verses, choruses, horn/string feature, build, final chorus and resolving D outro; bright piano/clavinet, bouncy bass and horn stabs over the 96-bar timeline |
+| Made to Love | `1/16` | 16 | 124 | 0.0 | six-machine full-length upbeat Motown: DRUMS `MOTOWN DRUMS` on the `Acoustic` kit with shaker, JUNIOR `MOTOWN BASS` on `PUNCH BASS`, CORGY `MOTOWN`, CEAZY `MOTOWN CLAV`, TEXZY `MOTOWN HORNS` and JUNIOR `MOTOWN STRINGS` over an A-major cycle; intro, verse, pre-chorus, choruses, horn break, build, final chorus and resolving A outro; driving boogie bass, bright piano/clavinet, horn stabs and string swells over the 112-bar timeline |
 
 The triplet and thirty-second rows are the ones that show what a grid is for: twelve keys that are a bar of threes,
 thirty-two that are a bar twice as finely divided. A bar is a bar at every one of them, so the two demos keep time with
@@ -137,8 +137,8 @@ three minutes forty-one seconds), `tabla-trance-song.wav`, one 128-bar arranged 
 BPM (about three minutes fifty-six seconds), `canon-in-d-song.wav`, one 64-bar arranged take of the five-device rack at 72
 BPM (about three minutes thirty-three seconds), `bristol-rain-song.wav`, one 96-bar arranged take of the five-device rack at
 84 BPM (about four minutes thirty-four seconds), `velvet-soul-song.wav`, one 96-bar arranged take of the six-device rack at
-105 BPM (about three minutes thirty-nine seconds), and `made-to-love-song.wav`, one 96-bar arranged take of the six-device
-rack at 112 BPM (about three minutes twenty-six seconds; thirty files in all):
+105 BPM (about three minutes thirty-nine seconds), and `made-to-love-song.wav`, one 112-bar arranged take of the six-device
+rack at 124 BPM (about three minutes thirty-seven seconds; thirty files in all):
 
 | File | What is in it | Judge |
 |---|---|---|
@@ -153,13 +153,13 @@ rack at 112 BPM (about three minutes twenty-six seconds; thirty files in all):
 | `canon-in-d-song.wav` | Canon in D's five-device arranged rack, timeline and automation through the mixer | the ground bass, descending violin melody and counterpoint, piano broken chords, horn fanfares and string swells; intro, statement, counterpoint, climax and cadence resolving on D; every bar audible, all five machines present and no bar at the limiter ceiling |
 | `bristol-rain-song.wav` | Bristol Rain's five-device arranged rack, timeline and automation through the mixer | the dusty chopped `boom-bap-86` drums, dark sub bass, detuned keys, choir beds and eerie flute lead in D minor; intro, verses, choruses, breakdown, bridge/build and resolving outro; every bar audible, all five machines present and no bar at the limiter ceiling |
 | `velvet-soul-song.wav` | Velvet Soul's six-device arranged rack, timeline and automation through the mixer | the laid-back `Acoustic` kit, warm bass, electric-piano chords, strings, clavinet and horn answers in Eb major; intro, verses, choruses, breakdown, build, final chorus and resolving outro; every bar audible, all six machines present and no bar at the limiter ceiling |
-| `made-to-love-song.wav` | Made to Love's six-device arranged rack, timeline and automation through the mixer | the tight `Acoustic` kit with shaker, bouncy bass, bright piano comping/hook, clavinet, horn stabs and string swells in D major; intro, verses, choruses, horn/string feature, build, final chorus and resolving outro; every bar audible, all six machines present and no bar at the limiter ceiling |
+| `made-to-love-song.wav` | Made to Love's six-device arranged rack, timeline and automation through the mixer | the tight `Acoustic` kit with tambourine/shaker, driving `PUNCH BASS` boogie, bright piano comping/hook, clavinet, horn stabs and string swells in A major; intro, verse, pre-chorus, choruses, horn break, build, final chorus and resolving outro; every bar audible, all six machines present and no bar at the limiter ceiling |
 
 All these takes come from one render path (`demo_render`), which `tests/demo_levels.rs` measures too. What that test holds is
 narrower than what the example prints: each sketch line's level is pinned to a band and every bar of every sketch take must be
 audible; Feeling Love's 160 arranged bars, Stay's 96 arranged bars, Bookem's 160 arranged bars, Tabla Trance's 128
 arranged bars, Italo Rave's 128 arranged bars, Canon in D's 64 arranged bars, Bristol Rain's 96 arranged bars, Velvet
-Soul's 96 arranged bars and Made to Love's 96 arranged bars must all be audible below the limiter ceiling; while
+Soul's 96 arranged bars and Made to Love's 112 arranged bars must all be audible below the limiter ceiling; while
 the sketch drum and song levels below are printed and quoted here without an assertion.
 
 **Seven sketch lines, one level.** Measured over each whole line take: Slow Acid 0.0704, Hard Techno Acid 0.0696, Blues
