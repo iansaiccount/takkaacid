@@ -146,3 +146,11 @@ volume dips/builds, Rhodes/horn volume and reverb/delay send swells, plus at lea
   `cargo nextest run --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`,
   `./docs/guide/check.sh`. Commit: `62411ec` (screenshot, README and Task 2 record); this hash note follows in its own
   commit.
+- [x] Independent review findings addressed:
+  - stale eight-demo comments in `main.rs` and `ui/banks.rs` updated to nine;
+  - Stay bass comment no longer claims slides (Junior notes do not glide) and helper panic text says "a demo bar";
+  - guide/check wording aligned to "B Dorian" for Stay;
+  - shared Bm7/E/Em/F#m/A voicings deduplicated across clavinet, Rhodes and horns;
+  - README's pre-existing drum-face summary corrected to match the guide (no kit caption above dials, filter picker
+    rather than three-way key, kit name on hover/card);
+  - gates re-run green after these doc/comment/refactor fixes.

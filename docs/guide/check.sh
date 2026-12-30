@@ -1349,7 +1349,7 @@ for fact in \
   'Stay loads its whole rack and timeline as that new song' \
   '96-bar full-length timeline' \
   'about three minutes forty-two seconds' \
-  '104 BPM in B minor' \
+  '104 BPM in B Dorian' \
   'funk bass, funky drums, clavinet, Rhodes and horn section' \
   'the same nine rows' \
   'the same nine demo names'; do

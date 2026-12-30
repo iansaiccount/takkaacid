@@ -85,7 +85,7 @@ effects and mix, and a 160-bar full-length timeline — intro, verses, builds, c
 bridge, a final build and a resolving outro, about five minutes at 126 BPM in C minor — with automation and clip envelopes.
 **Stay** is a second full-rack arranged song: five devices — funk bass, funky drums, clavinet, Rhodes and horn section — each
 with sixteen one-bar patterns, their effects and mix, and a 96-bar full-length timeline — intro, verse, build, chorus,
-breakdown, build, peak chorus, bridge and a resolving outro, about three minutes forty-two seconds at 104 BPM in B minor —
+breakdown, build, peak chorus, bridge and a resolving outro, about three minutes forty-two seconds at 104 BPM in B Dorian —
 with automation and clip envelopes.
 Clicking a row loads it as a
 **new** song: named `New song`, not yet on disk — its name sits in amber until you save it, which is how the face says "not yet

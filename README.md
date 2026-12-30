@@ -54,10 +54,10 @@ own grid. Add one with the strip's `+` → `DRUMS`. The whole of it is
   `RDE`, `CWB`, `LCO`, `HCO`, `CLV`, `SHK` — and one cell per step, with the beat framed according to the pattern's grid — every fourth at `1/16`, every eighth at `1/32`, every third at `1/8T` — so the beat is findable without
   counting squares. A click strikes that voice on that step, a `SHIFT`-click accents it (louder and brighter), a click on a
   struck cell takes it off, and a `SHIFT`-click on an accented cell takes the accent off. Clicking a row's **label** selects the
-  voice — its plate lights, its row carries a faint band and its name is printed over the dials — and `SHIFT`-clicking the
+  voice — its plate lights and its row carries a faint band — and `SHIFT`-clicking the
   label **mutes** the row: dim, with its accents gone, so a muted voice can still be found and unmuted by eye.
 - **The dials are the selected voice's**, in the 303's own seven slots: `ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`, `CUT OFF`,
-  `RESONANCE`, `TUNE`. Beside them sit a three-way **`LP | BP | HP`** filter key, the **device's** `SHUFFLE` (not one of the
+  `RESONANCE`, `TUNE`. Beside them sits the **filter picker** (up/down keys wrapping `LP`, `BP`, `HP`), the **device's** `SHUFFLE` (not one of the
   voice's dials: it swings the drums the way the 303's swings a bass line), and **`HIT`**, which plays the selected voice,
   stopped or running, so a kit can be tuned without writing anything into the bar. `LEARN` teaches the selected voice's
   seven dials, the filter key, `HIT`, the voice selector and the voice mute, all following that machine's selected voice.
@@ -69,8 +69,8 @@ own grid. Add one with the strip's `+` → `DRUMS`. The whole of it is
 - **A voice's sound is a kit.** Three ship under `FACTORY` — `808`, `909` and `Acoustic` — each read-only: editing one copies it
   under a free name. `MY KITS` starts empty and holds your own; a kit is a folder of WAVs plus a `kit.json` under
   `$XDG_DATA_HOME/takka-acid/kits/<name>/`, written when an edited kit is saved or a folder of WAVs is imported, so a kit can be
-  copied, edited by hand and handed on. The face prints `KIT <name>` above the dials and the device card's `KIT` row opens the
-  browser. `rust/crates/acid-app/kits/CREDITS.md` records where every sample came from (all CC0).
+  copied, edited by hand and handed on. The device's hover tip and the device card's `KIT` row show the kit name, and the
+  card's `KIT` row opens the browser. `rust/crates/acid-app/kits/CREDITS.md` records where every sample came from (all CC0).
 - **Drum banks.** On a drum device, `BANKS` loads that demo's **drum bank** instead of a song: eight grooves into `A1`…`A8`, at
   the demo's shuffle and the tempo the session already has, with this machine's kit and the session's name left alone. A drum
   bank is patterns, not a song.

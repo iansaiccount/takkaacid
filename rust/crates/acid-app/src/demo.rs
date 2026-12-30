@@ -826,7 +826,7 @@ fn note_bar(table: &[PlayedNote]) -> Pattern {
                 start as u8,
                 length,
             ))
-            .expect("a Feeling Love bar fits its notes");
+            .expect("a demo bar fits its notes");
     }
     pattern
 }
@@ -850,7 +850,7 @@ fn add_chord(
                 start as u8,
                 length,
             ))
-            .expect("a Feeling Love bar fits its notes");
+            .expect("a demo bar fits its notes");
     }
 }
 
@@ -1992,7 +1992,7 @@ fn stay() -> Demo {
     // JUNIOR — FUNK BASS: the syncopated bass hook, its E/F#m/A/Em answers, fills and octave-up readings.
     let bass = |hits: &[Hit]| line(Grid::Sixteenth, hits).notes_from_steps();
     let bass_lines = [
-        // 0 — B Dorian hook: octave pops, slides and ghost notes around the beat.
+        // 0 — B Dorian hook: octave pops, accents and ghost notes around the beat.
         bass(&[
             (0, Pitch::B, 1, "a"),
             (1, Pitch::B, 1, "g"),
@@ -2268,28 +2268,34 @@ fn stay() -> Demo {
         final_crash,
     ]);
 
-    // CEAZY — CLAVINET: short syncopated clavinet chords over the Bm/E/F#m/A vamp and the Em bridge.
-    let clav_bm = [(Pitch::B, 3), (Pitch::D, 4), (Pitch::FSharp, 4)];
-    let clav_bm7 = [
+    // Shared voicings used by clavinet, Rhodes and horns, so a voicing change reaches every machine that plays it.
+    let voicing_bm7 = [
         (Pitch::B, 3),
         (Pitch::D, 4),
         (Pitch::FSharp, 4),
         (Pitch::A, 4),
     ];
-    let clav_e = [
+    let voicing_e = [
         (Pitch::E, 3),
         (Pitch::GSharp, 3),
         (Pitch::B, 3),
         (Pitch::D, 4),
     ];
-    let clav_em = [(Pitch::E, 3), (Pitch::G, 3), (Pitch::B, 3), (Pitch::D, 4)];
-    let clav_fsh = [
+    let voicing_em = [(Pitch::E, 3), (Pitch::G, 3), (Pitch::B, 3), (Pitch::D, 4)];
+    let voicing_fsh = [
         (Pitch::FSharp, 3),
         (Pitch::A, 3),
         (Pitch::CSharp, 4),
         (Pitch::E, 4),
     ];
-    let clav_a = [(Pitch::A, 3), (Pitch::CSharp, 4), (Pitch::E, 4)];
+    let voicing_a = [(Pitch::A, 3), (Pitch::CSharp, 4), (Pitch::E, 4)];
+    // CEAZY — CLAVINET: short syncopated clavinet chords over the Bm/E/F#m/A vamp and the Em bridge.
+    let clav_bm = [(Pitch::B, 3), (Pitch::D, 4), (Pitch::FSharp, 4)];
+    let clav_bm7 = voicing_bm7;
+    let clav_e = voicing_e;
+    let clav_em = voicing_em;
+    let clav_fsh = voicing_fsh;
+    let clav_a = voicing_a;
     let clav_patterns = vec![
         stab_chords(&clav_bm, &[0, 6, 10], 2, 100),
         stab_chords(&clav_e, &[2, 8, 12], 2, 100),
@@ -2310,24 +2316,9 @@ fn stay() -> Demo {
     ];
 
     // CORGY — RHODES: the electric-piano chord bed.
-    let rh_bm = [
-        (Pitch::B, 3),
-        (Pitch::D, 4),
-        (Pitch::FSharp, 4),
-        (Pitch::A, 4),
-    ];
-    let rh_e = [
-        (Pitch::E, 3),
-        (Pitch::GSharp, 3),
-        (Pitch::B, 3),
-        (Pitch::D, 4),
-    ];
-    let rh_fsh = [
-        (Pitch::FSharp, 3),
-        (Pitch::A, 3),
-        (Pitch::CSharp, 4),
-        (Pitch::E, 4),
-    ];
+    let rh_bm = voicing_bm7;
+    let rh_e = voicing_e;
+    let rh_fsh = voicing_fsh;
     let rh_a = [
         (Pitch::A, 3),
         (Pitch::CSharp, 4),
@@ -2370,7 +2361,7 @@ fn stay() -> Demo {
         (Pitch::B, 4),
         (Pitch::D, 5),
     ];
-    let rh_em = [(Pitch::E, 3), (Pitch::G, 3), (Pitch::B, 3), (Pitch::D, 4)];
+    let rh_em = voicing_em;
     let rh_bm_final = [
         (Pitch::B, 2),
         (Pitch::FSharp, 3),
@@ -2399,25 +2390,10 @@ fn stay() -> Demo {
 
     // TEXZY — HORN SECTION: brass stabs, swells, answering hook lines and the final held resolution.
     let horn_bm = [(Pitch::B, 3), (Pitch::D, 4), (Pitch::FSharp, 4)];
-    let horn_e = [
-        (Pitch::E, 3),
-        (Pitch::GSharp, 3),
-        (Pitch::B, 3),
-        (Pitch::D, 4),
-    ];
-    let horn_fsh = [
-        (Pitch::FSharp, 3),
-        (Pitch::A, 3),
-        (Pitch::CSharp, 4),
-        (Pitch::E, 4),
-    ];
-    let horn_a = [(Pitch::A, 3), (Pitch::CSharp, 4), (Pitch::E, 4)];
-    let horn_bm_final = [
-        (Pitch::B, 3),
-        (Pitch::D, 4),
-        (Pitch::FSharp, 4),
-        (Pitch::A, 4),
-    ];
+    let horn_e = voicing_e;
+    let horn_fsh = voicing_fsh;
+    let horn_a = voicing_a;
+    let horn_bm_final = voicing_bm7;
     let horn_patterns = vec![
         stab_chords(&horn_bm, &[0, 6], 2, 102),
         stab_chords(&horn_e, &[4, 12], 2, 102),

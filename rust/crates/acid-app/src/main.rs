@@ -1449,7 +1449,7 @@ impl TakkaApp {
                 }
                 panel_ui::banks::Request::Load(name) => self.load_song_now(&dir, &name),
                 panel_ui::banks::Request::LoadDemo(index) => {
-                    // The eight rows are the demos' own names on either face, so what a row *does* is the device's kind —
+                    // The nine rows are the demos' own names on either face, so what a row *does* is the device's kind —
                     // the one question `Device::kind` answers. Written out, so a third machine has to decide here.
                     match self.rack.device().kind() {
                         // A sampler plays the same `Pattern` a 303 does, so a demo song lands in it exactly as it lands in an
