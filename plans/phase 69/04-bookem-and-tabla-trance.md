@@ -167,7 +167,8 @@ this plan.
 - [x] Retake `banks-card.png` on fresh Xvfb/data dir showing eleven demo rows ending in Tabla Trance; update `img/README.md`
   session bullet and row; kill exact PIDs.
 - [x] Run all gates and `./docs/guide/check.sh`; record measurements/commits in Progress; final gates/cleanup.
-- [ ] Independent review; fix findings.
+- [x] Independent review; fix findings (reviewed with 69.05; fixed under 69.05 review pass `8b261ae6` and
+  recorded in `05-five-more-classics.md` Progress).
 
 ## Progress
 
@@ -266,4 +267,5 @@ this plan.
 - Task 4 gates: `cargo nextest run --workspace` 3206 passed, 1 skipped; `cargo clippy --workspace --all-targets -- -D
   warnings` clean; `cargo fmt --check` clean; `./docs/guide/check.sh` `guide: ok`. No generated WAVs or temporary files
   are tracked. Independent review is covered together with 69.05 under 69.05 Task 7 (independent read-only branch review
-  across 69.04/69.05, pending supervisor dispatch).
+  across 69.04/69.05 completed; its findings were fixed in `8b261ae6` and recorded in `05-five-more-classics.md`
+  Progress).

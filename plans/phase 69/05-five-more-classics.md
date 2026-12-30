@@ -249,3 +249,45 @@ catalogue/pool without new copyrighted recordings, record that in Progress inste
   1 skipped; `cargo clippy --workspace --all-targets -- -D warnings` clean; `cargo fmt --check` clean;
   `./docs/guide/check.sh` `guide: ok`. No generated WAVs or temporary files are tracked. Independent read-only branch
   review across 69.04/69.05 is pending for the supervisor to dispatch.
+- [x] Independent read-only branch review findings applied (`8b261ae6` plus this progress record):
+  - **P1 CORGY/CEAZY preset envelopes.** `corgy_banks::fill_if_silent_with` and `ceazy_banks::fill_if_silent_with`
+    now compare the device's `amp_env` against the current patch's clamped seed before resolving and restore the old
+    `amp_env` only when it was moved (`moved`). A fresh or otherwise unmoved box now takes the resolved preset's
+    `amp_env` seed; moved boxes still survive save/load. Function docs and `state::set_corgy_patch`/`set_ceazy_patch`
+    docs updated. Regression tests: `tests/corgy_banks.rs::resolving_a_wanted_corgy_voice_from_an_unmoved_state_seeds_its_amp_env`,
+    `tests/ceazy_banks.rs::resolving_a_wanted_ceazy_voice_from_an_unmoved_state_seeds_its_amp_env`, and
+    `tests/demo_levels.rs::every_full_song_corgy_and_ceazy_device_seeds_the_resolved_preset_amp_env` (loads every
+    full-song demo and asserts each CORGY/CEAZY device after `fill_if_silent_with` matches its resolved patch's
+    clamped `amp_env`; exhaustive `DeviceKind` match with no `_` arm). Existing moved-amp-env tests still pass.
+  - **P1 stale `corgy_banks/CREDITS.md`.** Updated to 41 programs and lists all nine added presets (`SITAR`, `TABLA BAY`,
+    `TABLA DAY`, `TANPURA`, `RAVE PIANO`, `SOLO PIANO`, `TRIP KEYS`, `SOUL KEYS`, `MOTOWN`); the credit test now pins
+    `"41 programs"` and those nine names so it cannot drift.
+  - **P2 stale comments.** `ui/banks.rs` now says sixteen names/demos, `demo_render.rs` says the seven sketches (not
+    seven demos), and `demo.rs`'s Bristol Rain comment now says the bass waits four bars and its voicings are
+    four-note; searched the touched files for other stale nine/eight/seven demo counts.
+  - **P2 Pan automation domain.** `automation::apply_strip_routing` now maps the `0..=1` lane value to strip pan
+    `-1..=1` (`value * 2.0 - 1.0`), and `read_base` maps strip pan back to `0..=1` (`(pan + 1.0) * 0.5`). Added
+    `tests/automation.rs::a_pan_lane_maps_between_its_zero_to_one_domain_and_the_strip_pan` (centre strip reads 0.5,
+    a 0.5 lane overrides to 0.0) while the existing `1.0 -> 1.0` catalogue test still passes; all Feeling Love/Stay
+    pins and every demo render test still pass.
+  - **P2 CORGY/CEAZY preset render gap.** Added
+    `tests/corgy_banks.rs::every_takka_corgy_voice_renders_non_silent_at_c4` rendering all 41 `takka_names()` presets
+    through `CorgyMachine` on `corgy_samples::bank(48_000.0)` for 48,000 samples at C4 and asserting peak > 1e-4; all
+    41 pass. CEAZY already has
+    `tests/ceazy_patches.rs::takka_voices_span_the_ceazy_timbre_and_are_non_silent` rendering all 32 `takka_names()`
+    voices on `CeazyMachine`, so no duplicate was added.
+  - **Decision — full-song render tests stay separate.** The nine full-song render blocks were deliberately not
+    merged into one sequential test: separate nextest tests run in parallel (the full `demo_levels` render set finishes
+    in ~25 s instead of serialising every full song) and a failure names the affected song directly.
+  - **Earcheck after fixes** (`cargo run --release -p acid-app --example earcheck-demos`): all nine full songs had
+    no silent-bar or limiter-ceiling warnings and unchanged durations; sketches unchanged. Full-song measurements:
+    Feeling Love 305.49 s peak 0.891 RMS 0.1154 per-bar RMS 0.0464–0.1655; Stay 221.70 s peak 0.473 RMS 0.0541
+    per-bar 0.0099–0.0922; Bookem 221.01 s peak 0.464 RMS 0.0520 per-bar 0.0044–0.0995; Tabla Trance 232.79 s
+    peak 0.339 RMS 0.0338 per-bar 0.0059–0.0604; Italo Rave 236.89 s peak 0.546 RMS 0.0565 per-bar 0.0132–0.0981;
+    Canon in D 213.33 s peak 0.829 RMS 0.1125 per-bar 0.0178–0.2197; Bristol Rain 274.43 s peak 0.479 RMS 0.0732
+    per-bar 0.0172–0.1086; Velvet Soul 219.65 s peak 0.467 RMS 0.0473 per-bar 0.0153–0.0875; Made to Love 205.82 s
+    peak 0.480 RMS 0.0434 per-bar 0.0140–0.0869. Peaks rose where CORGY/CEAZY now use their preset envelopes
+    (Canon in D and Feeling Love highest) but every bar stays above `AUDIBLE_RMS` and below the 0.98 limiter ceiling;
+    no demo data tuning was needed. No app/Xvfb was launched; `pgrep` showed none.
+  - **Gates:** `cargo nextest run --workspace` 3252 passed, 1 skipped; `cargo clippy --workspace --all-targets --
+    -D warnings` clean; `cargo fmt --check` clean; `./docs/guide/check.sh` `guide: ok`.
