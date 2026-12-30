@@ -9,8 +9,9 @@ The phase also captures the workflow for making later classic demos in a project
 
 - `.agents/skills/takkaacid-song/SKILL.md`
 
-Phase 69 is also the first round where a demo is more than one machine and eight patterns: the existing seven demos are
-single-machine sketches, while Feeling Love needs a rack, effects, a timeline arrangement and automation. The demo
-plumbing must learn to load that whole song without changing the seven sketches or the save format.
+Phase 69 is also the first round where a demo is more than one machine and eight patterns: the seven single-machine
+sketches stay unchanged, while Feeling Love is a full-rack song. The first pass delivered a 16-bar arrangement;
+[`02-feeling-love-full-length.md`](02-feeling-love-full-length.md) extends it to a full-length track with verses,
+choruses, breakdowns, builds, drops and an ending.
 
-Take [`01-feeling-love-and-demos-skill.md`](01-feeling-love-and-demos-skill.md) next.
+Take [`02-feeling-love-full-length.md`](02-feeling-love-full-length.md) next.
