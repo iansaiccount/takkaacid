@@ -13,8 +13,8 @@ Full-rack songs:
 - **Italo Rave** — early-90s Italo piano house, 130 BPM, 128 bars
 - **Canon in D** — Pachelbel's public-domain canon, 72 BPM, 64 bars
 - **Bristol Rain** — Portishead / Massive Attack-style trip hop, 84 BPM, 96 bars
-- **Velvet Soul** — Marvin Gaye "Let's Get It On"-style soul, 105 BPM, 96 bars
-- **Made to Love** — Stevie Wonder "I Was Made to Love Her"-style Motown, 112 BPM, 96 bars
+- **Velvet Soul** — Marvin Gaye "Let's Get It On"-style soul, 105 BPM, 96 bars, Eb major
+- **Made to Love** — Stevie Wonder "I Was Made to Love Her"-style Motown, 124 BPM, 112 bars, A major
 
 The workflow for adding demos is captured in:
 
@@ -27,5 +27,6 @@ Phase plans:
 - [`03-stay.md`](03-stay.md) — Stay
 - [`04-bookem-and-tabla-trance.md`](04-bookem-and-tabla-trance.md) — Bookem, Tabla Trance and the Indian presets
 - [`05-five-more-classics.md`](05-five-more-classics.md) — Italo Rave, Canon in D, Bristol Rain, Velvet Soul, Made to Love
+- [`06-bookem-and-demo-load-fixes.md`](06-bookem-and-demo-load-fixes.md) — Bookem bass algorithm fix, demo loading reliability, Made to Love rework
 
-Take [`05-five-more-classics.md`](05-five-more-classics.md) next.
+Take [`06-bookem-and-demo-load-fixes.md`](06-bookem-and-demo-load-fixes.md) next.
