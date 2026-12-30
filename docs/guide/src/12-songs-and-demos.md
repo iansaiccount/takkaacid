@@ -84,7 +84,7 @@ no way to overwrite one. The first seven are single-machine sketches, each a pat
 ([`23-pattern-grids`](23-pattern-grids.md)) ([`11-the-bank`](11-the-bank.md)). **Feeling Love** is a full-rack arranged song:
 five devices — acid bass, disco drums, string pad, glass arp and organ stab — each with sixteen one-bar patterns, their
 effects and mix, and a 160-bar full-length timeline — intro, verses, builds, choruses/drops, breakdowns, an instrumental
-bridge, a final build and a resolving outro, about five minutes at 126 BPM in C minor — with automation and clip envelopes.
+bridge, a final build and a resolving outro, about five minutes at 126 BPM in C minor, its strings, arp and organ over a Cm7-Fm7-Bb7-Eb progression — with automation and clip envelopes.
 **Stay** is a second full-rack arranged song: five devices — funk bass, funky drums, clavinet, Rhodes and horn section — each
 with sixteen one-bar patterns, their effects and mix, and a 96-bar full-length timeline — intro, verse, build, chorus,
 breakdown, build, peak chorus, bridge and a resolving outro, about three minutes forty-two seconds at 104 BPM in B Dorian —

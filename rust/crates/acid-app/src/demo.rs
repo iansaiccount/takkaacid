@@ -1319,106 +1319,157 @@ fn feeling_love() -> Demo {
         ending_crash,
     ]);
 
-    // JUNIOR — STRING PAD: held triads over Cm | Ab | Eb | Bb, with open voicings for the peak and breakdown.
-    let string_cm = [(Pitch::C, 4), (Pitch::DSharp, 4), (Pitch::G, 4)];
-    let string_ab = [(Pitch::GSharp, 3), (Pitch::C, 4), (Pitch::DSharp, 4)];
-    let string_eb = [(Pitch::DSharp, 4), (Pitch::G, 4), (Pitch::ASharp, 4)];
-    let string_bb = [(Pitch::ASharp, 3), (Pitch::D, 4), (Pitch::F, 4)];
-    let string_cm_open = [(Pitch::C, 4), (Pitch::G, 4), (Pitch::DSharp, 5)];
-    let string_ab_open = [(Pitch::GSharp, 3), (Pitch::DSharp, 4), (Pitch::C, 5)];
-    let string_eb_open = [(Pitch::DSharp, 4), (Pitch::ASharp, 4), (Pitch::G, 5)];
-    let string_bb_open = [(Pitch::ASharp, 3), (Pitch::F, 4), (Pitch::D, 5)];
-    let string_cm_high = [(Pitch::C, 5), (Pitch::DSharp, 5), (Pitch::G, 5)];
-    let string_ab_high = [
-        (Pitch::GSharp, 4),
-        (Pitch::C, 5),
-        (Pitch::DSharp, 5),
-        (Pitch::GSharp, 5),
-    ];
-    let string_eb_high = [(Pitch::DSharp, 5), (Pitch::G, 5), (Pitch::ASharp, 5)];
-    let string_bb_high = [
-        (Pitch::ASharp, 4),
-        (Pitch::D, 5),
-        (Pitch::F, 5),
-        (Pitch::ASharp, 5),
-    ];
-    let mut string_patterns = vec![
-        held_chord(&string_cm, 96),
-        held_chord(&string_ab, 96),
-        held_chord(&string_eb, 96),
-        held_chord(&string_bb, 96),
-        held_chord(&string_cm_open, 104),
-        held_chord(&string_ab_open, 104),
-        held_chord(&string_eb_open, 104),
-        held_chord(&string_bb_open, 104),
-    ];
-    // High shimmering voicings for the drops and bridge, and two-entry swells whose rest between entries opens the bar.
-    string_patterns.extend([
-        held_chord(&string_cm_high, 108),
-        held_chord(&string_ab_high, 108),
-        held_chord(&string_eb_high, 108),
-        held_chord(&string_bb_high, 108),
-        stab_chords(&string_cm, &[0, 8], 6, 100),
-        stab_chords(&string_ab, &[0, 8], 6, 100),
-        stab_chords(&string_eb, &[0, 8], 6, 100),
-        stab_chords(&string_bb, &[0, 8], 6, 100),
-    ]);
-
-    // TEXZY — GLASS ARP: sparse high answering figures (slots 0-3) and full 16th-note arpeggios (slots 4-7) over the
-    // same progression.
-    let arp_cm = [
+    // JUNIOR — STRING PAD: held chords over Cm7 | Fm7 | Bb7 | Eb under the 303's C–Eb–G–Bb pulse, with open
+    // voicings for the peak and breakdown.
+    let string_cm7 = [
         (Pitch::C, 4),
         (Pitch::DSharp, 4),
         (Pitch::G, 4),
-        (Pitch::C, 5),
+        (Pitch::ASharp, 4),
     ];
-    let arp_ab = [
+    let string_fm7 = [
+        (Pitch::C, 4),
+        (Pitch::DSharp, 4),
+        (Pitch::F, 4),
         (Pitch::GSharp, 4),
+    ];
+    let string_bb7 = [
+        (Pitch::ASharp, 3),
+        (Pitch::D, 4),
+        (Pitch::F, 4),
+        (Pitch::GSharp, 4),
+    ];
+    let string_eb = [
+        (Pitch::DSharp, 4),
+        (Pitch::G, 4),
+        (Pitch::ASharp, 4),
+        (Pitch::D, 5),
+    ];
+    let string_cm7_open = [
+        (Pitch::C, 4),
+        (Pitch::G, 4),
+        (Pitch::ASharp, 4),
+        (Pitch::DSharp, 5),
+    ];
+    let string_fm7_open = [
+        (Pitch::F, 4),
+        (Pitch::C, 5),
+        (Pitch::DSharp, 5),
+        (Pitch::GSharp, 4),
+    ];
+    let string_bb7_open = [
+        (Pitch::ASharp, 3),
+        (Pitch::F, 4),
+        (Pitch::GSharp, 4),
+        (Pitch::D, 5),
+    ];
+    let string_eb_open = [
+        (Pitch::DSharp, 4),
+        (Pitch::G, 5),
+        (Pitch::ASharp, 4),
+        (Pitch::D, 5),
+    ];
+    let string_cm7_high = [
+        (Pitch::C, 5),
+        (Pitch::DSharp, 5),
+        (Pitch::G, 5),
+        (Pitch::ASharp, 5),
+    ];
+    let string_fm7_high = [
+        (Pitch::F, 4),
         (Pitch::C, 5),
         (Pitch::DSharp, 5),
         (Pitch::GSharp, 5),
+    ];
+    let string_bb7_high = [
+        (Pitch::ASharp, 4),
+        (Pitch::D, 5),
+        (Pitch::F, 5),
+        (Pitch::GSharp, 5),
+    ];
+    let string_eb_high = [
+        (Pitch::DSharp, 5),
+        (Pitch::G, 5),
+        (Pitch::ASharp, 5),
+        (Pitch::D, 5),
+    ];
+    let mut string_patterns = vec![
+        held_chord(&string_cm7, 96),
+        held_chord(&string_fm7, 96),
+        held_chord(&string_bb7, 96),
+        held_chord(&string_eb, 96),
+        held_chord(&string_cm7_open, 104),
+        held_chord(&string_fm7_open, 104),
+        held_chord(&string_bb7_open, 104),
+        held_chord(&string_eb_open, 104),
+    ];
+    // High shimmering voicings for the drops and bridge, and two-entry swells whose rest between entries opens the bar.
+    string_patterns.extend([
+        held_chord(&string_cm7_high, 108),
+        held_chord(&string_fm7_high, 108),
+        held_chord(&string_bb7_high, 108),
+        held_chord(&string_eb_high, 108),
+        stab_chords(&string_cm7, &[0, 8], 6, 100),
+        stab_chords(&string_fm7, &[0, 8], 6, 100),
+        stab_chords(&string_bb7, &[0, 8], 6, 100),
+        stab_chords(&string_eb, &[0, 8], 6, 100),
+    ]);
+
+    // TEXZY — GLASS ARP: sparse high answering figures (slots 0-3) and full 16th-note arpeggios (slots 4-7)
+    // over the same Cm7 | Fm7 | Bb7 | Eb progression.
+    let arp_cm7 = [
+        (Pitch::C, 4),
+        (Pitch::DSharp, 4),
+        (Pitch::G, 4),
+        (Pitch::ASharp, 4),
+    ];
+    let arp_fm7 = [
+        (Pitch::F, 4),
+        (Pitch::GSharp, 4),
+        (Pitch::C, 5),
+        (Pitch::DSharp, 5),
+    ];
+    let arp_bb7 = [
+        (Pitch::ASharp, 3),
+        (Pitch::D, 4),
+        (Pitch::F, 4),
+        (Pitch::GSharp, 4),
     ];
     let arp_eb = [
         (Pitch::DSharp, 4),
         (Pitch::G, 4),
         (Pitch::ASharp, 4),
-        (Pitch::DSharp, 5),
-    ];
-    let arp_bb = [
-        (Pitch::ASharp, 3),
-        (Pitch::D, 4),
-        (Pitch::F, 4),
-        (Pitch::ASharp, 4),
+        (Pitch::D, 5),
     ];
     let mut arp_patterns = vec![
         note_bar(&[
             (2, Pitch::G, 5, 2, 92, false),
             (6, Pitch::DSharp, 5, 1, 88, false),
             (10, Pitch::C, 5, 2, 92, false),
-            (14, Pitch::G, 5, 1, 96, true),
+            (14, Pitch::ASharp, 5, 1, 96, true),
         ]),
         note_bar(&[
-            (0, Pitch::C, 5, 1, 96, true),
-            (4, Pitch::GSharp, 5, 2, 90, false),
-            (8, Pitch::DSharp, 5, 1, 88, false),
-            (12, Pitch::C, 5, 2, 94, false),
+            (0, Pitch::F, 5, 1, 96, true),
+            (4, Pitch::C, 5, 2, 90, false),
+            (8, Pitch::GSharp, 5, 1, 88, false),
+            (12, Pitch::DSharp, 5, 2, 94, false),
         ]),
         note_bar(&[
             (2, Pitch::ASharp, 4, 1, 92, false),
-            (7, Pitch::G, 5, 2, 90, false),
-            (11, Pitch::DSharp, 5, 1, 90, false),
-            (15, Pitch::G, 5, 1, 96, true),
+            (7, Pitch::F, 5, 2, 90, false),
+            (11, Pitch::D, 5, 1, 90, false),
+            (15, Pitch::GSharp, 5, 1, 96, true),
         ]),
         note_bar(&[
-            (1, Pitch::F, 5, 2, 92, false),
+            (1, Pitch::G, 5, 2, 92, false),
             (5, Pitch::D, 5, 1, 90, false),
             (9, Pitch::ASharp, 4, 2, 90, false),
-            (13, Pitch::D, 5, 1, 94, false),
+            (13, Pitch::DSharp, 5, 1, 94, false),
         ]),
-        arp_bar(&arp_cm, 102),
-        arp_bar(&arp_ab, 102),
+        arp_bar(&arp_cm7, 102),
+        arp_bar(&arp_fm7, 102),
+        arp_bar(&arp_bb7, 102),
         arp_bar(&arp_eb, 102),
-        arp_bar(&arp_bb, 102),
     ];
     // Sparse eighth-note bridge answers (slots 8-11) and full arpeggios in a second contour (slots 12-15).
     const ARP_ORDER_ALT: [usize; 16] = [0, 2, 1, 3, 0, 2, 1, 3, 2, 0, 3, 1, 2, 0, 3, 1];
@@ -1427,61 +1478,101 @@ fn feeling_love() -> Demo {
             (0, Pitch::C, 5, 2, 90, false),
             (4, Pitch::G, 5, 2, 92, false),
             (8, Pitch::DSharp, 5, 2, 88, false),
-            (12, Pitch::G, 5, 2, 94, true),
+            (12, Pitch::ASharp, 4, 2, 94, true),
         ]),
         note_bar(&[
-            (0, Pitch::GSharp, 5, 2, 90, false),
-            (4, Pitch::DSharp, 5, 2, 92, false),
-            (8, Pitch::C, 5, 2, 88, false),
-            (12, Pitch::GSharp, 5, 2, 94, true),
-        ]),
-        note_bar(&[
-            (0, Pitch::DSharp, 5, 2, 90, false),
-            (4, Pitch::ASharp, 4, 2, 92, false),
-            (8, Pitch::G, 5, 2, 88, false),
+            (0, Pitch::F, 5, 2, 90, false),
+            (4, Pitch::C, 5, 2, 92, false),
+            (8, Pitch::GSharp, 5, 2, 88, false),
             (12, Pitch::DSharp, 5, 2, 94, true),
         ]),
         note_bar(&[
             (0, Pitch::ASharp, 4, 2, 90, false),
             (4, Pitch::F, 5, 2, 92, false),
             (8, Pitch::D, 5, 2, 88, false),
-            (12, Pitch::ASharp, 5, 2, 94, true),
+            (12, Pitch::GSharp, 5, 2, 94, true),
         ]),
-        arp_bar_in_order(&arp_cm, 108, &ARP_ORDER_ALT),
-        arp_bar_in_order(&arp_ab, 108, &ARP_ORDER_ALT),
+        note_bar(&[
+            (0, Pitch::D, 5, 2, 90, false),
+            (4, Pitch::G, 5, 2, 92, false),
+            (8, Pitch::ASharp, 5, 2, 88, false),
+            (12, Pitch::DSharp, 5, 2, 94, true),
+        ]),
+        arp_bar_in_order(&arp_cm7, 108, &ARP_ORDER_ALT),
+        arp_bar_in_order(&arp_fm7, 108, &ARP_ORDER_ALT),
+        arp_bar_in_order(&arp_bb7, 108, &ARP_ORDER_ALT),
         arp_bar_in_order(&arp_eb, 108, &ARP_ORDER_ALT),
-        arp_bar_in_order(&arp_bb, 108, &ARP_ORDER_ALT),
     ]);
 
     // CEAZY — ORGAN STAB: short stabs (slots 0-3) and held pads (slots 4-7) over the same progression.
-    let organ_cm = [(Pitch::C, 3), (Pitch::DSharp, 3), (Pitch::G, 3)];
-    let organ_ab = [(Pitch::GSharp, 2), (Pitch::C, 3), (Pitch::DSharp, 3)];
-    let organ_eb = [(Pitch::DSharp, 3), (Pitch::G, 3), (Pitch::ASharp, 3)];
-    let organ_bb = [(Pitch::ASharp, 2), (Pitch::D, 3), (Pitch::F, 3)];
-    let organ_cm_held = [(Pitch::C, 3), (Pitch::G, 3), (Pitch::DSharp, 4)];
-    let organ_ab_held = [(Pitch::GSharp, 2), (Pitch::DSharp, 3), (Pitch::C, 4)];
-    let organ_eb_held = [(Pitch::DSharp, 3), (Pitch::ASharp, 3), (Pitch::G, 4)];
-    let organ_bb_held = [(Pitch::ASharp, 2), (Pitch::F, 3), (Pitch::D, 4)];
+    let organ_cm7 = [
+        (Pitch::C, 3),
+        (Pitch::DSharp, 3),
+        (Pitch::G, 3),
+        (Pitch::ASharp, 3),
+    ];
+    let organ_fm7 = [
+        (Pitch::F, 3),
+        (Pitch::GSharp, 3),
+        (Pitch::C, 4),
+        (Pitch::DSharp, 4),
+    ];
+    let organ_bb7 = [
+        (Pitch::ASharp, 2),
+        (Pitch::D, 3),
+        (Pitch::F, 3),
+        (Pitch::GSharp, 3),
+    ];
+    let organ_eb = [
+        (Pitch::DSharp, 3),
+        (Pitch::G, 3),
+        (Pitch::ASharp, 3),
+        (Pitch::D, 4),
+    ];
+    let organ_cm7_held = [
+        (Pitch::C, 3),
+        (Pitch::G, 3),
+        (Pitch::ASharp, 3),
+        (Pitch::DSharp, 4),
+    ];
+    let organ_fm7_held = [
+        (Pitch::F, 3),
+        (Pitch::GSharp, 3),
+        (Pitch::C, 4),
+        (Pitch::DSharp, 4),
+    ];
+    let organ_bb7_held = [
+        (Pitch::ASharp, 2),
+        (Pitch::F, 3),
+        (Pitch::GSharp, 3),
+        (Pitch::D, 4),
+    ];
+    let organ_eb_held = [
+        (Pitch::DSharp, 3),
+        (Pitch::G, 3),
+        (Pitch::ASharp, 3),
+        (Pitch::D, 4),
+    ];
     let mut organ_patterns = vec![
-        stab_chords(&organ_cm, &[0, 6, 12], 2, 96),
-        stab_chords(&organ_ab, &[2, 8, 14], 2, 94),
-        stab_chords(&organ_eb, &[0, 4, 10], 2, 96),
-        stab_chords(&organ_bb, &[4, 8, 12], 2, 94),
-        held_chord(&organ_cm_held, 102),
-        held_chord(&organ_ab_held, 102),
+        stab_chords(&organ_cm7, &[0, 6, 12], 2, 96),
+        stab_chords(&organ_fm7, &[2, 8, 14], 2, 94),
+        stab_chords(&organ_bb7, &[0, 4, 10], 2, 96),
+        stab_chords(&organ_eb, &[4, 8, 12], 2, 94),
+        held_chord(&organ_cm7_held, 102),
+        held_chord(&organ_fm7_held, 102),
+        held_chord(&organ_bb7_held, 102),
         held_chord(&organ_eb_held, 102),
-        held_chord(&organ_bb_held, 102),
     ];
     // Bouncing one-cell stabs (slots 8-11) for the choruses and bridge, and two-entry held swells (slots 12-15).
     organ_patterns.extend([
-        stab_chords(&organ_cm, &[2, 6, 10, 14], 1, 98),
-        stab_chords(&organ_ab, &[1, 5, 9, 13], 1, 98),
-        stab_chords(&organ_eb, &[3, 7, 11, 15], 1, 98),
-        stab_chords(&organ_bb, &[0, 4, 8, 12], 1, 98),
-        stab_chords(&organ_cm_held, &[0, 8], 6, 100),
-        stab_chords(&organ_ab_held, &[0, 8], 6, 100),
+        stab_chords(&organ_cm7, &[2, 6, 10, 14], 1, 98),
+        stab_chords(&organ_fm7, &[1, 5, 9, 13], 1, 98),
+        stab_chords(&organ_bb7, &[3, 7, 11, 15], 1, 98),
+        stab_chords(&organ_eb, &[0, 4, 8, 12], 1, 98),
+        stab_chords(&organ_cm7_held, &[0, 8], 6, 100),
+        stab_chords(&organ_fm7_held, &[0, 8], 6, 100),
+        stab_chords(&organ_bb7_held, &[0, 8], 6, 100),
         stab_chords(&organ_eb_held, &[0, 8], 6, 100),
-        stab_chords(&organ_bb_held, &[0, 8], 6, 100),
     ]);
 
     let eighth = position_of(Division::Eighth, &Division::ALL);
@@ -14170,7 +14261,7 @@ mod tests {
             );
         }
 
-        // The final bar holds a C-minor chord in the string pad and ends on the crash drum groove.
+        // The final bar holds a C-minor-7 chord in the string pad and ends on the crash drum groove.
         let (_, placement) = demo
             .state
             .arrangement
@@ -14189,10 +14280,11 @@ mod tests {
             "the final string chord is not held across the bar"
         );
         assert!(
-            notes
-                .iter()
-                .all(|note| matches!(note.pitch, Pitch::C | Pitch::DSharp | Pitch::G)),
-            "the final string chord is not C minor"
+            notes.iter().all(|note| matches!(
+                note.pitch,
+                Pitch::C | Pitch::DSharp | Pitch::G | Pitch::ASharp
+            )),
+            "the final string chord is not C minor 7"
         );
         let (_, placement) = demo
             .state

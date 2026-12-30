@@ -1367,6 +1367,7 @@ for fact in \
   '96-bar full-length timeline' \
   '64-bar full-length timeline' \
   'about five minutes' \
+  'Cm7-Fm7-Bb7-Eb progression' \
   'about three minutes forty-one seconds' \
   'about three minutes fifty-three seconds' \
   'about three minutes fifty-six seconds' \

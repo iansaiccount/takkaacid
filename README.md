@@ -450,7 +450,7 @@ the `1/8T` triplet grid), **Fast Acid** (on the `1/32` grid), **Feeling Love**, 
 **Italo Rave**, **Canon in D**, **Bristol Rain**, **Velvet Soul** and **Made to Love**.
 The first seven are single-machine
 sketches, each a patch, a bank of eight variations of its line and its own eight-pattern drum bank; the other nine are
-full-rack arranged songs with effects and automation: **Feeling Love** (five devices, a 160-bar about five-minute C-minor
+full-rack arranged songs with effects and automation: **Feeling Love** (five devices, a 160-bar about five-minute C-minor (Cm7-Fm7-Bb7-Eb)
 timeline at 126 BPM), **Stay** (five devices, a 96-bar about three minutes forty-two seconds B Dorian funk/soul timeline at
 104 BPM), **Bookem** (five devices, a 160-bar about three minutes forty-one seconds E-minor atmospheric drum and bass
 timeline at 174 BPM on the CHOPPER's factory `dnb-174` break), **Tabla Trance** (six devices — the CORGY `TABLA BAY`,

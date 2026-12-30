@@ -21,10 +21,17 @@ section forms, and update the final-chord test (C minor 7), `EAR_TESTING.md` pro
 
 ## Tasks
 
-- [ ] Replace Feeling Love's four chord voicings, arp note sets and organ voicings across the three harmonic devices.
-- [ ] Update tests/comments/progression docs; run earcheck and all gates (`nextest`, `clippy`, `fmt`, guide check).
-- [ ] Commit and record Progress.
+- [x] Replace Feeling Love's four chord voicings, arp note sets and organ voicings across the three harmonic devices.
+- [x] Update tests/comments/progression docs; run earcheck and all gates (`nextest`, `clippy`, `fmt`, guide check).
+- [x] Commit and record Progress.
 
 ## Progress
 
-- [ ] Plan written; implementation pending.
+- [x] Done: Feeling Love's strings, glass arp and organ stabs now play **Cm7 | Fm7 | Bb7 | Eb** over the unchanged 303
+  `BASS PULSE` line (C–Eb–G–Bb), replacing the old Cm | Ab | Eb | Bb i–VI–III–VII vamp shared with Italo Rave. Updated
+  all 16 patterns per harmonic device (held/open/high string voicings, sparse answers/arps, organ stabs/held swells),
+  the final-chord test (C minor 7 allows Bb), comments, guide page, `EAR_TESTING.md`, README summary, and the guide pin
+  for the progression. Gates: `cargo nextest run --workspace` 3258 passed, 1 skipped; `cargo clippy --workspace
+  --all-targets -- -D warnings` clean; `cargo fmt --check` clean; `./docs/guide/check.sh` `guide: ok`. The full render
+  tests for Feeling Love passed (160 bars, finite, strict peak < limiter ceiling, every bar audible); the standalone
+  earcheck example was not kept running (debug run timed out; no WAVs committed).
