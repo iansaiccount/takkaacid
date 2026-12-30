@@ -293,4 +293,21 @@ current behaviour. `demo_render` gains an arranged-song render path for ear chec
   - Gates: `cargo nextest run --workspace` (3179 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings`,
     `cargo fmt --check` green. `cd rust && cargo run -p acid-app --example earcheck-demos` ran and wrote the WAVs (git-ignored,
     not committed).
-- [ ] Task 4: Guide, fact checks and song skill — not started.
+- [x] Task 4 — guide, fact checks and song skill. Commit `785b995f`.
+  - Updated `docs/guide/src/01-what-it-is.md` (eight demo songs), `docs/guide/src/12-songs-and-demos.md` (eight demos;
+    Feeling Love described as a five-device full-rack arranged song with effects, a sixteen-bar timeline, automation
+    and a clip envelope; sketches load their line/patch into the selected machine while Feeling Love loads the whole
+    rack and timeline as `New song` on non-drums faces; drum-machine, PolySampler and `New song` wording kept true) and
+    `docs/guide/src/22-the-drum-machine.md` (the same eight demo names under `DEMOS`, including Feeling Love). Also
+    updated the stale seven-demo summary in `README.md` (documentation only, no book page/screenshot changed).
+  - Added Phase 69 pins to `docs/guide/check.sh`: positive facts for eight demos, `Feeling Love`, five devices, the
+    sixteen-bar timeline and the whole-rack/timeline load, plus `gone` guards for the retired seven-demo count and
+    wording. `./docs/guide/check.sh` green (`guide: ok`).
+  - Created `.agents/skills/takkaacid-song/SKILL.md` with `name`/`description` frontmatter and a repeatable workflow
+    covering reference/key/tempo/form, catalogue inspection from code (no duplicated lists), device/patch/effect
+    selection, banks/patterns/arrangement/automation/clip envelopes, tests and ear check, guide/`check.sh` updates,
+    gates, process cleanup and commit/PR rules; it links this plan as the worked example and records that no external
+    audio/copyright assets are added without clearance.
+  - No screenshot was needed: no UI layout, control or card geometry changed; only demo content/docs did.
+  - Gates: `cargo nextest run --workspace` (3179 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D
+    warnings`, `cargo fmt --check` green; `./docs/guide/check.sh` green.
