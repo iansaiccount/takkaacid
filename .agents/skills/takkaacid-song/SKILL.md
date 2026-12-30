@@ -1,0 +1,165 @@
+---
+name: takkaacid-song
+description: Author a built-in demo song for takka-acid (reference, rack, banks, effects, arrangement, automation, tests, guide, gates). Use when adding or replacing a classic/homage or full-rack arranged demo song, extending `demo::songs()`, or writing a Feeling Love-style song.
+---
+
+# Author a takka-acid demo song
+
+This is the repeatable workflow for adding a built-in demo song. It produces a read-only
+`Demo` in `rust/crates/acid-app/src/demo.rs`: either a single-machine sketch (one device, no
+arrangement) or a full-rack arranged song (several devices, effects, a timeline, automation).
+[`plans/phase 69/01-feeling-love-and-demos-skill.md`](../../../plans/phase%2069/01-feeling-love-and-demos-skill.md)
+is the worked example — Feeling Love is the eighth demo, a five-device 16-bar arranged song.
+
+The plan is the contract: write/update the round's plan before touching code, one task per
+subagent, and keep its `## Progress` section current.
+
+## 1. Choose the song before touching code
+
+- **Reference, key, tempo, form.** Pick the record or style being honoured, key, BPM, 4/4 bar
+  count and section map (for example intro / build / groove / peak / breakdown / turnaround).
+  Write original patterns **in the spirit of** the reference; do not transcribe copyrighted
+  audio, lyrics or a downloaded MIDI dump.
+- **No external assets without clearance.** No recordings, samples or downloaded assets are
+  added to the repo unless the player has cleared them. Provenance is noted in code and docs as
+  an original interpretation; copyright clearance is the player's responsibility.
+- **Which kind of demo.** A single-machine sketch keeps the seven existing sketches' shape
+  (one device, `A1`–`A8` bank, no arrangement). A full song fills the existing `SavedState`:
+  devices, global mix, performance and an `Arrangement`. Do not invent a new device kind, effect
+  kind, UI control, save-file field or `SAVE_VERSION` bump for a song.
+
+## 2. Inspect the current catalogues in code — never duplicate them
+
+Read these before choosing sounds; derive everything from them rather than writing a second
+hand-kept list:
+
+- `rust/crates/acid-app/src/device.rs`: `DeviceKind::ALL`.
+- `rust/crates/acid-app/src/effects.rs`: `EffectKind::ALL`, `Routing` (`Send` / `Insert`).
+- `rust/crates/acid-app/src/knobs.rs`: `Knob::ALL`; other machine knob catalogues are
+  `junior_knobs.rs`, `ceazy_knobs.rs`, `corgy_knobs.rs` (and the shared face modules in
+  `ui/`).
+- `rust/crates/acid-core/src/drums.rs`: `Drum::ALL`, `FilterKind::ALL`; factory kits are named
+  in `rust/crates/acid-app/src/kits.rs` and `acid_core::drums::default_kit`.
+- `rust/crates/acid-core/src/pattern.rs`: `Pattern`, `Step`, `Note`, `Grid`, `PATTERN_SLOTS`;
+  `rust/crates/acid-core/src/pitch.rs`: `Pitch`; `bank.rs`: `PatternBank`, `PatternId`.
+- Built-in patch and bank names:
+  `junior_patches.rs` / `junior_banks.rs`,
+  `texzy_patches.rs` / `texzy_banks.rs`,
+  `ceazy_patches.rs` / `ceazy_banks.rs`,
+  `corgy_patches.rs` / `corgy_banks.rs`,
+  `fm_banks.rs`, `sampler_patches.rs`.
+- Song seams: `rust/crates/acid-app/src/demo.rs` (`Demo`, `songs()`, `drum_banks()`,
+  `is_full_song()`), `arrangement.rs` (`Arrangement`, `ClipRef::Bank`, `Placement`,
+  `TICKS_PER_BAR`), `automation.rs` (`AutomationLane`, `AutomationTarget`, `ClipEnvelope`,
+  `Curve`), `persist.rs` (`SavedState`, `SavedDevice`, `SavedSlot`, `Mix`, `GlobalMix`,
+  `sanitize`, `SAVE_VERSION`), `demo_render.rs` (`render_line`, `render_drums`,
+  `render_together`, `render_song`).
+
+Match on catalogue enums exhaustively (no `_` arm), use `ALL` and the existing accessors, and
+keep one mapping per question. Any `pub fn` you add needs a caller (tests count).
+
+## 3. Select devices, patches and effects
+
+- Append the new demo to `demo::songs()`; **never reorder or rename the existing demos** —
+  their indexes, patterns, patches, drum banks and level pins are load-bearing.
+- Create a `Demo { name, state, drums }`:
+  - `state` is a `SavedState` with the transport, devices (numbered in lane order), global mix
+    and arrangement filled, run through `persist::sanitize` before return.
+  - `drums` is always eight one-bar drum `Pattern`s, even for a non-drum song; build it once
+    and use the same array for the Drums device's bank and `Demo.drums`. `demo::drum_banks()`
+    derives from `songs()`, so names cannot drift.
+- Pick patches by name from the built-in banks above, and factory kits by name; a test must
+  prove every patch name resolves.
+- Set each device's knobs, named `state.name`, level/pan, insert/send slots and global sends.
+  A full song also enables rack slots (for example reverb in slot 0, delay in slot 1), rack EQ
+  and a master below unity. Every effect you enable should be fed by something audible.
+
+## 4. Author banks, patterns, arrangement and automation
+
+- Fill **eight distinct, audible one-bar patterns** in `A1`–`A8` for every device that has a
+  bank; `B1` onward stays empty. Write small helpers (step tables via `Step::note`/`Step::hit`,
+  note/chord/arpeggio bars via `Pattern::add_note`, `transposed`/`sparser` variants) instead of
+  hand-maintaining duplicates.
+- Build the form as a per-bar table of `Option<usize>` bank slots and place it with linked
+  `ClipRef::Bank` placements (`Arrangement`, `Placement`, `place_form`). Leave intro/turnaround
+  space deliberately; a full song has its section map visible in code comments.
+- Add song automation lanes on `Arrangement` (`rack_automation` for `AutomationTarget::Master`,
+  track `automation` for device volume/send/knob targets) with points at absolute ticks
+  (`bar * TICKS_PER_BAR`), enabled, non-empty and sorted inside the song range.
+- Add at least one `ClipEnvelope` on a **used** bank slot (`SavedClipEnvelopes` on the device)
+  so both song lanes and one-bar clip envelopes exist.
+- Keep every value inside the model's ranges before `persist::sanitize`. Every placed slot must
+  exist and sound; every automation target must name a real device/slot/knob.
+
+## 5. Tests and the ear check
+
+- `rust/crates/acid-app/src/demo.rs` unit tests:
+  - the document count and name order (existing demos did not move);
+  - `is_full_song()` and the shape (device kinds/names/kits, bar count, lanes);
+  - every bank is eight distinct audible patterns per device;
+  - every arrangement placement references a non-empty, audible used bank slot and is linked;
+  - automation lanes are enabled/valid/sorted, clip envelopes are valid;
+  - enabled effects are fed and patch names resolve in the built-in banks.
+- `rust/crates/acid-app/tests/drum_banks.rs`: update the pinned `NAMES` list in order and the
+  out-of-range index; keep the rule that every demo has eight distinct audible grooves.
+- `rust/crates/acid-app/tests/demo_levels.rs`: full songs get a `render_song` test — one bar per
+  `arrangement.end_bar()`, finite samples, peak at or below `acid_core::limiter::CEILING`,
+  every occupied bar above `demo_render::AUDIBLE_RMS`, the whole take not silent. Keep the
+  seven sketches' three-take level pins unchanged.
+- `rust/crates/acid-app/tests/songs_live.rs` / loader tests: prove how the demo loads (full song
+  replaces the rack and timeline on non-drums faces as `New song`; a drum machine loads the drum
+  bank without changing tempo or kit).
+- Ear check (from `rust/`):
+  ```bash
+  cargo run --release -p acid-app --example earcheck-demos
+  ```
+  It writes git-ignored WAVs under `rust/earcheck/demos/`, prints per-bar RMS/peak and warns on
+  silent bars or limiter-ceiling hits. Listen/measure every bar; adjust mix only inside the
+  song data. Never commit the WAVs.
+
+## 6. Update the book and its fact checks
+
+Functionality is documented before it is pushed:
+
+- `docs/guide/src/01-what-it-is.md`: demo count.
+- `docs/guide/src/12-songs-and-demos.md`: the demo row section — count, every demo's name,
+  what a sketch loads versus what a full song loads (whole rack + timeline as `New song` on
+  non-drums faces, drum bank on a drum machine).
+- `docs/guide/src/22-the-drum-machine.md`: the demo names under the `DEMOS` chip.
+- `README.md` summary if it counts or describes the demos.
+- `docs/guide/check.sh`: add positive pins for the exact facts the book must keep (the new demo
+  name, demo count, full-song description) and `gone`/`gone_re` guards for the retired count or
+  wording. Read the existing `flat` convention: positive pins grep the flattened book, `gone`
+  is the negative guard. Avoid brittle wording the guide does not literally say.
+- Screenshots only if the UI/layout actually changed; if not, record "no screenshot needed" in
+  the plan's `## Progress`. When retaking, follow `docs/guide/src/img/README.md` and the Xvfb
+  procedure in `AGENTS.md`, then kill the exact app and Xvfb processes.
+
+## 7. Gates, cleanup and commit
+
+From `rust/`:
+
+```bash
+cargo nextest run --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --check
+```
+
+From the repo root:
+
+```bash
+./docs/guide/check.sh
+```
+
+If you launched `takka-acid` or `Xvfb`, kill the exact processes before reporting done:
+
+```bash
+pkill -x takka-acid 2>/dev/null || true
+pgrep -x takka-acid || true   # must print nothing
+pgrep -a Xvfb                 # no server you opened
+```
+
+Record task results in the plan's `## Progress` (commit, tests, guide/check result, no-screenshot
+rationale, review findings). Commit only the task's files on the current branch. Changes reach
+`main` through a pull request with an independent read-only reviewer subagent; never push
+directly to `main` and never self-review a branch.

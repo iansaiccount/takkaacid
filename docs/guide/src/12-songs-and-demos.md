@@ -8,7 +8,7 @@ patches and banks, as a file of its own.
 ## One list you can search
 
 Every row carries its kind in its own column — `SONG`, `BANK`, `RACK`, `DEMO` — so a row says what it is before you click it. The
-kinds always come in that order: your songs, then the pattern banks, then the racks, then the seven demos.
+kinds always come in that order: your songs, then the pattern banks, then the racks, then the eight demos.
 
 A **search field** sits under the title, above the chips. Type into it and the list narrows to the rows whose name contains what
 you typed, whatever the case; clear it and everything comes back. It reads names only — no guessing, no ranking — so what it
@@ -76,18 +76,22 @@ rack into the session, replacing **every** machine in it and its performance map
 are, because a rack file carries no transport and no song. If what is on screen has unsaved changes, the first click only arms
 the row — it prints `<name> - click again to replace the rack` — and the second loads it.
 
-**A `DEMO` row** is one of the seven that ship inside the app: **Slow Acid**, **Hard Techno Acid**, **Blues**, **Rock**, **Funk**,
-**Acid Jazz** (a `1/8T` triplet line) and **Fast Acid** (a `1/32` one). They are read-only — there is no way to overwrite one —
-and each is a patch plus eight patterns in `A1` to `A8` ([`23-pattern-grids`](23-pattern-grids.md))
-([`11-the-bank`](11-the-bank.md)). Clicking one loads it as a **new** song: named `New song`, not yet on disk — its name sits in
-amber until you save it, which is how the face says "not yet written".
+**A `DEMO` row** is one of the eight that ship inside the app: **Slow Acid**, **Hard Techno Acid**, **Blues**, **Rock**, **Funk**,
+**Acid Jazz** (a `1/8T` triplet line), **Fast Acid** (a `1/32` one) and **Feeling Love**. They are read-only — there is no way to
+overwrite one. The first seven are single-machine sketches, each a patch plus eight patterns in `A1` to `A8`
+([`23-pattern-grids`](23-pattern-grids.md)) ([`11-the-bank`](11-the-bank.md)). **Feeling Love** is a full-rack arranged song:
+five devices — acid bass, disco drums, string pad, glass arp and organ stab — each with eight one-bar patterns, their effects
+and mix, and a sixteen-bar timeline with automation and a clip envelope, at 126 BPM in C minor. Clicking a row loads it as a
+**new** song: named `New song`, not yet on disk — its name sits in amber until you save it, which is how the face says "not yet
+written". A sketch loads its line and patch into the selected machine; Feeling Love loads its whole rack and timeline as that
+new song, so pick it on any face except a drum machine to hear the full arrangement.
 
-On a drum machine the same seven rows load that demo's **drum bank** instead: eight grooves into `A1` to `A8`, at the demo's
+On a drum machine the same eight rows load that demo's **drum bank** instead: eight grooves into `A1` to `A8`, at the demo's
 shuffle and the tempo the session already has, with that machine's kit and the session's name left exactly as they were. The
 tempo is the whole rack's — one cell, every machine on it — so loading a bank leaves it alone and the 303s beside it stay
 where they were. A drum bank is patterns, not a song — nothing is renamed and no sound is loaded with it.
-On a **PolySampler** the same rows load that demo's line and bank, converting its patterns into notes so the roll opens on the
-phrase rather than silence ([`27-the-poly-sampler`](27-the-poly-sampler.md)).
+On a **PolySampler** a sketch row loads that demo's line and bank, converting its patterns into notes so the roll opens on the
+phrase rather than silence ([`27-the-poly-sampler`](27-the-poly-sampler.md)); Feeling Love takes the whole-rack path instead.
 A save keeps every machine in the rack ([`18-a-rack-of-devices`](18-a-rack-of-devices.md)), so a drum machine's grooves are kept
 whichever cell it sits in. [`22-the-drum-machine`](22-the-drum-machine.md) is the drum machine's own page, its grid and its kits.
 

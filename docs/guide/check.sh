@@ -1333,4 +1333,21 @@ for fact in \
 done
 gone 'song timeline' "the guide calls the timeline view the song timeline"
 gone_re 'Song face|song face|song view|Song view' "the guide calls the timeline view the song face or song view"
+# Phase 69: Feeling Love is the eighth demo and the only full-rack arranged song. The guide must keep naming it, counting
+# eight demos and describing its whole-rack/timeline load; the gone guards keep the retired seven-demo count out.
+for fact in \
+  'eight demo songs to start from' \
+  'then the eight demos' \
+  'the eight that ship inside the app' \
+  'Feeling Love' \
+  'five devices' \
+  'sixteen-bar timeline' \
+  'Feeling Love loads its whole rack and timeline as that new song' \
+  'the same eight rows' \
+  'the same eight demo names'; do
+  grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
+done
+gone 'seven demo' "the guide still counts seven demos"
+gone 'the seven that ship' "the guide still counts seven demos"
+gone 'same seven rows' "the guide still counts seven demos"
 echo "guide: ok"
