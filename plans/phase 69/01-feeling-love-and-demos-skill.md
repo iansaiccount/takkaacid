@@ -248,6 +248,32 @@ current behaviour. `demo_render` gains an arranged-song render path for ear chec
     Feeling Love data added).
   - Gates: `cargo nextest run --workspace` (3172 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D
     warnings`, `cargo fmt --check` green. The guide is untouched: Task 1 changes no player-facing text.
-- [ ] Task 2: Feeling Love rack, banks, effects and arrangement — not started.
+- [x] Task 2 — Feeling Love rack, banks, effects and arrangement. Commit `85f60d12`.
+  - Added the eighth demo `Feeling Love` (appended at index 7 so the seven sketches keep their order): 126 BPM, 16
+    bars, C minor, five devices in lane order — ACID `BASS PULSE`, DRUMS `DISCO DRUMS` (factory `909` kit), JUNIOR
+    `STRING PAD` (`STRING PAD`), TEXZY `GLASS ARP` (`GLASS BELL`) and CEAZY `ORGAN STAB` (`ORGAN CHORD`).
+  - Each device has eight distinct, audible one-bar patterns in its bank (`A1`–`A8`, rest empty); the drums array is
+    built once and shared by `Demo.drums` and the Drums device bank. Acid uses two authored step lines through
+    `variations`; the poly machines have real `Pattern::add_note` chords/arpeggios/stabs over Cm | Ab | Eb | Bb.
+  - Mix/effects are enabled and fed: acid `SHAPER` insert, drums `COMPRESSOR` insert, strings `CHORUS` insert and
+    global reverb send, arp eighth-note synced `DELAY` send plus rack reverb/delay sends, organ `CHORUS` insert and
+    reverb send; rack reverb slot 0 and delay slot 1 on, gentle rack EQ, master 0.85.
+  - 16-bar linked `ClipRef::Bank` arrangement over intro 0–1, build 2–3, groove 4–7, peak 8–11, breakdown 12–13 (drums
+    kick-only) and turnaround 14–15; strings enter at bar 2, organ plays bars 2–13 and leaves intro/turnaround space.
+    Song automation lanes cover rack `Master`, drums/strings/arp/organ `Volume`, acid `Knob::Cutoff`, strings
+    `GlobalSend`, arp `Send`; bass bank slot 0 (`A1`, used) carries a one-bar `ClipEnvelope` on `Volume`. The built
+    `SavedState` runs through `persist::sanitize` before return.
+  - Tests: `demo::tests::there_are_eight_demos_and_no_two_share_a_name`,
+    `feeling_love_is_a_five_machine_sixteen_bar_song`,
+    `feeling_love_banks_are_eight_distinct_audible_patterns_each`,
+    `feeling_love_arrangement_uses_linked_audible_bank_slots`,
+    `feeling_love_automation_and_clip_envelopes_are_valid`, `feeling_love_effects_are_on_and_fed`,
+    `feeling_love_patch_names_resolve_in_the_built_in_banks`, and
+    `the_seven_sketches_are_not_full_songs_and_feeling_love_is`; `tests/drum_banks.rs` names now include
+    `Feeling Love` as the eighth and the out-of-range load is index 8; `tests/demo_levels.rs` keeps the three-take level
+    pins on the seven sketches and updates its counts/comments. No full-song render/level assertion was added here —
+    that is Task 3's step.
+  - Gates: `cargo nextest run --workspace` (3178 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D
+    warnings`, `cargo fmt --check` green.
 - [ ] Task 3: Full-song audio render, ear check and level/audibility tests — not started.
 - [ ] Task 4: Guide, fact checks and song skill — not started.
