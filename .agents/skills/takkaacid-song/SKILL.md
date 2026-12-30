@@ -20,6 +20,13 @@ CHOPPER's factory `dnb-174` break, and Tabla Trance is the eleventh demo, a six-
 132 BPM using the self-authored CORGY `TABLA BAY`, `TABLA DAY`, `SITAR` and `TANPURA` presets with TEXZY sub bass and
 the CHOPPER's factory `indian-slope` break. That round also records the rule that new sample sounds ship as presets —
 CORGY programs in the `TakkaCorgy` bank, or existing chopper factory breaks — not as newly bundled samples.
+[`plans/phase 69/05-five-more-classics.md`](../../../plans/phase%2069/05-five-more-classics.md) is the fourth worked
+example — Italo Rave (twelfth, six-device 128-bar Italo piano house at 130 BPM), Canon in D (thirteenth, five-device
+64-bar public-domain Pachelbel orchestration at 72 BPM), Bristol Rain (fourteenth, five-device 96-bar trip hop at 84 BPM
+using the CHOPPER's factory `boom-bap-86` break), Velvet Soul (fifteenth, six-device 96-bar smooth soul at 105 BPM) and
+Made to Love (sixteenth, six-device 96-bar upbeat Motown at 112 BPM). That round adds five new showcase presets to the
+built-in `TakkaCorgy` bank (`RAVE PIANO`, `SOLO PIANO`, `TRIP KEYS`, `SOUL KEYS` and `MOTOWN`), so new sounds ship in
+the built-in banks as preset programs rather than as newly bundled samples.
 
 The plan is the contract: write/update the round's plan before touching code, one task per
 subagent, and keep its `## Progress` section current.
@@ -89,7 +96,8 @@ keep one mapping per question. Any `pub fn` you add needs a caller (tests count)
 ## 4. Author banks, patterns, arrangement and automation
 
 - Fill distinct, audible one-bar patterns in the slots the song uses. A short sketch fills `A1`–`A8` and leaves
-  `B1` onward empty; a full-length song can fill `B1`–`B8` too (Feeling Love, Stay, Bookem and Tabla Trance each fill sixteen slots per device), and
+  `B1` onward empty; a full-length song can fill `B1`–`B8` too (every full song — Feeling Love, Stay, Bookem, Tabla
+  Trance, Italo Rave, Canon in D, Bristol Rain, Velvet Soul and Made to Love — fills sixteen slots per device), and
   slots not used stay empty. Write small helpers (step tables via `Step::note`/`Step::hit`, note/chord/arpeggio bars
   via `Pattern::add_note`, `transposed`/`sparser` variants) instead of hand-maintaining duplicates.
 - Build the form as a per-bar table of `Option<usize>` bank slots and place it with linked
@@ -142,7 +150,8 @@ Functionality is documented before it is pushed:
 - `docs/guide/src/22-the-drum-machine.md`: the demo names under the `DEMOS` chip.
 - `docs/guide/src/38-the-corgy.md` and `docs/guide/src/20-reference.md`: if the song adds
   presets to a built-in bank, update the program count, the preset names and the bank's
-  `CREDITS.md` together.
+  `CREDITS.md` together. New sample sounds ship in the built-in banks as preset programs
+  (`TakkaCorgy` programs or existing chopper factory breaks), never as newly bundled samples.
 - `EAR_TESTING.md` and `README.md`: demo summary, arrangement rows and take counts.
 - `README.md` summary if it counts or describes the demos.
 - `docs/guide/check.sh`: add positive pins for the exact facts the book must keep (the new demo

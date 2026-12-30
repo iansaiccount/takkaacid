@@ -25,8 +25,9 @@ What you can judge here:
 - **STOP** is clean — no click, no stuck note — and **RUN** retriggers cleanly
 - a knob sweep, live: turn `CUT OFF` while a pattern runs and listen for zipper noise or a step
 - a demo from the card: a sketch row applies to the machine the panel shows — the line onto a 303, the same demo's
-  grooves onto a drum machine — while **Feeling Love**, **Stay**, **Bookem** and **Tabla Trance** load their whole racks
-  and full-length timelines on any face except a drum machine, where the same row loads just that demo's drum bank
+  grooves onto a drum machine — while the nine full songs (**Feeling Love**, **Stay**, **Bookem**, **Tabla Trance**,
+  **Italo Rave**, **Canon in D**, **Bristol Rain**, **Velvet Soul** and **Made to Love**) load their whole racks and
+  full-length timelines on any face except a drum machine, where the same row loads just that demo's drum bank
 - a second device: the strip's `+` adds one, and the two play in time under one transport
 
 What this route still cannot give you is a fixed, repeatable take to compare against another: that is Route 2.
@@ -74,7 +75,7 @@ its neighbour, the filter is doing something you have not accounted for — that
 
 ## The demo songs, by ear
 
-Eleven demos load from the card. The first seven are single-machine sketches — each a line, a patch and its own eight
+Sixteen demos load from the card. The first seven are single-machine sketches — each a line, a patch and its own eight
 drum patterns, arriving at its own tempo and shuffle. **Feeling Love** is a full-rack arranged song: five devices
 (acid bass, disco drums, string pad, glass arp and organ stab), effects and mix, and a 160-bar (about five-minute)
 C-minor timeline with automation and clip envelopes at 126 BPM. **Stay** is the second full-rack arranged song: five
@@ -85,9 +86,23 @@ chords and a lead), effects and mix, and a 160-bar (about three minutes forty-on
 bass timeline with automation and clip envelopes at 174 BPM. **Tabla Trance** is the fourth full-rack arranged song:
 six devices (CORGY `TABLA BAY`, `TABLA DAY`, `SITAR` and `TANPURA` presets, TEXZY sub bass and a CHOPPER on the factory
 `indian-slope` break), effects and mix, and a 128-bar (about three minutes fifty-three seconds) D Indian-fusion timeline
-with automation and clip envelopes at 132 BPM. A sketch row on a non-drum face loads its line and patch into the selected
-machine; Feeling Love, Stay, Bookem and Tabla Trance load their whole racks and timelines as `New song` and select the
-`SONG` playback source.
+with automation and clip envelopes at 132 BPM. **Italo Rave** is the fifth full-rack arranged song: six devices (a 909
+drum kit, CORGY `RAVE PIANO`, TEXZY `ITALO BASS`, JUNIOR `ITALO STRINGS`, CEAZY `RAVE ORGAN` and CEAZY `ITALO LEAD`),
+effects and mix, and a 128-bar (about three minutes fifty-six seconds) A-minor early-90s Italo piano house timeline with
+automation and clip envelopes at 130 BPM. **Canon in D** is the sixth full-rack arranged song: five devices (CORGY
+`SOLO PIANO`, JUNIOR `VIOLINS`, CORGY `STRINGS`, TEXZY `HORNS` and SAMPLER `CELLO`), effects and mix, and a 64-bar
+(about three minutes thirty-three seconds) D-major public-domain Pachelbel *Canon in D* arrangement with automation and
+clip envelopes at 72 BPM. **Bristol Rain** is the seventh full-rack arranged song: five devices (a CHOPPER on the factory
+`boom-bap-86` break, TEXZY `DARK BASS`, CORGY `TRIP KEYS`, JUNIOR `DARK STRINGS` and CEAZY `EERIE LEAD`), effects and
+mix, and a 96-bar (about four minutes thirty-four seconds) D-minor trip-hop timeline with automation and clip envelopes
+at 84 BPM. **Velvet Soul** is the eighth full-rack arranged song: six devices (DRUMS `SOUL DRUMS` on the `Acoustic` kit,
+JUNIOR `SOUL BASS`, CORGY `SOUL KEYS`, JUNIOR `SOUL STRINGS`, CEAZY `CLAVINET` and TEXZY `HORNS`), effects and mix, and
+a 96-bar (about three minutes thirty-nine seconds) Eb-major smooth soul timeline with automation and clip envelopes at
+105 BPM. **Made to Love** is the ninth full-rack arranged song: six devices (DRUMS `MOTOWN DRUMS` on the `Acoustic` kit,
+JUNIOR `MOTOWN BASS`, CORGY `MOTOWN`, CEAZY `MOTOWN CLAV`, TEXZY `MOTOWN HORNS` and JUNIOR `MOTOWN STRINGS`), effects and
+mix, and a 96-bar (about three minutes twenty-six seconds) D-major upbeat Motown timeline with automation and clip
+envelopes at 112 BPM. A sketch row on a non-drum face loads its line and patch into the selected machine; all nine full
+songs load their whole racks and timelines as `New song` and select the `SONG` playback source.
 
 | Demo | Grid | Steps | BPM | Shuffle | Listen for |
 |---|---|---|---|---|---|
@@ -102,18 +117,28 @@ machine; Feeling Love, Stay, Bookem and Tabla Trance load their whole racks and 
 | Stay | `1/16` | 16 | 104 | 0.0 | five-machine full-length funk/soul arrangement in B Dorian: Junior funk bass, Acoustic drums, clavinet, Rhodes and horn section over a Bm/E vamp; intro, verse, build, chorus, breakdown, build, peak chorus, bridge and resolving outro; every bar audible and no bar at the limiter ceiling |
 | Bookem | `1/16` | 16 | 174 | 0.0 | five-machine full-length atmospheric drum and bass: CHOPPER on the factory `dnb-174` break, TEXZY sub bass, ambient pad, Rhodes and lead over Em9–Cmaj7–Am9–Bm7; intro, two grooves, three builds and drops, two breakdowns, bridge and resolving Em outro; every bar audible and no bar at the limiter ceiling |
 | Tabla Trance | `1/16` | 16 | 132 | 0.0 | six-machine full-length Indian-fusion: CORGY `TABLA BAY`/`TABLA DAY`/`SITAR`/`TANPURA` presets, TEXZY sub bass and CHOPPER on the factory `indian-slope` break in D; intro, groove, three builds and choruses/drops, breakdown, half-time bridge and resolving D outro; every bar audible and no bar at the limiter ceiling |
+| Italo Rave | `1/16` | 16 | 130 | 0.0 | six-machine full-length Italo piano house: 909 kit, CORGY `RAVE PIANO`, TEXZY `ITALO BASS`, JUNIOR `ITALO STRINGS`, CEAZY `RAVE ORGAN` and `ITALO LEAD` over Am–F–C–G; intro, groove, builds, drops with a piano breakdown, bridge and resolving A-minor outro; the piano stabs, offbeat bass, organ/strings swell and lead hook through the 128-bar timeline |
+| Canon in D | `1/16` | 16 | 72 | 0.0 | five-machine full-length public-domain Pachelbel *Canon in D* arrangement: CORGY `SOLO PIANO`, JUNIOR `VIOLINS`, CORGY `STRINGS`, TEXZY `HORNS` and SAMPLER `CELLO` over D, A, Bm, F#m, G, D, G, A; intro, statement, counterpoint, climax and cadence resolving on D; ground bass, descending violin melody, piano broken chords and horn fanfares build through the 64-bar timeline |
+| Bristol Rain | `1/16` | 16 | 84 | 0.0 | five-machine full-length trip hop: CHOPPER on the factory `boom-bap-86` break, TEXZY `DARK BASS`, CORGY `TRIP KEYS`, JUNIOR `DARK STRINGS` and CEAZY `EERIE LEAD` in D minor; intro, verses, choruses, breakdown, bridge/build and resolving outro; dusty chopped drums, dark sub, detuned keys and eerie flute lead over the 96-bar timeline |
+| Velvet Soul | `1/16` | 16 | 105 | 0.0 | six-machine full-length smooth soul: DRUMS `SOUL DRUMS` on the `Acoustic` kit, JUNIOR `SOUL BASS`, CORGY `SOUL KEYS`, JUNIOR `SOUL STRINGS`, CEAZY `CLAVINET` and TEXZY `HORNS` over an Eb-major cycle; intro, verses, choruses, strings-feature breakdown, build, final chorus and resolving outro; laid-back kit, warm keys, clavinet and horn answers over the 96-bar timeline |
+| Made to Love | `1/16` | 16 | 112 | 0.0 | six-machine full-length upbeat Motown: DRUMS `MOTOWN DRUMS` on the `Acoustic` kit with shaker, JUNIOR `MOTOWN BASS`, CORGY `MOTOWN`, CEAZY `MOTOWN CLAV`, TEXZY `MOTOWN HORNS` and JUNIOR `MOTOWN STRINGS` over a D-major cycle; intro, verses, choruses, horn/string feature, build, final chorus and resolving D outro; bright piano/clavinet, bouncy bass and horn stabs over the 96-bar timeline |
 
 The triplet and thirty-second rows are the ones that show what a grid is for: twelve keys that are a bar of threes,
 thirty-two that are a bar twice as finely divided. A bar is a bar at every one of them, so the two demos keep time with
 the five above.
 
-**Three WAVs per sketch, and one arranged take for Feeling Love, Stay, Bookem and Tabla Trance.** `cargo run --release -p acid-app --example earcheck-demos`
+**Three WAVs per sketch, and one arranged take for each of the nine full songs.** `cargo run --release -p acid-app --example earcheck-demos`
 writes `<demo>-line.wav`, `<demo>-drums.wav` and `<demo>-song.wav` for each of the seven sketches — twenty-one files, each
 eight bars long at the demo's own tempo — plus `feeling-love-song.wav`, one 160-bar arranged take of the five-device rack
 at 126 BPM (about five minutes), `stay-song.wav`, one 96-bar arranged take of the five-device rack at 104 BPM (about
 three minutes forty-two seconds), `bookem-song.wav`, one 160-bar arranged take of the five-device rack at 174 BPM (about
-three minutes forty-one seconds), and `tabla-trance-song.wav`, one 128-bar arranged take of the six-device rack at 132 BPM
-(about three minutes fifty-three seconds; twenty-five files in all):
+three minutes forty-one seconds), `tabla-trance-song.wav`, one 128-bar arranged take of the six-device rack at 132 BPM
+(about three minutes fifty-three seconds), `italo-rave-song.wav`, one 128-bar arranged take of the six-device rack at 130
+BPM (about three minutes fifty-six seconds), `canon-in-d-song.wav`, one 64-bar arranged take of the five-device rack at 72
+BPM (about three minutes thirty-three seconds), `bristol-rain-song.wav`, one 96-bar arranged take of the five-device rack at
+84 BPM (about four minutes thirty-four seconds), `velvet-soul-song.wav`, one 96-bar arranged take of the six-device rack at
+105 BPM (about three minutes thirty-nine seconds), and `made-to-love-song.wav`, one 96-bar arranged take of the six-device
+rack at 112 BPM (about three minutes twenty-six seconds; thirty files in all):
 
 | File | What is in it | Judge |
 |---|---|---|
@@ -124,11 +149,17 @@ three minutes forty-one seconds), and `tabla-trance-song.wav`, one 128-bar arran
 | `stay-song.wav` | Stay's five-device arranged rack, timeline and automation through the mixer | the laid-back B Dorian groove, horn answers and builds, breakdowns, peak chorus and resolving outro; every bar audible, all five machines present and no bar at the limiter ceiling |
 | `bookem-song.wav` | Bookem's five-device arranged rack, timeline and automation through the mixer | the intro, two grooves, builds, drops, breakdowns and resolving Em outro; every bar audible, all five machines present (including the `dnb-174` CHOPPER break) and no bar at the limiter ceiling |
 | `tabla-trance-song.wav` | Tabla Trance's six-device arranged rack, timeline and automation through the mixer | the Indian-fusion groove, tabla rolls, sitar/tanpura beds, builds and choruses/drops, breakdown, half-time bridge and resolving D outro; every bar audible, all six machines present (including the `indian-slope` CHOPPER break) and no bar at the limiter ceiling |
+| `italo-rave-song.wav` | Italo Rave's six-device arranged rack, timeline and automation through the mixer | the four-on-the-floor 909 kit, piano stabs and hook, offbeat bass, organ/strings and lead; intro, builds, drops, piano breakdown, bridge and resolving A-minor outro; every bar audible, all six machines present and no bar at the limiter ceiling |
+| `canon-in-d-song.wav` | Canon in D's five-device arranged rack, timeline and automation through the mixer | the ground bass, descending violin melody and counterpoint, piano broken chords, horn fanfares and string swells; intro, statement, counterpoint, climax and cadence resolving on D; every bar audible, all five machines present and no bar at the limiter ceiling |
+| `bristol-rain-song.wav` | Bristol Rain's five-device arranged rack, timeline and automation through the mixer | the dusty chopped `boom-bap-86` drums, dark sub bass, detuned keys, choir beds and eerie flute lead in D minor; intro, verses, choruses, breakdown, bridge/build and resolving outro; every bar audible, all five machines present and no bar at the limiter ceiling |
+| `velvet-soul-song.wav` | Velvet Soul's six-device arranged rack, timeline and automation through the mixer | the laid-back `Acoustic` kit, warm bass, electric-piano chords, strings, clavinet and horn answers in Eb major; intro, verses, choruses, breakdown, build, final chorus and resolving outro; every bar audible, all six machines present and no bar at the limiter ceiling |
+| `made-to-love-song.wav` | Made to Love's six-device arranged rack, timeline and automation through the mixer | the tight `Acoustic` kit with shaker, bouncy bass, bright piano comping/hook, clavinet, horn stabs and string swells in D major; intro, verses, choruses, horn/string feature, build, final chorus and resolving outro; every bar audible, all six machines present and no bar at the limiter ceiling |
 
 All these takes come from one render path (`demo_render`), which `tests/demo_levels.rs` measures too. What that test holds is
 narrower than what the example prints: each sketch line's level is pinned to a band and every bar of every sketch take must be
-audible; Feeling Love's 160 arranged bars, Stay's 96 arranged bars, Bookem's 160 arranged bars and Tabla Trance's 128
-arranged bars must all be audible below the limiter ceiling; while
+audible; Feeling Love's 160 arranged bars, Stay's 96 arranged bars, Bookem's 160 arranged bars, Tabla Trance's 128
+arranged bars, Italo Rave's 128 arranged bars, Canon in D's 64 arranged bars, Bristol Rain's 96 arranged bars, Velvet
+Soul's 96 arranged bars and Made to Love's 96 arranged bars must all be audible below the limiter ceiling; while
 the sketch drum and song levels below are printed and quoted here without an assertion.
 
 **Seven sketch lines, one level.** Measured over each whole line take: Slow Acid 0.0704, Hard Techno Acid 0.0696, Blues

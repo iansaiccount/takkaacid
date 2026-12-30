@@ -225,4 +225,27 @@ catalogue/pool without new copyrighted recordings, record that in Progress inste
   0.257, brightness 0.216, no warnings; no mix tuning needed and no WAVs committed. Validation: `cargo nextest run
   --workspace` 3247 passed, 1 skipped; `cargo clippy --workspace --all-targets -- -D warnings` clean; `cargo fmt
   --check` clean; `./docs/guide/check.sh` `guide: ok`. No app or Xvfb started.
-- [ ] Task 7 pending.
+- [x] Task 7 complete (this commit, plus screenshot/progress record): updated the guide for sixteen demos while
+  `38-the-corgy.md`/`20-reference.md` already matched Task 1's 41-program starter bank and five new CORGY presets —
+  `01-what-it-is.md` (sixteen demo songs), `12-songs-and-demos.md` (sixteen demos; Italo Rave 130 BPM/128-bar six-device
+  909/`RAVE PIANO`/`ITALO BASS`/`ITALO STRINGS`/`RAVE ORGAN`/`ITALO LEAD`; Canon in D public-domain Pachelbel 72 BPM/64-bar
+  five-device `SOLO PIANO`/`VIOLINS`/`STRINGS`/`HORNS`/`CELLO`; Bristol Rain 84 BPM/96-bar five-device CHOPPER
+  `boom-bap-86`/`DARK BASS`/`TRIP KEYS`/`DARK STRINGS`/`EERIE LEAD`; Velvet Soul 105 BPM/96-bar six-device `SOUL DRUMS`/
+  `SOUL BASS`/`SOUL KEYS`/`SOUL STRINGS`/`CLAVINET`/`HORNS`; Made to Love 112 BPM/96-bar six-device `MOTOWN DRUMS`/
+  `MOTOWN BASS`/`MOTOWN`/`MOTOWN CLAV`/`MOTOWN HORNS`/`MOTOWN STRINGS`; all nine full songs load whole rack/timeline as
+  `New song` + `SONG` source, sketches load into the selected machine, drum machine loads drum bank, PolySampler whole-rack
+  list) and `22-the-drum-machine.md` (sixteen demo names). `docs/guide/check.sh` Phase 69 pins now require sixteen demos,
+  all nine full-song names, the five new song facts, 96/64-bar timelines, all nine load sentences, the PolySampler
+  whole-rack list, the 41-program starter bank and five presets, with `gone` guards for the retired seven/eight/nine/ten/
+  eleven-demo counts and the retired four-song wording. `EAR_TESTING.md` lists sixteen demos, five new song rows, the five
+  new WAV names (`italo-rave-song.wav`, `canon-in-d-song.wav`, `bristol-rain-song.wav`, `velvet-soul-song.wav`,
+  `made-to-love-song.wav`), thirty WAVs total (21 sketch + 9 arranged) and the full-song pin narrative. `README.md` and
+  `.agents/skills/takkaacid-song/SKILL.md` reach sixteen demos and the new songs/presets. Retook
+  `docs/guide/src/img/banks-card.png` on a fresh `Xvfb :173 -screen 0 2000x1400x24` (`getdisplaygeometry` `2000 1400`,
+  window `1960x1340`) with fresh empty `TAKKA_ACID_DATA_DIR=/tmp/takka-guide-69-16-banks`, `WINIT_X11_SCALE_FACTOR=2`
+  software GL; the image shows all sixteen DEMO rows ending in Made to Love. Updated `img/README.md` with the phase-69.05
+  session bullet, the banks-card row and the phase-6 pointer. The debug app and `Xvfb :173` were killed by exact PID and
+  `pgrep -a takka-acid; pgrep -a Xvfb` printed nothing. Validation: `cd rust && cargo nextest run --workspace` 3247 passed,
+  1 skipped; `cargo clippy --workspace --all-targets -- -D warnings` clean; `cargo fmt --check` clean;
+  `./docs/guide/check.sh` `guide: ok`. No generated WAVs or temporary files are tracked. Independent read-only branch
+  review across 69.04/69.05 is pending for the supervisor to dispatch.

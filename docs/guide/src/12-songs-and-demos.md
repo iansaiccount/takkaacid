@@ -8,7 +8,7 @@ patches and banks, as a file of its own.
 ## One list you can search
 
 Every row carries its kind in its own column — `SONG`, `BANK`, `RACK`, `DEMO` — so a row says what it is before you click it. The
-kinds always come in that order: your songs, then the pattern banks, then the racks, then the eleven demos.
+kinds always come in that order: your songs, then the pattern banks, then the racks, then the sixteen demos.
 
 A **search field** sits under the title, above the chips. Type into it and the list narrows to the rows whose name contains what
 you typed, whatever the case; clear it and everything comes back. It reads names only — no guessing, no ranking — so what it
@@ -76,8 +76,9 @@ rack into the session, replacing **every** machine in it and its performance map
 are, because a rack file carries no transport and no song. If what is on screen has unsaved changes, the first click only arms
 the row — it prints `<name> - click again to replace the rack` — and the second loads it.
 
-**A `DEMO` row** is one of the eleven that ship inside the app: **Slow Acid**, **Hard Techno Acid**, **Blues**, **Rock**, **Funk**,
-**Acid Jazz** (a `1/8T` triplet line), **Fast Acid** (a `1/32` one), **Feeling Love**, **Stay**, **Bookem** and **Tabla Trance**.
+**A `DEMO` row** is one of the sixteen that ship inside the app: **Slow Acid**, **Hard Techno Acid**, **Blues**, **Rock**, **Funk**,
+**Acid Jazz** (a `1/8T` triplet line), **Fast Acid** (a `1/32` one), **Feeling Love**, **Stay**, **Bookem**, **Tabla Trance**,
+**Italo Rave**, **Canon in D**, **Bristol Rain**, **Velvet Soul** and **Made to Love**.
 They are read-only — there is
 no way to overwrite one. The first seven are single-machine sketches, each a patch plus eight patterns in `A1` to `A8`
 ([`23-pattern-grids`](23-pattern-grids.md)) ([`11-the-bank`](11-the-bank.md)). **Feeling Love** is a full-rack arranged song:
@@ -97,21 +98,50 @@ bridge and a resolving outro, about three minutes forty-one seconds in E minor �
 sixteen one-bar patterns, their effects and mix, and a 128-bar full-length timeline — intro, groove, three builds and
 choruses/drops, a breakdown, a half-time bridge and a resolving outro, about three minutes fifty-three seconds in D — with
 automation and clip envelopes.
+**Italo Rave** is a fifth full-rack arranged song: a 130 BPM early-90s Italo piano house song with six devices — a 909 drum
+kit, the CORGY `RAVE PIANO` voice, TEXZY `ITALO BASS` pick bass, JUNIOR `ITALO STRINGS` string pad, CEAZY `RAVE ORGAN` and
+CEAZY `ITALO LEAD` — each with sixteen one-bar patterns, their effects and mix, and a 128-bar full-length timeline — intro,
+groove, builds, drops with a piano breakdown, bridge and a resolving outro, about three minutes fifty-six seconds in A minor
+— with automation and clip envelopes.
+**Canon in D** is a sixth full-rack arranged song: a public-domain orchestration of Johann Pachelbel's *Canon in D* (1680)
+at 72 BPM with five devices — CORGY `SOLO PIANO`, JUNIOR `VIOLINS`, CORGY `STRINGS`, TEXZY `HORNS` and SAMPLER `CELLO` —
+each with sixteen one-bar patterns, their effects and mix, and a 64-bar full-length timeline — intro, statement,
+counterpoint, climax and cadence, about three minutes thirty-three seconds in D major over the D | A | Bm | F#m | G | D | G | A
+progression — with automation and clip envelopes.
+**Bristol Rain** is a seventh full-rack arranged song: an 84 BPM trip-hop song in the spirit of Portishead and Massive Attack
+with five devices — a CHOPPER on the factory `boom-bap-86` break, TEXZY `DARK BASS`, CORGY `TRIP KEYS`, JUNIOR
+`DARK STRINGS` and CEAZY `EERIE LEAD` — each with sixteen one-bar patterns, their effects and mix, and a 96-bar full-length
+timeline — intro, verses, choruses, breakdown, bridge/build and a resolving outro, about four minutes thirty-four seconds in
+D minor — with automation and clip envelopes.
+**Velvet Soul** is an eighth full-rack arranged song: a 105 BPM smooth soul song in the spirit of Marvin Gaye's "Let's Get
+It On" with six devices — DRUMS `SOUL DRUMS` on the `Acoustic` kit, JUNIOR `SOUL BASS`, CORGY `SOUL KEYS`, JUNIOR
+`SOUL STRINGS`, CEAZY `CLAVINET` and TEXZY `HORNS` — each with sixteen one-bar patterns, their effects and mix, and a 96-bar
+full-length timeline — intro, verses, choruses, breakdown, build, final chorus and a resolving outro, about three minutes
+thirty-nine seconds in Eb major — with automation and clip envelopes.
+**Made to Love** is a ninth full-rack arranged song: a 112 BPM upbeat Motown song in the spirit of Stevie Wonder's "I Was
+Made to Love Her" with six devices — DRUMS `MOTOWN DRUMS` on the `Acoustic` kit, JUNIOR `MOTOWN BASS`, CORGY `MOTOWN`,
+CEAZY `MOTOWN CLAV`, TEXZY `MOTOWN HORNS` and JUNIOR `MOTOWN STRINGS` — each with sixteen one-bar patterns, their effects and
+mix, and a 96-bar full-length timeline — intro, verses, choruses, a horn-and-string feature, build, final chorus and a
+resolving outro, about three minutes twenty-six seconds in D major — with automation and clip envelopes.
 Clicking a row loads it as a
 **new** song: named `New song`, not yet on disk — its name sits in amber until you save it, which is how the face says "not yet
 written". A sketch loads its line and patch into the selected machine; Feeling Love loads its whole rack and timeline as that
 new song and selects the `SONG` source; Stay loads its whole rack and timeline as that new song and selects the `SONG` source
 as well; Bookem loads its whole rack and timeline as that new song and selects the `SONG` source; Tabla Trance loads its
-whole rack and timeline as that new song and selects the `SONG` source too, so pick any of the four on any face except a drum
-machine and press `PLAY` to hear the full arrangement.
+whole rack and timeline as that new song and selects the `SONG` source too; Italo Rave loads its whole rack and timeline as
+that new song and selects the `SONG` source; Canon in D loads its whole rack and timeline as that new song and selects the
+`SONG` source; Bristol Rain loads its whole rack and timeline as that new song and selects the `SONG` source; Velvet Soul
+loads its whole rack and timeline as that new song and selects the `SONG` source; Made to Love loads its whole rack and
+timeline as that new song and selects the `SONG` source as well, so pick any of the nine on any face except a drum machine
+and press `PLAY` to hear the full arrangement.
 
-On a drum machine the same eleven rows load that demo's **drum bank** instead: eight grooves into `A1` to `A8`, at the demo's
+On a drum machine the same sixteen rows load that demo's **drum bank** instead: eight grooves into `A1` to `A8`, at the demo's
 shuffle and the tempo the session already has, with that machine's kit and the session's name left exactly as they were. The
 tempo is the whole rack's — one cell, every machine on it — so loading a bank leaves it alone and the 303s beside it stay
 where they were. A drum bank is patterns, not a song — nothing is renamed and no sound is loaded with it.
 On a **PolySampler** a sketch row loads that demo's line and bank, converting its patterns into notes so the roll opens on the
-phrase rather than silence ([`27-the-poly-sampler`](27-the-poly-sampler.md)); Feeling Love, Stay, Bookem and Tabla Trance take
-the whole-rack path instead.
+phrase rather than silence ([`27-the-poly-sampler`](27-the-poly-sampler.md)); Feeling Love, Stay, Bookem, Tabla Trance, Italo
+Rave, Canon in D, Bristol Rain, Velvet Soul and Made to Love take the whole-rack path instead.
 A save keeps every machine in the rack ([`18-a-rack-of-devices`](18-a-rack-of-devices.md)), so a drum machine's grooves are kept
 whichever cell it sits in. [`22-the-drum-machine`](22-the-drum-machine.md) is the drum machine's own page, its grid and its kits.
 

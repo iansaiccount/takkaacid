@@ -1340,42 +1340,81 @@ for fact in \
 done
 gone 'song timeline' "the guide calls the timeline view the song timeline"
 gone_re 'Song face|song face|song view|Song view' "the guide calls the timeline view the song face or song view"
-# Phase 69: Feeling Love, Stay, Bookem and Tabla Trance are the four full-rack arranged songs. The guide must keep
-# naming all four, counting eleven demos and describing each whole-rack/timeline load, the Bookem and Tabla Trance
-# facts (tempos, bars, device counts, durations, breaks and CORGY presets) and the drum/PolySampler paths; the gone
-# guards keep the retired seven-, eight-, nine- and ten-demo (and stale seventeen-demo) counts out.
+# Phase 69: nine full-rack arranged songs join the seven single-machine sketches — sixteen demos in all. The guide
+# must keep naming all sixteen and all nine arranged songs, describing each full song's tempo, bar count, device
+# count, key, devices/presets and duration, the whole-rack/timeline loads and the drum/PolySampler paths, plus the
+# 41-program CORGY starter bank and its five new showcases; the gone guards keep the retired seven-, eight-, nine-,
+# ten- and eleven-demo counts and old wording out.
 for fact in \
-  'eleven demo songs to start from' \
-  'then the eleven demos' \
-  'the eleven that ship inside the app' \
+  'sixteen demo songs to start from' \
+  'then the sixteen demos' \
+  'the sixteen that ship inside the app' \
   'Feeling Love' \
   'Stay' \
   'Bookem' \
   'Tabla Trance' \
+  'Italo Rave' \
+  'Canon in D' \
+  'Bristol Rain' \
+  'Velvet Soul' \
+  'Made to Love' \
   'five devices' \
   'six devices' \
   'sixteen one-bar patterns' \
   '160-bar full-length timeline' \
   '128-bar full-length timeline' \
+  '96-bar full-length timeline' \
+  '64-bar full-length timeline' \
   'about five minutes' \
   'about three minutes forty-one seconds' \
   'about three minutes fifty-three seconds' \
+  'about three minutes fifty-six seconds' \
+  'about three minutes thirty-three seconds' \
+  'about four minutes thirty-four seconds' \
+  'about three minutes thirty-nine seconds' \
+  'about three minutes twenty-six seconds' \
   'a 174 BPM atmospheric drum and bass song with five devices — a CHOPPER on the factory `dnb-174` break' \
   'a 132 BPM Indian-fusion song with six devices — the CORGY `TABLA BAY`, `TABLA DAY`, `SITAR` and `TANPURA` presets, TEXZY sub bass and a CHOPPER on the factory `indian-slope` break' \
+  'a 130 BPM early-90s Italo piano house song with six devices — a 909 drum kit, the CORGY `RAVE PIANO` voice, TEXZY `ITALO BASS` pick bass, JUNIOR `ITALO STRINGS` string pad, CEAZY `RAVE ORGAN` and CEAZY `ITALO LEAD`' \
+  'a public-domain orchestration of Johann Pachelbel' \
+  'at 72 BPM with five devices — CORGY `SOLO PIANO`, JUNIOR `VIOLINS`, CORGY `STRINGS`, TEXZY `HORNS` and SAMPLER `CELLO`' \
+  'an 84 BPM trip-hop song in the spirit of Portishead and Massive Attack with five devices — a CHOPPER on the factory `boom-bap-86` break, TEXZY `DARK BASS`, CORGY `TRIP KEYS`, JUNIOR `DARK STRINGS` and CEAZY `EERIE LEAD`' \
+  'a 105 BPM smooth soul song in the spirit of Marvin Gaye' \
+  'with six devices — DRUMS `SOUL DRUMS` on the `Acoustic` kit, JUNIOR `SOUL BASS`, CORGY `SOUL KEYS`, JUNIOR `SOUL STRINGS`, CEAZY `CLAVINET` and TEXZY `HORNS`' \
+  'a 112 BPM upbeat Motown song in the spirit of Stevie Wonder' \
+  'with six devices — DRUMS `MOTOWN DRUMS` on the `Acoustic` kit, JUNIOR `MOTOWN BASS`, CORGY `MOTOWN`, CEAZY `MOTOWN CLAV`, TEXZY `MOTOWN HORNS` and JUNIOR `MOTOWN STRINGS`' \
+  'in A minor' \
+  'in D minor' \
+  'in Eb major' \
+  'in D major' \
   '174 BPM atmospheric drum and bass song' \
   '132 BPM Indian-fusion song' \
   'dnb-174' \
   'indian-slope' \
+  'boom-bap-86' \
+  '909 drum kit' \
   'Feeling Love loads its whole rack and timeline as that new song' \
   'Stay loads its whole rack and timeline as that new song' \
   'Bookem loads its whole rack and timeline as that new song' \
   'Tabla Trance loads its whole rack and timeline as that new song' \
-  'Feeling Love, Stay, Bookem and Tabla Trance take the whole-rack path instead' \
+  'Italo Rave loads its whole rack and timeline as that new song' \
+  'Canon in D loads its whole rack and timeline as that new song' \
+  'Bristol Rain loads its whole rack and timeline as that new song' \
+  'Velvet Soul loads its whole rack and timeline as that new song' \
+  'Made to Love loads its whole rack and timeline as that new song' \
+  'pick any of the nine on any face except a drum machine' \
+  'Feeling Love, Stay, Bookem, Tabla Trance, Italo Rave, Canon in D, Bristol Rain, Velvet Soul and Made to Love take the whole-rack path instead' \
   'about three minutes forty-two seconds' \
   '104 BPM in B Dorian' \
   'funk bass, funky drums, clavinet, Rhodes and horn section' \
-  'the same eleven rows' \
-  'the same eleven demo names'; do
+  'the same sixteen rows' \
+  'the same sixteen demo names' \
+  'self-authored 41-program starter bank' \
+  '`RAVE PIANO`' \
+  '`SOLO PIANO`' \
+  '`TRIP KEYS`' \
+  '`SOUL KEYS`' \
+  '`MOTOWN`'; do
   grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
 done
 gone 'seven demo' "the guide still counts seven demos"
@@ -1399,5 +1438,13 @@ gone 'the ten that ship' "the guide still counts ten demos"
 gone 'same ten rows' "the guide still counts ten demo rows"
 gone 'same ten demo names' "the guide still counts ten demo names"
 gone 'one of the ten' "the guide still counts ten demos"
+gone 'eleven demo' "the guide still counts eleven demos"
+gone 'then the eleven demos' "the guide still counts eleven demos"
+gone 'the eleven that ship' "the guide still counts eleven demos"
+gone 'same eleven rows' "the guide still counts eleven demo rows"
+gone 'same eleven demo names' "the guide still counts eleven demo names"
+gone 'one of the eleven' "the guide still counts eleven demos"
+gone 'pick any of the four' "the guide counts only four full-rack songs"
+gone 'Feeling Love, Stay, Bookem and Tabla Trance take the whole-rack path instead' "the guide lists only four full-rack songs"
 gone 'seventeen' "the guide counts a stale seventeen"
 echo "guide: ok"

@@ -445,17 +445,28 @@ the mixed faces and anything that reads badly are this project's. What a theme i
 
 ## Demo songs and saving
 
-Eleven demos ship inside the binary — **Slow Acid**, **Hard Techno Acid**, **Blues**, **Rock**, **Funk**, **Acid Jazz** (on
-the `1/8T` triplet grid), **Fast Acid** (on the `1/32` grid), **Feeling Love**, **Stay**, **Bookem** and **Tabla Trance**.
+Sixteen demos ship inside the binary — **Slow Acid**, **Hard Techno Acid**, **Blues**, **Rock**, **Funk**, **Acid Jazz** (on
+the `1/8T` triplet grid), **Fast Acid** (on the `1/32` grid), **Feeling Love**, **Stay**, **Bookem**, **Tabla Trance**,
+**Italo Rave**, **Canon in D**, **Bristol Rain**, **Velvet Soul** and **Made to Love**.
 The first seven are single-machine
-sketches, each a patch, a bank of eight variations of its line and its own eight-pattern drum bank; **Feeling Love** is a
-full-rack arranged song with five devices, effects, a 160-bar (about five-minute) timeline and automation, **Stay** is a
-second full-rack arranged song: five devices, effects and a 96-bar (about three minutes forty-two seconds) B Dorian
-funk/soul timeline at 104 BPM, **Bookem** is a third full-rack arranged song: five devices, effects and a 160-bar (about
-three minutes forty-one seconds) E-minor atmospheric drum and bass timeline at 174 BPM on the CHOPPER's factory `dnb-174`
-break, and **Tabla Trance** is a fourth full-rack arranged song: six devices (the CORGY `TABLA BAY`, `TABLA DAY`, `SITAR`
-and `TANPURA` presets, TEXZY sub bass and the CHOPPER's factory `indian-slope` break), effects and a 128-bar (about three
-minutes fifty-three seconds) D Indian-fusion timeline at 132 BPM. They are read-only, and
+sketches, each a patch, a bank of eight variations of its line and its own eight-pattern drum bank; the other nine are
+full-rack arranged songs with effects and automation: **Feeling Love** (five devices, a 160-bar about five-minute C-minor
+timeline at 126 BPM), **Stay** (five devices, a 96-bar about three minutes forty-two seconds B Dorian funk/soul timeline at
+104 BPM), **Bookem** (five devices, a 160-bar about three minutes forty-one seconds E-minor atmospheric drum and bass
+timeline at 174 BPM on the CHOPPER's factory `dnb-174` break), **Tabla Trance** (six devices — the CORGY `TABLA BAY`,
+`TABLA DAY`, `SITAR` and `TANPURA` presets, TEXZY sub bass and the CHOPPER's factory `indian-slope` break — and a 128-bar
+about three minutes fifty-three seconds D Indian-fusion timeline at 132 BPM), **Italo Rave** (six devices — a 909 drum kit,
+CORGY `RAVE PIANO`, TEXZY `ITALO BASS`, JUNIOR `ITALO STRINGS`, CEAZY `RAVE ORGAN` and `ITALO LEAD` — and a 128-bar about
+three minutes fifty-six seconds A-minor early-90s Italo piano house timeline at 130 BPM), **Canon in D** (five devices —
+CORGY `SOLO PIANO`, JUNIOR `VIOLINS`, CORGY `STRINGS`, TEXZY `HORNS` and SAMPLER `CELLO` — and a 64-bar about three minutes
+thirty-three seconds D-major public-domain Pachelbel *Canon in D* arrangement at 72 BPM), **Bristol Rain** (five devices — a
+CHOPPER on the factory `boom-bap-86` break, TEXZY `DARK BASS`, CORGY `TRIP KEYS`, JUNIOR `DARK STRINGS` and CEAZY
+`EERIE LEAD` — and a 96-bar about four minutes thirty-four seconds D-minor trip-hop timeline at 84 BPM), **Velvet Soul**
+(six devices — DRUMS `SOUL DRUMS` on the `Acoustic` kit, JUNIOR `SOUL BASS`, CORGY `SOUL KEYS`, JUNIOR `SOUL STRINGS`,
+CEAZY `CLAVINET` and TEXZY `HORNS` — and a 96-bar about three minutes thirty-nine seconds Eb-major smooth soul timeline at
+105 BPM) and **Made to Love** (six devices — DRUMS `MOTOWN DRUMS` on the `Acoustic` kit, JUNIOR `MOTOWN BASS`, CORGY
+`MOTOWN`, CEAZY `MOTOWN CLAV`, TEXZY `MOTOWN HORNS` and JUNIOR `MOTOWN STRINGS` — and a 96-bar about three minutes
+twenty-six seconds D-major upbeat Motown timeline at 112 BPM). They are read-only, and
 picking one on a non-drum face loads it as a new song called "New song", unsaved (on a drum machine it loads that demo's drum bank). Saving is manual by
 default: `SAVE` writes, and the name is amber while the session is unsaved and plain silk once it
 is on disk; a name that has changed writes a new file rather than moving the old one.

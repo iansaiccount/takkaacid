@@ -265,4 +265,5 @@ this plan.
   `Xvfb :172` were killed by exact PID and `pgrep` confirmed no `takka-acid` or `Xvfb` remained.
 - Task 4 gates: `cargo nextest run --workspace` 3206 passed, 1 skipped; `cargo clippy --workspace --all-targets -- -D
   warnings` clean; `cargo fmt --check` clean; `./docs/guide/check.sh` `guide: ok`. No generated WAVs or temporary files
-  are tracked. Independent review is not yet run and is the remaining Task 4 item.
+  are tracked. Independent review is covered together with 69.05 under 69.05 Task 7 (independent read-only branch review
+  across 69.04/69.05, pending supervisor dispatch).
