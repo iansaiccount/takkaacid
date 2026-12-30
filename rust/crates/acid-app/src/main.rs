@@ -1449,7 +1449,7 @@ impl TakkaApp {
                 }
                 panel_ui::banks::Request::Load(name) => self.load_song_now(&dir, &name),
                 panel_ui::banks::Request::LoadDemo(index) => {
-                    // The five rows are the demos' own names on either face, so what a row *does* is the device's kind —
+                    // The eight rows are the demos' own names on either face, so what a row *does* is the device's kind —
                     // the one question `Device::kind` answers. Written out, so a third machine has to decide here.
                     match self.rack.device().kind() {
                         // A sampler plays the same `Pattern` a 303 does, so a demo song lands in it exactly as it lands in an
@@ -1474,7 +1474,7 @@ impl TakkaApp {
                                 if demo.is_full_song() {
                                     // A full song is the whole rack and its timeline: the document replaces the machines,
                                     // the rack mix, the performance map and the arrangement in one load.
-                                    self.rack.replace_from_saved(&demo.state);
+                                    demo.load_into(&mut self.rack);
                                     // The panel pointed into a rack that is gone: close the card and take slot 0.
                                     self.panel.close_device_card();
                                     panel_ui::pattern_swap::adopt(

@@ -56,9 +56,11 @@ current behaviour. `demo_render` gains an arranged-song render path for ear chec
   - On a `Drums` device: keep the existing behaviour — load the demo's drum bank into that machine; this matches the
     card's `grid` guard.
   - On every other device: if the demo is a full song, replace the whole rack with `rack.replace_from_saved(&demo.state)`
-    (which restores devices, global mix, performance and arrangement), adopt/clear panel state as a new unsaved song,
-    load wanted kits, reset the song runtime through `after_document_load`, and keep the existing "New song" naming and
-    dirty flag. Old demos keep the existing single-device `apply_saved` path.
+  - On every other device: if the demo is a full song, `Demo::load_into` replaces the whole rack from `demo.state`
+    and selects `PlaybackSource::Song`, so the arrangement is what `PLAY` runs; `main` closes the device card, adopts
+    and clears panel state as a new unsaved song, loads wanted kits, resets the song runtime through
+    `after_document_load`, and keeps the existing "New song" naming and dirty flag. Old demos keep the existing
+    single-device `apply_saved` path.
 - `load_drum_bank` uses the Drums device's shuffle when the demo has one, falling back to the old `devices[0].swing` so
   the existing demos are byte-for-byte unchanged.
 
@@ -82,11 +84,11 @@ current behaviour. `demo_render` gains an arranged-song render path for ear chec
 - Every device has eight distinct audible one-bar patterns in its bank; the arrangement references bank slots through
   linked `ClipRef::Bank` placements. `Arrangement::tidy` order places lanes as devices 1..5.
 - 16-bar form (0-based bars):
-  - 0–1 intro: drums + bass enter;
-  - 2–3 pad/toms build;
-  - 4–7 groove A: full drums, bass, strings and organ;
-  - 8–11 peak/chorus: arpeggio enters, brighter filters and delay/reverb sends;
-  - 12–13 breakdown: drums drop out/kick-only, pad and arp carry;
+  - 0–1 intro: drums and bass enter with sparse high arpeggio answering figures;
+  - 2–3 build: strings/organ join the progression while the drums add a closed-hat lift;
+  - 4–7 groove A: full drums, bass, strings, organ and full 16th-note arpeggios;
+  - 8–11 peak/chorus: brighter filters, shaker/crash lift and swelling delay/reverb sends;
+  - 12–13 breakdown: drums drop to kick-only, pad and arp carry;
   - 14–15 turnaround: full groove returns with fills and a closing filter/master gesture.
 - Effects and mix (using existing `SavedSlot`/`Mix`/`GlobalMix`):
   - acid: subtle `DRIVE` insert or compressor, dry-ish centre, small global send;
@@ -174,13 +176,13 @@ current behaviour. `demo_render` gains an arranged-song render path for ear chec
 - Produces: eighth demo `Feeling Love` with five device states, five eight-pattern banks, effects, 16-bar
   `Arrangement` with linked placements, song automation lanes, one clip envelope, and drum bank.
 
-- [ ] **Step 1: Write a failing data test** naming Feeling Love and asserting the full-song shape (five devices, 16
+- [x] **Step 1: Write a failing data test** naming Feeling Love and asserting the full-song shape (five devices, 16
   bars, effects on, automation non-empty, every used pattern audible, all bank patterns distinct/audible).
-- [ ] **Step 2: Author the pattern/bank tables** for Acid bass, Drums, Junior strings, Texzy arpeggio and Ceazy organ,
+- [x] **Step 2: Author the pattern/bank tables** for Acid bass, Drums, Junior strings, Texzy arpeggio and Ceazy organ,
   with helper functions for step lines, drum bars and polyphonic note chords/arpeggios (no duplicated hand-kept lists).
-- [ ] **Step 3: Build the `SavedState`**: device patches/names/kits, levels/pans, effect slots, rack mix, arrangement
+- [x] **Step 3: Build the `SavedState`**: device patches/names/kits, levels/pans, effect slots, rack mix, arrangement
   placements, automation lanes and clip envelopes; run `persist::sanitize` on the document before returning it.
-- [ ] **Step 4: Update demo name/index tests** and run targeted tests plus the full workspace gates.**
+- [x] **Step 4: Update demo name/index tests** and run targeted tests plus the full workspace gates.**
 
 ### Task 3: Full-song audio render, ear check and level/audibility tests
 
@@ -194,12 +196,12 @@ current behaviour. `demo_render` gains an arranged-song render path for ear chec
 - Consumes: `render_song`, `Demo::is_full_song`, factory kit/patch fill functions.
 - Produces: arranged WAV for Feeling Love, 16-bar audibility/render assertions; seven old sketch level pins unchanged.
 
-- [ ] **Step 1: Add the failing full-song render assertion** (16 bars, finite samples, audible bars, no clipping).
-- [ ] **Step 2: Implement the arranged render path** and make the earcheck example branch between sketches and full
+- [x] **Step 1: Add the failing full-song render assertion** (16 bars, finite samples, audible bars, no clipping).
+- [x] **Step 2: Implement the arranged render path** and make the earcheck example branch between sketches and full
   songs.
-- [ ] **Step 3: Run render tests and listen/measure the WAV** (write to `rust/earcheck/demos/<stem>-song.wav`); adjust
+- [x] **Step 3: Run render tests and listen/measure the WAV** (write to `rust/earcheck/demos/<stem>-song.wav`); adjust
   mix/levels only inside the song data if a bar is silent or overly hot.
-- [ ] **Step 4: Run all workspace gates.**
+- [x] **Step 4: Run all workspace gates.**
 
 ### Task 4: Update the guide, its fact checks, and create the song-creation skill
 
@@ -214,11 +216,11 @@ current behaviour. `demo_render` gains an arranged-song render path for ear chec
 - Produces: guide statements describing eight demos and Feeling Love's full-song load; pinned facts in `check.sh`; a
   reusable project skill for authoring later classic demo songs.
 
-- [ ] **Step 1: Write/update guide facts first** (the book must name Feeling Love and explain its full-rack/timeline
+- [x] **Step 1: Write/update guide facts first** (the book must name Feeling Love and explain its full-rack/timeline
   behaviour), and add the pinned fact(s) to `docs/guide/check.sh`.
-- [ ] **Step 2: Create `.agents/skills/takkaacid-song/SKILL.md`** with frontmatter and a concise workflow referencing
+- [x] **Step 2: Create `.agents/skills/takkaacid-song/SKILL.md`** with frontmatter and a concise workflow referencing
   the real catalogues and this round's tests/earcheck/gates.
-- [ ] **Step 3: Run `./docs/guide/check.sh` and all cargo gates; record no-screenshot rationale and results in
+- [x] **Step 3: Run `./docs/guide/check.sh` and all cargo gates; record no-screenshot rationale and results in
   `## Progress`.**
 
 ## Non-goals
@@ -297,9 +299,9 @@ current behaviour. `demo_render` gains an arranged-song render path for ear chec
   - Updated `docs/guide/src/01-what-it-is.md` (eight demo songs), `docs/guide/src/12-songs-and-demos.md` (eight demos;
     Feeling Love described as a five-device full-rack arranged song with effects, a sixteen-bar timeline, automation
     and a clip envelope; sketches load their line/patch into the selected machine while Feeling Love loads the whole
-    rack and timeline as `New song` on non-drums faces; drum-machine, PolySampler and `New song` wording kept true) and
+    rack and timeline as `New song` on non-drums faces and selects the `SONG` source; drum-machine, PolySampler and `New song` wording kept true) and
     `docs/guide/src/22-the-drum-machine.md` (the same eight demo names under `DEMOS`, including Feeling Love). Also
-    updated the stale seven-demo summary in `README.md` (documentation only, no book page/screenshot changed).
+    updated the stale seven-demo summary in `README.md` (documentation only; the book's demo-list picture was retaken for phase 69).
   - Added Phase 69 pins to `docs/guide/check.sh`: positive facts for eight demos, `Feeling Love`, five devices, the
     sixteen-bar timeline and the whole-rack/timeline load, plus `gone` guards for the retired seven-demo count and
     wording. `./docs/guide/check.sh` green (`guide: ok`).
@@ -308,6 +310,29 @@ current behaviour. `demo_render` gains an arranged-song render path for ear chec
     selection, banks/patterns/arrangement/automation/clip envelopes, tests and ear check, guide/`check.sh` updates,
     gates, process cleanup and commit/PR rules; it links this plan as the worked example and records that no external
     audio/copyright assets are added without clearance.
-  - No screenshot was needed: no UI layout, control or card geometry changed; only demo content/docs did.
+  - Screenshot retaken for phase 69: adding the eighth demo row changed the content of `banks-card.png` even though no
+    layout changed; it was retaken on a fresh `TAKKA_ACID_DATA_DIR` following the Xvfb/2× recipe, and `img/README.md`
+    records the session and row. The initial "no screenshot needed" note was wrong because the picture shows the demo list.
   - Gates: `cargo nextest run --workspace` (3179 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D
     warnings`, `cargo fmt --check` green; `./docs/guide/check.sh` green.
+
+- [x] Review findings addressed on the branch (independent read-only reviewer):
+  - **P1 stale `banks-card.png`:** retaken on fresh `Xvfb :169` / `TAKKA_ACID_DATA_DIR=/tmp/takka-guide-69-banks`
+    showing all eight demo rows including Feeling Love; `docs/guide/src/img/README.md` records the session and updated
+    `img/banks-card.png` row; Progress screenshot note corrected.
+  - **P1 full-song load path coverage:** `Demo::load_into` now owns the `replace_from_saved` + `PlaybackSource::Song`
+    load, `main` uses it, and `tests/demo_levels.rs::feeling_love_loads_as_a_five_machine_sixteen_bar_song` asserts the
+    actual Feeling Love state through loading: 126 BPM, `SONG` source, five devices/names, five lanes, 16 bars,
+    automation, bass clip envelope, and drum-bank load keeping tempo. The synthetic loader test stays for the seam.
+  - **P2 EAR_TESTING:** updated the demo section for eight demos, Feeling Love's arranged WAV and `New song`/`SONG`
+    load behaviour, the 22-file earcheck output, the per-song pin, and the sketch/vs/full-song distinction.
+  - **P2 guide playback wording:** `12-songs-and-demos.md` now says the full-song demo selects `SONG`, so `PLAY` runs
+    the timeline; `Demo::load_into` implements that.
+  - **P2 stale comments/names:** updated `main.rs` row comment, `ui/banks.rs` demo counts, `demo.rs` top/drum-bank
+    comments, and renamed the sketch level test to `every_sketch_renders_three_audible_takes_of_eight_bars`.
+  - **P2 blueprint/actual form:** plan form text now matches the authored drums/arp entry (closed-hat lift, sparse arp
+    from intro, full arps from groove A).
+  - **P2 skill screenshot/loader rules:** `.agents/skills/takkaacid-song/SKILL.md` now retakes a picture when content
+    changes (e.g. a new demo row) and requires the loader-test coverage added above.
+  - **P2 plan/tests:** Task 2–4 checkboxes marked done; the Feeling Love render test keeps per-bar audibility and the
+    loader test now exercises the real demo rather than only a fixture.

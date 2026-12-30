@@ -106,9 +106,11 @@ keep one mapping per question. Any `pub fn` you add needs a caller (tests count)
   `arrangement.end_bar()`, finite samples, peak at or below `acid_core::limiter::CEILING`,
   every occupied bar above `demo_render::AUDIBLE_RMS`, the whole take not silent. Keep the
   seven sketches' three-take level pins unchanged.
-- `rust/crates/acid-app/tests/songs_live.rs` / loader tests: prove how the demo loads (full song
-  replaces the rack and timeline on non-drums faces as `New song`; a drum machine loads the drum
-  bank without changing tempo or kit).
+- `rust/crates/acid-app/src/demo.rs` / `tests/demo_levels.rs` loader tests: prove how the demo loads — a
+  full song uses `Demo::load_into` (`Rack::replace_from_saved` plus `PlaybackSource::Song`) so its five
+  devices, effects, sixteen-bar arrangement, automation, clip envelopes and timeline source return; a drum
+  machine loads the drum bank without changing tempo or kit, and the `New song`/file-null/dirty state stays
+  covered on the loader path.
 - Ear check (from `rust/`):
   ```bash
   cargo run --release -p acid-app --example earcheck-demos
@@ -131,8 +133,9 @@ Functionality is documented before it is pushed:
   name, demo count, full-song description) and `gone`/`gone_re` guards for the retired count or
   wording. Read the existing `flat` convention: positive pins grep the flattened book, `gone`
   is the negative guard. Avoid brittle wording the guide does not literally say.
-- Screenshots only if the UI/layout actually changed; if not, record "no screenshot needed" in
-  the plan's `## Progress`. When retaking, follow `docs/guide/src/img/README.md` and the Xvfb
+- Screenshots: retake a picture whenever the UI/layout **or the content that picture shows** changes — for
+  example, adding a demo row changes `banks-card.png` even with no layout change. If nothing visible changes, record
+  "no screenshot needed" in the plan's `## Progress`. When retaking, follow `docs/guide/src/img/README.md` and the Xvfb
   procedure in `AGENTS.md`, then kill the exact app and Xvfb processes.
 
 ## 7. Gates, cleanup and commit

@@ -14,6 +14,7 @@ use acid_app::demo;
 use acid_app::demo_render::{self, LEVEL_RMS, LEVEL_TOLERANCE_DB};
 use acid_app::device::{DeviceKind, Rack};
 use acid_app::persist;
+use acid_app::song::PlaybackSource;
 use acid_core::bank::PatternBank;
 use acid_core::drums::Drum;
 use acid_core::pattern::{Grid, PATTERN_SLOTS, Pattern, Step};
@@ -48,7 +49,7 @@ fn for_each_sketch(f: impl Fn(&demo::Demo) + Sync) {
 }
 
 #[test]
-fn every_demo_renders_three_audible_takes_of_eight_bars() {
+fn every_sketch_renders_three_audible_takes_of_eight_bars() {
     assert_eq!(
         demo::songs().len(),
         8,
@@ -300,6 +301,84 @@ fn a_full_song_loaded_from_its_demo_restores_devices_and_arrangement() {
         );
     }
     assert_eq!(*rack.devices()[1].bank.get(0), drum_bar());
+}
+
+#[test]
+fn feeling_love_loads_as_a_five_machine_sixteen_bar_song() {
+    let demo = demo::songs()
+        .into_iter()
+        .nth(7)
+        .expect("Feeling Love is the eighth demo");
+    assert!(demo.is_full_song(), "Feeling Love is a full song");
+
+    let mut rack = Rack::from_saved(&persist::SavedState::default());
+    demo.load_into(&mut rack);
+
+    assert_eq!(rack.tempo_bpm(), 126.0);
+    assert_eq!(
+        rack.song_runtime().source(),
+        PlaybackSource::Song,
+        "loading the full-song demo selects the timeline source"
+    );
+    let kinds: Vec<DeviceKind> = rack.devices().iter().map(|device| device.kind()).collect();
+    assert_eq!(
+        kinds,
+        vec![
+            DeviceKind::Acid,
+            DeviceKind::Drums,
+            DeviceKind::Junior,
+            DeviceKind::Texzy,
+            DeviceKind::Ceazy,
+        ],
+        "the whole five-machine rack came back"
+    );
+    let names: Vec<&str> = rack
+        .devices()
+        .iter()
+        .map(|device| device.name.as_str())
+        .collect();
+    assert_eq!(
+        names,
+        vec![
+            "BASS PULSE",
+            "DISCO DRUMS",
+            "STRING PAD",
+            "GLASS ARP",
+            "ORGAN STAB",
+        ]
+    );
+    assert_eq!(
+        rack.arrangement().tracks.len(),
+        5,
+        "five timeline lanes came back"
+    );
+    assert_eq!(rack.arrangement().end_bar(), 16);
+    assert!(
+        !rack.arrangement().rack_automation.is_empty(),
+        "rack automation came back"
+    );
+    assert!(
+        rack.arrangement()
+            .tracks
+            .iter()
+            .all(|track| !track.automation.is_empty()),
+        "every device lane keeps its automation"
+    );
+    assert!(
+        !rack.devices()[0].clip_envelopes(0).is_empty(),
+        "the bass clip envelope came back"
+    );
+
+    let mut drum_rack = Rack::from_saved(&persist::SavedState::default());
+    drum_rack.add(DeviceKind::Drums).expect("room for drums");
+    drum_rack.select(1);
+    drum_rack.set_tempo_bpm(118.0);
+    assert_eq!(
+        demo::load_drum_bank(&mut drum_rack, 7),
+        Some("Feeling Love")
+    );
+    assert_eq!(drum_rack.tempo_bpm(), 118.0, "a drum bank keeps the tempo");
+    assert_eq!(*drum_rack.device().bank.get(0), demo.drums[0]);
 }
 
 #[test]

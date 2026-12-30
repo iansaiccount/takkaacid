@@ -1,8 +1,9 @@
 //! The demo songs: seven single-machine sketches and one full-rack arranged song, built into the binary.
 //!
-//! A song here is a bank of up to sixty-four one-bar patterns plus a patch, so a demo is one bank of eight variations of a
-//! genre's line and the knobs that make it sound like that genre. Nothing here touches the disk: the demos cannot be
-//! overwritten, and the card never lists them among the player's own files.
+//! A sketch is a bank of up to sixty-four one-bar patterns plus a patch — eight variations of a genre's line and the
+//! knobs that make it sound like that genre. A full song carries its own rack, mix, effects, banks, timeline and
+//! automation. Nothing here touches the disk: the demos cannot be overwritten, and the card never lists them among the
+//! player's own files.
 //!
 //! Two of the acid lines are transcriptions of the published one-bar TB-303 references at
 //! `acidvoice.com/midi_pattern_tb_303_x0xb0x.htm` (patterns 07 and 19), moved into this pitch model; the blues, rock and
@@ -40,6 +41,14 @@ impl Demo {
     /// having tracks is the one fact that separates the two loads.
     pub fn is_full_song(&self) -> bool {
         !self.state.arrangement.tracks.is_empty()
+    }
+
+    /// Load this demo's document into `rack` and select the timeline source, so PLAY runs the arrangement this full
+    /// song was written for rather than each device's selected bank slot.
+    pub fn load_into(&self, rack: &mut crate::device::Rack) {
+        rack.replace_from_saved(&self.state);
+        rack.song_runtime()
+            .set_source(crate::song::PlaybackSource::Song);
     }
 }
 
@@ -92,7 +101,7 @@ pub fn load_drum_bank(rack: &mut crate::device::Rack, index: usize) -> Option<&'
     Some(demo.name)
 }
 
-/// Put one demo's drum bank on the rack's selected drum machine: its eight banks and its shuffle.
+/// Put one demo's drum bank on the rack's selected drum machine: its eight patterns and its shuffle.
 fn apply_drum_bank(rack: &mut crate::device::Rack, demo: &Demo) {
     let device = rack.device_mut();
     device.load_bank(bank_of(&demo.drums));

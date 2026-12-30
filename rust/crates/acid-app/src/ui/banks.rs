@@ -29,7 +29,7 @@ pub struct Banks {
     /// documents of one name cannot share a guard. Deleting a file has no undo, so it takes two clicks.
     pub delete_armed: Option<String>,
     /// The demo banks built into the app, in their own order. They are not files, so they are never deleted or renamed —
-    /// and the seven names are the same on either face, because they are the same demos: a 303 loads the song, a drum
+    /// and the eight names are the same on either face, because they are the same demos: a 303 loads the song, a drum
     /// machine the groove it is played over.
     pub demos: Vec<String>,
     /// The row whose load has been clicked once while the session was unsaved: loading again replaces it. Replacing work
@@ -394,8 +394,8 @@ pub fn arm_key(kind: Kind, index: usize, name: &str) -> String {
 /// The one line an empty band draws: `NOTHING MATCHES` when a search is typed, and the chip's own sentence when it is not.
 ///
 /// Written out over `Filter` rather than defaulted, so a sixth chip has to decide what its emptiness says. `NO DEMOS YET` and
-/// `NOTHING HERE YET` are sentences the shipped app cannot reach — seven demos ship, so `DEMOS` always has rows and `ALL`
-/// always has seven — but a `_` arm is not an option and a panic is not an answer.
+/// `NOTHING HERE YET` are sentences the shipped app cannot reach — eight demos ship, so `DEMOS` always has rows and `ALL`
+/// always has eight — but a `_` arm is not an option and a panic is not an answer.
 pub fn empty_line(filter: Filter, searching: bool) -> &'static str {
     if searching {
         return "NOTHING MATCHES";

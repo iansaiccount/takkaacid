@@ -24,8 +24,9 @@ What you can judge here:
 - the attack is a pluck, not a flat drone, and the tone darkens as the note falls away (the filter envelope closing)
 - **STOP** is clean — no click, no stuck note — and **RUN** retriggers cleanly
 - a knob sweep, live: turn `CUT OFF` while a pattern runs and listen for zipper noise or a step
-- a demo from the card: its row applies to the machine the panel shows — the line onto a 303, the same demo's grooves onto a
-  drum machine — so with both in the rack it is the whole demo, and with one it is half of it
+- a demo from the card: a sketch row applies to the machine the panel shows — the line onto a 303, the same demo's
+  grooves onto a drum machine — while **Feeling Love** loads its whole five-device rack and sixteen-bar timeline on
+  any face except a drum machine, where the same row loads just its drum bank
 - a second device: the strip's `+` adds one, and the two play in time under one transport
 
 What this route still cannot give you is a fixed, repeatable take to compare against another: that is Route 2.
@@ -73,8 +74,11 @@ its neighbour, the filter is doing something you have not accounted for — that
 
 ## The demo songs, by ear
 
-Seven demos load from the card. Each is a line, a patch and its own eight drum patterns, and each arrives at its own
-tempo and shuffle — a demo left at another one's tempo is not the demo it is named after.
+Eight demos load from the card. The first seven are single-machine sketches — each a line, a patch and its own eight
+drum patterns, arriving at its own tempo and shuffle. **Feeling Love** is the full-rack arranged song: five devices
+(acid bass, disco drums, string pad, glass arp and organ stab), effects and mix, and a sixteen-bar C-minor timeline with
+automation and a clip envelope at 126 BPM. A sketch row on a non-drum face loads its line and patch into the selected
+machine; Feeling Love loads its whole rack and timeline as `New song` and selects the `SONG` playback source.
 
 | Demo | Grid | Steps | BPM | Shuffle | Listen for |
 |---|---|---|---|---|---|
@@ -85,25 +89,29 @@ tempo and shuffle — a demo left at another one's tempo is not the demo it is n
 | Funk | `1/16` | 16 | 104 | 0.12 | ghost notes and the kick around the beat |
 | Acid Jazz | `1/8T` | 12 | 140 | 0.0 | a walking line in threes over a ride on every quarter; the triplet grid *is* the swing, so the shuffle stays at zero |
 | Fast Acid | `1/32` | 32 | 152 | 0.0 | sixteenth slides broken by thirty-second rolls; kick on every eighth, hats on the odd thirty-seconds |
+| Feeling Love | `1/16` | 16 | 126 | 0.0 | five-machine disco arrangement: acid bass pulse, 909 four-on-the-floor, strings, glass arp and organ over Cm–Ab–Eb–Bb; the filter opens and sends swell through the timeline |
 
 The last two are the ones that show what a grid is for: twelve keys that are a bar of threes, thirty-two that are a bar
 twice as finely divided. A bar is a bar at every one of them, so the two demos keep time with the five above.
 
-**Three WAVs per demo, because a demo is two machines.** `cargo run --release -p acid-app --example earcheck-demos`
-writes `<demo>-line.wav`, `<demo>-drums.wav` and `<demo>-song.wav` — twenty-one files, each eight bars long at the demo's own
-tempo — so each half can be heard alone before the two are heard together:
+**Three WAVs per sketch, and one arranged take for Feeling Love.** `cargo run --release -p acid-app --example earcheck-demos`
+writes `<demo>-line.wav`, `<demo>-drums.wav` and `<demo>-song.wav` for each of the seven sketches — twenty-one files, each
+eight bars long at the demo's own tempo — plus `feeling-love-song.wav`, one sixteen-bar arranged take of the five-device rack
+at 126 BPM (twenty-two files in all):
 
 | File | What is in it | Judge |
 |---|---|---|
 | `<demo>-line.wav` | the 303 alone, on the demo's eight patterns of its bank, through `Engine::render` | the line: slides, accents, the filter sweep, the grid |
 | `<demo>-drums.wav` | the drum machine alone, on the demo's eight grooves and the factory kit a new machine opens on | the groove: the kick placement, the hats, the shuffle, the fill in `A4`/`A8` |
 | `<demo>-song.wav` | both machines through the mixer, which is what the demo sounds like when it is loaded | the mix: whether the drums sit under the line or on top of it |
+| `feeling-love-song.wav` | Feeling Love's five-device arranged rack, timeline and automation through the mixer | the intro, build, groove, peak, breakdown and turnaround; every bar audible, all five machines present and no bar at the limiter ceiling |
 
-The three come from one render path (`demo_render`), which `tests/demo_levels.rs` measures too. What that test holds is narrower
-than what the example prints: the line's level is pinned to a band and every bar of every take must be audible, while the drum and
-song levels below are printed and quoted here without an assertion.
+All these takes come from one render path (`demo_render`), which `tests/demo_levels.rs` measures too. What that test holds is
+narrower than what the example prints: each sketch line's level is pinned to a band and every bar of every sketch take must be
+audible; Feeling Love's sixteen arranged bars must all be audible below the limiter ceiling; while the sketch drum and song
+levels below are printed and quoted here without an assertion.
 
-**Seven demos, one level — for the line.** Measured over each whole line take: Slow Acid 0.0704, Hard Techno Acid 0.0696, Blues
+**Seven sketch lines, one level.** Measured over each whole line take: Slow Acid 0.0704, Hard Techno Acid 0.0696, Blues
 0.0699, Rock 0.0691, Funk 0.0703, Acid Jazz 0.0707, Fast Acid 0.0700 — all inside 1.5 dB, and `tests/demo_levels.rs` fails when
 one is not. A sparser line and a quieter mix are different things: the line's level is pinned, so a demo whose line has more gaps
 (Fast Acid's thirty-seconds) is not "quieter by nature" — before this was pinned, Acid Jazz sat 11.7 dB above the pack because it

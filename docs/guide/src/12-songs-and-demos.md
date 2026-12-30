@@ -84,7 +84,8 @@ five devices — acid bass, disco drums, string pad, glass arp and organ stab �
 and mix, and a sixteen-bar timeline with automation and a clip envelope, at 126 BPM in C minor. Clicking a row loads it as a
 **new** song: named `New song`, not yet on disk — its name sits in amber until you save it, which is how the face says "not yet
 written". A sketch loads its line and patch into the selected machine; Feeling Love loads its whole rack and timeline as that
-new song, so pick it on any face except a drum machine to hear the full arrangement.
+new song and selects the `SONG` source, so pick it on any face except a drum machine and press `PLAY` to hear the full
+arrangement.
 
 On a drum machine the same eight rows load that demo's **drum bank** instead: eight grooves into `A1` to `A8`, at the demo's
 shuffle and the tempo the session already has, with that machine's kit and the session's name left exactly as they were. The
