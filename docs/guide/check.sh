@@ -1199,13 +1199,14 @@ gone 'CEAZY controls are learnable' "the guide claims CEAZY controls are learnab
 gone 'CEAZY-specific controls are learnable' "the guide claims CEAZY-specific controls are learnable"
 
 # Phase 64: the CORGY is the eleventh device kind — an M1-inspired PCM workstation voice with two oscillators,
-# single 16 / double 8 voices, a non-resonant VDF, 6-stage EGs, pitch/VDF MGs, a self-authored TakkaCorgy 36-program
+# single 16 / double 8 voices, a non-resonant VDF, 6-stage EGs, pitch/VDF MGs, a self-authored TakkaCorgy 41-program
 # bank and a hybrid self-authored + CC0 sample bank (CREDITS, no Korg ROM/factory data), and M1 program SysEx import
 # (0x40/0x4C/0x50, 7-in-8 packing, unique fallback names). The chord-face count moved from six to seven, MIDI learn
 # for the Corgy-specific controls is deferred, save version 58 carries its bank and voice, and the gone guards keep
 # the retired six-face, ten-kind, learnable and Korg-factory claims out.
 for corgy in '`CORGY`' 'eleventh kind of device' '`CORGY INIT`' '`CORGY PATCH`' '`TakkaCorgy`' \
-             '`HOUSE ORG`' '`PIANO STAB`' '`STARFIELD`' '`SITAR`' '`TABLA BAY`' '`TABLA DAY`' '`TANPURA`' '36-program starter bank' \
+             '`HOUSE ORG`' '`PIANO STAB`' '`STARFIELD`' '`SITAR`' '`TABLA BAY`' '`TABLA DAY`' '`TANPURA`' \
+             '`RAVE PIANO`' '`SOLO PIANO`' '`TRIP KEYS`' '`SOUL KEYS`' '`MOTOWN`' '41-program starter bank' \
              '`CUTOFF`' '`VDF EG`' '`KEY TRACK`' '`VEL SENS`' '`P MG INT`' '`V MG INT`' '`MODE`' \
              '`SINGLE`' '`DOUBLE`' 'sixteen voices' 'eight voices' \
              '`ADSR`' '`ATTACK`' '`DECAY`' '`SUSTAIN`' '`RELEASE`' \
@@ -1243,6 +1244,7 @@ grep -qF '[`38-the-corgy`](38-the-corgy.md) the eleventh' src/18-a-rack-of-devic
 grep -qF "**The CORGY's face.**" src/20-reference.md || { echo "page 20 lost the CORGY face"; exit 1; }
 grep -qF '`CORGY` is the eleventh kind' src/20-reference.md || { echo "page 20 does not call CORGY the eleventh kind"; exit 1; }
 grep -qF -- '`SITAR`, `TABLA BAY`, `TABLA DAY` and `TANPURA`' <(tr '\n' ' ' < src/20-reference.md) || { echo "page 20 does not list the four Indian CORGY voices"; exit 1; }
+grep -qF -- '`RAVE PIANO`, `SOLO PIANO`, `TRIP KEYS`, `SOUL KEYS` and `MOTOWN`' <(tr '\n' ' ' < src/20-reference.md) || { echo "page 20 does not list the five new CORGY voices"; exit 1; }
 grep -qF '`corgy/<name>.json`' src/20-reference.md || { echo "page 20 files table omits corgy banks"; exit 1; }
 grep -qF '`corgy/`' src/02-install.md || { echo "page 2 omits the corgy bank folder"; exit 1; }
 gone_re 'ten kinds' "the guide counts the device kinds short again"
@@ -1256,6 +1258,8 @@ gone 'includes Korg ROM samples' "the guide says Korg ROM samples are included"
 gone 'a Korg factory bank ships' "the guide says a Korg factory bank ships"
 gone '32-program starter bank' "the guide still calls the CORGY a 32-program starter bank"
 gone 'self-authored 32 programs' "page 20 still counts 32 CORGY programs"
+gone '36-program starter bank' "the guide still calls the CORGY a 36-program starter bank"
+gone 'self-authored 36 programs' "page 20 still counts 36 CORGY programs"
 gone 'CORGY dials are learnable' "the guide claims CORGY dials are learnable"
 gone 'CORGY keys are learnable' "the guide claims CORGY keys are learnable"
 gone 'CORGY controls are learnable' "the guide claims CORGY controls are learnable"

@@ -541,8 +541,9 @@ aftertouch/joystick/effects bytes are patch-only; a raw drums-mode program keeps
 OSC 1. The performance row has the patch heading (`CORGY INIT` at first) and `TR` selector in `DEVICE`'s top row, no
 face keys in its bottom row, and the per-device `MONO`/`POLY` mode key in the `RANDOM` box like the other chord faces.
 Clicking the heading opens the `CORGY PATCH` card: `BANK: TakkaCorgy` and `IMPORT SYSEX` in the title row, then
-`TakkaCorgy` (self-authored 36 programs, `CORGY INIT` first, `HOUSE ORG`, `PIANO STAB`, `STARFIELD`, `SITAR`,
-`TABLA BAY`, `TABLA DAY` and `TANPURA` included) and imported banks, with `PREV`/`NEXT`, `PAGE n / m` and `CLOSE`. The 48-multisound sample bank is hybrid self-authored
+`TakkaCorgy` (self-authored 41 programs, `CORGY INIT` first, `HOUSE ORG`, `PIANO STAB`, `STARFIELD`, `SITAR`,
+`TABLA BAY`, `TABLA DAY` and `TANPURA` included, plus `RAVE PIANO`, `SOLO PIANO`, `TRIP KEYS`, `SOUL KEYS` and
+`MOTOWN`) and imported banks, with `PREV`/`NEXT`, `PAGE n / m` and `CLOSE`. The 48-multisound sample bank is hybrid self-authored
 procedural PCM and CC0 recordings already shipped in `kits/samples` and the `808` kit, with sources and licences in
 `rust/crates/acid-app/corgy_banks/CREDITS.md`. `IMPORT SYSEX` accepts M1 `0x40` program dumps (143 raw bytes as 164
 packed, 170 on the wire), `0x4C` all-program dumps (100 programs) and standard-layout `0x50` all-data dumps (extracting

@@ -5,10 +5,10 @@ use acid_core::corgy::{CorgyPatch, Multisound, OscMode, Oscillator, PROGRAM_LEN,
 use std::collections::BTreeSet;
 
 #[test]
-fn the_takka_bank_has_thirty_six_unique_ascii_voices_starting_with_corgy_init() {
+fn the_takka_bank_has_forty_one_unique_ascii_voices_starting_with_corgy_init() {
     let names = takka_names();
     assert_eq!(names.len(), CORGY_COUNT);
-    assert_eq!(CORGY_COUNT, 36);
+    assert_eq!(CORGY_COUNT, 41);
     assert_eq!(takka_first_name(), "CORGY INIT");
     assert_eq!(names[0], "CORGY INIT");
     for required in [
@@ -19,6 +19,11 @@ fn the_takka_bank_has_thirty_six_unique_ascii_voices_starting_with_corgy_init() 
         "TABLA BAY",
         "TABLA DAY",
         "TANPURA",
+        "RAVE PIANO",
+        "SOLO PIANO",
+        "TRIP KEYS",
+        "SOUL KEYS",
+        "MOTOWN",
     ] {
         assert!(names.contains(&required), "{required} is missing");
     }
@@ -177,6 +182,87 @@ fn the_indian_voices_use_their_multisounds_and_envelopes() {
     assert!(tanpura.vda_eg_sustain_level(Oscillator::One) > 80);
     assert!(tanpura.vda_eg_release_time(Oscillator::One) > 50);
     assert!(tanpura.pitch_mg_intensity() > 0);
+}
+
+#[test]
+fn the_phase_69_voices_use_their_multisounds_and_envelopes() {
+    let rave_piano = takka_voice("RAVE PIANO").expect("RAVE PIANO is in the starter bank");
+    assert_eq!(rave_piano.osc_mode(), OscMode::Double);
+    assert_eq!(rave_piano.osc1_multisound(), Multisound::APiano.m1_slot());
+    assert!(rave_piano.vda_eg_decay_time(Oscillator::One) < 40);
+    assert!(rave_piano.vda_eg_sustain_level(Oscillator::One) < 30);
+    assert!(rave_piano.vdf_eg_intensity(Oscillator::One) > 0);
+    assert!(rave_piano.vda_velocity_sens(Oscillator::One) > 0);
+
+    let solo_piano = takka_voice("SOLO PIANO").expect("SOLO PIANO is in the starter bank");
+    assert_eq!(solo_piano.osc_mode(), OscMode::Double);
+    assert_eq!(solo_piano.osc1_multisound(), Multisound::APiano.m1_slot());
+    assert_eq!(solo_piano.osc2_multisound(), Multisound::APiano.m1_slot());
+    assert!(solo_piano.vda_eg_decay_time(Oscillator::One) > 50);
+    assert!(solo_piano.vda_eg_sustain_level(Oscillator::One) > 55);
+    assert!(solo_piano.vda_eg_release_time(Oscillator::One) > 45);
+
+    let trip_keys = takka_voice("TRIP KEYS").expect("TRIP KEYS is in the starter bank");
+    assert_eq!(trip_keys.osc_mode(), OscMode::Double);
+    let trip_sounds =
+        [trip_keys.osc1_multisound(), trip_keys.osc2_multisound()].map(Multisound::for_m1_slot);
+    assert!(
+        trip_sounds
+            .iter()
+            .any(|sound| matches!(sound, Multisound::EPiano1 | Multisound::EPiano2)),
+        "TRIP KEYS uses {:?}",
+        trip_sounds.map(Multisound::name)
+    );
+    assert!(trip_keys.osc2_detune() < 0, "TRIP KEYS is detuned");
+    assert!(
+        trip_keys.vdf_cutoff(Oscillator::One) < 60,
+        "TRIP KEYS is dark"
+    );
+    assert!(trip_keys.vdf_mg_intensity() > 0);
+
+    let soul_keys = takka_voice("SOUL KEYS").expect("SOUL KEYS is in the starter bank");
+    assert_eq!(soul_keys.osc_mode(), OscMode::Single);
+    assert_eq!(soul_keys.osc1_multisound(), Multisound::EPiano1.m1_slot());
+    assert!(
+        soul_keys.vdf_cutoff(Oscillator::One) < 70,
+        "SOUL KEYS is mellow"
+    );
+    assert!(soul_keys.pitch_mg_intensity() > 0);
+    assert!(soul_keys.vda_velocity_sens(Oscillator::One) > 0);
+
+    let motown = takka_voice("MOTOWN").expect("MOTOWN is in the starter bank");
+    assert_eq!(motown.osc_mode(), OscMode::Single);
+    assert_eq!(motown.osc1_multisound(), Multisound::APiano.m1_slot());
+    assert!(motown.vda_eg_decay_time(Oscillator::One) < 30);
+    assert!(motown.vda_eg_sustain_level(Oscillator::One) < 15);
+    assert!(motown.vdf_cutoff(Oscillator::One) > 80, "MOTOWN is bright");
+    assert!(motown.vda_velocity_sens(Oscillator::One) > 0);
+
+    // The five new programs are pairwise distinct and distinct from the rest of the bank.
+    let new_names = [
+        "RAVE PIANO",
+        "SOLO PIANO",
+        "TRIP KEYS",
+        "SOUL KEYS",
+        "MOTOWN",
+    ];
+    let mut new_bytes = BTreeSet::new();
+    for name in new_names {
+        assert!(
+            new_bytes.insert(takka_voice(name).unwrap().to_packed().0),
+            "{name} duplicates another new voice"
+        );
+    }
+    for existing in takka_names() {
+        if new_names.contains(&existing) {
+            continue;
+        }
+        let packed = takka_voice(existing).unwrap().to_packed().0;
+        assert!(
+            !new_bytes.contains(&packed),
+            "{existing} duplicates a new voice"
+        );
+    }
 }
 
 #[test]
