@@ -9,7 +9,9 @@ This is the repeatable workflow for adding a built-in demo song. It produces a r
 `Demo` in `rust/crates/acid-app/src/demo.rs`: either a single-machine sketch (one device, no
 arrangement) or a full-rack arranged song (several devices, effects, a timeline, automation).
 [`plans/phase 69/01-feeling-love-and-demos-skill.md`](../../../plans/phase%2069/01-feeling-love-and-demos-skill.md)
-is the worked example — Feeling Love is the eighth demo, a five-device 16-bar arranged song.
+is the worked example — Feeling Love is the eighth demo, a five-device 160-bar full-length arranged song (about five
+minutes); [`plans/phase 69/02-feeling-love-full-length.md`](../../../plans/phase%2069/02-feeling-love-full-length.md)
+records its full-length extension.
 
 The plan is the contract: write/update the round's plan before touching code, one task per
 subagent, and keep its `## Progress` section current.
@@ -76,10 +78,10 @@ keep one mapping per question. Any `pub fn` you add needs a caller (tests count)
 
 ## 4. Author banks, patterns, arrangement and automation
 
-- Fill **eight distinct, audible one-bar patterns** in `A1`–`A8` for every device that has a
-  bank; `B1` onward stays empty. Write small helpers (step tables via `Step::note`/`Step::hit`,
-  note/chord/arpeggio bars via `Pattern::add_note`, `transposed`/`sparser` variants) instead of
-  hand-maintaining duplicates.
+- Fill distinct, audible one-bar patterns in the slots the song uses. A short sketch fills `A1`–`A8` and leaves
+  `B1` onward empty; a full-length song can fill `B1`–`B8` too (Feeling Love fills sixteen slots per device), and
+  slots not used stay empty. Write small helpers (step tables via `Step::note`/`Step::hit`, note/chord/arpeggio bars
+  via `Pattern::add_note`, `transposed`/`sparser` variants) instead of hand-maintaining duplicates.
 - Build the form as a per-bar table of `Option<usize>` bank slots and place it with linked
   `ClipRef::Bank` placements (`Arrangement`, `Placement`, `place_form`). Leave intro/turnaround
   space deliberately; a full song has its section map visible in code comments.
@@ -96,19 +98,19 @@ keep one mapping per question. Any `pub fn` you add needs a caller (tests count)
 - `rust/crates/acid-app/src/demo.rs` unit tests:
   - the document count and name order (existing demos did not move);
   - `is_full_song()` and the shape (device kinds/names/kits, bar count, lanes);
-  - every bank is eight distinct audible patterns per device;
+  - every used bank slot is a distinct audible pattern per device;
   - every arrangement placement references a non-empty, audible used bank slot and is linked;
   - automation lanes are enabled/valid/sorted, clip envelopes are valid;
   - enabled effects are fed and patch names resolve in the built-in banks.
 - `rust/crates/acid-app/tests/drum_banks.rs`: update the pinned `NAMES` list in order and the
   out-of-range index; keep the rule that every demo has eight distinct audible grooves.
 - `rust/crates/acid-app/tests/demo_levels.rs`: full songs get a `render_song` test — one bar per
-  `arrangement.end_bar()`, finite samples, peak at or below `acid_core::limiter::CEILING`,
+  `arrangement.end_bar()`, finite samples, peak below `acid_core::limiter::CEILING`,
   every occupied bar above `demo_render::AUDIBLE_RMS`, the whole take not silent. Keep the
   seven sketches' three-take level pins unchanged.
 - `rust/crates/acid-app/src/demo.rs` / `tests/demo_levels.rs` loader tests: prove how the demo loads — a
   full song uses `Demo::load_into` (`Rack::replace_from_saved` plus `PlaybackSource::Song`) so its five
-  devices, effects, sixteen-bar arrangement, automation, clip envelopes and timeline source return; a drum
+  devices, effects, full-length arrangement, automation, clip envelopes and timeline source return; a drum
   machine loads the drum bank without changing tempo or kit, and the `New song`/file-null/dirty state stays
   covered on the loader path.
 - Ear check (from `rust/`):

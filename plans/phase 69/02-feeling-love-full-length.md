@@ -93,9 +93,11 @@ Bars are 0-based; each section is a multiple of 4 or 8 bars:
   5:05; 160 bars through the render's whole-block rounding), max peak 0.855 at bar 133
   (below the 0.980 limiter ceiling), per-bar RMS 0.0460 (bar 160) to 0.1654 (bar 132), no bar under `AUDIBLE_RMS` or
   at the ceiling, total RMS 0.1145. All five banks carry 16 distinct audible patterns (slots 0–15; 16–63 empty), with
-  Drums' first eight equal to `Demo.drums`; both `demo.rs` and `tests/demo_levels.rs` assert the 160-bar contract,
-  breakdown/drop contrast, final C-minor/crash resolution, full-song automation ending at tick 15360, and valid clip
-  envelopes (bass slot 0 plus drum slot 10).
+  Drums' first eight equal to `Demo.drums`. `demo.rs` asserts the 160-bar contract, breakdown/drop contrast, final
+  C-minor/crash resolution, full-song automation ending at tick 15360, and valid clip envelopes (bass slot 0 plus drum
+  slot 10); `tests/demo_levels.rs` asserts the 160-bar load/render contract and per-bar audibility below the ceiling.
+  (The sorted/clamped point checks also run through `sanitize`; the meaningful test assertions are start/end ticks,
+  targets and live clip envelopes.)
 - Gates: `cargo nextest run --workspace` (3180 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings`,
   `cargo fmt --check`, and `./docs/guide/check.sh` (guide: ok). The earcheck example's WAVs stayed under the git-ignored
   `rust/earcheck/` directory.

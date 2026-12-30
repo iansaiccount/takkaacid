@@ -413,7 +413,7 @@ fn feeling_love_renders_full_length_audible_bars_without_clipping() {
     );
     let peak = acid_core::analysis::peak(&rendered.samples);
     assert!(
-        peak <= acid_core::limiter::CEILING,
+        peak < acid_core::limiter::CEILING,
         "the arranged take peaks at {peak:.3}, above the master limiter ceiling {:.3}",
         acid_core::limiter::CEILING
     );
@@ -429,10 +429,11 @@ fn feeling_love_renders_full_length_audible_bars_without_clipping() {
         if has_placement {
             occupied += 1;
             assert!(
-                levels.rms > demo_render::AUDIBLE_RMS,
-                "bar {} of Feeling Love is silent (rms {:.5})",
+                levels.rms > demo_render::AUDIBLE_RMS && levels.peak < acid_core::limiter::CEILING,
+                "bar {} of Feeling Love is silent or at the limiter ceiling (rms {:.5}, peak {:.3})",
                 bar + 1,
-                levels.rms
+                levels.rms,
+                levels.peak
             );
         }
     }

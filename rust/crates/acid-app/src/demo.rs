@@ -1439,8 +1439,8 @@ fn feeling_love() -> Demo {
     drum_device.clip_automation = vec![SavedClipEnvelopes {
         slot: 10,
         envelopes: vec![clip_envelope(
-            AutomationTarget::Volume { device: 2 },
-            &[(0, 0.94), (32, 0.86), (72, 0.92), (95, 0.88)],
+            AutomationTarget::Pan { device: 2 },
+            &[(0, 0.50), (32, 0.56), (72, 0.44), (95, 0.50)],
         )],
     }];
 
