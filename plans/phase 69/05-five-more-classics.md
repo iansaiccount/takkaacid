@@ -109,4 +109,17 @@ catalogue/pool without new copyrighted recordings, record that in Progress inste
 
 ## Progress
 
-- [ ] Plan written; implementation pending.
+- [x] Task 1 complete (`f070e002` plus this progress record): appended `RAVE PIANO`, `SOLO PIANO`, `TRIP KEYS`,
+  `SOUL KEYS` and `MOTOWN` after `TANPURA` in `corgy_patches.rs` and bumped `CORGY_COUNT` 36→41; existing 36 presets
+  unchanged. New programs use existing multisounds/envelopes: `RAVE PIANO` double APiano+EPiano2 up-4 (bright
+  percussive), `SOLO PIANO` double APiano+APiano detuned for body (longer decay/sustain/release), `TRIP KEYS` double
+  EPiano1+EPiano2 down-8 detuned dark cutoff with VDF MG, `SOUL KEYS` single EPiano1 mellow cutoff with vibrato,
+  `MOTOWN` single APiano short bright percussive envelope. Tests updated: `corgy_patches` 41 voices/ASCII/uniqueness
+  plus a new `the_phase_69_voices_use_their_multisounds_and_envelopes` test checking each voice's multisound,
+  envelope and distinctness; `corgy_banks` expects 41 and the five names in `TakkaCorgy`. Docs updated:
+  `38-the-corgy.md` 41-program starter bank and the five new voices described, `20-reference.md` self-authored 41
+  programs plus the five names, `check.sh` pins 41-program starter bank / five preset names and adds gone guards for
+  the retired 36 counts. Validation: `cargo nextest run --workspace` 3207 passed, 1 skipped; `cargo clippy
+  --workspace --all-targets -- -D warnings` clean; `cargo fmt --check` clean; `./docs/guide/check.sh` `guide: ok`. No
+  screenshots/WAVs or app/Xvfb launched.
+- [ ] Tasks 2–7 pending.
