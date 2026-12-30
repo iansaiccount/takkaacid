@@ -269,6 +269,50 @@ fn synthetic_full_song() -> demo::Demo {
     }
 }
 
+/// A synthetic full-song document with only a CHOPPER naming the factory `dnb-174` break and playing the whole
+/// break in order over four bars.
+fn synthetic_chopper_song() -> demo::Demo {
+    let mut rack = Rack::from_saved(&persist::SavedState::default());
+    rack.add(DeviceKind::Chopper).expect("the CHOPPER fits");
+    rack.remove(0).expect("the default acid leaves");
+    rack.rename(0, "ATMOS BREAKS");
+    rack.set_tempo_bpm(FULL_SONG_BPM);
+
+    let mut bank = PatternBank::new_empty();
+    bank.replace(0, acid_core::chopper::play_in_order(Grid::Sixteenth));
+    let chopper = rack.device_mut_at(0).expect("the CHOPPER");
+    chopper.load_bank(bank);
+    chopper
+        .state
+        .set_want_chopper_break(Some("dnb-174".to_string()));
+
+    let number = rack.devices()[0].number;
+    rack.arrangement_mut()
+        .track_mut_or_insert(number)
+        .placements
+        .push(Placement {
+            start_bar: 0,
+            bars: FULL_SONG_BARS,
+            clip: ClipRef::Bank(PatternBank::id_of(0)),
+        });
+    rack.arrangement_mut().tidy();
+
+    let mut state = persist::rack_to_saved(&rack);
+    state.bpm = FULL_SONG_BPM;
+    state.arrangement = rack.arrangement().clone();
+    assert_eq!(
+        state.devices[0].chopper.break_name.as_deref(),
+        Some("dnb-174"),
+        "the synthetic chopper names its factory break"
+    );
+    let drums = std::array::from_fn(|slot| *state.devices[0].bank.get(slot));
+    demo::Demo {
+        name: "Synthetic chopper song",
+        state,
+        drums,
+    }
+}
+
 #[test]
 fn a_full_song_loaded_from_its_demo_restores_devices_and_arrangement() {
     let demo = synthetic_full_song();
@@ -614,5 +658,35 @@ fn a_full_song_demo_renders_every_arranged_bar_audibly() {
     assert!(
         acid_core::analysis::rms(&rendered.samples) > demo_render::AUDIBLE_RMS,
         "the arranged take is not silent"
+    );
+}
+
+#[test]
+fn a_full_song_with_a_chopper_renders_its_factory_break_audibly() {
+    let demo = synthetic_chopper_song();
+    assert!(demo.is_full_song());
+    let rendered = demo_render::render_song(&demo);
+
+    assert_eq!(rendered.per_pattern.len(), FULL_SONG_BARS as usize);
+    assert_eq!(
+        rendered.samples.len(),
+        demo_render::bar_samples(demo.state.bpm) * FULL_SONG_BARS as usize,
+        "one whole bar per arrangement bar at the song's tempo"
+    );
+    assert!(
+        rendered.samples.iter().all(|sample| sample.is_finite()),
+        "the arranged take must not hold NaN or infinity"
+    );
+    for (bar, levels) in rendered.per_pattern.iter().enumerate() {
+        assert!(
+            levels.rms > demo_render::AUDIBLE_RMS,
+            "bar {} of the chopper take is silent (rms {:.5})",
+            bar + 1,
+            levels.rms
+        );
+    }
+    assert!(
+        acid_core::analysis::rms(&rendered.samples) > demo_render::AUDIBLE_RMS,
+        "a CHOPPER song with a factory break is audible"
     );
 }

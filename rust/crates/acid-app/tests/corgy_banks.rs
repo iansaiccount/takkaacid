@@ -158,13 +158,19 @@ fn the_starter_bank_is_first_and_imported_banks_follow() {
     assert_eq!(starter.title, TAKKA_TITLE);
     assert_eq!(starter.title, "TakkaCorgy");
     assert_eq!(starter.voices.len(), corgy_patches::CORGY_COUNT);
-    assert_eq!(starter.voices.len(), 32);
+    assert_eq!(starter.voices.len(), 36);
     let expected: Vec<String> = corgy_patches::takka_names()
         .into_iter()
         .map(String::from)
         .collect();
     assert_eq!(starter.voices, expected);
     assert_eq!(starter.voices[0], "CORGY INIT");
+    for name in ["SITAR", "TABLA BAY", "TABLA DAY", "TANPURA"] {
+        assert!(
+            starter.voices.iter().any(|voice| voice == name),
+            "TakkaCorgy is missing {name}"
+        );
+    }
 
     let imported = vec![SavedCorgyBank {
         name: "MY BANK".to_string(),

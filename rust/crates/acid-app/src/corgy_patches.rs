@@ -13,7 +13,7 @@ use acid_core::corgy::{
 };
 
 /// The number of programs in the self-authored `TakkaCorgy` bank.
-pub const CORGY_COUNT: usize = 32;
+pub const CORGY_COUNT: usize = 36;
 
 fn single(patch: &mut CorgyPatch, sound: Multisound) {
     patch.set_osc_mode(OscMode::Single);
@@ -498,6 +498,62 @@ fn specs() -> &'static [TakkaSpec] {
                         patch.set_pitch_eg_release_level(osc, -20);
                         patch.set_pitch_eg_intensity(osc, 80);
                     }
+                },
+            },
+            TakkaSpec {
+                name: "SITAR",
+                build: |patch| {
+                    single(patch, Multisound::Sitar1);
+                    amp_env(patch, 0, 42, 18, 28);
+                    vdf_env(patch, 80, 68, 0, 34, 22, 30);
+                    vibrato(patch, 38, 12, 9);
+                    velocity(patch, 45);
+                },
+            },
+            TakkaSpec {
+                name: "TABLA BAY",
+                build: |patch| {
+                    single(patch, Multisound::CongaLow);
+                    amp_env(patch, 0, 22, 0, 18);
+                    vdf_env(patch, 72, 42, 0, 20, 12, 18);
+                    velocity(patch, 50);
+                    mono(patch);
+                },
+            },
+            TakkaSpec {
+                name: "TABLA DAY",
+                build: |patch| {
+                    double(
+                        patch,
+                        Multisound::CongaHigh,
+                        Multisound::Clave,
+                        Octave::Up4,
+                        0,
+                        4,
+                        0,
+                    );
+                    amp_env(patch, 0, 16, 0, 15);
+                    vdf_env(patch, 92, 34, 0, 16, 10, 15);
+                    velocity(patch, 60);
+                    mono(patch);
+                },
+            },
+            TakkaSpec {
+                name: "TANPURA",
+                build: |patch| {
+                    double(
+                        patch,
+                        Multisound::Strings,
+                        Multisound::KotoTrem,
+                        Octave::Normal8,
+                        7,
+                        4,
+                        0,
+                    );
+                    amp_env(patch, 58, 48, 94, 72);
+                    vdf_env(patch, 62, 12, 52, 52, 86, 62);
+                    vibrato(patch, 26, 45, 6);
+                    vdf_mg(patch, 20, 40, 10);
                 },
             },
         ];

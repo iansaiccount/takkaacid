@@ -179,6 +179,13 @@ fn resolve_demo_devices(rack: &Rack, state: &persist::SavedState) {
             device.state.adopt_kit(kit);
         }
     }
+    // A CHOPPER naming a factory break (`dnb-174`, `indian-slope`) is decoded here, as `main` does once the rate is
+    // known; an arranged render has no UI thread to resolve the wait later, so without this its chopper is silent.
+    let notices = persist::fill_chopper_breaks(rack, SAMPLE_RATE, Path::new(""));
+    assert!(
+        notices.is_empty(),
+        "demo chopper breaks resolve from the factory catalogue: {notices:?}"
+    );
 }
 
 /// A rack carrying the demo's machines — the 303 always, the drum machine unless `drums_only` — played at the demo's tempo

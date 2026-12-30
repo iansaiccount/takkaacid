@@ -5,13 +5,21 @@ use acid_core::corgy::{CorgyPatch, Multisound, OscMode, Oscillator, PROGRAM_LEN,
 use std::collections::BTreeSet;
 
 #[test]
-fn the_takka_bank_has_thirty_two_unique_ascii_voices_starting_with_corgy_init() {
+fn the_takka_bank_has_thirty_six_unique_ascii_voices_starting_with_corgy_init() {
     let names = takka_names();
     assert_eq!(names.len(), CORGY_COUNT);
-    assert_eq!(CORGY_COUNT, 32);
+    assert_eq!(CORGY_COUNT, 36);
     assert_eq!(takka_first_name(), "CORGY INIT");
     assert_eq!(names[0], "CORGY INIT");
-    for required in ["HOUSE ORG", "PIANO STAB", "STARFIELD"] {
+    for required in [
+        "HOUSE ORG",
+        "PIANO STAB",
+        "STARFIELD",
+        "SITAR",
+        "TABLA BAY",
+        "TABLA DAY",
+        "TANPURA",
+    ] {
         assert!(names.contains(&required), "{required} is missing");
     }
     let unique: BTreeSet<&str> = names.iter().copied().collect();
@@ -110,6 +118,65 @@ fn house_org_is_modelled_on_organ_2_and_piano_stab_on_piano_16_and_starfield_is_
             sound.name()
         );
     }
+}
+
+#[test]
+fn the_indian_voices_use_their_multisounds_and_envelopes() {
+    let sitar = takka_voice("SITAR").expect("SITAR is in the starter bank");
+    assert_eq!(sitar.osc_mode(), OscMode::Single);
+    assert_eq!(sitar.osc1_multisound(), Multisound::Sitar1.m1_slot());
+    assert!(sitar.vda_eg_decay_time(Oscillator::One) > 0);
+    assert!(sitar.vdf_eg_intensity(Oscillator::One) > 0);
+    assert!(sitar.pitch_mg_intensity() > 0);
+    assert!(sitar.vda_velocity_sens(Oscillator::One) > 0);
+
+    let bay = takka_voice("TABLA BAY").expect("TABLA BAY is in the starter bank");
+    assert_eq!(bay.osc_mode(), OscMode::Single);
+    let bay_sound = Multisound::for_m1_slot(bay.osc1_multisound());
+    assert!(
+        matches!(bay_sound, Multisound::CongaLow | Multisound::TomLow),
+        "TABLA BAY uses {}",
+        bay_sound.name()
+    );
+    assert_eq!(bay.vda_eg_sustain_level(Oscillator::One), 0);
+    assert!(bay.vda_eg_decay_time(Oscillator::One) < 30);
+    assert!(bay.assign_mono());
+
+    let day = takka_voice("TABLA DAY").expect("TABLA DAY is in the starter bank");
+    assert_eq!(day.osc_mode(), OscMode::Double);
+    let day_sounds = [day.osc1_multisound(), day.osc2_multisound()].map(Multisound::for_m1_slot);
+    assert!(
+        day_sounds
+            .iter()
+            .any(|sound| matches!(sound, Multisound::CongaHigh | Multisound::Clave)),
+        "TABLA DAY uses {:?}",
+        day_sounds.map(Multisound::name)
+    );
+    assert_eq!(day.vda_eg_sustain_level(Oscillator::One), 0);
+    assert!(day.vda_eg_decay_time(Oscillator::One) < 25);
+    assert!(
+        day.vda_velocity_sens(Oscillator::One) > bay.vda_velocity_sens(Oscillator::One),
+        "TABLA DAY is more velocity-sensitive than TABLA BAY"
+    );
+    assert!(day.assign_mono());
+
+    let tanpura = takka_voice("TANPURA").expect("TANPURA is in the starter bank");
+    assert_eq!(tanpura.osc_mode(), OscMode::Double);
+    for slot in [tanpura.osc1_multisound(), tanpura.osc2_multisound()] {
+        let sound = Multisound::for_m1_slot(slot);
+        assert!(
+            matches!(
+                sound,
+                Multisound::Strings | Multisound::Voices | Multisound::KotoTrem
+            ),
+            "TANPURA uses {}",
+            sound.name()
+        );
+    }
+    assert!(tanpura.vda_eg_attack_time(Oscillator::One) > 30);
+    assert!(tanpura.vda_eg_sustain_level(Oscillator::One) > 80);
+    assert!(tanpura.vda_eg_release_time(Oscillator::One) > 50);
+    assert!(tanpura.pitch_mg_intensity() > 0);
 }
 
 #[test]
