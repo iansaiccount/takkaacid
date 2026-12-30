@@ -107,11 +107,11 @@ volume dips/builds, Rhodes/horn volume and reverb/delay send swells, plus at lea
 - Modify: `docs/guide/src/img/README.md` (session bullet and `img/banks-card.png` row)
 - Update: this plan's `## Progress`
 
-- [ ] Build the debug binary and follow the AGENTS/`img/README.md` screenshot recipe on a fresh Xvfb display and fresh
+- [x] Build the debug binary and follow the AGENTS/`img/README.md` screenshot recipe on a fresh Xvfb display and fresh
   `TAKKA_ACID_DATA_DIR`: verify `getdisplaygeometry` 2000x1400 and window geometry 1960x1340, open BANKS, click the
   bottom action row's `BANKS` cell, park pointer at 1990,1390, grab uncropped. Confirm the image shows all nine demo
   rows ending in Stay; kill the exact app and Xvfb PIDs and verify `pgrep`.
-- [ ] Update `img/README.md` with the new session and row; run `./docs/guide/check.sh` and all gates; commit.
+- [x] Update `img/README.md` with the new session and row; run `./docs/guide/check.sh` and all gates; commit.
 
 ## Progress
 
@@ -135,3 +135,13 @@ volume dips/builds, Rhodes/horn volume and reverb/delay send swells, plus at lea
   clean; `cargo fmt --check` clean; `./docs/guide/check.sh` ok.
 - Screenshots: Task 2 handles the `banks-card.png` retake; no app/Xvfb was launched for Task 1.
 - Commit: `d5c50d2` (implementation); this plan record follows in its own commit.
+- Task 2 complete: retook `docs/guide/src/img/banks-card.png` (1960x1340, 68 KB) on a fresh `Xvfb :171 -screen 0
+  2000x1400x24` (`getdisplaygeometry` `2000 1400`, window `1960x1340`) with fresh empty
+  `TAKKA_ACID_DATA_DIR=/tmp/takka-guide-69-stay-banks`, `WINIT_X11_SCALE_FACTOR=2` software GL. Clicked `BANKS` at
+  162,1266, waited, parked pointer at 1990,1390, `import -window` uncropped. The image shows nine DEMO rows: Slow
+  Acid, Hard Techno Acid, Blues, Rock, Funk, Acid Jazz, Fast Acid, Feeling Love, Stay. The debug app and `Xvfb :171`
+  were killed by exact PID and `pgrep` confirmed no `takka-acid` or `Xvfb` remained. Updated `img/README.md` with the
+  phase-69.03 session bullet and the `img/banks-card.png` row (nine demo rows ending in Stay; nine-demo reference in
+  the phase-6 note). No other picture needed retaking (`song.png` does not show the demo list). Gates green:
+  `cargo nextest run --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`,
+  `./docs/guide/check.sh`. This record follows in its own commit.
