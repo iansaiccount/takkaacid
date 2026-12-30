@@ -144,4 +144,29 @@ catalogue/pool without new copyrighted recordings, record that in Progress inste
   0.585, brightness 0.209, no warnings; no tuning needed, no WAVs committed. Validation: `cargo nextest run --workspace`
   3215 passed, 1 skipped; `cargo clippy --workspace --all-targets -- -D warnings` clean; `cargo fmt --check` clean;
   `./docs/guide/check.sh` `guide: ok`. No app or Xvfb started.
-- [ ] Tasks 3–7 pending.
+- [x] Task 3 complete (`a4228ac4` plus this progress record): appended `Canon in D` at index 12 after `Italo Rave` —
+  72 BPM, 64 bars (~213.3 s, 3:33), five devices in lane order: CORGY `SOLO PIANO` patch `SOLO PIANO`, JUNIOR
+  `VIOLINS` patch `SILK STRINGS`, CORGY `STRINGS` patch `STRINGS`, TEXZY `HORNS` patch `HORN FM`, SAMPLER `CELLO`
+  patch `BASS FINGER` (verified shipped in `sampler_patches::ships` and that SAMPLER reads the shared 303 tone, so no
+  fallback was needed). All 16 patterns/device are original D-major material: piano eighth broken chords + sixteenth
+  arpeggios; violins descending melody + two-voice counterpoint with a lower countermelody; strings low held triads +
+  high open two-entry swells; horns warm two-entry chords + quarter-note climax fanfares; cello Pachelbel ground bass
+  (D-A-B-F#-G-D-G-A) + flowing eighth-note continuo figures. 64-bar form: Intro 0-7 (strings, piano, cello; violins
+  and horns wait), Statement 8-23, Counterpoint 24-39, Climax 40-55, Cadence / Ending 56-63; every eight-bar cycle
+  follows D | A | Bm | F#m | G | D | G | A and bar 62-63 cadences A -> D, resolving on a D-major final chord in bar
+  63. Effects: piano chorus insert + rack reverb/delay sends; violins and strings chorus inserts + reverb sends; horns
+  eighth delay send + reverb/delay rack sends; cello compressor insert + light reverb; rack reverb slot 0, delay slot
+  1, warm EQ (low 0.56, mid 0.50, high 0.48) and master 0.78. Automation spans 0..=6144 with Master dynamic arc,
+  per-device Volume/Pan/Send/GlobalSend/EffectKnob arcs (TEXZY and SAMPLER also shared Knob cutoff; CORGY/JUNIOR have
+  no shared-tone lanes), plus one unshadowed clip envelope per machine on used slot 8. Demo.drums is an eight-pattern
+  chamber sidecar (no Drums device in the rack). Tests updated: demo count 13 and name order in `demo.rs` and
+  `tests/demo_levels.rs`, `tests/drum_banks.rs` NAMES/out-of-range index 13; added six `demo.rs` Canon structural tests
+  (shape/patches/progression; distinct audible banks + sidecar; arrangement coverage/sections/ground-bass/melody/
+  final-resolution; automation + unshadowed clip envelopes; effects; patch resolution) and two `demo_levels.rs` tests
+  (load as five-machine Song with drum bank tempo kept; full render 64 bars, ~213.3 s, finite, peak 0.507 < limiter
+  ceiling, per-bar RMS 0.0094-0.1460 > AUDIBLE_RMS, no silent or ceiling bars). Earcheck: 213.33 s, overall RMS
+  0.0726, peak 0.507, brightness 0.058, no warnings; tuned Canon mix only (raised intro/master/velocities from first
+  pass min RMS 0.0024 to 0.0094, retained climax and ending settle); no WAVs committed. Validation: `cargo nextest run
+  --workspace` 3223 passed, 1 skipped; `cargo clippy --workspace --all-targets -- -D warnings` clean; `cargo fmt
+  --check` clean; `./docs/guide/check.sh` `guide: ok`. No app or Xvfb started.
+- [ ] Tasks 4–7 pending.
