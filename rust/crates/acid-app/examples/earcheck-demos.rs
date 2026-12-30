@@ -5,11 +5,14 @@
 //! ```text
 //! cargo run --release -p acid-app --example earcheck-demos
 //! ```
-//! Writes **three takes per demo** — `<demo>-line.wav`, `<demo>-drums.wav` and `<demo>-song.wav`, 21 files, 16-bit mono PCM at
-//! 48 kHz, eight bars each at the demo's own tempo — and prints each take's peak, RMS and brightness and then every pattern in
-//! it. The line is the 303 alone through `Engine::render`; the drums are the drum machine alone on the demo's eight grooves and
-//! the factory kit a new device opens on; the song is the two machines through the mixer, which is what the demo sounds like when
-//! it is loaded.
+//! The seven single-machine sketches write **three takes each** — `<demo>-line.wav`, `<demo>-drums.wav` and `<demo>-song.wav`,
+//! 16-bit mono PCM at 48 kHz, eight bars each at the demo's own tempo — and prints each take's peak, RMS and brightness and then
+//! every pattern in it. The line is the 303 alone through `Engine::render`; the drums are the drum machine alone on the demo's
+//! eight grooves and the factory kit a new device opens on; the song is the two machines through the mixer, which is what the
+//! demo sounds like when it is loaded.
+//!
+//! A full-song demo such as Feeling Love writes its whole arranged rack as `<demo>-song.wav`, one bar per timeline bar, and
+//! prints each bar's RMS and peak.
 //!
 //! What you hear and what the suite asserts come from the same render path (`demo_render`), which `tests/demo_levels.rs` measures
 //! too: the line's level is held to a band and flagged here when it leaves one, and every bar of every take is asserted audible.
@@ -21,7 +24,7 @@ use std::io::Write;
 use std::path::PathBuf;
 
 use acid_app::demo;
-use acid_app::demo_render::{self, LEVEL_RMS, SAMPLE_RATE};
+use acid_app::demo_render::{self, LEVEL_RMS, Rendered, SAMPLE_RATE};
 
 fn main() -> std::io::Result<()> {
     let out_dir = out_dir();
@@ -30,6 +33,26 @@ fn main() -> std::io::Result<()> {
 
     for demo in demo::songs() {
         let stem = demo_render::file_name(demo.name);
+        if demo.is_full_song() {
+            let rendered = demo_render::render_song(&demo);
+            let path = out_dir.join(format!("{stem}-song.wav"));
+            write_wav(&path, &rendered.samples)?;
+            print_take(demo.name, "song", &rendered);
+            let warning = take_warning(&rendered);
+            if !warning.is_empty() {
+                println!("  {warning}");
+            }
+            for (bar, levels) in rendered.per_pattern.iter().enumerate() {
+                println!(
+                    "  bar {:>2}  rms {:.4}  peak {:.3}{}",
+                    bar + 1,
+                    levels.rms,
+                    levels.peak,
+                    bar_warning(levels, true),
+                );
+            }
+            continue;
+        }
         for (part, rendered) in [
             ("line", demo_render::render_line(&demo)),
             ("drums", demo_render::render_drums(&demo)),
@@ -37,37 +60,78 @@ fn main() -> std::io::Result<()> {
         ] {
             let path = out_dir.join(format!("{stem}-{part}.wav"));
             write_wav(&path, &rendered.samples)?;
-            println!(
-                "{:<18} {:<6} {:>6.2} s  peak {:.3}  rms {:.4}  brightness {:.3}{}",
-                demo.name,
-                part,
-                rendered.seconds(),
-                acid_core::analysis::peak(&rendered.samples),
-                acid_core::analysis::rms(&rendered.samples),
-                acid_core::analysis::brightness(&rendered.samples),
-                if part == "line" {
-                    level_note(acid_core::analysis::rms(&rendered.samples))
-                } else {
-                    String::new()
-                },
-            );
+            print_take(demo.name, part, &rendered);
             for (slot, line) in rendered.per_pattern.iter().enumerate() {
                 println!(
-                    "  A{}  rms {:.4}  peak {:.3}  {}",
+                    "  A{}  rms {:.4}  peak {:.3}{}",
                     slot + 1,
                     line.rms,
                     line.peak,
-                    if line.rms > demo_render::AUDIBLE_RMS {
-                        ""
-                    } else {
-                        "<- too quiet: this pattern is barely sounding"
-                    }
+                    bar_warning(line, false),
                 );
             }
         }
     }
 
     Ok(())
+}
+
+/// One take's header line: duration, peak, RMS, brightness and the line's level verdict.
+fn print_take(name: &str, part: &str, rendered: &Rendered) {
+    let rms = acid_core::analysis::rms(&rendered.samples);
+    println!(
+        "{:<18} {:<6} {:>6.2} s  peak {:.3}  rms {:.4}  brightness {:.3}{}",
+        name,
+        part,
+        rendered.seconds(),
+        acid_core::analysis::peak(&rendered.samples),
+        rms,
+        acid_core::analysis::brightness(&rendered.samples),
+        if part == "line" {
+            level_note(rms)
+        } else {
+            String::new()
+        },
+    );
+}
+
+/// A bar that is under [`demo_render::AUDIBLE_RMS`]; a full-song bar pressing the master limiter's ceiling also warns.
+fn bar_warning(bar: &demo_render::Bar, check_ceiling: bool) -> String {
+    let mut notes = Vec::new();
+    if bar.rms <= demo_render::AUDIBLE_RMS {
+        notes.push("<- too quiet: this bar is barely sounding".to_string());
+    }
+    if check_ceiling && bar.peak >= acid_core::limiter::CEILING {
+        notes.push(format!(
+            "<- at the master ceiling ({:.3}): clipping",
+            acid_core::limiter::CEILING
+        ));
+    }
+    if notes.is_empty() {
+        String::new()
+    } else {
+        format!("  {}", notes.join("; "))
+    }
+}
+
+/// A full-song take's warning naming bars that fail the audible or clipping check.
+fn take_warning(rendered: &Rendered) -> String {
+    let quiet = rendered
+        .per_pattern
+        .iter()
+        .filter(|bar| bar.rms <= demo_render::AUDIBLE_RMS)
+        .count();
+    let hot = rendered
+        .per_pattern
+        .iter()
+        .filter(|bar| bar.peak >= acid_core::limiter::CEILING)
+        .count();
+    match (quiet, hot) {
+        (0, 0) => String::new(),
+        (q, 0) => format!("<- {q} quiet bar(s)"),
+        (0, h) => format!("<- {h} bar(s) at the master ceiling"),
+        (q, h) => format!("<- {q} quiet bar(s), {h} bar(s) at the master ceiling"),
+    }
 }
 
 /// The level verdict for a line take — the one take [`LEVEL_RMS`] was measured on and `tests/demo_levels.rs` pins. The two

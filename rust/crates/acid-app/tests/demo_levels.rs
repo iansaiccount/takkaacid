@@ -303,6 +303,62 @@ fn a_full_song_loaded_from_its_demo_restores_devices_and_arrangement() {
 }
 
 #[test]
+fn feeling_love_renders_sixteen_audible_bars_without_clipping() {
+    let demo = demo::songs()
+        .into_iter()
+        .find(|demo| demo.name == "Feeling Love")
+        .expect("Feeling Love is the eighth demo");
+    assert!(demo.is_full_song(), "Feeling Love is an arranged song");
+    let bars = demo.state.arrangement.end_bar() as usize;
+    assert_eq!(bars, 16, "Feeling Love is a sixteen-bar song");
+    let rendered = demo_render::render_song(&demo);
+
+    assert_eq!(rendered.per_pattern.len(), 16);
+    assert_eq!(
+        rendered.samples.len(),
+        demo_render::bar_samples(demo.state.bpm) * 16,
+        "one whole bar per arrangement bar at the song's tempo"
+    );
+    assert!(
+        rendered.samples.iter().all(|sample| sample.is_finite()),
+        "the arranged take must not hold NaN or infinity"
+    );
+    let peak = acid_core::analysis::peak(&rendered.samples);
+    assert!(
+        peak <= acid_core::limiter::CEILING,
+        "the arranged take peaks at {peak:.3}, above the master limiter ceiling {:.3}",
+        acid_core::limiter::CEILING
+    );
+
+    let mut occupied = 0;
+    for bar in 0..bars {
+        let has_placement = demo.state.arrangement.tracks.iter().any(|track| {
+            track.placements.iter().any(|placement| {
+                placement.start_bar as usize <= bar && bar < placement.end_bar() as usize
+            })
+        });
+        let levels = &rendered.per_pattern[bar];
+        if has_placement {
+            occupied += 1;
+            assert!(
+                levels.rms > demo_render::AUDIBLE_RMS,
+                "bar {} of Feeling Love is silent (rms {:.5})",
+                bar + 1,
+                levels.rms
+            );
+        }
+    }
+    assert_eq!(
+        occupied, 16,
+        "Feeling Love's form places a clip in every bar"
+    );
+    assert!(
+        acid_core::analysis::rms(&rendered.samples) > demo_render::AUDIBLE_RMS,
+        "the arranged take is not silent"
+    );
+}
+
+#[test]
 fn a_full_song_demo_renders_every_arranged_bar_audibly() {
     let demo = synthetic_full_song();
     assert!(demo.is_full_song());
