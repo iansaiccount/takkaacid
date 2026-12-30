@@ -154,11 +154,11 @@ current behaviour. `demo_render` gains an arranged-song render path for ear chec
   `Rack::replace_from_saved` and kit resolution; `demo_render::render_song`.
 - Conserves: existing seven demo indexes, names, `load_drum_bank` behaviour, and `SavedState` schema.
 
-- [ ] **Step 1: Add the failing tests** for full-song detection/loading and a synthetic multi-device `SavedState` if
+- [x] **Step 1: Add the failing tests** for full-song detection/loading and a synthetic multi-device `SavedState` if
   Feeling Love is not yet present; verify old seven demo checks still pass.
-- [ ] **Step 2: Implement `is_full_song`, full-song loader path and `load_drum_bank` swing selection.**
-- [ ] **Step 3: Add `render_song` and keep the existing render functions unchanged.**
-- [ ] **Step 4: Run targeted tests and gates.**
+- [x] **Step 2: Implement `is_full_song`, full-song loader path and `load_drum_bank` swing selection.**
+- [x] **Step 3: Add `render_song` and keep the existing render functions unchanged.**
+- [x] **Step 4: Run targeted tests and gates.**
 
 ### Task 2: Author Feeling Love's rack, banks, effects and arrangement
 
@@ -231,4 +231,23 @@ current behaviour. `demo_render` gains an arranged-song render path for ear chec
 
 ## Progress
 
-- [ ] Plan written: waiting for player approval before implementation.
+- [x] Task 1 — full-song demo seam and loader. Commit `f4934a9e`.
+  - `Demo::is_full_song` is derived from `state.arrangement.tracks`; `Request::LoadDemo` on non-Drums devices routes a
+    full-song demo through `Rack::replace_from_saved`, closes the device card, adopts/clears panel state as `New song`
+    (no files, dirty, tooltips/autosave/eco), sets `kit_wanted` and loads wanted kits when `kit_rate` is known, and calls
+    `after_document_load`; the seven sketches keep the single-device path and Drums keeps `load_drum_bank`.
+  - `load_drum_bank` takes the document's `Drums` device shuffle and falls back to `devices[0].swing` for the sketches
+    (existing demos unchanged).
+  - `demo_render::render_song` renders the arranged rack from bar 0 for `arrangement.end_bar()` bars through `Mixer`,
+    resolving factory kits/patches/samples; `render_line`/`render_drums`/`render_together` are unchanged.
+  - Tests: `demo::tests::the_seven_sketches_are_not_full_songs_and_an_arranged_state_is`,
+    `demo::tests::a_drum_bank_takes_the_drum_machines_shuffle_when_the_document_has_one`,
+    `demo::tests::a_drum_bank_without_a_drum_machine_falls_back_to_the_first_device_swing`,
+    `demo_levels::a_full_song_loaded_from_its_demo_restores_devices_and_arrangement`,
+    `demo_levels::a_full_song_demo_renders_every_arranged_bar_audibly` (synthetic three-device, four-bar fixture; no
+    Feeling Love data added).
+  - Gates: `cargo nextest run --workspace` (3172 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D
+    warnings`, `cargo fmt --check` green. The guide is untouched: Task 1 changes no player-facing text.
+- [ ] Task 2: Feeling Love rack, banks, effects and arrangement — not started.
+- [ ] Task 3: Full-song audio render, ear check and level/audibility tests — not started.
+- [ ] Task 4: Guide, fact checks and song skill — not started.
