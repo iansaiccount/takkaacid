@@ -74,19 +74,33 @@ Bars are 0-based; each section is a multiple of 4 or 8 bars:
 - Produces: 160-bar Feeling Love with 16-pattern banks, full-section arrangement, full-length automation, updated
   tests/guide/ear-testing; arranged WAV about 5:05 long.
 
-- [ ] Expand the five banks to 16 distinct audible patterns each (A1–A8 unchanged; new B1–B8 section patterns), keeping
+- [x] Expand the five banks to 16 distinct audible patterns each (A1–A8 unchanged; new B1–B8 section patterns), keeping
   Drums' first eight equal to `Demo.drums`.
-- [ ] Write the 160-bar form across the five lanes using section helpers, with all bars covered, real breakdown/drop
+- [x] Write the 160-bar form across the five lanes using section helpers, with all bars covered, real breakdown/drop
   contrasts, a big final build and a resolving final bar.
-- [ ] Extend automation and clip envelopes across all 160 bars, keeping points sorted/in range and making the builds,
+- [x] Extend automation and clip envelopes across all 160 bars, keeping points sorted/in range and making the builds,
   drops and ending audible.
-- [ ] Update `demo.rs` tests (5 devices, 160 bars ≈ 5 min, 16-pattern banks distinct/audible, arrangement coverage,
+- [x] Update `demo.rs` tests (5 devices, 160 bars ≈ 5 min, 16-pattern banks distinct/audible, arrangement coverage,
   linked audible slots, automation spans full song) and `tests/demo_levels.rs` (load test 160 bars, arranged render
   160 bars, ~5 min length, audible every bar, finite, below limiter ceiling). Keep synthetic fixture and sketch pins.
-- [ ] Run earcheck example (measure per-bar levels and total length, ensure no silent/too-hot bars), then gates and
+- [x] Run earcheck example (measure per-bar levels and total length, ensure no silent/too-hot bars), then gates and
   `./docs/guide/check.sh`. Update guide/EAR_TESTING/README/check pins from sixteen-bar to full-length/five-minute.
-- [ ] Update Progress with measurements, gates and commit.
+- [x] Update Progress with measurements, gates and commit.
 
 ## Progress
 
-- [ ] Plan written; implementation pending.
+- [x] Task 1 complete (`154aef1a`). Feeling Love is a 160-bar song at 126 BPM: `render_song` measures 305.49 s (about
+  5:05; 160 bars through the render's whole-block rounding), max peak 0.855 at bar 133
+  (below the 0.980 limiter ceiling), per-bar RMS 0.0460 (bar 160) to 0.1654 (bar 132), no bar under `AUDIBLE_RMS` or
+  at the ceiling, total RMS 0.1145. All five banks carry 16 distinct audible patterns (slots 0–15; 16–63 empty), with
+  Drums' first eight equal to `Demo.drums`; both `demo.rs` and `tests/demo_levels.rs` assert the 160-bar contract,
+  breakdown/drop contrast, final C-minor/crash resolution, full-song automation ending at tick 15360, and valid clip
+  envelopes (bass slot 0 plus drum slot 10).
+- Gates: `cargo nextest run --workspace` (3180 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings`,
+  `cargo fmt --check`, and `./docs/guide/check.sh` (guide: ok). The earcheck example's WAVs stayed under the git-ignored
+  `rust/earcheck/` directory.
+- Screenshot rationale: `banks-card.png` still shows the same eight demo names and rows, so no picture was retaken and
+  `docs/guide/src/img/README.md` is unchanged.
+- Generated WAV check: no generated WAVs are tracked or staged; no app or Xvfb process was started for this task.
+- Commit: `154aef1a` on `phase-69-feeling-love`; the progress record follows in its own commit.
+
