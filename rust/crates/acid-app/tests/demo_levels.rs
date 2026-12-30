@@ -3,8 +3,8 @@
 //! The ear check is a listening judgement and this file is the part of it that is not: a demo that renders twice as loud as the
 //! others is a mix fault, not a taste, and it is the kind of fault nobody notices by ear until they audition two demos in the
 //! order that makes the quieter one sound buried. Six of the seven sat within 0.2 dB of each other while Acid Jazz sat 11.7 dB
-//! above them, and nothing in the suite said a word. Feeling Love, Stay, Bookem, Tabla Trance, Italo Rave and Canon
-//! in D are full-song demos with their own arranged renders and tests; the three sketch takes here stay pinned to the seven
+//! above them, and nothing in the suite said a word. Feeling Love, Stay, Bookem, Tabla Trance, Italo Rave, Canon in D
+//! and Bristol Rain are full-song demos with their own arranged renders and tests; the three sketch takes here stay pinned to the seven
 //! single-machine sketches.
 //!
 //! The render comes from `demo_render`, the same path `cargo run --release -p acid-app --example earcheck-demos` writes the WAVs
@@ -53,8 +53,8 @@ fn for_each_sketch(f: impl Fn(&demo::Demo) + Sync) {
 fn every_sketch_renders_three_audible_takes_of_eight_bars() {
     assert_eq!(
         demo::songs().len(),
-        13,
-        "the seven sketches the card lists plus Feeling Love, Stay, Bookem, Tabla Trance, Italo Rave and Canon in D"
+        14,
+        "the seven sketches the card lists plus Feeling Love, Stay, Bookem, Tabla Trance, Italo Rave, Canon in D and Bristol Rain"
     );
     assert_eq!(
         demo::songs()
@@ -1214,6 +1214,193 @@ fn canon_in_d_renders_full_length_audible_bars_without_clipping() {
         }
     }
     assert_eq!(occupied, 64, "Canon in D's form places a clip in every bar");
+    assert!(
+        acid_core::analysis::rms(&rendered.samples) > demo_render::AUDIBLE_RMS,
+        "the arranged take is not silent"
+    );
+}
+
+#[test]
+fn bristol_rain_loads_as_a_five_machine_trip_hop_song() {
+    let demo = demo::songs()
+        .into_iter()
+        .nth(13)
+        .expect("Bristol Rain is the fourteenth demo");
+    assert_eq!(demo.name, "Bristol Rain");
+    assert!(demo.is_full_song(), "Bristol Rain is a full song");
+
+    let mut rack = Rack::from_saved(&persist::SavedState::default());
+    demo.load_into(&mut rack);
+
+    assert_eq!(rack.tempo_bpm(), 84.0);
+    assert_eq!(
+        rack.song_runtime().source(),
+        PlaybackSource::Song,
+        "loading the full-song demo selects the timeline source"
+    );
+    let kinds: Vec<DeviceKind> = rack.devices().iter().map(|device| device.kind()).collect();
+    assert_eq!(
+        kinds,
+        vec![
+            DeviceKind::Chopper,
+            DeviceKind::Texzy,
+            DeviceKind::Corgy,
+            DeviceKind::Junior,
+            DeviceKind::Ceazy,
+        ],
+        "the whole five-machine rack came back"
+    );
+    let names: Vec<&str> = rack
+        .devices()
+        .iter()
+        .map(|device| device.name.as_str())
+        .collect();
+    assert_eq!(
+        names,
+        vec![
+            "DUSTY BREAKS",
+            "DARK BASS",
+            "TRIP KEYS",
+            "DARK STRINGS",
+            "EERIE LEAD",
+        ]
+    );
+    assert_eq!(
+        rack.devices()[0].state.want_chopper_break().as_deref(),
+        Some("boom-bap-86"),
+        "the CHOPPER break came back"
+    );
+    assert_eq!(
+        rack.devices()[1]
+            .state
+            .want_texzy_patch()
+            .map(|voice| voice.name)
+            .as_deref(),
+        Some("LATE BASS"),
+        "the TEXZY patch came back"
+    );
+    assert_eq!(
+        rack.devices()[2]
+            .state
+            .want_corgy_patch()
+            .map(|voice| voice.name)
+            .as_deref(),
+        Some("TRIP KEYS"),
+        "the CORGY patch came back"
+    );
+    assert_eq!(
+        rack.devices()[3]
+            .state
+            .want_junior_patch()
+            .map(|voice| voice.name)
+            .as_deref(),
+        Some("DARK CHOIR"),
+        "the JUNIOR patch came back"
+    );
+    assert_eq!(
+        rack.devices()[4]
+            .state
+            .want_ceazy_patch()
+            .map(|voice| voice.name)
+            .as_deref(),
+        Some("FLUTE LEAD"),
+        "the CEAZY patch came back"
+    );
+    assert_eq!(
+        rack.arrangement().tracks.len(),
+        5,
+        "five timeline lanes came back"
+    );
+    assert_eq!(rack.arrangement().end_bar(), 96);
+    assert!(
+        !rack.arrangement().rack_automation.is_empty(),
+        "rack automation came back"
+    );
+    assert!(
+        rack.arrangement()
+            .tracks
+            .iter()
+            .all(|track| !track.automation.is_empty()),
+        "every device lane keeps its automation"
+    );
+    for (index, part) in ["chopper", "bass", "keys", "strings", "lead"]
+        .iter()
+        .enumerate()
+    {
+        assert!(
+            !rack.devices()[index].clip_envelopes(8).is_empty(),
+            "the {part} clip envelope came back"
+        );
+    }
+
+    let mut drum_rack = Rack::from_saved(&persist::SavedState::default());
+    drum_rack.add(DeviceKind::Drums).expect("room for drums");
+    drum_rack.select(1);
+    drum_rack.set_tempo_bpm(118.0);
+    assert_eq!(
+        demo::load_drum_bank(&mut drum_rack, 13),
+        Some("Bristol Rain")
+    );
+    assert_eq!(drum_rack.tempo_bpm(), 118.0, "a drum bank keeps the tempo");
+    assert_eq!(*drum_rack.device().bank.get(0), demo.drums[0]);
+}
+
+#[test]
+fn bristol_rain_renders_full_length_audible_bars_without_clipping() {
+    let demo = demo::songs()
+        .into_iter()
+        .find(|demo| demo.name == "Bristol Rain")
+        .expect("Bristol Rain is the fourteenth demo");
+    assert!(demo.is_full_song(), "Bristol Rain is an arranged song");
+    let bars = demo.state.arrangement.end_bar() as usize;
+    assert_eq!(bars, 96, "Bristol Rain is a 96-bar song");
+    let rendered = demo_render::render_song(&demo);
+
+    assert!(
+        (rendered.seconds() - 274.3).abs() < 1.0,
+        "Bristol Rain renders {:.1} s, not about 4:34",
+        rendered.seconds()
+    );
+    assert_eq!(rendered.per_pattern.len(), 96);
+    assert_eq!(
+        rendered.samples.len(),
+        demo_render::bar_samples(demo.state.bpm) * 96,
+        "one whole bar per arrangement bar at the song's tempo"
+    );
+    assert!(
+        rendered.samples.iter().all(|sample| sample.is_finite()),
+        "the arranged take must not hold NaN or infinity"
+    );
+    let peak = acid_core::analysis::peak(&rendered.samples);
+    assert!(
+        peak < acid_core::limiter::CEILING,
+        "the arranged take peaks at {peak:.3}, above the master limiter ceiling {:.3}",
+        acid_core::limiter::CEILING
+    );
+
+    let mut occupied = 0;
+    for bar in 0..bars {
+        let has_placement = demo.state.arrangement.tracks.iter().any(|track| {
+            track.placements.iter().any(|placement| {
+                placement.start_bar as usize <= bar && bar < placement.end_bar() as usize
+            })
+        });
+        let levels = &rendered.per_pattern[bar];
+        if has_placement {
+            occupied += 1;
+            assert!(
+                levels.rms > demo_render::AUDIBLE_RMS && levels.peak < acid_core::limiter::CEILING,
+                "bar {} of Bristol Rain is silent or at the limiter ceiling (rms {:.5}, peak {:.3})",
+                bar + 1,
+                levels.rms,
+                levels.peak
+            );
+        }
+    }
+    assert_eq!(
+        occupied, 96,
+        "Bristol Rain's form places a clip in every bar"
+    );
     assert!(
         acid_core::analysis::rms(&rendered.samples) > demo_render::AUDIBLE_RMS,
         "the arranged take is not silent"
