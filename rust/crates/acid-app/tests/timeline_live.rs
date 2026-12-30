@@ -1291,3 +1291,328 @@ fn lane_names_wear_their_own_device_theme() {
         "selecting lane 2 repainted lane 1's name chip"
     );
 }
+
+#[test]
+fn lane_arms_wear_their_own_device_theme() {
+    use acid_app::device::Scheme;
+    use acid_app::ui::theme;
+
+    let mut rack = Rack::from_saved(&SavedState::default());
+    rack.add(DeviceKind::Acid)
+        .expect("room for a second device");
+    rack.set_scheme(1, Scheme::FestivalCitrus);
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let mut panel = PanelState::default();
+    open_timeline(&rack, &mut panel);
+    let out = frame_events(&ctx, &mut panel, &shared, vec![]);
+    let a = area();
+    let scale = s();
+    for (index, scheme) in [(0, Scheme::Black), (1, Scheme::FestivalCitrus)] {
+        let lane = timeline::lane_rect(a, scale, index, false);
+        let palette = theme::palette(scheme);
+        for (name, cell) in [
+            ("note", timeline::lane_note_cell(lane, scale)),
+            ("auto", timeline::lane_auto_cell(lane, scale)),
+        ] {
+            assert!(
+                painted_rects(&out).iter().any(|(rect, fill)| {
+                    rect.contains(cell.center()) && *fill == palette.key_face
+                }),
+                "lane {} {name} arm does not wear its device's key face",
+                index + 1
+            );
+        }
+    }
+}
+
+#[test]
+fn the_bottom_view_key_names_the_other_view_and_shift_q_toggles() {
+    use acid_app::ui::dispatch::{self, Handled, KeyPress};
+    use acid_app::ui::shortcuts::Shortcut;
+    use acid_core::bank::PatternBank;
+    use eframe::egui::Key;
+
+    let rack = rack_with_lanes();
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let mut panel = PanelState::default();
+    let mut bank = PatternBank::factory();
+    let l = layout::layout(screen());
+    let view = bottom_row::cell(l.actions, bottom_row::Action::Song);
+
+    let out = frame_events(&ctx, &mut panel, &shared, vec![]);
+    assert!(
+        painted_text_rects(&out)
+            .iter()
+            .any(|(rect, text)| { text == "TIMELINE" && view.expand(1.0).contains_rect(*rect) }),
+        "the bottom view key reads TIMELINE in the device view"
+    );
+    let seen = hover(&ctx, &mut panel, &shared, screen(), view.center());
+    assert!(
+        seen.iter()
+            .any(|text| text.contains("Opens the timeline view") && text.contains("shift+Q")),
+        "the view key's tooltip names what it opens and its key: {seen:?}"
+    );
+
+    let handled = dispatch::handle(
+        KeyPress {
+            key: Key::Q,
+            shift: true,
+            ctrl: false,
+        },
+        &mut panel,
+        &shared,
+        &mut bank,
+    );
+    assert_eq!(handled, Handled::Shortcut(Shortcut::Timeline));
+    assert!(panel.timeline, "Shift+Q opens the timeline view");
+
+    let out = frame_events(&ctx, &mut panel, &shared, vec![]);
+    assert!(
+        painted_text_rects(&out)
+            .iter()
+            .any(|(rect, text)| { text == "DEVICE" && view.expand(1.0).contains_rect(*rect) }),
+        "the bottom view key reads DEVICE in the timeline view"
+    );
+    let seen = hover(&ctx, &mut panel, &shared, screen(), view.center());
+    assert!(
+        seen.iter()
+            .any(|text| text.contains("returns to the device view") && text.contains("shift+Q")),
+        "the view key's tooltip names the return and its key: {seen:?}"
+    );
+
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        view.center(),
+        Modifiers::default(),
+    );
+    assert!(
+        !panel.timeline,
+        "clicking DEVICE returns to the device view"
+    );
+
+    panel.mapping_card.open = true;
+    let handled = dispatch::handle(
+        KeyPress {
+            key: Key::Q,
+            shift: true,
+            ctrl: false,
+        },
+        &mut panel,
+        &shared,
+        &mut bank,
+    );
+    assert_eq!(handled, Handled::Refused);
+    assert!(!panel.timeline, "a card blocks the view toggle");
+}
+
+#[test]
+fn timeline_control_ctrl_shortcuts_match_their_buttons() {
+    use acid_app::automation::AutoMode;
+    use acid_app::ui::dispatch::{self, Handled, KeyPress};
+    use acid_app::ui::shortcuts::Shortcut;
+    use acid_core::bank::PatternBank;
+    use eframe::egui::{Key, Modifiers};
+
+    fn press_timeline(
+        panel: &mut PanelState,
+        shared: &SharedState,
+        key: Key,
+        ctrl: bool,
+    ) -> (Handled, Option<Request>) {
+        let mut events = vec![key_press(
+            key,
+            Modifiers {
+                ctrl,
+                ..Modifiers::default()
+            },
+        )];
+        let presses = dispatch::take_presses_at(
+            &mut events,
+            DeviceKind::Acid,
+            false,
+            panel.timeline,
+            false,
+            false,
+        );
+        assert_eq!(
+            presses.len(),
+            1,
+            "{key:?} should be claimed in the timeline view"
+        );
+        assert!(events.is_empty(), "{key:?} is taken from the frame");
+        let mut bank = PatternBank::factory();
+        let handled = dispatch::handle(presses[0], panel, shared, &mut bank);
+        (handled, panel.timeline_request.take())
+    }
+
+    let rack = rack_with_lanes();
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let mut panel = PanelState::default();
+    open_timeline(&rack, &mut panel);
+    let _ = ctx;
+
+    assert_eq!(
+        press_timeline(&mut panel, &shared, Key::P, true),
+        (
+            Handled::Shortcut(Shortcut::TimelineSource),
+            Some(Request::SetSource(PlaybackSource::Song))
+        )
+    );
+    assert_eq!(
+        press_timeline(&mut panel, &shared, Key::L, true),
+        (
+            Handled::Shortcut(Shortcut::TimelineLoop),
+            Some(Request::ToggleLoop)
+        )
+    );
+    assert_eq!(
+        press_timeline(&mut panel, &shared, Key::I, true).0,
+        Handled::Shortcut(Shortcut::RecordClip)
+    );
+    assert!(panel.record.targets.clip, "Ctrl+I toggles CLIP");
+    assert_eq!(
+        press_timeline(&mut panel, &shared, Key::O, true).0,
+        Handled::Shortcut(Shortcut::RecordSong)
+    );
+    assert!(!panel.record.targets.song, "Ctrl+O toggles SONG");
+    assert_eq!(
+        press_timeline(&mut panel, &shared, Key::R, true).0,
+        Handled::Shortcut(Shortcut::RecordMode)
+    );
+    assert_eq!(panel.record.mode, acid_app::record::RecordMode::Replace);
+
+    panel.record.undo_available = true;
+    assert_eq!(
+        press_timeline(&mut panel, &shared, Key::U, true),
+        (
+            Handled::Shortcut(Shortcut::UndoRecord),
+            Some(Request::UndoRecord)
+        )
+    );
+
+    panel.timeline_view.selected_device = Some(1);
+    panel.timeline_view.selected_bar = 1;
+    panel.timeline_view.selected_placement = Some((1, 0));
+    assert_eq!(
+        press_timeline(&mut panel, &shared, Key::E, true),
+        (
+            Handled::Shortcut(Shortcut::TimelineEdit),
+            Some(Request::OpenBar { device: 1, bar: 1 })
+        )
+    );
+    assert_eq!(
+        press_timeline(&mut panel, &shared, Key::N, true),
+        (
+            Handled::Shortcut(Shortcut::TimelineSnap),
+            Some(Request::SetSnap(false))
+        )
+    );
+    assert!(!panel.record.snap);
+    assert_eq!(
+        press_timeline(&mut panel, &shared, Key::H, true),
+        (
+            Handled::Shortcut(Shortcut::TimelineAutoMode),
+            Some(Request::SetAutoMode(AutoMode::Latch))
+        )
+    );
+    assert_eq!(
+        press_timeline(&mut panel, &shared, Key::A, true).0,
+        Handled::Shortcut(Shortcut::TimelineLane)
+    );
+    assert!(panel.timeline_view.picker_open);
+    assert_eq!(
+        press_timeline(&mut panel, &shared, Key::J, true),
+        (
+            Handled::Shortcut(Shortcut::TimelineClipEnv),
+            Some(Request::SetClipEnvView(true))
+        )
+    );
+    assert!(panel.timeline_view.env_view);
+    assert_eq!(
+        press_timeline(&mut panel, &shared, Key::Z, true),
+        (Handled::Face, Some(Request::UndoEdit))
+    );
+    assert_eq!(
+        press_timeline(&mut panel, &shared, Key::T, true),
+        (
+            Handled::Shortcut(Shortcut::TimelineSplit),
+            Some(Request::Split { device: 1, bar: 1 })
+        )
+    );
+    assert_eq!(
+        press_timeline(&mut panel, &shared, Key::D, true),
+        (
+            Handled::Shortcut(Shortcut::TimelineDuplicate),
+            Some(Request::Duplicate {
+                device: 1,
+                index: 0
+            })
+        )
+    );
+    assert_eq!(
+        press_timeline(&mut panel, &shared, Key::M, true),
+        (
+            Handled::Shortcut(Shortcut::TimelineMakeUnique),
+            Some(Request::MakeUnique { device: 1, bar: 1 })
+        )
+    );
+    assert_eq!(
+        press_timeline(&mut panel, &shared, Key::K, true),
+        (
+            Handled::Shortcut(Shortcut::TimelineCapture),
+            Some(Request::CapturePattern { device: 1, bar: 1 })
+        )
+    );
+    assert_eq!(
+        press_timeline(&mut panel, &shared, Key::G, true),
+        (
+            Handled::Shortcut(Shortcut::TimelinePlace),
+            Some(Request::Place { device: 1, bar: 1 })
+        )
+    );
+    assert_eq!(
+        press_timeline(&mut panel, &shared, Key::B, true),
+        (
+            Handled::Shortcut(Shortcut::TimelineDelete),
+            Some(Request::Delete {
+                device: 1,
+                index: 0
+            })
+        )
+    );
+
+    // Outside the timeline view the Ctrl chords belong to nothing else and are not claimed.
+    let mut device_panel = PanelState::default();
+    let mut events = vec![key_press(
+        Key::P,
+        Modifiers {
+            ctrl: true,
+            ..Modifiers::default()
+        },
+    )];
+    assert!(
+        dispatch::take_presses_at(&mut events, DeviceKind::Acid, false, false, false, false)
+            .is_empty(),
+        "timeline chords are claimed only while the timeline view is open"
+    );
+    let mut bank = PatternBank::factory();
+    assert_eq!(
+        dispatch::handle(
+            KeyPress {
+                key: Key::N,
+                shift: false,
+                ctrl: true,
+            },
+            &mut device_panel,
+            &shared,
+            &mut bank
+        ),
+        Handled::Nothing
+    );
+}

@@ -59,10 +59,13 @@ A note from the keyboard plays the voice with its own **velocity**. Two rules de
   machine a GM drum note writes its voice's hit into the selected step, and with `STEP` off or a card up the note only
   plays live; on the roll faces a held chord waits for the last release and walks once then.
 
-There is one voice, and the MIDI keyboard and the computer keyboard share it. The last note wins; releasing the computer
-keys closes the gate, which also ends a MIDI note that was sounding. **A drum machine maps incoming notes to its sixteen
-voices** on their **General MIDI percussion** note numbers: a note on the device's channel strikes the voice that owns
-that number, and a note outside the table is ignored. The table is on [`22-the-drum-machine`](22-the-drum-machine.md#the-midi-note-map).
+On the monophonic machines (`ACID` and `RE-PLAYER`) there is one voice, and the MIDI keyboard and the computer keyboard share
+it: the last note wins, and releasing the computer keys closes the gate, which also ends a MIDI note that was sounding. The
+sampler family plays up to ten voices, so a held chord sounds together; the poly faces sound chords from the roll or the
+keyboard (the `JUNIOR` six voices, the `TEXZY` eight, the `CEAZY` eight or four, the `CORGY` sixteen in `SINGLE` and eight in
+`DOUBLE`). **A drum machine maps incoming notes to its sixteen voices** on their **General MIDI percussion** note numbers: a
+note on the device's channel strikes the voice that owns that number, and a note outside the table is ignored. The table is on
+[`22-the-drum-machine`](22-the-drum-machine.md#the-midi-note-map).
 
 ## `LEARN`: teaching a control
 

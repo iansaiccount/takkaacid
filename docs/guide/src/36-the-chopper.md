@@ -120,7 +120,7 @@ device (the drums included).
 
 While on, the re-roll never touches the stored bank pattern: it publishes a new live pattern through the same channel the
 `NOW` key uses, which is the pattern the audio callback plays and the one song record and clip automation read. Arm
-record on the song timeline ([`30-song-and-timeline`](30-song-and-timeline.md)) to capture the evolution into the
+record in the timeline view ([`30-song-and-timeline`](30-song-and-timeline.md)) to capture the evolution into the
 timeline. Turning `REPEAT RANDOM` off stops the roll and commits the evolved pattern into the bank like a hand edit, so
 it saves; a re-roll publish registers with the record controller, so `UNDO RECORD` still reaches the pattern before a
 pass.

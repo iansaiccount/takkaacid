@@ -892,3 +892,113 @@ fn paste_is_greyed_out_until_a_pattern_is_available_and_ctrl_reveals_its_v() {
     assert!(texts.iter().any(|line| line == "PASTE"));
     assert!(!texts.iter().any(|line| line == "PASTE V"));
 }
+
+#[test]
+fn holding_ctrl_reveals_each_timeline_views_shortcut_letter() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = PanelState {
+        timeline: true,
+        record: acid_app::record::Controls {
+            undo_available: true,
+            ..Default::default()
+        },
+        ..PanelState::default()
+    };
+    let l = layout::layout(design_screen());
+    let s = layout::scale(design_screen());
+    let palette = theme::palette(Scheme::Black);
+    let a = layout::timeline_area(&l);
+    let cases = [
+        (acid_app::ui::timeline::source_cell(a, s), "PATTERN", 'P'),
+        (acid_app::ui::timeline::loop_cell(a, s), "LOOP", 'L'),
+        (acid_app::ui::timeline::clip_cell(a, s), "CLIP", 'I'),
+        (acid_app::ui::timeline::song_cell(a, s), "SONG", 'O'),
+        (acid_app::ui::timeline::mode_cell(a, s), "OVERDUB", 'R'),
+        (acid_app::ui::timeline::undo_rec_cell(a, s), "UNDO REC", 'U'),
+        (acid_app::ui::timeline::edit_cell(a, s), "EDIT", 'E'),
+        (acid_app::ui::timeline::snap_cell(a, s), "SNAP", 'N'),
+        (acid_app::ui::timeline::touch_cell(a, s), "TOUCH", 'H'),
+        (acid_app::ui::timeline::lane_cell(a, s), "LANE", 'A'),
+        (acid_app::ui::timeline::env_cell(a, s), "ENV J", 'J'),
+        (acid_app::ui::timeline::undo_edit_cell(a, s), "UNDO Z", 'Z'),
+        (acid_app::ui::timeline::split_cell(a, s), "SPLIT", 'T'),
+        (acid_app::ui::timeline::duplicate_cell(a, s), "DUP", 'D'),
+        (
+            acid_app::ui::timeline::make_unique_cell(a, s),
+            "MAKE UNIQUE",
+            'M',
+        ),
+        (acid_app::ui::timeline::capture_cell(a, s), "CAPTURE K", 'K'),
+        (acid_app::ui::timeline::place_cell(a, s), "PLACE G", 'G'),
+        (acid_app::ui::timeline::delete_cell(a, s), "DELETE B", 'B'),
+    ];
+
+    let normal = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    let painted = lines(&normal);
+    for (rect, label, letter) in cases {
+        assert!(
+            !has_underline(
+                &ctx,
+                &painted,
+                rect,
+                label,
+                letter,
+                &transport::key_font(rect),
+                palette.led_accent,
+            ),
+            "{label} should not wear its Ctrl shortcut letter without Ctrl"
+        );
+    }
+
+    run_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![Event::ModifiersChanged(Modifiers {
+            ctrl: true,
+            ..Modifiers::default()
+        })],
+    );
+    let ctrled = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    let painted = lines(&ctrled);
+    for (rect, label, letter) in cases {
+        assert!(
+            has_underline(
+                &ctx,
+                &painted,
+                rect,
+                label,
+                letter,
+                &transport::key_font(rect),
+                palette.led_accent,
+            ),
+            "{label}'s {letter} is not highlighted while Ctrl is held in the timeline view"
+        );
+    }
+
+    run_in(
+        &ctx,
+        design_screen(),
+        &mut panel,
+        &shared,
+        vec![Event::ModifiersChanged(Modifiers::default())],
+    );
+    let after = run_frame(&ctx, design_screen(), &mut panel, &shared, vec![]);
+    let painted = lines(&after);
+    for (rect, label, letter) in cases {
+        assert!(
+            !has_underline(
+                &ctx,
+                &painted,
+                rect,
+                label,
+                letter,
+                &transport::key_font(rect),
+                palette.led_accent,
+            ),
+            "{label} kept its underline after Ctrl was released"
+        );
+    }
+}

@@ -3,6 +3,7 @@
 # Part I — Getting started
 
 - [What it is](01-what-it-is.md)
+- [The three views](39-the-three-views.md)
 - [Installing and running](02-install.md)
 - [Your first sound](03-first-sound.md)
 - [The face](04-the-face.md)
@@ -41,7 +42,7 @@
 # Part IV — Keeping and connecting
 
 - [Songs and demos](12-songs-and-demos.md)
-- [The song timeline](30-song-and-timeline.md)
+- [The timeline view](30-song-and-timeline.md)
 - [Settings](13-settings.md)
 - [MIDI](14-midi.md)
 - [Performance templates](29-performance-templates.md)
@@ -55,3 +56,4 @@
 # Reference
 
 - [Reference](20-reference.md)
+- [Glossary](40-glossary.md)
