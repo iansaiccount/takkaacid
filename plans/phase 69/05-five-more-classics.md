@@ -1,0 +1,112 @@
+# Phase 69.05 — Five more classics and the presets they need
+
+**Goal:** Append five more full-rack built-in demo songs to the existing eleven, plus the synth presets they need:
+
+1. **Italo Rave** — early-90s Italo piano house in the spirit of ASHA's "JJ Tribute" / Jinny's "Keep Warm":
+   130 BPM, 128 bars (≈3:56), bright piano stabs, four-on-the-floor 909 kit, offbeat bass, organ/strings and a
+   simple lead hook.
+2. **Canon in D** — a public-domain classical showcase: Johann Pachelbel's *Canon in D* (1680), 72 BPM, 64 bars
+   (≈3:33), with piano, strings, horns and basso continuo; the melody/chord progression is reproduced as an
+   original orchestration, not a sampled recording.
+3. **Bristol Rain** — trip hop in the spirit of Portishead / Massive Attack: 84 BPM, 96 bars (≈4:34), dusty chopped
+   break, dark sub bass, moody electric keys, strings and an eerie lead.
+4. **Velvet Soul** — smooth soul in the spirit of Marvin Gaye's "Let's Get It On": 105 BPM, 96 bars (≈3:39),
+   warm electric piano, strings, horn swells, clavinet and a relaxed live kit.
+5. **Made to Love** — upbeat Motown in the spirit of Stevie Wonder's "I Was Made to Love Her": 112 BPM, 96 bars
+   (≈3:26), bright piano/clavinet, tambourine/shaker, tight kit, funky bass, horns and strings.
+
+Audio/pattern rights remain the player's responsibility; all patterns are original interpretations except the
+public-domain Pachelbel piece. No external copyrighted audio/lyrics/MIDI files are downloaded.
+
+## Presets added (the user's request: ship anything added as presets)
+
+The existing built-in **CORGY `TakkaCorgy` bank** is the self-authored preset bank used for showcase keys/strings/
+horns. Add five new presets there (append after `TANPURA`, bump `CORGY_COUNT` 36→41), so the player can pick them
+independently of the demo songs:
+
+- **`RAVE PIANO`** — bright, percussive APiano for Italo house stabs/chords.
+- **`SOLO PIANO`** — APiano with a longer body/sustain for the classical showcase.
+- **`TRIP KEYS`** — dark, detuned EPiano for trip hop.
+- **`SOUL KEYS`** — warm EPiano with a mellow VDF for smooth soul.
+- **`MOTOWN`** — bright piano with a short percussive envelope for Motown.
+
+All CORGY presets are 10-character max uppercase ASCII, original parameter data over the existing hybrid CC0/
+procedural multisound bank; no new sample recordings are added, and no existing CORGY presets are reordered.
+Update `CORGY_COUNT`, tests (`corgy_patches`, `corgy_banks`), guide pages (`38-the-corgy`, `20-reference`,
+`check.sh` 41-program pins and preset names). If a genre wants a sound that cannot be made from the existing
+catalogue/pool without new copyrighted recordings, record that in Progress instead of adding unlicensed audio.
+
+## Global Constraints
+
+- Append the five demos at indexes 11..15; never reorder or rename the 7 sketches or Feeling Love, Stay, Bookem,
+  Tabla Trance. Keep all previous pins and tests intact.
+- Each full song has 16 distinct audible one-bar patterns per device (first 8 drums equal `Demo.drums` where a Drums
+  device is present), linked `ClipRef::Bank` placements covering every bar, effects/mix, automation spanning the full
+  song, at least one unshadowed clip envelope on a used slot, and a resolving final bar.
+- `Demo.drums` remains eight distinct audible patterns for every demo (DEMO BANKS contract).
+- No new device kind, effect kind, UI/layout or save field; no `SAVE_VERSION` bump.
+- CORGY (and JUNIOR/CEAZY) do not read the shared 303 tone; automate Volume/Pan/Send/EffectKnob for them rather than
+  shared `Knob::Cutoff`. CHOPPER/TEXZY do read the shared tone.
+- Gates after every task: nextest workspace, clippy `-D warnings`, fmt, guide check; kill any app/Xvfb started.
+
+## Tasks
+
+### Task 1: Add five CORGY presets
+**Files:** `rust/crates/acid-app/src/corgy_patches.rs`, `tests/corgy_patches.rs`, `tests/corgy_banks.rs`,
+`docs/guide/src/38-the-corgy.md`, `docs/guide/src/20-reference.md`, `docs/guide/check.sh`, plan Progress.
+- Append `RAVE PIANO`, `SOLO PIANO`, `TRIP KEYS`, `SOUL KEYS`, `MOTOWN`; bump `CORGY_COUNT` 36→41; update tests and
+  41-program docs/pins; verify each resolves and is valid/distinct. Run gates; commit.
+
+### Task 2: Author Italo Rave
+**Files:** `demo.rs`, `tests/demo_levels.rs`, `tests/drum_banks.rs`, plan Progress.
+- 130 BPM, 128 bars, six devices: DRUMS (909 kit) `RAVE DRUMS`; CORGY `RAVE PIANO` patch `RAVE PIANO`; TEXZY
+  `ITALO BASS` patch `PICK BASS` (or `LATE BASS`); JUNIOR `ITALO STRINGS` patch `STRING PAD`/`SILK STRINGS`;
+  CEAZY `RAVE ORGAN` patch `RAVE ORGAN`/`ORGAN CHORD`; CEAZY or TEXZY `ITALO LEAD` patch `SAW LEAD`/`FAT LEAD`.
+  Four-on-the-floor, piano stabs/hook, offbeat bass, organ/strings, breakdown piano build and drop, ending.
+  16 patterns/device, 128-bar form, automation, clip envelopes. Tests count 12/names; load/render/earcheck; commit.
+
+### Task 3: Author Canon in D
+**Files:** `demo.rs`, `tests/demo_levels.rs`, `tests/drum_banks.rs`, plan Progress.
+- 72 BPM, 64 bars, Pachelbel's D-major progression **D | A | Bm | F#m | G | D | G | A** with the familiar
+  descending bass **D–A–B–C#–D** variation and violin melody/counterpoint; five devices: CORGY `SOLO PIANO`
+  patch `SOLO PIANO`, JUNIOR `VIOLINS` patch `SILK STRINGS`/`STRING PAD`, CORGY `STRINGS` patch `STRINGS` (or
+  `CHAMBER`), TEXZY `HORNS` patch `HORN FM`/`DIGI BRASS`, SAMPLER `CELLO` patch `BASS SUB`/`BASS FINGER` (or TEXZY
+  bass if sampler patch unsuitable; verify). Build a real high-quality showcase with clear melody, countermelody,
+  dynamics, section build and cadence/ending; 16 patterns/device, 64-bar form, automation, clip envelope. Tests
+  count 13/names; load/render/earcheck; commit.
+
+### Task 4: Author Bristol Rain
+**Files:** `demo.rs`, `tests/demo_levels.rs`, `tests/drum_banks.rs`, plan Progress.
+- 84 BPM, 96 bars, five devices: CHOPPER `DUSTY BREAKS` factory `boom-bap-86` (or `funky-drummer`) chopped;
+  TEXZY `DARK BASS` patch `LATE BASS`/`SUB BASS`; CORGY `TRIP KEYS` patch `TRIP KEYS`; JUNIOR `DARK STRINGS`
+  patch `DARK CHOIR`/`STRING PAD`; CEAZY `EERIE LEAD` patch `FLUTE LEAD`/`VIBE LEAD`. 16 patterns/device, moody
+  96-bar form with verses/chorus/breakdown/build/outro, automation, clip envelopes. Tests count 14/names;
+  load/render/earcheck; commit.
+
+### Task 5: Author Velvet Soul
+**Files:** `demo.rs`, `tests/demo_levels.rs`, `tests/drum_banks.rs`, plan Progress.
+- 105 BPM, 96 bars, six devices: DRUMS `SOUL DRUMS` (`Acoustic` or `808`); JUNIOR `SOUL BASS` patch `FUNK BASS`;
+  CORGY `SOUL KEYS` patch `SOUL KEYS`; JUNIOR `SOUL STRINGS` patch `SILK STRINGS`/`WARM PAD`; CEAZY `CLAVINET`
+  patch `CLAV KEYS`; TEXZY `HORNS` patch `HORN FM`/`DIGI BRASS`. Smooth laid-back soul/funk groove, 16 patterns/
+  device, 96-bar form, automation, clip envelopes. Tests count 15/names; load/render/earcheck; commit.
+
+### Task 6: Author Made to Love
+**Files:** `demo.rs`, `tests/demo_levels.rs`, `tests/drum_banks.rs`, plan Progress.
+- 112 BPM, 96 bars, six devices: DRUMS `MOTOWN DRUMS` (`Acoustic`/`909` with shaker/tambourine); JUNIOR
+  `MOTOWN BASS` patch `FUNK BASS`/`PUNCH BASS`; CORGY `MOTOWN` patch `MOTOWN`; CEAZY `MOTOWN CLAV` patch `CLAV KEYS`;
+  TEXZY `MOTOWN HORNS` patch `HORN FM`/`DIGI BRASS`; JUNIOR `MOTOWN STRINGS` patch `SILK STRINGS`/`STRING PAD`.
+  Bright upbeat Motown groove, 16 patterns/device, 96-bar form, automation, clip envelopes. Tests count 16/names;
+  load/render/earcheck; commit.
+
+### Task 7: Docs, pins, screenshot and final review
+**Files:** guide pages 01/12/22/38/20, `docs/guide/check.sh`, `EAR_TESTING.md`, `README.md`, skill,
+`docs/guide/src/img/banks-card.png`, `docs/guide/src/img/README.md`, plan Progress.
+- Update guide to sixteen demos with all five new descriptions/counts, CORGY 41 presets/pins, gone guards for retired
+  11/10 counts; EAR_TESTING rows + 30 WAVs total (21 sketches + 9 arranged); README/skill; retake banks-card.png with
+  sixteen DEMO rows ending in Made to Love on fresh Xvfb/data dir; kill exact PIDs; img/README session+row.
+- Run all gates; independent read-only branch review across 69.04/69.05; address findings, re-run gates; final
+  Progress and cleanup check (`pgrep` no takka-acid/Xvfb).
+
+## Progress
+
+- [ ] Plan written; implementation pending.
