@@ -198,4 +198,31 @@ catalogue/pool without new copyrighted recordings, record that in Progress inste
   --workspace --all-targets -- -D warnings` clean; `cargo fmt --check` clean; `./docs/guide/check.sh` `guide: ok`. No
   app or Xvfb started.
 - [x] Task 5 complete (`58403bc7` plus this progress record): appended `Velvet Soul` at index 14 after `Bristol Rain` — 105 BPM, 96 bars (renders 219.65 s, about 3:39), six devices in lane order: DRUMS `SOUL DRUMS` on factory `Acoustic` (verified factory kit decodes and `Demo.drums` is its first 8 patterns), JUNIOR `SOUL BASS` patch `FUNK BASS`, CORGY `SOUL KEYS` patch `SOUL KEYS`, JUNIOR `SOUL STRINGS` patch `SILK STRINGS`, CEAZY `CLAVINET` patch `CLAV KEYS` and TEXZY `HORNS` patch `HORN FM`; every patch name resolves in the built-in banks. All 16 patterns/device are original Eb-major material over the cycle Eb | Ab | Eb | Bb | Cm | Ab | Bb | Eb: 16 distinct audible soul drum grooves (first 8 the sidecar: intro, main, verse, chorus, lift, break, fill, turnaround; then ride, half-time, bridge, build, peak, breakdown, outro, final crash), 16 warm melodic bass lines (verse walks, chorus syncopations and a final Eb resolve), 16 electric-piano held/broken/comping figures, 16 string beds/swells, 16 syncopated clavinet comping patterns and 16 smooth horn answers/swells. 96-bar form: Intro 0-7, Verse 1 8-23, Chorus/Hook 24-39, Verse 2 40-55, Breakdown/strings feature 56-63 (clavinet and horns out, keys rest 56-57, strings featured), Build 64-71, Final Chorus 72-87, Outro/Ending 88-95 walking Eb Cm Ab Bb into the final held Eb chord in bar 95; every bar covered, every lane uses all 16 slots, linked `ClipRef::Bank` placements throughout. Effects: drums compressor insert + room reverb send; bass compressor + drive inserts dry and centred; keys chorus insert + reverb and subtle delay sends; strings chorus insert + reverb/delay; clavinet phaser insert + reverb; horns chorus insert + reverb/delay; rack reverb slot 0, subtle eighth-note delay slot 1, gentle warm EQ (low 0.55, mid 0.50, high 0.48) and master 0.78. Automation spans 0..=9216 with a Master arc/ending, DRUMS/JUNIOR/CORGY/CEAZY Volume/Pan/Send/GlobalSend/EffectKnob lanes only (no shared-tone lanes), TEXZY shared cutoff plus its mix lanes, and one unshadowed clip envelope per machine on used slot 8. Tests updated: demo count 15, name order and full-song count in `demo.rs` and `tests/demo_levels.rs`, `tests/drum_banks.rs` NAMES/out-of-range index 15; added six `demo.rs` Velvet Soul structural tests (shape/kit/patches, distinct audible banks + sidecar equality, linked coverage/sections/root cycle/final Eb cadence, automation ending 9216 + unshadowed clip envelopes, effects on and fed, patch resolution) and two `demo_levels.rs` tests (load as six-machine Song with Acoustic kit queue and drum bank tempo kept; full render 96 bars, 219.65 s, finite, strict peak 0.272 < limiter ceiling, per-bar RMS 0.0087–0.0580 > AUDIBLE_RMS, all 96 bars occupied and audible, overall RMS 0.0253). Earcheck: 219.65 s, overall RMS 0.0253, peak 0.272, brightness 0.166, no warnings; no mix tuning needed and no WAVs committed. Validation: `cargo nextest run --workspace` 3239 passed, 1 skipped; `cargo clippy --workspace --all-targets -- -D warnings` clean; `cargo fmt --check` clean; `./docs/guide/check.sh` `guide: ok`. No app or Xvfb started.
-- [ ] Tasks 6–7 pending.
+- [x] Task 6 complete (`cf4a0810` plus this progress record): appended `Made to Love` at index 15 after `Velvet Soul` —
+  112 BPM, 96 bars (renders 205.82 s, about 3:26), six devices in lane order: DRUMS `MOTOWN DRUMS` on factory
+  `Acoustic`, JUNIOR `MOTOWN BASS` patch `FUNK BASS`, CORGY `MOTOWN` patch `MOTOWN`, CEAZY `MOTOWN CLAV` patch
+  `CLAV KEYS`, TEXZY `MOTOWN HORNS` patch `HORN FM` and JUNIOR `MOTOWN STRINGS` patch `SILK STRINGS`; every patch name
+  resolves in the built-in banks (including the new CORGY `MOTOWN`). All 16 patterns/device are original D-major
+  material over D | G | D | A | Bm | G | A | D: 16 distinct audible Motown drum grooves with tambourine-like shaker
+  (first 8 the sidecar: intro, main, verse, chorus, lift, break, fill, turnaround; then ride, half-time, bridge,
+  build, peak, feature breakdown with clave, outro and final crash), 16 bouncy melodic bass lines, 16 bright piano
+  comping/stab/broken-chord/hook patterns, 16 syncopated clavinet comping figures, 16 bright horn stabs/swells and 16
+  string beds/swells. 96-bar form: Intro 0-7, Verse 1 8-23, Chorus/Hook 24-39, Verse 2 40-55, Horn/String Feature
+  56-63, Build 64-71, Final Chorus 72-87, Outro/Ending 88-95; every bar covered by linked `ClipRef::Bank` placements
+  and every lane uses all 16 slots, resolving on a held D-major chord in bar 95 with a closing crash. Effects: drums
+  compressor insert + room reverb send; bass compressor + drive inserts dry and centred; piano chorus insert +
+  reverb; clavinet phaser insert + reverb; horns chorus insert + reverb/delay; strings chorus insert + reverb; rack
+  reverb slot 0 on, subtle eighth-note delay slot 1 on, gentle brighter EQ (low 0.48, mid 0.50, high 0.56) and master
+  0.78. Automation spans 0..=9216 with a Master arc/ending, DRUMS/JUNIOR/CORGY/CEAZY Volume/Pan/Send/GlobalSend/
+  EffectKnob lanes (no shared-tone lanes), TEXZY shared cutoff plus its mix lanes, and one unshadowed clip envelope per
+  machine on used slot 8. Tests updated: demo count 16, name order and full-song count in `demo.rs` and
+  `tests/demo_levels.rs`, `tests/drum_banks.rs` NAMES/out-of-range index 16; added six `demo.rs` Made to Love
+  structural tests (shape/kit/patches, distinct audible banks + sidecar equality, linked coverage/sections/root
+  cycle/final D-major cadence, automation ending 9216 + unshadowed clip envelopes, effects on and fed, patch
+  resolution) and two `demo_levels.rs` tests (load as six-machine Song with Acoustic kit queue and drum bank tempo
+  kept; full render 96 bars, 205.82 s, finite, strict peak 0.257 < limiter ceiling, per-bar RMS 0.0079–0.0585 >
+  AUDIBLE_RMS, all 96 bars occupied and audible, overall RMS 0.0246). Earcheck: 205.82 s, overall RMS 0.0246, peak
+  0.257, brightness 0.216, no warnings; no mix tuning needed and no WAVs committed. Validation: `cargo nextest run
+  --workspace` 3247 passed, 1 skipped; `cargo clippy --workspace --all-targets -- -D warnings` clean; `cargo fmt
+  --check` clean; `./docs/guide/check.sh` `guide: ok`. No app or Xvfb started.
+- [ ] Task 7 pending.
