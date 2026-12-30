@@ -122,4 +122,26 @@ catalogue/pool without new copyrighted recordings, record that in Progress inste
   the retired 36 counts. Validation: `cargo nextest run --workspace` 3207 passed, 1 skipped; `cargo clippy
   --workspace --all-targets -- -D warnings` clean; `cargo fmt --check` clean; `./docs/guide/check.sh` `guide: ok`. No
   screenshots/WAVs or app/Xvfb launched.
-- [ ] Tasks 2–7 pending.
+- [x] Task 2 complete (committed with this record): appended `Italo Rave` at index 11 after `Tabla Trance` — 130 BPM,
+  128 bars, six devices in lane order: DRUMS `RAVE DRUMS` (`909` kit, 16 patterns with first 8 as `Demo.drums`), CORGY
+  `RAVE PIANO` patch `RAVE PIANO`, TEXZY `ITALO BASS` patch `PICK BASS`, JUNIOR `ITALO STRINGS` patch `SILK STRINGS`,
+  CEAZY `RAVE ORGAN` patch `RAVE ORGAN` and CEAZY `ITALO LEAD` patch `SAW LEAD`. All 16 patterns/device are original
+  A-minor (Am | F | C | G) piano-house material: four-on-the-floor 909 kit with claps/snare/hats/ride/toms, piano
+  stabs + hook, offbeat/syncopated/driving/held bass, strings pads/swells/stabs, organ held/stab/swell patterns and
+  lead hook/answer/held/high patterns. 128-bar form: Intro 0-7, Groove 1 8-23, Build 1 24-31, Drop 1 32-47,
+  Breakdown/Piano build 48-63, Build 2 64-71, Drop 2 72-87, Bridge 88-103, Final Drop 104-119, Outro/Ending
+  120-127, resolving on A minor in bar 127 with a closing crash; every lane uses all 16 slots and every bar is covered.
+  Effects: drums compressor insert + room send; piano chorus insert + eighth delay send + reverb/delay rack sends;
+  bass compressor + drive inserts dry and centred with shared Knob cutoff automation only; strings chorus +
+  reverb; organ chorus + reverb; lead eighth delay + reverb; rack reverb slot 0, delay slot 1, gentle EQ and master
+  0.80. Automation spans 0..=12288 with Master, per-device Volume/Pan/Send/GlobalSend/EffectKnob arcs (TEXZY Cutoff
+  only for shared tone), plus one unshadowed clip envelope per machine on used slots. Tests updated: demo count 12 and
+  name order in `demo.rs` and `tests/demo_levels.rs`, `tests/drum_banks.rs` NAMES/out-of-range index 12; added five
+  `demo.rs` Italo Rave structural tests (shape/patches, distinct audible banks + drum sidecar equality, arrangement
+  sections/builds/final resolve, automation + clip envelopes, effects) and two `demo_levels.rs` tests (load as
+  six-machine Song with drum bank tempo kept; full render 128 bars, ~236.9 s, finite, peak 0.585 < limiter ceiling,
+  per-bar RMS 0.0113-0.0932 > AUDIBLE_RMS, no silent or ceiling bars). Earcheck: 236.89 s, overall RMS 0.0537, peak
+  0.585, brightness 0.209, no warnings; no tuning needed, no WAVs committed. Validation: `cargo nextest run --workspace`
+  3215 passed, 1 skipped; `cargo clippy --workspace --all-targets -- -D warnings` clean; `cargo fmt --check` clean;
+  `./docs/guide/check.sh` `guide: ok`. No app or Xvfb started.
+- [ ] Tasks 3–7 pending.
