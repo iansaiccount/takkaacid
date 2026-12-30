@@ -144,4 +144,5 @@ volume dips/builds, Rhodes/horn volume and reverb/delay send swells, plus at lea
   phase-69.03 session bullet and the `img/banks-card.png` row (nine demo rows ending in Stay; nine-demo reference in
   the phase-6 note). No other picture needed retaking (`song.png` does not show the demo list). Gates green:
   `cargo nextest run --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`,
-  `./docs/guide/check.sh`. This record follows in its own commit.
+  `./docs/guide/check.sh`. Commit: `62411ec` (screenshot, README and Task 2 record); this hash note follows in its own
+  commit.
