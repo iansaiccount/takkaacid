@@ -85,7 +85,10 @@ fn is_panel_key_at(
     if matches!(key, Key::Tab) && shift {
         return true;
     }
-    if (ctrl && device_key(key).is_some()) || shortcuts::shortcut_for(key, shift, ctrl).is_some() {
+    let shortcut = shortcuts::shortcut_for(key, shift, ctrl);
+    if (ctrl && device_key(key).is_some())
+        || shortcut.is_some_and(|shortcut| timeline || !shortcut.needs_timeline())
+    {
         return true;
     }
     // Each face chooses its own keys, written out so a third machine has to choose rather than inherit one of these. The
@@ -399,20 +402,26 @@ pub fn handle(
     let Some(shortcut) = shortcuts::shortcut_for(press.key, press.shift, press.ctrl) else {
         return Handled::Nothing;
     };
+    if shortcut.needs_timeline() && !panel.timeline {
+        return Handled::Nothing;
+    }
     // Face and navigation shortcuts are refused while a card is up or a learn session is active, matching the controls
     // they emulate. LEARN, Save and the global transport/pattern/card shortcuts keep their own rules.
-    if matches!(
-        shortcut,
-        shortcuts::Shortcut::Clear
-            | shortcuts::Shortcut::Randomise
-            | shortcuts::Shortcut::Grid
-            | shortcuts::Shortcut::Reverse
-            | shortcuts::Shortcut::Step
-            | shortcuts::Shortcut::Roll
-            | shortcuts::Shortcut::Mix
-            | shortcuts::Shortcut::Banks
-            | shortcuts::Shortcut::RepeatRandom
-    ) && (panel.a_card_is_up() || learn::active(panel.learn))
+    if (shortcut.needs_timeline()
+        || matches!(
+            shortcut,
+            shortcuts::Shortcut::Clear
+                | shortcuts::Shortcut::Randomise
+                | shortcuts::Shortcut::Grid
+                | shortcuts::Shortcut::Reverse
+                | shortcuts::Shortcut::Step
+                | shortcuts::Shortcut::Roll
+                | shortcuts::Shortcut::Mix
+                | shortcuts::Shortcut::Timeline
+                | shortcuts::Shortcut::Banks
+                | shortcuts::Shortcut::RepeatRandom
+        ))
+        && (panel.a_card_is_up() || learn::active(panel.learn))
     {
         return Handled::Refused;
     }
@@ -442,6 +451,24 @@ pub fn handle(
                 panel.timeline_request = Some(super::timeline::Request::UndoRecord);
             }
         }
+        shortcuts::Shortcut::Timeline => actions::timeline(panel),
+        shortcuts::Shortcut::TimelineSource => super::timeline::press_source(panel),
+        shortcuts::Shortcut::TimelineLoop => super::timeline::press_loop(panel),
+        shortcuts::Shortcut::RecordClip => super::timeline::press_clip_target(panel),
+        shortcuts::Shortcut::RecordSong => super::timeline::press_song_target(panel),
+        shortcuts::Shortcut::RecordMode => super::timeline::press_record_mode(panel),
+        shortcuts::Shortcut::TimelineEdit => super::timeline::press_edit(panel),
+        shortcuts::Shortcut::TimelineSnap => super::timeline::press_snap(panel),
+        shortcuts::Shortcut::TimelineAutoMode => super::timeline::press_auto_mode(panel),
+        shortcuts::Shortcut::TimelineLane => super::timeline::press_lane_picker(panel),
+        shortcuts::Shortcut::TimelineClipEnv => super::timeline::press_env_view(panel),
+        shortcuts::Shortcut::TimelineUndoEdit => super::timeline::press_undo_edit(panel),
+        shortcuts::Shortcut::TimelineSplit => super::timeline::press_split(panel),
+        shortcuts::Shortcut::TimelineDuplicate => super::timeline::press_duplicate(panel),
+        shortcuts::Shortcut::TimelineMakeUnique => super::timeline::press_make_unique(panel),
+        shortcuts::Shortcut::TimelineCapture => super::timeline::press_capture(panel),
+        shortcuts::Shortcut::TimelinePlace => super::timeline::press_place(panel),
+        shortcuts::Shortcut::TimelineDelete => super::timeline::press_delete(panel),
         shortcuts::Shortcut::SeekBack => {
             panel.transport_request = Some(transport::Request::StepBar(-1));
         }

@@ -1,12 +1,14 @@
-# The song timeline
+# The timeline view
 
-The `SONG` key in the bottom action row opens the song timeline: a rack-level face that arranges the rack's one-bar patterns over bars. It is not tied to the selected device — every machine in the rack has its own lane. Each lane's left-hand device name wears that device's own theme colour, matching its cell in the top strip.
+The `TIMELINE` key in the bottom action row opens the **timeline view**: a rack-level face that arranges the rack's one-bar patterns over bars. It is not tied to the selected device — every machine in the rack has its own lane. Each lane's left-hand device name and its note-arm and automation-arm keys wear that device's own theme colour, matching its cell in the top strip.
 
-![The song timeline: six devices in their own themes](img/song.png)
+![The timeline view: six devices in their own themes](img/song.png)
 
-The face fills the middle of the panel: a **source** key showing `PATTERN` or `SONG`, a **LOOP** key, a `BAR` readout, an `EDIT` key, the record controls `CLIP`, `SONG`, the `OVERDUB`/`REPLACE` mode key and `UNDO REC`, a **bar ruler** over one **lane** per device, always **all eight lane slots** at a **fixed height**, so the eighth track is never covered. Beneath the device lanes the **`RACK` row is its own lane**, with its own `AUTO` arm for rack targets (master, rack EQ and effects), and each device lane's two drawn arm icons — a musical note for notes and an automation envelope for automation — are both teachable in `LEARN` as `ARM NOTE` and `ARM AUTO`.
+The view fills the middle of the panel: a **source** key showing `PATTERN` or `SONG`, a **LOOP** key, a `BAR` readout, an `EDIT` key, the record controls `CLIP`, `SONG`, the `OVERDUB`/`REPLACE` mode key and `UNDO REC`, a **bar ruler** over one **lane** per device, always **all eight lane slots** at a **fixed height**, so the eighth track is never covered. Beneath the device lanes the **`RACK` row is its own lane**, with its own `AUTO` arm for rack targets (master, rack EQ and effects), and each device lane's two drawn arm icons — a musical note for notes and an automation envelope for automation — are both teachable in `LEARN` as `ARM NOTE` and `ARM AUTO`.
 
 Under the lanes sits the taller clip selection band with `UNDO`, `SPLIT`, `DUP`, `MAKE UNIQUE`, `CAPTURE`, `PLACE` and `DELETE`. Automation and clip envelopes open in a strip under the lanes — they **never hide the track list** — and the `LANE` / `ENV` picker is a **picker card** over the lanes, dismissed by choosing a target, or by pressing `LANE` again.
+
+While the timeline view is open the bottom action row's view key reads `DEVICE` and returns to the device view; from the device or mix view it reads `TIMELINE`; `Shift+Q` toggles between the timeline view and the device view. Holding `Ctrl` underlines the shortcut letter on every timeline control — `Ctrl+P` source, `Ctrl+L` loop, `Ctrl+I` clip target, `Ctrl+O` song target, `Ctrl+R` record mode, `Ctrl+U` undo rec, `Ctrl+E` edit, `Ctrl+N` snap, `Ctrl+H` touch/latch, `Ctrl+A` lane, `Ctrl+J` env, `Ctrl+Z` undo, `Ctrl+T` split, `Ctrl+D` dup, `Ctrl+M` make unique, `Ctrl+K` capture, `Ctrl+G` place and `Ctrl+B` delete — listed in [`15-keyboard`](15-keyboard.md).
 
 ## Placing clips
 
@@ -14,14 +16,13 @@ A clip is a one-bar pattern from the device's bank, placed on its lane at a bar.
 
 Drag a clip to move it. Drag its right edge to repeat or shorten it; a placement never overlaps its neighbour on the lane. `DELETE` removes the selected clip from the lane; the bank pattern itself stays where it is. The vertical wheel and a horizontal wheel or trackpad both scroll the visible bar window; small trackpad steps accumulate.
 
-## Playing the song
+## Playing from the timeline
 
-The **source** key chooses what `PLAY` runs: `PATTERN` plays each device's selected bank pattern as before, and `SONG` plays the arrangement lane by lane. The source change stops the transport. In song source the transport starts at the song playhead, `PAUSE` keeps it, and `STOP` returns it to the start bar.
+The **source** key chooses what `PLAY` runs: `PATTERN` plays each device's selected bank pattern as before, and `SONG` plays the arrangement lane by lane. The source change stops the transport. In `SONG` source the transport starts at the song playhead, `PAUSE` keeps it, and `STOP` returns it to the start bar.
 
 Click the **ruler** to move the playhead to that bar. The **loop markers** on the ruler set the loop region: drag either marker to a bar, or turn `LOOP` on and off. With `LOOP` on and `SONG` selected, playback wraps from the loop's end back to its start; without it, the song plays to the last clip and stops.
 
 A bar with no clip on a lane is silent for that device. The playhead line crosses the ruler and lanes at the song's tick position, and the `BAR` readout shows the bar it is on. The deck's `BACK` / `FWD` keys, and `,` / `.`, step the song playhead one bar back or forward without interrupting Pattern playback; backward stops at bar zero.
-
 
 ## Recording a clip
 
@@ -29,7 +30,7 @@ A bar with no clip on a lane is silent for that device. The playhead line crosse
 
 `OVERDUB` keeps existing notes and merges new ones; `REPLACE` clears the target pattern on the pass's first event. Each pass across a bar line is its own take. `UNDO REC` drops the last recorded pass — or cancels the pass in flight — and repeated presses walk back through earlier passes. Any manual edit clears the record undo stack, so `UNDO REC` never restores over later edits. The note-arm and automation-arm icons live on each lane; the note icon is the note record arm and the envelope is the automation arm. `Shift+F9` and `Ctrl+Shift+F9` toggle the selected device's note and automation arms from the keyboard.
 
-## Recording into the song
+## Recording into the arrangement
 
 `RECORD` always records. `SONG` is lit by default and is an indicator of what `RECORD` will capture, never a gate: if neither target is lit, pressing `RECORD` lights `SONG` and captures to the arrangement. `CLIP` lit is the one opt-in exception — with `SONG` unlit it records into the selected bank pattern instead. Both may be lit at once; a single pass then writes both the bank pattern and the arrangement and is undone by one `UNDO REC` press; `CLIP` works in either source.
 
@@ -43,9 +44,9 @@ Each loop traversal is a new pass and its own take: `UNDO REC` walks back throug
 
 ## Editing a clip
 
-Select a clip and click `EDIT` (or double-click the block) to open that bar in the machine's own editor: the step row for `ACID` and `SAMPLER`, the grid for `DRUMS`, the roll for `POLYSAMPLER` and `FM`. A slim `BAR nn` strip with `BACK` sits over the editor. `BACK` or Escape returns to the timeline with the selection and scroll kept; `left` / `right` move to the neighbouring bar when a placement covers it. Editing an owned clip changes only that clip, while editing a linked clip edits its bank slot and every bar linking it follows.
+Select a clip and click `EDIT` (or double-click the block) to open that bar in the machine's own editor: the step row for `ACID` and `SAMPLER`, the grid for `DRUMS`, the roll for `POLYSAMPLER` and `FM`. A slim `BAR nn` strip with `BACK` sits over the editor. `BACK` or Escape returns to the timeline view with the selection and scroll kept; `left` / `right` move to the neighbouring bar when a placement covers it. Editing an owned clip changes only that clip, while editing a linked clip edits its bank slot and every bar linking it follows.
 
-`SPLIT` splits the selected clip at the selected bar, `DUP` copies the selected placement at its immediate end, refusing when that bar is occupied, `MAKE UNIQUE` gives a linked or repeated bar its own owned copy, and `CAPTURE` writes the selected bar's pattern into the device's selected bank slot, saying which bar and slot in the notice. `DELETE` removes the selected clip (the `Delete` key does the same while the timeline is open). `UNDO` (or `Ctrl+Z` on the timeline or in the bar editor) undoes the last timeline edit; this is a separate stack from `UNDO REC`, and a manual edit clears the record undo stack.
+`SPLIT` splits the selected clip at the selected bar, `DUP` copies the selected placement at its immediate end, refusing when that bar is occupied, `MAKE UNIQUE` gives a linked or repeated bar its own owned copy, and `CAPTURE` writes the selected bar's pattern into the device's selected bank slot, saying which bar and slot in the notice. `DELETE` removes the selected clip (the `Delete` key does the same while the timeline view is open). `UNDO` (or `Ctrl+Z` on the timeline or in the bar editor) undoes the last timeline edit; this is a separate stack from `UNDO REC`, and a manual edit clears the record undo stack.
 
 ## Automation
 

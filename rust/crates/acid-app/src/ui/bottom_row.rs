@@ -11,7 +11,7 @@ use eframe::egui::{Rect, Ui};
 use crate::device::DeviceKind;
 use crate::midi;
 
-use super::controls::{Key, switch_key};
+use super::controls::{Key, switch_key, switch_key_tip};
 use super::{PanelState, actions, layout, learn, panel, theme, tips, transport};
 
 /// One action in the bottom row, left to right.
@@ -48,6 +48,12 @@ pub const ALL: [Action; 7] = [
 
 /// What the action prints.
 pub fn label(action: Action) -> &'static str {
+    label_in_view(action, false)
+}
+
+/// What the action prints in the view the panel is showing: the timeline key reads `TIMELINE` from the device and
+/// mix views and `DEVICE` while the timeline view is open, so the key always says where it will take you.
+pub fn label_in_view(action: Action, timeline: bool) -> &'static str {
     match action {
         Action::Banks => "BANKS",
         Action::Save => "SAVE",
@@ -55,7 +61,13 @@ pub fn label(action: Action) -> &'static str {
         Action::Roll => "ROLL",
         Action::Step => "STEP",
         Action::Learn => "LEARN",
-        Action::Song => "SONG",
+        Action::Song => {
+            if timeline {
+                "DEVICE"
+            } else {
+                "TIMELINE"
+            }
+        }
     }
 }
 
@@ -245,17 +257,28 @@ pub(super) fn draw(
                 }
             }
             Action::Song => {
-                if switch_key(
+                let view_label = label_in_view(action, state.timeline);
+                let tip = if state.timeline {
+                    tips::Tip {
+                        title: "DEVICE",
+                        what: "Leaves the timeline view and returns to the device view.",
+                        shortcut: Some("shift+Q: toggle the timeline view"),
+                    }
+                } else {
+                    tips::Control::Timeline.tip()
+                };
+                if switch_key_tip(
                     ui,
                     state,
                     Key {
                         id: "song",
                         rect,
-                        label: label(action),
+                        label: view_label,
                         lit: state.timeline,
                         control: tips::Control::Timeline,
                         target: None,
                     },
+                    tip,
                     p,
                 ) && !learning
                 {

@@ -61,6 +61,42 @@ pub enum Shortcut {
     Mix,
     /// Write the session now.
     Save,
+    /// Toggle between the timeline view and the device view.
+    Timeline,
+    /// Toggle the timeline playback source between PATTERN and SONG.
+    TimelineSource,
+    /// Toggle the timeline loop region.
+    TimelineLoop,
+    /// Toggle the timeline's CLIP record target.
+    RecordClip,
+    /// Toggle the timeline's SONG record target.
+    RecordSong,
+    /// Cycle the timeline record mode between OVERDUB and REPLACE.
+    RecordMode,
+    /// Open the selected bar in the machine editor.
+    TimelineEdit,
+    /// Toggle the timeline automation snap.
+    TimelineSnap,
+    /// Switch the timeline automation record mode between TOUCH and LATCH.
+    TimelineAutoMode,
+    /// Open the timeline LANE picker.
+    TimelineLane,
+    /// Toggle the timeline clip-envelope view.
+    TimelineClipEnv,
+    /// Undo the last timeline or bar edit.
+    TimelineUndoEdit,
+    /// Split the selected timeline clip.
+    TimelineSplit,
+    /// Duplicate the selected timeline clip.
+    TimelineDuplicate,
+    /// Give the selected timeline clip its own copy.
+    TimelineMakeUnique,
+    /// Capture the selected bar's pattern into the selected device's bank slot.
+    TimelineCapture,
+    /// Place the selected device's current bank pattern at the selected bar.
+    TimelinePlace,
+    /// Delete the selected timeline clip.
+    TimelineDelete,
 }
 
 impl Shortcut {
@@ -95,8 +131,49 @@ impl Shortcut {
             | Shortcut::Roll
             | Shortcut::Mix
             | Shortcut::RepeatRandom
-            | Shortcut::Save => None,
+            | Shortcut::Save
+            | Shortcut::Timeline
+            | Shortcut::TimelineSource
+            | Shortcut::TimelineLoop
+            | Shortcut::RecordClip
+            | Shortcut::RecordSong
+            | Shortcut::RecordMode
+            | Shortcut::TimelineEdit
+            | Shortcut::TimelineSnap
+            | Shortcut::TimelineAutoMode
+            | Shortcut::TimelineLane
+            | Shortcut::TimelineClipEnv
+            | Shortcut::TimelineUndoEdit
+            | Shortcut::TimelineSplit
+            | Shortcut::TimelineDuplicate
+            | Shortcut::TimelineMakeUnique
+            | Shortcut::TimelineCapture
+            | Shortcut::TimelinePlace
+            | Shortcut::TimelineDelete => None,
         }
+    }
+    /// Whether this shortcut belongs to the timeline view: `dispatch` claims these only while that view is open.
+    pub fn needs_timeline(self) -> bool {
+        matches!(
+            self,
+            Shortcut::TimelineSource
+                | Shortcut::TimelineLoop
+                | Shortcut::RecordClip
+                | Shortcut::RecordSong
+                | Shortcut::RecordMode
+                | Shortcut::TimelineEdit
+                | Shortcut::TimelineSnap
+                | Shortcut::TimelineAutoMode
+                | Shortcut::TimelineLane
+                | Shortcut::TimelineClipEnv
+                | Shortcut::TimelineUndoEdit
+                | Shortcut::TimelineSplit
+                | Shortcut::TimelineDuplicate
+                | Shortcut::TimelineMakeUnique
+                | Shortcut::TimelineCapture
+                | Shortcut::TimelinePlace
+                | Shortcut::TimelineDelete
+        )
     }
 }
 
@@ -132,7 +209,7 @@ pub struct LetterShortcut {
 
 /// Every face-button letter chord: the Shift shortcuts in the order the plan lists them, then the Ctrl shortcuts.
 /// Every Shift letter is disjoint from the keyboard's note keys (`A W S E D F T G Y H U J K`) and octave keys (`Z`/`X`).
-pub const LETTER_SHORTCUTS: [LetterShortcut; 13] = [
+pub const LETTER_SHORTCUTS: [LetterShortcut; 32] = [
     LetterShortcut {
         modifier: ShortcutModifier::Shift,
         shortcut: Some(Shortcut::Clear),
@@ -204,6 +281,13 @@ pub const LETTER_SHORTCUTS: [LetterShortcut; 13] = [
         letter: 'N',
     },
     LetterShortcut {
+        modifier: ShortcutModifier::Shift,
+        shortcut: Some(Shortcut::Timeline),
+        control: Control::Timeline,
+        key: Key::Q,
+        letter: 'Q',
+    },
+    LetterShortcut {
         modifier: ShortcutModifier::Ctrl,
         shortcut: None,
         control: Control::Copy,
@@ -223,6 +307,132 @@ pub const LETTER_SHORTCUTS: [LetterShortcut; 13] = [
         control: Control::Save,
         key: Key::S,
         letter: 'S',
+    },
+    LetterShortcut {
+        modifier: ShortcutModifier::Ctrl,
+        shortcut: Some(Shortcut::TimelineSource),
+        control: Control::TimelineSource,
+        key: Key::P,
+        letter: 'P',
+    },
+    LetterShortcut {
+        modifier: ShortcutModifier::Ctrl,
+        shortcut: Some(Shortcut::TimelineLoop),
+        control: Control::TimelineLoop,
+        key: Key::L,
+        letter: 'L',
+    },
+    LetterShortcut {
+        modifier: ShortcutModifier::Ctrl,
+        shortcut: Some(Shortcut::RecordClip),
+        control: Control::RecordClip,
+        key: Key::I,
+        letter: 'I',
+    },
+    LetterShortcut {
+        modifier: ShortcutModifier::Ctrl,
+        shortcut: Some(Shortcut::RecordSong),
+        control: Control::RecordSong,
+        key: Key::O,
+        letter: 'O',
+    },
+    LetterShortcut {
+        modifier: ShortcutModifier::Ctrl,
+        shortcut: Some(Shortcut::RecordMode),
+        control: Control::RecordMode,
+        key: Key::R,
+        letter: 'R',
+    },
+    LetterShortcut {
+        modifier: ShortcutModifier::Ctrl,
+        shortcut: Some(Shortcut::UndoRecord),
+        control: Control::UndoRecord,
+        key: Key::U,
+        letter: 'U',
+    },
+    LetterShortcut {
+        modifier: ShortcutModifier::Ctrl,
+        shortcut: Some(Shortcut::TimelineEdit),
+        control: Control::TimelineEdit,
+        key: Key::E,
+        letter: 'E',
+    },
+    LetterShortcut {
+        modifier: ShortcutModifier::Ctrl,
+        shortcut: Some(Shortcut::TimelineSnap),
+        control: Control::TimelineSnap,
+        key: Key::N,
+        letter: 'N',
+    },
+    LetterShortcut {
+        modifier: ShortcutModifier::Ctrl,
+        shortcut: Some(Shortcut::TimelineAutoMode),
+        control: Control::TimelineAutoMode,
+        key: Key::H,
+        letter: 'H',
+    },
+    LetterShortcut {
+        modifier: ShortcutModifier::Ctrl,
+        shortcut: Some(Shortcut::TimelineLane),
+        control: Control::TimelineAutomation,
+        key: Key::A,
+        letter: 'A',
+    },
+    LetterShortcut {
+        modifier: ShortcutModifier::Ctrl,
+        shortcut: Some(Shortcut::TimelineClipEnv),
+        control: Control::TimelineClipEnv,
+        key: Key::J,
+        letter: 'J',
+    },
+    LetterShortcut {
+        modifier: ShortcutModifier::Ctrl,
+        shortcut: Some(Shortcut::TimelineUndoEdit),
+        control: Control::TimelineUndoEdit,
+        key: Key::Z,
+        letter: 'Z',
+    },
+    LetterShortcut {
+        modifier: ShortcutModifier::Ctrl,
+        shortcut: Some(Shortcut::TimelineSplit),
+        control: Control::TimelineSplit,
+        key: Key::T,
+        letter: 'T',
+    },
+    LetterShortcut {
+        modifier: ShortcutModifier::Ctrl,
+        shortcut: Some(Shortcut::TimelineDuplicate),
+        control: Control::TimelineDuplicate,
+        key: Key::D,
+        letter: 'D',
+    },
+    LetterShortcut {
+        modifier: ShortcutModifier::Ctrl,
+        shortcut: Some(Shortcut::TimelineMakeUnique),
+        control: Control::TimelineMakeUnique,
+        key: Key::M,
+        letter: 'M',
+    },
+    LetterShortcut {
+        modifier: ShortcutModifier::Ctrl,
+        shortcut: Some(Shortcut::TimelineCapture),
+        control: Control::TimelineCapture,
+        key: Key::K,
+        letter: 'K',
+    },
+    LetterShortcut {
+        modifier: ShortcutModifier::Ctrl,
+        shortcut: Some(Shortcut::TimelinePlace),
+        control: Control::TimelinePlace,
+        key: Key::G,
+        letter: 'G',
+    },
+    LetterShortcut {
+        modifier: ShortcutModifier::Ctrl,
+        shortcut: Some(Shortcut::TimelineDelete),
+        control: Control::TimelineDelete,
+        key: Key::B,
+        letter: 'B',
     },
 ];
 
@@ -330,7 +540,25 @@ pub fn apply(shortcut: Shortcut, state: &SharedState, bank: &mut PatternBank) ->
         | Shortcut::Roll
         | Shortcut::Mix
         | Shortcut::RepeatRandom
-        | Shortcut::Save => false,
+        | Shortcut::Save
+        | Shortcut::Timeline
+        | Shortcut::TimelineSource
+        | Shortcut::TimelineLoop
+        | Shortcut::RecordClip
+        | Shortcut::RecordSong
+        | Shortcut::RecordMode
+        | Shortcut::TimelineEdit
+        | Shortcut::TimelineSnap
+        | Shortcut::TimelineAutoMode
+        | Shortcut::TimelineLane
+        | Shortcut::TimelineClipEnv
+        | Shortcut::TimelineUndoEdit
+        | Shortcut::TimelineSplit
+        | Shortcut::TimelineDuplicate
+        | Shortcut::TimelineMakeUnique
+        | Shortcut::TimelineCapture
+        | Shortcut::TimelinePlace
+        | Shortcut::TimelineDelete => false,
     }
 }
 
@@ -518,7 +746,8 @@ mod tests {
             // beside the caption while Shift is held (`NOW R`) and the tip title stays just the caption.
             assert!(
                 entry.control.tip().title.contains(entry.letter)
-                    || (entry.control.tip().title == "NOW" && entry.letter == 'R'),
+                    || (entry.control.tip().title == "NOW" && entry.letter == 'R')
+                    || (entry.control.tip().title == "TIMELINE" && entry.letter == 'Q'),
                 "{:?} is not in the label {:?}",
                 entry.letter,
                 entry.control.tip().title
@@ -565,7 +794,11 @@ mod tests {
             .iter()
             .filter(|entry| matches!(entry.modifier, ShortcutModifier::Ctrl))
             .collect();
-        assert_eq!(ctrl.len(), 3, "COPY, PASTE and SAVE carry Ctrl letters");
+        assert_eq!(
+            ctrl.len(),
+            21,
+            "COPY, PASTE and SAVE plus the eighteen timeline-view chords carry Ctrl letters"
+        );
         let mut keys = Vec::new();
         let mut letters = Vec::new();
         let mut shortcuts = Vec::new();

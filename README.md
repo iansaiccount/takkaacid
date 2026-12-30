@@ -1,8 +1,10 @@
 # takka-acid
 
-A groove box with five kinds of machine, written in Rust: a TB-303-style acid bass synth, a sampler controlled by
-303-style step patterns, a polyphonic sampler with a piano roll editor, and a drum machine with several classic factory kits
-(808, 909 and Acoustic) — a real-time audio engine and an egui panel that looks like the machine it is named after.
+A groove box with **eleven kinds of machine**, written in Rust: a TB-303-style acid bass synth, a drum machine with
+several classic factory kits (808, 909 and Acoustic), a pitched sampler, a polyphonic sampler with a piano roll editor, two
+FM synths (the six-operator `FM` and the four-operator `TEXZY`), a subtractive-analog `JUNIOR` poly, the one-sample
+`RE-PLAYER`, the breakbeat `CHOPPER`, a Casio CZ-style phase-distortion `CEAZY`, and the Korg M1-style PCM workstation
+`CORGY` — a real-time audio engine and an egui panel that looks like the machine it is named after.
 
 ## How it was built
 
@@ -11,21 +13,32 @@ one-page prompt, and the whole `plans/` directory it produced is in this reposit
 The agent's tooling is worth naming because it shaped the code: **pi-lens** (LSP navigation and diagnostics, plus
 tree-sitter/ast-grep rules), **pi-lean-ctx** (a token-compressing read/shell cache), **pi-subagents** (fresh-context
 review agents), **pi-web-access** (source lookup), **pi-hashline-edit-pro** (anchored edits), **pi-clear** and
-**pi-extension-no-timeout**, with a small local **pi-retry** extension. Every round of work ended with the same three
-gates: `cargo test --workspace`, `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`.
+**pi-extension-no-timeout**, with a small local **pi-retry** extension. The gates are `cargo nextest run --workspace`,
+`cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check` and, when the guide moves,
+`./docs/guide/check.sh`.
 
 ## What it is
 
 An acid device is one voice and one line at a time, with the knobs that make the sound: the oscillator's wave, the filter's cutoff
 and resonance, the envelope's decay, and how much the accent pushes through. It is the box that plays one line well — and one
-window holds up to eight devices from five kinds: the **acid device**, a **drum machine**, a **sampler**, a **polyphonic sampler** and an **FM synth**
+window holds up to eight devices from eleven kinds: the **acid device**, a **drum machine**, a **sampler**, a **polyphonic sampler**,
+an **FM synth**, the **JUNIOR** subtractive poly, the **TEXZY** four-operator FM synth, the **RE-PLAYER** long-sample voice, the
+**CHOPPER** breakbeat slicer, the **CEAZY** phase-distortion poly and the **CORGY** PCM workstation voice
 ([the drum machine](docs/guide/src/22-the-drum-machine.md),
 [the sampler](docs/guide/src/26-the-sampler.md),
-[the polyphonic sampler](docs/guide/src/27-the-poly-sampler.md)).
+[the polyphonic sampler](docs/guide/src/27-the-poly-sampler.md),
+[the FM machine](docs/guide/src/28-the-fm-machine.md),
+[the JUNIOR](docs/guide/src/31-the-junior.md),
+[the TEXZY](docs/guide/src/32-the-texzy.md),
+[the RE-PLAYER](docs/guide/src/35-the-re-player.md),
+[the CHOPPER](docs/guide/src/36-the-chopper.md),
+[the CEAZY](docs/guide/src/37-the-ceazy.md),
+[the CORGY](docs/guide/src/38-the-corgy.md)).
 
-- **Engine** (`rust/crates/acid-core`, no UI, no allocation in the audio callback): saw, square, sine and triangle
-  oscillator; a resonant ladder low-pass filter; an envelope with accent-modulated decay; glide/slide; a soft limiter and
-  a drive stage; 40–300 BPM with swing.
+- **Engine** (`rust/crates/acid-core`, no UI, no allocation in the audio callback): the acid's saw, square, sine and triangle
+  oscillator, resonant ladder low-pass filter, envelope with accent-modulated decay, glide/slide, soft limiter and drive
+  stage; plus a sixteen-voice drum engine, the sampler and sample-player engines, six- and four-operator FM, subtractive-analog,
+  phase-distortion and PCM voices; 40–300 BPM with swing.
 - **Panel** (`rust/crates/acid-app`, egui/eframe): painted to look like a 303 — silkscreen legends, lit keys, a chasing
   step row — with the seven tone knobs, a performance row, and a transport row.
 - **Drums** (`rust/crates/acid-core::drums`, with the kits in `acid-app`): sixteen sample voices per machine, each with its own
@@ -118,19 +131,76 @@ CC0-licensed Yamaha DX7 factory ROM banks (`Master (EU/JP)`, `Keyboard & Plucked
 cell, an effect-style `ADSR` amp-envelope box (`ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`) launches neutral so the DX7 operator envelopes keep their
 sound until `ATTACK`, `SUSTAIN` or `RELEASE` moves, DX7 SysEx import adds user banks after those nine, and the piano roll and sampler's tone stage are shared.
 
+## The JUNIOR
+
+A sixth kind of device is the **`JUNIOR`** ([the JUNIOR](docs/guide/src/31-the-junior.md)): a subtractive-analog poly inspired by
+the Roland Juno-106 — a DCO through a cascaded-OTA 24 dB low-pass filter, a VCA and an ADSR, with an LFO and a two-mode
+chorus. Its six tone dials are `PWM`, `SUB`, `NOISE`, `CUT OFF`, `RES` and `ENV`, with a `WAVE` (`SAW`/`PULSE`) selector and
+its own `ADSR`, `LFO` and `VCF` boxes. Two banks ship (`TakkaJunior`, self-authored, and the 128-voice Juno-106 `Factory`
+bank); Juno-106 single-patch and librarian SysEx banks import through `IMPORT SYSEX`. It has six voices and the shared piano
+roll.
+
+## The TEXZY
+
+A seventh kind of device is the **`TEXZY`** ([the TEXZY](docs/guide/src/32-the-texzy.md)): a four-operator, eight-algorithm
+FM synth with eight selectable waveforms per operator, inspired by the Yamaha TX81Z. Its face shares the FM machine's 303 tone
+stage, with `ALGO` in the seventh knob cell and the `ADSR`, `LFO1` and `LFO2` boxes below. Five banks ship: `TakkaTexzy` and
+the four 128-preset TX81Z factory banks `Factory A`–`D`; TX81Z VCED/ACED/VMEM SysEx banks import through `IMPORT SYSEX`.
+It has eight voices and the shared piano roll.
+
+## The RE-PLAYER
+
+An eighth kind of device is the **`RE-PLAYER`** ([the re-player](docs/guide/src/35-the-re-player.md)): one monophonic voice over
+one long sample, with no zones, patch folders or factory samples. It loads WAV, MP3, FLAC, OGG or M4A through its sample card
+(whole-file, stored under `<data>/sounds/`), plays from its `START` dial through the 303's tone stage, the `ADSR` amp envelope
+and both LFOs, and shares the piano roll. `REPITCH`, `RESTART`, `STRETCH` and `QUALITY` decide how keys and tempo move the
+sample's pitch and duration; its sample card also has `NORM STD` and `NORM MAX`.
+
+## The CHOPPER
+
+A ninth kind of device is the **`CHOPPER`** ([the chopper](docs/guide/src/36-the-chopper.md)): a breakbeat slicer that cuts one
+break into one slice per grid step and plays slice `i` on MIDI note `36 + i` through the sampler's ten-voice pool and the
+303's tone stage, `ADSR`, both LFOs and the shared roll. Its seventh tone cell is the `SPEED` selector (`HALF`/`NORM`/`DOUBLE`)
+with a `SPEED`/`STRETCH` mode key and `QUALITY` below; `START`/`END` markers set the break's bar on its break card. Nine
+bundled break banks (72 CC0 breaks across `Funk`, `Hip-Hop`, `Jungle/DnB`, `Breakbeat`, `House`, `Techno`, `Dub`, `IDM` and
+`Rock`) and `YOUR BREAKS` are available from `BANKS`, and `RESET` restores the whole break in order.
+
+## The CEAZY
+
+A tenth kind of device is the **`CEAZY`** ([the CEAZY](docs/guide/src/37-the-ceazy.md)): a Casio CZ-101/CZ-1000-inspired
+phase-distortion poly with two lines, eight waveforms, eight-step DCA/DCW/DCO envelopes and a vibrato LFO, and no filter.
+Its tone row carries `VIB RATE`, `VIB DEPTH`, `VIB DELAY` and the `VIB WAVE`, `DCA KEY`, `DCW KEY` and `LINE` pickers, above the
+`ADSR`, `WAVE` and `DETUNE` boxes; `1`/`2` play eight voices, the paired `1+1'`/`1+2'` four. `TakkaCeazy` and ten bundled
+SynthLib banks ship, and Casio CZ SysEx imports through `IMPORT SYSEX`. It shares the piano roll.
+
+## The CORGY
+
+An eleventh kind of device is the **`CORGY`** ([the CORGY](docs/guide/src/38-the-corgy.md)): a Korg M1-style PCM workstation
+voice with two oscillators, a non-resonant low-pass VDF, 6-stage VDF/VDA envelopes, a pitch EG and pitch/VDF modulation
+generators. Its six dials are `CUTOFF`, `VDF EG`, `KEY TRACK`, `VEL SENS`, `P MG INT` and `V MG INT`, with a `SINGLE`/`DOUBLE`
+`MODE` selector (`SINGLE` sixteen voices, `DOUBLE` eight) and its own `ADSR`, `OSC` and `MOD` boxes. The `TakkaCorgy` bank is
+self-authored over a hybrid procedural/CC0 48-multisound bank, and Korg M1 program dumps import through `IMPORT SYSEX`; the
+shared piano roll applies. Korg's M1 preload can be imported from its own download but is not bundled.
+
 ## Up to eight machines
 
 The window holds up to eight devices. Each one is a whole machine — its own pattern bank, its own shuffle, its own MIDI inputs
 and its own name — and a strip above the panel is the whole rack: two rows of four slots, filled in order with a cell per
-device — its name and its play lamp, the cell the panel is showing outlined, an `S` key for that device's solo and an `M` key
-for its mute at the right end of each — the remaining slots reading `EMPTY SLOT` and opening the picker on a click, and a `+`
-at the far right that adds one.
+device — its name and its play lamp, the cell the panel is showing outlined, `KEY LOCK` and `AUTO LOCK` icon keys, an `S` key
+for that device's solo and an `M` key for its mute at the right end of each — the remaining slots reading `EMPTY SLOT` and
+opening the picker on a click, and a `+` at the far right that adds one. Dragging a cell reorders the rack.
 
-- **Adding, picking, muting, soloing.** The strip's `+` opens a picker of the five kinds a device can be — `ACID`, `DRUMS`
+- **Adding, picking, muting, soloing.** The strip's `+` opens a picker of the eleven kinds a device can be — `ACID`, `DRUMS`
   ([the drum machine](docs/guide/src/22-the-drum-machine.md)), `SAMPLER`
   ([the sampler](docs/guide/src/26-the-sampler.md)), `POLYSAMPLER`
-  ([the polyphonic sampler](docs/guide/src/27-the-poly-sampler.md)) and `FM`
-  ([the FM machine](docs/guide/src/28-the-fm-machine.md)) — and every
+  ([the polyphonic sampler](docs/guide/src/27-the-poly-sampler.md)), `FM`
+  ([the FM machine](docs/guide/src/28-the-fm-machine.md)), `JUNIOR`
+  ([the JUNIOR](docs/guide/src/31-the-junior.md)), `TEXZY`
+  ([the TEXZY](docs/guide/src/32-the-texzy.md)), `RE-PLAYER`
+  ([the re-player](docs/guide/src/35-the-re-player.md)), `CHOPPER`
+  ([the chopper](docs/guide/src/36-the-chopper.md)), `CEAZY`
+  ([the CEAZY](docs/guide/src/37-the-ceazy.md)) and `CORGY`
+  ([the CORGY](docs/guide/src/38-the-corgy.md)) — and every
   row of it is greyed once the rack holds eight. Click a cell, or press `Ctrl+1` to `Ctrl+8`, to put that device on the
   panel. The `M` at a cell's right end mutes that device without stopping it — a 10 ms fade, not a cut — so a device that
   was running mutes late and unmutes back in time. The `S` beside it solos that device — the same switch as its mixer strip's `SOLO`.
@@ -158,12 +228,12 @@ at the far right that adds one.
 **The pattern.** 64 patterns in eight banks of eight (`A1`…`H8`), each one bar on a **`1/16`**, **`1/32`** or **`1/8T`**
 grid — 16 sixteenths, 32 thirty-seconds or 12 eighth-note triplets, all the same bar length. The grid is part of the pattern
 and is saved, copied and banked with it; a narrower grid holds steps outside the bar rather than deleting them. Each step holds
-a note, an octave, a velocity, an accent and a slide; the samplers also keep notes with whole-cell lengths. `Ctrl+C` copies the
+a note, an octave, a velocity, an accent and a slide; the sampler and every piano-roll face also keep notes with whole-cell lengths. `Ctrl+C` copies the
 pattern on the panel and `Ctrl+V` pastes it — into another slot, another device's pattern, or another window of the app, because
 the clipboard is text ([pattern grids](docs/guide/src/23-pattern-grids.md)).
 
-**The sound.** Seven tone knobs — waveform, tuning, cutoff, resonance, envelope mod, decay, accent — plus a volume knob.
-Every one of them can be taught to a MIDI controller.
+**The sound.** The acid device's seven tone knobs — waveform, tuning, cutoff, resonance, envelope mod, decay, accent — plus a
+volume knob. Every machine has its own face of controls (above), and the learnable ones can be taught to a MIDI controller.
 
 **The drums.** A second kind of device: sixteen sample voices, a kit behind each, a per-voice envelope and a three-way filter,
 and the same step sequencer, transport and themes as the acid device
@@ -179,6 +249,17 @@ Sixteen factory patches plus your own samples (WAV, MP3, FLAC, OGG, M4A) with me
 row: a two-octave view with chords, whole-cell notes, drag move/resize, accent and velocity, undo while open, a mini preview
 and notes held across narrower grids ([the polyphonic sampler](docs/guide/src/27-the-poly-sampler.md)).
 
+**The FM and synth machines.** The six-operator DX7-compatible **`FM`** and four-operator TX81Z-compatible **`TEXZY`** share the
+sampler's tone stage and the piano roll; the **`JUNIOR`** is a Juno-106-style subtractive poly, the **`CEAZY`** a CZ-101-style
+phase-distortion poly, and the **`CORGY`** an M1-style PCM workstation voice — each with its own face, patch card and SysEx
+import ([the FM machine](docs/guide/src/28-the-fm-machine.md), [the TEXZY](docs/guide/src/32-the-texzy.md),
+[the JUNIOR](docs/guide/src/31-the-junior.md), [the CEAZY](docs/guide/src/37-the-ceazy.md),
+[the CORGY](docs/guide/src/38-the-corgy.md)).
+
+**The sample and break machines.** **`RE-PLAYER`** is one monophonic voice over one long sample; **`CHOPPER`** slices one break
+per grid step and plays the slices on the sampler's ten-voice pool, with nine bundled break banks
+([the re-player](docs/guide/src/35-the-re-player.md), [the chopper](docs/guide/src/36-the-chopper.md)).
+
 **The mixer.** `MIX` (or `Tab`) swaps the knobs and the step keys for a console: a strip per machine with its `VOLUME` as a
 fader, `PAN`, a meter, `SOLO` and `MUTE`, track and global sends into effect slots, a master fader before the ceiling, and per-strip
 and master EQ. A console at defaults sounds exactly like the instrument did without it
@@ -188,10 +269,12 @@ and master EQ. A console at defaults sounds exactly like the instrument did with
 tempo-synced delay, chorus, drive, phaser, crush, a sidechainable compressor, the beat-synced pump, a guitar amp, the vocoder
 and the simplified robot voice, plus three MIDI effects for pitched tracks (MIDI delay, chord generator and arpeggiator) —
 with `SEND` or `INSERT` routing and an EQ per strip and on the master ([the effects](docs/guide/src/25-the-effects.md),
+[the vocoder](docs/guide/src/33-the-vocoder.md),
 [the robot voice](docs/guide/src/34-the-robot-voice.md)).
 
-**The performance row.** Transpose an octave either way, clear the pattern, turn the `SHUFFLE` knob in the left cluster, or
-roll a randomised acid line with `RANDOM` and the density and scale dials at the right.
+**The performance row.** One `DEVICE`, `PATTERN` and `RANDOM` band on every face: transpose a semitone either way, move the
+octave, clear or reverse the pattern, turn `SHUFFLE`, and roll a fresh line with `NOW` from the device's own `DENSITY`, `SCALE`
+and, on the seven chord faces, `POLY`/`MONO` mode; `REPEAT RANDOM` re-rolls on `BARS`.
 
 **Transport.** Run/stop, tempo in 40–300 BPM, swing, and a step LED that chases the audio rather than the wall clock.
 
@@ -200,7 +283,10 @@ device's card; notes with velocity; one rack-level performance map teachable on 
 transport and selection control (with pickup on the dials and a pattern selector that waits for the bar); seven shipped
 controller templates from `E-MU Xboard25` to the two APC40 generations and the Kontrol F1
 ([the templates](docs/guide/src/29-performance-templates.md)); a `NOTE FOCUS` keyboard mode that plays the selected machine;
-and an external clock for the tempo. The sampler's, polysampler's and FM machine's `ZONE`/`ALGO`, LFOs and amp-envelope dials, and the drum voice controls are all learnable too.
+and an external clock for the tempo. The sampler family's `ZONE`/`START`/`SPEED`, LFOs and amp envelopes, the FM and TEXZY
+`ALGO`/LFOs/amp envelopes, the JUNIOR and RE-PLAYER controls, the CHOPPER's `STRETCH`/`SPEED`/`REPEAT RANDOM`/`AMOUNT`, the drum
+voice controls and `SWAP`/`RESET`, and every `RANDOM` box control are all learnable too; the CEAZY- and CORGY-specific
+controls are not yet learnable ([the guide](docs/guide/src/14-midi.md)).
 
 **Keeping your work.** A session file and a library of named songs, pattern banks and racks, with a browser to save, copy,
 import, export, load and delete them.
@@ -253,9 +339,11 @@ from the settings card, remembering the choice.
 
 ```bash
 cd rust
-cargo test --workspace
+cargo nextest run --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --check
+cd ..
+./docs/guide/check.sh   # when the guide changed
 ```
 
 `EAR_TESTING.md` explains the other half of testing: the suite pins RMS, peak, brightness and timing, but whether it sounds
@@ -309,7 +397,7 @@ plans/                 one plan per round, numbered, with their progress section
 Prompt.txt             the original brief
 EAR_TESTING.md         how to judge the sound by ear, and render WAVs to compare
 rust/
-  crates/acid-core/    the engine: oscillator, filter, envelope, sequencer, patterns, bank, drums, sampler
+  crates/acid-core/    the engine: oscillator, filter, envelope, sequencer, patterns, bank, drums, sampler, FM and synth voices
   crates/acid-app/     the panel, shared state, MIDI, persistence, the binary
   crates/acid-app/tests/   the live tests: they drive real egui frames
 AGENTS.md              the conventions the codebase is held to
@@ -327,7 +415,13 @@ support and nothing else. The factory kits' recordings have their own page,
 [`rust/crates/acid-app/kits/CREDITS.md`](rust/crates/acid-app/kits/CREDITS.md), because a sample's provenance is a different
 question from a library's licence. The eight bundled DX7 factory banks are CC0 1.0 Universal (public domain dedication)
 data credited to Yamaha Black Boxes; their source URLs, headings and SHA-256 values are in
-[`rust/crates/acid-app/fm_banks/CREDITS.md`](rust/crates/acid-app/fm_banks/CREDITS.md).
+[`rust/crates/acid-app/fm_banks/CREDITS.md`](rust/crates/acid-app/fm_banks/CREDITS.md). The other bundled machine banks record
+their provenance and licences in
+[`junior_banks/CREDITS.md`](rust/crates/acid-app/junior_banks/CREDITS.md),
+[`texzy_banks/CREDITS.md`](rust/crates/acid-app/texzy_banks/CREDITS.md),
+[`ceazy_banks/CREDITS.md`](rust/crates/acid-app/ceazy_banks/CREDITS.md) and
+[`corgy_banks/CREDITS.md`](rust/crates/acid-app/corgy_banks/CREDITS.md); the CEAZY banks are bundled under the project owner's
+direction as a documented exception, not as CC0 data.
 
 Two vendored header-only C++ libraries are MIT-licensed like the rest of the project: [Signalsmith
 Stretch](https://github.com/Signalsmith-Audio/signalsmith-stretch) (the CHOPPER's pitch-preserving `STRETCH`) and the
@@ -352,7 +446,7 @@ the mixed faces and anything that reads badly are this project's. What a theme i
 ## Demo songs and saving
 
 Seven demos ship inside the binary — **Slow Acid**, **Hard Techno Acid**, **Blues**, **Rock**, **Funk**, **Acid Jazz** (on
-the `1/8T` triplet grid) and **Fast Acid** (on the `1/32` grid) — each a patch and a bank of eight variations of its line. They are read-only, and picking one loads it as a new song called "New song",
+the `1/8T` triplet grid) and **Fast Acid** (on the `1/32` grid) — each a patch, a bank of eight variations of its line and its own eight-pattern drum bank. They are read-only, and picking one loads it as a new song called "New song",
 unsaved. Saving is manual by default: `SAVE` writes, and the name is amber while the session is unsaved and plain silk once it
 is on disk; a name that has changed writes a new file rather than moving the old one.
 

@@ -953,7 +953,7 @@ pub fn draw(
         p,
     );
     if clicked_source {
-        state.timeline_request = Some(Request::SetSource(source.toggle()));
+        press_source(state);
     }
     let loop_rect = loop_cell(area, s);
     let clicked_loop = super::controls::switch_key(
@@ -970,7 +970,7 @@ pub fn draw(
         p,
     );
     if clicked_loop {
-        state.timeline_request = Some(Request::ToggleLoop);
+        press_loop(state);
     }
     let clip_target_rect = clip_cell(area, s);
     if super::controls::switch_key(
@@ -986,7 +986,7 @@ pub fn draw(
         },
         p,
     ) {
-        state.record.targets.clip = !state.record.targets.clip;
+        press_clip_target(state);
     }
     let song_target_rect = song_cell(area, s);
     if super::controls::switch_key(
@@ -1002,7 +1002,7 @@ pub fn draw(
         },
         p,
     ) {
-        state.record.targets.song = !state.record.targets.song;
+        press_song_target(state);
     }
     let mode_rect = mode_cell(area, s);
     let mode_label = state.record.mode.label();
@@ -1019,7 +1019,7 @@ pub fn draw(
         },
         p,
     ) {
-        state.record.mode = state.record.mode.toggle();
+        press_record_mode(state);
     }
     let undo_rect = undo_rec_cell(area, s);
     if super::controls::switch_key_enabled(
@@ -1036,7 +1036,7 @@ pub fn draw(
         p,
         state.record.undo_available,
     ) {
-        state.timeline_request = Some(Request::UndoRecord);
+        press_undo_rec(state);
     }
     let edit_rect = edit_cell(area, s);
     let clicked_edit = super::controls::switch_key(
@@ -1053,17 +1053,7 @@ pub fn draw(
         p,
     );
     if clicked_edit {
-        let selected = panel_view(state).selected_device.or_else(|| {
-            panel_view(state)
-                .selected_placement
-                .map(|(device, _)| device)
-        });
-        if let Some(device) = selected {
-            let bar = panel_view(state).selected_bar;
-            if arrangement.placement_at(device, bar).is_some() {
-                state.timeline_request = Some(Request::OpenBar { device, bar });
-            }
-        }
+        press_edit(state);
     }
     let snap_rect = snap_cell(area, s);
     if super::controls::switch_key(
@@ -1079,8 +1069,7 @@ pub fn draw(
         },
         p,
     ) {
-        state.record.snap = !state.record.snap;
-        state.timeline_request = Some(Request::SetSnap(state.record.snap));
+        press_snap(state);
     }
     let touch_rect = touch_cell(area, s);
     if super::controls::switch_key(
@@ -1096,8 +1085,7 @@ pub fn draw(
         },
         p,
     ) {
-        state.record.auto_mode = state.record.auto_mode.toggle();
-        state.timeline_request = Some(Request::SetAutoMode(state.record.auto_mode));
+        press_auto_mode(state);
     }
     let lanes_btn = lane_cell(area, s);
     if super::controls::switch_key(
@@ -1113,11 +1101,7 @@ pub fn draw(
         },
         p,
     ) {
-        if state.timeline_view.env_view {
-            state.timeline_view.env_picker_open = !state.timeline_view.env_picker_open;
-        } else {
-            state.timeline_view.picker_open = !state.timeline_view.picker_open;
-        }
+        press_lane_picker(state);
     }
     let env_rect = env_cell(area, s);
     if super::controls::switch_key(
@@ -1133,9 +1117,7 @@ pub fn draw(
         },
         p,
     ) {
-        state.timeline_view.env_view = !state.timeline_view.env_view;
-        state.timeline_view.env_picker_open = false;
-        state.timeline_request = Some(Request::SetClipEnvView(state.timeline_view.env_view));
+        press_env_view(state);
     }
     let painter = ui.painter().with_clip_rect(area);
     let readout = bar_readout(area, s);
@@ -1353,7 +1335,7 @@ pub fn draw(
                 control: tips::Control::RecordNoteArm,
                 target: note_target,
             },
-            p,
+            lp,
         ) {
             state.record.arms_mut(lane.device).note = !arms.note;
         }
@@ -1372,7 +1354,7 @@ pub fn draw(
                 control: tips::Control::RecordAutoArm,
                 target: auto_target,
             },
-            p,
+            lp,
         ) {
             state.record.arms_mut(lane.device).auto = !arms.auto;
         }
@@ -2276,12 +2258,6 @@ pub fn draw(
         theme::legend(8.5 * s),
         p.silkscreen,
     );
-    let selected_device = panel_view(state).selected_device.or_else(|| {
-        panel_view(state)
-            .selected_placement
-            .map(|(device, _)| device)
-    });
-    let selected_bar = panel_view(state).selected_bar;
     let undo_edit_rect = undo_edit_cell(area, s);
     if super::controls::switch_key(
         ui,
@@ -2296,7 +2272,7 @@ pub fn draw(
         },
         p,
     ) {
-        state.timeline_request = Some(Request::UndoEdit);
+        press_undo_edit(state);
     }
     let split_rect = split_cell(area, s);
     let clicked_split = super::controls::switch_key(
@@ -2312,11 +2288,8 @@ pub fn draw(
         },
         p,
     );
-    if clicked_split && let Some(device) = selected_device {
-        state.timeline_request = Some(Request::Split {
-            device,
-            bar: selected_bar,
-        });
+    if clicked_split {
+        press_split(state);
     }
     let dup_rect = duplicate_cell(area, s);
     let clicked_dup = super::controls::switch_key(
@@ -2332,8 +2305,8 @@ pub fn draw(
         },
         p,
     );
-    if clicked_dup && let Some((device, index)) = panel_view(state).selected_placement {
-        state.timeline_request = Some(Request::Duplicate { device, index });
+    if clicked_dup {
+        press_duplicate(state);
     }
     let unique_rect = make_unique_cell(area, s);
     let clicked_unique = super::controls::switch_key(
@@ -2349,11 +2322,8 @@ pub fn draw(
         },
         p,
     );
-    if clicked_unique && let Some(device) = selected_device {
-        state.timeline_request = Some(Request::MakeUnique {
-            device,
-            bar: selected_bar,
-        });
+    if clicked_unique {
+        press_make_unique(state);
     }
     let capture_rect = capture_cell(area, s);
     let clicked_capture = super::controls::switch_key(
@@ -2369,11 +2339,8 @@ pub fn draw(
         },
         p,
     );
-    if clicked_capture && let Some(device) = selected_device {
-        state.timeline_request = Some(Request::CapturePattern {
-            device,
-            bar: selected_bar,
-        });
+    if clicked_capture {
+        press_capture(state);
     }
     let place_rect = place_cell(area, s);
     let clicked_place = super::controls::switch_key(
@@ -2389,11 +2356,8 @@ pub fn draw(
         },
         p,
     );
-    if clicked_place && let Some(device) = selected_device {
-        state.timeline_request = Some(Request::Place {
-            device,
-            bar: selected_bar,
-        });
+    if clicked_place {
+        press_place(state);
     }
     let delete_rect = delete_cell(area, s);
     let clicked_delete = super::controls::switch_key(
@@ -2409,7 +2373,127 @@ pub fn draw(
         },
         p,
     );
-    if clicked_delete && let Some((device, index)) = panel_view(state).selected_placement {
+    if clicked_delete {
+        press_delete(state);
+    }
+}
+
+/// The device a clip-band action refers to: the selected lane, or the device owning the selected placement.
+fn selected_device_or_placement(state: &PanelState) -> Option<usize> {
+    panel_view(state).selected_device.or_else(|| {
+        panel_view(state)
+            .selected_placement
+            .map(|(device, _)| device)
+    })
+}
+
+/// The timeline face's buttons and their keyboard chords share these press helpers, so a shortcut and a click
+/// can never disagree about what a control asks `main` or the record controller for.
+pub(super) fn press_source(state: &mut PanelState) {
+    let source = panel_view(state).source;
+    state.timeline_request = Some(Request::SetSource(source.toggle()));
+}
+
+pub(super) fn press_loop(state: &mut PanelState) {
+    state.timeline_request = Some(Request::ToggleLoop);
+}
+
+pub(super) fn press_clip_target(state: &mut PanelState) {
+    state.record.targets.clip = !state.record.targets.clip;
+}
+
+pub(super) fn press_song_target(state: &mut PanelState) {
+    state.record.targets.song = !state.record.targets.song;
+}
+
+pub(super) fn press_record_mode(state: &mut PanelState) {
+    state.record.mode = state.record.mode.toggle();
+}
+
+pub(super) fn press_undo_rec(state: &mut PanelState) {
+    if state.record.undo_available {
+        state.timeline_request = Some(Request::UndoRecord);
+    }
+}
+
+pub(super) fn press_edit(state: &mut PanelState) {
+    let Some(device) = selected_device_or_placement(state) else {
+        return;
+    };
+    let bar = panel_view(state).selected_bar;
+    if panel_view(state)
+        .arrangement
+        .placement_at(device, bar)
+        .is_some()
+    {
+        state.timeline_request = Some(Request::OpenBar { device, bar });
+    }
+}
+
+pub(super) fn press_snap(state: &mut PanelState) {
+    state.record.snap = !state.record.snap;
+    state.timeline_request = Some(Request::SetSnap(state.record.snap));
+}
+
+pub(super) fn press_auto_mode(state: &mut PanelState) {
+    state.record.auto_mode = state.record.auto_mode.toggle();
+    state.timeline_request = Some(Request::SetAutoMode(state.record.auto_mode));
+}
+
+pub(super) fn press_lane_picker(state: &mut PanelState) {
+    if state.timeline_view.env_view {
+        state.timeline_view.env_picker_open = !state.timeline_view.env_picker_open;
+    } else {
+        state.timeline_view.picker_open = !state.timeline_view.picker_open;
+    }
+}
+
+pub(super) fn press_env_view(state: &mut PanelState) {
+    state.timeline_view.env_view = !state.timeline_view.env_view;
+    state.timeline_view.env_picker_open = false;
+    state.timeline_request = Some(Request::SetClipEnvView(state.timeline_view.env_view));
+}
+
+pub(super) fn press_undo_edit(state: &mut PanelState) {
+    state.timeline_request = Some(Request::UndoEdit);
+}
+
+pub(super) fn press_split(state: &mut PanelState) {
+    if let Some(device) = selected_device_or_placement(state) {
+        let bar = panel_view(state).selected_bar;
+        state.timeline_request = Some(Request::Split { device, bar });
+    }
+}
+
+pub(super) fn press_duplicate(state: &mut PanelState) {
+    if let Some((device, index)) = panel_view(state).selected_placement {
+        state.timeline_request = Some(Request::Duplicate { device, index });
+    }
+}
+
+pub(super) fn press_make_unique(state: &mut PanelState) {
+    if let Some(device) = selected_device_or_placement(state) {
+        let bar = panel_view(state).selected_bar;
+        state.timeline_request = Some(Request::MakeUnique { device, bar });
+    }
+}
+
+pub(super) fn press_capture(state: &mut PanelState) {
+    if let Some(device) = selected_device_or_placement(state) {
+        let bar = panel_view(state).selected_bar;
+        state.timeline_request = Some(Request::CapturePattern { device, bar });
+    }
+}
+
+pub(super) fn press_place(state: &mut PanelState) {
+    if let Some(device) = selected_device_or_placement(state) {
+        let bar = panel_view(state).selected_bar;
+        state.timeline_request = Some(Request::Place { device, bar });
+    }
+}
+
+pub(super) fn press_delete(state: &mut PanelState) {
+    if let Some((device, index)) = panel_view(state).selected_placement {
         state.timeline_request = Some(Request::Delete { device, index });
     }
 }

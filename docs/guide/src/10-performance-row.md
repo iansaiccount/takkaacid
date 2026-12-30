@@ -83,8 +83,8 @@ box is effect-style: its title inside the top-left corner, the shape and destina
 the `RATE`, `DEPTH` and `RETRIG` dials across the middle, and an `ON`/`OFF` switch on the right (`ON` lit at launch; off
 gives zero modulation while the phase keeps running, and turning it back on resumes from the same point).
 
-The bottom action row below the boxes carries `BANKS`, `SAVE`, `MIX`, `ROLL`, `STEP`, `LEARN` and `SONG` on every face; `ROLL` is greyed out and inert on `ACID`, `SAMPLER` and `DRUMS`, and the other six always work
-([`04-the-face`](04-the-face.md)). `MIX` swaps the knobs, the performance row and the step keys for the mixing console
+The bottom action row below the boxes carries `BANKS`, `SAVE`, `MIX`, `ROLL`, `STEP`, `LEARN` and `TIMELINE` on every face; while the timeline view is open that last key reads `DEVICE`; `ROLL` is greyed out and inert on `ACID`, `SAMPLER` and `DRUMS`, and the other six always work
+([`04-the-face`](04-the-face.md), [`39-the-three-views`](39-the-three-views.md)). `MIX` swaps the knobs, the performance row and the step keys for the mixing console
 ([`24-the-mixer`](24-the-mixer.md)); `STEP` is the writing mode described on [`08-writing-steps`](08-writing-steps.md) and, on a
 drum machine, with [`22-the-drum-machine`](22-the-drum-machine.md).
 
@@ -116,7 +116,7 @@ same channel `NOW` uses, which is what the audio callback plays and what song re
 `REPEAT RANDOM` off stops the roll and commits the evolved pattern into the bank like a hand edit, so it saves (a
 `SWAP`-on drum reshuffle changes only runtime performance state and commits nothing); a re-roll
 publish registers with the record controller, so `UNDO RECORD` still reaches the pattern before a pass. Arming record on
-the song timeline ([`30-song-and-timeline`](30-song-and-timeline.md)) captures the evolution into the timeline.
+the timeline view ([`30-song-and-timeline`](30-song-and-timeline.md)) captures the evolution into the timeline.
 
 ## `OCT` — the octave selector
 

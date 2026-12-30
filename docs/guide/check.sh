@@ -256,9 +256,9 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'already-mapped control wears the mapped-outline colour' 'Mapped: <controller> (<input>)' \
             'MAPPINGS' 'mapping browser' 'RE-LEARN INPUT' 'CHANGE TARGET' 'MOVE A CONTROL' \
             'bindings n / 256' 'FOCUSED' 'DEV n <name>' 'selected voice' 'selector' \
-            'Shift+C' 'Shift+R' 'Shift+I' 'Shift+V' 'Shift+L' 'Shift+B' 'Shift+P' 'Shift+O' 'Shift+M' 'Shift+N' 'Ctrl+S' 'Ctrl+Backspace' \
+            'Shift+C' 'Shift+R' 'Shift+I' 'Shift+V' 'Shift+L' 'Shift+B' 'Shift+P' 'Shift+O' 'Shift+M' 'Shift+N' 'Shift+Q' 'Ctrl+S' 'Ctrl+Backspace' \
             'reveals the `Ctrl` shortcut letter' 'greyed out and unclickable' 'scrollbar can be clicked or dragged' \
-            'The song timeline' 'PATTERN' 'LOOP' 'PLACE' 'DELETE' 'bar ruler' 'loop markers' \
+            'The timeline view' 'PATTERN' 'LOOP' 'PLACE' 'DELETE' 'bar ruler' 'loop markers' \
             'CLIP' 'OVERDUB' 'REPLACE' 'UNDO REC' 'RECORD' 'NOTE' 'AUTO' \
             'ARM NOTE' 'ARM AUTO' 'BAR BACK' 'BAR FORWARD' 'F9' 'Shift+F9' 'Ctrl+Shift+F9' \
             'owned clip' 'linked launch' 'loop traversal' 'takes over' 'only what you change' 'fills the gaps' \
@@ -1047,7 +1047,7 @@ gone '28 px row' "the guide gives the mixer send cells their retired 28 px heigh
 # sixteen-scale arrow picker, and the drum machine gained the three performance boxes, the kit picker, the filter picker,
 # mapped-voice SWAP mode and STEP entry from GM drum notes. The gone guards keep the retired rows, six-scale dial, drum
 # filter key, empty-drum-face and STEP-writes-nothing claims out.
-for fact in '`BANKS`, `SAVE`, `MIX`, `ROLL`, `STEP`, `LEARN`, `SONG`' \
+for fact in '`BANKS`, `SAVE`, `MIX`, `ROLL`, `STEP`, `LEARN`, `TIMELINE`' \
             '`ROLL` is greyed out and inert on `ACID`, `SAMPLER` and `DRUMS`' \
             '`COPY` and `PASTE` in its heading spares' \
             '`SHUFFLE`, `CLEAR` and `REVERSE` in its bottom row' \
@@ -1313,4 +1313,24 @@ gone 'hides the three boxes' "the guide says the expanded roll hides the three b
 gone 'hides the boxes' "the guide says the expanded roll hides the boxes"
 gone 'the boxes disappear' "the guide says the boxes disappear with the roll open"
 gone 'puts a mini preview of its notes in that same band' "the guide puts the roll preview in the shorter step band"
+# Phase 68: the three view names, the TIMELINE/DEVICE view key, Shift+Q and the timeline Ctrl chords are pinned,
+# and the guide cannot go back to calling the view the song timeline or the bottom key SONG.
+for fact in \
+  'The three views' \
+  '**device view**' \
+  '**mix view**' \
+  '**timeline view**' \
+  'reads `TIMELINE`' \
+  'reads `DEVICE`' \
+  '`Shift+Q`' \
+  '`Ctrl+P`' \
+  '`Ctrl+T`' \
+  '`Ctrl+B`' \
+  '# Glossary' \
+  'its note-arm and automation-arm keys wear that device' \
+  'while the timeline view is open that last key reads `DEVICE`'; do
+  grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
+done
+gone 'song timeline' "the guide calls the timeline view the song timeline"
+gone_re 'Song face|song face|song view|Song view' "the guide calls the timeline view the song face or song view"
 echo "guide: ok"

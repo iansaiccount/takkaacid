@@ -43,8 +43,10 @@ The top band has no rule above or below it, and its controls sit clear of the co
 ![The knob row](img/knob-row.png)
 
 Seven knobs, in the order the panel draws them: **SAW** (the wave), **TUNING**, **CUT OFF**, **RESONANCE**, **ENV MOD**,
-**DECAY**, **ACCENT**. They share one face height and caption baseline with the `ZONE`/`ALGO` selectors on the sampler and FM faces, so the
-row reads as one strip with no dial crowding its neighbour. [`06-the-knobs`](06-the-knobs.md) takes them one at a time.
+**DECAY**, **ACCENT**. They share one face height and caption baseline with the seventh cell on the other machines — the
+sampler's `ZONE`, the FM and TEXZY `ALGO`, the JUNIOR `WAVE`, the RE-PLAYER `START`, the CHOPPER `SPEED`, the CEAZY pickers and
+the CORGY `MODE` — so the row reads as one strip with no dial crowding its neighbour. [`06-the-knobs`](06-the-knobs.md) takes
+them one at a time.
 
 ## The step row
 
@@ -62,8 +64,8 @@ nothing for it to glide into.
 The step row sits in the band above the three performance boxes and ends ten design px above them. A roll face puts a mini
 preview of its notes in a taller band: it starts ten design px below the knob row's effect boxes and ends ten design px
 above the three performance boxes, so the gaps above and below it are equal. The monophonic step keyboard keeps its shorter
-band, and filling that space there belongs to the next phase. Opening the roll expands the editor over the knob and step
-bands and leaves the three performance boxes visible and interactive below it.
+band, and filling that space there belongs to the next phase. Opening the roll expands the editor over the knob and step bands and leaves the three performance boxes visible and
+interactive below it.
 
 ## The performance row
 
@@ -114,10 +116,11 @@ The heading-column spare keys — `COPY`, `PASTE`, the CHOPPER's `RESET`, the mo
 sit on the same bottom line as the bottom-row large keys (`CLEAR`/`REVERSE`, `NOW`/`SWAP` and the `DEVICE` box's face
 keys), so their bottom borders align.
 
-A sampler and FM machine put their `ADSR`, `LFO1` and `LFO2` boxes in the row beneath their tone dials, `ADSR` first like
-the mixer's three effect boxes ([`26-the-sampler`](26-the-sampler.md)); each LFO box puts its shape and destination keys
-on the left under the heading, `RATE`, `DEPTH` and `RETRIG` across the middle, and an `ON`/`OFF` switch on the right (`ON`
-lit at launch; off gives zero modulation while the phase keeps running, and turning it back on resumes). The
+The pitched faces that use the sampler's boxes — `SAMPLER`, `POLYSAMPLER`, `FM`, `TEXZY`, `RE-PLAYER` and `CHOPPER` — put
+their `ADSR`, `LFO1` and `LFO2` boxes in the row beneath their tone dials, `ADSR` first like the mixer's three effect boxes
+([`26-the-sampler`](26-the-sampler.md)); each LFO box puts its shape and destination keys on the left under the heading,
+`RATE`, `DEPTH` and `RETRIG` across the middle, and an `ON`/`OFF` switch on the right (`ON` lit at launch; off gives zero
+modulation while the phase keeps running, and turning it back on resumes). The
 `DEVICE`, `PATTERN` and `RANDOM` keys are 42 px tall, the same visual band as the LFO dials, and the dials and their
 captions keep their own height.
 
@@ -134,12 +137,13 @@ the accent ink.
 ![The bottom action row](img/switches.png)
 
 One row of seven keys spans the bottom on every face, left to right: **`BANKS`**, **`SAVE`**, **`MIX`**, **`ROLL`**,
-**`STEP`**, **`LEARN`**, **`SONG`**. `BANKS` opens the bank browser ([`12-songs-and-demos`](12-songs-and-demos.md)),
+**`STEP`**, **`LEARN`**, **`TIMELINE`**. `BANKS` opens the bank browser ([`12-songs-and-demos`](12-songs-and-demos.md)),
 `SAVE` writes the session to disk, `MIX` swaps the knobs, the performance row and the step keys for the mixing console
 ([`24-the-mixer`](24-the-mixer.md)), `ROLL` opens the piano roll on a roll machine, `STEP` turns on the mode where the
 computer keyboard types a line instead of playing it (and, on a drum machine, where a GM drum MIDI note writes a hit),
-`LEARN` is how a MIDI controller gets taught a control ([`14-midi`](14-midi.md)), and `SONG` opens the timeline
-([`30-song-and-timeline`](30-song-and-timeline.md)). `ROLL` is greyed out and inert on `ACID`, `SAMPLER` and `DRUMS`.
+`LEARN` is how a MIDI controller gets taught a control ([`14-midi`](14-midi.md)), and `TIMELINE` opens the timeline
+view ([`30-song-and-timeline`](30-song-and-timeline.md)); while the timeline view is open that last key reads `DEVICE`
+and returns to the device view. `Shift+Q` toggles between them. `ROLL` is greyed out and inert on `ACID`, `SAMPLER` and `DRUMS`.
 `COPY` and `PASTE` sit in the `PATTERN` box's spare keys ([`21-copy-and-paste`](21-copy-and-paste.md)), and `CLEAR` and
 `REVERSE` in its bottom row; the old `BANK` and `PATTERN` engravings are gone.
 
@@ -161,6 +165,10 @@ across the middle and an `ON`/`OFF` switch on the right (`ON` lit at launch) —
 `DEVICE` box, its `STRETCH` key in that box's bottom row (off at launch), reading `TAPE` while dark and `STRETCH` while
 lit, with its `QUALITY` key (`LIVE` lit at launch) immediately right of it, the `PATTERN` box in the middle and the
 `RANDOM` box at the right ([`26-the-sampler`](26-the-sampler.md)).
+
+The remaining faces — `POLYSAMPLER`, `FM`, `JUNIOR`, `TEXZY`, `RE-PLAYER`, `CHOPPER`, `CEAZY` and `CORGY` — keep the same strip,
+top strip, performance row and bottom action row while drawing their own knobs, boxes and editor above them; each has its own
+page in this book.
 
 ## The panel is one piece, and it scales
 

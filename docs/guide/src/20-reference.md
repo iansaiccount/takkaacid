@@ -245,7 +245,25 @@ effect tails and sets the transport to stopped immediately; nothing needs dismis
 | `shift+O` | toggle `ROLL`, on a roll face |
 | `shift+M` | toggle `MIX`, the same as `Shift+Tab` |
 | `shift+N` | toggle `REPEAT RANDOM` on the focused device |
+| `Shift+Q` | toggle the timeline view and the device view |
 | `Ctrl+S` | save the session |
+| `Ctrl+P` | toggle the timeline source between `PATTERN` and `SONG` |
+| `Ctrl+L` | toggle `LOOP` |
+| `Ctrl+I` | toggle the `CLIP` record target |
+| `Ctrl+O` | toggle the `SONG` record target |
+| `Ctrl+R` | cycle `OVERDUB` and `REPLACE` |
+| `Ctrl+U` | `UNDO REC`, the same as `Ctrl+Backspace` |
+| `Ctrl+E` | `EDIT` the selected bar, the same as double-click |
+| `Ctrl+N` | toggle `SNAP` |
+| `Ctrl+H` | switch `TOUCH` and `LATCH` |
+| `Ctrl+A` | open the `LANE` picker |
+| `Ctrl+J` | toggle the `ENV` clip-envelope view |
+| `Ctrl+T` | `SPLIT` the selected clip |
+| `Ctrl+D` | `DUP` the selected clip |
+| `Ctrl+M` | `MAKE UNIQUE` the selected clip |
+| `Ctrl+K` | `CAPTURE` the selected bar's pattern |
+| `Ctrl+G` | `PLACE` the selected pattern |
+| `Ctrl+B` | `DELETE` the selected clip or automation point |
 | `enter` | note on or off; on a drum device, write the selected voice into the step (`shift` accents it) |
 | `backspace` | empty the step to a rest, while editing |
 | `F1`, `shift+?`, or the `?` | the help card |
@@ -254,8 +272,8 @@ effect tails and sets the transport to stopped immediately; nothing needs dismis
 | `Shift+Tab` | the console up or down — the same as `MIX`, and it does nothing while a card is up |
 | `Ctrl+1` … `Ctrl+8` | put that device on the panel |
 | `Ctrl+C` / `Ctrl+V` | copy the pattern on the panel / paste one into it |
-| `Ctrl+Z` | undo the last edit made while the roll is open (cleared when the roll closes), or the last timeline edit while the timeline or its bar editor is focused |
-| `delete` | remove the selected timeline clip or selected automation point while the timeline is open |
+| `Ctrl+Z` | undo the last edit made while the roll is open (cleared when the roll closes), or the last timeline edit while the timeline view is open or its bar editor is focused |
+| `delete` | remove the selected timeline clip or selected automation point while the timeline view is open |
 | `escape` | close the bar editor back to the timeline, the topmost card — the sample browser, the sidechain card, the effect picker, the device picker, the device card, the kit browser, the mapping card (cancelling its listen first), settings, help, the bank browser — then give up on a `LEARN` |
 
 **The panel's own keys:** the performance band has three bordered sections — `DEVICE` on the left, `PATTERN` in the middle
@@ -274,8 +292,9 @@ row and `NOW`, `DENSITY` and `SCALE` in its bottom row — the `SCALE` picker a 
 the bottom-left under the heading on the seven chord-generating faces (`POLY` unlit at launch, `MONO` lit, learnable as
 the device-scoped `ROLL MODE` toggle; `ACID`, `SAMPLER`, `DRUMS` and `CHOPPER` have none). Each device keeps its own
 `DENSITY`, `SCALE` and mode, saved with it; a new device starts on `50%`, `CHROM` and `POLY`. The bottom action row is
-seven keys on every face — `BANKS`, `SAVE`, `MIX`, `ROLL`, `STEP`, `LEARN`, `SONG` — with `ROLL` greyed out and inert on
-`ACID`, `SAMPLER` and `DRUMS`. The timeline's `SNAP`, `TOUCH`/`LATCH`, `LANE` and `ENV` keys open its automation lane editor and clip-envelope view.
+seven keys on every face — `BANKS`, `SAVE`, `MIX`, `ROLL`, `STEP`, `LEARN`, `TIMELINE` — with `ROLL` greyed out and inert on
+`ACID`, `SAMPLER` and `DRUMS`; while the timeline view is open the last key reads `DEVICE` and returns to the device view
+(`Shift+Q` toggles them). The timeline's `SNAP`, `TOUCH`/`LATCH`, `LANE` and `ENV` keys open its automation lane editor and clip-envelope view.
 **The strip above the panel:** two rows of four slots. A filled slot is a cell — a click selects that device, its `S` solos it,
 its `M` mutes it, its `KEY LOCK` and `AUTO LOCK` icon keys add it to the keyboard or automation chain, and dragging it moves it in
 the rack; an empty slot reads `EMPTY SLOT` and opens the picker; `+` at the right wall adds one.
