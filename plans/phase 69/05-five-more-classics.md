@@ -169,4 +169,32 @@ catalogue/pool without new copyrighted recordings, record that in Progress inste
   pass min RMS 0.0024 to 0.0094, retained climax and ending settle); no WAVs committed. Validation: `cargo nextest run
   --workspace` 3223 passed, 1 skipped; `cargo clippy --workspace --all-targets -- -D warnings` clean; `cargo fmt
   --check` clean; `./docs/guide/check.sh` `guide: ok`. No app or Xvfb started.
-- [ ] Tasks 4–7 pending.
+- [x] Task 4 complete (`21bd8c2d` plus this progress record): appended `Bristol Rain` at index 13 after `Canon in D` —
+  84 BPM, 96 bars (274.43 s, 4:34), five devices in lane order: CHOPPER `DUSTY BREAKS` on factory `boom-bap-86`
+  (`Hip-Hop`, bar markers from `break_banks`, speed NORM, repeat_random/stretch off), TEXZY `DARK BASS` patch
+  `LATE BASS`, CORGY `TRIP KEYS` patch `TRIP KEYS`, JUNIOR `DARK STRINGS` patch `DARK CHOIR`, CEAZY `EERIE LEAD`
+  patch `FLUTE LEAD`; all patches resolve in the built-in banks (including the new CORGY `TRIP KEYS`). All 16
+  patterns/device are original D-minor material over Dm | Bb | F | C | Dm | Gm | Am | Dm: 16 distinct audible slice
+  patterns (full boom-bap with ghost repeats, half-time, ghost chops, late kick, chorus push, fills, roll builds,
+  sparse drops, ending); 16 dark sub-bass lines (deep roots, ghost answers, long closing D sub); 16 detuned keys
+  patterns (8 held seventh voicings + 8 syncopated comping chords); 16 choir beds/swells; 16 sparse haunting flute
+  phrases resolving on D. 96-bar form: Intro 0-7, Verse 1 8-23, Chorus/Hook 24-39, Breakdown 40-47, Verse 2 48-63,
+  Bridge/Build 64-71, Chorus 2/Peak 72-87, Outro/Ending 88-95; every bar covered, bass enters bar 4, lead waits for
+  bar 16 and stands out of the breakdown, final bar 95 resolves all five lanes on D minor. Effects: chopper compressor
+  insert + reverb send; bass compressor + shaper inserts dry in the centre; keys chorus insert + reverb send; strings
+  chorus insert + reverb and delay sends; lead eighth-dotted delay send + reverb/delay sends; rack reverb slot 0, long
+  dubby quarter-dotted delay slot 1, gentle warm EQ (low 0.54, mid 0.50, high 0.48) and master 0.80. Automation spans
+  0..=9216 with a Master arc/ending, CHOPPER and TEXZY shared cutoff/volume arcs plus Send/GlobalSend/EffectKnob, and
+  CORGY/JUNIOR/CEAZY Volume/Pan/Send/GlobalSend/EffectKnob only (no shared-tone lanes), plus one unshadowed clip
+  envelope per machine on used slot 8. `Demo.drums` is an eight-pattern dusty trip-hop sidecar (no Drums device).
+  Tests updated: demo count 14, name order and full-song count in `demo.rs` and `tests/demo_levels.rs`,
+  `tests/drum_banks.rs` NAMES/out-of-range index 14; added six `demo.rs` Bristol structural tests (shape/patches/break
+  metadata; distinct audible banks + sidecar; linked placement coverage/sections/root cycle/build/final D-minor
+  resolution; automation ending 9216 + unshadowed clip envelopes; effects on and fed; patch/break resolution) and two
+  `demo_levels.rs` tests (load as five-machine Song with drum bank tempo kept; full render 96 bars, 274.43 s, finite,
+  strict peak 0.267 < limiter ceiling, per-bar RMS 0.0111–0.0658 > AUDIBLE_RMS, all 96 bars occupied and audible,
+  overall audible). Earcheck: 274.43 s, overall RMS 0.0410, peak 0.267, brightness 0.045, no warnings; no mix tuning
+  needed and no WAVs committed. Validation: `cargo nextest run --workspace` 3231 passed, 1 skipped; `cargo clippy
+  --workspace --all-targets -- -D warnings` clean; `cargo fmt --check` clean; `./docs/guide/check.sh` `guide: ok`. No
+  app or Xvfb started.
+- [ ] Tasks 5–7 pending.
