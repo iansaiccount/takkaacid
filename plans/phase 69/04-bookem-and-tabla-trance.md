@@ -144,13 +144,13 @@ volume/pan/EffectKnob; sitar volume/send/EffectKnob; tanpura volume/send; clip e
 **Files:** `rust/crates/acid-app/src/demo.rs`, `rust/crates/acid-app/tests/demo_levels.rs`,
 `rust/crates/acid-app/tests/drum_banks.rs`.
 
-- Append `tabla_trance()` at index 10 with the six devices using `TABLA BAY`, `TABLA DAY`, `SITAR`, `TANPURA` presets +
+- [x] Append `tabla_trance()` at index 10 with the six devices using `TABLA BAY`, `TABLA DAY`, `SITAR`, `TANPURA` presets +
   TEXZY sub bass + CHOPPER `indian-slope`; 16 patterns each, mix/effects, 128-bar layout, automation and clip envelopes.
-- Update demo count/name tests to 11; `drum_banks::NAMES` append `Tabla Trance`, out-of-range index 11.
-- Add Tabla Trance structural tests (132 BPM, 128 bars ≈232.7s, 6 devices/presets resolve, break `indian-slope`,
+- [x] Update demo count/name tests to 11; `drum_banks::NAMES` append `Tabla Trance`, out-of-range index 11.
+- [x] Add Tabla Trance structural tests (132 BPM, 128 bars ≈232.7s, 6 devices/presets resolve, break `indian-slope`,
   16 distinct audible patterns each, coverage/sections/ending, automation ending at 12288, clip envelopes) and
   load/render tests (128 bars, finite, strict peak < CEILING, per-bar audible).
-- Run earcheck, tune only Tabla Trance data, commit.
+- [x] Run earcheck, tune only Tabla Trance data, commit.
 
 ### Task 4: Docs, guide counts/pins, screenshot and final gates
 
@@ -209,5 +209,34 @@ this plan.
   `tests/demo_levels.rs` demo count 10 and Bookem load + full render tests. Old sketches, Feeling Love and Stay pins
   unchanged.
 - Task 2 gates: `cargo nextest run --workspace` 3198 passed, 1 skipped; `cargo clippy --workspace --all-targets -- -D
+  warnings` clean; `cargo fmt --check` clean; `./docs/guide/check.sh` `guide: ok`. Earcheck wrote only git-ignored WAVs
+  under `rust/earcheck/demos/`; none committed and no app/Xvfb launched.
+- [x] Task 3 complete (`296c8a9`): authored Tabla Trance as the eleventh demo at index 10 — 132 BPM, 128 bars
+  (≈3:53); six devices in lane order: CORGY `TABLA BAY`/`TABLA BAY`, CORGY `TABLA DAY`/`TABLA DAY`, CORGY
+  `SITAR`/`SITAR`, CORGY `TANPURA`/`TANPURA`, TEXZY `SUB BASS`/`SUB BASS`, CHOPPER `INDIAN BREAKS` on the factory
+  `indian-slope` break (`bar_start 0.0`/`bar_end 2.200`, Funk bank, NORM speed, repeat random and stretch off); 16
+  distinct audible patterns per bank (bayan low C2/D2/E2 strokes, dayan 16th cross-rhythms and 32nd rolls, sitar raga
+  phrases in D Dorian/minor with held and plucked notes, D/A tanpura beds from sparse to dense, D sub-bass patterns,
+  chopper slice notes MIDI 36..=51); 128-bar linked form with intro, groove, three builds, three choruses/drops,
+  breakdown with the chopper out then thin, half-time bridge and outro resolving on D with the chopper thinning out at
+  the end; full 0..=12288 automation (Master, chopper cutoff/resonance/volume, bass cutoff/volume, bayan/dayan
+  volume/pan/EffectKnob, sitar volume/Send/delay-send GlobalSend/EffectKnob, tanpura volume/GlobalSend) and six
+  unshadowed clip envelopes; all enabled effects fed (bayan compressor insert dry; dayan reverb send and rack reverb;
+  sitar chorus insert + delay send + both rack sends; tanpura chorus insert + reverb; bass compressor insert dry
+  centre; chopper compressor insert + light room; rack reverb slot 0, delay slot 1, gentle EQ, master 0.80); eight
+  Indian-percussion drum sidecar grooves kept with no Drums device in the rack.
+- Tabla Trance earcheck measurements (`cargo run --release -p acid-app --example earcheck-demos`): 232.79 s rendered
+  length (128 bars at 132 BPM, bar-quantized), overall peak 0.326, RMS 0.0322, brightness 0.123; per-bar RMS
+  0.0045–0.0588 (quietest intro bar 3; loudest tail of Final Chorus/Drop 3; final bar 0.0059), no silent or
+  limiter-ceiling bar warnings. Intro tanpura/sitar/bayan/master automation and the intro tanpura bed were raised once
+  after the first render left bar 3 at 0.0015 RMS (under `AUDIBLE_RMS`).
+- Tests: `demo.rs` demo count 11/name order with Tabla Trance index 10 and Tabla Trance structural tests (132 BPM,
+  128 bars, six devices/names/patches, four CORGY presets resolve via `corgy_banks::has_voice` with bank `corgy`,
+  `indian-slope` break metadata, 16 distinct audible patterns per bank with register/scale checks and chopper notes in
+  MIDI 36..=51, linked form coverage and intro/breakdown/chorus/builds/final D resolve, ending at tick 12288,
+  unshadowed clip envelopes, effects on and fed where CORGY tracks carry no shared-tone Knob lane);
+  `tests/drum_banks.rs` `NAMES` + Tabla Trance, out-of-range 11; `tests/demo_levels.rs` demo count 11 and Tabla Trance
+  load + full render tests. Old sketches, Feeling Love, Stay and Bookem pins unchanged.
+- Task 3 gates: `cargo nextest run --workspace` 3206 passed, 1 skipped; `cargo clippy --workspace --all-targets -- -D
   warnings` clean; `cargo fmt --check` clean; `./docs/guide/check.sh` `guide: ok`. Earcheck wrote only git-ignored WAVs
   under `rust/earcheck/demos/`; none committed and no app/Xvfb launched.
