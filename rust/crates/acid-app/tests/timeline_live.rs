@@ -422,6 +422,47 @@ fn dragging_a_loop_marker_sets_the_loop_range() {
 }
 
 #[test]
+fn loop_handles_are_visible_and_grabbed_inside_their_width() {
+    let mut rack = rack_with_lanes();
+    rack.arrangement_mut().loop_in = 0;
+    rack.arrangement_mut().loop_out = 4;
+    rack.arrangement_mut().loop_on = false;
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let mut panel = PanelState::default();
+    open_timeline(&rack, &mut panel);
+    let a = area();
+    let scale = s();
+    let handle = timeline::loop_handle_rect(a, scale, 0, 0);
+    let out = frame_events(&ctx, &mut panel, &shared, vec![]);
+    fn has_handle(shape: &eframe::egui::Shape, rect: Rect) -> bool {
+        match shape {
+            eframe::egui::Shape::Rect(shape) => {
+                (shape.rect.min - rect.min).length() < 0.01
+                    && (shape.rect.max - rect.max).length() < 0.01
+            }
+            eframe::egui::Shape::Vec(inner) => inner.iter().any(|shape| has_handle(shape, rect)),
+            _ => false,
+        }
+    }
+    assert!(
+        out.shapes
+            .iter()
+            .any(|clipped| has_handle(&clipped.shape, handle)),
+        "the handle is painted even with LOOP off"
+    );
+    // Grab just inside the handle's right edge to prove the handle's full width is a grab zone.
+    let ruler = timeline::ruler_rect(a, scale);
+    let from = Pos2::new(handle.right() - 1.0 * scale, ruler.center().y);
+    let to = Pos2::new(timeline::bar_x(a, scale, 2, 0), ruler.center().y);
+    drag_from_to(&ctx, &mut panel, &shared, from, to);
+    assert_eq!(
+        panel.timeline_request.take(),
+        Some(Request::SetLoop { start: 2, end: 4 })
+    );
+}
+
+#[test]
 fn clips_select_place_move_resize_and_delete_through_the_face() {
     let mut rack = rack_with_lanes();
     let shared = rack.state_arc();

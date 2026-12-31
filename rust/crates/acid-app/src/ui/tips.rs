@@ -334,8 +334,8 @@ catalogue! {
     /// The song timeline face and its controls.
     Timeline => Tip { title: "TIMELINE", what: "Opens the timeline view: lanes of one-bar pattern clips over bars, with a ruler, loop region and playhead.", shortcut: Some("shift+Q: toggle the timeline view") },
     TimelineSource => Tip { title: "TIMELINE SOURCE", what: "Chooses what PLAY runs: PATTERN plays the bank patterns, SONG plays the arrangement.", shortcut: Some("Ctrl+P: toggle PATTERN and SONG") },
-    TimelineLoop => Tip { title: "TIMELINE LOOP", what: "Loops the loop markers on the ruler while the SONG source plays.", shortcut: Some("Ctrl+L: toggle the loop") },
-    TimelineSeek => Tip { title: "SEEK", what: "Click the ruler to move the song playhead to that bar; drag the loop markers to set the loop region.", shortcut: None },
+    TimelineLoop => Tip { title: "TIMELINE LOOP", what: "Loops the loop region while the SONG source plays. Drag the loop handles on the bar ruler to set its start and end.", shortcut: Some("Ctrl+L: toggle the loop") },
+    TimelineSeek => Tip { title: "SEEK", what: "Click the bar ruler to move the song playhead to that bar. Drag the two loop handles on the ruler to set the loop region.", shortcut: None },
     TimelineClip => Tip { title: "TIMELINE CLIP", what: "A one-bar pattern placed on a lane. Drag it to move it, drag its right edge to repeat it, or DELETE the selected clip.", shortcut: None },
     TimelineDelete => Tip { title: "DELETE CLIP", what: "Removes the selected clip from its lane. The bank pattern it links to stays where it is.", shortcut: Some("Ctrl+B: delete the selected clip") },
     TimelinePlace => Tip { title: "PLACE CLIP", what: "Places the selected device's current bank pattern as a one-bar clip at the selected bar on the timeline.", shortcut: Some("Ctrl+G: place the selected pattern") },

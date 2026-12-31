@@ -27,6 +27,7 @@ const AUTO_ROW_STRIDE: f32 = 20.0;
 const PAD: f32 = 6.0;
 const LABEL_W: f32 = 150.0;
 const BAR_W: f32 = 56.0;
+const LOOP_HANDLE_W: f32 = 10.0;
 const KEY_GAP: f32 = 4.0;
 const KEY_PAD: f32 = 3.0;
 const SOURCE_W: f32 = 86.0;
@@ -825,6 +826,17 @@ pub fn auto_strip_pos(area: Rect, s: f32, tick: u32, max_tick: u32, value: f32) 
     )
 }
 
+/// The x of `tick` on the shared automation/clip-envelope strip's `0..max_tick` axis.
+pub fn auto_playhead_x(area: Rect, s: f32, tick: u32, max_tick: u32) -> f32 {
+    let strip = auto_strip_rect(area, s);
+    let tx = if max_tick == 0 {
+        0.0
+    } else {
+        (tick as f32 / max_tick as f32).clamp(0.0, 1.0)
+    };
+    strip.left() + tx * strip.width()
+}
+
 pub fn auto_tick_from_x(area: Rect, s: f32, x: f32, max_tick: u32) -> u32 {
     let strip = auto_strip_rect(area, s);
     let t = ((x - strip.left()) / strip.width().max(1.0)).clamp(0.0, 1.0);
@@ -882,6 +894,15 @@ pub fn bar_rect(area: Rect, s: f32, bar: u32, scroll: u32) -> Rect {
     Rect::from_min_max(
         Pos2::new(x, top),
         Pos2::new(x + bar_width(s), lanes.bottom()),
+    )
+}
+
+/// A loop marker's grab handle: `LOOP_HANDLE_W` design px wide, the full height of the ruler, centred on `bar`.
+pub fn loop_handle_rect(area: Rect, s: f32, bar: u32, scroll: u32) -> Rect {
+    let ruler = ruler_rect(area, s);
+    Rect::from_center_size(
+        Pos2::new(bar_x(area, s, bar, scroll), ruler.center().y),
+        vec2(LOOP_HANDLE_W * s, ruler.height()),
     )
 }
 
@@ -1263,19 +1284,24 @@ pub fn draw(
         ],
         Stroke::new(1.0 * s, p.silkscreen_dim.gamma_multiply(0.6)),
     );
-    if arrangement.loop_on {
+    if arrangement.loop_out > arrangement.loop_in {
         let x0 = bar_x(area, s, arrangement.loop_in, scroll);
         let x1 = bar_x(area, s, arrangement.loop_out, scroll);
         let left = x0.max(ruler.left());
         let right = x1.min(ruler.right());
         if right > left {
+            let tint = if arrangement.loop_on {
+                p.led_accent.gamma_multiply(0.12)
+            } else {
+                p.silkscreen_dim.gamma_multiply(0.06)
+            };
             painter.rect_filled(
                 Rect::from_min_max(
                     Pos2::new(left, ruler.top()),
                     Pos2::new(right, lanes.bottom()),
                 ),
                 0.0,
-                p.led_accent.gamma_multiply(0.12),
+                tint,
             );
         }
     }
@@ -1299,25 +1325,36 @@ pub fn draw(
             );
         }
     }
-    for (edge, bar) in [
-        (LoopEdge::Start, arrangement.loop_in),
-        (LoopEdge::End, arrangement.loop_out),
-    ] {
-        let x = bar_x(area, s, bar, scroll);
-        if x < ruler.left() - 6.0 * s || x > ruler.right() + 6.0 * s {
+    for bar in [arrangement.loop_in, arrangement.loop_out] {
+        let handle = loop_handle_rect(area, s, bar, scroll);
+        if handle.center().x < ruler.left() - LOOP_HANDLE_W * s
+            || handle.center().x > ruler.right() + LOOP_HANDLE_W * s
+        {
             continue;
         }
+        let left = handle.left().max(ruler.left());
+        let right = handle.right().min(ruler.right());
+        if right <= left {
+            continue;
+        }
+        let clipped = Rect::from_min_max(
+            Pos2::new(left, handle.top()),
+            Pos2::new(right, handle.bottom()),
+        );
         let colour = if arrangement.loop_on {
             p.led_accent
         } else {
-            p.silkscreen_dim
+            p.silkscreen
         };
-        let marker = Rect::from_center_size(
-            Pos2::new(x, ruler.center().y),
-            vec2(5.0 * s, ruler.height() * 0.9),
+        painter.rect_filled(clipped, 1.0 * s, colour);
+        let cx = clipped.center().x;
+        painter.line_segment(
+            [
+                Pos2::new(cx, clipped.top() + 2.0 * s),
+                Pos2::new(cx, clipped.bottom() - 2.0 * s),
+            ],
+            Stroke::new(1.0 * s, p.well),
         );
-        painter.rect_filled(marker, 1.0 * s, colour);
-        let _ = edge;
     }
 
     // Ruler interaction: seek on click, drag the loop markers to set the loop.
@@ -1331,7 +1368,10 @@ pub fn draw(
     if ruler_resp.drag_started() || ruler_resp.clicked() {
         let origin = ui.input(|i| i.pointer.press_origin()).or(pointer);
         if let Some(pos) = origin {
-            let near = |bar: u32| (pos.x - bar_x(area, s, bar, scroll)).abs() <= 6.0 * s;
+            let near = |bar: u32| {
+                let grab = 8.0 * s;
+                (pos.x - bar_x(area, s, bar, scroll)).abs() <= grab
+            };
             if ruler_resp.drag_started() {
                 if near(arrangement.loop_in) {
                     panel_view_mut(state).loop_drag = Some(LoopEdge::Start);
@@ -1938,6 +1978,18 @@ pub fn draw(
                 painter.line_segment([previous, p2], Stroke::new(1.5 * s, p.led_accent));
             }
         }
+        if view.source == PlaybackSource::Song {
+            let x = auto_playhead_x(
+                area,
+                s,
+                playhead_tick.min(u64::from(u32::MAX)) as u32,
+                max_tick,
+            );
+            painter.line_segment(
+                [Pos2::new(x, strip.top()), Pos2::new(x, strip.bottom())],
+                Stroke::new(1.5 * s, p.led_accent),
+            );
+        }
         let strip_resp = ui.interact(
             strip,
             ui.scope_id().with("timeline-auto-strip"),
@@ -2252,6 +2304,20 @@ pub fn draw(
                                 .line_segment([previous, p2], Stroke::new(1.5 * s, p.led_accent));
                             previous = p2;
                         }
+                    }
+                    if view.source == PlaybackSource::Song
+                        && env_bar == (playhead_tick / u64::from(TICKS_PER_BAR)) as u32
+                    {
+                        let x = auto_playhead_x(
+                            area,
+                            s,
+                            (playhead_tick % u64::from(TICKS_PER_BAR)) as u32,
+                            TICKS_PER_BAR,
+                        );
+                        painter.line_segment(
+                            [Pos2::new(x, strip.top()), Pos2::new(x, strip.bottom())],
+                            Stroke::new(1.5 * s, p.led_accent),
+                        );
                     }
                     let strip_resp = ui.interact(
                         strip,

@@ -239,6 +239,76 @@ fn snap_mode_rack_auto_picker_and_point_editing_work_through_the_face() {
 }
 
 #[test]
+fn the_automation_strip_paints_the_song_playhead() {
+    use acid_app::automation::AutomationPoint;
+    use acid_app::knobs::Knob;
+    use acid_app::song::PlaybackSource;
+    use acid_app::ui::theme;
+
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let mut arrangement = acid_app::arrangement::Arrangement::default();
+    let mut lane = AutomationLane::new(AutomationTarget::Knob {
+        device: 1,
+        knob: Knob::Cutoff,
+    });
+    lane.points.push(AutomationPoint {
+        tick: 0,
+        value: 0.5,
+        curve: Curve::Hold,
+    });
+    arrangement.track_mut_or_insert(1).automation.push(lane);
+    *rack.arrangement_mut() = arrangement;
+    let points = rack.arrangement().track(1).unwrap().automation[0]
+        .points
+        .clone();
+    rack.song_runtime().set_source(PlaybackSource::Song);
+    rack.song_runtime().publish_playhead(48);
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let mut panel = PanelState {
+        timeline: true,
+        ..PanelState::default()
+    };
+    fill(&rack, &mut panel);
+    panel.timeline_view.selected_rack = false;
+    panel.timeline_view.selected_device = Some(1);
+    fill(&rack, &mut panel);
+    let out = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let a = area();
+    let scale = s();
+    let strip = timeline::auto_strip_rect(a, scale);
+    let max_tick = timeline::auto_max_tick(rack.arrangement(), &points);
+    let x = timeline::auto_playhead_x(a, scale, 48, max_tick);
+    let accent = theme::palette(rack.device().scheme).led_accent;
+    fn has_cursor(
+        shape: &eframe::egui::Shape,
+        x: f32,
+        strip: Rect,
+        colour: eframe::egui::Color32,
+    ) -> bool {
+        match shape {
+            eframe::egui::Shape::LineSegment { points, stroke } => {
+                (points[0].x - x).abs() <= 0.5
+                    && (points[1].x - x).abs() <= 0.5
+                    && (points[0].y - strip.top()).abs() <= 0.5
+                    && (points[1].y - strip.bottom()).abs() <= 0.5
+                    && stroke.color == colour
+            }
+            eframe::egui::Shape::Vec(inner) => inner
+                .iter()
+                .any(|shape| has_cursor(shape, x, strip, colour)),
+            _ => false,
+        }
+    }
+    assert!(
+        out.shapes
+            .iter()
+            .any(|clipped| has_cursor(&clipped.shape, x, strip, accent)),
+        "the automation strip paints the song playhead at tick 48 in the accent colour"
+    );
+}
+
+#[test]
 fn automation_strip_keeps_the_eight_tracks_and_rack_lane_visible() {
     let mut rack = Rack::from_saved(&SavedState::default());
     while rack.devices().len() < 8 {
