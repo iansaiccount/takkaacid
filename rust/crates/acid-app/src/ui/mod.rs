@@ -957,15 +957,7 @@ impl PanelState {
     /// lit, because the copy is a fresh draft waiting to be named and landed in `Your Patches`.
     pub fn open_factory_copy_card(&mut self, name: &str) {
         self.dismiss_cards();
-        let device = self
-            .strip
-            .cells
-            .get(
-                self.strip
-                    .selected
-                    .min(self.strip.cells.len().saturating_sub(1)),
-            )
-            .map_or(0, |cell| cell.number);
+        let device = self.selected_device_number().unwrap_or(0);
         self.sampler_edit = Some(sampler_panel::EditState::open_with_rename(name, device));
         if let Some(card) = self.sampler_edit.as_mut() {
             card.dirty = true;

@@ -349,7 +349,7 @@ pub const FIFTHS: PatchSpec = PatchSpec {
     name: "FIFTHS",
     zones: &[ZoneSpec {
         sample: SampleSource::Bundled("fifths-mid"),
-        root_hz: 65.41,
+        root_hz: 261.63,
         key_low: 0,
         key_high: 127,
         level: 1.0,

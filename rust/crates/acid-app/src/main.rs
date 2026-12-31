@@ -5256,6 +5256,74 @@ mod tests {
     }
 
     #[test]
+    fn confirming_the_prefilled_rename_before_save_keeps_the_suggested_copy_name() {
+        let root = tempfile::tempdir().unwrap();
+        let (rack, mut panel, mut slot, dir, state) = a_factory_slot(root.path(), "GRAND PIANO");
+        let suggested = slot.draft.document.name.clone();
+        assert_eq!(suggested, "GRAND PIANO (2)");
+        // The edit card's focused rename field commits exactly the suggested name on Enter.
+        acid_app::patch_library::draft_rename(&mut slot.draft, &dir, &suggested)
+            .expect("the prefilled name commits");
+        assert_eq!(
+            slot.draft.document.name, "GRAND PIANO (2)",
+            "confirming the suggestion does not fold it to GRAND PIANO 2"
+        );
+        let saved = super::save_draft_slot(
+            &rack,
+            &mut panel,
+            &mut slot,
+            acid_app::device::DeviceKind::Sampler,
+            &dir,
+            48_000.0,
+        )
+        .expect("the copy saves");
+        assert_eq!(saved.name, "GRAND PIANO (2)");
+        assert_eq!(state.want_patch().as_deref(), Some("GRAND PIANO (2)"));
+        assert!(dir.join("GRAND PIANO (2)/patch.json").is_file());
+        assert_eq!(
+            acid_app::patch_library::list_patches(&dir),
+            vec!["GRAND PIANO (2)".to_string()]
+        );
+    }
+
+    #[test]
+    fn cancelling_after_the_first_save_restores_the_saved_copy_and_its_name() {
+        let root = tempfile::tempdir().unwrap();
+        let (rack, mut panel, mut slot, dir, state) = a_factory_slot(root.path(), "GRAND PIANO");
+        acid_app::patch_library::draft_rename(&mut slot.draft, &dir, "my stage piano")
+            .expect("the copy renames");
+        super::save_draft_slot(
+            &rack,
+            &mut panel,
+            &mut slot,
+            acid_app::device::DeviceKind::Sampler,
+            &dir,
+            48_000.0,
+        )
+        .expect("the copy SAVEs");
+        assert_eq!(state.patch().expect("a patch").name, "MY STAGE PIANO");
+        assert_eq!(state.want_patch().as_deref(), Some("MY STAGE PIANO"));
+
+        // A later unsaved edit is discarded by CANCEL, which must restore the saved copy, not the factory original.
+        acid_app::patch_library::draft_rename(&mut slot.draft, &dir, "my other piano")
+            .expect("the banked copy renames in the draft");
+        super::cancel_draft_slot(&rack, &mut panel, slot);
+        assert_eq!(
+            state.patch().expect("a patch").name,
+            "MY STAGE PIANO",
+            "CANCEL restores the saved copy rather than the factory patch"
+        );
+        assert_eq!(state.want_patch().as_deref(), Some("MY STAGE PIANO"));
+        assert!(dir.join("MY STAGE PIANO/patch.json").is_file());
+        assert!(!dir.join("MY OTHER PIANO").exists());
+        assert_eq!(
+            acid_app::patch_library::list_patches(&dir),
+            vec!["MY STAGE PIANO".to_string()]
+        );
+        assert!(panel.sampler_edit.is_none());
+    }
+
+    #[test]
     fn deleting_a_pending_copy_discards_only_the_draft() {
         let root = tempfile::tempdir().unwrap();
         let (rack, mut panel, slot, dir, state) = a_factory_slot(root.path(), "GRAND PIANO");

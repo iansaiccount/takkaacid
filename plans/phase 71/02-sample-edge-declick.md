@@ -175,3 +175,8 @@ git commit -m "fix(sampler): de-click zero envelopes and clean one-shot fades"
   focused tests passed; `cargo nextest run --workspace` 3387 passed / 1 skipped; `cargo clippy --workspace
   --all-targets -- -D warnings` clean; `cargo fmt --check` clean; `refresh.py --pool-only` twice reproducible and no
   looped sample changed.
+- Follow-up from the Task 11 branch review: the pitch-class folding introduced in `tests/pitch.rs`'s unpinned branch
+  was a workaround for `fifths-mid`'s wrong C2 root, not a corpus limit. The review corrected `fifths-mid` to its
+  measured C4 root (261.63 Hz) in `kits/refresh.py` and `sampler_banks/electronic.rs::FIFTHS`; the exact
+  `|cents| < 50.0` check for unpinned entries is restored and passes for all recordings. The one-shot fade shaping
+  itself is unchanged.

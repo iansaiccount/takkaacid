@@ -283,7 +283,7 @@ LOOP_FADE = 0.010  # seconds of a looped recording blended into the material bef
 ATTACK = 0.12  # seconds skipped before a loop starts: the loop is the steady part of a note
 
 POOL = [
-    # name, source, path or name, root in hertz, what the recording is, seconds, looped
+    # name, source, path or name, root in hertz, what the recording is, seconds, looped, pitched
     #
     # The roots are *measured* from the recordings, not read off the names: the two libraries number their
     # octaves differently — a VCSL `C4` is a piano's `C5` — and some glasses are 20 cents off equal
@@ -442,7 +442,7 @@ POOL = [
      261.63, "synth crystal bell, middle register", 2.0, False, True),
     ("fifths-mid", "freepats",
      "synth-fifths/samples/C4.flac",
-     65.41, "synth lead in fifths, middle register", 1.6, False, True),
+     261.63, "synth lead in fifths, middle register", 1.6, False, True),
     ("kit-kick", "freepats",
      "synthesizer-percussion/samples/Kick04.flac",
      8.18, "synth drum machine kick", 0.6, False, False),

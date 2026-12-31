@@ -1596,7 +1596,8 @@ for fact in '112 patches across them' \
             '`TakkaSampler`' '`Acoustic`' '`Electronic`' '`Vocal`' '`Orchestral`' '`Percussion`' '`Crazy`' \
             '`Your Patches`' 'the `BANK:` selector' '`search` filter field' \
             '140 recordings from seven CC0 collections' 'kits/CREDITS.md' \
-            'GRAND PIANO' 'BASS AND LEAD' 'CHOIR SPLIT' 'multisamples' 'splits' \
+            'GRAND PIANO' 'ELECTRIC BASS' 'BASS AND LEAD' 'CHOIR SPLIT' 'multisamples' 'splits' \
+            'one to four notes' 'one to four of them' \
             'a 1 ms fade in and a 120 ms fade out' '2 ms de-click floor' \
             'The shared patch and break cards add a `search` filter row' \
             'The sampler and PolySampler `PATCH` cards, the JUNIOR, TEXZY, CEAZY and CORGY patch cards and the CHOPPER'\''s `BREAK BANKS` picker share this filter' \

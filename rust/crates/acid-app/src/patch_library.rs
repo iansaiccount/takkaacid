@@ -408,14 +408,9 @@ pub fn free_patch_name(dir: &Path, wanted: &str) -> String {
 /// The first free `factory (n)` copy name, starting at `(2)`: skips every factory name and every existing folder in
 /// `dir`, so a copy can never be shadowed by code or overwrite the player's patch.
 pub fn free_copy_name(dir: &Path, factory: &str) -> String {
-    let mut n = 2;
-    loop {
-        let candidate = format!("{factory} ({n})");
-        if !sampler_patches::ships(&candidate) && !dir.join(&candidate).exists() {
-            return candidate;
-        }
-        n += 1;
-    }
+    persist::free_name(factory, |name| {
+        sampler_patches::ships(name) || dir.join(name).exists()
+    })
 }
 
 /// The name a patch takes from the file it came from: upper-case ASCII, so it sits beside the factory sixteen in the
@@ -711,7 +706,11 @@ pub fn open_draft(
 /// exact key ranges (through `key_high` overrides on every non-top pitch slot), and keeps the launch tone. The copy is
 /// hidden from [`list_patches`] until [`save_draft`] lands it in the bank; [`draft_discard`] removes the whole staging
 /// folder.
-pub fn open_factory_draft(dir: &Path, factory: &str, rate: f32) -> Result<PatchDraft, ImportError> {
+pub fn open_factory_draft(
+    dir: &Path,
+    factory: &str,
+    _rate: f32,
+) -> Result<PatchDraft, ImportError> {
     let spec = sampler_patches::spec(factory).ok_or(ImportError::BadName)?;
     let draft_root = dir.join(".drafts");
     let folder = patch_folder(&draft_root, factory)?;
@@ -779,7 +778,6 @@ pub fn open_factory_draft(dir: &Path, factory: &str, rate: f32) -> Result<PatchD
             return Err(error);
         }
     };
-    let _ = compile(&document, &folder, rate);
     Ok(PatchDraft {
         name: document.name.clone(),
         folder,
@@ -1510,9 +1508,18 @@ fn apply_zone_region(
 }
 
 /// The one rename-fold rule: a printable name via [`name_from_stem`], refusing blank and factory names.
+///
+/// Confirming the prefilled suggestion unchanged (`typed.trim() == old`) keeps `old` exactly, so `GRAND PIANO (2)`
+/// does not fold to `GRAND PIANO 2` when the player presses Enter on a pending factory copy's name.
 fn fold_rename(old: &str, typed: &str) -> Result<String, ImportError> {
+    if sampler_patches::ships(old) {
+        return Err(ImportError::BadName);
+    }
+    if typed.trim() == old {
+        return Ok(old.to_string());
+    }
     let folded = name_from_stem(typed).ok_or(ImportError::BadName)?;
-    if sampler_patches::ships(old) || sampler_patches::ships(&folded) {
+    if sampler_patches::ships(&folded) {
         return Err(ImportError::BadName);
     }
     Ok(folded)

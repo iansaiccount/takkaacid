@@ -837,3 +837,49 @@ git commit -m "docs: document sampler banks and retake the sampler card screensh
   exact PID and `pgrep` printed no `takka-acid` or `Xvfb`. Evidence: `./docs/guide/check.sh` passed; `cargo nextest run
   --workspace` 3395 passed / 1 skipped; `cargo clippy --workspace --all-targets -- -D warnings` clean; `cargo fmt --check`
   clean. Commit: `docs: document sampler banks and retake the sampler card screenshot`.
+
+- Task 11 Step 3 (branch-review findings applied). Review findings and resolutions:
+  - **P1 default suggested copy name:** `fold_rename` folded `GRAND PIANO (2)` to `GRAND PIANO 2` when the player
+    simply confirmed the prefilled rename field. After the factory-name refusal it now returns `old` unchanged when
+    `typed.trim() == old`; factory-name refusal still comes first and still refuses `GRAND PIANO`. Tests added:
+    `tests/patch_library.rs::confirming_the_suggested_copy_name_keeps_the_parenthesised_suffix` (`draft_rename` leaves
+    `document.name` as `GRAND PIANO (2)` and `save_draft` lands that folder; a second copy suggests `(3)` and factory
+    rename still errors) and `main.rs::confirming_the_prefilled_rename_before_save_keeps_the_suggested_copy_name`
+    (the main flow committing the focused field's suggested name before `SAVE` banks `GRAND PIANO (2)`). The existing
+    live `a_factory_copy_opens_with_the_rename_field_focused_and_save_lit` already presses Enter on the prefilled
+    field and asserts the `RenamePatch { old: "GRAND PIANO (2)", typed: "GRAND PIANO (2)" }` request.
+  - **P1 FIFTHS root and weakened pitch check:** `fifths-mid.wav` was probed (`--probe freepats
+    synth-fifths/samples/C4.flac`: C2 0.98 above C1 0.94) and its loudest past-attack window was spectrum-checked
+    (strongest semitone C4 261.63 Hz), and `root_of` measures it at ~261.07 Hz. The autocorrelation peak was a
+    sub-octave on a fifth-rich waveform (the 65.41 Hz lag is four periods of C4, correlation 0.94); the recording is a
+    C4 lead, so the incorrect C2 65.41 Hz row and zone root were changed to 261.63 Hz in both `kits/refresh.py` and
+    `src/sampler_banks/electronic.rs::FIFTHS`. `python3 rust/crates/acid-app/kits/refresh.py --pool-only` was run
+    twice: `fifths-mid.wav` stayed byte-identical, `CREDITS.md` now shows C4 (261.63 Hz) and the periodicity gate
+    reads 0.87, with identical output both runs. `tests/pitch.rs` restored the exact `|cents| < 50.0` assertion for
+    unpinned pitched entries (pinned 29 branch and unpitched skip intact); the full pitch test now passes with no other
+    unpinned recording failing, so no other root changed.
+  - **P2 cleanups:** `ui/tips.rs` `SamplerPatch`/`SamplerBank` wording now states the pencil is on every row, a
+    factory pencil copies into `Your Patches` first, and `Your Patches` holds made/imported/copied patches.
+    `PatchCardExtras` gained `edit_tip: Option<tips::Control>` used for the pencil hover (no hard-coded `SamplerEdit`)
+    and the sampler adapter passes `Some(tips::Control::SamplerEdit)`. `patch_library::free_copy_name` now delegates
+    to `persist::free_name(factory, |name| sampler_patches::ships(name) || dir.join(name).exists())`, removing the
+    duplicate suffix loop; existing `(2)`/`(3)` tests stay green. `ui/sampler_panel.rs` dropped the stale
+    `CardRows::preview` geometry and the unused `filter = false` branch (`card_rows_with_filter` became `card_rows`,
+    always reserving the filter row), and `CardAnswer::Edit`'s doc comment no longer says "owned row".
+    `refresh.py`'s POOL comment lists `pitched` as the eighth field. `patch_library::open_factory_draft` dropped the
+    dead `compile` (its `rate` argument is now `_rate`; `main` compiles via `draft_patch`).
+    `ui/mod.rs::open_factory_copy_card` reuses `selected_device_number()`.
+  - **P2 tests added:** `tests/sampler_live.rs::a_stale_bank_list_is_rebuilt_on_the_first_sampler_card_frame` (FM/break
+    banks left on `panel.patch_card` are rebuilt to sampler banks on the first frame, no FM/break voices leak, the
+    default returns to `TakkaSampler`/`SAMPLER INIT`, a requested `Acoustic` bank stays selected and shows
+    `GRAND PIANO`, and a requested `Your Patches` bank survives the rebuild);
+    `main.rs::cancelling_after_the_first_save_restores_the_saved_copy_and_its_name` (after an initial `SAVE`, a later
+    unsaved edit plus `CANCEL` restores the banked copy and its wanted name, not the factory patch);
+    `tests/pitch.rs::unpitched_zones_root_a_midi_key_inside_their_range` (every `pitched: false` zone's nominal root
+    is within 25 cents of a MIDI note that lies inside the zone's key range).
+  - **P2 guide:** `docs/guide/src/26-the-sampler.md` names all sixteen `Acoustic` patches including `ELECTRIC BASS`,
+    `NYLON GUITAR`, `STEEL GUITAR` and `CLASSIC GTR`, and says one to four recordings/notes instead of two or three;
+    `docs/guide/check.sh` gained pins for `ELECTRIC BASS` and the one-to-four wording. No deliberate deferrals.
+  - Evidence: `cargo nextest run --workspace` 3400 passed / 1 skipped; `cargo clippy --workspace --all-targets -- -D
+    warnings` clean; `cargo fmt --check` clean; `./docs/guide/check.sh` ok; `refresh.py --pool-only` twice
+    reproducible; no app/Xvfb started. Commit: `fix(sampler): address branch review findings`.

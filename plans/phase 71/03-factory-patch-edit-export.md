@@ -219,3 +219,7 @@ git commit -m "feat(sampler): export factory patches to renameable custom copies
   `EditPatch`, and the copy card's focused rename field with `RENAME` and lit `SAVE`. Gates: focused tests, then
   `cargo nextest run --workspace` (3395 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings`,
   and `cargo fmt --check` all passed. Files also included `ui/mod.rs` for the new panel helper.
+- Follow-up from the Task 11 branch review: confirming the prefilled suggested copy name unchanged no longer folds
+  `GRAND PIANO (2)` to `GRAND PIANO 2` (`fold_rename` returns `old` when `typed.trim() == old`, after the factory-name
+  refusal) and the suggested `(2)` lands on `SAVE`; tests cover this in `tests/patch_library.rs` and the main flow,
+  plus cancelling after the first `SAVE` restores the saved copy and its wanted name rather than the factory original.

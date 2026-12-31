@@ -10,7 +10,7 @@ single-note step row — [`27-the-poly-sampler`](27-the-poly-sampler.md). For th
 It is a 303 under the keys and a sampler over them. `CUT OFF`, `RESONANCE`, `ENV MOD`, `DECAY`, `ACCENT` and `TUNING` shape a piano or
 a string bed exactly as they shape the acid's own oscillator — the same filter, the same filter envelope, the same accent pulse — so a
 recording here does not sound sampled, it sounds *played* ([`06-the-knobs`](06-the-knobs.md) is what each dial does). What is new is
-that a key picks a *recording* as well as a pitch: each patch maps the keyboard onto two or three notes of one instrument, and a note
+that a key picks a *recording* as well as a pitch: each patch maps the keyboard onto one to four notes of one instrument, and a note
 whose key falls in a zone plays that recording at the right pitch — and, with `STRETCH` off, the matching speed. The machine's own amp envelope sits in four dials — `ATTACK`, `DECAY`, `SUSTAIN` and `RELEASE` — on a new row beneath the tone dials.
 
 **Ten voices.** Hold a chord from a controller and every note sounds, up to ten of them together. A `SAMPLER`'s step-row line
@@ -265,7 +265,7 @@ Each of the other six factory banks also holds sixteen patches, built over the s
 
 | Bank | What its sixteen are |
 |---|---|
-| `Acoustic` | pianos (`GRAND PIANO`, `PIANO SOFT`, `PIANO BRIGHT`, `UPRIGHT PIANO`), guitars, `CONCERT HARP`, `HARPSICHORD`, `HARMONICA`, `OCARINA`, `UKULELE`, `HANG DRUM`, `TENOR SAX` and `DAN TRANH` |
+| `Acoustic` | pianos (`GRAND PIANO`, `PIANO SOFT`, `PIANO BRIGHT`, `UPRIGHT PIANO`), guitars (`NYLON GUITAR`, `STEEL GUITAR`, `CLASSIC GTR`), `ELECTRIC BASS`, `CONCERT HARP`, `HARPSICHORD`, `HARMONICA`, `OCARINA`, `UKULELE`, `HANG DRUM`, `TENOR SAX` and `DAN TRANH` |
 | `Electronic` | FM pianos and keys, `TX CLAVISYNTH`, synth basses and leads including `BASS AND LEAD`, synth brass, strings, choir and pad, bell, fifths and `ELECTRO KIT` |
 | `Vocal` | `CHOIR AAH`, `CHOIR OOH`, `VOCAL PAD`, stabs, house and trance vocals, ad-libs, whispers, breath, growls, vocal percussion, spoken word, robot voice and `CHOIR SPLIT` |
 | `Orchestral` | strings full and pizzicato, solo violin, cello and cello pizzicato, contrabass, brass, flute, oboe, clarinet, bassoon, timpani and orchestral harp |
@@ -283,7 +283,7 @@ they play at recorded speed.
 
 Every recording is **CC0** and ships inside the binary: 140 recordings from seven CC0 collections — Sonic Pi's sample set, the
 Versilian Community Sample Library (VCSL), VSCO-2-CE, Meta Open Sound instruments, FreePats, Producer Space and Karoryfer 272
-Merry Orks. Each patch maps two or three of them onto the keyboard, and the factory banks reuse recordings freely where a
+Merry Orks. Each patch maps one to four of them onto the keyboard, and the factory banks reuse recordings freely where a
 different tone launch or zone layout makes another patch.
 
 Each recording's root — the note it was played at — is *measured* from the file rather than read off its name, because the libraries

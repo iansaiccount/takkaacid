@@ -1033,6 +1033,91 @@ fn the_card_lists_your_patches_in_their_own_bank() {
     );
 }
 
+/// A card another synth left open rebuilds the sampler's banks on the first frame: no FM or break voice shows, the
+/// default returns to `TakkaSampler`, and a requested factory or user bank survives until `main` refreshes.
+#[test]
+fn a_stale_bank_list_is_rebuilt_on_the_first_sampler_card_frame() {
+    let shared = Arc::new(SharedState::for_kind(DeviceKind::Sampler));
+    let (mut panel, _) = a_sampler();
+    shared.set_patch(Arc::new(acid_core::sampler::Patch {
+        name: "SAMPLER INIT".to_string(),
+        zones: Vec::new(),
+        launch: acid_core::sampler::Tone::LAUNCH,
+    }));
+    let stale = || {
+        vec![
+            acid_app::patch::PatchBank {
+                key: "rom1a".to_string(),
+                title: "FM BANK".to_string(),
+                voices: vec!["FM VOICE".to_string()],
+            },
+            acid_app::patch::PatchBank {
+                key: "breaks".to_string(),
+                title: "Breaks".to_string(),
+                voices: vec!["BREAK ONE".to_string()],
+            },
+        ]
+    };
+    let ctx = Context::default();
+
+    panel.patch_card.banks = stale();
+    panel.patch_card.bank = sampler_banks::TAKKA_BANK.to_string();
+    panel.patch_card.open = true;
+    let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    assert_eq!(panel.patch_card.bank, sampler_banks::TAKKA_BANK);
+    let text = painted_text(&frame);
+    assert!(
+        text.iter().any(|line| line.contains("TakkaSampler")),
+        "the rebuilt list shows TakkaSampler: {text:?}"
+    );
+    assert!(
+        text.iter().any(|line| line == "SAMPLER INIT"),
+        "the rebuilt list shows the sampler's first patch: {text:?}"
+    );
+    assert!(
+        !text
+            .iter()
+            .any(|line| line == "FM VOICE" || line == "BREAK ONE"),
+        "no other synth's voices leak into the sampler card: {text:?}"
+    );
+
+    // A requested factory bank is kept across that first rebuild.
+    panel.patch_card.banks = stale();
+    panel.patch_card.bank = "acoustic".to_string();
+    panel.patch_card.open = true;
+    let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    assert_eq!(
+        panel.patch_card.bank, "acoustic",
+        "the requested factory bank is not reset to TakkaSampler"
+    );
+    let text = painted_text(&frame);
+    assert!(
+        text.iter().any(|line| line.contains("Acoustic")),
+        "the card keeps the requested bank: {text:?}"
+    );
+    assert!(
+        text.iter().any(|line| line == "GRAND PIANO"),
+        "the acoustic rows replace the stale FM rows: {text:?}"
+    );
+    assert!(
+        !text
+            .iter()
+            .any(|line| line == "FM VOICE" || line == "BREAK ONE"),
+        "no stale voices remain: {text:?}"
+    );
+
+    // A just-chosen `Your Patches` survives until `main` refreshes the cached user list.
+    panel.patch_card.banks = stale();
+    panel.patch_card.bank = sampler_banks::USER_BANK.to_string();
+    panel.patch_card.open = true;
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    assert_eq!(
+        panel.patch_card.bank,
+        sampler_banks::USER_BANK,
+        "the user bank is not overwritten before main adds it"
+    );
+}
+
 /// The bank selector lists the factory banks, switches to `Acoustic`, and a filtered pick answers with that patch.
 #[test]
 fn the_bank_selector_lists_the_factory_banks_and_picks_from_acoustic() {

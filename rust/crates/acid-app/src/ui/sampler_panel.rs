@@ -1038,7 +1038,7 @@ pub fn card_rect(panel: Rect, s: f32) -> Rect {
 pub enum CardAnswer {
     Play(String),
     NewFromWav,
-    /// The pencil on an owned row: adopt the patch and open its edit card.
+    /// The pencil on a patch row: adopt the patch and open its edit card.
     Edit(String),
 }
 
@@ -1080,16 +1080,13 @@ pub enum EditAnswer {
     CancelPatch,
 }
 
-/// The visible rows, the card's `CLOSE` key, and the headphone button at its top right.
+/// The visible rows, the card's `CLOSE` key, and the shared card's filter field.
 pub struct CardRows {
     pub rows: Vec<Rect>,
     pub prev: Rect,
     pub next: Rect,
     pub close: Rect,
-    /// The shared card's slot for the audition key beside the title; the sampler draws a headphone there.
-    pub preview: Rect,
-    /// The shared card's filter field, between the title row and the voice rows; `None` when the layout reserves no
-    /// filter row.
+    /// The shared card's filter field, between the title row and the voice rows.
     pub filter: Option<Rect>,
 }
 
@@ -1099,32 +1096,26 @@ impl CardRows {
         self.rows.len()
     }
 
-    /// Every rect the card draws, for a test that asks whether it fits: the rows, the foot keys, the headphone button
-    /// and the filter field when the card has one.
+    /// Every rect the card draws, for a test that asks whether it fits: the rows, the foot keys and the filter field.
     pub fn all(&self) -> impl Iterator<Item = Rect> + '_ {
         self.rows
             .iter()
             .copied()
-            .chain([self.prev, self.next, self.close, self.preview])
+            .chain([self.prev, self.next, self.close])
             .chain(self.filter)
     }
 }
 
-/// Lay the card out, optionally reserving a filter row between the title row and the voice rows.
+/// Lay the card out, reserving a filter row between the title row and the voice rows.
 ///
 /// The count is the **window's** and not the list's: the list is the player's, the card is the panel's, and which rows are
-/// drawn is the card's scroll offset, which the caller owns. The shared patch card reserves the filter row.
-pub fn card_rows_with_filter(area: Rect, s: f32, filter: bool) -> CardRows {
+/// drawn is the card's scroll offset, which the caller owns.
+pub fn card_rows(area: Rect, s: f32) -> CardRows {
     let left = area.left() + PADDING * s;
     let width = area.width() - PADDING * 2.0 * s;
-    let mut top = area.top() + (PADDING + TITLE) * s;
-    let filter = if filter {
-        let rect = Rect::from_min_size(egui::Pos2::new(left, top), egui::vec2(width, ROW * s));
-        top = rect.bottom() + GAP * s;
-        Some(rect)
-    } else {
-        None
-    };
+    let top = area.top() + (PADDING + TITLE) * s;
+    let filter = Rect::from_min_size(egui::Pos2::new(left, top), egui::vec2(width, ROW * s));
+    let top = filter.bottom() + GAP * s;
     let foot = area.top() + area.height() - PADDING * s - ROW * s;
     let fits = ((foot - top) / ((ROW + GAP) * s)).floor().max(1.0) as usize;
     let rows = (0..fits)
@@ -1144,20 +1135,12 @@ pub fn card_rows_with_filter(area: Rect, s: f32, filter: bool) -> CardRows {
         egui::Pos2::new(prev.right() + GAP * s, foot),
         egui::vec2(64.0 * s, ROW * s),
     );
-    let preview = Rect::from_min_size(
-        egui::Pos2::new(
-            area.right() - PADDING * s - TITLE * s,
-            area.top() + PADDING * s,
-        ),
-        egui::vec2(TITLE * s, (TITLE - GAP) * s),
-    );
     CardRows {
         rows,
         prev,
         next,
         close,
-        preview,
-        filter,
+        filter: Some(filter),
     }
 }
 
@@ -1270,6 +1253,7 @@ pub fn patch_card(
             audition: Some(&mut state.sampler_preview),
             hover: Some(&mut state.sampler_hover),
             preview_tip: Some(tips::Control::SamplerAudition),
+            edit_tip: Some(tips::Control::SamplerEdit),
             import_width: Some(176.0),
         },
     );

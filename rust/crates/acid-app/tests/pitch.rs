@@ -120,11 +120,9 @@ fn every_pool_recording_keeps_its_root_and_pitch_class() {
                         );
                     } else {
                         let cents = 1200.0 * (got / expected).log2();
-                        let folded = cents.rem_euclid(1200.0);
-                        let off = folded.min(1200.0 - folded);
                         assert!(
-                            off < 50.0,
-                            "{}: the zone roots it at {expected:.2} Hz, the measurement says {got:.2} Hz — {off:.0} cents off the pitch class",
+                            cents.abs() < 50.0,
+                            "{}: the zone roots it at {expected:.2} Hz, the measurement says {got:.2} Hz — {cents:.0} cents off the root",
                             entry.name
                         );
                     }
@@ -143,6 +141,44 @@ fn every_pool_recording_keeps_its_root_and_pitch_class() {
             std::panic::resume_unwind(payload);
         }
     });
+}
+
+/// Every unpitched zone carries a nominal root on a real MIDI key inside its own range, so there is always a key that
+/// plays the recording at its natural speed.
+#[test]
+fn unpitched_zones_root_a_midi_key_inside_their_range() {
+    let mut unpitched = 0;
+    for spec in all_patches() {
+        for zone in spec.zones {
+            let SampleSource::Bundled(name) = zone.sample;
+            let entry = POOL
+                .iter()
+                .find(|entry| entry.name == name)
+                .unwrap_or_else(|| panic!("{} names {name}, missing from POOL", spec.name));
+            if entry.pitched {
+                continue;
+            }
+            unpitched += 1;
+            let midi = 69.0 + 12.0 * (zone.root_hz / 440.0).log2();
+            let nearest = midi.round();
+            let cents = (midi - nearest) * 100.0;
+            assert!(
+                cents.abs() <= 25.0,
+                "{}: nominal root {:.2} Hz is {:.0} cents from MIDI {nearest}",
+                spec.name,
+                zone.root_hz,
+                cents.abs()
+            );
+            assert!(
+                (f32::from(zone.key_low)..=f32::from(zone.key_high)).contains(&nearest),
+                "{}: nominal key {nearest} sits outside its zone {}..={}",
+                spec.name,
+                zone.key_low,
+                zone.key_high
+            );
+        }
+    }
+    assert!(unpitched > 0, "the pool has unpitched one-shots to check");
 }
 
 /// A chord is several periodicities at once, and a single-lag estimator answers the loudest of them.

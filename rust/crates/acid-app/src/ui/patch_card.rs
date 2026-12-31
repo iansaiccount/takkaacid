@@ -8,8 +8,8 @@ use eframe::egui::{Rect, Ui};
 use crate::patch::{PatchAnswer, PatchBank};
 
 use super::sampler_panel::{
-    CardRows, PADDING as CARD_PADDING, ROW as CARD_ROW, TITLE as CARD_TITLE, card_rect,
-    card_rows_with_filter, page_count, page_of, page_readout, page_start, turn_page,
+    CardRows, PADDING as CARD_PADDING, ROW as CARD_ROW, TITLE as CARD_TITLE, card_rect, card_rows,
+    page_count, page_of, page_readout, page_start, turn_page,
 };
 use super::{modal, text, theme, tips, transport};
 
@@ -62,7 +62,7 @@ pub fn filtered_banks<'a>(banks: &'a [PatchBank], filter: &str) -> Vec<&'a Patch
 
 /// The shared patch/bank card's geometry: `card_rows` with the filter row reserved above the list.
 pub fn patch_card_rows(area: Rect, s: f32) -> CardRows {
-    card_rows_with_filter(area, s, true)
+    card_rows(area, s)
 }
 
 /// The per-synth hover help controls the card wears.
@@ -84,6 +84,8 @@ pub struct PatchCardExtras<'a> {
     pub hover: Option<&'a mut Option<String>>,
     /// The hover help for the audition key.
     pub preview_tip: Option<tips::Control>,
+    /// The hover help for a row's pencil; absent when the adapter passes no tip for it.
+    pub edit_tip: Option<tips::Control>,
     /// The import key's width in design pixels; defaults to [`CARD_IMPORT_WIDTH`].
     pub import_width: Option<f32>,
 }
@@ -272,6 +274,7 @@ pub fn patch_card_extras(
         mut audition,
         mut hover,
         preview_tip,
+        edit_tip,
         import_width,
     } = extras;
     if audition.is_some()
@@ -483,7 +486,9 @@ pub fn patch_card_extras(
                     .with(format!("patch-edit-{}-{name}", state.bank)),
                 egui::Sense::click(),
             );
-            tips::hover(&response, tooltips, tips::Control::SamplerEdit);
+            if let Some(tip) = edit_tip {
+                tips::hover(&response, tooltips, tip);
+            }
             if response.clicked() {
                 pencil_clicked = true;
                 answer = Some(PatchAnswer::Edit {

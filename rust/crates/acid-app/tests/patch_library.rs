@@ -2877,3 +2877,33 @@ fn a_pending_copy_saved_without_a_rename_still_lands_in_the_bank() {
     assert!(dir.join(&name).join("patch.json").is_file());
     assert_eq!(list_patches(&dir), vec![name]);
 }
+
+#[test]
+fn confirming_the_suggested_copy_name_keeps_the_parenthesised_suffix() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join("patches/SAMPLER");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut draft = open_factory_draft(&dir, "GRAND PIANO", RATE).unwrap();
+    assert_eq!(draft.document.name, "GRAND PIANO (2)");
+    let confirmed = draft_rename(&mut draft, &dir, "GRAND PIANO (2)").unwrap();
+    assert_eq!(confirmed, "GRAND PIANO (2)");
+    assert_eq!(
+        draft.document.name, "GRAND PIANO (2)",
+        "confirming the prefilled suggestion does not fold the suffix away"
+    );
+    let saved = save_draft(&mut draft, &dir, RATE).unwrap();
+    assert_eq!(saved.name, "GRAND PIANO (2)");
+    assert!(dir.join("GRAND PIANO (2)/patch.json").is_file());
+    assert_eq!(
+        list_patches(&dir),
+        vec!["GRAND PIANO (2)".to_string()],
+        "the copy lands under the suggested name"
+    );
+    // Factory refusal stays intact, including on a pending copy.
+    let mut another = open_factory_draft(&dir, "GRAND PIANO", RATE).unwrap();
+    assert_eq!(another.document.name, "GRAND PIANO (3)");
+    assert_eq!(
+        draft_rename(&mut another, &dir, "GRAND PIANO").unwrap_err(),
+        ImportError::BadName
+    );
+}
