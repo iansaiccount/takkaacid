@@ -917,6 +917,7 @@ fn holding_ctrl_reveals_each_timeline_views_shortcut_letter() {
         (acid_app::ui::timeline::mode_cell(a, s), "OVERDUB", 'R'),
         (acid_app::ui::timeline::undo_rec_cell(a, s), "UNDO REC", 'U'),
         (acid_app::ui::timeline::edit_cell(a, s), "EDIT", 'E'),
+        (acid_app::ui::timeline::follow_cell(a, s), "FOLLOW", 'F'),
         (acid_app::ui::timeline::snap_cell(a, s), "SNAP", 'N'),
         (acid_app::ui::timeline::touch_cell(a, s), "TOUCH", 'H'),
         (acid_app::ui::timeline::lane_cell(a, s), "LANE", 'A'),

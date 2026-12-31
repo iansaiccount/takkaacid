@@ -340,6 +340,7 @@ catalogue! {
     TimelineDelete => Tip { title: "DELETE CLIP", what: "Removes the selected clip from its lane. The bank pattern it links to stays where it is.", shortcut: Some("Ctrl+B: delete the selected clip") },
     TimelinePlace => Tip { title: "PLACE CLIP", what: "Places the selected device's current bank pattern as a one-bar clip at the selected bar on the timeline.", shortcut: Some("Ctrl+G: place the selected pattern") },
     TimelineEdit => Tip { title: "EDIT BAR", what: "Opens the selected bar in the machine's own editor; left and right move to another covered bar.", shortcut: Some("Ctrl+E or double-click: open the selected bar") },
+    TimelineFollow => Tip { title: "FOLLOW", what: "Keeps the playing bar in view while the song plays; the view pages when the playhead leaves the window.", shortcut: Some("Ctrl+F: toggle FOLLOW") },
     TimelineSplit => Tip { title: "SPLIT CLIP", what: "Splits the selected clip at the selected bar into two placements sharing its pattern.", shortcut: Some("Ctrl+T: split the selected clip") },
     TimelineDuplicate => Tip { title: "DUPLICATE CLIP", what: "Copies the selected clip at its immediate end, or refuses when that bar is occupied.", shortcut: Some("Ctrl+D: duplicate the selected clip") },
     TimelineMakeUnique => Tip { title: "MAKE UNIQUE", what: "Gives the selected bar its own owned copy so editing it leaves linked or repeated bars alone.", shortcut: Some("Ctrl+M: make the selected clip unique") },

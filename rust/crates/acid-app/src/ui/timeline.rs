@@ -40,6 +40,7 @@ const DUP_W: f32 = 50.0;
 const SPLIT_W: f32 = 58.0;
 const UNDO_EDIT_W: f32 = 52.0;
 const EDIT_W: f32 = 48.0;
+const FOLLOW_W: f32 = 64.0;
 const BACK_W: f32 = 56.0;
 const STRIP_H: f32 = 26.0;
 const PLACE_OFFSET: f32 = DELETE_W + KEY_GAP;
@@ -92,7 +93,7 @@ pub struct ClipDrag {
 
 /// The timeline face's view state: the top half is mirrored from `main`, the rest is the panel's
 /// selection, scroll and in-flight drags.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct View {
     pub arrangement: Arc<Arrangement>,
     pub source: PlaybackSource,
@@ -116,6 +117,37 @@ pub struct View {
     pub env_picker_open: bool,
     pub clip_envs: Vec<crate::automation::ClipEnvelope>,
     pub clip_grid: Option<acid_core::pattern::Grid>,
+    pub follow: bool,
+}
+
+impl Default for View {
+    fn default() -> Self {
+        Self {
+            arrangement: Arc::default(),
+            source: PlaybackSource::default(),
+            playing: false,
+            playhead_tick: 0,
+            lanes: Vec::new(),
+            selected_device: None,
+            selected_bar: 0,
+            scroll_bar: 0,
+            scroll_accum: 0.0,
+            selected_placement: None,
+            loop_drag: None,
+            clip_drag: None,
+            selected_rack: false,
+            selected_lane: 0,
+            selected_point: None,
+            picker_open: false,
+            env_view: false,
+            env_lane: 0,
+            env_point: None,
+            env_picker_open: false,
+            clip_envs: Vec::new(),
+            clip_grid: None,
+            follow: true,
+        }
+    }
 }
 
 /// The bar editor strip's small mirror for the face: which bar is open while the machine's
@@ -567,6 +599,16 @@ pub fn edit_cell(area: Rect, s: f32) -> Rect {
     key_rect(readout.right() + KEY_GAP * s, header, s, EDIT_W)
 }
 
+pub fn follow_cell(area: Rect, s: f32) -> Rect {
+    let header = header_rect(area, s);
+    key_rect(
+        edit_cell(area, s).right() + KEY_GAP * s,
+        header,
+        s,
+        FOLLOW_W,
+    )
+}
+
 pub fn bar_strip_rect(area: Rect, s: f32) -> Rect {
     let inner = inner(area, s);
     let height = (STRIP_H * s).min(inner.height() * 0.2).max(0.0);
@@ -900,7 +942,7 @@ fn auto_editor_open(state: &PanelState, arrangement: &Arrangement) -> bool {
 pub fn draw(
     ui: &mut Ui,
     state: &mut PanelState,
-    _shared: &crate::state::SharedState,
+    shared: &crate::state::SharedState,
     area: Rect,
     s: f32,
     p: &theme::Palette,
@@ -925,6 +967,18 @@ pub fn draw(
                     view.scroll_accum = 0.0;
                 }
             }
+        }
+    }
+    if state.timeline_view.follow
+        && state.timeline_view.source == PlaybackSource::Song
+        && state.timeline_view.playing
+    {
+        let visible = visible_bars(area, s);
+        let play_bar = (state.timeline_view.playhead_tick / u64::from(TICKS_PER_BAR)) as u32;
+        let view = panel_view_mut(state);
+        if play_bar < view.scroll_bar || play_bar >= view.scroll_bar.saturating_add(visible) {
+            view.scroll_bar = play_bar.saturating_sub(1);
+            view.scroll_accum = 0.0;
         }
     }
     let view = panel_view(state).clone();
@@ -1057,6 +1111,22 @@ pub fn draw(
     if clicked_edit {
         press_edit(state);
     }
+    let follow_rect = follow_cell(area, s);
+    if super::controls::switch_key(
+        ui,
+        state,
+        super::controls::Key {
+            id: "timeline-follow",
+            rect: follow_rect,
+            label: "FOLLOW",
+            lit: state.timeline_view.follow,
+            control: tips::Control::TimelineFollow,
+            target: None,
+        },
+        p,
+    ) {
+        press_follow(state);
+    }
     let snap_rect = snap_cell(area, s);
     if super::controls::switch_key(
         ui,
@@ -1131,11 +1201,48 @@ pub fn draw(
         StrokeKind::Inside,
     );
     let play_bar = (playhead_tick / u64::from(TICKS_PER_BAR)) as u32;
+    let total_bars = arrangement
+        .end_bar()
+        .max(if arrangement.loop_on {
+            arrangement.loop_out
+        } else {
+            0
+        })
+        .max(1);
+    let bpm = shared.tempo_bpm.get();
+    let now = super::display::format_clock(super::display::song_seconds(playhead_tick, bpm));
+    let total = super::display::format_clock(super::display::song_seconds(
+        u64::from(total_bars) * u64::from(TICKS_PER_BAR),
+        bpm,
+    ));
+    let top_line = format!("BAR {:02}/{total_bars}", play_bar + 1);
+    let bottom_line = format!("{now} / {total}");
+    let top_font = theme::legend(8.5 * s);
+    let top_line = text::fit(
+        &painter,
+        &top_line,
+        top_font.clone(),
+        readout.width() - 4.0 * s,
+    );
     painter.text(
-        readout.center(),
+        Pos2::new(readout.center().x, readout.center().y - 8.0 * s),
         Align2::CENTER_CENTER,
-        format!("BAR {:02}", play_bar + 1),
-        theme::legend(9.0 * s),
+        top_line,
+        top_font,
+        p.silkscreen,
+    );
+    let bottom_font = theme::legend(8.0 * s);
+    let bottom_line = text::fit(
+        &painter,
+        &bottom_line,
+        bottom_font.clone(),
+        readout.width() - 4.0 * s,
+    );
+    painter.text(
+        Pos2::new(readout.center().x, readout.center().y + 8.0 * s),
+        Align2::CENTER_CENTER,
+        bottom_line,
+        bottom_font,
         p.silkscreen,
     );
 
@@ -2430,6 +2537,10 @@ pub(super) fn press_undo_rec(state: &mut PanelState) {
     if state.record.undo_available {
         state.timeline_request = Some(Request::UndoRecord);
     }
+}
+
+pub(super) fn press_follow(state: &mut PanelState) {
+    state.timeline_view.follow = !state.timeline_view.follow;
 }
 
 pub(super) fn press_edit(state: &mut PanelState) {

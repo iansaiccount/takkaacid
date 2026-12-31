@@ -23,6 +23,18 @@ pub fn format_tempo_with_unit(bpm: f32) -> String {
     format_tempo(bpm)
 }
 
+/// Seconds at `tick` in 4/4 at `bpm`: 96 ticks per bar, four quarter notes per bar.
+pub fn song_seconds(tick: u64, bpm: f32) -> f32 {
+    let bars = tick as f64 / f64::from(crate::arrangement::TICKS_PER_BAR);
+    (bars * 240.0 / f64::from(bpm.max(1.0))) as f32
+}
+
+/// Whole seconds as `M:SS`, truncated.
+pub fn format_clock(seconds: f32) -> String {
+    let whole = seconds.max(0.0) as u64;
+    format!("{}:{:02}", whole / 60, whole % 60)
+}
+
 /// Paint `text` in a recessed well, in the normal proportional legend font fitted to the well's width. A non-empty
 /// `caption` is painted right-aligned in the dim silk, with the value left-aligned beside it through
 /// [`super::arrow_selector::paint_well`]; an empty caption keeps the value centred in the same well.
@@ -80,6 +92,23 @@ mod tests {
         assert_eq!(format_tempo(99.6), "100");
         assert_eq!(format_tempo(MIN_BPM), " 40");
         assert_eq!(format_tempo(MAX_BPM), "300");
+    }
+
+    #[test]
+    fn song_seconds_uses_the_tempo_and_96_ticks_per_bar() {
+        assert!((song_seconds(0, 120.0) - 0.0).abs() < 1e-4);
+        assert!(
+            (song_seconds(96, 120.0) - 2.0).abs() < 1e-4,
+            "one 120 BPM bar is 2 s"
+        );
+        assert!((song_seconds(4 * 96, 60.0) - 16.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn format_clock_prints_whole_seconds_as_m_ss() {
+        assert_eq!(format_clock(0.0), "0:00");
+        assert_eq!(format_clock(65.9), "1:05");
+        assert_eq!(format_clock(310.0), "5:10");
     }
 
     #[test]

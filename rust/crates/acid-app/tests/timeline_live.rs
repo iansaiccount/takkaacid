@@ -304,7 +304,9 @@ fn the_face_paints_the_ruler_lanes_clips_and_controls() {
     for needle in [
         "PATTERN",
         "LOOP",
-        "BAR 01",
+        "FOLLOW",
+        "BAR 01/3",
+        "0:00 / 0:05",
         "ACID 1 A1",
         "A1",
         "A2 x2",
@@ -819,6 +821,7 @@ fn all_header_keys_fit_without_overlap_at_every_scale() {
             ("loop", timeline::loop_cell(area, scale)),
             ("readout", timeline::bar_readout(area, scale)),
             ("edit", timeline::edit_cell(area, scale)),
+            ("follow", timeline::follow_cell(area, scale)),
             ("undo_rec", timeline::undo_rec_cell(area, scale)),
             ("mode", timeline::mode_cell(area, scale)),
             ("clip", timeline::clip_cell(area, scale)),
@@ -846,6 +849,75 @@ fn all_header_keys_fit_without_overlap_at_every_scale() {
             );
         }
     }
+}
+
+#[test]
+fn follow_pages_the_bar_window_when_the_playhead_leaves_it() {
+    let rack = rack_with_lanes();
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let mut panel = PanelState::default();
+    open_timeline(&rack, &mut panel);
+    panel.timeline_view.source = PlaybackSource::Song;
+    panel.timeline_view.playing = true;
+    panel.timeline_view.scroll_bar = 0;
+    panel.timeline_view.playhead_tick = 20 * 96;
+    assert!(panel.timeline_view.follow, "FOLLOW defaults on");
+    frame_events(&ctx, &mut panel, &shared, vec![]);
+    assert_eq!(
+        panel.timeline_view.scroll_bar, 19,
+        "the view pages to put the playhead one bar in"
+    );
+    panel.timeline_view.follow = false;
+    panel.timeline_view.scroll_bar = 0;
+    panel.timeline_view.playhead_tick = 20 * 96;
+    frame_events(&ctx, &mut panel, &shared, vec![]);
+    assert_eq!(
+        panel.timeline_view.scroll_bar, 0,
+        "FOLLOW off does not scroll"
+    );
+}
+
+#[test]
+fn the_follow_key_and_ctrl_f_toggle_follow() {
+    let rack = rack_with_lanes();
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let mut panel = PanelState::default();
+    open_timeline(&rack, &mut panel);
+    let at = timeline::follow_cell(area(), s()).center();
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        at,
+        Modifiers::default(),
+    );
+    assert!(!panel.timeline_view.follow, "the FOLLOW key toggles it");
+    assert_eq!(
+        acid_app::ui::shortcuts::shortcut_for(eframe::egui::Key::F, false, true),
+        Some(acid_app::ui::shortcuts::Shortcut::TimelineFollow)
+    );
+    panel.timeline = true;
+    let mut bank = acid_core::bank::PatternBank::factory();
+    let handled = acid_app::ui::dispatch::handle(
+        acid_app::ui::dispatch::KeyPress {
+            key: eframe::egui::Key::F,
+            shift: false,
+            ctrl: true,
+        },
+        &mut panel,
+        &shared,
+        &mut bank,
+    );
+    assert_eq!(
+        handled,
+        acid_app::ui::dispatch::Handled::Shortcut(
+            acid_app::ui::shortcuts::Shortcut::TimelineFollow
+        )
+    );
+    assert!(panel.timeline_view.follow, "Ctrl+F toggles it back");
 }
 
 #[test]
