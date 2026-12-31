@@ -22,8 +22,9 @@ no frame while the UI is idle.
   and gets an accent outline around its row band; its band also brightens. The row stays lit for the
   short pulse and the grid requests 16 ms frames while any row is flashing or the drum face is playing,
   so the pulse and playhead animate.
-- The MIDI handler requests an egui repaint on note messages so a live drum pad lights its row while the
-  app is otherwise idle. No learn target, mapping, save change, or new glyph is added.
+- The MIDI handler requests an egui repaint on note messages and controller messages (`MidiEvent::wakes_panel`)
+  so a live drum pad or a mapped controller lights its row while the app is otherwise idle; clock and
+  transport messages do not wake the panel. No learn target, mapping, save change, or new glyph is added.
 
 **Non-goals.** No per-cell flash, no envelope meters, no change to the step editor or choke grouping, and
 no change to what triggers the audio itself.

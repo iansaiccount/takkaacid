@@ -885,9 +885,7 @@ impl eframe::App for TakkaApp {
         // grid is hidden discards the burst, and a visible grid flashes here so the next paint shows the row.
         let visible = {
             let selected = self.rack.device();
-            selected.kind() == device::DeviceKind::Drums
-                && !self.panel.mixer
-                && !self.panel.timeline
+            panel_ui::drum_grid_visible(selected.kind(), self.panel.mixer, self.panel.timeline)
                 && self.panel.focused == Some(selected.number)
         };
         self.panel
@@ -2073,8 +2071,9 @@ impl TakkaApp {
 
     /// The frame clock and the autosave: the panel repaints itself every 200 ms, and a session that autosaves writes itself here.
     fn keep_the_session(&mut self, ctx: &egui::Context) {
-        // The meters need a faster clock than the session's: a 16 ms frame while the mixer is up, 200 ms otherwise. A 60 fps
-        // idle app is not the price of a moving meter, and the mixer is the one face where motion is the point.
+        // An animated face wants a faster clock than the session's: the mixer's meters or a flashing/playing drum grid take
+        // 16 ms frames, everything else 200 ms. A 60 fps idle app is not the price of motion, and these are the faces where
+        // motion is the point.
         ctx.request_repaint_after(panel_ui::repaint_after(self.panel.mixer));
         // Autosave on writes the session in place; off (or a refused newer file) keeps the unsaved session in the
         // crash snapshot instead.

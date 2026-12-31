@@ -1636,7 +1636,7 @@ for fact in \
   'When the pattern, `HIT` or `h`, or a MIDI pad fires a voice' \
   'its label becomes an accent plate' \
   'so the row that sounded is visible even when it is not the selected one' \
-  'the row fades back after about 140 ms' \
+  'the row returns to rest after about 140 ms' \
   'A live MIDI pad wakes an idle panel to show its flash'; do
   grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
 done

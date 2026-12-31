@@ -917,6 +917,7 @@ impl AudioRenderer {
             self.machine.is_reverse(),
             std::sync::atomic::Ordering::Relaxed,
         );
+        self.state.drum_hits.store(0, Ordering::Relaxed);
     }
 
     /// Render one mono block: parameters first, then the pattern if it changed, then the machine.

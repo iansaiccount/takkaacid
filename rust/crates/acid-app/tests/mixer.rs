@@ -1069,7 +1069,9 @@ fn a_kit_swapped_while_a_voice_sounds_keeps_the_renderer_legal() {
 
 /// The `HIT` key's request reaches the sound, with no transport under it: the panel writes `request_audition`, the renderer
 /// drains it once a block, and the voice is heard. Down a request is silence, and a polled request would still be sitting in
-/// the slot after the block that served it.
+/// the slot after the block that served it. `request_audition` itself queues the trigger-row bit, and the renderer
+/// republishes it after the block; the renderer's own publish for a pattern hit and a GM note is isolated by
+/// `a_pattern_hit_and_a_midi_note_publish_their_trigger_rows`.
 #[test]
 fn a_hit_is_heard_with_the_transport_stopped() {
     let mut rack = rack_with_drums(stub_kit(0.4, 0.6), kick_bar());

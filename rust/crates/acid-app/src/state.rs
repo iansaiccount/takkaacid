@@ -952,10 +952,11 @@ pub struct SharedState {
     /// Sixteen voices fit a `u16`, so the high half of this word is unused: the one bridge back narrows with `as u16` rather
     /// than masking bits by hand.
     pub drum_mute: AtomicU32,
-    /// The trigger-row hit bits from the audio thread, drained once a frame by the panel while the drum grid is drawn
-    /// so the grid can flash the row that sounded, and discarded when the grid is hidden: bit `Drum::index()` set means
-    /// that grid row was struck since the last take. One `u16` in a word, ORed by the renderer (and by a panel audition)
-    /// with a relaxed fetch, so the audio path neither locks nor allocates.
+    /// The trigger-row hit bits from the audio thread, drained by [`crate::ui::PanelState::drain_drum_hits`] in both
+    /// `main::logic` and `draw_panel` while the drum grid is drawn so the grid can flash the row that sounded, and
+    /// discarded when the grid is hidden: bit `Drum::index()` set means that grid row was struck since the last take.
+    /// One `u16` in a word, ORed by the renderer (and by a panel audition) with a relaxed fetch, so the audio path
+    /// neither locks nor allocates.
     pub drum_hits: AtomicU32,
     /// This drum machine's selected voice, `Drum::index()` as a byte. A drum face reads and writes this atomic as the
     /// one truth, so a channel-routed controller on an unselected drum machine changes the voice its dials target.
@@ -2262,8 +2263,8 @@ impl SharedState {
     }
 
     /// Publish the trigger rows a block struck: `rows` is a mask of [`Drum::bit`]s over the grid rows, ORed into the
-    /// word the panel drains. Called by the renderer once a block that struck something, so it holds no lock and
-    /// allocates nothing.
+    /// word [`crate::ui::PanelState::drain_drum_hits`] takes. Called by the renderer once a block that struck something,
+    /// so it holds no lock and allocates nothing.
     pub fn note_drum_hits(&self, rows: u16) {
         self.drum_hits.fetch_or(u32::from(rows), Ordering::Relaxed);
     }

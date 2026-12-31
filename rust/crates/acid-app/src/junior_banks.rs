@@ -4,7 +4,7 @@
 //! bundled factory presets are the Roland Juno-106 factory preset bank, converted from a
 //! Java-librarian `.106` download to single-patch SysEx — its source and licence are recorded in
 //! `junior_banks/CREDITS.md` (it is Roland's factory data, bundled at the project owner's direction,
-//! not CC0), split into ten instrument-type sections by [`FACTORY_SECTIONS`]. Imported banks come
+//! not CC0), split into ten instrument-type sections by `FACTORY_SECTIONS`. Imported banks come
 //! from the player's `juno/*.json` folder and are the third source. A Juno-106 patch dump carries no
 //! voice name, so an imported voice is named by its 1-based position in its bank (`VOICE 01`,
 //! `VOICE 02`, ...); a built-in voice is identified by its name.

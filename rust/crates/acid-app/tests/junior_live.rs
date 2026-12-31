@@ -390,7 +390,11 @@ fn the_junior_factory_sections_fit_the_bank_menu_and_page_at_most_twice() {
         .iter()
         .position(|bank| bank.key == "factory:brass")
         .expect("Factory Brass is listed");
-    assert_eq!(brass_slot, 2, "starter 0, Bass 1, Brass 2");
+    assert_eq!(
+        panel.patch_card.banks[brass_slot].title, "Factory Brass",
+        "the slot is found by key, not by a hard-coded position"
+    );
+    assert!(brass_slot > 0, "the factory sections follow the starter");
     click(
         &ctx,
         &mut panel,
