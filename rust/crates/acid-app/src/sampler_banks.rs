@@ -25,6 +25,7 @@ pub const USER_BANK: &str = "user";
 pub const USER_TITLE: &str = "Your Patches";
 
 pub mod acoustic;
+pub mod crazy;
 pub mod electronic;
 pub mod orchestral;
 pub mod percussion;
@@ -61,6 +62,11 @@ pub static BANKS: &[SamplerBankSpec] = &[
         key: "percussion",
         title: "Percussion",
         patches: &percussion::PATCHES,
+    },
+    SamplerBankSpec {
+        key: "crazy",
+        title: "Crazy",
+        patches: &crazy::PATCHES,
     },
 ];
 

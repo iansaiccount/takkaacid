@@ -44,7 +44,7 @@ pub struct PoolEntry {
 /// `tests/sampler_patches.rs` proves the half of that a test can prove — the file repeats at the root its zones play it at, so a
 /// fifth or a third out fails — and the octave itself is an ear's: a recording with a weak fundamental repeats an octave down
 /// just as well, which is what `EAR_TESTING.md`'s first sampler item is for. `kits/refresh.py` is what measured it.
-pub const POOL: [PoolEntry; 125] = [
+pub const POOL: [PoolEntry; 140] = [
     PoolEntry {
         name: "organ-low",
         bytes: include_bytes!("../kits/samples/organ-low.wav"),
@@ -668,6 +668,81 @@ pub const POOL: [PoolEntry; 125] = [
     PoolEntry {
         name: "acoustic-clap",
         bytes: include_bytes!("../kits/samples/acoustic-clap.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "glitch-robot",
+        bytes: include_bytes!("../kits/samples/glitch-robot.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "train-whistle",
+        bytes: include_bytes!("../kits/samples/train-whistle.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "brick-scrape",
+        bytes: include_bytes!("../kits/samples/brick-scrape.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "access-denied",
+        bytes: include_bytes!("../kits/samples/access-denied.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "siren-whoop",
+        bytes: include_bytes!("../kits/samples/siren-whoop.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "flexatone-wobble",
+        bytes: include_bytes!("../kits/samples/flexatone-wobble.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "bubbles",
+        bytes: include_bytes!("../kits/samples/bubbles.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "zap",
+        bytes: include_bytes!("../kits/samples/zap.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "alien",
+        bytes: include_bytes!("../kits/samples/alien.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "vinyl-hiss",
+        bytes: include_bytes!("../kits/samples/vinyl-hiss.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "didgeridoo-sus",
+        bytes: include_bytes!("../kits/samples/didgeridoo-sus.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "ocean-drum",
+        bytes: include_bytes!("../kits/samples/ocean-drum.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "bowed-cymbal",
+        bytes: include_bytes!("../kits/samples/bowed-cymbal.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "scifi-sweep",
+        bytes: include_bytes!("../kits/samples/scifi-sweep.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "robot-speak",
+        bytes: include_bytes!("../kits/samples/robot-speak.wav"),
         pitched: false,
     },
 ];

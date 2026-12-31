@@ -785,3 +785,31 @@ git commit -m "docs: document sampler banks and retake the sampler card screensh
   `sampler_banks`/`percussion`/`sampler_patches`/`pitch` tests passed, full `cargo nextest run --workspace` (3380 passed,
   1 skipped), `cargo clippy --workspace --all-targets -- -D warnings` clean, `cargo fmt --check` clean. Commit:
   `feat(sampler): add Percussion bank`.
+- Task 9: added the Crazy bank as the seventh and last factory bank. The supervisor approved one over the 10–14 recording
+  guideline: adding 15 new CC0 recordings was required because `BOWED GLASS` reuses the pool's existing looped
+  `glass-wash-low`/`glass-wash-high` pair (roots 735.35/1177.73 Hz, two looped zones 0..=81 and 82..=127), leaving fifteen
+  other patches that each name a distinct sound and collection. New pool rows (15): `glitch-robot` (Sonic Pi `glitch_robot1`),
+  `train-whistle` (VCSL toy train whistle `Main_TrainLow_Fall-001`), `brick-scrape` (VSCO-2-CE Miscellania Raw
+  `brick_scrape`), `access-denied` (Producer Space `CW - Access Denied.wav`), `siren-whoop` (VCSL `Main_SirenWhistle-002`),
+  `flexatone-wobble` (VCSL `flexatone1`), `bubbles` (VSCO `bubbles.wav`), `zap` (VSCO `zap1.wav`), `alien` (VSCO
+  `alien1.wav`), `vinyl-hiss` (Sonic Pi `vinyl_hiss`), `didgeridoo-sus` (VCSL `Didgeridoo1_Sus2_Main.wav`), `ocean-drum`
+  (VCSL `OceanDrum_Sus_1_Mid.wav`), `bowed-cymbal` (VSCO `Percussion/susCymb1-bow-1.wav`), `scifi-sweep` (FreePats
+  `sweep-pad/samples/C4.flac`) and `robot-speak` (Producer Space `CW - Please Try Again.wav`, distinct from
+  `access-denied`). Sustained textures loop: `didgeridoo-sus` root 69.30 Hz (C#2, measured), `bowed-cymbal` root 554.37 Hz
+  (C#5, measured; a 3.0 s loop read 0.29 in the test's middle-window periodicity, so the 2.0 s loop was used and reads
+  0.83), `scifi-sweep` root 261.63 Hz (C4, measured), and `ocean-drum` loops as an unpitched surf texture at nominal F2
+  87.31 Hz because its noise does not repeat at a note root. `glitch-robot`, `train-whistle` (nominal D#3 155.56 Hz),
+  `brick-scrape`, `access-denied`, `siren-whoop`, `flexatone-wobble`, `bubbles`, `zap`, `alien`, `vinyl-hiss` and
+  `robot-speak` are unpitched one-shot zones with nominal roots at middle C (except the whistle). Roots were chosen with
+  `--probe` and verified against `refresh.py`'s periodicity gate and the tests' `root_of`/middle-window checks. Pool is
+  140 recordings (samples folder 23.11 MiB, 25.10 MiB across the 48 drum voices and pool per refresh); the existing 29 WAVs
+  stay byte-identical and two `--pool-only` runs produce identical hashes for every WAV and `CREDITS.md`. Added
+  `src/sampler_banks/crazy.rs` with the sixteen exact names in order, appended `crazy`/`Crazy` to `BANKS`, extended the Rust
+  `POOL` to 140 entries, and added crazy unit tests for card order, unpitched foley one-shots with distinct ACCESS DENIED
+  and ROBOT SPEAK recordings, the reused two-zone bowed glass, and looped sustained textures with pitch flags. Replaced the
+  accumulating bank tests in `tests/sampler_banks.rs` with the final assertions: seven factory keys/titles in order,
+  `banks(&[]).len() == 7`, sixteen voices per bank, 112 unique factory patch names, every bank resolving through
+  `named`/`launch`/`zone_count`/`preview_sample`, and CREDITS naming all seven collections, CC0 and every pool entry.
+  Evidence: focused `sampler_banks`/`sampler_patches`/`pitch`/crazy tests passed, full `cargo nextest run --workspace`
+  (3385 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings` clean, `cargo fmt --check` clean. Commit:
+  `feat(sampler): add Crazy bank and complete sampler bank catalogue`.

@@ -1,5 +1,7 @@
 //! The sampler bank catalogue: which banks the patch card lists, their order and the user bank's conditional presence.
 
+use std::collections::BTreeSet;
+
 use acid_app::sampler_banks::{BANKS, TAKKA_BANK, USER_BANK, all_patches, bank_of, banks};
 use acid_app::sampler_patches;
 
@@ -37,34 +39,56 @@ fn the_user_bank_is_listed_only_when_the_player_has_patches() {
 }
 
 #[test]
-fn every_factory_bank_has_sixteen_distinct_patches_and_the_new_banks_resolve() {
-    assert!(
-        banks(&[])
-            .iter()
-            .any(|b| b.key == "acoustic" && b.title == "Acoustic")
+fn the_seven_factory_banks_are_in_order_with_sixteen_patches_each() {
+    let listed = banks(&[]);
+    assert_eq!(listed.len(), 7, "the seven factory banks and no user bank");
+    let keys: Vec<&str> = BANKS.iter().map(|bank| bank.key).collect();
+    assert_eq!(
+        keys,
+        [
+            "sampler",
+            "acoustic",
+            "electronic",
+            "vocal",
+            "orchestral",
+            "percussion",
+            "crazy",
+        ]
     );
-    assert!(
-        banks(&[])
-            .iter()
-            .any(|b| b.key == "electronic" && b.title == "Electronic")
+    let titles: Vec<&str> = BANKS.iter().map(|bank| bank.title).collect();
+    assert_eq!(
+        titles,
+        [
+            "TakkaSampler",
+            "Acoustic",
+            "Electronic",
+            "Vocal",
+            "Orchestral",
+            "Percussion",
+            "Crazy",
+        ]
     );
-    assert!(
-        banks(&[])
-            .iter()
-            .any(|b| b.key == "vocal" && b.title == "Vocal")
-    );
-    assert!(
-        banks(&[])
-            .iter()
-            .any(|b| b.key == "orchestral" && b.title == "Orchestral")
-    );
-    assert!(
-        banks(&[])
-            .iter()
-            .any(|b| b.key == "percussion" && b.title == "Percussion")
-    );
+    let listed_keys: Vec<&str> = listed.iter().map(|bank| bank.key.as_str()).collect();
+    assert_eq!(listed_keys, keys);
+    for bank in &listed {
+        assert_eq!(bank.voices.len(), 16, "{}", bank.key);
+    }
+    let mut names = BTreeSet::new();
+    for patch in all_patches() {
+        assert!(
+            names.insert(patch.name),
+            "factory patch name {} is not globally unique",
+            patch.name
+        );
+    }
+    assert_eq!(names.len(), 112, "seven banks of sixteen patches");
+}
+
+#[test]
+fn every_factory_bank_resolves_through_every_lookup_and_is_credited() {
     for bank in BANKS {
         assert_eq!(bank.patches.len(), 16, "{}", bank.key);
+        assert_eq!(bank_of(bank.patches[0].name), Some(bank.key));
         for patch in bank.patches {
             assert!(sampler_patches::named(patch.name, 48_000.0).is_some());
             assert!(sampler_patches::launch(patch.name).is_some());
