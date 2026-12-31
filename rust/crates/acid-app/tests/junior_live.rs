@@ -382,6 +382,34 @@ fn the_junior_factory_sections_fit_the_bank_menu_and_page_at_most_twice() {
             bank.title
         );
     }
+
+    // Choosing `Factory Brass` and clicking its `Trumpet` row asks for the section-qualified voice.
+    let brass_slot = panel
+        .patch_card
+        .banks
+        .iter()
+        .position(|bank| bank.key == "factory:brass")
+        .expect("Factory Brass is listed");
+    assert_eq!(brass_slot, 2, "starter 0, Bass 1, Brass 2");
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        bank_option_rect(menu, s, brass_slot).center(),
+    );
+    assert_eq!(panel.patch_card.bank, "factory:brass");
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    let rows = patch_card_rows(area, s);
+    panel.device_request = None;
+    click(&ctx, &mut panel, &shared, rows.rows[10].center());
+    assert!(matches!(
+        panel.device_request,
+        Some(Request::SetJuniorPatch(ref voice))
+            if voice == &JuniorVoice {
+                bank: "factory:brass".to_string(),
+                name: "Trumpet".to_string(),
+            }
+    ));
 }
 
 #[test]

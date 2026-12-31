@@ -28,7 +28,7 @@ pub const FACTORY_BANK: &str = "factory";
 
 /// One instrument-type section of the bundled Roland factory bank.
 #[derive(Clone, Copy, Debug)]
-pub struct FactorySection {
+struct FactorySection {
     /// The stable bank key `factory:<slug>` this section lists under.
     pub key: &'static str,
     /// The title the picker shows for this section.
@@ -38,7 +38,7 @@ pub struct FactorySection {
 }
 
 /// The ten factory sections, covering all 128 factory presets exactly once.
-pub const FACTORY_SECTIONS: [FactorySection; 10] = [
+const FACTORY_SECTIONS: [FactorySection; 10] = [
     FactorySection {
         key: "factory:bass",
         title: "Factory Bass",
@@ -500,8 +500,14 @@ mod tests {
                     .collect::<Vec<_>>()
             );
         }
-        assert_eq!(listed[1].key, "factory:bass");
-        assert_eq!(listed[10].key, "factory:effects");
+        assert_eq!(
+            listed[1..].first().map(|bank| bank.key.as_str()),
+            Some("factory:bass")
+        );
+        assert_eq!(
+            listed[1..].last().map(|bank| bank.key.as_str()),
+            Some("factory:effects")
+        );
     }
 
     #[test]

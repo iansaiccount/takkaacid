@@ -265,7 +265,8 @@ pub struct SavedJunior {
     /// Selected voice name; `None` is `JUNIOR INIT`, the starter bank's first voice.
     #[serde(default)]
     pub patch: Option<String>,
-    /// The bank key (`junior` or `user:<name>`); defaults to `junior`.
+    /// The bank key (`junior`, `factory:<slug>` for one of the ten factory sections, the legacy
+    /// `factory` key accepted from older sessions, or `user:<name>`); defaults to `junior`.
     #[serde(default = "default_junior_bank")]
     pub bank: String,
 }

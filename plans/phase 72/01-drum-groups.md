@@ -625,4 +625,24 @@ Task 5 changes on the branch. Stop after Task 5.
   `Xylophone` in `Factory Percussion`) and imports after the sections; `docs/guide/check.sh` keeps the existing JUNIOR
   pins and adds the section facts plus a gone guard for `Two built-in banks ship`. Gates: `./docs/guide/check.sh` ok,
   nextest 3411 passed / 1 skipped, clippy clean, fmt clean.
-- Review — pending
+- Review — findings applied in one follow-up commit. 1) `SavedJunior.bank`'s doc comment in `persist.rs`
+  was stale (it named only `junior`/`user:<name>`); now names `junior`, `factory:<slug>` (the ten factory
+  sections), the legacy `factory` key, and `user:<name>` (no behavior change). 2) `README.md`'s JUNIOR
+  paragraph claimed "Two banks ship"; now says `TakkaJunior` is self-authored and the 128-voice Juno-106
+  factory data ships as ten `Factory ...` sections by instrument type, keeping the SysEx sentence and the
+  guide pins intact. 3) `junior_banks::FactorySection` and `FACTORY_SECTIONS` made module-private (no
+  external caller, AGENTS rule 9) and the redundant positional assertions on `listed[1]`/`listed[10]`
+  replaced with first/last checks beside the `FACTORY_SECTIONS` zip. 4) `drums.rs`'s stale unit test name
+  `the_sixteen_voices_are_labelled_and_chase_in_one_group` renamed to
+  `the_sixteen_voices_are_labelled_and_the_group_catalogue_cycles`. 5) `img/README.md`'s `drum-playing.png`
+  row now names `-crop 1896x525+32+453 +repage` as the current recipe and marks the old `1896x626+32+422`
+  crop as superseded history (the `drum-face.png` row unchanged). 6) Coverage gaps filled: `tests/kits.rs`
+  asserts an explicit `"group": 0` on `CHH` overrides the legacy hat default and loads as Off; the
+  `drums.rs` unit test asserts `next_group(9) == 0`; `tests/persist.rs` adds
+  `a_junior_factory_section_voice_round_trips_and_a_legacy_factory_bank_normalizes` (`factory:brass` /
+  `Trumpet` round-trips; legacy `factory` / `Accordion` normalizes to `factory:winds` after fill); and
+  `tests/junior_live.rs` extends `the_junior_factory_sections_fit_the_bank_menu_and_page_at_most_twice`
+  to choose the `Factory Brass` menu row (slot 2) and click the `Trumpet` row (index 10), asserting the
+  `Request::SetJuniorPatch` for `{ bank: "factory:brass", name: "Trumpet" }`. Look question left as
+  approved: the `OFF` group button ink on the BLACK scheme stays `p.silkscreen_dim` per the spec; the
+  reviewer flagged it as a look preference only, not a defect, so the drawing stood.

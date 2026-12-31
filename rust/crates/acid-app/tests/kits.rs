@@ -555,6 +555,9 @@ fn a_kit_group_above_four_clamps_and_a_stored_group_round_trips() {
         if voice["file"] == "KICK.wav" {
             voice["group"] = serde_json::json!(9);
         }
+        if voice["file"] == "CHH.wav" {
+            voice["group"] = serde_json::json!(0);
+        }
     }
     std::fs::write(&path, serde_json::to_vec_pretty(&document).unwrap()).unwrap();
 
@@ -569,6 +572,11 @@ fn a_kit_group_above_four_clamps_and_a_stored_group_round_trips() {
         loaded.kit.voices[Drum::Snare.index()].group,
         2,
         "a group in range comes back as stored"
+    );
+    assert_eq!(
+        loaded.kit.voices[Drum::ClosedHat.index()].group,
+        0,
+        "an explicit Off overrides the legacy hat default"
     );
 }
 

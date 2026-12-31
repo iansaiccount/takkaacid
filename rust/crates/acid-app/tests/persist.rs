@@ -12,10 +12,10 @@ use acid_app::persist::{
     session_song_file,
 };
 use acid_app::persist::{
-    ENV_DATA_DIR, Knobs, SAVE_VERSION, SavedDevice, SavedInputs, SavedRandom, SavedRepeatRandom,
-    SavedSlot, SavedState, data_dir, load, load_or_default, open, performance_from_saved,
-    performance_layers_from_saved, rack_to_saved, sanitize, save, saved_performance_from_map,
-    saved_to_shared, shared_to_saved, unopened_ports, wanted_kits,
+    ENV_DATA_DIR, Knobs, SAVE_VERSION, SavedDevice, SavedInputs, SavedJunior, SavedRandom,
+    SavedRepeatRandom, SavedSlot, SavedState, data_dir, load, load_or_default, open,
+    performance_from_saved, performance_layers_from_saved, rack_to_saved, sanitize, save,
+    saved_performance_from_map, saved_to_shared, shared_to_saved, unopened_ports, wanted_kits,
 };
 
 use acid_app::ui::scale::Scale;
@@ -3695,6 +3695,62 @@ fn an_imported_junior_voice_keeps_its_bank_through_save_and_load() {
         std::slice::from_ref(&imported)
     ));
     assert_eq!(rebuilt_state.junior_voice(), Some(voice));
+}
+
+#[test]
+fn a_junior_factory_section_voice_round_trips_and_a_legacy_factory_bank_normalizes() {
+    let voice = |bank: &str, name: &str| acid_app::junior_banks::JuniorVoice {
+        bank: bank.to_string(),
+        name: name.to_string(),
+    };
+
+    // A section-qualified voice survives save, load and fill unchanged.
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let index = rack.add(DeviceKind::Junior).expect("room for Junior");
+    let mut saved = rack_to_saved(&rack);
+    saved.devices[index].junior = SavedJunior {
+        patch: Some("Trumpet".to_string()),
+        bank: "factory:brass".to_string(),
+    };
+    let rebuilt = Rack::from_saved(&saved);
+    let rebuilt_state = &rebuilt.devices()[index].state;
+    assert_eq!(
+        rebuilt_state.want_junior_patch(),
+        Some(voice("factory:brass", "Trumpet"))
+    );
+    assert!(acid_app::junior_banks::fill_if_silent_with(
+        rebuilt_state,
+        &[]
+    ));
+    assert_eq!(
+        rebuilt_state.junior_voice(),
+        Some(voice("factory:brass", "Trumpet"))
+    );
+    assert_eq!(rebuilt_state.junior_patch().unwrap().name, "Trumpet");
+
+    // The legacy `factory` key is accepted and normalized to the voice's section.
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let index = rack.add(DeviceKind::Junior).expect("room for Junior");
+    let mut saved = rack_to_saved(&rack);
+    saved.devices[index].junior = SavedJunior {
+        patch: Some("Accordion".to_string()),
+        bank: "factory".to_string(),
+    };
+    let rebuilt = Rack::from_saved(&saved);
+    let rebuilt_state = &rebuilt.devices()[index].state;
+    assert_eq!(
+        rebuilt_state.want_junior_patch(),
+        Some(voice("factory", "Accordion"))
+    );
+    assert!(acid_app::junior_banks::fill_if_silent_with(
+        rebuilt_state,
+        &[]
+    ));
+    assert_eq!(
+        rebuilt_state.junior_voice(),
+        Some(voice("factory:winds", "Accordion"))
+    );
+    assert_eq!(rebuilt_state.junior_patch().unwrap().name, "Accordion");
 }
 
 #[test]

@@ -719,7 +719,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_sixteen_voices_are_labelled_and_chase_in_one_group() {
+    fn the_sixteen_voices_are_labelled_and_the_group_catalogue_cycles() {
         assert_eq!(Drum::ALL.len(), 16, "one voice per bit of the step mask");
 
         for drum in Drum::ALL.iter() {
@@ -759,6 +759,11 @@ mod tests {
         assert_eq!(next_group(0), 1, "Off cycles into group 1");
         assert_eq!(next_group(3), 4, "group 3 cycles into group 4");
         assert_eq!(next_group(4), 0, "the last group cycles back to Off");
+        assert_eq!(
+            next_group(9),
+            0,
+            "an out-of-range group clamps to the last group before cycling to Off"
+        );
         assert_eq!(
             KitVoice::default().group,
             0,
