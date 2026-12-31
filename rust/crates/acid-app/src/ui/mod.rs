@@ -1803,9 +1803,6 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         // The card names the session by what the session is on, not by what the library file happens to be: a first run
         // and a demo have a name and no file, and the header must not call them untitled while the field says otherwise.
         let session = state.songs.name.clone();
-        // Which machine the panel is showing, so the card's armed rows warn about the right thing: a 303's demo row replaces
-        // the session, a drum machine's replaces that device's grid.
-        let kind = state.showing_kind();
         // The bank the selected device's bank came from, copied out before the card borrows the same `SongState` mutably.
         let bank_file = state.songs.bank_file.clone();
         let rack_file = state.songs.rack_file.clone();
@@ -1824,7 +1821,6 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
                 // The hover help's flag, read from the panel's own field beside `dirty`: a card that writes nothing but a hint
                 // needs the switch, and `banks::paint` is not given the whole panel.
                 state.tooltips,
-                kind,
             );
         }
         if shield.clicked() {
@@ -2648,9 +2644,6 @@ fn open_banks(state: &mut PanelState) {
         rack_names: crate::persist::list_racks(&crate::persist::data_dir()),
         // The demos are built into the binary, so the card only needs their names to list them.
         demos: demos.iter().map(|demo| demo.name.to_string()).collect(),
-        // Which of those rows is the whole rack and timeline rather than a single-machine sketch: the guard wording
-        // depends on it on a drum face.
-        full_demos: demos.iter().map(|demo| demo.is_full_song()).collect(),
         name: state.songs.name.clone().unwrap_or_default(),
         // The bank field opens on the file the selected device's bank is in, so `SAVE BANK` writes in place without retyping.
         bank_name: state.songs.bank_file.clone().unwrap_or_default(),

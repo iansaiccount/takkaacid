@@ -1,211 +1,19 @@
-//! The seven demo sketches are mixed to one level, and the suite says so.
+//! Every demo is a full-rack arranged song, rendered through the one path the ear check uses.
 //!
-//! The ear check is a listening judgement and this file is the part of it that is not: a demo that renders twice as loud as the
-//! others is a mix fault, not a taste, and it is the kind of fault nobody notices by ear until they audition two demos in the
-//! order that makes the quieter one sound buried. Six of the seven sat within 0.2 dB of each other while Acid Jazz sat 11.7 dB
-//! above them, and nothing in the suite said a word. Feeling Love, Stay, Bookem, Tabla Trance, Italo Rave, Canon in D,
-//! Bristol Rain, Velvet Soul and Made to Love are full-song demos with their own arranged renders and tests; the three sketch takes here stay pinned to the seven
-//! single-machine sketches.
-//!
-//! The render comes from `demo_render`, the same path `cargo run --release -p acid-app --example earcheck-demos` writes the WAVs
-//! from, so these numbers are the ones a player hears.
+//! The ear check is a listening judgement and this file is the part of it that is not: a demo that renders silently, clips
+//! at the master ceiling or leaves a bar empty is a fault no taste can excuse. The render comes from `demo_render`, the
+//! same path `cargo run --release -p acid-app --example earcheck-demos` writes the WAVs from, so these numbers are the
+//! ones a player hears.
 
 use acid_app::arrangement::{ClipRef, Placement};
 use acid_app::demo;
-use acid_app::demo_render::{self, LEVEL_RMS, LEVEL_TOLERANCE_DB};
+use acid_app::demo_render;
 use acid_app::device::{DeviceKind, Rack};
 use acid_app::persist;
 use acid_app::song::PlaybackSource;
 use acid_core::bank::PatternBank;
 use acid_core::drums::Drum;
 use acid_core::pattern::{Grid, PATTERN_SLOTS, Pattern, Step};
-
-/// Run `f` for every single-machine sketch in parallel, re-raising the first panic unchanged. A take is an independent
-/// render, so wall time is the slowest sketch rather than the sum of all seven.
-fn for_each_sketch(f: impl Fn(&demo::Demo) + Sync) {
-    let demos: Vec<demo::Demo> = demo::songs()
-        .into_iter()
-        .filter(|demo| !demo.is_full_song())
-        .collect();
-    std::thread::scope(|scope| {
-        let handles: Vec<_> = demos
-            .iter()
-            .map(|demo| {
-                let f = &f;
-                scope.spawn(move || f(demo))
-            })
-            .collect();
-        let mut panic: Option<Box<dyn std::any::Any + Send>> = None;
-        for handle in handles {
-            if let Err(payload) = handle.join()
-                && panic.is_none()
-            {
-                panic = Some(payload);
-            }
-        }
-        if let Some(payload) = panic {
-            std::panic::resume_unwind(payload);
-        }
-    });
-}
-
-#[test]
-fn every_sketch_renders_three_audible_takes_of_eight_bars() {
-    assert_eq!(
-        demo::songs().len(),
-        16,
-        "the seven original songs and the nine newer full-rack songs"
-    );
-    assert_eq!(
-        demo::songs()
-            .iter()
-            .filter(|demo| !demo.is_full_song())
-            .count(),
-        0,
-        "every demo is now a full-rack arranged song"
-    );
-    // A demo's three takes are rendered once per sketch and every take assertion reads them: the
-    // pattern/bar shape, the per-bar audibility (a drum machine with no decoded kit is sixteen voices
-    // of silence, and so is a rack built for a rate nothing was decoded at — a WAV of nothing that looks
-    // exactly like a working take), and that the song carries both of its machines rather than the line's
-    // take wearing a different name, and that the line take sits in the mix band.
-    for_each_sketch(|demo| {
-        let bar = demo_render::bar_samples(demo.state.bpm);
-        let line = demo_render::render_line(demo);
-        let drums = demo_render::render_drums(demo);
-        let song = demo_render::render_together(demo);
-        let line_rms = acid_core::analysis::rms(&line.samples);
-        let drum_rms = acid_core::analysis::rms(&drums.samples);
-        let song_rms = acid_core::analysis::rms(&song.samples);
-        assert!(
-            demo_render::at_level(line_rms),
-            "{} renders at {line_rms:.4}, {:+.2} dB from {LEVEL_RMS:.4} — the band is +-{LEVEL_TOLERANCE_DB} dB",
-            demo.name,
-            demo_render::distance_db(line_rms),
-        );
-        assert!(
-            song_rms > line_rms,
-            "{}: the song ({song_rms:.4}) must carry the line ({line_rms:.4}) and more",
-            demo.name
-        );
-        assert!(
-            (drum_rms - song_rms).abs() > 1e-4,
-            "{}: the song ({song_rms:.4}) is not the drum take ({drum_rms:.4})",
-            demo.name
-        );
-        for (part, rendered) in [("line", line), ("drums", drums), ("song", song)] {
-            assert_eq!(
-                rendered.per_pattern.len(),
-                8,
-                "{}'s {part} has eight patterns",
-                demo.name
-            );
-            assert_eq!(
-                rendered.samples.len(),
-                bar * 8,
-                "{}'s {part} is eight bars of its own tempo",
-                demo.name
-            );
-            for (slot, bar) in rendered.per_pattern.iter().enumerate() {
-                assert!(
-                    bar.rms > demo_render::AUDIBLE_RMS,
-                    "{}'s {part} bar A{} is silent (rms {:.5})",
-                    demo.name,
-                    slot + 1,
-                    bar.rms
-                );
-            }
-        }
-    });
-}
-
-#[test]
-fn the_drum_take_reads_the_slot_it_plays() {
-    // Repeat slot 0's groove in the last slot and the take must change. That is the one thing a slot-ignoring render cannot do:
-    // if the rack played `demo.drums[0]` on every slot, both takes would be the same audio to the sample.
-    //
-    // Slot 0 is deliberately *not* the one that moves. An earlier version swapped slots 0 and 7, which proves nothing — a render
-    // that always reads slot 0 still sees different audio after the swap. A per-bar comparison cannot make the claim either: a
-    // drum voice decays across the bar line, so bar 2 carries bar 1's tail and all eight bars differ from each other even when
-    // all eight play one groove. A *swap* of two grooves in the real bank is still not caught — pinning order needs golden
-    // numbers, which is the second hand-kept list this repo has paid for twice.
-    // Fast Acid: one of the two shortest takes, so the renders are cheap. Once the modified copy is made
-    // the two takes are independent, so they render in parallel.
-    let mut swapped = demo::songs().remove(6);
-    assert_ne!(
-        swapped.drums[0], swapped.drums[7],
-        "the last groove must differ from the first for this to change anything"
-    );
-    let demo = demo::songs().remove(6);
-    swapped.drums[7] = swapped.drums[0];
-    let (straight, repeated) = std::thread::scope(|scope| {
-        let a = scope.spawn(|| demo_render::render_drums(&demo));
-        let b = scope.spawn(|| demo_render::render_drums(&swapped));
-        (
-            a.join().unwrap_or_else(|p| std::panic::resume_unwind(p)),
-            b.join().unwrap_or_else(|p| std::panic::resume_unwind(p)),
-        )
-    });
-    assert!(
-        straight
-            .samples
-            .iter()
-            .zip(&repeated.samples)
-            .any(|(a, b)| (a - b).abs() > 1e-6),
-        "{}'s drum take ignored which groove each slot plays",
-        demo.name
-    );
-}
-
-#[test]
-fn the_band_catches_a_take_twice_as_loud() {
-    // The predicate on its own: a band that accepts everything would make the first test green and prove nothing.
-    assert!(demo_render::at_level(LEVEL_RMS), "the target is in band");
-    assert!(
-        !demo_render::at_level(LEVEL_RMS * 2.0),
-        "twice as loud is out of band (+6.02 dB)"
-    );
-    assert!(
-        !demo_render::at_level(LEVEL_RMS / 2.0),
-        "half as loud is out of band (-6.02 dB)"
-    );
-    assert!(!demo_render::at_level(0.0), "silence is not at level");
-}
-
-#[test]
-fn a_demos_wave_comes_from_the_catalogues_own_mapping() {
-    // `Knobs::waveform` is a stored catalogue index, and `Waveform::from_index` is what a panel, a recall and a load all read
-    // it through. A second `match` here would answer the same question differently past the last wave — and this is the mapping
-    // the level test measures, so it has to be the one the instrument plays.
-    use acid_core::oscillator::Waveform;
-
-    let mut demos = demo::songs();
-    let mut demo = demos.remove(0);
-    for index in 0..=Waveform::ALL.len() + 2 {
-        demo.state.devices[0].knobs.waveform = index as u8;
-        assert_eq!(
-            demo_render::engine_for(&demo).waveform(),
-            Waveform::from_index(index),
-            "wave index {index} is not the catalogue's"
-        );
-    }
-}
-
-#[test]
-fn the_band_is_one_and_a_half_db_wide() {
-    // The two probes are **literals**, not the constant and an offset from it: `at(LEVEL_TOLERANCE_DB - 0.1)` holds for every
-    // value the constant could take, so it would pin nothing. 1.4 dB must be in band and 1.6 dB out, which fails both when the
-    // band is widened (5.0 would accept 1.6) and when it is narrowed (1.0 would reject 1.4).
-    let at = |db: f32| LEVEL_RMS * 10f32.powf(db / 20.0);
-    assert_eq!(
-        LEVEL_TOLERANCE_DB, 1.5,
-        "the agreed width, and the number the prose in `demo_render` argues"
-    );
-    assert!(demo_render::at_level(at(1.4)), "+1.4 dB is in band");
-    assert!(!demo_render::at_level(at(1.6)), "+1.6 dB is out of band");
-    assert!(demo_render::at_level(at(-1.4)), "-1.4 dB is in band");
-    assert!(!demo_render::at_level(at(-1.6)), "-1.6 dB is out of band");
-}
 
 /// Bars in the synthetic full-song fixture; a real demo supplies its own arrangement.
 const FULL_SONG_BARS: u32 = 4;
@@ -262,11 +70,9 @@ fn synthetic_full_song() -> demo::Demo {
     let mut state = persist::rack_to_saved(&rack);
     state.bpm = FULL_SONG_BPM;
     state.arrangement = rack.arrangement().clone();
-    let drums = std::array::from_fn(|slot| *state.devices[1].bank.get(slot));
     demo::Demo {
         name: "Synthetic full song",
         state,
-        drums,
     }
 }
 
@@ -306,18 +112,19 @@ fn synthetic_chopper_song() -> demo::Demo {
         Some("dnb-174"),
         "the synthetic chopper names its factory break"
     );
-    let drums = std::array::from_fn(|slot| *state.devices[0].bank.get(slot));
     demo::Demo {
         name: "Synthetic chopper song",
         state,
-        drums,
     }
 }
 
 #[test]
 fn a_full_song_loaded_from_its_demo_restores_devices_and_arrangement() {
     let demo = synthetic_full_song();
-    assert!(demo.is_full_song(), "the fixture is a full song");
+    assert!(
+        !demo.state.arrangement.tracks.is_empty(),
+        "the fixture is a full song"
+    );
 
     let mut rack = Rack::from_saved(&persist::SavedState::default());
     rack.replace_from_saved(&demo.state);
@@ -355,7 +162,10 @@ fn slow_acid_loads_as_a_five_machine_acid_song() {
         .next()
         .expect("Slow Acid is the first demo");
     assert_eq!(demo.name, "Slow Acid");
-    assert!(demo.is_full_song(), "Slow Acid is a full song");
+    assert!(
+        !demo.state.arrangement.tracks.is_empty(),
+        "Slow Acid is a full song"
+    );
 
     let mut rack = Rack::from_saved(&persist::SavedState::default());
     demo.load_into(&mut rack);
@@ -430,14 +240,6 @@ fn slow_acid_loads_as_a_five_machine_acid_song() {
         !rack.devices()[4].clip_envelopes(10).is_empty(),
         "the drums clip envelope came back"
     );
-
-    let mut drum_rack = Rack::from_saved(&persist::SavedState::default());
-    drum_rack.add(DeviceKind::Drums).expect("room for drums");
-    drum_rack.select(1);
-    drum_rack.set_tempo_bpm(130.0);
-    assert_eq!(demo::load_drum_bank(&mut drum_rack, 0), Some("Slow Acid"));
-    assert_eq!(drum_rack.tempo_bpm(), 130.0, "a drum bank keeps the tempo");
-    assert_eq!(*drum_rack.device().bank.get(0), demo.drums[0]);
 }
 
 #[test]
@@ -446,7 +248,10 @@ fn slow_acid_renders_full_length_audible_bars_without_clipping() {
         .into_iter()
         .find(|demo| demo.name == "Slow Acid")
         .expect("Slow Acid is the first demo");
-    assert!(demo.is_full_song(), "Slow Acid is an arranged song");
+    assert!(
+        !demo.state.arrangement.tracks.is_empty(),
+        "Slow Acid is an arranged song"
+    );
     let bars = demo.state.arrangement.end_bar() as usize;
     assert_eq!(bars, 128, "Slow Acid is a 128-bar song");
     let rendered = demo_render::render_song(&demo);
@@ -506,7 +311,10 @@ fn hard_techno_loads_as_a_six_machine_techno_song() {
         .nth(1)
         .expect("Hard Techno Acid is the second demo");
     assert_eq!(demo.name, "Hard Techno Acid");
-    assert!(demo.is_full_song(), "Hard Techno Acid is a full song");
+    assert!(
+        !demo.state.arrangement.tracks.is_empty(),
+        "Hard Techno Acid is a full song"
+    );
 
     let mut rack = Rack::from_saved(&persist::SavedState::default());
     demo.load_into(&mut rack);
@@ -587,17 +395,6 @@ fn hard_techno_loads_as_a_six_machine_techno_song() {
         !rack.devices()[5].clip_envelopes(0).is_empty(),
         "the sub bass clip envelope came back"
     );
-
-    let mut drum_rack = Rack::from_saved(&persist::SavedState::default());
-    drum_rack.add(DeviceKind::Drums).expect("room for drums");
-    drum_rack.select(1);
-    drum_rack.set_tempo_bpm(130.0);
-    assert_eq!(
-        demo::load_drum_bank(&mut drum_rack, 1),
-        Some("Hard Techno Acid")
-    );
-    assert_eq!(drum_rack.tempo_bpm(), 130.0, "a drum bank keeps the tempo");
-    assert_eq!(*drum_rack.device().bank.get(0), demo.drums[0]);
 }
 
 #[test]
@@ -606,7 +403,10 @@ fn hard_techno_renders_full_length_audible_bars_without_clipping() {
         .into_iter()
         .find(|demo| demo.name == "Hard Techno Acid")
         .expect("Hard Techno Acid is the second demo");
-    assert!(demo.is_full_song(), "Hard Techno Acid is an arranged song");
+    assert!(
+        !demo.state.arrangement.tracks.is_empty(),
+        "Hard Techno Acid is an arranged song"
+    );
     let bars = demo.state.arrangement.end_bar() as usize;
     assert_eq!(bars, 128, "Hard Techno Acid is a 128-bar song");
     let rendered = demo_render::render_song(&demo);
@@ -669,7 +469,10 @@ fn blues_loads_as_a_six_machine_blues_song() {
         .nth(2)
         .expect("Blues is the third demo");
     assert_eq!(demo.name, "Blues");
-    assert!(demo.is_full_song(), "Blues is a full song");
+    assert!(
+        !demo.state.arrangement.tracks.is_empty(),
+        "Blues is a full song"
+    );
 
     let mut rack = Rack::from_saved(&persist::SavedState::default());
     demo.load_into(&mut rack);
@@ -750,14 +553,6 @@ fn blues_loads_as_a_six_machine_blues_song() {
         !rack.devices()[5].clip_envelopes(0).is_empty(),
         "the organ clip envelope came back"
     );
-
-    let mut drum_rack = Rack::from_saved(&persist::SavedState::default());
-    drum_rack.add(DeviceKind::Drums).expect("room for drums");
-    drum_rack.select(1);
-    drum_rack.set_tempo_bpm(130.0);
-    assert_eq!(demo::load_drum_bank(&mut drum_rack, 2), Some("Blues"));
-    assert_eq!(drum_rack.tempo_bpm(), 130.0, "a drum bank keeps the tempo");
-    assert_eq!(*drum_rack.device().bank.get(0), demo.drums[0]);
 }
 
 #[test]
@@ -766,7 +561,10 @@ fn blues_renders_full_length_audible_bars_without_clipping() {
         .into_iter()
         .find(|demo| demo.name == "Blues")
         .expect("Blues is the third demo");
-    assert!(demo.is_full_song(), "Blues is an arranged song");
+    assert!(
+        !demo.state.arrangement.tracks.is_empty(),
+        "Blues is an arranged song"
+    );
     let bars = demo.state.arrangement.end_bar() as usize;
     assert_eq!(bars, 96, "Blues is a 96-bar song");
     let rendered = demo_render::render_song(&demo);
@@ -826,7 +624,10 @@ fn rock_loads_as_a_six_machine_rock_song() {
         .nth(3)
         .expect("Rock is the fourth demo");
     assert_eq!(demo.name, "Rock");
-    assert!(demo.is_full_song(), "Rock is a full song");
+    assert!(
+        !demo.state.arrangement.tracks.is_empty(),
+        "Rock is a full song"
+    );
 
     let mut rack = Rack::from_saved(&persist::SavedState::default());
     demo.load_into(&mut rack);
@@ -896,14 +697,6 @@ fn rock_loads_as_a_six_machine_rock_song() {
             "{what} came back"
         );
     }
-
-    let mut drum_rack = Rack::from_saved(&persist::SavedState::default());
-    drum_rack.add(DeviceKind::Drums).expect("room for drums");
-    drum_rack.select(1);
-    drum_rack.set_tempo_bpm(130.0);
-    assert_eq!(demo::load_drum_bank(&mut drum_rack, 3), Some("Rock"));
-    assert_eq!(drum_rack.tempo_bpm(), 130.0, "a drum bank keeps the tempo");
-    assert_eq!(*drum_rack.device().bank.get(0), demo.drums[0]);
 }
 
 #[test]
@@ -912,7 +705,10 @@ fn rock_renders_full_length_audible_bars_without_clipping() {
         .into_iter()
         .find(|demo| demo.name == "Rock")
         .expect("Rock is the fourth demo");
-    assert!(demo.is_full_song(), "Rock is an arranged song");
+    assert!(
+        !demo.state.arrangement.tracks.is_empty(),
+        "Rock is an arranged song"
+    );
     let bars = demo.state.arrangement.end_bar() as usize;
     assert_eq!(bars, 136, "Rock is a 136-bar song");
     let rendered = demo_render::render_song(&demo);
@@ -972,7 +768,10 @@ fn funk_loads_as_a_six_machine_funk_song() {
         .nth(4)
         .expect("Funk is the fifth demo");
     assert_eq!(demo.name, "Funk");
-    assert!(demo.is_full_song(), "Funk is a full song");
+    assert!(
+        !demo.state.arrangement.tracks.is_empty(),
+        "Funk is a full song"
+    );
 
     let mut rack = Rack::from_saved(&persist::SavedState::default());
     demo.load_into(&mut rack);
@@ -1042,14 +841,6 @@ fn funk_loads_as_a_six_machine_funk_song() {
             "{what} came back"
         );
     }
-
-    let mut drum_rack = Rack::from_saved(&persist::SavedState::default());
-    drum_rack.add(DeviceKind::Drums).expect("room for drums");
-    drum_rack.select(1);
-    drum_rack.set_tempo_bpm(130.0);
-    assert_eq!(demo::load_drum_bank(&mut drum_rack, 4), Some("Funk"));
-    assert_eq!(drum_rack.tempo_bpm(), 130.0, "a drum bank keeps the tempo");
-    assert_eq!(*drum_rack.device().bank.get(0), demo.drums[0]);
 }
 
 #[test]
@@ -1058,7 +849,10 @@ fn funk_renders_full_length_audible_bars_without_clipping() {
         .into_iter()
         .find(|demo| demo.name == "Funk")
         .expect("Funk is the fifth demo");
-    assert!(demo.is_full_song(), "Funk is an arranged song");
+    assert!(
+        !demo.state.arrangement.tracks.is_empty(),
+        "Funk is an arranged song"
+    );
     let bars = demo.state.arrangement.end_bar() as usize;
     assert_eq!(bars, 112, "Funk is a 112-bar song");
     let rendered = demo_render::render_song(&demo);
@@ -1118,7 +912,10 @@ fn acid_jazz_loads_as_a_six_machine_jazz_song() {
         .nth(5)
         .expect("Acid Jazz is the sixth demo");
     assert_eq!(demo.name, "Acid Jazz");
-    assert!(demo.is_full_song(), "Acid Jazz is a full song");
+    assert!(
+        !demo.state.arrangement.tracks.is_empty(),
+        "Acid Jazz is a full song"
+    );
 
     let mut rack = Rack::from_saved(&persist::SavedState::default());
     demo.load_into(&mut rack);
@@ -1188,14 +985,6 @@ fn acid_jazz_loads_as_a_six_machine_jazz_song() {
             "{what} came back"
         );
     }
-
-    let mut drum_rack = Rack::from_saved(&persist::SavedState::default());
-    drum_rack.add(DeviceKind::Drums).expect("room for drums");
-    drum_rack.select(1);
-    drum_rack.set_tempo_bpm(130.0);
-    assert_eq!(demo::load_drum_bank(&mut drum_rack, 5), Some("Acid Jazz"));
-    assert_eq!(drum_rack.tempo_bpm(), 130.0, "a drum bank keeps the tempo");
-    assert_eq!(*drum_rack.device().bank.get(0), demo.drums[0]);
 }
 
 #[test]
@@ -1204,7 +993,10 @@ fn acid_jazz_renders_full_length_audible_bars_without_clipping() {
         .into_iter()
         .find(|demo| demo.name == "Acid Jazz")
         .expect("Acid Jazz is the sixth demo");
-    assert!(demo.is_full_song(), "Acid Jazz is an arranged song");
+    assert!(
+        !demo.state.arrangement.tracks.is_empty(),
+        "Acid Jazz is an arranged song"
+    );
     let bars = demo.state.arrangement.end_bar() as usize;
     assert_eq!(bars, 112, "Acid Jazz is a 112-bar song");
     let rendered = demo_render::render_song(&demo);
@@ -1264,7 +1056,10 @@ fn fast_acid_loads_as_a_six_machine_trance_song() {
         .nth(6)
         .expect("Fast Acid is the seventh demo");
     assert_eq!(demo.name, "Fast Acid");
-    assert!(demo.is_full_song(), "Fast Acid is a full song");
+    assert!(
+        !demo.state.arrangement.tracks.is_empty(),
+        "Fast Acid is a full song"
+    );
 
     let mut rack = Rack::from_saved(&persist::SavedState::default());
     demo.load_into(&mut rack);
@@ -1334,14 +1129,6 @@ fn fast_acid_loads_as_a_six_machine_trance_song() {
             "{what} came back"
         );
     }
-
-    let mut drum_rack = Rack::from_saved(&persist::SavedState::default());
-    drum_rack.add(DeviceKind::Drums).expect("room for drums");
-    drum_rack.select(1);
-    drum_rack.set_tempo_bpm(130.0);
-    assert_eq!(demo::load_drum_bank(&mut drum_rack, 6), Some("Fast Acid"));
-    assert_eq!(drum_rack.tempo_bpm(), 130.0, "a drum bank keeps the tempo");
-    assert_eq!(*drum_rack.device().bank.get(0), demo.drums[0]);
 }
 
 #[test]
@@ -1350,7 +1137,10 @@ fn fast_acid_renders_full_length_audible_bars_without_clipping() {
         .into_iter()
         .find(|demo| demo.name == "Fast Acid")
         .expect("Fast Acid is the seventh demo");
-    assert!(demo.is_full_song(), "Fast Acid is an arranged song");
+    assert!(
+        !demo.state.arrangement.tracks.is_empty(),
+        "Fast Acid is an arranged song"
+    );
     let bars = demo.state.arrangement.end_bar() as usize;
     assert_eq!(bars, 160, "Fast Acid is a 160-bar song");
     let rendered = demo_render::render_song(&demo);
@@ -1409,7 +1199,10 @@ fn feeling_love_loads_as_a_five_machine_full_length_song() {
         .into_iter()
         .nth(7)
         .expect("Feeling Love is the eighth demo");
-    assert!(demo.is_full_song(), "Feeling Love is a full song");
+    assert!(
+        !demo.state.arrangement.tracks.is_empty(),
+        "Feeling Love is a full song"
+    );
 
     let mut rack = Rack::from_saved(&persist::SavedState::default());
     demo.load_into(&mut rack);
@@ -1472,17 +1265,6 @@ fn feeling_love_loads_as_a_five_machine_full_length_song() {
         !rack.devices()[1].clip_envelopes(10).is_empty(),
         "the drum clip envelope came back"
     );
-
-    let mut drum_rack = Rack::from_saved(&persist::SavedState::default());
-    drum_rack.add(DeviceKind::Drums).expect("room for drums");
-    drum_rack.select(1);
-    drum_rack.set_tempo_bpm(118.0);
-    assert_eq!(
-        demo::load_drum_bank(&mut drum_rack, 7),
-        Some("Feeling Love")
-    );
-    assert_eq!(drum_rack.tempo_bpm(), 118.0, "a drum bank keeps the tempo");
-    assert_eq!(*drum_rack.device().bank.get(0), demo.drums[0]);
 }
 
 #[test]
@@ -1491,7 +1273,10 @@ fn feeling_love_renders_full_length_audible_bars_without_clipping() {
         .into_iter()
         .find(|demo| demo.name == "Feeling Love")
         .expect("Feeling Love is the eighth demo");
-    assert!(demo.is_full_song(), "Feeling Love is an arranged song");
+    assert!(
+        !demo.state.arrangement.tracks.is_empty(),
+        "Feeling Love is an arranged song"
+    );
     let bars = demo.state.arrangement.end_bar() as usize;
     assert_eq!(bars, 160, "Feeling Love is a 160-bar song");
     let rendered = demo_render::render_song(&demo);
@@ -1554,7 +1339,10 @@ fn stay_loads_as_a_five_machine_funk_soul_song() {
         .nth(8)
         .expect("Stay is the ninth demo");
     assert_eq!(demo.name, "Stay");
-    assert!(demo.is_full_song(), "Stay is a full song");
+    assert!(
+        !demo.state.arrangement.tracks.is_empty(),
+        "Stay is a full song"
+    );
 
     let mut rack = Rack::from_saved(&persist::SavedState::default());
     demo.load_into(&mut rack);
@@ -1617,14 +1405,6 @@ fn stay_loads_as_a_five_machine_funk_soul_song() {
         !rack.devices()[3].clip_envelopes(1).is_empty(),
         "the Rhodes clip envelope came back"
     );
-
-    let mut drum_rack = Rack::from_saved(&persist::SavedState::default());
-    drum_rack.add(DeviceKind::Drums).expect("room for drums");
-    drum_rack.select(1);
-    drum_rack.set_tempo_bpm(118.0);
-    assert_eq!(demo::load_drum_bank(&mut drum_rack, 8), Some("Stay"));
-    assert_eq!(drum_rack.tempo_bpm(), 118.0, "a drum bank keeps the tempo");
-    assert_eq!(*drum_rack.device().bank.get(0), demo.drums[0]);
 }
 
 #[test]
@@ -1633,7 +1413,10 @@ fn stay_renders_full_length_audible_bars_without_clipping() {
         .into_iter()
         .find(|demo| demo.name == "Stay")
         .expect("Stay is the ninth demo");
-    assert!(demo.is_full_song(), "Stay is an arranged song");
+    assert!(
+        !demo.state.arrangement.tracks.is_empty(),
+        "Stay is an arranged song"
+    );
     let bars = demo.state.arrangement.end_bar() as usize;
     assert_eq!(bars, 96, "Stay is a 96-bar song");
     let rendered = demo_render::render_song(&demo);
@@ -1693,7 +1476,10 @@ fn bookem_loads_as_a_five_machine_atmospheric_dnb_song() {
         .nth(9)
         .expect("Bookem is the tenth demo");
     assert_eq!(demo.name, "Bookem");
-    assert!(demo.is_full_song(), "Bookem is a full song");
+    assert!(
+        !demo.state.arrangement.tracks.is_empty(),
+        "Bookem is a full song"
+    );
 
     let mut rack = Rack::from_saved(&persist::SavedState::default());
     demo.load_into(&mut rack);
@@ -1759,14 +1545,6 @@ fn bookem_loads_as_a_five_machine_atmospheric_dnb_song() {
         Some("dnb-174"),
         "the chopper asks for its factory break on load"
     );
-
-    let mut drum_rack = Rack::from_saved(&persist::SavedState::default());
-    drum_rack.add(DeviceKind::Drums).expect("room for drums");
-    drum_rack.select(1);
-    drum_rack.set_tempo_bpm(118.0);
-    assert_eq!(demo::load_drum_bank(&mut drum_rack, 9), Some("Bookem"));
-    assert_eq!(drum_rack.tempo_bpm(), 118.0, "a drum bank keeps the tempo");
-    assert_eq!(*drum_rack.device().bank.get(0), demo.drums[0]);
 }
 
 #[test]
@@ -1775,7 +1553,10 @@ fn bookem_renders_full_length_audible_bars_without_clipping() {
         .into_iter()
         .find(|demo| demo.name == "Bookem")
         .expect("Bookem is the tenth demo");
-    assert!(demo.is_full_song(), "Bookem is an arranged song");
+    assert!(
+        !demo.state.arrangement.tracks.is_empty(),
+        "Bookem is an arranged song"
+    );
     let bars = demo.state.arrangement.end_bar() as usize;
     assert_eq!(bars, 160, "Bookem is a 160-bar song");
     let rendered = demo_render::render_song(&demo);
@@ -1835,7 +1616,10 @@ fn tabla_trance_loads_as_a_six_machine_indian_fusion_song() {
         .nth(10)
         .expect("Tabla Trance is the eleventh demo");
     assert_eq!(demo.name, "Tabla Trance");
-    assert!(demo.is_full_song(), "Tabla Trance is a full song");
+    assert!(
+        !demo.state.arrangement.tracks.is_empty(),
+        "Tabla Trance is a full song"
+    );
 
     let mut rack = Rack::from_saved(&persist::SavedState::default());
     demo.load_into(&mut rack);
@@ -1909,17 +1693,6 @@ fn tabla_trance_loads_as_a_six_machine_indian_fusion_song() {
         Some("indian-slope"),
         "the chopper asks for its factory break on load"
     );
-
-    let mut drum_rack = Rack::from_saved(&persist::SavedState::default());
-    drum_rack.add(DeviceKind::Drums).expect("room for drums");
-    drum_rack.select(1);
-    drum_rack.set_tempo_bpm(118.0);
-    assert_eq!(
-        demo::load_drum_bank(&mut drum_rack, 10),
-        Some("Tabla Trance")
-    );
-    assert_eq!(drum_rack.tempo_bpm(), 118.0, "a drum bank keeps the tempo");
-    assert_eq!(*drum_rack.device().bank.get(0), demo.drums[0]);
 }
 
 #[test]
@@ -1928,7 +1701,10 @@ fn tabla_trance_renders_full_length_audible_bars_without_clipping() {
         .into_iter()
         .find(|demo| demo.name == "Tabla Trance")
         .expect("Tabla Trance is the eleventh demo");
-    assert!(demo.is_full_song(), "Tabla Trance is an arranged song");
+    assert!(
+        !demo.state.arrangement.tracks.is_empty(),
+        "Tabla Trance is an arranged song"
+    );
     let bars = demo.state.arrangement.end_bar() as usize;
     assert_eq!(bars, 128, "Tabla Trance is a 128-bar song");
     let rendered = demo_render::render_song(&demo);
@@ -1991,7 +1767,10 @@ fn italo_rave_loads_as_a_six_machine_italo_house_song() {
         .nth(11)
         .expect("Italo Rave is the twelfth demo");
     assert_eq!(demo.name, "Italo Rave");
-    assert!(demo.is_full_song(), "Italo Rave is a full song");
+    assert!(
+        !demo.state.arrangement.tracks.is_empty(),
+        "Italo Rave is a full song"
+    );
 
     let mut rack = Rack::from_saved(&persist::SavedState::default());
     demo.load_into(&mut rack);
@@ -2064,14 +1843,6 @@ fn italo_rave_loads_as_a_six_machine_italo_house_song() {
         !rack.devices()[5].clip_envelopes(0).is_empty(),
         "the lead clip envelope came back"
     );
-
-    let mut drum_rack = Rack::from_saved(&persist::SavedState::default());
-    drum_rack.add(DeviceKind::Drums).expect("room for drums");
-    drum_rack.select(1);
-    drum_rack.set_tempo_bpm(118.0);
-    assert_eq!(demo::load_drum_bank(&mut drum_rack, 11), Some("Italo Rave"));
-    assert_eq!(drum_rack.tempo_bpm(), 118.0, "a drum bank keeps the tempo");
-    assert_eq!(*drum_rack.device().bank.get(0), demo.drums[0]);
 }
 
 #[test]
@@ -2080,7 +1851,10 @@ fn italo_rave_renders_full_length_audible_bars_without_clipping() {
         .into_iter()
         .find(|demo| demo.name == "Italo Rave")
         .expect("Italo Rave is the twelfth demo");
-    assert!(demo.is_full_song(), "Italo Rave is an arranged song");
+    assert!(
+        !demo.state.arrangement.tracks.is_empty(),
+        "Italo Rave is an arranged song"
+    );
     let bars = demo.state.arrangement.end_bar() as usize;
     assert_eq!(bars, 128, "Italo Rave is a 128-bar song");
     let rendered = demo_render::render_song(&demo);
@@ -2143,7 +1917,10 @@ fn canon_in_d_loads_as_a_five_machine_classical_song() {
         .nth(12)
         .expect("Canon in D is the thirteenth demo");
     assert_eq!(demo.name, "Canon in D");
-    assert!(demo.is_full_song(), "Canon in D is a full song");
+    assert!(
+        !demo.state.arrangement.tracks.is_empty(),
+        "Canon in D is a full song"
+    );
 
     let mut rack = Rack::from_saved(&persist::SavedState::default());
     demo.load_into(&mut rack);
@@ -2206,14 +1983,6 @@ fn canon_in_d_loads_as_a_five_machine_classical_song() {
             "the {part} clip envelope came back"
         );
     }
-
-    let mut drum_rack = Rack::from_saved(&persist::SavedState::default());
-    drum_rack.add(DeviceKind::Drums).expect("room for drums");
-    drum_rack.select(1);
-    drum_rack.set_tempo_bpm(118.0);
-    assert_eq!(demo::load_drum_bank(&mut drum_rack, 12), Some("Canon in D"));
-    assert_eq!(drum_rack.tempo_bpm(), 118.0, "a drum bank keeps the tempo");
-    assert_eq!(*drum_rack.device().bank.get(0), demo.drums[0]);
 }
 
 #[test]
@@ -2222,7 +1991,10 @@ fn canon_in_d_renders_full_length_audible_bars_without_clipping() {
         .into_iter()
         .find(|demo| demo.name == "Canon in D")
         .expect("Canon in D is the thirteenth demo");
-    assert!(demo.is_full_song(), "Canon in D is an arranged song");
+    assert!(
+        !demo.state.arrangement.tracks.is_empty(),
+        "Canon in D is an arranged song"
+    );
     let bars = demo.state.arrangement.end_bar() as usize;
     assert_eq!(bars, 64, "Canon in D is a 64-bar song");
     let rendered = demo_render::render_song(&demo);
@@ -2282,7 +2054,10 @@ fn bristol_rain_loads_as_a_five_machine_trip_hop_song() {
         .nth(13)
         .expect("Bristol Rain is the fourteenth demo");
     assert_eq!(demo.name, "Bristol Rain");
-    assert!(demo.is_full_song(), "Bristol Rain is a full song");
+    assert!(
+        !demo.state.arrangement.tracks.is_empty(),
+        "Bristol Rain is a full song"
+    );
 
     let mut rack = Rack::from_saved(&persist::SavedState::default());
     demo.load_into(&mut rack);
@@ -2387,17 +2162,6 @@ fn bristol_rain_loads_as_a_five_machine_trip_hop_song() {
             "the {part} clip envelope came back"
         );
     }
-
-    let mut drum_rack = Rack::from_saved(&persist::SavedState::default());
-    drum_rack.add(DeviceKind::Drums).expect("room for drums");
-    drum_rack.select(1);
-    drum_rack.set_tempo_bpm(118.0);
-    assert_eq!(
-        demo::load_drum_bank(&mut drum_rack, 13),
-        Some("Bristol Rain")
-    );
-    assert_eq!(drum_rack.tempo_bpm(), 118.0, "a drum bank keeps the tempo");
-    assert_eq!(*drum_rack.device().bank.get(0), demo.drums[0]);
 }
 
 #[test]
@@ -2406,7 +2170,10 @@ fn bristol_rain_renders_full_length_audible_bars_without_clipping() {
         .into_iter()
         .find(|demo| demo.name == "Bristol Rain")
         .expect("Bristol Rain is the fourteenth demo");
-    assert!(demo.is_full_song(), "Bristol Rain is an arranged song");
+    assert!(
+        !demo.state.arrangement.tracks.is_empty(),
+        "Bristol Rain is an arranged song"
+    );
     let bars = demo.state.arrangement.end_bar() as usize;
     assert_eq!(bars, 96, "Bristol Rain is a 96-bar song");
     let rendered = demo_render::render_song(&demo);
@@ -2469,7 +2236,10 @@ fn velvet_soul_loads_as_a_six_machine_smooth_soul_song() {
         .nth(14)
         .expect("Velvet Soul is the fifteenth demo");
     assert_eq!(demo.name, "Velvet Soul");
-    assert!(demo.is_full_song(), "Velvet Soul is a full song");
+    assert!(
+        !demo.state.arrangement.tracks.is_empty(),
+        "Velvet Soul is a full song"
+    );
 
     let mut rack = Rack::from_saved(&persist::SavedState::default());
     demo.load_into(&mut rack);
@@ -2585,17 +2355,6 @@ fn velvet_soul_loads_as_a_six_machine_smooth_soul_song() {
             "the {part} clip envelope came back"
         );
     }
-
-    let mut drum_rack = Rack::from_saved(&persist::SavedState::default());
-    drum_rack.add(DeviceKind::Drums).expect("room for drums");
-    drum_rack.select(1);
-    drum_rack.set_tempo_bpm(118.0);
-    assert_eq!(
-        demo::load_drum_bank(&mut drum_rack, 14),
-        Some("Velvet Soul")
-    );
-    assert_eq!(drum_rack.tempo_bpm(), 118.0, "a drum bank keeps the tempo");
-    assert_eq!(*drum_rack.device().bank.get(0), demo.drums[0]);
 }
 
 #[test]
@@ -2604,7 +2363,10 @@ fn velvet_soul_renders_full_length_audible_bars_without_clipping() {
         .into_iter()
         .find(|demo| demo.name == "Velvet Soul")
         .expect("Velvet Soul is the fifteenth demo");
-    assert!(demo.is_full_song(), "Velvet Soul is an arranged song");
+    assert!(
+        !demo.state.arrangement.tracks.is_empty(),
+        "Velvet Soul is an arranged song"
+    );
     let bars = demo.state.arrangement.end_bar() as usize;
     assert_eq!(bars, 96, "Velvet Soul is a 96-bar song");
     let rendered = demo_render::render_song(&demo);
@@ -2667,7 +2429,10 @@ fn made_to_love_loads_as_a_six_machine_motown_song() {
         .nth(15)
         .expect("Made to Love is the sixteenth demo");
     assert_eq!(demo.name, "Made to Love");
-    assert!(demo.is_full_song(), "Made to Love is a full song");
+    assert!(
+        !demo.state.arrangement.tracks.is_empty(),
+        "Made to Love is a full song"
+    );
 
     let mut rack = Rack::from_saved(&persist::SavedState::default());
     demo.load_into(&mut rack);
@@ -2783,17 +2548,6 @@ fn made_to_love_loads_as_a_six_machine_motown_song() {
             "the {part} clip envelope came back"
         );
     }
-
-    let mut drum_rack = Rack::from_saved(&persist::SavedState::default());
-    drum_rack.add(DeviceKind::Drums).expect("room for drums");
-    drum_rack.select(1);
-    drum_rack.set_tempo_bpm(118.0);
-    assert_eq!(
-        demo::load_drum_bank(&mut drum_rack, 15),
-        Some("Made to Love")
-    );
-    assert_eq!(drum_rack.tempo_bpm(), 118.0, "a drum bank keeps the tempo");
-    assert_eq!(*drum_rack.device().bank.get(0), demo.drums[0]);
 }
 
 #[test]
@@ -2802,7 +2556,10 @@ fn made_to_love_renders_full_length_audible_bars_without_clipping() {
         .into_iter()
         .find(|demo| demo.name == "Made to Love")
         .expect("Made to Love is the sixteenth demo");
-    assert!(demo.is_full_song(), "Made to Love is an arranged song");
+    assert!(
+        !demo.state.arrangement.tracks.is_empty(),
+        "Made to Love is an arranged song"
+    );
     let bars = demo.state.arrangement.end_bar() as usize;
     assert_eq!(bars, 112, "Made to Love is a 112-bar song");
     let rendered = demo_render::render_song(&demo);
@@ -2861,7 +2618,7 @@ fn made_to_love_renders_full_length_audible_bars_without_clipping() {
 #[test]
 fn a_full_song_demo_renders_every_arranged_bar_audibly() {
     let demo = synthetic_full_song();
-    assert!(demo.is_full_song());
+    assert!(!demo.state.arrangement.tracks.is_empty());
     let bars = demo.state.arrangement.end_bar() as usize;
     let rendered = demo_render::render_song(&demo);
 
@@ -2893,7 +2650,7 @@ fn a_full_song_demo_renders_every_arranged_bar_audibly() {
 fn every_full_song_corgy_and_ceazy_device_seeds_the_resolved_preset_amp_env() {
     let mut corgy_checked = 0;
     let mut ceazy_checked = 0;
-    for demo in demo::songs().into_iter().filter(|demo| demo.is_full_song()) {
+    for demo in demo::songs() {
         let mut rack = Rack::from_saved(&persist::SavedState::default());
         demo.load_into(&mut rack);
         for device in rack.devices() {
@@ -2947,7 +2704,7 @@ fn every_full_song_corgy_and_ceazy_device_seeds_the_resolved_preset_amp_env() {
 #[test]
 fn a_full_song_with_a_chopper_renders_its_factory_break_audibly() {
     let demo = synthetic_chopper_song();
-    assert!(demo.is_full_song());
+    assert!(!demo.state.arrangement.tracks.is_empty());
     let rendered = demo_render::render_song(&demo);
 
     assert_eq!(rendered.per_pattern.len(), FULL_SONG_BARS as usize);

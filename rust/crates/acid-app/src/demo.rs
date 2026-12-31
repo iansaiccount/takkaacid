@@ -1,10 +1,8 @@
-//! The demo songs: the original demos still build as single-machine sketches, and the newer ones are full-rack
-//! arranged songs, built into the binary.
+//! The demo songs: all sixteen are full-rack arranged songs, built into the binary.
 //!
-//! A sketch is a bank of up to sixty-four one-bar patterns plus a patch — eight variations of a genre's line and the
-//! knobs that make it sound like that genre. A full song carries its own rack, mix, effects, banks, timeline and
-//! automation. Nothing here touches the disk: the demos cannot be overwritten, and the card never lists them among the
-//! player's own files.
+//! Each demo is a whole document — its machines, mix, effects, banks, timeline and automation — and
+//! loading one replaces the rack and timeline from any face. Nothing here touches the disk: the
+//! demos cannot be overwritten, and the card never lists them among the player's own files.
 //!
 //! Two of the acid lines are transcriptions of the published one-bar TB-303 references at
 //! `acidvoice.com/midi_pattern_tb_303_x0xb0x.htm` (patterns 07 and 19), moved into this pitch model; the blues, rock and
@@ -25,58 +23,15 @@ use crate::persist::{
     GlobalMix, Knobs, Mix, SAVE_VERSION, SavedClipEnvelopes, SavedDevice, SavedSlot, SavedState,
 };
 
-/// One demo: the name the card shows, the song it loads, and the drum machine's version of it.
+/// One demo: the name the card shows and the whole song it loads.
 pub struct Demo {
     pub name: &'static str,
     pub state: SavedState,
-    /// The drum machine's side of this variation: eight one-bar grooves in `A1`..`A8`, the drums this line plays over. The
-    /// grooves travel with the name, so a drum bank cannot be listed under a demo that has none, and a groove cannot outlive
-    /// the demo it was written for.
-    pub drums: [Pattern; 8],
-}
-
-/// Which loader a demo row asks for: a full-song rack/timeline, a sketch's single machine, or its drum bank.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub enum DemoRoute {
-    FullSong,
-    Device,
-    DrumBank,
 }
 
 impl Demo {
-    /// Whether this demo is a whole arranged rack rather than a single machine's sketch.
-    ///
-    /// A sketch carries one device and no arrangement; a full song carries its devices and its timeline, so having
-    /// tracks is the one fact that separates the two loads.
-    pub fn is_full_song(&self) -> bool {
-        !self.state.arrangement.tracks.is_empty()
-    }
-
-    /// How loading this demo's row routes, given the selected machine's kind.
-    ///
-    /// A full song always loads its whole rack and timeline, from any face; only a single-machine sketch asks the
-    /// device's kind, where a drum machine takes the sketch's drum bank and every other machine takes its line.
-    pub fn route(&self, kind: DeviceKind) -> DemoRoute {
-        if self.is_full_song() {
-            return DemoRoute::FullSong;
-        }
-        match kind {
-            DeviceKind::Drums => DemoRoute::DrumBank,
-            DeviceKind::Acid
-            | DeviceKind::Sampler
-            | DeviceKind::PolySampler
-            | DeviceKind::Fm
-            | DeviceKind::Junior
-            | DeviceKind::Texzy
-            | DeviceKind::Ceazy
-            | DeviceKind::Corgy
-            | DeviceKind::RePlayer
-            | DeviceKind::Chopper => DemoRoute::Device,
-        }
-    }
-
-    /// Load this demo's document into `rack` and select the timeline source, so PLAY runs the arrangement this full
-    /// song was written for rather than each device's selected bank slot.
+    /// Load this demo's document into `rack` and select the timeline source, so PLAY runs the arrangement this song
+    /// was written for rather than each device's selected bank slot.
     pub fn load_into(&self, rack: &mut crate::device::Rack) {
         rack.replace_from_saved(&self.state);
         rack.song_runtime()
@@ -106,18 +61,6 @@ pub fn songs() -> Vec<Demo> {
     ]
 }
 
-/// The drum side of every demo, in the demos' own order, as the bank a drum device loads from `DEMO BANKS`.
-///
-/// The names are [`songs`]' own — one list, not a second kept beside it — so the song a player hears and the groove it
-/// plays over cannot be renamed out from under each other, and the whole-rack document this phase leaves for later pairs
-/// them by name without a table to keep in step.
-pub fn drum_banks() -> Vec<(&'static str, PatternBank)> {
-    songs()
-        .into_iter()
-        .map(|demo| (demo.name, bank_of(&demo.drums)))
-        .collect()
-}
-
 /// Patterns as the bank a device loads: `A1` onward, and the rest of the bank empty.
 fn bank_of(patterns: &[Pattern]) -> PatternBank {
     let mut bank = PatternBank::new_empty();
@@ -125,42 +68,6 @@ fn bank_of(patterns: &[Pattern]) -> PatternBank {
         bank.replace(slot, *pattern);
     }
     bank
-}
-
-/// Put one of the demos' drum banks on a drum machine: its eight patterns into the device's bank and its shuffle on the
-/// device, while the rack's existing tempo stays where the player left it.
-///
-/// A bank is patterns for one machine — the kit, the knobs, the session's name and the global tempo are the player's —
-/// and shuffle is the device's own, so only the groove's feel travels with the bank. Answers the demo's name
-/// when `index` named one, which is what the status line says.
-/// The device has to be a drum machine: a bank of masks played by the 303 is silence, so `main` calls this from its
-/// `DeviceKind::Drums` arm and nowhere else.
-pub fn load_drum_bank(rack: &mut crate::device::Rack, index: usize) -> Option<&'static str> {
-    let demo = songs().into_iter().nth(index)?;
-    apply_drum_bank(rack, &demo);
-    Some(demo.name)
-}
-
-/// Put one demo's drum bank on the rack's selected drum machine: its eight patterns and its shuffle.
-fn apply_drum_bank(rack: &mut crate::device::Rack, demo: &Demo) {
-    let device = rack.device_mut();
-    device.load_bank(bank_of(&demo.drums));
-    // The shuffle is the device's own, like the 303's — a song sets it from the same field — and a drum machine is built
-    // at 0.0, so without this the blues demo arrives straight rather than as the shuffle it was written to be. A full
-    // song carries a drum machine of its own, whose shuffle is the one the grooves were written for; the sketches carry
-    // only the 303, so their first device's swing is still the answer.
-    device.state.swing.set(demo_drum_swing(&demo.state));
-}
-
-/// The shuffle a demo's drum grooves arrive with: the drum machine's own when the document has one, else the first
-/// device's.
-fn demo_drum_swing(state: &SavedState) -> f32 {
-    state
-        .devices
-        .iter()
-        .find(|device| matches!(DeviceKind::from_name(&device.kind), Some(DeviceKind::Drums)))
-        .or_else(|| state.devices.first())
-        .map_or(0.0, |device| device.swing)
 }
 
 /// What a first run opens on: the single-303 starter, already carrying the name a new song starts with.
@@ -385,12 +292,12 @@ fn slow_acid_drums() -> (Pattern, Pattern) {
     (groove, turnaround)
 }
 
-/// Slow Acid: a full-rack, 128-bar acid song at 118 BPM, built around the original sketch's saw line and 909
+/// Slow Acid: a full-rack, 128-bar acid song at 118 BPM, built around the original demo's saw line and 909
 /// groove over an `Am9 | Fmaj7 | Dm9 | Em7` four-bar cycle.
 fn slow_acid() -> Demo {
     const BPM: f32 = 118.0;
 
-    // ACID — SLOW ACID: the original sketch's line and fill stay in A1-A8 as the eight variations, while B1-B8
+    // ACID — SLOW ACID: the original demo's line and fill stay in A1-A8 as the eight variations, while B1-B8
     // add octave, slide, pickup and fill readings of the same A-minor figure.
     let (main, fill) = slow_acid_line();
     let slope_main = line(
@@ -671,8 +578,6 @@ fn slow_acid() -> Demo {
         sparse_break,
         ending_crash,
     ]);
-    let drums_sidecar: [Pattern; 8] = std::array::from_fn(|slot| drum_patterns[slot]);
-
     let eighth = position_of(Division::Eighth, &Division::ALL);
 
     // Devices, in timeline lane order. Both 303s get a Drive insert and feed both rack sends; the pad and keys
@@ -1668,7 +1573,6 @@ fn slow_acid() -> Demo {
     Demo {
         name: "Slow Acid",
         state,
-        drums: drums_sidecar,
     }
 }
 
@@ -2120,8 +2024,6 @@ fn hard_techno() -> Demo {
         long_breakdown_snare_roll,
         ending_crash,
     ]);
-    let drums_sidecar: [Pattern; 8] = std::array::from_fn(|slot| drum_patterns[slot]);
-
     let eighth = position_of(Division::Eighth, &Division::ALL);
 
     // Devices, in timeline lane order. Both 303s get Drive inserts and feed both rack sends; the drums
@@ -3247,7 +3149,6 @@ fn hard_techno() -> Demo {
     Demo {
         name: "Hard Techno Acid",
         state,
-        drums: drums_sidecar,
     }
 }
 
@@ -3859,8 +3760,6 @@ fn blues() -> Demo {
         organ_break_brush,
         ending_crash,
     ]);
-    let drums_sidecar: [Pattern; 8] = std::array::from_fn(|slot| drum_patterns[slot]);
-
     let eighth = position_of(Division::Eighth, &Division::ALL);
 
     // Devices, in lane order. Every device swings 0.35 so the whole band shares the shuffle.
@@ -4604,7 +4503,6 @@ fn blues() -> Demo {
     Demo {
         name: "Blues",
         state,
-        drums: drums_sidecar,
     }
 }
 
@@ -4819,8 +4717,6 @@ fn rock() -> Demo {
         solo_drive,
         ending_crash,
     ]);
-    let drums_sidecar: [Pattern; 8] = std::array::from_fn(|slot| drum_patterns[slot]);
-
     // Voicings for the six chords, each carrying exactly the chord's pitch classes.
     let em_low: &[(Pitch, i8)] = &[(Pitch::E, 2), (Pitch::G, 2), (Pitch::B, 2), (Pitch::E, 3)];
     let em_high: &[(Pitch, i8)] = &[(Pitch::E, 3), (Pitch::G, 3), (Pitch::B, 3)];
@@ -5909,7 +5805,6 @@ fn rock() -> Demo {
     Demo {
         name: "Rock",
         state,
-        drums: drums_sidecar,
     }
 }
 
@@ -6201,8 +6096,6 @@ fn funk() -> Demo {
         conga_fill,
         ending_crash,
     ]);
-    let drums_sidecar: [Pattern; 8] = std::array::from_fn(|slot| drum_patterns[slot]);
-
     // Voicings for the four chords, each carrying exactly the chord's pitch classes. Clav sits bright and percussive,
     // Rhodes warm and low, horns mid and brassy.
     let clav_voicings: [&[(Pitch, i8)]; 4] = [
@@ -7236,7 +7129,6 @@ fn funk() -> Demo {
     Demo {
         name: "Funk",
         state,
-        drums: drums_sidecar,
     }
 }
 
@@ -7447,8 +7339,6 @@ fn acid_jazz() -> Demo {
         crash_comp,
         ending_crash,
     ]);
-    let drums_sidecar: [Pattern; 8] = std::array::from_fn(|slot| drum_patterns[slot]);
-
     // Voicings for the eight-bar changes, each carrying exactly the bar's chord pitch classes. The piano sits around
     // middle C and the vibes an octave above; the turnaround Am9 is voiced differently from the opening Am9 so the
     // eight bank pairs are distinct.
@@ -8263,7 +8153,6 @@ fn acid_jazz() -> Demo {
     Demo {
         name: "Acid Jazz",
         state,
-        drums: drums_sidecar,
     }
 }
 
@@ -8654,8 +8543,6 @@ fn fast_acid() -> Demo {
         breakdown_roll,
         ending_crash,
     ]);
-    let drums_sidecar: [Pattern; 8] = std::array::from_fn(|slot| drum_patterns[slot]);
-
     // Voicings for the four-bar cycle, each carrying exactly the bar's chord pitch classes. The stabs sit high, the pad
     // an octave lower and the organ between them.
     let texzy_voicings: [&[(Pitch, i8)]; 4] = [
@@ -9453,7 +9340,6 @@ fn fast_acid() -> Demo {
     Demo {
         name: "Fast Acid",
         state,
-        drums: drums_sidecar,
     }
 }
 
@@ -9959,7 +9845,7 @@ fn feeling_love() -> Demo {
             (Drum::OpenHat, &[15], &[15]),
         ],
     );
-    let drums_sidecar = [
+    let mut drums = vec![
         intro_drums,
         build_drums,
         groove,
@@ -9969,7 +9855,6 @@ fn feeling_love() -> Demo {
         no_closed_hats,
         turnaround_drums,
     ];
-    let mut drums = drums_sidecar.to_vec();
     drums.extend([
         build_lift,
         build_roll,
@@ -11425,7 +11310,6 @@ fn feeling_love() -> Demo {
     Demo {
         name: "Feeling Love",
         state,
-        drums: drums_sidecar,
     }
 }
 
@@ -11564,7 +11448,7 @@ fn stay() -> Demo {
         (15, Pitch::E, 1, "s"),
     ]));
 
-    // DRUMS — FUNKY DRUMS: laid-back live-feel kit, sidecar first eight then lifts, half-time and ending patterns.
+    // DRUMS — FUNKY DRUMS: laid-back live-feel kit, the original first eight then lifts, half-time and ending patterns.
     let intro_drums = bar(
         Grid::Sixteenth,
         &[
@@ -11620,16 +11504,6 @@ fn stay() -> Demo {
             (Drum::HighTom, &[15], &[15]),
         ],
     );
-    let drums_sidecar = [
-        intro_drums,
-        main_groove,
-        verse_groove,
-        chorus_groove,
-        peak_groove,
-        thin_break,
-        build_roll,
-        turnaround,
-    ];
     let build_lift = also(
         main_groove,
         Drum::Shaker,
@@ -11705,7 +11579,16 @@ fn stay() -> Demo {
             (Drum::OpenHat, &[15], &[15]),
         ],
     );
-    let mut drums = drums_sidecar.to_vec();
+    let mut drums = vec![
+        intro_drums,
+        main_groove,
+        verse_groove,
+        chorus_groove,
+        peak_groove,
+        thin_break,
+        build_roll,
+        turnaround,
+    ];
     drums.extend([
         build_lift,
         chorus_alt,
@@ -12777,7 +12660,6 @@ fn stay() -> Demo {
     Demo {
         name: "Stay",
         state,
-        drums: drums_sidecar,
     }
 }
 
@@ -13300,103 +13182,6 @@ fn bookem() -> Demo {
             (12, Pitch::B, 4, 2, 92, false),
             (14, Pitch::A, 4, 2, 96, false),
         ]),
-    ];
-
-    // The drum-side pair: every demo carries eight grooves even when its rack has no drum machine. These are the
-    // rolling DnB kit readings the drum machine offers under Bookem.
-    let dnb_intro = bar(
-        Grid::Sixteenth,
-        &[
-            (Drum::Kick, &[0, 10], &[0]),
-            (Drum::Rim, &[4, 12], &[12]),
-            (Drum::ClosedHat, &[2, 6, 10, 14], &[6, 14]),
-        ],
-    );
-    let dnb_groove = bar(
-        Grid::Sixteenth,
-        &[
-            (Drum::Kick, &[0, 6, 10], &[0]),
-            (Drum::Snare, &[4, 12], &[12]),
-            (
-                Drum::ClosedHat,
-                &[0, 2, 3, 5, 6, 7, 8, 10, 11, 13, 14, 15],
-                &[3, 7, 11, 15],
-            ),
-            (Drum::OpenHat, &[6, 14], &[14]),
-        ],
-    );
-    let dnb_rolling = bar(
-        Grid::Sixteenth,
-        &[
-            (Drum::Kick, &[0, 3, 8, 11], &[0, 8]),
-            (Drum::Snare, &[4, 12], &[12]),
-            (
-                Drum::ClosedHat,
-                &[1, 2, 5, 6, 7, 9, 10, 13, 14, 15],
-                &[2, 6, 10, 14],
-            ),
-            (Drum::OpenHat, &[15], &[15]),
-        ],
-    );
-    let dnb_half_time = bar(
-        Grid::Sixteenth,
-        &[
-            (Drum::Kick, &[0, 8], &[0, 8]),
-            (Drum::Snare, &[8], &[8]),
-            (Drum::ClosedHat, &[2, 6, 10, 14], &[6, 14]),
-            (Drum::Shaker, &[4, 12], &[]),
-        ],
-    );
-    let dnb_stutter = bar(
-        Grid::Sixteenth,
-        &[
-            (Drum::Kick, &[0, 2, 8, 10], &[0, 8]),
-            (Drum::Snare, &[4, 12], &[12]),
-            (
-                Drum::ClosedHat,
-                &[0, 1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 13],
-                &[3, 11],
-            ),
-            (Drum::Ride, &[14, 15], &[15]),
-        ],
-    );
-    let dnb_sparse = bar(
-        Grid::Sixteenth,
-        &[
-            (Drum::Shaker, &[2, 6, 10, 14], &[14]),
-            (Drum::Rim, &[4, 12], &[12]),
-            (Drum::ClosedHat, &[8], &[]),
-        ],
-    );
-    let dnb_roll = bar(
-        Grid::Sixteenth,
-        &[
-            (Drum::Kick, &[0, 4, 8], &[0, 8]),
-            (Drum::Snare, &[4, 12, 13, 14, 15], &[12, 14]),
-            (Drum::ClosedHat, &[0, 2, 6, 10], &[2, 6]),
-            (Drum::LowTom, &[14], &[]),
-        ],
-    );
-    let dnb_turnaround = bar(
-        Grid::Sixteenth,
-        &[
-            (Drum::Kick, &[0, 8], &[0]),
-            (Drum::Snare, &[4, 12], &[12]),
-            (Drum::ClosedHat, &[0, 2, 4, 6], &[2, 6]),
-            (Drum::LowTom, &[12, 13], &[12]),
-            (Drum::MidTom, &[14], &[14]),
-            (Drum::HighTom, &[15], &[15]),
-        ],
-    );
-    let drums_sidecar = [
-        dnb_intro,
-        dnb_groove,
-        dnb_rolling,
-        dnb_half_time,
-        dnb_stutter,
-        dnb_sparse,
-        dnb_roll,
-        dnb_turnaround,
     ];
 
     // The 160-bar form, section by section: Intro 0-7, Groove 1 8-23, Build 1 24-31, Chorus/Drop 1 32-47,
@@ -14582,7 +14367,6 @@ fn bookem() -> Demo {
     Demo {
         name: "Bookem",
         state,
-        drums: drums_sidecar,
     }
 }
 
@@ -15438,105 +15222,6 @@ fn tabla_trance() -> Demo {
             (15, 13),
         ]),
         slice_bar(&[(0, 0), (6, 8), (12, 12), (15, 15)]),
-    ];
-
-    // The drum-side pair: every demo carries eight grooves even when its rack has no drum machine. These are the
-    // Indian percussion kit readings the drum machine offers under Tabla Trance, built from the conga, clave and shaker
-    // slots alongside the kit's kick and snare.
-    let indian_intro = bar(
-        Grid::Sixteenth,
-        &[
-            (Drum::Clave, &[0, 6, 12], &[0]),
-            (Drum::Shaker, &[2, 6, 10, 14], &[10]),
-            (Drum::LowConga, &[8], &[]),
-        ],
-    );
-    let indian_groove = bar(
-        Grid::Sixteenth,
-        &[
-            (Drum::Kick, &[0, 8], &[0]),
-            (Drum::Snare, &[4, 12], &[12]),
-            (Drum::LowConga, &[2, 7, 10], &[7]),
-            (Drum::HighConga, &[3, 5, 11, 14], &[5, 14]),
-            (Drum::Clave, &[0, 6, 12], &[12]),
-            (Drum::Shaker, &[1, 5, 9, 13], &[9]),
-        ],
-    );
-    let indian_sync = bar(
-        Grid::Sixteenth,
-        &[
-            (Drum::Kick, &[0, 6, 10], &[0, 10]),
-            (Drum::Rim, &[4, 12], &[12]),
-            (Drum::LowConga, &[1, 3, 8, 13], &[3, 13]),
-            (Drum::HighConga, &[2, 5, 7, 11, 15], &[7, 15]),
-            (Drum::Clave, &[4, 9, 14], &[9]),
-        ],
-    );
-    let indian_half_time = bar(
-        Grid::Sixteenth,
-        &[
-            (Drum::Kick, &[0, 8], &[0, 8]),
-            (Drum::Snare, &[8], &[8]),
-            (Drum::LowConga, &[4, 12], &[12]),
-            (Drum::Shaker, &[2, 6, 10, 14], &[6, 14]),
-            (Drum::Clave, &[15], &[]),
-        ],
-    );
-    let indian_roll = bar(
-        Grid::Sixteenth,
-        &[
-            (Drum::Kick, &[0, 4, 8], &[0, 8]),
-            (Drum::LowConga, &[8, 9, 10, 11, 12], &[8, 10]),
-            (Drum::HighConga, &[12, 13, 14, 15], &[14]),
-            (Drum::LowTom, &[14], &[]),
-            (Drum::MidTom, &[15], &[15]),
-            (Drum::Clave, &[0, 6], &[6]),
-        ],
-    );
-    let indian_sparse = bar(
-        Grid::Sixteenth,
-        &[
-            (Drum::Shaker, &[2, 6, 10, 14], &[14]),
-            (Drum::Clave, &[4, 12], &[12]),
-            (Drum::LowConga, &[0, 8], &[0]),
-        ],
-    );
-    let indian_build = bar(
-        Grid::Sixteenth,
-        &[
-            (Drum::Kick, &[0, 4, 8, 12], &[0, 8]),
-            (Drum::Snare, &[4, 12, 13, 14, 15], &[12, 14]),
-            (
-                Drum::LowConga,
-                &[0, 2, 4, 6, 8, 10, 12, 14],
-                &[2, 6, 10, 14],
-            ),
-            (Drum::HighConga, &[1, 3, 5, 7, 9, 11, 13, 15], &[3, 7, 11]),
-            (Drum::Clave, &[0, 8], &[8]),
-        ],
-    );
-    let indian_turnaround = bar(
-        Grid::Sixteenth,
-        &[
-            (Drum::Crash, &[0], &[0]),
-            (Drum::Kick, &[0, 8], &[0]),
-            (Drum::Snare, &[4, 12], &[12]),
-            (Drum::LowConga, &[10, 11], &[10]),
-            (Drum::HighConga, &[13, 14], &[14]),
-            (Drum::LowTom, &[14], &[]),
-            (Drum::MidTom, &[15], &[15]),
-            (Drum::HighTom, &[13], &[]),
-        ],
-    );
-    let drums_sidecar = [
-        indian_intro,
-        indian_groove,
-        indian_sync,
-        indian_half_time,
-        indian_roll,
-        indian_sparse,
-        indian_build,
-        indian_turnaround,
     ];
 
     // The 128-bar form, section by section: Intro 0-7, Groove 1 8-23, Build 1 24-31, Chorus/Drop 1 32-47,
@@ -16693,7 +16378,6 @@ fn tabla_trance() -> Demo {
     Demo {
         name: "Tabla Trance",
         state,
-        drums: drums_sidecar,
     }
 }
 
@@ -16799,16 +16483,6 @@ fn italo_rave() -> Demo {
             (Drum::HighTom, &[15], &[15]),
         ],
     );
-    let drums_sidecar = [
-        rave_four,
-        rave_snare,
-        rave_clap_snare,
-        rave_hat_lift,
-        rave_ride,
-        rave_half_time,
-        rave_build_roll,
-        rave_turnaround,
-    ];
     let rave_hats_only = bar(
         Grid::Sixteenth,
         &[
@@ -16906,7 +16580,16 @@ fn italo_rave() -> Demo {
             (Drum::HighTom, &[15], &[15]),
         ],
     );
-    let mut drums = drums_sidecar.to_vec();
+    let mut drums = vec![
+        rave_four,
+        rave_snare,
+        rave_clap_snare,
+        rave_hat_lift,
+        rave_ride,
+        rave_half_time,
+        rave_build_roll,
+        rave_turnaround,
+    ];
     drums.extend([
         rave_hats_only,
         rave_crash,
@@ -18917,7 +18600,6 @@ fn italo_rave() -> Demo {
     Demo {
         name: "Italo Rave",
         state,
-        drums: drums_sidecar,
     }
 }
 
@@ -18930,87 +18612,6 @@ fn italo_rave() -> Demo {
 /// file or other external asset is used.
 fn canon_in_d() -> Demo {
     const BPM: f32 = 72.0;
-
-    // The drum machine's side of the demo: eight one-bar chamber figures (soft toms, rim, shaker and clave) for a
-    // player who loads the demo's bank onto a drum machine. The rack itself has no drum machine.
-    let chamber_pulse = bar(
-        Grid::Sixteenth,
-        &[
-            (Drum::LowTom, &[0, 8], &[0]),
-            (Drum::Shaker, &[4, 12], &[4]),
-        ],
-    );
-    let chamber_walk = bar(
-        Grid::Sixteenth,
-        &[
-            (Drum::LowTom, &[0, 4, 8, 12], &[0, 8]),
-            (Drum::Shaker, &[2, 6, 10, 14], &[6, 14]),
-            (Drum::Rim, &[12], &[12]),
-        ],
-    );
-    let chamber_answer = bar(
-        Grid::Sixteenth,
-        &[
-            (Drum::LowTom, &[0, 8], &[0]),
-            (Drum::MidTom, &[6, 14], &[14]),
-            (Drum::Shaker, &[2, 6, 10, 14], &[10]),
-        ],
-    );
-    let chamber_march = bar(
-        Grid::Sixteenth,
-        &[
-            (Drum::LowTom, &[0, 4, 8, 12], &[0, 8]),
-            (Drum::MidTom, &[10], &[]),
-            (Drum::HighTom, &[15], &[15]),
-            (Drum::Clave, &[0, 8], &[0]),
-        ],
-    );
-    let chamber_roll = bar(
-        Grid::Sixteenth,
-        &[
-            (Drum::LowTom, &[0, 8], &[0]),
-            (Drum::MidTom, &[14, 15], &[15]),
-            (Drum::Shaker, &[1, 3, 5, 7, 9, 11, 13], &[7]),
-            (Drum::Rim, &[4, 12], &[12]),
-        ],
-    );
-    let chamber_light = bar(
-        Grid::Sixteenth,
-        &[
-            (Drum::LowTom, &[0], &[0]),
-            (Drum::Shaker, &[2, 6, 10, 14], &[2, 10]),
-            (Drum::ClosedHat, &[4, 12], &[]),
-        ],
-    );
-    let chamber_full = bar(
-        Grid::Sixteenth,
-        &[
-            (Drum::LowTom, &[0, 4, 8, 12], &[0, 8]),
-            (Drum::MidTom, &[6, 14], &[6, 14]),
-            (Drum::Shaker, &[0, 2, 4, 6, 8, 10, 12, 14], &[0, 4, 8, 12]),
-            (Drum::Clave, &[4, 12], &[12]),
-        ],
-    );
-    let chamber_cadence = bar(
-        Grid::Sixteenth,
-        &[
-            (Drum::LowTom, &[0, 8], &[0, 8]),
-            (Drum::MidTom, &[6], &[]),
-            (Drum::HighTom, &[14], &[14]),
-            (Drum::Rim, &[4, 12], &[12]),
-            (Drum::Shaker, &[2, 6, 10], &[2, 10]),
-        ],
-    );
-    let drums_sidecar = [
-        chamber_pulse,
-        chamber_walk,
-        chamber_answer,
-        chamber_march,
-        chamber_roll,
-        chamber_light,
-        chamber_full,
-        chamber_cadence,
-    ];
 
     // CORGY — SOLO PIANO: eighth-note broken-chord accompaniment (slots 0-7) and flowing sixteenth arpeggios
     // (slots 8-15), one voicing for each of the eight bars of the progression. The repeated D and G bars carry
@@ -20193,7 +19794,6 @@ fn canon_in_d() -> Demo {
     Demo {
         name: "Canon in D",
         state,
-        drums: drums_sidecar,
     }
 }
 
@@ -20203,93 +19803,6 @@ fn canon_in_d() -> Demo {
 /// Every pattern is original material written here; no recording, lyric, MIDI file or other external asset is used.
 fn bristol_rain() -> Demo {
     const BPM: f32 = 84.0;
-
-    // The drum machine's side of the demo: eight one-bar dusty half-time trip-hop grooves for `DEMO BANKS`. The rack
-    // itself has no drum machine; its drums are the CHOPPER's chopped break.
-    let dusty_kick = bar(
-        Grid::Sixteenth,
-        &[
-            (Drum::Kick, &[0, 8], &[0]),
-            (Drum::Snare, &[4, 12], &[12]),
-            (Drum::ClosedHat, &[2, 6, 10, 14], &[2, 10]),
-        ],
-    );
-    let dusty_ghost = bar(
-        Grid::Sixteenth,
-        &[
-            (Drum::Kick, &[0, 8], &[0]),
-            (Drum::Snare, &[4, 12], &[12]),
-            (Drum::Rim, &[7, 15], &[15]),
-            (Drum::ClosedHat, &[2, 6, 10, 14], &[6, 14]),
-            (Drum::Shaker, &[3, 11], &[11]),
-        ],
-    );
-    let dusty_late = bar(
-        Grid::Sixteenth,
-        &[
-            (Drum::Kick, &[0, 6], &[0]),
-            (Drum::Snare, &[4, 12], &[12]),
-            (Drum::ClosedHat, &[2, 6, 10, 14], &[10]),
-            (Drum::Shaker, &[1, 5, 9, 13], &[5, 13]),
-        ],
-    );
-    let dusty_shuffle = bar(
-        Grid::Sixteenth,
-        &[
-            (Drum::Kick, &[0, 3, 8], &[0, 8]),
-            (Drum::Snare, &[4, 12], &[12]),
-            (Drum::ClosedHat, &[2, 5, 7, 10, 14], &[5, 14]),
-            (Drum::Rim, &[11], &[11]),
-        ],
-    );
-    let dusty_roll = bar(
-        Grid::Sixteenth,
-        &[
-            (Drum::Kick, &[0, 8], &[0]),
-            (Drum::Snare, &[4, 12, 14, 15], &[12, 15]),
-            (Drum::ClosedHat, &[2, 6, 10], &[6]),
-            (Drum::LowTom, &[13], &[13]),
-        ],
-    );
-    let dusty_break = bar(
-        Grid::Sixteenth,
-        &[
-            (Drum::Kick, &[0], &[0]),
-            (Drum::Snare, &[8], &[8]),
-            (Drum::ClosedHat, &[2, 4, 6, 10, 12, 14], &[6, 14]),
-            (Drum::Shaker, &[1, 3, 5, 7, 9, 11, 13, 15], &[15]),
-        ],
-    );
-    let dusty_drop = bar(
-        Grid::Sixteenth,
-        &[
-            (Drum::Kick, &[0, 8], &[0]),
-            (Drum::Clave, &[4, 12], &[12]),
-            (Drum::ClosedHat, &[2, 6, 10, 14], &[2, 10]),
-            (Drum::LowConga, &[6, 14], &[14]),
-        ],
-    );
-    let dusty_turn = bar(
-        Grid::Sixteenth,
-        &[
-            (Drum::Kick, &[0, 8], &[0]),
-            (Drum::Snare, &[4, 12, 13, 14, 15], &[12, 14]),
-            (Drum::HighTom, &[14], &[14]),
-            (Drum::MidTom, &[15], &[15]),
-            (Drum::ClosedHat, &[2, 6, 10], &[6]),
-            (Drum::OpenHat, &[11], &[11]),
-        ],
-    );
-    let drums_sidecar = [
-        dusty_kick,
-        dusty_ghost,
-        dusty_late,
-        dusty_shuffle,
-        dusty_roll,
-        dusty_break,
-        dusty_drop,
-        dusty_turn,
-    ];
 
     // CHOPPER — DUSTY BREAKS: the factory `boom-bap-86` Hip-Hop break sliced by the sixteenth grid and edited by
     // slice note. Slots 0-7 are the boom-bap grooves and fills; slots 8-15 are sparse intros, breakdown drops, builds
@@ -21569,7 +21082,6 @@ fn bristol_rain() -> Demo {
     Demo {
         name: "Bristol Rain",
         state,
-        drums: drums_sidecar,
     }
 }
 
@@ -21581,9 +21093,9 @@ fn bristol_rain() -> Demo {
 fn velvet_soul() -> Demo {
     const BPM: f32 = 105.0;
 
-    // DRUMS — SOUL DRUMS: a laid-back live-feel soul kit (`Acoustic`). Slots 0-7 are the `DEMO BANKS` sidecar: intro,
-    // main groove, verse, chorus, lift, break, fill and turnaround. Slots 8-15 are the chorus ride, half-time bridge,
-    // build, peak, strings-feature breakdown, outro and the closing crash.
+    // DRUMS — SOUL DRUMS: a laid-back live-feel soul kit (`Acoustic`). Slots 0-7 are the original eight: intro, main
+    // groove, verse, chorus, lift, break, fill and turnaround. Slots 8-15 are the chorus ride, half-time bridge, build,
+    // peak, strings-feature breakdown, outro and the closing crash.
     let soul_intro = bar(
         Grid::Sixteenth,
         &[
@@ -21664,16 +21176,6 @@ fn velvet_soul() -> Demo {
             (Drum::MidTom, &[15], &[15]),
         ],
     );
-    let drums_sidecar = [
-        soul_intro,
-        soul_main,
-        soul_verse,
-        soul_chorus,
-        soul_lift,
-        soul_break,
-        soul_fill,
-        soul_turn,
-    ];
     let soul_ride = bar(
         Grid::Sixteenth,
         &[
@@ -23261,7 +22763,6 @@ fn velvet_soul() -> Demo {
     Demo {
         name: "Velvet Soul",
         state,
-        drums: drums_sidecar,
     }
 }
 
@@ -23274,9 +22775,9 @@ fn velvet_soul() -> Demo {
 fn made_to_love() -> Demo {
     const BPM: f32 = 124.0;
 
-    // DRUMS — MOTOWN DRUMS: a bright, driving acoustic kit (`Acoustic`). Slots 0-7 are the `DEMO BANKS` sidecar: intro,
-    // main groove, verse, chorus, pre-chorus lift, break, fill and turnaround. Slots 8-15 are the chorus ride, driving
-    // build, peak chorus, horn-break groove, build roll, peak fill, outro and the closing crash.
+    // DRUMS — MOTOWN DRUMS: a bright, driving acoustic kit (`Acoustic`). Slots 0-7 are the original eight: intro, main
+    // groove, verse, chorus, pre-chorus lift, break, fill and turnaround. Slots 8-15 are the chorus ride, driving build,
+    // peak chorus, horn-break groove, build roll, peak fill, outro and the closing crash.
     let motown_intro = bar(
         Grid::Sixteenth,
         &[
@@ -23386,16 +22887,6 @@ fn made_to_love() -> Demo {
             (Drum::OpenHat, &[7], &[7]),
         ],
     );
-    let drums_sidecar = [
-        motown_intro,
-        motown_main,
-        motown_verse,
-        motown_chorus,
-        motown_lift,
-        motown_break,
-        motown_fill,
-        motown_turn,
-    ];
     let motown_ride = bar(
         Grid::Sixteenth,
         &[
@@ -25025,7 +24516,6 @@ fn made_to_love() -> Demo {
     Demo {
         name: "Made to Love",
         state,
-        drums: drums_sidecar,
     }
 }
 
@@ -25033,7 +24523,6 @@ fn made_to_love() -> Demo {
 mod tests {
     use super::*;
     use crate::device::Rack;
-    use crate::persist::SavedDevice;
     use acid_core::bank::TOTAL_PATTERNS;
     use acid_core::pitch::{NOTE_HIGH, NOTE_LOW, step_midi};
     use acid_core::timing::{MAX_BPM, MIN_BPM};
@@ -25162,7 +24651,7 @@ mod tests {
     }
 
     #[test]
-    fn every_demo_is_a_line_and_a_drum_bank() {
+    fn every_demo_starts_from_its_own_line() {
         let firsts: Vec<Pattern> = songs()
             .iter()
             .map(|demo| *demo.state.devices[0].bank.get(0))
@@ -25230,42 +24719,96 @@ mod tests {
     }
 
     #[test]
-    fn the_nine_newer_songs_are_full_racks() {
+    fn all_sixteen_demos_are_full_racks() {
         let demos = songs();
         assert_eq!(demos.len(), 16, "the sixteen demos");
         assert_eq!(demos[7].name, "Feeling Love");
-        assert!(demos[7].is_full_song());
-        assert_eq!(demos[8].name, "Stay");
-        assert!(demos[8].is_full_song());
-        assert_eq!(demos[9].name, "Bookem");
-        assert!(demos[9].is_full_song());
-        assert_eq!(demos[10].name, "Tabla Trance");
-        assert!(demos[10].is_full_song());
-        assert_eq!(demos[11].name, "Italo Rave");
-        assert!(demos[11].is_full_song());
-        assert_eq!(demos[12].name, "Canon in D");
-        assert!(demos[12].is_full_song());
-        assert_eq!(demos[13].name, "Bristol Rain");
-        assert!(demos[13].is_full_song());
-        assert_eq!(demos[14].name, "Velvet Soul");
-        assert!(demos[14].is_full_song());
         assert_eq!(demos[15].name, "Made to Love");
-        assert!(demos[15].is_full_song());
-        // A state with a timeline track is a full song even before Feeling Love exists.
-        let mut state = SavedState::default();
-        state
-            .arrangement
-            .tracks
-            .push(crate::arrangement::TrackArrangement {
-                device: 1,
-                ..Default::default()
-            });
-        let demo = Demo {
-            name: "Synthetic full song",
-            state,
-            drums: std::array::from_fn(|_| Pattern::empty()),
-        };
-        assert!(demo.is_full_song());
+        for demo in &demos {
+            assert_eq!(
+                demo.state.devices.len(),
+                demo.state.arrangement.tracks.len(),
+                "{} has a timeline lane for every machine",
+                demo.name
+            );
+            assert!(
+                demo.state.arrangement.end_bar() > 0,
+                "{} has no arrangement",
+                demo.name
+            );
+            for track in &demo.state.arrangement.tracks {
+                assert!(
+                    !track.automation.is_empty(),
+                    "{} lane {} has no automation",
+                    demo.name,
+                    track.device
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn every_demo_loads_its_whole_rack_and_timeline() {
+        for demo in songs() {
+            let mut rack = Rack::from_saved(&SavedState::default());
+            demo.load_into(&mut rack);
+            assert_eq!(
+                rack.devices().len(),
+                demo.state.devices.len(),
+                "{} did not load its whole rack",
+                demo.name
+            );
+            for (live, saved) in rack.devices().iter().zip(&demo.state.devices) {
+                assert_eq!(live.number, saved.number, "{} device number", demo.name);
+                assert_eq!(live.name, saved.name, "{} device name", demo.name);
+                assert_eq!(
+                    Some(live.kind()),
+                    DeviceKind::from_name(&saved.kind),
+                    "{} device kind",
+                    demo.name
+                );
+            }
+            assert_eq!(
+                rack.arrangement().tracks.len(),
+                demo.state.arrangement.tracks.len(),
+                "{} did not load its whole timeline",
+                demo.name
+            );
+            for track in &rack.arrangement().tracks {
+                assert!(
+                    !track.automation.is_empty(),
+                    "{} lane {} has no automation after load",
+                    demo.name,
+                    track.device
+                );
+            }
+            assert!(
+                rack.arrangement().end_bar() > 0,
+                "{} loaded without an arrangement",
+                demo.name
+            );
+            assert_eq!(
+                rack.song_runtime().source(),
+                crate::song::PlaybackSource::Song,
+                "{} does not run its timeline",
+                demo.name
+            );
+            let global = rack.global_arc();
+            assert_eq!(
+                global.slots[0].kind(),
+                EffectKind::Reverb,
+                "{} rack reverb slot",
+                demo.name
+            );
+            assert!(global.slots[0].is_on(), "{} rack reverb is off", demo.name);
+            assert_eq!(
+                global.slots[1].kind(),
+                EffectKind::Delay,
+                "{} rack delay slot",
+                demo.name
+            );
+            assert!(global.slots[1].is_on(), "{} rack delay is off", demo.name);
+        }
     }
 
     #[test]
@@ -25346,11 +24889,6 @@ mod tests {
             .map(|track| track.device)
             .collect();
         assert_eq!(lanes, vec![1, 2, 3, 4, 5]);
-        assert_eq!(
-            demo.drums,
-            drum_variations(slow_acid_drums().0, slow_acid_drums().1),
-            "the temporary drum side carries the original eight Slow Acid grooves"
-        );
     }
 
     #[test]
@@ -25423,11 +24961,6 @@ mod tests {
                 *original,
                 "Slow Acid drums A{} is the original groove variation",
                 slot + 1
-            );
-            assert_eq!(
-                demo.drums[slot],
-                *drum_device.bank.get(slot),
-                "the demo's drum side is the first eight patterns of its Drums device"
             );
         }
     }
@@ -26110,11 +25643,6 @@ mod tests {
             .map(|track| track.device)
             .collect();
         assert_eq!(lanes, vec![1, 2, 3, 4, 5, 6]);
-        assert_eq!(
-            demo.drums,
-            drum_variations(hard_techno_drums().0, hard_techno_drums().1),
-            "the temporary drum side carries the original eight Hard Techno Acid grooves"
-        );
     }
 
     #[test]
@@ -26187,11 +25715,6 @@ mod tests {
                 *original,
                 "Hard Techno Acid drums A{} is the original groove variation",
                 slot + 1
-            );
-            assert_eq!(
-                demo.drums[slot],
-                *drum_device.bank.get(slot),
-                "the demo's drum side is the first eight patterns of its Drums device"
             );
         }
     }
@@ -26935,11 +26458,6 @@ mod tests {
             .map(|track| track.device)
             .collect();
         assert_eq!(lanes, vec![1, 2, 3, 4, 5, 6]);
-        assert_eq!(
-            demo.drums,
-            drum_variations(blues_drums().0, blues_drums().1),
-            "the temporary drum side carries the original eight Blues grooves"
-        );
     }
 
     #[test]
@@ -27012,11 +26530,6 @@ mod tests {
                 *original,
                 "Blues drums A{} is the original groove variation",
                 slot + 1
-            );
-            assert_eq!(
-                demo.drums[slot],
-                *drum_device.bank.get(slot),
-                "the demo's drum side is the first eight patterns of its Drums device"
             );
         }
     }
@@ -27690,11 +27203,6 @@ mod tests {
             .map(|track| track.device)
             .collect();
         assert_eq!(lanes, vec![1, 2, 3, 4, 5, 6]);
-        assert_eq!(
-            demo.drums,
-            drum_variations(rock_drums().0, rock_drums().1),
-            "the temporary drum side carries the original eight Rock grooves"
-        );
     }
 
     #[test]
@@ -27767,11 +27275,6 @@ mod tests {
                 *original,
                 "Rock drums A{} is the original groove variation",
                 slot + 1
-            );
-            assert_eq!(
-                demo.drums[slot],
-                *drum_device.bank.get(slot),
-                "the demo's drum side is the first eight patterns of its Drums device"
             );
         }
     }
@@ -28486,11 +27989,6 @@ mod tests {
             .map(|track| track.device)
             .collect();
         assert_eq!(lanes, vec![1, 2, 3, 4, 5, 6]);
-        assert_eq!(
-            demo.drums,
-            drum_variations(funk_drums().0, funk_drums().1),
-            "the temporary drum side carries the original eight Funk grooves"
-        );
     }
 
     #[test]
@@ -28563,11 +28061,6 @@ mod tests {
                 *original,
                 "Funk drums A{} is the original groove variation",
                 slot + 1
-            );
-            assert_eq!(
-                demo.drums[slot],
-                *drum_device.bank.get(slot),
-                "the demo's drum side is the first eight patterns of its Drums device"
             );
         }
     }
@@ -29278,11 +28771,6 @@ mod tests {
             .map(|track| track.device)
             .collect();
         assert_eq!(lanes, vec![1, 2, 3, 4, 5, 6]);
-        assert_eq!(
-            demo.drums,
-            drum_variations(acid_jazz_drums().0, acid_jazz_drums().1),
-            "the temporary drum side carries the original eight Acid Jazz grooves"
-        );
     }
 
     #[test]
@@ -29362,11 +28850,6 @@ mod tests {
                 *original,
                 "Acid Jazz drums A{} is the original groove variation",
                 slot + 1
-            );
-            assert_eq!(
-                demo.drums[slot],
-                *drum_device.bank.get(slot),
-                "the demo's drum side is the first eight patterns of its Drums device"
             );
         }
     }
@@ -30050,11 +29533,6 @@ mod tests {
             .map(|track| track.device)
             .collect();
         assert_eq!(lanes, vec![1, 2, 3, 4, 5, 6]);
-        assert_eq!(
-            demo.drums,
-            drum_variations(fast_acid_drums().0, fast_acid_drums().1),
-            "the temporary drum side carries the original eight Fast Acid grooves"
-        );
     }
 
     #[test]
@@ -30134,11 +29612,6 @@ mod tests {
                 *original,
                 "Fast Acid drums A{} is the original groove variation",
                 slot + 1
-            );
-            assert_eq!(
-                demo.drums[slot],
-                *drum_device.bank.get(slot),
-                "the demo's drum side is the first eight patterns of its Drums device"
             );
         }
     }
@@ -30932,14 +30405,6 @@ mod tests {
                 );
             }
         }
-        let drum_device = &demo.state.devices[1];
-        for slot in 0..8 {
-            assert_eq!(
-                demo.drums[slot],
-                *drum_device.bank.get(slot),
-                "the demo's drum side is the first eight patterns of its Drums device"
-            );
-        }
     }
 
     #[test]
@@ -31609,14 +31074,6 @@ mod tests {
                     device.name
                 );
             }
-        }
-        let drum_device = &demo.state.devices[1];
-        for slot in 0..8 {
-            assert_eq!(
-                demo.drums[slot],
-                *drum_device.bank.get(slot),
-                "the demo's drum side is the first eight patterns of its Drums device"
-            );
         }
     }
 
@@ -32348,17 +31805,6 @@ mod tests {
                     "{} has something beyond its sixteen-pattern bank",
                     device.name
                 );
-            }
-        }
-        for (slot, pattern) in demo.drums.iter().enumerate() {
-            assert!(
-                pattern_audible(DeviceKind::Drums, pattern),
-                "Bookem drum sidecar slot {slot} is silent"
-            );
-        }
-        for (a, first) in demo.drums.iter().enumerate() {
-            for second in demo.drums.iter().skip(a + 1) {
-                assert_ne!(first, second, "Bookem repeats a drum sidecar groove");
             }
         }
     }
@@ -33128,17 +32574,6 @@ mod tests {
             bass_final.iter().all(|note| note.pitch == Pitch::D),
             "the bass final bar does not resolve on D"
         );
-        for (slot, pattern) in demo.drums.iter().enumerate() {
-            assert!(
-                pattern_audible(DeviceKind::Drums, pattern),
-                "Tabla Trance drum sidecar slot {slot} is silent"
-            );
-        }
-        for (a, first) in demo.drums.iter().enumerate() {
-            for second in demo.drums.iter().skip(a + 1) {
-                assert_ne!(first, second, "Tabla Trance repeats a drum sidecar groove");
-            }
-        }
     }
 
     #[test]
@@ -33845,53 +33280,6 @@ mod tests {
     }
 
     #[test]
-    fn a_drum_bank_takes_the_drum_machines_shuffle_when_the_document_has_one() {
-        let mut state = SavedState::default();
-        state.devices[0].swing = 0.12;
-        state.devices.push(SavedDevice {
-            number: 2,
-            name: "DRUMS 2".to_string(),
-            kind: DeviceKind::Drums.name().to_string(),
-            swing: 0.35,
-            ..SavedDevice::default()
-        });
-        let mut drums = [Pattern::empty(); 8];
-        drums[0] = *songs()[0].state.devices[0].bank.get(0);
-        let demo = Demo {
-            name: "Synthetic full song",
-            state,
-            drums,
-        };
-        let mut rack = Rack::from_saved(&demo.state);
-        assert!(rack.select(1), "the drum machine is the second device");
-
-        apply_drum_bank(&mut rack, &demo);
-
-        assert_eq!(
-            rack.device().state.snapshot().swing,
-            0.35,
-            "the drum machine's shuffle wins over the first device's"
-        );
-        assert_eq!(rack.device().bank.get(0), &drums[0]);
-    }
-
-    #[test]
-    fn a_drum_bank_without_a_drum_machine_falls_back_to_the_first_device_swing() {
-        let mut state = SavedState::default();
-        state.devices[0].swing = 0.27;
-        let demo = Demo {
-            name: "Synthetic sketch",
-            state,
-            drums: std::array::from_fn(|_| Pattern::empty()),
-        };
-        let mut rack = Rack::from_saved(&demo.state);
-
-        apply_drum_bank(&mut rack, &demo);
-
-        assert_eq!(rack.device().state.snapshot().swing, 0.27);
-    }
-
-    #[test]
     fn italo_rave_is_a_six_machine_italo_house_song_at_130_bpm() {
         let demo = &songs()[11];
         assert_eq!(demo.name, "Italo Rave");
@@ -34006,25 +33394,6 @@ mod tests {
                     "{} has something beyond its sixteen-pattern bank",
                     device.name
                 );
-            }
-        }
-        let drum_bank: Vec<Pattern> = (0..8)
-            .map(|slot| *demo.state.devices[0].bank.get(slot))
-            .collect();
-        assert_eq!(
-            demo.drums.as_slice(),
-            drum_bank.as_slice(),
-            "the demo's drum side is the first eight patterns of its Drums device"
-        );
-        for (slot, pattern) in demo.drums.iter().enumerate() {
-            assert!(
-                pattern_audible(DeviceKind::Drums, pattern),
-                "Italo Rave drum sidecar slot {slot} is silent"
-            );
-        }
-        for (a, first) in demo.drums.iter().enumerate() {
-            for second in demo.drums.iter().skip(a + 1) {
-                assert_ne!(first, second, "Italo Rave repeats a drum sidecar groove");
             }
         }
         let bass_final: Vec<&Note> = demo.state.devices[2].bank.get(12).notes().collect();
@@ -34830,17 +34199,6 @@ mod tests {
                     "{} has something beyond its sixteen-pattern bank",
                     device.name
                 );
-            }
-        }
-        for (slot, pattern) in demo.drums.iter().enumerate() {
-            assert!(
-                pattern_audible(DeviceKind::Drums, pattern),
-                "Canon in D drum sidecar slot {slot} is silent"
-            );
-        }
-        for (a, first) in demo.drums.iter().enumerate() {
-            for second in demo.drums.iter().skip(a + 1) {
-                assert_ne!(first, second, "Canon in D repeats a drum sidecar groove");
             }
         }
     }
@@ -35705,17 +35063,6 @@ mod tests {
                     "{} has something beyond its sixteen-pattern bank",
                     device.name
                 );
-            }
-        }
-        for (slot, pattern) in demo.drums.iter().enumerate() {
-            assert!(
-                pattern_audible(DeviceKind::Drums, pattern),
-                "Bristol Rain drum sidecar slot {slot} is silent"
-            );
-        }
-        for (a, first) in demo.drums.iter().enumerate() {
-            for second in demo.drums.iter().skip(a + 1) {
-                assert_ne!(first, second, "Bristol Rain repeats a drum sidecar groove");
             }
         }
     }
@@ -36621,25 +35968,6 @@ mod tests {
                     "{} has something beyond its sixteen-pattern bank",
                     device.name
                 );
-            }
-        }
-        let drum_device = &demo.state.devices[0];
-        for slot in 0..8 {
-            assert_eq!(
-                demo.drums[slot],
-                *drum_device.bank.get(slot),
-                "the demo's drum side is the first eight patterns of its Drums device"
-            );
-        }
-        for (slot, pattern) in demo.drums.iter().enumerate() {
-            assert!(
-                pattern_audible(DeviceKind::Drums, pattern),
-                "Velvet Soul drum sidecar slot {slot} is silent"
-            );
-        }
-        for (a, first) in demo.drums.iter().enumerate() {
-            for second in demo.drums.iter().skip(a + 1) {
-                assert_ne!(first, second, "Velvet Soul repeats a drum sidecar groove");
             }
         }
     }
@@ -37608,25 +36936,6 @@ mod tests {
                 );
             }
         }
-        let drum_device = &demo.state.devices[0];
-        for slot in 0..8 {
-            assert_eq!(
-                demo.drums[slot],
-                *drum_device.bank.get(slot),
-                "the demo's drum side is the first eight patterns of its Drums device"
-            );
-        }
-        for (slot, pattern) in demo.drums.iter().enumerate() {
-            assert!(
-                pattern_audible(DeviceKind::Drums, pattern),
-                "Made to Love drum sidecar slot {slot} is silent"
-            );
-        }
-        for (a, first) in demo.drums.iter().enumerate() {
-            for second in demo.drums.iter().skip(a + 1) {
-                assert_ne!(first, second, "Made to Love repeats a drum sidecar groove");
-            }
-        }
     }
 
     #[test]
@@ -38482,7 +37791,7 @@ mod tests {
             max - min
         };
         let mut full_songs = 0;
-        for demo in songs().iter().filter(|demo| demo.is_full_song()) {
+        for demo in songs().iter() {
             full_songs += 1;
             let state = &demo.state;
             let master = state
@@ -38675,6 +37984,84 @@ mod tests {
         };
         let toms = [Drum::LowTom, Drum::MidTom, Drum::HighTom];
         let fill_drums = [Drum::Snare, Drum::LowTom, Drum::MidTom, Drum::HighTom];
+
+        // Slow Acid: drop endings 47 and 119 play the tom fill, 79 the snare roll, and 127 the ending crash.
+        let slow = &demos[0];
+        assert_eq!(slow.name, "Slow Acid");
+        for (bar, allowed, drums) in [
+            (47u32, &[12usize][..], &toms[..]),
+            (79, &[13usize][..], &[Drum::Snare][..]),
+            (119, &[12usize][..], &toms[..]),
+        ] {
+            let (slot, pattern) = pattern_at(slow, 5, bar);
+            assert!(
+                allowed.contains(&slot),
+                "Slow Acid drop-ending bar {bar} plays slot {slot}, not a fill"
+            );
+            assert!(
+                has_drum(&pattern, drums),
+                "Slow Acid drop-ending bar {bar} has no fill hits"
+            );
+        }
+        let (slot, pattern) = pattern_at(slow, 5, 127);
+        assert_eq!(slot, 15, "Slow Acid final bar plays the ending crash");
+        assert!(
+            has_drum(&pattern, &[Drum::Crash]),
+            "Slow Acid final bar has no crash"
+        );
+
+        // Hard Techno Acid: drop endings 47 and 119 play the tom fill, 79 the snare roll, 127 the ending crash.
+        let techno = &demos[1];
+        assert_eq!(techno.name, "Hard Techno Acid");
+        for (bar, allowed, drums) in [
+            (47u32, &[12usize][..], &toms[..]),
+            (79, &[13usize][..], &[Drum::Snare][..]),
+            (119, &[12usize][..], &toms[..]),
+        ] {
+            let (slot, pattern) = pattern_at(techno, 3, bar);
+            assert!(
+                allowed.contains(&slot),
+                "Hard Techno Acid drop-ending bar {bar} plays slot {slot}, not a fill"
+            );
+            assert!(
+                has_drum(&pattern, drums),
+                "Hard Techno Acid drop-ending bar {bar} has no fill hits"
+            );
+        }
+        let (slot, pattern) = pattern_at(techno, 3, 127);
+        assert_eq!(
+            slot, 15,
+            "Hard Techno Acid final bar plays the ending crash"
+        );
+        assert!(
+            has_drum(&pattern, &[Drum::Crash]),
+            "Hard Techno Acid final bar has no crash"
+        );
+
+        // Fast Acid: drop endings 47 and 151 play the tom fill, 79 the snare roll, 159 the ending crash.
+        let fast = &demos[6];
+        assert_eq!(fast.name, "Fast Acid");
+        for (bar, allowed, drums) in [
+            (47u32, &[12usize][..], &toms[..]),
+            (79, &[13usize][..], &[Drum::Snare][..]),
+            (151, &[12usize][..], &toms[..]),
+        ] {
+            let (slot, pattern) = pattern_at(fast, 3, bar);
+            assert!(
+                allowed.contains(&slot),
+                "Fast Acid drop-ending bar {bar} plays slot {slot}, not a fill"
+            );
+            assert!(
+                has_drum(&pattern, drums),
+                "Fast Acid drop-ending bar {bar} has no fill hits"
+            );
+        }
+        let (slot, pattern) = pattern_at(fast, 3, 159);
+        assert_eq!(slot, 15, "Fast Acid final bar plays the ending crash");
+        assert!(
+            has_drum(&pattern, &[Drum::Crash]),
+            "Fast Acid final bar has no crash"
+        );
 
         // Feeling Love: both drops end on the tom fill and turnaround pairs on the disco drums.
         let love = &demos[7];
