@@ -885,6 +885,92 @@ fn a_one_page_list_reads_page_one_of_one_and_its_keys_are_inert() {
     assert!(words.iter().any(|word| word == "PAGE 1 / 1"), "{words:?}");
 }
 
+#[test]
+fn the_pager_keys_are_enabled_only_where_a_page_exists() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = open_card(long_library(), false);
+    let count = rows(panel.songs.card.as_ref().unwrap()).len();
+    let (visible, _) = banks::window(rects().band, scale_of(), count, 0);
+    let pages = acid_app::ui::sampler_panel::page_count(count, visible);
+    assert!(pages > 2, "the long list needs several pages: {pages}");
+    let black = acid_app::ui::theme::BLACK;
+    let colour_of = |label: &str, frame: &eframe::egui::FullOutput| {
+        painted_text_colours(frame)
+            .into_iter()
+            .find(|(word, _)| word == label)
+            .unwrap_or_else(|| panic!("{label} is not painted"))
+            .1
+    };
+
+    // Page 1: PREV has nowhere to go and is dim; NEXT is lit and clickable.
+    let frame = run_frame(&ctx, screen(), &mut panel, &shared, Vec::new());
+    assert_eq!(
+        colour_of("PREV", &frame),
+        black.silkscreen_dim,
+        "PREV is dim on the first page"
+    );
+    assert_eq!(
+        colour_of("NEXT", &frame),
+        black.silkscreen,
+        "NEXT is enabled on the first page"
+    );
+    click_pager(&ctx, &mut panel, &shared, pager_prev_centre());
+    assert_eq!(
+        panel.songs.card.as_ref().unwrap().top,
+        0,
+        "the dim PREV changes no page"
+    );
+    assert!(
+        panel.songs.card.is_some(),
+        "a click on the dim PREV does not dismiss the card"
+    );
+
+    // A middle page has both keys enabled.
+    click_pager(&ctx, &mut panel, &shared, pager_next_centre());
+    assert_eq!(panel.songs.card.as_ref().unwrap().top, visible);
+    let frame = run_frame(&ctx, screen(), &mut panel, &shared, Vec::new());
+    assert_eq!(colour_of("PREV", &frame), black.silkscreen);
+    assert_eq!(colour_of("NEXT", &frame), black.silkscreen);
+
+    // The last page: PREV is lit, NEXT is dim and inert.
+    panel.songs.card.as_mut().unwrap().top = count - visible;
+    let frame = run_frame(&ctx, screen(), &mut panel, &shared, Vec::new());
+    assert_eq!(
+        colour_of("PREV", &frame),
+        black.silkscreen,
+        "PREV is enabled on the last page"
+    );
+    assert_eq!(
+        colour_of("NEXT", &frame),
+        black.silkscreen_dim,
+        "NEXT is dim on the last page"
+    );
+    let top = panel.songs.card.as_ref().unwrap().top;
+    click_pager(&ctx, &mut panel, &shared, pager_next_centre());
+    assert_eq!(
+        panel.songs.card.as_ref().unwrap().top,
+        top,
+        "the dim NEXT changes no page"
+    );
+    assert!(
+        panel.songs.card.is_some(),
+        "a click on the dim NEXT does not dismiss the card"
+    );
+    let hover = run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![Event::PointerMoved(pager_next_centre())],
+    );
+    assert_ne!(
+        hover.platform_output.cursor_icon,
+        eframe::egui::CursorIcon::PointingHand,
+        "a dim key does not invite a click"
+    );
+}
+
 /// Whether the card drew the mark that says there is more of the list: a filled rect inside the band's right-hand column, the
 /// width `CARD_TRACK` reserves. Read out of a real frame's shapes, because the mark is a shape and not a widget.
 fn track_drawn(ctx: &Context, panel: &mut PanelState, shared: &SharedState) -> bool {

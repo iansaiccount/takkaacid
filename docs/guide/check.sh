@@ -1508,6 +1508,7 @@ for fact in \
   'sixteen one-bar patterns per device in `A1` to `B8`' \
   'The seven original songs keep their original line and fill as `A1`–`A8` and add `B1`–`B8`' \
   'The pager row under the band holds `PREV` and `NEXT` with a `PAGE n / m` readout' \
+  'dimmed and inert where there is no page in' \
   'the shared `search` filter row above the selected bank' \
   'The shared synth and break patch cards add a `search` filter row' \
   'the genre titles in the menu' \

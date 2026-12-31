@@ -44,7 +44,7 @@ there is more of it, and the mark is drawn only when there is — a library that
 17 rows fit at the design size.
 
 A pager row under the band holds `PREV` and `NEXT` with a `PAGE n / m` readout. One page is the band's visible rows;
-`PREV` and `NEXT` move by a page clamped to the list, a one-page list reads `PAGE 1 / 1` with both keys inert, and the wheel
+`PREV` and `NEXT` move by a page, dimmed and inert where there is no page in that direction; a one-page list reads `PAGE 1 / 1` with both keys inert, and the wheel
 still scrolls a row at a time. A change of chip or search puts the list back on page 1; deleting a row on the last page only
 re-clamps the window.
 

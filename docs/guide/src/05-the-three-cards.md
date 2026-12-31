@@ -33,8 +33,9 @@ card's business. [`13-settings`](13-settings.md) walks the card.
 
 The card with the most on it: a search field, the chips `ALL` `SONGS` `BANKS` `RACKS` `DEMOS`, one list of every song, bank,
 rack and demo, a pager row with `PREV`, `NEXT` and a `PAGE n / m` readout, the strip whose field and keys follow the chip,
-and `NEW`, `IMPORT`, `EXPORT` and `CLOSE`. `PREV` and `NEXT` turn the list a page at a time clamped to the list (a
-one-page list reads `PAGE 1 / 1` with both keys inert), the wheel still scrolls a row at a time, and a change of search or
+and `NEW`, `IMPORT`, `EXPORT` and `CLOSE`. `PREV` and `NEXT` turn the list a page at a time, dimmed and inert where there
+is no page in that direction (a one-page list reads `PAGE 1 / 1` with both keys inert), the wheel still scrolls a row at a
+time, and a change of search or
 chip puts the list back on page 1. [`12-songs-and-demos`](12-songs-and-demos.md) walks that one.
 
 **Out:** the same as settings: the card's own close, `Escape`, or a click outside it.

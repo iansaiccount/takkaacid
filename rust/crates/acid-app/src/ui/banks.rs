@@ -519,18 +519,42 @@ pub fn paint(
     }
 
     // The pager: one page is the band's visible window, the shared arithmetic counts it, and the keys move the window by a
-    // page clamped to the list. A one-page list still says `PAGE 1 / 1`, and its keys are inert.
+    // page clamped to the list. A key with no page in its direction is dimmed and inert; a one-page list still says
+    // `PAGE 1 / 1` with both keys inert.
     let pages = page_count(list.len(), visible);
     let page = shown_page(top, visible, list.len(), pages);
-    let prev = transport::card_button(ui, "banks-prev", rects.prev, "PREV", false);
-    tips::hover(&prev, wants_help, tips::Control::CardPrev);
-    let next = transport::card_button(ui, "banks-next", rects.next, "NEXT", false);
-    tips::hover(&next, wants_help, tips::Control::CardNext);
+    let prev_clicked = if page > 0 {
+        let prev = transport::card_button(ui, "banks-prev", rects.prev, "PREV", false);
+        tips::hover(&prev, wants_help, tips::Control::CardPrev);
+        prev.clicked()
+    } else {
+        transport::transport_button_disabled(ui, rects.prev, "PREV", &theme::BLACK);
+        // The dim key still owns its rect, so a click on it cannot fall through to the card's dismiss shield.
+        let _ = ui.interact(
+            rects.prev,
+            ui.scope_id().with("banks-prev"),
+            egui::Sense::click(),
+        );
+        false
+    };
+    let next_clicked = if page + 1 < pages {
+        let next = transport::card_button(ui, "banks-next", rects.next, "NEXT", false);
+        tips::hover(&next, wants_help, tips::Control::CardNext);
+        next.clicked()
+    } else {
+        transport::transport_button_disabled(ui, rects.next, "NEXT", &theme::BLACK);
+        let _ = ui.interact(
+            rects.next,
+            ui.scope_id().with("banks-next"),
+            egui::Sense::click(),
+        );
+        false
+    };
     page_readout(ui, rects.page_label, page, pages, scale);
-    if prev.clicked() {
+    if prev_clicked {
         songs.top = turn_page(page * visible, visible, pages, false);
     }
-    if next.clicked() {
+    if next_clicked {
         songs.top = turn_page(page * visible, visible, pages, true);
     }
     if list.is_empty() {
