@@ -1,0 +1,107 @@
+# Browser paging and patch-card filter Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Add `PREV`/`NEXT` paging with a `PAGE n / m` readout and wheel/reset behaviour to the `BANKS` card, and add a case-insensitive text filter to the shared synth/break patch card that narrows the selected bank's voices and the bank-menu titles, resets paging on change and shows `NOTHING MATCHES` when empty; the SAMPLER/PolySampler `PATCH` card keeps its own layout and row count.
+
+**Architecture:** Both cards reuse the existing shared paging arithmetic in `ui::sampler_panel` (`page_count`, `page_of`, `page_start`, `turn_page`, `page_readout`) and the shared `card_button`/`TextEdit` idiom. `BANKS` gains a pager row in `Rects`; the shared patch card gains a filter row via a filter-aware `card_rows_with_filter` layout helper and two pure list-filter helpers, with the break picker inheriting it through `PatchCardState`.
+
+**Tech Stack:** Rust, egui/eframe panel (`acid-app` UI), live egui tests through `draw_panel`, cargo nextest/clippy/fmt, mdBook guide check.
+
+**Spec:** `docs/superpowers/specs/2026-12-31-seven-original-demos-and-browsers-design.md` (`## Browser changes`, `## Resolved builder-check questions` items 2, 3, 5). `AGENTS.md` UI rules: no font glyphs, preserve `egui::Id`s, one test harness (`tests/common/mod.rs`), catalogue enums exhaustive.
+
+## Global Constraints
+
+- No UI redesign beyond the explicit pager and filter rows; no new dialog, no save format change, no audio path change, no font glyphs.
+- Preserve every existing `egui::Id` (`banks-search`, `banks-filter-*`, row ids, save strip ids, `patch-*` ids/row voice ids/bank ids); add `banks-prev`, `banks-next`, and `patch-filter` (scope-derived via `ui.scope_id().with("patch-filter")`).
+- Filter scope is the selected bank's voice list plus bank-menu titles (not cross-bank voice search); bank selector still shows the current bank.
+- `BANKS` pager: page window is the band's visible row count; `PREV`/`NEXT` move by a page clamped to list; wheel still moves `top`; thumb reflects visible window; `top` resets on search/chip change and re-clamps on delete; one page still shows `PAGE 1 / 1` and pager keys are inert.
+- Patch filter row sits between the title/bank row and the voice rows and above the bank menu (menu geometry starts below it); the filter field stays usable while the bank menu is open; when filter changes reset voice `scroll` and `bank_scroll` to 0; clearing restores full lists; no matches draws `NOTHING MATCHES` in the voice area and in the bank menu; bank menu keeps its existing `PREV`/`NEXT` and readout on the filtered bank list.
+- The SAMPLER/PolySampler `PATCH` card keeps its own layout and row count (no filter row; `sampler_panel::card_rows` unchanged).
+- Every change ends with all gates green: `cd rust && cargo nextest run --workspace && cargo clippy --workspace --all-targets -- -D warnings && cargo fmt --check`, then `./docs/guide/check.sh`. After `cargo fmt`, re-read changed regions before further anchored edits.
+- Commit only the task's files, update `## Progress`, and never push to `main`.
+
+## Review Focus
+
+- **Pager geometry/readout off by one or overlapping the strip:** `PREV`/`NEXT`/readout must sit in their own row between the band and strip, never overlap rows/strip/footer; tests click via `Rects` and check painted `PAGE n / m`.
+- **Pager breaks wheel/search/delete semantics:** wheel after paging must still scroll and clamp; search/chip change resets to page 1; delete re-clamps without jumping to 0; one-page list keys are inert and readout `PAGE 1 / 1`.
+- **Filter row swallows keys or is blocked by the open bank menu:** typing in the patch filter must not trigger panel shortcuts; clicking/typing in the filter while the bank menu is open must keep working and not close/steal the menu.
+- **Filter applies to the wrong scope or does not reset:** filtering must narrow only the selected bank's voices and the bank-menu titles, reset both scroll positions on change, keep the current bank selected even if its title is filtered out, and show `NOTHING MATCHES` in both empty states.
+- **Sampler card row count shrinks:** only the shared `patch_card` reserves the filter row; `sampler_panel::patch_card` must still use `card_rows` and the same visible row count (and no filter field) as before.
+
+## Task 1: `BANKS` card paging
+
+**Files:**
+- Modify: `rust/crates/acid-app/src/ui/banks.rs`
+- Modify: `rust/crates/acid-app/tests/common/mod.rs` (add pager helpers only if tests need them; reuse `Rects`)
+- Modify: `rust/crates/acid-app/tests/banks_live.rs`
+- Modify: `plans/phase 69/12-browser-paging-and-filter.md` (`## Progress`)
+- Test: `ui/banks.rs` unit tests and `tests/banks_live.rs` through `draw_panel`
+
+**Interfaces:**
+- Consumes: `sampler_panel::{page_count, page_of, page_start, turn_page, page_readout}`, `transport::card_button`, existing `banks::{rows, window, thumb, Rects, card_rects}`.
+- Produces: `Rects` gains `pub prev: Rect`, `pub next: Rect`, `pub page_label: Rect` (pager row between band and strip); `banks::paint` draws `PREV`/`NEXT` with ids `banks-prev`/`banks-next` and `PAGE n / m` via `page_readout`.
+
+- [ ] **Step 1: Add the pager row.** In `banks.rs`, update `Rects` and `card_rects`: reserve a pager row (`CARD_ROW * scale` high) directly above the strip row with padding above/below, shrinking `band`'s bottom to the pager top minus padding; lay out `prev` (e.g. 56 design px wide at band left), `next` beside it with `CARD_GAP`, and `page_label` from `next.right()+4*scale` to `band.right()`. Keep strip, footer, search, chips, title geometry unchanged; ids unchanged.
+  In `paint`, after computing `list`/`window`/`visible`/`top`, compute `pages = page_count(list.len(), visible)`; draw `page_readout(ui, rects.page_label, page_of(top, visible), pages, scale)`; draw `transport::card_button(ui, "banks-prev", rects.prev, "PREV", false)` and `"banks-next"`/`NEXT`; on prev/next clicked set `songs.top = turn_page(top, visible, pages, false/true)` (so `pages <= 1` or `visible == 0` is inert); preserve existing wheel handling and reset/re-clamp logic. Update `card_rects` doc comment vertical budget.
+
+- [ ] **Step 2: Add live/unit tests.** In `tests/banks_live.rs` add tests using `rects().prev`/`rects().next`/`rects().page_label` and painted text:
+  - crowded 30-song list: pager shows `PAGE 1 / N`; clicking `NEXT` moves `top` by `visible` and readout to `PAGE 2 / N`; clicking `PREV` returns to 0; at last page clamping holds; wheel still scrolls; one-page list shows `PAGE 1 / 1` and clicking either key leaves `top == 0`.
+  - search/chip change from page 2 resets `top` to 0 and readout to `PAGE 1 / ...`; delete on last page re-clamps without resetting.
+  - a long list still leaves footer/strip keys clickable and rows only inside `band`; update any existing geometry assertions if the band height changed.
+  Add a unit test in `banks.rs` if needed for `card_rects` non-overlap of band/pager/strip/footer at scales 0.65/1.0/1.6.
+
+- [ ] **Step 3: Run gates, record Progress, commit.** All cargo gates + `./docs/guide/check.sh`, record in Progress, commit.
+
+## Task 2: Shared patch/bank card filter, break picker and sampler layout guard
+
+**Files:**
+- Modify: `rust/crates/acid-app/src/ui/patch_card.rs`
+- Modify: `rust/crates/acid-app/src/ui/sampler_panel.rs`
+- Modify: `rust/crates/acid-app/src/ui/break_picker.rs` (only comments/adaptation if needed; shared filter comes from `patch_card`)
+- Modify: `rust/crates/acid-app/src/ui/fm_panel.rs`, `junior_panel.rs`, `texzy_panel.rs`, `ceazy_panel.rs`, `corgy_panel.rs` (call `PatchCardState::open_on` at their open sites)
+- Modify: `rust/crates/acid-app/src/ui/mod.rs` (`PatchCardState` initializer and `open_chopper_break_banks`)
+- Modify: `rust/crates/acid-app/tests/fm_live.rs`, `junior_live.rs`, `texzy_live.rs`, `ceazy_live.rs`, `corgy_live.rs`, `break_banks_live.rs`, `patch_paging_live.rs` (shared-card geometry uses `patch_card_rows`; sampler card keeps `card_rows`)
+- Create: `rust/crates/acid-app/tests/patch_filter_live.rs`
+- Modify: `plans/phase 69/12-browser-paging-and-filter.md` (`## Progress`)
+- Test: `patch_card.rs` unit tests, new `tests/patch_filter_live.rs`, updated live tests
+
+**Interfaces:**
+- Consumes: `sampler_panel::{card_rect, card_rows, page_count, page_of, page_readout, page_start, turn_page}`; `transport::card_button`; `tests/common` harness.
+- Produces:
+  - `PatchCardState` gains `pub filter: String` and `pub fn open_on(&mut self, bank: String)` (sets `open=true`, `bank=bank`, `scroll=0`, `bank_open=false`, `bank_scroll=0`, `filter.clear()`).
+  - `patch_card.rs` pure helpers: `pub fn matches_text(text: &str, filter: &str) -> bool`, `pub fn filtered_voices<'a>(voices: &'a [String], filter: &str) -> Vec<&'a str>`, `pub fn filtered_banks<'a>(banks: &'a [PatchBank], filter: &str) -> Vec<&'a PatchBank>`, and `pub fn patch_card_rows(area: Rect, s: f32) -> CardRows`.
+  - `sampler_panel.rs`: `CardRows` gains `pub filter: Option<Rect>` (included in `all()`); `pub fn card_rows_with_filter(area: Rect, s: f32, filter: bool) -> CardRows`; `card_rows(area, s)` calls it with `false` and keeps exact existing geometry/row count; `patch_card.rs` uses `card_rows_with_filter(area, s, true)` and `bank_menu_rect` starts below the reserved filter row.
+
+- [ ] **Step 1: Layout and pure helpers.** In `sampler_panel.rs` implement `card_rows_with_filter`: when `filter` is true, reserve a `ROW*s` filter rect between the title and the voice rows (with `GAP*s` spacing) and compute `rows`/`fits` from the lower top; `filter = Some(rect)`. When false, keep the exact current `card_rows` result (`filter: None`, same rows/fits/foot keys). Update `CardRows::all()` to include `filter` when present.
+  In `patch_card.rs` add `filter: String` to `PatchCardState`, add `open_on`, add `patch_card_rows` wrapper, add the three pure helpers (case-insensitive substring; empty filter matches everything). Update `bank_menu_rect` to start below the filter row so the menu never overlaps the field. Add unit tests for helpers (voice/bank filtering, case-insensitivity, clearing, no matches, page counts) and layout (filter row inside card, above rows and menu, no overlap; shared-card rows fewer/one lower than sampler `card_rows` at design size; sampler `card_rows(...).filter.is_none()`).
+  Replace the five panels' `patch_card.open=true; scroll=0; bank_open=false; bank_scroll=0; bank=...` open blocks and `ui::open_chopper_break_banks` with `patch_card.open_on(...)`; initialize `filter: String::new()` in `ui/mod.rs`'s `PatchCardState` default.
+
+- [ ] **Step 2: Paint the filter and filter both lists.** In `patch_card::patch_card`:
+  - Draw the filter `TextEdit::singleline` in the filter rect (`id = ui.scope_id().with("patch-filter")`, hint `"search"`, full width); compare to previous `state.filter`, and on change set `state.scroll = 0` and `state.bank_scroll = 0`.
+  - Use `filtered_voices(&selected.voices, &state.filter)` for the voice list, pages, clamping, wheel, row drawing, `PREV`/`NEXT` and `page_readout`; keep the current bank visible even if its title does not match; draw `NOTHING MATCHES` centered in the voice area when the filtered list is empty.
+  - In the bank menu use `filtered_banks(&state.banks, &state.filter)` for rows, `bank_scroll` clamping, wheel, pages, menu `PREV`/`NEXT` and `page_readout`; when no bank title matches draw `NOTHING MATCHES` in the menu area; choosing a bank still sets `state.bank`, resets `scroll`/`bank_scroll`, closes the menu and leaves the filter text as typed.
+  - Keep the bank menu below the filter row and make the menu shield exclude the filter row (e.g. two shield rects above and below the filter rect with their own ids, either click closes the menu) so the field can be focused/typed while the menu is open.
+  - Preserve all existing ids and `PatchAnswer` behaviour; closing resets `open/bank_open/bank_scroll` as before.
+
+- [ ] **Step 3: Update existing tests and add live filter tests.** Replace `card_rows` with `patch_card_rows` in the shared patch-card tests (`fm_live.rs`, `junior_live.rs`, `texzy_live.rs`, `ceazy_live.rs`, `corgy_live.rs`, `break_banks_live.rs`, and the FM case in `patch_paging_live.rs`); keep `card_rows` for the sampler/PolySampler card. Adjust any expected visible row counts/paging page counts in those tests for the new filter row (they should derive from `patch_card_rows`, not hardcoded numbers).
+  Create `tests/patch_filter_live.rs` using `common` harness:
+  - open the FM patch card, focus the filter field via `patch_card_rows(...).filter`, type `"init"` with `Event::Text`, assert only matching voice(s) painted and `PAGE 1 / 1`; type `"zzz"` and assert `NOTHING MATCHES` in the voice area; clear the field through the focused TextEdit (select-all/backspace or repeated backspace events) and assert full voice list/page count restored.
+  - page to page 2, type a filter that fits one page, assert `scroll == 0` and `PAGE 1 / ...` (page reset on filter change).
+  - open the bank menu, filter a bank title (e.g. `"guitar"` matches `Guitars & Basses`), assert the menu lists the matching bank and its paging/readout uses the filtered list, choose it and assert the bank changed; filter a title matching no bank and assert `NOTHING MATCHES` in the menu; click/type in the filter while the menu is open and assert `bank_open` stays true and the field updates.
+  - switch to the break picker on a CHOPPER (`break_picker`/`break_banks_live` setup), verify its shared filter narrows the selected genre's break names and the genre titles in the bank menu, empty states show `NOTHING MATCHES`, and the `BREAK BANKS` title/`IMPORT BREAK` remain.
+  - assert typing in the filter does not trigger panel shortcuts (e.g. space/letter does not toggle transport while focused) by sending `Event::Text`/key events and checking transport unchanged.
+  - sampler card regression: `card_rows(area,s).filter.is_none()`, its visible row count equals `card_rows_with_filter(area,s,true).visible() + 1` at design size, and the existing sampler paging test still passes with `card_rows`.
+
+- [ ] **Step 4: Run gates, record Progress, commit.** All cargo gates + `./docs/guide/check.sh`, record in Progress, commit.
+
+## Non-goals
+
+- No cross-bank voice search, no ranking/fuzzy matching, no drag-scrollable thumb, no new dialog or glyph.
+- No change to the SAMPLER/PolySampler `PATCH` card layout or row count.
+- No guide/screenshot updates here (plan 13).
+
+## Progress
+
+- [ ] Task 1 — `BANKS` pager —
+- [ ] Task 2 — shared patch/bank filter, break picker, sampler guard —
