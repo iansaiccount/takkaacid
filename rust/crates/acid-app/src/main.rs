@@ -273,6 +273,7 @@ fn apply_performance_requests(
         rack.panic();
         panel.preview_note = None;
         panel.pending_preview_release = None;
+        panel.drum.clear_flash();
         panel.notify("PANIC: STOPPED");
     }
     if requests.tempo_down {
@@ -880,6 +881,17 @@ impl eframe::App for TakkaApp {
         self.service_sample_browser();
         self.service_sampler_preview();
         self.poll_midi(ctx);
+        // Drain the trigger-row hits on every tick, not only the frames that paint the grid: a logic-only tick while the
+        // grid is hidden discards the burst, and a visible grid flashes here so the next paint shows the row.
+        let visible = {
+            let selected = self.rack.device();
+            selected.kind() == device::DeviceKind::Drums
+                && !self.panel.mixer
+                && !self.panel.timeline
+                && self.panel.focused == Some(selected.number)
+        };
+        self.panel
+            .drain_drum_hits(self.rack.state(), visible, std::time::Instant::now());
         self.keep_the_session(ctx);
         self.fill_mirrors();
         self.handle_close_request(ctx);
@@ -1024,6 +1036,7 @@ impl TakkaApp {
                     self.rack.panic();
                     self.panel.preview_note = None;
                     self.panel.pending_preview_release = None;
+                    self.panel.drum.clear_flash();
                     self.panel.notify("PANIC: STOPPED");
                 }
                 // The two performers: a direction this device's line runs in, and a semitone on this device. Both are
@@ -3966,8 +3979,8 @@ impl Midi {
         // The two cells the MIDI thread needs, cloned once per probe round: the router never sees the rack.
         let tempo = Arc::clone(&self.tempo);
         let bus = Arc::clone(&self.bus);
-        // A live pad must wake an idle frame, or its row cannot flash until the pointer moves: notes repaint, while
-        // clock and controllers stay quiet.
+        // A live pad or a mapped controller must wake an idle frame, or its row cannot flash until the pointer moves: notes
+        // and controllers repaint, while clock and transport bytes stay quiet.
         let repaint = ctx.clone();
         std::thread::spawn(move || {
             for name in missing {
@@ -3978,7 +3991,7 @@ impl Midi {
                 let mut router = midi::route::Router::new(name.as_str(), Arc::clone(&tempo));
                 let result = midi::ports::MidiIn::open_named(&name, move |_, bytes| {
                     router.on_message(&bus.load(), bytes);
-                    if midi::message::parse(bytes).is_some_and(|event| event.carries_notes()) {
+                    if midi::message::parse(bytes).is_some_and(|event| event.wakes_panel()) {
                         repaint.request_repaint();
                     }
                 })

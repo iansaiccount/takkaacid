@@ -1178,6 +1178,30 @@ fn every_strike_reports_its_trigger_row_until_taken() {
 }
 
 #[test]
+fn panic_clears_the_hit_mask_and_stop_leaves_it() {
+    let voice = KitVoice {
+        sample: sine(200.0, 24_000),
+        ..KitVoice::default()
+    };
+    let mut drums = Drums::new(SR, kit_with(&[(Drum::Kick, voice)]));
+    assert!(drums.midi_note_on(Drum::Kick.midi_note(), false));
+    drums.stop();
+    assert_eq!(
+        drums.take_hit_mask(),
+        Drum::Kick.bit(),
+        "stop leaves a pending hit to flash"
+    );
+
+    assert!(drums.midi_note_on(Drum::Snare.midi_note(), false));
+    drums.panic();
+    assert_eq!(
+        drums.take_hit_mask(),
+        0,
+        "panic drops a pending hit mask with the voices"
+    );
+}
+
+#[test]
 fn a_mapping_plays_the_targets_choke_group() {
     // Open hat rings from step 0. Kick on step 1 is mapped to ClosedHat, whose choke group must cut the open hat even
     // though the trigger row (Kick) chokes nothing on its own.

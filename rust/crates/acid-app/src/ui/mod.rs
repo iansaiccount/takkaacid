@@ -1106,6 +1106,27 @@ impl PanelState {
         crate::midi::performance::DeviceScope::Device(self.face_device_number())
     }
 
+    /// Drain the audio thread's trigger-row hit bits once a frame: light each struck row when the drum grid is visible,
+    /// or discard the burst and clear any running flash when the grid is hidden (another face, the mixer or the timeline
+    /// over it), so a hit taken behind a covering face cannot flash stale when the grid returns.
+    pub fn drain_drum_hits(
+        &mut self,
+        shared: &SharedState,
+        visible: bool,
+        now: std::time::Instant,
+    ) {
+        let hits = shared.take_drum_hits();
+        if visible {
+            for trigger in Drum::ALL {
+                if hits & trigger.bit() != 0 {
+                    self.drum.flash(trigger, now);
+                }
+            }
+        } else {
+            self.drum.clear_flash();
+        }
+    }
+
     /// The kit line a device's hover tip shows: `Kit: <name>` for a device whose kind has a kit and whose kit name
     /// `main` has filled, and `None` for every other kind or a device not yet named.
     pub fn device_detail(&self, index: usize) -> Option<String> {
@@ -1183,7 +1204,8 @@ impl PanelState {
         self.lfo_retrig_dragging = None;
     }
 }
-/// How long until the next frame: the mixer's meters want 16 ms, everything else 200 ms.
+/// How long until the next frame: an animated face (the mixer's meters, a drum row's trigger flash) wants 16 ms, everything
+/// else 200 ms.
 ///
 /// One function so the animation and the clock that paces it cannot disagree, and so the period is asserted by a test rather
 /// than remembered by a reader.
@@ -1251,6 +1273,10 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         };
         state.load_edit(arriving);
     }
+    // Drain the trigger-row hits once a frame, after the device switch: a burst that landed while the grid was hidden is
+    // discarded rather than held to light a row the player never saw.
+    let grid_visible = kind == crate::device::DeviceKind::Drums && !state.timeline && !state.mixer;
+    state.drain_drum_hits(shared, grid_visible, std::time::Instant::now());
     let window = ui.max_rect();
     let roll_open = kind.has_roll() && state.roll && !state.mixer;
     // A roll chord waits for its last release. A structural exit — a card over the face, the roll closing, a device or

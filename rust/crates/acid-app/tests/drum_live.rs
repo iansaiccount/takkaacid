@@ -1404,6 +1404,105 @@ fn a_drained_hit_lights_the_triggered_row_and_expires() {
 }
 
 #[test]
+fn hits_while_mixer_or_timeline_hides_the_grid_do_not_flash_on_return() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = drum_panel_state();
+    let l = layout(screen());
+    paint(&ctx, &mut panel, &shared);
+    let accent = theme::palette(Scheme::Black).led_accent;
+
+    // A hit that lands while the mixer covers the grid is discarded, not held until the grid returns.
+    shared.note_drum_hits(Drum::Clap.bit());
+    panel.mixer = true;
+    panel.states = vec![Arc::clone(&shared)];
+    paint(&ctx, &mut panel, &shared);
+    panel.mixer = false;
+    let output = paint(&ctx, &mut panel, &shared);
+    assert!(
+        !panel.drum.any_flashing(Instant::now()),
+        "a hit taken while the mixer hid the grid does not flash on return"
+    );
+    assert_ne!(
+        fill_at(&fills(&output), drum_panel::label_rect(&l, Drum::Clap)),
+        Some(accent),
+        "the discarded row's label is not the accent plate"
+    );
+    let clap_row = drum_panel::row_band(&l, Drum::Clap);
+    assert!(
+        !strokes_with_ink(&output)
+            .iter()
+            .any(|(rect, stroke)| *rect == clap_row && stroke.color == accent),
+        "the discarded row is not outlined in the accent"
+    );
+
+    // And the same when the timeline covers the grid, on a different row.
+    shared.note_drum_hits(Drum::Cowbell.bit());
+    panel.timeline = true;
+    paint(&ctx, &mut panel, &shared);
+    panel.timeline = false;
+    let output = paint(&ctx, &mut panel, &shared);
+    assert!(
+        !panel.drum.any_flashing(Instant::now()),
+        "a hit taken while the timeline hid the grid does not flash on return"
+    );
+    assert_ne!(
+        fill_at(&fills(&output), drum_panel::label_rect(&l, Drum::Cowbell)),
+        Some(accent),
+        "the discarded row's label is not the accent plate"
+    );
+    let cowbell_row = drum_panel::row_band(&l, Drum::Cowbell);
+    assert!(
+        !strokes_with_ink(&output)
+            .iter()
+            .any(|(rect, stroke)| *rect == cowbell_row && stroke.color == accent),
+        "the discarded row is not outlined in the accent"
+    );
+}
+
+#[test]
+fn switching_drum_devices_clears_the_outgoing_flash() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = drum_panel_state();
+    panel.strip.cells.push(StripCell {
+        name: "DRUMS 2".to_string(),
+        number: 2,
+        ..panel.strip.cells[0].clone()
+    });
+    let l = layout(screen());
+    // One painted frame first, so device 1's editor slot is loaded before the switch.
+    paint(&ctx, &mut panel, &shared);
+    let accent = theme::palette(Scheme::Black).led_accent;
+
+    shared.note_drum_hits(Drum::Clap.bit());
+    let _ = paint(&ctx, &mut panel, &shared);
+    assert!(
+        panel.drum.flashing(Drum::Clap, Instant::now()),
+        "device 1's hit flashes while it is the shown device"
+    );
+
+    panel.strip.selected = 1;
+    let output = paint(&ctx, &mut panel, &shared);
+    assert!(
+        !panel.drum.any_flashing(Instant::now()),
+        "the device switch clears the outgoing machine's flash"
+    );
+    assert_ne!(
+        fill_at(&fills(&output), drum_panel::label_rect(&l, Drum::Clap)),
+        Some(accent),
+        "no stale accent plate carries over to the arriving device"
+    );
+    let clap_row = drum_panel::row_band(&l, Drum::Clap);
+    assert!(
+        !strokes_with_ink(&output)
+            .iter()
+            .any(|(rect, stroke)| *rect == clap_row && stroke.color == accent),
+        "no stale accent row outline carries over to the arriving device"
+    );
+}
+
+#[test]
 fn hitting_or_pressing_h_flashes_the_selected_row() {
     let ctx = Context::default();
     let shared = SharedState::new();

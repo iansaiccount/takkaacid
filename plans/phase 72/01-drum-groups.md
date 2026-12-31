@@ -852,3 +852,24 @@ Update `## Progress` with Task 7 and check off task 7 boxes. Commit on the branc
   `Request::SetJuniorPatch` for `{ bank: "factory:brass", name: "Trumpet" }`. Look question left as
   approved: the `OFF` group button ink on the BLACK scheme stays `p.silkscreen_dim` per the spec; the
   reviewer flagged it as a look preference only, not a defect, so the drawing stood.
+- Trigger review — findings applied in one follow-up commit. P1: stale hit-mask accumulation while the grid was
+  hidden is fixed by `PanelState::drain_drum_hits(shared, visible, now)`, called once per frame from `draw_panel`
+  after the device-switch block with `visible = kind == Drums && !timeline && !mixer`, which flashes each set bit
+  when the grid is drawn and otherwise discards the burst and clears the flash; `drum_panel::draw_grid` no longer
+  drains (it only reads `state.drum.flashing`), and `main.rs`'s `logic` calls the helper after `poll_midi` and
+  before `keep_the_session` with visibility derived from the rack's selected device kind/number, the panel's
+  `focused` match, and `!mixer && !timeline`, so a logic-only tick consumes/ages hits; `SharedState::drum_hits`'s
+  doc comment now says the panel drains it while the grid is drawn and discards it when hidden. New live test
+  `hits_while_mixer_or_timeline_hides_the_grid_do_not_flash_on_return` (Clap under the mixer, Cowbell under the
+  timeline: no flash, accent plate or accent stroke on return). P2: `SharedState::request_audition` now also ORs
+  `drum.bit()` into `drum_hits` so a mapped trigger/audition lights the row on the next frame, with unit test
+  `an_audition_request_notes_its_trigger_row`; `MidiEvent::wakes_panel` (notes + `ControlChange`, clock/transport
+  silent) replaces the closure's `carries_notes` test and is unit-tested by
+  `notes_and_controllers_wake_the_panel_while_clock_and_transport_do_not` (the `probe_if_due` closure wiring itself
+  still has no direct test — recorded deferred, the predicate is covered); `drum_panel` unit test
+  `a_trigger_flash_lasts_the_pulse_and_then_expires` pins the 140 ms expiry; live test
+  `switching_drum_devices_clears_the_outgoing_flash` covers the device-switch drain/clear with two Drum cells; core
+  test `panic_clears_the_hit_mask_and_stop_leaves_it` pins the Task 6 ruling; `main.rs` clears `panel.drum.clear_flash()`
+  in both panic paths (`apply_performance_requests` and the transport `Request::Panic` arm). Nits resolved: the two
+  16 ms flash repaint literals now use `ui::repaint_after(true)` (doc names the drum flash as an animated face), and
+  `TRIGGER_FLASH` is module-private (no external caller).

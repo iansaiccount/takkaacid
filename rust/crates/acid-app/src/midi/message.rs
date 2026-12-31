@@ -50,6 +50,17 @@ impl MidiEvent {
             | MidiEvent::Continue => false,
         }
     }
+
+    /// Whether this message should wake an idle panel: notes and controllers can sound or move a face control (a mapped
+    /// trigger or audition), while the clock and transport bytes stay silent so a steady MIDI clock does not repaint.
+    pub fn wakes_panel(&self) -> bool {
+        match *self {
+            MidiEvent::NoteOn { .. }
+            | MidiEvent::NoteOff { .. }
+            | MidiEvent::ControlChange { .. } => true,
+            MidiEvent::Clock | MidiEvent::Start | MidiEvent::Stop | MidiEvent::Continue => false,
+        }
+    }
 }
 
 /// Decode one MIDI message. Anything that is not a channel message we act on, or one of the four transport
@@ -228,6 +239,36 @@ mod tests {
             .carries_notes()
         );
         assert!(!MidiEvent::Clock.carries_notes());
+    }
+
+    #[test]
+    fn notes_and_controllers_wake_the_panel_while_clock_and_transport_do_not() {
+        for event in [
+            MidiEvent::NoteOn {
+                channel: 0,
+                note: 36,
+                velocity: 100,
+            },
+            MidiEvent::NoteOff {
+                channel: 0,
+                note: 36,
+            },
+            MidiEvent::ControlChange {
+                channel: 0,
+                cc: 74,
+                value: 127,
+            },
+        ] {
+            assert!(event.wakes_panel(), "{event:?} wakes the panel");
+        }
+        for event in [
+            MidiEvent::Clock,
+            MidiEvent::Start,
+            MidiEvent::Stop,
+            MidiEvent::Continue,
+        ] {
+            assert!(!event.wakes_panel(), "{event:?} stays silent");
+        }
     }
 
     #[test]

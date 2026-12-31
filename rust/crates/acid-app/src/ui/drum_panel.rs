@@ -44,7 +44,7 @@ const GROUP_SHARE: f32 = 0.32;
 const ROW_INSET: f32 = 0.10;
 
 /// How long a triggered row stays lit: the pulse that makes the row that sounded visible.
-pub const TRIGGER_FLASH: Duration = Duration::from_millis(140);
+const TRIGGER_FLASH: Duration = Duration::from_millis(140);
 
 /// How much of a lamp's opacity the playhead's wash carries. Enough to catch at a glance as the line moves, faint enough that an
 /// accent struck inside the column still reads as an accent: the wash is laid *over* the cells, so this is the one number that
@@ -432,13 +432,6 @@ fn draw_grid(
     let voice_target = crate::midi::performance::PerformanceTarget::DrumVoice { device };
     let mute_target = crate::midi::performance::PerformanceTarget::DrumVoiceMute { device };
     let now = Instant::now();
-    // The audio thread's trigger rows: every hit since the last frame lights its row for a moment.
-    let hits = shared.take_drum_hits();
-    for trigger in Drum::ALL {
-        if hits & trigger.bit() != 0 {
-            state.drum.flash(trigger, now);
-        }
-    }
     let band = faint(p.led_accent, 36);
     let label_font = |row: Rect| theme::legend((row.height() * 0.72).max(6.0));
     // The columns are the bar: the count and the beat framing both come from the pattern's grid, so a thirty-second
@@ -643,7 +636,7 @@ fn draw_grid(
 
     // A pulse or a running line has to keep the face painting; a still, stopped face needs no timer.
     if state.drum.any_flashing(now) || state.playing {
-        ui.ctx().request_repaint_after(Duration::from_millis(16));
+        ui.ctx().request_repaint_after(super::repaint_after(true));
     }
 }
 
@@ -787,7 +780,7 @@ fn draw_dials(
             super::learn::pick(state, &performance, hit_target);
         } else {
             state.drum.flash(selected_row, Instant::now());
-            ui.ctx().request_repaint_after(Duration::from_millis(16));
+            ui.ctx().request_repaint_after(super::repaint_after(true));
             shared.request_audition(selected_row);
         }
     }
@@ -840,6 +833,27 @@ mod tests {
                 "{drum:?}'s label overlaps the first cell"
             );
         }
+    }
+
+    #[test]
+    fn a_trigger_flash_lasts_the_pulse_and_then_expires() {
+        let now = Instant::now();
+        let mut view = DrumView::default();
+        assert!(!view.any_flashing(now), "a fresh face is dark");
+        view.flash(Drum::Kick, now);
+        assert!(view.flashing(Drum::Kick, now), "the row lights at once");
+        assert!(
+            !view.flashing(Drum::Kick, now + TRIGGER_FLASH),
+            "the pulse ends at its full duration"
+        );
+        assert!(
+            !view.any_flashing(now + TRIGGER_FLASH),
+            "no row stays lit past the pulse"
+        );
+        assert!(
+            !view.flashing(Drum::Snare, now),
+            "a flash lights only the row it names"
+        );
     }
 
     #[test]

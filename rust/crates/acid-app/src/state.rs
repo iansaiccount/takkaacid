@@ -952,9 +952,10 @@ pub struct SharedState {
     /// Sixteen voices fit a `u16`, so the high half of this word is unused: the one bridge back narrows with `as u16` rather
     /// than masking bits by hand.
     pub drum_mute: AtomicU32,
-    /// The trigger-row hit bits from the audio thread, drained by the panel once a frame so the grid can flash the
-    /// row that sounded: bit `Drum::index()` set means that grid row was struck since the last take. One `u16` in a
-    /// word, ORed by the renderer with a relaxed fetch, so the audio path neither locks nor allocates.
+    /// The trigger-row hit bits from the audio thread, drained once a frame by the panel while the drum grid is drawn
+    /// so the grid can flash the row that sounded, and discarded when the grid is hidden: bit `Drum::index()` set means
+    /// that grid row was struck since the last take. One `u16` in a word, ORed by the renderer (and by a panel audition)
+    /// with a relaxed fetch, so the audio path neither locks nor allocates.
     pub drum_hits: AtomicU32,
     /// This drum machine's selected voice, `Drum::index()` as a byte. A drum face reads and writes this atomic as the
     /// one truth, so a channel-routed controller on an unselected drum machine changes the voice its dials target.
@@ -2244,10 +2245,12 @@ impl SharedState {
         self.octave_delta.swap(0, Ordering::Relaxed)
     }
 
-    /// Ask for a voice to be heard, stopped or running. The renderer drains it at the next block.
+    /// Ask for a voice to be heard, stopped or running. The renderer drains it at the next block; the trigger row is also
+    /// ORed into [`SharedState::drum_hits`] so the next frame lights the row at once rather than waiting for that block.
     pub fn request_audition(&self, drum: Drum) {
         // `Drum::index` is the only spelling of a voice's slot, and this is the one place it becomes the `-1`-sentinel number.
         self.audition.store(drum.index() as i32, Ordering::Relaxed);
+        self.note_drum_hits(drum.bit());
     }
 
     /// Take the voice a panel asked to hear, if any: one swap, as [`SharedState::take_pattern_request`] does it.
@@ -2765,6 +2768,20 @@ mod tests {
             "the last voice is not past the end of the catalogue"
         );
         assert_eq!(s.take_audition(), None);
+    }
+
+    /// A panel audition is also a trigger-row note: the row lights on the next frame even before the renderer serves it.
+    #[test]
+    fn an_audition_request_notes_its_trigger_row() {
+        let s = SharedState::new();
+        s.request_audition(Drum::Snare);
+        assert_eq!(s.take_drum_hits(), Drum::Snare.bit());
+        s.request_audition(Drum::Kick);
+        assert_eq!(
+            s.take_drum_hits(),
+            Drum::Kick.bit(),
+            "each audition names its own row"
+        );
     }
 
     #[test]
