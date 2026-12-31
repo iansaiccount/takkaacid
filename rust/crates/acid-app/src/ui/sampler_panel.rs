@@ -1070,6 +1070,9 @@ pub struct CardRows {
     pub close: Rect,
     /// The sampler patch card's audition toggle: a small square key beside the title.
     pub preview: Rect,
+    /// The shared synth/break card's filter field, between the title row and the voice rows; `None` on the sampler
+    /// card, which keeps its own layout and row count.
+    pub filter: Option<Rect>,
 }
 
 impl CardRows {
@@ -1078,12 +1081,14 @@ impl CardRows {
         self.rows.len()
     }
 
-    /// Every rect the card draws, for a test that asks whether it fits: the rows, the foot key and the headphone button.
+    /// Every rect the card draws, for a test that asks whether it fits: the rows, the foot keys, the headphone button
+    /// and the filter field when the card has one.
     pub fn all(&self) -> impl Iterator<Item = Rect> + '_ {
         self.rows
             .iter()
             .copied()
             .chain([self.prev, self.next, self.close, self.preview])
+            .chain(self.filter)
     }
 }
 
@@ -1092,9 +1097,24 @@ impl CardRows {
 /// The count is the **window's** and not the list's: the list is the player's, the card is the panel's, and which rows are
 /// drawn is the card's scroll offset, which the caller owns.
 pub fn card_rows(area: Rect, s: f32) -> CardRows {
+    card_rows_with_filter(area, s, false)
+}
+
+/// Lay the card out, optionally reserving a filter row between the title row and the voice rows.
+///
+/// The shared synth/break patch card reserves the filter row; the sampler's own card does not, so its geometry and
+/// visible row count are unchanged.
+pub fn card_rows_with_filter(area: Rect, s: f32, filter: bool) -> CardRows {
     let left = area.left() + PADDING * s;
     let width = area.width() - PADDING * 2.0 * s;
-    let top = area.top() + (PADDING + TITLE) * s;
+    let mut top = area.top() + (PADDING + TITLE) * s;
+    let filter = if filter {
+        let rect = Rect::from_min_size(egui::Pos2::new(left, top), egui::vec2(width, ROW * s));
+        top = rect.bottom() + GAP * s;
+        Some(rect)
+    } else {
+        None
+    };
     let foot = area.top() + area.height() - PADDING * s - ROW * s;
     let fits = ((foot - top) / ((ROW + GAP) * s)).floor().max(1.0) as usize;
     let rows = (0..fits)
@@ -1127,6 +1147,7 @@ pub fn card_rows(area: Rect, s: f32) -> CardRows {
         next,
         close,
         preview,
+        filter,
     }
 }
 

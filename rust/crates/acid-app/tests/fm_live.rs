@@ -12,11 +12,11 @@ use acid_app::ui::fm_panel;
 use acid_app::ui::layout::{knob_rows, layout, roll_area, scale};
 use acid_app::ui::patch_card::{
     bank_menu_next_rect, bank_menu_prev_rect, bank_menu_rect, bank_menu_rows, bank_option_rect,
-    bank_rect, import_rect,
+    bank_rect, import_rect, patch_card_rows,
 };
 use acid_app::ui::roll;
 use acid_app::ui::sampler_panel::{
-    LfoControl, card_rect, card_rows, dials, lfo_cell, page_count, page_of, page_start,
+    LfoControl, card_rect, dials, lfo_cell, page_count, page_of, page_start,
 };
 use acid_app::ui::strip::StripCell;
 use acid_app::ui::{dispatch, edit};
@@ -233,7 +233,7 @@ fn the_fm_heading_opens_the_card_and_its_rows_answer_requests() {
     assert!(rendered.iter().any(|t| t.contains("BANK: TakkaAcid")));
 
     let area = card_rect(common::panel(), scale_of());
-    let rows = card_rows(area, scale_of());
+    let rows = patch_card_rows(area, scale_of());
     panel.device_request = None;
     click(&ctx, &mut panel, &shared, rows.rows[0].center());
     assert!(!panel.patch_card.open);
@@ -344,7 +344,7 @@ fn choosing_a_bank_scopes_the_voice_rows_and_choosing_a_voice_sends_its_bank() {
     assert!(rendered.iter().any(|t| t == "PICCOLO"));
     assert!(!rendered.iter().any(|t| t == "GLASS EP"));
 
-    let rows = card_rows(area, s);
+    let rows = patch_card_rows(area, s);
     panel.device_request = None;
     click(&ctx, &mut panel, &shared, rows.rows[0].center());
     assert!(!panel.patch_card.open);
@@ -363,7 +363,7 @@ fn duplicate_voice_names_keep_their_own_bank_in_the_request() {
     click(&ctx, &mut panel, &shared, heading_centre());
     let area = card_rect(common::panel(), scale_of());
     let s = scale_of();
-    let rows = card_rows(area, s);
+    let rows = patch_card_rows(area, s);
 
     // ROM1A's PIANO 1 first.
     click(&ctx, &mut panel, &shared, bank_rect(area, s).center());
@@ -423,7 +423,7 @@ fn choosing_a_bank_from_a_later_page_resets_to_page_one_and_pages_its_voices() {
     click(&ctx, &mut panel, &shared, heading_centre());
     let area = card_rect(common::panel(), scale_of());
     let s = scale_of();
-    let rows = card_rows(area, s);
+    let rows = patch_card_rows(area, s);
     click(&ctx, &mut panel, &shared, rows.next.center());
     click(&ctx, &mut panel, &shared, rows.next.center());
     assert!(panel.patch_card.scroll > 0, "NEXT reaches a later page");
@@ -460,7 +460,7 @@ fn clicking_outside_the_bank_menu_closes_it_without_changing_bank() {
     let s = scale_of();
     click(&ctx, &mut panel, &shared, bank_rect(area, s).center());
     assert!(panel.patch_card.bank_open);
-    let rows = card_rows(area, s);
+    let rows = patch_card_rows(area, s);
     click(&ctx, &mut panel, &shared, rows.close.center());
     assert!(
         panel.patch_card.open,
@@ -768,7 +768,7 @@ fn an_imported_bank_follows_the_builtins_in_the_dropdown_and_plays_its_voice() {
         bank_option_rect(menu, s, slot).center(),
     );
     assert_eq!(panel.patch_card.bank, "user:MY BANK");
-    let rows = card_rows(area, s);
+    let rows = patch_card_rows(area, s);
     panel.device_request = None;
     click(&ctx, &mut panel, &shared, rows.rows[0].center());
     assert!(matches!(
@@ -801,10 +801,9 @@ fn the_bank_menu_pages_when_imported_banks_overflow_the_menu() {
     click(&ctx, &mut panel, &shared, bank_rect(area, s).center());
     let menu = bank_menu_rect(area, s);
     let rows = bank_menu_rows(menu, s);
-    assert!(
-        panel.patch_card.banks.len() > rows,
-        "test needs more banks than fit"
-    );
+    let total = panel.patch_card.banks.len();
+    let pages = page_count(total, rows);
+    assert!(pages > 1, "test needs more banks than fit in one page");
     let rendered = painted_text(&paint(&ctx, &mut panel, &shared));
     assert!(
         !rendered.iter().any(|t| t == "IMPORT 8"),
@@ -821,7 +820,24 @@ fn the_bank_menu_pages_when_imported_banks_overflow_the_menu() {
         &shared,
         bank_menu_next_rect(menu, s, rows).center(),
     );
-    assert!(panel.patch_card.bank_scroll > 0);
+    assert_eq!(
+        panel.patch_card.bank_scroll,
+        page_start(1, rows, pages),
+        "NEXT moves to the second menu page"
+    );
+    for _ in 2..pages {
+        click(
+            &ctx,
+            &mut panel,
+            &shared,
+            bank_menu_next_rect(menu, s, rows).center(),
+        );
+    }
+    assert_eq!(
+        panel.patch_card.bank_scroll,
+        page_start(pages - 1, rows, pages),
+        "NEXT walks to the last page"
+    );
     let rendered = painted_text(&paint(&ctx, &mut panel, &shared));
     assert!(rendered.iter().any(|t| t == "IMPORT 8"));
     click(
@@ -831,16 +847,31 @@ fn the_bank_menu_pages_when_imported_banks_overflow_the_menu() {
         bank_menu_prev_rect(menu, s, rows).center(),
     );
     assert_eq!(
+        panel.patch_card.bank_scroll,
+        page_start(pages - 2, rows, pages),
+        "PREV moves back one menu page"
+    );
+    for _ in 1..pages - 1 {
+        click(
+            &ctx,
+            &mut panel,
+            &shared,
+            bank_menu_prev_rect(menu, s, rows).center(),
+        );
+    }
+    assert_eq!(
         panel.patch_card.bank_scroll, 0,
         "PREV returns to the first menu page"
     );
-    click(
-        &ctx,
-        &mut panel,
-        &shared,
-        bank_menu_next_rect(menu, s, rows).center(),
-    );
-    let last_slot = panel.patch_card.banks.len() - 1 - panel.patch_card.bank_scroll;
+    for _ in 1..pages {
+        click(
+            &ctx,
+            &mut panel,
+            &shared,
+            bank_menu_next_rect(menu, s, rows).center(),
+        );
+    }
+    let last_slot = total - 1 - panel.patch_card.bank_scroll;
     click(
         &ctx,
         &mut panel,

@@ -7,6 +7,7 @@ use acid_app::state::SharedState;
 use acid_app::ui::PanelState;
 use acid_app::ui::device_box;
 use acid_app::ui::layout::{layout, scale};
+use acid_app::ui::patch_card::patch_card_rows;
 use acid_app::ui::sampler_panel::{card_rect, card_rows, page_count};
 use eframe::egui::Context;
 
@@ -27,7 +28,7 @@ fn fm_card_pages_through_every_takka_voice_and_back() {
     assert!(panel.patch_card.open);
 
     let s = scale(screen());
-    let rows = card_rows(card_rect(common::panel(), s), s);
+    let rows = patch_card_rows(card_rect(common::panel(), s), s);
     let pages = page_count(fm_patches::TAKKA_COUNT, rows.visible());
     assert!(pages > 1, "the FM card needs multiple pages for this test");
 

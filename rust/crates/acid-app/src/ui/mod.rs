@@ -193,14 +193,12 @@ pub fn open_chopper_break(state: &mut PanelState, device: usize) {
 /// with the player's stored breaks the frame it opens.
 pub fn open_chopper_break_banks(state: &mut PanelState, shared: &SharedState) {
     state.put_cards_away();
-    state.patch_card.open = true;
-    state.patch_card.scroll = 0;
-    state.patch_card.bank_open = false;
-    state.patch_card.bank_scroll = 0;
     let current = shared.chopper_break();
-    state.patch_card.bank = crate::break_banks::bank_of(&current.name)
-        .unwrap_or_else(crate::break_banks::default_bank_key)
-        .to_string();
+    state.patch_card.open_on(
+        crate::break_banks::bank_of(&current.name)
+            .unwrap_or_else(crate::break_banks::default_bank_key)
+            .to_string(),
+    );
     state.patch_card.refresh = true;
 }
 
@@ -717,6 +715,7 @@ impl Default for PanelState {
                 bank: crate::fm_banks::TAKKA_BANK.to_string(),
                 banks: Vec::new(),
                 refresh: false,
+                filter: String::new(),
             },
             sampler_edit: None,
             preview_note: None,
