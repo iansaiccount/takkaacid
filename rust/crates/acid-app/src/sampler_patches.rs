@@ -28,136 +28,237 @@ pub struct PoolEntry {
     /// *patch* has the name a player picks by.
     pub name: &'static str,
     pub bytes: &'static [u8],
+    /// Whether the recording has a pitch a root can be checked against. Unpitched one-shots carry a nominal root at the
+    /// key where they play at natural speed, and the periodicity checks skip them.
+    pub pitched: bool,
 }
 
 /// The recordings that ship: one note of one instrument each.
 ///
-/// Eight instruments, and one recording per register, because a pitched machine that stretches one file across the
+/// Several instruments, and one recording per register, because a pitched machine that stretches one file across the
 /// keyboard is a Mellotron and not a multisample. The instrument an entry belongs to is the part of its name before the
-/// first `-`, so the eight are *derived* from these names rather than listed a second time — `tests/sampler_patches.rs`
-/// counts them that way.
+/// first `-`, so the instruments are *derived* from these names rather than listed a second time.
 ///
 /// Every root below is the recording's **own fundamental**, measured from the file when it was shaped rather than read off the
-/// name: the two libraries number their octaves differently, and a wine glass sits 20 cents off equal temperament.
+/// name: the libraries number their octaves differently, and a wine glass sits 20 cents off equal temperament.
 /// `tests/sampler_patches.rs` proves the half of that a test can prove — the file repeats at the root its zones play it at, so a
 /// fifth or a third out fails — and the octave itself is an ear's: a recording with a weak fundamental repeats an octave down
 /// just as well, which is what `EAR_TESTING.md`'s first sampler item is for. `kits/refresh.py` is what measured it.
-pub const POOL: [PoolEntry; 29] = [
+pub const POOL: [PoolEntry; 43] = [
     PoolEntry {
         name: "organ-low",
         bytes: include_bytes!("../kits/samples/organ-low.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "organ-high",
         bytes: include_bytes!("../kits/samples/organ-high.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "organ-stab-low",
         bytes: include_bytes!("../kits/samples/organ-stab-low.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "organ-stab-high",
         bytes: include_bytes!("../kits/samples/organ-stab-high.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "strings-low",
         bytes: include_bytes!("../kits/samples/strings-low.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "strings-high",
         bytes: include_bytes!("../kits/samples/strings-high.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "strings-pluck-low",
         bytes: include_bytes!("../kits/samples/strings-pluck-low.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "strings-pluck-high",
         bytes: include_bytes!("../kits/samples/strings-pluck-high.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "flute-low",
         bytes: include_bytes!("../kits/samples/flute-low.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "flute-high",
         bytes: include_bytes!("../kits/samples/flute-high.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "marimba-soft-low",
         bytes: include_bytes!("../kits/samples/marimba-soft-low.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "marimba-soft-mid",
         bytes: include_bytes!("../kits/samples/marimba-soft-mid.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "marimba-soft-high",
         bytes: include_bytes!("../kits/samples/marimba-soft-high.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "marimba-hard-low",
         bytes: include_bytes!("../kits/samples/marimba-hard-low.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "marimba-hard-mid",
         bytes: include_bytes!("../kits/samples/marimba-hard-mid.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "marimba-hard-high",
         bytes: include_bytes!("../kits/samples/marimba-hard-high.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "rhodes-low",
         bytes: include_bytes!("../kits/samples/rhodes-low.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "rhodes-mid",
         bytes: include_bytes!("../kits/samples/rhodes-mid.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "rhodes-high",
         bytes: include_bytes!("../kits/samples/rhodes-high.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "koto-low",
         bytes: include_bytes!("../kits/samples/koto-low.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "koto-high",
         bytes: include_bytes!("../kits/samples/koto-high.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "koto-trem-low",
         bytes: include_bytes!("../kits/samples/koto-trem-low.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "koto-trem-high",
         bytes: include_bytes!("../kits/samples/koto-trem-high.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "bass-round",
         bytes: include_bytes!("../kits/samples/bass-round.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "bass-deep",
         bytes: include_bytes!("../kits/samples/bass-deep.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "glass-bell-low",
         bytes: include_bytes!("../kits/samples/glass-bell-low.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "glass-bell-high",
         bytes: include_bytes!("../kits/samples/glass-bell-high.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "glass-wash-low",
         bytes: include_bytes!("../kits/samples/glass-wash-low.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "glass-wash-high",
         bytes: include_bytes!("../kits/samples/glass-wash-high.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "piano-low",
+        bytes: include_bytes!("../kits/samples/piano-low.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "piano-high",
+        bytes: include_bytes!("../kits/samples/piano-high.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "upright-mid",
+        bytes: include_bytes!("../kits/samples/upright-mid.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "nylon-low",
+        bytes: include_bytes!("../kits/samples/nylon-low.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "nylon-high",
+        bytes: include_bytes!("../kits/samples/nylon-high.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "steel-low",
+        bytes: include_bytes!("../kits/samples/steel-low.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "steel-high",
+        bytes: include_bytes!("../kits/samples/steel-high.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "harp-mid",
+        bytes: include_bytes!("../kits/samples/harp-mid.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "harpsichord-mid",
+        bytes: include_bytes!("../kits/samples/harpsichord-mid.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "harmonica-mid",
+        bytes: include_bytes!("../kits/samples/harmonica-mid.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "ocarina-mid",
+        bytes: include_bytes!("../kits/samples/ocarina-mid.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "sax-mid",
+        bytes: include_bytes!("../kits/samples/sax-mid.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "ukulele-mid",
+        bytes: include_bytes!("../kits/samples/ukulele-mid.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "hang-mid",
+        bytes: include_bytes!("../kits/samples/hang-mid.wav"),
+        pitched: true,
     },
 ];
 

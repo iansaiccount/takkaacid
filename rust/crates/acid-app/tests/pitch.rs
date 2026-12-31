@@ -93,6 +93,9 @@ fn every_pool_recording_keeps_its_root_and_pitch_class() {
                 let rooted = &rooted;
                 let pinned = &pinned;
                 scope.spawn(move || {
+                    if !entry.pitched {
+                        return;
+                    }
                     let expected = *rooted
                         .get(entry.name)
                         .expect("a pool entry no zone names would be an unreachable recording");

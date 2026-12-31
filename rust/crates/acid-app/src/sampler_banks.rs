@@ -24,12 +24,21 @@ pub const USER_BANK: &str = "user";
 /// The title the player's own bank shows in the bank selector.
 pub const USER_TITLE: &str = "Your Patches";
 
+pub mod acoustic;
+
 /// Every factory bank, in the order the bank selector offers them.
-pub static BANKS: &[SamplerBankSpec] = &[SamplerBankSpec {
-    key: TAKKA_BANK,
-    title: "TakkaSampler",
-    patches: &crate::sampler_patches::TAKKA_PATCHES,
-}];
+pub static BANKS: &[SamplerBankSpec] = &[
+    SamplerBankSpec {
+        key: TAKKA_BANK,
+        title: "TakkaSampler",
+        patches: &crate::sampler_patches::TAKKA_PATCHES,
+    },
+    SamplerBankSpec {
+        key: "acoustic",
+        title: "Acoustic",
+        patches: &acoustic::PATCHES,
+    },
+];
 
 /// Every factory bank in `BANKS` order, then the player's own bank when `user_patches` is non-empty.
 pub fn banks(user_patches: &[String]) -> Vec<PatchBank> {

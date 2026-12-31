@@ -1033,6 +1033,75 @@ fn the_card_lists_your_patches_in_their_own_bank() {
     );
 }
 
+/// The bank selector lists the factory banks, switches to `Acoustic`, and a filtered pick answers with that patch.
+#[test]
+fn the_bank_selector_lists_the_factory_banks_and_picks_from_acoustic() {
+    let shared = SharedState::for_kind(DeviceKind::Sampler);
+    let shared = Arc::new(shared);
+    let mut panel = a_card_with(&shared, &[]);
+    let ctx = Context::default();
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    let s = scale(screen());
+    let card = sampler_panel::card_rect(layout(screen()).panel, s);
+    let bank = patch_card::bank_rect(card, s);
+    // The sampler card reserves the audition and import keys on the right, so the selector lives at the bank rect's left.
+    let selector = egui::pos2(bank.left() + 8.0 * s, bank.center().y);
+    click(&ctx, &mut panel, &shared, selector);
+    assert!(panel.patch_card.bank_open, "the click opens the bank menu");
+
+    let menu_frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let menu_text = painted_text(&menu_frame);
+    for title in ["TakkaSampler", "Acoustic"] {
+        assert!(
+            menu_text.iter().any(|line| line == title),
+            "the bank menu lists {title}: {menu_text:?}"
+        );
+    }
+    let menu = patch_card::bank_menu_rect(card, s);
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        patch_card::bank_option_rect(menu, s, 1).center(),
+    );
+    assert_eq!(panel.patch_card.bank, "acoustic");
+
+    let rows = patch_card::patch_card_rows(card, s);
+    let filter = rows.filter.expect("the shared card reserves a filter row");
+    click(&ctx, &mut panel, &shared, filter.center());
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![key_press(Key::End, Modifiers::default())],
+    );
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![Event::Text("PIANO".to_string())],
+    );
+    assert_eq!(panel.patch_card.filter, "PIANO");
+
+    let filtered = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let text = painted_text(&filtered);
+    assert!(
+        text.iter().any(|line| line == "GRAND PIANO"),
+        "the acoustic filter shows the piano patches: {text:?}"
+    );
+    assert!(
+        !text.iter().any(|line| line == "NYLON GUITAR"),
+        "non-matching acoustic patches are hidden: {text:?}"
+    );
+    click(&ctx, &mut panel, &shared, rows.rows[0].center());
+    assert_eq!(
+        panel.device_request,
+        Some(Request::SetPatch("GRAND PIANO".to_string())),
+        "picking the first filtered acoustic row asks for that patch"
+    );
+    assert!(!panel.patch_card.open, "a pick closes the card");
+}
+
 /// The import door is the title-row key, and clicking it opens the shared sample browser with the sampler's door
 /// recorded — nothing is imported by the face.
 #[test]

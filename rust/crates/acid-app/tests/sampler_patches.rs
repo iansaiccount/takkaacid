@@ -205,15 +205,22 @@ fn every_zone_root_is_the_recordings_own_pitch() {
     for patch in all_patches() {
         for zone in patch.zones {
             let acid_app::sampler_patches::SampleSource::Bundled(name) = zone.sample;
-            let samples = &measured
+            let entry = POOL
                 .iter()
-                .find(|(entry, _)| *entry == name)
+                .find(|entry| entry.name == name)
                 .unwrap_or_else(|| {
                     panic!(
                         "{} names a recording {name} the pool does not carry",
                         patch.name
                     )
-                })
+                });
+            if !entry.pitched {
+                continue;
+            }
+            let samples = &measured
+                .iter()
+                .find(|(entry, _)| *entry == name)
+                .expect("the pool entry was measured above")
                 .1;
             let correlation = periodicity(samples, 48_000.0, zone.root_hz);
             assert!(

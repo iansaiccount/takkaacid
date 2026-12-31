@@ -706,3 +706,21 @@ git commit -m "docs: document sampler banks and retake the sampler card screensh
   cleanup on CLOSE, outside click, Escape, row pick and the import door. Evidence: focused tests passed,
   `cargo nextest run --workspace` (3356 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings` clean,
   `cargo fmt --check` clean. Commit: `feat(sampler): use shared bank patch card with audition and pencil`.
+- Task 4: extended `kits/refresh.py` with `SOURCE_URLS`/`LICENCES` for vcsl, vsco, sp, meta, freepats, producerspace and
+  karoryfer, `COLLECTIONS` carrying each collection's display name, page URL and quoted CC0 wording, an 8th `pitched` POOL
+  field, `--probe SOURCE PATH` (loudest 8192-sample window past 0.15 s, MIDI 24..=96 scan, top three candidates), the
+  pitched-only periodicity gate, and generated `kits/CREDITS.md` with per-used-collection headings/quotes/URLs and
+  per-recording rows (name, description, root note/Hz, looped/pitched, URL, licence). Added 14 new acoustic recordings
+  (`piano-low/high`, `upright-mid`, `nylon-low/high`, `steel-low/high`, `harp-mid`, `harpsichord-mid`, `harmonica-mid`,
+  `ocarina-mid`, `sax-mid`, `ukulele-mid`, `hang-mid`) from Meta Open Sound, VSCO-2-CE, VCSL and FreePats; `DAN TRANH`
+  reuses `koto-low/high` and `ELECTRIC BASS` reuses `bass-round/bass-deep`. Roots came from `--probe` and the FFT/periodicity
+  measurements; the unpinned 50-cent pitch check settled the four recordings whose autocorrelation top candidate was an
+  octave/partial low (harp D4, harpsichord C3, harmonica Special20 C4, nylon picked C5). Pool is 43 recordings, 9.44 MiB; the
+  existing 29 WAVs stay byte-identical and two `--pool-only` runs produce identical WAV hashes and CREDITS.md. Added
+  `src/sampler_banks/acoustic.rs` with the sixteen exact names in order (grand/soft/bright share the two-register piano set;
+  nylon and classic share the two-register nylon set; steel is two zones; all patches multisample, no split because splits
+  live in the later banks), appended `acoustic`/`Acoustic` to `BANKS`, added `PoolEntry.pitched` (all current entries
+  `true`), skipped periodicity for unpitched entries in `tests/sampler_patches.rs`/`tests/pitch.rs`, added the plan's
+  factory-bank/credits test and the live bank-switch/filter/pick test. Evidence: focused tests passed, full
+  `cargo nextest run --workspace` (3358 passed, 1 skipped), clippy and fmt clean. Commit:
+  `feat(sampler): add CC0 refresh pipeline and Acoustic bank`.
