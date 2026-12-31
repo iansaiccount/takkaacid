@@ -655,6 +655,236 @@ fn a_row_below_the_band_is_reached_by_scrolling_to_it() {
     );
 }
 
+/// The words one frame of the card paints, for the page readout.
+fn painted(ctx: &Context, panel: &mut PanelState, shared: &SharedState) -> Vec<String> {
+    painted_text(&run_frame(ctx, screen(), panel, shared, Vec::new()))
+}
+
+/// A pager click, then the frame that clamps the window into the list: `paint` clamps at the start of the next frame,
+/// so a test that reads `top` straight after the release would see the requested page start rather than the window.
+fn click_pager(
+    ctx: &Context,
+    panel: &mut PanelState,
+    shared: &SharedState,
+    at: eframe::egui::Pos2,
+) {
+    click(ctx, panel, shared, at);
+    run_on(ctx, panel, shared, Vec::new());
+}
+
+/// Sixty songs plus the other fixtures: enough rows for more than two pages, with a partial last page.
+fn long_library() -> Banks {
+    Banks {
+        names: (0..60).map(|index| format!("Song {index:02}")).collect(),
+        ..crowded()
+    }
+}
+
+#[test]
+fn the_pager_turns_pages_shows_the_readout_and_clamps_at_the_last_page() {
+    // Thirty songs plus the other documents is more than the band shows, so the pager has something to say: `PAGE 1 / N`,
+    // `NEXT` moves to the next page, clamping holds at the last, and `PREV` returns to the first.
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = open_card(crowded(), false);
+    let count = rows(panel.songs.card.as_ref().unwrap()).len();
+    let (visible, _) = banks::window(rects().band, scale_of(), count, 0);
+    let pages = acid_app::ui::sampler_panel::page_count(count, visible);
+    assert!(
+        pages > 1,
+        "the library needs paging: {count} into {visible}"
+    );
+
+    let words = painted(&ctx, &mut panel, &shared);
+    assert!(
+        words
+            .iter()
+            .any(|word| word == &format!("PAGE 1 / {pages}")),
+        "first page readout: {words:?}"
+    );
+
+    click_pager(&ctx, &mut panel, &shared, pager_next_centre());
+    assert_eq!(
+        panel.songs.card.as_ref().unwrap().top,
+        count - visible,
+        "NEXT moved to the end of the list (the window clamped the page start into it)"
+    );
+    let words = painted(&ctx, &mut panel, &shared);
+    assert!(
+        words
+            .iter()
+            .any(|word| word == &format!("PAGE {pages} / {pages}")),
+        "last page readout: {words:?}"
+    );
+
+    click_pager(&ctx, &mut panel, &shared, pager_next_centre());
+    assert_eq!(
+        panel.songs.card.as_ref().unwrap().top,
+        count - visible,
+        "NEXT on the last page clamps rather than running off the list"
+    );
+
+    click_pager(&ctx, &mut panel, &shared, pager_prev_centre());
+    assert_eq!(
+        panel.songs.card.as_ref().unwrap().top,
+        0,
+        "PREV returns to the top"
+    );
+    let words = painted(&ctx, &mut panel, &shared);
+    assert!(
+        words
+            .iter()
+            .any(|word| word == &format!("PAGE 1 / {pages}")),
+        "and the readout says so: {words:?}"
+    );
+}
+
+#[test]
+fn a_longer_list_steps_a_whole_page_and_the_wheel_still_scrolls_it() {
+    // A page key moves the window by the band's visible row count; a wheel still moves it a row at a time afterwards.
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = open_card(long_library(), false);
+    let count = rows(panel.songs.card.as_ref().unwrap()).len();
+    let (visible, _) = banks::window(rects().band, scale_of(), count, 0);
+    let pages = acid_app::ui::sampler_panel::page_count(count, visible);
+    assert!(pages > 2, "the long list needs several pages: {pages}");
+
+    click_pager(&ctx, &mut panel, &shared, pager_next_centre());
+    assert_eq!(
+        panel.songs.card.as_ref().unwrap().top,
+        visible,
+        "one NEXT moves exactly one page"
+    );
+    let words = painted(&ctx, &mut panel, &shared);
+    assert!(
+        words
+            .iter()
+            .any(|word| word == &format!("PAGE 2 / {pages}")),
+        "second page readout: {words:?}"
+    );
+
+    // The wheel still scrolls from where the pager left the window.
+    wheel(&ctx, &mut panel, &shared, -60.0);
+    let after = panel.songs.card.as_ref().unwrap().top;
+    assert!(after > visible, "the wheel moved the window: {after}");
+
+    // And from page 2 the pager steps forward page by page, clamped at the end.
+    panel.songs.card.as_mut().unwrap().top = visible;
+    click_pager(&ctx, &mut panel, &shared, pager_next_centre());
+    assert_eq!(panel.songs.card.as_ref().unwrap().top, 2 * visible);
+    for _ in 0..4 {
+        click_pager(&ctx, &mut panel, &shared, pager_next_centre());
+    }
+    assert_eq!(
+        panel.songs.card.as_ref().unwrap().top,
+        count - visible,
+        "the last page ends on the last row"
+    );
+    let words = painted(&ctx, &mut panel, &shared);
+    assert!(
+        words
+            .iter()
+            .any(|word| word == &format!("PAGE {pages} / {pages}")),
+        "partial last page reads as the last page: {words:?}"
+    );
+}
+
+#[test]
+fn a_search_or_chip_change_puts_the_list_back_on_page_one() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = open_card(crowded(), false);
+    let count = rows(panel.songs.card.as_ref().unwrap()).len();
+    let (visible, _) = banks::window(rects().band, scale_of(), count, 0);
+
+    click_pager(&ctx, &mut panel, &shared, pager_next_centre());
+    assert!(panel.songs.card.as_ref().unwrap().top > 0, "on page 2");
+    click(&ctx, &mut panel, &shared, search_centre());
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![Event::Text("song 2".to_string())],
+    );
+    assert_eq!(
+        panel.songs.card.as_ref().unwrap().top,
+        0,
+        "typing a search resets the page"
+    );
+    let words = painted(&ctx, &mut panel, &shared);
+    assert!(
+        words.iter().any(|word| word == "PAGE 1 / 1"),
+        "the narrowed list fits one page: {words:?}"
+    );
+
+    // A fresh card, paged to the end, then a chip change: back to page 1, of the chip's own list.
+    let mut panel = open_card(crowded(), false);
+    click_pager(&ctx, &mut panel, &shared, pager_next_centre());
+    assert_eq!(panel.songs.card.as_ref().unwrap().top, count - visible);
+    click(&ctx, &mut panel, &shared, chip_centre(Filter::Songs));
+    assert_eq!(
+        panel.songs.card.as_ref().unwrap().top,
+        0,
+        "a chip change resets the page"
+    );
+    let songs_count = rows(panel.songs.card.as_ref().unwrap()).len();
+    let songs_pages = acid_app::ui::sampler_panel::page_count(songs_count, visible);
+    let words = painted(&ctx, &mut panel, &shared);
+    assert!(
+        words
+            .iter()
+            .any(|word| word == &format!("PAGE 1 / {songs_pages}")),
+        "the chip's list starts at page 1: {words:?}"
+    );
+}
+
+#[test]
+fn a_delete_on_the_last_page_re_clamps_without_going_back_to_page_one() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = open_card(crowded(), false);
+    let count = rows(panel.songs.card.as_ref().unwrap()).len();
+    let (visible, _) = banks::window(rects().band, scale_of(), count, 0);
+
+    click_pager(&ctx, &mut panel, &shared, pager_next_centre());
+    assert_eq!(panel.songs.card.as_ref().unwrap().top, count - visible);
+    panel.songs.card.as_mut().unwrap().names.remove(0);
+    run_on(&ctx, &mut panel, &shared, Vec::new());
+    assert_eq!(
+        panel.songs.card.as_ref().unwrap().top,
+        count - visible - 1,
+        "the window re-clamps by one row rather than jumping to the top"
+    );
+    let words = painted(&ctx, &mut panel, &shared);
+    assert!(
+        words.iter().any(|word| word == "PAGE 2 / 2"),
+        "and it is still the last page: {words:?}"
+    );
+}
+
+#[test]
+fn a_one_page_list_reads_page_one_of_one_and_its_keys_are_inert() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = open_card(library(), false);
+
+    let words = painted(&ctx, &mut panel, &shared);
+    assert!(
+        words.iter().any(|word| word == "PAGE 1 / 1"),
+        "one page says PAGE 1 / 1: {words:?}"
+    );
+    click_pager(&ctx, &mut panel, &shared, pager_next_centre());
+    click_pager(&ctx, &mut panel, &shared, pager_prev_centre());
+    assert_eq!(
+        panel.songs.card.as_ref().unwrap().top,
+        0,
+        "both keys are inert on a one-page list"
+    );
+    let words = painted(&ctx, &mut panel, &shared);
+    assert!(words.iter().any(|word| word == "PAGE 1 / 1"), "{words:?}");
+}
+
 /// Whether the card drew the mark that says there is more of the list: a filled rect inside the band's right-hand column, the
 /// width `CARD_TRACK` reserves. Read out of a real frame's shapes, because the mark is a shape and not a widget.
 fn track_drawn(ctx: &Context, panel: &mut PanelState, shared: &SharedState) -> bool {

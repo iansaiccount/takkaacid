@@ -6,6 +6,7 @@
 
 use egui::{Rect, Ui};
 
+use super::sampler_panel::{page_count, page_of, page_readout, turn_page};
 use super::{theme, tips, transport};
 
 /// What the card is showing.
@@ -516,6 +517,22 @@ pub fn paint(
         painter.rect_filled(mark.track, 2.0 * scale, theme::BLACK.well);
         painter.rect_filled(mark.thumb, 2.0 * scale, theme::BLACK.silkscreen_dim);
     }
+
+    // The pager: one page is the band's visible window, the shared arithmetic counts it, and the keys move the window by a
+    // page clamped to the list. A one-page list still says `PAGE 1 / 1`, and its keys are inert.
+    let pages = page_count(list.len(), visible);
+    let page = shown_page(top, visible, list.len(), pages);
+    let prev = transport::card_button(ui, "banks-prev", rects.prev, "PREV", false);
+    tips::hover(&prev, wants_help, tips::Control::CardPrev);
+    let next = transport::card_button(ui, "banks-next", rects.next, "NEXT", false);
+    tips::hover(&next, wants_help, tips::Control::CardNext);
+    page_readout(ui, rects.page_label, page, pages, scale);
+    if prev.clicked() {
+        songs.top = turn_page(page * visible, visible, pages, false);
+    }
+    if next.clicked() {
+        songs.top = turn_page(page * visible, visible, pages, true);
+    }
     if list.is_empty() {
         // A demonstration of absence is cheaper than a player wondering whether the card is broken.
         ui.painter().text(
@@ -712,6 +729,21 @@ pub(super) const CARD_HEADING: f32 = 15.0;
 /// sits at the same x at every list size.
 pub const CARD_TRACK: f32 = 4.0;
 
+/// The page the window is showing. It is the shared [`page_of`], except at the end of a list whose last page is partial:
+/// [`window`] clamps `top` to `count - visible`, which sits before `page_start(pages - 1)`, so the shared arithmetic alone
+/// would read the very end of the list as the second-to-last page. The keys turn from this page, so `PREV` from a clamped
+/// last page returns to the page above it rather than skipping one.
+fn shown_page(top: usize, visible: usize, count: usize, pages: usize) -> usize {
+    if pages <= 1 {
+        return 0;
+    }
+    if top >= count.saturating_sub(visible) {
+        pages - 1
+    } else {
+        page_of(top, visible).min(pages - 1)
+    }
+}
+
 /// The rows the band can show, and the window's first row after clamping the request into it — the one place that decides what
 /// a window is. The painter clamps the floor, this clamps the ceiling.
 ///
@@ -773,6 +805,10 @@ pub struct Rects {
     pub chips: [Rect; Filter::ALL.len()],
     /// The list's band: the rows live here and nothing outside it is drawn or hit-tested.
     pub band: Rect,
+    /// The pager row between the band and the strip: `PREV`, `NEXT` and the `PAGE n / m` readout.
+    pub prev: Rect,
+    pub next: Rect,
+    pub page_label: Rect,
     pub strip_field: Rect,
     pub strip_save: Rect,
     /// `SAVE A COPY`: the song's strip has two keys, a bank's and a rack's have one.
@@ -832,8 +868,9 @@ const CROSS_SHARE: f32 = 0.14;
 /// Place every rect of the card inside `panel`. Pure arithmetic: no painting, no egui context.
 ///
 /// The vertical budget, from the constants at `scale` 1.0 in a 638 px card: title 18, search 22 + 12, chips 22 + 12, the band,
-/// strip 22 + 12, footer 22 + 12 — which leaves the band 460 px, so nineteen rows. The band is what is left after the fixed
-/// furniture has been placed from both ends, so a taller window gives the band the extra and a door never moves for a list.
+/// pager 22 + 12, strip 22 + 12, footer 22 + 12 — which leaves the band 426 px, so seventeen rows. The band is what is left
+/// after the fixed furniture has been placed from both ends, so a taller window gives the band the extra and a door never
+/// moves for a list.
 pub fn card_rects(panel: Rect, scale: f32, filter: Filter) -> Rects {
     let card = panel.shrink(theme::MARGIN * scale);
     let padding = CARD_PADDING * scale;
@@ -857,12 +894,26 @@ pub fn card_rects(panel: Rect, scale: f32, filter: Filter) -> Rects {
     });
     y += row_height + padding;
 
-    // The footer from the bottom, the strip one padding above it, and the band is what is left between the chips and both.
+    // The footer from the bottom, the strip one padding above it, the pager one padding above the strip, and the band is what
+    // is left between the chips and all of that.
     let bottom = card.bottom() - padding - row_height;
     let strip_top = bottom - padding - row_height;
+    let pager_top = strip_top - padding - row_height;
     let band = Rect::from_min_max(
         egui::Pos2::new(left, y),
-        egui::Pos2::new(left + width, strip_top - padding),
+        egui::Pos2::new(left + width, pager_top - padding),
+    );
+    let prev = Rect::from_min_size(
+        egui::Pos2::new(left, pager_top),
+        egui::vec2(56.0 * scale, row_height),
+    );
+    let next = Rect::from_min_size(
+        egui::Pos2::new(prev.right() + CARD_GAP * scale, pager_top),
+        egui::vec2(56.0 * scale, row_height),
+    );
+    let page_label = Rect::from_min_max(
+        egui::Pos2::new(next.right() + 4.0 * scale, pager_top),
+        egui::Pos2::new(left + width, pager_top + row_height),
     );
 
     let door = filter.door();
@@ -904,6 +955,9 @@ pub fn card_rects(panel: Rect, scale: f32, filter: Filter) -> Rects {
         search,
         chips: chip_rects,
         band,
+        prev,
+        next,
+        page_label,
         strip_field,
         strip_save,
         strip_copy: door.copy_id().map(|_| strip_copy),
@@ -1394,6 +1448,9 @@ mod tests {
         let mut all = vec![
             rects.search,
             rects.band,
+            rects.prev,
+            rects.next,
+            rects.page_label,
             rects.strip_field,
             rects.strip_save,
             rects.footer_new,
@@ -1435,8 +1492,8 @@ mod tests {
 
     #[test]
     fn the_band_sits_between_the_chips_and_the_strip() {
-        // Top to bottom: the title, the search, the chips, the band, the strip, the footer — and nothing above the strip or
-        // below the footer moves, because a door is fixed furniture.
+        // Top to bottom: the title, the search, the chips, the band, the pager, the strip, the footer — and nothing above the
+        // strip or below the footer moves, because a door is fixed furniture.
         let scale = 1.0;
         let rects = card_rects(panel_at(scale), scale, Filter::All);
         let title = rects.card.top() + CARD_PADDING * scale + 18.0 * scale;
@@ -1456,8 +1513,29 @@ mod tests {
             "the band is under the chips"
         );
         assert!(
-            rects.band.bottom() <= rects.strip_field.top(),
-            "and above the strip"
+            rects.band.bottom() <= rects.prev.top(),
+            "the band is above the pager"
+        );
+        assert!(
+            rects.prev.bottom() <= rects.strip_field.top(),
+            "and the pager is above the strip"
+        );
+        assert_eq!(
+            rects.next.top(),
+            rects.prev.top(),
+            "the two page keys share one row"
+        );
+        assert!(
+            rects.prev.right() <= rects.next.left(),
+            "next follows prev without overlapping"
+        );
+        assert!(
+            rects.next.right() <= rects.page_label.left(),
+            "the readout follows the keys"
+        );
+        assert!(
+            rects.page_label.right() <= rects.band.right(),
+            "and the readout ends at the band's right edge"
         );
         assert!(
             rects.strip_field.bottom() <= rects.footer_new.top(),
@@ -1472,6 +1550,60 @@ mod tests {
             rects.strip_field.bottom(),
             "the field and its keys share one row"
         );
+    }
+
+    #[test]
+    fn the_pager_sits_between_the_band_and_strip_at_every_scale() {
+        // The pager is its own row: clear of the band above, the strip below, and the card's sides, at both clamp ends and
+        // the design size.
+        for scale in [0.65, 1.0, 1.6] {
+            let rects = card_rects(panel_at(scale), scale, Filter::All);
+            assert!(
+                rects.band.bottom() <= rects.prev.top(),
+                "at scale {scale} the pager overlaps the band"
+            );
+            assert!(
+                rects.prev.height() > 0.0,
+                "at scale {scale} the pager has no height"
+            );
+            assert!(
+                rects.prev.bottom() < rects.strip_field.top(),
+                "at scale {scale} the pager leaves no gap above the strip"
+            );
+            assert!(
+                rects.prev.bottom() <= rects.strip_field.top(),
+                "at scale {scale} the pager overlaps the strip"
+            );
+            assert_eq!(rects.prev.top(), rects.next.top(), "at scale {scale}");
+            assert_eq!(rects.prev.top(), rects.page_label.top(), "at scale {scale}");
+            assert!(rects.prev.right() <= rects.next.left(), "at scale {scale}");
+            assert!(
+                rects.next.right() <= rects.page_label.left(),
+                "at scale {scale}"
+            );
+            assert!(
+                rects.page_label.right() <= rects.band.right(),
+                "at scale {scale} the readout runs past the band's right edge"
+            );
+            assert!(
+                rects.strip_field.bottom() <= rects.footer_new.top(),
+                "at scale {scale} the strip overlaps the footer"
+            );
+        }
+    }
+
+    #[test]
+    fn a_partial_last_page_still_reads_as_the_last_page() {
+        // `window` clamps `top` to `count - visible`, so the end of a list whose last page is partial sits before
+        // `page_start(pages - 1)`. The readout has to say the last page there, and the keys turn from that page.
+        assert_eq!(shown_page(0, 17, 33, 2), 0);
+        assert_eq!(shown_page(1, 17, 33, 2), 0, "row 1 is still page 1");
+        assert_eq!(shown_page(16, 17, 33, 2), 1, "clamped to the end is page 2");
+        assert_eq!(shown_page(17, 17, 63, 4), 1);
+        assert_eq!(shown_page(34, 17, 63, 4), 2);
+        assert_eq!(shown_page(46, 17, 63, 4), 3, "the clamped end is page 4");
+        assert_eq!(shown_page(0, 17, 10, 1), 0, "one page has one page");
+        assert_eq!(shown_page(5, 0, 10, 1), 0, "an empty band has one page");
     }
 
     #[test]
