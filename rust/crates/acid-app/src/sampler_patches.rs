@@ -1,5 +1,8 @@
 //! The sampler's patches: the recordings that ship with the binary, and the patches built over them.
 //!
+//! The factory patches are grouped into banks by [`crate::sampler_banks`]; every lookup here searches all of them through
+//! [`crate::sampler_banks::all_patches`].
+//!
 //! A patch is **code**, for the same reason a factory kit is: its samples are `include_bytes!`, so a bundled patch costs no
 //! file handling, and a saved song can name one without carrying it. [`SampleSource`] is the seam the next phase uses for the
 //! file handling, and a saved song can name one without carrying it. A zone's *unresolved* form is a pool name here and a
@@ -699,11 +702,11 @@ pub const GLASS_WASH: PatchSpec = PatchSpec {
     },
 };
 
-/// Every patch that ships, in the order the patch card offers them.
+/// The `TakkaSampler` bank's patches, in the order the patch card offers them.
 ///
 /// Sixteen, and the first is the one a fresh device opens on: a patch box is the machine's first journey, so it is a list a
 /// player reads rather than a set a loader happens to find.
-pub const PATCHES: [PatchSpec; 16] = [
+pub const TAKKA_PATCHES: [PatchSpec; 16] = [
     INIT,
     ORGAN_PAD,
     ORGAN_STAB,
@@ -803,8 +806,7 @@ pub fn compile(spec: &PatchSpec, rate: f32) -> Arc<Patch> {
 /// The patch `name` names, at `rate` — or `None` for a name this build does not ship. The one lookup of "which patch is this
 /// name", so a session's word and the card's row cannot mean two patches.
 pub fn named(name: &str, rate: f32) -> Option<Arc<Patch>> {
-    PATCHES
-        .iter()
+    crate::sampler_banks::all_patches()
         .find(|spec| spec.name == name)
         .map(|spec| compile(spec, rate))
 }
@@ -815,7 +817,7 @@ pub fn named(name: &str, rate: f32) -> Option<Arc<Patch>> {
 /// `None` for a name nobody ships or a patch whose zones carry no audio; a bundled recording is never empty, so the
 /// first zone of every shipped patch answers.
 pub fn preview_sample(name: &str, rate: f32) -> Option<Arc<[f32]>> {
-    let spec = PATCHES.iter().find(|spec| spec.name == name)?;
+    let spec = crate::sampler_banks::all_patches().find(|spec| spec.name == name)?;
     spec.zones.iter().find_map(|zone| {
         let sample = match zone.sample {
             SampleSource::Bundled(pool) => decoded(pool, rate),
@@ -829,8 +831,7 @@ pub fn preview_sample(name: &str, rate: f32) -> Option<Arc<[f32]>> {
 /// The tone a patch hands the knobs, read off the spec: a pick seeds the six atomics from this, which needs no sample rate —
 /// only the samples wait for the stream.
 pub fn launch(name: &str) -> Option<Tone> {
-    PATCHES
-        .iter()
+    crate::sampler_banks::all_patches()
         .find(|spec| spec.name == name)
         .map(|spec| spec.launch)
 }
@@ -838,7 +839,7 @@ pub fn launch(name: &str) -> Option<Tone> {
 /// Whether `name` is one of the patches that ships — the question a document's repair asks, and one that needs no rate: a
 /// spec's zones are descriptions, not samples.
 pub fn ships(name: &str) -> bool {
-    PATCHES.iter().any(|spec| spec.name == name)
+    crate::sampler_banks::all_patches().any(|spec| spec.name == name)
 }
 
 /// How many zones the patch `name` names has, or `None` for a name nobody ships.
@@ -846,8 +847,7 @@ pub fn ships(name: &str) -> bool {
 /// The count a saved `ZONE` knob is clamped to. Read off the spec, so a load does not decode a recording to find out how many
 /// zones its patch has.
 pub fn zone_count(name: &str) -> Option<usize> {
-    PATCHES
-        .iter()
+    crate::sampler_banks::all_patches()
         .find(|spec| spec.name == name)
         .map(|spec| spec.zones.len())
 }
@@ -857,12 +857,12 @@ pub fn zone_count(name: &str) -> Option<usize> {
 /// The name, not the patch: a file that names no patch means this one, and `sanitize` asks for this word to know how many
 /// zones "no name" has. Compiling it needs a rate; naming it does not.
 pub fn first_name() -> &'static str {
-    INIT.name
+    TAKKA_PATCHES[0].name
 }
 
 /// The patch a sampler opens on, and the one a session that names nothing opens on.
 pub fn first_patch(rate: f32) -> Arc<Patch> {
-    named(INIT.name, rate).expect("the first patch is one this build ships")
+    named(TAKKA_PATCHES[0].name, rate).expect("the first patch is one this build ships")
 }
 
 /// A patch with no zones: the machine the audio thread builds for a sampler whose patch cannot be resolved at all.

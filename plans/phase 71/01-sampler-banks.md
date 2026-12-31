@@ -676,3 +676,14 @@ git commit -m "docs: document sampler banks and retake the sampler card screensh
   (unreachable, since they pass no editable predicate) so the new enum variant compiles. Gates: `cargo nextest run
   --workspace` (3351 passed), `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check` all
   passed. Commit: `feat(ui): shared patch card extras for sampler pencil and audition`.
+- Task 2: added `sampler_banks` (`SamplerBankSpec`, `TAKKA_BANK = "sampler"`, `USER_BANK`, `USER_TITLE`, `BANKS` as
+  `pub static &[SamplerBankSpec]`, `banks`, `bank_of`, `all_patches`) with the current sixteen as `TakkaSampler`;
+  renamed `sampler_patches::PATCHES` to `TAKKA_PATCHES` and made all lookups search `all_patches()`; temporary sampler
+  card list now builds from `all_patches()` (full shared-card move stays Task 3). `tests/sampler_banks.rs` added with the
+  two failing-first tests; `tests/sampler_patches.rs` and `tests/pitch.rs` iterate all banks, the pool budget is 32 MiB,
+  the eight-instrument count is removed, and the pinned 29 pitch-class guard stays while unpinned entries get a direct
+  50-cent check. `tests/patch_paging_live.rs` only renamed its `PATCHES` references to `TAKKA_PATCHES` so the tree
+  compiles. Collision ruling recorded: factory-first precedence, no migration — a pre-existing user patch whose name
+  matches a later factory patch is shadowed and a saved song naming it resolves to the factory patch. Evidence: focused
+  tests passed, `cargo nextest run --workspace` (3353 passed, 1 skipped), clippy and fmt clean. Commit:
+  `feat(sampler): add bank catalogue with current sixteen as TakkaSampler`.

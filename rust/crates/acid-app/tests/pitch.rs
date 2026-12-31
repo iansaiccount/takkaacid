@@ -3,7 +3,8 @@
 use std::collections::HashMap;
 
 use acid_app::pitch::root_of;
-use acid_app::sampler_patches::{PATCHES, POOL, SampleSource};
+use acid_app::sampler_banks::all_patches;
+use acid_app::sampler_patches::{POOL, SampleSource};
 use acid_app::wav;
 
 const RATE: f32 = 48_000.0;
@@ -15,7 +16,7 @@ fn every_pool_recording_keeps_its_root_and_pitch_class() {
     // **class**: a fifth or a third out fails here, an octave does not, because the corpus cannot settle one.
     // `EAR_TESTING.md` is where the octave lives, and `root_of`'s doc says when the guard gives up.
     let mut rooted: HashMap<&'static str, f32> = HashMap::new();
-    for spec in &PATCHES {
+    for spec in all_patches() {
         for zone in spec.zones {
             match zone.sample {
                 SampleSource::Bundled(name) => {
@@ -29,6 +30,13 @@ fn every_pool_recording_keeps_its_root_and_pitch_class() {
         POOL.len(),
         "every pool recording is the root of some zone"
     );
+    for entry in &POOL {
+        assert!(
+            rooted.contains_key(entry.name),
+            "pool recording {} is not named by any zone",
+            entry.name
+        );
+    }
 
     // Measured where the detector stood when the guard was added. A move of a quarter tone or more fails
     // the check below. The table is pinned by name, so a recording that loses or gains a root fails too.
@@ -66,9 +74,15 @@ fn every_pool_recording_keeps_its_root_and_pitch_class() {
     let pinned: HashMap<&str, f32> = PINNED.into_iter().collect();
     assert_eq!(
         pinned.len(),
-        POOL.len(),
-        "every recording is pinned, or the table is a hole somebody can move a root through"
+        29,
+        "the pinned guard is the original twenty-nine"
     );
+    for (name, _) in &PINNED {
+        assert!(
+            rooted.contains_key(name),
+            "pinned recording {name} is no longer named by any zone"
+        );
+    }
 
     // One decode and one `root_of` per recording, on its own thread (the two checks used to redo the same
     // measurement twice in two tests).
@@ -82,27 +96,33 @@ fn every_pool_recording_keeps_its_root_and_pitch_class() {
                     let expected = *rooted
                         .get(entry.name)
                         .expect("a pool entry no zone names would be an unreachable recording");
-                    let measured_at = *pinned
-                        .get(entry.name)
-                        .unwrap_or_else(|| panic!("{} is not pinned", entry.name));
                     let samples =
                         wav::decode(entry.bytes, RATE).expect("a bundled recording decodes");
                     let got = root_of(&samples, RATE).expect("a recording the pool ships has a root");
-                    let cents = 1200.0 * (got / expected).log2();
-                    let folded = cents.rem_euclid(1200.0);
-                    let off = folded.min(1200.0 - folded);
-                    assert!(
-                        off < 50.0,
-                        "{}: the corpus says {expected:.2} Hz, the measurement says {got:.2} Hz — {off:.0} cents off the pitch class",
-                        entry.name
-                    );
-                    let pinned_cents = 1200.0 * (got / measured_at).log2();
-                    assert!(
-                        pinned_cents.abs() < 50.0,
-                        "{} was measured at {measured_at:.2} Hz and is now {got:.2} Hz ({pinned_cents:.0} cents): a guard moved a recording the \
-                         sixteen play",
-                        entry.name
-                    );
+                    if let Some(&measured_at) = pinned.get(entry.name) {
+                        let cents = 1200.0 * (got / expected).log2();
+                        let folded = cents.rem_euclid(1200.0);
+                        let off = folded.min(1200.0 - folded);
+                        assert!(
+                            off < 50.0,
+                            "{}: the corpus says {expected:.2} Hz, the measurement says {got:.2} Hz — {off:.0} cents off the pitch class",
+                            entry.name
+                        );
+                        let pinned_cents = 1200.0 * (got / measured_at).log2();
+                        assert!(
+                            pinned_cents.abs() < 50.0,
+                            "{} was measured at {measured_at:.2} Hz and is now {got:.2} Hz ({pinned_cents:.0} cents): a guard moved a recording the \
+                             sixteen play",
+                            entry.name
+                        );
+                    } else {
+                        let cents = 1200.0 * (got / expected).log2();
+                        assert!(
+                            cents.abs() < 50.0,
+                            "{}: the zone roots it at {expected:.2} Hz, the measurement says {got:.2} Hz — {cents:.0} cents off the zone root",
+                            entry.name
+                        );
+                    }
                 })
             })
             .collect();

@@ -24,6 +24,7 @@ use acid_core::sampler::{Loop, Region};
 use crate::knobs::{Kind, Knob};
 use crate::normalise::Normalise;
 use crate::patch_library;
+use crate::sampler_banks;
 use crate::sampler_patches;
 use crate::state::{AudioStatus, SharedState};
 
@@ -1274,11 +1275,7 @@ pub fn patch_card(
         .map(Row::Yours)
         .collect();
     list.push(Row::NewFromWav);
-    list.extend(
-        sampler_patches::PATCHES
-            .iter()
-            .map(|spec| Row::Factory(spec.name)),
-    );
+    list.extend(sampler_banks::all_patches().map(|spec| Row::Factory(spec.name)));
 
     let fits = rows.visible();
     let pages = page_count(list.len(), fits);

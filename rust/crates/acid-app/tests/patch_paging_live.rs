@@ -77,7 +77,7 @@ fn sampler_card_pages_through_all_factory_patches_and_back() {
 
     let s = scale(screen());
     let rows = card_rows(card_rect(common::panel(), s), s);
-    let total = sampler_patches::PATCHES.len() + 1; // NEW PATCH FROM A SAMPLE + sixteen
+    let total = sampler_patches::TAKKA_PATCHES.len() + 1; // NEW PATCH FROM A SAMPLE + sixteen
     let pages = page_count(total, rows.visible());
     assert!(
         pages > 1,
@@ -91,7 +91,7 @@ fn sampler_card_pages_through_all_factory_patches_and_back() {
             .iter()
             .any(|t| t.contains(&format!("PAGE 1 / {pages}")))
     );
-    let last_name = sampler_patches::PATCHES.last().unwrap().name;
+    let last_name = sampler_patches::TAKKA_PATCHES.last().unwrap().name;
     assert!(!first.iter().any(|t| t == last_name));
 
     for _ in 1..pages {
