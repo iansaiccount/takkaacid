@@ -36,9 +36,11 @@ pub mod texzy;
 pub mod voice;
 pub(crate) mod voice_pool;
 
-// The ten slot effects live under `effects/`; re-export their modules at the crate root so the
+// The slot effects live under `effects/`; re-export their modules at the crate root so the
 // pre-existing `acid_core::reverb::Reverb` (and so on) paths keep resolving unchanged.
-pub use effects::{chorus, compressor, crush, delay, phaser, pump, reverb, robot, shaper, vocoder};
+pub use effects::{
+    chorus, compressor, crush, delay, mutator, phaser, pump, reverb, robot, shaper, vocoder,
+};
 
 pub fn crate_name() -> &'static str {
     "acid-core"
