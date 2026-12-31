@@ -560,7 +560,17 @@ git commit -m "docs(guide): document the fifteen factory drum kits"
   CC0 collections. Research report is `.superpowers/kit-research.md`; source URL spot-check found two corrected
   paths (`TR8/PERC/015_727_Agogo_Mid.wav`, `TR8/PERC/016_727_Agogo_High.wav`); Roda zip confirmed contains named
   Solto/Caxixi/Baixo WAVs.
-- Task 1 — pending.
+- Task 1 — done. `refresh.py` gained strict-CC0 sources `mck` (MckSamplePacks) and `bush` (BushDrum) with
+  licence/collection wording, `KIT_SECONDS = {}` and the `shape(samples, seconds=MAX_SECONDS)` parameter, and the six
+  classic kit tables/notes (`606`, `707`, `727`, `linndrum`, `rx5`, `synth perc`). Refresh run from repo root exited 0:
+  each new folder has exactly 16 `<LABEL>.wav` files (all non-silent per `shape`), `808`/`909`/`acoustic` show no diff,
+  and `CREDITS.md` gained MckSamplePacks/BushDrum collection sections plus the six kit tables. Measured: new six kit
+  WAVs total 4,417,730 bytes (~4.21 MiB); full refresh total 28.85 MiB across 144 drum voices and 140 pool recordings.
+  Ruling: `KITS` keys and generated folders are lowercase (`linndrum`, `rx5`, `synth perc`) matching existing
+  `acoustic`, so `CREDITS.md` headings for those three are lowercase (`## \`linndrum\``, `## \`rx5\``,
+  `## \`synth perc\``); Task 4's credits assertion must match the factory name case-insensitively (or lowercase it)
+  rather than expecting mixed case. Gates from `rust/` all green: nextest 3426 passed / 1 skipped, clippy clean,
+  `cargo fmt --check` clean. Committed as `feat(kits): add classic electronic factory kit samples and pipeline`.
 - Task 2 — pending.
 - Task 3 — pending.
 - Task 4 — pending.

@@ -55,6 +55,20 @@ Every WAV in this folder is **CC0 (public domain dedication)**. Nothing here is 
 
 > All our free sample libraries are under a Creative Commons Zero license. Older downloads may include a less permissive license, but we changed that and now they are all CC0. Only Marie Ork has a different license.
 
+### MckSamplePacks
+
+- **Source:** <https://github.com/MckAudio/MckSamplePacks>
+- **Licence:** CC0 (MckSamplePacks)
+
+> Creative Commons Legal Code / CC0 1.0 Universal (LICENSE). I made recordings of my drum machines / synthesizers to use them in a different context without the need to have the hardware available.
+
+### BushDrum
+
+- **Source:** <https://github.com/EwonRael/BushDrum>
+- **Licence:** CC0 (BushDrum)
+
+> BushDrum, named after Kate Bush, is a sfz instrument made from 44.1 kHz samples of the original LinnDrum drum machine. Creative Commons Legal Code / CC0 1.0 Universal (LICENSE).
+
 ## What was done to the drum kits
 
 Each file was decoded, folded to one channel, resampled to 44.1 kHz, trimmed to at most 0.6 s with a 10 ms fade at the tail, and peak-normalised. Nothing else: no EQ, no compression, no pitch shift. What makes an `808` kick sound like an `808` rather than like the recording it came from is the kit's own per-voice defaults, not the file.
@@ -127,6 +141,144 @@ A drum machine kit, brighter and tighter than `808`. The kick, snare, hats and c
 | `909/HCO.wav` | HCO | Conga, open tone | <https://raw.githubusercontent.com/sgossner/vcsl/master/Membranophones/Struck%20Membranophones/Conga/Conga_HitN_v2_rr1_Sum.wav> | CC0 (VCSL — Versilian Community Sample Library) |
 | `909/CLV.wav` | CLV | Claves, loud | <https://raw.githubusercontent.com/sgossner/vcsl/master/Idiophones/Struck%20Idiophones/Claves/Legacy/claves_ff.wav> | CC0 (VCSL — Versilian Community Sample Library) |
 | `909/SHK.wav` | SHK | Large shaker, shake down | <https://raw.githubusercontent.com/sgossner/vcsl/master/Idiophones/Struck%20Idiophones/Shaker%2C%20Large/LShaker_Shake1D_rr2_Mid.wav> | CC0 (VCSL — Versilian Community Sample Library) |
+
+## `606`
+
+A classic analog drum machine kit: RD-6 kick, snare, clap, hats and toms with DR-5 fills and a TR-606 cymbal, all recordings of the hardware from MckSamplePacks.
+
+| file | voice | recording | source | licence |
+| --- | --- | --- | --- | --- |
+| `606/KICK.wav` | KICK | RD-6 bass drum | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/RD6/BD/001.wav> | CC0 (MckSamplePacks) |
+| `606/SNR.wav` | SNR | RD-6 snare drum | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/RD6/SD/001.wav> | CC0 (MckSamplePacks) |
+| `606/RIM.wav` | RIM | DR-5 wood block | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/DR5/PERC/007_Wood_Block.wav> | CC0 (MckSamplePacks) |
+| `606/CLAP.wav` | CLAP | RD-6 hand clap | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/RD6/CLAP/001.wav> | CC0 (MckSamplePacks) |
+| `606/CHH.wav` | CHH | RD-6 closed hi-hat | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/RD6/HATS/001.wav> | CC0 (MckSamplePacks) |
+| `606/OHH.wav` | OHH | RD-6 open hi-hat | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/RD6/HATS/002.wav> | CC0 (MckSamplePacks) |
+| `606/LOT.wav` | LOT | RD-6 low tom | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/RD6/TOMS/001.wav> | CC0 (MckSamplePacks) |
+| `606/MID.wav` | MID | RD-6 mid tom | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/RD6/TOMS/003.wav> | CC0 (MckSamplePacks) |
+| `606/HTOM.wav` | HTOM | RD-6 high tom | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/RD6/TOMS/005.wav> | CC0 (MckSamplePacks) |
+| `606/CRS.wav` | CRS | 606 cymbal | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/TR8/HATS/024_606_Cymbal.wav> | CC0 (MckSamplePacks) |
+| `606/RDE.wav` | RDE | DR-5 ride cymbal | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/DR5/HATS/014_Ride_Cymbal.wav> | CC0 (MckSamplePacks) |
+| `606/CWB.wav` | CWB | TR-808 cowbell | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/DR5/PERC/036_TR-808_Cowbell.wav> | CC0 (MckSamplePacks) |
+| `606/LCO.wav` | LCO | DR-5 low conga open | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/DR5/PERC/013_Conga_Low_Open.wav> | CC0 (MckSamplePacks) |
+| `606/HCO.wav` | HCO | DR-5 high conga open | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/DR5/PERC/012_Conga_High_Open.wav> | CC0 (MckSamplePacks) |
+| `606/CLV.wav` | CLV | DR-5 claves | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/DR5/PERC/015_Claves.wav> | CC0 (MckSamplePacks) |
+| `606/SHK.wav` | SHK | DR-5 shaker | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/DR5/PERC/020_Shaker.wav> | CC0 (MckSamplePacks) |
+
+## `707`
+
+A classic digital drum machine kit: TR-707 kick, snare, rim, clap, hats, toms and cymbals with 727 congas and agogo and 808 claves, from MckSamplePacks.
+
+| file | voice | recording | source | licence |
+| --- | --- | --- | --- | --- |
+| `707/KICK.wav` | KICK | 707 bass drum | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/TR8/BD/009_707_Bass_Drum_1.wav> | CC0 (MckSamplePacks) |
+| `707/SNR.wav` | SNR | 707 snare drum | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/TR8/SD/008_707_Snare_Dum_1.wav> | CC0 (MckSamplePacks) |
+| `707/RIM.wav` | RIM | 707 rim shot | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/TR8/PERC/012_707_Rim_Shot.wav> | CC0 (MckSamplePacks) |
+| `707/CLAP.wav` | CLAP | 707 hand clap | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/TR8/PERC/021_707_Hand_Clap.wav> | CC0 (MckSamplePacks) |
+| `707/CHH.wav` | CHH | 707 closed hi-hat | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/TR8/HATS/012_707_Closed_HiHat.wav> | CC0 (MckSamplePacks) |
+| `707/OHH.wav` | OHH | 707 open hi-hat | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/TR8/HATS/011_707_Open_HiHat.wav> | CC0 (MckSamplePacks) |
+| `707/LOT.wav` | LOT | 707 low tom | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/TR8/TOMS/025_707_Low_Tom.wav> | CC0 (MckSamplePacks) |
+| `707/MID.wav` | MID | 707 mid tom | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/TR8/TOMS/026_707_Mid_Tom.wav> | CC0 (MckSamplePacks) |
+| `707/HTOM.wav` | HTOM | 707 high tom | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/TR8/TOMS/027_707_High_Tom.wav> | CC0 (MckSamplePacks) |
+| `707/CRS.wav` | CRS | 707 crash cymbal | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/TR8/HATS/022_707_Crash_Cymbal.wav> | CC0 (MckSamplePacks) |
+| `707/RDE.wav` | RDE | 707 ride cymbal | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/TR8/HATS/028_707_Ride_Cymbal.wav> | CC0 (MckSamplePacks) |
+| `707/CWB.wav` | CWB | 727 agogo mid | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/TR8/PERC/015_727_Agogo_Mid.wav> | CC0 (MckSamplePacks) |
+| `707/LCO.wav` | LCO | 727 low conga | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/TR8/PERC/001_727_Low_Conga.wav> | CC0 (MckSamplePacks) |
+| `707/HCO.wav` | HCO | 727 open high conga | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/TR8/PERC/002_727_Open_High_Conga.wav> | CC0 (MckSamplePacks) |
+| `707/CLV.wav` | CLV | 808 claves 1 | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/TR8/PERC/010_808_Claves_1.wav> | CC0 (MckSamplePacks) |
+| `707/SHK.wav` | SHK | 707 tambourine | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/TR8/PERC/036_707_Tambourine.wav> | CC0 (MckSamplePacks) |
+
+## `727`
+
+A Latin percussion machine kit: TR-727 quijada, timbales, bongo, agogos, congas, star chime and cabasa over a borrowed 707 rhythm section, from MckSamplePacks.
+
+| file | voice | recording | source | licence |
+| --- | --- | --- | --- | --- |
+| `727/KICK.wav` | KICK | 707 bass drum (borrowed rhythm section) | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/TR8/BD/009_707_Bass_Drum_1.wav> | CC0 (MckSamplePacks) |
+| `727/SNR.wav` | SNR | 707 snare drum (borrowed) | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/TR8/SD/008_707_Snare_Dum_1.wav> | CC0 (MckSamplePacks) |
+| `727/RIM.wav` | RIM | 727 quijada | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/TR8/PERC/031_727_Quijada.wav> | CC0 (MckSamplePacks) |
+| `727/CLAP.wav` | CLAP | 707 hand clap (borrowed) | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/TR8/PERC/021_707_Hand_Clap.wav> | CC0 (MckSamplePacks) |
+| `727/CHH.wav` | CHH | 707 closed hi-hat (borrowed) | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/TR8/HATS/012_707_Closed_HiHat.wav> | CC0 (MckSamplePacks) |
+| `727/OHH.wav` | OHH | 707 open hi-hat (borrowed) | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/TR8/HATS/011_707_Open_HiHat.wav> | CC0 (MckSamplePacks) |
+| `727/LOT.wav` | LOT | 727 low timbale | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/TR8/PERC/004_727_Low_Timbale.wav> | CC0 (MckSamplePacks) |
+| `727/MID.wav` | MID | 727 high timbale | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/TR8/PERC/005_727_High_Timbale.wav> | CC0 (MckSamplePacks) |
+| `727/HTOM.wav` | HTOM | 727 high bongo | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/TR8/PERC/007_727_High_Bongo.wav> | CC0 (MckSamplePacks) |
+| `727/CRS.wav` | CRS | 707 crash cymbal (borrowed) | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/TR8/HATS/022_707_Crash_Cymbal.wav> | CC0 (MckSamplePacks) |
+| `727/RDE.wav` | RDE | 727 agogo high | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/TR8/PERC/016_727_Agogo_High.wav> | CC0 (MckSamplePacks) |
+| `727/CWB.wav` | CWB | 727 agogo low | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/TR8/PERC/014_727_Agogo_Low.wav> | CC0 (MckSamplePacks) |
+| `727/LCO.wav` | LCO | 727 low conga | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/TR8/PERC/001_727_Low_Conga.wav> | CC0 (MckSamplePacks) |
+| `727/HCO.wav` | HCO | 727 open high conga | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/TR8/PERC/002_727_Open_High_Conga.wav> | CC0 (MckSamplePacks) |
+| `727/CLV.wav` | CLV | 727 star chime | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/TR8/PERC/035_727_Star_Chime.wav> | CC0 (MckSamplePacks) |
+| `727/SHK.wav` | SHK | 727 cabasa | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/TR8/PERC/028_727_Cabasa.wav> | CC0 (MckSamplePacks) |
+
+## `linndrum`
+
+A classic sampled drum machine kit: the LinnDrum LM-2 from EwonRael's CC0 BushDrum SFZ instrument.
+
+| file | voice | recording | source | licence |
+| --- | --- | --- | --- | --- |
+| `linndrum/KICK.wav` | KICK | LinnDrum kick | <https://raw.githubusercontent.com/EwonRael/BushDrum/main/kick.wav> | CC0 (BushDrum) |
+| `linndrum/SNR.wav` | SNR | LinnDrum snare | <https://raw.githubusercontent.com/EwonRael/BushDrum/main/snare-m.wav> | CC0 (BushDrum) |
+| `linndrum/RIM.wav` | RIM | LinnDrum high stick | <https://raw.githubusercontent.com/EwonRael/BushDrum/main/stick-h.wav> | CC0 (BushDrum) |
+| `linndrum/CLAP.wav` | CLAP | LinnDrum hand clap | <https://raw.githubusercontent.com/EwonRael/BushDrum/main/clap.wav> | CC0 (BushDrum) |
+| `linndrum/CHH.wav` | CHH | LinnDrum closed hi-hat | <https://raw.githubusercontent.com/EwonRael/BushDrum/main/hihat-closed.wav> | CC0 (BushDrum) |
+| `linndrum/OHH.wav` | OHH | LinnDrum open hi-hat | <https://raw.githubusercontent.com/EwonRael/BushDrum/main/hihat-open.wav> | CC0 (BushDrum) |
+| `linndrum/LOT.wav` | LOT | LinnDrum low tom | <https://raw.githubusercontent.com/EwonRael/BushDrum/main/tom-l.wav> | CC0 (BushDrum) |
+| `linndrum/MID.wav` | MID | LinnDrum mid tom | <https://raw.githubusercontent.com/EwonRael/BushDrum/main/tom-m.wav> | CC0 (BushDrum) |
+| `linndrum/HTOM.wav` | HTOM | LinnDrum high tom | <https://raw.githubusercontent.com/EwonRael/BushDrum/main/tom-h.wav> | CC0 (BushDrum) |
+| `linndrum/CRS.wav` | CRS | LinnDrum crash cymbal | <https://raw.githubusercontent.com/EwonRael/BushDrum/main/crash.wav> | CC0 (BushDrum) |
+| `linndrum/RDE.wav` | RDE | LinnDrum ride cymbal | <https://raw.githubusercontent.com/EwonRael/BushDrum/main/ride.wav> | CC0 (BushDrum) |
+| `linndrum/CWB.wav` | CWB | LinnDrum cowbell | <https://raw.githubusercontent.com/EwonRael/BushDrum/main/cowb.wav> | CC0 (BushDrum) |
+| `linndrum/LCO.wav` | LCO | LinnDrum low conga | <https://raw.githubusercontent.com/EwonRael/BushDrum/main/conga-l.wav> | CC0 (BushDrum) |
+| `linndrum/HCO.wav` | HCO | LinnDrum high conga | <https://raw.githubusercontent.com/EwonRael/BushDrum/main/conga-h.wav> | CC0 (BushDrum) |
+| `linndrum/CLV.wav` | CLV | LinnDrum mid stick | <https://raw.githubusercontent.com/EwonRael/BushDrum/main/stick-m.wav> | CC0 (BushDrum) |
+| `linndrum/SHK.wav` | SHK | LinnDrum cabasa | <https://raw.githubusercontent.com/EwonRael/BushDrum/main/cabasa.wav> | CC0 (BushDrum) |
+
+## `rx5`
+
+A classic digital drum machine kit: a full Yamaha RX5 set of bass drum, snare, rim, claps, hats, toms, cymbals, cowbell, congas, castanet and shaker, from MckSamplePacks.
+
+| file | voice | recording | source | licence |
+| --- | --- | --- | --- | --- |
+| `rx5/KICK.wav` | KICK | RX5 bass drum 1 | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/RX5/BD/001_Bass_Drum_1.wav> | CC0 (MckSamplePacks) |
+| `rx5/SNR.wav` | SNR | RX5 snare drum 1 | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/RX5/SD/001_Snare_Drum_1.wav> | CC0 (MckSamplePacks) |
+| `rx5/RIM.wav` | RIM | RX5 rim shot 1 | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/RX5/SD/004_Rim_Shot_1.wav> | CC0 (MckSamplePacks) |
+| `rx5/CLAP.wav` | CLAP | RX5 hand claps | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/RX5/PERC/001_Claps.wav> | CC0 (MckSamplePacks) |
+| `rx5/CHH.wav` | CHH | RX5 closed hi-hat | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/RX5/HATS/001_HiHat_Closed.wav> | CC0 (MckSamplePacks) |
+| `rx5/OHH.wav` | OHH | RX5 open hi-hat | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/RX5/HATS/002_HiHat_Open.wav> | CC0 (MckSamplePacks) |
+| `rx5/LOT.wav` | LOT | RX5 tom 1 | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/RX5/TOMS/001_Tom_1.wav> | CC0 (MckSamplePacks) |
+| `rx5/MID.wav` | MID | RX5 tom 2 | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/RX5/TOMS/002_Tom_2.wav> | CC0 (MckSamplePacks) |
+| `rx5/HTOM.wav` | HTOM | RX5 tom 3 | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/RX5/TOMS/003_Tom_3.wav> | CC0 (MckSamplePacks) |
+| `rx5/CRS.wav` | CRS | RX5 crash cymbal | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/RX5/HATS/005_Crash_Cymbal.wav> | CC0 (MckSamplePacks) |
+| `rx5/RDE.wav` | RDE | RX5 ride cymbal edge | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/RX5/HATS/004_Ride_Edge.wav> | CC0 (MckSamplePacks) |
+| `rx5/CWB.wav` | CWB | RX5 cowbell | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/RX5/PERC/003_Cowbell.wav> | CC0 (MckSamplePacks) |
+| `rx5/LCO.wav` | LCO | RX5 low conga | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/RX5/PERC/007_Conga_Low.wav> | CC0 (MckSamplePacks) |
+| `rx5/HCO.wav` | HCO | RX5 high conga open | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/RX5/PERC/006_Conga_High_Open.wav> | CC0 (MckSamplePacks) |
+| `rx5/CLV.wav` | CLV | RX5 castanet | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/RX5/PERC/015_Castanet.wav> | CC0 (MckSamplePacks) |
+| `rx5/SHK.wav` | SHK | RX5 shaker | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/RX5/PERC/004_Shaker.wav> | CC0 (MckSamplePacks) |
+
+## `synth perc`
+
+Analog synth percussion: FreePats' CC0 synthesizer-percussion kick, snare, clap, hats, toms, cymbals, claves and shaker with MckSamplePacks DR-5 wood block, cowbell and congas.
+
+| file | voice | recording | source | licence |
+| --- | --- | --- | --- | --- |
+| `synth perc/KICK.wav` | KICK | synth kick | <https://raw.githubusercontent.com/freepats/synthesizer-percussion/main/samples/Kick04.flac> | CC0 (FreePats) |
+| `synth perc/SNR.wav` | SNR | synth snare | <https://raw.githubusercontent.com/freepats/synthesizer-percussion/main/samples/Snare09.flac> | CC0 (FreePats) |
+| `synth perc/RIM.wav` | RIM | wood block fill | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/DR5/PERC/007_Wood_Block.wav> | CC0 (MckSamplePacks) |
+| `synth perc/CLAP.wav` | CLAP | synth clap | <https://raw.githubusercontent.com/freepats/synthesizer-percussion/main/samples/Clap01.flac> | CC0 (FreePats) |
+| `synth perc/CHH.wav` | CHH | synth closed hi-hat | <https://raw.githubusercontent.com/freepats/synthesizer-percussion/main/samples/ClosedHiHat01-01.flac> | CC0 (FreePats) |
+| `synth perc/OHH.wav` | OHH | synth open hi-hat | <https://raw.githubusercontent.com/freepats/synthesizer-percussion/main/samples/OpenHiHat02-01.flac> | CC0 (FreePats) |
+| `synth perc/LOT.wav` | LOT | synth low tom | <https://raw.githubusercontent.com/freepats/synthesizer-percussion/main/samples/LowTom02-01.flac> | CC0 (FreePats) |
+| `synth perc/MID.wav` | MID | synth mid tom | <https://raw.githubusercontent.com/freepats/synthesizer-percussion/main/samples/MidTom02-01.flac> | CC0 (FreePats) |
+| `synth perc/HTOM.wav` | HTOM | synth high tom | <https://raw.githubusercontent.com/freepats/synthesizer-percussion/main/samples/HighTom02-01.flac> | CC0 (FreePats) |
+| `synth perc/CRS.wav` | CRS | synth crash cymbal | <https://raw.githubusercontent.com/freepats/synthesizer-percussion/main/samples/Cymbal01-01.flac> | CC0 (FreePats) |
+| `synth perc/RDE.wav` | RDE | synth ride cymbal | <https://raw.githubusercontent.com/freepats/synthesizer-percussion/main/samples/Cymbal02.flac> | CC0 (FreePats) |
+| `synth perc/CWB.wav` | CWB | TR-808 cowbell fill | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/DR5/PERC/036_TR-808_Cowbell.wav> | CC0 (MckSamplePacks) |
+| `synth perc/LCO.wav` | LCO | low conga fill | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/DR5/PERC/013_Conga_Low_Open.wav> | CC0 (MckSamplePacks) |
+| `synth perc/HCO.wav` | HCO | high conga fill | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/DR5/PERC/012_Conga_High_Open.wav> | CC0 (MckSamplePacks) |
+| `synth perc/CLV.wav` | CLV | synth claves | <https://raw.githubusercontent.com/freepats/synthesizer-percussion/main/samples/Claves01.flac> | CC0 (FreePats) |
+| `synth perc/SHK.wav` | SHK | synth shaker | <https://raw.githubusercontent.com/freepats/synthesizer-percussion/main/samples/Shaker04.flac> | CC0 (FreePats) |
 
 ## The sampler's pool
 
