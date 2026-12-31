@@ -45,7 +45,7 @@ fn rack_of(n: usize) -> Rack {
 
 /// A kit whose every voice is the same sine, at `amplitude` — one buffer, sixteen voices.
 ///
-/// A test does not decode two megabytes of factory WAVs to ask what sixteen voices do to a sum: the same sample in every
+/// A test does not decode the factory kits' WAVs to ask what sixteen voices do to a sum: the same sample in every
 /// voice is the worst case a ceiling has to hold (sixteen in phase), and it is the easiest to recognise in a mix.
 fn stub_kit(seconds: f32, amplitude: f32) -> Kit {
     let mut kit = default_kit();

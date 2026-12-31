@@ -129,7 +129,7 @@ row's label names the voice it now plays, each row's group button resolves and e
 mute and the dials, the selected row's dials, filter and mute resolve and edit that mapped voice, and sequenced steps,
 `HIT` and live MIDI all play the mapped voice.
 
-A dial moved on a factory kit copies that kit under a free name and says so on the status line: the kits that ship are
+A dial moved on a factory kit copies that kit under a free name and says so on the status line: the factory kits are
 read-only ([`19-a-devices-card`](19-a-devices-card.md#the-kit)).
 
 ## The kits
@@ -147,8 +147,12 @@ sound in it, not that the machine is broken.
 
 ![The kit browser](img/kit-browser.png)
 
-Three kits ship — `808`, `909` and `Acoustic` — under `FACTORY`, each row marked `- READ ONLY`, and the player's own
-under `MY KITS` with `IMPORT` and `CLOSE` along the bottom. A click on a row loads that kit into the device; while the kit
+Fifteen kits ship — `606`, `707`, `727`, `808`, `909`, `Acoustic`, `African`, `Bahia`, `Darbuka`, `LinnDrum`, `Oddity`,
+`RX5`, `Samba`, `Synth Perc` and `Vox` — under `FACTORY`, each row marked `- READ ONLY`, and the player's own under
+`MY KITS` with `IMPORT` and `CLOSE` along the bottom. `606`, `707`, `727`, `808`, `909`, `LinnDrum`, `RX5` and `Synth Perc`
+are electronic drum-machine kits, `Acoustic` is recorded drums and percussion, `African`, `Darbuka`, `Samba` and `Bahia` are
+hand-percussion kits, `Vox` is a vocal kit whose phrases run up to 3.0 s, and `Oddity` is a self-authored kit synthesised by
+`src/oddity_kit.rs` and written by `examples/oddity_kit.rs`. A click on a row loads that kit into the device; while the kit
 on the panel has edits that are not on disk, the first click only asks and the second one loads, the same two-click rule
 as loading over an unsaved song.
 
@@ -157,7 +161,9 @@ above) and the session saved, or a folder of WAVs is imported: `<data>/kits/<nam
 `kit.json` naming them and recording each voice's group, so a kit can be copied, edited by hand and handed to someone
 else. A kit whose samples will not read
 still loads: the voices that failed are silent and the status line names the file to replace. `kits/CREDITS.md` in the
-repository records where every sample in the three that ship came from and that they are all CC0.
+repository records where every fetched sample in the factory kits came from and that the fetched samples are all CC0, and
+that `Oddity`'s voices are self-authored original synthesis synthesised by `src/oddity_kit.rs` and written by
+`examples/oddity_kit.rs`, not recordings.
 
 ## The demos, as drums
 

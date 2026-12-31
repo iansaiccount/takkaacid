@@ -354,7 +354,7 @@ pub struct PanelState {
     pub kits: kits::Kits,
     /// **Which** devices' kits have been edited since their folders were last written, by their stable number — the identity
     /// that does not move when a device before it is removed. A kit is two things on disk (a name in the save file, a folder
-    /// of samples), and writing two megabytes of WAV on every save is not a save. A set because more than one drum machine
+    /// of samples), and writing a kit's WAVs on every save is not a save. A set because more than one drum machine
     /// can be edited by controllers before a save, and each owed folder has to be written.
     pub kit_dirty: BTreeSet<usize>,
     /// Every device's current kit name, keyed by stable device number. `main` fills this with the strip mirror so a first

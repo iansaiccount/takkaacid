@@ -3709,7 +3709,8 @@ pub fn kit_folder(dir: &Path, name: &str) -> PathBuf {
 }
 
 /// The name a kit should land under: the one asked for, or the first `X (2)` free of both the player's folders and the names
-/// that are reserved — the three that ship, because a player's folder called `808` would shadow the kit that ships, and `Init`,
+/// that are reserved — the factory kits that ship, because a player's folder called `808` would shadow the kit that ships,
+/// and `Init`,
 /// because a kit of that name would be forgotten on the next save.
 pub fn free_kit_name(dir: &Path, wanted: &str) -> String {
     free_name(wanted, |name| {
@@ -4800,7 +4801,7 @@ pub fn import_kit(from: &Path, name: &str, dir: &Path, rate: f32) -> Result<Impo
 /// Every kit on offer: the factory kits' names first, then the player's folders, each sorted.
 ///
 /// A first run has no `kits/` directory at all — `TAKKA_ACID_DATA_DIR` on a fresh path is how the guide's screenshots are
-/// taken — and that is the factory three, not an error. A plain file in the directory is not a kit: the folder with a
+/// taken — and that is the factory kits, not an error. A plain file in the directory is not a kit: the folder with a
 /// document in it is.
 pub fn kit_names(dir: &Path) -> Vec<String> {
     let mut names: Vec<String> = crate::kits::factory_names()

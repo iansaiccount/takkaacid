@@ -1642,6 +1642,37 @@ for fact in \
 done
 gone_re "a hat's[[:space:]]+choke group" "the guide puts back the retired hardcoded hat choke group"
 
+# Phase 73: the factory roster grew from three kits to fifteen — classic electronic, acoustic, African, Brazilian, vocal and
+# the self-authored Oddity — with generated provenance in kits/CREDITS.md. Pin every factory name on the drum page, the
+# Vox long-phrase exception, Oddity's self-authored synthesis and the credits page; keep the three-kit claims out.
+for kit in '606' '707' '727' '808' '909' 'Acoustic' 'African' 'Bahia' 'Darbuka' 'LinnDrum' 'Oddity' 'RX5' 'Samba' 'Synth Perc' 'Vox'; do
+  grep -qF -- "\`$kit\`" src/22-the-drum-machine.md || { echo "page 22 lost a factory kit name: $kit"; exit 1; }
+done
+for fact in 'Fifteen kits ship' \
+            'are electronic drum-machine kits' \
+            '`Vox` is a vocal kit whose phrases run up to 3.0 s' \
+            '`Oddity` is a self-authored kit synthesised by' \
+            '`src/oddity_kit.rs` and written by `examples/oddity_kit.rs`' \
+            'self-authored original synthesis synthesised by `src/oddity_kit.rs` and written by' \
+            '`examples/oddity_kit.rs`' \
+            'where every fetched sample in the factory kits came from and that the fetched samples are all CC0' \
+            'kits/CREDITS.md'; do
+  grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
+done
+gone 'Three kits ship' "the guide counts the factory kits short again"
+gone 'The three that ship' "the guide counts the factory kits short again"
+gone 'The three kits that ship' "the guide counts the factory kits short again"
+gone 'the three that ship' "the guide counts the factory kits short again"
+gone 'the three kits that ship' "the guide counts the factory kits short again"
+gone 'that they are all CC0' "the guide says every factory kit sample is CC0, including the self-authored Oddity"
+# The README carries the same roster: keep its retired three-kit claims and all-CC0 sentence out.
+for retired in 'three ship in the binary' 'Three ship under `FACTORY`' 'where every sample came from (all CC0)'; do
+  ! grep -qF -- "$retired" ../../README.md || { echo "README still says: $retired"; exit 1; }
+done
+for fact in 'Fifteen ship under `FACTORY`' 'where every fetched sample came from' 'self-authored synthesis'; do
+  grep -qF -- "$fact" ../../README.md || { echo "README never says: $fact"; exit 1; }
+done
+
 # Phase 74: the MUTATOR is the fifteenth effect kind — a stereo pair of 24 dB/oct resonant low-pass filters with an
 # envelope follower, a 4-waveform LFO and a VCA, nine knobs over three pages (`1/3`, `2/3`, `3/3`), the `ENV`/`GATE`
 # and `VCF`/`BOTH`/`VCA` keys, wet-only and routable, with a launch reset, nine learnable knobs and save version 59's

@@ -10,6 +10,10 @@ wording and collection page each credit names:
   * freepats CC0 repositories        — per-repo CC0 (non-CC0 repos excluded)
   * Producer Space on archive.org    — CC0 1.0
   * sfzinstruments/karoryfer.272-merry-orks — CC0; Marie Ork excluded
+  * MckAudio/MckSamplePacks             — CC0 per its LICENSE and README
+  * EwonRael/BushDrum                   — CC0 per its LICENSE and README
+  * sfzinstruments/karoryfer.gogodze-phu-vol-i — CC0 per its README and LICENSE
+  * pkied/Roda-CT-pack                  — CC0 1.0 (zip-in-zip pack)
 
 This is the only place the mapping from a voice (or a sampler pool entry) to a recording is written
 down: CREDITS.md is generated from the same table, so a file's credit and the bytes beside it cannot
@@ -18,8 +22,9 @@ disagree. To change a sound, change this table and re-run; do not hand-edit a WA
 Usage:  python3 rust/crates/acid-app/kits/refresh.py [--measure-only] [--pool-only] [--cache DIR]
         python3 rust/crates/acid-app/kits/refresh.py --probe SOURCE PATH
 
-Every drum voice becomes 16-bit mono 44.1 kHz, trimmed to at most MAX_SECONDS with a fade at the tail,
-and peak-normalised — `include_bytes!` puts every byte in the binary, and a clip plays back as a click.
+Every drum voice becomes 16-bit mono 44.1 kHz, trimmed to at most `KIT_SECONDS.get(kit, MAX_SECONDS)`
+with a fade at the tail, and peak-normalised — `include_bytes!` puts every byte in the binary, and a clip
+plays back as a click. `KIT_SECONDS` raises the ceiling per kit (`vox` keeps vocal phrases up to 3 s).
 
 Every sampler pool entry becomes 16-bit mono 48 kHz, at most POOL_MAX_SECONDS long, peak-normalised, and
 starts and ends at a rising zero crossing when it is meant to loop, so the wrap back to its first sample
@@ -28,6 +33,7 @@ raised-cosine fade-in at the head and a 120 ms raised-cosine fade-out (or natura
 """
 
 import argparse
+import io
 import math
 import os
 import struct
@@ -35,7 +41,8 @@ import subprocess
 import sys
 import tempfile
 import wave
-from urllib.parse import quote
+import zipfile
+from urllib.parse import quote, unquote
 
 MAX_SECONDS = 0.6
 TARGET_RATE = 44100
@@ -56,6 +63,10 @@ SOURCE_URLS = {
     "freepats": "https://raw.githubusercontent.com/freepats/{repo}/main/{path}",
     "producerspace": "https://archive.org/download/producer-space-cc0-sample-library/Producer%20Space/{path}",
     "karoryfer": "https://raw.githubusercontent.com/sfzinstruments/karoryfer.272-merry-orks/master/{path}",
+    "mck": "https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/{path}",
+    "bush": "https://raw.githubusercontent.com/EwonRael/BushDrum/main/{path}",
+    "gogodze": "https://raw.githubusercontent.com/sfzinstruments/karoryfer.gogodze-phu-vol-i/master/{path}",
+    "roda": "https://raw.githubusercontent.com/pkied/Roda-CT-pack/main/Roda%20Sample%20CT%20Pack.zip",
 }
 LICENCES = {
     "sp": "CC0 (Sonic Pi's sample set)",
@@ -65,6 +76,10 @@ LICENCES = {
     "freepats": "CC0 (FreePats)",
     "producerspace": "CC0 (Producer Space)",
     "karoryfer": "CC0 (Karoryfer 272 Merry Orks)",
+    "mck": "CC0 (MckSamplePacks)",
+    "bush": "CC0 (BushDrum)",
+    "gogodze": "CC0 (Karoryfer Gogodze Phu Vol I)",
+    "roda": "CC0 (Roda CT pack)",
 }
 # source -> (display name, collection page, quoted licence wording from that collection)
 COLLECTIONS = {
@@ -111,6 +126,31 @@ COLLECTIONS = {
         "All our free sample libraries are under a Creative Commons Zero license. Older downloads "
         "may include a less permissive license, but we changed that and now they are all CC0. "
         "Only Marie Ork has a different license.",
+    ),
+    "mck": (
+        "MckSamplePacks",
+        "https://github.com/MckAudio/MckSamplePacks",
+        "Creative Commons Legal Code / CC0 1.0 Universal (LICENSE). "
+        "I made recordings of my drum machines / synthesizers to use them in a different context "
+        "without the need to have the hardware available.",
+    ),
+    "bush": (
+        "BushDrum",
+        "https://github.com/EwonRael/BushDrum",
+        "BushDrum, named after Kate Bush, is a sfz instrument made from 44.1 kHz samples of the "
+        "original LinnDrum drum machine. Creative Commons Legal Code / CC0 1.0 Universal (LICENSE).",
+    ),
+    "gogodze": (
+        "Karoryfer Gogodze Phu Vol I",
+        "https://github.com/sfzinstruments/karoryfer.gogodze-phu-vol-i",
+        "This instrument is open source, and you can do whatever you want with it. "
+        "Royalty-free for all commercial and non-commercial use. Copyright 2018 Karoryfer Lecolds. "
+        "Creative Commons Legal Code / CC0 1.0 Universal (LICENSE).",
+    ),
+    "roda": (
+        "Roda CT pack",
+        "https://github.com/pkied/Roda-CT-pack",
+        "Creative Commons Legal Code / CC0 1.0 Universal (LICENSE).",
     ),
 }
 
@@ -180,6 +220,220 @@ KITS = {
         ("vcsl", "Idiophones/Struck Idiophones/Claves/Legacy/claves_ff.wav", "Claves, loud"),
         ("vcsl", "Idiophones/Struck Idiophones/Shaker, Large/LShaker_Shake1D_rr2_Mid.wav", "Large shaker, shake down"),
     ],
+    "606": [
+        ("mck", "RD6/BD/001.wav", "RD-6 bass drum"),
+        ("mck", "RD6/SD/001.wav", "RD-6 snare drum"),
+        ("mck", "DR5/PERC/007_Wood_Block.wav", "DR-5 wood block"),
+        ("mck", "RD6/CLAP/001.wav", "RD-6 hand clap"),
+        ("mck", "RD6/HATS/001.wav", "RD-6 closed hi-hat"),
+        ("mck", "RD6/HATS/002.wav", "RD-6 open hi-hat"),
+        ("mck", "RD6/TOMS/001.wav", "RD-6 low tom"),
+        ("mck", "RD6/TOMS/003.wav", "RD-6 mid tom"),
+        ("mck", "RD6/TOMS/005.wav", "RD-6 high tom"),
+        ("mck", "TR8/HATS/024_606_Cymbal.wav", "606 cymbal"),
+        ("mck", "DR5/HATS/014_Ride_Cymbal.wav", "DR-5 ride cymbal"),
+        ("mck", "DR5/PERC/036_TR-808_Cowbell.wav", "TR-808 cowbell"),
+        ("mck", "DR5/PERC/013_Conga_Low_Open.wav", "DR-5 low conga open"),
+        ("mck", "DR5/PERC/012_Conga_High_Open.wav", "DR-5 high conga open"),
+        ("mck", "DR5/PERC/015_Claves.wav", "DR-5 claves"),
+        ("mck", "DR5/PERC/020_Shaker.wav", "DR-5 shaker"),
+    ],
+    "707": [
+        ("mck", "TR8/BD/009_707_Bass_Drum_1.wav", "707 bass drum"),
+        ("mck", "TR8/SD/008_707_Snare_Dum_1.wav", "707 snare drum"),
+        ("mck", "TR8/PERC/012_707_Rim_Shot.wav", "707 rim shot"),
+        ("mck", "TR8/PERC/021_707_Hand_Clap.wav", "707 hand clap"),
+        ("mck", "TR8/HATS/012_707_Closed_HiHat.wav", "707 closed hi-hat"),
+        ("mck", "TR8/HATS/011_707_Open_HiHat.wav", "707 open hi-hat"),
+        ("mck", "TR8/TOMS/025_707_Low_Tom.wav", "707 low tom"),
+        ("mck", "TR8/TOMS/026_707_Mid_Tom.wav", "707 mid tom"),
+        ("mck", "TR8/TOMS/027_707_High_Tom.wav", "707 high tom"),
+        ("mck", "TR8/HATS/022_707_Crash_Cymbal.wav", "707 crash cymbal"),
+        ("mck", "TR8/HATS/028_707_Ride_Cymbal.wav", "707 ride cymbal"),
+        ("mck", "TR8/PERC/015_727_Agogo_Mid.wav", "727 agogo mid"),
+        ("mck", "TR8/PERC/001_727_Low_Conga.wav", "727 low conga"),
+        ("mck", "TR8/PERC/002_727_Open_High_Conga.wav", "727 open high conga"),
+        ("mck", "TR8/PERC/010_808_Claves_1.wav", "808 claves 1"),
+        ("mck", "TR8/PERC/036_707_Tambourine.wav", "707 tambourine"),
+    ],
+    "727": [
+        ("mck", "TR8/BD/009_707_Bass_Drum_1.wav", "707 bass drum (borrowed rhythm section)"),
+        ("mck", "TR8/SD/008_707_Snare_Dum_1.wav", "707 snare drum (borrowed)"),
+        ("mck", "TR8/PERC/031_727_Quijada.wav", "727 quijada"),
+        ("mck", "TR8/PERC/021_707_Hand_Clap.wav", "707 hand clap (borrowed)"),
+        ("mck", "TR8/HATS/012_707_Closed_HiHat.wav", "707 closed hi-hat (borrowed)"),
+        ("mck", "TR8/HATS/011_707_Open_HiHat.wav", "707 open hi-hat (borrowed)"),
+        ("mck", "TR8/PERC/004_727_Low_Timbale.wav", "727 low timbale"),
+        ("mck", "TR8/PERC/005_727_High_Timbale.wav", "727 high timbale"),
+        ("mck", "TR8/PERC/007_727_High_Bongo.wav", "727 high bongo"),
+        ("mck", "TR8/HATS/022_707_Crash_Cymbal.wav", "707 crash cymbal (borrowed)"),
+        ("mck", "TR8/PERC/016_727_Agogo_High.wav", "727 agogo high"),
+        ("mck", "TR8/PERC/014_727_Agogo_Low.wav", "727 agogo low"),
+        ("mck", "TR8/PERC/001_727_Low_Conga.wav", "727 low conga"),
+        ("mck", "TR8/PERC/002_727_Open_High_Conga.wav", "727 open high conga"),
+        ("mck", "TR8/PERC/035_727_Star_Chime.wav", "727 star chime"),
+        ("mck", "TR8/PERC/028_727_Cabasa.wav", "727 cabasa"),
+    ],
+    "linndrum": [
+        ("bush", "kick.wav", "LinnDrum kick"),
+        ("bush", "snare-m.wav", "LinnDrum snare"),
+        ("bush", "stick-h.wav", "LinnDrum high stick"),
+        ("bush", "clap.wav", "LinnDrum hand clap"),
+        ("bush", "hihat-closed.wav", "LinnDrum closed hi-hat"),
+        ("bush", "hihat-open.wav", "LinnDrum open hi-hat"),
+        ("bush", "tom-l.wav", "LinnDrum low tom"),
+        ("bush", "tom-m.wav", "LinnDrum mid tom"),
+        ("bush", "tom-h.wav", "LinnDrum high tom"),
+        ("bush", "crash.wav", "LinnDrum crash cymbal"),
+        ("bush", "ride.wav", "LinnDrum ride cymbal"),
+        ("bush", "cowb.wav", "LinnDrum cowbell"),
+        ("bush", "conga-l.wav", "LinnDrum low conga"),
+        ("bush", "conga-h.wav", "LinnDrum high conga"),
+        ("bush", "stick-m.wav", "LinnDrum mid stick"),
+        ("bush", "cabasa.wav", "LinnDrum cabasa"),
+    ],
+    "rx5": [
+        ("mck", "RX5/BD/001_Bass_Drum_1.wav", "RX5 bass drum 1"),
+        ("mck", "RX5/SD/001_Snare_Drum_1.wav", "RX5 snare drum 1"),
+        ("mck", "RX5/SD/004_Rim_Shot_1.wav", "RX5 rim shot 1"),
+        ("mck", "RX5/PERC/001_Claps.wav", "RX5 hand claps"),
+        ("mck", "RX5/HATS/001_HiHat_Closed.wav", "RX5 closed hi-hat"),
+        ("mck", "RX5/HATS/002_HiHat_Open.wav", "RX5 open hi-hat"),
+        ("mck", "RX5/TOMS/001_Tom_1.wav", "RX5 tom 1"),
+        ("mck", "RX5/TOMS/002_Tom_2.wav", "RX5 tom 2"),
+        ("mck", "RX5/TOMS/003_Tom_3.wav", "RX5 tom 3"),
+        ("mck", "RX5/HATS/005_Crash_Cymbal.wav", "RX5 crash cymbal"),
+        ("mck", "RX5/HATS/004_Ride_Edge.wav", "RX5 ride cymbal edge"),
+        ("mck", "RX5/PERC/003_Cowbell.wav", "RX5 cowbell"),
+        ("mck", "RX5/PERC/007_Conga_Low.wav", "RX5 low conga"),
+        ("mck", "RX5/PERC/006_Conga_High_Open.wav", "RX5 high conga open"),
+        ("mck", "RX5/PERC/015_Castanet.wav", "RX5 castanet"),
+        ("mck", "RX5/PERC/004_Shaker.wav", "RX5 shaker"),
+    ],
+    "synth perc": [
+        ("freepats", "synthesizer-percussion/samples/Kick04.flac", "synth kick"),
+        ("freepats", "synthesizer-percussion/samples/Snare09.flac", "synth snare"),
+        ("mck", "DR5/PERC/007_Wood_Block.wav", "wood block fill"),
+        ("freepats", "synthesizer-percussion/samples/Clap01.flac", "synth clap"),
+        ("freepats", "synthesizer-percussion/samples/ClosedHiHat01-01.flac", "synth closed hi-hat"),
+        ("freepats", "synthesizer-percussion/samples/OpenHiHat02-01.flac", "synth open hi-hat"),
+        ("freepats", "synthesizer-percussion/samples/LowTom02-01.flac", "synth low tom"),
+        ("freepats", "synthesizer-percussion/samples/MidTom02-01.flac", "synth mid tom"),
+        ("freepats", "synthesizer-percussion/samples/HighTom02-01.flac", "synth high tom"),
+        ("freepats", "synthesizer-percussion/samples/Cymbal01-01.flac", "synth crash cymbal"),
+        ("freepats", "synthesizer-percussion/samples/Cymbal02.flac", "synth ride cymbal"),
+        ("mck", "DR5/PERC/036_TR-808_Cowbell.wav", "TR-808 cowbell fill"),
+        ("mck", "DR5/PERC/013_Conga_Low_Open.wav", "low conga fill"),
+        ("mck", "DR5/PERC/012_Conga_High_Open.wav", "high conga fill"),
+        ("freepats", "synthesizer-percussion/samples/Claves01.flac", "synth claves"),
+        ("freepats", "synthesizer-percussion/samples/Shaker04.flac", "synth shaker"),
+    ],
+    "african": [
+        ("vcsl", "Membranophones/Struck Membranophones/Frame Drum/HDrumL_Hit_v3_rr1_Sum.wav", "frame drum, low hit"),
+        ("gogodze", "Samples/bobobo/bobobo_tenor_s_vl2_rr1.wav", "bobobo tenor, soft hit"),
+        ("vcsl", "Idiophones/Struck Idiophones/Slit Drum/LogDrumHi_MedM_v2_rr1_Sum.wav", "slit/log drum, high medium"),
+        ("vcsl", "Idiophones/Struck Idiophones/Claps/Clap_rr1.wav", "hand clap"),
+        ("vcsl", "Idiophones/Struck Idiophones/Shaker, Small/Mid_ShakerHighFaster_Down_rr1.wav", "small shaker, fast down"),
+        ("vcsl", "Idiophones/Struck Idiophones/Shaker, Large/LShaker_Shake1D_rr2_Mid.wav", "large shaker, shake down"),
+        ("gogodze", "Samples/bobobo/bobobo_bass_vl2_rr1.wav", "bobobo bass drum"),
+        ("gogodze", "Samples/bobobo/bobobo_tenor_l_vl2_rr1.wav", "bobobo tenor, low hit"),
+        ("gogodze", "Samples/bobobo/bobobo_treble_l_vl2_rr1.wav", "bobobo treble, low hit"),
+        ("vcsl", "Idiophones/Struck Idiophones/Bell Tree/Stroke/BellTree_Stroke_1_Mid.wav", "bell tree stroke"),
+        ("vcsl", "Idiophones/Struck Idiophones/Balafon/Traditional Mallet/EthnicXylo_tradM_C4_vl2_rr1_Mid.wav", "balafon, traditional mallet"),
+        ("vcsl", "Idiophones/Struck Idiophones/Agogo Bells/Agogo_Low_v2_rr1_Mid.wav", "agogo low"),
+        ("gogodze", "Samples/bobobo/bobobo_tenor_l2_vl2_rr1.wav", "bobobo tenor, low hit 2"),
+        ("gogodze", "Samples/bobobo/bobobo_treble_s_vl2_rr1.wav", "bobobo treble, soft hit"),
+        ("vcsl", "Idiophones/Struck Idiophones/Agogo Bells/Agogo_High_v2_rr1_Mid.wav", "agogo high"),
+        ("vcsl", "Idiophones/Struck Idiophones/Cabasa/Cabasa1_Hit_rr1_Mid.wav", "cabasa hit"),
+    ],
+    "darbuka": [
+        ("freepats", "world-percussion/samples/Darbuka/doom_01_01.flac", "darbuka doom bass stroke"),
+        ("freepats", "world-percussion/samples/Darbuka/tak_02_01.flac", "darbuka tak stroke"),
+        ("sp", "tabla_na_s", "tabla na soft"),
+        ("vcsl", "Idiophones/Struck Idiophones/Claps/Clap_rr1.wav", "hand clap"),
+        ("vcsl", "Idiophones/Struck Idiophones/Shaker, Small/Mid_ShakerHighFaster_Down_rr1.wav", "small shaker"),
+        ("vcsl", "Idiophones/Struck Idiophones/Shaker, Large/LShaker_Shake1D_rr2_Mid.wav", "large shaker"),
+        ("sp", "tabla_ghe1", "tabla ghe low"),
+        ("sp", "tabla_ghe2", "tabla ghe mid"),
+        ("sp", "tabla_na_o", "tabla na open"),
+        ("vcsl", "Membranophones/Struck Membranophones/Darbuka/Darbuka_1_hit_vl2_rr1.wav", "darbuka hit"),
+        ("sp", "tabla_na", "tabla na"),
+        ("vcsl", "Idiophones/Struck Idiophones/Cowbells/Cowbell1_Normal_v2_rr1_Mid.wav", "cowbell"),
+        ("sp", "tabla_ghe4", "tabla ghe 4"),
+        ("sp", "tabla_te_ne", "tabla te ne"),
+        ("sp", "tabla_ke1", "tabla ke"),
+        ("freepats", "world-percussion/samples/EggShaker/fast_01.flac", "egg shaker"),
+    ],
+    "samba": [
+        ("mck", "DR5/PERC/028_Surdo_Open.wav", "surdo open"),
+        ("mck", "DR5/PERC/030_Tamborim.wav", "tamborim"),
+        ("mck", "DR5/PERC/007_Wood_Block.wav", "wood block"),
+        ("vcsl", "Idiophones/Struck Idiophones/Claps/Clap_rr1.wav", "hand clap"),
+        ("mck", "DR5/PERC/020_Shaker.wav", "shaker"),
+        ("mck", "DR5/PERC/026_Pandiero_Open.wav", "pandeiro open"),
+        ("mck", "DR5/PERC/029_Surdo_Mute.wav", "surdo muted"),
+        ("mck", "DR5/PERC/027_Pandiero_Mute.wav", "pandeiro muted"),
+        ("mck", "DR5/PERC/022_Whistle_Short.wav", "apito short whistle"),
+        ("mck", "DR5/PERC/025_Cuica.wav", "cuica"),
+        ("roda", "samples/sample_33.wav", "berimbau open stroke (Solto_02)"),
+        ("mck", "DR5/PERC/024_Agogo.wav", "agogo"),
+        ("mck", "DR5/PERC/013_Conga_Low_Open.wav", "low conga open"),
+        ("mck", "DR5/PERC/012_Conga_High_Open.wav", "high conga open"),
+        ("mck", "DR5/PERC/015_Claves.wav", "claves"),
+        ("mck", "DR5/PERC/021_Cabasa.wav", "cabasa"),
+    ],
+    "bahia": [
+        ("mck", "DR5/PERC/013_Conga_Low_Open.wav", "atabaque/conga low open"),
+        ("mck", "DR5/PERC/012_Conga_High_Open.wav", "atabaque/conga high open"),
+        ("mck", "DR5/PERC/007_Wood_Block.wav", "wood block"),
+        ("vcsl", "Idiophones/Struck Idiophones/Claps/Clap_rr1.wav", "hand clap"),
+        ("roda", "samples/sample_10.wav", "caxixi hit 3 (Caxixi_03)"),
+        ("mck", "DR5/PERC/026_Pandiero_Open.wav", "pandeiro open"),
+        ("mck", "DR5/PERC/029_Surdo_Mute.wav", "surdo muted"),
+        ("mck", "DR5/PERC/027_Pandiero_Mute.wav", "pandeiro muted"),
+        ("mck", "DR5/PERC/023_Whistle_Long.wav", "apito long whistle"),
+        ("mck", "DR5/PERC/025_Cuica.wav", "cuica"),
+        ("roda", "samples/sample_32.wav", "berimbau open stroke (Solto_01)"),
+        ("mck", "DR5/PERC/024_Agogo.wav", "agogo"),
+        ("mck", "DR5/PERC/009_Bongo_Low.wav", "bongo low"),
+        ("mck", "DR5/PERC/008_Bongo_High.wav", "bongo high"),
+        ("mck", "DR5/PERC/015_Claves.wav", "claves"),
+        ("roda", "samples/sample_14.wav", "caxixi hit 7 (Caxixi_07)"),
+    ],
+    "vox": [
+        ("pool", "vox-perc", "vocal percussion kick hit"),
+        ("pool", "vox-stab", 'vocal "ah" stab'),
+        ("pool", "vox-breath", "inhale breath"),
+        ("pool", "vox-house", 'sung "Come On" phrase'),
+        ("pool", "vox-adlib", "trance ad-lib"),
+        ("pool", "vox-diva", 'sung "Hey"'),
+        ("pool", "vox-growl", "vocal growl vowel"),
+        ("pool", "vox-spoken", 'spoken "Change the World"'),
+        ("pool", "vox-trance", 'sung "Remember" phrase'),
+        ("pool", "robot-speak", 'computer voice "Please Try Again"'),
+        ("pool", "vox-robot", "computer voice warning"),
+        ("pool", "access-denied", "computer voice access denied"),
+        ("pool", "glitch-robot", "robotic glitch texture"),
+        ("pool", "vox-pad", "sustained vocal vowel"),
+        ("pool", "vox-whisper", 'whispered "Sweet"'),
+        ("mck", "RX5/MISC/001_Hey.wav", 'RX5 vocal "Hey" hit'),
+    ],
+}
+KIT_SECONDS = {"vox": 3.0}
+
+# Kits generated inside the repository rather than fetched from any source. `refresh.py` never fetches these:
+# the note below and the provenance rows are all this script contributes to their credits.
+NATIVE_KITS = {
+    "oddity": {
+        "note": "A self-authored original synthesis kit: sixteen voices synthesised deterministically by"
+                " `rust/crates/acid-app/src/oddity_kit.rs` from our own Rust instruments"
+                " (acid-core's oscillator, filters, envelope and 303 Engine, with fixed-seed noise and"
+                " ring modulation) and written to WAV by `rust/crates/acid-app/examples/oddity_kit.rs`."
+                " No external recording is used and no third-party sample or licence applies.",
+        "provenance": "self-authored original synthesis synthesised by"
+                      " rust/crates/acid-app/src/oddity_kit.rs and written by"
+                      " rust/crates/acid-app/examples/oddity_kit.rs",
+    },
 }
 
 KIT_NOTES = {
@@ -191,11 +445,36 @@ KIT_NOTES = {
     "909": "A drum machine kit, brighter and tighter than `808`. The kick, snare, hats and cymbals"
            " are CC0 freesound one-shots collected by Sonic Pi; the toms, cowbell and percussion are"
            " Versilian recordings.",
+    "606": "A classic analog drum machine kit: RD-6 kick, snare, clap, hats and toms with DR-5 fills"
+           " and a TR-606 cymbal, all recordings of the hardware from MckSamplePacks.",
+    "707": "A classic digital drum machine kit: TR-707 kick, snare, rim, clap, hats, toms and cymbals"
+           " with 727 congas and agogo and 808 claves, from MckSamplePacks.",
+    "727": "A Latin percussion machine kit: TR-727 quijada, timbales, bongo, agogos, congas, star chime"
+           " and cabasa over a borrowed 707 rhythm section, from MckSamplePacks.",
+    "linndrum": "A classic sampled drum machine kit: the LinnDrum LM-2 from EwonRael's CC0 BushDrum"
+                " SFZ instrument.",
+    "rx5": "A classic digital drum machine kit: a full Yamaha RX5 set of bass drum, snare, rim, claps,"
+           " hats, toms, cymbals, cowbell, congas, castanet and shaker, from MckSamplePacks.",
+    "synth perc": "Analog synth percussion: FreePats' CC0 synthesizer-percussion kick, snare, clap,"
+                  " hats, toms, cymbals, claves and shaker with MckSamplePacks DR-5 wood block, cowbell"
+                  " and congas.",
+    "african": "A West African percussion kit: Karoryfer's Gogodze Phu Vol I bobobo drums with VCSL"
+               " frame drum, slit drum, bell tree, balafon, agogo, cabasa and claps.",
+    "darbuka": "A North African and Middle-Eastern percussion kit: FreePats' darbuka and egg shaker"
+               " with VCSL claps, cowbell and shakers, over Sonic Pi tabla strokes.",
+    "samba": "A Rio batucada kit: MckSamplePacks DR-5 surdo, tamborim, pandeiro, cuica, agogo, apito,"
+             " congas, claves, cabasa and wood block, a VCSL clap, and Roda CT pack berimbau.",
+    "bahia": "An Afro-Bahian percussion kit: MckSamplePacks DR-5 congas, bongos, surdo, pandeiro,"
+             " cuica, agogo, claves and apito, a VCSL clap, and Roda CT pack caxixi and berimbau.",
+    "vox": "A vocal soundboard kit: the sampler pool's vocal recordings (Sonic Pi, Producer Space and"
+           " Karoryfer) re-shaped for the drum machine, with an MckSamplePacks RX5 vocal hit.",
 }
 
 
 def url(source, path):
     # Quoted, not merely space-replaced: half of VCSL's note names carry a `#`, which a URL reads as a fragment.
+    if source == "roda":
+        return SOURCE_URLS[source]
     if source == "freepats":
         repo, rest = path.split("/", 1)
         return SOURCE_URLS[source].format(repo=repo, path=quote(rest, safe="/"))
@@ -208,7 +487,41 @@ def licence(source):
     return LICENCES[source]
 
 
+def fetch_roda(path, cache):
+    """Pull one sample out of the Roda CT pack: an outer zip holding a `.circuittrackspack` zip of WAVs."""
+    outer = os.path.join(cache, "roda.zip")
+    if not (os.path.exists(outer) and os.path.getsize(outer) > 0):
+        subprocess.run(["curl", "-sfL", "--max-time", "120", "-o", outer, url("roda", path)],
+                       check=True)
+        if os.path.getsize(outer) == 0:
+            raise SystemExit("empty download: roda.zip")
+    local = os.path.join(cache, "roda-" + path.replace("/", "_"))
+    if os.path.exists(local) and os.path.getsize(local) > 0:
+        return local
+    with zipfile.ZipFile(outer) as pack:
+        members = [info for info in pack.infolist()
+                   if unquote(info.filename).lower().endswith(".circuittrackspack")]
+        if len(members) != 1:
+            raise SystemExit(f"roda.zip has {len(members)} .circuittrackspack members, not 1")
+        inner = pack.read(members[0])
+    with zipfile.ZipFile(io.BytesIO(inner)) as tracks:
+        try:
+            data = tracks.read(path)
+        except KeyError:
+            raise SystemExit(f"roda.zip has no member {path}") from None
+    if not data:
+        raise SystemExit(f"empty sample in roda.zip: {path}")
+    try:
+        with open(local, "wb") as handle:
+            handle.write(data)
+    except OSError as error:
+        raise SystemExit(f"could not write {local}: {error}") from None
+    return local
+
+
 def fetch(source, path, cache):
+    if source == "roda":
+        return fetch_roda(path, cache)
     local = os.path.join(cache, source + "-" + path.replace("/", "_"))
     if os.path.exists(local) and os.path.getsize(local) > 0:
         return local
@@ -228,14 +541,14 @@ def samples_of(local, rate=TARGET_RATE):
     return [value for (value,) in struct.iter_unpack("<f", raw[:len(raw) // 4 * 4])]
 
 
-def shape(samples):
+def shape(samples, seconds=MAX_SECONDS):
     # Trim the leading silence below -60 dBFS, leaving 1 ms of it, so a hit lands on time.
     floor = 10 ** (-60 / 20)
     start = 0
     while start < len(samples) and abs(samples[start]) < floor:
         start += 1
     start = max(0, start - TARGET_RATE // 1000)
-    samples = samples[start:start + int(MAX_SECONDS * TARGET_RATE)]
+    samples = samples[start:start + int(seconds * TARGET_RATE)]
     peak = max((abs(value) for value in samples), default=0.0)
     if peak <= 0.0:
         raise SystemExit("a silent sample")
@@ -712,6 +1025,15 @@ POOL = [
      261.63, "computer voice phrase, unpitched", 1.2, False, False),
 ]
 
+
+def pool_row(name):
+    """The pool row named `name`, as (source, path, what): one lookup keeps a kit row from drifting."""
+    for row in POOL:
+        if row[0] == name:
+            return row[1], row[2], row[4]
+    raise SystemExit(f"no pool row named {name}")
+
+
 NOTES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 
 
@@ -947,9 +1269,11 @@ def credits(manifest):
     lines = [
         "# The factory kits' and sampler pool's samples",
         "",
-        "Every WAV in this folder is **CC0 (public domain dedication)**. Nothing here is merely"
+        "Every fetched WAV in this folder is **CC0 (public domain dedication)**. Nothing here is merely"
         " \"royalty-free\": a bundled sample is redistributed inside the app, which is a different"
-        " right, so nothing goes in this folder that does not say CC0 in its own source's words.",
+        " right, so nothing goes in this folder that does not say CC0 in its own source's words."
+        " The `oddity` kit is the exception: it is original synthesis written in this repository, not a"
+        " recording from any collection.",
         "",
         "`refresh.py` beside this page fetched every recording, shaped it, and generated this page from the"
         " same table — so a credit and the bytes beside it cannot disagree.",
@@ -980,7 +1304,8 @@ def credits(manifest):
         "## What was done to the drum kits",
         "",
         "Each file was decoded, folded to one channel, resampled to 44.1 kHz, trimmed to at most"
-        " 0.6 s with a 10 ms fade at the tail, and peak-normalised. Nothing else: no EQ, no"
+        " 0.6 s — except `vox`, whose vocal phrases keep up to 3.0 s — with a 10 ms fade at the tail,"
+        " and peak-normalised. Nothing else: no EQ, no"
         " compression, no pitch shift. What makes an `808` kick sound like an `808` rather than like"
         " the recording it came from is the kit's own per-voice defaults, not the file.",
         "",
@@ -999,6 +1324,18 @@ def credits(manifest):
             lines.append(f"| `{kit}/{voice}.wav` | {voice} | {entry['what']} "
                          f"| <{entry['url']}> | {entry['licence']} |")
         lines.append("")
+    for kit, native in NATIVE_KITS.items():
+        lines += [
+            f"## `{kit}`",
+            "",
+            native["note"],
+            "",
+            "| file | voice | provenance |",
+            "| --- | --- | --- |",
+        ]
+        for voice in VOICES:
+            lines.append(f"| `{kit}/{voice}.wav` | {voice} | {native['provenance']} |")
+        lines.append("")
     return "\n".join(lines + pool_credits(manifest["pool"]))
 
 def main():
@@ -1012,7 +1349,10 @@ def main():
     parser.add_argument("--cache", default=os.path.join(tempfile.gettempdir(), "takka-kits"),
                         help="where the downloads are kept between runs")
     args = parser.parse_args()
-    os.makedirs(args.cache, exist_ok=True)
+    try:
+        os.makedirs(args.cache, exist_ok=True)
+    except OSError as error:
+        raise SystemExit(f"cannot create cache folder {args.cache}: {error}") from None
 
     if args.probe:
         source, path = args.probe
@@ -1030,6 +1370,8 @@ def main():
         if len(voices) != len(VOICES):
             raise SystemExit(f"{kit} has {len(voices)} voices, not {len(VOICES)}")
         for voice, (source, path, what) in zip(VOICES, voices, strict=True):
+            if source == "pool":
+                source, path, _ = pool_row(path)
             manifest.setdefault(kit, {})[voice] = {
                 "voice": voice,
                 "source": source,
@@ -1043,9 +1385,15 @@ def main():
         for kit, voices in KITS.items():
             folder = os.path.join(OUT, kit)
             if not args.measure_only:
-                os.makedirs(folder, exist_ok=True)
+                try:
+                    os.makedirs(folder, exist_ok=True)
+                except OSError as error:
+                    raise SystemExit(f"cannot create kit folder {folder}: {error}") from None
             for voice, (source, path, what) in zip(VOICES, voices, strict=True):
-                samples = shape(samples_of(fetch(source, path, args.cache)))
+                if source == "pool":
+                    source, path, _ = pool_row(path)
+                samples = shape(samples_of(fetch(source, path, args.cache)),
+                                KIT_SECONDS.get(kit, MAX_SECONDS))
                 if not args.measure_only:
                     write_wav(os.path.join(folder, voice + ".wav"), samples)
                 print(f"{kit:9s} {voice:5s} {len(samples) / TARGET_RATE:5.3f}s "
@@ -1054,7 +1402,10 @@ def main():
     pool = {}
     folder = os.path.join(OUT, SAMPLES)
     if not args.measure_only:
-        os.makedirs(folder, exist_ok=True)
+        try:
+            os.makedirs(folder, exist_ok=True)
+        except OSError as error:
+            raise SystemExit(f"cannot create pool folder {folder}: {error}") from None
     for name, source, path, root_hz, what, seconds, looped, pitched in POOL:
         shaped = pool_shape(samples_of(fetch(source, path, args.cache), POOL_RATE),
                             seconds, looped, root_hz)
@@ -1089,8 +1440,12 @@ def main():
 
     if args.measure_only:
         return
-    with open(os.path.join(OUT, "CREDITS.md"), "w") as handle:
-        handle.write(credits(manifest) + "\n")
+    credits_path = os.path.join(OUT, "CREDITS.md")
+    try:
+        with open(credits_path, "w") as handle:
+            handle.write(credits(manifest) + "\n")
+    except OSError as error:
+        raise SystemExit(f"cannot write {credits_path}: {error}") from None
     total = sum(os.path.getsize(os.path.join(OUT, kit, voice + ".wav"))
                 for kit in KITS for voice in VOICES)
     total += sum(os.path.getsize(os.path.join(OUT, SAMPLES, name + ".wav")) for name, *_ in POOL)

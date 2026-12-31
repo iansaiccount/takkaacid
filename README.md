@@ -1,7 +1,8 @@
 # takka-acid
 
 A groove box with **eleven kinds of machine**, written in Rust: a TB-303-style acid bass synth, a drum machine with
-several classic factory kits (808, 909 and Acoustic), a pitched sampler, a polyphonic sampler with a piano roll editor, two
+fifteen factory kits — classic electronic drum machines (606, 707, 727, 808, 909, LinnDrum, RX5 and Synth Perc), acoustic
+drums, African, Darbuka, Samba and Bahia percussion, a Vox vocal kit and the self-authored Oddity — a pitched sampler, a polyphonic sampler with a piano roll editor, two
 FM synths (the six-operator `FM` and the four-operator `TEXZY`), a subtractive-analog `JUNIOR` poly, the one-sample
 `RE-PLAYER`, the breakbeat `CHOPPER`, a Casio CZ-style phase-distortion `CEAZY`, and the Korg M1-style PCM workstation
 `CORGY` — a real-time audio engine and an egui panel that looks like the machine it is named after.
@@ -42,7 +43,7 @@ an **FM synth**, the **JUNIOR** subtractive poly, the **TEXZY** four-operator FM
 - **Panel** (`rust/crates/acid-app`, egui/eframe): painted to look like a 303 — silkscreen legends, lit keys, a chasing
   step row — with the seven tone knobs, a performance row, and a transport row.
 - **Drums** (`rust/crates/acid-core::drums`, with the kits in `acid-app`): sixteen sample voices per machine, each with its own
-  envelope and a three-way filter; a kit is a folder of WAVs, and three ship in the binary.
+  envelope and a three-way filter; a kit is a folder of WAVs, and fifteen ship in the binary.
 
 ## The drum machine
 
@@ -66,11 +67,13 @@ own grid. Add one with the strip's `+` → `DRUMS`. The whole of it is
   the accent gesture. The selection stays where it is after a write, because a step here holds sixteen voices and a hand writes
   several before moving on. `h` is `HIT`'s key, `l` / `b` / `p` pick the filter's sides; the letter that presses a control is
   underlined on it, and every control in the dial row explains itself on hover.
-- **A voice's sound is a kit.** Three ship under `FACTORY` — `808`, `909` and `Acoustic` — each read-only: editing one copies it
+- **A voice's sound is a kit.** Fifteen ship under `FACTORY` — `606`, `707`, `727`, `808`, `909`, `Acoustic`, `African`,
+  `Bahia`, `Darbuka`, `LinnDrum`, `Oddity`, `RX5`, `Samba`, `Synth Perc` and `Vox` — each read-only: editing one copies it
   under a free name. `MY KITS` starts empty and holds your own; a kit is a folder of WAVs plus a `kit.json` under
   `$XDG_DATA_HOME/takka-acid/kits/<name>/`, written when an edited kit is saved or a folder of WAVs is imported, so a kit can be
   copied, edited by hand and handed on. The device's hover tip and the device card's `KIT` row show the kit name, and the
-  card's `KIT` row opens the browser. `rust/crates/acid-app/kits/CREDITS.md` records where every sample came from (all CC0).
+  card's `KIT` row opens the browser. `rust/crates/acid-app/kits/CREDITS.md` records where every fetched sample came from
+  (all CC0) and that `Oddity` is self-authored synthesis.
 - **Demo rows on a drum machine.** Every demo row loads its whole rack and timeline from a drum machine too, as an unsaved
   `New song`; the song's own Drums device carries its grooves in `A1`…`A8` (for the seven converted songs, the original eight
   grooves). There is no separate drum-bank path.
@@ -416,7 +419,7 @@ docs/                  design notes and review material
 
 One dependency is licensed differently and is worth naming here: the sampler's compressed-file door is
 [`symphonia`](https://github.com/pdeljanov/Symphonia), which is **MPL-2.0**. This build turns on its `mp3`, `flac` and `id3v2`
-support and nothing else. The factory kits' recordings have their own page,
+support and nothing else. The factory kits' fetched recordings and self-authored `Oddity` synthesis have their own page,
 [`rust/crates/acid-app/kits/CREDITS.md`](rust/crates/acid-app/kits/CREDITS.md), because a sample's provenance is a different
 question from a library's licence. The eight bundled DX7 factory banks are CC0 1.0 Universal (public domain dedication)
 data credited to Yamaha Black Boxes; their source URLs, headings and SHA-256 values are in
