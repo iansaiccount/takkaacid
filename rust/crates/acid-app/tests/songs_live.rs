@@ -477,11 +477,11 @@ fn the_card_marks_which_demo_rows_are_full_songs() {
     assert_eq!(card.full_demos.len(), card.demos.len());
     assert_eq!(
         card.full_demos.iter().filter(|&&full| !full).count(),
-        7,
-        "the first seven rows are the single-machine sketches"
+        6,
+        "six remaining rows are still single-machine sketches"
     );
     assert!(
         card.full_demos[7..].iter().all(|&full| full),
-        "the nine arranged songs are all full-song demos"
+        "the nine newer arranged songs are all full-song demos"
     );
 }

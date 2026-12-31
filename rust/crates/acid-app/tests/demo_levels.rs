@@ -54,15 +54,15 @@ fn every_sketch_renders_three_audible_takes_of_eight_bars() {
     assert_eq!(
         demo::songs().len(),
         16,
-        "the seven sketches the card lists plus Feeling Love, Stay, Bookem, Tabla Trance, Italo Rave, Canon in D, Bristol Rain, Velvet Soul and Made to Love"
+        "six remaining sketches plus Slow Acid and the nine newer full-rack songs"
     );
     assert_eq!(
         demo::songs()
             .iter()
             .filter(|demo| !demo.is_full_song())
             .count(),
-        7,
-        "the seven single-machine sketches"
+        6,
+        "six single-machine sketches still use the sketch render path"
     );
     // A demo's three takes are rendered once per sketch and every take assertion reads them: the
     // pattern/bar shape, the per-bar audibility (a drum machine with no decoded kit is sixteen voices
@@ -346,6 +346,157 @@ fn a_full_song_loaded_from_its_demo_restores_devices_and_arrangement() {
         );
     }
     assert_eq!(*rack.devices()[1].bank.get(0), drum_bar());
+}
+
+#[test]
+fn slow_acid_loads_as_a_five_machine_acid_song() {
+    let demo = demo::songs()
+        .into_iter()
+        .next()
+        .expect("Slow Acid is the first demo");
+    assert_eq!(demo.name, "Slow Acid");
+    assert!(demo.is_full_song(), "Slow Acid is a full song");
+
+    let mut rack = Rack::from_saved(&persist::SavedState::default());
+    demo.load_into(&mut rack);
+
+    assert_eq!(rack.tempo_bpm(), 118.0);
+    assert_eq!(
+        rack.song_runtime().source(),
+        PlaybackSource::Song,
+        "loading the full-song demo selects the timeline source"
+    );
+    let kinds: Vec<DeviceKind> = rack.devices().iter().map(|device| device.kind()).collect();
+    assert_eq!(
+        kinds,
+        vec![
+            DeviceKind::Acid,
+            DeviceKind::Acid,
+            DeviceKind::Junior,
+            DeviceKind::Corgy,
+            DeviceKind::Drums,
+        ],
+        "the whole five-machine rack came back"
+    );
+    let names: Vec<&str> = rack
+        .devices()
+        .iter()
+        .map(|device| device.name.as_str())
+        .collect();
+    assert_eq!(
+        names,
+        vec![
+            "SLOW ACID",
+            "ACID ECHO",
+            "AMBIENT PAD",
+            "ELECTRIC KEYS",
+            "SLOW DRUMS",
+        ]
+    );
+    assert_eq!(
+        rack.arrangement().tracks.len(),
+        5,
+        "five timeline lanes came back"
+    );
+    assert_eq!(rack.arrangement().end_bar(), 128);
+    assert!(
+        !rack.arrangement().rack_automation.is_empty(),
+        "rack automation came back"
+    );
+    assert!(
+        rack.arrangement()
+            .tracks
+            .iter()
+            .all(|track| !track.automation.is_empty()),
+        "every device lane keeps its automation"
+    );
+    assert!(
+        !rack.devices()[0].clip_envelopes(8).is_empty(),
+        "the first acid clip envelope came back"
+    );
+    assert!(
+        !rack.devices()[1].clip_envelopes(4).is_empty(),
+        "the echo acid clip envelope came back"
+    );
+    assert!(
+        !rack.devices()[2].clip_envelopes(4).is_empty(),
+        "the pad clip envelope came back"
+    );
+    assert!(
+        !rack.devices()[3].clip_envelopes(8).is_empty(),
+        "the keys clip envelope came back"
+    );
+    assert!(
+        !rack.devices()[4].clip_envelopes(10).is_empty(),
+        "the drums clip envelope came back"
+    );
+
+    let mut drum_rack = Rack::from_saved(&persist::SavedState::default());
+    drum_rack.add(DeviceKind::Drums).expect("room for drums");
+    drum_rack.select(1);
+    drum_rack.set_tempo_bpm(130.0);
+    assert_eq!(demo::load_drum_bank(&mut drum_rack, 0), Some("Slow Acid"));
+    assert_eq!(drum_rack.tempo_bpm(), 130.0, "a drum bank keeps the tempo");
+    assert_eq!(*drum_rack.device().bank.get(0), demo.drums[0]);
+}
+
+#[test]
+fn slow_acid_renders_full_length_audible_bars_without_clipping() {
+    let demo = demo::songs()
+        .into_iter()
+        .find(|demo| demo.name == "Slow Acid")
+        .expect("Slow Acid is the first demo");
+    assert!(demo.is_full_song(), "Slow Acid is an arranged song");
+    let bars = demo.state.arrangement.end_bar() as usize;
+    assert_eq!(bars, 128, "Slow Acid is a 128-bar song");
+    let rendered = demo_render::render_song(&demo);
+
+    assert!(
+        (rendered.seconds() - 260.3).abs() < 1.0,
+        "Slow Acid renders {:.1} s, not about 4:20",
+        rendered.seconds()
+    );
+    assert_eq!(rendered.per_pattern.len(), 128);
+    assert_eq!(
+        rendered.samples.len(),
+        demo_render::bar_samples(demo.state.bpm) * 128,
+        "one whole bar per arrangement bar at the song's tempo"
+    );
+    assert!(
+        rendered.samples.iter().all(|sample| sample.is_finite()),
+        "the arranged take must not hold NaN or infinity"
+    );
+    let peak = acid_core::analysis::peak(&rendered.samples);
+    assert!(
+        peak < acid_core::limiter::CEILING,
+        "the arranged take peaks at {peak:.3}, above the master limiter ceiling {:.3}",
+        acid_core::limiter::CEILING
+    );
+
+    let mut occupied = 0;
+    for bar in 0..bars {
+        let has_placement = demo.state.arrangement.tracks.iter().any(|track| {
+            track.placements.iter().any(|placement| {
+                placement.start_bar as usize <= bar && bar < placement.end_bar() as usize
+            })
+        });
+        let levels = &rendered.per_pattern[bar];
+        if has_placement {
+            occupied += 1;
+            assert!(
+                levels.rms > demo_render::AUDIBLE_RMS && levels.peak < acid_core::limiter::CEILING,
+                "bar {} of Slow Acid is silent or at the limiter ceiling (rms {:.5}, peak {:.3})",
+                bar + 1,
+                levels.rms,
+                levels.peak
+            );
+        }
+    }
+    assert_eq!(occupied, 128, "Slow Acid's form places a clip in every bar");
+    assert!(
+        acid_core::analysis::rms(&rendered.samples) > demo_render::AUDIBLE_RMS,
+        "the arranged take is not silent"
+    );
 }
 
 #[test]
