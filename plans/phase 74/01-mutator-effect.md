@@ -590,7 +590,7 @@ pub struct SavedSlot {
 
 ## Progress
 
-- [ ] Task 1 — widen effect slots to nine knobs and a mode byte.
+- [x] Task 1 — widen effect slots to nine knobs and a mode byte. (gates green: nextest 3428 passed, clippy, fmt; `SAVE_VERSION` 59 with six-knob load test.)
 - [ ] Task 2 — `acid-core` Mutator engine.
 - [ ] Task 3 — Mutator kind: catalogue, state, persistence, mixer wiring.
 - [ ] Task 4 — Mutator face, tooltips and live tests.

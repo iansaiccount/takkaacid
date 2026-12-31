@@ -40,7 +40,7 @@ use crate::midi::performance::{
 };
 use crate::midi::route::{Channel, Ports, Role};
 use crate::normalise::Normalise;
-use crate::state::{ALGO_COUNT, AtomicF32, EffectSlot, SharedState, a_live_source};
+use crate::state::{ALGO_COUNT, AtomicF32, EffectSlot, FX_KNOBS, SharedState, a_live_source};
 use crate::texzy_banks::{TEXZY_BANK, TexzyVoice};
 
 /// Directory name under the data home.
@@ -615,7 +615,7 @@ impl From<&SavedLfo> for Setting {
     }
 }
 
-/// One effect slot, as the file stores it: what it is, whether it is on, and its five controls.
+/// One effect slot, as the file stores it: what it is, whether it is on, and its controls.
 ///
 /// The kind is an index into `EffectKind`'s catalogue rather than a name, which is why that catalogue's order is a save-file
 /// fact: `REVERB` is 0 and `DELAY` is 1 in every document this build writes, and a kind appended after them cannot move either.
@@ -634,13 +634,30 @@ pub struct SavedSlot {
     /// the fader. Neither tap sees the mute, so a muted source still keys.
     pub key_pre: bool,
     pub on: bool,
-    /// The slot's six knob positions.
-    pub knobs: [f32; 6],
+    /// The slot's nine knob positions. A document from before `SAVE_VERSION` 59 carries six and loads with the last
+    /// three zeroed, so an old song keeps every position it had.
+    #[serde(deserialize_with = "deserialize_knobs")]
+    pub knobs: [f32; FX_KNOBS],
     pub switches: [bool; 2],
+    /// A small state a kind's cycling key selects; `0` for every kind that has no such key.
+    pub mode: u8,
     /// The **name** of a `VOCODER` or `ROBOT` slot's modulator sample in the `<data>/vocoder` store, never its samples: the
     /// file is copied beside the store's other samples when it is loaded, and a document carries the word the store knows it
     /// by. Absent reads as `None`, which is a vocoder with a silent modulator.
     pub sample: Option<String>,
+}
+
+/// Read a slot's knob array, padding a shorter one with zeros: a version-58 document wrote six and this build reads nine.
+fn deserialize_knobs<'de, D>(deserializer: D) -> Result<[f32; FX_KNOBS], D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let values = Vec::<f32>::deserialize(deserializer)?;
+    let mut knobs = [0.0; FX_KNOBS];
+    for (slot, value) in knobs.iter_mut().zip(values) {
+        *slot = value;
+    }
+    Ok(knobs)
 }
 
 impl SavedSlot {
@@ -655,6 +672,7 @@ impl SavedSlot {
             on: false,
             knobs: kind.launch(),
             switches: [false, false],
+            mode: 0,
             sample: None,
         }
     }
@@ -811,7 +829,9 @@ impl Default for SavedDevice {
 /// the `JUNO`/`TX81Z` kinds and their saved device halves to `JUNIOR`/`TEXZY` (`junior`/`texzy`), with no legacy aliases;
 /// `57` appended `SavedDevice::ceazy` (the CEAZY machine's defaulting bank-qualified voice), with no legacy aliases.
 /// `58` appended `SavedDevice::corgy` (the CORGY machine's defaulting bank-qualified voice), with no legacy aliases.
-pub const SAVE_VERSION: u32 = 58;
+/// `59` widened each slot's `knobs` to nine (old six-float arrays load with the last three zeroed) and added the slot's
+/// `mode` byte.
+pub const SAVE_VERSION: u32 = 59;
 /// Everything that survives a restart.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -1990,15 +2010,9 @@ pub fn saved_slot(slot: &EffectSlot) -> SavedSlot {
         sidechain: slot.sidechain(),
         key_pre: slot.key_pre(),
         on: slot.is_on(),
-        knobs: [
-            slot.knob(0),
-            slot.knob(1),
-            slot.knob(2),
-            slot.knob(3),
-            slot.knob(4),
-            slot.knob(5),
-        ],
+        knobs: std::array::from_fn(|index| slot.knob(index)),
         switches: [slot.switch(0), slot.switch(1)],
+        mode: slot.mode(),
         // The stored name the slot carries, never the decoded samples: the file holds a word the vocoder store resolves.
         sample: slot.sample_name().map(|name| name.to_string()),
     }
@@ -2012,14 +2026,12 @@ pub fn apply_slot(saved: &SavedSlot, slot: &EffectSlot) {
     slot.set_routing(Routing::from_index(saved.routing));
     slot.set_sidechain(saved.sidechain);
     slot.set_key_pre(saved.key_pre);
-    slot.set_knob(0, saved.knobs[0]);
-    slot.set_knob(1, saved.knobs[1]);
-    slot.set_knob(2, saved.knobs[2]);
-    slot.set_knob(3, saved.knobs[3]);
-    slot.set_knob(4, saved.knobs[4]);
-    slot.set_knob(5, saved.knobs[5]);
+    for (index, value) in saved.knobs.iter().enumerate() {
+        slot.set_knob(index, *value);
+    }
     slot.set_switch(0, saved.switches[0]);
     slot.set_switch(1, saved.switches[1]);
+    slot.set_mode(saved.mode);
     slot.set_on(saved.on);
     // The name lands now so a face can show it; the decoded sample is cleared and the frame that knows the rate restores it
     // through [`restore_vocoder_sample`], the same split a sampler's `want_patch` uses.
@@ -2856,7 +2868,7 @@ fn sanitize_device_mix(mix: &mut Mix, kind: DeviceKind) {
 ///
 /// The kind is clamped to the catalogue, and `fallback` is the kind the row was built for: a hand-edited document that says 200
 /// lands on the wrong kind rather than on the end of the catalogue, so a corrupt byte cannot silently turn a strip's room into an
-/// echo. The three positions are `0…1` like every level here, except where a kind narrows one — a delay's `FDBK` stops at
+/// echo. The nine positions are `0…1` like every level here, except where a kind narrows one — a delay's `FDBK` stops at
 /// `delay::MAX_FEEDBACK`, because a feedback above it is not a louder echo but a growing one, and a file may not ask for that.
 fn sanitize_slot(slot: &mut SavedSlot, fallback: EffectKind, allow_midi: bool) {
     // A routing byte past the catalogue is a `SEND`, and the repair is written back so the next save is honest: `Routing::from_index`

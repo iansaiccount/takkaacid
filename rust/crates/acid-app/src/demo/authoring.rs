@@ -391,7 +391,8 @@ pub(super) fn effect_slot(
     slot.routing = routing.index() as u8;
     slot.on = true;
     slot.knobs = [
-        knobs[0], knobs[1], knobs[2], launch[3], launch[4], launch[5],
+        knobs[0], knobs[1], knobs[2], launch[3], launch[4], launch[5], launch[6], launch[7],
+        launch[8],
     ];
     slot.switches = switches;
     slot

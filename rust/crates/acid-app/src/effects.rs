@@ -10,6 +10,7 @@
 //! the end renumbers what follows and needs a `SAVE_VERSION` migration, as `Pump` at 7 did for the MIDI kinds.
 
 use acid_core::delay::{Division, nearest, position_of};
+use acid_core::effect::MAX_KNOBS;
 use acid_core::midi_fx::{self, ChordSpread, ChordType};
 use acid_core::vocoder::ModSource;
 
@@ -80,10 +81,10 @@ macro_rules! catalogue {
                 }
             }
 
-            /// The six knob captions, left to right: a three-knob kind's three captions and then three empty strings,
-            /// because a slot always offers six positions and a two-page kind (the amp) fills all six. [`Self::knob_count`]
-            /// is how many of the six are real.
-            pub fn knobs(self) -> [&'static str; 6] {
+            /// The nine knob captions, left to right: a three-knob kind's three captions and then six empty strings,
+            /// because a slot always offers nine positions and a two-page kind (the amp) fills the first six. [`Self::knob_count`]
+            /// is how many of the nine are real.
+            pub fn knobs(self) -> [&'static str; MAX_KNOBS] {
                 match self {
                     $(EffectKind::$variant => $knobs,)*
                 }
@@ -97,12 +98,12 @@ macro_rules! catalogue {
                 }
             }
 
-            /// Where a fresh slot of this kind starts, as the six knob positions.
+            /// Where a fresh slot of this kind starts, as the nine knob positions.
             ///
             /// These are the launch positions, so they are also the file's defaults: `the_files_defaults_are_the_launch_position`
-            /// pins them together, and a fresh console sounds exactly as it did before there were slots. The three a three-knob
-            /// kind does not use are `0.0` — inert positions a two-page effect reads instead.
-            pub fn launch(self) -> [f32; 6] {
+            /// pins them together, and a fresh console sounds exactly as it did before there were slots. The positions a kind
+            /// does not use are `0.0` — inert positions a wider effect reads instead.
+            pub fn launch(self) -> [f32; MAX_KNOBS] {
                 match self {
                     $(EffectKind::$variant => $launch,)*
                 }
@@ -122,7 +123,7 @@ macro_rules! catalogue {
                 }
             }
 
-            /// Whether picking this kind into a slot resets its six positions to [`Self::launch`]. `PUMP`, `AMP` and `ROBOT` do:
+            /// Whether picking this kind into a slot resets its nine positions to [`Self::launch`]. `PUMP`, `AMP` and `ROBOT` do:
             /// their defaults are their whole sound, and inheriting another kind's positions would leave one off the beat, the
             /// other silent, or the robot without its launch tuning.
             pub fn resets_knobs(self) -> bool {
@@ -145,9 +146,9 @@ macro_rules! catalogue {
 catalogue! {
     Reverb => {
         label: "REVERB",
-        knobs: ["SIZE", "DAMP", "PRE-DLY", "", "", ""],
+        knobs: ["SIZE", "DAMP", "PRE-DLY", "", "", "", "", "", ""],
         switches: [None, None],
-        launch: [0.5, 0.5, 0.0, 0.0, 0.0, 0.0],
+        launch: [0.5, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
         says: "A room: SIZE for how long it rings, DAMP for how dark, PRE-DELAY to set the tail back from the note.",
         is_midi: false,
         resets_knobs: false,
@@ -155,7 +156,7 @@ catalogue! {
     },
     Delay => {
         label: "DELAY",
-        knobs: ["TIME", "FDBK", "TONE", "", "", ""],
+        knobs: ["TIME", "FDBK", "TONE", "", "", "", "", "", ""],
         switches: [
             Some(KindSwitch {
                 on: "FREE",
@@ -166,7 +167,17 @@ catalogue! {
                 off: "PING",
             }),
         ],
-        launch: [position_of(Division::Quarter, &Division::ALL), 0.4, 0.6, 0.0, 0.0, 0.0],
+        launch: [
+            position_of(Division::Quarter, &Division::ALL),
+            0.4,
+            0.6,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+        ],
         says: "An echo: TIME for how far apart the repeats are, FDBK for how many, TONE for how dark each pass returns.",
         is_midi: false,
         resets_knobs: false,
@@ -177,13 +188,13 @@ catalogue! {
         // `TONE` is the delay's word too, on purpose: it is the same one-pole in a different wet path, and a player who
         // has met it once should meet it again by the same name.
         label: "CHORUS",
-        knobs: ["RATE", "DEPTH", "TONE", "", "", ""],
+        knobs: ["RATE", "DEPTH", "TONE", "", "", "", "", "", ""],
         // A chorus has no mode and no routing key: three knobs and an `ON` is the whole of it, so the two spare rects under
         // the heading are left unpainted and unhit-tested rather than given keys that do nothing.
         switches: [None, None],
         // A slow drift at half depth, bright: a fresh pick is heard as movement and not as a wobble, which is the difference
         // between "something happened" and "something is wrong".
-        launch: [0.35, 0.5, 0.7, 0.0, 0.0, 0.0],
+        launch: [0.35, 0.5, 0.7, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
         says: "A shimmer: RATE for how fast it drifts, DEPTH for how far, TONE to take the fizz off what comes back.",
         is_midi: false,
         resets_knobs: false,
@@ -191,10 +202,10 @@ catalogue! {
     },
     Drive => {
         label: "SHAPER",
-        knobs: ["DRIVE", "TONE", "BIAS", "", "", ""],
+        knobs: ["DRIVE", "TONE", "BIAS", "", "", "", "", "", ""],
         switches: [None, None],
         // A third of the way into the clip with a little bias: dirt you can hear, not a wall, and the evens already there.
-        launch: [0.35, 0.7, 0.15, 0.0, 0.0, 0.0],
+        launch: [0.35, 0.7, 0.15, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
         says: "A wave-shaper: DRIVE for how hard it clips, TONE for how dark after the clip, BIAS to tip it and bring the even harmonics.",
         is_midi: false,
         resets_knobs: false,
@@ -202,11 +213,11 @@ catalogue! {
     },
     Phaser => {
         label: "PHASER",
-        knobs: ["RATE", "DEPTH", "FDBK", "", "", ""],
+        knobs: ["RATE", "DEPTH", "FDBK", "", "", "", "", "", ""],
         switches: [None, None],
         // A slow sweep at half depth with a little resonance: the swoosh is audible on the first pick, the whistle is the
         // player's to find.
-        launch: [0.3, 0.5, 0.35, 0.0, 0.0, 0.0],
+        launch: [0.3, 0.5, 0.35, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
         says: "A sweep: RATE for how fast the notches travel, DEPTH for how far, FDBK to sharpen them into a whistle.",
         is_midi: false,
         resets_knobs: false,
@@ -214,12 +225,12 @@ catalogue! {
     },
     Crush => {
         label: "CRUSH",
-        knobs: ["BITS", "RATE", "TONE", "", "", ""],
+        knobs: ["BITS", "RATE", "TONE", "", "", "", "", "", ""],
         switches: [None, None],
         // Nine-ish bits and a ten-sample hold, tone fairly open: a fresh `CRUSH` has to be *unmistakably* a crusher. The first
         // choice — twelve bits and no hold — was so nearly transparent that a player at maximum send heard the dry and nothing
         // else, which reads as a broken effect rather than a subtle one.
-        launch: [0.45, 0.15, 0.75, 0.0, 0.0, 0.0],
+        launch: [0.45, 0.15, 0.75, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
         says: "A defect by design: BITS for how few levels a sample may land on, RATE for how long each is held, TONE for the hiss.",
         is_midi: false,
         resets_knobs: false,
@@ -229,7 +240,7 @@ catalogue! {
     Compressor => {
         label: "COMPRESSOR",
         // Three knobs on page 1 and `MAKEUP` alone on page 2; the four captions derive `knob_count() == 4` and `pages() == 2`.
-        knobs: ["THRESH", "RATIO", "RELEASE", "MAKEUP", "", ""],
+        knobs: ["THRESH", "RATIO", "RELEASE", "MAKEUP", "", "", "", "", ""],
         // The compressor's two spare rects: `FAST`/`SLOW` is a state, and the `SC` key is a door — its light is the slot's own
         // byte, so no `KindSwitch` describes it.
         switches: [
@@ -241,7 +252,7 @@ catalogue! {
         ],
         // Threshold a little over half (about −26 dBFS), about 4.5:1, a medium release and unity makeup: the first pick
         // compresses, and is heard to.
-        launch: [0.55, 0.5, 0.45, 0.0, 0.0, 0.0],
+        launch: [0.55, 0.5, 0.45, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
         says: "A compressor: THRESH for where it starts, RATIO for how hard, RELEASE for how fast it lets go, MAKEUP for the level back up on page 2; SLOW/FAST is its attack and SC keys it to another track.",
         is_midi: false,
         resets_knobs: false,
@@ -251,11 +262,11 @@ catalogue! {
     /// it in `SAVE_VERSION` 38.
     Pump => {
         label: "PUMP",
-        knobs: ["INTENSITY", "OFFSET", "MAKEUP", "", "", ""],
+        knobs: ["INTENSITY", "OFFSET", "MAKEUP", "", "", "", "", "", ""],
         // The pump has no spare keys: the beat is the rack's, and there is no sidechain card to open.
         switches: [None, None],
         // A strong pump on the downbeat at unity makeup: a fresh pick is the classic house duck at once.
-        launch: [0.65, 0.0, 0.5, 0.0, 0.0, 0.0],
+        launch: [0.65, 0.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
         says: "A beat-synced pump: INTENSITY for how deep it ducks, OFFSET for where in the beat the duck lands, MAKEUP for the level back up.",
         is_midi: false,
         resets_knobs: true,
@@ -264,9 +275,19 @@ catalogue! {
     /// A tempo-synced note delay: dry note plus fixed-gate echoes. Appended at 8.
     MidiDelay => {
         label: "MIDI DELAY",
-        knobs: ["TIME", "FDBK", "GATE", "", "", ""],
+        knobs: ["TIME", "FDBK", "GATE", "", "", "", "", "", ""],
         switches: [None, None],
-        launch: [position_of(Division::Eighth, &Division::ALL), 0.5, 0.5, 0.0, 0.0, 0.0],
+        launch: [
+            position_of(Division::Eighth, &Division::ALL),
+            0.5,
+            0.5,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+        ],
         says: "A MIDI echo: TIME for the gap between repeats, FDBK for how many, GATE for how long each repeat holds; it delays notes before the voices.",
         is_midi: true,
         resets_knobs: false,
@@ -275,7 +296,7 @@ catalogue! {
     /// A chord generator: one note becomes the chord shape. Appended at 9.
     Chord => {
         label: "CHORD",
-        knobs: ["TYPE", "SPREAD", "STRUM", "", "", ""],
+        knobs: ["TYPE", "SPREAD", "STRUM", "", "", "", "", "", ""],
         switches: [
             Some(KindSwitch {
                 on: "DOWN",
@@ -290,6 +311,9 @@ catalogue! {
             0.0,
             0.0,
             0.0,
+            0.0,
+            0.0,
+            0.0,
         ],
         says: "A chord from one note: TYPE picks the shape, SPREAD opens it out, STRUM rolls the notes up or down the chord.",
         is_midi: true,
@@ -299,7 +323,7 @@ catalogue! {
     /// An arpeggiator: held notes become a repeating sequence. Appended at 10.
     Arpeggiator => {
         label: "ARPEGGIATOR",
-        knobs: ["RATE", "GATE", "OCTAVES", "", "", ""],
+        knobs: ["RATE", "GATE", "OCTAVES", "", "", "", "", "", ""],
         switches: [
             Some(KindSwitch {
                 on: "DOWN",
@@ -310,7 +334,17 @@ catalogue! {
                 off: "HOLD",
             }),
         ],
-        launch: [position_of(Division::Sixteenth, &Division::ALL), 0.5, 0.0, 0.0, 0.0, 0.0],
+        launch: [
+            position_of(Division::Sixteenth, &Division::ALL),
+            0.5,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+        ],
         says: "An arpeggiator: RATE for the gap between ticks, GATE for note length, OCTAVES for range; DOWN reverses the order and HOLD latches the notes.",
         is_midi: true,
         resets_knobs: false,
@@ -319,12 +353,14 @@ catalogue! {
     /// A guitar amp: the first composite effect, `drive → tone → cab`. Appended at 11.
     Amp => {
         label: "AMP",
-        knobs: ["GAIN", "BASS", "MID", "TREBLE", "PRESENCE", "MASTER"],
+        knobs: [
+            "GAIN", "BASS", "MID", "TREBLE", "PRESENCE", "MASTER", "", "", ""
+        ],
         switches: [None, None],
         // A fresh pick sounds like an amp, never silent: a little drive, the tone stack at noon, the presence halfway and the
         // master at 0.7. `MASTER` is the sixth knob, so a two-page kind cannot inherit a three-knob kind's positions — picking
-        // `AMP` brings all six to launch.
-        launch: [0.35, 0.5, 0.5, 0.5, 0.5, 0.7],
+        // `AMP` brings all six live knobs to launch.
+        launch: [0.35, 0.5, 0.5, 0.5, 0.5, 0.7, 0.0, 0.0, 0.0],
         says: "A guitar amp: GAIN into the drive, BASS/MID/TREBLE the tone, PRESENCE the speaker's top, MASTER the output level.",
         is_midi: false,
         resets_knobs: true,
@@ -335,7 +371,9 @@ catalogue! {
     /// beside it.
     Vocoder => {
         label: "VOCODER",
-        knobs: ["SOURCE", "MIX", "SHIFT", "RELEASE", "RES", "ATTACK"],
+        knobs: [
+            "SOURCE", "MIX", "SHIFT", "RELEASE", "RES", "ATTACK", "", "", ""
+        ],
         // The `MOD` door is a door, not a state — like the compressor's `SC` key, its light is the slot's own state and no
         // `KindSwitch` describes it.
         switches: [None, None],
@@ -349,6 +387,9 @@ catalogue! {
             0.4,
             0.4,
             0.4,
+            0.0,
+            0.0,
+            0.0,
         ],
         says: "A vocoder: the SOURCE key cycles the modulator between DEVICE (pick SELF or another track from the device list) and SAMPLE, MIX blends the dry carrier back in, SHIFT moves the analysis bands up or down, RELEASE smooths the envelope follower, RES sharpens the band-pass, and ATTACK sets how fast the follower rises.",
         is_midi: false,
@@ -359,7 +400,7 @@ catalogue! {
     /// Appended at 13; insert-only like `PUMP` and `VOCODER`.
     Robot => {
         label: "ROBOT",
-        knobs: ["SOURCE", "MIX", "SHIFT", "", "", ""],
+        knobs: ["SOURCE", "MIX", "SHIFT", "", "", "", "", "", ""],
         // The `MOD` door is a door, not a state — like the compressor's `SC` key and the vocoder's `MOD`, its light is the
         // slot's own state and no `KindSwitch` describes it.
         switches: [None, None],
@@ -369,6 +410,9 @@ catalogue! {
             ModSource::Device.index() as f32 / (ModSource::ALL.len() - 1) as f32,
             0.9,
             0.5,
+            0.0,
+            0.0,
+            0.0,
             0.0,
             0.0,
             0.0,
@@ -387,8 +431,8 @@ impl EffectKind {
     /// through, so a third slot or a changed default moves in one place rather than six that can drift apart.
     pub const DEFAULT_SLOTS: [EffectKind; 2] = [EffectKind::Reverb, EffectKind::Delay];
 
-    /// How many of the slot's six knobs this kind actually uses: its non-empty captions. The rest are inert positions a
-    /// three-knob kind does not have, kept at their launch value (`0.0`).
+    /// How many of the slot's nine knobs this kind actually uses: its non-empty captions. The rest are inert positions a
+    /// kind does not have, kept at their launch value (`0.0`).
     pub fn knob_count(self) -> usize {
         self.knobs()
             .iter()
@@ -396,7 +440,8 @@ impl EffectKind {
             .count()
     }
 
-    /// How many three-knob pages this kind's knobs fill: one for a three-knob kind, two for a six-knob one.
+    /// How many three-knob pages this kind's knobs fill: one for a three-knob kind, two for a six-knob one, three for a
+    /// nine-knob one.
     pub fn pages(self) -> usize {
         self.knob_count().div_ceil(3)
     }
@@ -568,6 +613,7 @@ mod tests {
         // The kind is written to the file as its index, so this order is a contract with every song written from here: REVERB is
         // 0 and DELAY is 1, and every kind added after them is appended. This is the one place the whole order is stated, in
         // values rather than in a comment — a reorder is a save-file break, and a new kind has to edit this line.
+        assert_eq!(EffectKind::ALL.len(), 14);
         assert_eq!(
             EffectKind::ALL,
             [
@@ -589,11 +635,11 @@ mod tests {
         );
         assert_eq!(
             EffectKind::Reverb.knobs(),
-            ["SIZE", "DAMP", "PRE-DLY", "", "", ""]
+            ["SIZE", "DAMP", "PRE-DLY", "", "", "", "", "", ""]
         );
         assert_eq!(
             EffectKind::Delay.knobs(),
-            ["TIME", "FDBK", "TONE", "", "", ""]
+            ["TIME", "FDBK", "TONE", "", "", "", "", "", ""]
         );
         assert_eq!(EffectKind::Reverb.switches(), [None, None]);
         assert_eq!(
@@ -612,20 +658,20 @@ mod tests {
         assert_eq!(EffectKind::Drive.label(), "SHAPER");
         assert_eq!(
             EffectKind::Drive.knobs(),
-            ["DRIVE", "TONE", "BIAS", "", "", ""]
+            ["DRIVE", "TONE", "BIAS", "", "", "", "", "", ""]
         );
         // The compressor's own controls: four knobs over two pages, and one switch — the sidechain's key is a door, not a state,
         // because the source lives in the slot's byte and a second flag would be a second answer.
         assert_eq!(EffectKind::Compressor.index(), 6);
         assert_eq!(
             EffectKind::Compressor.knobs(),
-            ["THRESH", "RATIO", "RELEASE", "MAKEUP", "", ""]
+            ["THRESH", "RATIO", "RELEASE", "MAKEUP", "", "", "", "", ""]
         );
         assert_eq!(EffectKind::Compressor.knob_count(), 4);
         assert_eq!(EffectKind::Compressor.pages(), 2);
         assert_eq!(
             EffectKind::Compressor.launch(),
-            [0.55, 0.5, 0.45, 0.0, 0.0, 0.0]
+            [0.55, 0.5, 0.45, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
         );
         assert!(EffectKind::Compressor.says().contains("MAKEUP"));
         assert_eq!(
@@ -643,10 +689,13 @@ mod tests {
         assert_eq!(EffectKind::Pump.label(), "PUMP");
         assert_eq!(
             EffectKind::Pump.knobs(),
-            ["INTENSITY", "OFFSET", "MAKEUP", "", "", ""]
+            ["INTENSITY", "OFFSET", "MAKEUP", "", "", "", "", "", ""]
         );
         assert_eq!(EffectKind::Pump.switches(), [None, None]);
-        assert_eq!(EffectKind::Pump.launch(), [0.65, 0.0, 0.5, 0.0, 0.0, 0.0]);
+        assert_eq!(
+            EffectKind::Pump.launch(),
+            [0.65, 0.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+        );
         assert_eq!(EffectKind::Pump.knob_count(), 3);
         assert_eq!(EffectKind::Pump.pages(), 1);
         assert!(!EffectKind::Pump.is_midi());
@@ -666,15 +715,15 @@ mod tests {
         assert_eq!(EffectKind::Arpeggiator.label(), "ARPEGGIATOR");
         assert_eq!(
             EffectKind::MidiDelay.knobs(),
-            ["TIME", "FDBK", "GATE", "", "", ""]
+            ["TIME", "FDBK", "GATE", "", "", "", "", "", ""]
         );
         assert_eq!(
             EffectKind::Chord.knobs(),
-            ["TYPE", "SPREAD", "STRUM", "", "", ""]
+            ["TYPE", "SPREAD", "STRUM", "", "", "", "", "", ""]
         );
         assert_eq!(
             EffectKind::Arpeggiator.knobs(),
-            ["RATE", "GATE", "OCTAVES", "", "", ""]
+            ["RATE", "GATE", "OCTAVES", "", "", "", "", "", ""]
         );
         assert_eq!(EffectKind::MidiDelay.switches(), [None, None]);
         assert_eq!(
@@ -708,6 +757,9 @@ mod tests {
                 0.5,
                 0.0,
                 0.0,
+                0.0,
+                0.0,
+                0.0,
                 0.0
             ]
         );
@@ -719,6 +771,9 @@ mod tests {
                 0.0,
                 0.0,
                 0.0,
+                0.0,
+                0.0,
+                0.0,
                 0.0
             ]
         );
@@ -727,6 +782,9 @@ mod tests {
             [
                 position_of(Division::Sixteenth, &Division::ALL),
                 0.5,
+                0.0,
+                0.0,
+                0.0,
                 0.0,
                 0.0,
                 0.0,
@@ -744,10 +802,15 @@ mod tests {
         assert_eq!(EffectKind::Amp.label(), "AMP");
         assert_eq!(
             EffectKind::Amp.knobs(),
-            ["GAIN", "BASS", "MID", "TREBLE", "PRESENCE", "MASTER"]
+            [
+                "GAIN", "BASS", "MID", "TREBLE", "PRESENCE", "MASTER", "", "", ""
+            ]
         );
         assert_eq!(EffectKind::Amp.switches(), [None, None]);
-        assert_eq!(EffectKind::Amp.launch(), [0.35, 0.5, 0.5, 0.5, 0.5, 0.7]);
+        assert_eq!(
+            EffectKind::Amp.launch(),
+            [0.35, 0.5, 0.5, 0.5, 0.5, 0.7, 0.0, 0.0, 0.0]
+        );
         assert_eq!(EffectKind::Amp.knob_count(), 6);
         assert_eq!(EffectKind::Amp.pages(), 2);
         assert!(!EffectKind::Amp.is_midi());
@@ -769,12 +832,14 @@ mod tests {
         assert_eq!(EffectKind::Vocoder.label(), "VOCODER");
         assert_eq!(
             EffectKind::Vocoder.knobs(),
-            ["SOURCE", "MIX", "SHIFT", "RELEASE", "RES", "ATTACK"]
+            [
+                "SOURCE", "MIX", "SHIFT", "RELEASE", "RES", "ATTACK", "", "", ""
+            ]
         );
         assert_eq!(EffectKind::Vocoder.switches(), [None, None]);
         assert_eq!(
             EffectKind::Vocoder.launch(),
-            [0.0, 0.75, 0.5, 0.4, 0.4, 0.4]
+            [0.0, 0.75, 0.5, 0.4, 0.4, 0.4, 0.0, 0.0, 0.0]
         );
         assert_eq!(EffectKind::Vocoder.knob_count(), 6);
         assert_eq!(
@@ -804,10 +869,13 @@ mod tests {
         assert_eq!(EffectKind::Robot.label(), "ROBOT");
         assert_eq!(
             EffectKind::Robot.knobs(),
-            ["SOURCE", "MIX", "SHIFT", "", "", ""]
+            ["SOURCE", "MIX", "SHIFT", "", "", "", "", "", ""]
         );
         assert_eq!(EffectKind::Robot.switches(), [None, None]);
-        assert_eq!(EffectKind::Robot.launch(), [0.0, 0.9, 0.5, 0.0, 0.0, 0.0]);
+        assert_eq!(
+            EffectKind::Robot.launch(),
+            [0.0, 0.9, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+        );
         assert_eq!(EffectKind::Robot.knob_count(), 3);
         assert_eq!(EffectKind::Robot.pages(), 1);
         assert!(!EffectKind::Robot.is_midi());

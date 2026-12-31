@@ -2661,6 +2661,9 @@ fn the_pump_row_draws_its_knobs_and_writes_them() {
             shared.slots[0].knob(3),
             shared.slots[0].knob(4),
             shared.slots[0].knob(5),
+            shared.slots[0].knob(6),
+            shared.slots[0].knob(7),
+            shared.slots[0].knob(8),
         ],
         EffectKind::Pump.launch(),
         "picking a pump starts on the downbeat at unity makeup"
@@ -2742,6 +2745,9 @@ fn the_amp_row_shows_six_knobs_over_two_pages_and_routes_them() {
             shared.slots[0].knob(3),
             shared.slots[0].knob(4),
             shared.slots[0].knob(5),
+            shared.slots[0].knob(6),
+            shared.slots[0].knob(7),
+            shared.slots[0].knob(8),
         ],
         EffectKind::Amp.launch(),
         "picking an amp lands all six knobs on the launch positions, so MASTER is 0.7 and not silent"

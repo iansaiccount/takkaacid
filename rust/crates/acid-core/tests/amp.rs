@@ -139,7 +139,7 @@ fn a_fresh_or_off_amp_says_it_is_silent_and_clear_empties_it() {
 
 #[test]
 fn the_effect_trait_reads_the_six_knobs_in_order() {
-    // The trait's `set` is the one seam between the mixer's six-wide `EffectParams` and the amp's own controls: it must read
+    // The trait's `set` is the one seam between the mixer's nine-wide `EffectParams` and the amp's own controls: it must read
     // `GAIN`, `BASS`, `MID`, `TREBLE`, `PRESENCE`, `MASTER` in that order, pinning the drive's tone and bias. A high `GAIN`
     // with everything else neutral must clip; a neutral `GAIN` with `MASTER` at zero must be silent.
     let mut amp = Amp::new(RATE);
@@ -147,8 +147,9 @@ fn the_effect_trait_reads_the_six_knobs_in_order() {
         &mut amp,
         &EffectParams {
             on: true,
-            knobs: [1.0, 0.5, 0.5, 0.5, 0.5, 0.0],
+            knobs: [1.0, 0.5, 0.5, 0.5, 0.5, 0.0, 0.0, 0.0, 0.0],
             switches: [false, false],
+            mode: 0,
         },
     );
     let input: Vec<f32> = (0..512)
