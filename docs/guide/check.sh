@@ -1609,4 +1609,25 @@ for fact in '112 patches across them' \
   grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
 done
 
+# Phase 72: drum groups are a per-kit voice setting on a small group button at the left of each grid row — OFF and
+# 1..4, cycling on click, choking within a group only, not learnable, with CHH and OHH grouped in the factory kits and
+# the group stored in kit.json. The gone guard keeps the retired hardcoded-hat claim out.
+for fact in \
+  "At the left of every row's label is a small **group button**" \
+  'showing `OFF`, `1`, `2`, `3` or `4`' \
+  'a click cycles `OFF` to `1` to `2` to `3` to `4` and back to `OFF`' \
+  'A hit in a group fades every other voice in the same group through its release' \
+  'Voices not in a group (`OFF`) are unaffected' \
+  "The grid's group button is not learnable" \
+  'a click on it while `LEARN` is choosing changes nothing' \
+  'The factory kits ship `CHH` and `OHH` in group `1`' \
+  "recording each voice's group" \
+  "each row's group button resolves and edits that mapped voice" \
+  "each row's group button resolves that mapped voice" \
+  "ten controls in the face's help, while only the nine teachable ones are learn targets" \
+  'with the group button above is how a pair sounds like one'; do
+  grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
+done
+gone_re "a hat's[[:space:]]+choke group" "the guide puts back the retired hardcoded hat choke group"
+
 echo "guide: ok"

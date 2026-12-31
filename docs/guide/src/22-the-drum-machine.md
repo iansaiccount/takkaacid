@@ -46,6 +46,13 @@ selection nor a mute makes a sound — `HIT` is how a voice is heard.
 `SHIFT`-clicking the label **mutes** that voice: the label prints dim and the row's cells lose their accent, but they stay
 readable, so a muted voice can be found and unmuted by eye.
 
+At the left of every row's label is a small **group button** showing `OFF`, `1`, `2`, `3` or `4`; a click cycles `OFF` to
+`1` to `2` to `3` to `4` and back to `OFF`. A hit in a group fades every other voice in the same group through its
+release, so the last hit is the one heard: with both hats in group `1`, the closed hat cuts the open hat. Voices not in a
+group (`OFF`) are unaffected, and neither chokes nor is choked. The factory kits ship `CHH` and `OHH` in group `1`. A
+click on the group button does not select or sound the voice, and the button is not learnable; its hover tip is titled
+`GROUP`.
+
 `SHIFT` is the modifier throughout: a strike, an accent, a mute has a plain click and a `SHIFT`-click, never a menu.
 
 The keyboard reaches the same selection: **`up` / `down` walk it up and down the grid** — the rows are the
@@ -112,8 +119,9 @@ sixteen voices — and leave the pattern alone; `DENSITY` is dimmed and face-ine
 kept, and learned or controller writes still update it). `RESET` restores identity (every row on its own voice) and leaves
 `SWAP` as set. Toggling `SWAP`, reshuffling and `RESET` are runtime performance state: they mark nothing unsaved, the
 mapping is not saved with the session, and a song or device load puts it back to identity. While a mapping is set, each
-row's label names the voice it now plays, the selected row's dials, filter and mute resolve and edit that mapped voice,
-and sequenced steps, `HIT` and live MIDI all play the mapped voice.
+row's label names the voice it now plays, each row's group button resolves and edits that mapped voice like the label's
+mute and the dials, the selected row's dials, filter and mute resolve and edit that mapped voice, and sequenced steps,
+`HIT` and live MIDI all play the mapped voice.
 
 A dial moved on a factory kit copies that kit under a free name and says so on the status line: the kits that ship are
 read-only ([`19-a-devices-card`](19-a-devices-card.md#the-kit)).
@@ -140,7 +148,8 @@ as loading over an unsaved song.
 
 `MY KITS` starts empty. A kit becomes a folder in the library the first time one of the factory kits is edited (the copy
 above) and the session saved, or a folder of WAVs is imported: `<data>/kits/<name>/`, one WAV per sampled voice and a
-`kit.json` naming them, so a kit can be copied, edited by hand and handed to someone else. A kit whose samples will not read
+`kit.json` naming them and recording each voice's group, so a kit can be copied, edited by hand and handed to someone
+else. A kit whose samples will not read
 still loads: the voices that failed are silent and the status line names the file to replace. `kits/CREDITS.md` in the
 repository records where every sample in the three that ship came from and that they are all CC0.
 
@@ -164,7 +173,8 @@ toggle) and `RESET` (the `SWAP RESET` trigger). All of the voice controls follow
 voice, and that selection is published per drum machine: a channel-routed controller can select and drive an unselected
 machine's own voice without changing the face. The kit picker is a door and is not learnable. On the grid's voice labels a normal click selects the voice and `shift`-click
 toggles its mute; while `LEARN` is choosing, a label click picks `DRUM VOICE` and a `shift`-click picks `DRUM VOICE MUTE`
-instead. Grid cells and step selection stay pattern edits and are not taught. A factory kit still copies itself under a
+instead. The grid's group button is not learnable, and a click on it while `LEARN` is choosing changes nothing. Grid cells
+and step selection stay pattern edits and are not taught. A factory kit still copies itself under a
 free name when a learned or clicked dial or filter moves ([`19-a-devices-card`](19-a-devices-card.md#the-kit)).
 
 ## The MIDI note map
@@ -197,5 +207,5 @@ other hit.
   heading spares and `SHUFFLE`, `CLEAR` and `REVERSE` in the bottom row. Its `RANDOM` box has `REPEAT RANDOM` and `BARS` on
   top, `NOW`, `DENSITY` and `SWAP` below, and `RESET` in the heading column; there is no scale picker and no `MONO`/`POLY`
   mode key. The bottom action row is the same seven keys as every face, with `ROLL` greyed out.
-- **No layering.** A second strike on the same voice retriggers it rather than stacking a second copy; beyond that, a hat's
-  choke group — the closed hat cuts the open one — is how the pair sounds like one hi-hat.
+- **No layering.** A second strike on the same voice retriggers it rather than stacking a second copy; grouping two
+  voices such as the hats with the group button above is how a pair sounds like one.

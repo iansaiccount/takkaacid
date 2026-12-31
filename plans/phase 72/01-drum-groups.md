@@ -361,7 +361,7 @@ Commit with the Progress update.
 
 **Interfaces:** none (documentation and pictures only).
 
-- [ ] **Step 1: Update the guide pages**
+- [x] **Step 1: Update the guide pages**
 
 - In `22-the-drum-machine.md`, in **The grid** section after the label/mute paragraph, add a paragraph
   explaining: each row has a small **group button** on the left of its label showing `OFF`, `1`, `2`,
@@ -386,7 +386,7 @@ Commit with the Progress update.
 - In `10-performance-row.md`, the `SWAP` paragraph: add the row's group button to the controls that
   resolve the mapped voice.
 
-- [ ] **Step 2: Pin the guide facts**
+- [x] **Step 2: Pin the guide facts**
 
 In `docs/guide/check.sh`, add a Phase 72 block near the other phase blocks:
 - positive pins for:
@@ -399,7 +399,7 @@ In `docs/guide/check.sh`, add a Phase 72 block near the other phase blocks:
 
 Run `./docs/guide/check.sh` from the repo root until it passes.
 
-- [ ] **Step 3: Retake the two drum pictures**
+- [x] **Step 3: Retake the two drum pictures**
 
 Follow `docs/guide/src/img/README.md`'s recipe and the `AGENTS.md` screenshot rules. Use a fresh `Xvfb`
 display and confirm `DISPLAY=:N xdotool getdisplaygeometry` says `2000 1400` before launching, and
@@ -415,14 +415,14 @@ and confirm `pgrep` prints nothing for both.
   start the line with `space` (sent to the window), park the pointer, grab the grid band with the same
   `-crop 1896x574+32+466` crop (`grid_area` at 2×). The new group buttons must be visible in the crop.
 
-- [ ] **Step 4: Record the pictures and run the guide check**
+- [x] **Step 4: Record the pictures and run the guide check**
 
 Update the rows in `docs/guide/src/img/README.md` for `drum-face.png` and `drum-playing.png` with the
 new date/state/command and add a short session note (fresh display, fresh data dir, crop command, kill
 confirmation). Run `./docs/guide/check.sh` and confirm all checks pass. Confirm no `takka-acid` or
 `Xvfb` process started by this task remains (`pgrep -x takka-acid`, `pgrep -a Xvfb`).
 
-- [ ] **Step 5: Run gates and commit**
+- [x] **Step 5: Run gates and commit**
 
 Run from the repo root: `./docs/guide/check.sh`, and
 `cd rust && cargo nextest run --workspace && cargo clippy --workspace --all-targets -- -D warnings && cargo fmt --check`.
@@ -467,5 +467,19 @@ Commit with the Progress update.
   neither face mapping reaches it. Gates: nextest 3409 passed / 1 skipped, clippy clean, fmt clean. Rulings: the cycle test
   selects Snare before clicking row Kick's button, so "does not select" is a real assertion rather than the row's own voice
   already being selected; `every_drum_control_explains_itself` gained the group button so the hover is proved live too.
-- Task 4 — pending
+- Task 4 — done. Guide prose updated: `22-the-drum-machine.md` (the group button, the `OFF`/`1`..`4` cycle, the
+  choke rule and factory hats in group 1, mapped-voice resolution under `SWAP`, the non-learnable rule in the grid
+  and learning sections, `kit.json` recording the group, and the rephrased "No layering" bullet without the retired
+  hardcoded-hat claim), `20-reference.md` (the group button plus ten face-help controls while only the nine
+  teachable ones are learn targets) and `10-performance-row.md` (the row's group button resolves the mapped voice).
+  `docs/guide/check.sh` gained a Phase 72 pin block (group button, choices and cycle, same-group fade, ungrouped
+  unaffected, not learnable, factory hats grouped, `kit.json` group, mapped-voice resolution, ten-help/nine-teachable
+  wording, no-layering phrase) and a `gone_re` guard for `a hat's choke group`. Screenshots retaken on a fresh
+  `Xvfb :872` with fresh data dirs: `drum-face.png` (1960 × 1340 uncropped) and `drum-playing.png` (grid crop
+  `1896x525+32+453 +repage` — the current `grid_area` at 2×, not the plan's stale `1896x574+32+466`, which would
+  have cut `KICK`'s group button; both show the new `OFF`/`1` buttons). `img/README.md` rows and session note updated.
+  Gates: `./docs/guide/check.sh` ok, nextest 3409 passed / 1 skipped, clippy clean, fmt clean; the throwaway
+  `print_rects` example was deleted, the app and Xvfb were killed by exact PID, and `pgrep` showed no process of this
+  task (only the pre-existing release instance). Ruling: crop `1896x525+32+453` follows the current grid geometry
+  rather than the plan's stale `574/466`, whose top edge sits inside row 0 and would clip the group button.
 - Review — pending

@@ -216,8 +216,8 @@ guaranteed when none lands, and the 303 note fields and out-of-bar steps are lef
 the device's voice mapping to a fresh random permutation of the sixteen trigger rows and leaves the pattern untouched, and
 marks nothing unsaved. `RESET` puts every row back on its own voice, leaves `SWAP` as set and does not dirty. The mapping
 is runtime performance state: it is not saved, and a song or device load resets it to identity. While a mapping is set,
-each grid row's label names the voice it now plays, the selected row's dials, filter and mute resolve that mapped voice,
-and sequenced steps, `HIT` and live MIDI all play the mapped voice. `SWAP` and `RESET` are learnable as the `SWAP` and
+each grid row's label names the voice it now plays, each row's group button resolves that mapped voice, the selected row's
+dials, filter and mute resolve that mapped voice, and sequenced steps, `HIT` and live MIDI all play the mapped voice. `SWAP` and `RESET` are learnable as the `SWAP` and
 `SWAP RESET` targets, and no shipped template maps them.
 
 The hover tips for `NOW`, `DENSITY`, `SCALE`, `REPEAT RANDOM` and the mode key are written for the device and the mode:
