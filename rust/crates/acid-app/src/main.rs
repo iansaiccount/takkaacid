@@ -87,7 +87,7 @@ fn main() -> eframe::Result {
         print_midi_map();
         return Ok(());
     }
-    // Restore the last session. A first run opens on a demo, under the name a new song starts with, and nothing about it
+    // Restore the last session. A first run opens on the single-303 starter, under the name a new song starts with, and nothing about it
     // is on disk yet — so the first thing the player sees is a line that plays, and a lamp that says "keep me".
     let dir = persist::data_dir();
     let (opened, recovered) = match persist::load_recovery(&dir) {
@@ -612,6 +612,24 @@ struct DraftSlot {
     draft: acid_app::patch_library::PatchDraft,
     original: Arc<acid_core::sampler::Patch>,
     device: usize,
+}
+
+/// Reset the session to the single-303 starter a first run opens on, named `New song` and unsaved: one device with the
+/// starter line and no timeline. Used by `NEW`, whose request replaces the whole rack from any face.
+fn reset_to_new_song(
+    rack: &mut device::Rack,
+    panel: &mut panel_ui::PanelState,
+) -> persist::SavedState {
+    let saved = demo::seed();
+    rack.replace_from_saved(&saved);
+    acid_app::song::clear_song_data(rack);
+    panel.close_device_card();
+    panel_ui::pattern_swap::adopt(panel, rack.state(), rack.bank());
+    panel.songs.name = Some(demo::NEW_SONG.to_string());
+    panel.songs.file = None;
+    panel.songs.bank_file = None;
+    panel.songs.rack_file = None;
+    saved
 }
 
 struct TakkaApp {
@@ -1335,30 +1353,20 @@ impl TakkaApp {
                     }
                     self.song_edit.cancel(&mut self.rack, &mut self.panel);
                     self.cancel_patch_draft();
-                    let saved = persist::new_song();
-                    let device = self.rack.device_mut();
-                    persist::apply_saved(&saved, &device.state, &mut device.bank);
-                    self.rack.set_tempo_bpm(saved.bpm);
-                    acid_app::song::clear_song_data(&mut self.rack);
-                    panel_ui::pattern_swap::adopt(
-                        &mut self.panel,
-                        self.rack.state(),
-                        self.rack.bank(),
-                    );
+                    let saved = reset_to_new_song(&mut self.rack, &mut self.panel);
                     // A held swap belongs to the song that was playing, not to this one.
                     self.pending_patterns.clear();
                     self.after_document_load();
-                    self.panel.songs.name = None;
                     self.panel.dirty = true;
+                    self.kit_wanted = persist::wanted_kits(&saved);
+                    if let Some(rate) = self.kit_rate {
+                        self.load_wanted_kits(rate);
+                    }
                     if let Some(card) = self.panel.songs.card.as_mut() {
-                        card.name.clear();
+                        card.name = demo::NEW_SONG.to_string();
                         card.bank_name.clear();
+                        card.rack_name.clear();
                         card.open = None;
-                        self.panel.songs.file = None;
-                        // The selected device's bank is the starter phrase now, not any file the session came from.
-                        self.panel.songs.bank_file = None;
-                        // A new song is a new rack: the file the old machines came from is not this one's.
-                        self.panel.songs.rack_file = None;
                         card.names = persist::list_songs(&dir);
                         card.bank_names = persist::list_banks(&dir);
                         card.delete_armed = None;
@@ -3999,6 +4007,51 @@ mod tests {
         };
         let _ = apply_performance_requests(&mut rack, &mut panel, pattern);
         assert_eq!(rack.state().take_pattern_request(), Some(3));
+    }
+    /// `NEW` replaces the whole session with the single-303 starter a first run opens on, named `New song` and unsaved,
+    /// from any face — not just the selected device.
+    #[test]
+    fn starting_a_new_song_resets_the_rack_to_the_single_303_starter_named_new_song() {
+        let demo = acid_app::demo::songs().remove(0);
+        let mut rack = acid_app::device::Rack::from_saved(&demo.state);
+        assert!(
+            rack.devices().len() > 1,
+            "the fixture starts as a full rack"
+        );
+        let mut panel = acid_app::ui::PanelState::default();
+        panel.songs.name = Some("Old song".to_string());
+        panel.songs.file = Some("Old song".to_string());
+        panel.songs.bank_file = Some("Old bank".to_string());
+        panel.songs.rack_file = Some("Old rack".to_string());
+
+        let saved = super::reset_to_new_song(&mut rack, &mut panel);
+
+        assert_eq!(saved, acid_app::demo::seed());
+        assert_eq!(rack.devices().len(), 1, "one machine remains");
+        assert_eq!(
+            rack.device().kind(),
+            acid_app::device::DeviceKind::Acid,
+            "the starter is a single 303"
+        );
+        assert_eq!(
+            *rack.device().bank.get(0),
+            *acid_app::persist::new_song().devices[0].bank.get(0),
+            "the starter phrase is the new pattern"
+        );
+        assert_eq!(rack.tempo_bpm(), saved.bpm);
+        assert_eq!(
+            rack.song_runtime().source(),
+            acid_app::song::PlaybackSource::Pattern,
+            "the timeline source returns to the selected pattern"
+        );
+        assert_eq!(
+            panel.songs.name.as_deref(),
+            Some(acid_app::demo::NEW_SONG),
+            "the session is named as a new song"
+        );
+        assert!(panel.songs.file.is_none());
+        assert!(panel.songs.bank_file.is_none());
+        assert!(panel.songs.rack_file.is_none());
     }
     /// The eco switch's decision, held by itself: the flag the panel draws and the flag the mixer factory reads move together,
     /// and only a real change asks for the stream to be rebuilt.

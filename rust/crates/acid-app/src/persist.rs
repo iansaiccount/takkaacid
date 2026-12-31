@@ -2708,11 +2708,11 @@ pub fn rack_to_saved(rack: &Rack) -> SavedState {
 /// Never fails: a wrong save file means "start again", so the app always opens.
 ///
 /// The second half of the answer is whether this was a first run — no session file at all — which `main` uses to mark the
-/// session unsaved and to say so: a first run opens on a demo, and nothing about it is on disk yet.
+/// session unsaved and to say so: a first run opens on the single-303 starter, and nothing about it is on disk yet.
 /// What a launch opened.
 pub struct Opened {
     pub state: SavedState,
-    /// Nothing was on disk: the session is a demo, and it is unsaved.
+    /// Nothing was on disk: the session is the starter song, and it is unsaved.
     pub first_run: bool,
     /// A newer document was refused, with the version it named. The file is still there and must not be overwritten.
     pub refused: Option<u32>,
@@ -2737,7 +2737,7 @@ pub fn open(dir: &Path) -> Opened {
             // The document is newer than this build. It is left exactly as it is: the session opens as a first run and
             // `main` keeps it out of the autosave path, so a tick cannot rewrite what it could not read.
             eprintln!(
-                "takka-acid: {} is version {version}, newer than this build; opened a demo and left it alone",
+                "takka-acid: {} is version {version}, newer than this build; opened the starter and left it alone",
                 path.display()
             );
             Opened {
@@ -2757,7 +2757,7 @@ pub fn open(dir: &Path) -> Opened {
     }
 }
 
-/// The session with no demo in it: the factory bank. Kept for callers that want a blank machine rather than a first run.
+/// The session with no song in it: the factory bank. Kept for callers that want a blank machine rather than a first run.
 pub fn load_or_default(dir: &Path) -> SavedState {
     match load(dir) {
         Ok(Some(mut state)) => {
@@ -4823,7 +4823,7 @@ impl Autosave {
 /// is still there. A notice, not a dialog — nothing this app says needs dismissing (`AGENTS.md`).
 pub fn refusal_notice(version: u32) -> String {
     format!(
-        "session file is version {version}; this build reads {SAVE_VERSION} - opened a demo, file untouched"
+        "session file is version {version}; this build reads {SAVE_VERSION} - opened the starter, file untouched"
     )
 }
 

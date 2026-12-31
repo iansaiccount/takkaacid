@@ -1505,6 +1505,13 @@ for fact in \
   '`MOTOWN`' \
   '17 rows fit at the design size' \
   'A pager row under the band holds `PREV` and `NEXT` with a `PAGE n / m` readout' \
+  'sixteen one-bar patterns per device in `A1` to `B8`' \
+  'The seven original songs keep their original line and fill as `A1`–`A8` and add `B1`–`B8`' \
+  'The pager row under the band holds `PREV` and `NEXT` with a `PAGE n / m` readout' \
+  'the shared `search` filter row above the selected bank' \
+  'The shared synth and break patch cards add a `search` filter row' \
+  'the genre titles in the menu' \
+  'the `SAMPLER` and `POLYSAMPLER` `PATCH` cards keep their own layout without one' \
   'a one-page list reads `PAGE 1 / 1` with both keys inert' \
   'A change of chip or search puts the list back on page 1' \
   'a pager row with `PREV`, `NEXT` and a `PAGE n / m` readout' \
@@ -1556,7 +1563,8 @@ gone 'the same sixteen rows' "the guide says all sixteen demo rows load as drum 
 gone 'Feeling Love, Stay, Bookem and Tabla Trance take the whole-rack path instead' "the guide lists only four full-rack songs"
 gone 'a 112 BPM upbeat Motown song' "the guide still gives Made to Love its old tempo"
 gone 'about three minutes twenty-six seconds' "the guide still gives Made to Love its old duration"
-gone 'seventeen' "the guide counts a stale seventeen"
+gone 'seventeen rows' "the guide counts a stale seventeen rows"
+gone '`B1` onward are empty' "the guide says demo B slots are empty"
 gone_re 'sketch' "the guide still describes demos as sketches"
 gone 'drum bank' "the guide still describes a demo drum bank"
 gone 'A full-song row is the exception on that face too' "the guide keeps the old full-song exception wording"

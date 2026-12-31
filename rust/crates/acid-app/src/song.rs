@@ -154,8 +154,8 @@ impl SongRuntime {
 }
 
 /// Clear the song arrangement and every device's clip-envelope storage and published envelopes, and return playback to the
-/// selected patterns. Used by New and sketch/drum-bank demo loads so no clip automation from the previous song survives and
-/// PLAY sounds the pattern rather than a silent empty arrangement.
+/// selected patterns. Used by New when it resets the rack to the single-303 starter, so no clip automation from the
+/// previous song survives and PLAY sounds the pattern rather than a silent empty arrangement.
 pub fn clear_song_data(rack: &mut Rack) {
     for index in 0..rack.devices().len() {
         let device = rack.device_mut_at(index).expect("index in range");

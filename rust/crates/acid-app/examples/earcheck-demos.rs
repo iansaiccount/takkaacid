@@ -40,7 +40,7 @@ fn main() -> std::io::Result<()> {
                 bar + 1,
                 levels.rms,
                 levels.peak,
-                bar_warning(levels, true),
+                bar_warning(levels),
             );
         }
     }
@@ -60,13 +60,13 @@ fn print_take(name: &str, rendered: &Rendered) {
     );
 }
 
-/// A bar that is under [`demo_render::AUDIBLE_RMS`]; a full-song bar pressing the master limiter's ceiling also warns.
-fn bar_warning(bar: &demo_render::Bar, check_ceiling: bool) -> String {
+/// A bar that is under [`demo_render::AUDIBLE_RMS`]; a bar pressing the master limiter's ceiling also warns.
+fn bar_warning(bar: &demo_render::Bar) -> String {
     let mut notes = Vec::new();
     if bar.rms <= demo_render::AUDIBLE_RMS {
         notes.push("<- too quiet: this bar is barely sounding".to_string());
     }
-    if check_ceiling && bar.peak >= acid_core::limiter::CEILING {
+    if bar.peak >= acid_core::limiter::CEILING {
         notes.push(format!(
             "<- at the master ceiling ({:.3}): clipping",
             acid_core::limiter::CEILING

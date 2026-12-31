@@ -93,13 +93,13 @@ ACID devices (`SLOW ACID` with the original saw patch, line and fill in `A1`–`
 counterline), JUNIOR `AMBIENT PAD` (`ROUND PAD`), CORGY `ELECTRIC KEYS` (`RHODES EP`) and DRUMS `SLOW DRUMS` on the `909`
 kit. Its 128-bar full-length timeline runs intro, groove, build, drop, breakdown, build, drop, bridge, final build, final drop
 and outro, about four minutes twenty seconds, with a slow cutoff/resonance/envmod/decay build on both 303s, delay/reverb sends,
-chorus and tremolo, drum compressor and rack reverb/delay sweeps, and clip envelopes.
+pad and keys chorus, drum compressor and rack reverb/delay sweeps, and clip envelopes.
 **Hard Techno Acid** is a six-device, 128-bar song at 142 BPM in E Phrygian over `Em7 | Fmaj7 | Cmaj7 | Dm9`, resolving to
 `Em7` — ACID `HARD ACID` (the original chug patch, line and fill in `A1`–`A8`), ACID `ACID SCREAM`, DRUMS `TECHNO DRUMS` on
 the `909` kit, CEAZY `DARK ORGAN` (`FULL ORGAN`), JUNIOR `DARK PAD` (`DARK CHOIR`) and TEXZY `SUB BASS` (`SUB BASS`, its
 native `ALGO 08`). Its 128-bar full-length timeline runs intro, chug, build, drop, a huge breakdown/build, a massive drop
 return, groove/bridge, build, final drop and outro, about three minutes thirty-six seconds: the breakdown 48–63 strips to
-sub, kick, rim and a long snare roll while rack reverb SIZE/DAMP, delay FDBK, phaser/chorus, both 303 filters and drum
+sub, kick, rim and a long snare roll while rack reverb SIZE/DAMP, delay FDBK, organ/pad chorus, both 303 filters and drum
 drive/sends sweep, and bar 64 slams back in with all six machines, open filters, crash, sub bass and layered drums; the final
 drop repeats at a tighter scale, with automation and clip envelopes.
 **Blues** is a six-device, 96-bar song at 92 BPM with swing `0.35`, a 12-bar blues in A over `A7 | D9 | A7 | A7 | D9 | D9 | A7 | A7 | E7 | D9 | A7 | E7`,
@@ -127,15 +127,15 @@ at zero (the triplets are the swing), in A minor over the 8-bar jazz form `Am9 |
 resolving to `Am9` — ACID `JAZZ ACID` (the original walking triplet square line and fill in `A1`–`A8`), CORGY `JAZZ PIANO`
 (`SOLO PIANO`), CORGY `TENOR SAX` (`TENOR SAX`), CORGY `JAZZ BASS` (`FRETLESS`), DRUMS `JAZZ DRUMS` on the `Acoustic` kit and
 CORGY `VIBES` (`VIBES`). Its 112-bar full-length timeline runs intro 8, head 1 16, sax solo 16, piano solo 16, head 2 16,
-breakdown 8, trade 8, final head 16 and outro 8, about three minutes twelve seconds — piano chorus/tremolo, sax sends, vibes
-tremolo/pan, acid cutoff/resonance/drive sweep, bass drive, drum sends and rack sweeps, with clip envelopes.
+breakdown 8, trade 8, final head 16 and outro 8, about three minutes twelve seconds — piano chorus and sends, sax sends, vibes
+chorus and pan, acid cutoff/resonance/drive sweep, bass drive, drum sends and rack sweeps, with clip envelopes.
 **Fast Acid** is a six-device, 160-bar song at 152 BPM with every device and pattern on the `1/32` grid and the shuffle at zero
 (the 32nds are the roll), in E minor over `Em9 | Cmaj7 | G6 | Dsus4`, resolving to `Em9` — ACID `FAST ACID` (the original saw
 patch, line and fill in `A1`–`A8`), ACID `FAST COUNTER` (a high square counterline), DRUMS `FAST DRUMS` on the `909` kit,
 TEXZY `TRANCE STABS` (`DIGI PLUCK`), JUNIOR `TRANCE PAD` (`PULSE PAD`) and CEAZY `TRANCE ORGAN` (`SOFT ORGAN`). Its 160-bar
 full-length timeline runs intro, groove 1, build 1, drop 1, breakdown 1, build 2, drop 2, groove 2, breakdown/bridge, build 3,
 a 32-bar layered final drop 120–151 and outro, about four minutes thirteen seconds — slow dual-303 filter/drive build,
-delay/reverb feedback sweeps, chorus/phaser, drum drive/compressor and rack reverb/delay sweeps, with drop-end rolls and tom
+delay/reverb feedback sweeps, chorus, drum drive/compressor and rack reverb/delay sweeps, with drop-end rolls and tom
 fills and clip envelopes.
 **Feeling Love** is a full-rack arranged song:
 five devices — acid bass, disco drums, string pad, glass arp and organ stab — each with sixteen one-bar patterns, their

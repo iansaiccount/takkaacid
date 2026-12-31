@@ -9396,23 +9396,9 @@ fn slice_bar(table: &[(usize, u8)]) -> Pattern {
     pattern
 }
 
-/// A broken chord figure: the voicing's notes in order over `starts`, each held `length` cells and accented on the beat.
+/// A broken chord figure on the sixteenth grid: [`broken_chord_on`] with `Grid::Sixteenth`.
 fn broken_chord(chord: &[(Pitch, i8)], starts: &[usize], length: u16, velocity: u8) -> Pattern {
-    let mut pattern = Pattern::empty_in(Grid::Sixteenth);
-    for (index, &start) in starts.iter().enumerate() {
-        let (pitch, octave) = chord[index % chord.len()];
-        pattern
-            .add_note(Note::new(
-                pitch,
-                octave,
-                velocity,
-                start.is_multiple_of(4),
-                start as u8,
-                length,
-            ))
-            .expect("a demo bar fits its notes");
-    }
-    pattern
+    broken_chord_on(Grid::Sixteenth, chord, starts, length, velocity)
 }
 
 /// A chord figure on `grid`: the voicing at each start, held `length` cells, accented on the beat.
@@ -9465,7 +9451,16 @@ fn broken_chord_on(
 
 /// A held one-bar chord on `grid`.
 fn held_chord_on(grid: Grid, chord: &[(Pitch, i8)], velocity: u8) -> Pattern {
-    chord_stabs_on(grid, chord, &[0], grid.steps_per_bar() as u16, velocity)
+    let mut pattern = Pattern::empty_in(grid);
+    add_chord(
+        &mut pattern,
+        0,
+        grid.steps_per_bar() as u16,
+        velocity,
+        false,
+        chord,
+    );
+    pattern
 }
 
 /// Add one triad to `pattern` at `start`, held for `length` cells.
@@ -9491,27 +9486,13 @@ fn add_chord(
     }
 }
 
-/// A held one-bar chord.
+/// A held one-bar chord on the sixteenth grid: [`held_chord_on`] with `Grid::Sixteenth`.
 fn held_chord(chord: &[(Pitch, i8)], velocity: u8) -> Pattern {
-    let mut pattern = Pattern::empty_in(Grid::Sixteenth);
-    add_chord(&mut pattern, 0, 16, velocity, false, chord);
-    pattern
+    held_chord_on(Grid::Sixteenth, chord, velocity)
 }
-
-/// Short chord stabs: each start holds the chord for `length` cells, accented on the beat.
+/// Short chord stabs on the sixteenth grid: [`chord_stabs_on`] with `Grid::Sixteenth`.
 fn stab_chords(chord: &[(Pitch, i8)], starts: &[usize], length: u16, velocity: u8) -> Pattern {
-    let mut pattern = Pattern::empty_in(Grid::Sixteenth);
-    for &start in starts {
-        add_chord(
-            &mut pattern,
-            start,
-            length,
-            velocity,
-            start.is_multiple_of(4),
-            chord,
-        );
-    }
-    pattern
+    chord_stabs_on(Grid::Sixteenth, chord, starts, length, velocity)
 }
 
 /// A sixteenth-note arpeggio over four chord tones, accented on the beat.
@@ -24527,9 +24508,9 @@ mod tests {
     use acid_core::pitch::{NOTE_HIGH, NOTE_LOW, step_midi};
     use acid_core::timing::{MAX_BPM, MIN_BPM};
 
-    /// Every demo's eight patterns, by slot.
+    /// Every demo's sixteen patterns on its first machine, by slot.
     fn bank(demo: &Demo) -> Vec<Pattern> {
-        (0..8)
+        (0..16)
             .map(|slot| *demo.state.devices[0].bank.get(slot))
             .collect()
     }
@@ -24635,7 +24616,7 @@ mod tests {
     }
 
     #[test]
-    fn a_demos_eight_variations_are_all_different() {
+    fn a_demos_sixteen_variations_are_all_different() {
         for demo in songs() {
             let patterns = bank(&demo);
             for (a, first) in patterns.iter().enumerate() {
@@ -24858,7 +24839,13 @@ mod tests {
                 DeviceKind::Acid | DeviceKind::Drums => {
                     assert_eq!(voice, None, "no patch voice on this kind")
                 }
-                _ => unreachable!("Slow Acid's roster is fixed"),
+                DeviceKind::Sampler
+                | DeviceKind::PolySampler
+                | DeviceKind::Fm
+                | DeviceKind::Texzy
+                | DeviceKind::Ceazy
+                | DeviceKind::RePlayer
+                | DeviceKind::Chopper => unreachable!("Slow Acid's roster is fixed"),
             }
             assert_eq!(
                 device.number,

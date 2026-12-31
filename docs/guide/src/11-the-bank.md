@@ -7,8 +7,9 @@ A **song** is all sixty-four plus the patch, the tempo, the swing and the switch
 switching songs are different moves: the first is how you play a set from one patch, the second is how you change
 everything at once.
 
-Each demo song arrives with **`A1` to `A8` filled**: the main line, the same line an octave down and an octave up, a
-sparser reading of it to build a break on, and the same four for the fill. `B1` onward are empty and waiting.
+Each demo song arrives with **sixteen one-bar patterns per device in `A1` to `B8`**. The seven original songs keep
+their original line and fill as `A1`–`A8` and add `B1`–`B8`; the nine newer songs fill all sixteen. `B9` onward are
+empty and waiting.
 
 ## Moving between patterns
 

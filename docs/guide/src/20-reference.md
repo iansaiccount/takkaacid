@@ -183,7 +183,7 @@ be taught with `LEARN`, and neither is saved with the session or a rack file.
 | drag the waveform's `START` or `END` line | set that bar marker directly in seconds, clamped inside the break and to its side of the other marker |
 | type in the card's `START` or `END` field, press Enter or click away | set that marker in seconds from zero to the break's duration; invalid or out-of-range text is the notice `that is not a time in seconds` |
 | click `LOAD` in the break card | open the sample browser on the break door; its `LOAD` decodes the whole chosen file, normalises it to `0.89`, stores it under `<data>/breaks/<name>.wav` and reopens the break card |
-| click `BANKS` in the break card | open the `BREAK BANKS` picker: a `BANK:` selector over nine bundled genre banks of eight breaks each, then `YOUR BREAKS`, with `IMPORT BREAK`, `PREV`/`NEXT`, `PAGE n / m` and `CLOSE`; a click loads the break's audio, markers and default grid and marks the song unsaved |
+| click `BANKS` in the break card | open the `BREAK BANKS` picker: a `BANK:` selector over nine bundled genre banks of eight breaks each, then `YOUR BREAKS`, with a shared `search` filter narrowing the selected genre's break names and the genre titles in the menu, `IMPORT BREAK`, `PREV`/`NEXT`, `PAGE n / m` and `CLOSE`; a click loads the break's audio, markers and default grid and marks the song unsaved |
 
 **On the roll (a `POLYSAMPLER`, `FM`, `JUNIOR`, `TEXZY`, `RE-PLAYER`, `CHOPPER`, `CEAZY` or `CORGY`)**
 
@@ -486,7 +486,7 @@ the heading opens the `BREAK` card: a whole-break waveform with draggable `START
 `LOAD`, `BANKS` and `CLOSE`; edits apply live and re-slice at once, `LOAD` opens the sample browser, and invalid marker
 text says `that is not a time in seconds`. `BANKS` opens the `BREAK BANKS` picker: a `BANK:` selector over the nine
 bundled genre banks `Funk`, `Hip-Hop`, `Jungle/DnB`, `Breakbeat`, `House`, `Techno`, `Dub`, `IDM` and `Rock` (eight breaks
-each), then `YOUR BREAKS`, with `IMPORT BREAK`, `PREV`/`NEXT`, `PAGE n / m` and `CLOSE`. The break heading, card and picker
+each), then `YOUR BREAKS`, with a shared `search` filter narrowing the selected genre's break names and the genre titles in the menu, `IMPORT BREAK`, `PREV`/`NEXT`, `PAGE n / m` and `CLOSE`. The break heading, card and picker
 are not learnable; `STRETCH`, `SPEED`, `REPEAT RANDOM` and `AMOUNT` are, as are both LFO boxes' six controls including the `ON`/`OFF` toggle at saved-target index 5, and so is the rest of the `RANDOM` box (`BARS`, `NOW` and `DENSITY` as the shared device-scoped targets; `REPEAT RANDOM` teaches the shared target and an older saved chopper binding still applies as `CHOPPER REPEAT`), while the face-only `QUALITY` key is not. Its
 roll is the shared one (above), limited to the slice
 rows; slice `i` is MIDI `36 + i` and a note plays its section without changing pitch; `SPEED` repitches the break (`HALF`
@@ -559,7 +559,7 @@ keeps its ordinary amp-envelope targets and the shared `RANDOM` box its usual ta
 `TR` transpose selector in its top row (no face keys in its bottom row), `PATTERN` in the middle holds `COPY` and `PASTE` in
 its heading spares, the `GRID` and `OCT` selectors, and `SHUFFLE`, `CLEAR` and `REVERSE`, and the bordered `RANDOM` box is at the right (`REPEAT RANDOM` and `BARS` on top, `NOW`, `DENSITY` and `SCALE` below, with the per-device `POLY`/`MONO` mode key bottom-left under the heading, `POLY` unlit at launch and `MONO` lit, learnable as the device-scoped `ROLL MODE` toggle; each device keeps its own `DENSITY`, `SCALE` and mode). Clicking
 the heading opens the `FM PATCH` card: the bank selector (`BANK: TakkaAcid` at first) and `IMPORT SYSEX` in the title row,
-then the selected bank's voices, with `PREV`/`NEXT` paging, a `PAGE n / m` readout and `CLOSE` at the foot. The bank menu
+then the shared `search` filter row above the selected bank's voices, with `PREV`/`NEXT` paging, a `PAGE n / m` readout and `CLOSE` at the foot; the filter narrows the selected bank's voices and the bank-menu titles case-insensitively, paging counts the filtered rows, changing it resets to page 1, and `NOTHING MATCHES` is drawn in an empty voice list or menu. The bank menu
 lists `TakkaAcid`, `Master (EU/JP)`, `Keyboard & Plucked`, `Orchestral & Percussive`, `Synth, Complex & Effects`,
 `Master (US)`, `Keyboard & Plucked (2)`, `Orchestral & Percussive (2)`, `Synth, Complex & Effects (2)`, then imported banks;
 choosing a bank keeps the card open and resets to page 1, while choosing a voice sends `SetFmPatch` with its bank, and
@@ -634,6 +634,8 @@ row is a name and says nothing more.
 `SAVE BANK`, `SAVE RACK`, `NEW`, `IMPORT`, `EXPORT`, `CLOSE`, a row per song, per bank file, per rack file and per demo, each
 rowed under its kind's word — `SONG`, `BANK`, `RACK`, `DEMO` — and the `x` / `SURE` on each row of your own, of a song, of a bank
 and of a rack.
+
+The pager row under the band holds `PREV` and `NEXT` with a `PAGE n / m` readout (`PAGE 1 / 1` and both keys inert on one page); the wheel scrolls the list, and a change of chip or search returns to page 1. The shared synth and break patch cards add a `search` filter row above the selected bank's voices and bank menu: it narrows the selected bank's voices and the bank-menu titles case-insensitively, paging counts the filtered rows, changing it resets to page 1, and `NOTHING MATCHES` is drawn in an empty voice list or menu; the `SAMPLER` and `POLYSAMPLER` `PATCH` cards keep their own layout without one.
 
 **The sample browser:** a two-column modal headed `CHOOSE A SAMPLE` with the directory at the top right: a **left sidebar**
 of quick-start points — `HOME`, `DATA`, and the `VOCODER` and `PATCHES` stores when they exist, with the current folder's

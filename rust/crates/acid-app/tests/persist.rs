@@ -1861,10 +1861,10 @@ fn the_autosave_switch_round_trips_and_an_old_file_gets_it_off() {
     );
 }
 
-/// A first run is not an empty machine any more: it opens on a demo, under the name a new song starts with, and marks the
-/// session unsaved because nothing of it is on disk.
+/// A first run is not an empty machine any more: it opens on the single-303 starter, under the name a new song starts with,
+/// and marks the session unsaved because nothing of it is on disk.
 #[test]
-fn a_first_run_opens_on_a_demo_under_a_new_name() {
+fn a_first_run_opens_on_the_starter_under_a_new_name() {
     let dir = tempfile::tempdir().unwrap();
     let opened = open(dir.path());
     assert!(opened.first_run, "a missing session file is a first run");
@@ -1877,7 +1877,7 @@ fn a_first_run_opens_on_a_demo_under_a_new_name() {
             .steps
             .iter()
             .any(|step| step.on),
-        "the opening demo plays something"
+        "the opening starter plays something"
     );
 
     save(dir.path(), &saved).unwrap();
@@ -2491,7 +2491,7 @@ fn a_truncated_document_is_a_broken_file_not_a_newer_one() {
     );
 }
 
-/// A launch on a newer document refuses it: it answers the version, opens a demo as a first run, and — the part that
+/// A launch on a newer document refuses it: it answers the version, opens the starter as a first run, and — the part that
 /// matters — **leaves the file exactly as it was**.
 #[test]
 fn a_launch_refuses_a_newer_file_and_does_not_touch_it() {
@@ -2515,7 +2515,7 @@ fn a_launch_refuses_a_newer_file_and_does_not_touch_it() {
     assert_eq!(
         opened.state,
         acid_app::demo::seed(),
-        "and a demo, not the document it could not read"
+        "and the starter, not the document it could not read"
     );
     assert_eq!(
         std::fs::read(&path).unwrap(),
