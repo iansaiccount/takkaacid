@@ -687,3 +687,22 @@ git commit -m "docs: document sampler banks and retake the sampler card screensh
   matches a later factory patch is shadowed and a saved song naming it resolves to the factory patch. Evidence: focused
   tests passed, `cargo nextest run --workspace` (3353 passed, 1 skipped), clippy and fmt clean. Commit:
   `feat(sampler): add bank catalogue with current sixteen as TakkaSampler`.
+- Task 3: moved the sampler and PolySampler patch card onto the shared `panel.patch_card` bank card. `PanelState` drops
+  `sampler_card` and `sampler_card_scroll`, keeping `sampler_preview`, `sampler_hover`, `sampler_audition`,
+  `sampler_audition_cache`, cached `sampler_patches` and `sampler_refresh`; `a_card_is_up` and dispatch Escape now route
+  through `patch_card.open`, with `close_sampler_card` clearing preview/hover/audition/cache and the global preview.
+  `sampler_panel::patch_card` is now a Sampler/PolySampler-only adapter over `patch_card_extras` (title `PATCH`,
+  `PatchTips { SamplerBank, SamplerPatch, SamplerPatch }`, `NEW PATCH FROM A SAMPLE`, editable rows only for `user`,
+  audition/hover extras, import width 176 px, audition id `sampler-patch-audition` unchanged), installing
+  `sampler_banks::banks(&state.sampler_patches)` whenever the card list is not the sampler's and keeping a just-chosen
+  `USER_BANK` until `main` refreshes. The heading opens `patch_card.open_on` on the current patch's bank or `USER_BANK`
+  and requests both `patch_card.refresh` and `sampler_refresh`; `main`'s `patch_card.refresh` now has a
+  Sampler/PolySampler arm reading `list_all_patches` and installing `sampler_banks::banks`, while the `sampler_refresh`
+  handler refreshes the cache and requests a card refresh. `service_preview` keys off
+  `patch_card.open && sampler_preview` for sampler kinds. Added `tips::Control::SamplerBank` and updated the
+  `SamplerPatch` wording. Inline `patch_card` geometry tests now use `patch_card_rows` only and cover the 176 px import
+  key and preview key at 0.65x/1.0x/1.6x; live tests cover the shared card, `Your Patches` bank with pencil, import key,
+  audition key, PolySampler card, filter/paging, card state assertions, import-label fit at every scale, and audition
+  cleanup on CLOSE, outside click, Escape, row pick and the import door. Evidence: focused tests passed,
+  `cargo nextest run --workspace` (3356 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings` clean,
+  `cargo fmt --check` clean. Commit: `feat(sampler): use shared bank patch card with audition and pencil`.

@@ -1858,6 +1858,7 @@ impl TakkaApp {
             self.panel.sampler_refresh = false;
             self.panel.sampler_patches =
                 acid_app::patch_library::list_all_patches(&persist::patches_dir());
+            self.panel.patch_card.refresh = true;
         }
         if self.panel.patch_card.refresh {
             self.panel.patch_card.refresh = false;
@@ -1871,10 +1872,13 @@ impl TakkaApp {
                     let breaks = acid_app::persist::list_breaks(&acid_app::persist::data_dir());
                     acid_app::break_banks::banks(&breaks)
                 }
+                device::DeviceKind::Sampler | device::DeviceKind::PolySampler => {
+                    let user = acid_app::patch_library::list_all_patches(&persist::patches_dir());
+                    self.panel.sampler_patches = user.clone();
+                    acid_app::sampler_banks::banks(&user)
+                }
                 device::DeviceKind::Acid
                 | device::DeviceKind::Drums
-                | device::DeviceKind::Sampler
-                | device::DeviceKind::PolySampler
                 | device::DeviceKind::Fm
                 | device::DeviceKind::RePlayer => {
                     let banks = acid_app::persist::list_fm_banks(&acid_app::persist::data_dir());

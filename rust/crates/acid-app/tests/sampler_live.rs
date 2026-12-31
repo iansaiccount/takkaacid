@@ -11,10 +11,12 @@ use acid_app::midi::performance::PerformanceTarget;
 use acid_app::normalise::Normalise;
 use acid_app::patch_library;
 use acid_app::sample_stretch_control;
+use acid_app::sampler_banks;
 use acid_app::sampler_patches;
 use acid_app::state::{AudioStatus, SharedState};
 use acid_app::ui::device_box;
 use acid_app::ui::layout::{layout, scale};
+use acid_app::ui::patch_card;
 use acid_app::ui::pattern_box;
 use acid_app::ui::random_box;
 use acid_app::ui::sample_browser;
@@ -508,7 +510,8 @@ fn the_patch_heading_opens_the_list_and_a_row_asks_for_it() {
 
     let heading = sampler_panel::heading_cell(&layout(screen()));
     click(&ctx, &mut panel, &shared, heading.center());
-    assert!(panel.sampler_card, "the heading opened the card");
+    assert!(panel.patch_card.open, "the heading opened the card");
+    assert_eq!(panel.patch_card.bank, sampler_banks::TAKKA_BANK);
 
     // One row per patch that ships — the table's count, not a literal — and the card says what it is.
     let painted = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
@@ -519,7 +522,7 @@ fn the_patch_heading_opens_the_list_and_a_row_asks_for_it() {
     // player sees. It is the **panel**: sixteen rows are taller than the mixer's band, and a card centred on the band puts its
     // last rows under the window.
     let panel_rect = acid_app::ui::layout::layout(screen()).panel;
-    let rows = sampler_panel::card_rows(sampler_panel::card_rect(panel_rect, s), s);
+    let rows = patch_card::patch_card_rows(sampler_panel::card_rect(panel_rect, s), s);
     for row in &rows.rows {
         assert!(
             panel_rect.contains_rect(*row),
@@ -535,8 +538,8 @@ fn the_patch_heading_opens_the_list_and_a_row_asks_for_it() {
     );
 
     // A row is the answer, and it is a request: compiling a patch needs the sample rate, which this panel never sees.
-    // Row 0 is the import door — the player has no patches of their own — so row 1 is the first of the sixteen.
-    click(&ctx, &mut panel, &shared, rows.rows[1].center());
+    // In `TakkaSampler` row 0 is `SAMPLER INIT`; the import door is the title-row key.
+    click(&ctx, &mut panel, &shared, rows.rows[0].center());
     assert_eq!(
         panel.device_request,
         Some(Request::SetPatch(
@@ -544,7 +547,7 @@ fn the_patch_heading_opens_the_list_and_a_row_asks_for_it() {
         )),
         "a row asks the rack for that patch"
     );
-    assert!(!panel.sampler_card, "and the card goes with its answer");
+    assert!(!panel.patch_card.open, "and the card goes with its answer");
 }
 
 /// A zone whose file has gone is silence in the mix and one notice on the status line — so the heading keeps the count, because
@@ -707,7 +710,7 @@ fn the_sampler_face_fits_the_smallest_window() {
         eframe::egui::Modifiers::default(),
     );
     assert!(
-        panel.sampler_card,
+        panel.patch_card.open,
         "the heading is reachable at the smallest window"
     );
     let s = scale(window);
@@ -718,7 +721,7 @@ fn the_sampler_face_fits_the_smallest_window() {
         l.panel
     );
     // And every row with it: a card that fits while its sixteenth row hangs off the bottom is a patch nobody can pick.
-    let rows = sampler_panel::card_rows(card, s);
+    let rows = patch_card::patch_card_rows(card, s);
     assert!(
         rows.visible() >= 10,
         "the smallest card shows {} rows",
@@ -967,11 +970,18 @@ fn a_303s_top_row_paints_the_three_boxes_and_repeat_random() {
 }
 
 /// A sampler playing one of the player's own patches, with the card open and `names` in the library — the state every
-/// test below starts from.
+/// test below starts from. With patches of the player's the card opens on `Your Patches`; with none it opens on
+/// `TakkaSampler`.
 fn a_card_with(shared: &Arc<SharedState>, names: &[&str]) -> PanelState {
     let (mut panel, _) = a_sampler();
     panel.sampler_patches = names.iter().map(|name| (*name).to_string()).collect();
-    panel.sampler_card = true;
+    panel.patch_card.banks = sampler_banks::banks(&panel.sampler_patches);
+    panel.patch_card.open = true;
+    panel.patch_card.bank = if names.is_empty() {
+        sampler_banks::TAKKA_BANK.to_string()
+    } else {
+        sampler_banks::USER_BANK.to_string()
+    };
     let patch = Arc::new(acid_core::sampler::Patch {
         name: "MY PIANO".to_string(),
         zones: Vec::new(),
@@ -981,9 +991,9 @@ fn a_card_with(shared: &Arc<SharedState>, names: &[&str]) -> PanelState {
     panel
 }
 
-/// The player's own patches sit **above** the sixteen, and the card says so: row 0 is theirs, and clicking it asks for it.
+/// The player's own patches live in the `Your Patches` bank, and switching to `TakkaSampler` still lists the sixteen.
 #[test]
-fn the_card_lists_your_patches_above_the_factory_ones() {
+fn the_card_lists_your_patches_in_their_own_bank() {
     let shared = SharedState::for_kind(DeviceKind::Sampler);
     let shared = Arc::new(shared);
     let mut panel = a_card_with(&shared, &["MY PIANO"]);
@@ -991,39 +1001,54 @@ fn the_card_lists_your_patches_above_the_factory_ones() {
     let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
     let text = painted_text(&frame);
     assert!(
+        text.iter().any(|line| line.contains("Your Patches")),
+        "the bank selector names the player's bank: {text:?}"
+    );
+    assert!(
         text.iter().any(|line| line.contains("MY PIANO")),
         "{text:?}"
     );
     assert!(
-        text.iter().any(|line| line.contains("SAMPLER INIT")),
-        "the sixteen are still there, under the player's: {text:?}"
+        !text.iter().any(|line| line.contains("SAMPLER INIT")),
+        "the factory bank is not mixed into the player's: {text:?}"
     );
 
     let s = scale(screen());
-    let rows = sampler_panel::card_rows(sampler_panel::card_rect(layout(screen()).panel, s), s);
+    let rows = patch_card::patch_card_rows(sampler_panel::card_rect(layout(screen()).panel, s), s);
     click(&ctx, &mut panel, &shared, rows.rows[0].center());
     assert_eq!(
         panel.device_request,
         Some(Request::SetPatch("MY PIANO".to_string())),
-        "the first row is the player's own patch"
+        "the first row of the player's bank is their own patch"
+    );
+
+    // On the factory bank, the sixteen ship as before.
+    let mut panel = a_card_with(&shared, &["MY PIANO"]);
+    panel.patch_card.bank = sampler_banks::TAKKA_BANK.to_string();
+    let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let text = painted_text(&frame);
+    assert!(
+        text.iter().any(|line| line.contains("SAMPLER INIT")),
+        "TakkaSampler lists its sixteen: {text:?}"
     );
 }
 
-/// The import door is a row, and clicking it opens the shared sample browser with the sampler's door recorded — nothing
-/// is imported by the face.
+/// The import door is the title-row key, and clicking it opens the shared sample browser with the sampler's door
+/// recorded — nothing is imported by the face.
 #[test]
-fn the_new_patch_row_opens_the_sample_browser() {
+fn the_new_patch_key_opens_the_sample_browser() {
     let shared = SharedState::for_kind(DeviceKind::Sampler);
     let shared = Arc::new(shared);
     let mut panel = a_card_with(&shared, &[]);
     let ctx = Context::default();
     drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
     let s = scale(screen());
-    let rows = sampler_panel::card_rows(sampler_panel::card_rect(layout(screen()).panel, s), s);
-    click(&ctx, &mut panel, &shared, rows.rows[0].center());
+    let card = sampler_panel::card_rect(layout(screen()).panel, s);
+    let import = patch_card::import_rect_for(card, s, 176.0);
+    click(&ctx, &mut panel, &shared, import.center());
     assert!(
         panel.sample_browser.open,
-        "the import row opens the sample browser"
+        "the import key opens the sample browser"
     );
     assert!(
         panel.sample_browser.dir.is_dir(),
@@ -1039,6 +1064,36 @@ fn the_new_patch_row_opens_the_sample_browser() {
         panel.device_request, None,
         "the browser is the door; the face asks main for no dialog"
     );
+}
+
+/// The import label fits the sampler's 176 px key at every scale, and its text stays inside the key.
+#[test]
+fn the_sampler_import_label_fits_its_wide_key_at_every_scale() {
+    for factor in [0.65_f32, 1.0, 1.6] {
+        let window = eframe::egui::Rect::from_min_size(
+            eframe::egui::Pos2::ZERO,
+            acid_app::ui::theme::DESIGN_SIZE * factor,
+        );
+        let shared = Arc::new(SharedState::for_kind(DeviceKind::Sampler));
+        let mut panel = a_card_with(&shared, &[]);
+        let ctx = Context::default();
+        let frame = run_frame(&ctx, window, &mut panel, &shared, vec![]);
+        let s = scale(window);
+        assert!((s - factor).abs() < 1e-4, "scale {s} is {factor}");
+        let l = layout(window);
+        let card = sampler_panel::card_rect(l.panel, s);
+        let import = patch_card::import_rect_for(card, s, 176.0);
+        let painted = painted_text_rects(&frame);
+        let label = painted
+            .iter()
+            .find(|(_, text)| text.contains("NEW PATCH FROM A SAMPLE"))
+            .unwrap_or_else(|| panic!("the import label is painted at {factor}x: {painted:?}"));
+        assert!(
+            import.contains_rect(label.0),
+            "the import label fits its wide key at {factor}x: {:?} in {import:?}",
+            label.0
+        );
+    }
 }
 
 /// The edit card's two normalise keys paint, and each sends `NormaliseZone` for the selected zone with its own mode.
@@ -1229,11 +1284,12 @@ fn a_chosen_file_imports_a_new_patch_from_the_browser() {
     let ctx = Context::default();
     drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
     let s = scale(screen());
-    let rows = sampler_panel::card_rows(sampler_panel::card_rect(layout(screen()).panel, s), s);
-    click(&ctx, &mut panel, &shared, rows.rows[0].center());
+    let card = sampler_panel::card_rect(layout(screen()).panel, s);
+    let import = patch_card::import_rect_for(card, s, 176.0);
+    click(&ctx, &mut panel, &shared, import.center());
     assert!(
         panel.sample_browser.open,
-        "the import row opens the browser"
+        "the import key opens the browser"
     );
 
     // Point the door's browser at the fixture folder, then pick and LOAD the file the way a player would.
@@ -1325,7 +1381,7 @@ fn hovering_a_patch_row_does_not_publish_a_preview() {
     shared.set_patch(Arc::new(imported.patch.clone()));
     let ctx = Context::default();
     let s = scale(screen());
-    let rows = sampler_panel::card_rows(sampler_panel::card_rect(layout(screen()).panel, s), s);
+    let rows = patch_card::patch_card_rows(sampler_panel::card_rect(layout(screen()).panel, s), s);
     run_frame(
         &ctx,
         screen(),
@@ -1384,13 +1440,17 @@ fn the_headphone_button_auditions_the_hovered_patch_not_the_loaded_one() {
     let shared = Arc::new(SharedState::for_kind(DeviceKind::Sampler));
     let (mut panel, _) = a_sampler();
     panel.sampler_patches = vec![low_name.clone(), high_name.clone()];
-    panel.sampler_card = true;
+    panel.patch_card.banks = sampler_banks::banks(&panel.sampler_patches);
+    panel.patch_card.open = true;
+    panel.patch_card.bank = sampler_banks::USER_BANK.to_string();
     shared.set_patch(Arc::clone(&low_patch));
     let ctx = Context::default();
     let s = scale(screen());
-    let rows = sampler_panel::card_rows(sampler_panel::card_rect(layout(screen()).panel, s), s);
+    let card = sampler_panel::card_rect(layout(screen()).panel, s);
+    let rows = patch_card::patch_card_rows(card, s);
+    let preview_key = patch_card::preview_rect(card, s, 176.0);
 
-    click(&ctx, &mut panel, &shared, rows.preview.center());
+    click(&ctx, &mut panel, &shared, preview_key.center());
     assert!(panel.sampler_preview, "the headphone button turns on");
 
     // The pointer rests on the HIGH row (the second owned row), while LOW is the loaded patch.
@@ -1468,13 +1528,17 @@ fn hovering_the_loaded_patch_reuses_its_loaded_sample() {
     let shared = Arc::new(SharedState::for_kind(DeviceKind::Sampler));
     let (mut panel, _) = a_sampler();
     panel.sampler_patches = vec![low_name];
-    panel.sampler_card = true;
+    panel.patch_card.banks = sampler_banks::banks(&panel.sampler_patches);
+    panel.patch_card.open = true;
+    panel.patch_card.bank = sampler_banks::USER_BANK.to_string();
     shared.set_patch(Arc::clone(&low_patch));
     let ctx = Context::default();
     let s = scale(screen());
-    let rows = sampler_panel::card_rows(sampler_panel::card_rect(layout(screen()).panel, s), s);
+    let card = sampler_panel::card_rect(layout(screen()).panel, s);
+    let rows = patch_card::patch_card_rows(card, s);
+    let preview_key = patch_card::preview_rect(card, s, 176.0);
 
-    click(&ctx, &mut panel, &shared, rows.preview.center());
+    click(&ctx, &mut panel, &shared, preview_key.center());
     for _ in 0..2 {
         run_frame(
             &ctx,
@@ -1496,7 +1560,7 @@ fn hovering_the_loaded_patch_reuses_its_loaded_sample() {
     );
 
     // A second click turns the audition off and silences it.
-    click(&ctx, &mut panel, &shared, rows.preview.center());
+    click(&ctx, &mut panel, &shared, preview_key.center());
     assert!(!panel.sampler_preview, "the headphone button turns off");
     assert!(
         panel.global.preview().is_none(),
@@ -1506,7 +1570,7 @@ fn hovering_the_loaded_patch_reuses_its_loaded_sample() {
     assert!(panel.global.preview().is_none());
 
     // And closing the card clears an audition that was still sounding, putting the toggle back off.
-    click(&ctx, &mut panel, &shared, rows.preview.center());
+    click(&ctx, &mut panel, &shared, preview_key.center());
     for _ in 0..2 {
         run_frame(
             &ctx,
@@ -1519,7 +1583,7 @@ fn hovering_the_loaded_patch_reuses_its_loaded_sample() {
     sampler_panel::service_preview(&mut panel, &shared, Some(RATE), &patches);
     assert!(panel.global.preview().is_some());
     click(&ctx, &mut panel, &shared, rows.close.center());
-    assert!(!panel.sampler_card, "CLOSE puts the card away");
+    assert!(!panel.patch_card.open, "CLOSE puts the card away");
     assert!(panel.global.preview().is_none(), "and stops the audition");
     assert!(!panel.sampler_preview, "and puts the toggle back off");
     assert!(
@@ -1537,18 +1601,147 @@ fn the_headphone_button_publishes_nothing_without_a_hovered_row() {
     let shared = Arc::new(SharedState::for_kind(DeviceKind::Sampler));
     let (mut panel, _) = a_sampler();
     panel.sampler_patches = vec![low_name];
-    panel.sampler_card = true;
+    panel.patch_card.banks = sampler_banks::banks(&panel.sampler_patches);
+    panel.patch_card.open = true;
+    panel.patch_card.bank = sampler_banks::USER_BANK.to_string();
     shared.set_patch(low_patch);
     let ctx = Context::default();
     let s = scale(screen());
-    let rows = sampler_panel::card_rows(sampler_panel::card_rect(layout(screen()).panel, s), s);
-    click(&ctx, &mut panel, &shared, rows.preview.center());
+    let card = sampler_panel::card_rect(layout(screen()).panel, s);
+    let preview_key = patch_card::preview_rect(card, s, 176.0);
+    click(&ctx, &mut panel, &shared, preview_key.center());
     assert!(panel.sampler_preview, "the headphone button turns on");
     sampler_panel::service_preview(&mut panel, &shared, Some(RATE), &patches);
     assert!(
         panel.global.preview().is_none(),
         "no hovered row publishes nothing"
     );
+}
+
+/// Closing the shared card through any path stops the audition, clears hover, audition and cache, and leaves no stale
+/// global preview or hover on the next frame.
+#[test]
+fn closing_the_card_by_any_path_clears_the_sampler_audition() {
+    const RATE: f32 = 48_000.0;
+    let root = tempfile::tempdir().unwrap();
+    let (patches, (low_name, low_patch), (high_name, _high_patch)) = two_patches(root.path());
+
+    let assert_clean = |panel: &PanelState| {
+        assert!(!panel.patch_card.open, "the card is closed");
+        assert!(!panel.sampler_preview, "the audition toggle is off");
+        assert!(panel.sampler_hover.is_none(), "the hovered row is cleared");
+        assert!(panel.sampler_audition.is_none(), "the audition is cleared");
+        assert!(
+            panel.sampler_audition_cache.is_empty(),
+            "the audition cache is cleared"
+        );
+        assert!(
+            panel.global.preview().is_none(),
+            "no stale global preview is left behind"
+        );
+    };
+
+    let build = || {
+        let shared = Arc::new(SharedState::for_kind(DeviceKind::Sampler));
+        let (mut panel, _) = a_sampler();
+        panel.sampler_patches = vec![low_name.clone(), high_name.clone()];
+        panel.patch_card.banks = sampler_banks::banks(&panel.sampler_patches);
+        panel.patch_card.open = true;
+        panel.patch_card.bank = sampler_banks::USER_BANK.to_string();
+        shared.set_patch(Arc::clone(&low_patch));
+        let ctx = Context::default();
+        let s = scale(screen());
+        let card = sampler_panel::card_rect(layout(screen()).panel, s);
+        let rows = patch_card::patch_card_rows(card, s);
+        let preview_key = patch_card::preview_rect(card, s, 176.0);
+        drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+        click(&ctx, &mut panel, &shared, preview_key.center());
+        for _ in 0..2 {
+            run_frame(
+                &ctx,
+                screen(),
+                &mut panel,
+                &shared,
+                vec![Event::PointerMoved(rows.rows[1].center())],
+            );
+        }
+        assert_eq!(
+            panel.sampler_hover.as_deref(),
+            Some(high_name.as_str()),
+            "the pointer is over the non-loaded row, so its decode is cached"
+        );
+        sampler_panel::service_preview(&mut panel, &shared, Some(RATE), &patches);
+        assert!(panel.global.preview().is_some(), "the audition is sounding");
+        assert!(
+            !panel.sampler_audition_cache.is_empty(),
+            "the audition cached the hovered decode"
+        );
+        (panel, shared, ctx, rows)
+    };
+
+    // CLOSE key.
+    let (mut panel, shared, ctx, rows) = build();
+    click(&ctx, &mut panel, &shared, rows.close.center());
+    assert_clean(&panel);
+    drop(run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![Event::PointerMoved(rows.rows[1].center())],
+    ));
+    assert!(panel.sampler_hover.is_none(), "no stale hover next frame");
+
+    // Outside click.
+    let (mut panel, shared, ctx, rows) = build();
+    click(&ctx, &mut panel, &shared, Pos2::new(4.0, 4.0));
+    assert_clean(&panel);
+    drop(run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![Event::PointerMoved(rows.rows[1].center())],
+    ));
+    assert!(panel.sampler_hover.is_none(), "no stale hover next frame");
+
+    // Escape.
+    let (mut panel, shared, ctx, rows) = build();
+    assert!(
+        acid_app::ui::dispatch::escape(&mut panel, &shared),
+        "Escape gives up the patch card"
+    );
+    assert_clean(&panel);
+    drop(run_frame(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![Event::PointerMoved(rows.rows[1].center())],
+    ));
+    assert!(panel.sampler_hover.is_none(), "no stale hover next frame");
+
+    // Row pick.
+    let (mut panel, shared, ctx, rows) = build();
+    click(&ctx, &mut panel, &shared, rows.rows[1].center());
+    assert_eq!(
+        panel.device_request,
+        Some(Request::SetPatch(high_name.clone())),
+        "the row pick asks for the hovered patch"
+    );
+    assert_clean(&panel);
+
+    // Import door.
+    let (mut panel, shared, ctx, _rows) = build();
+    let s = scale(screen());
+    let card = sampler_panel::card_rect(layout(screen()).panel, s);
+    let import = patch_card::import_rect_for(card, s, 176.0);
+    click(&ctx, &mut panel, &shared, import.center());
+    assert!(
+        panel.sample_browser.open,
+        "the import key opens the browser"
+    );
+    assert_clean(&panel);
 }
 
 /// A sampler auditions a patch that lives only in the polysampler's folder through kind-aware fallback, without
@@ -1568,7 +1761,7 @@ fn the_audition_falls_back_to_a_patch_in_the_other_kinds_folder() {
 
     let (mut panel, shared) = a_sampler();
     panel.sampler_patches = vec![name.clone()];
-    panel.sampler_card = true;
+    panel.patch_card.open = true;
     panel.sampler_preview = true;
     panel.sampler_hover = Some(name.clone());
     sampler_panel::service_preview(&mut panel, &shared, Some(RATE), &patches);
@@ -1635,7 +1828,7 @@ fn the_patch_card_has_no_trim_add_zone_or_delete_rows() {
 fn deleting_a_patch_takes_two_clicks() {
     let shared = Arc::new(SharedState::for_kind(DeviceKind::Sampler));
     let mut panel = a_card_with(&shared, &["MY PIANO"]);
-    panel.sampler_card = false;
+    panel.patch_card.open = false;
     panel.open_edit_card("MY PIANO");
     let ctx = Context::default();
     drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
@@ -1683,7 +1876,7 @@ fn the_card_fits_the_smallest_window_with_your_patches() {
         "the card fits the panel at 0.65x: {card:?} in {:?}",
         l.panel
     );
-    let rows = sampler_panel::card_rows(card, s);
+    let rows = patch_card::patch_card_rows(card, s);
     let mut seen: Vec<eframe::egui::Rect> = Vec::new();
     for rect in rows.all() {
         assert!(
@@ -1766,9 +1959,8 @@ fn the_patch_card_offers_a_pencil_on_your_patches_and_not_factory_ones() {
     let mut panel = a_card_with(&shared, &["MY PIANO"]);
     drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
     let s = scale(screen());
-    let rows = sampler_panel::card_rows(sampler_panel::card_rect(layout(screen()).panel, s), s);
-    let yours = sampler_panel::pencil_rect(rows.rows[0], s);
-    let factory = sampler_panel::pencil_rect(rows.rows[2], s);
+    let rows = patch_card::patch_card_rows(sampler_panel::card_rect(layout(screen()).panel, s), s);
+    let yours = patch_card::pencil_rect(rows.rows[0], s);
 
     let words = hover(&ctx, &mut panel, &shared, screen(), yours.center());
     let edit_help = acid_app::ui::tips::Control::SamplerEdit.tip();
@@ -1778,6 +1970,10 @@ fn the_patch_card_offers_a_pencil_on_your_patches_and_not_factory_ones() {
             .any(|line| line.contains(edit_help.title) || line.contains(edit_help.what)),
         "a patch of the player's has a pencil with EDIT help: {words:?}"
     );
+
+    // Switch to the factory bank: its rows are code and carry no pencil.
+    panel.patch_card.bank = sampler_banks::TAKKA_BANK.to_string();
+    let factory = patch_card::pencil_rect(rows.rows[0], s);
     let factory_ctx = Context::default();
     let words = hover(
         &factory_ctx,
@@ -1801,7 +1997,7 @@ fn clicking_the_pencil_picks_the_patch_and_opens_the_edit_card() {
     let mut panel = a_card_with(&shared, &["MY PIANO"]);
     drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
     let s = scale(screen());
-    let rows = sampler_panel::card_rows(sampler_panel::card_rect(layout(screen()).panel, s), s);
+    let rows = patch_card::patch_card_rows(sampler_panel::card_rect(layout(screen()).panel, s), s);
 
     // Row click is still a pick.
     click(&ctx, &mut panel, &shared, rows.rows[0].center());
@@ -1809,33 +2005,37 @@ fn clicking_the_pencil_picks_the_patch_and_opens_the_edit_card() {
         panel.device_request,
         Some(Request::SetPatch("MY PIANO".to_string()))
     );
-    assert!(!panel.sampler_card);
+    assert!(!panel.patch_card.open);
 
     // Pencil click asks main to adopt the patch and open its edit card.
     panel.device_request = None;
-    panel.sampler_card = true;
+    panel.patch_card.open = true;
     drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
     click(
         &ctx,
         &mut panel,
         &shared,
-        sampler_panel::pencil_rect(rows.rows[0], s).center(),
+        patch_card::pencil_rect(rows.rows[0], s).center(),
     );
     assert_eq!(
         panel.device_request,
         Some(Request::EditPatch("MY PIANO".to_string()))
     );
-    assert!(!panel.sampler_card, "the patch card goes with its answer");
+    assert!(
+        !panel.patch_card.open,
+        "the patch card goes with its answer"
+    );
 
     // A factory row has no pencil: clicking its right edge is the row's own pick.
     panel.device_request = None;
-    panel.sampler_card = true;
+    panel.patch_card.open = true;
+    panel.patch_card.bank = sampler_banks::TAKKA_BANK.to_string();
     drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
     click(
         &ctx,
         &mut panel,
         &shared,
-        sampler_panel::pencil_rect(rows.rows[2], s).center(),
+        patch_card::pencil_rect(rows.rows[0], s).center(),
     );
     assert_eq!(
         panel.device_request,
@@ -1864,7 +2064,7 @@ fn clicking_the_pencil_picks_the_patch_and_opens_the_edit_card() {
 fn the_edit_card_closes_if_the_published_patch_changes() {
     let shared = Arc::new(SharedState::for_kind(DeviceKind::Sampler));
     let mut panel = a_card_with(&shared, &["MY PIANO"]);
-    panel.sampler_card = false;
+    panel.patch_card.open = false;
     let ctx = Context::default();
     panel.open_edit_card("MY PIANO");
     drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
@@ -1909,7 +2109,7 @@ fn the_edit_card_closes_if_the_published_patch_changes() {
 fn renaming_in_the_card_asks_for_the_new_name_once() {
     let shared = Arc::new(SharedState::for_kind(DeviceKind::Sampler));
     let mut panel = a_card_with(&shared, &["MY PIANO"]);
-    panel.sampler_card = false;
+    panel.patch_card.open = false;
     panel.open_edit_card("MY PIANO");
     let ctx = Context::default();
     drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
@@ -1986,7 +2186,7 @@ fn renaming_in_the_card_asks_for_the_new_name_once() {
 fn escape_cancels_the_rename_field_before_closing_the_edit_card() {
     let shared = Arc::new(SharedState::for_kind(DeviceKind::Sampler));
     let mut panel = a_card_with(&shared, &["MY PIANO"]);
-    panel.sampler_card = false;
+    panel.patch_card.open = false;
     panel.open_edit_card("MY PIANO");
     panel.sampler_edit.as_mut().expect("open").renaming = Some("X".to_string());
     assert!(acid_app::ui::dispatch::escape(&mut panel, &shared));
@@ -3075,7 +3275,7 @@ fn a_chosen_file_stages_a_zone_into_the_open_draft_from_the_browser() {
 fn leaving_the_card_while_renaming_discards_the_draft() {
     let shared = Arc::new(SharedState::for_kind(DeviceKind::Sampler));
     let mut panel = a_card_with(&shared, &["MY PIANO"]);
-    panel.sampler_card = false;
+    panel.patch_card.open = false;
     panel.open_edit_card("MY PIANO");
     let ctx = Context::default();
     drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));

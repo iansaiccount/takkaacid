@@ -731,33 +731,20 @@ mod tests {
         for s in [0.65, 1.0, 1.6] {
             let panel = Rect::from_min_size(egui::Pos2::ZERO, theme::DESIGN_SIZE * s);
             let card = card_rect(panel, s);
-            let shared = patch_card_rows(card, s);
-            let sampler = super::super::sampler_panel::card_rows(card, s);
-            let filter = shared
+            let rows = patch_card_rows(card, s);
+            let filter = rows
                 .filter
                 .expect("the shared patch card reserves a filter row");
             assert!(card.contains_rect(filter));
             assert!(filter.top() >= bank_rect(card, s).bottom());
-            assert!(shared.rows.iter().all(|row| row.top() >= filter.bottom()));
+            assert!(rows.rows.iter().all(|row| row.top() >= filter.bottom()));
             let menu = bank_menu_rect(card, s);
             assert!(menu.top() >= filter.bottom());
             assert!(!menu.intersects(filter));
-            assert!(sampler.filter.is_none());
-            assert!(sampler.visible() >= shared.visible());
-            for rect in shared.all() {
+            for rect in rows.all() {
                 assert!(card.contains_rect(rect));
             }
         }
-        let s = 1.0;
-        let panel = Rect::from_min_size(egui::Pos2::ZERO, theme::DESIGN_SIZE);
-        let card = card_rect(panel, s);
-        let shared = patch_card_rows(card, s);
-        let sampler = super::super::sampler_panel::card_rows(card, s);
-        assert_eq!(
-            shared.visible() + 1,
-            sampler.visible(),
-            "the shared card gives up exactly one row to the filter at design size"
-        );
     }
 
     #[test]
@@ -922,6 +909,25 @@ mod tests {
             })
         );
         assert!(!matches!(answer, Some(PatchAnswer::Edit { .. })));
+    }
+
+    #[test]
+    fn the_sampler_import_and_preview_keys_fit_the_card_at_every_scale() {
+        for s in [0.65, 1.0, 1.6] {
+            let panel = Rect::from_min_size(egui::Pos2::ZERO, theme::DESIGN_SIZE * s);
+            let card = card_rect(panel, s);
+            let import = import_rect_for(card, s, 176.0);
+            let preview = preview_rect(card, s, 176.0);
+            assert!(card.contains_rect(import));
+            assert!(card.contains_rect(preview));
+            assert!(!preview.intersects(import), "preview overlaps import");
+            assert!(
+                (import.left() - preview.right() - 6.0 * s).abs() < 0.01,
+                "the preview key sits 6 px left of the import key"
+            );
+            assert!(import.width() > import_rect(card, s).width());
+            assert!(preview.left() > card.left() + 100.0 * s);
+        }
     }
 
     #[test]

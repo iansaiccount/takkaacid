@@ -8,7 +8,7 @@ use acid_app::ui::PanelState;
 use acid_app::ui::device_box;
 use acid_app::ui::layout::{layout, scale};
 use acid_app::ui::patch_card::patch_card_rows;
-use acid_app::ui::sampler_panel::{card_rect, card_rows, page_count};
+use acid_app::ui::sampler_panel::{card_rect, page_count};
 use eframe::egui::Context;
 
 mod common;
@@ -71,13 +71,13 @@ fn fm_card_pages_through_every_takka_voice_and_back() {
 #[test]
 fn sampler_card_pages_through_all_factory_patches_and_back() {
     let (mut panel, shared) = face(DeviceKind::Sampler);
-    panel.sampler_card = true;
+    panel.patch_card.open = true;
     let ctx = Context::default();
     run_on(&ctx, &mut panel, &shared, vec![]);
 
     let s = scale(screen());
-    let rows = card_rows(card_rect(common::panel(), s), s);
-    let total = sampler_patches::TAKKA_PATCHES.len() + 1; // NEW PATCH FROM A SAMPLE + sixteen
+    let rows = patch_card_rows(card_rect(common::panel(), s), s);
+    let total = sampler_patches::TAKKA_PATCHES.len();
     let pages = page_count(total, rows.visible());
     assert!(
         pages > 1,

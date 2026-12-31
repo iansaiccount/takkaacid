@@ -534,13 +534,6 @@ pub struct PanelState {
     pub chopper_start_editing: bool,
     /// Whether the break card's `END` field has taken the keyboard for this edit.
     pub chopper_end_editing: bool,
-    /// The sampler's patch card: whether the list of patches is up. The face's heading opens it, a row asks the rack for that
-    /// patch (`device::Request::SetPatch`) and it closes itself — like the effect picker, nothing on it is a reading of the
-    /// machine, because which patch a sampler plays is a name the loader resolves and this card only offers the names.
-    pub sampler_card: bool,
-    /// The card's window: which row the visible part of the list starts at, and whether `DELETE` has been pressed once.
-    /// Both are the card's own, and both reset when it closes.
-    pub sampler_card_scroll: usize,
     /// The sampler patch card's audition toggle: while the card is up and this is on, the hovered patch's sample is
     /// published as the preview. Off by default and put back off when the card closes.
     pub sampler_preview: bool,
@@ -704,8 +697,6 @@ impl Default for PanelState {
             chopper_end_text: String::new(),
             chopper_start_editing: false,
             chopper_end_editing: false,
-            sampler_card: false,
-            sampler_card_scroll: 0,
             sampler_preview: false,
             sampler_hover: None,
             sampler_audition: None,
@@ -901,7 +892,6 @@ impl PanelState {
 
     /// Close the sampler's patch library and silence any audition it was playing.
     pub fn close_sampler_card(&mut self) {
-        self.sampler_card = false;
         self.sampler_preview = false;
         self.sampler_hover = None;
         self.sampler_audition = None;
@@ -925,7 +915,6 @@ impl PanelState {
             || self.sidechain_picker.is_some()
             || self.replayer_card
             || self.chopper_card
-            || self.sampler_card
             || self.patch_card.open
             || self.sampler_edit.is_some()
             || self.mapping_card.open
@@ -1887,7 +1876,11 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     // a card whose last row is below the window is a patch nobody can pick. It opens from a machine's heading and answers
     // with a patch's name, which `main` resolves — a patch is code, and compiling it needs the sample rate this panel never
     // sees.
-    if let Some(answer) = sampler_panel::patch_card(ui, state, shared, l.panel, s) {
+    if matches!(
+        state.showing_kind(),
+        crate::device::DeviceKind::Sampler | crate::device::DeviceKind::PolySampler
+    ) && let Some(answer) = sampler_panel::patch_card(ui, state, shared, l.panel, s)
+    {
         match answer {
             sampler_panel::CardAnswer::Play(name) => {
                 state.device_request = Some(crate::device::Request::SetPatch(name));

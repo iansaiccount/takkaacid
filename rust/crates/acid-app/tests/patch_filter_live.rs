@@ -1,9 +1,10 @@
 //! The shared patch/bank card filter, driven through `draw_panel`: the FM card's voice narrowing, page reset, filtered
 //! bank menu, the CHOPPER break picker sharing the same filter, the typing guard over panel shortcuts, and the sampler
-//! card keeping its own layout with no filter row.
+//! card using the shared filter over its selected bank.
 
 use acid_app::device::DeviceKind;
 use acid_app::fm_banks;
+use acid_app::sampler_patches;
 use acid_app::state::SharedState;
 use acid_app::ui::PanelState;
 use acid_app::ui::break_card;
@@ -14,7 +15,7 @@ use acid_app::ui::patch_card::{
     bank_menu_next_rect, bank_menu_rect, bank_menu_rows, bank_option_rect, bank_rect,
     filtered_banks, patch_card_rows,
 };
-use acid_app::ui::sampler_panel::{card_rect, card_rows, card_rows_with_filter, page_count};
+use acid_app::ui::sampler_panel::{card_rect, page_count};
 use eframe::egui::{Context, Event, Key, Modifiers, Pos2, Rect};
 
 mod common;
@@ -502,44 +503,49 @@ fn typing_in_the_filter_does_not_trigger_panel_shortcuts() {
 }
 
 #[test]
-fn the_sampler_card_keeps_its_row_count_and_reserves_no_filter_row() {
-    let screen_rect = design_screen();
-    let s = scale(screen_rect);
-    let area = card_rect(layout(screen_rect).panel, s);
-    let sampler = card_rows(area, s);
-    let shared = card_rows_with_filter(area, s, true);
-    assert!(
-        sampler.filter.is_none(),
-        "the sampler card keeps its own layout with no filter field"
-    );
-    assert!(
-        shared.filter.is_some(),
-        "the shared card reserves a filter row"
-    );
-    assert_eq!(
-        sampler.visible(),
-        shared.visible() + 1,
-        "the shared card's filter row costs exactly one row at design size"
-    );
-    assert_eq!(patch_card_rows(area, s).visible(), shared.visible());
-
-    // The live sampler patch card paints no filter hint: it never draws the shared card's filter row.
+fn the_sampler_card_uses_the_shared_filter_and_clearing_restores_the_list() {
     let (mut panel, shared_state) = face(DeviceKind::Sampler);
-    panel.sampler_card = true;
     let ctx = Context::default();
-    let text = painted_text(&run_frame(
-        &ctx,
-        screen_rect,
-        &mut panel,
-        &shared_state,
-        vec![],
-    ));
+    let (area, s) = card_place();
+    let rows = patch_card_rows(area, s);
+    let pages = page_count(sampler_patches::TAKKA_PATCHES.len(), rows.visible());
+    assert!(pages > 1, "the TakkaSampler bank pages at this size");
+
+    run_on(&ctx, &mut panel, &shared_state, vec![]);
+    let heading = device_box::layout(&layout(screen())).patch;
+    click(&ctx, &mut panel, &shared_state, heading.center());
+    assert!(panel.patch_card.open, "the heading opens the shared card");
+    assert_eq!(panel.patch_card.bank, "sampler");
+    let first = paint(&ctx, &mut panel, &shared_state);
+    assert!(first.iter().any(|line| line == "SAMPLER INIT"));
+    assert!(first.iter().any(|line| line == "ORGAN PAD"));
     assert!(
-        text.iter().any(|line| line == "PATCH"),
-        "the sampler card is up: {text:?}"
+        first
+            .iter()
+            .any(|line| line == &format!("PAGE 1 / {pages}")),
+        "unfiltered page readout: {first:?}"
     );
+
+    type_into_filter(&ctx, &mut panel, &shared_state, area, s, "MARIMBA");
+    assert_eq!(panel.patch_card.filter, "MARIMBA");
+    let filtered = paint(&ctx, &mut panel, &shared_state);
+    assert!(filtered.iter().any(|line| line == "MARIMBA SOFT"));
+    assert!(filtered.iter().any(|line| line == "MARIMBA HARD"));
+    assert!(!filtered.iter().any(|line| line == "ORGAN PAD"));
     assert!(
-        !text.iter().any(|line| line == "search"),
-        "the sampler card has no filter field: {text:?}"
+        filtered.iter().any(|line| line == "PAGE 1 / 1"),
+        "two matching voices fit on one page: {filtered:?}"
+    );
+
+    clear_filter(&ctx, &mut panel, &shared_state, area, s);
+    assert!(panel.patch_card.filter.is_empty());
+    let restored = paint(&ctx, &mut panel, &shared_state);
+    assert!(restored.iter().any(|line| line == "SAMPLER INIT"));
+    assert!(restored.iter().any(|line| line == "ORGAN PAD"));
+    assert!(
+        restored
+            .iter()
+            .any(|line| line == &format!("PAGE 1 / {pages}")),
+        "clearing restores the full page count: {restored:?}"
     );
 }
