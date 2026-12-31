@@ -10,8 +10,8 @@ use acid_app::patch_library::{
     draft_remove_zone, draft_rename, draft_set_region, draft_set_zone_level, draft_set_zone_range,
     draft_set_zone_root, draft_stage_zone, ensure_patch, free_patch_name, import_sample, kind_dir,
     list_all_patches, list_patches, load_patch, migrate_legacy_patches, name_from_stem, open_draft,
-    preview_sample_for_kind, remove_zone, rename_patch, resolve_for_kind, save_draft, set_region,
-    set_zone_level, set_zone_range, set_zone_root,
+    open_factory_draft, preview_sample_for_kind, remove_zone, rename_patch, resolve_for_kind,
+    save_draft, set_region, set_zone_level, set_zone_range, set_zone_root,
 };
 use acid_app::wav;
 use acid_core::sampler::{Loop, Region, Tone};
@@ -2734,4 +2734,146 @@ fn a_sampler_playing_a_patch_only_in_the_polysampler_folder_still_resolves() {
         !sampler.join("PIANO").exists(),
         "previewing across kinds copies nothing"
     );
+}
+
+#[test]
+fn factory_patch_exports_to_a_pending_copy_with_exact_zones_and_samples() {
+    for spec in acid_app::sampler_banks::all_patches() {
+        let root = tempfile::tempdir().unwrap();
+        let patches_root = root.path().join("patches");
+        let dir = patches_root.join("SAMPLER");
+        std::fs::create_dir_all(&dir).unwrap();
+        let draft = open_factory_draft(&dir, spec.name, RATE)
+            .unwrap_or_else(|error| panic!("{}: {error}", spec.name));
+        assert!(draft.pending, "{} is pending", spec.name);
+        assert!(draft.dirty, "{} copy is dirty", spec.name);
+        assert_eq!(draft.document.name, format!("{} (2)", spec.name));
+        assert!(
+            draft.folder.starts_with(dir.join(".drafts")),
+            "{} stages under .drafts",
+            spec.name
+        );
+        assert!(
+            !list_patches(&dir).iter().any(|n| n == &draft.document.name),
+            "{} copy is hidden",
+            spec.name
+        );
+        assert!(
+            list_patches(&dir).is_empty() && list_all_patches(&patches_root).is_empty(),
+            "{} leaves no bank entry",
+            spec.name
+        );
+
+        // Every unique pool recording was staged verbatim as `<pool>.wav`.
+        let mut seen = std::collections::BTreeSet::new();
+        for zone in spec.zones {
+            let acid_app::sampler_patches::SampleSource::Bundled(pool) = zone.sample;
+            if seen.insert(pool) {
+                let entry = acid_app::sampler_patches::pool_entry(pool)
+                    .unwrap_or_else(|| panic!("{}: missing pool entry {pool}", spec.name));
+                let staged = std::fs::read(draft.folder.join(format!("{pool}.wav")))
+                    .unwrap_or_else(|e| panic!("{}: {pool}.wav: {e}", spec.name));
+                assert_eq!(staged, entry.bytes, "{} {pool} bytes", spec.name);
+            }
+        }
+
+        let original = acid_app::sampler_patches::named(spec.name, RATE).unwrap();
+        let copy = draft_patch(&draft, RATE);
+        assert_eq!(original.zones.len(), copy.zones.len(), "{}", spec.name);
+        for (a, b) in original.zones.iter().zip(&copy.zones) {
+            assert_eq!(
+                (a.key_low, a.key_high, a.looped()),
+                (b.key_low, b.key_high, b.looped()),
+                "{} range and loop",
+                spec.name
+            );
+            assert!((a.root_hz - b.root_hz).abs() < 1e-4, "{} root", spec.name);
+            assert!((a.level - b.level).abs() < 1e-4, "{} level", spec.name);
+            assert_eq!(
+                a.sample.len(),
+                b.sample.len(),
+                "{} sample length",
+                spec.name
+            );
+            assert!(
+                a.sample
+                    .iter()
+                    .zip(b.sample.iter())
+                    .all(|(x, y)| (x - y).abs() < 1e-6),
+                "{} sample PCM",
+                spec.name
+            );
+        }
+        assert_eq!(original.launch, copy.launch, "{} launch", spec.name);
+
+        draft_discard(&draft);
+        assert!(!draft.folder.exists(), "{} draft folder removed", spec.name);
+        assert!(list_patches(&dir).is_empty());
+    }
+}
+
+#[test]
+fn a_factory_copy_can_be_renamed_and_saved_into_the_bank() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join("patches/SAMPLER");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut draft = open_factory_draft(&dir, "GRAND PIANO", RATE).unwrap();
+    let suggested = draft.document.name.clone();
+    assert_eq!(suggested, "GRAND PIANO (2)");
+    draft_rename(&mut draft, &dir, "my stage piano").unwrap();
+    assert_eq!(draft.document.name, "MY STAGE PIANO");
+    assert!(
+        !dir.join(&suggested).exists(),
+        "nothing written before SAVE"
+    );
+    assert!(
+        !dir.join("MY STAGE PIANO").exists(),
+        "the renamed folder waits for SAVE"
+    );
+    let saved = save_draft(&mut draft, &dir, RATE).unwrap();
+    assert_eq!(saved.name, "MY STAGE PIANO");
+    assert!(!draft.pending);
+    assert!(dir.join("MY STAGE PIANO/patch.json").is_file());
+    assert!(!draft.folder.starts_with(dir.join(".drafts")));
+    assert_eq!(list_patches(&dir), vec!["MY STAGE PIANO".to_string()]);
+    // The saved copy keeps the factory sound's zones and launch tone.
+    let original = acid_app::sampler_patches::named("GRAND PIANO", RATE).unwrap();
+    let loaded = load_patch(&dir, "MY STAGE PIANO", RATE).unwrap();
+    assert_eq!(loaded.patch.zones.len(), original.zones.len());
+    for (a, b) in original.zones.iter().zip(&loaded.patch.zones) {
+        assert_eq!(
+            (a.key_low, a.key_high, a.looped()),
+            (b.key_low, b.key_high, b.looped())
+        );
+        assert_eq!(a.sample.len(), b.sample.len());
+    }
+    assert_eq!(loaded.patch.launch, original.launch);
+    // A factory name is still refused, even on the now-saved copy.
+    assert_eq!(
+        draft_rename(&mut draft, &dir, "GRAND PIANO").unwrap_err(),
+        ImportError::BadName
+    );
+    // A taken (2) folder pushes the next suggestion to (3), and factory names stay refused.
+    std::fs::create_dir_all(dir.join("GRAND PIANO (2)")).unwrap();
+    let mut second = open_factory_draft(&dir, "GRAND PIANO", RATE).unwrap();
+    assert_eq!(
+        second.document.name, "GRAND PIANO (3)",
+        "skips both the factory name and the existing (2)"
+    );
+    assert!(draft_rename(&mut second, &dir, "GRAND PIANO").is_err());
+}
+
+#[test]
+fn a_pending_copy_saved_without_a_rename_still_lands_in_the_bank() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join("patches/SAMPLER");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut draft = open_factory_draft(&dir, "SAMPLER INIT", RATE).unwrap();
+    let name = draft.document.name.clone();
+    assert_eq!(name, "SAMPLER INIT (2)");
+    let saved = save_draft(&mut draft, &dir, RATE).unwrap();
+    assert_eq!(saved.name, name);
+    assert!(!draft.pending);
+    assert!(dir.join(&name).join("patch.json").is_file());
+    assert_eq!(list_patches(&dir), vec![name]);
 }

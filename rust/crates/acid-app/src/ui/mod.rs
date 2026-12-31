@@ -953,6 +953,25 @@ impl PanelState {
         self.sampler_edit = Some(sampler_panel::EditState::open(name, device));
     }
 
+    /// Open the edit card for a pending factory copy: the rename field starts focused on the suggested name and SAVE is
+    /// lit, because the copy is a fresh draft waiting to be named and landed in `Your Patches`.
+    pub fn open_factory_copy_card(&mut self, name: &str) {
+        self.dismiss_cards();
+        let device = self
+            .strip
+            .cells
+            .get(
+                self.strip
+                    .selected
+                    .min(self.strip.cells.len().saturating_sub(1)),
+            )
+            .map_or(0, |cell| cell.number);
+        self.sampler_edit = Some(sampler_panel::EditState::open_with_rename(name, device));
+        if let Some(card) = self.sampler_edit.as_mut() {
+            card.dirty = true;
+        }
+    }
+
     /// Close the edit card and forget what it was showing.
     pub fn close_edit_card(&mut self) {
         self.sampler_edit = None;

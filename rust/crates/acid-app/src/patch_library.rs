@@ -174,6 +174,8 @@ pub struct PatchDraft {
     /// WAV names written into `folder` by `draft_stage_zone`; removed on discard, kept on save.
     pub staged: Vec<String>,
     pub dirty: bool,
+    /// A factory copy staged under `.drafts`: discarding removes its whole folder and saving lands it in the bank.
+    pub pending: bool,
 }
 
 /// What a save lands: the name the draft opened with, the name that actually landed, and the compiled patch written.
@@ -401,6 +403,19 @@ fn patch_dirs(root: &Path, kind: DeviceKind) -> Vec<PathBuf> {
 /// every other name is `PIANO (2)`).
 pub fn free_patch_name(dir: &Path, wanted: &str) -> String {
     persist::free_name(wanted, |name| dir.join(name).exists())
+}
+
+/// The first free `factory (n)` copy name, starting at `(2)`: skips every factory name and every existing folder in
+/// `dir`, so a copy can never be shadowed by code or overwrite the player's patch.
+pub fn free_copy_name(dir: &Path, factory: &str) -> String {
+    let mut n = 2;
+    loop {
+        let candidate = format!("{factory} ({n})");
+        if !sampler_patches::ships(&candidate) && !dir.join(&candidate).exists() {
+            return candidate;
+        }
+        n += 1;
+    }
 }
 
 /// The name a patch takes from the file it came from: upper-case ASCII, so it sits beside the factory sixteen in the
@@ -684,9 +699,96 @@ pub fn open_draft(
             document,
             staged: Vec::new(),
             dirty: false,
+            pending: false,
         },
         original,
     ))
+}
+
+/// Export a factory patch into a pending copy staged under `dir/.drafts/<factory>/`.
+///
+/// Stages each unique pool recording as `<pool-name>.wav`, copies the factory zones' roots, levels, loop flags and
+/// exact key ranges (through `key_high` overrides on every non-top pitch slot), and keeps the launch tone. The copy is
+/// hidden from [`list_patches`] until [`save_draft`] lands it in the bank; [`draft_discard`] removes the whole staging
+/// folder.
+pub fn open_factory_draft(dir: &Path, factory: &str, rate: f32) -> Result<PatchDraft, ImportError> {
+    let spec = sampler_patches::spec(factory).ok_or(ImportError::BadName)?;
+    let draft_root = dir.join(".drafts");
+    let folder = patch_folder(&draft_root, factory)?;
+    match std::fs::remove_dir_all(&folder) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(ImportError::Write(error.kind())),
+    }
+    std::fs::create_dir_all(&folder).map_err(|error| ImportError::Write(error.kind()))?;
+
+    let build = || -> Result<SavedPatch, ImportError> {
+        let mut written: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+        let mut sources = Vec::with_capacity(spec.zones.len());
+        for zone in spec.zones {
+            let sampler_patches::SampleSource::Bundled(pool) = zone.sample;
+            let entry = sampler_patches::pool_entry(pool).ok_or(ImportError::Missing)?;
+            let file = format!("{pool}.wav");
+            if written.insert(file.clone()) {
+                std::fs::write(folder.join(&file), entry.bytes)
+                    .map_err(|error| ImportError::Write(error.kind()))?;
+            }
+            sources.push(file);
+        }
+
+        let roots: Vec<f32> = spec.zones.iter().map(|zone| zone.root_hz).collect();
+        let slots = pitch_slots(&roots);
+        let slot_count = slots.iter().copied().max().map_or(0, |slot| slot + 1);
+        let mut representative = vec![usize::MAX; slot_count];
+        for (index, slot) in slots.iter().enumerate() {
+            if representative[*slot] == usize::MAX {
+                representative[*slot] = index;
+            }
+        }
+        let zones = spec
+            .zones
+            .iter()
+            .enumerate()
+            .map(|(index, zone)| {
+                let slot = slots[index];
+                let key_high = (index == representative[slot] && slot + 1 < slot_count)
+                    .then_some(zone.key_high);
+                SavedPatchZone {
+                    source: sources[index].clone(),
+                    root_hz: zone.root_hz,
+                    level: zone.level,
+                    looped: zone.looped,
+                    region: None,
+                    key_high,
+                }
+            })
+            .collect();
+        let document = SavedPatch {
+            name: free_copy_name(dir, factory),
+            zones,
+            launch: spec.launch,
+        };
+        write_document(&folder, &document)?;
+        Ok(document)
+    };
+
+    let document = match build() {
+        Ok(document) => document,
+        Err(error) => {
+            let _ = std::fs::remove_dir_all(&folder);
+            return Err(error);
+        }
+    };
+    let _ = compile(&document, &folder, rate);
+    Ok(PatchDraft {
+        name: document.name.clone(),
+        folder,
+        saved: document.clone(),
+        document,
+        staged: Vec::new(),
+        dirty: true,
+        pending: true,
+    })
 }
 
 /// Compile the draft's working document with the folder's WAVs, reading no document and writing nothing.
@@ -855,8 +957,13 @@ pub fn draft_original(draft: &PatchDraft, rate: f32) -> Arc<Patch> {
     Arc::new(compile(&draft.saved, &draft.folder, rate))
 }
 
-/// Remove the WAVs this draft staged, ignoring files already gone. Never removes a file the saved document references.
+/// Discard a draft: a pending factory copy loses its whole staging folder (missing is fine), while a saved draft removes
+/// only the WAVs it staged, ignoring files already gone. Never removes a file the saved document references.
 pub fn draft_discard(draft: &PatchDraft) {
+    if draft.pending {
+        let _ = std::fs::remove_dir_all(&draft.folder);
+        return;
+    }
     for name in &draft.staged {
         if draft.saved.zones.iter().any(|zone| &zone.source == name) {
             continue;
@@ -877,7 +984,7 @@ pub fn save_draft(
 ) -> Result<SavedDraft, ImportError> {
     let old = draft.name.clone();
     let name = draft.document.name.clone();
-    let folder = if name != old {
+    let folder = if draft.pending || name != old {
         land_document(dir, &draft.folder, &mut draft.document, &name)?
     } else {
         write_document(&draft.folder, &draft.document)?;
@@ -889,6 +996,7 @@ pub fn save_draft(
     draft.saved = draft.document.clone();
     draft.staged.clear();
     draft.dirty = false;
+    draft.pending = false;
     Ok(SavedDraft { old, name, patch })
 }
 

@@ -2022,7 +2022,7 @@ fn trim_layout() -> sampler_panel::EditLayout {
 }
 
 #[test]
-fn the_patch_card_offers_a_pencil_on_your_patches_and_not_factory_ones() {
+fn the_patch_card_offers_a_pencil_on_every_patch() {
     let ctx = Context::default();
     let shared = Arc::new(SharedState::for_kind(DeviceKind::Sampler));
     let mut panel = a_card_with(&shared, &["MY PIANO"]);
@@ -2040,7 +2040,7 @@ fn the_patch_card_offers_a_pencil_on_your_patches_and_not_factory_ones() {
         "a patch of the player's has a pencil with EDIT help: {words:?}"
     );
 
-    // Switch to the factory bank: its rows are code and carry no pencil.
+    // Switch to the factory bank: its rows carry the pencil too, because a factory patch exports a copy.
     panel.patch_card.bank = sampler_banks::TAKKA_BANK.to_string();
     let factory = patch_card::pencil_rect(rows.rows[0], s);
     let factory_ctx = Context::default();
@@ -2052,10 +2052,10 @@ fn the_patch_card_offers_a_pencil_on_your_patches_and_not_factory_ones() {
         factory.center(),
     );
     assert!(
-        !words
+        words
             .iter()
             .any(|line| line.contains(edit_help.title) || line.contains(edit_help.what)),
-        "a factory patch is code and has no pencil: {words:?}"
+        "a factory patch has a pencil with EDIT help: {words:?}"
     );
 }
 
@@ -2095,7 +2095,7 @@ fn clicking_the_pencil_picks_the_patch_and_opens_the_edit_card() {
         "the patch card goes with its answer"
     );
 
-    // A factory row has no pencil: clicking its right edge is the row's own pick.
+    // A factory row's pencil asks main to export a pending copy.
     panel.device_request = None;
     panel.patch_card.open = true;
     panel.patch_card.bank = sampler_banks::TAKKA_BANK.to_string();
@@ -2108,7 +2108,7 @@ fn clicking_the_pencil_picks_the_patch_and_opens_the_edit_card() {
     );
     assert_eq!(
         panel.device_request,
-        Some(Request::SetPatch(
+        Some(Request::EditPatch(
             acid_app::sampler_patches::first_name().to_string()
         ))
     );
@@ -2127,6 +2127,89 @@ fn clicking_the_pencil_picks_the_patch_and_opens_the_edit_card() {
         text.iter().any(|line| line.trim() == "RENAME"),
         "the title row offers RENAME: {text:?}"
     );
+}
+
+#[test]
+fn a_factory_copy_opens_with_the_rename_field_focused_and_save_lit() {
+    let (mut panel, shared) = a_sampler();
+    let factory = sampler_patches::named("GRAND PIANO", 48_000.0).expect("a factory patch");
+    let copy_name = "GRAND PIANO (2)";
+    shared.set_patch(Arc::new(acid_core::sampler::Patch {
+        name: copy_name.to_string(),
+        zones: factory.zones.clone(),
+        launch: factory.launch,
+    }));
+    let ctx = Context::default();
+    panel.open_factory_copy_card(copy_name);
+    let edit = panel.sampler_edit.as_ref().expect("the edit card opens");
+    assert_eq!(edit.patch, copy_name);
+    assert_eq!(edit.renaming.as_deref(), Some(copy_name));
+    assert!(edit.rename_focus, "the rename field asks for focus");
+    assert!(edit.dirty, "the pending copy lights SAVE");
+
+    let l = sampler_panel::edit_layout(layout(screen()).panel, scale(screen()));
+    let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let painted = painted_text(&frame);
+    assert!(
+        painted.iter().any(|line| line.contains(copy_name)),
+        "the focused rename field paints the suggested name: {painted:?}"
+    );
+    click(&ctx, &mut panel, &shared, l.rename_field.center());
+    run_on(
+        &ctx,
+        &mut panel,
+        &shared,
+        vec![Event::Key {
+            key: Key::Enter,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::default(),
+        }],
+    );
+    assert_eq!(
+        panel.device_request.take(),
+        Some(Request::RenamePatch {
+            old: copy_name.to_string(),
+            typed: copy_name.to_string(),
+        }),
+        "Enter commits the focused rename field"
+    );
+    assert!(
+        panel
+            .sampler_edit
+            .as_ref()
+            .expect("open")
+            .renaming
+            .is_none(),
+        "the title row returns after the rename"
+    );
+    assert!(panel.sampler_edit.as_ref().expect("open").dirty);
+    panel.sampler_edit.as_mut().expect("open").dirty = false;
+    let clean = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let clean_fill = painted_rects(&clean)
+        .into_iter()
+        .find(|(rect, _)| *rect == l.save)
+        .map(|(_, fill)| fill)
+        .expect("the SAVE key has a face");
+    panel.sampler_edit.as_mut().expect("open").dirty = true;
+    let dirty = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let dirty_fill = painted_rects(&dirty)
+        .into_iter()
+        .find(|(rect, _)| *rect == l.save)
+        .map(|(_, fill)| fill)
+        .expect("the SAVE key has a face");
+    assert_ne!(
+        clean_fill, dirty_fill,
+        "SAVE is lit while the pending copy is dirty"
+    );
+    let words = painted_text(&dirty);
+    assert!(
+        words.iter().any(|line| line.trim() == "RENAME"),
+        "RENAME remains available on the pending copy: {words:?}"
+    );
+    click(&ctx, &mut panel, &shared, l.save.center());
+    assert_eq!(panel.device_request.take(), Some(Request::SavePatch));
 }
 
 #[test]

@@ -1389,12 +1389,20 @@ pub fn compile(spec: &PatchSpec, rate: f32) -> Arc<Patch> {
     })
 }
 
+/// The factory patch spec `name` names, or `None` for a name this build does not ship.
+pub fn spec(name: &str) -> Option<&'static PatchSpec> {
+    crate::sampler_banks::all_patches().find(|spec| spec.name == name)
+}
+
+/// The pool recording `name` names, or `None` when the pool carries no such entry.
+pub fn pool_entry(name: &str) -> Option<&'static PoolEntry> {
+    POOL.iter().find(|entry| entry.name == name)
+}
+
 /// The patch `name` names, at `rate` — or `None` for a name this build does not ship. The one lookup of "which patch is this
 /// name", so a session's word and the card's row cannot mean two patches.
 pub fn named(name: &str, rate: f32) -> Option<Arc<Patch>> {
-    crate::sampler_banks::all_patches()
-        .find(|spec| spec.name == name)
-        .map(|spec| compile(spec, rate))
+    spec(name).map(|spec| compile(spec, rate))
 }
 
 /// The first sounding zone's recording of the patch `name` at `rate` — the single sample an audition loops, so the
@@ -1403,7 +1411,7 @@ pub fn named(name: &str, rate: f32) -> Option<Arc<Patch>> {
 /// `None` for a name nobody ships or a patch whose zones carry no audio; a bundled recording is never empty, so the
 /// first zone of every shipped patch answers.
 pub fn preview_sample(name: &str, rate: f32) -> Option<Arc<[f32]>> {
-    let spec = crate::sampler_banks::all_patches().find(|spec| spec.name == name)?;
+    let spec = spec(name)?;
     spec.zones.iter().find_map(|zone| {
         let sample = match zone.sample {
             SampleSource::Bundled(pool) => decoded(pool, rate),
@@ -1417,15 +1425,13 @@ pub fn preview_sample(name: &str, rate: f32) -> Option<Arc<[f32]>> {
 /// The tone a patch hands the knobs, read off the spec: a pick seeds the six atomics from this, which needs no sample rate —
 /// only the samples wait for the stream.
 pub fn launch(name: &str) -> Option<Tone> {
-    crate::sampler_banks::all_patches()
-        .find(|spec| spec.name == name)
-        .map(|spec| spec.launch)
+    spec(name).map(|spec| spec.launch)
 }
 
 /// Whether `name` is one of the patches that ships — the question a document's repair asks, and one that needs no rate: a
 /// spec's zones are descriptions, not samples.
 pub fn ships(name: &str) -> bool {
-    crate::sampler_banks::all_patches().any(|spec| spec.name == name)
+    spec(name).is_some()
 }
 
 /// How many zones the patch `name` names has, or `None` for a name nobody ships.
@@ -1433,9 +1439,7 @@ pub fn ships(name: &str) -> bool {
 /// The count a saved `ZONE` knob is clamped to. Read off the spec, so a load does not decode a recording to find out how many
 /// zones its patch has.
 pub fn zone_count(name: &str) -> Option<usize> {
-    crate::sampler_banks::all_patches()
-        .find(|spec| spec.name == name)
-        .map(|spec| spec.zones.len())
+    spec(name).map(|spec| spec.zones.len())
 }
 
 /// The name of the patch a sampler opens on, and the one a session that names nothing opens on.

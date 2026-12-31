@@ -321,6 +321,14 @@ pub struct EditState {
 }
 
 impl EditState {
+    /// A freshly opened edit card on `name` with its rename field focused on that name, for a pending factory copy.
+    pub fn open_with_rename(name: &str, device: usize) -> Self {
+        let mut state = Self::open(name, device);
+        state.renaming = Some(name.to_string());
+        state.rename_focus = true;
+        state
+    }
+
     /// A freshly opened edit card on `name`, with nothing armed and no preview.
     pub fn open(name: &str, device: usize) -> Self {
         Self {
@@ -1242,7 +1250,7 @@ pub fn patch_card(
     let playing_bank = state.patch_card.bank.clone();
     let tooltips = state.tooltips;
     let preview_before = state.sampler_preview;
-    let editable = |bank: &str, _: &str| bank == sampler_banks::USER_BANK;
+    let editable = |_: &str, _: &str| true;
     let answer = super::patch_card::patch_card_extras(
         ui,
         &mut state.patch_card,
