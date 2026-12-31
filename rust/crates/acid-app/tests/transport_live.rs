@@ -589,3 +589,84 @@ fn stepping_a_bar_moves_the_song_playhead_and_the_timeline_view() {
     assert_eq!(panel.timeline_view.playhead_tick, 0);
     assert_eq!(panel.timeline_view.selected_bar, 0);
 }
+
+#[test]
+fn stop_keeps_the_song_playhead_and_a_second_stop_rewinds_to_the_loop_start() {
+    use acid_app::device::Rack;
+    use acid_app::persist::SavedState;
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let arrangement = acid_app::arrangement::Arrangement {
+        loop_in: 2,
+        loop_out: 4,
+        loop_on: true,
+        ..Default::default()
+    };
+    *rack.arrangement_mut() = arrangement;
+    let mut sync = acid_app::song::SongSync::new();
+    sync.mark_dirty();
+    sync.sync(&rack);
+    let runtime = rack.song_runtime_arc();
+    runtime.set_source(acid_app::song::PlaybackSource::Song);
+    let at_five = 5 * u64::from(acid_app::arrangement::TICKS_PER_BAR);
+    runtime.publish_playhead(at_five);
+    rack.set_transport(acid_app::device::Transport::Playing);
+
+    assert!(!transport::stop(&mut rack), "first stop is not a rewind");
+    assert_eq!(rack.transport(), acid_app::device::Transport::Stopped);
+    assert_eq!(
+        runtime.playhead_tick(),
+        at_five,
+        "first stop keeps the playhead"
+    );
+
+    assert!(transport::stop(&mut rack), "second stop rewinds");
+    assert_eq!(
+        runtime.playhead_tick(),
+        2 * u64::from(acid_app::arrangement::TICKS_PER_BAR),
+        "second stop returns to loop_in when LOOP is on"
+    );
+}
+
+#[test]
+fn stop_rewinds_to_bar_zero_with_loop_off_and_clears_finished() {
+    use acid_app::device::Rack;
+    use acid_app::persist::SavedState;
+    let mut rack = Rack::from_saved(&SavedState::default());
+    rack.arrangement_mut().loop_in = 2;
+    rack.arrangement_mut().loop_out = 4;
+    rack.arrangement_mut().loop_on = false;
+    let mut sync = acid_app::song::SongSync::new();
+    sync.mark_dirty();
+    sync.sync(&rack);
+    let runtime = rack.song_runtime_arc();
+    runtime.set_source(acid_app::song::PlaybackSource::Song);
+    let at_three = 3 * u64::from(acid_app::arrangement::TICKS_PER_BAR);
+    runtime.publish_playhead(at_three);
+    runtime.set_finished(true);
+    rack.set_transport(acid_app::device::Transport::Playing);
+    // One stop keeps the position, and a paused transport is stopped in place too.
+    rack.set_transport(acid_app::device::Transport::Paused);
+    assert!(!transport::stop(&mut rack));
+    assert_eq!(runtime.playhead_tick(), at_three);
+    assert!(transport::stop(&mut rack));
+    assert_eq!(runtime.playhead_tick(), 0, "loop off rewinds to bar zero");
+    assert!(!runtime.finished(), "the rewind clears the finished latch");
+}
+
+#[test]
+fn stop_twice_in_pattern_source_never_seeks_the_song_playhead() {
+    use acid_app::device::Rack;
+    use acid_app::persist::SavedState;
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let runtime = rack.song_runtime_arc();
+    let at_four = 4 * u64::from(acid_app::arrangement::TICKS_PER_BAR);
+    runtime.publish_playhead(at_four);
+    rack.set_transport(acid_app::device::Transport::Playing);
+    assert!(!transport::stop(&mut rack));
+    assert_eq!(rack.transport(), acid_app::device::Transport::Stopped);
+    assert!(
+        !transport::stop(&mut rack),
+        "pattern source has no song rewind"
+    );
+    assert_eq!(runtime.playhead_tick(), at_four);
+}

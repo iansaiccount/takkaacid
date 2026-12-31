@@ -267,7 +267,7 @@ fn apply_performance_requests(
         panel.notify(panel_ui::transport::NOTHING_TO_PAUSE);
     }
     if requests.stop {
-        rack.set_transport(acid_app::device::Transport::Stopped);
+        panel_ui::transport::stop(rack);
     }
     if requests.panic {
         rack.panic();
@@ -907,16 +907,7 @@ impl TakkaApp {
                     panel_ui::transport::step_song_bar(&mut self.rack, &mut self.panel, direction);
                 }
                 panel_ui::transport::Request::Stop => {
-                    self.rack
-                        .set_transport(acid_app::device::Transport::Stopped);
-                    let runtime = self.rack.song_runtime_arc();
-                    if runtime.source() == acid_app::song::PlaybackSource::Song {
-                        let tick = u64::from(runtime.compiled_snapshot().start_bar())
-                            * u64::from(acid_app::arrangement::TICKS_PER_BAR);
-                        runtime.request_seek(tick);
-                        runtime.publish_playhead(tick);
-                        runtime.set_finished(false);
-                    }
+                    panel_ui::transport::stop(&mut self.rack);
                 }
                 panel_ui::transport::Request::Panic => {
                     self.rack.panic();

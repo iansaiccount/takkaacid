@@ -773,7 +773,7 @@ git commit -m "docs: document the timeline tidy-up and retake the timeline scree
 
 ## Progress
 
-- Task 1: pending
+- Task 1: done — `ui::transport::stop` added; the deck `Request::Stop` arm and MIDI `requests.stop` both call it. Tests: `stop_keeps_the_song_playhead_and_a_second_stop_rewinds_to_the_loop_start`, `stop_rewinds_to_bar_zero_with_loop_off_and_clears_finished`, `stop_twice_in_pattern_source_never_seeks_the_song_playhead` in `tests/transport_live.rs` (18/18 in that binary). Gates: `cargo nextest run --workspace` 3335 passed, 1 skipped; `cargo clippy --workspace --all-targets -- -D warnings` clean; `cargo fmt --check` clean. One deviation from the plan's test snippet: the first arrangement is built with a struct literal to satisfy clippy's `field_reassign_with_default`.
 - Task 2: pending
 - Task 3: pending
 - Task 4: pending

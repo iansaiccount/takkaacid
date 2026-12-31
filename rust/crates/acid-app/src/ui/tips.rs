@@ -151,7 +151,7 @@ catalogue! {
     MixGlobalEq => Tip { title: "GLOBAL EQ", what: "The rack's tone, after every return and before the master fader, so it shapes the rooms and the echoes too: LOW, MID and HIGH as the track's, and ON to switch it off.", shortcut: None },
     MixMaster => Tip { title: "MIX MASTER", what: "The whole rack's output level, after every strip and every return and before the ceiling: drag up for louder, down for quieter.", shortcut: None },
     MixClip => Tip { title: "MIX CLIP", what: "The output went over full scale before the limiter. The lamp holds briefly after a clipped block.", shortcut: None },
-    Stop => Tip { title: "STOP", what: "Stops the transport and returns to the first step.", shortcut: None },
+    Stop => Tip { title: "STOP", what: "Stops the transport where it is. Press STOP again while stopped to return to the loop start when LOOP is on, or the song start when it is off.", shortcut: None },
     TempoDown => Tip { title: "TEMPO -", what: "One BPM slower.", shortcut: Some("shift+down arrow: one BPM slower") },
     TempoUp => Tip { title: "TEMPO +", what: "One BPM faster.", shortcut: Some("shift+up arrow: one BPM faster") },
     Learn => Tip { title: "LEARN", what: "Teaches a control to follow a controller: click LEARN, then a face or mixer control or a PERFORMANCE action row, then move a fader, turn a knob or press a button or pad. Click LEARN again or press Shift+L to cancel; Escape closes a card first.", shortcut: Some("shift+L: toggle the learn session") },

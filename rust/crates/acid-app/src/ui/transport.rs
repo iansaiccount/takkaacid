@@ -21,6 +21,7 @@ pub enum Request {
     Reverse(bool),
     /// Move this device a semitone, as a performance control.
     Transpose(i32),
+    /// Stop the clock in place; a second press while already stopped rewinds SONG to the loop start when LOOP is on, else bar zero.
     Stop,
     /// Stop everything immediately and silence all sound, including effect tails.
     Panic,
@@ -75,6 +76,29 @@ pub const NOTHING_TO_PAUSE: &str = "NOTHING TO PAUSE";
 /// stay here, beside the `Request` they answer. In the library rather than in `main` so the answer has a test.
 pub fn pause(rack: &mut crate::device::Rack) -> bool {
     rack.set_transport(crate::device::Transport::Paused)
+}
+
+/// Stop the clock in place; a second press while already stopped rewinds SONG to the loop start when LOOP is on, else bar
+/// zero. Answers whether it rewound.
+///
+/// **The one place a `STOP` writes.** The deck key, the row's STOP key and MIDI `STOP` all arrive here, so the panel and a
+/// learned pad cannot disagree about what one press means. Pattern source has no song playhead to rewind, so a second
+/// press there is a no-op.
+pub fn stop(rack: &mut crate::device::Rack) -> bool {
+    if rack.transport() != crate::device::Transport::Stopped {
+        rack.set_transport(crate::device::Transport::Stopped);
+        return false;
+    }
+    let runtime = rack.song_runtime_arc();
+    if runtime.source() == crate::song::PlaybackSource::Song {
+        let tick = u64::from(runtime.compiled_snapshot().start_bar())
+            * u64::from(crate::arrangement::TICKS_PER_BAR);
+        runtime.request_seek(tick);
+        runtime.publish_playhead(tick);
+        runtime.set_finished(false);
+        return true;
+    }
+    false
 }
 
 /// Move the device on the panel by `semitones`, clamped to an octave.
