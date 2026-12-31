@@ -183,7 +183,7 @@ Commit the task changes (including the plan Progress update from the child).
 - Produces: `KitVoiceDoc.group: Option<u8>` with `#[serde(default)]`, serialized as an integer (via
   `Some(...)`) directly after `mute` and before `file`; legacy `None` resolves in `read_kit`.
 
-- [ ] **Step 1: Write the failing persistence tests**
+- [x] **Step 1: Write the failing persistence tests**
 
 In `rust/crates/acid-app/tests/kits.rs`:
 - In `test_kit()`: set `kick.group = 3;` and `kit.voices[Drum::Snare.index()].group = 2;`.
@@ -206,12 +206,12 @@ fn a_kit_group_above_four_clamps_and_a_stored_group_round_trips() {
 }
 ```
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `cd rust && cargo nextest run -p acid-app --test kits`. Expected: compile failure for `group`
 field/test or the missing document field.
 
-- [ ] **Step 3: Implement the document field**
+- [x] **Step 3: Implement the document field**
 
 In `rust/crates/acid-app/src/persist.rs`:
 - Import `MAX_GROUP` beside `Drum`/`FilterKind` in the `acid_core::drums` use line.
@@ -230,11 +230,11 @@ In `rust/crates/acid-app/src/persist.rs`:
   `_` arm): `Drum::ClosedHat | Drum::OpenHat => 1`, every other variant `=> 0`; document it as the
   pre-groups kit's fixed hat choke.
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `cd rust && cargo nextest run -p acid-app --test kits`. All pass.
 
-- [ ] **Step 5: Run gates and commit**
+- [x] **Step 5: Run gates and commit**
 
 Run: `cd rust && cargo nextest run --workspace && cargo clippy --workspace --all-targets -- -D warnings && cargo fmt --check`.
 Commit with the Progress update.
@@ -443,7 +443,15 @@ Commit with the Progress update.
   `factory_kits_ship_the_hats_in_group_one`. Gates: nextest 3404 passed / 1 skipped, clippy clean, fmt clean.
   Rulings: the choke mechanism is unchanged (fade through release, muted voices still choke); `next_group` and
   `group_label` clamp; `legacy_group` is Task 2's.
-- Task 2 — pending
+- Task 2 — done. `persist::KitVoiceDoc` gained `#[serde(default)] pub group: Option<u8>` after `mute` and
+  before `file`; `write_folder` always writes `Some(kit.voices[slot].group)`, and `read_kit` clamps a stored
+  group to `MAX_GROUP` and resolves `None` through a full-match `legacy_group(drum)` (hats `1`, the other
+  fourteen variants `0`, no `_` arm). `tests/kits.rs`: `test_kit()` carries Kick 3 and Snare 2, the round trip
+  and document-order tests cover the field, `a_kit_written_by_hand_loads_its_own_wav` asserts the legacy hat
+  default with no `"group"` key and its comment now names `group` as the one optional field, and
+  `a_kit_group_above_four_clamps_and_a_stored_group_round_trips` clamps 9 to 4. Gates: nextest 3405 passed /
+  1 skipped, clippy clean, fmt clean. Ruling: `KitVoiceDoc.group` is `Option<u8>` so a missing key (legacy)
+  is distinguishable from an explicit `0` (Off); the JSON still carries a plain integer.
 - Task 3 — pending
 - Task 4 — pending
 - Review — pending

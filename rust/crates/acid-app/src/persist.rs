@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use acid_core::adsr::AmpEnvSettings;
 use acid_core::bank::PatternBank;
-use acid_core::drums::{Drum, FilterKind, Kit, default_kit};
+use acid_core::drums::{Drum, FilterKind, Kit, MAX_GROUP, default_kit};
 use acid_core::engine::{DEFAULT_TUNING_KNOB, DEFAULT_VOLUME_KNOB};
 use acid_core::fm::{PackedVoice, sysex};
 use acid_core::junior::PackedJuniorVoice;
@@ -3701,6 +3701,9 @@ pub fn free_kit_name(dir: &Path, wanted: &str) -> String {
 /// is the WAV's name in the kit's folder, `source` and `credit` say where the sample came from. The order is the document's
 /// contract, like [`SavedState`]'s — a rename or a reorder is a migration.
 ///
+/// `group` is the one field an older document may omit: `None` means it predates groups, and the reader resolves it through
+/// the legacy hat choke. The writer always writes `Some(...)`, so the JSON carries a plain integer.
+///
 /// `file` empty means the voice has no sample, which is a silent voice and not a missing file. `filter` is the catalogue
 /// index of a [`FilterKind`](acid_core::drums::FilterKind), the way [`Knobs::waveform`] is a waveform's index: the file
 /// stores the position in a catalogue whose order the code owns.
@@ -3715,6 +3718,8 @@ pub struct KitVoiceDoc {
     pub cutoff: f32,
     pub resonance: f32,
     pub mute: bool,
+    #[serde(default)]
+    pub group: Option<u8>,
     pub file: String,
     pub source: String,
     pub credit: String,
@@ -3837,6 +3842,7 @@ fn write_folder(
         cutoff: kit.voices[slot].cutoff,
         resonance: kit.voices[slot].resonance,
         mute: kit.voices[slot].mute,
+        group: Some(kit.voices[slot].group),
         file: String::new(),
         source: carried[slot].0.clone(),
         credit: carried[slot].1.clone(),
@@ -3914,6 +3920,10 @@ fn read_kit(folder: &Path, name: &str, rate: f32) -> Result<LoadedKit, KitError>
         voice.cutoff = entry.cutoff.clamp(0.0, 1.0);
         voice.resonance = entry.resonance.clamp(0.0, 1.0);
         voice.mute = entry.mute;
+        voice.group = entry
+            .group
+            .map(|group| group.min(MAX_GROUP))
+            .unwrap_or_else(|| legacy_group(drum));
 
         if entry.file.is_empty() {
             continue;
@@ -3948,6 +3958,28 @@ fn read_kit(folder: &Path, name: &str, rate: f32) -> Result<LoadedKit, KitError>
     }
 
     Ok(LoadedKit { kit, problems })
+}
+
+/// The group a document written before groups existed implies: the closed hat chokes the open hat, and every other voice
+/// is ungrouped. Written out in full so adding a [`Drum`] variant has to decide which side of that rule it falls on.
+fn legacy_group(drum: Drum) -> u8 {
+    match drum {
+        Drum::ClosedHat | Drum::OpenHat => 1,
+        Drum::Kick
+        | Drum::Snare
+        | Drum::Rim
+        | Drum::Clap
+        | Drum::LowTom
+        | Drum::MidTom
+        | Drum::HighTom
+        | Drum::Crash
+        | Drum::Ride
+        | Drum::Cowbell
+        | Drum::LowConga
+        | Drum::HighConga
+        | Drum::Clave
+        | Drum::Shaker => 0,
+    }
 }
 
 /// Write a kit into `<dir>/<kit.name>/`: one WAV per voice that has a sample, beside a `kit.json`.
