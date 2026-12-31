@@ -883,3 +883,9 @@ git commit -m "docs: document sampler banks and retake the sampler card screensh
   - Evidence: `cargo nextest run --workspace` 3400 passed / 1 skipped; `cargo clippy --workspace --all-targets -- -D
     warnings` clean; `cargo fmt --check` clean; `./docs/guide/check.sh` ok; `refresh.py --pool-only` twice
     reproducible; no app/Xvfb started. Commit: `fix(sampler): address branch review findings`.
+- Task 11 closeout: final gates rerun after review fixes — `cargo nextest run --workspace` 3400 passed / 1 skipped,
+    `cargo clippy --workspace --all-targets -- -D warnings` clean, `cargo fmt --check` clean, `./docs/guide/check.sh` ok;
+  no `takka-acid` or Xvfb left by this round. Branch pushed and PR opened:
+  <https://github.com/iansaiccount/takkaacid/pull/120> from `sampler-banks` against `main`. The player's ear check on
+  representative new-bank patches (GRAND PIANO registers, BASS AND LEAD split, CHOIR AAH loop, unpitched percussion/crazy
+  one-shot) is noted on the PR for human confirmation; all automated evidence is green.
