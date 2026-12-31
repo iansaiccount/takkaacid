@@ -430,6 +430,134 @@ Commit with the Progress update.
 
 ---
 
+### Task 5: Split the JUNIOR factory bank into instrument-type sections
+
+**Files:**
+- Modify: `rust/crates/acid-app/src/junior_banks.rs`
+- Modify: `docs/guide/src/31-the-junior.md`
+- Modify: `docs/guide/check.sh`
+- Test: `rust/crates/acid-app/src/junior_banks.rs` (unit tests),
+  `rust/crates/acid-app/tests/junior_banks.rs`, `rust/crates/acid-app/tests/junior_live.rs`
+
+**Interfaces:**
+- Produces: `FactorySection { key, title, voices }` catalogue in `junior_banks.rs`; section keys
+  `factory:bass`, `factory:brass`, `factory:keys`, `factory:plucked`, `factory:organ`, `factory:strings`,
+  `factory:winds`, `factory:percussion`, `factory:synth`, `factory:effects`; titles `Factory Bass`,
+  `Factory Brass`, `Factory Keys`, `Factory Plucked`, `Factory Organ`, `Factory Strings`,
+  `Factory Winds`, `Factory Percussion`, `Factory Synth & Pads`, `Factory Effects`.
+- Keeps `FACTORY_BANK = "factory"` as the legacy key accepted for old saved sessions (removed
+  `FACTORY_TITLE` if unused; update its test references).
+- `banks(imported)` returns `TakkaJunior`, the ten factory section banks in the order above, then
+  imported banks. `resolve` normalizes a legacy `factory` voice to its section key; wrong-section
+  identities do not resolve.
+
+- [ ] **Step 1: Add failing bank tests**
+
+In `rust/crates/acid-app/tests/junior_banks.rs`, update
+`the_starter_bank_is_first_and_the_factory_bank_follows` and add
+`the_factory_bank_is_split_into_instrument_sections_covering_all_128_presets`:
+
+- `banks(&[])` has 1 starter + 10 factory sections; first is `TakkaJunior` with key `junior`; the next
+  ten keys and titles are exactly the list above, in that order.
+- The ten sections together hold 128 distinct names, no duplicates (`HashSet`/sort+dedup length 128),
+  every section is non-empty, and every section has at most 24 voices (two pages of the 12-row card).
+- `Factory Bass` contains `"OW Bass"`, `Factory Brass` contains `"Trumpet"`, `Factory Winds` contains
+  `"Accordion"`, `Factory Percussion` contains `"Xylophone"`.
+- Legacy `JuniorVoice { bank: "factory", name: "Trumpet" }` `has_voice` is true; `resolve` returns
+  identity `{ bank: "factory:brass", name: "Trumpet" }` and patch named `"Trumpet"`.
+- `JuniorVoice { bank: "factory:brass", name: "Trumpet" }` resolves; the wrong-section identity
+  `{ bank: "factory:bass", name: "Trumpet" }` has `has_voice == false`.
+- Existing `the_starter_bank_is_first...` assertions for `voices[0] == "Accordion"` / `[127] ==
+  "Xylophone"` move to this coverage test (the flat factory list is gone).
+
+In `rust/crates/acid-app/src/junior_banks.rs` unit tests, update
+`the_banks_list_the_starter_then_the_bundled_factory_bank` and
+`the_factory_bank_resolves_to_a_named_patch` to the section list and to the normalized identity
+(`factory:brass` for `"Trumpet"`), while still asserting legacy `factory` resolves.
+
+In `rust/crates/acid-app/tests/junior_live.rs`:
+- Update `an_imported_junior_bank_plays_its_voice` to find the imported bank's menu slot from
+  `panel.patch_card.banks` instead of assuming index 2 (it is now after the ten factory sections).
+- Add `the_junior_factory_sections_fit_the_bank_menu_and_page_at_most_twice`:
+  - open the JUNIOR patch card through the heading (`run_on` warm-up, `click` heading);
+  - click the bank selector and paint; assert the painted text includes each of the ten section titles
+    (e.g. `Factory Bass`, `Factory Brass`, ... `Factory Effects`), and the bank menu has room for the
+    starter + ten sections;
+  - using `patch_card_rows(card_rect(common::panel(), scale_of()), scale_of()).visible()`, assert every
+    factory section needs `page_count(voices.len(), visible) <= 2` pages.
+
+- [ ] **Step 2: Run tests to verify they fail**
+
+Run: `cd rust && cargo nextest run -p acid-app --test junior_banks` and
+`cd rust && cargo nextest run -p acid-app --test junior_live`. Expected: FAIL because banks still have
+one `Factory` bank, and `Factory Bass`/section titles are missing.
+
+- [ ] **Step 3: Implement the factory sections**
+
+In `rust/crates/acid-app/src/junior_banks.rs`:
+- Replace the single `BuiltInJuniorBank`/`ParsedJuniorBank` list with the parsed 128-voice factory data
+  (`FACTORY_SYX`/`FACTORY_NAMES` or one `ParsedFactory` cached in `OnceLock`) and a
+  `FactorySection` catalogue (`key`, `title`, `voices: &'static [&'static str]`) with the ten sections
+  and exact members:
+  - **Factory Bass** (`factory:bass`): Bass Pluck; OW Bass; Synth Bass I (unison); Synth Bass II.
+  - **Factory Brass** (`factory:brass`): Brass; Brass & Strings; Brass Ensemble (A); Brass Ensemble (B);
+    Brass III; Brass Set 1; Brass Swell; Fanfare; Meow Brass; Piccolo Trumpet; Trumpet.
+  - **Factory Keys** (`factory:keys`): Chorus Funk; Clav (A); Clav (B); Dark Synth Piano;
+    E. Piano with Tremolo; Elect. Piano I; Elect. Piano II; Funky I; Funky II; Funky III; Harpsichord 1;
+    Harpsichord 2; Piano I; Piano II; Resonance Funk; Toy Rhodes.
+  - **Factory Plucked** (`factory:plucked`): Bright Pluck; Dark Pluck; Donald Pluck; Guitar; Koto; Lute;
+    Nylon Guitar; Pizzicato; Pluck Sweep; Surf's Up.
+  - **Factory Organ** (`factory:organ`): Brassy Organ; Calliope; Combo Organ; Frontier Organ; Organ 1;
+    Organ 2; Organ Bell; Organ I; Organ II; Owgan; Reedy Organ.
+  - **Factory Strings** (`factory:strings`): Cello; High Strings (A); High Strings (B); Low Dark Strings;
+    Moving Strings; String III; Strings; Violin; Violin (high).
+  - **Factory Winds** (`factory:winds`): Accordion; Bass clarinet; Bassoon; Clarinet; English Horn;
+    Flute / Horn; Flutes; Piccolo; Recorder; Sharp Reed.
+  - **Factory Percussion** (`factory:percussion`): Celeste* (1 oct.up); Chorus Bell 2; Chorus Vibes;
+    Chorused Bell; Clock Chimes* (1 oct. up); Drum Booms* (1 oct. down); Gong (play low chords);
+    Hand Claps; High Bells; Melodic Taps; Perc. Pluck; Ping Bell; Pluck Bell; Shaker;
+    Snare Drum (unison); Space Chimes; Steel Drums; Timpani (unison); Tom Toms (unison); Xylophone.
+  - **Factory Synth & Pads** (`factory:synth`): Caverns; Choir; Dark Ensemble; Ethereal; Forbidden Planet;
+    Lead I; Lead II; Lead III; Orchestral Pad; Phase Ensemble; Repeater; Rocket Men (A); Rocket Men (B);
+    Sustainer; Synth Pad; Tomita.
+  - **Factory Effects** (`factory:effects`): Auto Release Noise Sweep; Blizzard; Contact Wah; Dust Storm;
+    FX Rise 1; FX Rise 2; FX Sweep; FX Sweep 1; Froggy; Glassy Wah; Going Up; Helicopter; Noise Sweep;
+    Noise Sweep 2; Resonant Rise; Rolling Wah; Sweep I; Sweep II; Thud Wah; Thunder; Wah Release.
+- On parse, assert the section catalogue covers every parsed factory name exactly once (128 unique
+  names across the sections) and keep the existing provenance comments (`original data authored for
+  takka-acid`, Roland Juno-106 factory preset bank, `junior_banks/CREDITS.md`, `not CC0`).
+- `banks(imported)`: push `TakkaJunior`, then one `PatchBank` per section in order, then imported
+  banks. Remove `FACTORY_TITLE` if nothing uses it (update tests). Keep
+  `pub const FACTORY_BANK: &str = "factory"` documented as the legacy key.
+- Identity/patch:
+  - `find_identity`: for `want.bank == FACTORY_BANK`, accept any name in the section catalogue and
+    return the normalized `JuniorVoice { bank: section.key, name }`; for a section key, accept only
+    names belonging to that section; imported user banks unchanged.
+  - `patch_for`: accept legacy `FACTORY_BANK` or any section key, find the name's index in the parsed
+    128 factory voices, build the patch and set `patch.name`; imported unchanged.
+
+In `docs/guide/src/31-the-junior.md`: explain the factory bank is split into ten `Factory ...`
+instrument sections (list the section names), each one or two pages, with all 128 presets still there
+(`Accordion` in `Factory Winds`, `Xylophone` in `Factory Percussion`); imported banks follow the
+sections. Update `docs/guide/check.sh` JUNIOR pins to keep existing facts and add the section facts
+(ten sections / one-or-two pages / section titles). Do not touch the JUNIOR face or screenshots.
+
+- [ ] **Step 4: Run tests to verify they pass**
+
+Run: `cd rust && cargo nextest run -p acid-app --test junior_banks`,
+`cd rust && cargo nextest run -p acid-app --test junior_live`, and
+`cd rust && cargo nextest run -p acid-app --lib junior_banks`. All pass. Run
+`./docs/guide/check.sh` and confirm `guide: ok`.
+
+- [ ] **Step 5: Run gates and commit**
+
+Run from the repo root: `./docs/guide/check.sh`, and
+`cd rust && cargo nextest run --workspace && cargo clippy --workspace --all-targets -- -D warnings && cargo fmt --check`.
+Update the `## Progress` section with the Task 5 line and check off Task 5's checkboxes. Commit all
+Task 5 changes on the branch. Stop after Task 5.
+
+---
+
 ## Progress
 
 - Task 1 — done. `acid_core::drums` gained `GROUP_LABELS`/`MAX_GROUP`/`group_label`/`next_group`
@@ -482,4 +610,5 @@ Commit with the Progress update.
   `print_rects` example was deleted, the app and Xvfb were killed by exact PID, and `pgrep` showed no process of this
   task (only the pre-existing release instance). Ruling: crop `1896x525+32+453` follows the current grid geometry
   rather than the plan's stale `574/466`, whose top edge sits inside row 0 and would clip the group button.
+- Task 5 — pending
 - Review — pending
