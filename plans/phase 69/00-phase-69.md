@@ -47,4 +47,4 @@ Phase plans:
 - [`13-docs-and-screenshots.md`](13-docs-and-screenshots.md) — guide/README/EAR_TESTING/check pins and retaken screenshots
 - [`14-split-demo-songs.md`](14-split-demo-songs.md) — split the 38k-line `demo.rs` into per-song files plus a shared authoring library and co-located tests
 
-Take [`14-split-demo-songs.md`](14-split-demo-songs.md) next.
+**State:** complete — implemented, reviewed and open in [PR #118](https://github.com/iansaiccount/takkaacid/pull/118).
