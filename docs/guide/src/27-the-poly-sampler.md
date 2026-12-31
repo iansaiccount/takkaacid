@@ -15,8 +15,10 @@ same stem lands beside as `-2`. The edit card's `NORM STD` and `NORM MAX` keys r
 
 Everything about the sound is the sampler's: the six tone dials, the one row of three effect boxes beneath them (`ADSR` first, then `LFO1` and `LFO2`; the `ADSR` box has `ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`), the `ZONE` selector, each LFO box effect-style with its shape and destination keys on the left under the heading, `RATE`, `DEPTH` and `RETRIG` dials across the middle and an `ON`/`OFF` switch on the right, the boxes' destination routes (seven on LFO 2; `LFO 2` on LFO 1 only, moving LFO 2's rate from LFO 1), the patch box and edit
 card (including the two-column sample browser behind `NEW PATCH FROM A SAMPLE` and the patch card's headphone audition button;
-this `PATCH` card keeps its own layout and row count, without the shared synth and break patch card's `search` filter row),
-the performance row, the mixer strip, the effects and the device card all work identically. Its `RANDOM` box carries its
+the `PATCH` card is the same shared bank card as the sampler's, with its `BANK:` selector, `search` filter row, `PREV`/`NEXT`
+paging and `CLOSE`, the same bank list — `TakkaSampler`, `Acoustic`, `Electronic`, `Vocal`, `Orchestral`, `Percussion`,
+`Crazy` and `Your Patches` when you have patches — the pencil on every row and the `NEW PATCH FROM A SAMPLE` import key), the performance row, the
+mixer strip, the effects and the device card all work identically. Its `RANDOM` box carries its
 own per-device `DENSITY` and `SCALE` (launching on `50%` and `CHROM`) and a `MONO`/`POLY` mode key at the bottom-left
 under the heading: `POLY` (unlit, the default) writes chord progressions and `MONO` (lit) writes single-note lead lines;
 the mode key is saved with the device, learnable as the device-scoped `ROLL MODE` toggle, and a session written before it existed opens on

@@ -81,9 +81,10 @@ RE-PLAYER's sample name (`NO SAMPLE`), the CHOPPER's break name (`NO BREAK`) or,
 current kit name — and a BARS-style **transpose selector** at the right on every face: two stacked arrow keys beside a
 recessed well showing the signed semitone count (`+0`, `-2`, …) and `TR`. Its arrows step this device's transpose a
 semitone up or down and are learnable as the transpose up/down targets. On `ACID` there is no heading, so only the selector
-sits there. The shared synth and break patch card that a heading opens carries a `search` filter field above its voice list
-and bank menu, with `PREV`/`NEXT` and `PAGE n / m` paging; the `SAMPLER` and `POLYSAMPLER` `PATCH` card keeps its own
-layout ([`05-the-three-cards`](05-the-three-cards.md)). The bottom row carries the face's own keys in equal cells: `STRETCH` and `QUALITY` on `SAMPLER`, `POLYSAMPLER` and `CHOPPER`; `REPITCH`, `RESTART`, `STRETCH` and
+sits there. The shared patch and break card that a heading opens carries a `search` filter field above its voice list
+and bank menu, with `PREV`/`NEXT` and `PAGE n / m` paging; the `SAMPLER` and `POLYSAMPLER` `PATCH` card is that same card, with
+its banks, the audition headphone, the pencil on every row and the `NEW PATCH FROM A SAMPLE` import key
+([`05-the-three-cards`](05-the-three-cards.md)). The bottom row carries the face's own keys in equal cells: `STRETCH` and `QUALITY` on `SAMPLER`, `POLYSAMPLER` and `CHOPPER`; `REPITCH`, `RESTART`, `STRETCH` and
 `QUALITY` on `RE-PLAYER`; nothing on `FM`, `JUNIOR`, `TEXZY`, `CEAZY`, `CORGY`, `ACID` and `DRUMS`. On the pitched sample players the stretch key starts
 dark, reading `TAPE` while off and `STRETCH` while lit; on the `CHOPPER` the mode key reads `SPEED` while off and `STRETCH`
 while lit. The `QUALITY` key is face-only and not learnable. On `DRUMS` the kit picker opens the kit browser and is not

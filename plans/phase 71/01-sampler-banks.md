@@ -813,3 +813,27 @@ git commit -m "docs: document sampler banks and retake the sampler card screensh
   Evidence: focused `sampler_banks`/`sampler_patches`/`pitch`/crazy tests passed, full `cargo nextest run --workspace`
   (3385 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings` clean, `cargo fmt --check` clean. Commit:
   `feat(sampler): add Crazy bank and complete sampler bank catalogue`.
+- Task 10: updated the guide for the shared sampler bank card and the two follow-ups. `26-the-sampler.md` now describes
+  the `BANK:` selector with `TakkaSampler`, `Acoustic`, `Electronic`, `Vocal`, `Orchestral`, `Percussion`, `Crazy` and
+  `Your Patches` (when you have patches), 112 patches across the seven factory banks, the shared `search` filter row,
+  `NEW PATCH FROM A SAMPLE`, the audition headphone and the pencil on every row; the six-bank summary and multisample/split
+  examples (`GRAND PIANO`, `BASS AND LEAD`, `CHOIR SPLIT`); 140 recordings from seven CC0 collections with
+  `kits/CREDITS.md` and the one-shot 1 ms/120 ms fades plus the 2 ms sample-voice de-click floor; and the factory-pencil
+  copy flow (temporary copy suggested as `NAME (2)`, rename field focused on that name before `SAVE`, `CANCEL`/`DELETE PATCH`
+  discarding it, factory patches immutable). `27-the-poly-sampler.md`, `04-the-face.md`, `05-the-three-cards.md`,
+  `12-songs-and-demos.md`, `20-reference.md` and `28-the-fm-machine.md` no longer claim the sampler card has its own
+  layout without a filter, and state that the sampler/PolySampler `PATCH` cards use the shared card; `20-reference.md` also
+  documents the pencil on every row and the factory-copy flow. `docs/guide/check.sh` replaced the old own-layout/no-filter
+  pins and the stale "Eight instruments across twenty-nine recordings" count with pins for the bank titles/counts, CC0,
+  `kits/CREDITS.md`, `GRAND PIANO`, `BASS AND LEAD`, `CHOIR SPLIT`, the shared `search` filter, `Your Patches`,
+  `NEW PATCH FROM A SAMPLE`, `AUDITION`, the pencil on every row, the copy/rename-before-SAVE wording and the fade/de-click
+  facts, plus gone guards for the retired sampler-own-layout/no-pencil claims. Retook `docs/guide/src/img/sampler-card.png`
+  on fresh `Xvfb :701` (`getdisplaygeometry` `2000 1400`, window `1960x1340`, fresh
+  `TAKKA_ACID_DATA_DIR=/tmp/takka-guide-71-samplercard` holding `patches/SAMPLER/GUIDE PAD`): `+` at 1898,104, picker
+  `SAMPLER` at 980,520, five seconds, patch heading at 336,1054, bank selector at 725,196, pointer parked at 1990,1390,
+  `import -window` uncropped; it shows the shared `PATCH` card with the bank menu open listing all seven factory banks plus
+  `Your Patches`, the `search` field, `BANK: TakkaSampler`, the audition headphone, `NEW PATCH FROM A SAMPLE` and the pager. The
+  `img/README.md` row and session note record the state, drive and click rects; the debug app and `Xvfb :701` were killed by
+  exact PID and `pgrep` printed no `takka-acid` or `Xvfb`. Evidence: `./docs/guide/check.sh` passed; `cargo nextest run
+  --workspace` 3395 passed / 1 skipped; `cargo clippy --workspace --all-targets -- -D warnings` clean; `cargo fmt --check`
+  clean. Commit: `docs: document sampler banks and retake the sampler card screenshot`.

@@ -70,9 +70,9 @@ list, and `NOTHING MATCHES` is drawn in the voice area or in the bank menu when 
 the filter row, so the field stays usable while the menu is open; the menu pages its filtered titles with `PREV`/`NEXT`, a
 `PAGE n / m` readout and the wheel over it — the twenty-one built-ins already overflow it. The voice list pages with `PREV`
 and `NEXT`, the `PAGE n / m` readout says where you are, and the wheel scrolls a row at a time. Choosing a voice asks the
-rack for that bank's voice; the playing voice is lit. The JUNIOR, TEXZY, CEAZY and CORGY patch cards and the CHOPPER's
-`BREAK BANKS` picker share this filter, its paging and its empty state; the `SAMPLER` and `POLYSAMPLER` `PATCH` card keeps
-its own layout without one. The eight factory ROM banks and the twelve VRC cartridge banks are CC0 1.0 Universal data
+rack for that bank's voice; the playing voice is lit. The sampler and PolySampler `PATCH` cards, the JUNIOR, TEXZY, CEAZY and
+CORGY patch cards and the CHOPPER's `BREAK BANKS` picker share this filter, its paging and its empty state; the eight factory ROM
+banks and the twelve VRC cartridge banks are CC0 1.0 Universal data
 from [Yamaha Black Boxes](https://yamahablackboxes.com/); the VRC banks are standard DX7-format files, so they load through
 the same parser as the ROMs. Their hashes and provenance are in `rust/crates/acid-app/fm_banks/CREDITS.md`.
 
