@@ -646,5 +646,22 @@ git commit -m "docs(guide): document the fifteen factory drum kits"
   records the retake, recipe and no crop. The app, `Xvfb :730` were killed by exact PID and `pgrep -x takka-acid` and
   `pgrep -a Xvfb` printed nothing. `./docs/guide/check.sh` passed; gates from `rust/` all green: nextest 3432 passed /
   1 skipped, clippy clean, `cargo fmt --check` clean. Committed as `docs(guide): document the fifteen factory drum kits`.
-- Review — pending read-only PR reviewer against this plan, the design, and the branch diff; findings applied by the
-  executor and recorded here before the PR.
+- Review — PR reviewer findings applied in one fix commit. P1: `oddity_kit::finish`'s fade-out ramp was reversed
+  (`0.5 + 0.5*cos(pi*t)` while iterating back from the last sample), leaving the tail at full level instead of decaying to
+  zero; changed to `0.5 - 0.5*cos(pi*t)`, added the unit test `every_voice_starts_and_ends_near_zero` (first and last
+  sample within 0.01 of zero for all sixteen voices), regenerated all 16 `kits/oddity/*.wav` via the example (5 files
+  changed bytes; the others' tails were already silent), and kept `the_native_oddity_wavs_match_the_generator` passing.
+  P1: README updated from the retired "three ship" lines to the fifteen-kit roster and fetched-CC0/self-authored-Oddity
+  provenance, and `docs/guide/check.sh` gained README positive and gone guards for those phrases. P2: `tests/kits.rs`
+  now pins the factory count to exactly 15, asserts the longest decoded `Vox` voice is longer than 0.6 s (with the
+  existing ≤ 3.0 s check), and the native equality comment states the 2 LSB (`2.0 / 32768.0`) tolerance and records that
+  it was not measured on another architecture; stale "two megabytes" comments in `src/main.rs`, `src/ui/mod.rs` and
+  `tests/mixer.rs` now refer to the kit's WAVs without a stale number. P2: the "all CC0" wording is scoped in README,
+  `docs/guide/src/22-the-drum-machine.md` and `docs/guide/src/19-a-devices-card.md` to fetched samples being CC0 with
+  `Oddity` self-authored synthesis; the matching `check.sh` pin was updated and a gone guard added against the
+  unscoped claim. Ruling: the existing `808`/`909`/`acoustic` byte identity remains a one-time `git diff --exit-code`
+  gate from the refresh plan, not a permanent test, and the 2 LSB native tolerance is recorded as unmeasured on another
+  architecture rather than tightened. Also added `try`/`except OSError` failure-path guards in `refresh.py` for the five
+  file/cache calls the automated lens checker flagged (no generated-output change). Gates: `cargo nextest run --workspace`
+  3433 passed / 1 skipped, clippy clean, `cargo fmt --check` clean, `./docs/guide/check.sh` ok. Committed as one fix
+  commit on `phase-73-drum-kits`.

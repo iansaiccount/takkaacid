@@ -80,8 +80,8 @@ kit whose samples will not read still lands: the voices that failed are silent, 
 putting the right WAV in the folder under that name, then loading the kit again, is the whole repair.
 
 A kit is a folder holding one WAV per sampled voice and a `kit.json` that names them, so it can be copied, edited by hand and handed
-to someone else. `kits/CREDITS.md` in this repository records where every sample in the factory kits came from, and that
-they are all CC0; `Oddity` is self-authored synthesis rather than a recording.
+to someone else. `kits/CREDITS.md` in this repository records where every fetched sample in the factory kits came from,
+and that the fetched samples are all CC0; `Oddity` is self-authored synthesis rather than a recording.
 
 ## Removing a device
 

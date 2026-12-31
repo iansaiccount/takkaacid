@@ -727,7 +727,11 @@ fn factory_kits_are_the_factory_catalogue_of_sixteen_audible_voices() {
         names.len(),
         "every factory name has a compiled-in kit"
     );
-    assert!(kits.len() >= 10, "the expanded catalogue ships many kits");
+    assert_eq!(
+        kits.len(),
+        15,
+        "the approved factory catalogue ships fifteen kits"
+    );
     let mut sorted = names.clone();
     sorted.sort();
     assert_eq!(
@@ -781,6 +785,18 @@ fn factory_kits_are_the_factory_catalogue_of_sixteen_audible_voices() {
                 voice.sample.iter().all(|value| value.is_finite()),
                 "{}: {drum:?} carries a sample that is not a number",
                 kit.name
+            );
+        }
+        if kit.name == "Vox" {
+            let longest = kit
+                .voices
+                .iter()
+                .map(|voice| voice.sample.len())
+                .max()
+                .unwrap_or(0);
+            assert!(
+                longest > (0.6 * rate) as usize,
+                "Vox: the longest voice is only {longest} samples, so the 3.0 s exception would be untested"
             );
         }
         // A kit whose voices are all the same number is a bug the checks above cannot see.
@@ -1126,8 +1142,8 @@ fn factory_kits_ship_the_hats_in_group_one() {
 #[test]
 fn the_native_oddity_wavs_match_the_generator() {
     // `Oddity` is the one kit whose WAVs are produced in this repository rather than fetched by `refresh.py`: the
-    // committed files must be exactly what `oddity_kit::voices` renders, within the one-LSB difference between
-    // `encode` (scaling by `i16::MAX`) and `decode` (scaling by 32768).
+    // committed files must be exactly what `oddity_kit::voices` renders, within 2 LSB (`2.0 / 32768.0`) for the
+    // 16-bit encode/decode rounding; that tolerance has not been measured on another architecture.
     let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("kits")
         .join("oddity");

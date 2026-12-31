@@ -88,7 +88,7 @@ fn finish(mut samples: Vec<f32>) -> Vec<f32> {
     let fade_out = ((FADE_OUT_SECONDS * RATE) as usize).min(len);
     for index in 0..fade_out {
         let t = index as f32 / fade_out as f32;
-        let gain = 0.5 + 0.5 * (std::f32::consts::PI * t).cos();
+        let gain = 0.5 - 0.5 * (std::f32::consts::PI * t).cos();
         samples[len - 1 - index] *= gain;
     }
     samples
@@ -626,6 +626,22 @@ mod tests {
     #[test]
     fn voices_are_deterministic() {
         assert_eq!(voices(), voices());
+    }
+
+    #[test]
+    fn every_voice_starts_and_ends_near_zero() {
+        for (drum, voice) in Drum::ALL.iter().zip(voices().iter()) {
+            let first = voice.first().copied().unwrap();
+            let last = voice.last().copied().unwrap();
+            assert!(
+                first.abs() < 0.01,
+                "{drum:?} starts at {first}, which would click",
+            );
+            assert!(
+                last.abs() < 0.01,
+                "{drum:?} ends at {last}, which would click",
+            );
+        }
     }
 
     #[test]

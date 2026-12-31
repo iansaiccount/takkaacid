@@ -2218,7 +2218,7 @@ impl TakkaApp {
     /// by number.
     ///
     /// A kit is two things on disk — a name in the save file and a folder of samples — so a save writes the folder only when
-    /// the kit changed. Rewriting two megabytes of WAV on every autosave tick is not a save, it is a disk burner; the name is
+    /// the kit changed. Rewriting the kit's WAVs on every autosave tick is not a save, it is a disk burner; the name is
     /// written every time, because it is part of the document.
     ///
     /// The **edited** device is not always the selected one: a player can turn a dial on the second drum machine, click back to

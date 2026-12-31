@@ -510,8 +510,11 @@ def fetch_roda(path, cache):
             raise SystemExit(f"roda.zip has no member {path}") from None
     if not data:
         raise SystemExit(f"empty sample in roda.zip: {path}")
-    with open(local, "wb") as handle:
-        handle.write(data)
+    try:
+        with open(local, "wb") as handle:
+            handle.write(data)
+    except OSError as error:
+        raise SystemExit(f"could not write {local}: {error}") from None
     return local
 
 
@@ -1345,7 +1348,10 @@ def main():
     parser.add_argument("--cache", default=os.path.join(tempfile.gettempdir(), "takka-kits"),
                         help="where the downloads are kept between runs")
     args = parser.parse_args()
-    os.makedirs(args.cache, exist_ok=True)
+    try:
+        os.makedirs(args.cache, exist_ok=True)
+    except OSError as error:
+        raise SystemExit(f"cannot create cache folder {args.cache}: {error}") from None
 
     if args.probe:
         source, path = args.probe
@@ -1378,7 +1384,10 @@ def main():
         for kit, voices in KITS.items():
             folder = os.path.join(OUT, kit)
             if not args.measure_only:
-                os.makedirs(folder, exist_ok=True)
+                try:
+                    os.makedirs(folder, exist_ok=True)
+                except OSError as error:
+                    raise SystemExit(f"cannot create kit folder {folder}: {error}") from None
             for voice, (source, path, what) in zip(VOICES, voices, strict=True):
                 if source == "pool":
                     source, path, _ = pool_row(path)
@@ -1392,7 +1401,10 @@ def main():
     pool = {}
     folder = os.path.join(OUT, SAMPLES)
     if not args.measure_only:
-        os.makedirs(folder, exist_ok=True)
+        try:
+            os.makedirs(folder, exist_ok=True)
+        except OSError as error:
+            raise SystemExit(f"cannot create pool folder {folder}: {error}") from None
     for name, source, path, root_hz, what, seconds, looped, pitched in POOL:
         shaped = pool_shape(samples_of(fetch(source, path, args.cache), POOL_RATE),
                             seconds, looped, root_hz)
@@ -1427,8 +1439,12 @@ def main():
 
     if args.measure_only:
         return
-    with open(os.path.join(OUT, "CREDITS.md"), "w") as handle:
-        handle.write(credits(manifest) + "\n")
+    credits_path = os.path.join(OUT, "CREDITS.md")
+    try:
+        with open(credits_path, "w") as handle:
+            handle.write(credits(manifest) + "\n")
+    except OSError as error:
+        raise SystemExit(f"cannot write {credits_path}: {error}") from None
     total = sum(os.path.getsize(os.path.join(OUT, kit, voice + ".wav"))
                 for kit in KITS for voice in VOICES)
     total += sum(os.path.getsize(os.path.join(OUT, SAMPLES, name + ".wav")) for name, *_ in POOL)
