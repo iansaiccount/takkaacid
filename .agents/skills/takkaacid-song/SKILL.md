@@ -106,6 +106,12 @@ keep one mapping per question. Any `pub fn` you add needs a caller (tests count)
 - Build the form as a per-bar table of `Option<usize>` bank slots and place it with linked
   `ClipRef::Bank` placements (`Arrangement`, `Placement`, `place_form`). Leave intro/turnaround
   space deliberately; a full song has its section map visible in code comments.
+- **Harmonic lanes change chords together every bar.** When a song has multiple chord-playing
+  lanes (pad, arp, organ, etc.), changing a chord progression or a lane's form means updating all
+  harmonic lanes and verifying per-bar pitch-class alignment across every lane that is playing.
+  Forms can use different segment durations or cycles, so check the resulting per-bar chord, not
+  just the bank order. A lane that holds or cycles a chord on a different bar grid than the others
+  will sound out of key even when every pattern's notes are diatonic.
 - Add song automation lanes on `Arrangement` (`rack_automation` for `AutomationTarget::Master`,
   track `automation` for device volume/send/knob targets) with points at absolute ticks
   (`bar * TICKS_PER_BAR`), enabled, non-empty and sorted inside the song range.

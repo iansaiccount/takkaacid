@@ -1885,7 +1885,8 @@ fn feeling_love() -> Demo {
     arp_segments.extend(cycle(&[4, 5, 6, 7], 2)); // Build 1
     arp_segments.extend(cycle(&[4, 5, 6, 7], 2)); // Chorus 1 first half
     arp_segments.extend(cycle(&[12, 13, 14, 15], 2)); // Chorus 1 second half
-    arp_segments.extend(cycle(&[0, 4, 1, 5, 2, 6, 3, 7], 2)); // Verse 2
+    arp_segments.extend(cycle(&[0, 1, 2, 3], 2)); // Verse 2 first half
+    arp_segments.extend(cycle(&[4, 5, 6, 7], 2)); // Verse 2 second half
     arp_segments.extend([(Some(0), 2), (Some(1), 2), (Some(2), 2), (Some(3), 2)]); // Breakdown 1
     arp_segments.extend([(Some(4), 2), (Some(5), 2), (Some(6), 2), (Some(7), 2)]); // Build 2
     arp_segments.extend(cycle(&[12, 13, 14, 15], 2)); // Chorus 2 first half
@@ -1909,12 +1910,12 @@ fn feeling_love() -> Demo {
     let arp_form = form(&arp_segments);
     let mut organ_segments: Vec<(Option<usize>, usize)> = vec![(None, 8)];
     organ_segments.extend(cycle(&[0, 1, 2, 3], 4)); // Verse 1
-    organ_segments.extend([(Some(4), 2), (Some(5), 2), (Some(6), 2), (Some(7), 2)]); // Build 1
+    organ_segments.extend(cycle(&[4, 5, 6, 7], 2)); // Build 1
     organ_segments.extend(cycle(&[8, 9, 10, 11], 4)); // Chorus 1
     organ_segments.extend(cycle(&[0, 1, 2, 3], 2)); // Verse 2 first half
     organ_segments.extend(cycle(&[8, 9, 10, 11], 2)); // Verse 2 second half
     organ_segments.extend([(Some(4), 2), (Some(5), 2), (Some(6), 2), (Some(7), 2)]); // Breakdown 1
-    organ_segments.extend(cycle(&[8, 9, 10, 11], 2)); // Build 2
+    organ_segments.extend([(Some(8), 2), (Some(9), 2), (Some(10), 2), (Some(11), 2)]); // Build 2
     organ_segments.extend(cycle(&[4, 5, 6, 7], 4)); // Chorus 2
     organ_segments.extend([(Some(12), 2), (Some(13), 2), (Some(14), 2), (Some(15), 2)]); // Breakdown 2
     organ_segments.extend(cycle(&[8, 9, 10, 11], 4)); // Instrumental bridge
@@ -1925,7 +1926,8 @@ fn feeling_love() -> Demo {
         (Some(9), 1),
         (Some(10), 1),
         (Some(11), 1),
-        (Some(12), 2),
+        (Some(12), 1),
+        (Some(13), 1),
         (Some(4), 2),
     ]); // Outro / Ending
     let organ_form = form(&organ_segments);
@@ -16875,6 +16877,78 @@ mod tests {
             drums.iter().any(|step| step.is_hit(Drum::Crash)),
             "the final bar has no crash"
         );
+    }
+
+    #[test]
+    fn feeling_love_harmonic_lanes_agree_every_bar() {
+        let demo = &songs()[7];
+        let chord_set = |pitches: &[Pitch]| {
+            pitches
+                .iter()
+                .fold(0u16, |set, pitch| set | (1u16 << (pitch.semitones() % 12)))
+        };
+        let cm7 = chord_set(&[Pitch::C, Pitch::DSharp, Pitch::G, Pitch::ASharp]);
+        let fm7 = chord_set(&[Pitch::F, Pitch::GSharp, Pitch::C, Pitch::DSharp]);
+        let bb7 = chord_set(&[Pitch::ASharp, Pitch::D, Pitch::F, Pitch::GSharp]);
+        let eb = chord_set(&[Pitch::DSharp, Pitch::G, Pitch::ASharp, Pitch::D]);
+        let placed = |device: usize, bar: u32| -> Option<u16> {
+            let (_, placement) = demo.state.arrangement.placement_at(device, bar)?;
+            let ClipRef::Bank(id) = placement.clip else {
+                panic!("Feeling Love uses linked bank placements");
+            };
+            let slot = PatternBank::index_of(id);
+            let device_data = demo
+                .state
+                .devices
+                .iter()
+                .find(|candidate| candidate.number == device)
+                .expect("a placement names a live device");
+            let pattern = *device_data.bank.get(slot);
+            let set = pattern.notes().fold(0u16, |set, note| {
+                set | (1u16 << (note.pitch.semitones() % 12))
+            });
+            assert!(
+                set != 0,
+                "device {device} bar {bar} plays no harmonic pitch classes"
+            );
+            Some(set)
+        };
+
+        let mut seen = Vec::new();
+        for bar in 0..160u32 {
+            let (Some(strings), Some(arp), Some(organ)) =
+                (placed(3, bar), placed(4, bar), placed(5, bar))
+            else {
+                continue;
+            };
+            assert_eq!(
+                strings, arp,
+                "bar {bar}: strings and arp disagree on the chord"
+            );
+            assert_eq!(
+                strings, organ,
+                "bar {bar}: strings and organ disagree on the chord"
+            );
+            if !seen.contains(&strings) {
+                seen.push(strings);
+            }
+        }
+        seen.sort_unstable();
+        let mut expected = vec![cm7, fm7, bb7, eb];
+        expected.sort_unstable();
+        assert_eq!(
+            seen, expected,
+            "the harmonic lanes must cycle through Cm7, Fm7, Bb7 and Eb"
+        );
+        for bar in 158..160 {
+            for device in [3, 4, 5] {
+                assert_eq!(
+                    placed(device, bar),
+                    Some(cm7),
+                    "device {device} bar {bar} must resolve to Cm7"
+                );
+            }
+        }
     }
 
     #[test]

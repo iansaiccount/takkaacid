@@ -51,7 +51,7 @@ Feeling Love render test still passes below the limiter ceiling.
 
 ## Tasks
 
-1. Fix the four form misalignments in `feeling_love()`, add the regression test, update the song-authoring skill
+1. [x] Fix the four form misalignments in `feeling_love()`, add the regression test, update the song-authoring skill
    with the "all harmonic lanes must change chords together every bar" rule, run gates, record Progress and commit.
 
 ## Non-goals
@@ -62,4 +62,14 @@ Feeling Love render test still passes below the limiter ceiling.
 
 ## Progress
 
-- [ ] Root cause identified (harmonic lane form misalignment); fix and test pending.
+- [x] Root cause identified (harmonic lane form misalignment); fix, test and gates done.
+  - Applied: Build 1 organ -> `cycle(&[4, 5, 6, 7], 2)`; Verse 2 arp -> `cycle(&[0, 1, 2, 3], 2)` then
+    `cycle(&[4, 5, 6, 7], 2)`; Build 2 organ -> `[(8, 2), (9, 2), (10, 2), (11, 2)]`.
+  - Outro organ correction: the plan's literal `(Some(5), 2)` for bars 156–157 put Fm7 on both bars while
+    strings and arp play Cm7 then Fm7, so the regression test failed at bar 156. Ruled by the supervisor:
+    use `(Some(12), 1), (Some(13), 1)` (Cm7 swell then Fm7 swell) with `(Some(4), 2)` for bars 158–159 Cm7.
+  - Added `feeling_love_harmonic_lanes_agree_every_bar` (per-bar pitch-class equality on devices 3/4/5,
+    all four chord sets present, bars 158–159 Cm7).
+  - Updated `.agents/skills/takkaacid-song/SKILL.md` with the harmonic-lane alignment rule.
+  - Gates: `cargo nextest run --workspace` (3261 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings`,
+    `cargo fmt --check`, `./docs/guide/check.sh` all green.
