@@ -569,6 +569,9 @@ pub fn patch_card(
         crate::patch::PatchAnswer::Play { bank, name } => {
             CardAnswer::Play(ceazy_banks::CeazyVoice { bank, name })
         }
+        crate::patch::PatchAnswer::Edit { .. } => {
+            unreachable!("the CEAZY card passes no editable rows")
+        }
         crate::patch::PatchAnswer::Import => CardAnswer::ImportSysex,
     })
 }

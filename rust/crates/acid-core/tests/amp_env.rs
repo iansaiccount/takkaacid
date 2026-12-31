@@ -121,6 +121,47 @@ fn amp_env_mapping_matches_legacy_and_neutral_launch() {
 }
 
 #[test]
+fn zero_attack_and_release_on_a_sample_voice_still_declick() {
+    // A 440 Hz sine sample voice at velocity 1.0: zero attack must not jump to full level in one
+    // sample. The sine starts at zero and reaches its first peak near sample 27, where a 2 ms
+    // ramp is below a third of its settled level; a zero-time attack steps it to full instead.
+    let mut machine = SamplerMachine::new(SR, Arc::new(whole_patch()));
+    machine.set_params(open_tone(), [flat(), flat()], 0);
+    machine.set_amp_env(AmpEnvSettings {
+        attack: 0.0,
+        decay: 0.0,
+        sustain: 1.0,
+        release: 0.0,
+    });
+    machine.note_on(C3, 1.0);
+    let attack = render(&mut machine, 0.01);
+    let early_peak = attack[..48]
+        .iter()
+        .fold(0.0f32, |peak, sample| peak.max(sample.abs()));
+    let steady_peak = attack[240..]
+        .iter()
+        .fold(0.0f32, |peak, sample| peak.max(sample.abs()));
+    assert!(
+        steady_peak > 0.1,
+        "the test patch should sound at full velocity, settled peak {steady_peak}"
+    );
+    assert!(
+        early_peak < steady_peak * 0.5,
+        "zero attack stepped instead of ramping: first millisecond peaks at {early_peak}, \
+         settled {steady_peak}"
+    );
+    let _ = render(&mut machine, 0.05);
+    machine.note_off(C3);
+    let release = render(&mut machine, 0.01);
+    assert!(
+        release[..96].iter().any(|x| x.abs() > 0.02),
+        "zero release cut in one step instead of ramping over the 2 ms de-click"
+    );
+    let _ = render(&mut machine, 0.01);
+    assert_eq!(machine.sounding(), 0, "the 2 ms release finishes");
+}
+
+#[test]
 fn sampler_attack_ramps_in_and_sustain_holds_the_level() {
     // A 100 ms attack, no decay, full sustain.
     let mut ramped = machine();

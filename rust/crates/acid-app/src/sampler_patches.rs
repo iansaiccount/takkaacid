@@ -1,5 +1,8 @@
 //! The sampler's patches: the recordings that ship with the binary, and the patches built over them.
 //!
+//! The factory patches are grouped into banks by [`crate::sampler_banks`]; every lookup here searches all of them through
+//! [`crate::sampler_banks::all_patches`].
+//!
 //! A patch is **code**, for the same reason a factory kit is: its samples are `include_bytes!`, so a bundled patch costs no
 //! file handling, and a saved song can name one without carrying it. [`SampleSource`] is the seam the next phase uses for the
 //! file handling, and a saved song can name one without carrying it. A zone's *unresolved* form is a pool name here and a
@@ -25,136 +28,722 @@ pub struct PoolEntry {
     /// *patch* has the name a player picks by.
     pub name: &'static str,
     pub bytes: &'static [u8],
+    /// Whether the recording has a pitch a root can be checked against. Unpitched one-shots carry a nominal root at the
+    /// key where they play at natural speed, and the periodicity checks skip them.
+    pub pitched: bool,
 }
 
 /// The recordings that ship: one note of one instrument each.
 ///
-/// Eight instruments, and one recording per register, because a pitched machine that stretches one file across the
+/// Several instruments, and one recording per register, because a pitched machine that stretches one file across the
 /// keyboard is a Mellotron and not a multisample. The instrument an entry belongs to is the part of its name before the
-/// first `-`, so the eight are *derived* from these names rather than listed a second time — `tests/sampler_patches.rs`
-/// counts them that way.
+/// first `-`, so the instruments are *derived* from these names rather than listed a second time.
 ///
 /// Every root below is the recording's **own fundamental**, measured from the file when it was shaped rather than read off the
-/// name: the two libraries number their octaves differently, and a wine glass sits 20 cents off equal temperament.
+/// name: the libraries number their octaves differently, and a wine glass sits 20 cents off equal temperament.
 /// `tests/sampler_patches.rs` proves the half of that a test can prove — the file repeats at the root its zones play it at, so a
 /// fifth or a third out fails — and the octave itself is an ear's: a recording with a weak fundamental repeats an octave down
 /// just as well, which is what `EAR_TESTING.md`'s first sampler item is for. `kits/refresh.py` is what measured it.
-pub const POOL: [PoolEntry; 29] = [
+pub const POOL: [PoolEntry; 140] = [
     PoolEntry {
         name: "organ-low",
         bytes: include_bytes!("../kits/samples/organ-low.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "organ-high",
         bytes: include_bytes!("../kits/samples/organ-high.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "organ-stab-low",
         bytes: include_bytes!("../kits/samples/organ-stab-low.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "organ-stab-high",
         bytes: include_bytes!("../kits/samples/organ-stab-high.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "strings-low",
         bytes: include_bytes!("../kits/samples/strings-low.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "strings-high",
         bytes: include_bytes!("../kits/samples/strings-high.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "strings-pluck-low",
         bytes: include_bytes!("../kits/samples/strings-pluck-low.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "strings-pluck-high",
         bytes: include_bytes!("../kits/samples/strings-pluck-high.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "flute-low",
         bytes: include_bytes!("../kits/samples/flute-low.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "flute-high",
         bytes: include_bytes!("../kits/samples/flute-high.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "marimba-soft-low",
         bytes: include_bytes!("../kits/samples/marimba-soft-low.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "marimba-soft-mid",
         bytes: include_bytes!("../kits/samples/marimba-soft-mid.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "marimba-soft-high",
         bytes: include_bytes!("../kits/samples/marimba-soft-high.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "marimba-hard-low",
         bytes: include_bytes!("../kits/samples/marimba-hard-low.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "marimba-hard-mid",
         bytes: include_bytes!("../kits/samples/marimba-hard-mid.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "marimba-hard-high",
         bytes: include_bytes!("../kits/samples/marimba-hard-high.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "rhodes-low",
         bytes: include_bytes!("../kits/samples/rhodes-low.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "rhodes-mid",
         bytes: include_bytes!("../kits/samples/rhodes-mid.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "rhodes-high",
         bytes: include_bytes!("../kits/samples/rhodes-high.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "koto-low",
         bytes: include_bytes!("../kits/samples/koto-low.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "koto-high",
         bytes: include_bytes!("../kits/samples/koto-high.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "koto-trem-low",
         bytes: include_bytes!("../kits/samples/koto-trem-low.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "koto-trem-high",
         bytes: include_bytes!("../kits/samples/koto-trem-high.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "bass-round",
         bytes: include_bytes!("../kits/samples/bass-round.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "bass-deep",
         bytes: include_bytes!("../kits/samples/bass-deep.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "glass-bell-low",
         bytes: include_bytes!("../kits/samples/glass-bell-low.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "glass-bell-high",
         bytes: include_bytes!("../kits/samples/glass-bell-high.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "glass-wash-low",
         bytes: include_bytes!("../kits/samples/glass-wash-low.wav"),
+        pitched: true,
     },
     PoolEntry {
         name: "glass-wash-high",
         bytes: include_bytes!("../kits/samples/glass-wash-high.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "piano-low",
+        bytes: include_bytes!("../kits/samples/piano-low.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "piano-high",
+        bytes: include_bytes!("../kits/samples/piano-high.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "upright-mid",
+        bytes: include_bytes!("../kits/samples/upright-mid.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "nylon-low",
+        bytes: include_bytes!("../kits/samples/nylon-low.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "nylon-high",
+        bytes: include_bytes!("../kits/samples/nylon-high.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "steel-low",
+        bytes: include_bytes!("../kits/samples/steel-low.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "steel-high",
+        bytes: include_bytes!("../kits/samples/steel-high.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "harp-mid",
+        bytes: include_bytes!("../kits/samples/harp-mid.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "harpsichord-mid",
+        bytes: include_bytes!("../kits/samples/harpsichord-mid.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "harmonica-mid",
+        bytes: include_bytes!("../kits/samples/harmonica-mid.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "ocarina-mid",
+        bytes: include_bytes!("../kits/samples/ocarina-mid.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "sax-mid",
+        bytes: include_bytes!("../kits/samples/sax-mid.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "ukulele-mid",
+        bytes: include_bytes!("../kits/samples/ukulele-mid.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "hang-mid",
+        bytes: include_bytes!("../kits/samples/hang-mid.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "clavisynth-mid",
+        bytes: include_bytes!("../kits/samples/clavisynth-mid.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "synth-bass-mid",
+        bytes: include_bytes!("../kits/samples/synth-bass-mid.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "acid-bass-mid",
+        bytes: include_bytes!("../kits/samples/acid-bass-mid.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "synth-lead-mid",
+        bytes: include_bytes!("../kits/samples/synth-lead-mid.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "square-lead-mid",
+        bytes: include_bytes!("../kits/samples/square-lead-mid.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "synth-brass-mid",
+        bytes: include_bytes!("../kits/samples/synth-brass-mid.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "synth-strings-mid",
+        bytes: include_bytes!("../kits/samples/synth-strings-mid.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "choir-mid",
+        bytes: include_bytes!("../kits/samples/choir-mid.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "bell-mid",
+        bytes: include_bytes!("../kits/samples/bell-mid.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "fifths-mid",
+        bytes: include_bytes!("../kits/samples/fifths-mid.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "kit-kick",
+        bytes: include_bytes!("../kits/samples/kit-kick.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "kit-snare",
+        bytes: include_bytes!("../kits/samples/kit-snare.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "kit-hat",
+        bytes: include_bytes!("../kits/samples/kit-hat.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "kit-clap",
+        bytes: include_bytes!("../kits/samples/kit-clap.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "choir-aah",
+        bytes: include_bytes!("../kits/samples/choir-aah.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "choir-ooh",
+        bytes: include_bytes!("../kits/samples/choir-ooh.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "vox-pad",
+        bytes: include_bytes!("../kits/samples/vox-pad.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "vox-stab",
+        bytes: include_bytes!("../kits/samples/vox-stab.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "vox-diva",
+        bytes: include_bytes!("../kits/samples/vox-diva.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "vox-house",
+        bytes: include_bytes!("../kits/samples/vox-house.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "vox-trance",
+        bytes: include_bytes!("../kits/samples/vox-trance.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "vox-adlib",
+        bytes: include_bytes!("../kits/samples/vox-adlib.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "vox-whisper",
+        bytes: include_bytes!("../kits/samples/vox-whisper.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "vox-perc",
+        bytes: include_bytes!("../kits/samples/vox-perc.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "vox-breath",
+        bytes: include_bytes!("../kits/samples/vox-breath.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "vox-growl",
+        bytes: include_bytes!("../kits/samples/vox-growl.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "vox-spoken",
+        bytes: include_bytes!("../kits/samples/vox-spoken.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "vox-robot",
+        bytes: include_bytes!("../kits/samples/vox-robot.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "strings-ens-low",
+        bytes: include_bytes!("../kits/samples/strings-ens-low.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "strings-ens-mid",
+        bytes: include_bytes!("../kits/samples/strings-ens-mid.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "strings-ens-high",
+        bytes: include_bytes!("../kits/samples/strings-ens-high.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "strings-pizz-low",
+        bytes: include_bytes!("../kits/samples/strings-pizz-low.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "strings-pizz-mid",
+        bytes: include_bytes!("../kits/samples/strings-pizz-mid.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "strings-pizz-high",
+        bytes: include_bytes!("../kits/samples/strings-pizz-high.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "violin-mid",
+        bytes: include_bytes!("../kits/samples/violin-mid.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "contrabass-mid",
+        bytes: include_bytes!("../kits/samples/contrabass-mid.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "trumpet-low",
+        bytes: include_bytes!("../kits/samples/trumpet-low.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "trumpet-high",
+        bytes: include_bytes!("../kits/samples/trumpet-high.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "horn-low",
+        bytes: include_bytes!("../kits/samples/horn-low.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "horn-high",
+        bytes: include_bytes!("../kits/samples/horn-high.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "trombone-low",
+        bytes: include_bytes!("../kits/samples/trombone-low.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "trombone-high",
+        bytes: include_bytes!("../kits/samples/trombone-high.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "tuba-low",
+        bytes: include_bytes!("../kits/samples/tuba-low.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "tuba-high",
+        bytes: include_bytes!("../kits/samples/tuba-high.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "flute-orch-low",
+        bytes: include_bytes!("../kits/samples/flute-orch-low.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "flute-orch-high",
+        bytes: include_bytes!("../kits/samples/flute-orch-high.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "oboe-low",
+        bytes: include_bytes!("../kits/samples/oboe-low.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "oboe-high",
+        bytes: include_bytes!("../kits/samples/oboe-high.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "clarinet-low",
+        bytes: include_bytes!("../kits/samples/clarinet-low.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "clarinet-high",
+        bytes: include_bytes!("../kits/samples/clarinet-high.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "bassoon-low",
+        bytes: include_bytes!("../kits/samples/bassoon-low.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "bassoon-high",
+        bytes: include_bytes!("../kits/samples/bassoon-high.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "timpani-low",
+        bytes: include_bytes!("../kits/samples/timpani-low.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "timpani-mid",
+        bytes: include_bytes!("../kits/samples/timpani-mid.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "timpani-high",
+        bytes: include_bytes!("../kits/samples/timpani-high.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "harp-low",
+        bytes: include_bytes!("../kits/samples/harp-low.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "harp-high",
+        bytes: include_bytes!("../kits/samples/harp-high.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "vibraphone-low",
+        bytes: include_bytes!("../kits/samples/vibraphone-low.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "vibraphone-high",
+        bytes: include_bytes!("../kits/samples/vibraphone-high.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "xylophone-low",
+        bytes: include_bytes!("../kits/samples/xylophone-low.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "xylophone-high",
+        bytes: include_bytes!("../kits/samples/xylophone-high.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "glockenspiel-low",
+        bytes: include_bytes!("../kits/samples/glockenspiel-low.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "glockenspiel-high",
+        bytes: include_bytes!("../kits/samples/glockenspiel-high.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "kalimba-mid",
+        bytes: include_bytes!("../kits/samples/kalimba-mid.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "tabla-low",
+        bytes: include_bytes!("../kits/samples/tabla-low.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "tabla-high",
+        bytes: include_bytes!("../kits/samples/tabla-high.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "darbuka-low",
+        bytes: include_bytes!("../kits/samples/darbuka-low.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "darbuka-high",
+        bytes: include_bytes!("../kits/samples/darbuka-high.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "bongos-low",
+        bytes: include_bytes!("../kits/samples/bongos-low.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "bongos-high",
+        bytes: include_bytes!("../kits/samples/bongos-high.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "congas-low",
+        bytes: include_bytes!("../kits/samples/congas-low.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "congas-high",
+        bytes: include_bytes!("../kits/samples/congas-high.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "woodblock-hit",
+        bytes: include_bytes!("../kits/samples/woodblock-hit.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "claves-hit",
+        bytes: include_bytes!("../kits/samples/claves-hit.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "anvil-hit",
+        bytes: include_bytes!("../kits/samples/anvil-hit.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "brake-drum-hit",
+        bytes: include_bytes!("../kits/samples/brake-drum-hit.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "gong-hit",
+        bytes: include_bytes!("../kits/samples/gong-hit.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "shaker-hit",
+        bytes: include_bytes!("../kits/samples/shaker-hit.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "acoustic-kick",
+        bytes: include_bytes!("../kits/samples/acoustic-kick.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "acoustic-snare",
+        bytes: include_bytes!("../kits/samples/acoustic-snare.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "acoustic-hat",
+        bytes: include_bytes!("../kits/samples/acoustic-hat.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "acoustic-clap",
+        bytes: include_bytes!("../kits/samples/acoustic-clap.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "glitch-robot",
+        bytes: include_bytes!("../kits/samples/glitch-robot.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "train-whistle",
+        bytes: include_bytes!("../kits/samples/train-whistle.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "brick-scrape",
+        bytes: include_bytes!("../kits/samples/brick-scrape.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "access-denied",
+        bytes: include_bytes!("../kits/samples/access-denied.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "siren-whoop",
+        bytes: include_bytes!("../kits/samples/siren-whoop.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "flexatone-wobble",
+        bytes: include_bytes!("../kits/samples/flexatone-wobble.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "bubbles",
+        bytes: include_bytes!("../kits/samples/bubbles.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "zap",
+        bytes: include_bytes!("../kits/samples/zap.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "alien",
+        bytes: include_bytes!("../kits/samples/alien.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "vinyl-hiss",
+        bytes: include_bytes!("../kits/samples/vinyl-hiss.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "didgeridoo-sus",
+        bytes: include_bytes!("../kits/samples/didgeridoo-sus.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "ocean-drum",
+        bytes: include_bytes!("../kits/samples/ocean-drum.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "bowed-cymbal",
+        bytes: include_bytes!("../kits/samples/bowed-cymbal.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "scifi-sweep",
+        bytes: include_bytes!("../kits/samples/scifi-sweep.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "robot-speak",
+        bytes: include_bytes!("../kits/samples/robot-speak.wav"),
+        pitched: false,
     },
 ];
 
@@ -699,11 +1288,11 @@ pub const GLASS_WASH: PatchSpec = PatchSpec {
     },
 };
 
-/// Every patch that ships, in the order the patch card offers them.
+/// The `TakkaSampler` bank's patches, in the order the patch card offers them.
 ///
 /// Sixteen, and the first is the one a fresh device opens on: a patch box is the machine's first journey, so it is a list a
 /// player reads rather than a set a loader happens to find.
-pub const PATCHES: [PatchSpec; 16] = [
+pub const TAKKA_PATCHES: [PatchSpec; 16] = [
     INIT,
     ORGAN_PAD,
     ORGAN_STAB,
@@ -800,13 +1389,20 @@ pub fn compile(spec: &PatchSpec, rate: f32) -> Arc<Patch> {
     })
 }
 
+/// The factory patch spec `name` names, or `None` for a name this build does not ship.
+pub fn spec(name: &str) -> Option<&'static PatchSpec> {
+    crate::sampler_banks::all_patches().find(|spec| spec.name == name)
+}
+
+/// The pool recording `name` names, or `None` when the pool carries no such entry.
+pub fn pool_entry(name: &str) -> Option<&'static PoolEntry> {
+    POOL.iter().find(|entry| entry.name == name)
+}
+
 /// The patch `name` names, at `rate` — or `None` for a name this build does not ship. The one lookup of "which patch is this
 /// name", so a session's word and the card's row cannot mean two patches.
 pub fn named(name: &str, rate: f32) -> Option<Arc<Patch>> {
-    PATCHES
-        .iter()
-        .find(|spec| spec.name == name)
-        .map(|spec| compile(spec, rate))
+    spec(name).map(|spec| compile(spec, rate))
 }
 
 /// The first sounding zone's recording of the patch `name` at `rate` — the single sample an audition loops, so the
@@ -815,7 +1411,7 @@ pub fn named(name: &str, rate: f32) -> Option<Arc<Patch>> {
 /// `None` for a name nobody ships or a patch whose zones carry no audio; a bundled recording is never empty, so the
 /// first zone of every shipped patch answers.
 pub fn preview_sample(name: &str, rate: f32) -> Option<Arc<[f32]>> {
-    let spec = PATCHES.iter().find(|spec| spec.name == name)?;
+    let spec = spec(name)?;
     spec.zones.iter().find_map(|zone| {
         let sample = match zone.sample {
             SampleSource::Bundled(pool) => decoded(pool, rate),
@@ -829,16 +1425,13 @@ pub fn preview_sample(name: &str, rate: f32) -> Option<Arc<[f32]>> {
 /// The tone a patch hands the knobs, read off the spec: a pick seeds the six atomics from this, which needs no sample rate —
 /// only the samples wait for the stream.
 pub fn launch(name: &str) -> Option<Tone> {
-    PATCHES
-        .iter()
-        .find(|spec| spec.name == name)
-        .map(|spec| spec.launch)
+    spec(name).map(|spec| spec.launch)
 }
 
 /// Whether `name` is one of the patches that ships — the question a document's repair asks, and one that needs no rate: a
 /// spec's zones are descriptions, not samples.
 pub fn ships(name: &str) -> bool {
-    PATCHES.iter().any(|spec| spec.name == name)
+    spec(name).is_some()
 }
 
 /// How many zones the patch `name` names has, or `None` for a name nobody ships.
@@ -846,10 +1439,7 @@ pub fn ships(name: &str) -> bool {
 /// The count a saved `ZONE` knob is clamped to. Read off the spec, so a load does not decode a recording to find out how many
 /// zones its patch has.
 pub fn zone_count(name: &str) -> Option<usize> {
-    PATCHES
-        .iter()
-        .find(|spec| spec.name == name)
-        .map(|spec| spec.zones.len())
+    spec(name).map(|spec| spec.zones.len())
 }
 
 /// The name of the patch a sampler opens on, and the one a session that names nothing opens on.
@@ -857,12 +1447,12 @@ pub fn zone_count(name: &str) -> Option<usize> {
 /// The name, not the patch: a file that names no patch means this one, and `sanitize` asks for this word to know how many
 /// zones "no name" has. Compiling it needs a rate; naming it does not.
 pub fn first_name() -> &'static str {
-    INIT.name
+    TAKKA_PATCHES[0].name
 }
 
 /// The patch a sampler opens on, and the one a session that names nothing opens on.
 pub fn first_patch(rate: f32) -> Arc<Patch> {
-    named(INIT.name, rate).expect("the first patch is one this build ships")
+    named(TAKKA_PATCHES[0].name, rate).expect("the first patch is one this build ships")
 }
 
 /// A patch with no zones: the machine the audio thread builds for a sampler whose patch cannot be resolved at all.

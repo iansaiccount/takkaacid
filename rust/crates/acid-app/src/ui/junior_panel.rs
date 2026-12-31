@@ -424,6 +424,9 @@ pub fn patch_card(
         crate::patch::PatchAnswer::Play { bank, name } => {
             CardAnswer::Play(junior_banks::JuniorVoice { bank, name })
         }
+        crate::patch::PatchAnswer::Edit { .. } => {
+            unreachable!("the Junior card passes no editable rows")
+        }
         crate::patch::PatchAnswer::Import => CardAnswer::ImportSysex,
     })
 }

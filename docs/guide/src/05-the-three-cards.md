@@ -42,15 +42,18 @@ chip puts the list back on page 1. [`12-songs-and-demos`](12-songs-and-demos.md)
 
 ## The shared patch and break card
 
-The synth faces' patch headings (`FM`, `JUNIOR`, `TEXZY`, `CEAZY`, `CORGY`) and the CHOPPER's `BREAK BANKS` picker open
-the same shared card: a title row with the bank selector and its import key, a `search` filter field beneath the title,
+The synth faces' patch headings (`FM`, `JUNIOR`, `TEXZY`, `CEAZY`, `CORGY`), the sampler family's `PATCH` heading (`SAMPLER`,
+`POLYSAMPLER`) and the CHOPPER's `BREAK BANKS` picker open the same shared card: a title row with the bank selector and its
+import key, a `search` filter field beneath the title,
 the selected bank's voices (or breaks) as a paged list, and `PREV`/`NEXT`, `PAGE n / m` and `CLOSE` at the foot. Typing in
 `search` narrows the selected bank's voices and the bank-menu titles, case-insensitively; the bank selector remains the way to
 change which bank's voices are listed, and the current bank stays selected even if its title is filtered out. Paging counts
 the filtered rows and a change of filter resets both lists to the top; clearing the field restores the full list. When
 nothing matches, `NOTHING MATCHES` is drawn in the voice area and in the bank menu. The bank menu stays below the filter row,
 so the field remains usable while the menu is open, and its own `PREV`/`NEXT` and `PAGE n / m` page the filtered bank
-titles. The `SAMPLER` and `POLYSAMPLER` `PATCH` card keeps its own layout and has no filter row.
+titles. On the sampler's `PATCH` card the same card adds the audition headphone, the pencil on every patch row and the
+`NEW PATCH FROM A SAMPLE` import key, and its bank selector lists `TakkaSampler`, `Acoustic`, `Electronic`, `Vocal`,
+`Orchestral`, `Percussion`, `Crazy` and `Your Patches` when you have patches.
 
 ## A device's card — `F3`, or the caret on its cell
 

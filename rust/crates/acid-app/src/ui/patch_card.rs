@@ -8,8 +8,8 @@ use eframe::egui::{Rect, Ui};
 use crate::patch::{PatchAnswer, PatchBank};
 
 use super::sampler_panel::{
-    CardRows, PADDING as CARD_PADDING, ROW as CARD_ROW, TITLE as CARD_TITLE, card_rect,
-    card_rows_with_filter, page_count, page_of, page_readout, page_start, turn_page,
+    CardRows, PADDING as CARD_PADDING, ROW as CARD_ROW, TITLE as CARD_TITLE, card_rect, card_rows,
+    page_count, page_of, page_readout, page_start, turn_page,
 };
 use super::{modal, text, theme, tips, transport};
 
@@ -62,7 +62,7 @@ pub fn filtered_banks<'a>(banks: &'a [PatchBank], filter: &str) -> Vec<&'a Patch
 
 /// The shared patch/bank card's geometry: `card_rows` with the filter row reserved above the list.
 pub fn patch_card_rows(area: Rect, s: f32) -> CardRows {
-    card_rows_with_filter(area, s, true)
+    card_rows(area, s)
 }
 
 /// The per-synth hover help controls the card wears.
@@ -72,6 +72,24 @@ pub struct PatchTips {
     pub import: tips::Control,
 }
 
+/// Optional extras a synth may ask the shared card to draw: editable rows, audition and a wider import key.
+#[derive(Default)]
+pub struct PatchCardExtras<'a> {
+    /// Whether a row of `(bank, name)` carries the pencil; a pencil click answers [`PatchAnswer::Edit`].
+    #[allow(clippy::type_complexity)]
+    pub editable: Option<&'a dyn Fn(&str, &str) -> bool>,
+    /// The audition toggle the title-row headphone key flips.
+    pub audition: Option<&'a mut bool>,
+    /// The voice under the pointer while `audition` is on, cleared at the start of every frame.
+    pub hover: Option<&'a mut Option<String>>,
+    /// The hover help for the audition key.
+    pub preview_tip: Option<tips::Control>,
+    /// The hover help for a row's pencil; absent when the adapter passes no tip for it.
+    pub edit_tip: Option<tips::Control>,
+    /// The import key's width in design pixels; defaults to [`CARD_IMPORT_WIDTH`].
+    pub import_width: Option<f32>,
+}
+
 const CARD_HEADER_HEIGHT: f32 = CARD_TITLE - 4.0;
 const CARD_TITLE_RESERVE: f32 = 78.0;
 const CARD_IMPORT_WIDTH: f32 = 108.0;
@@ -79,9 +97,14 @@ const BANK_MENU_ROW: f32 = 24.0;
 const BANK_MENU_GAP: f32 = 2.0;
 const BANK_PAGE_KEY: f32 = 56.0;
 
-/// The `IMPORT SYSEX` key in the card's title row.
+/// The `IMPORT SYSEX` key in the card's title row, at its default width.
 pub fn import_rect(area: Rect, s: f32) -> Rect {
-    let width = CARD_IMPORT_WIDTH * s;
+    import_rect_for(area, s, CARD_IMPORT_WIDTH)
+}
+
+/// The import key in the card's title row at `width` design pixels, flush against the right padding.
+pub fn import_rect_for(area: Rect, s: f32, width: f32) -> Rect {
+    let width = width * s;
     Rect::from_min_size(
         egui::Pos2::new(
             area.right() - CARD_PADDING * s - width,
@@ -91,15 +114,66 @@ pub fn import_rect(area: Rect, s: f32) -> Rect {
     )
 }
 
-/// The bank selector in the card's title row.
+/// The audition key: a square of the header's height left of the import key, with a 6 px gap.
+pub fn preview_rect(area: Rect, s: f32, import_width: f32) -> Rect {
+    let import = import_rect_for(area, s, import_width);
+    let side = CARD_HEADER_HEIGHT * s;
+    Rect::from_min_size(
+        egui::Pos2::new(import.left() - 6.0 * s - side, import.top()),
+        egui::vec2(side, side),
+    )
+}
+
+/// The bank selector in the card's title row, at the default import width.
 pub fn bank_rect(area: Rect, s: f32) -> Rect {
+    bank_rect_left_of(area, s, import_rect(area, s).left())
+}
+
+/// The bank selector in the card's title row, ending 6 px left of `right_limit`.
+fn bank_rect_left_of(area: Rect, s: f32, right_limit: f32) -> Rect {
     let top = area.top() + CARD_PADDING * s;
     let left = area.left() + (CARD_PADDING + CARD_TITLE_RESERVE) * s;
-    let right = (import_rect(area, s).left() - 6.0 * s).max(left);
+    let right = (right_limit - 6.0 * s).max(left);
     Rect::from_min_max(
         egui::Pos2::new(left, top),
         egui::Pos2::new(right, top + CARD_HEADER_HEIGHT * s),
     )
+}
+
+/// The pencil's hit rect at the right edge of an owned patch row.
+pub fn pencil_rect(row: Rect, s: f32) -> Rect {
+    let size = (row.height() * 0.62).max(6.0);
+    let inset = (6.0 * s).min(row.width() * 0.2);
+    Rect::from_center_size(
+        egui::pos2(row.right() - inset - size / 2.0, row.center().y),
+        egui::vec2(size, size),
+    )
+}
+
+/// A small pencil, drawn with egui shapes and never a glyph: a diagonal body, a triangular tip and an eraser cap.
+pub(super) fn paint_pencil(painter: &egui::Painter, rect: Rect, s: f32, p: &theme::Palette) {
+    let a = egui::pos2(
+        rect.left() + rect.width() * 0.18,
+        rect.bottom() - rect.height() * 0.18,
+    );
+    let b = egui::pos2(
+        rect.right() - rect.width() * 0.28,
+        rect.top() + rect.height() * 0.28,
+    );
+    let direction = (b - a).normalized();
+    let side = egui::vec2(-direction.y, direction.x) * (rect.width() * 0.14);
+    let stroke = egui::Stroke::new((1.5 * s).max(1.0), p.silkscreen);
+    painter.add(eframe::egui::Shape::line_segment([a, b], stroke));
+    let tip = b + direction * (rect.width() * 0.22);
+    painter.add(eframe::egui::Shape::convex_polygon(
+        vec![b - side, b + side, tip],
+        p.silkscreen,
+        egui::Stroke::NONE,
+    ));
+    painter.add(eframe::egui::Shape::line_segment(
+        [a - side, a + side],
+        stroke,
+    ));
 }
 
 /// The area the bank menu may occupy under the card's title and filter rows.
@@ -166,9 +240,52 @@ pub fn patch_card(
     panel: Rect,
     s: f32,
 ) -> Option<PatchAnswer> {
+    patch_card_extras(
+        ui,
+        state,
+        title,
+        playing,
+        tips,
+        import_label,
+        tooltips,
+        panel,
+        s,
+        PatchCardExtras::default(),
+    )
+}
+
+/// Draw the shared patch card with a synth's optional extras, if it is open, and answer a click.
+#[must_use]
+#[allow(clippy::too_many_arguments)]
+pub fn patch_card_extras(
+    ui: &mut Ui,
+    state: &mut PatchCardState,
+    title: &str,
+    playing: Option<(&str, &str)>,
+    tips: PatchTips,
+    import_label: &str,
+    tooltips: bool,
+    panel: Rect,
+    s: f32,
+    extras: PatchCardExtras<'_>,
+) -> Option<PatchAnswer> {
+    let PatchCardExtras {
+        editable,
+        mut audition,
+        mut hover,
+        preview_tip,
+        edit_tip,
+        import_width,
+    } = extras;
+    if audition.is_some()
+        && let Some(slot) = hover.as_mut()
+    {
+        **slot = None;
+    }
     if !state.open {
         return None;
     }
+    let import_width = import_width.unwrap_or(CARD_IMPORT_WIDTH);
     let area = card_rect(panel, s);
     let rows = patch_card_rows(area, s);
     let p = &theme::BLACK;
@@ -206,6 +323,36 @@ pub fn patch_card(
         state.bank_scroll = 0;
     }
 
+    let import_space = import_rect_for(area, s, import_width);
+    let preview_space = preview_rect(area, s, import_width);
+    if let Some(lit) = audition.as_deref().copied() {
+        let response = ui.interact(
+            preview_space,
+            ui.scope_id().with("sampler-patch-audition"),
+            egui::Sense::click(),
+        );
+        if let Some(tip) = preview_tip {
+            tips::hover(&response, tooltips, tip);
+        }
+        if response.clicked()
+            && let Some(flag) = audition.as_deref_mut()
+        {
+            *flag = !*flag;
+        }
+        let audition_lit = audition.as_deref().copied().unwrap_or(lit);
+        super::sampler_panel::paint_headphones(ui.painter(), preview_space, s, audition_lit, p);
+        if response.hovered() {
+            theme::key_ring(
+                ui.painter(),
+                preview_space,
+                transport::key_scale(preview_space),
+                audition_lit,
+                p,
+            );
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+    }
+
     let banks = &state.banks;
     let selected_bank = banks
         .iter()
@@ -214,7 +361,15 @@ pub fn patch_card(
     let selected = &banks[selected_bank];
 
     // The title row: bank selector on the left after the heading, and IMPORT SYSEX against the right wall.
-    let bank_space = bank_rect(area, s);
+    let bank_space = bank_rect_left_of(
+        area,
+        s,
+        if audition.is_some() {
+            preview_space.left()
+        } else {
+            import_space.left()
+        },
+    );
     let bank_response = ui.interact(
         bank_space,
         ui.scope_id().with("patch-bank"),
@@ -279,13 +434,7 @@ pub fn patch_card(
         }
     }
 
-    let import = transport::card_button(
-        ui,
-        "patch-import",
-        import_rect(area, s),
-        import_label,
-        false,
-    );
+    let import = transport::card_button(ui, "patch-import", import_space, import_label, false);
     tips::hover_with(&import, tooltips, tips.import, None);
     let mut answer = if import.clicked() {
         Some(PatchAnswer::Import)
@@ -326,11 +475,39 @@ pub fn patch_card(
         let id = format!("patch-voice-{}-{name}", state.bank);
         let key = transport::card_button(ui, &id, *rect, name, lit);
         tips::hover_with(&key, tooltips, tips.voice, None);
-        if key.clicked() {
+        let mut pencil_clicked = false;
+        let is_editable = editable.is_some_and(|editable| editable(&state.bank, name));
+        if is_editable {
+            let pencil = pencil_rect(*rect, s);
+            paint_pencil(ui.painter(), pencil, s, p);
+            let response = ui.interact(
+                pencil,
+                ui.scope_id()
+                    .with(format!("patch-edit-{}-{name}", state.bank)),
+                egui::Sense::click(),
+            );
+            if let Some(tip) = edit_tip {
+                tips::hover(&response, tooltips, tip);
+            }
+            if response.clicked() {
+                pencil_clicked = true;
+                answer = Some(PatchAnswer::Edit {
+                    bank: state.bank.clone(),
+                    name: name.to_string(),
+                });
+            }
+        }
+        if key.clicked() && !pencil_clicked {
             answer = Some(PatchAnswer::Play {
                 bank: state.bank.clone(),
                 name: name.to_string(),
             });
+        }
+        if audition.is_some()
+            && ui.rect_contains_pointer(*rect)
+            && let Some(slot) = hover.as_mut()
+        {
+            **slot = Some(name.to_string());
         }
     }
     let prev = transport::card_button(ui, "patch-prev", rows.prev, "PREV", false);
@@ -559,33 +736,203 @@ mod tests {
         for s in [0.65, 1.0, 1.6] {
             let panel = Rect::from_min_size(egui::Pos2::ZERO, theme::DESIGN_SIZE * s);
             let card = card_rect(panel, s);
-            let shared = patch_card_rows(card, s);
-            let sampler = super::super::sampler_panel::card_rows(card, s);
-            let filter = shared
+            let rows = patch_card_rows(card, s);
+            let filter = rows
                 .filter
                 .expect("the shared patch card reserves a filter row");
             assert!(card.contains_rect(filter));
             assert!(filter.top() >= bank_rect(card, s).bottom());
-            assert!(shared.rows.iter().all(|row| row.top() >= filter.bottom()));
+            assert!(rows.rows.iter().all(|row| row.top() >= filter.bottom()));
             let menu = bank_menu_rect(card, s);
             assert!(menu.top() >= filter.bottom());
             assert!(!menu.intersects(filter));
-            assert!(sampler.filter.is_none());
-            assert!(sampler.visible() >= shared.visible());
-            for rect in shared.all() {
+            for rect in rows.all() {
                 assert!(card.contains_rect(rect));
             }
         }
+    }
+
+    #[test]
+    fn the_sampler_extras_reserve_a_preview_key_left_of_a_wider_import_key() {
+        let panel = Rect::from_min_size(egui::Pos2::ZERO, theme::DESIGN_SIZE);
+        let s = 1.0;
+        let area = card_rect(panel, s);
+        let normal = import_rect(area, s);
+        let wide = import_rect_for(area, s, 176.0);
+        assert!(wide.width() > normal.width());
+        assert!(
+            (wide.right() - normal.right()).abs() < 0.01,
+            "right-aligned with the shared key"
+        );
+        let preview = preview_rect(area, s, 176.0);
+        assert!(
+            !preview.intersects(wide),
+            "preview does not overlap the import key"
+        );
+        assert!(
+            (preview.right() - wide.left() + 6.0).abs() < 0.01,
+            "6 px gap"
+        );
+        assert!(preview.height() > 0.0);
+    }
+
+    fn user_card_state(bank: &str, voice: &str) -> PatchCardState {
+        PatchCardState {
+            open: true,
+            scroll: 0,
+            bank_open: false,
+            bank_scroll: 0,
+            bank: bank.to_string(),
+            banks: vec![PatchBank {
+                key: bank.to_string(),
+                title: bank.to_string(),
+                voices: vec![voice.to_string()],
+            }],
+            refresh: false,
+            filter: String::new(),
+        }
+    }
+
+    type EditableRows<'a> = Option<&'a dyn Fn(&str, &str) -> bool>;
+
+    fn click_patch_card(
+        state: &mut PatchCardState,
+        panel: Rect,
+        at: egui::Pos2,
+        editable: EditableRows<'_>,
+    ) -> Option<PatchAnswer> {
+        let ctx = egui::Context::default();
+        let input = |events| egui::RawInput {
+            screen_rect: Some(panel),
+            focused: true,
+            events,
+            ..Default::default()
+        };
+        let frames = [
+            vec![egui::Event::PointerMoved(at)],
+            vec![egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: egui::Modifiers::default(),
+            }],
+            vec![egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: egui::Modifiers::default(),
+            }],
+        ];
+        let mut answer = None;
+        for events in frames {
+            let mut frame_answer = None;
+            let mut output = ctx.run_ui(input(events), |ui| {
+                frame_answer = patch_card_extras(
+                    ui,
+                    state,
+                    "PATCH",
+                    None,
+                    PatchTips {
+                        bank: tips::Control::SamplerPatch,
+                        voice: tips::Control::SamplerPatch,
+                        import: tips::Control::SamplerPatch,
+                    },
+                    "NEW PATCH FROM A SAMPLE",
+                    false,
+                    panel,
+                    1.0,
+                    PatchCardExtras {
+                        editable,
+                        ..Default::default()
+                    },
+                );
+            });
+            output.textures_delta.clear();
+            if frame_answer.is_some() {
+                answer = frame_answer;
+                break;
+            }
+        }
+        answer
+    }
+
+    #[test]
+    fn the_pencil_answers_edit_and_the_row_still_plays() {
         let s = 1.0;
         let panel = Rect::from_min_size(egui::Pos2::ZERO, theme::DESIGN_SIZE);
-        let card = card_rect(panel, s);
-        let shared = patch_card_rows(card, s);
-        let sampler = super::super::sampler_panel::card_rows(card, s);
-        assert_eq!(
-            shared.visible() + 1,
-            sampler.visible(),
-            "the shared card gives up exactly one row to the filter at design size"
+        let area = card_rect(panel, s);
+        let rows = patch_card_rows(area, s);
+        let editable = |bank: &str, _: &str| bank == "user";
+
+        let mut state = user_card_state("user", "MY PATCH");
+        let answer = click_patch_card(
+            &mut state,
+            panel,
+            pencil_rect(rows.rows[0], s).center(),
+            Some(&editable),
         );
+        assert_eq!(
+            answer,
+            Some(PatchAnswer::Edit {
+                bank: "user".into(),
+                name: "MY PATCH".into(),
+            })
+        );
+
+        let mut state = user_card_state("user", "MY PATCH");
+        let left = egui::pos2(rows.rows[0].left() + 12.0 * s, rows.rows[0].center().y);
+        let answer = click_patch_card(&mut state, panel, left, Some(&editable));
+        assert_eq!(
+            answer,
+            Some(PatchAnswer::Play {
+                bank: "user".into(),
+                name: "MY PATCH".into(),
+            })
+        );
+    }
+
+    #[test]
+    fn a_bank_without_editable_rows_never_answers_edit() {
+        let s = 1.0;
+        let panel = Rect::from_min_size(egui::Pos2::ZERO, theme::DESIGN_SIZE);
+        let area = card_rect(panel, s);
+        let rows = patch_card_rows(area, s);
+        let editable = |bank: &str, _: &str| bank == "user";
+
+        let mut state = user_card_state("factory", "FACTORY PATCH");
+        let answer = click_patch_card(
+            &mut state,
+            panel,
+            pencil_rect(rows.rows[0], s).center(),
+            Some(&editable),
+        );
+        assert_eq!(
+            answer,
+            Some(PatchAnswer::Play {
+                bank: "factory".into(),
+                name: "FACTORY PATCH".into(),
+            })
+        );
+        assert!(!matches!(answer, Some(PatchAnswer::Edit { .. })));
+    }
+
+    #[test]
+    fn the_sampler_import_and_preview_keys_fit_the_card_at_every_scale() {
+        for s in [0.65, 1.0, 1.6] {
+            let panel = Rect::from_min_size(egui::Pos2::ZERO, theme::DESIGN_SIZE * s);
+            let card = card_rect(panel, s);
+            let import = import_rect_for(card, s, 176.0);
+            let preview = preview_rect(card, s, 176.0);
+            assert!(card.contains_rect(import));
+            assert!(card.contains_rect(preview));
+            assert!(!preview.intersects(import), "preview overlaps import");
+            assert!(
+                (import.left() - preview.right() - 6.0 * s).abs() < 0.01,
+                "the preview key sits 6 px left of the import key"
+            );
+            assert!(import.width() > import_rect(card, s).width());
+            assert!(preview.left() > card.left() + 100.0 * s);
+        }
     }
 
     #[test]

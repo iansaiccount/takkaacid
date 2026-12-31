@@ -1,22 +1,30 @@
-"""Refresh the factory samples and CREDITS.md from their sources.
+"""Refresh the factory samples and CREDITS.md from their CC0 sources.
 
-Both sources are CC0, and both are named in the design specs of the two machines that use them:
+Every source in `SOURCE_URLS` is a strict-CC0 collection, and `COLLECTIONS` records the exact licence
+wording and collection page each credit names:
 
-  * smpldsnds/sonic-pi-samples — CC0 per its README, which links a freesound page per sample
-  * sgossner/VCSL              — CC0 per its README
+  * smpldsnds/sonic-pi-samples       — CC0 per its README, which links a freesound page per sample
+  * sgossner/vcsl                    — CC0 per its README and LICENSE
+  * sgossner/VSCO-2-CE               — CC0 per its LICENSE and site
+  * facebookincubator/Meta-open-sound — instruments CC0; the Oculus pack is excluded
+  * freepats CC0 repositories        — per-repo CC0 (non-CC0 repos excluded)
+  * Producer Space on archive.org    — CC0 1.0
+  * sfzinstruments/karoryfer.272-merry-orks — CC0; Marie Ork excluded
 
 This is the only place the mapping from a voice (or a sampler pool entry) to a recording is written
 down: CREDITS.md is generated from the same table, so a file's credit and the bytes beside it cannot
 disagree. To change a sound, change this table and re-run; do not hand-edit a WAV or the credits.
 
 Usage:  python3 rust/crates/acid-app/kits/refresh.py [--measure-only] [--pool-only] [--cache DIR]
+        python3 rust/crates/acid-app/kits/refresh.py --probe SOURCE PATH
 
 Every drum voice becomes 16-bit mono 44.1 kHz, trimmed to at most MAX_SECONDS with a fade at the tail,
 and peak-normalised — `include_bytes!` puts every byte in the binary, and a clip plays back as a click.
 
 Every sampler pool entry becomes 16-bit mono 48 kHz, at most POOL_MAX_SECONDS long, peak-normalised, and
 starts and ends at a rising zero crossing when it is meant to loop, so the wrap back to its first sample
-is a continuation of the wave rather than a click.
+is a continuation of the wave rather than a click. A one-shot starts and ends at exact zero: a short
+raised-cosine fade-in at the head and a 120 ms raised-cosine fade-out (or natural silence) at the tail.
 """
 
 import argparse
@@ -36,10 +44,75 @@ FADE = 0.010  # seconds of fade at the tail, so a cut sample cannot click
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = HERE
-SONIC_PI = "https://raw.githubusercontent.com/smpldsnds/sonic-pi-samples/main/samples/{name}.ogg"
-VCSL = "https://raw.githubusercontent.com/sgossner/vcsl/master/{path}"
-SONIC_PI_LICENCE = "CC0 (Sonic Pi's sample set)"
-VCSL_LICENCE = "CC0 (Versilian Community Sample Library)"
+
+# The strict-CC0 collections this folder draws on. Every URL is a direct raw file: no login, no store
+# checkout, no attribution-required pack. The licence strings are the exact wording recorded in the
+# source's own README or LICENSE file.
+SOURCE_URLS = {
+    "sp": "https://raw.githubusercontent.com/smpldsnds/sonic-pi-samples/main/samples/{path}.ogg",
+    "vcsl": "https://raw.githubusercontent.com/sgossner/vcsl/master/{path}",
+    "vsco": "https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/{path}",
+    "meta": "https://raw.githubusercontent.com/facebookincubator/Meta-open-sound/main/systems/instruments/{path}",
+    "freepats": "https://raw.githubusercontent.com/freepats/{repo}/main/{path}",
+    "producerspace": "https://archive.org/download/producer-space-cc0-sample-library/Producer%20Space/{path}",
+    "karoryfer": "https://raw.githubusercontent.com/sfzinstruments/karoryfer.272-merry-orks/master/{path}",
+}
+LICENCES = {
+    "sp": "CC0 (Sonic Pi's sample set)",
+    "vcsl": "CC0 (VCSL — Versilian Community Sample Library)",
+    "vsco": "CC0 (VSCO-2-CE — Versilian Community Sample Library)",
+    "meta": "CC0 (Meta Open Sound instruments)",
+    "freepats": "CC0 (FreePats)",
+    "producerspace": "CC0 (Producer Space)",
+    "karoryfer": "CC0 (Karoryfer 272 Merry Orks)",
+}
+# source -> (display name, collection page, quoted licence wording from that collection)
+COLLECTIONS = {
+    "sp": (
+        "Sonic Pi's sample set",
+        "https://github.com/smpldsnds/sonic-pi-samples",
+        "All other samples in this directory are from http://freesound.org and have also been "
+        "placed in the public domain via the Creative Commons 0 License: "
+        "http://creativecommons.org/publicdomain/zero/1.0/",
+    ),
+    "vcsl": (
+        "VCSL — Versilian Community Sample Library",
+        "https://github.com/sgossner/vcsl",
+        "This collection is under a Creative Commons 0 license. Essentially it's Public Domain- "
+        "you can do whatever you want with these sounds (even make commercial software), no "
+        "royalties, no credit, no special terms.",
+    ),
+    "vsco": (
+        "VSCO-2-CE — Versilian Community Sample Library",
+        "https://github.com/sgossner/VSCO-2-CE",
+        "The library is under a Creative Commons 0 (i.e. public domain) license.",
+    ),
+    "meta": (
+        "Meta Open Sound instruments",
+        "https://github.com/facebookincubator/Meta-open-sound",
+        "The instruments are public domain under CC0 1.0 Universal (LICENSE): use them "
+        "commercially, change them, and redistribute them, and you don't need to credit anyone.",
+    ),
+    "freepats": (
+        "FreePats",
+        "https://github.com/freepats",
+        "Published under the terms of Creative Commons CC0 public domain dedication: "
+        "https://creativecommons.org/publicdomain/zero/1.0/",
+    ),
+    "producerspace": (
+        "Producer Space",
+        "https://producerspace.com/license",
+        "All Producer Space samples are released to the public domain under the Creative Commons "
+        "CC0 1.0 Universal (Public Domain Dedication).",
+    ),
+    "karoryfer": (
+        "Karoryfer 272 Merry Orks",
+        "https://github.com/sfzinstruments/karoryfer.272-merry-orks",
+        "All our free sample libraries are under a Creative Commons Zero license. Older downloads "
+        "may include a less permissive license, but we changed that and now they are all CC0. "
+        "Only Marie Ork has a different license.",
+    ),
+}
 
 # The voice order is `Drum::ALL`: Kick, Snare, Rim, Clap, ClosedHat, OpenHat, LowTom, MidTom,
 # HighTom, Crash, Ride, Cowbell, LowConga, HighConga, Clave, Shaker. A seventeenth voice is a
@@ -123,13 +196,16 @@ KIT_NOTES = {
 
 def url(source, path):
     # Quoted, not merely space-replaced: half of VCSL's note names carry a `#`, which a URL reads as a fragment.
+    if source == "freepats":
+        repo, rest = path.split("/", 1)
+        return SOURCE_URLS[source].format(repo=repo, path=quote(rest, safe="/"))
     if source == "sp":
-        return SONIC_PI.format(name=quote(path))
-    return VCSL.format(path=quote(path, safe="/"))
+        return SOURCE_URLS[source].format(path=quote(path))
+    return SOURCE_URLS[source].format(path=quote(path, safe="/"))
 
 
 def licence(source):
-    return SONIC_PI_LICENCE if source == "sp" else VCSL_LICENCE
+    return LICENCES[source]
 
 
 def fetch(source, path, cache):
@@ -201,12 +277,13 @@ SAMPLES = "samples"  # the pool's folder, beside the drum kits'
 POOL_RATE = 48000
 POOL_MAX_SECONDS = 3.0
 POOL_PEAK = 0.89
-POOL_FADE = 0.010  # seconds of fade at the tail of a struck recording, so the cut cannot click
+POOL_FADE_IN = 0.001  # seconds of raised-cosine fade-in from exact zero at a one-shot's head
+POOL_FADE_OUT = 0.120  # seconds of raised-cosine fade-out to exact zero at a one-shot's tail
 LOOP_FADE = 0.010  # seconds of a looped recording blended into the material before the cut, so the wrap is a wave
 ATTACK = 0.12  # seconds skipped before a loop starts: the loop is the steady part of a note
 
 POOL = [
-    # name, source, path or name, root in hertz, what the recording is, seconds, looped
+    # name, source, path or name, root in hertz, what the recording is, seconds, looped, pitched
     #
     # The roots are *measured* from the recordings, not read off the names: the two libraries number their
     # octaves differently — a VCSL `C4` is a piano's `C5` — and some glasses are 20 cents off equal
@@ -214,80 +291,425 @@ POOL = [
     # `acid-app/tests/sampler_patches.rs`.
     ("organ-low", "vcsl",
      "Aerophones/Edge-blown Aerophones/Pipe Organ/Quiet/NT5_Man3Quiet_C2_rr1.wav",
-     131.84, "pipe organ, open flute stop, soft", 2.5, True),
+     131.84, "pipe organ, open flute stop, soft", 2.5, True, True),
     ("organ-high", "vcsl",
      "Aerophones/Edge-blown Aerophones/Pipe Organ/Quiet/NT5_Man3Quiet_C4_rr1.wav",
-     521.48, "pipe organ, open flute stop, soft", 2.5, True),
+     521.48, "pipe organ, open flute stop, soft", 2.5, True, True),
     ("organ-stab-low", "vcsl",
      "Aerophones/Edge-blown Aerophones/Pipe Organ/Loud/Rode_Man3Open_C2.wav",
-     131.10, "pipe organ, open flute stop, loud", 1.4, False),
+     131.10, "pipe organ, open flute stop, loud", 1.4, False, True),
     ("organ-stab-high", "vcsl",
      "Aerophones/Edge-blown Aerophones/Pipe Organ/Loud/Rode_Man3Open_C4.wav",
-     261.47, "pipe organ, open flute stop, loud", 1.4, False),
+     261.47, "pipe organ, open flute stop, loud", 1.4, False, True),
     ("strings-low", "vcsl",
      "Chordophones/Zithers/Psaltery, Bowed and Plucked/LongBow/BowedPsaltery_C4_Main_LongBow_rr1.wav",
-     524.41, "bowed psaltery, long bow", 2.5, True),
+     524.41, "bowed psaltery, long bow", 2.5, True, True),
     ("strings-high", "vcsl",
      "Chordophones/Zithers/Psaltery, Bowed and Plucked/LongBow/BowedPsaltery_C5_Main_LongBow_rr1.wav",
-     1045.90, "bowed psaltery, long bow", 2.5, True),
+     1045.90, "bowed psaltery, long bow", 2.5, True, True),
     ("strings-pluck-low", "vcsl",
      "Chordophones/Zithers/Psaltery, Bowed and Plucked/Pluck/BowedPsaltery_C4_Main_Pluck_rr1.wav",
-     523.44, "bowed psaltery, plucked", 1.4, False),
+     523.44, "bowed psaltery, plucked", 1.4, False, True),
     ("strings-pluck-high", "vcsl",
      "Chordophones/Zithers/Psaltery, Bowed and Plucked/Pluck/BowedPsaltery_C5_Main_Pluck_rr1.wav",
-     1045.90, "bowed psaltery, plucked", 1.4, False),
+     1045.90, "bowed psaltery, plucked", 1.4, False, True),
     ("flute-low", "vcsl",
      "Aerophones/Edge-blown Aerophones/Baroque Soprano Recorder/Sustain/SopRecorder_Sus_C4_rr1_Main.wav",
-     524.41, "baroque soprano recorder, sustained", 2.5, True),
+     524.41, "baroque soprano recorder, sustained", 2.5, True, True),
     ("flute-high", "vcsl",
      "Aerophones/Edge-blown Aerophones/Baroque Soprano Recorder/Sustain/SopRecorder_Sus_C5_rr1_Main.wav",
-     1045.90, "baroque soprano recorder, sustained", 2.5, True),
+     1045.90, "baroque soprano recorder, sustained", 2.5, True, True),
     ("marimba-soft-low", "vcsl",
      "Idiophones/Struck Idiophones/Marimba/Marimba_hit_Outrigger_F1_soft_01.wav",
-     87.89, "marimba, soft mallet", 1.4, False),
+     87.89, "marimba, soft mallet", 1.4, False, True),
     ("marimba-soft-mid", "vcsl",
      "Idiophones/Struck Idiophones/Marimba/Marimba_hit_Outrigger_C4_soft_01.wav",
-     524.41, "marimba, soft mallet", 1.4, False),
+     524.41, "marimba, soft mallet", 1.4, False, True),
     ("marimba-soft-high", "vcsl",
      "Idiophones/Struck Idiophones/Marimba/Marimba_hit_Outrigger_B4_soft_01.wav",
-     987.30, "marimba, soft mallet", 1.4, False),
+     987.30, "marimba, soft mallet", 1.4, False, True),
     ("marimba-hard-low", "vcsl",
      "Idiophones/Struck Idiophones/Marimba/Marimba_hit_Outrigger_F1_loud_01.wav",
-     87.89, "marimba, hard mallet", 1.4, False),
+     87.89, "marimba, hard mallet", 1.4, False, True),
     ("marimba-hard-mid", "vcsl",
      "Idiophones/Struck Idiophones/Marimba/Marimba_hit_Outrigger_C4_loud_01.wav",
-     524.41, "marimba, hard mallet", 1.4, False),
+     524.41, "marimba, hard mallet", 1.4, False, True),
     ("marimba-hard-high", "vcsl",
      "Idiophones/Struck Idiophones/Marimba/Marimba_hit_Outrigger_C6_loud_01.wav",
-     2091.80, "marimba, hard mallet", 1.4, False),
+     2091.80, "marimba, hard mallet", 1.4, False, True),
     ("rhodes-low", "vcsl", "Electrophones/TX81Z/FM Piano/FMPiano_C1_vl2.wav",
-     32.23, "TX81Z FM piano", 2.0, False),
+     32.23, "TX81Z FM piano", 2.0, False, True),
     ("rhodes-mid", "vcsl", "Electrophones/TX81Z/FM Piano/FMPiano_C4_vl2.wav",
-     260.74, "TX81Z FM piano", 2.0, False),
+     260.74, "TX81Z FM piano", 2.0, False, True),
     ("rhodes-high", "vcsl", "Electrophones/TX81Z/FM Piano/FMPiano_C6_vl2.wav",
-     1045.90, "TX81Z FM piano", 1.8, False),
+     1045.90, "TX81Z FM piano", 1.8, False, True),
     ("koto-low", "vcsl", "Chordophones/Zithers/Dan Tranh/Normal/B3_ff_1.wav",
-     486.33, "dan tranh, plucked", 1.4, False),
+     486.33, "dan tranh, plucked", 1.4, False, True),
     ("koto-high", "vcsl", "Chordophones/Zithers/Dan Tranh/Normal/B4_ff_1.wav",
-     987.30, "dan tranh, plucked", 1.4, False),
+     987.30, "dan tranh, plucked", 1.4, False, True),
     ("koto-trem-low", "vcsl", "Chordophones/Zithers/Dan Tranh/Tremolo/B2_Trem_1.wav",
-     246.09, "dan tranh, tremolo", 1.8, False),
+     246.09, "dan tranh, tremolo", 1.8, False, True),
     ("koto-trem-high", "vcsl", "Chordophones/Zithers/Dan Tranh/Tremolo/B4_Trem_1.wav",
-     984.38, "dan tranh, tremolo", 1.8, False),
-    ("bass-round", "sp", "bass_woodsy_c", 64.45, "electric bass, plucked", 1.6, False),
-    ("bass-deep", "sp", "bass_thick_c", 64.45, "electric bass, thick", 1.6, False),
+     984.38, "dan tranh, tremolo", 1.8, False, True),
+    ("bass-round", "sp", "bass_woodsy_c", 64.45, "electric bass, plucked", 1.6, False, True),
+    ("bass-deep", "sp", "bass_thick_c", 64.45, "electric bass, thick", 1.6, False, True),
     ("glass-bell-low", "vcsl",
      "Idiophones/Friction Idiophones/Wine Glasses/Releases/Fast/glass1_D#4_Fast_1_Decay.wav",
-     629.88, "a wine glass, struck", 1.4, False),
+     629.88, "a wine glass, struck", 1.4, False, True),
     ("glass-bell-high", "vcsl",
      "Idiophones/Friction Idiophones/Wine Glasses/Releases/Fast/glass4_D5_Fast_1_Decay.wav",
-     1180.66, "a wine glass, struck", 1.4, False),
+     1180.66, "a wine glass, struck", 1.4, False, True),
     ("glass-wash-low", "vcsl",
      "Idiophones/Friction Idiophones/Wine Glasses/Sustains/Slow/glass2_F#4_Slow_1_Main.wav",
-     735.35, "a wine glass, rubbed", 2.5, True),
+     735.35, "a wine glass, rubbed", 2.5, True, True),
     ("glass-wash-high", "vcsl",
      "Idiophones/Friction Idiophones/Wine Glasses/Sustains/Slow/glass4_D5_Slow_2_Main.wav",
-     1177.73, "a wine glass, rubbed", 2.5, True),
+     1177.73, "a wine glass, rubbed", 2.5, True, True),
+    # The Acoustic bank. The grand piano set backs GRAND PIANO, PIANO SOFT and PIANO BRIGHT with one
+    # register set; the nylon set backs NYLON GUITAR and CLASSIC GTR; the Dan Tranh and electric bass
+    # patches reuse the koto and bass rows above.
+    ("piano-low", "meta",
+     "meta-piano/ogg/INSPiano_Vel03_C3_01.ogg",
+     130.81, "piano, velocity layer 3, low register", 2.5, False, True),
+    ("piano-high", "meta",
+     "meta-piano/ogg/INSPiano_Vel03_C5_01.ogg",
+     523.25, "piano, velocity layer 3, high register", 2.5, False, True),
+    ("upright-mid", "vsco",
+     "Keys/Upright Nr1/UR1_C4_mf_RR1.wav",
+     261.63, "upright piano, medium touch", 2.5, False, True),
+    ("nylon-low", "meta",
+     "meta-nylon-guitar/ogg/INSGuitarNylon_StringLowE_Vel01Finger_C3_01.ogg",
+     130.81, "nylon-string guitar, fingerstyle, low register", 1.4, False, True),
+    ("nylon-high", "meta",
+     "meta-nylon-guitar/ogg/INSGuitarNylon_StringG_Vel02Pick_C5_01.ogg",
+     523.25, "nylon-string guitar, picked, high register", 1.4, False, True),
+    ("steel-low", "meta",
+     "meta-steel-guitar/ogg/INSGuitarSteel_StringLowE_Vel01_C3_01.ogg",
+     130.81, "steel-string guitar, low register", 1.8, False, True),
+    ("steel-high", "meta",
+     "meta-steel-guitar/ogg/INSGuitarSteel_StringHighE_Vel01_C5_01.ogg",
+     523.25, "steel-string guitar, high register", 1.8, False, True),
+    ("harp-mid", "vsco",
+     "Strings/Harp/KSHarp_D4_mf.wav",
+     293.66, "orchestral harp, plucked, middle register", 2.5, False, True),
+    ("harpsichord-mid", "vcsl",
+     "Chordophones/Zithers/Harpsichord, English/Sustains/Normal/ZuckermannKitHarpsi_Normal_Sus_C3_rr1.wav",
+     261.63, "harpsichord, English, plain stop", 2.0, False, True),
+    ("harmonica-mid", "vcsl",
+     "Aerophones/Free Aerophones/Harmonica-Hohner-Special20-C/Sustains/Normal/Hohner-Special20_Normal_C4.wav",
+     523.25, "harmonica, sustained, middle register", 2.5, True, True),
+    ("ocarina-mid", "vcsl",
+     "Aerophones/Edge-blown Aerophones/Ocarina, Typical/Sustains/Sus/StdOcarina_Sus_C5.wav",
+     1046.50, "ocarina, sustained, high register", 2.5, True, True),
+    ("sax-mid", "vcsl",
+     "Aerophones/Reed Aerophones/Tenor Saxophone/Non-Vibrato/BrettTenor_NV_Main_C4_vl2_rr1.wav",
+     523.25, "tenor saxophone, sustained, middle register", 2.5, True, True),
+    ("ukulele-mid", "freepats",
+     "ukulele1/samples/C4.flac",
+     261.63, "ukulele, plucked, middle register", 1.4, False, True),
+    ("hang-mid", "freepats",
+     "hang-D-minor/samples/D4_01.flac",
+     293.66, "hang drum, D minor tuning, middle register", 2.0, False, True),
+    # The Electronic bank. FM piano and FM keys reuse the VCSL FM piano register set above, and the
+    # bass-low/lead-high split reuses the Sonic Pi electric bass record; the synth basses, leads, brass,
+    # strings, choir, bell, fifths and the electro kit come from FreePats' CC0 sets.
+    ("clavisynth-mid", "vcsl",
+     "Electrophones/TX81Z/Clavisynth/Clavisynth_C4_vl2.wav",
+     1046.50, "TX81Z clavisynth, middle register", 1.6, False, True),
+    ("synth-bass-mid", "freepats",
+     "synth-bass-1/samples/C2.flac",
+     65.41, "synth bass, low register", 1.6, False, True),
+    ("acid-bass-mid", "freepats",
+     "synth-bass-2/samples/C3.flac",
+     65.41, "FM synth bass, acid register", 1.6, False, True),
+    ("synth-lead-mid", "freepats",
+     "synth-bass-lead/samples/C4.flac",
+     261.63, "synth bass and lead, middle register", 1.6, False, True),
+    ("square-lead-mid", "freepats",
+     "synth-square/samples/C4.flac",
+     261.63, "synth square-wave lead, middle register", 1.6, False, True),
+    ("synth-brass-mid", "freepats",
+     "synth-brass-1/samples/C4.flac",
+     261.63, "synth brass, middle register", 1.6, False, True),
+    ("synth-strings-mid", "freepats",
+     "synth-strings-1/samples/C4.flac",
+     261.63, "synth strings, middle register", 2.5, True, True),
+    ("choir-mid", "freepats",
+     "synth-pad-choir/samples/C4.flac",
+     261.63, "synth choir pad, middle register", 2.5, True, True),
+    ("bell-mid", "freepats",
+     "synth-crystal/samples/C4.flac",
+     261.63, "synth crystal bell, middle register", 2.0, False, True),
+    ("fifths-mid", "freepats",
+     "synth-fifths/samples/C4.flac",
+     261.63, "synth lead in fifths, middle register", 1.6, False, True),
+    ("kit-kick", "freepats",
+     "synthesizer-percussion/samples/Kick04.flac",
+     8.18, "synth drum machine kick", 0.6, False, False),
+    ("kit-snare", "freepats",
+     "synthesizer-percussion/samples/Snare09.flac",
+     65.41, "synth drum machine snare", 0.5, False, False),
+    ("kit-hat", "freepats",
+     "synthesizer-percussion/samples/ClosedHiHat01-01.flac",
+     261.63, "synth drum machine closed hi-hat", 0.3, False, False),
+    ("kit-clap", "freepats",
+     "synthesizer-percussion/samples/Clap01.flac",
+     1046.50, "synth drum machine hand clap", 0.5, False, False),
+    # The Vocal bank. The choir aah comes from Sonic Pi's choir pad and the choir ooh from Producer Space's
+    # sustained house vowel; Karoryfer's 272 Merry Orks supplies the sustained vowel pad, the growl and the
+    # breath, and Producer Space's vocal packs supply the stabs, ad-libs, whispers, percussion, spoken quote
+    # and computer voice. `VOCAL GRUNT` reuses the growl row.
+    ("choir-aah", "sp", "ambi_choir",
+     622.25, "choir aah pad, sustained", 2.5, True, True),
+    ("choir-ooh", "producerspace",
+     "Packs/Soulful House Vocals/SHV - Ab minor - 124 BPM - Ooh 1.wav",
+     554.37, "sung house choir ooh, sustained", 2.5, True, True),
+    ("vox-pad", "karoryfer",
+     "samples/vowels/ea_from_meat_rr1.wav",
+     493.88, "sustained vowel pad", 0.8, True, True),
+    ("vox-stab", "producerspace",
+     "Packs/Vocal Percussion FX/VPFX - Ah 1.wav",
+     261.63, "short sung ah vowel stab", 0.3, False, False),
+    ("vox-diva", "producerspace",
+     "Packs/Soulful House Vocals/SHV - Ab minor - 124 BPM - Hey.wav",
+     329.63, "sung house diva hey stab", 0.45, False, True),
+    ("vox-house", "producerspace",
+     "Packs/Soulful House Vocals/SHV - Ab minor - 124 BPM - Come On.wav",
+     392.00, "sung house vocal phrase", 0.6, False, True),
+    ("vox-trance", "producerspace",
+     "Packs/Euphoric Trance Vocals/Phrases/ETV Phrase - 008 - Remember - 136 BPM - Eb minor.wav",
+     207.65, "sung trance vocal phrase", 2.8, False, True),
+    ("vox-adlib", "producerspace",
+     "Packs/Euphoric Trance Vocals/Ad-Libs/ETV Adlib - 001 - 136 BPM - Eb minor.wav",
+     269.42, "sung trance ad-lib", 0.9, False, True),
+    ("vox-whisper", "producerspace",
+     "Packs/Provocative Whispers/PW - Sweet.wav",
+     440.00, "whispered word, unpitched", 1.5, False, False),
+    ("vox-perc", "producerspace",
+     "Packs/Vocal Percussion FX/VPFX - Kick 5.wav",
+     130.81, "beatbox kickdrum, unpitched", 0.3, False, False),
+    ("vox-breath", "karoryfer",
+     "samples/misc/inhale_rr1.wav",
+     261.63, "inhaled breath, unpitched", 0.5, False, False),
+    ("vox-growl", "karoryfer",
+     "samples/vowels/a_from_car_rr1.wav",
+     392.00, "growled vowel as in car", 1.7, False, True),
+    ("vox-spoken", "producerspace",
+     "Packs/Spoken Quotes/SQ - Change the World.wav",
+     261.63, "spoken quote, unpitched", 3.0, False, False),
+    ("vox-robot", "producerspace",
+     "Packs/Computer World/CW - Warning.wav",
+     261.63, "computer voice warning, unpitched", 0.6, False, False),
+    # The Orchestral bank. The VSCO-2-CE string sections back STRINGS FULL and STRINGS PIZZ with three
+    # register zones each; the low cello and cello pizz recordings are also the CELLO and CELLO PIZZ
+    # patches. The solo violin, contrabass, brass, winds and harp come from VSCO-2-CE, and the three
+    # timpani hits from VCSL's Timpani 1. ORCH HARP reuses the VSCO harp already in the pool for its
+    # middle register.
+    ("strings-ens-low", "vsco",
+     "Strings/Cello Section/susvib/susvib_C1_v1_1.wav",
+     65.41, "cello section, sustained vibrato, low register", 2.5, True, True),
+    ("strings-ens-mid", "vsco",
+     "Strings/Violin Section/susVib/VlnEns_susVib_D3_v1.wav",
+     293.66, "violin section, sustained vibrato, middle register", 2.5, True, True),
+    ("strings-ens-high", "vsco",
+     "Strings/Violin Section/susVib/VlnEns_susVib_D5_v1.wav",
+     1174.66, "violin section, sustained vibrato, high register", 2.5, True, True),
+    ("strings-pizz-low", "vsco",
+     "Strings/Cello Section/pizzT/pizzT_C1_v1_RR1.wav",
+     65.41, "cello section, pizzicato, low register", 1.4, False, True),
+    ("strings-pizz-mid", "vsco",
+     "Strings/Violin Section/Pizz/VlnEns_Pizz_A2_v1_rr1.wav",
+     220.00, "violin section, pizzicato, middle register", 1.4, False, True),
+    ("strings-pizz-high", "vsco",
+     "Strings/Violin Section/Pizz/VlnEns_Pizz_D5_v1_rr1.wav",
+     587.33, "violin section, pizzicato, high register", 1.4, False, True),
+    ("violin-mid", "vsco",
+     "Strings/Solo Violin/Arco Vib/LLVln_ArcoVib_C5_f.wav",
+     523.25, "solo violin, arco with vibrato, middle register", 2.5, True, True),
+    ("contrabass-mid", "vsco",
+     "Strings/Solo Contrabass/SusVib/BKCtbss_SusVib_C1_v1_rr1.wav",
+     65.41, "solo contrabass, sustained vibrato, middle register", 2.5, True, True),
+    ("trumpet-low", "vsco",
+     "Brass/Trumpet/sus/Sum_SHTrumpet_sus_C3_v1_rr1.wav",
+     261.63, "trumpet, sustained, low register", 2.5, True, True),
+    ("trumpet-high", "vsco",
+     "Brass/Trumpet/sus/Sum_SHTrumpet_sus_C5_v1_rr1.wav",
+     1046.50, "trumpet, sustained, high register", 2.5, True, True),
+    ("horn-low", "vsco",
+     "Brass/F Horn/sus/MOHorn_sus_C1_v1_1.wav",
+     65.41, "french horn, sustained, low register", 2.5, True, True),
+    ("horn-high", "vsco",
+     "Brass/F Horn/sus/MOHorn_sus_C3_v1_1.wav",
+     261.63, "french horn, sustained, high register", 2.5, True, True),
+    ("trombone-low", "vsco",
+     "Brass/Tenor Trombone/sus/tenortbn_sus_D2_v1_1.wav",
+     146.83, "tenor trombone, sustained, low register", 2.5, True, True),
+    ("trombone-high", "vsco",
+     "Brass/Tenor Trombone/sus/tenortbn_sus_C3_v1_1.wav",
+     261.63, "tenor trombone, sustained, high register", 2.5, True, True),
+    ("tuba-low", "vsco",
+     "Brass/Tuba/sus/Tuba3_sus_F1_v1_rr1_Mid.wav",
+     87.31, "tuba, sustained, low register", 2.5, True, True),
+    ("tuba-high", "vsco",
+     "Brass/Tuba/sus/Tuba3_sus_D2_v1_rr1_Mid.wav",
+     146.83, "tuba, sustained, high register", 2.5, True, True),
+    ("flute-orch-low", "vsco",
+     "Woodwinds/Flute/susvib/LDFlute_susvib_C4_v1_1.wav",
+     523.25, "orchestral flute, sustained vibrato, low register", 2.5, True, True),
+    ("flute-orch-high", "vsco",
+     "Woodwinds/Flute/susvib/LDFlute_susvib_C5_v1_1.wav",
+     1046.50, "orchestral flute, sustained vibrato, high register", 2.5, True, True),
+    ("oboe-low", "vsco",
+     "Woodwinds/Oboe/Sus/Oboe_Sus_D3_v1_Main.wav",
+     293.66, "oboe, sustained, low register", 2.5, True, True),
+    ("oboe-high", "vsco",
+     "Woodwinds/Oboe/Sus/Oboe_Sus_D5_v1_Main.wav",
+     1174.66, "oboe, sustained, high register", 2.5, True, True),
+    ("clarinet-low", "vsco",
+     "Woodwinds/Clarinet/susLong/DCClar_susLong_D3_v1_rr1_sum.wav",
+     293.66, "clarinet, sustained, low register", 2.5, True, True),
+    ("clarinet-high", "vsco",
+     "Woodwinds/Clarinet/susLong/DCClar_susLong_D5_v1_rr1_sum.wav",
+     1174.66, "clarinet, sustained, high register", 2.5, True, True),
+    ("bassoon-low", "vsco",
+     "Woodwinds/Bassoon/sus/PSBassoon_C2_v1_1.wav",
+     130.81, "bassoon, sustained, low register", 2.5, True, True),
+    ("bassoon-high", "vsco",
+     "Woodwinds/Bassoon/sus/PSBassoon_C3_v1_1.wav",
+     261.63, "bassoon, sustained, high register", 2.5, True, True),
+    ("timpani-low", "vcsl",
+     "Membranophones/Struck Membranophones/Timpani 1/Hit/Timpani2_Hit_v4_rr1_Sum.wav",
+     30.23, "timpani, low drum, struck", 2.5, False, True),
+    ("timpani-mid", "vcsl",
+     "Membranophones/Struck Membranophones/Timpani 1/Hit/Timpani2_Hit_v2_rr1_Sum.wav",
+     60.29, "timpani, middle drum, struck", 2.5, False, True),
+    ("timpani-high", "vsco",
+     "Percussion/Timpani/Timpani1_Hit_v1_rr1_Sum.wav",
+     91.20, "timpani, high drum, struck", 2.5, False, True),
+    ("harp-low", "vsco",
+     "Strings/Harp/KSHarp_D2_mf.wav",
+     73.42, "orchestral harp, plucked, low register", 2.5, False, True),
+    ("harp-high", "vsco",
+     "Strings/Harp/KSHarp_D6_mf.wav",
+     1174.66, "orchestral harp, plucked, high register", 2.5, False, True),
+    # The Percussion bank. `MARIMBA` reuses the two register sets the pool already carries; the vibraphone,
+    # xylophone, glockenspiel, kalimba, bongos, congas, woodblock, anvil, brake drum and acoustic kit come from
+    # VCSL, the gong from VSCO-2-CE, the darbuka, claves and shaker from FreePats' world-percussion set, and the
+    # tabla from Sonic Pi. Pitched mallets and hand drums are rooted at the shaped file's measured fundamental;
+    # woodblock, claves, anvil, brake drum, shaker, darbuka tak and the four kit hits are unpitched one-shots
+    # with a nominal root where they play at recorded speed.
+    ("vibraphone-low", "vcsl",
+     "Idiophones/Struck Idiophones/Vibraphone/Soft Mallets/Vibes_soft_A2_v2_rr1_Main.wav",
+     235.36, "vibraphone, soft mallet, low register", 2.5, False, True),
+    ("vibraphone-high", "vcsl",
+     "Idiophones/Struck Idiophones/Vibraphone/Soft Mallets/Vibes_soft_C5_v2_rr1_Main.wav",
+     1046.40, "vibraphone, soft mallet, high register", 2.5, False, True),
+    ("xylophone-low", "vcsl",
+     "Idiophones/Struck Idiophones/Xylophone/Hard Mallets/Xylo_Hard_G3_ff_01_far.wav",
+     389.69, "xylophone, hard mallet, low register", 2.0, False, True),
+    ("xylophone-high", "vcsl",
+     "Idiophones/Struck Idiophones/Xylophone/Hard Mallets/Xylo_Hard_C5_ff_01_far.wav",
+     1052.88, "xylophone, hard mallet, high register", 1.8, False, True),
+    ("glockenspiel-low", "vcsl",
+     "Idiophones/Struck Idiophones/Glockenspiel/glock_soft_C5_02.wav",
+     1053.21, "glockenspiel, soft mallet, low register", 2.5, False, True),
+    ("glockenspiel-high", "vcsl",
+     "Idiophones/Struck Idiophones/Glockenspiel/glock_soft_C6_01.wav",
+     2077.74, "glockenspiel, soft mallet, high register", 2.5, False, True),
+    ("kalimba-mid", "vcsl",
+     "Idiophones/Plucked Idiophones/Kalimba, Kenya/Mbira6_Normal_MainSpirit_A4_k1_vl3_rr2.wav",
+     431.54, "kalimba, plucked, middle register", 2.0, False, True),
+    ("tabla-low", "sp", "tabla_ghe1",
+     132.44, "tabla, low bayan stroke", 0.6, False, True),
+    ("tabla-high", "sp", "tabla_na_o",
+     305.75, "tabla, high dayan stroke", 0.8, False, True),
+    ("darbuka-low", "freepats",
+     "world-percussion/samples/Darbuka/doom_01_01.flac",
+     132.83, "darbuka, low doom stroke", 0.9, False, True),
+    ("darbuka-high", "freepats",
+     "world-percussion/samples/Darbuka/tak_02_01.flac",
+     146.83, "darbuka, high tak stroke, unpitched", 0.7, False, False),
+    ("bongos-low", "vcsl",
+     "Membranophones/Struck Membranophones/Bongos/BongoL_Hit1_v1_rr1_Mid.wav",
+     258.12, "bongos, low drum, open hit", 1.1, False, True),
+    ("bongos-high", "vcsl",
+     "Membranophones/Struck Membranophones/Bongos/BongoH_Hit1_v1_rr1_Mid.wav",
+     300.86, "bongos, high drum, open hit", 1.0, False, True),
+    ("congas-low", "vcsl",
+     "Membranophones/Struck Membranophones/Conga/Tumba_HitN_v2_rr1_Sum.wav",
+     70.21, "congas, tumba (low), open tone", 1.0, False, True),
+    ("congas-high", "vcsl",
+     "Membranophones/Struck Membranophones/Conga/Quinto_HitN_v2_rr1_Sum.wav",
+     108.63, "congas, quinto (high), open tone", 1.0, False, True),
+    ("woodblock-hit", "vcsl",
+     "Idiophones/Struck Idiophones/Woodblock/wood_click_f_rr1.wav",
+     261.63, "woodblock, hit, unpitched", 0.6, False, False),
+    ("claves-hit", "freepats",
+     "world-percussion/samples/Claves/01.flac",
+     261.63, "claves, hit, unpitched", 0.6, False, False),
+    ("anvil-hit", "vcsl",
+     "Idiophones/Struck Idiophones/Anvil/Anvil_Hit1_v2_rr1_Mid.wav",
+     261.63, "anvil, hit, unpitched", 1.4, False, False),
+    ("brake-drum-hit", "vcsl",
+     "Idiophones/Struck Idiophones/Brake Drum/BrakeDrum1_Hammer_v2_rr1_Mid.wav",
+     261.63, "brake drum, hammer hit, unpitched", 1.8, False, False),
+    ("gong-hit", "vsco", "Percussion/gongHit_f.wav",
+     141.57, "gong, struck forte", 3.0, False, True),
+    ("shaker-hit", "freepats",
+     "world-percussion/samples/EggShaker/fast_01.flac",
+     261.63, "egg shaker, fast hit, unpitched", 0.4, False, False),
+    ("acoustic-kick", "vcsl",
+     "Membranophones/Struck Membranophones/Bass Drum 1/BDrumNew_hit_v5_rr1_Sum.wav",
+     8.18, "acoustic kit bass drum, hard hit, unpitched", 1.2, False, False),
+    ("acoustic-snare", "vcsl",
+     "Membranophones/Struck Membranophones/Snare Drum, Modern 1/Snare2_HitSN_v5_rr1_Mid.wav",
+     65.41, "acoustic kit snare drum, stick hit, unpitched", 0.8, False, False),
+    ("acoustic-hat", "vcsl",
+     "Idiophones/Struck Idiophones/Hi-Hat Cymbal/HiHat_HitC_v2_rr1_Mid.wav",
+     261.63, "acoustic kit closed hi-hat, unpitched", 0.4, False, False),
+    ("acoustic-clap", "vcsl",
+     "Idiophones/Struck Idiophones/Claps/Clap_rr1.wav",
+     1046.50, "acoustic kit hand clap, unpitched", 0.6, False, False),
+    # The Crazy bank. `BOWED GLASS` reuses the looped wine-glass pair already in the pool; the other fifteen
+    # patches draw on Sonic Pi glitch/vinyl, VCSL's toy train whistle, flexatone, siren, didgeridoo and ocean drum,
+    # VSCO-2-CE Miscellania Raw and bowed suspended cymbal, Producer Space's Computer World voices (two distinct
+    # files for ACCESS DENIED and ROBOT SPEAK) and FreePats' sweep pad. Sustained recordings loop; foley textures
+    # are unpitched one-shots with a nominal root where they play at recorded speed.
+    ("glitch-robot", "sp", "glitch_robot1",
+     261.63, "robotic glitch texture, unpitched", 1.2, False, False),
+    ("train-whistle", "vcsl",
+     "Aerophones/Edge-blown Aerophones/Train Whistle, Toy/Main_TrainLow_Fall-001.wav",
+     155.56, "toy train whistle, falling pitch, unpitched", 2.2, False, False),
+    ("brick-scrape", "vsco", "Miscellania Raw/Misc 1/brick_scrape.wav",
+     261.63, "brick scrape, unpitched", 1.2, False, False),
+    ("access-denied", "producerspace", "Packs/Computer World/CW - Access Denied.wav",
+     261.63, "computer voice access denied, unpitched", 1.3, False, False),
+    ("siren-whoop", "vcsl",
+     "Aerophones/Free Aerophones/Siren/Main_SirenWhistle-002.wav",
+     261.63, "siren whistle, unpitched", 3.0, False, False),
+    ("flexatone-wobble", "vcsl",
+     "Idiophones/Struck Idiophones/Flexatone/flexatone1.wav",
+     261.63, "flexatone wobble, unpitched", 3.0, False, False),
+    ("bubbles", "vsco", "Miscellania Raw/Misc 1/bubbles.wav",
+     261.63, "water bubbles, unpitched", 2.6, False, False),
+    ("zap", "vsco", "Miscellania Raw/Misc 1/zap1.wav",
+     261.63, "electric zap, unpitched", 1.5, False, False),
+    ("alien", "vsco", "Miscellania Raw/Misc 1/alien1.wav",
+     261.63, "alien voice texture, unpitched", 3.0, False, False),
+    ("vinyl-hiss", "sp", "vinyl_hiss",
+     261.63, "vinyl crackle and hiss, unpitched", 3.0, False, False),
+    ("didgeridoo-sus", "vcsl",
+     "Aerophones/Lip Aerophones/Didgeridoo/Didgeridoo1_Sus2_Main.wav",
+     69.30, "didgeridoo, sustained drone", 3.0, True, True),
+    ("ocean-drum", "vcsl",
+     "Membranophones/Other Membranophones/Ocean Drum/OceanDrum_Sus_1_Mid.wav",
+     87.31, "ocean drum, sustained surf, unpitched", 3.0, True, False),
+    ("bowed-cymbal", "vsco", "Percussion/susCymb1-bow-1.wav",
+     554.37, "bowed suspended cymbal, sustained", 2.0, True, True),
+    ("scifi-sweep", "freepats", "sweep-pad/samples/C4.flac",
+     261.63, "sci-fi sweep pad, sustained", 3.0, True, True),
+    ("robot-speak", "producerspace", "Packs/Computer World/CW - Please Try Again.wav",
+     261.63, "computer voice phrase, unpitched", 1.2, False, False),
 ]
 
 NOTES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
@@ -332,6 +754,33 @@ def periodicity(samples, hz):
     return product / energy if energy > 0.0 else 0.0
 
 
+def probe_window(samples, size=8192, skip=0.15):
+    """The loudest `size`-sample window that starts at or after `skip` seconds."""
+    start = int(skip * POOL_RATE)
+    if len(samples) <= start + size:
+        return samples[start:]
+    running = sum(value * value for value in samples[start:start + size])
+    best, best_level = start, running
+    for index in range(start + 1, len(samples) - size + 1):
+        running += samples[index + size - 1] ** 2 - samples[index - 1] ** 2
+        if running > best_level:
+            best, best_level = index, running
+    return samples[best:best + size]
+
+
+def probe(samples):
+    """The best three MIDI-note candidates for a recording's root, by the periodicity measure."""
+    frame = probe_window(samples)
+    if len(frame) < 1024:
+        raise SystemExit("a probe needs a recording long enough to hold an 8192-sample window past 0.15 s")
+    candidates = []
+    for midi in range(24, 97):
+        hz = 440.0 * 2.0 ** ((midi - 69) / 12.0)
+        candidates.append((periodicity(frame, hz), midi, hz))
+    candidates.sort(reverse=True)
+    return candidates[:3]
+
+
 def rising(samples, index):
     """The index at or after `index` where the signal crosses zero going up, or `None`."""
     while index + 1 < len(samples):
@@ -371,14 +820,32 @@ def trim_end(samples):
     return end
 
 
+def raised_cosine_fade_in(region, seconds):
+    """Attenuate the head of `region` from exact zero up to unity with a raised cosine."""
+    fade = min(int(seconds * POOL_RATE), len(region) // 4)
+    if fade <= 1:
+        return
+    for index in range(fade):
+        region[index] *= 0.5 - 0.5 * math.cos(math.pi * index / (fade - 1))
+
+
+def raised_cosine_fade_out(region, seconds):
+    """Attenuate the tail of `region` down to exact zero with a raised cosine."""
+    fade = min(int(seconds * POOL_RATE), len(region) // 4)
+    if fade <= 1:
+        return
+    for index in range(fade):
+        region[-1 - index] *= 0.5 - 0.5 * math.cos(math.pi * index / (fade - 1))
+
+
 def pool_shape(samples, seconds, looped, root_hz):
     """One pool recording: mono 48 kHz, one velocity, at most `seconds` long, peak-normalised.
 
     A looped recording is cut from one rising zero crossing to another, an integer number of its own periods
     apart, and then its last `LOOP_FADE` seconds are blended with the material that *precedes* the cut: that
     material is what leads into the first sample, so the wrap back to the head continues the wave instead of
-    stepping off it. A struck one keeps its attack, is trimmed, and fades at the tail — a fade there cannot be
-    heard once a loop, because it is not in a loop.
+    stepping off it. A one-shot keeps its attack, starts at exact zero with a short raised-cosine fade-in,
+    and ends at its natural silence or at the requested cap with a long raised-cosine fade-out to exact zero.
 
     `root_hz` is the recording's own fundamental, measured once: the cut lands on a whole number of periods
     rather than three quarters of one.
@@ -405,10 +872,12 @@ def pool_shape(samples, seconds, looped, root_hz):
             region[tail] = region[tail] * (1.0 - weight) + samples[start - fade + index] * weight
     else:
         start = attack_end(samples)
-        region = samples[start:start + int(seconds * POOL_RATE)]
-        fade = min(len(region), int(POOL_FADE * POOL_RATE))
-        for index in range(fade):
-            region[-1 - index] *= index / fade
+        end = min(start + int(seconds * POOL_RATE), trim_end(samples))
+        if end <= start:
+            raise SystemExit("a one-shot recording with no sound past its attack")
+        region = samples[start:end]
+        raised_cosine_fade_in(region, POOL_FADE_IN)
+        raised_cosine_fade_out(region, POOL_FADE_OUT)
     peak = max((abs(value) for value in region), default=0.0)
     if peak <= 0.0:
         raise SystemExit("a pool recording that shapes to silence")
@@ -416,74 +885,104 @@ def pool_shape(samples, seconds, looped, root_hz):
 
 
 def pool_credits(manifest):
+    prefixes = []
+    for name in manifest:
+        prefix = name.split("-", 1)[0]
+        if prefix not in prefixes:
+            prefixes.append(prefix)
+    instruments = ", ".join(f"`{prefix}`" for prefix in prefixes)
     lines = [
         "## The sampler's pool",
         "",
         "The sampler is a pitched machine: each file is one note of one instrument, and a patch maps several"
-        " of them across the keyboard. Eight instruments and twenty-nine recordings — `organ`, `strings`,"
-        " `flute`, `marimba`, `rhodes`, `koto`, `bass`, `glass` — and every pool name begins with its own.",
+        f" of them across the keyboard. {len(prefixes)} instruments and {len(manifest)} recordings —"
+        f" {instruments} — and every pool name begins with its own instrument prefix.",
         "",
         "**A recording's root is measured from the file, not read off its name.** The libraries number their"
         " octaves differently — a VCSL `C4` is a piano's `C5` — and a wine glass sits 20 cents off equal"
         " temperament. A zone whose root is a semitone out is a machine out of tune in every key it answers, so"
         " `refresh.py` writes each root from a measurement of the recording and refuses one that does not"
-        " repeat there, and the app's own tests refuse the same.",
+        " repeat there, and the app's own tests refuse the same. An unpitched one-shot has no repeat to"
+        " check: its root is only the key where it plays at natural speed.",
         "",
-        "| file | pool | recording | note | length | loop | source | licence |",
-        "| --- | --- | --- | --- | --- | --- | --- | --- |",
+        "| file | pool | recording | root | length | loop | pitched | source | licence |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for name, entry in manifest.items():
         lines.append(
-            f"| `samples/{name}.wav` | `{name}` | {entry['what']} | {entry['note']}{entry['octave']}"
+            f"| `samples/{name}.wav` | `{name}` | {entry['what']}"
+            f" | {entry['note']}{entry['octave']} ({entry['root_hz']:.2f} Hz)"
             f" | {entry['seconds']:.2f} s | {'yes' if entry['looped'] else 'no'}"
+            f" | {'yes' if entry['pitched'] else 'no'}"
             f" | <{entry['url']}> | {entry['licence']} |")
     lines += [
         "",
         "## What was done to them",
         "",
         "Each file was decoded, folded to one channel, and resampled to 48 kHz, at one velocity. A struck"
-        " recording keeps its attack, is trimmed to at most three seconds, and fades over its last 10 ms. A"
-        " sustained one — the pads and the glass — skips its attack and is cut from a rising zero crossing to"
-        " another, an integer number of the recording's own periods apart. Its last 10 ms are then blended with"
-        " the material that precedes the cut, so the wrap back to the first sample continues the wave instead of"
-        " stepping off it: a loop region is not saved with a sample, so the whole file is the loop. Both are"
-        " peak-normalised to 0.89. Nothing else: no EQ, no compression, no pitch shift. What makes one of the"
-        " sixteen patches sound like itself is the tone section's settings, which are the same tone section a"
+        " recording keeps its attack, starts at exact zero with a 1 ms raised-cosine fade-in, and ends at its"
+        " natural silence or at most three seconds, with a 120 ms raised-cosine fade-out to exact zero. A"
+        " sustained one — the pads, the glass and the winds — skips its attack and is cut from a rising zero"
+        " crossing to another, an integer number of the recording's own periods apart. Its last 10 ms are then"
+        " blended with the material that precedes the cut, so the wrap back to the first sample continues the"
+        " wave instead of stepping off it: a loop region is not saved with a sample, so the whole file is the"
+        " loop. Both are peak-normalised to 0.89. Nothing else: no EQ, no compression, no pitch shift. What"
+        " makes one patch sound like itself is the tone section's settings, which are the same tone section a"
         " 303 has.",
         "",
     ]
     return lines
 
 
+def used_collections(manifest):
+    used = {entry["source"] for entry in manifest["pool"].values()}
+    for kit, voices in manifest.items():
+        if kit == "pool":
+            continue
+        used.update(entry["source"] for entry in voices.values())
+    return [source for source in COLLECTIONS if source in used]
+
+
 def credits(manifest):
     lines = [
-        "# The factory kits' samples",
+        "# The factory kits' and sampler pool's samples",
         "",
         "Every WAV in this folder is **CC0 (public domain dedication)**. Nothing here is merely"
         " \"royalty-free\": a bundled sample is redistributed inside the app, which is a different"
         " right, so nothing goes in this folder that does not say CC0 in its own source's words.",
         "",
-        "Two collections supply every file:",
+        "`refresh.py` beside this page fetched every recording, shaped it, and generated this page from the"
+        " same table — so a credit and the bytes beside it cannot disagree.",
         "",
-        "- **Sonic Pi's sample set**, mirrored at <https://github.com/smpldsnds/sonic-pi-samples>."
-        " Its README states that every sample is CC0 and links the freesound page each one came from;"
-        " the `source` column below is that page.",
-        "- **The Versilian Community Sample Library (VCSL)**, <https://github.com/sgossner/vcsl>."
-        " Its README dedicates the whole library to CC0.",
+        "## Collections",
         "",
-        "The TicTokMen Retro Drums set was considered and **not used**: its README says its"
-        " recordings are under \"free use licenses\" without naming a licence, and an unverifiable"
-        " claim is exactly what this page exists to prevent.",
-        "",
-        "## What was done to them",
+    ]
+    for source in used_collections(manifest):
+        name, page, quote = COLLECTIONS[source]
+        lines += [
+            f"### {name}",
+            "",
+            f"- **Source:** <{page}>",
+            f"- **Licence:** {licence(source)}",
+            "",
+            f"> {quote}",
+            "",
+        ]
+    used = used_collections(manifest)
+    unused = [source for source in COLLECTIONS if source not in used]
+    if unused:
+        lines += [
+            "Collections that are not used here but belong to the allowed set are listed in `refresh.py`"
+            f" ({', '.join(f'`{source}`' for source in unused)}) and appear once a bank draws on them.",
+            "",
+        ]
+    lines += [
+        "## What was done to the drum kits",
         "",
         "Each file was decoded, folded to one channel, resampled to 44.1 kHz, trimmed to at most"
         " 0.6 s with a 10 ms fade at the tail, and peak-normalised. Nothing else: no EQ, no"
         " compression, no pitch shift. What makes an `808` kick sound like an `808` rather than like"
         " the recording it came from is the kit's own per-voice defaults, not the file.",
-        "",
-        "`refresh.py` beside this page is the script that did it, and this page is generated from"
-        " the same table it fetched with — so a credit and the bytes beside it cannot disagree.",
         "",
     ]
     for kit in KITS:
@@ -502,17 +1001,27 @@ def credits(manifest):
         lines.append("")
     return "\n".join(lines + pool_credits(manifest["pool"]))
 
-
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--measure-only", action="store_true",
                         help="decode and report, without writing any WAV")
     parser.add_argument("--pool-only", action="store_true",
                         help="refresh the sampler's pool and leave the drum kits alone")
+    parser.add_argument("--probe", nargs=2, metavar=("SOURCE", "PATH"),
+                        help="measure the top three root candidates for one source recording and exit")
     parser.add_argument("--cache", default=os.path.join(tempfile.gettempdir(), "takka-kits"),
                         help="where the downloads are kept between runs")
     args = parser.parse_args()
     os.makedirs(args.cache, exist_ok=True)
+
+    if args.probe:
+        source, path = args.probe
+        samples = samples_of(fetch(source, path, args.cache), POOL_RATE)
+        for correlation, midi, hz in probe(samples):
+            note, octave, cents = note_of(hz)
+            print(f"{note}{octave} (midi {midi}) {hz:8.2f} Hz  correlation {correlation:.2f}"
+                  f"  {cents:+4.0f}c")
+        return 0
 
     manifest = {}
     # The page is generated from the tables, not from what this run happened to fetch — so `--pool-only`
@@ -546,13 +1055,14 @@ def main():
     folder = os.path.join(OUT, SAMPLES)
     if not args.measure_only:
         os.makedirs(folder, exist_ok=True)
-    for name, source, path, root_hz, what, seconds, looped in POOL:
+    for name, source, path, root_hz, what, seconds, looped, pitched in POOL:
         shaped = pool_shape(samples_of(fetch(source, path, args.cache), POOL_RATE),
                             seconds, looped, root_hz)
         # The root is a claim about the recording, and this is the check that it is true: a fifth or an
-        # octave out, and every key the zone answers plays the file at the wrong speed.
-        correlation = periodicity(shaped, root_hz)
-        if correlation < 0.30:
+        # octave out, and every key the zone answers plays the file at the wrong speed. An unpitched
+        # one-shot has no repeat to check: its root is only the key where it plays at natural speed.
+        correlation = periodicity(shaped, root_hz) if pitched else 0.0
+        if pitched and correlation < 0.30:
             raise SystemExit(f"{name}: the recording does not repeat at {root_hz:.2f} Hz "
                              f"(correlation {correlation:.2f}) — a wrong root, or the wrong file")
         if not args.measure_only:
@@ -560,7 +1070,7 @@ def main():
         note, octave, cents = note_of(root_hz)
         print(f"{name:20s} {len(shaped) / POOL_RATE:5.2f}s {len(shaped) * 2 // 1024:4d}K "
               f"{root_hz:8.2f}Hz {note}{octave} {cents:+4.0f}c ac {correlation:.2f}"
-              f" {'loop' if looped else '    '}  {what}")
+              f" {'loop' if looped else '    '} {'pitch' if pitched else '  one'}  {what}")
         pool[name] = {
             "note": note,
             "octave": octave,
@@ -568,6 +1078,7 @@ def main():
             "cents": cents,
             "seconds": len(shaped) / POOL_RATE,
             "looped": looped,
+            "pitched": pitched,
             "source": source,
             "path": path,
             "url": url(source, path),

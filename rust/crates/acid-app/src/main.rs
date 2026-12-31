@@ -584,6 +584,114 @@ fn open_draft_card(
     }
 }
 
+/// Export a factory patch into a pending copy and open its edit card with the rename field focused on the suggested
+/// name. The device keeps wanting the factory patch (the copy is not banked yet) while playing the identical copy, and
+/// the returned original is the factory patch CANCEL restores.
+fn open_factory_draft_card(
+    panel: &mut panel_ui::PanelState,
+    state: &acid_app::state::SharedState,
+    dir: &std::path::Path,
+    factory: &str,
+    rate: f32,
+) -> Result<
+    (
+        acid_app::patch_library::PatchDraft,
+        Arc<acid_core::sampler::Patch>,
+    ),
+    acid_app::patch_library::ImportError,
+> {
+    let draft = acid_app::patch_library::open_factory_draft(dir, factory, rate)?;
+    let original = acid_app::sampler_patches::named(factory, rate)
+        .ok_or(acid_app::patch_library::ImportError::Missing)?;
+    let copy = acid_app::patch_library::draft_patch(&draft, rate);
+    state.set_want_patch(Some(factory.to_string()));
+    state.adopt_patch(Arc::clone(&copy));
+    panel.open_factory_copy_card(&draft.document.name);
+    panel.dirty = true;
+    Ok((draft, original))
+}
+
+/// Discard a draft slot: remove its staged files or pending folder, restore the compiled original and its wanted name
+/// on the device when that machine is still in the rack, refresh the bank when a pending copy was discarded, and close
+/// the edit card. Answers whether the draft was dirty.
+fn cancel_draft_slot(
+    rack: &device::Rack,
+    panel: &mut panel_ui::PanelState,
+    slot: DraftSlot,
+) -> bool {
+    let was_pending = slot.draft.pending;
+    acid_app::patch_library::draft_discard(&slot.draft);
+    let dirty = slot.draft.dirty;
+    if let Some(device) = rack
+        .devices()
+        .iter()
+        .find(|device| device.number == slot.device)
+    {
+        device.state.set_want_patch(Some(slot.restore_name.clone()));
+        device.state.set_patch(slot.original);
+    }
+    if let Some(card) = panel.sampler_edit.as_mut() {
+        card.preview = None;
+    }
+    panel.close_edit_card();
+    if was_pending {
+        panel.sampler_refresh = true;
+        panel.patch_card.refresh = true;
+    }
+    dirty
+}
+
+/// Save a draft slot: write the document (and land a renamed or pending folder), refresh the bank and fan a saved
+/// copy's name out to the device. A pending copy skips `land_rename` because it had no banked name to rename; after
+/// its first save, later renames take the normal path.
+fn save_draft_slot(
+    rack: &device::Rack,
+    panel: &mut panel_ui::PanelState,
+    slot: &mut DraftSlot,
+    kind: device::DeviceKind,
+    dir: &std::path::Path,
+    rate: f32,
+) -> Result<acid_app::patch_library::SavedDraft, acid_app::patch_library::ImportError> {
+    let was_pending = slot.draft.pending;
+    let saved = acid_app::patch_library::save_draft(&mut slot.draft, dir, rate)?;
+    let renamed = saved.old != saved.name;
+    if was_pending {
+        panel.sampler_refresh = true;
+        panel.patch_card.refresh = true;
+        panel.dirty = true;
+    } else if renamed {
+        let renamed_patch = acid_app::patch_library::RenamedPatch {
+            name: saved.name.clone(),
+            patch: Arc::clone(&saved.patch),
+        };
+        let touched =
+            acid_app::sampler_patches::land_rename(rack, kind, &saved.old, &renamed_patch);
+        panel.sampler_refresh = true;
+        if touched > 0 {
+            panel.dirty = true;
+        }
+    }
+    if let Some(device) = rack
+        .devices()
+        .iter()
+        .find(|device| device.number == slot.device)
+    {
+        device.state.set_patch(Arc::clone(&saved.patch));
+        device.state.set_want_patch(Some(saved.name.clone()));
+    }
+    mirror_draft_card(&mut panel.sampler_edit, &saved.name, slot.draft.dirty);
+    slot.original = Arc::clone(&saved.patch);
+    slot.restore_name = saved.name.clone();
+    Ok(saved)
+}
+
+/// Whether a `DELETE PATCH` for `name` names the open pending factory copy rather than a banked folder.
+fn deletes_pending_copy(slot: Option<&DraftSlot>, name: &str) -> bool {
+    slot.is_some_and(|slot| {
+        slot.draft.pending && (slot.draft.name == name || slot.draft.document.name == name)
+    })
+}
+
 /// Normalise one zone of an open draft in place, refresh the baseline CANCEL restores from the rewritten WAV, mirror
 /// the card and mark the panel unsaved. The caller publishes the returned patch on the draft's device.
 fn normalise_draft_zone(
@@ -612,6 +720,9 @@ struct DraftSlot {
     draft: acid_app::patch_library::PatchDraft,
     original: Arc<acid_core::sampler::Patch>,
     device: usize,
+    /// The patch name CANCEL restores and the device keeps wanting: the factory name for a pending copy, the saved
+    /// copy's name after its first SAVE.
+    restore_name: String,
 }
 
 /// Reset the session to the single-303 starter a first run opens on, named `New song` and unsaved: one device with the
@@ -1858,6 +1969,7 @@ impl TakkaApp {
             self.panel.sampler_refresh = false;
             self.panel.sampler_patches =
                 acid_app::patch_library::list_all_patches(&persist::patches_dir());
+            self.panel.patch_card.refresh = true;
         }
         if self.panel.patch_card.refresh {
             self.panel.patch_card.refresh = false;
@@ -1871,10 +1983,13 @@ impl TakkaApp {
                     let breaks = acid_app::persist::list_breaks(&acid_app::persist::data_dir());
                     acid_app::break_banks::banks(&breaks)
                 }
+                device::DeviceKind::Sampler | device::DeviceKind::PolySampler => {
+                    let user = acid_app::patch_library::list_all_patches(&persist::patches_dir());
+                    self.panel.sampler_patches = user.clone();
+                    acid_app::sampler_banks::banks(&user)
+                }
                 device::DeviceKind::Acid
                 | device::DeviceKind::Drums
-                | device::DeviceKind::Sampler
-                | device::DeviceKind::PolySampler
                 | device::DeviceKind::Fm
                 | device::DeviceKind::RePlayer => {
                     let banks = acid_app::persist::list_fm_banks(&acid_app::persist::data_dir());
@@ -2288,26 +2403,14 @@ impl TakkaApp {
         self.pending_patterns.clear();
     }
 
-    /// Throw away the open patch draft: remove its staged WAVs, restore the compiled original on its device when that
-    /// machine is still in the rack, and close the edit card. Answers whether a draft was open.
+    /// Throw away the open patch draft: remove its staged WAVs or pending folder, restore the compiled original and its
+    /// wanted name on its device when that machine is still in the rack, and close the edit card. Answers whether a
+    /// draft was open.
     fn cancel_patch_draft(&mut self) -> bool {
         let Some(slot) = self.patch_draft.take() else {
             return false;
         };
-        acid_app::patch_library::draft_discard(&slot.draft);
-        let dirty = slot.draft.dirty;
-        if let Some(device) = self
-            .rack
-            .devices()
-            .iter()
-            .find(|device| device.number == slot.device)
-        {
-            device.state.set_patch(slot.original);
-        }
-        if let Some(card) = self.panel.sampler_edit.as_mut() {
-            card.preview = None;
-        }
-        self.panel.close_edit_card();
+        let dirty = cancel_draft_slot(&self.rack, &mut self.panel, slot);
         if dirty {
             self.notice("discarded patch changes".to_string());
         }
@@ -2315,7 +2418,8 @@ impl TakkaApp {
     }
 
     /// Open a draft edit card on the selected device's patch `name`: read and compile it, adopt the original, store the
-    /// draft tied to the selected device's stable number, and open the card clean. Any previous draft is cancelled.
+    /// draft tied to the selected device's stable number, and open the card clean. A factory name exports a pending
+    /// copy first, with its rename field focused. Any previous draft is cancelled.
     fn open_patch_draft(&mut self, name: &str) -> bool {
         self.cancel_patch_draft();
         let Some(rate) = self.kit_rate else {
@@ -2326,19 +2430,37 @@ impl TakkaApp {
             self.notice("the selected device has no patch folder".to_string());
             return false;
         };
+        let state = self.rack.device().state.clone();
+        let device = self.rack.device().number;
+        if acid_app::sampler_patches::ships(name) {
+            return match open_factory_draft_card(&mut self.panel, &state, &dir, name, rate) {
+                Ok((draft, original)) => {
+                    self.patch_draft = Some(DraftSlot {
+                        draft,
+                        original,
+                        device,
+                        restore_name: name.to_string(),
+                    });
+                    true
+                }
+                Err(error) => {
+                    self.notice(format!("{name} {error}"));
+                    false
+                }
+            };
+        }
         let root = acid_app::persist::patches_dir();
         if let Err(error) = acid_app::patch_library::ensure_patch(&root, &dir, name) {
             self.notice(format!("could not copy {name}: {error}"));
             return false;
         }
-        let state = self.rack.device().state.clone();
-        let device = self.rack.device().number;
         match open_draft_card(&mut self.panel, &state, &dir, name, rate) {
             Ok((draft, original)) => {
                 self.patch_draft = Some(DraftSlot {
                     draft,
                     original,
                     device,
+                    restore_name: name.to_string(),
                 });
                 true
             }
@@ -2563,37 +2685,9 @@ impl TakkaApp {
             self.patch_draft = Some(slot);
             return;
         }
-        match acid_app::patch_library::save_draft(&mut slot.draft, &dir, rate) {
+        match save_draft_slot(&self.rack, &mut self.panel, &mut slot, kind, &dir, rate) {
             Ok(saved) => {
-                let renamed = saved.old != saved.name;
-                if renamed {
-                    let renamed_patch = acid_app::patch_library::RenamedPatch {
-                        name: saved.name.clone(),
-                        patch: Arc::clone(&saved.patch),
-                    };
-                    let touched = acid_app::sampler_patches::land_rename(
-                        &self.rack,
-                        kind,
-                        &saved.old,
-                        &renamed_patch,
-                    );
-                    self.panel.sampler_refresh = true;
-                    if touched > 0 {
-                        self.panel.dirty = true;
-                    }
-                }
-                if let Some(device) = self
-                    .rack
-                    .devices()
-                    .iter()
-                    .find(|device| device.number == slot.device)
-                {
-                    device.state.set_patch(Arc::clone(&saved.patch));
-                    device.state.set_want_patch(Some(saved.name.clone()));
-                }
-                mirror_draft_card(&mut self.panel.sampler_edit, &saved.name, slot.draft.dirty);
-                slot.original = Arc::clone(&saved.patch);
-                if renamed {
+                if saved.old != saved.name {
                     self.notice(format!("renamed {} to {}", saved.old, saved.name));
                 } else {
                     self.notice(format!("saved {}", saved.name));
@@ -2919,15 +3013,24 @@ impl TakkaApp {
                 self.open_patch_draft(&name);
             }
             device::Request::DeletePatch(name) => {
-                let draft_folder = self.patch_draft.as_ref().and_then(|slot| {
-                    (slot.draft.name == name || slot.draft.document.name == name)
-                        .then(|| slot.draft.name.clone())
-                });
-                if let Some(folder) = draft_folder {
-                    self.cancel_patch_draft();
-                    self.delete_a_patch(&folder);
+                if deletes_pending_copy(self.patch_draft.as_ref(), &name) {
+                    let slot = self
+                        .patch_draft
+                        .take()
+                        .expect("checked by deletes_pending_copy");
+                    cancel_draft_slot(&self.rack, &mut self.panel, slot);
+                    self.notice(format!("discarded copy {name}"));
                 } else {
-                    self.delete_a_patch(&name);
+                    let draft_folder = self.patch_draft.as_ref().and_then(|slot| {
+                        (slot.draft.name == name || slot.draft.document.name == name)
+                            .then(|| slot.draft.name.clone())
+                    });
+                    if let Some(folder) = draft_folder {
+                        self.cancel_patch_draft();
+                        self.delete_a_patch(&folder);
+                    } else {
+                        self.delete_a_patch(&name);
+                    }
                 }
             }
             device::Request::TrimZone { zone, region } => {
@@ -4949,6 +5052,7 @@ mod tests {
             draft,
             original,
             device: 1,
+            restore_name: imported.name.clone(),
         };
         let peak = |patch: &acid_core::sampler::Patch| {
             patch.zones[0]
@@ -5021,5 +5125,220 @@ mod tests {
         assert!(poly.join(&imported.name).join("patch.json").is_file());
         assert_eq!(sampler_state.want_patch(), None);
         assert_eq!(poly_state.want_patch(), Some(imported.name));
+    }
+
+    /// A factory patch open: one sampler in a rack, the factory patch playing, and the pending copy opened through
+    /// `open_factory_draft_card`.
+    fn a_factory_slot(
+        root: &std::path::Path,
+        factory: &str,
+    ) -> (
+        acid_app::device::Rack,
+        acid_app::ui::PanelState,
+        super::DraftSlot,
+        std::path::PathBuf,
+        Arc<acid_app::state::SharedState>,
+    ) {
+        use acid_app::device::{DeviceKind, Rack};
+        const RATE: f32 = 48_000.0;
+        let dir = acid_app::patch_library::kind_dir(root, DeviceKind::Sampler).unwrap();
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut rack = Rack::from_saved(&acid_app::persist::SavedState::default());
+        let index = rack.add(DeviceKind::Sampler).unwrap();
+        let device = rack.devices()[index].number;
+        let state = rack.devices()[index].state.clone();
+        state.set_want_patch(Some(factory.to_string()));
+        state
+            .adopt_patch(acid_app::sampler_patches::named(factory, RATE).expect("a factory patch"));
+        let mut panel = acid_app::ui::PanelState::default();
+        let (draft, original) =
+            super::open_factory_draft_card(&mut panel, &state, &dir, factory, RATE)
+                .expect("a factory copy opens");
+        let slot = super::DraftSlot {
+            draft,
+            original,
+            device,
+            restore_name: factory.to_string(),
+        };
+        (rack, panel, slot, dir, state)
+    }
+
+    #[test]
+    fn opening_a_factory_draft_opens_a_pending_copy_with_rename_focused() {
+        let root = tempfile::tempdir().unwrap();
+        let (_rack, panel, slot, dir, state) = a_factory_slot(root.path(), "GRAND PIANO");
+        assert!(slot.draft.pending, "the copy is pending");
+        assert_eq!(slot.draft.document.name, "GRAND PIANO (2)");
+        assert!(slot.draft.folder.starts_with(dir.join(".drafts")));
+        assert_eq!(state.want_patch().as_deref(), Some("GRAND PIANO"));
+        assert_eq!(
+            state.patch().expect("the copy is adopted").name,
+            "GRAND PIANO (2)"
+        );
+        let card = panel.sampler_edit.as_ref().expect("the edit card opens");
+        assert_eq!(card.patch, "GRAND PIANO (2)");
+        assert_eq!(card.renaming.as_deref(), Some("GRAND PIANO (2)"));
+        assert!(card.rename_focus, "the rename field starts focused");
+        assert!(card.dirty, "the pending copy lights SAVE");
+        assert!(panel.dirty);
+    }
+
+    #[test]
+    fn cancelling_a_pending_copy_restores_the_factory_patch_and_wanted_name() {
+        let root = tempfile::tempdir().unwrap();
+        let (rack, mut panel, slot, dir, state) = a_factory_slot(root.path(), "GRAND PIANO");
+        let folder = slot.draft.folder.clone();
+        panel.sampler_refresh = false;
+        panel.patch_card.refresh = false;
+        let dirty = super::cancel_draft_slot(&rack, &mut panel, slot);
+        assert!(dirty);
+        assert!(!folder.exists(), "the staged folder is removed");
+        assert!(
+            acid_app::patch_library::list_patches(&dir).is_empty(),
+            "the copy never reaches the bank"
+        );
+        assert_eq!(state.patch().expect("a patch").name, "GRAND PIANO");
+        assert_eq!(state.want_patch().as_deref(), Some("GRAND PIANO"));
+        assert!(panel.sampler_edit.is_none());
+        assert!(panel.sampler_refresh);
+        assert!(panel.patch_card.refresh);
+    }
+
+    #[test]
+    fn saving_a_renamed_pending_copy_sets_the_wanted_patch_and_banks_it() {
+        let root = tempfile::tempdir().unwrap();
+        let (rack, mut panel, mut slot, dir, state) = a_factory_slot(root.path(), "GRAND PIANO");
+        acid_app::patch_library::draft_rename(&mut slot.draft, &dir, "my stage piano")
+            .expect("the copy renames");
+        let saved = super::save_draft_slot(
+            &rack,
+            &mut panel,
+            &mut slot,
+            acid_app::device::DeviceKind::Sampler,
+            &dir,
+            48_000.0,
+        )
+        .expect("the copy saves");
+        assert_eq!(saved.name, "MY STAGE PIANO");
+        assert!(!slot.draft.pending, "the copy is banked now");
+        assert_eq!(slot.restore_name, "MY STAGE PIANO");
+        assert_eq!(state.patch().expect("a patch").name, "MY STAGE PIANO");
+        assert_eq!(state.want_patch().as_deref(), Some("MY STAGE PIANO"));
+        assert!(dir.join("MY STAGE PIANO/patch.json").is_file());
+        assert!(!slot.draft.folder.starts_with(dir.join(".drafts")));
+        assert!(panel.sampler_refresh);
+        assert_eq!(
+            acid_app::patch_library::list_patches(&dir),
+            vec!["MY STAGE PIANO".to_string()]
+        );
+        assert_eq!(
+            panel.sampler_edit.as_ref().expect("open").patch,
+            "MY STAGE PIANO"
+        );
+
+        // A second rename of the banked copy takes the normal `land_rename` path.
+        acid_app::patch_library::draft_rename(&mut slot.draft, &dir, "my other piano")
+            .expect("the saved copy renames");
+        let saved = super::save_draft_slot(
+            &rack,
+            &mut panel,
+            &mut slot,
+            acid_app::device::DeviceKind::Sampler,
+            &dir,
+            48_000.0,
+        )
+        .expect("the renamed copy saves");
+        assert_eq!(saved.name, "MY OTHER PIANO");
+        assert_eq!(state.patch().expect("a patch").name, "MY OTHER PIANO");
+        assert_eq!(state.want_patch().as_deref(), Some("MY OTHER PIANO"));
+        assert!(!dir.join("MY STAGE PIANO").exists());
+        assert!(dir.join("MY OTHER PIANO/patch.json").is_file());
+    }
+
+    #[test]
+    fn confirming_the_prefilled_rename_before_save_keeps_the_suggested_copy_name() {
+        let root = tempfile::tempdir().unwrap();
+        let (rack, mut panel, mut slot, dir, state) = a_factory_slot(root.path(), "GRAND PIANO");
+        let suggested = slot.draft.document.name.clone();
+        assert_eq!(suggested, "GRAND PIANO (2)");
+        // The edit card's focused rename field commits exactly the suggested name on Enter.
+        acid_app::patch_library::draft_rename(&mut slot.draft, &dir, &suggested)
+            .expect("the prefilled name commits");
+        assert_eq!(
+            slot.draft.document.name, "GRAND PIANO (2)",
+            "confirming the suggestion does not fold it to GRAND PIANO 2"
+        );
+        let saved = super::save_draft_slot(
+            &rack,
+            &mut panel,
+            &mut slot,
+            acid_app::device::DeviceKind::Sampler,
+            &dir,
+            48_000.0,
+        )
+        .expect("the copy saves");
+        assert_eq!(saved.name, "GRAND PIANO (2)");
+        assert_eq!(state.want_patch().as_deref(), Some("GRAND PIANO (2)"));
+        assert!(dir.join("GRAND PIANO (2)/patch.json").is_file());
+        assert_eq!(
+            acid_app::patch_library::list_patches(&dir),
+            vec!["GRAND PIANO (2)".to_string()]
+        );
+    }
+
+    #[test]
+    fn cancelling_after_the_first_save_restores_the_saved_copy_and_its_name() {
+        let root = tempfile::tempdir().unwrap();
+        let (rack, mut panel, mut slot, dir, state) = a_factory_slot(root.path(), "GRAND PIANO");
+        acid_app::patch_library::draft_rename(&mut slot.draft, &dir, "my stage piano")
+            .expect("the copy renames");
+        super::save_draft_slot(
+            &rack,
+            &mut panel,
+            &mut slot,
+            acid_app::device::DeviceKind::Sampler,
+            &dir,
+            48_000.0,
+        )
+        .expect("the copy SAVEs");
+        assert_eq!(state.patch().expect("a patch").name, "MY STAGE PIANO");
+        assert_eq!(state.want_patch().as_deref(), Some("MY STAGE PIANO"));
+
+        // A later unsaved edit is discarded by CANCEL, which must restore the saved copy, not the factory original.
+        acid_app::patch_library::draft_rename(&mut slot.draft, &dir, "my other piano")
+            .expect("the banked copy renames in the draft");
+        super::cancel_draft_slot(&rack, &mut panel, slot);
+        assert_eq!(
+            state.patch().expect("a patch").name,
+            "MY STAGE PIANO",
+            "CANCEL restores the saved copy rather than the factory patch"
+        );
+        assert_eq!(state.want_patch().as_deref(), Some("MY STAGE PIANO"));
+        assert!(dir.join("MY STAGE PIANO/patch.json").is_file());
+        assert!(!dir.join("MY OTHER PIANO").exists());
+        assert_eq!(
+            acid_app::patch_library::list_patches(&dir),
+            vec!["MY STAGE PIANO".to_string()]
+        );
+        assert!(panel.sampler_edit.is_none());
+    }
+
+    #[test]
+    fn deleting_a_pending_copy_discards_only_the_draft() {
+        let root = tempfile::tempdir().unwrap();
+        let (rack, mut panel, slot, dir, state) = a_factory_slot(root.path(), "GRAND PIANO");
+        let name = slot.draft.document.name.clone();
+        assert!(super::deletes_pending_copy(Some(&slot), &name));
+        assert!(
+            !super::deletes_pending_copy(Some(&slot), "GRAND PIANO"),
+            "the factory patch is not the pending copy"
+        );
+        let folder = slot.draft.folder.clone();
+        super::cancel_draft_slot(&rack, &mut panel, slot);
+        assert!(!folder.exists());
+        assert!(!dir.join(&name).exists(), "no banked folder was touched");
+        assert!(acid_app::patch_library::list_patches(&dir).is_empty());
+        assert_eq!(state.patch().expect("a patch").name, "GRAND PIANO");
+        assert_eq!(state.want_patch().as_deref(), Some("GRAND PIANO"));
     }
 }

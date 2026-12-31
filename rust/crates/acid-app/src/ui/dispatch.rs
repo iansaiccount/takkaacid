@@ -586,11 +586,8 @@ pub fn escape(panel: &mut PanelState, _shared: &SharedState) -> bool {
         panel.close_chopper_card();
         return true;
     }
-    if panel.sampler_card {
-        panel.close_sampler_card();
-        return true;
-    }
     if panel.patch_card.open {
+        panel.close_sampler_card();
         panel.patch_card.open = false;
         return true;
     }

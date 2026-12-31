@@ -21,9 +21,12 @@ use eframe::egui::{Rect, Ui};
 
 use acid_core::sampler::{Loop, Region};
 
+use crate::device::DeviceKind;
 use crate::knobs::{Kind, Knob};
 use crate::normalise::Normalise;
+use crate::patch::PatchAnswer;
 use crate::patch_library;
+use crate::sampler_banks;
 use crate::sampler_patches;
 use crate::state::{AudioStatus, SharedState};
 
@@ -318,6 +321,14 @@ pub struct EditState {
 }
 
 impl EditState {
+    /// A freshly opened edit card on `name` with its rename field focused on that name, for a pending factory copy.
+    pub fn open_with_rename(name: &str, device: usize) -> Self {
+        let mut state = Self::open(name, device);
+        state.renaming = Some(name.to_string());
+        state.rename_focus = true;
+        state
+    }
+
     /// A freshly opened edit card on `name`, with nothing armed and no preview.
     pub fn open(name: &str, device: usize) -> Self {
         Self {
@@ -957,7 +968,7 @@ fn draw_heading(
         painter,
         cell,
         transport::key_scale(cell),
-        state.sampler_card,
+        state.patch_card.open,
         p,
     );
     painter.text(
@@ -983,8 +994,14 @@ fn draw_heading(
     if clicked {
         // There is room for one card, and opening this one puts the others away — the rule every card's door keeps.
         state.put_cards_away();
-        state.sampler_card = true;
-        state.sampler_card_scroll = 0;
+        let current = patch_name(shared);
+        let bank = if state.sampler_patches.iter().any(|name| name == &current) {
+            sampler_banks::USER_BANK
+        } else {
+            sampler_banks::bank_of(&current).unwrap_or(sampler_banks::USER_BANK)
+        };
+        state.patch_card.open_on(bank.to_string());
+        state.patch_card.refresh = true;
         // The list of the player's own patches is `main`'s to read: it opens the card, so it is asked for here rather
         // than on every frame a card is up.
         state.sampler_refresh = true;
@@ -1016,23 +1033,12 @@ pub fn card_rect(panel: Rect, s: f32) -> Rect {
     Rect::from_center_size(panel.center(), egui::vec2(width, height))
 }
 
-/// One row of the card, and what a click on it means.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Row {
-    /// One of the sixteen the binary carries.
-    Factory(&'static str),
-    /// One of the player's own, by name, with a pencil at its right edge.
-    Yours(String),
-    /// Start a patch from a sample — the card's `NEW PATCH FROM A SAMPLE`.
-    NewFromWav,
-}
-
-/// What a click on the patch card asked for. The caller turns it into a `device::Request`.
+/// What a click on the sampler's patch card asked for. The caller turns it into a `device::Request`.
 #[derive(Clone, Debug, PartialEq)]
 pub enum CardAnswer {
     Play(String),
     NewFromWav,
-    /// The pencil on an owned row: adopt the patch and open its edit card.
+    /// The pencil on a patch row: adopt the patch and open its edit card.
     Edit(String),
 }
 
@@ -1074,16 +1080,13 @@ pub enum EditAnswer {
     CancelPatch,
 }
 
-/// The visible rows, the card's `CLOSE` key, and the headphone button at its top right.
+/// The visible rows, the card's `CLOSE` key, and the shared card's filter field.
 pub struct CardRows {
     pub rows: Vec<Rect>,
     pub prev: Rect,
     pub next: Rect,
     pub close: Rect,
-    /// The sampler patch card's audition toggle: a small square key beside the title.
-    pub preview: Rect,
-    /// The shared synth/break card's filter field, between the title row and the voice rows; `None` on the sampler
-    /// card, which keeps its own layout and row count.
+    /// The shared card's filter field, between the title row and the voice rows.
     pub filter: Option<Rect>,
 }
 
@@ -1093,40 +1096,26 @@ impl CardRows {
         self.rows.len()
     }
 
-    /// Every rect the card draws, for a test that asks whether it fits: the rows, the foot keys, the headphone button
-    /// and the filter field when the card has one.
+    /// Every rect the card draws, for a test that asks whether it fits: the rows, the foot keys and the filter field.
     pub fn all(&self) -> impl Iterator<Item = Rect> + '_ {
         self.rows
             .iter()
             .copied()
-            .chain([self.prev, self.next, self.close, self.preview])
+            .chain([self.prev, self.next, self.close])
             .chain(self.filter)
     }
 }
 
-/// Lay the card out: a window of rows, and `CLOSE` under them.
+/// Lay the card out, reserving a filter row between the title row and the voice rows.
 ///
 /// The count is the **window's** and not the list's: the list is the player's, the card is the panel's, and which rows are
 /// drawn is the card's scroll offset, which the caller owns.
 pub fn card_rows(area: Rect, s: f32) -> CardRows {
-    card_rows_with_filter(area, s, false)
-}
-
-/// Lay the card out, optionally reserving a filter row between the title row and the voice rows.
-///
-/// The shared synth/break patch card reserves the filter row; the sampler's own card does not, so its geometry and
-/// visible row count are unchanged.
-pub fn card_rows_with_filter(area: Rect, s: f32, filter: bool) -> CardRows {
     let left = area.left() + PADDING * s;
     let width = area.width() - PADDING * 2.0 * s;
-    let mut top = area.top() + (PADDING + TITLE) * s;
-    let filter = if filter {
-        let rect = Rect::from_min_size(egui::Pos2::new(left, top), egui::vec2(width, ROW * s));
-        top = rect.bottom() + GAP * s;
-        Some(rect)
-    } else {
-        None
-    };
+    let top = area.top() + (PADDING + TITLE) * s;
+    let filter = Rect::from_min_size(egui::Pos2::new(left, top), egui::vec2(width, ROW * s));
+    let top = filter.bottom() + GAP * s;
     let foot = area.top() + area.height() - PADDING * s - ROW * s;
     let fits = ((foot - top) / ((ROW + GAP) * s)).floor().max(1.0) as usize;
     let rows = (0..fits)
@@ -1146,57 +1135,13 @@ pub fn card_rows_with_filter(area: Rect, s: f32, filter: bool) -> CardRows {
         egui::Pos2::new(prev.right() + GAP * s, foot),
         egui::vec2(64.0 * s, ROW * s),
     );
-    let preview = Rect::from_min_size(
-        egui::Pos2::new(
-            area.right() - PADDING * s - TITLE * s,
-            area.top() + PADDING * s,
-        ),
-        egui::vec2(TITLE * s, (TITLE - GAP) * s),
-    );
     CardRows {
         rows,
         prev,
         next,
         close,
-        preview,
-        filter,
+        filter: Some(filter),
     }
-}
-
-/// The pencil's hit rect at the right edge of an owned patch row.
-pub fn pencil_rect(row: Rect, s: f32) -> Rect {
-    let size = (row.height() * 0.62).max(6.0);
-    let inset = (6.0 * s).min(row.width() * 0.2);
-    Rect::from_center_size(
-        egui::pos2(row.right() - inset - size / 2.0, row.center().y),
-        egui::vec2(size, size),
-    )
-}
-
-/// A small pencil, drawn with egui shapes and never a glyph: a diagonal body, a triangular tip and an eraser cap.
-fn paint_pencil(painter: &egui::Painter, rect: Rect, s: f32, p: &theme::Palette) {
-    let a = egui::pos2(
-        rect.left() + rect.width() * 0.18,
-        rect.bottom() - rect.height() * 0.18,
-    );
-    let b = egui::pos2(
-        rect.right() - rect.width() * 0.28,
-        rect.top() + rect.height() * 0.28,
-    );
-    let direction = (b - a).normalized();
-    let side = egui::vec2(-direction.y, direction.x) * (rect.width() * 0.14);
-    let stroke = egui::Stroke::new((1.5 * s).max(1.0), p.silkscreen);
-    painter.add(eframe::egui::Shape::line_segment([a, b], stroke));
-    let tip = b + direction * (rect.width() * 0.22);
-    painter.add(eframe::egui::Shape::convex_polygon(
-        vec![b - side, b + side, tip],
-        p.silkscreen,
-        egui::Stroke::NONE,
-    ));
-    painter.add(eframe::egui::Shape::line_segment(
-        [a - side, a + side],
-        stroke,
-    ));
 }
 
 /// How many pages a list of `total` rows needs in a window of `fits` rows.
@@ -1243,11 +1188,11 @@ pub fn page_readout(ui: &Ui, label: Rect, page: usize, pages: usize, s: f32) {
     );
 }
 
-/// Paint the patch picker and answer whatever a click meant. The caller turns an answer into a `device::Request`.
+/// Draw the sampler's patch card over the shared bank card, if it is open and this machine is a sampler.
 ///
-/// The list is your patches (each with a pencil), `NEW PATCH FROM A SAMPLE`, then the sixteen that ship. Its length is the
-/// player's, so the card shows a **window** of it and the wheel moves that window. A row click picks the patch; a pencil
-/// click asks `main` to adopt it and open the edit card.
+/// The card itself is synth-agnostic; this adapter owns the sampler's bank list, the audition toggle and hover row,
+/// the `Your Patches` pencil, and the import door's wider key. It clears the audition whenever the card closes through
+/// any path — `CLOSE`, a click outside, Escape, a row pick or the import door.
 #[must_use]
 pub fn patch_card(
     ui: &mut Ui,
@@ -1256,172 +1201,89 @@ pub fn patch_card(
     panel: Rect,
     s: f32,
 ) -> Option<CardAnswer> {
-    if !state.sampler_card {
+    let sampler_kind = matches!(
+        state.showing_kind(),
+        DeviceKind::Sampler | DeviceKind::PolySampler
+    );
+    if !sampler_kind || !state.patch_card.open {
+        if audition_dirty(state) {
+            state.close_sampler_card();
+        }
         return None;
     }
-    // The audition follows the row the pointer is on; a fresh frame off every row leaves no patch hovered.
-    state.sampler_hover = None;
-    let area = card_rect(panel, s);
-    let rows = card_rows(area, s);
-    let p = &theme::BLACK;
-    let shield = super::modal::shield(ui, ui.max_rect(), "sampler-patch-shield");
-    {
-        let painter = ui.painter();
-        theme::raised_face(painter, area, theme::CARD_CORNER, s);
-        painter.text(
-            egui::Pos2::new(area.left() + PADDING * s, area.top() + PADDING * s),
-            egui::Align2::LEFT_TOP,
-            "PATCH",
-            theme::legend(13.0 * s),
-            p.silkscreen,
-        );
+    // The card is shared with the other synths: a list another adapter left behind is rebuilt from the sampler's banks
+    // and the cached user list. A just-chosen `USER_BANK` survives until `main`'s refresh adds it.
+    let sampler_list = state
+        .patch_card
+        .banks
+        .first()
+        .is_some_and(|bank| bank.key == sampler_banks::TAKKA_BANK);
+    if !sampler_list {
+        state.patch_card.banks = sampler_banks::banks(&state.sampler_patches);
     }
-    let audition = ui.interact(
-        rows.preview,
-        ui.scope_id().with("sampler-patch-audition"),
-        egui::Sense::click(),
-    );
-    tips::hover(&audition, state.tooltips, tips::Control::SamplerAudition);
-    if audition.clicked() {
-        state.sampler_preview = !state.sampler_preview;
-        if !state.sampler_preview {
-            state.sampler_audition = None;
-            state.global.set_preview(None);
-        }
-    }
-    paint_headphones(ui.painter(), rows.preview, s, state.sampler_preview, p);
-    if audition.hovered() {
-        theme::key_ring(
-            ui.painter(),
-            rows.preview,
-            transport::key_scale(rows.preview),
-            state.sampler_preview,
-            p,
-        );
-        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    let bank_known = state
+        .patch_card
+        .banks
+        .iter()
+        .any(|bank| bank.key == state.patch_card.bank);
+    if !bank_known && state.patch_card.bank != sampler_banks::USER_BANK {
+        state.patch_card.bank = sampler_banks::TAKKA_BANK.to_string();
     }
     let current = patch_name(shared);
-    let mut list: Vec<Row> = state
-        .sampler_patches
-        .iter()
-        .cloned()
-        .map(Row::Yours)
-        .collect();
-    list.push(Row::NewFromWav);
-    list.extend(
-        sampler_patches::PATCHES
-            .iter()
-            .map(|spec| Row::Factory(spec.name)),
-    );
-
-    let fits = rows.visible();
-    let pages = page_count(list.len(), fits);
-    let last = page_start(pages - 1, fits, pages);
-    state.sampler_card_scroll = state.sampler_card_scroll.min(last);
-    if ui.rect_contains_pointer(area) {
-        let wheel = ui.input(|input| input.smooth_scroll_delta.y);
-        if wheel != 0.0 {
-            let step: isize = if wheel > 0.0 { -1 } else { 1 };
-            state.sampler_card_scroll =
-                (state.sampler_card_scroll as isize + step).clamp(0, last as isize) as usize;
-        }
-    }
-    let first = state.sampler_card_scroll;
-
-    let mut answer = None;
-    for (slot, rect) in rows.rows.iter().enumerate() {
-        let Some(row) = list.get(first + slot) else {
-            break;
-        };
-        let (label, id, lit) = match row {
-            Row::Factory(name) => (
-                (*name).to_string(),
-                format!("sampler-patch-factory-{name}"),
-                current.as_str() == *name,
-            ),
-            Row::Yours(name) => (
-                name.clone(),
-                format!("sampler-patch-yours-{name}"),
-                current.as_str() == name.as_str(),
-            ),
-            Row::NewFromWav => (
-                "NEW PATCH FROM A SAMPLE".to_string(),
-                "sampler-patch-new".to_string(),
-                false,
-            ),
-        };
-        let key = transport::card_button(ui, &id, *rect, &label, lit);
-        tips::hover_with(&key, state.tooltips, tips::Control::SamplerPatch, None);
-        // Hovering a row records it for the audition's service half; it does not turn the audition on by itself, and
-        // the import row is a door rather than a patch.
-        if ui.rect_contains_pointer(*rect) {
-            state.sampler_hover = match row {
-                Row::Factory(name) => Some((*name).to_string()),
-                Row::Yours(name) => Some(name.clone()),
-                Row::NewFromWav => None,
-            };
-        }
-        let mut pencil_clicked = false;
-        if let Row::Yours(name) = row {
-            let pencil = pencil_rect(*rect, s);
-            paint_pencil(ui.painter(), pencil, s, p);
-            let response = ui.interact(
-                pencil,
-                ui.scope_id().with(format!("sampler-patch-edit-{name}")),
-                egui::Sense::click(),
-            );
-            tips::hover(&response, state.tooltips, tips::Control::SamplerEdit);
-            if response.clicked() {
-                pencil_clicked = true;
-                answer = Some(CardAnswer::Edit(name.clone()));
-            }
-        }
-        if key.clicked() && !pencil_clicked {
-            answer = Some(match row {
-                Row::Factory(name) => CardAnswer::Play((*name).to_string()),
-                Row::Yours(name) => CardAnswer::Play(name.clone()),
-                Row::NewFromWav => CardAnswer::NewFromWav,
-            });
-        }
-    }
-
-    let prev = transport::card_button(ui, "sampler-patch-prev", rows.prev, "PREV", false);
-    tips::hover(&prev, state.tooltips, tips::Control::CardPrev);
-    let next = transport::card_button(ui, "sampler-patch-next", rows.next, "NEXT", false);
-    tips::hover(&next, state.tooltips, tips::Control::CardNext);
-    let page_label = Rect::from_min_max(
-        egui::Pos2::new(rows.next.right() + 4.0 * s, rows.next.top()),
-        egui::Pos2::new(rows.close.left() - 4.0 * s, rows.next.bottom()),
-    );
-    page_readout(
+    let playing_bank = state.patch_card.bank.clone();
+    let tooltips = state.tooltips;
+    let preview_before = state.sampler_preview;
+    let editable = |_: &str, _: &str| true;
+    let answer = super::patch_card::patch_card_extras(
         ui,
-        page_label,
-        page_of(state.sampler_card_scroll, fits),
-        pages,
+        &mut state.patch_card,
+        "PATCH",
+        Some((playing_bank.as_str(), current.as_str())),
+        super::patch_card::PatchTips {
+            bank: tips::Control::SamplerBank,
+            voice: tips::Control::SamplerPatch,
+            import: tips::Control::SamplerPatch,
+        },
+        "NEW PATCH FROM A SAMPLE",
+        tooltips,
+        panel,
         s,
+        super::patch_card::PatchCardExtras {
+            editable: Some(&editable),
+            audition: Some(&mut state.sampler_preview),
+            hover: Some(&mut state.sampler_hover),
+            preview_tip: Some(tips::Control::SamplerAudition),
+            edit_tip: Some(tips::Control::SamplerEdit),
+            import_width: Some(176.0),
+        },
     );
-    if prev.clicked() {
-        state.sampler_card_scroll = turn_page(state.sampler_card_scroll, fits, pages, false);
+    if preview_before && !state.sampler_preview {
+        state.sampler_audition = None;
+        state.global.set_preview(None);
     }
-    if next.clicked() {
-        state.sampler_card_scroll = turn_page(state.sampler_card_scroll, fits, pages, true);
-    }
-    let close = transport::card_button(ui, "sampler-patch-close", rows.close, "CLOSE", false);
-    tips::hover(&close, state.tooltips, tips::Control::CardClose);
-    if close.clicked() || shield.clicked() {
-        state.close_sampler_card();
-        return None;
-    }
-    if answer.is_some() {
+    if !state.patch_card.open {
         state.close_sampler_card();
     }
-    answer
+    match answer {
+        Some(PatchAnswer::Play { name, .. }) => Some(CardAnswer::Play(name)),
+        Some(PatchAnswer::Edit { name, .. }) => Some(CardAnswer::Edit(name)),
+        Some(PatchAnswer::Import) => Some(CardAnswer::NewFromWav),
+        None => None,
+    }
+}
+
+/// Whether the sampler audition holds anything from a card that is no longer open.
+fn audition_dirty(state: &PanelState) -> bool {
+    state.sampler_preview
+        || state.sampler_hover.is_some()
+        || state.sampler_audition.is_some()
+        || !state.sampler_audition_cache.is_empty()
 }
 
 /// The patch library's audition, the disk half `main` runs once a frame: while the card is up and its headphone button
-/// is on, audition the patch row the pointer is on (`sampler_hover`, recorded by [`patch_card`]) and publish its first
-/// sounding zone's sample as the preview. Switching the button off, leaving the rows, or closing the card clears it;
-/// the same patch is not republished every frame.
+/// is on, audition the patch row the pointer is on (`sampler_hover`, recorded by [`super::patch_card`]) and publish its
+/// first sounding zone's sample as the preview. Switching the button off, leaving the rows, or closing the card clears
+/// it; the same patch is not republished every frame.
 ///
 /// Only that one zone is decoded, through [`patch_library::preview_sample_for_kind`], and the decoded `Arc` is cached per
 /// patch name and rate on the panel, so sweeping the pointer across the list does not re-decode. A hovered patch that is
@@ -1432,7 +1294,8 @@ pub fn service_preview(
     rate: Option<f32>,
     dir: &Path,
 ) {
-    let wanted = if state.sampler_card && state.sampler_preview {
+    let sampler_kind = matches!(shared.kind, DeviceKind::Sampler | DeviceKind::PolySampler);
+    let wanted = if sampler_kind && state.patch_card.open && state.sampler_preview {
         state.sampler_hover.clone()
     } else {
         None
@@ -1492,7 +1355,13 @@ fn first_sounding_zone(patch: &acid_core::sampler::Patch) -> Option<Arc<[f32]>> 
 }
 
 /// A small pair of headphones, drawn with egui shapes and never a glyph: an arched band and two ear cups.
-fn paint_headphones(painter: &egui::Painter, rect: Rect, s: f32, lit: bool, p: &theme::Palette) {
+pub(super) fn paint_headphones(
+    painter: &egui::Painter,
+    rect: Rect,
+    s: f32,
+    lit: bool,
+    p: &theme::Palette,
+) {
     theme::key_face(painter, rect, transport::key_scale(rect), lit, p);
     let ink = if lit { p.lit_ink } else { p.silkscreen };
     let inset = rect.width() * 0.24;

@@ -116,11 +116,11 @@ be taught with `LEARN`, and neither is saved with the session or a rack file.
 | drag a dial in the amp row | that amp-envelope control — `ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE` |
 | click `ZONE`'s up/down keys | pick which of the patch's zones sounds for a key that reaches none of them; each click steps one zone and wraps at the ends, and a one-zone patch stays at `01` |
 | click `ZONE` or its arrows, then press `up` / `down` | select the `ZONE` selector; the arrow keys step it and wrap at both ends |
-| click the patch name | open the patch card: your own patches (each with a pencil at its right edge) above `NEW PATCH FROM A SAMPLE` and the sixteen, the playing one lit, with `PREV`/`NEXT` paging, a `PAGE n / m` readout and a window that scrolls with the wheel |
+| click the patch name | open the shared patch card: the `BANK:` selector (`TakkaSampler`, `Acoustic`, `Electronic`, `Vocal`, `Orchestral`, `Percussion`, `Crazy` and `Your Patches` when you have patches), a `search` filter row, a row per patch with the playing one lit and a pencil on every row, the audition headphone beside `PATCH`, `NEW PATCH FROM A SAMPLE`, `PREV`/`NEXT` paging, a `PAGE n / m` readout and a window that scrolls with the wheel |
 | click a patch row | make that patch the machine's; the card closes, the six dials take its launch positions, and `VOLUME` and both LFOs stay; a custom patch the other kind made is copied into this kind's folder first |
 | click the headphone button | toggle the audition, whose tip reads `AUDITION`: while it is lit the card loops the first sounding zone of the patch row the pointer is on through the output, moving the pointer off the rows or a second click silences it |
 | click `NEW PATCH FROM A SAMPLE` | open the sample browser (`CHOOSE A SAMPLE`): a click previews a file by looping it, `LOAD` imports it raw as a patch of your own named after it and rooted at the note it is sounding, and the new patch's edit card opens on the draft; `CANCEL` loads nothing |
-| click the pencil on a patch of yours | make it the playing patch and open its edit card, `EDIT <NAME>`; a patch the other kind made is copied into this kind's folder first, and a factory patch is part of the app and has no pencil |
+| click the pencil on any patch row | a patch of your own becomes the playing patch and opens its edit card, `EDIT <NAME>`, with a patch the other kind made copied into this kind's folder first; a factory patch exports a temporary copy into `Your Patches` (suggested `NAME (2)`) and opens it with the rename field focused, so you name it before `SAVE`; `CANCEL` or `DELETE PATCH` discards a pending copy and restores the factory patch, which is never written |
 | click `RENAME` | swap the title for the name field; Enter or clicking elsewhere in the card folds the name into the draft, Escape cancels the field, a taken name lands beside as `(2)`, and the rename moves only this kind's copy while devices of that kind follow it |
 | click a row in `ZONES` | select that zone for the editor and write the same `ZONE` value the face reads; the wheel scrolls the list |
 | click `+ ADD A ZONE` | open the sample browser (`CHOOSE A SAMPLE`) to pick a recording to add to the patch playing as a zone of the draft — a WAV, an MP3, a FLAC, an OGG or an M4A; a newly created WAV is staged in the folder until `SAVE`, a reused file is left alone, and the edit card reopens on the draft |
@@ -417,11 +417,13 @@ starts on `50%` and `CHROM`); there is no `MONO`/`POLY` mode key on this face, `
 matching `NOW`, and a session written before the per-device settings existed opens on those defaults.
 On the sampler the patch's **name** —
 `SAMPLER INIT` on a fresh one — sits in `DEVICE`'s top row. The
-step row under them is the acid's, because a sampler plays the same `Pattern`, and the patch card is your own patches (each
-with a pencil at its right edge) above `NEW PATCH FROM A SAMPLE` and `SAMPLER`'s sixteen, the playing one lit, a **headphone button**
-at its top right whose tip reads `AUDITION` and which toggles a loop of the first sounding zone of the patch row under the pointer, and `CLOSE`
-below; the card is as tall as the panel and shows a **window** of its list, which the wheel moves. Clicking a row picks the
-patch; clicking the pencil picks it and opens the edit card, `EDIT <NAME>`: `RENAME`, `CANCEL` and `SAVE` (lit while the draft has
+step row under them is the acid's, because a sampler plays the same `Pattern`, and the patch card is the shared bank card: the
+`BANK:` selector over `TakkaSampler`, `Acoustic`, `Electronic`, `Vocal`, `Orchestral`, `Percussion`, `Crazy` and `Your Patches`
+when you have patches, the `search` filter row above the voice list, a row per patch with the playing one lit and a pencil on
+every row, a **headphone button** at its top right whose tip reads `AUDITION` and which toggles a loop of the first sounding zone
+of the patch row under the pointer, `NEW PATCH FROM A SAMPLE` in the title row, and `PREV`/`NEXT` paging with `PAGE n / m` and
+`CLOSE` below; the card is as tall as the panel and shows a **window** of its list, which the wheel moves. Clicking a row picks
+the patch; clicking the pencil opens the edit card, `EDIT <NAME>`: `RENAME`, `CANCEL` and `SAVE` (lit while the draft has
 changes), a wheel-scrollable `ZONES` list with a row per zone (range, root and level; clicking a row selects it and writes `ZONE`),
 `+ ADD A ZONE`, `DELETE ZONE` and `DELETE PATCH` (both deletes ask twice; `DELETE PATCH` is immediate), `RANGE` with
 `low`/`high` `-`/`+` steppers and an `AUTO` per edge, `ROOT` and `LEVEL` with `-`/`+`, `NOTE` with a `PREVIEW` key (a note
@@ -429,7 +431,9 @@ name or MIDI number played through the draft while `PREVIEW` or Enter is held), 
 handles, the handle keys `START` `END` `SUS START` `SUS END` and a `TIME` field in seconds, and `-` `+` `SNAP` `LOOP`
 `RESET` `MASH` `NORM STD` `NORM MAX` `CLOSE` (which discards the draft). Every document edit is a draft until `SAVE`; the normalise
 write is immediate and has no undo; `CANCEL`, `CLOSE`, `Escape` and a click
-outside discard it, while a click inside the card does nothing. A factory patch has no pencil and no edit card. Edit card
+outside discard it, while a click inside the card does nothing. A factory patch's pencil exports a temporary copy into
+`Your Patches` with the rename field focused on the suggested `NAME (2)`; `SAVE` lands the copy in `Your Patches`, while
+`CANCEL` or `DELETE PATCH` discards it and restores the factory patch, which is never written. Edit card
 keys explain themselves on hover, and `EDIT`/`RENAME`/`CANCEL`/`SAVE`/`PREVIEW` name the card's own keys. A sampler's
 device card carries no `KIT` row.
 
@@ -562,7 +566,7 @@ keeps its ordinary amp-envelope targets and the shared `RANDOM` box its usual ta
 `TR` transpose selector in its top row (no face keys in its bottom row), `PATTERN` in the middle holds `COPY` and `PASTE` in
 its heading spares, the `GRID` and `OCT` selectors, and `SHUFFLE`, `CLEAR` and `REVERSE`, and the bordered `RANDOM` box is at the right (`REPEAT RANDOM` and `BARS` on top, `NOW`, `DENSITY` and `SCALE` below, with the per-device `POLY`/`MONO` mode key bottom-left under the heading, `POLY` unlit at launch and `MONO` lit, learnable as the device-scoped `ROLL MODE` toggle; each device keeps its own `DENSITY`, `SCALE` and mode). Clicking
 the heading opens the `FM PATCH` card: the bank selector (`BANK: TakkaAcid` at first) and `IMPORT SYSEX` in the title row,
-then the shared `search` filter row above the selected bank's voices, with `PREV`/`NEXT` paging, a `PAGE n / m` readout and `CLOSE` at the foot; the filter narrows the selected bank's voices and the bank-menu titles case-insensitively, paging counts the filtered rows, changing it resets to page 1, and `NOTHING MATCHES` is drawn in an empty voice list or menu. The bank menu
+then the shared `search` filter row above the selected bank's voices, with `PREV`/`NEXT` paging, a `PAGE n / m` readout and `CLOSE` at the foot; the filter narrows the selected bank's voices and the bank-menu titles case-insensitively, paging counts the filtered rows, changing it resets to page 1, and `NOTHING MATCHES` is drawn in an empty voice list or menu. The sampler and PolySampler `PATCH` cards, the JUNIOR, TEXZY, CEAZY and CORGY patch cards and the CHOPPER's `BREAK BANKS` picker share this filter, its paging and its empty state. The bank menu
 lists `TakkaAcid`, `Master (EU/JP)`, `Keyboard & Plucked`, `Orchestral & Percussive`, `Synth, Complex & Effects`,
 `Master (US)`, `Keyboard & Plucked (2)`, `Orchestral & Percussive (2)`, `Synth, Complex & Effects (2)`, then imported banks;
 choosing a bank keeps the card open and resets to page 1, while choosing a voice sends `SetFmPatch` with its bank, and
@@ -638,7 +642,7 @@ row is a name and says nothing more.
 rowed under its kind's word — `SONG`, `BANK`, `RACK`, `DEMO` — and the `x` / `SURE` on each row of your own, of a song, of a bank
 and of a rack.
 
-The pager row under the band holds `PREV` and `NEXT` with a `PAGE n / m` readout (`PAGE 1 / 1` and both keys inert on one page); the wheel scrolls the list, and a change of chip or search returns to page 1. The shared synth and break patch cards add a `search` filter row above the selected bank's voices and bank menu: it narrows the selected bank's voices and the bank-menu titles case-insensitively, paging counts the filtered rows, changing it resets to page 1, and `NOTHING MATCHES` is drawn in an empty voice list or menu; the `SAMPLER` and `POLYSAMPLER` `PATCH` cards keep their own layout without one.
+The pager row under the band holds `PREV` and `NEXT` with a `PAGE n / m` readout (`PAGE 1 / 1` and both keys inert on one page); the wheel scrolls the list, and a change of chip or search returns to page 1. The shared patch and break cards add a `search` filter row above the selected bank's voices and bank menu: it narrows the selected bank's voices and the bank-menu titles case-insensitively, paging counts the filtered rows, changing it resets to page 1, and `NOTHING MATCHES` is drawn in an empty voice list or menu; the `SAMPLER` and `POLYSAMPLER` `PATCH` cards use the same card, with their banks and the pencil on every row.
 
 **The sample browser:** a two-column modal headed `CHOOSE A SAMPLE` with the directory at the top right: a **left sidebar**
 of quick-start points — `HOME`, `DATA`, and the `VOCODER` and `PATCHES` stores when they exist, with the current folder's

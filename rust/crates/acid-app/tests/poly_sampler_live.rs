@@ -1495,7 +1495,7 @@ fn the_patch_card_and_edit_card_open_on_a_poly_sampler() {
         .expect("the patch heading paints the patch's name");
     click(&ctx, &mut panel, &shared, heading.center());
     assert!(
-        panel.sampler_card,
+        panel.patch_card.open,
         "the patch heading opens the patch card on a PolySampler"
     );
     let card = paint(&ctx, &mut panel, &shared);
@@ -1504,8 +1504,12 @@ fn the_patch_card_and_edit_card_open_on_a_poly_sampler() {
         words.iter().any(|word| word == "PATCH"),
         "the patch card is drawn: {words:?}"
     );
+    assert!(
+        words.iter().any(|word| word.starts_with("BANK: ")),
+        "the PolySampler card carries the bank selector: {words:?}"
+    );
 
-    panel.sampler_card = false;
+    panel.patch_card.open = false;
     panel.open_edit_card("MY POLY");
     let edit = paint(&ctx, &mut panel, &shared);
     assert!(

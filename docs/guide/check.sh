@@ -196,7 +196,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'is offered on LFO 1 only' 'each move half of their knob' \
             'Ten voices' 'steal the note under a finger before it fades' \
             'the tape bending between two notes' 'run free' \
-            'Eight instruments across twenty-nine recordings' \
+            '140 recordings from seven CC0 collections' \
             'the sixteen' 'Where the sounds come from' \
             'same three bordered sections the 303 has' \
             'transposes the sampler'"'"'s pattern' \
@@ -226,7 +226,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'halfway between them in pitch' 'keeps the silence rather than substituting a sound' \
             'A file longer than ten seconds is cut at ten' 'measured an octave low' \
             'IMPORTED PIANO - 1 ZONES, ROOTED A3, LOOPED' \
-            'your own first, under `NEW PATCH FROM A SAMPLE`' 'rooted on that note' \
+            'the pencil on every row' 'rooted on that note' \
             'EDIT' 'RENAME' 'AUTO' 'SNAP' 'RESET' 'MASH' 'a loop point you move is still a wave' \
             'CANCEL' 'SAVE' 'PREVIEW' 'a song remembers which devices were muted' \
             'SUS START' 'SUS END' 'TIME' 'independent of the playback start and end' \
@@ -1521,9 +1521,9 @@ for fact in \
   'The pager row under the band holds `PREV` and `NEXT` with a `PAGE n / m` readout' \
   'dimmed and inert where there is no page in' \
   'the shared `search` filter row above the selected bank' \
-  'The shared synth and break patch cards add a `search` filter row' \
+  'The shared patch and break cards add a `search` filter row' \
   'the genre titles in the menu' \
-  'the `SAMPLER` and `POLYSAMPLER` `PATCH` cards keep their own layout without one' \
+  'the `SAMPLER` and `POLYSAMPLER` `PATCH` cards use the same card' \
   'a one-page list reads `PAGE 1 / 1` with both keys inert' \
   'A change of chip or search puts the list back on page 1' \
   'a pager row with `PREV`, `NEXT` and a `PAGE n / m` readout' \
@@ -1534,12 +1534,10 @@ for fact in \
   '`NOTHING MATCHES` is drawn in the voice area and in the bank menu' \
   'CHOPPER' \
   'BREAK BANKS' \
-  'keeps its own layout and has no filter row' \
   'carries a `search` filter field above its voice list and bank menu' \
   'filter field sits between the title row and the voice list' \
   'filtered rows' \
-  '`NOTHING MATCHES` is drawn in the voice area or in the bank menu' \
-  'the `SAMPLER` and `POLYSAMPLER` `PATCH` card keeps its own layout without one'; do
+  '`NOTHING MATCHES` is drawn in the voice area or in the bank menu'; do
   grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
 done
 gone 'seven demo' "the guide still counts seven demos"
@@ -1572,6 +1570,11 @@ gone 'one of the eleven' "the guide still counts eleven demos"
 gone 'pick any of the four' "the guide counts only four full-rack songs"
 gone 'on any face except a drum machine' "the guide says full-song demos cannot load on a drum machine"
 gone 'the same sixteen rows' "the guide says all sixteen demo rows load as drum banks"
+gone 'keeps its own layout and has no filter row' "the guide says the sampler card is still a separate layout"
+gone 'keep their own layout without one' "the guide says the sampler card has no filter"
+gone 'A factory patch has no pencil' "the guide says a factory patch has no pencil"
+gone 'copying one remains later work' "the guide defers copying a factory patch"
+gone 'the sixteen are code' "the guide says copying a factory patch is not possible"
 gone 'Feeling Love, Stay, Bookem and Tabla Trance take the whole-rack path instead' "the guide lists only four full-rack songs"
 gone 'a 112 BPM upbeat Motown song' "the guide still gives Made to Love its old tempo"
 gone 'about three minutes twenty-six seconds' "the guide still gives Made to Love its old duration"
@@ -1586,4 +1589,24 @@ gone 'Slow Acid demo' "the guide still calls the first run the Slow Acid demo"
 gone_re 'first run[^.]{0,80}Slow Acid|Slow Acid[^.]{0,80}first run' "the guide says first run opens the Slow Acid demo"
 gone 'starts from the starter phrase' "the guide describes the retired starter phrase wording"
 gone 'Nineteen rows fit' "the guide gives the old band row count"
+# Phase 71: the sampler card is the shared bank card with seven factory banks and Your Patches, and the six new banks
+# are CC0. Pin the bank titles and counts, the shared search filter, the multisample/split examples, the audition and
+# pencil, and the factory-copy rename-before-SAVE behaviour; the gone guards above keep the retired own-layout claims out.
+for fact in '112 patches across them' \
+            '`TakkaSampler`' '`Acoustic`' '`Electronic`' '`Vocal`' '`Orchestral`' '`Percussion`' '`Crazy`' \
+            '`Your Patches`' 'the `BANK:` selector' '`search` filter field' \
+            '140 recordings from seven CC0 collections' 'kits/CREDITS.md' \
+            'GRAND PIANO' 'ELECTRIC BASS' 'BASS AND LEAD' 'CHOIR SPLIT' 'multisamples' 'splits' \
+            'one to four notes' 'one to four of them' \
+            'a 1 ms fade in and a 120 ms fade out' '2 ms de-click floor' \
+            'The shared patch and break cards add a `search` filter row' \
+            'The sampler and PolySampler `PATCH` cards, the JUNIOR, TEXZY, CEAZY and CORGY patch cards and the CHOPPER'\''s `BREAK BANKS` picker share this filter' \
+            'the `SAMPLER` and `POLYSAMPLER` `PATCH` cards use the same card' \
+            'the pencil on every row' 'temporary copy into `Your Patches`' 'suggested as `NAME (2)`' \
+            'rename field focused on that suggested name' '`SAVE` moves the copy into `Your Patches`' \
+            '`CANCEL` or `DELETE PATCH` on a pending copy discards it' 'factory patches themselves are immutable' \
+            '`NEW PATCH FROM A SAMPLE`' 'AUDITION' 'the patch row the pointer is on'; do
+  grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
+done
+
 echo "guide: ok"

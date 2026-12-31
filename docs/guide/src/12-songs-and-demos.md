@@ -48,10 +48,9 @@ A pager row under the band holds `PREV` and `NEXT` with a `PAGE n / m` readout. 
 still scrolls a row at a time. A change of chip or search puts the list back on page 1; deleting a row on the last page only
 re-clamps the window.
 
-The shared synth and break patch cards carry their own `search` filter row above the selected bank's voices and bank menu;
+The shared patch and break cards add a `search` filter row above the selected bank's voices and bank menu;
 it narrows those voices and the bank-menu titles case-insensitively, paging counts the filtered rows and `NOTHING MATCHES`
-is drawn when either is empty, while the `SAMPLER` and `POLYSAMPLER` `PATCH` cards keep their own layout without one
-([`05-the-three-cards`](05-the-three-cards.md)).
+is drawn when either is empty ([`05-the-three-cards`](05-the-three-cards.md)).
 
 A row the band cannot show is reached by paging or scrolling to it, never by pushing a key off the card. That is why `SAVE BANK` and
 `SAVE RACK` live in the strip rather than under their own rows.

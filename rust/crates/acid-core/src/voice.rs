@@ -20,6 +20,9 @@ use crate::sequencer::Performer;
 
 /// The 10 ms fade shared by a loop's wrap crossfade and a one-shot region's end.
 const FADE_SECONDS: f32 = 0.010;
+/// Minimum amp-envelope attack and release for a sample voice, so a zero-time control still ramps
+/// rather than stepping a non-zero sample head or a cut tail into a click.
+pub const DECLICK_MS: f32 = 2.0;
 
 /// Gate and accent as plain floats, so the sequencer and the UI can carry them without enums.
 #[derive(Copy, Clone, Debug, Default)]
@@ -388,13 +391,17 @@ impl Voice {
     }
 
     fn launch_with_hi_q(sample_rate: f32, source: Source, with_hi_q: bool) -> Self {
+        let is_sample = matches!(&source, Source::Sample { .. });
         let mut amp_env = Envelope::new(sample_rate);
+        if is_sample {
+            amp_env.set_declick_ms(DECLICK_MS);
+        }
         amp_env.set_attack_ms(LEGACY_ATTACK_MS);
         amp_env.set_sustain(LEGACY_SUSTAIN);
         amp_env.set_release_ms(LEGACY_RELEASE_MS);
         amp_env.set_decay_seconds(param::decay_seconds(DEFAULT_DECAY_KNOB));
 
-        let stretch = matches!(&source, Source::Sample { .. }).then(|| StretchState {
+        let stretch = is_sample.then(|| StretchState {
             engine: stretch_engine(sample_rate),
             hi_q_engine: with_hi_q.then(|| hi_q_stretch_engine(sample_rate)),
             requested: false,

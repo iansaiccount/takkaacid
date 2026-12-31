@@ -175,13 +175,9 @@ fn the_patch_heading_sits_in_the_top_row_and_opens_the_card() {
             Modifiers::default(),
         );
         match kind {
-            DeviceKind::Sampler | DeviceKind::PolySampler => {
-                assert!(
-                    panel.sampler_card,
-                    "{kind:?}: the heading opens the sampler card"
-                );
-            }
-            DeviceKind::Fm
+            DeviceKind::Sampler
+            | DeviceKind::PolySampler
+            | DeviceKind::Fm
             | DeviceKind::Junior
             | DeviceKind::Texzy
             | DeviceKind::Ceazy
@@ -221,7 +217,6 @@ fn the_patch_heading_sits_in_the_top_row_and_opens_the_card() {
         Modifiers::default(),
     );
     assert!(!panel.patch_card.open);
-    assert!(!panel.sampler_card);
     assert!(!panel.replayer_card);
     assert!(!panel.chopper_card);
 }
