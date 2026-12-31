@@ -558,6 +558,196 @@ Task 5 changes on the branch. Stop after Task 5.
 
 ---
 
+### Task 6: Drum trigger hit mask from the engine to SharedState
+
+**Files:**
+- Modify: `rust/crates/acid-core/src/drums.rs`
+- Modify: `rust/crates/acid-app/src/state.rs`
+- Modify: `rust/crates/acid-app/src/audio/renderer.rs`
+- Test: `rust/crates/acid-core/tests/drums.rs`, `rust/crates/acid-app/src/state.rs` (unit tests),
+  `rust/crates/acid-app/tests/mixer.rs`
+
+**Interfaces:**
+- `DrumMachine` gains a private `hit_mask: u16`; `DrumMachine::hit(trigger, accented)` ORs
+  `trigger.bit()` before resolving the SWAP mapping (the bit is the **trigger row**, the grid row that
+  fired). `Drums::take_hit_mask(&mut self) -> u16` returns and clears the mask; `Drums::panic` clears it.
+- `SharedState` gains `drum_hits: AtomicU32` (initialized 0), plus
+  `pub fn note_drum_hits(&self, rows: u16)` (OR into the word) and `pub fn take_drum_hits(&self) -> u16`
+  (swap to 0 and return the low 16 bits). Clear it in `SharedState::panic`.
+- `AudioRenderer::render_mono`, after rendering a `Machine::Drums` block, drains
+  `drums.take_hit_mask()` and calls `state.note_drum_hits(hits)` when non-zero.
+
+- [ ] **Step 1: Add failing tests**
+
+In `rust/crates/acid-core/tests/drums.rs` add
+`every_strike_reports_its_trigger_row_until_taken`: pattern step 0 hits Kick and Snare, render a block,
+assert `take_hit_mask()` has both bits and a second take is `0`; then `audition(Drum::ClosedHat)` and
+render, assert only the ClosedHat bit; then `midi_note_on(Drum::OpenHat.midi_note(), false)` and assert
+the OpenHat bit; then set the SWAP mapping Kick -> Snare, call `midi_note_on(Kick.midi_note(), false)`,
+and assert the mask carries the **Kick trigger row** bit (not Snare's).
+
+In `rust/crates/acid-app/src/state.rs` unit tests add a small test that `note_drum_hits(0b101)` then
+`note_drum_hits(0b10)` drains `0b111` and then `0`; and `panic()` clears a pending hit mask.
+
+In `rust/crates/acid-app/tests/mixer.rs`, extend `a_hit_is_heard_with_the_transport_stopped` to assert
+no hit mask before the audition, then after the post-`request_audition` block that
+`state.take_drum_hits() & Drum::Kick.bit() != 0` and the next take is 0. Add
+`a_pattern_hit_and_a_midi_note_publish_their_trigger_rows`: a playing drum rack with `kick_bar()` on step
+0 publishes the Kick bit after a render; after draining, pressing Snare's GM note (`state.notes.press`)
+and rendering publishes the Snare bit.
+
+- [ ] **Step 2: Run tests to verify they fail**
+
+Run: `cd rust && cargo nextest run -p acid-core --test drums` and
+`cd rust && cargo nextest run -p acid-app --test mixer`. Expected: compile failure for `take_hit_mask`,
+`note_drum_hits`/`take_drum_hits`.
+
+- [ ] **Step 3: Implement the hit mask path**
+
+In `rust/crates/acid-core/src/drums.rs`:
+- Add `hit_mask: u16` to `DrumMachine`, initialize `0` in `DrumMachine::new`.
+- In `DrumMachine::hit`, set `self.hit_mask |= trigger.bit();` (using the `trigger` parameter, not the
+  mapped `drum`).
+- Add `pub fn take_hit_mask(&mut self) -> u16` on `Drums` returning `std::mem::take(&mut
+  self.machine.hit_mask)`, documented as trigger rows hit since last taken. Clear `hit_mask` in
+  `Drums::panic`.
+
+In `rust/crates/acid-app/src/state.rs`:
+- Add `pub drum_hits: AtomicU32` beside `drum_mute`/`audition`, initialized `AtomicU32::new(0)`, with a
+  doc comment that it is the trigger-row hit bits from the audio thread, drained by the panel.
+- Add the two methods `note_drum_hits` and `take_drum_hits` near `request_audition`/`take_audition`,
+  using `Ordering::Relaxed` like the surrounding code; `take_drum_hits` masks to `u16`.
+- In `panic`, store 0 in `drum_hits`.
+
+In `rust/crates/acid-app/src/audio/renderer.rs`:
+- After the chunk render loop in `render_mono` (before or beside the position publish), if
+  `&mut self.machine` is `Machine::Drums { drums, .. }`, take the hit mask and call
+  `self.state.note_drum_hits(hits)` when `hits != 0`. Keep the render path allocation-free and exhaustive
+  in the project's style.
+
+- [ ] **Step 4: Run tests to verify they pass**
+
+Run: `cd rust && cargo nextest run -p acid-core --test drums`,
+`cd rust && cargo nextest run -p acid-app --test mixer`, and `cargo nextest run -p acid-app --lib state`.
+All pass.
+
+- [ ] **Step 5: Run gates and commit**
+
+Run: `cd rust && cargo nextest run --workspace && cargo clippy --workspace --all-targets -- -D warnings && cargo fmt --check`.
+Update the `## Progress` section with the Task 6 line and check off task 6 boxes. Commit on the branch.
+
+---
+
+### Task 7: Drum grid row flash, immediate triggers, MIDI wake, live tests and guide
+
+**Files:**
+- Modify: `rust/crates/acid-app/src/ui/drum_panel.rs`
+- Modify: `rust/crates/acid-app/src/ui/mod.rs`
+- Modify: `rust/crates/acid-app/src/ui/dispatch.rs`
+- Modify: `rust/crates/acid-app/src/main.rs` (MIDI repaint wake)
+- Modify: `docs/guide/src/22-the-drum-machine.md`
+- Modify: `docs/guide/check.sh`
+- Test: `rust/crates/acid-app/tests/drum_live.rs`
+
+**Interfaces:**
+- Consumes: `SharedState::take_drum_hits() -> u16`, `Drum::bit()`.
+- Produces:
+  - `DrumView` gains `pub flash_until: [Option<std::time::Instant>; Drum::ALL.len()]`, a 140 ms pulse
+    constant (`TRIGGER_FLASH`), and methods `flash(&mut self, drum: Drum, now: Instant)`,
+    `flashing(&self, drum: Drum, now: Instant) -> bool`, `any_flashing(&self, now: Instant) -> bool`,
+    `clear_flash(&mut self)`.
+  - `PanelState.drum` stays the `DrumView`; the flash is panel view state, never saved/learnable.
+- `ui::mod`'s Drums waiting-note arm flashes the recognized GM drum row on note-on (whether or not `STEP`
+  is editing).
+- `dispatch.rs`'s `FaceKey::Hit` and `drum_panel`'s `HIT` click flash the selected trigger row
+  immediately as well as requesting the audition.
+- `main.rs` `Midi::probe_if_due` receives `&egui::Context` and its connection closure calls
+  `repaint.request_repaint()` when a message carries notes (so a live pad wakes an idle frame).
+
+- [ ] **Step 1: Add failing live tests**
+
+In `rust/crates/acid-app/tests/drum_live.rs` add:
+- `a_drained_hit_lights_the_triggered_row_and_expires`: `shared.note_drum_hits(Drum::Clap.bit());`
+  paint; assert Clap's label rect fill is `theme::palette(Scheme::Black).led_accent`, a stroked rect
+  matching `row_band(&l, Drum::Clap)` exists in that accent, and `panel.drum.flashing(Drum::Clap,
+  Instant::now())`; then set `panel.drum.flash_until[Drum::Clap.index()] = None` (or past) and paint;
+  assert the label fill is no longer the accent and the accent row stroke is gone. Also assert a
+  non-triggered row (Snare) keeps its normal face.
+- `hitting_or_pressing_h_flashes_the_selected_row`: select Kick, click `key_cell(&l, DrumKey::Hit)` (or
+  press `h` via `voice_press`/dispatch), assert `panel.drum.flashing(Drum::Kick, Instant::now())`; paint
+  and assert an accent row stroke on Kick's `row_band`; also assert `shared.take_audition()` was
+  requested (existing audition contract stays).
+- `a_midi_note_flashes_its_drum_row`: push a GM Snare note into `shared.waiting.push(Drum::Snare.midi_note(),
+  100)` (or `midi::message::handle`) and run a frame; assert `panel.drum.flashing(Drum::Snare, Instant::now())`
+  and Snare's label is the accent plate in the painted output; a note outside the GM table flashes no
+  row.
+
+- [ ] **Step 2: Run tests to verify they fail**
+
+Run: `cd rust && cargo nextest run -p acid-app --test drum_live`. Expected: compile failure for missing
+`flash_until`/`flashing`, no row accent.
+
+- [ ] **Step 3: Implement the row flash and wake**
+
+In `rust/crates/acid-app/src/ui/drum_panel.rs`:
+- Add `pub const TRIGGER_FLASH: std::time::Duration = std::time::Duration::from_millis(140);` and
+  `fn trigger_band(p: &theme::Palette) -> egui::Color32 { faint(p.led_accent, 64) }` (private or pub as
+  tests need only palette ink).
+- Extend `DrumView` with `pub flash_until: [Option<Instant>; Drum::ALL.len()]`; default all `None`.
+  Implement the four methods above using `now < until`, `flash` setting `now + TRIGGER_FLASH`, and clear.
+- In `draw_grid`, capture `let now = std::time::Instant::now();`, drain
+  `let hits = shared.take_drum_hits();` and for each trigger whose bit is set call
+  `state.drum.flash(trigger, now)`.
+- In the row loop compute `let flashing = state.drum.flashing(trigger, now);` and:
+  - when `is_selected || flashing`, paint the row band with `if flashing { trigger_band(p) } else { band }`
+    (selected non-flashing keeps the current faint band) and paint the label rect with `p.led_accent`;
+  - label text ink is `p.panel` when `is_selected || flashing`, else the existing muted/silk logic.
+- After the playhead wash and before the step selection border, for each trigger that is flashing paint
+  `ui.painter().rect_stroke(row_band(l, trigger), 2.0 * s, egui::Stroke::new(1.5 * s, p.led_accent),
+  egui::StrokeKind::Inside)`.
+- At the end of `draw_grid` (or draw), if `state.drum.any_flashing(now) || state.playing`, call
+  `ui.ctx().request_repaint_after(std::time::Duration::from_millis(16));` so the pulse/playhead animate.
+- In `draw_dials`'s `HIT` click arm, before `shared.request_audition(selected_row)`, call
+  `state.drum.flash(selected_row, std::time::Instant::now())` and `ui.ctx().request_repaint_after(16ms)`.
+
+In `rust/crates/acid-app/src/ui/dispatch.rs` (`FaceKey::Hit`): flash `shared.drum_voice()` in `panel.drum`
+with `Instant::now()` before `request_audition`.
+
+In `rust/crates/acid-app/src/ui/mod.rs`:
+- In the device-switch block (when `state.focused` changes), drain the new device's stale hit bits with
+  `shared.take_drum_hits();` and call `state.drum.clear_flash();` so switching machines does not flash
+  old hits.
+- In the `Drums` arm of the waiting-note drain, resolve `let drum = Drum::from_midi_note(waiting.note);`
+  once; when `waiting.on` and it is `Some(drum)`, call
+  `state.drum.flash(drum, std::time::Instant::now())` before the editing/continue logic (so live notes
+  flash with `STEP` off too). Keep the existing step-entry write/walk behavior unchanged.
+
+In `rust/crates/acid-app/src/main.rs`:
+- Thread `&egui::Context` from `logic` → `poll_midi(ctx)` → `Midi::probe_if_due(ctx)`.
+- In `probe_if_due`, clone the context for the spawned probe thread and per connection; in the
+  `MidiIn::open_named` closure, after `router.on_message`, if `midi::message::parse(bytes)` is a note
+  event (`event.carries_notes()`), call `repaint.request_repaint()`. Keep clock/CC from waking idle
+  frames.
+
+In `docs/guide/src/22-the-drum-machine.md`, in the grid section (or right after the playhead paragraph)
+describe that a triggered row flashes: when the pattern, `HIT`/`h` or a MIDI pad fires a voice, that
+row's label lights in the accent, the row band brightens and is outlined for a moment, so the row that
+sounded is visible. In `docs/guide/check.sh`, add Phase 72 pins for that trigger flash wording (and keep
+existing pins/gone guards intact). No screenshot retake is required: the static face and grid geometry
+do not change.
+
+- [ ] **Step 4: Run tests to verify they pass**
+
+Run: `cd rust && cargo nextest run -p acid-app --test drum_live`, the library tests
+(`cargo nextest run -p acid-app --lib`), and `./docs/guide/check.sh`. All pass.
+
+- [ ] **Step 5: Run gates and commit**
+
+Run: `cd rust && cargo nextest run --workspace && cargo clippy --workspace --all-targets -- -D warnings && cargo fmt --check`.
+Update `## Progress` with Task 7 and check off task 7 boxes. Commit on the branch.
+
+---
+
 ## Progress
 
 - Task 1 — done. `acid_core::drums` gained `GROUP_LABELS`/`MAX_GROUP`/`group_label`/`next_group`

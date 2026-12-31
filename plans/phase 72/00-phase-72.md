@@ -7,8 +7,9 @@ bank into ten instrument-type sections, so each section fits one or two patch-ca
 ten.
 
 The approved designs are in
-[`docs/superpowers/specs/2026-12-31-drum-groups-design.md`](../../docs/superpowers/specs/2026-12-31-drum-groups-design.md)
+[`docs/superpowers/specs/2026-12-31-drum-groups-design.md`](../../docs/superpowers/specs/2026-12-31-drum-groups-design.md),
+[`docs/superpowers/specs/2026-12-31-junior-factory-sections-design.md`](../../docs/superpowers/specs/2026-12-31-junior-factory-sections-design.md)
 and
-[`docs/superpowers/specs/2026-12-31-junior-factory-sections-design.md`](../../docs/superpowers/specs/2026-12-31-junior-factory-sections-design.md).
+[`docs/superpowers/specs/2026-12-31-drum-trigger-indicator-design.md`](../../docs/superpowers/specs/2026-12-31-drum-trigger-indicator-design.md).
 
 Take [`01-drum-groups.md`](01-drum-groups.md) next.
