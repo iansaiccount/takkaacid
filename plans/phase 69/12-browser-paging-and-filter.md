@@ -103,5 +103,9 @@
 
 ## Progress
 
-- [ ] Task 1 — `BANKS` pager —
+- [x] Task 1 — `BANKS` pager — commit `62f71f5` (Phase 69.12 Task 1: add BANKS card pager row).
+  - `banks.rs`: `Rects` gained `prev`/`next`/`page_label` in a pager row directly above the strip, shrinking `band`'s bottom by the row plus padding; `paint` draws `PREV`/`NEXT` (`banks-prev`/`banks-next`, with `CardPrev`/`CardNext` hover help) and `PAGE n / m` via shared `page_readout`; turn uses `turn_page`; wheel, search/chip reset, delete re-clamp and all existing ids/geometry preserved. Added `shown_page` so a window clamped to `count - visible` reads as the last page when the last page is partial (direct `page_of(top, visible)` undercounts by one there, and `PREV` from the clamped end turns from that page rather than skipping one).
+  - Tests: `ui/banks.rs` layout non-overlap at scales 0.65/1.0/1.6, `shown_page` partial-page cases, updated `all_rects`/vertical-order assertions; `tests/banks_live.rs` pager next/prev/readout/clamping on the 30-song library, multi-page stepping + wheel, search/chip reset to page 1, delete re-clamp on the last page, one-page `PAGE 1 / 1` inert keys; `common/mod.rs` added `pager_prev_centre`/`pager_next_centre`.
+  - Gates: `cargo nextest run --workspace` (3318 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`, `./docs/guide/check.sh` all green.
+  - Decision: readout maps the window-clamped `top` to its page via `shown_page` (bounded by `page_count`/`page_of` and clamped to last page) because the plan's literal `page_of(top, visible)` contradicts the same plan's `PAGE 2 / N` and last-page expectations when the last page is partial; turn keys start from that shown page. No guide/screenshot changes (plan 13).
 - [ ] Task 2 — shared patch/bank filter, break picker, sampler guard —
