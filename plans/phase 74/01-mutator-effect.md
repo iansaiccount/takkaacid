@@ -592,7 +592,7 @@ pub struct SavedSlot {
 
 - [x] Task 1 — widen effect slots to nine knobs and a mode byte. (gates green: nextest 3428 passed, clippy, fmt; `SAVE_VERSION` 59 with six-knob load test.)
 - [x] Task 2 — `acid-core` Mutator engine. (13 engine/mapping/waveform/no-alloc tests in `tests/mutator.rs`; gates green: nextest 3441 passed, clippy, fmt.)
-- [ ] Task 3 — Mutator kind: catalogue, state, persistence, mixer wiring.
+- [x] Task 3 — Mutator kind: catalogue, state, persistence, mixer wiring. (index 14 / `ALL` 15, catalogue + snap tests, reset switches/mode on `set_kind`, Mutator `sanitize_slot` mode clamp, `Engine::Mutator`, temporary `draw_plain_row` and `extras_learn_target` arms, picker/no-alloc/automation coverage; gates green: nextest 3449 passed, clippy, fmt.)
 - [ ] Task 4 — Mutator face, tooltips and live tests.
 - [ ] Task 5 — guide, pins and pictures.
 - [ ] Task 6 — full gates and branch review.

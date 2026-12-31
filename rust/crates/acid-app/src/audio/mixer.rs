@@ -17,6 +17,7 @@ use acid_core::effect::{Effect, EffectCtx, EffectParams};
 use acid_core::effects::amp::Amp;
 use acid_core::eq::Eq;
 use acid_core::limiter::Limiter;
+use acid_core::mutator::Mutator;
 use acid_core::param::{Smooth, master_volume};
 use acid_core::phaser::Phaser;
 use acid_core::pump::{Beat, Pump};
@@ -90,6 +91,7 @@ enum Engine {
     Amp(Amp),
     Vocoder(Vocoder),
     Robot(Robot),
+    Mutator(Mutator),
 }
 
 impl Engine {
@@ -107,6 +109,7 @@ impl Engine {
             Engine::Amp(_) => EffectKind::Amp,
             Engine::Vocoder(_) => EffectKind::Vocoder,
             Engine::Robot(_) => EffectKind::Robot,
+            Engine::Mutator(_) => EffectKind::Mutator,
         }
     }
 
@@ -125,6 +128,7 @@ impl Engine {
             Engine::Amp(_) => false,
             Engine::Vocoder(_) => false,
             Engine::Robot(_) => false,
+            Engine::Mutator(_) => false,
         }
     }
 
@@ -193,6 +197,11 @@ impl Engine {
                 let params = slot.params();
                 Effect::set(e, &params);
             }
+            Engine::Mutator(e) => {
+                // All nine positions, the `ENV`/`GATE` switch and the destination mode byte, in the column's order.
+                let params = slot.params();
+                Effect::set(e, &params);
+            }
         }
     }
 
@@ -214,7 +223,8 @@ impl Engine {
             | Engine::Crush(_)
             | Engine::Compressor(_)
             | Engine::Pump(_)
-            | Engine::Amp(_) => {}
+            | Engine::Amp(_)
+            | Engine::Mutator(_) => {}
         }
     }
 
@@ -245,6 +255,7 @@ impl Engine {
             Engine::Vocoder(e) => Effect::process(e, input, out_l, out_r, &ctx),
             // The robot forwards the same key slice to its vocoder; an empty key falls back to self-modulation.
             Engine::Robot(e) => Effect::process(e, input, out_l, out_r, &ctx),
+            Engine::Mutator(e) => Effect::process(e, input, out_l, out_r, &ctx),
         }
     }
 
@@ -261,6 +272,7 @@ impl Engine {
             Engine::Amp(amp) => amp.is_silent(),
             Engine::Vocoder(vocoder) => vocoder.is_silent(),
             Engine::Robot(robot) => robot.is_silent(),
+            Engine::Mutator(mutator) => mutator.is_silent(),
         }
     }
 
@@ -279,6 +291,7 @@ impl Engine {
             Engine::Amp(amp) => amp.clear(),
             Engine::Vocoder(vocoder) => vocoder.clear(),
             Engine::Robot(robot) => robot.clear(),
+            Engine::Mutator(mutator) => mutator.clear(),
         }
     }
 
@@ -298,6 +311,7 @@ impl Engine {
             Engine::Amp(_) => None,
             Engine::Vocoder(_) => None,
             Engine::Robot(_) => None,
+            Engine::Mutator(_) => None,
             Engine::Delay(delay) => Some(delay),
         }
     }
@@ -350,6 +364,8 @@ fn build_engine(
         EffectKind::Vocoder => Some(Engine::Vocoder(Vocoder::new(sample_rate))),
         // The robot wraps one vocoder, laying out the same two 16-band banks at the allocation a kind change already is.
         EffectKind::Robot => Some(Engine::Robot(Robot::new(sample_rate))),
+        // A mutator is two ladder filters, a follower and an LFO: no buffers, just state words.
+        EffectKind::Mutator => Some(Engine::Mutator(Mutator::new(sample_rate))),
         // A MIDI effect lives in the note path, not in an audio engine: the mixer builds nothing for it.
         EffectKind::MidiDelay | EffectKind::Chord | EffectKind::Arpeggiator => None,
     }
@@ -1793,6 +1809,15 @@ mod tests {
         slot.set_sample(None);
         engine.refresh_sample(&slot, &mut seen);
         assert!(seen.is_none(), "clearing the slot clears the engine's copy");
+    }
+
+    #[test]
+    fn a_mutator_engine_builds() {
+        let mut spares: [Option<Delay>; 0] = [];
+        let engine = build_engine(EffectKind::Mutator, 48_000.0, &mut spares)
+            .expect("a mutator engine builds");
+        assert_eq!(engine.kind(), EffectKind::Mutator);
+        assert!(!engine.is_delay());
     }
 
     #[test]

@@ -16,6 +16,7 @@ use acid_core::engine::{DEFAULT_TUNING_KNOB, DEFAULT_VOLUME_KNOB};
 use acid_core::fm::{PackedVoice, sysex};
 use acid_core::junior::PackedJuniorVoice;
 use acid_core::lfo::{Dest, Setting, Shape, clamp_retrigger};
+use acid_core::mutator::Destination;
 use acid_core::oscillator::Waveform;
 use acid_core::sampler::LFOS;
 use acid_core::texzy::PackedTexzyVoice;
@@ -2883,6 +2884,9 @@ fn sanitize_slot(slot: &mut SavedSlot, fallback: EffectKind, allow_midi: bool) {
             fallback
         }
     };
+    // A mode byte is only meaningful for the kind whose cycling key owns it; every other kind repairs to 0.
+    let raw_mode = slot.mode;
+    slot.mode = 0;
     let launch = kind.launch();
     for (index, value) in slot.knobs.iter_mut().enumerate() {
         *value = sane(*value, 0.0, 1.0, launch[index]);
@@ -2912,6 +2916,11 @@ fn sanitize_slot(slot: &mut SavedSlot, fallback: EffectKind, allow_midi: bool) {
         // The robot shares the vocoder's three live positions (`SOURCE`, `MIX`, `SHIFT`) and leaves the other three inert at
         // their launch `0.0`, so the loop above already clamped everything it needs.
         EffectKind::Robot => {}
+        // The mutator's destination key stores its catalogue index in the mode byte; a byte past the catalogue clamps to
+        // `VCA`, the last destination.
+        EffectKind::Mutator => {
+            slot.mode = Destination::from_index(usize::from(raw_mode)).index() as u8;
+        }
         EffectKind::MidiDelay | EffectKind::Chord | EffectKind::Arpeggiator => {}
     }
 }

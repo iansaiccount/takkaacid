@@ -4564,6 +4564,62 @@ fn a_robot_slot_and_its_sample_name_survive_save_and_load() {
 }
 
 #[test]
+fn the_mutator_slot_round_trips_nine_knobs_mode_and_switch() {
+    let rack = Rack::from_saved(&SavedState::default());
+    let slot = &rack.device().state.slots[0];
+    slot.set_kind(EffectKind::Mutator);
+    let knobs = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9];
+    for (index, value) in knobs.iter().enumerate() {
+        slot.set_knob(index, *value);
+    }
+    slot.set_switch(0, true);
+    slot.set_mode(2);
+    slot.set_on(true);
+    let saved = rack_to_saved(&rack);
+    let dir = tempfile::tempdir().unwrap();
+    save(dir.path(), &saved).unwrap();
+    let opened = load_or_default(dir.path());
+    assert_eq!(
+        opened.devices[0].mix.slots[0],
+        saved.devices[0].mix.slots[0]
+    );
+    let restored = &opened.devices[0].mix.slots[0];
+    assert_eq!(restored.kind, EffectKind::Mutator.index() as u8);
+    assert_eq!(restored.knobs, knobs);
+    assert_eq!(restored.mode, 2);
+    assert!(restored.switches[0]);
+    assert!(restored.on);
+    let shared = saved_to_shared(&opened);
+    assert_eq!(shared.slots[0].kind(), EffectKind::Mutator);
+    assert_eq!(shared.slots[0].mode(), 2);
+    assert!(shared.slots[0].switch(0));
+}
+
+#[test]
+fn sanitize_clamps_mutator_mode_and_nan_knobs() {
+    let mut state = SavedState::default();
+    state.devices[0].mix.slots[0].kind = EffectKind::Mutator.index() as u8;
+    state.devices[0].mix.slots[0].mode = 200;
+    state.devices[0].mix.slots[0].knobs[7] = f32::NAN;
+    state.devices[0].mix.slots[1].kind = EffectKind::Reverb.index() as u8;
+    state.devices[0].mix.slots[1].mode = 1;
+    sanitize(&mut state);
+    assert_eq!(
+        state.devices[0].mix.slots[0].mode, 2,
+        "a wild mutator destination clamps to VCA"
+    );
+    assert_eq!(
+        state.devices[0].mix.slots[0].knobs[7],
+        EffectKind::Mutator.launch()[7],
+        "a NaN LFO depth falls back to its launch value"
+    );
+    assert_eq!(
+        state.devices[0].mix.slots[1].mode, 0,
+        "a non-mutator slot's mode repairs to 0"
+    );
+}
+
+#[test]
 fn a_missing_vocoder_sample_loads_silent_with_a_notice() {
     let data = tempfile::tempdir().unwrap();
     let mut state = SavedState::default();

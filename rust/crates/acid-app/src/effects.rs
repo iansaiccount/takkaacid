@@ -12,6 +12,7 @@
 use acid_core::delay::{Division, nearest, position_of};
 use acid_core::effect::MAX_KNOBS;
 use acid_core::midi_fx::{self, ChordSpread, ChordType};
+use acid_core::mutator::Waveform;
 use acid_core::vocoder::ModSource;
 
 use crate::device::DeviceKind;
@@ -70,9 +71,9 @@ macro_rules! catalogue {
 
         impl EffectKind {
             /// Every kind, in the order the picker offers them — which is also the order the file records.
-            // The `14` is the number of entries below: the compiler rejects a table whose length disagrees, so a
+            // The `15` is the number of entries below: the compiler rejects a table whose length disagrees, so a
             // new kind is one entry plus this one number, and a reorder is what the pin test below rejects.
-            pub const ALL: [EffectKind; 14] = [$(EffectKind::$variant),*];
+            pub const ALL: [EffectKind; 15] = [$(EffectKind::$variant),*];
 
             /// The word in the column's heading, after `TRACK` or `GLOBAL`, and in the picker's rows.
             pub fn label(self) -> &'static str {
@@ -82,8 +83,8 @@ macro_rules! catalogue {
             }
 
             /// The nine knob captions, left to right: a three-knob kind's three captions and then six empty strings,
-            /// because a slot always offers nine positions and a two-page kind (the amp) fills the first six. [`Self::knob_count`]
-            /// is how many of the nine are real.
+            /// because a slot always offers nine positions; a two-page kind (the amp) fills the first six and a
+            /// three-page kind (the mutator) fills all nine. [`Self::knob_count`] is how many of the nine are real.
             pub fn knobs(self) -> [&'static str; MAX_KNOBS] {
                 match self {
                     $(EffectKind::$variant => $knobs,)*
@@ -123,9 +124,9 @@ macro_rules! catalogue {
                 }
             }
 
-            /// Whether picking this kind into a slot resets its nine positions to [`Self::launch`]. `PUMP`, `AMP` and `ROBOT` do:
-            /// their defaults are their whole sound, and inheriting another kind's positions would leave one off the beat, the
-            /// other silent, or the robot without its launch tuning.
+            /// Whether picking this kind into a slot resets its nine positions to [`Self::launch`]. `PUMP`, `AMP`, `ROBOT` and
+            /// `MUTATOR` do: their defaults are their whole sound, and inheriting another kind's positions would leave one off the
+            /// beat, another silent, or the robot without its launch tuning.
             pub fn resets_knobs(self) -> bool {
                 match self {
                     $(EffectKind::$variant => $resets_knobs,)*
@@ -422,6 +423,38 @@ catalogue! {
         resets_knobs: true,
         routable: false,
     },
+    /// A stereo dual resonant low-pass filter with an envelope follower, a 4-waveform LFO and a VCA. Appended at 14;
+    /// wet-only, so it can sit beside the channel or in it.
+    Mutator => {
+        label: "MUTATOR",
+        knobs: [
+            "CUTOFF",
+            "RESO",
+            "ENV SWP",
+            "SENS",
+            "ATTACK",
+            "RELEASE",
+            "RATE",
+            "LFO DEP",
+            "WAVE",
+        ],
+        // `ENV`/`GATE` is the follower mode; the destination key in the second spare rect is its own cycle key, so no
+        // `KindSwitch` describes its three states.
+        switches: [
+            Some(KindSwitch {
+                on: "GATE",
+                off: "ENV",
+            }),
+            None,
+        ],
+        // A gentle sweep at launch: the cutoff near the middle, some resonance, a positive envelope sweep and a light
+        // LFO so a fresh pick is audible as a moving filter rather than a closed one.
+        launch: [0.45, 0.35, 0.65, 0.5, 0.15, 0.15, 0.4, 0.25, 0.0],
+        says: "A stereo filter with an envelope follower and LFO: CUTOFF for the base frequency, RESO for sharpness, ENV SWP to sweep the cutoff with the level, SENS for the follower sensitivity, ATTACK and RELEASE for its shape, RATE for the LFO speed, LFO DEP for its depth and WAVE for its shape; ENV/GATE follows the level or gates, and the second key sends the LFO to VCF, BOTH or VCA.",
+        is_midi: false,
+        resets_knobs: true,
+        routable: true,
+    },
 }
 
 impl EffectKind {
@@ -485,7 +518,8 @@ impl EffectKind {
             | EffectKind::Pump
             | EffectKind::Amp
             | EffectKind::Vocoder
-            | EffectKind::Robot => None,
+            | EffectKind::Robot
+            | EffectKind::Mutator => None,
             EffectKind::MidiDelay => Some(midi_fx::Setting::midi_delay(
                 nearest(slot.knob(0), &Division::ALL),
                 slot.knob(1),
@@ -521,6 +555,10 @@ impl EffectKind {
             | EffectKind::Amp
             | EffectKind::Vocoder
             | EffectKind::Robot => value,
+            EffectKind::Mutator => match index {
+                8 => Waveform::from_position(value).position(),
+                _ => value,
+            },
             EffectKind::MidiDelay => match index {
                 0 => position_of(nearest(value, &Division::ALL), &Division::ALL),
                 1 | 2 => value,
@@ -613,7 +651,7 @@ mod tests {
         // The kind is written to the file as its index, so this order is a contract with every song written from here: REVERB is
         // 0 and DELAY is 1, and every kind added after them is appended. This is the one place the whole order is stated, in
         // values rather than in a comment — a reorder is a save-file break, and a new kind has to edit this line.
-        assert_eq!(EffectKind::ALL.len(), 14);
+        assert_eq!(EffectKind::ALL.len(), 15);
         assert_eq!(
             EffectKind::ALL,
             [
@@ -631,6 +669,7 @@ mod tests {
                 EffectKind::Amp,
                 EffectKind::Vocoder,
                 EffectKind::Robot,
+                EffectKind::Mutator,
             ]
         );
         assert_eq!(
@@ -886,11 +925,67 @@ mod tests {
             ModSource::Device,
             "a fresh robot launches on DEVICE, which is SELF until a key is picked"
         );
-        assert_eq!(EffectKind::ALL.last(), Some(&EffectKind::Robot));
+        assert_eq!(EffectKind::ALL.last(), Some(&EffectKind::Mutator));
         assert_eq!(
             EffectKind::from_index(200),
             *EffectKind::ALL.last().unwrap()
         );
+    }
+
+    #[test]
+    fn the_mutator_entry_pins_its_nine_controls_and_keys() {
+        assert_eq!(EffectKind::Mutator.index(), 14);
+        assert_eq!(EffectKind::Mutator.label(), "MUTATOR");
+        assert_eq!(
+            EffectKind::Mutator.knobs(),
+            [
+                "CUTOFF", "RESO", "ENV SWP", "SENS", "ATTACK", "RELEASE", "RATE", "LFO DEP", "WAVE"
+            ]
+        );
+        assert_eq!(
+            EffectKind::Mutator.switches(),
+            [
+                Some(KindSwitch {
+                    on: "GATE",
+                    off: "ENV"
+                }),
+                None
+            ]
+        );
+        assert_eq!(
+            EffectKind::Mutator.launch(),
+            [0.45, 0.35, 0.65, 0.5, 0.15, 0.15, 0.4, 0.25, 0.0]
+        );
+        assert_eq!(EffectKind::Mutator.knob_count(), 9);
+        assert_eq!(EffectKind::Mutator.pages(), 3);
+        assert!(!EffectKind::Mutator.is_midi());
+        assert!(EffectKind::Mutator.resets_knobs());
+        assert!(EffectKind::Mutator.routable());
+        let slot = EffectSlot::new(EffectKind::Mutator);
+        slot.set_on(true);
+        assert_eq!(EffectKind::Mutator.midi_setting(&slot), None);
+        for caption in [
+            "CUTOFF", "RESO", "ENV SWP", "SENS", "ATTACK", "RELEASE", "RATE", "LFO DEP", "WAVE",
+            "ENV", "GATE", "VCF", "BOTH", "VCA",
+        ] {
+            assert!(
+                EffectKind::Mutator.says().contains(caption),
+                "MUTATOR should name {caption} in its sentence"
+            );
+        }
+    }
+
+    #[test]
+    fn mutator_snaps_only_the_wave_knob_to_its_four_detents() {
+        for (position, expected) in [(0.0, 0.0), (0.3, 1.0 / 3.0), (0.8, 2.0 / 3.0), (1.0, 1.0)] {
+            assert!(
+                (EffectKind::Mutator.snap_knob(8, position) - expected).abs() < 1e-6,
+                "position {position} should snap to {expected}"
+            );
+        }
+        for index in 0..8 {
+            assert_eq!(EffectKind::Mutator.snap_knob(index, 0.37), 0.37);
+        }
     }
 
     #[test]
@@ -1062,6 +1157,7 @@ mod tests {
             EffectKind::Pump,
             EffectKind::Vocoder,
             EffectKind::Robot,
+            EffectKind::Mutator,
         ] {
             for device in DeviceKind::ALL {
                 assert!(kind.offered_for(false, device), "{kind:?} {device:?}");
@@ -1087,6 +1183,7 @@ mod tests {
             (K::Amp, 11),
             (K::Vocoder, 12),
             (K::Robot, 13),
+            (K::Mutator, 14),
         ];
         for (kind, n) in expect {
             assert_eq!(kind.index(), n, "{kind:?} is saved as {n}");

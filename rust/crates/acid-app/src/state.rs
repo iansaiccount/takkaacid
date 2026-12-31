@@ -115,10 +115,10 @@ impl EffectSlot {
         EffectKind::from_index(self.kind.load(Ordering::Relaxed))
     }
 
-    /// Change what this slot is. The knobs and the switches stay where the previous kind left them, which is what makes a
-    /// pick a change of character rather than a reset — except `PUMP`, `AMP` and `ROBOT`, whose positions return to their
-    /// launch defaults so picking one lands on its own sound, not another kind's positions. The mixer cuts the outgoing
-    /// effect's tail — see `Mixer::reconcile`.
+    /// Change what this slot is. The knobs, the switches and the mode byte stay where the previous kind left them, which is
+    /// what makes a pick a change of character rather than a reset — except `PUMP`, `AMP`, `ROBOT` and `MUTATOR`, whose
+    /// controls return to their launch defaults so picking one lands on its own sound, not another kind's positions. The
+    /// mixer cuts the outgoing effect's tail — see `Mixer::reconcile`.
     pub fn set_kind(&self, kind: EffectKind) {
         let previous = self.kind();
         self.kind.store(kind.index() as u8, Ordering::Relaxed);
@@ -130,6 +130,9 @@ impl EffectSlot {
             for (knob, value) in self.knobs.iter().zip(launch) {
                 knob.set(value);
             }
+            self.switches[0].store(false, Ordering::Relaxed);
+            self.switches[1].store(false, Ordering::Relaxed);
+            self.mode.store(0, Ordering::Relaxed);
         }
     }
 
@@ -152,6 +155,7 @@ impl EffectSlot {
             | EffectKind::Crush
             | EffectKind::Compressor
             | EffectKind::Amp
+            | EffectKind::Mutator
             | EffectKind::MidiDelay
             | EffectKind::Chord
             | EffectKind::Arpeggiator => self.routing(),
@@ -2816,6 +2820,14 @@ mod tests {
             Routing::Insert,
             "a robot is a vocoder too, so it always sits in the channel"
         );
+        let mutator = EffectSlot::new(EffectKind::Mutator);
+        assert_eq!(mutator.play_routing(), Routing::Send);
+        mutator.set_routing(Routing::Insert);
+        assert_eq!(
+            mutator.play_routing(),
+            Routing::Insert,
+            "a mutator is wet-only, so it follows its stored routing"
+        );
         assert_eq!(EffectSlot::default().routing(), Routing::Send);
     }
 
@@ -2851,6 +2863,30 @@ mod tests {
             "picking ROBOT lands on its own launch positions"
         );
         assert_eq!(slot.play_routing(), Routing::Insert);
+    }
+
+    #[test]
+    fn picking_mutator_resets_nine_knobs_switches_and_mode() {
+        let slot = EffectSlot::new(EffectKind::Delay);
+        for index in 0..FX_KNOBS {
+            slot.set_knob(index, 0.8);
+        }
+        slot.set_switch(0, true);
+        slot.set_switch(1, true);
+        slot.set_mode(2);
+        slot.set_kind(EffectKind::Mutator);
+        let knobs: [f32; FX_KNOBS] = std::array::from_fn(|index| slot.knob(index));
+        assert_eq!(knobs, EffectKind::Mutator.launch());
+        assert!(!slot.switch(0));
+        assert!(!slot.switch(1));
+        assert_eq!(slot.mode(), 0);
+
+        slot.set_switch(0, true);
+        slot.set_mode(1);
+        slot.set_kind(EffectKind::Pump);
+        assert!(!slot.switch(0));
+        assert!(!slot.switch(1));
+        assert_eq!(slot.mode(), 0, "every reset kind clears the mode byte too");
     }
 
     #[test]

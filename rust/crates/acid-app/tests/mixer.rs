@@ -2575,6 +2575,7 @@ fn every_new_kind_is_routed_by_the_pair_and_never_leaks_the_dry() {
         EffectKind::Drive,
         EffectKind::Phaser,
         EffectKind::Crush,
+        EffectKind::Mutator,
     ] {
         let (held, _) = block(kind, 0.0, 1.0, true);
         assert!(
@@ -2604,6 +2605,45 @@ fn every_new_kind_is_routed_by_the_pair_and_never_leaks_the_dry() {
             kind.label()
         );
     }
+}
+
+#[test]
+fn mutator_is_routable_and_off_is_silent() {
+    // A Mutator is wet-only, so its stored routing is honoured: on a `PRE` send at a fader of zero it is heard alone,
+    // and switched off it returns exact silence. Its launch controls are the sound a fresh pick makes.
+    let render = |on: bool| -> f32 {
+        let rack = rack_of(1);
+        let state = Arc::clone(&rack.device().state);
+        rack.set_transport(Transport::Playing);
+        state.volume.set(0.0);
+        state.sends_pre.store(true, Ordering::Relaxed);
+        state.sends[0].set(1.0);
+        let slot = &state.slots[0];
+        slot.set_kind(EffectKind::Mutator);
+        slot.set_on(on);
+        slot.set_routing(Routing::Send);
+        for (index, value) in EffectKind::Mutator.launch().iter().enumerate() {
+            slot.set_knob(index, *value);
+        }
+        assert_eq!(
+            slot.play_routing(),
+            Routing::Send,
+            "a mutator is wet-only and follows its routing byte"
+        );
+        let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+        let (mut l, mut r) = (vec![0.0; MAX_BLOCK], vec![0.0; MAX_BLOCK]);
+        for _ in 0..16 {
+            mixer.render(&mut l, &mut r);
+        }
+        peak_of(&l)
+    };
+    let on = render(true);
+    assert!(
+        on > 0.005,
+        "a Mutator on a PRE send at a fader of zero must be heard: {on}"
+    );
+    let off = render(false);
+    assert_eq!(off, 0.0, "an off Mutator returns exact silence: {off}");
 }
 
 #[test]

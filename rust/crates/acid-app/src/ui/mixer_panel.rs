@@ -655,6 +655,24 @@ fn draw_slot_row(
                 ui, state, rects, effect, slot, row, scope, control, scale, palette,
             );
         }
+        // Task 4 replaces this temporary arm with `draw_mutator_row` and its destination cycle key.
+        crate::effects::EffectKind::Mutator => {
+            draw_plain_row(
+                ui,
+                state,
+                rects,
+                effect,
+                effect.kind(),
+                slot,
+                row,
+                scope,
+                control,
+                page,
+                key,
+                scale,
+                palette,
+            );
+        }
         EffectKind::MidiDelay | EffectKind::Chord | EffectKind::Arpeggiator => {
             draw_midi_row(
                 ui,
@@ -914,6 +932,10 @@ fn extras_learn_target(
             Some(effect_knob_target(scope, VocoderKnob::Source.index()))
         }
         EffectKind::Robot => None,
+        EffectKind::Mutator => match index {
+            0 => Some(effect_switch_target(scope, 0)),
+            _ => None,
+        },
         EffectKind::Reverb
         | EffectKind::Delay
         | EffectKind::Chorus
