@@ -58,7 +58,7 @@ duplicated second loader.
 
 - Follow `AGENTS.md`: catalogue enums exhaustive; no hand-kept second lists; no locks/allocations on audio path;
   `egui::Id` is behaviour; one test harness; guide updated before push; screenshots whenever visible content changes.
-- Song data lives in `rust/crates/acid-app/src/demo.rs`; all full songs use 16 one-bar patterns per device, all
+- Song data lives in `rust/crates/acid-app/src/demo.rs` (facade) and one file per song under `rust/crates/acid-app/src/demo/<song>.rs`, with shared builders in `rust/crates/acid-app/src/demo/authoring.rs`; all full songs use 16 one-bar patterns per device, all
   bank slots used, every bar audible, strict peak below the limiter ceiling, all harmonic lanes aligned per bar.
 - Automation must pass the existing full-song contract: Master `0.78..=0.96` and range `<= 0.16`; track Volume
   `<= 0.12` (drums/break no Volume or `<= 0.05`); no clip Volume `> 0.08`; at least four non-volume lanes with range
@@ -254,7 +254,7 @@ effects/mix, full-length song automation, unshadowed clip envelopes and restrain
   peak below limiter ceiling; remove the old sketch three-take/level pin tests (or retain shared level checks only
   where meaningful for full songs). `tests/drum_banks.rs`: replace/remove sketch drum-bank tests; assert the
   original grooves are present in each song's Drums device A1–A8 via per-song data tests. `tests/songs_live.rs`
-  update route/guard tests for all-full demos. `demo.rs` tests: replace sketch bank/song tests with full-song
+  update route/guard tests for all-full demos. `demo` tests (`src/demo/<song>.rs` and `src/demo/contract_tests.rs`): replace sketch bank/song tests with full-song
   per-song tests (16 distinct audible patterns/device, all slots used, arrangement coverage, harmonic alignment,
   endings, automation contract, clip envelopes, effects fed); update cross-song contract full_songs count to 16
   and extend drop-fill test to new dance/electronic drops.
