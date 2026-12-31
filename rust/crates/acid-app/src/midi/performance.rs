@@ -3034,7 +3034,7 @@ fn target_current(
         PerformanceTarget::EffectKnob { scope, index } => {
             let index = usize::from(index);
             match resolve_effect_scope(state, bus, scope)? {
-                // A slot has six knobs; an EQ has three bands. Clamp to the target's own count, not a shared one.
+                // A slot has nine knobs; an EQ has three bands. Clamp to the target's own count, not a shared one.
                 ResolvedEffect::Slot(slot) => {
                     Some(slot.knob(index.min(crate::state::FX_KNOBS - 1)))
                 }
@@ -3477,7 +3477,7 @@ fn apply_dial(
         PerformanceTarget::EffectKnob { scope, index } => {
             let index = usize::from(index);
             for_each_effect_scope(state, bus, scope, |effect| {
-                // A slot has six knobs; an EQ has three bands. Clamp to the target's own count, not a shared one.
+                // A slot has nine knobs; an EQ has three bands. Clamp to the target's own count, not a shared one.
                 match effect {
                     ResolvedEffect::Slot(slot) => {
                         slot.set_knob(index.min(crate::state::FX_KNOBS - 1), knob);

@@ -858,16 +858,34 @@ fn sanitize_trims_bounds_and_deduplicates_binding_sources() {
 /// handle. Pinning it here makes an accidental bump fail the suite instead of passing every test that compares a file
 /// against `SAVE_VERSION` itself.
 #[test]
-fn the_save_version_is_pinned_at_fifty_eight() {
-    assert_eq!(SAVE_VERSION, 58, "a bump is a format change");
+fn the_save_version_is_pinned_at_fifty_nine() {
+    assert_eq!(SAVE_VERSION, 59, "a bump is a format change");
 
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &SavedState::default()).unwrap();
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(
-        text.contains("\"version\": 58"),
+        text.contains("\"version\": 59"),
         "the document names the version it was written in"
     );
+    let document: serde_json::Value = serde_json::from_str(&text).unwrap();
+    for slot in document["devices"][0]["mix"]["slots"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .chain(document["global"]["slots"].as_array().into_iter().flatten())
+    {
+        assert_eq!(
+            slot["knobs"].as_array().map(Vec::len),
+            Some(9),
+            "the current save writes a nine-element knobs array"
+        );
+        assert_eq!(
+            slot["mode"],
+            serde_json::json!(0),
+            "each slot writes its mode"
+        );
+    }
     assert!(
         text.contains("\"sample\": null"),
         "a slot with no vocoder sample writes the field absent-as-null"
@@ -875,6 +893,12 @@ fn the_save_version_is_pinned_at_fifty_eight() {
     assert!(
         text.find("\"switches\"").unwrap() < text.find("\"sample\"").unwrap(),
         "the sample name comes after the switches inside a slot"
+    );
+    let switches = text.find("\"switches\"").unwrap();
+    let after_switches = &text[switches..];
+    assert!(
+        after_switches.find("\"mode\"").unwrap() < after_switches.find("\"sample\"").unwrap(),
+        "the mode byte sits between the switches and the sample name inside a slot"
     );
     assert!(
         text.find("\"devices\"").unwrap() < text.find("\"global\"").unwrap(),
@@ -900,6 +924,35 @@ fn the_save_version_is_pinned_at_fifty_eight() {
         text.find("\"random\"").unwrap() > text.find("\"repeat_random\"").unwrap(),
         "per-device RANDOM settings follow repeat_random"
     );
+}
+
+#[test]
+fn a_six_knob_slot_from_version_58_loads_with_zeros() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut document = serde_json::to_value(SavedState::default()).unwrap();
+    document["version"] = serde_json::json!(58);
+    document["devices"][0]["mix"]["slots"][0]["knobs"] =
+        serde_json::json!([0.1, 0.2, 0.3, 0.0, 0.0, 0.0]);
+    for slots in document["devices"][0]["mix"]["slots"]
+        .as_array_mut()
+        .unwrap()
+    {
+        slots.as_object_mut().unwrap().remove("mode");
+    }
+    for slot in document["global"]["slots"].as_array_mut().unwrap() {
+        slot.as_object_mut().unwrap().remove("mode");
+    }
+    std::fs::write(
+        dir.path().join("state.json"),
+        serde_json::to_string(&document).unwrap(),
+    )
+    .unwrap();
+    let opened = load_or_default(dir.path());
+    assert_eq!(opened.version, SAVE_VERSION);
+    let slot = &opened.devices[0].mix.slots[0];
+    assert_eq!(slot.knobs[0..3], [0.1, 0.2, 0.3]);
+    assert_eq!(slot.knobs[3..9], [0.0; 6], "the missing positions are zero");
+    assert_eq!(slot.mode, 0);
 }
 
 #[test]
@@ -2063,8 +2116,19 @@ fn a_saved_device(number: usize, name: &str, kind: &str) -> SavedDevice {
                     sidechain: 0,
                     key_pre: false,
                     on: true,
-                    knobs: [0.2 + 0.1 * number as f32, 0.5, 0.8, 0.0, 0.0, 0.0],
+                    knobs: [
+                        0.2 + 0.1 * number as f32,
+                        0.5,
+                        0.8,
+                        0.0,
+                        0.0,
+                        0.0,
+                        0.0,
+                        0.0,
+                        0.0,
+                    ],
                     switches: [true, false],
+                    mode: 0,
                     sample: None,
                 },
                 SavedSlot {
@@ -2073,8 +2137,9 @@ fn a_saved_device(number: usize, name: &str, kind: &str) -> SavedDevice {
                     sidechain: 0,
                     key_pre: false,
                     on: number.is_multiple_of(2),
-                    knobs: [0.7, 0.3, 0.6, 0.0, 0.0, 0.0],
+                    knobs: [0.7, 0.3, 0.6, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
                     switches: [false, true],
+                    mode: 0,
                     sample: None,
                 },
             ],
@@ -2798,8 +2863,9 @@ fn sanitize_clamps_a_wild_mix() {
                 sidechain: 0,
                 key_pre: false,
                 on: true,
-                knobs: [f32::NAN, -1.0, 3.0, 0.0, 0.0, 0.0],
+                knobs: [f32::NAN, -1.0, 3.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
                 switches: [false, false],
+                mode: 0,
                 sample: None,
             },
             acid_app::persist::SavedSlot {
@@ -2808,8 +2874,9 @@ fn sanitize_clamps_a_wild_mix() {
                 sidechain: 0,
                 key_pre: false,
                 on: true,
-                knobs: [5.0, 4.0, -0.5, 0.0, 0.0, 0.0],
+                knobs: [5.0, 4.0, -0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
                 switches: [true, true],
+                mode: 0,
                 sample: None,
             },
         ],
@@ -2827,8 +2894,9 @@ fn sanitize_clamps_a_wild_mix() {
                 sidechain: 0,
                 key_pre: false,
                 on: false,
-                knobs: [2.0, f32::NAN, -4.0, 0.0, 0.0, 0.0],
+                knobs: [2.0, f32::NAN, -4.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
                 switches: [false, false],
+                mode: 0,
                 sample: None,
             },
             acid_app::persist::SavedSlot {
@@ -2837,8 +2905,9 @@ fn sanitize_clamps_a_wild_mix() {
                 sidechain: 0,
                 key_pre: false,
                 on: true,
-                knobs: [-3.0, 9.0, 4.0, 0.0, 0.0, 0.0],
+                knobs: [-3.0, 9.0, 4.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
                 switches: [false, true],
+                mode: 0,
                 sample: None,
             },
         ],
@@ -3076,8 +3145,9 @@ fn the_slots_survive_a_round_trip() {
         sidechain: 0,
         key_pre: false,
         on: true,
-        knobs: [0.1, 0.2, 0.3, 0.0, 0.0, 0.0],
+        knobs: [0.1, 0.2, 0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
         switches: [true, false],
+        mode: 0,
         sample: None,
     };
     state.devices[0].mix.slots[1] = SavedSlot {
@@ -3086,8 +3156,9 @@ fn the_slots_survive_a_round_trip() {
         sidechain: 0,
         key_pre: false,
         on: false,
-        knobs: [0.9, 0.8, 0.7, 0.0, 0.0, 0.0],
+        knobs: [0.9, 0.8, 0.7, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
         switches: [false, true],
+        mode: 0,
         sample: None,
     };
     state.devices[0].mix.sends = [0.25, 0.75];
@@ -4441,7 +4512,7 @@ fn a_sample_already_in_the_vocoder_store_is_reused_not_copied() {
 
 #[test]
 fn a_robot_slot_and_its_sample_name_survive_save_and_load() {
-    assert_eq!(SAVE_VERSION, 58, "the save version is pinned at 58");
+    assert_eq!(SAVE_VERSION, 59, "the save version is pinned at 59");
     let data = tempfile::tempdir().unwrap();
     let dir = tempfile::tempdir().unwrap();
     let source = data.path().join("phrase.wav");
@@ -4495,6 +4566,62 @@ fn a_robot_slot_and_its_sample_name_survive_save_and_load() {
     assert!(
         shared.slots[0].sample().is_some(),
         "and the decoded modulator lands on the robot slot"
+    );
+}
+
+#[test]
+fn the_mutator_slot_round_trips_nine_knobs_mode_and_switch() {
+    let rack = Rack::from_saved(&SavedState::default());
+    let slot = &rack.device().state.slots[0];
+    slot.set_kind(EffectKind::Mutator);
+    let knobs = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9];
+    for (index, value) in knobs.iter().enumerate() {
+        slot.set_knob(index, *value);
+    }
+    slot.set_switch(0, true);
+    slot.set_mode(2);
+    slot.set_on(true);
+    let saved = rack_to_saved(&rack);
+    let dir = tempfile::tempdir().unwrap();
+    save(dir.path(), &saved).unwrap();
+    let opened = load_or_default(dir.path());
+    assert_eq!(
+        opened.devices[0].mix.slots[0],
+        saved.devices[0].mix.slots[0]
+    );
+    let restored = &opened.devices[0].mix.slots[0];
+    assert_eq!(restored.kind, EffectKind::Mutator.index() as u8);
+    assert_eq!(restored.knobs, knobs);
+    assert_eq!(restored.mode, 2);
+    assert!(restored.switches[0]);
+    assert!(restored.on);
+    let shared = saved_to_shared(&opened);
+    assert_eq!(shared.slots[0].kind(), EffectKind::Mutator);
+    assert_eq!(shared.slots[0].mode(), 2);
+    assert!(shared.slots[0].switch(0));
+}
+
+#[test]
+fn sanitize_clamps_mutator_mode_and_nan_knobs() {
+    let mut state = SavedState::default();
+    state.devices[0].mix.slots[0].kind = EffectKind::Mutator.index() as u8;
+    state.devices[0].mix.slots[0].mode = 200;
+    state.devices[0].mix.slots[0].knobs[7] = f32::NAN;
+    state.devices[0].mix.slots[1].kind = EffectKind::Reverb.index() as u8;
+    state.devices[0].mix.slots[1].mode = 1;
+    sanitize(&mut state);
+    assert_eq!(
+        state.devices[0].mix.slots[0].mode, 2,
+        "a wild mutator destination clamps to VCA"
+    );
+    assert_eq!(
+        state.devices[0].mix.slots[0].knobs[7],
+        EffectKind::Mutator.launch()[7],
+        "a NaN LFO depth falls back to its launch value"
+    );
+    assert_eq!(
+        state.devices[0].mix.slots[1].mode, 0,
+        "a non-mutator slot's mode repairs to 0"
     );
 }
 
@@ -5242,7 +5369,7 @@ fn the_replayer_half_round_trips_and_keeps_long_notes() {
         Some(300),
         "the widened note length survives the load half"
     );
-    assert_eq!(SAVE_VERSION, 58);
+    assert_eq!(SAVE_VERSION, 59);
 
     let text = serde_json::to_string(&saved).unwrap();
     assert!(

@@ -141,8 +141,11 @@ catalogue! {
     RobotMix => Tip { title: "ROBOT MIX", what: "How much of the vocoded carrier is heard against the dry input: fully dry at the left, fully vocoded at the right.", shortcut: None },
     RobotShift => Tip { title: "ROBOT SHIFT", what: "Moves the analyser's sixteen bands up or down by up to an octave, so the robot's formants sit higher or lower on the carrier.", shortcut: None },
     RobotMod => Tip { title: "ROBOT MOD", what: "The modulator's door. SAMPLE opens a WAV file picker for a dry spoken phrase, DEVICE opens the sidechain card to choose another track or SELF; hold a chord on the carrier while the modulator speaks. The key is lit while SAMPLE has a file or DEVICE is keyed.", shortcut: None },
-    /// The `1/2` key a six-knob effect shows: which page of its two three-knob pages is up.
-    MixEffectPage => Tip { title: "EFFECT PAGE", what: "A two-page effect's second page of knobs: click to flip between its first three and its last three. The page is a view, not a saved setting, and returns to page one when the effect changes.", shortcut: None },
+    /// The `1/2` or `1/3` key a multi-page effect shows: which page of three-knob pages is up.
+    MixEffectPage => Tip { title: "EFFECT PAGE", what: "Steps through an effect's pages of three knobs, wrapping after the last page: a two-page effect shows 1/2 and a three-page effect shows 1/3, 2/3 and 3/3. The page is a view, not a saved setting and never a learn target, and returns to page one when the effect changes.", shortcut: None },
+    /// The mutator's `ENV`/`GATE` key and the destination key that cycles where its LFO goes.
+    MutatorEnvGate => Tip { title: "MUTATOR ENV/GATE", what: "Whether the envelope follower follows the sound's level (ENV) or switches fully on when it crosses the sensitivity threshold (GATE), shaping both the filter sweep and the VCA.", shortcut: None },
+    MutatorDest => Tip { title: "MUTATOR LFO DEST", what: "Press to cycle where the LFO goes: VCF sweeps the filter cutoff, VCA swells the level for tremolo and stereo panning, and BOTH does both.", shortcut: None },
     /// One row of the sidechain card: a track the slot can listen to.
     SidechainSource => Tip { title: "SIDECHAIN SOURCE", what: "A track this compressor can listen to instead of its own sound. SELF is its own; any other row ducks this slot with that track's output, taken where the pair below the list says.", shortcut: None },
     /// The sidechain card's two mode keys: where the key is taken from the track that was picked.
@@ -1559,6 +1562,37 @@ mod tests {
                 "{:?}: {}",
                 control,
                 control.tip().what
+            );
+        }
+    }
+
+    #[test]
+    fn the_mutator_tips_name_their_keys_and_the_page_numbers() {
+        let env_gate = Control::MutatorEnvGate.tip();
+        assert_eq!(env_gate.title, "MUTATOR ENV/GATE");
+        for word in ["ENV", "GATE", "sensitivity"] {
+            assert!(
+                env_gate.what.contains(word),
+                "the ENV/GATE tip names {word}: {}",
+                env_gate.what
+            );
+        }
+        let dest = Control::MutatorDest.tip();
+        assert_eq!(dest.title, "MUTATOR LFO DEST");
+        for word in ["VCF", "BOTH", "VCA"] {
+            assert!(
+                dest.what.contains(word),
+                "the destination tip names {word}: {}",
+                dest.what
+            );
+        }
+        let page = Control::MixEffectPage.tip();
+        assert_eq!(page.title, "EFFECT PAGE");
+        for word in ["1/3", "2/3", "3/3"] {
+            assert!(
+                page.what.contains(word),
+                "the page tip names {word}: {}",
+                page.what
             );
         }
     }

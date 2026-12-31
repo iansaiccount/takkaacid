@@ -3,7 +3,7 @@
 //! `ROBOT` is the [`Vocoder`] with its tuning nailed down: the same 16-band analysis/synthesis bank at a sharper band Q
 //! ([`ROBOT_Q`]), a fast envelope attack ([`ROBOT_ATTACK_MS`]) and a crisp release ([`ROBOT_RELEASE_MS`]). Only
 //! `SOURCE`, `MIX` and `SHIFT` are exposed; the three tuning knobs behind them are fixed here, so the wrapper reads
-//! `knobs[0..3]` and ignores the rest of the slot's six.
+//! `knobs[0..3]` and ignores the rest of the slot's nine.
 
 use std::sync::Arc;
 
@@ -45,7 +45,7 @@ impl Robot {
     }
 
     /// Read the slot's controls once a block: `SOURCE` (`knobs[0]`), `MIX` (`knobs[1]`) and `SHIFT` (`knobs[2]`).
-    /// Knobs 3..5 are ignored: the robot's attack, release and Q are fixed here.
+    /// Knobs 3..8 are ignored: the robot's attack, release and Q are fixed here.
     pub fn set(&mut self, p: &EffectParams) {
         self.vocoder.set(
             p.on,
@@ -123,6 +123,7 @@ mod tests {
             on,
             knobs,
             switches: [false; 2],
+            mode: 0,
         }
     }
 
@@ -137,7 +138,10 @@ mod tests {
     fn robot_off_is_exact_silence() {
         let input = sine(band_centres()[4], 0.8, 1_024);
         let mut robot = Robot::new(SR);
-        robot.set(&params(false, [0.0, 0.9, 0.5, 0.0, 0.0, 0.0]));
+        robot.set(&params(
+            false,
+            [0.0, 0.9, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+        ));
         let mut left = vec![1.0; input.len()];
         let mut right = vec![1.0; input.len()];
         robot.process(&input, &[], &mut left, &mut right);
@@ -151,7 +155,7 @@ mod tests {
         let n = 9_600;
         let input = sine(band_centres()[8], 0.5, n);
         let mut robot = Robot::new(SR);
-        robot.set(&params(true, [0.0, 1.0, 0.5, 0.0, 0.0, 0.0]));
+        robot.set(&params(true, [0.0, 1.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]));
         let out = run(&mut robot, &input, &[]);
         let input_rms = rms(&input[n / 2..]);
         let out_rms = rms(&out[n / 2..]);
@@ -164,7 +168,7 @@ mod tests {
 
         // The robot tuning is fixed: the three unused vocoder knobs change nothing.
         let mut other = Robot::new(SR);
-        other.set(&params(true, [0.0, 1.0, 0.5, 1.0, 0.0, 1.0]));
+        other.set(&params(true, [0.0, 1.0, 0.5, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0]));
         let other_out = run(&mut other, &input, &[]);
         assert_eq!(out, other_out);
     }
@@ -176,7 +180,7 @@ mod tests {
         let key = sine(band_centres()[4], 0.8, n);
 
         let mut robot = Robot::new(SR);
-        robot.set(&params(true, [0.0, 0.9, 0.5, 0.0, 0.0, 0.0]));
+        robot.set(&params(true, [0.0, 0.9, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]));
         let robot_out = run(&mut robot, &input, &key);
 
         let mut vocoder = Vocoder::new(SR);
@@ -234,7 +238,7 @@ mod tests {
         let n = 2_048;
         let input = sine(centres[4], 0.5, n);
         let mut robot = Robot::new(SR);
-        robot.set(&params(true, [1.0, 1.0, 0.5, 0.0, 0.0, 0.0]));
+        robot.set(&params(true, [1.0, 1.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]));
         robot.set_sample(Some(sample));
         let out = run(&mut robot, &input, &[]);
         assert!(!robot.is_silent());
@@ -249,7 +253,7 @@ mod tests {
         let n = 1_024;
         let input = sine(band_centres()[8], 0.5, n);
         let key = sine(band_centres()[4], 0.8, n);
-        let p = params(true, [0.0, 0.9, 0.5, 0.0, 0.0, 0.0]);
+        let p = params(true, [0.0, 0.9, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
 
         let mut robot = Robot::new(SR);
         robot.set(&p);

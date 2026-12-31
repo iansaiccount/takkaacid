@@ -154,6 +154,55 @@ fn catalogue_offers_tone_dials_only_to_kinds_that_have_a_tone_stage() {
 }
 
 #[test]
+fn automation_catalogues_offer_nine_effect_knobs() {
+    let track = AutomationTarget::catalogue(Some((1, DeviceKind::Acid)));
+    for knob in 0..=8u8 {
+        assert!(
+            track.contains(&AutomationTarget::EffectKnob {
+                device: 1,
+                slot: 0,
+                knob,
+            }),
+            "the track catalogue should offer effect knob {knob}"
+        );
+    }
+    let rack = AutomationTarget::catalogue(None);
+    for knob in 0..=8u8 {
+        assert!(
+            rack.contains(&AutomationTarget::RackEffectKnob { slot: 0, knob }),
+            "the rack catalogue should offer effect knob {knob}"
+        );
+    }
+
+    let mut song = CompiledSong::default();
+    let mut lane = AutomationLane::new(AutomationTarget::EffectKnob {
+        device: 1,
+        slot: 0,
+        knob: 8,
+    });
+    automation::set_point(&mut lane.points, 0, 0.73, Curve::Hold);
+    songs_set_track(&mut song, 1, vec![lane]);
+    let clip = automation::ClipContext::default();
+    let strip = automation::strip_overrides(Some(&song), &clip, 1, 0);
+    assert_eq!(
+        strip.slots[0].knobs[8],
+        Some(0.73),
+        "a track lane targeting knob 8 writes the slot's ninth knob"
+    );
+
+    let mut rack_song = CompiledSong::default();
+    let mut rack_lane = AutomationLane::new(AutomationTarget::RackEffectKnob { slot: 0, knob: 8 });
+    automation::set_point(&mut rack_lane.points, 0, 0.27, Curve::Hold);
+    rack_song.rack_automation.push(rack_lane);
+    let rack_ov = automation::rack_overrides(Some(&rack_song), 0);
+    assert_eq!(
+        rack_ov.slots[0].knobs[8],
+        Some(0.27),
+        "a rack lane targeting knob 8 writes the rack slot's ninth knob"
+    );
+}
+
+#[test]
 fn shown_automation_is_the_song_value_while_playing_and_empty_when_stopped() {
     use acid_app::automation::shown_automation;
     use acid_app::knobs::Knob;

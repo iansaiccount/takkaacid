@@ -172,7 +172,9 @@ fn the_robot_is_picked_from_the_effect_picker_after_the_vocoder() {
     );
     assert_eq!(shared.slots[0].kind(), EffectKind::Robot);
     assert!(panel.effect_picker.is_none(), "picking closes the card");
-    let knobs: Vec<f32> = (0..6).map(|index| shared.slots[0].knob(index)).collect();
+    let knobs: Vec<f32> = (0..acid_app::state::FX_KNOBS)
+        .map(|index| shared.slots[0].knob(index))
+        .collect();
     assert_eq!(knobs, EffectKind::Robot.launch());
 }
 

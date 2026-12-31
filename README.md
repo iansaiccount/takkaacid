@@ -268,12 +268,14 @@ fader, `PAN`, a meter, `SOLO` and `MUTE`, track and global sends into effect slo
 and master EQ. A console at defaults sounds exactly like the instrument did without it
 ([the mixer](docs/guide/src/24-the-mixer.md)).
 
-**The effects.** Two effect slots per track and two shared slots for the rack, each holding one of fourteen kinds — reverb,
-tempo-synced delay, chorus, drive, phaser, crush, a sidechainable compressor, the beat-synced pump, a guitar amp, the vocoder
-and the simplified robot voice, plus three MIDI effects for pitched tracks (MIDI delay, chord generator and arpeggiator) —
+**The effects.** Two effect slots per track and two shared slots for the rack, each holding one of fifteen kinds — reverb,
+tempo-synced delay, chorus, drive, phaser, crush, a sidechainable compressor, the beat-synced pump, a guitar amp, the vocoder,
+the simplified robot voice and the Mutator stereo filter, plus three MIDI effects for pitched tracks (MIDI delay, chord
+generator and arpeggiator) —
 with `SEND` or `INSERT` routing and an EQ per strip and on the master ([the effects](docs/guide/src/25-the-effects.md),
 [the vocoder](docs/guide/src/33-the-vocoder.md),
-[the robot voice](docs/guide/src/34-the-robot-voice.md)).
+[the robot voice](docs/guide/src/34-the-robot-voice.md),
+[the Mutator](docs/guide/src/41-the-mutator.md)).
 
 **The performance row.** One `DEVICE`, `PATTERN` and `RANDOM` band on every face: transpose a semitone either way, move the
 octave, clear or reverse the pattern, turn `SHUFFLE`, and roll a fresh line with `NOW` from the device's own `DENSITY`, `SCALE`

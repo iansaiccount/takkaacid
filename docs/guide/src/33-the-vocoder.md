@@ -125,7 +125,7 @@ own dry sound at unity.
 ## Learning and saving
 
 The `SOURCE` key drives the slot's first knob, so it and the five dials are learnable through the slot's existing
-effect-knob targets — `KNOB 1` through `KNOB 6` on a `TRACK FX` or `GLOBAL FX` row (`SOURCE`, `MIX`, `SHIFT`, `RELEASE`,
+effect-knob targets — `KNOB 1` through `KNOB 9` on a `TRACK FX` or `GLOBAL FX` row, with `SOURCE`, `MIX`, `SHIFT`, `RELEASE`,
 `RES` and `ATTACK`). The shipped templates map the first three knob slots (`SOURCE`, `MIX` and `SHIFT`), so `RELEASE`,
 `RES` and `ATTACK` are teachable by hand rather than in the default template; no new template row is needed. `MOD` is a
 door, not a learnable control, like `SC`, and the `1/2` page key is a view.

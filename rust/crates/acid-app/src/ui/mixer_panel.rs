@@ -17,6 +17,7 @@ use eframe::egui::{self, Align2, FontId, Pos2, Rect, Sense, Stroke, Vec2};
 
 use crate::effects::{EffectKind, Routing};
 use crate::state::SharedState;
+use acid_core::mutator::{Destination, Waveform};
 use acid_core::vocoder::ModSource;
 
 use super::layout::{self, MixerAreas};
@@ -189,8 +190,8 @@ impl Column {
     }
 }
 
-/// One column of the band, for one row: the heading that names it, the three knob cells it draws (one page of a two-page
-/// kind's six), its `ON` key, the routing toggle beneath `ON` where a track effect can choose `SEND`/`INSERT`, and three spare
+/// One column of the band, for one row: the heading that names it, the three knob cells it draws (one page of a kind's
+/// nine, or fewer), its `ON` key, the routing toggle beneath `ON` where a track effect can choose `SEND`/`INSERT`, and three spare
 /// keys — the delay's `FREE` and `PING`, the compressor's `FAST`, `SC` and `1/2`, which live under the heading so the three
 /// knobs keep their width.
 pub struct ColumnRects {
@@ -469,7 +470,7 @@ fn draw_band(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, scale: f32, 
                 let focus = row_focus(row, column);
                 let cell = &column_rects[row_index];
                 let scope = effect_scope(column, row, track_number);
-                // The visible three cells are one page of a slot's six knobs: a learn pick on a page-2 cell must teach the
+                // The visible three cells are one page of a slot's nine knobs: a learn pick on a page-2 cell must teach the
                 // slot knob it shows, not the cell's own position. The vocoder's row rebinds both the cells and the pad: its
                 // five dials are `MIX`/`SHIFT`/`RELEASE`/`RES`/`ATTACK` (knobs 1–5) across two pages, and its `SOURCE` key in
                 // `extras[0]` is knob 0. The robot's one-page row shows `MIX`/`SHIFT` (knobs 1–2) in cells 0–1 and its
@@ -653,6 +654,11 @@ fn draw_slot_row(
         crate::effects::EffectKind::Robot => {
             draw_robot_row(
                 ui, state, rects, effect, slot, row, scope, control, scale, palette,
+            );
+        }
+        crate::effects::EffectKind::Mutator => {
+            draw_mutator_row(
+                ui, state, rects, effect, slot, row, scope, control, page, key, scale, palette,
             );
         }
         EffectKind::MidiDelay | EffectKind::Chord | EffectKind::Arpeggiator => {
@@ -914,6 +920,10 @@ fn extras_learn_target(
             Some(effect_knob_target(scope, VocoderKnob::Source.index()))
         }
         EffectKind::Robot => None,
+        EffectKind::Mutator => match index {
+            0 => Some(effect_switch_target(scope, 0)),
+            _ => None,
+        },
         EffectKind::Reverb
         | EffectKind::Delay
         | EffectKind::Chorus
@@ -961,8 +971,9 @@ fn slot_page_key(row: Row, slot: usize, track_number: usize) -> EffectPageKey {
     }
 }
 
-/// The `1/2` page key a six-knob kind shows in one spare rect: a click flips the slot column to the other three knobs. The
-/// page is view state, not a control to teach — it is never learnable, and it never marks the session dirty.
+/// The page key a multi-page kind shows in one spare rect: a two-page kind shows `1/2` and flips, a three-page kind shows
+/// `1/3`, `2/3` and `3/3` and wraps. A click moves the slot column to the next page. The page is view state, not a control to
+/// teach — it is never learnable, and it never marks the session dirty.
 #[allow(clippy::too_many_arguments)]
 fn page_key(
     ui: &mut egui::Ui,
@@ -975,11 +986,18 @@ fn page_key(
     scale: f32,
     palette: Palette,
 ) {
+    let pages = kind.pages().max(1);
+    let caption = if pages == 2 {
+        "1/2".to_string()
+    } else {
+        format!("{page}/{pages}")
+    };
     let response = ui.interact(rect, id, Sense::click());
-    paint_key(ui.painter(), rect, "1/2", page == 2, scale, palette);
+    paint_key(ui.painter(), rect, &caption, page > 1, scale, palette);
     tips::hover(&response, state.help(), tips::Control::MixEffectPage);
     if response.clicked() && !learn::active(state.learn) {
-        state.set_effect_page(key, kind, if page == 1 { 2 } else { 1 });
+        let next = if page >= pages { 1 } else { page + 1 };
+        state.set_effect_page(key, kind, next);
     }
 }
 /// Which of the band's two rows a control belongs to.
@@ -1855,6 +1873,148 @@ fn draw_robot_row(
         state,
         rects.on,
         egui::Id::unique(("mix-robot-on", slot, global)),
+        if on { "ON" } else { "OFF" },
+        on,
+        control,
+        effect_on_target(scope),
+        scale,
+        palette,
+    ) {
+        effect.set_on(!on);
+        state.dirty = true;
+    }
+}
+
+/// One mutator dial: `ENV SWP` is bipolar and read signed, and `WAVE` snaps to the four waveform detents and reads its
+/// label.
+struct MutatorCell<'a> {
+    slot: &'a crate::state::EffectSlot,
+    index: usize,
+}
+
+impl KnobSource for MutatorCell<'_> {
+    fn get(&self) -> f32 {
+        self.slot.knob(self.index)
+    }
+    fn set(&self, value: f32) {
+        self.slot.set_knob(self.index, value);
+    }
+    fn range(&self) -> (f32, f32) {
+        (0.0, 1.0)
+    }
+    fn snap(&self, value: f32) -> f32 {
+        EffectKind::Mutator.snap_knob(self.index, value)
+    }
+    fn value_text(&self, value: f32) -> String {
+        match self.index {
+            2 => format!("{:+.0}%", (value * 2.0 - 1.0) * 100.0),
+            8 => Waveform::from_position(value).label().to_string(),
+            _ => format!("{:.0}%", value.clamp(0.0, 1.0) * 100.0),
+        }
+    }
+}
+
+/// One row of the mutator's column: the current page's three dials, the `ENV`/`GATE` key, the LFO destination cycle key, the
+/// page key and `ON`.
+///
+/// The nine knobs spread over three pages: `CUTOFF`/`RESO`/`ENV SWP`, `SENS`/`ATTACK`/`RELEASE` and
+/// `RATE`/`LFO DEP`/`WAVE`. `ENV`/`GATE` is switch 0; the destination key is not learnable and cycles the slot's mode byte
+/// through `VCF`, `BOTH` and `VCA`. The `ENV`/`GATE`, destination and `ON` keys keep their rects and ids on every page; only
+/// the three knob cells rebind.
+#[allow(clippy::too_many_arguments)]
+fn draw_mutator_row(
+    ui: &mut egui::Ui,
+    state: &mut PanelState,
+    rects: &ColumnRects,
+    effect: &crate::state::EffectSlot,
+    slot: usize,
+    row: Row,
+    scope: crate::midi::performance::EffectScope,
+    control: tips::Control,
+    page: usize,
+    key: EffectPageKey,
+    scale: f32,
+    palette: Palette,
+) {
+    let global = row == Row::Global;
+    let kind = EffectKind::Mutator;
+    let captions = kind.knobs();
+    let base = (page - 1) * 3;
+    for (cell, caption) in captions[base..base + 3].iter().enumerate() {
+        let index = base + cell;
+        knob_cell(
+            ui,
+            state,
+            rects.knobs[cell],
+            egui::Id::unique(("mix-mutator-knob", slot, index, global)),
+            caption,
+            &mut MutatorCell {
+                slot: effect,
+                index,
+            },
+            control,
+            effect_knob_target(scope, index),
+            None,
+            scale,
+            palette,
+        );
+    }
+    if kind.pages() > 1 {
+        page_key(
+            ui,
+            state,
+            rects.extras[2],
+            egui::Id::unique(("mix-mutator-page", slot, global)),
+            page,
+            kind,
+            key,
+            scale,
+            palette,
+        );
+    }
+    let gate_words = kind.switches()[0].expect("the mutator's first key is GATE/ENV");
+    let gate = effect.switch(0);
+    if bool_key(
+        ui,
+        state,
+        rects.extras[0],
+        egui::Id::unique(("mix-mutator-gate", slot, global)),
+        if gate { gate_words.on } else { gate_words.off },
+        gate,
+        tips::Control::MutatorEnvGate,
+        effect_switch_target(scope, 0),
+        scale,
+        palette,
+    ) {
+        effect.set_switch(0, !gate);
+        state.dirty = true;
+    }
+    let destination = Destination::from_index(usize::from(effect.mode()));
+    let response = ui.interact(
+        rects.extras[1],
+        egui::Id::unique(("mix-mutator-dest", slot, global)),
+        egui::Sense::click(),
+    );
+    paint_key(
+        ui.painter(),
+        rects.extras[1],
+        destination.label(),
+        true,
+        scale,
+        palette,
+    );
+    tips::hover(&response, state.help(), tips::Control::MutatorDest);
+    if response.clicked() && !learn::active(state.learn) {
+        let next = (destination.index() + 1) % Destination::ALL.len();
+        effect.set_mode(next as u8);
+        state.dirty = true;
+    }
+    let on = effect.is_on();
+    if bool_key(
+        ui,
+        state,
+        rects.on,
+        egui::Id::unique(("mix-mutator-on", slot, global)),
         if on { "ON" } else { "OFF" },
         on,
         control,
@@ -2962,5 +3122,31 @@ mod tests {
             eq.value_text(1.0),
             format!("{:+.1} dB", acid_core::eq::MAX_DB)
         );
+    }
+
+    #[test]
+    fn mutator_cell_value_text_reads_env_sweep_signed_and_wave_by_label() {
+        let slot = crate::state::EffectSlot::new(EffectKind::Mutator);
+        let env_sweep = MutatorCell {
+            slot: &slot,
+            index: 2,
+        };
+        assert_eq!(env_sweep.value_text(0.0), "-100%");
+        assert_eq!(env_sweep.value_text(0.5), "+0%");
+        assert_eq!(env_sweep.value_text(0.65), "+30%");
+        assert_eq!(env_sweep.value_text(1.0), "+100%");
+        let wave = MutatorCell {
+            slot: &slot,
+            index: 8,
+        };
+        assert_eq!(wave.value_text(0.0), "TRI");
+        assert_eq!(wave.value_text(1.0 / 3.0), "SQR");
+        assert_eq!(wave.value_text(2.0 / 3.0), "RAMP+");
+        assert_eq!(wave.value_text(1.0), "RAMP-");
+        let cutoff = MutatorCell {
+            slot: &slot,
+            index: 0,
+        };
+        assert_eq!(cutoff.value_text(0.45), "45%");
     }
 }

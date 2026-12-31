@@ -50,18 +50,19 @@ const DRUM_REQUEST_VALID: u64 = 1 << 63;
 
 /// Number of effect slots on a device or the rack mixer.
 pub const FX_SLOTS: usize = 2;
-/// Knob positions every effect slot offers, whatever its kind — the six a two-page effect can use, shared with
+/// Knob positions every effect slot offers, whatever its kind — the nine a three-page effect can use, shared with
 /// [`acid_core::effect::MAX_KNOBS`] so the slot and the trait cannot disagree.
 pub const FX_KNOBS: usize = acid_core::effect::MAX_KNOBS;
 /// Switch positions every effect slot offers.
 pub const FX_SWITCHES: usize = 2;
 
-/// One effect slot: what it is, whether it is on, and the eight controls every kind has a use for.
+/// One effect slot: what it is, whether it is on, and the controls every kind has a use for.
 ///
-/// One shape for every kind is the point of the round. A slot always offers six knob positions and two switches, so
+/// One shape for every kind is the point of the round. A slot always offers nine knob positions and two switches, so
 /// choosing a different effect redraws the captions and changes what the knobs mean — it never moves a control, and a knob
-/// keeps the position the hand left it at. A three-knob kind uses the first three and leaves the rest inert; the amp is the
-/// first kind to use all six over two pages. `FREE`/`SYNC` is the same idiom inside one kind: one knob, two readings.
+/// keeps the position the hand left it at. A three-knob kind uses the first three and leaves the rest inert; the amp uses
+/// six over two pages, and a three-page effect fills all nine. `FREE`/`SYNC` is the same idiom inside one kind: one knob,
+/// two readings. `mode` is a byte for a kind whose spare key picks one of a catalogue's states rather than a bool.
 ///
 /// Everything here is an atomic written by the panel or the MIDI thread and read by the mixer once a block, like the knobs
 /// beside it.
@@ -82,6 +83,8 @@ pub struct EffectSlot {
     on: AtomicBool,
     knobs: [AtomicF32; FX_KNOBS],
     switches: [AtomicBool; FX_SWITCHES],
+    /// A small state a kind's mode key cycles through; `0` for every kind that has none.
+    mode: AtomicU8,
     /// The looped modulator a vocoder slot plays, if a sample is loaded. Written by the panel (after the file picker has
     /// decoded it) and read by the mixer once a block, which swaps the engine's copy only when the `Arc` pointer moves.
     sample: ArcSwap<Option<Arc<[f32]>>>,
@@ -91,7 +94,7 @@ pub struct EffectSlot {
 }
 
 impl EffectSlot {
-    /// A slot of `kind`, switched off, with its six knobs at the kind's launch positions.
+    /// A slot of `kind`, switched off, with its nine knobs at the kind's launch positions.
     pub fn new(kind: EffectKind) -> Self {
         let launch = kind.launch();
         Self {
@@ -102,6 +105,7 @@ impl EffectSlot {
             on: AtomicBool::new(false),
             knobs: std::array::from_fn(|index| AtomicF32::new(launch[index])),
             switches: [AtomicBool::new(false), AtomicBool::new(false)],
+            mode: AtomicU8::new(0),
             sample: ArcSwap::from_pointee(None),
             sample_name: ArcSwap::from_pointee(None),
         }
@@ -111,10 +115,10 @@ impl EffectSlot {
         EffectKind::from_index(self.kind.load(Ordering::Relaxed))
     }
 
-    /// Change what this slot is. The knobs and the switches stay where the previous kind left them, which is what makes a
-    /// pick a change of character rather than a reset — except `PUMP`, `AMP` and `ROBOT`, whose positions return to their
-    /// launch defaults so picking one lands on its own sound, not another kind's positions. The mixer cuts the outgoing
-    /// effect's tail — see `Mixer::reconcile`.
+    /// Change what this slot is. The knobs, the switches and the mode byte stay where the previous kind left them, which is
+    /// what makes a pick a change of character rather than a reset — except `PUMP`, `AMP`, `ROBOT` and `MUTATOR`, whose
+    /// controls return to their launch defaults so picking one lands on its own sound, not another kind's positions. The
+    /// mixer cuts the outgoing effect's tail — see `Mixer::reconcile`.
     pub fn set_kind(&self, kind: EffectKind) {
         let previous = self.kind();
         self.kind.store(kind.index() as u8, Ordering::Relaxed);
@@ -126,6 +130,9 @@ impl EffectSlot {
             for (knob, value) in self.knobs.iter().zip(launch) {
                 knob.set(value);
             }
+            self.switches[0].store(false, Ordering::Relaxed);
+            self.switches[1].store(false, Ordering::Relaxed);
+            self.mode.store(0, Ordering::Relaxed);
         }
     }
 
@@ -148,6 +155,7 @@ impl EffectSlot {
             | EffectKind::Crush
             | EffectKind::Compressor
             | EffectKind::Amp
+            | EffectKind::Mutator
             | EffectKind::MidiDelay
             | EffectKind::Chord
             | EffectKind::Arpeggiator => self.routing(),
@@ -208,6 +216,15 @@ impl EffectSlot {
 
     pub fn set_switch(&self, index: usize, value: bool) {
         self.switches[index].store(value, Ordering::Relaxed);
+    }
+
+    /// The slot's mode byte: the state a kind's cycling key selects, `0` when its kind does not use one.
+    pub fn mode(&self) -> u8 {
+        self.mode.load(Ordering::Relaxed)
+    }
+
+    pub fn set_mode(&self, mode: u8) {
+        self.mode.store(mode, Ordering::Relaxed);
     }
 
     /// The looped modulator a vocoder or robot slot plays, if one is loaded. A clone of the `Arc`, not of the samples.
@@ -2803,7 +2820,25 @@ mod tests {
             Routing::Insert,
             "a robot is a vocoder too, so it always sits in the channel"
         );
+        let mutator = EffectSlot::new(EffectKind::Mutator);
+        assert_eq!(mutator.play_routing(), Routing::Send);
+        mutator.set_routing(Routing::Insert);
+        assert_eq!(
+            mutator.play_routing(),
+            Routing::Insert,
+            "a mutator is wet-only, so it follows its stored routing"
+        );
         assert_eq!(EffectSlot::default().routing(), Routing::Send);
+    }
+
+    #[test]
+    fn a_slot_holds_nine_knobs_and_a_mode_byte() {
+        assert_eq!(FX_KNOBS, 9);
+        let slot = EffectSlot::new(EffectKind::Reverb);
+        assert_eq!(slot.mode(), 0);
+        slot.set_mode(2);
+        assert_eq!(slot.mode(), 2);
+        assert_eq!(slot.knob(8), 0.0);
     }
 
     #[test]
@@ -2820,11 +2855,38 @@ mod tests {
                 slot.knob(3),
                 slot.knob(4),
                 slot.knob(5),
+                slot.knob(6),
+                slot.knob(7),
+                slot.knob(8),
             ],
-            [0.0, 0.9, 0.5, 0.0, 0.0, 0.0],
+            [0.0, 0.9, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
             "picking ROBOT lands on its own launch positions"
         );
         assert_eq!(slot.play_routing(), Routing::Insert);
+    }
+
+    #[test]
+    fn picking_mutator_resets_nine_knobs_switches_and_mode() {
+        let slot = EffectSlot::new(EffectKind::Delay);
+        for index in 0..FX_KNOBS {
+            slot.set_knob(index, 0.8);
+        }
+        slot.set_switch(0, true);
+        slot.set_switch(1, true);
+        slot.set_mode(2);
+        slot.set_kind(EffectKind::Mutator);
+        let knobs: [f32; FX_KNOBS] = std::array::from_fn(|index| slot.knob(index));
+        assert_eq!(knobs, EffectKind::Mutator.launch());
+        assert!(!slot.switch(0));
+        assert!(!slot.switch(1));
+        assert_eq!(slot.mode(), 0);
+
+        slot.set_switch(0, true);
+        slot.set_mode(1);
+        slot.set_kind(EffectKind::Pump);
+        assert!(!slot.switch(0));
+        assert!(!slot.switch(1));
+        assert_eq!(slot.mode(), 0, "every reset kind clears the mode byte too");
     }
 
     #[test]
@@ -2858,6 +2920,9 @@ mod tests {
                 slot.knob(3),
                 slot.knob(4),
                 slot.knob(5),
+                slot.knob(6),
+                slot.knob(7),
+                slot.knob(8),
             ],
             EffectKind::Pump.launch()
         );
@@ -2880,9 +2945,12 @@ mod tests {
                 slot.knob(3),
                 slot.knob(4),
                 slot.knob(5),
+                slot.knob(6),
+                slot.knob(7),
+                slot.knob(8),
             ],
             EffectKind::Amp.launch(),
-            "picking AMP over PUMP resets all six to launch"
+            "picking AMP over PUMP resets all nine to launch"
         );
 
         slot.set_knob(0, 0.9);
@@ -2902,6 +2970,9 @@ mod tests {
                 slot.knob(3),
                 slot.knob(4),
                 slot.knob(5),
+                slot.knob(6),
+                slot.knob(7),
+                slot.knob(8),
             ],
             EffectKind::Pump.launch(),
             "picking PUMP back over AMP resets to PUMP's launch"

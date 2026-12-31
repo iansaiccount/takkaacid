@@ -267,6 +267,7 @@ fn every_effect_kind_allocates_nothing_in_the_mix_path() {
         (EffectKind::Phaser, "a phaser in a slot"),
         (EffectKind::Crush, "a crush in a slot"),
         (EffectKind::Pump, "a pump in a slot"),
+        (EffectKind::Mutator, "a mutator in a slot"),
     ] {
         rack.devices()[0].state.slots[0].set_kind(kind);
         mixer.render(&mut mix, &mut mix_r); // warm-up: `reconcile` builds the engine
@@ -285,6 +286,18 @@ fn every_effect_kind_allocates_nothing_in_the_mix_path() {
     rack.devices()[0].state.slots[0].set_sample(Some(robot_sample));
     mixer.render(&mut mix, &mut mix_r); // warm-up: `reconcile` builds the robot and refreshes its sample
     assert_mix_allocates_nothing(&mut mixer, &mut mix, &mut mix_r, "a robot in a slot");
+
+    // And the mutator, on at its launch controls with a destination byte, so the follower, LFO and both filters are
+    // on the measured path.
+    let mutator = &rack.devices()[0].state.slots[0];
+    mutator.set_kind(EffectKind::Mutator);
+    mutator.set_on(true);
+    for (index, value) in EffectKind::Mutator.launch().iter().enumerate() {
+        mutator.set_knob(index, *value);
+    }
+    mutator.set_mode(1);
+    mixer.render(&mut mix, &mut mix_r); // warm-up: `reconcile` builds the mutator
+    assert_mix_allocates_nothing(&mut mixer, &mut mix, &mut mix_r, "a mutator in a slot");
 }
 
 #[test]

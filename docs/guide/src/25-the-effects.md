@@ -4,12 +4,13 @@
 
 Under the channel strips is the **effects band**, and it is three columns wide. The first two are **slots**; the third is the
 strip's **`EQ`**. Each column has two rows — the **selected track's**, over the **rack's** — so four slot instances and both EQs
-are visible at once, and nothing is hidden except a two-page kind's second page.
+are visible at once, and nothing is hidden except a paged kind's later pages.
 
-A slot is a **place**, not an effect: it holds one of fourteen kinds, and you choose which. That is what keeps the band the same size
+A slot is a **place**, not an effect: it holds one of fifteen kinds, and you choose which. That is what keeps the band the same size
 whatever you pick — every kind is three knobs at a time and an `ON`, and at most three keys, with a `1/2` page key on the
 three kinds that show more than three controls over two pages (`AMP`'s six, the compressor's `MAKEUP` on page 2, and the
-vocoder's `RES` and `ATTACK`; a page view, not a setting) — so choosing a different effect redraws the captions rather than
+vocoder's `RES` and `ATTACK`; a page view, not a setting) and a `1/3` page key on `MUTATOR`, whose nine knobs span three
+pages (`1/3`, `2/3`, `3/3`) — so choosing a different effect redraws the captions rather than
 moving the console.
 
 The band is the console's, so this page assumes the strips above it ([`24-the-mixer`](24-the-mixer.md)): a track row is the strip
@@ -25,11 +26,12 @@ the card; `CLOSE`, `Escape` and a click outside the card put it away without cha
 
 **The knobs stay where you are.** A kind change writes the kind and nothing else: the positions and the two keys are exactly
 where the previous kind left them. Switch a slot from `CHORUS` to `PHASER` and back and you get the positions you left, both times
-— which, for a kind whose captions are different, means the *positions*, not the old meaning. The exceptions are `PUMP`, `AMP`
-and `ROBOT`: picking `PUMP` brings its three knobs to its own launch positions — on the downbeat with unity makeup — so a fresh
+— which, for a kind whose captions are different, means the *positions*, not the old meaning. The exceptions are `PUMP`, `AMP`, `ROBOT`
+and `MUTATOR`: picking `PUMP` brings its three knobs to its own launch positions — on the downbeat with unity makeup — so a fresh
 pick is the classic duck at once, picking `AMP` brings all six of its knobs to their launch so a fresh pick sounds like an amp
-rather than a silent slot, and picking `ROBOT` brings `SOURCE`, `MIX` and `SHIFT` to its launch — `DEVICE` with no key, 90% wet,
-centred — so a fresh pick is the classic robot voice at once; after that, those kinds' knobs behave like every other kind's.
+rather than a silent slot, picking `ROBOT` brings `SOURCE`, `MIX` and `SHIFT` to its launch — `DEVICE` with no key, 90% wet,
+centred — so a fresh pick is the classic robot voice at once, and picking `MUTATOR` brings all nine of its knobs to their launch
+with `ENV` mode, the destination on `VCF` and page 1; after that, those kinds' knobs behave like every other kind's.
 
 **A kind change cuts the tail.** What a slot was holding is emptied when its kind changes, so a delay that was ringing stops on the
 block the picker closes. That is the one deliberate cut this console makes, and it is what stops a ghost: switching back finds the
@@ -41,7 +43,7 @@ into the channel comes back at the insert's mix rather than being cut, and nothi
 
 Hovering a heading explains the door and names the kind that row holds; hovering a knob explains what that kind's knobs do.
 
-## The fourteen kinds
+## The fifteen kinds
 
 | Kind | What it is | Its knobs | Under the heading |
 |---|---|---|---|
@@ -59,6 +61,7 @@ Hovering a heading explains the door and names the kind that row holds; hovering
 | `AMP` | a guitar amp: drive → tone → cab, the first composite effect | `GAIN`, `BASS`, `MID` · `TREBLE`, `PRESENCE`, `MASTER` over two pages | `1/2` |
 | `VOCODER` | sixteen bands shaping a carrier with a modulator: the synth that talks | `MIX`, `SHIFT`, `RELEASE` · `RES`, `ATTACK` over two pages | `SOURCE`, `MOD`, `1/2` |
 | `ROBOT` | the simplified 70s robot-voice vocoder: sixteen bands with the tuning fixed | `SOURCE`, `MIX`, `SHIFT` | `MOD` |
+| `MUTATOR` | a stereo pair of resonant low-pass filters with an envelope follower, a 4-waveform LFO and a VCA | `CUTOFF`, `RESO`, `ENV SWP` · `SENS`, `ATTACK`, `RELEASE` · `RATE`, `LFO DEP`, `WAVE` over three pages | `ENV`/`GATE`, `VCF`/`BOTH`/`VCA`, `1/3` |
 
 Every kind is **wet**: there is no dry signal inside the effect to blend it against, so the mix is made outside it. Where that
 happens is the slot's **routing** — `SEND`, beside the channel, or `INSERT`, in it — and [`SEND` and `INSERT`](#send-and-insert)
@@ -326,6 +329,17 @@ is an **insert** effect like `PUMP` and `VOCODER`, with no `SEND`/`INSERT` toggl
 and it shares the vocoder's sample store and saved sample name without a save-version change. The page is
 [`34-the-robot-voice`](34-the-robot-voice.md).
 
+### `MUTATOR`
+
+A stereo pair of 24 dB/oct resonant low-pass filters with an envelope follower, a 4-waveform LFO and a VCA: the
+Mutronics Mutator's squelch, gated filtering and stereo sweeps. Its nine knobs span **three pages**, reached by the `1/3` page
+key under the heading (`1/3`, `2/3`, `3/3`, wrapping): `CUTOFF`, `RESO` and the bipolar `ENV SWP` on page 1; `SENS`, `ATTACK`
+and `RELEASE` on page 2; `RATE`, `LFO DEP` and the four-step `WAVE` detent (`TRI`, `SQR`, `RAMP+`, `RAMP-`) on page 3. The
+first key is `ENV`/`GATE`, the second cycles the LFO destination `VCF` → `BOTH` → `VCA`, and `ON` and the track row's
+`SEND`/`INSERT` routing toggle are the shared controls. A fresh pick resets it to its launch positions. It is wet only and
+routable, the follower reads only its own input, the VCA is always in and the right side's LFO is always inverted. The page is
+[`41-the-mutator`](41-the-mutator.md).
+
 ## MIDI effects
 
 Three kinds in the same catalogue are **MIDI effects**: they rewrite the notes a track plays before its voices hear them,
@@ -575,7 +589,7 @@ shares that sample name and store, so adding the kind changed no save version.
 ## Learning a control
 
 Every effect knob, switch and `ON` is learnable on the explicit row you click — `TRACK FX 1/2`, `GLOBAL FX 1/2`, or
-`TRACK EQ`/`GLOBAL EQ`. `KNOB 1..6` turn the slot's six knobs, `SWITCH 1..2` toggle the two kind switches, and `ON` toggles the
+`TRACK EQ`/`GLOBAL EQ`. `KNOB 1..9` turn the slot's nine knobs, `SWITCH 1..2` toggle the two kind switches, and `ON` toggles the
 row; an EQ row uses its three knobs (`KNOB 1..3`) and `ON` with no switch targets. A template or card row uses the focused layer resolved
 through the band row in focus ([`14-midi`](14-midi.md), [`29-performance-templates`](29-performance-templates.md)).
 

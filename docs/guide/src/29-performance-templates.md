@@ -81,8 +81,8 @@ focused machine's strip; `KEY LOCK` and `AUTO LOCK` toggle the keyboard or autom
 target's device. No shipped template maps either lock: learn them with `LEARN`. A track cued by position in a template (`TrackAt`) is resolved to the device number sitting in that rack
 slot when the template is applied, and that number is what the saved map keeps.
 
-**Effect or EQ.** `KNOB 1..6`, `SWITCH 1..2` and `ON` act on an explicit `TRACK FX 1/2` or `GLOBAL FX 1/2` row when
-learned from the band, or on the focused row through a template or card target — they are the slot's six knobs, two
+**Effect or EQ.** `KNOB 1..9`, `SWITCH 1..2` and `ON` act on an explicit `TRACK FX 1/2` or `GLOBAL FX 1/2` row when
+learned from the band, or on the focused row through a template or card target — they are the slot's nine knobs, two
 switches and on/off key. On `TRACK EQ` or `GLOBAL EQ`, `KNOB 1..3` and `ON` act — the three knobs are `LOW`, `MID` and
 `HIGH`, `ON` toggles the EQ, and there are no switch targets. `FX SWITCH`/`FX ON` names remain in old saved maps and
 resolve through the focused row.

@@ -17,6 +17,7 @@ use acid_core::effect::{Effect, EffectCtx, EffectParams};
 use acid_core::effects::amp::Amp;
 use acid_core::eq::Eq;
 use acid_core::limiter::Limiter;
+use acid_core::mutator::Mutator;
 use acid_core::param::{Smooth, master_volume};
 use acid_core::phaser::Phaser;
 use acid_core::pump::{Beat, Pump};
@@ -30,7 +31,7 @@ use super::renderer::AudioRenderer;
 use crate::device::{BusState, GlobalMix, MAX_DEVICES, Transport};
 use crate::effects::{EffectKind, Routing};
 use crate::song::PlaybackSource;
-use crate::state::{EffectSlot, SharedState, a_live_source};
+use crate::state::{EffectSlot, FX_KNOBS, SharedState, a_live_source};
 /// The time a delay's `TIME` knob means, in seconds: a detent of the divisions the line can hold when it is synced, a free
 /// time when `FREE` is on. One function for a strip's delay and the rack's, so the two faces cannot disagree about what a
 /// position means.
@@ -90,6 +91,7 @@ enum Engine {
     Amp(Amp),
     Vocoder(Vocoder),
     Robot(Robot),
+    Mutator(Mutator),
 }
 
 impl Engine {
@@ -107,6 +109,7 @@ impl Engine {
             Engine::Amp(_) => EffectKind::Amp,
             Engine::Vocoder(_) => EffectKind::Vocoder,
             Engine::Robot(_) => EffectKind::Robot,
+            Engine::Mutator(_) => EffectKind::Mutator,
         }
     }
 
@@ -125,192 +128,78 @@ impl Engine {
             Engine::Amp(_) => false,
             Engine::Vocoder(_) => false,
             Engine::Robot(_) => false,
+            Engine::Mutator(_) => false,
         }
     }
 
-    /// Read the slot's five controls and hand them to the engine. Called once a block, before the engine is fed, so an effect
+    /// Read the slot's controls and hand them to the engine. Called once a block, before the engine is fed, so an effect
     /// switched off in this block is already cleared rather than dumping the tail it was holding.
     fn set(&mut self, slot: &ResolvedSlot, bpm: f32) {
         match self {
             Engine::Reverb(e) => {
-                let params = EffectParams {
-                    on: slot.is_on(),
-                    knobs: [
-                        slot.knob(0),
-                        slot.knob(1),
-                        slot.knob(2),
-                        slot.knob(3),
-                        slot.knob(4),
-                        slot.knob(5),
-                    ],
-                    switches: [slot.switch(0), slot.switch(1)],
-                };
+                let params = slot.params();
                 Effect::set(e, &params);
             }
             Engine::Delay(e) => {
                 // The one function that answers "what time is this knob", shared with the rack's delay: a synced `TIME` is a
                 // detent of the division catalogue, `FREE` a millisecond count, and one knob position means one thing.
                 let seconds = delay_seconds(slot.knob(0), slot.switch(0), bpm, e.max_seconds());
-                let params = EffectParams {
-                    on: slot.is_on(),
-                    knobs: [
-                        seconds,
-                        slot.knob(1),
-                        slot.knob(2),
-                        slot.knob(3),
-                        slot.knob(4),
-                        slot.knob(5),
-                    ],
-                    switches: [slot.switch(0), slot.switch(1)],
-                };
+                let mut params = slot.params();
+                params.knobs[0] = seconds;
                 Effect::set(e, &params);
             }
             Engine::Chorus(e) => {
                 // Three positions and no switch: `RATE` is hertz, `DEPTH` the swing, `TONE` the wet path's filter.
-                let params = EffectParams {
-                    on: slot.is_on(),
-                    knobs: [
-                        slot.knob(0),
-                        slot.knob(1),
-                        slot.knob(2),
-                        slot.knob(3),
-                        slot.knob(4),
-                        slot.knob(5),
-                    ],
-                    switches: [slot.switch(0), slot.switch(1)],
-                };
+                let params = slot.params();
                 Effect::set(e, &params);
             }
             Engine::Drive(e) => {
                 // `DRIVE`, `TONE`, `BIAS`, in the order the column draws them.
-                let params = EffectParams {
-                    on: slot.is_on(),
-                    knobs: [
-                        slot.knob(0),
-                        slot.knob(1),
-                        slot.knob(2),
-                        slot.knob(3),
-                        slot.knob(4),
-                        slot.knob(5),
-                    ],
-                    switches: [slot.switch(0), slot.switch(1)],
-                };
+                let params = slot.params();
                 Effect::set(e, &params);
             }
             Engine::Phaser(e) => {
                 // `RATE`, `DEPTH`, `FDBK` — the same three positions in the column's order.
-                let params = EffectParams {
-                    on: slot.is_on(),
-                    knobs: [
-                        slot.knob(0),
-                        slot.knob(1),
-                        slot.knob(2),
-                        slot.knob(3),
-                        slot.knob(4),
-                        slot.knob(5),
-                    ],
-                    switches: [slot.switch(0), slot.switch(1)],
-                };
+                let params = slot.params();
                 Effect::set(e, &params);
             }
             Engine::Crush(e) => {
                 // `BITS`, `RATE`, `TONE` — the column's order, which is not the delay's.
-                let params = EffectParams {
-                    on: slot.is_on(),
-                    knobs: [
-                        slot.knob(0),
-                        slot.knob(1),
-                        slot.knob(2),
-                        slot.knob(3),
-                        slot.knob(4),
-                        slot.knob(5),
-                    ],
-                    switches: [slot.switch(0), slot.switch(1)],
-                };
+                let params = slot.params();
                 Effect::set(e, &params);
             }
             Engine::Compressor(e) => {
                 // `THRESH`, `RATIO`, `RELEASE`, `MAKEUP` and the `FAST`/`SLOW` key. The `SC` key is the slot's byte, carried to
                 // `process` as the key slice when a live track owns it.
-                let params = EffectParams {
-                    on: slot.is_on(),
-                    knobs: [
-                        slot.knob(0),
-                        slot.knob(1),
-                        slot.knob(2),
-                        slot.knob(3),
-                        slot.knob(4),
-                        slot.knob(5),
-                    ],
-                    switches: [slot.switch(0), slot.switch(1)],
-                };
+                let params = slot.params();
                 Effect::set(e, &params);
             }
             Engine::Pump(e) => {
                 // `INTENSITY`, `OFFSET`, `MAKEUP` in the column's order; the beat arrives with `process`.
-                let params = EffectParams {
-                    on: slot.is_on(),
-                    knobs: [
-                        slot.knob(0),
-                        slot.knob(1),
-                        slot.knob(2),
-                        slot.knob(3),
-                        slot.knob(4),
-                        slot.knob(5),
-                    ],
-                    switches: [slot.switch(0), slot.switch(1)],
-                };
+                let params = slot.params();
                 Effect::set(e, &params);
             }
             Engine::Amp(e) => {
-                // All six positions, raw: `GAIN`, `BASS`, `MID`, `TREBLE`, `PRESENCE`, `MASTER` in the column's order. The amp's
-                // `impl Effect::set` reads the same six in the same order.
-                let params = EffectParams {
-                    on: slot.is_on(),
-                    knobs: [
-                        slot.knob(0),
-                        slot.knob(1),
-                        slot.knob(2),
-                        slot.knob(3),
-                        slot.knob(4),
-                        slot.knob(5),
-                    ],
-                    switches: [slot.switch(0), slot.switch(1)],
-                };
+                // All six live positions, raw: `GAIN`, `BASS`, `MID`, `TREBLE`, `PRESENCE`, `MASTER` in the column's order. The
+                // amp's `impl Effect::set` reads the same six in the same order.
+                let params = slot.params();
                 Effect::set(e, &params);
             }
             Engine::Vocoder(e) => {
                 // `SOURCE`, `MIX`, `SHIFT`, `RELEASE`, in the column's order. The looped sample is refreshed separately, from the
                 // slot's `ArcSwap`, so it is not part of `EffectParams`.
-                let params = EffectParams {
-                    on: slot.is_on(),
-                    knobs: [
-                        slot.knob(0),
-                        slot.knob(1),
-                        slot.knob(2),
-                        slot.knob(3),
-                        slot.knob(4),
-                        slot.knob(5),
-                    ],
-                    switches: [slot.switch(0), slot.switch(1)],
-                };
+                let params = slot.params();
                 Effect::set(e, &params);
             }
             Engine::Robot(e) => {
                 // `SOURCE`, `MIX`, `SHIFT` in the same three positions the vocoder reads; the robot's fixed tuning ignores the
-                // rest of the six. The looped sample is refreshed separately, from the slot's `ArcSwap`.
-                let params = EffectParams {
-                    on: slot.is_on(),
-                    knobs: [
-                        slot.knob(0),
-                        slot.knob(1),
-                        slot.knob(2),
-                        slot.knob(3),
-                        slot.knob(4),
-                        slot.knob(5),
-                    ],
-                    switches: [slot.switch(0), slot.switch(1)],
-                };
+                // rest. The looped sample is refreshed separately, from the slot's `ArcSwap`.
+                let params = slot.params();
+                Effect::set(e, &params);
+            }
+            Engine::Mutator(e) => {
+                // All nine positions, the `ENV`/`GATE` switch and the destination mode byte, in the column's order.
+                let params = slot.params();
                 Effect::set(e, &params);
             }
         }
@@ -334,7 +223,8 @@ impl Engine {
             | Engine::Crush(_)
             | Engine::Compressor(_)
             | Engine::Pump(_)
-            | Engine::Amp(_) => {}
+            | Engine::Amp(_)
+            | Engine::Mutator(_) => {}
         }
     }
 
@@ -365,6 +255,7 @@ impl Engine {
             Engine::Vocoder(e) => Effect::process(e, input, out_l, out_r, &ctx),
             // The robot forwards the same key slice to its vocoder; an empty key falls back to self-modulation.
             Engine::Robot(e) => Effect::process(e, input, out_l, out_r, &ctx),
+            Engine::Mutator(e) => Effect::process(e, input, out_l, out_r, &ctx),
         }
     }
 
@@ -381,6 +272,7 @@ impl Engine {
             Engine::Amp(amp) => amp.is_silent(),
             Engine::Vocoder(vocoder) => vocoder.is_silent(),
             Engine::Robot(robot) => robot.is_silent(),
+            Engine::Mutator(mutator) => mutator.is_silent(),
         }
     }
 
@@ -399,6 +291,7 @@ impl Engine {
             Engine::Amp(amp) => amp.clear(),
             Engine::Vocoder(vocoder) => vocoder.clear(),
             Engine::Robot(robot) => robot.clear(),
+            Engine::Mutator(mutator) => mutator.clear(),
         }
     }
 
@@ -418,6 +311,7 @@ impl Engine {
             Engine::Amp(_) => None,
             Engine::Vocoder(_) => None,
             Engine::Robot(_) => None,
+            Engine::Mutator(_) => None,
             Engine::Delay(delay) => Some(delay),
         }
     }
@@ -470,6 +364,8 @@ fn build_engine(
         EffectKind::Vocoder => Some(Engine::Vocoder(Vocoder::new(sample_rate))),
         // The robot wraps one vocoder, laying out the same two 16-band banks at the allocation a kind change already is.
         EffectKind::Robot => Some(Engine::Robot(Robot::new(sample_rate))),
+        // A mutator is two ladder filters, a follower and an LFO: no buffers, just state words.
+        EffectKind::Mutator => Some(Engine::Mutator(Mutator::new(sample_rate))),
         // A MIDI effect lives in the note path, not in an audio engine: the mixer builds nothing for it.
         EffectKind::MidiDelay | EffectKind::Chord | EffectKind::Arpeggiator => None,
     }
@@ -636,19 +532,26 @@ impl Taps<'_> {
 #[derive(Copy, Clone, Default)]
 struct ResolvedSlot {
     on: bool,
-    knobs: [f32; 6],
+    knobs: [f32; FX_KNOBS],
     switches: [bool; 2],
+    mode: u8,
 }
 
 impl ResolvedSlot {
-    fn is_on(&self) -> bool {
-        self.on
-    }
     fn knob(&self, index: usize) -> f32 {
         self.knobs[index]
     }
     fn switch(&self, index: usize) -> bool {
         self.switches[index]
+    }
+    /// The one shape the effect trait reads, so a kind that adds a control is added here once.
+    fn params(&self) -> EffectParams {
+        EffectParams {
+            on: self.on,
+            knobs: self.knobs,
+            switches: self.switches,
+            mode: self.mode,
+        }
     }
 }
 
@@ -677,18 +580,12 @@ fn resolve_slot(slot: &EffectSlot, ov: crate::automation::SlotOverrides) -> Reso
     let pick = |o: Option<f32>, base: f32| o.unwrap_or(base);
     ResolvedSlot {
         on: pick(ov.on, if slot.is_on() { 1.0 } else { 0.0 }) >= 0.5,
-        knobs: [
-            pick(ov.knobs[0], slot.knob(0)),
-            pick(ov.knobs[1], slot.knob(1)),
-            pick(ov.knobs[2], slot.knob(2)),
-            pick(ov.knobs[3], slot.knob(3)),
-            pick(ov.knobs[4], slot.knob(4)),
-            pick(ov.knobs[5], slot.knob(5)),
-        ],
+        knobs: std::array::from_fn(|index| pick(ov.knobs[index], slot.knob(index))),
         switches: [
             pick(ov.switches[0], if slot.switch(0) { 1.0 } else { 0.0 }) >= 0.5,
             pick(ov.switches[1], if slot.switch(1) { 1.0 } else { 0.0 }) >= 0.5,
         ],
+        mode: slot.mode(),
     }
 }
 
@@ -1912,6 +1809,15 @@ mod tests {
         slot.set_sample(None);
         engine.refresh_sample(&slot, &mut seen);
         assert!(seen.is_none(), "clearing the slot clears the engine's copy");
+    }
+
+    #[test]
+    fn a_mutator_engine_builds() {
+        let mut spares: [Option<Delay>; 0] = [];
+        let engine = build_engine(EffectKind::Mutator, 48_000.0, &mut spares)
+            .expect("a mutator engine builds");
+        assert_eq!(engine.kind(), EffectKind::Mutator);
+        assert!(!engine.is_delay());
     }
 
     #[test]

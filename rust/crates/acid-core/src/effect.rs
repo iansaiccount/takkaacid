@@ -1,18 +1,20 @@
 // acid-core/src/effect.rs
 use crate::pump::Beat;
 
-/// How many knobs a slot's `EffectParams` carries: the six a two-page effect (the amp) can use, fixed
-/// rather than per-kind so the one shape serves every effect. The eight existing effects read the first
-/// three and ignore the rest.
-pub const MAX_KNOBS: usize = 6;
+/// How many knobs a slot's `EffectParams` carries: the nine a three-page effect can use, fixed
+/// rather than per-kind so the one shape serves every effect. A three-knob kind reads the first
+/// three and ignores the rest.
+pub const MAX_KNOBS: usize = 9;
 
 /// A slot's controls, already resolved by the mixer. A delay's `knobs[0]` is seconds, not a knob
-/// position; every other effect's `knobs` are the raw positions the column draws.
+/// position; every other effect's `knobs` are the raw positions the column draws. `mode` is the
+/// slot's own byte — the mutator's destination cycle — and is zero for every kind that has none.
 #[derive(Copy, Clone, Default)]
 pub struct EffectParams {
     pub on: bool,
     pub knobs: [f32; MAX_KNOBS],
     pub switches: [bool; 2],
+    pub mode: u8,
 }
 
 /// The non-signal inputs a block's `process` may read.
