@@ -223,18 +223,25 @@ effects/mix, full-length song automation, unshadowed clip envelopes and restrain
 - Add a search/filter text field to `PatchCardState` (default empty; forgotten when card closes, like existing
   page state) and paint it in `patch_card` between the title/bank row and the voice rows, using the same hint
   `"search"` and shared text edit style as the BANKS card; id `patch-filter` / scope-derived per card.
-- Typing filters the voice list case-insensitively by substring and also narrows the bank-menu list by bank title;
-  the bank selector itself still shows the current bank. When the filter changes, reset voice `scroll` and
-  `bank_scroll` to the top of the filtered list. Paging/readout (`PREV`/`NEXT`, `PAGE n / m`) counts the filtered
-  rows; clearing restores the full list; no matches draws `NOTHING MATCHES` in the voice area/bank menu.
+- Typing filters the **selected bank's** voice list case-insensitively by substring and narrows the bank-menu list by
+  bank title; it is not a cross-bank voice search. The bank selector remains the way to change which bank's voices
+  are listed. The bank selector itself still shows the current bank. When the filter changes, reset voice `scroll`
+  and `bank_scroll` to the top of the filtered list. Paging/readout (`PREV`/`NEXT`, `PAGE n / m`) counts the filtered
+  rows; clearing restores the full list; no matches draws `NOTHING MATCHES` in the voice area and in the bank menu.
 - The bank dropdown keeps its existing paging keys; its page readout and `PREV`/`NEXT` operate on the filtered
   bank list. Same keyboard focus/text edit behaviour as BANKS search (typing does not trigger panel shortcuts
-  while the field has focus).
+  while the field has focus). The filter row sits above the voice list and above the bank menu (the bank menu
+  starts below it), so the field stays usable while the menu is open.
 - Update the shared card layout (`card_rect`, `card_rows`/related constants) so the filter row does not overlap
-  rows/buttons; all synth panels that share `PatchCardState` get the filter automatically. No new per-synth copy.
+  rows/buttons; all synth panels that share `PatchCardState` get the filter automatically, and the CHOPPER
+  `BREAK BANKS` picker shares the same `PatchCardState`/`patch_card` so it gets the filter too (matching break names
+  and break genres; update its tests and guide wording). The SAMPLER/PolySampler `PATCH` card keeps its own
+  layout and row count: only the shared synth/break `patch_card` reserves the filter row (parameterise the layout
+  helper or add a filter-aware variant; do not shrink the sampler card's rows). No new per-synth copy.
 - Tests: pure helper for filtered voice/bank lists and page counts; live egui tests through the real panel/card for
   typing, page keys, resetting on filter change, empty message and clearing; BANKS paging live tests through
-  `draw_panel`/card. Update existing tests that assert patch-card geometry/row count/ids and BANKS layout.
+  `draw_panel`/card; break-picker filter tests. Update existing tests that assert patch-card geometry/row count/ids
+  and BANKS layout.
 
 ## Migration and cleanup
 
@@ -254,8 +261,9 @@ effects/mix, full-length song automation, unshadowed clip envelopes and restrain
 - `main.rs`/`ui/banks.rs` docs/comments updated for all-full demos and new pager/filter behavior.
 - Guide pages updated: `12-songs-and-demos.md` (all sixteen described as arranged songs with keys/structures/
   chords/instruments/solos/drop; all rows whole-rack from any face; no sketch paths; paging/search/filter),
-  `05-the-three-cards.md`, `04-the-face.md`, `22-the-drum-machine.md`, `27-the-poly-sampler.md`, `README.md`,
-  `EAR_TESTING.md`, `docs/guide/check.sh` pins/gone guards, `.agents/skills/takkaacid-song/SKILL.md`.
+  `05-the-three-cards.md`, `04-the-face.md`, `03-first-sound.md`, `01-what-it-is.md`, `22-the-drum-machine.md`,
+  `27-the-poly-sampler.md`, `README.md`, `EAR_TESTING.md`, `docs/guide/check.sh` pins/gone guards,
+  `.agents/skills/takkaacid-song/SKILL.md`.
 - Screenshots: retake `banks-card.png` (pager row) and any guide image showing the patch/bank card (patch filter
   row), updating `docs/guide/src/img/README.md` with state/commands; follow AGENTS.md Xvfb/display-size rules and
   kill exact app/Xvfb PIDs.
@@ -275,6 +283,23 @@ effects/mix, full-length song automation, unshadowed clip envelopes and restrain
   controls.
 - Earcheck `cargo run --release -p acid-app --example earcheck-demos` (or the updated example) renders one WAV per
   full song for listening; do not commit WAVs.
+
+## Resolved builder-check questions
+
+A fresh builder-check read the design and raised five questions; all were settled here:
+
+1. **First run / `demo::seed()`:** keep a simple single-303 starter for first run and `NEW` (aligned with
+   `persist::new_song()`) so `03-first-sound.md`'s "a line that already plays" one-machine face stays true; do not
+   seed the full Slow Acid rack. `demo::seed()` uses that starter state (named `New song`), not demo index 0.
+   Update `03-first-sound.md` / `01-what-it-is.md` and the first-run tests if any wording names Slow Acid.
+2. **CHOPPER `BREAK BANKS` picker:** shares `PatchCardState`/`patch_card`, so it receives the filter too; match
+   break names and break genres; update break-picker tests and guide wording.
+3. **Patch filter scope:** selected bank's voices + bank titles (not global cross-bank voice search); filter row
+   stays above the bank menu, and menu geometry starts below it; `NOTHING MATCHES` in both empty states.
+4. **Swing is per device:** a swinging song (Blues 0.35, Funk 0.12) sets its swing on every device's `swing`
+   field, so the whole band shares the feel rather than the rhythm section swinging against straight synths.
+5. **Sampler/PolySampler `PATCH` card:** keeps its own layout and row count; only the shared synth/break
+   `patch_card` reserves a filter row (parameterise the layout helper or add a filter-aware variant).
 
 ## What is left to the builder
 
