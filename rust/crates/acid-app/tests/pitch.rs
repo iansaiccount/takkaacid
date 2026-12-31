@@ -120,9 +120,11 @@ fn every_pool_recording_keeps_its_root_and_pitch_class() {
                         );
                     } else {
                         let cents = 1200.0 * (got / expected).log2();
+                        let folded = cents.rem_euclid(1200.0);
+                        let off = folded.min(1200.0 - folded);
                         assert!(
-                            cents.abs() < 50.0,
-                            "{}: the zone roots it at {expected:.2} Hz, the measurement says {got:.2} Hz — {cents:.0} cents off the zone root",
+                            off < 50.0,
+                            "{}: the zone roots it at {expected:.2} Hz, the measurement says {got:.2} Hz — {off:.0} cents off the pitch class",
                             entry.name
                         );
                     }

@@ -29,6 +29,9 @@ pub struct Envelope {
     decay_seconds: f32,
     sustain: f32,
     release_ms: f32,
+    /// Minimum attack and release time in milliseconds, so a zero-time setting cannot step the
+    /// sample path. Zero for every envelope except the sample voices' amp envelope.
+    declick_ms: f32,
     stage: Stage,
     level: f32,
     /// Per-sample magnitude of the current ramp.
@@ -43,6 +46,7 @@ impl Envelope {
             decay_seconds: DEFAULT_DECAY_SECONDS,
             sustain: DEFAULT_SUSTAIN,
             release_ms: DEFAULT_RELEASE_MS,
+            declick_ms: 0.0,
             stage: Stage::Idle,
             level: 0.0,
             step: 0.0,
@@ -55,7 +59,7 @@ impl Envelope {
     /// had got to, so a caller that re-states its settings every block — the drum machine pushes its kit at every hit and
     /// every block, so a dial turn is heard without being retriggered — would quietly turn a *time* into a *time constant*.
     pub fn set_attack_ms(&mut self, ms: f32) {
-        let ms = ms.max(0.01);
+        let ms = ms.max(0.01).max(self.declick_ms);
         if ms == self.attack_ms {
             return;
         }
@@ -84,13 +88,38 @@ impl Envelope {
     /// The release time, under the same rule as [`Envelope::set_attack_ms`] — and there it matters most: a release's step is
     /// the level it started from over its time, so re-arming one every block never lets it finish.
     pub fn set_release_ms(&mut self, ms: f32) {
-        let ms = ms.max(0.01);
+        let ms = ms.max(0.01).max(self.declick_ms);
         if ms == self.release_ms {
             return;
         }
         self.release_ms = ms;
         if self.stage == Stage::Release {
             self.step = self.release_increment();
+        }
+    }
+
+    /// The minimum attack and release time, in milliseconds. A sample voice sets this so zero-time
+    /// envelope controls still ramp rather than stepping a non-zero sample value; every other
+    /// envelope keeps the `0.01` ms floor. Raising it lifts an already-shorter attack or release,
+    /// and re-arms a ramp that is currently running.
+    pub fn set_declick_ms(&mut self, ms: f32) {
+        let ms = ms.max(0.0);
+        if ms == self.declick_ms {
+            return;
+        }
+        self.declick_ms = ms;
+        let floor = ms.max(0.01);
+        if self.attack_ms < floor {
+            self.attack_ms = floor;
+            if self.stage == Stage::Attack {
+                self.step = self.attack_increment();
+            }
+        }
+        if self.release_ms < floor {
+            self.release_ms = floor;
+            if self.stage == Stage::Release {
+                self.step = self.release_increment();
+            }
         }
     }
 

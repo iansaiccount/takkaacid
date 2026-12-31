@@ -863,10 +863,13 @@ fn transport_controls_match_the_sampler_wrapper() {
         "a start on step 0 is a bar line at the block's head"
     );
     swap.set_pattern_at_bar(pattern_with(&[Note::new(Pitch::C, 4, 127, false, 1, 1)]));
-    for _ in 1..16 {
+    for cell in 1..16 {
         let step = render_step(&mut swap, STEP_150);
+        // The cell-0 note's 2 ms de-click release tail spills into cell 1; the rest of the cell is
+        // silent until the pending pattern applies at the bar line.
+        let body = if cell == 1 { &step[100..] } else { &step[..] };
         assert!(
-            rms(&step) < 1e-3,
+            rms(body) < 1e-3,
             "the pending pattern did not apply mid-bar"
         );
     }

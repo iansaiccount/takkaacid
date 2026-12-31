@@ -7,7 +7,7 @@
 use std::collections::BTreeSet;
 
 use acid_app::sampler_banks::all_patches;
-use acid_app::sampler_patches::{POOL, TAKKA_PATCHES, first_name};
+use acid_app::sampler_patches::{POOL, SampleSource, TAKKA_PATCHES, first_name};
 
 /// A pool entry's samples at the engine's rate.
 fn decode(name: &str) -> Vec<f32> {
@@ -169,6 +169,43 @@ fn every_bundled_sample_decodes() {
             entry.name,
             20.0 * highest.log10()
         );
+    }
+}
+
+#[test]
+fn one_shot_pool_files_start_and_end_at_silence_with_a_fade() {
+    for patch in all_patches() {
+        for zone in patch.zones {
+            if zone.looped {
+                continue;
+            }
+            let SampleSource::Bundled(name) = zone.sample;
+            let samples = decode(name);
+            assert!(
+                samples[0].abs() < 0.001,
+                "{name}: starts at {} instead of silence",
+                samples[0]
+            );
+            assert_eq!(
+                *samples.last().unwrap(),
+                0.0,
+                "{name}: does not end at zero"
+            );
+            let tail = (48_000.0 * 0.005) as usize;
+            let before = (48_000.0 * 0.20) as usize;
+            let tail_start = samples.len() - tail.min(samples.len() / 4);
+            let before_len = before.min(tail_start);
+            let before_start = tail_start - before_len;
+            let rms_of = |slice: &[f32]| {
+                (slice.iter().map(|x| x * x).sum::<f32>() / slice.len() as f32).sqrt()
+            };
+            let tail_rms = rms_of(&samples[tail_start..]);
+            let before_rms = rms_of(&samples[before_start..tail_start]);
+            assert!(
+                tail_rms <= before_rms + 0.01,
+                "{name}: tail does not fade ({tail_rms:.4} vs {before_rms:.4})"
+            );
+        }
     }
 }
 

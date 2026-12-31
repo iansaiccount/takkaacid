@@ -23,7 +23,8 @@ and peak-normalised — `include_bytes!` puts every byte in the binary, and a cl
 
 Every sampler pool entry becomes 16-bit mono 48 kHz, at most POOL_MAX_SECONDS long, peak-normalised, and
 starts and ends at a rising zero crossing when it is meant to loop, so the wrap back to its first sample
-is a continuation of the wave rather than a click.
+is a continuation of the wave rather than a click. A one-shot starts and ends at exact zero: a short
+raised-cosine fade-in at the head and a 120 ms raised-cosine fade-out (or natural silence) at the tail.
 """
 
 import argparse
@@ -276,7 +277,8 @@ SAMPLES = "samples"  # the pool's folder, beside the drum kits'
 POOL_RATE = 48000
 POOL_MAX_SECONDS = 3.0
 POOL_PEAK = 0.89
-POOL_FADE = 0.010  # seconds of fade at the tail of a struck recording, so the cut cannot click
+POOL_FADE_IN = 0.001  # seconds of raised-cosine fade-in from exact zero at a one-shot's head
+POOL_FADE_OUT = 0.120  # seconds of raised-cosine fade-out to exact zero at a one-shot's tail
 LOOP_FADE = 0.010  # seconds of a looped recording blended into the material before the cut, so the wrap is a wave
 ATTACK = 0.12  # seconds skipped before a loop starts: the loop is the steady part of a note
 
@@ -818,14 +820,32 @@ def trim_end(samples):
     return end
 
 
+def raised_cosine_fade_in(region, seconds):
+    """Attenuate the head of `region` from exact zero up to unity with a raised cosine."""
+    fade = min(int(seconds * POOL_RATE), len(region) // 4)
+    if fade <= 1:
+        return
+    for index in range(fade):
+        region[index] *= 0.5 - 0.5 * math.cos(math.pi * index / (fade - 1))
+
+
+def raised_cosine_fade_out(region, seconds):
+    """Attenuate the tail of `region` down to exact zero with a raised cosine."""
+    fade = min(int(seconds * POOL_RATE), len(region) // 4)
+    if fade <= 1:
+        return
+    for index in range(fade):
+        region[-1 - index] *= 0.5 - 0.5 * math.cos(math.pi * index / (fade - 1))
+
+
 def pool_shape(samples, seconds, looped, root_hz):
     """One pool recording: mono 48 kHz, one velocity, at most `seconds` long, peak-normalised.
 
     A looped recording is cut from one rising zero crossing to another, an integer number of its own periods
     apart, and then its last `LOOP_FADE` seconds are blended with the material that *precedes* the cut: that
     material is what leads into the first sample, so the wrap back to the head continues the wave instead of
-    stepping off it. A struck one keeps its attack, is trimmed, and fades at the tail — a fade there cannot be
-    heard once a loop, because it is not in a loop.
+    stepping off it. A one-shot keeps its attack, starts at exact zero with a short raised-cosine fade-in,
+    and ends at its natural silence or at the requested cap with a long raised-cosine fade-out to exact zero.
 
     `root_hz` is the recording's own fundamental, measured once: the cut lands on a whole number of periods
     rather than three quarters of one.
@@ -852,10 +872,12 @@ def pool_shape(samples, seconds, looped, root_hz):
             region[tail] = region[tail] * (1.0 - weight) + samples[start - fade + index] * weight
     else:
         start = attack_end(samples)
-        region = samples[start:start + int(seconds * POOL_RATE)]
-        fade = min(len(region), int(POOL_FADE * POOL_RATE))
-        for index in range(fade):
-            region[-1 - index] *= index / fade
+        end = min(start + int(seconds * POOL_RATE), trim_end(samples))
+        if end <= start:
+            raise SystemExit("a one-shot recording with no sound past its attack")
+        region = samples[start:end]
+        raised_cosine_fade_in(region, POOL_FADE_IN)
+        raised_cosine_fade_out(region, POOL_FADE_OUT)
     peak = max((abs(value) for value in region), default=0.0)
     if peak <= 0.0:
         raise SystemExit("a pool recording that shapes to silence")
@@ -898,7 +920,8 @@ def pool_credits(manifest):
         "## What was done to them",
         "",
         "Each file was decoded, folded to one channel, and resampled to 48 kHz, at one velocity. A struck"
-        " recording keeps its attack, is trimmed to at most three seconds, and fades over its last 10 ms. A"
+        " recording keeps its attack, starts at exact zero with a 1 ms raised-cosine fade-in, and ends at its"
+        " natural silence or at most three seconds, with a 120 ms raised-cosine fade-out to exact zero. A"
         " sustained one — the pads, the glass and the winds — skips its attack and is cut from a rising zero"
         " crossing to another, an integer number of the recording's own periods apart. Its last 10 ms are then"
         " blended with the material that precedes the cut, so the wrap back to the first sample continues the"
