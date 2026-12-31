@@ -275,7 +275,7 @@ done
 # Phase 70: the timeline tidy-up — STOP stops in place and a second STOP rewinds, FOLLOW (Ctrl+F) pages the bar window,
 # the BAR readout prints bar/total and time/total, the loop region is two visible handles, and the face shows song
 # automation while playing. Positive pins read the flattened book; the gone guards keep the retired one-STOP rewinds out.
-for fact in '`FOLLOW`' '`Ctrl+F`' 'stops in place' 'second `STOP`' '`IN` and `OUT`' '`BAR` readout' \
+for fact in '`FOLLOW`' '`Ctrl+F`' 'stops in place' 'second `STOP`' 'two visible loop handles' '`BAR` readout' \
             'accent ring' 'automation strip'; do
   grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
 done

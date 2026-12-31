@@ -4,7 +4,8 @@ use acid_app::arrangement::{Arrangement, CompiledSong};
 use acid_app::audio::mixer::Mixer;
 use acid_app::audio::renderer::AudioRenderer;
 use acid_app::automation::{
-    self, AutoMode, AutomationLane, AutomationPoint, AutomationTarget, Curve, Recorder, ValueKind,
+    self, AutoMode, AutomationLane, AutomationPoint, AutomationTarget, ClipEnvelope, Curve,
+    Recorder, ValueKind,
 };
 use acid_app::device::{DeviceKind, Rack, Transport};
 use acid_app::persist::SavedState;
@@ -179,6 +180,54 @@ fn shown_automation_is_the_song_value_while_playing_and_empty_when_stopped() {
     let shown = shown_automation(&rack);
     assert_eq!(shown.device.knob(Knob::Cutoff), Some(0.2));
     assert_eq!(shown.device.knob(Knob::Decay), None);
+}
+
+#[test]
+fn shown_automation_follows_pattern_clip_envelopes() {
+    use acid_app::automation::shown_automation;
+    use acid_app::knobs::Knob;
+    let mut rack = Rack::from_saved(&SavedState::default());
+    rack.song_runtime().set_source(PlaybackSource::Pattern);
+    rack.device_mut()
+        .state
+        .set_pattern(Arc::new(Pattern::from_steps_in(
+            Grid::Sixteenth,
+            [Step::rest(); 16],
+        )));
+    rack.device_mut().set_clip_envelopes(
+        0,
+        vec![
+            ClipEnvelope {
+                target: AutomationTarget::Knob {
+                    device: 1,
+                    knob: Knob::Cutoff,
+                },
+                points: vec![point(0, 0.2, Curve::Linear), point(48, 0.8, Curve::Linear)],
+            },
+            ClipEnvelope {
+                target: AutomationTarget::Volume { device: 1 },
+                points: vec![point(0, 0.4, Curve::Hold)],
+            },
+        ],
+    );
+    rack.publish_clip_envelopes();
+    rack.state()
+        .position
+        .store(8, std::sync::atomic::Ordering::Relaxed);
+    rack.set_transport(Transport::Playing);
+    let shown = shown_automation(&rack);
+    assert_eq!(
+        shown.device.knob(Knob::Cutoff),
+        Some(0.8),
+        "the envelope at the current step's tick drives the face dial"
+    );
+    assert_eq!(shown.strip.volume, Some(0.4));
+    assert_eq!(
+        shown.rack.master, None,
+        "pattern source has no rack automation"
+    );
+    rack.set_transport(Transport::Stopped);
+    assert_eq!(shown_automation(&rack).device.knob(Knob::Cutoff), None);
 }
 
 #[test]

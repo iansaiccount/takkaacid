@@ -463,6 +463,41 @@ fn loop_handles_are_visible_and_grabbed_inside_their_width() {
 }
 
 #[test]
+fn loop_handle_drags_keep_end_after_start_on_a_short_region() {
+    let mut rack = rack_with_lanes();
+    rack.arrangement_mut().loop_in = 1;
+    rack.arrangement_mut().loop_out = 2;
+    rack.arrangement_mut().loop_on = true;
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let mut panel = PanelState::default();
+    open_timeline(&rack, &mut panel);
+    let a = area();
+    let scale = s();
+    let ruler = timeline::ruler_rect(a, scale);
+    let end = Pos2::new(timeline::bar_x(a, scale, 2, 0), ruler.center().y);
+    let to = Pos2::new(timeline::bar_x(a, scale, 4, 0), ruler.center().y);
+    drag_from_to(&ctx, &mut panel, &shared, end, to);
+    assert_eq!(
+        panel.timeline_request.take(),
+        Some(Request::SetLoop { start: 1, end: 4 })
+    );
+    assert!(timeline::apply(
+        &mut rack,
+        &mut panel,
+        Request::SetLoop { start: 1, end: 4 }
+    ));
+    timeline::mirror(&rack, &mut panel.timeline_view);
+    let start = Pos2::new(timeline::bar_x(a, scale, 1, 0), ruler.center().y);
+    drag_from_to(&ctx, &mut panel, &shared, start, to);
+    assert_eq!(
+        panel.timeline_request.take(),
+        Some(Request::SetLoop { start: 3, end: 4 }),
+        "the start handle clamps to one bar before the end"
+    );
+}
+
+#[test]
 fn clips_select_place_move_resize_and_delete_through_the_face() {
     let mut rack = rack_with_lanes();
     let shared = rack.state_arc();
@@ -917,6 +952,21 @@ fn follow_pages_the_bar_window_when_the_playhead_leaves_it() {
         panel.timeline_view.scroll_bar, 0,
         "FOLLOW off does not scroll"
     );
+    panel.timeline_view.follow = true;
+    panel.timeline_view.scroll_bar = 20;
+    panel.timeline_view.playhead_tick = 0;
+    frame_events(&ctx, &mut panel, &shared, vec![]);
+    assert_eq!(
+        panel.timeline_view.scroll_bar, 0,
+        "wrapping to bar 0 scrolls back to show it"
+    );
+    panel.timeline_view.scroll_bar = 20;
+    panel.timeline_view.playhead_tick = 2 * 96;
+    frame_events(&ctx, &mut panel, &shared, vec![]);
+    assert_eq!(
+        panel.timeline_view.scroll_bar, 1,
+        "a loop return to bar 2 pages to one bar in"
+    );
 }
 
 #[test]
@@ -1038,6 +1088,7 @@ fn clicking_a_clip_selects_its_device_too() {
     let ctx = Context::default();
     let mut panel = PanelState::default();
     open_timeline(&rack, &mut panel);
+    panel.timeline_view.selected_rack = true;
     let a = area();
     let scale = s();
     let lane2 = timeline::lane_rect(a, scale, 1, false);
@@ -1056,6 +1107,10 @@ fn clicking_a_clip_selects_its_device_too() {
         Modifiers::default(),
     );
     assert_eq!(panel.timeline_view.selected_device, Some(2));
+    assert!(
+        !panel.timeline_view.selected_rack,
+        "a clip click leaves the rack lane"
+    );
     assert_eq!(panel.strip.selected, 1);
     assert_eq!(
         panel.device_request.take(),

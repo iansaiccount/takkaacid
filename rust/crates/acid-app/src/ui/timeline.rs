@@ -27,7 +27,7 @@ const AUTO_ROW_STRIDE: f32 = 20.0;
 const PAD: f32 = 6.0;
 const LABEL_W: f32 = 150.0;
 const BAR_W: f32 = 56.0;
-const LOOP_HANDLE_W: f32 = 10.0;
+pub const LOOP_HANDLE_W: f32 = 10.0;
 const KEY_GAP: f32 = 4.0;
 const KEY_PAD: f32 = 3.0;
 const SOURCE_W: f32 = 86.0;
@@ -1536,6 +1536,7 @@ pub fn draw(
                 click_bar.clamp(placement.start_bar, placement.end_bar().saturating_sub(1));
             if resp.clicked() || resp.drag_started() || resp.double_clicked() {
                 let view = panel_view_mut(state);
+                view.selected_rack = false;
                 view.selected_device = Some(lane.device);
                 view.selected_bar = click_bar;
                 view.selected_placement = Some((lane.device, index));
@@ -1714,12 +1715,15 @@ pub fn draw(
         None => arrangement.rack_automation.clone(),
     };
     if !panel_view(state).env_view && panel_view(state).picker_open {
-        let all = crate::automation::AutomationTarget::catalogue(owner.and_then(|number| {
-            view.lanes
-                .iter()
-                .find(|lane| lane.device == number)
-                .map(|lane| (number, lane.kind))
-        }));
+        let all = match owner {
+            Some(number) => match view.lanes.iter().find(|lane| lane.device == number) {
+                Some(lane) => {
+                    crate::automation::AutomationTarget::catalogue(Some((number, lane.kind)))
+                }
+                None => Vec::new(),
+            },
+            None => crate::automation::AutomationTarget::catalogue(None),
+        };
         let targets: Vec<crate::automation::AutomationTarget> = all
             .into_iter()
             .filter(|target| !lanes_vec.iter().any(|lane| lane.target == *target))

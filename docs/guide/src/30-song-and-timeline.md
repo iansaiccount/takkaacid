@@ -20,7 +20,7 @@ Drag a clip to move it. Drag its right edge to repeat or shorten it; a placement
 
 The **source** key chooses what `PLAY` runs: `PATTERN` plays each device's selected bank pattern as before, and `SONG` plays the arrangement lane by lane. The source change stops the transport. In `SONG` source the transport starts at the song playhead, `PAUSE` keeps it, and `STOP` stops in place — `PLAY` carries on from the playhead it kept. A second `STOP` while already stopped rewinds the song playhead to the loop start when `LOOP` is on, or to the song start when it is off.
 
-Click the **ruler** to move the playhead to that bar. The loop region is set by dragging the two visible loop handles on the ruler — its start and end (`IN` and `OUT`) — and turning `LOOP` on makes that region loop while `SONG` plays; without it, the song plays to the last clip and stops.
+Click the **ruler** to move the playhead to that bar. The loop region is set by dragging the two visible loop handles on the ruler — one for its start and one for its end — and turning `LOOP` on makes that region loop while `SONG` plays; without it, the song plays to the last clip and stops.
 
 A bar with no clip on a lane is silent for that device. The playhead line crosses the ruler, the lanes and the automation strip at the song's tick position, with the clip-envelope strip marking the local bar tick when its bar is playing, and the `BAR` readout shows the bar it is on. `FOLLOW` (`Ctrl+F`) pages the bar window to keep the playing bar in view. The deck's `BACK` / `FWD` keys, and `,` / `.`, step the song playhead one bar back or forward without interrupting Pattern playback; backward stops at bar zero.
 

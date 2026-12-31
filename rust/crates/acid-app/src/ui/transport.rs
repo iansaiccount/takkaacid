@@ -15,7 +15,7 @@ use super::theme;
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum Request {
     Play,
-    /// Stop the clock and keep the step. Play resumes from it; Stop returns to the bar.
+    /// Stop the clock and keep the step. Play resumes from it.
     Pause,
     /// Run this device's line the other way. The engine takes it at the bar line, so a mid-bar press waits.
     Reverse(bool),
