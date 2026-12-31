@@ -1,0 +1,439 @@
+# Drum Groups Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or
+> superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Make drum-machine choke groups a per-kit voice setting (`Off`, `1..=4`) with a small cycling
+button on the left of every grid row, and ship the factory kits' hats grouped.
+
+**Architecture:** `KitVoice` gains `group: u8` (`0` = Off, `1..=MAX_GROUP`); `DrumMachine::hit` reads the
+group from the current `Kit` instead of the removed `Drum::choke_group()`. `kit.json` stores the group
+with a legacy default for older documents. The drum face draws a group button in the left of each row's
+label gutter and cycles the mapped voice's group through `kits::edit`.
+
+**Tech Stack:** Rust workspace (`acid-core` + `acid-app`), egui/eframe panel, serde JSON kit documents.
+
+**Spec:** `docs/superpowers/specs/2026-12-31-drum-groups-design.md`
+
+## Global Constraints
+
+- No locks, allocations, or new atomics on the audio path; the audio thread reads the current `Kit` from
+  the existing `ArcSwap`.
+- No new font glyphs: labels are ASCII `OFF`, `1`, `2`, `3`, `4`.
+- No `_` arm on any catalogue enum (`Drum`, `Control`, etc.); matches over `Drum` are written out in full.
+- The new group button is **not learnable**: no `PerformanceTarget`, no template entry, and clicks are
+  ignored while `LEARN` is choosing.
+- Every new control explains itself on hover; add one `tips::Control` entry.
+- Kit edits go through `kits::edit`, so a factory kit copies itself under a free name on the first edit.
+- Gates after each task: `cd rust && cargo nextest run --workspace`,
+  `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check`.
+- Guide edits also run `./docs/guide/check.sh` from the repo root.
+
+## Review Focus
+
+- **Same group chokes, different/Off does not:** a long voice in group `g` must be cut by a later hit in
+  group `g`; a hit in group `h != g` or group `0` must leave it ringing, and an ungrouped voice must never
+  choke anything.
+- **All four groups exist:** groups `1..=4` each choke within themselves, and the cycle from `4` returns to
+  `OFF` (no fifth group, no panic on out-of-range stored values).
+- **Legacy kit documents:** `kit.json` without a `group` field loads with `CHH`/`OHH` in group 1 and all
+  other voices Off; out-of-range values clamp to 4.
+- **Learn mode safety:** clicking the group button while `LEARN` is choosing changes no group and does not
+  copy a factory kit; the button is not picked as a learn target.
+- **Factory-kit edit rule:** the first group-button click on a factory/Init kit copies the kit under a free
+  name exactly like a dial move, and the next clicks edit that copy.
+
+---
+
+### Task 1: Core drum-group catalogue, engine choke from the kit, factory kit groups
+
+**Files:**
+- Modify: `rust/crates/acid-core/src/drums.rs`
+- Modify: `rust/crates/acid-app/src/kits.rs`
+- Test: `rust/crates/acid-core/src/drums.rs` (unit module), `rust/crates/acid-core/tests/drums.rs`,
+  `rust/crates/acid-app/tests/kits.rs`
+
+**Interfaces:**
+- Produces:
+  - `acid_core::drums::GROUP_LABELS: [&str; 5] = ["OFF", "1", "2", "3", "4"]`
+  - `acid_core::drums::MAX_GROUP: u8 = GROUP_LABELS.len() as u8 - 1` (equals `4`)
+  - `acid_core::drums::group_label(group: u8) -> &'static str` (clamps to `MAX_GROUP` before indexing)
+  - `acid_core::drums::next_group(group: u8) -> u8` (`OFF -> 1 -> 2 -> 3 -> 4 -> OFF`; clamps input first)
+  - `KitVoice.group: u8`, default `0`, placed after `mute` in the struct and in `KitVoice::default()`
+  - `Drum::choke_group()` is removed.
+  - `kits::FactoryVoice` gains a private `group: u8` and a private `const fn grouped(voice: FactoryVoice,
+    group: u8) -> FactoryVoice`.
+- Consumes: existing `Kit`, `KitVoice`, `DrumMachine::hit`.
+
+- [ ] **Step 1: Add failing core tests**
+
+In `rust/crates/acid-core/tests/drums.rs` (using existing helpers `kit_with`, `playing`, `pattern_of`,
+`noise`, `rms`, `SR`, `STEP`), update the existing tests that relied on the hardcoded hat group and add:
+
+```rust
+#[test]
+fn a_voice_in_a_group_chokes_only_another_in_the_same_group() {
+    // Long sustained sample on OpenHat in group 2; a silent ClosedHat in group 1 hitting later must leave it
+    // ringing, while a sudden voice in group 2 must cut it. (Set `group: 1` on the existing hat tests too.)
+}
+
+#[test]
+fn all_four_groups_choke_and_are_independent() {
+    // For group in 1..=4: long voice in OpenHat with group, silent strike in ClosedHat with the same group,
+    // pattern OpenHat at step 0 and ClosedHat at step 1; assert the later RMS < before * 0.05.
+    // Then cross-group: OpenHat group 4, ClosedHat group 1, assert later RMS > before * 0.3 (not choked).
+}
+
+#[test]
+fn an_ungrouped_voice_never_chokes_or_is_choked() {
+    // Long OpenHat with group 0, later silent ClosedHat with group 0 (and separately with group 1):
+    // the open tail keeps ringing (later RMS > before * 0.3).
+}
+```
+
+Update the existing tests `an_open_hat_is_choked_by_a_closed_one`, `a_muted_hat_still_chokes_an_open_one`
+and `a_mapping_plays_the_targets_choke_group` to give their `OpenHat`/`ClosedHat` `KitVoice` literals
+`group: 1` (the mapping test's Kick stays `..KitVoice::default()` = 0).
+
+In `rust/crates/acid-core/src/drums.rs` tests, replace the hardcoded `choke_group` assertions in
+`the_sixteen_voices_are_labelled_and_chase_in_one_group` with assertions that:
+- `GROUP_LABELS == ["OFF", "1", "2", "3", "4"]` and `MAX_GROUP == 4`;
+- `group_label(0) == "OFF"`, `group_label(2) == "2"`, `group_label(9) == "4"`;
+- `next_group(0) == 1`, `next_group(3) == 4`, `next_group(4) == 0`;
+- `KitVoice::default().group == 0`.
+
+In `rust/crates/acid-app/tests/kits.rs`, add:
+
+```rust
+#[test]
+fn factory_kits_ship_the_hats_in_group_one() {
+    for kit in factory_kits(48_000.0) {
+        for drum in Drum::ALL {
+            let expected = match drum {
+                Drum::ClosedHat | Drum::OpenHat => 1,
+                Drum::Kick | Drum::Snare | Drum::Rim | Drum::Clap | Drum::LowTom
+                | Drum::MidTom | Drum::HighTom | Drum::Crash | Drum::Ride | Drum::Cowbell
+                | Drum::LowConga | Drum::HighConga | Drum::Clave | Drum::Shaker => 0,
+            };
+            assert_eq!(kit.voices[drum.index()].group, expected, "{}: {drum:?}", kit.name);
+        }
+    }
+}
+```
+
+- [ ] **Step 2: Run the tests to verify they fail**
+
+Run: `cd rust && cargo nextest run -p acid-core --test drums` (expect compile failure: no `group` field,
+`Drum::choke_group` still present).
+Run: `cd rust && cargo nextest run -p acid-app --test kits factory_kits_ship_the_hats_in_group_one`
+(expect compile failure: no `group` field).
+
+- [ ] **Step 3: Implement the core catalogue and kit-driven choke**
+
+In `rust/crates/acid-core/src/drums.rs`:
+- Add `GROUP_LABELS`, `MAX_GROUP`, `group_label`, `next_group` near the top (after imports / before
+  `Drum`), with doc comments:
+  - `MAX_GROUP` derived from `GROUP_LABELS.len()`, no second literal;
+  - `group_label` and `next_group` clamp `group` to `MAX_GROUP` before using it.
+- On `Drum`: remove `choke_group(self) -> u8` entirely; update the `ClosedHat`/`OpenHat` and `Drum` doc
+  comments that mention `Drum::choke_group` to say a kit may group any voice and the hats ship grouped.
+- On `KitVoice`: add `pub group: u8` after `pub mute: bool`, documented as `0` = Off, `1..=MAX_GROUP` =
+  chokes the other voices in the same group on a hit; set `group: 0` in `Default`.
+- In `DrumMachine::hit`: replace the hardcoded group lookup with the kit's:
+  ```rust
+  let drum = self.mapping[trigger.index()];
+  let group = self.kit.voices[drum.index()].group;
+  if group != 0 {
+      for other in Drum::ALL {
+          if other != drum && self.kit.voices[other.index()].group == group {
+              self.voices[other.index()].release();
+          }
+      }
+  }
+  ```
+  Keep the existing comments about fading through release and muted voices still choking.
+
+In `rust/crates/acid-app/src/kits.rs`:
+- Add `group: u8` to `FactoryVoice`; `const fn shaped(...)` sets `group: 0`.
+- Add `const fn grouped(voice: FactoryVoice, group: u8) -> FactoryVoice` setting `group`.
+- In `FACTORY`, wrap the `808`, `909` and `Acoustic` `CHH.wav` and `OHH.wav` rows in `grouped(..., 1)`;
+  leave every other voice as plain `shaped(...)`.
+- In `decode`, set `group: voice.group` on the constructed `KitVoice`.
+
+- [ ] **Step 4: Run tests to verify they pass**
+
+Run: `cd rust && cargo nextest run -p acid-core` and
+`cd rust && cargo nextest run -p acid-app --test kits`. All pass.
+
+- [ ] **Step 5: Run gates and commit**
+
+Run: `cd rust && cargo nextest run --workspace && cargo clippy --workspace --all-targets -- -D warnings && cargo fmt --check`.
+Commit the task changes (including the plan Progress update from the child).
+
+---
+
+### Task 2: Persist the group in `kit.json` with legacy and clamp rules
+
+**Files:**
+- Modify: `rust/crates/acid-app/src/persist.rs`
+- Test: `rust/crates/acid-app/tests/kits.rs`
+
+**Interfaces:**
+- Consumes: `acid_core::drums::{MAX_GROUP, Drum, ...}`, `KitVoice.group`.
+- Produces: `KitVoiceDoc.group: Option<u8>` with `#[serde(default)]`, serialized as an integer (via
+  `Some(...)`) directly after `mute` and before `file`; legacy `None` resolves in `read_kit`.
+
+- [ ] **Step 1: Write the failing persistence tests**
+
+In `rust/crates/acid-app/tests/kits.rs`:
+- In `test_kit()`: set `kick.group = 3;` and `kit.voices[Drum::Snare.index()].group = 2;`.
+- In `a_kit_round_trips_through_its_folder()`: assert `kick.group == 3` and
+  `loaded.kit.voices[Drum::Snare.index()].group == 2`.
+- In `a_kit_is_a_document_and_one_file_per_sampled_voice()`: add `"\"group\""` to the ordered field list
+  between `"\"mute\""` and `"\"file\""`.
+- In `a_kit_written_by_hand_loads_its_own_wav()`: keep its JSON without a `"group"` key; after loading
+  assert `kick.group == 0`, `loaded.kit.voices[Drum::ClosedHat.index()].group == 1` and
+  `loaded.kit.voices[Drum::OpenHat.index()].group == 1`. Update the test comment: `group` is the one
+  optional field (older documents predate it and keep the hat choke); every other field is still
+  required.
+- Add:
+
+```rust
+#[test]
+fn a_kit_group_above_four_clamps_and_a_stored_group_round_trips() {
+    // Save `test_kit()` (Kick 3, Snare 2), rewrite kit.json so Kick's "group" is 9 and Snare's is 2,
+    // load; assert Kick 4, Snare 2.
+}
+```
+
+- [ ] **Step 2: Run tests to verify they fail**
+
+Run: `cd rust && cargo nextest run -p acid-app --test kits`. Expected: compile failure for `group`
+field/test or the missing document field.
+
+- [ ] **Step 3: Implement the document field**
+
+In `rust/crates/acid-app/src/persist.rs`:
+- Import `MAX_GROUP` beside `Drum`/`FilterKind` in the `acid_core::drums` use line.
+- In `KitVoiceDoc`, add `#[serde(default)] pub group: Option<u8>,` after `pub mute: bool,` and before
+  `pub file: String,`; update the struct doc comment to say `group` is `None` only when an older document
+  omitted it, and that the writer always writes `Some(...)`.
+- In `write_folder`, set `group: Some(kit.voices[slot].group)` in the `KitVoiceDoc` initializer.
+- In `read_kit`, resolve:
+  ```rust
+  voice.group = entry
+      .group
+      .map(|group| group.min(MAX_GROUP))
+      .unwrap_or_else(|| legacy_group(drum));
+  ```
+  Add a private `fn legacy_group(drum: Drum) -> u8` with a full `match` over every `Drum` variant (no
+  `_` arm): `Drum::ClosedHat | Drum::OpenHat => 1`, every other variant `=> 0`; document it as the
+  pre-groups kit's fixed hat choke.
+
+- [ ] **Step 4: Run tests to verify they pass**
+
+Run: `cd rust && cargo nextest run -p acid-app --test kits`. All pass.
+
+- [ ] **Step 5: Run gates and commit**
+
+Run: `cd rust && cargo nextest run --workspace && cargo clippy --workspace --all-targets -- -D warnings && cargo fmt --check`.
+Commit with the Progress update.
+
+---
+
+### Task 3: Group button on the drum grid, hover tip, and live tests
+
+**Files:**
+- Modify: `rust/crates/acid-app/src/ui/drum_panel.rs`
+- Modify: `rust/crates/acid-app/src/ui/tips.rs`
+- Test: `rust/crates/acid-app/src/ui/drum_panel.rs`, `rust/crates/acid-app/src/ui/tips.rs`,
+  `rust/crates/acid-app/tests/drum_live.rs`
+
+**Interfaces:**
+- Produces:
+  - `drum_panel::group_rect(l: &layout::PanelLayout, drum: Drum) -> Rect`
+  - `tips::Control::DrumGroup`
+- Consumes: `acid_core::drums::{group_label, next_group}`, `edit_voice`, `kits::edit`.
+
+- [ ] **Step 1: Write failing geometry and live tests**
+
+In `rust/crates/acid-app/src/ui/drum_panel.rs` tests, add:
+
+```rust
+#[test]
+fn the_group_button_sits_left_of_every_label_inside_its_row() {
+    let l = l();
+    for drum in Drum::ALL {
+        let row = row_band(&l, drum);
+        let group = group_rect(&l, drum);
+        let label = label_rect(&l, drum);
+        assert!(row.contains_rect(group), "{drum:?}'s group button escapes its row");
+        assert!(row.contains_rect(label), "{drum:?}'s label escapes its row");
+        assert!(group.right() < label.left(), "{drum:?}: group button overlaps the label");
+        assert!(
+            label.right()
+                <= cell_rect(&l, drum, 0, Grid::Sixteenth.steps_per_bar()).left() + 0.01,
+            "{drum:?}'s label overlaps the first cell"
+        );
+    }
+}
+```
+
+In `rust/crates/acid-app/tests/drum_live.rs`, add tests:
+- `the_group_button_cycles_off_1_2_3_4_and_copies_a_factory_kit`:
+  - `SharedState::new()`, `drum_panel_state()`, `l = layout(screen())`.
+  - Before clicking, paint and assert the text in `drum_panel::group_rect(&l, Drum::Kick)` is `"OFF"`.
+  - Click `group_rect(&l, Drum::Kick).center()` once: assert `shared.kit().voices[Drum::Kick.index()].group == 1`, the kit name is no longer the factory/Init name, `panel.kit_dirty.contains(&1)`, `panel.dirty`, `panel.drum.selected == Drum::Kick` (a group click does not select another voice), and `shared.take_audition() == None` (not a sound). Painter shows `"1"` on that button.
+  - Click three more times: group becomes 2, then 3, then 4 (kit name unchanged after the first copy).
+  - Click a fifth time: group returns to 0 and the button prints `"OFF"`.
+- `the_group_button_edits_the_mapped_voice_of_its_row`:
+  - Set `shared.set_drum_mapping(swapped_mapping(Drum::Kick, Drum::OpenHat))` (helper already in
+    `drum_live.rs`); click the group button on the `Kick` row; assert
+    `shared.kit().voices[Drum::OpenHat.index()].group == 1` and
+    `shared.kit().voices[Drum::Kick.index()].group == 0`.
+- `a_learn_in_progress_does_not_turn_the_group_button`:
+  - Warm up one frame with the pointer over `group_rect(&l, Drum::Kick).center()`; set
+    `panel.learn = LearnStep::Choosing`; click the group button; assert the Kick group and kit name are
+    unchanged and `panel.learn` is still `LearnStep::Choosing`.
+
+In `rust/crates/acid-app/tests/drum_live.rs` existing geometry tests
+`the_grid_has_sixteen_labelled_rows_and_sixteen_cells` and `the_grid_stays_hittable_at_both_scale_extremes`,
+add assertions that `group_rect` is inside the row and to the left of `label_rect` (and positive size).
+
+In `rust/crates/acid-app/src/ui/tips.rs` tests, update
+`the_drum_face_has_its_own_help_for_every_control` to assert
+`Control::DrumGroup.tip().title == "GROUP"` (and update its "nine controls" comment/list note to mention
+the grid's group button is not a dial-row key and not learnable).
+
+- [ ] **Step 2: Run tests to verify they fail**
+
+Run: `cd rust && cargo nextest run -p acid-app --test drum_live` and
+`cd rust && cargo test -p acid-app --lib drum_panel` (or nextest for lib tests). Expect compile failure:
+no `group_rect`, no `Control::DrumGroup`.
+
+- [ ] **Step 3: Implement the button and tip**
+
+In `rust/crates/acid-app/src/ui/drum_panel.rs`:
+- Add `const GROUP_SHARE: f32 = 0.32;` beside `LABEL` with a comment that it splits the label gutter
+  into the group button (left) and voice label (right).
+- Add `pub fn group_rect(l: &layout::PanelLayout, drum: Drum) -> Rect`: the left
+  `grid_area(l).width() * LABEL * GROUP_SHARE` of the row band, full row height.
+- Change `label_rect` to start at `group_rect(l, drum).right() + theme::GAP` and end at the old gutter
+  right (`row.left() + grid_area(l).width() * LABEL`); keep it inside `row_band`.
+- In `draw_grid`:
+  - Load `let kit = shared.kit();` once per frame (or once per row if borrowing is simpler).
+  - For each row, compute `let group = kit.voices[drum.index()].group;`.
+  - Paint the group button at `group_rect(l, trigger)` (geometry is by trigger row, like `label_rect`):
+    `ui.painter().rect_filled(rect, 1.5 * s, p.well)` and centered `acid_core::drums::group_label(group)`
+    in `label_font(row)`, ink `p.led_accent` when `group != 0`, else `p.silkscreen_dim`.
+  - Interact with Id `ui.scope_id().with(("drum-group", trigger.index()))`, `Sense::click()`;
+    `tips::hover(&response, state.help(), tips::Control::DrumGroup);`.
+  - If clicked and `!learning`: `edit_voice(state, shared, drum, |voice| voice.group =
+    acid_core::drums::next_group(voice.group));` (mapped voice, same as mute/dials; no select, no
+    audition, no learn pick).
+- Keep `DrumKey::ALL` at two entries (the group button is not in the dial row).
+
+In `rust/crates/acid-app/src/ui/tips.rs`:
+- Add near `DrumHit`:
+  `DrumGroup => Tip { title: "GROUP", what: "Which drum group this voice chokes with: OFF leaves it alone, and a hit in a group fades the other voices in the same group. Click to cycle OFF, 1, 2, 3 and 4.", shortcut: None },`
+
+- [ ] **Step 4: Run tests to verify they pass**
+
+Run: `cd rust && cargo nextest run -p acid-app --test drum_live` and the library tests
+(`cargo nextest run -p acid-app --lib`). All pass.
+
+- [ ] **Step 5: Run gates and commit**
+
+Run: `cd rust && cargo nextest run --workspace && cargo clippy --workspace --all-targets -- -D warnings && cargo fmt --check`.
+Commit with the Progress update.
+
+---
+
+### Task 4: Guide, pinned facts, and screenshots
+
+**Files:**
+- Modify: `docs/guide/src/22-the-drum-machine.md`
+- Modify: `docs/guide/src/20-reference.md`
+- Modify: `docs/guide/src/10-performance-row.md`
+- Modify: `docs/guide/check.sh`
+- Modify: `docs/guide/src/img/README.md`
+- Regenerate: `docs/guide/src/img/drum-face.png`, `docs/guide/src/img/drum-playing.png`
+
+**Interfaces:** none (documentation and pictures only).
+
+- [ ] **Step 1: Update the guide pages**
+
+- In `22-the-drum-machine.md`, in **The grid** section after the label/mute paragraph, add a paragraph
+  explaining: each row has a small **group button** on the left of its label showing `OFF`, `1`, `2`,
+  `3` or `4`; a click cycles `OFF -> 1 -> 2 -> 3 -> 4 -> OFF`; a hit in a group fades every other voice
+  in the same group through its release, so the last hit is the one heard (the closed hat cuts the open
+  hat when both are in group 1); voices not in a group (`OFF`) are unaffected; a click does not select
+  or sound the voice, and the button is not learnable. Mention the factory kits ship `CHH` and `OHH` in
+  group 1.
+- In `22-the-drum-machine.md`, **`SWAP` and `RESET`** section: add that each row's group button resolves
+  and edits the mapped voice like the label's mute and the dials.
+- In `22-the-drum-machine.md`, **Learning a drum control** section: say the grid's group button is not
+  learnable and a click on it while `LEARN` is choosing changes nothing.
+- In `22-the-drum-machine.md`, **What is not here** "No layering" bullet: remove the old claim that a
+  hat's choke group — the closed hat cuts the open one — is the only layering; rephrase the bullet to say
+  a second strike on the same voice retriggers rather than stacking, and grouping voices with the group
+  button (above) is how a pair such as hats sounds like one.
+- In `22-the-drum-machine.md`, **The kits** section: mention `kit.json` records each voice's group.
+- In `20-reference.md` "The drum machine's face" paragraph: add the group button (`OFF`, `1`..`4`, click
+  cycles, not learnable), and update the "each of those nine controls explains itself on hover" wording
+  to include the group button on hover (ten controls in the face's help, while only the nine teachable
+  ones are learn targets). Keep the teachable list as it is (no group target).
+- In `10-performance-row.md`, the `SWAP` paragraph: add the row's group button to the controls that
+  resolve the mapped voice.
+
+- [ ] **Step 2: Pin the guide facts**
+
+In `docs/guide/check.sh`, add a Phase 72 block near the other phase blocks:
+- positive pins for:
+  - a `group button` on the grid row with the choices `OFF`, `1`, `2`, `3`, `4` and the cycle;
+  - that a hit in a group fades/chokes the other voices in the same group, and an ungrouped voice is
+    unaffected;
+  - that the button is not learnable;
+  - that the factory kits ship `CHH` and `OHH` in group 1;
+- a gone guard for the retired sentence `a hat's choke group` (the old hardcoded-hat claim).
+
+Run `./docs/guide/check.sh` from the repo root until it passes.
+
+- [ ] **Step 3: Retake the two drum pictures**
+
+Follow `docs/guide/src/img/README.md`'s recipe and the `AGENTS.md` screenshot rules. Use a fresh `Xvfb`
+display and confirm `DISPLAY=:N xdotool getdisplaygeometry` says `2000 1400` before launching, and
+`getwindowgeometry` says `1960x1340`. Kill the exact `Xvfb` PID and the `takka-acid` process at the end
+and confirm `pgrep` prints nothing for both.
+
+- `drum-face.png`: fresh `TAKKA_ACID_DATA_DIR`, launch, `+` then `DRUMS`, wait for notices to clear,
+  park the pointer away, grab the window uncropped. The new left-hand group buttons (`OFF` on every row)
+  must be visible.
+- `drum-playing.png`: fresh `TAKKA_ACID_DATA_DIR`, `+` then `DRUMS`, write a hand-made pattern that shows
+  a strike inside the lit column (`enter` on `KICK`, `shift+enter` for the accent, clicks on the `CHH`
+  cells for a hat on every step — groups are not required to show the playhead, so the same recipe works),
+  start the line with `space` (sent to the window), park the pointer, grab the grid band with the same
+  `-crop 1896x574+32+466` crop (`grid_area` at 2×). The new group buttons must be visible in the crop.
+
+- [ ] **Step 4: Record the pictures and run the guide check**
+
+Update the rows in `docs/guide/src/img/README.md` for `drum-face.png` and `drum-playing.png` with the
+new date/state/command and add a short session note (fresh display, fresh data dir, crop command, kill
+confirmation). Run `./docs/guide/check.sh` and confirm all checks pass. Confirm no `takka-acid` or
+`Xvfb` process started by this task remains (`pgrep -x takka-acid`, `pgrep -a Xvfb`).
+
+- [ ] **Step 5: Run gates and commit**
+
+Run from the repo root: `./docs/guide/check.sh`, and
+`cd rust && cargo nextest run --workspace && cargo clippy --workspace --all-targets -- -D warnings && cargo fmt --check`.
+Commit with the Progress update.
+
+---
+
+## Progress
+
+- Task 1 — pending
+- Task 2 — pending
+- Task 3 — pending
+- Task 4 — pending
+- Review — pending
