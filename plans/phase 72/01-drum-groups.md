@@ -65,7 +65,7 @@ label gutter and cycles the mapped voice's group through `kits::edit`.
     group: u8) -> FactoryVoice`.
 - Consumes: existing `Kit`, `KitVoice`, `DrumMachine::hit`.
 
-- [ ] **Step 1: Add failing core tests**
+- [x] **Step 1: Add failing core tests**
 
 In `rust/crates/acid-core/tests/drums.rs` (using existing helpers `kit_with`, `playing`, `pattern_of`,
 `noise`, `rms`, `SR`, `STEP`), update the existing tests that relied on the hardcoded hat group and add:
@@ -121,14 +121,14 @@ fn factory_kits_ship_the_hats_in_group_one() {
 }
 ```
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `cd rust && cargo nextest run -p acid-core --test drums` (expect compile failure: no `group` field,
 `Drum::choke_group` still present).
 Run: `cd rust && cargo nextest run -p acid-app --test kits factory_kits_ship_the_hats_in_group_one`
 (expect compile failure: no `group` field).
 
-- [ ] **Step 3: Implement the core catalogue and kit-driven choke**
+- [x] **Step 3: Implement the core catalogue and kit-driven choke**
 
 In `rust/crates/acid-core/src/drums.rs`:
 - Add `GROUP_LABELS`, `MAX_GROUP`, `group_label`, `next_group` near the top (after imports / before
@@ -160,12 +160,12 @@ In `rust/crates/acid-app/src/kits.rs`:
   leave every other voice as plain `shaped(...)`.
 - In `decode`, set `group: voice.group` on the constructed `KitVoice`.
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `cd rust && cargo nextest run -p acid-core` and
 `cd rust && cargo nextest run -p acid-app --test kits`. All pass.
 
-- [ ] **Step 5: Run gates and commit**
+- [x] **Step 5: Run gates and commit**
 
 Run: `cd rust && cargo nextest run --workspace && cargo clippy --workspace --all-targets -- -D warnings && cargo fmt --check`.
 Commit the task changes (including the plan Progress update from the child).
@@ -432,7 +432,17 @@ Commit with the Progress update.
 
 ## Progress
 
-- Task 1 — pending
+- Task 1 — done. `acid_core::drums` gained `GROUP_LABELS`/`MAX_GROUP`/`group_label`/`next_group`
+  (both clamp out-of-range input to `MAX_GROUP`), `KitVoice.group` (default `0`), and `Drum::choke_group` was
+  removed; `DrumMachine::hit` reads the group from the current kit and still fades through release, muted
+  voices included. `kits::FactoryVoice` gained `group` and `grouped(...)`, with the `808`/`909`/`Acoustic`
+  `CHH.wav`/`OHH.wav` rows in group 1. Tests: core unit module asserts the labels, clamping and cycle;
+  `tests/drums.rs` has `a_voice_in_a_group_chokes_only_another_in_the_same_group`,
+  `all_four_groups_choke_and_are_independent` and `an_ungrouped_voice_never_chokes_or_is_choked`, and the three
+  existing hat/mapping tests now set `group: 1`; `tests/kits.rs` has
+  `factory_kits_ship_the_hats_in_group_one`. Gates: nextest 3404 passed / 1 skipped, clippy clean, fmt clean.
+  Rulings: the choke mechanism is unchanged (fade through release, muted voices still choke); `next_group` and
+  `group_label` clamp; `legacy_group` is Task 2's.
 - Task 2 — pending
 - Task 3 — pending
 - Task 4 — pending

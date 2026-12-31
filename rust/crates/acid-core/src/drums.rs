@@ -15,6 +15,28 @@ use crate::pattern::Pattern;
 use crate::sequencer::{Performer, Sequencer};
 use crate::voice::{ACCENT_DECAY_MS, ACCENT_GAIN, ACCENT_SWEEP_OCTAVES};
 
+/// The captions a voice's group button prints, in the order the button cycles them: `OFF` is group `0`.
+///
+/// ASCII only from the bundled font, and the table is the length of the range as well as its names.
+pub const GROUP_LABELS: [&str; 5] = ["OFF", "1", "2", "3", "4"];
+
+/// The highest group a voice can join: `0` is Off, `1..=MAX_GROUP` chokes the other voices in the same group on a hit.
+///
+/// Derived from [`GROUP_LABELS`], so the range and the captions cannot disagree about how many groups there are.
+pub const MAX_GROUP: u8 = GROUP_LABELS.len() as u8 - 1;
+
+/// The caption for a group: `OFF` for `0`, the numeral for `1..=MAX_GROUP`. Out-of-range values clamp to `MAX_GROUP`.
+pub fn group_label(group: u8) -> &'static str {
+    GROUP_LABELS[group.min(MAX_GROUP) as usize]
+}
+
+/// The group a click on the group button moves to: `OFF -> 1 -> 2 -> 3 -> MAX_GROUP -> OFF`. Out-of-range values clamp
+/// to `MAX_GROUP` before the cycle, so a group above the range lands on `OFF` rather than wrapping oddly.
+pub fn next_group(group: u8) -> u8 {
+    let group = group.min(MAX_GROUP);
+    if group >= MAX_GROUP { 0 } else { group + 1 }
+}
+
 /// One voice of the drum machine, in grid order — the order the face draws and the mask's bits count in.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 #[repr(u8)]
@@ -24,9 +46,10 @@ pub enum Drum {
     /// The 808's rimshot and the 909's rim click share the slot: one sound per voice, chosen by the kit.
     Rim,
     Clap,
-    /// A short hat. Choked by [`Drum::OpenHat`] and choking it — see [`Drum::choke_group`].
+    /// A short hat. A kit may group any voice, and the factory kits ship the hats in one group: the open hat's tail
+    /// fades when a closed hat lands.
     ClosedHat,
-    /// A long hat, cut off when a closed hat lands.
+    /// A long hat, cut off when a closed hat lands — when the kit puts the two in the same group.
     OpenHat,
     LowTom,
     MidTom,
@@ -136,30 +159,6 @@ impl Drum {
             Drum::Shaker => "SHK",
         }
     }
-
-    /// Which voices a hit on this one silences. `0` is "chokes nothing".
-    ///
-    /// This is the whole of a drum machine's realism in one number: a hat pair that rings together sounds like a synth pad,
-    /// and one that cuts sounds like a drummer.
-    pub fn choke_group(self) -> u8 {
-        match self {
-            Drum::ClosedHat | Drum::OpenHat => 1,
-            Drum::Kick
-            | Drum::Snare
-            | Drum::Rim
-            | Drum::Clap
-            | Drum::LowTom
-            | Drum::MidTom
-            | Drum::HighTom
-            | Drum::Crash
-            | Drum::Ride
-            | Drum::Cowbell
-            | Drum::LowConga
-            | Drum::HighConga
-            | Drum::Clave
-            | Drum::Shaker => 0,
-        }
-    }
 }
 
 /// Which side of the filter a voice passes. The knob row's three-way key prints these.
@@ -227,6 +226,10 @@ pub struct KitVoice {
     pub resonance: f32,
     /// The kit's starting mute. A kit with no cowbell mutes the cowbell; it does not renumber the voices after it.
     pub mute: bool,
+    /// Which choke group this voice is in: `0` is Off, and `1..=MAX_GROUP` means a hit on this voice fades the other
+    /// voices in the same group through their release. The kit's to choose, so any pair of voices may sound like a pair of
+    /// hats; the factory kits ship the hats in group 1.
+    pub group: u8,
 }
 
 impl Default for KitVoice {
@@ -245,6 +248,7 @@ impl Default for KitVoice {
             cutoff: DEFAULT_CUTOFF,
             resonance: DEFAULT_RESONANCE,
             mute: false,
+            group: 0,
         }
     }
 }
@@ -476,12 +480,13 @@ impl DrumMachine {
     /// the hit does — the sample, the voice slot, the choke group, the tuning and the accent — is the target's.
     fn hit(&mut self, trigger: Drum, accented: bool) {
         let drum = self.mapping[trigger.index()];
-        let group = drum.choke_group();
+        let group = self.kit.voices[drum.index()].group;
         if group != 0 {
-            // A closed hat cuts an open one. Folding the other voice through its release rather than stopping it is what
-            // keeps the cut from clicking — and it is inside the group only, so nothing else is touched.
+            // A voice in a group cuts the others in it — the closed hat cuts the open one when a kit groups both. Folding
+            // the other voice through its release rather than stopping it is what keeps the cut from clicking — and it is
+            // inside the group only, so nothing else is touched.
             for other in Drum::ALL {
-                if other != drum && other.choke_group() == group {
+                if other != drum && self.kit.voices[other.index()].group == group {
                     self.voices[other.index()].release();
                 }
             }
@@ -741,21 +746,23 @@ mod tests {
             "the grid's gutter prints these, in this order"
         );
 
-        // One choke group, and it is the hats: a closed hat cuts an open one, which is what makes a hat pattern a pattern.
-        let chasing: Vec<Drum> = Drum::ALL
-            .iter()
-            .copied()
-            .filter(|drum| drum.choke_group() != 0)
-            .collect();
+        // The group catalogue: the button's captions, the range they name, and the cycle a click walks.
         assert_eq!(
-            chasing,
-            vec![Drum::ClosedHat, Drum::OpenHat],
-            "the hats share a choke group and nothing else does"
+            GROUP_LABELS,
+            ["OFF", "1", "2", "3", "4"],
+            "the group button prints these, in this order"
         );
+        assert_eq!(MAX_GROUP, 4, "four groups and Off");
+        assert_eq!(group_label(0), "OFF", "group 0 is Off");
+        assert_eq!(group_label(2), "2", "a group prints its numeral");
+        assert_eq!(group_label(9), "4", "an out-of-range group clamps");
+        assert_eq!(next_group(0), 1, "Off cycles into group 1");
+        assert_eq!(next_group(3), 4, "group 3 cycles into group 4");
+        assert_eq!(next_group(4), 0, "the last group cycles back to Off");
         assert_eq!(
-            Drum::ClosedHat.choke_group(),
-            Drum::OpenHat.choke_group(),
-            "the two hats must name the same group"
+            KitVoice::default().group,
+            0,
+            "a voice without a group chokes nothing"
         );
     }
 

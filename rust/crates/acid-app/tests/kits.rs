@@ -979,3 +979,34 @@ fn the_default_kit_is_the_808_by_name() {
         "and it must decode at the rate a device reports"
     );
 }
+
+#[test]
+fn factory_kits_ship_the_hats_in_group_one() {
+    for kit in factory_kits(48_000.0) {
+        for drum in Drum::ALL {
+            let expected = match drum {
+                Drum::ClosedHat | Drum::OpenHat => 1,
+                Drum::Kick
+                | Drum::Snare
+                | Drum::Rim
+                | Drum::Clap
+                | Drum::LowTom
+                | Drum::MidTom
+                | Drum::HighTom
+                | Drum::Crash
+                | Drum::Ride
+                | Drum::Cowbell
+                | Drum::LowConga
+                | Drum::HighConga
+                | Drum::Clave
+                | Drum::Shaker => 0,
+            };
+            assert_eq!(
+                kit.voices[drum.index()].group,
+                expected,
+                "{}: {drum:?}",
+                kit.name
+            );
+        }
+    }
+}

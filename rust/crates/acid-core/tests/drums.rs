@@ -431,10 +431,12 @@ fn an_open_hat_is_choked_by_a_closed_one() {
         sustain: 1.0,
         decay_ms: 1_000.0,
         release_ms: 40.0,
+        group: 1,
         ..KitVoice::default()
     };
     let closed = KitVoice {
         sample: Arc::default(),
+        group: 1,
         ..KitVoice::default()
     };
     let mut drums = playing(
@@ -463,6 +465,176 @@ fn an_open_hat_is_choked_by_a_closed_one() {
 }
 
 #[test]
+fn a_voice_in_a_group_chokes_only_another_in_the_same_group() {
+    // A long open hat in group 2, with a silent closed hat in group 1 landing at step 1: different groups, so the open
+    // hat rings on. Move the closed hat into group 2 and the same hit cuts it.
+    let open = KitVoice {
+        sample: noise(48_000),
+        sustain: 1.0,
+        decay_ms: 1_000.0,
+        release_ms: 40.0,
+        group: 2,
+        ..KitVoice::default()
+    };
+    let closed_in_1 = KitVoice {
+        sample: Arc::default(),
+        group: 1,
+        ..KitVoice::default()
+    };
+    let closed_in_2 = KitVoice {
+        sample: Arc::default(),
+        group: 2,
+        ..KitVoice::default()
+    };
+    let pattern = || pattern_of(&[(0, Drum::OpenHat, false), (1, Drum::ClosedHat, false)]);
+
+    let mut apart = playing(
+        kit_with(&[
+            (Drum::OpenHat, open.clone()),
+            (Drum::ClosedHat, closed_in_1),
+        ]),
+        pattern(),
+    );
+    let mut buf = vec![0.0; 12_000];
+    apart.render(&mut buf);
+    let before = rms(&buf[5_000..5_900]);
+    let later = rms(&buf[8_880..11_880]);
+    assert!(before > 0.1, "the open hat is ringing: {before}");
+    assert!(
+        later > before * 0.3,
+        "a closed hat in another group leaves the open one ringing: {before} -> {later}"
+    );
+
+    let mut together = playing(
+        kit_with(&[(Drum::OpenHat, open), (Drum::ClosedHat, closed_in_2)]),
+        pattern(),
+    );
+    let mut buf = vec![0.0; 12_000];
+    together.render(&mut buf);
+    let before = rms(&buf[5_000..5_900]);
+    let later = rms(&buf[8_880..11_880]);
+    assert!(before > 0.1, "the open hat is ringing: {before}");
+    assert!(
+        later < before * 0.05,
+        "a closed hat in the same group cut the open one: {later}"
+    );
+}
+
+#[test]
+fn all_four_groups_choke_and_are_independent() {
+    let open = |group: u8| KitVoice {
+        sample: noise(48_000),
+        sustain: 1.0,
+        decay_ms: 1_000.0,
+        release_ms: 40.0,
+        group,
+        ..KitVoice::default()
+    };
+    let closed = |group: u8| KitVoice {
+        sample: Arc::default(),
+        group,
+        ..KitVoice::default()
+    };
+    let pattern = || pattern_of(&[(0, Drum::OpenHat, false), (1, Drum::ClosedHat, false)]);
+
+    // Every group from 1 to MAX_GROUP chokes within itself.
+    for group in 1..=acid_core::drums::MAX_GROUP {
+        let mut drums = playing(
+            kit_with(&[
+                (Drum::OpenHat, open(group)),
+                (Drum::ClosedHat, closed(group)),
+            ]),
+            pattern(),
+        );
+        let mut buf = vec![0.0; 12_000];
+        drums.render(&mut buf);
+        let before = rms(&buf[5_000..5_900]);
+        let later = rms(&buf[8_880..11_880]);
+        assert!(
+            before > 0.1,
+            "group {group}: the open hat is ringing: {before}"
+        );
+        assert!(
+            later < before * 0.05,
+            "group {group}: the closed hat in the same group cut the open one: {later}"
+        );
+    }
+
+    // And the groups are independent: a closed hat in group 1 leaves an open hat in group 4 ringing.
+    let mut drums = playing(
+        kit_with(&[(Drum::OpenHat, open(4)), (Drum::ClosedHat, closed(1))]),
+        pattern(),
+    );
+    let mut buf = vec![0.0; 12_000];
+    drums.render(&mut buf);
+    let before = rms(&buf[5_000..5_900]);
+    let later = rms(&buf[8_880..11_880]);
+    assert!(before > 0.1, "the open hat is ringing: {before}");
+    assert!(
+        later > before * 0.3,
+        "a closed hat in group 1 leaves an open hat in group 4 ringing: {before} -> {later}"
+    );
+}
+
+#[test]
+fn an_ungrouped_voice_never_chokes_or_is_choked() {
+    // Both voices Off: a hit on one leaves the other ringing.
+    let open = KitVoice {
+        sample: noise(48_000),
+        sustain: 1.0,
+        decay_ms: 1_000.0,
+        release_ms: 40.0,
+        group: 0,
+        ..KitVoice::default()
+    };
+    let closed_off = KitVoice {
+        sample: Arc::default(),
+        group: 0,
+        ..KitVoice::default()
+    };
+    let pattern = || pattern_of(&[(0, Drum::OpenHat, false), (1, Drum::ClosedHat, false)]);
+
+    let mut drums = playing(
+        kit_with(&[(Drum::OpenHat, open.clone()), (Drum::ClosedHat, closed_off)]),
+        pattern(),
+    );
+    let mut buf = vec![0.0; 12_000];
+    drums.render(&mut buf);
+    let before = rms(&buf[5_000..5_900]);
+    let later = rms(&buf[8_880..11_880]);
+    assert!(before > 0.1, "the open hat is ringing: {before}");
+    assert!(
+        later > before * 0.3,
+        "two voices both Off do not choke one another: {before} -> {later}"
+    );
+
+    // An ungrouped open hat is not choked by a grouped closed hat either: it is not in the group.
+    let mut drums = playing(
+        kit_with(&[
+            (Drum::OpenHat, open),
+            (
+                Drum::ClosedHat,
+                KitVoice {
+                    sample: Arc::default(),
+                    group: 1,
+                    ..KitVoice::default()
+                },
+            ),
+        ]),
+        pattern(),
+    );
+    let mut buf = vec![0.0; 12_000];
+    drums.render(&mut buf);
+    let before = rms(&buf[5_000..5_900]);
+    let later = rms(&buf[8_880..11_880]);
+    assert!(before > 0.1, "the open hat is ringing: {before}");
+    assert!(
+        later > before * 0.3,
+        "a grouped closed hat leaves an Off open hat ringing: {before} -> {later}"
+    );
+}
+
+#[test]
 fn a_muted_hat_still_chokes_an_open_one() {
     // The mask silences output, not the sequencer: a drummer who mutes the closed hat must still get the open hat cut,
     // or the mute would change the pattern's feel instead of its level.
@@ -471,10 +643,12 @@ fn a_muted_hat_still_chokes_an_open_one() {
         sustain: 1.0,
         decay_ms: 1_000.0,
         release_ms: 40.0,
+        group: 1,
         ..KitVoice::default()
     };
     let closed = KitVoice {
         sample: noise(4_800),
+        group: 1,
         ..KitVoice::default()
     };
     let mut drums = playing(
@@ -960,10 +1134,12 @@ fn a_mapping_plays_the_targets_choke_group() {
         sustain: 1.0,
         decay_ms: 1_000.0,
         release_ms: 40.0,
+        group: 1,
         ..KitVoice::default()
     };
     let closed = KitVoice {
         sample: Arc::default(),
+        group: 1,
         ..KitVoice::default()
     };
     let kit = || {
