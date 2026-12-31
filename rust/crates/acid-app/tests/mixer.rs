@@ -2546,8 +2546,8 @@ fn every_slot_can_be_a_delay_at_once() {
 
 #[test]
 fn every_new_kind_is_routed_by_the_pair_and_never_leaks_the_dry() {
-    // The four characters were added after the send tap was written, and only their DSP was tested. What a player does with them is
-    // send to them, so the routing is pinned here for all four: at a fader of zero and `PRE` the block is the effect alone; a shut
+    // These kinds were added after the send tap was written, and only their DSP was tested. What a player does with them is
+    // send to them, so the routing is pinned here for all of them: at a fader of zero and `PRE` the block is the effect alone; a shut
     // send is exact silence with the fader down (a dry leak would show here, and nowhere else); and `POST` at a fader of zero is
     // silent too, because the post tap is after the fader.
     let block = |kind: EffectKind, fader: f32, send: f32, pre: bool| -> (f32, f32) {
