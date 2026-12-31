@@ -593,6 +593,6 @@ pub struct SavedSlot {
 - [x] Task 1 — widen effect slots to nine knobs and a mode byte. (gates green: nextest 3428 passed, clippy, fmt; `SAVE_VERSION` 59 with six-knob load test.)
 - [x] Task 2 — `acid-core` Mutator engine. (13 engine/mapping/waveform/no-alloc tests in `tests/mutator.rs`; gates green: nextest 3441 passed, clippy, fmt.)
 - [x] Task 3 — Mutator kind: catalogue, state, persistence, mixer wiring. (index 14 / `ALL` 15, catalogue + snap tests, reset switches/mode on `set_kind`, Mutator `sanitize_slot` mode clamp, `Engine::Mutator`, temporary `draw_plain_row` and `extras_learn_target` arms, picker/no-alloc/automation coverage; gates green: nextest 3449 passed, clippy, fmt.)
-- [ ] Task 4 — Mutator face, tooltips and live tests.
+- [x] Task 4 — Mutator face, tooltips and live tests. (generalized `page_key` for 1/2 vs 1/N; `draw_mutator_row` with `MutatorCell` wave snapping and signed `ENV SWP`, `ENV`/`GATE` and destination cycle keys, page key in `extras[2]`; `MutatorEnvGate`/`MutatorDest` tips and updated `MixEffectPage`; 6 live tests in `tests/mutator_live.rs` + tips unit test; gates green: nextest 3456 passed, clippy, fmt.)
 - [ ] Task 5 — guide, pins and pictures.
 - [ ] Task 6 — full gates and branch review.
