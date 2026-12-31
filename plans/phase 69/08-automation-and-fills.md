@@ -284,4 +284,24 @@ unchanged.
     Bristol Rain, Velvet Soul and Made to Love. `cd rust && cargo nextest run -p acid-app` 2510 passed (1 skipped),
     including all five full-length `demo_levels` render/audibility tests; `cargo clippy --workspace --all-targets -- -D
     warnings` green; `cargo fmt --check` green; `./docs/guide/check.sh` ok. Long test log at `/tmp/task3_nextest.log`.
-- [ ] Plan written; implementation pending (Task 4 remaining).
+- [x] **Task 4 — Cross-song contract, docs and final verification.** Added the shared full-song automation
+  contract test and the dedicated dance drop-fill test, updated the song-authoring skill, verified docs and ran all gates.
+  - `full_song_automation_contract_holds` iterates all nine full songs via `is_full_song`: Master lane required, within
+    `0.78..=0.96` and range `<= 0.16`; every track Volume lane `<= 0.12`; drum/break (`Drums`/`Chopper`) Volume lane
+    absent or `<= 0.05`; no clip Volume envelope span `> 0.08`; at least four non-volume lanes per song with range
+    `>= 0.20`; at least one reverb/global-send sweep (`GlobalSend { slot: 0 }` or `RackEffectKnob { slot: 0, .. }`) with
+    range `>= 0.25`; and every track has at least one automation lane. All nine songs already satisfied the contract, so
+    no song data needed changing.
+  - `dance_songs_end_every_drop_on_a_fill_or_turnaround` covers Feeling Love (drums slots 12/7 on bars 46-47 and 94-95),
+    Bookem (CHOPPER roll build/fill slots 12/14 then 7 on drops 32-47, 64-79, 120-135), Tabla Trance (dayan roll fills
+    slots 13 then 7 and CHOPPER slots 7/12 on drops 32-47, 64-79, 104-119), and Italo Rave (slots 7/10/11 with tom/snare
+    percussion on bars 46-47, 86-87, 118-119). Existing pinned final-bar and all-16-slots-used arrangement tests remain
+    green.
+  - Updated `.agents/skills/takkaacid-song/SKILL.md` with the effect-led automation limits, the real effect/knob catalogues,
+    rack reverb/delay sweep guidance, shared-tone-device restriction, and drop-ending drum-fill rules.
+  - Docs checked: `docs/guide/src/12-songs-and-demos.md`, `EAR_TESTING.md`, `README.md` and `docs/guide/check.sh` only
+    describe the demos generically ("with automation and clip envelopes") and their listen-for notes remain accurate, so no
+    wording was stale; no guide pins or screenshots changed.
+  - Gates: `cargo fmt`; `cargo nextest run --workspace` 3260 passed, 1 skipped; `cargo clippy --workspace --all-targets --
+    -D warnings` green; `cargo fmt --check` green; `./docs/guide/check.sh` `guide: ok`. Long log at `/tmp/task4_gates.log`.
+  - Pending: independent read-only reviewer to be dispatched by the parent over the phase diff against this plan.

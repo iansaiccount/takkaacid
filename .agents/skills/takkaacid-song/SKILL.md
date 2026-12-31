@@ -109,8 +109,40 @@ keep one mapping per question. Any `pub fn` you add needs a caller (tests count)
 - Add song automation lanes on `Arrangement` (`rack_automation` for `AutomationTarget::Master`,
   track `automation` for device volume/send/knob targets) with points at absolute ticks
   (`bar * TICKS_PER_BAR`), enabled, non-empty and sorted inside the song range.
+- **Effect-led automation, restrained volume.** The cross-song contract test holds every full
+  song to these limits; build automation to them from the start:
+  - Master lane required, full length from tick `0` to `end_bar() * TICKS_PER_BAR`, values inside
+    `0.78..=0.96` with total range `<= 0.16` (a gentle trim, never the dynamic arc). Builds may
+    still lift it slightly.
+  - Every track `Volume` lane has range `<= 0.12`; remove it where an effect, send or synth-knob
+    lane can carry the part. On a drum/percussion/break track (`DeviceKind::Drums` / `Chopper`) have
+    no `Volume` lane at all, or a range `<= 0.05` for a brief emphasis bump.
+  - Clip `Volume` envelopes span `<= 0.08`; Pan envelopes stay subtle (`<= 0.12`). Effect clip
+    envelopes should move audibly (`>= 0.18`) rather than make a small trim.
+  - Each full song has at least four non-volume song lanes with range `>= 0.20` and at least one
+    reverb/global-send sweep with range `>= 0.25` (`GlobalSend { slot: 0 }` or
+    `RackEffectKnob { slot: 0, .. }`). Every track has at least one lane.
+  - Carry the motion in effects and parameters, using the real catalogues: rack reverb (`RackEffectKnob`
+    slot 0: `0` SIZE, `1` DAMP, `2` PRE-DLY) and delay (slot 1: `1` FDBK, `2` TONE; avoid sweeping
+    sync TIME), per-track `GlobalSend` (`0` reverb, `1` delay) and `Send` sweeps, and per-device
+    `EffectKnob` for the effect actually in that slot (Drive `0` DRIVE/`1` TONE/`2` BIAS; Compressor
+    `0` THRESH/`1` RATIO/`2` RELEASE/`3` MAKEUP; Chorus/Phaser `0` RATE/`1` DEPTH/`2` TONE or FDBK;
+    Delay `0` TIME/`1` FDBK/`2` TONE; Reverb `0` SIZE/`1` DAMP/`2` PRE-DLY). Shared 303/tone knobs
+    (`Knob::Cutoff`, `Resonance`, `EnvMod`, `Decay`, `Accent`) are only valid on devices that read
+    the shared tone engine (`Acid`, `Texzy`, `Chopper`, `Sampler`); never put them on
+    CORGY/JUNIOR/CEAZY/DRUMS.
+  - Vary the shapes: long arcs plus local gestures — a build rise, a breakdown wash (reverb
+    size/send up, damp down), a drop lift (delay feedback/chorus depth up), a drop-end reverb/delay
+    swell on the last one or two bars. Do not copy one curve onto every machine, and do not touch
+    patches, kits, keys, tempos, effect routing/launch values or arrangement lengths to get there.
+- **Drop-ending drum fills.** In dance songs, end each drop's last one or two bars on an existing
+  fill/turnaround/roll/percussion pattern from the song's sixteen-slot bank (`CHOPPER` roll
+  build/fill, tom fill/turnaround, snare roll, tabla roll) rather than the plain groove, paired
+  with a reverb/delay tail. Keep every bank slot used somewhere, every bar placed on every lane,
+  and any pinned final-bar crash/chord/bass/lead resolution unchanged.
 - Add at least one `ClipEnvelope` on a **used** bank slot (`SavedClipEnvelopes` on the device)
-  so both song lanes and one-bar clip envelopes exist.
+  so both song lanes and one-bar clip envelopes exist. A clip envelope may not shadow a song lane
+  on the same target.
 - Keep every value inside the model's ranges before `persist::sanitize`. Every placed slot must
   exist and sound; every automation target must name a real device/slot/knob.
 

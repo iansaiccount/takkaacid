@@ -24234,4 +24234,260 @@ mod tests {
             &[],
         ));
     }
+
+    #[test]
+    fn full_song_automation_contract_holds() {
+        let range = |points: &[AutomationPoint]| -> f32 {
+            let min = points
+                .iter()
+                .map(|point| point.value)
+                .fold(f32::INFINITY, f32::min);
+            let max = points
+                .iter()
+                .map(|point| point.value)
+                .fold(f32::NEG_INFINITY, f32::max);
+            max - min
+        };
+        let mut full_songs = 0;
+        for demo in songs().iter().filter(|demo| demo.is_full_song()) {
+            full_songs += 1;
+            let state = &demo.state;
+            let master = state
+                .arrangement
+                .rack_automation
+                .iter()
+                .find(|lane| lane.target == AutomationTarget::Master)
+                .unwrap_or_else(|| panic!("{} has no Master lane", demo.name));
+            assert!(master.enabled, "{} Master lane is disabled", demo.name);
+            assert!(
+                !master.points.is_empty(),
+                "{} Master lane is empty",
+                demo.name
+            );
+            let master_min = master
+                .points
+                .iter()
+                .map(|point| point.value)
+                .fold(f32::INFINITY, f32::min);
+            let master_max = master
+                .points
+                .iter()
+                .map(|point| point.value)
+                .fold(f32::NEG_INFINITY, f32::max);
+            assert!(
+                master_min >= 0.78 && master_max <= 0.96 && master_max - master_min <= 0.16,
+                "{} Master lane leaves 0.78..=0.96 or range <= 0.16 ({master_min:.3}..{master_max:.3})",
+                demo.name
+            );
+            let end_tick = state.arrangement.end_bar() * TICKS_PER_BAR;
+            assert_eq!(
+                master.points[0].tick, 0,
+                "{} Master lane starts after the song opens",
+                demo.name
+            );
+            assert_eq!(
+                master.points[master.points.len() - 1].tick,
+                end_tick,
+                "{} Master lane stops before the song ends",
+                demo.name
+            );
+
+            for track in &state.arrangement.tracks {
+                assert!(
+                    !track.automation.is_empty(),
+                    "{} lane {} has no automation",
+                    demo.name,
+                    track.device
+                );
+                let device = state
+                    .devices
+                    .iter()
+                    .find(|device| device.number == track.device)
+                    .unwrap_or_else(|| {
+                        panic!("{} names a missing device {}", demo.name, track.device)
+                    });
+                let kind = DeviceKind::from_name(&device.kind).expect("a known device kind");
+                for lane in &track.automation {
+                    if matches!(lane.target, AutomationTarget::Volume { .. }) {
+                        assert!(
+                            range(&lane.points) <= 0.12,
+                            "{} device {} Volume lane is a wide gain move (range {:.3})",
+                            demo.name,
+                            track.device,
+                            range(&lane.points)
+                        );
+                        if matches!(kind, DeviceKind::Drums | DeviceKind::Chopper) {
+                            assert!(
+                                range(&lane.points) <= 0.05,
+                                "{} drum/break device {} Volume lane is not a light emphasis (range {:.3})",
+                                demo.name,
+                                track.device,
+                                range(&lane.points)
+                            );
+                        }
+                    }
+                }
+            }
+
+            for device in &state.devices {
+                for entry in &device.clip_automation {
+                    for envelope in &entry.envelopes {
+                        if matches!(envelope.target, AutomationTarget::Volume { .. }) {
+                            assert!(
+                                range(&envelope.points) <= 0.08,
+                                "{} clip Volume envelope spans {:.3}, more than 0.08",
+                                demo.name,
+                                range(&envelope.points)
+                            );
+                        }
+                    }
+                }
+            }
+
+            let lanes: Vec<&AutomationLane> = state
+                .arrangement
+                .rack_automation
+                .iter()
+                .chain(
+                    state
+                        .arrangement
+                        .tracks
+                        .iter()
+                        .flat_map(|track| track.automation.iter()),
+                )
+                .collect();
+            let moving = lanes
+                .iter()
+                .filter(|lane| {
+                    !matches!(lane.target, AutomationTarget::Volume { .. })
+                        && range(&lane.points) >= 0.20
+                })
+                .count();
+            assert!(
+                moving >= 4,
+                "{} has only {moving} non-volume lanes with range >= 0.20",
+                demo.name
+            );
+            let sweep = lanes.iter().any(|lane| {
+                matches!(
+                    lane.target,
+                    AutomationTarget::GlobalSend { slot: 0, .. }
+                        | AutomationTarget::RackEffectKnob { slot: 0, .. }
+                ) && range(&lane.points) >= 0.25
+            });
+            assert!(
+                sweep,
+                "{} has no reverb/global-send sweep with range >= 0.25",
+                demo.name
+            );
+        }
+        assert_eq!(full_songs, 9, "expected nine full songs");
+    }
+
+    #[test]
+    fn dance_songs_end_every_drop_on_a_fill_or_turnaround() {
+        let demos = songs();
+        let pattern_at = |demo: &Demo, device: usize, bar: u32| -> (usize, Pattern) {
+            let (_, placement) = demo
+                .state
+                .arrangement
+                .placement_at(device, bar)
+                .unwrap_or_else(|| {
+                    panic!("{} lane {device} has no placement at bar {bar}", demo.name)
+                });
+            let ClipRef::Bank(id) = placement.clip else {
+                panic!("{} uses linked bank placements", demo.name);
+            };
+            let slot = PatternBank::index_of(id);
+            let device = demo
+                .state
+                .devices
+                .iter()
+                .find(|candidate| candidate.number == device)
+                .expect("a live device");
+            (slot, *device.bank.get(slot))
+        };
+        let has_drum = |pattern: &Pattern, drums: &[Drum]| -> bool {
+            pattern
+                .iter()
+                .any(|step| drums.iter().any(|drum| step.is_hit(*drum)))
+        };
+        let toms = [Drum::LowTom, Drum::MidTom, Drum::HighTom];
+        let fill_drums = [Drum::Snare, Drum::LowTom, Drum::MidTom, Drum::HighTom];
+
+        // Feeling Love: both drops end on the tom fill and turnaround pairs on the disco drums.
+        let love = &demos[7];
+        assert_eq!(love.name, "Feeling Love");
+        for bar in [46u32, 47, 94, 95] {
+            let (slot, pattern) = pattern_at(love, 2, bar);
+            assert!(
+                matches!(slot, 12 | 7),
+                "Feeling Love drop-ending bar {bar} plays slot {slot}, not a tom fill or turnaround"
+            );
+            assert!(
+                has_drum(&pattern, &toms),
+                "Feeling Love drop-ending bar {bar} has no tom fill"
+            );
+        }
+
+        // Bookem: every drop ends on a CHOPPER roll build/fill pair, not the ordinary break re-edit.
+        let bookem = &demos[9];
+        assert_eq!(bookem.name, "Bookem");
+        for (roll_bar, fill_bar) in [(46u32, 47u32), (78, 79), (134, 135)] {
+            for (bar, allowed) in [(roll_bar, &[12usize, 14][..]), (fill_bar, &[7usize][..])] {
+                let (slot, pattern) = pattern_at(bookem, 1, bar);
+                assert!(
+                    allowed.contains(&slot),
+                    "Bookem drop-ending bar {bar} plays slot {slot}, not a roll build or tight fill"
+                );
+                assert!(
+                    pattern.note_count() <= 12,
+                    "Bookem drop-ending bar {bar} is the full break, not a fill"
+                );
+            }
+        }
+
+        // Tabla Trance: every drop ends on a dense dayan roll fill and a CHOPPER roll build/fill.
+        let tabla = &demos[10];
+        assert_eq!(tabla.name, "Tabla Trance");
+        for (roll_bar, fill_bar) in [(46u32, 47u32), (78, 79), (118, 119)] {
+            for (bar, allowed) in [(roll_bar, &[13usize][..]), (fill_bar, &[7usize][..])] {
+                let (slot, pattern) = pattern_at(tabla, 2, bar);
+                assert!(
+                    allowed.contains(&slot),
+                    "Tabla Trance drop-ending bar {bar} plays dayan slot {slot}, not a roll fill"
+                );
+                assert!(
+                    pattern.note_count() >= 11,
+                    "Tabla Trance drop-ending bar {bar} has no dense tabla roll"
+                );
+            }
+            for bar in [roll_bar, fill_bar] {
+                let (slot, pattern) = pattern_at(tabla, 6, bar);
+                assert!(
+                    matches!(slot, 7 | 12),
+                    "Tabla Trance drop-ending bar {bar} plays break slot {slot}, not a roll build or fill"
+                );
+                assert!(
+                    pattern.note_count() <= 12,
+                    "Tabla Trance drop-ending bar {bar} is the full break, not a fill"
+                );
+            }
+        }
+
+        // Italo Rave: every drop ends on a tom push, snare roll or turnaround with extra percussion.
+        let rave = &demos[11];
+        assert_eq!(rave.name, "Italo Rave");
+        for bar in [46u32, 47, 86, 87, 118, 119] {
+            let (slot, pattern) = pattern_at(rave, 1, bar);
+            assert!(
+                matches!(slot, 7 | 10 | 11),
+                "Italo Rave drop-ending bar {bar} plays slot {slot}, not a fill or turnaround"
+            );
+            assert!(
+                has_drum(&pattern, &fill_drums),
+                "Italo Rave drop-ending bar {bar} has no extra percussive activity"
+            );
+        }
+    }
 }
