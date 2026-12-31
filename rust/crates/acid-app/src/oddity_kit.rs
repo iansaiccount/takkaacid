@@ -567,24 +567,6 @@ fn shaker() -> Vec<f32> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use acid_core::analysis::rms;
-
-    /// The share of a voice's RMS above `hz`, using the same gentle two-pole high-pass the kit tests use.
-    fn share_above(samples: &[f32], hz: f32) -> f32 {
-        let rc = 1.0 / (std::f32::consts::TAU * hz);
-        let a = rc / (rc + 1.0 / RATE);
-        let mut filtered = samples.to_vec();
-        for _ in 0..2 {
-            let (mut previous_in, mut previous_out) = (0.0, 0.0);
-            for value in &mut filtered {
-                let input = *value;
-                previous_out = a * (previous_out + input - previous_in);
-                previous_in = input;
-                *value = previous_out;
-            }
-        }
-        rms(&filtered) / rms(samples)
-    }
 
     #[test]
     fn sixteen_voices_are_nonempty_bounded_and_audible() {
@@ -642,17 +624,5 @@ mod tests {
                 "{drum:?} ends at {last}, which would click",
             );
         }
-    }
-
-    #[test]
-    fn the_oddity_kick_is_audible_above_the_sub_bass() {
-        let rendered = voices();
-        let kick = &rendered[Drum::Kick.index()];
-        let share = share_above(kick, 200.0);
-        assert!(
-            share >= 0.10,
-            "the kick keeps only {:.1}% of its level above 200 Hz",
-            share * 100.0
-        );
     }
 }

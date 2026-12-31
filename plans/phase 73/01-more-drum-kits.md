@@ -646,7 +646,7 @@ git commit -m "docs(guide): document the fifteen factory drum kits"
   records the retake, recipe and no crop. The app, `Xvfb :730` were killed by exact PID and `pgrep -x takka-acid` and
   `pgrep -a Xvfb` printed nothing. `./docs/guide/check.sh` passed; gates from `rust/` all green: nextest 3432 passed /
   1 skipped, clippy clean, `cargo fmt --check` clean. Committed as `docs(guide): document the fifteen factory drum kits`.
-- Review — PR reviewer findings applied in one fix commit. P1: `oddity_kit::finish`'s fade-out ramp was reversed
+- Review 1 — first (read-only, file-level) PR review found two P1 + P2s, all fixed in commit 667c7cbe. P1: `oddity_kit::finish`'s fade-out ramp was reversed
   (`0.5 + 0.5*cos(pi*t)` while iterating back from the last sample), leaving the tail at full level instead of decaying to
   zero; changed to `0.5 - 0.5*cos(pi*t)`, added the unit test `every_voice_starts_and_ends_near_zero` (first and last
   sample within 0.01 of zero for all sixteen voices), regenerated all 16 `kits/oddity/*.wav` via the example (5 files
@@ -665,3 +665,17 @@ git commit -m "docs(guide): document the fifteen factory drum kits"
   file/cache calls the automated lens checker flagged (no generated-output change). Gates: `cargo nextest run --workspace`
   3433 passed / 1 skipped, clippy clean, `cargo fmt --check` clean, `./docs/guide/check.sh` ok. Committed as one fix
   commit on `phase-73-drum-kits`.
+- Review 2 — second PR review, against `.superpowers/review/phase-73.diff`, found no P0/P1 and only P2 notes.
+  Addressed here: removed the duplicated `share_above` helper and its unit assertion from `oddity_kit.rs` so the
+  kick-above-200 Hz measurement lives in one place (`every_factory_kick_is_audible_above_the_sub_bass` in
+  `tests/kits.rs`, which covers all factory kits including Oddity); corrected Oddity provenance wording in
+  `refresh.py` `NATIVE_KITS` to say the voices are synthesised by `src/oddity_kit.rs` and written by
+  `examples/oddity_kit.rs`, regenerated `CREDITS.md` with `refresh.py` from the repo root (fetched WAVs unchanged),
+  and updated the matching prose/pins in `docs/guide/src/22-the-drum-machine.md` and `docs/guide/check.sh`.
+  Report-only rulings recorded without code change: the pinned 15-kit count is the approved-roster contract (a
+  deliberate count pin whose failure message explains it); `refresh.py`'s curl/zip calls fail loudly as tracebacks
+  per the script's existing style (acceptable for a developer script); `docs/guide/src/02-install.md` was an
+  out-of-Files truthfulness edit disclosed in Progress; the 2 LSB native tolerance was not measured on another
+  architecture; and the existing `808`/`909`/`acoustic` byte identity is a one-time `git diff --exit-code` gate from
+  the refresh plan, not a permanent test. Gates: `cargo nextest run --workspace` 3432 passed / 1 skipped, clippy
+  clean, `cargo fmt --check` clean, `./docs/guide/check.sh` ok.
