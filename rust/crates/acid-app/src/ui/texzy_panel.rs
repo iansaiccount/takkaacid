@@ -292,6 +292,9 @@ pub fn patch_card(
         crate::patch::PatchAnswer::Play { bank, name } => {
             CardAnswer::Play(texzy_banks::TexzyVoice { bank, name })
         }
+        crate::patch::PatchAnswer::Edit { .. } => {
+            unreachable!("the TEXZY card passes no editable rows")
+        }
         crate::patch::PatchAnswer::Import => CardAnswer::ImportSysex,
     })
 }

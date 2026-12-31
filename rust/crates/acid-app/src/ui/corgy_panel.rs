@@ -591,6 +591,9 @@ pub fn patch_card(
         crate::patch::PatchAnswer::Play { bank, name } => {
             CardAnswer::Play(corgy_banks::CorgyVoice { bank, name })
         }
+        crate::patch::PatchAnswer::Edit { .. } => {
+            unreachable!("the CORGY card passes no editable rows")
+        }
         crate::patch::PatchAnswer::Import => CardAnswer::ImportSysex,
     })
 }

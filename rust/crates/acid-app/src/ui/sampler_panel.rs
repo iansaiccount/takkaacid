@@ -32,6 +32,8 @@ use super::{
     row_perform, sample_stretch, stepper, text, theme, tips, transport,
 };
 
+use super::patch_card::paint_pencil;
+pub use super::patch_card::pencil_rect;
 use super::randomise::Rng;
 
 /// The `ZONE` selector's stable interaction/focus id.
@@ -1163,42 +1165,6 @@ pub fn card_rows_with_filter(area: Rect, s: f32, filter: bool) -> CardRows {
     }
 }
 
-/// The pencil's hit rect at the right edge of an owned patch row.
-pub fn pencil_rect(row: Rect, s: f32) -> Rect {
-    let size = (row.height() * 0.62).max(6.0);
-    let inset = (6.0 * s).min(row.width() * 0.2);
-    Rect::from_center_size(
-        egui::pos2(row.right() - inset - size / 2.0, row.center().y),
-        egui::vec2(size, size),
-    )
-}
-
-/// A small pencil, drawn with egui shapes and never a glyph: a diagonal body, a triangular tip and an eraser cap.
-fn paint_pencil(painter: &egui::Painter, rect: Rect, s: f32, p: &theme::Palette) {
-    let a = egui::pos2(
-        rect.left() + rect.width() * 0.18,
-        rect.bottom() - rect.height() * 0.18,
-    );
-    let b = egui::pos2(
-        rect.right() - rect.width() * 0.28,
-        rect.top() + rect.height() * 0.28,
-    );
-    let direction = (b - a).normalized();
-    let side = egui::vec2(-direction.y, direction.x) * (rect.width() * 0.14);
-    let stroke = egui::Stroke::new((1.5 * s).max(1.0), p.silkscreen);
-    painter.add(eframe::egui::Shape::line_segment([a, b], stroke));
-    let tip = b + direction * (rect.width() * 0.22);
-    painter.add(eframe::egui::Shape::convex_polygon(
-        vec![b - side, b + side, tip],
-        p.silkscreen,
-        egui::Stroke::NONE,
-    ));
-    painter.add(eframe::egui::Shape::line_segment(
-        [a - side, a + side],
-        stroke,
-    ));
-}
-
 /// How many pages a list of `total` rows needs in a window of `fits` rows.
 pub fn page_count(total: usize, fits: usize) -> usize {
     if fits == 0 {
@@ -1492,7 +1458,13 @@ fn first_sounding_zone(patch: &acid_core::sampler::Patch) -> Option<Arc<[f32]>> 
 }
 
 /// A small pair of headphones, drawn with egui shapes and never a glyph: an arched band and two ear cups.
-fn paint_headphones(painter: &egui::Painter, rect: Rect, s: f32, lit: bool, p: &theme::Palette) {
+pub(super) fn paint_headphones(
+    painter: &egui::Painter,
+    rect: Rect,
+    s: f32,
+    lit: bool,
+    p: &theme::Palette,
+) {
     theme::key_face(painter, rect, transport::key_scale(rect), lit, p);
     let ink = if lit { p.lit_ink } else { p.silkscreen };
     let inset = rect.width() * 0.24;

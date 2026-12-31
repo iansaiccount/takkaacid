@@ -79,6 +79,9 @@ pub fn patch_card(
     );
     answer.map(|answer| match answer {
         crate::patch::PatchAnswer::Play { bank, name } => CardAnswer::Play { bank, name },
+        crate::patch::PatchAnswer::Edit { .. } => {
+            unreachable!("the break picker passes no editable rows")
+        }
         crate::patch::PatchAnswer::Import => CardAnswer::Import,
     })
 }

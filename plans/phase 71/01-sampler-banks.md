@@ -668,3 +668,11 @@ git commit -m "docs: document sampler banks and retake the sampler card screensh
   import-key geometry trade-off. Resolved in the design: sampler first bank key is `"sampler"`, factory-first shadowing
   is the documented ruling with no migration, and the sampler uses a 176 px import key via the shared card extras while
   other synths keep 108 px.
+- Task 1: `PatchAnswer::Edit`, `PatchCardExtras`, `patch_card_extras`, width-aware `import_rect_for`, `preview_rect`,
+  and moved `pencil_rect`/`paint_pencil` into `ui::patch_card` with the `sampler_panel` re-export kept; `patch_card`
+  still forwards default extras so other adapters and ids are unchanged. Added inline geometry and headless click tests
+  in `ui::patch_card`; the plan's 6 px gap assertion had its sign inverted (`preview.right() - wide.left() + -6.0`),
+  so the test asserts the positive gap (`+ 6.0`). Added explicit `Edit` match arms to the six non-sampler adapters
+  (unreachable, since they pass no editable predicate) so the new enum variant compiles. Gates: `cargo nextest run
+  --workspace` (3351 passed), `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check` all
+  passed. Commit: `feat(ui): shared patch card extras for sampler pencil and audition`.

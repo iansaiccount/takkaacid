@@ -13,6 +13,8 @@ pub struct PatchBank {
 pub enum PatchAnswer {
     /// Play the named voice from the named bank.
     Play { bank: String, name: String },
+    /// Edit the named voice from the named bank, through the pencil on an owned row.
+    Edit { bank: String, name: String },
     /// Open the synth's own import path.
     Import,
 }

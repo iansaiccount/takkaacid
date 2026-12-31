@@ -282,6 +282,9 @@ pub fn patch_card(
         crate::patch::PatchAnswer::Play { bank, name } => {
             CardAnswer::Play(fm_banks::FmVoice { bank, name })
         }
+        crate::patch::PatchAnswer::Edit { .. } => {
+            unreachable!("the FM card passes no editable rows")
+        }
         crate::patch::PatchAnswer::Import => CardAnswer::ImportSysex,
     })
 }
