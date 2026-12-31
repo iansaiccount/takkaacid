@@ -253,4 +253,35 @@ unchanged.
     fill assertions to both arrangement tests. `cd rust && cargo nextest run -p acid-app` 2510 passed (1 skipped),
     including the full-length `demo_levels` render tests for Bookem and Tabla Trance; `cargo clippy --workspace
     --all-targets -- -D warnings` green; `cargo fmt --check` green; `./docs/guide/check.sh` ok.
-- [ ] Plan written; implementation pending (Tasks 3-4 remaining).
+- [x] **Task 3 — Stay, Canon in D, Bristol Rain, Velvet Soul, Made to Love.** Reworked all five songs to the
+  effect-led, volume-restrained design without touching patches, kits, keys, progressions, device kinds, effect routing/launch
+  values or arrangement lengths.
+  - Stay: Master lane now `0.80..=0.94` (range `0.14`) with both builds still lifting master and bass Drive TONE; the
+    drum Volume lane (`0.50..0.94`) and all other track Volume lanes removed. Bass Drive DRIVE/TONE + Compressor ratio +
+    FX send; drums Compressor THRESH/RELEASE + reverb send wash; clav Phaser RATE/DEPTH/FDBK + reverb send; Rhodes Chorus
+    RATE/TONE + reverb send; horns Chorus RATE/DEPTH + Cutoff/Resonance + both global sends; rack reverb SIZE/DAMP/PRE-DLY
+    and delay FDBK/TONE sweeps. Clip envelopes (drum ratio, Rhodes depth) widened to `>= 0.20` and unshadowed.
+  - Canon in D: Master `0.80..=0.95` (range `0.15`), preserving the climax/cadence and counterpoint arc checks. Removed all
+    track Volume lanes in favour of chorus RATE/TONE, reverb/delay sends, horn delay TONE and cello compressor
+    THRESH/RELEASE/Decay; shared Cutoff/Resonance kept on the Texzy horns and Sampler cello only. All five clip envelopes
+    widened (`>= 0.20`) and unshadowed, with the one-per-machine count kept. Rack reverb SIZE/DAMP + delay
+    FDBK/TONE sweeps added.
+  - Bristol Rain: Master `0.80..=0.95` (range `0.15`) with the chorus/bridge/ending checks and 64->71 build rise on
+    Master and both Cutoff lanes intact. Removed all track Volume lanes. Break and bass carry widened Cutoff/Resonance/EnvMod
+    plus compressor/drive motion and reverb send wash; keys/strings chorus RATE/TONE + sends; lead delay FDBK + both sends;
+    rack reverb SIZE/DAMP + delay FDBK/TONE. All five clip envelopes widened (`>= 0.20`) and unshadowed.
+  - Velvet Soul: Master `0.80..=0.94` (range `0.14`) with the chorus/bridge/build/ending checks intact. Drum Volume lane
+    removed (compressor THRESH/RELEASE + reverb wash instead); strings and horns keep gentle `<= 0.12` Volume trims to
+    satisfy the pinned breakdown/build tests, while bass, keys, clav and horn lanes move through drive/compressor, chorus
+    depth/tone, phaser RATE/FDBK, sends and global sends; horns keep Cutoff/Resonance. Rack reverb SIZE/DAMP + delay
+    FDBK/TONE sweeps; all six clip envelopes widened (`>= 0.20`) and unshadowed.
+  - Made to Love: Master `0.80..=0.95` (range `0.15`) preserving the intro/chorus/verse-2/break/build/ending checks.
+    Drum Volume lane removed (compressor + reverb wash); horns and strings keep gentle `<= 0.12` Volume trims for the pinned
+    break/build tests, with horns Cutoff/Resonance and chorus/phaser/drive/compressor + send motion across the other tracks.
+    Rack reverb SIZE/DAMP + delay FDBK/TONE sweeps; all six clip envelopes widened (`>= 0.20`) and unshadowed.
+  - Tests: updated all five `*_automation_and_clip_envelopes_are_valid` tests with the new effect-led targets, master-range,
+    volume-trim, rack-sweep, shared-tone-device and clip-envelope span checks; added the no-drum-Volume assertions for Stay,
+    Bristol Rain, Velvet Soul and Made to Love. `cd rust && cargo nextest run -p acid-app` 2510 passed (1 skipped),
+    including all five full-length `demo_levels` render/audibility tests; `cargo clippy --workspace --all-targets -- -D
+    warnings` green; `cargo fmt --check` green; `./docs/guide/check.sh` ok. Long test log at `/tmp/task3_nextest.log`.
+- [ ] Plan written; implementation pending (Task 4 remaining).
