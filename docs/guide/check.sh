@@ -33,7 +33,7 @@ done
 
 # 4. the facts that must not drift (phase 2's rack, card, colour and clipboard; the themes' source and its credit; phase 3's
 #    deck, pause, transpose row, banks and copy/paste; phase 4's drum machine, the playhead on both faces, and
-#    the drum banks its demos carry)
+#    the drum banks each demo's Drums device carries)
 # Every negative guard reads the book with its line breaks flattened to spaces, because a sentence a page wraps is still the
 # sentence it was: page 12 once printed `NAMES AND EXTRA DEVICES ARE NOT` and then `SAVED YET`, and a line-based guard for that
 # phrase stayed green while the app had stopped printing it. `gone` is the one negative guard; `gone_re` is the same for a
@@ -145,7 +145,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             '`KIT`' '`MY KITS`' 'Acoustic' \
             'the whole repair' \
             'the next play carries on from there' 'tape deck' 'writes as you go' 'DRUMS' \
-            'drum bank' 'KICK' '`FLT`' 'drum machine' 'General MIDI percussion' \
+            'KICK' '`FLT`' 'drum machine' 'General MIDI percussion' \
             'walk it up and down the grid' 'strikes the selected voice' \
             'move the selected step' 'writes the selected voice into it' \
             '`l`, `b` and `p`' '`H` on `HIT`' 'tooltip names the `l`, `b` and `p` keys' 'stopped or running' \
@@ -235,7 +235,6 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'MIDI DELAY' 'CHORD' 'ARPEGGIATOR' 'TYPE' 'SPREAD' 'STRUM' 'OCTAVES' 'HOLD' \
             'MIDI effects live in track slots only' 'Step entry and recording write the dry note you played' \
             '`ON` key is its bypass' 'Stopping or pausing flushes' 'A MIDI slot has no audio send' \
-            'the tempo the session already has' \
             'is not a WAV, MP3, FLAC, OGG or M4A file this build can read' \
             'E-MU Xboard25' 'Korg nanoKONTROL2' 'Akai MPK mini' 'Akai APC40 Mk1' 'Akai APC40 Mk2' \
             'Traktor Kontrol F1' 'GENERIC 8K/8P' \
@@ -1199,13 +1198,14 @@ gone 'CEAZY controls are learnable' "the guide claims CEAZY controls are learnab
 gone 'CEAZY-specific controls are learnable' "the guide claims CEAZY-specific controls are learnable"
 
 # Phase 64: the CORGY is the eleventh device kind — an M1-inspired PCM workstation voice with two oscillators,
-# single 16 / double 8 voices, a non-resonant VDF, 6-stage EGs, pitch/VDF MGs, a self-authored TakkaCorgy 32-program
+# single 16 / double 8 voices, a non-resonant VDF, 6-stage EGs, pitch/VDF MGs, a self-authored TakkaCorgy 41-program
 # bank and a hybrid self-authored + CC0 sample bank (CREDITS, no Korg ROM/factory data), and M1 program SysEx import
 # (0x40/0x4C/0x50, 7-in-8 packing, unique fallback names). The chord-face count moved from six to seven, MIDI learn
 # for the Corgy-specific controls is deferred, save version 58 carries its bank and voice, and the gone guards keep
 # the retired six-face, ten-kind, learnable and Korg-factory claims out.
 for corgy in '`CORGY`' 'eleventh kind of device' '`CORGY INIT`' '`CORGY PATCH`' '`TakkaCorgy`' \
-             '`HOUSE ORG`' '`PIANO STAB`' '`STARFIELD`' '32-program starter bank' \
+             '`HOUSE ORG`' '`PIANO STAB`' '`STARFIELD`' '`SITAR`' '`TABLA BAY`' '`TABLA DAY`' '`TANPURA`' \
+             '`RAVE PIANO`' '`SOLO PIANO`' '`TRIP KEYS`' '`SOUL KEYS`' '`MOTOWN`' '41-program starter bank' \
              '`CUTOFF`' '`VDF EG`' '`KEY TRACK`' '`VEL SENS`' '`P MG INT`' '`V MG INT`' '`MODE`' \
              '`SINGLE`' '`DOUBLE`' 'sixteen voices' 'eight voices' \
              '`ADSR`' '`ATTACK`' '`DECAY`' '`SUSTAIN`' '`RELEASE`' \
@@ -1242,6 +1242,8 @@ grep -qF '[`38-the-corgy`](38-the-corgy.md) the eleventh' src/18-a-rack-of-devic
 }
 grep -qF "**The CORGY's face.**" src/20-reference.md || { echo "page 20 lost the CORGY face"; exit 1; }
 grep -qF '`CORGY` is the eleventh kind' src/20-reference.md || { echo "page 20 does not call CORGY the eleventh kind"; exit 1; }
+grep -qF -- '`SITAR`, `TABLA BAY`, `TABLA DAY` and `TANPURA`' <(tr '\n' ' ' < src/20-reference.md) || { echo "page 20 does not list the four Indian CORGY voices"; exit 1; }
+grep -qF -- '`RAVE PIANO`, `SOLO PIANO`, `TRIP KEYS`, `SOUL KEYS` and `MOTOWN`' <(tr '\n' ' ' < src/20-reference.md) || { echo "page 20 does not list the five new CORGY voices"; exit 1; }
 grep -qF '`corgy/<name>.json`' src/20-reference.md || { echo "page 20 files table omits corgy banks"; exit 1; }
 grep -qF '`corgy/`' src/02-install.md || { echo "page 2 omits the corgy bank folder"; exit 1; }
 gone_re 'ten kinds' "the guide counts the device kinds short again"
@@ -1253,6 +1255,10 @@ gone 'bundles Korg ROM samples' "the guide says Korg ROM samples are bundled"
 gone 'ships Korg ROM samples' "the guide says Korg ROM samples are shipped"
 gone 'includes Korg ROM samples' "the guide says Korg ROM samples are included"
 gone 'a Korg factory bank ships' "the guide says a Korg factory bank ships"
+gone '32-program starter bank' "the guide still calls the CORGY a 32-program starter bank"
+gone 'self-authored 32 programs' "page 20 still counts 32 CORGY programs"
+gone '36-program starter bank' "the guide still calls the CORGY a 36-program starter bank"
+gone 'self-authored 36 programs' "page 20 still counts 36 CORGY programs"
 gone 'CORGY dials are learnable' "the guide claims CORGY dials are learnable"
 gone 'CORGY keys are learnable' "the guide claims CORGY keys are learnable"
 gone 'CORGY controls are learnable' "the guide claims CORGY controls are learnable"
@@ -1333,4 +1339,240 @@ for fact in \
 done
 gone 'song timeline' "the guide calls the timeline view the song timeline"
 gone_re 'Song face|song face|song view|Song view' "the guide calls the timeline view the song face or song view"
+# Phase 69: all sixteen demos are full-rack arranged songs — the seven original rows converted into arranged songs —
+# and the BANKS card has a PREV/NEXT pager while the shared patch/break card carries a search filter. The guide must
+# keep naming all sixteen and all nine newer arranged songs, describing each of the seven converted songs' tempo, bar
+# count, key/chords, devices/presets/kits and structure as well as the newer nine's tempo/bar count/devices/duration,
+# the whole-rack loads from every face, the simple single-303 first-run starter, and the browser controls; the gone
+# guards keep the retired seven-, eight-, nine-, ten- and eleven-demo counts, sketch/drum-bank wording and old
+# first-run-Slow-Acid and full-song-exception wording out.
+for fact in \
+  'sixteen demo songs to start from' \
+  'all sixteen are full-rack arranged songs' \
+  'A first run and `NEW` open a simple single-303 starter line named `New song`' \
+  'a simple single-303 starter line' \
+  'It is not a demo rack' \
+  'The single-303 starter line' \
+  'the one a first run opens on, named `New song`' \
+  'The starter plays it at 130 BPM with no swing' \
+  'then the sixteen demos' \
+  'the sixteen that ship inside the app' \
+  'Feeling Love' \
+  'Stay' \
+  'Bookem' \
+  'Tabla Trance' \
+  'Italo Rave' \
+  'Canon in D' \
+  'Bristol Rain' \
+  'Velvet Soul' \
+  'Made to Love' \
+  'All sixteen are full-rack arranged songs' \
+  'their original line and fill as their first 303' \
+  'their original eight drum grooves as their Drums device' \
+  'Slow Acid** is a five-device, 128-bar acid song at 118 BPM in A minor over `Am9 | Fmaj7 | Dm9 | Em7`' \
+  'about four minutes twenty seconds' \
+  'ACID ECHO' \
+  'AMBIENT PAD' \
+  'ROUND PAD' \
+  'ELECTRIC KEYS' \
+  'RHODES EP' \
+  'SLOW DRUMS' \
+  'Hard Techno Acid** is a six-device, 128-bar song at 142 BPM in E Phrygian over `Em7 | Fmaj7 | Cmaj7 | Dm9`' \
+  'about three minutes thirty-six seconds' \
+  'huge breakdown/build' \
+  'massive drop return' \
+  'ACID SCREAM' \
+  'TECHNO DRUMS' \
+  'DARK ORGAN' \
+  'FULL ORGAN' \
+  'DARK PAD' \
+  'DARK CHOIR' \
+  'SUB BASS' \
+  'Blues** is a six-device, 96-bar song at 92 BPM with swing `0.35`' \
+  'a 12-bar blues in A over `A7 | D9 | A7 | A7 | D9 | D9 | A7 | A7 | E7 | D9 | A7 | E7`' \
+  'about four minutes ten seconds' \
+  'harmonica solo' \
+  'guitar solo' \
+  'harp–guitar trade' \
+  'HARMONICA' \
+  'vrc2b' \
+  'vrc1a2' \
+  'Elec.Guit' \
+  'UPRIGHT BASS' \
+  'FRETLESS' \
+  'BLUES DRUMS' \
+  'Acoustic' \
+  'BLUES ORGAN' \
+  'SOFT ORGAN' \
+  'Rock** is a six-device, 136-bar song at 126 BPM in E minor over verse `Em | G | C | D`' \
+  'pre-chorus `Am | C | D | B7`' \
+  'chorus `G | D | Em | C`' \
+  'solo/bridge `Am | Em | C | D`' \
+  'about four minutes nineteen seconds' \
+  'guitar solo 16' \
+  'bridge 8' \
+  'RHYTHM GUITAR' \
+  'LEAD GUITAR' \
+  'Comp.Lead' \
+  'ROCK DRUMS' \
+  'ROCK ORGAN' \
+  'WARM ORGAN' \
+  'ROCK KEYS' \
+  'SOLO PIANO' \
+  'Funk** is a six-device, 112-bar song at 104 BPM with swing `0.12` in E Dorian over `Em9 | A13 | Dmaj9 | B7#9`' \
+  'about four minutes eighteen seconds' \
+  'clav/synth solo' \
+  'FUNK BASS' \
+  'SLAP BASS' \
+  'FUNK DRUMS' \
+  'CLAVINET' \
+  'CLAV KEYS' \
+  'RHODES' \
+  'HORNS' \
+  'BRASS STAB' \
+  'Acid Jazz** is a six-device, 112-bar song at 140 BPM with every device and pattern on the `1/8T` triplet grid' \
+  'the 8-bar jazz form `Am9 | D13 | Gmaj9 | Cmaj9 | Fmaj7 | Bm7b5 | E7b9 | Am9`' \
+  'about three minutes twelve seconds' \
+  'sax solo 16' \
+  'piano solo 16' \
+  'JAZZ ACID' \
+  'JAZZ PIANO' \
+  'TENOR SAX' \
+  'JAZZ BASS' \
+  'JAZZ DRUMS' \
+  'VIBES' \
+  'Fast Acid** is a six-device, 160-bar song at 152 BPM with every device and pattern on the `1/32` grid' \
+  'about four minutes thirteen seconds' \
+  '32-bar layered final drop' \
+  'FAST COUNTER' \
+  'TRANCE STABS' \
+  'DIGI PLUCK' \
+  'TRANCE PAD' \
+  'PULSE PAD' \
+  'TRANCE ORGAN' \
+  'Every demo row loads its whole rack, effects, patterns, timeline, automation and clip envelopes as an unsaved' \
+  'pick any of the sixteen on any face, including a drum machine and a `PolySampler`' \
+  'Every demo row loads its whole rack and timeline as an unsaved `New song` from this face too' \
+  'so every demo row loads its whole rack, effects, sixteen one-bar patterns per device' \
+  'five devices' \
+  'six devices' \
+  'sixteen one-bar patterns' \
+  '160-bar full-length timeline' \
+  '128-bar full-length timeline' \
+  '112-bar full-length timeline' \
+  '96-bar full-length timeline' \
+  '64-bar full-length timeline' \
+  'about five minutes' \
+  'Cm7-Fm7-Bb7-Eb progression' \
+  'about three minutes forty-one seconds' \
+  'about three minutes fifty-three seconds' \
+  'about three minutes fifty-six seconds' \
+  'about three minutes thirty-three seconds' \
+  'about four minutes thirty-four seconds' \
+  'about three minutes thirty-nine seconds' \
+  'about three minutes thirty-seven seconds' \
+  'a 174 BPM atmospheric drum and bass song with five devices — a CHOPPER on the factory `dnb-174` break' \
+  'a 132 BPM Indian-fusion song with six devices — the CORGY `TABLA BAY`, `TABLA DAY`, `SITAR` and `TANPURA` presets, TEXZY sub bass and a CHOPPER on the factory `indian-slope` break' \
+  'a 130 BPM early-90s Italo piano house song with six devices — a 909 drum kit, the CORGY `RAVE PIANO` voice, TEXZY `ITALO BASS` pick bass, JUNIOR `ITALO STRINGS` string pad, CEAZY `RAVE ORGAN` and CEAZY `ITALO LEAD`' \
+  'a public-domain orchestration of Johann Pachelbel' \
+  'at 72 BPM with five devices — CORGY `SOLO PIANO`, JUNIOR `VIOLINS`, CORGY `STRINGS`, TEXZY `HORNS` and SAMPLER `CELLO`' \
+  'an 84 BPM trip-hop song in the spirit of Portishead and Massive Attack with five devices — a CHOPPER on the factory `boom-bap-86` break, TEXZY `DARK BASS`, CORGY `TRIP KEYS`, JUNIOR `DARK STRINGS` and CEAZY `EERIE LEAD`' \
+  'a 105 BPM smooth soul song in the spirit of Marvin Gaye' \
+  'with six devices — DRUMS `SOUL DRUMS` on the `Acoustic` kit, JUNIOR `SOUL BASS`, CORGY `SOUL KEYS`, JUNIOR `SOUL STRINGS`, CEAZY `CLAVINET` and TEXZY `HORNS`' \
+  'a 124 BPM upbeat Motown song in the spirit of Stevie Wonder' \
+  'with six devices — DRUMS `MOTOWN DRUMS` on the `Acoustic` kit, JUNIOR `MOTOWN BASS`, CORGY `MOTOWN`, CEAZY `MOTOWN CLAV`, TEXZY `MOTOWN HORNS` and JUNIOR `MOTOWN STRINGS`' \
+  '`PUNCH BASS`' \
+  'in A minor' \
+  'in A major' \
+  'in D minor' \
+  'in Eb major' \
+  'in D major' \
+  '174 BPM atmospheric drum and bass song' \
+  '132 BPM Indian-fusion song' \
+  'dnb-174' \
+  'indian-slope' \
+  'boom-bap-86' \
+  '909 drum kit' \
+  'about three minutes forty-two seconds' \
+  '104 BPM in B Dorian' \
+  'funk bass, funky drums, clavinet, Rhodes and horn section' \
+  'the same sixteen demo names' \
+  'self-authored 41-program starter bank' \
+  '`RAVE PIANO`' \
+  '`SOLO PIANO`' \
+  '`TRIP KEYS`' \
+  '`SOUL KEYS`' \
+  '`MOTOWN`' \
+  '17 rows fit at the design size' \
+  'A pager row under the band holds `PREV` and `NEXT` with a `PAGE n / m` readout' \
+  'sixteen one-bar patterns per device in `A1` to `B8`' \
+  'The seven original songs keep their original line and fill as `A1`–`A8` and add `B1`–`B8`' \
+  'The pager row under the band holds `PREV` and `NEXT` with a `PAGE n / m` readout' \
+  'dimmed and inert where there is no page in' \
+  'the shared `search` filter row above the selected bank' \
+  'The shared synth and break patch cards add a `search` filter row' \
+  'the genre titles in the menu' \
+  'the `SAMPLER` and `POLYSAMPLER` `PATCH` cards keep their own layout without one' \
+  'a one-page list reads `PAGE 1 / 1` with both keys inert' \
+  'A change of chip or search puts the list back on page 1' \
+  'a pager row with `PREV`, `NEXT` and a `PAGE n / m` readout' \
+  'a `search` filter field beneath the title' \
+  'narrows the selected bank' \
+  'bank-menu titles, case-insensitively' \
+  'Paging counts the filtered rows' \
+  '`NOTHING MATCHES` is drawn in the voice area and in the bank menu' \
+  'CHOPPER' \
+  'BREAK BANKS' \
+  'keeps its own layout and has no filter row' \
+  'carries a `search` filter field above its voice list and bank menu' \
+  'filter field sits between the title row and the voice list' \
+  'filtered rows' \
+  '`NOTHING MATCHES` is drawn in the voice area or in the bank menu' \
+  'the `SAMPLER` and `POLYSAMPLER` `PATCH` card keeps its own layout without one'; do
+  grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
+done
+gone 'seven demo' "the guide still counts seven demos"
+gone 'the seven that ship' "the guide still counts seven demos"
+gone 'same seven rows' "the guide still counts seven demos"
+gone 'sixteen-bar timeline' "the guide still calls Feeling Love a sixteen-bar song"
+gone 'eight demo songs to start from' "the guide still counts eight demo songs"
+gone 'then the eight demos' "the guide still counts eight demos"
+gone 'the eight that ship' "the guide still counts eight demos"
+gone 'same eight rows' "the guide still counts eight demo rows"
+gone 'same eight demo names' "the guide still counts eight demo names"
+gone 'nine demo' "the guide still counts nine demos"
+gone 'then the nine demos' "the guide still counts nine demos"
+gone 'the nine that ship' "the guide still counts nine demos"
+gone 'same nine rows' "the guide still counts nine demo rows"
+gone 'same nine demo names' "the guide still counts nine demo names"
+gone 'one of the nine' "the guide still counts nine demos"
+gone 'ten demo' "the guide still counts ten demos"
+gone 'then the ten demos' "the guide still counts ten demos"
+gone 'the ten that ship' "the guide still counts ten demos"
+gone 'same ten rows' "the guide still counts ten demo rows"
+gone 'same ten demo names' "the guide still counts ten demo names"
+gone 'one of the ten' "the guide still counts ten demos"
+gone 'eleven demo' "the guide still counts eleven demos"
+gone 'then the eleven demos' "the guide still counts eleven demos"
+gone 'the eleven that ship' "the guide still counts eleven demos"
+gone 'same eleven rows' "the guide still counts eleven demo rows"
+gone 'same eleven demo names' "the guide still counts eleven demo names"
+gone 'one of the eleven' "the guide still counts eleven demos"
+gone 'pick any of the four' "the guide counts only four full-rack songs"
+gone 'on any face except a drum machine' "the guide says full-song demos cannot load on a drum machine"
+gone 'the same sixteen rows' "the guide says all sixteen demo rows load as drum banks"
+gone 'Feeling Love, Stay, Bookem and Tabla Trance take the whole-rack path instead' "the guide lists only four full-rack songs"
+gone 'a 112 BPM upbeat Motown song' "the guide still gives Made to Love its old tempo"
+gone 'about three minutes twenty-six seconds' "the guide still gives Made to Love its old duration"
+gone 'seventeen rows' "the guide counts a stale seventeen rows"
+gone '`B1` onward are empty' "the guide says demo B slots are empty"
+gone_re 'sketch' "the guide still describes demos as sketches"
+gone 'drum bank' "the guide still describes a demo drum bank"
+gone 'A full-song row is the exception on that face too' "the guide keeps the old full-song exception wording"
+gone 'full-song demo row' "the guide keeps the old full-song demo row wording"
+gone 'take the whole-rack path instead' "the guide calls out a whole-rack exception"
+gone 'Slow Acid demo' "the guide still calls the first run the Slow Acid demo"
+gone_re 'first run[^.]{0,80}Slow Acid|Slow Acid[^.]{0,80}first run' "the guide says first run opens the Slow Acid demo"
+gone 'starts from the starter phrase' "the guide describes the retired starter phrase wording"
+gone 'Nineteen rows fit' "the guide gives the old band row count"
 echo "guide: ok"

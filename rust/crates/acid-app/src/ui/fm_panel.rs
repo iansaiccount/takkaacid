@@ -198,14 +198,12 @@ fn draw_heading(
     tips::hover(&response, state.help(), tips::Control::FmPatch);
     if clicked {
         state.put_cards_away();
-        state.patch_card.open = true;
-        state.patch_card.scroll = 0;
-        state.patch_card.bank_open = false;
-        state.patch_card.bank_scroll = 0;
-        state.patch_card.bank = shared
-            .fm_voice()
-            .map(|voice| voice.bank)
-            .unwrap_or_else(|| fm_banks::TAKKA_BANK.to_string());
+        state.patch_card.open_on(
+            shared
+                .fm_voice()
+                .map(|voice| voice.bank)
+                .unwrap_or_else(|| fm_banks::TAKKA_BANK.to_string()),
+        );
         state.patch_card.refresh = true;
     }
 }

@@ -351,15 +351,13 @@ fn draw_heading(
     tips::hover(&response, state.help(), tips::Control::JuniorPatch);
     if clicked {
         state.put_cards_away();
-        state.patch_card.open = true;
-        state.patch_card.scroll = 0;
-        state.patch_card.bank_open = false;
-        state.patch_card.bank_scroll = 0;
         // The default bank key and the `JUNIOR PATCH` card adapter live in `junior_banks`/`patch_card` above.
-        state.patch_card.bank = shared
-            .junior_voice()
-            .map(|voice| voice.bank)
-            .unwrap_or_else(|| junior_banks::JUNIOR_BANK.to_string());
+        state.patch_card.open_on(
+            shared
+                .junior_voice()
+                .map(|voice| voice.bank)
+                .unwrap_or_else(|| junior_banks::JUNIOR_BANK.to_string()),
+        );
         state.patch_card.refresh = true;
     }
 }

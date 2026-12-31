@@ -24,8 +24,10 @@ What you can judge here:
 - the attack is a pluck, not a flat drone, and the tone darkens as the note falls away (the filter envelope closing)
 - **STOP** is clean — no click, no stuck note — and **RUN** retriggers cleanly
 - a knob sweep, live: turn `CUT OFF` while a pattern runs and listen for zipper noise or a step
-- a demo from the card: its row applies to the machine the panel shows — the line onto a 303, the same demo's grooves onto a
-  drum machine — so with both in the rack it is the whole demo, and with one it is half of it
+- a demo from the card: all sixteen are full-rack arranged songs, and every row loads its whole rack, effects, patterns,
+  timeline and automation as an unsaved `New song` from any face, including a drum machine and the `PolySampler`; the
+  first seven keep their original line and fill as `A1`–`A8` and their original grooves as the Drums device's `A1`–`A8`
+- the first run and `NEW`: a simple single-303 starter line named `New song`, not a demo rack
 - a second device: the strip's `+` adds one, and the two play in time under one transport
 
 What this route still cannot give you is a fixed, repeatable take to compare against another: that is Route 2.
@@ -73,49 +75,112 @@ its neighbour, the filter is doing something you have not accounted for — that
 
 ## The demo songs, by ear
 
-Seven demos load from the card. Each is a line, a patch and its own eight drum patterns, and each arrives at its own
-tempo and shuffle — a demo left at another one's tempo is not the demo it is named after.
+Sixteen demos load from the card, and **all sixteen are full-rack arranged songs** — several devices, sixteen one-bar
+patterns per device, effects and mix, a full-length timeline, automation and clip envelopes — and every row loads its whole
+rack and timeline as an unsaved `New song`, selecting the `SONG` playback source. The seven original rows keep their original
+line and fill as their first 303's `A1`–`A8` and their original eight drum grooves as their Drums device's `A1`–`A8`, then
+grow into complete songs: **Slow Acid** is a five-device, 128-bar song at 118 BPM in A minor over `Am9 | Fmaj7 | Dm9 | Em7`
+(two 303s, JUNIOR `ROUND PAD`, CORGY `RHODES EP`, DRUMS `SLOW DRUMS` on the `909` kit; intro, groove, build, drop, breakdown,
+build, drop, bridge, final build, final drop and outro; about four minutes twenty seconds). **Hard Techno Acid** is a
+six-device, 128-bar song at 142 BPM in E Phrygian over `Em7 | Fmaj7 | Cmaj7 | Dm9` (two 303s, `909` `TECHNO DRUMS`, CEAZY
+`FULL ORGAN`, JUNIOR `DARK CHOIR`, TEXZY `SUB BASS`; intro, chug, build, drop, huge breakdown/build, massive drop return,
+groove/bridge, build, final drop and outro; about three minutes thirty-six seconds). **Blues** is a six-device, 96-bar song
+at 92 BPM with swing 0.35 over a 12-bar blues in A (`A7 | D9 | A7 | A7 | D9 | D9 | A7 | A7 | E7 | D9 | A7 | E7`): the original
+square 303 lead, FM `HARMONICA` (`vrc2b` `Harmonica`), FM `GUITAR` (`vrc1a2` `Elec.Guit`), CORGY `FRETLESS` upright bass,
+`Acoustic` `BLUES DRUMS` and CEAZY `SOFT ORGAN`; eight 12-bar choruses — intro, head, harmonica solo, guitar solo,
+organ-feature breakdown, harp–guitar trade, final head and outro/turnaround — about four minutes ten seconds. **Rock** is a
+six-device, 136-bar song at 126 BPM in E minor over verse `Em | G | C | D`, pre-chorus `Am | C | D | B7`, chorus `G | D | Em | C`
+and solo/bridge `Am | Em | C | D`: the original square root/fifth 303 bass, FM `Elec.Guit` rhythm guitar, FM `Comp.Lead` lead
+guitar, `Acoustic` `ROCK DRUMS`, JUNIOR `WARM ORGAN` and CORGY `SOLO PIANO`; intro, two verse/pre-chorus/chorus cycles, guitar
+solo 16, bridge 8, final chorus and outro, about four minutes nineteen seconds. **Funk** is a six-device, 112-bar song at 104
+BPM with swing 0.12 in E Dorian over `Em9 | A13 | Dmaj9 | B7#9`: the original ghost 303 line, CORGY `SLAP BASS`, `Acoustic`
+`FUNK DRUMS`, CEAZY `CLAV KEYS`, CORGY `RHODES EP` and CORGY `BRASS STAB`; intro groove, verse, hook, percussion breakdown,
+clav/synth solo, second verse, second hook, bridge/turnaround and final hook, about four minutes eighteen seconds. **Acid
+Jazz** is a six-device, 112-bar song at 140 BPM on the `1/8T` triplet grid with shuffle zero over the 8-bar form
+`Am9 | D13 | Gmaj9 | Cmaj9 | Fmaj7 | Bm7b5 | E7b9 | Am9`: the original walking triplet 303, CORGY `SOLO PIANO`, `TENOR SAX`,
+`FRETLESS`, `Acoustic` `JAZZ DRUMS` and `VIBES`; intro, head, sax solo, piano solo, second head, breakdown, trade, final head
+and outro, about three minutes twelve seconds. **Fast Acid** is a six-device, 160-bar song at 152 BPM on the `1/32` grid with
+shuffle zero over `Em9 | Cmaj7 | G6 | Dsus4`: the original saw 303, a second high square counter-303, `909` `FAST DRUMS`,
+TEXZY `DIGI PLUCK` stabs, JUNIOR `PULSE PAD` and CEAZY `SOFT ORGAN`; intro, two grooves, three builds and drops, a 32-bar
+layered final drop (bars 120–151) and outro, about four minutes thirteen seconds.
 
-| Demo | Grid | Steps | BPM | Shuffle | Listen for |
-|---|---|---|---|---|---|
-| Slow Acid | `1/16` | 16 | 118 | 0.0 | the original: slides leaning, kick four to the floor |
-| Hard Techno Acid | `1/16` | 16 | 142 | 0.0 | the chug, octave jumps through the bar |
-| Blues | `1/16` | 16 | 92 | 0.35 | the shuffle: the line should limp, not stumble |
-| Rock | `1/16` | 16 | 126 | 0.0 | straight, no shuffle |
-| Funk | `1/16` | 16 | 104 | 0.12 | ghost notes and the kick around the beat |
-| Acid Jazz | `1/8T` | 12 | 140 | 0.0 | a walking line in threes over a ride on every quarter; the triplet grid *is* the swing, so the shuffle stays at zero |
-| Fast Acid | `1/32` | 32 | 152 | 0.0 | sixteenth slides broken by thirty-second rolls; kick on every eighth, hats on the odd thirty-seconds |
+**Feeling Love** is a full-rack arranged song: five devices (acid bass, disco drums, string pad, glass arp and organ stab),
+effects and mix, and a 160-bar (about five-minute) C-minor timeline with automation and clip envelopes at 126 BPM. **Stay**
+is the second full-rack arranged song: five devices (funk bass, funky drums, clavinet, Rhodes and horn section), effects and
+mix, and a 96-bar (about three minutes forty-two seconds) B Dorian funk/soul timeline with automation and clip envelopes at
+104 BPM. **Bookem** is the third full-rack arranged song: five devices (a CHOPPER on the factory `dnb-174` break, deep sub
+bass, an ambient pad, Rhodes chords and a lead), effects and mix, and a 160-bar (about three minutes forty-one seconds)
+E-minor atmospheric drum and bass timeline with automation and clip envelopes at 174 BPM. **Tabla Trance** is the fourth
+full-rack arranged song: six devices (CORGY `TABLA BAY`, `TABLA DAY`, `SITAR` and `TANPURA` presets, TEXZY sub bass and a
+CHOPPER on the factory `indian-slope` break), effects and mix, and a 128-bar (about three minutes fifty-three seconds) D
+Indian-fusion timeline with automation and clip envelopes at 132 BPM. **Italo Rave** is the fifth full-rack arranged song:
+six devices (a 909 drum kit, CORGY `RAVE PIANO`, TEXZY `ITALO BASS`, JUNIOR `ITALO STRINGS`, CEAZY `RAVE ORGAN` and CEAZY
+`ITALO LEAD`), effects and mix, and a 128-bar (about three minutes fifty-six seconds) A-minor early-90s Italo piano house
+timeline with automation and clip envelopes at 130 BPM. **Canon in D** is the sixth full-rack arranged song: five devices
+(CORGY `SOLO PIANO`, JUNIOR `VIOLINS`, CORGY `STRINGS`, TEXZY `HORNS` and SAMPLER `CELLO`), effects and mix, and a 64-bar
+(about three minutes thirty-three seconds) D-major public-domain Pachelbel *Canon in D* arrangement with automation and clip
+envelopes at 72 BPM. **Bristol Rain** is the seventh full-rack arranged song: five devices (a CHOPPER on the factory
+`boom-bap-86` break, TEXZY `DARK BASS`, CORGY `TRIP KEYS`, JUNIOR `DARK STRINGS` and CEAZY `EERIE LEAD`), effects and mix,
+and a 96-bar (about four minutes thirty-four seconds) D-minor trip-hop timeline with automation and clip envelopes at 84
+BPM. **Velvet Soul** is the eighth full-rack arranged song: six devices (DRUMS `SOUL DRUMS` on the `Acoustic` kit, JUNIOR
+`SOUL BASS`, CORGY `SOUL KEYS`, JUNIOR `SOUL STRINGS`, CEAZY `CLAVINET` and TEXZY `HORNS`), effects and mix, and a 96-bar
+(about three minutes thirty-nine seconds) Eb-major smooth soul timeline with automation and clip envelopes at 105 BPM. **Made
+to Love** is the ninth full-rack arranged song: six devices (DRUMS `MOTOWN DRUMS` on the `Acoustic` kit, JUNIOR `MOTOWN BASS`
+on `PUNCH BASS`, CORGY `MOTOWN`, CEAZY `MOTOWN CLAV`, TEXZY `MOTOWN HORNS` and JUNIOR `MOTOWN STRINGS`), effects and mix, and
+a 112-bar (about three minutes thirty-seven seconds) A-major upbeat Motown timeline with automation and clip envelopes at 124
+BPM, more energetic than Velvet Soul.
 
-The last two are the ones that show what a grid is for: twelve keys that are a bar of threes, thirty-two that are a bar
-twice as finely divided. A bar is a bar at every one of them, so the two demos keep time with the five above.
+| Demo | Grid | Steps | Bars | BPM | Shuffle | Listen for |
+|---|---|---|---|---|---|---|
+| Slow Acid | `1/16` | 16 | 128 | 118 | 0.0 | the original line and fill in `A1`–`A8` under the same saw patch, now two 303s with `ACID ECHO` answering over JUNIOR `ROUND PAD` and CORGY `RHODES EP`; the `909` kick four to the floor, the long cutoff/resonance/envmod build, the breakdown/builds and the resolving `Am9` outro |
+| Hard Techno Acid | `1/16` | 16 | 128 | 142 | 0.0 | the original chug with `ACID SCREAM` on top, CEAZY organ and JUNIOR pad, TEXZY sub bass; the huge breakdown 48–63 stripping to kick/sub/rim and a long snare roll while reverb/delay/chorus/filter sweeps climb, then the massive drop return at bar 64 with crash and layered drums |
+| Blues | `1/16` | 16 | 96 | 92 | 0.35 | the shuffle: the whole band limps together, not against the line; the original square 303 lead, FM harmonica licks and a 12-bar harmonica solo, FM `Elec.Guit` comping and a guitar solo, upright bass, Acoustic kit and organ over the 12-bar `A7 | D9 | A7 | A7 | D9 | D9 | A7 | A7 | E7 | D9 | A7 | E7` |
+| Rock | `1/16` | 16 | 136 | 126 | 0.0 | straight, no shuffle; the original square rock-bass line, FM `Elec.Guit` rhythm and `Comp.Lead` lead guitar, `Acoustic` drums, JUNIOR organ and CORGY piano through the intro–verse–pre-chorus–chorus–verse–pre-chorus–chorus–guitar-solo–bridge–final-chorus–outro arc resolving on Em |
+| Funk | `1/16` | 16 | 112 | 104 | 0.12 | ghost notes and the kick around the beat; the original ghost 303 with `SLAP BASS`, clavinet, Rhodes and horn stabs over `Em9 | A13 | Dmaj9 | B7#9`, the percussion breakdown, clav/synth solo and conga/ghost fills, resolving on Em9 |
+| Acid Jazz | `1/8T` | 12 | 112 | 140 | 0.0 | a walking line in threes over a ride on every quarter; the triplet grid *is* the swing, so the shuffle stays at zero; the original jam in `A1`–`A8`, piano, tenor sax, fretless walking bass, Acoustic brushes/ride and vibes over the 8-bar `Am9 | D13 | Gmaj9 | Cmaj9 | Fmaj7 | Bm7b5 | E7b9 | Am9`, with sax and piano solos |
+| Fast Acid | `1/32` | 32 | 160 | 152 | 0.0 | sixteenth slides broken by thirty-second rolls on the `1/32` grid; the original saw line with `FAST COUNTER` answering, `909` hats/claps/kicks, TEXZY stabs, JUNIOR pad and CEAZY organ over `Em9 | Cmaj7 | G6 | Dsus4`, the dual-303 filter build and the 32-bar final drop with rolls and tom fills |
+| Feeling Love | `1/16` | 16 | 160 | 126 | 0.0 | five-machine full-length disco arrangement: acid bass pulse, 909 four-on-the-floor, strings, glass arp and organ over Cm7-Fm7-Bb7-Eb; intro, verses, builds, choruses/drops, breakdowns, instrumental bridge, final build and resolving outro; the filter and sends swell through the 160-bar timeline |
+| Stay | `1/16` | 16 | 96 | 104 | 0.0 | five-machine full-length funk/soul arrangement in B Dorian: Junior funk bass, Acoustic drums, clavinet, Rhodes and horn section over a Bm/E vamp; intro, verse, build, chorus, breakdown, build, peak chorus, bridge and resolving outro; every bar audible and no bar at the limiter ceiling |
+| Bookem | `1/16` | 16 | 160 | 174 | 0.0 | five-machine full-length atmospheric drum and bass: CHOPPER on the factory `dnb-174` break, TEXZY sub bass, ambient pad, Rhodes and lead over Em9–Cmaj7–Am9–Bm7; intro, two grooves, three builds and drops, two breakdowns, bridge and resolving Em outro; every bar audible and no bar at the limiter ceiling |
+| Tabla Trance | `1/16` | 16 | 128 | 132 | 0.0 | six-machine full-length Indian-fusion: CORGY `TABLA BAY`/`TABLA DAY`/`SITAR`/`TANPURA` presets, TEXZY sub bass and CHOPPER on the factory `indian-slope` break in D; intro, groove, three builds and choruses/drops, breakdown, half-time bridge and resolving D outro; every bar audible and no bar at the limiter ceiling |
+| Italo Rave | `1/16` | 16 | 128 | 130 | 0.0 | six-machine full-length Italo piano house: 909 kit, CORGY `RAVE PIANO`, TEXZY `ITALO BASS`, JUNIOR `ITALO STRINGS`, CEAZY `RAVE ORGAN` and `ITALO LEAD` over Am–F–C–G; intro, groove, builds, drops with a piano breakdown, bridge and resolving A-minor outro; the piano stabs, offbeat bass, organ/strings swell and lead hook through the 128-bar timeline |
+| Canon in D | `1/16` | 16 | 64 | 72 | 0.0 | five-machine full-length public-domain Pachelbel *Canon in D* arrangement: CORGY `SOLO PIANO`, JUNIOR `VIOLINS`, CORGY `STRINGS`, TEXZY `HORNS` and SAMPLER `CELLO` over D, A, Bm, F#m, G, D, G, A; intro, statement, counterpoint, climax and cadence resolving on D; ground bass, descending violin melody, piano broken chords and horn fanfares build through the 64-bar timeline |
+| Bristol Rain | `1/16` | 16 | 96 | 84 | 0.0 | five-machine full-length trip hop: CHOPPER on the factory `boom-bap-86` break, TEXZY `DARK BASS`, CORGY `TRIP KEYS`, JUNIOR `DARK STRINGS` and CEAZY `EERIE LEAD` in D minor; intro, verses, choruses, breakdown, bridge/build and resolving outro; dusty chopped drums, dark sub, detuned keys and eerie flute lead over the 96-bar timeline |
+| Velvet Soul | `1/16` | 16 | 96 | 105 | 0.0 | six-machine full-length smooth soul: DRUMS `SOUL DRUMS` on the `Acoustic` kit, JUNIOR `SOUL BASS`, CORGY `SOUL KEYS`, JUNIOR `SOUL STRINGS`, CEAZY `CLAVINET` and TEXZY `HORNS` over an Eb-major cycle; intro, verses, choruses, strings-feature breakdown, build, final chorus and resolving outro; laid-back kit, warm keys, clavinet and horn answers over the 96-bar timeline |
+| Made to Love | `1/16` | 16 | 112 | 124 | 0.0 | six-machine full-length upbeat Motown: DRUMS `MOTOWN DRUMS` on the `Acoustic` kit with shaker, JUNIOR `MOTOWN BASS` on `PUNCH BASS`, CORGY `MOTOWN`, CEAZY `MOTOWN CLAV`, TEXZY `MOTOWN HORNS` and JUNIOR `MOTOWN STRINGS` over an A-major cycle; intro, verse, pre-chorus, choruses, horn break, build, final chorus and resolving A outro; driving boogie bass, bright piano/clavinet, horn stabs and string swells over the 112-bar timeline |
 
-**Three WAVs per demo, because a demo is two machines.** `cargo run --release -p acid-app --example earcheck-demos`
-writes `<demo>-line.wav`, `<demo>-drums.wav` and `<demo>-song.wav` — twenty-one files, each eight bars long at the demo's own
-tempo — so each half can be heard alone before the two are heard together:
+The triplet and thirty-second rows are the ones that show what a grid is for: twelve keys that are a bar of threes,
+thirty-two that are a bar twice as finely divided. A bar is a bar at every one of them, so those demos keep time with the
+fourteen above.
+
+**One arranged WAV per song.** `cargo run --release -p acid-app --example earcheck-demos` writes sixteen files under
+`rust/earcheck/demos/` — one `<demo>-song.wav` for each demo, 16-bit mono PCM at 48 kHz, each the song's whole timeline at its
+own tempo (from Canon in D's 64 bars at 72 BPM to Feeling Love's, Bookem's and Fast Acid's 160 bars) — and prints each take's
+peak, RMS and brightness with every bar's RMS and peak. The files are git-ignored; delete them whenever you like.
 
 | File | What is in it | Judge |
 |---|---|---|
-| `<demo>-line.wav` | the 303 alone, on the demo's eight patterns of its bank, through `Engine::render` | the line: slides, accents, the filter sweep, the grid |
-| `<demo>-drums.wav` | the drum machine alone, on the demo's eight grooves and the factory kit a new machine opens on | the groove: the kick placement, the hats, the shuffle, the fill in `A4`/`A8` |
-| `<demo>-song.wav` | both machines through the mixer, which is what the demo sounds like when it is loaded | the mix: whether the drums sit under the line or on top of it |
+| `slow-acid-song.wav` | Slow Acid's five-device arranged rack, timeline and automation through the mixer | the original line/fill and 909 groove under two 303s, pad and keys; the long filter build, breakdowns, drops and resolving Am9 outro; every bar audible, all five machines present and no bar at the limiter ceiling |
+| `hard-techno-acid-song.wav` | Hard Techno Acid's six-device arranged rack, timeline and automation through the mixer | the chug and `ACID SCREAM` counterline, organ, pad and sub bass; the huge breakdown's riser and the massive bar-64 return with crash and layered drums; final drop tightens; every bar audible, all six machines present and no bar at the limiter ceiling |
+| `blues-song.wav` | Blues's six-device arranged rack, timeline and automation through the mixer | the 0.35 shuffle across the whole band, FM harmonica and guitar, organ and upright bass; harmonica solo, guitar solo, organ-feature breakdown and harp–guitar trade; every bar audible, all six machines present and no bar at the limiter ceiling |
+| `rock-song.wav` | Rock's six-device arranged rack, timeline and automation through the mixer | the conventional intro/verse/pre-chorus/chorus arc, FM rhythm and lead guitars, organ and piano; the 16-bar guitar solo, bridge and final chorus resolving on Em; every bar audible, all six machines present and no bar at the limiter ceiling |
+| `funk-song.wav` | Funk's six-device arranged rack, timeline and automation through the mixer | the ghost-note 303 and slap bass, Acoustic kit, clavinet, Rhodes and horn stabs over `Em9 | A13 | Dmaj9 | B7#9`; percussion breakdown, clav/synth solo, conga fills and resolving Em9; every bar audible, all six machines present and no bar at the limiter ceiling |
+| `acid-jazz-song.wav` | Acid Jazz's six-device arranged rack, timeline and automation through the mixer | the `1/8T` walking triplet 303, fretless bass, Acoustic ride/brushes, piano, tenor sax and vibes over the 8-bar changes; sax and piano solos, breakdown, trade and resolving Am9; every bar audible, all six machines present and no bar at the limiter ceiling |
+| `fast-acid-song.wav` | Fast Acid's six-device arranged rack, timeline and automation through the mixer | the `1/32` original line and `FAST COUNTER`, `909` hats/claps/kicks, TEXZY stabs, JUNIOR pad and CEAZY organ over `Em9 | Cmaj7 | G6 | Dsus4`; the three builds, the 32-bar layered final drop and drop-end rolls; every bar audible, all six machines present and no bar at the limiter ceiling |
+| `feeling-love-song.wav` | Feeling Love's five-device arranged rack, timeline and automation through the mixer | the intro, builds, choruses/drops, breakdowns, instrumental bridge, final build and resolving outro; every bar audible, all five machines present and no bar at the limiter ceiling |
+| `stay-song.wav` | Stay's five-device arranged rack, timeline and automation through the mixer | the laid-back B Dorian groove, horn answers and builds, breakdowns, peak chorus and resolving outro; every bar audible, all five machines present and no bar at the limiter ceiling |
+| `bookem-song.wav` | Bookem's five-device arranged rack, timeline and automation through the mixer | the intro, two grooves, builds, drops, breakdowns and resolving Em outro; every bar audible, all five machines present (including the `dnb-174` CHOPPER break) and no bar at the limiter ceiling |
+| `tabla-trance-song.wav` | Tabla Trance's six-device arranged rack, timeline and automation through the mixer | the Indian-fusion groove, tabla rolls, sitar/tanpura beds, builds and choruses/drops, breakdown, half-time bridge and resolving D outro; every bar audible, all six machines present (including the `indian-slope` CHOPPER break) and no bar at the limiter ceiling |
+| `italo-rave-song.wav` | Italo Rave's six-device arranged rack, timeline and automation through the mixer | the four-on-the-floor 909 kit, piano stabs and hook, offbeat bass, organ/strings and lead; intro, builds, drops, piano breakdown, bridge and resolving A-minor outro; every bar audible, all six machines present and no bar at the limiter ceiling |
+| `canon-in-d-song.wav` | Canon in D's five-device arranged rack, timeline and automation through the mixer | the ground bass, descending violin melody and counterpoint, piano broken chords, horn fanfares and string swells; intro, statement, counterpoint, climax and cadence resolving on D; every bar audible, all five machines present and no bar at the limiter ceiling |
+| `bristol-rain-song.wav` | Bristol Rain's five-device arranged rack, timeline and automation through the mixer | the dusty chopped `boom-bap-86` drums, dark sub bass, detuned keys, choir beds and eerie flute lead in D minor; intro, verses, choruses, breakdown, bridge/build and resolving outro; every bar audible, all five machines present and no bar at the limiter ceiling |
+| `velvet-soul-song.wav` | Velvet Soul's six-device arranged rack, timeline and automation through the mixer | the laid-back `Acoustic` kit, warm bass, electric-piano chords, strings, clavinet and horn answers in Eb major; intro, verses, choruses, breakdown, build, final chorus and resolving outro; every bar audible, all six machines present and no bar at the limiter ceiling |
+| `made-to-love-song.wav` | Made to Love's six-device arranged rack, timeline and automation through the mixer | the tight `Acoustic` kit with tambourine/shaker, driving `PUNCH BASS` boogie, bright piano comping/hook, clavinet, horn stabs and string swells in A major; intro, verse, pre-chorus, choruses, horn break, build, final chorus and resolving outro; every bar audible, all six machines present and no bar at the limiter ceiling |
 
-The three come from one render path (`demo_render`), which `tests/demo_levels.rs` measures too. What that test holds is narrower
-than what the example prints: the line's level is pinned to a band and every bar of every take must be audible, while the drum and
-song levels below are printed and quoted here without an assertion.
-
-**Seven demos, one level — for the line.** Measured over each whole line take: Slow Acid 0.0704, Hard Techno Acid 0.0696, Blues
-0.0699, Rock 0.0691, Funk 0.0703, Acid Jazz 0.0707, Fast Acid 0.0700 — all inside 1.5 dB, and `tests/demo_levels.rs` fails when
-one is not. A sparser line and a quieter mix are different things: the line's level is pinned, so a demo whose line has more gaps
-(Fast Acid's thirty-seconds) is not "quieter by nature" — before this was pinned, Acid Jazz sat 11.7 dB above the pack because it
-is a square at a long decay and its `VOLUME` had never been brought down to match.
-
-**The drums are not levelled, and that is an open question, not a pinned one.** Measured over the same takes: the drum part runs
-0.1267–0.1988 RMS against the line's 0.0691–0.0707, which is 5.2 dB (Blues) to 9.1 dB (Fast Acid) above the line — and **every
-one of the fourteen drum and song takes peaks at exactly 0.980**, the master limiter's ceiling, so the limiter is engaged in every
-one of them and the loudest hits are the ones being caught. Whether drums that far above the line is the mix the demos want is a
-listening judgement this file
-does not settle; the ceiling contact is a gain-staging question with a number behind it. Both are recorded for the player rather
-than pinned by a test, because a target for a demo's drum mix has not been agreed.
+All these takes come from one render path (`demo_render`), which `tests/demo_levels.rs` measures too: every bar of every
+song's arrangement must be audible (`demo_render::AUDIBLE_RMS`) and every sample finite and strictly below the master limiter
+ceiling (`acid_core::limiter::CEILING`), with the whole take not silent. The example prints the same per-bar RMS and peak and
+warns on a quiet bar or a ceiling hit; its warnings are how to spot a mix that needs lowering before it becomes a failure.
 
 ## Two machines, and what one cannot show you
 
@@ -185,8 +250,8 @@ and `DAMP` sound like two controls or like one.
 
 - **Everything is quiet, by design** — the voice is staged so a factory pattern measures about −17 dBFS RMS at `VOLUME` 1.0
   with `DRIVE` at 0 (`voice.rs`), which is quieter than a mastered record. Turn your system volume up rather than concluding the
-  voice is weak, and note that the demos are mixed to a level of their own: 0.070 RMS (about −23 dBFS) over a whole take, pinned
-  by `tests/demo_levels.rs`.
+  voice is weak, and note that the demos are full-rack songs mixed inside the limiter ceiling: every arranged bar is asserted
+  audible and every sample strictly below `CEILING`, pinned by `tests/demo_levels.rs`.
 - **High resonance thins the bass** — an uncompensated ladder loses passband gain as feedback rises
   (`DC gain ≈ 1/(1+k)`), which is why `08-resonance-0.95` measures *quieter* than `06-resonance-0.20`
   even though its peak is stronger. That is the real 303's behaviour too; a bass-boost compensation or a

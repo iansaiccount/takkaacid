@@ -115,6 +115,23 @@ fn every_multisound_renders_non_silent_at_c4() {
 }
 
 #[test]
+fn every_takka_corgy_voice_renders_non_silent_at_c4() {
+    let rate = 48_000.0;
+    let bank = corgy_samples::bank(rate);
+    for name in corgy_patches::takka_names() {
+        let patch = corgy_patches::takka_voice(name).expect("starter voice");
+        let mut machine = CorgyMachine::new(rate, Arc::new(patch), Arc::clone(&bank));
+        machine.note_on(60, 1.0);
+        let mut out = vec![0.0f32; 48_000];
+        machine.render(&mut out);
+        let peak = out
+            .iter()
+            .fold(0.0f32, |peak, sample| peak.max(sample.abs()));
+        assert!(peak > 1e-4, "{name} rendered silence at C4 (peak {peak})");
+    }
+}
+
+#[test]
 fn the_credit_file_records_provenance_and_the_non_affiliation_disclaimer() {
     let credits = std::fs::read_to_string(concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -142,6 +159,16 @@ fn the_credit_file_records_provenance_and_the_non_affiliation_disclaimer() {
         "glass-bell-low",
         "808/KICK.wav",
         "808/SHK.wav",
+        "41 programs",
+        "SITAR",
+        "TABLA BAY",
+        "TABLA DAY",
+        "TANPURA",
+        "RAVE PIANO",
+        "SOLO PIANO",
+        "TRIP KEYS",
+        "SOUL KEYS",
+        "MOTOWN",
     ] {
         assert!(credits.contains(needle), "CREDITS.md missing {needle}");
     }
@@ -158,13 +185,29 @@ fn the_starter_bank_is_first_and_imported_banks_follow() {
     assert_eq!(starter.title, TAKKA_TITLE);
     assert_eq!(starter.title, "TakkaCorgy");
     assert_eq!(starter.voices.len(), corgy_patches::CORGY_COUNT);
-    assert_eq!(starter.voices.len(), 32);
+    assert_eq!(starter.voices.len(), 41);
     let expected: Vec<String> = corgy_patches::takka_names()
         .into_iter()
         .map(String::from)
         .collect();
     assert_eq!(starter.voices, expected);
     assert_eq!(starter.voices[0], "CORGY INIT");
+    for name in [
+        "SITAR",
+        "TABLA BAY",
+        "TABLA DAY",
+        "TANPURA",
+        "RAVE PIANO",
+        "SOLO PIANO",
+        "TRIP KEYS",
+        "SOUL KEYS",
+        "MOTOWN",
+    ] {
+        assert!(
+            starter.voices.iter().any(|voice| voice == name),
+            "TakkaCorgy is missing {name}"
+        );
+    }
 
     let imported = vec![SavedCorgyBank {
         name: "MY BANK".to_string(),
@@ -302,6 +345,30 @@ fn a_fresh_corgy_device_seeds_its_amp_env_from_corgy_init() {
     // A non-CORGY state is never filled by the CORGY bank resolver.
     let acid = SharedState::for_kind(DeviceKind::Acid);
     assert!(!fill_if_silent_with(&acid, &[]));
+}
+
+#[test]
+fn resolving_a_wanted_corgy_voice_from_an_unmoved_state_seeds_its_amp_env() {
+    use acid_app::device::DeviceKind;
+    use acid_app::state::SharedState;
+
+    let state = SharedState::for_kind(DeviceKind::Corgy);
+    let want = CorgyVoice::takka("RAVE PIANO");
+    let (_, patch) = resolve(Some(&want), &[]);
+    assert_ne!(
+        patch.amp_env(),
+        state.amp_env(),
+        "RAVE PIANO has its own envelope seed"
+    );
+    state.set_want_corgy_patch(Some(want.clone()));
+    assert!(fill_if_silent_with(&state, &[]));
+    assert_eq!(state.corgy_voice(), Some(want));
+    assert_eq!(state.corgy_patch().expect("resolved").name, "RAVE PIANO");
+    assert_eq!(
+        state.amp_env(),
+        patch.amp_env().clamped(),
+        "an unmoved box takes the resolved preset's envelope seed"
+    );
 }
 
 #[test]

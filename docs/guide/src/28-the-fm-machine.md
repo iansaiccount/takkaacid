@@ -62,11 +62,17 @@ order:
 ![The FM patch card with the bank menu open](img/fm-card.png)
 
 The `(2)` titles are this app's labels for the second bank sharing the site's heading; the underlying files are unchanged.
-Each built-in bank has thirty-two voices, and selecting a bank scopes the voice list to it and returns to page 1. When the bank
-list overflows the menu — the twenty-one built-ins already do — the menu pages with `PREV`/`NEXT`, a `PAGE n / m` readout and
-the wheel over it. The list
-pages with `PREV` and `NEXT`, the `PAGE n / m` readout says where you are, and the wheel scrolls a row at a time. Choosing a
-voice asks the rack for that bank's voice; the playing voice is lit. The eight factory ROM banks and the twelve VRC cartridge banks are CC0 1.0 Universal data
+Each built-in bank has thirty-two voices, and selecting a bank scopes the voice list to it and returns to page 1. A **`search`**
+filter field sits between the title row and the voice list; typing there narrows the selected bank's voices and the bank-menu
+titles case-insensitively, without searching across banks, and the bank selector still changes banks and shows the current
+bank. Paging counts the filtered rows — a change of filter resets both lists to page 1, clearing the field restores the full
+list, and `NOTHING MATCHES` is drawn in the voice area or in the bank menu when nothing matches. The bank menu starts below
+the filter row, so the field stays usable while the menu is open; the menu pages its filtered titles with `PREV`/`NEXT`, a
+`PAGE n / m` readout and the wheel over it — the twenty-one built-ins already overflow it. The voice list pages with `PREV`
+and `NEXT`, the `PAGE n / m` readout says where you are, and the wheel scrolls a row at a time. Choosing a voice asks the
+rack for that bank's voice; the playing voice is lit. The JUNIOR, TEXZY, CEAZY and CORGY patch cards and the CHOPPER's
+`BREAK BANKS` picker share this filter, its paging and its empty state; the `SAMPLER` and `POLYSAMPLER` `PATCH` card keeps
+its own layout without one. The eight factory ROM banks and the twelve VRC cartridge banks are CC0 1.0 Universal data
 from [Yamaha Black Boxes](https://yamahablackboxes.com/); the VRC banks are standard DX7-format files, so they load through
 the same parser as the ROMs. Their hashes and provenance are in `rust/crates/acid-app/fm_banks/CREDITS.md`.
 

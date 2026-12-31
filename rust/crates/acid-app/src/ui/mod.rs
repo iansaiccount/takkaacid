@@ -193,14 +193,12 @@ pub fn open_chopper_break(state: &mut PanelState, device: usize) {
 /// with the player's stored breaks the frame it opens.
 pub fn open_chopper_break_banks(state: &mut PanelState, shared: &SharedState) {
     state.put_cards_away();
-    state.patch_card.open = true;
-    state.patch_card.scroll = 0;
-    state.patch_card.bank_open = false;
-    state.patch_card.bank_scroll = 0;
     let current = shared.chopper_break();
-    state.patch_card.bank = crate::break_banks::bank_of(&current.name)
-        .unwrap_or_else(crate::break_banks::default_bank_key)
-        .to_string();
+    state.patch_card.open_on(
+        crate::break_banks::bank_of(&current.name)
+            .unwrap_or_else(crate::break_banks::default_bank_key)
+            .to_string(),
+    );
     state.patch_card.refresh = true;
 }
 
@@ -717,6 +715,7 @@ impl Default for PanelState {
                 bank: crate::fm_banks::TAKKA_BANK.to_string(),
                 banks: Vec::new(),
                 refresh: false,
+                filter: String::new(),
             },
             sampler_edit: None,
             preview_note: None,
@@ -1803,9 +1802,6 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         // The card names the session by what the session is on, not by what the library file happens to be: a first run
         // and a demo have a name and no file, and the header must not call them untitled while the field says otherwise.
         let session = state.songs.name.clone();
-        // Which machine the panel is showing, so the card's armed rows warn about the right thing: a 303's demo row replaces
-        // the session, a drum machine's replaces that device's grid.
-        let kind = state.showing_kind();
         // The bank the selected device's bank came from, copied out before the card borrows the same `SongState` mutably.
         let bank_file = state.songs.bank_file.clone();
         let rack_file = state.songs.rack_file.clone();
@@ -1824,7 +1820,6 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
                 // The hover help's flag, read from the panel's own field beside `dirty`: a card that writes nothing but a hint
                 // needs the switch, and `banks::paint` is not given the whole panel.
                 state.tooltips,
-                kind,
             );
         }
         if shield.clicked() {
@@ -2639,6 +2634,7 @@ fn open_banks(state: &mut PanelState) {
     }
     // One card at a time, in the one place that says so: the browser goes too, or Escape would give up a card nobody can see.
     state.put_cards_away();
+    let demos = crate::demo::songs();
     state.songs.card = Some(banks::Banks {
         names: crate::persist::list_songs(&crate::persist::data_dir()),
         // Both libraries, read the frame the card opens: a bank saved before this session started is a row without a refresh.
@@ -2646,10 +2642,7 @@ fn open_banks(state: &mut PanelState) {
         // The rack files, read with them: a rack saved before this session started is a row without a refresh.
         rack_names: crate::persist::list_racks(&crate::persist::data_dir()),
         // The demos are built into the binary, so the card only needs their names to list them.
-        demos: crate::demo::songs()
-            .iter()
-            .map(|demo| demo.name.to_string())
-            .collect(),
+        demos: demos.iter().map(|demo| demo.name.to_string()).collect(),
         name: state.songs.name.clone().unwrap_or_default(),
         // The bank field opens on the file the selected device's bank is in, so `SAVE BANK` writes in place without retyping.
         bank_name: state.songs.bank_file.clone().unwrap_or_default(),

@@ -1,7 +1,8 @@
 # Your first sound
 
-Start it as [`02-install`](02-install.md) says. The window opens on a line that already plays: the **Slow Acid** demo, loaded under the
-name a new song starts with, `SONG New song`.
+Start it as [`02-install`](02-install.md) says. The window opens on a line that already plays: a simple single-303 starter line,
+loaded under the name a new song starts with, `SONG New song`. It is not a demo rack — one `ACID` device is all the first run
+carries.
 
 Nothing about that line is on disk yet. The song name says so by its colour — amber while there are unsaved changes, plain
 silk once it is written — sitting in the band's left cluster, after the `?`
@@ -21,7 +22,7 @@ The line starts. `PLAY` stays lit while it plays and `PAUSE` lights instead the 
 pause: the line holds where it is, and the next play carries on from there. (The deck's `STOP` is the one that goes back to
 the top of the bar.)
 
-That is the entire first lesson. The demo is a real pattern: you can pull it apart step by step, change the sound under
+That is the entire first lesson. The starter line is a real pattern: you can pull it apart step by step, change the sound under
 it, and keep it under your own name when you like it.
 
 ## Nothing here bites on the first click
@@ -31,8 +32,8 @@ things ask twice:
 
 - **`CLEAR`** empties the pattern. The first click arms it — the key reads `CLEAR?` for a few seconds — and a second
   click inside that window empties it. Editing a step drops the arm: a confirmation is about the pattern as it was.
-- **`NEW`**, in the bank browser, throws away the session and starts from the starter phrase. While your session is
-  unsaved it asks `SURE?` first.
+- **`NEW`**, in the bank browser, throws away the session and starts from the same single-303 starter line named `New song`.
+  While your session is unsaved it asks `SURE?` first.
 - **Loading** a song over an unsaved session, and **deleting** a song, each take a second click as well.
 
 Everything else — the knobs, the step keys, the transport, the pattern selector — is safe to touch. Turn a knob and see

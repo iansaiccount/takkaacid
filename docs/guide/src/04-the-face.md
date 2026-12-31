@@ -81,7 +81,9 @@ RE-PLAYER's sample name (`NO SAMPLE`), the CHOPPER's break name (`NO BREAK`) or,
 current kit name — and a BARS-style **transpose selector** at the right on every face: two stacked arrow keys beside a
 recessed well showing the signed semitone count (`+0`, `-2`, …) and `TR`. Its arrows step this device's transpose a
 semitone up or down and are learnable as the transpose up/down targets. On `ACID` there is no heading, so only the selector
-sits there. The bottom row carries the face's own keys in equal cells: `STRETCH` and `QUALITY` on `SAMPLER`, `POLYSAMPLER` and `CHOPPER`; `REPITCH`, `RESTART`, `STRETCH` and
+sits there. The shared synth and break patch card that a heading opens carries a `search` filter field above its voice list
+and bank menu, with `PREV`/`NEXT` and `PAGE n / m` paging; the `SAMPLER` and `POLYSAMPLER` `PATCH` card keeps its own
+layout ([`05-the-three-cards`](05-the-three-cards.md)). The bottom row carries the face's own keys in equal cells: `STRETCH` and `QUALITY` on `SAMPLER`, `POLYSAMPLER` and `CHOPPER`; `REPITCH`, `RESTART`, `STRETCH` and
 `QUALITY` on `RE-PLAYER`; nothing on `FM`, `JUNIOR`, `TEXZY`, `CEAZY`, `CORGY`, `ACID` and `DRUMS`. On the pitched sample players the stretch key starts
 dark, reading `TAPE` while off and `STRETCH` while lit; on the `CHOPPER` the mode key reads `SPEED` while off and `STRETCH`
 while lit. The `QUALITY` key is face-only and not learnable. On `DRUMS` the kit picker opens the kit browser and is not
@@ -137,7 +139,8 @@ the accent ink.
 ![The bottom action row](img/switches.png)
 
 One row of seven keys spans the bottom on every face, left to right: **`BANKS`**, **`SAVE`**, **`MIX`**, **`ROLL`**,
-**`STEP`**, **`LEARN`**, **`TIMELINE`**. `BANKS` opens the bank browser ([`12-songs-and-demos`](12-songs-and-demos.md)),
+**`STEP`**, **`LEARN`**, **`TIMELINE`**. `BANKS` opens the bank browser with its `search` field, chips and `PREV`/`NEXT`
+`PAGE n / m` pager ([`12-songs-and-demos`](12-songs-and-demos.md)),
 `SAVE` writes the session to disk, `MIX` swaps the knobs, the performance row and the step keys for the mixing console
 ([`24-the-mixer`](24-the-mixer.md)), `ROLL` opens the piano roll on a roll machine, `STEP` turns on the mode where the
 computer keyboard types a line instead of playing it (and, on a drum machine, where a GM drum MIDI note writes a hit),

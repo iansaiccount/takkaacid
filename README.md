@@ -54,10 +54,10 @@ own grid. Add one with the strip's `+` → `DRUMS`. The whole of it is
   `RDE`, `CWB`, `LCO`, `HCO`, `CLV`, `SHK` — and one cell per step, with the beat framed according to the pattern's grid — every fourth at `1/16`, every eighth at `1/32`, every third at `1/8T` — so the beat is findable without
   counting squares. A click strikes that voice on that step, a `SHIFT`-click accents it (louder and brighter), a click on a
   struck cell takes it off, and a `SHIFT`-click on an accented cell takes the accent off. Clicking a row's **label** selects the
-  voice — its plate lights, its row carries a faint band and its name is printed over the dials — and `SHIFT`-clicking the
+  voice — its plate lights and its row carries a faint band — and `SHIFT`-clicking the
   label **mutes** the row: dim, with its accents gone, so a muted voice can still be found and unmuted by eye.
 - **The dials are the selected voice's**, in the 303's own seven slots: `ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`, `CUT OFF`,
-  `RESONANCE`, `TUNE`. Beside them sit a three-way **`LP | BP | HP`** filter key, the **device's** `SHUFFLE` (not one of the
+  `RESONANCE`, `TUNE`. Beside them sits the **filter picker** (up/down keys wrapping `LP`, `BP`, `HP`), the **device's** `SHUFFLE` (not one of the
   voice's dials: it swings the drums the way the 303's swings a bass line), and **`HIT`**, which plays the selected voice,
   stopped or running, so a kit can be tuned without writing anything into the bar. `LEARN` teaches the selected voice's
   seven dials, the filter key, `HIT`, the voice selector and the voice mute, all following that machine's selected voice.
@@ -69,11 +69,11 @@ own grid. Add one with the strip's `+` → `DRUMS`. The whole of it is
 - **A voice's sound is a kit.** Three ship under `FACTORY` — `808`, `909` and `Acoustic` — each read-only: editing one copies it
   under a free name. `MY KITS` starts empty and holds your own; a kit is a folder of WAVs plus a `kit.json` under
   `$XDG_DATA_HOME/takka-acid/kits/<name>/`, written when an edited kit is saved or a folder of WAVs is imported, so a kit can be
-  copied, edited by hand and handed on. The face prints `KIT <name>` above the dials and the device card's `KIT` row opens the
-  browser. `rust/crates/acid-app/kits/CREDITS.md` records where every sample came from (all CC0).
-- **Drum banks.** On a drum device, `BANKS` loads that demo's **drum bank** instead of a song: eight grooves into `A1`…`A8`, at
-  the demo's shuffle and the tempo the session already has, with this machine's kit and the session's name left alone. A drum
-  bank is patterns, not a song.
+  copied, edited by hand and handed on. The device's hover tip and the device card's `KIT` row show the kit name, and the
+  card's `KIT` row opens the browser. `rust/crates/acid-app/kits/CREDITS.md` records where every sample came from (all CC0).
+- **Demo rows on a drum machine.** Every demo row loads its whole rack and timeline from a drum machine too, as an unsaved
+  `New song`; the song's own Drums device carries its grooves in `A1`…`A8` (for the seven converted songs, the original eight
+  grooves). There is no separate drum-bank path.
 - **Its own transpose.** The transport row's `TRANS -` / `TRANS +` move **the device on the panel** — the readout between them is
   that device's and a second machine keeps its own — so one drum machine can be a semitone up while the 303 beside it is not.
 - **What it does not do yet.** No letter plays a note on a drum device; a MIDI note on its channel strikes a voice — on the
@@ -289,7 +289,10 @@ voice controls and `SWAP`/`RESET`, and every `RANDOM` box control are all learna
 controls are not yet learnable ([the guide](docs/guide/src/14-midi.md)).
 
 **Keeping your work.** A session file and a library of named songs, pattern banks and racks, with a browser to save, copy,
-import, export, load and delete them.
+import, export, load and delete them. `BANKS` has a `search` field, the `ALL` `SONGS` `BANKS` `RACKS` `DEMOS` chips, a pager
+row with `PREV`/`NEXT` and `PAGE n / m`, and wheel scrolling; the shared synth and break patch card has its own `search`
+filter field that narrows the selected bank's voices and bank-menu titles, pages the filtered rows and shows `NOTHING
+MATCHES` when empty, while the `SAMPLER`/`POLYSAMPLER` `PATCH` card keeps its own layout.
 
 ## Installation
 
@@ -445,9 +448,43 @@ the mixed faces and anything that reads badly are this project's. What a theme i
 
 ## Demo songs and saving
 
-Seven demos ship inside the binary — **Slow Acid**, **Hard Techno Acid**, **Blues**, **Rock**, **Funk**, **Acid Jazz** (on
-the `1/8T` triplet grid) and **Fast Acid** (on the `1/32` grid) — each a patch, a bank of eight variations of its line and its own eight-pattern drum bank. They are read-only, and picking one loads it as a new song called "New song",
-unsaved. Saving is manual by default: `SAVE` writes, and the name is amber while the session is unsaved and plain silk once it
+Sixteen demos ship inside the binary — **Slow Acid**, **Hard Techno Acid**, **Blues**, **Rock**, **Funk**, **Acid Jazz** (on
+the `1/8T` triplet grid), **Fast Acid** (on the `1/32` grid), **Feeling Love**, **Stay**, **Bookem**, **Tabla Trance**,
+**Italo Rave**, **Canon in D**, **Bristol Rain**, **Velvet Soul** and **Made to Love**. All sixteen are full-rack arranged
+songs with effects and automation. The seven original rows keep their original line and fill as their
+first 303's `A1`–`A8` and their original eight drum grooves as their Drums device's `A1`–`A8`: **Slow Acid** (five devices, a
+128-bar about four minutes twenty seconds A-minor `Am9`–`Fmaj7`–`Dm9`–`Em7` timeline at 118 BPM), **Hard Techno Acid** (six
+devices, a 128-bar about three minutes thirty-six seconds E-Phrygian timeline at 142 BPM with its huge breakdown and drop),
+**Blues** (six devices — FM `HARMONICA` and `GUITAR`, bass, drums and organ — a 96-bar about four minutes ten seconds A blues
+at 92 BPM with swing 0.35), **Rock** (six devices — bass, two FM guitars, drums, organ and piano — a 136-bar about four
+minutes nineteen seconds E-minor intro-verse-pre-chorus-chorus-solo-bridge-final-chorus timeline at 126 BPM), **Funk** (six
+devices, a 112-bar about four minutes eighteen seconds E-Dorian timeline at 104 BPM with swing 0.12), **Acid Jazz** (six
+devices, a 112-bar about three minutes twelve seconds A-minor 1/8T triplet timeline at 140 BPM) and **Fast Acid** (six
+devices, a 160-bar about four minutes thirteen seconds E-minor 1/32 timeline at 152 BPM with its big final drop). The other
+nine are full-rack arranged songs with effects and automation: **Feeling Love** (five devices, a 160-bar about five-minute C-minor (Cm7-Fm7-Bb7-Eb)
+timeline at 126 BPM), **Stay** (five devices, a 96-bar about three minutes forty-two seconds B Dorian funk/soul timeline at
+104 BPM), **Bookem** (five devices, a 160-bar about three minutes forty-one seconds E-minor atmospheric drum and bass
+timeline at 174 BPM on the CHOPPER's factory `dnb-174` break), **Tabla Trance** (six devices — the CORGY `TABLA BAY`,
+`TABLA DAY`, `SITAR` and `TANPURA` presets, TEXZY sub bass and the CHOPPER's factory `indian-slope` break — and a 128-bar
+about three minutes fifty-three seconds D Indian-fusion timeline at 132 BPM), **Italo Rave** (six devices — a 909 drum kit,
+CORGY `RAVE PIANO`, TEXZY `ITALO BASS`, JUNIOR `ITALO STRINGS`, CEAZY `RAVE ORGAN` and `ITALO LEAD` — and a 128-bar about
+three minutes fifty-six seconds A-minor early-90s Italo piano house timeline at 130 BPM), **Canon in D** (five devices —
+CORGY `SOLO PIANO`, JUNIOR `VIOLINS`, CORGY `STRINGS`, TEXZY `HORNS` and SAMPLER `CELLO` — and a 64-bar about three minutes
+thirty-three seconds D-major public-domain Pachelbel *Canon in D* arrangement at 72 BPM), **Bristol Rain** (five devices — a
+CHOPPER on the factory `boom-bap-86` break, TEXZY `DARK BASS`, CORGY `TRIP KEYS`, JUNIOR `DARK STRINGS` and CEAZY
+`EERIE LEAD` — and a 96-bar about four minutes thirty-four seconds D-minor trip-hop timeline at 84 BPM), **Velvet Soul**
+(six devices — DRUMS `SOUL DRUMS` on the `Acoustic` kit, JUNIOR `SOUL BASS`, CORGY `SOUL KEYS`, JUNIOR `SOUL STRINGS`,
+CEAZY `CLAVINET` and TEXZY `HORNS` — and a 96-bar about three minutes thirty-nine seconds Eb-major smooth soul timeline at
+105 BPM) and **Made to Love** (six devices — DRUMS `MOTOWN DRUMS` on the `Acoustic` kit, JUNIOR `MOTOWN BASS` on
+`PUNCH BASS`, CORGY `MOTOWN`, CEAZY `MOTOWN CLAV`, TEXZY `MOTOWN HORNS` and JUNIOR `MOTOWN STRINGS` — and a 112-bar about
+three minutes thirty-seven seconds A-major upbeat Motown timeline at 124 BPM). They are read-only, and picking any demo row
+loads its whole rack and timeline as a new song called "New song", unsaved, from any face including a drum machine and the
+PolySampler; there is no sketch or drum-bank path. A first run and `NEW` open a simple single-303 starter line named `New song`, not a demo rack. The `BANKS` browser keeps a `search` field, the `ALL` `SONGS` `BANKS` `RACKS` `DEMOS` chips, a pager
+row with `PREV`/`NEXT` and a `PAGE n / m` readout, and wheel scrolling, and resets to page 1 when the search or chip changes;
+the shared synth and break patch card has its own `search` filter field that narrows the selected bank's voices and the
+bank-menu titles, pages filtered rows and shows `NOTHING MATCHES` when empty, while the SAMPLER/PolySampler `PATCH` card keeps
+its own layout. Saving is manual by
+default: `SAVE` writes, and the name is amber while the session is unsaved and plain silk once it
 is on disk; a name that has changed writes a new file rather than moving the old one.
 
 The whole of it — the card, its buttons, and exactly what a save does to a name — is

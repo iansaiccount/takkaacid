@@ -9,8 +9,9 @@ use acid_app::texzy_banks;
 use acid_app::texzy_patches;
 use acid_app::ui::device_box;
 use acid_app::ui::layout::{knob_rows, layout, scale};
+use acid_app::ui::patch_card::patch_card_rows;
 use acid_app::ui::patch_card::{bank_rect, import_rect};
-use acid_app::ui::sampler_panel::{card_rect, card_rows, dials};
+use acid_app::ui::sampler_panel::{card_rect, dials};
 use acid_app::ui::{PanelState, stepper, texzy_panel};
 use eframe::egui::{Context, Key, Modifiers};
 
@@ -167,7 +168,7 @@ fn the_texzy_card_rows_answer_play_and_import() {
     assert!(panel.patch_card.open);
     let area = card_rect(common::panel(), scale_of());
     let s = scale_of();
-    let rows = card_rows(area, s);
+    let rows = patch_card_rows(area, s);
 
     panel.device_request = None;
     click(&ctx, &mut panel, &shared, rows.rows[1].center());

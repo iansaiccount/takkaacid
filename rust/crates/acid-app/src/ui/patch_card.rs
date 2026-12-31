@@ -8,12 +8,12 @@ use eframe::egui::{Rect, Ui};
 use crate::patch::{PatchAnswer, PatchBank};
 
 use super::sampler_panel::{
-    PADDING as CARD_PADDING, ROW as CARD_ROW, TITLE as CARD_TITLE, card_rect, card_rows,
-    page_count, page_of, page_readout, page_start, turn_page,
+    CardRows, PADDING as CARD_PADDING, ROW as CARD_ROW, TITLE as CARD_TITLE, card_rect,
+    card_rows_with_filter, page_count, page_of, page_readout, page_start, turn_page,
 };
 use super::{modal, text, theme, tips, transport};
 
-/// The shared patch card's open state, scroll window, bank list and bank menu state.
+/// The shared patch card's open state, scroll window, bank list, bank menu and filter state.
 pub struct PatchCardState {
     pub open: bool,
     pub scroll: usize,
@@ -22,6 +22,47 @@ pub struct PatchCardState {
     pub bank: String,
     pub banks: Vec<PatchBank>,
     pub refresh: bool,
+    /// The text filter over the selected bank's voices and the bank-menu titles.
+    pub filter: String,
+}
+
+impl PatchCardState {
+    /// Open the card on `bank`, clearing the filter and both scroll windows.
+    pub fn open_on(&mut self, bank: String) {
+        self.open = true;
+        self.bank = bank;
+        self.scroll = 0;
+        self.bank_open = false;
+        self.bank_scroll = 0;
+        self.filter.clear();
+    }
+}
+
+/// Whether `text` contains `filter`, case-insensitively. An empty filter matches everything.
+pub fn matches_text(text: &str, filter: &str) -> bool {
+    filter.is_empty() || text.to_lowercase().contains(&filter.to_lowercase())
+}
+
+/// The voices whose names match `filter`, in order.
+pub fn filtered_voices<'a>(voices: &'a [String], filter: &str) -> Vec<&'a str> {
+    voices
+        .iter()
+        .filter(|voice| matches_text(voice, filter))
+        .map(String::as_str)
+        .collect()
+}
+
+/// The banks whose titles match `filter`, in order.
+pub fn filtered_banks<'a>(banks: &'a [PatchBank], filter: &str) -> Vec<&'a PatchBank> {
+    banks
+        .iter()
+        .filter(|bank| matches_text(&bank.title, filter))
+        .collect()
+}
+
+/// The shared patch/bank card's geometry: `card_rows` with the filter row reserved above the list.
+pub fn patch_card_rows(area: Rect, s: f32) -> CardRows {
+    card_rows_with_filter(area, s, true)
 }
 
 /// The per-synth hover help controls the card wears.
@@ -61,9 +102,12 @@ pub fn bank_rect(area: Rect, s: f32) -> Rect {
     )
 }
 
-/// The area the bank menu may occupy under the card's title row.
+/// The area the bank menu may occupy under the card's title and filter rows.
 pub fn bank_menu_rect(area: Rect, s: f32) -> Rect {
-    let top = area.top() + (CARD_PADDING + CARD_HEADER_HEIGHT + 2.0) * s;
+    let filter = patch_card_rows(area, s)
+        .filter
+        .expect("the shared patch card reserves a filter row");
+    let top = filter.bottom() + 2.0 * s;
     let bottom = area.top() + area.height() - CARD_PADDING * s - CARD_ROW * s;
     Rect::from_min_max(
         egui::Pos2::new(area.left() + CARD_PADDING * s, top),
@@ -126,7 +170,7 @@ pub fn patch_card(
         return None;
     }
     let area = card_rect(panel, s);
-    let rows = card_rows(area, s);
+    let rows = patch_card_rows(area, s);
     let p = &theme::BLACK;
     let shield = modal::shield(ui, ui.max_rect(), "patch-shield");
     let title_y = area.top() + (CARD_PADDING + CARD_HEADER_HEIGHT * 0.5) * s;
@@ -140,6 +184,26 @@ pub fn patch_card(
             theme::legend(13.0 * s),
             p.silkscreen,
         );
+    }
+
+    // The filter narrows the selected bank's voices and the bank-menu titles, case-insensitively, as it is typed.
+    // The hint is the plain word: `…` belongs to `ui::text::fit` and `settings::shorten` and to nothing else.
+    let filter_rect = rows
+        .filter
+        .expect("the shared patch card reserves a filter row");
+    let filter_before = state.filter.clone();
+    ui.put(
+        filter_rect,
+        egui::TextEdit::singleline(&mut state.filter)
+            .id(ui.scope_id().with("patch-filter"))
+            .hint_text("search")
+            .desired_width(filter_rect.width()),
+    );
+    // A different list starts at the top of both scroll windows: a clamped old position would leave the player's match
+    // scrolled off it.
+    if state.filter != filter_before {
+        state.scroll = 0;
+        state.bank_scroll = 0;
     }
 
     let banks = &state.banks;
@@ -205,8 +269,13 @@ pub fn patch_card(
         if state.bank_open {
             let menu = bank_menu_rect(area, s);
             let rows = bank_menu_rows(menu, s);
-            let pages = page_count(banks.len(), rows);
-            state.bank_scroll = page_start(page_of(selected_bank, rows), rows, pages);
+            let listed = filtered_banks(&state.banks, &state.filter);
+            let focus = listed
+                .iter()
+                .position(|bank| bank.key == state.bank)
+                .unwrap_or(0);
+            let pages = page_count(listed.len(), rows);
+            state.bank_scroll = page_start(page_of(focus, rows), rows, pages);
         }
     }
 
@@ -224,7 +293,7 @@ pub fn patch_card(
         None
     };
 
-    let voices = &selected.voices;
+    let voices = filtered_voices(&selected.voices, &state.filter);
     let fits = rows.visible();
     let pages = page_count(voices.len(), fits);
     let last = page_start(pages - 1, fits, pages);
@@ -237,19 +306,30 @@ pub fn patch_card(
         }
     }
     let first = state.scroll;
+    if voices.is_empty() {
+        let top = rows.rows.first().map_or(area.top(), |row| row.top());
+        let bottom = rows.rows.last().map_or(area.bottom(), |row| row.bottom());
+        ui.painter().text(
+            egui::Pos2::new(area.center().x, (top + bottom) * 0.5),
+            egui::Align2::CENTER_CENTER,
+            "NOTHING MATCHES",
+            theme::legend(10.0 * s),
+            theme::BLACK.silkscreen_dim,
+        );
+    }
     for (slot, rect) in rows.rows.iter().enumerate() {
-        let Some(name) = voices.get(first + slot) else {
+        let Some(name) = voices.get(first + slot).copied() else {
             break;
         };
-        let lit = playing
-            .is_some_and(|(bank, voice_name)| bank == state.bank && voice_name == name.as_str());
+        let lit =
+            playing.is_some_and(|(bank, voice_name)| bank == state.bank && voice_name == name);
         let id = format!("patch-voice-{}-{name}", state.bank);
         let key = transport::card_button(ui, &id, *rect, name, lit);
         tips::hover_with(&key, tooltips, tips.voice, None);
         if key.clicked() {
             answer = Some(PatchAnswer::Play {
                 bank: state.bank.clone(),
-                name: name.clone(),
+                name: name.to_string(),
             });
         }
     }
@@ -277,12 +357,25 @@ pub fn patch_card(
         return None;
     }
 
-    // The bank menu overlays the voice rows and sits on its own transparent shield so a click outside it closes the
-    // menu without reaching the card underneath. Registering these widgets last lets them win the hit-test tie.
+    // The bank menu overlays the voice rows and sits on its own transparent shields so a click outside it closes the
+    // menu without reaching the card underneath. Registering these widgets last lets them win the hit-test tie. The
+    // shields leave the filter row uncovered, so the field stays usable while the menu is open.
     if state.bank_open {
-        let menu_shield = ui.interact(
-            ui.max_rect(),
+        let window = ui.max_rect();
+        let above =
+            Rect::from_min_max(window.min, egui::Pos2::new(window.max.x, filter_rect.top()));
+        let below = Rect::from_min_max(
+            egui::Pos2::new(window.min.x, filter_rect.bottom()),
+            window.max,
+        );
+        let menu_shield_above = ui.interact(
+            above,
             ui.scope_id().with("patch-bank-shield"),
+            egui::Sense::click(),
+        );
+        let menu_shield_below = ui.interact(
+            below,
+            ui.scope_id().with("patch-bank-shield-below"),
             egui::Sense::click(),
         );
         let menu = bank_menu_rect(area, s);
@@ -292,7 +385,8 @@ pub fn patch_card(
             egui::Sense::hover(),
         );
         let menu_rows = bank_menu_rows(menu, s);
-        let pages = page_count(banks.len(), menu_rows);
+        let menu_banks = filtered_banks(&state.banks, &state.filter);
+        let pages = page_count(menu_banks.len(), menu_rows);
         let last = page_start(pages - 1, menu_rows, pages);
         state.bank_scroll = state.bank_scroll.min(last);
         if ui.rect_contains_pointer(menu) {
@@ -306,9 +400,23 @@ pub fn patch_card(
         // Cover the whole voice list while the menu is open: an option list floating over still-readable voice rows
         // below it reads as one confusing list.
         theme::raised_face(ui.painter(), menu, theme::CARD_CORNER, s);
+        if menu_banks.is_empty() {
+            ui.painter().text(
+                menu.center(),
+                egui::Align2::CENTER_CENTER,
+                "NOTHING MATCHES",
+                theme::legend(10.0 * s),
+                theme::BLACK.silkscreen_dim,
+            );
+        }
         let mut chosen = None;
         let first_bank = state.bank_scroll;
-        for (slot, bank) in banks.iter().skip(first_bank).take(menu_rows).enumerate() {
+        for (slot, bank) in menu_banks
+            .iter()
+            .skip(first_bank)
+            .take(menu_rows)
+            .enumerate()
+        {
             let rect = bank_option_rect(menu, s, slot);
             let lit = bank.key == state.bank;
             let key = transport::card_button(
@@ -353,7 +461,7 @@ pub fn patch_card(
                 state.bank_scroll = turn_page(state.bank_scroll, menu_rows, pages, true);
             }
         }
-        if menu_shield.clicked() {
+        if menu_shield_above.clicked() || menu_shield_below.clicked() {
             state.bank_open = false;
         }
         if let Some(key) = chosen {
@@ -375,6 +483,110 @@ pub fn patch_card(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn matches_text_is_case_insensitive_and_empty_matches_everything() {
+        assert!(matches_text("FM INIT", "init"));
+        assert!(matches_text("FM INIT", "INIT"));
+        assert!(matches_text("FM INIT", ""));
+        assert!(matches_text("", ""));
+        assert!(matches_text("Guitars & Basses", "GUITAR"));
+        assert!(!matches_text("Guitars & Basses", "piano"));
+        assert!(!matches_text("FM INIT", "zzz"));
+    }
+
+    #[test]
+    fn filtered_voices_narrow_by_substring_and_clearing_restores_the_list() {
+        let voices = vec![
+            "FM INIT".to_string(),
+            "PIANO 1".to_string(),
+            "Glass EP".to_string(),
+        ];
+        assert_eq!(filtered_voices(&voices, "init"), vec!["FM INIT"]);
+        assert_eq!(filtered_voices(&voices, "EP"), vec!["Glass EP"]);
+        assert_eq!(
+            filtered_voices(&voices, ""),
+            vec!["FM INIT", "PIANO 1", "Glass EP"]
+        );
+        assert!(filtered_voices(&voices, "zzz").is_empty());
+        assert_eq!(page_count(filtered_voices(&voices, "").len(), 2), 2);
+        assert_eq!(page_count(filtered_voices(&voices, "INIT").len(), 2), 1);
+    }
+
+    #[test]
+    fn filtered_banks_narrow_by_title_case_insensitively() {
+        let bank = |key: &str, title: &str| PatchBank {
+            key: key.to_string(),
+            title: title.to_string(),
+            voices: Vec::new(),
+        };
+        let banks = vec![
+            bank("takka", "TakkaAcid"),
+            bank("rom1a", "Guitars & Basses"),
+            bank("rom2a", "Flutes & Leads"),
+        ];
+        let matched = filtered_banks(&banks, "GUITAR");
+        assert_eq!(matched.len(), 1);
+        assert_eq!(matched[0].key, "rom1a");
+        assert_eq!(filtered_banks(&banks, "leads")[0].key, "rom2a");
+        assert!(filtered_banks(&banks, "zzz").is_empty());
+        assert_eq!(filtered_banks(&banks, "").len(), 3);
+    }
+
+    #[test]
+    fn open_on_clears_the_filter_and_both_scroll_windows() {
+        let mut state = PatchCardState {
+            open: false,
+            scroll: 4,
+            bank_open: true,
+            bank_scroll: 2,
+            bank: "old".to_string(),
+            banks: Vec::new(),
+            refresh: false,
+            filter: "typed".to_string(),
+        };
+        state.open_on("rom1a".to_string());
+        assert!(state.open);
+        assert_eq!(state.bank, "rom1a");
+        assert_eq!(state.scroll, 0);
+        assert!(!state.bank_open);
+        assert_eq!(state.bank_scroll, 0);
+        assert!(state.filter.is_empty());
+    }
+
+    #[test]
+    fn the_filter_row_sits_under_the_title_and_above_rows_and_menu() {
+        for s in [0.65, 1.0, 1.6] {
+            let panel = Rect::from_min_size(egui::Pos2::ZERO, theme::DESIGN_SIZE * s);
+            let card = card_rect(panel, s);
+            let shared = patch_card_rows(card, s);
+            let sampler = super::super::sampler_panel::card_rows(card, s);
+            let filter = shared
+                .filter
+                .expect("the shared patch card reserves a filter row");
+            assert!(card.contains_rect(filter));
+            assert!(filter.top() >= bank_rect(card, s).bottom());
+            assert!(shared.rows.iter().all(|row| row.top() >= filter.bottom()));
+            let menu = bank_menu_rect(card, s);
+            assert!(menu.top() >= filter.bottom());
+            assert!(!menu.intersects(filter));
+            assert!(sampler.filter.is_none());
+            assert!(sampler.visible() >= shared.visible());
+            for rect in shared.all() {
+                assert!(card.contains_rect(rect));
+            }
+        }
+        let s = 1.0;
+        let panel = Rect::from_min_size(egui::Pos2::ZERO, theme::DESIGN_SIZE);
+        let card = card_rect(panel, s);
+        let shared = patch_card_rows(card, s);
+        let sampler = super::super::sampler_panel::card_rows(card, s);
+        assert_eq!(
+            shared.visible() + 1,
+            sampler.visible(),
+            "the shared card gives up exactly one row to the filter at design size"
+        );
+    }
 
     #[test]
     fn the_bank_header_and_menu_fit_the_card_at_both_scale_ends() {

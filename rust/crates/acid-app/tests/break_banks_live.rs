@@ -13,8 +13,9 @@ use acid_app::ui::PanelState;
 use acid_app::ui::break_card;
 use acid_app::ui::break_picker;
 use acid_app::ui::layout::{layout, scale};
+use acid_app::ui::patch_card::patch_card_rows;
 use acid_app::ui::patch_card::{bank_menu_rect, bank_option_rect, bank_rect};
-use acid_app::ui::sampler_panel::{card_rect, card_rows};
+use acid_app::ui::sampler_panel::card_rect;
 use acid_app::wav;
 use acid_core::pattern::Grid;
 use eframe::egui::Context;
@@ -288,7 +289,7 @@ fn selecting_a_break_loads_it_and_marks_dirty() {
     panel.device_request = None;
     run_on(&ctx, &mut panel, &shared, vec![]);
     let area = card_rect(common::panel(), s);
-    let rows = card_rows(area, s);
+    let rows = patch_card_rows(area, s);
     click(&ctx, &mut panel, &shared, rows.rows[seed_index].center());
     assert!(!panel.patch_card.open, "picking a break closes the picker");
     let (bank, name) = match panel.device_request.clone() {
@@ -481,7 +482,7 @@ fn a_user_break_lands_beside_a_taken_name() {
     let ctx = Context::default();
     let s = scale(screen());
     let area = card_rect(common::panel(), s);
-    let rows = card_rows(area, s);
+    let rows = patch_card_rows(area, s);
     run_on(&ctx, &mut panel, &shared, vec![]);
     let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
     let text = painted_text(&frame);

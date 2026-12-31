@@ -1620,7 +1620,7 @@ impl SharedState {
 
     /// Publish a resolved CEAZY voice and its bank-qualified identity together, seeding the shared `ADSR` box from the
     /// resolved patch's line-1 DCA envelope — the pick path. A saved-voice resolve in `fill_if_silent_with` preserves the
-    /// device's already-applied `amp_env` instead.
+    /// device's already-applied `amp_env` only when it has been moved away from the current patch's seed.
     pub fn set_ceazy_patch(&self, patch: Arc<acid_core::ceazy::CeazyPatch>, voice: CeazyVoice) {
         self.amp_env.set(patch.amp_env());
         self.ceazy_patch.store(Some(patch));
@@ -1673,7 +1673,7 @@ impl SharedState {
 
     /// Publish a resolved CORGY voice and its bank-qualified identity together, seeding the shared `ADSR` box from the
     /// resolved patch's OSC1 VDA envelope — the pick path. A saved-voice resolve in `fill_if_silent_with` preserves the
-    /// device's already-applied `amp_env` instead.
+    /// device's already-applied `amp_env` only when it has been moved away from the current patch's seed.
     pub fn set_corgy_patch(&self, patch: Arc<acid_core::corgy::CorgyPatch>, voice: CorgyVoice) {
         self.amp_env.set(patch.amp_env());
         self.corgy_patch.store(Some(patch));

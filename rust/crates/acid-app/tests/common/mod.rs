@@ -541,6 +541,16 @@ pub fn search_centre() -> Pos2 {
     rects().search.center()
 }
 
+/// The `PREV` key on the card's pager row.
+pub fn pager_prev_centre() -> Pos2 {
+    rects().prev.center()
+}
+
+/// The `NEXT` key on the card's pager row.
+pub fn pager_next_centre() -> Pos2 {
+    rects().next.center()
+}
+
 /// The key beside the strip's field. The strip follows the chip, and the chip is the card's own state — so the card is asked
 /// rather than handed a chip a test could name and the painter not have.
 pub fn save_centre(panel: &PanelState) -> Pos2 {

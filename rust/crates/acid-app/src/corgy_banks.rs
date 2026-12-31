@@ -172,9 +172,10 @@ pub fn missing_notice_with(want: &CorgyVoice, imported: &[SavedCorgyBank]) -> Op
 
 /// Fill one CORGY device against the starter and imported banks.
 ///
-/// Resolving a saved or wanted voice preserves the device's already-applied `amp_env` (the loaded
-/// `SavedDevice.amp_env`), so a moved ADSR box survives save/load; `set_corgy_patch`'s own seed is
-/// for the player's pick path.
+/// Resolving a saved or wanted voice preserves the device's already-applied `amp_env` when it has
+/// been moved away from the current patch's seed (the loaded `SavedDevice.amp_env`), so a moved ADSR
+/// box survives save/load. An unmoved box — a fresh device seeded from `CORGY INIT`, or a device
+/// whose box still matches its current patch — takes the resolved patch's envelope seed.
 pub fn fill_if_silent_with(state: &crate::state::SharedState, imported: &[SavedCorgyBank]) -> bool {
     if !matches!(state.kind, crate::device::DeviceKind::Corgy) {
         return false;
@@ -194,10 +195,15 @@ pub fn fill_if_silent_with(state: &crate::state::SharedState, imported: &[SavedC
         || wanted
             .as_ref()
             .is_some_and(|voice| has_voice(voice, imported));
-    let (identity, patch) = resolve(wanted.as_ref(), imported);
     let amp_env = state.amp_env();
+    let moved = state
+        .corgy_patch()
+        .is_some_and(|patch| amp_env != patch.amp_env().clamped());
+    let (identity, patch) = resolve(wanted.as_ref(), imported);
     state.set_corgy_patch(patch, identity.clone());
-    state.set_amp_env(amp_env);
+    if moved {
+        state.set_amp_env(amp_env);
+    }
     if known && wanted.is_some() && wanted.as_ref() != Some(&identity) {
         state.set_want_corgy_patch(Some(identity));
     }

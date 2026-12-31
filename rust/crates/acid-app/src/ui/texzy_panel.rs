@@ -208,14 +208,12 @@ fn draw_heading(
     tips::hover(&response, state.help(), tips::Control::TexzyPatch);
     if clicked {
         state.put_cards_away();
-        state.patch_card.open = true;
-        state.patch_card.scroll = 0;
-        state.patch_card.bank_open = false;
-        state.patch_card.bank_scroll = 0;
-        state.patch_card.bank = shared
-            .texzy_voice()
-            .map(|voice| voice.bank)
-            .unwrap_or_else(|| texzy_banks::TEXZY_BANK.to_string());
+        state.patch_card.open_on(
+            shared
+                .texzy_voice()
+                .map(|voice| voice.bank)
+                .unwrap_or_else(|| texzy_banks::TEXZY_BANK.to_string()),
+        );
         state.patch_card.refresh = true;
     }
 }

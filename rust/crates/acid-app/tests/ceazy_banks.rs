@@ -410,6 +410,31 @@ fn picking_a_ceazy_voice_seeds_the_amp_env_from_that_voice() {
 }
 
 #[test]
+fn resolving_a_wanted_ceazy_voice_from_an_unmoved_state_seeds_its_amp_env() {
+    use acid_app::ceazy_banks::fill_if_silent_with;
+    use acid_app::device::DeviceKind;
+    use acid_app::state::SharedState;
+
+    let state = SharedState::for_kind(DeviceKind::Ceazy);
+    let want = CeazyVoice::takka("RAVE ORGAN");
+    let (_, patch) = resolve(Some(&want), &[]);
+    assert_ne!(
+        patch.amp_env(),
+        state.amp_env(),
+        "RAVE ORGAN has its own envelope seed"
+    );
+    state.set_want_ceazy_patch(Some(want.clone()));
+    assert!(fill_if_silent_with(&state, &[]));
+    assert_eq!(state.ceazy_voice(), Some(want));
+    assert_eq!(state.ceazy_patch().expect("resolved").name, "RAVE ORGAN");
+    assert_eq!(
+        state.amp_env(),
+        patch.amp_env().clamped(),
+        "an unmoved box takes the resolved preset's envelope seed"
+    );
+}
+
+#[test]
 fn filling_a_ceazy_voice_preserves_a_moved_amp_env() {
     use acid_app::ceazy_banks::fill_if_silent_with;
     use acid_app::device::DeviceKind;

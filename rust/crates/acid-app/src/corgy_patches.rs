@@ -13,7 +13,7 @@ use acid_core::corgy::{
 };
 
 /// The number of programs in the self-authored `TakkaCorgy` bank.
-pub const CORGY_COUNT: usize = 32;
+pub const CORGY_COUNT: usize = 41;
 
 fn single(patch: &mut CorgyPatch, sound: Multisound) {
     patch.set_osc_mode(OscMode::Single);
@@ -498,6 +498,133 @@ fn specs() -> &'static [TakkaSpec] {
                         patch.set_pitch_eg_release_level(osc, -20);
                         patch.set_pitch_eg_intensity(osc, 80);
                     }
+                },
+            },
+            TakkaSpec {
+                name: "SITAR",
+                build: |patch| {
+                    single(patch, Multisound::Sitar1);
+                    amp_env(patch, 0, 42, 18, 28);
+                    vdf_env(patch, 80, 68, 0, 34, 22, 30);
+                    vibrato(patch, 38, 12, 9);
+                    velocity(patch, 45);
+                },
+            },
+            TakkaSpec {
+                name: "TABLA BAY",
+                build: |patch| {
+                    single(patch, Multisound::CongaLow);
+                    amp_env(patch, 0, 22, 0, 18);
+                    vdf_env(patch, 72, 42, 0, 20, 12, 18);
+                    velocity(patch, 50);
+                    mono(patch);
+                },
+            },
+            TakkaSpec {
+                name: "TABLA DAY",
+                build: |patch| {
+                    double(
+                        patch,
+                        Multisound::CongaHigh,
+                        Multisound::Clave,
+                        Octave::Up4,
+                        0,
+                        4,
+                        0,
+                    );
+                    amp_env(patch, 0, 16, 0, 15);
+                    vdf_env(patch, 92, 34, 0, 16, 10, 15);
+                    velocity(patch, 60);
+                    mono(patch);
+                },
+            },
+            TakkaSpec {
+                name: "TANPURA",
+                build: |patch| {
+                    double(
+                        patch,
+                        Multisound::Strings,
+                        Multisound::KotoTrem,
+                        Octave::Normal8,
+                        7,
+                        4,
+                        0,
+                    );
+                    amp_env(patch, 58, 48, 94, 72);
+                    vdf_env(patch, 62, 12, 52, 52, 86, 62);
+                    vibrato(patch, 26, 45, 6);
+                    vdf_mg(patch, 20, 40, 10);
+                },
+            },
+            TakkaSpec {
+                name: "RAVE PIANO",
+                build: |patch| {
+                    double(
+                        patch,
+                        Multisound::APiano,
+                        Multisound::EPiano2,
+                        Octave::Up4,
+                        0,
+                        5,
+                        0,
+                    );
+                    amp_env(patch, 0, 34, 20, 26);
+                    vdf_env(patch, 86, 68, 0, 30, 22, 24);
+                    velocity(patch, 45);
+                },
+            },
+            TakkaSpec {
+                name: "SOLO PIANO",
+                build: |patch| {
+                    double(
+                        patch,
+                        Multisound::APiano,
+                        Multisound::APiano,
+                        Octave::Normal8,
+                        0,
+                        4,
+                        0,
+                    );
+                    amp_env(patch, 0, 62, 65, 55);
+                    vdf_env(patch, 74, 35, 0, 55, 45, 50);
+                    velocity(patch, 35);
+                },
+            },
+            TakkaSpec {
+                name: "TRIP KEYS",
+                build: |patch| {
+                    double(
+                        patch,
+                        Multisound::EPiano1,
+                        Multisound::EPiano2,
+                        Octave::Down16,
+                        0,
+                        -9,
+                        0,
+                    );
+                    amp_env(patch, 5, 58, 50, 55);
+                    vdf_env(patch, 48, 28, 4, 52, 48, 50);
+                    vibrato(patch, 28, 35, 5);
+                    vdf_mg(patch, 20, 30, 14);
+                },
+            },
+            TakkaSpec {
+                name: "SOUL KEYS",
+                build: |patch| {
+                    single(patch, Multisound::EPiano1);
+                    amp_env(patch, 4, 58, 55, 52);
+                    vdf_env(patch, 62, 22, 4, 50, 50, 48);
+                    vibrato(patch, 34, 28, 4);
+                    velocity(patch, 38);
+                },
+            },
+            TakkaSpec {
+                name: "MOTOWN",
+                build: |patch| {
+                    single(patch, Multisound::APiano);
+                    amp_env(patch, 0, 24, 8, 16);
+                    vdf_env(patch, 94, 78, 0, 20, 15, 16);
+                    velocity(patch, 55);
                 },
             },
         ];

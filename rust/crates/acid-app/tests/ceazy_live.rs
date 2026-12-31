@@ -11,8 +11,9 @@ use acid_app::state::SharedState;
 use acid_app::ui::device_box;
 use acid_app::ui::device_card;
 use acid_app::ui::layout::{knob_rows, layout, scale};
+use acid_app::ui::patch_card::patch_card_rows;
 use acid_app::ui::patch_card::{bank_rect, import_rect};
-use acid_app::ui::sampler_panel::{card_rect, card_rows};
+use acid_app::ui::sampler_panel::card_rect;
 use acid_app::ui::{PanelState, boxed, ceazy_panel, knob, stepper};
 use acid_core::adsr::AmpEnvSettings;
 use acid_core::ceazy::{LineSelect, Modulation, VibratoWave, Waveform};
@@ -730,7 +731,7 @@ fn the_ceazy_heading_opens_the_card_with_eleven_banks_and_answers_play() {
     panel.patch_card.bank_open = false;
     panel.patch_card.bank = ceazy_banks::CEAZY_BANK.to_string();
     run_in(&ctx, design_screen(), &mut panel, &shared, vec![]);
-    let rows = card_rows(area, s);
+    let rows = patch_card_rows(area, s);
     panel.device_request = None;
     click_design(&ctx, &mut panel, &shared, rows.rows[1].center());
     assert!(!panel.patch_card.open);
@@ -789,7 +790,7 @@ fn an_imported_ceazy_bank_appears_in_the_card_and_plays_its_voice() {
     );
 
     let (area, s) = card_area();
-    let rows = card_rows(area, s);
+    let rows = patch_card_rows(area, s);
     panel.device_request = None;
     click_design(&ctx, &mut panel, &shared, rows.rows[0].center());
     assert!(!panel.patch_card.open);

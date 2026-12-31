@@ -517,14 +517,12 @@ fn draw_heading(
     tips::hover(&response, state.help(), tips::Control::CorgyPatch);
     if clicked {
         state.put_cards_away();
-        state.patch_card.open = true;
-        state.patch_card.scroll = 0;
-        state.patch_card.bank_open = false;
-        state.patch_card.bank_scroll = 0;
-        state.patch_card.bank = shared
-            .corgy_voice()
-            .map(|voice| voice.bank)
-            .unwrap_or_else(|| corgy_banks::CORGY_BANK.to_string());
+        state.patch_card.open_on(
+            shared
+                .corgy_voice()
+                .map(|voice| voice.bank)
+                .unwrap_or_else(|| corgy_banks::CORGY_BANK.to_string()),
+        );
         state.patch_card.refresh = true;
     }
 }

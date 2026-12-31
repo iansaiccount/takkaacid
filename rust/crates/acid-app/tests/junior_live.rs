@@ -12,8 +12,10 @@ use acid_app::persist::SavedJunoBank;
 use acid_app::state::SharedState;
 use acid_app::ui::device_box;
 use acid_app::ui::layout::{knob_rows, layout, scale};
-use acid_app::ui::patch_card::{bank_menu_rect, bank_option_rect, bank_rect, import_rect};
-use acid_app::ui::sampler_panel::{card_rect, card_rows};
+use acid_app::ui::patch_card::{
+    bank_menu_rect, bank_option_rect, bank_rect, import_rect, patch_card_rows,
+};
+use acid_app::ui::sampler_panel::card_rect;
 use acid_app::ui::{PanelState, boxed, junior_panel, stepper};
 use acid_core::junior::{Chorus, Wave};
 use eframe::egui::{Context, Event, Key, Modifiers, Pos2};
@@ -267,7 +269,7 @@ fn the_junior_heading_opens_the_card_and_its_rows_answer_requests() {
     assert!(rendered.iter().any(|t| t.contains("BANK: TakkaJunior")));
 
     let area = card_rect(common::panel(), scale_of());
-    let rows = card_rows(area, scale_of());
+    let rows = patch_card_rows(area, scale_of());
     panel.device_request = None;
     click(&ctx, &mut panel, &shared, rows.rows[1].center());
     assert!(!panel.patch_card.open);
@@ -317,7 +319,7 @@ fn an_imported_junior_bank_plays_its_voice() {
         bank_option_rect(menu, s, 2).center(),
     );
     assert_eq!(panel.patch_card.bank, "user:MY JUNIOR");
-    let rows = card_rows(area, s);
+    let rows = patch_card_rows(area, s);
     panel.device_request = None;
     click(&ctx, &mut panel, &shared, rows.rows[0].center());
     assert!(matches!(

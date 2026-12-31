@@ -89,15 +89,16 @@ Include, in this order:
 
 [`20-reference`](20-reference.md) has every word the panel uses, so you can be sure of the exact spelling when you quote it.
 
-## It opened a demo and said my session file is newer
+## It opened the starter and said my session file is newer
 
 A save file records the version of the build that wrote it. If yours was written by a **newer** takka-acid than the one
-you are running, the app refuses to read it: it opens a demo, says which version it found on the status line, and leaves
-the file exactly as it is — an autosave will not touch it, and `SAVE` writes only when you choose to.
+you are running, the app refuses to read it: it opens the single-303 starter session, says which version it found on the
+status line, and leaves the file exactly as it is — an autosave will not touch it, and `SAVE` writes only when you
+choose to.
 
 Nothing is lost. Open the session with the newer build, or copy the file somewhere safe first and start a new session
 here. A file from an *older* build still loads: fields it does not carry use their defaults, fields this build no longer
 knows are ignored, and the next save writes the current format. The exception is a file carrying a binding whose target
-uses a retired shape: that file is treated as unreadable, so the app opens a demo and says why on the status line rather
-than loading half a set. An older song has no per-device `RANDOM` settings: every device opens on `50%`, `CHROM` and
-`POLY`, and old session-wide values are not migrated.
+uses a retired shape: that file is treated as unreadable, so the app opens the starter session and says why on the status
+line rather than loading half a set. An older song has no per-device `RANDOM` settings: every device opens on `50%`,
+`CHROM` and `POLY`, and old session-wide values are not migrated.

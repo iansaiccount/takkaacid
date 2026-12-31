@@ -49,7 +49,10 @@ The drum machine plays samples, but it is not a sampler either: each of its sixt
 filter and a tuning, in a kit, and nothing on the face slices, maps or layers one. What it adds is rhythm, not sampling —
 [`22-the-drum-machine`](22-the-drum-machine.md) says what it is.
 
-What it does have: seven demo songs to start from, sixty-four patterns per device to fill, MIDI in for a keyboard or a
+What it does have: sixteen demo songs to start from — all sixteen are full-rack arranged songs — sixty-four patterns per device to fill, MIDI in for a keyboard or a
 controller, and a save file that keeps the whole rack.
+
+A first run and `NEW` open a simple single-303 starter line named `New song`, not a demo rack: one acid device with a line that
+already plays.
 
 The next page gets you running.

@@ -91,10 +91,16 @@ shared list pages with `PREV` and `NEXT`, the `PAGE n / m` readout says where yo
 time. Choosing a voice asks the rack for that bank's voice; the playing voice is lit, the heading takes the voice's name,
 and the `ADSR` box re-seeds from it.
 
-`TakkaCorgy` is a self-authored 32-program starter bank written for this project in the 143-byte M1 program layout; its
+`TakkaCorgy` is a self-authored 41-program starter bank written for this project in the 143-byte M1 program layout; its
 data is original, not licensed, and no Korg factory program bytes or names are bundled. `CORGY INIT` comes first.
 `HOUSE ORG` is modelled on Organ 2, `PIANO STAB` on Piano 16 and `STARFIELD` on Universe — each written from scratch as
-original parameter data. The rest are original basses, keys, strings, brass, pads, bells, leads and effects.
+original parameter data. The rest are original basses, keys, strings, brass, pads, bells, leads and effects, plus four
+Indian voices: `SITAR` (a plucked sitar with VDF bite, vibrato and velocity), `TABLA BAY` (a short low bayan stroke)
+and `TABLA DAY` (a bright, velocity-sensitive dayan stroke), both built from the percussion multisounds, and `TANPURA`
+(a slow-attack sustained drone on strings and koto tremolo with gentle vibrato). The last five are showcase keys for the
+built-in classics: `RAVE PIANO` (a bright, percussive APiano for Italo house stabs), `SOLO PIANO` (an APiano with a
+longer body and sustain), `TRIP KEYS` (a dark, detuned EPiano), `SOUL KEYS` (a warm, mellow EPiano) and `MOTOWN` (a
+bright, short percussive piano).
 
 The 48-multisound sample bank is a hybrid of **self-authored procedural PCM** and **CC0 recordings** already shipped in
 the repository. The self-authored sounds — piano, DWGS piano, bass and bell, saw, square and pulse waves, voices, choir,

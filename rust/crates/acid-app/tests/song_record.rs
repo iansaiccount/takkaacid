@@ -760,6 +760,18 @@ fn reset_after_document_load_stops_and_clears_record_state() {
 }
 
 #[test]
+fn clear_song_data_returns_playback_to_the_pattern_source() {
+    let mut rack = rack();
+    rack.song_runtime().set_source(PlaybackSource::Song);
+    clear_song_data(&mut rack);
+    assert_eq!(
+        rack.song_runtime().source(),
+        PlaybackSource::Pattern,
+        "clearing the arrangement must not leave PLAY on a silent empty SONG"
+    );
+}
+
+#[test]
 fn clear_song_data_removes_clip_envelopes_and_the_arrangement() {
     let mut rack = rack();
     let mut env =

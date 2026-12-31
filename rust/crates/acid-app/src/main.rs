@@ -14,15 +14,6 @@ use acid_core::bank::PatternBank;
 
 use eframe::egui;
 
-/// A demo's bank is written as 303 steps. On a face with a roll those steps are converted through the one conversion so
-/// the demo plays on the roll; a step machine keeps its bank untouched.
-fn convert_demo_bank(bank: &mut PatternBank, kind: device::DeviceKind) {
-    if !kind.has_roll() {
-        return;
-    }
-    bank.map_patterns(|pattern| (*pattern).notes_from_steps());
-}
-
 /// What a dirty session needs before quitting or before an action that replaces it.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 enum Settle {
@@ -96,7 +87,7 @@ fn main() -> eframe::Result {
         print_midi_map();
         return Ok(());
     }
-    // Restore the last session. A first run opens on a demo, under the name a new song starts with, and nothing about it
+    // Restore the last session. A first run opens on the single-303 starter, under the name a new song starts with, and nothing about it
     // is on disk yet — so the first thing the player sees is a line that plays, and a lamp that says "keep me".
     let dir = persist::data_dir();
     let (opened, recovered) = match persist::load_recovery(&dir) {
@@ -621,6 +612,24 @@ struct DraftSlot {
     draft: acid_app::patch_library::PatchDraft,
     original: Arc<acid_core::sampler::Patch>,
     device: usize,
+}
+
+/// Reset the session to the single-303 starter a first run opens on, named `New song` and unsaved: one device with the
+/// starter line and no timeline. Used by `NEW`, whose request replaces the whole rack from any face.
+fn reset_to_new_song(
+    rack: &mut device::Rack,
+    panel: &mut panel_ui::PanelState,
+) -> persist::SavedState {
+    let saved = demo::seed();
+    rack.replace_from_saved(&saved);
+    acid_app::song::clear_song_data(rack);
+    panel.close_device_card();
+    panel_ui::pattern_swap::adopt(panel, rack.state(), rack.bank());
+    panel.songs.name = Some(demo::NEW_SONG.to_string());
+    panel.songs.file = None;
+    panel.songs.bank_file = None;
+    panel.songs.rack_file = None;
+    saved
 }
 
 struct TakkaApp {
@@ -1344,30 +1353,20 @@ impl TakkaApp {
                     }
                     self.song_edit.cancel(&mut self.rack, &mut self.panel);
                     self.cancel_patch_draft();
-                    let saved = persist::new_song();
-                    let device = self.rack.device_mut();
-                    persist::apply_saved(&saved, &device.state, &mut device.bank);
-                    self.rack.set_tempo_bpm(saved.bpm);
-                    acid_app::song::clear_song_data(&mut self.rack);
-                    panel_ui::pattern_swap::adopt(
-                        &mut self.panel,
-                        self.rack.state(),
-                        self.rack.bank(),
-                    );
+                    let saved = reset_to_new_song(&mut self.rack, &mut self.panel);
                     // A held swap belongs to the song that was playing, not to this one.
                     self.pending_patterns.clear();
                     self.after_document_load();
-                    self.panel.songs.name = None;
                     self.panel.dirty = true;
+                    self.kit_wanted = persist::wanted_kits(&saved);
+                    if let Some(rate) = self.kit_rate {
+                        self.load_wanted_kits(rate);
+                    }
                     if let Some(card) = self.panel.songs.card.as_mut() {
-                        card.name.clear();
+                        card.name = demo::NEW_SONG.to_string();
                         card.bank_name.clear();
+                        card.rack_name.clear();
                         card.open = None;
-                        self.panel.songs.file = None;
-                        // The selected device's bank is the starter phrase now, not any file the session came from.
-                        self.panel.songs.bank_file = None;
-                        // A new song is a new rack: the file the old machines came from is not this one's.
-                        self.panel.songs.rack_file = None;
                         card.names = persist::list_songs(&dir);
                         card.bank_names = persist::list_banks(&dir);
                         card.delete_armed = None;
@@ -1449,93 +1448,43 @@ impl TakkaApp {
                 }
                 panel_ui::banks::Request::Load(name) => self.load_song_now(&dir, &name),
                 panel_ui::banks::Request::LoadDemo(index) => {
-                    // The five rows are the demos' own names on either face, so what a row *does* is the device's kind —
-                    // the one question `Device::kind` answers. Written out, so a third machine has to decide here.
-                    match self.rack.device().kind() {
-                        // A sampler plays the same `Pattern` a 303 does, so a demo song lands in it exactly as it lands in an
-                        // acid: the same bank, the same tone atomics, the same line. Only the drum machine has its own idea
-                        // of what a demo is.
-                        device::DeviceKind::Acid
-                        | device::DeviceKind::Sampler
-                        | device::DeviceKind::PolySampler
-                        | device::DeviceKind::Fm
-                        | device::DeviceKind::Junior
-                        | device::DeviceKind::Texzy
-                        | device::DeviceKind::Ceazy
-                        | device::DeviceKind::Corgy
-                        | device::DeviceKind::RePlayer
-                        | device::DeviceKind::Chopper => {
-                            if let Some(demo) = demo::songs().into_iter().nth(index) {
-                                if !self.confirm_replace("loading a demo") {
-                                    return;
-                                }
-                                self.song_edit.cancel(&mut self.rack, &mut self.panel);
-                                self.cancel_patch_draft();
-                                {
-                                    let device = self.rack.device_mut();
-                                    persist::apply_saved(
-                                        &demo.state,
-                                        &device.state,
-                                        &mut device.bank,
-                                    );
-                                    if device.state.kind.has_roll() {
-                                        convert_demo_bank(&mut device.bank, device.state.kind);
-                                        device
-                                            .state
-                                            .set_pattern(Arc::new(*device.bank.current_pattern()));
-                                        device.state.set_pattern_index(device.bank.current());
-                                    }
-                                }
-                                acid_app::song::clear_song_data(&mut self.rack);
-                                self.rack.set_tempo_bpm(demo.state.bpm);
-                                panel_ui::pattern_swap::adopt(
-                                    &mut self.panel,
-                                    self.rack.state(),
-                                    self.rack.bank(),
-                                );
-                                self.pending_patterns.clear();
-                                self.after_document_load();
-                                // A demo is not a file: it arrives as a new song under a name, and nothing of it is on
-                                // disk until the player renames and saves it.
-                                self.panel.songs.name = Some(demo::NEW_SONG.to_string());
-                                self.panel.songs.file = None;
-                                // A demo is a bank too: the device's patterns are no longer a file of the player's.
-                                self.panel.songs.bank_file = None;
-                                // And a demo brings its own machines: the rack file is not this session's either.
-                                self.panel.songs.rack_file = None;
-                                self.panel.songs.card = None;
-                                self.panel.dirty = true;
-                                self.panel.tooltips = demo.state.tooltips;
-                                self.panel.autosave = demo.state.autosave;
-                                self.set_eco(demo.state.eco);
-                            }
-                        }
-                        device::DeviceKind::Drums => {
-                            // The whole of what a demo on a drum machine is lives in `demo::load_drum_bank`: its patterns
-                            // and its shuffle, and nothing else — not the kit, not the session's name or the rack's tempo.
-                            if !self.confirm_replace("loading a drum demo") {
-                                return;
-                            }
-                            self.song_edit.cancel(&mut self.rack, &mut self.panel);
-                            self.cancel_patch_draft();
-                            if let Some(name) = demo::load_drum_bank(&mut self.rack, index) {
-                                acid_app::song::clear_song_data(&mut self.rack);
-                                panel_ui::pattern_swap::adopt(
-                                    &mut self.panel,
-                                    self.rack.state(),
-                                    self.rack.bank(),
-                                );
-                                self.pending_patterns.clear();
-                                self.after_document_load();
-                                self.panel.songs.card = None;
-                                self.panel.dirty = true;
-                                // The demo replaced this machine's whole bank, so the session is no longer on any bank file: a
-                                // stale name would have the next SAVE BANK write the demo's grid over the player's file.
-                                self.panel.songs.bank_file = None;
-                                self.notice(format!("loaded the {name} drum bank"));
-                            }
-                        }
+                    let Some(demo) = demo::songs().into_iter().nth(index) else {
+                        return;
+                    };
+                    if !self.confirm_replace("loading a demo") {
+                        return;
                     }
+                    self.song_edit.cancel(&mut self.rack, &mut self.panel);
+                    self.cancel_patch_draft();
+                    // A full song is the whole rack and its timeline: the document replaces the machines, the rack
+                    // mix, the performance map and the arrangement in one load, from any face.
+                    demo.load_into(&mut self.rack);
+                    // The panel pointed into a rack that is gone: close the card and take slot 0.
+                    self.panel.close_device_card();
+                    panel_ui::pattern_swap::adopt(
+                        &mut self.panel,
+                        self.rack.state(),
+                        self.rack.bank(),
+                    );
+                    self.pending_patterns.clear();
+                    self.after_document_load();
+                    // Resolve the kits the document names once there is a rate to decode them at, the same split a
+                    // song load makes.
+                    self.kit_wanted = persist::wanted_kits(&demo.state);
+                    if let Some(rate) = self.kit_rate {
+                        self.load_wanted_kits(rate);
+                    }
+                    // A demo is not a file: it arrives as a new song under a name, and nothing of it is on disk until
+                    // the player renames and saves it.
+                    self.panel.songs.name = Some(demo::NEW_SONG.to_string());
+                    self.panel.songs.file = None;
+                    self.panel.songs.bank_file = None;
+                    self.panel.songs.rack_file = None;
+                    self.panel.songs.card = None;
+                    self.panel.dirty = true;
+                    self.panel.tooltips = demo.state.tooltips;
+                    self.panel.autosave = demo.state.autosave;
+                    self.set_eco(demo.state.eco);
                 }
             }
         }
@@ -4059,6 +4008,51 @@ mod tests {
         let _ = apply_performance_requests(&mut rack, &mut panel, pattern);
         assert_eq!(rack.state().take_pattern_request(), Some(3));
     }
+    /// `NEW` replaces the whole session with the single-303 starter a first run opens on, named `New song` and unsaved,
+    /// from any face — not just the selected device.
+    #[test]
+    fn starting_a_new_song_resets_the_rack_to_the_single_303_starter_named_new_song() {
+        let demo = acid_app::demo::songs().remove(0);
+        let mut rack = acid_app::device::Rack::from_saved(&demo.state);
+        assert!(
+            rack.devices().len() > 1,
+            "the fixture starts as a full rack"
+        );
+        let mut panel = acid_app::ui::PanelState::default();
+        panel.songs.name = Some("Old song".to_string());
+        panel.songs.file = Some("Old song".to_string());
+        panel.songs.bank_file = Some("Old bank".to_string());
+        panel.songs.rack_file = Some("Old rack".to_string());
+
+        let saved = super::reset_to_new_song(&mut rack, &mut panel);
+
+        assert_eq!(saved, acid_app::demo::seed());
+        assert_eq!(rack.devices().len(), 1, "one machine remains");
+        assert_eq!(
+            rack.device().kind(),
+            acid_app::device::DeviceKind::Acid,
+            "the starter is a single 303"
+        );
+        assert_eq!(
+            *rack.device().bank.get(0),
+            *acid_app::persist::new_song().devices[0].bank.get(0),
+            "the starter phrase is the new pattern"
+        );
+        assert_eq!(rack.tempo_bpm(), saved.bpm);
+        assert_eq!(
+            rack.song_runtime().source(),
+            acid_app::song::PlaybackSource::Pattern,
+            "the timeline source returns to the selected pattern"
+        );
+        assert_eq!(
+            panel.songs.name.as_deref(),
+            Some(acid_app::demo::NEW_SONG),
+            "the session is named as a new song"
+        );
+        assert!(panel.songs.file.is_none());
+        assert!(panel.songs.bank_file.is_none());
+        assert!(panel.songs.rack_file.is_none());
+    }
     /// The eco switch's decision, held by itself: the flag the panel draws and the flag the mixer factory reads move together,
     /// and only a real change asks for the stream to be rebuilt.
     #[test]
@@ -4250,37 +4244,6 @@ mod tests {
             card.as_ref().expect("open").dirty,
             "a real draft edit lights SAVE"
         );
-    }
-
-    #[test]
-    fn a_demo_on_a_poly_sampler_converts_its_bank_to_notes() {
-        use acid_app::device::DeviceKind;
-        use acid_core::bank::PatternBank;
-
-        let mut poly = PatternBank::factory();
-        super::convert_demo_bank(&mut poly, DeviceKind::PolySampler);
-        for index in 0..poly.pattern_count() {
-            let pattern = poly.get(index);
-            let sounding = pattern
-                .iter()
-                .filter(|step| step.on && step.audible())
-                .count();
-            assert_eq!(
-                pattern.notes().count(),
-                sounding,
-                "slot {index} carries a note for every sounding step"
-            );
-        }
-        assert!(
-            poly.get(0).notes().count() > 0,
-            "the demo phrase is in the roll"
-        );
-
-        let mut acid = PatternBank::factory();
-        let before = *acid.get(0);
-        super::convert_demo_bank(&mut acid, DeviceKind::Acid);
-        assert_eq!(*acid.get(0), before, "an acid bank is untouched");
-        assert_eq!(acid.get(0).note_count(), 0);
     }
 
     #[test]

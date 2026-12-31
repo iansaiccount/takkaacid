@@ -893,7 +893,7 @@ pub fn read_base(target: AutomationTarget, rack: &Rack) -> Option<f32> {
     let value = match target {
         AutomationTarget::Knob { knob, .. } => knob.read(state),
         AutomationTarget::Volume { .. } => state.volume.get(),
-        AutomationTarget::Pan { .. } => state.pan.get(),
+        AutomationTarget::Pan { .. } => (state.pan.get() + 1.0) * 0.5,
         AutomationTarget::Swing { .. } => state.swing.get(),
         AutomationTarget::Mute { .. } => {
             if state.mute.load(std::sync::atomic::Ordering::Relaxed) {
@@ -1118,7 +1118,7 @@ fn apply_strip_routing(
 ) {
     match target {
         AutomationTarget::Volume { device: d } if d == device => out.volume = Some(value),
-        AutomationTarget::Pan { device: d } if d == device => out.pan = Some(value),
+        AutomationTarget::Pan { device: d } if d == device => out.pan = Some(value * 2.0 - 1.0),
         AutomationTarget::Mute { device: d } if d == device => {
             out.mute = Some(switch_value(value));
         }

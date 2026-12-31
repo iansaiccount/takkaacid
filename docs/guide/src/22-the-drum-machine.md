@@ -146,16 +146,15 @@ repository records where every sample in the three that ship came from and that 
 
 ## The demos, as drums
 
-`BANKS` is the same browser the 303 opens ([`12-songs-and-demos`](12-songs-and-demos.md)), with the same seven demo names
-under the `DEMOS` chip — **Slow Acid**, **Hard Techno Acid**, **Blues**, **Rock**, **Funk**, **Acid Jazz** and **Fast Acid**.
-On a drum machine a click
-loads that demo's **drum bank** instead of a song: eight grooves into `A1` to `A8`, at the demo's shuffle and the tempo
-the session already has, with this machine's kit and the session's name left alone. The acid line and its drums are two
-halves of one variation, and a later round is where one gesture loads both.
-
-A drum bank is patterns, not a song. The grooves last the session — a save writes whichever machines are in the rack
-([`18-a-rack-of-devices`](18-a-rack-of-devices.md)) — and the session's tempo stays where the player left it, because the
-tempo is the whole rack's.
+`BANKS` is the same browser the 303 opens ([`12-songs-and-demos`](12-songs-and-demos.md)), with the same sixteen demo names
+under the `DEMOS` chip — **Slow Acid**, **Hard Techno Acid**, **Blues**, **Rock**, **Funk**, **Acid Jazz**, **Fast Acid**,
+**Feeling Love**, **Stay**, **Bookem**, **Tabla Trance**, **Italo Rave**, **Canon in D**, **Bristol Rain**, **Velvet Soul**
+and **Made to Love**. **All sixteen are full-rack arranged songs**, so every demo row loads its whole rack, effects, sixteen
+one-bar patterns per device, timeline, automation and clip envelopes as an unsaved `New song` from a drum machine too,
+replacing the session's machines and the drum machine with the song's own. A song's Drums device carries the grooves — for
+the seven converted songs, its `A1` to `A8` are the original eight grooves — and loading over an unsaved session takes the
+same two-click replace guard as loading a song. Pick any of the sixteen on
+this face and press `PLAY` to hear the full arrangement with its drums.
 
 ## Learning a drum control
 
