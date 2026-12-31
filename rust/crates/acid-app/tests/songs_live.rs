@@ -477,8 +477,8 @@ fn the_card_marks_which_demo_rows_are_full_songs() {
     assert_eq!(card.full_demos.len(), card.demos.len());
     assert_eq!(
         card.full_demos.iter().filter(|&&full| !full).count(),
-        3,
-        "three remaining rows are still single-machine sketches"
+        2,
+        "two remaining rows are still single-machine sketches"
     );
     assert!(
         card.full_demos[7..].iter().all(|&full| full),

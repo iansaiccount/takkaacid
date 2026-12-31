@@ -54,15 +54,15 @@ fn every_sketch_renders_three_audible_takes_of_eight_bars() {
     assert_eq!(
         demo::songs().len(),
         16,
-        "three remaining sketches plus Slow Acid, Hard Techno Acid, Blues, Rock and the nine newer full-rack songs"
+        "two remaining sketches plus Slow Acid, Hard Techno Acid, Blues, Rock, Funk and the nine newer full-rack songs"
     );
     assert_eq!(
         demo::songs()
             .iter()
             .filter(|demo| !demo.is_full_song())
             .count(),
-        3,
-        "three single-machine sketches still use the sketch render path"
+        2,
+        "two single-machine sketches still use the sketch render path"
     );
     // A demo's three takes are rendered once per sketch and every take assertion reads them: the
     // pattern/bar shape, the per-bar audibility (a drum machine with no decoded kit is sixteen voices
@@ -959,6 +959,152 @@ fn rock_renders_full_length_audible_bars_without_clipping() {
         }
     }
     assert_eq!(occupied, 136, "Rock's form places a clip in every bar");
+    assert!(
+        acid_core::analysis::rms(&rendered.samples) > demo_render::AUDIBLE_RMS,
+        "the arranged take is not silent"
+    );
+}
+
+#[test]
+fn funk_loads_as_a_six_machine_funk_song() {
+    let demo = demo::songs()
+        .into_iter()
+        .nth(4)
+        .expect("Funk is the fifth demo");
+    assert_eq!(demo.name, "Funk");
+    assert!(demo.is_full_song(), "Funk is a full song");
+
+    let mut rack = Rack::from_saved(&persist::SavedState::default());
+    demo.load_into(&mut rack);
+
+    assert_eq!(rack.tempo_bpm(), 104.0);
+    assert_eq!(
+        rack.song_runtime().source(),
+        PlaybackSource::Song,
+        "loading the full-song demo selects the timeline source"
+    );
+    let kinds: Vec<DeviceKind> = rack.devices().iter().map(|device| device.kind()).collect();
+    assert_eq!(
+        kinds,
+        vec![
+            DeviceKind::Acid,
+            DeviceKind::Corgy,
+            DeviceKind::Drums,
+            DeviceKind::Ceazy,
+            DeviceKind::Corgy,
+            DeviceKind::Corgy,
+        ],
+        "the whole six-machine rack came back"
+    );
+    let names: Vec<&str> = rack
+        .devices()
+        .iter()
+        .map(|device| device.name.as_str())
+        .collect();
+    assert_eq!(
+        names,
+        vec![
+            "FUNK ACID",
+            "FUNK BASS",
+            "FUNK DRUMS",
+            "CLAVINET",
+            "RHODES",
+            "HORNS",
+        ]
+    );
+    assert_eq!(
+        rack.arrangement().tracks.len(),
+        6,
+        "six timeline lanes came back"
+    );
+    assert_eq!(rack.arrangement().end_bar(), 112);
+    assert!(
+        !rack.arrangement().rack_automation.is_empty(),
+        "rack automation came back"
+    );
+    assert!(
+        rack.arrangement()
+            .tracks
+            .iter()
+            .all(|track| !track.automation.is_empty()),
+        "every device lane keeps its automation"
+    );
+    for (device, what) in [
+        (0usize, "the acid clip envelope"),
+        (1, "the bass clip envelope"),
+        (2, "the drums clip envelope"),
+        (3, "the clavinet clip envelope"),
+        (4, "the Rhodes clip envelope"),
+        (5, "the horns clip envelope"),
+    ] {
+        assert!(
+            !rack.devices()[device].clip_envelopes(0).is_empty(),
+            "{what} came back"
+        );
+    }
+
+    let mut drum_rack = Rack::from_saved(&persist::SavedState::default());
+    drum_rack.add(DeviceKind::Drums).expect("room for drums");
+    drum_rack.select(1);
+    drum_rack.set_tempo_bpm(130.0);
+    assert_eq!(demo::load_drum_bank(&mut drum_rack, 4), Some("Funk"));
+    assert_eq!(drum_rack.tempo_bpm(), 130.0, "a drum bank keeps the tempo");
+    assert_eq!(*drum_rack.device().bank.get(0), demo.drums[0]);
+}
+
+#[test]
+fn funk_renders_full_length_audible_bars_without_clipping() {
+    let demo = demo::songs()
+        .into_iter()
+        .find(|demo| demo.name == "Funk")
+        .expect("Funk is the fifth demo");
+    assert!(demo.is_full_song(), "Funk is an arranged song");
+    let bars = demo.state.arrangement.end_bar() as usize;
+    assert_eq!(bars, 112, "Funk is a 112-bar song");
+    let rendered = demo_render::render_song(&demo);
+
+    assert!(
+        (rendered.seconds() - 258.5).abs() < 1.0,
+        "Funk renders {:.1} s, not about 4:18",
+        rendered.seconds()
+    );
+    assert_eq!(rendered.per_pattern.len(), 112);
+    assert_eq!(
+        rendered.samples.len(),
+        demo_render::bar_samples(demo.state.bpm) * 112,
+        "one whole bar per arrangement bar at the song's tempo"
+    );
+    assert!(
+        rendered.samples.iter().all(|sample| sample.is_finite()),
+        "the arranged take must not hold NaN or infinity"
+    );
+    let peak = acid_core::analysis::peak(&rendered.samples);
+    assert!(
+        peak < acid_core::limiter::CEILING,
+        "the arranged take peaks at {peak:.3}, above the master limiter ceiling {:.3}",
+        acid_core::limiter::CEILING
+    );
+
+    let mut occupied = 0;
+    for bar in 0..bars {
+        let has_placement = demo.state.arrangement.tracks.iter().any(|track| {
+            track.placements.iter().any(|placement| {
+                placement.start_bar as usize <= bar && bar < placement.end_bar() as usize
+            })
+        });
+        let levels = &rendered.per_pattern[bar];
+        if has_placement {
+            occupied += 1;
+            assert!(
+                levels.rms > demo_render::AUDIBLE_RMS && levels.peak < acid_core::limiter::CEILING,
+                "bar {} of Funk is silent or at the limiter ceiling (rms {:.5}, peak {:.3})",
+                bar + 1,
+                levels.rms,
+                levels.peak
+            );
+        }
+    }
+    assert_eq!(occupied, 112, "Funk's form places a clip in every bar");
     assert!(
         acid_core::analysis::rms(&rendered.samples) > demo_render::AUDIBLE_RMS,
         "the arranged take is not silent"
