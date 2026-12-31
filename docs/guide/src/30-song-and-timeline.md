@@ -4,11 +4,11 @@ The `TIMELINE` key in the bottom action row opens the **timeline view**: a rack-
 
 ![The timeline view: six devices in their own themes](img/song.png)
 
-The view fills the middle of the panel: a **source** key showing `PATTERN` or `SONG`, a **LOOP** key, a `BAR` readout, an `EDIT` key, the record controls `CLIP`, `SONG`, the `OVERDUB`/`REPLACE` mode key and `UNDO REC`, a **bar ruler** over one **lane** per device, always **all eight lane slots** at a **fixed height**, so the eighth track is never covered. Beneath the device lanes the **`RACK` row is its own lane**, with its own `AUTO` arm for rack targets (master, rack EQ and effects), and each device lane's two drawn arm icons — a musical note for notes and an automation envelope for automation — are both teachable in `LEARN` as `ARM NOTE` and `ARM AUTO`.
+The view fills the middle of the panel: a **source** key showing `PATTERN` or `SONG`, a **LOOP** key, a `BAR` readout showing the current bar out of the song's total and the elapsed song time out of the total (e.g. `BAR 12/64` and `0:42 / 3:10`), an `EDIT` key, a `FOLLOW` key, the record controls `CLIP`, `SONG`, the `OVERDUB`/`REPLACE` mode key and `UNDO REC`, a **bar ruler** over one **lane** per device, always **all eight lane slots** at a **fixed height**, so the eighth track is never covered. Beneath the device lanes the **`RACK` row is its own lane**, with its own `AUTO` arm for rack targets (master, rack EQ and effects), and each device lane's two drawn arm icons — a musical note for notes and an automation envelope for automation — are both teachable in `LEARN` as `ARM NOTE` and `ARM AUTO`.
 
 Under the lanes sits the taller clip selection band with `UNDO`, `SPLIT`, `DUP`, `MAKE UNIQUE`, `CAPTURE`, `PLACE` and `DELETE`. Automation and clip envelopes open in a strip under the lanes — they **never hide the track list** — and the `LANE` / `ENV` picker is a **picker card** over the lanes, dismissed by choosing a target, or by pressing `LANE` again.
 
-While the timeline view is open the bottom action row's view key reads `DEVICE` and returns to the device view; from the device or mix view it reads `TIMELINE`; `Shift+Q` toggles between the timeline view and the device view. Holding `Ctrl` underlines the shortcut letter on every timeline control — `Ctrl+P` source, `Ctrl+L` loop, `Ctrl+I` clip target, `Ctrl+O` song target, `Ctrl+R` record mode, `Ctrl+U` undo rec, `Ctrl+E` edit, `Ctrl+N` snap, `Ctrl+H` touch/latch, `Ctrl+A` lane, `Ctrl+J` env, `Ctrl+Z` undo, `Ctrl+T` split, `Ctrl+D` dup, `Ctrl+M` make unique, `Ctrl+K` capture, `Ctrl+G` place and `Ctrl+B` delete — listed in [`15-keyboard`](15-keyboard.md).
+While the timeline view is open the bottom action row's view key reads `DEVICE` and returns to the device view; from the device or mix view it reads `TIMELINE`; `Shift+Q` toggles between the timeline view and the device view. Holding `Ctrl` underlines the shortcut letter on every timeline control — `Ctrl+P` source, `Ctrl+L` loop, `Ctrl+I` clip target, `Ctrl+O` song target, `Ctrl+R` record mode, `Ctrl+U` undo rec, `Ctrl+E` edit, `Ctrl+F` follow, `Ctrl+N` snap, `Ctrl+H` touch/latch, `Ctrl+A` lane, `Ctrl+J` env, `Ctrl+Z` undo, `Ctrl+T` split, `Ctrl+D` dup, `Ctrl+M` make unique, `Ctrl+K` capture, `Ctrl+G` place and `Ctrl+B` delete — listed in [`15-keyboard`](15-keyboard.md).
 
 ## Placing clips
 
@@ -18,11 +18,11 @@ Drag a clip to move it. Drag its right edge to repeat or shorten it; a placement
 
 ## Playing from the timeline
 
-The **source** key chooses what `PLAY` runs: `PATTERN` plays each device's selected bank pattern as before, and `SONG` plays the arrangement lane by lane. The source change stops the transport. In `SONG` source the transport starts at the song playhead, `PAUSE` keeps it, and `STOP` returns it to the start bar.
+The **source** key chooses what `PLAY` runs: `PATTERN` plays each device's selected bank pattern as before, and `SONG` plays the arrangement lane by lane. The source change stops the transport. In `SONG` source the transport starts at the song playhead, `PAUSE` keeps it, and `STOP` stops in place — `PLAY` carries on from the playhead it kept. A second `STOP` while already stopped rewinds the song playhead to the loop start when `LOOP` is on, or to the song start when it is off.
 
-Click the **ruler** to move the playhead to that bar. The **loop markers** on the ruler set the loop region: drag either marker to a bar, or turn `LOOP` on and off. With `LOOP` on and `SONG` selected, playback wraps from the loop's end back to its start; without it, the song plays to the last clip and stops.
+Click the **ruler** to move the playhead to that bar. The loop region is set by dragging the two visible loop handles on the ruler — its start and end (`IN` and `OUT`) — and turning `LOOP` on makes that region loop while `SONG` plays; without it, the song plays to the last clip and stops.
 
-A bar with no clip on a lane is silent for that device. The playhead line crosses the ruler and lanes at the song's tick position, and the `BAR` readout shows the bar it is on. The deck's `BACK` / `FWD` keys, and `,` / `.`, step the song playhead one bar back or forward without interrupting Pattern playback; backward stops at bar zero.
+A bar with no clip on a lane is silent for that device. The playhead line crosses the ruler, the lanes and the automation strip at the song's tick position, with the clip-envelope strip marking the local bar tick when its bar is playing, and the `BAR` readout shows the bar it is on. `FOLLOW` (`Ctrl+F`) pages the bar window to keep the playing bar in view. The deck's `BACK` / `FWD` keys, and `,` / `.`, step the song playhead one bar back or forward without interrupting Pattern playback; backward stops at bar zero.
 
 ## Recording a clip
 
@@ -54,7 +54,7 @@ Select a clip and click `EDIT` (or double-click the block) to open that bar in t
 
 `LANE` opens the picker card over the lanes for the selected track or `RACK` row, listing valid targets that do not already have a lane; choosing a target adds its lane and closes the card. When the selected track or `RACK` lane has any automation, an inline automation strip opens under the lanes, above the `RACK` lane — the track list stays visible, as the lane list sits on the left of the strip and windows around the selected lane. A lane row has `ON` / `OFF` and `X` to toggle or delete it; clicking the strip adds a point, dragging a point moves it, `DEL PT` or `DELETE` removes the selected point, and `CURVE` cycles `HOLD`, `LINEAR` and `SMOOTH`. Switch lanes such as `MUTE` and `EQ ON` draw and edit as steps between 0 and 1.
 
-Automation plays over the manual base without writing the knobs or faders, so stopping, saving and loading keep the manual values. Recording needs the `SONG` target and the matching automation-arm icon (or `Ctrl+Shift+F9`); `UNDO REC` restores recorded lanes and `UNDO` (or `Ctrl+Z`) restores lane edits.
+Automation plays over the manual base without writing the knobs or faders, so stopping, saving and loading keep the manual values. While the song plays, the face's tone dials, `VOLUME` and `SHUFFLE` show the value the song is driving, the tone dials marked by an accent ring; a dial the song is driving refuses the hand, and the manual base is kept untouched and returns when the transport stops. Recording needs the `SONG` target and the matching automation-arm icon (or `Ctrl+Shift+F9`); `UNDO REC` restores recorded lanes and `UNDO` (or `Ctrl+Z`) restores lane edits.
 
 ## Clip envelopes
 

@@ -80,6 +80,7 @@ does not print it (`ENV J`, `UNDO Z`, `CAPTURE K`, `PLACE G`, `DELETE B`). Holdi
 | `Ctrl+R` | cycle `OVERDUB` and `REPLACE` |
 | `Ctrl+U` | `UNDO REC`, the same as `Ctrl+Backspace` |
 | `Ctrl+E` | `EDIT` the selected bar, the same as double-click |
+| `Ctrl+F` | toggle `FOLLOW` |
 | `Ctrl+N` | toggle `SNAP` |
 | `Ctrl+H` | switch `TOUCH` and `LATCH` |
 | `Ctrl+A` | open the `LANE` picker |

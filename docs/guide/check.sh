@@ -64,7 +64,7 @@ gone_re '`(RUN|STOP)` (is|stays) lit|`SAVED` / `UNSAVED`' "the guide describes t
 gone 'comes in on the step the others are on' "the guide has a device joining mid-bar again"
 # The same kind of miss, three more ways: a retired word printed as the face spells it on a page whose subject was the saved
 # state, the bank browser under its old name, and the stop's rule told as the pause's. Each is narrowed to the sentence that
-# was the lie — `UNSAVED` is still engraved on the browser's header, and a stop really does return to the top of the bar.
+# was the lie — `UNSAVED` is still engraved on the browser's header, and a pause really does return to the top of the bar.
 gone 'not yet on disk, `UNSAVED`' "the guide spells a word the face no longer prints"
 gone 'MY SONGS' "the guide names the bank browser as it was, not as it is"
 gone 'the next start begins from the top of the bar' "the guide gives the pause the stop's rule"
@@ -272,6 +272,17 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             ; do
   grep -rqF -- "$word" src || { echo "the guide never says: $word"; exit 1; }
 done
+# Phase 70: the timeline tidy-up — STOP stops in place and a second STOP rewinds, FOLLOW (Ctrl+F) pages the bar window,
+# the BAR readout prints bar/total and time/total, the loop region is two visible handles, and the face shows song
+# automation while playing. Positive pins read the flattened book; the gone guards keep the retired one-STOP rewinds out.
+for fact in '`FOLLOW`' '`Ctrl+F`' 'stops in place' 'second `STOP`' '`IN` and `OUT`' '`BAR` readout' \
+            'accent ring' 'automation strip'; do
+  grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
+done
+gone 'returns it to the start bar' "the guide still says one STOP rewinds the song"
+gone 'puts it back at the top' "the guide still says one STOP rewinds"
+gone 'puts the bar back at the top' "the guide still says one STOP rewinds"
+gone 'goes back to the top of the bar' "the guide still says one STOP rewinds"
 gone 'recording requires `SONG` playback source' "the guide says SONG recording requires SONG playback source"
 gone 'never outlives the DX7 source' "the guide says a long FM release cannot outlive the DX7 source"
 gone 'bordered `ADSR` group' "the guide puts the ADSR back in the old bordered group"
