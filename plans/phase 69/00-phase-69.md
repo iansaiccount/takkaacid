@@ -45,5 +45,6 @@ Phase plans:
 - [`11-retire-sketch-demo-paths.md`](11-retire-sketch-demo-paths.md) — remove the sketch-only demo route, sidecar drum array, sketch render/test paths; all 16 songs on the contract
 - [`12-browser-paging-and-filter.md`](12-browser-paging-and-filter.md) — `BANKS` card `PREV`/`NEXT` pager and the shared patch/bank card text filter
 - [`13-docs-and-screenshots.md`](13-docs-and-screenshots.md) — guide/README/EAR_TESTING/check pins and retaken screenshots
+- [`14-split-demo-songs.md`](14-split-demo-songs.md) — split the 38k-line `demo.rs` into per-song files plus a shared authoring library and co-located tests
 
-Take [`10-seven-original-demos-as-songs.md`](10-seven-original-demos-as-songs.md) next.
+Take [`14-split-demo-songs.md`](14-split-demo-songs.md) next.
