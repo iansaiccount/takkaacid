@@ -44,7 +44,7 @@ pub struct PoolEntry {
 /// `tests/sampler_patches.rs` proves the half of that a test can prove — the file repeats at the root its zones play it at, so a
 /// fifth or a third out fails — and the octave itself is an ear's: a recording with a weak fundamental repeats an octave down
 /// just as well, which is what `EAR_TESTING.md`'s first sampler item is for. `kits/refresh.py` is what measured it.
-pub const POOL: [PoolEntry; 100] = [
+pub const POOL: [PoolEntry; 125] = [
     PoolEntry {
         name: "organ-low",
         bytes: include_bytes!("../kits/samples/organ-low.wav"),
@@ -544,6 +544,131 @@ pub const POOL: [PoolEntry; 100] = [
         name: "harp-high",
         bytes: include_bytes!("../kits/samples/harp-high.wav"),
         pitched: true,
+    },
+    PoolEntry {
+        name: "vibraphone-low",
+        bytes: include_bytes!("../kits/samples/vibraphone-low.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "vibraphone-high",
+        bytes: include_bytes!("../kits/samples/vibraphone-high.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "xylophone-low",
+        bytes: include_bytes!("../kits/samples/xylophone-low.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "xylophone-high",
+        bytes: include_bytes!("../kits/samples/xylophone-high.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "glockenspiel-low",
+        bytes: include_bytes!("../kits/samples/glockenspiel-low.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "glockenspiel-high",
+        bytes: include_bytes!("../kits/samples/glockenspiel-high.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "kalimba-mid",
+        bytes: include_bytes!("../kits/samples/kalimba-mid.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "tabla-low",
+        bytes: include_bytes!("../kits/samples/tabla-low.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "tabla-high",
+        bytes: include_bytes!("../kits/samples/tabla-high.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "darbuka-low",
+        bytes: include_bytes!("../kits/samples/darbuka-low.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "darbuka-high",
+        bytes: include_bytes!("../kits/samples/darbuka-high.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "bongos-low",
+        bytes: include_bytes!("../kits/samples/bongos-low.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "bongos-high",
+        bytes: include_bytes!("../kits/samples/bongos-high.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "congas-low",
+        bytes: include_bytes!("../kits/samples/congas-low.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "congas-high",
+        bytes: include_bytes!("../kits/samples/congas-high.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "woodblock-hit",
+        bytes: include_bytes!("../kits/samples/woodblock-hit.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "claves-hit",
+        bytes: include_bytes!("../kits/samples/claves-hit.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "anvil-hit",
+        bytes: include_bytes!("../kits/samples/anvil-hit.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "brake-drum-hit",
+        bytes: include_bytes!("../kits/samples/brake-drum-hit.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "gong-hit",
+        bytes: include_bytes!("../kits/samples/gong-hit.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "shaker-hit",
+        bytes: include_bytes!("../kits/samples/shaker-hit.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "acoustic-kick",
+        bytes: include_bytes!("../kits/samples/acoustic-kick.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "acoustic-snare",
+        bytes: include_bytes!("../kits/samples/acoustic-snare.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "acoustic-hat",
+        bytes: include_bytes!("../kits/samples/acoustic-hat.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "acoustic-clap",
+        bytes: include_bytes!("../kits/samples/acoustic-clap.wav"),
+        pitched: false,
     },
 ];
 
