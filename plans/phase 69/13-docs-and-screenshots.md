@@ -34,6 +34,7 @@
 - Modify: `docs/guide/src/03-first-sound.md`
 - Modify: `docs/guide/src/04-the-face.md`
 - Modify: `docs/guide/src/05-the-three-cards.md`
+- Modify: `docs/guide/src/07-a-starting-patch.md` (first-run starter patch/line)
 - Modify: `docs/guide/src/12-songs-and-demos.md`
 - Modify: `docs/guide/src/22-the-drum-machine.md`
 - Modify: `docs/guide/src/27-the-poly-sampler.md`
@@ -95,5 +96,5 @@
 
 ## Progress
 
-- [ ] Task 1 — book, README, EAR_TESTING, skill, check pins —
+- [x] Task 1 — book, README, EAR_TESTING, skill, check pins — commit `dcd76b28`. Updated `01-what-it-is.md`, `03-first-sound.md`, `04-the-face.md`, `05-the-three-cards.md`, `07-a-starting-patch.md` (added to Files by supervisor ruling: it described the first-run Slow Acid patch, now the single-303 starter), `12-songs-and-demos.md`, `22-the-drum-machine.md`, `27-the-poly-sampler.md`, `28-the-fm-machine.md`, `README.md`, `EAR_TESTING.md` and `.agents/skills/takkaacid-song/SKILL.md`. All sixteen demos are now documented as full-rack arranged songs loading their whole rack/timeline as unsaved `New song` from every face; the seven converted songs describe tempo/bars/key/chords/device rosters/forms/automation and their `A1–A8` originals; the nine newer descriptions stayed intact; first run/`NEW` is the simple single-303 `New song` starter; `BANKS` documents search/chips/wheel/`PREV`/`NEXT`/`PAGE n / m`/reset and the shared patch/break card documents the `search` filter, filtered voices/bank titles, empty `NOTHING MATCHES` and the SAMPLER/PolySampler `PATCH` card keeping its layout. `check.sh` phase-69 pins replaced with literal prose pins for all sixteen songs, converted-song facts, starter, pager/filter and empty states; removed the retired `drum bank` and `the tempo the session already has` pins; added gone guards for sketch/drum-bank/full-song-exception/first-run-Slow-Acid wording (and corrected the band row count pin to 17 rows). Skill gained the verified FM factory voice names (`vrc2b`/`Harmonica`, `vrc1a2`/`Elec.Guit`, `vrc1a2`/`Comp.Lead`) and the seven landed conversions. Validation: `./docs/guide/check.sh` → `guide: ok` (no code changed, so no cargo gates run). No screenshots touched (Task 2).
 - [ ] Task 2 — screenshots and img/README —
