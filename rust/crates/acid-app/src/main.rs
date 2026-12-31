@@ -2000,6 +2000,7 @@ impl TakkaApp {
             .collect();
         self.panel.global = self.rack.global_arc();
         self.panel.performance = self.rack.performance_arc();
+        self.panel.automation = acid_app::automation::shown_automation(&self.rack);
         if self.panel.timeline || self.panel.bar_edit.is_some() {
             panel_ui::timeline::mirror(&self.rack, &mut self.panel.timeline_view);
         }

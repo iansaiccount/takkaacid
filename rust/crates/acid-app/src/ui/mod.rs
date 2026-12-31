@@ -465,6 +465,8 @@ pub struct PanelState {
     pub global: Arc<crate::device::GlobalMix>,
     /// The rack-level performance map, focus and learn state, filled by `main` from the rack.
     pub performance: Arc<crate::midi::performance::PerformanceState>,
+    /// What the song is driving on the selected device and the rack right now; empty while stopped.
+    pub automation: crate::automation::ShownAutomation,
     /// Whether the `MIX` face is up. The knob, performance and step bands give way to the mixer while it is, and the switch row
     /// and the bands above and below stay where they are.
     pub mixer: bool,
@@ -678,6 +680,7 @@ impl Default for PanelState {
             states: Vec::new(),
             global: Arc::new(crate::device::GlobalMix::default()),
             performance: Arc::new(crate::midi::performance::PerformanceState::new()),
+            automation: crate::automation::ShownAutomation::default(),
             mixer: false,
             timeline: false,
             timeline_view: timeline::View::default(),
@@ -1647,8 +1650,10 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
     };
     let learning = learn::active(state.learn);
     let choosing = learning;
-    let mut volume_scratch = state.volume;
-    let volume_target = if choosing {
+    let auto_volume = state.automation.strip.volume;
+    let shown_volume = auto_volume.unwrap_or(state.volume);
+    let mut volume_scratch = shown_volume;
+    let volume_target = if choosing || auto_volume.is_some() {
         &mut volume_scratch
     } else {
         &mut state.volume
@@ -1666,13 +1671,26 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             volume_rect.width(),
             p,
         );
-        let shown = state.volume;
+        if auto_volume.is_some() {
+            face::paint_automated(ui.painter(), volume_rect, s, p);
+        }
+        let shown = shown_volume;
         learn::hover_value(
             &response,
             state,
             tips::Control::Volume,
             volume_learn_target,
-            || format!("{:.0}%", shown.clamp(0.0, 1.0) * 100.0),
+            || {
+                format!(
+                    "{:.0}%{}",
+                    shown.clamp(0.0, 1.0) * 100.0,
+                    if auto_volume.is_some() {
+                        " (automated)"
+                    } else {
+                        ""
+                    }
+                )
+            },
         );
     }
     // The knob's learn ring and its learn target go with the knob: a control the console does not draw cannot be picked, and a
@@ -1693,7 +1711,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         {
             learn::pick(state, &performance, volume_learn_target);
         }
-    } else if state.volume != volume_before {
+    } else if auto_volume.is_none() && state.volume != volume_before {
         shared.volume.set(state.volume);
         state.dirty = true;
     }

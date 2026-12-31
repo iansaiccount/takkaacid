@@ -502,11 +502,17 @@ fn draw_shuffle(
     performance: &midi::performance::PerformanceState,
 ) {
     let before_swing = shared.swing.get();
+    let auto_swing = state.automation.device.swing;
+    let shown = auto_swing.unwrap_or(before_swing);
     let mut swing = before_swing;
-    let mut scratch = before_swing;
+    let mut scratch = shown;
     let swing_target = midi::performance::PerformanceTarget::Swing { device };
     let response = {
-        let value = if learning { &mut scratch } else { &mut swing };
+        let value = if learning || auto_swing.is_some() {
+            &mut scratch
+        } else {
+            &mut swing
+        };
         random_box::perform_knob(ui, cell, band_height, s, "shuffle", "SHUFFLE", value, p)
     };
     learn::hover_value(
@@ -514,14 +520,24 @@ fn draw_shuffle(
         state,
         tips::Control::Shuffle,
         swing_target,
-        || format!("{:.0}%", swing.clamp(0.0, 1.0) * 100.0),
+        || {
+            format!(
+                "{:.0}%{}",
+                shown.clamp(0.0, 1.0) * 100.0,
+                if auto_swing.is_some() {
+                    " (automated)"
+                } else {
+                    ""
+                }
+            )
+        },
     );
     if let Some(outline) = learn::outline(state.learn, &state.performance, swing_target) {
         panel::learn_highlight(ui.painter(), cell, s, p, outline);
     }
     if learning {
         learn_pick(ui, state, performance, "learn-shuffle", cell, swing_target);
-    } else if swing != before_swing {
+    } else if auto_swing.is_none() && swing != before_swing {
         shared.swing.set(swing.clamp(0.0, 1.0));
         state.dirty = true;
     }

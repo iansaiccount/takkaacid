@@ -36,6 +36,23 @@ pub fn computer_keys(
     }
 }
 
+/// The value a shared tone dial shows this frame, and whether the song is driving it.
+pub fn tone_value(state: &PanelState, knob: Knob) -> (f32, bool) {
+    match state.automation.device.knob(knob) {
+        Some(value) => (value, true),
+        None => (state.knobs[knob.index()], false),
+    }
+}
+
+/// A 1-design-px accent ring around a knob face that the song is driving.
+pub fn paint_automated(painter: &egui::Painter, face: egui::Rect, s: f32, p: &theme::Palette) {
+    painter.circle_stroke(
+        face.center(),
+        face.width() * 0.5 + 2.0 * s,
+        egui::Stroke::new(1.0 * s, p.led_accent),
+    );
+}
+
 /// The seven dials, read back from their own atomics — on the face that shows them.
 ///
 /// A drum face fills the same seven slots from the selected voice's kit fields inside `drum_panel`, so the 303 read must not run

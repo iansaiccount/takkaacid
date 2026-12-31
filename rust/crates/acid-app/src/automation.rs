@@ -1335,6 +1335,61 @@ pub fn rack_overrides(song: Option<&CompiledSong>, tick: u32) -> RackOverrides {
     out
 }
 
+/// What the song is driving right now, resolved the way the audio path resolves it.
+#[derive(Copy, Clone, Debug, Default, PartialEq)]
+pub struct ShownAutomation {
+    pub device: DeviceOverrides,
+    pub strip: StripOverrides,
+    pub rack: RackOverrides,
+}
+
+/// The selected device's and the rack's overrides at the current playhead, empty while stopped.
+/// The audio path's own resolution is the rule, so the face and the sound cannot disagree.
+pub fn shown_automation(rack: &Rack) -> ShownAutomation {
+    if !rack.transport().is_playing() {
+        return ShownAutomation::default();
+    }
+    let runtime = rack.song_runtime();
+    let device = rack.device();
+    let number = device.number;
+    match runtime.source() {
+        PlaybackSource::Song => {
+            let tick = runtime.playhead_tick().min(u64::from(u32::MAX)) as u32;
+            let compiled = runtime.compiled_snapshot();
+            let envelopes = compiled
+                .placement_at(number, tick / TICKS_PER_BAR)
+                .map(|placement| placement.envelopes.as_slice())
+                .unwrap_or(&[]);
+            let clip = ClipContext {
+                envelopes,
+                tick: tick % TICKS_PER_BAR,
+            };
+            ShownAutomation {
+                device: device_overrides(Some(&compiled), &clip, number, tick),
+                strip: strip_overrides(Some(&compiled), &clip, number, tick),
+                rack: rack_overrides(Some(&compiled), tick),
+            }
+        }
+        PlaybackSource::Pattern => {
+            let state = &device.state;
+            let clip_tick = crate::arrangement::tick_of_step(
+                state.position.load(std::sync::atomic::Ordering::Relaxed),
+                state.pattern().grid,
+            );
+            let envelopes = state.clip_envelopes();
+            let clip = ClipContext {
+                envelopes: &envelopes[..],
+                tick: clip_tick,
+            };
+            ShownAutomation {
+                device: device_overrides(None, &clip, number, clip_tick),
+                strip: strip_overrides(None, &clip, number, clip_tick),
+                rack: RackOverrides::default(),
+            }
+        }
+    }
+}
+
 /// Reference song tick for mixer playback automation: `None` when stopped or in pattern source.
 pub fn playback_tick(source: PlaybackSource, playing: bool, tick: u64) -> Option<u32> {
     match source {

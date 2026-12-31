@@ -153,6 +153,35 @@ fn catalogue_offers_tone_dials_only_to_kinds_that_have_a_tone_stage() {
 }
 
 #[test]
+fn shown_automation_is_the_song_value_while_playing_and_empty_when_stopped() {
+    use acid_app::automation::shown_automation;
+    use acid_app::knobs::Knob;
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let mut arrangement = Arrangement::default();
+    let mut lane = AutomationLane::new(AutomationTarget::Knob {
+        device: 1,
+        knob: Knob::Cutoff,
+    });
+    automation::set_point(&mut lane.points, 0, 0.2, Curve::Hold);
+    arrangement.track_mut_or_insert(1).automation.push(lane);
+    *rack.arrangement_mut() = arrangement;
+    let mut sync = SongSync::new();
+    sync.mark_dirty();
+    sync.sync(&rack);
+    rack.song_runtime().set_source(PlaybackSource::Song);
+    rack.song_runtime().publish_playhead(0);
+    assert_eq!(
+        shown_automation(&rack).device.knob(Knob::Cutoff),
+        None,
+        "stopped shows nothing"
+    );
+    rack.set_transport(Transport::Playing);
+    let shown = shown_automation(&rack);
+    assert_eq!(shown.device.knob(Knob::Cutoff), Some(0.2));
+    assert_eq!(shown.device.knob(Knob::Decay), None);
+}
+
+#[test]
 fn sanitize_lanes_drops_mismatched_and_cleans_points() {
     let mut lanes = vec![
         AutomationLane::new(AutomationTarget::Knob {
