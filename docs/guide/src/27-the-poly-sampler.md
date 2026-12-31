@@ -5,7 +5,8 @@
 A fourth kind of device: **`POLYSAMPLER`** is the sampler's sound with a piano roll in place of the single-note step row. Add
 one with `+` on the strip and pick `POLYSAMPLER` ([`18-a-rack-of-devices`](18-a-rack-of-devices.md)); it arrives on the same
 patches and controls as [`26-the-sampler`](26-the-sampler.md), with the starter phrase already written into its roll rather
-than into steps, so there is something to hear and edit at once.
+than into steps, so there is something to hear and edit at once. Every demo row loads its whole rack and timeline as an
+unsaved `New song` from this face too, like any other face.
 
 Its sample browser is the sampler's, with no normalise key on any door: `NEW PATCH FROM A SAMPLE` imports raw and opens the new patch's edit card, and `+ ADD A ZONE` returns to the edit card. A file already in that patch's folder is reused by its own name, and
 identical audio already in that same folder is reused rather than copied beside, so adding the same recording to a patch a
@@ -13,7 +14,8 @@ second time writes nothing; a second `NEW PATCH FROM A SAMPLE` lands beside as `
 same stem lands beside as `-2`. The edit card's `NORM STD` and `NORM MAX` keys rewrite the selected zone's stored WAV **in place**, with no copy or rename: `STD` peak-normalises the kept ten-second slice to `0.89`, while `MAX` peak-normalises to `0.89` then lifts a quiet body to an RMS of `0.25` under that ceiling, leaving an already-loud slice unchanged from `STD` ([`26-the-sampler`](26-the-sampler.md)).
 
 Everything about the sound is the sampler's: the six tone dials, the one row of three effect boxes beneath them (`ADSR` first, then `LFO1` and `LFO2`; the `ADSR` box has `ATTACK`, `DECAY`, `SUSTAIN`, `RELEASE`), the `ZONE` selector, each LFO box effect-style with its shape and destination keys on the left under the heading, `RATE`, `DEPTH` and `RETRIG` dials across the middle and an `ON`/`OFF` switch on the right, the boxes' destination routes (seven on LFO 2; `LFO 2` on LFO 1 only, moving LFO 2's rate from LFO 1), the patch box and edit
-card (including the two-column sample browser behind `NEW PATCH FROM A SAMPLE` and the patch card's headphone audition button),
+card (including the two-column sample browser behind `NEW PATCH FROM A SAMPLE` and the patch card's headphone audition button;
+this `PATCH` card keeps its own layout and row count, without the shared synth and break patch card's `search` filter row),
 the performance row, the mixer strip, the effects and the device card all work identically. Its `RANDOM` box carries its
 own per-device `DENSITY` and `SCALE` (launching on `50%` and `CHROM`) and a `MONO`/`POLY` mode key at the bottom-left
 under the heading: `POLY` (unlit, the default) writes chord progressions and `MONO` (lit) writes single-note lead lines;

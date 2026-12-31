@@ -32,10 +32,24 @@ card's business. [`13-settings`](13-settings.md) walks the card.
 ![The bank browser](img/banks-card.png)
 
 The card with the most on it: a search field, the chips `ALL` `SONGS` `BANKS` `RACKS` `DEMOS`, one list of every song, bank,
-rack and demo, the strip whose field and keys follow the chip, and `NEW`,
-`IMPORT`, `EXPORT` and `CLOSE`. [`12-songs-and-demos`](12-songs-and-demos.md) walks that one.
+rack and demo, a pager row with `PREV`, `NEXT` and a `PAGE n / m` readout, the strip whose field and keys follow the chip,
+and `NEW`, `IMPORT`, `EXPORT` and `CLOSE`. `PREV` and `NEXT` turn the list a page at a time clamped to the list (a
+one-page list reads `PAGE 1 / 1` with both keys inert), the wheel still scrolls a row at a time, and a change of search or
+chip puts the list back on page 1. [`12-songs-and-demos`](12-songs-and-demos.md) walks that one.
 
 **Out:** the same as settings: the card's own close, `Escape`, or a click outside it.
+
+## The shared patch and break card
+
+The synth faces' patch headings (`FM`, `JUNIOR`, `TEXZY`, `CEAZY`, `CORGY`) and the CHOPPER's `BREAK BANKS` picker open
+the same shared card: a title row with the bank selector and its import key, a `search` filter field beneath the title,
+the selected bank's voices (or breaks) as a paged list, and `PREV`/`NEXT`, `PAGE n / m` and `CLOSE` at the foot. Typing in
+`search` narrows the selected bank's voices and the bank-menu titles, case-insensitively; the bank selector remains the way to
+change which bank's voices are listed, and the current bank stays selected even if its title is filtered out. Paging counts
+the filtered rows and a change of filter resets both lists to the top; clearing the field restores the full list. When
+nothing matches, `NOTHING MATCHES` is drawn in the voice area and in the bank menu. The bank menu stays below the filter row,
+so the field remains usable while the menu is open, and its own `PREV`/`NEXT` and `PAGE n / m` page the filtered bank
+titles. The `SAMPLER` and `POLYSAMPLER` `PATCH` card keeps its own layout and has no filter row.
 
 ## A device's card — `F3`, or the caret on its cell
 

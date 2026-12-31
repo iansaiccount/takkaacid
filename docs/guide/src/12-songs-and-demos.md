@@ -41,9 +41,14 @@ long the list is.
 
 The list is one band of a fixed height, and it scrolls. Wheel over it and the rows move; a thin mark down its right edge says
 there is more of it, and the mark is drawn only when there is — a library that fits looks like a short list with no mark at all.
-Nineteen rows fit at the design size.
+17 rows fit at the design size.
 
-A row the band cannot show is reached by scrolling to it, never by pushing a key off the card. That is why `SAVE BANK` and
+A pager row under the band holds `PREV` and `NEXT` with a `PAGE n / m` readout. One page is the band's visible rows;
+`PREV` and `NEXT` move by a page clamped to the list, a one-page list reads `PAGE 1 / 1` with both keys inert, and the wheel
+still scrolls a row at a time. A change of chip or search puts the list back on page 1; deleting a row on the last page only
+re-clamps the window.
+
+A row the band cannot show is reached by paging or scrolling to it, never by pushing a key off the card. That is why `SAVE BANK` and
 `SAVE RACK` live in the strip rather than under their own rows.
 
 When the chip and the search leave nothing, the band says which nothing it is: `NOTHING MATCHES` when you have typed something,
@@ -65,8 +70,7 @@ quiet, and the card still works.
 arms the row — it prints `<name> - click again to replace` — and the second click loads it.
 
 **A `BANK` row** is a pattern bank you have saved: sixty-four patterns, `A1` to `H8`, and the machine the bank was written on. A
-row loads that bank into the **selected device**, replacing all sixty-four of its patterns — what a demo row has always done to a
-drum machine's grid, now with a file of your own. If what is on screen has unsaved changes, the first click only arms the row —
+row loads that bank into the **selected device**, replacing all sixty-four of its patterns. If what is on screen has unsaved changes, the first click only arms the row —
 it prints `<name> - click again to replace the bank` — and the second loads it. A bank written on the other machine loads and
 plays nothing; the status line says so and names the machine the file names.
 
@@ -77,11 +81,63 @@ are, because a rack file carries no transport and no song. If what is on screen 
 the row — it prints `<name> - click again to replace the rack` — and the second loads it.
 
 **A `DEMO` row** is one of the sixteen that ship inside the app: **Slow Acid**, **Hard Techno Acid**, **Blues**, **Rock**, **Funk**,
-**Acid Jazz** (a `1/8T` triplet line), **Fast Acid** (a `1/32` one), **Feeling Love**, **Stay**, **Bookem**, **Tabla Trance**,
+**Acid Jazz** (on the `1/8T` triplet grid), **Fast Acid** (on the `1/32` grid), **Feeling Love**, **Stay**, **Bookem**, **Tabla Trance**,
 **Italo Rave**, **Canon in D**, **Bristol Rain**, **Velvet Soul** and **Made to Love**.
-They are read-only — there is
-no way to overwrite one. The first seven are single-machine sketches, each a patch plus eight patterns in `A1` to `A8`
-([`23-pattern-grids`](23-pattern-grids.md)) ([`11-the-bank`](11-the-bank.md)). **Feeling Love** is a full-rack arranged song:
+They are read-only — there is no way to overwrite one. **All sixteen are full-rack arranged songs**: each has several devices,
+sixteen one-bar patterns per device, effects and mix, a full-length timeline, automation and clip envelopes, and the first seven
+keep their original line and fill as their first 303's `A1`–`A8` and their original eight drum grooves as their Drums device's
+`A1`–`A8` ([`23-pattern-grids`](23-pattern-grids.md)) ([`11-the-bank`](11-the-bank.md)).
+
+**Slow Acid** is a five-device, 128-bar acid song at 118 BPM in A minor over `Am9 | Fmaj7 | Dm9 | Em7`, resolving to `Am9` — two
+ACID devices (`SLOW ACID` with the original saw patch, line and fill in `A1`–`A8`, and `ACID ECHO` with a high square
+counterline), JUNIOR `AMBIENT PAD` (`ROUND PAD`), CORGY `ELECTRIC KEYS` (`RHODES EP`) and DRUMS `SLOW DRUMS` on the `909`
+kit. Its 128-bar full-length timeline runs intro, groove, build, drop, breakdown, build, drop, bridge, final build, final drop
+and outro, about four minutes twenty seconds, with a slow cutoff/resonance/envmod/decay build on both 303s, delay/reverb sends,
+chorus and tremolo, drum compressor and rack reverb/delay sweeps, and clip envelopes.
+**Hard Techno Acid** is a six-device, 128-bar song at 142 BPM in E Phrygian over `Em7 | Fmaj7 | Cmaj7 | Dm9`, resolving to
+`Em7` — ACID `HARD ACID` (the original chug patch, line and fill in `A1`–`A8`), ACID `ACID SCREAM`, DRUMS `TECHNO DRUMS` on
+the `909` kit, CEAZY `DARK ORGAN` (`FULL ORGAN`), JUNIOR `DARK PAD` (`DARK CHOIR`) and TEXZY `SUB BASS` (`SUB BASS`, its
+native `ALGO 08`). Its 128-bar full-length timeline runs intro, chug, build, drop, a huge breakdown/build, a massive drop
+return, groove/bridge, build, final drop and outro, about three minutes thirty-six seconds: the breakdown 48–63 strips to
+sub, kick, rim and a long snare roll while rack reverb SIZE/DAMP, delay FDBK, phaser/chorus, both 303 filters and drum
+drive/sends sweep, and bar 64 slams back in with all six machines, open filters, crash, sub bass and layered drums; the final
+drop repeats at a tighter scale, with automation and clip envelopes.
+**Blues** is a six-device, 96-bar song at 92 BPM with swing `0.35`, a 12-bar blues in A over `A7 | D9 | A7 | A7 | D9 | D9 | A7 | A7 | E7 | D9 | A7 | E7`,
+resolving to `E7` — ACID `BLUES LEAD` (the original square patch, line and fill in `A1`–`A8`), FM `HARMONICA` (bank `vrc2b`
+voice `Harmonica`), FM `GUITAR` (bank `vrc1a2` voice `Elec.Guit`), CORGY `UPRIGHT BASS` (`FRETLESS`), DRUMS `BLUES DRUMS` on
+the `Acoustic` kit and CEAZY `BLUES ORGAN` (`SOFT ORGAN`). Its 96-bar full-length timeline is eight 12-bar choruses — intro,
+head/verse, harmonica solo, guitar solo, organ-feature breakdown, harp–guitar trade, final head and outro/turnaround, about
+four minutes ten seconds — with harmonica and guitar delay/reverb sends and solo boosts, organ chorus, acid filter/drive,
+drum compressor and rack reverb/delay sweeps, and clip envelopes.
+**Rock** is a six-device, 136-bar song at 126 BPM in E minor over verse `Em | G | C | D`, pre-chorus `Am | C | D | B7`, chorus
+`G | D | Em | C` and solo/bridge `Am | Em | C | D`, resolving to `Em` — ACID `ROCK BASS` (the original square root/fifth line
+and fill in `A1`–`A8`), FM `RHYTHM GUITAR` (bank `vrc1a2` voice `Elec.Guit`), FM `LEAD GUITAR` (bank `vrc1a2` voice
+`Comp.Lead`), DRUMS `ROCK DRUMS` on the `Acoustic` kit, JUNIOR `ROCK ORGAN` (`WARM ORGAN`) and CORGY `ROCK KEYS`
+(`SOLO PIANO`). Its 136-bar full-length timeline runs intro, verse 1, pre-chorus 1, chorus 1, verse 2, pre-chorus 2, chorus
+2, guitar solo 16, bridge 8, final chorus and outro, about four minutes nineteen seconds — guitar drive/tone and solo
+boost, chorus, organ, drum compressor/sends and rack reverb/delay sweeps, with clip envelopes.
+**Funk** is a six-device, 112-bar song at 104 BPM with swing `0.12` in E Dorian over `Em9 | A13 | Dmaj9 | B7#9`, resolving to
+`Em9` — ACID `FUNK ACID` (the original ghost line and fill in `A1`–`A8`), CORGY `FUNK BASS` (`SLAP BASS`), DRUMS `FUNK
+DRUMS` on the `Acoustic` kit, CEAZY `CLAVINET` (`CLAV KEYS`), CORGY `RHODES` (`RHODES EP`) and CORGY `HORNS` (`BRASS STAB`).
+Its 112-bar full-length timeline runs intro groove 8, verse 1 16, hook 1 16, percussion breakdown 8, clav/synth solo 8, verse
+2 16, hook 2 16, bridge/turnaround 8 and final hook 16, about four minutes eighteen seconds — clav phaser/drive, Rhodes
+chorus, horn sends/swells, bass drive, acid filter/drive, drum compressor/sends and rack sweeps, with clip envelopes.
+**Acid Jazz** is a six-device, 112-bar song at 140 BPM with every device and pattern on the `1/8T` triplet grid and the shuffle
+at zero (the triplets are the swing), in A minor over the 8-bar jazz form `Am9 | D13 | Gmaj9 | Cmaj9 | Fmaj7 | Bm7b5 | E7b9 | Am9`,
+resolving to `Am9` — ACID `JAZZ ACID` (the original walking triplet square line and fill in `A1`–`A8`), CORGY `JAZZ PIANO`
+(`SOLO PIANO`), CORGY `TENOR SAX` (`TENOR SAX`), CORGY `JAZZ BASS` (`FRETLESS`), DRUMS `JAZZ DRUMS` on the `Acoustic` kit and
+CORGY `VIBES` (`VIBES`). Its 112-bar full-length timeline runs intro 8, head 1 16, sax solo 16, piano solo 16, head 2 16,
+breakdown 8, trade 8, final head 16 and outro 8, about three minutes twelve seconds — piano chorus/tremolo, sax sends, vibes
+tremolo/pan, acid cutoff/resonance/drive sweep, bass drive, drum sends and rack sweeps, with clip envelopes.
+**Fast Acid** is a six-device, 160-bar song at 152 BPM with every device and pattern on the `1/32` grid and the shuffle at zero
+(the 32nds are the roll), in E minor over `Em9 | Cmaj7 | G6 | Dsus4`, resolving to `Em9` — ACID `FAST ACID` (the original saw
+patch, line and fill in `A1`–`A8`), ACID `FAST COUNTER` (a high square counterline), DRUMS `FAST DRUMS` on the `909` kit,
+TEXZY `TRANCE STABS` (`DIGI PLUCK`), JUNIOR `TRANCE PAD` (`PULSE PAD`) and CEAZY `TRANCE ORGAN` (`SOFT ORGAN`). Its 160-bar
+full-length timeline runs intro, groove 1, build 1, drop 1, breakdown 1, build 2, drop 2, groove 2, breakdown/bridge, build 3,
+a 32-bar layered final drop 120–151 and outro, about four minutes thirteen seconds — slow dual-303 filter/drive build,
+delay/reverb feedback sweeps, chorus/phaser, drum drive/compressor and rack reverb/delay sweeps, with drop-end rolls and tom
+fills and clip envelopes.
+**Feeling Love** is a full-rack arranged song:
 five devices — acid bass, disco drums, string pad, glass arp and organ stab — each with sixteen one-bar patterns, their
 effects and mix, and a 160-bar full-length timeline — intro, verses, builds, choruses/drops, breakdowns, an instrumental
 bridge, a final build and a resolving outro, about five minutes at 126 BPM in C minor, its strings, arp and organ over a Cm7-Fm7-Bb7-Eb progression — with automation and clip envelopes.
@@ -124,27 +180,12 @@ CEAZY `MOTOWN CLAV`, TEXZY `MOTOWN HORNS` and JUNIOR `MOTOWN STRINGS` — each w
 mix, and a 112-bar full-length timeline — intro, verse, pre-chorus, choruses, horn break, build, final chorus and a
 resolving outro, about three minutes thirty-seven seconds in A major — with automation and clip envelopes. Its bass plays
 the `PUNCH BASS` patch as a driving four-to-the-bar root–fifth–octave boogie.
-Clicking a row loads it as a
-**new** song: named `New song`, not yet on disk — its name sits in amber until you save it, which is how the face says "not yet
-written". A sketch loads its line and patch into the selected machine; Feeling Love loads its whole rack and timeline as that
-new song and selects the `SONG` source; Stay loads its whole rack and timeline as that new song and selects the `SONG` source
-as well; Bookem loads its whole rack and timeline as that new song and selects the `SONG` source; Tabla Trance loads its
-whole rack and timeline as that new song and selects the `SONG` source too; Italo Rave loads its whole rack and timeline as
-that new song and selects the `SONG` source; Canon in D loads its whole rack and timeline as that new song and selects the
-`SONG` source; Bristol Rain loads its whole rack and timeline as that new song and selects the `SONG` source; Velvet Soul
-loads its whole rack and timeline as that new song and selects the `SONG` source; Made to Love loads its whole rack and
-timeline as that new song and selects the `SONG` source as well, so pick any of the nine on any face, including a drum
-machine, and press `PLAY` to hear the full arrangement.
 
-On a drum machine the seven sketch rows load that demo's **drum bank** instead: eight grooves into `A1` to `A8`, at the
-demo's shuffle and the tempo the session already has, with that machine's kit and the session's name left exactly as they
-were. The tempo is the whole rack's — one cell, every machine on it — so loading a bank leaves it alone and the 303s beside
-it stay where they were. A drum bank is patterns, not a song — nothing is renamed and no sound is loaded with it. A full-song
-row is the exception on that face too: it loads its whole rack and timeline as a new song, replacing the session's machines
-and the drum machine with the song's own.
-On a **PolySampler** a sketch row loads that demo's line and bank, converting its patterns into notes so the roll opens on the
-phrase rather than silence ([`27-the-poly-sampler`](27-the-poly-sampler.md)); Feeling Love, Stay, Bookem, Tabla Trance, Italo
-Rave, Canon in D, Bristol Rain, Velvet Soul and Made to Love take the whole-rack path instead.
+Every demo row loads its whole rack, effects, patterns, timeline, automation and clip envelopes as an unsaved **new** song:
+named `New song`, not yet on disk — its name sits in amber until you save it, which is how the face says "not yet written" —
+and selects the `SONG` source. There is one demo path only: pick any of the sixteen on any face, including a drum machine
+and a `PolySampler`, and press `PLAY` to hear the full arrangement. Loading over unsaved changes takes the same two-click
+replace guard as any other row.
 A save keeps every machine in the rack ([`18-a-rack-of-devices`](18-a-rack-of-devices.md)), so a drum machine's grooves are kept
 whichever cell it sits in. [`22-the-drum-machine`](22-the-drum-machine.md) is the drum machine's own page, its grid and its kits.
 
@@ -206,8 +247,8 @@ with a dot — they become file names in `songs/`, `banks/` or `racks/`.
 
 ## The buttons
 
-- **`NEW`** throws the session away and starts from the starter phrase. While the session is unsaved it reads `SURE?`
-  first.
+- **`NEW`** throws the session away and starts from the same single-303 starter line named `New song`. While the session is
+  unsaved it reads `SURE?` first.
 - **`SAVE`** and **`SAVE A COPY`** as above.
 - **`IMPORT`** copies a song file into your library and loads it. It never overwrites: an imported name that is taken
   lands beside the existing one.
