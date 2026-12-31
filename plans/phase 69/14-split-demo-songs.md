@@ -110,6 +110,6 @@
 
 ## Progress
 
-- [ ] Task 1 — module folder, authoring library, 16 song files (tests temporarily in demo.rs) —
+- [x] Task 1 — module folder, authoring library, 16 song files (tests temporarily in demo.rs) — base `fa066d6`; implementation commit `fcb87d17`. `demo.rs` reduced from 38,168 to 13,764 lines (82-line facade + existing 13,681-line `mod tests` left in place for Task 2); `demo/authoring.rs` (458 lines) holds the shared helpers once, 16 `demo/<song>.rs` files hold their song builders and song-private helpers (helpers called by the still-resident tests are temporarily `pub(super)`); song/helper blocks verified identical apart from visibility/entry rename/imports and rustfmt wrapping. Gates: `cargo nextest run --workspace` 3331 passed, 1 skipped; `cargo clippy --workspace --all-targets -- -D warnings` clean; `cargo fmt --check` clean; `./docs/guide/check.sh` `guide: ok`.
 - [ ] Task 2 — per-song tests, test_support, contract_tests, skill paths —
 - [ ] Task 3 — independent review, phase close, push and PR —
