@@ -44,7 +44,7 @@ pub struct PoolEntry {
 /// `tests/sampler_patches.rs` proves the half of that a test can prove — the file repeats at the root its zones play it at, so a
 /// fifth or a third out fails — and the octave itself is an ear's: a recording with a weak fundamental repeats an octave down
 /// just as well, which is what `EAR_TESTING.md`'s first sampler item is for. `kits/refresh.py` is what measured it.
-pub const POOL: [PoolEntry; 43] = [
+pub const POOL: [PoolEntry; 57] = [
     PoolEntry {
         name: "organ-low",
         bytes: include_bytes!("../kits/samples/organ-low.wav"),
@@ -259,6 +259,76 @@ pub const POOL: [PoolEntry; 43] = [
         name: "hang-mid",
         bytes: include_bytes!("../kits/samples/hang-mid.wav"),
         pitched: true,
+    },
+    PoolEntry {
+        name: "clavisynth-mid",
+        bytes: include_bytes!("../kits/samples/clavisynth-mid.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "synth-bass-mid",
+        bytes: include_bytes!("../kits/samples/synth-bass-mid.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "acid-bass-mid",
+        bytes: include_bytes!("../kits/samples/acid-bass-mid.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "synth-lead-mid",
+        bytes: include_bytes!("../kits/samples/synth-lead-mid.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "square-lead-mid",
+        bytes: include_bytes!("../kits/samples/square-lead-mid.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "synth-brass-mid",
+        bytes: include_bytes!("../kits/samples/synth-brass-mid.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "synth-strings-mid",
+        bytes: include_bytes!("../kits/samples/synth-strings-mid.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "choir-mid",
+        bytes: include_bytes!("../kits/samples/choir-mid.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "bell-mid",
+        bytes: include_bytes!("../kits/samples/bell-mid.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "fifths-mid",
+        bytes: include_bytes!("../kits/samples/fifths-mid.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "kit-kick",
+        bytes: include_bytes!("../kits/samples/kit-kick.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "kit-snare",
+        bytes: include_bytes!("../kits/samples/kit-snare.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "kit-hat",
+        bytes: include_bytes!("../kits/samples/kit-hat.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "kit-clap",
+        bytes: include_bytes!("../kits/samples/kit-clap.wav"),
+        pitched: false,
     },
 ];
 

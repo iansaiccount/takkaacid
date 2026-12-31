@@ -118,7 +118,7 @@ A drum machine kit, brighter and tighter than `808`. The kick, snare, hats and c
 
 ## The sampler's pool
 
-The sampler is a pitched machine: each file is one note of one instrument, and a patch maps several of them across the keyboard. 19 instruments and 43 recordings — `organ`, `strings`, `flute`, `marimba`, `rhodes`, `koto`, `bass`, `glass`, `piano`, `upright`, `nylon`, `steel`, `harp`, `harpsichord`, `harmonica`, `ocarina`, `sax`, `ukulele`, `hang` — and every pool name begins with its own instrument prefix.
+The sampler is a pitched machine: each file is one note of one instrument, and a patch maps several of them across the keyboard. 27 instruments and 57 recordings — `organ`, `strings`, `flute`, `marimba`, `rhodes`, `koto`, `bass`, `glass`, `piano`, `upright`, `nylon`, `steel`, `harp`, `harpsichord`, `harmonica`, `ocarina`, `sax`, `ukulele`, `hang`, `clavisynth`, `synth`, `acid`, `square`, `choir`, `bell`, `fifths`, `kit` — and every pool name begins with its own instrument prefix.
 
 **A recording's root is measured from the file, not read off its name.** The libraries number their octaves differently — a VCSL `C4` is a piano's `C5` — and a wine glass sits 20 cents off equal temperament. A zone whose root is a semitone out is a machine out of tune in every key it answers, so `refresh.py` writes each root from a measurement of the recording and refuses one that does not repeat there, and the app's own tests refuse the same. An unpitched one-shot has no repeat to check: its root is only the key where it plays at natural speed.
 
@@ -167,6 +167,20 @@ The sampler is a pitched machine: each file is one note of one instrument, and a
 | `samples/sax-mid.wav` | `sax-mid` | tenor saxophone, sustained, middle register | C5 (523.25 Hz) | 2.50 s | yes | yes | <https://raw.githubusercontent.com/sgossner/vcsl/master/Aerophones/Reed%20Aerophones/Tenor%20Saxophone/Non-Vibrato/BrettTenor_NV_Main_C4_vl2_rr1.wav> | CC0 (VCSL — Versilian Community Sample Library) |
 | `samples/ukulele-mid.wav` | `ukulele-mid` | ukulele, plucked, middle register | C4 (261.63 Hz) | 1.40 s | no | yes | <https://raw.githubusercontent.com/freepats/ukulele1/main/samples/C4.flac> | CC0 (FreePats) |
 | `samples/hang-mid.wav` | `hang-mid` | hang drum, D minor tuning, middle register | D4 (293.66 Hz) | 2.00 s | no | yes | <https://raw.githubusercontent.com/freepats/hang-D-minor/main/samples/D4_01.flac> | CC0 (FreePats) |
+| `samples/clavisynth-mid.wav` | `clavisynth-mid` | TX81Z clavisynth, middle register | C6 (1046.50 Hz) | 1.56 s | no | yes | <https://raw.githubusercontent.com/sgossner/vcsl/master/Electrophones/TX81Z/Clavisynth/Clavisynth_C4_vl2.wav> | CC0 (VCSL — Versilian Community Sample Library) |
+| `samples/synth-bass-mid.wav` | `synth-bass-mid` | synth bass, low register | C2 (65.41 Hz) | 1.60 s | no | yes | <https://raw.githubusercontent.com/freepats/synth-bass-1/main/samples/C2.flac> | CC0 (FreePats) |
+| `samples/acid-bass-mid.wav` | `acid-bass-mid` | FM synth bass, acid register | C2 (65.41 Hz) | 1.60 s | no | yes | <https://raw.githubusercontent.com/freepats/synth-bass-2/main/samples/C3.flac> | CC0 (FreePats) |
+| `samples/synth-lead-mid.wav` | `synth-lead-mid` | synth bass and lead, middle register | C4 (261.63 Hz) | 1.60 s | no | yes | <https://raw.githubusercontent.com/freepats/synth-bass-lead/main/samples/C4.flac> | CC0 (FreePats) |
+| `samples/square-lead-mid.wav` | `square-lead-mid` | synth square-wave lead, middle register | C4 (261.63 Hz) | 1.60 s | no | yes | <https://raw.githubusercontent.com/freepats/synth-square/main/samples/C4.flac> | CC0 (FreePats) |
+| `samples/synth-brass-mid.wav` | `synth-brass-mid` | synth brass, middle register | C4 (261.63 Hz) | 1.60 s | no | yes | <https://raw.githubusercontent.com/freepats/synth-brass-1/main/samples/C4.flac> | CC0 (FreePats) |
+| `samples/synth-strings-mid.wav` | `synth-strings-mid` | synth strings, middle register | C4 (261.63 Hz) | 2.50 s | yes | yes | <https://raw.githubusercontent.com/freepats/synth-strings-1/main/samples/C4.flac> | CC0 (FreePats) |
+| `samples/choir-mid.wav` | `choir-mid` | synth choir pad, middle register | C4 (261.63 Hz) | 2.50 s | yes | yes | <https://raw.githubusercontent.com/freepats/synth-pad-choir/main/samples/C4.flac> | CC0 (FreePats) |
+| `samples/bell-mid.wav` | `bell-mid` | synth crystal bell, middle register | C4 (261.63 Hz) | 2.00 s | no | yes | <https://raw.githubusercontent.com/freepats/synth-crystal/main/samples/C4.flac> | CC0 (FreePats) |
+| `samples/fifths-mid.wav` | `fifths-mid` | synth lead in fifths, middle register | C2 (65.41 Hz) | 1.60 s | no | yes | <https://raw.githubusercontent.com/freepats/synth-fifths/main/samples/C4.flac> | CC0 (FreePats) |
+| `samples/kit-kick.wav` | `kit-kick` | synth drum machine kick | C-1 (8.18 Hz) | 0.23 s | no | no | <https://raw.githubusercontent.com/freepats/synthesizer-percussion/main/samples/Kick04.flac> | CC0 (FreePats) |
+| `samples/kit-snare.wav` | `kit-snare` | synth drum machine snare | C2 (65.41 Hz) | 0.22 s | no | no | <https://raw.githubusercontent.com/freepats/synthesizer-percussion/main/samples/Snare09.flac> | CC0 (FreePats) |
+| `samples/kit-hat.wav` | `kit-hat` | synth drum machine closed hi-hat | C4 (261.63 Hz) | 0.18 s | no | no | <https://raw.githubusercontent.com/freepats/synthesizer-percussion/main/samples/ClosedHiHat01-01.flac> | CC0 (FreePats) |
+| `samples/kit-clap.wav` | `kit-clap` | synth drum machine hand clap | C6 (1046.50 Hz) | 0.50 s | no | no | <https://raw.githubusercontent.com/freepats/synthesizer-percussion/main/samples/Clap01.flac> | CC0 (FreePats) |
 
 ## What was done to them
 

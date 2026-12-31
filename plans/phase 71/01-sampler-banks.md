@@ -724,3 +724,19 @@ git commit -m "docs: document sampler banks and retake the sampler card screensh
   factory-bank/credits test and the live bank-switch/filter/pick test. Evidence: focused tests passed, full
   `cargo nextest run --workspace` (3358 passed, 1 skipped), clippy and fmt clean. Commit:
   `feat(sampler): add CC0 refresh pipeline and Acoustic bank`.
+- Task 5: added the Electronic bank. Fourteen new CC0 recordings in the pool: `clavisynth-mid` (VCSL TX81Z), `synth-bass-mid`
+  and `acid-bass-mid` (FreePats `synth-bass-1`/`synth-bass-2`), `synth-lead-mid` (`synth-bass-lead`), `square-lead-mid`
+  (`synth-square`), `synth-brass-mid` (`synth-brass-1`), looped `synth-strings-mid` (`synth-strings-1`) and looped
+  `choir-mid` (`synth-pad-choir`), `bell-mid` (`synth-crystal`), `fifths-mid` (`synth-fifths`), and four unpitched
+  FreePats `synthesizer-percussion` one-shots (`kit-kick`, `kit-snare`, `kit-hat`, `kit-clap`). FM PIANO and FM KEYS
+  share the existing three-zone VCSL TX81Z FM piano set; BASS AND LEAD splits 0..=59 over the existing Sonic Pi
+  `bass-round` and 60..=127 over `synth-lead-mid`; SYNTH STRINGS, SYNTH CHOIR and SYNTH PAD use looped zones; ELECTRO
+  KIT maps the four one-shots as 0..=35, 36..=59, 60..=83 and 84..=127 with nominal roots at each zone start. `--probe` and
+  the pitch guard settled the root candidates: `clavisynth-mid` measures C6, `bell-mid` C4 and `fifths-mid` C2 (the
+  autocorrelation top at F2/C2 was an octave/partial reading). Pool is 57 recordings, 9.22 MiB; the existing 29 WAVs stay
+  byte-identical and two `--pool-only` runs produce identical WAV hashes and CREDITS.md. Added
+  `src/sampler_banks/electronic.rs` with the sixteen exact names in order, appended `electronic`/`Electronic` to `BANKS`,
+  added unit tests for order, shared FM piano zones, the bass/lead split, looped sustains, and the unpitched electro kit,
+  and asserted the Electronic bank's key/title in `tests/sampler_banks.rs`. Evidence: focused tests passed, full
+  `cargo nextest run --workspace` (3363 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings` clean,
+  `cargo fmt --check` clean. Commit: `feat(sampler): add Electronic bank`.
