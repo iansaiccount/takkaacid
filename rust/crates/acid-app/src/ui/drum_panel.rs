@@ -9,6 +9,7 @@
 //! clone-on-write through [`crate::state::SharedState::set_kit`]) and never in the 303's atomics.
 
 use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
 
 use acid_core::drums::{Drum, FilterKind, KitVoice, group_label, next_group};
 use acid_core::pattern::Step;
@@ -42,6 +43,9 @@ const GROUP_SHARE: f32 = 0.32;
 /// How much of a row's pitch the band keeps, so sixteen rows read as rows and not as one slab.
 const ROW_INSET: f32 = 0.10;
 
+/// How long a triggered row stays lit: the pulse that makes the row that sounded visible.
+pub const TRIGGER_FLASH: Duration = Duration::from_millis(140);
+
 /// How much of a lamp's opacity the playhead's wash carries. Enough to catch at a glance as the line moves, faint enough that an
 /// accent struck inside the column still reads as an accent: the wash is laid *over* the cells, so this is the one number that
 /// decides whether the playhead hides the pattern or sits on it. The selected row's band is `led_accent` at 36.
@@ -49,17 +53,45 @@ pub const PLAYHEAD_ALPHA: u8 = 44;
 
 pub use crate::drum_dial::{Dial, TUNE_RANGE_SEMITONES};
 
-/// Which voice the dials are editing. Panel state, not saved: the whole kit is in memory only this phase.
+/// Which voice the dials are editing, and the trigger-row flash pulse. Panel state, not saved and never learnable: the
+/// whole kit is in memory only this phase.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct DrumView {
     pub selected: Drum,
+    /// When each trigger row's flash ends, by [`Drum::index`]; `None` when the row is dark.
+    pub flash_until: [Option<Instant>; Drum::ALL.len()],
 }
 
 impl Default for DrumView {
     fn default() -> Self {
         Self {
             selected: Drum::Kick,
+            flash_until: [None; Drum::ALL.len()],
         }
+    }
+}
+
+impl DrumView {
+    /// Start a row's trigger flash and hold it for [`TRIGGER_FLASH`].
+    pub fn flash(&mut self, drum: Drum, now: Instant) {
+        self.flash_until[drum.index()] = Some(now + TRIGGER_FLASH);
+    }
+
+    /// Whether the row is still lit by a trigger flash.
+    pub fn flashing(&self, drum: Drum, now: Instant) -> bool {
+        self.flash_until[drum.index()].is_some_and(|until| now < until)
+    }
+
+    /// Whether any row is still lit by a trigger flash.
+    pub fn any_flashing(&self, now: Instant) -> bool {
+        self.flash_until
+            .iter()
+            .any(|until| until.is_some_and(|until| now < until))
+    }
+
+    /// End every running flash, so a machine switch does not show the outgoing machine's hits.
+    pub fn clear_flash(&mut self) {
+        self.flash_until = [None; Drum::ALL.len()];
     }
 }
 
@@ -354,6 +386,11 @@ fn faint(colour: egui::Color32, alpha: u8) -> egui::Color32 {
     egui::Color32::from_rgba_unmultiplied(colour.r(), colour.g(), colour.b(), alpha)
 }
 
+/// The brightened band of a row whose trigger just flashed: the accent at 64, brighter than the selected row's 36.
+fn trigger_band(p: &theme::Palette) -> egui::Color32 {
+    faint(p.led_accent, 64)
+}
+
 /// The playhead's wash: the palette's lit lamp at [`PLAYHEAD_ALPHA`].
 ///
 /// Public, and the only place the colour is decided, so the face and the test that reads it back cannot drift apart over a
@@ -394,6 +431,14 @@ fn draw_grid(
     let performance = std::sync::Arc::clone(&state.performance);
     let voice_target = crate::midi::performance::PerformanceTarget::DrumVoice { device };
     let mute_target = crate::midi::performance::PerformanceTarget::DrumVoiceMute { device };
+    let now = Instant::now();
+    // The audio thread's trigger rows: every hit since the last frame lights its row for a moment.
+    let hits = shared.take_drum_hits();
+    for trigger in Drum::ALL {
+        if hits & trigger.bit() != 0 {
+            state.drum.flash(trigger, now);
+        }
+    }
     let band = faint(p.led_accent, 36);
     let label_font = |row: Rect| theme::legend((row.height() * 0.72).max(6.0));
     // The columns are the bar: the count and the beat framing both come from the pattern's grid, so a thirty-second
@@ -409,10 +454,12 @@ fn draw_grid(
         let label = label_rect(l, trigger);
         let is_selected = trigger == selected;
         let is_muted = muted & u32::from(drum.bit()) != 0;
+        let flashing = state.drum.flashing(trigger, now);
         let group = kit.voices[drum.index()].group;
 
-        if is_selected {
-            ui.painter().rect_filled(row, 2.0 * s, band);
+        if is_selected || flashing {
+            ui.painter()
+                .rect_filled(row, 2.0 * s, if flashing { trigger_band(p) } else { band });
             // The plate: accent fill, the face's own ink for the caption — the same drawing a lit key uses, which inverts
             // with the scheme because both colours come from the palette.
             ui.painter().rect_filled(label, 2.0 * s, p.led_accent);
@@ -450,7 +497,7 @@ fn draw_grid(
             Align2::CENTER_CENTER,
             drum.label(),
             label_font(row),
-            if is_selected {
+            if is_selected || flashing {
                 p.panel
             } else if is_muted {
                 p.silkscreen_dim
@@ -562,6 +609,19 @@ fn draw_grid(
             .rect_filled(column_rect(l, sounding, count), 2.0 * s, playhead_fill(p));
     }
 
+    // The trigger outline: the row that just sounded gets an accent border, drawn over the playhead wash and under the step
+    // selection so the selected column still reads on top of it.
+    for trigger in Drum::ALL {
+        if state.drum.flashing(trigger, now) {
+            ui.painter().rect_stroke(
+                row_band(l, trigger),
+                2.0 * s,
+                egui::Stroke::new(1.5 * s, p.led_accent),
+                egui::StrokeKind::Inside,
+            );
+        }
+    }
+
     // The step selection: one column, the mark the 303 draws round its step key. Drawn after both the cells and the playhead
     // so it reads over their edges. Two marks now share this rectangle, which is why they are drawn differently: the playhead
     // is a wash *in* the column and the selection is a border *round* it, so a step that is both still reads as both.
@@ -580,6 +640,11 @@ fn draw_grid(
         egui::Stroke::new(1.5 * s, p.panel),
         egui::StrokeKind::Outside,
     );
+
+    // A pulse or a running line has to keep the face painting; a still, stopped face needs no timer.
+    if state.drum.any_flashing(now) || state.playing {
+        ui.ctx().request_repaint_after(Duration::from_millis(16));
+    }
 }
 
 fn draw_dials(
@@ -721,6 +786,8 @@ fn draw_dials(
         if learning {
             super::learn::pick(state, &performance, hit_target);
         } else {
+            state.drum.flash(selected_row, Instant::now());
+            ui.ctx().request_repaint_after(Duration::from_millis(16));
             shared.request_audition(selected_row);
         }
     }

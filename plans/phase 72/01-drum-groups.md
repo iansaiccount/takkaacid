@@ -664,7 +664,7 @@ Update the `## Progress` section with the Task 6 line and check off task 6 boxes
 - `main.rs` `Midi::probe_if_due` receives `&egui::Context` and its connection closure calls
   `repaint.request_repaint()` when a message carries notes (so a live pad wakes an idle frame).
 
-- [ ] **Step 1: Add failing live tests**
+- [x] **Step 1: Add failing live tests**
 
 In `rust/crates/acid-app/tests/drum_live.rs` add:
 - `a_drained_hit_lights_the_triggered_row_and_expires`: `shared.note_drum_hits(Drum::Clap.bit());`
@@ -682,12 +682,12 @@ In `rust/crates/acid-app/tests/drum_live.rs` add:
   and Snare's label is the accent plate in the painted output; a note outside the GM table flashes no
   row.
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `cd rust && cargo nextest run -p acid-app --test drum_live`. Expected: compile failure for missing
 `flash_until`/`flashing`, no row accent.
 
-- [ ] **Step 3: Implement the row flash and wake**
+- [x] **Step 3: Implement the row flash and wake**
 
 In `rust/crates/acid-app/src/ui/drum_panel.rs`:
 - Add `pub const TRIGGER_FLASH: std::time::Duration = std::time::Duration::from_millis(140);` and
@@ -736,12 +736,12 @@ sounded is visible. In `docs/guide/check.sh`, add Phase 72 pins for that trigger
 existing pins/gone guards intact). No screenshot retake is required: the static face and grid geometry
 do not change.
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `cd rust && cargo nextest run -p acid-app --test drum_live`, the library tests
 (`cargo nextest run -p acid-app --lib`), and `./docs/guide/check.sh`. All pass.
 
-- [ ] **Step 5: Run gates and commit**
+- [x] **Step 5: Run gates and commit**
 
 Run: `cd rust && cargo nextest run --workspace && cargo clippy --workspace --all-targets -- -D warnings && cargo fmt --check`.
 Update `## Progress` with Task 7 and check off task 7 boxes. Commit on the branch.
@@ -830,7 +830,7 @@ Update `## Progress` with Task 7 and check off task 7 boxes. Commit on the branc
   passed / 1 skipped, clippy clean, fmt clean. Rulings applied: the bit is the trigger row, not the mapped voice; the
   renderer publish is one relaxed call per non-zero block; `SharedState` stays in acid-app; `panic` clears the mask,
   `stop` does not.
-- Task 7 — pending
+- Task 7 — done. `drum_panel::DrumView` gained `flash_until: [Option<Instant>; Drum::ALL.len()]` with `TRIGGER_FLASH` (140 ms), `flash`, `flashing`, `any_flashing` and `clear_flash`; the flash is panel view state and is never saved or learnable. `draw_grid` drains `shared.take_drum_hits()` once a frame and lights each hit row: its label becomes an accent plate (even when unselected), its band brightens to `faint(led_accent, 64)`, and after the playhead wash a `1.5 * s` accent rect stroke frames the row before the step selection border; while any row flashes or the line runs, a 16 ms repaint is requested. Direct triggers flash immediately too: `HIT` in `draw_dials` (plus the 16 ms repaint), `FaceKey::Hit` in `dispatch.rs`, and recognized GM drum note-ons in `ui::mod`'s Drums waiting-note arm (both step entry and live, before the `editing` guard). The device-switch block drains stale hit bits and clears flashes, so a machine switch cannot show the outgoing machine's hits. MIDI wake: `logic` threads `&egui::Context` through `poll_midi(ctx)` to `Midi::probe_if_due(ctx)`, whose spawned connection closure calls `repaint.request_repaint()` only when `midi::message::parse(bytes)` is a note event (`carries_notes()`), so clock and controllers do not wake idle frames. Tests (`tests/drum_live.rs`): `a_drained_hit_lights_the_triggered_row_and_expires` (drained Clap hit lights label/band/stroke, an untriggered Snare keeps its face, expiry clears both), `hitting_or_pressing_h_flashes_the_selected_row` (HIT click and `h` key both flash while still requesting the audition), and `a_midi_note_flashes_its_drum_row` (GM Snare lights its row, note 60 flashes nothing). Guide: `22-the-drum-machine.md` gained **The triggered row flashes.** in the grid section (pattern, `HIT`/`h` or a MIDI pad lights the label as an accent plate, brightens and outlines the band, follows the trigger row under `SWAP`, fades after about 140 ms, and a live MIDI pad wakes an idle panel), with matching Phase 72 pins in `docs/guide/check.sh`. Rulings: no screenshot retake — the flash is transient and the static face and grid geometry are unchanged, so `drum-face.png` and `drum-playing.png` remain accurate; the new live tests warm up one frame first because the first frame showing a device is the device-switch block that drains stale hits. Gates: `./docs/guide/check.sh` ok, nextest 3418 passed / 1 skipped, clippy clean, fmt clean.
 - Review — findings applied in one follow-up commit. 1) `SavedJunior.bank`'s doc comment in `persist.rs`
   was stale (it named only `junior`/`user:<name>`); now names `junior`, `factory:<slug>` (the ten factory
   sections), the legacy `factory` key, and `user:<name>` (no behavior change). 2) `README.md`'s JUNIOR

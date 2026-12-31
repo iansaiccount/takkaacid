@@ -1234,6 +1234,9 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         // A held drum note belongs to the face that was showing: a device switch drops the pending step entry, so its
         // unmatched release cannot walk a step on the face the player comes back to.
         state.pending_drum_step = None;
+        // And stale hit bits and flashes belong to the machine being left, not the arriving one.
+        shared.take_drum_hits();
+        state.drum.clear_flash();
         if let Some(leaving) = state.focused {
             let edited = state.save_edit();
             state.edit_slots.insert(leaving, edited);
@@ -1350,12 +1353,15 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
                 // release walks the border while `STEP` is lit, so one press is one hit. A note outside the table is
                 // ignored, and with `STEP` off (or a card up) the note only plays live as before.
                 if waiting.on {
-                    if !editing {
-                        continue;
-                    }
                     let Some(drum) = Drum::from_midi_note(waiting.note) else {
                         continue;
                     };
+                    // A recognized GM drum note lights its row whether or not `STEP` is editing: a live pad flashes
+                    // even with the step editor off.
+                    state.drum.flash(drum, std::time::Instant::now());
+                    if !editing {
+                        continue;
+                    }
                     let accented = midi::message::is_accent(waiting.velocity);
                     crate::trace::note("place midi", || {
                         format!(

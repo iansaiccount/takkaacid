@@ -879,7 +879,7 @@ impl eframe::App for TakkaApp {
         self.service_kits();
         self.service_sample_browser();
         self.service_sampler_preview();
-        self.poll_midi();
+        self.poll_midi(ctx);
         self.keep_the_session(ctx);
         self.fill_mirrors();
         self.handle_close_request(ctx);
@@ -2013,7 +2013,7 @@ impl TakkaApp {
     }
 
     /// The input: a finished probe, the next one, the supervisor's words, and the settings card that shows them.
-    fn poll_midi(&mut self) {
+    fn poll_midi(&mut self, ctx: &egui::Context) {
         // MIDI: collect a finished probe, then start another one if one is due. Probing never blocks this
         // thread — it runs on a spawned thread and reports through a channel.
         self.midi.poll();
@@ -2021,7 +2021,7 @@ impl TakkaApp {
             self.panel.reprobe_requested = false;
             self.midi.reprobe();
         }
-        self.midi.probe_if_due();
+        self.midi.probe_if_due(ctx);
         // The supervisor's own words, and whether it has given up: the settings card shows both, and nowhere else does.
         let connected = self.midi.connected();
         let midi_status = midi::supervisor::status_line(
@@ -3923,7 +3923,7 @@ impl Midi {
     }
 
     /// Start a probe unless one is already running or the supervisor is waiting.
-    fn probe_if_due(&mut self) {
+    fn probe_if_due(&mut self, ctx: &egui::Context) {
         let now = std::time::Instant::now();
         if self.pending.is_some() || !self.supervisor.should_probe(now) {
             return;
@@ -3966,14 +3966,21 @@ impl Midi {
         // The two cells the MIDI thread needs, cloned once per probe round: the router never sees the rack.
         let tempo = Arc::clone(&self.tempo);
         let bus = Arc::clone(&self.bus);
+        // A live pad must wake an idle frame, or its row cannot flash until the pointer moves: notes repaint, while
+        // clock and controllers stay quiet.
+        let repaint = ctx.clone();
         std::thread::spawn(move || {
             for name in missing {
                 // One router per connection, because a note gate and a clock follower belong to a port: two ports sharing
                 // an "already down" set would swallow a press on the second keyboard.
                 let bus = Arc::clone(&bus);
+                let repaint = repaint.clone();
                 let mut router = midi::route::Router::new(name.as_str(), Arc::clone(&tempo));
                 let result = midi::ports::MidiIn::open_named(&name, move |_, bytes| {
-                    router.on_message(&bus.load(), bytes)
+                    router.on_message(&bus.load(), bytes);
+                    if midi::message::parse(bytes).is_some_and(|event| event.carries_notes()) {
+                        repaint.request_repaint();
+                    }
                 })
                 .map(|input| (name.clone(), input))
                 .map_err(|error| (name, error.to_string()));

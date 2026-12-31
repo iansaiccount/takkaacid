@@ -6,6 +6,7 @@
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::time::Instant;
 
 use acid_app::device::{DeviceKind, Scheme};
 use acid_app::knobs::Knob;
@@ -1334,6 +1335,159 @@ fn the_hit_key_auditions_the_selected_voice() {
         shared.take_audition(),
         Some(Drum::Snare),
         "HIT asks for the voice the label selected"
+    );
+}
+
+#[test]
+fn a_drained_hit_lights_the_triggered_row_and_expires() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = drum_panel_state();
+    let l = layout(screen());
+    // One painted frame first: the first frame that shows a device loads its editor slot and drains stale hits.
+    paint(&ctx, &mut panel, &shared);
+    let accent = theme::palette(Scheme::Black).led_accent;
+
+    shared.note_drum_hits(Drum::Clap.bit());
+    let output = paint(&ctx, &mut panel, &shared);
+    let painted = fills(&output);
+    assert!(
+        panel.drum.flashing(Drum::Clap, Instant::now()),
+        "the drained hit flashes the triggered row"
+    );
+    assert_eq!(
+        fill_at(&painted, drum_panel::label_rect(&l, Drum::Clap)),
+        Some(accent),
+        "the triggered row's label is a lit accent plate even on an unselected row"
+    );
+    let row = drum_panel::row_band(&l, Drum::Clap);
+    let stroked = strokes_with_ink(&output);
+    assert!(
+        stroked
+            .iter()
+            .any(|(rect, stroke)| *rect == row && stroke.color == accent),
+        "the triggered row is outlined in the accent: {stroked:?}"
+    );
+    let bright = egui::Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 64);
+    assert_eq!(
+        fill_at(&painted, row),
+        Some(bright),
+        "the triggered row band brightens"
+    );
+    assert_ne!(
+        fill_at(&painted, drum_panel::label_rect(&l, Drum::Snare)),
+        Some(accent),
+        "an untriggered row keeps its normal label"
+    );
+
+    // Expire the pulse: the accent plate and outline go and the row returns to its normal face.
+    panel.drum.flash_until[Drum::Clap.index()] = None;
+    let output = paint(&ctx, &mut panel, &shared);
+    assert!(!panel.drum.flashing(Drum::Clap, Instant::now()));
+    let painted = fills(&output);
+    assert_ne!(
+        fill_at(&painted, drum_panel::label_rect(&l, Drum::Clap)),
+        Some(accent),
+        "the expired row's label is no longer the accent plate"
+    );
+    assert!(
+        !strokes_with_ink(&output)
+            .iter()
+            .any(|(rect, stroke)| *rect == row && stroke.color == accent),
+        "the accent row outline is gone"
+    );
+    assert_ne!(
+        fill_at(&painted, drum_panel::label_rect(&l, Drum::Snare)),
+        Some(accent),
+        "the untriggered row is still its normal face"
+    );
+}
+
+#[test]
+fn hitting_or_pressing_h_flashes_the_selected_row() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = drum_panel_state();
+    let mut bank = PatternBank::new_empty();
+    let l = layout(screen());
+    paint(&ctx, &mut panel, &shared);
+    panel.drum.selected = Drum::Kick;
+    shared.set_drum_voice(Drum::Kick);
+    shared.take_audition();
+
+    click_at_design(
+        &ctx,
+        &mut panel,
+        &shared,
+        drum_panel::key_cell(&l, DrumKey::Hit).center(),
+        Modifiers::default(),
+    );
+    assert!(
+        panel.drum.flashing(Drum::Kick, Instant::now()),
+        "HIT flashes the selected row at once"
+    );
+    assert_eq!(
+        shared.take_audition(),
+        Some(Drum::Kick),
+        "the audition is still requested"
+    );
+
+    let accent = theme::palette(Scheme::Black).led_accent;
+    let output = paint(&ctx, &mut panel, &shared);
+    let row = drum_panel::row_band(&l, Drum::Kick);
+    assert!(
+        strokes_with_ink(&output)
+            .iter()
+            .any(|(rect, stroke)| *rect == row && stroke.color == accent),
+        "the hit row is outlined in the accent"
+    );
+
+    // `h` is the same hit: it flashes the selected row too.
+    panel.drum.clear_flash();
+    shared.take_audition();
+    assert_eq!(
+        voice_press(&mut panel, &shared, &mut bank, Key::H, false),
+        Handled::Hit
+    );
+    assert!(
+        panel.drum.flashing(Drum::Kick, Instant::now()),
+        "`h` flashes the selected row"
+    );
+    assert_eq!(shared.take_audition(), Some(Drum::Kick));
+}
+
+#[test]
+fn a_midi_note_flashes_its_drum_row() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = drum_panel_state();
+    let l = layout(screen());
+    paint(&ctx, &mut panel, &shared);
+    let accent = theme::palette(Scheme::Black).led_accent;
+
+    assert!(shared.waiting.push(Drum::Snare.midi_note(), 100));
+    let output = paint(&ctx, &mut panel, &shared);
+    assert!(
+        panel.drum.flashing(Drum::Snare, Instant::now()),
+        "a GM drum note flashes its row"
+    );
+    assert_eq!(
+        fill_at(&fills(&output), drum_panel::label_rect(&l, Drum::Snare)),
+        Some(accent),
+        "a live GM drum note lights its row's label"
+    );
+
+    // A note outside the GM table flashes no row.
+    panel.drum.clear_flash();
+    assert!(shared.waiting.push(60, 100));
+    let output = paint(&ctx, &mut panel, &shared);
+    assert!(
+        !panel.drum.any_flashing(Instant::now()),
+        "an unknown MIDI note flashes no row"
+    );
+    assert_ne!(
+        fill_at(&fills(&output), drum_panel::label_rect(&l, Drum::Snare)),
+        Some(accent)
     );
 }
 

@@ -386,7 +386,9 @@ pub fn handle(
                         return Handled::Selection;
                     }
                     drum_panel::FaceKey::Hit => {
-                        shared.request_audition(shared.drum_voice());
+                        let selected = shared.drum_voice();
+                        panel.drum.flash(selected, std::time::Instant::now());
+                        shared.request_audition(selected);
                         return Handled::Hit;
                     }
                     drum_panel::FaceKey::Filter(kind) => {

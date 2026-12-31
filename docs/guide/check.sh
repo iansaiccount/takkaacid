@@ -1631,7 +1631,13 @@ for fact in \
   "each row's group button resolves and edits that mapped voice" \
   "each row's group button resolves that mapped voice" \
   "ten controls in the face's help, while only the nine teachable ones are learn targets" \
-  'with the group button above is how a pair sounds like one'; do
+  'with the group button above is how a pair sounds like one' \
+  '**The triggered row flashes.**' \
+  'When the pattern, `HIT` or `h`, or a MIDI pad fires a voice' \
+  'its label becomes an accent plate' \
+  'so the row that sounded is visible even when it is not the selected one' \
+  'the row fades back after about 140 ms' \
+  'A live MIDI pad wakes an idle panel to show its flash'; do
   grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
 done
 gone_re "a hat's[[:space:]]+choke group" "the guide puts back the retired hardcoded hat choke group"

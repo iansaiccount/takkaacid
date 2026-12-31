@@ -37,6 +37,12 @@ sixteen rows still shows the line and the strikes still read through it, and the
 it. It is the step that sounds, so `REVERSE` runs the column right to left with the pattern; a stopped or paused machine shows no
 playhead at all, the same rule as the 303's LEDs.
 
+**The triggered row flashes.** When the pattern, `HIT` or `h`, or a MIDI pad fires a voice, that row lights for a moment: its
+label becomes an accent plate, its row band brightens and the row is outlined in the accent, so the row that sounded is
+visible even when it is not the selected one. The flash follows the trigger row, so a `SWAP` mapping marks the row whose
+hit fired rather than the voice it plays, and the row fades back after about 140 ms. A live MIDI pad wakes an idle panel to
+show its flash.
+
 ![The playing column](img/drum-playing.png)
 
 Clicking a row's **label** selects that voice: its label becomes a lit plate in the accent, its row carries a faint band behind
