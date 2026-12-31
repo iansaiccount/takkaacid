@@ -1106,6 +1106,28 @@ impl PanelState {
         crate::midi::performance::DeviceScope::Device(self.face_device_number())
     }
 
+    /// Drain the audio thread's trigger-row hit bits once a frame: light each struck row when the drum grid is visible,
+    /// or discard the burst and clear any running flash when the grid is hidden (another face, the mixer or the timeline
+    /// over it), so a hit taken behind a covering face cannot flash stale when the grid returns. Called by both `main`'s
+    /// `logic` tick and `draw_panel`, so a frame that only runs logic never leaves a burst unread.
+    pub fn drain_drum_hits(
+        &mut self,
+        shared: &SharedState,
+        visible: bool,
+        now: std::time::Instant,
+    ) {
+        let hits = shared.take_drum_hits();
+        if visible {
+            for trigger in Drum::ALL {
+                if hits & trigger.bit() != 0 {
+                    self.drum.flash(trigger, now);
+                }
+            }
+        } else {
+            self.drum.clear_flash();
+        }
+    }
+
     /// The kit line a device's hover tip shows: `Kit: <name>` for a device whose kind has a kit and whose kit name
     /// `main` has filled, and `None` for every other kind or a device not yet named.
     pub fn device_detail(&self, index: usize) -> Option<String> {
@@ -1183,12 +1205,20 @@ impl PanelState {
         self.lfo_retrig_dragging = None;
     }
 }
-/// How long until the next frame: the mixer's meters want 16 ms, everything else 200 ms.
+/// How long until the next frame: an animated face (the mixer's meters or a flashing/playing drum grid) wants 16 ms,
+/// everything else 200 ms.
 ///
 /// One function so the animation and the clock that paces it cannot disagree, and so the period is asserted by a test rather
 /// than remembered by a reader.
-pub fn repaint_after(mixer: bool) -> std::time::Duration {
-    std::time::Duration::from_millis(if mixer { 16 } else { 200 })
+pub fn repaint_after(fast: bool) -> std::time::Duration {
+    std::time::Duration::from_millis(if fast { 16 } else { 200 })
+}
+
+/// Whether the drum grid is on screen: the drum face is showing and neither the mixer nor the timeline covers it. `main`'s
+/// `logic` tick also checks the panel's `focused` device, because a logic frame can run before the strip mirror catches up
+/// with the rack's selection; `draw_panel` uses this after the device-switch block has set `focused`.
+pub fn drum_grid_visible(kind: crate::device::DeviceKind, mixer: bool, timeline: bool) -> bool {
+    kind.has_drum_grid() && !mixer && !timeline
 }
 
 /// Paint the whole panel into `ui`: face, displays, knobs, step keys, and the bottom action row.
@@ -1234,6 +1264,11 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         // A held drum note belongs to the face that was showing: a device switch drops the pending step entry, so its
         // unmatched release cannot walk a step on the face the player comes back to.
         state.pending_drum_step = None;
+        // And stale hit bits, flashes and queued notes belong to the machine being left (or wait on one not yet shown),
+        // not the arriving one: a note queued on an unselected drum must not flash or place later.
+        shared.take_drum_hits();
+        state.drum.clear_flash();
+        shared.waiting.clear();
         if let Some(leaving) = state.focused {
             let edited = state.save_edit();
             state.edit_slots.insert(leaving, edited);
@@ -1248,6 +1283,10 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         };
         state.load_edit(arriving);
     }
+    // Drain the trigger-row hits once a frame, after the device switch: a burst that landed while the grid was hidden is
+    // discarded rather than held to light a row the player never saw.
+    let grid_visible = drum_grid_visible(kind, state.mixer, state.timeline);
+    state.drain_drum_hits(shared, grid_visible, std::time::Instant::now());
     let window = ui.max_rect();
     let roll_open = kind.has_roll() && state.roll && !state.mixer;
     // A roll chord waits for its last release. A structural exit — a card over the face, the roll closing, a device or
@@ -1350,12 +1389,18 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
                 // release walks the border while `STEP` is lit, so one press is one hit. A note outside the table is
                 // ignored, and with `STEP` off (or a card up) the note only plays live as before.
                 if waiting.on {
-                    if !editing {
-                        continue;
-                    }
                     let Some(drum) = Drum::from_midi_note(waiting.note) else {
                         continue;
                     };
+                    // A recognized GM drum note lights its row whether or not `STEP` is editing: a live pad flashes
+                    // even with the step editor off — but only while the grid is on screen, so a note landing behind the
+                    // mixer or the timeline does not flash a row nobody can see.
+                    if grid_visible {
+                        state.drum.flash(drum, std::time::Instant::now());
+                    }
+                    if !editing {
+                        continue;
+                    }
                     let accented = midi::message::is_accent(waiting.velocity);
                     crate::trace::note("place midi", || {
                         format!(
@@ -2722,6 +2767,58 @@ mod tests {
         assert_eq!(
             selector_ids(crate::device::DeviceKind::Corgy),
             &[corgy_panel::MODE_SELECTOR_ID]
+        );
+    }
+
+    /// The drum hit drain flashes the queued row when the grid is on screen, and discards the burst and any running
+    /// flash when the face is covered or another machine is showing.
+    #[test]
+    fn the_drum_hit_drain_lights_only_when_the_grid_is_visible() {
+        let shared = SharedState::new();
+        let mut panel = PanelState::default();
+        let now = std::time::Instant::now();
+
+        shared.note_drum_hits(Drum::Clap.bit());
+        panel.drain_drum_hits(&shared, true, now);
+        assert!(
+            panel.drum.flashing(Drum::Clap, now),
+            "a visible grid flashes the queued row"
+        );
+        assert!(
+            !panel.drum.flashing(Drum::Snare, now),
+            "only the struck row lights"
+        );
+        assert_eq!(shared.take_drum_hits(), 0, "the drain takes the mask");
+
+        shared.note_drum_hits(Drum::Cowbell.bit());
+        panel.drain_drum_hits(&shared, false, now);
+        assert!(
+            !panel.drum.any_flashing(now),
+            "a hidden grid discards the burst and clears a running flash"
+        );
+        assert_eq!(
+            shared.take_drum_hits(),
+            0,
+            "the discarded burst is drained, not held for the grid's return"
+        );
+    }
+
+    #[test]
+    fn the_drum_grid_is_visible_only_on_the_drum_face_with_no_cover() {
+        use crate::device::DeviceKind;
+        assert!(drum_grid_visible(DeviceKind::Drums, false, false));
+        assert!(
+            !drum_grid_visible(DeviceKind::Drums, true, false),
+            "the mixer hides the grid"
+        );
+        assert!(
+            !drum_grid_visible(DeviceKind::Drums, false, true),
+            "the timeline hides the grid"
+        );
+        assert!(!drum_grid_visible(DeviceKind::Drums, true, true));
+        assert!(
+            !drum_grid_visible(DeviceKind::Acid, false, false),
+            "another face has no drum grid"
         );
     }
 }

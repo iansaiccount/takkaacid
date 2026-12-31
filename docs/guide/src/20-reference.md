@@ -386,9 +386,12 @@ above its dials; the kit's name is in the `DEVICE` box's kit picker, on the devi
 card's `KIT` row. The
 grid's sixteen rows are `KICK`, `SNR`, `RIM`, `CLAP`, `CHH`, `OHH`, `LOT`, `MID`, `HTOM`, `CRS`, `RDE`, `CWB`, `LCO`, `HCO`,
 `CLV`, `SHK`, one per voice top to bottom, and one cell per step: a click strikes, `SHIFT`-click accents, a click on the
-label selects the voice and `SHIFT`-click on the label mutes it. The letter that presses a control is underlined on it — `H`
-on `HIT` — while the filter picker's tooltip names the `l`, `b` and `p` keys, and each of those nine controls explains
-itself on hover. The drum machine has its three boxes in the band above the bottom action row: `DEVICE` holds the kit
+label selects the voice and `SHIFT`-click on the label mutes it. At the left of every row's label is a small **group
+button** showing `OFF`, `1`, `2`, `3` or `4`: a click cycles it `OFF` to `1` to `2` to `3` to `4` and back to `OFF`, a hit
+in a group chokes the other voices in the same group, and the button is not learnable. The letter that presses a control is
+underlined on it — `H` on `HIT` — while the filter picker's tooltip names the `l`, `b` and `p` keys, and each of those
+nine controls explains itself on hover; the group button explains itself too (ten controls in the face's help, while only
+the nine teachable ones are learn targets). The drum machine has its three boxes in the band above the bottom action row: `DEVICE` holds the kit
 picker and `TR`; `PATTERN` holds `COPY` and `PASTE` in the heading spares, a full-width `GRID` selector and no `OCT`, and
 `SHUFFLE`, `CLEAR` and `REVERSE` in its bottom row; `RANDOM` holds `REPEAT RANDOM` and `BARS` on top, `NOW`, `DENSITY` and
 `SWAP` below, and `RESET` in the heading column, with no scale picker and no mode key. `DENSITY` is dimmed and face-inert

@@ -69,7 +69,9 @@ fn test_kit() -> acid_core::drums::Kit {
     kick.filter = FilterKind::Band;
     kick.cutoff = 0.4;
     kick.resonance = 0.7;
+    kick.group = 3;
     kit.voices[Drum::Snare.index()].mute = true;
+    kit.voices[Drum::Snare.index()].group = 2;
     kit
 }
 
@@ -130,6 +132,12 @@ fn a_kit_round_trips_through_its_folder() {
     );
     assert_eq!(kick.cutoff, 0.4);
     assert_eq!(kick.resonance, 0.7);
+    assert_eq!(kick.group, 3, "the group survives a round trip");
+    assert_eq!(
+        loaded.kit.voices[Drum::Snare.index()].group,
+        2,
+        "and a second voice's group survives too"
+    );
     assert!(
         !loaded.kit.voices[Drum::Kick.index()].mute,
         "a voice that was not muted comes back audible"
@@ -175,6 +183,7 @@ fn a_kit_is_a_document_and_one_file_per_sampled_voice() {
         "\"cutoff\"",
         "\"resonance\"",
         "\"mute\"",
+        "\"group\"",
         "\"file\"",
         "\"source\"",
         "\"credit\"",
@@ -461,9 +470,10 @@ fn a_wav_that_will_not_decode_is_a_problem_the_decoder_words() {
 #[test]
 fn a_kit_written_by_hand_loads_its_own_wav() {
     // The player's door into kits: a folder made by hand, with a document and a WAV nothing in this build wrote. The document
-    // is written out in full because a kit document is refused **whole** when a field is missing — `KitVoiceDoc` has no
-    // `#[serde(default)]`, so a hand-edit that drops one gets "the kit's document will not read" rather than a voice at zero.
-    // That is the deliberate half of "kits are data": omission is an error, not a silence.
+    // is written out in full because a kit document is refused **whole** when a field is missing — every field but `group`
+    // has no `#[serde(default)]`, so a hand-edit that drops one gets "the kit's document will not read" rather than a voice
+    // at zero. `group` is the one optional field: older documents predate it and keep the hat choke. That is the deliberate
+    // half of "kits are data": omission is an error, not a silence.
     let dir = tempfile::tempdir().unwrap();
     let folder = dir.path().join("My Own");
     std::fs::create_dir_all(&folder).unwrap();
@@ -502,6 +512,21 @@ fn a_kit_written_by_hand_loads_its_own_wav() {
 
     let loaded = load_kit(dir.path(), "My Own", 44_100.0).unwrap();
     assert_eq!(loaded.problems.len(), 0, "{:?}", loaded.problems);
+    assert_eq!(
+        loaded.kit.voices[Drum::Kick.index()].group,
+        0,
+        "a document without a group leaves a non-hat voice Off"
+    );
+    assert_eq!(
+        loaded.kit.voices[Drum::ClosedHat.index()].group,
+        1,
+        "older documents keep the closed hat choked in group 1"
+    );
+    assert_eq!(
+        loaded.kit.voices[Drum::OpenHat.index()].group,
+        1,
+        "and the open hat with it"
+    );
     let kick = &loaded.kit.voices[Drum::Kick.index()];
     assert_eq!(
         kick.sample.len(),
@@ -516,6 +541,42 @@ fn a_kit_written_by_hand_loads_its_own_wav() {
     assert!(
         (peak - 0.5).abs() < 0.01,
         "the hand-written sine is 0.5 peak"
+    );
+}
+
+#[test]
+fn a_kit_group_above_four_clamps_and_a_stored_group_round_trips() {
+    let dir = tempfile::tempdir().unwrap();
+    save_kit(&test_kit(), dir.path(), RATE).unwrap();
+    let path = dir.path().join("Test Kit").join("kit.json");
+    let mut document: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    for voice in document["voices"].as_array_mut().unwrap() {
+        if voice["file"] == "KICK.wav" {
+            voice["group"] = serde_json::json!(9);
+        }
+        if voice["file"] == "CHH.wav" {
+            voice["group"] = serde_json::json!(0);
+        }
+    }
+    std::fs::write(&path, serde_json::to_vec_pretty(&document).unwrap()).unwrap();
+
+    let loaded = load_kit(dir.path(), "Test Kit", RATE).unwrap();
+    assert_eq!(loaded.problems.len(), 0, "{:?}", loaded.problems);
+    assert_eq!(
+        loaded.kit.voices[Drum::Kick.index()].group,
+        4,
+        "a group above the last one clamps to it"
+    );
+    assert_eq!(
+        loaded.kit.voices[Drum::Snare.index()].group,
+        2,
+        "a group in range comes back as stored"
+    );
+    assert_eq!(
+        loaded.kit.voices[Drum::ClosedHat.index()].group,
+        0,
+        "an explicit Off overrides the legacy hat default"
     );
 }
 
@@ -978,4 +1039,35 @@ fn the_default_kit_is_the_808_by_name() {
         factory_kit(default_name(), 44_100.0).is_some(),
         "and it must decode at the rate a device reports"
     );
+}
+
+#[test]
+fn factory_kits_ship_the_hats_in_group_one() {
+    for kit in factory_kits(48_000.0) {
+        for drum in Drum::ALL {
+            let expected = match drum {
+                Drum::ClosedHat | Drum::OpenHat => 1,
+                Drum::Kick
+                | Drum::Snare
+                | Drum::Rim
+                | Drum::Clap
+                | Drum::LowTom
+                | Drum::MidTom
+                | Drum::HighTom
+                | Drum::Crash
+                | Drum::Ride
+                | Drum::Cowbell
+                | Drum::LowConga
+                | Drum::HighConga
+                | Drum::Clave
+                | Drum::Shaker => 0,
+            };
+            assert_eq!(
+                kit.voices[drum.index()].group,
+                expected,
+                "{}: {drum:?}",
+                kit.name
+            );
+        }
+    }
 }

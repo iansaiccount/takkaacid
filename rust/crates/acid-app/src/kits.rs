@@ -21,14 +21,17 @@ use crate::wav;
 
 /// One voice of a factory kit: the WAV it plays, and how the kit shapes it.
 ///
-/// Four numbers, not ten: the kit's character is its tuning, how long a hit rings, and how open its filter is. The rest of
-/// [`KitVoice`] keeps [`KitVoice::default`], so a voice that does not name a number here is the same shape in every kit and
-/// the difference between the kits is the sound the files already carry.
+/// A handful of numbers, not ten: the kit's character is its tuning, how long a hit rings, how open its filter is, and
+/// whether the voice is in a choke group. The rest of [`KitVoice`] keeps [`KitVoice::default`], so a voice that does not
+/// name a number here is the same shape in every kit and the difference between the kits is the sound the files already
+/// carry.
 struct FactoryVoice {
     wav: &'static [u8],
     tune: f32,
     decay_ms: f32,
     cutoff: f32,
+    /// The voice's choke group: `0` is Off. Only a voice that names one here leaves it; every other voice is Off.
+    group: u8,
 }
 
 /// `wav`, tuned and shaped: the whole of what a kit says about a voice beyond the file.
@@ -38,7 +41,13 @@ const fn shaped(wav: &'static [u8], tune: f32, decay_ms: f32, cutoff: f32) -> Fa
         tune,
         decay_ms,
         cutoff,
+        group: 0,
     }
+}
+
+/// The same voice put in a choke group, so a hit on it fades the other voices grouped with it.
+const fn grouped(voice: FactoryVoice, group: u8) -> FactoryVoice {
+    FactoryVoice { group, ..voice }
 }
 
 /// One kit that ships.
@@ -60,8 +69,14 @@ const FACTORY: [FactoryKit; 3] = [
             shaped(include_bytes!("../kits/808/SNR.wav"), 0.0, 260.0, 0.92),
             shaped(include_bytes!("../kits/808/RIM.wav"), 0.0, 60.0, 1.0),
             shaped(include_bytes!("../kits/808/CLAP.wav"), 0.0, 220.0, 0.95),
-            shaped(include_bytes!("../kits/808/CHH.wav"), 0.0, 90.0, 1.0),
-            shaped(include_bytes!("../kits/808/OHH.wav"), 0.0, 380.0, 1.0),
+            grouped(
+                shaped(include_bytes!("../kits/808/CHH.wav"), 0.0, 90.0, 1.0),
+                1,
+            ),
+            grouped(
+                shaped(include_bytes!("../kits/808/OHH.wav"), 0.0, 380.0, 1.0),
+                1,
+            ),
             shaped(include_bytes!("../kits/808/LOT.wav"), -3.0, 500.0, 0.75),
             shaped(include_bytes!("../kits/808/MID.wav"), -1.0, 420.0, 0.82),
             shaped(include_bytes!("../kits/808/HTOM.wav"), 2.0, 360.0, 0.90),
@@ -81,8 +96,14 @@ const FACTORY: [FactoryKit; 3] = [
             shaped(include_bytes!("../kits/909/SNR.wav"), 0.0, 190.0, 1.0),
             shaped(include_bytes!("../kits/909/RIM.wav"), 2.0, 70.0, 1.0),
             shaped(include_bytes!("../kits/909/CLAP.wav"), 0.0, 200.0, 1.0),
-            shaped(include_bytes!("../kits/909/CHH.wav"), 0.0, 70.0, 1.0),
-            shaped(include_bytes!("../kits/909/OHH.wav"), 0.0, 300.0, 1.0),
+            grouped(
+                shaped(include_bytes!("../kits/909/CHH.wav"), 0.0, 70.0, 1.0),
+                1,
+            ),
+            grouped(
+                shaped(include_bytes!("../kits/909/OHH.wav"), 0.0, 300.0, 1.0),
+                1,
+            ),
             shaped(include_bytes!("../kits/909/LOT.wav"), -2.0, 350.0, 0.95),
             shaped(include_bytes!("../kits/909/MID.wav"), 0.0, 320.0, 1.0),
             shaped(include_bytes!("../kits/909/HTOM.wav"), 3.0, 300.0, 1.0),
@@ -102,8 +123,14 @@ const FACTORY: [FactoryKit; 3] = [
             shaped(include_bytes!("../kits/acoustic/SNR.wav"), 0.0, 500.0, 1.0),
             shaped(include_bytes!("../kits/acoustic/RIM.wav"), 0.0, 300.0, 1.0),
             shaped(include_bytes!("../kits/acoustic/CLAP.wav"), 0.0, 400.0, 1.0),
-            shaped(include_bytes!("../kits/acoustic/CHH.wav"), 0.0, 200.0, 1.0),
-            shaped(include_bytes!("../kits/acoustic/OHH.wav"), 0.0, 600.0, 1.0),
+            grouped(
+                shaped(include_bytes!("../kits/acoustic/CHH.wav"), 0.0, 200.0, 1.0),
+                1,
+            ),
+            grouped(
+                shaped(include_bytes!("../kits/acoustic/OHH.wav"), 0.0, 600.0, 1.0),
+                1,
+            ),
             shaped(include_bytes!("../kits/acoustic/LOT.wav"), 0.0, 600.0, 1.0),
             shaped(include_bytes!("../kits/acoustic/MID.wav"), 0.0, 600.0, 1.0),
             shaped(include_bytes!("../kits/acoustic/HTOM.wav"), 0.0, 600.0, 1.0),
@@ -260,6 +287,7 @@ fn decode(rate: f32) -> Vec<Kit> {
                     cutoff: voice.cutoff,
                     resonance: KitVoice::default().resonance,
                     mute: false,
+                    group: voice.group,
                 }
             }),
         })

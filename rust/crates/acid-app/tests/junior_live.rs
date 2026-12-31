@@ -13,9 +13,9 @@ use acid_app::state::SharedState;
 use acid_app::ui::device_box;
 use acid_app::ui::layout::{knob_rows, layout, scale};
 use acid_app::ui::patch_card::{
-    bank_menu_rect, bank_option_rect, bank_rect, import_rect, patch_card_rows,
+    bank_menu_rect, bank_menu_rows, bank_option_rect, bank_rect, import_rect, patch_card_rows,
 };
-use acid_app::ui::sampler_panel::card_rect;
+use acid_app::ui::sampler_panel::{card_rect, page_count};
 use acid_app::ui::{PanelState, boxed, junior_panel, stepper};
 use acid_core::junior::{Chorus, Wave};
 use eframe::egui::{Context, Event, Key, Modifiers, Pos2};
@@ -310,13 +310,23 @@ fn an_imported_junior_bank_plays_its_voice() {
     click(&ctx, &mut panel, &shared, heading_centre());
     let area = card_rect(common::panel(), scale_of());
     let s = scale_of();
+    let slot = panel
+        .patch_card
+        .banks
+        .iter()
+        .position(|bank| bank.key == "user:MY JUNIOR")
+        .expect("the imported bank is listed");
     click(&ctx, &mut panel, &shared, bank_rect(area, s).center());
     let menu = bank_menu_rect(area, s);
+    assert!(
+        slot < bank_menu_rows(menu, s),
+        "the imported bank's menu row {slot} is inside the menu"
+    );
     click(
         &ctx,
         &mut panel,
         &shared,
-        bank_option_rect(menu, s, 2).center(),
+        bank_option_rect(menu, s, slot).center(),
     );
     assert_eq!(panel.patch_card.bank, "user:MY JUNIOR");
     let rows = patch_card_rows(area, s);
@@ -326,6 +336,83 @@ fn an_imported_junior_bank_plays_its_voice() {
         panel.device_request,
         Some(Request::SetJuniorPatch(ref voice))
             if voice.bank == "user:MY JUNIOR" && voice.name == "VOICE 01"
+    ));
+}
+
+#[test]
+fn the_junior_factory_sections_fit_the_bank_menu_and_page_at_most_twice() {
+    let (mut panel, shared) = a_junior();
+    let ctx = Context::default();
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    click(&ctx, &mut panel, &shared, heading_centre());
+    let area = card_rect(common::panel(), scale_of());
+    let s = scale_of();
+    click(&ctx, &mut panel, &shared, bank_rect(area, s).center());
+    let texts = painted_text(&paint(&ctx, &mut panel, &shared));
+    for title in [
+        "Factory Bass",
+        "Factory Brass",
+        "Factory Keys",
+        "Factory Plucked",
+        "Factory Organ",
+        "Factory Strings",
+        "Factory Winds",
+        "Factory Percussion",
+        "Factory Synth & Pads",
+        "Factory Effects",
+    ] {
+        assert!(
+            texts.iter().any(|text| text == title),
+            "the bank menu is missing {title}: {texts:?}"
+        );
+    }
+    let menu = bank_menu_rect(area, s);
+    let starter_and_sections = panel.patch_card.banks.len();
+    assert_eq!(starter_and_sections, 1 + 10);
+    assert!(
+        bank_menu_rows(menu, s) >= starter_and_sections,
+        "the bank menu has room for the starter and ten factory sections"
+    );
+    let visible = patch_card_rows(area, s).visible();
+    for bank in panel.patch_card.banks.iter().skip(1) {
+        let pages = page_count(bank.voices.len(), visible);
+        assert!(
+            pages <= 2,
+            "{} needs {pages} pages, more than the two the card allows",
+            bank.title
+        );
+    }
+
+    // Choosing `Factory Brass` and clicking its `Trumpet` row asks for the section-qualified voice.
+    let brass_slot = panel
+        .patch_card
+        .banks
+        .iter()
+        .position(|bank| bank.key == "factory:brass")
+        .expect("Factory Brass is listed");
+    assert_eq!(
+        panel.patch_card.banks[brass_slot].title, "Factory Brass",
+        "the slot is found by key, not by a hard-coded position"
+    );
+    assert!(brass_slot > 0, "the factory sections follow the starter");
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        bank_option_rect(menu, s, brass_slot).center(),
+    );
+    assert_eq!(panel.patch_card.bank, "factory:brass");
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    let rows = patch_card_rows(area, s);
+    panel.device_request = None;
+    click(&ctx, &mut panel, &shared, rows.rows[10].center());
+    assert!(matches!(
+        panel.device_request,
+        Some(Request::SetJuniorPatch(ref voice))
+            if voice == &JuniorVoice {
+                bank: "factory:brass".to_string(),
+                name: "Trumpet".to_string(),
+            }
     ));
 }
 

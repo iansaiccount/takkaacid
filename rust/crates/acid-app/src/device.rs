@@ -132,6 +132,27 @@ impl DeviceKind {
         }
     }
 
+    /// Whether this kind's face is the drum grid — the question the trigger-row drain and the GM waiting-note flash ask.
+    ///
+    /// Written out for the reason [`DeviceKind::has_kit`] is: a kind added here must say whether it draws the drum grid, and
+    /// `has_kit` is a different question (the sampler and the drum machine both answer a kit, but only the drum machine has
+    /// the sixteen-row grid).
+    pub fn has_drum_grid(self) -> bool {
+        match self {
+            DeviceKind::Acid => false,
+            DeviceKind::Drums => true,
+            DeviceKind::Sampler => false,
+            DeviceKind::PolySampler => false,
+            DeviceKind::Fm => false,
+            DeviceKind::Junior => false,
+            DeviceKind::Texzy => false,
+            DeviceKind::RePlayer => false,
+            DeviceKind::Chopper => false,
+            DeviceKind::Ceazy => false,
+            DeviceKind::Corgy => false,
+        }
+    }
+
     /// Whether this kind shares the tone stage whose seven dials live on the face and in the automation catalogue.
     ///
     /// Written out for the reason [`DeviceKind::has_kit`] is: a kind added here must say whether it has the tone stage,

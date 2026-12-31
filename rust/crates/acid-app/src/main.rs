@@ -273,6 +273,7 @@ fn apply_performance_requests(
         rack.panic();
         panel.preview_note = None;
         panel.pending_preview_release = None;
+        panel.drum.clear_flash();
         panel.notify("PANIC: STOPPED");
     }
     if requests.tempo_down {
@@ -879,7 +880,16 @@ impl eframe::App for TakkaApp {
         self.service_kits();
         self.service_sample_browser();
         self.service_sampler_preview();
-        self.poll_midi();
+        self.poll_midi(ctx);
+        // Drain the trigger-row hits on every tick, not only the frames that paint the grid: a logic-only tick while the
+        // grid is hidden discards the burst, and a visible grid flashes here so the next paint shows the row.
+        let visible = {
+            let selected = self.rack.device();
+            panel_ui::drum_grid_visible(selected.kind(), self.panel.mixer, self.panel.timeline)
+                && self.panel.focused == Some(selected.number)
+        };
+        self.panel
+            .drain_drum_hits(self.rack.state(), visible, std::time::Instant::now());
         self.keep_the_session(ctx);
         self.fill_mirrors();
         self.handle_close_request(ctx);
@@ -1024,6 +1034,7 @@ impl TakkaApp {
                     self.rack.panic();
                     self.panel.preview_note = None;
                     self.panel.pending_preview_release = None;
+                    self.panel.drum.clear_flash();
                     self.panel.notify("PANIC: STOPPED");
                 }
                 // The two performers: a direction this device's line runs in, and a semitone on this device. Both are
@@ -2013,7 +2024,7 @@ impl TakkaApp {
     }
 
     /// The input: a finished probe, the next one, the supervisor's words, and the settings card that shows them.
-    fn poll_midi(&mut self) {
+    fn poll_midi(&mut self, ctx: &egui::Context) {
         // MIDI: collect a finished probe, then start another one if one is due. Probing never blocks this
         // thread — it runs on a spawned thread and reports through a channel.
         self.midi.poll();
@@ -2021,7 +2032,7 @@ impl TakkaApp {
             self.panel.reprobe_requested = false;
             self.midi.reprobe();
         }
-        self.midi.probe_if_due();
+        self.midi.probe_if_due(ctx);
         // The supervisor's own words, and whether it has given up: the settings card shows both, and nowhere else does.
         let connected = self.midi.connected();
         let midi_status = midi::supervisor::status_line(
@@ -2060,8 +2071,9 @@ impl TakkaApp {
 
     /// The frame clock and the autosave: the panel repaints itself every 200 ms, and a session that autosaves writes itself here.
     fn keep_the_session(&mut self, ctx: &egui::Context) {
-        // The meters need a faster clock than the session's: a 16 ms frame while the mixer is up, 200 ms otherwise. A 60 fps
-        // idle app is not the price of a moving meter, and the mixer is the one face where motion is the point.
+        // An animated face wants a faster clock than the session's: the mixer's meters or a flashing/playing drum grid take
+        // 16 ms frames, everything else 200 ms. A 60 fps idle app is not the price of motion, and these are the faces where
+        // motion is the point.
         ctx.request_repaint_after(panel_ui::repaint_after(self.panel.mixer));
         // Autosave on writes the session in place; off (or a refused newer file) keeps the unsaved session in the
         // crash snapshot instead.
@@ -3923,7 +3935,7 @@ impl Midi {
     }
 
     /// Start a probe unless one is already running or the supervisor is waiting.
-    fn probe_if_due(&mut self) {
+    fn probe_if_due(&mut self, ctx: &egui::Context) {
         let now = std::time::Instant::now();
         if self.pending.is_some() || !self.supervisor.should_probe(now) {
             return;
@@ -3966,14 +3978,21 @@ impl Midi {
         // The two cells the MIDI thread needs, cloned once per probe round: the router never sees the rack.
         let tempo = Arc::clone(&self.tempo);
         let bus = Arc::clone(&self.bus);
+        // A live pad or a mapped controller must wake an idle frame, or its row cannot flash until the pointer moves: notes
+        // and controllers repaint, while clock and transport bytes stay quiet.
+        let repaint = ctx.clone();
         std::thread::spawn(move || {
             for name in missing {
                 // One router per connection, because a note gate and a clock follower belong to a port: two ports sharing
                 // an "already down" set would swallow a press on the second keyboard.
                 let bus = Arc::clone(&bus);
+                let repaint = repaint.clone();
                 let mut router = midi::route::Router::new(name.as_str(), Arc::clone(&tempo));
                 let result = midi::ports::MidiIn::open_named(&name, move |_, bytes| {
-                    router.on_message(&bus.load(), bytes)
+                    router.on_message(&bus.load(), bytes);
+                    if midi::message::parse(bytes).is_some_and(|event| event.wakes_panel()) {
+                        repaint.request_repaint();
+                    }
                 })
                 .map(|input| (name.clone(), input))
                 .map_err(|error| (name, error.to_string()));

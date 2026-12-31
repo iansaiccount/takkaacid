@@ -1,9 +1,11 @@
 //! The Junior bank catalogue: the self-authored starter bank, imported banks, identity and resolution.
 
+use std::collections::HashSet;
+
 use acid_app::device::DeviceKind;
 use acid_app::junior_banks::{
-    FACTORY_BANK, FACTORY_TITLE, JUNIOR_BANK, JUNIOR_TITLE, JuniorVoice, banks,
-    fill_if_silent_with, has_voice, imported_voice_name, missing_notice_with, resolve, takka_bank,
+    FACTORY_BANK, JUNIOR_BANK, JUNIOR_TITLE, JuniorVoice, banks, fill_if_silent_with, has_voice,
+    imported_voice_name, missing_notice_with, resolve, takka_bank,
 };
 use acid_app::junior_patches;
 use acid_app::persist::SavedJunoBank;
@@ -19,40 +21,135 @@ fn imported_bank(name: &str, voices: &[&str]) -> SavedJunoBank {
     }
 }
 
+const FACTORY_SECTION_TITLES: [(&str, &str); 10] = [
+    ("factory:bass", "Factory Bass"),
+    ("factory:brass", "Factory Brass"),
+    ("factory:keys", "Factory Keys"),
+    ("factory:plucked", "Factory Plucked"),
+    ("factory:organ", "Factory Organ"),
+    ("factory:strings", "Factory Strings"),
+    ("factory:winds", "Factory Winds"),
+    ("factory:percussion", "Factory Percussion"),
+    ("factory:synth", "Factory Synth & Pads"),
+    ("factory:effects", "Factory Effects"),
+];
+
 #[test]
-fn the_starter_bank_is_first_and_the_factory_bank_follows() {
+fn the_starter_bank_is_first_and_the_factory_sections_follow() {
     let listed = banks(&[]);
-    assert_eq!(listed.len(), 2);
+    assert_eq!(listed.len(), 1 + FACTORY_SECTION_TITLES.len());
     let starter = takka_bank();
     assert_eq!(starter, listed[0]);
     assert_eq!(starter.key, JUNIOR_BANK);
     assert_eq!(starter.title, JUNIOR_TITLE);
     assert_eq!(starter.voices.len(), junior_patches::JUNIOR_COUNT);
     assert_eq!(starter.voices[0], "JUNIOR INIT");
-    assert_eq!(listed[1].key, FACTORY_BANK);
-    assert_eq!(listed[1].title, FACTORY_TITLE);
-    assert_eq!(listed[1].voices.len(), 128);
-    assert_eq!(listed[1].voices[0], "Accordion");
-    assert_eq!(listed[1].voices[127], "Xylophone");
+    for (bank, (key, title)) in listed[1..].iter().zip(FACTORY_SECTION_TITLES) {
+        assert_eq!(bank.key, key);
+        assert_eq!(bank.title, title);
+    }
+}
+
+#[test]
+fn the_factory_bank_is_split_into_instrument_sections_covering_all_128_presets() {
+    let listed = banks(&[]);
+    let sections = &listed[1..];
+    assert_eq!(sections.len(), FACTORY_SECTION_TITLES.len());
+    let mut all = Vec::new();
+    for bank in sections {
+        assert!(!bank.voices.is_empty(), "{} is empty", bank.title);
+        assert!(
+            bank.voices.len() <= 24,
+            "{} has {} voices, more than two 12-row pages",
+            bank.title,
+            bank.voices.len()
+        );
+        all.extend(bank.voices.iter().map(String::as_str));
+    }
+    assert_eq!(all.len(), 128);
+    let unique: HashSet<&str> = all.iter().copied().collect();
+    assert_eq!(unique.len(), 128, "a factory preset appears more than once");
+
+    let section = |title: &str| {
+        listed
+            .iter()
+            .find(|bank| bank.title == title)
+            .unwrap_or_else(|| panic!("missing section {title}"))
+    };
+    assert!(
+        section("Factory Bass")
+            .voices
+            .iter()
+            .any(|name| name == "OW Bass")
+    );
+    assert!(
+        section("Factory Brass")
+            .voices
+            .iter()
+            .any(|name| name == "Trumpet")
+    );
+    assert!(
+        section("Factory Winds")
+            .voices
+            .iter()
+            .any(|name| name == "Accordion")
+    );
+    assert!(
+        section("Factory Percussion")
+            .voices
+            .iter()
+            .any(|name| name == "Xylophone")
+    );
+
+    let legacy = JuniorVoice {
+        bank: FACTORY_BANK.to_string(),
+        name: "Trumpet".to_string(),
+    };
+    assert!(has_voice(&legacy, &[]));
+    let (identity, patch) = resolve(Some(&legacy), &[]);
+    assert_eq!(
+        identity,
+        JuniorVoice {
+            bank: "factory:brass".to_string(),
+            name: "Trumpet".to_string(),
+        }
+    );
+    assert_eq!(patch.name, "Trumpet");
+
+    let brass = JuniorVoice {
+        bank: "factory:brass".to_string(),
+        name: "Trumpet".to_string(),
+    };
+    assert!(has_voice(&brass, &[]));
+    let (identity, patch) = resolve(Some(&brass), &[]);
+    assert_eq!(identity, brass);
+    assert_eq!(patch.name, "Trumpet");
+
+    let wrong_section = JuniorVoice {
+        bank: "factory:bass".to_string(),
+        name: "Trumpet".to_string(),
+    };
+    assert!(!has_voice(&wrong_section, &[]));
 }
 
 #[test]
 fn imported_banks_follow_the_builtin_and_use_user_keys() {
     let bank = imported_bank("MY BANK", &["GLASS EP", "CITY PLUCK"]);
     let listed = banks(std::slice::from_ref(&bank));
-    assert_eq!(listed.len(), 3);
-    assert_eq!(listed[2].key, "user:MY BANK");
-    assert_eq!(listed[2].title, "MY BANK");
+    assert_eq!(listed.len(), 1 + FACTORY_SECTION_TITLES.len() + 1);
+    let user = listed.last().expect("the imported bank follows");
+    assert_eq!(user.key, "user:MY BANK");
+    assert_eq!(user.title, "MY BANK");
     assert_eq!(
-        listed[2].voices,
+        user.voices,
         vec![imported_voice_name(0), imported_voice_name(1)]
     );
-    assert_eq!(listed[2].voices, vec!["VOICE 01", "VOICE 02"]);
+    assert_eq!(user.voices, vec!["VOICE 01", "VOICE 02"]);
 
     // An imported bank named after the built-in key is still a user bank and cannot shadow it.
     let shadow = imported_bank("junior", &["GLASS EP"]);
     let listed = banks(&[shadow]);
-    assert_eq!(listed[2].key, "user:junior");
+    assert_eq!(listed.last().unwrap().key, "user:junior");
     let (identity, patch) = resolve(Some(&JuniorVoice::takka("GLASS EP")), &[]);
     assert_eq!(identity, JuniorVoice::takka("GLASS EP"));
     assert_eq!(patch.name, "GLASS EP");

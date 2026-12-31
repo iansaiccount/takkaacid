@@ -378,6 +378,11 @@ for junior in '`JUNIOR`' '`JUNIOR INIT`' '`JUNIOR PATCH`' '`TakkaJunior`' 'self-
               'inspired by the sound of the Roland Juno-106' \
               'compatible with Juno-106 single-patch and librarian SysEx banks imported through `IMPORT SYSEX`' \
               '`Factory`' '`Accordion`' '`Xylophone`' '128 presets' \
+              'ten `Factory ...` instrument sections' 'Each section is one or two pages' \
+              '`Factory Bass`' '`Factory Brass`' '`Factory Keys`' '`Factory Plucked`' '`Factory Organ`' \
+              '`Factory Strings`' '`Factory Winds`' '`Factory Percussion`' '`Factory Synth & Pads`' \
+              '`Factory Effects`' '`Accordion` is in `Factory Winds`' '`Xylophone` is in `Factory Percussion`' \
+              'Imported banks join the dropdown after `TakkaJunior` and the ten factory sections' \
               '`PWM`' '`SUB`' '`NOISE`' '`CUT OFF`' '`RES`' '`ENV`' '`WAVE`' '`SAW`' '`PULSE`' \
               '`TO DCO`' '`TO VCF`' '`KEY TRACK`' '`LEVEL`' '`CHORUS I`' '`CHORUS II`'; do
   grep -qF -- "$junior" src/31-the-junior.md || { echo "page 31 lost the JUNIOR fact: $junior"; exit 1; }
@@ -385,6 +390,7 @@ done
 # No community or CC0 Juno-106 bank ships; a rewrite may not claim one is bundled.
 gone 'a CC0 Juno bank exists' "the guide claims a CC0 Juno bank exists"
 gone 'bundles a community Juno bank' "the guide says a community Juno bank ships"
+gone 'Two built-in banks ship' "the guide says only two built-in JUNIOR banks ship"
 # Page 32 is the TEXZY: the machine's caption and self-authored bank, its original-device inspiration and SysEx
 # compatibility, its shared FM face's six dials, the eight-step `ALGO` selector, the ADSR/LFO boxes and the four factory
 # banks are the facts the machine is. Each must stay printed on that page.
@@ -1608,5 +1614,32 @@ for fact in '112 patches across them' \
             '`NEW PATCH FROM A SAMPLE`' 'AUDITION' 'the patch row the pointer is on'; do
   grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
 done
+
+# Phase 72: drum groups are a per-kit voice setting on a small group button at the left of each grid row — OFF and
+# 1..4, cycling on click, choking within a group only, not learnable, with CHH and OHH grouped in the factory kits and
+# the group stored in kit.json. The gone guard keeps the retired hardcoded-hat claim out.
+for fact in \
+  "At the left of every row's label is a small **group button**" \
+  'showing `OFF`, `1`, `2`, `3` or `4`' \
+  'a click cycles `OFF` to `1` to `2` to `3` to `4` and back to `OFF`' \
+  'A hit in a group fades every other voice in the same group through its release' \
+  'Voices not in a group (`OFF`) are unaffected' \
+  "The grid's group button is not learnable" \
+  'a click on it while `LEARN` is choosing changes nothing' \
+  'The factory kits ship `CHH` and `OHH` in group `1`' \
+  "recording each voice's group" \
+  "each row's group button resolves and edits that mapped voice" \
+  "each row's group button resolves that mapped voice" \
+  "ten controls in the face's help, while only the nine teachable ones are learn targets" \
+  'with the group button above is how a pair sounds like one' \
+  '**The triggered row flashes.**' \
+  'When the pattern, `HIT` or `h`, or a MIDI pad fires a voice' \
+  'its label becomes an accent plate' \
+  'so the row that sounded is visible even when it is not the selected one' \
+  'the row returns to rest after about 140 ms' \
+  'A live MIDI pad wakes an idle panel to show its flash'; do
+  grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
+done
+gone_re "a hat's[[:space:]]+choke group" "the guide puts back the retired hardcoded hat choke group"
 
 echo "guide: ok"

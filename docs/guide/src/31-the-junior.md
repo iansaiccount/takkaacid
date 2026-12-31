@@ -35,22 +35,25 @@ shows the playing voice's name (`JUNIOR INIT` at first). The rest of the row is 
 ## Voices and the patch card
 
 Click the patch heading to open the `JUNIOR PATCH` card. Its title row has the bank selector (`BANK: TakkaJunior` at first)
-and `IMPORT SYSEX`. Two built-in banks ship. `TakkaJunior` is a self-authored 32-voice starter bank written for this
-project — its data is original, not licensed. `Factory` is the Roland Juno-106 factory preset bank: all 128 presets,
-`Accordion` through `Xylophone`, converted from a downloaded librarian file; its source is recorded in
-`junior_banks/CREDITS.md`. No CC0 or public-domain Juno-106 bank exists, so no community archive (the `Orion`/`Junolib`
-collections) is bundled. The `TakkaJunior` voices are named (`JUNIOR INIT` first, then pads, strings, brass, basses, techno
-stabs, plucks, leads, keys and organs).
+and `IMPORT SYSEX`. `TakkaJunior` is a self-authored 32-voice starter bank written for this project — its data is original,
+not licensed. The `Factory` bank is the Roland Juno-106 factory preset bank: all 128 presets, `Accordion` through
+`Xylophone`, converted from a downloaded librarian file; its source is recorded in `junior_banks/CREDITS.md`. It ships
+split into ten `Factory ...` instrument sections — `Factory Bass`, `Factory Brass`, `Factory Keys`, `Factory Plucked`,
+`Factory Organ`, `Factory Strings`, `Factory Winds`, `Factory Percussion`, `Factory Synth & Pads` and `Factory Effects`.
+Each section is one or two pages in the twelve-row card, and all 128 presets are still there:
+`Accordion` is in `Factory Winds` and `Xylophone` is in `Factory Percussion`. No CC0 or public-domain Juno-106 bank
+exists, so no community archive (the `Orion`/`Junolib` collections) is bundled. The `TakkaJunior` voices are named
+(`JUNIOR INIT` first, then pads, strings, brass, basses, techno stabs, plucks, leads, keys and organs).
 
 Choosing a voice asks the rack for that bank's voice; the playing voice is lit. The list pages with `PREV` and `NEXT`,
 the `PAGE n / m` readout says where you are, and the wheel scrolls a row at a time.
 
 `IMPORT SYSEX` loads a Juno-106 `.syx` single-patch dump — or a librarian file of concatenated single patches — into the
 player's banks; a malformed file says why on the status line and writes nothing. A Juno-106 dump carries no voice names,
-so an imported bank names each voice by its 1-based position (`VOICE 01`, `VOICE 02`, …). Imported banks join the
-dropdown after `TakkaJunior`, under their own titles, and an import never overwrites a taken name. A saved session records
-the bank and voice; a saved bank or voice that has gone falls back to `JUNIOR INIT` with a notice. Save version 41 keeps
-each JUNIOR device's bank and voice with the rest of the rack.
+so an imported bank names each voice by its 1-based position (`VOICE 01`, `VOICE 02`, …).
+Imported banks join the dropdown after `TakkaJunior` and the ten factory sections, under their own titles, and an import
+never overwrites a taken name. A saved session records the bank and voice; a saved bank or voice that has gone falls back
+to `JUNIOR INIT` with a notice. Save version 41 keeps each JUNIOR device's bank and voice with the rest of the rack.
 
 ## Playing and programming
 

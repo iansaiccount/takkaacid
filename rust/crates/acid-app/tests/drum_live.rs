@@ -6,6 +6,7 @@
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::time::Instant;
 
 use acid_app::device::{DeviceKind, Scheme};
 use acid_app::knobs::Knob;
@@ -314,6 +315,19 @@ fn the_grid_has_sixteen_labelled_rows_and_sixteen_cells() {
         assert!(grid.contains_rect(row), "{drum:?}'s row escapes the grid");
         let label = drum_panel::label_rect(&l, drum);
         assert!(row.contains_rect(label), "{drum:?}'s label escapes its row");
+        let group = drum_panel::group_rect(&l, drum);
+        assert!(
+            row.contains_rect(group),
+            "{drum:?}'s group button escapes its row"
+        );
+        assert!(
+            group.width() > 0.0 && group.height() > 0.0,
+            "{drum:?}'s group button has no area: {group:?}"
+        );
+        assert!(
+            group.right() < label.left(),
+            "{drum:?}: the group button overlaps its label"
+        );
         assert!(
             label.right()
                 <= drum_panel::cell_rect(&l, drum, 0, Grid::Sixteenth.steps_per_bar()).left()
@@ -548,6 +562,177 @@ fn a_shift_click_on_a_label_mutes_the_row_and_the_mask() {
     );
 }
 
+/// The text painted inside `rect` this frame, if any landed there.
+fn text_in(output: &FullOutput, rect: Rect) -> Option<String> {
+    let band = rect.expand(1.0);
+    painted_text_rects(output)
+        .into_iter()
+        .find(|(painted, _)| band.contains_rect(*painted))
+        .map(|(_, text)| text)
+}
+
+#[test]
+fn the_group_button_cycles_off_1_2_3_4_and_copies_a_factory_kit() {
+    // Every row has a group button on its left, showing `OFF` and cycling 1, 2, 3, 4 and back. The first click on a factory or
+    // Init kit copies it under a free name through `kits::edit`, exactly like a dial move.
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = drum_panel_state();
+    // Another voice selected, so the click proves it does not move the selection.
+    panel.drum.selected = Drum::Snare;
+    shared.set_drum_voice(Drum::Snare);
+    shared.take_audition();
+    let l = layout(screen());
+    let button = drum_panel::group_rect(&l, Drum::Kick);
+    let initial = shared.kit().name.clone();
+    assert_eq!(
+        text_in(&paint(&ctx, &mut panel, &shared), button).as_deref(),
+        Some("OFF"),
+        "a voice arrives ungrouped"
+    );
+
+    click_at_design(
+        &ctx,
+        &mut panel,
+        &shared,
+        button.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(shared.kit().voices[Drum::Kick.index()].group, 1);
+    let copied = shared.kit().name.clone();
+    assert_ne!(
+        copied, initial,
+        "the first click on a factory or Init kit copies it"
+    );
+    assert!(
+        panel.kit_dirty.contains(&1),
+        "the copy is owed a folder write"
+    );
+    assert!(panel.dirty, "the kit travelled into the session");
+    assert_eq!(
+        panel.drum.selected,
+        Drum::Snare,
+        "a group click does not select the row's voice"
+    );
+    assert_eq!(shared.drum_voice(), Drum::Snare);
+    assert_eq!(shared.take_audition(), None, "a group click is not a hit");
+    assert_eq!(
+        text_in(&paint(&ctx, &mut panel, &shared), button).as_deref(),
+        Some("1")
+    );
+
+    for (clicks, expected) in [(2u8, 2u8), (3, 3), (4, 4)] {
+        click_at_design(
+            &ctx,
+            &mut panel,
+            &shared,
+            button.center(),
+            Modifiers::default(),
+        );
+        assert_eq!(
+            shared.kit().voices[Drum::Kick.index()].group,
+            expected,
+            "click {clicks} lands on group {expected}"
+        );
+        assert_eq!(
+            shared.kit().name,
+            copied,
+            "the copy already exists, so later clicks edit it in place"
+        );
+        let output = paint(&ctx, &mut panel, &shared);
+        let shown = text_in(&output, button);
+        assert_eq!(shown.as_deref(), Some(expected.to_string().as_str()));
+    }
+
+    // The fifth click wraps back to OFF rather than opening a fifth group.
+    click_at_design(
+        &ctx,
+        &mut panel,
+        &shared,
+        button.center(),
+        Modifiers::default(),
+    );
+    assert_eq!(shared.kit().voices[Drum::Kick.index()].group, 0);
+    assert_eq!(
+        text_in(&paint(&ctx, &mut panel, &shared), button).as_deref(),
+        Some("OFF")
+    );
+}
+
+#[test]
+fn the_group_button_edits_the_mapped_voice_of_its_row() {
+    // Like the label's mute and the dials, the group button resolves the row through the SWAP mapping.
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = drum_panel_state();
+    let l = layout(screen());
+    shared.set_drum_mapping(swapped_mapping(Drum::Kick, Drum::OpenHat));
+
+    click_at_design(
+        &ctx,
+        &mut panel,
+        &shared,
+        drum_panel::group_rect(&l, Drum::Kick).center(),
+        Modifiers::default(),
+    );
+
+    let kit = shared.kit();
+    assert_eq!(
+        kit.voices[Drum::OpenHat.index()].group,
+        1,
+        "row Kick plays OpenHat"
+    );
+    assert_eq!(
+        kit.voices[Drum::Kick.index()].group,
+        0,
+        "the row's own voice is untouched"
+    );
+}
+
+#[test]
+fn a_learn_in_progress_does_not_turn_the_group_button() {
+    // `LEARN` asks for a control to teach, and the group button is not learnable: a click neither cycles the group nor copies
+    // a factory kit nor picks a target, and it leaves the session waiting for a control.
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = drum_panel_state();
+    let l = layout(screen());
+    let button = drum_panel::group_rect(&l, Drum::Kick);
+    let before_group = shared.kit().voices[Drum::Kick.index()].group;
+    let before_name = shared.kit().name.clone();
+    let before_dirty = panel.dirty;
+    // Warm up one frame with the pointer over the button, so egui has seen it hovered.
+    run(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        vec![Event::PointerMoved(button.center())],
+    );
+    panel.learn = LearnStep::Choosing;
+
+    click_at_design(
+        &ctx,
+        &mut panel,
+        &shared,
+        button.center(),
+        Modifiers::default(),
+    );
+
+    assert_eq!(
+        shared.kit().voices[Drum::Kick.index()].group,
+        before_group,
+        "a learn in progress wrote a group"
+    );
+    assert_eq!(shared.kit().name, before_name, "a learn copied the kit");
+    assert_eq!(panel.dirty, before_dirty, "and marked the session unsaved");
+    assert_eq!(
+        panel.learn,
+        LearnStep::Choosing,
+        "the group button is not a learn target"
+    );
+}
+
 #[test]
 fn the_face_paints_from_the_palette() {
     let shared = SharedState::new();
@@ -708,6 +893,19 @@ fn the_grid_stays_hittable_at_both_scale_extremes() {
             assert!(
                 row.contains_rect(label),
                 "{factor}x: {drum:?}'s label escapes its row"
+            );
+            let group = drum_panel::group_rect(&l, drum);
+            assert!(
+                row.contains_rect(group),
+                "{factor}x: {drum:?}'s group button escapes its row"
+            );
+            assert!(
+                group.width() > 0.0 && group.height() > 0.0,
+                "{factor}x: {drum:?}'s group button has no area: {group:?}"
+            );
+            assert!(
+                group.right() < label.left(),
+                "{factor}x: {drum:?}: the group button overlaps its label"
             );
             let first = drum_panel::cell_rect(&l, drum, 0, Grid::Sixteenth.steps_per_bar());
             assert!(
@@ -1137,6 +1335,258 @@ fn the_hit_key_auditions_the_selected_voice() {
         shared.take_audition(),
         Some(Drum::Snare),
         "HIT asks for the voice the label selected"
+    );
+}
+
+#[test]
+fn a_drained_hit_lights_the_triggered_row_and_expires() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = drum_panel_state();
+    let l = layout(screen());
+    // One painted frame first: the first frame that shows a device loads its editor slot and drains stale hits.
+    paint(&ctx, &mut panel, &shared);
+    let accent = theme::palette(Scheme::Black).led_accent;
+
+    shared.note_drum_hits(Drum::Clap.bit());
+    let output = paint(&ctx, &mut panel, &shared);
+    let painted = fills(&output);
+    assert!(
+        panel.drum.flashing(Drum::Clap, Instant::now()),
+        "the drained hit flashes the triggered row"
+    );
+    assert_eq!(
+        fill_at(&painted, drum_panel::label_rect(&l, Drum::Clap)),
+        Some(accent),
+        "the triggered row's label is a lit accent plate even on an unselected row"
+    );
+    let row = drum_panel::row_band(&l, Drum::Clap);
+    let stroked = strokes_with_ink(&output);
+    assert!(
+        stroked
+            .iter()
+            .any(|(rect, stroke)| *rect == row && stroke.color == accent),
+        "the triggered row is outlined in the accent: {stroked:?}"
+    );
+    let bright = egui::Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 64);
+    assert_eq!(
+        fill_at(&painted, row),
+        Some(bright),
+        "the triggered row band brightens"
+    );
+    assert_ne!(
+        fill_at(&painted, drum_panel::label_rect(&l, Drum::Snare)),
+        Some(accent),
+        "an untriggered row keeps its normal label"
+    );
+
+    // Expire the pulse: the accent plate and outline go and the row returns to its normal face.
+    panel.drum.flash_until[Drum::Clap.index()] = None;
+    let output = paint(&ctx, &mut panel, &shared);
+    assert!(!panel.drum.flashing(Drum::Clap, Instant::now()));
+    let painted = fills(&output);
+    assert_ne!(
+        fill_at(&painted, drum_panel::label_rect(&l, Drum::Clap)),
+        Some(accent),
+        "the expired row's label is no longer the accent plate"
+    );
+    assert!(
+        !strokes_with_ink(&output)
+            .iter()
+            .any(|(rect, stroke)| *rect == row && stroke.color == accent),
+        "the accent row outline is gone"
+    );
+    assert_ne!(
+        fill_at(&painted, drum_panel::label_rect(&l, Drum::Snare)),
+        Some(accent),
+        "the untriggered row is still its normal face"
+    );
+}
+
+#[test]
+fn hits_while_mixer_or_timeline_hides_the_grid_do_not_flash_on_return() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = drum_panel_state();
+    let l = layout(screen());
+    paint(&ctx, &mut panel, &shared);
+    let accent = theme::palette(Scheme::Black).led_accent;
+
+    // A hit that lands while the mixer covers the grid is discarded, not held until the grid returns.
+    shared.note_drum_hits(Drum::Clap.bit());
+    panel.mixer = true;
+    panel.states = vec![Arc::clone(&shared)];
+    paint(&ctx, &mut panel, &shared);
+    panel.mixer = false;
+    let output = paint(&ctx, &mut panel, &shared);
+    assert!(
+        !panel.drum.any_flashing(Instant::now()),
+        "a hit taken while the mixer hid the grid does not flash on return"
+    );
+    assert_ne!(
+        fill_at(&fills(&output), drum_panel::label_rect(&l, Drum::Clap)),
+        Some(accent),
+        "the discarded row's label is not the accent plate"
+    );
+    let clap_row = drum_panel::row_band(&l, Drum::Clap);
+    assert!(
+        !strokes_with_ink(&output)
+            .iter()
+            .any(|(rect, stroke)| *rect == clap_row && stroke.color == accent),
+        "the discarded row is not outlined in the accent"
+    );
+
+    // And the same when the timeline covers the grid, on a different row.
+    shared.note_drum_hits(Drum::Cowbell.bit());
+    panel.timeline = true;
+    paint(&ctx, &mut panel, &shared);
+    panel.timeline = false;
+    let output = paint(&ctx, &mut panel, &shared);
+    assert!(
+        !panel.drum.any_flashing(Instant::now()),
+        "a hit taken while the timeline hid the grid does not flash on return"
+    );
+    assert_ne!(
+        fill_at(&fills(&output), drum_panel::label_rect(&l, Drum::Cowbell)),
+        Some(accent),
+        "the discarded row's label is not the accent plate"
+    );
+    let cowbell_row = drum_panel::row_band(&l, Drum::Cowbell);
+    assert!(
+        !strokes_with_ink(&output)
+            .iter()
+            .any(|(rect, stroke)| *rect == cowbell_row && stroke.color == accent),
+        "the discarded row is not outlined in the accent"
+    );
+}
+
+#[test]
+fn switching_drum_devices_clears_the_outgoing_flash() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = drum_panel_state();
+    panel.strip.cells.push(StripCell {
+        name: "DRUMS 2".to_string(),
+        number: 2,
+        ..panel.strip.cells[0].clone()
+    });
+    let l = layout(screen());
+    // One painted frame first, so device 1's editor slot is loaded before the switch.
+    paint(&ctx, &mut panel, &shared);
+    let accent = theme::palette(Scheme::Black).led_accent;
+
+    shared.note_drum_hits(Drum::Clap.bit());
+    let _ = paint(&ctx, &mut panel, &shared);
+    assert!(
+        panel.drum.flashing(Drum::Clap, Instant::now()),
+        "device 1's hit flashes while it is the shown device"
+    );
+
+    panel.strip.selected = 1;
+    let output = paint(&ctx, &mut panel, &shared);
+    assert!(
+        !panel.drum.any_flashing(Instant::now()),
+        "the device switch clears the outgoing machine's flash"
+    );
+    assert_ne!(
+        fill_at(&fills(&output), drum_panel::label_rect(&l, Drum::Clap)),
+        Some(accent),
+        "no stale accent plate carries over to the arriving device"
+    );
+    let clap_row = drum_panel::row_band(&l, Drum::Clap);
+    assert!(
+        !strokes_with_ink(&output)
+            .iter()
+            .any(|(rect, stroke)| *rect == clap_row && stroke.color == accent),
+        "no stale accent row outline carries over to the arriving device"
+    );
+}
+
+#[test]
+fn hitting_or_pressing_h_flashes_the_selected_row() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = drum_panel_state();
+    let mut bank = PatternBank::new_empty();
+    let l = layout(screen());
+    paint(&ctx, &mut panel, &shared);
+    panel.drum.selected = Drum::Kick;
+    shared.set_drum_voice(Drum::Kick);
+    shared.take_audition();
+
+    click_at_design(
+        &ctx,
+        &mut panel,
+        &shared,
+        drum_panel::key_cell(&l, DrumKey::Hit).center(),
+        Modifiers::default(),
+    );
+    assert!(
+        panel.drum.flashing(Drum::Kick, Instant::now()),
+        "HIT flashes the selected row at once"
+    );
+    assert_eq!(
+        shared.take_audition(),
+        Some(Drum::Kick),
+        "the audition is still requested"
+    );
+
+    let accent = theme::palette(Scheme::Black).led_accent;
+    let output = paint(&ctx, &mut panel, &shared);
+    let row = drum_panel::row_band(&l, Drum::Kick);
+    assert!(
+        strokes_with_ink(&output)
+            .iter()
+            .any(|(rect, stroke)| *rect == row && stroke.color == accent),
+        "the hit row is outlined in the accent"
+    );
+
+    // `h` is the same hit: it flashes the selected row too.
+    panel.drum.clear_flash();
+    shared.take_audition();
+    assert_eq!(
+        voice_press(&mut panel, &shared, &mut bank, Key::H, false),
+        Handled::Hit
+    );
+    assert!(
+        panel.drum.flashing(Drum::Kick, Instant::now()),
+        "`h` flashes the selected row"
+    );
+    assert_eq!(shared.take_audition(), Some(Drum::Kick));
+}
+
+#[test]
+fn a_midi_note_flashes_its_drum_row() {
+    let ctx = Context::default();
+    let shared = SharedState::new();
+    let mut panel = drum_panel_state();
+    let l = layout(screen());
+    paint(&ctx, &mut panel, &shared);
+    let accent = theme::palette(Scheme::Black).led_accent;
+
+    assert!(shared.waiting.push(Drum::Snare.midi_note(), 100));
+    let output = paint(&ctx, &mut panel, &shared);
+    assert!(
+        panel.drum.flashing(Drum::Snare, Instant::now()),
+        "a GM drum note flashes its row"
+    );
+    assert_eq!(
+        fill_at(&fills(&output), drum_panel::label_rect(&l, Drum::Snare)),
+        Some(accent),
+        "a live GM drum note lights its row's label"
+    );
+
+    // A note outside the GM table flashes no row.
+    panel.drum.clear_flash();
+    assert!(shared.waiting.push(60, 100));
+    let output = paint(&ctx, &mut panel, &shared);
+    assert!(
+        !panel.drum.any_flashing(Instant::now()),
+        "an unknown MIDI note flashes no row"
+    );
+    assert_ne!(
+        fill_at(&fills(&output), drum_panel::label_rect(&l, Drum::Snare)),
+        Some(accent)
     );
 }
 
@@ -2114,6 +2564,11 @@ fn every_drum_control_explains_itself() {
     cases.push((
         drum_panel::key_cell(&l, DrumKey::Hit),
         tips::Control::for_drum_key(DrumKey::Hit),
+    ));
+    // The grid row's group button: hovered, but not a dial-row key and not learnable, so it has its own entry.
+    cases.push((
+        drum_panel::group_rect(&l, Drum::Kick),
+        tips::Control::DrumGroup,
     ));
 
     // One frame per second with the pointer settled after the first, the way `tests/tips_live.rs` does it: egui waits for the

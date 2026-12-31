@@ -224,6 +224,8 @@ catalogue! {
     DrumTune => Tip { title: "VOICE TUNE", what: "The voice's pitch, in semitones either way.", shortcut: None },
     DrumFilter => Tip { title: "VOICE FILTER", what: "Which side of the voice's filter the sample passes: low, band or high.", shortcut: Some("L / B / P: pick a side") },
     DrumHit => Tip { title: "HIT", what: "Strikes the selected voice, stopped or running. Writing a step is enter.", shortcut: Some("H") },
+    /// The grid row's group button: hovered and clickable, but not learnable, so no `PerformanceTarget` reaches it.
+    DrumGroup => Tip { title: "GROUP", what: "Which drum group this voice chokes with: OFF leaves it alone, and a hit in a group fades the other voices in the same group. Click to cycle OFF, 1, 2, 3 and 4.", shortcut: None },
     /// The `BANKS` card's strip: the song's own save and copy, and the bank's and the rack's. The card's song key is `SAVE
     /// SONG` because the panel's `SAVE` already owns that title, and the catalogue's titles are distinct on purpose.
     SongSave => Tip { title: "SAVE SONG", what: "Writes the session's song: in place when the field names it, as a new file when it names another. A blank field keeps the song you are on.", shortcut: None },
@@ -1238,8 +1240,11 @@ mod tests {
 
     #[test]
     fn the_drum_face_has_its_own_help_for_every_control() {
-        // The drum face's nine controls, named rather than sliced out of the table: what matters is that every one of them
-        // is reached by the face's two mappings, not where they sit. The order is the face's own, below.
+        // The drum face's nine teachable controls, named rather than sliced out of the table: what matters is that every one
+        // of them is reached by the face's two mappings, not where they sit. The order is the face's own, below.
+        //
+        // The grid row's group button is the face's tenth hovered control and the one that is not a dial-row key: nothing in
+        // the two mappings reaches it, so it has its own entry and is not learnable.
         let face = [
             Control::DrumAttack,
             Control::DrumDecay,
@@ -1287,6 +1292,12 @@ mod tests {
                 "{control:?} is in the catalogue but no drum control reaches it"
             );
         }
+        // The group button explains itself on hover without being a dial-row key or a learn target.
+        assert_eq!(Control::DrumGroup.tip().title, "GROUP");
+        assert!(
+            !reached.contains(&Control::DrumGroup),
+            "the group button is not reachable through the face's two mappings"
+        );
     }
 
     #[test]
