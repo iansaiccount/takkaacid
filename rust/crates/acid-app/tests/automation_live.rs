@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use acid_app::automation::{AutomationLane, AutomationTarget, Curve};
-use acid_app::device::Rack;
+use acid_app::device::{DeviceKind, Rack};
 use acid_app::persist::SavedState;
 use acid_app::song_edit::SongEdit;
 use acid_app::ui::PanelState;
@@ -78,7 +78,7 @@ fn automation_geometry_and_header_keys() {
         assert!(list.contains_rect(row));
         assert!(row.contains_rect(timeline::auto_lane_on_cell(a, scale, 0)));
         assert!(row.contains_rect(timeline::auto_lane_delete_cell(a, scale, 0)));
-        let total = AutomationTarget::catalogue(Some(1)).len();
+        let total = AutomationTarget::catalogue(Some((1, DeviceKind::Acid))).len();
         let keys: Vec<Rect> = (0..total)
             .map(|i| timeline::auto_picker_key(a, scale, i, total))
             .collect();
@@ -153,7 +153,7 @@ fn snap_mode_rack_auto_picker_and_point_editing_work_through_the_face() {
         device: 1,
         knob: acid_app::knobs::Knob::Cutoff,
     };
-    let targets = AutomationTarget::catalogue(Some(1));
+    let targets = AutomationTarget::catalogue(Some((1, DeviceKind::Acid)));
     let index = targets.iter().position(|t| *t == target).unwrap();
     let key = timeline::auto_picker_key(a, scale, index, targets.len()).center();
     click_in(

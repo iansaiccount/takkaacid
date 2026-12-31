@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::arrangement::{Arrangement, CompiledSong, TICKS_PER_BAR};
-use crate::device::Rack;
+use crate::device::{DeviceKind, Rack};
 use crate::knobs::Knob;
 use crate::record;
 use crate::song::PlaybackSource;
@@ -298,15 +298,17 @@ impl AutomationTarget {
         }
     }
 
-    /// The catalogue of valid targets for a track (device number) or the rack (`None`).
-    pub fn catalogue(device: Option<usize>) -> Vec<AutomationTarget> {
+    /// The catalogue of valid targets for a track (device number and kind) or the rack (`None`).
+    pub fn catalogue(device: Option<(usize, DeviceKind)>) -> Vec<AutomationTarget> {
         match device {
-            Some(device) => {
+            Some((device, kind)) => {
                 let mut out = Vec::new();
-                for knob in Knob::ALL {
-                    let target = AutomationTarget::Knob { device, knob };
-                    if target.is_automatable() {
-                        out.push(target);
+                if kind.has_tone_stage() {
+                    for knob in Knob::ALL {
+                        let target = AutomationTarget::Knob { device, knob };
+                        if target.is_automatable() {
+                            out.push(target);
+                        }
                     }
                 }
                 out.push(AutomationTarget::Volume { device });
@@ -1373,7 +1375,7 @@ impl Recorder {
         self.replaced_song.clear();
         self.replaced_clip.clear();
         for device in rack.devices() {
-            for target in AutomationTarget::catalogue(Some(device.number)) {
+            for target in AutomationTarget::catalogue(Some((device.number, device.kind()))) {
                 if let Some(value) = read_base(target, rack) {
                     self.last.insert(target, value);
                     self.clip_last.insert((device.number, target), value);
@@ -1410,8 +1412,10 @@ impl Recorder {
         };
         let mut candidates: Vec<(Option<usize>, AutomationTarget)> = Vec::new();
         for number in device_numbers {
-            if controls.arms_for(*number).auto {
-                for target in AutomationTarget::catalogue(Some(*number)) {
+            if controls.arms_for(*number).auto
+                && let Some(device) = rack.device_by_number(*number)
+            {
+                for target in AutomationTarget::catalogue(Some((*number, device.kind()))) {
                     candidates.push((Some(*number), target));
                 }
             }
@@ -1584,7 +1588,7 @@ impl Recorder {
                 )
             });
             let mut any_device = false;
-            for target in AutomationTarget::catalogue(Some(*number)) {
+            for target in AutomationTarget::catalogue(Some((*number, device.kind()))) {
                 let Some(value) = read_base(target, rack) else {
                     continue;
                 };

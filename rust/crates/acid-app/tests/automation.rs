@@ -6,7 +6,7 @@ use acid_app::audio::renderer::AudioRenderer;
 use acid_app::automation::{
     self, AutoMode, AutomationLane, AutomationPoint, AutomationTarget, Curve, Recorder, ValueKind,
 };
-use acid_app::device::{Rack, Transport};
+use acid_app::device::{DeviceKind, Rack, Transport};
 use acid_app::persist::SavedState;
 use acid_app::record::Controls;
 use acid_app::song::{PlaybackSource, SongSync};
@@ -73,7 +73,7 @@ fn point_helpers_keep_order_and_replace_ticks() {
 
 #[test]
 fn target_serde_round_trips_every_variant_and_unknowns_drop() {
-    for target in AutomationTarget::catalogue(Some(1))
+    for target in AutomationTarget::catalogue(Some((1, DeviceKind::Acid)))
         .into_iter()
         .chain(AutomationTarget::catalogue(None))
     {
@@ -86,7 +86,7 @@ fn target_serde_round_trips_every_variant_and_unknowns_drop() {
             ValueKind::Switch | ValueKind::Continuous
         ));
     }
-    for target in AutomationTarget::catalogue(Some(1)) {
+    for target in AutomationTarget::catalogue(Some((1, DeviceKind::Acid))) {
         assert_ne!(
             target,
             AutomationTarget::Knob {
@@ -118,6 +118,38 @@ fn target_serde_round_trips_every_variant_and_unknowns_drop() {
     let mut lanes = vec![AutomationLane::new(unknown)];
     automation::sanitize_lanes(&mut lanes, None, &[1]);
     assert!(lanes.is_empty());
+}
+
+#[test]
+fn catalogue_offers_tone_dials_only_to_kinds_that_have_a_tone_stage() {
+    for kind in [
+        DeviceKind::Drums,
+        DeviceKind::Junior,
+        DeviceKind::Ceazy,
+        DeviceKind::Corgy,
+    ] {
+        assert!(
+            !AutomationTarget::catalogue(Some((1, kind)))
+                .iter()
+                .any(|target| matches!(target, AutomationTarget::Knob { .. })),
+            "{kind:?} has no shared tone stage"
+        );
+    }
+    for kind in [
+        DeviceKind::Acid,
+        DeviceKind::Sampler,
+        DeviceKind::PolySampler,
+        DeviceKind::Fm,
+        DeviceKind::Texzy,
+        DeviceKind::RePlayer,
+        DeviceKind::Chopper,
+    ] {
+        let knobs = AutomationTarget::catalogue(Some((1, kind)))
+            .into_iter()
+            .filter(|target| matches!(target, AutomationTarget::Knob { .. }))
+            .count();
+        assert_eq!(knobs, 6, "{kind:?} offers its six dials");
+    }
 }
 
 #[test]
@@ -164,7 +196,7 @@ fn read_base_and_overrides_route_every_target() {
     let rack = Rack::from_saved(&SavedState::default());
     let mut song = CompiledSong::default();
     let mut strip_lanes = Vec::new();
-    for target in AutomationTarget::catalogue(Some(1)) {
+    for target in AutomationTarget::catalogue(Some((1, DeviceKind::Acid))) {
         assert!(automation::read_base(target, &rack).is_some(), "{target:?}");
         let mut lane = AutomationLane::new(target);
         automation::set_point(&mut lane.points, 0, 1.0, Curve::Hold);

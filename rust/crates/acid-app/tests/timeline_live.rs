@@ -883,6 +883,11 @@ fn clicking_a_second_lane_selects_it_and_the_ruler_keeps_it() {
     assert_eq!(panel.timeline_view.selected_bar, 3);
     assert!(!panel.timeline_view.selected_rack);
     assert_eq!(panel.strip.selected, 1);
+    assert_eq!(
+        panel.device_request.take(),
+        Some(acid_app::device::Request::Select(1)),
+        "clicking a lane asks the rack to select that device"
+    );
 
     let ruler = timeline::ruler_rect(a, scale);
     let bar_one = Pos2::new(
@@ -902,6 +907,47 @@ fn clicking_a_second_lane_selects_it_and_the_ruler_keeps_it() {
         panel.timeline_view.selected_device,
         Some(2),
         "a ruler click keeps the selected lane"
+    );
+}
+
+#[test]
+fn clicking_a_clip_selects_its_device_too() {
+    let mut rack = rack_with_lanes();
+    rack.duplicate(0).expect("room for a second device");
+    let mut arrangement = rack.arrangement().clone();
+    arrangement.place_bank(2, 1, id(0, 0));
+    arrangement.tidy();
+    *rack.arrangement_mut() = arrangement;
+    let mut sync = SongSync::new();
+    sync.mark_dirty();
+    sync.sync(&rack);
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let mut panel = PanelState::default();
+    open_timeline(&rack, &mut panel);
+    let a = area();
+    let scale = s();
+    let lane2 = timeline::lane_rect(a, scale, 1, false);
+    let clip = timeline::clip_rect(
+        a,
+        scale,
+        &rack.arrangement().track(2).unwrap().placements[0],
+        0,
+    );
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        Pos2::new(clip.left() + 10.0 * scale, lane2.center().y),
+        Modifiers::default(),
+    );
+    assert_eq!(panel.timeline_view.selected_device, Some(2));
+    assert_eq!(panel.strip.selected, 1);
+    assert_eq!(
+        panel.device_request.take(),
+        Some(acid_app::device::Request::Select(1)),
+        "a clip click asks the rack to select the clip's device"
     );
 }
 

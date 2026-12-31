@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use acid_app::arrangement::{Arrangement, ClipRef};
 use acid_app::automation::{AutomationTarget, ClipEnvelope, Curve};
-use acid_app::device::Rack;
+use acid_app::device::{DeviceKind, Rack};
 use acid_app::knobs::Knob;
 use acid_app::persist::SavedState;
 use acid_app::song_edit::SongEdit;
@@ -171,7 +171,7 @@ fn env_view_edits_linked_and_owned_envelopes_with_undo() {
         device: 1,
         knob: Knob::Cutoff,
     };
-    let targets = AutomationTarget::catalogue(Some(1));
+    let targets = AutomationTarget::catalogue(Some((1, DeviceKind::Acid)));
     let index = targets.iter().position(|t| *t == target).unwrap();
     let pick = timeline::auto_picker_key(a, scale, index, targets.len()).center();
     click_in(
@@ -423,7 +423,7 @@ fn snap_off_allows_any_tick() {
         device: 1,
         knob: Knob::Cutoff,
     };
-    let targets = AutomationTarget::catalogue(Some(1));
+    let targets = AutomationTarget::catalogue(Some((1, DeviceKind::Acid)));
     let index = targets.iter().position(|t| *t == target).unwrap();
     let pick = timeline::auto_picker_key(a, scale, index, targets.len()).center();
     click_in(

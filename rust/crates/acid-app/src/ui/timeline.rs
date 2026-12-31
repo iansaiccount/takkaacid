@@ -65,12 +65,13 @@ const LANE_OFFSET: f32 = TOUCH_OFFSET + TOUCH_W + KEY_GAP;
 const ENV_OFFSET: f32 = LANE_OFFSET + LANE_W + KEY_GAP;
 
 /// One device row on the timeline face, filled by `main` from the rack.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LaneMirror {
     pub device: usize,
     pub name: String,
     pub current: acid_core::pattern::PatternId,
     pub scheme: crate::device::Scheme,
+    pub kind: crate::device::DeviceKind,
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -277,6 +278,7 @@ pub fn mirror(rack: &Rack, view: &mut View) {
             name: device.name.clone(),
             current: acid_core::bank::PatternBank::id_of(device.bank.current()),
             scheme: device.scheme,
+            kind: device.kind(),
         })
         .collect();
     if let Some(selected) = view.selected_device
@@ -1301,6 +1303,7 @@ pub fn draw(
             view.selected_bar = bar_at(area, s, pos.x, scroll);
             view.selected_placement = None;
             state.strip.selected = lane_index;
+            state.device_request = Some(crate::device::Request::Select(lane_index));
         }
         let label = format!("{} {}", lane.name, lane.current);
         let label_rect = Rect::from_min_max(
@@ -1389,6 +1392,8 @@ pub fn draw(
                 view.selected_device = Some(lane.device);
                 view.selected_bar = click_bar;
                 view.selected_placement = Some((lane.device, index));
+                state.strip.selected = lane_index;
+                state.device_request = Some(crate::device::Request::Select(lane_index));
             }
             if resp.double_clicked() {
                 state.timeline_request = Some(Request::OpenBar {
@@ -1562,7 +1567,12 @@ pub fn draw(
         None => arrangement.rack_automation.clone(),
     };
     if !panel_view(state).env_view && panel_view(state).picker_open {
-        let all = crate::automation::AutomationTarget::catalogue(owner);
+        let all = crate::automation::AutomationTarget::catalogue(owner.and_then(|number| {
+            view.lanes
+                .iter()
+                .find(|lane| lane.device == number)
+                .map(|lane| (number, lane.kind))
+        }));
         let targets: Vec<crate::automation::AutomationTarget> = all
             .into_iter()
             .filter(|target| !lanes_vec.iter().any(|lane| lane.target == *target))
@@ -1914,7 +1924,13 @@ pub fn draw(
                 .unwrap_or("TRACK");
             let title = format!("{} CLIP ENVELOPE", prefix);
             if panel_view(state).env_picker_open {
-                let all = crate::automation::AutomationTarget::catalogue(Some(device));
+                let kind = view
+                    .lanes
+                    .iter()
+                    .find(|lane| lane.device == device)
+                    .map(|lane| lane.kind)
+                    .unwrap_or(crate::device::DeviceKind::Acid);
+                let all = crate::automation::AutomationTarget::catalogue(Some((device, kind)));
                 let targets: Vec<crate::automation::AutomationTarget> = all
                     .into_iter()
                     .filter(|target| !envs.iter().any(|env| env.target == *target))
