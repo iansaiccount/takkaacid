@@ -135,19 +135,39 @@ question. Any `pub fn` you add needs a caller (tests count).
     DAMP/`2` PRE-DLY). Shared 303/tone knobs (`Knob::Cutoff`, `Resonance`, `EnvMod`, `Decay`, `Accent`) are only
     valid on devices that read the shared tone engine (`Acid`, `Texzy`, `Chopper`, `Sampler`); never put them on
     CORGY/JUNIOR/CEAZY/DRUMS.
-  - Vary the shapes: long arcs plus local gestures — a build rise, a breakdown wash (reverb size/send up, damp
-    down), a drop lift (delay feedback/chorus depth up), a drop-end reverb/delay swell on the last one or two bars.
-    Do not copy one curve onto every machine, and do not touch patches, kits, keys, tempos, effect routing/launch
-    values or arrangement lengths to get there.
+  - **Automation is composition, not a formula.** Use genre knowledge and the song's section map to decide where
+    tension should come from. A long slow cutoff/resonance opening over 8–32 bars, a delay feedback/send bloom in
+    the middle of a groove, a phaser/chorus rate change across a verse, a reverb size/damp wash through a
+    breakdown, a drive/tone swell into a chorus, or a filter/resonance lift before a drop are all stronger than
+    reflexively sweeping everything in the last two bars. Place intensity where the arrangement wants it — intros,
+    verse-to-chorus lifts, mid-section breakdowns, build crests, drop endings, bridges, outros — and vary sweep
+    length, direction, target and spacing from song to song and section to section. Give each song its own
+    automation fingerprint, repeat a motif with variation, and do not copy one curve onto every machine or make
+    every drop end the same way.
+  - **Genre-informed motion:**
+    - Acid/techno: slow multi-section filter cutoff/resonance/envmod growth on the 303s, drive/resonance
+      interplay, delay feedback/send blooms, second-303 quirky counterlines; long builds (8–16 bars) and one
+      deliberate huge breakdown/return rather than constant last-2-bar lifts.
+    - House/disco/trance: chorus depth/rate and delay feedback/tone moves, reverb size/sends swelling over piano
+      breakdowns and builds, filter opening across the arrangement, drop-end washes where phrases resolve.
+    - DnB/trip-hop: filter/chopper slice character, delay/reverb sends on breaks/pads, slow low-pass and feedback
+      sweeps across breakdowns, subtle drive/chorus on keys.
+    - Soul/funk/jazz/blues/rock: effect character and performance dynamics — phaser/chorus/drive/tone, delay and
+      reverb sends, tremolo/pan, organ rotary, guitar drive and solo boosts — shaped over 4–16 bars with the section
+      map, not electronic build-drop formulas; let arrangement, solos and fills carry the arc.
+    - Orchestral/ambient/Canon-style: slow reverb size/damp, chorus depth, pan and gentle send/volume trims across
+      movements.
   - Electronic songs should have plenty of automation: a slow multi-section filter/drive build on the acid voices,
-    quirky second-303 lines, and huge effects sweeps into massive drops. Giant drops need a long breakdown/build
+    quirky second-303 lines, and huge effects sweeps into massive drops. A giant drop needs a long breakdown/build
     that strips to kick/sub/roll while reverb/delay/phaser/chorus/filter sweeps climb, then slams back in with all
     machines, open filters, crash and layered drums.
-- **Drop-ending drum fills.** In dance/electronic songs, end each drop's last one or two bars on an existing
-  fill/turnaround/roll/percussion pattern from the song's sixteen-slot bank (`CHOPPER` roll build/fill, tom
-  fill/turnaround, snare roll, tabla roll) rather than the plain groove, paired with a reverb/delay tail. Keep
-  every bank slot used somewhere, every bar placed on every lane, and any pinned final-bar crash/chord/bass/lead
-  resolution unchanged.
+- **Drop endings are a gesture, not a stamp.** In dance/electronic songs, end a drop with a deliberate gesture that
+  fits the phrase: sometimes an existing fill/turnaround/roll/percussion pattern from the bank (CHOPPER roll
+  build/fill, tom fill/turnaround, snare roll, tabla roll), sometimes a delay/reverb wash, a filter/resonance lift,
+  or a sudden stop into the next section. Where the song's tests or design require fill/turnaround bars, keep them,
+  but vary which drops use fills, how long the fill runs, and what effects ride it; do not make every drop ending the
+  same. Keep every bank slot used somewhere, every bar placed on every lane, and any pinned final-bar crash/chord/
+  bass/lead resolution unchanged.
 - Add at least one `ClipEnvelope` on a **used** bank slot (`SavedClipEnvelopes` on the device) so both song lanes
   and one-bar clip envelopes exist. A clip envelope may not shadow a song lane on the same target. Every harmonic
   device should carry one effect clip envelope where useful.
@@ -166,7 +186,7 @@ question. Any `pub fn` you add needs a caller (tests count).
   - automation lanes are enabled/valid/sorted, clip envelopes are valid/unshadowed, and the cross-song automation
     contract holds for all sixteen songs (master range, volume limits, >=4 non-volume lanes, reverb sweep);
   - enabled effects are fed and every patch/bank/FM voice name resolves; FM/TEXZY algorithm overrides stay in step;
-  - drop-ending fills for dance/electronic songs, with pinned final-bar/all-slots-used invariants.
+  - deliberate drop endings/fills for dance/electronic songs, with pinned final-bar/all-slots-used invariants.
 - `rust/crates/acid-app/tests/demo_levels.rs`: every demo gets a `render_song` test — one bar per
   `arrangement.end_bar()`, finite samples, peak strictly below `acid_core::limiter::CEILING`, every occupied bar
   above `demo_render::AUDIBLE_RMS`, the whole take not silent. There are no sketch three-take/level pins to keep.
