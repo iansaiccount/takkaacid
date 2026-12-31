@@ -136,19 +136,20 @@ from them.
 
 The band's first two columns are **effect slots**, each with the same three knob cells, an `ON` and at most three keys,
 whatever it holds — with a `1/2` page key on the three kinds that add a second page: `AMP` is six knobs over two pages,
-`COMPRESSOR` puts `MAKEUP` alone on page 2, and `VOCODER` puts `RES` and `ATTACK` there. That is the point of the round: a slot is a place, and what sits in
-it is chosen from a list of fourteen — `REVERB`, `DELAY`, `CHORUS`, `SHAPER`, `PHASER`, `CRUSH`, `COMPRESSOR`, `PUMP`, `MIDI DELAY`,
-`CHORD`, `ARPEGGIATOR`, `AMP`, `VOCODER`, `ROBOT` — in that order through the picker.
+`COMPRESSOR` puts `MAKEUP` alone on page 2, and `VOCODER` puts `RES` and `ATTACK` there — and a `1/3` page key on `MUTATOR`, whose nine
+knobs span three pages (`1/3`, `2/3`, `3/3`). That is the point of the round: a slot is a place, and what sits in
+it is chosen from a list of fifteen — `REVERB`, `DELAY`, `CHORUS`, `SHAPER`, `PHASER`, `CRUSH`, `COMPRESSOR`, `PUMP`, `MIDI DELAY`,
+`CHORD`, `ARPEGGIATOR`, `AMP`, `VOCODER`, `ROBOT`, `MUTATOR` — in that order through the picker.
 
 **The heading is the door.** It reads `TRACK <KIND>` or `GLOBAL <KIND>`, the strip's name is printed under the track row's so you
 can see whose slot you are shaping, and a click on it opens the picker for that row. A kind change keeps the positions where
-the previous kind left them and cuts the tail it was holding — `PUMP`, `AMP` and `ROBOT` are the exceptions, resetting to their own
+the previous kind left them and cuts the tail it was holding — `PUMP`, `AMP`, `ROBOT` and `MUTATOR` are the exceptions, resetting to their own
 launch positions on a fresh pick.
 
 The `EQ` column is not a slot: it is always there and always the same three bands.
 
-The whole band — the fourteen kinds one by one, the picker, the sends and what a kind change does — has a page of its own:
-[`25-the-effects`](25-the-effects.md).
+The whole band — the fifteen kinds one by one, the picker, the sends and what a kind change does — has a page of its own:
+[`25-the-effects`](25-the-effects.md), and the newest kind has its own at [`41-the-mutator`](41-the-mutator.md).
 
 A slot's `ON` off stops it as its kind's own rule says — at once for a room, over a moment for an echo — and a slot that is off,
 or whose tail has died, costs nothing at all.

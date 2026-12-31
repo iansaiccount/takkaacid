@@ -29,6 +29,7 @@
 - [The CORGY](38-the-corgy.md)
 - [The mixer](24-the-mixer.md)
 - [The effects](25-the-effects.md)
+- [The Mutator](41-the-mutator.md)
 
 # Part III — Writing and playing a line
 

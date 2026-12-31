@@ -38,7 +38,8 @@ Three tables and the files: every gesture, the factory controller map, and the w
 | drag `GLB2` | how much of it goes into the rack's shared second slot |
 | click `PRE` / `POST` | where **every** send from this strip is taken: before the fader and after the mute, or after both |
 | click a slot's heading | open the picker for that row — `TRACK` for the selected strip, `GLOBAL` for the rack |
-| click a picker row | make that slot that kind, and close the card; the knob positions stay where they were, except `PUMP`, `AMP` and `ROBOT` start at their launch positions |
+| click a picker row | make that slot that kind, and close the card; the knob positions stay where they were, except `PUMP`, `AMP`, `ROBOT` and `MUTATOR` start at their launch positions |
+| click a mutator's `ENV` / `GATE` key or its destination key | flip the follower between following the level and gating, or cycle the LFO destination `VCF` → `BOTH` → `VCA` |
 | click the routing toggle under a track slot's `ON` key | move that slot between the channel and beside it; it reads `SEND` (the default) or lit `INSERT`, and nothing is cut |
 | click `MUTE` | silence the strip without stopping it; a normal click toggles only that strip's mute without changing any other muted strip, and `Shift`-click isolates it — muting that strip and unmuting every other muted strip, or clearing it when it is the only muted one |
 | click `SOLO` | hear this strip and silence the others; a soloed strip plays even when muted by hand, and a normal click isolates that strip (or clears it when it is the only one soloed) while `Shift`-click adds it to the solo chain or removes only that strip when it is already in it; clearing solo restores every manual mute |
@@ -60,7 +61,7 @@ Three tables and the files: every gesture, the factory controller map, and the w
 Every mixer strip control, including `SOLO`, `KEY LOCK` and `AUTO LOCK`, and every effect band control can be taught to the
 performance map ([`14-midi`](14-midi.md), [`29-performance-templates`](29-performance-templates.md)): the strip fader, `PAN`,
 the four sends, `PRE`/`POST`, `SOLO`, `MUTE`, `KEY LOCK` and `AUTO LOCK`,
-and the focused band's six knobs, two switches and `ON`, each either for the focused row or an explicit device/band
+and the focused band's nine knobs, two switches and `ON`, each either for the focused row or an explicit device/band
 (`DEV n <name>`, `TRACK FX 1`, `GLOBAL EQ` and so on). The face's tone dials, `SWING`, `PATTERN`, octave, transpose and
 `REVERSE`, the sampler's and polysampler's `ZONE`, the `STRETCH` toggle shared by the sampler, PolySampler and RE-PLAYER
 (the `STRETCH MODE` target; the `QUALITY` keys beside it on those faces are face-only and not learnable), the FM machine's `ALGO`, the RE-PLAYER's `START`, `REPITCH` and
@@ -593,9 +594,10 @@ right wall prints **`MASTER`** over its meter and its fader. The band is two eff
 **The band's rows.** Each slot column prints `TRACK <KIND>` over `GLOBAL <KIND>`, with the selected strip's name under the track
 row's heading, and an inserted slot's says so: `ACID 1 (INSERT)`. A track row whose kind can both send and insert carries a routing
 toggle under its `ON` key (which sits up and smaller to make room), reading `SEND` or lit `INSERT`; `GLOBAL` rows, MIDI kinds,
-`PUMP`, `VOCODER` and `ROBOT` have no toggle. Whatever kind a slot holds prints its captions — three, or more over two pages reached by a `1/2`
-key (`AMP`'s six, the compressor's `MAKEUP`, the vocoder's `RES` and `ATTACK`) — and its `ON` / `OFF` key — the delay adds **`FREE`** /
-**`SYNC`** and **`PING`**, the compressor adds **`FAST`** / **`SLOW`**, **`SC`** and a **`1/2`** key, the vocoder adds **`SOURCE`**, **`MOD`** and a **`1/2`** key, the robot adds **`SOURCE`**, **`MOD`** and its two dials **`MIX`** and **`SHIFT`** — and the `EQ` column prints **`TRACK EQ`** and
+`PUMP`, `VOCODER` and `ROBOT` have no toggle. Whatever kind a slot holds prints its captions — three, or more over pages reached by a `1/2`
+key (`AMP`'s six, the compressor's `MAKEUP`, the vocoder's `RES` and `ATTACK`) or `MUTATOR`'s nine over three pages reached by a **`1/3`** key
+(`1/3`, `2/3`, `3/3`) — and its `ON` / `OFF` key — the delay adds **`FREE`** /
+**`SYNC`** and **`PING`**, the compressor adds **`FAST`** / **`SLOW`**, **`SC`** and a **`1/2`** key, the vocoder adds **`SOURCE`**, **`MOD`** and a **`1/2`** key, the robot adds **`SOURCE`**, **`MOD`** and its two dials **`MIX`** and **`SHIFT`**, the mutator adds **`ENV`** / **`GATE`**, a destination key showing **`VCF`**, **`BOTH`** or **`VCA`**, and a **`1/3`** key — and the `EQ` column prints **`TRACK EQ`** and
 **`GLOBAL EQ`** with **`LOW`**, **`MID`**, **`HIGH`** and **`ON`** / **`OFF`**. Hovering a heading says what the picker behind it opens
 and names the kind that row holds; hovering `SC` says which track keys the slot; every control explains itself on hover
 ([`24-the-mixer`](24-the-mixer.md), [`25-the-effects`](25-the-effects.md)).
@@ -603,9 +605,9 @@ A MIDI row instead prints its own captions and switches: `TIME` `FDBK` `GATE` fo
 `UP`/`DOWN` for `CHORD`, and `RATE` `GATE` `OCTAVES` with `UP`/`DOWN` and `HOLD` for `ARPEGGIATOR`, with no routing or
 routing toggle or sidechain key.
 
-**The effect picker.** `TRACK EFFECT 1` or `GLOBAL EFFECT 2` over one row per offered kind — the eleven audio kinds
-`REVERB`, `DELAY`, `CHORUS`, `SHAPER`, `PHASER`, `CRUSH`, `COMPRESSOR`, `PUMP`, `AMP`, `VOCODER`, `ROBOT`, plus `MIDI DELAY`, `CHORD`, `ARPEGGIATOR` on a pitched
-track only; a `GLOBAL` row and a `DRUMS` track offer the eleven audio kinds only — with the slot's current kind lit (and marked
+**The effect picker.** `TRACK EFFECT 1` or `GLOBAL EFFECT 2` over one row per offered kind — the twelve audio kinds
+`REVERB`, `DELAY`, `CHORUS`, `SHAPER`, `PHASER`, `CRUSH`, `COMPRESSOR`, `PUMP`, `AMP`, `VOCODER`, `ROBOT`, `MUTATOR`, plus `MIDI DELAY`, `CHORD`, `ARPEGGIATOR` on a pitched
+track only (fifteen rows); a `GLOBAL` row and a `DRUMS` track offer the twelve audio kinds only — with the slot's current kind lit (and marked
 `(INS)` when it is inserted) — and `CLOSE`. The card carries only the kinds and `CLOSE`; routing is the toggle under the track
 row's `ON` key. A row's hint names the kind and what its knobs do.
 

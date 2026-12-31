@@ -74,8 +74,8 @@ dry sound at unity.
 ## Learning and saving
 
 The `SOURCE` key drives the slot's first knob, so `SOURCE`, `MIX` and `SHIFT` are learnable through the slot's existing
-effect-knob targets — `KNOB 1`, `KNOB 2` and `KNOB 3` on a `TRACK FX` or `GLOBAL FX` row; `KNOB 4` through `KNOB 6` are
-inert. The shipped templates map the first three knob slots (`SOURCE`, `MIX` and `SHIFT`), and no new template row is needed.
+effect-knob targets — `KNOB 1`, `KNOB 2` and `KNOB 3` on a `TRACK FX` or `GLOBAL FX` row; `KNOB 4` through `KNOB 9` are
+inert. `MUTATOR` is a new fifteenth kind appended after `ROBOT`. The shipped templates map the first three knob slots (`SOURCE`, `MIX` and `SHIFT`), and no new template row is needed.
 `MOD` is a door, not a learnable control, like `SC` and the vocoder's `MOD`.
 
 A `SAMPLE` robot's file already in the vocoder sample store is reused in place; a file from anywhere else is copied into the

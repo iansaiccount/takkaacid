@@ -179,7 +179,7 @@ for word in 'manual by default' 'xdg-desktop-portal' 'MIDI: none (retrying)' 'RE
             'the same knob is its **wet/dry mix**' 'its routing' \
             'COMPRESSOR' 'THRESH' 'RATIO' 'RELEASE' 'FAST' 'SLOW' 'SC' 'SIDECHAIN' 'SELF' \
             'A key is a track, not a position' 'Keyed from ACID 2.' 'falls back to `SELF`' \
-            '`GLOBAL` slot can be keyed too' 'the fourteen kinds one by one' \
+            '`GLOBAL` slot can be keyed too' 'the fifteen kinds one by one' \
             'PUMP' 'INTENSITY' 'OFFSET' 'MAKEUP' 'a **channel effect**' \
             'GAIN' 'BASS' 'TREBLE' 'PRESENCE' 'six knobs over two pages' \
             'Where the key is taken is yours to choose' 'before its fader' 'the pump stays with the source' \
@@ -444,7 +444,7 @@ for rev in '`SOURCE` key' '`SOURCE` is a **key**, not a dial' 'a press cycles `D
            '`RES` sets the band-pass sharpness across the whole bank' \
            'log-spaced band Q from 2 at the' \
            'the banks re-tune in place, keeping their state' \
-           '`KNOB 1` through `KNOB 6`'; do
+           '`KNOB 1` through `KNOB 9`'; do
   grep -qF -- "$rev" src/33-the-vocoder.md || { echo "page 33 lost the vocoder revision fact: $rev"; exit 1; }
 done
 grep -qF -- "**The key is taken before the source track's mute**" src/33-the-vocoder.md || {
@@ -1641,5 +1641,25 @@ for fact in \
   grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
 done
 gone_re "a hat's[[:space:]]+choke group" "the guide puts back the retired hardcoded hat choke group"
+
+# Phase 74: the MUTATOR is the fifteenth effect kind — a stereo pair of 24 dB/oct resonant low-pass filters with an
+# envelope follower, a 4-waveform LFO and a VCA, nine knobs over three pages (`1/3`, `2/3`, `3/3`), the `ENV`/`GATE`
+# and `VCF`/`BOTH`/`VCA` keys, wet-only and routable, with a launch reset, nine learnable knobs and save version 59's
+# nine-knob/mode-byte slot widening. Positive pins read page 41 and the flattened book; the gone guard keeps the
+# fourteen-kind count and the old six-knob language out.
+for mutator in '`MUTATOR`' 'fifteenth kind' 'CUTOFF' 'RESO' 'ENV SWP' 'SENS' 'ATTACK' 'RELEASE' 'RATE' 'LFO DEP' 'WAVE' \
+               '`TRI`' '`SQR`' '`RAMP+`' '`RAMP-`' '`ENV`' '`GATE`' '`VCF`' '`BOTH`' '`VCA`' '`1/3`' '`2/3`' '`3/3`' \
+               '`SEND`' '`INSERT`' '24 dB/oct' '4-waveform LFO' "right side's LFO is always inverted" \
+               '**VCA is always in**' 'no external sidechain' 'no `SC`' 'Save version' 'version 59' \
+               'img/mutator-face.png' 'img/mutator-face-page2.png' 'img/mutator-face-page3.png'; do
+  grep -qF -- "$mutator" src/41-the-mutator.md || { echo "page 41 lost the mutator fact: $mutator"; exit 1; }
+done
+for mutator_book in '`41-the-mutator`' 'fifteen kinds' 'fifteen kinds one by one' 'nine knobs, two' \
+                     'fifteen rows' '`MUTATOR`'; do
+  grep -qF -- "$mutator_book" "$flat" || { echo "the guide never says: $mutator_book"; exit 1; }
+done
+grep -qF '`MUTATOR`' src/25-the-effects.md || { echo "page 25 omits the MUTATOR kind"; exit 1; }
+grep -qF '`41-the-mutator`' src/25-the-effects.md || { echo "page 25 does not link the Mutator page"; exit 1; }
+gone_re 'fourteen kinds' "the guide counts the effect kinds short again"
 
 echo "guide: ok"
