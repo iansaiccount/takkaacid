@@ -679,3 +679,6 @@ git commit -m "docs(guide): document the fifteen factory drum kits"
   architecture; and the existing `808`/`909`/`acoustic` byte identity is a one-time `git diff --exit-code` gate from
   the refresh plan, not a permanent test. Gates: `cargo nextest run --workspace` 3432 passed / 1 skipped, clippy
   clean, `cargo fmt --check` clean, `./docs/guide/check.sh` ok.
+- PR — opened as <https://github.com/iansaiccount/takkaacid/pull/122> from `phase-73-drum-kits` to `main`. Final gates
+  re-run by the orchestrator: `cargo nextest run --workspace` 3432 passed / 1 skipped, clippy `-D warnings` clean,
+  `cargo fmt --check` clean, `./docs/guide/check.sh` ok; no `takka-acid` or Xvfb process left running.
