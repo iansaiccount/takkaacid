@@ -1,15 +1,18 @@
-//! The three kits that ship: acoustic, `808` and `909`, compiled into the binary.
+//! The fifteen factory kits that ship, compiled into the binary: `606`, `707`, `727`, `808`, `909`, `Acoustic`,
+//! `African`, `Bahia`, `Darbuka`, `LinnDrum`, `Oddity`, `RX5`, `Samba`, `Synth Perc` and `Vox`.
 //!
-//! A kit is a folder on disk for the player's own (see [`crate::persist`]); the factory three are different in one way —
+//! A kit is a folder on disk for the player's own (see [`crate::persist`]); the factory kits are different in one way —
 //! they are `include_bytes!`'d, so they cannot be edited, they cannot go missing, and a player who edits one is making a
 //! copy under a free name rather than changing what ships. That is why their names are **reserved**: a folder called `808`
 //! in the player's library would shadow the kit that ships, so [`is_factory`] is what both the writer and the free-name rule
 //! ask, and there is no second list of them anywhere.
 //!
-//! The samples are CC0 — `kits/CREDITS.md` records every file's source and licence, and `kits/refresh.py` is the script that
-//! fetched them from the same table that generated that page.
+//! The fetched samples are CC0 — `kits/CREDITS.md` records every file's source and licence, `kits/refresh.py` is the
+//! script that fetched them from the same table that generated that page, and `Oddity` is original synthesis rendered by
+//! [`crate::oddity_kit`].
 //!
-//! [`factory_kits`] decodes all forty-eight WAVs, so it is not something to call per frame: it caches its answer per rate.
+//! [`factory_kits`] decodes all fifteen kits' 240 WAVs, so it is not something to call per frame: it caches its answer
+//! per rate.
 //! Decoding is UI-thread work, once, when the app learns what rate its device runs at — and again if that rate ever changes,
 //! which is why the rate is a parameter and never a constant.
 
@@ -56,12 +59,94 @@ struct FactoryKit {
     voices: [FactoryVoice; Drum::ALL.len()],
 }
 
-/// The three kits, in the order a browser lists them.
+/// The fifteen factory kits, in lexicographic name order — the order a browser lists them.
 ///
 /// **The numbers are the first guess of a listening pass nobody has run.** They are set by intent — `808` long and dark,
-/// `909` short and bright, `acoustic` as recorded — and the files themselves are what make each kit what it is. An ear with
-/// the drum machine in front of it is what turns these into a sound; see `EAR_TESTING.md`.
-const FACTORY: [FactoryKit; 3] = [
+/// `909` short and bright, `acoustic` as recorded, the world and electronic kits per their machines, and `Vox` open for
+/// its long phrases — and the files themselves are what make each kit what it is. An ear with the drum machine in front
+/// of it is what turns these into a sound; see `EAR_TESTING.md`.
+const FACTORY: [FactoryKit; 15] = [
+    FactoryKit {
+        name: "606",
+        voices: [
+            shaped(include_bytes!("../kits/606/KICK.wav"), 0.0, 400.0, 0.8),
+            shaped(include_bytes!("../kits/606/SNR.wav"), 0.0, 240.0, 0.9),
+            shaped(include_bytes!("../kits/606/RIM.wav"), 0.0, 80.0, 1.0),
+            shaped(include_bytes!("../kits/606/CLAP.wav"), 0.0, 220.0, 0.9),
+            grouped(
+                shaped(include_bytes!("../kits/606/CHH.wav"), 0.0, 90.0, 1.0),
+                1,
+            ),
+            grouped(
+                shaped(include_bytes!("../kits/606/OHH.wav"), 0.0, 320.0, 1.0),
+                1,
+            ),
+            shaped(include_bytes!("../kits/606/LOT.wav"), -2.0, 400.0, 0.8),
+            shaped(include_bytes!("../kits/606/MID.wav"), 0.0, 380.0, 0.9),
+            shaped(include_bytes!("../kits/606/HTOM.wav"), 2.0, 340.0, 0.9),
+            shaped(include_bytes!("../kits/606/CRS.wav"), 0.0, 500.0, 1.0),
+            shaped(include_bytes!("../kits/606/RDE.wav"), 0.0, 500.0, 1.0),
+            shaped(include_bytes!("../kits/606/CWB.wav"), 0.0, 280.0, 1.0),
+            shaped(include_bytes!("../kits/606/LCO.wav"), -2.0, 400.0, 0.8),
+            shaped(include_bytes!("../kits/606/HCO.wav"), 0.0, 360.0, 0.9),
+            shaped(include_bytes!("../kits/606/CLV.wav"), 0.0, 110.0, 1.0),
+            shaped(include_bytes!("../kits/606/SHK.wav"), 0.0, 140.0, 1.0),
+        ],
+    },
+    FactoryKit {
+        name: "707",
+        voices: [
+            shaped(include_bytes!("../kits/707/KICK.wav"), 0.0, 420.0, 0.9),
+            shaped(include_bytes!("../kits/707/SNR.wav"), 0.0, 220.0, 1.0),
+            shaped(include_bytes!("../kits/707/RIM.wav"), 0.0, 70.0, 1.0),
+            shaped(include_bytes!("../kits/707/CLAP.wav"), 0.0, 200.0, 1.0),
+            grouped(
+                shaped(include_bytes!("../kits/707/CHH.wav"), 0.0, 80.0, 1.0),
+                1,
+            ),
+            grouped(
+                shaped(include_bytes!("../kits/707/OHH.wav"), 0.0, 320.0, 1.0),
+                1,
+            ),
+            shaped(include_bytes!("../kits/707/LOT.wav"), -2.0, 380.0, 0.9),
+            shaped(include_bytes!("../kits/707/MID.wav"), 0.0, 340.0, 0.9),
+            shaped(include_bytes!("../kits/707/HTOM.wav"), 2.0, 300.0, 1.0),
+            shaped(include_bytes!("../kits/707/CRS.wav"), 0.0, 550.0, 1.0),
+            shaped(include_bytes!("../kits/707/RDE.wav"), 0.0, 550.0, 1.0),
+            shaped(include_bytes!("../kits/707/CWB.wav"), 1.0, 260.0, 1.0),
+            shaped(include_bytes!("../kits/707/LCO.wav"), -1.0, 400.0, 0.9),
+            shaped(include_bytes!("../kits/707/HCO.wav"), 1.0, 360.0, 0.9),
+            shaped(include_bytes!("../kits/707/CLV.wav"), 2.0, 110.0, 1.0),
+            shaped(include_bytes!("../kits/707/SHK.wav"), 1.0, 150.0, 1.0),
+        ],
+    },
+    FactoryKit {
+        name: "727",
+        voices: [
+            shaped(include_bytes!("../kits/727/KICK.wav"), 0.0, 420.0, 0.9),
+            shaped(include_bytes!("../kits/727/SNR.wav"), 0.0, 220.0, 1.0),
+            shaped(include_bytes!("../kits/727/RIM.wav"), 0.0, 70.0, 1.0),
+            shaped(include_bytes!("../kits/727/CLAP.wav"), 0.0, 200.0, 1.0),
+            grouped(
+                shaped(include_bytes!("../kits/727/CHH.wav"), 0.0, 80.0, 1.0),
+                1,
+            ),
+            grouped(
+                shaped(include_bytes!("../kits/727/OHH.wav"), 0.0, 320.0, 1.0),
+                1,
+            ),
+            shaped(include_bytes!("../kits/727/LOT.wav"), -1.0, 380.0, 0.9),
+            shaped(include_bytes!("../kits/727/MID.wav"), 1.0, 320.0, 0.9),
+            shaped(include_bytes!("../kits/727/HTOM.wav"), 2.0, 280.0, 1.0),
+            shaped(include_bytes!("../kits/727/CRS.wav"), 0.0, 550.0, 1.0),
+            shaped(include_bytes!("../kits/727/RDE.wav"), 2.0, 300.0, 1.0),
+            shaped(include_bytes!("../kits/727/CWB.wav"), 0.0, 300.0, 1.0),
+            shaped(include_bytes!("../kits/727/LCO.wav"), -1.0, 400.0, 0.9),
+            shaped(include_bytes!("../kits/727/HCO.wav"), 1.0, 360.0, 0.9),
+            shaped(include_bytes!("../kits/727/CLV.wav"), 3.0, 180.0, 1.0),
+            shaped(include_bytes!("../kits/727/SHK.wav"), 0.0, 160.0, 1.0),
+        ],
+    },
     FactoryKit {
         name: "808",
         voices: [
@@ -143,6 +228,319 @@ const FACTORY: [FactoryKit; 3] = [
             shaped(include_bytes!("../kits/acoustic/SHK.wav"), 0.0, 200.0, 1.0),
         ],
     },
+    FactoryKit {
+        name: "African",
+        voices: [
+            shaped(include_bytes!("../kits/african/KICK.wav"), 0.0, 500.0, 0.8),
+            shaped(include_bytes!("../kits/african/SNR.wav"), -1.0, 350.0, 0.9),
+            shaped(include_bytes!("../kits/african/RIM.wav"), 0.0, 120.0, 1.0),
+            shaped(include_bytes!("../kits/african/CLAP.wav"), 0.0, 250.0, 1.0),
+            grouped(
+                shaped(include_bytes!("../kits/african/CHH.wav"), 0.0, 120.0, 1.0),
+                1,
+            ),
+            grouped(
+                shaped(include_bytes!("../kits/african/OHH.wav"), 0.0, 300.0, 1.0),
+                1,
+            ),
+            shaped(include_bytes!("../kits/african/LOT.wav"), -2.0, 450.0, 0.8),
+            shaped(include_bytes!("../kits/african/MID.wav"), 0.0, 400.0, 0.9),
+            shaped(include_bytes!("../kits/african/HTOM.wav"), 2.0, 350.0, 0.9),
+            shaped(include_bytes!("../kits/african/CRS.wav"), 0.0, 500.0, 1.0),
+            shaped(include_bytes!("../kits/african/RDE.wav"), 0.0, 500.0, 1.0),
+            shaped(include_bytes!("../kits/african/CWB.wav"), 0.0, 350.0, 1.0),
+            shaped(include_bytes!("../kits/african/LCO.wav"), -2.0, 420.0, 0.8),
+            shaped(include_bytes!("../kits/african/HCO.wav"), 1.0, 380.0, 0.9),
+            shaped(include_bytes!("../kits/african/CLV.wav"), 2.0, 200.0, 1.0),
+            shaped(include_bytes!("../kits/african/SHK.wav"), 0.0, 160.0, 1.0),
+        ],
+    },
+    FactoryKit {
+        name: "Bahia",
+        voices: [
+            shaped(include_bytes!("../kits/bahia/KICK.wav"), 0.0, 450.0, 0.9),
+            shaped(include_bytes!("../kits/bahia/SNR.wav"), 0.0, 350.0, 0.9),
+            shaped(include_bytes!("../kits/bahia/RIM.wav"), 0.0, 100.0, 1.0),
+            shaped(include_bytes!("../kits/bahia/CLAP.wav"), 0.0, 250.0, 1.0),
+            grouped(
+                shaped(include_bytes!("../kits/bahia/CHH.wav"), 0.0, 100.0, 1.0),
+                1,
+            ),
+            grouped(
+                shaped(include_bytes!("../kits/bahia/OHH.wav"), 0.0, 320.0, 1.0),
+                1,
+            ),
+            shaped(include_bytes!("../kits/bahia/LOT.wav"), -2.0, 420.0, 0.9),
+            shaped(include_bytes!("../kits/bahia/MID.wav"), 0.0, 350.0, 0.9),
+            shaped(include_bytes!("../kits/bahia/HTOM.wav"), 2.0, 350.0, 0.9),
+            shaped(include_bytes!("../kits/bahia/CRS.wav"), 0.0, 500.0, 1.0),
+            shaped(include_bytes!("../kits/bahia/RDE.wav"), 0.0, 450.0, 1.0),
+            shaped(include_bytes!("../kits/bahia/CWB.wav"), 0.0, 320.0, 1.0),
+            shaped(include_bytes!("../kits/bahia/LCO.wav"), -1.0, 400.0, 0.9),
+            shaped(include_bytes!("../kits/bahia/HCO.wav"), 1.0, 360.0, 0.9),
+            shaped(include_bytes!("../kits/bahia/CLV.wav"), 2.0, 150.0, 1.0),
+            shaped(include_bytes!("../kits/bahia/SHK.wav"), 0.0, 150.0, 1.0),
+        ],
+    },
+    FactoryKit {
+        name: "Darbuka",
+        voices: [
+            shaped(include_bytes!("../kits/darbuka/KICK.wav"), 0.0, 480.0, 0.8),
+            shaped(include_bytes!("../kits/darbuka/SNR.wav"), 1.0, 300.0, 1.0),
+            shaped(include_bytes!("../kits/darbuka/RIM.wav"), 0.0, 100.0, 1.0),
+            shaped(include_bytes!("../kits/darbuka/CLAP.wav"), 0.0, 250.0, 1.0),
+            grouped(
+                shaped(include_bytes!("../kits/darbuka/CHH.wav"), 0.0, 120.0, 1.0),
+                1,
+            ),
+            grouped(
+                shaped(include_bytes!("../kits/darbuka/OHH.wav"), 0.0, 300.0, 1.0),
+                1,
+            ),
+            shaped(include_bytes!("../kits/darbuka/LOT.wav"), -2.0, 420.0, 0.9),
+            shaped(include_bytes!("../kits/darbuka/MID.wav"), 0.0, 360.0, 0.9),
+            shaped(include_bytes!("../kits/darbuka/HTOM.wav"), 2.0, 320.0, 0.9),
+            shaped(include_bytes!("../kits/darbuka/CRS.wav"), 0.0, 500.0, 1.0),
+            shaped(include_bytes!("../kits/darbuka/RDE.wav"), 1.0, 350.0, 1.0),
+            shaped(include_bytes!("../kits/darbuka/CWB.wav"), 0.0, 300.0, 1.0),
+            shaped(include_bytes!("../kits/darbuka/LCO.wav"), -1.0, 400.0, 0.9),
+            shaped(include_bytes!("../kits/darbuka/HCO.wav"), 1.0, 360.0, 0.9),
+            shaped(include_bytes!("../kits/darbuka/CLV.wav"), 2.0, 120.0, 1.0),
+            shaped(include_bytes!("../kits/darbuka/SHK.wav"), 0.0, 160.0, 1.0),
+        ],
+    },
+    FactoryKit {
+        name: "LinnDrum",
+        voices: [
+            shaped(include_bytes!("../kits/linndrum/KICK.wav"), 0.0, 420.0, 0.9),
+            shaped(include_bytes!("../kits/linndrum/SNR.wav"), 0.0, 260.0, 1.0),
+            shaped(include_bytes!("../kits/linndrum/RIM.wav"), 0.0, 80.0, 1.0),
+            shaped(include_bytes!("../kits/linndrum/CLAP.wav"), 0.0, 220.0, 1.0),
+            grouped(
+                shaped(include_bytes!("../kits/linndrum/CHH.wav"), 0.0, 90.0, 1.0),
+                1,
+            ),
+            grouped(
+                shaped(include_bytes!("../kits/linndrum/OHH.wav"), 0.0, 360.0, 1.0),
+                1,
+            ),
+            shaped(include_bytes!("../kits/linndrum/LOT.wav"), -2.0, 420.0, 0.9),
+            shaped(include_bytes!("../kits/linndrum/MID.wav"), 0.0, 380.0, 0.9),
+            shaped(include_bytes!("../kits/linndrum/HTOM.wav"), 2.0, 340.0, 1.0),
+            shaped(include_bytes!("../kits/linndrum/CRS.wav"), 0.0, 600.0, 1.0),
+            shaped(include_bytes!("../kits/linndrum/RDE.wav"), 0.0, 550.0, 1.0),
+            shaped(include_bytes!("../kits/linndrum/CWB.wav"), 1.0, 280.0, 1.0),
+            shaped(include_bytes!("../kits/linndrum/LCO.wav"), -1.0, 400.0, 0.9),
+            shaped(include_bytes!("../kits/linndrum/HCO.wav"), 1.0, 360.0, 0.9),
+            shaped(include_bytes!("../kits/linndrum/CLV.wav"), 2.0, 120.0, 1.0),
+            shaped(include_bytes!("../kits/linndrum/SHK.wav"), 1.0, 150.0, 1.0),
+        ],
+    },
+    FactoryKit {
+        name: "Oddity",
+        voices: [
+            shaped(include_bytes!("../kits/oddity/KICK.wav"), 0.0, 450.0, 0.9),
+            shaped(include_bytes!("../kits/oddity/SNR.wav"), 0.0, 260.0, 1.0),
+            shaped(include_bytes!("../kits/oddity/RIM.wav"), 0.0, 70.0, 1.0),
+            shaped(include_bytes!("../kits/oddity/CLAP.wav"), 0.0, 220.0, 1.0),
+            grouped(
+                shaped(include_bytes!("../kits/oddity/CHH.wav"), 0.0, 80.0, 1.0),
+                1,
+            ),
+            grouped(
+                shaped(include_bytes!("../kits/oddity/OHH.wav"), 0.0, 340.0, 1.0),
+                1,
+            ),
+            shaped(include_bytes!("../kits/oddity/LOT.wav"), -2.0, 400.0, 0.9),
+            shaped(include_bytes!("../kits/oddity/MID.wav"), 0.0, 360.0, 0.9),
+            shaped(include_bytes!("../kits/oddity/HTOM.wav"), 2.0, 320.0, 1.0),
+            shaped(include_bytes!("../kits/oddity/CRS.wav"), 0.0, 550.0, 1.0),
+            shaped(include_bytes!("../kits/oddity/RDE.wav"), 0.0, 500.0, 1.0),
+            shaped(include_bytes!("../kits/oddity/CWB.wav"), 1.0, 280.0, 1.0),
+            shaped(include_bytes!("../kits/oddity/LCO.wav"), -1.0, 380.0, 0.9),
+            shaped(include_bytes!("../kits/oddity/HCO.wav"), 1.0, 340.0, 0.9),
+            shaped(include_bytes!("../kits/oddity/CLV.wav"), 2.0, 110.0, 1.0),
+            shaped(include_bytes!("../kits/oddity/SHK.wav"), 1.0, 140.0, 1.0),
+        ],
+    },
+    FactoryKit {
+        name: "RX5",
+        voices: [
+            shaped(include_bytes!("../kits/rx5/KICK.wav"), 0.0, 420.0, 0.9),
+            shaped(include_bytes!("../kits/rx5/SNR.wav"), 0.0, 240.0, 1.0),
+            shaped(include_bytes!("../kits/rx5/RIM.wav"), 0.0, 70.0, 1.0),
+            shaped(include_bytes!("../kits/rx5/CLAP.wav"), 0.0, 210.0, 1.0),
+            grouped(
+                shaped(include_bytes!("../kits/rx5/CHH.wav"), 0.0, 80.0, 1.0),
+                1,
+            ),
+            grouped(
+                shaped(include_bytes!("../kits/rx5/OHH.wav"), 0.0, 340.0, 1.0),
+                1,
+            ),
+            shaped(include_bytes!("../kits/rx5/LOT.wav"), -2.0, 400.0, 0.9),
+            shaped(include_bytes!("../kits/rx5/MID.wav"), 0.0, 360.0, 0.9),
+            shaped(include_bytes!("../kits/rx5/HTOM.wav"), 2.0, 320.0, 1.0),
+            shaped(include_bytes!("../kits/rx5/CRS.wav"), 0.0, 560.0, 1.0),
+            shaped(include_bytes!("../kits/rx5/RDE.wav"), 0.0, 520.0, 1.0),
+            shaped(include_bytes!("../kits/rx5/CWB.wav"), 0.0, 280.0, 1.0),
+            shaped(include_bytes!("../kits/rx5/LCO.wav"), -1.0, 400.0, 0.9),
+            shaped(include_bytes!("../kits/rx5/HCO.wav"), 1.0, 360.0, 0.9),
+            shaped(include_bytes!("../kits/rx5/CLV.wav"), 2.0, 120.0, 1.0),
+            shaped(include_bytes!("../kits/rx5/SHK.wav"), 0.0, 150.0, 1.0),
+        ],
+    },
+    FactoryKit {
+        name: "Samba",
+        voices: [
+            shaped(include_bytes!("../kits/samba/KICK.wav"), 0.0, 500.0, 0.8),
+            shaped(include_bytes!("../kits/samba/SNR.wav"), 0.0, 220.0, 1.0),
+            shaped(include_bytes!("../kits/samba/RIM.wav"), 0.0, 90.0, 1.0),
+            shaped(include_bytes!("../kits/samba/CLAP.wav"), 0.0, 240.0, 1.0),
+            grouped(
+                shaped(include_bytes!("../kits/samba/CHH.wav"), 0.0, 110.0, 1.0),
+                1,
+            ),
+            grouped(
+                shaped(include_bytes!("../kits/samba/OHH.wav"), 0.0, 320.0, 1.0),
+                1,
+            ),
+            shaped(include_bytes!("../kits/samba/LOT.wav"), -1.0, 400.0, 0.9),
+            shaped(include_bytes!("../kits/samba/MID.wav"), 0.0, 320.0, 0.9),
+            shaped(include_bytes!("../kits/samba/HTOM.wav"), 2.0, 300.0, 1.0),
+            shaped(include_bytes!("../kits/samba/CRS.wav"), 0.0, 450.0, 1.0),
+            shaped(include_bytes!("../kits/samba/RDE.wav"), 0.0, 450.0, 1.0),
+            shaped(include_bytes!("../kits/samba/CWB.wav"), 0.0, 300.0, 1.0),
+            shaped(include_bytes!("../kits/samba/LCO.wav"), -1.0, 400.0, 0.9),
+            shaped(include_bytes!("../kits/samba/HCO.wav"), 1.0, 360.0, 0.9),
+            shaped(include_bytes!("../kits/samba/CLV.wav"), 2.0, 130.0, 1.0),
+            shaped(include_bytes!("../kits/samba/SHK.wav"), 1.0, 150.0, 1.0),
+        ],
+    },
+    FactoryKit {
+        name: "Synth Perc",
+        voices: [
+            shaped(
+                include_bytes!("../kits/synth perc/KICK.wav"),
+                0.0,
+                450.0,
+                0.9,
+            ),
+            shaped(
+                include_bytes!("../kits/synth perc/SNR.wav"),
+                0.0,
+                260.0,
+                1.0,
+            ),
+            shaped(include_bytes!("../kits/synth perc/RIM.wav"), 0.0, 80.0, 1.0),
+            shaped(
+                include_bytes!("../kits/synth perc/CLAP.wav"),
+                0.0,
+                220.0,
+                1.0,
+            ),
+            grouped(
+                shaped(include_bytes!("../kits/synth perc/CHH.wav"), 0.0, 90.0, 1.0),
+                1,
+            ),
+            grouped(
+                shaped(
+                    include_bytes!("../kits/synth perc/OHH.wav"),
+                    0.0,
+                    340.0,
+                    1.0,
+                ),
+                1,
+            ),
+            shaped(
+                include_bytes!("../kits/synth perc/LOT.wav"),
+                -2.0,
+                400.0,
+                0.9,
+            ),
+            shaped(
+                include_bytes!("../kits/synth perc/MID.wav"),
+                0.0,
+                360.0,
+                0.9,
+            ),
+            shaped(
+                include_bytes!("../kits/synth perc/HTOM.wav"),
+                2.0,
+                320.0,
+                1.0,
+            ),
+            shaped(
+                include_bytes!("../kits/synth perc/CRS.wav"),
+                0.0,
+                550.0,
+                1.0,
+            ),
+            shaped(
+                include_bytes!("../kits/synth perc/RDE.wav"),
+                0.0,
+                520.0,
+                1.0,
+            ),
+            shaped(
+                include_bytes!("../kits/synth perc/CWB.wav"),
+                0.0,
+                280.0,
+                1.0,
+            ),
+            shaped(
+                include_bytes!("../kits/synth perc/LCO.wav"),
+                -1.0,
+                400.0,
+                0.9,
+            ),
+            shaped(
+                include_bytes!("../kits/synth perc/HCO.wav"),
+                1.0,
+                360.0,
+                0.9,
+            ),
+            shaped(
+                include_bytes!("../kits/synth perc/CLV.wav"),
+                2.0,
+                120.0,
+                1.0,
+            ),
+            shaped(
+                include_bytes!("../kits/synth perc/SHK.wav"),
+                0.0,
+                140.0,
+                1.0,
+            ),
+        ],
+    },
+    FactoryKit {
+        name: "Vox",
+        voices: [
+            shaped(include_bytes!("../kits/vox/KICK.wav"), 0.0, 3000.0, 1.0),
+            shaped(include_bytes!("../kits/vox/SNR.wav"), 0.0, 3000.0, 1.0),
+            shaped(include_bytes!("../kits/vox/RIM.wav"), 0.0, 3000.0, 1.0),
+            shaped(include_bytes!("../kits/vox/CLAP.wav"), 0.0, 3000.0, 1.0),
+            grouped(
+                shaped(include_bytes!("../kits/vox/CHH.wav"), 0.0, 3000.0, 1.0),
+                1,
+            ),
+            grouped(
+                shaped(include_bytes!("../kits/vox/OHH.wav"), 0.0, 3000.0, 1.0),
+                1,
+            ),
+            shaped(include_bytes!("../kits/vox/LOT.wav"), 0.0, 3000.0, 1.0),
+            shaped(include_bytes!("../kits/vox/MID.wav"), 0.0, 3000.0, 1.0),
+            shaped(include_bytes!("../kits/vox/HTOM.wav"), 0.0, 3000.0, 1.0),
+            shaped(include_bytes!("../kits/vox/CRS.wav"), 0.0, 3000.0, 1.0),
+            shaped(include_bytes!("../kits/vox/RDE.wav"), 0.0, 3000.0, 1.0),
+            shaped(include_bytes!("../kits/vox/CWB.wav"), 0.0, 3000.0, 1.0),
+            shaped(include_bytes!("../kits/vox/LCO.wav"), 0.0, 3000.0, 1.0),
+            shaped(include_bytes!("../kits/vox/HCO.wav"), 0.0, 3000.0, 1.0),
+            shaped(include_bytes!("../kits/vox/CLV.wav"), 0.0, 3000.0, 1.0),
+            shaped(include_bytes!("../kits/vox/SHK.wav"), 0.0, 3000.0, 1.0),
+        ],
+    },
 ];
 
 /// The factory kits' names, in the order they ship. Reserved: a player's kit may not take one.
@@ -150,7 +548,7 @@ pub fn factory_names() -> Vec<&'static str> {
     FACTORY.iter().map(|kit| kit.name).collect()
 }
 
-/// How many bytes of WAV the three kits put in the binary — the spec's ~2 MB, as a number a test can hold a build to.
+/// How many bytes of WAV the factory kits put in the binary — the budget a test holds a build to.
 pub fn factory_sample_bytes() -> usize {
     FACTORY
         .iter()
@@ -199,7 +597,7 @@ pub fn is_factory(name: &str) -> bool {
     FACTORY.iter().any(|kit| kit.name == name)
 }
 
-/// Whether `name` is a name no player's kit may take: the three that ship, and the default kit's own word.
+/// Whether `name` is a name no player's kit may take: the factory kits that ship, and the default kit's own word.
 ///
 /// `Init` is on the list because `SavedState::kit: None` *means* "the default kit", and the default kit is called `Init`.
 /// A folder by that name would load, play, and then be forgotten on the next save — the session would write nothing rather
@@ -210,8 +608,8 @@ pub fn is_reserved(name: &str) -> bool {
 
 /// The kits that ship, decoded at `rate` so a voice plays at the pitch its recording had.
 ///
-/// The result is cached per rate: `factory_kits` decodes about two megabytes of WAV the first time it is asked, which is
-/// once at startup and once more if the device's rate changes. The cache is a `Mutex` because the rate can change between
+/// The result is cached per rate: `factory_kits` decodes every factory WAV the first time it is asked, which is once at
+/// startup and once more if the device's rate changes. The cache is a `Mutex` because the rate can change between
 /// two callers; it is never held anywhere near the audio path — this is UI-thread work, and the audio thread reads the
 /// `ArcSwap<Kit>` the panel publishes.
 ///
@@ -257,7 +655,7 @@ pub fn default_name() -> &'static str {
 }
 
 /// What the cache holds, keyed by the rate its samples were resampled to: the kits are decoded once per rate, never per
-/// frame, because they are two megabytes of WAV.
+/// frame, because they are every factory kit's WAV.
 type Decoded = (u32, Vec<Kit>);
 
 /// The cache itself. A `Mutex` because the rate can change between two callers; it is held for the length of one lookup on

@@ -93,7 +93,7 @@ fn the_kit_browser_lists_the_factory_kits_first() {
         "the player's own kits have a heading of their own: {said:?}"
     );
 
-    // Every name on offer is on the card, and the factory three come first.
+    // Every name on offer is on the card, and the factory kits come first.
     for name in factory_names() {
         assert!(
             said.iter().any(|line| line.starts_with(name)),
