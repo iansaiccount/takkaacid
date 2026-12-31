@@ -10,7 +10,7 @@
 
 use std::sync::atomic::Ordering;
 
-use acid_core::drums::{Drum, FilterKind, KitVoice};
+use acid_core::drums::{Drum, FilterKind, KitVoice, group_label, next_group};
 use acid_core::pattern::Step;
 use acid_core::sequencer::sounding_step;
 use eframe::egui::{self, Align2, Pos2, Rect};
@@ -34,6 +34,10 @@ const DIAL_BAND: f32 = 0.46;
 
 /// The label gutter, as a fraction of the grid's width: four characters and the air around them.
 const LABEL: f32 = 0.09;
+
+/// The share of the label gutter the group button takes, on the left: it splits the gutter into the button and the voice
+/// label beside it, so the label starts at the button's right edge and both fit inside the gutter the grid already paid for.
+const GROUP_SHARE: f32 = 0.32;
 
 /// How much of a row's pitch the band keeps, so sixteen rows read as rows and not as one slab.
 const ROW_INSET: f32 = 0.10;
@@ -265,12 +269,24 @@ pub fn row_band(l: &layout::PanelLayout, drum: Drum) -> Rect {
     )
 }
 
-/// The voice's label, at the row's left: the gutter the caption and its plate live in.
+/// The voice's group button, at the left of its row: the left [`GROUP_SHARE`] of the label gutter, the row's full height.
+///
+/// The button is the row's, like the label and the cells: the click resolves the mapped voice through the SWAP mapping.
+pub fn group_rect(l: &layout::PanelLayout, drum: Drum) -> Rect {
+    let row = row_band(l, drum);
+    let width = grid_area(l).width() * LABEL * GROUP_SHARE;
+    Rect::from_min_max(row.min, Pos2::new(row.left() + width, row.bottom()))
+}
+
+/// The voice's label, to the right of its group button: the rest of the gutter the caption and its plate live in.
 pub fn label_rect(l: &layout::PanelLayout, drum: Drum) -> Rect {
     let row = row_band(l, drum);
+    let gutter_right = (row.left() + grid_area(l).width() * LABEL).min(row.right());
+    // A face too narrow to hold both keeps the label inside the row rather than letting it run over the first cell.
+    let left = (group_rect(l, drum).right() + theme::GAP).min(gutter_right);
     Rect::from_min_max(
-        row.min,
-        Pos2::new(row.left() + grid_area(l).width() * LABEL, row.bottom()),
+        Pos2::new(left, row.top()),
+        Pos2::new(gutter_right, row.bottom()),
     )
 }
 
@@ -384,20 +400,50 @@ fn draw_grid(
     // pattern draws thirty-two columns and a triplet one twelve.
     let count = state.pattern.len();
     let grid = state.pattern.grid;
+    let kit = shared.kit();
     for trigger in Drum::ALL {
-        // The row is the trigger; the SWAP mapping decides which voice it plays, and the label, its mute state and its
-        // hit cells all read that resolved voice.
+        // The row is the trigger; the SWAP mapping decides which voice it plays, and the label, its mute state, its group
+        // button and its hit cells all read that resolved voice.
         let drum = mapping[trigger.index()];
         let row = row_band(l, trigger);
         let label = label_rect(l, trigger);
         let is_selected = trigger == selected;
         let is_muted = muted & u32::from(drum.bit()) != 0;
+        let group = kit.voices[drum.index()].group;
 
         if is_selected {
             ui.painter().rect_filled(row, 2.0 * s, band);
             // The plate: accent fill, the face's own ink for the caption — the same drawing a lit key uses, which inverts
             // with the scheme because both colours come from the palette.
             ui.painter().rect_filled(label, 2.0 * s, p.led_accent);
+        }
+
+        // The group button: the row's own small well, the voice's group or `OFF` in the row's legend font, lit in the
+        // accent when a group is set and dim when it is off. A click cycles the mapped voice's group; it neither selects the
+        // row nor sounds it, and a learn in progress ignores it so it cannot pick a target or copy a factory kit.
+        let group_button = group_rect(l, trigger);
+        ui.painter().rect_filled(group_button, 1.5 * s, p.well);
+        ui.painter().text(
+            group_button.center(),
+            Align2::CENTER_CENTER,
+            group_label(group),
+            label_font(row),
+            if group != 0 {
+                p.led_accent
+            } else {
+                p.silkscreen_dim
+            },
+        );
+        let group_response = ui.interact(
+            group_button,
+            ui.scope_id().with(("drum-group", trigger.index())),
+            egui::Sense::click(),
+        );
+        tips::hover(&group_response, state.help(), tips::Control::DrumGroup);
+        if group_response.clicked() && !learning {
+            edit_voice(state, shared, drum, |voice| {
+                voice.group = next_group(voice.group);
+            });
         }
         ui.painter().text(
             label.center(),
@@ -703,6 +749,30 @@ mod tests {
 
     fn l() -> layout::PanelLayout {
         layout::layout(Rect::from_min_size(Pos2::ZERO, DESIGN_SIZE))
+    }
+
+    #[test]
+    fn the_group_button_sits_left_of_every_label_inside_its_row() {
+        let l = l();
+        for drum in Drum::ALL {
+            let row = row_band(&l, drum);
+            let group = group_rect(&l, drum);
+            let label = label_rect(&l, drum);
+            assert!(
+                row.contains_rect(group),
+                "{drum:?}'s group button escapes its row"
+            );
+            assert!(row.contains_rect(label), "{drum:?}'s label escapes its row");
+            assert!(
+                group.right() < label.left(),
+                "{drum:?}: group button overlaps the label"
+            );
+            assert!(
+                label.right()
+                    <= cell_rect(&l, drum, 0, Grid::Sixteenth.steps_per_bar()).left() + 0.01,
+                "{drum:?}'s label overlaps the first cell"
+            );
+        }
     }
 
     #[test]

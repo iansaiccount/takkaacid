@@ -255,7 +255,7 @@ Commit with the Progress update.
   - `tips::Control::DrumGroup`
 - Consumes: `acid_core::drums::{group_label, next_group}`, `edit_voice`, `kits::edit`.
 
-- [ ] **Step 1: Write failing geometry and live tests**
+- [x] **Step 1: Write failing geometry and live tests**
 
 In `rust/crates/acid-app/src/ui/drum_panel.rs` tests, add:
 
@@ -305,13 +305,13 @@ In `rust/crates/acid-app/src/ui/tips.rs` tests, update
 `Control::DrumGroup.tip().title == "GROUP"` (and update its "nine controls" comment/list note to mention
 the grid's group button is not a dial-row key and not learnable).
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `cd rust && cargo nextest run -p acid-app --test drum_live` and
 `cd rust && cargo test -p acid-app --lib drum_panel` (or nextest for lib tests). Expect compile failure:
 no `group_rect`, no `Control::DrumGroup`.
 
-- [ ] **Step 3: Implement the button and tip**
+- [x] **Step 3: Implement the button and tip**
 
 In `rust/crates/acid-app/src/ui/drum_panel.rs`:
 - Add `const GROUP_SHARE: f32 = 0.32;` beside `LABEL` with a comment that it splits the label gutter
@@ -337,12 +337,12 @@ In `rust/crates/acid-app/src/ui/tips.rs`:
 - Add near `DrumHit`:
   `DrumGroup => Tip { title: "GROUP", what: "Which drum group this voice chokes with: OFF leaves it alone, and a hit in a group fades the other voices in the same group. Click to cycle OFF, 1, 2, 3 and 4.", shortcut: None },`
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `cd rust && cargo nextest run -p acid-app --test drum_live` and the library tests
 (`cargo nextest run -p acid-app --lib`). All pass.
 
-- [ ] **Step 5: Run gates and commit**
+- [x] **Step 5: Run gates and commit**
 
 Run: `cd rust && cargo nextest run --workspace && cargo clippy --workspace --all-targets -- -D warnings && cargo fmt --check`.
 Commit with the Progress update.
@@ -452,6 +452,20 @@ Commit with the Progress update.
   `a_kit_group_above_four_clamps_and_a_stored_group_round_trips` clamps 9 to 4. Gates: nextest 3405 passed /
   1 skipped, clippy clean, fmt clean. Ruling: `KitVoiceDoc.group` is `Option<u8>` so a missing key (legacy)
   is distinguishable from an explicit `0` (Off); the JSON still carries a plain integer.
-- Task 3 — pending
+- Task 3 — done. `ui::drum_panel` gained `GROUP_SHARE` (0.32), `group_rect` (the left `LABEL * GROUP_SHARE` of the grid
+  width, the row's full height) and a `label_rect` that starts at `group_rect(...).right() + theme::GAP` and ends at the old
+  gutter right, clamped inside the row. `draw_grid` loads the kit once per frame and paints a `p.well` button per row with
+  `group_label(group)` in `label_font(row)`, `p.led_accent` when grouped and `p.silkscreen_dim` for `OFF`; its Id is
+  `("drum-group", trigger.index())`; a click while `!learning` cycles the row's mapped voice through `edit_voice` and
+  `next_group`, selecting nothing and sounding nothing. `tips::Control::DrumGroup` (`GROUP`) is hover-only: no
+  `PerformanceTarget`, no template entry, `DrumKey::ALL` stays 2. Tests: `drum_panel` unit test
+  `the_group_button_sits_left_of_every_label_inside_its_row`; `tests/drum_live.rs` gained
+  `the_group_button_cycles_off_1_2_3_4_and_copies_a_factory_kit`, `the_group_button_edits_the_mapped_voice_of_its_row`,
+  `a_learn_in_progress_does_not_turn_the_group_button`, the `group_rect` assertions in
+  `the_grid_has_sixteen_labelled_rows_and_sixteen_cells` and `the_grid_stays_hittable_at_both_scale_extremes`, and a
+  `DrumGroup` case in `every_drum_control_explains_itself`; `tips` test asserts `DrumGroup.tip().title == "GROUP"` and that
+  neither face mapping reaches it. Gates: nextest 3409 passed / 1 skipped, clippy clean, fmt clean. Rulings: the cycle test
+  selects Snare before clicking row Kick's button, so "does not select" is a real assertion rather than the row's own voice
+  already being selected; `every_drum_control_explains_itself` gained the group button so the hover is proved live too.
 - Task 4 — pending
 - Review — pending
