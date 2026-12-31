@@ -2020,3 +2020,839 @@ pub(super) fn song() -> Demo {
         state,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::arrangement::{ClipRef, TICKS_PER_BAR};
+    use crate::automation::{AutomationLane, AutomationPoint, AutomationTarget};
+    use crate::demo::songs;
+    use crate::demo::test_support::*;
+    use crate::device::{DeviceKind, Rack};
+    use crate::effects::{EffectKind, Routing};
+    use crate::knobs::Knob;
+    use acid_core::bank::{PatternBank, TOTAL_PATTERNS};
+    use acid_core::pattern::{Note, Pattern};
+    use acid_core::pitch::Pitch;
+
+    #[test]
+    fn tabla_trance_is_a_six_machine_indian_fusion_song_at_132_bpm() {
+        let demo = &songs()[10];
+        assert_eq!(demo.name, "Tabla Trance");
+        assert_eq!(demo.state.bpm, 132.0);
+        assert_eq!(demo.state.arrangement.end_bar(), 128);
+        let seconds = 128.0 * 4.0 * 60.0 / demo.state.bpm;
+        assert!(
+            (seconds - 232.7).abs() < 0.5,
+            "128 bars at 132 BPM is about 3:53, not {seconds:.1} s"
+        );
+        let expected = [
+            (DeviceKind::Corgy, "TABLA BAY", Some("TABLA BAY")),
+            (DeviceKind::Corgy, "TABLA DAY", Some("TABLA DAY")),
+            (DeviceKind::Corgy, "SITAR", Some("SITAR")),
+            (DeviceKind::Corgy, "TANPURA", Some("TANPURA")),
+            (DeviceKind::Texzy, "SUB BASS", Some("SUB BASS")),
+            (DeviceKind::Chopper, "INDIAN BREAKS", None),
+        ];
+        assert_eq!(demo.state.devices.len(), expected.len());
+        for (index, (device, (kind, name, patch))) in
+            demo.state.devices.iter().zip(expected).enumerate()
+        {
+            assert_eq!(
+                DeviceKind::from_name(&device.kind),
+                Some(kind),
+                "device {} kind",
+                index + 1
+            );
+            assert_eq!(device.name, name);
+            assert_eq!(
+                device.number,
+                index + 1,
+                "devices are numbered in lane order"
+            );
+            let voice = match kind {
+                DeviceKind::Texzy => device.texzy.patch.as_deref(),
+                DeviceKind::Corgy => device.corgy.patch.as_deref(),
+                DeviceKind::Acid
+                | DeviceKind::Drums
+                | DeviceKind::Sampler
+                | DeviceKind::PolySampler
+                | DeviceKind::Fm
+                | DeviceKind::Junior
+                | DeviceKind::RePlayer
+                | DeviceKind::Ceazy
+                | DeviceKind::Chopper => None,
+            };
+            assert_eq!(voice, patch, "device {} patch", index + 1);
+        }
+        let lanes: Vec<usize> = demo
+            .state
+            .arrangement
+            .tracks
+            .iter()
+            .map(|track| track.device)
+            .collect();
+        assert_eq!(lanes, vec![1, 2, 3, 4, 5, 6]);
+
+        let chopper = &demo.state.devices[5].chopper;
+        assert_eq!(chopper.break_name.as_deref(), Some("indian-slope"));
+        assert_eq!(chopper.speed, 1, "CHOPPER speeds at NORM");
+        assert!(!chopper.repeat_random);
+        assert!(!chopper.stretch);
+        let (meta, _) = crate::break_banks::find_factory_break("indian-slope")
+            .expect("indian-slope is a shipped Funk factory break");
+        assert_eq!(chopper.bar_start, meta.bar_start);
+        assert_eq!(chopper.bar_end, meta.bar_end);
+        assert!((chopper.bar_end - 2.200).abs() < 1e-3);
+        assert_eq!(crate::break_banks::bank_of("indian-slope"), Some("Funk"));
+    }
+
+    #[test]
+    fn tabla_trance_banks_are_sixteen_distinct_audible_patterns_each() {
+        let demo = &songs()[10];
+        let d_minor = [
+            Pitch::D,
+            Pitch::E,
+            Pitch::F,
+            Pitch::G,
+            Pitch::A,
+            Pitch::ASharp,
+            Pitch::C,
+        ];
+        for device in &demo.state.devices {
+            let kind = DeviceKind::from_name(&device.kind).expect("a known device kind");
+            let patterns: Vec<Pattern> = (0..16).map(|slot| *device.bank.get(slot)).collect();
+            for (slot, pattern) in patterns.iter().enumerate() {
+                assert!(
+                    pattern_audible(kind, pattern),
+                    "{} slot {} is silent",
+                    device.name,
+                    slot
+                );
+                for note in pattern.notes() {
+                    let midi = acid_core::pitch::step_midi(note.pitch, note.octave_offset);
+                    match device.name.as_str() {
+                        "TABLA BAY" => assert!(
+                            (36..=40).contains(&midi),
+                            "TABLA BAY slot {slot} plays MIDI {midi}, outside its low C2/D2/E2 register"
+                        ),
+                        "SITAR" => assert!(
+                            d_minor.contains(&note.pitch),
+                            "SITAR slot {slot} plays {:?}, outside D Dorian/minor",
+                            note.pitch
+                        ),
+                        "TANPURA" => assert!(
+                            matches!(note.pitch, Pitch::D | Pitch::A),
+                            "TANPURA slot {slot} plays {:?}, outside the D/A drone",
+                            note.pitch
+                        ),
+                        "SUB BASS" => assert!(
+                            d_minor.contains(&note.pitch),
+                            "SUB BASS slot {slot} plays {:?}, outside D Dorian/minor",
+                            note.pitch
+                        ),
+                        "INDIAN BREAKS" => assert!(
+                            (36..=51).contains(&midi),
+                            "INDIAN BREAKS slot {slot} triggers MIDI {midi}, outside the 16 break slices"
+                        ),
+                        _ => {}
+                    }
+                }
+            }
+            for (a, first) in patterns.iter().enumerate() {
+                for second in patterns.iter().skip(a + 1) {
+                    assert_ne!(
+                        first, second,
+                        "{} repeats a pattern in its bank",
+                        device.name
+                    );
+                }
+            }
+            for slot in 16..TOTAL_PATTERNS {
+                assert_eq!(
+                    *device.bank.get(slot),
+                    Pattern::empty(),
+                    "{} has something beyond its sixteen-pattern bank",
+                    device.name
+                );
+            }
+        }
+        let sitar: Vec<Note> = (0..16)
+            .flat_map(|slot| demo.state.devices[2].bank.get(slot).notes().copied())
+            .collect();
+        assert!(
+            sitar.iter().any(|note| note.length >= 4),
+            "the sitar has no held/long note"
+        );
+        assert!(
+            sitar.iter().any(|note| note.length == 1),
+            "the sitar has no plucked note"
+        );
+        let bass_final: Vec<&Note> = demo.state.devices[4].bank.get(15).notes().collect();
+        assert!(!bass_final.is_empty(), "the bass final bar is empty");
+        assert!(
+            bass_final.iter().all(|note| note.pitch == Pitch::D),
+            "the bass final bar does not resolve on D"
+        );
+    }
+
+    #[test]
+    fn tabla_trance_arrangement_uses_linked_audible_bank_slots_and_sections() {
+        let demo = &songs()[10];
+        assert_eq!(demo.state.arrangement.end_bar(), 128);
+        let mut covered = [0u32; 128];
+        for track in &demo.state.arrangement.tracks {
+            assert!(
+                !track.placements.is_empty(),
+                "lane {} is empty",
+                track.device
+            );
+            assert!(
+                track
+                    .placements
+                    .windows(2)
+                    .all(|pair| pair[0].end_bar() <= pair[1].start_bar),
+                "lane {} has overlapping or unsorted placements",
+                track.device
+            );
+            let device = demo
+                .state
+                .devices
+                .iter()
+                .find(|device| device.number == track.device)
+                .expect("a placement names a live device");
+            let kind = DeviceKind::from_name(&device.kind).expect("a known kind");
+            let mut lane_used = [false; 16];
+            for placement in &track.placements {
+                assert!(placement.bars > 0);
+                assert!(placement.end_bar() <= 128);
+                let ClipRef::Bank(id) = placement.clip else {
+                    panic!("Tabla Trance uses linked bank placements");
+                };
+                let slot = PatternBank::index_of(id);
+                assert!(slot < 16, "slot {slot} is outside the sixteen-pattern bank");
+                lane_used[slot] = true;
+                let pattern = *device.bank.get(slot);
+                assert!(
+                    pattern_audible(kind, &pattern),
+                    "lane {} bar {} plays a silent bank slot {}",
+                    track.device,
+                    placement.start_bar,
+                    slot
+                );
+                for bar in placement.start_bar..placement.end_bar() {
+                    covered[bar as usize] += 1;
+                }
+            }
+            assert!(
+                lane_used.iter().all(|used| *used),
+                "lane {} leaves one of its sixteen bank slots unused",
+                track.device
+            );
+        }
+        assert!(
+            covered.iter().all(|count| *count > 0),
+            "every bar of Tabla Trance's 128-bar form must have a placement sounding"
+        );
+
+        let pattern_at = |device: usize, bar: u32| -> Pattern {
+            let (_, placement) = demo
+                .state
+                .arrangement
+                .placement_at(device, bar)
+                .unwrap_or_else(|| panic!("lane {device} has no placement at bar {bar}"));
+            let ClipRef::Bank(id) = placement.clip else {
+                panic!("linked placement");
+            };
+            *demo
+                .state
+                .devices
+                .iter()
+                .find(|d| d.number == device)
+                .expect("a live device")
+                .bank
+                .get(PatternBank::index_of(id))
+        };
+
+        // Intro: tanpura, sitar and sparse bayan carry the opening; the dayan enters at bar 4 and the chopper waits.
+        for bar in 0..8 {
+            for device in [1, 3, 4] {
+                assert!(
+                    demo.state.arrangement.placement_at(device, bar).is_some(),
+                    "lane {device} drops out of intro bar {bar}"
+                );
+            }
+            assert!(
+                demo.state.arrangement.placement_at(6, bar).is_none(),
+                "the chopper enters the intro at bar {bar}"
+            );
+        }
+        for bar in 0..4 {
+            assert!(
+                demo.state.arrangement.placement_at(2, bar).is_none(),
+                "the dayan enters before bar 4 at bar {bar}"
+            );
+        }
+
+        // Breakdown 1: the chopper drops out for four bars and then plays thin, sparse breaks while the rest carry.
+        for bar in 48..52 {
+            assert!(
+                demo.state.arrangement.placement_at(6, bar).is_none(),
+                "the chopper stays in the first half of breakdown 1 at bar {bar}"
+            );
+        }
+        for bar in 52..56 {
+            assert!(
+                demo.state.arrangement.placement_at(6, bar).is_some(),
+                "the chopper drops out of breakdown 1 bar {bar}"
+            );
+            let break_pattern = pattern_at(6, bar);
+            assert!(
+                break_pattern.note_count() <= 4,
+                "breakdown bar {bar} has {} slice hits, not a thin break",
+                break_pattern.note_count()
+            );
+        }
+
+        // Choruses and drops are full: all six lanes placed.
+        for bar in [32..48, 64..80, 104..120].into_iter().flatten() {
+            for device in 1..=6 {
+                assert!(
+                    demo.state.arrangement.placement_at(device, bar).is_some(),
+                    "lane {device} drops out of chorus bar {bar}"
+                );
+            }
+        }
+
+        // Builds rise: master and the chopper's cutoff both open from the start of each build to its last bar.
+        let value_at = |target: AutomationTarget, tick: u32| -> f32 {
+            let lane = demo
+                .state
+                .arrangement
+                .rack_automation
+                .iter()
+                .chain(
+                    demo.state
+                        .arrangement
+                        .tracks
+                        .iter()
+                        .flat_map(|track| track.automation.iter()),
+                )
+                .find(|lane| lane.target == target)
+                .expect("the build lane");
+            let mut value = lane.points[0].value;
+            for point in &lane.points {
+                if point.tick <= tick {
+                    value = point.value;
+                }
+            }
+            value
+        };
+        for (build_start, build_len) in [(24u32, 8u32), (56, 8), (96, 8)] {
+            let start = build_start * TICKS_PER_BAR;
+            let end = (build_start + build_len - 1) * TICKS_PER_BAR;
+            for target in [
+                AutomationTarget::Master,
+                AutomationTarget::Knob {
+                    device: 6,
+                    knob: Knob::Cutoff,
+                },
+            ] {
+                assert!(
+                    value_at(target, end) > value_at(target, start),
+                    "build at bar {build_start} does not raise {target:?}"
+                );
+            }
+        }
+
+        // Final bar: the pitched lanes resolve on D (or its A fifth) and the chopper has thinned out.
+        for device in 1..=5 {
+            assert!(
+                demo.state.arrangement.placement_at(device, 127).is_some(),
+                "lane {device} misses the final bar"
+            );
+        }
+        assert!(
+            demo.state.arrangement.placement_at(6, 127).is_none(),
+            "the chopper plays the final bar instead of thinning out"
+        );
+        let sitar = pattern_at(3, 127);
+        let sitar_notes: Vec<&Note> = sitar.notes().collect();
+        assert!(!sitar_notes.is_empty(), "the final sitar note is empty");
+        assert!(
+            sitar_notes
+                .iter()
+                .all(|note| note.start == 0 && note.length == 16 && note.pitch == Pitch::D),
+            "the final sitar note is not a held D resolve"
+        );
+        let bass = pattern_at(5, 127);
+        assert!(
+            bass.notes().all(|note| note.pitch == Pitch::D),
+            "the final bass phrase does not resolve on D"
+        );
+        let tanpura = pattern_at(4, 127);
+        assert!(
+            tanpura
+                .notes()
+                .all(|note| matches!(note.pitch, Pitch::D | Pitch::A)),
+            "the final tanpura bed leaves D/A"
+        );
+        let bayan = pattern_at(1, 127);
+        assert!(
+            bayan.notes().any(|note| note.pitch == Pitch::D),
+            "the final bayan stroke is not on D"
+        );
+        let dayan = pattern_at(2, 127);
+        assert!(
+            dayan
+                .notes()
+                .all(|note| matches!(note.pitch, Pitch::D | Pitch::A)),
+            "the final dayan stroke leaves D/A"
+        );
+    }
+
+    #[test]
+    fn tabla_trance_automation_and_clip_envelopes_are_valid() {
+        let demo = &songs()[10];
+        let end_tick = 128 * TICKS_PER_BAR;
+        assert_eq!(end_tick, 12288);
+        let check_points = |points: &[AutomationPoint], wrap: Option<u32>, what: &str| {
+            assert!(!points.is_empty(), "{what} has no points");
+            for point in points {
+                assert!(point.value.is_finite(), "{what} has a non-finite value");
+                assert!((0.0..=1.0).contains(&point.value), "{what} leaves 0..=1");
+                match wrap {
+                    Some(limit) => assert!(point.tick < limit, "{what} tick is past the bar"),
+                    None => assert!(point.tick <= end_tick, "{what} tick is past the song"),
+                }
+            }
+            assert!(
+                points.windows(2).all(|pair| pair[0].tick <= pair[1].tick),
+                "{what} points are not sorted"
+            );
+            if wrap.is_none() {
+                assert_eq!(points[0].tick, 0, "{what} starts after the song opens");
+                assert_eq!(
+                    points[points.len() - 1].tick,
+                    end_tick,
+                    "{what} stops before the song ends"
+                );
+            }
+        };
+        let check_lane = |lane: &AutomationLane, owner: Option<usize>, what: &str| {
+            assert!(lane.enabled, "{what} is disabled");
+            assert!(lane.target.is_automatable(), "{what} is not automatable");
+            assert_eq!(lane.target.device(), owner, "{what} has the wrong owner");
+            check_points(&lane.points, None, what);
+        };
+
+        for lane in &demo.state.arrangement.rack_automation {
+            check_lane(lane, None, &format!("rack lane {:?}", lane.target));
+        }
+        assert!(
+            demo.state
+                .arrangement
+                .rack_automation
+                .iter()
+                .any(|lane| lane.target == AutomationTarget::Master),
+            "the rack has a Master lane"
+        );
+        for track in &demo.state.arrangement.tracks {
+            assert!(
+                !track.automation.is_empty(),
+                "lane {} has no automation",
+                track.device
+            );
+            for lane in &track.automation {
+                check_lane(
+                    lane,
+                    Some(track.device),
+                    &format!("device {} lane {:?}", track.device, lane.target),
+                );
+            }
+            if track.device <= 4 {
+                assert!(
+                    track
+                        .automation
+                        .iter()
+                        .all(|lane| !matches!(lane.target, AutomationTarget::Knob { .. })),
+                    "device {} is a CORGY and does not read the shared tone",
+                    track.device
+                );
+            } else {
+                assert!(
+                    track
+                        .automation
+                        .iter()
+                        .any(|lane| matches!(lane.target, AutomationTarget::Knob { .. })),
+                    "device {} has no shared-tone lane",
+                    track.device
+                );
+            }
+        }
+        let range = |points: &[AutomationPoint]| {
+            points
+                .iter()
+                .map(|point| point.value)
+                .fold(f32::NEG_INFINITY, f32::max)
+                - points
+                    .iter()
+                    .map(|point| point.value)
+                    .fold(f32::INFINITY, f32::min)
+        };
+        let master = demo
+            .state
+            .arrangement
+            .rack_automation
+            .iter()
+            .find(|lane| lane.target == AutomationTarget::Master)
+            .expect("the rack has a Master lane");
+        let master_min = master
+            .points
+            .iter()
+            .map(|point| point.value)
+            .fold(f32::INFINITY, f32::min);
+        let master_max = master
+            .points
+            .iter()
+            .map(|point| point.value)
+            .fold(f32::NEG_INFINITY, f32::max);
+        assert!(
+            master_min >= 0.78 && master_max <= 0.96 && master_max - master_min <= 0.16,
+            "Tabla Trance's master trim moved outside 0.78..=0.96 / range <= 0.16"
+        );
+        for target in [
+            AutomationTarget::RackEffectKnob { slot: 0, knob: 0 },
+            AutomationTarget::RackEffectKnob { slot: 0, knob: 1 },
+            AutomationTarget::RackEffectKnob { slot: 1, knob: 1 },
+            AutomationTarget::RackEffectKnob { slot: 1, knob: 2 },
+        ] {
+            assert!(
+                demo.state
+                    .arrangement
+                    .rack_automation
+                    .iter()
+                    .any(|lane| lane.target == target),
+                "Tabla Trance is missing rack lane {target:?}"
+            );
+        }
+        let targets: Vec<AutomationTarget> = demo
+            .state
+            .arrangement
+            .tracks
+            .iter()
+            .flat_map(|track| track.automation.iter().map(|lane| lane.target))
+            .collect();
+        for target in [
+            AutomationTarget::Pan { device: 1 },
+            AutomationTarget::EffectKnob {
+                device: 1,
+                slot: 0,
+                knob: 0,
+            },
+            AutomationTarget::EffectKnob {
+                device: 1,
+                slot: 0,
+                knob: 2,
+            },
+            AutomationTarget::Pan { device: 2 },
+            AutomationTarget::EffectKnob {
+                device: 2,
+                slot: 0,
+                knob: 0,
+            },
+            AutomationTarget::GlobalSend { device: 2, slot: 0 },
+            AutomationTarget::EffectKnob {
+                device: 3,
+                slot: 0,
+                knob: 1,
+            },
+            AutomationTarget::EffectKnob {
+                device: 3,
+                slot: 1,
+                knob: 1,
+            },
+            AutomationTarget::Send { device: 3, slot: 1 },
+            AutomationTarget::GlobalSend { device: 3, slot: 0 },
+            AutomationTarget::GlobalSend { device: 3, slot: 1 },
+            AutomationTarget::GlobalSend { device: 4, slot: 0 },
+            AutomationTarget::EffectKnob {
+                device: 4,
+                slot: 0,
+                knob: 1,
+            },
+            AutomationTarget::Pan { device: 4 },
+            AutomationTarget::Knob {
+                device: 5,
+                knob: Knob::Cutoff,
+            },
+            AutomationTarget::Knob {
+                device: 5,
+                knob: Knob::Resonance,
+            },
+            AutomationTarget::EffectKnob {
+                device: 5,
+                slot: 0,
+                knob: 1,
+            },
+            AutomationTarget::Knob {
+                device: 6,
+                knob: Knob::Cutoff,
+            },
+            AutomationTarget::Knob {
+                device: 6,
+                knob: Knob::Resonance,
+            },
+            AutomationTarget::Knob {
+                device: 6,
+                knob: Knob::EnvMod,
+            },
+            AutomationTarget::EffectKnob {
+                device: 6,
+                slot: 0,
+                knob: 1,
+            },
+            AutomationTarget::GlobalSend { device: 6, slot: 0 },
+        ] {
+            assert!(
+                targets.contains(&target),
+                "Tabla Trance is missing lane {target:?}"
+            );
+        }
+        for device in [1usize, 2, 6] {
+            assert!(
+                !targets.contains(&AutomationTarget::Volume { device }),
+                "the tabla/percussion/break track {device} carries no Volume lane"
+            );
+        }
+        for track in &demo.state.arrangement.tracks {
+            for lane in &track.automation {
+                if matches!(lane.target, AutomationTarget::Volume { .. }) {
+                    assert!(
+                        range(&lane.points) <= 0.12,
+                        "device {} Volume lane is a wide gain move, not a gentle trim",
+                        track.device
+                    );
+                }
+            }
+        }
+
+        let mut envelope_count = 0;
+        for device in &demo.state.devices {
+            assert!(
+                !device.clip_automation.is_empty(),
+                "{} has no clip envelope",
+                device.name
+            );
+            for entry in &device.clip_automation {
+                let slot = usize::from(entry.slot);
+                assert!(slot < TOTAL_PATTERNS, "clip envelope slot is out of range");
+                assert!(
+                    demo.state
+                        .arrangement
+                        .track(device.number)
+                        .is_some_and(|track| track.placements.iter().any(|placement| {
+                            placement.clip == ClipRef::Bank(PatternBank::id_of(slot))
+                        })),
+                    "{} clip envelope sits on an unused bank slot {slot}",
+                    device.name
+                );
+                for envelope in &entry.envelopes {
+                    envelope_count += 1;
+                    assert!(envelope.target.is_automatable());
+                    assert_eq!(envelope.target.device(), Some(device.number));
+                    assert!(
+                        !targets.contains(&envelope.target),
+                        "{} clip envelope target {:?} is shadowed by a song lane",
+                        device.name,
+                        envelope.target
+                    );
+                    check_points(
+                        &envelope.points,
+                        Some(TICKS_PER_BAR),
+                        &format!("{} clip {:?}", device.name, envelope.target),
+                    );
+                    let span = range(&envelope.points);
+                    if matches!(envelope.target, AutomationTarget::EffectKnob { .. }) {
+                        assert!(
+                            span >= 0.18,
+                            "{} clip {:?} is a narrow trim, not an audible move",
+                            device.name,
+                            envelope.target
+                        );
+                    }
+                    if matches!(envelope.target, AutomationTarget::Volume { .. }) {
+                        assert!(
+                            span <= 0.08,
+                            "{} clip Volume envelope is too wide",
+                            device.name
+                        );
+                    }
+                    if matches!(envelope.target, AutomationTarget::Pan { .. }) {
+                        assert!(
+                            span <= 0.12,
+                            "{} clip Pan envelope is too wide",
+                            device.name
+                        );
+                    }
+                }
+            }
+        }
+        assert_eq!(
+            envelope_count, 6,
+            "Tabla Trance has one clip envelope per machine"
+        );
+    }
+
+    #[test]
+    fn tabla_trance_effects_are_on_and_fed() {
+        let demo = &songs()[10];
+        let devices = &demo.state.devices;
+        let bayan = &devices[0].mix;
+        assert_eq!(bayan.slots[0].effect(), EffectKind::Compressor);
+        assert_eq!(Routing::from_index(bayan.slots[0].routing), Routing::Insert);
+        assert!(bayan.slots[0].on && bayan.sends[0] > 0.0);
+        assert_eq!(bayan.global_sends, [0.0, 0.0], "the bayan is dry");
+        let dayan = &devices[1].mix;
+        assert_eq!(dayan.slots[0].effect(), EffectKind::Reverb);
+        assert_eq!(Routing::from_index(dayan.slots[0].routing), Routing::Send);
+        assert!(dayan.slots[0].on && dayan.sends[0] > 0.0);
+        assert!(dayan.global_sends[0] > 0.0, "the dayan has a room send");
+        let sitar = &devices[2].mix;
+        assert_eq!(sitar.slots[0].effect(), EffectKind::Chorus);
+        assert_eq!(Routing::from_index(sitar.slots[0].routing), Routing::Insert);
+        assert!(sitar.slots[0].on && sitar.sends[0] > 0.0);
+        assert_eq!(sitar.slots[1].effect(), EffectKind::Delay);
+        assert_eq!(Routing::from_index(sitar.slots[1].routing), Routing::Send);
+        assert!(sitar.slots[1].on && sitar.sends[1] > 0.0);
+        assert!(sitar.global_sends[0] > 0.0 && sitar.global_sends[1] > 0.0);
+        let tanpura = &devices[3].mix;
+        assert_eq!(tanpura.slots[0].effect(), EffectKind::Chorus);
+        assert_eq!(
+            Routing::from_index(tanpura.slots[0].routing),
+            Routing::Insert
+        );
+        assert!(tanpura.slots[0].on && tanpura.sends[0] > 0.0);
+        assert!(
+            tanpura.global_sends[0] > 0.0,
+            "the tanpura feeds the reverb"
+        );
+        let bass = &devices[4].mix;
+        assert_eq!(bass.slots[0].effect(), EffectKind::Compressor);
+        assert_eq!(Routing::from_index(bass.slots[0].routing), Routing::Insert);
+        assert!(bass.slots[0].on && bass.sends[0] > 0.0);
+        assert_eq!(bass.pan, 0.0, "the bass sits dry in the centre");
+        let chopper = &devices[5].mix;
+        assert_eq!(chopper.slots[0].effect(), EffectKind::Compressor);
+        assert_eq!(
+            Routing::from_index(chopper.slots[0].routing),
+            Routing::Insert
+        );
+        assert!(chopper.slots[0].on && chopper.sends[0] > 0.0);
+        assert!(
+            chopper.global_sends[0] > 0.0,
+            "the break has a light room send"
+        );
+        for device in devices {
+            for (slot, effect) in device.mix.slots.iter().enumerate() {
+                if effect.on {
+                    assert!(
+                        device.mix.sends[slot] > 0.0,
+                        "{} slot {slot} is on but not fed",
+                        device.name
+                    );
+                }
+            }
+        }
+
+        let global = &demo.state.global;
+        assert_eq!(global.slots[0].effect(), EffectKind::Reverb);
+        assert_eq!(Routing::from_index(global.slots[0].routing), Routing::Send);
+        assert!(global.slots[0].on);
+        assert_eq!(global.slots[1].effect(), EffectKind::Delay);
+        assert_eq!(Routing::from_index(global.slots[1].routing), Routing::Send);
+        assert!(global.slots[1].on);
+        assert!(global.eq_on);
+        assert!(global.master > 0.0 && global.master < 1.0);
+        assert!(
+            devices
+                .iter()
+                .any(|device| device.mix.global_sends[0] > 0.0),
+            "a strip feeds the rack reverb"
+        );
+        assert!(
+            devices
+                .iter()
+                .any(|device| device.mix.global_sends[1] > 0.0),
+            "a strip feeds the rack delay"
+        );
+    }
+
+    #[test]
+    fn tabla_trance_patch_names_resolve_in_the_built_in_banks() {
+        let demo = &songs()[10];
+        let devices = &demo.state.devices;
+        for (index, name) in [
+            (0usize, "TABLA BAY"),
+            (1, "TABLA DAY"),
+            (2, "SITAR"),
+            (3, "TANPURA"),
+        ] {
+            let patch = devices[index]
+                .corgy
+                .patch
+                .as_deref()
+                .expect("a Corgy patch");
+            assert_eq!(patch, name);
+            assert_eq!(devices[index].corgy.bank, "corgy");
+            assert!(
+                crate::corgy_banks::has_voice(
+                    &crate::corgy_banks::CorgyVoice {
+                        bank: "corgy".to_string(),
+                        name: patch.to_string(),
+                    },
+                    &[],
+                ),
+                "{patch} resolves in the TakkaCorgy bank"
+            );
+        }
+        let bass = devices[4].texzy.patch.as_deref().expect("a Texzy patch");
+        assert_eq!(bass, "SUB BASS");
+        assert!(crate::texzy_banks::has_voice(
+            &crate::texzy_banks::TexzyVoice {
+                bank: devices[4].texzy.bank.clone(),
+                name: bass.to_string(),
+            },
+            &[],
+        ));
+        assert!(crate::break_banks::is_factory_break_name("indian-slope"));
+        assert!(crate::break_banks::find_factory_break("indian-slope").is_some());
+        assert_eq!(crate::break_banks::bank_of("indian-slope"), Some("Funk"));
+        assert_eq!(
+            devices[5].chopper.break_name.as_deref(),
+            Some("indian-slope")
+        );
+    }
+
+    #[test]
+    fn tabla_trance_sub_bass_keeps_sub_bass_algo_eight_after_load() {
+        let demo = &songs()[10];
+        assert_eq!(
+            demo.state.devices[4].texzy.patch.as_deref(),
+            Some("SUB BASS")
+        );
+        assert_eq!(
+            demo.state.devices[4].texzy.algo, 7,
+            "SUB BASS is ALGO 8, stored 0-based as 7"
+        );
+        let mut rack = Rack::from_saved(&crate::persist::SavedState::default());
+        demo.load_into(&mut rack);
+        let state = &rack.devices()[4].state;
+        assert!(crate::texzy_banks::fill_if_silent_with(state, &[]));
+        assert_eq!(
+            state.texzy_algo(),
+            7,
+            "the saved ALGO 8 overrides the SUB BASS patch instead of loading ALGO 1"
+        );
+        assert_eq!(state.texzy_patch().expect("SUB BASS resolves").algorithm, 7);
+    }
+}

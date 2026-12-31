@@ -1203,3 +1203,891 @@ pub(super) fn song() -> Demo {
         state,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::arrangement::{ClipRef, TICKS_PER_BAR};
+    use crate::automation::{AutomationLane, AutomationPoint, AutomationTarget};
+    use crate::demo::songs;
+    use crate::demo::test_support::*;
+    use crate::device::DeviceKind;
+    use crate::effects::{EffectKind, Routing};
+    use crate::knobs::Knob;
+    use acid_core::bank::{PatternBank, TOTAL_PATTERNS};
+    use acid_core::pattern::Pattern;
+    use acid_core::pitch::{NOTE_HIGH, NOTE_LOW, Pitch, step_midi};
+
+    #[test]
+    fn canon_in_d_is_a_five_machine_classical_song_at_72_bpm() {
+        let demo = &songs()[12];
+        assert_eq!(demo.name, "Canon in D");
+        assert_eq!(demo.state.bpm, 72.0);
+        assert_eq!(demo.state.arrangement.end_bar(), 64);
+        let seconds = 64.0 * 4.0 * 60.0 / demo.state.bpm;
+        assert!(
+            (seconds - 213.3).abs() < 0.2,
+            "64 bars at 72 BPM is about 3:33, not {seconds:.1} s"
+        );
+        let expected = [
+            (DeviceKind::Corgy, "SOLO PIANO", Some("SOLO PIANO")),
+            (DeviceKind::Junior, "VIOLINS", Some("SILK STRINGS")),
+            (DeviceKind::Corgy, "STRINGS", Some("STRINGS")),
+            (DeviceKind::Texzy, "HORNS", Some("HORN FM")),
+            (DeviceKind::Sampler, "CELLO", Some("BASS FINGER")),
+        ];
+        assert_eq!(demo.state.devices.len(), expected.len());
+        for (index, (device, (kind, name, patch))) in
+            demo.state.devices.iter().zip(expected).enumerate()
+        {
+            assert_eq!(
+                DeviceKind::from_name(&device.kind),
+                Some(kind),
+                "device {} kind",
+                index + 1
+            );
+            assert_eq!(device.name, name);
+            assert_eq!(
+                device.number,
+                index + 1,
+                "devices are numbered in lane order"
+            );
+            let voice = match kind {
+                DeviceKind::Corgy => device.corgy.patch.as_deref(),
+                DeviceKind::Junior => device.junior.patch.as_deref(),
+                DeviceKind::Texzy => device.texzy.patch.as_deref(),
+                DeviceKind::Sampler => device.sampler.patch.as_deref(),
+                DeviceKind::Acid
+                | DeviceKind::Drums
+                | DeviceKind::PolySampler
+                | DeviceKind::Fm
+                | DeviceKind::RePlayer
+                | DeviceKind::Chopper
+                | DeviceKind::Ceazy => None,
+            };
+            assert_eq!(voice, patch, "device {} patch", index + 1);
+        }
+        assert!(
+            demo.state.devices.iter().all(|device| !matches!(
+                DeviceKind::from_name(&device.kind),
+                Some(DeviceKind::Drums)
+            )),
+            "the classical showcase has no drum machine"
+        );
+        assert!(
+            demo.state.devices.iter().all(|device| device.kit.is_none()),
+            "no machine in the classical showcase names a drum kit"
+        );
+        let lanes: Vec<usize> = demo
+            .state
+            .arrangement
+            .tracks
+            .iter()
+            .map(|track| track.device)
+            .collect();
+        assert_eq!(lanes, vec![1, 2, 3, 4, 5]);
+    }
+
+    #[test]
+    fn canon_in_d_banks_are_sixteen_distinct_audible_patterns_each() {
+        let demo = &songs()[12];
+        let d_major = [
+            Pitch::D,
+            Pitch::E,
+            Pitch::FSharp,
+            Pitch::G,
+            Pitch::A,
+            Pitch::B,
+            Pitch::CSharp,
+        ];
+        for device in &demo.state.devices {
+            let kind = DeviceKind::from_name(&device.kind).expect("a known device kind");
+            let patterns: Vec<Pattern> = (0..16).map(|slot| *device.bank.get(slot)).collect();
+            for (slot, pattern) in patterns.iter().enumerate() {
+                assert!(
+                    pattern_audible(kind, pattern),
+                    "{} slot {} is silent",
+                    device.name,
+                    slot
+                );
+                match kind {
+                    DeviceKind::Sampler => {
+                        for step in pattern.iter().filter(|step| step.on && step.audible()) {
+                            let midi = step_midi(step.pitch, step.octave_offset);
+                            assert!(
+                                (NOTE_LOW..=NOTE_HIGH).contains(&midi),
+                                "{} slot {slot} plays MIDI {midi}, outside the instrument",
+                                device.name
+                            );
+                            assert!(
+                                d_major.contains(&step.pitch),
+                                "{} slot {slot} plays {:?}, outside D major",
+                                device.name,
+                                step.pitch
+                            );
+                        }
+                    }
+                    DeviceKind::Corgy | DeviceKind::Junior | DeviceKind::Texzy => {
+                        for note in pattern.notes() {
+                            let midi = step_midi(note.pitch, note.octave_offset);
+                            assert!(
+                                (NOTE_LOW..=NOTE_HIGH).contains(&midi),
+                                "{} slot {slot} plays MIDI {midi}, outside the instrument",
+                                device.name
+                            );
+                            assert!(
+                                d_major.contains(&note.pitch),
+                                "{} slot {slot} plays {:?}, outside D major",
+                                device.name,
+                                note.pitch
+                            );
+                        }
+                    }
+                    DeviceKind::Acid
+                    | DeviceKind::Drums
+                    | DeviceKind::PolySampler
+                    | DeviceKind::Fm
+                    | DeviceKind::RePlayer
+                    | DeviceKind::Chopper
+                    | DeviceKind::Ceazy => {
+                        panic!("Canon in D has no {kind:?} device")
+                    }
+                }
+            }
+            for (a, first) in patterns.iter().enumerate() {
+                for second in patterns.iter().skip(a + 1) {
+                    assert_ne!(
+                        first, second,
+                        "{} repeats a pattern in its bank",
+                        device.name
+                    );
+                }
+            }
+            for slot in 16..TOTAL_PATTERNS {
+                assert_eq!(
+                    *device.bank.get(slot),
+                    Pattern::empty(),
+                    "{} has something beyond its sixteen-pattern bank",
+                    device.name
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn canon_in_d_arrangement_uses_linked_audible_bank_slots_and_sections() {
+        let demo = &songs()[12];
+        assert_eq!(demo.state.arrangement.end_bar(), 64);
+        let mut covered = [0u32; 64];
+        for track in &demo.state.arrangement.tracks {
+            assert!(
+                !track.placements.is_empty(),
+                "lane {} is empty",
+                track.device
+            );
+            assert!(
+                track
+                    .placements
+                    .windows(2)
+                    .all(|pair| pair[0].end_bar() <= pair[1].start_bar),
+                "lane {} has overlapping or unsorted placements",
+                track.device
+            );
+            let device = demo
+                .state
+                .devices
+                .iter()
+                .find(|device| device.number == track.device)
+                .expect("a placement names a live device");
+            let kind = DeviceKind::from_name(&device.kind).expect("a known kind");
+            let mut lane_used = [false; 16];
+            for placement in &track.placements {
+                assert!(placement.bars > 0);
+                assert!(placement.end_bar() <= 64);
+                let ClipRef::Bank(id) = placement.clip else {
+                    panic!("Canon in D uses linked bank placements");
+                };
+                let slot = PatternBank::index_of(id);
+                assert!(slot < 16, "slot {slot} is outside the sixteen-pattern bank");
+                lane_used[slot] = true;
+                let pattern = *device.bank.get(slot);
+                assert!(
+                    pattern_audible(kind, &pattern),
+                    "lane {} bar {} plays a silent bank slot {}",
+                    track.device,
+                    placement.start_bar,
+                    slot
+                );
+                for bar in placement.start_bar..placement.end_bar() {
+                    covered[bar as usize] += 1;
+                }
+            }
+            assert!(
+                lane_used.iter().all(|used| *used),
+                "lane {} leaves one of its sixteen bank slots unused",
+                track.device
+            );
+        }
+        assert!(
+            covered.iter().all(|count| *count > 0),
+            "every bar of Canon in D's 64-bar form must have a placement sounding"
+        );
+
+        let pattern_at = |device: usize, bar: u32| -> Pattern {
+            let (_, placement) = demo
+                .state
+                .arrangement
+                .placement_at(device, bar)
+                .unwrap_or_else(|| panic!("lane {device} has no placement at bar {bar}"));
+            let ClipRef::Bank(id) = placement.clip else {
+                panic!("linked placement");
+            };
+            *demo
+                .state
+                .devices
+                .iter()
+                .find(|d| d.number == device)
+                .expect("a live device")
+                .bank
+                .get(PatternBank::index_of(id))
+        };
+
+        // Intro 0-7: strings, piano and cello establish the progression; the violins and horns wait for bar 8.
+        for bar in 0..8 {
+            for device in [1, 3, 5] {
+                assert!(
+                    demo.state.arrangement.placement_at(device, bar).is_some(),
+                    "lane {device} drops out of intro bar {bar}"
+                );
+            }
+            for device in [2, 4] {
+                assert!(
+                    demo.state.arrangement.placement_at(device, bar).is_none(),
+                    "lane {device} enters before the statement at bar {bar}"
+                );
+            }
+        }
+        // Statement 8-23, Counterpoint 24-39, Climax 40-55 and Cadence / Ending 56-63: all five lanes placed.
+        for bar in 8..64 {
+            for device in 1..=5 {
+                assert!(
+                    demo.state.arrangement.placement_at(device, bar).is_some(),
+                    "lane {device} misses bar {bar}"
+                );
+            }
+        }
+
+        // Master dynamic arc: the climax is louder than the intro and the cadence settles below it.
+        let value_at = |target: AutomationTarget, tick: u32| -> f32 {
+            let lane = demo
+                .state
+                .arrangement
+                .rack_automation
+                .iter()
+                .chain(
+                    demo.state
+                        .arrangement
+                        .tracks
+                        .iter()
+                        .flat_map(|track| track.automation.iter()),
+                )
+                .find(|lane| lane.target == target)
+                .expect("the automation lane");
+            let mut value = lane.points[0].value;
+            for point in &lane.points {
+                if point.tick <= tick {
+                    value = point.value;
+                }
+            }
+            value
+        };
+        let master_at = |bar: u32| value_at(AutomationTarget::Master, bar * TICKS_PER_BAR);
+        assert!(
+            master_at(48) > master_at(0),
+            "the master rises from the intro to the climax"
+        );
+        assert!(
+            master_at(48) > master_at(64),
+            "the master settles at the cadence"
+        );
+        assert!(
+            master_at(40) > master_at(24),
+            "the climax builds out of the counterpoint"
+        );
+
+        // The cello's ground bass follows Pachelbel's D-A-B-F#-G-D-G-A, with the final cadence A -> D.
+        let cycle_roots = [
+            Pitch::D,
+            Pitch::A,
+            Pitch::B,
+            Pitch::FSharp,
+            Pitch::G,
+            Pitch::D,
+            Pitch::G,
+            Pitch::A,
+        ];
+        let ending_roots = [
+            Pitch::D,
+            Pitch::A,
+            Pitch::B,
+            Pitch::FSharp,
+            Pitch::G,
+            Pitch::D,
+            Pitch::A,
+            Pitch::D,
+        ];
+        for bar in 0..64usize {
+            let expected = if bar < 56 {
+                cycle_roots[bar % 8]
+            } else {
+                ending_roots[bar - 56]
+            };
+            let pattern = pattern_at(5, bar as u32);
+            let first = pattern
+                .iter()
+                .find(|step| step.on && step.audible())
+                .unwrap_or_else(|| panic!("cello bar {bar} is silent"));
+            assert_eq!(
+                first.pitch, expected,
+                "cello bar {bar} does not sound the progression root"
+            );
+        }
+
+        // Violin statement: the descending melody of the first cycle (bars 8-15) in D major.
+        let melody_midi: Vec<i32> = (8..16)
+            .map(|bar| {
+                let pattern = pattern_at(2, bar);
+                let note = pattern
+                    .notes()
+                    .min_by_key(|note| note.start)
+                    .expect("the violin melody has a note");
+                step_midi(note.pitch, note.octave_offset)
+            })
+            .collect();
+        assert_eq!(
+            melody_midi,
+            vec![78, 76, 74, 73, 71, 69, 67, 69],
+            "the violin statement is not the descending F#-E-D-C#-B-A-G then A line"
+        );
+
+        // Final bar 63 resolves on D major: every lane sounds D-major material and the tonic D is present.
+        let d_triad = [Pitch::D, Pitch::FSharp, Pitch::A];
+        let d_major = [
+            Pitch::D,
+            Pitch::E,
+            Pitch::FSharp,
+            Pitch::G,
+            Pitch::A,
+            Pitch::B,
+            Pitch::CSharp,
+        ];
+        let pitches_of = |kind: DeviceKind, pattern: &Pattern| -> Vec<Pitch> {
+            match kind {
+                DeviceKind::Sampler => pattern
+                    .iter()
+                    .filter(|step| step.on && step.audible())
+                    .map(|step| step.pitch)
+                    .collect(),
+                DeviceKind::Corgy | DeviceKind::Junior | DeviceKind::Texzy => {
+                    pattern.notes().map(|note| note.pitch).collect()
+                }
+                DeviceKind::Acid
+                | DeviceKind::Drums
+                | DeviceKind::PolySampler
+                | DeviceKind::Fm
+                | DeviceKind::RePlayer
+                | DeviceKind::Chopper
+                | DeviceKind::Ceazy => panic!("Canon in D has no {kind:?} device"),
+            }
+        };
+        for device in 1..=5usize {
+            let kind = DeviceKind::from_name(&demo.state.devices[device - 1].kind)
+                .expect("a known device kind");
+            let pattern = pattern_at(device, 63);
+            let pitches = pitches_of(kind, &pattern);
+            assert!(
+                !pitches.is_empty(),
+                "device {device} is silent in the final bar"
+            );
+            assert!(
+                pitches.iter().all(|pitch| d_major.contains(pitch)),
+                "device {device}'s final bar leaves D major"
+            );
+            assert!(
+                pitches.contains(&Pitch::D),
+                "device {device}'s final bar has no tonic D"
+            );
+            if device != 2 {
+                assert!(
+                    pitches.iter().all(|pitch| d_triad.contains(pitch)),
+                    "device {device}'s final bar is not a D-major chord"
+                );
+            }
+        }
+        let cello_final = pattern_at(5, 63);
+        assert!(
+            cello_final
+                .iter()
+                .find(|step| step.on && step.audible())
+                .is_some_and(|step| step.pitch == Pitch::D),
+            "the final cello bar does not resolve on D"
+        );
+    }
+
+    #[test]
+    fn canon_in_d_automation_and_clip_envelopes_are_valid() {
+        let demo = &songs()[12];
+        let end_tick = 64 * TICKS_PER_BAR;
+        assert_eq!(end_tick, 6144);
+        let check_points = |points: &[AutomationPoint], wrap: Option<u32>, what: &str| {
+            assert!(!points.is_empty(), "{what} has no points");
+            for point in points {
+                assert!(point.value.is_finite(), "{what} has a non-finite value");
+                assert!((0.0..=1.0).contains(&point.value), "{what} leaves 0..=1");
+                match wrap {
+                    Some(limit) => assert!(point.tick < limit, "{what} tick is past the bar"),
+                    None => assert!(point.tick <= end_tick, "{what} tick is past the song"),
+                }
+            }
+            assert!(
+                points.windows(2).all(|pair| pair[0].tick <= pair[1].tick),
+                "{what} points are not sorted"
+            );
+            if wrap.is_none() {
+                assert_eq!(points[0].tick, 0, "{what} starts after the song opens");
+                assert_eq!(
+                    points[points.len() - 1].tick,
+                    end_tick,
+                    "{what} stops before the song ends"
+                );
+            }
+        };
+        let check_lane = |lane: &AutomationLane, owner: Option<usize>, what: &str| {
+            assert!(lane.enabled, "{what} is disabled");
+            assert!(lane.target.is_automatable(), "{what} is not automatable");
+            assert_eq!(lane.target.device(), owner, "{what} has the wrong owner");
+            check_points(&lane.points, None, what);
+        };
+
+        for lane in &demo.state.arrangement.rack_automation {
+            check_lane(lane, None, &format!("rack lane {:?}", lane.target));
+        }
+        assert!(
+            demo.state
+                .arrangement
+                .rack_automation
+                .iter()
+                .any(|lane| lane.target == AutomationTarget::Master),
+            "the rack has a Master lane"
+        );
+        for track in &demo.state.arrangement.tracks {
+            assert!(
+                !track.automation.is_empty(),
+                "lane {} has no automation",
+                track.device
+            );
+            for lane in &track.automation {
+                check_lane(
+                    lane,
+                    Some(track.device),
+                    &format!("device {} lane {:?}", track.device, lane.target),
+                );
+            }
+            match track.device {
+                1..=3 => assert!(
+                    track
+                        .automation
+                        .iter()
+                        .all(|lane| !matches!(lane.target, AutomationTarget::Knob { .. })),
+                    "device {} does not read the shared 303 tone",
+                    track.device
+                ),
+                4 | 5 => assert!(
+                    track.automation.iter().any(|lane| {
+                        lane.target
+                            == AutomationTarget::Knob {
+                                device: track.device,
+                                knob: Knob::Cutoff,
+                            }
+                    }),
+                    "device {} has no shared-tone cutoff lane",
+                    track.device
+                ),
+                other => panic!("unexpected Canon in D lane {other}"),
+            }
+        }
+        let range = |points: &[AutomationPoint]| {
+            points
+                .iter()
+                .map(|point| point.value)
+                .fold(f32::NEG_INFINITY, f32::max)
+                - points
+                    .iter()
+                    .map(|point| point.value)
+                    .fold(f32::INFINITY, f32::min)
+        };
+        let master = demo
+            .state
+            .arrangement
+            .rack_automation
+            .iter()
+            .find(|lane| lane.target == AutomationTarget::Master)
+            .expect("the rack has a Master lane");
+        let master_min = master
+            .points
+            .iter()
+            .map(|point| point.value)
+            .fold(f32::INFINITY, f32::min);
+        let master_max = master
+            .points
+            .iter()
+            .map(|point| point.value)
+            .fold(f32::NEG_INFINITY, f32::max);
+        assert!(
+            master_min >= 0.78 && master_max <= 0.96 && master_max - master_min <= 0.16,
+            "Canon In D's master trim moved outside 0.78..=0.96 / range <= 0.16"
+        );
+        for target in [
+            AutomationTarget::RackEffectKnob { slot: 0, knob: 0 },
+            AutomationTarget::RackEffectKnob { slot: 0, knob: 1 },
+            AutomationTarget::RackEffectKnob { slot: 1, knob: 1 },
+            AutomationTarget::RackEffectKnob { slot: 1, knob: 2 },
+        ] {
+            assert!(
+                demo.state
+                    .arrangement
+                    .rack_automation
+                    .iter()
+                    .any(|lane| lane.target == target),
+                "Canon In D is missing rack lane {target:?}"
+            );
+        }
+        let rack_sweep = demo
+            .state
+            .arrangement
+            .rack_automation
+            .iter()
+            .find(|lane| lane.target == AutomationTarget::RackEffectKnob { slot: 0, knob: 0 })
+            .expect("the rack reverb size lane");
+        assert!(
+            range(&rack_sweep.points) >= 0.25,
+            "the rack reverb sweep is too narrow to hear"
+        );
+        let targets: Vec<AutomationTarget> = demo
+            .state
+            .arrangement
+            .tracks
+            .iter()
+            .flat_map(|track| track.automation.iter().map(|lane| lane.target))
+            .collect();
+        for target in [
+            AutomationTarget::Pan { device: 1 },
+            AutomationTarget::Send { device: 1, slot: 0 },
+            AutomationTarget::GlobalSend { device: 1, slot: 0 },
+            AutomationTarget::GlobalSend { device: 1, slot: 1 },
+            AutomationTarget::EffectKnob {
+                device: 1,
+                slot: 0,
+                knob: 0,
+            },
+            AutomationTarget::EffectKnob {
+                device: 1,
+                slot: 0,
+                knob: 2,
+            },
+            AutomationTarget::Pan { device: 2 },
+            AutomationTarget::Send { device: 2, slot: 0 },
+            AutomationTarget::GlobalSend { device: 2, slot: 0 },
+            AutomationTarget::EffectKnob {
+                device: 2,
+                slot: 0,
+                knob: 0,
+            },
+            AutomationTarget::EffectKnob {
+                device: 2,
+                slot: 0,
+                knob: 1,
+            },
+            AutomationTarget::Pan { device: 3 },
+            AutomationTarget::Send { device: 3, slot: 0 },
+            AutomationTarget::GlobalSend { device: 3, slot: 0 },
+            AutomationTarget::EffectKnob {
+                device: 3,
+                slot: 0,
+                knob: 0,
+            },
+            AutomationTarget::EffectKnob {
+                device: 3,
+                slot: 0,
+                knob: 2,
+            },
+            AutomationTarget::Knob {
+                device: 4,
+                knob: Knob::Cutoff,
+            },
+            AutomationTarget::Knob {
+                device: 4,
+                knob: Knob::Resonance,
+            },
+            AutomationTarget::Pan { device: 4 },
+            AutomationTarget::Send { device: 4, slot: 0 },
+            AutomationTarget::GlobalSend { device: 4, slot: 0 },
+            AutomationTarget::GlobalSend { device: 4, slot: 1 },
+            AutomationTarget::EffectKnob {
+                device: 4,
+                slot: 0,
+                knob: 2,
+            },
+            AutomationTarget::Knob {
+                device: 5,
+                knob: Knob::Cutoff,
+            },
+            AutomationTarget::Knob {
+                device: 5,
+                knob: Knob::Resonance,
+            },
+            AutomationTarget::Knob {
+                device: 5,
+                knob: Knob::Decay,
+            },
+            AutomationTarget::Pan { device: 5 },
+            AutomationTarget::Send { device: 5, slot: 0 },
+            AutomationTarget::GlobalSend { device: 5, slot: 0 },
+            AutomationTarget::EffectKnob {
+                device: 5,
+                slot: 0,
+                knob: 0,
+            },
+            AutomationTarget::EffectKnob {
+                device: 5,
+                slot: 0,
+                knob: 2,
+            },
+        ] {
+            assert!(
+                targets.contains(&target),
+                "Canon In D is missing lane {target:?}"
+            );
+        }
+        for track in &demo.state.arrangement.tracks {
+            for lane in &track.automation {
+                if matches!(lane.target, AutomationTarget::Volume { .. }) {
+                    assert!(
+                        range(&lane.points) <= 0.12,
+                        "device {} Volume lane is a wide gain move, not a gentle trim",
+                        track.device
+                    );
+                }
+            }
+        }
+
+        let mut envelope_count = 0;
+        for device in &demo.state.devices {
+            for entry in &device.clip_automation {
+                let slot = usize::from(entry.slot);
+                assert!(slot < TOTAL_PATTERNS, "clip envelope slot is out of range");
+                assert!(
+                    demo.state
+                        .arrangement
+                        .track(device.number)
+                        .is_some_and(|track| track.placements.iter().any(|placement| {
+                            placement.clip == ClipRef::Bank(PatternBank::id_of(slot))
+                        })),
+                    "{} clip envelope sits on an unused bank slot {slot}",
+                    device.name
+                );
+                for envelope in &entry.envelopes {
+                    envelope_count += 1;
+                    assert!(envelope.target.is_automatable());
+                    assert_eq!(envelope.target.device(), Some(device.number));
+                    assert!(
+                        !targets.contains(&envelope.target),
+                        "{} clip envelope target {:?} is shadowed by a song lane",
+                        device.name,
+                        envelope.target
+                    );
+                    check_points(
+                        &envelope.points,
+                        Some(TICKS_PER_BAR),
+                        &format!("{} clip {:?}", device.name, envelope.target),
+                    );
+                    let span = range(&envelope.points);
+                    if matches!(envelope.target, AutomationTarget::EffectKnob { .. }) {
+                        assert!(
+                            span >= 0.18,
+                            "{} clip {:?} is a narrow trim, not an audible move",
+                            device.name,
+                            envelope.target
+                        );
+                    }
+                    if matches!(envelope.target, AutomationTarget::Volume { .. }) {
+                        assert!(
+                            span <= 0.08,
+                            "{} clip Volume envelope is too wide",
+                            device.name
+                        );
+                    }
+                    if matches!(envelope.target, AutomationTarget::Pan { .. }) {
+                        assert!(
+                            span <= 0.12,
+                            "{} clip Pan envelope is too wide",
+                            device.name
+                        );
+                    }
+                }
+            }
+        }
+        assert_eq!(
+            envelope_count, 5,
+            "Canon In D has one clip envelope per machine"
+        );
+    }
+
+    #[test]
+    fn canon_in_d_effects_are_on_and_fed() {
+        let demo = &songs()[12];
+        let devices = &demo.state.devices;
+        let piano = &devices[0].mix;
+        assert_eq!(piano.slots[0].effect(), EffectKind::Chorus);
+        assert_eq!(Routing::from_index(piano.slots[0].routing), Routing::Insert);
+        assert!(piano.slots[0].on && piano.sends[0] > 0.0);
+        assert!(
+            piano.global_sends[0] > 0.0 && piano.global_sends[1] > 0.0,
+            "the piano feeds the rack reverb and delay"
+        );
+        let violins = &devices[1].mix;
+        assert_eq!(violins.slots[0].effect(), EffectKind::Chorus);
+        assert_eq!(
+            Routing::from_index(violins.slots[0].routing),
+            Routing::Insert
+        );
+        assert!(violins.slots[0].on && violins.sends[0] > 0.0);
+        assert!(
+            violins.global_sends[0] > 0.0,
+            "the violins feed the rack reverb"
+        );
+        let strings = &devices[2].mix;
+        assert_eq!(strings.slots[0].effect(), EffectKind::Chorus);
+        assert_eq!(
+            Routing::from_index(strings.slots[0].routing),
+            Routing::Insert
+        );
+        assert!(strings.slots[0].on && strings.sends[0] > 0.0);
+        assert!(
+            strings.global_sends[0] > 0.0,
+            "the strings feed the rack reverb"
+        );
+        let horns = &devices[3].mix;
+        assert_eq!(horns.slots[0].effect(), EffectKind::Delay);
+        assert_eq!(Routing::from_index(horns.slots[0].routing), Routing::Send);
+        assert!(horns.slots[0].on && horns.sends[0] > 0.0);
+        assert!(
+            horns.global_sends[0] > 0.0 && horns.global_sends[1] > 0.0,
+            "the horns feed the rack reverb and delay"
+        );
+        let cello = &devices[4].mix;
+        assert_eq!(cello.slots[0].effect(), EffectKind::Compressor);
+        assert_eq!(Routing::from_index(cello.slots[0].routing), Routing::Insert);
+        assert!(cello.slots[0].on && cello.sends[0] > 0.0);
+        assert!(
+            cello.global_sends[0] > 0.0,
+            "the cello feeds a light rack reverb"
+        );
+        assert_eq!(cello.pan, 0.0, "the cello sits in the centre");
+        for device in devices {
+            for (slot, effect) in device.mix.slots.iter().enumerate() {
+                if effect.on {
+                    assert!(
+                        device.mix.sends[slot] > 0.0,
+                        "{} slot {slot} is on but not fed",
+                        device.name
+                    );
+                }
+            }
+        }
+
+        let global = &demo.state.global;
+        assert_eq!(global.slots[0].effect(), EffectKind::Reverb);
+        assert_eq!(Routing::from_index(global.slots[0].routing), Routing::Send);
+        assert!(global.slots[0].on);
+        assert_eq!(global.slots[1].effect(), EffectKind::Delay);
+        assert_eq!(Routing::from_index(global.slots[1].routing), Routing::Send);
+        assert!(global.slots[1].on);
+        assert!(global.eq_on);
+        assert!(
+            global.eq_low > global.eq_high,
+            "the rack EQ carries a warm balance"
+        );
+        assert!(global.master > 0.0 && global.master < 1.0);
+        assert!(
+            devices
+                .iter()
+                .any(|device| device.mix.global_sends[0] > 0.0),
+            "a strip feeds the rack reverb"
+        );
+        assert!(
+            devices
+                .iter()
+                .any(|device| device.mix.global_sends[1] > 0.0),
+            "a strip feeds the rack delay"
+        );
+    }
+
+    #[test]
+    fn canon_in_d_patch_names_resolve_in_the_built_in_banks() {
+        let demo = &songs()[12];
+        let devices = &demo.state.devices;
+        let piano = devices[0].corgy.patch.as_deref().expect("a Corgy patch");
+        assert_eq!(piano, "SOLO PIANO");
+        assert_eq!(devices[0].corgy.bank, "corgy");
+        assert!(crate::corgy_banks::has_voice(
+            &crate::corgy_banks::CorgyVoice {
+                bank: "corgy".to_string(),
+                name: piano.to_string(),
+            },
+            &[],
+        ));
+        let violins = devices[1].junior.patch.as_deref().expect("a Junior patch");
+        assert_eq!(violins, "SILK STRINGS");
+        assert!(crate::junior_banks::has_voice(
+            &crate::junior_banks::JuniorVoice {
+                bank: devices[1].junior.bank.clone(),
+                name: violins.to_string(),
+            },
+            &[],
+        ));
+        let strings = devices[2].corgy.patch.as_deref().expect("a Corgy patch");
+        assert_eq!(strings, "STRINGS");
+        assert_eq!(devices[2].corgy.bank, "corgy");
+        assert!(crate::corgy_banks::has_voice(
+            &crate::corgy_banks::CorgyVoice {
+                bank: "corgy".to_string(),
+                name: strings.to_string(),
+            },
+            &[],
+        ));
+        let horns = devices[3].texzy.patch.as_deref().expect("a Texzy patch");
+        assert_eq!(horns, "HORN FM");
+        assert!(crate::texzy_banks::has_voice(
+            &crate::texzy_banks::TexzyVoice {
+                bank: devices[3].texzy.bank.clone(),
+                name: horns.to_string(),
+            },
+            &[],
+        ));
+        let cello = devices[4]
+            .sampler
+            .patch
+            .as_deref()
+            .expect("a sampler patch");
+        assert_eq!(cello, "BASS FINGER");
+        assert!(
+            crate::sampler_patches::ships(cello),
+            "{cello} is a shipped sampler patch"
+        );
+        assert_eq!(
+            crate::sampler_patches::zone_count(cello),
+            Some(1),
+            "the cello patch has one zone"
+        );
+    }
+}

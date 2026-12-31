@@ -6,8 +6,11 @@ description: Author a full-rack arranged demo song for takka-acid (devices, patc
 # Author a takka-acid demo song
 
 This is the repeatable workflow for authoring a built-in demo song. It produces a read-only `Demo` in
-`rust/crates/acid-app/src/demo.rs`: a **full-rack arranged song** with several devices, sixteen one-bar patterns per
-device, effects/mix, a timeline, automation and clip envelopes.
+`rust/crates/acid-app/src/demo/<song>.rs`: a **full-rack arranged song** with several devices, sixteen one-bar patterns
+per device, effects/mix, a timeline, automation and clip envelopes. `rust/crates/acid-app/src/demo.rs` is the module
+facade (`Demo`, `songs()`, `seed()`, `NEW_SONG`); shared pattern/device/mix/automation builders live in
+`rust/crates/acid-app/src/demo/authoring.rs`, shared test helpers in `rust/crates/acid-app/src/demo/test_support.rs`,
+and cross-song contract tests in `rust/crates/acid-app/src/demo/contract_tests.rs`.
 
 **Every demo is a full-rack arranged song.** The seven original rows (Slow Acid, Hard Techno Acid, Blues, Rock,
 Funk, Acid Jazz, Fast Acid) are converted from the old single-machine sketches under
@@ -16,7 +19,7 @@ There is no single-machine sketch route, no `Demo.drums` sidecar, no `Demo::rout
 `drum_banks()`/`load_drum_bank` path. Every demo row adds its whole rack, effects, sixteen patterns per device,
 timeline and `PlaybackSource::Song` as an unsaved `New song`, from every face including `DRUMS` and `PolySampler`.
 
-The seven conversions are landed in `demo.rs`, not pending: Slow Acid (5 devices, 128 bars, 118 BPM), Hard Techno Acid
+The seven conversions are landed in their `src/demo/<song>.rs` files, not pending: Slow Acid (5 devices, 128 bars, 118 BPM), Hard Techno Acid
 (6, 128, 142), Blues (6, 96, 92 with swing 0.35), Rock (6, 136, 126), Funk (6, 112, 104 with swing 0.12), Acid Jazz (6,
 112, 140 on `Grid::EighthTriplet`) and Fast Acid (6, 160, 152 on `Grid::ThirtySecond`), each with its original line/fill in
 the first Acid's `A1–A8` and its original eight grooves in the Drums device's `A1–A8`. `demo::seed()` is the single-303
@@ -76,7 +79,9 @@ Read these before choosing sounds; derive everything from them rather than writi
     carries `Guitar1`, `Guitar2`, `Guitar3`, `Folk Guitar`, `Guit Mute`, etc. Set the `SavedFm` `bank` key and `patch`
     name and set `fm.algo = patch.algorithm` too; a saved default `0` can override the voice's native algorithm just
     like TEXZY. Verify the real parsed voice names with `fm_banks` before pinning a demo test.
-- Song seams: `rust/crates/acid-app/src/demo.rs` (`Demo`, `songs()`, `bank_of` etc.),
+- Song seams: `rust/crates/acid-app/src/demo.rs` (`Demo`, `songs()`, `seed()`, `NEW_SONG`, module declarations),
+  `rust/crates/acid-app/src/demo/authoring.rs` (`bank_of`, `line`, `bar`, `variations`, `place_form` etc.), each song
+  in `rust/crates/acid-app/src/demo/<song>.rs`,
   `arrangement.rs` (`Arrangement`, `ClipRef::Bank`, `Placement`, `TICKS_PER_BAR`), `automation.rs`
   (`AutomationLane`, `AutomationTarget`, `ClipEnvelope`, `Curve`), `persist.rs` (`SavedState`, `SavedDevice`,
   `SavedSlot`, `Mix`, `GlobalMix`, `sanitize`, `SAVE_VERSION`), `demo_render.rs` (`render_song` — the old sketch
@@ -183,7 +188,8 @@ question. Any `pub fn` you add needs a caller (tests count).
 
 ## 5. Tests and the ear check
 
-- `rust/crates/acid-app/src/demo.rs` unit tests:
+- `rust/crates/acid-app/src/demo/<song>.rs` unit tests (one `#[cfg(test)] mod tests` per song; shared helpers in
+  `src/demo/test_support.rs`, cross-song contracts in `src/demo/contract_tests.rs`):
   - the document count and name order (sixteen demos, existing rows did not move);
   - each song's shape: BPM, grid/shuffle, key/chord progression, device kinds/names/kits/patches, bar count, lanes,
     ending chords/resolutions;
@@ -203,7 +209,7 @@ question. Any `pub fn` you add needs a caller (tests count).
   `New song`/file-null/dirty state stays covered. Test the original seven's original line/fill/grooves live inside
   their new arranged banks.
 - Old `tests/drum_banks.rs` is retired with the sketch/drum-bank path; its "every demo has original grooves" rule
-  becomes a per-song Drums-device A1–A8 assertion in `demo.rs` tests.
+  becomes a per-song Drums-device A1–A8 assertion in that song's tests.
 - Keep the first-run starter simple: `demo::seed()` / `NEW` use the single-303 starter, not a full arranged demo.
 - Ear check (from `rust/`):
   ```bash
