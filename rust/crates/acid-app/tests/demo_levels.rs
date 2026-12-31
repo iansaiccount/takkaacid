@@ -54,15 +54,15 @@ fn every_sketch_renders_three_audible_takes_of_eight_bars() {
     assert_eq!(
         demo::songs().len(),
         16,
-        "one remaining sketch plus Slow Acid, Hard Techno Acid, Blues, Rock, Funk, Acid Jazz and the nine newer full-rack songs"
+        "the seven original songs and the nine newer full-rack songs"
     );
     assert_eq!(
         demo::songs()
             .iter()
             .filter(|demo| !demo.is_full_song())
             .count(),
-        1,
-        "one single-machine sketch still uses the sketch render path"
+        0,
+        "every demo is now a full-rack arranged song"
     );
     // A demo's three takes are rendered once per sketch and every take assertion reads them: the
     // pattern/bar shape, the per-bar audibility (a drum machine with no decoded kit is sixteen voices
@@ -1251,6 +1251,152 @@ fn acid_jazz_renders_full_length_audible_bars_without_clipping() {
         }
     }
     assert_eq!(occupied, 112, "Acid Jazz's form places a clip in every bar");
+    assert!(
+        acid_core::analysis::rms(&rendered.samples) > demo_render::AUDIBLE_RMS,
+        "the arranged take is not silent"
+    );
+}
+
+#[test]
+fn fast_acid_loads_as_a_six_machine_trance_song() {
+    let demo = demo::songs()
+        .into_iter()
+        .nth(6)
+        .expect("Fast Acid is the seventh demo");
+    assert_eq!(demo.name, "Fast Acid");
+    assert!(demo.is_full_song(), "Fast Acid is a full song");
+
+    let mut rack = Rack::from_saved(&persist::SavedState::default());
+    demo.load_into(&mut rack);
+
+    assert_eq!(rack.tempo_bpm(), 152.0);
+    assert_eq!(
+        rack.song_runtime().source(),
+        PlaybackSource::Song,
+        "loading the full-song demo selects the timeline source"
+    );
+    let kinds: Vec<DeviceKind> = rack.devices().iter().map(|device| device.kind()).collect();
+    assert_eq!(
+        kinds,
+        vec![
+            DeviceKind::Acid,
+            DeviceKind::Acid,
+            DeviceKind::Drums,
+            DeviceKind::Texzy,
+            DeviceKind::Junior,
+            DeviceKind::Ceazy,
+        ],
+        "the whole six-machine rack came back"
+    );
+    let names: Vec<&str> = rack
+        .devices()
+        .iter()
+        .map(|device| device.name.as_str())
+        .collect();
+    assert_eq!(
+        names,
+        vec![
+            "FAST ACID",
+            "FAST COUNTER",
+            "FAST DRUMS",
+            "TRANCE STABS",
+            "TRANCE PAD",
+            "TRANCE ORGAN",
+        ]
+    );
+    assert_eq!(
+        rack.arrangement().tracks.len(),
+        6,
+        "six timeline lanes came back"
+    );
+    assert_eq!(rack.arrangement().end_bar(), 160);
+    assert!(
+        !rack.arrangement().rack_automation.is_empty(),
+        "rack automation came back"
+    );
+    assert!(
+        rack.arrangement()
+            .tracks
+            .iter()
+            .all(|track| !track.automation.is_empty()),
+        "every device lane keeps its automation"
+    );
+    for (device, slot, what) in [
+        (0usize, 8usize, "the first acid clip envelope"),
+        (1, 8, "the counter acid clip envelope"),
+        (2, 0, "the drums clip envelope"),
+        (3, 0, "the stabs clip envelope"),
+        (4, 0, "the pad clip envelope"),
+        (5, 0, "the organ clip envelope"),
+    ] {
+        assert!(
+            !rack.devices()[device].clip_envelopes(slot).is_empty(),
+            "{what} came back"
+        );
+    }
+
+    let mut drum_rack = Rack::from_saved(&persist::SavedState::default());
+    drum_rack.add(DeviceKind::Drums).expect("room for drums");
+    drum_rack.select(1);
+    drum_rack.set_tempo_bpm(130.0);
+    assert_eq!(demo::load_drum_bank(&mut drum_rack, 6), Some("Fast Acid"));
+    assert_eq!(drum_rack.tempo_bpm(), 130.0, "a drum bank keeps the tempo");
+    assert_eq!(*drum_rack.device().bank.get(0), demo.drums[0]);
+}
+
+#[test]
+fn fast_acid_renders_full_length_audible_bars_without_clipping() {
+    let demo = demo::songs()
+        .into_iter()
+        .find(|demo| demo.name == "Fast Acid")
+        .expect("Fast Acid is the seventh demo");
+    assert!(demo.is_full_song(), "Fast Acid is an arranged song");
+    let bars = demo.state.arrangement.end_bar() as usize;
+    assert_eq!(bars, 160, "Fast Acid is a 160-bar song");
+    let rendered = demo_render::render_song(&demo);
+
+    assert!(
+        (rendered.seconds() - 252.6).abs() < 1.0,
+        "Fast Acid renders {:.1} s, not about 4:13",
+        rendered.seconds()
+    );
+    assert_eq!(rendered.per_pattern.len(), 160);
+    assert_eq!(
+        rendered.samples.len(),
+        demo_render::bar_samples(demo.state.bpm) * 160,
+        "one whole bar per arrangement bar at the song's tempo"
+    );
+    assert!(
+        rendered.samples.iter().all(|sample| sample.is_finite()),
+        "the arranged take must not hold NaN or infinity"
+    );
+    let peak = acid_core::analysis::peak(&rendered.samples);
+    assert!(
+        peak < acid_core::limiter::CEILING,
+        "the arranged take peaks at {peak:.3}, above the master limiter ceiling {:.3}",
+        acid_core::limiter::CEILING
+    );
+
+    let mut occupied = 0;
+    for bar in 0..bars {
+        let has_placement = demo.state.arrangement.tracks.iter().any(|track| {
+            track.placements.iter().any(|placement| {
+                placement.start_bar as usize <= bar && bar < placement.end_bar() as usize
+            })
+        });
+        let levels = &rendered.per_pattern[bar];
+        if has_placement {
+            occupied += 1;
+            assert!(
+                levels.rms > demo_render::AUDIBLE_RMS && levels.peak < acid_core::limiter::CEILING,
+                "bar {} of Fast Acid is silent or at the limiter ceiling (rms {:.5}, peak {:.3})",
+                bar + 1,
+                levels.rms,
+                levels.peak
+            );
+        }
+    }
+    assert_eq!(occupied, 160, "Fast Acid's form places a clip in every bar");
     assert!(
         acid_core::analysis::rms(&rendered.samples) > demo_render::AUDIBLE_RMS,
         "the arranged take is not silent"
