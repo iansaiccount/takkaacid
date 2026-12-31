@@ -18,7 +18,7 @@ Drag a clip to move it. Drag its right edge to repeat or shorten it; a placement
 
 ## Playing from the timeline
 
-The **source** key chooses what `PLAY` runs: `PATTERN` plays each device's selected bank pattern as before, and `SONG` plays the arrangement lane by lane. The source change stops the transport. In `SONG` source the transport starts at the song playhead, `PAUSE` keeps it, and `STOP` stops in place — `PLAY` carries on from the playhead it kept. A second `STOP` while already stopped rewinds the song playhead to the loop start when `LOOP` is on, or to the song start when it is off.
+The **source** key chooses what `PLAY` runs: `PATTERN` plays each device's selected bank pattern as before, and `SONG` plays the arrangement lane by lane. The source change stops the transport. In `SONG` source the transport starts at the song playhead, `PAUSE` keeps it, and `STOP` stops in place — `PLAY` carries on from the playhead it kept. A second `STOP` while already stopped rewinds the song playhead to the loop start when `LOOP` is on, or to the song start when it is off; if that lands on the loop start, a third `STOP` returns to the timeline start.
 
 Click the **ruler** to move the playhead to that bar. The loop region is set by dragging the two visible loop handles on the ruler — one for its start and one for its end — and turning `LOOP` on makes that region loop while `SONG` plays; without it, the song plays to the last clip and stops.
 

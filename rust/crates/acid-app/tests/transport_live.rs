@@ -625,6 +625,20 @@ fn stop_keeps_the_song_playhead_and_a_second_stop_rewinds_to_the_loop_start() {
         2 * u64::from(acid_app::arrangement::TICKS_PER_BAR),
         "second stop returns to loop_in when LOOP is on"
     );
+    assert!(
+        transport::stop(&mut rack),
+        "third stop rewinds to the timeline start"
+    );
+    assert_eq!(
+        runtime.playhead_tick(),
+        0,
+        "third stop returns to the start of the timeline"
+    );
+    assert!(
+        !transport::stop(&mut rack),
+        "further stops at the timeline start move nothing"
+    );
+    assert_eq!(runtime.playhead_tick(), 0);
 }
 
 #[test]

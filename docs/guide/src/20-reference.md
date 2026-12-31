@@ -226,7 +226,7 @@ read-only, like the `TR` transpose well.
 **The deck's PANIC key** has a warning triangle and exclamation mark and stops every machine, drops held/queued notes, clears
 effect tails and sets the transport to stopped immediately; nothing needs dismissing and Play starts a clean bar. `STOP`
 stops in place, and a second `STOP` while already stopped rewinds the song playhead to the loop start when `LOOP` is on, or
-to the song start when it is off. `BACK`, `FWD` and `RECORD` are wired keys: they step the song playhead by a bar and arm or
+to the song start when it is off; a third `STOP` returns from the loop start to the timeline start. `BACK`, `FWD` and `RECORD` are wired keys: they step the song playhead by a bar and arm or
 end a record pass.
 | `,` | step the song playhead back a bar |
 | `.` | step the song playhead forward a bar |

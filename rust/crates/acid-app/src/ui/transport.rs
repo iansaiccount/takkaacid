@@ -78,8 +78,8 @@ pub fn pause(rack: &mut crate::device::Rack) -> bool {
     rack.set_transport(crate::device::Transport::Paused)
 }
 
-/// Stop the clock in place; a second press while already stopped rewinds SONG to the loop start when LOOP is on, else bar
-/// zero. Answers whether it rewound.
+/// Stop the clock in place; a second press while already stopped rewinds SONG to the loop start when LOOP is on (else bar
+/// zero), and a third press once at the loop start returns to the timeline start. Answers whether the playhead moved.
 ///
 /// **The one place a `STOP` writes.** The deck key, the row's STOP key and MIDI `STOP` all arrive here, so the panel and a
 /// learned pad cannot disagree about what one press means. Pattern source has no song playhead to rewind, so a second
@@ -91,12 +91,23 @@ pub fn stop(rack: &mut crate::device::Rack) -> bool {
     }
     let runtime = rack.song_runtime_arc();
     if runtime.source() == crate::song::PlaybackSource::Song {
-        let tick = u64::from(runtime.compiled_snapshot().start_bar())
-            * u64::from(crate::arrangement::TICKS_PER_BAR);
+        let compiled = runtime.compiled_snapshot();
+        let bar = runtime.playhead_tick() / u64::from(crate::arrangement::TICKS_PER_BAR);
+        let target_bar = if compiled.loop_on && compiled.loop_in > 0 {
+            if bar == u64::from(compiled.loop_in) || bar == 0 {
+                0
+            } else {
+                compiled.loop_in
+            }
+        } else {
+            0
+        };
+        let tick = u64::from(target_bar) * u64::from(crate::arrangement::TICKS_PER_BAR);
+        let moved = runtime.playhead_tick() != tick;
         runtime.request_seek(tick);
         runtime.publish_playhead(tick);
         runtime.set_finished(false);
-        return true;
+        return moved;
     }
     false
 }

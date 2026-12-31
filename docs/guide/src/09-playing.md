@@ -3,7 +3,8 @@
 ![The transport](img/transport.png)
 
 **`PLAY`** starts the line, **`PAUSE`** stops the clock and keeps the bar, and **`STOP`** stops in place — a second `STOP`
-while already stopped rewinds the song playhead to the loop start when `LOOP` is on, or to the song start when it is off. The space bar
+while already stopped rewinds the song playhead to the loop start when `LOOP` is on, or to the song start when it is off;
+a third `STOP` returns from the loop start to the timeline start. The space bar
 plays and pauses. The deck says what is happening rather than what happened last: `PLAY` is lit while the line runs, `PAUSE`
 while it is paused. **`PANIC`** is the danger key beside them: it stops every machine immediately, cuts all sound including
 held notes and effect tails, and leaves the transport stopped so the next `PLAY` starts a clean bar.
@@ -57,7 +58,7 @@ A stopped line lights no position: the row shows which steps carry notes and not
 line — says `NOTHING TO PAUSE` in the strip rather than doing nothing at all. `STOP` stops in place too: in `PATTERN` source
 the next play still starts the bar from step 1, with the clock on the downbeat, while in `SONG` source `PLAY` carries on from
 the song playhead it kept. A second `STOP` while already stopped rewinds the song playhead to the loop start when `LOOP` is
-on, or to the song start when it is off; pattern source has no song playhead to rewind. Nothing is quantised: your
+on, or to the song start when it is off, and a third `STOP` returns from the loop start to the timeline start; pattern source has no song playhead to rewind. Nothing is quantised: your
 presses land when you press them.
 
 The pattern itself is untouched by any of this. The transport is performance, not part of the file: playing, pausing and
