@@ -613,7 +613,26 @@ git commit -m "docs(guide): document the fifteen factory drum kits"
   script does not fetch or write them; the native section's provenance rows and `self-authored`
   wording are the only credit. Gates from `rust/` all green: nextest 3431 passed / 1 skipped, clippy
   clean, `cargo fmt --check` clean. Committed as `feat(kits): add self-authored Oddity native factory kit`.
-- Task 4 — pending.
+- Task 4 — done. `src/kits.rs` compiles all fifteen factory kits in lexicographic order (`606`, `707`, `727`, `808`,
+  `909`, `Acoustic`, `African`, `Bahia`, `Darbuka`, `LinnDrum`, `Oddity`, `RX5`, `Samba`, `Synth Perc`, `Vox`), each with
+  all sixteen voices, `CHH`/`OHH` in group 1 and the rest group 0; the existing `808`, `909` and `Acoustic` entries are
+  byte-for-byte unchanged and `808` remains the default. New kits are intent-shaped (roughly 70–600 ms decays; `Vox`
+  uses `decay_ms: 3000.0` and `cutoff: 1.0` on every voice so phrases up to 3.0 s sustain). `tests/kits.rs` now pins:
+  `factory_kits` matches `factory_names()` exactly and in sorted order, `len >= 10`, every voice non-empty/finite/peak
+  > 0.05, `Vox` voices ≤ 3.0 s and every other factory voice ≤ 0.6 s; the budget test `the_factory_kits_fit_in_the_twenty_mib_budget`
+  asserts 8 MiB < `factory_sample_bytes()` ≤ 20 MiB and compares bytes to `44 * voices + decoded * 2` using
+  `factory_kits(44_100.0).len() * Drum::ALL.len()` voices (measured 12,117,132 bytes, ~11.56 MiB); the new
+  `the_credits_page_names_every_factory_kit_and_collection` matches each kit's credits heading case-insensitively and
+  checks `MckSamplePacks`, `BushDrum`, `Karoryfer Gogodze Phu Vol I`, `Roda CT pack` and `self-authored`;
+  `the_native_oddity_wavs_match_the_generator` is kept. Renamed:
+  `factory_kits_are_three_kits_of_sixteen_audible_voices` →
+  `factory_kits_are_the_factory_catalogue_of_sixteen_audible_voices`;
+  `the_three_kits_fit_in_the_binary_the_spec_budgeted` → `the_factory_kits_fit_in_the_twenty_mib_budget`.
+  `src/ui/kits.rs` comments and its layout unit test now derive from `factory_names()` (no hardcoded `3`), and stale
+  "three kits"/"factory three" comments in `src/kits.rs`, `persist.rs` and `tests/kits_live.rs` are updated. No kick failed
+  the ≥ 10% above-200 Hz bar, so no source substitution or `refresh.py` change was needed. Gates from `rust/` all green:
+  nextest 3432 passed / 1 skipped, clippy clean, `cargo fmt --check` clean. Committed as
+  `feat(kits): ship fifteen factory kits in the drum catalogue`.
 - Task 5 — pending.
 - Review — pending read-only PR reviewer against this plan, the design, and the branch diff; findings applied by the
   executor and recorded here before the PR.

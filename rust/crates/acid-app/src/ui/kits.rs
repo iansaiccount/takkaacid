@@ -1,4 +1,4 @@
-//! The kit browser: the three kits that ship, then the player's own, drawn over the panel as the banks card's sibling.
+//! The kit browser: the factory kits that ship, then the player's own, drawn over the panel as the banks card's sibling.
 //!
 //! It is also the one seam a kit edit goes through — [`edit`]. A drum dial is published clone-on-write, several times a
 //! second while a hand is turning it, and a factory kit is compiled into the binary and cannot be edited at all. So "editing
@@ -27,7 +27,7 @@ use acid_core::drums::Kit;
 pub struct Kits {
     /// Whether the browser is showing.
     pub open: bool,
-    /// Every kit on offer, the factory three first. `main` reads it; the panel only lists it.
+    /// Every kit on offer, the factory kits first. `main` reads it; the panel only lists it.
     pub names: Vec<String>,
     /// Set when the list needs reading again — a copy was just named, so the list has a kit it did not have.
     pub refresh: bool,
@@ -425,34 +425,39 @@ mod tests {
         Rect::from_min_size(egui::Pos2::ZERO, theme::DESIGN_SIZE)
     }
 
-    fn names(list: &[&str]) -> Vec<String> {
-        list.iter().map(|name| (*name).to_string()).collect()
-    }
-
     #[test]
     fn each_caption_sits_above_its_own_rows_and_never_on_one() {
-        // A first run: the three that ship and nothing of the player's. `MY KITS` still gets a caption, and it belongs
-        // under the last factory row — the browser first shipped with that caption measured straight after `FACTORY`,
-        // which drew it across `808` and made the card read as if the two lists overlapped.
-        let layout = rows(panel(), 1.0, &names(&["808", "909", "Acoustic"]));
-        assert_eq!(layout.factory.len(), 3);
+        // A first run: every factory kit that ships and nothing of the player's. `MY KITS` still gets a caption, and it
+        // belongs under the last factory row — the browser first shipped with that caption measured straight after
+        // `FACTORY`, which drew it across `808` and made the card read as if the two lists overlapped.
+        let factory = crate::kits::factory_names();
+        let mut list: Vec<String> = factory.iter().map(|name| (*name).to_string()).collect();
+        let layout = rows(panel(), 1.0, &list);
+        assert_eq!(
+            layout.factory.len(),
+            factory.len(),
+            "every factory kit is laid out on the card"
+        );
         assert!(layout.mine.is_empty());
         assert!(layout.factory_heading.bottom() <= layout.factory[0].top());
         for pair in layout.factory.windows(2) {
             assert!(pair[0].bottom() <= pair[1].top(), "factory rows overlap");
         }
+        let last_factory = *layout.factory.last().unwrap();
         assert!(
-            layout.mine_heading.top() >= layout.factory[2].bottom(),
+            layout.mine_heading.top() >= last_factory.bottom(),
             "the MY KITS caption is drawn over the factory rows: {:?} vs {:?}",
             layout.mine_heading,
-            layout.factory[2]
+            last_factory
         );
 
         // With a kit of the player's, the caption moves to just above their first row, below the factory ones.
-        let layout = rows(panel(), 1.0, &names(&["808", "909", "Acoustic", "My kit"]));
+        list.push("My kit".to_string());
+        let layout = rows(panel(), 1.0, &list);
         assert_eq!(layout.mine.len(), 1);
         assert!(layout.mine_heading.bottom() <= layout.mine[0].top());
-        assert!(layout.mine_heading.top() >= layout.factory[2].bottom());
+        let last_factory = *layout.factory.last().unwrap();
+        assert!(layout.mine_heading.top() >= last_factory.bottom());
     }
 
     #[test]

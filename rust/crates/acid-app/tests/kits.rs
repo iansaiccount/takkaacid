@@ -652,7 +652,7 @@ fn a_kit_may_not_take_a_factory_kits_name() {
     // "the default kit", so a folder called `Init` would load, play, and be forgotten on the next save.
     let default = acid_core::drums::DEFAULT_KIT_NAME;
     assert_eq!(default, "Init");
-    assert!(!is_factory(default), "it is not one of the three");
+    assert!(!is_factory(default), "it is not one of the factory kits");
     let mut kit = test_kit();
     kit.name = default.to_string();
     assert!(
@@ -695,7 +695,7 @@ fn kit_names_lists_the_factory_kits_then_the_players_own() {
     expected.push("Zebra".to_string());
     assert_eq!(kit_names(&absent), expected);
     // What the list is made of, asked of the function rather than of the list this test built: two blocks, each sorted, the
-    // factory three first, and no name twice — a player's folder that shadowed a factory name would be a duplicate here.
+    // factory kits first, and no name twice — a player's folder that shadowed a factory name would be a duplicate here.
     let names = kit_names(&absent);
     let (factory_block, player_block) = names.split_at(factory_names().len());
     let mut sorted_factory = factory_block.to_vec();
@@ -718,20 +718,32 @@ fn kit_names_lists_the_factory_kits_then_the_players_own() {
 }
 
 #[test]
-fn factory_kits_are_three_kits_of_sixteen_audible_voices() {
+fn factory_kits_are_the_factory_catalogue_of_sixteen_audible_voices() {
     let rate = 48_000.0;
     let kits = factory_kits(rate);
-    assert_eq!(kits.len(), 3, "three kits ship");
+    let names = factory_names();
+    assert_eq!(
+        kits.len(),
+        names.len(),
+        "every factory name has a compiled-in kit"
+    );
+    assert!(kits.len() >= 10, "the expanded catalogue ships many kits");
+    let mut sorted = names.clone();
+    sorted.sort();
+    assert_eq!(
+        names, sorted,
+        "the factory catalogue is listed in lexicographic name order"
+    );
     // The kit a session with no kit name plays, pinned: `SavedState::kit: None` means this one, so reordering `FACTORY`
     // would move the default for every new session and for every file written before the drum machine.
     assert_eq!(
         default_name(),
         "808",
-        "the default kit is the first that ships, and it is called 808"
+        "the default kit is the one that ships, and it is called 808"
     );
     assert_eq!(
         kits.iter().map(|kit| kit.name.clone()).collect::<Vec<_>>(),
-        factory_names()
+        names
             .iter()
             .map(|name| name.to_string())
             .collect::<Vec<_>>(),
@@ -740,6 +752,8 @@ fn factory_kits_are_three_kits_of_sixteen_audible_voices() {
 
     for kit in &kits {
         assert_eq!(kit.voices.len(), Drum::ALL.len());
+        // `Vox` carries phrases up to 3.0 s; every other factory voice is a one-shot of at most 0.6 s.
+        let ceiling = if kit.name == "Vox" { 3.0 } else { 0.6 };
         for drum in Drum::ALL {
             let voice = &kit.voices[drum.index()];
             assert!(
@@ -758,8 +772,8 @@ fn factory_kits_are_three_kits_of_sixteen_audible_voices() {
                 kit.name
             );
             assert!(
-                voice.sample.len() <= (0.6 * rate) as usize + 1,
-                "{}: {drum:?} is {} samples, longer than the spec's 0.6 s",
+                voice.sample.len() <= (ceiling * rate) as usize + 1,
+                "{}: {drum:?} is {} samples, longer than the {ceiling} s ceiling",
                 kit.name,
                 voice.sample.len()
             );
@@ -799,7 +813,8 @@ fn every_factory_kick_is_audible_above_the_sub_bass() {
     // A kick's fundamental sits below what a laptop, a monitor and a phone can move, so what a player hears of one is its
     // attack and the top of its body. This is the defect it pins: the `808`'s kick was a 40 Hz sine with only 5.4% of its
     // RMS above 200 Hz, so on anything smaller than a subwoofer it was silent — reported as "the sample is missing". The
-    // three kicks measure 5.4% before this round, 17.6% (the 909's) and 23.2% (the acoustic), and 21.0% after it.
+    // three original kicks measure 5.4% (the 808's), 17.6% (the 909's) and 23.2% (the acoustic), and 21.0% after it;
+    // every kit in the expanded catalogue must clear the same bar.
     let rate = 48_000.0;
     for kit in factory_kits(rate) {
         let kick = &kit.voices[Drum::Kick.index()].sample;
@@ -918,23 +933,24 @@ fn a_players_kit_that_decoded_to_nothing_is_not_filled() {
 }
 
 #[test]
-fn the_three_kits_fit_in_the_binary_the_spec_budgeted() {
-    // `include_bytes!` puts every WAV in the app, so the spec's "about 2 MB for three kits" is a budget a build can break
-    // silently. This is the number the binary grows by, not the decoded size: forty-eight voices at 0.6 s and 48 kHz decode
-    // to about 5 MB of `f32` while the app runs, which is the price of playing them without resampling per block.
+fn the_factory_kits_fit_in_the_twenty_mib_budget() {
+    // `include_bytes!` puts every WAV in the app, so the compiled-in total is a budget a build can break silently. This is
+    // the number the binary grows by, not the decoded size: the decoded `f32` samples cost more while the app runs, which
+    // is the price of playing them without resampling per block.
     let bytes = factory_sample_bytes();
     assert!(
-        bytes <= 5 * 1024 * 1024 / 2,
-        "the three kits ship {bytes} bytes of WAV, past the spec's ~2 MB"
+        bytes <= 20 * 1024 * 1024,
+        "the factory kits ship {bytes} bytes of WAV, past the 20 MiB budget"
     );
     assert!(
-        bytes > 1024 * 1024,
-        "the three kits ship only {bytes} bytes, which is not forty-eight samples"
+        bytes > 8 * 1024 * 1024,
+        "the factory kits ship only {bytes} bytes, fewer than the expanded catalogue's samples"
     );
 
     // And every file is the shape the spec asked for — 16-bit mono at its own rate, 44.1 kHz. A header is 44 bytes and a
     // sample is two, so the bytes on disk and the samples decoded at 44.1 kHz are the same fact told twice; a stereo or
     // 24-bit file would break this line and nothing else would notice, because the byte *total* happens to match.
+    let voices = factory_kits(44_100.0).len() * Drum::ALL.len();
     let decoded: usize = factory_kits(44_100.0)
         .iter()
         .flat_map(|kit| kit.voices.iter())
@@ -942,10 +958,45 @@ fn the_three_kits_fit_in_the_binary_the_spec_budgeted() {
         .sum();
     assert_eq!(
         bytes,
-        44 * 48 + decoded * 2,
+        44 * voices + decoded * 2,
         "{decoded} samples at 16-bit mono is {} bytes of PCM; the kits ship {bytes}",
         decoded * 2
     );
+}
+
+#[test]
+fn the_credits_page_names_every_factory_kit_and_collection() {
+    // The kit catalogue and the credits page are generated from the same tables: a kit compiled into the binary without a
+    // section here would ship with no provenance a player can read.
+    let credits =
+        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/kits/CREDITS.md")).unwrap();
+    let sections: Vec<String> = credits
+        .lines()
+        .filter_map(|line| {
+            line.strip_prefix("## `")?
+                .strip_suffix('`')
+                .map(|name| name.to_ascii_lowercase())
+        })
+        .collect();
+    for name in factory_names() {
+        let folder = name.to_ascii_lowercase();
+        assert!(
+            sections.contains(&folder),
+            "CREDITS.md has no `## `{folder}`` section for {name}"
+        );
+    }
+    for collection in [
+        "MckSamplePacks",
+        "BushDrum",
+        "Karoryfer Gogodze Phu Vol I",
+        "Roda CT pack",
+        "self-authored",
+    ] {
+        assert!(
+            credits.contains(collection),
+            "CREDITS.md missing {collection}"
+        );
+    }
 }
 
 #[test]
