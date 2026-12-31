@@ -41,7 +41,19 @@ Every WAV in this folder is **CC0 (public domain dedication)**. Nothing here is 
 
 > Published under the terms of Creative Commons CC0 public domain dedication: https://creativecommons.org/publicdomain/zero/1.0/
 
-Collections that are not used here but belong to the allowed set are listed in `refresh.py` (`producerspace`, `karoryfer`) and appear once a bank draws on them.
+### Producer Space
+
+- **Source:** <https://producerspace.com/license>
+- **Licence:** CC0 (Producer Space)
+
+> All Producer Space samples are released to the public domain under the Creative Commons CC0 1.0 Universal (Public Domain Dedication).
+
+### Karoryfer 272 Merry Orks
+
+- **Source:** <https://github.com/sfzinstruments/karoryfer.272-merry-orks>
+- **Licence:** CC0 (Karoryfer 272 Merry Orks)
+
+> All our free sample libraries are under a Creative Commons Zero license. Older downloads may include a less permissive license, but we changed that and now they are all CC0. Only Marie Ork has a different license.
 
 ## What was done to the drum kits
 
@@ -118,7 +130,7 @@ A drum machine kit, brighter and tighter than `808`. The kick, snare, hats and c
 
 ## The sampler's pool
 
-The sampler is a pitched machine: each file is one note of one instrument, and a patch maps several of them across the keyboard. 27 instruments and 57 recordings — `organ`, `strings`, `flute`, `marimba`, `rhodes`, `koto`, `bass`, `glass`, `piano`, `upright`, `nylon`, `steel`, `harp`, `harpsichord`, `harmonica`, `ocarina`, `sax`, `ukulele`, `hang`, `clavisynth`, `synth`, `acid`, `square`, `choir`, `bell`, `fifths`, `kit` — and every pool name begins with its own instrument prefix.
+The sampler is a pitched machine: each file is one note of one instrument, and a patch maps several of them across the keyboard. 28 instruments and 71 recordings — `organ`, `strings`, `flute`, `marimba`, `rhodes`, `koto`, `bass`, `glass`, `piano`, `upright`, `nylon`, `steel`, `harp`, `harpsichord`, `harmonica`, `ocarina`, `sax`, `ukulele`, `hang`, `clavisynth`, `synth`, `acid`, `square`, `choir`, `bell`, `fifths`, `kit`, `vox` — and every pool name begins with its own instrument prefix.
 
 **A recording's root is measured from the file, not read off its name.** The libraries number their octaves differently — a VCSL `C4` is a piano's `C5` — and a wine glass sits 20 cents off equal temperament. A zone whose root is a semitone out is a machine out of tune in every key it answers, so `refresh.py` writes each root from a measurement of the recording and refuses one that does not repeat there, and the app's own tests refuse the same. An unpitched one-shot has no repeat to check: its root is only the key where it plays at natural speed.
 
@@ -181,6 +193,20 @@ The sampler is a pitched machine: each file is one note of one instrument, and a
 | `samples/kit-snare.wav` | `kit-snare` | synth drum machine snare | C2 (65.41 Hz) | 0.22 s | no | no | <https://raw.githubusercontent.com/freepats/synthesizer-percussion/main/samples/Snare09.flac> | CC0 (FreePats) |
 | `samples/kit-hat.wav` | `kit-hat` | synth drum machine closed hi-hat | C4 (261.63 Hz) | 0.18 s | no | no | <https://raw.githubusercontent.com/freepats/synthesizer-percussion/main/samples/ClosedHiHat01-01.flac> | CC0 (FreePats) |
 | `samples/kit-clap.wav` | `kit-clap` | synth drum machine hand clap | C6 (1046.50 Hz) | 0.50 s | no | no | <https://raw.githubusercontent.com/freepats/synthesizer-percussion/main/samples/Clap01.flac> | CC0 (FreePats) |
+| `samples/choir-aah.wav` | `choir-aah` | choir aah pad, sustained | D#5 (622.25 Hz) | 1.45 s | yes | yes | <https://raw.githubusercontent.com/smpldsnds/sonic-pi-samples/main/samples/ambi_choir.ogg> | CC0 (Sonic Pi's sample set) |
+| `samples/choir-ooh.wav` | `choir-ooh` | sung house choir ooh, sustained | C#5 (554.37 Hz) | 2.50 s | yes | yes | <https://archive.org/download/producer-space-cc0-sample-library/Producer%20Space/Packs/Soulful%20House%20Vocals/SHV%20-%20Ab%20minor%20-%20124%20BPM%20-%20Ooh%201.wav> | CC0 (Producer Space) |
+| `samples/vox-pad.wav` | `vox-pad` | sustained vowel pad | B4 (493.88 Hz) | 0.80 s | yes | yes | <https://raw.githubusercontent.com/sfzinstruments/karoryfer.272-merry-orks/master/samples/vowels/ea_from_meat_rr1.wav> | CC0 (Karoryfer 272 Merry Orks) |
+| `samples/vox-stab.wav` | `vox-stab` | short sung ah vowel stab | C4 (261.63 Hz) | 0.20 s | no | no | <https://archive.org/download/producer-space-cc0-sample-library/Producer%20Space/Packs/Vocal%20Percussion%20FX/VPFX%20-%20Ah%201.wav> | CC0 (Producer Space) |
+| `samples/vox-diva.wav` | `vox-diva` | sung house diva hey stab | E4 (329.63 Hz) | 0.45 s | no | yes | <https://archive.org/download/producer-space-cc0-sample-library/Producer%20Space/Packs/Soulful%20House%20Vocals/SHV%20-%20Ab%20minor%20-%20124%20BPM%20-%20Hey.wav> | CC0 (Producer Space) |
+| `samples/vox-house.wav` | `vox-house` | sung house vocal phrase | G4 (392.00 Hz) | 0.60 s | no | yes | <https://archive.org/download/producer-space-cc0-sample-library/Producer%20Space/Packs/Soulful%20House%20Vocals/SHV%20-%20Ab%20minor%20-%20124%20BPM%20-%20Come%20On.wav> | CC0 (Producer Space) |
+| `samples/vox-trance.wav` | `vox-trance` | sung trance vocal phrase | G#3 (207.65 Hz) | 2.79 s | no | yes | <https://archive.org/download/producer-space-cc0-sample-library/Producer%20Space/Packs/Euphoric%20Trance%20Vocals/Phrases/ETV%20Phrase%20-%20008%20-%20Remember%20-%20136%20BPM%20-%20Eb%20minor.wav> | CC0 (Producer Space) |
+| `samples/vox-adlib.wav` | `vox-adlib` | sung trance ad-lib | C#4 (269.42 Hz) | 0.90 s | no | yes | <https://archive.org/download/producer-space-cc0-sample-library/Producer%20Space/Packs/Euphoric%20Trance%20Vocals/Ad-Libs/ETV%20Adlib%20-%20001%20-%20136%20BPM%20-%20Eb%20minor.wav> | CC0 (Producer Space) |
+| `samples/vox-whisper.wav` | `vox-whisper` | whispered word, unpitched | A4 (440.00 Hz) | 1.49 s | no | no | <https://archive.org/download/producer-space-cc0-sample-library/Producer%20Space/Packs/Provocative%20Whispers/PW%20-%20Sweet.wav> | CC0 (Producer Space) |
+| `samples/vox-perc.wav` | `vox-perc` | beatbox kickdrum, unpitched | C3 (130.81 Hz) | 0.25 s | no | no | <https://archive.org/download/producer-space-cc0-sample-library/Producer%20Space/Packs/Vocal%20Percussion%20FX/VPFX%20-%20Kick%205.wav> | CC0 (Producer Space) |
+| `samples/vox-breath.wav` | `vox-breath` | inhaled breath, unpitched | C4 (261.63 Hz) | 0.50 s | no | no | <https://raw.githubusercontent.com/sfzinstruments/karoryfer.272-merry-orks/master/samples/misc/inhale_rr1.wav> | CC0 (Karoryfer 272 Merry Orks) |
+| `samples/vox-growl.wav` | `vox-growl` | growled vowel as in car | G4 (392.00 Hz) | 1.70 s | no | yes | <https://raw.githubusercontent.com/sfzinstruments/karoryfer.272-merry-orks/master/samples/vowels/a_from_car_rr1.wav> | CC0 (Karoryfer 272 Merry Orks) |
+| `samples/vox-spoken.wav` | `vox-spoken` | spoken quote, unpitched | C4 (261.63 Hz) | 3.00 s | no | no | <https://archive.org/download/producer-space-cc0-sample-library/Producer%20Space/Packs/Spoken%20Quotes/SQ%20-%20Change%20the%20World.wav> | CC0 (Producer Space) |
+| `samples/vox-robot.wav` | `vox-robot` | computer voice warning, unpitched | C4 (261.63 Hz) | 0.56 s | no | no | <https://archive.org/download/producer-space-cc0-sample-library/Producer%20Space/Packs/Computer%20World/CW%20-%20Warning.wav> | CC0 (Producer Space) |
 
 ## What was done to them
 

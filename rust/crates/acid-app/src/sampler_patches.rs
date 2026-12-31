@@ -44,7 +44,7 @@ pub struct PoolEntry {
 /// `tests/sampler_patches.rs` proves the half of that a test can prove — the file repeats at the root its zones play it at, so a
 /// fifth or a third out fails — and the octave itself is an ear's: a recording with a weak fundamental repeats an octave down
 /// just as well, which is what `EAR_TESTING.md`'s first sampler item is for. `kits/refresh.py` is what measured it.
-pub const POOL: [PoolEntry; 57] = [
+pub const POOL: [PoolEntry; 71] = [
     PoolEntry {
         name: "organ-low",
         bytes: include_bytes!("../kits/samples/organ-low.wav"),
@@ -328,6 +328,76 @@ pub const POOL: [PoolEntry; 57] = [
     PoolEntry {
         name: "kit-clap",
         bytes: include_bytes!("../kits/samples/kit-clap.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "choir-aah",
+        bytes: include_bytes!("../kits/samples/choir-aah.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "choir-ooh",
+        bytes: include_bytes!("../kits/samples/choir-ooh.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "vox-pad",
+        bytes: include_bytes!("../kits/samples/vox-pad.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "vox-stab",
+        bytes: include_bytes!("../kits/samples/vox-stab.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "vox-diva",
+        bytes: include_bytes!("../kits/samples/vox-diva.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "vox-house",
+        bytes: include_bytes!("../kits/samples/vox-house.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "vox-trance",
+        bytes: include_bytes!("../kits/samples/vox-trance.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "vox-adlib",
+        bytes: include_bytes!("../kits/samples/vox-adlib.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "vox-whisper",
+        bytes: include_bytes!("../kits/samples/vox-whisper.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "vox-perc",
+        bytes: include_bytes!("../kits/samples/vox-perc.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "vox-breath",
+        bytes: include_bytes!("../kits/samples/vox-breath.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "vox-growl",
+        bytes: include_bytes!("../kits/samples/vox-growl.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "vox-spoken",
+        bytes: include_bytes!("../kits/samples/vox-spoken.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "vox-robot",
+        bytes: include_bytes!("../kits/samples/vox-robot.wav"),
         pitched: false,
     },
 ];

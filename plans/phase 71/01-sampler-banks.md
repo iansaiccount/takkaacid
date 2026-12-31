@@ -740,3 +740,24 @@ git commit -m "docs: document sampler banks and retake the sampler card screensh
   and asserted the Electronic bank's key/title in `tests/sampler_banks.rs`. Evidence: focused tests passed, full
   `cargo nextest run --workspace` (3363 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings` clean,
   `cargo fmt --check` clean. Commit: `feat(sampler): add Electronic bank`.
+- Task 6: added the Vocal bank. Fourteen new CC0 recordings in the pool: `choir-aah` (Sonic Pi `ambi_choir`), `choir-ooh`
+  (Producer Space Soulful House Vocals `Ooh 1`), `vox-pad` (Karoryfer 272 Merry Orks `vowels/ea_from_meat_rr1`), and
+  Producer Space `vox-stab` (`VPFX - Ah 1`), `vox-diva` (`SHV ... Hey`), `vox-house` (`SHV ... Come On`), `vox-trance`
+  (`ETV Phrase - 008 - Remember`), `vox-adlib` (`ETV Adlib - 001`), `vox-whisper` (`PW - Sweet`), `vox-perc`
+  (`VPFX - Kick 5`), `vox-spoken` (`SQ - Change the World`), `vox-robot` (`CW - Warning`, distinct from Crazy's future
+  `ACCESS DENIED`/`ROBOT SPEAK`), plus Karoryfer `vox-breath` (`misc/inhale_rr1`) and `vox-growl`
+  (`vowels/a_from_car_rr1`). `CHOIR AAH`, `CHOIR OOH` and `VOCAL PAD` loop their sustains; `VOCAL GRUNT` reuses the
+  growl recording with a tighter launch; `CHOIR SPLIT` is a 0..=75 looped choir / 76..=127 vocal-stab split (roots 622.25
+  and 698.46 Hz, both inside their zones); `VOCAL STAB`, `WHISPER`, `VOCAL PERC`, `VOX BREATH`, `SPOKEN WORD` and
+  `ROBOT VOICE` are unpitched one-shot zones with nominal roots. Roots came from `--probe` and the pitch guard: the SHV
+  `Ahh` and `All Night Long` recordings are melodic phrases and failed the middle-window root check, so they were replaced
+  by the stable `ambi_choir` aah pad and the short `Come On` stab, and `vox-diva`/`vox-house`/`vox-adlib` were trimmed to
+  their stable note (`vox-adlib` measured 269.42 Hz, 49 cents under C#4). `refresh.py` now omits its unused-collections
+  note once all seven allowed sources are drawn on, and CREDITS.md includes Producer Space and Karoryfer 272 Merry Orks
+  headings, quotes and URLs. Pool is 71 recordings, 12.78 MiB; the existing 29 WAVs stay byte-identical and two
+  `--pool-only` runs produce identical WAV hashes and CREDITS.md. Added `src/sampler_banks/vocal.rs` with the sixteen
+  exact names in order, appended `vocal`/`Vocal` to `BANKS`, added unit tests for order, looped sustains, the choir split,
+  unpitched nominal roots and the shared growl, and asserted the Vocal key/title plus Producer Space/Karoryfer credits in
+  `tests/sampler_banks.rs`. Evidence: focused pitch/sampler tests passed, full `cargo nextest run --workspace` (3368 passed,
+  1 skipped), `cargo clippy --workspace --all-targets -- -D warnings` clean, `cargo fmt --check` clean. Commit:
+  `feat(sampler): add Vocal bank`.

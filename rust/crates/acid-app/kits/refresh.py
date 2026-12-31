@@ -453,6 +453,51 @@ POOL = [
     ("kit-clap", "freepats",
      "synthesizer-percussion/samples/Clap01.flac",
      1046.50, "synth drum machine hand clap", 0.5, False, False),
+    # The Vocal bank. The choir aah comes from Sonic Pi's choir pad and the choir ooh from Producer Space's
+    # sustained house vowel; Karoryfer's 272 Merry Orks supplies the sustained vowel pad, the growl and the
+    # breath, and Producer Space's vocal packs supply the stabs, ad-libs, whispers, percussion, spoken quote
+    # and computer voice. `VOCAL GRUNT` reuses the growl row.
+    ("choir-aah", "sp", "ambi_choir",
+     622.25, "choir aah pad, sustained", 2.5, True, True),
+    ("choir-ooh", "producerspace",
+     "Packs/Soulful House Vocals/SHV - Ab minor - 124 BPM - Ooh 1.wav",
+     554.37, "sung house choir ooh, sustained", 2.5, True, True),
+    ("vox-pad", "karoryfer",
+     "samples/vowels/ea_from_meat_rr1.wav",
+     493.88, "sustained vowel pad", 0.8, True, True),
+    ("vox-stab", "producerspace",
+     "Packs/Vocal Percussion FX/VPFX - Ah 1.wav",
+     261.63, "short sung ah vowel stab", 0.3, False, False),
+    ("vox-diva", "producerspace",
+     "Packs/Soulful House Vocals/SHV - Ab minor - 124 BPM - Hey.wav",
+     329.63, "sung house diva hey stab", 0.45, False, True),
+    ("vox-house", "producerspace",
+     "Packs/Soulful House Vocals/SHV - Ab minor - 124 BPM - Come On.wav",
+     392.00, "sung house vocal phrase", 0.6, False, True),
+    ("vox-trance", "producerspace",
+     "Packs/Euphoric Trance Vocals/Phrases/ETV Phrase - 008 - Remember - 136 BPM - Eb minor.wav",
+     207.65, "sung trance vocal phrase", 2.8, False, True),
+    ("vox-adlib", "producerspace",
+     "Packs/Euphoric Trance Vocals/Ad-Libs/ETV Adlib - 001 - 136 BPM - Eb minor.wav",
+     269.42, "sung trance ad-lib", 0.9, False, True),
+    ("vox-whisper", "producerspace",
+     "Packs/Provocative Whispers/PW - Sweet.wav",
+     440.00, "whispered word, unpitched", 1.5, False, False),
+    ("vox-perc", "producerspace",
+     "Packs/Vocal Percussion FX/VPFX - Kick 5.wav",
+     130.81, "beatbox kickdrum, unpitched", 0.3, False, False),
+    ("vox-breath", "karoryfer",
+     "samples/misc/inhale_rr1.wav",
+     261.63, "inhaled breath, unpitched", 0.5, False, False),
+    ("vox-growl", "karoryfer",
+     "samples/vowels/a_from_car_rr1.wav",
+     392.00, "growled vowel as in car", 1.7, False, True),
+    ("vox-spoken", "producerspace",
+     "Packs/Spoken Quotes/SQ - Change the World.wav",
+     261.63, "spoken quote, unpitched", 3.0, False, False),
+    ("vox-robot", "producerspace",
+     "Packs/Computer World/CW - Warning.wav",
+     261.63, "computer voice warning, unpitched", 0.6, False, False),
 ]
 
 NOTES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
@@ -690,10 +735,15 @@ def credits(manifest):
             f"> {quote}",
             "",
         ]
+    used = used_collections(manifest)
+    unused = [source for source in COLLECTIONS if source not in used]
+    if unused:
+        lines += [
+            "Collections that are not used here but belong to the allowed set are listed in `refresh.py`"
+            f" ({', '.join(f'`{source}`' for source in unused)}) and appear once a bank draws on them.",
+            "",
+        ]
     lines += [
-        "Collections that are not used here but belong to the allowed set are listed in `refresh.py`"
-        " (`producerspace`, `karoryfer`) and appear once a bank draws on them.",
-        "",
         "## What was done to the drum kits",
         "",
         "Each file was decoded, folded to one channel, resampled to 44.1 kHz, trimmed to at most"

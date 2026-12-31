@@ -26,6 +26,7 @@ pub const USER_TITLE: &str = "Your Patches";
 
 pub mod acoustic;
 pub mod electronic;
+pub mod vocal;
 
 /// Every factory bank, in the order the bank selector offers them.
 pub static BANKS: &[SamplerBankSpec] = &[
@@ -43,6 +44,11 @@ pub static BANKS: &[SamplerBankSpec] = &[
         key: "electronic",
         title: "Electronic",
         patches: &electronic::PATCHES,
+    },
+    SamplerBankSpec {
+        key: "vocal",
+        title: "Vocal",
+        patches: &vocal::PATCHES,
     },
 ];
 
