@@ -894,6 +894,12 @@ fn the_save_version_is_pinned_at_fifty_nine() {
         text.find("\"switches\"").unwrap() < text.find("\"sample\"").unwrap(),
         "the sample name comes after the switches inside a slot"
     );
+    let switches = text.find("\"switches\"").unwrap();
+    let after_switches = &text[switches..];
+    assert!(
+        after_switches.find("\"mode\"").unwrap() < after_switches.find("\"sample\"").unwrap(),
+        "the mode byte sits between the switches and the sample name inside a slot"
+    );
     assert!(
         text.find("\"devices\"").unwrap() < text.find("\"global\"").unwrap(),
         "the rack's mix comes after the device list"

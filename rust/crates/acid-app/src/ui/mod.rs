@@ -274,7 +274,7 @@ pub enum EffectPageKey {
     Global { slot: usize },
 }
 
-/// One mixer effect row's page: which three of a six-knob kind's knobs are up. The remembered `kind` resets the page to 1
+/// One mixer effect row's page: which three of a nine-knob slot's knobs are up. The remembered `kind` resets the page to 1
 /// when the slot's kind changes, so a hand that left `AMP` on page 2 does not find a delay on a page it does not have.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct EffectPage {
@@ -511,7 +511,7 @@ pub struct PanelState {
     /// The sample browser: the directory it lists, the entries `main` read there, the selected row, and the file `LOAD`
     /// handed back. The card paints; `sample_browser::service` is the disk half `main` calls each frame.
     pub sample_browser: sample_browser::Browser,
-    /// The mixer effect rows' page, per slot instance: which three of a six-knob kind's two pages is up. Reset to page 1 when
+    /// The mixer effect rows' page, per slot instance: which three of a slot's nine knobs, across up to three pages, is up. Reset to page 1 when
     /// the slot's kind changes. Ephemeral view state — not saved, not learned, not a `KindSwitch`.
     pub effect_pages: BTreeMap<EffectPageKey, EffectPage>,
     /// The RE-PLAYER's sample card: whether the waveform, `START` field and keys are up. The face's sample heading opens

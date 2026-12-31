@@ -190,8 +190,8 @@ impl Column {
     }
 }
 
-/// One column of the band, for one row: the heading that names it, the three knob cells it draws (one page of a two-page
-/// kind's six), its `ON` key, the routing toggle beneath `ON` where a track effect can choose `SEND`/`INSERT`, and three spare
+/// One column of the band, for one row: the heading that names it, the three knob cells it draws (one page of a kind's
+/// nine, or fewer), its `ON` key, the routing toggle beneath `ON` where a track effect can choose `SEND`/`INSERT`, and three spare
 /// keys — the delay's `FREE` and `PING`, the compressor's `FAST`, `SC` and `1/2`, which live under the heading so the three
 /// knobs keep their width.
 pub struct ColumnRects {
@@ -470,7 +470,7 @@ fn draw_band(ui: &mut egui::Ui, state: &mut PanelState, area: Rect, scale: f32, 
                 let focus = row_focus(row, column);
                 let cell = &column_rects[row_index];
                 let scope = effect_scope(column, row, track_number);
-                // The visible three cells are one page of a slot's six knobs: a learn pick on a page-2 cell must teach the
+                // The visible three cells are one page of a slot's nine knobs: a learn pick on a page-2 cell must teach the
                 // slot knob it shows, not the cell's own position. The vocoder's row rebinds both the cells and the pad: its
                 // five dials are `MIX`/`SHIFT`/`RELEASE`/`RES`/`ATTACK` (knobs 1–5) across two pages, and its `SOURCE` key in
                 // `extras[0]` is knob 0. The robot's one-page row shows `MIX`/`SHIFT` (knobs 1–2) in cells 0–1 and its
@@ -3122,5 +3122,31 @@ mod tests {
             eq.value_text(1.0),
             format!("{:+.1} dB", acid_core::eq::MAX_DB)
         );
+    }
+
+    #[test]
+    fn mutator_cell_value_text_reads_env_sweep_signed_and_wave_by_label() {
+        let slot = crate::state::EffectSlot::new(EffectKind::Mutator);
+        let env_sweep = MutatorCell {
+            slot: &slot,
+            index: 2,
+        };
+        assert_eq!(env_sweep.value_text(0.0), "-100%");
+        assert_eq!(env_sweep.value_text(0.5), "+0%");
+        assert_eq!(env_sweep.value_text(0.65), "+30%");
+        assert_eq!(env_sweep.value_text(1.0), "+100%");
+        let wave = MutatorCell {
+            slot: &slot,
+            index: 8,
+        };
+        assert_eq!(wave.value_text(0.0), "TRI");
+        assert_eq!(wave.value_text(1.0 / 3.0), "SQR");
+        assert_eq!(wave.value_text(2.0 / 3.0), "RAMP+");
+        assert_eq!(wave.value_text(1.0), "RAMP-");
+        let cutoff = MutatorCell {
+            slot: &slot,
+            index: 0,
+        };
+        assert_eq!(cutoff.value_text(0.45), "45%");
     }
 }
