@@ -68,7 +68,8 @@ face's `DEVICE` box. A click on either opens the kit browser — the banks card'
 and `IMPORT` and `CLOSE` along the bottom ([`22-the-drum-machine`](22-the-drum-machine.md) is the drum machine itself). A
 click on a row loads that kit into the device; while the kit has edits that are not saved, the first click asks and the
 second one loads, the same two-click rule as loading over an unsaved song.
-The three that ship — `808`, `909` and `Acoustic` — are **read-only**, and every row of them says so. Their samples are
+The fifteen that ship — `606`, `707`, `727`, `808`, `909`, `Acoustic`, `African`, `Bahia`, `Darbuka`, `LinnDrum`,
+`Oddity`, `RX5`, `Samba`, `Synth Perc` and `Vox` — are **read-only**, and every row of them says so. Their samples are
 compiled into the app, so there is no folder to change. Editing a voice of one — a dial or the filter picker — copies the whole
 kit under the first free name (`808 (2)`), once, and it is the copy that is edited from then on. The copy is written when the
 session is saved, beside the name the save file keeps, so a restart comes back to the kit you made rather than to the one it
@@ -79,8 +80,8 @@ kit whose samples will not read still lands: the voices that failed are silent, 
 putting the right WAV in the folder under that name, then loading the kit again, is the whole repair.
 
 A kit is a folder holding one WAV per sampled voice and a `kit.json` that names them, so it can be copied, edited by hand and handed
-to someone else. `kits/CREDITS.md` in this repository records where every sample in the three that ship came from, and that
-they are all CC0.
+to someone else. `kits/CREDITS.md` in this repository records where every sample in the factory kits came from, and that
+they are all CC0; `Oddity` is self-authored synthesis rather than a recording.
 
 ## Removing a device
 

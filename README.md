@@ -1,7 +1,8 @@
 # takka-acid
 
 A groove box with **eleven kinds of machine**, written in Rust: a TB-303-style acid bass synth, a drum machine with
-several classic factory kits (808, 909 and Acoustic), a pitched sampler, a polyphonic sampler with a piano roll editor, two
+fifteen factory kits — classic electronic drum machines (606, 707, 727, 808, 909, LinnDrum, RX5 and Synth Perc), acoustic
+drums, African, Darbuka, Samba and Bahia percussion, a Vox vocal kit and the self-authored Oddity — a pitched sampler, a polyphonic sampler with a piano roll editor, two
 FM synths (the six-operator `FM` and the four-operator `TEXZY`), a subtractive-analog `JUNIOR` poly, the one-sample
 `RE-PLAYER`, the breakbeat `CHOPPER`, a Casio CZ-style phase-distortion `CEAZY`, and the Korg M1-style PCM workstation
 `CORGY` — a real-time audio engine and an egui panel that looks like the machine it is named after.

@@ -633,6 +633,18 @@ git commit -m "docs(guide): document the fifteen factory drum kits"
   the ≥ 10% above-200 Hz bar, so no source substitution or `refresh.py` change was needed. Gates from `rust/` all green:
   nextest 3432 passed / 1 skipped, clippy clean, `cargo fmt --check` clean. Committed as
   `feat(kits): ship fifteen factory kits in the drum catalogue`.
-- Task 5 — pending.
+- Task 5 — done. `README.md` now describes fifteen factory kits and their groupings; `docs/guide/src/22-the-drum-machine.md`
+  lists all fifteen in sorted order on **The kits** (electronic, Acoustic, African/Brazilian hand percussion, Vox up to 3.0 s,
+  self-authored Oddity), explains the generated `kits/CREDITS.md` provenance and removes every "three kits"/"three that ship"
+  claim; `19-a-devices-card.md`, `05-the-three-cards.md`, `20-reference.md` and `02-install.md` carry the same fifteen-kit
+  roster and provenance wording. `docs/guide/check.sh` pins every factory kit name on page 22, the categories, the Vox 3.0 s
+  and self-authored Oddity statements, the CC0/CREDITS provenance, and gone guards against the retired three-kit phrases.
+  Retook `docs/guide/src/img/kit-browser.png` on fresh `Xvfb :730 -screen 0 2000x1400x24` (`getdisplaygeometry` said
+  `2000 1400` before launch, window `1960x1340`) with fresh `TAKKA_ACID_DATA_DIR=/tmp/takka-guide-73`: `+` at 1898,104,
+  `DRUMS` at 980,472, kit picker at 336,1054, pointer parked at 1990,1390, `import -window` uncropped. The picture shows all
+  fifteen factory rows sorted with `- READ ONLY`, `MY KITS` empty, `NOW: 808 - READ ONLY`; `docs/guide/src/img/README.md`
+  records the retake, recipe and no crop. The app, `Xvfb :730` were killed by exact PID and `pgrep -x takka-acid` and
+  `pgrep -a Xvfb` printed nothing. `./docs/guide/check.sh` passed; gates from `rust/` all green: nextest 3432 passed /
+  1 skipped, clippy clean, `cargo fmt --check` clean. Committed as `docs(guide): document the fifteen factory drum kits`.
 - Review — pending read-only PR reviewer against this plan, the design, and the branch diff; findings applied by the
   executor and recorded here before the PR.
