@@ -25784,7 +25784,7 @@ mod tests {
             (slot, *device_data.bank.get(slot))
         };
 
-        // Section starts: the drums mark each of the ten sections.
+        // Section starts: the drums mark each of the eleven section starts (bar 56 is the late-breakdown change).
         for (bar, slot) in [
             (0u32, 0usize),
             (8, 0),
@@ -37848,6 +37848,24 @@ mod tests {
                     });
                 let kind = DeviceKind::from_name(&device.kind).expect("a known device kind");
                 for lane in &track.automation {
+                    if matches!(lane.target, AutomationTarget::Knob { .. }) {
+                        assert!(
+                            matches!(
+                                kind,
+                                DeviceKind::Acid
+                                    | DeviceKind::Texzy
+                                    | DeviceKind::Chopper
+                                    | DeviceKind::Sampler
+                            ),
+                            "{} device {} ({:?}) carries a tone Knob lane {:?} it cannot read",
+                            demo.name,
+                            track.device,
+                            kind,
+                            lane.target
+                        );
+                    }
+                }
+                for lane in &track.automation {
                     if matches!(lane.target, AutomationTarget::Volume { .. }) {
                         assert!(
                             range(&lane.points) <= 0.12,
@@ -37870,6 +37888,28 @@ mod tests {
             }
 
             for device in &state.devices {
+                let envelope_kind =
+                    DeviceKind::from_name(&device.kind).expect("a known device kind");
+                for entry in &device.clip_automation {
+                    for envelope in &entry.envelopes {
+                        if matches!(envelope.target, AutomationTarget::Knob { .. }) {
+                            assert!(
+                                matches!(
+                                    envelope_kind,
+                                    DeviceKind::Acid
+                                        | DeviceKind::Texzy
+                                        | DeviceKind::Chopper
+                                        | DeviceKind::Sampler
+                                ),
+                                "{} {} ({:?}) carries a tone Knob envelope {:?} it cannot read",
+                                demo.name,
+                                device.name,
+                                envelope_kind,
+                                envelope.target
+                            );
+                        }
+                    }
+                }
                 for entry in &device.clip_automation {
                     for envelope in &entry.envelopes {
                         let span = range(&envelope.points);

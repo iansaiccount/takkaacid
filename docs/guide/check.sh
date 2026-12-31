@@ -33,7 +33,7 @@ done
 
 # 4. the facts that must not drift (phase 2's rack, card, colour and clipboard; the themes' source and its credit; phase 3's
 #    deck, pause, transpose row, banks and copy/paste; phase 4's drum machine, the playhead on both faces, and
-#    the drum banks its demos carry)
+#    the drum banks each demo's Drums device carries)
 # Every negative guard reads the book with its line breaks flattened to spaces, because a sentence a page wraps is still the
 # sentence it was: page 12 once printed `NAMES AND EXTRA DEVICES ARE NOT` and then `SAVED YET`, and a line-based guard for that
 # phrase stayed green while the app had stopped printing it. `gone` is the one negative guard; `gone_re` is the same for a
