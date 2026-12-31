@@ -378,6 +378,11 @@ for junior in '`JUNIOR`' '`JUNIOR INIT`' '`JUNIOR PATCH`' '`TakkaJunior`' 'self-
               'inspired by the sound of the Roland Juno-106' \
               'compatible with Juno-106 single-patch and librarian SysEx banks imported through `IMPORT SYSEX`' \
               '`Factory`' '`Accordion`' '`Xylophone`' '128 presets' \
+              'ten `Factory ...` instrument sections' 'Each section is one or two pages' \
+              '`Factory Bass`' '`Factory Brass`' '`Factory Keys`' '`Factory Plucked`' '`Factory Organ`' \
+              '`Factory Strings`' '`Factory Winds`' '`Factory Percussion`' '`Factory Synth & Pads`' \
+              '`Factory Effects`' '`Accordion` is in `Factory Winds`' '`Xylophone` is in `Factory Percussion`' \
+              'Imported banks join the dropdown after `TakkaJunior` and the ten factory sections' \
               '`PWM`' '`SUB`' '`NOISE`' '`CUT OFF`' '`RES`' '`ENV`' '`WAVE`' '`SAW`' '`PULSE`' \
               '`TO DCO`' '`TO VCF`' '`KEY TRACK`' '`LEVEL`' '`CHORUS I`' '`CHORUS II`'; do
   grep -qF -- "$junior" src/31-the-junior.md || { echo "page 31 lost the JUNIOR fact: $junior"; exit 1; }
@@ -385,6 +390,7 @@ done
 # No community or CC0 Juno-106 bank ships; a rewrite may not claim one is bundled.
 gone 'a CC0 Juno bank exists' "the guide claims a CC0 Juno bank exists"
 gone 'bundles a community Juno bank' "the guide says a community Juno bank ships"
+gone 'Two built-in banks ship' "the guide says only two built-in JUNIOR banks ship"
 # Page 32 is the TEXZY: the machine's caption and self-authored bank, its original-device inspiration and SysEx
 # compatibility, its shared FM face's six dials, the eight-step `ALGO` selector, the ADSR/LFO boxes and the four factory
 # banks are the facts the machine is. Each must stay printed on that page.

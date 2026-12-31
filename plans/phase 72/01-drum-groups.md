@@ -451,7 +451,7 @@ Commit with the Progress update.
   imported banks. `resolve` normalizes a legacy `factory` voice to its section key; wrong-section
   identities do not resolve.
 
-- [ ] **Step 1: Add failing bank tests**
+- [x] **Step 1: Add failing bank tests**
 
 In `rust/crates/acid-app/tests/junior_banks.rs`, update
 `the_starter_bank_is_first_and_the_factory_bank_follows` and add
@@ -486,13 +486,13 @@ In `rust/crates/acid-app/tests/junior_live.rs`:
   - using `patch_card_rows(card_rect(common::panel(), scale_of()), scale_of()).visible()`, assert every
     factory section needs `page_count(voices.len(), visible) <= 2` pages.
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `cd rust && cargo nextest run -p acid-app --test junior_banks` and
 `cd rust && cargo nextest run -p acid-app --test junior_live`. Expected: FAIL because banks still have
 one `Factory` bank, and `Factory Bass`/section titles are missing.
 
-- [ ] **Step 3: Implement the factory sections**
+- [x] **Step 3: Implement the factory sections**
 
 In `rust/crates/acid-app/src/junior_banks.rs`:
 - Replace the single `BuiltInJuniorBank`/`ParsedJuniorBank` list with the parsed 128-voice factory data
@@ -542,14 +542,14 @@ instrument sections (list the section names), each one or two pages, with all 12
 sections. Update `docs/guide/check.sh` JUNIOR pins to keep existing facts and add the section facts
 (ten sections / one-or-two pages / section titles). Do not touch the JUNIOR face or screenshots.
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `cd rust && cargo nextest run -p acid-app --test junior_banks`,
 `cd rust && cargo nextest run -p acid-app --test junior_live`, and
 `cd rust && cargo nextest run -p acid-app --lib junior_banks`. All pass. Run
 `./docs/guide/check.sh` and confirm `guide: ok`.
 
-- [ ] **Step 5: Run gates and commit**
+- [x] **Step 5: Run gates and commit**
 
 Run from the repo root: `./docs/guide/check.sh`, and
 `cd rust && cargo nextest run --workspace && cargo clippy --workspace --all-targets -- -D warnings && cargo fmt --check`.
@@ -610,5 +610,19 @@ Task 5 changes on the branch. Stop after Task 5.
   `print_rects` example was deleted, the app and Xvfb were killed by exact PID, and `pgrep` showed no process of this
   task (only the pre-existing release instance). Ruling: crop `1896x525+32+453` follows the current grid geometry
   rather than the plan's stale `574/466`, whose top edge sits inside row 0 and would clip the group button.
-- Task 5 — pending
+- Task 5 — done. `junior_banks.rs` replaced the flat `Factory` bank with a `FACTORY_SECTIONS` catalogue of ten
+  `FactorySection { key, title, voices }` sections (`factory:bass` … `factory:effects`, titles `Factory Bass` …
+  `Factory Effects`), validated at parse time to cover every parsed factory name exactly once (128 unique). `banks()`
+  emits `TakkaJunior`, the ten sections in catalogue order, then imported banks. `find_identity` accepts the legacy
+  `FACTORY_BANK = "factory"` and normalizes it to the voice's section key, accepts a section key only for its own member
+  names, and refuses a wrong-section identity; `patch_for` accepts legacy or section keys and builds from the parsed 128
+  voices. `FACTORY_TITLE` was removed because the flat bank no longer exists. Tests: unit tests updated to the section
+  list and the normalized `factory:brass` identity while still asserting legacy `factory` resolves; `tests/junior_banks.rs`
+  pins the ten keys/titles, 128 unique names across non-empty sections of at most 24 voices, the four named section
+  members, legacy normalization and section/wrong-section resolution; `tests/junior_live.rs` finds the imported bank's
+  menu slot from `patch_card.banks` and adds `the_junior_factory_sections_fit_the_bank_menu_and_page_at_most_twice`.
+  Guide: `31-the-junior.md` describes the ten `Factory ...` sections (one or two pages, `Accordion` in `Factory Winds`,
+  `Xylophone` in `Factory Percussion`) and imports after the sections; `docs/guide/check.sh` keeps the existing JUNIOR
+  pins and adds the section facts plus a gone guard for `Two built-in banks ship`. Gates: `./docs/guide/check.sh` ok,
+  nextest 3411 passed / 1 skipped, clippy clean, fmt clean.
 - Review — pending
