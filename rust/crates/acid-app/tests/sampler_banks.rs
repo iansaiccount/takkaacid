@@ -53,6 +53,11 @@ fn every_factory_bank_has_sixteen_distinct_patches_and_the_new_banks_resolve() {
             .iter()
             .any(|b| b.key == "vocal" && b.title == "Vocal")
     );
+    assert!(
+        banks(&[])
+            .iter()
+            .any(|b| b.key == "orchestral" && b.title == "Orchestral")
+    );
     for bank in BANKS {
         assert_eq!(bank.patches.len(), 16, "{}", bank.key);
         for patch in bank.patches {

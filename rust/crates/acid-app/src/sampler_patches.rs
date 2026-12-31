@@ -44,7 +44,7 @@ pub struct PoolEntry {
 /// `tests/sampler_patches.rs` proves the half of that a test can prove — the file repeats at the root its zones play it at, so a
 /// fifth or a third out fails — and the octave itself is an ear's: a recording with a weak fundamental repeats an octave down
 /// just as well, which is what `EAR_TESTING.md`'s first sampler item is for. `kits/refresh.py` is what measured it.
-pub const POOL: [PoolEntry; 71] = [
+pub const POOL: [PoolEntry; 100] = [
     PoolEntry {
         name: "organ-low",
         bytes: include_bytes!("../kits/samples/organ-low.wav"),
@@ -399,6 +399,151 @@ pub const POOL: [PoolEntry; 71] = [
         name: "vox-robot",
         bytes: include_bytes!("../kits/samples/vox-robot.wav"),
         pitched: false,
+    },
+    PoolEntry {
+        name: "strings-ens-low",
+        bytes: include_bytes!("../kits/samples/strings-ens-low.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "strings-ens-mid",
+        bytes: include_bytes!("../kits/samples/strings-ens-mid.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "strings-ens-high",
+        bytes: include_bytes!("../kits/samples/strings-ens-high.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "strings-pizz-low",
+        bytes: include_bytes!("../kits/samples/strings-pizz-low.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "strings-pizz-mid",
+        bytes: include_bytes!("../kits/samples/strings-pizz-mid.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "strings-pizz-high",
+        bytes: include_bytes!("../kits/samples/strings-pizz-high.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "violin-mid",
+        bytes: include_bytes!("../kits/samples/violin-mid.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "contrabass-mid",
+        bytes: include_bytes!("../kits/samples/contrabass-mid.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "trumpet-low",
+        bytes: include_bytes!("../kits/samples/trumpet-low.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "trumpet-high",
+        bytes: include_bytes!("../kits/samples/trumpet-high.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "horn-low",
+        bytes: include_bytes!("../kits/samples/horn-low.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "horn-high",
+        bytes: include_bytes!("../kits/samples/horn-high.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "trombone-low",
+        bytes: include_bytes!("../kits/samples/trombone-low.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "trombone-high",
+        bytes: include_bytes!("../kits/samples/trombone-high.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "tuba-low",
+        bytes: include_bytes!("../kits/samples/tuba-low.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "tuba-high",
+        bytes: include_bytes!("../kits/samples/tuba-high.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "flute-orch-low",
+        bytes: include_bytes!("../kits/samples/flute-orch-low.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "flute-orch-high",
+        bytes: include_bytes!("../kits/samples/flute-orch-high.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "oboe-low",
+        bytes: include_bytes!("../kits/samples/oboe-low.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "oboe-high",
+        bytes: include_bytes!("../kits/samples/oboe-high.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "clarinet-low",
+        bytes: include_bytes!("../kits/samples/clarinet-low.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "clarinet-high",
+        bytes: include_bytes!("../kits/samples/clarinet-high.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "bassoon-low",
+        bytes: include_bytes!("../kits/samples/bassoon-low.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "bassoon-high",
+        bytes: include_bytes!("../kits/samples/bassoon-high.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "timpani-low",
+        bytes: include_bytes!("../kits/samples/timpani-low.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "timpani-mid",
+        bytes: include_bytes!("../kits/samples/timpani-mid.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "timpani-high",
+        bytes: include_bytes!("../kits/samples/timpani-high.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "harp-low",
+        bytes: include_bytes!("../kits/samples/harp-low.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "harp-high",
+        bytes: include_bytes!("../kits/samples/harp-high.wav"),
+        pitched: true,
     },
 ];
 
