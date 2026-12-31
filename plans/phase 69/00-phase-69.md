@@ -31,5 +31,6 @@ Phase plans:
 - [`07-feeling-love-chords.md`](07-feeling-love-chords.md) — Feeling Love chord rework to Cm7-Fm7-Bb7-Eb
 - [`08-automation-and-fills.md`](08-automation-and-fills.md) — effect-led automation, restrained volume, drop-ending drum fills
 
-Take [`08-automation-and-fills.md`](08-automation-and-fills.md) next.
+- [`09-feeling-love-harmonic-sync.md`](09-feeling-love-harmonic-sync.md) — Feeling Love harmonic lane alignment fix
 
+Take [`09-feeling-love-harmonic-sync.md`](09-feeling-love-harmonic-sync.md) next.
