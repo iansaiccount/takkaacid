@@ -15,12 +15,13 @@ use super::theme;
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum Request {
     Play,
-    /// Stop the clock and keep the step. Play resumes from it; Stop returns to the bar.
+    /// Stop the clock and keep the step. Play resumes from it.
     Pause,
     /// Run this device's line the other way. The engine takes it at the bar line, so a mid-bar press waits.
     Reverse(bool),
     /// Move this device a semitone, as a performance control.
     Transpose(i32),
+    /// Stop the clock in place; a second press while already stopped rewinds SONG to the loop start when LOOP is on, else bar zero.
     Stop,
     /// Stop everything immediately and silence all sound, including effect tails.
     Panic,
@@ -75,6 +76,40 @@ pub const NOTHING_TO_PAUSE: &str = "NOTHING TO PAUSE";
 /// stay here, beside the `Request` they answer. In the library rather than in `main` so the answer has a test.
 pub fn pause(rack: &mut crate::device::Rack) -> bool {
     rack.set_transport(crate::device::Transport::Paused)
+}
+
+/// Stop the clock in place; a second press while already stopped rewinds SONG to the loop start when LOOP is on (else bar
+/// zero), and a third press once at the loop start returns to the timeline start. Answers whether the playhead moved.
+///
+/// **The one place a `STOP` writes.** The deck key, the row's STOP key and MIDI `STOP` all arrive here, so the panel and a
+/// learned pad cannot disagree about what one press means. Pattern source has no song playhead to rewind, so a second
+/// press there is a no-op.
+pub fn stop(rack: &mut crate::device::Rack) -> bool {
+    if rack.transport() != crate::device::Transport::Stopped {
+        rack.set_transport(crate::device::Transport::Stopped);
+        return false;
+    }
+    let runtime = rack.song_runtime_arc();
+    if runtime.source() == crate::song::PlaybackSource::Song {
+        let compiled = runtime.compiled_snapshot();
+        let bar = runtime.playhead_tick() / u64::from(crate::arrangement::TICKS_PER_BAR);
+        let target_bar = if compiled.loop_on && compiled.loop_in > 0 {
+            if bar == u64::from(compiled.loop_in) || bar == 0 {
+                0
+            } else {
+                compiled.loop_in
+            }
+        } else {
+            0
+        };
+        let tick = u64::from(target_bar) * u64::from(crate::arrangement::TICKS_PER_BAR);
+        let moved = runtime.playhead_tick() != tick;
+        runtime.request_seek(tick);
+        runtime.publish_playhead(tick);
+        runtime.set_finished(false);
+        return moved;
+    }
+    false
 }
 
 /// Move the device on the panel by `semitones`, clamped to an octave.

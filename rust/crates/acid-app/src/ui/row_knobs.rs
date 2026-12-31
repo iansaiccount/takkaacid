@@ -9,7 +9,7 @@ use eframe::egui;
 use crate::knobs::{Kind, Knob};
 use crate::state::SharedState;
 
-use super::{PanelState, knob, layout, learn, panel, stepper, theme, tips, wave_picture};
+use super::{PanelState, face, knob, layout, learn, panel, stepper, theme, tips, wave_picture};
 
 /// The `WAVEFORM` selector's stable interaction/focus id.
 pub const WAVEFORM_SELECTOR_ID: &str = "acid-wave";
@@ -83,15 +83,17 @@ pub(super) fn draw(
         let diameter = tone.diameter;
         let mut cell_ui = ui.new_child(egui::UiBuilder::new().max_rect(tone.rect));
         cell_ui.set_clip_rect(cell);
+        let (shown, automated) = face::tone_value(state, knob);
         let before = state.knobs[slot];
         // While choosing a knob to teach, the knobs stand back: a click picks the knob instead of turning it, and
-        // the turn goes into a scratch value so a stray drag cannot move the patch either.
+        // the turn goes into a scratch value so a stray drag cannot move the patch either. An automated dial draws into
+        // the scratch too: the song owns its face and the manual base must stay untouched.
         let choosing = learning;
         let learn_target = knob.learn_target(device);
-        let mut scratch = before;
+        let mut scratch = shown;
         // The caption is read before the knob borrows its value.
         let label = knob.label(shared);
-        let target = if choosing {
+        let target = if choosing || automated {
             &mut scratch
         } else {
             &mut state.knobs[slot]
@@ -104,12 +106,21 @@ pub(super) fn draw(
             diameter,
             p,
         );
+        if automated {
+            face::paint_automated(ui.painter(), tone.face, s, p);
+        }
         learn::hover_value(
             &response,
             state,
             tips::Control::for_knob(knob),
             learn_target,
-            || knob.value_text(knob.read(shared)),
+            || {
+                format!(
+                    "{}{}",
+                    knob.value_text(shown),
+                    if automated { " (automated)" } else { "" }
+                )
+            },
         );
         if let Some(outline) = learn::outline(state.learn, &state.performance, learn_target) {
             // Choosing asks "which one?" of every knob; once one is picked only it keeps the border, because the turn of
@@ -127,11 +138,13 @@ pub(super) fn draw(
             );
             continue;
         }
-        // Publish straight away: the audio thread's next block picks it up, so the move is heard now.
-        knob.publish(shared, state.knobs[slot]);
-        // Only the hand marks the session unsaved.
-        if state.knobs[slot] != before {
-            state.dirty = true;
+        if !automated {
+            // Publish straight away: the audio thread's next block picks it up, so the move is heard now.
+            knob.publish(shared, state.knobs[slot]);
+            // Only the hand marks the session unsaved.
+            if state.knobs[slot] != before {
+                state.dirty = true;
+            }
         }
     }
 }

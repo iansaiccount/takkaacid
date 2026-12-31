@@ -27,6 +27,7 @@ const AUTO_ROW_STRIDE: f32 = 20.0;
 const PAD: f32 = 6.0;
 const LABEL_W: f32 = 150.0;
 const BAR_W: f32 = 56.0;
+pub const LOOP_HANDLE_W: f32 = 10.0;
 const KEY_GAP: f32 = 4.0;
 const KEY_PAD: f32 = 3.0;
 const SOURCE_W: f32 = 86.0;
@@ -40,6 +41,7 @@ const DUP_W: f32 = 50.0;
 const SPLIT_W: f32 = 58.0;
 const UNDO_EDIT_W: f32 = 52.0;
 const EDIT_W: f32 = 48.0;
+const FOLLOW_W: f32 = 64.0;
 const BACK_W: f32 = 56.0;
 const STRIP_H: f32 = 26.0;
 const PLACE_OFFSET: f32 = DELETE_W + KEY_GAP;
@@ -65,12 +67,13 @@ const LANE_OFFSET: f32 = TOUCH_OFFSET + TOUCH_W + KEY_GAP;
 const ENV_OFFSET: f32 = LANE_OFFSET + LANE_W + KEY_GAP;
 
 /// One device row on the timeline face, filled by `main` from the rack.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LaneMirror {
     pub device: usize,
     pub name: String,
     pub current: acid_core::pattern::PatternId,
     pub scheme: crate::device::Scheme,
+    pub kind: crate::device::DeviceKind,
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -91,7 +94,7 @@ pub struct ClipDrag {
 
 /// The timeline face's view state: the top half is mirrored from `main`, the rest is the panel's
 /// selection, scroll and in-flight drags.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct View {
     pub arrangement: Arc<Arrangement>,
     pub source: PlaybackSource,
@@ -115,6 +118,37 @@ pub struct View {
     pub env_picker_open: bool,
     pub clip_envs: Vec<crate::automation::ClipEnvelope>,
     pub clip_grid: Option<acid_core::pattern::Grid>,
+    pub follow: bool,
+}
+
+impl Default for View {
+    fn default() -> Self {
+        Self {
+            arrangement: Arc::default(),
+            source: PlaybackSource::default(),
+            playing: false,
+            playhead_tick: 0,
+            lanes: Vec::new(),
+            selected_device: None,
+            selected_bar: 0,
+            scroll_bar: 0,
+            scroll_accum: 0.0,
+            selected_placement: None,
+            loop_drag: None,
+            clip_drag: None,
+            selected_rack: false,
+            selected_lane: 0,
+            selected_point: None,
+            picker_open: false,
+            env_view: false,
+            env_lane: 0,
+            env_point: None,
+            env_picker_open: false,
+            clip_envs: Vec::new(),
+            clip_grid: None,
+            follow: true,
+        }
+    }
 }
 
 /// The bar editor strip's small mirror for the face: which bar is open while the machine's
@@ -277,6 +311,7 @@ pub fn mirror(rack: &Rack, view: &mut View) {
             name: device.name.clone(),
             current: acid_core::bank::PatternBank::id_of(device.bank.current()),
             scheme: device.scheme,
+            kind: device.kind(),
         })
         .collect();
     if let Some(selected) = view.selected_device
@@ -565,6 +600,16 @@ pub fn edit_cell(area: Rect, s: f32) -> Rect {
     key_rect(readout.right() + KEY_GAP * s, header, s, EDIT_W)
 }
 
+pub fn follow_cell(area: Rect, s: f32) -> Rect {
+    let header = header_rect(area, s);
+    key_rect(
+        edit_cell(area, s).right() + KEY_GAP * s,
+        header,
+        s,
+        FOLLOW_W,
+    )
+}
+
 pub fn bar_strip_rect(area: Rect, s: f32) -> Rect {
     let inner = inner(area, s);
     let height = (STRIP_H * s).min(inner.height() * 0.2).max(0.0);
@@ -781,6 +826,17 @@ pub fn auto_strip_pos(area: Rect, s: f32, tick: u32, max_tick: u32, value: f32) 
     )
 }
 
+/// The x of `tick` on the shared automation/clip-envelope strip's `0..max_tick` axis.
+pub fn auto_playhead_x(area: Rect, s: f32, tick: u32, max_tick: u32) -> f32 {
+    let strip = auto_strip_rect(area, s);
+    let tx = if max_tick == 0 {
+        0.0
+    } else {
+        (tick as f32 / max_tick as f32).clamp(0.0, 1.0)
+    };
+    strip.left() + tx * strip.width()
+}
+
 pub fn auto_tick_from_x(area: Rect, s: f32, x: f32, max_tick: u32) -> u32 {
     let strip = auto_strip_rect(area, s);
     let t = ((x - strip.left()) / strip.width().max(1.0)).clamp(0.0, 1.0);
@@ -841,6 +897,15 @@ pub fn bar_rect(area: Rect, s: f32, bar: u32, scroll: u32) -> Rect {
     )
 }
 
+/// A loop marker's grab handle: `LOOP_HANDLE_W` design px wide, the full height of the ruler, centred on `bar`.
+pub fn loop_handle_rect(area: Rect, s: f32, bar: u32, scroll: u32) -> Rect {
+    let ruler = ruler_rect(area, s);
+    Rect::from_center_size(
+        Pos2::new(bar_x(area, s, bar, scroll), ruler.center().y),
+        vec2(LOOP_HANDLE_W * s, ruler.height()),
+    )
+}
+
 pub fn lane_rect(area: Rect, s: f32, index: usize, auto_open: bool) -> Rect {
     let tracks = tracks_rect(area, s, auto_open);
     let height = tracks.height() / crate::device::MAX_DEVICES as f32;
@@ -898,7 +963,7 @@ fn auto_editor_open(state: &PanelState, arrangement: &Arrangement) -> bool {
 pub fn draw(
     ui: &mut Ui,
     state: &mut PanelState,
-    _shared: &crate::state::SharedState,
+    shared: &crate::state::SharedState,
     area: Rect,
     s: f32,
     p: &theme::Palette,
@@ -923,6 +988,18 @@ pub fn draw(
                     view.scroll_accum = 0.0;
                 }
             }
+        }
+    }
+    if state.timeline_view.follow
+        && state.timeline_view.source == PlaybackSource::Song
+        && state.timeline_view.playing
+    {
+        let visible = visible_bars(area, s);
+        let play_bar = (state.timeline_view.playhead_tick / u64::from(TICKS_PER_BAR)) as u32;
+        let view = panel_view_mut(state);
+        if play_bar < view.scroll_bar || play_bar >= view.scroll_bar.saturating_add(visible) {
+            view.scroll_bar = play_bar.saturating_sub(1);
+            view.scroll_accum = 0.0;
         }
     }
     let view = panel_view(state).clone();
@@ -1055,6 +1132,22 @@ pub fn draw(
     if clicked_edit {
         press_edit(state);
     }
+    let follow_rect = follow_cell(area, s);
+    if super::controls::switch_key(
+        ui,
+        state,
+        super::controls::Key {
+            id: "timeline-follow",
+            rect: follow_rect,
+            label: "FOLLOW",
+            lit: state.timeline_view.follow,
+            control: tips::Control::TimelineFollow,
+            target: None,
+        },
+        p,
+    ) {
+        press_follow(state);
+    }
     let snap_rect = snap_cell(area, s);
     if super::controls::switch_key(
         ui,
@@ -1129,11 +1222,48 @@ pub fn draw(
         StrokeKind::Inside,
     );
     let play_bar = (playhead_tick / u64::from(TICKS_PER_BAR)) as u32;
+    let total_bars = arrangement
+        .end_bar()
+        .max(if arrangement.loop_on {
+            arrangement.loop_out
+        } else {
+            0
+        })
+        .max(1);
+    let bpm = shared.tempo_bpm.get();
+    let now = super::display::format_clock(super::display::song_seconds(playhead_tick, bpm));
+    let total = super::display::format_clock(super::display::song_seconds(
+        u64::from(total_bars) * u64::from(TICKS_PER_BAR),
+        bpm,
+    ));
+    let top_line = format!("BAR {:02}/{total_bars}", play_bar + 1);
+    let bottom_line = format!("{now} / {total}");
+    let top_font = theme::legend(8.5 * s);
+    let top_line = text::fit(
+        &painter,
+        &top_line,
+        top_font.clone(),
+        readout.width() - 4.0 * s,
+    );
     painter.text(
-        readout.center(),
+        Pos2::new(readout.center().x, readout.center().y - 8.0 * s),
         Align2::CENTER_CENTER,
-        format!("BAR {:02}", play_bar + 1),
-        theme::legend(9.0 * s),
+        top_line,
+        top_font,
+        p.silkscreen,
+    );
+    let bottom_font = theme::legend(8.0 * s);
+    let bottom_line = text::fit(
+        &painter,
+        &bottom_line,
+        bottom_font.clone(),
+        readout.width() - 4.0 * s,
+    );
+    painter.text(
+        Pos2::new(readout.center().x, readout.center().y + 8.0 * s),
+        Align2::CENTER_CENTER,
+        bottom_line,
+        bottom_font,
         p.silkscreen,
     );
 
@@ -1154,19 +1284,24 @@ pub fn draw(
         ],
         Stroke::new(1.0 * s, p.silkscreen_dim.gamma_multiply(0.6)),
     );
-    if arrangement.loop_on {
+    if arrangement.loop_out > arrangement.loop_in {
         let x0 = bar_x(area, s, arrangement.loop_in, scroll);
         let x1 = bar_x(area, s, arrangement.loop_out, scroll);
         let left = x0.max(ruler.left());
         let right = x1.min(ruler.right());
         if right > left {
+            let tint = if arrangement.loop_on {
+                p.led_accent.gamma_multiply(0.12)
+            } else {
+                p.silkscreen_dim.gamma_multiply(0.06)
+            };
             painter.rect_filled(
                 Rect::from_min_max(
                     Pos2::new(left, ruler.top()),
                     Pos2::new(right, lanes.bottom()),
                 ),
                 0.0,
-                p.led_accent.gamma_multiply(0.12),
+                tint,
             );
         }
     }
@@ -1190,25 +1325,36 @@ pub fn draw(
             );
         }
     }
-    for (edge, bar) in [
-        (LoopEdge::Start, arrangement.loop_in),
-        (LoopEdge::End, arrangement.loop_out),
-    ] {
-        let x = bar_x(area, s, bar, scroll);
-        if x < ruler.left() - 6.0 * s || x > ruler.right() + 6.0 * s {
+    for bar in [arrangement.loop_in, arrangement.loop_out] {
+        let handle = loop_handle_rect(area, s, bar, scroll);
+        if handle.center().x < ruler.left() - LOOP_HANDLE_W * s
+            || handle.center().x > ruler.right() + LOOP_HANDLE_W * s
+        {
             continue;
         }
+        let left = handle.left().max(ruler.left());
+        let right = handle.right().min(ruler.right());
+        if right <= left {
+            continue;
+        }
+        let clipped = Rect::from_min_max(
+            Pos2::new(left, handle.top()),
+            Pos2::new(right, handle.bottom()),
+        );
         let colour = if arrangement.loop_on {
             p.led_accent
         } else {
-            p.silkscreen_dim
+            p.silkscreen
         };
-        let marker = Rect::from_center_size(
-            Pos2::new(x, ruler.center().y),
-            vec2(5.0 * s, ruler.height() * 0.9),
+        painter.rect_filled(clipped, 1.0 * s, colour);
+        let cx = clipped.center().x;
+        painter.line_segment(
+            [
+                Pos2::new(cx, clipped.top() + 2.0 * s),
+                Pos2::new(cx, clipped.bottom() - 2.0 * s),
+            ],
+            Stroke::new(1.0 * s, p.well),
         );
-        painter.rect_filled(marker, 1.0 * s, colour);
-        let _ = edge;
     }
 
     // Ruler interaction: seek on click, drag the loop markers to set the loop.
@@ -1222,7 +1368,10 @@ pub fn draw(
     if ruler_resp.drag_started() || ruler_resp.clicked() {
         let origin = ui.input(|i| i.pointer.press_origin()).or(pointer);
         if let Some(pos) = origin {
-            let near = |bar: u32| (pos.x - bar_x(area, s, bar, scroll)).abs() <= 6.0 * s;
+            let near = |bar: u32| {
+                let grab = 8.0 * s;
+                (pos.x - bar_x(area, s, bar, scroll)).abs() <= grab
+            };
             if ruler_resp.drag_started() {
                 if near(arrangement.loop_in) {
                     panel_view_mut(state).loop_drag = Some(LoopEdge::Start);
@@ -1301,6 +1450,7 @@ pub fn draw(
             view.selected_bar = bar_at(area, s, pos.x, scroll);
             view.selected_placement = None;
             state.strip.selected = lane_index;
+            state.device_request = Some(crate::device::Request::Select(lane_index));
         }
         let label = format!("{} {}", lane.name, lane.current);
         let label_rect = Rect::from_min_max(
@@ -1386,9 +1536,12 @@ pub fn draw(
                 click_bar.clamp(placement.start_bar, placement.end_bar().saturating_sub(1));
             if resp.clicked() || resp.drag_started() || resp.double_clicked() {
                 let view = panel_view_mut(state);
+                view.selected_rack = false;
                 view.selected_device = Some(lane.device);
                 view.selected_bar = click_bar;
                 view.selected_placement = Some((lane.device, index));
+                state.strip.selected = lane_index;
+                state.device_request = Some(crate::device::Request::Select(lane_index));
             }
             if resp.double_clicked() {
                 state.timeline_request = Some(Request::OpenBar {
@@ -1562,7 +1715,15 @@ pub fn draw(
         None => arrangement.rack_automation.clone(),
     };
     if !panel_view(state).env_view && panel_view(state).picker_open {
-        let all = crate::automation::AutomationTarget::catalogue(owner);
+        let all = match owner {
+            Some(number) => match view.lanes.iter().find(|lane| lane.device == number) {
+                Some(lane) => {
+                    crate::automation::AutomationTarget::catalogue(Some((number, lane.kind)))
+                }
+                None => Vec::new(),
+            },
+            None => crate::automation::AutomationTarget::catalogue(None),
+        };
         let targets: Vec<crate::automation::AutomationTarget> = all
             .into_iter()
             .filter(|target| !lanes_vec.iter().any(|lane| lane.target == *target))
@@ -1821,6 +1982,18 @@ pub fn draw(
                 painter.line_segment([previous, p2], Stroke::new(1.5 * s, p.led_accent));
             }
         }
+        if view.source == PlaybackSource::Song {
+            let x = auto_playhead_x(
+                area,
+                s,
+                playhead_tick.min(u64::from(u32::MAX)) as u32,
+                max_tick,
+            );
+            painter.line_segment(
+                [Pos2::new(x, strip.top()), Pos2::new(x, strip.bottom())],
+                Stroke::new(1.5 * s, p.led_accent),
+            );
+        }
         let strip_resp = ui.interact(
             strip,
             ui.scope_id().with("timeline-auto-strip"),
@@ -1914,7 +2087,13 @@ pub fn draw(
                 .unwrap_or("TRACK");
             let title = format!("{} CLIP ENVELOPE", prefix);
             if panel_view(state).env_picker_open {
-                let all = crate::automation::AutomationTarget::catalogue(Some(device));
+                let kind = view
+                    .lanes
+                    .iter()
+                    .find(|lane| lane.device == device)
+                    .map(|lane| lane.kind)
+                    .unwrap_or(crate::device::DeviceKind::Acid);
+                let all = crate::automation::AutomationTarget::catalogue(Some((device, kind)));
                 let targets: Vec<crate::automation::AutomationTarget> = all
                     .into_iter()
                     .filter(|target| !envs.iter().any(|env| env.target == *target))
@@ -2129,6 +2308,20 @@ pub fn draw(
                                 .line_segment([previous, p2], Stroke::new(1.5 * s, p.led_accent));
                             previous = p2;
                         }
+                    }
+                    if view.source == PlaybackSource::Song
+                        && env_bar == (playhead_tick / u64::from(TICKS_PER_BAR)) as u32
+                    {
+                        let x = auto_playhead_x(
+                            area,
+                            s,
+                            (playhead_tick % u64::from(TICKS_PER_BAR)) as u32,
+                            TICKS_PER_BAR,
+                        );
+                        painter.line_segment(
+                            [Pos2::new(x, strip.top()), Pos2::new(x, strip.bottom())],
+                            Stroke::new(1.5 * s, p.led_accent),
+                        );
                     }
                     let strip_resp = ui.interact(
                         strip,
@@ -2414,6 +2607,10 @@ pub(super) fn press_undo_rec(state: &mut PanelState) {
     if state.record.undo_available {
         state.timeline_request = Some(Request::UndoRecord);
     }
+}
+
+pub(super) fn press_follow(state: &mut PanelState) {
+    state.timeline_view.follow = !state.timeline_view.follow;
 }
 
 pub(super) fn press_edit(state: &mut PanelState) {

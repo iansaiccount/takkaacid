@@ -75,6 +75,8 @@ pub enum Shortcut {
     RecordMode,
     /// Open the selected bar in the machine editor.
     TimelineEdit,
+    /// Toggle the timeline's FOLLOW mode.
+    TimelineFollow,
     /// Toggle the timeline automation snap.
     TimelineSnap,
     /// Switch the timeline automation record mode between TOUCH and LATCH.
@@ -139,6 +141,7 @@ impl Shortcut {
             | Shortcut::RecordSong
             | Shortcut::RecordMode
             | Shortcut::TimelineEdit
+            | Shortcut::TimelineFollow
             | Shortcut::TimelineSnap
             | Shortcut::TimelineAutoMode
             | Shortcut::TimelineLane
@@ -162,6 +165,7 @@ impl Shortcut {
                 | Shortcut::RecordSong
                 | Shortcut::RecordMode
                 | Shortcut::TimelineEdit
+                | Shortcut::TimelineFollow
                 | Shortcut::TimelineSnap
                 | Shortcut::TimelineAutoMode
                 | Shortcut::TimelineLane
@@ -209,7 +213,7 @@ pub struct LetterShortcut {
 
 /// Every face-button letter chord: the Shift shortcuts in the order the plan lists them, then the Ctrl shortcuts.
 /// Every Shift letter is disjoint from the keyboard's note keys (`A W S E D F T G Y H U J K`) and octave keys (`Z`/`X`).
-pub const LETTER_SHORTCUTS: [LetterShortcut; 32] = [
+pub const LETTER_SHORTCUTS: [LetterShortcut; 33] = [
     LetterShortcut {
         modifier: ShortcutModifier::Shift,
         shortcut: Some(Shortcut::Clear),
@@ -356,6 +360,13 @@ pub const LETTER_SHORTCUTS: [LetterShortcut; 32] = [
         control: Control::TimelineEdit,
         key: Key::E,
         letter: 'E',
+    },
+    LetterShortcut {
+        modifier: ShortcutModifier::Ctrl,
+        shortcut: Some(Shortcut::TimelineFollow),
+        control: Control::TimelineFollow,
+        key: Key::F,
+        letter: 'F',
     },
     LetterShortcut {
         modifier: ShortcutModifier::Ctrl,
@@ -548,6 +559,7 @@ pub fn apply(shortcut: Shortcut, state: &SharedState, bank: &mut PatternBank) ->
         | Shortcut::RecordSong
         | Shortcut::RecordMode
         | Shortcut::TimelineEdit
+        | Shortcut::TimelineFollow
         | Shortcut::TimelineSnap
         | Shortcut::TimelineAutoMode
         | Shortcut::TimelineLane
@@ -796,8 +808,8 @@ mod tests {
             .collect();
         assert_eq!(
             ctrl.len(),
-            21,
-            "COPY, PASTE and SAVE plus the eighteen timeline-view chords carry Ctrl letters"
+            22,
+            "COPY, PASTE and SAVE plus the nineteen timeline-view chords carry Ctrl letters"
         );
         let mut keys = Vec::new();
         let mut letters = Vec::new();

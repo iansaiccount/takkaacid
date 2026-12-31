@@ -4,9 +4,10 @@ use acid_app::arrangement::{Arrangement, CompiledSong};
 use acid_app::audio::mixer::Mixer;
 use acid_app::audio::renderer::AudioRenderer;
 use acid_app::automation::{
-    self, AutoMode, AutomationLane, AutomationPoint, AutomationTarget, Curve, Recorder, ValueKind,
+    self, AutoMode, AutomationLane, AutomationPoint, AutomationTarget, ClipEnvelope, Curve,
+    Recorder, ValueKind,
 };
-use acid_app::device::{Rack, Transport};
+use acid_app::device::{DeviceKind, Rack, Transport};
 use acid_app::persist::SavedState;
 use acid_app::record::Controls;
 use acid_app::song::{PlaybackSource, SongSync};
@@ -73,7 +74,7 @@ fn point_helpers_keep_order_and_replace_ticks() {
 
 #[test]
 fn target_serde_round_trips_every_variant_and_unknowns_drop() {
-    for target in AutomationTarget::catalogue(Some(1))
+    for target in AutomationTarget::catalogue(Some((1, DeviceKind::Acid)))
         .into_iter()
         .chain(AutomationTarget::catalogue(None))
     {
@@ -86,7 +87,7 @@ fn target_serde_round_trips_every_variant_and_unknowns_drop() {
             ValueKind::Switch | ValueKind::Continuous
         ));
     }
-    for target in AutomationTarget::catalogue(Some(1)) {
+    for target in AutomationTarget::catalogue(Some((1, DeviceKind::Acid))) {
         assert_ne!(
             target,
             AutomationTarget::Knob {
@@ -118,6 +119,115 @@ fn target_serde_round_trips_every_variant_and_unknowns_drop() {
     let mut lanes = vec![AutomationLane::new(unknown)];
     automation::sanitize_lanes(&mut lanes, None, &[1]);
     assert!(lanes.is_empty());
+}
+
+#[test]
+fn catalogue_offers_tone_dials_only_to_kinds_that_have_a_tone_stage() {
+    for kind in [
+        DeviceKind::Drums,
+        DeviceKind::Junior,
+        DeviceKind::Ceazy,
+        DeviceKind::Corgy,
+    ] {
+        assert!(
+            !AutomationTarget::catalogue(Some((1, kind)))
+                .iter()
+                .any(|target| matches!(target, AutomationTarget::Knob { .. })),
+            "{kind:?} has no shared tone stage"
+        );
+    }
+    for kind in [
+        DeviceKind::Acid,
+        DeviceKind::Sampler,
+        DeviceKind::PolySampler,
+        DeviceKind::Fm,
+        DeviceKind::Texzy,
+        DeviceKind::RePlayer,
+        DeviceKind::Chopper,
+    ] {
+        let knobs = AutomationTarget::catalogue(Some((1, kind)))
+            .into_iter()
+            .filter(|target| matches!(target, AutomationTarget::Knob { .. }))
+            .count();
+        assert_eq!(knobs, 6, "{kind:?} offers its six dials");
+    }
+}
+
+#[test]
+fn shown_automation_is_the_song_value_while_playing_and_empty_when_stopped() {
+    use acid_app::automation::shown_automation;
+    use acid_app::knobs::Knob;
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let mut arrangement = Arrangement::default();
+    let mut lane = AutomationLane::new(AutomationTarget::Knob {
+        device: 1,
+        knob: Knob::Cutoff,
+    });
+    automation::set_point(&mut lane.points, 0, 0.2, Curve::Hold);
+    arrangement.track_mut_or_insert(1).automation.push(lane);
+    *rack.arrangement_mut() = arrangement;
+    let mut sync = SongSync::new();
+    sync.mark_dirty();
+    sync.sync(&rack);
+    rack.song_runtime().set_source(PlaybackSource::Song);
+    rack.song_runtime().publish_playhead(0);
+    assert_eq!(
+        shown_automation(&rack).device.knob(Knob::Cutoff),
+        None,
+        "stopped shows nothing"
+    );
+    rack.set_transport(Transport::Playing);
+    let shown = shown_automation(&rack);
+    assert_eq!(shown.device.knob(Knob::Cutoff), Some(0.2));
+    assert_eq!(shown.device.knob(Knob::Decay), None);
+}
+
+#[test]
+fn shown_automation_follows_pattern_clip_envelopes() {
+    use acid_app::automation::shown_automation;
+    use acid_app::knobs::Knob;
+    let mut rack = Rack::from_saved(&SavedState::default());
+    rack.song_runtime().set_source(PlaybackSource::Pattern);
+    rack.device_mut()
+        .state
+        .set_pattern(Arc::new(Pattern::from_steps_in(
+            Grid::Sixteenth,
+            [Step::rest(); 16],
+        )));
+    rack.device_mut().set_clip_envelopes(
+        0,
+        vec![
+            ClipEnvelope {
+                target: AutomationTarget::Knob {
+                    device: 1,
+                    knob: Knob::Cutoff,
+                },
+                points: vec![point(0, 0.2, Curve::Linear), point(48, 0.8, Curve::Linear)],
+            },
+            ClipEnvelope {
+                target: AutomationTarget::Volume { device: 1 },
+                points: vec![point(0, 0.4, Curve::Hold)],
+            },
+        ],
+    );
+    rack.publish_clip_envelopes();
+    rack.state()
+        .position
+        .store(8, std::sync::atomic::Ordering::Relaxed);
+    rack.set_transport(Transport::Playing);
+    let shown = shown_automation(&rack);
+    assert_eq!(
+        shown.device.knob(Knob::Cutoff),
+        Some(0.8),
+        "the envelope at the current step's tick drives the face dial"
+    );
+    assert_eq!(shown.strip.volume, Some(0.4));
+    assert_eq!(
+        shown.rack.master, None,
+        "pattern source has no rack automation"
+    );
+    rack.set_transport(Transport::Stopped);
+    assert_eq!(shown_automation(&rack).device.knob(Knob::Cutoff), None);
 }
 
 #[test]
@@ -164,7 +274,7 @@ fn read_base_and_overrides_route_every_target() {
     let rack = Rack::from_saved(&SavedState::default());
     let mut song = CompiledSong::default();
     let mut strip_lanes = Vec::new();
-    for target in AutomationTarget::catalogue(Some(1)) {
+    for target in AutomationTarget::catalogue(Some((1, DeviceKind::Acid))) {
         assert!(automation::read_base(target, &rack).is_some(), "{target:?}");
         let mut lane = AutomationLane::new(target);
         automation::set_point(&mut lane.points, 0, 1.0, Curve::Hold);

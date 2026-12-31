@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use acid_app::arrangement::{Arrangement, ClipRef};
 use acid_app::automation::{AutomationTarget, ClipEnvelope, Curve};
-use acid_app::device::Rack;
+use acid_app::device::{DeviceKind, Rack};
 use acid_app::knobs::Knob;
 use acid_app::persist::SavedState;
 use acid_app::song_edit::SongEdit;
@@ -171,7 +171,7 @@ fn env_view_edits_linked_and_owned_envelopes_with_undo() {
         device: 1,
         knob: Knob::Cutoff,
     };
-    let targets = AutomationTarget::catalogue(Some(1));
+    let targets = AutomationTarget::catalogue(Some((1, DeviceKind::Acid)));
     let index = targets.iter().position(|t| *t == target).unwrap();
     let pick = timeline::auto_picker_key(a, scale, index, targets.len()).center();
     click_in(
@@ -393,6 +393,62 @@ fn env_view_edits_linked_and_owned_envelopes_with_undo() {
 }
 
 #[test]
+fn the_clip_envelope_strip_marks_the_local_bar_playhead() {
+    use acid_app::automation::AutomationPoint;
+    use acid_app::song::PlaybackSource;
+    use acid_app::ui::theme;
+
+    let (mut rack, mut panel, ctx, _edit) = env_setup();
+    let mut envelope = ClipEnvelope::new(AutomationTarget::Knob {
+        device: 1,
+        knob: Knob::Cutoff,
+    });
+    envelope.points.push(AutomationPoint {
+        tick: 0,
+        value: 0.5,
+        curve: Curve::Hold,
+    });
+    rack.device_mut().set_clip_envelopes(0, vec![envelope]);
+    rack.song_runtime().set_source(PlaybackSource::Song);
+    rack.song_runtime().publish_playhead(24);
+    panel.timeline_view.env_view = true;
+    fill(&rack, &mut panel);
+    let shared = rack.state_arc();
+    let out = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let a = area();
+    let scale = s();
+    let strip = timeline::auto_strip_rect(a, scale);
+    let x = timeline::auto_playhead_x(a, scale, 24, 96);
+    let accent = theme::palette(rack.device().scheme).led_accent;
+    fn has_cursor(
+        shape: &eframe::egui::Shape,
+        x: f32,
+        strip: Rect,
+        colour: eframe::egui::Color32,
+    ) -> bool {
+        match shape {
+            eframe::egui::Shape::LineSegment { points, stroke } => {
+                (points[0].x - x).abs() <= 0.5
+                    && (points[1].x - x).abs() <= 0.5
+                    && (points[0].y - strip.top()).abs() <= 0.5
+                    && (points[1].y - strip.bottom()).abs() <= 0.5
+                    && stroke.color == colour
+            }
+            eframe::egui::Shape::Vec(inner) => inner
+                .iter()
+                .any(|shape| has_cursor(shape, x, strip, colour)),
+            _ => false,
+        }
+    }
+    assert!(
+        out.shapes
+            .iter()
+            .any(|clipped| has_cursor(&clipped.shape, x, strip, accent)),
+        "the clip-envelope strip marks the local-bar playhead at tick 24"
+    );
+}
+
+#[test]
 fn snap_off_allows_any_tick() {
     let (mut rack, mut panel, ctx, mut edit) = env_setup();
     let shared = rack.state_arc();
@@ -423,7 +479,7 @@ fn snap_off_allows_any_tick() {
         device: 1,
         knob: Knob::Cutoff,
     };
-    let targets = AutomationTarget::catalogue(Some(1));
+    let targets = AutomationTarget::catalogue(Some((1, DeviceKind::Acid)));
     let index = targets.iter().position(|t| *t == target).unwrap();
     let pick = timeline::auto_picker_key(a, scale, index, targets.len()).center();
     click_in(

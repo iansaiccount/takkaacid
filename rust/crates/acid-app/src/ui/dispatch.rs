@@ -458,6 +458,7 @@ pub fn handle(
         shortcuts::Shortcut::RecordSong => super::timeline::press_song_target(panel),
         shortcuts::Shortcut::RecordMode => super::timeline::press_record_mode(panel),
         shortcuts::Shortcut::TimelineEdit => super::timeline::press_edit(panel),
+        shortcuts::Shortcut::TimelineFollow => super::timeline::press_follow(panel),
         shortcuts::Shortcut::TimelineSnap => super::timeline::press_snap(panel),
         shortcuts::Shortcut::TimelineAutoMode => super::timeline::press_auto_mode(panel),
         shortcuts::Shortcut::TimelineLane => super::timeline::press_lane_picker(panel),

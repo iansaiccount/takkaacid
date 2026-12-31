@@ -184,3 +184,83 @@ fn the_acid_tone_row_paints_in_the_shared_top_row_and_drags_from_there() {
         shared.cutoff.get()
     );
 }
+
+/// Whether any painted circle is the automation accent ring centred on `centre`.
+fn has_ring(shape: &egui::Shape, centre: egui::Pos2, radius: f32, accent: egui::Color32) -> bool {
+    match shape {
+        egui::Shape::Circle(circle) => {
+            (circle.center - centre).length() < 0.5
+                && (circle.radius - radius).abs() < 0.5
+                && circle.stroke.color == accent
+                && circle.stroke.width > 0.0
+        }
+        egui::Shape::Vec(inner) => inner
+            .iter()
+            .any(|shape| has_ring(shape, centre, radius, accent)),
+        _ => false,
+    }
+}
+
+#[test]
+fn an_automated_dial_ignores_the_hand_while_an_unautomated_dial_still_turns() {
+    use acid_app::arrangement::Arrangement;
+    use acid_app::automation::{AutomationLane, AutomationTarget, Curve, shown_automation};
+    use acid_app::device::{Rack, Transport};
+    use acid_app::persist::SavedState;
+    use acid_app::song::{PlaybackSource, SongSync};
+
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let mut arrangement = Arrangement::default();
+    let mut lane = AutomationLane::new(AutomationTarget::Knob {
+        device: 1,
+        knob: Knob::Cutoff,
+    });
+    acid_app::automation::set_point(&mut lane.points, 0, 0.2, Curve::Hold);
+    arrangement.track_mut_or_insert(1).automation.push(lane);
+    *rack.arrangement_mut() = arrangement;
+    let mut sync = SongSync::new();
+    sync.mark_dirty();
+    sync.sync(&rack);
+    rack.song_runtime().set_source(PlaybackSource::Song);
+    rack.song_runtime().publish_playhead(0);
+    rack.set_transport(Transport::Playing);
+    let shared = rack.state_arc();
+    let mut panel = PanelState {
+        automation: shown_automation(&rack),
+        ..PanelState::default()
+    };
+    let window = screen();
+    let s = layout::scale(window);
+    let l = layout::layout(window);
+    let tone = acid_app::ui::knob::tone_face_in(
+        l.knobs.cells[Knob::Cutoff.index()],
+        l.knobs.area.height(),
+        s,
+    );
+    let ctx = egui::Context::default();
+    let output = run_frame(&ctx, window, &mut panel, &shared, vec![]);
+    let accent = acid_app::ui::theme::BLACK.led_accent;
+    let ring_radius = tone.face.width() * 0.5 + 2.0 * s;
+    assert!(
+        output.shapes.iter().any(|clipped| has_ring(
+            &clipped.shape,
+            tone.face.center(),
+            ring_radius,
+            accent
+        )),
+        "the automated dial paints an accent ring around its face"
+    );
+    let manual_cutoff = shared.cutoff.get();
+    let manual_decay = shared.decay.get();
+    drag_knob(&shared, &mut panel, Knob::Cutoff, 18.0);
+    assert_eq!(
+        shared.cutoff.get(),
+        manual_cutoff,
+        "the song drives CUT OFF"
+    );
+    drag_knob(&shared, &mut panel, Knob::Decay, 18.0);
+    assert!(
+        (shared.decay.get() - manual_decay - 0.1).abs() < 0.02,
+        "an unautomated dial still moves during SONG playback"
+    );
+}

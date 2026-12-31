@@ -21,8 +21,8 @@ use crate::state::SharedState;
 use crate::stretch_quality::StretchQuality;
 
 use super::{
-    PanelState, break_card, controls, knob, layout, learn, panel, row_env, row_lfo, row_perform,
-    sampler_panel, stepper, text, theme, tips,
+    PanelState, break_card, controls, face, knob, layout, learn, panel, row_env, row_lfo,
+    row_perform, sampler_panel, stepper, text, theme, tips,
 };
 
 /// The `SPEED` selector's stable interaction/focus id.
@@ -97,14 +97,15 @@ pub(super) fn draw(
             break;
         };
         let slot_index = knob_of.index();
+        let (shown, automated) = face::tone_value(state, knob_of);
         let before = state.knobs[slot_index];
         let tone = knob::tone_face_in(cell, l.knobs.area.height(), s);
         let diameter = tone.diameter;
         let mut cell_ui = ui.new_child(egui::UiBuilder::new().max_rect(tone.rect));
         cell_ui.set_clip_rect(cell);
         let target = knob_of.learn_target(device);
-        let mut scratch = before;
-        let value = if learning {
+        let mut scratch = shown;
+        let value = if learning || automated {
             &mut scratch
         } else {
             &mut state.knobs[slot_index]
@@ -117,12 +118,21 @@ pub(super) fn draw(
             diameter,
             p,
         );
+        if automated {
+            face::paint_automated(ui.painter(), tone.face, s, p);
+        }
         learn::hover_value(
             &response,
             state,
             tips::Control::for_knob(knob_of),
             target,
-            || knob_of.value_text(knob_of.read(shared)),
+            || {
+                format!(
+                    "{}{}",
+                    knob_of.value_text(shown),
+                    if automated { " (automated)" } else { "" }
+                )
+            },
         );
         if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
             panel::learn_highlight(ui.painter(), cell, s, p, outline);
@@ -138,9 +148,11 @@ pub(super) fn draw(
             );
             continue;
         }
-        knob_of.publish(shared, state.knobs[slot_index]);
-        if state.knobs[slot_index] != before {
-            state.dirty = true;
+        if !automated {
+            knob_of.publish(shared, state.knobs[slot_index]);
+            if state.knobs[slot_index] != before {
+                state.dirty = true;
+            }
         }
     }
     draw_speed(state, shared, ui, l, s, p);

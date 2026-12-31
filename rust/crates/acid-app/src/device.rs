@@ -132,6 +132,26 @@ impl DeviceKind {
         }
     }
 
+    /// Whether this kind shares the tone stage whose seven dials live on the face and in the automation catalogue.
+    ///
+    /// Written out for the reason [`DeviceKind::has_kit`] is: a kind added here must say whether it has the tone stage,
+    /// rather than take a `false` arm and quietly lose its dial lanes.
+    pub fn has_tone_stage(self) -> bool {
+        match self {
+            DeviceKind::Acid => true,
+            DeviceKind::Drums => false,
+            DeviceKind::Sampler => true,
+            DeviceKind::PolySampler => true,
+            DeviceKind::Fm => true,
+            DeviceKind::Junior => false,
+            DeviceKind::Texzy => true,
+            DeviceKind::RePlayer => true,
+            DeviceKind::Chopper => true,
+            DeviceKind::Ceazy => false,
+            DeviceKind::Corgy => false,
+        }
+    }
+
     /// Whether this kind's sound is a *patch* of samples — the question the rate-change reload and the first-frame fill ask.
     ///
     /// Written out for the reason [`DeviceKind::has_kit`] is: a kind added here must say whether it has one, rather than take a

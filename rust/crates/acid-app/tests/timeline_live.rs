@@ -304,7 +304,9 @@ fn the_face_paints_the_ruler_lanes_clips_and_controls() {
     for needle in [
         "PATTERN",
         "LOOP",
-        "BAR 01",
+        "FOLLOW",
+        "BAR 01/3",
+        "0:00 / 0:05",
         "ACID 1 A1",
         "A1",
         "A2 x2",
@@ -416,6 +418,82 @@ fn dragging_a_loop_marker_sets_the_loop_range() {
     assert_eq!(
         (rack.arrangement().loop_in, rack.arrangement().loop_out),
         (2, 4)
+    );
+}
+
+#[test]
+fn loop_handles_are_visible_and_grabbed_inside_their_width() {
+    let mut rack = rack_with_lanes();
+    rack.arrangement_mut().loop_in = 0;
+    rack.arrangement_mut().loop_out = 4;
+    rack.arrangement_mut().loop_on = false;
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let mut panel = PanelState::default();
+    open_timeline(&rack, &mut panel);
+    let a = area();
+    let scale = s();
+    let handle = timeline::loop_handle_rect(a, scale, 0, 0);
+    let out = frame_events(&ctx, &mut panel, &shared, vec![]);
+    fn has_handle(shape: &eframe::egui::Shape, rect: Rect) -> bool {
+        match shape {
+            eframe::egui::Shape::Rect(shape) => {
+                (shape.rect.min - rect.min).length() < 0.01
+                    && (shape.rect.max - rect.max).length() < 0.01
+            }
+            eframe::egui::Shape::Vec(inner) => inner.iter().any(|shape| has_handle(shape, rect)),
+            _ => false,
+        }
+    }
+    assert!(
+        out.shapes
+            .iter()
+            .any(|clipped| has_handle(&clipped.shape, handle)),
+        "the handle is painted even with LOOP off"
+    );
+    // Grab just inside the handle's right edge to prove the handle's full width is a grab zone.
+    let ruler = timeline::ruler_rect(a, scale);
+    let from = Pos2::new(handle.right() - 1.0 * scale, ruler.center().y);
+    let to = Pos2::new(timeline::bar_x(a, scale, 2, 0), ruler.center().y);
+    drag_from_to(&ctx, &mut panel, &shared, from, to);
+    assert_eq!(
+        panel.timeline_request.take(),
+        Some(Request::SetLoop { start: 2, end: 4 })
+    );
+}
+
+#[test]
+fn loop_handle_drags_keep_end_after_start_on_a_short_region() {
+    let mut rack = rack_with_lanes();
+    rack.arrangement_mut().loop_in = 1;
+    rack.arrangement_mut().loop_out = 2;
+    rack.arrangement_mut().loop_on = true;
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let mut panel = PanelState::default();
+    open_timeline(&rack, &mut panel);
+    let a = area();
+    let scale = s();
+    let ruler = timeline::ruler_rect(a, scale);
+    let end = Pos2::new(timeline::bar_x(a, scale, 2, 0), ruler.center().y);
+    let to = Pos2::new(timeline::bar_x(a, scale, 4, 0), ruler.center().y);
+    drag_from_to(&ctx, &mut panel, &shared, end, to);
+    assert_eq!(
+        panel.timeline_request.take(),
+        Some(Request::SetLoop { start: 1, end: 4 })
+    );
+    assert!(timeline::apply(
+        &mut rack,
+        &mut panel,
+        Request::SetLoop { start: 1, end: 4 }
+    ));
+    timeline::mirror(&rack, &mut panel.timeline_view);
+    let start = Pos2::new(timeline::bar_x(a, scale, 1, 0), ruler.center().y);
+    drag_from_to(&ctx, &mut panel, &shared, start, to);
+    assert_eq!(
+        panel.timeline_request.take(),
+        Some(Request::SetLoop { start: 3, end: 4 }),
+        "the start handle clamps to one bar before the end"
     );
 }
 
@@ -819,6 +897,7 @@ fn all_header_keys_fit_without_overlap_at_every_scale() {
             ("loop", timeline::loop_cell(area, scale)),
             ("readout", timeline::bar_readout(area, scale)),
             ("edit", timeline::edit_cell(area, scale)),
+            ("follow", timeline::follow_cell(area, scale)),
             ("undo_rec", timeline::undo_rec_cell(area, scale)),
             ("mode", timeline::mode_cell(area, scale)),
             ("clip", timeline::clip_cell(area, scale)),
@@ -846,6 +925,90 @@ fn all_header_keys_fit_without_overlap_at_every_scale() {
             );
         }
     }
+}
+
+#[test]
+fn follow_pages_the_bar_window_when_the_playhead_leaves_it() {
+    let rack = rack_with_lanes();
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let mut panel = PanelState::default();
+    open_timeline(&rack, &mut panel);
+    panel.timeline_view.source = PlaybackSource::Song;
+    panel.timeline_view.playing = true;
+    panel.timeline_view.scroll_bar = 0;
+    panel.timeline_view.playhead_tick = 20 * 96;
+    assert!(panel.timeline_view.follow, "FOLLOW defaults on");
+    frame_events(&ctx, &mut panel, &shared, vec![]);
+    assert_eq!(
+        panel.timeline_view.scroll_bar, 19,
+        "the view pages to put the playhead one bar in"
+    );
+    panel.timeline_view.follow = false;
+    panel.timeline_view.scroll_bar = 0;
+    panel.timeline_view.playhead_tick = 20 * 96;
+    frame_events(&ctx, &mut panel, &shared, vec![]);
+    assert_eq!(
+        panel.timeline_view.scroll_bar, 0,
+        "FOLLOW off does not scroll"
+    );
+    panel.timeline_view.follow = true;
+    panel.timeline_view.scroll_bar = 20;
+    panel.timeline_view.playhead_tick = 0;
+    frame_events(&ctx, &mut panel, &shared, vec![]);
+    assert_eq!(
+        panel.timeline_view.scroll_bar, 0,
+        "wrapping to bar 0 scrolls back to show it"
+    );
+    panel.timeline_view.scroll_bar = 20;
+    panel.timeline_view.playhead_tick = 2 * 96;
+    frame_events(&ctx, &mut panel, &shared, vec![]);
+    assert_eq!(
+        panel.timeline_view.scroll_bar, 1,
+        "a loop return to bar 2 pages to one bar in"
+    );
+}
+
+#[test]
+fn the_follow_key_and_ctrl_f_toggle_follow() {
+    let rack = rack_with_lanes();
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let mut panel = PanelState::default();
+    open_timeline(&rack, &mut panel);
+    let at = timeline::follow_cell(area(), s()).center();
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        at,
+        Modifiers::default(),
+    );
+    assert!(!panel.timeline_view.follow, "the FOLLOW key toggles it");
+    assert_eq!(
+        acid_app::ui::shortcuts::shortcut_for(eframe::egui::Key::F, false, true),
+        Some(acid_app::ui::shortcuts::Shortcut::TimelineFollow)
+    );
+    panel.timeline = true;
+    let mut bank = acid_core::bank::PatternBank::factory();
+    let handled = acid_app::ui::dispatch::handle(
+        acid_app::ui::dispatch::KeyPress {
+            key: eframe::egui::Key::F,
+            shift: false,
+            ctrl: true,
+        },
+        &mut panel,
+        &shared,
+        &mut bank,
+    );
+    assert_eq!(
+        handled,
+        acid_app::ui::dispatch::Handled::Shortcut(
+            acid_app::ui::shortcuts::Shortcut::TimelineFollow
+        )
+    );
+    assert!(panel.timeline_view.follow, "Ctrl+F toggles it back");
 }
 
 #[test]
@@ -883,6 +1046,11 @@ fn clicking_a_second_lane_selects_it_and_the_ruler_keeps_it() {
     assert_eq!(panel.timeline_view.selected_bar, 3);
     assert!(!panel.timeline_view.selected_rack);
     assert_eq!(panel.strip.selected, 1);
+    assert_eq!(
+        panel.device_request.take(),
+        Some(acid_app::device::Request::Select(1)),
+        "clicking a lane asks the rack to select that device"
+    );
 
     let ruler = timeline::ruler_rect(a, scale);
     let bar_one = Pos2::new(
@@ -902,6 +1070,52 @@ fn clicking_a_second_lane_selects_it_and_the_ruler_keeps_it() {
         panel.timeline_view.selected_device,
         Some(2),
         "a ruler click keeps the selected lane"
+    );
+}
+
+#[test]
+fn clicking_a_clip_selects_its_device_too() {
+    let mut rack = rack_with_lanes();
+    rack.duplicate(0).expect("room for a second device");
+    let mut arrangement = rack.arrangement().clone();
+    arrangement.place_bank(2, 1, id(0, 0));
+    arrangement.tidy();
+    *rack.arrangement_mut() = arrangement;
+    let mut sync = SongSync::new();
+    sync.mark_dirty();
+    sync.sync(&rack);
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let mut panel = PanelState::default();
+    open_timeline(&rack, &mut panel);
+    panel.timeline_view.selected_rack = true;
+    let a = area();
+    let scale = s();
+    let lane2 = timeline::lane_rect(a, scale, 1, false);
+    let clip = timeline::clip_rect(
+        a,
+        scale,
+        &rack.arrangement().track(2).unwrap().placements[0],
+        0,
+    );
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        Pos2::new(clip.left() + 10.0 * scale, lane2.center().y),
+        Modifiers::default(),
+    );
+    assert_eq!(panel.timeline_view.selected_device, Some(2));
+    assert!(
+        !panel.timeline_view.selected_rack,
+        "a clip click leaves the rack lane"
+    );
+    assert_eq!(panel.strip.selected, 1);
+    assert_eq!(
+        panel.device_request.take(),
+        Some(acid_app::device::Request::Select(1)),
+        "a clip click asks the rack to select the clip's device"
     );
 }
 

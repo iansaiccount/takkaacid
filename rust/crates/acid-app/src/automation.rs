@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::arrangement::{Arrangement, CompiledSong, TICKS_PER_BAR};
-use crate::device::Rack;
+use crate::device::{DeviceKind, Rack};
 use crate::knobs::Knob;
 use crate::record;
 use crate::song::PlaybackSource;
@@ -298,15 +298,17 @@ impl AutomationTarget {
         }
     }
 
-    /// The catalogue of valid targets for a track (device number) or the rack (`None`).
-    pub fn catalogue(device: Option<usize>) -> Vec<AutomationTarget> {
+    /// The catalogue of valid targets for a track (device number and kind) or the rack (`None`).
+    pub fn catalogue(device: Option<(usize, DeviceKind)>) -> Vec<AutomationTarget> {
         match device {
-            Some(device) => {
+            Some((device, kind)) => {
                 let mut out = Vec::new();
-                for knob in Knob::ALL {
-                    let target = AutomationTarget::Knob { device, knob };
-                    if target.is_automatable() {
-                        out.push(target);
+                if kind.has_tone_stage() {
+                    for knob in Knob::ALL {
+                        let target = AutomationTarget::Knob { device, knob };
+                        if target.is_automatable() {
+                            out.push(target);
+                        }
                     }
                 }
                 out.push(AutomationTarget::Volume { device });
@@ -1333,6 +1335,61 @@ pub fn rack_overrides(song: Option<&CompiledSong>, tick: u32) -> RackOverrides {
     out
 }
 
+/// What the song is driving right now, resolved the way the audio path resolves it.
+#[derive(Copy, Clone, Debug, Default, PartialEq)]
+pub struct ShownAutomation {
+    pub device: DeviceOverrides,
+    pub strip: StripOverrides,
+    pub rack: RackOverrides,
+}
+
+/// The selected device's and the rack's overrides at the current playhead, empty while stopped.
+/// The audio path's own resolution is the rule, so the face and the sound cannot disagree.
+pub fn shown_automation(rack: &Rack) -> ShownAutomation {
+    if !rack.transport().is_playing() {
+        return ShownAutomation::default();
+    }
+    let runtime = rack.song_runtime();
+    let device = rack.device();
+    let number = device.number;
+    match runtime.source() {
+        PlaybackSource::Song => {
+            let tick = runtime.playhead_tick().min(u64::from(u32::MAX)) as u32;
+            let compiled = runtime.compiled_snapshot();
+            let envelopes = compiled
+                .placement_at(number, tick / TICKS_PER_BAR)
+                .map(|placement| placement.envelopes.as_slice())
+                .unwrap_or(&[]);
+            let clip = ClipContext {
+                envelopes,
+                tick: tick % TICKS_PER_BAR,
+            };
+            ShownAutomation {
+                device: device_overrides(Some(&compiled), &clip, number, tick),
+                strip: strip_overrides(Some(&compiled), &clip, number, tick),
+                rack: rack_overrides(Some(&compiled), tick),
+            }
+        }
+        PlaybackSource::Pattern => {
+            let state = &device.state;
+            let clip_tick = crate::arrangement::tick_of_step(
+                state.position.load(std::sync::atomic::Ordering::Relaxed),
+                state.pattern().grid,
+            );
+            let envelopes = state.clip_envelopes();
+            let clip = ClipContext {
+                envelopes: &envelopes[..],
+                tick: clip_tick,
+            };
+            ShownAutomation {
+                device: device_overrides(None, &clip, number, clip_tick),
+                strip: strip_overrides(None, &clip, number, clip_tick),
+                rack: RackOverrides::default(),
+            }
+        }
+    }
+}
+
 /// Reference song tick for mixer playback automation: `None` when stopped or in pattern source.
 pub fn playback_tick(source: PlaybackSource, playing: bool, tick: u64) -> Option<u32> {
     match source {
@@ -1373,7 +1430,7 @@ impl Recorder {
         self.replaced_song.clear();
         self.replaced_clip.clear();
         for device in rack.devices() {
-            for target in AutomationTarget::catalogue(Some(device.number)) {
+            for target in AutomationTarget::catalogue(Some((device.number, device.kind()))) {
                 if let Some(value) = read_base(target, rack) {
                     self.last.insert(target, value);
                     self.clip_last.insert((device.number, target), value);
@@ -1410,8 +1467,10 @@ impl Recorder {
         };
         let mut candidates: Vec<(Option<usize>, AutomationTarget)> = Vec::new();
         for number in device_numbers {
-            if controls.arms_for(*number).auto {
-                for target in AutomationTarget::catalogue(Some(*number)) {
+            if controls.arms_for(*number).auto
+                && let Some(device) = rack.device_by_number(*number)
+            {
+                for target in AutomationTarget::catalogue(Some((*number, device.kind()))) {
                     candidates.push((Some(*number), target));
                 }
             }
@@ -1584,7 +1643,7 @@ impl Recorder {
                 )
             });
             let mut any_device = false;
-            for target in AutomationTarget::catalogue(Some(*number)) {
+            for target in AutomationTarget::catalogue(Some((*number, device.kind()))) {
                 let Some(value) = read_base(target, rack) else {
                     continue;
                 };

@@ -224,8 +224,10 @@ drum/mixer dials in their own units. The octave well inside the `OCT` selector s
 read-only, like the `TR` transpose well.
 
 **The deck's PANIC key** has a warning triangle and exclamation mark and stops every machine, drops held/queued notes, clears
-effect tails and sets the transport to stopped immediately; nothing needs dismissing and Play starts a clean bar. `BACK`,
-`FWD` and `RECORD` are wired keys: they step the song playhead by a bar and arm or end a record pass.
+effect tails and sets the transport to stopped immediately; nothing needs dismissing and Play starts a clean bar. `STOP`
+stops in place, and a second `STOP` while already stopped rewinds the song playhead to the loop start when `LOOP` is on, or
+to the song start when it is off; a third `STOP` returns from the loop start to the timeline start. `BACK`, `FWD` and `RECORD` are wired keys: they step the song playhead by a bar and arm or
+end a record pass.
 | `,` | step the song playhead back a bar |
 | `.` | step the song playhead forward a bar |
 | `R` / `F9` | record: arm, cancel or end a pass, same as `RECORD` on the deck |
@@ -254,6 +256,7 @@ effect tails and sets the transport to stopped immediately; nothing needs dismis
 | `Ctrl+R` | cycle `OVERDUB` and `REPLACE` |
 | `Ctrl+U` | `UNDO REC`, the same as `Ctrl+Backspace` |
 | `Ctrl+E` | `EDIT` the selected bar, the same as double-click |
+| `Ctrl+F` | toggle `FOLLOW` |
 | `Ctrl+N` | toggle `SNAP` |
 | `Ctrl+H` | switch `TOUCH` and `LATCH` |
 | `Ctrl+A` | open the `LANE` picker |

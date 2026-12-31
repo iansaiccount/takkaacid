@@ -5,7 +5,9 @@ This page is the order to check things in.
 
 ## There is no sound at all
 
-1. **Is the line running?** `PLAY` lit, `PAUSE` dark. `SPACE` plays and pauses; `STOP` puts the bar back at the top.
+1. **Is the line running?** `PLAY` lit, `PAUSE` dark. `SPACE` plays and pauses; `STOP` stops in place, and a second `STOP`
+   while already stopped rewinds the song playhead to the loop start when `LOOP` is on, or to the song start when it is off;
+   a third `STOP` returns from the loop start to the timeline start.
 2. **Does the pattern have notes?** A pattern of rests is silent and looks almost the same as a pattern — the keycaps
    print `--` and their LEDs are dark. Press `NOW` and see whether a line comes back; `CLEAR` cannot help: it empties a pattern, it does not fill one.
 3. **Is the filter shut?** Cutoff at the bottom with a sine wave is a very quiet machine. Turn `CUT OFF` up.
