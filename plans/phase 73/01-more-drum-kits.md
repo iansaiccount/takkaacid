@@ -571,7 +571,28 @@ git commit -m "docs(guide): document the fifteen factory drum kits"
   `## \`synth perc\``); Task 4's credits assertion must match the factory name case-insensitively (or lowercase it)
   rather than expecting mixed case. Gates from `rust/` all green: nextest 3426 passed / 1 skipped, clippy clean,
   `cargo fmt --check` clean. Committed as `feat(kits): add classic electronic factory kit samples and pipeline`.
-- Task 2 — pending.
+- Task 2 — done. `refresh.py` gained strict-CC0 sources `gogodze` (Karoryfer Gogodze Phu Vol I) and
+  `roda` (Roda CT pack) with licence/collection wording; Roda fetch downloads the outer zip once to
+  `<cache>/roda.zip`, opens the `.circuittrackspack` member with stdlib `zipfile`/`io`, extracts the named
+  sample and caches it (failure on missing/ambiguous members raises `SystemExit`). Added `pool_row` so
+  `vox` `KITS` rows with source `pool` resolve to their `POOL` source/path without duplicating paths;
+  `KIT_SECONDS = {"vox": 3.0}`; the five kit tables/notes (`african`, `darbuka`, `samba`, `bahia`, `vox`);
+  and the credits paragraph documents the Vox 3.0 s exception. Refresh from repo root exited 0 and
+  `--measure-only` exited 0: each new folder has exactly 16 mono 16-bit 44.1 kHz WAVs and all existing
+  kits (`808`, `909`, `acoustic`, plus the six Task 1 kits and `samples/`) show no diff. Measured new
+  folder sizes: `african` 810,258 B; `darbuka` 657,760 B; `samba` 838,778 B; `bahia` 821,138 B; `vox`
+  2,017,226 B — 5,145,160 B (~4.91 MiB) total; full refresh 33.76 MiB across 224 drum voices and 140
+  pool recordings. Vox lengths: min 0.196 s, max 3.000 s, 12 of 16 voices longer than 0.6 s, none over
+  3.0 s; the other four new kits max 0.600 s. `CREDITS.md` lists the five kit sections, the Karoryfer
+  Gogodze Phu Vol I and Roda CT pack collection sections, and the Vox length exception. Rulings: (1) KITS
+  keys/folders are lowercase (`african`, `darbuka`, `samba`, `bahia`, `vox`) per Task 1, so their CREDITS
+  headings are lowercase; Task 4's credits assertion should match case-insensitively. (2) The plan's
+  `sp` table paths carried `.ogg` (`tabla_na_s.ogg`), but `SOURCE_URLS["sp"]` already appends `.ogg` and
+  existing rows use bare names, so `darbuka` entries store bare names (`tabla_na_s`, `tabla_ghe1`, etc.)
+  and generated credit URLs end in `.ogg`. (3) `pool_row` returns the pool row's `(source, path, what)`
+  as specified; the kit loops keep the `KITS` entry's `what` description for credits. Gates from `rust/`
+  all green: nextest 3426 passed / 1 skipped, clippy clean, `cargo fmt --check` clean. Committed as
+  `feat(kits): add African, darbuka, Brazilian and Vox factory kits`.
 - Task 3 — pending.
 - Task 4 — pending.
 - Task 5 — pending.

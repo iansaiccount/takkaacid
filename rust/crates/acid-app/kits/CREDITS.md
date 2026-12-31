@@ -69,9 +69,23 @@ Every WAV in this folder is **CC0 (public domain dedication)**. Nothing here is 
 
 > BushDrum, named after Kate Bush, is a sfz instrument made from 44.1 kHz samples of the original LinnDrum drum machine. Creative Commons Legal Code / CC0 1.0 Universal (LICENSE).
 
+### Karoryfer Gogodze Phu Vol I
+
+- **Source:** <https://github.com/sfzinstruments/karoryfer.gogodze-phu-vol-i>
+- **Licence:** CC0 (Karoryfer Gogodze Phu Vol I)
+
+> This instrument is open source, and you can do whatever you want with it. Royalty-free for all commercial and non-commercial use. Copyright 2018 Karoryfer Lecolds. Creative Commons Legal Code / CC0 1.0 Universal (LICENSE).
+
+### Roda CT pack
+
+- **Source:** <https://github.com/pkied/Roda-CT-pack>
+- **Licence:** CC0 (Roda CT pack)
+
+> Creative Commons Legal Code / CC0 1.0 Universal (LICENSE).
+
 ## What was done to the drum kits
 
-Each file was decoded, folded to one channel, resampled to 44.1 kHz, trimmed to at most 0.6 s with a 10 ms fade at the tail, and peak-normalised. Nothing else: no EQ, no compression, no pitch shift. What makes an `808` kick sound like an `808` rather than like the recording it came from is the kit's own per-voice defaults, not the file.
+Each file was decoded, folded to one channel, resampled to 44.1 kHz, trimmed to at most 0.6 s — except `vox`, whose vocal phrases keep up to 3.0 s — with a 10 ms fade at the tail, and peak-normalised. Nothing else: no EQ, no compression, no pitch shift. What makes an `808` kick sound like an `808` rather than like the recording it came from is the kit's own per-voice defaults, not the file.
 
 ## `acoustic`
 
@@ -279,6 +293,121 @@ Analog synth percussion: FreePats' CC0 synthesizer-percussion kick, snare, clap,
 | `synth perc/HCO.wav` | HCO | high conga fill | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/DR5/PERC/012_Conga_High_Open.wav> | CC0 (MckSamplePacks) |
 | `synth perc/CLV.wav` | CLV | synth claves | <https://raw.githubusercontent.com/freepats/synthesizer-percussion/main/samples/Claves01.flac> | CC0 (FreePats) |
 | `synth perc/SHK.wav` | SHK | synth shaker | <https://raw.githubusercontent.com/freepats/synthesizer-percussion/main/samples/Shaker04.flac> | CC0 (FreePats) |
+
+## `african`
+
+A West African percussion kit: Karoryfer's Gogodze Phu Vol I bobobo drums with VCSL frame drum, slit drum, bell tree, balafon, agogo, cabasa and claps.
+
+| file | voice | recording | source | licence |
+| --- | --- | --- | --- | --- |
+| `african/KICK.wav` | KICK | frame drum, low hit | <https://raw.githubusercontent.com/sgossner/vcsl/master/Membranophones/Struck%20Membranophones/Frame%20Drum/HDrumL_Hit_v3_rr1_Sum.wav> | CC0 (VCSL — Versilian Community Sample Library) |
+| `african/SNR.wav` | SNR | bobobo tenor, soft hit | <https://raw.githubusercontent.com/sfzinstruments/karoryfer.gogodze-phu-vol-i/master/Samples/bobobo/bobobo_tenor_s_vl2_rr1.wav> | CC0 (Karoryfer Gogodze Phu Vol I) |
+| `african/RIM.wav` | RIM | slit/log drum, high medium | <https://raw.githubusercontent.com/sgossner/vcsl/master/Idiophones/Struck%20Idiophones/Slit%20Drum/LogDrumHi_MedM_v2_rr1_Sum.wav> | CC0 (VCSL — Versilian Community Sample Library) |
+| `african/CLAP.wav` | CLAP | hand clap | <https://raw.githubusercontent.com/sgossner/vcsl/master/Idiophones/Struck%20Idiophones/Claps/Clap_rr1.wav> | CC0 (VCSL — Versilian Community Sample Library) |
+| `african/CHH.wav` | CHH | small shaker, fast down | <https://raw.githubusercontent.com/sgossner/vcsl/master/Idiophones/Struck%20Idiophones/Shaker%2C%20Small/Mid_ShakerHighFaster_Down_rr1.wav> | CC0 (VCSL — Versilian Community Sample Library) |
+| `african/OHH.wav` | OHH | large shaker, shake down | <https://raw.githubusercontent.com/sgossner/vcsl/master/Idiophones/Struck%20Idiophones/Shaker%2C%20Large/LShaker_Shake1D_rr2_Mid.wav> | CC0 (VCSL — Versilian Community Sample Library) |
+| `african/LOT.wav` | LOT | bobobo bass drum | <https://raw.githubusercontent.com/sfzinstruments/karoryfer.gogodze-phu-vol-i/master/Samples/bobobo/bobobo_bass_vl2_rr1.wav> | CC0 (Karoryfer Gogodze Phu Vol I) |
+| `african/MID.wav` | MID | bobobo tenor, low hit | <https://raw.githubusercontent.com/sfzinstruments/karoryfer.gogodze-phu-vol-i/master/Samples/bobobo/bobobo_tenor_l_vl2_rr1.wav> | CC0 (Karoryfer Gogodze Phu Vol I) |
+| `african/HTOM.wav` | HTOM | bobobo treble, low hit | <https://raw.githubusercontent.com/sfzinstruments/karoryfer.gogodze-phu-vol-i/master/Samples/bobobo/bobobo_treble_l_vl2_rr1.wav> | CC0 (Karoryfer Gogodze Phu Vol I) |
+| `african/CRS.wav` | CRS | bell tree stroke | <https://raw.githubusercontent.com/sgossner/vcsl/master/Idiophones/Struck%20Idiophones/Bell%20Tree/Stroke/BellTree_Stroke_1_Mid.wav> | CC0 (VCSL — Versilian Community Sample Library) |
+| `african/RDE.wav` | RDE | balafon, traditional mallet | <https://raw.githubusercontent.com/sgossner/vcsl/master/Idiophones/Struck%20Idiophones/Balafon/Traditional%20Mallet/EthnicXylo_tradM_C4_vl2_rr1_Mid.wav> | CC0 (VCSL — Versilian Community Sample Library) |
+| `african/CWB.wav` | CWB | agogo low | <https://raw.githubusercontent.com/sgossner/vcsl/master/Idiophones/Struck%20Idiophones/Agogo%20Bells/Agogo_Low_v2_rr1_Mid.wav> | CC0 (VCSL — Versilian Community Sample Library) |
+| `african/LCO.wav` | LCO | bobobo tenor, low hit 2 | <https://raw.githubusercontent.com/sfzinstruments/karoryfer.gogodze-phu-vol-i/master/Samples/bobobo/bobobo_tenor_l2_vl2_rr1.wav> | CC0 (Karoryfer Gogodze Phu Vol I) |
+| `african/HCO.wav` | HCO | bobobo treble, soft hit | <https://raw.githubusercontent.com/sfzinstruments/karoryfer.gogodze-phu-vol-i/master/Samples/bobobo/bobobo_treble_s_vl2_rr1.wav> | CC0 (Karoryfer Gogodze Phu Vol I) |
+| `african/CLV.wav` | CLV | agogo high | <https://raw.githubusercontent.com/sgossner/vcsl/master/Idiophones/Struck%20Idiophones/Agogo%20Bells/Agogo_High_v2_rr1_Mid.wav> | CC0 (VCSL — Versilian Community Sample Library) |
+| `african/SHK.wav` | SHK | cabasa hit | <https://raw.githubusercontent.com/sgossner/vcsl/master/Idiophones/Struck%20Idiophones/Cabasa/Cabasa1_Hit_rr1_Mid.wav> | CC0 (VCSL — Versilian Community Sample Library) |
+
+## `darbuka`
+
+A North African and Middle-Eastern percussion kit: FreePats' darbuka and egg shaker with VCSL claps, cowbell and shakers, over Sonic Pi tabla strokes.
+
+| file | voice | recording | source | licence |
+| --- | --- | --- | --- | --- |
+| `darbuka/KICK.wav` | KICK | darbuka doom bass stroke | <https://raw.githubusercontent.com/freepats/world-percussion/main/samples/Darbuka/doom_01_01.flac> | CC0 (FreePats) |
+| `darbuka/SNR.wav` | SNR | darbuka tak stroke | <https://raw.githubusercontent.com/freepats/world-percussion/main/samples/Darbuka/tak_02_01.flac> | CC0 (FreePats) |
+| `darbuka/RIM.wav` | RIM | tabla na soft | <https://raw.githubusercontent.com/smpldsnds/sonic-pi-samples/main/samples/tabla_na_s.ogg> | CC0 (Sonic Pi's sample set) |
+| `darbuka/CLAP.wav` | CLAP | hand clap | <https://raw.githubusercontent.com/sgossner/vcsl/master/Idiophones/Struck%20Idiophones/Claps/Clap_rr1.wav> | CC0 (VCSL — Versilian Community Sample Library) |
+| `darbuka/CHH.wav` | CHH | small shaker | <https://raw.githubusercontent.com/sgossner/vcsl/master/Idiophones/Struck%20Idiophones/Shaker%2C%20Small/Mid_ShakerHighFaster_Down_rr1.wav> | CC0 (VCSL — Versilian Community Sample Library) |
+| `darbuka/OHH.wav` | OHH | large shaker | <https://raw.githubusercontent.com/sgossner/vcsl/master/Idiophones/Struck%20Idiophones/Shaker%2C%20Large/LShaker_Shake1D_rr2_Mid.wav> | CC0 (VCSL — Versilian Community Sample Library) |
+| `darbuka/LOT.wav` | LOT | tabla ghe low | <https://raw.githubusercontent.com/smpldsnds/sonic-pi-samples/main/samples/tabla_ghe1.ogg> | CC0 (Sonic Pi's sample set) |
+| `darbuka/MID.wav` | MID | tabla ghe mid | <https://raw.githubusercontent.com/smpldsnds/sonic-pi-samples/main/samples/tabla_ghe2.ogg> | CC0 (Sonic Pi's sample set) |
+| `darbuka/HTOM.wav` | HTOM | tabla na open | <https://raw.githubusercontent.com/smpldsnds/sonic-pi-samples/main/samples/tabla_na_o.ogg> | CC0 (Sonic Pi's sample set) |
+| `darbuka/CRS.wav` | CRS | darbuka hit | <https://raw.githubusercontent.com/sgossner/vcsl/master/Membranophones/Struck%20Membranophones/Darbuka/Darbuka_1_hit_vl2_rr1.wav> | CC0 (VCSL — Versilian Community Sample Library) |
+| `darbuka/RDE.wav` | RDE | tabla na | <https://raw.githubusercontent.com/smpldsnds/sonic-pi-samples/main/samples/tabla_na.ogg> | CC0 (Sonic Pi's sample set) |
+| `darbuka/CWB.wav` | CWB | cowbell | <https://raw.githubusercontent.com/sgossner/vcsl/master/Idiophones/Struck%20Idiophones/Cowbells/Cowbell1_Normal_v2_rr1_Mid.wav> | CC0 (VCSL — Versilian Community Sample Library) |
+| `darbuka/LCO.wav` | LCO | tabla ghe 4 | <https://raw.githubusercontent.com/smpldsnds/sonic-pi-samples/main/samples/tabla_ghe4.ogg> | CC0 (Sonic Pi's sample set) |
+| `darbuka/HCO.wav` | HCO | tabla te ne | <https://raw.githubusercontent.com/smpldsnds/sonic-pi-samples/main/samples/tabla_te_ne.ogg> | CC0 (Sonic Pi's sample set) |
+| `darbuka/CLV.wav` | CLV | tabla ke | <https://raw.githubusercontent.com/smpldsnds/sonic-pi-samples/main/samples/tabla_ke1.ogg> | CC0 (Sonic Pi's sample set) |
+| `darbuka/SHK.wav` | SHK | egg shaker | <https://raw.githubusercontent.com/freepats/world-percussion/main/samples/EggShaker/fast_01.flac> | CC0 (FreePats) |
+
+## `samba`
+
+A Rio batucada kit: MckSamplePacks DR-5 surdo, tamborim, pandeiro, cuica, agogo, apito, congas, claves, cabasa and wood block, a VCSL clap, and Roda CT pack berimbau.
+
+| file | voice | recording | source | licence |
+| --- | --- | --- | --- | --- |
+| `samba/KICK.wav` | KICK | surdo open | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/DR5/PERC/028_Surdo_Open.wav> | CC0 (MckSamplePacks) |
+| `samba/SNR.wav` | SNR | tamborim | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/DR5/PERC/030_Tamborim.wav> | CC0 (MckSamplePacks) |
+| `samba/RIM.wav` | RIM | wood block | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/DR5/PERC/007_Wood_Block.wav> | CC0 (MckSamplePacks) |
+| `samba/CLAP.wav` | CLAP | hand clap | <https://raw.githubusercontent.com/sgossner/vcsl/master/Idiophones/Struck%20Idiophones/Claps/Clap_rr1.wav> | CC0 (VCSL — Versilian Community Sample Library) |
+| `samba/CHH.wav` | CHH | shaker | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/DR5/PERC/020_Shaker.wav> | CC0 (MckSamplePacks) |
+| `samba/OHH.wav` | OHH | pandeiro open | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/DR5/PERC/026_Pandiero_Open.wav> | CC0 (MckSamplePacks) |
+| `samba/LOT.wav` | LOT | surdo muted | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/DR5/PERC/029_Surdo_Mute.wav> | CC0 (MckSamplePacks) |
+| `samba/MID.wav` | MID | pandeiro muted | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/DR5/PERC/027_Pandiero_Mute.wav> | CC0 (MckSamplePacks) |
+| `samba/HTOM.wav` | HTOM | apito short whistle | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/DR5/PERC/022_Whistle_Short.wav> | CC0 (MckSamplePacks) |
+| `samba/CRS.wav` | CRS | cuica | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/DR5/PERC/025_Cuica.wav> | CC0 (MckSamplePacks) |
+| `samba/RDE.wav` | RDE | berimbau open stroke (Solto_02) | <https://raw.githubusercontent.com/pkied/Roda-CT-pack/main/Roda%20Sample%20CT%20Pack.zip> | CC0 (Roda CT pack) |
+| `samba/CWB.wav` | CWB | agogo | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/DR5/PERC/024_Agogo.wav> | CC0 (MckSamplePacks) |
+| `samba/LCO.wav` | LCO | low conga open | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/DR5/PERC/013_Conga_Low_Open.wav> | CC0 (MckSamplePacks) |
+| `samba/HCO.wav` | HCO | high conga open | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/DR5/PERC/012_Conga_High_Open.wav> | CC0 (MckSamplePacks) |
+| `samba/CLV.wav` | CLV | claves | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/DR5/PERC/015_Claves.wav> | CC0 (MckSamplePacks) |
+| `samba/SHK.wav` | SHK | cabasa | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/DR5/PERC/021_Cabasa.wav> | CC0 (MckSamplePacks) |
+
+## `bahia`
+
+An Afro-Bahian percussion kit: MckSamplePacks DR-5 congas, bongos, surdo, pandeiro, cuica, agogo, claves and apito, a VCSL clap, and Roda CT pack caxixi and berimbau.
+
+| file | voice | recording | source | licence |
+| --- | --- | --- | --- | --- |
+| `bahia/KICK.wav` | KICK | atabaque/conga low open | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/DR5/PERC/013_Conga_Low_Open.wav> | CC0 (MckSamplePacks) |
+| `bahia/SNR.wav` | SNR | atabaque/conga high open | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/DR5/PERC/012_Conga_High_Open.wav> | CC0 (MckSamplePacks) |
+| `bahia/RIM.wav` | RIM | wood block | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/DR5/PERC/007_Wood_Block.wav> | CC0 (MckSamplePacks) |
+| `bahia/CLAP.wav` | CLAP | hand clap | <https://raw.githubusercontent.com/sgossner/vcsl/master/Idiophones/Struck%20Idiophones/Claps/Clap_rr1.wav> | CC0 (VCSL — Versilian Community Sample Library) |
+| `bahia/CHH.wav` | CHH | caxixi hit 3 (Caxixi_03) | <https://raw.githubusercontent.com/pkied/Roda-CT-pack/main/Roda%20Sample%20CT%20Pack.zip> | CC0 (Roda CT pack) |
+| `bahia/OHH.wav` | OHH | pandeiro open | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/DR5/PERC/026_Pandiero_Open.wav> | CC0 (MckSamplePacks) |
+| `bahia/LOT.wav` | LOT | surdo muted | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/DR5/PERC/029_Surdo_Mute.wav> | CC0 (MckSamplePacks) |
+| `bahia/MID.wav` | MID | pandeiro muted | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/DR5/PERC/027_Pandiero_Mute.wav> | CC0 (MckSamplePacks) |
+| `bahia/HTOM.wav` | HTOM | apito long whistle | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/DR5/PERC/023_Whistle_Long.wav> | CC0 (MckSamplePacks) |
+| `bahia/CRS.wav` | CRS | cuica | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/DR5/PERC/025_Cuica.wav> | CC0 (MckSamplePacks) |
+| `bahia/RDE.wav` | RDE | berimbau open stroke (Solto_01) | <https://raw.githubusercontent.com/pkied/Roda-CT-pack/main/Roda%20Sample%20CT%20Pack.zip> | CC0 (Roda CT pack) |
+| `bahia/CWB.wav` | CWB | agogo | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/DR5/PERC/024_Agogo.wav> | CC0 (MckSamplePacks) |
+| `bahia/LCO.wav` | LCO | bongo low | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/DR5/PERC/009_Bongo_Low.wav> | CC0 (MckSamplePacks) |
+| `bahia/HCO.wav` | HCO | bongo high | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/DR5/PERC/008_Bongo_High.wav> | CC0 (MckSamplePacks) |
+| `bahia/CLV.wav` | CLV | claves | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/DR5/PERC/015_Claves.wav> | CC0 (MckSamplePacks) |
+| `bahia/SHK.wav` | SHK | caxixi hit 7 (Caxixi_07) | <https://raw.githubusercontent.com/pkied/Roda-CT-pack/main/Roda%20Sample%20CT%20Pack.zip> | CC0 (Roda CT pack) |
+
+## `vox`
+
+A vocal soundboard kit: the sampler pool's vocal recordings (Sonic Pi, Producer Space and Karoryfer) re-shaped for the drum machine, with an MckSamplePacks RX5 vocal hit.
+
+| file | voice | recording | source | licence |
+| --- | --- | --- | --- | --- |
+| `vox/KICK.wav` | KICK | vocal percussion kick hit | <https://archive.org/download/producer-space-cc0-sample-library/Producer%20Space/Packs/Vocal%20Percussion%20FX/VPFX%20-%20Kick%205.wav> | CC0 (Producer Space) |
+| `vox/SNR.wav` | SNR | vocal "ah" stab | <https://archive.org/download/producer-space-cc0-sample-library/Producer%20Space/Packs/Vocal%20Percussion%20FX/VPFX%20-%20Ah%201.wav> | CC0 (Producer Space) |
+| `vox/RIM.wav` | RIM | inhale breath | <https://raw.githubusercontent.com/sfzinstruments/karoryfer.272-merry-orks/master/samples/misc/inhale_rr1.wav> | CC0 (Karoryfer 272 Merry Orks) |
+| `vox/CLAP.wav` | CLAP | sung "Come On" phrase | <https://archive.org/download/producer-space-cc0-sample-library/Producer%20Space/Packs/Soulful%20House%20Vocals/SHV%20-%20Ab%20minor%20-%20124%20BPM%20-%20Come%20On.wav> | CC0 (Producer Space) |
+| `vox/CHH.wav` | CHH | trance ad-lib | <https://archive.org/download/producer-space-cc0-sample-library/Producer%20Space/Packs/Euphoric%20Trance%20Vocals/Ad-Libs/ETV%20Adlib%20-%20001%20-%20136%20BPM%20-%20Eb%20minor.wav> | CC0 (Producer Space) |
+| `vox/OHH.wav` | OHH | sung "Hey" | <https://archive.org/download/producer-space-cc0-sample-library/Producer%20Space/Packs/Soulful%20House%20Vocals/SHV%20-%20Ab%20minor%20-%20124%20BPM%20-%20Hey.wav> | CC0 (Producer Space) |
+| `vox/LOT.wav` | LOT | vocal growl vowel | <https://raw.githubusercontent.com/sfzinstruments/karoryfer.272-merry-orks/master/samples/vowels/a_from_car_rr1.wav> | CC0 (Karoryfer 272 Merry Orks) |
+| `vox/MID.wav` | MID | spoken "Change the World" | <https://archive.org/download/producer-space-cc0-sample-library/Producer%20Space/Packs/Spoken%20Quotes/SQ%20-%20Change%20the%20World.wav> | CC0 (Producer Space) |
+| `vox/HTOM.wav` | HTOM | sung "Remember" phrase | <https://archive.org/download/producer-space-cc0-sample-library/Producer%20Space/Packs/Euphoric%20Trance%20Vocals/Phrases/ETV%20Phrase%20-%20008%20-%20Remember%20-%20136%20BPM%20-%20Eb%20minor.wav> | CC0 (Producer Space) |
+| `vox/CRS.wav` | CRS | computer voice "Please Try Again" | <https://archive.org/download/producer-space-cc0-sample-library/Producer%20Space/Packs/Computer%20World/CW%20-%20Please%20Try%20Again.wav> | CC0 (Producer Space) |
+| `vox/RDE.wav` | RDE | computer voice warning | <https://archive.org/download/producer-space-cc0-sample-library/Producer%20Space/Packs/Computer%20World/CW%20-%20Warning.wav> | CC0 (Producer Space) |
+| `vox/CWB.wav` | CWB | computer voice access denied | <https://archive.org/download/producer-space-cc0-sample-library/Producer%20Space/Packs/Computer%20World/CW%20-%20Access%20Denied.wav> | CC0 (Producer Space) |
+| `vox/LCO.wav` | LCO | robotic glitch texture | <https://raw.githubusercontent.com/smpldsnds/sonic-pi-samples/main/samples/glitch_robot1.ogg> | CC0 (Sonic Pi's sample set) |
+| `vox/HCO.wav` | HCO | sustained vocal vowel | <https://raw.githubusercontent.com/sfzinstruments/karoryfer.272-merry-orks/master/samples/vowels/ea_from_meat_rr1.wav> | CC0 (Karoryfer 272 Merry Orks) |
+| `vox/CLV.wav` | CLV | whispered "Sweet" | <https://archive.org/download/producer-space-cc0-sample-library/Producer%20Space/Packs/Provocative%20Whispers/PW%20-%20Sweet.wav> | CC0 (Producer Space) |
+| `vox/SHK.wav` | SHK | RX5 vocal "Hey" hit | <https://raw.githubusercontent.com/MckAudio/MckSamplePacks/main/RX5/MISC/001_Hey.wav> | CC0 (MckSamplePacks) |
 
 ## The sampler's pool
 
