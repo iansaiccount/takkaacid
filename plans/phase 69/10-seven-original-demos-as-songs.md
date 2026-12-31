@@ -249,7 +249,7 @@ Use these pitch-class sets as the harmonic lanes' chord sets (voicings may reuse
 
 ## Progress
 
-- [ ] Task 1 — Slow Acid (plus seed starter) —
+- [x] Task 1 — Slow Acid (plus seed starter) — commit `c01b9a57`. Converted `slow_acid()` into a 5-device, 128-bar song at 118 BPM (`SLOW ACID`, `ACID ECHO`, `AMBIENT PAD`/`ROUND PAD`, `ELECTRIC KEYS`/`RHODES EP`, `SLOW DRUMS`/909), with original line/fill and groove in `slow_acid_line()`/`slow_acid_drums()` used by both song and tests; A1–A8 equal `variations(main, fill)` / `drum_variations(groove, turnaround)` and the temporary `Demo.drums` sidecar equals Drums A1–A8. `Am9 | Fmaj7 | Dm9 | Em7` per-bar alignment on devices 3/4 with bars 126–127 resolving to Am9. Fill slots chosen: bars 47 and 119 play drums slot 12 (tom fill), bar 79 plays slot 13 (snare roll), bar 127 plays slot 15 (ending crash); breakdown 48–55 uses slots 10/11/14 and build 56–63 uses 8/9/12/13. Decisions: device 2/3/4/5 faders were set to 0.56/0.32/0.32/0.52 and the Master lane to 0.78–0.82 so the full render stays strictly below the limiter ceiling while device 1 keeps the original patch volume 0.87; `tests/songs_live.rs` sketch-count literal updated 7→6 because the card derives its full-song flags from `songs()`. `seed()` now returns `persist::new_song()` named `New song`; the first-run test asserts that starter. Tests: 7 Slow Acid unit tests in `demo.rs`, load+render pair in `tests/demo_levels.rs`, sketch-count literal 6. Gates: `cargo nextest run --workspace` 3270 passed, 1 skipped; `cargo clippy --workspace --all-targets -- -D warnings`; `cargo fmt --check`; `./docs/guide/check.sh` (`guide: ok`).
 - [ ] Task 2 — Hard Techno Acid —
 - [ ] Task 3 — Blues —
 - [ ] Task 4 — Rock —
