@@ -952,6 +952,10 @@ pub struct SharedState {
     /// Sixteen voices fit a `u16`, so the high half of this word is unused: the one bridge back narrows with `as u16` rather
     /// than masking bits by hand.
     pub drum_mute: AtomicU32,
+    /// The trigger-row hit bits from the audio thread, drained by the panel once a frame so the grid can flash the
+    /// row that sounded: bit `Drum::index()` set means that grid row was struck since the last take. One `u16` in a
+    /// word, ORed by the renderer with a relaxed fetch, so the audio path neither locks nor allocates.
+    pub drum_hits: AtomicU32,
     /// This drum machine's selected voice, `Drum::index()` as a byte. A drum face reads and writes this atomic as the
     /// one truth, so a channel-routed controller on an unselected drum machine changes the voice its dials target.
     pub drum_voice: AtomicU8,
@@ -1208,6 +1212,7 @@ impl SharedState {
             drum_swap: AtomicU64::new(drum_identity_mapping()),
             drum_swap_mode: AtomicBool::new(false),
             drum_mute,
+            drum_hits: AtomicU32::new(0),
             drum_dial_requests: std::array::from_fn(|_| AtomicU64::new(0)),
             drum_filter_request: AtomicU64::new(0),
             octave_delta: AtomicI32::new(0),
@@ -2253,12 +2258,25 @@ impl SharedState {
             .and_then(|slot| Drum::ALL.get(slot).copied())
     }
 
+    /// Publish the trigger rows a block struck: `rows` is a mask of [`Drum::bit`]s over the grid rows, ORed into the
+    /// word the panel drains. Called by the renderer once a block that struck something, so it holds no lock and
+    /// allocates nothing.
+    pub fn note_drum_hits(&self, rows: u16) {
+        self.drum_hits.fetch_or(u32::from(rows), Ordering::Relaxed);
+    }
+
+    /// Take the trigger rows hit since the last take, or `0`: one swap, so the panel sees each burst once.
+    pub fn take_drum_hits(&self) -> u16 {
+        self.drum_hits.swap(0, Ordering::Relaxed) as u16
+    }
+
     /// Drop every held note, queued note and pending audition, for panic. The audio thread cuts its voices when the
     /// mixer sees the rack's panic generation.
     pub fn panic(&self) {
         self.notes.release_all();
         self.waiting.clear();
         self.audition.store(-1, Ordering::Relaxed);
+        self.drum_hits.store(0, Ordering::Relaxed);
         self.midi_accent.store(false, Ordering::Relaxed);
     }
 
@@ -2708,6 +2726,22 @@ mod tests {
             expected,
             "an edit is not a load, so the player's mutes survive it"
         );
+    }
+
+    /// The drum hit mask is a burst of trigger rows from the audio thread: `note_drum_hits` ORs, one take drains
+    /// every bit that landed since the last, and a panic drops a pending burst so the next frame does not flash a hit
+    /// the player cut.
+    #[test]
+    fn the_drum_hit_mask_accumulates_and_panic_clears_it() {
+        let s = SharedState::new();
+        s.note_drum_hits(0b101);
+        s.note_drum_hits(0b10);
+        assert_eq!(s.take_drum_hits(), 0b111, "both bursts are in the one word");
+        assert_eq!(s.take_drum_hits(), 0, "a take drains the mask");
+
+        s.note_drum_hits(0b1010);
+        s.panic();
+        assert_eq!(s.take_drum_hits(), 0, "panic drops a pending hit mask");
     }
 
     /// The audition slot is a request, not a live voice: `-1` is the codebase's "nothing pending", and one swap drains it.

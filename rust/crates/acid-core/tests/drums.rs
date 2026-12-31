@@ -1125,6 +1125,58 @@ fn a_mapping_plays_the_targets_tuning() {
     );
 }
 
+/// The hit mask is the trigger rows struck, not the voices they played: the grid row is what the face flashes, so under a
+/// SWAP mapping the bit still names the row that fired. One take drains it; a second take sees nothing.
+#[test]
+fn every_strike_reports_its_trigger_row_until_taken() {
+    let kick = KitVoice {
+        sample: sine(200.0, 24_000),
+        ..KitVoice::default()
+    };
+    let snare = KitVoice {
+        sample: sine(1_500.0, 24_000),
+        ..kick.clone()
+    };
+    let kitchen = || kit_with(&[(Drum::Kick, kick.clone()), (Drum::Snare, snare.clone())]);
+    let mut drums = playing(
+        kitchen(),
+        pattern_of(&[(0, Drum::Kick, false), (0, Drum::Snare, false)]),
+    );
+    let mut buf = vec![0.0; 4_800];
+    drums.render(&mut buf);
+    assert_eq!(
+        drums.take_hit_mask(),
+        Drum::Kick.bit() | Drum::Snare.bit(),
+        "a step reports every row it struck"
+    );
+    assert_eq!(drums.take_hit_mask(), 0, "a take drains the mask");
+
+    drums.audition(Drum::ClosedHat);
+    drums.render(&mut buf);
+    assert_eq!(
+        drums.take_hit_mask(),
+        Drum::ClosedHat.bit(),
+        "the audition reports its trigger row"
+    );
+
+    assert!(drums.midi_note_on(Drum::OpenHat.midi_note(), false));
+    assert_eq!(
+        drums.take_hit_mask(),
+        Drum::OpenHat.bit(),
+        "a GM note reports its trigger row"
+    );
+
+    let mut mapping = Drum::identity_mapping();
+    mapping[Drum::Kick.index()] = Drum::Snare;
+    drums.set_mapping(mapping);
+    assert!(drums.midi_note_on(Drum::Kick.midi_note(), false));
+    assert_eq!(
+        drums.take_hit_mask(),
+        Drum::Kick.bit(),
+        "a mapped trigger row reports the row, not the voice it played"
+    );
+}
+
 #[test]
 fn a_mapping_plays_the_targets_choke_group() {
     // Open hat rings from step 0. Kick on step 1 is mapped to ClosedHat, whose choke group must cut the open hat even

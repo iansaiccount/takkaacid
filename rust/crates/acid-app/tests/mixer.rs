@@ -1086,6 +1086,11 @@ fn a_hit_is_heard_with_the_transport_stopped() {
         0.0,
         "a stopped transport with nothing asked for is silence"
     );
+    assert_eq!(
+        state.take_drum_hits(),
+        0,
+        "nothing has been struck yet, so no row is published"
+    );
 
     state.request_audition(Drum::Kick);
     monaural(&mut mixer, &mut out);
@@ -1094,10 +1099,43 @@ fn a_hit_is_heard_with_the_transport_stopped() {
         "HIT must be heard with the transport stopped: {}",
         peak(&out)
     );
+    assert!(
+        state.take_drum_hits() & Drum::Kick.bit() != 0,
+        "the audition publishes its trigger row for the grid"
+    );
+    assert_eq!(
+        state.take_drum_hits(),
+        0,
+        "the hit mask is drained once, not polled"
+    );
     assert_eq!(
         state.take_audition(),
         None,
         "the renderer drains the request; it does not poll it"
+    );
+}
+
+/// The hit mask reaches the state from the audio thread for the sequenced and the played rows alike: the pattern's Kick
+/// on the downbeat publishes the Kick bit, and a GM Snare note pressed after that is drained publishes the Snare bit.
+#[test]
+fn a_pattern_hit_and_a_midi_note_publish_their_trigger_rows() {
+    let mut rack = rack_with_drums(stub_kit(0.4, 0.6), kick_bar());
+    rack.remove(0).expect("a rack of two may give one up");
+    let state = Arc::clone(&rack.devices()[0].state);
+    let mut mixer = Mixer::new(RATE, MAX_BLOCK, rack.bus(), false);
+    let mut out = vec![0.0; 512];
+    monaural(&mut mixer, &mut out);
+    assert!(
+        state.take_drum_hits() & Drum::Kick.bit() != 0,
+        "the downbeat Kick publishes its row"
+    );
+    assert_eq!(state.take_drum_hits(), 0, "a take drains the mask");
+
+    state.notes.press(Drum::Snare.midi_note());
+    monaural(&mut mixer, &mut out);
+    assert!(
+        state.take_drum_hits() & Drum::Snare.bit() != 0,
+        "a GM note on the channel publishes the row it played"
     );
 }
 

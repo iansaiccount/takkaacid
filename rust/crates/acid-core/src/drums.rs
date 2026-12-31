@@ -449,6 +449,9 @@ struct DrumMachine {
     voices: [DrumVoice; Drum::ALL.len()],
     /// One bit per voice, packed by [`Kit::mute_mask`].
     mute_mask: u16,
+    /// The trigger rows struck since the last [`Drums::take_hit_mask`], one bit per grid row — the row that fired, not
+    /// the voice a SWAP mapping played. The panel drains it to flash the row that sounded.
+    hit_mask: u16,
     /// The device's transpose in semitones, on top of each voice's own TUNE. Not saved, as the 303's is not.
     transpose: i32,
     /// A hit with no step under it — the face's `HIT` — served at the next render. One slot: a second request before the
@@ -470,6 +473,7 @@ impl DrumMachine {
             kit,
             voices: std::array::from_fn(|_| DrumVoice::new(sample_rate)),
             mute_mask,
+            hit_mask: 0,
             transpose: 0,
             audition: None,
             mapping: Drum::identity_mapping(),
@@ -479,6 +483,9 @@ impl DrumMachine {
     /// The one place a drum is struck, resolving the SWAP mapping from its trigger row to the voice it plays. Everything
     /// the hit does — the sample, the voice slot, the choke group, the tuning and the accent — is the target's.
     fn hit(&mut self, trigger: Drum, accented: bool) {
+        // The bit is the trigger row that fired, set before the SWAP resolution: the grid flashes the row the player or
+        // the pattern struck, not the voice that row happened to play.
+        self.hit_mask |= trigger.bit();
         let drum = self.mapping[trigger.index()];
         let group = self.kit.voices[drum.index()].group;
         if group != 0 {
@@ -601,6 +608,11 @@ impl Drums {
         true
     }
 
+    /// The trigger rows struck since the last take, one bit per grid row, and clear the mask.
+    pub fn take_hit_mask(&mut self) -> u16 {
+        std::mem::take(&mut self.machine.hit_mask)
+    }
+
     /// Fill `out` with the next block.
     pub fn render(&mut self, out: &mut [f32]) {
         if let Some(drum) = self.machine.audition.take() {
@@ -670,6 +682,8 @@ impl Drums {
     /// Panic: cut every voice to silence now, forget any pending audition and stop the clock.
     pub fn panic(&mut self) {
         self.machine.audition = None;
+        // A hit mask not yet taken is cut with the voices: the next frame must not flash a row the player panicked.
+        self.machine.hit_mask = 0;
         for voice in &mut self.machine.voices {
             voice.panic();
         }

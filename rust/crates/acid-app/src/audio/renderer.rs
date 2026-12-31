@@ -573,6 +573,23 @@ impl Machine {
         }
     }
 
+    /// The trigger rows struck since the last take, for a drum machine; nothing for any other kind.
+    fn take_drum_hits(&mut self) -> u16 {
+        match self {
+            Machine::Drums { drums, .. } => drums.take_hit_mask(),
+            Machine::Acid(_)
+            | Machine::Sampler { .. }
+            | Machine::PolySampler { .. }
+            | Machine::Fm { .. }
+            | Machine::Junior { .. }
+            | Machine::Texzy { .. }
+            | Machine::Ceazy { .. }
+            | Machine::Corgy { .. }
+            | Machine::RePlayer { .. }
+            | Machine::Chopper { .. } => 0,
+        }
+    }
+
     /// Cut every source and effect inside this machine to exact silence, for panic.
     fn panic(&mut self) {
         match self {
@@ -1058,6 +1075,12 @@ impl AudioRenderer {
                 Some(bar) => self.song_bar = bar,
                 None => self.song_finished = true,
             }
+        }
+        // Publish the trigger rows the block struck for the grid's flash: one relaxed fetch-or per block that hit
+        // something, and none at all when nothing did.
+        let hits = self.machine.take_drum_hits();
+        if hits != 0 {
+            self.state.note_drum_hits(hits);
         }
         // Publish the step so the panel's LEDs can chase the audio rather than the wall clock.
         self.state

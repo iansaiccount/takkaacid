@@ -577,7 +577,7 @@ Task 5 changes on the branch. Stop after Task 5.
 - `AudioRenderer::render_mono`, after rendering a `Machine::Drums` block, drains
   `drums.take_hit_mask()` and calls `state.note_drum_hits(hits)` when non-zero.
 
-- [ ] **Step 1: Add failing tests**
+- [x] **Step 1: Add failing tests**
 
 In `rust/crates/acid-core/tests/drums.rs` add
 `every_strike_reports_its_trigger_row_until_taken`: pattern step 0 hits Kick and Snare, render a block,
@@ -596,13 +596,13 @@ no hit mask before the audition, then after the post-`request_audition` block th
 0 publishes the Kick bit after a render; after draining, pressing Snare's GM note (`state.notes.press`)
 and rendering publishes the Snare bit.
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `cd rust && cargo nextest run -p acid-core --test drums` and
 `cd rust && cargo nextest run -p acid-app --test mixer`. Expected: compile failure for `take_hit_mask`,
 `note_drum_hits`/`take_drum_hits`.
 
-- [ ] **Step 3: Implement the hit mask path**
+- [x] **Step 3: Implement the hit mask path**
 
 In `rust/crates/acid-core/src/drums.rs`:
 - Add `hit_mask: u16` to `DrumMachine`, initialize `0` in `DrumMachine::new`.
@@ -625,13 +625,13 @@ In `rust/crates/acid-app/src/audio/renderer.rs`:
   `self.state.note_drum_hits(hits)` when `hits != 0`. Keep the render path allocation-free and exhaustive
   in the project's style.
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `cd rust && cargo nextest run -p acid-core --test drums`,
 `cd rust && cargo nextest run -p acid-app --test mixer`, and `cargo nextest run -p acid-app --lib state`.
 All pass.
 
-- [ ] **Step 5: Run gates and commit**
+- [x] **Step 5: Run gates and commit**
 
 Run: `cd rust && cargo nextest run --workspace && cargo clippy --workspace --all-targets -- -D warnings && cargo fmt --check`.
 Update the `## Progress` section with the Task 6 line and check off task 6 boxes. Commit on the branch.
@@ -815,6 +815,22 @@ Update `## Progress` with Task 7 and check off task 7 boxes. Commit on the branc
   `Xylophone` in `Factory Percussion`) and imports after the sections; `docs/guide/check.sh` keeps the existing JUNIOR
   pins and adds the section facts plus a gone guard for `Two built-in banks ship`. Gates: `./docs/guide/check.sh` ok,
   nextest 3411 passed / 1 skipped, clippy clean, fmt clean.
+- Task 6 — done. `DrumMachine` gained a private `hit_mask: u16` set in `hit` from `trigger.bit()` before the SWAP
+  mapping resolves the played voice, so the bit names the grid row that fired regardless of mapping; `Drums::take_hit_mask`
+  returns and clears it and `Drums::panic` clears it (while `stop` leaves it, per the ruling). `SharedState` gained
+  `drum_hits: AtomicU32`, `note_drum_hits` (one relaxed `fetch_or` per striking block, called by the renderer) and
+  `take_drum_hits` (one relaxed swap, narrowed with `as u16`), cleared on `panic`; `AudioRenderer::render_mono` drains the
+  mask after the chunk render loop through an exhaustive `Machine::take_drum_hits` helper (0 for every non-drum kind) and
+  calls `note_drum_hits` only when non-zero, so the publish stays allocation-free and lock-free. Tests:
+  `acid-core/tests/drums.rs` `every_strike_reports_its_trigger_row_until_taken` (pattern Kick+Snare, one take then 0,
+  audition ClosedHat, GM OpenHat, and a Kick->Snare SWAP mapping still reports the Kick trigger row); `state.rs`
+  `the_drum_hit_mask_accumulates_and_panic_clears_it`; `mixer.rs` extends `a_hit_is_heard_with_the_transport_stopped`
+  (no mask before, Kick bit after the audition, second take 0) and adds
+  `a_pattern_hit_and_a_midi_note_publish_their_trigger_rows` (sequenced Kick then GM Snare note). Gates: nextest 3415
+  passed / 1 skipped, clippy clean, fmt clean. Rulings applied: the bit is the trigger row, not the mapped voice; the
+  renderer publish is one relaxed call per non-zero block; `SharedState` stays in acid-app; `panic` clears the mask,
+  `stop` does not.
+- Task 7 — pending
 - Review — findings applied in one follow-up commit. 1) `SavedJunior.bank`'s doc comment in `persist.rs`
   was stale (it named only `junior`/`user:<name>`); now names `junior`, `factory:<slug>` (the ten factory
   sections), the legacy `factory` key, and `user:<name>` (no behavior change). 2) `README.md`'s JUNIOR
