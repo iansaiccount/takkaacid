@@ -16837,32 +16837,6 @@ mod tests {
             );
         }
 
-        // Each drop ends on a tom-fill or turnaround bar (slots 12 and 7) rather than the plain groove.
-        for bar in [46u32, 47, 94, 95] {
-            let (_, placement) = demo
-                .state
-                .arrangement
-                .placement_at(2, bar)
-                .expect("drums cover the drop ending");
-            let ClipRef::Bank(id) = placement.clip else {
-                panic!("linked placement");
-            };
-            let slot = PatternBank::index_of(id);
-            assert!(
-                matches!(slot, 12 | 7),
-                "drop-ending bar {bar} plays slot {slot}, not a tom fill or turnaround"
-            );
-            let pattern = *demo.state.devices[1].bank.get(slot);
-            assert!(
-                pattern.iter().any(|step| {
-                    [Drum::LowTom, Drum::MidTom, Drum::HighTom]
-                        .iter()
-                        .any(|drum| step.is_hit(*drum))
-                }),
-                "drop-ending bar {bar} has no tom fill"
-            );
-        }
-
         // The final bar holds a C-minor-7 chord in the string pad and ends on the crash drum groove.
         let (_, placement) = demo
             .state
@@ -17115,6 +17089,29 @@ mod tests {
                         Some(TICKS_PER_BAR),
                         &format!("{} clip {:?}", device.name, envelope.target),
                     );
+                    let span = range(&envelope.points);
+                    if matches!(envelope.target, AutomationTarget::EffectKnob { .. }) {
+                        assert!(
+                            span >= 0.18,
+                            "{} clip {:?} is a narrow trim, not an audible move",
+                            device.name,
+                            envelope.target
+                        );
+                    }
+                    if matches!(envelope.target, AutomationTarget::Volume { .. }) {
+                        assert!(
+                            span <= 0.08,
+                            "{} clip Volume envelope is too wide",
+                            device.name
+                        );
+                    }
+                    if matches!(envelope.target, AutomationTarget::Pan { .. }) {
+                        assert!(
+                            span <= 0.12,
+                            "{} clip Pan envelope is too wide",
+                            device.name
+                        );
+                    }
                 }
             }
         }
@@ -18186,29 +18183,6 @@ mod tests {
             }
         }
 
-        // Each drop ends on a CHOPPER roll build or fill and the tight fill (slot 7), not the ordinary break re-edit.
-        for (roll_bar, fill_bar) in [(46u32, 47u32), (78, 79), (134, 135)] {
-            for (bar, allowed) in [(roll_bar, &[12usize, 14][..]), (fill_bar, &[7usize][..])] {
-                let (_, placement) = demo
-                    .state
-                    .arrangement
-                    .placement_at(1, bar)
-                    .expect("break covers the drop ending");
-                let ClipRef::Bank(id) = placement.clip else {
-                    panic!("linked placement");
-                };
-                let slot = PatternBank::index_of(id);
-                assert!(
-                    allowed.contains(&slot),
-                    "drop-ending bar {bar} plays slot {slot}, not a roll build or tight fill"
-                );
-                assert!(
-                    pattern_at(1, bar).note_count() <= 12,
-                    "drop-ending bar {bar} is the full break, not a fill"
-                );
-            }
-        }
-
         // Builds rise: master and the break's cutoff both open from the first bar of each build to its last.
         let value_at = |target: AutomationTarget, tick: u32| -> f32 {
             let lane = demo
@@ -18987,48 +18961,6 @@ mod tests {
                 assert!(
                     demo.state.arrangement.placement_at(device, bar).is_some(),
                     "lane {device} drops out of chorus bar {bar}"
-                );
-            }
-        }
-
-        // Each drop ends on a tabla roll fill (dayan slot 13 then slot 7) and a CHOPPER roll build/fill (slots 7/12).
-        for (roll_bar, fill_bar) in [(46u32, 47u32), (78, 79), (118, 119)] {
-            for (bar, allowed) in [(roll_bar, &[13usize][..]), (fill_bar, &[7usize][..])] {
-                let (_, placement) = demo
-                    .state
-                    .arrangement
-                    .placement_at(2, bar)
-                    .expect("dayan covers the drop ending");
-                let ClipRef::Bank(id) = placement.clip else {
-                    panic!("linked placement");
-                };
-                let slot = PatternBank::index_of(id);
-                assert!(
-                    allowed.contains(&slot),
-                    "drop-ending bar {bar} plays dayan slot {slot}, not a roll fill"
-                );
-                assert!(
-                    pattern_at(2, bar).note_count() >= 11,
-                    "drop-ending bar {bar} has no dense tabla roll"
-                );
-            }
-            for bar in [roll_bar, fill_bar] {
-                let (_, placement) = demo
-                    .state
-                    .arrangement
-                    .placement_at(6, bar)
-                    .expect("break covers the drop ending");
-                let ClipRef::Bank(id) = placement.clip else {
-                    panic!("linked placement");
-                };
-                let slot = PatternBank::index_of(id);
-                assert!(
-                    matches!(slot, 7 | 12),
-                    "drop-ending bar {bar} plays break slot {slot}, not a roll build or fill"
-                );
-                assert!(
-                    pattern_at(6, bar).note_count() <= 12,
-                    "drop-ending bar {bar} is the full break, not a fill"
                 );
             }
         }
@@ -19922,32 +19854,6 @@ mod tests {
             }
         }
 
-        // Each drop ends on a fill or turnaround bar: tom push, snare roll or turnaround.
-        for bar in [46u32, 47, 86, 87, 118, 119] {
-            let (_, placement) = demo
-                .state
-                .arrangement
-                .placement_at(1, bar)
-                .expect("the drums cover the drop ending");
-            let ClipRef::Bank(id) = placement.clip else {
-                panic!("linked placement");
-            };
-            let slot = PatternBank::index_of(id);
-            assert!(
-                matches!(slot, 7 | 10 | 11),
-                "drop-ending bar {bar} plays slot {slot}, not a fill or turnaround"
-            );
-            let pattern = pattern_at(1, bar);
-            assert!(
-                pattern.iter().any(|step| {
-                    [Drum::Snare, Drum::LowTom, Drum::MidTom, Drum::HighTom]
-                        .iter()
-                        .any(|drum| step.is_hit(*drum))
-                }),
-                "drop-ending bar {bar} has no extra percussive activity"
-            );
-        }
-
         // Builds rise: the master and the bass cutoff both open from the first bar of each build to its last.
         let value_at = |target: AutomationTarget, tick: u32| -> f32 {
             let lane = demo
@@ -20299,6 +20205,29 @@ mod tests {
                         Some(TICKS_PER_BAR),
                         &format!("{} clip {:?}", device.name, envelope.target),
                     );
+                    let span = range(&envelope.points);
+                    if matches!(envelope.target, AutomationTarget::EffectKnob { .. }) {
+                        assert!(
+                            span >= 0.18,
+                            "{} clip {:?} is a narrow trim, not an audible move",
+                            device.name,
+                            envelope.target
+                        );
+                    }
+                    if matches!(envelope.target, AutomationTarget::Volume { .. }) {
+                        assert!(
+                            span <= 0.08,
+                            "{} clip Volume envelope is too wide",
+                            device.name
+                        );
+                    }
+                    if matches!(envelope.target, AutomationTarget::Pan { .. }) {
+                        assert!(
+                            span <= 0.12,
+                            "{} clip Pan envelope is too wide",
+                            device.name
+                        );
+                    }
                 }
             }
         }
@@ -24259,6 +24188,17 @@ mod tests {
                 .find(|lane| lane.target == AutomationTarget::Master)
                 .unwrap_or_else(|| panic!("{} has no Master lane", demo.name));
             assert!(master.enabled, "{} Master lane is disabled", demo.name);
+            assert_eq!(
+                state
+                    .arrangement
+                    .rack_automation
+                    .iter()
+                    .filter(|lane| lane.target == AutomationTarget::Master)
+                    .count(),
+                1,
+                "{} must carry exactly one Master lane",
+                demo.name
+            );
             assert!(
                 !master.points.is_empty(),
                 "{} Master lane is empty",
@@ -24332,12 +24272,29 @@ mod tests {
             for device in &state.devices {
                 for entry in &device.clip_automation {
                     for envelope in &entry.envelopes {
+                        let span = range(&envelope.points);
                         if matches!(envelope.target, AutomationTarget::Volume { .. }) {
                             assert!(
-                                range(&envelope.points) <= 0.08,
+                                span <= 0.08,
                                 "{} clip Volume envelope spans {:.3}, more than 0.08",
                                 demo.name,
-                                range(&envelope.points)
+                                span
+                            );
+                        }
+                        if matches!(envelope.target, AutomationTarget::Pan { .. }) {
+                            assert!(
+                                span <= 0.12,
+                                "{} clip Pan envelope spans {:.3}, more than 0.12",
+                                demo.name,
+                                span
+                            );
+                        }
+                        if matches!(envelope.target, AutomationTarget::EffectKnob { .. }) {
+                            assert!(
+                                span >= 0.18,
+                                "{} clip EffectKnob envelope spans {:.3}, less than 0.18",
+                                demo.name,
+                                span
                             );
                         }
                     }

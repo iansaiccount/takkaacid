@@ -304,4 +304,15 @@ unchanged.
     wording was stale; no guide pins or screenshots changed.
   - Gates: `cargo fmt`; `cargo nextest run --workspace` 3260 passed, 1 skipped; `cargo clippy --workspace --all-targets --
     -D warnings` green; `cargo fmt --check` green; `./docs/guide/check.sh` `guide: ok`. Long log at `/tmp/task4_gates.log`.
-  - Pending: independent read-only reviewer to be dispatched by the parent over the phase diff against this plan.
+  - Independent read-only review: no P0/P1 findings; data, conventions, song identity and docs were clean. Two P2
+    test-guard findings were fixed:
+    - Feeling Love and Italo Rave per-song tests lacked the clip-envelope span guards the other songs had, and the
+      cross-song contract only guarded clip Volume. Added the EffectKnob `>= 0.18`, Volume `<= 0.08` and Pan `<= 0.12`
+      guards to both per-song tests and to `full_song_automation_contract_holds`, and asserted that each full song has
+      exactly one Master lane so a duplicate cannot evade the range check.
+    - Fill assertions were duplicated in the four arrangement tests while the dedicated drop-fill test relied on
+      those tests for the final-bar/all-slots-used invariants. Removed the duplicate fill blocks from the four
+      arrangement tests: the dedicated drop-fill test owns the fill assertions and the arrangement tests retain the
+      pinned final-bar/resolution and all-16-slots-used invariants.
+  - Re-ran gates after review fixes: `cargo nextest run --workspace` 3260 passed, 1 skipped; `cargo clippy
+    --workspace --all-targets -- -D warnings` green; `cargo fmt --check` green; `./docs/guide/check.sh` `guide: ok`.
