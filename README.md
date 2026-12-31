@@ -136,8 +136,8 @@ sound until `ATTACK`, `SUSTAIN` or `RELEASE` moves, DX7 SysEx import adds user b
 A sixth kind of device is the **`JUNIOR`** ([the JUNIOR](docs/guide/src/31-the-junior.md)): a subtractive-analog poly inspired by
 the Roland Juno-106 — a DCO through a cascaded-OTA 24 dB low-pass filter, a VCA and an ADSR, with an LFO and a two-mode
 chorus. Its six tone dials are `PWM`, `SUB`, `NOISE`, `CUT OFF`, `RES` and `ENV`, with a `WAVE` (`SAW`/`PULSE`) selector and
-its own `ADSR`, `LFO` and `VCF` boxes. Two banks ship (`TakkaJunior`, self-authored, and the 128-voice Juno-106 `Factory`
-bank); Juno-106 single-patch and librarian SysEx banks import through `IMPORT SYSEX`. It has six voices and the shared piano
+its own `ADSR`, `LFO` and `VCF` boxes. Two banks ship: `TakkaJunior` (self-authored) and the 128-voice Juno-106 `Factory`
+bank, split into ten instrument sections; Juno-106 single-patch and librarian SysEx banks import through `IMPORT SYSEX`. It has six voices and the shared piano
 roll.
 
 ## The TEXZY
