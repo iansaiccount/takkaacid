@@ -856,7 +856,9 @@ fn apply_drag(
     }
 }
 
-fn is_black_key(midi: i32) -> bool {
+/// Whether `midi` is a piano keyboard's black key: C#, D#, F#, G#, A#. The full-keyboard roll dims their rows and the
+/// piano-roll tests need the same answer as the panel.
+pub fn is_black_key(midi: i32) -> bool {
     matches!(midi.rem_euclid(12), 1 | 3 | 6 | 8 | 10)
 }
 

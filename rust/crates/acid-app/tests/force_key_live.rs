@@ -207,6 +207,38 @@ fn a_midi_waiting_note_writes_the_snapped_pitch_in_step_mode() {
 }
 
 #[test]
+fn a_key_change_between_queue_push_and_panel_drain_still_places_the_played_pitch() {
+    let ctx = Context::default();
+    let (mut panel, shared) = face(DeviceKind::Acid);
+    shared.set_song_key(Some(c_major()));
+    shared.set_force_key(true);
+    run_on(&ctx, &mut panel, &shared, vec![]);
+    panel.step_mode = true;
+
+    // The MIDI thread snaps C#4 to C4 under C MAJ and queues both pitches.
+    note_on(&shared, 61, 100);
+    assert_eq!(
+        shared.waiting.len(),
+        1,
+        "the note waits for the panel drain"
+    );
+    // The song key moves to D MAJ — where raw 61 is in key — before the panel drains. The queued played pitch is what
+    // lands, not a fresh snap at drain time.
+    shared.set_song_key(Some(d_major()));
+    run_on(&ctx, &mut panel, &shared, vec![]);
+
+    let step = shared.pattern().steps[0];
+    assert!(step.on);
+    assert_eq!(
+        step.midi(),
+        60,
+        "the queued played note C4 is placed, not D MAJ's 61"
+    );
+    note_off(&shared, 61);
+    assert!(shared.notes.is_empty());
+}
+
+#[test]
 fn changing_key_or_disabling_key_releases_a_held_computer_note_cleanly() {
     let ctx = Context::default();
     for change_key in [true, false] {

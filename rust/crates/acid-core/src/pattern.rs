@@ -503,9 +503,9 @@ impl Pattern {
     /// in the mapped set. A canonical rest above the bar is silence rather than a held note, so it stays `Step::rest()`;
     /// mapping it would make `Serialize` write a spurious `held` array for a silent pattern.
     pub fn mapped_pitches(self, map: impl Fn(i32) -> i32) -> Self {
+        let canonical = |midi: i32| canonical_pair(midi - i32::from(crate::pitch::ROOT_MIDI));
         let map_step = |step: Step| {
-            let (pitch, octave_offset) =
-                canonical_pair(map(step.midi()) - i32::from(crate::pitch::ROOT_MIDI));
+            let (pitch, octave_offset) = canonical(map(step.midi()));
             Step {
                 pitch,
                 octave_offset,
@@ -513,8 +513,7 @@ impl Pattern {
             }
         };
         let map_note = |note: Note| {
-            let (pitch, octave_offset) =
-                canonical_pair(map(note.midi()) - i32::from(crate::pitch::ROOT_MIDI));
+            let (pitch, octave_offset) = canonical(map(note.midi()));
             Note {
                 pitch,
                 octave_offset,

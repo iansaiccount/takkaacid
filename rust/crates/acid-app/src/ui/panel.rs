@@ -61,7 +61,7 @@ const CLUSTER_BUTTON: f32 = 18.0 / 56.0;
 const TEMPO_WELL: f32 = 0.13;
 /// How wide the song key's well is, as a fraction of the band. A `ROOT MODE` label is the widest value the band carries,
 /// so the well is sized to fit it and every pixel it gives up is a pixel the deck keeps.
-pub const KEY_WELL: f32 = 0.10;
+const KEY_WELL: f32 = 0.10;
 
 /// The wordmark's corner of the top strip: right of the volume knob, so the two never collide.
 pub fn brand_rect(top: Rect) -> Rect {
@@ -194,33 +194,16 @@ pub fn tape_cells(top: Rect) -> [Rect; TAPE_COUNT] {
     cells
 }
 
-/// The tempo section's three cells: the nudge-down arrow, the readout well and the nudge-up arrow.
+/// The three cells of a band stepper hung off `right`: the down arrow, the value well taking `well_width` of the band's
+/// width, and the up arrow.
 ///
 /// The two arrow keys are stacked in half-band cells at the left of the well (`+`/up above `−`/down), like every other
 /// up/down selector; no plate surrounds the section.
-pub fn tempo_stepper_cells(top: Rect) -> [Rect; TEMPO_STEPPER_CELLS] {
+fn band_stepper_cells(top: Rect, right: f32, well_width: f32) -> [Rect; 3] {
     // Each key is half the band, so the pair is exactly the section's height.
     let half = (top.height() * 0.5).max(1.0);
-    let right = pattern_display_rect(top).left() - theme::GAP;
     let well = Rect::from_min_max(
-        Pos2::new(right - top.width() * TEMPO_WELL, top.top()),
-        Pos2::new(right, top.bottom()),
-    );
-    let x = well.left() - theme::GAP - half;
-    let up = Rect::from_min_size(Pos2::new(x, top.top()), egui::vec2(half, half));
-    let down = Rect::from_min_size(Pos2::new(x, top.bottom() - half), egui::vec2(half, half));
-    [down, well, up]
-}
-
-/// The song key section's three cells: the key-down arrow, the value well and the key-up arrow.
-///
-/// The same shape as the tempo stepper — two half-band arrow keys stacked left of the well — hung off the tempo section's
-/// left, between the deck and the tempo.
-pub fn key_stepper_cells(top: Rect) -> [Rect; KEY_STEPPER_CELLS] {
-    let half = (top.height() * 0.5).max(1.0);
-    let right = tempo_stepper_cells(top)[0].left() - theme::GAP;
-    let well = Rect::from_min_max(
-        Pos2::new(right - top.width() * KEY_WELL, top.top()),
+        Pos2::new(right - top.width() * well_width, top.top()),
         Pos2::new(right, top.bottom()),
     );
     let x = well.left() - theme::GAP - half;
@@ -232,6 +215,25 @@ pub fn key_stepper_cells(top: Rect) -> [Rect; KEY_STEPPER_CELLS] {
         Pos2::new(x + half, top.bottom()),
     );
     [down, well, up]
+}
+
+/// The tempo section's three cells: the nudge-down arrow, the readout well and the nudge-up arrow.
+pub fn tempo_stepper_cells(top: Rect) -> [Rect; TEMPO_STEPPER_CELLS] {
+    band_stepper_cells(
+        top,
+        pattern_display_rect(top).left() - theme::GAP,
+        TEMPO_WELL,
+    )
+}
+
+/// The song key section's three cells: the key-down arrow, the value well and the key-up arrow, hung off the tempo
+/// section's left between the deck and the tempo.
+pub fn key_stepper_cells(top: Rect) -> [Rect; KEY_STEPPER_CELLS] {
+    band_stepper_cells(
+        top,
+        tempo_stepper_cells(top)[0].left() - theme::GAP,
+        KEY_WELL,
+    )
 }
 
 /// The song key display well: the middle cell of the key stepper.

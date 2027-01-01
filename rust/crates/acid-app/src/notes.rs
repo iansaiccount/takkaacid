@@ -11,10 +11,12 @@ use std::sync::atomic::{AtomicU32, Ordering};
 /// can play inside one frame.
 pub const NOTE_CAPACITY: usize = 32;
 
-/// One waiting note: its number, the velocity it was struck with, and whether it starts or stops the note.
+/// One waiting note: its raw number, the note it plays (after any song-key snap), the velocity it was struck with, and
+/// whether it starts or stops the note.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub struct WaitingNote {
     pub note: u8,
+    pub played: u8,
     pub velocity: u8,
     pub on: bool,
 }
@@ -42,25 +44,32 @@ impl NoteQueue {
         }
     }
 
-    /// Publish a note-on for the panel. `false` means the queue was full and the note was dropped: a full queue must
-    /// never stall the MIDI thread, and a dropped note is better than a held-up one.
+    /// Publish a note-on for the panel, played at its own pitch. `false` means the queue was full and the note was
+    /// dropped: a full queue must never stall the MIDI thread, and a dropped note is better than a held-up one.
     pub fn push(&self, note: u8, velocity: u8) -> bool {
-        self.enqueue(note, velocity, true)
+        self.enqueue(note, note, velocity, true)
     }
 
-    /// Publish a note-off for the panel, with the same full-queue rule as [`NoteQueue::push`].
+    /// Publish a note-on for the panel whose raw `note` plays as `played` (the song-key snap decided when the note
+    /// arrived, not when the panel drains it). Same full-queue rule as [`NoteQueue::push`].
+    pub fn push_mapped(&self, note: u8, played: u8, velocity: u8) -> bool {
+        self.enqueue(note, played, velocity, true)
+    }
+
+    /// Publish a note-off for the panel, with the same full-queue rule as [`NoteQueue::push`]. A release names the raw
+    /// note and plays that same raw note.
     pub fn push_release(&self, note: u8) -> bool {
-        self.enqueue(note, 0, false)
+        self.enqueue(note, note, 0, false)
     }
 
-    fn enqueue(&self, note: u8, velocity: u8, on: bool) -> bool {
+    fn enqueue(&self, note: u8, played: u8, velocity: u8, on: bool) -> bool {
         let head = self.head.load(Ordering::Relaxed);
         let tail = self.tail.load(Ordering::Acquire);
         if head.wrapping_sub(tail) as usize >= NOTE_CAPACITY {
             return false;
         }
         self.slot(head)
-            .store(pack(note, velocity, on), Ordering::Relaxed);
+            .store(pack(note, played, velocity, on), Ordering::Relaxed);
         self.head.store(head.wrapping_add(1), Ordering::Release);
         true
     }
@@ -210,9 +219,10 @@ impl std::fmt::Debug for RecordQueue {
     }
 }
 
-/// One word per event: velocity in the high byte, number in the low one, and the on/off bit above them.
-fn pack(note: u8, velocity: u8, on: bool) -> u32 {
-    (u32::from(on) << 16) | (u32::from(velocity) << 8) | u32::from(note)
+/// One word per event: the raw note in the low byte, velocity in the next, and the on/off bit above them, with the
+/// played note in the spare bits at the top.
+fn pack(note: u8, played: u8, velocity: u8, on: bool) -> u32 {
+    (u32::from(played) << 17) | (u32::from(on) << 16) | (u32::from(velocity) << 8) | u32::from(note)
 }
 
 fn unpack(packed: u32) -> WaitingNote {
@@ -220,6 +230,7 @@ fn unpack(packed: u32) -> WaitingNote {
         note: (packed & 0xff) as u8,
         velocity: ((packed >> 8) & 0xff) as u8,
         on: packed & (1 << 16) != 0,
+        played: ((packed >> 17) & 0xff) as u8,
     }
 }
 
@@ -240,6 +251,7 @@ mod tests {
             queue.pop(),
             Some(WaitingNote {
                 note: 36,
+                played: 36,
                 velocity: 110,
                 on: true
             })
@@ -248,6 +260,7 @@ mod tests {
             queue.pop(),
             Some(WaitingNote {
                 note: 40,
+                played: 40,
                 velocity: 20,
                 on: true
             })
@@ -265,6 +278,7 @@ mod tests {
             queue.pop(),
             Some(WaitingNote {
                 note: 36,
+                played: 36,
                 velocity: 110,
                 on: true
             })
@@ -273,11 +287,27 @@ mod tests {
             queue.pop(),
             Some(WaitingNote {
                 note: 36,
+                played: 36,
                 velocity: 0,
                 on: false
             })
         );
         assert_eq!(queue.pop(), None);
+    }
+
+    #[test]
+    fn a_mapped_push_keeps_the_raw_and_played_notes_apart() {
+        let queue = NoteQueue::new();
+        assert!(queue.push_mapped(61, 60, 100));
+        assert_eq!(
+            queue.pop(),
+            Some(WaitingNote {
+                note: 61,
+                played: 60,
+                velocity: 100,
+                on: true
+            })
+        );
     }
 
     #[test]
@@ -315,12 +345,19 @@ mod tests {
     #[test]
     fn every_byte_survives_the_pack() {
         for note in [0u8, 1, 60, 127, 255] {
-            for velocity in [0u8, 1, 64, 100, 127, 255] {
-                for on in [true, false] {
-                    assert_eq!(
-                        unpack(pack(note, velocity, on)),
-                        WaitingNote { note, velocity, on }
-                    );
+            for played in [0u8, 1, 60, 127, 255] {
+                for velocity in [0u8, 1, 64, 100, 127, 255] {
+                    for on in [true, false] {
+                        assert_eq!(
+                            unpack(pack(note, played, velocity, on)),
+                            WaitingNote {
+                                note,
+                                played,
+                                velocity,
+                                on
+                            }
+                        );
+                    }
                 }
             }
         }

@@ -161,7 +161,7 @@ pub fn handle(event: MidiEvent, state: &SharedState) -> bool {
             state
                 .notes
                 .press_with_velocity_mapped(note, played, velocity);
-            state.waiting.push(note, velocity);
+            state.waiting.push_mapped(note, played, velocity);
             state.record_events.push(crate::notes::RecordEvent {
                 note: played,
                 velocity,
@@ -484,6 +484,7 @@ mod tests {
             s.waiting.pop(),
             Some(crate::notes::WaitingNote {
                 note: 45,
+                played: 45,
                 velocity: 90,
                 on: true
             })
@@ -492,6 +493,7 @@ mod tests {
             s.waiting.pop(),
             Some(crate::notes::WaitingNote {
                 note: 45,
+                played: 45,
                 velocity: 0,
                 on: false
             })
@@ -565,10 +567,11 @@ mod tests {
             s.waiting.pop(),
             Some(crate::notes::WaitingNote {
                 note: 61,
+                played: 60,
                 velocity: 100,
                 on: true
             }),
-            "the waiting queue keeps the raw note"
+            "the waiting queue keeps the raw note and carries the played pitch"
         );
         let event = s.record_events.pop().expect("a note-on record event");
         assert_eq!((event.note, event.velocity, event.on), (60, 100, true));
@@ -585,6 +588,7 @@ mod tests {
             s.waiting.pop(),
             Some(crate::notes::WaitingNote {
                 note: 61,
+                played: 61,
                 velocity: 0,
                 on: false
             }),

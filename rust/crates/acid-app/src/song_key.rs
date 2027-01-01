@@ -9,16 +9,34 @@ use acid_core::pitch::Pitch;
 
 use crate::ui::scale::Scale;
 
-/// The twelve roots of the key picker: `C` up to `B`, in chromatic order. `CHigh` is the octave note, not a root.
-const ROOTS: usize = Pitch::ALL.len() - 1;
+/// How many roots the key picker offers: every pitch class below the octave note `CHigh`.
+const ROOT_COUNT: usize = Pitch::CHigh.semitones() as usize;
 
-/// How many keys the picker offers: twelve roots, Major and Minor each.
-const KEY_COUNT: usize = ROOTS * KeyMode::ALL.len();
+/// How many keys the picker offers: one root per pitch class, Major and Minor each.
+const KEY_COUNT: usize = ROOT_COUNT * KeyMode::ALL.len();
 
 /// The note names of the twelve roots, indexed by pitch class. ASCII, `#` for sharp.
-const ROOT_NAMES: [&str; 12] = [
+const ROOT_NAMES: [&str; ROOT_COUNT] = [
     "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
 ];
+
+/// The `index`-th root in `Pitch::ALL`: the pitches below `CHigh`, in catalogue order.
+///
+/// Selecting by semitone rather than by position keeps the roots right wherever `CHigh` sits in the pitch catalogue.
+const fn root_at(index: usize) -> Pitch {
+    let mut seen = 0;
+    let mut at = 0;
+    while at < Pitch::ALL.len() {
+        if (Pitch::ALL[at].semitones() as usize) < ROOT_COUNT {
+            if seen == index {
+                return Pitch::ALL[at];
+            }
+            seen += 1;
+        }
+        at += 1;
+    }
+    Pitch::C
+}
 
 /// The mode half of a key: a major or a natural minor scale.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
@@ -64,7 +82,9 @@ impl KeyMode {
 /// One song key: a root in `C..B` and a Major or Minor mode.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub struct SongKey {
+    /// The key's root: one of the twelve roots `C` up to `B`, never the octave note `CHigh`.
     pub root: Pitch,
+    /// Major or natural minor.
     pub mode: KeyMode,
 }
 
@@ -76,7 +96,7 @@ const fn build_all() -> [SongKey; KEY_COUNT] {
     let mut index = 0;
     while index < KEY_COUNT {
         all[index] = SongKey {
-            root: Pitch::ALL[index / KeyMode::ALL.len()],
+            root: root_at(index / KeyMode::ALL.len()),
             mode: KeyMode::ALL[index % KeyMode::ALL.len()],
         };
         index += 1;

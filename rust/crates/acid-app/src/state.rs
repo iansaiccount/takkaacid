@@ -2055,17 +2055,26 @@ impl SharedState {
     /// chosen. A stored toggle with the key `OFF` is inert and resumes when a key is next set; DRUMS and CHOPPER have
     /// no song key (`DeviceKind::has_song_key`), so they never follow it.
     pub fn force_key_active(&self) -> bool {
-        self.kind.has_song_key() && self.force_key() && self.song_key().is_some()
+        self.active_song_key().is_some()
+    }
+
+    /// The song key this device follows, loading the key once: `None` when the kind has no song key, `KEY` is off, or
+    /// the key is `OFF`.
+    ///
+    /// Every accessor that needs both the `KEY` flag and the key goes through this, so a key set between two loads
+    /// cannot make one decision from the old key and the next from the new one.
+    fn active_song_key(&self) -> Option<SongKey> {
+        if !self.kind.has_song_key() || !self.force_key() {
+            return None;
+        }
+        self.song_key()
     }
 
     /// A played note snapped to the song key while this device follows it; unchanged when `KEY` is off, the key is
     /// `OFF`, or the kind has no song key. When the nearest in-key note falls outside MIDI's `0..=127`, the nearest
     /// in-key note inside the range is chosen instead, so clamping at the edge never lands on an out-of-key note.
     pub fn snap_note(&self, midi: u8) -> u8 {
-        if !self.force_key_active() {
-            return midi;
-        }
-        let Some(key) = self.song_key() else {
+        let Some(key) = self.active_song_key() else {
             return midi;
         };
         let midi = i32::from(midi);
@@ -2089,9 +2098,9 @@ impl SharedState {
     /// The notes this device's randomiser draws from: the song key's set while `KEY` is active, the device's own scale
     /// otherwise.
     pub fn random_pitch_set(&self) -> PitchSet {
-        match self.song_key() {
-            Some(key) if self.force_key_active() => PitchSet::of_key(key),
-            _ => PitchSet::of_scale(self.random_scale()),
+        match self.active_song_key() {
+            Some(key) => PitchSet::of_key(key),
+            None => PitchSet::of_scale(self.random_scale()),
         }
     }
 

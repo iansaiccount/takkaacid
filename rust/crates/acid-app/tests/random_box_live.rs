@@ -1491,6 +1491,12 @@ fn random_box_hover_keeps_dynamic_tips_and_mapped_detail_during_learn() {
             b.scale_picker.center(),
             "Which notes NOW",
         ),
+        (
+            RandomBoxControl::Key,
+            49,
+            b.key.center(),
+            "Choose KEY in the top band first",
+        ),
     ];
     panel.performance.install(PerformanceMap {
         template: Some("X".to_string()),
@@ -2440,8 +2446,54 @@ fn the_key_toggle_follows_the_song_key_and_replaces_scale_with_force_now() {
     }
 }
 
+/// A dim `KEY` does not invite a click; the pointer hand appears only once a song key makes it available, or while a
+/// learn is choosing (because KEY is still a learnable target either way).
 #[test]
-fn with_key_off_or_song_key_off_the_scale_picker_and_random_behaviour_are_unchanged() {
+fn the_disabled_key_toggle_invites_no_click() {
+    use acid_app::song_key::SongKey;
+    use acid_app::ui::learn::Step;
+    use eframe::egui::CursorIcon;
+
+    let screen_rect = design_screen();
+    let l = layout(screen_rect);
+    let ctx = Context::default();
+    let (mut panel, shared) = face(DeviceKind::Acid);
+    let b = random_box::layout(&l, DeviceKind::Acid);
+
+    let hover_key = |ctx: &Context, panel: &mut PanelState, shared: &SharedState| {
+        run_frame(
+            ctx,
+            screen_rect,
+            panel,
+            shared,
+            vec![Event::PointerMoved(b.key.center())],
+        )
+        .platform_output
+        .cursor_icon
+    };
+
+    assert_ne!(
+        hover_key(&ctx, &mut panel, &shared),
+        CursorIcon::PointingHand,
+        "KEY is dim and face-inert while the song key is OFF"
+    );
+    shared.set_song_key(Some(SongKey::ALL[0]));
+    assert_eq!(
+        hover_key(&ctx, &mut panel, &shared),
+        CursorIcon::PointingHand,
+        "KEY invites a click once a song key makes it available"
+    );
+    shared.set_song_key(None);
+    panel.learn = Step::Choosing;
+    assert_eq!(
+        hover_key(&ctx, &mut panel, &shared),
+        CursorIcon::PointingHand,
+        "a learn session may still pick the dim KEY target"
+    );
+}
+
+#[test]
+fn with_key_off_or_song_key_off_the_scale_picker_and_now_are_unchanged() {
     use acid_app::device::Scheme;
     use acid_app::song_key::SongKey;
 

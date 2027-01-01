@@ -1,7 +1,8 @@
 //! The top band's `KEY` picker: the song key its arrows set, the well it shows, and its place among the band's controls.
 //!
 //! The picker lives in the top band, is drawn by `tape::draw`, and is deliberately not a learn target: a learn session
-//! ignores it so a click meant to teach a controller cannot change the song's key.
+//! ignores it so a click meant to teach a controller cannot change the song's key. The piano-roll in-key highlight tests
+//! are appended at the end of this file.
 
 use acid_app::device::DeviceKind;
 use acid_app::song_key::SongKey;
@@ -217,7 +218,13 @@ fn roll_gutter(
     let accent = theme::BLACK.led_accent;
     let markers: Vec<usize> = painted_rects(frame)
         .into_iter()
-        .filter(|(rect, fill)| *fill == accent && r.gutter.intersects(*rect))
+        .filter(|(rect, fill)| {
+            *fill == accent
+                && rect.min.x >= r.gutter.left()
+                && rect.max.x <= r.gutter.right()
+                && rect.min.y >= r.gutter.top()
+                && rect.max.y <= r.gutter.bottom()
+        })
         .filter_map(|(rect, _)| {
             (0..r.rows).find(|row| {
                 roll::cell_rect(r, 0, columns, *row)
@@ -253,7 +260,7 @@ fn the_roll_marks_in_key_rows_only_when_a_song_key_is_set() {
     let (r, columns) = open_poly_roll(&ctx, &mut panel, &shared);
     let accent = theme::BLACK.led_accent;
     let dim = theme::BLACK.silkscreen_dim;
-    let is_black = |midi: i32| matches!(midi.rem_euclid(12), 1 | 3 | 6 | 8 | 10);
+    let is_black = roll::is_black_key;
 
     // KEY OFF: every label keeps its plain ink and no marker is painted.
     let off = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
@@ -330,6 +337,64 @@ fn the_roll_marks_in_key_rows_only_when_a_song_key_is_set() {
         "no row stays highlighted after the key returns to OFF: {labels:?}"
     );
     assert!(markers.is_empty(), "the key markers are gone after OFF");
+}
+
+/// G MAJ has one black key in it — F# — and it lights like any in-key row; the other four black keys stay dim.
+#[test]
+fn the_roll_marks_an_in_key_black_key_and_keeps_out_of_key_black_keys_dim() {
+    let ctx = Context::default();
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
+    let (r, columns) = open_poly_roll(&ctx, &mut panel, &shared);
+    let accent = theme::BLACK.led_accent;
+    let dim = theme::BLACK.silkscreen_dim;
+    let plain = theme::BLACK.silkscreen;
+    let g_maj = SongKey::ALL
+        .iter()
+        .copied()
+        .find(|key| key.label() == "G MAJ")
+        .expect("G MAJ is in the key catalogue");
+
+    shared.set_song_key(Some(g_maj));
+    let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let (labels, markers) = roll_gutter(&frame, &r, panel.roll_low, columns);
+    let g_major = [7, 9, 11, 0, 2, 4, 6];
+    let mut saw_in_key_black = false;
+    let mut saw_out_of_key_white = false;
+    for (midi, colour) in &labels {
+        let pitch_class = midi.rem_euclid(12);
+        let expected = if g_major.contains(&pitch_class) {
+            accent
+        } else if roll::is_black_key(*midi) {
+            dim
+        } else {
+            // G MAJ's out-of-key white key is F natural: it keeps the plain ink, not the black-key dim ink.
+            plain
+        };
+        assert_eq!(*colour, expected, "row MIDI {midi} has the G MAJ colour");
+        if pitch_class == 6 {
+            saw_in_key_black = true;
+            assert_eq!(
+                *colour, accent,
+                "F# is in G MAJ and lights with the accent ink"
+            );
+        }
+        if pitch_class == 5 {
+            saw_out_of_key_white = true;
+            assert_eq!(
+                *colour, plain,
+                "F natural is out of G MAJ but stays a plain white key"
+            );
+        }
+    }
+    assert!(saw_in_key_black, "the visible rows include F#");
+    assert!(saw_out_of_key_white, "the visible rows include F");
+    let expected_marked: Vec<usize> = (0..r.rows)
+        .filter(|row| g_major.contains(&(panel.roll_low + *row as i32).rem_euclid(12)))
+        .collect();
+    assert_eq!(
+        markers, expected_marked,
+        "G MAJ paints a marker on each in-key row, including the black key F#"
+    );
 }
 
 /// A CHOPPER's roll shows slice rows, not piano keys, so a song key leaves every slice row unmarked.

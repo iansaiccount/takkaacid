@@ -1358,7 +1358,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
                         roll::step_press(
                             state,
                             roll::StepSource::Midi(waiting.note),
-                            shared.snap_note(waiting.note),
+                            waiting.played,
                             Some(waiting.velocity),
                         );
                     }
@@ -1370,7 +1370,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
                 if !editing || !waiting.on {
                     continue;
                 }
-                let (pitch, octave) = edit::from_midi_note(shared.snap_note(waiting.note));
+                let (pitch, octave) = edit::from_midi_note(waiting.played);
                 crate::trace::note("place midi", || {
                     format!(
                         "note {} velocity {} -> {pitch:?} {octave} on step {}",

@@ -1595,6 +1595,15 @@ mod tests {
             [5, 9, 0],  // F A C
             [7, 11, 2], // G B D
         ];
+        let mut sorted: Vec<Vec<u8>> = triads
+            .iter()
+            .map(|triad| {
+                let mut triad = triad.to_vec();
+                triad.sort_unstable();
+                triad
+            })
+            .collect();
+        sorted.sort_unstable();
         for seed in 0..8 {
             for density in [0.0, 0.5, 1.0] {
                 let after = randomised_chords(Pattern::empty(), seed, density, set);
@@ -1625,15 +1634,6 @@ mod tests {
                         3,
                         "seed {seed} density {density} start {start}: not a triad"
                     );
-                    let mut sorted: Vec<Vec<u8>> = triads
-                        .iter()
-                        .map(|triad| {
-                            let mut triad = triad.to_vec();
-                            triad.sort_unstable();
-                            triad
-                        })
-                        .collect();
-                    sorted.sort_unstable();
                     assert!(
                         sorted.contains(&chord),
                         "seed {seed} density {density} start {start}: {chord:?} is not a diatonic A minor triad"
