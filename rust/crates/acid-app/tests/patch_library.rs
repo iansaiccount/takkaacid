@@ -6,10 +6,11 @@ use acid_app::device::DeviceKind;
 use acid_app::normalise::{self, Normalise};
 use acid_app::patch_library::{
     ImportError, RangeEdge, SavedDraft, SavedLoop, SavedPatch, SavedRegion, ToSavedRegion,
-    add_zone, delete_patch, draft_discard, draft_normalise_zone, draft_original, draft_patch,
-    draft_remove_zone, draft_rename, draft_set_region, draft_set_zone_level, draft_set_zone_range,
-    draft_set_zone_root, draft_stage_zone, ensure_patch, free_patch_name, import_sample, kind_dir,
-    list_all_patches, list_patches, load_patch, migrate_legacy_patches, name_from_stem, open_draft,
+    add_zone, delete_patch, detect_notice, draft_detect_zone_root, draft_discard,
+    draft_normalise_zone, draft_original, draft_patch, draft_remove_zone, draft_rename,
+    draft_set_region, draft_set_zone_level, draft_set_zone_range, draft_set_zone_root,
+    draft_stage_zone, ensure_patch, free_patch_name, import_sample, kind_dir, list_all_patches,
+    list_patches, load_patch, migrate_legacy_patches, name_from_stem, open_draft,
     open_factory_draft, preview_sample_for_kind, remove_zone, rename_patch, resolve_for_kind,
     save_draft, set_region, set_zone_level, set_zone_range, set_zone_root,
 };
@@ -34,6 +35,20 @@ fn a_wav_file(dir: &Path, name: &str, hz: f32) -> std::path::PathBuf {
 
 fn launch() -> Tone {
     Tone::LAUNCH
+}
+
+/// A recording whose first half sounds `first_hz` and whose second half sounds `second_hz`.
+fn a_two_tone_wav(dir: &Path, name: &str) -> std::path::PathBuf {
+    let path = dir.join(name);
+    let half = (RATE * 0.4) as usize;
+    let mut samples = Vec::with_capacity(half * 2);
+    for hz in [220.0_f32, 440.0_f32] {
+        for i in 0..half {
+            samples.push(0.5 * (core::f32::consts::TAU * hz * i as f32 / RATE).sin());
+        }
+    }
+    std::fs::write(&path, wav::encode(&samples, RATE)).expect("a test writes its own wav");
+    path
 }
 
 #[test]
@@ -2037,6 +2052,126 @@ fn a_draft_edit_changes_the_preview_and_not_the_document() {
         std::fs::read(folder.join("patch.json")).expect("the document"),
         before,
         "no draft edit writes patch.json"
+    );
+}
+
+/// Detection measures the zone's playback region, folds a hit into the draft and the compiled preview, and writes
+/// nothing to disk.
+#[test]
+fn a_draft_detect_measures_the_region_and_updates_the_preview() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let two = a_two_tone_wav(root.path(), "two.wav");
+    let high = a_wav_file(root.path(), "high.wav", 880.0);
+    import_sample(&two, &patches, RATE, launch()).expect("the two-tone file imports");
+    add_zone(&high, &patches, "TWO", RATE).expect("a second zone");
+
+    // Root the first zone wrongly and trim it to the half where 440 sounds.
+    set_zone_root(&patches, "TWO", 0, 110.0, RATE).expect("a wrong root");
+    let half = RATE * 0.4;
+    let region = Region {
+        start: half,
+        end: half * 2.0,
+        sustain: None,
+    };
+    set_region(&patches, "TWO", 0, region, RATE).expect("a trimmed region");
+
+    let folder = patches.join("TWO");
+    let before = std::fs::read(folder.join("patch.json")).expect("the document");
+    let (mut draft, original) = open_draft(&patches, "TWO", RATE).expect("a draft opens");
+    assert!(!draft.dirty, "a fresh draft is clean");
+    assert!((draft.document.zones[0].root_hz - 110.0).abs() < 1e-3);
+    let boundary_before = original.zones[0].key_high;
+
+    let detected = draft_detect_zone_root(&mut draft, 0, RATE).expect("a detection");
+    let hz = detected.root_hz.expect("the second half sounds 440");
+    assert!((hz - 440.0).abs() < hz * 0.01, "detected {hz}, not 440");
+    assert!(draft.dirty, "a detected root marks the draft dirty");
+    assert!((draft.document.zones[0].root_hz - hz).abs() < 1e-3);
+    assert!((detected.patch.zones[0].root_hz - hz).abs() < 1e-3);
+
+    let preview = draft_patch(&draft, RATE);
+    for (index, zone) in detected.patch.zones.iter().enumerate() {
+        assert_eq!(
+            zone.key_low, preview.zones[index].key_low,
+            "zone {index} low range"
+        );
+        assert_eq!(
+            zone.key_high, preview.zones[index].key_high,
+            "zone {index} high range"
+        );
+    }
+    assert_eq!(
+        detected.patch.zones[1].key_low,
+        detected.patch.zones[0].key_high + 1,
+        "the map stays gapless after the root moved"
+    );
+    assert_ne!(
+        detected.patch.zones[0].key_high, boundary_before,
+        "the boundary moved with the new root"
+    );
+    assert_eq!(
+        std::fs::read(folder.join("patch.json")).expect("the document"),
+        before,
+        "detection writes no patch.json"
+    );
+}
+
+/// A region with no pitch leaves the draft's root, dirty flag and compiled preview untouched.
+#[test]
+fn a_draft_detect_with_no_pitch_leaves_the_root_and_dirty_flag_alone() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let tone = a_wav_file(root.path(), "tone.wav", 220.0);
+    import_sample(&tone, &patches, RATE, launch()).expect("a tone imports");
+    set_zone_root(&patches, "TONE", 0, 110.0, RATE).expect("a wrong root");
+    let region = Region {
+        start: 0.0,
+        end: 3_000.0,
+        sustain: None,
+    };
+    set_region(&patches, "TONE", 0, region, RATE).expect("a short region");
+
+    let folder = patches.join("TONE");
+    let before = std::fs::read(folder.join("patch.json")).expect("the document");
+    let (mut draft, _) = open_draft(&patches, "TONE", RATE).expect("a draft opens");
+    let detected = draft_detect_zone_root(&mut draft, 0, RATE).expect("a detection");
+    assert_eq!(detected.root_hz, None, "a short region has no pitch");
+    assert!(!draft.dirty, "no pitch leaves the draft clean");
+    assert!((draft.document.zones[0].root_hz - 110.0).abs() < 1e-3);
+    assert!((detected.patch.zones[0].root_hz - 110.0).abs() < 1e-3);
+    assert_eq!(
+        std::fs::read(folder.join("patch.json")).expect("the document"),
+        before,
+        "a no-pitch detection writes no patch.json"
+    );
+}
+
+/// Detection of a zone that is not in the draft is an error, and the notice owns the hit and miss wording.
+#[test]
+fn a_draft_detect_refuses_a_missing_zone_and_the_notice_names_the_result() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let tone = a_wav_file(root.path(), "tone.wav", 220.0);
+    import_sample(&tone, &patches, RATE, launch()).expect("a tone imports");
+    let (mut draft, _) = open_draft(&patches, "TONE", RATE).expect("a draft opens");
+    assert_eq!(
+        draft_detect_zone_root(&mut draft, 1, RATE).unwrap_err(),
+        ImportError::Missing
+    );
+    assert!(!draft.dirty, "a refused detection leaves the draft clean");
+
+    assert_eq!(
+        detect_notice(0, Some(220.0)),
+        "detected ZONE 1 root A3 220 Hz"
+    );
+    assert_eq!(
+        detect_notice(1, None),
+        "no pitch found in ZONE 2; root unchanged"
+    );
+    assert_eq!(
+        detect_notice(2, Some(440.0)),
+        "detected ZONE 3 root A4 440 Hz"
     );
 }
 

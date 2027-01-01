@@ -152,6 +152,14 @@ pub struct ImportedPatch {
     pub root_hz: Option<f32>,
 }
 
+/// What a draft zone's root detection gives back: the measured frequency (or `None` when the region has no pitch) and
+/// the compiled draft patch for that result, with the re-laid key ranges on a hit.
+#[derive(Clone, Debug)]
+pub struct DetectedRoot {
+    pub root_hz: Option<f32>,
+    pub patch: Arc<Patch>,
+}
+
 /// What a rename gives back: the name that actually landed (which may carry `(2)` on a collision) and the compiled patch
 /// under the moved folder.
 #[derive(Clone, Debug)]
@@ -209,6 +217,19 @@ pub fn import_notice(imported: &ImportedPatch, into: bool) -> String {
         if into { "ADDED TO" } else { "IMPORTED" },
         imported.name
     )
+}
+
+/// The words a root detection's notice carries: the measured note and frequency on a hit, or the promise that the root
+/// stayed where it was when the region had no pitch. Zone indices are one-based on the face.
+pub fn detect_notice(zone: usize, root_hz: Option<f32>) -> String {
+    let number = zone + 1;
+    match root_hz {
+        Some(hz) => format!(
+            "detected ZONE {number} root {} {hz:.0} Hz",
+            pitch::note_name(hz)
+        ),
+        None => format!("no pitch found in ZONE {number}; root unchanged"),
+    }
 }
 
 /// The nine ways a patch's folder can be wrong — [`persist::KitError`]'s vocabulary, for the same reasons.
@@ -864,6 +885,40 @@ pub fn draft_set_region(
     Ok(Arc::new(patch))
 }
 
+/// Re-measure one zone's root from its current playback region and fold a hit into the draft, answering the compiled
+/// preview. The draft is compiled once and the result patch is updated in place — no re-decode on a hit. On `None` the
+/// document root, `dirty` flag and compiled patch are left as they were.
+pub fn draft_detect_zone_root(
+    draft: &mut PatchDraft,
+    zone: usize,
+    rate: f32,
+) -> Result<DetectedRoot, ImportError> {
+    if zone >= draft.document.zones.len() {
+        return Err(ImportError::Missing);
+    }
+    let mut patch = compile(&draft.document, &draft.folder, rate);
+    let Some(root_hz) =
+        pitch::root_of_region(&patch.zones[zone].sample, rate, patch.zones[zone].region)
+    else {
+        return Ok(DetectedRoot {
+            root_hz: None,
+            patch: Arc::new(patch),
+        });
+    };
+    draft.document.zones[zone].root_hz = root_hz;
+    draft.dirty = true;
+    patch.zones[zone].root_hz = root_hz;
+    let ranges = document_ranges(&draft.document);
+    for (zone, (key_low, key_high)) in patch.zones.iter_mut().zip(ranges) {
+        zone.key_low = key_low;
+        zone.key_high = key_high;
+    }
+    Ok(DetectedRoot {
+        root_hz: Some(root_hz),
+        patch: Arc::new(patch),
+    })
+}
+
 /// Fold a typed rename into the draft, resolving a collision with `free_patch_name` provisionally; the folder waits for
 /// [`save_draft`]. Returns the draft's provisional name.
 pub fn draft_rename(
@@ -1360,6 +1415,14 @@ fn read_zone_sample(
     decoder::decode_any(&bytes, rate).map_err(|_| (zone.source.clone(), ImportError::Undecodable))
 }
 
+/// The key ranges a document's roots and overrides lay out — the one layout `build_zones` and detection both use, so a
+/// detected root re-lays the map exactly as a reload would.
+fn document_ranges(document: &SavedPatch) -> Vec<(u8, u8)> {
+    let roots: Vec<f32> = document.zones.iter().map(|zone| zone.root_hz).collect();
+    let overrides: Vec<Option<u8>> = document.zones.iter().map(|zone| zone.key_high).collect();
+    lay_out_with_overrides(&roots, &overrides)
+}
+
 /// The zones a document describes, decoded, with the map laid out from their roots.
 fn build_zones(
     document: &SavedPatch,
@@ -1367,9 +1430,7 @@ fn build_zones(
     rate: f32,
     problems: &mut Vec<(String, ImportError)>,
 ) -> Vec<Zone> {
-    let roots: Vec<f32> = document.zones.iter().map(|zone| zone.root_hz).collect();
-    let overrides: Vec<Option<u8>> = document.zones.iter().map(|zone| zone.key_high).collect();
-    let ranges = lay_out_with_overrides(&roots, &overrides);
+    let ranges = document_ranges(document);
     document
         .zones
         .iter()
