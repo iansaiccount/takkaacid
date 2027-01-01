@@ -1257,11 +1257,13 @@ pub fn draw(
 
     let painter = ui.painter();
     painter.rect_filled(r.gutter, 0.0, p.well);
+    let song_key = shared.song_key();
     for row in 0..r.rows {
         let midi = midi_of_row(low, row);
         let row_box = row_rect(&r, row);
         // A chopper's rows are slices, not piano keys: no black keys, and the label is the slice number.
         let black = range.limits.is_none() && is_black_key(midi);
+        let in_key = range.limits.is_none() && song_key.is_some_and(|key| key.contains(midi));
         let shade = if black { p.well } else { p.panel_raised };
         painter.rect_filled(row_box, 0.0, shade);
         let gutter_row = Rect::from_min_max(
@@ -1269,6 +1271,16 @@ pub fn draw(
             Pos2::new(r.gutter.right(), row_box.bottom()),
         );
         painter.rect_filled(gutter_row, 0.0, shade);
+        if in_key {
+            let marker = Rect::from_min_max(
+                Pos2::new(gutter_row.left() + 2.0 * s, gutter_row.top() + 1.0 * s),
+                Pos2::new(
+                    gutter_row.left() + 4.0 * s,
+                    (gutter_row.bottom() - 1.0 * s).max(gutter_row.top() + 1.0 * s),
+                ),
+            );
+            painter.rect_filled(marker, 0.0, p.led_accent);
+        }
         let label = if range.limits.is_some() {
             (row + 1).to_string()
         } else {
@@ -1280,7 +1292,9 @@ pub fn draw(
             Align2::RIGHT_CENTER,
             label,
             theme::legend(ROW_LABEL_SIZE * s),
-            if black {
+            if in_key {
+                p.led_accent
+            } else if black {
                 p.silkscreen_dim
             } else {
                 p.silkscreen

@@ -3,11 +3,12 @@
 //! The picker lives in the top band, is drawn by `tape::draw`, and is deliberately not a learn target: a learn session
 //! ignores it so a click meant to teach a controller cannot change the song's key.
 
+use acid_app::device::DeviceKind;
 use acid_app::song_key::SongKey;
 use acid_app::state::SharedState;
-use acid_app::ui::layout::layout;
-use acid_app::ui::{PanelState, learn, panel};
-use eframe::egui::{Context, Event, Modifiers, Pos2, Rect};
+use acid_app::ui::layout::{layout, roll_area, scale};
+use acid_app::ui::{PanelState, learn, panel, roll, theme};
+use eframe::egui::{Color32, Context, Event, FullOutput, Modifiers, Pos2, Rect};
 
 mod common;
 use common::*;
@@ -182,4 +183,176 @@ fn the_key_picker_is_not_a_learn_target() {
         "a learn session adds no binding from the picker"
     );
     assert_eq!(panel.transport_request, None);
+}
+
+/// The colour of each roll row's gutter label, keyed by the row's MIDI note, and the rows that painted a key marker.
+fn roll_gutter(
+    frame: &FullOutput,
+    r: &roll::RollLayout,
+    low: i32,
+    columns: usize,
+) -> (Vec<(i32, Color32)>, Vec<usize>) {
+    let mut inks: Vec<Option<(i32, Color32)>> = vec![None; r.rows];
+    for (rect, _text, ink) in painted_text_inks(frame) {
+        let at = rect.center();
+        if at.x < r.gutter.left() || at.x > r.gutter.right() {
+            continue;
+        }
+        if at.y < r.gutter.top() || at.y > r.gutter.bottom() {
+            continue;
+        }
+        let row = (0..r.rows).find(|row| {
+            roll::cell_rect(r, 0, columns, *row)
+                .y_range()
+                .contains(at.y)
+        });
+        if let Some(row) = row {
+            inks[row] = Some((low + row as i32, ink));
+        }
+    }
+    let labels = inks
+        .into_iter()
+        .map(|ink| ink.expect("every visible roll row paints a gutter label"))
+        .collect();
+    let accent = theme::BLACK.led_accent;
+    let markers: Vec<usize> = painted_rects(frame)
+        .into_iter()
+        .filter(|(rect, fill)| *fill == accent && r.gutter.intersects(*rect))
+        .filter_map(|(rect, _)| {
+            (0..r.rows).find(|row| {
+                roll::cell_rect(r, 0, columns, *row)
+                    .y_range()
+                    .contains(rect.center().y)
+            })
+        })
+        .collect();
+    (labels, markers)
+}
+
+/// A full-keyboard roll opened on the polysampler at the design size, as framed for its rows.
+fn open_poly_roll(
+    ctx: &Context,
+    panel: &mut PanelState,
+    shared: &SharedState,
+) -> (roll::RollLayout, usize) {
+    let _ = run_frame(ctx, screen(), panel, shared, vec![]);
+    panel.roll = true;
+    let _ = run_frame(ctx, screen(), panel, shared, vec![]);
+    let l = layout(screen());
+    let s = scale(screen());
+    let columns = panel.pattern.len().max(1);
+    (roll::layout(roll_area(&l), columns, s), columns)
+}
+
+/// The in-key rows of a `ROOT MODE` key light their gutter label and carry a marker; out-of-key rows keep the plain
+/// ink. With the key `OFF`, nothing is marked.
+#[test]
+fn the_roll_marks_in_key_rows_only_when_a_song_key_is_set() {
+    let ctx = Context::default();
+    let (mut panel, shared) = face(DeviceKind::PolySampler);
+    let (r, columns) = open_poly_roll(&ctx, &mut panel, &shared);
+    let accent = theme::BLACK.led_accent;
+    let dim = theme::BLACK.silkscreen_dim;
+    let is_black = |midi: i32| matches!(midi.rem_euclid(12), 1 | 3 | 6 | 8 | 10);
+
+    // KEY OFF: every label keeps its plain ink and no marker is painted.
+    let off = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let (labels, markers) = roll_gutter(&off, &r, panel.roll_low, columns);
+    assert_eq!(labels.len(), roll::VISIBLE_ROWS, "all 24 rows have a label");
+    assert!(
+        labels.iter().all(|(_, colour)| *colour != accent),
+        "no row is highlighted with the key OFF: {labels:?}"
+    );
+    assert!(
+        markers.is_empty(),
+        "no key marker is painted with the key OFF"
+    );
+
+    // C MAJ: C D E F G A B light; C# D# F# G# A# keep the black-key dim ink.
+    shared.set_song_key(Some(SongKey::ALL[0]));
+    let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let (labels, markers) = roll_gutter(&frame, &r, panel.roll_low, columns);
+    let c_major = [0, 2, 4, 5, 7, 9, 11];
+    for (midi, colour) in &labels {
+        let expected = if c_major.contains(&midi.rem_euclid(12)) {
+            accent
+        } else {
+            assert!(is_black(*midi), "out-of-key C MAJ notes are the black keys");
+            dim
+        };
+        assert_eq!(
+            *colour,
+            expected,
+            "row MIDI {midi} has the C MAJ colour (black={})",
+            is_black(*midi)
+        );
+    }
+    let expected_marked: Vec<usize> = (0..r.rows)
+        .filter(|row| c_major.contains(&(panel.roll_low + *row as i32).rem_euclid(12)))
+        .collect();
+    assert_eq!(
+        markers, expected_marked,
+        "C MAJ paints a marker on each in-key row and no other"
+    );
+    // A MIN: A B C D E F G light; the five sharps keep the dim ink.
+    let a_min = SongKey::ALL
+        .iter()
+        .copied()
+        .find(|key| key.label() == "A MIN")
+        .expect("A MIN is in the key catalogue");
+    shared.set_song_key(Some(a_min));
+    let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let (labels, markers) = roll_gutter(&frame, &r, panel.roll_low, columns);
+    let a_minor = [9, 11, 0, 2, 4, 5, 7];
+    for (midi, colour) in &labels {
+        let expected = if a_minor.contains(&midi.rem_euclid(12)) {
+            accent
+        } else {
+            assert!(is_black(*midi), "out-of-key A MIN notes are the black keys");
+            dim
+        };
+        assert_eq!(*colour, expected, "row MIDI {midi} has the A MIN colour");
+    }
+    let expected_marked: Vec<usize> = (0..r.rows)
+        .filter(|row| a_minor.contains(&(panel.roll_low + *row as i32).rem_euclid(12)))
+        .collect();
+    assert_eq!(
+        markers, expected_marked,
+        "A MIN paints a marker on each in-key row and no other"
+    );
+
+    // Turning the key OFF returns the frame to unmarked.
+    shared.set_song_key(None);
+    let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let (labels, markers) = roll_gutter(&frame, &r, panel.roll_low, columns);
+    assert!(
+        labels.iter().all(|(_, colour)| *colour != accent),
+        "no row stays highlighted after the key returns to OFF: {labels:?}"
+    );
+    assert!(markers.is_empty(), "the key markers are gone after OFF");
+}
+
+/// A CHOPPER's roll shows slice rows, not piano keys, so a song key leaves every slice row unmarked.
+#[test]
+fn the_chopper_roll_marks_no_slice_rows_under_a_song_key() {
+    let ctx = Context::default();
+    let (mut panel, shared) = face(DeviceKind::Chopper);
+    let _ = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    shared.set_song_key(Some(SongKey::ALL[0]));
+    panel.roll = true;
+    let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+
+    let l = layout(screen());
+    let s = scale(screen());
+    let columns = panel.pattern.len().max(1);
+    let range = roll::range(DeviceKind::Chopper, panel.pattern.grid, panel.roll_low);
+    let r = roll::layout_rows(roll_area(&l), columns, range.rows, s);
+    let (labels, markers) = roll_gutter(&frame, &r, range.low, columns);
+    let accent = theme::BLACK.led_accent;
+    assert_eq!(labels.len(), r.rows, "every slice row has a label");
+    assert!(
+        labels.iter().all(|(_, colour)| *colour != accent),
+        "no slice row is highlighted: {labels:?}"
+    );
+    assert!(markers.is_empty(), "no slice row carries a key marker");
 }
