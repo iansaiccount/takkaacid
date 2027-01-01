@@ -12,7 +12,7 @@ use acid_app::persist::{
     session_song_file,
 };
 use acid_app::persist::{
-    ENV_DATA_DIR, Knobs, SAVE_VERSION, SavedDevice, SavedInputs, SavedJunior, SavedRandom,
+    ENV_DATA_DIR, Knobs, SAVE_VERSION, SavedDevice, SavedFm, SavedInputs, SavedJunior, SavedRandom,
     SavedRepeatRandom, SavedSlot, SavedState, data_dir, load, load_or_default, open,
     performance_from_saved, performance_layers_from_saved, rack_to_saved, sanitize, save,
     saved_performance_from_map, saved_to_shared, shared_to_saved, unopened_ports, wanted_kits,
@@ -26,7 +26,8 @@ use acid_core::pitch::Pitch;
 
 use std::sync::Arc;
 
-use acid_core::lfo::{Dest, Shape};
+use acid_app::fm_banks::FmVoice;
+use acid_core::lfo::{Dest, Setting, Shape};
 
 use acid_app::persist::{SavedLfo, SavedSampler, saved_device_to_shared};
 use acid_app::state::{AtomicF32, DEFAULT_BPM};
@@ -6631,4 +6632,330 @@ fn malformed_old_data_is_a_clean_error_and_opens_a_demo() {
     assert!(!opened.first_run);
     assert_eq!(opened.state.devices.len(), 1);
     assert_eq!(opened.state.devices[0].kind, "ACID");
+}
+
+/// A device document captured from a live rack device.
+fn capture_device(rack: &Rack, index: usize) -> SavedDevice {
+    acid_app::persist::saved_device_from(&rack.devices()[index])
+}
+
+/// The custom LFO setting a kind-change carry test writes and reads back.
+fn carried_lfo(index: usize) -> Setting {
+    if index == 0 {
+        Setting {
+            rate: 0.61,
+            shape: Shape::Square,
+            dest: Dest::Amp,
+            depth: 0.82,
+            retrigger: 5,
+            on: true,
+        }
+    } else {
+        Setting {
+            rate: 0.27,
+            shape: Shape::Triangle,
+            dest: Dest::Cutoff,
+            depth: 0.43,
+            retrigger: 2,
+            on: true,
+        }
+    }
+}
+
+/// `change_saved_kind` carries identity, mix and the sound state both kinds share, while resetting the old kind's own
+/// halves to their document defaults.
+#[test]
+fn change_saved_kind_carries_shared_sound_state() {
+    use acid_app::knobs::Knob;
+    use acid_app::ui::randomise::RandomMode;
+
+    let mut rack = Rack::from_saved(&SavedState::default());
+    rack.rename(0, "BASS");
+    rack.set_scheme(0, Scheme::SynthNeon);
+    rack.set_inputs(
+        0,
+        InputFilter {
+            ports: Ports::Named(vec!["My Port".to_string()]),
+            channel: Channel::One(1),
+            role: Role::PlayAndControl,
+        },
+    );
+    rack.click_mute(0, false);
+    rack.bank_mut().select(5);
+    let state = Arc::clone(&rack.devices()[0].state);
+    Knob::Cutoff.publish(&state, 0.83);
+    Knob::Resonance.publish(&state, 0.27);
+    state.volume.set(0.42);
+    state.swing.set(0.6);
+    state.pan.set(0.3);
+    state.sends[0].set(0.25);
+    state.slots[0].set_knob(0, 0.7);
+    state
+        .eq_on
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    state.eq_low.set(0.75);
+    state.set_random_density(0.7);
+    state.set_random_scale(Scale::from_index(2));
+    state.set_random_mode(RandomMode::Mono);
+    state.set_force_key(true);
+
+    let before = capture_device(&rack, 0);
+    let changed =
+        acid_app::persist::change_saved_kind(before.clone(), DeviceKind::Acid, DeviceKind::Fm);
+    assert_eq!(changed.kind, "FM");
+    assert_eq!(changed.number, before.number);
+    assert_eq!(changed.name, before.name);
+    assert_eq!(changed.scheme, before.scheme);
+    assert_eq!(changed.inputs, before.inputs);
+    assert_eq!(changed.mix, before.mix);
+    assert_eq!(changed.muted, before.muted);
+    assert_eq!(changed.swing, before.swing);
+    assert_eq!(changed.random, before.random);
+    assert_eq!(
+        changed.bank, before.bank,
+        "the bank and its selection travel"
+    );
+    assert_eq!(changed.knobs, before.knobs, "both kinds have a tone stage");
+    assert_eq!(changed.fm, SavedFm::default());
+    assert_eq!(changed.sampler.lfos, before.sampler.lfos);
+    assert!(
+        changed.amp_env.is_none(),
+        "Acid has no amp envelope to carry"
+    );
+
+    let rebuilt = saved_device_to_shared(&changed, Arc::new(AtomicF32::new(DEFAULT_BPM)));
+    assert_eq!(rebuilt.kind, DeviceKind::Fm);
+    assert!((Knob::Cutoff.read(&rebuilt) - 0.83).abs() < 1e-6);
+    assert!((Knob::Resonance.read(&rebuilt) - 0.27).abs() < 1e-6);
+    assert!((rebuilt.volume.get() - 0.42).abs() < 1e-6);
+    assert!((rebuilt.swing.get() - 0.6).abs() < 1e-6);
+    assert!((rebuilt.pan.get() - 0.3).abs() < 1e-6);
+    assert!((rebuilt.sends[0].get() - 0.25).abs() < 1e-6);
+    assert!((rebuilt.eq_low.get() - 0.75).abs() < 1e-6);
+    assert!(rebuilt.is_muted());
+    assert!((rebuilt.random_density() - 0.7).abs() < 1e-6);
+    assert_eq!(rebuilt.random_mode(), RandomMode::Mono);
+    assert!(rebuilt.force_key());
+
+    // Drums has no tone stage: changing to Drums resets the seven dials, keeping only the volume.
+    let to_drums =
+        acid_app::persist::change_saved_kind(before.clone(), DeviceKind::Acid, DeviceKind::Drums);
+    assert_eq!(
+        to_drums.knobs,
+        Knobs {
+            volume: before.knobs.volume,
+            ..Knobs::default()
+        },
+        "only the volume is a shared dial across a kind without a tone stage"
+    );
+    let drums_to_acid =
+        acid_app::persist::change_saved_kind(to_drums.clone(), DeviceKind::Drums, DeviceKind::Acid);
+    assert_eq!(drums_to_acid.knobs, to_drums.knobs);
+}
+
+/// Both LFOs, the amp envelope and the pitched sampler's patch/zone/stretch travel only between kinds that have them;
+/// the RE-PLAYER and CHOPPER halves receive the carried LFOs when they are a target.
+#[test]
+fn change_saved_kind_carries_lfos_amp_env_and_patch_only_where_shared() {
+    use acid_core::adsr::AmpEnvSettings;
+
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let index = rack.add(DeviceKind::Sampler).expect("room for SAMPLER");
+    let state = Arc::clone(&rack.devices()[index].state);
+    let custom_env = AmpEnvSettings {
+        attack: 0.2,
+        decay: 0.3,
+        sustain: 0.4,
+        release: 0.5,
+    }
+    .clamped();
+    state.set_amp_env(custom_env);
+    state.set_lfo(0, carried_lfo(0));
+    state.set_lfo(1, carried_lfo(1));
+    state.set_want_patch(Some("GRAND PIANO".to_string()));
+    state.set_zone(3);
+    state.set_stretch(true);
+    state.set_stretch_live(false);
+
+    let before = capture_device(&rack, index);
+
+    // Sampler -> PolySampler: patches, LFOs and amp envelope all shared.
+    let poly = acid_app::persist::change_saved_kind(
+        before.clone(),
+        DeviceKind::Sampler,
+        DeviceKind::PolySampler,
+    );
+    assert_eq!(poly.sampler.patch.as_deref(), Some("GRAND PIANO"));
+    assert_eq!(poly.sampler.zone, 3);
+    assert!(poly.sampler.stretch);
+    assert!(!poly.sampler.stretch_live);
+    assert_eq!(poly.sampler.lfos, before.sampler.lfos);
+    assert_eq!(poly.amp_env, before.amp_env);
+    let rebuilt = saved_device_to_shared(&poly, Arc::new(AtomicF32::new(DEFAULT_BPM)));
+    assert_eq!(rebuilt.lfo(0), carried_lfo(0));
+    assert_eq!(rebuilt.lfo(1), carried_lfo(1));
+    assert_eq!(rebuilt.amp_env(), custom_env);
+    assert_eq!(rebuilt.want_patch().as_deref(), Some("GRAND PIANO"));
+
+    // Sampler -> Fm: LFOs and amp envelope shared, patch half reset because Fm has no patch.
+    let fm =
+        acid_app::persist::change_saved_kind(before.clone(), DeviceKind::Sampler, DeviceKind::Fm);
+    assert_eq!(fm.sampler.patch, None);
+    assert_eq!(fm.sampler.zone, 0);
+    assert_eq!(fm.sampler.stretch, SavedSampler::default().stretch);
+    assert_eq!(
+        fm.sampler.stretch_live,
+        SavedSampler::default().stretch_live
+    );
+    assert_eq!(fm.sampler.lfos, before.sampler.lfos);
+    assert_eq!(fm.amp_env, before.amp_env);
+    let rebuilt_fm = saved_device_to_shared(&fm, Arc::new(AtomicF32::new(DEFAULT_BPM)));
+    assert_eq!(rebuilt_fm.lfo(0), carried_lfo(0));
+    assert_eq!(rebuilt_fm.lfo(1), carried_lfo(1));
+    assert_eq!(rebuilt_fm.amp_env(), custom_env);
+    assert_eq!(rebuilt_fm.want_patch(), None);
+
+    // Sampler -> Acid: no LFOs, no amp envelope, no patch.
+    let acid =
+        acid_app::persist::change_saved_kind(before.clone(), DeviceKind::Sampler, DeviceKind::Acid);
+    assert_eq!(acid.sampler.patch, None);
+    assert_eq!(acid.amp_env, None);
+    assert_eq!(acid.sampler.lfos[0], SavedLfo::default());
+    assert_eq!(acid.sampler.lfos[1], SavedLfo::default());
+    let rebuilt_acid = saved_device_to_shared(&acid, Arc::new(AtomicF32::new(DEFAULT_BPM)));
+    assert_eq!(rebuilt_acid.lfo(0), Setting::default());
+    assert_eq!(rebuilt_acid.amp_env(), AmpEnvSettings::fm_launch());
+
+    // Fm -> Chopper: LFOs carried into the CHOPPER half, which is the copy `apply_chopper` pours.
+    let mut fm_rack = Rack::from_saved(&SavedState::default());
+    let fm_index = fm_rack.add(DeviceKind::Fm).expect("room for FM");
+    let fm_state = Arc::clone(&fm_rack.devices()[fm_index].state);
+    fm_state.set_lfo(0, carried_lfo(0));
+    fm_state.set_lfo(1, carried_lfo(1));
+    let fm_saved = capture_device(&fm_rack, fm_index);
+    let chopper =
+        acid_app::persist::change_saved_kind(fm_saved, DeviceKind::Fm, DeviceKind::Chopper);
+    assert_eq!(chopper.chopper.lfos, before.sampler.lfos);
+    assert_eq!(chopper.chopper.break_name, None);
+    assert_eq!(chopper.repeat_random, SavedRepeatRandom::default());
+    let rebuilt_chopper = saved_device_to_shared(&chopper, Arc::new(AtomicF32::new(DEFAULT_BPM)));
+    assert_eq!(rebuilt_chopper.lfo(0), carried_lfo(0));
+    assert_eq!(rebuilt_chopper.lfo(1), carried_lfo(1));
+
+    // And RePlayer: LFOs carried into the RE-PLAYER half.
+    let replayer = acid_app::persist::change_saved_kind(
+        acid_app::persist::change_saved_kind(
+            before.clone(),
+            DeviceKind::Sampler,
+            DeviceKind::PolySampler,
+        ),
+        DeviceKind::PolySampler,
+        DeviceKind::RePlayer,
+    );
+    assert_eq!(replayer.replayer.lfos, before.sampler.lfos);
+    assert_eq!(replayer.replayer.sample, None);
+    let rebuilt_replayer = saved_device_to_shared(&replayer, Arc::new(AtomicF32::new(DEFAULT_BPM)));
+    assert_eq!(rebuilt_replayer.lfo(0), carried_lfo(0));
+    assert_eq!(rebuilt_replayer.lfo(1), carried_lfo(1));
+}
+
+/// Changing away and back never resurrects an old kind's patch, kit, sample or break; `repeat_random` travels between
+/// non-chopper kinds and resets when either kind is the chopper.
+#[test]
+fn change_saved_kind_never_resurrects_old_halves_and_keeps_repeat_random_off_the_chopper() {
+    // Fm voice: Fm -> Acid -> Fm starts Fm's half from its default.
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let fm_index = rack.add(DeviceKind::Fm).expect("room for FM");
+    rack.devices()[fm_index]
+        .state
+        .set_want_fm_patch(Some(FmVoice {
+            bank: "takka".to_string(),
+            name: "VOICE".to_string(),
+        }));
+    let fm_saved = capture_device(&rack, fm_index);
+    assert!(fm_saved.fm.patch.is_some());
+    let to_acid = acid_app::persist::change_saved_kind(fm_saved, DeviceKind::Fm, DeviceKind::Acid);
+    assert_eq!(to_acid.fm, SavedFm::default());
+    let back_to_fm =
+        acid_app::persist::change_saved_kind(to_acid, DeviceKind::Acid, DeviceKind::Fm);
+    assert_eq!(back_to_fm.fm, SavedFm::default());
+    let rebuilt_fm = saved_device_to_shared(&back_to_fm, Arc::new(AtomicF32::new(DEFAULT_BPM)));
+    assert_eq!(rebuilt_fm.want_fm_patch(), None);
+
+    // Sampler patch: Sampler -> Acid -> Sampler starts the sampler half from its default.
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let sampler_index = rack.add(DeviceKind::Sampler).expect("room for SAMPLER");
+    rack.devices()[sampler_index]
+        .state
+        .set_want_patch(Some("GRAND PIANO".to_string()));
+    rack.devices()[sampler_index].state.set_zone(2);
+    let sampler_saved = capture_device(&rack, sampler_index);
+    let to_acid =
+        acid_app::persist::change_saved_kind(sampler_saved, DeviceKind::Sampler, DeviceKind::Acid);
+    assert_eq!(to_acid.sampler.patch, None);
+    let back = acid_app::persist::change_saved_kind(to_acid, DeviceKind::Acid, DeviceKind::Sampler);
+    assert_eq!(back.sampler.patch, None);
+    assert_eq!(back.sampler.zone, 0);
+
+    // Drum kit: Drums -> Acid -> Drums carries no kit name.
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let drums_index = rack.add(DeviceKind::Drums).expect("room for DRUMS");
+    let mut kit = acid_core::drums::default_kit();
+    kit.name = "808".to_string();
+    rack.devices()[drums_index].state.adopt_kit(kit);
+    let drums_saved = capture_device(&rack, drums_index);
+    assert_eq!(drums_saved.kit.as_deref(), Some("808"));
+    let to_acid =
+        acid_app::persist::change_saved_kind(drums_saved, DeviceKind::Drums, DeviceKind::Acid);
+    assert_eq!(to_acid.kit, None);
+    let back = acid_app::persist::change_saved_kind(to_acid, DeviceKind::Acid, DeviceKind::Drums);
+    assert_eq!(back.kit, None);
+    let rebuilt_drums = saved_device_to_shared(&back, Arc::new(AtomicF32::new(DEFAULT_BPM)));
+    assert_eq!(rebuilt_drums.kit().name, acid_core::drums::DEFAULT_KIT_NAME);
+
+    // RE-PLAYER sample and CHOPPER break reset to defaults.
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let replayer_index = rack.add(DeviceKind::RePlayer).expect("room for RE-PLAYER");
+    rack.devices()[replayer_index]
+        .state
+        .set_want_replayer_sound(Some("tone.wav".to_string()));
+    rack.devices()[replayer_index].state.set_replayer_start(1.5);
+    let replayer_saved = capture_device(&rack, replayer_index);
+    assert_eq!(replayer_saved.replayer.sample.as_deref(), Some("tone.wav"));
+    let to_chopper = acid_app::persist::change_saved_kind(
+        replayer_saved,
+        DeviceKind::RePlayer,
+        DeviceKind::Chopper,
+    );
+    assert_eq!(to_chopper.replayer.sample, None);
+    assert_eq!(to_chopper.replayer.start, 0.0);
+    assert_eq!(to_chopper.chopper.break_name, None);
+
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let chopper_index = rack.add(DeviceKind::Chopper).expect("room for CHOPPER");
+    rack.devices()[chopper_index]
+        .state
+        .set_want_chopper_break(Some("break.wav".to_string()));
+    rack.devices()[chopper_index].state.set_repeat_random(true);
+    let chopper_saved = capture_device(&rack, chopper_index);
+    assert_eq!(
+        chopper_saved.chopper.break_name.as_deref(),
+        Some("break.wav")
+    );
+    let to_acid =
+        acid_app::persist::change_saved_kind(chopper_saved, DeviceKind::Chopper, DeviceKind::Acid);
+    assert_eq!(to_acid.chopper.break_name, None);
+    assert_eq!(to_acid.repeat_random, SavedRepeatRandom::default());
+
+    // `repeat_random` travels between non-chopper kinds.
+    let rack = Rack::from_saved(&SavedState::default());
+    rack.devices()[0].state.set_repeat_random(true);
+    rack.devices()[0].state.set_repeat_random_bars(8);
+    let acid_saved = capture_device(&rack, 0);
+    let to_fm = acid_app::persist::change_saved_kind(acid_saved, DeviceKind::Acid, DeviceKind::Fm);
+    assert!(to_fm.repeat_random.on);
+    assert_eq!(to_fm.repeat_random.bars, 8);
+    let rebuilt_fm = saved_device_to_shared(&to_fm, Arc::new(AtomicF32::new(DEFAULT_BPM)));
+    assert!(rebuilt_fm.repeat_random());
+    assert_eq!(rebuilt_fm.repeat_random_bars(), 8);
 }

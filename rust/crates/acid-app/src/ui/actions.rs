@@ -10,7 +10,7 @@ use std::time::Instant;
 
 use acid_core::pattern::{Grid, Pattern};
 
-use crate::device::{DeviceKind, RollFace};
+use crate::device::{DeviceKind, PatternLanguage};
 use crate::song_key::{PitchSet, snap_pattern};
 use crate::state::SharedState;
 use crate::ui::randomise::RandomMode;
@@ -44,16 +44,16 @@ fn roll_for(
     set: PitchSet,
     mode: RandomMode,
 ) -> Pattern {
-    match kind.roll_face() {
-        RollFace::Slices => {
+    match kind.pattern_language() {
+        PatternLanguage::Slices => {
             randomise::randomised_slices(pattern, seed, density, pattern.grid.steps_per_bar())
         }
-        RollFace::Steps => randomise::randomised(pattern, seed, density, set),
-        RollFace::Chords => match mode {
+        PatternLanguage::Steps => randomise::randomised(pattern, seed, density, set),
+        PatternLanguage::Notes => match mode {
             RandomMode::Poly => randomise::randomised_chords(pattern, seed, density, set),
             RandomMode::Mono => randomise::randomised_mono(pattern, seed, density, set),
         },
-        RollFace::Hits => randomise::randomised_hits(pattern, seed, density),
+        PatternLanguage::Hits => randomise::randomised_hits(pattern, seed, density),
     }
 }
 
@@ -63,9 +63,9 @@ fn roll_for(
 /// test can replay a roll, and the caller owns publishing the result. On a drum device with `SWAP` lit, `NOW` reshuffles
 /// the voice mapping instead and answers `None`: the pattern is left alone and nothing is dirtied.
 pub fn randomise_shared(shared: &SharedState, seed: u64) -> Option<Pattern> {
-    let swap = match shared.kind.roll_face() {
-        RollFace::Hits => shared.drum_swap_mode(),
-        RollFace::Steps | RollFace::Slices | RollFace::Chords => false,
+    let swap = match shared.kind.pattern_language() {
+        PatternLanguage::Hits => shared.drum_swap_mode(),
+        PatternLanguage::Steps | PatternLanguage::Slices | PatternLanguage::Notes => false,
     };
     if swap {
         shared.set_drum_mapping(randomise::shuffled_mapping(seed));

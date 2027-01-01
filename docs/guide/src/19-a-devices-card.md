@@ -10,6 +10,9 @@ Everything on it is about that one device, and every row acts on it immediately:
 
 - **`NAME (ENTER)`** — what the strip and the notices call it. Type and press `enter`. A name another device already holds
   lands as `BASS (2)`, so two cells can never read the same.
+- **`TYPE`** — the kind of machine this slot is: `ACID` at first, and the key shows the kind in use. A click opens the list
+  of all eleven kinds, styled like the theme list with the dot on the current one ([below](#changing-the-kind) is what a
+  change carries, converts and clears).
 - **`ROLE`** — `PLAY + CTRL` or `CTRL ONLY`. Controller-only is for a box of knobs on a channel of its own: it will not start
   a note just because a message arrived ([`14-midi`](14-midi.md)).
 - **`PORTS`** — `ALL PORTS`, then one row per port the machine reports. Every device starts on `ALL PORTS`, so it hears
@@ -19,14 +22,65 @@ Everything on it is about that one device, and every row acts on it immediately:
 - **`COLOUR`** — the theme this device wears. A click opens the list of them.
 - **`KIT`** — on a drum machine's card only: the name of the kit the device is playing, and a click opens the kit browser
   ([below](#the-kit)).
-- **`MUTE OFF` / `MUTE ON`** — the same mute as the cell's `M`, said in full: a normal click toggles only that device's mute without changing any other muted device, and a `Shift`-click isolates it — muting that device and unmuting every other muted device, or clearing it when it is the only muted one.
-- **`REMOVE`** — takes two clicks, like `CLEAR`. The second one is the answer.
 - **`DUPLICATE`** — a second machine of this one, carrying what the file keeps of it: the bank, the patch, the kit, the
   colour, the routing and the shuffle. The rack's performance map is shared, not copied. The copy lands last in the strip under
   a name the rack makes distinct — `ACID 1 (2)`, then `ACID 1 (3)`, and `ACID 1 (2) (2)` for a copy of a copy — and the
   panel moves to it. Eight machines is the limit, and at eight the card says so instead.
+- **`REMOVE`** — takes two clicks, like `CLEAR`. The second one is the answer. It sits beside `DUPLICATE` on the bottom key
+  row, with `CLOSE` at the card's right end.
 
-**Out:** `CLOSE`, `Escape`, or a click outside the card.
+The card has no mute key: mute is the strip cell's `M` and the mixer strip's `MUTE`, the same switch
+([`18-a-rack-of-devices`](18-a-rack-of-devices.md), [`24-the-mixer`](24-the-mixer.md)).
+
+**Out:** `CLOSE`, `Escape`, or a click outside the card. With a list open, a click outside or `Escape` puts the list away
+first and leaves the card up; a pending kind warning gives way before the list.
+
+## Changing the kind
+
+`TYPE` opens a list of the eleven kinds — `ACID`, `DRUMS`, `SAMPLER`, `POLYSAMPLER`, `FM`, `JUNIOR`, `TEXZY`,
+`RE-PLAYER`, `CHOPPER`, `CEAZY` and `CORGY` — with the current one dotted, in the same style as the theme list. Clicking
+the current kind closes the list and changes nothing.
+
+Choosing another kind turns that slot into that machine in place. Its number, name, colour, route (`ROLE`, `PORTS` and
+`CHANNEL`), place in the solo chain, bank selection, mix and mute stay. The sound state both kinds share travels — the
+volume and mix, shuffle and random settings; the seven tone dials when both kinds have a tone stage; the LFOs when both
+kinds have them; the amp envelope when both kinds have one; and the sampler's patch, zone, stretch and quality between
+`SAMPLER` and `POLYSAMPLER`. What only the old kind had — its kit, its own patch, its voices and samples — is not carried:
+the new kind starts from its own defaults, so changing back later cannot bring the old sound back.
+
+Patterns follow the pattern language of the two kinds:
+
+| Language | Kinds |
+|---|---|
+| steps | `ACID`, `SAMPLER` |
+| notes | `POLYSAMPLER`, `FM`, `JUNIOR`, `TEXZY`, `RE-PLAYER`, `CEAZY`, `CORGY` |
+| slices | `CHOPPER` |
+| hits | `DRUMS` |
+
+- **Same language** — patterns are carried verbatim, and so are the device's own song clips.
+- **Steps to notes** — moving from `ACID` or `SAMPLER` to one of the roll synths converts the patterns: each sounding,
+  audible step in the current bar becomes a note at its step, carrying its pitch, velocity, accent and length clipped to
+  the bar (slide stays only in the step half, which is kept). The conversion never warns.
+- **Empty in the old language** — a pattern with no content transfers empty, so no stale half of the old language can
+  surface on the new kind.
+- **Anything else** — a non-empty pattern the new kind cannot read (notes to steps, or anything to or from `DRUMS` and
+  `CHOPPER`) is cleared to an empty pattern. There is no inverse conversion from notes to steps. Linked song clips follow
+  their bank slot; owned song clips follow the same rule as the bank.
+
+When something would be cleared, the card shows a warning instead of changing at once:
+
+> `CHANGING TO <KIND> CLEARS N PATTERNS`
+
+The count is the bank's non-empty patterns plus that device's owned song clips (`PATTERN` when the count is one), and
+`CANCEL` and `CHANGE` sit underneath it: `CANCEL` goes back to the list without changing anything, and only `CHANGE`
+applies the change. `Escape` or a click outside the warning puts it away without changing anything. A change that only
+keeps or converts patterns, or a device with no patterns in its language, applies with no warning.
+
+After the change the status line reads `changed <name> to <KIND>`, with `; N patterns cleared` and `; N patterns
+converted` when either count is non-zero (singular `1 pattern`). The device keeps its name — `ACID 1` stays `ACID 1` after
+changing to `FM`, so rename it with `NAME` if you want the name to follow. A kind change is not undoable: the song edit
+undo history and the record undo are cleared when the kind changes, so an earlier snapshot cannot bring old-language
+patterns back.
 
 ## The theme
 
@@ -85,8 +139,8 @@ and that the fetched samples are all CC0; `Oddity` is self-authored synthesis ra
 
 ## Removing a device
 
-`REMOVE` asks twice: the first click turns the key into `CONFIRM?`, and any other key or click disarms it. Then the device
-goes, its cell with it, and the panel moves to a neighbour. The last device cannot go — one machine is the minimum a rack can
+`REMOVE`, on the bottom key row beside `DUPLICATE`, asks twice: the first click turns the key into `CONFIRM?`, and any
+other key or click disarms it. Then the device goes, its cell with it, and the panel moves to a neighbour. The last device cannot go — one machine is the minimum a rack can
 hold.
 
 Removing a device writes nothing by itself: the card is a view, the rack is the session, and the next save writes the rack as it

@@ -559,6 +559,51 @@ fn store_eco(panel: &mut panel_ui::PanelState, flag: &AtomicBool, on: bool) -> b
     true
 }
 
+/// Apply a `Request::SetKind`: cancel any patch draft and flush/cancel the song-editing session while the old kind is
+/// still on the rack, drop both undo histories, change the slot's kind in place, mark the session and song dirty, spend
+/// the bank file, reset the panel's selected face when that device is on the panel, and notice the outcome.
+///
+/// Kept free so the request drain can be tested without an audio device or a window: `TakkaApp` cannot be built in a
+/// test. The card shows the new kind on the next frame, from the rack's refreshed mirror.
+#[allow(clippy::too_many_arguments)]
+fn apply_set_kind(
+    rack: &mut device::Rack,
+    panel: &mut panel_ui::PanelState,
+    song_edit: &mut acid_app::song_edit::SongEdit,
+    record: &mut acid_app::record::Controller,
+    song_sync: &mut acid_app::song::SongSync,
+    patch_draft: &mut Option<DraftSlot>,
+    pending_patterns: &mut std::collections::BTreeMap<usize, usize>,
+    index: usize,
+    kind: device::DeviceKind,
+) {
+    let Some(name) = rack.devices().get(index).map(|device| device.name.clone()) else {
+        return;
+    };
+    if let Some(slot) = patch_draft.take()
+        && cancel_draft_slot(rack, panel, slot)
+    {
+        panel.notify("discarded patch changes");
+    }
+    song_edit.cancel(rack, panel);
+    record.reset(panel);
+    song_edit.clear_history();
+    match rack.change_kind(index, kind) {
+        Ok(report) => {
+            panel.dirty = true;
+            song_sync.mark_dirty();
+            panel.songs.bank_file = None;
+            if rack.selected() == index {
+                panel_ui::pattern_swap::switched(panel, rack.state(), rack.bank());
+                rack.performance().set_focus_device(rack.device().number);
+                pending_patterns.clear();
+            }
+            panel.notify(device::kind_change_notice(&name, kind, report));
+        }
+        Err(device::ChangeKindError::NoSuchDevice) => {}
+    }
+}
+
 /// Apply a preview note's release on the device that started it, if the machine is still in the rack.
 fn release_preview_on(rack: &device::Rack, number: usize, midi: u8) {
     if let Some(device) = rack.devices().iter().find(|device| device.number == number) {
@@ -1684,6 +1729,11 @@ impl TakkaApp {
             // frame and not before.
             self.panel.device_card.scheme_from(device.scheme);
             self.panel.device_card.kit_from(&device.state.kit().name);
+            self.panel.device_card.kind_from(device.kind());
+        }
+        if let Some(index) = self.panel.device_card.open {
+            let count = self.rack.pattern_content_count(index);
+            self.panel.device_card.patterns_from(count);
         }
         if let Some(request) = self.panel.settings_request.take() {
             self.apply_settings_request(request);
@@ -3117,6 +3167,21 @@ impl TakkaApp {
 
             // A colour is the panel's business alone: nothing on the bus carries it, so nothing is published.
             device::Request::SetScheme(index, scheme) => self.rack.set_scheme(index, scheme),
+            // Change the machine's **kind** in place. The old kind's undo cannot survive the language change, so the
+            // song-edit session flushes while the old kind is still on the rack (its live pattern lands in the old
+            // bank, which `change_kind` then converts or clears), then both undo histories are dropped, and only then
+            // does the rack rebuild the slot. A refusal leaves everything as it was.
+            device::Request::SetKind(index, kind) => apply_set_kind(
+                &mut self.rack,
+                &mut self.panel,
+                &mut self.song_edit,
+                &mut self.record,
+                &mut self.song_sync,
+                &mut self.patch_draft,
+                &mut self.pending_patterns,
+                index,
+                kind,
+            ),
             // A pick is a sound: its six launch positions land now, and its samples land with them when the rate is known.
             // A **user** patch's positions live in its document, so the one lookup answers a factory name and a folder alike
             // — and `adopt_patch` seeds the tone *and* publishes, which leaves the frame after it nothing to resolve.
@@ -4194,7 +4259,7 @@ mod tests {
     use acid_core::factory::launcher;
     use std::sync::Arc;
 
-    use super::{Midi, apply_performance_requests, still_wanted};
+    use super::{Midi, apply_performance_requests, apply_set_kind, still_wanted};
 
     /// The request drain is the seam between the MIDI thread and `main`: a Play request starts the rack,
     /// a device focus selects that slot and reports the switch, and a pattern request lands on the bar queue.
@@ -4299,6 +4364,175 @@ mod tests {
         );
         assert!(super::store_eco(&mut panel, &flag, false), "and back again");
         assert!(!panel.eco && !flag.load(std::sync::atomic::Ordering::Relaxed));
+    }
+
+    /// A rack whose first device holds one single-step pattern in a clean bank, named so the notice cannot mirror the old
+    /// kind's caption.
+    fn acid_with_one_step() -> acid_app::device::Rack {
+        let mut rack =
+            acid_app::device::Rack::from_saved(&acid_app::persist::SavedState::default());
+        rack.rename(0, "BASS");
+        let mut bank = acid_core::bank::PatternBank::new_empty();
+        let mut pattern =
+            acid_core::pattern::Pattern::empty_in(acid_core::pattern::Grid::Sixteenth);
+        pattern.steps[0] = acid_core::pattern::Step::note(acid_core::pitch::Pitch::C, 0);
+        bank.replace(0, pattern);
+        let device = rack
+            .device_mut_at(0)
+            .expect("the default rack has one device");
+        device.bank = bank;
+        device.state.set_pattern(std::sync::Arc::new(pattern));
+        rack
+    }
+
+    /// The `Request::SetKind` drain clears both undo histories before changing the slot, converts the bank through the
+    /// pattern-language rule, marks the session and song sync dirty, and notices the exact change without naming the old
+    /// kind. A same-kind request still marks the song sync dirty, which this pins because a republish alone would already
+    /// make `sync` report a change.
+    #[test]
+    fn set_kind_clears_undo_converts_patterns_marks_dirty_and_notices() {
+        use acid_app::device::{DeviceKind, KindChange, kind_change_notice};
+
+        let mut rack = acid_with_one_step();
+        let mut panel = acid_app::ui::PanelState::default();
+        let mut song_edit = acid_app::song_edit::SongEdit::new();
+        let mut record = acid_app::record::Controller::new();
+        let mut song_sync = acid_app::song::SongSync::new();
+        let mut draft = None;
+        let mut pending = std::collections::BTreeMap::new();
+
+        song_edit.remember(&rack);
+        assert_eq!(song_edit.undo_depth(), 1);
+        panel.record.undo_available = true;
+        panel.dirty = false;
+        panel.songs.bank_file = Some("OLD".to_string());
+        assert!(song_sync.sync(&rack), "the fresh song sync has work to do");
+        assert!(!song_sync.sync(&rack), "and is clean before the change");
+
+        apply_set_kind(
+            &mut rack,
+            &mut panel,
+            &mut song_edit,
+            &mut record,
+            &mut song_sync,
+            &mut draft,
+            &mut pending,
+            0,
+            DeviceKind::Fm,
+        );
+
+        assert_eq!(rack.devices()[0].kind(), DeviceKind::Fm);
+        let converted = rack.devices()[0].bank.get(0);
+        assert_eq!(converted.note_count(), 1, "the step pattern became a note");
+        assert!(converted.steps[0].on, "the step half stays with it");
+        assert_eq!(song_edit.undo_depth(), 0, "song-edit undo is dropped");
+        assert!(!panel.record.undo_available, "record undo is dropped");
+        assert!(panel.dirty, "the session is marked dirty");
+        assert!(panel.songs.bank_file.is_none(), "the bank file is spent");
+        let expected = kind_change_notice(
+            "BASS",
+            DeviceKind::Fm,
+            KindChange {
+                lost: 0,
+                converted: 1,
+            },
+        );
+        assert_eq!(
+            panel.notice.as_ref().map(|(text, _)| text.as_str()),
+            Some(expected.as_str())
+        );
+        assert!(
+            !panel.notice.as_ref().unwrap().0.contains("ACID"),
+            "the notice names the new kind, never the old one"
+        );
+        assert!(song_sync.sync(&rack), "the change dirtied the song sync");
+        assert!(!song_sync.sync(&rack));
+
+        // Same kind is a no-op on the rack, so only `mark_dirty` can make `sync` publish.
+        apply_set_kind(
+            &mut rack,
+            &mut panel,
+            &mut song_edit,
+            &mut record,
+            &mut song_sync,
+            &mut draft,
+            &mut pending,
+            0,
+            DeviceKind::Fm,
+        );
+        assert!(
+            song_sync.sync(&rack),
+            "a same-kind SetKind still marks the song sync dirty"
+        );
+    }
+
+    /// A `SetKind` for a device that is not on the panel changes its slot without moving the selection, the editor's
+    /// step, the panel's pattern, or the focused device.
+    #[test]
+    fn set_kind_on_an_unselected_device_leaves_selection_and_face_alone() {
+        use acid_app::device::{DeviceKind, Rack};
+
+        let mut rack = Rack::from_saved(&acid_app::persist::SavedState::default());
+        rack.rename(0, "FIRST");
+        let second = rack.add(DeviceKind::Acid).expect("room for a second");
+        rack.rename(second, "SECOND");
+        let empty = acid_core::pattern::Pattern::empty_in(acid_core::pattern::Grid::Sixteenth);
+        let device = rack.device_mut_at(second).expect("the added device");
+        device.bank = acid_core::bank::PatternBank::new_empty();
+        device.state.set_pattern(std::sync::Arc::new(empty));
+        rack.select(0);
+        let first_pattern = rack.devices()[0].state.pattern();
+        let first_number = rack.devices()[0].number;
+        rack.performance().set_focus_device(first_number);
+
+        let pattern_id = acid_core::bank::PatternBank::id_of(rack.devices()[0].bank.current());
+        let mut panel = acid_app::ui::PanelState {
+            selected: 9,
+            pattern: first_pattern.clone(),
+            pattern_id,
+            device_card: acid_app::ui::device_card::Card {
+                open: Some(0),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut song_edit = acid_app::song_edit::SongEdit::new();
+        let mut record = acid_app::record::Controller::new();
+        let mut song_sync = acid_app::song::SongSync::new();
+        let mut draft = None;
+        let mut pending = std::collections::BTreeMap::new();
+
+        apply_set_kind(
+            &mut rack,
+            &mut panel,
+            &mut song_edit,
+            &mut record,
+            &mut song_sync,
+            &mut draft,
+            &mut pending,
+            second,
+            DeviceKind::Fm,
+        );
+
+        assert_eq!(rack.devices()[second].kind(), DeviceKind::Fm);
+        assert_eq!(rack.selected(), 0, "the selection stays where it was");
+        assert_eq!(rack.devices()[0].kind(), DeviceKind::Acid);
+        assert_eq!(panel.selected, 9, "the editor's step is untouched");
+        assert_eq!(panel.pattern_id, pattern_id, "the pattern id stays");
+        assert!(
+            std::sync::Arc::ptr_eq(&panel.pattern, &first_pattern),
+            "the panel's pattern stays on the selected device"
+        );
+        assert_eq!(
+            rack.performance().focus_device(),
+            first_number,
+            "the focused device stays"
+        );
+        assert_eq!(panel.device_card.open, Some(0), "the card stays put");
+        assert_eq!(
+            panel.notice.as_ref().map(|(text, _)| text.as_str()),
+            Some("changed SECOND to FM")
+        );
     }
 
     /// A `Midi` with no rack behind it: the roster is all these tests touch, and a real `MidiIn` would need a device.

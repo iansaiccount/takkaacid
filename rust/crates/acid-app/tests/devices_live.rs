@@ -1547,8 +1547,8 @@ fn the_tenth_device_kind_is_the_ceazy() {
     assert_eq!(DeviceKind::Ceazy.patch_folder(), None);
     assert!(DeviceKind::Ceazy.has_roll());
     assert_eq!(
-        DeviceKind::Ceazy.roll_face(),
-        acid_app::device::RollFace::Chords
+        DeviceKind::Ceazy.pattern_language(),
+        acid_app::device::PatternLanguage::Notes
     );
     assert!(!DeviceKind::Ceazy.has_lfos());
     assert!(DeviceKind::Ceazy.accepts_midi_fx());
@@ -1603,8 +1603,8 @@ fn the_eleventh_device_kind_is_the_corgy() {
     assert_eq!(DeviceKind::Corgy.patch_folder(), None);
     assert!(DeviceKind::Corgy.has_roll());
     assert_eq!(
-        DeviceKind::Corgy.roll_face(),
-        acid_app::device::RollFace::Chords
+        DeviceKind::Corgy.pattern_language(),
+        acid_app::device::PatternLanguage::Notes
     );
     assert!(!DeviceKind::Corgy.has_lfos());
     assert!(DeviceKind::Corgy.accepts_midi_fx());

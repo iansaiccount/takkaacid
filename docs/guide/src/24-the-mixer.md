@@ -199,8 +199,8 @@ own, and the strip and band controls, including `SOLO`, `KEY LOCK` and `AUTO LOC
 
 ## Elsewhere
 
-- **`MUTE` on a strip is the same switch as the strip band's `M`** and the same one the device card shows
-  ([`18-a-rack-of-devices`](18-a-rack-of-devices.md)).
+- **`MUTE` on a strip is the same switch as the strip band's `M`** and the strip cell's `M`
+  ([`18-a-rack-of-devices`](18-a-rack-of-devices.md)). The device card has no mute key.
 - **The `VOLUME` knob and the fader are one control** ([`06-the-knobs`](06-the-knobs.md)).
 - **`Escape`** gives the console up when there is no card to close first, exactly as `MIX` does.
 - **The meters repaint sixty times a second while the console is up** and five times a second otherwise, which is the one

@@ -1,6 +1,6 @@
-//! `DUPLICATE` on the device card: the key asks the rack for a copy of the machine the card is about, and the card's second
-//! key row fits — every key inside the card, and the word inside its key — at the design size and at the smallest window the
-//! panel draws (`scale` clamps at 0.65).
+//! `DUPLICATE` on the device card: the key asks the rack for a copy of the machine the card is about, and the card's one
+//! key row (`DUPLICATE`, `REMOVE`, `CLOSE`) fits — every key inside the card, and the word inside its key — at the design
+//! size and at the smallest window the panel draws (`scale` clamps at 0.65).
 
 use acid_app::device::{DeviceKind, Request, Scheme};
 use acid_app::state::SharedState;
@@ -103,14 +103,16 @@ fn duplicate_asks_for_a_copy_of_the_device_the_card_is_about() {
     }
 }
 
-/// The second key row, at both sizes: every key inside the card, `DUPLICATE` and `CLOSE` on the row below `MUTE`/`REMOVE`,
-/// and the word inside the key it is drawn on — a caption wider than its key spills over its neighbours' faces.
+/// The one key row, at both sizes: every key inside the card, `DUPLICATE`, `REMOVE` and `CLOSE` on one row (`REMOVE`
+/// immediately beside `DUPLICATE`, `CLOSE` at the card's right end), no `MUTE` key or word, and the caption inside the key
+/// it is drawn on — a caption wider than its key spills over its neighbours' faces.
 #[test]
 fn the_cards_keys_fit_at_the_design_size_and_at_the_smallest_window() {
     let shared = SharedState::new();
     for window in [
         theme::DESIGN_SIZE,
         vec2(theme::DESIGN_SIZE.x * 0.65, theme::DESIGN_SIZE.y * 0.65),
+        vec2(theme::DESIGN_SIZE.x * 1.6, theme::DESIGN_SIZE.y * 1.6),
     ] {
         let at = Rect::from_min_size(Pos2::ZERO, window);
         for kind in DeviceKind::ALL {
@@ -119,9 +121,8 @@ fn the_cards_keys_fit_at_the_design_size_and_at_the_smallest_window() {
             let s = scale(at);
 
             let mut keys = vec![
-                ("MUTE", rows.mute),
-                ("REMOVE", rows.remove),
                 ("DUPLICATE", rows.duplicate),
+                ("REMOVE", rows.remove),
                 ("CLOSE", rows.close),
             ];
             if let Some(kit) = rows.kit {
@@ -134,9 +135,10 @@ fn the_cards_keys_fit_at_the_design_size_and_at_the_smallest_window() {
                 );
             }
 
-            // Every row, not only the keys: the extra row must not have pushed one out of the face.
+            // Every row, not only the keys: the extra TYPE row must not have pushed one out of the face.
             let mut rows_all = vec![
                 ("NAME", rows.name),
+                ("TYPE", rows.kind),
                 ("ROLE", rows.role),
                 ("ALL PORTS", rows.all_ports),
                 ("CHANNEL -", rows.channel_down),
@@ -151,37 +153,68 @@ fn the_cards_keys_fit_at_the_design_size_and_at_the_smallest_window() {
                 );
             }
 
-            // The layout the design asks for: DUPLICATE left, CLOSE right, both under MUTE and REMOVE.
+            // The layout the design asks for: DUPLICATE left, REMOVE immediately beside it, CLOSE right, one row.
+            assert_eq!(
+                rows.duplicate.top(),
+                rows.remove.top(),
+                "DUPLICATE and REMOVE share the one key row"
+            );
             assert_eq!(
                 rows.duplicate.top(),
                 rows.close.top(),
-                "DUPLICATE and CLOSE share the second key row"
+                "and CLOSE is on the same row"
             );
             assert!(
-                rows.duplicate.top() >= rows.mute.bottom(),
-                "the second key row sits below the first"
+                rows.duplicate.left() < rows.remove.left()
+                    && rows.remove.left() < rows.close.left(),
+                "DUPLICATE, then REMOVE, then CLOSE at the card's right edge"
             );
             assert!(
-                rows.duplicate.left() < rows.close.left(),
-                "DUPLICATE is at the left, CLOSE at the card's right edge"
+                rows.duplicate.right() <= rows.remove.left()
+                    && rows.remove.right() <= rows.close.left(),
+                "no key overlaps its neighbour"
+            );
+            assert!(
+                (rows.remove.left() - rows.duplicate.right()).abs() <= 4.0 * s + 1.0,
+                "REMOVE sits immediately beside DUPLICATE"
             );
             assert!(
                 (rows.close.right() - (card.right() - 12.0 * s)).abs() < 1.0,
                 "CLOSE keeps the card's right end"
             );
 
-            // The word has to fit the key it is drawn on: the caption is drawn at `key_font`, unshrunk.
+            // Neither the key nor its old word is painted on the card.
             let ctx = Context::default();
             let mut panel = panel_with_card(0, kind);
             run(&ctx, &mut panel, &shared, at, vec![]);
             let (_, rows) = card_rows(&panel, at);
             let painted = run(&ctx, &mut panel, &shared, at, vec![]);
-            let width =
-                painted_width(&painted, "DUPLICATE").expect("the card draws the key's word");
+            let said = painted_text(&painted);
             assert!(
-                width <= rows.duplicate.width(),
-                "DUPLICATE is {width} px wide on a {} px key at {window:?}",
-                rows.duplicate.width()
+                !said.iter().any(|text| text.contains("MUTE")),
+                "the card paints no MUTE text at {window:?}: {said:?}"
+            );
+            // Every key's word has to fit the key it is drawn on: the caption is drawn at `key_font`, unshrunk.
+            for (label, rect) in [
+                ("DUPLICATE", rows.duplicate),
+                ("REMOVE", rows.remove),
+                ("CLOSE", rows.close),
+            ] {
+                let width =
+                    painted_width(&painted, label).unwrap_or_else(|| panic!("{label} is drawn"));
+                assert!(
+                    width <= rect.width(),
+                    "{label} is {width} px wide on a {} px key at {window:?}",
+                    rect.width()
+                );
+            }
+            let type_width = painted_width(&painted, kind.name())
+                .unwrap_or_else(|| panic!("{} is drawn on the TYPE key", kind.name()));
+            assert!(
+                type_width <= rows.kind.width(),
+                "{} is {type_width} px wide on a {} px TYPE key at {window:?}",
+                kind.name(),
+                rows.kind.width()
             );
         }
     }

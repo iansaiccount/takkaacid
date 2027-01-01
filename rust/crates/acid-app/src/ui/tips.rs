@@ -7,7 +7,7 @@
 
 use eframe::egui::Response;
 
-use crate::device::{DeviceKind, RollFace};
+use crate::device::{DeviceKind, PatternLanguage};
 
 use super::randomise::RandomMode;
 
@@ -250,7 +250,9 @@ catalogue! {
     CardClose => Tip { title: "CLOSE", what: "Puts this card away; Escape and a click outside do the same.", shortcut: None },
     CardPrev => Tip { title: "PREV PAGE", what: "Turns the card's list back one page; the page readout says which page is up.", shortcut: None },
     CardNext => Tip { title: "NEXT PAGE", what: "Turns the card's list forward one page; the page readout says which page is up.", shortcut: None },
-    /// The device card's own keys. `MUTE` is not here — it borrows the strip's tip, because it is the same switch.
+    /// The device card's own keys. `MUTE` is not here — mute is on the strip cell and mixer strip, and the card has no
+    /// mute key.
+    DeviceKind => Tip { title: "TYPE", what: "Which kind of machine this slot is. A click opens the eleven kinds; changing kind keeps the slot's number, name, colour and routing, keeps compatible patterns, converts step patterns to notes for the roll synths, and warns before clearing any pattern the new kind cannot play.", shortcut: None },
     DeviceRole => Tip { title: "ROLE", what: "Whether the machine plays notes as well as answering a controller: PLAY + CTRL, or CTRL ONLY.", shortcut: None },
     DevicePorts => Tip { title: "PORTS", what: "Which of the machine's own ports it listens on; ALL PORTS takes every one.", shortcut: None },
     DeviceChannel => Tip { title: "CHANNEL", what: "Which MIDI channel it answers: CH ANY, or one to sixteen.", shortcut: None },
@@ -701,14 +703,14 @@ fn repeat_tip(what: &'static str) -> Tip {
 
 /// The `NOW` key's words for `kind` in `mode`: steps, slices, a chord progression or a single-note lead line.
 pub fn random_now_tip(kind: DeviceKind, mode: RandomMode) -> Tip {
-    let what = match kind.roll_face() {
-        RollFace::Steps => {
+    let what = match kind.pattern_language() {
+        PatternLanguage::Steps => {
             "Generate a random step pattern now: which steps sound and what note each plays, in the SCALE's notes (or the song key while KEY is on). Accents and slides stay."
         }
-        RollFace::Slices => {
+        PatternLanguage::Slices => {
             "Generate a random slice pattern now: which cells trigger a slice and which slice each plays, as full as DENSITY says. Accents and slides stay."
         }
-        RollFace::Chords => match mode {
+        PatternLanguage::Notes => match mode {
             RandomMode::Poly => {
                 "Generate a chord progression now: fresh chords in the SCALE's notes (or the song key while KEY is on), up to one chord per grid cell at full DENSITY. Accents and slides stay."
             }
@@ -716,7 +718,7 @@ pub fn random_now_tip(kind: DeviceKind, mode: RandomMode) -> Tip {
                 "Generate a single-note lead line now: one note per cell at most, in the SCALE's notes (or the song key while KEY is on), as full as DENSITY says. Accents and slides stay."
             }
         },
-        RollFace::Hits => {
+        PatternLanguage::Hits => {
             "Generate a random drum hit pattern now: every voice has DENSITY's chance to strike each step, and accents on surviving hits stay. With SWAP lit, NOW reshuffles the voice mapping instead and leaves the pattern alone."
         }
     };
@@ -725,14 +727,14 @@ pub fn random_now_tip(kind: DeviceKind, mode: RandomMode) -> Tip {
 
 /// The `DENSITY` dial's words for `kind` in `mode`: how full the roll is, what full means on that face.
 pub fn random_density_tip(kind: DeviceKind, mode: RandomMode) -> Tip {
-    let what = match kind.roll_face() {
-        RollFace::Steps => {
+    let what = match kind.pattern_language() {
+        PatternLanguage::Steps => {
             "How full NOW makes a step pattern: sparse at the left, dense at the right; 0 leaves one guaranteed step and 100% sounds every step."
         }
-        RollFace::Slices => {
+        PatternLanguage::Slices => {
             "How full NOW and REPEAT RANDOM make a slice pattern: sparse at the left, dense at the right; 0 leaves one guaranteed slice and 100% triggers every cell."
         }
-        RollFace::Chords => match mode {
+        PatternLanguage::Notes => match mode {
             RandomMode::Poly => {
                 "How full NOW makes a chord progression in POLY: sparse at the left, dense at the right. Low settings give 2 or 4 chords; from there the count climbs to one chord per grid cell at 100%."
             }
@@ -740,7 +742,7 @@ pub fn random_density_tip(kind: DeviceKind, mode: RandomMode) -> Tip {
                 "How full NOW makes a single-note lead line in MONO: sparse at the left, dense at the right; 0 leaves one guaranteed note and 100% puts a note on every grid cell."
             }
         },
-        RollFace::Hits => {
+        PatternLanguage::Hits => {
             "How full NOW and REPEAT RANDOM make a drum hit pattern: sparse at the left, dense at the right; 0 leaves one guaranteed KICK on step 1 and 100% strikes every voice on every step. Ignored while SWAP is lit."
         }
     };
@@ -749,14 +751,14 @@ pub fn random_density_tip(kind: DeviceKind, mode: RandomMode) -> Tip {
 
 /// The `SCALE` dial's words for `kind` in `mode`: which notes the roll may use.
 pub fn random_scale_tip(kind: DeviceKind, mode: RandomMode) -> Tip {
-    let what = match kind.roll_face() {
-        RollFace::Steps => {
+    let what = match kind.pattern_language() {
+        PatternLanguage::Steps => {
             "Which notes NOW may use for the step line, rooted on C. Turning it never changes the pattern in front of you."
         }
-        RollFace::Slices => {
+        PatternLanguage::Slices => {
             "The CHOPPER has no SCALE dial: its RANDOM box's third cell holds AMOUNT."
         }
-        RollFace::Chords => match mode {
+        PatternLanguage::Notes => match mode {
             RandomMode::Poly => {
                 "Which notes NOW may use for the chord progression, rooted on C. Turning it never changes the pattern in front of you."
             }
@@ -764,7 +766,7 @@ pub fn random_scale_tip(kind: DeviceKind, mode: RandomMode) -> Tip {
                 "Which notes NOW may use for the single-note lead line, rooted on C. Turning it never changes the pattern in front of you."
             }
         },
-        RollFace::Hits => {
+        PatternLanguage::Hits => {
             "The DRUM machine has no SCALE: its RANDOM box's third cell holds SWAP instead."
         }
     };
@@ -794,14 +796,14 @@ pub fn force_key_tip(active: bool, key_available: bool) -> Tip {
 /// The `FORCE NOW` key's words for `kind`: the catalogue's one sentence on every face that has a song key, and a
 /// refusal on the two faces whose hits/slices are not pitched.
 pub fn force_now_tip(kind: DeviceKind) -> Tip {
-    match kind.roll_face() {
-        RollFace::Steps | RollFace::Chords => Control::ForceNow.tip(),
-        RollFace::Slices => Tip {
+    match kind.pattern_language() {
+        PatternLanguage::Steps | PatternLanguage::Notes => Control::ForceNow.tip(),
+        PatternLanguage::Slices => Tip {
             title: "FORCE NOW",
             what: "The CHOPPER has no KEY toggle: its slices are not pitched, so there is nothing to snap to the song key.",
             shortcut: None,
         },
-        RollFace::Hits => Tip {
+        PatternLanguage::Hits => Tip {
             title: "FORCE NOW",
             what: "The DRUM machine has no KEY toggle: its hits are not pitched, so there is nothing to snap to the song key.",
             shortcut: None,
@@ -811,14 +813,14 @@ pub fn force_now_tip(kind: DeviceKind) -> Tip {
 
 /// The `REPEAT RANDOM` key's words for `kind` in `mode`: what each bar wrap re-rolls on that face.
 pub fn repeat_random_tip(kind: DeviceKind, mode: RandomMode) -> Tip {
-    let what = match kind.roll_face() {
-        RollFace::Steps => {
+    let what = match kind.pattern_language() {
+        PatternLanguage::Steps => {
             "When on, every BARS bars re-rolls the live step pattern from the RANDOM box's DENSITY and SCALE (or the song key while KEY is on). Bars in between play unchanged. Turning it off commits the evolved pattern like a hand edit, so it saves."
         }
-        RollFace::Slices => {
+        PatternLanguage::Slices => {
             "When on, every BARS bars re-chops the live pattern's slices by AMOUNT. Bars in between play unchanged. Turning it off commits the evolved pattern like a hand edit, so it saves."
         }
-        RollFace::Chords => match mode {
+        PatternLanguage::Notes => match mode {
             RandomMode::Poly => {
                 "When on, every BARS bars re-rolls the live chord progression from the RANDOM box's DENSITY and SCALE (or the song key while KEY is on). Bars in between play unchanged. Turning it off commits the evolved pattern like a hand edit, so it saves."
             }
@@ -826,7 +828,7 @@ pub fn repeat_random_tip(kind: DeviceKind, mode: RandomMode) -> Tip {
                 "When on, every BARS bars re-rolls the live single-note lead line from the RANDOM box's DENSITY and SCALE (or the song key while KEY is on). Bars in between play unchanged. Turning it off commits the evolved pattern like a hand edit, so it saves."
             }
         },
-        RollFace::Hits => {
+        PatternLanguage::Hits => {
             "When on, every BARS bars re-rolls the live drum hit pattern from DENSITY. Bars in between play unchanged. With SWAP lit, each cadence reshuffles the voice mapping instead and leaves the pattern alone; turning it off commits an evolved pattern like a hand edit, so it saves."
         }
     };
@@ -1409,7 +1411,7 @@ mod tests {
 
     #[test]
     fn every_card_key_names_the_document_it_writes() {
-        // The cards' eighteen keys, named rather than sliced out of the table. Their order is the faces' order and lives in
+        // The cards' nineteen keys, named rather than sliced out of the table. Their order is the faces' order and lives in
         // the table above; what a slice could still catch — that one of them was dropped — is caught by the tip itself.
         let keys = [
             (Control::SongSave, "SAVE SONG"),
@@ -1421,6 +1423,7 @@ mod tests {
             (Control::SongExport, "EXPORT"),
             (Control::CardDelete, "DELETE"),
             (Control::CardClose, "CLOSE"),
+            (Control::DeviceKind, "TYPE"),
             (Control::DeviceRole, "ROLE"),
             (Control::DevicePorts, "PORTS"),
             (Control::DeviceChannel, "CHANNEL"),

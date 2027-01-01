@@ -383,11 +383,16 @@ and the pattern and tempo wells at the right.
 | `PICK` | the `LEARN` key, waiting for you to click a control (and where it returns after each sticky bind) |
 | `MOVE` | the `LEARN` key, waiting for the controller |
 | `CONFIRM?` | `REMOVE` on a device card, after the first click |
+| `CHANGING TO <KIND> CLEARS N PATTERNS` | the kind-change warning on a device card, above `CANCEL` and `CHANGE` |
 
-**The device card.** `NAME (ENTER)`, `ROLE` (`PLAY + CTRL` / `CTRL ONLY`), `PORTS` (`ALL PORTS`, then a ticked row per port),
+**The device card.** `NAME (ENTER)`, `TYPE` (the kind's name, and the key that opens the list of all eleven kinds),
+`ROLE` (`PLAY + CTRL` / `CTRL ONLY`), `PORTS` (`ALL PORTS`, then a ticked row per port),
 `CHANNEL` (`CH ANY` or `1`…`16`), `COLOUR` (the theme's name, and the key that opens the list of twenty-two), `KIT` (a drum
-machine's, and the name of the kit it plays), `MUTE OFF` / `MUTE ON`, `REMOVE`, `DUPLICATE`, `CLOSE`. Each of these keys except the `NAME` field explains itself on hover, and
-`REMOVE`'s hint names the machine it would take out.
+machine's, and the name of the kit it plays), then the bottom key row: `DUPLICATE`, `REMOVE` beside it, and `CLOSE` at the
+card's right end. There is no `MUTE` key on the card — mute is the strip cell's `M` and the mixer strip's `MUTE`. Each of
+these keys except the `NAME` field explains itself on hover, and `REMOVE`'s hint names the machine it would take out;
+`TYPE` opens the eleven kinds and warns with `CHANGING TO <KIND> CLEARS N PATTERNS` and `CANCEL` / `CHANGE` before any
+pattern would be cleared.
 
 **The picker.** `ADD DEVICE`, a row per kind (`ACID`, `DRUMS`, `SAMPLER`, `POLYSAMPLER`, `FM`, `JUNIOR`, `TEXZY`, `RE-PLAYER`, `CHOPPER`, `CEAZY`, `CORGY`), and `CLOSE`; a row's hint names the kind it would add.
 

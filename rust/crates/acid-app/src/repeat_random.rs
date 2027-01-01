@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use crate::device::{Device, Rack, RollFace};
+use crate::device::{Device, PatternLanguage, Rack};
 use crate::state::SharedState;
 use crate::ui::randomise;
 use acid_core::pattern::Pattern;
@@ -75,11 +75,11 @@ impl Runner {
     pub fn pump(&mut self, rack: &Rack, seed: u64) -> Pump {
         let mut pump = Pump::default();
         for device in rack.devices() {
-            let action = match device.kind().roll_face() {
-                RollFace::Slices => self.pump_device(device, seed, Roll::Slices),
-                RollFace::Steps => self.pump_device(device, seed, Roll::Steps),
-                RollFace::Chords => self.pump_device(device, seed, Roll::Chords),
-                RollFace::Hits => self.pump_device(device, seed, Roll::Hits),
+            let action = match device.kind().pattern_language() {
+                PatternLanguage::Slices => self.pump_device(device, seed, Roll::Slices),
+                PatternLanguage::Steps => self.pump_device(device, seed, Roll::Steps),
+                PatternLanguage::Notes => self.pump_device(device, seed, Roll::Chords),
+                PatternLanguage::Hits => self.pump_device(device, seed, Roll::Hits),
             };
             match action {
                 Some(Action::Publish(number, pattern)) => pump.published.push((number, pattern)),

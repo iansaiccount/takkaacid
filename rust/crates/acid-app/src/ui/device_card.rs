@@ -1,4 +1,5 @@
-//! The device card: one device's name, its role, the ports it hears, its channel, its MUTE and its removal, over the panel.
+//! The device card: one device's name, its type, its role, the ports it hears, its channel, its colour, and the keys that
+//! duplicate or remove it, over the panel.
 //!
 //! The card paints and asks. It holds no device state of its own except what is being typed: `main` fills it the frame it
 //! opens (`Card::offer`, from the rack and the machine's port list — a round trip, so not per frame) and re-reads the *route*
@@ -51,14 +52,19 @@ pub struct Card {
     pub scheme: crate::device::Scheme,
     /// The theme list that key opens, and where its window sits in the catalogue.
     pub themes: Themes,
-    /// When REMOVE was first clicked: the same two-click switch `PanelState::clear_armed_at` is, and spent the same way. `None`
-    /// means the key says `REMOVE`; a fresh `Some` means it says `CONFIRM?` and the next click asks the rack.
     /// What kind of machine this card is about: a drum device's card carries the kit's row, an acid device's does not. A
     /// reading of the device, filled by `offer` and refreshed with the route.
     pub kind: DeviceKind,
+    /// The kind list that `TYPE` opens, its scroll window and any pending kind-change warning.
+    pub kinds: KindList,
+    /// How many non-empty patterns this device holds, bank slots plus owned song clips in its own language. A reading like
+    /// the kind: `main` refreshes it every frame while the card is up, and the warning mentions it.
+    pub nonempty_patterns: usize,
     /// The kit this device plays, by name — the kit browser's answer, shown on the row that opens it. A reading like the
     /// scheme: `main` refreshes it while the card is up, so an edit on the panel moves the name the card shows.
     pub kit: String,
+    /// When REMOVE was first clicked: the same two-click switch `PanelState::clear_armed_at` is, and spent the same way. `None`
+    /// means the key says `REMOVE`; a fresh `Some` means it says `CONFIRM?` and the next click asks the rack.
     pub armed_remove: Option<std::time::Instant>,
 }
 
@@ -78,6 +84,8 @@ impl Default for Card {
             // An acid device: only a drum machine's card has a kit row, and a card nobody has filled is about the kind
             // that has been there longest.
             kind: DeviceKind::Acid,
+            kinds: KindList::default(),
+            nonempty_patterns: 0,
             kit: String::new(),
             armed_remove: None,
         }
@@ -97,6 +105,7 @@ impl Card {
     ) {
         self.name = name.to_string();
         self.kind = kind;
+        self.kinds = KindList::default();
         self.armed_remove = None;
         self.ports = ports.into_iter().map(|port| (port, false)).collect();
         // A port the filter names but the machine no longer reports keeps its row. Unplugging a controller must not quietly
@@ -136,6 +145,17 @@ impl Card {
     pub fn kit_from(&mut self, kit: &str) {
         self.kit = kit.to_string();
     }
+
+    /// The card's reading of the kind this device is. Refreshed every frame by `main` while the card is up, so a kind
+    /// change moves the `TYPE` key on the next frame.
+    pub fn kind_from(&mut self, kind: DeviceKind) {
+        self.kind = kind;
+    }
+
+    /// The card's reading of the device's non-empty pattern count: bank slots plus owned song clips in its own language.
+    pub fn patterns_from(&mut self, nonempty: usize) {
+        self.nonempty_patterns = nonempty;
+    }
 }
 
 /// The card's rect inside `panel`: centred, and wide enough for a name and a row of ports.
@@ -144,11 +164,12 @@ impl Card {
 /// rows it has, so a card with no ports is shorter than this rect and a machine with more ports than `ROOM_FOR_PORTS` grows
 /// past it downward. Either way the rows are where `rows` puts them, which is what a test clicks.
 pub fn card_rect(panel: Rect, s: f32, kind: DeviceKind) -> Rect {
-    // The rows the room is cut for: the name, the role, `ALL PORTS`, the ports, the channel, the colour, then the keys —
-    // and a drum card's kit row, which is one row more.
-    let rows = 3 + ROOM_FOR_PORTS + 1 + usize::from(kind.has_kit());
-    // The two key rows are the last of it: `MUTE`/`REMOVE` above, `DUPLICATE`/`CLOSE` below.
-    let height = PADDING + TITLE + rows as f32 * (ROW + GAP) + AIR + (ROW + GAP) + ROW + PADDING;
+    // The rows the room is cut for: the name, `TYPE`, the role, `ALL PORTS`, the ports, the channel, the colour, and a
+    // drum card's kit row, which is one row more. One key row — `DUPLICATE`, `REMOVE`, `CLOSE` — is the last of it. The
+    // painted face is the same height it was when `TYPE` had no row and two key rows stood above `CLOSE`; this room is
+    // one row taller (24*s), so the card's centre anchor sits 12*s higher, matching the approved screenshots.
+    let rows = 4 + ROOM_FOR_PORTS + 2 + usize::from(kind.has_kit());
+    let height = PADDING + TITLE + rows as f32 * (ROW + GAP) + AIR + ROW + PADDING;
     Rect::from_center_size(
         panel.center(),
         egui::vec2(
@@ -167,6 +188,114 @@ pub fn card_rect(panel: Rect, s: f32, kind: DeviceKind) -> Rect {
 pub struct Themes {
     pub open: bool,
     pub top: usize,
+}
+
+/// The kind list: a drop-down over the card, styled like the theme list, with the confirmation state it can hold.
+///
+/// `open` is the list itself; `top` is its first drawn row; `pending` is the incompatible target whose warning is showing in
+/// the list's popup area. Opening either list closes the other and clears `pending`.
+#[derive(Clone, Debug, Default)]
+pub struct KindList {
+    pub open: bool,
+    pub top: usize,
+    pub pending: Option<DeviceKind>,
+}
+
+/// The kind list's geometry: the popup, one rect per visible row, and the window's first row after clamping.
+///
+/// Like the theme list it opens away from the `TYPE` key with a gap, over the card's face, and is capped by the panel so
+/// the window is decided here and nowhere else.
+pub struct KindRows {
+    pub list: Rect,
+    pub rows: Vec<Rect>,
+    pub top: usize,
+}
+
+pub fn kind_rows(rows: &Rows, panel: Rect, s: f32, top: usize) -> KindRows {
+    let count = DeviceKind::ALL.len();
+    let row_height = (ROW + GAP) * s;
+    let pad = 4.0 * s;
+    let width = rows.kind.width().max(190.0 * s);
+    let above = rows.kind.top() - panel.top() - 12.0 * s;
+    let below = panel.bottom() - rows.kind.bottom() - 12.0 * s;
+    let (up, space) = if above >= below {
+        (true, above)
+    } else {
+        (false, below)
+    };
+    let visible = (((space - pad * 2.0) / row_height).floor() as usize).clamp(3, count);
+    let height = visible as f32 * row_height + pad * 2.0;
+    let y = if up {
+        rows.kind.top() - GAP * s - height
+    } else {
+        rows.kind.bottom() + GAP * s
+    };
+    let list = Rect::from_min_size(Pos2::new(rows.kind.left(), y), egui::vec2(width, height));
+    let top = top.min(count.saturating_sub(visible));
+    let rows = (0..visible)
+        .map(|index| {
+            Rect::from_min_size(
+                Pos2::new(
+                    list.left() + pad,
+                    list.top() + pad + index as f32 * row_height,
+                ),
+                egui::vec2(width - pad * 2.0, ROW * s),
+            )
+        })
+        .collect();
+    KindRows { list, rows, top }
+}
+
+/// The confirmation panel's geometry: the panel and its `CANCEL` and `CHANGE` keys.
+pub struct KindConfirmRows {
+    pub panel: Rect,
+    pub cancel: Rect,
+    pub change: Rect,
+}
+
+pub fn kind_confirm_rows(rows: &Rows, panel: Rect, s: f32) -> KindConfirmRows {
+    let width = rows
+        .kind
+        .width()
+        .max(420.0 * s)
+        .min(panel.width() - 24.0 * s);
+    let height = (PADDING * 2.0 + ROW + AIR + ROW) * s;
+    let above = rows.kind.top() - panel.top() - 12.0 * s;
+    let below = panel.bottom() - rows.kind.bottom() - 12.0 * s;
+    let y = if above >= below {
+        rows.kind.top() - GAP * s - height
+    } else {
+        rows.kind.bottom() + GAP * s
+    };
+    let y = y
+        .max(panel.top() + 4.0 * s)
+        .min(panel.bottom() - 4.0 * s - height)
+        .max(panel.top() + 4.0 * s);
+    let area = Rect::from_min_size(Pos2::new(rows.kind.left(), y), egui::vec2(width, height));
+    let key_y = area.bottom() - (PADDING + ROW) * s;
+    let change = Rect::from_min_size(
+        Pos2::new(area.right() - (PADDING + 84.0) * s, key_y),
+        egui::vec2(84.0 * s, ROW * s),
+    );
+    let cancel = Rect::from_min_size(
+        Pos2::new(change.left() - GAP * 2.0 * s - 84.0 * s, key_y),
+        egui::vec2(84.0 * s, ROW * s),
+    );
+    KindConfirmRows {
+        panel: area,
+        cancel,
+        change,
+    }
+}
+
+/// The warning a confirmation shows: the target kind and how many patterns it would clear, singular for one.
+pub fn kind_change_warning(target: DeviceKind, lost: usize) -> String {
+    format!(
+        "CHANGING TO {} CLEARS {} {}",
+        target.name(),
+        lost,
+        if lost == 1 { "PATTERN" } else { "PATTERNS" }
+    )
 }
 
 /// The picker: a card that offers the kinds of device there are, and greys a row once the rack is full.
@@ -343,21 +472,22 @@ pub fn theme_rows(rows: &Rows, panel: Rect, s: f32, top: usize) -> ThemeRows {
 /// of the rect, which is why nothing caps the list and `paint` draws the face as tall as the rows reach.
 pub struct Rows {
     pub name: Rect,
+    /// The `TYPE` key, below the name: the current kind's name, and a click opens the kind list.
+    pub kind: Rect,
     pub role: Rect,
     pub all_ports: Rect,
     pub ports: Vec<Rect>,
     pub channel_down: Rect,
     pub channel_up: Rect,
     /// The `COLOUR` key: which way round the device paints its face, and a click asks for the other one.
+    pub scheme: Rect,
     /// The `KIT` key, on a drum device's card only: the kit the device plays, and a click opens the browser. `None` on an
     /// acid device, whose card has no kit to name.
     pub kit: Option<Rect>,
-    pub scheme: Rect,
-    pub mute: Rect,
-    pub remove: Rect,
-    /// The keys' second row, at the card's left: `DUPLICATE` makes a second machine of this one. It sits on its own row
-    /// because a fourth key on the first would overlap `CLOSE` at the card's narrowest.
+    /// The one key row at the bottom: `DUPLICATE`, then `REMOVE` immediately beside it, and `CLOSE` at the card's right
+    /// end.
     pub duplicate: Rect,
+    pub remove: Rect,
     pub close: Rect,
 }
 
@@ -371,6 +501,9 @@ pub fn rows(card_area: Rect, s: f32, card: &Card) -> Rows {
 
     let mut y = card_area.top() + (PADDING + TITLE) * s;
     let name = row(y, width);
+    y += (ROW + GAP) * s;
+    // TYPE: the kind of machine the slot is. Wide enough for the longest kind name (`POLYSAMPLER`) at the smallest scale.
+    let kind = row(y, width * 0.60);
     y += (ROW + GAP) * s;
     let role = row(y, width * 0.45);
     y += (ROW + GAP) * s;
@@ -403,15 +536,12 @@ pub fn rows(card_area: Rect, s: f32, card: &Card) -> Rows {
         None
     };
     y += PADDING * s;
-    let mute = row(y, 66.0 * s);
+    // The one key row: `DUPLICATE` at the left, `REMOVE` immediately beside it, and `CLOSE` keeping the card's right end.
+    let duplicate = row(y, 84.0 * s);
     let remove = Rect::from_min_size(
-        Pos2::new(mute.right() + GAP * 2.0 * s, y),
+        Pos2::new(duplicate.right() + GAP * 2.0 * s, y),
         egui::vec2(84.0 * s, ROW * s),
     );
-    // The keys' second row: `DUPLICATE` at the left and `CLOSE` keeping the card's right end, so the destructive key and the
-    // key that ends the card are never neighbours.
-    y += (ROW + GAP) * s;
-    let duplicate = row(y, 84.0 * s);
     let close = Rect::from_min_size(
         Pos2::new(right - 80.0 * s, y),
         egui::vec2(80.0 * s, ROW * s),
@@ -419,6 +549,7 @@ pub fn rows(card_area: Rect, s: f32, card: &Card) -> Rows {
 
     Rows {
         name,
+        kind,
         role,
         all_ports,
         ports,
@@ -426,9 +557,8 @@ pub fn rows(card_area: Rect, s: f32, card: &Card) -> Rows {
         channel_up,
         scheme,
         kit,
-        mute,
-        remove,
         duplicate,
+        remove,
         close,
     }
 }
@@ -498,6 +628,7 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, panel: Rect, s: f32) {
     // the clicks that land on them.
     for (text, rect) in [
         ("NAME (ENTER)", rows.name),
+        ("TYPE", rows.kind),
         ("ROLE", rows.role),
         ("PORTS", rows.all_ports),
         ("CHANNEL", rows.channel_down),
@@ -545,6 +676,35 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, panel: Rect, s: f32) {
         && let Some(open) = state.device_card.open
     {
         asked = Some(Request::Rename(open, state.device_card.name.clone()));
+    }
+
+    // TYPE: the kind of machine this slot is. The key names the kind and opens the list of all eleven; changing kind keeps
+    // the slot's identity and patterns according to the pattern-language rule, with the warning owned by the list.
+    let type_key = transport::card_button(
+        ui,
+        "device-card-type",
+        rows.kind,
+        state.device_card.kind.name(),
+        state.device_card.kinds.open,
+    );
+    tips::hover(&type_key, state.tooltips, tips::Control::DeviceKind);
+    if type_key.clicked() {
+        let open = !state.device_card.kinds.open;
+        state.device_card.kinds.open = open;
+        state.device_card.kinds.pending = None;
+        if open {
+            state.device_card.themes.open = false;
+            // Open on the kind in use, the way the theme list does.
+            let window = kind_rows(&rows, panel, s, 0).rows.len();
+            let count = DeviceKind::ALL.len();
+            let current = DeviceKind::ALL
+                .iter()
+                .position(|kind| *kind == state.device_card.kind)
+                .unwrap_or(0);
+            state.device_card.kinds.top = current
+                .saturating_sub(window / 2)
+                .min(count.saturating_sub(window));
+        }
     }
 
     // ROLE: what the device does with what it hears. `CTRL ONLY` is the switched-on state, because it is the one that
@@ -653,6 +813,9 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, panel: Rect, s: f32) {
     if colour.clicked() {
         state.device_card.themes.open = !state.device_card.themes.open;
         if state.device_card.themes.open {
+            // One drop-down at a time: opening the theme list puts the kind list and any pending warning away.
+            state.device_card.kinds.open = false;
+            state.device_card.kinds.pending = None;
             // Open on the theme in use: the window is this list's, and a list that opened at its first row would hide the one
             // row the player can be sure they want to see.
             let window = theme_rows(&rows, panel, s, 0).rows.len();
@@ -681,15 +844,6 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, panel: Rect, s: f32) {
             super::kits::open(state);
         }
     }
-    // MUTE: this device's own mute, read from the strip's mirror of the rack — the panel's only reading of it.
-    let muted = device_muted(&state.strip, index);
-    let mute = transport::card_button(ui, "device-card-mute", rows.mute, mute_label(muted), muted);
-    if mute.clicked() {
-        let chain = ui.input(|input| input.modifiers.shift);
-        asked = Some(Request::ClickMute { index, chain });
-    }
-    tips::hover(&mute, state.tooltips, tips::Control::DeviceMute);
-
     // REMOVE: the second key on the face that takes two clicks, and the same two-click rule as CLEAR — `clear::click` is
     // the one place "is this armed?" is answered, so a pause longer than the window makes the next click a question again
     // rather than an answer.
@@ -747,6 +901,7 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, panel: Rect, s: f32) {
     }
 
     paint_themes(ui, state, panel, s, &rows, &mut asked, index);
+    paint_kinds(ui, state, panel, s, &rows, &mut asked, index);
 
     // One write, and the arming's one rule: any other key on the card answers a different question, so it puts the question
     // away. A click that asked nothing leaves whatever the frame already held — a strip cell's click must survive the card.
@@ -754,6 +909,8 @@ pub fn paint(ui: &mut egui::Ui, state: &mut PanelState, panel: Rect, s: f32) {
         if !matches!(request, Request::AskRemove(_) | Request::ConfirmRemove(_)) {
             state.device_card.armed_remove = None;
         }
+        // Any card answer puts a pending kind warning away; a `CHANGE` click has already cleared it on its way here.
+        state.device_card.kinds.pending = None;
         state.device_request = Some(request);
     }
 }
@@ -910,14 +1067,187 @@ fn paint_themes(
     }
 }
 
-/// The MUTE key's caption: what that device's mute is set to, not what a click would do.
-fn mute_label(muted: bool) -> &'static str {
-    if muted { "MUTE ON" } else { "MUTE OFF" }
+/// Paint the kind list and its confirmation panel, and answer a pick.
+///
+/// Styled like the theme list: its own shield is registered last so a click outside puts the list or its warning away
+/// without reaching the card behind it. The current kind carries a dot; a different kind applies directly when nothing
+/// would be cleared and asks for confirmation when it would.
+fn paint_kinds(
+    ui: &mut egui::Ui,
+    state: &mut PanelState,
+    panel: Rect,
+    s: f32,
+    rows: &Rows,
+    asked: &mut Option<Request>,
+    device: usize,
+) {
+    if !state.device_card.kinds.open {
+        return;
+    }
+    if state.device_card.kinds.pending.is_some() {
+        paint_kind_confirm(ui, state, panel, s, rows, asked, device);
+        return;
+    }
+    let current = state.device_card.kind;
+    let count = DeviceKind::ALL.len();
+    let window = kind_rows(rows, panel, s, state.device_card.kinds.top);
+    state.device_card.kinds.top = window.top;
+
+    let over = ui
+        .input(|input| input.pointer.hover_pos())
+        .is_some_and(|at| window.list.contains(at));
+    if over {
+        let scrolled = ui.input(|input| input.smooth_scroll_delta.y);
+        if scrolled != 0.0 {
+            let step = (scrolled / ((ROW + GAP) * s)).round() as i64;
+            state.device_card.kinds.top = (window.top as i64 - step).max(0) as usize;
+        }
+    }
+    let window = kind_rows(rows, panel, s, state.device_card.kinds.top);
+    state.device_card.kinds.top = window.top;
+
+    let shield = modal::shield(ui, ui.max_rect(), "device-card-kinds-shield");
+    let _face = ui.interact(
+        window.list,
+        ui.scope_id().with("device-card-kinds"),
+        egui::Sense::click(),
+    );
+    {
+        let painter = ui.painter();
+        theme::raised_face(painter, window.list, theme::LIST_CORNER, s);
+        if window.rows.len() < count.max(1) {
+            let share = window.rows.len() as f32 / count as f32;
+            let track = (window.list.height() - 8.0 * s).max(1.0);
+            let thumb = (track * share).max(8.0 * s);
+            let travel = track - thumb;
+            let last = count.saturating_sub(window.rows.len());
+            let at = match last {
+                0 => 0.0,
+                last => window.top as f32 / last as f32,
+            };
+            painter.rect_filled(
+                Rect::from_min_size(
+                    Pos2::new(
+                        window.list.right() - 3.0 * s,
+                        window.list.top() + 4.0 * s + travel * at,
+                    ),
+                    egui::vec2(2.0 * s, thumb),
+                ),
+                1.0 * s,
+                theme::BLACK.silkscreen_dim,
+            );
+        }
+    }
+    for (offset, rect) in window.rows.iter().enumerate() {
+        let Some(kind) = DeviceKind::ALL.get(window.top + offset).copied() else {
+            break;
+        };
+        let key = ui.interact(
+            *rect,
+            ui.scope_id()
+                .with(("device-card-kind", window.top + offset)),
+            egui::Sense::click(),
+        );
+        let painter = ui.painter();
+        if key.hovered() {
+            painter.rect_filled(rect.shrink(s), 3.0 * s, theme::BLACK.well);
+        }
+        let font = theme::legend(11.0 * s);
+        let name = text::fit(painter, kind.name(), font.clone(), rect.width() - 22.0 * s);
+        painter.text(
+            Pos2::new(rect.left() + 10.0 * s, rect.center().y),
+            Align2::LEFT_CENTER,
+            name,
+            font,
+            theme::BLACK.silkscreen,
+        );
+        if kind == current {
+            painter.circle_filled(
+                Pos2::new(rect.right() - 8.0 * s, rect.center().y),
+                3.5 * s,
+                theme::BLACK.led_on,
+            );
+        }
+        if key.clicked() {
+            if kind == current {
+                state.device_card.kinds.open = false;
+                state.device_card.kinds.pending = None;
+            } else if current.pattern_transfer(kind) == crate::device::PatternTransfer::Clear
+                && state.device_card.nonempty_patterns > 0
+            {
+                state.device_card.kinds.pending = Some(kind);
+            } else {
+                *asked = Some(Request::SetKind(device, kind));
+                state.device_card.kinds.open = false;
+                state.device_card.kinds.pending = None;
+            }
+        }
+    }
+    if shield.clicked() {
+        state.device_card.kinds.open = false;
+        state.device_card.kinds.pending = None;
+    }
 }
 
-/// Whether the device on the card is muted, read from the strip's mirror of the rack — the panel's only reading of it.
-fn device_muted(strip: &super::strip::Strip, index: usize) -> bool {
-    strip.cells.get(index).is_some_and(|cell| cell.muted)
+/// Paint the warning confirmation for an incompatible kind change: the exact sentence and `CANCEL` / `CHANGE`.
+fn paint_kind_confirm(
+    ui: &mut egui::Ui,
+    state: &mut PanelState,
+    panel: Rect,
+    s: f32,
+    rows: &Rows,
+    asked: &mut Option<Request>,
+    device: usize,
+) {
+    let Some(target) = state.device_card.kinds.pending else {
+        return;
+    };
+    let laid = kind_confirm_rows(rows, panel, s);
+    let shield = modal::shield(ui, ui.max_rect(), "device-card-kind-confirm-shield");
+    let _face = ui.interact(
+        laid.panel,
+        ui.scope_id().with("device-card-kind-confirm"),
+        egui::Sense::click(),
+    );
+    {
+        let painter = ui.painter();
+        theme::raised_face(painter, laid.panel, theme::LIST_CORNER, s);
+        let warning = kind_change_warning(target, state.device_card.nonempty_patterns);
+        let font = theme::legend(11.0 * s);
+        let fitted = text::fit(
+            painter,
+            &warning,
+            font.clone(),
+            laid.panel.width() - 2.0 * PADDING * s,
+        );
+        painter.text(
+            Pos2::new(
+                laid.panel.left() + PADDING * s,
+                laid.panel.top() + PADDING * s + ROW * s * 0.5,
+            ),
+            Align2::LEFT_CENTER,
+            fitted,
+            font,
+            theme::BLACK.silkscreen,
+        );
+    }
+    let cancel =
+        transport::card_button(ui, "device-card-kind-cancel", laid.cancel, "CANCEL", false);
+    let change =
+        transport::card_button(ui, "device-card-kind-change", laid.change, "CHANGE", false);
+    if cancel.clicked() {
+        // Back to the list with nothing sent.
+        state.device_card.kinds.pending = None;
+    }
+    if change.clicked() {
+        *asked = Some(Request::SetKind(device, target));
+        state.device_card.kinds.open = false;
+        state.device_card.kinds.pending = None;
+    }
+    if shield.clicked() {
+        state.device_card.kinds.open = false;
+        state.device_card.kinds.pending = None;
+    }
 }
 
 /// One row's caption, in the label column to the left of its control.
@@ -1016,12 +1346,11 @@ mod tests {
         card
     }
 
-    /// The rows are laid out top to bottom and the key rows are last: a longer port list pushes the keys down instead of
-    /// drawing them over the ports, and with no more ports than the room `card_rect` allows they stay in the card. The keys
-    /// are two rows — `MUTE`/`REMOVE`, then `DUPLICATE`/`CLOSE` — because a fourth key on the first would overlap `CLOSE` at
-    /// the card's narrowest.
+    /// The rows are laid out top to bottom and the one key row is last: a longer port list pushes the keys down instead of
+    /// drawing them over the ports, and with no more ports than the room `card_rect` allows they stay in the card. `TYPE`
+    /// sits below `NAME`; `DUPLICATE`, `REMOVE` and `CLOSE` share the bottom row with no overlap.
     #[test]
-    fn the_rows_sit_inside_the_card_and_the_key_rows_sit_below_the_ports() {
+    fn the_rows_sit_inside_the_card_and_the_key_row_sits_below_the_ports() {
         let s = 1.0;
         let area = card_rect(panel(), s, DeviceKind::Acid);
         let few = rows(area, s, &filled(vec!["Launchkey MIDI"]));
@@ -1029,12 +1358,12 @@ mod tests {
 
         for rect in [
             few.name,
+            few.kind,
             few.role,
             few.all_ports,
             few.channel_down,
             few.channel_up,
             few.scheme,
-            few.mute,
             few.remove,
             few.duplicate,
             few.close,
@@ -1042,29 +1371,28 @@ mod tests {
             assert!(area.contains_rect(rect), "{rect:?} is not in the card");
         }
         assert_eq!(few.ports.len(), 1);
+        assert_eq!(few.ports.len() + 1, many.ports.len());
         assert!(
-            many.mute.top() > few.mute.top(),
-            "a longer port list pushes the keys down instead of drawing over them"
-        );
-        assert!(many.channel_down.top() > few.channel_down.top());
-        assert!(
-            many.mute.top() == many.remove.top(),
-            "MUTE and REMOVE share the first key row"
+            many.channel_down.top() > few.channel_down.top()
+                && many.duplicate.top() > few.duplicate.top(),
+            "a longer port list pushes the rows down instead of drawing over them"
         );
         assert!(
-            many.duplicate.top() == many.close.top()
-                && many.duplicate.top() > many.mute.top()
+            few.kind.bottom() <= few.role.top(),
+            "TYPE sits between NAME and ROLE"
+        );
+        assert!(
+            many.duplicate.top() == many.remove.top()
+                && many.remove.top() == many.close.top()
                 && many.duplicate.bottom() <= area.bottom(),
-            "DUPLICATE and CLOSE share the second key row, below the first"
+            "DUPLICATE, REMOVE and CLOSE share the one key row"
         );
         assert!(
-            many.mute.right() <= many.remove.left()
-                && many.duplicate.right() <= many.close.left()
-                && many.duplicate.top() > many.mute.top(),
-            "and they do not overlap: {:?} {:?} {:?} {:?}",
-            many.mute,
-            many.remove,
+            many.duplicate.right() <= many.remove.left()
+                && many.remove.right() <= many.close.left(),
+            "and they do not overlap: {:?} {:?} {:?}",
             many.duplicate,
+            many.remove,
             many.close
         );
     }
@@ -1090,7 +1418,8 @@ mod tests {
                             "the kit row escapes the card at {s}x: {kit:?} in {area:?}"
                         );
                         assert!(
-                            laid.scheme.bottom() <= kit.top() && kit.bottom() <= laid.mute.top(),
+                            laid.scheme.bottom() <= kit.top()
+                                && kit.bottom() <= laid.duplicate.top(),
                             "the kit row sits between COLOUR and the keys at {s}x"
                         );
                     }
@@ -1110,8 +1439,8 @@ mod tests {
                         "only a drum machine has a kit, so only its card has a row for one"
                     ),
                 }
-                // Either way the keys are two rows and they are inside the card.
-                for rect in [laid.mute, laid.remove, laid.duplicate, laid.close] {
+                // Either way the keys share one row and they are inside the card.
+                for rect in [laid.duplicate, laid.remove, laid.close] {
                     assert!(
                         area.contains_rect(rect),
                         "{rect:?} is not in the card at {s}x"

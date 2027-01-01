@@ -539,8 +539,9 @@ fn toggle_arm(panel: &mut PanelState, note: bool) {
 
 /// Escape gives up on one thing at a time: the sample browser (a modal over everything), then the sidechain card (painted
 /// over the band, and opened from a band row rather than the face), then the effect picker (over the band), then the edit
-/// card (a rename field first), then the patch card, then the device picker, then the device card (and its theme list above
-/// it), then the kit browser, then the settings card, then help, then the songs card, then a learn in progress, and last
+/// card (a rename field first), then the patch card, then the device picker, then the device card (and the pending kind
+/// warning, kind list and theme list above it), then the kit browser, then the settings card, then help, then the songs card,
+/// then a learn in progress, and last
 /// the mixing console. Returns whether there was anything to close.
 ///
 /// The topmost card first is the rule, and the songs card is the exception already — it is painted over help but closed after
@@ -593,9 +594,20 @@ pub fn escape(panel: &mut PanelState, _shared: &SharedState) -> bool {
         panel.patch_card.open = false;
         return true;
     }
-    // The picker is painted last of the console's cards, so it is the first thing Escape gives up on; then the device card under it.
+    // The picker is painted last of the console's cards, so it is the first thing Escape gives up on; then the device card
+    // and the lists/
+    // warning painted over it.
     if panel.device_picker.open {
         panel.device_picker.open = false;
+        return true;
+    }
+    // A pending kind-change warning is the topmost rung of the device card: Escape cancels the question and leaves the kind
+    // list open, so the next Escape closes the list and the one after closes the card.
+    if panel.device_card.kinds.pending.take().is_some() {
+        return true;
+    }
+    if panel.device_card.kinds.open {
+        panel.device_card.kinds.open = false;
         return true;
     }
     if panel.device_card.themes.open {
