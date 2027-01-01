@@ -4068,6 +4068,67 @@ fn random_box_targets_learn_from_cc_and_note_and_drive_their_device() {
     );
 }
 
+#[test]
+fn random_box_key_toggle_is_inert_on_kinds_without_a_song_key() {
+    use acid_app::random_control::RandomBoxControl;
+    use acid_app::song_key::SongKey;
+
+    for kind in DeviceKind::ALL {
+        let has_song_key = match kind {
+            DeviceKind::Drums | DeviceKind::Chopper => false,
+            DeviceKind::Acid
+            | DeviceKind::Sampler
+            | DeviceKind::PolySampler
+            | DeviceKind::Fm
+            | DeviceKind::Junior
+            | DeviceKind::Texzy
+            | DeviceKind::RePlayer
+            | DeviceKind::Ceazy
+            | DeviceKind::Corgy => true,
+        };
+        let mut rack = Rack::from_saved(&SavedState::default());
+        let index = must(rack.add(kind), "add the device");
+        rack.set_inputs(index, InputFilter::everything());
+        let number = rack.devices()[index].number;
+        let shared = std::sync::Arc::clone(&rack.devices()[index].state);
+        rack.set_song_key(Some(SongKey::ALL[0]));
+        cc_map(
+            &rack,
+            vec![(
+                16,
+                PerformanceTarget::RandomBox {
+                    device: DeviceScope::Device(number),
+                    control: RandomBoxControl::Key,
+                },
+            )],
+        );
+
+        assert!(!shared.force_key(), "{kind:?}: starts with KEY off");
+        assert!(apply_cc(&rack, "any", 0, 16, 127));
+        assert_eq!(
+            shared.force_key(),
+            has_song_key,
+            "{kind:?}: a learned KEY press toggles only on a scale-bearing kind"
+        );
+        let _ = apply_cc(&rack, "any", 0, 16, 0);
+        assert_eq!(
+            shared.force_key(),
+            has_song_key,
+            "{kind:?}: the release leaves KEY alone"
+        );
+        if has_song_key {
+            assert!(apply_cc(&rack, "any", 0, 16, 127));
+            assert!(!shared.force_key(), "{kind:?}: a second press toggles off");
+        } else {
+            assert!(apply_cc(&rack, "any", 0, 16, 127));
+            assert!(
+                !shared.force_key(),
+                "{kind:?}: repeated KEY presses stay inert"
+            );
+        }
+    }
+}
+
 fn install_note(rack: &Rack, note: u8, target: PerformanceTarget) {
     rack.performance().install(PerformanceMap {
         template: None,

@@ -2051,30 +2051,18 @@ impl SharedState {
         self.force_key.store(on, Ordering::Relaxed);
     }
 
-    /// Whether this device follows the song key: `KEY` toggled on **and** a song key chosen. A stored toggle with the
-    /// key `OFF` is inert and resumes when a key is next set.
+    /// Whether this device follows the song key: its kind has a scale, `KEY` is toggled on **and** a song key is
+    /// chosen. A stored toggle with the key `OFF` is inert and resumes when a key is next set; DRUMS and CHOPPER have
+    /// no song key (`DeviceKind::has_song_key`), so they never follow it.
     pub fn force_key_active(&self) -> bool {
-        self.force_key() && self.song_key().is_some()
+        self.kind.has_song_key() && self.force_key() && self.song_key().is_some()
     }
 
-    /// A played note snapped to the song key while this device follows it; unchanged when `KEY` is off or the key is
-    /// `OFF`. Drums map GM percussion notes and CHOPPER maps slice numbers, so neither is snapped even with `KEY`
-    /// stored on. Clamped to MIDI's range after snapping.
+    /// A played note snapped to the song key while this device follows it; unchanged when `KEY` is off, the key is
+    /// `OFF`, or the kind has no song key. Clamped to MIDI's range after snapping.
     pub fn snap_note(&self, midi: u8) -> u8 {
         if !self.force_key_active() {
             return midi;
-        }
-        match self.kind {
-            DeviceKind::Drums | DeviceKind::Chopper => return midi,
-            DeviceKind::Acid
-            | DeviceKind::Sampler
-            | DeviceKind::PolySampler
-            | DeviceKind::Fm
-            | DeviceKind::Junior
-            | DeviceKind::Texzy
-            | DeviceKind::RePlayer
-            | DeviceKind::Ceazy
-            | DeviceKind::Corgy => {}
         }
         match self.song_key() {
             Some(key) => key.snap_midi(i32::from(midi)).clamp(0, 127) as u8,
@@ -2086,7 +2074,7 @@ impl SharedState {
     /// otherwise.
     pub fn random_pitch_set(&self) -> PitchSet {
         match self.song_key() {
-            Some(key) if self.force_key() => PitchSet::of_key(key),
+            Some(key) if self.force_key_active() => PitchSet::of_key(key),
             _ => PitchSet::of_scale(self.random_scale()),
         }
     }
@@ -2970,6 +2958,41 @@ mod tests {
             61,
             "one state's key does not move another"
         );
+    }
+
+    /// Only the scale-bearing kinds follow the song key: DRUMS map GM percussion notes and CHOPPER maps slice numbers,
+    /// so neither snaps a played note, forces the randomiser, nor reports `KEY` active even with a key chosen and the
+    /// stored toggle on.
+    #[test]
+    fn a_kind_without_a_song_key_never_follows_it() {
+        use crate::song_key::{KeyMode, SongKey};
+        use acid_core::pitch::Pitch;
+
+        let c_maj = SongKey {
+            root: Pitch::C,
+            mode: KeyMode::Major,
+        };
+        for kind in DeviceKind::ALL {
+            let state = SharedState::for_kind(kind);
+            state.set_song_key(Some(c_maj));
+            state.set_force_key(true);
+            assert_eq!(state.force_key_active(), kind.has_song_key(), "{kind:?}");
+            if kind.has_song_key() {
+                assert_eq!(state.snap_note(61), 60, "{kind:?}: C#4 snaps to C4");
+                assert_eq!(state.random_pitch_set().scale(), Scale::Major, "{kind:?}");
+            } else {
+                assert_eq!(
+                    state.snap_note(61),
+                    61,
+                    "{kind:?}: a percussion/slice note is never snapped"
+                );
+                assert_eq!(
+                    state.random_pitch_set(),
+                    PitchSet::of_scale(state.random_scale()),
+                    "{kind:?}: the device scale stays"
+                );
+            }
+        }
     }
 
     /// A fresh device is audible, and the mask it starts with agrees with the kit it holds. What this cannot show: the default

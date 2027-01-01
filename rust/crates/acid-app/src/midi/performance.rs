@@ -4072,7 +4072,7 @@ fn apply_button(state: &PerformanceState, bus: &BusState, target: PerformanceTar
             }
             RandomBoxControl::Key => {
                 for_each_device(state, bus, device, |shared| {
-                    if shared.song_key().is_some() {
+                    if shared.kind.has_song_key() && shared.song_key().is_some() {
                         shared.set_force_key(!shared.force_key());
                     }
                 });

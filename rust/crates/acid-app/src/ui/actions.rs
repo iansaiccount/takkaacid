@@ -82,9 +82,12 @@ pub fn randomise_shared(shared: &SharedState, seed: u64) -> Option<Pattern> {
 }
 
 /// `FORCE NOW`: snap every pitch in the displayed pattern into the song key, preserving timing, lengths, accents,
-/// slides, velocities and rests. Answers whether the pattern changed; with no song key, or nothing out of key, it is
-/// a no-op and marks nothing dirty.
+/// slides, velocities and rests. Answers whether the pattern changed; with no song key, a kind that has none (DRUMS,
+/// CHOPPER), or nothing out of key, it is a no-op and marks nothing dirty.
 pub fn force_now(state: &mut PanelState, shared: &SharedState) -> bool {
+    if !shared.kind.has_song_key() {
+        return false;
+    }
     let Some(key) = shared.song_key() else {
         return false;
     };
@@ -302,6 +305,49 @@ mod tests {
                     },
                 };
                 assert_eq!(rolled, expected, "{kind:?} in {mode:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn force_now_leaves_kinds_without_a_song_key_alone() {
+        use crate::song_key::SongKey;
+        use acid_core::pattern::Step;
+        use acid_core::pitch::Pitch;
+
+        let mut steps = [Step::rest(); 16];
+        steps[0] = Step::note(Pitch::CSharp, 3);
+        let out_of_key = Pattern::from_steps(steps);
+        let c_major = SongKey::ALL[0];
+        assert_eq!(c_major.label(), "C MAJ");
+        for kind in DeviceKind::ALL {
+            let shared = SharedState::for_kind(kind);
+            shared.set_song_key(Some(c_major));
+            shared.set_force_key(true);
+            shared.set_pattern(Arc::new(out_of_key));
+            let mut state = PanelState {
+                pattern: shared.pattern(),
+                ..PanelState::default()
+            };
+            state.dirty = false;
+            let changed = force_now(&mut state, &shared);
+            if kind.has_song_key() {
+                assert!(changed, "{kind:?}: an out-of-key pattern snaps");
+                assert_ne!(*shared.pattern(), out_of_key, "{kind:?}");
+                assert_eq!(
+                    *state.pattern,
+                    *shared.pattern(),
+                    "{kind:?}: the mirror follows"
+                );
+                assert!(state.dirty, "{kind:?}: a snap marks the session dirty");
+            } else {
+                assert!(
+                    !changed,
+                    "{kind:?}: FORCE NOW is inert on a kind without a song key"
+                );
+                assert_eq!(*shared.pattern(), out_of_key, "{kind:?}");
+                assert_eq!(*state.pattern, out_of_key, "{kind:?}");
+                assert!(!state.dirty, "{kind:?}: nothing changed, nothing dirtied");
             }
         }
     }

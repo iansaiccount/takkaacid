@@ -174,6 +174,28 @@ impl DeviceKind {
         }
     }
 
+    /// Whether this kind's face and machine have a song key: every kind except the drum grid and the CHOPPER, whose
+    /// patterns hold GM percussion notes and slice numbers rather than pitches. The `KEY` toggle, `FORCE NOW` and the
+    /// song-key snap all consult this one predicate.
+    ///
+    /// Written out for the reason [`DeviceKind::has_kit`] is: a kind added here must say whether the song key applies
+    /// to it, rather than take a `false` arm and quietly inherit the drum machine's exemption.
+    pub fn has_song_key(self) -> bool {
+        match self {
+            DeviceKind::Acid => true,
+            DeviceKind::Drums => false,
+            DeviceKind::Sampler => true,
+            DeviceKind::PolySampler => true,
+            DeviceKind::Fm => true,
+            DeviceKind::Junior => true,
+            DeviceKind::Texzy => true,
+            DeviceKind::RePlayer => true,
+            DeviceKind::Chopper => false,
+            DeviceKind::Ceazy => true,
+            DeviceKind::Corgy => true,
+        }
+    }
+
     /// Whether this kind's sound is a *patch* of samples — the question the rate-change reload and the first-frame fill ask.
     ///
     /// Written out for the reason [`DeviceKind::has_kit`] is: a kind added here must say whether it has one, rather than take a
@@ -1879,6 +1901,25 @@ mod tests {
                 | DeviceKind::Chopper => false,
             };
             assert_eq!(kind.random_chords(), expected, "{kind:?}");
+        }
+    }
+
+    #[test]
+    fn only_the_drum_grid_and_chopper_lack_a_song_key() {
+        for kind in DeviceKind::ALL {
+            let expected = match kind {
+                DeviceKind::Drums | DeviceKind::Chopper => false,
+                DeviceKind::Acid
+                | DeviceKind::Sampler
+                | DeviceKind::PolySampler
+                | DeviceKind::Fm
+                | DeviceKind::Junior
+                | DeviceKind::Texzy
+                | DeviceKind::RePlayer
+                | DeviceKind::Ceazy
+                | DeviceKind::Corgy => true,
+            };
+            assert_eq!(kind.has_song_key(), expected, "{kind:?}");
         }
     }
 
