@@ -264,3 +264,244 @@ fn an_automated_dial_ignores_the_hand_while_an_unautomated_dial_still_turns() {
         "an unautomated dial still moves during SONG playback"
     );
 }
+
+/// A rack playing a song whose Cutoff lane drives device 1 to 0.2, with the automation arm wired to `panel.record`.
+fn cutoff_lane_panel(
+    phase: acid_app::record::Phase,
+    song: bool,
+    clip: bool,
+    arm_auto: bool,
+) -> (
+    acid_app::device::Rack,
+    std::sync::Arc<SharedState>,
+    PanelState,
+) {
+    use acid_app::arrangement::Arrangement;
+    use acid_app::automation::{AutomationLane, AutomationTarget, Curve, shown_automation};
+    use acid_app::device::{Rack, Transport};
+    use acid_app::persist::SavedState;
+    use acid_app::song::{PlaybackSource, SongSync};
+
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let mut arrangement = Arrangement::default();
+    let mut lane = AutomationLane::new(AutomationTarget::Knob {
+        device: 1,
+        knob: Knob::Cutoff,
+    });
+    acid_app::automation::set_point(&mut lane.points, 0, 0.2, Curve::Hold);
+    arrangement.track_mut_or_insert(1).automation.push(lane);
+    *rack.arrangement_mut() = arrangement;
+    let mut sync = SongSync::new();
+    sync.mark_dirty();
+    sync.sync(&rack);
+    rack.song_runtime().set_source(PlaybackSource::Song);
+    rack.song_runtime().publish_playhead(0);
+    rack.set_transport(Transport::Playing);
+    let shared = rack.state_arc();
+    let mut panel = PanelState {
+        automation: shown_automation(&rack),
+        ..PanelState::default()
+    };
+    panel.record.phase = phase;
+    panel.record.targets.song = song;
+    panel.record.targets.clip = clip;
+    panel.record.arms_mut(1).auto = arm_auto;
+    (rack, shared, panel)
+}
+
+/// Press at `pos` and drag by `dy` pixels over three frames, keeping the button held.
+fn press_and_drag(
+    ctx: &egui::Context,
+    panel: &mut PanelState,
+    shared: &SharedState,
+    pos: egui::Pos2,
+    dy: f32,
+) {
+    let press = egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed: true,
+        modifiers: egui::Modifiers::default(),
+    };
+    for events in [
+        vec![],
+        vec![egui::Event::PointerMoved(pos), press],
+        vec![egui::Event::PointerMoved(pos - egui::vec2(0.0, dy))],
+    ] {
+        run_frame(ctx, screen(), panel, shared, events);
+    }
+}
+
+#[test]
+fn an_automated_dial_takes_the_hand_during_a_capturing_recording_pass() {
+    use acid_app::automation::AutomationTarget;
+    use acid_app::record::Phase;
+
+    let (_rack, shared, mut panel) = cutoff_lane_panel(Phase::Recording, true, false, true);
+    let window = screen();
+    let s = layout::scale(window);
+    let cells = layout::layout(window).knobs.cells;
+    let pos = cells[Knob::Cutoff.index()].center();
+    let target = AutomationTarget::Knob {
+        device: 1,
+        knob: Knob::Cutoff,
+    };
+    let tone = acid_app::ui::knob::tone_face_in(
+        cells[Knob::Cutoff.index()],
+        layout::layout(window).knobs.area.height(),
+        s,
+    );
+    let ctx = egui::Context::default();
+    // Recording is capturing the dial: it still wears the automation ring.
+    let out = run_frame(&ctx, window, &mut panel, &shared, vec![]);
+    assert!(
+        out.shapes.iter().any(|clipped| has_ring(
+            &clipped.shape,
+            tone.face.center(),
+            tone.face.width() * 0.5 + 2.0 * s,
+            acid_app::ui::theme::BLACK.led_accent
+        )),
+        "the automated dial keeps its accent ring"
+    );
+    assert!(!panel.dirty);
+
+    // First drag frame writes the manual base from the value the face was showing (the lane's 0.2) and publishes it.
+    press_and_drag(&ctx, &mut panel, &shared, pos, 18.0);
+    assert!(
+        (shared.cutoff.get() - 0.3).abs() < 0.03,
+        "the hand took over from the shown lane value: {}",
+        shared.cutoff.get()
+    );
+    assert_eq!(panel.automation_touch, Some(target));
+    assert!(panel.dirty, "the takeover dirtied the session");
+
+    // Held and dragged further: the face follows the hand, not the lane.
+    let moved = pos - egui::vec2(0.0, 36.0);
+    run_frame(
+        &ctx,
+        window,
+        &mut panel,
+        &shared,
+        vec![egui::Event::PointerMoved(moved)],
+    );
+    assert!(
+        (shared.cutoff.get() - 0.4).abs() < 0.03,
+        "the held dial keeps following the hand: {}",
+        shared.cutoff.get()
+    );
+    assert_eq!(panel.automation_touch, Some(target));
+
+    // Release clears the touch and leaves the written base published.
+    let written = shared.cutoff.get();
+    run_frame(
+        &ctx,
+        window,
+        &mut panel,
+        &shared,
+        vec![egui::Event::PointerButton {
+            pos: moved,
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: egui::Modifiers::default(),
+        }],
+    );
+    assert_eq!(panel.automation_touch, None, "release ends the touch");
+    assert!((shared.cutoff.get() - written).abs() < 1e-6);
+
+    // Back on the lane: the face shows the lane's value again while the base keeps what was written.
+    let words = hover(&ctx, &mut panel, &shared, window, pos).join(" ");
+    assert!(
+        words.contains(&Knob::Cutoff.value_text(0.2)),
+        "the released dial shows the lane's value again: {words}"
+    );
+    assert!(words.contains("(automated)"), "{words}");
+    assert!(
+        !words.contains(&Knob::Cutoff.value_text(written)),
+        "the released dial does not show the written base: {words}"
+    );
+}
+
+#[test]
+fn an_automated_dial_stays_refused_unless_a_recording_pass_captures_it() {
+    use acid_app::record::Phase;
+
+    for (label, phase, song, clip, arm_auto) in [
+        ("Armed", Phase::Armed, true, false, true),
+        ("Idle", Phase::Idle, true, false, true),
+        ("arm off", Phase::Recording, true, false, false),
+        ("target off", Phase::Recording, false, false, true),
+    ] {
+        let (_rack, shared, mut panel) = cutoff_lane_panel(phase, song, clip, arm_auto);
+        let window = screen();
+        let pos = layout::layout(window).knobs.cells[Knob::Cutoff.index()].center();
+        let ctx = egui::Context::default();
+        let before = shared.cutoff.get();
+        press_and_drag(&ctx, &mut panel, &shared, pos, 18.0);
+        assert_eq!(
+            shared.cutoff.get(),
+            before,
+            "{label}: an uncaptured automated dial refuses the hand"
+        );
+        assert_eq!(panel.automation_touch, None, "{label}");
+        assert!(!panel.dirty, "{label}");
+    }
+}
+
+#[test]
+fn an_automated_volume_dial_takes_the_hand_during_a_capturing_recording_pass() {
+    use acid_app::arrangement::Arrangement;
+    use acid_app::automation::{AutomationLane, AutomationTarget, Curve, shown_automation};
+    use acid_app::device::{Rack, Transport};
+    use acid_app::persist::SavedState;
+    use acid_app::record::Phase;
+    use acid_app::song::{PlaybackSource, SongSync};
+
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let mut arrangement = Arrangement::default();
+    let mut lane = AutomationLane::new(AutomationTarget::Volume { device: 1 });
+    acid_app::automation::set_point(&mut lane.points, 0, 0.2, Curve::Hold);
+    arrangement.track_mut_or_insert(1).automation.push(lane);
+    *rack.arrangement_mut() = arrangement;
+    let mut sync = SongSync::new();
+    sync.mark_dirty();
+    sync.sync(&rack);
+    rack.song_runtime().set_source(PlaybackSource::Song);
+    rack.song_runtime().publish_playhead(0);
+    rack.set_transport(Transport::Playing);
+    let shared = rack.state_arc();
+    let mut panel = PanelState {
+        automation: shown_automation(&rack),
+        ..PanelState::default()
+    };
+    panel.record.phase = Phase::Recording;
+    panel.record.targets.song = true;
+    panel.record.arms_mut(1).auto = true;
+    let window = screen();
+    let pos = acid_app::ui::panel::volume_knob_rect(layout::layout(window).top).center();
+    let ctx = egui::Context::default();
+    let manual = shared.volume.get();
+    press_and_drag(&ctx, &mut panel, &shared, pos, 18.0);
+    assert!(
+        (shared.volume.get() - 0.3).abs() < 0.03,
+        "VOLUME took over from the lane's 0.2 instead of the manual {manual}: {}",
+        shared.volume.get()
+    );
+    assert_eq!(
+        panel.automation_touch,
+        Some(AutomationTarget::Volume { device: 1 })
+    );
+    assert!(panel.dirty);
+    run_frame(
+        &ctx,
+        window,
+        &mut panel,
+        &shared,
+        vec![egui::Event::PointerButton {
+            pos: pos - egui::vec2(0.0, 18.0),
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: egui::Modifiers::default(),
+        }],
+    );
+    assert_eq!(panel.automation_touch, None);
+}

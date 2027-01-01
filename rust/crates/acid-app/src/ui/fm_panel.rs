@@ -53,30 +53,30 @@ pub(super) fn draw(
             break;
         };
         let slot_index = knob_of.index();
-        let (shown, automated) = face::tone_value(state, knob_of);
         let before = state.knobs[slot_index];
+        let auto_target = crate::automation::AutomationTarget::Knob {
+            device: state.face_device_number(),
+            knob: knob_of,
+        };
+        let hand = face::hand_begin(state, auto_target, before, learning);
+        let mut value = hand.value;
         let tone = knob::tone_face_in(cell, l.knobs.area.height(), s);
         let diameter = tone.diameter;
         let mut cell_ui = ui.new_child(egui::UiBuilder::new().max_rect(tone.rect));
         cell_ui.set_clip_rect(cell);
         let target = knob_of.learn_target(device);
-        let mut scratch = shown;
-        let value = if learning || automated {
-            &mut scratch
-        } else {
-            &mut state.knobs[slot_index]
-        };
         let response = knob::knob(
             &mut cell_ui,
             tone_knob_id(slot_index),
             knob_of.label(shared),
-            value,
+            &mut value,
             diameter,
             p,
         );
-        if automated {
+        if hand.automated {
             face::paint_automated(ui.painter(), tone.face, s, p);
         }
+        let shown = if hand.editable { value } else { hand.value };
         learn::hover_value(
             &response,
             state,
@@ -86,7 +86,7 @@ pub(super) fn draw(
                 format!(
                     "{}{}",
                     knob_of.value_text(shown),
-                    if automated { " (automated)" } else { "" }
+                    if hand.automated { " (automated)" } else { "" }
                 )
             },
         );
@@ -104,7 +104,8 @@ pub(super) fn draw(
             );
             continue;
         }
-        if !automated {
+        if let Some(published) = face::hand_finish(state, auto_target, &hand, &response, value) {
+            state.knobs[slot_index] = published;
             knob_of.publish(shared, state.knobs[slot_index]);
             if state.knobs[slot_index] != before {
                 state.dirty = true;

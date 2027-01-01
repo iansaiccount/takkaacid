@@ -9,7 +9,7 @@ use acid_app::automation::{
 };
 use acid_app::device::{DeviceKind, Rack, Transport};
 use acid_app::persist::SavedState;
-use acid_app::record::Controls;
+use acid_app::record::{Controls, Phase};
 use acid_app::song::{PlaybackSource, SongSync};
 use acid_core::bank::PatternBank;
 use acid_core::pattern::{Grid, Pattern, Step};
@@ -617,4 +617,202 @@ fn audio_overrides_change_renderer_and_mixer_only_while_song_plays() {
     );
     let peak = left.iter().fold(0.0f32, |m, s| m.max(s.abs()));
     assert!(peak > 0.0);
+}
+
+#[test]
+fn can_take_over_requires_a_capturing_recording_pass() {
+    use acid_app::knobs::Knob;
+
+    let cutoff = AutomationTarget::Knob {
+        device: 1,
+        knob: Knob::Cutoff,
+    };
+    let volume = AutomationTarget::Volume { device: 1 };
+    let swing = AutomationTarget::Swing { device: 1 };
+    let effect = AutomationTarget::EffectKnob {
+        device: 1,
+        slot: 0,
+        knob: 0,
+    };
+    let master = AutomationTarget::Master;
+    let rack_eq = AutomationTarget::RackEqBand {
+        band: automation::EqBand::Low,
+    };
+    let waveform = AutomationTarget::Knob {
+        device: 1,
+        knob: Knob::Waveform,
+    };
+
+    let mut controls = Controls::default();
+    controls.arms_mut(1).auto = true;
+    controls.phase = Phase::Recording;
+    controls.targets.song = true;
+    controls.targets.clip = false;
+    for target in [cutoff, volume, swing, effect] {
+        assert!(
+            automation::can_take_over(&controls, target),
+            "recording + song + auto arm takes over {target:?}"
+        );
+    }
+    assert!(
+        !automation::can_take_over(&controls, master),
+        "a rack target needs the rack auto arm"
+    );
+    assert!(
+        !automation::can_take_over(&controls, rack_eq),
+        "a rack target needs the rack auto arm"
+    );
+    controls.rack_auto = true;
+    assert!(automation::can_take_over(&controls, master));
+    assert!(automation::can_take_over(&controls, rack_eq));
+
+    // Armed, not recording, is still a refusal.
+    controls.phase = Phase::Armed;
+    assert!(!automation::can_take_over(&controls, cutoff));
+    assert!(!automation::can_take_over(&controls, master));
+    controls.phase = Phase::Idle;
+    assert!(!automation::can_take_over(&controls, cutoff));
+
+    controls.phase = Phase::Recording;
+    // Clip-only: device targets accept, rack targets do not.
+    controls.targets.song = false;
+    controls.targets.clip = true;
+    controls.rack_auto = true;
+    assert!(automation::can_take_over(&controls, cutoff));
+    assert!(automation::can_take_over(&controls, volume));
+    assert!(
+        !automation::can_take_over(&controls, master),
+        "rack automation records to the song only"
+    );
+    // No target lit: nothing.
+    controls.targets.clip = false;
+    assert!(!automation::can_take_over(&controls, cutoff));
+
+    // Song only: an unarmed device and an unarmed rack refuse.
+    controls.targets.song = true;
+    controls.arms_mut(1).auto = false;
+    controls.rack_auto = false;
+    assert!(!automation::can_take_over(&controls, cutoff));
+    controls.arms_mut(1).auto = true;
+    assert!(automation::can_take_over(&controls, cutoff));
+    assert!(
+        automation::can_take_over(&controls, AutomationTarget::Volume { device: 1 }),
+        "device family shares one arm"
+    );
+    controls.arms_mut(1).auto = false;
+    controls.arms_mut(2).auto = true;
+    assert!(
+        !automation::can_take_over(&controls, cutoff),
+        "another device's arm does not capture device 1"
+    );
+    // Unknown and non-automatable targets never take over, even with every arm lit.
+    controls.arms_mut(1).auto = true;
+    controls.rack_auto = true;
+    assert!(!automation::can_take_over(
+        &controls,
+        AutomationTarget::Unknown
+    ));
+    assert!(!automation::can_take_over(&controls, waveform));
+}
+
+#[test]
+fn shown_automation_value_for_matches_the_audio_routing() {
+    let mut song = CompiledSong::default();
+    let device_targets = AutomationTarget::catalogue(Some((1, DeviceKind::Acid)));
+    let rack_targets = AutomationTarget::catalogue(None);
+    let mut device_lanes = Vec::new();
+    for target in &device_targets {
+        let mut lane = AutomationLane::new(*target);
+        automation::set_point(&mut lane.points, 0, 1.0, Curve::Hold);
+        device_lanes.push(lane);
+    }
+    songs_set_track(&mut song, 1, device_lanes);
+    for target in &rack_targets {
+        let mut lane = AutomationLane::new(*target);
+        automation::set_point(&mut lane.points, 0, 1.0, Curve::Hold);
+        song.rack_automation.push(lane);
+    }
+    let clip = automation::ClipContext::default();
+    let shown = automation::ShownAutomation {
+        device: automation::device_overrides(Some(&song), &clip, 1, 0),
+        strip: automation::strip_overrides(Some(&song), &clip, 1, 0),
+        rack: automation::rack_overrides(Some(&song), 0),
+    };
+    for target in &device_targets {
+        assert_eq!(
+            shown.value_for(*target),
+            Some(1.0),
+            "device target {target:?}"
+        );
+    }
+    for target in &rack_targets {
+        assert_eq!(
+            shown.value_for(*target),
+            Some(1.0),
+            "rack target {target:?}"
+        );
+    }
+    // A pan lane's 0..=1 value is carried by the strip as -1..=1; `value_for` reads the strip's field.
+    let mut pan_song = CompiledSong::default();
+    let mut pan_lane = AutomationLane::new(AutomationTarget::Pan { device: 1 });
+    automation::set_point(&mut pan_lane.points, 0, 0.5, Curve::Hold);
+    songs_set_track(&mut pan_song, 1, vec![pan_lane]);
+    let strip = automation::strip_overrides(Some(&pan_song), &clip, 1, 0);
+    let pan_shown = automation::ShownAutomation {
+        strip,
+        ..automation::ShownAutomation::default()
+    };
+    assert_eq!(
+        pan_shown.value_for(AutomationTarget::Pan { device: 1 }),
+        Some(0.0),
+        "the strip's pan field is -1..=1"
+    );
+
+    // Unknown, non-automatable and out-of-range slots have no shown value.
+    let empty = automation::ShownAutomation::default();
+    assert_eq!(empty.value_for(AutomationTarget::Unknown), None);
+    assert_eq!(
+        empty.value_for(AutomationTarget::Knob {
+            device: 1,
+            knob: acid_app::knobs::Knob::Cutoff,
+        }),
+        None
+    );
+    assert_eq!(
+        shown.value_for(AutomationTarget::Send { device: 1, slot: 2 }),
+        None,
+        "a send slot outside the two is not routable"
+    );
+    assert_eq!(
+        shown.value_for(AutomationTarget::EffectKnob {
+            device: 1,
+            slot: 0,
+            knob: 9,
+        }),
+        None
+    );
+    assert_eq!(
+        shown.value_for(AutomationTarget::EffectOn { device: 1, slot: 2 }),
+        None
+    );
+    assert_eq!(
+        shown.value_for(AutomationTarget::RackEffectKnob { slot: 0, knob: 9 }),
+        None
+    );
+    assert_eq!(
+        shown.value_for(AutomationTarget::RackEffectSwitch { slot: 0, which: 2 }),
+        None
+    );
+    assert_eq!(
+        shown.value_for(AutomationTarget::RackEffectOn { slot: 2 }),
+        None
+    );
+    assert_eq!(
+        shown.value_for(AutomationTarget::Knob {
+            device: 1,
+            knob: acid_app::knobs::Knob::Waveform,
+        }),
+        None,
+        "the waveform is categorical, not automated"
+    );
 }

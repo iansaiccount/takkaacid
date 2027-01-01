@@ -704,3 +704,115 @@ fn the_clip_envelope_list_windows_to_the_selected_lane() {
     );
     assert_eq!(panel.timeline_view.env_lane, first_shown);
 }
+
+/// A Pattern-source rack whose Cutoff clip envelope drives device 1 to 0.2, with the record controls wired for a pass.
+fn clip_envelope_takeover_panel(
+    song: bool,
+    clip: bool,
+    arm_auto: bool,
+) -> (
+    Rack,
+    PanelState,
+    std::sync::Arc<acid_app::state::SharedState>,
+) {
+    use acid_app::automation::shown_automation;
+    use acid_app::device::Transport;
+    use acid_app::record::Phase;
+    use acid_app::song::PlaybackSource;
+
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let mut envelope = ClipEnvelope::new(AutomationTarget::Knob {
+        device: 1,
+        knob: Knob::Cutoff,
+    });
+    envelope.points.push(acid_app::automation::AutomationPoint {
+        tick: 0,
+        value: 0.2,
+        curve: Curve::Hold,
+    });
+    rack.device_mut().set_clip_envelopes(0, vec![envelope]);
+    rack.publish_clip_envelopes();
+    rack.song_runtime().set_source(PlaybackSource::Pattern);
+    rack.state()
+        .position
+        .store(0, std::sync::atomic::Ordering::Relaxed);
+    rack.set_transport(Transport::Playing);
+    let mut panel = PanelState::default();
+    fill(&rack, &mut panel);
+    panel.automation = shown_automation(&rack);
+    panel.record.phase = Phase::Recording;
+    panel.record.targets.song = song;
+    panel.record.targets.clip = clip;
+    panel.record.arms_mut(1).auto = arm_auto;
+    let shared = rack.state_arc();
+    (rack, panel, shared)
+}
+
+fn press_drag_cutoff(
+    ctx: &Context,
+    panel: &mut PanelState,
+    shared: &acid_app::state::SharedState,
+    pos: Pos2,
+    dy: f32,
+) {
+    let press_event = Event::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed: true,
+        modifiers: Modifiers::default(),
+    };
+    for events in [
+        vec![],
+        vec![Event::PointerMoved(pos), press_event],
+        vec![Event::PointerMoved(pos - vec2(0.0, dy))],
+    ] {
+        drop(run_frame(ctx, screen(), panel, shared, events));
+    }
+}
+
+#[test]
+fn a_clip_envelope_dial_takes_the_hand_only_when_clip_is_lit_and_auto_armed() {
+    use acid_app::automation::AutomationTarget;
+
+    let pos = layout::layout(screen()).knobs.cells[Knob::Cutoff.index()].center();
+
+    let (_rack, mut panel, shared) = clip_envelope_takeover_panel(false, true, true);
+    let manual = shared.cutoff.get();
+    let ctx = Context::default();
+    press_drag_cutoff(&ctx, &mut panel, &shared, pos, 18.0);
+    assert!(
+        (shared.cutoff.get() - 0.3).abs() < 0.03,
+        "the clip envelope's dial took the hand from 0.2: {}",
+        shared.cutoff.get()
+    );
+    assert_eq!(
+        panel.automation_touch,
+        Some(AutomationTarget::Knob {
+            device: 1,
+            knob: Knob::Cutoff,
+        })
+    );
+    assert!(panel.dirty);
+
+    // Without CLIP lit the same envelope refuses the hand.
+    let (_rack, mut panel, shared) = clip_envelope_takeover_panel(false, false, true);
+    let ctx = Context::default();
+    press_drag_cutoff(&ctx, &mut panel, &shared, pos, 18.0);
+    assert_eq!(
+        shared.cutoff.get(),
+        manual,
+        "CLIP off leaves the envelope dial refused"
+    );
+    assert_eq!(panel.automation_touch, None);
+
+    // Without the automatic arm the envelope also refuses.
+    let (_rack, mut panel, shared) = clip_envelope_takeover_panel(false, true, false);
+    let ctx = Context::default();
+    press_drag_cutoff(&ctx, &mut panel, &shared, pos, 18.0);
+    assert_eq!(
+        shared.cutoff.get(),
+        manual,
+        "arm off leaves the envelope dial refused"
+    );
+    assert_eq!(panel.automation_touch, None);
+}

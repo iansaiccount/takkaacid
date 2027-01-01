@@ -284,3 +284,26 @@ site and test that passes the old signatures.
   tone-dial panels, `VOLUME` and `SHUFFLE` writes into a scratch value whenever a lane drives the control, so the
   base never changes and `Recorder::sample` records nothing; and `auto_visible_rows` is 3 with no list scroll.
   Tasks 1–4 remain.
+- [x] **Task 1 — Automation takeover core and all automatable face controls.** Done and committed on
+  `phase-78-automation-recording-and-lanes`.
+  - Added `automation::can_take_over` and `ShownAutomation::value_for` in `src/automation.rs` (both full `match`es,
+    no `_` arms). `value_for` reads the resolved override fields directly, so `Pan` is the strip's `-1..=1` domain
+    and switches are `0`/`1`; out-of-range slots, `Unknown` and non-automatable knobs are `None`.
+  - Added `PanelState::automation_touch: Option<AutomationTarget>` (default `None`) and
+    `face::{AutoHand, hand_begin, hand_finish}` in `src/ui/face.rs`; removed `face::tone_value` (folded into
+    `hand_begin`, no callers left).
+  - Switched `row_knobs`, `sampler_panel`, `fm_panel`, `texzy_panel`, `replayer_panel`, `chopper_panel`,
+    top-strip `VOLUME` (`src/ui/mod.rs`) and `SHUFFLE` (`src/ui/pattern_box.rs`) to `hand_begin`/`hand_finish`.
+    A takeover latches on the first moved frame, clears on release/pointer-up (wheel/double-click clear in that
+    same frame), and the phase-70 refusal test stays green.
+  - Tests: `tests/automation.rs` (`can_take_over_requires_a_capturing_recording_pass`,
+    `shown_automation_value_for_matches_the_audio_routing`), `tests/knob_live.rs` (Cutoff takeover/refusal/release
+    and VOLUME takeover), `tests/pattern_box_live.rs` (SHUFFLE takeover + Armed refusal), `tests/clip_automation_live.rs`
+    (clip-envelope takeover only with CLIP + auto arm), and new `tests/automation_record.rs` (OVERDUB keeps old
+    points, REPLACE clears on first touch, touch-release return point, MIDI CC base write records).
+  - Gates: `cargo nextest run --workspace` (3594 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings`,
+    `cargo fmt --check` — all green. No guide or screenshot change in this task.
+  - Decision: `tests/automation_record.rs` is a new file rather than extending the already-large `tests/record.rs`.
+    No app/Xvfb was launched (a pre-existing `target/release/takka-acid`, PID 1668909, from an unrelated VS Code
+    terminal was left untouched).
+  - Tasks 2–4 remain.

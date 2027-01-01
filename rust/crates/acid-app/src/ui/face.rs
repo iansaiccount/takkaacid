@@ -36,12 +36,72 @@ pub fn computer_keys(
     }
 }
 
-/// The value a shared tone dial shows this frame, and whether the song is driving it.
-pub fn tone_value(state: &PanelState, knob: Knob) -> (f32, bool) {
-    match state.automation.device.knob(knob) {
-        Some(value) => (value, true),
-        None => (state.knobs[knob.index()], false),
+/// What one automatable face control shows this frame and whether the hand may edit it.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct AutoHand {
+    pub value: f32,
+    pub automated: bool,
+    pub editable: bool,
+}
+
+/// Decide what `target` shows this frame and whether the hand may turn it.
+///
+/// An automated control shows the lane's value and refuses the hand unless a recording pass captures it; during a
+/// takeover it follows the manual base while [`PanelState::automation_touch`] holds it.
+pub fn hand_begin(
+    state: &mut PanelState,
+    target: crate::automation::AutomationTarget,
+    base: f32,
+    learning: bool,
+) -> AutoHand {
+    let override_value = state.automation.value_for(target);
+    let automated = override_value.is_some();
+    let can_take = crate::automation::can_take_over(&state.record, target);
+    if (!automated || !can_take) && state.automation_touch == Some(target) {
+        state.automation_touch = None;
     }
+    let touching = state.automation_touch == Some(target);
+    let value = match override_value {
+        Some(override_value) if !touching => override_value,
+        _ => base,
+    };
+    AutoHand {
+        value,
+        automated,
+        editable: !learning && (!automated || can_take),
+    }
+}
+
+/// After the widget moved `moved`: returns `Some(base)` when the caller should publish it.
+///
+/// A takeover control latches [`PanelState::automation_touch`] when it moves and releases it when the pointer is no
+/// longer held, so the face returns to the lane on the next frame.
+pub fn hand_finish(
+    state: &mut PanelState,
+    target: crate::automation::AutomationTarget,
+    hand: &AutoHand,
+    response: &egui::Response,
+    moved: f32,
+) -> Option<f32> {
+    if !hand.editable {
+        if state.automation_touch == Some(target) {
+            state.automation_touch = None;
+        }
+        return None;
+    }
+    if !hand.automated {
+        return Some(moved);
+    }
+    let changed = moved != hand.value;
+    let touching = state.automation_touch == Some(target);
+    if changed {
+        state.automation_touch = Some(target);
+    }
+    let held = response.ctx.input(|i| i.pointer.primary_down());
+    if (response.drag_stopped() || !held) && state.automation_touch == Some(target) {
+        state.automation_touch = None;
+    }
+    (changed || touching).then_some(moved)
 }
 
 /// A 1-design-px accent ring around a knob face that the song is driving.

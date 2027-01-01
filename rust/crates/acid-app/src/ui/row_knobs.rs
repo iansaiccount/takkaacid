@@ -83,32 +83,31 @@ pub(super) fn draw(
         let diameter = tone.diameter;
         let mut cell_ui = ui.new_child(egui::UiBuilder::new().max_rect(tone.rect));
         cell_ui.set_clip_rect(cell);
-        let (shown, automated) = face::tone_value(state, knob);
         let before = state.knobs[slot];
+        let auto_target = crate::automation::AutomationTarget::Knob {
+            device: state.face_device_number(),
+            knob,
+        };
+        let hand = face::hand_begin(state, auto_target, before, learning);
+        let mut value = hand.value;
         // While choosing a knob to teach, the knobs stand back: a click picks the knob instead of turning it, and
-        // the turn goes into a scratch value so a stray drag cannot move the patch either. An automated dial draws into
-        // the scratch too: the song owns its face and the manual base must stay untouched.
+        // the turn is never published. The same holds for an automated dial outside a capturing recording pass.
         let choosing = learning;
         let learn_target = knob.learn_target(device);
-        let mut scratch = shown;
         // The caption is read before the knob borrows its value.
         let label = knob.label(shared);
-        let target = if choosing || automated {
-            &mut scratch
-        } else {
-            &mut state.knobs[slot]
-        };
         let response = knob::knob(
             &mut cell_ui,
             egui::Id::unique(("knob", slot)),
             label,
-            target,
+            &mut value,
             diameter,
             p,
         );
-        if automated {
+        if hand.automated {
             face::paint_automated(ui.painter(), tone.face, s, p);
         }
+        let shown = if hand.editable { value } else { hand.value };
         learn::hover_value(
             &response,
             state,
@@ -118,7 +117,7 @@ pub(super) fn draw(
                 format!(
                     "{}{}",
                     knob.value_text(shown),
-                    if automated { " (automated)" } else { "" }
+                    if hand.automated { " (automated)" } else { "" }
                 )
             },
         );
@@ -138,7 +137,8 @@ pub(super) fn draw(
             );
             continue;
         }
-        if !automated {
+        if let Some(published) = face::hand_finish(state, auto_target, &hand, &response, value) {
+            state.knobs[slot] = published;
             // Publish straight away: the audio thread's next block picks it up, so the move is heard now.
             knob.publish(shared, state.knobs[slot]);
             // Only the hand marks the session unsaved.
