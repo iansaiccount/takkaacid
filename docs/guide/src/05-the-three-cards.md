@@ -59,8 +59,8 @@ titles. On the sampler's `PATCH` card the same card adds the audition headphone,
 
 ![A device's card](img/device-card.png)
 
-The name, role, ports, channel, colour, mute and removal of the device **on the panel** — not the one a click happened to
-pass over. [`19-a-devices-card`](19-a-devices-card.md) is that page.
+The name, kind, role, ports, channel, colour, duplication and removal of the device **on the panel** — not the one a click
+happened to pass over. [`19-a-devices-card`](19-a-devices-card.md) is that page.
 
 **Out:** `CLOSE`, `Escape`, or a click outside the card.
 

@@ -692,7 +692,7 @@ for chain in 'Mute is a chain' 'Solo is a chain too' 'both are chains' \
              'A normal click on `SOLO` isolates that strip' 'a `Shift`-click adds a strip to the solo chain' \
              'a normal click on `MUTE` toggles only that strip'"'"'s mute' \
              'a `Shift`-click isolates it, muting that strip and unmuting every other muted strip' \
-             'the same mute as the cell'"'"'s `M`, said in full: a normal click toggles only that device'"'"'s mute' \
+             'The card has no mute key: mute is the strip cell'"'"'s `M` and the mixer strip'"'"'s `MUTE`' \
              'a normal click isolates that device (or clears it when it is the only one soloed)' \
              'a normal click isolates that strip (or clears it when it is the only one soloed)' \
              'a normal click on the strip'"'"'s solo chain isolates that strip, while a normal click on its mute chain toggles only that strip, since MIDI has no Shift' \
@@ -713,6 +713,8 @@ gone 'a `Shift`-click adds it to the mute chain' "the guide says Shift adds to t
 gone 'a normal click isolates that device (or unmutes it when it is the only muted one)' "the guide says a normal mute click isolates the device"
 gone 'a normal click isolates that strip (or unmutes it when it is the only muted one)' "the guide says a normal mute click isolates the strip"
 gone 'the same mute as the cell'"'"'s `M`, said in full: a normal click isolates that device' "the card describes the retired mute click"
+gone 'the same mute as the cell'"'"'s `M`, said in full' "the card describes the retired mute key"
+gone 'and the same one the device card shows' "the guide says the device card shows the mute"
 gone 'a normal click on the strip'"'"'s solo or mute chain, since MIDI has no Shift' "the guide says MIDI mute is a normal-chain click"
 gone 'clicked with the same rule as `M`' "the guide says the locks share mute's click rule"
 gone 'same click rule as `S` and `M`' "the guide says the locks share mute's inverted click rule"
@@ -1788,5 +1790,39 @@ for rootkey in 'keeps each distinct-root zone' \
                 'warning: ...'; do
   grep -qF -- "$rootkey" src/20-reference.md || { echo "page 20 lost the root-key fact: $rootkey"; exit 1; }
 done
+
+# Phase 77: the device card gained a `TYPE` row that changes the rack slot's kind in place, the card lost its
+# `MUTE OFF` / `MUTE ON` key (mute stays on the strip cell and mixer strip), and `REMOVE` moved beside `DUPLICATE` on
+# the bottom key row. Positive pins read the page that owns each fact; the gone guards keep the old card mute row and
+# the old document-only wording out.
+for fact in 'the kind of machine this slot is' \
+            'of all eleven kinds' \
+            'CHANGING TO <KIND> CLEARS N PATTERNS' \
+            '`CANCEL` and `CHANGE` sit underneath it' \
+            'It sits beside `DUPLICATE` on the bottom key' \
+            'patterns are carried verbatim' \
+            'audible step in the current bar becomes a note at its step' \
+            'owned song clips follow the same rule as the bank' \
+            'There is no inverse conversion from notes to steps' \
+            'The conversion never warns' \
+            'changed <name> to <KIND>' \
+            '`ACID 1` stays `ACID 1` after'; do
+  grep -qF -- "$fact" src/19-a-devices-card.md || { echo "page 19 lost the kind-change fact: $fact"; exit 1; }
+done
+for fact in 'The card has no mute key' 'mute is the strip cell'"'"'s `M` and the mixer strip'"'"'s `MUTE`'; do
+  grep -qF -- "$fact" src/19-a-devices-card.md || { echo "page 19 lost the card mute fact: $fact"; exit 1; }
+done
+for fact in '`TYPE` (the kind'"'"'s name, and the key that opens the list of all eleven kinds)' \
+            'There is no `MUTE` key on the card' \
+            '`DUPLICATE`, `REMOVE` beside it, and `CLOSE`' \
+            'the kind-change warning on a device card, above `CANCEL` and `CHANGE`'; do
+  grep -qF -- "$fact" src/20-reference.md || { echo "page 20 lost the card fact: $fact"; exit 1; }
+done
+grep -qF 'The device card has no mute key' src/24-the-mixer.md || {
+  echo "page 24 still ties the mixer strip mute to the device card"; exit 1;
+}
+gone 'and the same one the device card shows' "the guide says the device card shows the mute"
+gone '`MUTE OFF` / `MUTE ON`, `REMOVE`, `DUPLICATE`, `CLOSE`' "the reference gives the device card a mute row again"
+gone 'name, role, ports, channel, colour, mute and removal' "page 05 gives the device card a mute again"
 
 echo "guide: ok"
