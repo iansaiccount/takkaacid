@@ -2059,15 +2059,31 @@ impl SharedState {
     }
 
     /// A played note snapped to the song key while this device follows it; unchanged when `KEY` is off, the key is
-    /// `OFF`, or the kind has no song key. Clamped to MIDI's range after snapping.
+    /// `OFF`, or the kind has no song key. When the nearest in-key note falls outside MIDI's `0..=127`, the nearest
+    /// in-key note inside the range is chosen instead, so clamping at the edge never lands on an out-of-key note.
     pub fn snap_note(&self, midi: u8) -> u8 {
         if !self.force_key_active() {
             return midi;
         }
-        match self.song_key() {
-            Some(key) => key.snap_midi(i32::from(midi)).clamp(0, 127) as u8,
-            None => midi,
+        let Some(key) = self.song_key() else {
+            return midi;
+        };
+        let midi = i32::from(midi);
+        let snapped = key.snap_midi(midi);
+        if (0..=127).contains(&snapped) {
+            return snapped as u8;
         }
+        // The nearest in-key note lies past a MIDI edge (e.g. C below an E-major key's C# would snap to B at -1).
+        // Clamping that would land on an out-of-key endpoint, so walk outward for the nearest in-key note in range,
+        // preferring the lower note on a tie as `snap_midi` does.
+        for distance in 1..=127 {
+            for candidate in [midi - distance, midi + distance] {
+                if (0..=127).contains(&candidate) && key.contains(candidate) {
+                    return candidate as u8;
+                }
+            }
+        }
+        midi as u8
     }
 
     /// The notes this device's randomiser draws from: the song key's set while `KEY` is active, the device's own scale
@@ -2958,6 +2974,56 @@ mod tests {
             61,
             "one state's key does not move another"
         );
+    }
+
+    /// Snapping must stay inside MIDI's range without clamping to an out-of-key endpoint: E major's nearest note to
+    /// MIDI 0 (C) is B at -1, so the nearest in-key note inside the range (C# at 1) is chosen instead.
+    #[test]
+    fn snap_note_chooses_the_nearest_in_key_note_inside_midi_range() {
+        use crate::song_key::{KeyMode, SongKey};
+        use acid_core::pitch::Pitch;
+
+        let state = SharedState::new();
+        let e_major = SongKey {
+            root: Pitch::E,
+            mode: KeyMode::Major,
+        };
+        state.set_song_key(Some(e_major));
+        state.set_force_key(true);
+        assert_eq!(
+            state.snap_note(0),
+            1,
+            "E MAJ C snaps up to C# instead of clamping -1 to out-of-key C"
+        );
+        assert_eq!(
+            state.snap_note(127),
+            126,
+            "E MAJ G at the top edge snaps down to F#"
+        );
+
+        let d_minor = SongKey {
+            root: Pitch::D,
+            mode: KeyMode::Minor,
+        };
+        state.set_song_key(Some(d_minor));
+        assert_eq!(
+            state.snap_note(127),
+            127,
+            "D MIN G is in key at the top edge"
+        );
+
+        // Every key and every MIDI note lands on an in-key note inside the range.
+        for key in SongKey::ALL {
+            state.set_song_key(Some(key));
+            for midi in 0..=127u8 {
+                let snapped = state.snap_note(midi);
+                assert!(
+                    key.contains(i32::from(snapped)),
+                    "{} snapped MIDI {midi} to out-of-key {snapped}",
+                    key.label()
+                );
+            }
+        }
     }
 
     /// Only the scale-bearing kinds follow the song key: DRUMS map GM percussion notes and CHOPPER maps slice numbers,

@@ -268,10 +268,11 @@ While `KEY` is on **and** a song key is set, this device follows the song key:
   key or turning `KEY` off mid-note cannot strand it. `DRUMS` hits and `CHOPPER` slices are not pitched and are never
   snapped.
 - **The scale picker is replaced by `FORCE NOW`** in the same bottom-right cell of the `RANDOM` box. Turning `KEY` on
-  alone does not change the pattern in front of you; **`FORCE NOW`** snaps the pattern's notes into the song key now,
-  keeping each step's and note's timing, lengths, accents, slides, velocities and rests. It marks the session unsaved only
-  when a note actually moved, and disarms a pending `CLEAR` like `NOW` does. It is learnable as the device-scoped
-  `FORCE NOW` trigger.
+  alone does not change the pattern in front of you; **`FORCE NOW`** snaps every pitch in the pattern into the song key
+  now, keeping each step's and note's timing, lengths, accents, slides, velocities and rests. A rest's stored pitch snaps
+  too, so in a key whose notes differ from C even an all-rest bar can move; it marks the session unsaved only when a pitch
+  in the pattern moved, and disarms a pending `CLEAR` like `NOW` does. It is learnable as the device-scoped `FORCE NOW`
+  trigger.
 - **The piano roll marks in-key rows** on every roll face while a song key is set, whether or not that device's `KEY` is
   on: each row whose pitch class is in the key wears the accent ink on its gutter label and a small accent marker at the
   left edge of the gutter. The black-and-white row shading stays as it was, and a `CHOPPER`'s slice rows are never marked.

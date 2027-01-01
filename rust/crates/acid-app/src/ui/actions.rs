@@ -352,6 +352,57 @@ mod tests {
         }
     }
 
+    /// In a key that excludes C, an all-rest bar still moves: FORCE NOW snaps each in-bar rest's stored C pitch, so
+    /// the session is dirtied even though no note is switched on. The slots above the bar stay canonical.
+    #[test]
+    fn force_now_in_d_major_snaps_in_bar_rest_pitches_and_dirties() {
+        use crate::song_key::{KeyMode, SongKey};
+        use acid_core::pattern::Step;
+        use acid_core::pitch::Pitch;
+
+        let shared = SharedState::for_kind(DeviceKind::Acid);
+        let d_major = SongKey {
+            root: Pitch::D,
+            mode: KeyMode::Major,
+        };
+        shared.set_song_key(Some(d_major));
+        shared.set_force_key(true);
+        shared.set_pattern(Arc::new(Pattern::empty_in(Grid::Sixteenth)));
+        let mut state = PanelState {
+            pattern: shared.pattern(),
+            ..PanelState::default()
+        };
+        state.dirty = false;
+
+        assert!(
+            force_now(&mut state, &shared),
+            "an all-rest bar snaps its stored rest pitches in D major"
+        );
+        let snapped = shared.pattern();
+        assert_eq!(
+            snapped.steps[0].pitch,
+            Pitch::B,
+            "the in-bar rest's stored C snaps to B"
+        );
+        assert!(!snapped.steps[0].on, "the rest is still silent");
+        assert!(
+            snapped.steps[16..].iter().all(|step| *step == Step::rest()),
+            "the slots above the bar stay canonical rests"
+        );
+        assert_eq!(*state.pattern, *snapped, "the panel mirror follows");
+        assert!(
+            state.dirty,
+            "a pitch in the pattern moved, so FORCE NOW marks the session dirty"
+        );
+
+        state.dirty = false;
+        assert!(
+            !force_now(&mut state, &shared),
+            "a second press finds every pitch already in key"
+        );
+        assert!(!state.dirty, "a no-op snap does not dirty");
+    }
+
     #[test]
     fn chord_faces_roll_chords_in_poly_and_a_mono_line_in_mono() {
         let pattern = Pattern::empty_in(Grid::Sixteenth);

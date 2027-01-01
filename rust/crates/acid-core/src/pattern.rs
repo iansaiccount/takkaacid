@@ -499,8 +499,9 @@ impl Pattern {
     }
 
     /// Every step's and every note's pitch replaced by `map` applied to its MIDI note, keeping every other field and
-    /// spelling the result canonically. A rest's stored pitch is mapped too, so re-enabling it restores a note in the
-    /// mapped set.
+    /// spelling the result canonically. An in-bar rest's stored pitch is mapped too, so re-enabling it restores a note
+    /// in the mapped set. A canonical rest above the bar is silence rather than a held note, so it stays `Step::rest()`;
+    /// mapping it would make `Serialize` write a spurious `held` array for a silent pattern.
     pub fn mapped_pitches(self, map: impl Fn(i32) -> i32) -> Self {
         let map_step = |step: Step| {
             let (pitch, octave_offset) =
@@ -520,8 +521,16 @@ impl Pattern {
                 ..note
             }
         };
+        let len = self.len();
         Self {
-            steps: self.steps.map(map_step),
+            steps: std::array::from_fn(|index| {
+                let step = self.steps[index];
+                if index >= len && step == Step::rest() {
+                    step
+                } else {
+                    map_step(step)
+                }
+            }),
             notes: self.notes.map(|slot| slot.map(map_note)),
             ..self
         }

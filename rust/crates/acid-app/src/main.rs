@@ -4872,6 +4872,49 @@ mod tests {
         assert!(panel.clear_armed_at.is_some());
     }
 
+    /// In D major even an all-rest bar moves, because each in-bar rest's stored C pitch snaps to B and marks the session
+    /// unsaved; the slots above the bar stay canonical so a silent pattern still serialises without `held`.
+    #[test]
+    fn force_now_in_d_major_snaps_rest_pitches_and_dirties_from_the_drain() {
+        use acid_app::device::Rack;
+        use acid_app::song_key::{KeyMode, SongKey};
+        use acid_core::pattern::{Grid, Pattern, Step};
+        use acid_core::pitch::Pitch;
+
+        let mut rack = Rack::from_saved(&acid_app::persist::SavedState::default());
+        let d_major = SongKey {
+            root: Pitch::D,
+            mode: KeyMode::Major,
+        };
+        rack.set_song_key(Some(d_major));
+        let empty = Pattern::empty_in(Grid::Sixteenth);
+        rack.devices()[0].state.set_pattern(Arc::new(empty));
+        let mut panel = acid_app::ui::PanelState {
+            pattern: rack.devices()[0].state.pattern(),
+            ..Default::default()
+        };
+        panel.dirty = false;
+
+        super::apply_force_now(&mut rack, &mut panel, 0);
+
+        let snapped = rack.devices()[0].state.pattern();
+        assert_eq!(
+            snapped.steps[0].pitch,
+            Pitch::B,
+            "the in-bar rest's stored C snaps to B"
+        );
+        assert!(!snapped.steps[0].on, "the rest is still silent");
+        assert!(
+            snapped.steps[16..].iter().all(|step| *step == Step::rest()),
+            "the slots above the bar stay canonical rests"
+        );
+        assert_eq!(*panel.pattern, *snapped, "the face mirror follows");
+        assert!(
+            panel.dirty,
+            "a moved pitch marks the session unsaved from the learned trigger too"
+        );
+    }
+
     #[test]
     fn mirror_pattern_touches_the_face_only_when_the_device_is_selected() {
         use acid_app::ui::PanelState;

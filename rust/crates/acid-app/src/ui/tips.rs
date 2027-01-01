@@ -173,10 +173,9 @@ catalogue! {
     /// The top band's `KEY` picker: `OFF` or one of the twenty-four `ROOT MODE` keys. Not learnable: no
     /// `PerformanceTarget` reaches it.
     SongKey => Tip { title: "SONG KEY", what: "The song's key: OFF, or one of 24 Major/Minor keys rooted on C through B. A set key highlights its notes in the piano roll and is available to the RANDOM box's KEY toggle.", shortcut: None },
-    /// The RANDOM box's `KEY` toggle: whether this machine follows the song key.
-    RandomKey => Tip { title: "KEY", what: "Turns this machine's KEY follow on: while the song key is set and KEY is on, NOW and REPEAT RANDOM roll in the song key, played notes follow it, and the SCALE picker is replaced by FORCE NOW.", shortcut: None },
-    /// The RANDOM box's `FORCE NOW` key, which stands in for the scale picker while KEY is on.
-    ForceNow => Tip { title: "FORCE NOW", what: "Snaps the current pattern's notes into the song key now, keeping timing, lengths, accents, slides and rests. The pattern is untouched until you click.", shortcut: None },
+    /// The RANDOM box's `FORCE NOW` key, which stands in for the scale picker while KEY is on. The live tooltip uses
+    /// this wording for every scale-bearing face and overrides it only on DRUMS/CHOPPER, which have no KEY toggle.
+    ForceNow => Tip { title: "FORCE NOW", what: "Snaps every pitch in the current pattern to the nearest note in the song key, keeping timing, lengths, accents, slides, velocities and rests; the pattern is untouched until you click.", shortcut: None },
     /// The BPM readout.
     Tempo => Tip { title: "TEMPO", what: "How fast the sequencer runs, in BPM. Click it while LEARN is picking to teach a controller.", shortcut: Some("shift+up / down arrow: one BPM faster or slower") },
     Pattern => Tip { title: "PATTERN", what: "Which pattern is playing, bank and slot. Click it while LEARN is picking to teach a controller; the swap waits for the bar.", shortcut: Some("shift + left / right arrow: the previous or next pattern, at once") },
@@ -791,26 +790,21 @@ pub fn force_key_tip(active: bool, key_available: bool) -> Tip {
     }
 }
 
-/// The `FORCE NOW` key's words for `kind`: what it snaps on that face.
+/// The `FORCE NOW` key's words for `kind`: the catalogue's one sentence on every face that has a song key, and a
+/// refusal on the two faces whose hits/slices are not pitched.
 pub fn force_now_tip(kind: DeviceKind) -> Tip {
-    let what = match kind.roll_face() {
-        RollFace::Steps => {
-            "Snap every note in this pattern to the nearest note in the song key, keeping timing, lengths, accents, slides and rests. The pattern is untouched until you click."
-        }
-        RollFace::Chords => {
-            "Snap every note in this chord progression to the nearest note in the song key, keeping timing, lengths, accents, slides and velocities. The pattern is untouched until you click."
-        }
-        RollFace::Slices => {
-            "The CHOPPER has no KEY toggle: its slices are not pitched, so there is nothing to snap to the song key."
-        }
-        RollFace::Hits => {
-            "The DRUM machine has no KEY toggle: its hits are not pitched, so there is nothing to snap to the song key."
-        }
-    };
-    Tip {
-        title: "FORCE NOW",
-        what,
-        shortcut: None,
+    match kind.roll_face() {
+        RollFace::Steps | RollFace::Chords => Control::ForceNow.tip(),
+        RollFace::Slices => Tip {
+            title: "FORCE NOW",
+            what: "The CHOPPER has no KEY toggle: its slices are not pitched, so there is nothing to snap to the song key.",
+            shortcut: None,
+        },
+        RollFace::Hits => Tip {
+            title: "FORCE NOW",
+            what: "The DRUM machine has no KEY toggle: its hits are not pitched, so there is nothing to snap to the song key.",
+            shortcut: None,
+        },
     }
 }
 
@@ -1987,7 +1981,6 @@ mod tests {
             Control::Density.tip().title,
             Control::Scale.tip().title,
             Control::RepeatRandom.tip().title,
-            Control::RandomKey.tip().title,
             Control::ForceNow.tip().title,
             poly_mode.title,
             mono_mode.title,
@@ -1996,7 +1989,7 @@ mod tests {
         titles.dedup();
         assert_eq!(
             titles.len(),
-            8,
+            7,
             "the RANDOM box's tooltip titles are distinct: {titles:?}"
         );
 
@@ -2010,23 +2003,29 @@ mod tests {
     fn the_key_and_force_now_tips_follow_the_song_key() {
         use crate::device::DeviceKind;
 
-        assert_eq!(Control::RandomKey.tip().title, "KEY");
-        assert_eq!(Control::ForceNow.tip().title, "FORCE NOW");
-        for control in [Control::RandomKey, Control::ForceNow] {
-            let tip = control.tip();
-            assert!(tip.title.is_ascii(), "{control:?} title is ASCII");
-            assert!(tip.what.is_ascii(), "{control:?} text is ASCII");
+        let force_now = Control::ForceNow.tip();
+        assert_eq!(force_now.title, "FORCE NOW");
+        assert!(force_now.title.is_ascii() && force_now.what.is_ascii());
+        assert!(
+            force_now.what.split_whitespace().count() >= 3,
+            "FORCE NOW says too little: {}",
+            force_now.what
+        );
+        for word in [
+            "timing",
+            "lengths",
+            "accents",
+            "slides",
+            "velocities",
+            "rests",
+            "song key",
+        ] {
             assert!(
-                tip.what.split_whitespace().count() >= 3,
-                "{control:?} says too little: {}",
-                tip.what
+                force_now.what.contains(word),
+                "FORCE NOW omits {word}: {}",
+                force_now.what
             );
         }
-        assert!(
-            Control::RandomKey.tip().what.contains("FORCE NOW"),
-            "KEY's tip names the key it reveals: {}",
-            Control::RandomKey.tip().what
-        );
 
         let unavailable = force_key_tip(false, false);
         assert_eq!(unavailable.title, "KEY");
@@ -2062,32 +2061,17 @@ mod tests {
                 tip.what.split_whitespace().count() >= 3,
                 "{kind:?}: {tip:?}"
             );
-        }
-        for kind in [DeviceKind::Acid, DeviceKind::Sampler] {
-            let tip = force_now_tip(kind);
-            assert!(
-                tip.what.contains("Snap") && tip.what.contains("song key"),
-                "{kind:?}: {tip:?}"
-            );
-        }
-        for kind in [
-            DeviceKind::PolySampler,
-            DeviceKind::Fm,
-            DeviceKind::Junior,
-            DeviceKind::Texzy,
-            DeviceKind::Ceazy,
-            DeviceKind::Corgy,
-            DeviceKind::RePlayer,
-        ] {
-            let tip = force_now_tip(kind);
-            assert!(
-                tip.what.contains("chord progression") && tip.what.contains("song key"),
-                "{kind:?}: {tip:?}"
-            );
-        }
-        for kind in [DeviceKind::Drums, DeviceKind::Chopper] {
-            let tip = force_now_tip(kind);
-            assert!(tip.what.contains("no KEY"), "{kind:?}: {tip:?}");
+            if kind.has_song_key() {
+                assert_eq!(
+                    tip, force_now,
+                    "{kind:?}: every scale-bearing face shares the one FORCE NOW sentence"
+                );
+            } else {
+                assert!(
+                    tip.what.contains("no KEY"),
+                    "{kind:?}: the refusal names the missing KEY toggle: {tip:?}"
+                );
+            }
         }
 
         for kind in DeviceKind::ALL {

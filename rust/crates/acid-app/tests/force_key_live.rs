@@ -349,3 +349,98 @@ fn chopper_slices_are_not_snapped() {
         .expect("the keyboard slice note lands on column 1");
     assert_eq!(note.midi(), 37, "keyboard D writes slice 1, not slice 0");
 }
+
+/// A locked keyboard chain maps each device by its own `KEY` flag: the device with KEY on plays the snapped note and
+/// the device with KEY off plays the raw one, and releasing the raw key clears both origins.
+#[test]
+fn a_locked_keyboard_chain_maps_each_device_by_its_own_key_flag() {
+    use acid_app::device::Scheme;
+    use acid_app::song::SongRuntime;
+    use acid_app::state::AtomicF32;
+    use acid_app::state::SharedState;
+    use acid_app::ui::PanelState;
+    use acid_app::ui::strip::StripCell;
+
+    let song = SongRuntime::new();
+    let tempo = Arc::new(AtomicF32::new(130.0));
+    let first =
+        SharedState::with_tempo_song_for(DeviceKind::Acid, Arc::clone(&tempo), Arc::clone(&song));
+    let second = SharedState::with_tempo_song_for(DeviceKind::Acid, Arc::clone(&tempo), song);
+    first.set_song_key(Some(c_major()));
+    first.set_force_key(true);
+    assert!(first.force_key_active(), "the first device follows the key");
+    assert!(
+        !second.force_key_active(),
+        "the second device has its own KEY toggle off"
+    );
+
+    let cell = |number: usize| StripCell {
+        name: format!("ACID {number}"),
+        kind: DeviceKind::Acid,
+        number,
+        scheme: Scheme::Black,
+        running: false,
+        muted: false,
+        key_locked: true,
+        auto_locked: false,
+    };
+    let mut panel = PanelState {
+        strip: acid_app::ui::strip::Strip {
+            cells: vec![cell(1), cell(2)],
+            selected: 0,
+        },
+        states: vec![Arc::clone(&first), Arc::clone(&second)],
+        ..PanelState::default()
+    };
+    panel.performance.set_keyboard_locks(vec![1, 2]);
+
+    let ctx = Context::default();
+    run_on(&ctx, &mut panel, &first, vec![]);
+    run_on(
+        &ctx,
+        &mut panel,
+        &first,
+        vec![key_press(Key::W, Modifiers::default())],
+    );
+    assert_eq!(
+        first.notes.last(),
+        Some(33),
+        "KEY on: W (C#) plays the snapped C"
+    );
+    assert_eq!(second.notes.last(), Some(34), "KEY off: W plays the raw C#");
+    let event = first
+        .record_events
+        .pop()
+        .expect("the KEY-on device records its press");
+    assert_eq!((event.note, event.on), (33, true));
+    let event = second
+        .record_events
+        .pop()
+        .expect("the KEY-off device records its press");
+    assert_eq!((event.note, event.on), (34, true));
+
+    run_on(
+        &ctx,
+        &mut panel,
+        &first,
+        vec![key_release(Key::W, Modifiers::default())],
+    );
+    assert!(
+        first.notes.is_empty(),
+        "the raw W release clears the snapped note by its origin"
+    );
+    assert!(
+        second.notes.is_empty(),
+        "the raw W release clears the unsnapped note too"
+    );
+    let event = first
+        .record_events
+        .pop()
+        .expect("the KEY-on device records its release");
+    assert_eq!((event.note, event.on), (33, false));
+    let event = second
+        .record_events
+        .pop()
+        .expect("the KEY-off device records its release");
+    assert_eq!((event.note, event.on), (34, false));
+}

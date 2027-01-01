@@ -374,7 +374,7 @@ fn draw_force_key(
     } else {
         boxed::paint_key_disabled(ui.painter(), rect, "KEY", s, p);
     }
-    if response.hovered() {
+    if response.hovered() && (key_available || learning) {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
     learn::hover_tip(

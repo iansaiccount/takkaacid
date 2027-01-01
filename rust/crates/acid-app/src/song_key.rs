@@ -388,4 +388,48 @@ mod tests {
         assert_eq!(after[2].pitch, Pitch::A, "A# snaps to A");
         assert_eq!(after[2].midi(), 45);
     }
+
+    /// Snapping a silent bar in a key that excludes C must leave the slots above the bar canonical rests: mapping
+    /// their stored C pitch would make `Serialize` write a spurious `held` array for a pattern with no held notes.
+    #[test]
+    fn snap_pattern_in_d_major_keeps_trailing_rests_canonical_and_serializes_without_held() {
+        use acid_core::pattern::{Grid, Pattern, Step};
+
+        let d_major = SongKey {
+            root: Pitch::D,
+            mode: KeyMode::Major,
+        };
+        let snapped = snap_pattern(Pattern::empty_in(Grid::Sixteenth), d_major);
+        assert_eq!(
+            snapped.steps[0].pitch,
+            Pitch::B,
+            "an in-bar rest's stored C snaps down to B in D major"
+        );
+        assert!(!snapped.steps[0].on, "the rest stays silent");
+        assert!(
+            snapped.steps[16..].iter().all(|step| *step == Step::rest()),
+            "the slots above the bar stay canonical rests"
+        );
+        let json = serde_json::to_string(&snapped).expect("the pattern serialises");
+        assert!(
+            !json.contains("\"held\""),
+            "a silent snapped pattern writes no held array: {json}"
+        );
+
+        // A non-canonical slot above the bar is held, so it still maps and still writes `held`.
+        let mut held = Pattern::empty_in(Grid::Sixteenth);
+        held.steps[20] = Step::note(Pitch::C, 3);
+        let snapped_held = snap_pattern(held, d_major);
+        assert_eq!(
+            snapped_held.steps[20].pitch,
+            Pitch::B,
+            "a held C above the bar snaps to B in D major"
+        );
+        assert_eq!(snapped_held.steps[20].midi(), 47);
+        let json = serde_json::to_string(&snapped_held).expect("the pattern serialises");
+        assert!(
+            json.contains("\"held\""),
+            "the held step is still written: {json}"
+        );
+    }
 }
