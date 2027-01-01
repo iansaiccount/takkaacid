@@ -338,4 +338,27 @@ site and test that passes the old signatures.
     instead of every frame, which is what lets the player scroll away from it.
   - Decision: `lane_rect` keeps its existing signature (`tracks_rect(..., max: false)`) and the lane/clip loop is
     skipped entirely while maximised, so no covered lane/clip is painted or interactive.
-  - Tasks 3–4 remain.
+  - Tasks 3–4 remained.
+- [x] **Task 3 — Guide wording, pinned facts and pictures.** Done and committed on
+  `phase-78-automation-recording-and-lanes`.
+  - `docs/guide/src/30-song-and-timeline.md`: separated the strip's `KEY LOCK` / `AUTO LOCK` performance routing chains
+    from the timeline lane's note/automation record arms; described the record-arm and `RACK` `AUTO` takeover rule while
+    a recording pass is recording the target, the refusal outside recording, and that it applies to song lanes and clip
+    envelopes alike; described the wheel-scrolled automation and clip-envelope lane lists with the overflow-only
+    scrollbar thumb, selected-lane visibility, absolute-index row clicks and that the wheel never moves the bar window;
+    described `MAX` (left of `DEL PT`, lit while maximised, raising the strip over the device lanes to about fifteen rows
+    and a full-height curve editor, restoring on a second press or editor close).
+  - `docs/guide/src/20-reference.md`: added the `On the timeline's automation and clip-envelope strip` gesture table
+    carrying the same facts, the lock-vs-record-arm distinction and the takeover rule, and named `MAX` with the
+    timeline's strip keys.
+  - `docs/guide/src/15-keyboard.md`: unchanged — no shortcut or key wording changed in this task.
+  - `docs/guide/check.sh`: added phase 78 positive pins for the takeover, scroll, scrollbar thumb, `MAX` and lock-vs-arm
+    wording, and gone guards for the unqualified `a dial the song is driving refuses the hand` sentence and the retired
+    `windows around the selected lane` claim.
+  - Pictures: inspected `docs/guide/src/img/README.md` and `song.png` (the only picture the changed pages reference).
+    `song.png` shows the timeline view with the automation/clip-envelope strip closed, so the new `MAX` header key is not
+    visible, and its lane arm icons and layout are unchanged; no existing picture visibly contradicts the new behaviour,
+    so nothing was retaken and no app or Xvfb was launched.
+  - Gate: `./docs/guide/check.sh` — green (`guide: ok`). No code files changed, so the cargo gates were not rerun (per the
+    task brief and AGENTS.md's documentation-only rule).
+  - Task 4 remains.

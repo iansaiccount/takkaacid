@@ -1824,4 +1824,30 @@ grep -qF 'The device card has no mute key' src/24-the-mixer.md || {
 gone '`MUTE OFF` / `MUTE ON`, `REMOVE`, `DUPLICATE`, `CLOSE`' "the reference gives the device card a mute row again"
 gone 'name, role, ports, channel, colour, mute and removal' "page 05 gives the device card a mute again"
 
+# Phase 78: automation takeover while a recording pass captures a control, wheel-scrolled automation/clip-envelope lane
+# lists with a scrollbar thumb, the MAX strip toggle, and the record-arm vs KEY LOCK/AUTO LOCK distinction. Positive pins
+# read the flattened book; the gone guard keeps the unqualified refusal sentence and the old window-around-selection claim
+# out.
+for fact in \
+  'record arms' \
+  'performance routing chains' \
+  '`KEY LOCK` and `AUTO LOCK` keys' \
+  '`MAX`' \
+  'left of `DEL PT`' \
+  'raises the strip over the device lanes' \
+  'lit while maximised' \
+  'scrollbar thumb' \
+  'wheel over the list' \
+  'the hand takes over' \
+  'driven control refuses the hand and returns to the lane' \
+  'recording pass is recording' \
+  'about fifteen rows' \
+  'song lanes and clip envelopes alike' \
+  'absolute index' \
+  'restore the normal strip'; do
+  grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
+done
+gone 'a dial the song is driving refuses the hand' "the guide gives the unqualified refusal sentence again"
+gone 'windows around the selected lane' "the guide says the lane list windows around the selected lane again"
+
 echo "guide: ok"
