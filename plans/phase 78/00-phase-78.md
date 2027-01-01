@@ -1,0 +1,11 @@
+# Phase 78 — Automation recording and the lane editor
+
+Phase 78 fixes recording over automation that a loaded song already drives (the dial refused the hand and snapped
+back even during an armed recording pass) and makes the timeline automation/clip-envelope editor usable: the lane
+list scrolls to every lane with a scrollbar thumb, and a `MAX` key raises the strip over the device lanes for a tall
+curve editor. The guide explains the takeover and separates `KEY LOCK`/`AUTO LOCK` from the lane record arms.
+
+The approved design is in
+[`docs/superpowers/specs/2027-01-01-automation-recording-and-lanes-design.md`](../../docs/superpowers/specs/2027-01-01-automation-recording-and-lanes-design.md).
+
+Take [`01-automation-recording-and-lanes.md`](01-automation-recording-and-lanes.md) next.
