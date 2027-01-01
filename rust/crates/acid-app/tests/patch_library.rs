@@ -275,6 +275,35 @@ fn a_root_edit_can_create_and_clear_a_shared_root_warning() {
     assert_eq!(root_warning_notice(&cleared), None);
 }
 
+/// Draft root edits and detections report root warnings on their returned compiled patch.
+#[test]
+fn draft_root_edits_and_detections_report_root_warnings() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let low = a_wav_file(root.path(), "low.wav", 220.0);
+    let second = a_wav_file(root.path(), "second.wav", 220.0);
+    import_sample(&low, &patches, RATE, launch()).expect("a first import");
+    add_zone(&second, &patches, "LOW", RATE).expect("a second same-root file");
+    set_zone_root(&patches, "LOW", 1, 440.0, RATE).expect("a clean distinct root");
+
+    let (mut draft, _) = open_draft(&patches, "LOW", RATE).expect("a draft opens");
+    let shared = draft_set_zone_root(&mut draft, 1, 220.0, RATE).expect("a duplicate root");
+    assert_eq!(
+        root_warning_notice(&shared).as_deref(),
+        Some("warning: ZONE 2 ROOT A3 SHARED WITH ZONE 1")
+    );
+    let cleared = draft_set_zone_root(&mut draft, 1, 440.0, RATE).expect("the root moves back");
+    assert_eq!(root_warning_notice(&cleared), None);
+
+    let detected = draft_detect_zone_root(&mut draft, 1, RATE).expect("a detection");
+    assert!(detected.root_hz.is_some(), "the 220 Hz file detects a root");
+    assert_eq!(
+        root_warning_notice(&detected.patch).as_deref(),
+        Some("warning: ZONE 2 ROOT A3 SHARED WITH ZONE 1"),
+        "a detection that creates a duplicate root reports the warning on its returned patch"
+    );
+}
+
 #[test]
 fn an_import_never_overwrites() {
     let root = tempfile::tempdir().expect("a scratch directory");

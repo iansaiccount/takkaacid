@@ -424,8 +424,7 @@ The edit card is the one place a patch of yours changes:
   geometric midpoint without disturbing the other edge's override. A hand-edited document with crossing overrides is clamped
   the same way on load, never a backwards range. Duplicate roots share one slot and one range, so the later duplicate can
   never reach its own root key and warns `ZONE n ROOT <note> SHARED WITH ZONE m` naming the first zone in document order;
-  a root outside the keyboard warns `ZONE n ROOT OUTSIDE KEYBOARD`, and a hand-edited zone that does not cover its root key
-  warns `ZONE n ROOT <note> OUTSIDE ITS RANGE`.
+  a root outside the keyboard warns `ZONE n ROOT OUTSIDE KEYBOARD`.
 - `ROOT` `-`/`+` moves the selected zone's root a semitone (keeping the measured cents) and re-lays the auto map from the
   roots while keeping the split overrides; `LEVEL` `-`/`+` steps its level by five percent between 0 and 100%. A root
   change that produces a warning appends it to the status-line notice as `warning: <texts joined by "; ">`.

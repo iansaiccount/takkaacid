@@ -837,7 +837,7 @@ fn every_root_falls_inside_its_own_zone() {
     let roots = [32.23, 261.63, 1046.50];
     let ranges = lay_out(&roots);
     for (root, (low, high)) in roots.iter().zip(&ranges) {
-        let note = root_key(*root);
+        let note = (69.0 + 12.0 * (*root / 440.0).log2()).round() as u8;
         assert!(
             *low <= note && note <= *high,
             "{root} Hz is note {note}, outside its own zone {low}..={high}"

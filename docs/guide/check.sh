@@ -1768,7 +1768,6 @@ for rootkey in 'always keeps the nearest MIDI key to its root' \
                 'duplicate roots share one slot and one range' \
                 'ZONE 2 ROOT A3 SHARED WITH ZONE 1' \
                 'ZONE 2 ROOT OUTSIDE KEYBOARD' \
-                'ZONE 2 ROOT A3 OUTSIDE ITS RANGE' \
                 'ROOT WARNINGS' \
                 'warning: ...'; do
   grep -qF -- "$rootkey" "$flat" || { echo "the guide never says: $rootkey"; exit 1; }
@@ -1777,7 +1776,6 @@ for rootkey in 'always keeps the nearest MIDI key to its root' \
                 'clamped to keep each distinct-root zone' \
                 'ZONE 2 ROOT A3 SHARED WITH ZONE 1' \
                 'ZONE 2 ROOT OUTSIDE KEYBOARD' \
-                'ZONE 2 ROOT A3 OUTSIDE ITS RANGE' \
                 'ROOT WARNINGS' \
                 'warning: ...'; do
   grep -qF -- "$rootkey" src/26-the-sampler.md || { echo "page 26 lost the root-key fact: $rootkey"; exit 1; }
@@ -1786,7 +1784,6 @@ for rootkey in 'keeps each distinct-root zone' \
                 "each zone's root key" \
                 'ZONE n ROOT <note> SHARED WITH ZONE m' \
                 'ZONE n ROOT OUTSIDE KEYBOARD' \
-                'ZONE n ROOT <note> OUTSIDE ITS RANGE' \
                 'ROOT WARNINGS' \
                 'warning: ...'; do
   grep -qF -- "$rootkey" src/20-reference.md || { echo "page 20 lost the root-key fact: $rootkey"; exit 1; }

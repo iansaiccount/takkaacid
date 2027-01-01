@@ -205,9 +205,10 @@ impl Patch {
     /// Every zone whose root key cannot play it, in document order.
     ///
     /// A root outside the keyboard warns [`RootKeyWarning::OutsideKeyboard`]; a zone whose range does not cover its own
-    /// clamped root key warns [`RootKeyWarning::NotInRange`]; a zone later in the map than the first zone covering the
-    /// same root key warns [`RootKeyWarning::Shared`], naming that first zone. Distinct roots in a well-formed map yield
-    /// no warnings.
+    /// clamped root key warns [`RootKeyWarning::NotInRange`]; a zone later in document order than the first zone covering
+    /// its clamped root key warns [`RootKeyWarning::Shared`], naming that first zone (duplicate roots share a slot and
+    /// range; a hand-built overlapping map is reported the same way). Distinct roots in a well-formed map yield no
+    /// warnings.
     pub fn root_key_warnings(&self) -> Vec<ZoneRootWarning> {
         let mut warnings = Vec::new();
         for (zone_index, zone) in self.zones.iter().enumerate() {
@@ -247,7 +248,7 @@ pub enum RootKeyWarning {
     OutsideKeyboard { note: i32 },
     /// The zone's own key range does not contain its clamped root key.
     NotInRange { key: u8 },
-    /// An earlier zone covers the same root key first, so this zone never plays it.
+    /// An earlier zone in document order covers this root key first, so this zone never plays it.
     Shared { key: u8, first_zone: usize },
 }
 
