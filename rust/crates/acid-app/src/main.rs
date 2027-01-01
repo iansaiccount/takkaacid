@@ -2590,7 +2590,14 @@ impl TakkaApp {
         ) {
             Ok(detected) => {
                 let root_hz = detected.root_hz;
+                let mut words = acid_app::patch_library::detect_notice(usize::from(zone), root_hz);
                 if root_hz.is_some() {
+                    if let Some(warning) =
+                        acid_app::patch_library::root_warning_notice(&detected.patch)
+                    {
+                        words.push_str("; ");
+                        words.push_str(&warning);
+                    }
                     if let Some(device) = self
                         .rack
                         .devices()
@@ -2602,10 +2609,7 @@ impl TakkaApp {
                     let name = slot.draft.document.name.clone();
                     mirror_draft_card(&mut self.panel.sampler_edit, &name, slot.draft.dirty);
                 }
-                self.notice(acid_app::patch_library::detect_notice(
-                    usize::from(zone),
-                    root_hz,
-                ));
+                self.notice(words);
             }
             Err(error) => {
                 if let Some(card) = self.panel.sampler_edit.as_mut() {
@@ -2648,6 +2652,7 @@ impl TakkaApp {
         }
         match edit(&mut slot.draft, rate) {
             Ok(patch) => {
+                let warning = acid_app::patch_library::root_warning_notice(&patch);
                 if let Some(device) = self
                     .rack
                     .devices()
@@ -2658,7 +2663,12 @@ impl TakkaApp {
                 }
                 let name = slot.draft.document.name.clone();
                 mirror_draft_card(&mut self.panel.sampler_edit, &name, slot.draft.dirty);
-                self.notice(format!("{verb} ZONE {}", usize::from(zone) + 1));
+                let mut words = format!("{verb} ZONE {}", usize::from(zone) + 1);
+                if let Some(warning) = warning {
+                    words.push_str("; ");
+                    words.push_str(&warning);
+                }
+                self.notice(words);
             }
             Err(error) => {
                 if let Some(card) = self.panel.sampler_edit.as_mut() {

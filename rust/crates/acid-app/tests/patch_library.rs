@@ -9,13 +9,14 @@ use acid_app::patch_library::{
     add_zone, delete_patch, detect_notice, draft_detect_zone_root, draft_discard,
     draft_normalise_zone, draft_original, draft_patch, draft_remove_zone, draft_rename,
     draft_set_region, draft_set_zone_level, draft_set_zone_range, draft_set_zone_root,
-    draft_stage_zone, ensure_patch, free_patch_name, import_sample, kind_dir, list_all_patches,
-    list_patches, load_patch, migrate_legacy_patches, name_from_stem, open_draft,
+    draft_stage_zone, ensure_patch, free_patch_name, import_notice, import_sample, kind_dir,
+    list_all_patches, list_patches, load_patch, migrate_legacy_patches, name_from_stem, open_draft,
     open_factory_draft, preview_sample_for_kind, remove_zone, rename_patch, resolve_for_kind,
-    save_draft, set_region, set_zone_level, set_zone_range, set_zone_root,
+    root_warning_notice, root_warning_text, save_draft, set_region, set_zone_level, set_zone_range,
+    set_zone_root,
 };
 use acid_app::wav;
-use acid_core::sampler::{Loop, Region, Tone};
+use acid_core::sampler::{Loop, Region, RootKeyWarning, Tone};
 use acid_core::sequencer::Performer;
 use acid_core::voice::Voice;
 
@@ -190,6 +191,88 @@ fn a_second_import_appends_and_re_lays_the_map() {
         "the split should be near 440 Hz, got key {}",
         zones[0].key_high
     );
+}
+
+/// The warning words use one-based zone numbers and the note name at the warning's MIDI key, in the card's
+/// uppercase.
+#[test]
+fn root_warning_text_names_the_zone_and_note_in_the_cards_words() {
+    assert_eq!(
+        root_warning_text(
+            1,
+            &RootKeyWarning::Shared {
+                key: 69,
+                first_zone: 0,
+            }
+        ),
+        "ZONE 2 ROOT A4 SHARED WITH ZONE 1"
+    );
+    assert_eq!(
+        root_warning_text(0, &RootKeyWarning::NotInRange { key: 45 }),
+        "ZONE 1 ROOT A2 OUTSIDE ITS RANGE"
+    );
+    assert_eq!(
+        root_warning_text(3, &RootKeyWarning::OutsideKeyboard { note: 130 }),
+        "ZONE 4 ROOT OUTSIDE KEYBOARD"
+    );
+}
+
+/// A unique-root import notice carries no warning suffix; a duplicate root appends the shared-root warning naming
+/// the earlier zone.
+#[test]
+fn import_notices_carry_root_warnings_only_when_the_map_warns() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let low = a_wav_file(root.path(), "low.wav", 220.0);
+    let high = a_wav_file(root.path(), "high.wav", 880.0);
+    import_sample(&low, &patches, RATE, launch()).expect("a first import");
+    let unique = add_zone(&high, &patches, "LOW", RATE).expect("a distinct root");
+    assert_eq!(root_warning_notice(&unique.patch), None);
+    assert_eq!(
+        import_notice(&unique, true),
+        "ADDED TO LOW - 2 ZONES, ROOTED A5, LOOPED"
+    );
+
+    let first = a_wav_file(root.path(), "dup.wav", 440.0);
+    let second = a_wav_file(root.path(), "dup2.wav", 440.0);
+    import_sample(&first, &patches, RATE, launch()).expect("a first duplicate import");
+    let duplicate = add_zone(&second, &patches, "DUP", RATE).expect("the same root again");
+    assert_eq!(
+        root_warning_notice(&duplicate.patch).as_deref(),
+        Some("warning: ZONE 2 ROOT A4 SHARED WITH ZONE 1")
+    );
+    assert_eq!(
+        import_notice(&duplicate, true),
+        "ADDED TO DUP - 2 ZONES, ROOTED A4, LOOPED; warning: ZONE 2 ROOT A4 SHARED WITH ZONE 1"
+    );
+}
+
+/// A root edit that makes two zones share a note produces the shared-root warning, and moving the root back clears it.
+#[test]
+fn a_root_edit_can_create_and_clear_a_shared_root_warning() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let low = a_wav_file(root.path(), "low.wav", 220.0);
+    let high = a_wav_file(root.path(), "high.wav", 880.0);
+    import_sample(&low, &patches, RATE, launch()).expect("a first import");
+    add_zone(&high, &patches, "LOW", RATE).expect("a second file");
+    assert_eq!(
+        root_warning_notice(
+            &load_patch(&patches, "LOW", RATE)
+                .expect("the auto map")
+                .patch
+        ),
+        None,
+        "distinct roots start clean"
+    );
+
+    let shared = set_zone_root(&patches, "LOW", 1, 220.0, RATE).expect("a duplicate root");
+    assert_eq!(
+        root_warning_notice(&shared).as_deref(),
+        Some("warning: ZONE 2 ROOT A3 SHARED WITH ZONE 1")
+    );
+    let cleared = set_zone_root(&patches, "LOW", 1, 880.0, RATE).expect("the root moves back");
+    assert_eq!(root_warning_notice(&cleared), None);
 }
 
 #[test]

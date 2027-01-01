@@ -10,7 +10,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use acid_core::pitch::midi_to_hz;
-use acid_core::sampler::{Loop, Patch, Region, Tone, Zone, lay_out_with_overrides, pitch_slots};
+use acid_core::sampler::{
+    Loop, Patch, Region, RootKeyWarning, Tone, Zone, lay_out_with_overrides, pitch_slots,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::device::DeviceKind;
@@ -212,11 +214,47 @@ pub fn import_notice(imported: &ImportedPatch, into: bool) -> String {
     } else {
         "ONE SHOT"
     };
-    format!(
+    let words = format!(
         "{} {} - {zones} ZONES, ROOTED {root}, {tail}",
         if into { "ADDED TO" } else { "IMPORTED" },
         imported.name
-    )
+    );
+    match root_warning_notice(&imported.patch) {
+        Some(warning) => format!("{words}; {warning}"),
+        None => words,
+    }
+}
+
+/// The words for one zone's root-key problem, in the card's uppercase: one-based zone numbers and the note name from
+/// `pitch::note_name`.
+pub fn root_warning_text(zone: usize, warning: &RootKeyWarning) -> String {
+    let number = zone + 1;
+    match warning {
+        RootKeyWarning::Shared { key, first_zone } => format!(
+            "ZONE {number} ROOT {} SHARED WITH ZONE {}",
+            pitch::note_name(midi_to_hz(f32::from(*key))),
+            first_zone + 1
+        ),
+        RootKeyWarning::NotInRange { key } => format!(
+            "ZONE {number} ROOT {} OUTSIDE ITS RANGE",
+            pitch::note_name(midi_to_hz(f32::from(*key)))
+        ),
+        RootKeyWarning::OutsideKeyboard { .. } => format!("ZONE {number} ROOT OUTSIDE KEYBOARD"),
+    }
+}
+
+/// The warning notice for a compiled patch: `None` when every zone's root key plays it, otherwise
+/// `Some("warning: <texts joined by \"; \">")`.
+pub fn root_warning_notice(patch: &Patch) -> Option<String> {
+    let warnings = patch.root_key_warnings();
+    if warnings.is_empty() {
+        return None;
+    }
+    let texts: Vec<String> = warnings
+        .iter()
+        .map(|entry| root_warning_text(entry.zone, &entry.warning))
+        .collect();
+    Some(format!("warning: {}", texts.join("; ")))
 }
 
 /// The words a root detection's notice carries: the measured note and frequency on a hit, or the promise that the root
