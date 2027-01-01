@@ -686,6 +686,6 @@ pub fn key_display_rect(top: Rect) -> Rect;
 - [x] Task 4 — complete (commits 09cd8704..5039f7f3, review clean; minor notes recorded)
 - [x] Task 5 — complete (commits fe159931..f1ef3585, review clean after fix round 1; minor notes recorded)
 - [x] Task 6 — complete (commit 1c21dfc7, gates green; RANDOM box KEY/FORCE NOW layout, drawing, dynamic tips and live tests; learn_highlight_live outline count updated for KEY)
-- [ ] Task 7 — not started
+- [x] Task 7 — complete (commits 7ad0921a..fbf62fc9, review clean; minor notes recorded)
 - [ ] Task 8 — not started
 - [ ] Task 9 — not started
