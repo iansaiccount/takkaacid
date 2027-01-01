@@ -120,6 +120,8 @@ pub struct View {
     pub auto_max: bool,
     lane_scroll_seen: usize,
     env_scroll_seen: usize,
+    /// Refit the selected row into the window on the next draw: set when `MAX` changes the row count.
+    refit_rows: bool,
     pub selected_placement: Option<(usize, usize)>,
     pub loop_drag: Option<LoopEdge>,
     pub clip_drag: Option<ClipDrag>,
@@ -134,6 +136,16 @@ pub struct View {
     pub clip_envs: Vec<crate::automation::ClipEnvelope>,
     pub clip_grid: Option<acid_core::pattern::Grid>,
     pub follow: bool,
+}
+
+impl View {
+    /// Change `MAX`, asking the next draw to refit the selected row for the new visible row count.
+    pub fn set_auto_max(&mut self, max: bool) {
+        if self.auto_max != max {
+            self.auto_max = max;
+            self.refit_rows = true;
+        }
+    }
 }
 
 impl Default for View {
@@ -155,6 +167,7 @@ impl Default for View {
             auto_max: false,
             lane_scroll_seen: 0,
             env_scroll_seen: 0,
+            refit_rows: false,
             selected_placement: None,
             loop_drag: None,
             clip_drag: None,
@@ -425,7 +438,7 @@ pub fn mirror(rack: &Rack, view: &mut View) {
         }
     }
     if view.auto_max && !auto_editor_open(view, rack.arrangement()) {
-        view.auto_max = false;
+        view.set_auto_max(false);
     }
 }
 
@@ -1020,10 +1033,11 @@ fn keep_row_visible(
     seen: &mut usize,
     len: usize,
     rows: usize,
+    refit: bool,
 ) {
     let rows = rows.max(1);
     let max_start = len.saturating_sub(rows);
-    if *seen != selected {
+    if refit || *seen != selected {
         *seen = selected;
         if selected < *scroll {
             *scroll = selected;
@@ -1096,9 +1110,11 @@ pub fn draw(
     let arrangement = Arc::clone(&view.arrangement);
     let auto_open = auto_editor_open(&view, &arrangement);
     if state.timeline_view.auto_max && !auto_open {
-        panel_view_mut(state).auto_max = false;
+        panel_view_mut(state).set_auto_max(false);
     }
     let auto_max = state.timeline_view.auto_max;
+    // A `MAX` toggle inside this frame takes effect next draw; the refit is consumed then, not against the old rows.
+    let refit_rows = view.refit_rows;
     // The wheel over the active lane list scrolls only its rows; everywhere else on the timeline it pans
     // the bars, accumulating sub-step deltas so small steps are not rounded away.
     let pointer = ui.input(|input| input.pointer.hover_pos());
@@ -1972,7 +1988,7 @@ pub fn draw(
             p,
         ) {
             let next = !panel_view(state).auto_max;
-            panel_view_mut(state).auto_max = next;
+            panel_view_mut(state).set_auto_max(next);
         }
         let curve_label = panel_view(state)
             .selected_point
@@ -2029,11 +2045,15 @@ pub fn draw(
             &mut lane_seen,
             lanes_vec.len(),
             rows,
+            refit_rows,
         );
         {
             let view = panel_view_mut(state);
             view.lane_scroll = lane_scroll;
             view.lane_scroll_seen = lane_seen;
+            if refit_rows {
+                view.refit_rows = false;
+            }
         }
         let lane_start = lane_scroll;
         for (slot, (index, lane)) in lanes_vec
@@ -2382,7 +2402,7 @@ pub fn draw(
                     p,
                 ) {
                     let next = !panel_view(state).auto_max;
-                    panel_view_mut(state).auto_max = next;
+                    panel_view_mut(state).set_auto_max(next);
                 }
                 if !envs.is_empty() {
                     let selected_lane =
@@ -2446,11 +2466,15 @@ pub fn draw(
                         &mut env_seen,
                         envs.len(),
                         rows,
+                        refit_rows,
                     );
                     {
                         let view = panel_view_mut(state);
                         view.env_scroll = env_scroll;
                         view.env_scroll_seen = env_seen;
+                        if refit_rows {
+                            view.refit_rows = false;
+                        }
                     }
                     let env_start = env_scroll;
                     for (slot, (index, envelope)) in envs

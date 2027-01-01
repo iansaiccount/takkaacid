@@ -2217,13 +2217,20 @@ impl TakkaApp {
         self.panel.global = self.rack.global_arc();
         self.panel.performance = self.rack.performance_arc();
         self.panel.automation = acid_app::automation::shown_automation(&self.rack);
-        if self.panel.timeline || self.panel.bar_edit.is_some() {
-            panel_ui::timeline::mirror(&self.rack, &mut self.panel.timeline_view);
-        }
+        mirror_timeline_face(&self.rack, &mut self.panel);
         self.panel.performance.publish_note_focus();
         self.rack
             .performance()
             .set_focus_device(self.rack.device().number);
+    }
+}
+
+/// Mirror the timeline face while it is up; closing it clears `MAX` so reopening starts unmaximised.
+fn mirror_timeline_face(rack: &device::Rack, panel: &mut panel_ui::PanelState) {
+    if panel.timeline || panel.bar_edit.is_some() {
+        panel_ui::timeline::mirror(rack, &mut panel.timeline_view);
+    } else {
+        panel.timeline_view.set_auto_max(false);
     }
 }
 
@@ -4259,7 +4266,9 @@ mod tests {
     use acid_core::factory::launcher;
     use std::sync::Arc;
 
-    use super::{Midi, apply_performance_requests, apply_set_kind, still_wanted};
+    use super::{
+        Midi, apply_performance_requests, apply_set_kind, mirror_timeline_face, still_wanted,
+    };
 
     /// The request drain is the seam between the MIDI thread and `main`: a Play request starts the rack,
     /// a device focus selects that slot and reports the switch, and a pattern request lands on the bar queue.
@@ -4290,6 +4299,45 @@ mod tests {
         };
         let _ = apply_performance_requests(&mut rack, &mut panel, pattern);
         assert_eq!(rack.state().take_pattern_request(), Some(3));
+    }
+    /// Closing the timeline face clears `MAX`, so reopening it starts unmaximised while the editor is open.
+    #[test]
+    fn closing_the_timeline_face_clears_max_so_reopening_starts_unmaximised() {
+        use acid_app::arrangement::Arrangement;
+        use acid_app::automation::{AutomationLane, AutomationTarget};
+        use acid_app::device::Rack;
+        use acid_app::persist::SavedState;
+        use acid_app::ui::PanelState;
+
+        let mut rack = Rack::from_saved(&SavedState::default());
+        let mut arrangement = Arrangement::default();
+        arrangement
+            .track_mut_or_insert(1)
+            .automation
+            .push(AutomationLane::new(AutomationTarget::Volume { device: 1 }));
+        *rack.arrangement_mut() = arrangement;
+        let mut panel = PanelState {
+            timeline: true,
+            ..PanelState::default()
+        };
+        panel.timeline_view.selected_device = Some(1);
+        panel.timeline_view.auto_max = true;
+        mirror_timeline_face(&rack, &mut panel);
+        assert!(
+            panel.timeline_view.auto_max,
+            "the open timeline face keeps MAX"
+        );
+
+        panel.timeline = false;
+        mirror_timeline_face(&rack, &mut panel);
+        assert!(!panel.timeline_view.auto_max, "closing the face clears MAX");
+
+        panel.timeline = true;
+        mirror_timeline_face(&rack, &mut panel);
+        assert!(
+            !panel.timeline_view.auto_max,
+            "reopening the timeline face starts unmaximised"
+        );
     }
     /// `NEW` replaces the whole session with the single-303 starter a first run opens on, named `New song` and unsaved,
     /// from any face — not just the selected device.

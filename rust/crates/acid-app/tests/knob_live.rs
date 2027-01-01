@@ -505,3 +505,121 @@ fn an_automated_volume_dial_takes_the_hand_during_a_capturing_recording_pass() {
     );
     assert_eq!(panel.automation_touch, None);
 }
+
+#[test]
+fn wheel_and_double_click_take_over_an_automated_dial_during_a_capturing_pass() {
+    use acid_app::record::Phase;
+
+    // Wheel: egui smooths the delta, but the takeover starts from the shown lane value 0.2 and writes up.
+    let (_rack, shared, mut panel) = cutoff_lane_panel(Phase::Recording, true, false, true);
+    let window = screen();
+    let pos = layout::layout(window).knobs.cells[Knob::Cutoff.index()].center();
+    let ctx = egui::Context::default();
+    wheel_at(&ctx, &mut panel, &shared, pos, 100.0);
+    let after = shared.cutoff.get();
+    assert!(
+        after > 0.22 && after < 0.4,
+        "the wheel took over from the lane's 0.2: {after}"
+    );
+    assert_eq!(panel.automation_touch, None, "a wheel is not a held touch");
+    assert!(panel.dirty, "the wheel takeover dirtied the session");
+
+    // Double-click centres the automated dial at 0.5 during a capturing pass.
+    let (_rack, shared, mut panel) = cutoff_lane_panel(Phase::Recording, true, false, true);
+    let ctx = egui::Context::default();
+    double_click_at(&ctx, &mut panel, &shared, pos, egui::Modifiers::default());
+    assert!(
+        (shared.cutoff.get() - 0.5).abs() < 1e-6,
+        "double-click centres the automated dial: {}",
+        shared.cutoff.get()
+    );
+    assert_eq!(
+        panel.automation_touch, None,
+        "a double-click is not a held touch"
+    );
+    assert!(panel.dirty, "the double-click takeover dirtied the session");
+}
+
+#[test]
+fn wheel_and_double_click_stay_refused_on_an_automated_dial_outside_recording() {
+    use acid_app::record::Phase;
+
+    for (label, phase) in [("Armed", Phase::Armed), ("Idle", Phase::Idle)] {
+        let (_rack, shared, mut panel) = cutoff_lane_panel(phase, true, false, true);
+        let window = screen();
+        let pos = layout::layout(window).knobs.cells[Knob::Cutoff.index()].center();
+        let ctx = egui::Context::default();
+        let before = shared.cutoff.get();
+        wheel_at(&ctx, &mut panel, &shared, pos, 50.0);
+        assert_eq!(
+            shared.cutoff.get(),
+            before,
+            "{label}: the wheel leaves the base alone"
+        );
+        assert_eq!(panel.automation_touch, None, "{label}");
+        double_click_at(&ctx, &mut panel, &shared, pos, egui::Modifiers::default());
+        assert_eq!(
+            shared.cutoff.get(),
+            before,
+            "{label}: double-click leaves the base alone"
+        );
+        assert_eq!(panel.automation_touch, None, "{label}");
+        assert!(!panel.dirty, "{label}");
+    }
+}
+
+#[test]
+fn losing_recording_eligibility_mid_touch_stops_the_takeover() {
+    use acid_app::automation::AutomationTarget;
+    use acid_app::record::Phase;
+
+    type Disarm = fn(&mut PanelState);
+    let cases: [(&str, Disarm); 3] = [
+        ("phase leaves Recording", |panel| {
+            panel.record.phase = Phase::Armed;
+        }),
+        ("automation arm off", |panel| {
+            panel.record.arms_mut(1).auto = false;
+        }),
+        ("song target off", |panel| {
+            panel.record.targets.song = false;
+        }),
+    ];
+    for (label, disarm) in cases {
+        let (_rack, shared, mut panel) = cutoff_lane_panel(Phase::Recording, true, false, true);
+        let window = screen();
+        let pos = layout::layout(window).knobs.cells[Knob::Cutoff.index()].center();
+        let ctx = egui::Context::default();
+        press_and_drag(&ctx, &mut panel, &shared, pos, 18.0);
+        assert_eq!(
+            panel.automation_touch,
+            Some(AutomationTarget::Knob {
+                device: 1,
+                knob: Knob::Cutoff,
+            }),
+            "{label}: the takeover began"
+        );
+        let written = shared.cutoff.get();
+        assert!(
+            (written - 0.3).abs() < 0.03,
+            "{label}: the takeover moved the base: {written}"
+        );
+
+        disarm(&mut panel);
+        for dy in [24.0, 36.0] {
+            run_frame(
+                &ctx,
+                window,
+                &mut panel,
+                &shared,
+                vec![egui::Event::PointerMoved(pos - egui::vec2(0.0, dy))],
+            );
+            assert_eq!(panel.automation_touch, None, "{label}: the touch clears");
+            assert_eq!(
+                shared.cutoff.get(),
+                written,
+                "{label}: no base writes after eligibility is lost"
+            );
+        }
+    }
+}

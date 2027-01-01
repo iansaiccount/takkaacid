@@ -833,53 +833,6 @@ fn clip_envelopes(n: usize) -> Vec<ClipEnvelope> {
         .collect()
 }
 
-fn wheel_over_list(
-    ctx: &Context,
-    screen_rect: Rect,
-    panel: &mut PanelState,
-    shared: &acid_app::state::SharedState,
-    at: Pos2,
-    delta: eframe::egui::Vec2,
-) {
-    drop(run_frame(
-        ctx,
-        screen_rect,
-        panel,
-        shared,
-        vec![Event::PointerMoved(at)],
-    ));
-    drop(run_frame(
-        ctx,
-        screen_rect,
-        panel,
-        shared,
-        vec![Event::MouseWheel {
-            unit: eframe::egui::MouseWheelUnit::Point,
-            delta,
-            phase: eframe::egui::TouchPhase::Move,
-            source: eframe::egui::MouseWheelSource::Wheel,
-            modifiers: Modifiers::default(),
-        }],
-    ));
-    for _ in 0..30 {
-        drop(run_frame(ctx, screen_rect, panel, shared, Vec::new()));
-    }
-}
-
-fn clip_scrollbar_thumbs(output: &eframe::egui::FullOutput, list: Rect, scale: f32) -> Vec<Rect> {
-    painted_rects(output)
-        .into_iter()
-        .filter(|(rect, _)| {
-            (rect.width() - 3.0 * scale).abs() < 0.05
-                && rect.left() >= list.right() - 4.5 * scale
-                && rect.right() <= list.right() + 0.01
-                && rect.top() >= list.top()
-                && rect.bottom() <= list.bottom() + 0.01
-        })
-        .map(|(rect, _)| rect)
-        .collect()
-}
-
 #[test]
 fn the_clip_envelope_list_scrolls_selection_and_scrollbar() {
     let (mut rack, mut panel, ctx, _edit) = env_setup();
@@ -898,12 +851,12 @@ fn the_clip_envelope_list_scrolls_selection_and_scrollbar() {
 
     let out = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
     assert!(
-        !clip_scrollbar_thumbs(&out, list, scale).is_empty(),
+        !scrollbar_thumbs(&out, list, scale).is_empty(),
         "an overflowing clip-envelope list paints a scrollbar thumb"
     );
 
     panel.timeline_view.scroll_bar = 1;
-    wheel_over_list(
+    wheel_delta_in(
         &ctx,
         screen(),
         &mut panel,
@@ -920,7 +873,7 @@ fn the_clip_envelope_list_scrolls_selection_and_scrollbar() {
         "wheel over the list leaves the timeline bars alone"
     );
 
-    wheel_over_list(
+    wheel_delta_in(
         &ctx,
         screen(),
         &mut panel,
@@ -933,7 +886,7 @@ fn the_clip_envelope_list_scrolls_selection_and_scrollbar() {
         "scrolling back clamps at zero"
     );
 
-    wheel_over_list(
+    wheel_delta_in(
         &ctx,
         screen(),
         &mut panel,
@@ -960,7 +913,7 @@ fn the_clip_envelope_list_scrolls_selection_and_scrollbar() {
         "clicking a scrolled clip-envelope row selects its absolute index"
     );
 
-    wheel_over_list(
+    wheel_delta_in(
         &ctx,
         screen(),
         &mut panel,
@@ -990,8 +943,77 @@ fn the_clip_envelope_list_scrolls_selection_and_scrollbar() {
     );
     let list_short = timeline::auto_list_rect(a, scale, false);
     assert!(
-        clip_scrollbar_thumbs(&out_short, list_short, scale).is_empty(),
+        scrollbar_thumbs(&out_short, list_short, scale).is_empty(),
         "a clip-envelope list that fits paints no scrollbar thumb"
+    );
+}
+
+#[test]
+fn toggling_clip_max_refits_the_selected_envelope_into_view() {
+    let (mut rack, mut panel, ctx, _edit) = env_setup();
+    rack.device_mut().set_clip_envelopes(0, clip_envelopes(6));
+    panel.timeline_view.env_view = true;
+    fill(&rack, &mut panel);
+    let shared = rack.state_arc();
+    let a = area();
+    let scale = s();
+    let list = timeline::auto_list_rect(a, scale, false);
+    let visible = timeline::auto_visible_rows(a, scale, false);
+    let step = timeline::auto_lane_row_rect(a, scale, 1, false).top()
+        - timeline::auto_lane_row_rect(a, scale, 0, false).top();
+    let max_start = 6 - visible;
+
+    // Scroll to the bottom and select the last visible envelope: env_scroll = max_start, env_lane = 5.
+    wheel_delta_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        list.center(),
+        vec2(0.0, -step * 10.0),
+    );
+    for slot in 0..visible {
+        let row = timeline::auto_lane_row_rect(a, scale, slot, false);
+        click_in(
+            &ctx,
+            screen(),
+            &mut panel,
+            &shared,
+            row.center(),
+            Modifiers::default(),
+        );
+    }
+    assert_eq!(panel.timeline_view.env_lane, 5);
+    assert_eq!(panel.timeline_view.env_scroll, max_start);
+
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        timeline::auto_max_cell(a, scale, false).center(),
+        Modifiers::default(),
+    );
+    assert!(panel.timeline_view.auto_max);
+    // Let the maximised frame draw and clamp the window to the full list.
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        timeline::auto_max_cell(a, scale, true).center(),
+        Modifiers::default(),
+    );
+    assert!(!panel.timeline_view.auto_max);
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    let selected = panel.timeline_view.env_lane;
+    let scroll = panel.timeline_view.env_scroll;
+    assert_eq!(selected, 5);
+    assert!(
+        scroll <= selected && selected < scroll + visible,
+        "restoring the clip strip refits the selected envelope: selected {selected}, scroll {scroll}, visible {visible}"
     );
 }
 

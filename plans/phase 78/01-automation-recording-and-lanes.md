@@ -361,4 +361,30 @@ site and test that passes the old signatures.
     so nothing was retaken and no app or Xvfb was launched.
   - Gate: `./docs/guide/check.sh` — green (`guide: ok`). No code files changed, so the cargo gates were not rerun (per the
     task brief and AGENTS.md's documentation-only rule).
-  - Task 4 remains.
+  - Task 4 remained.
+- [ ] **Task 4 — Branch review and PR.** Branch review findings applied on
+  `phase-78-automation-recording-and-lanes`; PR not yet opened.
+  - Finding 1 (Important) — toggling `MAX` lost the selected lane with 6+ lanes because `lane_scroll_seen` /
+    `env_scroll_seen` matched the selected index while the visible-row count changed. `ui::timeline::View` gained a
+    private `refit_rows` flag set by `set_auto_max` on every `MAX` toggle and editor-close reset; `draw` snapshots the
+    flag at frame start so the toggle frame does not consume it against the old row count, and the next draw's
+    `keep_row_visible` refits the selected row into the new window. Regression tests added:
+    `automation_live::toggling_max_refits_the_selected_lane_into_view` and
+    `clip_automation_live::toggling_clip_max_refits_the_selected_envelope_into_view` (both fail without the refit).
+  - Finding 2 (Important) — added `knob_live` lifecycle cases: `wheel_and_double_click_take_over_an_automated_dial_during_a_capturing_pass`
+    (wheel writes the base from the lane value, double-click writes 0.5, both clear the touch),
+    `wheel_and_double_click_stay_refused_on_an_automated_dial_outside_recording` (Armed/Idle leave the base and
+    `automation_touch` untouched), and `losing_recording_eligibility_mid_touch_stops_the_takeover` (phase -> Armed,
+    arm off, or target off during a held drag clears `automation_touch` and stops further base writes). No `face.rs`
+    change was needed; existing `hand_begin`/`hand_finish` already passed the new cases. Nothing deferred.
+  - Finding 3 (Minor) — moved the smooth-scroll-by-delta helper to `tests/common/mod.rs` as `wheel_delta_in` and the
+    3-px scrollbar-thumb filter as `scrollbar_thumbs`; removed the duplicate local helpers from
+    `tests/automation_live.rs` and `tests/clip_automation_live.rs` and pointed both at the shared harness.
+  - Finding 4 (Minor) — extracted `main::mirror_timeline_face` from `fill_mirrors`: when neither `panel.timeline` nor
+    `bar_edit` is up it calls `timeline_view.set_auto_max(false)`, clearing `auto_max` (and arming the row refit) so
+    reopening the timeline face starts unmaximised. Added
+    `main.rs` unit test `closing_the_timeline_face_clears_max_so_reopening_starts_unmaximised`.
+  - Gates: `cargo nextest run --workspace` (3606 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D
+    warnings`, `cargo fmt --check` — all green. No guide or code outside these fixes moved (`docs/guide/check.sh` not
+    rerun); no app or Xvfb launched (pre-existing `target/release/takka-acid` left untouched).
+  - Task 4 PR remains.
