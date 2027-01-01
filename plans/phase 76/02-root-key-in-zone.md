@@ -172,7 +172,7 @@ Neither case is flagged on the face or in a notice.
 
 ## Progress
 
-- [ ] Task 1 — pending
+- [x] Task 1 — root-key mapping invariant and warning model in `acid-core`. (`root_key`, root-key-bounded `lay_out_with_overrides`, `RootKeyWarning`/`ZoneRootWarning`/`Patch::root_key_warnings`; updated acid-core override/duplicate expectations and added property/warning tests; also updated the four existing `acid-app/tests/patch_library.rs` expectations that assert old override clamp results, per supervisor ruling, with no app production change. Gates green: nextest 3476 passed, 1 skipped; clippy; fmt. Commit 08a3fb7f.)
 - [ ] Task 2 — pending
 - [ ] Task 3 — pending
 - [ ] Task 4 — pending
