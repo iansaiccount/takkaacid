@@ -362,8 +362,8 @@ site and test that passes the old signatures.
   - Gate: `./docs/guide/check.sh` — green (`guide: ok`). No code files changed, so the cargo gates were not rerun (per the
     task brief and AGENTS.md's documentation-only rule).
   - Task 4 remained.
-- [ ] **Task 4 — Branch review and PR.** Branch review findings applied on
-  `phase-78-automation-recording-and-lanes`; PR not yet opened.
+- [x] **Task 4 — Branch review and PR.** Branch review findings applied on `phase-78-automation-recording-and-lanes`;
+  PR open against `main`: https://github.com/iansaiccount/takkaacid/pull/127 (no merge).
   - Finding 1 (Important) — toggling `MAX` lost the selected lane with 6+ lanes because `lane_scroll_seen` /
     `env_scroll_seen` matched the selected index while the visible-row count changed. `ui::timeline::View` gained a
     private `refit_rows` flag set by `set_auto_max` on every `MAX` toggle and editor-close reset; `draw` snapshots the
@@ -384,7 +384,9 @@ site and test that passes the old signatures.
     `bar_edit` is up it calls `timeline_view.set_auto_max(false)`, clearing `auto_max` (and arming the row refit) so
     reopening the timeline face starts unmaximised. Added
     `main.rs` unit test `closing_the_timeline_face_clears_max_so_reopening_starts_unmaximised`.
-  - Gates: `cargo nextest run --workspace` (3606 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D
-    warnings`, `cargo fmt --check` — all green. No guide or code outside these fixes moved (`docs/guide/check.sh` not
-    rerun); no app or Xvfb launched (pre-existing `target/release/takka-acid` left untouched).
-  - Task 4 PR remains.
+  - Reviewer limitation: the read-only reviewer session had no shell/tool access, so it judged the checked-out branch
+    tree rather than `git diff`; the parent verified the commit range (`main..HEAD`), ran all gates and opened the PR.
+  - Final verification on `6c0803cf`: `cargo nextest run --workspace` (3606 passed, 1 skipped),
+    `cargo clippy --workspace --all-targets -- -D warnings` clean, `cargo fmt --check` clean,
+    `./docs/guide/check.sh` `guide: ok`. No app or Xvfb launched (pre-existing `target/release/takka-acid` left
+    untouched). PR #127 opened against `main`.
