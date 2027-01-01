@@ -6078,6 +6078,10 @@ fn the_random_box_targets_round_trip_pin_their_bytes_and_keep_chopper_repeat_loa
         (RandomBoxControl::Density, 3),
         (RandomBoxControl::Scale, 4),
         (RandomBoxControl::Mode, 5),
+        (RandomBoxControl::Swap, 6),
+        (RandomBoxControl::SwapReset, 7),
+        (RandomBoxControl::Key, 8),
+        (RandomBoxControl::ForceNow, 9),
     ] {
         for (device, saved_device) in [
             (DeviceScope::Focused, SavedDeviceScope::Focused),
@@ -6127,7 +6131,7 @@ fn the_random_box_targets_round_trip_pin_their_bytes_and_keep_chopper_repeat_loa
         performance_from_saved(&clamped).bindings[0].target,
         PerformanceTarget::RandomBox {
             device: DeviceScope::Focused,
-            control: RandomBoxControl::SwapReset,
+            control: RandomBoxControl::ForceNow,
         }
     );
 

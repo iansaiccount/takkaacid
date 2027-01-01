@@ -3749,6 +3749,13 @@ fn random_box_targets_are_pattern_section_device_scoped_and_label_distinct() {
             false,
             "ROLL MODE",
         ),
+        (RandomBoxControl::Key, TargetKind::Toggle, false, "KEY"),
+        (
+            RandomBoxControl::ForceNow,
+            TargetKind::Trigger,
+            false,
+            "FORCE NOW",
+        ),
     ] {
         let focused = PerformanceTarget::RandomBox {
             device: DeviceScope::Focused,
@@ -3808,6 +3815,7 @@ fn no_shipped_template_binds_a_random_box_control() {
 #[test]
 fn random_box_targets_learn_from_cc_and_note_and_drive_their_device() {
     use acid_app::random_control::RandomBoxControl;
+    use acid_app::song_key::SongKey;
     use acid_app::ui::scale::Scale;
 
     let rack = two_device_rack();
@@ -3984,6 +3992,79 @@ fn random_box_targets_learn_from_cc_and_note_and_drive_their_device() {
         rack.performance().take_requests().randomise,
         Some(DeviceScope::Device(number)),
         "a second press fires NOW again"
+    );
+
+    // KEY is a toggle that only acts while a song key is chosen.
+    let key = target(RandomBoxControl::Key);
+    rack.set_song_key(Some(SongKey::ALL[0]));
+    assert_eq!(
+        rack.song_key().map(|song_key| song_key.label()),
+        Some("C MAJ".to_string()),
+        "the rack carries C MAJ"
+    );
+    cc_map(&rack, vec![(16, key)]);
+    assert!(!shared.force_key());
+    assert!(apply_cc(&rack, "any", 0, 16, 127));
+    assert!(
+        shared.force_key(),
+        "a KEY press toggles the device's force_key on while a song key is set"
+    );
+    let _ = apply_cc(&rack, "any", 0, 16, 0);
+    assert!(shared.force_key(), "the release leaves KEY alone");
+    assert!(apply_cc(&rack, "any", 0, 16, 127));
+    assert!(
+        !shared.force_key(),
+        "a second KEY press toggles it back off"
+    );
+    let _ = apply_cc(&rack, "any", 0, 16, 0);
+    rack.set_song_key(None);
+    assert!(apply_cc(&rack, "any", 0, 16, 127));
+    assert!(
+        !shared.force_key(),
+        "with the song key OFF a KEY press leaves force_key unchanged"
+    );
+    let _ = apply_cc(&rack, "any", 0, 16, 0);
+    rack.set_song_key(Some(SongKey::ALL[0]));
+    install_note(&rack, 60, key);
+    assert!(!shared.force_key());
+    assert!(performance::apply(
+        rack.performance(),
+        &bus,
+        "any",
+        note(true)
+    ));
+    assert!(shared.force_key(), "a Note press toggles KEY on");
+    let _ = performance::apply(rack.performance(), &bus, "any", note(false));
+    assert!(shared.force_key(), "the Note release does not toggle KEY");
+    assert!(performance::apply(
+        rack.performance(),
+        &bus,
+        "any",
+        note(true)
+    ));
+    assert!(!shared.force_key());
+    let _ = performance::apply(rack.performance(), &bus, "any", note(false));
+
+    // FORCE NOW is a one-shot trigger request for the bound device's scope.
+    let force = target(RandomBoxControl::ForceNow);
+    cc_map(&rack, vec![(17, force)]);
+    let _ = rack.performance().take_requests();
+    assert!(apply_cc(&rack, "any", 0, 17, 127));
+    assert_eq!(
+        rack.performance().take_requests().force_now,
+        Some(DeviceScope::Device(number))
+    );
+    let _ = apply_cc(&rack, "any", 0, 17, 0);
+    assert_eq!(
+        rack.performance().take_requests().force_now,
+        None,
+        "the release does not fire FORCE NOW"
+    );
+    assert!(apply_cc(&rack, "any", 0, 17, 127));
+    assert_eq!(
+        rack.performance().take_requests().force_now,
+        Some(DeviceScope::Device(number)),
+        "a second press fires FORCE NOW again"
     );
 }
 

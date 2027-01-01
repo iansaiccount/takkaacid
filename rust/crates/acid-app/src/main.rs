@@ -8,6 +8,7 @@ use acid_app::midi;
 use acid_app::normalise::Normalise;
 use acid_app::persist;
 use acid_app::rack_recall;
+use acid_app::song_key::snap_pattern;
 use acid_app::state::{self, AudioStatus};
 use acid_app::ui as panel_ui;
 use acid_core::bank::PatternBank;
@@ -403,6 +404,11 @@ fn apply_performance_requests(
     {
         apply_randomise(rack, panel, index, roll_seed());
     }
+    if let Some(scope) = requests.force_now
+        && let Some(index) = request_device_index(rack, scope)
+    {
+        apply_force_now(rack, panel, index);
+    }
     switched
 }
 
@@ -431,6 +437,32 @@ fn apply_randomise(
     rack.devices()[index].state.set_pattern(Arc::clone(&rolled));
     if selected {
         panel.pattern = Arc::clone(&rolled);
+        panel.selected = panel.selected.min(panel.pattern.len().saturating_sub(1));
+        panel_ui::clear::disarm(panel);
+        panel_ui::roll::cancel_step_entry(panel);
+    }
+    panel.dirty = true;
+}
+
+/// Snap every pitch in the pattern of the device at `index` into the song key, mirroring and disarming the face when
+/// that device is the selected one. A key `OFF` or an already in-key pattern is a no-op. Kept free so a test can drive
+/// the drain without an audio device or a window.
+fn apply_force_now(rack: &mut device::Rack, panel: &mut panel_ui::PanelState, index: usize) {
+    let Some(key) = rack.song_key() else {
+        return;
+    };
+    let selected = rack.selected() == index;
+    let before = *rack.devices()[index].state.pattern();
+    let snapped = snap_pattern(before, key);
+    if snapped == before {
+        return;
+    }
+    let snapped = Arc::new(snapped);
+    rack.devices()[index]
+        .state
+        .set_pattern(Arc::clone(&snapped));
+    if selected {
+        panel.pattern = Arc::clone(&snapped);
         panel.selected = panel.selected.min(panel.pattern.len().saturating_sub(1));
         panel_ui::clear::disarm(panel);
         panel_ui::roll::cancel_step_entry(panel);
@@ -4694,6 +4726,143 @@ mod tests {
             },
         );
         assert!(!panel.dirty);
+    }
+
+    #[test]
+    fn force_now_requests_snap_the_bound_device_and_mirror_only_the_selected_face() {
+        use acid_app::device::{DeviceKind, Rack};
+        use acid_app::midi::performance::{DeviceScope, Requests};
+        use acid_app::song_key::{SongKey, snap_pattern};
+        use acid_core::pattern::{Pattern, Step};
+        use acid_core::pitch::Pitch;
+
+        let mut rack = Rack::from_saved(&acid_app::persist::SavedState::default());
+        rack.add(DeviceKind::Acid).unwrap();
+        let second = rack.devices()[1].number;
+        let c_major = SongKey::ALL[0];
+        assert_eq!(c_major.label(), "C MAJ");
+        let mut steps = [Step::rest(); 16];
+        steps[0] = Step::note(Pitch::CSharp, 3);
+        let out_of_key = Arc::new(Pattern::from_steps(steps));
+        let snapped_expected = Arc::new(snap_pattern(*out_of_key, c_major));
+        assert_ne!(*snapped_expected, *out_of_key, "C# is out of C MAJ");
+        for device in rack.devices() {
+            device.state.set_pattern(Arc::clone(&out_of_key));
+        }
+        let mut panel = acid_app::ui::PanelState {
+            pattern: Arc::clone(&out_of_key),
+            selected: 99,
+            clear_armed_at: Some(std::time::Instant::now()),
+            roll_entry: Some(acid_app::ui::roll::StepEntry {
+                at: 0,
+                notes: Vec::new(),
+            }),
+            ..Default::default()
+        };
+        panel.dirty = false;
+
+        // Key OFF: the request is a no-op, leaving patterns, face and dirty bit alone.
+        let switched = super::apply_performance_requests(
+            &mut rack,
+            &mut panel,
+            Requests {
+                force_now: Some(DeviceScope::Focused),
+                ..Default::default()
+            },
+        );
+        assert!(!switched);
+        assert_eq!(
+            *rack.devices()[0].state.pattern(),
+            *out_of_key,
+            "with no song key the selected pattern is unchanged"
+        );
+        assert_eq!(*panel.pattern, *out_of_key);
+        assert!(!panel.dirty, "a key-OFF FORCE NOW dirties nothing");
+        assert!(panel.clear_armed_at.is_some());
+        assert!(panel.roll_entry.is_some());
+
+        // A focused request snaps the selected device and mirrors it onto the face.
+        rack.set_song_key(Some(c_major));
+        let switched = super::apply_performance_requests(
+            &mut rack,
+            &mut panel,
+            Requests {
+                force_now: Some(DeviceScope::Focused),
+                ..Default::default()
+            },
+        );
+        assert!(!switched);
+        assert_eq!(*rack.devices()[0].state.pattern(), *snapped_expected);
+        assert_eq!(
+            *rack.devices()[1].state.pattern(),
+            *out_of_key,
+            "the other device was not snapped"
+        );
+        assert_eq!(*panel.pattern, *snapped_expected);
+        assert!(
+            panel.selected < panel.pattern.len(),
+            "the step border is clamped into the snapped pattern"
+        );
+        assert!(
+            panel.clear_armed_at.is_none(),
+            "a focused FORCE NOW disarms a pending CLEAR"
+        );
+        assert!(
+            panel.roll_entry.is_none(),
+            "a focused FORCE NOW cancels a pending step-entry chord"
+        );
+        assert!(panel.dirty, "a focused FORCE NOW marks the session unsaved");
+
+        // An explicit unselected device snaps on its own without moving the face or focus.
+        panel.dirty = false;
+        panel.clear_armed_at = Some(std::time::Instant::now());
+        let first_before = *rack.devices()[0].state.pattern();
+        let switched = super::apply_performance_requests(
+            &mut rack,
+            &mut panel,
+            Requests {
+                force_now: Some(DeviceScope::Device(second)),
+                ..Default::default()
+            },
+        );
+        assert!(!switched);
+        assert_eq!(
+            *rack.devices()[0].state.pattern(),
+            first_before,
+            "the selected device stays put"
+        );
+        assert_eq!(*rack.devices()[1].state.pattern(), *snapped_expected);
+        assert_eq!(
+            *panel.pattern, first_before,
+            "the face keeps showing the selected device's pattern"
+        );
+        assert_eq!(rack.selected(), 0, "focus does not switch");
+        assert!(
+            panel.clear_armed_at.is_some(),
+            "an unselected FORCE NOW does not disarm the face's CLEAR"
+        );
+        assert!(
+            panel.dirty,
+            "an unselected FORCE NOW still marks the session unsaved"
+        );
+
+        // Already in key: the pattern does not change, so nothing is dirtied or disarmed.
+        panel.dirty = false;
+        panel.clear_armed_at = Some(std::time::Instant::now());
+        let switched = super::apply_performance_requests(
+            &mut rack,
+            &mut panel,
+            Requests {
+                force_now: Some(DeviceScope::Focused),
+                ..Default::default()
+            },
+        );
+        assert!(!switched);
+        assert!(
+            !panel.dirty,
+            "snapping an already in-key pattern dirties nothing"
+        );
+        assert!(panel.clear_armed_at.is_some());
     }
 
     #[test]
