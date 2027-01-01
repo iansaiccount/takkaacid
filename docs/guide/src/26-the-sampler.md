@@ -339,7 +339,10 @@ it.
 **You do not set the key ranges.** You give it files, and it puts each one on the note it is actually sounding — it
 measures the recording rather than reading the file's name — and then splits the keyboard between neighbouring notes at
 the point halfway between them in pitch. Import a note at A2, another at A3 and another at A4, and you have a three-note
-map with no gaps: every key plays something, and the boundaries sit where the two nearest roots are equally far apart. A
+map with no gaps: every key plays something, and the boundaries sit where the two nearest roots are equally far apart.
+Each zone's key range always keeps the nearest MIDI key to its root — `hz_to_midi(root_hz)` rounded to a whole key — so a
+G2-rooted zone plays the recording at its recorded speed on G2, and the split boundaries never move below a zone's own
+root key or above the next distinct-root zone's root key. A
 file it cannot hear a pitch in — a drum, a noise sweep, a chord with no one note under it — lands on middle C and says
 so, and you can import it again if you wanted it elsewhere. A chord that *does* have a bass note under its louder ones is
 rooted on that note: the root is the key that plays the file at the speed it was recorded at, and a patch rooted two
@@ -398,7 +401,10 @@ The edit card is the one place a patch of yours changes:
   that stores the old name is your document and is not rewritten: re-pick the patch and save the song.
 - `ZONES` lists the patch's zones in document order — each row shows its number, its effective key range, its root and its
   level — in a wheel-scrollable window; clicking a row selects that zone for the controls below and writes the same `ZONE`
-  value the face's seventh cell reads, so the selector and the card cannot name different zones.
+  value the face's seventh cell reads, so the selector and the card cannot name different zones. A zone whose root key
+  cannot play it has its row prefixed `! `, and the `ZONES` caption prints `! ` followed by the selected zone's warning text —
+  `ZONE 2 ROOT A3 SHARED WITH ZONE 1`, `ZONE 2 ROOT OUTSIDE KEYBOARD` or `ZONE 2 ROOT A3 OUTSIDE ITS RANGE` — or
+  `! N ROOT WARNING` / `! N ROOT WARNINGS` when the selected zone is clean and another zone is warned.
 - `+ ADD A ZONE` opens the sample browser (`CHOOSE A SAMPLE`) for another recording, adds it as a new zone in
   the draft and re-lays the map from the roots; its WAV is staged in the folder until `SAVE`, `CANCEL` removes only a
   file the add created (a reused file is left alone), and the edit card returns on the draft after the import.
@@ -412,17 +418,26 @@ The edit card is the one place a patch of yours changes:
 - `RANGE` shows the effective `low` and `high` keys of the selected zone, read from the compiled patch. Each edge has its
   own `-` and `+` one-key steppers and its own `AUTO`. The map stays a gapless partition of the keyboard, and duplicate roots share one slot and one range.
   Editing `high` moves that pitch slot's upper boundary; editing `low` moves the previous pitch slot's upper boundary, so
-  the two zones keep sharing one edge. An override is clamped so every zone keeps at least one key; the first zone's low is
-  fixed at 0, the last zone's high at 127, and `AUTO` returns that one edge to the geometric midpoint without disturbing the
-  other edge's override. A hand-edited document with crossing overrides is clamped the same way on load, never a backwards
-  range.
+  the two zones keep sharing one edge. Every range override and auto boundary is clamped to keep each distinct-root zone's
+  root key — the nearest MIDI key to its root — inside its own range, and an override is clamped so every zone keeps at
+  least one key; the first zone's low is fixed at 0, the last zone's high at 127, and `AUTO` returns that one edge to the
+  geometric midpoint without disturbing the other edge's override. A hand-edited document with crossing overrides is clamped
+  the same way on load, never a backwards range. Duplicate roots share one slot and one range, so the later duplicate can
+  never reach its own root key and warns `ZONE n ROOT <note> SHARED WITH ZONE m` naming the first zone in document order;
+  a root outside the keyboard warns `ZONE n ROOT OUTSIDE KEYBOARD`, and a hand-edited zone that does not cover its root key
+  warns `ZONE n ROOT <note> OUTSIDE ITS RANGE`.
 - `ROOT` `-`/`+` moves the selected zone's root a semitone (keeping the measured cents) and re-lays the auto map from the
-  roots while keeping the split overrides; `LEVEL` `-`/`+` steps its level by five percent between 0 and 100%.
+  roots while keeping the split overrides; `LEVEL` `-`/`+` steps its level by five percent between 0 and 100%. A root
+  change that produces a warning appends it to the status-line notice as `warning: <texts joined by "; ">`.
 - `DETECT` sits beside `ROOT -`/`ROOT +` and re-measures the selected zone's root from its current playback region — the
   trimmed `start..end` region, not the whole file — setting the draft's root and re-laying the key ranges. Nothing is
   written until `SAVE`, and `CANCEL` discards it like any other draft edit. If the region has no pitch, the root is left
   unchanged and the status line says `no pitch found in ZONE N; root unchanged`; a hit reports
-  `detected ZONE N root <note> <hz> Hz`.
+  `detected ZONE N root <note> <hz> Hz`, and a warning produced by the new mapping is appended as `warning: ...`.
+- Creating or editing a mapping — import, adding a zone, a range or root edit, or `DETECT` — appends any root-key warnings
+  to its status-line notice as `warning: ...`, with multiple warnings joined by `; `. The edit card's `! ` row marker and
+  `ZONES` caption warning stay visible for as long as the warned mapping is open and playing, not just for the notice's
+  few seconds.
 - The drawn wave below is the selected zone's **whole recording**, drawn as a shape, not a picture. Four handles mark the
   region's **start**, **end**, **sustain start** and **sustain end**; the keys below it — `START`, `END`, `SUS START`,
   `SUS END` — select one (the selected key is lit), so an overlapping sustain handle can be picked without guessing. Drag
