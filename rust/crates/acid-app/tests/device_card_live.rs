@@ -1986,3 +1986,79 @@ fn the_kind_list_and_confirmation_fit_at_every_scale() {
         }
     }
 }
+
+/// The card carries the index it was opened for, not the strip's selected device: a pick on device 1's card asks for
+/// device 1 even while the strip still has device 0 selected.
+#[test]
+fn a_kind_pick_carries_the_cards_index_not_the_strips_selection() {
+    use acid_app::device::DeviceKind;
+
+    let state = SharedState::new();
+    let mut panel = two_device_panel();
+    panel.strip.selected = 0;
+    let ctx = Context::default();
+    open_card(&mut panel, 1, &[]);
+    run(&ctx, &mut panel, &state, vec![]);
+    let rect = card_rows(&panel).kind;
+    click(&ctx, &mut panel, &state, rect.center());
+    run(&ctx, &mut panel, &state, vec![]);
+    assert!(panel.device_card.kinds.open, "the TYPE key opens the list");
+
+    let rows = kind_list_rows(&panel);
+    let sampler = kind_index(DeviceKind::Sampler);
+    assert!((rows.top..rows.top + rows.rows.len()).contains(&sampler));
+    click(
+        &ctx,
+        &mut panel,
+        &state,
+        rows.rows[sampler - rows.top].center(),
+    );
+    run(&ctx, &mut panel, &state, vec![]);
+    assert_eq!(
+        panel.device_request,
+        Some(Request::SetKind(1, DeviceKind::Sampler)),
+        "the request names the device the card is about, not the strip's selected one"
+    );
+    assert!(!panel.device_card.kinds.open);
+    assert_eq!(panel.device_card.kinds.pending, None);
+}
+
+/// Opening the COLOUR list puts the kind list and its warning away: the card has one drop-down at a time.
+#[test]
+fn opening_the_colour_list_clears_the_kind_list_and_its_pending_warning() {
+    use acid_app::device::DeviceKind;
+
+    let state = SharedState::new();
+    let mut panel = two_device_panel();
+    let ctx = Context::default();
+    open_card(&mut panel, 0, &[]);
+    run(&ctx, &mut panel, &state, vec![]);
+    panel.device_card.kinds.open = true;
+    panel.device_card.kinds.pending = Some(DeviceKind::Drums);
+    run(&ctx, &mut panel, &state, vec![]);
+    let scheme = card_rows(&panel).scheme;
+    // The open kind list's own shield takes the first click and puts it away; the next one opens COLOUR.
+    click(&ctx, &mut panel, &state, scheme.center());
+    run(&ctx, &mut panel, &state, vec![]);
+    assert!(!panel.device_card.kinds.open);
+    assert_eq!(panel.device_card.kinds.pending, None);
+    click(&ctx, &mut panel, &state, scheme.center());
+    run(&ctx, &mut panel, &state, vec![]);
+    assert!(panel.device_card.themes.open, "COLOUR opens the theme list");
+    assert!(!panel.device_card.kinds.open, "the kind list is closed");
+    assert_eq!(
+        panel.device_card.kinds.pending, None,
+        "a pending kind warning is dropped too"
+    );
+
+    // The COLOUR key's own click handler clears a pending warning left in the card state even with no list open.
+    panel.device_card.themes.open = false;
+    panel.device_card.kinds.open = false;
+    panel.device_card.kinds.pending = Some(DeviceKind::Drums);
+    run(&ctx, &mut panel, &state, vec![]);
+    click(&ctx, &mut panel, &state, scheme.center());
+    run(&ctx, &mut panel, &state, vec![]);
+    assert!(panel.device_card.themes.open);
+    assert!(!panel.device_card.kinds.open);
+    assert_eq!(panel.device_card.kinds.pending, None);
+}

@@ -143,7 +143,8 @@ mute key and `REMOVE` sits beside `DUPLICATE`.
   converted`), and keep the card open on the same device with the new kind mirrored.
 - **Card keys:** `Rows` drops `mute`, gains `kind` (TYPE row below NAME), and puts `remove` on the bottom
   row immediately right of `duplicate`, with `close` right-aligned. The two removed/added rows leave the
-  card height unchanged at the same port count. `Request::ClickMute` and `tips::Control::DeviceMute`
+  card's painted face the same height at the same port count (its `card_rect` room is one row taller, so the
+  card's centre anchor sits 12*s higher). `Request::ClickMute` and `tips::Control::DeviceMute`
   remain for the strip cell and mixer strip; only the card's mute key is removed. Add
   `tips::Control::DeviceKind` through the catalogue list.
 - **Guide:** page 19 describes `TYPE`, conversion/warning, removes the card's mute bullet and explains

@@ -3181,21 +3181,12 @@ fn sanitize_devices(state: &mut SavedState) {
         sanitize_chopper(&mut device.chopper);
         sanitize_repeat_random(&mut device.repeat_random);
         sanitize_random(&mut device.random);
-        match kind {
-            DeviceKind::Acid | DeviceKind::Drums => device.amp_env = None,
-            DeviceKind::Sampler
-            | DeviceKind::PolySampler
-            | DeviceKind::Fm
-            | DeviceKind::Junior
-            | DeviceKind::Texzy
-            | DeviceKind::Ceazy
-            | DeviceKind::Corgy
-            | DeviceKind::RePlayer
-            | DeviceKind::Chopper => {
-                if let Some(env) = &mut device.amp_env {
-                    sanitize_amp_env(env, kind);
-                }
+        if kind.has_amp_env() {
+            if let Some(env) = &mut device.amp_env {
+                sanitize_amp_env(env, kind);
             }
+        } else {
+            device.amp_env = None;
         }
         device.fm.algo = device.fm.algo.min((ALGO_COUNT - 1) as u8);
         device.bank.normalise();

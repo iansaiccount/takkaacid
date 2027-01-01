@@ -1744,8 +1744,20 @@ impl Rack {
             return 0;
         };
         let kind = device.kind();
-        let bank = crate::persist::bank_with_live_pattern(&device.bank, &device.state);
-        let bank_count = nonempty_patterns(&bank, kind);
+        let current = device.bank.current();
+        let slots = device
+            .bank
+            .pattern_count()
+            .min(acid_core::bank::TOTAL_PATTERNS);
+        let bank_count = (0..slots)
+            .filter(|slot| {
+                if *slot == current {
+                    kind.pattern_has_content(device.state.pattern().as_ref())
+                } else {
+                    kind.pattern_has_content(device.bank.get(*slot))
+                }
+            })
+            .count();
         let clip_count = self
             .arrangement
             .track(device.number)

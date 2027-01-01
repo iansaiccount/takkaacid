@@ -165,8 +165,9 @@ impl Card {
 /// past it downward. Either way the rows are where `rows` puts them, which is what a test clicks.
 pub fn card_rect(panel: Rect, s: f32, kind: DeviceKind) -> Rect {
     // The rows the room is cut for: the name, `TYPE`, the role, `ALL PORTS`, the ports, the channel, the colour, and a
-    // drum card's kit row, which is one row more. One key row — `DUPLICATE`, `REMOVE`, `CLOSE` — is the last of it, so
-    // the card is the same height it was when `TYPE` had no row and two key rows stood above `CLOSE`.
+    // drum card's kit row, which is one row more. One key row — `DUPLICATE`, `REMOVE`, `CLOSE` — is the last of it. The
+    // painted face is the same height it was when `TYPE` had no row and two key rows stood above `CLOSE`; this room is
+    // one row taller (24*s), so the card's centre anchor sits 12*s higher, matching the approved screenshots.
     let rows = 4 + ROOM_FOR_PORTS + 2 + usize::from(kind.has_kit());
     let height = PADDING + TITLE + rows as f32 * (ROW + GAP) + AIR + ROW + PADDING;
     Rect::from_center_size(

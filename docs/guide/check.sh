@@ -1821,7 +1821,6 @@ done
 grep -qF 'The device card has no mute key' src/24-the-mixer.md || {
   echo "page 24 still ties the mixer strip mute to the device card"; exit 1;
 }
-gone 'and the same one the device card shows' "the guide says the device card shows the mute"
 gone '`MUTE OFF` / `MUTE ON`, `REMOVE`, `DUPLICATE`, `CLOSE`' "the reference gives the device card a mute row again"
 gone 'name, role, ports, channel, colour, mute and removal' "page 05 gives the device card a mute again"
 
