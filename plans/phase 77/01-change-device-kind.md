@@ -273,3 +273,22 @@ shows `MUTE OFF` / `MUTE ON` although mute is on the strip cell and mixer strip.
   `Mixer`, not deferred). Clip/owned-clip envelopes drop on cleared (`lost`) patterns and carry on kept/converted ones.
   Gates: `cargo nextest run --workspace` 3570 passed/1 skipped; `cargo clippy --workspace --all-targets -- -D warnings`
   clean; `cargo fmt --check` clean. Commit `b78ff6e2`.
+- [x] Task 2 — device card `TYPE` row, kind list, warning confirmation and single bottom key row. `device.rs` gains
+  `Request::SetKind(usize, DeviceKind)` with its exhaustive `main` arm; `main` refreshes `Card::kind_from` and
+  `Card::patterns_from(rack.pattern_content_count(index))` every frame while the card is open, and the `SetKind` drain
+  cancels the draft, flushes/cancels song edit on the old kind, resets record undo, clears song-edit history, calls
+  `Rack::change_kind`, marks session/song dirty, clears `bank_file`, resets the selected face through `switched_device`
+  and notices via `kind_change_notice`, leaving the card open on the same index. `device_card.rs` adds `KindList`,
+  `KindRows`/`kind_rows`, `KindConfirmRows`/`kind_confirm_rows`, `kind_change_warning`, `Card::kind_from`,
+  `Card::patterns_from`, `Rows::kind`, removes `Rows::mute` and card mute helpers, and paints the `TYPE` key/list
+  (current kind dotted, theme-list styling, capped/scroll window) plus `CANCEL`/`CHANGE` warning confirmation;
+  compatible/same-language/convertible/empty-bank picks send directly, incompatible non-empty picks warn with the exact
+  sentence, `CANCEL` returns to the list, Escape order is pending → kind list → theme list → card, opening one list
+  closes the other and clears pending, and any other card key/shield click clears pending without sending. Bottom key
+  row is `DUPLICATE`, `REMOVE` beside it, `CLOSE` right-aligned; card height arithmetic updated so the card stays the
+  same height. `tips.rs` adds `Control::DeviceKind` (`TYPE`); `dispatch::escape` order updated. Tests: updated
+  `tests/device_card_live.rs` (mute tests removed, TYPE/list/current/convertible/empty/warning-confirm-cancel-change/
+  warning wording/escape/outside-click/pending-cleared/tooltip/no-MUTE-text/fit at 0.65x–1.6x) and
+  `tests/duplicate_live.rs` (one key row, no mute, caption fit, TYPE caption fit); updated `device_card` unit tests.
+  Gates: `cargo nextest run --workspace` 3580 passed/1 skipped; `cargo clippy --workspace --all-targets -- -D warnings`
+  clean; `cargo fmt --check` clean. Commit `999783b7`.
