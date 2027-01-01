@@ -68,16 +68,16 @@ fn automation_geometry_and_header_keys() {
         }
         assert!(touch.right() <= snap.left() + 0.01);
         assert!(lane.right() <= touch.left() + 0.01);
-        let panel = timeline::auto_panel_rect(a, scale);
-        let strip = timeline::auto_strip_rect(a, scale);
-        let list = timeline::auto_list_rect(a, scale);
+        let panel = timeline::auto_panel_rect(a, scale, false);
+        let strip = timeline::auto_strip_rect(a, scale, false);
+        let list = timeline::auto_list_rect(a, scale, false);
         assert!(panel.contains_rect(strip));
         assert!(panel.contains_rect(list));
         assert!(panel.bottom() <= timeline::rack_row_rect(a, scale).top() + 0.01);
-        let row = timeline::auto_lane_row_rect(a, scale, 0);
+        let row = timeline::auto_lane_row_rect(a, scale, 0, false);
         assert!(list.contains_rect(row));
-        assert!(row.contains_rect(timeline::auto_lane_on_cell(a, scale, 0)));
-        assert!(row.contains_rect(timeline::auto_lane_delete_cell(a, scale, 0)));
+        assert!(row.contains_rect(timeline::auto_lane_on_cell(a, scale, 0, false)));
+        assert!(row.contains_rect(timeline::auto_lane_delete_cell(a, scale, 0, false)));
         let total = AutomationTarget::catalogue(Some((1, DeviceKind::Acid))).len();
         let keys: Vec<Rect> = (0..total)
             .map(|i| timeline::auto_picker_key(a, scale, i, total))
@@ -184,7 +184,7 @@ fn snap_mode_rack_auto_picker_and_point_editing_work_through_the_face() {
     let out = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
     let texts = painted_text(&out).join(" | ");
     assert!(texts.contains("AUTOMATION"), "{texts}");
-    let strip = timeline::auto_strip_rect(a, scale).center();
+    let strip = timeline::auto_strip_rect(a, scale, false).center();
     click_in(
         &ctx,
         screen(),
@@ -209,7 +209,7 @@ fn snap_mode_rack_auto_picker_and_point_editing_work_through_the_face() {
 
     // Toggle lane off, delete point, cycle curve all route through SongEdit.
     fill(&rack, &mut panel);
-    let toggle = timeline::auto_lane_on_cell(a, scale, 0).center();
+    let toggle = timeline::auto_lane_on_cell(a, scale, 0, false).center();
     click_in(
         &ctx,
         screen(),
@@ -276,9 +276,9 @@ fn the_automation_strip_paints_the_song_playhead() {
     let out = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
     let a = area();
     let scale = s();
-    let strip = timeline::auto_strip_rect(a, scale);
+    let strip = timeline::auto_strip_rect(a, scale, false);
     let max_tick = timeline::auto_max_tick(rack.arrangement(), &points);
-    let x = timeline::auto_playhead_x(a, scale, 48, max_tick);
+    let x = timeline::auto_playhead_x(a, scale, 48, max_tick, false);
     let accent = theme::palette(rack.device().scheme).led_accent;
     fn has_cursor(
         shape: &eframe::egui::Shape,
@@ -344,8 +344,8 @@ fn automation_strip_keeps_the_eight_tracks_and_rack_lane_visible() {
     }
     let a = area();
     let scale = s();
-    let tracks = timeline::tracks_rect(a, scale, true);
-    let panel_rect = timeline::auto_panel_rect(a, scale);
+    let tracks = timeline::tracks_rect(a, scale, true, false);
+    let panel_rect = timeline::auto_panel_rect(a, scale, false);
     assert!(tracks.bottom() <= panel_rect.top() + 0.01);
     assert!(panel_rect.bottom() <= timeline::rack_row_rect(a, scale).top() + 0.01);
     let slot_h = tracks.height() / acid_app::device::MAX_DEVICES as f32;
@@ -410,10 +410,10 @@ fn the_lane_list_windows_to_the_selected_lane() {
     assert!(!texts.contains("ACID 1 CUT OFF"), "{texts}");
     let a = area();
     let scale = s();
-    let list = timeline::auto_list_rect(a, scale);
-    let visible = timeline::auto_visible_rows(a, scale);
+    let list = timeline::auto_list_rect(a, scale, false);
+    let visible = timeline::auto_visible_rows(a, scale, false);
     let rows: Vec<Rect> = (0..visible)
-        .map(|index| timeline::auto_lane_row_rect(a, scale, index))
+        .map(|index| timeline::auto_lane_row_rect(a, scale, index, false))
         .collect();
     for (index, row) in rows.iter().enumerate() {
         assert!(list.contains_rect(*row), "row {index} escapes the list");
@@ -428,7 +428,7 @@ fn the_lane_list_windows_to_the_selected_lane() {
         screen(),
         &mut panel,
         &shared,
-        timeline::auto_lane_row_rect(a, scale, 0).center(),
+        timeline::auto_lane_row_rect(a, scale, 0, false).center(),
         Modifiers::default(),
     );
     assert_eq!(panel.timeline_view.selected_lane, first_shown);
@@ -552,4 +552,451 @@ fn lane_picker_with_automation_keeps_the_lanes_full_height() {
         Modifiers::default(),
     );
     assert_eq!(panel.timeline_view.selected_device, Some(8));
+}
+
+fn rack_with_lanes(devices: usize, lanes: usize) -> (Rack, PanelState) {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    while rack.devices().len() < devices {
+        rack.add(DeviceKind::Acid).expect("room for devices");
+    }
+    let knobs = [
+        acid_app::knobs::Knob::Tuning,
+        acid_app::knobs::Knob::Cutoff,
+        acid_app::knobs::Knob::Resonance,
+        acid_app::knobs::Knob::EnvMod,
+        acid_app::knobs::Knob::Decay,
+        acid_app::knobs::Knob::Accent,
+    ];
+    let mut arrangement = acid_app::arrangement::Arrangement::default();
+    for knob in knobs.into_iter().take(lanes) {
+        arrangement
+            .track_mut_or_insert(1)
+            .automation
+            .push(AutomationLane::new(AutomationTarget::Knob {
+                device: 1,
+                knob,
+            }));
+    }
+    *rack.arrangement_mut() = arrangement;
+    let mut panel = PanelState {
+        timeline: true,
+        ..PanelState::default()
+    };
+    fill(&rack, &mut panel);
+    panel.timeline_view.selected_rack = false;
+    panel.timeline_view.selected_device = Some(1);
+    fill(&rack, &mut panel);
+    (rack, panel)
+}
+
+fn wheel_over(
+    ctx: &Context,
+    screen_rect: Rect,
+    panel: &mut PanelState,
+    shared: &acid_app::state::SharedState,
+    at: Pos2,
+    delta: eframe::egui::Vec2,
+) {
+    drop(run_frame(
+        ctx,
+        screen_rect,
+        panel,
+        shared,
+        vec![eframe::egui::Event::PointerMoved(at)],
+    ));
+    drop(run_frame(
+        ctx,
+        screen_rect,
+        panel,
+        shared,
+        vec![eframe::egui::Event::MouseWheel {
+            unit: eframe::egui::MouseWheelUnit::Point,
+            delta,
+            phase: eframe::egui::TouchPhase::Move,
+            source: eframe::egui::MouseWheelSource::Wheel,
+            modifiers: Modifiers::default(),
+        }],
+    ));
+    for _ in 0..30 {
+        drop(run_frame(ctx, screen_rect, panel, shared, Vec::new()));
+    }
+}
+
+fn scrollbar_thumbs(output: &eframe::egui::FullOutput, list: Rect, scale: f32) -> Vec<Rect> {
+    painted_rects(output)
+        .into_iter()
+        .filter(|(rect, _)| {
+            (rect.width() - 3.0 * scale).abs() < 0.05
+                && rect.left() >= list.right() - 4.5 * scale
+                && rect.right() <= list.right() + 0.01
+                && rect.top() >= list.top()
+                && rect.bottom() <= list.bottom() + 0.01
+        })
+        .map(|(rect, _)| rect)
+        .collect()
+}
+
+#[test]
+fn the_lane_list_scrolls_selection_and_scrollbar() {
+    let (mut rack, mut panel) = rack_with_lanes(1, 6);
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let a = area();
+    let scale = s();
+    let list = timeline::auto_list_rect(a, scale, false);
+    let visible = timeline::auto_visible_rows(a, scale, false);
+    assert!(visible >= 2);
+    let step = timeline::auto_lane_row_rect(a, scale, 1, false).top()
+        - timeline::auto_lane_row_rect(a, scale, 0, false).top();
+    assert!(step > 0.0);
+
+    let out = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    assert!(
+        !scrollbar_thumbs(&out, list, scale).is_empty(),
+        "an overflowing list paints a scrollbar thumb"
+    );
+
+    panel.timeline_view.scroll_bar = 1;
+    wheel_over(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        list.center(),
+        vec2(0.0, -step * 2.0),
+    );
+    assert_eq!(
+        panel.timeline_view.lane_scroll, 2,
+        "wheel over the list scrolls its rows"
+    );
+    assert_eq!(
+        panel.timeline_view.scroll_bar, 1,
+        "wheel over the list leaves the timeline bars alone"
+    );
+
+    wheel_over(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        list.center(),
+        vec2(0.0, step * 10.0),
+    );
+    assert_eq!(
+        panel.timeline_view.lane_scroll, 0,
+        "scrolling back clamps at zero"
+    );
+
+    wheel_over(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        list.center(),
+        vec2(0.0, -step * 10.0),
+    );
+    let max_start = 6 - visible;
+    assert_eq!(
+        panel.timeline_view.lane_scroll, max_start,
+        "scrolling down clamps to the last window"
+    );
+
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        timeline::auto_lane_row_rect(a, scale, 0, false).center(),
+        Modifiers::default(),
+    );
+    assert_eq!(
+        panel.timeline_view.selected_lane, max_start,
+        "clicking a scrolled row selects its absolute lane index"
+    );
+
+    wheel_over(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        list.center(),
+        vec2(0.0, step * 10.0),
+    );
+    assert_eq!(
+        panel.timeline_view.lane_scroll, 0,
+        "scrolling away from the selection is allowed"
+    );
+    assert_eq!(panel.timeline_view.selected_lane, max_start);
+
+    let mut edit = SongEdit::new();
+    let add = Request::AddLane {
+        device: Some(1),
+        target: AutomationTarget::Volume { device: 1 },
+    };
+    assert!(edit.apply_automation(&mut rack, &mut panel, &add));
+    fill(&rack, &mut panel);
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    assert_eq!(panel.timeline_view.selected_lane, 6);
+    let scroll = panel.timeline_view.lane_scroll;
+    assert!(
+        scroll <= 6 && 6 < scroll + visible,
+        "adding a lane keeps the new selection visible: scroll {scroll}, visible {visible}"
+    );
+
+    let delete = Request::DeleteLane {
+        device: Some(1),
+        index: 6,
+    };
+    assert!(edit.apply_automation(&mut rack, &mut panel, &delete));
+    fill(&rack, &mut panel);
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    let selected = panel.timeline_view.selected_lane;
+    let scroll = panel.timeline_view.lane_scroll;
+    assert!(
+        scroll <= selected && selected < scroll + visible,
+        "deleting a lane keeps the selection visible: selected {selected}, scroll {scroll}"
+    );
+
+    assert!(edit.undo(&mut rack, &mut panel));
+    fill(&rack, &mut panel);
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    let selected = panel.timeline_view.selected_lane;
+    let scroll = panel.timeline_view.lane_scroll;
+    assert!(
+        scroll <= selected && selected < scroll + visible,
+        "undoing keeps the selected lane visible: selected {selected}, scroll {scroll}"
+    );
+
+    let (rack_short, mut panel_short) = rack_with_lanes(1, 2);
+    let shared_short = rack_short.state_arc();
+    let out_short = run_frame(&ctx, screen(), &mut panel_short, &shared_short, vec![]);
+    let list_short = timeline::auto_list_rect(a, scale, false);
+    assert!(
+        scrollbar_thumbs(&out_short, list_short, scale).is_empty(),
+        "a list that fits paints no scrollbar thumb"
+    );
+}
+
+#[test]
+fn max_geometry_hit_test_restore_and_editor_close_reset() {
+    let (mut rack, mut panel) = rack_with_lanes(8, 6);
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let a = area();
+    let scale = s();
+
+    let out = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let texts = painted_text(&out).join(" | ");
+    assert!(texts.contains("MAX"), "{texts}");
+    let lanes = timeline::lanes_rect(a, scale);
+    let lane8_painted = |output: &eframe::egui::FullOutput| {
+        painted_text_rects(output).iter().any(|(rect, text)| {
+            text.starts_with("ACID 8")
+                && rect.center().y > lanes.top()
+                && rect.center().y < lanes.bottom()
+        })
+    };
+    assert!(
+        lane8_painted(&out),
+        "lane 8 label paints before MAX: {texts}"
+    );
+
+    let max_cell = timeline::auto_max_cell(a, scale, false);
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        max_cell.center(),
+        Modifiers::default(),
+    );
+    assert!(panel.timeline_view.auto_max, "MAX raises the strip");
+    assert!(
+        panel.timeline_request.is_none(),
+        "MAX is a view toggle and sends no Request"
+    );
+    let out = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+
+    let panel_max = timeline::auto_panel_rect(a, scale, true);
+    let tracks_max = timeline::tracks_rect(a, scale, true, true);
+    assert!((panel_max.top() - lanes.top()).abs() < 0.01);
+    assert!((panel_max.bottom() - lanes.bottom()).abs() < 0.01);
+    assert!(
+        tracks_max.height() <= 0.01,
+        "covered tracks collapse to zero height"
+    );
+    let visible_max = timeline::auto_visible_rows(a, scale, true);
+    assert!(
+        visible_max > 3,
+        "MAX shows more than the three-row strip: {visible_max}"
+    );
+    assert!(
+        visible_max >= 10,
+        "MAX shows roughly fifteen rows at design size: {visible_max}"
+    );
+    let strip_max = timeline::auto_strip_rect(a, scale, true);
+    let strip_min = timeline::auto_strip_rect(a, scale, false);
+    assert!(
+        strip_max.height() > strip_min.height() * 2.0,
+        "the curve strip takes the taller panel"
+    );
+
+    let max_cell_max = timeline::auto_max_cell(a, scale, true);
+    let delete_point = timeline::auto_delete_point_cell(a, scale, true);
+    let curve = timeline::auto_curve_cell(a, scale, true);
+    for rect in [max_cell_max, delete_point, curve] {
+        assert!(
+            panel_max.contains_rect(rect),
+            "header key escapes the maximised panel"
+        );
+    }
+    assert!(max_cell_max.right() <= delete_point.left() + 0.01);
+    assert!(delete_point.right() <= curve.left() + 0.01);
+    let texts = painted_text(&out).join(" | ");
+    assert!(texts.contains("MAX"), "{texts}");
+    assert!(
+        !lane8_painted(&out),
+        "covered lane labels are not painted: {texts}"
+    );
+
+    let eighth = timeline::lane_rect(a, scale, 7, false);
+    let covered = Pos2::new(
+        timeline::run_left(a, scale) + timeline::bar_width(scale) * 0.5,
+        eighth.center().y,
+    );
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        covered,
+        Modifiers::default(),
+    );
+    assert_eq!(
+        panel.timeline_view.selected_device,
+        Some(1),
+        "clicks over the covered lane area do not select the lane behind the strip"
+    );
+    assert!(!panel.timeline_view.selected_rack);
+
+    let max_cell = timeline::auto_max_cell(a, scale, true);
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        max_cell.center(),
+        Modifiers::default(),
+    );
+    assert!(
+        !panel.timeline_view.auto_max,
+        "a second MAX press restores the strip"
+    );
+    let out = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let panel_min = timeline::auto_panel_rect(a, scale, false);
+    assert!((panel_min.height() - 88.0 * scale).abs() < 0.5);
+    assert!(timeline::tracks_rect(a, scale, true, false).height() > 0.0);
+    let texts = painted_text(&out).join(" | ");
+    assert!(lane8_painted(&out), "restored lane 8 label paints: {texts}");
+
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        timeline::auto_max_cell(a, scale, false).center(),
+        Modifiers::default(),
+    );
+    assert!(panel.timeline_view.auto_max);
+    rack.arrangement_mut()
+        .track_mut(1)
+        .expect("track 1")
+        .automation
+        .clear();
+    fill(&rack, &mut panel);
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    assert!(
+        !panel.timeline_view.auto_max,
+        "closing the editor resets MAX"
+    );
+}
+
+#[test]
+fn automation_panel_header_list_and_rows_fit_at_every_scale() {
+    for scale in [0.65f32, 1.0, 1.6] {
+        let window = Rect::from_min_size(Pos2::ZERO, vec2(980.0 * scale, 670.0 * scale));
+        let a = timeline::timeline_area(&layout::layout(window));
+        for max in [false, true] {
+            let panel = timeline::auto_panel_rect(a, scale, max);
+            let list = timeline::auto_list_rect(a, scale, max);
+            let strip = timeline::auto_strip_rect(a, scale, max);
+            let max_key = timeline::auto_max_cell(a, scale, max);
+            let delete_point = timeline::auto_delete_point_cell(a, scale, max);
+            let curve = timeline::auto_curve_cell(a, scale, max);
+            assert!(
+                panel.contains_rect(list),
+                "{scale} max={max}: list outside panel"
+            );
+            assert!(
+                panel.contains_rect(strip),
+                "{scale} max={max}: strip outside panel"
+            );
+            assert!(
+                list.right() <= strip.left() + 0.01,
+                "{scale} max={max}: list overlaps strip"
+            );
+            for key in [max_key, delete_point, curve] {
+                assert!(
+                    panel.contains_rect(key),
+                    "{scale} max={max}: header key outside panel"
+                );
+            }
+            assert!(max_key.right() <= delete_point.left() + 0.01);
+            assert!(delete_point.right() <= curve.left() + 0.01);
+            let rows = timeline::auto_visible_rows(a, scale, max);
+            assert!(rows >= 1);
+            let mut painted_rows = Vec::new();
+            for index in 0..rows {
+                let row = timeline::auto_lane_row_rect(a, scale, index, max);
+                assert!(
+                    list.contains_rect(row),
+                    "{scale} max={max}: row {index} escapes list"
+                );
+                for other in &painted_rows {
+                    assert!(!row.intersects(*other), "{scale} max={max}: rows overlap");
+                }
+                painted_rows.push(row);
+                assert!(row.contains_rect(timeline::auto_lane_on_cell(a, scale, index, max)));
+                assert!(row.contains_rect(timeline::auto_lane_delete_cell(a, scale, index, max)));
+            }
+        }
+
+        let (rack, mut panel) = rack_with_lanes(1, 6);
+        let shared = rack.state_arc();
+        let ctx = Context::default();
+        let out = run_frame(&ctx, window, &mut panel, &shared, vec![]);
+        let placed = painted_text_rects(&out);
+        let panel = timeline::auto_panel_rect(a, scale, false);
+        let max_rect = timeline::auto_max_cell(a, scale, false);
+        let max_text = placed
+            .iter()
+            .find(|(_, text)| text == "MAX")
+            .unwrap_or_else(|| panic!("{scale}: MAX label missing"));
+        assert!(
+            max_rect.expand(0.5).contains_rect(max_text.0),
+            "{scale}: MAX label escapes its key: {:?} vs {:?}",
+            max_text.0,
+            max_rect
+        );
+        for label in ["DEL PT", "CURVE"] {
+            let placed_label = placed
+                .iter()
+                .find(|(_, text)| text == label)
+                .unwrap_or_else(|| panic!("{scale}: {label} missing"));
+            assert!(
+                panel.contains_rect(placed_label.0),
+                "{scale}: {label} label outside panel"
+            );
+        }
+    }
 }

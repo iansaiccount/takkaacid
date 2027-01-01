@@ -307,3 +307,35 @@ site and test that passes the old signatures.
     No app/Xvfb was launched (a pre-existing `target/release/takka-acid`, PID 1668909, from an unrelated VS Code
     terminal was left untouched).
   - Tasks 2–4 remain.
+- [x] **Task 2 — Scrollable lane lists and `MAX` in the automation/clip-envelope strip.** Done and committed on
+  `phase-78-automation-recording-and-lanes`.
+  - `ui::timeline::View` gained `lane_scroll`, `lane_scroll_accum`, `env_scroll`, `env_scroll_accum` and `auto_max`
+    (plus two private seen-selection fields, see decisions). `mirror` clamps the new scroll offsets when the lists
+    shrink and resets `auto_max` when the automation/clip-envelope editor is no longer open; `draw` also resets it and
+    clamps every frame.
+  - Threaded `max: bool` through `tracks_rect`, `auto_panel_rect`, `auto_list_rect`, `auto_lane_row_rect`,
+    `auto_lane_on_cell`, `auto_lane_delete_cell`, `auto_visible_rows`, `auto_strip_rect`, `auto_curve_cell`,
+    `auto_delete_point_cell`, the new `auto_max_cell`, and their callers `auto_strip_pos`, `auto_playhead_x`,
+    `auto_tick_from_x`, `auto_value_from_y`; updated all existing tests and call sites. While maximised the panel spans
+    `lanes_rect`, `tracks_rect` has zero height, the lane/clip painting and interactions are skipped, the strip takes
+    the full height and `auto_visible_rows` is 15 at design size.
+  - Added wheel scrolling of the active lane list (song lanes or clip envelopes) with the same pixel-accumulator rule
+    as the bar window, clamped to `len - visible_rows`; a wheel over the list never moves `view.scroll_bar`. Added the
+    3*s right-edge scrollbar thumb painted only when the list overflows, and selected-row visibility on selection
+    changes (click/add/delete/undo) while allowing the player to scroll away.
+  - Added `tips::Control::TimelineAutoMax` (`TIMELINE AUTOMATION MAX`, no shortcut/learn target) and the `MAX` key in
+    both panel headers, left of `DEL PT`, lit while maximised and toggling `view.auto_max` directly with no `Request`.
+  - Tests added: `automation_live::{the_lane_list_scrolls_selection_and_scrollbar,
+    max_geometry_hit_test_restore_and_editor_close_reset, automation_panel_header_list_and_rows_fit_at_every_scale}`
+    and `clip_automation_live::{the_clip_envelope_list_scrolls_selection_and_scrollbar,
+    clip_envelope_max_geometry_hit_test_restore_and_editor_close_reset,
+    clip_envelope_panel_header_list_and_rows_fit_at_every_scale}`; existing eight-lane/picker tests updated to the
+    `max: false` signatures and stay green.
+  - Gates: `cargo nextest run --workspace` (3600 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D
+    warnings`, `cargo fmt --check` — all green. No guide or screenshot change in this task; no app or Xvfb launched.
+  - Decision: `View` carries two private fields (`lane_scroll_seen`, `env_scroll_seen`) so `draw` can tell a
+    selection change from a wheel-scrolled window: the selected lane is forced into view only when its index changes,
+    instead of every frame, which is what lets the player scroll away from it.
+  - Decision: `lane_rect` keeps its existing signature (`tracks_rect(..., max: false)`) and the lane/clip loop is
+    skipped entirely while maximised, so no covered lane/clip is painted or interactive.
+  - Tasks 3–4 remain.

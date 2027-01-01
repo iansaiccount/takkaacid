@@ -369,6 +369,7 @@ catalogue! {
     TimelineRackAuto => Tip { title: "RACK AUTO ARM", what: "Arms the RACK automation row for recording master and rack effect moves.", shortcut: None },
     TimelineCurve => Tip { title: "CURVE", what: "Cycles the selected automation point's curve between HOLD, LINEAR and SMOOTH.", shortcut: None },
     TimelineDeletePoint => Tip { title: "DELETE POINT", what: "Removes the selected automation point from its lane.", shortcut: None },
+    TimelineAutoMax => Tip { title: "TIMELINE AUTOMATION MAX", what: "Maximises the automation strip over the device lanes for a taller lane list and curve editor; press again to restore the strip.", shortcut: None },
     RecordClip => Tip { title: "CLIP RECORD TARGET", what: "Arms recording into each armed track's selected bank pattern, folded to its one bar.", shortcut: Some("Ctrl+I: toggle the CLIP record target") },
     RecordSong => Tip { title: "SONG RECORD TARGET", what: "RECORD captures the arrangement timeline; the pattern plays wherever the timeline is empty", shortcut: Some("Ctrl+O: toggle the SONG record target") },
     RecordMode => Tip { title: "RECORD MODE", what: "Cycles OVERDUB and REPLACE for the next record pass. Replace replaces notes in a bar when it is touched (and clears a clip target on its first event); a pass that writes nothing changes nothing.", shortcut: Some("Ctrl+R: cycle OVERDUB and REPLACE") },

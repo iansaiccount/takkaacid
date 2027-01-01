@@ -119,10 +119,10 @@ fn envelope_geometry_and_tips() {
         let lane = timeline::lane_cell(a, scale);
         assert!(header.contains_rect(env));
         assert!(env.right() <= lane.left() + 0.01);
-        let panel = timeline::auto_panel_rect(a, scale);
+        let panel = timeline::auto_panel_rect(a, scale, false);
         assert!(timeline::lanes_rect(a, scale).contains_rect(panel));
         assert!(panel.bottom() <= timeline::rack_row_rect(a, scale).top() + 0.01);
-        assert!(panel.contains_rect(timeline::auto_strip_rect(a, scale)));
+        assert!(panel.contains_rect(timeline::auto_strip_rect(a, scale, false)));
     }
     let tip = tips::Control::TimelineClipEnv.tip();
     assert!(!tip.title.is_empty() && tip.title.is_ascii());
@@ -201,7 +201,7 @@ fn env_view_edits_linked_and_owned_envelopes_with_undo() {
 
     // Clicking the strip adds a snapped point; click at tick 50 snaps to 48.
     fill(&rack, &mut panel);
-    let click_pos = timeline::auto_strip_pos(a, scale, 50, 96, 0.5);
+    let click_pos = timeline::auto_strip_pos(a, scale, 50, 96, 0.5, false);
     run_frame(
         &ctx,
         screen(),
@@ -238,7 +238,7 @@ fn env_view_edits_linked_and_owned_envelopes_with_undo() {
 
     // Curve cycles LINEAR -> SMOOTH.
     fill(&rack, &mut panel);
-    let curve = timeline::auto_curve_cell(a, scale).center();
+    let curve = timeline::auto_curve_cell(a, scale, false).center();
     click_in(
         &ctx,
         screen(),
@@ -256,8 +256,8 @@ fn env_view_edits_linked_and_owned_envelopes_with_undo() {
     );
 
     // Drag the point to tick 24 / value 0.25.
-    let from = timeline::auto_strip_pos(a, scale, 48, 96, 0.5);
-    let to = timeline::auto_strip_pos(a, scale, 24, 96, 0.25);
+    let from = timeline::auto_strip_pos(a, scale, 48, 96, 0.5, false);
+    let to = timeline::auto_strip_pos(a, scale, 24, 96, 0.25, false);
     drag_from_to(&ctx, &mut panel, &shared, from, to);
     let request = panel.timeline_request.take().unwrap();
     match request {
@@ -277,7 +277,7 @@ fn env_view_edits_linked_and_owned_envelopes_with_undo() {
 
     // DEL PT deletes and undo restores it.
     fill(&rack, &mut panel);
-    let del = timeline::auto_delete_point_cell(a, scale).center();
+    let del = timeline::auto_delete_point_cell(a, scale, false).center();
     click_in(
         &ctx,
         screen(),
@@ -373,7 +373,7 @@ fn env_view_edits_linked_and_owned_envelopes_with_undo() {
     // Delete lane button on the face requests DeleteClipLane.
     assert!(edit.apply_clip_envelope(&mut rack, &mut panel, &request));
     fill(&rack, &mut panel);
-    let del_lane = timeline::auto_lane_delete_cell(a, scale, 0).center();
+    let del_lane = timeline::auto_lane_delete_cell(a, scale, 0, false).center();
     click_in(
         &ctx,
         screen(),
@@ -417,8 +417,8 @@ fn the_clip_envelope_strip_marks_the_local_bar_playhead() {
     let out = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
     let a = area();
     let scale = s();
-    let strip = timeline::auto_strip_rect(a, scale);
-    let x = timeline::auto_playhead_x(a, scale, 24, 96);
+    let strip = timeline::auto_strip_rect(a, scale, false);
+    let x = timeline::auto_playhead_x(a, scale, 24, 96, false);
     let accent = theme::palette(rack.device().scheme).led_accent;
     fn has_cursor(
         shape: &eframe::egui::Shape,
@@ -506,7 +506,7 @@ fn snap_off_allows_any_tick() {
     assert!(!panel.record.snap);
     panel.timeline_request = None;
     fill(&rack, &mut panel);
-    let click_pos = timeline::auto_strip_pos(a, scale, 50, 96, 0.5);
+    let click_pos = timeline::auto_strip_pos(a, scale, 50, 96, 0.5, false);
     run_frame(
         &ctx,
         screen(),
@@ -691,7 +691,7 @@ fn the_clip_envelope_list_windows_to_the_selected_lane() {
     assert!(!texts.contains("ACID 1 CUT OFF"), "{texts}");
     let a = area();
     let scale = s();
-    let visible = timeline::auto_visible_rows(a, scale);
+    let visible = timeline::auto_visible_rows(a, scale, false);
     assert!(visible >= 2);
     let first_shown = 4usize.saturating_sub(visible - 1);
     click_in(
@@ -699,7 +699,7 @@ fn the_clip_envelope_list_windows_to_the_selected_lane() {
         screen(),
         &mut panel,
         &shared,
-        timeline::auto_lane_row_rect(a, scale, 0).center(),
+        timeline::auto_lane_row_rect(a, scale, 0, false).center(),
         Modifiers::default(),
     );
     assert_eq!(panel.timeline_view.env_lane, first_shown);
@@ -815,4 +815,375 @@ fn a_clip_envelope_dial_takes_the_hand_only_when_clip_is_lit_and_auto_armed() {
         "arm off leaves the envelope dial refused"
     );
     assert_eq!(panel.automation_touch, None);
+}
+
+fn clip_envelopes(n: usize) -> Vec<ClipEnvelope> {
+    let knobs = [
+        Knob::Tuning,
+        Knob::Cutoff,
+        Knob::Resonance,
+        Knob::EnvMod,
+        Knob::Decay,
+        Knob::Accent,
+    ];
+    knobs
+        .into_iter()
+        .take(n)
+        .map(|knob| ClipEnvelope::new(AutomationTarget::Knob { device: 1, knob }))
+        .collect()
+}
+
+fn wheel_over_list(
+    ctx: &Context,
+    screen_rect: Rect,
+    panel: &mut PanelState,
+    shared: &acid_app::state::SharedState,
+    at: Pos2,
+    delta: eframe::egui::Vec2,
+) {
+    drop(run_frame(
+        ctx,
+        screen_rect,
+        panel,
+        shared,
+        vec![Event::PointerMoved(at)],
+    ));
+    drop(run_frame(
+        ctx,
+        screen_rect,
+        panel,
+        shared,
+        vec![Event::MouseWheel {
+            unit: eframe::egui::MouseWheelUnit::Point,
+            delta,
+            phase: eframe::egui::TouchPhase::Move,
+            source: eframe::egui::MouseWheelSource::Wheel,
+            modifiers: Modifiers::default(),
+        }],
+    ));
+    for _ in 0..30 {
+        drop(run_frame(ctx, screen_rect, panel, shared, Vec::new()));
+    }
+}
+
+fn clip_scrollbar_thumbs(output: &eframe::egui::FullOutput, list: Rect, scale: f32) -> Vec<Rect> {
+    painted_rects(output)
+        .into_iter()
+        .filter(|(rect, _)| {
+            (rect.width() - 3.0 * scale).abs() < 0.05
+                && rect.left() >= list.right() - 4.5 * scale
+                && rect.right() <= list.right() + 0.01
+                && rect.top() >= list.top()
+                && rect.bottom() <= list.bottom() + 0.01
+        })
+        .map(|(rect, _)| rect)
+        .collect()
+}
+
+#[test]
+fn the_clip_envelope_list_scrolls_selection_and_scrollbar() {
+    let (mut rack, mut panel, ctx, _edit) = env_setup();
+    rack.device_mut().set_clip_envelopes(0, clip_envelopes(6));
+    panel.timeline_view.env_view = true;
+    fill(&rack, &mut panel);
+    let shared = rack.state_arc();
+    let a = area();
+    let scale = s();
+    let list = timeline::auto_list_rect(a, scale, false);
+    let visible = timeline::auto_visible_rows(a, scale, false);
+    assert!(visible >= 2);
+    let step = timeline::auto_lane_row_rect(a, scale, 1, false).top()
+        - timeline::auto_lane_row_rect(a, scale, 0, false).top();
+    assert!(step > 0.0);
+
+    let out = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    assert!(
+        !clip_scrollbar_thumbs(&out, list, scale).is_empty(),
+        "an overflowing clip-envelope list paints a scrollbar thumb"
+    );
+
+    panel.timeline_view.scroll_bar = 1;
+    wheel_over_list(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        list.center(),
+        vec2(0.0, -step * 2.0),
+    );
+    assert_eq!(
+        panel.timeline_view.env_scroll, 2,
+        "wheel over the list scrolls its rows"
+    );
+    assert_eq!(
+        panel.timeline_view.scroll_bar, 1,
+        "wheel over the list leaves the timeline bars alone"
+    );
+
+    wheel_over_list(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        list.center(),
+        vec2(0.0, step * 10.0),
+    );
+    assert_eq!(
+        panel.timeline_view.env_scroll, 0,
+        "scrolling back clamps at zero"
+    );
+
+    wheel_over_list(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        list.center(),
+        vec2(0.0, -step * 10.0),
+    );
+    let max_start = 6 - visible;
+    assert_eq!(
+        panel.timeline_view.env_scroll, max_start,
+        "scrolling down clamps to the last window"
+    );
+
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        timeline::auto_lane_row_rect(a, scale, 0, false).center(),
+        Modifiers::default(),
+    );
+    assert_eq!(
+        panel.timeline_view.env_lane, max_start,
+        "clicking a scrolled clip-envelope row selects its absolute index"
+    );
+
+    wheel_over_list(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        list.center(),
+        vec2(0.0, step * 10.0),
+    );
+    assert_eq!(
+        panel.timeline_view.env_scroll, 0,
+        "scrolling away from the selection is allowed"
+    );
+    assert_eq!(panel.timeline_view.env_lane, max_start);
+
+    let (mut rack_short, mut panel_short, ctx_short, _edit) = env_setup();
+    rack_short
+        .device_mut()
+        .set_clip_envelopes(0, clip_envelopes(2));
+    panel_short.timeline_view.env_view = true;
+    fill(&rack_short, &mut panel_short);
+    let shared_short = rack_short.state_arc();
+    let out_short = run_frame(
+        &ctx_short,
+        screen(),
+        &mut panel_short,
+        &shared_short,
+        vec![],
+    );
+    let list_short = timeline::auto_list_rect(a, scale, false);
+    assert!(
+        clip_scrollbar_thumbs(&out_short, list_short, scale).is_empty(),
+        "a clip-envelope list that fits paints no scrollbar thumb"
+    );
+}
+
+#[test]
+fn clip_envelope_max_geometry_hit_test_restore_and_editor_close_reset() {
+    let (mut rack, mut panel, ctx, _edit) = env_setup();
+    rack.device_mut().set_clip_envelopes(0, clip_envelopes(6));
+    panel.timeline_view.env_view = true;
+    fill(&rack, &mut panel);
+    let shared = rack.state_arc();
+    let a = area();
+    let scale = s();
+
+    let out = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let texts = painted_text(&out).join(" | ");
+    assert!(texts.contains("CLIP ENVELOPE"), "{texts}");
+    assert!(texts.contains("MAX"), "{texts}");
+
+    let max_cell = timeline::auto_max_cell(a, scale, false);
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        max_cell.center(),
+        Modifiers::default(),
+    );
+    assert!(
+        panel.timeline_view.auto_max,
+        "MAX raises the clip-envelope strip"
+    );
+    assert!(
+        panel.timeline_request.is_none(),
+        "MAX is a view toggle and sends no Request"
+    );
+    let out = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+
+    let lanes = timeline::lanes_rect(a, scale);
+    let panel_max = timeline::auto_panel_rect(a, scale, true);
+    let tracks_max = timeline::tracks_rect(a, scale, true, true);
+    assert!((panel_max.top() - lanes.top()).abs() < 0.01);
+    assert!((panel_max.bottom() - lanes.bottom()).abs() < 0.01);
+    assert!(tracks_max.height() <= 0.01);
+    let visible_max = timeline::auto_visible_rows(a, scale, true);
+    assert!(
+        visible_max > 3,
+        "MAX shows more than the three-row strip: {visible_max}"
+    );
+    let strip_max = timeline::auto_strip_rect(a, scale, true);
+    let strip_min = timeline::auto_strip_rect(a, scale, false);
+    assert!(strip_max.height() > strip_min.height() * 2.0);
+
+    let max_cell_max = timeline::auto_max_cell(a, scale, true);
+    let delete_point = timeline::auto_delete_point_cell(a, scale, true);
+    let curve = timeline::auto_curve_cell(a, scale, true);
+    for rect in [max_cell_max, delete_point, curve] {
+        assert!(panel_max.contains_rect(rect));
+    }
+    assert!(max_cell_max.right() <= delete_point.left() + 0.01);
+    assert!(delete_point.right() <= curve.left() + 0.01);
+    let texts = painted_text(&out).join(" | ");
+    assert!(texts.contains("MAX"), "{texts}");
+
+    let covered = Pos2::new(
+        timeline::run_left(a, scale) + timeline::bar_width(scale) * 1.5,
+        lanes.center().y,
+    );
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        covered,
+        Modifiers::default(),
+    );
+    assert_eq!(
+        panel.timeline_view.selected_bar, 0,
+        "clicks over the covered lane/clip area do not change the selected bar"
+    );
+    assert_eq!(panel.timeline_view.selected_placement, Some((1, 0)));
+
+    let max_cell = timeline::auto_max_cell(a, scale, true);
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        max_cell.center(),
+        Modifiers::default(),
+    );
+    assert!(
+        !panel.timeline_view.auto_max,
+        "a second MAX press restores the strip"
+    );
+    let out = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    assert!((timeline::auto_panel_rect(a, scale, false).height() - 88.0 * scale).abs() < 0.5);
+    assert!(timeline::tracks_rect(a, scale, true, false).height() > 0.0);
+    let texts = painted_text(&out).join(" | ");
+    assert!(texts.contains("CLIP ENVELOPE"), "{texts}");
+
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        timeline::auto_max_cell(a, scale, false).center(),
+        Modifiers::default(),
+    );
+    assert!(panel.timeline_view.auto_max);
+    panel.timeline_view.env_view = false;
+    fill(&rack, &mut panel);
+    drop(run_frame(&ctx, screen(), &mut panel, &shared, vec![]));
+    assert!(
+        !panel.timeline_view.auto_max,
+        "closing the clip-envelope editor resets MAX"
+    );
+}
+
+#[test]
+fn clip_envelope_panel_header_list_and_rows_fit_at_every_scale() {
+    for scale in [0.65f32, 1.0, 1.6] {
+        let window = Rect::from_min_size(Pos2::ZERO, vec2(980.0 * scale, 670.0 * scale));
+        let a = timeline::timeline_area(&layout::layout(window));
+        for max in [false, true] {
+            let panel = timeline::auto_panel_rect(a, scale, max);
+            let list = timeline::auto_list_rect(a, scale, max);
+            let strip = timeline::auto_strip_rect(a, scale, max);
+            let max_key = timeline::auto_max_cell(a, scale, max);
+            let delete_point = timeline::auto_delete_point_cell(a, scale, max);
+            let curve = timeline::auto_curve_cell(a, scale, max);
+            assert!(
+                panel.contains_rect(list),
+                "{scale} max={max}: list outside panel"
+            );
+            assert!(
+                panel.contains_rect(strip),
+                "{scale} max={max}: strip outside panel"
+            );
+            assert!(list.right() <= strip.left() + 0.01);
+            for key in [max_key, delete_point, curve] {
+                assert!(
+                    panel.contains_rect(key),
+                    "{scale} max={max}: header key outside panel"
+                );
+            }
+            assert!(max_key.right() <= delete_point.left() + 0.01);
+            assert!(delete_point.right() <= curve.left() + 0.01);
+            let rows = timeline::auto_visible_rows(a, scale, max);
+            assert!(rows >= 1);
+            let mut painted_rows = Vec::new();
+            for index in 0..rows {
+                let row = timeline::auto_lane_row_rect(a, scale, index, max);
+                assert!(
+                    list.contains_rect(row),
+                    "{scale} max={max}: row {index} escapes list"
+                );
+                for other in &painted_rows {
+                    assert!(!row.intersects(*other), "{scale} max={max}: rows overlap");
+                }
+                painted_rows.push(row);
+                assert!(row.contains_rect(timeline::auto_lane_delete_cell(a, scale, index, max)));
+            }
+        }
+
+        let (mut rack, mut panel, ctx, _edit) = env_setup();
+        rack.device_mut().set_clip_envelopes(0, clip_envelopes(6));
+        panel.timeline_view.env_view = true;
+        fill(&rack, &mut panel);
+        let shared = rack.state_arc();
+        let out = run_frame(&ctx, window, &mut panel, &shared, vec![]);
+        let placed = painted_text_rects(&out);
+        let panel = timeline::auto_panel_rect(a, scale, false);
+        let max_rect = timeline::auto_max_cell(a, scale, false);
+        let max_text = placed
+            .iter()
+            .find(|(_, text)| text == "MAX")
+            .unwrap_or_else(|| panic!("{scale}: MAX label missing"));
+        assert!(
+            max_rect.expand(0.5).contains_rect(max_text.0),
+            "{scale}: MAX label escapes its key: {:?} vs {:?}",
+            max_text.0,
+            max_rect
+        );
+        for label in ["DEL PT", "CURVE"] {
+            let placed_label = placed
+                .iter()
+                .find(|(_, text)| text == label)
+                .unwrap_or_else(|| panic!("{scale}: {label} missing"));
+            assert!(
+                panel.contains_rect(placed_label.0),
+                "{scale}: {label} label outside panel"
+            );
+        }
+    }
 }
