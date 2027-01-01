@@ -5,9 +5,9 @@
 //! player put there, now carrying new notes.
 //!
 //! Seeded so a result can be reproduced: the panel seeds it from the clock, a test from a number. The seed, the density
-//! and the scale together decide the result; nothing else does, so a report of "it gave me this" can be replayed.
+//! and the pitch set together decide the result; nothing else does, so a report of "it gave me this" can be replayed.
 
-use super::scale::Scale;
+use crate::song_key::PitchSet;
 use acid_core::chopper::SLICE_BASE;
 use acid_core::drums::Drum;
 use acid_core::pattern::{DEFAULT_VELOCITY, Note, Pattern, Step};
@@ -86,18 +86,18 @@ impl RandomMode {
     }
 }
 
-/// A whole new pattern: which steps sound, and what they play.
-pub fn randomised(pattern: Pattern, seed: u64, density: f32, scale: Scale) -> Pattern {
+/// A whole new pattern: which steps sound, and what they play, drawn from `set`'s root and scale.
+pub fn randomised(pattern: Pattern, seed: u64, density: f32, set: impl Into<PitchSet>) -> Pattern {
+    let set = set.into();
     let mut rng = Rng::new(seed);
     // A thousand ticks give the knob enough resolution that 25% does not quietly become 20%.
     let chance = (density.clamp(0.0, 1.0) * 1000.0).round() as u64;
-    let pitches = scale.members();
     let mut steps = pattern.steps;
     // Only the bar's own steps are rolled: every slot above `len()` is a rest by the pattern's invariant, and a roll that
     // filled one would be sound the row and the file never show.
     for step in &mut steps[..pattern.len()] {
         let on = rng.below(1000) < chance;
-        let pitch = Pitch::ALL[pitches[rng.below(pitches.len() as u64) as usize] as usize];
+        let pitch = Pitch::ALL[set.member(rng.below(set.member_count() as u64) as usize) as usize];
         *step = Step {
             on,
             pitch,
@@ -207,16 +207,21 @@ fn place_note(pattern: &mut Pattern, note: Note, len: usize) {
 }
 
 /// A whole new single-note lead line for a roll face in `MONO`: the bar's live notes are replaced by one-cell notes
-/// drawn from the density and scale dials in the roll's home register (C2-B3, MIDI 36..=59).
+/// drawn from the density dial and the pitch set's root and scale in the roll's home register (C2-B3, MIDI 36..=59).
 ///
-/// Each cell in `0..pattern.len()` sounds with probability `density`, taking a pitch from [`Scale::members`]; at
+/// Each cell in `0..pattern.len()` sounds with probability `density`, taking a pitch from the set's members; at
 /// least one note always lands, on the first cell when nothing else did. Notes are single-cell and non-overlapping,
 /// and the step half of the pattern and notes held outside a narrower bar are left alone.
-pub fn randomised_mono(pattern: Pattern, seed: u64, density: f32, scale: Scale) -> Pattern {
+pub fn randomised_mono(
+    pattern: Pattern,
+    seed: u64,
+    density: f32,
+    set: impl Into<PitchSet>,
+) -> Pattern {
+    let set = set.into();
     let mut rng = Rng::new(seed);
     // A thousand ticks give the knob enough resolution that 25% does not quietly become 20%.
     let chance = (density.clamp(0.0, 1.0) * 1000.0).round() as u64;
-    let members = scale.members();
     let len = pattern.len();
     let mut next = pattern;
     // A fresh roll: clear the bar's notes, keep notes held outside a narrower grid (as `randomised_chords` does).
@@ -229,7 +234,7 @@ pub fn randomised_mono(pattern: Pattern, seed: u64, density: f32, scale: Scale) 
         if rng.below(1000) >= chance {
             continue;
         }
-        let member = members[rng.below(members.len() as u64) as usize];
+        let member = set.member(rng.below(set.member_count() as u64) as usize);
         let octave = rng.below(2) as u8;
         let midi = 36 + octave * 12 + member;
         let (pitch, octave_offset) = super::edit::from_midi_note(midi);
@@ -241,7 +246,7 @@ pub fn randomised_mono(pattern: Pattern, seed: u64, density: f32, scale: Scale) 
     }
     // A jump start that lands on silence is not a jump start: one note always sounds, whatever the density says.
     if !next.notes().any(|note| usize::from(note.start) < len) {
-        let member = members[rng.below(members.len() as u64) as usize];
+        let member = set.member(rng.below(set.member_count() as u64) as usize);
         let octave = rng.below(2) as u8;
         let midi = 36 + octave * 12 + member;
         let (pitch, octave_offset) = super::edit::from_midi_note(midi);
@@ -255,16 +260,24 @@ pub fn randomised_mono(pattern: Pattern, seed: u64, density: f32, scale: Scale) 
 }
 
 /// A whole new chord roll for a PolySampler/FM bar: the live notes are replaced by a chord progression drawn from
-/// the density and scale dials.
+/// the density dial and the pitch set's root and scale.
 ///
 /// Bars below two thirds hold two long chords below one third and four above it; from two thirds the count ramps to
 /// the bar's own length, so full density writes one chord per cell. Each chord fills a contiguous slice of the bar
-/// from column 0 to the bar's end. Each chord is a diatonic triad from [`Scale::harmony_members`], voiced near
-/// middle C and shifted to the inversion closest to the previous chord's centre. The step half of the pattern and
-/// notes held outside a narrower bar are left alone. At least one chord always lands.
-pub fn randomised_chords(pattern: Pattern, seed: u64, density: f32, scale: Scale) -> Pattern {
+/// from column 0 to the bar's end. Each chord is a diatonic triad from the set's harmony members, voiced in the
+/// roll's home register rooted on the key's root and shifted to the inversion closest to the previous chord's
+/// centre. The step half of the pattern and notes held outside a narrower bar are left alone. At least one chord
+/// always lands.
+pub fn randomised_chords(
+    pattern: Pattern,
+    seed: u64,
+    density: f32,
+    set: impl Into<PitchSet>,
+) -> Pattern {
+    let set = set.into();
     let mut rng = Rng::new(seed);
-    let harmony = scale.harmony_members();
+    let harmony = set.scale().harmony_members();
+    let base = 36 + i32::from(set.root());
     let len = pattern.len();
     let wanted_chords = if density < 1.0 / 3.0 {
         2
@@ -296,7 +309,6 @@ pub fn randomised_chords(pattern: Pattern, seed: u64, density: f32, scale: Scale
         let length = (end - start).max(1).min(len - start);
         let root_degree = degree % harmony.len();
         let semitones = triad(harmony, root_degree);
-        let base = 36i32; // C2: the roll's home register
         let mut best: Option<([i32; 3], f32)> = None;
         for shift in [-24i32, -12, 0, 12] {
             for inversion in 0..3 {
@@ -526,6 +538,8 @@ impl Rng {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::song_key::{KeyMode, SongKey};
+    use crate::ui::scale::Scale;
     use acid_core::pattern::{Grid, PATTERN_SLOTS};
 
     /// A pattern with three accents placed on alternating steps, so gate/accent/slide survival has something to prove.
@@ -1502,5 +1516,171 @@ mod tests {
             (held.hits, held.accents, held.on),
             "a hit outside the rolled bar must survive"
         );
+    }
+
+    #[test]
+    fn a_key_limits_random_notes_to_its_pitch_classes() {
+        let keys = [
+            SongKey {
+                root: Pitch::C,
+                mode: KeyMode::Major,
+            },
+            SongKey {
+                root: Pitch::FSharp,
+                mode: KeyMode::Minor,
+            },
+            SongKey {
+                root: Pitch::A,
+                mode: KeyMode::Minor,
+            },
+        ];
+        for key in keys {
+            let set = PitchSet::of_key(key);
+            for seed in 0..24 {
+                let after = randomised(Pattern::empty(), seed, 1.0, set);
+                for step in after.steps[..after.len()].iter().filter(|step| step.on) {
+                    assert!(
+                        set.contains(step.midi()),
+                        "{} seed {seed}: MIDI {} is outside the key",
+                        key.label(),
+                        step.midi()
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn randomised_mono_in_a_minor_stays_in_range_and_in_key() {
+        let key = SongKey {
+            root: Pitch::A,
+            mode: KeyMode::Minor,
+        };
+        let set = PitchSet::of_key(key);
+        for seed in 0..24 {
+            let after = randomised_mono(Pattern::empty(), seed, 0.75, set);
+            assert!(
+                after.notes().any(|note| note.start < 16),
+                "seed {seed}: at least one note lands in the bar"
+            );
+            for note in after.notes() {
+                let midi = note.midi();
+                assert!(
+                    (36..=59).contains(&midi),
+                    "seed {seed}: MIDI {midi} outside C2-B3"
+                );
+                assert!(
+                    set.contains(midi),
+                    "seed {seed}: MIDI {midi} outside A minor"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn randomised_chords_in_a_minor_uses_natural_minor_triads() {
+        use std::collections::BTreeMap;
+
+        let key = SongKey {
+            root: Pitch::A,
+            mode: KeyMode::Minor,
+        };
+        let set = PitchSet::of_key(key);
+        let triads: [[u8; 3]; 7] = [
+            [9, 0, 4],  // A C E
+            [11, 2, 5], // B D F
+            [0, 4, 7],  // C E G
+            [2, 5, 9],  // D F A
+            [4, 7, 11], // E G B
+            [5, 9, 0],  // F A C
+            [7, 11, 2], // G B D
+        ];
+        for seed in 0..8 {
+            for density in [0.0, 0.5, 1.0] {
+                let after = randomised_chords(Pattern::empty(), seed, density, set);
+                let mut by_start: BTreeMap<u8, Vec<u8>> = BTreeMap::new();
+                for note in after.notes() {
+                    let midi = note.midi();
+                    assert!(
+                        (NOTE_LOW..=NOTE_HIGH).contains(&midi) && note.audible(),
+                        "seed {seed} density {density}: MIDI {midi} is out of range"
+                    );
+                    assert!(
+                        set.contains(midi),
+                        "seed {seed} density {density}: MIDI {midi} is outside A minor"
+                    );
+                    by_start
+                        .entry(note.start)
+                        .or_default()
+                        .push(note.pitch.semitones() % 12);
+                }
+                assert!(
+                    !by_start.is_empty(),
+                    "seed {seed}: at least one chord lands"
+                );
+                for (start, mut chord) in by_start {
+                    chord.sort_unstable();
+                    assert_eq!(
+                        chord.len(),
+                        3,
+                        "seed {seed} density {density} start {start}: not a triad"
+                    );
+                    let mut sorted: Vec<Vec<u8>> = triads
+                        .iter()
+                        .map(|triad| {
+                            let mut triad = triad.to_vec();
+                            triad.sort_unstable();
+                            triad
+                        })
+                        .collect();
+                    sorted.sort_unstable();
+                    assert!(
+                        sorted.contains(&chord),
+                        "seed {seed} density {density} start {start}: {chord:?} is not a diatonic A minor triad"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_c_rooted_scale_roll_matches_the_pinned_pre_key_pattern() {
+        // Pinned against the pattern this exact seed produced before the root-aware change: root C (KEY off) must
+        // roll the steps it always did, byte for byte.
+        let after = randomised(Pattern::empty(), 42, 0.75, Scale::Minor);
+        let expected = [
+            (true, 0u8),
+            (false, 10),
+            (true, 10),
+            (true, 5),
+            (true, 2),
+            (true, 8),
+            (true, 2),
+            (false, 3),
+            (false, 2),
+            (true, 10),
+            (true, 2),
+            (true, 3),
+            (true, 3),
+            (false, 3),
+            (true, 8),
+            (true, 10),
+        ];
+        assert_eq!(after.len(), expected.len());
+        for (index, (on, pitch_class)) in expected.into_iter().enumerate() {
+            assert_eq!(after.steps[index].on, on, "on at step {index}");
+            assert_eq!(
+                after.steps[index].pitch.semitones(),
+                pitch_class,
+                "pitch at step {index}"
+            );
+            assert_eq!(
+                after.steps[index].octave_offset, 0,
+                "octave at step {index}"
+            );
+        }
+        for step in &after.steps[expected.len()..] {
+            assert_eq!(*step, Step::rest(), "steps above the bar are rests");
+        }
     }
 }

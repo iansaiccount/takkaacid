@@ -1903,3 +1903,88 @@ fn the_drum_swap_and_reset_keys_wear_learn_outlines_pick_targets_and_do_not_act_
         );
     }
 }
+
+#[test]
+fn force_now_snaps_a_step_pattern_and_clears_stale_state() {
+    use acid_app::song_key::{KeyMode, SongKey};
+    use acid_app::ui::actions;
+    use acid_core::pattern::{Pattern, Step};
+    use acid_core::pitch::Pitch;
+    use std::sync::Arc;
+
+    let shared = SharedState::for_kind(DeviceKind::Acid);
+    let mut steps = [Step::rest(); 16];
+    steps[0] = Step::note(Pitch::CSharp, 3);
+    steps[4] = Step::note(Pitch::FSharp, 3);
+    steps[8] = Step::note(Pitch::ASharp, 3);
+    let pattern = Pattern::from_steps(steps);
+    shared.set_pattern(Arc::new(pattern));
+    let mut panel = PanelState {
+        pattern: shared.pattern(),
+        selected: 20,
+        clear_armed_at: Some(std::time::Instant::now()),
+        roll_entry: Some(acid_app::ui::roll::StepEntry {
+            at: 2,
+            notes: vec![acid_app::ui::roll::StepEntryNote {
+                note: acid_app::ui::roll::PendingNote {
+                    midi: 61,
+                    velocity: None,
+                },
+                held: true,
+                source: acid_app::ui::roll::StepSource::Midi(61),
+            }],
+        }),
+        ..PanelState::default()
+    };
+
+    let c_major = SongKey {
+        root: Pitch::C,
+        mode: KeyMode::Major,
+    };
+    shared.set_song_key(Some(c_major));
+
+    panel.dirty = false;
+    assert!(
+        actions::force_now(&mut panel, &shared),
+        "an out-of-key pattern snaps"
+    );
+    let snapped = shared.pattern();
+    assert_eq!(snapped.steps[0].pitch, Pitch::C, "C# snaps to C");
+    assert_eq!(snapped.steps[4].pitch, Pitch::F, "F# snaps to F");
+    assert_eq!(snapped.steps[8].pitch, Pitch::A, "A# snaps to A");
+    assert_eq!(
+        *panel.pattern, *snapped,
+        "the panel mirror follows the snap"
+    );
+    assert_eq!(panel.selected, snapped.len() - 1, "the border is clamped");
+    assert!(
+        panel.clear_armed_at.is_none(),
+        "a pending CLEAR is disarmed"
+    );
+    assert!(
+        panel.roll_entry.is_none(),
+        "a pending roll step entry is cancelled"
+    );
+    assert!(panel.dirty, "the snap marks the session dirty");
+
+    // A second press finds every note already in key and changes nothing.
+    panel.dirty = false;
+    assert!(
+        !actions::force_now(&mut panel, &shared),
+        "an in-key pattern is unchanged"
+    );
+    assert!(!panel.dirty, "a no-op snap does not dirty");
+    assert_eq!(*shared.pattern(), *snapped, "and the pattern is untouched");
+
+    // With the song key OFF, FORCE NOW leaves the pattern alone.
+    shared.set_song_key(None);
+    shared.set_pattern(Arc::new(pattern));
+    panel.pattern = shared.pattern();
+    panel.dirty = false;
+    assert!(
+        !actions::force_now(&mut panel, &shared),
+        "with no song key there is nothing to snap to"
+    );
+    assert_eq!(*shared.pattern(), pattern, "the pattern is left alone");
+    assert!(!panel.dirty, "nothing changed, nothing dirtied");
+}

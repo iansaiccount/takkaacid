@@ -4,6 +4,7 @@
 //! picker order and the save byte order — root chromatic, Major then Minor per root — and the byte numbers are pinned in
 //! tests so a reorder cannot silently re-mean a song a player saved.
 
+use acid_core::pattern::Pattern;
 use acid_core::pitch::Pitch;
 
 use crate::ui::scale::Scale;
@@ -219,6 +220,12 @@ impl From<Scale> for PitchSet {
     }
 }
 
+/// Snap every pitch in `pattern` to `key`: the melody's timing, lengths, accents, slides, velocities and rests are
+/// preserved, and a rest's stored pitch snaps too so re-enabling it lands in key.
+pub fn snap_pattern(pattern: Pattern, key: SongKey) -> Pattern {
+    pattern.mapped_pitches(|midi| key.snap_midi(midi))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -268,5 +275,117 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn snap_pattern_snaps_steps_and_rests_and_keeps_their_performance_fields() {
+        use acid_core::pattern::{Pattern, Step};
+
+        let c_major = SongKey {
+            root: Pitch::C,
+            mode: KeyMode::Major,
+        };
+        let mut steps = [Step::rest(); 16];
+        steps[0] = Step {
+            accent: true,
+            slide: true,
+            velocity: 91,
+            length: 3,
+            ..Step::note(Pitch::CSharp, 3)
+        };
+        steps[2] = Step::note(Pitch::E, 3);
+        steps[4] = Step {
+            slide: true,
+            velocity: 55,
+            length: 2,
+            ..Step::note(Pitch::ASharp, 2)
+        };
+        steps[8] = Step {
+            accent: true,
+            velocity: 77,
+            length: 4,
+            ..Step::note(Pitch::FSharp, 4)
+        };
+        steps[12] = Step {
+            pitch: Pitch::ASharp,
+            octave_offset: 2,
+            accent: true,
+            slide: true,
+            velocity: 33,
+            length: 2,
+            ..Step::rest()
+        };
+        let pattern = Pattern::from_steps(steps);
+
+        let snapped = snap_pattern(pattern, c_major);
+
+        assert_eq!(snapped.grid, pattern.grid, "the grid is kept");
+        for index in 0..pattern.len() {
+            let (old, new) = (pattern.steps[index], snapped.steps[index]);
+            assert_eq!(new.on, old.on, "on at step {index}");
+            assert_eq!(new.accent, old.accent, "accent at step {index}");
+            assert_eq!(new.slide, old.slide, "slide at step {index}");
+            assert_eq!(new.velocity, old.velocity, "velocity at step {index}");
+            assert_eq!(new.length, old.length, "length at step {index}");
+            assert_eq!(new.hits, old.hits, "hits at step {index}");
+            assert_eq!(new.accents, old.accents, "accents at step {index}");
+        }
+        assert_eq!(snapped.steps[0].pitch, Pitch::C, "C# snaps to C");
+        assert_eq!(snapped.steps[0].midi(), 48);
+        assert_eq!(
+            snapped.steps[2].midi(),
+            pattern.steps[2].midi(),
+            "E is in key"
+        );
+        assert_eq!(snapped.steps[4].pitch, Pitch::A, "A# snaps to A");
+        assert_eq!(snapped.steps[4].midi(), 45);
+        assert_eq!(snapped.steps[8].pitch, Pitch::F, "F# snaps to F");
+        assert_eq!(snapped.steps[8].midi(), 65);
+        assert_eq!(
+            snapped.steps[12].pitch,
+            Pitch::A,
+            "a rest's pitch snaps consistently"
+        );
+        assert_eq!(snapped.steps[12].midi(), 45);
+        assert!(!snapped.steps[12].on, "a rest stays a rest");
+    }
+
+    #[test]
+    fn snap_pattern_snaps_notes_and_keeps_timing_length_velocity_and_accent() {
+        use acid_core::pattern::{Grid, Note, Pattern};
+
+        let c_major = SongKey {
+            root: Pitch::C,
+            mode: KeyMode::Major,
+        };
+        let mut pattern = Pattern::empty_in(Grid::Sixteenth);
+        pattern
+            .add_note(Note::new(Pitch::CSharp, 3, 100, true, 0, 2))
+            .expect("room");
+        pattern
+            .add_note(Note::new(Pitch::FSharp, 4, 80, false, 4, 3))
+            .expect("room");
+        // A note held beyond the bar: `start` is outside the sixteenth bar and `length` runs past its end.
+        pattern
+            .add_note(Note::new(Pitch::ASharp, 2, 60, true, 20, 30))
+            .expect("room");
+
+        let snapped = snap_pattern(pattern, c_major);
+
+        let before: Vec<Note> = pattern.notes().copied().collect();
+        let after: Vec<Note> = snapped.notes().copied().collect();
+        assert_eq!(after.len(), before.len(), "every note is kept");
+        for (old, new) in before.iter().zip(after.iter()) {
+            assert_eq!(new.start, old.start, "start is preserved");
+            assert_eq!(new.length, old.length, "velocity is preserved");
+            assert_eq!(new.velocity, old.velocity, "velocity is preserved");
+            assert_eq!(new.accent, old.accent, "accent is preserved");
+        }
+        assert_eq!(after[0].pitch, Pitch::C, "C# snaps to C");
+        assert_eq!(after[0].midi(), 48);
+        assert_eq!(after[1].pitch, Pitch::F, "F# snaps to F");
+        assert_eq!(after[1].midi(), 65);
+        assert_eq!(after[2].pitch, Pitch::A, "A# snaps to A");
+        assert_eq!(after[2].midi(), 45);
     }
 }
