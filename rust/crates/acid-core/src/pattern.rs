@@ -498,6 +498,43 @@ impl Pattern {
         self.steps[..len].iter_mut()
     }
 
+    /// Every step's and every note's pitch replaced by `map` applied to its MIDI note, keeping every other field and
+    /// spelling the result canonically. An in-bar rest's stored pitch is mapped too, so re-enabling it restores a note
+    /// in the mapped set. A canonical rest above the bar is silence rather than a held note, so it stays `Step::rest()`;
+    /// mapping it would make `Serialize` write a spurious `held` array for a silent pattern.
+    pub fn mapped_pitches(self, map: impl Fn(i32) -> i32) -> Self {
+        let canonical = |midi: i32| canonical_pair(midi - i32::from(crate::pitch::ROOT_MIDI));
+        let map_step = |step: Step| {
+            let (pitch, octave_offset) = canonical(map(step.midi()));
+            Step {
+                pitch,
+                octave_offset,
+                ..step
+            }
+        };
+        let map_note = |note: Note| {
+            let (pitch, octave_offset) = canonical(map(note.midi()));
+            Note {
+                pitch,
+                octave_offset,
+                ..note
+            }
+        };
+        let len = self.len();
+        Self {
+            steps: std::array::from_fn(|index| {
+                let step = self.steps[index];
+                if index >= len && step == Step::rest() {
+                    step
+                } else {
+                    map_step(step)
+                }
+            }),
+            notes: self.notes.map(|slot| slot.map(map_note)),
+            ..self
+        }
+    }
+
     /// Every step moved by whole semitones: the same sound, spelled on a different lattice.
     ///
     /// This exists for one migration: the lattice root moved from MIDI 33 to MIDI 12, so a pattern written before that
@@ -857,5 +894,115 @@ mod tests {
         let rest = Step::rest();
         assert_eq!((rest.hits, rest.accents), (0, 0));
         assert!(!rest.on);
+    }
+
+    #[test]
+    fn mapped_pitches_shifts_every_step_and_note_and_keeps_the_rest_of_the_step() {
+        let mut steps = [Step::rest(); PATTERN_SLOTS];
+        let in_range = Step {
+            accent: true,
+            slide: true,
+            velocity: 61,
+            length: 3,
+            ..Step::note(Pitch::C, 3)
+        };
+        let high = Step {
+            slide: true,
+            velocity: 100,
+            length: 2,
+            ..Step::note(Pitch::B, 6)
+        };
+        let rest = Step {
+            pitch: Pitch::ASharp,
+            octave_offset: 2,
+            velocity: 42,
+            length: 4,
+            ..Step::rest()
+        };
+        steps[0] = in_range;
+        steps[4] = high;
+        steps[8] = rest;
+        let mut pattern = Pattern::from_steps(steps);
+        pattern
+            .add_note(Note::new(Pitch::C, 3, 90, true, 1, 2))
+            .expect("room");
+        pattern
+            .add_note(Note::new(Pitch::B, 6, 70, false, 5, 3))
+            .expect("room");
+
+        let mapped = pattern.mapped_pitches(|midi| midi + 1);
+
+        assert_eq!(mapped.grid, pattern.grid, "the grid is kept");
+        for index in 0..pattern.len() {
+            let (old, new) = (pattern.steps[index], mapped.steps[index]);
+            assert_eq!(new.on, old.on, "on at step {index}");
+            assert_eq!(new.accent, old.accent, "accent at step {index}");
+            assert_eq!(new.slide, old.slide, "slide at step {index}");
+            assert_eq!(new.velocity, old.velocity, "velocity at step {index}");
+            assert_eq!(new.length, old.length, "length at step {index}");
+            assert_eq!(new.hits, old.hits, "hits at step {index}");
+            assert_eq!(new.accents, old.accents, "accents at step {index}");
+            assert_eq!(new.midi(), old.midi() + 1, "pitch at step {index}");
+        }
+        assert!(!mapped.steps[8].on, "a rest stays a rest");
+        assert_eq!(
+            (mapped.steps[4].pitch, mapped.steps[4].octave_offset),
+            (Pitch::C, 7),
+            "a high note rolls into the next octave"
+        );
+
+        let before: Vec<Note> = pattern.notes().copied().collect();
+        let after: Vec<Note> = mapped.notes().copied().collect();
+        assert_eq!(after.len(), before.len(), "every note is kept");
+        for (old, new) in before.iter().zip(after.iter()) {
+            assert_eq!(new.start, old.start, "start is preserved");
+            assert_eq!(new.length, old.length, "length is preserved");
+            assert_eq!(new.velocity, old.velocity, "velocity is preserved");
+            assert_eq!(new.accent, old.accent, "accent is preserved");
+            assert_eq!(new.midi(), old.midi() + 1, "note pitch shifts by one");
+        }
+    }
+
+    #[test]
+    fn mapped_pitches_identity_keeps_a_canonical_pattern_and_canonicalises_chigh() {
+        let mut steps = [Step::rest(); PATTERN_SLOTS];
+        steps[0] = Step::note(Pitch::C, 3);
+        steps[4] = Step {
+            accent: true,
+            slide: true,
+            velocity: 80,
+            length: 2,
+            ..Step::note(Pitch::F, 4)
+        };
+        let mut pattern = Pattern::from_steps(steps);
+        pattern
+            .add_note(Note::new(Pitch::A, 2, 100, true, 2, 2))
+            .expect("room");
+
+        assert_eq!(
+            pattern.mapped_pitches(|midi| midi),
+            pattern,
+            "the identity map equals the original pattern"
+        );
+
+        // `CHigh` is the same note as `C` one octave up, and the canonical spelling is the lower pitch plus an octave.
+        let mut odd = Pattern::from_steps([Step::note(Pitch::CHigh, 0)]);
+        odd.notes[0] = Some(Note {
+            pitch: Pitch::CHigh,
+            octave_offset: 0,
+            start: 0,
+            length: 1,
+            velocity: 100,
+            accent: false,
+        });
+        let canonical = odd.mapped_pitches(|midi| midi);
+        assert_eq!(
+            (canonical.steps[0].pitch, canonical.steps[0].octave_offset),
+            (Pitch::C, 1),
+            "CHigh canonicalises to C one octave up"
+        );
+        assert_eq!(canonical.steps[0].midi(), odd.steps[0].midi());
+        let note = canonical.notes().next().expect("the note is kept");
+        assert_eq!((note.pitch, note.octave_offset), (Pitch::C, 1));
     }
 }

@@ -117,7 +117,8 @@ the drums exactly as it swings a bass line. The dial row beside it holds the sev
 ## `SWAP` and `RESET`
 
 The `RANDOM` box's bottom-right cell holds **`SWAP`**, and a small **`RESET`** key sits at the bottom-left of the heading
-column; there is no scale picker and no mode key on this face. With `SWAP` off, `NOW` and each `REPEAT RANDOM` cadence
+column; there is no scale picker, no `KEY` toggle, no `FORCE NOW` and no mode key on this face, and the song key does not
+affect the drum machine's hits. With `SWAP` off, `NOW` and each `REPEAT RANDOM` cadence
 roll hit masks at `DENSITY`: every voice on every step of the bar strikes at that probability, a surviving hit keeps its
 accent, new hits are plain, and at least one plain `KICK` on step 0 is guaranteed when none lands. With `SWAP` lit, `NOW`
 and each cadence reshuffle the machine's voice mapping instead — a random permutation of the sixteen trigger rows to the
@@ -217,7 +218,7 @@ other hit.
 - **No separate step row, and no `OCT` or scale.** The grid's columns are the steps, so the drum machine has no step row
   of its own, and its `PATTERN` box has no `OCT` selector: `GRID` spans the whole top row, with `COPY` and `PASTE` in the
   heading spares and `SHUFFLE`, `CLEAR` and `REVERSE` in the bottom row. Its `RANDOM` box has `REPEAT RANDOM` and `BARS` on
-  top, `NOW`, `DENSITY` and `SWAP` below, and `RESET` in the heading column; there is no scale picker and no `MONO`/`POLY`
-  mode key. The bottom action row is the same seven keys as every face, with `ROLL` greyed out.
+  top, `NOW`, `DENSITY` and `SWAP` below, and `RESET` in the heading column; there is no scale picker, no `KEY` toggle,
+  no `FORCE NOW` and no `MONO`/`POLY` mode key, and the song key leaves its hits alone. The bottom action row is the same seven keys as every face, with `ROLL` greyed out.
 - **No layering.** A second strike on the same voice retriggers it rather than stacking a second copy; grouping two
   voices such as the hats with the group button above is how a pair sounds like one.

@@ -668,7 +668,10 @@ impl PerformanceTarget {
             | PerformanceTarget::Stretch { .. }
             | PerformanceTarget::RandomBox {
                 control:
-                    RandomBoxControl::RepeatRandom | RandomBoxControl::Mode | RandomBoxControl::Swap,
+                    RandomBoxControl::RepeatRandom
+                    | RandomBoxControl::Mode
+                    | RandomBoxControl::Swap
+                    | RandomBoxControl::Key,
                 ..
             }
             | PerformanceTarget::Lfo {
@@ -704,7 +707,8 @@ impl PerformanceTarget {
             | PerformanceTarget::BarBack
             | PerformanceTarget::BarForward
             | PerformanceTarget::RandomBox {
-                control: RandomBoxControl::Now | RandomBoxControl::SwapReset,
+                control:
+                    RandomBoxControl::Now | RandomBoxControl::SwapReset | RandomBoxControl::ForceNow,
                 ..
             } => TargetKind::Trigger,
         }
@@ -811,7 +815,9 @@ impl PerformanceTarget {
                     | RandomBoxControl::Mode
                     | RandomBoxControl::Now
                     | RandomBoxControl::Swap
-                    | RandomBoxControl::SwapReset,
+                    | RandomBoxControl::SwapReset
+                    | RandomBoxControl::Key
+                    | RandomBoxControl::ForceNow,
                 ..
             }
             | PerformanceTarget::Lfo {
@@ -1769,6 +1775,7 @@ pub struct Requests {
     pub arm_note: Option<DeviceScope>,
     pub arm_auto: Option<DeviceScope>,
     pub randomise: Option<DeviceScope>,
+    pub force_now: Option<DeviceScope>,
 }
 
 const REQ_PLAY: u64 = 1 << 0;
@@ -1885,6 +1892,7 @@ pub struct PerformanceState {
     arm_note_request: AtomicUsize,
     arm_auto_request: AtomicUsize,
     randomise_request: AtomicUsize,
+    force_now_request: AtomicUsize,
 }
 
 impl Default for PerformanceState {
@@ -1923,6 +1931,7 @@ impl PerformanceState {
             arm_note_request: AtomicUsize::new(REQ_NONE),
             arm_auto_request: AtomicUsize::new(REQ_NONE),
             randomise_request: AtomicUsize::new(REQ_NONE),
+            force_now_request: AtomicUsize::new(REQ_NONE),
         }
     }
 
@@ -2404,6 +2413,7 @@ impl PerformanceState {
         let arm_note = self.arm_note_request.swap(REQ_NONE, Ordering::Relaxed);
         let arm_auto = self.arm_auto_request.swap(REQ_NONE, Ordering::Relaxed);
         let randomise = self.randomise_request.swap(REQ_NONE, Ordering::Relaxed);
+        let force_now = self.force_now_request.swap(REQ_NONE, Ordering::Relaxed);
         Requests {
             play: bits & REQ_PLAY != 0,
             pause: bits & REQ_PAUSE != 0,
@@ -2429,6 +2439,7 @@ impl PerformanceState {
             arm_note: decode_scope(arm_note),
             arm_auto: decode_scope(arm_auto),
             randomise: decode_scope(randomise),
+            force_now: decode_scope(force_now),
         }
     }
 
@@ -2788,7 +2799,9 @@ fn selector_len(state: &PerformanceState, bus: &BusState, target: PerformanceTar
             | RandomBoxControl::Density
             | RandomBoxControl::Mode
             | RandomBoxControl::Swap
-            | RandomBoxControl::SwapReset => 1,
+            | RandomBoxControl::SwapReset
+            | RandomBoxControl::Key
+            | RandomBoxControl::ForceNow => 1,
         },
         PerformanceTarget::Lfo {
             control: LfoControl::Shape,
@@ -3030,6 +3043,8 @@ fn target_current(
                     | DeviceKind::Corgy => None,
                 },
                 RandomBoxControl::SwapReset => None,
+                RandomBoxControl::Key => Some(if shared.force_key_active() { 1.0 } else { 0.0 }),
+                RandomBoxControl::ForceNow => None,
             }),
         PerformanceTarget::EffectKnob { scope, index } => {
             let index = usize::from(index);
@@ -3471,7 +3486,9 @@ fn apply_dial(
                 | RandomBoxControl::Scale
                 | RandomBoxControl::Mode
                 | RandomBoxControl::Swap
-                | RandomBoxControl::SwapReset => {}
+                | RandomBoxControl::SwapReset
+                | RandomBoxControl::Key
+                | RandomBoxControl::ForceNow => {}
             });
         }
         PerformanceTarget::EffectKnob { scope, index } => {
@@ -3685,7 +3702,9 @@ fn selector_next_index(
             | RandomBoxControl::Density
             | RandomBoxControl::Mode
             | RandomBoxControl::Swap
-            | RandomBoxControl::SwapReset => None,
+            | RandomBoxControl::SwapReset
+            | RandomBoxControl::Key
+            | RandomBoxControl::ForceNow => None,
         },
         PerformanceTarget::Lfo {
             control: LfoControl::Dest,
@@ -3828,7 +3847,9 @@ fn apply_selector_index(
                 | RandomBoxControl::Density
                 | RandomBoxControl::Mode
                 | RandomBoxControl::Swap
-                | RandomBoxControl::SwapReset => {}
+                | RandomBoxControl::SwapReset
+                | RandomBoxControl::Key
+                | RandomBoxControl::ForceNow => {}
             });
         }
         PerformanceTarget::Knob { .. }
@@ -4048,6 +4069,16 @@ fn apply_button(state: &PerformanceState, bus: &BusState, target: PerformanceTar
             }
             RandomBoxControl::Now => {
                 PerformanceState::request_scope(&state.randomise_request, device);
+            }
+            RandomBoxControl::Key => {
+                for_each_device(state, bus, device, |shared| {
+                    if shared.kind.has_song_key() && shared.song_key().is_some() {
+                        shared.set_force_key(!shared.force_key());
+                    }
+                });
+            }
+            RandomBoxControl::ForceNow => {
+                PerformanceState::request_scope(&state.force_now_request, device);
             }
             RandomBoxControl::Swap => {
                 for_each_device(state, bus, device, |shared| match shared.kind {
@@ -5341,6 +5372,28 @@ mod tests {
                     },
                     source: None,
                 },
+                Binding {
+                    input: MidiInput::Cc {
+                        channel: None,
+                        cc: 33,
+                    },
+                    target: PerformanceTarget::RandomBox {
+                        device: DeviceScope::Device(1),
+                        control: RandomBoxControl::ForceNow,
+                    },
+                    source: None,
+                },
+                Binding {
+                    input: MidiInput::Cc {
+                        channel: None,
+                        cc: 34,
+                    },
+                    target: PerformanceTarget::RandomBox {
+                        device: DeviceScope::Focused,
+                        control: RandomBoxControl::Key,
+                    },
+                    source: None,
+                },
             ],
         });
 
@@ -5366,6 +5419,37 @@ mod tests {
         assert!(apply(&perf, &bus, "p", cc(0, 32, 0)));
         assert!(apply(&perf, &bus, "p", cc(0, 32, 127)));
         assert_eq!(shared.random_mode(), mode);
+
+        // FORCE NOW is a one-shot scope request, drained and re-fireable on the next press.
+        assert!(apply(&perf, &bus, "p", cc(0, 33, 127)));
+        assert_eq!(perf.take_requests().force_now, Some(DeviceScope::Device(1)));
+        assert_eq!(
+            perf.take_requests(),
+            Requests::default(),
+            "the drain clears the force_now cell"
+        );
+        assert!(apply(&perf, &bus, "p", cc(0, 33, 0)));
+        assert_eq!(perf.take_requests().force_now, None);
+        assert!(apply(&perf, &bus, "p", cc(0, 33, 127)));
+        assert_eq!(
+            perf.take_requests().force_now,
+            Some(DeviceScope::Device(1)),
+            "a second press raises the request again"
+        );
+
+        // KEY toggles only when a song key is set.
+        assert!(apply(&perf, &bus, "p", cc(0, 34, 127)));
+        assert!(
+            !shared.force_key(),
+            "with no song key KEY leaves force_key alone"
+        );
+        assert!(apply(&perf, &bus, "p", cc(0, 34, 0)));
+        shared.set_song_key(Some(crate::song_key::SongKey::ALL[0]));
+        assert!(apply(&perf, &bus, "p", cc(0, 34, 127)));
+        assert!(shared.force_key());
+        assert!(apply(&perf, &bus, "p", cc(0, 34, 0)));
+        assert!(apply(&perf, &bus, "p", cc(0, 34, 127)));
+        assert!(!shared.force_key());
     }
 
     #[test]

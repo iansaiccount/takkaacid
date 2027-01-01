@@ -29,8 +29,9 @@ The patch select button sits at the left of the `DEVICE` box's top row, with the
 shows the playing voice's name (`JUNIOR INIT` at first). The rest of the row is the shared three-box one
 ([`10-performance-row`](10-performance-row.md)): `PATTERN` in the middle and `RANDOM` at the right, with no face keys in
 `DEVICE`'s bottom row on the JUNIOR. The `RANDOM` box holds `REPEAT RANDOM` and `BARS` on top and `NOW`, `DENSITY` and
-`SCALE` below, with the per-device `MONO`/`POLY` mode key at the bottom-left under the heading (`POLY` unlit at launch,
-`MONO` lit); each device keeps its own `DENSITY`, `SCALE` and mode, and the key is learnable as the device-scoped `ROLL MODE` toggle.
+`SCALE` below, with the per-device `KEY` toggle at the bottom-left under the heading and the per-device `MONO`/`POLY` mode
+key immediately right of `KEY` (`POLY` unlit at launch,
+`MONO` lit); each device keeps its own `DENSITY`, `SCALE`, mode and `KEY`, and the mode key is learnable as the device-scoped `ROLL MODE` toggle. While `KEY` is on with a song key set, `FORCE NOW` stands in the `SCALE` cell.
 
 ## Voices and the patch card
 
@@ -61,7 +62,8 @@ A JUNIOR machine is a poly pitched track: chords, the `ROLL` piano roll, the min
 copy and paste, and the MIDI effects work as they do on a `POLYSAMPLER`
 ([`27-the-poly-sampler`](27-the-poly-sampler.md), [`25-the-effects`](25-the-effects.md)). `NOW` and `REPEAT RANDOM`
 follow this device's mode key: a chord progression in `POLY` (2 chords below 1/3, 4 below 2/3, then 8 up to the grid size
-at 100%) or a single-note lead line in `MONO` (one note per cell at most, in C2–B3), from its `DENSITY` and `SCALE`.
+at 100%) or a single-note lead line in `MONO` (one note per cell at most, in C2–B3), from its `DENSITY` and `SCALE` — or
+from the song key while `KEY` is on, when the roll also marks its in-key rows.
 Six voices sound at once; a seventh steals the quietest voice, oldest on a tie.
 
 The JUNIOR has no tone stage borrowed from the 303: its patch is the one source for the oscillator, filter, LFO and
@@ -73,9 +75,10 @@ JUNIOR's own box — the shared effect-style `LFO1`/`LFO2` boxes and their `ON`/
 The twelve dials (`PWM`, `SUB`, `NOISE`, `CUT OFF`, `RES`, `ENV`, `RATE`, `DELAY`, `TO DCO`, `TO VCF`, `KEY TRACK` and
 `LEVEL`), the `WAVE` selector and the `CHORUS I`/`CHORUS II` keys are learnable as explicit device targets. `WAVE` is a
 selector, so a CC chooses a waveform and a Note cycles to the next one ([`14-midi`](14-midi.md)). Every control in the
-`RANDOM` box is learnable as a device-scoped target: `REPEAT RANDOM` and the `MONO`/`POLY` mode key (labelled `ROLL MODE`
-in the mapping browser) are toggles, `BARS` and `SCALE` are selectors with pickup, `DENSITY` is a dial with pickup and
-`NOW` is a trigger that rolls this device's pattern at once from its own `DENSITY`, `SCALE` and mode. The shipped
+`RANDOM` box is learnable as a device-scoped target: `REPEAT RANDOM`, the `MONO`/`POLY` mode key (labelled `ROLL MODE`
+in the mapping browser) and the `KEY` toggle are toggles, `BARS` and `SCALE` are selectors with pickup, `DENSITY` is a dial with pickup, `FORCE NOW` is a trigger that snaps this device's pattern into the song key and
+`NOW` is a trigger that rolls this device's pattern at once from its own `DENSITY`, `SCALE` and mode (or the song key while
+`KEY` is on). The shipped
 templates do not map the JUNIOR's controls or the `RANDOM` box, so learn them with `LEARN`.
 
 The TEXZY ([`32-the-texzy`](32-the-texzy.md)) fills the digital-FM slot beside the JUNIOR: four operators, eight

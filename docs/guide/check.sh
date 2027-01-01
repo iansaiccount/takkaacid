@@ -1095,17 +1095,17 @@ gone 'technical debt' "the guide leaves the drum face as technical debt"
 gone '`RESET` beside it in the second spare slot' "the guide puts the CHOPPER RESET back in the second spare"
 gone 'no longer prints the kit' "the guide says the kit name left the face"
 gone 'the letter that presses a control is underlined on it, so the face says its own keys' "the guide says the drum filter's l/b/p letters are underlined on the face"
-# Phase 61: DENSITY, SCALE and the MONO/POLY mode are per device; the mode key sits bottom-left in the RANDOM box on the
-# six chord-generating faces only; POLY chords ramp 2/4 then 8 to the grid size, MONO writes a single-note lead line;
+# Phase 61: DENSITY, SCALE and the MONO/POLY mode are per device; the heading column's bottom-left spare is now the
+# `KEY` toggle (phase 75) with the MONO/POLY mode key immediately right of it on the seven chord faces;
 # tooltips follow device and mode; the sampler's REPEAT RANDOM rolls steps like NOW; old songs open every device on the
 # defaults with no migration. Positive pins read the flattened book; gone guards keep the retired session-wide,
 # chord-only, face-only and unlearnable wording out.
 for fact in \
   'Each device keeps its own `RANDOM` settings' \
-  'a new device starts on `50%`, `CHROM` and `POLY`' \
-  'every device opens on `50%`, `CHROM` and `POLY`' \
+  'a new device starts on `50%`, `CHROM`, `POLY` and `KEY` off' \
+  'every device opens on those defaults (`50%`, `CHROM`, `POLY`) with `KEY` off' \
   'old session-wide values are not migrated' \
-  'per-device `RANDOM` settings default to `50%`, `CHROM` and `POLY`' \
+  'per-device `RANDOM` settings default to `50%`, `CHROM`, `POLY` and `KEY` off' \
   'sits at the bottom-left of the heading column under the `RANDOM` title' \
   'reading `POLY` (unlit, the default) or `MONO` (lit)' \
   'On the seven chord-generating faces (`POLYSAMPLER`, `FM`, `JUNIOR`, `TEXZY`, `RE-PLAYER`, `CEAZY` and `CORGY`)' \
@@ -1692,5 +1692,60 @@ done
 grep -qF '`MUTATOR`' src/25-the-effects.md || { echo "page 25 omits the MUTATOR kind"; exit 1; }
 grep -qF '`41-the-mutator`' src/25-the-effects.md || { echo "page 25 does not link the Mutator page"; exit 1; }
 gone_re 'fourteen kinds' "the guide counts the effect kinds short again"
+
+# Phase 75: the song's 24-key Major/Minor picker left of the BPM, the RANDOM box's `KEY` toggle at the heading column's
+# bottom-left and `FORCE NOW` replacing the scale picker while KEY is on, the roll's in-key row marks, and the plain-language
+# harmonic walkthrough on page 10. Positive pins read the flattened book; gone guards keep the retired placement and the
+# idea that the picker is learnable out.
+for fact in \
+  'the top band'\''s `KEY` picker' \
+  'the **24 Major/Minor keys**' \
+  '`C MAJ`, `C MIN`' \
+  'clamping at both ends rather than wrapping' \
+  'the scale picker is replaced by a **`FORCE NOW`** key' \
+  'a small **`KEY`** toggle' \
+  'immediately right of `KEY`' \
+  'dimmed and face-inert while the song key is `OFF`' \
+  'the song-key picker itself has no learn target' \
+  'the `KEY` toggle and the `FORCE NOW` trigger' \
+  'Harmonic tracks without music theory' \
+  'The piano roll marks in-key rows' \
+  'When a song key is set, the rows that belong to it are marked' \
+  '`DRUMS` and `CHOPPER` are **unaffected**' \
+  'No shipped template maps any `RANDOM` box control'; do
+  grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
+done
+gone 'mode key at the bottom-left' "the guide puts the mode key back at the heading column's bottom-left"
+gone 'mode key bottom-left' "the guide puts the mode key back at the heading column's bottom-left"
+gone 'song key picker is learnable' "the guide calls the song key picker learnable"
+
+# Phase 75: page 10 carries the plain-language harmonic walkthrough and page 04 crosses over to it.
+grep -qF '## Harmonic tracks without music theory' src/10-performance-row.md || {
+  echo "page 10 lost the harmonic walkthrough"; exit 1;
+}
+# The walkthrough's own instructions, not just its heading and its closing sentence: emptying the seven steps must fail.
+for walk in \
+  'The `KEY` picker sits left of the BPM' \
+  '**`C MAJ` is bright**' \
+  '**`A MIN` is dark**' \
+  'Each device has its own `KEY` toggle' \
+  'writes a chord progression in the key (`POLY`)' \
+  'Nothing happens until you click it' \
+  'Notes from a MIDI controller or the computer keyboard snap to the nearest in-key' \
+  'accent colour down the left edge and on their note names' \
+  'Turn a device'\''s `KEY` off' \
+  'step the picker to `OFF`'; do
+  grep -qF -- "$walk" "$flat" || { echo "the harmonic walkthrough lost a step: $walk"; exit 1; }
+done
+grep -qF '10-performance-row.md#harmonic-tracks-without-music-theory' src/04-the-face.md || {
+  echo "page 04 does not link the harmonic walkthrough"; exit 1;
+}
+for page in src/04-the-face.md src/10-performance-row.md src/20-reference.md; do
+  grep -qF '`FORCE NOW`' "$page" || { echo "$page omits FORCE NOW"; exit 1; }
+done
+for page in src/26-the-sampler.md src/27-the-poly-sampler.md src/28-the-fm-machine.md src/31-the-junior.md \
+            src/32-the-texzy.md src/35-the-re-player.md src/36-the-chopper.md src/37-the-ceazy.md src/38-the-corgy.md; do
+  grep -qF '`FORCE NOW`' "$page" || { echo "$page omits FORCE NOW"; exit 1; }
+done
 
 echo "guide: ok"

@@ -16,6 +16,7 @@ use crate::effects::{EffectKind, Routing};
 use crate::junior_banks::JuniorVoice;
 use crate::notes::NoteQueue;
 use crate::repeat_random_control;
+use crate::song_key::{PitchSet, SongKey};
 use crate::texzy_banks::TexzyVoice;
 use crate::ui::randomise::RandomMode;
 use crate::ui::scale::Scale;
@@ -527,7 +528,12 @@ const ACCENT_BIT: u8 = 0x80;
 /// [`Notes::iter`], and neither waits. The slots are written round-robin from a free-running cursor, so the slot *at* the
 /// cursor is the oldest held note and a ninth press takes it — one ring instead of a second table of ages.
 pub struct Notes {
+    /// The note this slot plays, or `NO_NOTE` when the slot is empty.
     slots: [AtomicU8; NOTE_SLOTS],
+    /// Paired with `slots` by index: the raw key or note that started this slot. Presses may map an origin onto a
+    /// different played note (song-key snapping); releases name the origin, so a key change while a note is held can
+    /// never strand it.
+    origins: [AtomicU8; NOTE_SLOTS],
     /// Paired with `slots` by index: velocity in the low seven bits, accent in the top bit.
     velocities: [AtomicU8; NOTE_SLOTS],
     /// Where the next press lands. Free-running and masked on use, like [`NoteQueue`]'s indices.
@@ -540,51 +546,84 @@ impl Notes {
     pub fn new() -> Self {
         Self {
             slots: std::array::from_fn(|_| AtomicU8::new(NO_NOTE)),
+            origins: std::array::from_fn(|_| AtomicU8::new(NO_NOTE)),
             velocities: std::array::from_fn(|_| AtomicU8::new(0)),
             next: AtomicU32::new(0),
             version: AtomicU32::new(0),
         }
     }
 
-    /// Hold `midi` at the default keyboard velocity, without an accent.
+    /// Hold `midi` at the default keyboard velocity, without an accent. The note is its own origin.
     pub fn press(&self, midi: u8) {
-        self.press_packed(midi, acid_core::pattern::DEFAULT_VELOCITY);
+        self.press_mapped(midi, midi);
     }
 
-    /// Hold `midi` at `velocity`; MIDI's accent threshold marks the stored note as accented.
+    /// Hold `played` on behalf of the raw `origin` key at the default keyboard velocity, without an accent.
+    pub fn press_mapped(&self, origin: u8, played: u8) {
+        self.press_packed(origin, played, acid_core::pattern::DEFAULT_VELOCITY);
+    }
+
+    /// Hold `midi` at `velocity`; MIDI's accent threshold marks the stored note as accented. The note is its own origin.
     pub fn press_with_velocity(&self, midi: u8, velocity: u8) {
+        self.press_with_velocity_mapped(midi, midi, velocity);
+    }
+
+    /// Hold `played` on behalf of the raw `origin` key at `velocity`; MIDI's accent threshold marks the stored note as
+    /// accented.
+    pub fn press_with_velocity_mapped(&self, origin: u8, played: u8, velocity: u8) {
         let velocity = velocity.min(127);
         let accent = if velocity >= acid_core::midi_fx::ACCENT_VELOCITY_THRESHOLD {
             ACCENT_BIT
         } else {
             0
         };
-        self.press_packed(midi, velocity | accent);
+        self.press_packed(origin, played, velocity | accent);
     }
 
-    fn press_packed(&self, midi: u8, packed: u8) {
-        if midi == NO_NOTE || self.iter().any(|held| held == midi) {
+    fn press_packed(&self, origin: u8, played: u8, packed: u8) {
+        if played == NO_NOTE
+            || self.iter().any(|held| held == played)
+            || self.played_for_origin(origin).is_some()
+        {
             return;
         }
         let cursor = self.next.load(Ordering::Relaxed);
         let index = Self::index(cursor);
-        self.slots[index].store(midi, Ordering::Relaxed);
+        self.slots[index].store(played, Ordering::Relaxed);
+        self.origins[index].store(origin, Ordering::Relaxed);
         self.velocities[index].store(packed, Ordering::Relaxed);
         self.next.store(cursor.wrapping_add(1), Ordering::Relaxed);
         // `Release` pairs with the reader's `Acquire`: the slots are written before the version that announces them.
         self.version.fetch_add(1, Ordering::Release);
     }
 
-    /// Let `midi` go. A note that was never held changes nothing, so a stray note-off cannot wake the audio thread.
-    pub fn release(&self, midi: u8) {
+    /// Let the slot pressed by `origin` go, returning the note it was actually playing. A note that was never held
+    /// changes nothing, so a stray note-off cannot wake the audio thread.
+    pub fn release_origin(&self, origin: u8) -> Option<u8> {
         for index in 0..NOTE_SLOTS {
-            if self.slots[index].load(Ordering::Relaxed) == midi {
+            if self.origins[index].load(Ordering::Relaxed) == origin {
+                let played = self.slots[index].load(Ordering::Relaxed);
                 self.slots[index].store(NO_NOTE, Ordering::Relaxed);
+                self.origins[index].store(NO_NOTE, Ordering::Relaxed);
                 self.velocities[index].store(0, Ordering::Relaxed);
                 self.version.fetch_add(1, Ordering::Release);
-                return;
+                return (played != NO_NOTE).then_some(played);
             }
         }
+        None
+    }
+
+    /// Let `origin` go. One-argument form for callers that do not need the played note back.
+    pub fn release(&self, origin: u8) {
+        self.release_origin(origin);
+    }
+
+    /// The note the slot pressed by `origin` is playing, while it is still held.
+    pub fn played_for_origin(&self, origin: u8) -> Option<u8> {
+        (0..NOTE_SLOTS)
+            .find(|index| self.origins[*index].load(Ordering::Relaxed) == origin)
+            .map(|index| self.slots[index].load(Ordering::Relaxed))
+            .filter(|played| *played != NO_NOTE)
     }
 
     /// Let everything go: a window that lost the focus will never deliver its releases.
@@ -594,6 +633,7 @@ impl Notes {
             if self.slots[index].swap(NO_NOTE, Ordering::Relaxed) != NO_NOTE {
                 changed = true;
             }
+            self.origins[index].store(NO_NOTE, Ordering::Relaxed);
             self.velocities[index].store(0, Ordering::Relaxed);
         }
         if changed {
@@ -939,6 +979,9 @@ pub struct SharedState {
     pub random_density: AtomicF32,
     /// The scale this device's `RANDOM` box draws from, as a `ui::scale::Scale` index; `0` (`CHROM`) by default.
     pub random_scale: AtomicU8,
+    /// Whether this device's played notes and randomiser follow the song key: the `RANDOM` box's `KEY` toggle, off by
+    /// default. Per device, like the density beside it; inert while the song key is `OFF`.
+    pub force_key: AtomicBool,
     /// This device's roll mode, as a `ui::randomise::RandomMode` index; `POLY` by default.
     pub random_mode: AtomicU8,
     /// The per-step mutation probability of the CHOPPER's `REPEAT RANDOM`, `0.0..=1.0`; a quarter by default.
@@ -1216,6 +1259,7 @@ impl SharedState {
             repeat_random_bars: AtomicU8::new(repeat_random_control::DEFAULT_BARS as u8),
             random_density: AtomicF32::new(crate::ui::randomise::DEFAULT_DENSITY),
             random_scale: AtomicU8::new(Scale::Chromatic.index() as u8),
+            force_key: AtomicBool::new(false),
             random_mode: AtomicU8::new(RandomMode::Poly.index() as u8),
             chopper_amount: AtomicF32::new(DEFAULT_CHOPPER_AMOUNT),
             fm_algo: AtomicU8::new(0),
@@ -1987,6 +2031,79 @@ impl SharedState {
             .store(mode.index() as u8, Ordering::Relaxed);
     }
 
+    /// The song's key, read from the rack's shared song runtime; `None` is `OFF`.
+    pub fn song_key(&self) -> Option<SongKey> {
+        self.song.song_key()
+    }
+
+    /// Set the song's key on the rack's shared song runtime; `None` is `OFF`.
+    pub fn set_song_key(&self, key: Option<SongKey>) {
+        self.song.set_song_key(key);
+    }
+
+    /// Whether this device's `KEY` toggle is stored on, whether or not a song key is chosen.
+    pub fn force_key(&self) -> bool {
+        self.force_key.load(Ordering::Relaxed)
+    }
+
+    /// Set this device's `KEY` toggle.
+    pub fn set_force_key(&self, on: bool) {
+        self.force_key.store(on, Ordering::Relaxed);
+    }
+
+    /// Whether this device follows the song key: its kind has a scale, `KEY` is toggled on **and** a song key is
+    /// chosen. A stored toggle with the key `OFF` is inert and resumes when a key is next set; DRUMS and CHOPPER have
+    /// no song key (`DeviceKind::has_song_key`), so they never follow it.
+    pub fn force_key_active(&self) -> bool {
+        self.active_song_key().is_some()
+    }
+
+    /// The song key this device follows, loading the key once: `None` when the kind has no song key, `KEY` is off, or
+    /// the key is `OFF`.
+    ///
+    /// Every accessor that needs both the `KEY` flag and the key goes through this, so a key set between two loads
+    /// cannot make one decision from the old key and the next from the new one.
+    fn active_song_key(&self) -> Option<SongKey> {
+        if !self.kind.has_song_key() || !self.force_key() {
+            return None;
+        }
+        self.song_key()
+    }
+
+    /// A played note snapped to the song key while this device follows it; unchanged when `KEY` is off, the key is
+    /// `OFF`, or the kind has no song key. When the nearest in-key note falls outside MIDI's `0..=127`, the nearest
+    /// in-key note inside the range is chosen instead, so clamping at the edge never lands on an out-of-key note.
+    pub fn snap_note(&self, midi: u8) -> u8 {
+        let Some(key) = self.active_song_key() else {
+            return midi;
+        };
+        let midi = i32::from(midi);
+        let snapped = key.snap_midi(midi);
+        if (0..=127).contains(&snapped) {
+            return snapped as u8;
+        }
+        // The nearest in-key note lies past a MIDI edge (e.g. C below an E-major key's C# would snap to B at -1).
+        // Clamping that would land on an out-of-key endpoint, so walk outward for the nearest in-key note in range,
+        // preferring the lower note on a tie as `snap_midi` does.
+        for distance in 1..=127 {
+            for candidate in [midi - distance, midi + distance] {
+                if (0..=127).contains(&candidate) && key.contains(candidate) {
+                    return candidate as u8;
+                }
+            }
+        }
+        midi as u8
+    }
+
+    /// The notes this device's randomiser draws from: the song key's set while `KEY` is active, the device's own scale
+    /// otherwise.
+    pub fn random_pitch_set(&self) -> PitchSet {
+        match self.active_song_key() {
+            Some(key) => PitchSet::of_key(key),
+            None => PitchSet::of_scale(self.random_scale()),
+        }
+    }
+
     /// The per-step mutation probability of the CHOPPER's `REPEAT RANDOM`, `0.0..=1.0`.
     pub fn chopper_amount(&self) -> f32 {
         self.chopper_amount.get()
@@ -2529,6 +2646,89 @@ mod tests {
         assert_eq!(notes.last(), None);
     }
 
+    #[test]
+    fn a_mapped_note_is_held_as_its_played_note_and_released_by_its_origin() {
+        let notes = Notes::new();
+        notes.press_mapped(61, 60);
+
+        assert_eq!(
+            notes.played_for_origin(61),
+            Some(60),
+            "the origin remembers the played note"
+        );
+        assert_eq!(notes.played_for_origin(60), None, "61 was the origin");
+        assert_eq!(
+            notes.iter().collect::<Vec<_>>(),
+            vec![60],
+            "iter reports the played note, not the origin"
+        );
+        assert_eq!(notes.last(), Some(60));
+        assert_eq!(
+            notes.velocity(60),
+            Some(acid_core::pattern::DEFAULT_VELOCITY)
+        );
+
+        notes.release(60);
+        assert_eq!(
+            notes.last(),
+            Some(60),
+            "release is by origin, so releasing the played note leaves the slot held"
+        );
+
+        notes.release(61);
+        assert_eq!(notes.last(), None);
+        assert_eq!(notes.iter().count(), 0);
+        assert_eq!(notes.played_for_origin(61), None);
+    }
+
+    #[test]
+    fn a_mapped_press_keeps_velocity_and_accent_and_ignores_a_duplicate_played_note() {
+        let notes = Notes::new();
+        notes.press_with_velocity_mapped(61, 60, 100);
+        assert_eq!(notes.velocity(60), Some(100));
+        assert!(notes.accent(60));
+        assert_eq!(notes.last_with_velocity(), Some((60, 100)));
+
+        notes.press_mapped(62, 60);
+        assert_eq!(
+            notes.iter().collect::<Vec<_>>(),
+            vec![60],
+            "a second origin playing an already held note is ignored"
+        );
+        notes.release(62);
+        assert_eq!(
+            notes.played_for_origin(61),
+            Some(60),
+            "the ignored origin did not take the slot"
+        );
+
+        // The same origin pressed again while held never takes a second slot.
+        notes.press_mapped(61, 62);
+        assert_eq!(
+            notes.iter().collect::<Vec<_>>(),
+            vec![60],
+            "one press per origin"
+        );
+        assert_eq!(notes.release_origin(61), Some(60));
+    }
+
+    #[test]
+    fn release_origin_returns_the_played_note_and_release_all_clears_origins() {
+        let notes = Notes::new();
+        notes.press_mapped(61, 60);
+        assert_eq!(notes.release_origin(61), Some(60));
+        assert!(notes.is_empty());
+        assert_eq!(notes.played_for_origin(61), None);
+        assert_eq!(notes.release_origin(61), None, "nothing left to release");
+
+        notes.press_mapped(61, 60);
+        notes.press_mapped(63, 62);
+        notes.release_all();
+        assert!(notes.is_empty());
+        assert_eq!(notes.played_for_origin(61), None);
+        assert_eq!(notes.played_for_origin(63), None);
+    }
+
     /// The mirror is a state, not a bool: a paused device is silent and is not playing, and the byte survives the round trip
     /// that `Rack::sync_transport` performs on it every time the rack moves.
     #[test]
@@ -2697,6 +2897,177 @@ mod tests {
         );
         assert_eq!(second.random_scale(), Scale::Chromatic);
         assert_eq!(second.random_mode(), RandomMode::Poly);
+    }
+
+    /// A song key is shared by every machine on one song runtime, while `KEY` is each device's own; with `KEY` off, or the
+    /// key OFF, played notes and the randomiser stay exactly as they were.
+    #[test]
+    fn the_song_key_and_force_key_snap_and_drive_the_randomiser() {
+        use crate::song_key::{KeyMode, PitchSet, SongKey};
+        use acid_core::pitch::Pitch;
+
+        let state = SharedState::new();
+        assert_eq!(state.song_key(), None, "a fresh device's song has no key");
+        assert!(!state.force_key(), "a fresh device does not force the key");
+        assert!(!state.force_key_active());
+        assert_eq!(state.snap_note(61), 61, "with the key OFF nothing snaps");
+        assert_eq!(
+            state.random_pitch_set(),
+            PitchSet::of_scale(Scale::Chromatic),
+            "with the key OFF the randomiser draws from the device scale"
+        );
+
+        let c_maj = SongKey {
+            root: Pitch::C,
+            mode: KeyMode::Major,
+        };
+        state.set_song_key(Some(c_maj));
+        assert_eq!(state.song_key(), Some(c_maj));
+        assert!(!state.force_key_active(), "a key alone does not force it");
+        assert_eq!(state.snap_note(61), 61, "KEY off leaves the note alone");
+        assert_eq!(state.random_pitch_set().root(), 0);
+        assert_eq!(state.random_pitch_set().scale(), Scale::Chromatic);
+
+        state.set_force_key(true);
+        assert!(state.force_key());
+        assert!(state.force_key_active());
+        assert_eq!(state.snap_note(61), 60, "C#4 snaps to C4");
+        assert_eq!(state.snap_note(66), 65, "F#4 snaps to F4");
+        let set = state.random_pitch_set();
+        assert_eq!(set.root(), 0);
+        assert_eq!(set.scale(), Scale::Major, "KEY on draws from the song key");
+
+        state.set_random_scale(Scale::Minor);
+        assert_eq!(
+            state.random_pitch_set().scale(),
+            Scale::Major,
+            "the song key wins over the device scale while KEY is on"
+        );
+
+        state.set_force_key(false);
+        assert_eq!(
+            state.snap_note(61),
+            61,
+            "KEY off returns to unsnapped notes"
+        );
+        assert_eq!(
+            state.random_pitch_set(),
+            PitchSet::of_scale(Scale::Minor),
+            "KEY off returns to the device scale"
+        );
+
+        // Stored KEY with the song key cleared is inert, and the stored flag stays on for when a key returns.
+        state.set_force_key(true);
+        state.set_song_key(None);
+        assert!(state.force_key(), "the stored toggle is still on");
+        assert!(
+            !state.force_key_active(),
+            "no song key means nothing to force"
+        );
+        assert_eq!(state.snap_note(61), 61);
+        assert_eq!(
+            state.random_pitch_set(),
+            PitchSet::of_scale(Scale::Minor),
+            "the device scale returns while the song key is OFF"
+        );
+
+        // One standalone state's key is not another's.
+        let other = SharedState::new();
+        assert_eq!(other.song_key(), None);
+        assert!(!other.force_key());
+        other.set_song_key(Some(c_maj));
+        other.set_force_key(true);
+        assert_eq!(other.snap_note(61), 60);
+        assert_eq!(
+            state.snap_note(61),
+            61,
+            "one state's key does not move another"
+        );
+    }
+
+    /// Snapping must stay inside MIDI's range without clamping to an out-of-key endpoint: E major's nearest note to
+    /// MIDI 0 (C) is B at -1, so the nearest in-key note inside the range (C# at 1) is chosen instead.
+    #[test]
+    fn snap_note_chooses_the_nearest_in_key_note_inside_midi_range() {
+        use crate::song_key::{KeyMode, SongKey};
+        use acid_core::pitch::Pitch;
+
+        let state = SharedState::new();
+        let e_major = SongKey {
+            root: Pitch::E,
+            mode: KeyMode::Major,
+        };
+        state.set_song_key(Some(e_major));
+        state.set_force_key(true);
+        assert_eq!(
+            state.snap_note(0),
+            1,
+            "E MAJ C snaps up to C# instead of clamping -1 to out-of-key C"
+        );
+        assert_eq!(
+            state.snap_note(127),
+            126,
+            "E MAJ G at the top edge snaps down to F#"
+        );
+
+        let d_minor = SongKey {
+            root: Pitch::D,
+            mode: KeyMode::Minor,
+        };
+        state.set_song_key(Some(d_minor));
+        assert_eq!(
+            state.snap_note(127),
+            127,
+            "D MIN G is in key at the top edge"
+        );
+
+        // Every key and every MIDI note lands on an in-key note inside the range.
+        for key in SongKey::ALL {
+            state.set_song_key(Some(key));
+            for midi in 0..=127u8 {
+                let snapped = state.snap_note(midi);
+                assert!(
+                    key.contains(i32::from(snapped)),
+                    "{} snapped MIDI {midi} to out-of-key {snapped}",
+                    key.label()
+                );
+            }
+        }
+    }
+
+    /// Only the scale-bearing kinds follow the song key: DRUMS map GM percussion notes and CHOPPER maps slice numbers,
+    /// so neither snaps a played note, forces the randomiser, nor reports `KEY` active even with a key chosen and the
+    /// stored toggle on.
+    #[test]
+    fn a_kind_without_a_song_key_never_follows_it() {
+        use crate::song_key::{KeyMode, SongKey};
+        use acid_core::pitch::Pitch;
+
+        let c_maj = SongKey {
+            root: Pitch::C,
+            mode: KeyMode::Major,
+        };
+        for kind in DeviceKind::ALL {
+            let state = SharedState::for_kind(kind);
+            state.set_song_key(Some(c_maj));
+            state.set_force_key(true);
+            assert_eq!(state.force_key_active(), kind.has_song_key(), "{kind:?}");
+            if kind.has_song_key() {
+                assert_eq!(state.snap_note(61), 60, "{kind:?}: C#4 snaps to C4");
+                assert_eq!(state.random_pitch_set().scale(), Scale::Major, "{kind:?}");
+            } else {
+                assert_eq!(
+                    state.snap_note(61),
+                    61,
+                    "{kind:?}: a percussion/slice note is never snapped"
+                );
+                assert_eq!(
+                    state.random_pitch_set(),
+                    PitchSet::of_scale(state.random_scale()),
+                    "{kind:?}: the device scale stays"
+                );
+            }
+        }
     }
 
     /// A fresh device is audible, and the mask it starts with agrees with the kit it holds. What this cannot show: the default

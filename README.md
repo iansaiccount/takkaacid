@@ -279,7 +279,8 @@ with `SEND` or `INSERT` routing and an EQ per strip and on the master ([the effe
 
 **The performance row.** One `DEVICE`, `PATTERN` and `RANDOM` band on every face: transpose a semitone either way, move the
 octave, clear or reverse the pattern, turn `SHUFFLE`, and roll a fresh line with `NOW` from the device's own `DENSITY`, `SCALE`
-and, on the seven chord faces, `POLY`/`MONO` mode; `REPEAT RANDOM` re-rolls on `BARS`.
+and, on the seven chord faces, `POLY`/`MONO` mode — or from the song key chosen in the top band, via the `RANDOM` box's `KEY`
+toggle, with `FORCE NOW` to snap an existing pattern into it; `REPEAT RANDOM` re-rolls on `BARS`.
 
 **Transport.** Run/stop, tempo in 40–300 BPM, swing, and a step LED that chases the audio rather than the wall clock.
 

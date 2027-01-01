@@ -44,7 +44,8 @@ The binary lands at `rust/target/release/takka-acid` afterwards, so you can star
 The session and your songs live in `$XDG_DATA_HOME/takka-acid`, or `~/.local/share/takka-acid` when `XDG_DATA_HOME` is
 not set. What is in there:
 
-- `state.json` — the session: **every machine in the rack**, its patterns, patch, kit's name and shuffle, plus the rack's
+- `state.json` — the session: **every machine in the rack**, its patterns, patch, kit's name and shuffle, plus the song's
+  key, the rack's
   tempo, the switches in settings, your MIDI choice and the rack's performance map (active template layers or `CUSTOM`, note
   focus, each layer's port match and resolved bindings).
 - `songs/` — one file per song you have named.

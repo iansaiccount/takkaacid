@@ -26,9 +26,10 @@ middle and its `ON`/`OFF` switch on the right (`ON` lit at launch; off gives zer
 and it is saved with the device, old sessions opening it `ON`). The patch select button sits at the left of the `DEVICE`
 box's top row, with the `TR` transpose selector to its right, and shows the playing voice's name (`TEXZY INIT` at first).
 The rest of the row is the shared three-box one ([`10-performance-row`](10-performance-row.md)): `PATTERN` in the middle
-and the bordered `RANDOM` box at the right (`REPEAT RANDOM` and `BARS` on top, `NOW`, `DENSITY` and `SCALE` below, and the
-per-device `MONO`/`POLY` mode key at the bottom-left under the heading: `POLY` unlit at launch, `MONO` lit, learnable as
-the device-scoped `ROLL MODE` toggle; each device keeps its own `DENSITY`, `SCALE` and mode), with no face keys in
+and the bordered `RANDOM` box at the right (`REPEAT RANDOM` and `BARS` on top, `NOW`, `DENSITY` and `SCALE` below, the
+per-device `KEY` toggle at the bottom-left under the heading, and the per-device `MONO`/`POLY` mode key immediately right of
+`KEY`: `POLY` unlit at launch, `MONO` lit, learnable as
+the device-scoped `ROLL MODE` toggle; each device keeps its own `DENSITY`, `SCALE`, mode and `KEY`, and `FORCE NOW` stands in the `SCALE` cell while `KEY` is on with a song key set), with no face keys in
 `DEVICE`'s bottom row on the TEXZY.
 
 ## The amp envelope
@@ -71,7 +72,8 @@ A TEXZY machine is a poly pitched track: chords, the `ROLL` piano roll, the mini
 `GRID`, copy and paste, and the MIDI effects work as they do on a `POLYSAMPLER`
 ([`27-the-poly-sampler`](27-the-poly-sampler.md), [`25-the-effects`](25-the-effects.md)). `NOW` and `REPEAT RANDOM`
 follow this device's mode key: a chord progression in `POLY` (2 chords below 1/3, 4 below 2/3, then 8 up to the grid size
-at 100%) or a single-note lead line in `MONO` (one note per cell at most, in C2–B3), from its `DENSITY` and `SCALE`.
+at 100%) or a single-note lead line in `MONO` (one note per cell at most, in C2–B3), from its `DENSITY` and `SCALE` — or
+from the song key while `KEY` is on, when the roll also marks its in-key rows.
 Eight voices sound at once; a ninth steals the quietest voice, oldest on a tie. At the neutral amp-envelope launch the TEXZY operator envelopes own
 the note lifetime, so a voice rings until its envelopes finish instead of being cut by a sampler envelope; moving the
 amp envelope adds the post-FM VCA on top. The rack's two LFOs add performance modulation too.
@@ -80,9 +82,9 @@ The six tone dials, `ALGO`, both LFO boxes' six controls and the four amp-envelo
 device targets. `ALGO` is a selector, so a CC chooses an algorithm and a Note cycles to the next one; the LFO controls
 and amp dials follow the sampler's dial/selector/toggle rules, with the `ON`/`OFF` switch a toggle appended after `RETRIG`
 at saved-target index 5 ([`14-midi`](14-midi.md)). Every control in the `RANDOM` box is learnable as a device-scoped
-target: `REPEAT RANDOM` and the `MONO`/`POLY` mode key (labelled `ROLL MODE` in the mapping browser) are toggles, `BARS`
-and `SCALE` are selectors with pickup, `DENSITY` is a dial with pickup and `NOW` is a trigger that rolls this device's
-pattern at once from its own `DENSITY`, `SCALE` and mode. The shipped templates do not map `ALGO`, the amp dials, the LFO
+target: `REPEAT RANDOM`, the `MONO`/`POLY` mode key (labelled `ROLL MODE` in the mapping browser) and the `KEY` toggle are toggles, `BARS`
+and `SCALE` are selectors with pickup, `DENSITY` is a dial with pickup, `FORCE NOW` is a trigger that snaps this device's pattern into the song key and `NOW` is a trigger that rolls this device's
+pattern at once from its own `DENSITY`, `SCALE` and mode (or the song key while `KEY` is on). The shipped templates do not map `ALGO`, the amp dials, the LFO
 controls or the `RANDOM` box, so learn them with `LEARN`.
 
 The FM machine ([`28-the-fm-machine`](28-the-fm-machine.md)) is its six-operator DX7 sibling on the same tone stage;

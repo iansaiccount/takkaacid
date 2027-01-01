@@ -44,8 +44,8 @@ impl Pitch {
         Pitch::CHigh,
     ];
 
-    /// Semitones above [`Pitch::C`], `0..=12`.
-    pub fn semitones(self) -> u8 {
+    /// Semitones above [`Pitch::C`], `0..=12`. `const` so the key catalogue's roots are derived from the octave note.
+    pub const fn semitones(self) -> u8 {
         self as u8
     }
 }

@@ -83,16 +83,18 @@ eleven factory CCs ([`20-reference`](20-reference.md) lists them). Any control c
 card's `PERFORMANCE` section teaches an action that has no face key. The strip cell's `S` and the mixer's `SOLO` are both
 learnable and teach the same `SOLO` target for that strip; the `KEY LOCK` and `AUTO LOCK` keys on a cell and on the mixer
 teach the `KEY LOCK` and `AUTO LOCK` targets for that strip. No shipped template maps either lock. Every control in the `RANDOM` box is learnable too, device-scoped and listed under
-`PATTERN MAPPINGS`: `REPEAT RANDOM`, the `POLY`/`MONO` mode key (labelled `ROLL MODE` in the mapping browser) and the
-drum machine's `SWAP` are toggles, `SWAP RESET` is a trigger, `BARS` (1–16) and `SCALE` (the sixteen scales) are
+`PATTERN MAPPINGS`: `REPEAT RANDOM`, the `POLY`/`MONO` mode key (labelled `ROLL MODE` in the mapping browser), the
+drum machine's `SWAP` and the `KEY` toggle are toggles, `SWAP RESET` is a trigger and `FORCE NOW` is a trigger that snaps
+the bound device's pattern into the song key, `BARS` (1–16) and `SCALE` (the sixteen scales) are
 selectors with pickup — a CC sets the position and a Note steps
 to the next entry — `DENSITY` is a dial with pickup, and `NOW` is a trigger. A learned `NOW` rolls the bound device's
-pattern at once from that device's own `DENSITY`, `SCALE` and mode: on the selected device the panel follows the roll, the
+pattern at once from that device's own `DENSITY`, `SCALE` and mode (or the song key while `KEY` is on): on the selected
+device the panel follows the roll, the
 step selection clamps, a pending `CLEAR` disarms and a pending step-entry chord cancels, while an explicit `DEV n` binding
 rolls that device without moving the focus or the face; either marks the session unsaved, and repeated triggers roll fresh
-patterns. The CHOPPER's bottom-right cell is `AMOUNT`, already learnable as its own target, and its `REPEAT RANDOM` face
+patterns. The song key picker in the top band is face-only and not learnable. The CHOPPER's bottom-right cell is `AMOUNT`, already learnable as its own target, and its `REPEAT RANDOM` face
 teaches the shared target; an older saved chopper binding still applies, labelled `CHOPPER REPEAT` in the mapping browser.
-No shipped template maps any `RANDOM` box control, and a click in a learn session picks the target instead of changing the
+No shipped template maps any `RANDOM` box control, including `KEY` and `FORCE NOW`, and a click in a learn session picks the target instead of changing the
 control.
 
 `LEARN` is a sticky session:
@@ -140,7 +142,7 @@ The **section dropdown** in the title row works like the FM patch card's bank se
 `DEVICE MAPPINGS`, `PATTERN MAPPINGS`, `MIXER MAPPINGS` or `TRANSPORT MAPPINGS`. Choosing a section filters the rows and
 resets the scroll to the top; a click outside the menu closes the menu, not the card. Device holds the machine's tone,
 drum, amp-envelope, `ZONE`, `ALGO` and LFO controls; Pattern holds `PATTERN`, pattern slots/next/prev, `OCT`, `TRANS`, `REVERSE`, `STEP`,
-`SWING` and the `RANDOM` box controls — `REPEAT RANDOM`, `BARS`, `NOW`, `DENSITY`, `SCALE`, `ROLL MODE` and the drums' `SWAP` and `SWAP RESET`, plus an old
+`SWING` and the `RANDOM` box controls — `REPEAT RANDOM`, `BARS`, `NOW`, `DENSITY`, `SCALE`, `ROLL MODE`, `KEY`, `FORCE NOW` and the drums' `SWAP` and `SWAP RESET`, plus an old
 chopper repeat binding labelled `CHOPPER REPEAT`; Mixer holds faders, pan, sends, pre/post, mute, solo, the two locks, master and effects; Transport holds play/pause/stop/panic,
 tempo, focus/selection, `NOTE FOCUS` and the `ROLL`/`MIX` face switches.
 

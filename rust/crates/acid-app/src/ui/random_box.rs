@@ -28,10 +28,11 @@ use super::{
 /// `outer` is the bordered box; the rest are the key or cell rect each control is drawn in. `now` is the `NOW`
 /// key rect — the same height as `repeat_random`, centred in the bottom row's first cell — while `density` and
 /// `scale` are their cells. `scale_picker` is the 42-design-px-high arrow selector centred in the `scale` cell,
-/// empty on the CHOPPER (whose `AMOUNT` dial fills the cell) and on `DRUMS`. `mode` is the MONO/POLY key at the
-/// bottom-left of the heading column, empty on the faces that do not roll chords and on `DRUMS`; `swap` is the
-/// 42-design-px-high `SWAP` key in the bottom-right cell on `DRUMS` (empty elsewhere) and `swap_reset` is that face's
-/// heading spare key.
+/// empty on the CHOPPER (whose `AMOUNT` dial fills the cell) and on `DRUMS`; while the song key is active it is
+/// where the `FORCE NOW` key is drawn. `key` is the `KEY` toggle at heading spare index 0 on every scale-bearing
+/// face, empty on `DRUMS` and `CHOPPER`; `mode` is the MONO/POLY key immediately right of `KEY` (heading spare
+/// index 1) on the faces that roll chords, empty elsewhere. `swap` is the 42-design-px-high `SWAP` key in the
+/// bottom-right cell on `DRUMS` (empty elsewhere) and `swap_reset` is that face's heading spare key at index 0.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RandomBoxLayout {
     pub outer: Rect,
@@ -42,6 +43,7 @@ pub struct RandomBoxLayout {
     pub density: Rect,
     pub scale: Rect,
     pub scale_picker: Rect,
+    pub key: Rect,
     pub mode: Rect,
     pub swap: Rect,
     pub swap_reset: Rect,
@@ -114,10 +116,7 @@ pub fn layout(l: &layout::PanelLayout, kind: DeviceKind) -> RandomBoxLayout {
         | DeviceKind::Corgy
         | DeviceKind::RePlayer => Rect::NOTHING,
     };
-    let mode = if kind.random_chords() {
-        // The mode key has the same size as an LFO box's wave-selector spare key: a spare key split from an LFO
-        // heading column (the RANDOM box shares an LFO box's width), bottoming on the section's spare line so it
-        // aligns with the bottom row's `NOW`.
+    let key = if kind.has_song_key() {
         let heading_width = boxed::heading_width(section.inner.width());
         boxed::spare_key_at(
             section.outer,
@@ -125,6 +124,22 @@ pub fn layout(l: &layout::PanelLayout, kind: DeviceKind) -> RandomBoxLayout {
             heading_width,
             unit,
             0,
+            section_box::SPARE_BOTTOM_INSET,
+        )
+    } else {
+        Rect::NOTHING
+    };
+    let mode = if kind.random_chords() {
+        // The mode key has the same size as an LFO box's wave-selector spare key: a spare key split from an LFO
+        // heading column (the RANDOM box shares an LFO box's width), immediately right of `KEY` and bottoming on the
+        // section's spare line so it aligns with the bottom row's `NOW`.
+        let heading_width = boxed::heading_width(section.inner.width());
+        boxed::spare_key_at(
+            section.outer,
+            section.heading.left(),
+            heading_width,
+            unit,
+            1,
             section_box::SPARE_BOTTOM_INSET,
         )
     } else {
@@ -162,6 +177,7 @@ pub fn layout(l: &layout::PanelLayout, kind: DeviceKind) -> RandomBoxLayout {
         density: bottom_cells[1],
         scale: scale_cell,
         scale_picker,
+        key,
         mode,
         swap,
         swap_reset,
@@ -185,6 +201,9 @@ pub(super) fn draw(
 
     boxed::outline(ui.painter(), b.outer, s, p);
     boxed::heading(ui.painter(), b.heading, "RANDOM", "", s, p);
+    if b.key != Rect::NOTHING {
+        draw_force_key(state, shared, ui, b.key, s, p);
+    }
     if b.mode != Rect::NOTHING {
         draw_roll_mode_key(state, shared, ui, b.mode, s, p);
     }
@@ -296,7 +315,11 @@ pub(super) fn draw(
         | DeviceKind::Ceazy
         | DeviceKind::Corgy
         | DeviceKind::RePlayer => {
-            draw_scale_picker(kind, state, shared, ui, b, s, p);
+            if shared.force_key_active() {
+                draw_force_now_key(kind, state, shared, ui, b.scale_picker, s, p);
+            } else {
+                draw_scale_picker(kind, state, shared, ui, b, s, p);
+            }
         }
     }
 
@@ -323,6 +346,92 @@ pub(super) fn draw(
             learn::pick(state, &performance, now_target);
         } else {
             super::actions::randomise(state, shared);
+        }
+    }
+}
+
+/// The `KEY` toggle at heading spare index 0 on every scale-bearing face: unavailable (painted dim and face-inert)
+/// while the song key is `OFF`, lit while following, and learnable as `RandomBox { control: Key }` either way.
+fn draw_force_key(
+    state: &mut PanelState,
+    shared: &SharedState,
+    ui: &mut Ui,
+    rect: Rect,
+    s: f32,
+    p: &theme::Palette,
+) {
+    let target = RandomBoxControl::Key.learn_target(state.face_device());
+    let learning = learn::active(state.learn);
+    let key_available = shared.song_key().is_some();
+    let active = shared.force_key();
+    let response = ui.interact(
+        rect,
+        ui.scope_id().with("random-force-key"),
+        egui::Sense::click(),
+    );
+    if key_available {
+        boxed::paint_key(ui.painter(), rect, "KEY", active, s, p);
+    } else {
+        boxed::paint_key_disabled(ui.painter(), rect, "KEY", s, p);
+    }
+    if response.hovered() && (key_available || learning) {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    learn::hover_tip(
+        &response,
+        state,
+        tips::force_key_tip(active, key_available),
+        target,
+    );
+    if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
+        panel::learn_highlight(ui.painter(), rect, s, p, outline);
+    }
+    if response.clicked() {
+        if learning {
+            let performance = Arc::clone(&state.performance);
+            learn::pick(state, &performance, target);
+        } else if key_available {
+            shared.set_force_key(!active);
+            state.dirty = true;
+        }
+    }
+}
+
+/// The `FORCE NOW` key that stands in for the scale picker while `KEY` is active: snaps the pattern into the song
+/// key at once. Learnable as `RandomBox { control: ForceNow }`.
+fn draw_force_now_key(
+    kind: DeviceKind,
+    state: &mut PanelState,
+    shared: &SharedState,
+    ui: &mut Ui,
+    rect: Rect,
+    s: f32,
+    p: &theme::Palette,
+) {
+    let target = RandomBoxControl::ForceNow.learn_target(state.face_device());
+    let learning = learn::active(state.learn);
+    if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
+        panel::learn_highlight(ui.painter(), rect, s, p, outline);
+    }
+    if controls::switch_key_tip(
+        ui,
+        state,
+        controls::Key {
+            id: "force-now",
+            rect,
+            label: "FORCE NOW",
+            lit: false,
+            control: tips::Control::ForceNow,
+            target: Some(target),
+        },
+        tips::force_now_tip(kind),
+        p,
+    ) {
+        if learning {
+            let performance = Arc::clone(&state.performance);
+            learn::pick(state, &performance, target);
+        } else {
+            super::actions::force_now(state, shared);
         }
     }
 }
@@ -464,8 +573,8 @@ fn draw_scale_picker(
     }
 }
 
-/// The MONO/POLY roll-mode key: bottom-left of the RANDOM heading column on the seven chord-generating faces.
-/// `POLY` is the default and unlit; `MONO` is lit. Learnable as `RandomBox { control: Mode }`.
+/// The MONO/POLY roll-mode key: heading spare index 1 on the seven chord-generating faces, immediately right of
+/// `KEY`. `POLY` is the default and unlit; `MONO` is lit. Learnable as `RandomBox { control: Mode }`.
 fn draw_roll_mode_key(
     state: &mut PanelState,
     shared: &SharedState,

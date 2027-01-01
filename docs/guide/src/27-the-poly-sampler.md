@@ -19,10 +19,11 @@ the `PATCH` card is the same shared bank card as the sampler's, with its `BANK:`
 paging and `CLOSE`, the same bank list — `TakkaSampler`, `Acoustic`, `Electronic`, `Vocal`, `Orchestral`, `Percussion`,
 `Crazy` and `Your Patches` when you have patches — the pencil on every row and the `NEW PATCH FROM A SAMPLE` import key), the performance row, the
 mixer strip, the effects and the device card all work identically. Its `RANDOM` box carries its
-own per-device `DENSITY` and `SCALE` (launching on `50%` and `CHROM`) and a `MONO`/`POLY` mode key at the bottom-left
-under the heading: `POLY` (unlit, the default) writes chord progressions and `MONO` (lit) writes single-note lead lines;
-the mode key is saved with the device, learnable as the device-scoped `ROLL MODE` toggle, and a session written before it existed opens on
-`POLY`. The `STRETCH` key sits at the
+own per-device `DENSITY` and `SCALE` (launching on `50%` and `CHROM`), a `KEY` toggle at the bottom-left of the heading
+column and a `MONO`/`POLY` mode key immediately right of `KEY`: `POLY` (unlit, the default) writes chord progressions and
+`MONO` (lit) writes single-note lead lines; the mode key is saved with the device, learnable as the device-scoped
+`ROLL MODE` toggle, and a session written before it existed opens on
+`POLY`. The `KEY` toggle makes the roll, `NOW`, `REPEAT RANDOM` and played notes follow the song key ([`10-performance-row`](10-performance-row.md#harmonic-tracks-without-music-theory)); while it is on, `FORCE NOW` stands in the `SCALE` cell. The `STRETCH` key sits at the
 left of the `DEVICE` box's bottom row, off at launch and reading `TAPE` while dark (`STRETCH` while lit), and works exactly as on the sampler: off, pitch and speed move together like a
 tape; on, the keyboard, `TUNING`, `TRANS`, glide and the pitch LFO set pitch while the session tempo sets duration
 relative to the default `130` BPM, so a 1/16th sample at `130` BPM stays a 1/16th at every tempo, and `STRETCH` is sampled
@@ -48,7 +49,7 @@ roll notes, whole-cell lengths and live keys feed them just as the 303's steps d
 
 ## The roll
 
-![The roll open on a chord with overlapping notes](img/poly-roll.png)
+![The roll open on a chord with overlapping notes, the song key C MAJ's rows marked in the gutter](img/poly-roll.png)
 
 The roll takes the knob and step bands — from the top of the knob band to the bottom of the step band — and stops ten
 design px above the three performance boxes. The top strip, the three boxes and the bottom action row stay on screen, and
@@ -64,7 +65,9 @@ note's exact length in cells, a decimal count from 1 to 65535, and it may run **
 or leave the field to set it; invalid text or zero is refused with `that is not a note length in cells`; the edit is one
 undo step. The rest of the roll is a **two-octave
 pitch view** of the whole bar: the gutter names each visible pitch row, the bar runs across the full width with one column
-per grid cell, and the mouse wheel over the roll scrolls the pitch window up and down. The playhead wash follows the
+per grid cell, and the mouse wheel over the roll scrolls the pitch window up and down. When a song key is set, the rows
+that belong to it are marked: their gutter label wears the accent ink and a small accent marker sits at the left edge of the
+gutter; the black-and-white row shading is unchanged and a `CHOPPER`'s slice rows are never marked ([`10-performance-row`](10-performance-row.md#harmonic-tracks-without-music-theory)). The playhead wash follows the
 sounding column while the transport runs, in the same direction `REVERSE` sets. Clicking (or holding) a pitch name in the
 gutter previews that note through the selected machine; moving over the labels while held changes the pitch, and
 releasing lets it go without touching the pattern. On a `CHOPPER` the roll is bounded instead: it shows only its slice
@@ -134,7 +137,8 @@ and release rings on after the note's length ends — a long release lets one ch
   they stay in the pattern and silent, and widening the grid plays them again. The status line counts those notes held for
   a note face, exactly as it counts held steps for a step face, and `LEN` clamps to a length the new bar allows
   ([`23-pattern-grids`](23-pattern-grids.md)).
-- **`NOW`** writes from the `RANDOM` box's per-device `DENSITY` dial, `SCALE` picker and `MONO`/`POLY` mode key. In
+- **`NOW`** writes from the `RANDOM` box's per-device `DENSITY` dial, `SCALE` picker and `MONO`/`POLY` mode key — or
+  the song key while the device's `KEY` is on. In
   **`POLY`** (the default, unlit) it writes a **chord progression**: triads with smooth voice-leading, **2 chords below
   1/3, 4 below 2/3, then 8 up to the grid size at 100%** (one chord per cell), at least one always landing. In **`MONO`**
   (lit) it writes a **single-note lead line**: one-cell notes at most one per cell, pitched from the scale in C2–B3
@@ -149,6 +153,6 @@ and release rings on after the note's length ends — a long release lets one ch
   ([`21-copy-and-paste`](21-copy-and-paste.md)).
 - The **bank, song and rack** files keep notes and step lengths with the pattern; a pattern written before notes existed
   opens with none and every step length at one.
-- **Learning.** The face's six dials, the four amp-envelope dials, `ZONE`, the `STRETCH` toggle and both LFOs teach explicit device targets as on the sampler; each LFO has six learnable controls, including the `ON`/`OFF` toggle appended after `RETRIG` at saved-target index 5, and the `QUALITY` key is face-only and not learnable. The shared keys that carry a target teach theirs too — the `OCT` selector's arrows, `SHUFFLE`, `REVERSE`, `STEP`, `ROLL` and `MIX` — and every control in the `RANDOM` box is learnable as a device-scoped target: `REPEAT RANDOM` and the `MONO`/`POLY` mode key (labelled `ROLL MODE` in the mapping browser) are toggles, `BARS` and `SCALE` (the sixteen scales) are selectors with pickup, `DENSITY` is a dial with pickup and `NOW` is a trigger that rolls this device's pattern at once from its own `DENSITY`, `SCALE` and mode; `CLEAR` and the `GRID` selector have no target
+- **Learning.** The face's six dials, the four amp-envelope dials, `ZONE`, the `STRETCH` toggle and both LFOs teach explicit device targets as on the sampler; each LFO has six learnable controls, including the `ON`/`OFF` toggle appended after `RETRIG` at saved-target index 5, and the `QUALITY` key is face-only and not learnable. The shared keys that carry a target teach theirs too — the `OCT` selector's arrows, `SHUFFLE`, `REVERSE`, `STEP`, `ROLL` and `MIX` — and every control in the `RANDOM` box is learnable as a device-scoped target: `REPEAT RANDOM`, the `MONO`/`POLY` mode key (labelled `ROLL MODE` in the mapping browser) and the `KEY` toggle are toggles, `BARS` and `SCALE` (the sixteen scales) are selectors with pickup, `DENSITY` is a dial with pickup, `FORCE NOW` is a trigger that snaps this device's pattern into the song key and `NOW` is a trigger that rolls this device's pattern at once from its own `DENSITY`, `SCALE` and mode (or the song key while `KEY` is on); `CLEAR` and the `GRID` selector have no target
   ([`14-midi`](14-midi.md)). No shipped template maps the `RANDOM` box controls, and a click in a learn session picks the target instead of changing the control. `STRETCH` is the shared device-scoped `STRETCH MODE` target
   (`SAMPLER`, `POLYSAMPLER` and `RE-PLAYER`).

@@ -41,6 +41,7 @@ use crate::midi::performance::{
 };
 use crate::midi::route::{Channel, Ports, Role};
 use crate::normalise::Normalise;
+use crate::song_key::SongKey;
 use crate::state::{ALGO_COUNT, AtomicF32, EffectSlot, FX_KNOBS, SharedState, a_live_source};
 use crate::texzy_banks::{TEXZY_BANK, TexzyVoice};
 
@@ -436,6 +437,10 @@ pub struct SavedRandom {
     /// false); false by default.
     #[serde(default)]
     pub mono: bool,
+    /// Whether this device's played notes and randomiser follow the song key: the `RANDOM` box's `KEY` toggle, off by
+    /// default.
+    #[serde(default)]
+    pub force_key: bool,
 }
 
 impl Default for SavedRandom {
@@ -444,6 +449,7 @@ impl Default for SavedRandom {
             density: default_random_density(),
             scale: 0,
             mono: false,
+            force_key: false,
         }
     }
 }
@@ -831,8 +837,8 @@ impl Default for SavedDevice {
 /// `57` appended `SavedDevice::ceazy` (the CEAZY machine's defaulting bank-qualified voice), with no legacy aliases.
 /// `58` appended `SavedDevice::corgy` (the CORGY machine's defaulting bank-qualified voice), with no legacy aliases.
 /// `59` widened each slot's `knobs` to nine (old six-float arrays load with the last three zeroed) and added the slot's
-/// `mode` byte.
-pub const SAVE_VERSION: u32 = 59;
+/// `mode` byte. `60` appended `SavedState::song_key` (the song's key byte, `0` = `OFF`) and `SavedRandom::force_key`.
+pub const SAVE_VERSION: u32 = 60;
 /// Everything that survives a restart.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -868,6 +874,9 @@ pub struct SavedState {
     pub performance: SavedPerformance,
     /// The song arrangement: per-device clip lanes and the loop region.
     pub arrangement: crate::arrangement::Arrangement,
+    /// The song's key, as `SongKey::ALL`'s picker byte: `0` is `OFF`, `1..=24` the 24 Major/Minor keys.
+    #[serde(default)]
+    pub song_key: u8,
 }
 
 /// One machine or rack input, as the file stores it.
@@ -1680,6 +1689,7 @@ impl Default for SavedState {
             global: GlobalMix::default(),
             performance: SavedPerformance::default(),
             arrangement: crate::arrangement::Arrangement::default(),
+            song_key: 0,
         }
     }
 }
@@ -1935,6 +1945,7 @@ pub fn saved_device_to_shared_with_song(
 /// rack. A document with an empty list is poured as the default device.
 pub fn apply_saved(state: &SavedState, shared: &SharedState, bank: &mut PatternBank) {
     shared.tempo_bpm.set(state.bpm);
+    shared.set_song_key(SongKey::from_byte(state.song_key));
     let device = state.devices.first().cloned().unwrap_or_default();
     *bank = device.bank.clone();
     apply_device(&device, shared);
@@ -2488,16 +2499,18 @@ fn saved_random(shared: &SharedState) -> SavedRandom {
         density: shared.random_density(),
         scale: shared.random_scale().index() as u8,
         mono: shared.random_mode().mono(),
+        force_key: shared.force_key(),
     }
 }
 
-/// The `RANDOM` box half of a load: this device's density, scale and mode.
+/// The `RANDOM` box half of a load: this device's density, scale, mode and `KEY` toggle.
 fn apply_random(saved: &SavedRandom, shared: &SharedState) {
     shared.set_random_density(saved.density);
     shared.set_random_scale(crate::ui::scale::Scale::from_index(usize::from(
         saved.scale,
     )));
     shared.set_random_mode(crate::ui::randomise::RandomMode::from_mono(saved.mono));
+    shared.set_force_key(saved.force_key);
 }
 
 /// Repair a hand-edited device `RANDOM` block: clamp the density into `0..=1` (a non-finite value lands on the launch
@@ -2659,6 +2672,7 @@ pub fn shared_to_saved(shared: &SharedState, bank: PatternBank) -> SavedState {
         devices: vec![device],
         // Nothing here knows a rack, and the rack's mix is the rack's: a session's own is written by `rack_to_saved`.
         global: GlobalMix::default(),
+        song_key: SongKey::to_byte(shared.song_key()),
     }
 }
 
@@ -2710,6 +2724,8 @@ pub fn rack_to_saved(rack: &Rack) -> SavedState {
         // The rack's own mix: one master fader and one shared reverb, read off the cells the mixer reads.
         global: global_mix_from(&rack.global_arc()),
         performance: saved_performance_from_layers(&layers, note_focus),
+        // The song's key travels with the document that saved it: a song load restores it, a rack recall ignores it.
+        song_key: SongKey::to_byte(rack.song_key()),
         ..SavedState::default()
     };
     // A document leaving this build is repaired by the same function as one arriving.
@@ -2796,6 +2812,7 @@ pub fn song_exists(dir: &Path, name: &str) -> bool {
 pub fn sanitize(state: &mut SavedState) {
     state.version = SAVE_VERSION;
     state.bpm = acid_core::timing::clamp_bpm(state.bpm);
+    state.song_key = state.song_key.min(24);
     sanitize_global_mix(&mut state.global);
     sanitize_devices(state);
     let arrangement_numbers: Vec<usize> =

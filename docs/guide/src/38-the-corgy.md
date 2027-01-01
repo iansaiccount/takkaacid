@@ -1,6 +1,6 @@
 # The CORGY
 
-![The CORGY's face: the six tone dials CUTOFF, VDF EG, KEY TRACK, VEL SENS, P MG INT and V MG INT beside the MODE selector, the ADSR box, the OSC box with OSC 1, OSC 2, INTERVAL, MONO and HOLD, the MOD box with OCT 1, OCT 2, DETUNE, P SYNC and V SYNC, the three-box performance band with the CORGY INIT heading and the POLY mode key, the mini preview and the bottom action row with ROLL](img/corgy-face.png)
+![The CORGY's face: the six tone dials CUTOFF, VDF EG, KEY TRACK, VEL SENS, P MG INT and V MG INT beside the MODE selector, the ADSR box, the OSC box with OSC 1, OSC 2, INTERVAL, MONO and HOLD, the MOD box with OCT 1, OCT 2, DETUNE, P SYNC and V SYNC, the three-box performance band with the CORGY INIT heading, the dim KEY toggle and the POLY mode key beside it, the mini preview and the bottom action row with ROLL](img/corgy-face.png)
 
 An eleventh kind of device: **`CORGY`** is a PCM workstation voice with two oscillators, a non-resonant low-pass VDF,
 6-stage VDF and VDA envelopes, a pitch EG and pitch/VDF modulation generators. It is inspired by the 1988 Korg M1 AI
@@ -49,9 +49,10 @@ The patch heading sits at the left of the `DEVICE` box's top row with the `TR` t
 the playing voice's name (`CORGY INIT` at first). `DEVICE`'s bottom row has no face keys on the CORGY, as on the FM,
 JUNIOR, TEXZY and CEAZY. The rest of the row is the shared three-box one
 ([`10-performance-row`](10-performance-row.md)): `PATTERN` in the middle and the bordered `RANDOM` box at the right
-(`REPEAT RANDOM` and `BARS` on top, `NOW`, `DENSITY` and `SCALE` below, and the per-device `POLY`/`MONO` mode key at the
-bottom-left under the heading: `POLY` unlit at launch, `MONO` lit, learnable as the device-scoped `ROLL MODE` toggle;
-each device keeps its own `DENSITY`, `SCALE` and mode). The mini preview and the bottom action row are the roll family's:
+(`REPEAT RANDOM` and `BARS` on top, `NOW`, `DENSITY` and `SCALE` below, with the per-device `KEY` toggle at the
+bottom-left under the heading and the per-device `POLY`/`MONO` mode key immediately right of `KEY`: `POLY` unlit at launch, `MONO` lit, learnable as the device-scoped `ROLL MODE` toggle;
+each device keeps its own `DENSITY`, `SCALE`, mode and `KEY`, and `FORCE NOW` stands in the `SCALE` cell while `KEY` is on
+with a song key set). The mini preview and the bottom action row are the roll family's:
 `ROLL` opens the piano roll, `STEP` entry, copy and paste, and the MIDI effects work as on a `POLYSAMPLER`
 ([`27-the-poly-sampler`](27-the-poly-sampler.md)).
 
@@ -170,7 +171,8 @@ A CORGY machine is a poly pitched track: chords, the `ROLL` piano roll, the mini
 copy and paste, and the MIDI effects work as they do on a `POLYSAMPLER`
 ([`27-the-poly-sampler`](27-the-poly-sampler.md), [`25-the-effects`](25-the-effects.md)). `NOW` and `REPEAT RANDOM`
 follow this device's mode key: a chord progression in `POLY` (2 chords below 1/3, 4 below 2/3, then 8 up to the grid size
-at 100%) or a single-note lead line in `MONO` (one note per cell at most, in C2–B3), from its `DENSITY` and `SCALE`.
+at 100%) or a single-note lead line in `MONO` (one note per cell at most, in C2–B3), from its `DENSITY` and `SCALE` — or
+from the song key while `KEY` is on, when the roll also marks its in-key rows.
 
 ## Learning
 
@@ -185,7 +187,7 @@ targets with `LEARN` as on any other face ([`14-midi`](14-midi.md)).
 ## What a session keeps
 
 The session file holds each CORGY device's bank and voice, its `ADSR` box (so a moved box survives load), and its own
-`DENSITY`, `SCALE` and `POLY`/`MONO` mode, with its kind and the rest of the device's settings. A saved bank or voice
+`DENSITY`, `SCALE`, `POLY`/`MONO` mode and `KEY`, with its kind and the rest of the device's settings. A saved bank or voice
 that has gone falls back to `CORGY INIT` with the notice `CORGY voice <name> not found; playing CORGY INIT`. Save version
 58 keeps each CORGY device's bank and voice with the rest of the rack. Imported banks live in `<data>/corgy/<name>.json`
 on their own.

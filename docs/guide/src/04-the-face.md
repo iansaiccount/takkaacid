@@ -29,12 +29,22 @@ adds another. [`18-a-rack-of-devices`](18-a-rack-of-devices.md) is that page.
   transport, `REC` lights when armed or recording, `BACK` and `FWD` step the song playhead one bar back or forward, and
   `PANIC` cuts every machine and effect tail to silence at once and stops the transport. [`09-playing`](09-playing.md) is
   the page for them.
-- **The tempo stepper** beside the pattern readout: two stacked arrow keys (up and down, like the other arrow selectors)
-  at the number's left, one BPM a press, with the number in its own recessed well and no plate border around the stepper.
+- **The song key picker**, right of the tape deck and left of the tempo: two stacked arrow keys at the left of a recessed
+  well whose dim caption is `KEY`. The well reads `OFF` at launch or a root and mode such as `C MAJ` or `A MIN`, and its
+  arrows step through `OFF` and the **24 Major/Minor keys** — root-chromatic, Major then Minor (`C MAJ`, `C MIN`,
+  `C# MAJ`, `C# MIN`, …, `B MAJ`, `B MIN`) — clamping at both ends rather than wrapping. It is the song's key, shared by
+  every device and saved with the song; a key set in the well is in the accent ink and `OFF` in the dim silk. It is
+  face-only and not learnable: a click while `LEARN` is choosing does nothing. Hovering it reads `SONG KEY`. The `RANDOM`
+  box's `KEY` toggle lets a device follow it ([`10-performance-row`](10-performance-row.md#harmonic-tracks-without-music-theory)).
+- **The tempo stepper** beside the pattern readout, right of the song key picker: two stacked arrow keys (up and down,
+  like the other arrow selectors) at the number's left, one BPM a press, with the number in its own recessed well and no plate border around the stepper.
 - **Two readouts** at the right: the pattern that is playing (`A1` … `H8`) beside a dim `PTN` caption, and the tempo
   in BPM beside a dim `BPM` caption. Both are recessed wells painted in the normal face font — the value at the left,
   its caption at the right — and both answer the pointer: hover one and it says what it is.
   The value is in the accent ink; the caption is the dim silk.
+
+From left to right the top strip runs volume knob, wordmark, the song name with its gear and help cluster, the tape deck,
+the `KEY` picker, the tempo stepper, then the pattern and tempo readouts.
 
 The top band has no rule above or below it, and its controls sit clear of the corner screws.
 
@@ -105,19 +115,24 @@ machine's hit masks as well as on a 303's steps.
 (7 design px below the top edge, 42 design px tall), and its bottom row is right-aligned: **`NOW`** (generate a random
 pattern now) under `REPEAT RANDOM` at the same key height, with **`DENSITY`** and the **scale** arrow picker (`AMOUNT` on a
 CHOPPER) in equal cells to its right — the picker a 42 px arrow selector whose well prints the scale's short name beside
-`SCALE` (`CHROM` at launch), the two arrows wrapping all sixteen scales. Each device
-keeps its own `DENSITY`, `SCALE` and mode, saved with it; a new device starts on `50%`, `CHROM` and `POLY`. On the seven
-chord-generating faces (`POLYSAMPLER`, `FM`, `JUNIOR`, `TEXZY`, `RE-PLAYER`, `CEAZY` and `CORGY`) a small mode key sits at the bottom-left
-of the heading column under the `RANDOM` title, reading `POLY` (unlit, the default) or `MONO` (lit); it is MIDI-learnable
-as the device-scoped `ROLL MODE` toggle, and `ACID`, `SAMPLER`, `DRUMS` and `CHOPPER` have no mode key. On `DRUMS` the
-bottom-right cell holds **`SWAP`** instead of a scale picker, and a small **`RESET`** key sits at the bottom-left of the
-heading column; `DENSITY` is dimmed and face-inert while `SWAP` is lit. Every `RANDOM` box control is learnable as a
-device-scoped target: `REPEAT RANDOM`, the mode key and `SWAP` are toggles, `SWAP RESET` is a trigger, `BARS` and `SCALE`
-are selectors, `DENSITY` is a dial, and `NOW` is a trigger; no shipped template maps them.
+`SCALE` (`CHROM` at launch), the two arrows wrapping all sixteen scales. On every face with a scale, a small **`KEY`** toggle
+sits at the bottom-left of the heading column under the `RANDOM` title: it is unavailable (painted dim and face-inert) while
+the song key is `OFF`, and lit while the device follows the key. With `KEY` on and a song key set, the scale picker is
+replaced by a **`FORCE NOW`** key in the same cell, and `NOW`, `REPEAT RANDOM` and played notes follow the song key instead
+of the device's own `SCALE`; with `KEY` off, the scale picker returns and everything behaves as before. Each device
+keeps its own `DENSITY`, `SCALE`, mode and `KEY`, saved with it; a new device starts on `50%`, `CHROM`, `POLY` and `KEY` off.
+On the seven chord-generating faces (`POLYSAMPLER`, `FM`, `JUNIOR`, `TEXZY`, `RE-PLAYER`, `CEAZY` and `CORGY`) the small mode key
+sits in the heading column immediately right of `KEY`, reading `POLY` (unlit, the default) or `MONO` (lit); it is
+MIDI-learnable as the device-scoped `ROLL MODE` toggle, and `ACID`, `SAMPLER`, `DRUMS` and `CHOPPER` have no mode key. On
+`DRUMS` the bottom-right cell holds **`SWAP`** instead of a scale picker, and a small **`RESET`** key sits at the bottom-left
+of the heading column with no `KEY` or mode key; `DENSITY` is dimmed and face-inert while `SWAP` is lit. A `CHOPPER` also has
+no `KEY` toggle or `FORCE NOW`: its slices are not pitched. Every `RANDOM` box control is learnable as a device-scoped
+target: `REPEAT RANDOM`, the mode key, `SWAP` and `KEY` are toggles, `SWAP RESET` and `FORCE NOW` are triggers, `BARS` and
+`SCALE` are selectors, `DENSITY` is a dial, and `NOW` is a trigger; no shipped template maps them.
 
-The heading-column spare keys — `COPY`, `PASTE`, the CHOPPER's `RESET`, the mode key, `SWAP RESET` and the drum `RESET` —
-sit on the same bottom line as the bottom-row large keys (`CLEAR`/`REVERSE`, `NOW`/`SWAP` and the `DEVICE` box's face
-keys), so their bottom borders align.
+The heading-column spare keys — `COPY`, `PASTE`, the CHOPPER's `RESET`, `KEY`, the mode key, `SWAP RESET` and the drum
+`RESET` — sit on the same bottom line as the bottom-row large keys (`CLEAR`/`REVERSE`, `NOW`/`SWAP` and the `DEVICE`
+box's face keys), so their bottom borders align.
 
 The pitched faces that use the sampler's boxes — `SAMPLER`, `POLYSAMPLER`, `FM`, `TEXZY`, `RE-PLAYER` and `CHOPPER` — put
 their `ADSR`, `LFO1` and `LFO2` boxes in the row beneath their tone dials, `ADSR` first like the mixer's three effect boxes
@@ -131,9 +146,9 @@ On `DRUMS` the grid ends ten design px above the same three boxes; the same thre
 drum `SWAP`/`RESET` pair are all there, with the drum `DEVICE` box holding the kit picker and `TR`.
 
 In every recessed value well the value is printed in the accent ink and its caption in the dim silk. A control at its
-neutral setting dims its value to the dim silk instead — `+0` on `TR` or `OCT` (and `OCT` on silence), and `1/16` on
-`GRID` — while every other value — a moved `GRID`, `BARS`, `SCALE`, the drum filter and the Corgy/Ceazy pickers — wears
-the accent ink.
+neutral setting dims its value to the dim silk instead — `+0` on `TR` or `OCT` (and `OCT` on silence), `1/16` on
+`GRID` and `OFF` on the song key — while every other value — a moved `GRID`, `BARS`, `SCALE`, a chosen song key, the drum
+filter and the Corgy/Ceazy pickers — wears the accent ink.
 
 ## The bottom action row
 

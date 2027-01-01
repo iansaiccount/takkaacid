@@ -11,10 +11,10 @@ use std::time::Instant;
 use acid_core::pattern::{Grid, Pattern};
 
 use crate::device::{DeviceKind, RollFace};
+use crate::song_key::{PitchSet, snap_pattern};
 use crate::state::SharedState;
 use crate::ui::randomise::RandomMode;
 
-use super::scale::Scale;
 use super::{PanelState, clear, learn, mapping_card, randomise, transport};
 
 /// One CLEAR press: arm on the first press, empty the pattern on the second inside the window.
@@ -34,30 +34,30 @@ pub fn clear(state: &mut PanelState, shared: &SharedState, now: Instant) {
     }
 }
 
-/// The pattern one `NOW` press writes for `kind`: the randomiser that face uses, at the device's density, scale and
-/// `MONO`/`POLY` mode.
+/// The pattern one `NOW` press writes for `kind`: the randomiser that face uses, at the device's density, pitch set
+/// and `MONO`/`POLY` mode.
 fn roll_for(
     kind: DeviceKind,
     pattern: Pattern,
     seed: u64,
     density: f32,
-    scale: Scale,
+    set: PitchSet,
     mode: RandomMode,
 ) -> Pattern {
     match kind.roll_face() {
         RollFace::Slices => {
             randomise::randomised_slices(pattern, seed, density, pattern.grid.steps_per_bar())
         }
-        RollFace::Steps => randomise::randomised(pattern, seed, density, scale),
+        RollFace::Steps => randomise::randomised(pattern, seed, density, set),
         RollFace::Chords => match mode {
-            RandomMode::Poly => randomise::randomised_chords(pattern, seed, density, scale),
-            RandomMode::Mono => randomise::randomised_mono(pattern, seed, density, scale),
+            RandomMode::Poly => randomise::randomised_chords(pattern, seed, density, set),
+            RandomMode::Mono => randomise::randomised_mono(pattern, seed, density, set),
         },
         RollFace::Hits => randomise::randomised_hits(pattern, seed, density),
     }
 }
 
-/// Roll a fresh pattern for `shared` from `seed`, using that device's own kind, density, scale and roll mode.
+/// Roll a fresh pattern for `shared` from `seed`, using that device's own kind, density, pitch set and roll mode.
 ///
 /// The one randomise rule shared by the face's `NOW` key and a learned MIDI `NOW` trigger: the seed is a parameter so a
 /// test can replay a roll, and the caller owns publishing the result. On a drum device with `SWAP` lit, `NOW` reshuffles
@@ -76,9 +76,34 @@ pub fn randomise_shared(shared: &SharedState, seed: u64) -> Option<Pattern> {
         *shared.pattern(),
         seed,
         shared.random_density(),
-        shared.random_scale(),
+        shared.random_pitch_set(),
         shared.random_mode(),
     ))
+}
+
+/// `FORCE NOW`: snap every pitch in the displayed pattern into the song key, preserving timing, lengths, accents,
+/// slides, velocities and rests. Answers whether the pattern changed; with no song key, a kind that has none (DRUMS,
+/// CHOPPER), or nothing out of key, it is a no-op and marks nothing dirty.
+pub fn force_now(state: &mut PanelState, shared: &SharedState) -> bool {
+    if !shared.kind.has_song_key() {
+        return false;
+    }
+    let Some(key) = shared.song_key() else {
+        return false;
+    };
+    let before = shared.pattern();
+    let snapped = snap_pattern(*before, key);
+    if snapped == *before {
+        return false;
+    }
+    shared.set_pattern(Arc::new(snapped));
+    state.pattern = shared.pattern();
+    // The border is clamped into the bar, like a grid change, so a selection past the bar cannot outlive the snap.
+    state.selected = state.selected.min(state.pattern.len() - 1);
+    clear::disarm(state);
+    super::roll::cancel_step_entry(state);
+    state.dirty = true;
+    true
 }
 
 /// RANDOM: roll a fresh pattern from the clock's seed, then disarm a pending CLEAR.
@@ -236,6 +261,7 @@ pub fn learn_toggle(state: &mut PanelState) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ui::scale::Scale;
     use acid_core::pattern::Grid;
 
     #[test]
@@ -244,7 +270,14 @@ mod tests {
         let (seed, density, scale) = (42, 0.75, Scale::Minor);
         for kind in DeviceKind::ALL {
             for mode in RandomMode::ALL {
-                let rolled = roll_for(kind, pattern, seed, density, scale, mode);
+                let rolled = roll_for(
+                    kind,
+                    pattern,
+                    seed,
+                    density,
+                    PitchSet::of_scale(scale),
+                    mode,
+                );
                 let expected = match kind {
                     DeviceKind::Chopper => randomise::randomised_slices(
                         pattern,
@@ -277,14 +310,122 @@ mod tests {
     }
 
     #[test]
+    fn force_now_leaves_kinds_without_a_song_key_alone() {
+        use crate::song_key::SongKey;
+        use acid_core::pattern::Step;
+        use acid_core::pitch::Pitch;
+
+        let mut steps = [Step::rest(); 16];
+        steps[0] = Step::note(Pitch::CSharp, 3);
+        let out_of_key = Pattern::from_steps(steps);
+        let c_major = SongKey::ALL[0];
+        assert_eq!(c_major.label(), "C MAJ");
+        for kind in DeviceKind::ALL {
+            let shared = SharedState::for_kind(kind);
+            shared.set_song_key(Some(c_major));
+            shared.set_force_key(true);
+            shared.set_pattern(Arc::new(out_of_key));
+            let mut state = PanelState {
+                pattern: shared.pattern(),
+                ..PanelState::default()
+            };
+            state.dirty = false;
+            let changed = force_now(&mut state, &shared);
+            if kind.has_song_key() {
+                assert!(changed, "{kind:?}: an out-of-key pattern snaps");
+                assert_ne!(*shared.pattern(), out_of_key, "{kind:?}");
+                assert_eq!(
+                    *state.pattern,
+                    *shared.pattern(),
+                    "{kind:?}: the mirror follows"
+                );
+                assert!(state.dirty, "{kind:?}: a snap marks the session dirty");
+            } else {
+                assert!(
+                    !changed,
+                    "{kind:?}: FORCE NOW is inert on a kind without a song key"
+                );
+                assert_eq!(*shared.pattern(), out_of_key, "{kind:?}");
+                assert_eq!(*state.pattern, out_of_key, "{kind:?}");
+                assert!(!state.dirty, "{kind:?}: nothing changed, nothing dirtied");
+            }
+        }
+    }
+
+    /// In a key that excludes C, an all-rest bar still moves: FORCE NOW snaps each in-bar rest's stored C pitch, so
+    /// the session is dirtied even though no note is switched on. The slots above the bar stay canonical.
+    #[test]
+    fn force_now_in_d_major_snaps_in_bar_rest_pitches_and_dirties() {
+        use crate::song_key::{KeyMode, SongKey};
+        use acid_core::pattern::Step;
+        use acid_core::pitch::Pitch;
+
+        let shared = SharedState::for_kind(DeviceKind::Acid);
+        let d_major = SongKey {
+            root: Pitch::D,
+            mode: KeyMode::Major,
+        };
+        shared.set_song_key(Some(d_major));
+        shared.set_force_key(true);
+        shared.set_pattern(Arc::new(Pattern::empty_in(Grid::Sixteenth)));
+        let mut state = PanelState {
+            pattern: shared.pattern(),
+            ..PanelState::default()
+        };
+        state.dirty = false;
+
+        assert!(
+            force_now(&mut state, &shared),
+            "an all-rest bar snaps its stored rest pitches in D major"
+        );
+        let snapped = shared.pattern();
+        assert_eq!(
+            snapped.steps[0].pitch,
+            Pitch::B,
+            "the in-bar rest's stored C snaps to B"
+        );
+        assert!(!snapped.steps[0].on, "the rest is still silent");
+        assert!(
+            snapped.steps[16..].iter().all(|step| *step == Step::rest()),
+            "the slots above the bar stay canonical rests"
+        );
+        assert_eq!(*state.pattern, *snapped, "the panel mirror follows");
+        assert!(
+            state.dirty,
+            "a pitch in the pattern moved, so FORCE NOW marks the session dirty"
+        );
+
+        state.dirty = false;
+        assert!(
+            !force_now(&mut state, &shared),
+            "a second press finds every pitch already in key"
+        );
+        assert!(!state.dirty, "a no-op snap does not dirty");
+    }
+
+    #[test]
     fn chord_faces_roll_chords_in_poly_and_a_mono_line_in_mono() {
         let pattern = Pattern::empty_in(Grid::Sixteenth);
         for kind in DeviceKind::ALL {
             if !kind.random_chords() {
                 continue;
             }
-            let poly = roll_for(kind, pattern, 42, 1.0, Scale::Major, RandomMode::Poly);
-            let mono = roll_for(kind, pattern, 42, 1.0, Scale::Major, RandomMode::Mono);
+            let poly = roll_for(
+                kind,
+                pattern,
+                42,
+                1.0,
+                PitchSet::of_scale(Scale::Major),
+                RandomMode::Poly,
+            );
+            let mono = roll_for(
+                kind,
+                pattern,
+                42,
+                1.0,
+                PitchSet::of_scale(Scale::Major),
+                RandomMode::Mono,
+            );
             assert_ne!(poly, mono, "{kind:?}: the mode must choose the randomiser");
             assert!(poly.note_count() >= 3, "{kind:?}: POLY writes chords");
             assert_eq!(

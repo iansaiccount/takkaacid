@@ -4,7 +4,7 @@
 //! reads the new snapshot and song record captures the evolution on the timeline. The CHOPPER re-chops slices with its
 //! `AMOUNT` mutation; every other kind draws a whole fresh pattern through its own randomiser — `randomised` on the step
 //! face, `randomised_chords` in `POLY` or `randomised_mono` in `MONO` on a roll face, and `randomised_hits` on the drum
-//! machine — from the device's own `DENSITY`, `SCALE` and mode. On the drum machine with `SWAP` lit, each cadence
+//! machine — from the device's own `DENSITY`, pitch set and mode. On the drum machine with `SWAP` lit, each cadence
 //! reshuffles the voice mapping instead and leaves the pattern alone. Every bar in between plays the pattern unchanged.
 //! The roll runs on the UI thread, exactly like the RANDOMISE key, so the audio path still allocates nothing. The stored
 //! bank pattern is never written; turning the key off stops the roll and leaves the evolved pattern in place to keep or
@@ -144,19 +144,16 @@ fn publish(state: &SharedState, number: usize, rolled: Pattern) -> Action {
 }
 
 /// The pattern a cadence bar rolls: the CHOPPER's slice mutation at `AMOUNT`, a fresh pattern drawn from the device's
-/// own `DENSITY`, `SCALE` and roll mode, or the drum machine's hit roll at `DENSITY`.
+/// own `DENSITY`, pitch set and roll mode, or the drum machine's hit roll at `DENSITY`.
 fn regenerate(live: Pattern, seed: u64, roll: Roll, state: &SharedState) -> Pattern {
     let density = state.random_density();
+    let set = state.random_pitch_set();
     match roll {
         Roll::Slices => randomise::rerolled_slices(live, seed, state.chopper_amount(), live.len()),
-        Roll::Steps => randomise::randomised(live, seed, density, state.random_scale()),
+        Roll::Steps => randomise::randomised(live, seed, density, set),
         Roll::Chords => match state.random_mode() {
-            randomise::RandomMode::Poly => {
-                randomise::randomised_chords(live, seed, density, state.random_scale())
-            }
-            randomise::RandomMode::Mono => {
-                randomise::randomised_mono(live, seed, density, state.random_scale())
-            }
+            randomise::RandomMode::Poly => randomise::randomised_chords(live, seed, density, set),
+            randomise::RandomMode::Mono => randomise::randomised_mono(live, seed, density, set),
         },
         Roll::Hits => randomise::randomised_hits(live, seed, density),
     }

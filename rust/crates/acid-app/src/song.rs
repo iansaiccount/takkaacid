@@ -10,6 +10,7 @@ use arc_swap::{ArcSwap, Guard};
 
 use crate::arrangement::CompiledSong;
 use crate::device::Rack;
+use crate::song_key::SongKey;
 
 /// Which time line the transport plays: the selected patterns, or the song arrangement.
 #[derive(Copy, Clone, PartialEq, Eq, Debug, Default)]
@@ -62,6 +63,7 @@ pub struct SongRuntime {
     seek_tick: AtomicU64,
     seek_gen: AtomicU64,
     seek_seen: AtomicU64,
+    song_key: AtomicU8,
     finished: AtomicBool,
     record_extend: AtomicBool,
 }
@@ -85,6 +87,7 @@ impl SongRuntime {
             seek_tick: AtomicU64::new(0),
             seek_gen: AtomicU64::new(0),
             seek_seen: AtomicU64::new(0),
+            song_key: AtomicU8::new(0),
             finished: AtomicBool::new(false),
             record_extend: AtomicBool::new(false),
         })
@@ -133,6 +136,17 @@ impl SongRuntime {
         let tick = self.seek_tick.load(Ordering::Acquire);
         self.seek_seen.store(generation, Ordering::Relaxed);
         Some(tick)
+    }
+
+    /// The song's key, shared by every device's `SharedState` and the MIDI thread; `None` is `OFF`.
+    pub fn song_key(&self) -> Option<SongKey> {
+        SongKey::from_byte(self.song_key.load(Ordering::Relaxed))
+    }
+
+    /// Set the song's key; `None` is `OFF`.
+    pub fn set_song_key(&self, key: Option<SongKey>) {
+        self.song_key
+            .store(SongKey::to_byte(key), Ordering::Relaxed);
     }
 
     pub fn finished(&self) -> bool {
@@ -282,5 +296,32 @@ impl SongSync {
             })
             .collect();
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::song_key::{KeyMode, SongKey};
+    use acid_core::pitch::Pitch;
+
+    #[test]
+    fn a_new_song_has_no_key_and_the_key_is_shared_by_the_runtime() {
+        let runtime = SongRuntime::new();
+        assert_eq!(runtime.song_key(), None);
+
+        let key = SongKey::ALL[7];
+        runtime.set_song_key(Some(key));
+        assert_eq!(key.root, Pitch::DSharp);
+        assert_eq!(key.mode, KeyMode::Minor);
+        let shared = Arc::clone(&runtime);
+        assert_eq!(
+            shared.song_key(),
+            Some(key),
+            "a clone of the runtime reads the same atomic"
+        );
+
+        runtime.set_song_key(None);
+        assert_eq!(runtime.song_key(), None, "clearing the key reads back OFF");
     }
 }

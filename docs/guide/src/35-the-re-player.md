@@ -25,11 +25,13 @@ cells; `REPITCH` and `RESTART` are lit at launch, `STRETCH` starts dark reading 
 `PATTERN` box holds `COPY` and `PASTE` in its heading spares, the `GRID` and `OCT` selectors on top, and `SHUFFLE`, `CLEAR`
 and `REVERSE` in its bottom row. At the right is the
 bordered `RANDOM` box, one LFO box wide and two LFO boxes high: `REPEAT RANDOM` and `BARS` in its top row, `NOW`,
-`DENSITY` and the `SCALE` picker in its bottom row, and the per-device `MONO`/`POLY` mode key at the bottom-left under the heading
-(`POLY` unlit at launch, `MONO` lit; learnable as the device-scoped `ROLL MODE` toggle). Each device keeps its own `DENSITY`, `SCALE` and
-mode; `NOW` and `REPEAT RANDOM` write a chord progression in `POLY` (2 chords below 1/3, 4 below 2/3, then 8 up to the
+`DENSITY` and the `SCALE` picker in its bottom row, the per-device `KEY` toggle at the bottom-left under the heading and
+the per-device `MONO`/`POLY` mode key immediately right of
+`KEY` (`POLY` unlit at launch, `MONO` lit; learnable as the device-scoped `ROLL MODE` toggle); while `KEY` is on with a
+song key set, `FORCE NOW` stands in the `SCALE` cell. Each device keeps its own `DENSITY`, `SCALE`, mode and
+`KEY`; `NOW` and `REPEAT RANDOM` write a chord progression in `POLY` (2 chords below 1/3, 4 below 2/3, then 8 up to the
 grid size at 100%) or a single-note lead line in `MONO` (one note per cell at most, in C2–B3), leaving the step half and
-notes held past a narrower bar alone. `ROLL` in the bottom action row opens the roll, exactly as on the
+notes held past a narrower bar alone — or draw from the song key while `KEY` is on. `ROLL` in the bottom action row opens the roll, exactly as on the
 other rolled faces; the mixer strip, effects, MIDI effects, pattern, bank and song all work as they do on a pitched track.
 
 ## One voice, one sample
@@ -140,6 +142,8 @@ when a note is highlighted, the **`NOTE LEN`** field in the header. `LEN` still 
 chord notes receive, and is bar-bounded; `NOTE LEN` is the exact length of the highlighted note, accepts a decimal count of
 grid cells from 1 to 65535 and commits on Enter or focus loss, refusing bad text or zero with `that is not a note length in
 cells`. It is one undo step. The right-edge drag still resizes within the bar; lengths past the bar are set with `NOTE LEN`.
+When a song key is set, the roll marks its in-key rows in the accent ink on the gutter label and with a small accent marker
+at the gutter's left edge; the `CHOPPER`'s slice rows are never marked.
 
 A note whose length passes the bar is drawn to the bar's right edge with a small triangle **continuation marker**. It keeps
 playing past the loop point: a held note suppresses its own next start at its own column while it still runs, so a long note
@@ -154,10 +158,10 @@ on all roll faces — `POLYSAMPLER`, `FM`, `JUNIOR`, `TEXZY`, `RE-PLAYER`, `CHOP
 The six tone dials, the `ADSR` dials, the LFO controls (all six on each LFO, including the `ON`/`OFF` toggle appended after
 `RETRIG` at saved-target index 5), and the device's `START`, `REPITCH`, `RESTART` and `STRETCH` are
 learnable as device-scoped targets, like the sampler's `ZONE` and LFO controls. The `QUALITY` key is face-only and not
-learnable. Every control in the `RANDOM` box is learnable as a device-scoped target: `REPEAT RANDOM` and the `MONO`/`POLY`
-mode key (labelled `ROLL MODE` in the mapping browser) are toggles, `BARS` and `SCALE` (the sixteen scales) are selectors with pickup, `DENSITY`
-is a dial with pickup and `NOW` is a trigger that rolls this device's pattern at once from its own `DENSITY`, `SCALE` and
-mode. `START` is a dial and accepts a CC;
+learnable. Every control in the `RANDOM` box is learnable as a device-scoped target: `REPEAT RANDOM`, the `MONO`/`POLY`
+mode key (labelled `ROLL MODE` in the mapping browser) and the `KEY` toggle are toggles, `BARS` and `SCALE` (the sixteen scales) are selectors with pickup, `DENSITY`
+is a dial with pickup, `FORCE NOW` is a trigger that snaps this device's pattern into the song key and `NOW` is a trigger that rolls this device's pattern at once from its own `DENSITY`, `SCALE` and
+mode (or the song key while `KEY` is on). `START` is a dial and accepts a CC;
 `REPITCH`, `RESTART` and `STRETCH` are toggles. `STRETCH` is one shared device-scoped target across the `SAMPLER`,
 `POLYSAMPLER` and `RE-PLAYER`, labelled `STRETCH MODE` in the mapping browser. The shipped controller templates do not map
 the new controls or the `RANDOM` box, so teach them with `LEARN`. The sample heading and the sample card are not learnable.

@@ -32,8 +32,9 @@ The `PATTERN` box holds `COPY` and `PASTE` in its heading spares, with the chopp
 `GRID` and `OCT` selectors in its top row, and `SHUFFLE`, `CLEAR` and `REVERSE` in its bottom row. `RESET` puts the pattern
 back to the whole break in order. The bordered `RANDOM` box sits at the right of the band — one LFO box wide and two LFO
 boxes high — with `REPEAT RANDOM` and `BARS` in its top row and `NOW`, `DENSITY` and `AMOUNT` in its bottom row (where
-other faces keep the `SCALE` picker). There is no `MONO`/`POLY` mode key on a CHOPPER: its `NOW` always rolls slices, as full as this device's
-`DENSITY` (50% at launch) says, while `AMOUNT` (25% at launch) sets how much each `REPEAT RANDOM` roll changes. The mini preview and the bottom action row are the roll family's: `ROLL` opens the roll, `NOW` rolls a
+other faces keep the `SCALE` picker). There is no `MONO`/`POLY` mode key, no `KEY` toggle and no `FORCE NOW` on a CHOPPER:
+its `NOW` always rolls slices, as full as this device's `DENSITY` (50% at launch) says, while `AMOUNT` (25% at launch) sets
+how much each `REPEAT RANDOM` roll changes; its slices are not pitched, so the song key leaves its patterns alone. The mini preview and the bottom action row are the roll family's: `ROLL` opens the roll, `NOW` rolls a
 fresh pattern of one-cell slice notes (always from the slice
 rows, never the scale or a chord), `GRID`, copy and paste all work, and the MIDI effects are not offered on a chopper's
 track because its notes are slice triggers, not pitches.
@@ -177,7 +178,8 @@ roll note on row `i` triggers slice `i`. A step-entered or chord note outside th
 `the CHOPPER's roll offers only its slice notes`, while a drag or an arrow clamps onto the nearest slice row; the
 `LEN` selector, the `NOTE LEN` field, the
 continuation marker and the long-note rules work as on every other roll face
-([`35-the-re-player`](35-the-re-player.md#rolling-notes-past-the-bar)). A note held past the bar suppresses its own
+([`35-the-re-player`](35-the-re-player.md#rolling-notes-past-the-bar)), except that the song key never marks its slice rows —
+there are no pitched in-key rows here. A note held past the bar suppresses its own
 next start while it still runs, so a slice held across the loop is not struck again at its own column.
 
 ## Learning

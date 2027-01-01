@@ -297,6 +297,46 @@ fn a_held_note_travels_through_the_file_and_plays_again() {
     );
 }
 
+/// A canonical rest above the bar is silence, not a held note: mapping pitches must leave it canonical so a silent
+/// pattern never grows a spurious `held` array. An in-bar rest still maps, and a non-canonical held slot above the bar
+/// still maps and stays held.
+#[test]
+fn mapped_pitches_leaves_canonical_trailing_rests_alone_and_maps_a_held_step() {
+    let empty = Pattern::empty_in(Grid::Sixteenth);
+    let mapped = empty.mapped_pitches(|midi| midi + 1);
+    assert_eq!(
+        mapped.steps[0].midi(),
+        empty.steps[0].midi() + 1,
+        "an in-bar rest's stored pitch still maps"
+    );
+    assert!(
+        mapped.steps[empty.len()..]
+            .iter()
+            .all(|step| *step == Step::rest()),
+        "every slot above the bar stays a canonical rest"
+    );
+    let json = serde_json::to_string(&mapped).unwrap();
+    assert!(
+        !json.contains("\"held\""),
+        "a mapped silent pattern writes no held array: {json}"
+    );
+
+    let held_step = Step::note(Pitch::C, 3);
+    let mut held = Pattern::empty_in(Grid::Sixteenth);
+    held.steps[20] = held_step;
+    let mapped_held = held.mapped_pitches(|midi| midi + 1);
+    assert_eq!(
+        mapped_held.steps[20].midi(),
+        held_step.midi() + 1,
+        "a held step above the bar still maps"
+    );
+    let json = serde_json::to_string(&mapped_held).unwrap();
+    assert!(
+        json.contains("\"held\""),
+        "the held step still writes its held array: {json}"
+    );
+}
+
 #[test]
 fn a_step_length_round_trips_and_defaults_to_one() {
     let mut p = Pattern::empty();

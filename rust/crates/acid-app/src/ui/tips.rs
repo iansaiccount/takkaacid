@@ -170,6 +170,12 @@ catalogue! {
     Randomise => Tip { title: "NOW", what: "Generate a random pattern now: steps on the 303 and sampler, slices on the CHOPPER, hit masks on the DRUM machine, and on the roll faces a chord progression in POLY or a single-note lead line in MONO. Accents and slides stay.", shortcut: Some("shift+R: generate a random pattern now") },
     Density => Tip { title: "DENSITY", what: "How full NOW makes a pattern: sparse at the left, dense at the right. On a roll face in POLY it runs from a couple of chords up to one per grid cell; in MONO it sets how many cells hold a note; on drums it is ignored while SWAP is lit.", shortcut: None },
     Scale => Tip { title: "SCALE", what: "Which notes NOW may use, rooted on C. Turning it never changes the pattern in front of you.", shortcut: None },
+    /// The top band's `KEY` picker: `OFF` or one of the twenty-four `ROOT MODE` keys. Not learnable: no
+    /// `PerformanceTarget` reaches it.
+    SongKey => Tip { title: "SONG KEY", what: "The song's key: OFF, or one of 24 Major/Minor keys rooted on C through B. A set key highlights its notes in the piano roll and is available to the RANDOM box's KEY toggle.", shortcut: None },
+    /// The RANDOM box's `FORCE NOW` key, which stands in for the scale picker while KEY is on. The live tooltip uses
+    /// this wording for every scale-bearing face and overrides it only on DRUMS/CHOPPER, which have no KEY toggle.
+    ForceNow => Tip { title: "FORCE NOW", what: "Snaps every pitch in the current pattern to the nearest note in the song key, keeping timing, lengths, accents, slides, velocities and rests; the pattern is untouched until you click.", shortcut: None },
     /// The BPM readout.
     Tempo => Tip { title: "TEMPO", what: "How fast the sequencer runs, in BPM. Click it while LEARN is picking to teach a controller.", shortcut: Some("shift+up / down arrow: one BPM faster or slower") },
     Pattern => Tip { title: "PATTERN", what: "Which pattern is playing, bank and slot. Click it while LEARN is picking to teach a controller; the swap waits for the bar.", shortcut: Some("shift + left / right arrow: the previous or next pattern, at once") },
@@ -696,17 +702,17 @@ fn repeat_tip(what: &'static str) -> Tip {
 pub fn random_now_tip(kind: DeviceKind, mode: RandomMode) -> Tip {
     let what = match kind.roll_face() {
         RollFace::Steps => {
-            "Generate a random step pattern now: which steps sound and what note each plays, in the SCALE's notes. Accents and slides stay."
+            "Generate a random step pattern now: which steps sound and what note each plays, in the SCALE's notes (or the song key while KEY is on). Accents and slides stay."
         }
         RollFace::Slices => {
             "Generate a random slice pattern now: which cells trigger a slice and which slice each plays, as full as DENSITY says. Accents and slides stay."
         }
         RollFace::Chords => match mode {
             RandomMode::Poly => {
-                "Generate a chord progression now: fresh chords in the SCALE's notes, up to one chord per grid cell at full DENSITY. Accents and slides stay."
+                "Generate a chord progression now: fresh chords in the SCALE's notes (or the song key while KEY is on), up to one chord per grid cell at full DENSITY. Accents and slides stay."
             }
             RandomMode::Mono => {
-                "Generate a single-note lead line now: one note per cell at most, in the SCALE's notes, as full as DENSITY says. Accents and slides stay."
+                "Generate a single-note lead line now: one note per cell at most, in the SCALE's notes (or the song key while KEY is on), as full as DENSITY says. Accents and slides stay."
             }
         },
         RollFace::Hits => {
@@ -764,21 +770,59 @@ pub fn random_scale_tip(kind: DeviceKind, mode: RandomMode) -> Tip {
     scale_tip(what)
 }
 
+/// The RANDOM box's `KEY` toggle's words: whether a song key is chosen, and whether following is on.
+pub fn force_key_tip(active: bool, key_available: bool) -> Tip {
+    let what = match (key_available, active) {
+        (false, _) => {
+            "Choose KEY in the top band first: this machine can follow the song key only while one is set."
+        }
+        (true, false) => {
+            "Follow the song key: while KEY is on, NOW and REPEAT RANDOM roll in the song key, played notes follow it, and the SCALE picker is replaced by FORCE NOW."
+        }
+        (true, true) => {
+            "KEY is on: NOW and REPEAT RANDOM roll in the song key, played notes follow it, and FORCE NOW replaces the SCALE picker. Click to turn KEY off."
+        }
+    };
+    Tip {
+        title: "KEY",
+        what,
+        shortcut: None,
+    }
+}
+
+/// The `FORCE NOW` key's words for `kind`: the catalogue's one sentence on every face that has a song key, and a
+/// refusal on the two faces whose hits/slices are not pitched.
+pub fn force_now_tip(kind: DeviceKind) -> Tip {
+    match kind.roll_face() {
+        RollFace::Steps | RollFace::Chords => Control::ForceNow.tip(),
+        RollFace::Slices => Tip {
+            title: "FORCE NOW",
+            what: "The CHOPPER has no KEY toggle: its slices are not pitched, so there is nothing to snap to the song key.",
+            shortcut: None,
+        },
+        RollFace::Hits => Tip {
+            title: "FORCE NOW",
+            what: "The DRUM machine has no KEY toggle: its hits are not pitched, so there is nothing to snap to the song key.",
+            shortcut: None,
+        },
+    }
+}
+
 /// The `REPEAT RANDOM` key's words for `kind` in `mode`: what each bar wrap re-rolls on that face.
 pub fn repeat_random_tip(kind: DeviceKind, mode: RandomMode) -> Tip {
     let what = match kind.roll_face() {
         RollFace::Steps => {
-            "When on, every BARS bars re-rolls the live step pattern from the RANDOM box's DENSITY and SCALE. Bars in between play unchanged. Turning it off commits the evolved pattern like a hand edit, so it saves."
+            "When on, every BARS bars re-rolls the live step pattern from the RANDOM box's DENSITY and SCALE (or the song key while KEY is on). Bars in between play unchanged. Turning it off commits the evolved pattern like a hand edit, so it saves."
         }
         RollFace::Slices => {
             "When on, every BARS bars re-chops the live pattern's slices by AMOUNT. Bars in between play unchanged. Turning it off commits the evolved pattern like a hand edit, so it saves."
         }
         RollFace::Chords => match mode {
             RandomMode::Poly => {
-                "When on, every BARS bars re-rolls the live chord progression from the RANDOM box's DENSITY and SCALE. Bars in between play unchanged. Turning it off commits the evolved pattern like a hand edit, so it saves."
+                "When on, every BARS bars re-rolls the live chord progression from the RANDOM box's DENSITY and SCALE (or the song key while KEY is on). Bars in between play unchanged. Turning it off commits the evolved pattern like a hand edit, so it saves."
             }
             RandomMode::Mono => {
-                "When on, every BARS bars re-rolls the live single-note lead line from the RANDOM box's DENSITY and SCALE. Bars in between play unchanged. Turning it off commits the evolved pattern like a hand edit, so it saves."
+                "When on, every BARS bars re-rolls the live single-note lead line from the RANDOM box's DENSITY and SCALE (or the song key while KEY is on). Bars in between play unchanged. Turning it off commits the evolved pattern like a hand edit, so it saves."
             }
         },
         RollFace::Hits => {
@@ -1657,6 +1701,29 @@ mod tests {
         );
     }
 
+    /// The top band's `KEY` picker: its well shows `OFF` or one of the twenty-four `ROOT MODE` keys, and the tip has to say
+    /// so.
+    #[test]
+    fn the_song_key_tip_names_off_and_the_twenty_four_keys() {
+        let tip = Control::SongKey.tip();
+        assert_eq!(tip.title, "SONG KEY");
+        assert!(tip.title.is_ascii(), "title is ASCII: {}", tip.title);
+        assert!(tip.what.is_ascii(), "tip text is ASCII: {}", tip.what);
+        assert!(tip.what.contains("OFF"), "{}", tip.what);
+        assert!(tip.what.contains("24"), "{}", tip.what);
+        assert!(
+            tip.what.contains("Major") && tip.what.contains("Minor"),
+            "{}",
+            tip.what
+        );
+        assert_eq!(tip.shortcut, None, "the picker has no key of its own");
+        assert!(
+            tip.what.split_whitespace().count() >= 3,
+            "a tip has to say something: {}",
+            tip.what
+        );
+    }
+
     #[test]
     fn the_now_tip_names_the_renamed_button() {
         let now = Control::Randomise.tip();
@@ -1914,6 +1981,7 @@ mod tests {
             Control::Density.tip().title,
             Control::Scale.tip().title,
             Control::RepeatRandom.tip().title,
+            Control::ForceNow.tip().title,
             poly_mode.title,
             mono_mode.title,
         ];
@@ -1921,7 +1989,7 @@ mod tests {
         titles.dedup();
         assert_eq!(
             titles.len(),
-            6,
+            7,
             "the RANDOM box's tooltip titles are distinct: {titles:?}"
         );
 
@@ -1929,6 +1997,102 @@ mod tests {
         assert!(Control::Randomise.tip().what.contains("MONO"));
         assert!(Control::RepeatRandom.tip().what.contains("roll mode"));
         assert!(Control::ChopperAmount.tip().what.contains("RANDOM box"));
+    }
+
+    #[test]
+    fn the_key_and_force_now_tips_follow_the_song_key() {
+        use crate::device::DeviceKind;
+
+        let force_now = Control::ForceNow.tip();
+        assert_eq!(force_now.title, "FORCE NOW");
+        assert!(force_now.title.is_ascii() && force_now.what.is_ascii());
+        assert!(
+            force_now.what.split_whitespace().count() >= 3,
+            "FORCE NOW says too little: {}",
+            force_now.what
+        );
+        for word in [
+            "timing",
+            "lengths",
+            "accents",
+            "slides",
+            "velocities",
+            "rests",
+            "song key",
+        ] {
+            assert!(
+                force_now.what.contains(word),
+                "FORCE NOW omits {word}: {}",
+                force_now.what
+            );
+        }
+
+        let unavailable = force_key_tip(false, false);
+        assert_eq!(unavailable.title, "KEY");
+        assert!(
+            unavailable.what.contains("Choose KEY") && unavailable.what.contains("song key"),
+            "the unavailable KEY tip says to choose the song key: {unavailable:?}"
+        );
+        let off = force_key_tip(false, true);
+        assert!(
+            off.what.contains("Follow") && off.what.contains("FORCE NOW"),
+            "the available unlit KEY tip explains KEY and FORCE NOW: {off:?}"
+        );
+        let on = force_key_tip(true, true);
+        assert!(
+            on.what.contains("turn KEY off"),
+            "the lit KEY tip says how to turn it off: {on:?}"
+        );
+        assert_ne!(unavailable.what, off.what);
+        assert_ne!(off.what, on.what);
+        for tip in [unavailable, off, on] {
+            assert!(tip.title.is_ascii() && tip.what.is_ascii());
+            assert!(tip.what.split_whitespace().count() >= 3);
+        }
+
+        for kind in DeviceKind::ALL {
+            let tip = force_now_tip(kind);
+            assert_eq!(tip.title, "FORCE NOW");
+            assert!(
+                tip.title.is_ascii() && tip.what.is_ascii(),
+                "{kind:?}: {tip:?}"
+            );
+            assert!(
+                tip.what.split_whitespace().count() >= 3,
+                "{kind:?}: {tip:?}"
+            );
+            if kind.has_song_key() {
+                assert_eq!(
+                    tip, force_now,
+                    "{kind:?}: every scale-bearing face shares the one FORCE NOW sentence"
+                );
+            } else {
+                assert!(
+                    tip.what.contains("no KEY"),
+                    "{kind:?}: the refusal names the missing KEY toggle: {tip:?}"
+                );
+            }
+        }
+
+        for kind in DeviceKind::ALL {
+            for mode in RandomMode::ALL {
+                for tip in [random_now_tip(kind, mode), repeat_random_tip(kind, mode)] {
+                    assert!(tip.what.is_ascii(), "{kind:?} {mode:?}: {tip:?}");
+                }
+            }
+        }
+        for kind in [DeviceKind::Acid, DeviceKind::Sampler] {
+            let now = random_now_tip(kind, RandomMode::Poly);
+            assert!(
+                now.what.contains("SCALE") && now.what.contains("KEY"),
+                "{kind:?}: NOW's tip mentions SCALE and KEY: {now:?}"
+            );
+            let repeat = repeat_random_tip(kind, RandomMode::Poly);
+            assert!(
+                repeat.what.contains("SCALE") && repeat.what.contains("KEY"),
+                "{kind:?}: REPEAT RANDOM's tip mentions SCALE and KEY: {repeat:?}"
+            );
+        }
     }
 
     #[test]

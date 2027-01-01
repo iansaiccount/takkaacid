@@ -8,6 +8,7 @@ use std::sync::atomic::Ordering;
 use acid_app::device::{DeviceKind, Rack, Transport};
 use acid_app::persist::SavedState;
 use acid_app::repeat_random::{Runner, commit};
+use acid_app::song_key::{KeyMode, PitchSet, SongKey};
 use acid_app::ui::layout::layout;
 use acid_app::ui::randomise::RandomMode;
 use acid_app::ui::scale::Scale;
@@ -955,4 +956,60 @@ fn drum_repeat_random_with_swap_honours_bars_and_resets_its_mapping_cadence() {
         "the fourth wrap reshuffles the mapping"
     );
     assert_eq!(*state.pattern(), start);
+}
+
+#[test]
+fn repeat_random_follows_the_song_key_when_key_is_forced() {
+    let key = SongKey {
+        root: Pitch::D,
+        mode: KeyMode::Major,
+    };
+    let start = start_pattern();
+
+    // KEY on: D major drives the roll and the stored chromatic scale is ignored.
+    let (rack, index) = rack_with(DeviceKind::Acid, start);
+    rack.set_song_key(Some(key));
+    let state = &rack.devices()[index].state;
+    state.set_transport(Transport::Playing);
+    state.set_repeat_random(true);
+    state.set_random_density(1.0);
+    state.set_random_scale(Scale::Chromatic);
+    state.set_force_key(true);
+    let mut runner = Runner::new();
+    let published = run_bar(&rack, index, &mut runner, 42).expect("Acid publishes at the bar wrap");
+    assert_eq!(
+        *published,
+        randomise::randomised(start, 42, 1.0, PitchSet::of_key(key)),
+        "KEY on rolls from the song key's root and mode"
+    );
+    for step in published.iter().filter(|step| step.on) {
+        assert!(
+            key.contains(step.midi()),
+            "MIDI {} left D major",
+            step.midi()
+        );
+    }
+    assert_ne!(
+        *published,
+        randomise::randomised(start, 42, 1.0, Scale::Chromatic),
+        "the stored scale is ignored while KEY is on"
+    );
+
+    // KEY off: the stored scale shapes the roll exactly as before, even with a song key set.
+    let (plain_rack, plain_index) = rack_with(DeviceKind::Acid, start);
+    plain_rack.set_song_key(Some(key));
+    let plain = &plain_rack.devices()[plain_index].state;
+    plain.set_transport(Transport::Playing);
+    plain.set_repeat_random(true);
+    plain.set_random_density(1.0);
+    plain.set_random_scale(Scale::Chromatic);
+    plain.set_force_key(false);
+    let mut plain_runner = Runner::new();
+    let plain_published = run_bar(&plain_rack, plain_index, &mut plain_runner, 42)
+        .expect("Acid publishes at the bar wrap");
+    assert_eq!(
+        *plain_published,
+        randomise::randomised(start, 42, 1.0, Scale::Chromatic),
+        "with KEY off the stored scale shapes the roll"
+    );
 }

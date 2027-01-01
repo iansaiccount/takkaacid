@@ -1,8 +1,8 @@
-//! The eight controls of the `RANDOM` box: `REPEAT RANDOM`, `BARS`, `NOW`, `DENSITY`, `SCALE`, the `POLY`/`MONO`
-//! roll-mode key, and the drum machine's `SWAP` and `RESET` keys.
+//! The ten controls of the `RANDOM` box: `REPEAT RANDOM`, `BARS`, `NOW`, `DENSITY`, `SCALE`, the `POLY`/`MONO`
+//! roll-mode key, the drum machine's `SWAP` and `RESET` keys, and the `KEY` toggle and `FORCE NOW` trigger.
 //!
 //! One catalogue for the targets the performance map learns and the save file stores. The order is the saved-target
-//! byte order; every `match` over the enum is written out in full, so a ninth control fails to compile where a
+//! byte order; every `match` over the enum is written out in full, so an eleventh control fails to compile where a
 //! decision is owed. CHOPPER's `AMOUNT` is not here: it is its own `ChopperControl::Amount` target.
 
 use crate::midi::performance::{DeviceScope, PerformanceTarget};
@@ -26,11 +26,15 @@ pub enum RandomBoxControl {
     Swap,
     /// The drum machine's `RESET` spare key: restores the identity mapping and leaves `SWAP` as set.
     SwapReset,
+    /// The `KEY` toggle: makes this device's played notes and rolls follow the song key.
+    Key,
+    /// The `FORCE NOW` trigger: snaps this device's pattern into the song key at once.
+    ForceNow,
 }
 
 impl RandomBoxControl {
     /// Every control, in saved-target byte order.
-    pub const ALL: [RandomBoxControl; 8] = [
+    pub const ALL: [RandomBoxControl; 10] = [
         RandomBoxControl::RepeatRandom,
         RandomBoxControl::Bars,
         RandomBoxControl::Now,
@@ -39,6 +43,8 @@ impl RandomBoxControl {
         RandomBoxControl::Mode,
         RandomBoxControl::Swap,
         RandomBoxControl::SwapReset,
+        RandomBoxControl::Key,
+        RandomBoxControl::ForceNow,
     ];
 
     /// Where this control sits in [`Self::ALL`], the byte the save file stores.
@@ -65,6 +71,8 @@ impl RandomBoxControl {
             RandomBoxControl::Mode => "ROLL MODE",
             RandomBoxControl::Swap => "SWAP",
             RandomBoxControl::SwapReset => "SWAP RESET",
+            RandomBoxControl::Key => "KEY",
+            RandomBoxControl::ForceNow => "FORCE NOW",
         }
     }
 
@@ -83,14 +91,14 @@ mod tests {
 
     #[test]
     fn every_control_is_in_all_once_and_its_index_is_derived() {
-        assert_eq!(RandomBoxControl::ALL.len(), 8);
+        assert_eq!(RandomBoxControl::ALL.len(), 10);
         for (index, control) in RandomBoxControl::ALL.into_iter().enumerate() {
             assert_eq!(control.index(), index);
             assert_eq!(RandomBoxControl::from_index(index), control);
         }
         assert_eq!(
             RandomBoxControl::from_index(usize::MAX),
-            RandomBoxControl::SwapReset
+            RandomBoxControl::ForceNow
         );
         for (control, index) in [
             (RandomBoxControl::RepeatRandom, 0usize),
@@ -101,6 +109,8 @@ mod tests {
             (RandomBoxControl::Mode, 5),
             (RandomBoxControl::Swap, 6),
             (RandomBoxControl::SwapReset, 7),
+            (RandomBoxControl::Key, 8),
+            (RandomBoxControl::ForceNow, 9),
         ] {
             assert_eq!(control.index(), index, "{control:?} keeps its saved byte");
         }
@@ -122,9 +132,17 @@ mod tests {
                 "SCALE",
                 "ROLL MODE",
                 "SWAP",
-                "SWAP RESET"
+                "SWAP RESET",
+                "KEY",
+                "FORCE NOW"
             ]
         );
+        assert!(labels.contains(&"KEY"));
+        assert!(labels.contains(&"FORCE NOW"));
+        let mut unique = labels.clone();
+        unique.sort_unstable();
+        unique.dedup();
+        assert_eq!(unique.len(), labels.len(), "labels are unique");
         for label in labels {
             assert!(label.is_ascii());
         }
