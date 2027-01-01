@@ -16,8 +16,8 @@ its shorter band, and filling that space on those faces belongs to the next phas
 The band is **112 design px** tall and each section is **one LFO box wide and two LFO boxes high (312 × 112 design px)**,
 flush with the band. Each title is in its section's top-left corner, the heading column down the left side; the controls
 sit in two rows: a top row 42 design px tall inset 7 design px below the box's top edge (the same visual band as an LFO
-box's dials), and the 62 px shared row at the bottom. The heading column's spare keys (`COPY`/`PASTE`, the CHOPPER's
-`RESET`, the mode key, `SWAP RESET` and the drum `RESET`) sit on the same bottom line as the bottom-row large keys
+box's dials), and the 62 px shared row at the bottom. The heading column's spare keys (`COPY`/`PASTE`, the CHOPPER's `RESET`, `KEY`, the mode key, `SWAP RESET` and the drum
+`RESET`) sit on the same bottom line as the bottom-row large keys
 (`CLEAR`/`REVERSE`, `NOW`/`SWAP` and the `DEVICE` box's face keys), so their bottom borders align; an effects box's
 spare keys keep their own four design px inset.
 
@@ -60,19 +60,26 @@ device's swing. All three work on a drum machine's hit masks as well as on a 303
 row is right-aligned with `NOW`, `DENSITY` and `SCALE` (or `AMOUNT` on a CHOPPER) in equal cells: **`NOW`** under `REPEAT
 RANDOM` at the same key height, then **`DENSITY`**, then the **`SCALE`** arrow picker — a 42-high arrow selector whose two
 stacked arrows wrap through all sixteen scales and whose well shows the scale's short name beside the dim caption
-`SCALE`. **Each device keeps its own `RANDOM` settings**: `DENSITY`, `SCALE`
-and the mode are stored with the device, so two machines can roll differently; a new device starts on `50%`, `CHROM`
-and `POLY`. On the seven chord-generating faces (`POLYSAMPLER`, `FM`, `JUNIOR`, `TEXZY`, `RE-PLAYER`, `CEAZY` and `CORGY`) a small mode key
-sits at the bottom-left of the heading column under the `RANDOM` title, reading `POLY` (unlit, the default) or `MONO`
-(lit); clicking it toggles the mode and marks the session unsaved. There is no mode key on `ACID`, `SAMPLER`, `DRUMS` or
-`CHOPPER`. On `DRUMS` the bottom-right cell is **`SWAP`** and a small **`RESET`** key sits at the bottom-left of the
-heading column; there is no `SCALE` picker and no mode key, and `DENSITY` is dimmed and face-inert while `SWAP` is lit. The
-mode key is MIDI-learnable as the device-scoped `ROLL MODE` toggle, and every control in the `RANDOM` box
+`SCALE`. On every face with a scale — `ACID`, `SAMPLER`, `POLYSAMPLER`, `FM`, `JUNIOR`, `TEXZY`, `CEAZY`, `CORGY` and
+`RE-PLAYER` — a small **`KEY`** toggle sits at the bottom-left of the heading column under the `RANDOM` title. It is dim
+and face-inert while the song key is `OFF`; and while `KEY` is on with a song key set, the `SCALE` picker is replaced by
+**`FORCE NOW`** and the device follows the song key ([`04-the-face`](04-the-face.md) has the top band's key picker and
+[the section below](#harmonic-tracks-without-music-theory) the plain-language walkthrough). **Each device keeps its own
+`RANDOM` settings**: `DENSITY`, `SCALE`, the mode and `KEY` are stored with the device, so two machines can roll
+differently; a new device starts on `50%`, `CHROM`, `POLY` and `KEY` off. On the seven chord-generating faces
+(`POLYSAMPLER`, `FM`, `JUNIOR`, `TEXZY`, `RE-PLAYER`, `CEAZY` and `CORGY`) a small mode key sits in the heading column
+immediately right of `KEY`, reading `POLY` (unlit, the default) or `MONO` (lit); clicking it toggles the mode and marks the
+session unsaved. There is no mode key on `ACID`, `SAMPLER`, `DRUMS` or `CHOPPER`. On `DRUMS` the bottom-right cell is
+**`SWAP`** and a small **`RESET`** key sits at the bottom-left of the heading column; there is no `SCALE` picker, no `KEY`
+toggle, no `FORCE NOW` and no mode key, and `DENSITY` is dimmed and face-inert while `SWAP` is lit. A `CHOPPER` has no
+`KEY` toggle or `FORCE NOW` either: its bottom-right cell is `AMOUNT` and its slices are not pitched, so the song key leaves
+it alone. The mode key is MIDI-learnable as the device-scoped `ROLL MODE` toggle, and every control in the `RANDOM` box
 is learnable as a device-scoped target under `PATTERN MAPPINGS`: `REPEAT RANDOM`, the mode key (`ROLL MODE` in the
-mapping browser) and `SWAP` are toggles, `SWAP RESET` is a trigger, `BARS` and `SCALE` are selectors with pickup (a CC sets the position, a Note steps to the
-next entry), `DENSITY` is a dial with pickup, and `NOW` is a trigger that rolls the bound device's pattern at once from
-that device's own `DENSITY`, `SCALE` and mode — on the selected device the face follows, disarms a pending `CLEAR` and
-cancels step entry, while an explicit `DEV n` binding rolls without switching focus; either marks the session unsaved.
+mapping browser), `SWAP` and `KEY` are toggles, `SWAP RESET` and `FORCE NOW` are triggers, `BARS` and `SCALE` are selectors
+with pickup (a CC sets the position, a Note steps to the next entry), `DENSITY` is a dial with pickup, and `NOW` is a
+trigger that rolls the bound device's pattern at once from that device's own `DENSITY`, `SCALE` and mode (or the song key
+while `KEY` is on) — on the selected device the face follows, disarms a pending `CLEAR` and cancels step entry, while an
+explicit `DEV n` binding rolls without switching focus; either marks the session unsaved.
 On non-drum devices `SWAP` and `SWAP RESET` are inert (the face does not draw them).
 The CHOPPER's bottom-right cell is `AMOUNT`, already learnable as its own target, and its `REPEAT RANDOM` face teaches the
 shared target while an older saved chopper binding still applies, labelled `CHOPPER REPEAT` in the mapping browser. No
@@ -98,10 +105,10 @@ keyboard, **`Shift+N`** toggles `REPEAT RANDOM` on the focused device.
 Every `BARS`-th bar wrap, `REPEAT RANDOM` rolls the **live** pattern and the bars in between play unchanged:
 
 - On the 303, the sampler, the PolySampler, FM, JUNIOR, TEXZY, RE-PLAYER, CEAZY and CORGY it draws a fresh pattern from that device's
-  `DENSITY` and `SCALE`: a step line on the 303, and on the sampler `REPEAT RANDOM` rolls the step line, matching `NOW`.
-  On the PolySampler, FM, JUNIOR, TEXZY, RE-PLAYER, CEAZY and CORGY it writes a chord progression in `POLY` or a single-note lead line in
-  `MONO`. Every device follows its own saved `DENSITY`, `SCALE` and mode, so one machine can roll chords while another
-  rolls a lead line.
+  `DENSITY` and `SCALE`, or from the song key while that device's `KEY` is on: a step line on the 303, and on the sampler `REPEAT RANDOM` rolls the step line, matching `NOW`. On the PolySampler, FM, JUNIOR, TEXZY, RE-PLAYER, CEAZY and CORGY it
+  writes a chord progression in `POLY` or a single-note lead line in `MONO`. Every device follows its own saved `DENSITY`,
+  `SCALE`, mode and `KEY`, so one machine can roll chords while another rolls a lead line. `DRUMS` and `CHOPPER` are not
+  pitched and ignore the song key.
 - On the CHOPPER it re-chops the slice triggers with **`AMOUNT`**: each step, with probability `AMOUNT`, gets a fresh
   coin-flip gate and a random slice from the slice notes, and otherwise keeps its gate and slice. `AMOUNT` at zero moves
   nothing; at the far right every step re-rolls every `BARS` bars. The chopper's `RESET` sits in `PATTERN`'s heading
@@ -158,13 +165,17 @@ the device runs backwards, and it is learnable as the reverse target ([`09-playi
 
 The bottom row of the `RANDOM` box is right-aligned: **`NOW`** on the left under `REPEAT RANDOM`, at the same key
 height, then the **density** dial and the **scale** arrow picker in equal cells to its right. Each device keeps its own
-`DENSITY`, `SCALE` and mode: a new device starts on `50%`, `CHROM` and `POLY`, and changing the density, the scale or the
-mode marks the session unsaved and is saved with that device. An older song file has no per-device `RANDOM` settings: every device
-opens on those defaults (`50%`, `CHROM`, `POLY`), and old session-wide values are not migrated.
+`DENSITY`, `SCALE`, mode and `KEY`: a new device starts on `50%`, `CHROM`, `POLY` and `KEY` off, and changing any of them
+marks the session unsaved and is saved with that device. When `KEY` is on and a song key is set, the scale cell holds
+`FORCE NOW` instead of the scale picker and `NOW`, `REPEAT RANDOM` and played notes follow the song key (see the next
+section and [the plain-language walkthrough](#harmonic-tracks-without-music-theory)). An older song file has no per-device
+`RANDOM` settings: every device opens on those defaults (`50%`, `CHROM`, `POLY`) with `KEY` off and the song key `OFF`, and
+old session-wide values are not migrated.
 
 - **`NOW`** fills the pattern with a fresh line drawn from this device's density, scale and, on the seven chord faces, its
-  mode. It is the old `RANDOM` button with a new caption. From the keyboard, **`Shift+R`** rerolls it with the same
-  device density, scale and mode and disarms a pending `CLEAR`.
+  mode — or from the song key while this device's `KEY` is on. It is the old `RANDOM` button with a new caption. From the
+  keyboard, **`Shift+R`** rerolls it with the same device density, scale and mode (or the song key) and disarms a pending
+  `CLEAR`.
 - **The middle dial** prints a percentage: the **density**, half full by default. It decides how full the bar is: on the
   303 and the sampler how many steps sound (0 leaves one guaranteed step, 100% sounds every step); on a CHOPPER how full
   the fresh slice pattern is when `NOW` is pressed; on `DRUMS` how many of the sixteen voices strike on each step; on the
@@ -177,14 +188,16 @@ opens on those defaults (`50%`, `CHROM`, `POLY`), and old session-wide values ar
   major, minor, dorian, minor pentatonic, major pentatonic, phrygian, lydian, mixolydian, locrian, harmonic minor,
   melodic minor, phrygian dominant, blues, whole tone and half-whole diminished; chord triads draw from the scale's own
   notes, except that chromatic borrows major so its chords are tonal rather than clusters of semitones. On chord faces it
-  chooses the progression's harmony in `POLY` and the lead line's pitch set in `MONO`. On a **CHOPPER** this cell holds
-  the `AMOUNT` dial instead, because its slices are not scale-based; on `DRUMS` it holds `SWAP`.
+  chooses the progression's harmony in `POLY` and the lead line's pitch set in `MONO`. While this device's `KEY` is on and
+  a song key is set, the scale picker is not drawn: its cell is the **`FORCE NOW`** key and the song key's Major or Minor
+  scale replaces this picker for `NOW`, `REPEAT RANDOM` and played notes. On a **CHOPPER** this cell holds the `AMOUNT`
+  dial instead, because its slices are not scale-based; on `DRUMS` it holds `SWAP`.
 
 What `NOW` keeps is the point: a reroll throws away the gates and the notes and **keeps each step's accent, slide and
 velocity**, so the phrasing you put in survives while the tune changes underneath it. It also guarantees at least one step
 sounds, even at zero density — a jump start that lands on silence is not a jump start.
 
-On a **PolySampler**, **FM**, **JUNIOR**, **TEXZY**, **RE-PLAYER**, **CEAZY** or **CORGY**, the mode key at the bottom-left of the `RANDOM` box
+On a **PolySampler**, **FM**, **JUNIOR**, **TEXZY**, **RE-PLAYER**, **CEAZY** or **CORGY**, the mode key in the heading column immediately right of `KEY`
 chooses between two rolls, and `NOW` and `REPEAT RANDOM` both follow it. The key reads `POLY` (unlit, the default) or
 `MONO` (lit), and toggling it marks the session unsaved:
 
@@ -198,8 +211,9 @@ chooses between two rolls, and `NOW` and `REPEAT RANDOM` both follow it. The key
 
 The mode is per device and saved with it, so one machine can roll chords while another rolls a lead line. The mode key
 is learnable as the device-scoped `ROLL MODE` toggle (no shipped template maps it), along with `REPEAT RANDOM`, `BARS`,
-`NOW`, `DENSITY` and `SCALE`; a learned `NOW` trigger rolls this device's pattern at once in its own mode, `DENSITY` and
-`SCALE`, updating the face and giving way to a pending `CLEAR` and step entry when this device is the selected one, while
+`NOW`, `DENSITY`, `SCALE`, the `KEY` toggle and the `FORCE NOW` trigger; a learned `NOW` trigger rolls this device's
+pattern at once in its own mode, `DENSITY` and `SCALE` (or the song key while `KEY` is on), updating the face and giving
+way to a pending `CLEAR` and step entry when this device is the selected one, while
 an explicit binding to another machine rolls that one without moving the focus. The `OCT` selector transposes the notes
 too, and `CLEAR` empties them with
 the steps ([`27-the-poly-sampler`](27-the-poly-sampler.md), [`28-the-fm-machine`](28-the-fm-machine.md)).
@@ -220,11 +234,85 @@ each grid row's label names the voice it now plays, each row's group button reso
 dials, filter and mute resolve that mapped voice, and sequenced steps, `HIT` and live MIDI all play the mapped voice. `SWAP` and `RESET` are learnable as the `SWAP` and
 `SWAP RESET` targets, and no shipped template maps them.
 
-The hover tips for `NOW`, `DENSITY`, `SCALE`, `REPEAT RANDOM` and the mode key are written for the device and the mode:
+The hover tips for `NOW`, `DENSITY`, `SCALE`, `REPEAT RANDOM`, `KEY`, `FORCE NOW` and the mode key are written for the device and the mode:
 step line on the 303 and sampler, slice pattern on the CHOPPER, hit masks or a voice reshuffle on the drums, and on the
 seven chord faces a chord progression in `POLY`
-(up to one chord per grid cell at full density) or a single-note lead line in `MONO`; the mode key's tip names the
-current mode and what a click switches to.
+(up to one chord per grid cell at full density) or a single-note lead line in `MONO`; the `NOW` and `SCALE` tips mention
+the song key while `KEY` is on, the `KEY` tip says whether a key is set and whether following is on, and the mode key's
+tip names the current mode and what a click switches to.
+
+## The song key, `KEY` and `FORCE NOW`
+
+The song's key is chosen in the top band's **`KEY`** picker, left of the tempo and right of the tape deck
+([`04-the-face`](04-the-face.md)). Its well reads `OFF` or one of the **24 Major/Minor keys** (`C MAJ`, `C MIN`,
+`C# MAJ`, …, `B MIN`); the arrows clamp at `OFF` and `B MIN` rather than wrapping, and the picker is face-only, not
+learnable. The key belongs to the song, is shared by every device, is saved with it and is not changed by a rack load. A
+song written before the key existed opens with it `OFF`.
+
+On every face with a scale — `ACID`, `SAMPLER`, `POLYSAMPLER`, `FM`, `JUNIOR`, `TEXZY`, `CEAZY`, `CORGY` and `RE-PLAYER`
+— the `RANDOM` box's small **`KEY`** toggle sits at the bottom-left of the heading column. It is per device and saved with
+it, and it starts off on a new device. While the song key is `OFF` the `KEY` key is **dimmed and face-inert** (a normal
+click changes nothing, and its tip explains that a key must be chosen first; a click while `LEARN` is choosing still picks
+its target); if `KEY` was on when the song key went
+`OFF`, its state is kept and it resumes following the next key you choose. Turning `KEY` on or off marks the session
+unsaved.
+
+While `KEY` is on **and** a song key is set, this device follows the song key:
+
+- **`NOW` and `REPEAT RANDOM`** draw from the song key's root and its Major or Minor scale instead of the device's own
+  `SCALE`. On the seven chord faces `POLY` chords are diatonic to the key and `MONO` lead lines use its notes; on the 303
+  and sampler the step line uses them too. The device's own `SCALE` value is kept for when `KEY` goes off.
+- **Played notes snap to the key**: notes from MIDI, the computer keyboard, `STEP`/roll entry and previews are moved to the
+  nearest in-key note (ties snap to the lower note). A held note still releases by the raw key it came from, so changing the
+  key or turning `KEY` off mid-note cannot strand it. `DRUMS` hits and `CHOPPER` slices are not pitched and are never
+  snapped.
+- **The scale picker is replaced by `FORCE NOW`** in the same bottom-right cell of the `RANDOM` box. Turning `KEY` on
+  alone does not change the pattern in front of you; **`FORCE NOW`** snaps the pattern's notes into the song key now,
+  keeping each step's and note's timing, lengths, accents, slides, velocities and rests. It marks the session unsaved only
+  when a note actually moved, and disarms a pending `CLEAR` like `NOW` does. It is learnable as the device-scoped
+  `FORCE NOW` trigger.
+- **The piano roll marks in-key rows** on every roll face while a song key is set, whether or not that device's `KEY` is
+  on: each row whose pitch class is in the key wears the accent ink on its gutter label and a small accent marker at the
+  left edge of the gutter. The black-and-white row shading stays as it was, and a `CHOPPER`'s slice rows are never marked.
+
+With `KEY` off, or the song key `OFF`, nothing changes: the `SCALE` picker returns, rolls use the device's scale, played
+notes stay unsnapped and the roll is unmarked. `KEY` is learnable as the device-scoped `KEY` toggle and `FORCE NOW` as the
+device-scoped `FORCE NOW` trigger; the song-key picker itself has no learn target, and no shipped template maps any of
+them. `DRUMS` and `CHOPPER` have neither `KEY` nor `FORCE NOW` on their faces and are unaffected by the song key.
+
+## Harmonic tracks without music theory
+
+![A PolySampler following the song key C MAJ: the top-band KEY well reads C MAJ, the RANDOM box's KEY toggle is lit, FORCE NOW stands in the SCALE cell, and the mini preview holds a chord progression in the key](img/song-key.png)
+
+You do not need to know scales or chord names to build a track that stays in key. The synth does the theory for you; you
+pick a mood and press a few keys.
+
+1. **Pick a key in the top band.** The `KEY` picker sits left of the BPM. Its up arrow steps from `OFF` to `C MAJ`, then
+   `C MIN`, `C# MAJ`, and so on through all 24 keys. **`C MAJ` is bright** and happy; **`A MIN` is dark** and moody. Pick
+   one — `C MAJ` or `A MIN` is a good start — and every machine in the rack now knows the song's key.
+2. **Turn `KEY` on for the machine you want to write for.** In the `RANDOM` box at the bottom right, click the small
+   `KEY` toggle at the bottom-left of its heading column. It lights. The `SCALE` picker beside `NOW` and `DENSITY`
+   disappears and is replaced by **`FORCE NOW`**. Each device has its own `KEY` toggle: you can have a chord machine follow
+   the key while another machine keeps its own scale.
+3. **Press `NOW` — or turn on `REPEAT RANDOM`.** On a PolySampler, FM, JUNIOR, TEXZY, RE-PLAYER, CEAZY or CORGY, `NOW`
+   writes a chord progression in the key (`POLY`), or a single-note melody (`MONO`) if you click the `POLY`/`MONO` key. On
+   the 303 and sampler it writes a step line in the key. With `REPEAT RANDOM` on, every `BARS` bars it writes a fresh one
+   that still fits the key, so the harmony stays together while the notes change.
+4. **Already have a pattern? Snap it with `FORCE NOW`.** Clicking `FORCE NOW` moves every note in the current pattern to
+   the nearest note of the song key. The rhythm, note lengths, accents, slides and rests stay exactly as they were; only
+   the pitches move into the key. Nothing happens until you click it, so trying another key is safe.
+5. **Play along and it stays in key.** Notes from a MIDI controller or the computer keyboard snap to the nearest in-key
+   note while `KEY` is on, so a wrong note lands in the key instead.
+6. **See the key in the piano roll.** On any roll face with a key set, the rows that belong to the key are marked in the
+   accent colour down the left edge and on their note names, so the safe notes are the ones marked. Click a marked row to
+   hear it.
+7. **Change your mind.** Step the top-band `KEY` picker to another key and the roll's marks, `NOW`, `REPEAT RANDOM` and the
+   snap all follow it. Turn a device's `KEY` off and its `SCALE` picker comes back and everything behaves as it did before;
+   step the picker to `OFF` to turn key follow off for the whole song.
+
+`DRUMS` and `CHOPPER` are **unaffected**: their hits and slices are not pitched notes, they have no `KEY` toggle or
+`FORCE NOW`, and the song key leaves their patterns and rolls alone. Use them as they are, and give the pitched machines the
+song key.
 
 ## The row while the line runs
 

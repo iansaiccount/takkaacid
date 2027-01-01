@@ -20,9 +20,10 @@ to its right. The performance row is the shared three-box one ([`10-performance-
 the left (its patch heading and `TR` selector on top; no face keys on the FM machine), `PATTERN` in the middle (`COPY`
 and `PASTE` in its heading spares, the `GRID` and `OCT` selectors on top, `SHUFFLE`, `CLEAR` and `REVERSE` below), and the
 bordered `RANDOM` box at the right holding
-`REPEAT RANDOM` and `BARS` in its top row, `NOW`, `DENSITY` (`50%`) and the `SCALE` picker (`CHROM`) in its bottom row, and the
-per-device `MONO`/`POLY` mode key at the bottom-left under the heading (`POLY` unlit at launch, `MONO` lit), learnable as
-the device-scoped `ROLL MODE` toggle; each device keeps its own `DENSITY`, `SCALE` and mode.
+`REPEAT RANDOM` and `BARS` in its top row, `NOW`, `DENSITY` (`50%`) and the `SCALE` picker (`CHROM`) in its bottom row, the
+per-device `KEY` toggle at the bottom-left under the heading, and the per-device `MONO`/`POLY` mode key immediately right
+of `KEY` (`POLY` unlit at launch, `MONO` lit), learnable as the device-scoped `ROLL MODE` toggle; while `KEY` is on with a
+song key set, `FORCE NOW` stands in the `SCALE` cell. Each device keeps its own `DENSITY`, `SCALE`, mode and `KEY`.
 
 The **amp envelope** is the first box in that row: `ATTACK`, `DECAY` and `SUSTAIN` across its middle and `RELEASE` in its
 right-hand column.
@@ -90,7 +91,8 @@ waits for its last note to be released before it is written once and walked once
 length of newly step-entered chord notes. `NOW` and `REPEAT RANDOM` follow the `RANDOM` box's per-device mode key: in
 `POLY` (the default) a chord progression — **2 chords below 1/3, 4 below 2/3, then 8 up to the grid size at 100%** (one
 chord per cell) — and in `MONO` a single-note lead line in C2–B3 (MIDI 36–59), one note per cell at most; both leave the
-step half alone and keep notes held past a narrower bar, from this device's `DENSITY` and `SCALE`. Clicking a pitch name in the roll gutter previews that note while held, and
+step half alone and keep notes held past a narrower bar, from this device's `DENSITY` and `SCALE` — or the song key while
+`KEY` is on, when the roll also marks its in-key rows. Clicking a pitch name in the roll gutter previews that note while held, and
 the MIDI effects can drive it ([`25-the-effects`](25-the-effects.md)). Eight voices sound at once; a ninth steals the quietest voice, oldest on a tie. The
 At the neutral amp-envelope launch the DX7 operator envelopes own the note lifetime, so a voice rings until its envelopes
 finish instead of being cut by a sampler envelope; moving the amp envelope adds the post-DX7 VCA on top. The rack's two LFOs
@@ -100,9 +102,9 @@ The six tone dials, `ALGO`, both LFO boxes' six controls and the four amp-envelo
 targets. `ALGO` is a selector, so a CC chooses an algorithm and a Note cycles to the next one; the LFO controls and amp dials
 follow the sampler's dial/selector/toggle rules, with the `ON`/`OFF` switch a toggle appended after `RETRIG` at saved-target
 index 5 ([`14-midi`](14-midi.md)). Every control in the `RANDOM` box is learnable as a device-scoped target: `REPEAT RANDOM`
-and the `MONO`/`POLY` mode key (labelled `ROLL MODE` in the mapping browser) are toggles, `BARS` and `SCALE` are selectors
-with pickup, `DENSITY` is a dial with pickup and `NOW` is a trigger that rolls this device's pattern at once from its own
-`DENSITY`, `SCALE` and mode. The shipped templates do not map the amp dials, the LFO controls or the `RANDOM` box, so
+and the `MONO`/`POLY` mode key (labelled `ROLL MODE` in the mapping browser) and the `KEY` toggle are toggles, `BARS` and `SCALE` are selectors
+with pickup, `DENSITY` is a dial with pickup, `FORCE NOW` is a trigger that snaps this device's pattern into the song key and `NOW` is a trigger that rolls this device's pattern at once from its own
+`DENSITY`, `SCALE` and mode (or the song key while `KEY` is on). The shipped templates do not map the amp dials, the LFO controls or the `RANDOM` box, so
 learn them with `LEARN`.
 
 The JUNIOR ([`31-the-junior`](31-the-junior.md)) is the warm-analog cousin: where the FM machine puts a DX7

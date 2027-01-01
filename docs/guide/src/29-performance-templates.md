@@ -103,15 +103,18 @@ teach their four amp-envelope dials as `AMP ATTACK`, `AMP DECAY`, `AMP SUSTAIN` 
 target with pickup); the shipped templates do not map them, so learn them with `LEARN`.
 
 **`RANDOM` box.** Every control in the `RANDOM` box is a device-scoped target in `PATTERN MAPPINGS`: `REPEAT RANDOM`, the
-`POLY`/`MONO` mode key (`ROLL MODE` in the mapping browser, offered on the seven chord-generating faces) and the drum
-machine's `SWAP` are toggles; the drums' `SWAP RESET` is a trigger;
+`POLY`/`MONO` mode key (`ROLL MODE` in the mapping browser, offered on the seven chord-generating faces), the drum
+machine's `SWAP` and the `KEY` toggle are toggles; the drums' `SWAP RESET` is a trigger and the `FORCE NOW` key is a trigger
+that snaps the bound device's pattern into the song key;
 `BARS` (1–16) and `SCALE` (the sixteen scales) are selectors with pickup, a CC setting the position and a Note stepping to the
 next entry; `DENSITY` is a dial with pickup; and `NOW` is a trigger that rolls the bound device's pattern at once from
-that device's own `DENSITY`, `SCALE` and mode — on the selected device the face follows, clamps its step selection, disarms
+that device's own `DENSITY`, `SCALE` and mode (or the song key while `KEY` is on) — on the selected device the face
+follows, clamps its step selection, disarms
 a pending `CLEAR` and cancels step entry, while an explicit `DEV n` binding rolls that device without moving the focus or
-the face, and either marks the session unsaved. The CHOPPER's bottom-right cell is `AMOUNT`, already learnable as its own
-target, and its `REPEAT RANDOM` face teaches the shared target while an older saved chopper binding still applies as
-`CHOPPER REPEAT`. No shipped template maps any `RANDOM` box control; teach them with `LEARN`.
+the face, and either marks the session unsaved. The top band's song-key picker is face-only and not learnable. The
+CHOPPER's bottom-right cell is `AMOUNT`, already learnable as its own target, and its `REPEAT RANDOM` face teaches the
+shared target while an older saved chopper binding still applies as
+`CHOPPER REPEAT`. No shipped template maps any `RANDOM` box control, including `KEY` and `FORCE NOW`; teach them with `LEARN`.
 
 **Selection, transport and pattern actions.** `DEVICE 1..8`, `DEVICE PREV/NEXT` and `EFFECT PREV/NEXT` pick the focused
 machine or effect band row. `EFFECT TRACK FX 1` … `EFFECT GLOBAL EQ` choose a band row directly. `PATTERN 1..8` selects a
