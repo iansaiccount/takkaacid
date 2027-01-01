@@ -258,3 +258,18 @@ shows `MUTE OFF` / `MUTE ON` although mute is on the strip cell and mixer strip.
 
 - [x] Design approved and committed at `64bb20cf` (sound-state carry rules, PatternLanguage fold, steps→notes conversion,
   undo clearing, warning/confirmation copy).
+- [x] Task 1 — `RollFace`/`roll_face`/`Chords` renamed to `PatternLanguage`/`pattern_language`/`Notes` across
+  `ui/actions.rs`, `ui/tips.rs`, `repeat_random.rs` and `tests/devices_live.rs` (keeping `PerformanceTarget::RollFace`);
+  `device.rs` gains `has_amp_env`, `pattern_transfer`, `pattern_has_content`, `transfer_pattern`, `nonempty_patterns`,
+  `PatternTransfer`, `TransferredPattern`, `KindChange`, `ChangeKindError`, `kind_change_notice`,
+  `Rack::change_kind` and `Rack::pattern_content_count`; `persist.rs` gains `change_saved_kind` and uses `has_amp_env`;
+  `SongEdit::clear_history` added. Tests: `device::tests::{the_pattern_languages_cover_every_kind_pair,
+  transferring_a_pattern_keeps_or_converts_or_clears_it, kind_change_notice_wordings_are_exact}`;
+  `tests/kind_change.rs` (8 tests: identity/mix/mute/selection, unselected/missing/same-kind, bank keep/convert/clear
+  and count match, live current-slot merge, bank + owned clip envelopes, owned/linked song clips, solo, sound carry and
+  no-resurrection); `tests/persist.rs` (3 `change_saved_kind_*` tests, the owning persist test file — `persist.rs` has
+  no inline test module); `tests/song_edit.rs::clear_history_drops_every_undo_snapshot_and_leaves_the_arrangement_alone`;
+  `tests/mixer.rs::changing_a_devices_kind_rebuilds_its_machine_for_the_new_kind` (practical through the public
+  `Mixer`, not deferred). Clip/owned-clip envelopes drop on cleared (`lost`) patterns and carry on kept/converted ones.
+  Gates: `cargo nextest run --workspace` 3570 passed/1 skipped; `cargo clippy --workspace --all-targets -- -D warnings`
+  clean; `cargo fmt --check` clean. Commit `b78ff6e2`.
