@@ -176,7 +176,7 @@ region-aware measurement API, no draft detect action, and no face control or not
 
 ## Progress
 
-- [ ] Task 1 — pending
+- [x] Task 1 — done in `c7dc36db`: `pitch::root_of_region` + unit tests (`a_root_is_measured_in_the_region_and_not_the_whole_file`, `a_region_with_no_full_window_or_no_sound_has_no_root`); `patch_library::{DetectedRoot, draft_detect_zone_root, detect_notice, document_ranges}`; draft detect hit/no-pitch/missing-zone and notice-wording tests in `tests/patch_library.rs`. Gates: `cargo nextest run --workspace` 3468 passed, 1 skipped; `cargo clippy --workspace --all-targets -- -D warnings` clean; `cargo fmt --check` clean.
 - [ ] Task 2 — pending
 - [ ] Task 3 — pending
 - [ ] Task 4 — pending
