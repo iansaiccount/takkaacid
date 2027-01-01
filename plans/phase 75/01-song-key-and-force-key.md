@@ -683,7 +683,7 @@ pub fn key_display_rect(top: Rect) -> Rect;
 - [x] Task 1 — complete (commits 269f1d77..a5967797, review clean; minor notes recorded)
 - [x] Task 2 — complete (commits 7d7ce288..e9642c32, review clean; minor notes recorded)
 - [x] Task 3 — complete (commits e9642c32..90cabab6, review clean; minor notes recorded)
-- [ ] Task 4 — not started
+- [x] Task 4 — complete (commits 09cd8704..5039f7f3, review clean; minor notes recorded)
 - [ ] Task 5 — not started
 - [ ] Task 6 — not started
 - [ ] Task 7 — not started
