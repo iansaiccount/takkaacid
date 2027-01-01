@@ -44,7 +44,7 @@ adds another. [`18-a-rack-of-devices`](18-a-rack-of-devices.md) is that page.
   The value is in the accent ink; the caption is the dim silk.
 
 From left to right the top strip runs volume knob, wordmark, the song name with its gear and help cluster, the tape deck,
-`song key` picker, tempo stepper, then the pattern and tempo readouts.
+the `KEY` picker, the tempo stepper, then the pattern and tempo readouts.
 
 The top band has no rule above or below it, and its controls sit clear of the corner screws.
 

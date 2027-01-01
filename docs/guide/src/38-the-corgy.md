@@ -1,6 +1,6 @@
 # The CORGY
 
-![The CORGY's face: the six tone dials CUTOFF, VDF EG, KEY TRACK, VEL SENS, P MG INT and V MG INT beside the MODE selector, the ADSR box, the OSC box with OSC 1, OSC 2, INTERVAL, MONO and HOLD, the MOD box with OCT 1, OCT 2, DETUNE, P SYNC and V SYNC, the three-box performance band with the CORGY INIT heading and the POLY mode key, the mini preview and the bottom action row with ROLL](img/corgy-face.png)
+![The CORGY's face: the six tone dials CUTOFF, VDF EG, KEY TRACK, VEL SENS, P MG INT and V MG INT beside the MODE selector, the ADSR box, the OSC box with OSC 1, OSC 2, INTERVAL, MONO and HOLD, the MOD box with OCT 1, OCT 2, DETUNE, P SYNC and V SYNC, the three-box performance band with the CORGY INIT heading, the dim KEY toggle and the POLY mode key beside it, the mini preview and the bottom action row with ROLL](img/corgy-face.png)
 
 An eleventh kind of device: **`CORGY`** is a PCM workstation voice with two oscillators, a non-resonant low-pass VDF,
 6-stage VDF and VDA envelopes, a pitch EG and pitch/VDF modulation generators. It is inspired by the 1988 Korg M1 AI

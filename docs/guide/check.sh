@@ -1723,6 +1723,20 @@ gone 'song key picker is learnable' "the guide calls the song key picker learnab
 grep -qF '## Harmonic tracks without music theory' src/10-performance-row.md || {
   echo "page 10 lost the harmonic walkthrough"; exit 1;
 }
+# The walkthrough's own instructions, not just its heading and its closing sentence: emptying the seven steps must fail.
+for walk in \
+  'The `KEY` picker sits left of the BPM' \
+  '**`C MAJ` is bright**' \
+  '**`A MIN` is dark**' \
+  'Each device has its own `KEY` toggle' \
+  'writes a chord progression in the key (`POLY`)' \
+  'Nothing happens until you click it' \
+  'Notes from a MIDI controller or the computer keyboard snap to the nearest in-key' \
+  'accent colour down the left edge and on their note names' \
+  'Turn a device'\''s `KEY` off' \
+  'step the picker to `OFF`'; do
+  grep -qF -- "$walk" "$flat" || { echo "the harmonic walkthrough lost a step: $walk"; exit 1; }
+done
 grep -qF '10-performance-row.md#harmonic-tracks-without-music-theory' src/04-the-face.md || {
   echo "page 04 does not link the harmonic walkthrough"; exit 1;
 }

@@ -1,6 +1,6 @@
 # The CEAZY
 
-![The CEAZY's face: the three tone dials, the VIB WAVE, DCA KEY, DCW KEY and LINE pickers, the ADSR, WAVE and DETUNE boxes with WAVE 1, WAVE 2, OCTAVE, OCT and NOTE pickers and the FINE dial, the three-box performance band with the CEAZY INIT heading and the POLY mode key, the mini preview and the bottom action row with ROLL](img/ceazy-face.png)
+![The CEAZY's face: the three tone dials, the VIB WAVE, DCA KEY, DCW KEY and LINE pickers, the ADSR, WAVE and DETUNE boxes with WAVE 1, WAVE 2, OCTAVE, OCT and NOTE pickers and the FINE dial, the three-box performance band with the CEAZY INIT heading, the dim KEY toggle and the POLY mode key beside it, the mini preview and the bottom action row with ROLL](img/ceazy-face.png)
 
 A tenth kind of device: **`CEAZY`** is a phase-distortion poly synth with two lines, eight waveforms, eight-step
 rate/level envelopes and a vibrato LFO. It is inspired by the Casio CZ-101/CZ-1000: a cosine oscillator bent in phase by

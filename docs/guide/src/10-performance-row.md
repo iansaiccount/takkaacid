@@ -1,7 +1,8 @@
 # The performance row
 
 The row between the step keys and the bottom action row is what you reach for **while the line is running**. Everything on it is safe
-to touch mid-bar, and all of it can be heard without stopping.
+to touch mid-bar, and all of it can be heard without stopping. To build a track that stays in key without knowing any
+theory, the seven-step walkthrough at the foot of this page ([Harmonic tracks without music theory](#harmonic-tracks-without-music-theory)) shows the song key, `KEY` and `FORCE NOW` in use.
 
 **Every machine that plays a pattern has this row, in the same place.** The 303, the sampler, the PolySampler, FM, JUNIOR,
 TEXZY, RE-PLAYER, CHOPPER, CEAZY and CORGY draw the same three bordered sections — **`DEVICE`** on the left, **`PATTERN`** in the middle
