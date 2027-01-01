@@ -2076,6 +2076,9 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
             sampler_panel::EditAnswer::SetZoneRoot { zone, root_hz } => {
                 state.device_request = Some(crate::device::Request::SetZoneRoot { zone, root_hz });
             }
+            sampler_panel::EditAnswer::DetectZoneRoot { zone } => {
+                state.device_request = Some(crate::device::Request::DetectZoneRoot { zone });
+            }
             sampler_panel::EditAnswer::SetZoneLevel { zone, level } => {
                 state.device_request = Some(crate::device::Request::SetZoneLevel { zone, level });
             }

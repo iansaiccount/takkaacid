@@ -372,6 +372,7 @@ const CAPTION: f32 = 14.0;
 const STEP_GAP: f32 = 2.0;
 const STEP_KEY: f32 = 26.0;
 const AUTO_KEY: f32 = 48.0;
+const DETECT_KEY: f32 = 60.0;
 const NOTE_CAPTION: f32 = 44.0;
 const NOTE_FIELD: f32 = 140.0;
 const TIME_FIELD: f32 = 110.0;
@@ -407,6 +408,7 @@ pub struct EditLayout {
     pub root_value: Rect,
     pub root_minus: Rect,
     pub root_plus: Rect,
+    pub root_detect: Rect,
     pub level_value: Rect,
     pub level_minus: Rect,
     pub level_plus: Rect,
@@ -574,8 +576,9 @@ pub fn edit_layout(panel: Rect, s: f32) -> EditLayout {
     );
     y += row + gap;
 
-    let level_value_w = (half_w - (step_w * 2.0 + inner * 2.0)).max(1.0);
-    let root_value = Rect::from_min_size(egui::pos2(left, y), egui::vec2(level_value_w, row));
+    let detect_w = DETECT_KEY * s;
+    let root_value_w = (half_w - (step_w * 2.0 + detect_w + inner * 3.0)).max(1.0);
+    let root_value = Rect::from_min_size(egui::pos2(left, y), egui::vec2(root_value_w, row));
     let root_minus = Rect::from_min_size(
         egui::pos2(root_value.right() + inner, y),
         egui::vec2(step_w, row),
@@ -584,6 +587,11 @@ pub fn edit_layout(panel: Rect, s: f32) -> EditLayout {
         egui::pos2(root_minus.right() + inner, y),
         egui::vec2(step_w, row),
     );
+    let root_detect = Rect::from_min_size(
+        egui::pos2(root_plus.right() + inner, y),
+        egui::vec2(detect_w, row),
+    );
+    let level_value_w = (half_w - (step_w * 2.0 + inner * 2.0)).max(1.0);
     let level_value = Rect::from_min_size(egui::pos2(high_x, y), egui::vec2(level_value_w, row));
     let level_minus = Rect::from_min_size(
         egui::pos2(level_value.right() + inner, y),
@@ -666,6 +674,7 @@ pub fn edit_layout(panel: Rect, s: f32) -> EditLayout {
         root_value,
         root_minus,
         root_plus,
+        root_detect,
         level_value,
         level_minus,
         level_plus,
@@ -1060,6 +1069,9 @@ pub enum EditAnswer {
     SetZoneRoot {
         zone: u8,
         root_hz: f32,
+    },
+    DetectZoneRoot {
+        zone: u8,
     },
     SetZoneLevel {
         zone: u8,
@@ -1885,6 +1897,17 @@ pub fn edit_card(
                     zone: zone_u8,
                     root_hz: zone.root_hz * 2f32.powf(1.0 / 12.0),
                 });
+            }
+            if edit_key(
+                ui,
+                "sampler-edit-root-detect",
+                layout.root_detect,
+                "DETECT",
+                false,
+                tooltips,
+                tips::Control::RootDetect,
+            ) {
+                answer = Some(EditAnswer::DetectZoneRoot { zone: zone_u8 });
             }
 
             paint_edit_value(

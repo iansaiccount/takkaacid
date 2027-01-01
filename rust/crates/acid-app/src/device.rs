@@ -922,6 +922,8 @@ pub enum Request {
     },
     /// Set one zone's root frequency; `main` refuses a non-finite or non-positive root.
     SetZoneRoot { zone: u8, root_hz: f32 },
+    /// Re-measure one zone's root from its current playback region on the open draft; leaves it unchanged on no pitch.
+    DetectZoneRoot { zone: u8 },
     /// Set one zone's level, clamped to `0.0..=1.0`.
     SetZoneLevel { zone: u8, level: f32 },
     /// Remove one zone's document entry from the playing patch; the WAV stays in the folder.

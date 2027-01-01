@@ -2566,6 +2566,58 @@ impl TakkaApp {
         self.patch_draft = Some(slot);
     }
 
+    /// Re-measure one zone's root from the open draft's current playback region. On a hit the recompiled patch is published
+    /// with `set_patch` and the card mirrors the draft's dirty flag; no document is written.
+    fn detect_patch_root(&mut self, zone: u8) {
+        let Some(rate) = self.kit_rate else {
+            self.notice("the stream is not open yet".to_string());
+            return;
+        };
+        let selected = self.rack.device().number;
+        let Some(mut slot) = self.patch_draft.take() else {
+            self.notice("no patch draft is open".to_string());
+            return;
+        };
+        if slot.device != selected {
+            self.patch_draft = Some(slot);
+            self.notice("no patch draft is open".to_string());
+            return;
+        }
+        match acid_app::patch_library::draft_detect_zone_root(
+            &mut slot.draft,
+            usize::from(zone),
+            rate,
+        ) {
+            Ok(detected) => {
+                let root_hz = detected.root_hz;
+                if root_hz.is_some() {
+                    if let Some(device) = self
+                        .rack
+                        .devices()
+                        .iter()
+                        .find(|device| device.number == slot.device)
+                    {
+                        device.state.set_patch(detected.patch);
+                    }
+                    let name = slot.draft.document.name.clone();
+                    mirror_draft_card(&mut self.panel.sampler_edit, &name, slot.draft.dirty);
+                }
+                self.notice(acid_app::patch_library::detect_notice(
+                    usize::from(zone),
+                    root_hz,
+                ));
+            }
+            Err(error) => {
+                if let Some(card) = self.panel.sampler_edit.as_mut() {
+                    card.preview = None;
+                }
+                let name = slot.draft.document.name.clone();
+                self.notice(format!("{name} {error}"));
+            }
+        }
+        self.patch_draft = Some(slot);
+    }
+
     /// Run one draft edit on the selected device's open draft: mutate the draft, publish the answered compiled patch
     /// with `set_patch` (never `adopt_patch`), mark the card dirty, and notice the verb. No document is written.
     fn draft_edit(
@@ -3117,6 +3169,9 @@ impl TakkaApp {
                         rate,
                     )
                 });
+            }
+            device::Request::DetectZoneRoot { zone } => {
+                self.detect_patch_root(zone);
             }
             device::Request::SetZoneLevel { zone, level } => {
                 self.draft_edit(zone, "edited", |draft, rate| {
