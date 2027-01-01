@@ -134,6 +134,7 @@ be taught with `LEARN`, and neither is saved with the session or a rack file.
 | click `RANGE` low/high `-` / `+` | move that edge one key; `low` moves the previous zone's shared boundary, `high` this zone's |
 | click `AUTO` beside low or high | return that one edge to the geometric midpoint; the other edge's override stays |
 | click `ROOT` `-` / `+` | move the selected zone's root a semitone, keeping its measured cents |
+| click `DETECT` | re-measure the selected zone's root from its current playback region — the trimmed start-to-end region, not the whole file — setting the draft's root and re-laying the key ranges; nothing is written until `SAVE` and `CANCEL` discards it; a region with no pitch leaves the root unchanged and notices `no pitch found in ZONE N; root unchanged`, while a hit notices `detected ZONE N root <note> <hz> Hz` |
 | click `LEVEL` `-` / `+` | move the selected zone's level five percent between 0 and 100% |
 | drag a handle | move the selected start, end, sustain start or sustain end; release commits one trim |
 | click `START` / `END` / `SUS START` / `SUS END` | select that trim handle (the selected one is lit; the sustain keys need `LOOP` on) |
@@ -446,7 +447,7 @@ of the patch row under the pointer, `NEW PATCH FROM A SAMPLE` in the title row, 
 the patch; clicking the pencil opens the edit card, `EDIT <NAME>`: `RENAME`, `CANCEL` and `SAVE` (lit while the draft has
 changes), a wheel-scrollable `ZONES` list with a row per zone (range, root and level; clicking a row selects it and writes `ZONE`),
 `+ ADD A ZONE`, `DELETE ZONE` and `DELETE PATCH` (both deletes ask twice; `DELETE PATCH` is immediate), `RANGE` with
-`low`/`high` `-`/`+` steppers and an `AUTO` per edge, `ROOT` and `LEVEL` with `-`/`+`, `NOTE` with a `PREVIEW` key (a note
+`low`/`high` `-`/`+` steppers and an `AUTO` per edge, `ROOT` with `-`/`+` and `DETECT`, `LEVEL` with `-`/`+`, `NOTE` with a `PREVIEW` key (a note
 name or MIDI number played through the draft while `PREVIEW` or Enter is held), the selected zone's drawn wave with four
 handles, the handle keys `START` `END` `SUS START` `SUS END` and a `TIME` field in seconds, and `-` `+` `SNAP` `LOOP`
 `RESET` `MASH` `NORM STD` `NORM MAX` `CLOSE` (which discards the draft). Every document edit is a draft until `SAVE`; the normalise

@@ -418,6 +418,11 @@ The edit card is the one place a patch of yours changes:
   range.
 - `ROOT` `-`/`+` moves the selected zone's root a semitone (keeping the measured cents) and re-lays the auto map from the
   roots while keeping the split overrides; `LEVEL` `-`/`+` steps its level by five percent between 0 and 100%.
+- `DETECT` sits beside `ROOT -`/`ROOT +` and re-measures the selected zone's root from its current playback region — the
+  trimmed `start..end` region, not the whole file — setting the draft's root and re-laying the key ranges. Nothing is
+  written until `SAVE`, and `CANCEL` discards it like any other draft edit. If the region has no pitch, the root is left
+  unchanged and the status line says `no pitch found in ZONE N; root unchanged`; a hit reports
+  `detected ZONE N root <note> <hz> Hz`.
 - The drawn wave below is the selected zone's **whole recording**, drawn as a shape, not a picture. Four handles mark the
   region's **start**, **end**, **sustain start** and **sustain end**; the keys below it — `START`, `END`, `SUS START`,
   `SUS END` — select one (the selected key is lit), so an overlapping sustain handle can be picked without guessing. Drag

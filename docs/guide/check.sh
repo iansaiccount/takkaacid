@@ -1748,4 +1748,15 @@ for page in src/26-the-sampler.md src/27-the-poly-sampler.md src/28-the-fm-machi
   grep -qF '`FORCE NOW`' "$page" || { echo "$page omits FORCE NOW"; exit 1; }
 done
 
+# Phase 76: the sampler edit card's ROOT row has a DETECT key beside ROOT -/+ that re-measures the selected zone's root
+# from its current playback region, setting the draft and leaving the root unchanged with a notice when no pitch is
+# found. Positive pins read the flattened book; the gone guard keeps the old whole-file-only wording out.
+for detect in '`DETECT` sits beside `ROOT -`/`ROOT +`' \
+              'current playback region' \
+              'no pitch found in ZONE N; root unchanged' \
+              'detected ZONE N root <note> <hz> Hz' \
+              'click `DETECT`'; do
+  grep -qF -- "$detect" "$flat" || { echo "the guide never says: $detect"; exit 1; }
+done
+
 echo "guide: ok"
