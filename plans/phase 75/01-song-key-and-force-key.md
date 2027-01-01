@@ -624,6 +624,12 @@ pub fn key_display_rect(top: Rect) -> Rect;
     no template additions; state key picker itself is face-only.
   - Page-by-page: update sampler/poly/ceazy/corgy/chopper/RANDOM/roll descriptions and `20-reference.md` control
     tables where SCALE/RANDOM/top-band/roll are listed; ensure CHOPPER and DRUMS pages say there is no KEY there.
+  - **Non-musician harmonic workflow:** `10-performance-row.md` carries a prominent, plain-language section
+    "Harmonic tracks without music theory" (cross-referenced from `04-the-face.md`) walking through: choose a `KEY`
+    (C Major = bright, A Minor = dark) left of BPM; turn `KEY` on in RANDOM; press `POLY` `NOW` or `REPEAT RANDOM`
+    to generate in-key chord progressions/notes; use `FORCE NOW` to snap an existing pattern; see in-key notes
+    highlighted in the roll; turn `KEY` off to return to the scale picker. State that drums/CHOPPER are unaffected.
+    Add pinned facts for this section to `check.sh`.
   - Add pinned facts to `check.sh` (e.g. top band KEY picker, 24 Major/Minor keys, FORCE NOW replacement, roll
     highlight, KEY before POLY/MONO) and remove any pinned fact the new face contradicts.
 
@@ -674,7 +680,7 @@ pub fn key_display_rect(top: Rect) -> Rect;
 
 ## Progress
 
-- [ ] Task 1 — not started
+- [x] Task 1 — complete (commits 269f1d77..a5967797, review clean; minor notes recorded)
 - [ ] Task 2 — not started
 - [ ] Task 3 — not started
 - [ ] Task 4 — not started

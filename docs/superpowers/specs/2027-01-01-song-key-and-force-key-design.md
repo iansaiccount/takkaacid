@@ -183,6 +183,9 @@ in-key rows.
   `docs/guide/check.sh`. Retake or add pictures whose visible faces changed (top strip + RANDOM
   box; a key set with FORCE NOW visible; roll in-key highlight) and update
   `docs/guide/src/img/README.md` with the exact state/command rows.
+- Document an easy non-musician harmonic workflow: a prominent "Harmonic tracks without music theory"
+  section in `10-performance-row.md` (cross-linked from `04-the-face.md`) explaining KEY selection, KEY on,
+  POLY NOW / REPEAT RANDOM, FORCE NOW, roll highlighting, and turning KEY off; drums/CHOPPER unaffected.
 
 ## Tests
 
