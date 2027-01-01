@@ -1463,16 +1463,33 @@ fn the_root_detect_label_fits_its_key_at_every_scale() {
             "DETECT at {detect:?} fits its key {:?} at {factor}x",
             edit.root_detect
         );
-        let root = painted
+        let (root, root_text) = painted
             .iter()
             .find(|(_, text)| text.contains("ROOT "))
-            .map(|(rect, _)| *rect)
+            .map(|(rect, text)| (*rect, text.as_str()))
             .unwrap_or_else(|| panic!("ROOT is painted at {factor}x: {painted:?}"));
         assert!(
             edit.root_value.contains_rect(root),
             "ROOT at {root:?} fits its cell {:?} at {factor}x",
             edit.root_value
         );
+        assert!(
+            root_text.contains("ROOT A3 220 Hz") && !root_text.contains('…'),
+            "ROOT readout is complete at {factor}x: {root_text:?}"
+        );
+        for other in [
+            edit.root_value,
+            edit.root_minus,
+            edit.root_plus,
+            edit.level_value,
+            edit.level_minus,
+            edit.level_plus,
+        ] {
+            assert!(
+                !edit.root_detect.intersects(other),
+                "DETECT overlaps {other:?} at {factor}x"
+            );
+        }
     }
 }
 

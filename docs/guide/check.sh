@@ -1750,7 +1750,7 @@ done
 
 # Phase 76: the sampler edit card's ROOT row has a DETECT key beside ROOT -/+ that re-measures the selected zone's root
 # from its current playback region, setting the draft and leaving the root unchanged with a notice when no pitch is
-# found. Positive pins read the flattened book; the gone guard keeps the old whole-file-only wording out.
+# found. Positive pins read the flattened book.
 for detect in '`DETECT` sits beside `ROOT -`/`ROOT +`' \
               'current playback region' \
               'no pitch found in ZONE N; root unchanged' \
