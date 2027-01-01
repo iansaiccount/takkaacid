@@ -689,4 +689,4 @@ pub fn key_display_rect(top: Rect) -> Rect;
 - [x] Task 6 — complete (commit 1c21dfc7, gates green; RANDOM box KEY/FORCE NOW layout, drawing, dynamic tips and live tests; learn_highlight_live outline count updated for KEY)
 - [x] Task 7 — complete (commits 7ad0921a..fbf62fc9, review clean; minor notes recorded)
 - [x] Task 8 — complete (commits 9c17802e..fdc06414, review clean after fix round 1; minor notes recorded)
-- [ ] Task 9 — final fix wave applied: Important 1 (`Pattern::mapped_pitches` leaves canonical trailing rests above `len()`) and Minors 1-7 (FORCE NOW doc wording + D-major dirty tests, `snap_note` edge snap, `Control` tips consolidated, locked-chain mapped press/release live test, img README picture drive, disabled KEY cursor, unified `force_now_tip`, plan constraint wording); gates green (`nextest` 3528 passed/1 skipped, `clippy` clean, `fmt` clean, `docs/guide/check.sh` ok); awaiting scoped re-review
+- [x] Task 9 — complete (final review clean after fix wave 9b14dd92 + scoped re-review; full gates green: nextest 3528 passed / 1 skipped, clippy clean, fmt clean, guide check ok; no app/Xvfb left running)
