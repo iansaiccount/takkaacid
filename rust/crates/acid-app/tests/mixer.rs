@@ -4890,3 +4890,31 @@ fn a_published_preview_loops_into_the_output_until_cleared() {
         "clearing the preview silences the bus"
     );
 }
+
+#[test]
+fn changing_a_devices_kind_rebuilds_its_machine_for_the_new_kind() {
+    let mut rack = rack_of(1);
+    rack.set_transport(Transport::Playing);
+    let mut mixer = Mixer::new(48_000.0, MAX_BLOCK, rack.bus(), false);
+    let mut out = vec![0.0; 4_096];
+    for _ in 0..4 {
+        monaural(&mut mixer, &mut out);
+    }
+    let built = mixer.rebuilds();
+    assert_eq!(mixer.slots(), 1);
+
+    // Acid -> Junior: a code-patched machine with the starter phrase converted to notes.
+    rack.change_kind(0, DeviceKind::Junior).expect("one device");
+    let mut heard = vec![0.0; 8_192];
+    monaural(&mut mixer, &mut heard);
+    assert_eq!(mixer.slots(), 1);
+    assert_eq!(
+        mixer.rebuilds(),
+        built + 1,
+        "the new kind's machine replaces the old engine"
+    );
+    assert!(
+        heard.iter().any(|sample| sample.abs() > 0.005),
+        "the new machine renders after the change"
+    );
+}

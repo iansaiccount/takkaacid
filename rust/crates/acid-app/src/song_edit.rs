@@ -62,6 +62,12 @@ impl SongEdit {
         self.undo.len()
     }
 
+    /// Drop the undo history, so no snapshot can restore state from before a change that invalidated it (a kind change
+    /// turns patterns into another language; restoring one would put them back in the old kind's shape).
+    pub fn clear_history(&mut self) {
+        self.undo.clear();
+    }
+
     pub fn active(&self) -> Option<&BarEdit> {
         self.session.as_ref()
     }

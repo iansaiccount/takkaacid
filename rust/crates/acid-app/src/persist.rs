@@ -2146,18 +2146,75 @@ pub fn saved_device_from(device: &Device) -> SavedDevice {
 
 /// The optional amp-envelope block: only the machines whose faces carry one write it.
 fn saved_amp_env(shared: &SharedState) -> Option<SavedAmpEnv> {
-    match shared.kind {
-        DeviceKind::Sampler
-        | DeviceKind::PolySampler
-        | DeviceKind::Fm
-        | DeviceKind::Junior
-        | DeviceKind::Texzy
-        | DeviceKind::Ceazy
-        | DeviceKind::Corgy
-        | DeviceKind::RePlayer
-        | DeviceKind::Chopper => Some(SavedAmpEnv::from_settings(shared.amp_env())),
-        DeviceKind::Acid | DeviceKind::Drums => None,
+    if shared.kind.has_amp_env() {
+        Some(SavedAmpEnv::from_settings(shared.amp_env()))
+    } else {
+        None
     }
+}
+
+/// Normalise a captured device document for a kind change from `from` to `to`.
+///
+/// Identity (number, name, scheme, inputs), mix, mute, shuffle, random settings, the bank and the current selection
+/// travel unchanged. The sound state both kinds share travels: the seven tone dials only when both kinds have a tone
+/// stage, both LFOs only when both kinds have LFOs, the amp envelope only when both kinds have one, and the sampler's
+/// patch, zone, stretch and quality only when both kinds have patches. The old kind's own halves are reset to their
+/// document defaults so changing back can never resurrect them.
+///
+/// The LFO array lives in three saved halves: `apply_sampler` always pours `sampler.lfos`, and the RE-PLAYER and
+/// CHOPPER halves overwrite the LFOs from their own copies, so a carried array is placed in whichever half the target
+/// kind reads.
+///
+pub fn change_saved_kind(mut saved: SavedDevice, from: DeviceKind, to: DeviceKind) -> SavedDevice {
+    saved.kind = to.name().to_string();
+
+    // The seven tone dials travel only between two kinds with a tone stage; the volume is the machine's fader and
+    // always travels.
+    let volume = saved.knobs.volume;
+    if !(from.has_tone_stage() && to.has_tone_stage()) {
+        saved.knobs = Knobs::default();
+    }
+    saved.knobs.volume = volume;
+
+    let carried_lfos = (from.has_lfos() && to.has_lfos()).then_some(saved.sampler.lfos);
+
+    // The sampler half: patch, zone, stretch and quality belong to the two pitched sampler kinds; the LFOs are set below.
+    if !(from.has_patch() && to.has_patch()) {
+        saved.sampler.patch = None;
+        saved.sampler.zone = 0;
+        saved.sampler.stretch = crate::state::DEFAULT_STRETCH;
+        saved.sampler.stretch_live = crate::state::DEFAULT_SAMPLE_LIVE;
+    }
+
+    if !(from.has_amp_env() && to.has_amp_env()) {
+        saved.amp_env = None;
+    }
+
+    // Reset the old kind's own halves to their document defaults.
+    saved.kit = None;
+    saved.fm = SavedFm::default();
+    saved.junior = SavedJunior::default();
+    saved.texzy = SavedTexzy::default();
+    saved.ceazy = SavedCeazy::default();
+    saved.corgy = SavedCorgy::default();
+    saved.replayer = SavedRePlayer::default();
+    saved.chopper = SavedChopper::default();
+    if matches!(from, DeviceKind::Chopper) || matches!(to, DeviceKind::Chopper) {
+        saved.repeat_random = SavedRepeatRandom::default();
+    }
+
+    match carried_lfos {
+        Some(lfos) => {
+            saved.sampler.lfos = lfos;
+            saved.replayer.lfos = lfos;
+            saved.chopper.lfos = lfos;
+        }
+        None => {
+            saved.sampler.lfos = std::array::from_fn(|_| SavedLfo::default());
+        }
+    }
+
+    saved
 }
 
 /// A sampler's own half, read off the atomics the audio thread reads.
@@ -2619,7 +2676,7 @@ fn apply_sampler(saved: &SavedSampler, shared: &SharedState) {
 /// A pattern is edited **into `SharedState`** — that is where the audio thread reads it — and the bank only learns about an edit
 /// when the pattern moves, when one is pasted, or when one is loaded. A save therefore has to merge, or it writes the copy from
 /// before the player's last keystroke. One function, because a one-device document and a rack must not answer this differently.
-fn bank_with_live_pattern(bank: &PatternBank, shared: &SharedState) -> PatternBank {
+pub(crate) fn bank_with_live_pattern(bank: &PatternBank, shared: &SharedState) -> PatternBank {
     let mut bank = bank.clone();
     let current = bank.current();
     bank.replace(current, *shared.pattern());

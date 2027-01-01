@@ -12,6 +12,7 @@ use acid_core::timing::clamp_bpm;
 use arc_swap::ArcSwap;
 
 use acid_core::bank::PatternBank;
+use acid_core::pattern::Pattern;
 
 use crate::effects::EffectKind;
 use crate::midi::performance::{
@@ -61,14 +62,53 @@ pub enum DeviceKind {
     Corgy,
 }
 
-/// Which kind of roll a face's RANDOM box writes, which its hover help names.
+/// Which pattern language a kind reads: the one partition behind the RANDOM box, the hover help and a kind change's
+/// transfer rule.
+///
+/// Written out in `DeviceKind::pattern_language`, so a kind added to the catalogue must say which language it speaks.
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
-pub enum RollFace {
+pub enum PatternLanguage {
+    /// The 303's step line, and the sampler's step face.
     Steps,
+    /// The roll synths' note table: chords, lead lines and notes carried over from steps.
+    Notes,
+    /// The CHOPPER's slice triggers, stored as notes naming a slice.
     Slices,
-    Chords,
-    /// The drum machine's hit roll: each step's sixteen voice bits at `DENSITY`, or a mapping reshuffle under `SWAP`.
+    /// The drum machine's hit masks: each step's sixteen voice bits.
     Hits,
+}
+
+/// How a pattern in one kind's language transfers to another kind.
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub enum PatternTransfer {
+    /// Same language: the pattern is carried verbatim.
+    Keep,
+    /// `Steps` to `Notes`: the step line becomes notes and the step half is kept.
+    FromSteps,
+    /// Incompatible: a non-empty pattern is cleared to an empty bar of its grid.
+    Clear,
+}
+
+/// What one pattern became in a kind change.
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub struct TransferredPattern {
+    pub pattern: Pattern,
+    pub converted: bool,
+    pub lost: bool,
+}
+
+/// What a kind change took: how many patterns were cleared and how many converted.
+#[derive(Copy, Clone, PartialEq, Eq, Debug, Default)]
+pub struct KindChange {
+    pub lost: usize,
+    pub converted: usize,
+}
+
+/// The rack refused to change a device's kind.
+#[derive(Copy, Clone, PartialEq, Eq, Debug)]
+pub enum ChangeKindError {
+    /// There is no device at that index.
+    NoSuchDevice,
 }
 
 impl DeviceKind {
@@ -254,29 +294,82 @@ impl DeviceKind {
         }
     }
 
-    /// What kind of roll this kind's RANDOM box writes: the one mapping that decides `random_chords`, the randomiser
-    /// `NOW` and `REPEAT RANDOM` call, and the RANDOM box's hover words. Written out in full so a new kind must answer.
-    pub fn roll_face(self) -> RollFace {
+    /// Which pattern language this kind reads: the one mapping that decides `random_chords`, the randomiser `NOW` and
+    /// `REPEAT RANDOM` call, the RANDOM box's hover words and a kind change's transfer rule. Written out in full so a
+    /// new kind must answer.
+    pub fn pattern_language(self) -> PatternLanguage {
         match self {
-            DeviceKind::Acid | DeviceKind::Sampler => RollFace::Steps,
-            DeviceKind::Chopper => RollFace::Slices,
+            DeviceKind::Acid | DeviceKind::Sampler => PatternLanguage::Steps,
+            DeviceKind::Chopper => PatternLanguage::Slices,
             DeviceKind::PolySampler
             | DeviceKind::Fm
             | DeviceKind::Junior
             | DeviceKind::Texzy
             | DeviceKind::RePlayer
             | DeviceKind::Ceazy
-            | DeviceKind::Corgy => RollFace::Chords,
-            DeviceKind::Drums => RollFace::Hits,
+            | DeviceKind::Corgy => PatternLanguage::Notes,
+            DeviceKind::Drums => PatternLanguage::Hits,
         }
     }
 
     /// Whether this kind's roll is a chord progression (`NOW` and `REPEAT RANDOM`), which is also the set of kinds that
-    /// offer the `MONO`/`POLY` mode key. Derived from [`DeviceKind::roll_face`], so the two cannot drift.
+    /// offer the `MONO`/`POLY` mode key. Derived from [`DeviceKind::pattern_language`], so the two cannot drift.
     pub fn random_chords(self) -> bool {
-        match self.roll_face() {
-            RollFace::Chords => true,
-            RollFace::Steps | RollFace::Slices | RollFace::Hits => false,
+        match self.pattern_language() {
+            PatternLanguage::Notes => true,
+            PatternLanguage::Steps | PatternLanguage::Slices | PatternLanguage::Hits => false,
+        }
+    }
+
+    /// Whether this kind's face and machine carry the ADSR amp envelope. Written out for the reason
+    /// [`DeviceKind::has_kit`] is: a kind added here must say whether it has the envelope, so a kind change knows
+    /// whether to carry it and `saved_amp_env` knows whether to write it.
+    pub fn has_amp_env(self) -> bool {
+        match self {
+            DeviceKind::Sampler
+            | DeviceKind::PolySampler
+            | DeviceKind::Fm
+            | DeviceKind::Junior
+            | DeviceKind::Texzy
+            | DeviceKind::Ceazy
+            | DeviceKind::Corgy
+            | DeviceKind::RePlayer
+            | DeviceKind::Chopper => true,
+            DeviceKind::Acid | DeviceKind::Drums => false,
+        }
+    }
+
+    /// How a pattern in this kind's language transfers to a kind of `to`'s language: `Keep` for equal languages,
+    /// `FromSteps` for `Steps` to `Notes`, `Clear` for every other differing pair. Written out over all sixteen
+    /// language pairs so a fifth language must answer here.
+    pub fn pattern_transfer(self, to: DeviceKind) -> PatternTransfer {
+        match (self.pattern_language(), to.pattern_language()) {
+            (PatternLanguage::Steps, PatternLanguage::Steps)
+            | (PatternLanguage::Notes, PatternLanguage::Notes)
+            | (PatternLanguage::Slices, PatternLanguage::Slices)
+            | (PatternLanguage::Hits, PatternLanguage::Hits) => PatternTransfer::Keep,
+            (PatternLanguage::Steps, PatternLanguage::Notes) => PatternTransfer::FromSteps,
+            (PatternLanguage::Steps, PatternLanguage::Slices)
+            | (PatternLanguage::Steps, PatternLanguage::Hits)
+            | (PatternLanguage::Notes, PatternLanguage::Steps)
+            | (PatternLanguage::Notes, PatternLanguage::Slices)
+            | (PatternLanguage::Notes, PatternLanguage::Hits)
+            | (PatternLanguage::Slices, PatternLanguage::Steps)
+            | (PatternLanguage::Slices, PatternLanguage::Notes)
+            | (PatternLanguage::Slices, PatternLanguage::Hits)
+            | (PatternLanguage::Hits, PatternLanguage::Steps)
+            | (PatternLanguage::Hits, PatternLanguage::Notes)
+            | (PatternLanguage::Hits, PatternLanguage::Slices) => PatternTransfer::Clear,
+        }
+    }
+
+    /// Whether `pattern` has any content in this kind's pattern language: an `on` step anywhere in the steps table
+    /// (held steps included), a live note, or a hit bit.
+    pub fn pattern_has_content(self, pattern: &Pattern) -> bool {
+        match self.pattern_language() {
+            PatternLanguage::Steps => pattern.steps.iter().any(|step| step.on),
+            PatternLanguage::Notes | PatternLanguage::Slices => pattern.note_count() > 0,
+            PatternLanguage::Hits => pattern.steps.iter().any(|step| step.hits != 0),
         }
     }
 
@@ -485,6 +578,68 @@ impl Scheme {
             Scheme::EdmLaser => "EDM LASER",
             Scheme::RetroCassette => "RETRO CASSETTE",
         }
+    }
+}
+
+/// What `pattern` becomes changing from kind `from` to kind `to`.
+///
+/// A source-language-empty pattern transfers as `Pattern::empty_in(grid)` for every target, so stale data in the other
+/// language half cannot surface on the new kind. `FromSteps` runs `Pattern::notes_from_steps()` and keeps the step half
+/// verbatim; `Clear` turns a non-empty pattern into `Pattern::empty_in(grid)` and marks it lost.
+pub fn transfer_pattern(pattern: Pattern, from: DeviceKind, to: DeviceKind) -> TransferredPattern {
+    let grid = pattern.grid;
+    if !from.pattern_has_content(&pattern) {
+        return TransferredPattern {
+            pattern: Pattern::empty_in(grid),
+            converted: false,
+            lost: false,
+        };
+    }
+    match from.pattern_transfer(to) {
+        PatternTransfer::Keep => TransferredPattern {
+            pattern,
+            converted: false,
+            lost: false,
+        },
+        PatternTransfer::FromSteps => TransferredPattern {
+            pattern: pattern.notes_from_steps(),
+            converted: true,
+            lost: false,
+        },
+        PatternTransfer::Clear => TransferredPattern {
+            pattern: Pattern::empty_in(grid),
+            converted: false,
+            lost: true,
+        },
+    }
+}
+
+/// How many patterns in `bank` hold content in `kind`'s pattern language.
+pub fn nonempty_patterns(bank: &PatternBank, kind: DeviceKind) -> usize {
+    let slots = bank.pattern_count().min(acid_core::bank::TOTAL_PATTERNS);
+    (0..slots)
+        .filter(|slot| kind.pattern_has_content(bank.get(*slot)))
+        .count()
+}
+
+/// The status-line words for a finished kind change: `changed <name> to <KIND>`, then the cleared and converted
+/// counts when either is non-zero, singular for one.
+pub fn kind_change_notice(name: &str, kind: DeviceKind, change: KindChange) -> String {
+    let mut notice = format!("changed {name} to {}", kind.name());
+    if change.lost > 0 {
+        notice.push_str(&format!("; {} cleared", pattern_phrase(change.lost)));
+    }
+    if change.converted > 0 {
+        notice.push_str(&format!("; {} converted", pattern_phrase(change.converted)));
+    }
+    notice
+}
+
+fn pattern_phrase(count: usize) -> String {
+    if count == 1 {
+        "1 pattern".to_string()
+    } else {
+        format!("{count} patterns")
     }
 }
 
@@ -1578,6 +1733,100 @@ impl Rack {
         true
     }
 
+    /// How many patterns this device holds content in: its bank's non-empty slots (with the live current-slot pattern
+    /// merged, the way `saved_device_from` captures it) plus this device's owned song clips, all in the kind's own
+    /// pattern language.
+    pub fn pattern_content_count(&self, index: usize) -> usize {
+        let Some(device) = self.devices.get(index) else {
+            return 0;
+        };
+        let kind = device.kind();
+        let bank = crate::persist::bank_with_live_pattern(&device.bank, &device.state);
+        let bank_count = nonempty_patterns(&bank, kind);
+        let clip_count = self
+            .arrangement
+            .track(device.number)
+            .map(|track| {
+                track
+                    .clips
+                    .iter()
+                    .filter(|clip| kind.pattern_has_content(&clip.pattern))
+                    .count()
+            })
+            .unwrap_or(0);
+        bank_count + clip_count
+    }
+
+    /// Change the kind of the device at `index` in place, keeping its number, name, scheme, inputs, mix, mute, solo
+    /// membership, bank selection and the sound state both kinds share.
+    ///
+    /// The bank and this device's owned song clips follow the pattern-language rule: same language is carried
+    /// verbatim, `Steps` to `Notes` converts through `Pattern::notes_from_steps`, source-language-empty patterns
+    /// become `Pattern::empty_in(grid)`, and any other non-empty pattern is cleared and counted as lost. Clip and
+    /// owned-clip envelopes are dropped for cleared slots. The slot is rebuilt through `SavedDevice` so the bus holds a
+    /// fresh `SharedState` of the new kind, which is how the mixer rebuilds its machine. Same kind is a no-op.
+    pub fn change_kind(
+        &mut self,
+        index: usize,
+        to: DeviceKind,
+    ) -> Result<KindChange, ChangeKindError> {
+        let Some(device) = self.devices.get(index) else {
+            return Err(ChangeKindError::NoSuchDevice);
+        };
+        let from = device.kind();
+        if from == to {
+            return Ok(KindChange::default());
+        }
+        let number = device.number;
+        let was_soloed = device.state.is_soloed();
+        let mut saved = crate::persist::saved_device_from(device);
+        let mut change = KindChange::default();
+        let slots = saved
+            .bank
+            .pattern_count()
+            .min(acid_core::bank::TOTAL_PATTERNS);
+        for slot in 0..slots {
+            let transferred = transfer_pattern(*saved.bank.get(slot), from, to);
+            if transferred.converted {
+                change.converted += 1;
+            }
+            if transferred.lost {
+                change.lost += 1;
+            }
+            saved.bank.replace(slot, transferred.pattern);
+            if transferred.lost {
+                saved
+                    .clip_automation
+                    .retain(|entry| usize::from(entry.slot) != slot);
+            }
+        }
+        if let Some(track) = self.arrangement.track_mut(number) {
+            for clip in &mut track.clips {
+                let transferred = transfer_pattern(clip.pattern, from, to);
+                if transferred.converted {
+                    change.converted += 1;
+                }
+                if transferred.lost {
+                    change.lost += 1;
+                    clip.envelopes.clear();
+                }
+                clip.pattern = transferred.pattern;
+            }
+        }
+        let saved = crate::persist::change_saved_kind(saved, from, to);
+        let mut rebuilt = Self::device_from_saved(&saved, &self.tempo_bpm, &self.song_runtime);
+        rebuilt.number = number;
+        if was_soloed {
+            rebuilt.state.set_solo(true, true);
+        }
+        self.devices[index] = rebuilt;
+        self.sync_transport();
+        self.sync_solo();
+        self.publish_clip_envelopes();
+        self.publish();
+        Ok(change)
+    }
+
     /// Give a device a name of its own, and answer the name it landed on.
     ///
     /// It never fails: a blank falls back to the device's default name, and a name another device already holds is suffixed
@@ -2120,6 +2369,184 @@ mod tests {
             PerformanceTarget::JuniorChorus {
                 device: DeviceScope::Device(3),
             }
+        );
+    }
+
+    #[test]
+    fn the_pattern_languages_cover_every_kind_pair() {
+        for from in DeviceKind::ALL {
+            for to in DeviceKind::ALL {
+                let expected = if from.pattern_language() == to.pattern_language() {
+                    PatternTransfer::Keep
+                } else if from.pattern_language() == PatternLanguage::Steps
+                    && to.pattern_language() == PatternLanguage::Notes
+                {
+                    PatternTransfer::FromSteps
+                } else {
+                    PatternTransfer::Clear
+                };
+                assert_eq!(from.pattern_transfer(to), expected, "{from:?} -> {to:?}");
+            }
+        }
+        // Representatives of every rule, so the matrix above cannot be satisfied by one wrong mapping.
+        assert_eq!(
+            DeviceKind::Acid.pattern_transfer(DeviceKind::Sampler),
+            PatternTransfer::Keep
+        );
+        assert_eq!(
+            DeviceKind::Fm.pattern_transfer(DeviceKind::Corgy),
+            PatternTransfer::Keep
+        );
+        assert_eq!(
+            DeviceKind::Acid.pattern_transfer(DeviceKind::Fm),
+            PatternTransfer::FromSteps
+        );
+        assert_eq!(
+            DeviceKind::Drums.pattern_transfer(DeviceKind::Acid),
+            PatternTransfer::Clear
+        );
+        assert_eq!(
+            DeviceKind::Fm.pattern_transfer(DeviceKind::Acid),
+            PatternTransfer::Clear
+        );
+        assert_eq!(
+            DeviceKind::Chopper.pattern_transfer(DeviceKind::Drums),
+            PatternTransfer::Clear
+        );
+    }
+
+    #[test]
+    fn transferring_a_pattern_keeps_or_converts_or_clears_it() {
+        use acid_core::drums::Drum;
+        use acid_core::pattern::{Grid, Note};
+        use acid_core::pitch::Pitch;
+
+        let mut step = Pattern::empty_in(Grid::Sixteenth);
+        step.steps[0] = acid_core::pattern::Step::note(Pitch::A, 1);
+        step.steps[4] = acid_core::pattern::Step::note(Pitch::C, 2);
+
+        // Keep: same language, verbatim, no count.
+        let kept = transfer_pattern(step, DeviceKind::Acid, DeviceKind::Sampler);
+        assert_eq!(kept.pattern, step);
+        assert!(!kept.converted);
+        assert!(!kept.lost);
+
+        // FromSteps: the notes are `notes_from_steps`, the step half and grid stay verbatim.
+        let converted = transfer_pattern(step, DeviceKind::Acid, DeviceKind::Fm);
+        assert!(converted.converted);
+        assert!(!converted.lost);
+        assert_eq!(converted.pattern.grid, step.grid);
+        assert_eq!(converted.pattern.notes, step.notes_from_steps().notes);
+        assert_eq!(converted.pattern.note_count(), 2);
+        assert_eq!(converted.pattern.steps, step.steps);
+
+        // Clear: a non-empty pattern in an incompatible language becomes empty_in(grid) and is lost.
+        let mut noted = Pattern::empty_in(Grid::ThirtySecond);
+        noted
+            .add_note(Note::new(Pitch::D, 0, 100, false, 2, 4))
+            .expect("room for one note");
+        let cleared = transfer_pattern(noted, DeviceKind::Fm, DeviceKind::Acid);
+        assert!(cleared.lost);
+        assert!(!cleared.converted);
+        assert_eq!(cleared.pattern, Pattern::empty_in(Grid::ThirtySecond));
+
+        // A hit pattern is content in Hits and is cleared into a step language.
+        let mut hits = Pattern::empty_in(Grid::Sixteenth);
+        hits.steps[0].hit(Drum::Kick, false);
+        assert!(DeviceKind::Drums.pattern_has_content(&hits));
+        let cleared_hits = transfer_pattern(hits, DeviceKind::Drums, DeviceKind::Acid);
+        assert!(cleared_hits.lost);
+        assert_eq!(cleared_hits.pattern, Pattern::empty_in(Grid::Sixteenth));
+        let kept_hits = transfer_pattern(hits, DeviceKind::Drums, DeviceKind::Drums);
+        assert_eq!(kept_hits.pattern, hits);
+        assert!(!kept_hits.lost);
+
+        // Source-language-empty patterns empty in their grid even when the other half is stale, and never count.
+        let mut stale_notes = Pattern::empty_in(Grid::Sixteenth);
+        stale_notes
+            .add_note(Note::new(Pitch::C, 0, 100, false, 0, 1))
+            .expect("room for one note");
+        let dropped = transfer_pattern(stale_notes, DeviceKind::Acid, DeviceKind::Acid);
+        assert_eq!(dropped.pattern, Pattern::empty_in(Grid::Sixteenth));
+        assert!(!dropped.converted && !dropped.lost);
+        let dropped_from_notes = transfer_pattern(step, DeviceKind::Fm, DeviceKind::Corgy);
+        assert_eq!(
+            dropped_from_notes.pattern,
+            Pattern::empty_in(Grid::Sixteenth)
+        );
+        assert!(!dropped_from_notes.converted && !dropped_from_notes.lost);
+
+        // Held steps beyond the bar are content: they keep, and Clear marks them lost.
+        let mut held = Pattern::empty_in(Grid::Sixteenth);
+        held.steps[20].on = true;
+        assert!(DeviceKind::Acid.pattern_has_content(&held));
+        let held_kept = transfer_pattern(held, DeviceKind::Acid, DeviceKind::Sampler);
+        assert_eq!(held_kept.pattern, held);
+        assert!(!held_kept.lost);
+        let held_cleared = transfer_pattern(held, DeviceKind::Acid, DeviceKind::Drums);
+        assert!(held_cleared.lost);
+        assert_eq!(held_cleared.pattern, Pattern::empty_in(Grid::Sixteenth));
+
+        // Every kind pair carries an empty pattern as empty_in(grid), with its grid kept.
+        let empty = Pattern::empty_in(Grid::EighthTriplet);
+        for from in DeviceKind::ALL {
+            for to in DeviceKind::ALL {
+                let transferred = transfer_pattern(empty, from, to);
+                assert_eq!(transferred.pattern, Pattern::empty_in(Grid::EighthTriplet));
+                assert!(!transferred.converted && !transferred.lost);
+            }
+        }
+    }
+
+    #[test]
+    fn kind_change_notice_wordings_are_exact() {
+        assert_eq!(
+            kind_change_notice("ACID 1", DeviceKind::Sampler, KindChange::default()),
+            "changed ACID 1 to SAMPLER"
+        );
+        assert_eq!(
+            kind_change_notice(
+                "ACID 1",
+                DeviceKind::Drums,
+                KindChange {
+                    lost: 1,
+                    converted: 0
+                }
+            ),
+            "changed ACID 1 to DRUMS; 1 pattern cleared"
+        );
+        assert_eq!(
+            kind_change_notice(
+                "ACID 1",
+                DeviceKind::Drums,
+                KindChange {
+                    lost: 2,
+                    converted: 0
+                }
+            ),
+            "changed ACID 1 to DRUMS; 2 patterns cleared"
+        );
+        assert_eq!(
+            kind_change_notice(
+                "ACID 1",
+                DeviceKind::Fm,
+                KindChange {
+                    lost: 0,
+                    converted: 1
+                }
+            ),
+            "changed ACID 1 to FM; 1 pattern converted"
+        );
+        assert_eq!(
+            kind_change_notice(
+                "ACID 1",
+                DeviceKind::Drums,
+                KindChange {
+                    lost: 2,
+                    converted: 3
+                }
+            ),
+            "changed ACID 1 to DRUMS; 2 patterns cleared; 3 patterns converted"
         );
     }
 }

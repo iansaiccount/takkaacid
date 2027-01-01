@@ -526,3 +526,33 @@ fn deleting_a_lane_keeps_the_selection_in_range_after_undo() {
         panel.timeline_view.selected_lane < rack.arrangement().track(1).unwrap().automation.len()
     );
 }
+
+#[test]
+fn clear_history_drops_every_undo_snapshot_and_leaves_the_arrangement_alone() {
+    let mut rack = rack();
+    let mut panel = PanelState::default();
+    let mut edit = SongEdit::new();
+    assert!(edit.apply_clip(
+        &mut rack,
+        &mut panel,
+        &timeline::Request::Place { device: 1, bar: 0 }
+    ));
+    assert!(edit.apply_clip(
+        &mut rack,
+        &mut panel,
+        &timeline::Request::Place { device: 1, bar: 1 }
+    ));
+    assert_eq!(edit.undo_depth(), 2);
+
+    edit.clear_history();
+    assert_eq!(edit.undo_depth(), 0);
+    assert!(
+        !edit.undo(&mut rack, &mut panel),
+        "no snapshot survives to restore old patterns"
+    );
+    assert!(
+        rack.arrangement().placement_at(1, 0).is_some(),
+        "clearing history is not an undo"
+    );
+    assert!(rack.arrangement().placement_at(1, 1).is_some());
+}
