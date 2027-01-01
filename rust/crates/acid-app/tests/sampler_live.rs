@@ -1493,6 +1493,222 @@ fn the_root_detect_label_fits_its_key_at_every_scale() {
     }
 }
 
+/// A duplicate root marks the later zone's row and shows the count when the clean zone is selected, the exact shared
+/// warning when the warned zone is selected, and the count again when selection returns.
+#[test]
+fn the_edit_card_marks_a_shared_root_zone_and_shows_its_warning() {
+    let (mut panel, shared) = a_edit_panel(
+        "DUP",
+        vec![
+            a_tone_zone(220.0, 0, 127, 1.0),
+            a_tone_zone(220.0, 0, 127, 1.0),
+        ],
+    );
+    let ctx = Context::default();
+    let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let text = painted_text(&frame);
+    assert!(
+        text.iter().any(|line| line.starts_with("ZONE 1")),
+        "the clean first zone row has no marker: {text:?}"
+    );
+    assert!(
+        text.iter().any(|line| line.starts_with("! ZONE 2")),
+        "the warned second zone row is marked: {text:?}"
+    );
+    assert!(
+        text.iter().any(|line| line == "! 1 ROOT WARNING"),
+        "the clean zone selection shows the warning count: {text:?}"
+    );
+
+    let edit = edit_layout();
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        edit.zone_row(1).expect("the second row fits").center(),
+    );
+    let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let text = painted_text(&frame);
+    assert!(
+        text.iter()
+            .any(|line| line == "! ZONE 2 ROOT A3 SHARED WITH ZONE 1"),
+        "the warned zone shows the exact shared-root detail: {text:?}"
+    );
+
+    click(
+        &ctx,
+        &mut panel,
+        &shared,
+        edit.zone_row(0).expect("the first row fits").center(),
+    );
+    let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let text = painted_text(&frame);
+    assert!(
+        text.iter().any(|line| line == "! 1 ROOT WARNING"),
+        "selecting the clean zone again shows the count: {text:?}"
+    );
+}
+
+/// Two warned zones pluralise the caption count.
+#[test]
+fn the_edit_card_pluralises_multiple_root_warnings() {
+    let (mut panel, shared) = a_edit_panel(
+        "DUP",
+        vec![
+            a_tone_zone(220.0, 0, 127, 1.0),
+            a_tone_zone(220.0, 0, 127, 1.0),
+            a_tone_zone(220.0, 0, 127, 1.0),
+        ],
+    );
+    let ctx = Context::default();
+    let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let text = painted_text(&frame);
+    assert!(
+        text.iter().any(|line| line == "! 2 ROOT WARNINGS"),
+        "two warned zones show the plural count: {text:?}"
+    );
+    assert_eq!(
+        text.iter()
+            .filter(|line| line.starts_with("! ZONE "))
+            .count(),
+        2,
+        "both later duplicate rows carry the marker: {text:?}"
+    );
+}
+
+/// A root outside the keyboard marks its row and shows the exact outside-keyboard warning when selected.
+#[test]
+fn the_edit_card_warns_about_a_root_outside_the_keyboard() {
+    let (mut panel, shared) = a_edit_panel(
+        "OUT",
+        vec![a_tone_zone(
+            acid_core::pitch::midi_to_hz(140.0),
+            0,
+            127,
+            1.0,
+        )],
+    );
+    let ctx = Context::default();
+    let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let text = painted_text(&frame);
+    assert!(
+        text.iter().any(|line| line.starts_with("! ZONE 1")),
+        "the outside-keyboard zone row is marked: {text:?}"
+    );
+    assert!(
+        text.iter()
+            .any(|line| line == "! ZONE 1 ROOT OUTSIDE KEYBOARD"),
+        "the selected zone shows the outside-keyboard warning: {text:?}"
+    );
+}
+
+/// A clean patch paints no warning marker or caption text anywhere.
+#[test]
+fn the_edit_card_paints_no_root_warning_when_the_map_is_clean() {
+    let (mut panel, shared) = a_edit_panel(
+        "CLEAN",
+        vec![
+            a_tone_zone(220.0, 0, 59, 1.0),
+            a_tone_zone(440.0, 60, 127, 1.0),
+        ],
+    );
+    let ctx = Context::default();
+    let frame = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let text = painted_text(&frame);
+    assert!(
+        !text.iter().any(|line| line.contains('!')),
+        "a clean map paints no warning marker: {text:?}"
+    );
+    assert!(
+        !text.iter().any(|line| line.contains("ROOT WARNING")
+            || line.contains("SHARED")
+            || line.contains("OUTSIDE")),
+        "a clean map paints no warning caption: {text:?}"
+    );
+}
+
+/// The marked zone row and the caption warning fit their rects at 0.65x, 1x and 1.6x, and the caption warning stays clear
+/// of the left `ZONES` label.
+#[test]
+fn the_root_warning_text_fits_its_row_and_caption_at_every_scale() {
+    let cases = [
+        (
+            "DUP",
+            vec![
+                a_tone_zone(220.0, 0, 127, 1.0),
+                a_tone_zone(220.0, 0, 127, 1.0),
+            ],
+            1usize,
+            "! ZONE 2 ROOT A3 SHARED WITH ZONE 1",
+        ),
+        (
+            "OUT",
+            vec![a_tone_zone(
+                acid_core::pitch::midi_to_hz(140.0),
+                0,
+                127,
+                1.0,
+            )],
+            0,
+            "! ZONE 1 ROOT OUTSIDE KEYBOARD",
+        ),
+    ];
+    for (name, zones, warned, expected) in cases {
+        for factor in [0.65_f32, 1.0, 1.6] {
+            let window = eframe::egui::Rect::from_min_size(
+                eframe::egui::Pos2::ZERO,
+                acid_app::ui::theme::DESIGN_SIZE * factor,
+            );
+            let l = layout(window);
+            let s = scale(window);
+            let edit = sampler_panel::edit_layout(l.panel, s);
+            let (mut panel, shared) = a_edit_panel(name, zones.clone());
+            shared.set_zone(warned as u8);
+            let ctx = Context::default();
+            let frame = run_frame(&ctx, window, &mut panel, &shared, vec![]);
+            let painted = painted_text_rects(&frame);
+
+            let row = edit.zone_row(warned).expect("the warned row is visible");
+            let (row_rect, _) = painted
+                .iter()
+                .find(|(rect, text)| row.contains_rect(*rect) && text.starts_with("! ZONE "))
+                .unwrap_or_else(|| {
+                    panic!("{name}: the warned row is painted with its marker at {factor}x: {painted:?}")
+                });
+            assert!(
+                row.contains_rect(*row_rect),
+                "{name}: the marked row label fits its row at {factor}x: {row_rect:?} in {row:?}"
+            );
+
+            let (zones_rect, _) = painted
+                .iter()
+                .find(|(rect, text)| edit.zone_caption.contains_rect(*rect) && text == "ZONES")
+                .unwrap_or_else(|| panic!("{name}: ZONES is painted at {factor}x: {painted:?}"));
+            let (warning_rect, warning_text) = painted
+                .iter()
+                .find(|(rect, text)| {
+                    edit.zone_caption.contains_rect(*rect) && text.starts_with("! ")
+                })
+                .unwrap_or_else(|| {
+                    panic!("{name}: the caption warning is painted at {factor}x: {painted:?}")
+                });
+            assert_eq!(
+                warning_text, expected,
+                "{name}: the caption warning is complete at {factor}x"
+            );
+            assert!(
+                edit.zone_caption.contains_rect(*warning_rect),
+                "{name}: the caption warning fits its caption at {factor}x: {warning_rect:?} in {:?}",
+                edit.zone_caption
+            );
+            assert!(
+                !zones_rect.intersects(*warning_rect),
+                "{name}: the caption warning stays clear of ZONES at {factor}x: {zones_rect:?} over {warning_rect:?}"
+            );
+        }
+    }
+}
+
 /// A file chosen in the browser the import row opened lands as a patch through the existing import body.
 #[test]
 fn a_chosen_file_imports_a_new_patch_from_the_browser() {
@@ -3255,7 +3471,7 @@ fn the_zone_list_scrolls_with_the_wheel() {
         "the scrolled window shows the fourth zone: {text:?}"
     );
     assert!(
-        !text.iter().any(|line| line.contains("ZONE 1")),
+        !text.iter().any(|line| line.contains("ZONE 1  ")),
         "the first row scrolled out of the window: {text:?}"
     );
     click(

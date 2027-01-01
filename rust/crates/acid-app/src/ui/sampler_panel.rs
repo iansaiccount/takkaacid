@@ -1493,6 +1493,8 @@ pub fn edit_card(
     } else {
         Some(usize::from(shared.zone()).min(zone_count - 1))
     };
+    let warnings = patch.root_key_warnings();
+    let warning_for = |zone: usize| warnings.iter().find(|entry| entry.zone == zone);
     {
         let edit = state.sampler_edit.as_mut().expect("checked above");
         if let Some(selected) = selected {
@@ -1613,13 +1615,53 @@ pub fn edit_card(
                 p.silkscreen_stroke(s),
                 egui::StrokeKind::Inside,
             );
+            let caption_font = theme::legend(10.0 * s);
+            let zones_label = "ZONES";
+            let zones_width = painter
+                .layout_no_wrap(
+                    zones_label.to_string(),
+                    caption_font.clone(),
+                    p.silkscreen_dim,
+                )
+                .rect
+                .width();
             painter.text(
                 egui::pos2(layout.zone_caption.left(), layout.zone_caption.center().y),
                 egui::Align2::LEFT_CENTER,
-                "ZONES",
-                theme::legend(10.0 * s),
+                zones_label,
+                caption_font.clone(),
                 p.silkscreen_dim,
             );
+            let warning_text = selected
+                .and_then(|zone| {
+                    warning_for(zone).map(|entry| {
+                        format!(
+                            "! {}",
+                            patch_library::root_warning_text(entry.zone, &entry.warning)
+                        )
+                    })
+                })
+                .or_else(|| match warnings.len() {
+                    0 => None,
+                    1 => Some("! 1 ROOT WARNING".to_string()),
+                    count => Some(format!("! {count} ROOT WARNINGS")),
+                });
+            if let Some(warning_text) = warning_text {
+                let gap = 6.0 * s;
+                let width =
+                    (layout.zone_caption.right() - layout.zone_caption.left() - zones_width - gap)
+                        .max(0.0);
+                let fitted = text::fit(painter, &warning_text, caption_font.clone(), width);
+                if !fitted.is_empty() {
+                    painter.text(
+                        egui::pos2(layout.zone_caption.right(), layout.zone_caption.center().y),
+                        egui::Align2::RIGHT_CENTER,
+                        fitted,
+                        caption_font,
+                        p.silkscreen,
+                    );
+                }
+            }
         }
         if zone_count == 0 {
             let painter = ui.painter();
@@ -1661,7 +1703,12 @@ pub fn edit_card(
                     egui::StrokeKind::Inside,
                 );
                 let label = format!(
-                    "ZONE {}  {} - {}  {} {:.0} Hz  {:.0}%",
+                    "{}ZONE {}  {} - {}  {} {:.0} Hz  {:.0}%",
+                    if warning_for(index).is_some() {
+                        "! "
+                    } else {
+                        ""
+                    },
                     index + 1,
                     key_name(zone.key_low),
                     key_name(zone.key_high),
