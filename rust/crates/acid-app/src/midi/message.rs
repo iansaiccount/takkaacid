@@ -126,10 +126,16 @@ pub fn handle(event: MidiEvent, state: &SharedState) -> bool {
         | MidiEvent::NoteOn {
             note, velocity: 0, ..
         } => {
+            // The raw note is the origin: look up what it actually played before clearing the slot, so a song key
+            // changed (or KEY turned off) while the note was held still releases it and records the played note.
+            let played = state
+                .notes
+                .played_for_origin(note)
+                .unwrap_or_else(|| state.snap_note(note));
             state.notes.release(note);
             state.waiting.push_release(note);
             state.record_events.push(crate::notes::RecordEvent {
-                note,
+                note: played,
                 velocity: 0,
                 on: false,
                 tick: state.record_tick(),
@@ -137,7 +143,10 @@ pub fn handle(event: MidiEvent, state: &SharedState) -> bool {
             true
         }
         MidiEvent::NoteOn { note, velocity, .. } => {
-            crate::trace::note("midi in", || format!("note {note} velocity {velocity}"));
+            let played = state.snap_note(note);
+            crate::trace::note("midi in", || {
+                format!("note {note} velocity {velocity} -> played {played}")
+            });
             state
                 .midi_velocity
                 .store(u32::from(velocity), Ordering::Relaxed);
@@ -149,10 +158,12 @@ pub fn handle(event: MidiEvent, state: &SharedState) -> bool {
             // note's pitch.
             // The panel decides whether this is an audition or a note for the selected step (step mode, or shift
             // held): the MIDI thread only says that a note arrived, which one, and how hard it was struck.
-            state.notes.press_with_velocity(note, velocity);
+            state
+                .notes
+                .press_with_velocity_mapped(note, played, velocity);
             state.waiting.push(note, velocity);
             state.record_events.push(crate::notes::RecordEvent {
-                note,
+                note: played,
                 velocity,
                 on: true,
                 tick: state.record_tick(),
@@ -170,6 +181,22 @@ pub fn handle(event: MidiEvent, state: &SharedState) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::song_key::{KeyMode, SongKey};
+    use acid_core::pitch::Pitch;
+
+    fn c_major() -> SongKey {
+        SongKey {
+            root: Pitch::C,
+            mode: KeyMode::Major,
+        }
+    }
+
+    fn d_major() -> SongKey {
+        SongKey {
+            root: Pitch::D,
+            mode: KeyMode::Major,
+        }
+    }
 
     #[test]
     fn concert_names_are_the_ones_printed_on_a_keyboard() {
@@ -512,5 +539,132 @@ mod tests {
             &s
         ));
         assert!(s.notes.is_empty());
+    }
+
+    #[test]
+    fn a_note_on_snaps_to_the_song_key_and_records_the_played_note() {
+        let s = SharedState::new();
+        s.set_song_key(Some(c_major()));
+        s.set_force_key(true);
+
+        assert!(handle(
+            MidiEvent::NoteOn {
+                channel: 0,
+                note: 61,
+                velocity: 100,
+            },
+            &s
+        ));
+        assert_eq!(s.notes.last_with_velocity(), Some((60, 100)));
+        assert!(
+            s.notes.accent(60),
+            "the accent is preserved on the played note"
+        );
+        assert_eq!(s.notes.played_for_origin(61), Some(60));
+        assert_eq!(
+            s.waiting.pop(),
+            Some(crate::notes::WaitingNote {
+                note: 61,
+                velocity: 100,
+                on: true
+            }),
+            "the waiting queue keeps the raw note"
+        );
+        let event = s.record_events.pop().expect("a note-on record event");
+        assert_eq!((event.note, event.velocity, event.on), (60, 100, true));
+
+        assert!(handle(
+            MidiEvent::NoteOff {
+                channel: 0,
+                note: 61,
+            },
+            &s
+        ));
+        assert!(s.notes.is_empty());
+        assert_eq!(
+            s.waiting.pop(),
+            Some(crate::notes::WaitingNote {
+                note: 61,
+                velocity: 0,
+                on: false
+            }),
+            "the waiting release keeps the raw note"
+        );
+        let event = s.record_events.pop().expect("a note-off record event");
+        assert_eq!((event.note, event.on), (60, false));
+    }
+
+    #[test]
+    fn a_mapped_note_off_releases_by_origin_even_if_the_key_changed_or_was_disabled() {
+        // The song key moves between note-on and note-off: D major puts raw 61 in key, so looking the note up
+        // again would record 61 and strand the played 60.
+        let s = SharedState::new();
+        s.set_song_key(Some(c_major()));
+        s.set_force_key(true);
+        assert!(handle(
+            MidiEvent::NoteOn {
+                channel: 0,
+                note: 61,
+                velocity: 90,
+            },
+            &s
+        ));
+        s.record_events.pop();
+        s.set_song_key(Some(d_major()));
+        assert!(handle(
+            MidiEvent::NoteOff {
+                channel: 0,
+                note: 61,
+            },
+            &s
+        ));
+        assert!(s.notes.is_empty(), "the mapped note was released by origin");
+        let event = s.record_events.pop().expect("a note-off record event");
+        assert_eq!((event.note, event.on), (60, false));
+
+        // KEY toggled off while the note is held: the played note still releases by origin.
+        let s = SharedState::new();
+        s.set_song_key(Some(c_major()));
+        s.set_force_key(true);
+        assert!(handle(
+            MidiEvent::NoteOn {
+                channel: 0,
+                note: 61,
+                velocity: 90,
+            },
+            &s
+        ));
+        s.record_events.pop();
+        s.set_force_key(false);
+        assert!(handle(
+            MidiEvent::NoteOff {
+                channel: 0,
+                note: 61,
+            },
+            &s
+        ));
+        assert!(s.notes.is_empty(), "the mapped note was released by origin");
+        let event = s.record_events.pop().expect("a note-off record event");
+        assert_eq!((event.note, event.on), (60, false));
+    }
+
+    #[test]
+    fn with_force_key_off_a_midi_note_stays_unsnapped() {
+        let s = SharedState::new();
+        s.set_song_key(Some(c_major()));
+        assert!(!s.force_key_active());
+
+        assert!(handle(
+            MidiEvent::NoteOn {
+                channel: 0,
+                note: 61,
+                velocity: 80,
+            },
+            &s
+        ));
+        assert_eq!(s.notes.last(), Some(61));
+        assert_eq!(s.notes.played_for_origin(61), Some(61));
+        let event = s.record_events.pop().expect("a note-on record event");
+        assert_eq!((event.note, event.on), (61, true));
     }
 }

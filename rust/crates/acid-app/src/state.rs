@@ -528,7 +528,12 @@ const ACCENT_BIT: u8 = 0x80;
 /// [`Notes::iter`], and neither waits. The slots are written round-robin from a free-running cursor, so the slot *at* the
 /// cursor is the oldest held note and a ninth press takes it — one ring instead of a second table of ages.
 pub struct Notes {
+    /// The note this slot plays, or `NO_NOTE` when the slot is empty.
     slots: [AtomicU8; NOTE_SLOTS],
+    /// Paired with `slots` by index: the raw key or note that started this slot. Presses may map an origin onto a
+    /// different played note (song-key snapping); releases name the origin, so a key change while a note is held can
+    /// never strand it.
+    origins: [AtomicU8; NOTE_SLOTS],
     /// Paired with `slots` by index: velocity in the low seven bits, accent in the top bit.
     velocities: [AtomicU8; NOTE_SLOTS],
     /// Where the next press lands. Free-running and masked on use, like [`NoteQueue`]'s indices.
@@ -541,51 +546,84 @@ impl Notes {
     pub fn new() -> Self {
         Self {
             slots: std::array::from_fn(|_| AtomicU8::new(NO_NOTE)),
+            origins: std::array::from_fn(|_| AtomicU8::new(NO_NOTE)),
             velocities: std::array::from_fn(|_| AtomicU8::new(0)),
             next: AtomicU32::new(0),
             version: AtomicU32::new(0),
         }
     }
 
-    /// Hold `midi` at the default keyboard velocity, without an accent.
+    /// Hold `midi` at the default keyboard velocity, without an accent. The note is its own origin.
     pub fn press(&self, midi: u8) {
-        self.press_packed(midi, acid_core::pattern::DEFAULT_VELOCITY);
+        self.press_mapped(midi, midi);
     }
 
-    /// Hold `midi` at `velocity`; MIDI's accent threshold marks the stored note as accented.
+    /// Hold `played` on behalf of the raw `origin` key at the default keyboard velocity, without an accent.
+    pub fn press_mapped(&self, origin: u8, played: u8) {
+        self.press_packed(origin, played, acid_core::pattern::DEFAULT_VELOCITY);
+    }
+
+    /// Hold `midi` at `velocity`; MIDI's accent threshold marks the stored note as accented. The note is its own origin.
     pub fn press_with_velocity(&self, midi: u8, velocity: u8) {
+        self.press_with_velocity_mapped(midi, midi, velocity);
+    }
+
+    /// Hold `played` on behalf of the raw `origin` key at `velocity`; MIDI's accent threshold marks the stored note as
+    /// accented.
+    pub fn press_with_velocity_mapped(&self, origin: u8, played: u8, velocity: u8) {
         let velocity = velocity.min(127);
         let accent = if velocity >= acid_core::midi_fx::ACCENT_VELOCITY_THRESHOLD {
             ACCENT_BIT
         } else {
             0
         };
-        self.press_packed(midi, velocity | accent);
+        self.press_packed(origin, played, velocity | accent);
     }
 
-    fn press_packed(&self, midi: u8, packed: u8) {
-        if midi == NO_NOTE || self.iter().any(|held| held == midi) {
+    fn press_packed(&self, origin: u8, played: u8, packed: u8) {
+        if played == NO_NOTE
+            || self.iter().any(|held| held == played)
+            || self.played_for_origin(origin).is_some()
+        {
             return;
         }
         let cursor = self.next.load(Ordering::Relaxed);
         let index = Self::index(cursor);
-        self.slots[index].store(midi, Ordering::Relaxed);
+        self.slots[index].store(played, Ordering::Relaxed);
+        self.origins[index].store(origin, Ordering::Relaxed);
         self.velocities[index].store(packed, Ordering::Relaxed);
         self.next.store(cursor.wrapping_add(1), Ordering::Relaxed);
         // `Release` pairs with the reader's `Acquire`: the slots are written before the version that announces them.
         self.version.fetch_add(1, Ordering::Release);
     }
 
-    /// Let `midi` go. A note that was never held changes nothing, so a stray note-off cannot wake the audio thread.
-    pub fn release(&self, midi: u8) {
+    /// Let the slot pressed by `origin` go, returning the note it was actually playing. A note that was never held
+    /// changes nothing, so a stray note-off cannot wake the audio thread.
+    pub fn release_origin(&self, origin: u8) -> Option<u8> {
         for index in 0..NOTE_SLOTS {
-            if self.slots[index].load(Ordering::Relaxed) == midi {
+            if self.origins[index].load(Ordering::Relaxed) == origin {
+                let played = self.slots[index].load(Ordering::Relaxed);
                 self.slots[index].store(NO_NOTE, Ordering::Relaxed);
+                self.origins[index].store(NO_NOTE, Ordering::Relaxed);
                 self.velocities[index].store(0, Ordering::Relaxed);
                 self.version.fetch_add(1, Ordering::Release);
-                return;
+                return (played != NO_NOTE).then_some(played);
             }
         }
+        None
+    }
+
+    /// Let `origin` go. One-argument form for callers that do not need the played note back.
+    pub fn release(&self, origin: u8) {
+        self.release_origin(origin);
+    }
+
+    /// The note the slot pressed by `origin` is playing, while it is still held.
+    pub fn played_for_origin(&self, origin: u8) -> Option<u8> {
+        (0..NOTE_SLOTS)
+            .find(|index| self.origins[*index].load(Ordering::Relaxed) == origin)
+            .map(|index| self.slots[index].load(Ordering::Relaxed))
+            .filter(|played| *played != NO_NOTE)
     }
 
     /// Let everything go: a window that lost the focus will never deliver its releases.
@@ -595,6 +633,7 @@ impl Notes {
             if self.slots[index].swap(NO_NOTE, Ordering::Relaxed) != NO_NOTE {
                 changed = true;
             }
+            self.origins[index].store(NO_NOTE, Ordering::Relaxed);
             self.velocities[index].store(0, Ordering::Relaxed);
         }
         if changed {
@@ -2019,10 +2058,23 @@ impl SharedState {
     }
 
     /// A played note snapped to the song key while this device follows it; unchanged when `KEY` is off or the key is
-    /// `OFF`. Clamped to MIDI's range after snapping.
+    /// `OFF`. Drums map GM percussion notes and CHOPPER maps slice numbers, so neither is snapped even with `KEY`
+    /// stored on. Clamped to MIDI's range after snapping.
     pub fn snap_note(&self, midi: u8) -> u8 {
         if !self.force_key_active() {
             return midi;
+        }
+        match self.kind {
+            DeviceKind::Drums | DeviceKind::Chopper => return midi,
+            DeviceKind::Acid
+            | DeviceKind::Sampler
+            | DeviceKind::PolySampler
+            | DeviceKind::Fm
+            | DeviceKind::Junior
+            | DeviceKind::Texzy
+            | DeviceKind::RePlayer
+            | DeviceKind::Ceazy
+            | DeviceKind::Corgy => {}
         }
         match self.song_key() {
             Some(key) => key.snap_midi(i32::from(midi)).clamp(0, 127) as u8,
@@ -2579,6 +2631,89 @@ mod tests {
         notes.release(60);
         assert_ne!(notes.version(), pressed);
         assert_eq!(notes.last(), None);
+    }
+
+    #[test]
+    fn a_mapped_note_is_held_as_its_played_note_and_released_by_its_origin() {
+        let notes = Notes::new();
+        notes.press_mapped(61, 60);
+
+        assert_eq!(
+            notes.played_for_origin(61),
+            Some(60),
+            "the origin remembers the played note"
+        );
+        assert_eq!(notes.played_for_origin(60), None, "61 was the origin");
+        assert_eq!(
+            notes.iter().collect::<Vec<_>>(),
+            vec![60],
+            "iter reports the played note, not the origin"
+        );
+        assert_eq!(notes.last(), Some(60));
+        assert_eq!(
+            notes.velocity(60),
+            Some(acid_core::pattern::DEFAULT_VELOCITY)
+        );
+
+        notes.release(60);
+        assert_eq!(
+            notes.last(),
+            Some(60),
+            "release is by origin, so releasing the played note leaves the slot held"
+        );
+
+        notes.release(61);
+        assert_eq!(notes.last(), None);
+        assert_eq!(notes.iter().count(), 0);
+        assert_eq!(notes.played_for_origin(61), None);
+    }
+
+    #[test]
+    fn a_mapped_press_keeps_velocity_and_accent_and_ignores_a_duplicate_played_note() {
+        let notes = Notes::new();
+        notes.press_with_velocity_mapped(61, 60, 100);
+        assert_eq!(notes.velocity(60), Some(100));
+        assert!(notes.accent(60));
+        assert_eq!(notes.last_with_velocity(), Some((60, 100)));
+
+        notes.press_mapped(62, 60);
+        assert_eq!(
+            notes.iter().collect::<Vec<_>>(),
+            vec![60],
+            "a second origin playing an already held note is ignored"
+        );
+        notes.release(62);
+        assert_eq!(
+            notes.played_for_origin(61),
+            Some(60),
+            "the ignored origin did not take the slot"
+        );
+
+        // The same origin pressed again while held never takes a second slot.
+        notes.press_mapped(61, 62);
+        assert_eq!(
+            notes.iter().collect::<Vec<_>>(),
+            vec![60],
+            "one press per origin"
+        );
+        assert_eq!(notes.release_origin(61), Some(60));
+    }
+
+    #[test]
+    fn release_origin_returns_the_played_note_and_release_all_clears_origins() {
+        let notes = Notes::new();
+        notes.press_mapped(61, 60);
+        assert_eq!(notes.release_origin(61), Some(60));
+        assert!(notes.is_empty());
+        assert_eq!(notes.played_for_origin(61), None);
+        assert_eq!(notes.release_origin(61), None, "nothing left to release");
+
+        notes.press_mapped(61, 60);
+        notes.press_mapped(63, 62);
+        notes.release_all();
+        assert!(notes.is_empty());
+        assert_eq!(notes.played_for_origin(61), None);
+        assert_eq!(notes.played_for_origin(63), None);
     }
 
     /// The mirror is a state, not a bool: a paused device is silent and is not playing, and the byte survives the round trip

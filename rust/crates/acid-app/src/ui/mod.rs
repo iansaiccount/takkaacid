@@ -1018,7 +1018,8 @@ impl PanelState {
             return;
         }
         self.release_preview(shared);
-        shared.notes.press(midi);
+        let played = shared.snap_note(midi);
+        shared.notes.press_mapped(midi, played);
         self.preview_note = Some((midi, device));
     }
 
@@ -1029,7 +1030,8 @@ impl PanelState {
             return;
         }
         self.release_preview(shared);
-        shared.notes.press(midi);
+        let played = shared.snap_note(midi);
+        shared.notes.press_mapped(midi, played);
         self.preview_note = Some((midi, device));
     }
 
@@ -1356,7 +1358,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
                         roll::step_press(
                             state,
                             roll::StepSource::Midi(waiting.note),
-                            waiting.note,
+                            shared.snap_note(waiting.note),
                             Some(waiting.velocity),
                         );
                     }
@@ -1368,7 +1370,7 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
                 if !editing || !waiting.on {
                     continue;
                 }
-                let (pitch, octave) = edit::from_midi_note(waiting.note);
+                let (pitch, octave) = edit::from_midi_note(shared.snap_note(waiting.note));
                 crate::trace::note("place midi", || {
                     format!(
                         "note {} velocity {} -> {pitch:?} {octave} on step {}",
@@ -2227,11 +2229,17 @@ fn shared_for_number<'a>(
     state.states.get(index).map(Arc::as_ref)
 }
 
-/// Close a held note on the state that owns it and record its release there.
-fn release_held_note(shared: &SharedState, midi: u8) {
-    shared.notes.release(midi);
+/// Close a held note on the state that owns it and record its release there. `origin` is the raw key or note that
+/// started the slot; the record carries the played note the slot actually holds, so a key change while held still
+/// records the same pitch it pressed.
+fn release_held_note(shared: &SharedState, origin: u8) {
+    let played = shared
+        .notes
+        .played_for_origin(origin)
+        .unwrap_or_else(|| shared.snap_note(origin));
+    shared.notes.release(origin);
     shared.record_events.push(crate::notes::RecordEvent {
-        note: midi,
+        note: played,
         velocity: 0,
         on: false,
         tick: shared.record_tick(),
@@ -2397,10 +2405,12 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
                                     key,
                                     devices: vec![(selected_number, None)],
                                 });
-                                // The octave is the keyboard's, and `transpose` canonicalises it into the panel's
-                                // range by moving whole octaves — the pitch class always survives, which is what a
-                                // round trip through a MIDI number used to lose at the ends of the octave range.
-                                let (step_pitch, step_octave) = edit::from_keyboard(pitch, octave);
+                                // The octave is the keyboard's; the raw MIDI number is what this panel's step or roll
+                                // holds, then the song key maps it to the played note. `from_midi_note` canonicalises
+                                // both the playing note and the step write the same way, so audition and edit agree.
+                                let raw = keys::key_midi(pitch, octave);
+                                let mapped = shared.snap_note(raw);
+                                let (step_pitch, step_octave) = edit::from_midi_note(mapped);
                                 crate::trace::note("place key", || {
                                     format!(
                                         "{key:?} at octave {octave} -> {step_pitch:?} {step_octave} on step {} (t={:.3})",
@@ -2420,7 +2430,7 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
                                         roll::step_press(
                                             state,
                                             roll::StepSource::Key(key),
-                                            keys::key_midi(pitch, octave),
+                                            mapped,
                                             None,
                                         );
                                     }
@@ -2444,16 +2454,17 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
                                 let mut devices = Vec::new();
                                 for target in pitched_targets(targets) {
                                     let target_octave = target.shared.octave.load(Ordering::Relaxed);
-                                    let midi = keys::key_midi(pitch, target_octave);
-                                    target.shared.notes.press(midi);
+                                    let raw = keys::key_midi(pitch, target_octave);
+                                    let mapped = target.shared.snap_note(raw);
+                                    target.shared.notes.press_mapped(raw, mapped);
                                     target.shared.record_events.push(crate::notes::RecordEvent {
-                                        note: midi,
+                                        note: mapped,
                                         velocity: acid_core::pattern::DEFAULT_VELOCITY,
                                         on: true,
                                         tick: target.shared.record_tick(),
                                     });
                                     target.shared.midi_accent.store(false, Ordering::Relaxed);
-                                    devices.push((target.number, Some(midi)));
+                                    devices.push((target.number, Some(raw)));
                                 }
                                 if !devices.is_empty() {
                                     state.held_keys.push(HeldKey { key, devices });
@@ -2463,14 +2474,15 @@ fn play_computer_keys(shared: &SharedState, ui: &egui::Ui, state: &mut PanelStat
                             // An audition on the selected face keeps its `placed` entry (that list is the key-repeat
                             // guard too).
                             if keys::first_press(&mut state.placed, key) {
-                                let midi = keys::key_midi(pitch, octave);
+                                let raw = keys::key_midi(pitch, octave);
+                                let mapped = shared.snap_note(raw);
                                 state.held_keys.push(HeldKey {
                                     key,
-                                    devices: vec![(selected_number, Some(midi))],
+                                    devices: vec![(selected_number, Some(raw))],
                                 });
-                                shared.notes.press(midi);
+                                shared.notes.press_mapped(raw, mapped);
                                 shared.record_events.push(crate::notes::RecordEvent {
-                                    note: midi,
+                                    note: mapped,
                                     velocity: acid_core::pattern::DEFAULT_VELOCITY,
                                     on: true,
                                     tick: shared.record_tick(),
