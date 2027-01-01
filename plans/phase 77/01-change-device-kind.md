@@ -292,3 +292,20 @@ shows `MUTE OFF` / `MUTE ON` although mute is on the strip cell and mixer strip.
   `tests/duplicate_live.rs` (one key row, no mute, caption fit, TYPE caption fit); updated `device_card` unit tests.
   Gates: `cargo nextest run --workspace` 3580 passed/1 skipped; `cargo clippy --workspace --all-targets -- -D warnings`
   clean; `cargo fmt --check` clean. Commit `999783b7`.
+- [x] Task 3 — guide wording, pinned facts and approval-gated pictures. The player explicitly approved retaking
+  `docs/guide/src/img/device-card.png` and `docs/guide/src/img/theme-list.png` (recorded here); no other guide picture
+  showed the old card, so none other was retaken. Updated `docs/guide/src/19-a-devices-card.md` (`TYPE` row and kind
+  list, pattern-language carry/convert/clear including `notes_from_steps`, warning `CHANGING TO <KIND> CLEARS N PATTERNS`
+  with `CANCEL`/`CHANGE`, notice/rename/no-undo wording, no card mute key with mute left on the strip cell and mixer
+  strip, `REMOVE` beside `DUPLICATE`), `docs/guide/src/20-reference.md` (device-card summary, `TYPE`, warning row, no
+  card `MUTE OFF`/`MUTE ON`, mixer strip mute row kept), `docs/guide/src/24-the-mixer.md` (strip mute no longer tied to
+  the card), and `docs/guide/src/05-the-three-cards.md` (card summary lists kind and duplication, not mute).
+  `docs/guide/check.sh` pins the phase-77 facts and guards the old card mute row, old page-24 sentence and old page-05
+  phrase; the old card-mute chain pin now pins the strip-cell/mixer-strip wording. Retook both approved pictures on
+  fresh `Xvfb :907` (`getdisplaygeometry` `2000 1400`, window `1960x1340`) with fresh empty
+  `/tmp/takka-guide-77-card`, click geometry from a throwaway `examples/print_rects.rs` (`COLOUR` at 866,744 on the
+  two-port card), pointer parked at 1990,1390, uncropped `import -window`; updated the `docs/guide/src/img/README.md`
+  session note and both image rows. The debug app and `Xvfb :907` were killed by exact PID; `pgrep -x takka-acid` and
+  `pgrep -a Xvfb` printed nothing. Gates: `./docs/guide/check.sh` passed (`guide: ok`); `cargo nextest run --workspace`
+  3580 passed/1 skipped; `cargo clippy --workspace --all-targets -- -D warnings` clean; `cargo fmt --check` clean.
+  Commit `900ee6d0`.
