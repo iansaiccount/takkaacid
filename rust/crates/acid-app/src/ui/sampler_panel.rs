@@ -372,6 +372,7 @@ const CAPTION: f32 = 14.0;
 const STEP_GAP: f32 = 2.0;
 const STEP_KEY: f32 = 26.0;
 const AUTO_KEY: f32 = 48.0;
+const DETECT_KEY: f32 = 60.0;
 const NOTE_CAPTION: f32 = 44.0;
 const NOTE_FIELD: f32 = 140.0;
 const TIME_FIELD: f32 = 110.0;
@@ -407,6 +408,7 @@ pub struct EditLayout {
     pub root_value: Rect,
     pub root_minus: Rect,
     pub root_plus: Rect,
+    pub root_detect: Rect,
     pub level_value: Rect,
     pub level_minus: Rect,
     pub level_plus: Rect,
@@ -574,8 +576,9 @@ pub fn edit_layout(panel: Rect, s: f32) -> EditLayout {
     );
     y += row + gap;
 
-    let level_value_w = (half_w - (step_w * 2.0 + inner * 2.0)).max(1.0);
-    let root_value = Rect::from_min_size(egui::pos2(left, y), egui::vec2(level_value_w, row));
+    let detect_w = DETECT_KEY * s;
+    let root_value_w = (half_w - (step_w * 2.0 + detect_w + inner * 3.0)).max(1.0);
+    let root_value = Rect::from_min_size(egui::pos2(left, y), egui::vec2(root_value_w, row));
     let root_minus = Rect::from_min_size(
         egui::pos2(root_value.right() + inner, y),
         egui::vec2(step_w, row),
@@ -584,6 +587,11 @@ pub fn edit_layout(panel: Rect, s: f32) -> EditLayout {
         egui::pos2(root_minus.right() + inner, y),
         egui::vec2(step_w, row),
     );
+    let root_detect = Rect::from_min_size(
+        egui::pos2(root_plus.right() + inner, y),
+        egui::vec2(detect_w, row),
+    );
+    let level_value_w = (half_w - (step_w * 2.0 + inner * 2.0)).max(1.0);
     let level_value = Rect::from_min_size(egui::pos2(high_x, y), egui::vec2(level_value_w, row));
     let level_minus = Rect::from_min_size(
         egui::pos2(level_value.right() + inner, y),
@@ -666,6 +674,7 @@ pub fn edit_layout(panel: Rect, s: f32) -> EditLayout {
         root_value,
         root_minus,
         root_plus,
+        root_detect,
         level_value,
         level_minus,
         level_plus,
@@ -1060,6 +1069,9 @@ pub enum EditAnswer {
     SetZoneRoot {
         zone: u8,
         root_hz: f32,
+    },
+    DetectZoneRoot {
+        zone: u8,
     },
     SetZoneLevel {
         zone: u8,
@@ -1481,6 +1493,8 @@ pub fn edit_card(
     } else {
         Some(usize::from(shared.zone()).min(zone_count - 1))
     };
+    let warnings = patch.root_key_warnings();
+    let warning_for = |zone: usize| warnings.iter().find(|entry| entry.zone == zone);
     {
         let edit = state.sampler_edit.as_mut().expect("checked above");
         if let Some(selected) = selected {
@@ -1601,13 +1615,53 @@ pub fn edit_card(
                 p.silkscreen_stroke(s),
                 egui::StrokeKind::Inside,
             );
+            let caption_font = theme::legend(10.0 * s);
+            let zones_label = "ZONES";
+            let zones_width = painter
+                .layout_no_wrap(
+                    zones_label.to_string(),
+                    caption_font.clone(),
+                    p.silkscreen_dim,
+                )
+                .rect
+                .width();
             painter.text(
                 egui::pos2(layout.zone_caption.left(), layout.zone_caption.center().y),
                 egui::Align2::LEFT_CENTER,
-                "ZONES",
-                theme::legend(10.0 * s),
+                zones_label,
+                caption_font.clone(),
                 p.silkscreen_dim,
             );
+            let warning_text = selected
+                .and_then(|zone| {
+                    warning_for(zone).map(|entry| {
+                        format!(
+                            "! {}",
+                            patch_library::root_warning_text(entry.zone, &entry.warning)
+                        )
+                    })
+                })
+                .or_else(|| match warnings.len() {
+                    0 => None,
+                    1 => Some("! 1 ROOT WARNING".to_string()),
+                    count => Some(format!("! {count} ROOT WARNINGS")),
+                });
+            if let Some(warning_text) = warning_text {
+                let gap = 6.0 * s;
+                let width =
+                    (layout.zone_caption.right() - layout.zone_caption.left() - zones_width - gap)
+                        .max(0.0);
+                let fitted = text::fit(painter, &warning_text, caption_font.clone(), width);
+                if !fitted.is_empty() {
+                    painter.text(
+                        egui::pos2(layout.zone_caption.right(), layout.zone_caption.center().y),
+                        egui::Align2::RIGHT_CENTER,
+                        fitted,
+                        caption_font,
+                        p.silkscreen,
+                    );
+                }
+            }
         }
         if zone_count == 0 {
             let painter = ui.painter();
@@ -1649,7 +1703,12 @@ pub fn edit_card(
                     egui::StrokeKind::Inside,
                 );
                 let label = format!(
-                    "ZONE {}  {} - {}  {} {:.0} Hz  {:.0}%",
+                    "{}ZONE {}  {} - {}  {} {:.0} Hz  {:.0}%",
+                    if warning_for(index).is_some() {
+                        "! "
+                    } else {
+                        ""
+                    },
                     index + 1,
                     key_name(zone.key_low),
                     key_name(zone.key_high),
@@ -1885,6 +1944,17 @@ pub fn edit_card(
                     zone: zone_u8,
                     root_hz: zone.root_hz * 2f32.powf(1.0 / 12.0),
                 });
+            }
+            if edit_key(
+                ui,
+                "sampler-edit-root-detect",
+                layout.root_detect,
+                "DETECT",
+                false,
+                tooltips,
+                tips::Control::RootDetect,
+            ) {
+                answer = Some(EditAnswer::DetectZoneRoot { zone: zone_u8 });
             }
 
             paint_edit_value(

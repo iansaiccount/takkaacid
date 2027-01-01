@@ -6,15 +6,17 @@ use acid_app::device::DeviceKind;
 use acid_app::normalise::{self, Normalise};
 use acid_app::patch_library::{
     ImportError, RangeEdge, SavedDraft, SavedLoop, SavedPatch, SavedRegion, ToSavedRegion,
-    add_zone, delete_patch, draft_discard, draft_normalise_zone, draft_original, draft_patch,
-    draft_remove_zone, draft_rename, draft_set_region, draft_set_zone_level, draft_set_zone_range,
-    draft_set_zone_root, draft_stage_zone, ensure_patch, free_patch_name, import_sample, kind_dir,
+    add_zone, delete_patch, detect_notice, draft_detect_zone_root, draft_discard,
+    draft_normalise_zone, draft_original, draft_patch, draft_remove_zone, draft_rename,
+    draft_set_region, draft_set_zone_level, draft_set_zone_range, draft_set_zone_root,
+    draft_stage_zone, ensure_patch, free_patch_name, import_notice, import_sample, kind_dir,
     list_all_patches, list_patches, load_patch, migrate_legacy_patches, name_from_stem, open_draft,
     open_factory_draft, preview_sample_for_kind, remove_zone, rename_patch, resolve_for_kind,
-    save_draft, set_region, set_zone_level, set_zone_range, set_zone_root,
+    root_warning_notice, root_warning_text, save_draft, set_region, set_zone_level, set_zone_range,
+    set_zone_root,
 };
 use acid_app::wav;
-use acid_core::sampler::{Loop, Region, Tone};
+use acid_core::sampler::{Loop, Region, RootKeyWarning, Tone};
 use acid_core::sequencer::Performer;
 use acid_core::voice::Voice;
 
@@ -34,6 +36,20 @@ fn a_wav_file(dir: &Path, name: &str, hz: f32) -> std::path::PathBuf {
 
 fn launch() -> Tone {
     Tone::LAUNCH
+}
+
+/// A recording whose first half sounds `first_hz` and whose second half sounds `second_hz`.
+fn a_two_tone_wav(dir: &Path, name: &str) -> std::path::PathBuf {
+    let path = dir.join(name);
+    let half = (RATE * 0.4) as usize;
+    let mut samples = Vec::with_capacity(half * 2);
+    for hz in [220.0_f32, 440.0_f32] {
+        for i in 0..half {
+            samples.push(0.5 * (core::f32::consts::TAU * hz * i as f32 / RATE).sin());
+        }
+    }
+    std::fs::write(&path, wav::encode(&samples, RATE)).expect("a test writes its own wav");
+    path
 }
 
 #[test]
@@ -174,6 +190,117 @@ fn a_second_import_appends_and_re_lays_the_map() {
         (i32::from(zones[0].key_high) - 69).abs() <= 1,
         "the split should be near 440 Hz, got key {}",
         zones[0].key_high
+    );
+}
+
+/// The warning words use one-based zone numbers and the note name at the warning's MIDI key, in the card's
+/// uppercase.
+#[test]
+fn root_warning_text_names_the_zone_and_note_in_the_cards_words() {
+    assert_eq!(
+        root_warning_text(
+            1,
+            &RootKeyWarning::Shared {
+                key: 69,
+                first_zone: 0,
+            }
+        ),
+        "ZONE 2 ROOT A4 SHARED WITH ZONE 1"
+    );
+    assert_eq!(
+        root_warning_text(0, &RootKeyWarning::NotInRange { key: 45 }),
+        "ZONE 1 ROOT A2 OUTSIDE ITS RANGE"
+    );
+    assert_eq!(
+        root_warning_text(3, &RootKeyWarning::OutsideKeyboard { note: 130 }),
+        "ZONE 4 ROOT OUTSIDE KEYBOARD"
+    );
+}
+
+/// A unique-root import notice carries no warning suffix; a duplicate root appends the shared-root warning naming
+/// the earlier zone.
+#[test]
+fn import_notices_carry_root_warnings_only_when_the_map_warns() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let low = a_wav_file(root.path(), "low.wav", 220.0);
+    let high = a_wav_file(root.path(), "high.wav", 880.0);
+    import_sample(&low, &patches, RATE, launch()).expect("a first import");
+    let unique = add_zone(&high, &patches, "LOW", RATE).expect("a distinct root");
+    assert_eq!(root_warning_notice(&unique.patch), None);
+    assert_eq!(
+        import_notice(&unique, true),
+        "ADDED TO LOW - 2 ZONES, ROOTED A5, LOOPED"
+    );
+
+    let first = a_wav_file(root.path(), "dup.wav", 440.0);
+    let second = a_wav_file(root.path(), "dup2.wav", 440.0);
+    import_sample(&first, &patches, RATE, launch()).expect("a first duplicate import");
+    let duplicate = add_zone(&second, &patches, "DUP", RATE).expect("the same root again");
+    assert_eq!(
+        root_warning_notice(&duplicate.patch).as_deref(),
+        Some("warning: ZONE 2 ROOT A4 SHARED WITH ZONE 1")
+    );
+    assert_eq!(
+        import_notice(&duplicate, true),
+        "ADDED TO DUP - 2 ZONES, ROOTED A4, LOOPED; warning: ZONE 2 ROOT A4 SHARED WITH ZONE 1"
+    );
+}
+
+/// A root edit that makes two zones share a note produces the shared-root warning, and moving the root back clears it.
+#[test]
+fn a_root_edit_can_create_and_clear_a_shared_root_warning() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let low = a_wav_file(root.path(), "low.wav", 220.0);
+    let high = a_wav_file(root.path(), "high.wav", 880.0);
+    import_sample(&low, &patches, RATE, launch()).expect("a first import");
+    add_zone(&high, &patches, "LOW", RATE).expect("a second file");
+    assert_eq!(
+        root_warning_notice(
+            &load_patch(&patches, "LOW", RATE)
+                .expect("the auto map")
+                .patch
+        ),
+        None,
+        "distinct roots start clean"
+    );
+
+    let shared = set_zone_root(&patches, "LOW", 1, 220.0, RATE).expect("a duplicate root");
+    assert_eq!(
+        root_warning_notice(&shared).as_deref(),
+        Some("warning: ZONE 2 ROOT A3 SHARED WITH ZONE 1")
+    );
+    let cleared = set_zone_root(&patches, "LOW", 1, 880.0, RATE).expect("the root moves back");
+    assert_eq!(root_warning_notice(&cleared), None);
+}
+
+/// Draft root edits and detections report root warnings on their returned compiled patch.
+#[test]
+fn draft_root_edits_and_detections_report_root_warnings() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let low = a_wav_file(root.path(), "low.wav", 220.0);
+    let second = a_wav_file(root.path(), "second.wav", 220.0);
+    import_sample(&low, &patches, RATE, launch()).expect("a first import");
+    add_zone(&second, &patches, "LOW", RATE).expect("a second same-root file");
+    set_zone_root(&patches, "LOW", 1, 440.0, RATE).expect("a clean distinct root");
+
+    let (mut draft, _) = open_draft(&patches, "LOW", RATE).expect("a draft opens");
+    let shared = draft_set_zone_root(&mut draft, 1, 220.0, RATE).expect("a duplicate root");
+    assert_eq!(
+        root_warning_notice(&shared).as_deref(),
+        Some("warning: ZONE 2 ROOT A3 SHARED WITH ZONE 1")
+    );
+    let cleared = draft_set_zone_root(&mut draft, 1, 440.0, RATE).expect("the root moves back");
+    assert_eq!(root_warning_notice(&cleared), None);
+
+    let detected = draft_detect_zone_root(&mut draft, 1, RATE).expect("a detection");
+    assert!(detected.root_hz.is_some(), "the 220 Hz file detects a root");
+    assert_eq!(
+        root_warning_notice(&detected.patch).as_deref(),
+        Some("warning: ZONE 2 ROOT A3 SHARED WITH ZONE 1"),
+        "a detection that creates a duplicate root reports the warning on its returned patch"
     );
 }
 
@@ -1620,11 +1747,11 @@ fn set_zone_range_writes_the_document_and_answers_the_patch() {
     assert_eq!((moved.zones[0].key_low, moved.zones[0].key_high), (0, 60));
     assert_eq!((moved.zones[1].key_low, moved.zones[1].key_high), (61, 127));
 
-    // Low on the second zone writes the previous pitch slot's high.
+    // Low on the second zone writes the previous pitch slot's high, clamped to keep the lower zone's root key.
     let low_moved =
         set_zone_range(&patches, "LOW", 1, RangeEdge::Low, Some(50), RATE).expect("low override");
-    assert_eq!(low_moved.zones[0].key_high, 49);
-    assert_eq!(low_moved.zones[1].key_low, 50);
+    assert_eq!(low_moved.zones[0].key_high, 57);
+    assert_eq!(low_moved.zones[1].key_low, 58);
 
     // AUTO on the high edge clears that edge back to the geometric split.
     let high_auto =
@@ -1691,16 +1818,17 @@ fn a_duplicate_root_slot_stores_one_override() {
         .expect("editing the second duplicate moves the slot");
     assert_eq!(
         (answered.zones[0].key_low, answered.zones[0].key_high),
-        (0, 60)
+        (0, 69),
+        "the override clamps to keep the shared root key"
     );
     assert_eq!(
         (answered.zones[1].key_low, answered.zones[1].key_high),
-        (0, 60),
+        (0, 69),
         "a duplicate root shares the one range"
     );
     assert_eq!(
         (answered.zones[2].key_low, answered.zones[2].key_high),
-        (61, 127)
+        (70, 127)
     );
 
     let document: serde_json::Value = serde_json::from_slice(
@@ -1712,7 +1840,7 @@ fn a_duplicate_root_slot_stores_one_override() {
             .get("key_high")
             .and_then(|key| key.as_u64()),
         Some(60),
-        "the slot's first zone carries the one override: {document}"
+        "the slot's first zone carries the requested override: {document}"
     );
     assert!(document["zones"][1].get("key_high").is_none());
     assert!(document["zones"][2].get("key_high").is_none());
@@ -1767,8 +1895,11 @@ fn set_zone_root_and_level_round_trip_through_the_document() {
     set_zone_range(&patches, "LOW", 0, RangeEdge::High, Some(60), RATE).expect("an override");
     let rooted_again =
         set_zone_root(&patches, "LOW", 0, 440.0, RATE).expect("a root edit with an override");
-    assert_eq!(rooted_again.zones[0].key_high, 60, "the override stays");
-    assert_eq!(rooted_again.zones[1].key_low, 61);
+    assert_eq!(
+        rooted_again.zones[0].key_high, 69,
+        "the override is stored and clamps to the new root key"
+    );
+    assert_eq!(rooted_again.zones[1].key_low, 70);
 }
 
 fn wav_files(folder: &Path) -> Vec<std::path::PathBuf> {
@@ -2000,9 +2131,9 @@ fn a_draft_edit_changes_the_preview_and_not_the_document() {
 
     let ranged =
         draft_set_zone_range(&mut draft, 0, RangeEdge::High, Some(60), RATE).expect("a range move");
-    assert_eq!(ranged.zones[0].key_high, 60);
+    assert_eq!(ranged.zones[0].key_high, 69);
     assert_eq!(draft.document.zones[0].key_high, Some(60));
-    assert_eq!(draft_patch(&draft, RATE).zones[0].key_high, 60);
+    assert_eq!(draft_patch(&draft, RATE).zones[0].key_high, 69);
 
     let region = Region {
         start: 100.0,
@@ -2037,6 +2168,126 @@ fn a_draft_edit_changes_the_preview_and_not_the_document() {
         std::fs::read(folder.join("patch.json")).expect("the document"),
         before,
         "no draft edit writes patch.json"
+    );
+}
+
+/// Detection measures the zone's playback region, folds a hit into the draft and the compiled preview, and writes
+/// nothing to disk.
+#[test]
+fn a_draft_detect_measures_the_region_and_updates_the_preview() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let two = a_two_tone_wav(root.path(), "two.wav");
+    let high = a_wav_file(root.path(), "high.wav", 880.0);
+    import_sample(&two, &patches, RATE, launch()).expect("the two-tone file imports");
+    add_zone(&high, &patches, "TWO", RATE).expect("a second zone");
+
+    // Root the first zone wrongly and trim it to the half where 440 sounds.
+    set_zone_root(&patches, "TWO", 0, 110.0, RATE).expect("a wrong root");
+    let half = RATE * 0.4;
+    let region = Region {
+        start: half,
+        end: half * 2.0,
+        sustain: None,
+    };
+    set_region(&patches, "TWO", 0, region, RATE).expect("a trimmed region");
+
+    let folder = patches.join("TWO");
+    let before = std::fs::read(folder.join("patch.json")).expect("the document");
+    let (mut draft, original) = open_draft(&patches, "TWO", RATE).expect("a draft opens");
+    assert!(!draft.dirty, "a fresh draft is clean");
+    assert!((draft.document.zones[0].root_hz - 110.0).abs() < 1e-3);
+    let boundary_before = original.zones[0].key_high;
+
+    let detected = draft_detect_zone_root(&mut draft, 0, RATE).expect("a detection");
+    let hz = detected.root_hz.expect("the second half sounds 440");
+    assert!((hz - 440.0).abs() < hz * 0.01, "detected {hz}, not 440");
+    assert!(draft.dirty, "a detected root marks the draft dirty");
+    assert!((draft.document.zones[0].root_hz - hz).abs() < 1e-3);
+    assert!((detected.patch.zones[0].root_hz - hz).abs() < 1e-3);
+
+    let preview = draft_patch(&draft, RATE);
+    for (index, zone) in detected.patch.zones.iter().enumerate() {
+        assert_eq!(
+            zone.key_low, preview.zones[index].key_low,
+            "zone {index} low range"
+        );
+        assert_eq!(
+            zone.key_high, preview.zones[index].key_high,
+            "zone {index} high range"
+        );
+    }
+    assert_eq!(
+        detected.patch.zones[1].key_low,
+        detected.patch.zones[0].key_high + 1,
+        "the map stays gapless after the root moved"
+    );
+    assert_ne!(
+        detected.patch.zones[0].key_high, boundary_before,
+        "the boundary moved with the new root"
+    );
+    assert_eq!(
+        std::fs::read(folder.join("patch.json")).expect("the document"),
+        before,
+        "detection writes no patch.json"
+    );
+}
+
+/// A region with no pitch leaves the draft's root, dirty flag and compiled preview untouched.
+#[test]
+fn a_draft_detect_with_no_pitch_leaves_the_root_and_dirty_flag_alone() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let tone = a_wav_file(root.path(), "tone.wav", 220.0);
+    import_sample(&tone, &patches, RATE, launch()).expect("a tone imports");
+    set_zone_root(&patches, "TONE", 0, 110.0, RATE).expect("a wrong root");
+    let region = Region {
+        start: 0.0,
+        end: 3_000.0,
+        sustain: None,
+    };
+    set_region(&patches, "TONE", 0, region, RATE).expect("a short region");
+
+    let folder = patches.join("TONE");
+    let before = std::fs::read(folder.join("patch.json")).expect("the document");
+    let (mut draft, _) = open_draft(&patches, "TONE", RATE).expect("a draft opens");
+    let detected = draft_detect_zone_root(&mut draft, 0, RATE).expect("a detection");
+    assert_eq!(detected.root_hz, None, "a short region has no pitch");
+    assert!(!draft.dirty, "no pitch leaves the draft clean");
+    assert!((draft.document.zones[0].root_hz - 110.0).abs() < 1e-3);
+    assert!((detected.patch.zones[0].root_hz - 110.0).abs() < 1e-3);
+    assert_eq!(
+        std::fs::read(folder.join("patch.json")).expect("the document"),
+        before,
+        "a no-pitch detection writes no patch.json"
+    );
+}
+
+/// Detection of a zone that is not in the draft is an error, and the notice owns the hit and miss wording.
+#[test]
+fn a_draft_detect_refuses_a_missing_zone_and_the_notice_names_the_result() {
+    let root = tempfile::tempdir().expect("a scratch directory");
+    let patches = root.path().join("patches");
+    let tone = a_wav_file(root.path(), "tone.wav", 220.0);
+    import_sample(&tone, &patches, RATE, launch()).expect("a tone imports");
+    let (mut draft, _) = open_draft(&patches, "TONE", RATE).expect("a draft opens");
+    assert_eq!(
+        draft_detect_zone_root(&mut draft, 1, RATE).unwrap_err(),
+        ImportError::Missing
+    );
+    assert!(!draft.dirty, "a refused detection leaves the draft clean");
+
+    assert_eq!(
+        detect_notice(0, Some(220.0)),
+        "detected ZONE 1 root A3 220 Hz"
+    );
+    assert_eq!(
+        detect_notice(1, None),
+        "no pitch found in ZONE 2; root unchanged"
+    );
+    assert_eq!(
+        detect_notice(2, Some(440.0)),
+        "detected ZONE 3 root A4 440 Hz"
     );
 }
 

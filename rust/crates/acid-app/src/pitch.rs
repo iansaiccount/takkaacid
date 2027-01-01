@@ -6,6 +6,7 @@
 
 use acid_core::analysis::dominant_hz;
 use acid_core::pitch::{hz_to_midi, midi_to_hz};
+use acid_core::sampler::Region;
 
 /// The window a root is measured over: `dominant_hz`'s own ceiling, and long enough for a 40 Hz note to hold three
 /// periods.
@@ -39,6 +40,21 @@ pub fn root_of(samples: &[f32], rate: f32) -> Option<f32> {
         return None;
     }
     Some(partial_root(window, rate, hz).unwrap_or(hz))
+}
+
+/// The frequency a zone's playback region is sounding, or `None` when it has no honest one.
+///
+/// The region is clamped to the sample and sliced before the whole-file estimator sees it, so a trimmed zone is measured
+/// in the part it plays and not in material the card cut away. The estimator's own windowing and attack skip still
+/// apply inside the slice; a region shorter than its window has no root.
+pub fn root_of_region(samples: &[f32], rate: f32, region: Region) -> Option<f32> {
+    let clamped = region.clamped(samples.len());
+    let start = clamped.start as usize;
+    let end = (clamped.end as usize).min(samples.len());
+    if end <= start {
+        return None;
+    }
+    root_of(&samples[start..end], rate)
 }
 
 /// The lowest partial a root is argued down to: A1. Below it a window's own decay is the loudest thing it holds.
@@ -269,6 +285,48 @@ mod tests {
         assert!(
             (got - 220.0).abs() < 2.2,
             "expected 220 in the body, got {got}"
+        );
+    }
+
+    #[test]
+    fn a_root_is_measured_in_the_region_and_not_the_whole_file() {
+        // First half sounds 220, second half 440: the region the zone plays decides which pitch is measured.
+        let mut file = sine(220.0, 0.4);
+        file.extend(sine(440.0, 0.4));
+        let half = (file.len() / 2) as f32;
+        let first = Region {
+            start: 0.0,
+            end: half,
+            sustain: None,
+        };
+        let second = Region {
+            start: half,
+            end: file.len() as f32,
+            sustain: None,
+        };
+        let low = root_of_region(&file, SR, first).expect("the first half has a root");
+        let high = root_of_region(&file, SR, second).expect("the second half has a root");
+        assert!((low - 220.0).abs() < 2.2, "expected 220, got {low}");
+        assert!((high - 440.0).abs() < 4.4, "expected 440, got {high}");
+    }
+
+    #[test]
+    fn a_region_with_no_full_window_or_no_sound_has_no_root() {
+        let file = sine(440.0, 0.5);
+        let short = Region {
+            start: 0.0,
+            end: 4_000.0,
+            sustain: None,
+        };
+        assert!(
+            root_of_region(&file, SR, short).is_none(),
+            "a region shorter than the window has no root"
+        );
+        let silence = vec![0.0_f32; file.len()];
+        let whole = Region::whole(silence.len());
+        assert!(
+            root_of_region(&silence, SR, whole).is_none(),
+            "silence has no root"
         );
     }
 

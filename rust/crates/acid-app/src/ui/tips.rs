@@ -329,6 +329,7 @@ catalogue! {
     RangeHighAuto => Tip { title: "RANGE HIGH AUTO", what: "Returns the high edge to the auto map's geometric split. The low edge's override stays where it is.", shortcut: None },
     RootMinus => Tip { title: "ROOT -", what: "Moves this zone's root down a semitone, keeping its measured cents; the map re-lays from the roots.", shortcut: None },
     RootPlus => Tip { title: "ROOT +", what: "Moves this zone's root up a semitone, keeping its measured cents; the map re-lays from the roots.", shortcut: None },
+    RootDetect => Tip { title: "ROOT DETECT", what: "Re-measures this zone's root from its current playback region, not the whole file, and sets it; if no pitch is found the root is left unchanged.", shortcut: None },
     LevelMinus => Tip { title: "LEVEL -", what: "Lowers this zone's level by five percent.", shortcut: None },
     LevelPlus => Tip { title: "LEVEL +", what: "Raises this zone's level by five percent.", shortcut: None },
     TrimMinus => Tip { title: "TRIM -", what: "Moves the selected handle one period of the zone's own root backwards.", shortcut: None },

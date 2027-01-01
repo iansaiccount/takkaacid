@@ -201,6 +201,62 @@ impl Patch {
     pub fn zone_for(&self, midi: u8) -> Option<&Zone> {
         self.zones.iter().find(|zone| zone.covers(midi))
     }
+
+    /// Every zone whose root key cannot play it, in document order.
+    ///
+    /// A root outside the keyboard warns [`RootKeyWarning::OutsideKeyboard`]; a zone whose range does not cover its own
+    /// clamped root key warns [`RootKeyWarning::NotInRange`]; a zone later in document order than the first zone covering
+    /// its clamped root key warns [`RootKeyWarning::Shared`], naming that first zone (duplicate roots share a slot and
+    /// range; a hand-built overlapping map is reported the same way). Distinct roots in a well-formed map yield no
+    /// warnings.
+    pub fn root_key_warnings(&self) -> Vec<ZoneRootWarning> {
+        let mut warnings = Vec::new();
+        for (zone_index, zone) in self.zones.iter().enumerate() {
+            let raw = crate::pitch::hz_to_midi(zone.root_hz).round();
+            if !(0.0..=127.0).contains(&raw) {
+                warnings.push(ZoneRootWarning {
+                    zone: zone_index,
+                    warning: RootKeyWarning::OutsideKeyboard { note: raw as i32 },
+                });
+                continue;
+            }
+            let key = raw as u8;
+            if !zone.covers(key) {
+                warnings.push(ZoneRootWarning {
+                    zone: zone_index,
+                    warning: RootKeyWarning::NotInRange { key },
+                });
+                continue;
+            }
+            if let Some(first_zone) = self.zones.iter().position(|other| other.covers(key))
+                && first_zone != zone_index
+            {
+                warnings.push(ZoneRootWarning {
+                    zone: zone_index,
+                    warning: RootKeyWarning::Shared { key, first_zone },
+                });
+            }
+        }
+        warnings
+    }
+}
+
+/// Why a zone's root key cannot play it.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum RootKeyWarning {
+    /// The zone's root frequency rounds to a MIDI note outside `0..=127`.
+    OutsideKeyboard { note: i32 },
+    /// The zone's own key range does not contain its clamped root key.
+    NotInRange { key: u8 },
+    /// An earlier zone in document order covers this root key first, so this zone never plays it.
+    Shared { key: u8, first_zone: usize },
+}
+
+/// A zone index paired with the root-key warning it carries.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct ZoneRootWarning {
+    pub zone: usize,
+    pub warning: RootKeyWarning,
 }
 
 /// The key ranges a set of roots lays out, one per root, in the order the roots were given.
@@ -211,8 +267,10 @@ impl Patch {
 /// exactly as far as its ratio to each neighbour says it should. The lowest zone starts at key 0 and the highest ends at
 /// 127, which is what makes "no gap" a property of the arithmetic rather than a rule to remember.
 ///
-/// Two zones rooted on the same note share one range: a repeated root cannot split the map, so [`Patch::zone_for`] gives
-/// those keys to the first and the later duplicate is reachable only with the `ZONE` knob.
+/// Every distinct-root slot's range contains its own [`root_key`]: the boundary between two neighbours is clamped between
+/// the lower slot's root key and one below the higher slot's root key. Two zones rooted on the same note share one range:
+/// a repeated root cannot split the map, so [`Patch::zone_for`] gives those keys to the first and the later duplicate is
+/// reachable only with the `ZONE` knob.
 pub fn lay_out(roots_hz: &[f32]) -> Vec<(u8, u8)> {
     let none = vec![None; roots_hz.len()];
     lay_out_with_overrides(roots_hz, &none)
@@ -230,7 +288,7 @@ pub fn pitch_slots(roots_hz: &[f32]) -> Vec<usize> {
         .map(|root| {
             distinct
                 .iter()
-                .position(|other| note_of(*other) == note_of(*root))
+                .position(|other| root_key(*other) == root_key(*root))
                 .expect("every root is one of the distinct pitches")
         })
         .collect()
@@ -240,10 +298,11 @@ pub fn pitch_slots(roots_hz: &[f32]) -> Vec<usize> {
 /// the auto map).
 ///
 /// [`lay_out`] is the all-`None` case: a boundary between two pitch slots sits at the midpoint in pitch, the lowest slot
-/// starts at key 0 and the highest ends at key 127. An override moves one slot's upper boundary, clamped so every slot
-/// keeps at least one key and the map remains a partition of `0..=127`. Zones sharing a root share one slot and one
-/// range; the first `Some` override among that slot's zones in document order wins, and an override on the highest slot is
-/// ignored because the top of the keyboard is fixed.
+/// starts at key 0 and the highest ends at key 127. An override moves one slot's upper boundary, clamped to
+/// `[root_key(lower slot), root_key(upper slot) - 1]` so every distinct-root slot keeps its own root key and the map
+/// remains a gapless partition of `0..=127`. Zones sharing a root share one slot and one range; the first `Some`
+/// override among that slot's zones in document order wins, and an override on the highest slot is ignored because the
+/// top of the keyboard is fixed.
 pub fn lay_out_with_overrides(roots_hz: &[f32], key_high: &[Option<u8>]) -> Vec<(u8, u8)> {
     const LOW: u8 = 0;
     const HIGH: u8 = 127;
@@ -265,7 +324,6 @@ pub fn lay_out_with_overrides(roots_hz: &[f32], key_high: &[Option<u8>]) -> Vec<
     let mut slot_ranges: Vec<(u8, u8)> = Vec::with_capacity(count);
     let mut previous_high: i32 = -1;
     for slot in 0..count {
-        let remaining = (count - 1 - slot) as i32;
         let low = if slot == 0 {
             LOW
         } else {
@@ -276,8 +334,8 @@ pub fn lay_out_with_overrides(roots_hz: &[f32], key_high: &[Option<u8>]) -> Vec<
         } else {
             let auto = boundary_of(distinct[slot], distinct[slot + 1]);
             let wanted = i32::from(overrides[slot].unwrap_or(auto));
-            let minimum = previous_high + 1;
-            let maximum = i32::from(HIGH) - remaining;
+            let minimum = i32::from(root_key(distinct[slot]));
+            let maximum = i32::from(root_key(distinct[slot + 1])) - 1;
             wanted.clamp(minimum, maximum) as u8
         };
         slot_ranges.push((low, high));
@@ -286,8 +344,9 @@ pub fn lay_out_with_overrides(roots_hz: &[f32], key_high: &[Option<u8>]) -> Vec<
     slots.iter().map(|slot| slot_ranges[*slot]).collect()
 }
 
-/// The note a frequency sits nearest, which is also the clamping the map needs at both ends of the keyboard.
-fn note_of(hz: f32) -> u8 {
+/// The nearest MIDI key to `hz`, clamped to the keyboard `0..=127`: the root key a zone's range must contain and the
+/// pitch slot its root belongs to.
+pub fn root_key(hz: f32) -> u8 {
     crate::pitch::hz_to_midi(hz).round().clamp(0.0, 127.0) as u8
 }
 
@@ -303,7 +362,7 @@ fn boundary_of(low_hz: f32, high_hz: f32) -> u8 {
 fn distinct_pitches(roots_hz: &[f32]) -> Vec<f32> {
     let mut distinct: Vec<f32> = roots_hz.to_vec();
     distinct.sort_by(f32::total_cmp);
-    distinct.dedup_by(|a, b| note_of(*a) == note_of(*b));
+    distinct.dedup_by(|a, b| root_key(*a) == root_key(*b));
     distinct
 }
 

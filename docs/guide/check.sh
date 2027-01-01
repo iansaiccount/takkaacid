@@ -1748,4 +1748,45 @@ for page in src/26-the-sampler.md src/27-the-poly-sampler.md src/28-the-fm-machi
   grep -qF '`FORCE NOW`' "$page" || { echo "$page omits FORCE NOW"; exit 1; }
 done
 
+# Phase 76: the sampler edit card's ROOT row has a DETECT key beside ROOT -/+ that re-measures the selected zone's root
+# from its current playback region, setting the draft and leaving the root unchanged with a notice when no pitch is
+# found. Positive pins read the flattened book.
+for detect in '`DETECT` sits beside `ROOT -`/`ROOT +`' \
+              'current playback region' \
+              'no pitch found in ZONE N; root unchanged' \
+              'detected ZONE N root <note> <hz> Hz' \
+              'click `DETECT`'; do
+  grep -qF -- "$detect" "$flat" || { echo "the guide never says: $detect"; exit 1; }
+done
+
+# Phase 76: each zone's key range always keeps the nearest MIDI key to its root, range overrides and auto boundaries
+# clamp to keep it, and the edit card persistently flags warned zones with `! ` and the ZONES caption warning text.
+# Positive pins read the flattened book; no gone guard here would false-match existing wording.
+for rootkey in 'always keeps the nearest MIDI key to its root' \
+                'G2-rooted zone plays the recording at its recorded speed on G2' \
+                'clamped to keep each distinct-root zone' \
+                'duplicate roots share one slot and one range' \
+                'ZONE 2 ROOT A3 SHARED WITH ZONE 1' \
+                'ZONE 2 ROOT OUTSIDE KEYBOARD' \
+                'ROOT WARNINGS' \
+                'warning: ...'; do
+  grep -qF -- "$rootkey" "$flat" || { echo "the guide never says: $rootkey"; exit 1; }
+done
+for rootkey in 'always keeps the nearest MIDI key to its root' \
+                'clamped to keep each distinct-root zone' \
+                'ZONE 2 ROOT A3 SHARED WITH ZONE 1' \
+                'ZONE 2 ROOT OUTSIDE KEYBOARD' \
+                'ROOT WARNINGS' \
+                'warning: ...'; do
+  grep -qF -- "$rootkey" src/26-the-sampler.md || { echo "page 26 lost the root-key fact: $rootkey"; exit 1; }
+done
+for rootkey in 'keeps each distinct-root zone' \
+                "each zone's root key" \
+                'ZONE n ROOT <note> SHARED WITH ZONE m' \
+                'ZONE n ROOT OUTSIDE KEYBOARD' \
+                'ROOT WARNINGS' \
+                'warning: ...'; do
+  grep -qF -- "$rootkey" src/20-reference.md || { echo "page 20 lost the root-key fact: $rootkey"; exit 1; }
+done
+
 echo "guide: ok"
