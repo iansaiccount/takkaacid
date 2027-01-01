@@ -22,6 +22,7 @@ use crate::state::{AtomicF32, EffectSlot, SharedState};
 
 use crate::arrangement::Arrangement;
 use crate::song::SongRuntime;
+use crate::song_key::SongKey;
 /// The most devices a rack may hold.
 ///
 /// The strip is two rows of four cells, so eight machines are always shown at once. A hard cap rather than a growing list:
@@ -1045,6 +1046,7 @@ impl Rack {
             song_runtime,
             record_fill: None,
         };
+        rack.set_song_key(SongKey::from_byte(saved.song_key));
         rack.sync_transport();
         rack.publish();
         rack
@@ -1088,6 +1090,7 @@ impl Rack {
     pub fn replace_from_saved(&mut self, saved: &crate::persist::SavedState) {
         self.set_tempo_bpm(saved.bpm);
         self.replace_devices_from(saved);
+        self.set_song_key(SongKey::from_byte(saved.song_key));
         self.arrangement = saved.arrangement.clone();
         let numbers: Vec<usize> = self.devices.iter().map(|device| device.number).collect();
         self.arrangement.sanitize(&numbers);
@@ -1374,6 +1377,16 @@ impl Rack {
 
     pub fn song_runtime_arc(&self) -> Arc<SongRuntime> {
         Arc::clone(&self.song_runtime)
+    }
+
+    /// The song's key, read from the rack's shared song runtime; `None` is `OFF`.
+    pub fn song_key(&self) -> Option<SongKey> {
+        self.song_runtime.song_key()
+    }
+
+    /// Set the song's key on the rack's shared song runtime; `None` is `OFF`.
+    pub fn set_song_key(&self, key: Option<SongKey>) {
+        self.song_runtime.set_song_key(key);
     }
 
     pub fn record_fill(&self) -> Option<&crate::arrangement::RecordFill> {

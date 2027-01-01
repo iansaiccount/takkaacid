@@ -46,6 +46,7 @@ pub mod sampler_banks;
 pub mod sampler_patches;
 pub mod song;
 pub mod song_edit;
+pub mod song_key;
 pub mod state;
 pub mod stretch_quality;
 pub mod texzy_banks;

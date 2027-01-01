@@ -416,6 +416,7 @@ fn per_device_random_settings_round_trip_through_a_rack_document() {
                 density: *density,
                 scale: scale.index() as u8,
                 mono: mode.mono(),
+                force_key: false,
             },
             "device {position} writes its own density, scale and mode"
         );
@@ -571,11 +572,13 @@ fn sanitize_repairs_random_settings() {
         density: 7.5,
         scale: 200,
         mono: true,
+        force_key: true,
     };
     sanitize(&mut state);
     assert_eq!(state.devices[0].random.density, 1.0);
     assert_eq!(state.devices[0].random.scale as usize, Scale::ALL.len() - 1);
     assert!(state.devices[0].random.mono, "mono stays a bool");
+    assert!(state.devices[0].random.force_key, "force_key stays a bool");
 
     state.devices[0].random.density = f32::NAN;
     state.devices[0].random.scale = 0;
@@ -858,15 +861,19 @@ fn sanitize_trims_bounds_and_deduplicates_binding_sources() {
 /// handle. Pinning it here makes an accidental bump fail the suite instead of passing every test that compares a file
 /// against `SAVE_VERSION` itself.
 #[test]
-fn the_save_version_is_pinned_at_fifty_nine() {
-    assert_eq!(SAVE_VERSION, 59, "a bump is a format change");
+fn the_save_version_is_pinned_at_sixty() {
+    assert_eq!(SAVE_VERSION, 60, "a bump is a format change");
 
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &SavedState::default()).unwrap();
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(
-        text.contains("\"version\": 59"),
+        text.contains("\"version\": 60"),
         "the document names the version it was written in"
+    );
+    assert!(
+        text.find("\"arrangement\"").unwrap() < text.find("\"song_key\"").unwrap(),
+        "the song key is appended after the arrangement"
     );
     let document: serde_json::Value = serde_json::from_str(&text).unwrap();
     for slot in document["devices"][0]["mix"]["slots"]
@@ -953,6 +960,116 @@ fn a_six_knob_slot_from_version_58_loads_with_zeros() {
     assert_eq!(slot.knobs[0..3], [0.1, 0.2, 0.3]);
     assert_eq!(slot.knobs[3..9], [0.0; 6], "the missing positions are zero");
     assert_eq!(slot.mode, 0);
+}
+
+#[test]
+fn a_version_59_document_loads_with_key_off_and_force_off() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut document = serde_json::to_value(SavedState::default()).unwrap();
+    document["version"] = serde_json::json!(59);
+    document.as_object_mut().unwrap().remove("song_key");
+    document["devices"][0]["random"]
+        .as_object_mut()
+        .unwrap()
+        .remove("force_key");
+    std::fs::write(
+        dir.path().join("state.json"),
+        serde_json::to_string(&document).unwrap(),
+    )
+    .unwrap();
+    let opened = load_or_default(dir.path());
+    assert_eq!(
+        opened.version, SAVE_VERSION,
+        "a version-59 file is stamped with the build's format"
+    );
+    assert_eq!(opened.song_key, 0, "an old song opens with the key OFF");
+    assert!(
+        !opened.devices[0].random.force_key,
+        "an old device opens with KEY off"
+    );
+}
+
+#[test]
+fn song_key_and_force_key_round_trip() {
+    use acid_app::song_key::SongKey;
+    use acid_app::state::SharedState;
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut state = SavedState::default();
+    state.song_key = 7;
+    state.devices[0].random.force_key = true;
+    let random_text = serde_json::to_string(&state.devices[0].random).unwrap();
+    assert!(
+        random_text.find("\"mono\"").unwrap() < random_text.find("\"force_key\"").unwrap(),
+        "force_key is appended after mono"
+    );
+    save(dir.path(), &state).unwrap();
+
+    let loaded = load(dir.path()).unwrap().expect("the document loads");
+    assert_eq!(loaded.song_key, 7, "the song key survives the save");
+    assert!(loaded.devices[0].random.force_key, "KEY survives the save");
+
+    let rack = Rack::from_saved(&loaded);
+    assert_eq!(rack.song_key(), Some(SongKey::from_byte(7).unwrap()));
+    assert!(
+        rack.devices()[0].state.force_key(),
+        "the device state reads KEY as saved"
+    );
+
+    // A song load reaches the rack's runtime too.
+    let mut other = Rack::from_saved(&SavedState::default());
+    assert_eq!(other.song_key(), None);
+    other.replace_from_saved(&loaded);
+    assert_eq!(other.song_key(), Some(SongKey::from_byte(7).unwrap()));
+
+    // The single-device save path writes the live song key and KEY too.
+    let shared = SharedState::new();
+    shared.set_song_key(Some(SongKey::from_byte(7).unwrap()));
+    shared.set_force_key(true);
+    let one = shared_to_saved(&shared, PatternBank::factory());
+    assert_eq!(one.song_key, 7);
+    assert!(one.devices[0].random.force_key);
+}
+
+#[test]
+fn recalling_a_rack_leaves_the_song_key_alone() {
+    use acid_app::song_key::SongKey;
+
+    let mut rack = Rack::from_saved(&SavedState::default());
+    rack.set_song_key(Some(SongKey::from_byte(7).unwrap()));
+
+    let other = Rack::from_saved(&SavedState::default());
+    other.set_song_key(Some(SongKey::from_byte(3).unwrap()));
+    let document = RackDocument::of(&other);
+    assert_eq!(
+        document.clone().into_saved().song_key,
+        0,
+        "a rack document carries no song key"
+    );
+
+    rack.replace_devices_from(&document.into_saved());
+    assert_eq!(
+        rack.song_key(),
+        Some(SongKey::from_byte(7).unwrap()),
+        "a rack recall leaves the song's key untouched"
+    );
+}
+
+#[test]
+fn sanitize_clamps_the_song_key_byte() {
+    let mut state = SavedState::default();
+    state.song_key = 255;
+    sanitize(&mut state);
+    assert_eq!(
+        state.song_key, 24,
+        "a byte past B MIN clamps to the last key"
+    );
+
+    for byte in 0u8..=24 {
+        state.song_key = byte;
+        sanitize(&mut state);
+        assert_eq!(state.song_key, byte, "byte {byte} is left alone");
+    }
 }
 
 #[test]
@@ -2184,6 +2301,7 @@ fn a_saved_device(number: usize, name: &str, kind: &str) -> SavedDevice {
             density: (number % 10) as f32 / 10.0,
             scale: (number % 6) as u8,
             mono: number.is_multiple_of(2),
+            force_key: number.is_multiple_of(2),
         },
     }
 }
@@ -4512,7 +4630,7 @@ fn a_sample_already_in_the_vocoder_store_is_reused_not_copied() {
 
 #[test]
 fn a_robot_slot_and_its_sample_name_survive_save_and_load() {
-    assert_eq!(SAVE_VERSION, 59, "the save version is pinned at 59");
+    assert_eq!(SAVE_VERSION, 60, "the save version is pinned at 60");
     let data = tempfile::tempdir().unwrap();
     let dir = tempfile::tempdir().unwrap();
     let source = data.path().join("phrase.wav");
@@ -5369,7 +5487,7 @@ fn the_replayer_half_round_trips_and_keeps_long_notes() {
         Some(300),
         "the widened note length survives the load half"
     );
-    assert_eq!(SAVE_VERSION, 59);
+    assert_eq!(SAVE_VERSION, 60);
 
     let text = serde_json::to_string(&saved).unwrap();
     assert!(

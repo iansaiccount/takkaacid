@@ -16,6 +16,7 @@ use crate::effects::{EffectKind, Routing};
 use crate::junior_banks::JuniorVoice;
 use crate::notes::NoteQueue;
 use crate::repeat_random_control;
+use crate::song_key::{PitchSet, SongKey};
 use crate::texzy_banks::TexzyVoice;
 use crate::ui::randomise::RandomMode;
 use crate::ui::scale::Scale;
@@ -939,6 +940,9 @@ pub struct SharedState {
     pub random_density: AtomicF32,
     /// The scale this device's `RANDOM` box draws from, as a `ui::scale::Scale` index; `0` (`CHROM`) by default.
     pub random_scale: AtomicU8,
+    /// Whether this device's played notes and randomiser follow the song key: the `RANDOM` box's `KEY` toggle, off by
+    /// default. Per device, like the density beside it; inert while the song key is `OFF`.
+    pub force_key: AtomicBool,
     /// This device's roll mode, as a `ui::randomise::RandomMode` index; `POLY` by default.
     pub random_mode: AtomicU8,
     /// The per-step mutation probability of the CHOPPER's `REPEAT RANDOM`, `0.0..=1.0`; a quarter by default.
@@ -1216,6 +1220,7 @@ impl SharedState {
             repeat_random_bars: AtomicU8::new(repeat_random_control::DEFAULT_BARS as u8),
             random_density: AtomicF32::new(crate::ui::randomise::DEFAULT_DENSITY),
             random_scale: AtomicU8::new(Scale::Chromatic.index() as u8),
+            force_key: AtomicBool::new(false),
             random_mode: AtomicU8::new(RandomMode::Poly.index() as u8),
             chopper_amount: AtomicF32::new(DEFAULT_CHOPPER_AMOUNT),
             fm_algo: AtomicU8::new(0),
@@ -1987,6 +1992,53 @@ impl SharedState {
             .store(mode.index() as u8, Ordering::Relaxed);
     }
 
+    /// The song's key, read from the rack's shared song runtime; `None` is `OFF`.
+    pub fn song_key(&self) -> Option<SongKey> {
+        self.song.song_key()
+    }
+
+    /// Set the song's key on the rack's shared song runtime; `None` is `OFF`.
+    pub fn set_song_key(&self, key: Option<SongKey>) {
+        self.song.set_song_key(key);
+    }
+
+    /// Whether this device's `KEY` toggle is stored on, whether or not a song key is chosen.
+    pub fn force_key(&self) -> bool {
+        self.force_key.load(Ordering::Relaxed)
+    }
+
+    /// Set this device's `KEY` toggle.
+    pub fn set_force_key(&self, on: bool) {
+        self.force_key.store(on, Ordering::Relaxed);
+    }
+
+    /// Whether this device follows the song key: `KEY` toggled on **and** a song key chosen. A stored toggle with the
+    /// key `OFF` is inert and resumes when a key is next set.
+    pub fn force_key_active(&self) -> bool {
+        self.force_key() && self.song_key().is_some()
+    }
+
+    /// A played note snapped to the song key while this device follows it; unchanged when `KEY` is off or the key is
+    /// `OFF`. Clamped to MIDI's range after snapping.
+    pub fn snap_note(&self, midi: u8) -> u8 {
+        if !self.force_key_active() {
+            return midi;
+        }
+        match self.song_key() {
+            Some(key) => key.snap_midi(i32::from(midi)).clamp(0, 127) as u8,
+            None => midi,
+        }
+    }
+
+    /// The notes this device's randomiser draws from: the song key's set while `KEY` is active, the device's own scale
+    /// otherwise.
+    pub fn random_pitch_set(&self) -> PitchSet {
+        match self.song_key() {
+            Some(key) if self.force_key() => PitchSet::of_key(key),
+            _ => PitchSet::of_scale(self.random_scale()),
+        }
+    }
+
     /// The per-step mutation probability of the CHOPPER's `REPEAT RANDOM`, `0.0..=1.0`.
     pub fn chopper_amount(&self) -> f32 {
         self.chopper_amount.get()
@@ -2697,6 +2749,92 @@ mod tests {
         );
         assert_eq!(second.random_scale(), Scale::Chromatic);
         assert_eq!(second.random_mode(), RandomMode::Poly);
+    }
+
+    /// A song key is shared by every machine on one song runtime, while `KEY` is each device's own; with `KEY` off, or the
+    /// key OFF, played notes and the randomiser stay exactly as they were.
+    #[test]
+    fn the_song_key_and_force_key_snap_and_drive_the_randomiser() {
+        use crate::song_key::{KeyMode, PitchSet, SongKey};
+        use acid_core::pitch::Pitch;
+
+        let state = SharedState::new();
+        assert_eq!(state.song_key(), None, "a fresh device's song has no key");
+        assert!(!state.force_key(), "a fresh device does not force the key");
+        assert!(!state.force_key_active());
+        assert_eq!(state.snap_note(61), 61, "with the key OFF nothing snaps");
+        assert_eq!(
+            state.random_pitch_set(),
+            PitchSet::of_scale(Scale::Chromatic),
+            "with the key OFF the randomiser draws from the device scale"
+        );
+
+        let c_maj = SongKey {
+            root: Pitch::C,
+            mode: KeyMode::Major,
+        };
+        state.set_song_key(Some(c_maj));
+        assert_eq!(state.song_key(), Some(c_maj));
+        assert!(!state.force_key_active(), "a key alone does not force it");
+        assert_eq!(state.snap_note(61), 61, "KEY off leaves the note alone");
+        assert_eq!(state.random_pitch_set().root(), 0);
+        assert_eq!(state.random_pitch_set().scale(), Scale::Chromatic);
+
+        state.set_force_key(true);
+        assert!(state.force_key());
+        assert!(state.force_key_active());
+        assert_eq!(state.snap_note(61), 60, "C#4 snaps to C4");
+        assert_eq!(state.snap_note(66), 65, "F#4 snaps to F4");
+        let set = state.random_pitch_set();
+        assert_eq!(set.root(), 0);
+        assert_eq!(set.scale(), Scale::Major, "KEY on draws from the song key");
+
+        state.set_random_scale(Scale::Minor);
+        assert_eq!(
+            state.random_pitch_set().scale(),
+            Scale::Major,
+            "the song key wins over the device scale while KEY is on"
+        );
+
+        state.set_force_key(false);
+        assert_eq!(
+            state.snap_note(61),
+            61,
+            "KEY off returns to unsnapped notes"
+        );
+        assert_eq!(
+            state.random_pitch_set(),
+            PitchSet::of_scale(Scale::Minor),
+            "KEY off returns to the device scale"
+        );
+
+        // Stored KEY with the song key cleared is inert, and the stored flag stays on for when a key returns.
+        state.set_force_key(true);
+        state.set_song_key(None);
+        assert!(state.force_key(), "the stored toggle is still on");
+        assert!(
+            !state.force_key_active(),
+            "no song key means nothing to force"
+        );
+        assert_eq!(state.snap_note(61), 61);
+        assert_eq!(
+            state.random_pitch_set(),
+            PitchSet::of_scale(Scale::Minor),
+            "the device scale returns while the song key is OFF"
+        );
+
+        // One standalone state's key is not another's.
+        let other = SharedState::new();
+        assert_eq!(other.song_key(), None);
+        assert!(!other.force_key());
+        other.set_song_key(Some(c_maj));
+        other.set_force_key(true);
+        assert_eq!(other.snap_note(61), 60);
+        assert_eq!(
+            state.snap_note(61),
+            61,
+            "one state's key does not move another"
+        );
     }
 
     /// A fresh device is audible, and the mask it starts with agrees with the kit it holds. What this cannot show: the default
