@@ -93,7 +93,7 @@ ImageMagick for pictures.
   `force_now_request`, `Requests.force_now`.
 - Modify `rust/crates/acid-app/src/main.rs` — drain `force_now` request, `apply_force_now`.
 - Modify `rust/crates/acid-app/src/ui/random_box.rs` — `key` rect, mode index 1, KEY toggle, FORCE NOW replacement.
-- Modify `rust/crates/acid-app/src/ui/tips.rs` — `Control::SongKey`, `RandomKey`, `ForceNow`; dynamic tips.
+- Modify `rust/crates/acid-app/src/ui/tips.rs` — `Control::SongKey`, `ForceNow`; dynamic tips.
 - Modify `rust/crates/acid-app/src/ui/roll.rs` — in-key gutter highlight.
 - Tests: `rust/crates/acid-app/tests/song_key.rs` (new), `tests/song_key_live.rs` (new),
   `tests/force_key_live.rs` (new), plus existing `tests/persist.rs`, `tests/performance.rs`,
@@ -505,7 +505,7 @@ pub fn key_display_rect(top: Rect) -> Rect;
 
 **Interfaces:**
 - Consumes: `RandomBoxControl::{Key, ForceNow}` targets (Task 5), `actions::force_now` (Task 2), `SharedState`
-  accessors (Task 1), `tips::Control::{RandomKey, ForceNow}`.
+  accessors (Task 1), `tips::Control::ForceNow`, the dynamic `tips::force_key_tip`/`force_now_tip`.
 - Produces: `RandomBoxLayout.key: Rect` (heading spare index 0 on scale-bearing faces); `mode` at index 1 on chord
   faces; drawn `KEY` toggle and `FORCE NOW` key in `scale_picker` rect when active; dynamic
   `tips::force_key_tip(active, key_available)` and `tips::force_now_tip(kind)`; updated random tips mention KEY.
@@ -549,11 +549,10 @@ pub fn key_display_rect(top: Rect) -> Rect;
       `"force-now"`, label `"FORCE NOW"`, lit false, `tips::Control::ForceNow`, target
       `RandomBoxControl::ForceNow.learn_target(device)`, tip `tips::force_now_tip(kind)`; on click learning pick,
       else `actions::force_now(state, shared)`.
-  - `tips.rs`: add `Control::RandomKey` (title `KEY`, what describes when available and that it replaces SCALE with
-    FORCE NOW), `Control::ForceNow` (title `FORCE NOW`); add dynamic `force_key_tip(active: bool, key_available: bool)`
-    and `force_now_tip(kind: DeviceKind)`; update `random_now_tip`/`repeat_random_tip` wording to allow "SCALE (or
-    the song KEY while KEY is on)" while keeping existing test substrings (`SCALE`, `step`, `chord`, etc.). Add test
-    for tips ASCII/titles.
+  - `tips.rs`: add `Control::ForceNow` (title `FORCE NOW`); add dynamic `force_key_tip(active: bool, key_available: bool)`
+    (the `KEY` toggle's own tip, since `KEY` has no static `Control` variant) and `force_now_tip(kind: DeviceKind)`;
+    update `random_now_tip`/`repeat_random_tip` wording to allow "SCALE (or the song KEY while KEY is on)" while keeping
+    existing test substrings (`SCALE`, `step`, `chord`, etc.). Add test for tips ASCII/titles.
 
 - [ ] **Step 4: Run tests and gates.**
   `cd rust && cargo test -p acid-app --test random_box_live --test repeat_random_live --test perform_live` then full

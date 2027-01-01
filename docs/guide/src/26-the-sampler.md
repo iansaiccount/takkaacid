@@ -151,7 +151,7 @@ is where your hand left it whichever machine is on the panel ([`10-performance-r
 | `SHUFFLE` | the sampler's own swing, the same clock the 303 keeps |
 | `DENSITY` / `SCALE` | the dial and arrow picker `NOW` and `REPEAT RANDOM` draw from: how full the bar is, and which of the sixteen scales it stays in; each device keeps its own values, launching on `50%` and `CHROM`. While `KEY` is on with a song key set, `SCALE` is replaced by `FORCE NOW` and the song key's root and Major/Minor scale take its place |
 | `KEY` | the toggle at the bottom-left of the `RANDOM` box's heading column: dimmed and face-inert while the song key is `OFF`, lit while this sampler follows the song key; learnable as the device-scoped `KEY` toggle and saved with the device |
-| `FORCE NOW` | the key that stands in the `SCALE` cell while `KEY` is on: snaps every note in the step line into the song key, keeping timing, lengths, accents, slides and rests; learnable as the device-scoped `FORCE NOW` trigger |
+| `FORCE NOW` | the key that stands in the `SCALE` cell while `KEY` is on: snaps every note in the step line into the song key, keeping timing, lengths, accents, slides, velocities and rests; an in-bar rest's stored pitch snaps too, so in a key other than C even an all-rest bar can move, and the session is marked unsaved only if a pitch in the step line moved; learnable as the device-scoped `FORCE NOW` trigger |
 
 A sampler plays the same `Pattern` the 303 does and takes notes from the same keyboard, so all of it means what it means on the acid.
 The `PATTERN` box in the middle holds `COPY` and `PASTE` in its heading spares, the `GRID` and `OCT` selectors in its top

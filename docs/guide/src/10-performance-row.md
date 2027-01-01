@@ -301,8 +301,10 @@ pick a mood and press a few keys.
    the 303 and sampler it writes a step line in the key. With `REPEAT RANDOM` on, every `BARS` bars it writes a fresh one
    that still fits the key, so the harmony stays together while the notes change.
 4. **Already have a pattern? Snap it with `FORCE NOW`.** Clicking `FORCE NOW` moves every note in the current pattern to
-   the nearest note of the song key. The rhythm, note lengths, accents, slides and rests stay exactly as they were; only
-   the pitches move into the key. Nothing happens until you click it, so trying another key is safe.
+   the nearest note of the song key. The rhythm, note lengths, accents, slides, velocities and rests stay exactly as they
+   were; only the pitches move into the key, and an in-bar rest's stored pitch snaps too, so in a key other than C even an
+   all-rest bar can move. The session is marked unsaved only if a pitch in the pattern moved.
+   Nothing happens until you click it, so trying another key is safe.
 5. **Play along and it stays in key.** Notes from a MIDI controller or the computer keyboard snap to the nearest in-key
    note while `KEY` is on, so a wrong note lands in the key instead.
 6. **See the key in the piano roll.** On any roll face with a key set, the rows that belong to the key are marked in the
