@@ -285,8 +285,9 @@ shows `MUTE OFF` / `MUTE ON` although mute is on the strip cell and mixer strip.
   compatible/same-language/convertible/empty-bank picks send directly, incompatible non-empty picks warn with the exact
   sentence, `CANCEL` returns to the list, Escape order is pending → kind list → theme list → card, opening one list
   closes the other and clears pending, and any other card key/shield click clears pending without sending. Bottom key
-  row is `DUPLICATE`, `REMOVE` beside it, `CLOSE` right-aligned; card height arithmetic updated so the card stays the
-  same height. `tips.rs` adds `Control::DeviceKind` (`TYPE`); `dispatch::escape` order updated. Tests: updated
+  row is `DUPLICATE`, `REMOVE` beside it, `CLOSE` right-aligned; the painted face height is unchanged while
+  `card_rect`'s room is one row taller, so the card's centre anchor sits 12*s higher (matching the approved
+  screenshots). `tips.rs` adds `Control::DeviceKind` (`TYPE`); `dispatch::escape` order updated. Tests: updated
   `tests/device_card_live.rs` (mute tests removed, TYPE/list/current/convertible/empty/warning-confirm-cancel-change/
   warning wording/escape/outside-click/pending-cleared/tooltip/no-MUTE-text/fit at 0.65x–1.6x) and
   `tests/duplicate_live.rs` (one key row, no mute, caption fit, TYPE caption fit); updated `device_card` unit tests.
@@ -309,3 +310,31 @@ shows `MUTE OFF` / `MUTE ON` although mute is on the strip cell and mixer strip.
   `pgrep -a Xvfb` printed nothing. Gates: `./docs/guide/check.sh` passed (`guide: ok`); `cargo nextest run --workspace`
   3580 passed/1 skipped; `cargo clippy --workspace --all-targets -- -D warnings` clean; `cargo fmt --check` clean.
   Commit `900ee6d0`.
+- [x] Task 4 — branch review findings on tip `f0016d3f`, all applied in `88165bde`:
+  - Finding 1 (Important, SetKind drain untested): extracted the `Request::SetKind` arm's body into free
+    `apply_set_kind` in `main.rs` (same free-helper pattern as `apply_performance_requests`/`store_eco`), taking `&mut
+    Rack`, `&mut PanelState`, `&mut SongEdit`, `&mut record::Controller`, `&mut SongSync`, the patch draft and
+    pending-pattern map, index and kind; it still cancels any patch draft, flushes/cancels song edit, resets record
+    undo, clears song-edit history, changes kind, marks session/song dirty, spends the bank file, resets the selected
+    face and notices the change. Added `main.rs` tests: `set_kind_clears_undo_converts_patterns_marks_dirty_and_notices`
+    (undo depth 0, record undo unavailable, step pattern converted to one note retaining steps, panel dirty, bank file
+    spent, exact `kind_change_notice` text not naming old kind, song sync dirty even on a same-kind no-op so a
+    republish cannot hide a dropped `mark_dirty`) and
+    `set_kind_on_an_unselected_device_leaves_selection_and_face_alone` (selection, editor step, pattern id/Arc, focus
+    device and open card untouched).
+  - Finding 2 (Important, duplicate amp-envelope list): `persist.rs::sanitize_devices` now asks `DeviceKind::has_amp_env`
+    instead of its own kind match.
+  - Finding 3 (Minor, tests): added live tests `a_kind_pick_carries_the_cards_index_not_the_strips_selection` (card
+    on device 1 while strip selects 0 emits `Request::SetKind(1, Sampler)`) and
+    `opening_the_colour_list_clears_the_kind_list_and_its_pending_warning`. Ruling/note: an open kind list's shield
+    absorbs the first COLOUR click (closing the list and pending), so the test pins that two-click flow and also pins
+    the COLOUR click handler clearing a pending warning when it opens the theme list directly; no card UX changed.
+  - Finding 4 (Minor, card_rect wording): corrected the `card_rect` comment, spec and Task 2 text to say the painted face
+    height is unchanged while `card_rect`'s room is one row taller (anchor 12*s higher); no formula change and no
+    screenshot retake.
+  - Finding 5 (Minor, duplicate guide guard): removed the duplicate
+    `gone 'and the same one the device card shows'` from `docs/guide/check.sh`.
+  - Finding 6 (Minor, per-frame clone): `Rack::pattern_content_count` now reads `device.state.pattern()` for the
+    current bank slot and `device.bank.get(slot)` for the rest instead of cloning the whole bank.
+  Gates: `cargo nextest run --workspace` 3584 passed/1 skipped; `cargo clippy --workspace --all-targets -- -D warnings`
+  clean; `cargo fmt --check` clean; `./docs/guide/check.sh` `guide: ok`. Commit `88165bde`.
