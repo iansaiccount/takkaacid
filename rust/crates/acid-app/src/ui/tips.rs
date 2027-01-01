@@ -250,7 +250,9 @@ catalogue! {
     CardClose => Tip { title: "CLOSE", what: "Puts this card away; Escape and a click outside do the same.", shortcut: None },
     CardPrev => Tip { title: "PREV PAGE", what: "Turns the card's list back one page; the page readout says which page is up.", shortcut: None },
     CardNext => Tip { title: "NEXT PAGE", what: "Turns the card's list forward one page; the page readout says which page is up.", shortcut: None },
-    /// The device card's own keys. `MUTE` is not here — it borrows the strip's tip, because it is the same switch.
+    /// The device card's own keys. `MUTE` is not here — mute is on the strip cell and mixer strip, and the card has no
+    /// mute key.
+    DeviceKind => Tip { title: "TYPE", what: "Which kind of machine this slot is. A click opens the eleven kinds; changing kind keeps the slot's number, name, colour and routing, keeps compatible patterns, converts step patterns to notes for the roll synths, and warns before clearing any pattern the new kind cannot play.", shortcut: None },
     DeviceRole => Tip { title: "ROLE", what: "Whether the machine plays notes as well as answering a controller: PLAY + CTRL, or CTRL ONLY.", shortcut: None },
     DevicePorts => Tip { title: "PORTS", what: "Which of the machine's own ports it listens on; ALL PORTS takes every one.", shortcut: None },
     DeviceChannel => Tip { title: "CHANNEL", what: "Which MIDI channel it answers: CH ANY, or one to sixteen.", shortcut: None },
@@ -1409,7 +1411,7 @@ mod tests {
 
     #[test]
     fn every_card_key_names_the_document_it_writes() {
-        // The cards' eighteen keys, named rather than sliced out of the table. Their order is the faces' order and lives in
+        // The cards' nineteen keys, named rather than sliced out of the table. Their order is the faces' order and lives in
         // the table above; what a slice could still catch — that one of them was dropped — is caught by the tip itself.
         let keys = [
             (Control::SongSave, "SAVE SONG"),
@@ -1421,6 +1423,7 @@ mod tests {
             (Control::SongExport, "EXPORT"),
             (Control::CardDelete, "DELETE"),
             (Control::CardClose, "CLOSE"),
+            (Control::DeviceKind, "TYPE"),
             (Control::DeviceRole, "ROLE"),
             (Control::DevicePorts, "PORTS"),
             (Control::DeviceChannel, "CHANNEL"),

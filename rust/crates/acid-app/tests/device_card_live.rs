@@ -308,7 +308,7 @@ fn a_click_away_from_the_field_does_not_rename_anything() {
 }
 
 /// A card is dismissed by CLOSE, Escape or a click outside it, never by a click on one of its own rows: a row answers for
-/// itself, and a player aiming at MUTE must not lose the card instead.
+/// itself, and a player aiming at TYPE must not lose the card instead.
 #[test]
 fn a_click_on_one_of_the_cards_own_rows_answers_and_leaves_it_standing() {
     let state = SharedState::new();
@@ -323,7 +323,7 @@ fn a_click_on_one_of_the_cards_own_rows_answers_and_leaves_it_standing() {
         s,
         &panel.device_card,
     );
-    for at in [rows.mute.center(), rows.role.center(), rows.name.center()] {
+    for at in [rows.kind.center(), rows.role.center(), rows.name.center()] {
         panel.device_request = None;
         click(&ctx, &mut panel, &state, at);
         assert_ne!(
@@ -713,55 +713,20 @@ fn the_role_row_switches_between_playing_and_controlling() {
     );
 }
 
-/// The MUTE key on the card mutes the device the card is about — not the device on the panel, and not the one the click
-/// passed on its way there.
+/// The card no longer has a MUTE key: mute lives on the strip cell and the mixer strip, so neither its key nor its
+/// `MUTE OFF` / `MUTE ON` words are painted, muted or not.
 #[test]
-fn the_mute_key_on_the_card_asks_for_the_device_it_is_about() {
+fn the_card_paints_no_mute_key_or_words() {
     let state = SharedState::new();
-    let mut panel = two_device_panel();
-    panel.strip.cells[1].muted = true;
-    panel.device_card.open = Some(1);
     let ctx = Context::default();
-    run(&ctx, &mut panel, &state, vec![]);
-
-    let rows = card_rows(&panel);
-    click(&ctx, &mut panel, &state, rows.mute.center());
-    assert_eq!(
-        panel.device_request,
-        Some(Request::ClickMute {
-            index: 1,
-            chain: false
-        }),
-        "a muted device's key asks to unmute it"
-    );
-}
-
-/// A Shift-click on the card's MUTE asks for the chain, as the same key does on the strip.
-#[test]
-fn shift_click_on_the_card_mute_asks_for_the_chain() {
-    let state = SharedState::new();
-    let mut panel = two_device_panel();
-    panel.device_card.open = Some(1);
-    let ctx = Context::default();
-    run(&ctx, &mut panel, &state, vec![]);
-
-    let rows = card_rows(&panel);
-    click_in(
-        &ctx,
-        screen(),
-        &mut panel,
-        &state,
-        rows.mute.center(),
-        Modifiers::SHIFT,
-    );
-    assert_eq!(
-        panel.device_request,
-        Some(Request::ClickMute {
-            index: 1,
-            chain: true
-        }),
-        "Shift-click on the card's MUTE asks for the mute chain"
-    );
+    for muted in [false, true] {
+        let mut panel = two_device_panel();
+        panel.strip.cells[0].muted = muted;
+        panel.device_card.open = Some(0);
+        let said = painted_text(&run(&ctx, &mut panel, &state, vec![])).join(" ");
+        assert!(!said.contains("MUTE OFF"), "muted={muted}: {said}");
+        assert!(!said.contains("MUTE ON"), "muted={muted}: {said}");
+    }
 }
 
 /// Removing a device has no undo, so it takes two clicks the way CLEAR does: the first asks nothing of the rack, the second
@@ -1419,6 +1384,7 @@ fn every_key_on_the_device_card_explains_itself() {
     let rows = card_rows(&panel);
 
     for (at, sentence) in [
+        (rows.kind.center(), tips::Control::DeviceKind.tip().what),
         (rows.role.center(), tips::Control::DeviceRole.tip().what),
         (
             rows.all_ports.center(),
@@ -1433,7 +1399,6 @@ fn every_key_on_the_device_card_explains_itself() {
             tips::Control::DeviceChannel.tip().what,
         ),
         (rows.scheme.center(), tips::Control::DeviceColour.tip().what),
-        (rows.mute.center(), tips::Control::DeviceMute.tip().what),
         (rows.remove.center(), tips::Control::DeviceRemove.tip().what),
         (
             rows.duplicate.center(),
@@ -1542,4 +1507,482 @@ fn a_picker_row_names_the_kind_it_adds() {
             .any(|text| text.contains(tips::Control::CardClose.tip().what)),
         "the picker's CLOSE explains itself: {seen:?}"
     );
+}
+
+// ---- the kind list and the warning confirmation ---------------------------------------------------------------
+
+fn open_kind_list(panel: &mut PanelState, shared: &SharedState, ctx: &Context) {
+    open_card(panel, 0, &[]);
+    run(ctx, panel, shared, vec![]);
+    let rect = card_rows(panel).kind;
+    click(ctx, panel, shared, rect.center());
+    run(ctx, panel, shared, vec![]);
+}
+
+fn kind_list_rows(panel: &PanelState) -> device_card::KindRows {
+    let s = acid_app::ui::layout::scale(screen());
+    let area = device_card::card_rect(layout(screen()).panel, s, panel.device_card.kind);
+    device_card::kind_rows(
+        &device_card::rows(area, s, &panel.device_card),
+        layout(screen()).panel,
+        s,
+        panel.device_card.kinds.top,
+    )
+}
+
+fn kind_index(kind: acid_app::device::DeviceKind) -> usize {
+    acid_app::device::DeviceKind::ALL
+        .iter()
+        .position(|candidate| *candidate == kind)
+        .expect("the kind is in the catalogue")
+}
+
+fn painted_text_in(output: &FullOutput, bounds: Rect, text: &str) -> Option<Rect> {
+    common::painted_text_rects(output)
+        .into_iter()
+        .find(|(rect, said)| said == text && bounds.contains_rect(*rect))
+        .map(|(rect, _)| rect)
+}
+
+#[test]
+fn the_type_key_names_the_kind_and_opens_the_list() {
+    use acid_app::device::DeviceKind;
+
+    let state = SharedState::new();
+    let mut panel = two_device_panel();
+    let ctx = Context::default();
+    open_card(&mut panel, 0, &[]);
+    let output = run(&ctx, &mut panel, &state, vec![]);
+    let said = painted_text(&output).join(" ");
+    assert!(said.contains("TYPE"), "the row needs its caption: {said}");
+    assert!(
+        said.contains(DeviceKind::Acid.name()),
+        "the key names the current kind: {said}"
+    );
+
+    let rect = card_rows(&panel).kind;
+    click(&ctx, &mut panel, &state, rect.center());
+    run(&ctx, &mut panel, &state, vec![]);
+    assert!(panel.device_card.kinds.open, "the TYPE key opens the list");
+    assert!(
+        !panel.device_card.themes.open,
+        "one drop-down at a time: opening the kind list closes the theme list"
+    );
+    assert_eq!(panel.device_request, None, "opening a list asks nothing");
+
+    let rows = kind_list_rows(&panel);
+    assert_eq!(
+        rows.rows.len(),
+        DeviceKind::ALL.len(),
+        "all eleven kinds fit the window at the design size"
+    );
+    assert!(
+        screen().contains_rect(rows.list),
+        "the list is on the panel"
+    );
+    let card = card_rows(&panel);
+    assert!(
+        !rows.list.intersects(card.kind),
+        "the list opens away from the TYPE key"
+    );
+}
+
+#[test]
+fn the_current_kind_closes_the_list_without_asking() {
+    use acid_app::device::DeviceKind;
+
+    let state = SharedState::new();
+    let mut panel = two_device_panel();
+    let ctx = Context::default();
+    open_card(&mut panel, 0, &[]);
+    run(&ctx, &mut panel, &state, vec![]);
+    panel.device_card.kinds.open = true;
+    panel.device_card.kinds.top = 0;
+    run(&ctx, &mut panel, &state, vec![]);
+
+    let rows = kind_list_rows(&panel);
+    let index = kind_index(DeviceKind::Acid);
+    assert!(
+        (rows.top..rows.top + rows.rows.len()).contains(&index),
+        "the current kind is in the window"
+    );
+    click(
+        &ctx,
+        &mut panel,
+        &state,
+        rows.rows[index - rows.top].center(),
+    );
+    run(&ctx, &mut panel, &state, vec![]);
+    assert!(
+        !panel.device_card.kinds.open,
+        "picking the current kind closes the list"
+    );
+    assert_eq!(panel.device_request, None, "and changes nothing");
+}
+
+#[test]
+fn a_compatible_or_convertible_kind_asks_for_set_kind_without_warning() {
+    use acid_app::device::DeviceKind;
+
+    let state = SharedState::new();
+    let ctx = Context::default();
+
+    // Same language: ACID steps to SAMPLER steps, even with patterns, keeps them.
+    let mut panel = two_device_panel();
+    panel.device_card.nonempty_patterns = 5;
+    open_card(&mut panel, 0, &[]);
+    run(&ctx, &mut panel, &state, vec![]);
+    panel.device_card.kinds.open = true;
+    run(&ctx, &mut panel, &state, vec![]);
+    let rows = kind_list_rows(&panel);
+    let sampler = kind_index(DeviceKind::Sampler);
+    assert!((rows.top..rows.top + rows.rows.len()).contains(&sampler));
+    click(
+        &ctx,
+        &mut panel,
+        &state,
+        rows.rows[sampler - rows.top].center(),
+    );
+    run(&ctx, &mut panel, &state, vec![]);
+    assert_eq!(
+        panel.device_request,
+        Some(Request::SetKind(0, DeviceKind::Sampler))
+    );
+    assert!(!panel.device_card.kinds.open);
+    assert_eq!(panel.device_card.kinds.pending, None);
+
+    // Steps to Notes: conversion never warns, even with patterns.
+    let mut panel = two_device_panel();
+    panel.device_card.nonempty_patterns = 5;
+    open_card(&mut panel, 0, &[]);
+    run(&ctx, &mut panel, &state, vec![]);
+    panel.device_card.kinds.open = true;
+    run(&ctx, &mut panel, &state, vec![]);
+    let rows = kind_list_rows(&panel);
+    let fm = kind_index(DeviceKind::Fm);
+    assert!((rows.top..rows.top + rows.rows.len()).contains(&fm));
+    click(&ctx, &mut panel, &state, rows.rows[fm - rows.top].center());
+    run(&ctx, &mut panel, &state, vec![]);
+    assert_eq!(
+        panel.device_request,
+        Some(Request::SetKind(0, DeviceKind::Fm))
+    );
+    assert!(!panel.device_card.kinds.open);
+    assert_eq!(panel.device_card.kinds.pending, None);
+}
+
+#[test]
+fn an_incompatible_kind_with_no_patterns_asks_without_a_warning() {
+    use acid_app::device::DeviceKind;
+
+    let state = SharedState::new();
+    let mut panel = two_device_panel();
+    let ctx = Context::default();
+    panel.device_card.nonempty_patterns = 0;
+    open_card(&mut panel, 0, &[]);
+    run(&ctx, &mut panel, &state, vec![]);
+    panel.device_card.kinds.open = true;
+    run(&ctx, &mut panel, &state, vec![]);
+    let rows = kind_list_rows(&panel);
+    let drums = kind_index(DeviceKind::Drums);
+    click(
+        &ctx,
+        &mut panel,
+        &state,
+        rows.rows[drums - rows.top].center(),
+    );
+    run(&ctx, &mut panel, &state, vec![]);
+    assert_eq!(
+        panel.device_request,
+        Some(Request::SetKind(0, DeviceKind::Drums))
+    );
+    assert!(!panel.device_card.kinds.open);
+    assert_eq!(panel.device_card.kinds.pending, None);
+}
+
+#[test]
+fn kind_change_warning_is_exact_and_singular_for_one() {
+    use acid_app::device::DeviceKind;
+
+    assert_eq!(
+        device_card::kind_change_warning(DeviceKind::Drums, 1),
+        "CHANGING TO DRUMS CLEARS 1 PATTERN"
+    );
+    assert_eq!(
+        device_card::kind_change_warning(DeviceKind::PolySampler, 3),
+        "CHANGING TO POLYSAMPLER CLEARS 3 PATTERNS"
+    );
+}
+
+#[test]
+fn an_incompatible_kind_with_patterns_warns_and_needs_change() {
+    use acid_app::device::DeviceKind;
+
+    let state = SharedState::new();
+    let mut panel = two_device_panel();
+    let ctx = Context::default();
+    panel.device_card.nonempty_patterns = 3;
+    open_card(&mut panel, 0, &[]);
+    run(&ctx, &mut panel, &state, vec![]);
+    panel.device_card.kinds.open = true;
+    run(&ctx, &mut panel, &state, vec![]);
+    let rows = kind_list_rows(&panel);
+    let drums = kind_index(DeviceKind::Drums);
+    click(
+        &ctx,
+        &mut panel,
+        &state,
+        rows.rows[drums - rows.top].center(),
+    );
+    run(&ctx, &mut panel, &state, vec![]);
+    assert_eq!(
+        panel.device_card.kinds.pending,
+        Some(DeviceKind::Drums),
+        "an incompatible kind with patterns waits for confirmation"
+    );
+    assert_eq!(panel.device_request, None, "the first click sends nothing");
+    assert!(
+        panel.device_card.kinds.open,
+        "the warning lives in the list's popup"
+    );
+
+    let output = run(&ctx, &mut panel, &state, vec![]);
+    let warning = device_card::kind_change_warning(DeviceKind::Drums, 3);
+    let said = painted_text(&output);
+    assert!(said.contains(&warning), "{said:?}");
+    assert!(said.iter().any(|text| text == "CANCEL"), "{said:?}");
+    assert!(said.iter().any(|text| text == "CHANGE"), "{said:?}");
+
+    // CANCEL clears the pending warning without asking; the list stays open for another pick.
+    let s = acid_app::ui::layout::scale(screen());
+    let card_area = device_card::card_rect(layout(screen()).panel, s, panel.device_card.kind);
+    let card_rows = device_card::rows(card_area, s, &panel.device_card);
+    let confirm = device_card::kind_confirm_rows(&card_rows, layout(screen()).panel, s);
+    click(&ctx, &mut panel, &state, confirm.cancel.center());
+    run(&ctx, &mut panel, &state, vec![]);
+    assert_eq!(panel.device_card.kinds.pending, None);
+    assert!(panel.device_card.kinds.open, "CANCEL returns to the list");
+    assert_eq!(panel.device_request, None);
+
+    // Pick the incompatible kind again and CHANGE: exactly one request, and the list closes.
+    let rows = kind_list_rows(&panel);
+    click(
+        &ctx,
+        &mut panel,
+        &state,
+        rows.rows[drums - rows.top].center(),
+    );
+    run(&ctx, &mut panel, &state, vec![]);
+    assert_eq!(panel.device_card.kinds.pending, Some(DeviceKind::Drums));
+    click(&ctx, &mut panel, &state, confirm.change.center());
+    run(&ctx, &mut panel, &state, vec![]);
+    assert_eq!(
+        panel.device_request,
+        Some(Request::SetKind(0, DeviceKind::Drums))
+    );
+    assert!(!panel.device_card.kinds.open);
+    assert_eq!(panel.device_card.kinds.pending, None);
+}
+
+#[test]
+fn escape_gives_up_the_warning_then_the_lists_then_the_card() {
+    use acid_app::device::DeviceKind;
+
+    let state = SharedState::new();
+    let mut panel = two_device_panel();
+    panel.device_card.open = Some(0);
+    panel.device_card.kinds.open = true;
+    panel.device_card.kinds.pending = Some(DeviceKind::Drums);
+    panel.device_card.themes.open = true;
+
+    assert!(dispatch::escape(&mut panel, &state));
+    assert_eq!(panel.device_card.kinds.pending, None);
+    assert!(panel.device_card.kinds.open, "the warning goes first");
+    assert!(panel.device_card.themes.open);
+
+    assert!(dispatch::escape(&mut panel, &state));
+    assert!(!panel.device_card.kinds.open, "then the kind list");
+    assert!(
+        panel.device_card.themes.open,
+        "which is above the theme list"
+    );
+
+    assert!(dispatch::escape(&mut panel, &state));
+    assert!(!panel.device_card.themes.open, "then the theme list");
+    assert_eq!(panel.device_card.open, Some(0));
+
+    assert!(dispatch::escape(&mut panel, &state));
+    assert_eq!(panel.device_card.open, None, "and last the card");
+}
+
+#[test]
+fn a_click_outside_the_kind_list_or_warning_puts_it_away_and_leaves_the_card() {
+    use acid_app::device::DeviceKind;
+
+    let state = SharedState::new();
+    let mut panel = two_device_panel();
+    let ctx = Context::default();
+    open_kind_list(&mut panel, &state, &ctx);
+    assert!(panel.device_card.kinds.open);
+
+    click(&ctx, &mut panel, &state, Pos2::new(10.0, 10.0));
+    run(&ctx, &mut panel, &state, vec![]);
+    assert!(!panel.device_card.kinds.open);
+    assert_eq!(panel.device_card.open, Some(0));
+    assert_eq!(panel.device_request, None);
+
+    panel.device_card.kinds.open = true;
+    panel.device_card.kinds.pending = Some(DeviceKind::Drums);
+    run(&ctx, &mut panel, &state, vec![]);
+    click(&ctx, &mut panel, &state, Pos2::new(10.0, 10.0));
+    run(&ctx, &mut panel, &state, vec![]);
+    assert_eq!(panel.device_card.kinds.pending, None);
+    assert!(!panel.device_card.kinds.open);
+    assert_eq!(panel.device_card.open, Some(0));
+    assert_eq!(panel.device_request, None);
+}
+
+#[test]
+fn any_other_card_key_clears_the_pending_warning_without_sending() {
+    use acid_app::device::DeviceKind;
+
+    let state = SharedState::new();
+    let mut panel = two_device_panel();
+    let ctx = Context::default();
+    open_card(&mut panel, 0, &[]);
+    run(&ctx, &mut panel, &state, vec![]);
+    let rows = card_rows(&panel);
+    panel.device_card.kinds.open = true;
+    panel.device_card.kinds.pending = Some(DeviceKind::Drums);
+    run(&ctx, &mut panel, &state, vec![]);
+
+    click(&ctx, &mut panel, &state, rows.close.center());
+    run(&ctx, &mut panel, &state, vec![]);
+    assert_eq!(panel.device_card.kinds.pending, None);
+    assert!(!panel.device_card.kinds.open);
+    assert_eq!(
+        panel.device_request, None,
+        "the click clears the warning and is spent on the popup, not sent to the rack"
+    );
+    assert_eq!(panel.device_card.open, Some(0), "and the card stays up");
+}
+
+#[test]
+fn the_kind_list_caps_and_scrolls_when_the_panel_is_short() {
+    use acid_app::device::DeviceKind;
+
+    let s = 1.0;
+    let area = device_card::card_rect(screen(), s, DeviceKind::Acid);
+    let mut panel = PanelState::default();
+    panel.device_card.open = Some(0);
+    panel.device_card.offer(
+        "ACID 1",
+        DeviceKind::Acid,
+        &acid_app::midi::route::InputFilter::everything(),
+        Vec::new(),
+    );
+    let card_rows = device_card::rows(area, s, &panel.device_card);
+    // A panel tall enough for a fraction of the catalogue: the list must cap and leave the rest to scrolling.
+    let short = Rect::from_min_size(
+        Pos2::new(0.0, card_rows.kind.bottom() + 2.0),
+        egui::vec2(980.0, 200.0),
+    );
+    let window = device_card::kind_rows(&card_rows, short, s, 99);
+    assert!(
+        window.rows.len() < DeviceKind::ALL.len() && window.rows.len() >= 3,
+        "the list caps to the room it has: {} rows",
+        window.rows.len()
+    );
+    assert_eq!(
+        window.top,
+        DeviceKind::ALL.len() - window.rows.len(),
+        "and a too-large top clamps to the last window"
+    );
+}
+
+#[test]
+fn the_kind_list_and_confirmation_fit_at_every_scale() {
+    use acid_app::device::DeviceKind;
+    use acid_app::ui::theme;
+
+    let shared = SharedState::new();
+    for multiplier in [0.65f32, 1.0, 1.6] {
+        let window = Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * multiplier);
+        let s = acid_app::ui::layout::scale(window);
+        let panel_rect = layout(window).panel;
+
+        let mut panel = PanelState::default();
+        panel.strip.cells = vec![StripCell {
+            name: "ACID 1".into(),
+            kind: DeviceKind::Acid,
+            number: 1,
+            scheme: acid_app::device::Scheme::Black,
+            running: false,
+            muted: false,
+            key_locked: false,
+            auto_locked: false,
+        }];
+        panel.device_card.open = Some(0);
+        panel.device_card.offer(
+            "ACID 1",
+            DeviceKind::Acid,
+            &acid_app::midi::route::InputFilter::everything(),
+            Vec::new(),
+        );
+        panel.device_card.kinds.open = true;
+        panel.device_card.kinds.top = 0;
+        let ctx = Context::default();
+        let output = run_frame(&ctx, window, &mut panel, &shared, vec![]);
+        let area = device_card::card_rect(panel_rect, s, panel.device_card.kind);
+        let card = device_card::rows(area, s, &panel.device_card);
+        let list = device_card::kind_rows(&card, panel_rect, s, panel.device_card.kinds.top);
+        assert!(
+            panel_rect.contains_rect(list.list),
+            "the kind list escapes the panel at {multiplier}x: {:?}",
+            list.list
+        );
+        assert!(
+            !list.list.intersects(card.kind),
+            "the kind list covers the TYPE key at {multiplier}x"
+        );
+        for (offset, rect) in list.rows.iter().enumerate() {
+            let kind = DeviceKind::ALL[list.top + offset];
+            assert!(list.list.contains_rect(*rect));
+            let drawn = painted_text_in(&output, *rect, kind.name()).unwrap_or_else(|| {
+                panic!(
+                    "{} label is not drawn inside its row at {multiplier}x",
+                    kind.name()
+                )
+            });
+            assert!(
+                rect.contains_rect(drawn),
+                "{} label escapes its row at {multiplier}x: {drawn:?} in {rect:?}",
+                kind.name()
+            );
+        }
+
+        // The confirmation panel, its warning sentence and both keys.
+        panel.device_card.kinds.pending = Some(DeviceKind::PolySampler);
+        panel.device_card.nonempty_patterns = 128;
+        let output = run_frame(&ctx, window, &mut panel, &shared, vec![]);
+        let confirm = device_card::kind_confirm_rows(&card, panel_rect, s);
+        assert!(
+            panel_rect.contains_rect(confirm.panel),
+            "the confirmation panel escapes the panel at {multiplier}x: {:?}",
+            confirm.panel
+        );
+        assert!(confirm.panel.contains_rect(confirm.cancel));
+        assert!(confirm.panel.contains_rect(confirm.change));
+        assert!(!confirm.panel.intersects(card.kind));
+        let warning = device_card::kind_change_warning(DeviceKind::PolySampler, 128);
+        assert!(
+            painted_text_in(&output, confirm.panel, &warning).is_some(),
+            "the warning is painted untruncated at {multiplier}x: {warning}"
+        );
+        for (label, rect) in [("CANCEL", confirm.cancel), ("CHANGE", confirm.change)] {
+            let drawn = painted_text_in(&output, rect, label)
+                .unwrap_or_else(|| panic!("{label} is not drawn inside its key at {multiplier}x"));
+            assert!(rect.contains_rect(drawn));
+        }
+    }
 }

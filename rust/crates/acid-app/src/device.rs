@@ -1014,6 +1014,9 @@ pub enum Request {
     SetChannel(usize, crate::midi::route::Channel),
     /// Which way round this device paints its face. The card's `COLOUR` key asks for the other scheme.
     SetScheme(usize, Scheme),
+    /// Change this device's kind in place — the card's `TYPE` list or its warning confirmation. The index is the card's
+    /// device, never the selected one, and `main` owns the undo clearing, dirty flags and notice.
+    SetKind(usize, DeviceKind),
     /// The REMOVE key: arm it. Nothing goes until the second click.
     AskRemove(usize),
     /// The second click on REMOVE: this device may go, unless it is the last one.

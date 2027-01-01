@@ -1684,6 +1684,11 @@ impl TakkaApp {
             // frame and not before.
             self.panel.device_card.scheme_from(device.scheme);
             self.panel.device_card.kit_from(&device.state.kit().name);
+            self.panel.device_card.kind_from(device.kind());
+        }
+        if let Some(index) = self.panel.device_card.open {
+            let count = self.rack.pattern_content_count(index);
+            self.panel.device_card.patterns_from(count);
         }
         if let Some(request) = self.panel.settings_request.take() {
             self.apply_settings_request(request);
@@ -3117,6 +3122,36 @@ impl TakkaApp {
 
             // A colour is the panel's business alone: nothing on the bus carries it, so nothing is published.
             device::Request::SetScheme(index, scheme) => self.rack.set_scheme(index, scheme),
+            // Change the machine's **kind** in place. The old kind's undo cannot survive the language change, so the
+            // song-edit session flushes while the old kind is still on the rack (its live pattern lands in the old
+            // bank, which `change_kind` then converts or clears), then both undo histories are dropped, and only then
+            // does the rack rebuild the slot. A refusal leaves everything as it was.
+            device::Request::SetKind(index, kind) => {
+                let Some(name) = self
+                    .rack
+                    .devices()
+                    .get(index)
+                    .map(|device| device.name.clone())
+                else {
+                    return;
+                };
+                self.cancel_patch_draft();
+                self.song_edit.cancel(&mut self.rack, &mut self.panel);
+                self.record.reset(&mut self.panel);
+                self.song_edit.clear_history();
+                match self.rack.change_kind(index, kind) {
+                    Ok(report) => {
+                        self.panel.dirty = true;
+                        self.song_sync.mark_dirty();
+                        self.panel.songs.bank_file = None;
+                        if self.rack.selected() == index {
+                            self.switched_device();
+                        }
+                        self.notice(device::kind_change_notice(&name, kind, report));
+                    }
+                    Err(device::ChangeKindError::NoSuchDevice) => {}
+                }
+            }
             // A pick is a sound: its six launch positions land now, and its samples land with them when the rate is known.
             // A **user** patch's positions live in its document, so the one lookup answers a factory name and a folder alike
             // — and `adopt_patch` seeds the tone *and* publishes, which leaves the frame after it nothing to resolve.
