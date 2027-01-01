@@ -104,6 +104,37 @@ fn the_random_box_is_one_lfo_box_wide_and_two_tall_on_every_face() {
             b.scale
         );
         let lfo_extras = boxed::rects(rows.lfo[0].area).extras[0];
+        let gap = theme::GAP;
+        if kind.has_song_key() {
+            assert!(
+                (b.key.width() - lfo_extras.width()).abs() < 0.01,
+                "{kind:?}: the KEY key is not the LFO spare key's width"
+            );
+            assert!(
+                (b.key.height() - lfo_extras.height()).abs() < 0.01,
+                "{kind:?}: the KEY key is not the LFO spare key's height"
+            );
+            assert!(
+                (b.key.left() - b.heading.left()).abs() < 0.01,
+                "{kind:?}: the KEY key is not at the heading column's left"
+            );
+            assert!(
+                (b.key.bottom() - b.now.bottom()).abs() < 0.01,
+                "{kind:?}: the KEY key does not bottom-align with NOW"
+            );
+            assert!(
+                b.outer.contains_rect(b.key) && b.heading.contains_rect(b.key),
+                "{kind:?}: the KEY key escapes the RANDOM box or its heading column"
+            );
+            assert!(
+                !b.key.intersects(b.now)
+                    && !b.key.intersects(b.density)
+                    && !b.key.intersects(b.scale),
+                "{kind:?}: the KEY key overlaps the bottom row"
+            );
+        } else {
+            assert_eq!(b.key, Rect::NOTHING, "{kind:?} has no KEY key");
+        }
         if kind.random_chords() {
             assert!(
                 (b.mode.width() - lfo_extras.width()).abs() < 0.01,
@@ -114,8 +145,8 @@ fn the_random_box_is_one_lfo_box_wide_and_two_tall_on_every_face() {
                 "{kind:?}: the mode key is not the LFO spare key's height"
             );
             assert!(
-                (b.mode.left() - b.heading.left()).abs() < 0.01,
-                "{kind:?}: the mode key is not at the heading column's left"
+                (b.mode.left() - b.key.right() - gap).abs() < 0.01,
+                "{kind:?}: the mode key is not immediately right of KEY"
             );
             assert!(
                 (rows.lfo[0].area.bottom() - lfo_extras.bottom() - boxed::SPARE_BOTTOM_INSET).abs()
@@ -135,10 +166,11 @@ fn the_random_box_is_one_lfo_box_wide_and_two_tall_on_every_face() {
                 "{kind:?}: the mode key escapes the RANDOM box or its heading column"
             );
             assert!(
-                !b.mode.intersects(b.now)
+                !b.mode.intersects(b.key)
+                    && !b.mode.intersects(b.now)
                     && !b.mode.intersects(b.density)
                     && !b.mode.intersects(b.scale),
-                "{kind:?}: the mode key overlaps the bottom row"
+                "{kind:?}: the mode key overlaps another control"
             );
         } else {
             assert_eq!(b.mode, Rect::NOTHING, "{kind:?} has no mode key");
@@ -170,6 +202,10 @@ fn the_random_box_is_one_lfo_box_wide_and_two_tall_on_every_face() {
                 assert!(
                     (b.swap_reset.bottom() - b.swap.bottom()).abs() < 0.01,
                     "DRUMS: RESET does not bottom-align with SWAP"
+                );
+                assert!(
+                    (b.swap_reset.left() - b.heading.left()).abs() < 0.01,
+                    "DRUMS: RESET stays at heading spare index 0"
                 );
                 assert!(
                     !b.swap.intersects(b.now)
@@ -307,6 +343,23 @@ fn the_random_box_is_one_lfo_box_wide_and_two_tall_on_every_face() {
                 "{kind:?}: a non-chord face paints a roll mode caption"
             );
         }
+        if kind.has_song_key() {
+            assert!(
+                !title_rect.intersects(b.key),
+                "{kind:?}: the RANDOM title overlaps the KEY key"
+            );
+            assert!(
+                centre_in(b.key, "KEY"),
+                "{kind:?}: the KEY key is not painted in the heading column"
+            );
+        } else {
+            assert!(
+                !placed
+                    .iter()
+                    .any(|(rect, text)| text == "KEY" && b.outer.intersects(*rect)),
+                "{kind:?}: a face without a song key paints KEY"
+            );
+        }
         assert!(
             centre_in(b.repeat_random, "REPEAT RANDOM"),
             "{kind:?}: REPEAT RANDOM is not in its top-row cell"
@@ -427,6 +480,40 @@ fn the_random_box_fits_its_band_and_clears_its_neighbours_at_every_scale() {
                 "{kind:?} at {window:?}: box is not one LFO box wide"
             );
             let lfo_extras = boxed::rects(rows.lfo[0].area).extras[0];
+            let unit = band.height() / layout::PERFORM_BAND_HEIGHT;
+            if kind.has_song_key() {
+                assert!(
+                    b.outer.contains_rect(b.key) && b.heading.contains_rect(b.key),
+                    "{kind:?} at {window:?}: KEY escapes the RANDOM box or heading column"
+                );
+                assert!(
+                    (b.key.width() - lfo_extras.width()).abs() < 0.05
+                        && (b.key.height() - lfo_extras.height()).abs() < 0.05,
+                    "{kind:?} at {window:?}: KEY is not the LFO spare key's size"
+                );
+                assert!(
+                    (b.key.left() - b.heading.left()).abs() < 0.05,
+                    "{kind:?} at {window:?}: KEY is not at heading spare index 0"
+                );
+                assert!(
+                    (b.key.bottom() - b.now.bottom()).abs() < 0.05,
+                    "{kind:?} at {window:?}: KEY does not bottom-align with NOW"
+                );
+                assert!(
+                    !b.key.intersects(b.now)
+                        && !b.key.intersects(b.density)
+                        && !b.key.intersects(b.scale)
+                        && !b.key.intersects(device.outer)
+                        && !b.key.intersects(pattern.outer),
+                    "{kind:?} at {window:?}: KEY overlaps another control or box"
+                );
+            } else {
+                assert_eq!(
+                    b.key,
+                    Rect::NOTHING,
+                    "{kind:?} at {window:?}: no KEY key without a song key"
+                );
+            }
             if kind.random_chords() {
                 assert!(
                     b.outer.contains_rect(b.mode) && b.heading.contains_rect(b.mode),
@@ -438,11 +525,16 @@ fn the_random_box_fits_its_band_and_clears_its_neighbours_at_every_scale() {
                     "{kind:?} at {window:?}: mode key is not the LFO spare key's size"
                 );
                 assert!(
+                    (b.mode.left() - b.key.right() - theme::GAP).abs() < 0.05,
+                    "{kind:?} at {window:?}: mode key is not immediately right of KEY"
+                );
+                assert!(
                     (b.mode.bottom() - b.now.bottom()).abs() < 0.05,
                     "{kind:?} at {window:?}: mode key does not bottom-align with NOW"
                 );
                 assert!(
-                    !b.mode.intersects(b.now)
+                    !b.mode.intersects(b.key)
+                        && !b.mode.intersects(b.now)
                         && !b.mode.intersects(b.density)
                         && !b.mode.intersects(b.scale)
                         && !b.mode.intersects(device.outer)
@@ -467,7 +559,6 @@ fn the_random_box_fits_its_band_and_clears_its_neighbours_at_every_scale() {
             assert!(!patch.intersects(pattern.outer));
             match kind {
                 DeviceKind::Drums => {
-                    let unit = band.height() / layout::PERFORM_BAND_HEIGHT;
                     assert_eq!(
                         b.scale_picker,
                         Rect::NOTHING,
@@ -491,6 +582,10 @@ fn the_random_box_fits_its_band_and_clears_its_neighbours_at_every_scale() {
                     assert!(
                         (b.swap_reset.bottom() - b.swap.bottom()).abs() < 0.05,
                         "DRUMS at {window:?}: RESET does not bottom-align with SWAP"
+                    );
+                    assert!(
+                        (b.swap_reset.left() - b.heading.left()).abs() < 0.05,
+                        "DRUMS at {window:?}: RESET stays at heading spare index 0"
                     );
                     assert!(
                         !b.swap.intersects(b.now) && !b.swap.intersects(b.density),
@@ -1219,7 +1314,7 @@ fn every_random_box_control_wears_a_learn_outline_and_picks_without_acting() {
     let target_colour = theme::palette(acid_app::device::Scheme::Black).learn_target;
     let ctx = Context::default();
 
-    // Generic controls on ACID: REPEAT RANDOM, BARS (both arrow keys), NOW, DENSITY and SCALE.
+    // Generic controls on ACID: REPEAT RANDOM, BARS (both arrow keys), NOW, DENSITY, SCALE and KEY.
     let (mut panel, shared) = face(DeviceKind::Acid);
     let b = random_box::layout(&l, DeviceKind::Acid);
     let selector = arrow_selector::layout(b.bars);
@@ -1251,6 +1346,7 @@ fn every_random_box_control_wears_a_learn_outline_and_picks_without_acting() {
             s,
             scale_selector.up.center(),
         ),
+        (RandomBoxControl::Key, b.key, s, b.key.center()),
     ];
     let pattern_before = shared.pattern();
     for (control, rect, rect_scale, at) in controls {
@@ -1309,6 +1405,10 @@ fn every_random_box_control_wears_a_learn_outline_and_picks_without_acting() {
         assert!(
             (shared.random_density() - 0.5).abs() < 1e-6,
             "{control:?}: the learn click did not turn DENSITY"
+        );
+        assert!(
+            !shared.force_key(),
+            "{control:?}: the learn click did not toggle KEY"
         );
         assert_eq!(
             shared.random_scale(),
@@ -1987,4 +2087,437 @@ fn force_now_snaps_a_step_pattern_and_clears_stale_state() {
     );
     assert_eq!(*shared.pattern(), pattern, "the pattern is left alone");
     assert!(!panel.dirty, "nothing changed, nothing dirtied");
+}
+
+fn painted_ink_in(
+    frame: &eframe::egui::FullOutput,
+    rect: Rect,
+    text: &str,
+) -> Option<eframe::egui::Color32> {
+    painted_text_inks(frame)
+        .into_iter()
+        .find(|(where_, painted, _)| painted == text && rect.expand(1.0).contains_rect(*where_))
+        .map(|(_, _, colour)| colour)
+}
+
+fn clean_frame(
+    ctx: &Context,
+    screen_rect: Rect,
+    panel: &mut PanelState,
+    shared: &SharedState,
+) -> eframe::egui::FullOutput {
+    let away = Pos2::new(screen_rect.left() + 1.0, screen_rect.top() + 1.0);
+    let _ = run_frame(
+        ctx,
+        screen_rect,
+        panel,
+        shared,
+        vec![Event::PointerMoved(away)],
+    );
+    run_frame(ctx, screen_rect, panel, shared, vec![])
+}
+
+#[test]
+fn the_key_toggle_follows_the_song_key_and_replaces_scale_with_force_now() {
+    use acid_app::random_control::RandomBoxControl;
+    use acid_app::song_key::SongKey;
+    use acid_app::ui::learn::{self, Step};
+    use acid_app::ui::roll::{PendingNote, StepEntry, StepEntryNote, StepSource};
+    use acid_core::pattern::{Pattern, Step as PatternStep};
+    use acid_core::pitch::Pitch;
+    use std::sync::Arc;
+
+    let screen_rect = design_screen();
+    let l = layout(screen_rect);
+    let ctx = Context::default();
+    let palette = theme::palette(acid_app::device::Scheme::Black);
+    let key = SongKey::ALL[0];
+
+    for kind in [
+        DeviceKind::Acid,
+        DeviceKind::PolySampler,
+        DeviceKind::Sampler,
+    ] {
+        let (mut panel, shared) = face(kind);
+        let b = random_box::layout(&l, kind);
+        let scale_name = shared.random_scale().name().to_string();
+
+        // With the song key OFF, KEY is painted dim, face-inert, and still learnable.
+        let frame = clean_frame(&ctx, screen_rect, &mut panel, &shared);
+        assert_eq!(
+            painted_ink_in(&frame, b.key, "KEY"),
+            Some(palette.silkscreen_dim),
+            "{kind:?}: KEY is painted dim while the song key is OFF"
+        );
+        assert!(
+            painted_text_rects(&frame).iter().any(|(rect, text)| {
+                text == scale_name.as_str() && b.scale_picker.contains_rect(*rect)
+            }),
+            "{kind:?}: the scale picker stays while KEY cannot be on"
+        );
+        panel.dirty = false;
+        click_in(
+            &ctx,
+            screen_rect,
+            &mut panel,
+            &shared,
+            b.key.center(),
+            Modifiers::default(),
+        );
+        assert!(
+            !shared.force_key(),
+            "{kind:?}: a click with no song key leaves KEY off"
+        );
+        assert!(
+            !panel.dirty,
+            "{kind:?}: a refused KEY click marks nothing dirty"
+        );
+        let tip = hover(&ctx, &mut panel, &shared, screen_rect, b.key.center()).join(" ");
+        assert!(
+            tip.contains("Choose KEY") && tip.contains("song key"),
+            "{kind:?}: the unavailable KEY tip says to choose the song key: {tip:?}"
+        );
+        let key_target = RandomBoxControl::Key.learn_target(panel.face_device());
+        panel.learn = Step::Choosing;
+        panel.dirty = false;
+        click_in(
+            &ctx,
+            screen_rect,
+            &mut panel,
+            &shared,
+            b.key.center(),
+            Modifiers::default(),
+        );
+        assert_eq!(
+            panel.learn,
+            Step::Listening(key_target),
+            "{kind:?}: KEY picks its learn target while the song key is OFF"
+        );
+        assert!(!shared.force_key());
+        assert!(!panel.dirty);
+        panel.learn = Step::Idle;
+        learn::cancel(&panel.performance);
+
+        // A set song key wakes KEY; picking it in LEARN still does not toggle it.
+        shared.set_song_key(Some(key));
+        panel.learn = Step::Choosing;
+        panel.dirty = false;
+        click_in(
+            &ctx,
+            screen_rect,
+            &mut panel,
+            &shared,
+            b.key.center(),
+            Modifiers::default(),
+        );
+        assert_eq!(panel.learn, Step::Listening(key_target));
+        assert!(
+            !shared.force_key(),
+            "{kind:?}: a KEY learn pick does not toggle"
+        );
+        assert!(!panel.dirty);
+        panel.learn = Step::Idle;
+        learn::cancel(&panel.performance);
+
+        // Toggling KEY on writes the flag and dirties without snapping the pattern.
+        let mut steps = [PatternStep::rest(); 16];
+        steps[0] = PatternStep::note(Pitch::CSharp, 3);
+        let pattern = Pattern::from_steps(steps);
+        shared.set_pattern(Arc::new(pattern));
+        panel.pattern = shared.pattern();
+        panel.dirty = false;
+        click_in(
+            &ctx,
+            screen_rect,
+            &mut panel,
+            &shared,
+            b.key.center(),
+            Modifiers::default(),
+        );
+        assert!(shared.force_key(), "{kind:?}: clicking KEY turns it on");
+        assert!(
+            panel.dirty,
+            "{kind:?}: toggling KEY marks the session dirty"
+        );
+        assert_eq!(
+            *shared.pattern(),
+            pattern,
+            "{kind:?}: toggling KEY leaves the pattern alone"
+        );
+        let frame = clean_frame(&ctx, screen_rect, &mut panel, &shared);
+        let texts = painted_text_rects(&frame);
+        assert!(
+            texts.iter().any(|(rect, text)| {
+                text == "FORCE NOW" && b.scale_picker.expand(1.0).contains_rect(*rect)
+            }),
+            "{kind:?}: FORCE NOW replaces the scale picker while KEY is active"
+        );
+        assert!(
+            !texts.iter().any(|(rect, text)| {
+                (text == scale_name.as_str() || text == "SCALE") && b.scale_picker.intersects(*rect)
+            }),
+            "{kind:?}: the scale picker is gone while FORCE NOW is drawn"
+        );
+        assert_eq!(
+            painted_ink_in(&frame, b.key, "KEY"),
+            Some(palette.lit_ink),
+            "{kind:?}: KEY is lit while active"
+        );
+
+        // FORCE NOW snaps the pattern and clears stale state.
+        panel.dirty = false;
+        panel.clear_armed_at = Some(std::time::Instant::now());
+        panel.roll_entry = Some(StepEntry {
+            at: 2,
+            notes: vec![StepEntryNote {
+                note: PendingNote {
+                    midi: 61,
+                    velocity: None,
+                },
+                held: true,
+                source: StepSource::Midi(61),
+            }],
+        });
+        click_in(
+            &ctx,
+            screen_rect,
+            &mut panel,
+            &shared,
+            b.scale_picker.center(),
+            Modifiers::default(),
+        );
+        assert_eq!(
+            shared.pattern().steps[0].pitch,
+            Pitch::C,
+            "{kind:?}: FORCE NOW snaps C# to C in C major"
+        );
+        assert_eq!(
+            *panel.pattern,
+            *shared.pattern(),
+            "{kind:?}: the panel mirror follows the snap"
+        );
+        assert!(
+            panel.clear_armed_at.is_none(),
+            "{kind:?}: CLEAR is disarmed"
+        );
+        assert!(
+            panel.roll_entry.is_none(),
+            "{kind:?}: pending roll entry is cancelled"
+        );
+        assert!(panel.dirty, "{kind:?}: FORCE NOW marks the session dirty");
+
+        // FORCE NOW is learnable and picking it does not snap.
+        shared.set_pattern(Arc::new(pattern));
+        panel.pattern = shared.pattern();
+        let force_target = RandomBoxControl::ForceNow.learn_target(panel.face_device());
+        panel.learn = Step::Choosing;
+        panel.dirty = false;
+        click_in(
+            &ctx,
+            screen_rect,
+            &mut panel,
+            &shared,
+            b.scale_picker.center(),
+            Modifiers::default(),
+        );
+        assert_eq!(
+            panel.learn,
+            Step::Listening(force_target),
+            "{kind:?}: FORCE NOW picks its learn target"
+        );
+        assert_eq!(
+            *shared.pattern(),
+            pattern,
+            "{kind:?}: a FORCE NOW learn pick leaves the pattern alone"
+        );
+        assert!(!panel.dirty);
+        panel.learn = Step::Idle;
+        learn::cancel(&panel.performance);
+
+        // Toggling KEY off restores the scale picker with its stored value, which still steps.
+        let stored_scale = shared.random_scale();
+        panel.dirty = false;
+        click_in(
+            &ctx,
+            screen_rect,
+            &mut panel,
+            &shared,
+            b.key.center(),
+            Modifiers::default(),
+        );
+        assert!(
+            !shared.force_key(),
+            "{kind:?}: clicking KEY again turns it off"
+        );
+        assert!(panel.dirty);
+        assert_eq!(
+            shared.random_scale(),
+            stored_scale,
+            "{kind:?}: toggling KEY leaves the stored scale"
+        );
+        let frame = clean_frame(&ctx, screen_rect, &mut panel, &shared);
+        let texts = painted_text_rects(&frame);
+        assert!(
+            texts.iter().any(|(rect, text)| {
+                text == scale_name.as_str() && b.scale_picker.contains_rect(*rect)
+            }),
+            "{kind:?}: the scale picker returns when KEY turns off"
+        );
+        assert!(
+            !texts
+                .iter()
+                .any(|(rect, text)| text == "FORCE NOW" && b.scale_picker.intersects(*rect)),
+            "{kind:?}: FORCE NOW is gone when KEY turns off"
+        );
+        let selector = arrow_selector::layout(b.scale_picker);
+        click_in(
+            &ctx,
+            screen_rect,
+            &mut panel,
+            &shared,
+            selector.up.center(),
+            Modifiers::default(),
+        );
+        assert_ne!(
+            shared.random_scale(),
+            stored_scale,
+            "{kind:?}: the returned scale picker still steps"
+        );
+
+        // Clearing the song key while the stored flag is on: KEY goes dim, scale returns, and
+        // setting the key again restores FORCE NOW without another click.
+        click_in(
+            &ctx,
+            screen_rect,
+            &mut panel,
+            &shared,
+            b.key.center(),
+            Modifiers::default(),
+        );
+        assert!(shared.force_key());
+        shared.set_song_key(None);
+        assert!(!shared.force_key_active());
+        let frame = clean_frame(&ctx, screen_rect, &mut panel, &shared);
+        let scale_name = shared.random_scale().name().to_string();
+        assert!(
+            painted_text_rects(&frame).iter().any(|(rect, text)| {
+                text == scale_name.as_str() && b.scale_picker.contains_rect(*rect)
+            }),
+            "{kind:?}: the scale picker returns when the song key is cleared"
+        );
+        assert_eq!(
+            painted_ink_in(&frame, b.key, "KEY"),
+            Some(palette.silkscreen_dim),
+            "{kind:?}: KEY is dim while the song key is OFF"
+        );
+        let before_scale = shared.random_scale();
+        let selector = arrow_selector::layout(b.scale_picker);
+        click_in(
+            &ctx,
+            screen_rect,
+            &mut panel,
+            &shared,
+            selector.up.center(),
+            Modifiers::default(),
+        );
+        assert_ne!(
+            shared.random_scale(),
+            before_scale,
+            "{kind:?}: the scale picker works while the song key is OFF"
+        );
+        shared.set_song_key(Some(key));
+        assert!(
+            shared.force_key_active(),
+            "{kind:?}: the stored KEY resumes when a song key is set"
+        );
+        let frame = clean_frame(&ctx, screen_rect, &mut panel, &shared);
+        assert!(
+            painted_text_rects(&frame).iter().any(|(rect, text)| {
+                text == "FORCE NOW" && b.scale_picker.expand(1.0).contains_rect(*rect)
+            }),
+            "{kind:?}: FORCE NOW returns with the song key without another click"
+        );
+    }
+}
+
+#[test]
+fn with_key_off_or_song_key_off_the_scale_picker_and_random_behaviour_are_unchanged() {
+    use acid_app::device::Scheme;
+    use acid_app::song_key::SongKey;
+
+    let screen_rect = design_screen();
+    let l = layout(screen_rect);
+    let ctx = Context::default();
+    let palette = theme::palette(Scheme::Black);
+    for kind in [DeviceKind::Acid, DeviceKind::PolySampler] {
+        let (mut panel, shared) = face(kind);
+        let b = random_box::layout(&l, kind);
+        let scale_name = shared.random_scale().name().to_string();
+
+        // Song key OFF: the scale picker is drawn, NOW rolls, and KEY stays off.
+        let frame = clean_frame(&ctx, screen_rect, &mut panel, &shared);
+        let texts = painted_text_rects(&frame);
+        assert!(
+            texts.iter().any(|(rect, text)| {
+                text == scale_name.as_str() && b.scale_picker.contains_rect(*rect)
+            }),
+            "{kind:?}: the scale name is painted with the song key OFF"
+        );
+        assert!(
+            texts
+                .iter()
+                .any(|(rect, text)| text == "SCALE" && b.scale_picker.contains_rect(*rect)),
+            "{kind:?}: the SCALE caption is painted with the song key OFF"
+        );
+        panel.dirty = false;
+        click_in(
+            &ctx,
+            screen_rect,
+            &mut panel,
+            &shared,
+            b.now.center(),
+            Modifiers::default(),
+        );
+        assert!(panel.dirty, "{kind:?}: NOW rolls with the song key OFF");
+        assert!(!shared.force_key());
+
+        // Song key set but KEY off: still the scale picker, NOW still rolls, KEY is unlit.
+        shared.set_song_key(Some(SongKey::ALL[2]));
+        assert!(!shared.force_key_active());
+        let frame = clean_frame(&ctx, screen_rect, &mut panel, &shared);
+        let texts = painted_text_rects(&frame);
+        assert!(
+            texts.iter().any(|(rect, text)| {
+                text == scale_name.as_str() && b.scale_picker.contains_rect(*rect)
+            }),
+            "{kind:?}: the scale name is painted while KEY is off"
+        );
+        assert!(
+            !texts
+                .iter()
+                .any(|(rect, text)| text == "FORCE NOW" && b.outer.intersects(*rect)),
+            "{kind:?}: FORCE NOW needs KEY on as well as a song key"
+        );
+        assert_eq!(
+            painted_ink_in(&frame, b.key, "KEY"),
+            Some(palette.silkscreen),
+            "{kind:?}: KEY is unlit but available once a song key is set"
+        );
+        panel.dirty = false;
+        click_in(
+            &ctx,
+            screen_rect,
+            &mut panel,
+            &shared,
+            b.now.center(),
+            Modifiers::default(),
+        );
+        assert!(panel.dirty, "{kind:?}: NOW rolls with KEY off");
+        assert!(!shared.force_key(), "{kind:?}: NOW does not toggle KEY");
+        assert_eq!(
+            shared.random_scale().name(),
+            scale_name,
+            "{kind:?}: NOW leaves SCALE alone"
+        );
+    }
 }
