@@ -42,11 +42,15 @@ fn the_song_label_sits_clear_of_everything_it_could_cover() {
     let l = layout(screen());
     let s = scale(screen());
     let label = panel::song_label_rect(l.top, s);
+    let key = panel::key_stepper_cells(l.top);
 
     for (what, rect) in [
         ("the pattern display", panel::pattern_display_rect(l.top)),
         ("the tempo display", panel::tempo_display_rect(l.top)),
         ("the wordmark", panel::brand_rect(l.top)),
+        ("the song key well", panel::key_display_rect(l.top)),
+        ("the song key down arrow", key[0]),
+        ("the song key up arrow", key[2]),
     ] {
         assert!(
             !label.intersects(rect),
@@ -115,11 +119,15 @@ fn the_gear_sits_beside_the_help_dot_and_clear_of_the_lamp() {
     let s = scale(screen());
     let gear = panel::gear_rect(l.top, s);
     let help = panel::help_rect(l.top, s);
+    let key = panel::key_stepper_cells(l.top);
 
     assert!(!gear.intersects(help), "the gear is its own button");
     for (what, rect) in [
         ("the pattern display", panel::pattern_display_rect(l.top)),
         ("the tempo display", panel::tempo_display_rect(l.top)),
+        ("the song key well", panel::key_display_rect(l.top)),
+        ("the song key down arrow", key[0]),
+        ("the song key up arrow", key[2]),
     ] {
         assert!(!gear.intersects(rect), "the gear must not cover {what}");
     }
@@ -160,6 +168,7 @@ fn the_song_label_is_a_fixed_corridor_after_the_buttons() {
         tape[0].left()
     );
     let stepper = panel::tempo_stepper_cells(l.top);
+    let key = panel::key_stepper_cells(l.top);
     for (what, rect) in [
         ("the wordmark", panel::brand_rect(l.top)),
         ("the gear", panel::gear_rect(l.top, s)),
@@ -167,6 +176,9 @@ fn the_song_label_is_a_fixed_corridor_after_the_buttons() {
         ("the pattern display", panel::pattern_display_rect(l.top)),
         ("the tempo display", panel::tempo_display_rect(l.top)),
         ("the tempo stepper's `+`", stepper[2]),
+        ("the song key well", panel::key_display_rect(l.top)),
+        ("the song key down arrow", key[0]),
+        ("the song key up arrow", key[2]),
     ] {
         assert!(!label.intersects(rect), "the name must not cover {what}");
     }

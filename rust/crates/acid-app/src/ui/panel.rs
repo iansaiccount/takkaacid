@@ -59,6 +59,9 @@ const CLUSTER_BUTTON: f32 = 18.0 / 56.0;
 /// How wide the tempo's number is, as a fraction of the band. Narrower than it was: the section now also holds the two nudge
 /// keys, and every pixel the number gives up is a pixel the deck keeps.
 const TEMPO_WELL: f32 = 0.13;
+/// How wide the song key's well is, as a fraction of the band. A `ROOT MODE` label is the widest value the band carries,
+/// so the well is sized to fit it and every pixel it gives up is a pixel the deck keeps.
+pub const KEY_WELL: f32 = 0.10;
 
 /// The wordmark's corner of the top strip: right of the volume knob, so the two never collide.
 pub fn brand_rect(top: Rect) -> Rect {
@@ -141,17 +144,20 @@ pub const TAPE_COUNT: usize = crate::ui::tape::TapeKey::ALL.len();
 /// Cells in the tempo stepper: the nudge down, the readout, the nudge up.
 pub const TEMPO_STEPPER_CELLS: usize = 3;
 
+/// Cells in the song key stepper: the key down, the well, the key up.
+pub const KEY_STEPPER_CELLS: usize = 3;
+
 /// The widest a key of the deck may be, as a multiple of the band's height. The deck spreads across the band (task 3a) and
 /// the keys grow with it, but a deck is still a row of keys: past this the shapes inside them start to look lost.
 const TAPE_KEY_MAX: f32 = 0.62;
 /// The narrowest, for a window so small that the band has almost nothing to give: below this the shapes stop reading.
 const TAPE_KEY_MIN: f32 = 0.18;
 
-/// The deck: `TAPE_COUNT` square keys, left of the tempo stepper.
+/// The deck: `TAPE_COUNT` square keys, between the session name and the song key stepper.
 ///
 /// Everything on this side of the band is anchored to the right wall and built leftwards in one chain — the pattern readout
-/// takes the wall, the stepper hangs off it, the deck off the stepper — so no piece can drift away from its neighbour whatever
-/// the session name does.
+/// takes the wall, the tempo stepper hangs off it, the song key stepper off the tempo, the deck off the key — so no piece can
+/// drift away from its neighbour whatever the session name does.
 ///
 /// The song's `LOAD`/`SAVE` icons were going to sit between the stepper and the readout. They are not drawn in this round: two
 /// unwired icons cost the session-name corridor — which is also the status line — about forty pixels, and at the smallest
@@ -160,9 +166,9 @@ const TAPE_KEY_MIN: f32 = 0.18;
 pub fn tape_cells(top: Rect) -> [Rect; TAPE_COUNT] {
     // From the help dot to the pattern readout: the room the saved word and the name's tail used to spend, now the deck's.
     let left = song_label_rect(top, 1.0).right() + theme::GAP;
-    // The stepper sits between the deck and the pattern readout, and the record key needs air before the section: two
-    // gaps, not one, or the tempo's outline reads as part of the deck.
-    let right = tempo_stepper_cells(top)[0].left() - theme::GAP * 2.0;
+    // The key stepper sits between the deck and the tempo, and the record key needs air before it: two gaps, not one, or the
+    // deck's outline reads as part of the key section.
+    let right = key_stepper_cells(top)[0].left() - theme::GAP * 2.0;
     let span = (right - left).max(1.0);
     let tallest = top.height() * TAPE_KEY_MAX;
     let shortest = (top.height() * TAPE_KEY_MIN).max(1.0);
@@ -204,6 +210,33 @@ pub fn tempo_stepper_cells(top: Rect) -> [Rect; TEMPO_STEPPER_CELLS] {
     let up = Rect::from_min_size(Pos2::new(x, top.top()), egui::vec2(half, half));
     let down = Rect::from_min_size(Pos2::new(x, top.bottom() - half), egui::vec2(half, half));
     [down, well, up]
+}
+
+/// The song key section's three cells: the key-down arrow, the value well and the key-up arrow.
+///
+/// The same shape as the tempo stepper — two half-band arrow keys stacked left of the well — hung off the tempo section's
+/// left, between the deck and the tempo.
+pub fn key_stepper_cells(top: Rect) -> [Rect; KEY_STEPPER_CELLS] {
+    let half = (top.height() * 0.5).max(1.0);
+    let right = tempo_stepper_cells(top)[0].left() - theme::GAP;
+    let well = Rect::from_min_max(
+        Pos2::new(right - top.width() * KEY_WELL, top.top()),
+        Pos2::new(right, top.bottom()),
+    );
+    let x = well.left() - theme::GAP - half;
+    // The two arrows share the band's mid-line as their seam, so they meet exactly: `top.top() + half` and
+    // `top.bottom() - half` came out one float step apart at a small window and the pair overlapped by an ulp.
+    let up = Rect::from_min_max(Pos2::new(x, top.top()), Pos2::new(x + half, top.center().y));
+    let down = Rect::from_min_max(
+        Pos2::new(x, top.center().y),
+        Pos2::new(x + half, top.bottom()),
+    );
+    [down, well, up]
+}
+
+/// The song key display well: the middle cell of the key stepper.
+pub fn key_display_rect(top: Rect) -> Rect {
+    key_stepper_cells(top)[1]
 }
 
 /// The pattern display well: the band's right wall, where it has always been.
@@ -344,8 +377,9 @@ mod tests {
         }
     }
 
-    /// The tape deck, the tempo stepper and the song's two document icons all live in the top band, in the order the player
-    /// approved: the session name, the deck, the tempo, the documents, and the pattern readout at the wall.
+    /// The tape deck, the song key picker, the tempo stepper and the song's two document icons all live in the top band, in the
+    /// order the player approved: the session name, the deck, the song key, the tempo, the documents, and the pattern readout
+    /// at the wall.
     ///
     /// Three window sizes, because the band's arithmetic is in fractions of the panel and a single size hides whatever only
     /// works there: 500 × 340 is the smallest window the shipped app can be, the design size is the reference, and 1600 × 1040
@@ -368,6 +402,7 @@ mod tests {
             let gear = gear_rect(top, s);
             let help = help_rect(top, s);
             let tape = tape_cells(top);
+            let key = key_stepper_cells(top);
             let stepper = tempo_stepper_cells(top);
             let pattern = pattern_display_rect(top);
 
@@ -380,8 +415,12 @@ mod tests {
             assert!(help.right() <= name.left(), "help then name at {size:?}");
             assert!(name.right() <= tape[0].left(), "name then deck at {size:?}");
             assert!(
-                tape[TAPE_COUNT - 1].right() <= stepper[0].left(),
-                "deck then tempo at {size:?}"
+                tape[TAPE_COUNT - 1].right() <= key[0].left(),
+                "deck then song key at {size:?}"
+            );
+            assert!(
+                key[2].right() <= stepper[0].left(),
+                "song key then tempo at {size:?}"
             );
             assert!(
                 stepper[2].right() <= pattern.left(),
@@ -392,13 +431,41 @@ mod tests {
                 "the pattern readout keeps the band's right wall at {size:?}"
             );
 
-            for rect in tape.iter().chain(stepper.iter()) {
+            for rect in tape.iter().chain(key.iter()).chain(stepper.iter()) {
                 assert!(
                     top.contains_rect(*rect),
                     "escapes the top strip at {size:?}: {rect:?}"
                 );
                 assert!(rect.width() > 0.0 && rect.height() > 0.0);
             }
+            // The song key's two arrows sit left of its well, stacked one above the other, and the well is the middle cell.
+            assert_eq!(
+                key[1],
+                key_display_rect(top),
+                "the well is the key stepper's middle"
+            );
+            assert!(
+                (key[1].width() - top.width() * KEY_WELL).abs() < 0.5,
+                "the well takes KEY_WELL of the band at {size:?}: {:.2} in {:.2}",
+                key[1].width(),
+                top.width()
+            );
+            assert!(
+                key[1].width() > 0.0,
+                "the key well has room at {size:?}: {:.2}",
+                key[1].width()
+            );
+            for arrow in [key[0], key[2]] {
+                assert!(
+                    arrow.right() <= key[1].left(),
+                    "a key arrow clears the well at {size:?}: {arrow:?} / {:?}",
+                    key[1]
+                );
+            }
+            assert!(
+                key[2].bottom() <= key[0].top(),
+                "the up arrow sits above the down arrow without overlapping at {size:?}"
+            );
             // The deck spreads: one width for every key, and the gaps share what the cap leaves.
             let width = tape[0].width();
             for pair in tape.windows(2) {

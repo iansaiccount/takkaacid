@@ -170,6 +170,9 @@ catalogue! {
     Randomise => Tip { title: "NOW", what: "Generate a random pattern now: steps on the 303 and sampler, slices on the CHOPPER, hit masks on the DRUM machine, and on the roll faces a chord progression in POLY or a single-note lead line in MONO. Accents and slides stay.", shortcut: Some("shift+R: generate a random pattern now") },
     Density => Tip { title: "DENSITY", what: "How full NOW makes a pattern: sparse at the left, dense at the right. On a roll face in POLY it runs from a couple of chords up to one per grid cell; in MONO it sets how many cells hold a note; on drums it is ignored while SWAP is lit.", shortcut: None },
     Scale => Tip { title: "SCALE", what: "Which notes NOW may use, rooted on C. Turning it never changes the pattern in front of you.", shortcut: None },
+    /// The top band's `KEY` picker: `OFF` or one of the twenty-four `ROOT MODE` keys. Not learnable: no
+    /// `PerformanceTarget` reaches it.
+    SongKey => Tip { title: "SONG KEY", what: "The song's key: OFF, or one of 24 Major/Minor keys rooted on C through B. A set key highlights its notes in the piano roll and is available to the RANDOM box's KEY toggle.", shortcut: None },
     /// The BPM readout.
     Tempo => Tip { title: "TEMPO", what: "How fast the sequencer runs, in BPM. Click it while LEARN is picking to teach a controller.", shortcut: Some("shift+up / down arrow: one BPM faster or slower") },
     Pattern => Tip { title: "PATTERN", what: "Which pattern is playing, bank and slot. Click it while LEARN is picking to teach a controller; the swap waits for the bar.", shortcut: Some("shift + left / right arrow: the previous or next pattern, at once") },
@@ -1654,6 +1657,29 @@ mod tests {
             Control::ChopperStretch.tip().what.contains("QUALITY"),
             "the STRETCH tip names the quality key: {}",
             Control::ChopperStretch.tip().what
+        );
+    }
+
+    /// The top band's `KEY` picker: its well shows `OFF` or one of the twenty-four `ROOT MODE` keys, and the tip has to say
+    /// so.
+    #[test]
+    fn the_song_key_tip_names_off_and_the_twenty_four_keys() {
+        let tip = Control::SongKey.tip();
+        assert_eq!(tip.title, "SONG KEY");
+        assert!(tip.title.is_ascii(), "title is ASCII: {}", tip.title);
+        assert!(tip.what.is_ascii(), "tip text is ASCII: {}", tip.what);
+        assert!(tip.what.contains("OFF"), "{}", tip.what);
+        assert!(tip.what.contains("24"), "{}", tip.what);
+        assert!(
+            tip.what.contains("Major") && tip.what.contains("Minor"),
+            "{}",
+            tip.what
+        );
+        assert_eq!(tip.shortcut, None, "the picker has no key of its own");
+        assert!(
+            tip.what.split_whitespace().count() >= 3,
+            "a tip has to say something: {}",
+            tip.what
         );
     }
 

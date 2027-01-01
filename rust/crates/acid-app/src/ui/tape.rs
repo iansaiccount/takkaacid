@@ -9,6 +9,7 @@ use eframe::egui::{self, Pos2, Rect, Shape, Stroke};
 
 use super::{arrow_selector, learn, panel, theme, tips, transport};
 use crate::midi::performance::PerformanceTarget;
+use crate::song_key::SongKey;
 use crate::state::SharedState;
 use eframe::egui::Ui;
 
@@ -166,7 +167,63 @@ pub fn draw(
             }
         }
     }
+    draw_key_picker(ui, state, shared, top, scale, p);
     asked
+}
+
+/// The song key picker: the two arrows step through `OFF` and the twenty-four keys, the well shows the current one, and
+/// nothing here is a learn target — a learn in progress ignores a click rather than picking or changing the key.
+fn draw_key_picker(
+    ui: &mut Ui,
+    state: &mut PanelState,
+    shared: &SharedState,
+    top: Rect,
+    scale: f32,
+    p: &theme::Palette,
+) {
+    let learning = learn::active(state.learn);
+    let current = shared.song_key();
+    let cells = panel::key_stepper_cells(top);
+    let mut step: i8 = 0;
+    for (rect, up, id, delta) in [
+        (cells[0], false, "tape-key-down", -1i8),
+        (cells[2], true, "tape-key-up", 1i8),
+    ] {
+        let response = ui.interact(rect, ui.scope_id().with(id), egui::Sense::click());
+        arrow_selector::paint_arrow(ui.painter(), rect, up, response.hovered(), scale, p);
+        tips::hover(&response, state.help(), tips::Control::SongKey);
+        if response.clicked() && !learning {
+            step = delta;
+        }
+    }
+    let display = ui.interact(
+        cells[1],
+        ui.scope_id().with("tape-key-display"),
+        egui::Sense::hover(),
+    );
+    tips::hover(&display, state.help(), tips::Control::SongKey);
+    let value = current
+        .map(SongKey::label)
+        .unwrap_or_else(|| "OFF".to_string());
+    arrow_selector::paint_well(
+        ui.painter(),
+        cells[1],
+        &value,
+        arrow_selector::value_ink(current.is_some(), p),
+        "KEY",
+        scale,
+        p,
+    );
+    if step != 0 {
+        let index = current.map_or(0, SongKey::picker_index);
+        let next =
+            (index as isize + isize::from(step)).clamp(0, SongKey::ALL.len() as isize) as usize;
+        let next = SongKey::from_picker_index(next);
+        if next != current {
+            shared.set_song_key(next);
+            state.dirty = true;
+        }
+    }
 }
 
 /// One key: its face, its symbol, and the hover ring. A key with no request is drawn dim, so it cannot promise something it
