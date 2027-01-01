@@ -1635,11 +1635,11 @@ fn set_zone_range_writes_the_document_and_answers_the_patch() {
     assert_eq!((moved.zones[0].key_low, moved.zones[0].key_high), (0, 60));
     assert_eq!((moved.zones[1].key_low, moved.zones[1].key_high), (61, 127));
 
-    // Low on the second zone writes the previous pitch slot's high.
+    // Low on the second zone writes the previous pitch slot's high, clamped to keep the lower zone's root key.
     let low_moved =
         set_zone_range(&patches, "LOW", 1, RangeEdge::Low, Some(50), RATE).expect("low override");
-    assert_eq!(low_moved.zones[0].key_high, 49);
-    assert_eq!(low_moved.zones[1].key_low, 50);
+    assert_eq!(low_moved.zones[0].key_high, 57);
+    assert_eq!(low_moved.zones[1].key_low, 58);
 
     // AUTO on the high edge clears that edge back to the geometric split.
     let high_auto =
@@ -1706,16 +1706,17 @@ fn a_duplicate_root_slot_stores_one_override() {
         .expect("editing the second duplicate moves the slot");
     assert_eq!(
         (answered.zones[0].key_low, answered.zones[0].key_high),
-        (0, 60)
+        (0, 69),
+        "the override clamps to keep the shared root key"
     );
     assert_eq!(
         (answered.zones[1].key_low, answered.zones[1].key_high),
-        (0, 60),
+        (0, 69),
         "a duplicate root shares the one range"
     );
     assert_eq!(
         (answered.zones[2].key_low, answered.zones[2].key_high),
-        (61, 127)
+        (70, 127)
     );
 
     let document: serde_json::Value = serde_json::from_slice(
@@ -1727,7 +1728,7 @@ fn a_duplicate_root_slot_stores_one_override() {
             .get("key_high")
             .and_then(|key| key.as_u64()),
         Some(60),
-        "the slot's first zone carries the one override: {document}"
+        "the slot's first zone carries the requested override: {document}"
     );
     assert!(document["zones"][1].get("key_high").is_none());
     assert!(document["zones"][2].get("key_high").is_none());
@@ -1782,8 +1783,11 @@ fn set_zone_root_and_level_round_trip_through_the_document() {
     set_zone_range(&patches, "LOW", 0, RangeEdge::High, Some(60), RATE).expect("an override");
     let rooted_again =
         set_zone_root(&patches, "LOW", 0, 440.0, RATE).expect("a root edit with an override");
-    assert_eq!(rooted_again.zones[0].key_high, 60, "the override stays");
-    assert_eq!(rooted_again.zones[1].key_low, 61);
+    assert_eq!(
+        rooted_again.zones[0].key_high, 69,
+        "the override is stored and clamps to the new root key"
+    );
+    assert_eq!(rooted_again.zones[1].key_low, 70);
 }
 
 fn wav_files(folder: &Path) -> Vec<std::path::PathBuf> {
@@ -2015,9 +2019,9 @@ fn a_draft_edit_changes_the_preview_and_not_the_document() {
 
     let ranged =
         draft_set_zone_range(&mut draft, 0, RangeEdge::High, Some(60), RATE).expect("a range move");
-    assert_eq!(ranged.zones[0].key_high, 60);
+    assert_eq!(ranged.zones[0].key_high, 69);
     assert_eq!(draft.document.zones[0].key_high, Some(60));
-    assert_eq!(draft_patch(&draft, RATE).zones[0].key_high, 60);
+    assert_eq!(draft_patch(&draft, RATE).zones[0].key_high, 69);
 
     let region = Region {
         start: 100.0,

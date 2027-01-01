@@ -13,8 +13,8 @@ use acid_core::midi_fx::{self, ChordSpread, ChordType};
 use acid_core::pattern::{Pattern, Step};
 use acid_core::pitch::{Pitch, midi_to_hz};
 use acid_core::sampler::{
-    Loop, Patch, Region, Sampler, SamplerMachine, Tone, VOICES, Zone, lay_out,
-    lay_out_with_overrides, pitch_slots,
+    Loop, Patch, Region, RootKeyWarning, Sampler, SamplerMachine, Tone, VOICES, Zone,
+    ZoneRootWarning, lay_out, lay_out_with_overrides, pitch_slots, root_key,
 };
 use acid_core::voice::DEFAULT_CUTOFF_KNOB;
 
@@ -837,11 +837,102 @@ fn every_root_falls_inside_its_own_zone() {
     let roots = [32.23, 261.63, 1046.50];
     let ranges = lay_out(&roots);
     for (root, (low, high)) in roots.iter().zip(&ranges) {
-        let note = (69.0_f32 + 12.0 * (root / 440.0).log2()).round() as u8;
+        let note = root_key(*root);
         assert!(
             *low <= note && note <= *high,
             "{root} Hz is note {note}, outside its own zone {low}..={high}"
         );
+    }
+}
+
+#[test]
+fn every_zone_keeps_its_root_key_under_extreme_overrides() {
+    let root_sets: [&[f32]; 5] = [
+        &[midi_to_hz(0.0), midi_to_hz(127.0)],
+        &[
+            midi_to_hz(0.0),
+            midi_to_hz(12.0),
+            midi_to_hz(24.0),
+            midi_to_hz(48.0),
+            midi_to_hz(60.0),
+            midi_to_hz(84.0),
+            midi_to_hz(108.0),
+            midi_to_hz(127.0),
+        ],
+        &[
+            midi_to_hz(127.0),
+            midi_to_hz(100.0),
+            midi_to_hz(60.0),
+            midi_to_hz(20.0),
+            midi_to_hz(0.0),
+        ],
+        &[midi_to_hz(60.0), midi_to_hz(60.0), midi_to_hz(72.0)],
+        &[
+            midi_to_hz(1.0),
+            midi_to_hz(2.0),
+            midi_to_hz(3.0),
+            midi_to_hz(4.0),
+            midi_to_hz(5.0),
+        ],
+    ];
+    for roots in root_sets {
+        let slots = pitch_slots(roots);
+        let slot_count = slots.iter().copied().max().map_or(0, |slot| slot + 1);
+        let overrides: Vec<Vec<Option<u8>>> = vec![
+            vec![None; roots.len()],
+            vec![Some(0); roots.len()],
+            vec![Some(127); roots.len()],
+            (0..roots.len())
+                .map(|index| Some(if index % 2 == 0 { 0 } else { 127 }))
+                .collect(),
+            (0..roots.len())
+                .map(|index| Some(root_key(roots[index])))
+                .collect(),
+        ];
+        for overrides in overrides {
+            let ranges = lay_out_with_overrides(roots, &overrides);
+            assert_eq!(ranges.len(), roots.len(), "one range per root: {roots:?}");
+            for (index, (low, high)) in ranges.iter().enumerate() {
+                let key = root_key(roots[index]);
+                assert!(
+                    *low <= key && key <= *high,
+                    "root {key} of zone {index} must stay in {low}..={high}: roots {roots:?}, overrides {overrides:?}"
+                );
+                let slot = slots[index];
+                if slot + 1 < slot_count {
+                    let next_roots: Vec<f32> = roots
+                        .iter()
+                        .zip(&slots)
+                        .filter(|(_, candidate)| **candidate == slot + 1)
+                        .map(|(root, _)| *root)
+                        .collect();
+                    let next_key = root_key(next_roots[0]);
+                    assert!(
+                        *high >= key && *high < next_key,
+                        "boundary {high} of slot {slot} must sit in {key}..{}",
+                        next_key - 1
+                    );
+                } else {
+                    assert_eq!(*high, 127, "the top slot always ends at 127");
+                }
+            }
+            let mut sorted = ranges.clone();
+            sorted.sort_by_key(|range| range.0);
+            sorted.dedup();
+            assert_eq!(sorted[0].0, 0, "the lowest slot starts at 0");
+            assert_eq!(
+                sorted[sorted.len() - 1].1,
+                127,
+                "the highest slot ends at 127"
+            );
+            for pair in sorted.windows(2) {
+                assert_eq!(
+                    pair[1].0,
+                    pair[0].1 + 1,
+                    "no gap or overlap: roots {roots:?}, overrides {overrides:?} -> {ranges:?}"
+                );
+            }
+        }
     }
 }
 
@@ -1097,29 +1188,38 @@ fn an_override_moves_the_split_and_its_neighbour() {
 }
 
 #[test]
-fn an_override_is_clamped_to_keep_every_zone_one_key() {
+fn an_override_is_clamped_to_keep_every_zones_root_key() {
     let roots = [55.0, 220.0, 880.0];
-    // Asking the first of three slots to end at the top leaves the other two one key each.
+    assert_eq!(
+        [root_key(55.0), root_key(220.0), root_key(880.0)],
+        [33, 57, 81]
+    );
+    // Asking the first of three slots to end at the top clamps it to one below the next slot's root key.
     let top = lay_out_with_overrides(&roots, &[Some(127), None, None]);
-    assert_eq!(top[0], (0, 125));
-    assert_eq!(top[1], (126, 126));
-    assert_eq!(top[2], (127, 127));
+    assert_eq!(top[0], (0, 56));
+    assert_eq!(top[1], (57, 69));
+    assert_eq!(top[2], (70, 127));
 
-    // Asking the middle slot to end at the top leaves the last slot one key.
+    // Asking the middle slot to end at the top clamps it to one below the top slot's root key.
     let middle = lay_out_with_overrides(&roots, &[None, Some(127), None]);
-    assert_eq!(middle[1].1, 126);
-    assert_eq!(middle[2], (127, 127));
+    assert_eq!(middle[0], (0, 45));
+    assert_eq!(middle[1], (46, 80));
+    assert_eq!(middle[2], (81, 127));
 
-    // Asking the first slot to end at key 0 still leaves the later slots their own keys.
+    // Asking the first slot to end at key 0 clamps it to its own root key.
     let bottom = lay_out_with_overrides(&roots, &[Some(0), None, None]);
-    assert_eq!(bottom[0], (0, 0));
-    assert_eq!(bottom[0].0, 0, "the first low is always key 0");
+    assert_eq!(bottom[0], (0, 33));
+    assert_eq!(bottom[1], (34, 69));
+    assert_eq!(bottom[2], (70, 127));
     for pair in bottom.windows(2) {
         assert_eq!(pair[1].0, pair[0].1 + 1, "no gap: {bottom:?}");
     }
-    assert_eq!(bottom[2].1, 127, "the last high is always key 127");
-    for (low, high) in &bottom {
-        assert!(low <= high, "every slot keeps at least one key: {bottom:?}");
+    for (root, range) in roots.iter().zip(&bottom) {
+        let key = root_key(*root);
+        assert!(
+            range.0 <= key && key <= range.1,
+            "slot for {root} Hz must contain root key {key}: {range:?}"
+        );
     }
 }
 
@@ -1135,13 +1235,137 @@ fn a_duplicate_root_slot_takes_its_first_override() {
     // The duplicate-root slot is below a higher root, so it is editable: the first Some in document order wins and both
     // tied roots share the one range it moved to.
     let roots = [440.0, 440.0, 880.0];
+    assert_eq!([root_key(440.0), root_key(880.0)], [69, 81]);
     let first_wins = lay_out_with_overrides(&roots, &[Some(60), Some(80), None]);
-    assert_eq!(first_wins, vec![(0, 60), (0, 60), (61, 127)]);
+    assert_eq!(first_wins, vec![(0, 69), (0, 69), (70, 127)]);
     let later_wins = lay_out_with_overrides(&roots, &[None, Some(80), None]);
     assert_eq!(later_wins, vec![(0, 80), (0, 80), (81, 127)]);
     // A patch with only a duplicate slot has one highest slot, and the top of the keyboard is fixed at 127.
     let only = lay_out_with_overrides(&[440.0, 440.0], &[Some(60), Some(80)]);
     assert_eq!(only, vec![(0, 127), (0, 127)]);
+}
+
+fn zone_at(root_hz: f32, key_low: u8, key_high: u8) -> Zone {
+    Zone {
+        sample: sine(440.0, 0.05),
+        root_hz,
+        key_low,
+        key_high,
+        level: 1.0,
+        region: Region::whole(2_400),
+    }
+}
+
+fn patch_of(zones: Vec<Zone>) -> Patch {
+    Patch {
+        name: "ROOT WARNINGS".to_string(),
+        zones,
+        launch: open_tone(),
+    }
+}
+
+#[test]
+fn distinct_roots_in_range_carry_no_root_key_warnings() {
+    let patch = two_zones(|hz| sine(hz, 0.05));
+    assert_eq!(patch.root_key_warnings(), Vec::new());
+
+    let roots = [55.0, 220.0, 880.0];
+    let ranges = lay_out(&roots);
+    let zones = roots
+        .iter()
+        .zip(ranges)
+        .map(|(root, (low, high))| zone_at(*root, low, high))
+        .collect();
+    assert_eq!(patch_of(zones).root_key_warnings(), Vec::new());
+}
+
+#[test]
+fn a_later_duplicate_root_warns_shared_with_the_first_zone() {
+    let roots = [440.0, 440.0, 880.0];
+    let ranges = lay_out(&roots);
+    assert_eq!(ranges, vec![(0, 75), (0, 75), (76, 127)]);
+    let patch = patch_of(
+        roots
+            .iter()
+            .zip(ranges)
+            .map(|(root, (low, high))| zone_at(*root, low, high))
+            .collect(),
+    );
+    assert_eq!(
+        patch.root_key_warnings(),
+        vec![ZoneRootWarning {
+            zone: 1,
+            warning: RootKeyWarning::Shared {
+                key: 69,
+                first_zone: 0,
+            },
+        }]
+    );
+}
+
+#[test]
+fn a_zone_not_covering_its_root_key_warns_not_in_range() {
+    for (low, high) in [(0, 59), (61, 127), (60, 59)] {
+        let patch = patch_of(vec![zone_at(midi_to_hz(60.0), low, high)]);
+        assert_eq!(
+            patch.root_key_warnings(),
+            vec![ZoneRootWarning {
+                zone: 0,
+                warning: RootKeyWarning::NotInRange { key: 60 },
+            }],
+            "range {low}..={high} does not cover key 60"
+        );
+    }
+}
+
+#[test]
+fn a_root_outside_the_keyboard_warns_outside_keyboard() {
+    let high = patch_of(vec![zone_at(midi_to_hz(140.0), 0, 50)]);
+    assert_eq!(
+        high.root_key_warnings(),
+        vec![ZoneRootWarning {
+            zone: 0,
+            warning: RootKeyWarning::OutsideKeyboard { note: 140 },
+        }]
+    );
+    let low = patch_of(vec![zone_at(midi_to_hz(-1.0), 0, 127)]);
+    assert_eq!(
+        low.root_key_warnings(),
+        vec![ZoneRootWarning {
+            zone: 0,
+            warning: RootKeyWarning::OutsideKeyboard { note: -1 },
+        }]
+    );
+}
+
+#[test]
+fn root_key_warnings_are_reported_in_document_order() {
+    let patch = patch_of(vec![
+        zone_at(midi_to_hz(60.0), 60, 70),
+        zone_at(midi_to_hz(60.0), 60, 70),
+        zone_at(midi_to_hz(70.0), 0, 59),
+        zone_at(midi_to_hz(130.0), 0, 127),
+    ]);
+    assert_eq!(
+        patch.root_key_warnings(),
+        vec![
+            ZoneRootWarning {
+                zone: 1,
+                warning: RootKeyWarning::Shared {
+                    key: 60,
+                    first_zone: 0,
+                },
+            },
+            ZoneRootWarning {
+                zone: 2,
+                warning: RootKeyWarning::NotInRange { key: 70 },
+            },
+            ZoneRootWarning {
+                zone: 3,
+                warning: RootKeyWarning::OutsideKeyboard { note: 130 },
+            },
+        ]
+    );
 }
 
 #[test]
