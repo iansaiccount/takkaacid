@@ -1921,4 +1921,14 @@ gone "lit while that device's sequencer is running" "the guide still lights the 
 gone 'its cell in the strip is already lit' "the guide still lights the strip cell from transport playback"
 gone "it is playing the rack's transport" "the guide still ties the strip lamp to transport playback"
 
+# Phase 78 plan 04: mapped-controller and button-note activity lights follow the AUTO LOCK chain — with the chain empty
+# every targeted device lights; with a chain set only the automation-locked devices light (like KEY LOCK gates note
+# delivery), while explicit DEV n mappings still drive their own device. Positive pins read the flattened book.
+for fact in \
+  'Mapped controller or button-note activity follows the `AUTO LOCK` chain: with the chain empty a mapped controller or button note lights every device it targets, and with a chain set it lights only the automation-locked devices, like `KEY LOCK` gates note delivery — an explicit `DEV n` mapping still drives its own device, while the lamp follows the lock gate.' \
+  'mapped controller or button-note activity follows the `AUTO LOCK` chain: with the chain empty a mapped controller or button note lights every device it targets, and with a chain set it lights only the automation-locked devices, like `KEY LOCK` gates note delivery — an explicit `DEV n` mapping still drives its own device, while the lamp follows the lock gate;' \
+  'mapped controller or button-note activity follows the `AUTO LOCK` chain — with the chain empty it lights every device it targets, and with a chain set only the automation-locked devices, like `KEY LOCK` gates note delivery, while an explicit `DEV n` mapping still drives its own device'; do
+  grep -qF -- "$fact" "$flat" || { echo "the guide lost the AUTO LOCK lamp gate fact: $fact"; exit 1; }
+done
+
 echo "guide: ok"

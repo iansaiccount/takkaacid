@@ -358,7 +358,10 @@ lamp**, its `S` solo, its `M` mute, the `KEY LOCK` and `AUTO LOCK` icon keys, an
 unfilled one reads `EMPTY SLOT`; `+` at the right wall adds one. The lamp is a status indicator, not a button: it lights for
 about 150 ms whenever that device receives external MIDI — notes delivered to it, or a mapped controller or button note
 addressed to it — and stays dark otherwise; transport playing, MIDI clock and transport bytes, internal edits and
-computer-keyboard or automation activity do not light it.
+computer-keyboard or automation activity do not light it. Mapped controller or button-note activity follows the `AUTO LOCK`
+chain: with the chain empty a mapped controller or button note lights every device it targets, and with a chain set it
+lights only the automation-locked devices, like `KEY LOCK` gates note delivery — an explicit `DEV n` mapping still drives
+its own device, while the lamp follows the lock gate.
 
 **The top strip** holds the volume knob and the wordmark, the settings gear and the help dot, the song name — amber while unsaved,
 plain silk once written, the whole name and its state in its tooltip — the tape deck (`BACK`, `PLAY`, `PAUSE`, `STOP`, `FWD`,

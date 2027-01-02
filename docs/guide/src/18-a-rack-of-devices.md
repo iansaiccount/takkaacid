@@ -16,7 +16,10 @@ each cell carries:
 - **a round MIDI activity lamp** — a status indicator, not a button — lighting for about 150 ms whenever that device receives
   external MIDI (a note delivered to it, or a mapped controller or button note addressed to it) and staying dark otherwise;
   transport playing, MIDI clock and transport bytes, internal edits and computer-keyboard or automation activity do not light
-  it;
+  it; mapped controller or button-note activity follows the `AUTO LOCK` chain: with the chain empty a mapped controller or
+  button note lights every device it targets, and with a chain set it lights only the automation-locked devices, like
+  `KEY LOCK` gates note delivery — an explicit `DEV n` mapping still drives its own device, while the lamp follows the lock
+  gate;
 - **two icon keys**, left of `S`: the keyboard lock, whose tip reads `KEY LOCK`, and the automation lock, `AUTO LOCK`, drawn as shapes rather than letters;
 - **`S`**, that device's solo;
 - **`M`**, that device's mute;

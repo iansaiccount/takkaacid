@@ -115,7 +115,10 @@ arrangement; see [`30-song-and-timeline`](30-song-and-timeline.md).
 rest; see [`08-writing-steps`](08-writing-steps.md).
 
 **Strip** — The band above the panel holding the rack cells, one per device, with each cell's name, a round MIDI activity
-lamp (lit for about 150 ms on external MIDI addressed to that device, dark otherwise), `S` solo, `M` mute, lock icons and
+lamp (lit for about 150 ms on external MIDI addressed to that device, dark otherwise; mapped controller or button-note
+activity follows the `AUTO LOCK` chain — with the chain empty it lights every device it targets, and with a chain set only
+the automation-locked devices, like `KEY LOCK` gates note delivery, while an explicit `DEV n` mapping still drives its own
+device), `S` solo, `M` mute, lock icons and
 the `+` add key; see [`18-a-rack-of-devices`](18-a-rack-of-devices.md).
 
 **Theme (scheme)** — One of the twenty-two colour palettes a device can wear. A theme sets the face panel, keys,
