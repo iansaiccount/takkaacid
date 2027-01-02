@@ -449,3 +449,21 @@ Five inputs/failure modes the spec implies and the tests must cover:
   `a_tempo_lane_curves_the_elapsed_and_total_clock`; `tests/demo_levels.rs`
   `a_demo_with_a_tempo_lane_renders_its_curved_length`; the existing seventeen demo renders keep their
   `bar_samples * bars` lengths. Gates: nextest workspace 3682 passed (1 skipped), clippy clean, fmt clean.
+- Task 4 — done: `ui::face::paint_automated_rect` draws the 1 px `p.led_accent` outline over
+  `panel::learn_highlight_bounds` with `rect_stroke` and the round ring's stroke, while `paint_automated` stays for
+  round dials. `ui::draw_panel` sets `state.tempo` from the shown Tempo lane via `tempo_from_lane` and paints the
+  outline over `panel::tempo_display_rect` while automated; without a lane it keeps `shared.tempo_bpm`. `ui::tape`
+  gates both tempo arrow clicks with `face::hand_begin(Tempo, ...).editable` (a refused click emits no request; no
+  `automation_touch` latch). `ui::transport::tempo_nudge_editable(rack, panel)` is true when the playing Song's shown
+  automation has no Tempo override or `can_take_over(&panel.record, Tempo)`; `main.rs`'s shared `apply_tempo_nudge`
+  gates both `Request::NudgeTempo` and performance `tempo_up`/`tempo_down` before `apply_nudge`, keeping the manual
+  writer low-level and leaving manual BPM and `panel.dirty` untouched on refusal. The RACK picker already derives from
+  `AutomationTarget::catalogue(None)`, so it offers `TEMPO` and adds its lane with no geometry change; the geometry
+  test now also checks the rack catalogue's 29 keys at 0.65/1/1.6×. Tests: `tests/automation_live.rs`
+  `rack_lane_picker_offers_tempo_and_adds_its_lane`,
+  `a_tempo_lane_drives_the_readout_and_the_nudge_keys_refuse_outside_capture` (driven readout/outline, refused keys,
+  capture takeover writing manual BPM while the readout stays driven and no touch latch); `tests/transport_live.rs`
+  `tempo_nudge_editable_follows_the_tempo_lane_and_capture`; `main.rs` unit test
+  `a_refused_performance_tempo_nudge_leaves_tempo_and_dirty_alone`. Gates: nextest workspace 3686 passed (1 skipped),
+  clippy clean, fmt clean. Ruling: the gate is shared by the two main request paths through one `apply_tempo_nudge`
+  helper so `Request::NudgeTempo` and performance nudges cannot answer differently.

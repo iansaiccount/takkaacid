@@ -113,6 +113,16 @@ pub fn paint_automated(painter: &egui::Painter, face: egui::Rect, s: f32, p: &th
     );
 }
 
+/// A 1-design-px accent outline around a rectangular control that the song is driving.
+pub fn paint_automated_rect(painter: &egui::Painter, rect: egui::Rect, s: f32, p: &theme::Palette) {
+    painter.rect_stroke(
+        super::panel::learn_highlight_bounds(rect, s),
+        6.0 * s,
+        egui::Stroke::new(1.0 * s, p.led_accent),
+        egui::StrokeKind::Outside,
+    );
+}
+
 /// The seven dials, read back from their own atomics — on the face that shows them.
 ///
 /// A drum face fills the same seven slots from the selected voice's kit fields inside `drum_panel`, so the 303 read must not run

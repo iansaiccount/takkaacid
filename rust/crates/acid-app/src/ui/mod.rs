@@ -1475,7 +1475,12 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         | crate::device::DeviceKind::RePlayer
         | crate::device::DeviceKind::Chopper => {}
     }
-    state.tempo = shared.tempo_bpm.get();
+    let tempo_override = state
+        .automation
+        .value_for(crate::automation::AutomationTarget::Tempo);
+    state.tempo = tempo_override
+        .map(crate::automation::tempo_from_lane)
+        .unwrap_or_else(|| shared.tempo_bpm.get());
     state.position = shared.position.load(std::sync::atomic::Ordering::Relaxed);
     state.volume = shared.volume.get();
     panel::paint_panel(ui.painter(), &l, p);
@@ -1498,6 +1503,9 @@ pub fn draw_panel(state: &mut PanelState, shared: &SharedState, ui: &mut egui::U
         s,
         p,
     );
+    if tempo_override.is_some() {
+        face::paint_automated_rect(ui.painter(), panel::tempo_display_rect(l.top), s, p);
+    }
     // Both readouts answer the pointer, so a player who does not know what "A1" or "128" means can ask: a display is
     // still a control, and it is teachable besides.
     let performance = Arc::clone(&state.performance);

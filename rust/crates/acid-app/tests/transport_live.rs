@@ -683,3 +683,73 @@ fn stop_twice_in_pattern_source_never_seeks_the_song_playhead() {
     );
     assert_eq!(runtime.playhead_tick(), at_four);
 }
+
+#[test]
+fn tempo_nudge_editable_follows_the_tempo_lane_and_capture() {
+    use acid_app::arrangement::Arrangement;
+    use acid_app::automation::{AutomationLane, AutomationTarget, Curve, set_point, tempo_to_lane};
+    use acid_app::device::{Rack, Transport};
+    use acid_app::persist::SavedState;
+    use acid_app::record::Phase;
+    use acid_app::song::{PlaybackSource, SongSync};
+
+    let mut rack = Rack::from_saved(&SavedState::default());
+    rack.set_tempo_bpm(120.0);
+    let mut panel = PanelState::default();
+    assert!(
+        transport::tempo_nudge_editable(&rack, &panel),
+        "no lane and stopped keeps the manual tempo editable"
+    );
+
+    let mut lane = AutomationLane::new(AutomationTarget::Tempo);
+    set_point(&mut lane.points, 0, tempo_to_lane(180.0), Curve::Hold);
+    *rack.arrangement_mut() = Arrangement {
+        rack_automation: vec![lane],
+        ..Default::default()
+    };
+    let mut sync = SongSync::new();
+    sync.mark_dirty();
+    sync.sync(&rack);
+    let runtime = rack.song_runtime_arc();
+    runtime.set_source(PlaybackSource::Song);
+    runtime.publish_playhead(0);
+    rack.set_transport(Transport::Playing);
+    assert!(
+        !transport::tempo_nudge_editable(&rack, &panel),
+        "a playing Tempo lane refuses the nudge outside capture"
+    );
+
+    panel.record.phase = Phase::Recording;
+    panel.record.targets.song = true;
+    panel.record.rack_auto = true;
+    assert!(
+        transport::tempo_nudge_editable(&rack, &panel),
+        "a capturing pass with rack_auto and SONG may take over"
+    );
+
+    panel.record.rack_auto = false;
+    assert!(
+        !transport::tempo_nudge_editable(&rack, &panel),
+        "SONG capture without the rack arm refuses"
+    );
+    panel.record.rack_auto = true;
+    panel.record.phase = Phase::Armed;
+    assert!(
+        !transport::tempo_nudge_editable(&rack, &panel),
+        "an armed pass is not capturing"
+    );
+
+    panel.record.phase = Phase::Recording;
+    rack.set_transport(Transport::Stopped);
+    assert!(
+        transport::tempo_nudge_editable(&rack, &panel),
+        "stopping keeps the manual tempo editable"
+    );
+
+    rack.set_transport(Transport::Playing);
+    runtime.set_source(PlaybackSource::Pattern);
+    assert!(
+        transport::tempo_nudge_editable(&rack, &panel),
+        "a Tempo lane is song-only, so Pattern playback keeps the manual tempo editable"
+    );
+}

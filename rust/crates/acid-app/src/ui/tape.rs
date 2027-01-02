@@ -7,7 +7,8 @@
 
 use eframe::egui::{self, Pos2, Rect, Shape, Stroke};
 
-use super::{arrow_selector, learn, panel, theme, tips, transport};
+use super::{arrow_selector, face, learn, panel, theme, tips, transport};
+use crate::automation::{AutomationTarget, tempo_to_lane};
 use crate::midi::performance::PerformanceTarget;
 use crate::song_key::SongKey;
 use crate::state::SharedState;
@@ -128,6 +129,13 @@ pub fn draw(
     }
 
     let stepper = panel::tempo_stepper_cells(top);
+    let tempo_editable = face::hand_begin(
+        state,
+        AutomationTarget::Tempo,
+        tempo_to_lane(shared.tempo_bpm.get()),
+        learning,
+    )
+    .editable;
     for (which, rect, up) in [(0usize, stepper[0], false), (2usize, stepper[2], true)] {
         let id = if which == 0 {
             "tape-tempo-down"
@@ -158,7 +166,7 @@ pub fn draw(
         if response.clicked() {
             if learning {
                 learn::pick(state, &performance, target);
-            } else {
+            } else if tempo_editable {
                 asked = Some(transport::Request::NudgeTempo(if which == 0 {
                     -1
                 } else {
