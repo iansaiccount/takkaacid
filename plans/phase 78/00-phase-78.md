@@ -14,3 +14,7 @@ whole-lane/device-chip and top-strip selection plus the `TRACK` owner cycle — 
 
 A second follow-up — turning the strip's round lamp into a per-device external MIDI activity lamp — is in
 [`03-midi-activity-lamp.md`](03-midi-activity-lamp.md).
+
+A third follow-up — gating mapped-controller activity lamp marking by the `AUTO LOCK` chain and retaking
+`img/running.png` with the player's approval — is in
+[`04-midi-lamp-auto-lock-and-running-picture.md`](04-midi-lamp-auto-lock-and-running-picture.md).
