@@ -1850,4 +1850,38 @@ done
 gone 'a dial the song is driving refuses the hand' "the guide gives the unqualified refusal sentence again"
 gone 'windows around the selected lane' "the guide says the lane list windows around the selected lane again"
 
+# Phase 78 task 3: whole-lane selection (including the device name chip), top-strip/keyboard/MIDI selection
+# following into the timeline and leaving RACK, and the `TRACK` owner cycle in the song automation header only, in
+# normal and MAX view. Positive pins read the flattened book; gone guards keep the retired empty-row-only selection
+# and shared-header wording out.
+for fact in \
+  'Clicking anywhere on a device lane row — including the device name chip at its left — selects that track' \
+  'A click in the lane'"'"'s bar area also moves the selected bar' \
+  'the note-arm and automation-arm icons only toggle their arms' \
+  'Selecting a device in the top strip, or by keyboard or MIDI, also selects that track in the timeline and leaves the `RACK` row' \
+  'when the device changes, the selected clip placement clears' \
+  'selecting the already-selected device from the header keeps its placement' \
+  'The `TRACK` key in the song automation strip'"'"'s header, left of `MAX`' \
+  'cycles the automation editor'"'"'s owner through every track that has automation lanes' \
+  'skipping tracks with none' \
+  'with fewer than two owners it does nothing' \
+  'It works in both the normal and `MAX` views, keeping `MAX` lit and the bar scroll unchanged' \
+  'moving to a device selects that track just as clicking its lane does (the selected bar stays put)' \
+  'moving to `RACK` leaves the selected device alone' \
+  'The clip-envelope header has no `TRACK` key'; do
+  grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
+done
+for fact in \
+  'click anywhere on the row — including the device name chip at its left — to select that track' \
+  'in the timeline view also selecting that track and leaving the `RACK` row' \
+  'the song automation strip'"'"'s header also carries a `TRACK` key that cycles the editor'"'"'s owner' \
+  'in the song automation strip'"'"'s header only, left of `MAX` (not in the clip-envelope header)' \
+  'works in normal and `MAX` view, keeps `MAX` lit and the bar scroll unchanged' \
+  'selects a device track as a lane click does, emitting that device selection to the face and top strip'; do
+  grep -qF -- "$fact" src/20-reference.md || { echo "page 20 lost the timeline track fact: $fact"; exit 1; }
+done
+gone 'clicking a lane'"'"'s empty row selects that device and bar' "the guide says only an empty lane row selects a track and bar"
+gone 'shares the automation strip'"'"'s lane list and header' "the guide says the clip-envelope strip shares the automation header"
+gone 'The clip-envelope strip shares the automation strip'"'"'s lane list and header' "the guide says the clip-envelope strip shares the automation header"
+
 echo "guide: ok"

@@ -246,5 +246,34 @@ pub enum Control { /* existing ... */ TimelineTrack }
     label overlap at 0.65x/1x/1.6x. Existing scroll/MAX/lane-list tests stay green.
   - Gates: `cargo nextest run --workspace` (3617 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D
     warnings`, `cargo fmt --check` — all green. No guide or screenshot change in this task; no app or Xvfb launched.
-- [ ] Task 3 — guide wording and pinned facts.
+- [x] **Task 3 — guide wording and pinned facts.** Done and committed on
+  `phase-78-automation-recording-and-lanes`.
+  - `docs/guide/src/30-song-and-timeline.md`: the Placing clips section now says clicking anywhere on a device
+    lane row — including the device name chip — selects that track (moving the top strip and automation editor,
+    leaving `RACK`), a bar-area click also moves the selected bar while a name-chip click leaves it, clip clicks
+    keep selecting placement/bar, the note/auto arm icons only toggle their arms, and selecting a device in the
+    top strip or by keyboard/MIDI also selects that track in the timeline and leaves `RACK` (placement clears on
+    a device change, stays for the same device from the header). The Automation section documents the `TRACK` key
+    left of `MAX`: cycles every track with automation lanes in rack order (skipping empty ones) then the `RACK`
+    row when it has lanes, wrapping, no-op under two owners, normal and `MAX` views, keeps `MAX` lit and the bar
+    scroll, selects devices as a lane click does and leaves the selected bar put, and `RACK` leaves the device
+    alone. The Clip envelopes section says the strip shares the lane list, scrollbar and `MAX` key but its header
+    has no `TRACK` key.
+  - `docs/guide/src/20-reference.md`: the timeline gesture table gained `click a device lane row` and
+    `click `TRACK`` rows (the latter spells out the song-automation-header-only placement, owner order, no-op under
+    two owners, `MAX`/scroll preservation and device `Select` emission); the top-strip row notes timeline selection
+    and leaving `RACK`, and the bottom-row paragraph names the `TRACK` owner cycle. Table heading widened to
+    cover the device lanes.
+  - `docs/guide/check.sh`: Phase 78 task 3 positive pins for both pages' new facts (whole-lane/name-chip/bar-area
+    selection, arm-only icons, top-strip/keyboard/MIDI follow-through, placement rule, `TRACK` cycle and
+    normal/`MAX`/bar-scroll preservation, clip-envelope header exclusion), plus gone guards for the retired
+    `clicking a lane's empty row selects that device and bar` and `shares the automation strip's lane list and
+    header` wording.
+  - Pictures: `docs/guide/src/img/README.md` checked and `img/song.png` (the only timeline picture, referenced by
+    page 30) inspected; it shows the lane grid with no automation strip open, so the new `TRACK` key is not in it
+    and the lane/top-strip selection changes are interaction-only. No picture visibly contradicts the new
+    behaviour and none was retaken; no player approval is needed for a retake.
+  - Gates: `./docs/guide/check.sh` green (`guide: ok`). No code changed, so the cargo gates were not run per the
+    task brief ("no cargo gates are required unless you touch code"). No app or Xvfb launched.
+- [ ] Task 4 — branch review and PR update.
 - [ ] Task 4 — branch review and PR update.

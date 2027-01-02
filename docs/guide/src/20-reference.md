@@ -217,13 +217,15 @@ When a song key is set, the roll marks the rows that belong to it: their gutter 
 accent marker sits at the left edge of the gutter. The black-and-white row shading is unchanged, and a `CHOPPER`'s slice
 rows are never marked. Choosing another key moves the marks; setting the key `OFF` removes them.
 
-**On the timeline's automation and clip-envelope strip**
+**On the timeline and its automation and clip-envelope strip**
 
 | Gesture | What it does |
 |---|---|
 | wheel over the lane list | scroll the active list's rows — the song automation lanes or the clip envelopes — through every lane, not just the three that fit at once; small trackpad steps accumulate, the selected lane is brought into view when the selection changes (click, add, delete or undo) while scrolling away from it is allowed, and a slim scrollbar thumb appears at the list's right edge only when the rows overflow; the wheel over the list never scrolls the timeline bar window |
+| click a device lane row | click anywhere on the row — including the device name chip at its left — to select that track, moving the top strip and the automation editor to that device and leaving the `RACK` row; a click in the bar area also moves the selected bar, a name-chip click leaves it alone, a clip click keeps selecting its placement and bar, and the note-arm and automation-arm icons only toggle their arms |
 | click a lane row | select that lane by its absolute index, even after scrolling; `ON` / `OFF` toggles a song lane and `X` deletes that lane |
 | click `MAX` | in either strip's header, left of `DEL PT`: raise the strip over the device lanes so the list shows about fifteen rows and the curve editor takes the full height; the device lanes and clip blocks behind it are hidden and not clickable; lit while maximised, and a second click (or closing the editor) restores the normal strip |
+| click `TRACK` | in the song automation strip's header only, left of `MAX` (not in the clip-envelope header): cycle the editor's owner through every track with automation lanes in rack order, skipping tracks with none, then the `RACK` row when it has lanes, wrapping back; with fewer than two owners it does nothing; works in normal and `MAX` view, keeps `MAX` lit and the bar scroll unchanged, and selects a device track as a lane click does, emitting that device selection to the face and top strip |
 | drag a face control the song is driving | while a recording pass is recording and captures that control — the track's automation arm on and `SONG` (or `CLIP` for clip envelopes) lit, or the `RACK` `AUTO` arm with `SONG` for rack targets — the hand takes over: the face follows the hand while held, each move writes the manual base and records points (`TOUCH` returns to the lane on release, `LATCH` holds the written value), and `OVERDUB`/`REPLACE` act as for a hand edit; outside recording — merely armed, unarmed track, unlit target or ordinary playback — the driven control refuses the hand and returns to the lane; this rule applies to song lanes and clip envelopes alike |
 | click a lane's note icon or envelope icon | the note icon is that device's note record arm and the envelope is its automation record arm: they decide what a record pass writes for that device. These are the timeline's record arms, not the strip's `KEY LOCK` and `AUTO LOCK` keys, which are performance routing chains (the keyboard chain and the automation chain for focused MIDI mappings) and never arm recording |
 
@@ -321,8 +323,8 @@ the device-scoped `ROLL MODE` toggle; `ACID`, `SAMPLER`, `DRUMS` and `CHOPPER` h
 song key is shared by every device, saved with the song and set from the top band's `KEY` picker. The bottom action row is
 seven keys on every face — `BANKS`, `SAVE`, `MIX`, `ROLL`, `STEP`, `LEARN`, `TIMELINE` — with `ROLL` greyed out and inert on
 `ACID`, `SAMPLER` and `DRUMS`; while the timeline view is open the last key reads `DEVICE` and returns to the device view
-(`Shift+Q` toggles them). The timeline's `SNAP`, `TOUCH`/`LATCH`, `LANE` and `ENV` keys open its automation lane editor and clip-envelope view, whose `MAX` key raises the strip over the device lanes.
-**The strip above the panel:** two rows of four slots. A filled slot is a cell — a click selects that device, its `S` solos it,
+(`Shift+Q` toggles them). The timeline's `SNAP`, `TOUCH`/`LATCH`, `LANE` and `ENV` keys open its automation lane editor and clip-envelope view, whose `MAX` key raises the strip over the device lanes; the song automation strip's header also carries a `TRACK` key that cycles the editor's owner.
+**The strip above the panel:** two rows of four slots. A filled slot is a cell — a click selects that device (in the timeline view also selecting that track and leaving the `RACK` row), its `S` solos it,
 its `M` mutes it, its `KEY LOCK` and `AUTO LOCK` icon keys add it to the keyboard or automation chain, and dragging it moves it in
 the rack; an empty slot reads `EMPTY SLOT` and opens the picker; `+` at the right wall adds one.
 
