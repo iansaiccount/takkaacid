@@ -146,6 +146,27 @@ impl View {
             self.refit_rows = true;
         }
     }
+
+    /// Follow a device selected outside the lane grid: clear RACK and reset the lane selection/scroll when the
+    /// device changes, keeping the clip placement when the device is already the selected track.
+    pub fn select_device(&mut self, number: usize) {
+        let changed = self.selected_device != Some(number);
+        self.selected_device = Some(number);
+        self.selected_rack = false;
+        if changed {
+            self.selected_placement = None;
+            self.selected_lane = 0;
+            self.selected_point = None;
+            self.lane_scroll = 0;
+            self.lane_scroll_accum = 0.0;
+            self.lane_scroll_seen = 0;
+            self.env_lane = 0;
+            self.env_point = None;
+            self.env_scroll = 0;
+            self.env_scroll_accum = 0.0;
+            self.env_scroll_seen = 0;
+        }
+    }
 }
 
 impl Default for View {
@@ -1614,20 +1635,24 @@ pub fn draw(
                 ),
                 StrokeKind::Inside,
             );
-            let background = Rect::from_min_max(Pos2::new(run_left(area, s), rect.top()), rect.max);
-            let background_resp = ui.interact(
-                background,
+            let lane_resp = ui.interact(
+                rect,
                 ui.scope_id().with(("timeline-lane", lane.device)),
                 Sense::click(),
             );
-            if background_resp.clicked()
-                && let Some(pos) = background_resp.interact_pointer_pos()
+            if lane_resp.clicked()
+                && let Some(pos) = lane_resp.interact_pointer_pos()
+                && !note_rect.contains(pos)
+                && !auto_rect.contains(pos)
             {
+                // The name chip selects the track without moving the bar; the bar area also sets the bar.
+                let over_chip = pos.x < run_left(area, s);
                 let view = panel_view_mut(state);
-                view.selected_rack = false;
-                view.selected_device = Some(lane.device);
-                view.selected_bar = bar_at(area, s, pos.x, scroll);
+                view.select_device(lane.device);
                 view.selected_placement = None;
+                if !over_chip {
+                    view.selected_bar = bar_at(area, s, pos.x, scroll);
+                }
                 state.strip.selected = lane_index;
                 state.device_request = Some(crate::device::Request::Select(lane_index));
             }

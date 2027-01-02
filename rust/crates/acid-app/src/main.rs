@@ -2234,6 +2234,13 @@ fn mirror_timeline_face(rack: &device::Rack, panel: &mut panel_ui::PanelState) {
     }
 }
 
+/// Keep the timeline face's selected device in step with a device selected outside the lane grid.
+fn sync_timeline_device(panel: &mut panel_ui::PanelState, number: usize) {
+    if panel.timeline {
+        panel.timeline_view.select_device(number);
+    }
+}
+
 /// The strip cell mirror for one rack device: what the strip paints from the rack, lock membership included.
 fn strip_cell(
     device: &device::Device,
@@ -2509,6 +2516,8 @@ impl TakkaApp {
             .performance()
             .set_focus_device(self.rack.device().number);
         self.pending_patterns.clear();
+        let number = self.rack.device().number;
+        sync_timeline_device(&mut self.panel, number);
     }
 
     /// Throw away the open patch draft: remove its staged WAVs or pending folder, restore the compiled original and its
@@ -4300,6 +4309,61 @@ mod tests {
         let _ = apply_performance_requests(&mut rack, &mut panel, pattern);
         assert_eq!(rack.state().take_pattern_request(), Some(3));
     }
+    /// `sync_timeline_device` follows the selected device into an open timeline face, clearing RACK and the clip
+    /// placement only when the device changes, and leaves a closed face untouched.
+    #[test]
+    fn sync_timeline_device_follows_the_open_face_and_leaves_it_alone_when_closed() {
+        use acid_app::ui::PanelState;
+
+        let mut panel = PanelState {
+            timeline: true,
+            ..PanelState::default()
+        };
+        panel.timeline_view.selected_device = Some(1);
+        panel.timeline_view.selected_rack = true;
+        panel.timeline_view.selected_placement = Some((1, 0));
+        panel.timeline_view.selected_lane = 2;
+        panel.timeline_view.selected_point = Some(4);
+        panel.timeline_view.lane_scroll = 2;
+        panel.timeline_view.lane_scroll_accum = 7.0;
+        panel.timeline_view.env_lane = 1;
+        panel.timeline_view.env_point = Some(3);
+        panel.timeline_view.env_scroll = 1;
+        panel.timeline_view.env_scroll_accum = 5.0;
+
+        // Same device: RACK clears, the clip placement and lane selection survive.
+        super::sync_timeline_device(&mut panel, 1);
+        assert_eq!(panel.timeline_view.selected_device, Some(1));
+        assert!(!panel.timeline_view.selected_rack, "sync clears RACK");
+        assert_eq!(panel.timeline_view.selected_placement, Some((1, 0)));
+        assert_eq!(panel.timeline_view.selected_lane, 2);
+        assert_eq!(panel.timeline_view.lane_scroll, 2);
+
+        // Different device: RACK clears along with placement and the lane/clip-envelope selection and scroll.
+        super::sync_timeline_device(&mut panel, 2);
+        assert_eq!(panel.timeline_view.selected_device, Some(2));
+        assert!(!panel.timeline_view.selected_rack);
+        assert_eq!(panel.timeline_view.selected_placement, None);
+        assert_eq!(panel.timeline_view.selected_lane, 0);
+        assert_eq!(panel.timeline_view.selected_point, None);
+        assert_eq!(panel.timeline_view.lane_scroll, 0);
+        assert_eq!(panel.timeline_view.lane_scroll_accum, 0.0);
+        assert_eq!(panel.timeline_view.env_lane, 0);
+        assert_eq!(panel.timeline_view.env_point, None);
+        assert_eq!(panel.timeline_view.env_scroll, 0);
+        assert_eq!(panel.timeline_view.env_scroll_accum, 0.0);
+
+        // Closed: the face is not touched at all.
+        panel.timeline = false;
+        panel.timeline_view.selected_device = Some(2);
+        panel.timeline_view.selected_rack = true;
+        panel.timeline_view.selected_placement = Some((2, 0));
+        super::sync_timeline_device(&mut panel, 3);
+        assert_eq!(panel.timeline_view.selected_device, Some(2));
+        assert!(panel.timeline_view.selected_rack);
+        assert_eq!(panel.timeline_view.selected_placement, Some((2, 0)));
+    }
+
     /// Closing the timeline face clears `MAX`, so reopening it starts unmaximised while the editor is open.
     #[test]
     fn closing_the_timeline_face_clears_max_so_reopening_starts_unmaximised() {

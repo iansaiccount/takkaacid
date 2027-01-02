@@ -198,7 +198,28 @@ pub enum Control { /* existing ... */ TimelineTrack }
 
 ## Progress
 
-- [ ] Task 1 — lane row selection and top-strip follow-through.
+- [x] **Task 1 — lane row selection and top-strip follow-through.** Done and committed on
+  `phase-78-automation-recording-and-lanes`.
+  - `ui::timeline::View` gained `pub fn select_device(&mut self, number: usize)`: always sets
+    `selected_device = Some(number)` and `selected_rack = false`; on a device change clears
+    `selected_placement`, resets `selected_lane`/`selected_point`/`lane_scroll`/`lane_scroll_accum` and the
+    clip-envelope `env_lane`/`env_point`/`env_scroll`/`env_scroll_accum` (plus the private scroll-seen twins); on
+    the same device preserves placement and lane selection.
+  - The lane interaction in `timeline::draw` now covers the full lane row (`rect`) and guards against
+    `lane_note_cell`/`lane_auto_cell`: a click left of `run_left` is a name-chip click (selects the track, clears
+    placement, leaves `selected_bar`), a click in the bar area also sets `selected_bar`, both call `select_device`
+    plus `strip.selected`/`device_request = Select(lane_index)`. Arm cells and clips keep their own later
+    interactions (and arm clicks do not select the lane).
+  - `main.rs` gained `sync_timeline_device(panel, number)` (calls `select_device` only while `panel.timeline` is
+    open) and `switched_device` calls it with `self.rack.device().number` after the focus update; `timeline::mirror`'s
+    invalid-device clamp is untouched. `show_owner` left for Task 2.
+  - Tests: `tests/timeline_live.rs`
+    (`clicking_a_lane_name_chip_selects_that_lane_without_moving_the_bar`,
+    `clicking_a_lane_arm_cell_toggles_only_its_arm`, `select_device_clears_rack_and_only_resets_on_a_new_device`) and
+    `main.rs` unit test `sync_timeline_device_follows_the_open_face_and_leaves_it_alone_when_closed`. Existing
+    bar-area, clip-click and arm tests stay green.
+  - Gates: `cargo nextest run --workspace` (3610 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D
+    warnings`, `cargo fmt --check` — all green. No app/Xvfb launched. Tasks 2–4 remain.
 - [ ] Task 2 — `TRACK` owner selector.
 - [ ] Task 3 — guide wording and pinned facts.
 - [ ] Task 4 — branch review and PR update.
