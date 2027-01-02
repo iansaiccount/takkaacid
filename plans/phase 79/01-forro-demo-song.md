@@ -528,3 +528,12 @@ forro`, titles including `Forro`, 16 patches each, 128 globally unique names, ev
   - Files changed: `rust/crates/acid-app/kits/refresh.py`, `rust/crates/acid-app/kits/CREDITS.md`,
     `docs/guide/src/12-songs-and-demos.md`, `EAR_TESTING.md`, `docs/guide/check.sh`, this plan. Commit: `a8346009`
     (`fix(forro): generate Forro credits and correct baião wording` on `forro-demo-song`).
+- **Task 5c — parent final verification, push and PR (done).** Independent read-only reviewer over the full branch
+  diff against `main` reported no blocking defects and six major findings plus four minors; all were fixed in
+  `ba4720ef` (Task 5a) and `a8346009` (Task 5b) and recorded above. Final parent verification: `cargo nextest run
+  --workspace` 3665 passed / 1 skipped (pre-existing skip), `cargo clippy --workspace --all-targets -- -D warnings`
+  clean, `cargo fmt --check` clean, `./docs/guide/check.sh` `guide: ok`, `python3
+  rust/crates/acid-app/kits/refresh.py --credits-only` leaves `CREDITS.md` byte-identical. `pgrep -a Xvfb` prints
+  nothing; `pgrep -x takka-acid` prints only the pre-existing release instance PID 2998448 (`target/release/takka-acid`,
+  started 15:02 local, not launched by this branch's tasks). Branch `forro-demo-song` pushed to `origin` and a PR opened
+  against `main`; never pushed directly to `main`.
