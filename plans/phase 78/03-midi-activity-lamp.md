@@ -218,4 +218,8 @@ pub struct PanelState {
   - Finding 4 (informational): no fix needed, recorded as-is.
   - `img/running.png` visibly contradicts the new lamp behaviour and its README row is stale; it awaits the player's approval for a retake and was not retaken. If declined, the player's ruling will be recorded here later.
   - Gates: `cargo nextest run --workspace` (3638 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings` (clean), `cargo fmt --check` (clean), `./docs/guide/check.sh` (ok).
-  - Push/PR #127 update left to the parent; the review fixes are committed on the branch.
+  - Final parent verification on `3270c460`: `cargo nextest run --workspace` (3638 passed, 1 skipped),
+    `cargo clippy --workspace --all-targets -- -D warnings` clean, `cargo fmt --check` clean, `./docs/guide/check.sh`
+    `guide: ok`. Branch pushed to `origin/phase-78-automation-recording-and-lanes`; PR #127 updated (open, no merge).
+    No app or Xvfb launched; pre-existing release `takka-acid` left untouched. `img/running.png` still awaits the
+    player's approval for a retake.
