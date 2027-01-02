@@ -24,24 +24,10 @@ const FADE_IN_SECONDS: f32 = 0.001;
 /// Fade-out at the tail of every one-shot, in seconds: the pool's 120 ms raised cosine.
 const FADE_OUT_SECONDS: f32 = 0.120;
 
-/// The names of the ten pool recordings, in the order [`pool`] renders them.
-pub const NAMES: [&str; 10] = [
-    "sanfona-low",
-    "sanfona-high",
-    "rabeca-low",
-    "rabeca-high",
-    "cavaquinho-mid",
-    "baixo-pizz",
-    "triangle-open",
-    "zabumba-low",
-    "zabumba-stick",
-    "pandeiro-open",
-];
-
 /// A pool recording's name and the function that renders it.
 type Render = (&'static str, fn() -> Vec<f32>);
 
-/// The render function beside each name, so the two lists cannot drift.
+/// The one table of pool recordings: each name sits beside its render function, so the two cannot drift.
 const RENDER: [Render; 10] = [
     ("sanfona-low", sanfona_low),
     ("sanfona-high", sanfona_high),
@@ -55,7 +41,7 @@ const RENDER: [Render; 10] = [
     ("pandeiro-open", pandeiro_open),
 ];
 
-/// Ten deterministic mono f32 renders paired with their pool names, in [`NAMES`] order.
+/// Ten deterministic mono f32 renders paired with their pool names, in [`RENDER`] order.
 pub fn pool() -> [(&'static str, Vec<f32>); 10] {
     std::array::from_fn(|index| {
         let (name, render) = RENDER[index];
@@ -419,7 +405,22 @@ mod tests {
     fn pool_is_deterministic_and_named() {
         assert_eq!(pool(), pool());
         let names: Vec<&str> = pool().iter().map(|(name, _)| *name).collect();
-        assert_eq!(names, NAMES);
+        assert_eq!(
+            names,
+            vec![
+                "sanfona-low",
+                "sanfona-high",
+                "rabeca-low",
+                "rabeca-high",
+                "cavaquinho-mid",
+                "baixo-pizz",
+                "triangle-open",
+                "zabumba-low",
+                "zabumba-stick",
+                "pandeiro-open",
+            ],
+            "the ten pool recordings keep their names and order"
+        );
     }
 
     #[test]

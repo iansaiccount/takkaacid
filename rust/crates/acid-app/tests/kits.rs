@@ -1195,3 +1195,59 @@ fn the_native_oddity_wavs_match_the_generator() {
         "the oddity folder must hold exactly one WAV per voice"
     );
 }
+
+#[test]
+fn the_native_forro_wavs_match_the_generator() {
+    // `Forro` is the other self-authored kit whose WAVs are produced in this repository rather than fetched: the
+    // committed files must be exactly what `forro_kit::voices` renders, within 2 LSB (`2.0 / 32768.0`) for the
+    // 16-bit encode/decode rounding.
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("kits")
+        .join("forro");
+    let rendered = acid_app::forro_kit::voices();
+    let tolerance = 2.0 / 32768.0;
+    for drum in Drum::ALL {
+        let path = folder.join(format!("{}.wav", drum.label()));
+        let bytes =
+            std::fs::read(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+        let decoded = acid_app::wav::decode(&bytes, acid_app::forro_kit::RATE)
+            .unwrap_or_else(|error| panic!("{}: {error:?}", path.display()));
+        let generated = &rendered[drum.index()];
+        assert_eq!(
+            decoded.len(),
+            generated.len(),
+            "{}: the committed WAV is {} samples and the generator renders {}",
+            drum.label(),
+            decoded.len(),
+            generated.len()
+        );
+        let peak = decoded
+            .iter()
+            .fold(0.0f32, |max, sample| max.max(sample.abs()));
+        assert!(
+            peak > 0.05,
+            "{}: the committed WAV is silent (peak {peak})",
+            drum.label()
+        );
+        let worst = decoded
+            .iter()
+            .zip(generated.iter())
+            .map(|(committed, rendered)| (committed - rendered).abs())
+            .fold(0.0f32, f32::max);
+        assert!(
+            worst <= tolerance,
+            "{}: committed WAV and generator differ by {worst}, over the {tolerance} tolerance",
+            drum.label()
+        );
+    }
+    let count = std::fs::read_dir(&folder)
+        .expect("the forro folder ships with the crate")
+        .filter_map(|entry| entry.ok())
+        .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "wav"))
+        .count();
+    assert_eq!(
+        count,
+        Drum::ALL.len(),
+        "the forro folder must hold exactly one WAV per voice"
+    );
+}

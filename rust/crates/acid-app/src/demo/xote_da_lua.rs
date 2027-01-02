@@ -99,17 +99,18 @@ pub(super) fn song() -> Demo {
             (Drum::Shaker, &[1, 3, 5, 7], &[3, 7]),
         ],
     );
+    // The breque is a two-beat stop: a tight figure in the first half and nothing at all after step 7.
     let xote_breque = bar(
         Grid::Sixteenth,
         &[
-            (Drum::LowTom, &[0, 8], &[0, 8]),
-            (Drum::Kick, &[0, 8, 14], &[0, 14]),
-            (Drum::Snare, &[4, 12, 15], &[4, 12, 15]),
-            (Drum::Clap, &[12], &[12]),
-            (Drum::ClosedHat, &[2, 6, 10], &[2, 10]),
-            (Drum::OpenHat, &[8], &[8]),
-            (Drum::Rim, &[6, 14], &[6, 14]),
-            (Drum::Cowbell, &[3, 11], &[11]),
+            (Drum::LowTom, &[0, 4, 6], &[0]),
+            (Drum::Kick, &[0, 4, 6], &[0, 6]),
+            (Drum::Snare, &[4, 6], &[4, 6]),
+            (Drum::Clap, &[4], &[4]),
+            (Drum::OpenHat, &[0, 1, 2, 3, 4, 5, 6, 7], &[0, 4]),
+            (Drum::ClosedHat, &[2, 6], &[2, 6]),
+            (Drum::Rim, &[2, 6], &[6]),
+            (Drum::Cowbell, &[3, 7], &[7]),
         ],
     );
     // Half-time bridge groove: every strike falls on an even sixteenth (0, 2, 4, 6, 8, 10, 12, 14), so the bar reads
@@ -1047,9 +1048,15 @@ pub(super) fn song() -> Demo {
     let form_of = |built: Vec<Vec<Option<usize>>>| -> Vec<Option<usize>> {
         built.into_iter().flatten().collect()
     };
-    let slots_for = |bars: &[Chord], slots: [usize; 7]| -> Vec<Option<usize>> {
+    let slots_for = |bars: &[Chord], table: SlotTable| -> Vec<Option<usize>> {
         bars.iter()
-            .map(|&chord| Some(slots[chord.index()]))
+            .map(|&chord| {
+                let (_, slot) = table
+                    .iter()
+                    .find(|&&(mapped, _)| mapped == chord)
+                    .unwrap_or_else(|| panic!("no slot for chord {}", chord.name()));
+                Some(*slot)
+            })
             .collect()
     };
     let lane_len = |form: &[Option<usize>], expected: usize| {
@@ -1082,30 +1089,32 @@ pub(super) fn song() -> Demo {
     let drum_form = form(&drum_segments);
     assert_eq!(drum_form.len(), 80, "drums form");
 
-    // Bass: silent intro/bridge; xote base 8-23 and 32-39 and 72-79; chorus variation 24-31; baião base 48-59;
-    // baião variation 60-71.
+    // Bass: silent intro/bridge and the bar-39 breque stop; xote base 8-23 and 32-38 and 72-79; chorus variation
+    // 24-31; baião base 48-59; baião variation 60-71.
     let bass_form = form_of(vec![
         vec![None; 8],
-        slots_for(&chords[8..24], [0, 1, 2, 3, 0, 0, 0]),
-        slots_for(&chords[24..32], [4, 5, 6, 7, 0, 0, 0]),
-        slots_for(&chords[32..40], [0, 1, 2, 3, 0, 0, 0]),
+        slots_for(&chords[8..24], XOTE_BASE_SLOTS),
+        slots_for(&chords[24..32], XOTE_CHORUS_SLOTS),
+        slots_for(&chords[32..39], XOTE_BASE_SLOTS),
+        vec![None; 1],
         vec![None; 8],
-        slots_for(&chords[48..60], [0, 0, 0, 10, 8, 9, 11]),
-        slots_for(&chords[60..72], [0, 0, 0, 14, 12, 13, 15]),
-        slots_for(&chords[72..80], [0, 1, 2, 3, 0, 0, 0]),
+        slots_for(&chords[48..60], BAIAO_BASE_SLOTS),
+        slots_for(&chords[60..72], BAIAO_VARIATION_SLOTS),
+        slots_for(&chords[72..80], XOTE_BASE_SLOTS),
     ]);
     lane_len(&bass_form, 80);
 
-    // Violão: every bar by chord; intro 0-7 slots 0-3, bridge 40-47 slots 4-7, xote 8-39 and 72-79 slots 8-11,
-    // baião 48-71 slots 12-15.
+    // Violão: every bar by chord; intro 0-7 intro slots, bridge 40-47 bridge slots, xote 8-38 and 72-79 top slots,
+    // baião 48-71 variation slots; rests on the bar-39 breque.
     let violao_form = form_of(vec![
-        slots_for(&chords[0..8], [2, 0, 1, 3, 0, 0, 0]),
-        slots_for(&chords[8..24], [8, 9, 10, 11, 0, 0, 0]),
-        slots_for(&chords[24..32], [8, 9, 10, 11, 0, 0, 0]),
-        slots_for(&chords[32..40], [8, 9, 10, 11, 0, 0, 0]),
-        slots_for(&chords[40..48], [0, 0, 0, 6, 4, 5, 7]),
-        slots_for(&chords[48..72], [0, 0, 0, 14, 12, 13, 15]),
-        slots_for(&chords[72..80], [8, 9, 10, 11, 0, 0, 0]),
+        slots_for(&chords[0..8], INTRO_SLOTS),
+        slots_for(&chords[8..24], XOTE_TOP_SLOTS),
+        slots_for(&chords[24..32], XOTE_TOP_SLOTS),
+        slots_for(&chords[32..39], XOTE_TOP_SLOTS),
+        vec![None; 1],
+        slots_for(&chords[40..48], BRIDGE_SLOTS),
+        slots_for(&chords[48..72], BAIAO_VARIATION_SLOTS),
+        slots_for(&chords[72..80], XOTE_TOP_SLOTS),
     ]);
     lane_len(&violao_form, 80);
 
@@ -1113,53 +1122,55 @@ pub(super) fn song() -> Demo {
     // silent 48-63; baião answers 64-71 slots 12-15 by chord; silent 72-79.
     let mut violin_form: Vec<Option<usize>> = (0..8).map(Some).collect();
     violin_form.extend(vec![None; 32]);
-    violin_form.extend(slots_for(&chords[40..48], [0, 0, 0, 10, 8, 9, 11]));
+    violin_form.extend(slots_for(&chords[40..48], BAIAO_BASE_SLOTS));
     violin_form.extend(vec![None; 16]);
-    violin_form.extend(slots_for(&chords[64..72], [0, 0, 0, 14, 12, 13, 15]));
+    violin_form.extend(slots_for(&chords[64..72], BAIAO_VARIATION_SLOTS));
     violin_form.extend(vec![None; 8]);
     lane_len(&violin_form, 80);
 
-    // Sanfona: silent intro/bridge; xote melody 8-31 and 36-39 and 72-79; xote comping 32-35; baião melody
-    // 48-59 and 68-71; baião comping 60-67.
+    // Sanfona: silent intro/bridge and the bar-39 breque stop; xote melody 8-31 and 36-38 and 72-79; xote comping
+    // 32-35; baião melody 48-59 and 68-71; baião comping 60-67.
     let sanfona_form = form_of(vec![
         vec![None; 8],
-        slots_for(&chords[8..24], [0, 1, 2, 3, 0, 0, 0]),
-        slots_for(&chords[24..32], [0, 1, 2, 3, 0, 0, 0]),
-        slots_for(&chords[32..36], [4, 5, 6, 7, 0, 0, 0]),
-        slots_for(&chords[36..40], [0, 1, 2, 3, 0, 0, 0]),
+        slots_for(&chords[8..24], XOTE_BASE_SLOTS),
+        slots_for(&chords[24..32], XOTE_BASE_SLOTS),
+        slots_for(&chords[32..36], XOTE_CHORUS_SLOTS),
+        slots_for(&chords[36..39], XOTE_BASE_SLOTS),
+        vec![None; 1],
         vec![None; 8],
-        slots_for(&chords[48..60], [0, 0, 0, 10, 8, 9, 11]),
-        slots_for(&chords[60..68], [0, 0, 0, 14, 12, 13, 15]),
-        slots_for(&chords[68..72], [0, 0, 0, 10, 8, 9, 11]),
-        slots_for(&chords[72..80], [0, 1, 2, 3, 0, 0, 0]),
+        slots_for(&chords[48..60], BAIAO_BASE_SLOTS),
+        slots_for(&chords[60..68], BAIAO_VARIATION_SLOTS),
+        slots_for(&chords[68..72], BAIAO_BASE_SLOTS),
+        slots_for(&chords[72..80], XOTE_BASE_SLOTS),
     ]);
     lane_len(&sanfona_form, 80);
 
     // Choir: intro pads 0-7 (slots 0-3 Bm/G/D/A), silent 8-23, chorus pads 24-31 (8-11), silent 32-39,
     // bridge pads 40-47 (4-7 E/C#m/A/B7), silent 48-63, baião response pads 64-71 (12-15), silent 72-79.
     let choir_form = form_of(vec![
-        slots_for(&chords[0..8], [2, 0, 1, 3, 0, 0, 0]),
+        slots_for(&chords[0..8], INTRO_SLOTS),
         vec![None; 16],
-        slots_for(&chords[24..32], [8, 9, 10, 11, 0, 0, 0]),
+        slots_for(&chords[24..32], XOTE_TOP_SLOTS),
         vec![None; 8],
-        slots_for(&chords[40..48], [0, 0, 0, 6, 4, 5, 7]),
+        slots_for(&chords[40..48], BRIDGE_SLOTS),
         vec![None; 16],
-        slots_for(&chords[64..72], [0, 0, 0, 14, 12, 13, 15]),
+        slots_for(&chords[64..72], BAIAO_VARIATION_SLOTS),
         vec![None; 8],
     ]);
     lane_len(&choir_form, 80);
 
-    // Cavaquinho: silent intro/bridge; verse stabs 8-23 (0-3), chorus strums 24-39 and 72-79 (4-7),
-    // baião stabs 48-63 (8-11), baião fills 64-71 (12-15).
+    // Cavaquinho: silent intro/bridge and the bar-39 breque stop; verse stabs 8-23 (0-3), chorus strums 24-38 and
+    // 72-79 (4-7), baião stabs 48-63 (8-11), baião fills 64-71 (12-15).
     let cavaquinho_form = form_of(vec![
         vec![None; 8],
-        slots_for(&chords[8..24], [0, 1, 2, 3, 0, 0, 0]),
-        slots_for(&chords[24..32], [4, 5, 6, 7, 0, 0, 0]),
-        slots_for(&chords[32..40], [4, 5, 6, 7, 0, 0, 0]),
+        slots_for(&chords[8..24], XOTE_BASE_SLOTS),
+        slots_for(&chords[24..32], XOTE_CHORUS_SLOTS),
+        slots_for(&chords[32..39], XOTE_CHORUS_SLOTS),
+        vec![None; 1],
         vec![None; 8],
-        slots_for(&chords[48..64], [0, 0, 0, 10, 8, 9, 11]),
-        slots_for(&chords[64..72], [0, 0, 0, 14, 12, 13, 15]),
-        slots_for(&chords[72..80], [4, 5, 6, 7, 0, 0, 0]),
+        slots_for(&chords[48..64], BAIAO_BASE_SLOTS),
+        slots_for(&chords[64..72], BAIAO_VARIATION_SLOTS),
+        slots_for(&chords[72..80], XOTE_CHORUS_SLOTS),
     ]);
     lane_len(&cavaquinho_form, 80);
 
@@ -1527,6 +1538,8 @@ pub(super) fn song() -> Demo {
         ),
     ]);
 
+    // The baião is straight for its whole 24 bars: hold 0.03 through bar 71, then step to the final xote's swing at
+    // bar 72. The one-tick ramp from bar 71's last tick is the step; no bar in 48..=71 is part-way through it.
     let swing_points = [
         (t(0), 0.26),
         (t(8), 0.32),
@@ -1534,6 +1547,7 @@ pub(super) fn song() -> Demo {
         (t(32), 0.32),
         (t(40), 0.26),
         (t(48), 0.03),
+        (t(72) - 1, 0.03),
         (t(72), 0.30),
         (end, 0.30),
     ];
@@ -2227,6 +2241,20 @@ pub(super) fn song() -> Demo {
         ),
     ]);
 
+    // The face's static swing is the xote feel while stopped or loaded; the Swing automation lanes drive the
+    // straight baião and the half-time bridge during playback.
+    for device in [
+        &mut drum_device,
+        &mut bass_device,
+        &mut violao_device,
+        &mut violin_device,
+        &mut sanfona_device,
+        &mut choir_device,
+        &mut cavaquinho_device,
+    ] {
+        device.swing = 0.30;
+    }
+
     let mut state = SavedState {
         version: SAVE_VERSION,
         bpm: BPM,
@@ -2250,7 +2278,7 @@ pub(super) fn song() -> Demo {
     }
 }
 
-/// The harmony catalogue the one chord per bar progression is drawn from, in index order.
+/// The harmony catalogue the one chord per bar progression is drawn from.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 enum Chord {
     D,
@@ -2263,18 +2291,56 @@ enum Chord {
 }
 
 impl Chord {
-    fn index(self) -> usize {
+    fn name(self) -> &'static str {
         match self {
-            Chord::D => 0,
-            Chord::Bm => 1,
-            Chord::G => 2,
-            Chord::A => 3,
-            Chord::E => 4,
-            Chord::CSharpMinor => 5,
-            Chord::B7 => 6,
+            Chord::D => "D",
+            Chord::Bm => "Bm",
+            Chord::G => "G",
+            Chord::A => "A",
+            Chord::E => "E",
+            Chord::CSharpMinor => "C#m",
+            Chord::B7 => "B7",
         }
     }
 }
+
+/// A section's chord-to-bank-slot table: each chord names its own slot, so no array position carries meaning.
+type SlotTable = &'static [(Chord, usize)];
+
+/// Intro half-time arpeggios and pads, bars 0–7: Bm G D A on slots 0–3.
+const INTRO_SLOTS: SlotTable = &[(Chord::Bm, 0), (Chord::G, 1), (Chord::D, 2), (Chord::A, 3)];
+/// Xote base/melody/stabs: D Bm G A on slots 0–3.
+const XOTE_BASE_SLOTS: SlotTable = &[(Chord::D, 0), (Chord::Bm, 1), (Chord::G, 2), (Chord::A, 3)];
+/// Xote chorus variation, comping and strums: D Bm G A on slots 4–7.
+const XOTE_CHORUS_SLOTS: SlotTable = &[(Chord::D, 4), (Chord::Bm, 5), (Chord::G, 6), (Chord::A, 7)];
+/// Xote upper-register guitar and choir pads: D Bm G A on slots 8–11.
+const XOTE_TOP_SLOTS: SlotTable = &[
+    (Chord::D, 8),
+    (Chord::Bm, 9),
+    (Chord::G, 10),
+    (Chord::A, 11),
+];
+/// Bridge half-time guitar and choir pads: E C#m A B7 on slots 4–7.
+const BRIDGE_SLOTS: SlotTable = &[
+    (Chord::E, 4),
+    (Chord::CSharpMinor, 5),
+    (Chord::A, 6),
+    (Chord::B7, 7),
+];
+/// Baião base, stabs and bridge melody: E C#m A B7 on slots 8–11.
+const BAIAO_BASE_SLOTS: SlotTable = &[
+    (Chord::E, 8),
+    (Chord::CSharpMinor, 9),
+    (Chord::A, 10),
+    (Chord::B7, 11),
+];
+/// Baião variation, comping and fills: E C#m A B7 on slots 12–15.
+const BAIAO_VARIATION_SLOTS: SlotTable = &[
+    (Chord::E, 12),
+    (Chord::CSharpMinor, 13),
+    (Chord::A, 14),
+    (Chord::B7, 15),
+];
 
 /// The 80-bar form's one chord per bar: Intro (Bm G D A x2), Xote A (D Bm G A x4), Xote B (D G Bm A x2),
 /// Interlude (D Bm G A x2), Bridge (E C#m A B7 x2), Baião (E C#m A B7 x6), Final (D Bm G A D G A D).
@@ -2353,16 +2419,15 @@ mod tests {
     use std::collections::BTreeSet;
 
     /// The pitch classes each chord is allowed: the exact set a full-chord lane must state.
-    fn chord_pcs(name: &str) -> BTreeSet<u8> {
-        let pitches: &[Pitch] = match name {
-            "D" => &[Pitch::D, Pitch::FSharp, Pitch::A],
-            "Bm" => &[Pitch::B, Pitch::D, Pitch::FSharp],
-            "G" => &[Pitch::G, Pitch::B, Pitch::D],
-            "A" => &[Pitch::A, Pitch::CSharp, Pitch::E],
-            "E" => &[Pitch::E, Pitch::GSharp, Pitch::B],
-            "C#m" => &[Pitch::CSharp, Pitch::E, Pitch::GSharp],
-            "B7" => &[Pitch::B, Pitch::DSharp, Pitch::FSharp, Pitch::A],
-            other => panic!("unknown chord {other}"),
+    fn chord_pcs(chord: Chord) -> BTreeSet<u8> {
+        let pitches: &[Pitch] = match chord {
+            Chord::D => &[Pitch::D, Pitch::FSharp, Pitch::A],
+            Chord::Bm => &[Pitch::B, Pitch::D, Pitch::FSharp],
+            Chord::G => &[Pitch::G, Pitch::B, Pitch::D],
+            Chord::A => &[Pitch::A, Pitch::CSharp, Pitch::E],
+            Chord::E => &[Pitch::E, Pitch::GSharp, Pitch::B],
+            Chord::CSharpMinor => &[Pitch::CSharp, Pitch::E, Pitch::GSharp],
+            Chord::B7 => &[Pitch::B, Pitch::DSharp, Pitch::FSharp, Pitch::A],
         };
         pitches.iter().map(|pitch| pitch.semitones()).collect()
     }
@@ -2400,51 +2465,52 @@ mod tests {
 
     /// What one bank slot is allowed to play: a full chord's exact pitch classes, or a melodic section's scale.
     enum Allowed {
-        Chord(&'static str),
+        Chord(Chord),
         Scale(&'static str),
     }
 
-    fn slot_chord(names: [&'static str; 16], slot: usize) -> Allowed {
-        Allowed::Chord(names[slot])
+    /// The chord a slot table assigns to `slot`.
+    fn chord_for_slot(table: SlotTable, slot: usize) -> Chord {
+        table
+            .iter()
+            .find(|&&(_, mapped)| mapped == slot)
+            .map(|&(chord, _)| chord)
+            .unwrap_or_else(|| panic!("no chord on slot {slot}"))
     }
 
     fn allowed_for(device_index: usize, slot: usize) -> Option<Allowed> {
-        let bass = [
-            "D", "Bm", "G", "A", "D", "Bm", "G", "A", "E", "C#m", "A", "B7", "E", "C#m", "A", "B7",
-        ];
-        let violao = [
-            "Bm", "G", "D", "A", "E", "C#m", "A", "B7", "D", "Bm", "G", "A", "E", "C#m", "A", "B7",
-        ];
-        let sanfona_chords = [
-            "D", "Bm", "G", "A", "D", "Bm", "G", "A", "E", "C#m", "A", "B7", "E", "C#m", "A", "B7",
-        ];
-        let choir = [
-            "Bm", "G", "D", "A", "E", "C#m", "A", "B7", "D", "Bm", "G", "A", "E", "C#m", "A", "B7",
-        ];
-        let cavaquinho = [
-            "D", "Bm", "G", "A", "D", "Bm", "G", "A", "E", "C#m", "A", "B7", "E", "C#m", "A", "B7",
-        ];
-        match device_index {
-            0 => None,
-            1 => Some(slot_chord(bass, slot)),
-            2 => Some(slot_chord(violao, slot)),
-            3 => Some(Allowed::Scale(if slot < 8 { "D" } else { "E" })),
-            4 => match slot {
-                0..=3 => Some(Allowed::Scale("D")),
-                4..=7 => Some(slot_chord(sanfona_chords, slot)),
-                8..=11 => Some(Allowed::Scale("E")),
-                12..=15 => Some(slot_chord(sanfona_chords, slot)),
-                other => panic!("sanfona slot {other}"),
-            },
-            5 => Some(slot_chord(choir, slot)),
-            6 => Some(slot_chord(cavaquinho, slot)),
-            other => panic!("unexpected device index {other}"),
+        let from_table = |table: SlotTable| Some(Allowed::Chord(chord_for_slot(table, slot)));
+        match (device_index, slot) {
+            (0, _) => None,
+            (1, 0..=3) => from_table(XOTE_BASE_SLOTS),
+            (1, 4..=7) => from_table(XOTE_CHORUS_SLOTS),
+            (1, 8..=11) => from_table(BAIAO_BASE_SLOTS),
+            (1, 12..=15) => from_table(BAIAO_VARIATION_SLOTS),
+            (2, 0..=3) => from_table(INTRO_SLOTS),
+            (2, 4..=7) => from_table(BRIDGE_SLOTS),
+            (2, 8..=11) => from_table(XOTE_TOP_SLOTS),
+            (2, 12..=15) => from_table(BAIAO_VARIATION_SLOTS),
+            (3, 0..=7) => Some(Allowed::Scale("D")),
+            (3, 8..=15) => Some(Allowed::Scale("E")),
+            (4, 0..=3) => Some(Allowed::Scale("D")),
+            (4, 4..=7) => from_table(XOTE_CHORUS_SLOTS),
+            (4, 8..=11) => Some(Allowed::Scale("E")),
+            (4, 12..=15) => from_table(BAIAO_VARIATION_SLOTS),
+            (5, 0..=3) => from_table(INTRO_SLOTS),
+            (5, 4..=7) => from_table(BRIDGE_SLOTS),
+            (5, 8..=11) => from_table(XOTE_TOP_SLOTS),
+            (5, 12..=15) => from_table(BAIAO_VARIATION_SLOTS),
+            (6, 0..=3) => from_table(XOTE_BASE_SLOTS),
+            (6, 4..=7) => from_table(XOTE_CHORUS_SLOTS),
+            (6, 8..=11) => from_table(BAIAO_BASE_SLOTS),
+            (6, 12..=15) => from_table(BAIAO_VARIATION_SLOTS),
+            other => panic!("unexpected device/slot {other:?}"),
         }
     }
 
     fn allowed_pcs(allowed: &Allowed) -> BTreeSet<u8> {
         match allowed {
-            Allowed::Chord(name) => chord_pcs(name),
+            Allowed::Chord(chord) => chord_pcs(*chord),
             Allowed::Scale(name) => scale_pcs(name),
         }
     }
@@ -2485,20 +2551,8 @@ mod tests {
         pattern.notes().map(|note| note.pitch.semitones()).collect()
     }
 
-    fn expected_progression() -> Vec<&'static str> {
-        let mut chords = vec!["Bm", "G", "D", "A", "Bm", "G", "D", "A"];
-        for _ in 0..4 {
-            chords.extend(["D", "Bm", "G", "A"]);
-        }
-        chords.extend(["D", "G", "Bm", "A", "D", "G", "Bm", "A"]);
-        chords.extend(["D", "Bm", "G", "A", "D", "Bm", "G", "A"]);
-        chords.extend(["E", "C#m", "A", "B7", "E", "C#m", "A", "B7"]);
-        for _ in 0..6 {
-            chords.extend(["E", "C#m", "A", "B7"]);
-        }
-        chords.extend(["D", "Bm", "G", "A", "D", "G", "A", "D"]);
-        assert_eq!(chords.len(), 80);
-        chords
+    fn expected_progression() -> Vec<Chord> {
+        progression()
     }
 
     #[test]
@@ -2560,6 +2614,11 @@ mod tests {
                 DeviceKind::from_name(&device.kind),
                 Some(kind),
                 "device {} kind",
+                index + 1
+            );
+            assert!(
+                (device.swing - 0.30).abs() < 1e-6,
+                "device {} static swing is the xote feel while stopped",
                 index + 1
             );
             assert_eq!(device.name, name);
@@ -2799,8 +2858,8 @@ mod tests {
             }
             assert!(!present(bar, 4), "violin should rest in xote B bar {bar}");
         }
-        // Interlude 32-39: choir and violin rest.
-        for bar in 32..40 {
+        // Interlude 32-39: choir and violin rest; bar 39 is the two-beat breque stop, drums only.
+        for bar in 32..39 {
             for device in [1, 2, 3, 5, 7] {
                 assert!(
                     present(bar, device),
@@ -2813,6 +2872,12 @@ mod tests {
                     "lane {device} should rest in interlude bar {bar}"
                 );
             }
+        }
+        for device in [2, 3, 4, 5, 6, 7] {
+            assert!(
+                !present(39, device),
+                "lane {device} must rest on the bar-39 breque stop"
+            );
         }
         // Bridge 40-47: drums, violão, violin and choir; bass, sanfona and cavaquinho rest.
         for bar in 40..48 {
@@ -2860,6 +2925,22 @@ mod tests {
         }
         // Drum landmarks: the interlude breque bar 39, the bridge pickup bar 47 and the final crash bar 79.
         assert_eq!(slot_at(demo, 1, 39), 4, "bar 39 is the breque");
+        let breque = pattern_at(demo, 1, 39);
+        assert!(
+            pattern_audible(DeviceKind::Drums, &breque),
+            "the bar-39 breque must sound in its first two beats"
+        );
+        for step in 8..16 {
+            assert_eq!(
+                struck(&breque.steps[step]),
+                0,
+                "the bar-39 breque must stop after two beats (step {step} has a hit)"
+            );
+        }
+        assert!(
+            (0..8).any(|step| struck(&breque.steps[step]) > 0),
+            "the bar-39 breque is silent for the whole first two beats"
+        );
         assert_eq!(slot_at(demo, 1, 47), 6, "bar 47 is the bridge pickup");
         assert_eq!(slot_at(demo, 1, 79), 15, "bar 79 is the final ending");
         let ending = pattern_at(demo, 1, 79);
@@ -2868,7 +2949,7 @@ mod tests {
             "the final bar strikes the crash"
         );
         // Bar 79 resolves on D: the chord lanes state D major and the bass sounds the tonic.
-        let d_pcs = chord_pcs("D");
+        let d_pcs = chord_pcs(Chord::D);
         for device in [3, 7] {
             assert_eq!(
                 note_pcs(&pattern_at(demo, device, 79)),
@@ -2917,11 +2998,57 @@ mod tests {
     }
 
     #[test]
+    fn xote_da_lua_swing_holds_the_baiao_straight_before_the_final_xote() {
+        let demo = &songs()[16];
+        for device in 1..=7usize {
+            let lane = demo
+                .state
+                .arrangement
+                .track(device)
+                .unwrap_or_else(|| panic!("lane {device} exists"))
+                .automation
+                .iter()
+                .find(|lane| lane.target == AutomationTarget::Swing { device })
+                .unwrap_or_else(|| panic!("device {device} has a Swing lane"));
+            let value_at = |tick: u32| {
+                crate::automation::lane_value(lane, tick)
+                    .unwrap_or_else(|| panic!("device {device} Swing lane evaluates"))
+            };
+            for bar in 48..=71u32 {
+                for tick in [bar * TICKS_PER_BAR, bar * TICKS_PER_BAR + TICKS_PER_BAR / 2] {
+                    let value = value_at(tick);
+                    assert!(
+                        (value - 0.03).abs() < 1e-4,
+                        "device {device} bar {bar} swing is {value}: the baião must stay straight"
+                    );
+                }
+            }
+            for bar in 72..=79u32 {
+                let value = value_at(bar * TICKS_PER_BAR);
+                assert!(
+                    (value - 0.30).abs() < 1e-4,
+                    "device {device} bar {bar} swing is {value}, not the final xote's 0.30"
+                );
+            }
+            let xote = value_at(8 * TICKS_PER_BAR);
+            assert!(
+                (xote - 0.32).abs() < 1e-4,
+                "device {device} xote swing is {xote}, not 0.32"
+            );
+            let bridge = value_at(40 * TICKS_PER_BAR);
+            assert!(
+                (bridge - 0.26).abs() < 1e-4,
+                "device {device} bridge swing is {bridge}, not 0.26"
+            );
+        }
+    }
+
+    #[test]
     fn xote_da_lua_harmony_agrees_with_the_progression_every_bar() {
         let demo = &songs()[16];
         let chords = expected_progression();
         assert_eq!(chords.len(), 80);
-        for (bar, chord) in chords.iter().enumerate() {
+        for (bar, chord) in chords.iter().copied().enumerate() {
             let bar = bar as u32;
             let chord_set = chord_pcs(chord);
 
@@ -2931,7 +3058,8 @@ mod tests {
                     assert_eq!(
                         note_pcs(&pattern_at(demo, device, bar)),
                         chord_set,
-                        "device {device} bar {bar} does not state {chord}"
+                        "device {device} bar {bar} does not state {}",
+                        chord.name()
                     );
                 }
             }
@@ -2942,8 +3070,10 @@ mod tests {
                 assert!(!pcs.is_empty(), "sanfona bar {bar} is silent");
                 if (32..=35).contains(&bar) || (60..=67).contains(&bar) {
                     assert_eq!(
-                        pcs, chord_set,
-                        "sanfona comping bar {bar} does not state {chord}"
+                        pcs,
+                        chord_set,
+                        "sanfona comping bar {bar} does not state {}",
+                        chord.name()
                     );
                 } else {
                     assert!(
@@ -2958,7 +3088,8 @@ mod tests {
                 assert!(!pcs.is_empty(), "bass bar {bar} is silent");
                 assert!(
                     pcs.is_subset(&chord_set),
-                    "bass bar {bar} plays outside {chord}: {pcs:?}"
+                    "bass bar {bar} plays outside {}: {pcs:?}",
+                    chord.name()
                 );
             }
             // Violin: whenever it plays, non-empty notes inside the section scale.

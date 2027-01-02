@@ -145,8 +145,7 @@ question. Any `pub fn` you add needs a caller (tests count).
     that slot (Drive `0` DRIVE/`1` TONE/`2` BIAS; Compressor `0` THRESH/`1` RATIO/`2` RELEASE/`3` MAKEUP;
     Chorus/Phaser `0` RATE/`1` DEPTH/`2` TONE or FDBK; Delay `0` TIME/`1` FDBK/`2` TONE; Reverb `0` SIZE/`1`
     DAMP/`2` PRE-DLY). Shared 303/tone knobs (`Knob::Cutoff`, `Resonance`, `EnvMod`, `Decay`, `Accent`) are only
-    valid on devices that read the shared tone engine (`Acid`, `Texzy`, `Chopper`, `Sampler`); never put them on
-    CORGY/JUNIOR/CEAZY/DRUMS.
+    valid on devices whose `DeviceKind::has_tone_stage()` is true; never put them on CORGY/JUNIOR/CEAZY/DRUMS.
   - **Automation is composition, not a formula.** Use genre knowledge and the song's section map to decide where
     tension should come from. A long slow cutoff/resonance opening over 8–32 bars, a delay feedback/send bloom in
     the middle of a groove, a phaser/chorus rate change across a verse, a reverb size/damp wash through a

@@ -393,14 +393,7 @@ fn full_song_automation_contract_holds() {
             for lane in &track.automation {
                 if matches!(lane.target, AutomationTarget::Knob { .. }) {
                     assert!(
-                        matches!(
-                            kind,
-                            DeviceKind::Acid
-                                | DeviceKind::Texzy
-                                | DeviceKind::Chopper
-                                | DeviceKind::Sampler
-                                | DeviceKind::PolySampler
-                        ),
+                        kind.has_tone_stage(),
                         "{} device {} ({:?}) carries a tone Knob lane {:?} it cannot read",
                         demo.name,
                         track.device,
@@ -437,14 +430,7 @@ fn full_song_automation_contract_holds() {
                 for envelope in &entry.envelopes {
                     if matches!(envelope.target, AutomationTarget::Knob { .. }) {
                         assert!(
-                            matches!(
-                                envelope_kind,
-                                DeviceKind::Acid
-                                    | DeviceKind::Texzy
-                                    | DeviceKind::Chopper
-                                    | DeviceKind::Sampler
-                                    | DeviceKind::PolySampler
-                            ),
+                            envelope_kind.has_tone_stage(),
                             "{} {} ({:?}) carries a tone Knob envelope {:?} it cannot read",
                             demo.name,
                             device.name,

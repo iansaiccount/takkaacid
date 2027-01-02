@@ -210,6 +210,44 @@ fn one_shot_pool_files_start_and_end_at_silence_with_a_fade() {
 }
 
 #[test]
+fn the_forro_pool_wavs_match_the_generator() {
+    // The ten forró pool recordings are self-authored synthesis written by `examples/forro_samples.rs` rather than
+    // fetched: the committed files must be what `forro_samples::pool()` renders at its own 48 kHz rate, within 2 LSB
+    // (`2.0 / 32768.0`) for the 16-bit encode/decode rounding.
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("kits")
+        .join("samples");
+    let tolerance = 2.0 / 32768.0;
+    for (name, generated) in acid_app::forro_samples::pool() {
+        assert!(
+            POOL.iter().any(|entry| entry.name == name),
+            "{name} is rendered by the generator but missing from the bundled pool"
+        );
+        let path = folder.join(format!("{name}.wav"));
+        let bytes =
+            std::fs::read(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+        let decoded = acid_app::wav::decode(&bytes, acid_app::forro_samples::RATE)
+            .unwrap_or_else(|error| panic!("{}: {error:?}", path.display()));
+        assert_eq!(
+            decoded.len(),
+            generated.len(),
+            "{name}: the committed WAV is {} samples and the generator renders {}",
+            decoded.len(),
+            generated.len()
+        );
+        let worst = decoded
+            .iter()
+            .zip(generated.iter())
+            .map(|(committed, rendered)| (committed - rendered).abs())
+            .fold(0.0f32, f32::max);
+        assert!(
+            worst <= tolerance,
+            "{name}: committed WAV and generator differ by {worst}, over the {tolerance} tolerance"
+        );
+    }
+}
+
+#[test]
 fn the_pool_fits_its_budget() {
     let bytes: usize = POOL.iter().map(|entry| entry.bytes.len()).sum();
     assert!(

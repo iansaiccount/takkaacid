@@ -62,10 +62,10 @@ third-party licensing obligations for them; `kits/CREDITS.md` records that prove
 | 0–7 | Intro | B minor / D | `1/16`, half-time (even steps) | `Bm G D A | Bm G D A` | Warm moving intro: nylon guitar arpeggios, violin melody, wordless choir; **no drums, no bass, no accordion/cavaquinho**. |
 | 8–23 | Xote A (verse) | D major | `1/16` | `D Bm G A` ×4 | Zabumba, triangle, pandeiro and bass kick in; guitar comps; sanfona melody; cavaquinho offbeat stabs. Swung xote (`swing ~0.32`). |
 | 24–31 | Xote B (chorus) | D major | `1/16` | `D G Bm A | D G Bm A` | Full band, choir joins, brighter cavaquinho and triangle, sanfona melody, violin rest. |
-| 32–39 | Interlude / breque | D major | `1/16` | `D Bm G A | D Bm G A` | Sanfona comping then solo; bar 39 is a two-beat breque/stop (drums breque pattern, sparse harmony) before the bridge. |
+| 32–39 | Interlude / breque | D major | `1/16` | `D Bm G A | D Bm G A` | Sanfona comping then solo; bar 39 is a real two-beat stop (breque): drums slot 4 sounds only steps 0–7, all other lanes rest, and steps 8–15 are silent before the bridge. |
 | 40–47 | Half-time bridge | E major | `1/16`, half-time (even steps) | `E C#m A B7 | E C#m A B7` | Key change up a tone; tempo feel halves. Guitar, violin, choir and soft half-time percussion; bass and accordion rest; bar 47 pickup rolls into baião. |
 | 48–71 | Baião | E major | `1/16` straight | `E C#m A B7` ×6 | Key lift and tempo feel doubles; straight 16ths, baião zabumba (closed mallet on beat 1, open mallet before beat 2, bacalhau offbeats), driving triangle; sanfona melody; violin answers/solo; cavaquinho; choir responses in second half. |
-| 72–79 | Final xote / outro | D major | `1/16` swung | `D Bm G A | D G A D` | Key change back home; full band, sanfona hook, choir, cavaquinho; resolves on D at bar 79. |
+| 72–79 | Final xote / outro | D major | `1/16` swung | `D Bm G A | D G A D` | Key change back home; drums, bass, violão, sanfona hook and cavaquinho (violin and choir rest, per the slot map); resolves on D at bar 79. |
 
 **Rhythm identity ("1..2..3..pause" / forró):**
 - **Xote (swung, `1/16`):** zabumba mallet `LowTom` closed on step 0, `Kick` open on 4 and 6 (6 accented) and again
@@ -463,4 +463,40 @@ forro`, titles including `Forro`, 16 patches each, 128 globally unique names, ev
     only the pre-existing release instance (PID 2905385) and `pgrep -a Xvfb` printed nothing. `./docs/guide/check.sh`:
     `guide: ok`. No Rust source changed (cargo gates not re-run). Commit: `docs(guide): retake demo, sampler and kit
     browser screenshots for Forro` on `forro-demo-song`.
-- Tasks 5 pending.
+- **Task 5a — review findings fixed on Rust/song/tests/README (done; Task 5b handles `kits/refresh.py`,
+  `kits/CREDITS.md` and `docs/guide/`).** Independent review in `.superpowers/forro-review.md`; resolved here:
+  - **Major 1 (baião swing plateau):** `swing_points` now holds `0.03` from bar 48 to bar 72's previous tick and steps
+    to `0.30` at bar 72, so bars 48–71 are straight throughout instead of ramping; intro/xote/bridge/final points
+    unchanged. New unit test `xote_da_lua_swing_holds_the_baiao_straight_before_the_final_xote` evaluates the Swing
+    lane at bar starts and midpoints across 48–71 (~0.03), 72–79 (~0.30), xote bar 8 (0.32) and bridge bar 40 (0.26).
+  - **Major 2 (bar 39 two-beat stop):** `xote_breque` (drum slot 4) now has hits only in steps 0–7 (open triangle
+    sixteenths, LowTom/Kick/Snare/Clap/Rim/Cowbell first-half figure) and none in 8–15; bass, violão, sanfona and
+    cavaquinho rest at bar 39 (violin/choir already silent), leaving only Drums slot 4 for the first two beats. All 16
+    slots per device remain placed (`lane_used` test). Arrangement test asserts six lanes rest at bar 39, breque is
+    audible, and steps 8–15 have zero hits; `demo_levels` bar-39 RMS remains above `AUDIBLE_RMS`.
+  - **Major 4 (WAV generator pins):** added `the_native_forro_wavs_match_the_generator` in `tests/kits.rs`
+    (`kits/forro/*.wav` vs `forro_kit::voices()` at `forro_kit::RATE`, length + 2-LSB tolerance) and
+    `the_forro_pool_wavs_match_the_generator` in `tests/sampler_patches.rs` (`kits/samples/<name>.wav` vs
+    `forro_samples::pool()` at `forro_samples::RATE`, length + 2-LSB tolerance, names present in `POOL`).
+  - **Major 5 (`Chord::index` and hand-kept slot tables):** removed `Chord::index`; `Chord::name` is exhaustive over
+    `Chord`, seven named `SlotTable` constants (`INTRO_SLOTS`, `XOTE_BASE_SLOTS`, `XOTE_CHORUS_SLOTS`,
+    `XOTE_TOP_SLOTS`, `BRIDGE_SLOTS`, `BAIAO_BASE_SLOTS`, `BAIAO_VARIATION_SLOTS`) each name `(Chord, slot)` directly,
+    `slots_for` looks up by chord instead of position, and the tests' `allowed_for`/`expected_progression`/`chord_pcs`
+    derive from those tables and `progression()` instead of re-typed string arrays. Behaviour identical (80 bars, all
+    slots/patterns).
+  - **Major 6 (tone-stage contract source):** `contract_tests.rs` replaces both hand-kept `matches!(kind, …)` lists
+    with `kind.has_tone_stage()` / `envelope_kind.has_tone_stage()`; `.agents/skills/takkaacid-song/SKILL.md` now says
+    tone knobs are valid on kinds whose `DeviceKind::has_tone_stage()` is true.
+  - **Minor 1:** removed the duplicate `NAMES` list in `forro_samples.rs`; `RENDER` is the single name+renderer table
+    and `pool()` is the only pool list (the unit test pins the names). **Minor 3:** stale “sixteen demos” comments
+    updated to seventeen in `ui/banks.rs` (two) and `examples/earcheck-demos.rs`. **Minor 4:** README sampler lines now
+    say 128 factory patches in eight banks. **Info:** all seven devices' static `swing` set to `0.30` so the face shows
+    the xote feel while stopped (Swing lanes still drive playback), pinned in the shape test.
+  - Gates from `rust/`: `cargo nextest run --workspace` 3665 passed / 1 skipped (pre-existing skip),
+    `cargo clippy --workspace --all-targets -- -D warnings` clean, `cargo fmt --check` clean; `./docs/guide/check.sh`
+    `guide: ok` (README is checked by it).
+  - Files changed: `src/demo/xote_da_lua.rs`, `src/demo/contract_tests.rs`, `src/forro_samples.rs`, `tests/kits.rs`,
+    `tests/sampler_patches.rs`, `src/ui/banks.rs`, `examples/earcheck-demos.rs`, `README.md`,
+    `.agents/skills/takkaacid-song/SKILL.md`, this plan. Commit: see `git log` (`fix(forro): resolve review findings in
+    Xote da Lua and tests` on `forro-demo-song`).
+- Task 5b pending (refresh.py/CREDITS/guide wording incl. 3+3+2 attribution and any guide facts).
