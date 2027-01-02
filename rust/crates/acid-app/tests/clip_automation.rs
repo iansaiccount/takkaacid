@@ -89,9 +89,23 @@ fn with_device_remaps_device_targets_and_refuses_rack_targets() {
     );
     assert_eq!(target.with_device(1).unwrap().device(), Some(1));
     assert_eq!(AutomationTarget::Master.with_device(1), None);
+    assert_eq!(AutomationTarget::Tempo.with_device(1), None);
     assert_eq!(
         AutomationTarget::RackEffectOn { slot: 0 }.with_device(1),
         None
+    );
+}
+
+#[test]
+fn a_clip_envelope_targeting_tempo_is_rejected() {
+    let mut envs = vec![envelope(
+        AutomationTarget::Tempo,
+        vec![point(0, 0.5, Curve::Linear)],
+    )];
+    automation::sanitize_envelopes(&mut envs, 1, &[1]);
+    assert!(
+        envs.is_empty(),
+        "a global Tempo target cannot be a clip envelope"
     );
 }
 

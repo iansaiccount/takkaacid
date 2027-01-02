@@ -862,14 +862,14 @@ fn sanitize_trims_bounds_and_deduplicates_binding_sources() {
 /// handle. Pinning it here makes an accidental bump fail the suite instead of passing every test that compares a file
 /// against `SAVE_VERSION` itself.
 #[test]
-fn the_save_version_is_pinned_at_sixty() {
-    assert_eq!(SAVE_VERSION, 60, "a bump is a format change");
+fn the_save_version_is_pinned_at_sixty_one() {
+    assert_eq!(SAVE_VERSION, 61, "a bump is a format change");
 
     let dir = tempfile::tempdir().unwrap();
     save(dir.path(), &SavedState::default()).unwrap();
     let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
     assert!(
-        text.contains("\"version\": 60"),
+        text.contains("\"version\": 61"),
         "the document names the version it was written in"
     );
     assert!(
@@ -4306,6 +4306,62 @@ fn arrangement_round_trips_through_a_song() {
 }
 
 #[test]
+fn a_tempo_lane_survives_save_and_load() {
+    use acid_app::automation::{AutomationLane, AutomationPoint, AutomationTarget, Curve};
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut saved = SavedState::default();
+    let mut lane = AutomationLane::new(AutomationTarget::Tempo);
+    lane.points = vec![
+        AutomationPoint {
+            tick: 0,
+            value: 0.25,
+            curve: Curve::Linear,
+        },
+        AutomationPoint {
+            tick: 96,
+            value: 0.75,
+            curve: Curve::Smooth,
+        },
+    ];
+    saved.arrangement.rack_automation = vec![lane.clone()];
+    save(dir.path(), &saved).unwrap();
+    let text = std::fs::read_to_string(dir.path().join("state.json")).unwrap();
+    assert!(
+        text.contains("\"control\": \"tempo\""),
+        "the tempo target is written under its wire name"
+    );
+    let loaded = load_or_default(dir.path());
+    assert_eq!(loaded.version, SAVE_VERSION);
+    assert_eq!(loaded.arrangement.rack_automation, vec![lane]);
+}
+
+#[test]
+fn a_version_60_document_loads_with_empty_automation() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut document = serde_json::to_value(SavedState::default()).unwrap();
+    document["version"] = serde_json::json!(60);
+    document["arrangement"]
+        .as_object_mut()
+        .unwrap()
+        .remove("rack_automation");
+    std::fs::write(
+        dir.path().join("state.json"),
+        serde_json::to_string(&document).unwrap(),
+    )
+    .unwrap();
+    let opened = load_or_default(dir.path());
+    assert_eq!(
+        opened.version, SAVE_VERSION,
+        "a version-60 file is stamped with the build's format"
+    );
+    assert!(
+        opened.arrangement.rack_automation.is_empty(),
+        "an old song opens with no rack automation"
+    );
+}
+
+#[test]
 fn a_malformed_arrangement_is_sanitised_on_load() {
     let dir = tempfile::tempdir().unwrap();
     let mut value = serde_json::to_value(SavedState::default()).unwrap();
@@ -4631,7 +4687,7 @@ fn a_sample_already_in_the_vocoder_store_is_reused_not_copied() {
 
 #[test]
 fn a_robot_slot_and_its_sample_name_survive_save_and_load() {
-    assert_eq!(SAVE_VERSION, 60, "the save version is pinned at 60");
+    assert_eq!(SAVE_VERSION, 61, "the save version is pinned at 61");
     let data = tempfile::tempdir().unwrap();
     let dir = tempfile::tempdir().unwrap();
     let source = data.path().join("phrase.wav");
@@ -5488,7 +5544,7 @@ fn the_replayer_half_round_trips_and_keeps_long_notes() {
         Some(300),
         "the widened note length survives the load half"
     );
-    assert_eq!(SAVE_VERSION, 60);
+    assert_eq!(SAVE_VERSION, 61);
 
     let text = serde_json::to_string(&saved).unwrap();
     assert!(

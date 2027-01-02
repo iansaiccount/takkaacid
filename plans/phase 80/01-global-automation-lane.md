@@ -410,5 +410,15 @@ Five inputs/failure modes the spec implies and the tests must cover:
 ## Progress
 
 - Design — approved: `docs/superpowers/specs/2027-01-02-global-automation-design.md` on branch
-  `phase-80-global-automation`; builder-check completed with four settled calls recorded in the spec. Tasks 1–7
-  pending.
+  `phase-80-global-automation`; builder-check completed with four settled calls recorded in the spec.
+- Task 1 — done: added `AutomationTarget::Tempo` (continuous, `TEMPO`, wire `"tempo"`, `catalogue(None)` after
+  `Master`, no device), one `automation::tempo_to_lane`/`tempo_from_lane` pair over `MIN_BPM..=MAX_BPM` used by
+  `midi::performance::PerformanceTarget::Tempo`, `RackOverrides.tempo`, `read_rack_base`, `apply_rack_routing`,
+  `ShownAutomation::value_for` and `can_take_over`; `SAVE_VERSION` 60 -> 61 with version-history note. Tests:
+  `tests/automation.rs` `tempo_target_maps_bpm_and_round_trips`,
+  `a_recording_pass_captures_a_tempo_move`, `a_manual_tempo_move_leaves_an_existing_tempo_lane_unchanged`, and
+  extended `can_take_over_requires_a_capturing_recording_pass`; `tests/clip_automation.rs`
+  `a_clip_envelope_targeting_tempo_is_rejected` and `Tempo.with_device`; `tests/persist.rs` version-61 pins,
+  `a_tempo_lane_survives_save_and_load`, `a_version_60_document_loads_with_empty_automation`; unit test
+  `midi::performance::tests::tempo_dial_agrees_with_the_shared_lane_mapping`. Gates: nextest workspace 3672 passed
+  (1 skipped), clippy clean, fmt clean. Task 2 pending.

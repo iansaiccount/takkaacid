@@ -838,7 +838,8 @@ impl Default for SavedDevice {
 /// `58` appended `SavedDevice::corgy` (the CORGY machine's defaulting bank-qualified voice), with no legacy aliases.
 /// `59` widened each slot's `knobs` to nine (old six-float arrays load with the last three zeroed) and added the slot's
 /// `mode` byte. `60` appended `SavedState::song_key` (the song's key byte, `0` = `OFF`) and `SavedRandom::force_key`.
-pub const SAVE_VERSION: u32 = 60;
+/// `61` added the `AutomationTarget::Tempo` rack target (`"tempo"`), with no other saved field change.
+pub const SAVE_VERSION: u32 = 61;
 /// Everything that survives a restart.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]

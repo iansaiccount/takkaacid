@@ -364,6 +364,7 @@ fn read_base_and_overrides_route_every_target() {
         assert_eq!(slot.switches, [Some(1.0); acid_app::state::FX_SWITCHES]);
     }
     assert_eq!(rack_ov.master, Some(1.0));
+    assert_eq!(rack_ov.tempo, Some(1.0));
     assert_eq!(rack_ov.eq_on, Some(1.0));
     assert_eq!(rack_ov.eq, [Some(1.0); automation::EqBand::ALL.len()]);
     for slot in &rack_ov.slots {
@@ -425,6 +426,128 @@ fn songs_set_track(song: &mut CompiledSong, device: usize, lanes: Vec<Automation
         placements: Vec::new(),
         automation: lanes,
     });
+}
+
+#[test]
+fn tempo_target_maps_bpm_and_round_trips() {
+    use acid_app::automation::{
+        ShownAutomation, rack_overrides, read_rack_base, tempo_from_lane, tempo_to_lane,
+    };
+
+    assert_eq!(tempo_from_lane(0.0), 40.0);
+    assert_eq!(tempo_from_lane(1.0), 300.0);
+    assert_eq!(tempo_from_lane(-1.0), 40.0, "clamps below the range");
+    assert_eq!(tempo_from_lane(2.0), 300.0, "clamps above the range");
+    assert!(
+        (tempo_from_lane(tempo_to_lane(92.0)) - 92.0).abs() < 1e-3,
+        "a BPM survives the lane round trip"
+    );
+    assert_eq!(tempo_to_lane(0.0), 0.0);
+    assert_eq!(tempo_to_lane(1000.0), 1.0);
+    assert!((tempo_to_lane(tempo_from_lane(0.25)) - 0.25).abs() < 1e-5);
+
+    let tempo = AutomationTarget::Tempo;
+    let catalogue = AutomationTarget::catalogue(None);
+    assert_eq!(catalogue[0], AutomationTarget::Master);
+    assert_eq!(
+        catalogue[1],
+        AutomationTarget::Tempo,
+        "TEMPO sits immediately after MASTER in the RACK row"
+    );
+    assert_eq!(tempo.param_label(), "TEMPO");
+    assert_eq!(tempo.value_kind(), ValueKind::Continuous);
+    assert!(tempo.is_automatable());
+    assert_eq!(tempo.device(), None);
+    assert_eq!(tempo.with_device(1), None);
+
+    let wire = serde_json::to_value(tempo).unwrap();
+    assert_eq!(wire["control"], "tempo");
+    let back: AutomationTarget = serde_json::from_value(wire).unwrap();
+    assert_eq!(back, tempo);
+    let qualified: AutomationTarget =
+        serde_json::from_value(serde_json::json!({"control": "tempo", "device": 1})).unwrap();
+    assert_eq!(qualified, AutomationTarget::Unknown);
+    let mut dropped = vec![AutomationLane::new(qualified)];
+    automation::sanitize_lanes(&mut dropped, None, &[1]);
+    assert!(dropped.is_empty(), "a device-qualified tempo is dropped");
+
+    let rack = Rack::from_saved(&SavedState::default());
+    rack.set_tempo_bpm(92.0);
+    assert_eq!(
+        read_rack_base(AutomationTarget::Tempo, &rack),
+        Some(tempo_to_lane(92.0))
+    );
+    let mut song = CompiledSong::default();
+    let mut lane = AutomationLane::new(AutomationTarget::Tempo);
+    automation::set_point(&mut lane.points, 0, 0.5, Curve::Hold);
+    song.rack_automation.push(lane);
+    let overrides = rack_overrides(Some(&song), 0);
+    assert_eq!(overrides.tempo, Some(0.5));
+    let shown = ShownAutomation {
+        rack: overrides,
+        ..ShownAutomation::default()
+    };
+    assert_eq!(shown.value_for(AutomationTarget::Tempo), Some(0.5));
+}
+
+#[test]
+fn a_manual_tempo_move_leaves_an_existing_tempo_lane_unchanged() {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    rack.set_tempo_bpm(120.0);
+    let mut arrangement = Arrangement::default();
+    let mut lane = AutomationLane::new(AutomationTarget::Tempo);
+    automation::set_point(
+        &mut lane.points,
+        0,
+        automation::tempo_to_lane(180.0),
+        Curve::Hold,
+    );
+    let points = lane.points.clone();
+    arrangement.rack_automation.push(lane);
+    *rack.arrangement_mut() = arrangement;
+
+    assert_eq!(
+        automation::read_rack_base(AutomationTarget::Tempo, &rack),
+        Some(automation::tempo_to_lane(120.0))
+    );
+    rack.set_tempo_bpm(150.0);
+    assert_eq!(
+        automation::read_rack_base(AutomationTarget::Tempo, &rack),
+        Some(automation::tempo_to_lane(150.0)),
+        "the manual base follows the tempo change"
+    );
+    assert_eq!(
+        rack.arrangement().rack_automation[0].points,
+        points,
+        "the lane's points are untouched by a manual tempo move"
+    );
+}
+
+#[test]
+fn a_recording_pass_captures_a_tempo_move() {
+    let rack = Rack::from_saved(&SavedState::default());
+    rack.set_tempo_bpm(120.0);
+    let mut controls = Controls::default();
+    controls.targets.song = true;
+    controls.rack_auto = true;
+    controls.snap = true;
+    let mut recorder = Recorder::default();
+    recorder.begin(&rack);
+    let mut arrangement = Arrangement::default();
+
+    rack.set_tempo_bpm(180.0);
+    assert!(recorder.sample(&rack, &mut arrangement, &controls, 12, &[1]));
+    let lane = arrangement
+        .rack_automation
+        .iter()
+        .find(|lane| lane.target == AutomationTarget::Tempo)
+        .expect("the tempo move created a rack Tempo lane");
+    assert_eq!(lane.points[0].tick, 12);
+    let expected = automation::tempo_to_lane(180.0);
+    assert!(
+        (lane.points[0].value - expected).abs() < 1e-4,
+        "recorded tempo points are normalised lane values"
+    );
 }
 
 #[test]
@@ -635,6 +758,7 @@ fn can_take_over_requires_a_capturing_recording_pass() {
         knob: 0,
     };
     let master = AutomationTarget::Master;
+    let tempo = AutomationTarget::Tempo;
     let rack_eq = AutomationTarget::RackEqBand {
         band: automation::EqBand::Low,
     };
@@ -662,16 +786,23 @@ fn can_take_over_requires_a_capturing_recording_pass() {
         !automation::can_take_over(&controls, rack_eq),
         "a rack target needs the rack auto arm"
     );
+    assert!(
+        !automation::can_take_over(&controls, tempo),
+        "Tempo is a rack target and needs the rack auto arm"
+    );
     controls.rack_auto = true;
     assert!(automation::can_take_over(&controls, master));
     assert!(automation::can_take_over(&controls, rack_eq));
+    assert!(automation::can_take_over(&controls, tempo));
 
     // Armed, not recording, is still a refusal.
     controls.phase = Phase::Armed;
     assert!(!automation::can_take_over(&controls, cutoff));
     assert!(!automation::can_take_over(&controls, master));
+    assert!(!automation::can_take_over(&controls, tempo));
     controls.phase = Phase::Idle;
     assert!(!automation::can_take_over(&controls, cutoff));
+    assert!(!automation::can_take_over(&controls, tempo));
 
     controls.phase = Phase::Recording;
     // Clip-only: device targets accept, rack targets do not.
@@ -683,6 +814,10 @@ fn can_take_over_requires_a_capturing_recording_pass() {
     assert!(
         !automation::can_take_over(&controls, master),
         "rack automation records to the song only"
+    );
+    assert!(
+        !automation::can_take_over(&controls, tempo),
+        "Tempo automation records to the song only"
     );
     // No target lit: nothing.
     controls.targets.clip = false;
