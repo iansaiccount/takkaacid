@@ -29,6 +29,7 @@ const AUTO_KEY_H: f32 = 20.0;
 const AUTO_CURVE_W: f32 = 56.0;
 const AUTO_DELETE_POINT_W: f32 = 44.0;
 const AUTO_MAX_W: f32 = 44.0;
+const AUTO_TRACK_W: f32 = 52.0;
 const SCROLLBAR_W: f32 = 3.0;
 const SCROLLBAR_PAD: f32 = 1.0;
 const SCROLLBAR_MIN_H: f32 = 8.0;
@@ -166,6 +167,23 @@ impl View {
             self.env_scroll_accum = 0.0;
             self.env_scroll_seen = 0;
         }
+    }
+
+    /// Make `owner` the automation editor's owner (`None` = RACK) with the shared lane/point/scroll reset.
+    pub fn show_owner(&mut self, owner: Option<usize>) {
+        match owner {
+            Some(number) => {
+                self.selected_device = Some(number);
+                self.selected_rack = false;
+            }
+            None => self.selected_rack = true,
+        }
+        self.selected_placement = None;
+        self.selected_point = None;
+        self.selected_lane = 0;
+        self.lane_scroll = 0;
+        self.lane_scroll_accum = 0.0;
+        self.lane_scroll_seen = 0;
     }
 }
 
@@ -839,6 +857,15 @@ pub fn auto_max_cell(area: Rect, s: f32, max: bool) -> Rect {
     )
 }
 
+pub fn auto_track_cell(area: Rect, s: f32, max: bool) -> Rect {
+    let max_rect = auto_max_cell(area, s, max);
+    let w = AUTO_TRACK_W * s;
+    Rect::from_min_size(
+        Pos2::new(max_rect.left() - KEY_GAP * s - w, max_rect.top()),
+        vec2(w, max_rect.height()),
+    )
+}
+
 fn picker_card_rect(area: Rect, s: f32, total: usize) -> Rect {
     let lanes = lanes_rect(area, s);
     let rows = total.div_ceil(PICKER_COLS).max(1);
@@ -1045,6 +1072,24 @@ fn auto_owner(view: &View) -> Option<usize> {
         view.selected_device
             .or_else(|| view.lanes.first().map(|lane| lane.device))
     }
+}
+
+/// The automation editor's owner cycle: every lane device with at least one song automation lane, in rack order,
+/// followed by `None` (RACK) when the rack automation has lanes.
+pub fn automation_owners(lanes: &[LaneMirror], arrangement: &Arrangement) -> Vec<Option<usize>> {
+    let mut owners: Vec<Option<usize>> = lanes
+        .iter()
+        .filter(|lane| {
+            arrangement
+                .track(lane.device)
+                .is_some_and(|track| !track.automation.is_empty())
+        })
+        .map(|lane| Some(lane.device))
+        .collect();
+    if !arrangement.rack_automation.is_empty() {
+        owners.push(None);
+    }
+    owners
 }
 
 /// Keep the selected row inside the window when the selection changes, without re-snapping a wheel-scrolled list.
@@ -1648,8 +1693,7 @@ pub fn draw(
                 // The name chip selects the track without moving the bar; the bar area also sets the bar.
                 let over_chip = pos.x < run_left(area, s);
                 let view = panel_view_mut(state);
-                view.select_device(lane.device);
-                view.selected_placement = None;
+                view.show_owner(Some(lane.device));
                 if !over_chip {
                     view.selected_bar = bar_at(area, s, pos.x, scroll);
                 }
@@ -1875,10 +1919,7 @@ pub fn draw(
         Sense::click(),
     );
     if rack_row_resp.clicked() {
-        let v = panel_view_mut(state);
-        v.selected_rack = true;
-        v.selected_lane = 0;
-        v.selected_point = None;
+        panel_view_mut(state).show_owner(None);
     }
     painter.text(
         Pos2::new(rack_row.left() + 6.0 * s, rack_row.center().y),
@@ -1902,9 +1943,7 @@ pub fn draw(
         p,
     ) {
         state.record.rack_auto = !state.record.rack_auto;
-        state.timeline_view.selected_rack = true;
-        state.timeline_view.selected_lane = 0;
-        state.timeline_view.selected_point = None;
+        panel_view_mut(state).show_owner(None);
     }
     let owner = if panel_view(state).selected_rack {
         None
@@ -2014,6 +2053,41 @@ pub fn draw(
         ) {
             let next = !panel_view(state).auto_max;
             panel_view_mut(state).set_auto_max(next);
+        }
+        let track_rect = auto_track_cell(area, s, auto_max);
+        if super::controls::switch_key(
+            ui,
+            state,
+            super::controls::Key {
+                id: "timeline-auto-track",
+                rect: track_rect,
+                label: "TRACK",
+                lit: false,
+                control: tips::Control::TimelineTrack,
+                target: None,
+            },
+            p,
+        ) {
+            let owners = automation_owners(&view.lanes, &arrangement);
+            if owners.len() >= 2 {
+                let current = if panel_view(state).selected_rack {
+                    None
+                } else {
+                    panel_view(state).selected_device
+                };
+                let next = match owners.iter().position(|owner| *owner == current) {
+                    Some(index) => owners[(index + 1) % owners.len()],
+                    None => owners[0],
+                };
+                panel_view_mut(state).show_owner(next);
+                if let Some(number) = next
+                    && let Some(lane_index) =
+                        view.lanes.iter().position(|lane| lane.device == number)
+                {
+                    state.strip.selected = lane_index;
+                    state.device_request = Some(crate::device::Request::Select(lane_index));
+                }
+            }
         }
         let curve_label = panel_view(state)
             .selected_point

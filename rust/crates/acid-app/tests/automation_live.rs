@@ -74,6 +74,13 @@ fn automation_geometry_and_header_keys() {
         assert!(panel.contains_rect(strip));
         assert!(panel.contains_rect(list));
         assert!(panel.bottom() <= timeline::rack_row_rect(a, scale).top() + 0.01);
+        let track_key = timeline::auto_track_cell(a, scale, false);
+        let max_key = timeline::auto_max_cell(a, scale, false);
+        assert!(panel.contains_rect(track_key));
+        assert!(track_key.right() <= max_key.left() + 0.01);
+        let tip = acid_app::ui::tips::Control::TimelineTrack.tip();
+        assert_eq!(tip.title, "AUTOMATION TRACK");
+        assert!(tip.shortcut.is_none());
         let row = timeline::auto_lane_row_rect(a, scale, 0, false);
         assert!(list.contains_rect(row));
         assert!(row.contains_rect(timeline::auto_lane_on_cell(a, scale, 0, false)));
@@ -950,6 +957,7 @@ fn automation_panel_header_list_and_rows_fit_at_every_scale() {
             let panel = timeline::auto_panel_rect(a, scale, max);
             let list = timeline::auto_list_rect(a, scale, max);
             let strip = timeline::auto_strip_rect(a, scale, max);
+            let track_key = timeline::auto_track_cell(a, scale, max);
             let max_key = timeline::auto_max_cell(a, scale, max);
             let delete_point = timeline::auto_delete_point_cell(a, scale, max);
             let curve = timeline::auto_curve_cell(a, scale, max);
@@ -965,12 +973,13 @@ fn automation_panel_header_list_and_rows_fit_at_every_scale() {
                 list.right() <= strip.left() + 0.01,
                 "{scale} max={max}: list overlaps strip"
             );
-            for key in [max_key, delete_point, curve] {
+            for key in [track_key, max_key, delete_point, curve] {
                 assert!(
                     panel.contains_rect(key),
                     "{scale} max={max}: header key outside panel"
                 );
             }
+            assert!(track_key.right() <= max_key.left() + 0.01);
             assert!(max_key.right() <= delete_point.left() + 0.01);
             assert!(delete_point.right() <= curve.left() + 0.01);
             let rows = timeline::auto_visible_rows(a, scale, max);
@@ -1008,6 +1017,21 @@ fn automation_panel_header_list_and_rows_fit_at_every_scale() {
             max_text.0,
             max_rect
         );
+        let track_rect = timeline::auto_track_cell(a, scale, false);
+        let track_text = placed
+            .iter()
+            .find(|(_, text)| text == "TRACK")
+            .unwrap_or_else(|| panic!("{scale}: TRACK label missing"));
+        assert!(
+            track_rect.expand(0.5).contains_rect(track_text.0),
+            "{scale}: TRACK label escapes its key: {:?} vs {:?}",
+            track_text.0,
+            track_rect
+        );
+        assert!(
+            !track_text.0.intersects(max_text.0),
+            "{scale}: TRACK and MAX labels overlap"
+        );
         for label in ["DEL PT", "CURVE"] {
             let placed_label = placed
                 .iter()
@@ -1019,4 +1043,461 @@ fn automation_panel_header_list_and_rows_fit_at_every_scale() {
             );
         }
     }
+}
+
+fn track_cycle_setup() -> (Rack, PanelState) {
+    use acid_app::knobs::Knob;
+    let mut rack = Rack::from_saved(&SavedState::default());
+    while rack.devices().len() < 3 {
+        rack.add(DeviceKind::Acid).expect("room for three devices");
+    }
+    let mut arrangement = acid_app::arrangement::Arrangement::default();
+    for device in [1usize, 2] {
+        for knob in [Knob::Cutoff, Knob::Resonance] {
+            arrangement
+                .track_mut_or_insert(device)
+                .automation
+                .push(AutomationLane::new(AutomationTarget::Knob { device, knob }));
+        }
+    }
+    // Device 3 has a track entry but no automation lanes, so the cycle skips it.
+    arrangement.track_mut_or_insert(3);
+    arrangement
+        .rack_automation
+        .push(AutomationLane::new(AutomationTarget::Master));
+    *rack.arrangement_mut() = arrangement;
+    let mut panel = PanelState {
+        timeline: true,
+        ..PanelState::default()
+    };
+    fill(&rack, &mut panel);
+    panel.timeline_view.selected_device = Some(1);
+    panel.timeline_view.selected_rack = false;
+    fill(&rack, &mut panel);
+    (rack, panel)
+}
+
+#[test]
+fn automation_owners_lists_only_tracks_with_lanes_in_rack_order() {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    while rack.devices().len() < 4 {
+        rack.add(DeviceKind::Acid).expect("room for four devices");
+    }
+    let mut arrangement = acid_app::arrangement::Arrangement::default();
+    arrangement
+        .track_mut_or_insert(1)
+        .automation
+        .push(AutomationLane::new(AutomationTarget::Knob {
+            device: 1,
+            knob: acid_app::knobs::Knob::Cutoff,
+        }));
+    // A track entry with no automation lanes is skipped.
+    arrangement.track_mut_or_insert(2);
+    arrangement
+        .track_mut_or_insert(3)
+        .automation
+        .push(AutomationLane::new(AutomationTarget::Knob {
+            device: 3,
+            knob: acid_app::knobs::Knob::Decay,
+        }));
+    *rack.arrangement_mut() = arrangement;
+    let mut panel = PanelState::default();
+    fill(&rack, &mut panel);
+    let lanes = panel.timeline_view.lanes.clone();
+    assert_eq!(
+        timeline::automation_owners(&lanes, rack.arrangement()),
+        vec![Some(1), Some(3)]
+    );
+    assert_eq!(
+        timeline::automation_owners(&lanes[1..3], rack.arrangement()),
+        vec![Some(3)],
+        "devices absent from the lane list are not owners"
+    );
+    assert_eq!(
+        timeline::automation_owners(&[], rack.arrangement()),
+        Vec::<Option<usize>>::new(),
+        "no lanes yields no owners"
+    );
+    rack.arrangement_mut()
+        .rack_automation
+        .push(AutomationLane::new(AutomationTarget::Master));
+    assert_eq!(
+        timeline::automation_owners(&lanes, rack.arrangement()),
+        vec![Some(1), Some(3), None],
+        "RACK joins the cycle only when it has lanes"
+    );
+    let empty = acid_app::arrangement::Arrangement::default();
+    assert_eq!(
+        timeline::automation_owners(&lanes, &empty),
+        Vec::<Option<usize>>::new(),
+        "an empty arrangement yields no owners"
+    );
+}
+
+#[test]
+fn track_key_cycles_owners_with_wrap_and_keeps_bar_scroll_and_max() {
+    let (rack, mut panel) = track_cycle_setup();
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let a = area();
+    let scale = s();
+
+    panel.timeline_view.selected_lane = 1;
+    panel.timeline_view.selected_point = Some(0);
+    panel.timeline_view.lane_scroll = 1;
+    panel.timeline_view.lane_scroll_accum = 7.0;
+    panel.timeline_view.selected_placement = Some((1, 0));
+    panel.timeline_view.selected_bar = 3;
+    panel.timeline_view.scroll_bar = 1;
+    panel.timeline_view.auto_max = false;
+
+    let track = timeline::auto_track_cell(a, scale, false).center();
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        track,
+        Modifiers::default(),
+    );
+    assert_eq!(panel.timeline_view.selected_device, Some(2));
+    assert!(!panel.timeline_view.selected_rack);
+    assert_eq!(panel.timeline_view.selected_placement, None);
+    assert_eq!(panel.timeline_view.selected_point, None);
+    assert_eq!(panel.timeline_view.selected_lane, 0);
+    assert_eq!(panel.timeline_view.lane_scroll, 0);
+    assert_eq!(panel.timeline_view.lane_scroll_accum, 0.0);
+    assert_eq!(panel.timeline_view.selected_bar, 3);
+    assert_eq!(panel.timeline_view.scroll_bar, 1);
+    assert!(!panel.timeline_view.auto_max);
+    assert_eq!(panel.strip.selected, 1);
+    assert_eq!(
+        panel.device_request.take(),
+        Some(acid_app::device::Request::Select(1)),
+        "cycling to a device emits Select for its lane index"
+    );
+    let out = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let texts = painted_text(&out).join(" | ");
+    assert!(texts.contains("ACID 2 CUT OFF"), "{texts}");
+    assert!(!texts.contains("ACID 1 CUT OFF"), "{texts}");
+    assert!(texts.contains("TRACK"), "{texts}");
+
+    // Set lane selection/scroll and a placement on device 2; cycling to RACK resets them.
+    panel.timeline_view.selected_lane = 1;
+    panel.timeline_view.selected_point = Some(0);
+    panel.timeline_view.lane_scroll = 1;
+    panel.timeline_view.lane_scroll_accum = 3.0;
+    panel.timeline_view.selected_placement = Some((2, 0));
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        track,
+        Modifiers::default(),
+    );
+    assert!(panel.timeline_view.selected_rack);
+    assert_eq!(
+        panel.timeline_view.selected_device,
+        Some(2),
+        "RACK leaves the selected device alone"
+    );
+    assert_eq!(panel.timeline_view.selected_placement, None);
+    assert_eq!(panel.timeline_view.selected_point, None);
+    assert_eq!(panel.timeline_view.selected_lane, 0);
+    assert_eq!(panel.timeline_view.lane_scroll, 0);
+    assert_eq!(panel.timeline_view.lane_scroll_accum, 0.0);
+    assert_eq!(panel.timeline_view.selected_bar, 3);
+    assert_eq!(panel.timeline_view.scroll_bar, 1);
+    assert_eq!(panel.strip.selected, 1);
+    assert_eq!(
+        panel.device_request, None,
+        "cycling to RACK emits no Select"
+    );
+    let out = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let texts = painted_text(&out).join(" | ");
+    assert!(texts.contains("RACK MASTER"), "{texts}");
+
+    // Wrap from RACK round to the first modified device.
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        track,
+        Modifiers::default(),
+    );
+    assert_eq!(panel.timeline_view.selected_device, Some(1));
+    assert!(!panel.timeline_view.selected_rack);
+    assert_eq!(panel.timeline_view.selected_lane, 0);
+    assert_eq!(panel.timeline_view.lane_scroll, 0);
+    assert_eq!(panel.strip.selected, 0);
+    assert_eq!(
+        panel.device_request.take(),
+        Some(acid_app::device::Request::Select(0))
+    );
+    let out = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let texts = painted_text(&out).join(" | ");
+    assert!(texts.contains("ACID 1 CUT OFF"), "{texts}");
+}
+
+#[test]
+fn track_key_cycles_while_max_is_lit_and_keeps_max() {
+    let (rack, mut panel) = track_cycle_setup();
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let a = area();
+    let scale = s();
+    panel.timeline_view.auto_max = true;
+    panel.timeline_view.selected_bar = 2;
+    panel.timeline_view.scroll_bar = 1;
+    panel.timeline_view.selected_lane = 1;
+    panel.timeline_view.lane_scroll = 1;
+
+    let track = timeline::auto_track_cell(a, scale, true).center();
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        track,
+        Modifiers::default(),
+    );
+    assert!(panel.timeline_view.auto_max, "TRACK keeps MAX lit");
+    assert_eq!(panel.timeline_view.selected_device, Some(2));
+    assert!(!panel.timeline_view.selected_rack);
+    assert_eq!(panel.timeline_view.selected_lane, 0);
+    assert_eq!(panel.timeline_view.lane_scroll, 0);
+    assert_eq!(panel.timeline_view.selected_bar, 2);
+    assert_eq!(panel.timeline_view.scroll_bar, 1);
+    assert_eq!(panel.strip.selected, 1);
+    assert_eq!(
+        panel.device_request.take(),
+        Some(acid_app::device::Request::Select(1))
+    );
+    let out = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let texts = painted_text(&out).join(" | ");
+    assert!(texts.contains("TRACK"), "{texts}");
+    assert!(texts.contains("MAX"), "{texts}");
+    assert!(texts.contains("ACID 2 CUT OFF"), "{texts}");
+
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        track,
+        Modifiers::default(),
+    );
+    assert!(panel.timeline_view.auto_max);
+    assert!(panel.timeline_view.selected_rack);
+    assert_eq!(panel.device_request, None);
+    let out = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let texts = painted_text(&out).join(" | ");
+    assert!(texts.contains("RACK MASTER"), "{texts}");
+
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        track,
+        Modifiers::default(),
+    );
+    assert!(panel.timeline_view.auto_max);
+    assert_eq!(panel.timeline_view.selected_device, Some(1));
+    assert!(!panel.timeline_view.selected_rack);
+    assert_eq!(
+        panel.device_request.take(),
+        Some(acid_app::device::Request::Select(0))
+    );
+    let out = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let texts = painted_text(&out).join(" | ");
+    assert!(texts.contains("ACID 1 CUT OFF"), "{texts}");
+}
+
+#[test]
+fn track_key_is_a_no_op_with_fewer_than_two_owners() {
+    let (rack, mut panel) = rack_with_lanes(1, 2);
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let a = area();
+    let scale = s();
+    panel.timeline_view.selected_bar = 2;
+    panel.timeline_view.scroll_bar = 1;
+    panel.timeline_view.selected_placement = Some((1, 0));
+
+    let out = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let texts = painted_text(&out).join(" | ");
+    assert!(texts.contains("TRACK"), "{texts}");
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        timeline::auto_track_cell(a, scale, false).center(),
+        Modifiers::default(),
+    );
+    assert_eq!(panel.timeline_view.selected_device, Some(1));
+    assert!(!panel.timeline_view.selected_rack);
+    assert_eq!(panel.timeline_view.selected_placement, Some((1, 0)));
+    assert_eq!(panel.timeline_view.selected_lane, 0);
+    assert_eq!(panel.timeline_view.selected_bar, 2);
+    assert_eq!(panel.timeline_view.scroll_bar, 1);
+    assert_eq!(panel.device_request, None);
+}
+
+#[test]
+fn track_key_picks_the_first_owner_when_the_current_one_is_not_in_the_list() {
+    use acid_app::knobs::Knob;
+    let mut rack = Rack::from_saved(&SavedState::default());
+    rack.add(DeviceKind::Acid).expect("room for two devices");
+    let mut arrangement = acid_app::arrangement::Arrangement::default();
+    for device in [1usize, 2] {
+        arrangement
+            .track_mut_or_insert(device)
+            .automation
+            .push(AutomationLane::new(AutomationTarget::Knob {
+                device,
+                knob: Knob::Cutoff,
+            }));
+    }
+    *rack.arrangement_mut() = arrangement;
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let mut panel = PanelState {
+        timeline: true,
+        ..PanelState::default()
+    };
+    fill(&rack, &mut panel);
+    panel.timeline_view.selected_device = None;
+    panel.timeline_view.selected_rack = false;
+    panel.timeline_view.selected_placement = Some((1, 0));
+    let a = area();
+    let scale = s();
+
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        timeline::auto_track_cell(a, scale, false).center(),
+        Modifiers::default(),
+    );
+    assert_eq!(panel.timeline_view.selected_device, Some(1));
+    assert!(!panel.timeline_view.selected_rack);
+    assert_eq!(panel.timeline_view.selected_placement, None);
+    assert_eq!(panel.strip.selected, 0);
+    assert_eq!(
+        panel.device_request.take(),
+        Some(acid_app::device::Request::Select(0))
+    );
+}
+
+#[test]
+fn clip_envelope_header_has_no_track_key() {
+    let mut rack = Rack::from_saved(&SavedState::default());
+    let mut arrangement = acid_app::arrangement::Arrangement::default();
+    assert!(arrangement.place_bank(1, 0, acid_core::pattern::PatternId { bank: 0, number: 0 }));
+    arrangement.tidy();
+    *rack.arrangement_mut() = arrangement;
+    let shared = rack.state_arc();
+    let ctx = Context::default();
+    let mut panel = PanelState {
+        timeline: true,
+        ..PanelState::default()
+    };
+    fill(&rack, &mut panel);
+    panel.timeline_view.selected_device = Some(1);
+    panel.timeline_view.selected_bar = 0;
+    panel.timeline_view.selected_placement = Some((1, 0));
+    panel.timeline_view.env_view = true;
+    fill(&rack, &mut panel);
+    let a = area();
+    let scale = s();
+
+    let out = run_frame(&ctx, screen(), &mut panel, &shared, vec![]);
+    let texts = painted_text(&out).join(" | ");
+    assert!(texts.contains("MAX"), "{texts}");
+    assert!(
+        !painted_text(&out).iter().any(|text| text == "TRACK"),
+        "the clip-envelope header has no TRACK key: {texts}"
+    );
+    click_in(
+        &ctx,
+        screen(),
+        &mut panel,
+        &shared,
+        timeline::auto_track_cell(a, scale, false).center(),
+        Modifiers::default(),
+    );
+    assert_eq!(panel.timeline_view.selected_device, Some(1));
+    assert!(!panel.timeline_view.selected_rack);
+    assert_eq!(panel.timeline_view.selected_placement, Some((1, 0)));
+    assert_eq!(panel.device_request, None);
+}
+
+#[test]
+fn show_owner_resets_lane_selection_and_keeps_unrelated_state() {
+    let mut view = timeline::View::default();
+    view.selected_device = Some(3);
+    view.selected_rack = true;
+    view.selected_placement = Some((1, 0));
+    view.selected_lane = 2;
+    view.selected_point = Some(4);
+    view.lane_scroll = 2;
+    view.lane_scroll_accum = 7.0;
+    view.selected_bar = 5;
+    view.scroll_bar = 3;
+    view.auto_max = true;
+    view.env_view = true;
+    view.env_lane = 1;
+    view.env_point = Some(2);
+    view.env_scroll = 1;
+    view.env_scroll_accum = 4.0;
+
+    view.show_owner(Some(2));
+    assert_eq!(view.selected_device, Some(2));
+    assert!(!view.selected_rack);
+    assert_eq!(view.selected_placement, None);
+    assert_eq!(view.selected_point, None);
+    assert_eq!(view.selected_lane, 0);
+    assert_eq!(view.lane_scroll, 0);
+    assert_eq!(view.lane_scroll_accum, 0.0);
+    assert_eq!(view.selected_bar, 5);
+    assert_eq!(view.scroll_bar, 3);
+    assert!(view.auto_max);
+    assert!(view.env_view);
+    assert_eq!(view.env_lane, 1);
+    assert_eq!(view.env_point, Some(2));
+    assert_eq!(view.env_scroll, 1);
+    assert_eq!(view.env_scroll_accum, 4.0);
+
+    view.selected_device = Some(2);
+    view.selected_rack = false;
+    view.selected_placement = Some((2, 0));
+    view.selected_lane = 1;
+    view.selected_point = Some(1);
+    view.lane_scroll = 1;
+    view.lane_scroll_accum = 2.0;
+    view.show_owner(None);
+    assert_eq!(
+        view.selected_device,
+        Some(2),
+        "RACK leaves the selected device alone"
+    );
+    assert!(view.selected_rack);
+    assert_eq!(view.selected_placement, None);
+    assert_eq!(view.selected_point, None);
+    assert_eq!(view.selected_lane, 0);
+    assert_eq!(view.lane_scroll, 0);
+    assert_eq!(view.lane_scroll_accum, 0.0);
+    assert_eq!(view.selected_bar, 5);
+    assert_eq!(view.scroll_bar, 3);
+    assert!(view.auto_max);
+    assert!(view.env_view);
+    assert_eq!(view.env_lane, 1);
+    assert_eq!(view.env_point, Some(2));
+    assert_eq!(view.env_scroll, 1);
+    assert_eq!(view.env_scroll_accum, 4.0);
 }

@@ -220,6 +220,31 @@ pub enum Control { /* existing ... */ TimelineTrack }
     bar-area, clip-click and arm tests stay green.
   - Gates: `cargo nextest run --workspace` (3610 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D
     warnings`, `cargo fmt --check` — all green. No app/Xvfb launched. Tasks 2–4 remain.
-- [ ] Task 2 — `TRACK` owner selector.
+- [x] **Task 2 — `TRACK` owner selector.** Done and committed on `phase-78-automation-recording-and-lanes`.
+  - `ui::timeline` gained `automation_owners(&[LaneMirror], &Arrangement) -> Vec<Option<usize>>` (devices with
+    non-empty `track.automation` in `view.lanes` order, then `None` only when `rack_automation` is non-empty;
+    empty/absent tracks and absent devices are skipped) and `View::show_owner(Option<usize>)` (device owner sets
+    `selected_device` and clears `selected_rack`; both clear `selected_placement`/`selected_point` and reset
+    `selected_lane`/`lane_scroll`/`lane_scroll_accum`; `None` leaves `selected_device` alone; neither touches
+    `selected_bar`, `scroll_bar`, `auto_max` or the clip-envelope fields).
+  - `auto_track_cell(area, s, max)` sits `KEY_GAP` left of `auto_max_cell` with `AUTO_TRACK_W = 52.0`; the
+    `TRACK` key is painted/interacted in the SONG automation header only (normal and `MAX`), unlit, with
+    `tips::Control::TimelineTrack` (`AUTOMATION TRACK`, no shortcut, target `None`). A click cycles owners with wrap
+    (current owner not in the list picks the first; fewer than two owners is a no-op), applies `show_owner`, and for
+    device owners also sets `strip.selected` and `device_request = Some(Request::Select(lane_index))`; RACK emits no
+    request.
+  - Consistency: the Task 1 lane-click path and the RACK row / RACK `AUTO` header clicks now call `show_owner`
+    (clearing placement and resetting lane selection/scroll on those owner changes); clip clicks and `select_device`
+    keep their existing placement rules.
+  - Tests in `tests/automation_live.rs`: `automation_owners_lists_only_tracks_with_lanes_in_rack_order`,
+    `show_owner_resets_lane_selection_and_keeps_unrelated_state`,
+    `track_key_cycles_owners_with_wrap_and_keeps_bar_scroll_and_max`,
+    `track_key_cycles_while_max_is_lit_and_keeps_max`, `track_key_is_a_no_op_with_fewer_than_two_owners`,
+    `track_key_picks_the_first_owner_when_the_current_one_is_not_in_the_list`, and
+    `clip_envelope_header_has_no_track_key`; `automation_geometry_and_header_keys` and
+    `automation_panel_header_list_and_rows_fit_at_every_scale` now include the `TRACK` key/tip and check no key or
+    label overlap at 0.65x/1x/1.6x. Existing scroll/MAX/lane-list tests stay green.
+  - Gates: `cargo nextest run --workspace` (3617 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D
+    warnings`, `cargo fmt --check` — all green. No guide or screenshot change in this task; no app or Xvfb launched.
 - [ ] Task 3 — guide wording and pinned facts.
 - [ ] Task 4 — branch review and PR update.
