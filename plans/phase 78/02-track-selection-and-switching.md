@@ -279,7 +279,7 @@ pub enum Control { /* existing ... */ TimelineTrack }
   - Gates: `./docs/guide/check.sh` green (`guide: ok`). No code changed in this task, so the cargo gates were not
     run then; after the branch-review fixes the three cargo gates were run and are green (see the Task 4 note
     below). No app or Xvfb launched.
-- [ ] Task 4 — branch review and PR update. Branch-review findings applied and committed; PR push/update remains.
+- [x] Task 4 — branch review and PR update. Branch-review findings applied and committed; branch pushed to PR #127.
   - **Finding 1 (lane-click regression):** lane clicks now call `select_device` then set `selected_placement =
     None`; same-device bar clicks preserve `selected_lane`/`selected_point`/`lane_scroll` (and envelope state) while
     clearing placement, and new-device clicks reset lane and envelope selection/scroll via `select_device`. RACK row
@@ -309,3 +309,7 @@ pub enum Control { /* existing ... */ TimelineTrack }
   - Gates after review fixes: `cargo nextest run --workspace` (3621 passed, 1 skipped),
     `cargo clippy --workspace --all-targets -- -D warnings`, `cargo fmt --check` — all green. Guide unchanged; no
     app or Xvfb launched.
+  - Final parent verification on `8c33813b`: `cargo nextest run --workspace` (3621 passed, 1 skipped),
+    `cargo clippy --workspace --all-targets -- -D warnings` clean, `cargo fmt --check` clean, `./docs/guide/check.sh`
+    `guide: ok`. Branch pushed to `origin/phase-78-automation-recording-and-lanes`; PR #127 updated (open, no merge).
+    No app or Xvfb launched; pre-existing release `takka-acid` left untouched.
