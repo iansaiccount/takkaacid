@@ -497,6 +497,6 @@ forro`, titles including `Forro`, 16 patches each, 128 globally unique names, ev
     `guide: ok` (README is checked by it).
   - Files changed: `src/demo/xote_da_lua.rs`, `src/demo/contract_tests.rs`, `src/forro_samples.rs`, `tests/kits.rs`,
     `tests/sampler_patches.rs`, `src/ui/banks.rs`, `examples/earcheck-demos.rs`, `README.md`,
-    `.agents/skills/takkaacid-song/SKILL.md`, this plan. Commit: see `git log` (`fix(forro): resolve review findings in
+    `.agents/skills/takkaacid-song/SKILL.md`, this plan. Commit: `ba4720ef` (`fix(forro): resolve review findings in
     Xote da Lua and tests` on `forro-demo-song`).
 - Task 5b pending (refresh.py/CREDITS/guide wording incl. 3+3+2 attribution and any guide facts).
