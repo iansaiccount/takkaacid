@@ -380,6 +380,85 @@ mod tests {
         assert!(bus.slots.iter().all(|slot| !gate(slot)));
     }
 
+    fn activity(bus: &BusState) -> Vec<u64> {
+        bus.slots.iter().map(|slot| slot.midi_activity()).collect()
+    }
+
+    #[test]
+    fn a_keyboard_lock_chain_note_marks_every_locked_device_and_only_them() {
+        let bus = bus_of(vec![
+            InputFilter::everything(),
+            InputFilter {
+                role: Role::ControlOnly,
+                ..InputFilter::everything()
+            },
+            InputFilter::everything(),
+            InputFilter::everything(),
+        ]);
+        let mut router = Router::new("Launchkey MIDI", Arc::new(AtomicF32::new(130.0)));
+
+        bus.performance.set_keyboard_locks(vec![1, 2, 3]);
+        router.on_message(&bus, &[0x90, 60, 100]);
+        assert_eq!(
+            activity(&bus),
+            vec![1, 0, 1, 0],
+            "each locked playing device marks; the controller-only one and the unlisted one do not"
+        );
+        router.on_message(&bus, &[0x80, 60, 0]);
+        assert_eq!(activity(&bus), vec![2, 0, 2, 0]);
+    }
+
+    #[test]
+    fn a_note_marks_only_the_devices_whose_filter_hears_it() {
+        let everything = InputFilter::everything();
+        let bus = bus_of(vec![
+            everything.clone(),
+            InputFilter {
+                channel: Channel::One(2),
+                ..everything.clone()
+            },
+            InputFilter {
+                ports: Ports::Named(vec!["nanoKONTROL".into()]),
+                ..everything.clone()
+            },
+            InputFilter {
+                role: Role::ControlOnly,
+                ..everything.clone()
+            },
+        ]);
+        let mut router = Router::new("Launchkey MIDI", Arc::new(AtomicF32::new(130.0)));
+        router.on_message(&bus, &[0x92, 60, 100]); // channel 2
+        assert_eq!(
+            activity(&bus),
+            vec![1, 1, 0, 0],
+            "wrong channel, wrong port and controller-only devices stay dark"
+        );
+    }
+
+    #[test]
+    fn a_focus_path_note_marks_the_focused_device_only() {
+        let bus = bus_of(vec![
+            InputFilter::everything(),
+            InputFilter::everything(),
+            InputFilter::everything(),
+        ]);
+        let mut router = Router::new("Launchkey MIDI", Arc::new(AtomicF32::new(130.0)));
+        bus.performance.set_note_focus(true);
+        bus.performance.set_focus_device(bus.numbers[1]);
+        router.on_message(&bus, &[0x90, 60, 100]);
+        assert_eq!(activity(&bus), vec![0, 1, 0]);
+    }
+
+    #[test]
+    fn a_clock_marks_no_device() {
+        let bus = bus_of(vec![InputFilter::everything()]);
+        let mut router = Router::new("Launchkey MIDI", Arc::new(AtomicF32::new(130.0)));
+        router.on_message(&bus, &[0xF8]);
+        router.on_message(&bus, &[0xFA]);
+        router.on_message(&bus, &[0xFC]);
+        assert_eq!(activity(&bus), vec![0]);
+    }
+
     #[test]
     fn a_controller_only_device_gets_its_knobs_and_not_its_notes() {
         let controller = InputFilter {

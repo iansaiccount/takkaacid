@@ -889,6 +889,9 @@ pub struct SharedState {
     pub notes: Notes,
     /// True when the held note was struck hard enough to accent.
     pub midi_accent: AtomicBool,
+    /// A free-running count of external MIDI messages addressed to this device. The MIDI thread increments it
+    /// once per delivered note or matched mapped controller; the UI reads it to flash the device's activity lamp.
+    pub midi_activity: AtomicU64,
     /// How hard the held note was struck, `0..=127`. The audition plays at this velocity, so what the player hears is
     /// what the step will carry.
     pub midi_velocity: AtomicU32,
@@ -1282,6 +1285,7 @@ impl SharedState {
             audition: AtomicI32::new(-1),
             notes: Notes::new(),
             midi_accent: AtomicBool::new(false),
+            midi_activity: AtomicU64::new(0),
             midi_velocity: AtomicU32::new(u32::from(acid_core::pattern::DEFAULT_VELOCITY)),
             octave: AtomicI32::new(0),
             pattern_index: AtomicI32::new(0),
@@ -1339,6 +1343,17 @@ impl SharedState {
 
     pub fn is_muted(&self) -> bool {
         self.mute.load(Ordering::Relaxed)
+    }
+
+    /// Note that external MIDI addressed to this device arrived. Only atomics are touched, so the MIDI thread can call it
+    /// without locking or allocating.
+    pub fn mark_midi_input(&self) {
+        self.midi_activity.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// How many external MIDI messages have reached this device. The panel compares successive reads to light the lamp.
+    pub fn midi_activity(&self) -> u64 {
+        self.midi_activity.load(Ordering::Relaxed)
     }
 
     /// Take the "a controller moved the tempo" flag, and answer whether it was set.
@@ -2543,6 +2558,31 @@ mod tests {
         assert!(s.is_muted());
         s.set_mute(false);
         assert!(!s.is_muted());
+    }
+
+    #[test]
+    fn midi_activity_starts_at_zero_and_counts_each_mark() {
+        let s = SharedState::new();
+        assert_eq!(s.midi_activity(), 0);
+        s.mark_midi_input();
+        assert_eq!(s.midi_activity(), 1);
+        s.mark_midi_input();
+        s.mark_midi_input();
+        assert_eq!(s.midi_activity(), 3);
+    }
+
+    #[test]
+    fn midi_activity_is_independent_per_state() {
+        let a = SharedState::new();
+        let b = SharedState::new();
+        a.mark_midi_input();
+        a.mark_midi_input();
+        assert_eq!(a.midi_activity(), 2);
+        assert_eq!(
+            b.midi_activity(),
+            0,
+            "one device's activity does not touch another's"
+        );
     }
 
     #[test]

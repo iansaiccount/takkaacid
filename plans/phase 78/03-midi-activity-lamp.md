@@ -193,7 +193,11 @@ pub struct PanelState {
 
 ## Progress
 
-- [ ] Task 1 — activity counter and MIDI-thread marking.
+- [x] Task 1 — activity counter and MIDI-thread marking.
+  - `SharedState` now has `midi_activity: AtomicU64` (init 0), `mark_midi_input()` and `midi_activity()`; `message::handle` marks at the start of every NoteOn/NoteOff branch (including zero-velocity note-on as off); `performance::apply` marks matched ControlChange and NoteOn/NoteOff bindings via `mark_target_devices` resolving `target.device_scope(effect_focus)` through `for_each_device`.
+  - Tests added: `state.rs` (`midi_activity_starts_at_zero_and_counts_each_mark`, `midi_activity_is_independent_per_state`); `message.rs` (`note_on_and_note_off_mark_midi_activity_but_cc_and_clock_do_not`); `performance.rs` (explicit device, focused + automation locks, track/global effect scopes and rack targets, unmapped CC/clock, button-bound note); `route.rs` (keyboard-lock chain, per-device port/channel/role filtering, focus path, clock).
+  - Gates: `cargo nextest run --workspace` (3633 passed, 1 skipped), `cargo clippy --workspace --all-targets -- -D warnings` (clean), `cargo fmt --check` (clean).
+  - Deviations: none. `mark_target_devices` is called after `consumed = true` and before applying the binding, so a matched binding marks even when pickup ignores the value.
 - [ ] Task 2 — MIDI activity lamp in the strip.
 - [ ] Task 3 — guide wording and pinned facts.
 - [ ] Task 4 — branch review and PR update.
