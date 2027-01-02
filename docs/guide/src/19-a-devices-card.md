@@ -122,7 +122,7 @@ face's `DEVICE` box. A click on either opens the kit browser — the banks card'
 and `IMPORT` and `CLOSE` along the bottom ([`22-the-drum-machine`](22-the-drum-machine.md) is the drum machine itself). A
 click on a row loads that kit into the device; while the kit has edits that are not saved, the first click asks and the
 second one loads, the same two-click rule as loading over an unsaved song.
-The fifteen that ship — `606`, `707`, `727`, `808`, `909`, `Acoustic`, `African`, `Bahia`, `Darbuka`, `LinnDrum`,
+The sixteen that ship — `606`, `707`, `727`, `808`, `909`, `Acoustic`, `African`, `Bahia`, `Darbuka`, `Forro`, `LinnDrum`,
 `Oddity`, `RX5`, `Samba`, `Synth Perc` and `Vox` — are **read-only**, and every row of them says so. Their samples are
 compiled into the app, so there is no folder to change. Editing a voice of one — a dial or the filter picker — copies the whole
 kit under the first free name (`808 (2)`), once, and it is the copy that is edited from then on. The copy is written when the
@@ -135,7 +135,7 @@ putting the right WAV in the folder under that name, then loading the kit again,
 
 A kit is a folder holding one WAV per sampled voice and a `kit.json` that names them, so it can be copied, edited by hand and handed
 to someone else. `kits/CREDITS.md` in this repository records where every fetched sample in the factory kits came from,
-and that the fetched samples are all CC0; `Oddity` is self-authored synthesis rather than a recording.
+and that the fetched samples are all CC0; `Oddity` and `Forro` are self-authored synthesis rather than recordings.
 
 ## Removing a device
 

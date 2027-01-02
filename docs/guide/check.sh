@@ -1366,16 +1366,16 @@ gone_re 'Song face|song face|song view|Song view' "the guide calls the timeline 
 # guards keep the retired seven-, eight-, nine-, ten- and eleven-demo counts, sketch/drum-bank wording and old
 # first-run-Slow-Acid and full-song-exception wording out.
 for fact in \
-  'sixteen demo songs to start from' \
-  'all sixteen are full-rack arranged songs' \
+  'seventeen demo songs to start from' \
+  'all seventeen are full-rack arranged songs' \
   'A first run and `NEW` open a simple single-303 starter line named `New song`' \
   'a simple single-303 starter line' \
   'It is not a demo rack' \
   'The single-303 starter line' \
   'the one a first run opens on, named `New song`' \
   'The starter plays it at 130 BPM with no swing' \
-  'then the sixteen demos' \
-  'the sixteen that ship inside the app' \
+  'then the seventeen demos' \
+  'the seventeen that ship inside the app' \
   'Feeling Love' \
   'Stay' \
   'Bookem' \
@@ -1385,7 +1385,8 @@ for fact in \
   'Bristol Rain' \
   'Velvet Soul' \
   'Made to Love' \
-  'All sixteen are full-rack arranged songs' \
+  'Xote da Lua' \
+  'All seventeen are full-rack arranged songs' \
   'their original line and fill as their first 303' \
   'their original eight drum grooves as their Drums device' \
   'Slow Acid** is a five-device, 128-bar acid song at 118 BPM in A minor over `Am9 | Fmaj7 | Dm9 | Em7`' \
@@ -1470,7 +1471,7 @@ for fact in \
   'PULSE PAD' \
   'TRANCE ORGAN' \
   'Every demo row loads its whole rack, effects, patterns, timeline, automation and clip envelopes as an unsaved' \
-  'pick any of the sixteen on any face, including a drum machine and a `PolySampler`' \
+  'pick any of the seventeen on any face, including a drum machine and a `PolySampler`' \
   'Every demo row loads its whole rack and timeline as an unsaved `New song` from this face too' \
   'so every demo row loads its whole rack, effects, sixteen one-bar patterns per device' \
   'five devices' \
@@ -1501,6 +1502,22 @@ for fact in \
   'a 124 BPM upbeat Motown song in the spirit of Stevie Wonder' \
   'with six devices — DRUMS `MOTOWN DRUMS` on the `Acoustic` kit, JUNIOR `MOTOWN BASS`, CORGY `MOTOWN`, CEAZY `MOTOWN CLAV`, TEXZY `MOTOWN HORNS` and JUNIOR `MOTOWN STRINGS`' \
   '`PUNCH BASS`' \
+  'a tenth full-rack arranged song: an 80-bar original acoustic forró pé-de-serra song at 92 BPM' \
+  'about three minutes twenty-nine seconds' \
+  'a B minor half-time intro, a D major xote, an E major half-time bridge that lifts into baião, and a D major final xote resolving on D' \
+  'seven devices are DRUMS `FORRO TRIO` on the new `Forro` kit' \
+  'dry-tuned accordion `SANFONA` (`SANFONA`)' \
+  'wordless choir `CORO` (`CORO`)' \
+  'half-time feel written on the `1/16` grid with every strike and note on the even steps' \
+  'the drums and bass enter at bar 8 for the swung xote' \
+  'zabumba keeps the forró 1-2-3-pause groove' \
+  'the bass carries the 3+3+2 baião syncopation' \
+  '8-bar interlude and breque (bar 39 a two-beat stop)' \
+  '8-bar half-time bridge in E major a tone up' \
+  '24-bar baião on straight sixteenths' \
+  '8-bar final swung xote returning to D' \
+  'reverb and synced 1/8 delay sends and a warm EQ' \
+  'one clip envelope per device' \
   'in A minor' \
   'in A major' \
   'in D minor' \
@@ -1515,7 +1532,7 @@ for fact in \
   'about three minutes forty-two seconds' \
   '104 BPM in B Dorian' \
   'funk bass, funky drums, clavinet, Rhodes and horn section' \
-  'the same sixteen demo names' \
+  'the same seventeen demo names' \
   'self-authored 41-program starter bank' \
   '`RAVE PIANO`' \
   '`SOLO PIANO`' \
@@ -1575,6 +1592,14 @@ gone 'the eleven that ship' "the guide still counts eleven demos"
 gone 'same eleven rows' "the guide still counts eleven demo rows"
 gone 'same eleven demo names' "the guide still counts eleven demo names"
 gone 'one of the eleven' "the guide still counts eleven demos"
+gone 'sixteen demo songs to start from' "the guide still counts sixteen demo songs"
+gone 'all sixteen are full-rack arranged songs' "the guide still calls all sixteen demos full-rack arranged songs"
+gone 'then the sixteen demos' "the guide still counts sixteen demos"
+gone 'the sixteen that ship inside the app' "the guide still counts sixteen demos shipping"
+gone 'All sixteen are full-rack arranged songs' "the guide still calls all sixteen demos full-rack arranged songs"
+gone 'the same sixteen demo names' "the guide still counts sixteen demo names"
+gone 'pick any of the sixteen on any face' "the guide still counts sixteen demos on any face"
+gone 'the nine newer songs' "the guide still counts nine newer demo songs"
 gone 'pick any of the four' "the guide counts only four full-rack songs"
 gone 'on any face except a drum machine' "the guide says full-song demos cannot load on a drum machine"
 gone 'the same sixteen rows' "the guide says all sixteen demo rows load as drum banks"
@@ -1600,10 +1625,12 @@ gone 'Nineteen rows fit' "the guide gives the old band row count"
 # Phase 71: the sampler card is the shared bank card with seven factory banks and Your Patches, and the six new banks
 # are CC0. Pin the bank titles and counts, the shared search filter, the multisample/split examples, the audition and
 # pencil, and the factory-copy rename-before-SAVE behaviour; the gone guards above keep the retired own-layout claims out.
-for fact in '112 patches across them' \
-            '`TakkaSampler`' '`Acoustic`' '`Electronic`' '`Vocal`' '`Orchestral`' '`Percussion`' '`Crazy`' \
+for fact in '128 patches across them' \
+            '`TakkaSampler`' '`Acoustic`' '`Electronic`' '`Vocal`' '`Orchestral`' '`Percussion`' '`Crazy`' '`Forro`' \
             '`Your Patches`' 'the `BANK:` selector' '`search` filter field' \
-            '140 recordings from seven CC0 collections' 'kits/CREDITS.md' \
+            '140 recordings from seven CC0 collections' '150 recordings in all' \
+            '10 self-authored forró synthesis recordings' 'src/forro_kit.rs' 'src/forro_samples.rs' \
+            'The eight factory banks are the box it arrives with' 'kits/CREDITS.md' \
             'GRAND PIANO' 'ELECTRIC BASS' 'BASS AND LEAD' 'CHOIR SPLIT' 'multisamples' 'splits' \
             'one to four notes' 'one to four of them' \
             'a 1 ms fade in and a 120 ms fade out' '2 ms de-click floor' \
@@ -1616,6 +1643,14 @@ for fact in '112 patches across them' \
             '`NEW PATCH FROM A SAMPLE`' 'AUDITION' 'the patch row the pointer is on'; do
   grep -qF -- "$fact" "$flat" || { echo "the guide never says: $fact"; exit 1; }
 done
+gone 'The seven factory banks hold' "the guide counts seven factory banks short again"
+gone 'The seven factory banks are the box it arrives with' "the guide counts seven factory banks short again"
+gone 'The six new banks' "the guide counts the sampler's newer banks short again"
+gone 'Each of the other six factory banks' "the guide counts the other sampler banks short again"
+gone '112 patches across them' "the guide counts the factory sampler patches short again"
+gone 'Every recording is **CC0**' "the guide calls every sampler recording CC0, including the self-authored forró samples"
+gone '`Crazy` and `Your Patches`' "the guide lists the sampler banks without Forro"
+gone '`Crazy`, and `Your Patches`' "the guide lists the sampler banks without Forro"
 
 # Phase 72: drum groups are a per-kit voice setting on a small group button at the left of each grid row — OFF and
 # 1..4, cycling on click, choking within a group only, not learnable, with CHH and OHH grouped in the factory kits and
@@ -1647,10 +1682,12 @@ gone_re "a hat's[[:space:]]+choke group" "the guide puts back the retired hardco
 # Phase 73: the factory roster grew from three kits to fifteen — classic electronic, acoustic, African, Brazilian, vocal and
 # the self-authored Oddity — with generated provenance in kits/CREDITS.md. Pin every factory name on the drum page, the
 # Vox long-phrase exception, Oddity's self-authored synthesis and the credits page; keep the three-kit claims out.
-for kit in '606' '707' '727' '808' '909' 'Acoustic' 'African' 'Bahia' 'Darbuka' 'LinnDrum' 'Oddity' 'RX5' 'Samba' 'Synth Perc' 'Vox'; do
+for kit in '606' '707' '727' '808' '909' 'Acoustic' 'African' 'Bahia' 'Darbuka' 'Forro' 'LinnDrum' 'Oddity' 'RX5' 'Samba' 'Synth Perc' 'Vox'; do
   grep -qF -- "\`$kit\`" src/22-the-drum-machine.md || { echo "page 22 lost a factory kit name: $kit"; exit 1; }
 done
-for fact in 'Fifteen kits ship' \
+for fact in 'Sixteen kits ship' \
+            '`Forro` is a self-authored forró kit' \
+            '`src/forro_kit.rs` and written by `examples/forro_samples.rs`' \
             'are electronic drum-machine kits' \
             '`Vox` is a vocal kit whose phrases run up to 3.0 s' \
             '`Oddity` is a self-authored kit synthesised by' \
@@ -1666,12 +1703,16 @@ gone 'The three that ship' "the guide counts the factory kits short again"
 gone 'The three kits that ship' "the guide counts the factory kits short again"
 gone 'the three that ship' "the guide counts the factory kits short again"
 gone 'the three kits that ship' "the guide counts the factory kits short again"
+gone 'Fifteen kits ship' "the guide counts the factory kits short again"
+gone 'The fifteen factory kits' "the guide counts the factory kits short again"
+gone 'The fifteen that ship' "the guide counts the factory kits short again"
+gone 'Fifteen ship under' "the guide counts the factory kits short again"
 gone 'that they are all CC0' "the guide says every factory kit sample is CC0, including the self-authored Oddity"
 # The README carries the same roster: keep its retired three-kit claims and all-CC0 sentence out.
 for retired in 'three ship in the binary' 'Three ship under `FACTORY`' 'where every sample came from (all CC0)'; do
   ! grep -qF -- "$retired" ../../README.md || { echo "README still says: $retired"; exit 1; }
 done
-for fact in 'Fifteen ship under `FACTORY`' 'where every fetched sample came from' 'self-authored synthesis'; do
+for fact in 'Sixteen ship under `FACTORY`' 'where every fetched sample came from' 'self-authored synthesis'; do
   grep -qF -- "$fact" ../../README.md || { echo "README never says: $fact"; exit 1; }
 done
 

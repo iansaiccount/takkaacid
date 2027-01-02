@@ -25,11 +25,11 @@ live keys feed them exactly as the 303's do ([`25-the-effects`](25-the-effects.m
 
 ## The patch box
 
-The seven factory banks hold 112 patches across them, plus `Your Patches` when you have any, and the name of the one playing is
+The eight factory banks hold 128 patches across them, plus `Your Patches` when you have any, and the name of the one playing is
 printed on the heading button in the top row of the `DEVICE` box. Click it and the shared `PATCH` card opens on the playing
 patch's bank — exactly as an effect's heading opens its picker ([`25-the-effects`](25-the-effects.md) is that card). The title
 row holds the **`BANK:` selector**, the **headphone button** and the **`NEW PATCH FROM A SAMPLE`** import key. The bank selector
-lists `TakkaSampler`, `Acoustic`, `Electronic`, `Vocal`, `Orchestral`, `Percussion`, `Crazy`, and `Your Patches` when you have
+lists `TakkaSampler`, `Acoustic`, `Electronic`, `Vocal`, `Orchestral`, `Percussion`, `Crazy`, `Forro`, and `Your Patches` when you have
 patches; each factory bank has sixteen patches, and `TakkaSampler` is the original sixteen with `SAMPLER INIT` first.
 
 Below the title row is the shared **`search` filter field**: typing narrows the selected bank's voice rows and the bank-menu
@@ -263,9 +263,10 @@ The shipped templates do not map the amp-envelope dials, `STRETCH`, the LFO cont
 | `GLASS BELL` | a struck wine glass: the brightest patch in the box |
 | `GLASS WASH` | a wine glass rubbed into a sustained ring, looped — the patch a `CUTOFF` LFO is for |
 
-### The six new banks
+### The seven new banks
 
-Each of the other six factory banks also holds sixteen patches, built over the same CC0 pool:
+Each of the other seven factory banks also holds sixteen patches — six built over the same CC0 pool and `Forro` over its
+self-authored forró recordings:
 
 | Bank | What its sixteen are |
 |---|---|
@@ -275,6 +276,7 @@ Each of the other six factory banks also holds sixteen patches, built over the s
 | `Orchestral` | strings full and pizzicato, solo violin, cello and cello pizzicato, contrabass, brass, flute, oboe, clarinet, bassoon, timpani and orchestral harp |
 | `Percussion` | mallets, hand drums, unpitched percussion one-shots, gong and `ACOUSTIC KIT` |
 | `Crazy` | glitch robot, train whistle, brick scrape, computer voices, siren, flexatone, bubbles, zap, alien, vinyl, bowed glass, didgeridoo, ocean drum, bowed cymbal and sci-fi sweep |
+| `Forro` | dry-tuned accordion (`SANFONA`, `SANFONA WARM`, `SANFONA BASS`), rabeca (`RABECA`, `RABECA SOFT`), nylon guitar (`VIOLAO`, `VIOLAO DARK`), `CAVAQUINHO`, acoustic bass (`BAIXO`, `BAIXO DEEP`), forró percussion (`TRIANGULO`, `ZABUMBA`, `ZABUMBA STICK`, `PANDEIRO`), `FLAUTA` and `CORO` |
 
 Every patch maps zones across the whole keyboard. Most are **multisamples**: `GRAND PIANO` puts a low piano recording below
 middle C and a higher one above it, so each note plays a recording near its own pitch rather than stretching one file. Some are
@@ -285,10 +287,13 @@ they play at recorded speed.
 
 ## Where the sounds come from
 
-Every recording is **CC0** and ships inside the binary: 140 recordings from seven CC0 collections — Sonic Pi's sample set, the
+Most recordings are **CC0** and ship inside the binary: 140 recordings from seven CC0 collections — Sonic Pi's sample set, the
 Versilian Community Sample Library (VCSL), VSCO-2-CE, Meta Open Sound instruments, FreePats, Producer Space and Karoryfer 272
-Merry Orks. Each patch maps one to four of them onto the keyboard, and the factory banks reuse recordings freely where a
-different tone launch or zone layout makes another patch.
+Merry Orks. The `Forro` bank also plays 10 self-authored forró synthesis recordings — `sanfona-low`, `sanfona-high`,
+`rabeca-low`, `rabeca-high`, `cavaquinho-mid`, `baixo-pizz`, `triangle-open`, `zabumba-low`, `zabumba-stick` and
+`pandeiro-open` — 150 recordings in all, original synthesis generated deterministically by `src/forro_kit.rs` and
+`src/forro_samples.rs` rather than fetched from any collection. Each patch maps one to four of them onto the keyboard, and the
+factory banks reuse recordings freely where a different tone launch or zone layout makes another patch.
 
 Each recording's root — the note it was played at — is *measured* from the file rather than read off its name, because the libraries
 number their octaves differently and a glass is a little off equal temperament. A root a semitone out is a machine that is out of
@@ -297,6 +302,8 @@ unpitched one-shot has no repeat to check: its root is only the key where it pla
 
 `rust/crates/acid-app/kits/CREDITS.md` in the repository names every file, the recording it is, its root, source page and licence,
 and `refresh.py` beside it is the script that fetched, shaped and wrote that page — so a credit and the bytes cannot disagree.
+The `forro` kit and the ten forró pool recordings are original synthesis written in this repository rather than fetched
+recordings, and that page records them as such.
 Nothing here is merely "royalty-free": a bundled sample is redistributed inside the app, which is a different right. One-shot
 recordings are shaped to start and end at silence — a 1 ms fade in and a 120 ms fade out, or a trim at natural silence — while
 looped recordings are cut zero-crossing to zero-crossing and blended at the wrap; sample voices also hold a 2 ms de-click floor
@@ -304,7 +311,7 @@ even when `ATTACK` and `RELEASE` are at zero, so a hard attack cannot step off a
 
 ## Your own samples
 
-The seven factory banks are the box it arrives with. `NEW PATCH FROM A SAMPLE` on the patch card puts your own recordings in it: each
+The eight factory banks are the box it arrives with. `NEW PATCH FROM A SAMPLE` on the patch card puts your own recordings in it: each
 import becomes a patch named after the file, and an import onto one of yours adds another note to the same patch — a
 multisample, so a piano you recorded at three octaves plays in tune across the keyboard instead of stretching one file.
 A factory patch itself cannot take a zone: the factory banks are part of the app, though the pencil can copy one into `Your Patches`

@@ -39,9 +39,9 @@ fn the_user_bank_is_listed_only_when_the_player_has_patches() {
 }
 
 #[test]
-fn the_seven_factory_banks_are_in_order_with_sixteen_patches_each() {
+fn the_eight_factory_banks_are_in_order_with_sixteen_patches_each() {
     let listed = banks(&[]);
-    assert_eq!(listed.len(), 7, "the seven factory banks and no user bank");
+    assert_eq!(listed.len(), 8, "the eight factory banks and no user bank");
     let keys: Vec<&str> = BANKS.iter().map(|bank| bank.key).collect();
     assert_eq!(
         keys,
@@ -53,6 +53,7 @@ fn the_seven_factory_banks_are_in_order_with_sixteen_patches_each() {
             "orchestral",
             "percussion",
             "crazy",
+            "forro",
         ]
     );
     let titles: Vec<&str> = BANKS.iter().map(|bank| bank.title).collect();
@@ -66,6 +67,7 @@ fn the_seven_factory_banks_are_in_order_with_sixteen_patches_each() {
             "Orchestral",
             "Percussion",
             "Crazy",
+            "Forro",
         ]
     );
     let listed_keys: Vec<&str> = listed.iter().map(|bank| bank.key.as_str()).collect();
@@ -81,7 +83,16 @@ fn the_seven_factory_banks_are_in_order_with_sixteen_patches_each() {
             patch.name
         );
     }
-    assert_eq!(names.len(), 112, "seven banks of sixteen patches");
+    assert_eq!(names.len(), 128, "eight banks of sixteen patches");
+}
+
+#[test]
+fn the_forro_bank_resolves_every_patch() {
+    assert_eq!(bank_of("SANFONA"), Some("forro"));
+    for patch in &acid_app::sampler_banks::forro::PATCHES {
+        assert_eq!(bank_of(patch.name), Some("forro"), "{}", patch.name);
+        assert!(sampler_patches::named(patch.name, 48_000.0).is_some());
+    }
 }
 
 #[test]

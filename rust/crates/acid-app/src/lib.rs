@@ -21,6 +21,8 @@ pub mod drum_dial;
 pub mod effects;
 pub mod fm_banks;
 pub mod fm_patches;
+pub mod forro_kit;
+pub mod forro_samples;
 pub mod junior_banks;
 pub mod junior_knobs;
 pub mod junior_patches;

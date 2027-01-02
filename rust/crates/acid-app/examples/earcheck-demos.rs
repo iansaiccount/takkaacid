@@ -5,7 +5,7 @@
 //! ```text
 //! cargo run --release -p acid-app --example earcheck-demos
 //! ```
-//! All sixteen demos are full-rack arranged songs, so each writes its whole arrangement as `<demo>-song.wav`, 16-bit mono
+//! All seventeen demos are full-rack arranged songs, so each writes its whole arrangement as `<demo>-song.wav`, 16-bit mono
 //! PCM at 48 kHz, one bar per timeline bar at the demo's own tempo, and prints each bar's RMS and peak.
 //!
 //! What you hear and what the suite asserts come from the same render path (`demo_render`), which `tests/demo_levels.rs`

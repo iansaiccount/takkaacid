@@ -1,8 +1,8 @@
 # The factory kits' and sampler pool's samples
 
-Every fetched WAV in this folder is **CC0 (public domain dedication)**. Nothing here is merely "royalty-free": a bundled sample is redistributed inside the app, which is a different right, so nothing goes in this folder that does not say CC0 in its own source's words. The `oddity` kit is the exception: it is original synthesis written in this repository, not a recording from any collection.
+Every fetched WAV in this folder is **CC0 (public domain dedication)**. Nothing here is merely "royalty-free": a bundled sample is redistributed inside the app, which is a different right, so nothing goes in this folder that does not say CC0 in its own source's words. The `oddity` and `forro` kits and the ten self-authored forró pool recordings (`sanfona-low`, `sanfona-high`, `rabeca-low`, `rabeca-high`, `cavaquinho-mid`, `baixo-pizz`, `triangle-open`, `zabumba-low`, `zabumba-stick`, `pandeiro-open`) are the exception: they are original synthesis written in this repository, not recordings from any collection.
 
-`refresh.py` beside this page fetched every recording, shaped it, and generated this page from the same table — so a credit and the bytes beside it cannot disagree.
+`refresh.py` beside this page fetched every third-party recording and shaped it (the self-authored recordings are rendered by the Rust examples named below), and generated this page from the same table — so a credit and the bytes beside it cannot disagree.
 
 ## Collections
 
@@ -432,9 +432,32 @@ A self-authored original synthesis kit: sixteen voices synthesised deterministic
 | `oddity/CLV.wav` | CLV | self-authored original synthesis synthesised by rust/crates/acid-app/src/oddity_kit.rs and written by rust/crates/acid-app/examples/oddity_kit.rs |
 | `oddity/SHK.wav` | SHK | self-authored original synthesis synthesised by rust/crates/acid-app/src/oddity_kit.rs and written by rust/crates/acid-app/examples/oddity_kit.rs |
 
+## `forro`
+
+A self-authored original forró percussion kit: sixteen voices synthesised deterministically by `rust/crates/acid-app/src/forro_kit.rs` from our own Rust oscillators, filters, envelopes and fixed-seed noise (zabumba mallet, bacalhau, triangle, agogô, pandeiro, palmas, woodblock, ganzá and zabumba rim) and written to WAV by `rust/crates/acid-app/examples/forro_samples.rs`. No external recording is used and no third-party sample or licence applies.
+
+| file | voice | provenance |
+| --- | --- | --- |
+| `forro/KICK.wav` | KICK | self-authored original synthesis synthesised by rust/crates/acid-app/src/forro_kit.rs and written by rust/crates/acid-app/examples/forro_samples.rs |
+| `forro/SNR.wav` | SNR | self-authored original synthesis synthesised by rust/crates/acid-app/src/forro_kit.rs and written by rust/crates/acid-app/examples/forro_samples.rs |
+| `forro/RIM.wav` | RIM | self-authored original synthesis synthesised by rust/crates/acid-app/src/forro_kit.rs and written by rust/crates/acid-app/examples/forro_samples.rs |
+| `forro/CLAP.wav` | CLAP | self-authored original synthesis synthesised by rust/crates/acid-app/src/forro_kit.rs and written by rust/crates/acid-app/examples/forro_samples.rs |
+| `forro/CHH.wav` | CHH | self-authored original synthesis synthesised by rust/crates/acid-app/src/forro_kit.rs and written by rust/crates/acid-app/examples/forro_samples.rs |
+| `forro/OHH.wav` | OHH | self-authored original synthesis synthesised by rust/crates/acid-app/src/forro_kit.rs and written by rust/crates/acid-app/examples/forro_samples.rs |
+| `forro/LOT.wav` | LOT | self-authored original synthesis synthesised by rust/crates/acid-app/src/forro_kit.rs and written by rust/crates/acid-app/examples/forro_samples.rs |
+| `forro/MID.wav` | MID | self-authored original synthesis synthesised by rust/crates/acid-app/src/forro_kit.rs and written by rust/crates/acid-app/examples/forro_samples.rs |
+| `forro/HTOM.wav` | HTOM | self-authored original synthesis synthesised by rust/crates/acid-app/src/forro_kit.rs and written by rust/crates/acid-app/examples/forro_samples.rs |
+| `forro/CRS.wav` | CRS | self-authored original synthesis synthesised by rust/crates/acid-app/src/forro_kit.rs and written by rust/crates/acid-app/examples/forro_samples.rs |
+| `forro/RDE.wav` | RDE | self-authored original synthesis synthesised by rust/crates/acid-app/src/forro_kit.rs and written by rust/crates/acid-app/examples/forro_samples.rs |
+| `forro/CWB.wav` | CWB | self-authored original synthesis synthesised by rust/crates/acid-app/src/forro_kit.rs and written by rust/crates/acid-app/examples/forro_samples.rs |
+| `forro/LCO.wav` | LCO | self-authored original synthesis synthesised by rust/crates/acid-app/src/forro_kit.rs and written by rust/crates/acid-app/examples/forro_samples.rs |
+| `forro/HCO.wav` | HCO | self-authored original synthesis synthesised by rust/crates/acid-app/src/forro_kit.rs and written by rust/crates/acid-app/examples/forro_samples.rs |
+| `forro/CLV.wav` | CLV | self-authored original synthesis synthesised by rust/crates/acid-app/src/forro_kit.rs and written by rust/crates/acid-app/examples/forro_samples.rs |
+| `forro/SHK.wav` | SHK | self-authored original synthesis synthesised by rust/crates/acid-app/src/forro_kit.rs and written by rust/crates/acid-app/examples/forro_samples.rs |
+
 ## The sampler's pool
 
-The sampler is a pitched machine: each file is one note of one instrument, and a patch maps several of them across the keyboard. 68 instruments and 140 recordings — `organ`, `strings`, `flute`, `marimba`, `rhodes`, `koto`, `bass`, `glass`, `piano`, `upright`, `nylon`, `steel`, `harp`, `harpsichord`, `harmonica`, `ocarina`, `sax`, `ukulele`, `hang`, `clavisynth`, `synth`, `acid`, `square`, `choir`, `bell`, `fifths`, `kit`, `vox`, `violin`, `contrabass`, `trumpet`, `horn`, `trombone`, `tuba`, `oboe`, `clarinet`, `bassoon`, `timpani`, `vibraphone`, `xylophone`, `glockenspiel`, `kalimba`, `tabla`, `darbuka`, `bongos`, `congas`, `woodblock`, `claves`, `anvil`, `brake`, `gong`, `shaker`, `acoustic`, `glitch`, `train`, `brick`, `access`, `siren`, `flexatone`, `bubbles`, `zap`, `alien`, `vinyl`, `didgeridoo`, `ocean`, `bowed`, `scifi`, `robot` — and every pool name begins with its own instrument prefix.
+The sampler is a pitched machine: each file is one note of one instrument, and a patch maps several of them across the keyboard. 75 instruments and 150 recordings — `organ`, `strings`, `flute`, `marimba`, `rhodes`, `koto`, `bass`, `glass`, `piano`, `upright`, `nylon`, `steel`, `harp`, `harpsichord`, `harmonica`, `ocarina`, `sax`, `ukulele`, `hang`, `clavisynth`, `synth`, `acid`, `square`, `choir`, `bell`, `fifths`, `kit`, `vox`, `violin`, `contrabass`, `trumpet`, `horn`, `trombone`, `tuba`, `oboe`, `clarinet`, `bassoon`, `timpani`, `vibraphone`, `xylophone`, `glockenspiel`, `kalimba`, `tabla`, `darbuka`, `bongos`, `congas`, `woodblock`, `claves`, `anvil`, `brake`, `gong`, `shaker`, `acoustic`, `glitch`, `train`, `brick`, `access`, `siren`, `flexatone`, `bubbles`, `zap`, `alien`, `vinyl`, `didgeridoo`, `ocean`, `bowed`, `scifi`, `robot`, `sanfona`, `rabeca`, `cavaquinho`, `baixo`, `triangle`, `zabumba`, `pandeiro` — and every pool name begins with its own instrument prefix. The ten `sanfona`, `rabeca`, `cavaquinho`, `baixo`, `triangle`, `zabumba` and `pandeiro` recordings are self-authored original synthesis from `rust/crates/acid-app/src/forro_samples.rs`, written by `rust/crates/acid-app/examples/forro_samples.rs`; no external recording is used and no third-party licence applies to them.
 
 **A recording's root is measured from the file, not read off its name.** The libraries number their octaves differently — a VCSL `C4` is a piano's `C5` — and a wine glass sits 20 cents off equal temperament. A zone whose root is a semitone out is a machine out of tune in every key it answers, so `refresh.py` writes each root from a measurement of the recording and refuses one that does not repeat there, and the app's own tests refuse the same. An unpitched one-shot has no repeat to check: its root is only the key where it plays at natural speed.
 
@@ -580,6 +603,16 @@ The sampler is a pitched machine: each file is one note of one instrument, and a
 | `samples/bowed-cymbal.wav` | `bowed-cymbal` | bowed suspended cymbal, sustained | C#5 (554.37 Hz) | 2.00 s | yes | yes | <https://raw.githubusercontent.com/sgossner/VSCO-2-CE/master/Percussion/susCymb1-bow-1.wav> | CC0 (VSCO-2-CE — Versilian Community Sample Library) |
 | `samples/scifi-sweep.wav` | `scifi-sweep` | sci-fi sweep pad, sustained | C4 (261.63 Hz) | 3.00 s | yes | yes | <https://raw.githubusercontent.com/freepats/sweep-pad/main/samples/C4.flac> | CC0 (FreePats) |
 | `samples/robot-speak.wav` | `robot-speak` | computer voice phrase, unpitched | C4 (261.63 Hz) | 1.18 s | no | no | <https://archive.org/download/producer-space-cc0-sample-library/Producer%20Space/Packs/Computer%20World/CW%20-%20Please%20Try%20Again.wav> | CC0 (Producer Space) |
+| `samples/sanfona-low.wav` | `sanfona-low` | accordion, dry-tuned 8'+4' reeds, low register | A3 (220.00 Hz) | 1.20 s | yes | yes | self-authored original synthesis synthesised by rust/crates/acid-app/src/forro_samples.rs and written by rust/crates/acid-app/examples/forro_samples.rs | self-authored (no third-party licence) |
+| `samples/sanfona-high.wav` | `sanfona-high` | accordion, dry-tuned 8'+4' reeds, high register | A5 (880.00 Hz) | 1.20 s | yes | yes | self-authored original synthesis synthesised by rust/crates/acid-app/src/forro_samples.rs and written by rust/crates/acid-app/examples/forro_samples.rs | self-authored (no third-party licence) |
+| `samples/rabeca-low.wav` | `rabeca-low` | rabeca, nasal bowed folk fiddle, low register | A3 (220.00 Hz) | 1.20 s | yes | yes | self-authored original synthesis synthesised by rust/crates/acid-app/src/forro_samples.rs and written by rust/crates/acid-app/examples/forro_samples.rs | self-authored (no third-party licence) |
+| `samples/rabeca-high.wav` | `rabeca-high` | rabeca, nasal bowed folk fiddle, high register | A5 (880.00 Hz) | 1.20 s | yes | yes | self-authored original synthesis synthesised by rust/crates/acid-app/src/forro_samples.rs and written by rust/crates/acid-app/examples/forro_samples.rs | self-authored (no third-party licence) |
+| `samples/cavaquinho-mid.wav` | `cavaquinho-mid` | cavaquinho, bright steel pluck, middle register | C5 (523.25 Hz) | 0.90 s | no | yes | self-authored original synthesis synthesised by rust/crates/acid-app/src/forro_samples.rs and written by rust/crates/acid-app/examples/forro_samples.rs | self-authored (no third-party licence) |
+| `samples/baixo-pizz.wav` | `baixo-pizz` | plucked acoustic bass, low register | D2 (73.42 Hz) | 1.30 s | no | yes | self-authored original synthesis synthesised by rust/crates/acid-app/src/forro_samples.rs and written by rust/crates/acid-app/examples/forro_samples.rs | self-authored (no third-party licence) |
+| `samples/triangle-open.wav` | `triangle-open` | forró triangle, struck open, unpitched | C6 (1046.50 Hz) | 0.50 s | no | no | self-authored original synthesis synthesised by rust/crates/acid-app/src/forro_samples.rs and written by rust/crates/acid-app/examples/forro_samples.rs | self-authored (no third-party licence) |
+| `samples/zabumba-low.wav` | `zabumba-low` | open zabumba mallet, unpitched | C2 (65.41 Hz) | 0.45 s | no | no | self-authored original synthesis synthesised by rust/crates/acid-app/src/forro_samples.rs and written by rust/crates/acid-app/examples/forro_samples.rs | self-authored (no third-party licence) |
+| `samples/zabumba-stick.wav` | `zabumba-stick` | bacalhau stick and buzz, unpitched | C4 (261.63 Hz) | 0.22 s | no | no | self-authored original synthesis synthesised by rust/crates/acid-app/src/forro_samples.rs and written by rust/crates/acid-app/examples/forro_samples.rs | self-authored (no third-party licence) |
+| `samples/pandeiro-open.wav` | `pandeiro-open` | open pandeiro jingle and head, unpitched | C5 (523.25 Hz) | 0.35 s | no | no | self-authored original synthesis synthesised by rust/crates/acid-app/src/forro_samples.rs and written by rust/crates/acid-app/examples/forro_samples.rs | self-authored (no third-party licence) |
 
 ## What was done to them
 

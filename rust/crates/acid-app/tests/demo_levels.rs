@@ -2730,3 +2730,179 @@ fn a_full_song_with_a_chopper_renders_its_factory_break_audibly() {
         "a CHOPPER song with a factory break is audible"
     );
 }
+
+#[test]
+fn xote_da_lua_loads_as_a_seven_machine_forro_song() {
+    let demo = demo::songs()
+        .into_iter()
+        .nth(16)
+        .expect("Xote da Lua is the seventeenth demo");
+    assert_eq!(demo.name, "Xote da Lua");
+    assert!(
+        !demo.state.arrangement.tracks.is_empty(),
+        "Xote da Lua is a full song"
+    );
+
+    let mut rack = Rack::from_saved(&persist::SavedState::default());
+    demo.load_into(&mut rack);
+
+    assert_eq!(rack.tempo_bpm(), 92.0);
+    assert_eq!(
+        rack.song_runtime().source(),
+        PlaybackSource::Song,
+        "loading the full-song demo selects the timeline source"
+    );
+    let kinds: Vec<DeviceKind> = rack.devices().iter().map(|device| device.kind()).collect();
+    assert_eq!(
+        kinds,
+        vec![
+            DeviceKind::Drums,
+            DeviceKind::PolySampler,
+            DeviceKind::PolySampler,
+            DeviceKind::PolySampler,
+            DeviceKind::PolySampler,
+            DeviceKind::PolySampler,
+            DeviceKind::PolySampler,
+        ],
+        "the whole seven-machine rack came back"
+    );
+    let names: Vec<&str> = rack
+        .devices()
+        .iter()
+        .map(|device| device.name.as_str())
+        .collect();
+    assert_eq!(
+        names,
+        vec![
+            "FORRO TRIO",
+            "BAIXO",
+            "VIOLAO",
+            "VIOLINO",
+            "SANFONA",
+            "CORO",
+            "CAVAQUINHO",
+        ]
+    );
+    assert_eq!(
+        persist::wanted_kits(&demo.state),
+        vec![(0, "Forro".to_string())],
+        "the Drums device asks for its Forro kit on load"
+    );
+    let patches = [
+        (1usize, "BAIXO", "forro"),
+        (2, "VIOLAO", "forro"),
+        (3, "SOLO VIOLIN", "orchestral"),
+        (4, "SANFONA", "forro"),
+        (5, "CORO", "forro"),
+        (6, "CAVAQUINHO", "forro"),
+    ];
+    for (device, expected, bank) in patches {
+        assert_eq!(
+            rack.devices()[device].state.want_patch().as_deref(),
+            Some(expected),
+            "device {device} sampler patch came back"
+        );
+        assert_eq!(
+            acid_app::sampler_banks::bank_of(expected),
+            Some(bank),
+            "device {device} patch lives in its factory bank"
+        );
+    }
+    assert_eq!(
+        rack.arrangement().tracks.len(),
+        7,
+        "seven timeline lanes came back"
+    );
+    assert_eq!(rack.arrangement().end_bar(), 80);
+    assert!(
+        !rack.arrangement().rack_automation.is_empty(),
+        "rack automation came back"
+    );
+    assert!(
+        rack.arrangement()
+            .tracks
+            .iter()
+            .all(|track| !track.automation.is_empty()),
+        "every device lane keeps its automation"
+    );
+    for (device, what) in [
+        (0usize, "the drums clip envelope"),
+        (1, "the bass clip envelope"),
+        (2, "the guitar clip envelope"),
+        (3, "the violin clip envelope"),
+        (4, "the sanfona clip envelope"),
+        (5, "the choir clip envelope"),
+        (6, "the cavaquinho clip envelope"),
+    ] {
+        assert!(
+            !rack.devices()[device].clip_envelopes(8).is_empty(),
+            "{what} came back"
+        );
+    }
+}
+
+#[test]
+fn xote_da_lua_renders_full_length_audible_bars_without_clipping() {
+    let demo = demo::songs()
+        .into_iter()
+        .nth(16)
+        .expect("Xote da Lua is the seventeenth demo");
+    assert_eq!(demo.name, "Xote da Lua");
+    assert!(
+        !demo.state.arrangement.tracks.is_empty(),
+        "Xote da Lua is an arranged song"
+    );
+    let bars = demo.state.arrangement.end_bar() as usize;
+    assert_eq!(bars, 80, "Xote da Lua is an 80-bar song");
+    let rendered = demo_render::render_song(&demo);
+
+    assert!(
+        (rendered.seconds() - 208.7).abs() < 1.0,
+        "Xote da Lua renders {:.1} s, not about 3:29",
+        rendered.seconds()
+    );
+    assert_eq!(rendered.per_pattern.len(), 80);
+    assert_eq!(
+        rendered.samples.len(),
+        demo_render::bar_samples(demo.state.bpm) * 80,
+        "one whole bar per arrangement bar at the song's tempo"
+    );
+    assert!(
+        rendered.samples.iter().all(|sample| sample.is_finite()),
+        "the arranged take must not hold NaN or infinity"
+    );
+    let peak = acid_core::analysis::peak(&rendered.samples);
+    assert!(
+        peak < acid_core::limiter::CEILING,
+        "the arranged take peaks at {peak:.3}, above the master limiter ceiling {:.3}",
+        acid_core::limiter::CEILING
+    );
+
+    let mut occupied = 0;
+    for bar in 0..bars {
+        let has_placement = demo.state.arrangement.tracks.iter().any(|track| {
+            track.placements.iter().any(|placement| {
+                placement.start_bar as usize <= bar && bar < placement.end_bar() as usize
+            })
+        });
+        let levels = &rendered.per_pattern[bar];
+        if has_placement {
+            occupied += 1;
+            assert!(
+                levels.rms > demo_render::AUDIBLE_RMS && levels.peak < acid_core::limiter::CEILING,
+                "bar {} of Xote da Lua is silent or at the limiter ceiling (rms {:.5}, peak {:.3})",
+                bar + 1,
+                levels.rms,
+                levels.peak
+            );
+        }
+    }
+    assert_eq!(
+        occupied, 80,
+        "Xote da Lua's form places a clip in every bar"
+    );
+    assert!(
+        acid_core::analysis::rms(&rendered.samples) > demo_render::AUDIBLE_RMS,
+        "the arranged take is not silent"
+    );
+}

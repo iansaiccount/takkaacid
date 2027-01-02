@@ -17,7 +17,7 @@ Everything about the sound is the sampler's: the six tone dials, the one row of 
 card (including the two-column sample browser behind `NEW PATCH FROM A SAMPLE` and the patch card's headphone audition button;
 the `PATCH` card is the same shared bank card as the sampler's, with its `BANK:` selector, `search` filter row, `PREV`/`NEXT`
 paging and `CLOSE`, the same bank list — `TakkaSampler`, `Acoustic`, `Electronic`, `Vocal`, `Orchestral`, `Percussion`,
-`Crazy` and `Your Patches` when you have patches — the pencil on every row and the `NEW PATCH FROM A SAMPLE` import key), the performance row, the
+`Crazy`, `Forro` and `Your Patches` when you have patches — the pencil on every row and the `NEW PATCH FROM A SAMPLE` import key), the performance row, the
 mixer strip, the effects and the device card all work identically. Its `RANDOM` box carries its
 own per-device `DENSITY` and `SCALE` (launching on `50%` and `CHROM`), a `KEY` toggle at the bottom-left of the heading
 column and a `MONO`/`POLY` mode key immediately right of `KEY`: `POLY` (unlit, the default) writes chord progressions and
