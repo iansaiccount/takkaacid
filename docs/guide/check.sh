@@ -36,11 +36,11 @@ done
 #    the drum banks each demo's Drums device carries)
 # Every negative guard reads the book with its line breaks flattened to spaces, because a sentence a page wraps is still the
 # sentence it was: page 12 once printed `NAMES AND EXTRA DEVICES ARE NOT` and then `SAVED YET`, and a line-based guard for that
-# phrase stayed green while the app had stopped printing it. `gone` is the one negative guard; `gone_re` is the same for a
-# pattern.
+# phrase stayed green while the app had stopped printing it. Runs of spaces (wrapped bullet indentation) collapse to one.
+# `gone` is the one negative guard; `gone_re` is the same for a pattern.
 flat="$(mktemp)"
 trap 'rm -f "$flat"' EXIT
-cat src/*.md | tr '\n' ' ' >"$flat"
+cat src/*.md | tr '\n' ' ' | tr -s ' ' >"$flat"
 gone() { ! grep -qF -- "$1" "$flat" || { echo "$2"; exit 1; }; }
 gone_re() { ! grep -qE -- "$1" "$flat" || { echo "$2"; exit 1; }; }
 
@@ -1902,25 +1902,14 @@ for fact in \
   grep -qF -- "$fact" src/04-the-face.md || { echo "page 04 lost the MIDI activity lamp fact: $fact"; exit 1; }
 done
 for fact in \
-  'a round MIDI activity lamp' \
-  'a status indicator, not a button' \
-  'lighting for about 150 ms whenever that device receives' \
-  'a note delivered to it, or a mapped controller or button note addressed to it' \
-  'staying dark otherwise' \
-  'transport playing, MIDI clock and transport bytes, internal edits and computer-keyboard or automation activity do not light' \
-  'it'; do
-  grep -qF -- "$fact" src/18-a-rack-of-devices.md || { echo "page 18 lost the MIDI activity lamp fact: $fact"; exit 1; }
+  'a status indicator, not a button — lighting for about 150 ms whenever that device receives external MIDI (a note delivered to it, or a mapped controller or button note addressed to it) and staying dark otherwise;' \
+  'transport playing, MIDI clock and transport bytes, internal edits and computer-keyboard or automation activity do not light it;'; do
+  grep -qF -- "$fact" "$flat" || { echo "the guide lost the MIDI activity lamp sentence: $fact"; exit 1; }
 done
 for fact in \
-  'round **MIDI activity' \
-  'status indicator, not a button' \
-  'lights for' \
-  'about 150 ms whenever that device receives external MIDI' \
-  'notes delivered to it, or a mapped controller or button note' \
-  'addressed to it' \
-  'stays dark otherwise' \
-  'computer-keyboard or automation activity do not light it'; do
-  grep -qF -- "$fact" src/20-reference.md || { echo "page 20 lost the MIDI activity lamp fact: $fact"; exit 1; }
+  'The lamp is a status indicator, not a button: it lights for about 150 ms whenever that device receives external MIDI — notes delivered to it, or a mapped controller or button note addressed to it — and stays dark otherwise;' \
+  'transport playing, MIDI clock and transport bytes, internal edits and computer-keyboard or automation activity do not light it.'; do
+  grep -qF -- "$fact" "$flat" || { echo "the guide lost the MIDI activity lamp sentence: $fact"; exit 1; }
 done
 for fact in \
   'a round MIDI activity' \

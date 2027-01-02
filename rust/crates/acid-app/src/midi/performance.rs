@@ -4898,6 +4898,20 @@ mod tests {
                         index: 0,
                     },
                 ),
+                bind_cc(
+                    15,
+                    PerformanceTarget::EffectOn {
+                        scope: EffectScope::TrackEq {
+                            device: DeviceScope::Device(bus.numbers[1]),
+                        },
+                    },
+                ),
+                bind_cc(
+                    16,
+                    PerformanceTarget::EffectOn {
+                        scope: EffectScope::GlobalEq,
+                    },
+                ),
             ],
         });
 
@@ -4919,6 +4933,41 @@ mod tests {
         perf.set_effect_focus(EffectFocus::GlobalFx0);
         assert!(apply(&perf, &bus, "p", cc(0, 14, 0)));
         assert_eq!(activity(&bus), vec![1, 1], "a global focus marks nobody");
+
+        // An explicit track EQ targets its device; the rack's EQ marks nobody.
+        assert!(apply(&perf, &bus, "p", cc(0, 15, 0)));
+        assert!(apply(&perf, &bus, "p", cc(0, 16, 0)));
+        assert_eq!(
+            activity(&bus),
+            vec![1, 2],
+            "a track EQ marks its device while the global EQ marks nobody"
+        );
+    }
+
+    #[test]
+    fn a_binding_rejected_by_the_route_gate_marks_nobody() {
+        let mut bus = bus_with(2);
+        bus.routes[1].channel = crate::midi::route::Channel::One(4);
+        let perf = PerformanceState::new();
+        perf.set_focus_device(bus.numbers[0]);
+        perf.install(PerformanceMap {
+            template: None,
+            port_match: None,
+            note_focus: false,
+            bindings: vec![bind_cc(
+                7,
+                PerformanceTarget::Volume {
+                    device: DeviceScope::Device(bus.numbers[1]),
+                },
+            )],
+        });
+
+        assert!(!apply(&perf, &bus, "p", cc(0, 7, 127)));
+        assert_eq!(
+            activity(&bus),
+            vec![0, 0],
+            "a matched binding its device's route filter rejects marks nobody"
+        );
     }
 
     #[test]
