@@ -1,4 +1,4 @@
-//! The demo songs: all sixteen are full-rack arranged songs, built into the binary.
+//! The demo songs: all seventeen are full-rack arranged songs, built into the binary.
 //!
 //! This module is the facade: [`Demo`], [`songs`], [`seed`] and [`NEW_SONG`]. Each song is built in its own file
 //! `src/demo/<song>.rs`, and the pattern, chord, device, mix, effect, automation and form builders they share live in
@@ -32,6 +32,7 @@ mod slow_acid;
 mod stay;
 mod tabla_trance;
 mod velvet_soul;
+mod xote_da_lua;
 
 #[cfg(test)]
 mod contract_tests;
@@ -73,6 +74,7 @@ pub fn songs() -> Vec<Demo> {
         bristol_rain::song(),
         velvet_soul::song(),
         made_to_love::song(),
+        xote_da_lua::song(),
     ]
 }
 

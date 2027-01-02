@@ -59,11 +59,11 @@ third-party licensing obligations for them; `kits/CREDITS.md` records that prove
 
 | Bars | Section | Key | Grid | Harmony (one chord per bar) | What happens |
 |---|---|---|---|---|---|
-| 0–7 | Intro | B minor / D | `1/8` (half-time) | `Bm G D A | Bm G D A` | Warm moving intro: nylon guitar arpeggios, violin melody, wordless choir; **no drums, no bass, no accordion/cavaquinho**. |
+| 0–7 | Intro | B minor / D | `1/16`, half-time (even steps) | `Bm G D A | Bm G D A` | Warm moving intro: nylon guitar arpeggios, violin melody, wordless choir; **no drums, no bass, no accordion/cavaquinho**. |
 | 8–23 | Xote A (verse) | D major | `1/16` | `D Bm G A` ×4 | Zabumba, triangle, pandeiro and bass kick in; guitar comps; sanfona melody; cavaquinho offbeat stabs. Swung xote (`swing ~0.32`). |
 | 24–31 | Xote B (chorus) | D major | `1/16` | `D G Bm A | D G Bm A` | Full band, choir joins, brighter cavaquinho and triangle, sanfona melody, violin rest. |
 | 32–39 | Interlude / breque | D major | `1/16` | `D Bm G A | D Bm G A` | Sanfona comping then solo; bar 39 is a two-beat breque/stop (drums breque pattern, sparse harmony) before the bridge. |
-| 40–47 | Half-time bridge | E major | `1/8` (half-time) | `E C#m A B7 | E C#m A B7` | Key change up a tone; tempo feel halves. Guitar, violin, choir and soft half-time percussion; bass and accordion rest; bar 47 pickup rolls into baião. |
+| 40–47 | Half-time bridge | E major | `1/16`, half-time (even steps) | `E C#m A B7 | E C#m A B7` | Key change up a tone; tempo feel halves. Guitar, violin, choir and soft half-time percussion; bass and accordion rest; bar 47 pickup rolls into baião. |
 | 48–71 | Baião | E major | `1/16` straight | `E C#m A B7` ×6 | Key lift and tempo feel doubles; straight 16ths, baião zabumba (closed mallet on beat 1, open mallet before beat 2, bacalhau offbeats), driving triangle; sanfona melody; violin answers/solo; cavaquinho; choir responses in second half. |
 | 72–79 | Final xote / outro | D major | `1/16` swung | `D Bm G A | D G A D` | Key change back home; full band, sanfona hook, choir, cavaquinho; resolves on D at bar 79. |
 
@@ -74,16 +74,19 @@ third-party licensing obligations for them; `kits/CREDITS.md` records that prove
 - **Baião (straight, `1/16`):** mallet `LowTom` closed on 0 and 8, `Kick` open just before the second pulse (3 and
   11); bacalhau `Snare` on 2, 6, 10, 14; forró/baião variation adds open mallet on 7 and 15 and busy bacalhau;
   triangle 16th stream `OpenHat OpenHat ClosedHat OpenHat`; pandeiro.
-- **Half-time (`1/8`):** 8 steps per bar; soft triangle closed/open on even steps, light zabumba closed on 0/4 and
-  bacalhau on 2/6; bar 47 adds a pickup (bacalhau flurry, triangle/agogô, pandeiro).
+- **Half-time (even `1/16` steps):** written on `Grid::Sixteenth` with every strike on an even step
+  (`0, 2, 4, 6, 8, 10, 12, 14`) and longer note lengths, so the bar reads as eight pulses; soft triangle closed/open
+  on even steps, light zabumba closed on 0/8 and bacalhau on 4/12; bar 47 adds a pickup (bacalhau flurry,
+  triangle/agogô, pandeiro).
 - **The 1-2-3-pause feel** is built into the xote/baião grooves: the mallet's three accents per 2/4 half-bar
   (`0, 4, 6` in xote; 3+3+2 `0, 3, 6` in the xaxado/baião variation) followed by the last 16th rest/pickup before the
   next group; the breque bar and final hits leave the pause audible.
 - **Organic feel:** per-device `Swing` automation moves from `~0.32` (xote) to `~0.03` (baião) and back, `~0.26`
   in the half-time sections; hand-written 2-bar A/B groove variations, ghost hits (velocity 60), unquantised-feeling
   pattern placement, and varying velocities/accents across the banks. Note: `SavedState` has one master BPM; the two
-  tempo changes are real metric modulations through the `1/8` half-time intro/bridge ↔ `1/16` full-time groove grids
-  (the app has no song tempo-automation target, and this round adds no save-file feature).
+  tempo changes are real metric modulations through the half-time even-step intro/bridge ↔ full-time `1/16` groove
+  writing on the existing `Grid::Sixteenth` (the app has no song tempo-automation target, and this round adds no
+  save-file or grid feature).
 
 **Device rack (lane numbers 1–7, in order):**
 
@@ -99,17 +102,17 @@ third-party licensing obligations for them; `kits/CREDITS.md` records that prove
 
 **Per-device bank slot map (all 16 slots of each device must be placed; reuse across bars is allowed):**
 
-1. **Drums (`Forro` kit, 1/16 unless noted):**
+1. **Drums (`Forro` kit, 1/16; slots 5–6 half-time on even steps):**
    - 0 xote groove A, 1 xote groove B, 2 xote chorus groove, 3 xote fill/turnaround, 4 xote breque/stop,
-   - 5 half-time bridge groove (`1/8`), 6 half-time bridge pickup (`1/8`),
+   - 5 half-time bridge groove (even steps), 6 half-time bridge pickup (even steps),
    - 7 baião groove A, 8 baião groove B/forró variant, 9 baião forró dense, 10 baião fill, 11 baião peak (palmas/pandeiro/crash), 12 baião turnaround,
    - 13 final xote groove, 14 final xote fill, 15 final ending/crash.
    Placement: 8–15→0, 16–21→1, 22→3, 23–30→2, 31→3, 32–38→1, 39→4, 40–46→5, 47→6, 48–51→7, 52–55→8, 56–59→9, 60–63→10, 64–67→11, 68–71→12, 72–77→13, 78→14, 79→15.
 2. **Bass (`BAIXO`):** 0–3 xote D/Bm/G/A base; 4–7 xote chorus D/Bm/G/A variation; 8–11 baião E/C#m/A/B7 base; 12–15 baião E/C#m/A/B7 variation. Placement: 8–23 base by chord; 24–31 chorus variation by chord; 32–39 base by chord; 40–47 none; 48–59 baião base; 60–71 baião variation; 72–79 xote base by chord.
-3. **Violão:** 0–3 intro `1/8` Bm/G/D/A; 4–7 bridge `1/8` E/C#m/A/B7; 8–11 xote D/Bm/G/A; 12–15 baião E/C#m/A/B7. Placement by chord every bar in its sections (0–7 intro, 40–47 bridge, 8–39+72–79 xote, 48–71 baião).
-4. **Violin:** 0–7 intro `1/8` 8-bar melody (bars 0–7, one slot per bar); 8–11 bridge `1/8` E/C#m/A/B7 melody (bars 40–47, repeated twice); 12–15 baião `1/16` answering phrases (bars 64–71, one per chord, two cycles). Silent elsewhere.
+3. **Violão:** 0–3 intro half-time even-step Bm/G/D/A; 4–7 bridge half-time even-step E/C#m/A/B7; 8–11 xote D/Bm/G/A; 12–15 baião E/C#m/A/B7. Placement by chord every bar in its sections (0–7 intro, 40–47 bridge, 8–39+72–79 xote, 48–71 baião).
+4. **Violin:** 0–7 intro half-time even-step 8-bar melody (bars 0–7, one slot per bar); 8–11 bridge half-time even-step E/C#m/A/B7 melody (bars 40–47, repeated twice); 12–15 baião `1/16` answering phrases (bars 64–71, one per chord, two cycles). Silent elsewhere.
 5. **Sanfona:** 0–3 xote melody D/Bm/G/A; 4–7 xote chord comping D/Bm/G/A; 8–11 baião melody E/C#m/A/B7; 12–15 baião comping/countermelody E/C#m/A/B7. Placement: 8–23 melody; 24–31 melody; 32–35 comping; 36–39 melody; 48–59 melody; 60–67 comping (under violin answers); 68–71 melody; 72–79 melody. Silent intro/bridge.
-6. **Choir (`CORO`):** 0–3 intro `1/8` pads Bm/G/D/A (bars 0–7); 4–7 bridge `1/8` pads E/C#m/A/B7 (bars 40–47); 8–11 xote chorus pads D/Bm/G/A (bars 24–31); 12–15 baião response pads E/C#m/A/B7 (bars 64–71). Silent elsewhere.
+6. **Choir (`CORO`):** 0–3 intro half-time even-step pads Bm/G/D/A (bars 0–7); 4–7 bridge half-time even-step pads E/C#m/A/B7 (bars 40–47); 8–11 xote chorus pads D/Bm/G/A (bars 24–31); 12–15 baião response pads E/C#m/A/B7 (bars 64–71). Silent elsewhere.
 7. **Cavaquinho:** 0–3 xote verse stabs D/Bm/G/A; 4–7 xote chorus strums D/Bm/G/A; 8–11 baião stabs E/C#m/A/B7; 12–15 baião variation fills E/C#m/A/B7. Placement: 8–23 verse; 24–31 chorus; 32–39 chorus/verse; 48–63 baião stabs; 64–71 baião fills; 72–79 xote; silent intro/bridge.
 
 **Effects/mix:** rack `Reverb` slot 0 (size ~0.72, damp ~0.45, pre-delay ~0.08) and `Delay` slot 1 (synced 1/8, low
@@ -382,4 +385,35 @@ forro`, titles including `Forro`, 16 patches each, 128 globally unique names, ev
     `src/sampler_patches.rs`, `src/sampler_banks/forro.rs`, `src/sampler_banks.rs`, `src/ui/tips.rs`, `src/lib.rs`,
     `kits/CREDITS.md`, `tests/sampler_banks.rs`, this plan, and `plans/phase 79/00-phase-79.md` tracked. Commit: see
     `git log` (Task 2 commit on `forro-demo-song`). No Task 3/4 files touched.
-- Tasks 3–5 pending.
+- **Task 3 — Author the `Xote da Lua` demo song (done).** Ruling (supervisor, before writing): `Grid::Eighth` does
+  not exist in `acid_core::pattern::Grid` (only `Sixteenth`, `ThirtySecond`, `EighthTriplet`), and adding one would move
+  the save-file grid catalogue, the PATTERN GRID selector and every exhaustive `Grid` match — outside this plan's
+  non-goals. Option C was ruled: keep every pattern on `Grid::Sixteenth`, write the half-time intro (0–7) and bridge
+  (40–47) with strikes/notes only on even steps (0,2,4,6,8,10,12,14) and longer lengths, and update the plan wording
+  above accordingly.
+  - Created `rust/crates/acid-app/src/demo/xote_da_lua.rs`: `song()` returns `Demo { name: "Xote da Lua", ... }`, 92
+    BPM, 80 bars, seven devices in lane order (`FORRO TRIO` Drums/`Forro`; `BAIXO`, `VIOLAO`, `VIOLINO`/`SOLO VIOLIN`,
+    `SANFONA`, `CORO`, `CAVAQUINHO` PolySampler), all 16 distinct audible bank slots per device (drums slots 5–6
+    half-time on even steps; chord lanes state exact chord pitch classes; melodies stay in D/E major), linked
+    `ClipRef::Bank` placements covering all 80 bars with every slot used, rack Reverb slot 0 + Delay slot 1 synced
+    1/8 both Send, warm EQ (0.53/0.50/0.46), master 0.80, per-strip Compressor/Chorus inserts with reverb/delay sends
+    and a panned acoustic stage, lush `amp_env` on violin/sanfona/choir, one enabled Master lane (0.80..=0.92, range
+    0.12), rack reverb size/damp + delay FDBK/tone + rack EQ lanes, per-track Swing (0.03 baião..0.33 xote),
+    Pan/Send/GlobalSend/EffectKnob and PolySampler tone `Knob::Cutoff` lanes, and one clip envelope per device
+    at used bank slot 8 on `EffectKnob { knob: 1 }` (not shadowed by any song lane). Pure helper unit tests added
+    (six tests: shape/catalogues, 16 distinct audible patterns, arrangement/sections, bar-by-bar harmony, automation
+    and clip envelopes, effects on/fed).
+  - Updated `src/demo.rs` (`mod xote_da_lua;`, appended `songs()[16]`, docs sixteen→seventeen), `src/demo/contract_tests.rs`
+    (17 demos with `Xote da Lua` last, counts 16→17, functions renamed as appropriate; added `DeviceKind::PolySampler`
+    to the allowed tone-stage kinds for `Knob` song lanes and clip envelopes — PolySampler carries the six shared tone
+    knobs in `AutomationTarget::catalogue` and `tests/automation.rs`, and no earlier demo exercised it), and
+    `tests/demo_levels.rs` (`xote_da_lua_loads_as_a_seven_machine_forro_song`,
+    `xote_da_lua_renders_full_length_audible_bars_without_clipping`).
+  - Gates from `rust/`: `cargo nextest run --workspace` 3662 passed / 1 skipped (pre-existing),
+    `cargo clippy --workspace --all-targets -- -D warnings` clean, `cargo fmt --check` clean.
+  - Earcheck (`cargo run --release -p acid-app --example earcheck-demos`, `rust/earcheck/demos/xote-da-lua-song.wav`,
+    WAV git-ignored): 209.07 s, peak 0.490, rms 0.0478, brightness 0.286; all 80 bars audible (intro bars ~0.016–0.022
+    rms, xote/baião/final 0.043–0.064 rms, peaks 0.063–0.490), no silent bar and no ceiling hit; mix left unchanged.
+  - Files changed: `src/demo/xote_da_lua.rs` (new), `src/demo.rs`, `src/demo/contract_tests.rs`,
+    `tests/demo_levels.rs`, this plan. Commit: `feat(forro): add Xote da Lua demo song` on `forro-demo-song`.
+- Tasks 4–5 pending.

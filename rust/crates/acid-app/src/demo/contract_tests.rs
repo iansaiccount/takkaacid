@@ -1,4 +1,4 @@
-//! Cross-song contract tests for the sixteen demo songs.
+//! Cross-song contract tests for the seventeen demo songs.
 
 use super::test_support::*;
 use super::*;
@@ -13,9 +13,9 @@ use acid_core::pitch::{NOTE_HIGH, NOTE_LOW, step_midi};
 use acid_core::timing::{MAX_BPM, MIN_BPM};
 
 #[test]
-fn there_are_sixteen_demos_in_order_and_no_two_share_a_name() {
+fn there_are_seventeen_demos_in_order_and_no_two_share_a_name() {
     let demos = songs();
-    assert_eq!(demos.len(), 16);
+    assert_eq!(demos.len(), 17);
     let names: Vec<&str> = demos.iter().map(|demo| demo.name).collect();
     assert_eq!(
         names,
@@ -36,12 +36,13 @@ fn there_are_sixteen_demos_in_order_and_no_two_share_a_name() {
             "Bristol Rain",
             "Velvet Soul",
             "Made to Love",
+            "Xote da Lua",
         ]
     );
     let mut unique = names.clone();
     unique.sort_unstable();
     unique.dedup();
-    assert_eq!(unique.len(), 16, "two demos share a name");
+    assert_eq!(unique.len(), 17, "two demos share a name");
 }
 
 #[test]
@@ -174,11 +175,12 @@ fn a_first_run_opens_on_the_single_machine_starter_under_a_new_name() {
 }
 
 #[test]
-fn all_sixteen_demos_are_full_racks() {
+fn all_seventeen_demos_are_full_racks() {
     let demos = songs();
-    assert_eq!(demos.len(), 16, "the sixteen demos");
+    assert_eq!(demos.len(), 17, "the seventeen demos");
     assert_eq!(demos[7].name, "Feeling Love");
     assert_eq!(demos[15].name, "Made to Love");
+    assert_eq!(demos[16].name, "Xote da Lua");
     for demo in &demos {
         assert_eq!(
             demo.state.devices.len(),
@@ -397,6 +399,7 @@ fn full_song_automation_contract_holds() {
                                 | DeviceKind::Texzy
                                 | DeviceKind::Chopper
                                 | DeviceKind::Sampler
+                                | DeviceKind::PolySampler
                         ),
                         "{} device {} ({:?}) carries a tone Knob lane {:?} it cannot read",
                         demo.name,
@@ -440,6 +443,7 @@ fn full_song_automation_contract_holds() {
                                     | DeviceKind::Texzy
                                     | DeviceKind::Chopper
                                     | DeviceKind::Sampler
+                                    | DeviceKind::PolySampler
                             ),
                             "{} {} ({:?}) carries a tone Knob envelope {:?} it cannot read",
                             demo.name,
@@ -518,7 +522,7 @@ fn full_song_automation_contract_holds() {
             demo.name
         );
     }
-    assert_eq!(full_songs, 16, "expected sixteen full songs");
+    assert_eq!(full_songs, 17, "expected seventeen full songs");
 }
 
 #[test]
