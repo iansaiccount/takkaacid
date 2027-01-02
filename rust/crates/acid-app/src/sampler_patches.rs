@@ -44,7 +44,7 @@ pub struct PoolEntry {
 /// `tests/sampler_patches.rs` proves the half of that a test can prove — the file repeats at the root its zones play it at, so a
 /// fifth or a third out fails — and the octave itself is an ear's: a recording with a weak fundamental repeats an octave down
 /// just as well, which is what `EAR_TESTING.md`'s first sampler item is for. `kits/refresh.py` is what measured it.
-pub const POOL: [PoolEntry; 140] = [
+pub const POOL: [PoolEntry; 150] = [
     PoolEntry {
         name: "organ-low",
         bytes: include_bytes!("../kits/samples/organ-low.wav"),
@@ -743,6 +743,56 @@ pub const POOL: [PoolEntry; 140] = [
     PoolEntry {
         name: "robot-speak",
         bytes: include_bytes!("../kits/samples/robot-speak.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "sanfona-low",
+        bytes: include_bytes!("../kits/samples/sanfona-low.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "sanfona-high",
+        bytes: include_bytes!("../kits/samples/sanfona-high.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "rabeca-low",
+        bytes: include_bytes!("../kits/samples/rabeca-low.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "rabeca-high",
+        bytes: include_bytes!("../kits/samples/rabeca-high.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "cavaquinho-mid",
+        bytes: include_bytes!("../kits/samples/cavaquinho-mid.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "baixo-pizz",
+        bytes: include_bytes!("../kits/samples/baixo-pizz.wav"),
+        pitched: true,
+    },
+    PoolEntry {
+        name: "triangle-open",
+        bytes: include_bytes!("../kits/samples/triangle-open.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "zabumba-low",
+        bytes: include_bytes!("../kits/samples/zabumba-low.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "zabumba-stick",
+        bytes: include_bytes!("../kits/samples/zabumba-stick.wav"),
+        pitched: false,
+    },
+    PoolEntry {
+        name: "pandeiro-open",
+        bytes: include_bytes!("../kits/samples/pandeiro-open.wav"),
         pitched: false,
     },
 ];

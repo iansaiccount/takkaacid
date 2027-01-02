@@ -347,4 +347,39 @@ forro`, titles including `Forro`, 16 patches each, 128 globally unique names, ev
   `src/forro_kit.rs`, `examples/forro_samples.rs`, `kits/forro/*.wav` (16), `src/kits.rs`, `src/lib.rs`,
   `kits/CREDITS.md`, `tests/kits.rs`, this plan. Commit: see `git log` (Task 1 commit on `forro-demo-song`).
   No Task 2/3 files touched.
-- Tasks 2–5 pending.
+- **Task 2 — Forró melodic samples and the `Forro` sampler bank (done).**
+  - Created `rust/crates/acid-app/src/forro_samples.rs` (registered in `lib.rs`): deterministic synthesis of the 10
+    pool recordings at 48 kHz (`RATE`), `NAMES` and `pool()` pairing name with render function. `sanfona-low`/`sanfona-high`
+    are dry-tuned 8'+4' harmonic accordion loops (roots 220/880 Hz, exact integer cycles, no detune tremolo),
+    `rabeca-low`/`rabeca-high` nasal bowed loops at 220/880 Hz, `cavaquinho-mid` (523.25 Hz) and `baixo-pizz` (73.42 Hz)
+    exact-harmonic plucked one-shots, and `triangle-open`/`zabumba-low`/`zabumba-stick`/`pandeiro-open` unpitched
+    metallic/skin/bacalhau/pandeiro one-shots; one-shots peak-normalised to 0.89 with 1 ms/120 ms raised-cosine fades to
+    exact zero at both ends. Extended `rust/crates/acid-app/examples/forro_samples.rs` (still writes the 16 kit WAVs to
+    `kits/forro/` at 44.1 kHz) to write the 10 pool WAVs into `rust/crates/acid-app/kits/samples/`; `forro_kit::Noise`
+    became `pub(crate)` for reuse.
+  - Added 10 `PoolEntry` rows to `sampler_patches.rs` (`POOL` length 140 -> 150; `pitched: true` for the four
+    accordion/rabeca files, `cavaquinho-mid` and `baixo-pizz`; `pitched: false` for the four percussion one-shots).
+  - Created `rust/crates/acid-app/src/sampler_banks/forro.rs` with 16 `PatchSpec`s (`SANFONA`, `SANFONA WARM`,
+    `SANFONA BASS`, `RABECA`, `RABECA SOFT`, `VIOLAO`, `VIOLAO DARK`, `CAVAQUINHO`, `BAIXO`, `BAIXO DEEP`, `TRIANGULO`,
+    `ZABUMBA`, `ZABUMBA STICK`, `PANDEIRO`, `FLAUTA`, `CORO`) covering 0..=127 gaplessly, sustained families looped,
+    plucks/percussion one-shot, `VIOLAO` reusing `nylon-low`/`nylon-high`, `FLAUTA` copying `FLUTE SOLO`'s zones,
+    `CORO` reusing `choir-ooh` root 554.37 looped, plus unit tests for card order, looped vs one-shot zones, roots inside
+    ranges and unpitched percussion entries. Registered `pub mod forro;` and the `forro`/`Forro` bank after `Crazy` in
+    `sampler_banks.rs`; updated `ui/tips.rs` `SamplerBank` tip to name seven other factory banks including `Forro`
+    (eight factory banks total). Updated `kits/CREDITS.md` (top exception sentence, pool count 68/140 -> 75/150 and
+    instrument prefixes, 10 table rows with self-authored synthesis provenance).
+  - Updated `tests/sampler_banks.rs` to eight factory banks / 128 patches / `forro`/`Forro` and added
+    `the_forro_bank_resolves_every_patch` (`bank_of("SANFONA") == Some("forro")`, every Forro patch resolves).
+  - Ruling (supervisor, on a test conflict): `tests/pitch.rs::every_pool_recording_keeps_its_root_and_pitch_class`
+    requires a pool recording's one root to match `pitch::root_of` within 50 cents, and measured `sanfona-low` at
+    220.00 Hz; SANFONA BASS's brief said `root_hz: 110.0`. Ruled Option A: `SANFONA BASS` uses `sanfona-low` at its
+    true root 220.0 (keys 0..=127 looped), so the sampler resamples low keys down normally and `tests/pitch.rs` stays
+    strict; the cost is that playing the patch's own root midi 57 sounds the sample at its recorded 220 Hz rather than
+    an octave lower, while any key below A3 already plays the bass register.
+  - Gates from `rust/`: `cargo nextest run --workspace` 3654 passed / 1 skipped (pre-existing),
+    `cargo clippy --workspace --all-targets -- -D warnings` clean, `cargo fmt --check` clean.
+  - Files changed: `src/forro_samples.rs`, `src/forro_kit.rs`, `examples/forro_samples.rs`, `kits/samples/*.wav` (10),
+    `src/sampler_patches.rs`, `src/sampler_banks/forro.rs`, `src/sampler_banks.rs`, `src/ui/tips.rs`, `src/lib.rs`,
+    `kits/CREDITS.md`, `tests/sampler_banks.rs`, this plan, and `plans/phase 79/00-phase-79.md` tracked. Commit: see
+    `git log` (Task 2 commit on `forro-demo-song`). No Task 3/4 files touched.
+- Tasks 3–5 pending.

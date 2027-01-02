@@ -44,14 +44,14 @@ pub fn voices() -> [Vec<f32>; Drum::ALL.len()] {
 }
 
 /// A small xorshift32: deterministic noise with no dependency on `rand` or any clock.
-struct Noise(u32);
+pub(crate) struct Noise(u32);
 
 impl Noise {
-    fn new(seed: u32) -> Self {
+    pub(crate) fn new(seed: u32) -> Self {
         Self(seed | 1)
     }
 
-    fn next(&mut self) -> f32 {
+    pub(crate) fn next(&mut self) -> f32 {
         let mut x = self.0;
         x ^= x << 13;
         x ^= x >> 17;
