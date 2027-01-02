@@ -15,6 +15,7 @@ use std::sync::atomic::Ordering;
 use eframe::egui::Painter;
 use eframe::egui::{self, Align2, FontId, Pos2, Rect, Sense, Stroke, Vec2};
 
+use crate::automation::{AutomationTarget, EqBand};
 use crate::effects::{EffectKind, Routing};
 use crate::state::SharedState;
 use acid_core::mutator::{Destination, Waveform};
@@ -23,7 +24,7 @@ use acid_core::vocoder::ModSource;
 use super::layout::{self, MixerAreas};
 use super::theme::{self, Palette};
 use super::tips;
-use super::{EffectPageKey, PanelState, SlotTarget, boxed, learn, locks, panel, text};
+use super::{EffectPageKey, PanelState, SlotTarget, boxed, face, learn, locks, panel, text};
 
 /// The compact strip's design rows, in its 322 px height and relative to its own width.
 const STRIP_INSET: f32 = 4.0;
@@ -959,6 +960,54 @@ fn effect_scope(
     }
 }
 
+/// The rack automation target a global slot row's knob drives, derived from the row, slot and knob index.
+///
+/// The track row and strip controls stay manual this round, so they pass `None`.
+fn global_effect_knob(row: Row, slot: usize, knob: usize) -> Option<AutomationTarget> {
+    match row {
+        Row::Track => None,
+        Row::Global => Some(AutomationTarget::RackEffectKnob {
+            slot: slot as u8,
+            knob: knob as u8,
+        }),
+    }
+}
+
+/// The rack automation target a global slot row's switch drives.
+fn global_effect_switch(row: Row, slot: usize, which: usize) -> Option<AutomationTarget> {
+    match row {
+        Row::Track => None,
+        Row::Global => Some(AutomationTarget::RackEffectSwitch {
+            slot: slot as u8,
+            which: which as u8,
+        }),
+    }
+}
+
+/// The rack automation target a global slot row's `ON` key drives.
+fn global_effect_on(row: Row, slot: usize) -> Option<AutomationTarget> {
+    match row {
+        Row::Track => None,
+        Row::Global => Some(AutomationTarget::RackEffectOn { slot: slot as u8 }),
+    }
+}
+
+/// The rack automation target a global EQ band dial drives.
+fn global_eq_band(row: Row, band: EqBand) -> Option<AutomationTarget> {
+    match row {
+        Row::Track => None,
+        Row::Global => Some(AutomationTarget::RackEqBand { band }),
+    }
+}
+
+/// The rack automation target the global EQ's `ON` key drives.
+fn global_eq_on(row: Row) -> Option<AutomationTarget> {
+    match row {
+        Row::Track => None,
+        Row::Global => Some(AutomationTarget::RackEqOn),
+    }
+}
+
 /// The page key for a slot column's row: the selected strip's slot, named by its device number so two machines' slots cannot
 /// share a page, or the rack's slot.
 fn slot_page_key(row: Row, slot: usize, track_number: usize) -> EffectPageKey {
@@ -1045,8 +1094,6 @@ enum DelayKnob {
 impl DelayKnob {
     const ALL: [DelayKnob; 3] = [DelayKnob::Time, DelayKnob::Feedback, DelayKnob::Tone];
 }
-
-use crate::automation::EqBand;
 
 /// A delay's controls, whichever delay it is: a strip's own lives on its `SharedState`, the rack's on `GlobalMix`.
 trait DelayParams {
@@ -1173,25 +1220,51 @@ impl KnobSource for EqCell<'_> {
     }
 }
 
-/// A key that shows whether something is on and says whether it was pressed. The caption is the caller's, because `FREE`,
-/// `PING` and `ON` read differently on the face.
+/// A key that shows whether something is on and says whether it was pressed. The captions are the caller's, because
+/// `FREE`, `PING` and `ON` read differently on the face.
+///
+/// An automated key shows the lane's driven state and refuses clicks unless a capturing recording pass takes over; then a
+/// click writes the manual base so the recorder captures the move.
 #[allow(clippy::too_many_arguments)]
 fn bool_key(
     ui: &mut egui::Ui,
-    state: &PanelState,
+    state: &mut PanelState,
     rect: Rect,
     id: egui::Id,
-    caption: &str,
-    lit: bool,
+    off_caption: &str,
+    on_caption: &str,
+    base: bool,
     control: tips::Control,
     target: crate::midi::performance::PerformanceTarget,
+    auto_target: Option<AutomationTarget>,
     scale: f32,
     palette: Palette,
 ) -> bool {
     let response = ui.interact(rect, id, Sense::click());
-    paint_key(ui.painter(), rect, caption, lit, scale, palette);
+    let learning = learn::active(state.learn);
+    let base_value = if base { 1.0 } else { 0.0 };
+    let hand = match auto_target {
+        Some(target) => face::hand_begin(state, target, base_value, learning),
+        None => face::AutoHand {
+            value: base_value,
+            automated: false,
+            editable: !learning,
+        },
+    };
+    let lit = hand.value >= 0.5;
+    paint_key(
+        ui.painter(),
+        rect,
+        if lit { on_caption } else { off_caption },
+        lit,
+        scale,
+        palette,
+    );
+    if hand.automated {
+        face::paint_automated_rect(ui.painter(), rect, scale, &palette);
+    }
     learn::hover(&response, state, control, target);
-    response.clicked() && !learn::active(state.learn)
+    response.clicked() && hand.editable
 }
 
 /// One row of a slot whose kind is three knobs and an `ON` — `CHORUS`, the three characters after it and `PUMP` — and, in a
@@ -1235,6 +1308,7 @@ fn draw_plain_row(
             control,
             effect_knob_target(scope, index),
             None,
+            global_effect_knob(row, slot, index),
             scale,
             palette,
         );
@@ -1258,10 +1332,12 @@ fn draw_plain_row(
         state,
         rects.on,
         egui::Id::unique(("mix-plain-on", kind.label(), slot, global)),
-        if on { "ON" } else { "OFF" },
+        "OFF",
+        "ON",
         on,
         control,
         effect_on_target(scope),
+        global_effect_on(row, slot),
         scale,
         palette,
     ) {
@@ -1305,6 +1381,7 @@ fn draw_midi_row(
             control,
             effect_knob_target(scope, index),
             None,
+            global_effect_knob(row, slot, index),
             scale,
             palette,
         );
@@ -1319,10 +1396,12 @@ fn draw_midi_row(
             state,
             rects.extras[index],
             egui::Id::unique(("mix-midi-switch", kind.label(), slot, index, global)),
-            if lit { words.on } else { words.off },
+            words.off,
+            words.on,
             lit,
             control,
             effect_switch_target(scope, index),
+            global_effect_switch(row, slot, index),
             scale,
             palette,
         ) {
@@ -1336,10 +1415,12 @@ fn draw_midi_row(
         state,
         rects.on,
         egui::Id::unique(("mix-midi-on", kind.label(), slot, global)),
-        if on { "ON" } else { "OFF" },
+        "OFF",
+        "ON",
         on,
         control,
         effect_on_target(scope),
+        global_effect_on(row, slot),
         scale,
         palette,
     ) {
@@ -1418,6 +1499,7 @@ fn draw_compressor_row(
             tip,
             effect_knob_target(scope, index),
             None,
+            global_effect_knob(row, slot, index),
             scale,
             palette,
         );
@@ -1443,10 +1525,12 @@ fn draw_compressor_row(
         state,
         rects.extras[0],
         egui::Id::unique(("mix-comp-fast", slot, global)),
-        if fast { attack.on } else { attack.off },
+        attack.off,
+        attack.on,
         fast,
         tips::Control::MixCompAttack,
         effect_switch_target(scope, 0),
+        global_effect_switch(row, slot, 0),
         scale,
         palette,
     ) {
@@ -1490,10 +1574,12 @@ fn draw_compressor_row(
         state,
         rects.on,
         egui::Id::unique(("mix-compressor-on", slot, global)),
-        if on { "ON" } else { "OFF" },
+        "OFF",
+        "ON",
         on,
         control,
         effect_on_target(scope),
+        global_effect_on(row, slot),
         scale,
         palette,
     ) {
@@ -1761,6 +1847,7 @@ fn draw_vocoder_row(
             knob.control(),
             effect_knob_target(scope, index),
             None,
+            global_effect_knob(row, slot, index),
             scale,
             palette,
         );
@@ -1801,10 +1888,12 @@ fn draw_vocoder_row(
         state,
         rects.on,
         egui::Id::unique(("mix-vocoder-on", slot, global)),
-        if on { "ON" } else { "OFF" },
+        "OFF",
+        "ON",
         on,
         control,
         effect_on_target(scope),
+        global_effect_on(row, slot),
         scale,
         palette,
     ) {
@@ -1846,6 +1935,7 @@ fn draw_robot_row(
             tip,
             effect_knob_target(scope, index),
             None,
+            global_effect_knob(row, slot, index),
             scale,
             palette,
         );
@@ -1873,10 +1963,12 @@ fn draw_robot_row(
         state,
         rects.on,
         egui::Id::unique(("mix-robot-on", slot, global)),
-        if on { "ON" } else { "OFF" },
+        "OFF",
+        "ON",
         on,
         control,
         effect_on_target(scope),
+        global_effect_on(row, slot),
         scale,
         palette,
     ) {
@@ -1955,6 +2047,7 @@ fn draw_mutator_row(
             control,
             effect_knob_target(scope, index),
             None,
+            global_effect_knob(row, slot, index),
             scale,
             palette,
         );
@@ -1979,10 +2072,12 @@ fn draw_mutator_row(
         state,
         rects.extras[0],
         egui::Id::unique(("mix-mutator-gate", slot, global)),
-        if gate { gate_words.on } else { gate_words.off },
+        gate_words.off,
+        gate_words.on,
         gate,
         tips::Control::MutatorEnvGate,
         effect_switch_target(scope, 0),
+        global_effect_switch(row, slot, 0),
         scale,
         palette,
     ) {
@@ -2015,10 +2110,12 @@ fn draw_mutator_row(
         state,
         rects.on,
         egui::Id::unique(("mix-mutator-on", slot, global)),
-        if on { "ON" } else { "OFF" },
+        "OFF",
+        "ON",
         on,
         control,
         effect_on_target(scope),
+        global_effect_on(row, slot),
         scale,
         palette,
     ) {
@@ -2064,6 +2161,7 @@ fn draw_delay_row(
             control,
             effect_knob_target(scope, index),
             None,
+            global_effect_knob(row, slot, index),
             scale,
             palette,
         );
@@ -2080,10 +2178,12 @@ fn draw_delay_row(
         state,
         rects.extras[0],
         egui::Id::unique(("mix-free", slot, global)),
-        if free { free_words.on } else { free_words.off },
+        free_words.off,
+        free_words.on,
         free,
         tips::Control::MixDelayFree,
         effect_switch_target(scope, 0),
+        global_effect_switch(row, slot, 0),
         scale,
         palette,
     ) {
@@ -2096,10 +2196,12 @@ fn draw_delay_row(
         state,
         rects.extras[1],
         egui::Id::unique(("mix-ping", slot, global)),
+        ping_words.off,
         ping_words.on,
         ping,
         tips::Control::MixDelayPing,
         effect_switch_target(scope, 1),
+        global_effect_switch(row, slot, 1),
         scale,
         palette,
     ) {
@@ -2112,10 +2214,12 @@ fn draw_delay_row(
         state,
         rects.on,
         egui::Id::unique(("mix-delay-on", slot, global)),
-        if on { "ON" } else { "OFF" },
+        "OFF",
+        "ON",
         on,
         control,
         effect_on_target(scope),
+        global_effect_on(row, slot),
         scale,
         palette,
     ) {
@@ -2148,6 +2252,7 @@ fn draw_eq_row(
             control,
             effect_knob_target(scope, index),
             None,
+            global_eq_band(row, band),
             scale,
             palette,
         );
@@ -2158,10 +2263,12 @@ fn draw_eq_row(
         state,
         rects.on,
         egui::Id::unique(("mix-eq-on", row == Row::Global)),
-        if on { "ON" } else { "OFF" },
+        "OFF",
+        "ON",
         on,
         control,
         effect_on_target(scope),
+        global_eq_on(row),
         scale,
         palette,
     ) {
@@ -2203,8 +2310,6 @@ fn draw_verb_row(
     scale: f32,
     palette: Palette,
 ) {
-    let painter = ui.painter().clone();
-    let on_rect = rects.on;
     for (index, knob) in VerbKnob::ALL.into_iter().enumerate() {
         knob_cell(
             ui,
@@ -2216,29 +2321,29 @@ fn draw_verb_row(
             control,
             effect_knob_target(scope, index),
             None,
+            global_effect_knob(row, slot, index),
             scale,
             palette,
         );
     }
     let on = params.on();
-    let response = ui.interact(
-        on_rect,
+    if bool_key(
+        ui,
+        state,
+        rects.on,
         egui::Id::unique(("mix-verb-on", slot, row == Row::Global)),
-        Sense::click(),
-    );
-    paint_key(
-        &painter,
-        on_rect,
-        if on { "ON" } else { "OFF" },
+        "OFF",
+        "ON",
         on,
+        control,
+        effect_on_target(scope),
+        global_effect_on(row, slot),
         scale,
         palette,
-    );
-    if response.clicked() && !learn::active(state.learn) {
+    ) {
         params.set_on(!on);
         state.dirty = true;
     }
-    learn::hover(&response, state, control, effect_on_target(scope));
 }
 
 /// One channel strip: name, fader, meter, pan, mute.
@@ -2332,6 +2437,7 @@ fn draw_strip(
         tips::Control::MixPan,
         crate::midi::performance::PerformanceTarget::Pan { device },
         None,
+        None,
         scale,
         palette,
     );
@@ -2375,6 +2481,7 @@ fn draw_strip(
             control,
             target,
             detail,
+            None,
             scale,
             palette,
         );
@@ -2834,27 +2941,42 @@ fn knob_cell(
     // One line the catalogue cannot write: what *this* knob does here, where the surface knows something the tip does not — a
     // send's second reading while its slot is inserted. `None` everywhere the `what` already says it.
     detail: Option<&str>,
+    auto_target: Option<AutomationTarget>,
     scale: f32,
     palette: Palette,
 ) {
     let response = ui.interact(rect, id, Sense::click_and_drag());
     let choosing = learn::active(state.learn);
     let (low, high) = source.range();
-    let mut value = source.get();
-    if response.dragged() && !choosing {
+    let base = source.get();
+    let hand = match auto_target {
+        Some(target) => face::hand_begin(state, target, base, choosing),
+        None => face::AutoHand {
+            value: base,
+            automated: false,
+            editable: !choosing,
+        },
+    };
+    let mut value = hand.value;
+    if response.dragged() && hand.editable {
         value = (value
             + (response.drag_delta().x + -response.drag_delta().y) / rect.height().max(1.0))
         .clamp(low, high);
-        source.set(value);
-        state.dirty = true;
     }
     // The hand has let go: a switch lands on its detent here, and a dial is unchanged. Never mid-drag — see `KnobSource::snap`.
-    if response.drag_stopped() && !choosing {
-        let rest = source.snap(value);
-        if rest != value {
-            source.set(rest);
-            state.dirty = true;
-        }
+    if response.drag_stopped() && hand.editable {
+        value = source.snap(value);
+    }
+    let published = match auto_target {
+        Some(target) => face::hand_finish(state, target, &hand, &response, value),
+        None if hand.editable && (response.dragged() || response.drag_stopped()) => Some(value),
+        None => None,
+    };
+    if let Some(published) = published
+        && published != base
+    {
+        source.set(published);
+        state.dirty = true;
     }
     // The pointer turns from -135° (bottom left) to +135° (bottom right) across the knob's own range.
     let travel = if high > low {
@@ -2863,8 +2985,16 @@ fn knob_cell(
         0.0
     };
     boxed::paint_knob(ui.painter(), rect, label, travel, scale, &palette);
+    if hand.automated {
+        face::paint_automated(ui.painter(), boxed::dial_face(rect, scale), scale, &palette);
+    }
+    let shown = if hand.editable { value } else { hand.value };
     learn::hover_with_value(&response, state, control, target, detail, || {
-        source.value_text(value)
+        format!(
+            "{}{}",
+            source.value_text(shown),
+            if hand.automated { " (automated)" } else { "" }
+        )
     });
 }
 
@@ -2923,14 +3053,18 @@ fn draw_master(
         Sense::click_and_drag(),
     );
     let choosing = learn::active(state.learn);
-    if response.dragged() && !choosing {
-        let travel = -response.drag_delta().y / fader_rect.height().max(1.0);
-        global
-            .master
-            .set((global.master.get() + travel).clamp(0.0, 1.0));
-        state.dirty = true;
-    }
     let target = crate::midi::performance::PerformanceTarget::MasterVolume;
+    let auto_target = AutomationTarget::Master;
+    let base = global.master.get();
+    let hand = face::hand_begin(state, auto_target, base, choosing);
+    let mut value = hand.value;
+    if response.dragged() && hand.editable {
+        let travel = -response.drag_delta().y / fader_rect.height().max(1.0);
+        value = (value + travel).clamp(0.0, 1.0);
+    }
+    if hand.automated {
+        face::paint_automated_rect(ui.painter(), fader_rect, scale, &palette);
+    }
     if let Some(outline) = learn::outline(state.learn, &state.performance, target) {
         panel::learn_highlight(ui.painter(), fader_rect, scale, &palette, outline);
     }
@@ -2946,9 +3080,19 @@ fn draw_master(
         {
             learn::pick(state, &performance, target);
         }
+    } else if let Some(published) = face::hand_finish(state, auto_target, &hand, &response, value)
+        && published != base
+    {
+        global.master.set(published);
+        state.dirty = true;
     }
+    let shown = if hand.editable { value } else { hand.value };
     learn::hover_value(&response, state, tips::Control::MixMaster, target, || {
-        format!("{:.0}%", global.master.get().clamp(0.0, 1.0) * 100.0)
+        format!(
+            "{:.0}%{}",
+            shown.clamp(0.0, 1.0) * 100.0,
+            if hand.automated { " (automated)" } else { "" }
+        )
     });
     let track = Rect::from_center_size(
         fader_rect.center(),
@@ -2957,7 +3101,7 @@ fn draw_master(
     painter.rect_filled(track, 2.0 * scale, palette.well);
     // The cap sits where the fader is, as the strip faders' caps do: the position is the value, so the master reads on the same
     // scale as every strip beside it.
-    let at = fader_rect.bottom() - fader_rect.height() * global.master.get().clamp(0.0, 1.0);
+    let at = fader_rect.bottom() - fader_rect.height() * shown.clamp(0.0, 1.0);
     let cap = Rect::from_center_size(
         Pos2::new(fader_rect.center().x, at),
         Vec2::new(fader_rect.width() * 0.6, 10.0 * scale),
@@ -3122,6 +3266,43 @@ mod tests {
             eq.value_text(1.0),
             format!("{:+.1} dB", acid_core::eq::MAX_DB)
         );
+    }
+
+    /// The automated accent ring and the rectangular outlines fit the cells they mark at every scale.
+    #[test]
+    fn the_automated_ring_and_outline_fit_their_cells_at_every_scale() {
+        for scale in [0.65, 1.0, 1.6] {
+            let window = Rect::from_min_size(Pos2::ZERO, theme::DESIGN_SIZE * scale);
+            let areas = layout::mixer_areas(&layout::layout(window));
+            let band = band_rects(areas.band);
+            for column in &band.columns {
+                for row in column {
+                    for knob in row.knobs {
+                        let ring = boxed::dial_face(knob, scale).expand(2.0 * scale);
+                        assert!(
+                            row.cell.contains_rect(ring),
+                            "the automated knob ring escapes its band cell at {scale}x: {ring:?} not in {:?}",
+                            row.cell
+                        );
+                    }
+                    for key in [row.on, row.extras[0], row.extras[1], row.extras[2]] {
+                        let outline = panel::learn_highlight_bounds(key, scale);
+                        assert!(
+                            row.cell.contains_rect(outline),
+                            "the automated key outline escapes its band cell at {scale}x: {outline:?} not in {:?}",
+                            row.cell
+                        );
+                    }
+                }
+            }
+            let master = layout::master_cell(areas.strips);
+            let fader = master_fader_rect(master, scale);
+            let outline = panel::learn_highlight_bounds(fader, scale);
+            assert!(
+                master.contains_rect(outline),
+                "the automated master outline escapes the master column at {scale}x: {outline:?} not in {master:?}"
+            );
+        }
     }
 
     #[test]

@@ -553,6 +553,26 @@ pub fn painted_paths(output: &eframe::egui::FullOutput) -> Vec<Vec<Pos2>> {
     out
 }
 
+/// Every circular stroke one frame painted, with its centre, radius and stroke: the walker for a ring marker.
+pub fn painted_circles(
+    output: &eframe::egui::FullOutput,
+) -> Vec<(Pos2, f32, eframe::egui::Stroke)> {
+    fn walk(shape: &eframe::egui::Shape, out: &mut Vec<(Pos2, f32, eframe::egui::Stroke)>) {
+        match shape {
+            eframe::egui::Shape::Circle(circle) if circle.stroke.width > 0.0 => {
+                out.push((circle.center, circle.radius, circle.stroke));
+            }
+            eframe::egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| walk(shape, out)),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for clipped in &output.shapes {
+        walk(&clipped.shape, &mut out);
+    }
+    out
+}
+
 /// Every rectangle one frame **stroked** rather than filled, with its stroke: the walker for a boundary that carries no fill, like
 /// the line round a channel or a band cell.
 pub fn painted_strokes(

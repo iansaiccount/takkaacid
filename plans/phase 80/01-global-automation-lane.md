@@ -467,3 +467,19 @@ Five inputs/failure modes the spec implies and the tests must cover:
   `a_refused_performance_tempo_nudge_leaves_tempo_and_dirty_alone`. Gates: nextest workspace 3686 passed (1 skipped),
   clippy clean, fmt clean. Ruling: the gate is shared by the two main request paths through one `apply_tempo_nudge`
   helper so `Request::NudgeTempo` and performance nudges cannot answer differently.
+- Task 5 — done: `ui/mixer_panel.rs` maps the global row to rack automation targets from `Row`/column/slot/index/
+  `EqBand` (`RackEffectKnob`, `RackEffectSwitch`, `RackEffectOn`, `RackEqBand`, `RackEqOn`) and the master fader to
+  `Master`, passing `None` for the track row and strip controls. `knob_cell` and `draw_master` use
+  `face::{hand_begin, hand_finish}`, show `hand.value`, paint the circular automated ring / rectangular
+  `face::paint_automated_rect` outline, add `(automated)` to the value hover, publish only on a real manual change and
+  keep snap-on-release; `bool_key` takes `&mut PanelState`, uses `hand_begin` for driven captions/lit state, refuses
+  clicks outside capture and writes the manual base only during capture, with rectangular outlines and plain key
+  tips. Non-automatable doors/cycling keys, track-row controls and strip faders/pans/sends stay ordinary. Added
+  `boxed::dial_face` so the automated ring uses the dial's own geometry rather than a second copy. Tests:
+  `tests/mixer_live.rs` `the_automated_master_fader_shows_and_refuses_outside_capture`,
+  `an_automated_global_effect_knob_and_key_obey_the_lane`,
+  `an_automated_rack_eq_knob_and_on_key_obey_the_lane`; `ui/mixer_panel.rs` unit test
+  `the_automated_ring_and_outline_fit_their_cells_at_every_scale`; added `common::painted_circles` so the ring walker
+  lives in the shared harness. Gates: nextest workspace 3690 passed (1 skipped), clippy clean, fmt clean. Ruling:
+  `boxed::dial_face` and `common::painted_circles` are small shared helpers needed to paint/assert the ring without a
+  duplicated geometry or a second shape walker.
