@@ -117,6 +117,37 @@ pub fn tempo_to_lane(bpm: f32) -> f32 {
 pub fn tempo_from_lane(value: f32) -> f32 {
     clamp_bpm(MIN_BPM + value.clamp(0.0, 1.0) * (MAX_BPM - MIN_BPM))
 }
+
+/// Seconds at `tick` under an optional Tempo lane: the linear `song_seconds` when no enabled, non-empty lane
+/// drives, otherwise the integral of `2.5 / bpm` sampled at `SONG_SNAP_TICKS` midpoints.
+pub fn seconds_at_tick(tick: u64, tempo: Option<&AutomationLane>, manual_bpm: f32) -> f32 {
+    let Some(lane) = tempo else {
+        return crate::ui::display::song_seconds(tick, manual_bpm);
+    };
+    if !lane.enabled || lane.points.is_empty() {
+        return crate::ui::display::song_seconds(tick, manual_bpm);
+    }
+    let bpm_at = |at: u32| match lane_value(lane, at) {
+        Some(value) => tempo_from_lane(value),
+        None => clamp_bpm(manual_bpm),
+    };
+    let last_tick = lane.points.last().map_or(0, |point| point.tick);
+    let horizon = tick.min(u64::from(last_tick));
+    let step = u64::from(SONG_SNAP_TICKS);
+    let mut seconds = 0.0f64;
+    let mut at = 0u64;
+    while at < horizon {
+        let next = (at + step).min(horizon);
+        let mid = at + (next - at) / 2;
+        let mid_tick = mid.min(u64::from(u32::MAX)) as u32;
+        seconds += (next - at) as f64 * 2.5 / f64::from(bpm_at(mid_tick));
+        at = next;
+    }
+    if tick > horizon {
+        seconds += (tick - horizon) as f64 * 2.5 / f64::from(bpm_at(last_tick));
+    }
+    seconds as f32
+}
 pub const TOUCH_HOLD_TICKS: u32 = 6;
 
 #[derive(Copy, Clone, PartialEq, Debug)]

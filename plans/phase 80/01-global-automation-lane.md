@@ -438,3 +438,14 @@ Five inputs/failure modes the spec implies and the tests must cover:
   (1 skipped), clippy clean, fmt clean. Ruling: the synced-echo interval is pinned at the `Engine::set` seam in
   `audio/mixer.rs` rather than through a single-note Mixer render, where the existing delay silent-run skip would
   drop a lone long echo; the Mixer integration test pins both devices' aligned stepping at the lane BPM.
+- Task 3 — done: `automation::seconds_at_tick` returns `ui::display::song_seconds` exactly for no/disabled/empty
+  lanes and otherwise integrates `2.5 / bpm` at `SONG_SNAP_TICKS` midpoints over the lane, extrapolating past the
+  last point at its BPM so large ticks are finite and fast. `ui/timeline.rs` passes the arrangement's Tempo lane to
+  it for both elapsed and total clock text (manual `tempo_bpm` fallback). `demo_render::render_song` keeps the exact
+  `bar_samples` path when no enabled Tempo lane exists; with one, each bar spans the difference of cumulative
+  `seconds_at_tick` sample positions rounded up to whole `BLOCK`s (no accumulated drift) through a shared
+  `render_samples` helper. Tests: `tests/automation.rs` `seconds_at_tick_follows_the_tempo_curve` (linear exactness,
+  constant lane, 120->240 ramp vs 1-tick reference, large tick finite); `tests/timeline_live.rs`
+  `a_tempo_lane_curves_the_elapsed_and_total_clock`; `tests/demo_levels.rs`
+  `a_demo_with_a_tempo_lane_renders_its_curved_length`; the existing seventeen demo renders keep their
+  `bar_samples * bars` lengths. Gates: nextest workspace 3682 passed (1 skipped), clippy clean, fmt clean.

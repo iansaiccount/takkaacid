@@ -5,7 +5,8 @@
 //! same path `cargo run --release -p acid-app --example earcheck-demos` writes the WAVs from, so these numbers are the
 //! ones a player hears.
 
-use acid_app::arrangement::{ClipRef, Placement};
+use acid_app::arrangement::{ClipRef, Placement, TICKS_PER_BAR};
+use acid_app::automation::{self, AutomationLane, AutomationTarget, Curve};
 use acid_app::demo;
 use acid_app::demo_render;
 use acid_app::device::{DeviceKind, Rack};
@@ -2613,6 +2614,55 @@ fn made_to_love_renders_full_length_audible_bars_without_clipping() {
         acid_core::analysis::rms(&rendered.samples) > demo_render::AUDIBLE_RMS,
         "the arranged take is not silent"
     );
+}
+
+#[test]
+fn a_demo_with_a_tempo_lane_renders_its_curved_length() {
+    let mut demo = synthetic_full_song();
+    let manual_bpm = demo.state.bpm;
+    let bars = demo.state.arrangement.end_bar();
+    let end_tick = u64::from(bars) * u64::from(TICKS_PER_BAR);
+    let mut lane = AutomationLane::new(AutomationTarget::Tempo);
+    automation::set_point(
+        &mut lane.points,
+        0,
+        automation::tempo_to_lane(120.0),
+        Curve::Linear,
+    );
+    automation::set_point(
+        &mut lane.points,
+        end_tick as u32,
+        automation::tempo_to_lane(240.0),
+        Curve::Linear,
+    );
+    demo.state.arrangement.rack_automation.push(lane);
+    let rendered = demo_render::render_song(&demo);
+
+    assert_eq!(rendered.per_pattern.len(), bars as usize);
+    let expected_seconds = automation::seconds_at_tick(
+        end_tick,
+        demo.state.arrangement.rack_automation.last(),
+        manual_bpm,
+    );
+    let expected_samples = expected_seconds * demo_render::SAMPLE_RATE;
+    let got = rendered.samples.len() as f32;
+    assert!(
+        (got - expected_samples).abs() <= demo_render::BLOCK as f32,
+        "the curved render is {got} samples, expected {expected_samples} within a block"
+    );
+    let linear_samples = (demo_render::bar_samples(manual_bpm) * bars as usize) as f32;
+    assert!(
+        got < linear_samples,
+        "the tempo lane shortens the take from the manual tempo's {linear_samples} samples"
+    );
+    for (bar, levels) in rendered.per_pattern.iter().enumerate() {
+        assert!(
+            levels.rms > demo_render::AUDIBLE_RMS,
+            "bar {} of the tempo-laned take is silent (rms {:.5})",
+            bar + 1,
+            levels.rms
+        );
+    }
 }
 
 #[test]

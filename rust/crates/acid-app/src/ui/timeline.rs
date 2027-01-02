@@ -6,6 +6,7 @@ use std::sync::Arc;
 use eframe::egui::{Align2, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, vec2};
 
 use crate::arrangement::{Arrangement, Placement, TICKS_PER_BAR, ticks_per_cell};
+use crate::automation::AutomationTarget;
 use crate::device::Rack;
 use crate::midi::performance::{DeviceScope, PerformanceTarget};
 use crate::song::PlaybackSource;
@@ -1475,9 +1476,18 @@ pub fn draw(
         })
         .max(1);
     let bpm = shared.tempo_bpm.get();
-    let now = super::display::format_clock(super::display::song_seconds(playhead_tick, bpm));
-    let total = super::display::format_clock(super::display::song_seconds(
+    let tempo_lane = arrangement
+        .rack_automation
+        .iter()
+        .find(|lane| lane.target == AutomationTarget::Tempo);
+    let now = super::display::format_clock(crate::automation::seconds_at_tick(
+        playhead_tick,
+        tempo_lane,
+        bpm,
+    ));
+    let total = super::display::format_clock(crate::automation::seconds_at_tick(
         u64::from(total_bars) * u64::from(TICKS_PER_BAR),
+        tempo_lane,
         bpm,
     ));
     let top_line = format!("BAR {:02}/{total_bars}", play_bar + 1);

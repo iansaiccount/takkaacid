@@ -495,6 +495,76 @@ fn tempo_target_maps_bpm_and_round_trips() {
 }
 
 #[test]
+fn seconds_at_tick_follows_the_tempo_curve() {
+    use acid_app::automation::seconds_at_tick;
+    use acid_app::ui::display::song_seconds;
+
+    assert_eq!(seconds_at_tick(0, None, 120.0), 0.0);
+    assert_eq!(seconds_at_tick(96, None, 120.0), song_seconds(96, 120.0));
+    assert_eq!(seconds_at_tick(96, None, 120.0), 2.0);
+
+    let mut disabled = AutomationLane::new(AutomationTarget::Tempo);
+    automation::set_point(
+        &mut disabled.points,
+        0,
+        automation::tempo_to_lane(240.0),
+        Curve::Hold,
+    );
+    disabled.enabled = false;
+    assert_eq!(
+        seconds_at_tick(96, Some(&disabled), 120.0),
+        song_seconds(96, 120.0),
+        "a disabled tempo lane equals the manual linear formula"
+    );
+
+    let empty = AutomationLane::new(AutomationTarget::Tempo);
+    assert_eq!(
+        seconds_at_tick(96, Some(&empty), 120.0),
+        song_seconds(96, 120.0),
+        "an empty tempo lane equals the manual linear formula"
+    );
+
+    let mut constant = AutomationLane::new(AutomationTarget::Tempo);
+    automation::set_point(
+        &mut constant.points,
+        0,
+        automation::tempo_to_lane(240.0),
+        Curve::Hold,
+    );
+    assert_eq!(seconds_at_tick(0, Some(&constant), 120.0), 0.0);
+    let constant_seconds = seconds_at_tick(96, Some(&constant), 120.0);
+    assert!(
+        (constant_seconds - song_seconds(96, 240.0)).abs() < 1e-3,
+        "a constant 240 BPM lane gives one second per bar: {constant_seconds}"
+    );
+
+    let mut ramp = AutomationLane::new(AutomationTarget::Tempo);
+    automation::set_point(
+        &mut ramp.points,
+        0,
+        automation::tempo_to_lane(120.0),
+        Curve::Linear,
+    );
+    automation::set_point(
+        &mut ramp.points,
+        192,
+        automation::tempo_to_lane(240.0),
+        Curve::Linear,
+    );
+    let mut reference = 0.0f32;
+    for tick in 0..192u32 {
+        let value = automation::lane_value(&ramp, tick).expect("ramp evaluates");
+        reference += 2.5 / automation::tempo_from_lane(value);
+    }
+    let curved = seconds_at_tick(192, Some(&ramp), 120.0);
+    assert!(
+        (curved - reference).abs() < 0.02,
+        "the 120 to 240 ramp agrees with a one-tick reference: {curved} vs {reference}"
+    );
+    assert!(seconds_at_tick(u64::MAX, Some(&ramp), 120.0).is_finite());
+}
+
+#[test]
 fn a_manual_tempo_move_leaves_an_existing_tempo_lane_unchanged() {
     let mut rack = Rack::from_saved(&SavedState::default());
     rack.set_tempo_bpm(120.0);
