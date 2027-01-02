@@ -1930,5 +1930,9 @@ for fact in \
   'mapped controller or button-note activity follows the `AUTO LOCK` chain — with the chain empty it lights every device it targets, and with a chain set only the automation-locked devices, like `KEY LOCK` gates note delivery, while an explicit `DEV n` mapping still drives its own device'; do
   grep -qF -- "$fact" "$flat" || { echo "the guide lost the AUTO LOCK lamp gate fact: $fact"; exit 1; }
 done
+for page in src/04-the-face.md src/20-reference.md; do
+  grep -qF -- 'Mapped controller or button-note activity follows the `AUTO LOCK`' "$page" \
+    || { echo "page $page lost the AUTO LOCK lamp gate sentence"; exit 1; }
+done
 
 echo "guide: ok"
